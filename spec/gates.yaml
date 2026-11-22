@@ -9,7 +9,7 @@ gates:
   - id: icsm-221
     title: Dependency cycle through icsm-100, icsm-88, icsm-94 decoupled or accepted
     kind: decision
-    status: open
+    status: satisfied
     scope:
       - icsm-100
       - icsm-88
@@ -17,7 +17,7 @@ gates:
   - id: icsm-257
     title: Dependency cycle through icsm-87, icsm-93, icsm-99 decoupled or accepted
     kind: decision
-    status: open
+    status: satisfied
     scope:
       - icsm-87
       - icsm-93

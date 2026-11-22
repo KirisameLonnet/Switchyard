@@ -75,7 +75,7 @@ tasks:
       epoch: 2
   - id: icsm-205
     title: Rank quality scenario for icsm-108 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-108
     priority: low
@@ -90,6 +90,9 @@ tasks:
     originKey: qaw:icsm-108:priority
     dependsOn:
       - icsm-204
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-206
     title: Elicit six-part quality scenario for icsm-109
     status: done
@@ -146,7 +149,7 @@ tasks:
       epoch: 2
   - id: icsm-208
     title: Rank quality scenario for icsm-109 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-109
     priority: low
@@ -161,6 +164,9 @@ tasks:
     originKey: qaw:icsm-109:priority
     dependsOn:
       - icsm-207
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-209
     title: Elicit six-part quality scenario for icsm-110
     status: done
@@ -217,7 +223,7 @@ tasks:
       epoch: 2
   - id: icsm-211
     title: Rank quality scenario for icsm-110 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-110
     priority: low
@@ -232,6 +238,9 @@ tasks:
     originKey: qaw:icsm-110:priority
     dependsOn:
       - icsm-210
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-212
     title: Elicit six-part quality scenario for icsm-76
     status: done
@@ -288,7 +297,7 @@ tasks:
       epoch: 2
   - id: icsm-214
     title: Rank quality scenario for icsm-76 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-76
     priority: low
@@ -303,6 +312,9 @@ tasks:
     originKey: qaw:icsm-76:priority
     dependsOn:
       - icsm-213
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-215
     title: Identify architectural drivers for icsm-61
     status: ready
@@ -370,7 +382,7 @@ tasks:
       - icsm-217
   - id: icsm-220
     title: Break dependency cycle through icsm-100, icsm-88, icsm-94
-    status: ready
+    status: blocked
     source:
       - icsm-100
       - icsm-88
@@ -384,21 +396,25 @@ tasks:
       - icsm-94
     expects:
       - the domain matrix cell and its coupling evidence
+    requires:
+      - icsm-264
     necessity: required
     resultContract:
       kind: dependency-analysis
     resultSubject: icsm-100
     originKey: dsm:DSM_CYCLE:icsm-100:assess
     lifecycle: active
-    readiness: ready
+    readiness: blocked
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T12:12:39.420Z
-      until: 2026-11-23T00:12:39.421Z
-      epoch: 1
+      until: 2026-11-23T00:42:02.845Z
+      epoch: 2
+    manualBlock: true
+    notes: DSM_CYCLE 结果合同缺少文档化的关闭谓词：已记录决策 icsm-264（接受）、evidence icsm-263（耦合证据）、risk icsm-267（已接受处置）并解析 Gate icsm-221/257，但合同 gap 'function cycle' 仍不清除。已提交 ICSM bug bug-20261122T124152-18c0，等待工具方澄清关闭字段
   - id: icsm-222
     title: Decide whether to decouple icsm-100, icsm-88, icsm-94
     status: ready
@@ -1051,7 +1067,7 @@ tasks:
       - icsm-249
   - id: icsm-251
     title: Survey marketplace and vendors for icsm-150
-    status: ready
+    status: withdrawn
     source:
       - icsm-150
     priority: high
@@ -1071,9 +1087,12 @@ tasks:
       mev: 7
       rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-150
     originKey: epic:icsm-150:market
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-252
     title: Evaluate component dossiers for icsm-150
-    status: ready
+    status: withdrawn
     source:
       - icsm-150
     question: Evaluate component dossiers for icsm-150
@@ -1094,9 +1113,12 @@ tasks:
     originKey: epic:icsm-150:dossier
     dependsOn:
       - icsm-251
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-253
     title: Assess business process change for icsm-150
-    status: ready
+    status: withdrawn
     source:
       - icsm-150
     question: Assess business process change for icsm-150
@@ -1117,9 +1139,12 @@ tasks:
     originKey: epic:icsm-150:process
     dependsOn:
       - icsm-252
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-254
     title: Assemble executable representation for icsm-150
-    status: ready
+    status: withdrawn
     source:
       - icsm-150
     question: Assemble executable representation for icsm-150
@@ -1132,6 +1157,9 @@ tasks:
     originKey: epic:icsm-150:prototype
     dependsOn:
       - icsm-253
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-256
     title: Break dependency cycle through icsm-87, icsm-93, icsm-99
     status: ready
@@ -1148,6 +1176,8 @@ tasks:
       - icsm-99
     expects:
       - the domain matrix cell and its coupling evidence
+    requires:
+      - icsm-264
     necessity: required
     resultContract:
       kind: dependency-analysis
@@ -1178,3 +1208,194 @@ tasks:
     originKey: dsm:DSM_CYCLE:icsm-87:decide
     dependsOn:
       - icsm-256
+  - id: icsm-268
+    title: Identify architectural drivers for icsm-87
+    status: ready
+    source:
+      - icsm-87
+    refs:
+      - target: icsm-264
+        required: true
+    question: Identify architectural drivers for icsm-87
+    subject: icsm-87
+    scope:
+      - icsm-87
+    expects:
+      - "brf: scope, drivers, constraints, selectedElement, rationale"
+    necessity: required
+    originKey: add:icsm-87:drivers
+  - id: icsm-269
+    title: Define internal design concepts for icsm-87
+    status: ready
+    source:
+      - icsm-87
+    question: Define internal design concepts for icsm-87
+    subject: icsm-87
+    scope:
+      - icsm-87
+    expects:
+      - "opt: kind, affects, expected, cost, sideEffects"
+    necessity: recommended
+    originKey: add:icsm-87:concepts
+    dependsOn:
+      - icsm-268
+  - id: icsm-270
+    title: Define decomposition, ports and delegation for icsm-87
+    status: ready
+    source:
+      - icsm-87
+    refs:
+      - target: icsm-264
+        required: true
+    priority: low
+    question: Define decomposition, ports and delegation for icsm-87
+    subject: icsm-87
+    scope:
+      - icsm-87
+    expects:
+      - "cmp: child components, ports and delegation"
+    necessity: recommended
+    originKey: add:icsm-87:structure
+    dependsOn:
+      - icsm-269
+  - id: icsm-271
+    title: Evaluate structure of icsm-87 against architectural drivers
+    status: ready
+    source:
+      - icsm-87
+    refs:
+      - target: icsm-264
+        required: true
+    priority: low
+    question: Evaluate structure of icsm-87 against architectural drivers
+    subject: icsm-87
+    scope:
+      - icsm-87
+    expects:
+      - ev, asm and risk assessed against architectural drivers
+    acceptance:
+      - icsm-257
+    necessity: recommended
+    resultContract:
+      kind: design-decomposition
+    resultSubject: icsm-87
+    originKey: add:icsm-87:evaluate
+    dependsOn:
+      - icsm-270
+  - id: icsm-272
+    title: Survey marketplace and vendors for icsm-266
+    status: withdrawn
+    source:
+      - icsm-266
+    priority: high
+    question: Survey marketplace and vendors for icsm-266
+    subject: icsm-266
+    scope:
+      - icsm-266
+    expects:
+      - marketplace segment, vendor viability and component availability
+    necessity: required
+    voi:
+      flipLikelihood: 3
+      lossTier: 10
+      costTier: 3
+    admission:
+      kind: keep
+      mev: 7
+      rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-266
+    originKey: epic:icsm-266:market
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-273
+    title: Evaluate component dossiers for icsm-266
+    status: withdrawn
+    source:
+      - icsm-266
+    question: Evaluate component dossiers for icsm-266
+    subject: icsm-266
+    scope:
+      - icsm-266
+    expects:
+      - "component dossier: maturity, licensing, cost and support"
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-266
+    originKey: epic:icsm-266:dossier
+    dependsOn:
+      - icsm-272
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-274
+    title: Assess business process change for icsm-266
+    status: withdrawn
+    source:
+      - icsm-266
+    question: Assess business process change for icsm-266
+    subject: icsm-266
+    scope:
+      - icsm-266
+    expects:
+      - business process change and end-user impact
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-266
+    originKey: epic:icsm-266:process
+    dependsOn:
+      - icsm-273
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-275
+    title: Assemble executable representation for icsm-266
+    status: withdrawn
+    source:
+      - icsm-266
+    question: Assemble executable representation for icsm-266
+    subject: icsm-266
+    scope:
+      - icsm-266
+    expects:
+      - an executable representation of the integration boundary
+    necessity: recommended
+    originKey: epic:icsm-266:prototype
+    dependsOn:
+      - icsm-274
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-276
+    title: Update COTS risk and iteration exit criteria for icsm-266
+    status: withdrawn
+    source:
+      - icsm-266
+    priority: low
+    question: Update COTS risk and iteration exit criteria for icsm-266
+    subject: icsm-266
+    scope:
+      - icsm-266
+    expects:
+      - residual COTS risk, obsolescence and iteration exit criteria
+    necessity: recommended
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-266
+    originKey: epic:icsm-266:risk
+    dependsOn:
+      - icsm-275
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

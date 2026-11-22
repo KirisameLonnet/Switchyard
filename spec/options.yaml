@@ -1,0 +1,18 @@
+apiVersion: icsm/v1
+options:
+  - id: icsm-265
+    title: 保留协调器-执行器双向安装合同
+    status: selected
+    description: PlanEnvelope 下行与 Receipt 上行保持成对合同；DSM 环作为已接受的显式残余耦合记录，不拆分子系统、不引入第二通道
+    kind: strategy
+    expected: fencing、幂等恢复与防重放语义保持不变；DSM 环报告由决策 icsm-264 显式接受
+    related:
+      - icsm-264
+  - id: icsm-266
+    title: 拆分协调器与执行器为无环子系统
+    status: rejected
+    description: 为消除 DSM 环，将 Receipt 上行改为独立通道或轮询，强制无环结构
+    kind: strategy
+    expected: DSM 环消失，但引入第二通道或轮询，故障面扩大且不消除真实耦合
+    related:
+      - icsm-264

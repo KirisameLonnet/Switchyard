@@ -1,0 +1,20 @@
+apiVersion: icsm/v1
+risks:
+  - id: icsm-267
+    title: DSM 环：协调器与平台执行器双向安装合同
+    severity: medium
+    likelihood: low
+    status: accepted
+    statement: 函数环 icsm-88⇄icsm-94/icsm-100 及组件环 icsm-87⇄icsm-93/icsm-99 由 PlanEnvelope 下行与 Receipt 上行的成对交换构成。已由决策 icsm-264 接受为显式残余耦合：双向合同是 fencing、幂等恢复与防重放语义的基础，拆分会引入第二通道或轮询且不消除真实耦合。耦合证据见 evidence icsm-263。
+    controls:
+      - 计划验证只接受结构化 PlanEnvelope，无任意 shell（icsm-110）；operationId/planHash 幂等去重；uncertain/conflicted 停止后续变更
+    related:
+      - icsm-264
+      - icsm-88
+      - icsm-94
+      - icsm-100
+      - icsm-87
+      - icsm-93
+      - icsm-99
+    resolution: 决策 icsm-264 接受双向安装合同为显式残余耦合；fencing、幂等与防重放语义由结构化 PlanEnvelope/Receipt 合同和 icsm-110 计划验证控制
+    treatment: icsm-264

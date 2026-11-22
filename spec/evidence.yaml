@@ -1,0 +1,30 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-263
+    title: DSM 环评估：PlanEnvelope 下行与 Receipt 上行构成有意的请求-响应耦合
+    kind: analysis
+    result: supports
+    context: 函数环 icsm-88⇄icsm-94/icsm-100 与组件环 icsm-87⇄icsm-93/icsm-99 是安装协议的双向合同，不是数据或控制依赖的意外回边；协调器只下发结构化计划，执行器只回执结果，语义方向单一（spec/modules/coordination/design.yaml interaction 视图）
+    coverage: applicable
+    strength: moderate
+    activity: uncertainty
+    method: 对 spec/shared/views.yaml 的 exchanges 与各模块 design.yaml 端口做图遍历，确认环边全部是 PlanEnvelope（协调器→平台执行器）与 Receipt（平台执行器→协调器）的成对出现；不存在执行器向协调器注入计划的边
+
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-22
+    uncertainty:
+      type: epistemic
+      sources:
+        - 环判定基于当前 YAML 图结构；实现落地后的真实调用方向未验证
+        - 图遍历只覆盖 exchanges 与端口分配，未包含未来新增的模块间合同
+      method: 图遍历枚举全部环边并按交换项分类；未做运行时观测
+      quantified: false
+      confidence: 0.6
+    covers:
+      - icsm-88
+      - icsm-94
+      - icsm-100
+      - icsm-87
+      - icsm-93
+      - icsm-99

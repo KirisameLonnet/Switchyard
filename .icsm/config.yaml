@@ -31,6 +31,14 @@ spec:
       path: spec/modules/console
     - module: operations
       path: spec/modules/operations
+    - module: shared-records
+      path: spec/decisions.yaml
+    - module: shared-records
+      path: spec/evidence.yaml
+    - module: shared-records
+      path: spec/options.yaml
+    - module: shared-records
+      path: spec/risks.yaml
     - module: engineering
       path: spec/modules/engineering
     - module: verification
