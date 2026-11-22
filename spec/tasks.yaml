@@ -1374,6 +1374,16 @@ tasks:
       - "brf: scope, drivers, constraints, selectedElement, rationale"
     necessity: required
     originKey: add:icsm-87:drivers
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T12:48:55.910Z
+      until: 2026-11-23T00:48:55.910Z
+      epoch: 1
   - id: icsm-269
     title: Define internal design concepts for icsm-87
     status: ready
