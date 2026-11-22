@@ -1695,6 +1695,16 @@ tasks:
         - reflection:icsm-278:record
     resultSubject: icsm-278
     originKey: reflection:icsm-278:record
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T13:20:11.083Z
+      until: 2026-11-23T01:20:11.083Z
+      epoch: 1
   - id: icsm-287
     title: Reflect on evidence icsm-279 returned inconclusive
     status: ready
