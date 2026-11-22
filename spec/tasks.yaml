@@ -807,7 +807,7 @@ tasks:
       epoch: 2
   - id: icsm-236
     title: Execute verification for requirement icsm-76
-    status: ready
+    status: done
     source:
       - icsm-76
     question: Execute verification for requirement icsm-76
@@ -820,7 +820,7 @@ tasks:
     originKey: vv:icsm-76:execute
     dependsOn:
       - icsm-235
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -828,8 +828,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T12:45:20.950Z
-      until: 2026-11-23T00:45:20.950Z
-      epoch: 1
+      until: 2026-11-23T00:45:22.419Z
+      epoch: 2
   - id: icsm-237
     title: Record verification evidence for requirement icsm-76
     status: ready
