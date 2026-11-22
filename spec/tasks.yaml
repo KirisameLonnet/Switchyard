@@ -605,6 +605,16 @@ tasks:
     originKey: vv:icsm-108:evidence
     dependsOn:
       - icsm-227
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T12:46:02.206Z
+      until: 2026-11-23T00:46:02.206Z
+      epoch: 1
   - id: icsm-229
     title: Define verification method for requirement icsm-109
     status: done
