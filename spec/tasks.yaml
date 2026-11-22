@@ -45,7 +45,7 @@ tasks:
       epoch: 3
   - id: icsm-204
     title: Quantify response measure in quality scenario for icsm-108
-    status: ready
+    status: done
     source:
       - icsm-108
     question: Quantify response measure in quality scenario for icsm-108
@@ -63,7 +63,7 @@ tasks:
     originKey: qaw:icsm-108:measure
     dependsOn:
       - icsm-203
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -71,8 +71,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T12:13:27.389Z
-      until: 2026-11-23T00:13:27.389Z
-      epoch: 1
+      until: 2026-11-23T00:13:28.822Z
+      epoch: 2
   - id: icsm-205
     title: Rank quality scenario for icsm-108 in a stakeholder workshop
     status: ready
