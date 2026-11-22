@@ -19,6 +19,14 @@ evidence:
       producedBy: 项目初始化会话的只读环境核查
       tool: SSH / 原生只读命令
       at: 2026-11-22
+    uncertainty:
+      type: epistemic
+      sources:
+        - 单实例单时点观察，WRT 生态版本组合会随时间变化
+        - 只读 SSH 无法穷尽所有接口、脚本和第三方 mark 的使用情况
+      method: 对照 bird/nft/iproute2 上游版本发布与发行版包仓库推断版本稳定性；未做流量行为验证
+      quantified: false
+      confidence: 0.5
   - id: icsm-177
     title: OPNsense PF 与 DNS 能力边界观察
     kind: analysis
@@ -39,6 +47,15 @@ evidence:
       producedBy: 项目初始化会话的只读环境核查
       tool: SSH / pfctl -nf / 版本与配置模型读取
       at: 2026-11-22
+    uncertainty:
+      type: epistemic
+      sources:
+        - pfctl -nf 只做语法检查，未加载规则验证 ACL 等价性
+        - 单个 OPNsense 26.1 实例不能代表其他版本的支持矩阵
+        - Dnsmasq idle expiry 与严格 DNS TTL 的偏差未量化
+      method: 明确标注为能力边界观察；完整 PF 行为等价性留待平台合同测试
+      quantified: false
+      confidence: 0.5
   - id: icsm-178
     title: 既有 WG 路径中的源地址合并观察
     kind: analysis
@@ -58,3 +75,11 @@ evidence:
       producedBy: 项目初始化会话的只读环境核查
       tool: SSH / 容器内原生只读查询
       at: 2026-11-22
+    uncertainty:
+      type: epistemic
+      sources:
+        - 只观察了一个 WG 接入容器的出口 NAT 形态，其他路径未逐一检查
+        - 重叠 WG 地址范围在真实流量下的实际合并行为未测量
+      method: 依据链路配置推断源地址合并约束；不构成对计算器实现或全部路径的验证
+      quantified: false
+      confidence: 0.5
