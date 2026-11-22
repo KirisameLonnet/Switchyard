@@ -777,6 +777,16 @@ tasks:
       kind: uncertainty-record
     resultSubject: icsm-177
     originKey: uq:icsm-177:uncertainty
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T12:14:53.857Z
+      until: 2026-11-23T00:14:53.858Z
+      epoch: 1
   - id: icsm-240
     title: Characterize uncertainty in evidence icsm-178
     status: ready
