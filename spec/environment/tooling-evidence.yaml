@@ -1,0 +1,27 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-255
+    title: Switchyard 开发规范与项目内工具验证
+    kind: test
+    result: supports
+    covers:
+      - icsm-127
+      - icsm-128
+    coverage: applicable
+    strength: moderate
+    activity: verification
+    method: 在独立全新克隆中执行 make bootstrap、make check、make mcp-smoke；均返回 0。原始命令及环境摘要见
+      verification/bootstrap-2026-11-22.json。
+    configuration: 固定 ICSM f790000e97e8403abc29fc02b6bae68bcc40c0c5，项目内 CLI/MCP/技能，未使用全局工具安装。
+    context: 证明当前规范结构、工具版本一致性、可复现构建和 MCP 工作区接线；ICSM validate 为 0 error / 0 warning。
+    limitations:
+      - Codex 当前会话未重新加载项目技能；客户端实际加载仍取决于从项目目录打开和其项目配置设置。
+      - 未运行或实现任何 Switchyard 路由器 agent、控制面服务或 Web UI。
+      - 未做真实转发、故障切换、租户隔离或性能验收。
+      - 远端仓库按用户要求后续由用户处理。
+    provenance:
+      producedBy: switchyard-bootstrap
+      tool: Git / Node.js / npm / make / ICSM CLI / stdio MCP
+      run: verification/bootstrap-2026-11-22.json
+      commit: d578b34c520a3ceef2be9e4ffe282b59e9e09d3d
+      at: 2026-11-22T11:42:24.541Z

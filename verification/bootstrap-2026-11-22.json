@@ -1,0 +1,44 @@
+{
+  "project": "Switchyard",
+  "commit": "d578b34c520a3ceef2be9e4ffe282b59e9e09d3d",
+  "startedAt": "2026-11-22T11:41:57.933Z",
+  "completedAt": "2026-11-22T11:42:24.541Z",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "architecture": "x64"
+  },
+  "checks": [
+    {
+      "command": "git clone --no-hardlinks <local Switchyard repository> <fresh directory>",
+      "exitCode": 0
+    },
+    {
+      "command": "make bootstrap",
+      "exitCode": 0
+    },
+    {
+      "command": "make check",
+      "exitCode": 0
+    },
+    {
+      "command": "make mcp-smoke",
+      "exitCode": 0
+    }
+  ],
+  "result": "passed",
+  "scope": [
+    "clean checkout bootstrap",
+    "ICSM schema and structural validation",
+    "pinned submodule and skill parity",
+    "README links and credential-pattern checks",
+    "MCP initialize, catalog, Switchyard workspace query and validation"
+  ],
+  "excluded": [
+    "product implementation",
+    "live network mutation",
+    "routing and failover correctness",
+    "throughput benchmarks",
+    "remote repository and CI configuration"
+  ]
+}

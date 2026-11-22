@@ -62,3 +62,5 @@ git diff
 本地仓库独立于网络运维笔记。按项目负责人要求，远端仓库由其后续创建；本次不设置 origin、不推送、不配置服务器分支保护。连接远端后应启用 PR 审核与必需检查；当前只提供本地验证入口。
 
 `make check` 验证规范、工具固定版本、技能一致性、文档链接及常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。两者不证明产品的路由能力或性能已经完成。
+
+本次全新克隆的 [验证记录](verification/bootstrap-2026-11-22.json) 与 [适用范围](spec/environment/tooling-evidence.yaml) 已入库。

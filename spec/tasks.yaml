@@ -2,14 +2,14 @@ apiVersion: icsm/v1
 tasks:
   - id: icsm-202
     title: 验证 Switchyard 开发规范与项目内 ICSM 接线
-    status: ready
+    status: done
     priority: high
     intent: verify
     description: 校验规范引用、模块边界、固定工具版本、技能副本、CLI 与 MCP 工作区；仅验收开发工具和文档，不验收产品路由功能。
     source:
       - icsm-127
       - icsm-128
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-bootstrap@main#main
@@ -17,8 +17,8 @@ tasks:
       worktree: main
       branch: main
       since: 2026-11-22T11:39:57.909Z
-      until: 2026-11-22T23:39:57.909Z
-      epoch: 1
+      until: 2026-11-22T23:43:43.751Z
+      epoch: 2
   - id: icsm-203
     title: Elicit six-part quality scenario for icsm-108
     status: ready
@@ -982,3 +982,49 @@ tasks:
     originKey: epic:icsm-150:prototype
     dependsOn:
       - icsm-253
+  - id: icsm-256
+    title: Break dependency cycle through icsm-87, icsm-93, icsm-99
+    status: ready
+    source:
+      - icsm-87
+      - icsm-93
+      - icsm-99
+    priority: high
+    question: Break dependency cycle through icsm-87, icsm-93, icsm-99
+    subject: icsm-87
+    scope:
+      - icsm-87
+      - icsm-93
+      - icsm-99
+    expects:
+      - the domain matrix cell and its coupling evidence
+    necessity: required
+    resultContract:
+      kind: dependency-analysis
+    resultSubject: icsm-87
+    originKey: dsm:DSM_CYCLE:icsm-87:assess
+  - id: icsm-258
+    title: Decide whether to decouple icsm-87, icsm-93, icsm-99
+    status: ready
+    source:
+      - icsm-87
+      - icsm-93
+      - icsm-99
+    priority: low
+    question: Decide whether to decouple icsm-87, icsm-93, icsm-99
+    subject: icsm-87
+    scope:
+      - icsm-87
+      - icsm-93
+      - icsm-99
+    expects:
+      - the accepted decoupling or explicit residual coupling
+    acceptance:
+      - icsm-257
+    necessity: required
+    resultContract:
+      kind: dependency-analysis
+    resultSubject: icsm-87
+    originKey: dsm:DSM_CYCLE:icsm-87:decide
+    dependsOn:
+      - icsm-256
