@@ -143,7 +143,7 @@ tasks:
       - icsm-207
   - id: icsm-209
     title: Elicit six-part quality scenario for icsm-110
-    status: submitted
+    status: done
     source:
       - icsm-110
     priority: high
@@ -155,7 +155,7 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-110:scenario
-    lifecycle: submitted
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -163,8 +163,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T12:12:16.648Z
-      until: 2026-11-23T00:12:18.062Z
-      epoch: 2
+      until: 2026-11-23T00:12:19.482Z
+      epoch: 3
   - id: icsm-210
     title: Quantify response measure in quality scenario for icsm-110
     status: ready
