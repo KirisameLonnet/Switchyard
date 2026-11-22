@@ -1699,7 +1699,7 @@ tasks:
     readiness: ready
   - id: icsm-287
     title: Reflect on evidence icsm-279 returned inconclusive
-    status: ready
+    status: submitted
     source:
       - icsm-279
     priority: high
@@ -1726,7 +1726,7 @@ tasks:
         - reflection:icsm-279:record
     resultSubject: icsm-279
     originKey: reflection:icsm-279:record
-    lifecycle: active
+    lifecycle: submitted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -1734,8 +1734,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T13:20:15.676Z
-      until: 2026-11-23T01:20:15.676Z
-      epoch: 1
+      until: 2026-11-23T01:20:17.337Z
+      epoch: 2
   - id: icsm-288
     title: Reflect on evidence icsm-280 returned inconclusive
     status: ready
