@@ -1468,7 +1468,7 @@ tasks:
       epoch: 2
   - id: icsm-271
     title: Evaluate structure of icsm-87 against architectural drivers
-    status: ready
+    status: submitted
     source:
       - icsm-87
     refs:
@@ -1490,7 +1490,7 @@ tasks:
     originKey: add:icsm-87:evaluate
     dependsOn:
       - icsm-270
-    lifecycle: active
+    lifecycle: submitted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -1498,8 +1498,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T13:22:10.785Z
-      until: 2026-11-23T01:22:10.785Z
-      epoch: 1
+      until: 2026-11-23T01:22:12.280Z
+      epoch: 2
   - id: icsm-272
     title: Survey marketplace and vendors for icsm-266
     status: withdrawn
