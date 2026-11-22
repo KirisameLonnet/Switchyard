@@ -1394,7 +1394,7 @@ tasks:
       epoch: 2
   - id: icsm-269
     title: Define internal design concepts for icsm-87
-    status: ready
+    status: done
     source:
       - icsm-87
     question: Define internal design concepts for icsm-87
@@ -1407,7 +1407,7 @@ tasks:
     originKey: add:icsm-87:concepts
     dependsOn:
       - icsm-268
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -1415,8 +1415,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T13:20:59.801Z
-      until: 2026-11-23T01:20:59.801Z
-      epoch: 1
+      until: 2026-11-23T01:21:01.302Z
+      epoch: 2
   - id: icsm-270
     title: Define decomposition, ports and delegation for icsm-87
     status: ready
