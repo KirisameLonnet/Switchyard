@@ -1429,7 +1429,7 @@ tasks:
       epoch: 2
   - id: icsm-270
     title: Define decomposition, ports and delegation for icsm-87
-    status: ready
+    status: done
     source:
       - icsm-87
     refs:
@@ -1446,7 +1446,7 @@ tasks:
     originKey: add:icsm-87:structure
     dependsOn:
       - icsm-269
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -1454,8 +1454,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T13:21:35.603Z
-      until: 2026-11-23T01:21:35.603Z
-      epoch: 1
+      until: 2026-11-23T01:21:37.101Z
+      epoch: 2
   - id: icsm-271
     title: Evaluate structure of icsm-87 against architectural drivers
     status: ready
