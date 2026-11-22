@@ -1939,6 +1939,16 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-116:scenario
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T13:24:25.739Z
+      until: 2026-11-23T01:24:25.739Z
+      epoch: 1
   - id: icsm-308
     title: Quantify response measure in quality scenario for icsm-116
     status: ready
