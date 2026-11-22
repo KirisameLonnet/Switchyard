@@ -78,3 +78,21 @@ gates:
     status: open
     scope:
       - icsm-60
+  - id: icsm-355
+    title: Quality scenario for icsm-260 accepted as evaluable
+    kind: scenario
+    status: open
+    scope:
+      - icsm-260
+  - id: icsm-358
+    title: Quality scenario for icsm-261 accepted as evaluable
+    kind: scenario
+    status: open
+    scope:
+      - icsm-261
+  - id: icsm-361
+    title: Quality scenario for icsm-262 accepted as evaluable
+    kind: scenario
+    status: open
+    scope:
+      - icsm-262

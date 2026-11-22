@@ -18,8 +18,7 @@ designDescriptions:
   - id: icsm-113
     title: API、租户隔离与权限
     architecture: icsm-60
-    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
-      interfaces。
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中 interfaces。
     designEntities:
       - icsm-111
       - icsm-112
@@ -37,20 +36,16 @@ designDescriptions:
           错误返回稳定 code、fieldViolations、resourceRefs、operationId 和 retryability；HTTP 409 表示版本/幂等冲突，403 表示越权，能力或语义校验错误给出结构化详情。UI 文案可本地化，自动化不解析人类错误句子。
       - name: dependency
         description: >
-          身份认证复用标准 OIDC；Web 会话通过服务端安全 cookie，CSRF
-          防护与明确的跨域配置。权限默认拒绝，区分查看、编辑、发布、安装、节点接管、成员管理和审计。资源查询、对象引用、缓存键、制品地址及后台任务都校验 tenantId，不能只在导航栏隐藏按钮。
+          身份认证复用标准 OIDC；Web 会话通过服务端安全 cookie，CSRF 防护与明确的跨域配置。权限默认拒绝，区分查看、编辑、发布、安装、节点接管、成员管理和审计。资源查询、对象引用、缓存键、制品地址及后台任务都校验 tenantId，不能只在导航栏隐藏按钮。
 
 
-          节点用单次注册令牌换取租户/节点范围的 mTLS 身份；证书短期可轮换且有吊销路径。节点不能声明另一个 tenantId 或代表另一节点回执。控制 API、agent IPC
-          和特权执行器分离；最小特权执行器只接收经验证的结构化计划，不提供任意 shell/RPC 命令。
+          节点用单次注册令牌换取租户/节点范围的 mTLS 身份；证书短期可轮换且有吊销路径。节点不能声明另一个 tenantId 或代表另一节点回执。控制 API、agent IPC 和特权执行器分离；最小特权执行器只接收经验证的结构化计划，不提供任意 shell/RPC 命令。
 
 
-          OPA 复用授权判定与策略测试；OIDC、密码和身份生命周期不自行实现。租户成员数据与网络意图不能跨 PostgreSQL/etcd
-          做未经约束的双写事务：成员变更更新授权版本，每次安装授权独立校验，授权失败不提交网络意图。安装任务保存授权人及决策摘要用于审计，不能无限复用过期授权。
+          OPA 复用授权判定与策略测试；OIDC、密码和身份生命周期不自行实现。租户成员数据与网络意图不能跨 PostgreSQL/etcd 做未经约束的双写事务：成员变更更新授权版本，每次安装授权独立校验，授权失败不提交网络意图。安装任务保存授权人及决策摘要用于审计，不能无限复用过期授权。
 
 
-          审计记录 actor、tenant、request、候选基线、提交版本、安装目标、差异摘要和结果；网络发布审计事实与发布记录一起进入 etcd
-          事务，再投影到持久审计存储。遥测和审计不是意图数据库。敏感密钥留在节点或专用 Secret 存储，代理订阅/WG 私钥不进入产品。
+          审计记录 actor、tenant、request、候选基线、提交版本、安装目标、差异摘要和结果；网络发布审计事实与发布记录一起进入 etcd 事务，再投影到持久审计存储。遥测和审计不是意图数据库。敏感密钥留在节点或专用 Secret 存储，代理订阅/WG 私钥不进入产品。
     requiredViews:
       - interface
       - dependency
@@ -99,12 +94,30 @@ scenarios:
     response: 只有先到达且 CAS 匹配的请求提交为新版本；相同 key 与摘要的重试返回首次提交的同一结果，不产生第二个版本；摘要变化的重试返回 409 冲突并以稳定 code 及 resourceRefs 说明，通知成功不改变权威状态
     qualityAttribute: reliability
     likelihood: high
+    measure: 重复提交或幂等冲突误提交的版本数，目标 0
+    stakeholders:
+      - icsm-62
+    workshop:
+      owner: icsm-62
+      heldAt: 2026-11-22
+      participants:
+        - icsm-62
+    priority:
+      importance: high
+      difficulty: medium
+      rank: 1
+    utility:
+      direction: lower_is_better
+      points:
+        - [ 0, 1 ]
+        - [ 1, 0 ]
     measureSpec:
       value: "0"
       unit: duplicate-committed-versions
       kind: numeric
       direction: lower_is_better
       decisionRule: 并发窗口内重复提交或幂等冲突误提交的版本数为 0；相同 key 与摘要的重试必须返回首次结果
+
   - id: icsm-260
     title: 跨租户引用与回执伪造
     requirement: icsm-109
@@ -121,6 +134,22 @@ scenarios:
       kind: numeric
       direction: lower_is_better
       decisionRule: 全部越权访问向量（查询、下载、枚举、安装、回执）被拒绝计数为 0
+    stakeholders:
+      - icsm-62
+    workshop:
+      owner: icsm-62
+      heldAt: 2026-11-22
+      participants:
+        - icsm-62
+    priority:
+      importance: high
+      difficulty: high
+      rank: 3
+    utility:
+      direction: lower_is_better
+      points:
+        - [ 0, 1 ]
+        - [ 1, 0 ]
   - id: icsm-261
     title: 篡改计划与过期授权到达特权执行器
     requirement: icsm-110
@@ -137,3 +166,19 @@ scenarios:
       kind: numeric
       direction: lower_is_better
       decisionRule: 篡改、过期授权或旧 fence 的计划被执行计数为 0；每个拒绝都返回稳定诊断
+    stakeholders:
+      - icsm-62
+    workshop:
+      owner: icsm-62
+      heldAt: 2026-11-22
+      participants:
+        - icsm-62
+    priority:
+      importance: high
+      difficulty: high
+      rank: 4
+    utility:
+      direction: lower_is_better
+      points:
+        - [ 0, 1 ]
+        - [ 1, 0 ]

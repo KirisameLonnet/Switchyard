@@ -1859,7 +1859,7 @@ tasks:
       epoch: 2
   - id: icsm-303
     title: Rank quality scenario for icsm-114 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-114
     priority: low
@@ -1874,6 +1874,9 @@ tasks:
     originKey: qaw:icsm-114:priority
     dependsOn:
       - icsm-302
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-304
     title: Elicit six-part quality scenario for icsm-115
     status: done
@@ -1930,7 +1933,7 @@ tasks:
       epoch: 2
   - id: icsm-306
     title: Rank quality scenario for icsm-115 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-115
     priority: low
@@ -1945,6 +1948,9 @@ tasks:
     originKey: qaw:icsm-115:priority
     dependsOn:
       - icsm-305
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-307
     title: Elicit six-part quality scenario for icsm-116
     status: done
@@ -2001,7 +2007,7 @@ tasks:
       epoch: 2
   - id: icsm-309
     title: Rank quality scenario for icsm-116 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-116
     priority: low
@@ -2016,6 +2022,9 @@ tasks:
     originKey: qaw:icsm-116:priority
     dependsOn:
       - icsm-308
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-310
     title: Complete the six-part quality scenario for icsm-259
     status: done
@@ -2105,6 +2114,16 @@ tasks:
       kind: quality-scenario
     resultSubject: icsm-259
     originKey: qaw:icsm-259:accept
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T13:31:57.987Z
+      until: 2026-11-23T01:31:57.987Z
+      epoch: 1
   - id: icsm-315
     title: Identify architectural drivers for icsm-111
     status: ready
@@ -2748,3 +2767,183 @@ tasks:
     originKey: arch-evaluation:icsm-60:conclude
     dependsOn:
       - icsm-348
+  - id: icsm-354
+    title: Complete the six-part quality scenario for icsm-260
+    status: ready
+    source:
+      - icsm-260
+    question: Complete the six-part quality scenario for icsm-260
+    subject: icsm-260
+    scope:
+      - icsm-260
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-260:scenario
+  - id: icsm-356
+    title: Accept icsm-260 as an evaluable quality scenario
+    status: ready
+    source:
+      - icsm-260
+    question: Accept icsm-260 as an evaluable quality scenario
+    subject: icsm-260
+    scope:
+      - icsm-260
+    expects:
+      - an evaluable scenario with owned priority, utility and structured measure
+    acceptance:
+      - icsm-355
+    necessity: required
+    resultContract:
+      kind: quality-scenario
+    resultSubject: icsm-260
+    originKey: qaw:icsm-260:accept
+  - id: icsm-357
+    title: Complete the six-part quality scenario for icsm-261
+    status: ready
+    source:
+      - icsm-261
+    question: Complete the six-part quality scenario for icsm-261
+    subject: icsm-261
+    scope:
+      - icsm-261
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-261:scenario
+  - id: icsm-359
+    title: Accept icsm-261 as an evaluable quality scenario
+    status: ready
+    source:
+      - icsm-261
+    question: Accept icsm-261 as an evaluable quality scenario
+    subject: icsm-261
+    scope:
+      - icsm-261
+    expects:
+      - an evaluable scenario with owned priority, utility and structured measure
+    acceptance:
+      - icsm-358
+    necessity: required
+    resultContract:
+      kind: quality-scenario
+    resultSubject: icsm-261
+    originKey: qaw:icsm-261:accept
+  - id: icsm-360
+    title: Complete the six-part quality scenario for icsm-262
+    status: ready
+    source:
+      - icsm-262
+    question: Complete the six-part quality scenario for icsm-262
+    subject: icsm-262
+    scope:
+      - icsm-262
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-262:scenario
+  - id: icsm-362
+    title: Accept icsm-262 as an evaluable quality scenario
+    status: ready
+    source:
+      - icsm-262
+    question: Accept icsm-262 as an evaluable quality scenario
+    subject: icsm-262
+    scope:
+      - icsm-262
+    expects:
+      - an evaluable scenario with owned priority, utility and structured measure
+    acceptance:
+      - icsm-361
+    necessity: required
+    resultContract:
+      kind: quality-scenario
+    resultSubject: icsm-262
+    originKey: qaw:icsm-262:accept
+  - id: icsm-363
+    title: Identify tactics, patterns or reference architectures for scenario icsm-259
+    status: ready
+    source:
+      - icsm-259
+    priority: high
+    question: Identify tactics, patterns or reference architectures for scenario icsm-259
+    subject: icsm-259
+    scope:
+      - icsm-259
+    expects:
+      - opt entries with kind tactic|pattern|reference-architecture
+    necessity: required
+    originKey: tactics:icsm-259:identify
+  - id: icsm-364
+    title: Check catalog applicability and constraints for scenario icsm-259
+    status: ready
+    source:
+      - icsm-259
+    question: Check catalog applicability and constraints for scenario icsm-259
+    subject: icsm-259
+    scope:
+      - icsm-259
+    expects:
+      - catalog applicability and constraint check for the scenario
+    necessity: recommended
+    originKey: tactics:icsm-259:constraints
+    dependsOn:
+      - icsm-363
+  - id: icsm-365
+    title: Identify tactics, patterns or reference architectures for scenario icsm-260
+    status: ready
+    source:
+      - icsm-260
+    priority: high
+    question: Identify tactics, patterns or reference architectures for scenario icsm-260
+    subject: icsm-260
+    scope:
+      - icsm-260
+    expects:
+      - opt entries with kind tactic|pattern|reference-architecture
+    necessity: required
+    originKey: tactics:icsm-260:identify
+  - id: icsm-366
+    title: Check catalog applicability and constraints for scenario icsm-260
+    status: ready
+    source:
+      - icsm-260
+    question: Check catalog applicability and constraints for scenario icsm-260
+    subject: icsm-260
+    scope:
+      - icsm-260
+    expects:
+      - catalog applicability and constraint check for the scenario
+    necessity: recommended
+    originKey: tactics:icsm-260:constraints
+    dependsOn:
+      - icsm-365
+  - id: icsm-367
+    title: Identify tactics, patterns or reference architectures for scenario icsm-261
+    status: ready
+    source:
+      - icsm-261
+    priority: high
+    question: Identify tactics, patterns or reference architectures for scenario icsm-261
+    subject: icsm-261
+    scope:
+      - icsm-261
+    expects:
+      - opt entries with kind tactic|pattern|reference-architecture
+    necessity: required
+    originKey: tactics:icsm-261:identify
+  - id: icsm-368
+    title: Check catalog applicability and constraints for scenario icsm-261
+    status: ready
+    source:
+      - icsm-261
+    question: Check catalog applicability and constraints for scenario icsm-261
+    subject: icsm-261
+    scope:
+      - icsm-261
+    expects:
+      - catalog applicability and constraint check for the scenario
+    necessity: recommended
+    originKey: tactics:icsm-261:constraints
+    dependsOn:
+      - icsm-367

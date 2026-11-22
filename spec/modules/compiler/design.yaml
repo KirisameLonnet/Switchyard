@@ -112,3 +112,19 @@ scenarios:
       kind: numeric
       direction: higher_is_better
       decisionRule: 相同固定输入的全部编译运行 PlanHash 完全一致占 100%；任一差异即失败
+    stakeholders:
+      - icsm-62
+    workshop:
+      owner: icsm-62
+      heldAt: 2026-11-22
+      participants:
+        - icsm-62
+    priority:
+      importance: high
+      difficulty: medium
+      rank: 5
+    utility:
+      direction: higher_is_better
+      points:
+        - [100, 1]
+        - [101, 0]
