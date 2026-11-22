@@ -2018,7 +2018,7 @@ tasks:
       - icsm-308
   - id: icsm-310
     title: Complete the six-part quality scenario for icsm-259
-    status: ready
+    status: done
     source:
       - icsm-259
     question: Complete the six-part quality scenario for icsm-259
@@ -2029,7 +2029,7 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-259:scenario
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -2037,8 +2037,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T13:25:23.859Z
-      until: 2026-11-23T01:25:23.859Z
-      epoch: 1
+      until: 2026-11-23T01:25:25.426Z
+      epoch: 2
   - id: icsm-311
     title: Assign stakeholder ownership and quality attribute for icsm-259
     status: ready
