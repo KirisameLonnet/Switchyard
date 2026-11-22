@@ -772,7 +772,7 @@ tasks:
       epoch: 2
   - id: icsm-234
     title: Record verification evidence for requirement icsm-110
-    status: ready
+    status: blocked
     source:
       - icsm-110
     priority: low
@@ -798,15 +798,17 @@ tasks:
     dependsOn:
       - icsm-233
     lifecycle: active
-    readiness: ready
+    readiness: blocked
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T12:46:13.858Z
-      until: 2026-11-23T00:46:13.858Z
-      epoch: 1
+      until: 2026-11-23T00:46:15.320Z
+      epoch: 2
+    manualBlock: true
+    notes: 验证证据要求实现后真实执行：控制面、agent 与核心计算器尚未实现，方法记录 icsm-277~280 保持 inconclusive。证据任务等待实现阶段的真实测试结果
   - id: icsm-235
     title: Define verification method for requirement icsm-76
     status: done
