@@ -1,0 +1,16 @@
+apiVersion: icsm/v1
+gates:
+  - id: icsm-218
+    title: Structure of icsm-61 accepted against architectural drivers
+    kind: decision
+    status: open
+    scope:
+      - icsm-61
+  - id: icsm-221
+    title: Dependency cycle through icsm-100, icsm-88, icsm-94 decoupled or accepted
+    kind: decision
+    status: open
+    scope:
+      - icsm-100
+      - icsm-88
+      - icsm-94

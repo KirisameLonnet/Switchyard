@@ -1,0 +1,29 @@
+apiVersion: icsm/v1
+
+issueTemplates:
+  - id: icsm-7
+    title: COTS option research
+    description: >-
+      A newly opened COTS option starts with market research instead of ad-hoc
+      selection.
+    enabled: true
+    subjectKind: opt
+    subjectStatus: open
+    where:
+      field: kind
+      equals: cots
+    resultContract:
+      kind: component-evaluation
+    task:
+      title: Research mature COTS for ${subject}
+      question: >-
+        Which mature COTS products cover the need behind ${subject}, and what
+        license, integration effort, vendor viability and lock-in risk does each
+        carry?
+      expects:
+        - candidate products with vendor and support status
+        - license and total cost comparison
+        - integration effort and lock-in risk
+        - recommended option or rejection rationale
+      priority: high
+      necessity: required

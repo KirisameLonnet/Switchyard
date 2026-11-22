@@ -1,0 +1,93 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-74
+    name: 解析接入角色绑定的有序策略
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-73
+designDescriptions:
+  - id: icsm-75
+    title: 策略包、对象库与规则语义
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-73
+      - icsm-74
+    views:
+      - name: logical
+        description: >
+          租户对象库保存 IP/CIDR、域名集合、服务（协议/端口）、接入角色组和出口组。策略包 PolicyPackage 拥有有序 Rule，引用对象库和 EgressTarget；角色通过
+          PolicyBinding 绑定一个确定版本的策略包。类别和组是数据，不是代码中的特殊站点。
+
+
+          每个角色都能独立选择默认上网出口、普通分流规则的出口和住宅出口规则的出口。住宅分流仅为普通的目的集合与出口选择，不引入 residential
+          专用路由引擎。模板共享需要显式绑定及版本，模板更新不会未经安装自动影响全部节点。
+
+
+          规则按明确 order 首次匹配：匹配条件为同一规则内的 AND，同字段集合成员为 OR，否定通过显式字段表达。动作限定 route（目标及有序备选）或
+          block。未命中任何规则才进入必填的默认动作。不存在未声明的 continue、地理优先级或隐式直连。
+
+
+          一条规则已经匹配但主出口不可用时，只尝试该动作声明的备选出口；全部失败则阻断该类 Internet 流量，不继续匹配下一条规则，不落到包默认出口。对象组递归必须无环；展开保留规则来源、顺序及稳定
+          ID。遮蔽、重复、互斥条件给出定位到规则的诊断，语义不确定则拒绝安装。
+      - name: interaction
+        description: |
+          管理流程为编辑候选配置、校验、预览原生差异、提交不可变版本、安装到明确目标、回读确认。提交与安装是两个不同动作；一个策略包已提交不代表所有节点已经安装。界面同时显示候选基线、已提交版本、每节点确认版本和实际观察。
+
+          工作区可有有期限的编辑锁用来提示协作，但正确性依赖 expectedRevision/ETag 的 CAS，不能依赖 UI 锁。两个用户修改同一基线时后提交者收到冲突及可重基的差异，禁止静默 last-write-wins。批量安装先确定目标集合，再展示每个目标的结果。
+
+          平台本身的访问控制不被路由策略放宽。Internet 管理范围由明确的本地/内部前缀、管理地址及既有允许流量边界定义，不能简单把 RFC1918 一律认作内部（内部可能有公网地址）。LAN 到 LAN 的访问及路由器控制流量默认保持既有语义。拒绝规则可收紧 Internet 访问，但选择出口本身不能产生更宽的 pass。
+
+          改路由默认仅影响新建连接。存量连接保持原路由至结束或显式排空；紧急阻断需要定向清理属于受影响策略的 conntrack/PF states。清理范围与中断影响必须在预览中列出，不执行全局清状态。出口失效时不承诺跨 NAT 出口的 TCP 无缝迁移。
+
+          管理交互借鉴企业网关的候选/提交/下发、对象库、顺序规则和安装任务语义。参考：https://docs.paloaltonetworks.com/panorama/administration/administer-panorama/preview-validate-or-commit-configuration-changes 。参考资料不是本项目平台兼容性的测试证据。
+    requiredViews:
+      - logical
+      - interaction
+requirements:
+  - id: icsm-69
+    title: 首次匹配与出口失败语义
+    statement: |
+      规则首次匹配后只能执行该动作及其声明的备选；无匹配才进入显式默认动作。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 对重叠集合、默认出口、失效主出口与空备选验证精确匹配顺序，禁止意外直连。
+    source:
+      - icsm-75
+      - icsm-62
+  - id: icsm-70
+    title: 角色独立选择所有路由类别
+    statement: |
+      默认、普通分流及住宅分流由各角色的绑定与普通规则对象表达，可引用本地或远端出口。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 两个同一入口的角色绑定不同出口后，三个类别均可分别解释与验证。
+    source:
+      - icsm-75
+      - icsm-62
+  - id: icsm-71
+    title: 路由选择不扩大原生访问权限
+    statement: |
+      编译后的路由控制不得绕过平台现有 ACL；非 Internet 流量及网关控制流量保持声明的排除边界。
+    priority: high
+    characteristic: security
+    verificationMethod: test
+    acceptance: 原来被 ACL 阻断的 TCP/UDP/IPv6 流量仍被阻断，管理会话和 LAN 内访问保持基线。
+    source:
+      - icsm-75
+      - icsm-62
+  - id: icsm-72
+    title: 连接变更影响显式且有界
+    statement: |
+      正常版本更新不无差别重置连接；需要撤销访问时定向清理受影响状态。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 新旧连接及紧急撤销分别验证；其他租户和策略的连接不被清理。
+    source:
+      - icsm-75
+      - icsm-62

@@ -1,0 +1,106 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-100
+    name: 通过 PF 与原生网关实现策略路由
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-99
+    ports:
+      - name: receive_icsm_199
+        direction: in
+        items:
+          - icsm-187
+        allocatedTo:
+          - component: icsm-99
+            port: receive_icsm_188
+      - name: send_icsm_201
+        direction: out
+        items:
+          - icsm-191
+        allocatedTo:
+          - component: icsm-99
+            port: send_icsm_192
+designDescriptions:
+  - id: icsm-101
+    title: OPNsense 原生执行适配
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-99
+      - icsm-100
+    views:
+      - name: composition
+        description: >
+          OPNsense 是 FreeBSD/PF 平台，不提供 Linux nftables/RPDB 语义。统一的是策略意图与安装结果，不是强行统一系统命令。沿用现有 FRR，不为保持品牌一致替换成
+          BIRD。读取原生 interface key、description、gateway、alias、PF 规则及路由状态，按版本声明能力。
+
+
+          agent 的 Go 核心复用协议、日志和执行框架；原生配置衔接通过受支持的 API、configd action 或独立插件完成，必要的薄 PHP glue 只做 OPNsense
+          集成。不得直接重写整份 config.xml 或全局 rules.debug；自有对象必须有稳定 UUID、前缀/分类及安装批次关联。
+
+
+          OPNsense Firewall Automation API 不等于全部传统规则的统一 API。适配器必须区分能够读写的规则模型及未受管规则，不能把 API
+          未返回认作不存在。参考：https://docs.opnsense.org/development/api/core/firewall.html 。
+
+
+          route-to/reply-to 与 PF 状态、规则顺序关联。目标环境实测 route-to 不能附在 match 规则上，因此不能设计成“无条件 match
+          标记路由”。路由属性必须附着在保持原有允许范围、匹配条件和顺序的 pass 上；不得插入宽泛 pass 导致原 ACL 被绕过。不能完整表达访问边界的接口拒绝启用托管。
+      - name: algorithm
+        description: >
+          为每个经验证的策略等价类生成 alias 和网关引用，在原生规则生成流程中形成受管规则集。gateway 必须对应本机可路由的
+          interface/nextHop；远端出口先编译为既有路径上的下一跳及依赖，不把远端设备的接口名当成本机 gateway。
+
+
+          使用外部 PF table/alias 保存动态地址集合；路由和 NAT 与 filter rules 分别纳入计划。不得假设多个 FIB 可用，目标基线当前仅有一个 FIB。PF states
+          的路由黏性与 Linux conntrack 不同，编译器必须通过连接状态策略显式映射，不能直接翻译 fwmark。
+
+
+          提交前检查原生配置模型、pfctl -nf 语法及规则顺序，使用该版本支持的保存点/回退机制与独立管理连通性探针。激活后回读规则、alias、网关和受影响状态；取消原生回退必须等确认通过。API
+          或插件接口升级改变语义时 capability probe 失败，暂停下发。
+
+
+          管理面必须维持独立的已验证管理路径。失联保护仅回退本批受管资源；不得假设一次 firewall reload 原子更新了所有路由/NAT/DNS 依赖。整个节点安装按协调器的
+          prepared/activating/verifying 合同运行。
+
+
+          DNS 目的集合优先复用原生 Dnsmasq Firewall Alias IPset 功能。现网 Unbound 没有 dnstap，不能假设可采集 dnstap；平台不支持的精确 TTL 或
+          per-client DNS 归因必须返回能力限制。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。
+    requiredViews:
+      - composition
+      - algorithm
+requirements:
+  - id: icsm-96
+    title: PF 路由规则保留访问边界
+    statement: |
+      route-to 仅在合法且不扩大访问范围的原生 pass 中使用；无法保留 ACL 顺序时拒绝计划。
+    priority: high
+    characteristic: security
+    verificationMethod: test
+    acceptance: pfctl -nf 通过且现有 deny 场景保持阻断；不得生成 match route-to 或任意 pass。
+    source:
+      - icsm-101
+      - icsm-62
+  - id: icsm-97
+    title: OPNsense 按能力适配
+    statement: |
+      报告系统、PF、FRR、API、DNS 集合能力，缺失能力不得被 Linux 后端假定补齐。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 单 FIB、缺 dnstap、传统规则 API 不可见、网关不存在分别得到明确诊断。
+    source:
+      - icsm-101
+      - icsm-62
+  - id: icsm-98
+    title: 原生保存点及回读闭环
+    statement: |
+      原生回退取消前必须验证管理路径和受管配置；部分失败保持实际版本可见。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 注入 firewall reload 失败及 ACK 丢失，确认保存点行为、受管范围和协调记录一致。
+    source:
+      - icsm-101
+      - icsm-62

@@ -1,0 +1,336 @@
+apiVersion: icsm/v1
+viewpoints:
+  - id: icsm-170
+    title: 模块责任与可靠性视点
+    concerns:
+      - icsm-169
+    architecture: icsm-60
+    category: module
+  - id: icsm-172
+    title: 编译与安装通信视图
+    concerns:
+      - icsm-169
+    architecture: icsm-60
+    category: component-and-connector
+  - id: icsm-174
+    title: 功能分配视图
+    concerns:
+      - icsm-169
+    architecture: icsm-60
+    category: allocation
+views:
+  - id: icsm-171
+    title: Switchyard 逻辑模块视图
+    viewpoint: icsm-170
+    architecture: icsm-60
+    elements:
+      - icsm-61
+      - icsm-66
+      - icsm-73
+      - icsm-79
+      - icsm-87
+      - icsm-93
+      - icsm-99
+      - icsm-105
+      - icsm-111
+      - icsm-117
+      - icsm-123
+      - icsm-129
+      - icsm-134
+    category: module
+  - id: icsm-173
+    title: 编译与安装通信视图
+    viewpoint: icsm-172
+    architecture: icsm-60
+    category: component-and-connector
+    elements:
+      - icsm-66
+      - icsm-79
+      - icsm-180
+      - icsm-179
+      - icsm-111
+      - icsm-182
+      - icsm-181
+      - icsm-87
+      - icsm-184
+      - icsm-183
+      - icsm-93
+      - icsm-186
+      - icsm-185
+      - icsm-99
+      - icsm-188
+      - icsm-187
+      - icsm-190
+      - icsm-189
+      - icsm-192
+      - icsm-191
+    description: API 提交固定快照给编译器；发布合同把不可变结果交给协调器；协调器通过受 fence 约束的 agent 协议执行。调用合同见 interfaces，恢复和数据方向见相应模块正文。
+  - id: icsm-175
+    title: 功能分配视图
+    viewpoint: icsm-174
+    architecture: icsm-60
+    category: allocation
+    elements:
+      - icsm-66
+      - icsm-67
+      - icsm-73
+      - icsm-74
+      - icsm-79
+      - icsm-80
+      - icsm-87
+      - icsm-88
+      - icsm-93
+      - icsm-94
+      - icsm-99
+      - icsm-100
+      - icsm-105
+      - icsm-106
+      - icsm-111
+      - icsm-112
+      - icsm-117
+      - icsm-118
+      - icsm-123
+      - icsm-124
+      - icsm-129
+      - icsm-130
+      - icsm-134
+      - icsm-135
+    description: 模块功能通过 functions.allocatedTo 分配给逻辑组件；物理部署以 operations 模块约定为准，不假装已有运行实例。
+correspondences:
+  - id: icsm-193
+    title: 模块视图与通信视图使用同一组件身份
+    kind: equivalence
+    from:
+      - icsm-79
+      - icsm-87
+    to:
+      - icsm-79
+      - icsm-87
+    views:
+      - icsm-171
+      - icsm-173
+    rule: 同一稳定组件 ID 表示同一责任边界；通信边只能连接已定义组件的端口。
+  - id: icsm-194
+    title: 功能分配与模块组成一致
+    kind: constraint
+    from:
+      - icsm-67
+      - icsm-74
+      - icsm-80
+      - icsm-88
+      - icsm-94
+      - icsm-100
+      - icsm-106
+      - icsm-112
+      - icsm-118
+      - icsm-124
+      - icsm-130
+      - icsm-135
+    to:
+      - icsm-66
+      - icsm-73
+      - icsm-79
+      - icsm-87
+      - icsm-93
+      - icsm-99
+      - icsm-105
+      - icsm-111
+      - icsm-117
+      - icsm-123
+      - icsm-129
+      - icsm-134
+    views:
+      - icsm-171
+      - icsm-175
+    rule: 每个函数仅按其 allocatedTo 字段分配；该集合不是全部函数到全部组件的笛卡尔分配。
+exchangeItems:
+  - id: icsm-179
+    title: InventorySnapshot
+    mechanism: operation
+  - id: icsm-181
+    title: CompileInput
+    mechanism: operation
+  - id: icsm-183
+    title: CompileResult
+    mechanism: operation
+  - id: icsm-185
+    title: PlanEnvelope
+    mechanism: operation
+  - id: icsm-187
+    title: PlanEnvelope
+    mechanism: operation
+  - id: icsm-189
+    title: Receipt
+    mechanism: operation
+  - id: icsm-191
+    title: Receipt
+    mechanism: operation
+exchanges:
+  - id: icsm-180
+    kind: component
+    layer: LA
+    architecture: icsm-60
+    from: icsm-66
+    to: icsm-79
+    fromPort: send_icsm_180
+    toPort: receive_icsm_180
+    items:
+      - icsm-179
+    description: InventorySnapshot：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+    realizes: icsm-195
+  - id: icsm-182
+    kind: component
+    layer: LA
+    architecture: icsm-60
+    from: icsm-111
+    to: icsm-79
+    fromPort: send_icsm_182
+    toPort: receive_icsm_182
+    items:
+      - icsm-181
+    description: CompileInput：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+    realizes: icsm-196
+  - id: icsm-184
+    kind: component
+    layer: LA
+    architecture: icsm-60
+    from: icsm-79
+    to: icsm-87
+    fromPort: send_icsm_184
+    toPort: receive_icsm_184
+    items:
+      - icsm-183
+    description: CompileResult：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+    realizes: icsm-197
+  - id: icsm-186
+    kind: component
+    layer: LA
+    architecture: icsm-60
+    from: icsm-87
+    to: icsm-93
+    fromPort: send_icsm_186
+    toPort: receive_icsm_186
+    items:
+      - icsm-185
+    description: PlanEnvelope：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+    realizes: icsm-198
+  - id: icsm-188
+    kind: component
+    layer: LA
+    architecture: icsm-60
+    from: icsm-87
+    to: icsm-99
+    fromPort: send_icsm_188
+    toPort: receive_icsm_188
+    items:
+      - icsm-187
+    description: PlanEnvelope：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+    realizes: icsm-199
+  - id: icsm-190
+    kind: component
+    layer: LA
+    architecture: icsm-60
+    from: icsm-93
+    to: icsm-87
+    fromPort: send_icsm_190
+    toPort: receive_icsm_190
+    items:
+      - icsm-189
+    description: Receipt：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+    realizes: icsm-200
+  - id: icsm-192
+    kind: component
+    layer: LA
+    architecture: icsm-60
+    from: icsm-99
+    to: icsm-87
+    fromPort: send_icsm_192
+    toPort: receive_icsm_192
+    items:
+      - icsm-191
+    description: Receipt：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+    realizes: icsm-201
+  - id: icsm-195
+    kind: functional
+    layer: LA
+    architecture: icsm-60
+    from: icsm-67
+    to: icsm-80
+    fromPort: send_icsm_195
+    toPort: receive_icsm_195
+    items:
+      - icsm-179
+    carriedBy: icsm-180
+    description: InventorySnapshot：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+  - id: icsm-196
+    kind: functional
+    layer: LA
+    architecture: icsm-60
+    from: icsm-112
+    to: icsm-80
+    fromPort: send_icsm_196
+    toPort: receive_icsm_196
+    items:
+      - icsm-181
+    carriedBy: icsm-182
+    description: CompileInput：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+  - id: icsm-197
+    kind: functional
+    layer: LA
+    architecture: icsm-60
+    from: icsm-80
+    to: icsm-88
+    fromPort: send_icsm_197
+    toPort: receive_icsm_197
+    items:
+      - icsm-183
+    carriedBy: icsm-184
+    description: CompileResult：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+  - id: icsm-198
+    kind: functional
+    layer: LA
+    architecture: icsm-60
+    from: icsm-88
+    to: icsm-94
+    fromPort: send_icsm_198
+    toPort: receive_icsm_198
+    items:
+      - icsm-185
+    carriedBy: icsm-186
+    description: PlanEnvelope：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+  - id: icsm-199
+    kind: functional
+    layer: LA
+    architecture: icsm-60
+    from: icsm-88
+    to: icsm-100
+    fromPort: send_icsm_199
+    toPort: receive_icsm_199
+    items:
+      - icsm-187
+    carriedBy: icsm-188
+    description: PlanEnvelope：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+  - id: icsm-200
+    kind: functional
+    layer: LA
+    architecture: icsm-60
+    from: icsm-94
+    to: icsm-88
+    fromPort: send_icsm_200
+    toPort: receive_icsm_200
+    items:
+      - icsm-189
+    carriedBy: icsm-190
+    description: Receipt：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。
+  - id: icsm-201
+    kind: functional
+    layer: LA
+    architecture: icsm-60
+    from: icsm-100
+    to: icsm-88
+    fromPort: send_icsm_201
+    toPort: receive_icsm_201
+    items:
+      - icsm-191
+    carriedBy: icsm-192
+    description: Receipt：逻辑模块间合同；具体部署可为进程内调用或版本化 RPC，不能因部署改变数据所有权。

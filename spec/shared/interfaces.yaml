@@ -1,0 +1,91 @@
+apiVersion: icsm/v1
+interfaces:
+  - id: icsm-137
+    description: 纯计算 Compile 合同；只接受固定、版本化快照。详见核心计算器设计。
+    methods:
+      - name: Compile
+        input:
+          intent: IntentSnapshot
+          inventory: InventorySnapshot
+          capabilities: CapabilitySnapshot
+          sources: RuleSourceSnapshot
+          compilerVersion: string
+        output:
+          result: CompileResult
+  - id: icsm-138
+    description: 观察上报与全量重同步合同；序列按 nodeId/bootId 作用域去重。
+    methods:
+      - name: ReportObservation
+        input:
+          tenant: TenantId
+          node: NodeId
+          boot: BootId
+          sequence: uint64
+          snapshot: ObservationSnapshot
+        output:
+          ack: ObservationAck
+      - name: GetSnapshot
+        input:
+          scope: TenantScope
+          revision: Revision
+        output:
+          snapshot: InventorySnapshot
+  - id: icsm-139
+    description: 候选提交、安装与回滚合同；返回权威版本及逐目标操作。
+    methods:
+      - name: Commit
+        input:
+          candidate: CandidateRef
+          expectedRevision: Revision
+          idempotencyKey: string
+          planHash: Digest
+        output:
+          release: ReleaseRef
+      - name: Install
+        input:
+          release: ReleaseRef
+          targets: NodeId[]
+          idempotencyKey: string
+        output:
+          operation: OperationRef
+      - name: Rollback
+        input:
+          source: ReleaseRef
+          expectedRevision: Revision
+          idempotencyKey: string
+        output:
+          newRelease: ReleaseRef
+  - id: icsm-140
+    description: 受 fence 保护的节点执行协议；所有调用通过唯一串行执行器。
+    methods:
+      - name: Fence
+        input:
+          takeover: TakeoverAuthorization
+        output:
+          receipt: FenceReceipt
+      - name: Prepare
+        input:
+          plan: PlanEnvelope
+        output:
+          receipt: StepReceipt
+      - name: Activate
+        input:
+          operation: OperationRef
+          authorization: ActivationAuthorization
+        output:
+          receipt: StepReceipt
+      - name: Readback
+        input:
+          scope: ManagedScope
+        output:
+          observed: ObservedState
+  - id: icsm-141
+    description: 流量解释只报告可证明的匹配及路径，不由 IP 猜测唯一域名。
+    methods:
+      - name: ExplainTraffic
+        input:
+          subject: IngressSubjectId
+          flow: FlowTuple
+          snapshot: SnapshotRef
+        output:
+          result: TrafficExplanation

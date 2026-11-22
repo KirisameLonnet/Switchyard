@@ -1,0 +1,167 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-88
+    name: 持久协调不可变版本的安装
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-87
+    ports:
+      - name: receive_icsm_197
+        direction: in
+        items:
+          - icsm-183
+        allocatedTo:
+          - component: icsm-87
+            port: receive_icsm_184
+      - name: send_icsm_198
+        direction: out
+        items:
+          - icsm-185
+        allocatedTo:
+          - component: icsm-87
+            port: send_icsm_186
+      - name: send_icsm_199
+        direction: out
+        items:
+          - icsm-187
+        allocatedTo:
+          - component: icsm-87
+            port: send_icsm_188
+      - name: receive_icsm_200
+        direction: in
+        items:
+          - icsm-189
+        allocatedTo:
+          - component: icsm-87
+            port: receive_icsm_190
+      - name: receive_icsm_201
+        direction: in
+        items:
+          - icsm-191
+        allocatedTo:
+          - component: icsm-87
+            port: receive_icsm_192
+designDescriptions:
+  - id: icsm-89
+    title: 分布式协调与唯一配置权威
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-87
+      - icsm-88
+    views:
+      - name: information
+        description: >
+          三成员 etcd
+          提供一个逻辑网络配置权威，保存租户网络意图、稳定资源分配、不可变发布清单、当前目标指针、任务记录、节点所有权和确认水位。意图更新、发布记录和待执行工作标识在同一事务提交；通知丢失不会丢任务。
+
+
+          禁止各站点维护可独立写入的配置库后双向同步。节点持久化仅包含已确认快照、当前执行日志、防重放水位和观测缓存。PostgreSQL 只保存租户成员、产品审计查询投影等非网络意图数据；S3
+          保存按哈希寻址的规则和计划大对象。etcd 清单引用不可变对象，不能引用可变 latest URL。
+
+
+          写入采用 expectedRevision 的
+          CAS；网络意图版本与每节点目标版本单调增加。回滚是复制已验证旧内容形成一个新版本，不降低版本号或节点水位。desiredVersion、confirmedVersion、observedDigest
+          是三个不同字段，不用单一 synced 布尔值隐藏不一致。
+
+
+          etcd Watch 仅作唤醒。恢复连接、Watch 断流或压缩后，使用线性一致快照重新对账任务和目标版本，再续订
+          Watch。不能只从最后消息继续假定完整。官方保证边界：https://etcd.io/docs/v3.6/learning/api_guarantees/ 。
+      - name: state
+        description: >
+          项目内实现协调器，使用 etcd 事务、租约和有界工作队列；不引入 Temporal，不自行实现 Raft。每节点只有一个执行队列，同一操作携带
+          operationId、authorityEpoch、nodeFence、targetRevision、expectedCurrentRevision、planHash 和依赖确认引用。
+
+
+          协调器租约决定谁可发起接管，不能单凭租约过期声称旧写入已被阻止。节点 agent 是该节点受管资源的唯一执行入口，持久化已接受 fence，并串行处理接管与变更。新控制器必须取得该节点 fence
+          安装确认，才可发出新的写操作；旧 fence 的排队操作被丢弃，进行中的原生提交必须结束并回读，接管不能越过它。
+
+
+          执行授权经权威确认并有期限。agent 在激活前验证目标版本和授权有效性；失去确认能力时停止新配置激活，保留已确认的数据面与预授权健康切换。新控制器必须等待节点把新 fence
+          持久化并确认接管；旧授权到期只允许重试接管，不能替代节点确认。节点离线时保持等待，不激活该节点的新配置。不能依赖墙钟精确同步把分区中的旧控制器当作已经停止。所有命令都通过节点串行执行器，禁止备用
+          SSH writer 绕过 fencing。
+
+
+          节点操作状态为 queued→preparing→prepared→activating→verifying→confirmed。校验或准备失败进入 failed；切换结果不可知进入
+          uncertain；检测外部冲突进入 conflicted。失败不是成功的空结果。每一步持久化输入摘要、已完成副作用和原生回读，重试通过 operationId 和期望状态幂等恢复。
+
+
+          preparing 检查依赖与前置条件、保存原生受管资源快照；prepared 表示候选已通过平台语法检查且尚未切入口；activating 执行有序切换；verifying
+          同时检查持久配置、内核和路径；confirmed 只在验证通过后持久确认水位。崩溃在任意两步之间，重启后从日志和内核重建实际状态，再决定继续、补偿或隔离。
+
+
+          uncertain/conflicted 必须停止该目标的后续变更，不阻塞无关节点。watch、ACK 丢失、超时只表示未知，不能当作失败后无条件重复执行。agent 重复收到已确认的同
+          operationId/planHash 返回原回执；相同 operationId 不同 planHash 是协议错误。
+      - name: interaction
+        description: |
+          跨节点安装是带依赖的有序事务，不是全网原子提交。先准备目标出口、回程和阻断保护，再确认依赖，再激活入口。入口指向未就绪出口被禁止。部分节点失败时，安装任务如实显示 partial/failed/uncertain，各节点版本分别可见；只补偿本任务拥有且仍满足回退前置条件的资源。
+
+          原生安全回退可恢复上一个已确认的本地快照，必须记录为本次操作的补偿步骤，保持目标/确认版本不相等且防重放水位不降低。协调器若决定全局回退，应发布新意图版本。原生看门狗回退不能被误认作“旧控制器重新生效”。
+
+          失去 etcd 多数派后拒绝新意图提交、所有权变更和全局安装。节点继续转发最后确认的策略；本地出口健康选择只能在该版本预先批准的备选集合中进行，健康恢复有滞回及冷却，不能越过策略边界。
+
+          etcd 从快照恢复可能回退存储 revision。产品必须使用独立的 authorityEpoch 防止旧备份重放；恢复操作进入维护状态、签发新 epoch、逐节点核对持久水位和实际状态，然后执行明确的恢复握手。未知 epoch 不自动接受，不能用版本归零解决。三节点部署、备份、恢复与 agent 的持久盘必须联合验证。
+
+          漂移处理区分未受管区域的合法变化与受管资源冲突。只修复明确属于 Switchyard 的丢失资源且前置条件仍满足的情况；重复外部改写进入 conflicted 并暂停该范围自动修复。接管既有脚本必须先确认停止其写权限，不能让两个 writer 比较哈希后轮流覆盖。
+    requiredViews:
+      - information
+      - state
+      - interaction
+requirements:
+  - id: icsm-82
+    title: 网络意图只有一个权威
+    statement: |
+      etcd 事务提交意图及可恢复任务；节点缓存、消息及数据库投影不得成为第二写入权威。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 丢通知、重启 worker、重放观察均不会丢发布或改变当前目标。
+    source:
+      - icsm-89
+      - icsm-62
+  - id: icsm-83
+    title: 过期控制器不能覆盖较新节点配置
+    statement: |
+      节点串行执行、持久 fence、水位和接管握手共同阻止过期操作；租约本身不构成内核写入锁。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 在旧控制器暂停、分区、租约到期、恢复的每个位置插入命令，较新确认后绝不出现旧配置覆盖。
+    source:
+      - icsm-89
+      - icsm-62
+  - id: icsm-84
+    title: 所有持久步骤可恢复
+    statement: |
+      中断后的结果必须从日志和原生状态判定；只有实际验证通过才 confirmed，结果未知保持 uncertain。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 在每个持久写与内核调用间注入崩溃、磁盘满、ACK 丢失，验证重启后的版本和实际规则一致。
+    source:
+      - icsm-89
+      - icsm-62
+  - id: icsm-85
+    title: 多数派丢失时保持已确认转发
+    statement: |
+      无多数派拒绝新全局变更，既有转发继续，本地切换仅限已确认备选。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 断开两个 etcd 成员后写入失败且转发持续；恢复后不重放过期安装。
+    source:
+      - icsm-89
+      - icsm-62
+  - id: icsm-86
+    title: 冲突可见且不振荡
+    statement: |
+      受管范围发生持续外部改写时必须隔离冲突，禁止无界自动覆盖循环。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 外部脚本反复改同一规则时进入 conflicted；其他范围继续工作，审计记录原因。
+    source:
+      - icsm-89
+      - icsm-62

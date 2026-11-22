@@ -1,0 +1,64 @@
+# Switchyard
+
+Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
+
+当前仓库交付开发规范、ICSM 工作流与项目工具配置。路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
+
+## 开发文档
+
+规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。
+
+| 文档 | 内容 |
+| --- | --- |
+| [系统架构与术语](spec/shared/architecture.yaml) | 产品边界、包含与引用关系、模块组成、公开接口 |
+| [组件](spec/shared/components.yaml)、[接口](spec/shared/interfaces.yaml)、[关系视图](spec/shared/views.yaml) | 模块责任、调用合同、数据交换和功能分配 |
+| [设计决策](spec/shared/decisions.yaml) | 技术选型、复用方案、备选及取舍 |
+| [资源发现与接入角色](spec/modules/inventory/design.yaml) | 原生名称、别名、稳定身份、可见性边界 |
+| [策略包与规则语义](spec/modules/policy/design.yaml) | 规则顺序、默认/分流出口、备选、连接处理 |
+| [核心计算器](spec/modules/compiler/design.yaml) | 固定输入、确定性计划、路径验证和解释 |
+| [分布式协调](spec/modules/coordination/design.yaml) | etcd 权威、版本、fencing、故障恢复、漂移处理 |
+| [Linux/OpenWrt](spec/modules/linux/design.yaml) | nft/RPDB/BIRD 集成、所有权、重载及防泄漏 |
+| [OPNsense](spec/modules/opnsense/design.yaml) | PF 路由、ACL、原生 API、FRR 与保存点 |
+| [规则源与 DNS](spec/modules/rule-sources/design.yaml) | 现有规则导入、快照、解析集合和更新边界 |
+| [API 与安全](spec/modules/api-security/design.yaml) | 类型化协议、并发、租户隔离、授权与审计 |
+| [管理控制台](spec/modules/console/design.yaml) | 框架、信息结构、表格表单和真实安装状态 |
+| [部署与性能](spec/modules/operations/design.yaml) | Kubernetes/k3s、多点部署、性能基线及观测 |
+| [工程与 Git](spec/modules/engineering/design.yaml) | 模块依赖、版本管理、开发工作流及交付要求 |
+| [验证规范](spec/modules/verification/design.yaml) | 原生平台测试、故障注入和发布判据 |
+| [环境观察](spec/environment/baseline.yaml) | 已有设备的版本及限制；不等于产品兼容认证 |
+
+## 项目内 ICSM
+
+[ICSM](https://github.com/linull24/icsm) 是私有上游，当前固定为 `0.2.0` / `f790000e97e8403abc29fc02b6bae68bcc40c0c5`。`tools/icsm` 为 Git 子模块，技能安装在 [.agents/skills/icsm](.agents/skills/icsm/SKILL.md)，来源见 [工具锁文件](tools/icsm.lock.json)。没有安装全局技能或全局 MCP。
+
+开发环境需要 Git、Node.js ≥20、npm、make，以及读取该私有上游的 GitHub 身份；当前验证环境为 Node 24。克隆本仓库后执行：
+
+```sh
+make bootstrap
+make check
+make mcp-smoke
+./tools/icsm-cli status --json
+./tools/icsm-cli todo --no-claim --json
+```
+
+`bootstrap` 只初始化锁定的子模块、安装其锁文件依赖并构建工具，不初始化或覆盖现有规范。不要在日常使用中重复运行 `icsm init --force`。
+
+[.mcp.json](.mcp.json) 提供项目内 MCP；[.codex/config.toml](.codex/config.toml) 提供 Codex 项目配置。客户端从本项目打开并加载项目配置后生效；新安装的技能在下一次加载项目技能时可用。MCP 默认只读，已授权写会话才向 MCP 进程传入 `ICSM_MCP_ALLOW_WRITE=1`。CLI 也是完整公开接口，不依赖 MCP 是否已被当前会话加载。
+
+开发修改后的操作：
+
+```sh
+./tools/icsm-cli validate --json
+./tools/icsm-cli --dry-run --json
+./tools/icsm-cli --no-commit --json
+git diff --check
+git diff
+```
+
+`--dry-run` 退出码 `4` 表示存在待物化工作，不是 schema 校验失败。执行 reconcile 会按实际规范生成任务和 Gate，不能为了得到空列表删除它们。任务使用 CLI 生命周期命令；不手改任务状态。统一审阅后使用用户 Git 身份提交，不让工具后台自动提交。
+
+## 仓库状态
+
+本地仓库独立于网络运维笔记。按项目负责人要求，远端仓库由其后续创建；本次不设置 origin、不推送、不配置服务器分支保护。连接远端后应启用 PR 审核与必需检查；当前只提供本地验证入口。
+
+`make check` 验证规范、工具固定版本、技能一致性、文档链接及常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。两者不证明产品的路由能力或性能已经完成。

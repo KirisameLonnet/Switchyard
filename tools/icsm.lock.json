@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/linull24/icsm",
+  "revision": "f790000e97e8403abc29fc02b6bae68bcc40c0c5",
+  "version": "0.2.0",
+  "checkout": "tools/icsm",
+  "skillSource": "skills/icsm",
+  "skillDestination": ".agents/skills/icsm",
+  "installation": "project-local",
+  "license": "UNLICENSED (private upstream; no redistribution grant inferred)"
+}

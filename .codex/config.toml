@@ -1,0 +1,8 @@
+[mcp_servers.icsm]
+command = "sh"
+args = ["-c", 'exec "$(git rev-parse --show-toplevel)/tools/icsm-mcp"']
+startup_timeout_sec = 30
+tool_timeout_sec = 120
+
+[mcp_servers.icsm.env]
+ICSM_NO_DAEMON = "1"

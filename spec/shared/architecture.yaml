@@ -1,0 +1,155 @@
+apiVersion: icsm/v1
+stakeholders:
+  - id: icsm-62
+    title: 项目负责人
+    description: 定义产品目标、边界和必要取舍；具体个人凭据不进入规范。
+    concerns:
+      - icsm-169
+architectures:
+  - id: icsm-60
+    title: Switchyard 开发规范与系统架构
+    level: LA
+    root: icsm-61
+    systemOfInterest: icsm-61
+    elements:
+      - icsm-61
+      - icsm-66
+      - icsm-67
+      - icsm-73
+      - icsm-74
+      - icsm-79
+      - icsm-80
+      - icsm-87
+      - icsm-88
+      - icsm-93
+      - icsm-94
+      - icsm-99
+      - icsm-100
+      - icsm-105
+      - icsm-106
+      - icsm-111
+      - icsm-112
+      - icsm-117
+      - icsm-118
+      - icsm-123
+      - icsm-124
+      - icsm-129
+      - icsm-130
+      - icsm-134
+      - icsm-135
+    stakeholders:
+      - icsm-62
+    arc42:
+      sections:
+        - section: introduction-goals
+          title: 产品目标与阅读约定
+          content: >-
+            Switchyard 是面向现有网络的多租户策略编排系统。它发现入口角色和节点接口，把每个入口角色的 Internet 流量接到明确的本地或远端出口，并证明该路径可执行、可恢复、可审计。
+
+
+            本规范是当前开发思想和详细方案，不是演示页面或里程碑计划。模块 designDescriptions 的 description 是正文；requirements
+            给出验收合同；interfaces 固定模块边界；decisions/options 保存选型。所有产品功能在实现并取得适用证据前均视为未交付。
+
+
+            原生平台负责转发和路由协议，控制器负责意图、计算、授权和协调。系统不管理 WG 授权、不生成跨站隧道、不管理代理订阅或代理生命周期。已存在的
+            TUN/接口/下一跳可以作为出口，但其上游服务由外部系统管理。
+        - section: glossary
+          title: 层级、引用和状态术语
+          content: >-
+            Tenant → Node → Interface 是资源归属；IngressPoint 属于 Node 并引用 Interface；IngressSubject 属于
+            IngressPoint。PolicyBinding、EgressTarget 和 Path 通过稳定 ID 引用资源，不把共享对象复制嵌套。
+
+
+            Native name 是平台名称，alias 是管理显示名，ID 是身份。Role/IngressSubject 是一个接入点内的网络角色，不是跨位置的物理设备资产。Intent
+            是权威目标，Plan 是确定性编译结果，Observation 是平台事实，Receipt 是一次执行回执。
+
+
+            Candidate 是可编辑候选，Release 是不可变提交，Installation 是指定目标上的执行，Confirmed 是验证通过的节点版本。Rollback
+            是新版本或明确的本地补偿步骤，不是降低防重放水位。
+
+
+            开发期 ICSM 的 Spec/Task 与产品运行时 etcd 的 Intent/Operation 是不同领域，不能共用数据库或状态机。
+        - section: building-block
+          title: 模块责任与数据流
+          content: 发现与规范化 → 快照 → 纯计算器 → 发布与协调器 → 节点执行器 → 原生数据面；回读与遥测独立返回。API/UI 通过同一契约访问意图和状态，不旁路执行。详细模块责任及函数分配见
+            elements 引用。
+          elements:
+            - icsm-66
+            - icsm-73
+            - icsm-79
+            - icsm-87
+            - icsm-93
+            - icsm-99
+            - icsm-105
+            - icsm-111
+            - icsm-117
+            - icsm-123
+            - icsm-129
+            - icsm-134
+        - section: constraints
+          title: 固定边界
+          content: 禁止地点/主机名硬编码；独立接入角色；只使用现有链路；生产核心 Go；原生网络工具；控制面 Kubernetes/k3s；三成员 etcd；项目内协调器；专业 UI 框架；明确 Git
+            管理和可验证证据。
+        - section: runtime
+          title: 运行时交互
+          content: 固定快照经纯计算器形成计划；协调器在事务中记录目标与任务，通过节点唯一执行器先准备依赖再切入口。回读确认后才更新确认水位。具体状态和恢复合同由分布式协调模块规定。
+          elements:
+            - icsm-79
+            - icsm-87
+        - section: quality-requirements
+          title: 质量约束
+          content: 一致性以单一意图权威、CAS、防重放和实际回读为基础；安全性要求不扩大 ACL、不越租户、不意外直连；性能目标为 20 节点、1000 角色及不低于等价原生基线 95%
+            的吞吐。所有目标必须由适用的真实环境证据验证。
+          elements:
+            - icsm-134
+            - icsm-123
+        - section: crosscutting
+          title: 横切约束
+          content: 租户权限、稳定 ID、版本与摘要、所有权、结构化诊断、审计及秘密管理贯穿所有模块。接口显示名不是身份，观测不是意图，安装回执不是端到端成功证明。
+          elements:
+            - icsm-111
+            - icsm-129
+    concerns:
+      - icsm-169
+    viewpoints:
+      - icsm-170
+      - icsm-172
+      - icsm-174
+    views:
+      - icsm-171
+      - icsm-173
+      - icsm-175
+    process:
+      standard: ISO/IEC/IEEE 42020（按项目规模裁剪）
+      lifecycle: 以当前规范、设计取舍、实现及验证证据持续维护架构；不设阶段路线图。
+      activities:
+        - name: 维护约束与接口
+          purpose: 把需求变更落实到受影响模块和公开合同。
+          output: 版本化规范与影响分析
+        - name: 审阅实现与原生行为
+          purpose: 验证模块边界、资源所有权和故障语义。
+          output: 代码评审及平台合同结果
+        - name: 用证据复核设计
+          purpose: 在真实结果不支持假设时修正决策，而不是回写虚假的成功状态。
+          output: 适用证据、缺口或更新后的决策
+    relationships:
+      - icsm-180
+      - icsm-182
+      - icsm-184
+      - icsm-186
+      - icsm-188
+      - icsm-190
+      - icsm-192
+      - icsm-195
+      - icsm-196
+      - icsm-197
+      - icsm-198
+      - icsm-199
+      - icsm-200
+      - icsm-201
+concerns:
+  - id: icsm-169
+    title: 逐接入角色的可验证路由与长期可维护性
+    description: 关注多点可达性、无配置振荡、原生性能、平台兼容、专业管理体验和规范的工程管理。
+    stakeholders:
+      - icsm-62

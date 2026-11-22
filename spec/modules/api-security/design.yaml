@@ -1,0 +1,90 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-112
+    name: 提供版本化控制协议
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-111
+    ports:
+      - name: send_icsm_196
+        direction: out
+        items:
+          - icsm-181
+        allocatedTo:
+          - component: icsm-111
+            port: send_icsm_182
+designDescriptions:
+  - id: icsm-113
+    title: API、租户隔离与权限
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-111
+      - icsm-112
+    views:
+      - name: interface
+        description: |
+          控制 API 以 Protobuf 为契约，生成 HTTP/OpenAPI 和类型化客户端。公共命名空间 switchyard.v1；外部资源 ID 与 ICSM 的开发对象 ID 完全分离。Go/Kratos 提供 HTTP、gRPC、生命周期、认证中间件及可观测接口。浏览器不直接访问 etcd 或节点 root API。
+
+          最小服务合同：InventoryService 查询节点、接口、接入点、角色和能力快照；PolicyService 管理对象库、候选策略和绑定；CompileService 接受固定快照引用并返回计划、差异和诊断；ReleaseService 以 expectedRevision 提交发布、安装指定目标及生成回滚版本；OperationService 查询逐节点结果；ExplainService 解释流量；AgentService 注册节点、传递快照、计划和回执。
+
+          所有修改请求携带 requestId/idempotencyKey 与 expectedRevision（创建使用明确不存在前提）；重试相同 key 和请求摘要返回同结果，不同摘要冲突。读取列表有稳定分页和租户过滤。事件订阅带 cursor；cursor 压缩或过期返回 resync-required，客户端必须重取快照。
+
+          AgentHello 包含 nodeId、bootId、协议范围、平台/工具版本及 CapabilitySnapshot。PlanEnvelope 包含 authorityEpoch、nodeFence、operationId、targetRevision、expectedCurrentRevision、planHash、artifactDigest、依赖及授权有效期。Receipt 包含步骤、实际摘要、确认版本、诊断与探针结果。未知必需字段/能力拒绝，不以缺省成功兼容。
+
+          错误返回稳定 code、fieldViolations、resourceRefs、operationId 和 retryability；HTTP 409 表示版本/幂等冲突，403 表示越权，能力或语义校验错误给出结构化详情。UI 文案可本地化，自动化不解析人类错误句子。
+      - name: dependency
+        description: >
+          身份认证复用标准 OIDC；Web 会话通过服务端安全 cookie，CSRF
+          防护与明确的跨域配置。权限默认拒绝，区分查看、编辑、发布、安装、节点接管、成员管理和审计。资源查询、对象引用、缓存键、制品地址及后台任务都校验 tenantId，不能只在导航栏隐藏按钮。
+
+
+          节点用单次注册令牌换取租户/节点范围的 mTLS 身份；证书短期可轮换且有吊销路径。节点不能声明另一个 tenantId 或代表另一节点回执。控制 API、agent IPC
+          和特权执行器分离；最小特权执行器只接收经验证的结构化计划，不提供任意 shell/RPC 命令。
+
+
+          OPA 复用授权判定与策略测试；OIDC、密码和身份生命周期不自行实现。租户成员数据与网络意图不能跨 PostgreSQL/etcd
+          做未经约束的双写事务：成员变更更新授权版本，每次安装授权独立校验，授权失败不提交网络意图。安装任务保存授权人及决策摘要用于审计，不能无限复用过期授权。
+
+
+          审计记录 actor、tenant、request、候选基线、提交版本、安装目标、差异摘要和结果；网络发布审计事实与发布记录一起进入 etcd
+          事务，再投影到持久审计存储。遥测和审计不是意图数据库。敏感密钥留在节点或专用 Secret 存储，代理订阅/WG 私钥不进入产品。
+    requiredViews:
+      - interface
+      - dependency
+requirements:
+  - id: icsm-108
+    title: 写 API 有并发及重试合同
+    statement: |
+      修改采用 CAS 和幂等键，不以通知成功代替权威提交成功。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 两并发编辑只有一方提交；重复请求不生成重复版本，key 内容变化返回冲突。
+    source:
+      - icsm-113
+      - icsm-62
+  - id: icsm-109
+    title: 所有执行与引用保持租户隔离
+    statement: |
+      API、后台工作、缓存、制品和 agent 回执均绑定租户及资源授权。
+    priority: high
+    characteristic: security
+    verificationMethod: test
+    acceptance: 跨租户 ID 引用、枚举、下载、回执伪造及安装操作均被拒绝。
+    source:
+      - icsm-113
+      - icsm-62
+  - id: icsm-110
+    title: 节点仅接受授权的结构化计划
+    statement: |
+      特权执行器不得提供任意 shell，必须验证身份、租户、版本、fence、摘要及能力。
+    priority: high
+    characteristic: security
+    verificationMethod: test
+    acceptance: 恶意字段、路径注入、旧授权、旧 fence 和篡改计划不会执行命令。
+    source:
+      - icsm-113
+      - icsm-62

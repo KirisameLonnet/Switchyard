@@ -1,0 +1,72 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-135
+    name: 证明规则语义、故障恢复与平台行为
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-134
+designDescriptions:
+  - id: icsm-136
+    title: 验证策略与发布判据
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-134
+      - icsm-135
+    views:
+      - name: algorithm
+        description: >
+          验证围绕可破坏的性质组织，不把每个实现函数复制成测试。核心单元/属性测试验证身份隔离、规则次序、无环路径、稳定资源分配和确定性编译；fuzz 针对规则源解析、对象引用、前缀归一化和协议输入。
+
+
+          Linux 合同测试在 network namespaces/veth 与真实 nft/RPDB/BIRD 环境执行，验证转发/回程/连接状态、表落空拒绝和原生 reload。OPNsense
+          必须在对应版本的虚拟机中运行 PF/原生配置测试，Linux 容器不能证明 FreeBSD 兼容性。公共 IR 同一场景在两后端比较语义，不要求配置文本相同。
+
+
+          协调器故障注入覆盖：两个 API 并发提交；消息重复/乱序/丢失；Watch 压缩；worker/agent 任意步骤崩溃；旧 leader 长暂停后复活；etcd
+          分区及恢复；磁盘满；旧快照恢复；节点时钟跳变；原生自动回退；管理链路失联。每项都检查目标版本、确认水位、实际规则、操作日志和无未授权直连。
+
+
+          路由集成覆盖三类出口、多个接入点同一客户端、同入口不同角色、跨节点出口、重叠地址、SNAT 合并、WG AllowedIPs 限制、IPv4/IPv6、内部公网前缀、非对称回程、MTU 黑洞、DNS
+          共享 IP 与过期集合。失败场景必须产生稳定诊断或显式阻断，不能以“能打开网页”作为充分证据。
+
+
+          浏览器端到端验证真实 API 的发现、别名、策略编辑、差异预览、并发冲突、批量安装、部分失败及审计定位。不得用写死成功状态或只有前端 mock 的截图证明产品完成。
+      - name: state
+        description: >
+          发布需能从干净 checkout 重建制品、验证迁移/协议版本及回退范围，完成目标平台合同测试和变化相关的安全/性能场景。证据记录
+          commit、配置、版本、工具、原始结果位置、适用范围和限制；文档阅读、静态校验与真实数据面验证分别记录。
+
+
+          任何未实现或缺测试的要求保持未支持状态；不得因为规范写完而关闭产品功能 Gate。实现测试只在消费它的需求/决策存在时收集，优先最小可推翻结论的证据。性能和多点可靠性不能由演示视频或格式检查替代。
+
+
+          已建立的开发工具验证仅证明项目工具可用和规范结构合法，不证明任何设备已经被 Switchyard 管理。本仓库初始化不修改生产路由器、不安装 agent、不替换现有 BIRD/FRR/防火墙配置。
+    requiredViews:
+      - algorithm
+      - state
+requirements:
+  - id: icsm-132
+    title: 平台兼容性由真实执行验证
+    statement: |
+      Linux 与 FreeBSD/OPNsense 分别执行原生合同和流量测试，不以文本生成或单一平台代替。
+    priority: high
+    characteristic: compatibility
+    verificationMethod: test
+    acceptance: 报告含平台版本、原生规则、流量结果及失败注入，缺失的平台不标支持。
+    source:
+      - icsm-136
+      - icsm-62
+  - id: icsm-133
+    title: 证据不夸大完成程度
+    statement: |
+      所有验收记录必须说明验证层次及适用范围；工具与文档通过不能被计为产品功能通过。
+    priority: high
+    characteristic: maintainability
+    verificationMethod: test
+    acceptance: 审阅发布记录能逐项追溯要求、测试和原始结果，未实现功能没有 supports 证据。
+    source:
+      - icsm-136
+      - icsm-62

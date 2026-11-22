@@ -1,0 +1,92 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-124
+    name: 支持 Kubernetes/k3s 控制面及原生节点 agent
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-123
+designDescriptions:
+  - id: icsm-125
+    title: 部署、性能与运行维护
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-123
+      - icsm-124
+    views:
+      - name: resource
+        description: >
+          产品形态为同一代码库的多租户 SaaS 与私有部署。控制面 API、编译 worker、协调 worker
+          可独立扩缩，边界通过明确的模块接口和版本协议定义；不要求每个逻辑模块都成为一个微服务。不开发收费结算模块。
+
+
+          控制面通过 Helm 在 Kubernetes/k3s 部署，配置
+          requests/limits、readiness/liveness、PodDisruptionBudget、滚动升级和拓扑分布。三成员 etcd
+          位于低延迟、可形成多数派的控制平面故障域，不能把任意远端出口各当一个多数派成员。生产不复用 Kubernetes 自己的 etcd 数据库。
+
+
+          etcd 使用独立持久卷及 mTLS，按快照/恢复策略运维。PostgreSQL 保存产品身份和审计查询数据；大规则制品使用 S3 兼容对象存储。它们的备份恢复顺序和 epoch
+          握手必须可演练，不能把单点数据库恢复成功视为整个网络配置已恢复。
+
+
+          agent 原生部署于 WRT procd、Linux systemd、FreeBSD rc.d/configd 环境。Kubernetes 仅承载控制面，项目不成为 CNI，不接管 Pod 网络或
+          Service 路由。控制面升级不重启 BIRD/PF/nft 转发路径。
+      - name: algorithm
+        description: >
+          规模目标为 20 个节点、1000
+          个接入角色、千兆实际流量。角色按策略等价类共享目的集合及出口表，热路径保持内核转发。全量规则重算不能跟随每包事件或每条流量指标触发；受影响对象通过依赖图增量失效，并可用全量计算核对结果。
+
+
+          性能验收使用同设备、同链路、同 MTU、同规则语义、同 offload 与连接规模的原生配置作为基线。Switchyard 安装后的稳态吞吐目标不低于基线 95%；同时记录 p50/p95/p99
+          时延、CPU、内存、pps、连接建立、DNS 更新及策略安装耗时。这个数值是目标，不是已经获得的测量结论。
+
+
+          吞吐测试包含 iperf3、多连接 TCP/UDP、长连接、短连接、实际 HTTPS 下载与
+          IPv6；明确规则/前缀数量、包长分布、加速开关和平台版本。若某设备本身不支持千兆，报告硬件基线与相对开销，不能声称所有 WRT 都能达到绝对线速。
+
+
+          OpenTelemetry 贯穿 API、编译、协调及 agent 操作；Prometheus 汇总版本滞后、任务耗时、重试、fence
+          拒绝、漂移冲突、路径健康、规则源年龄、资源用量。角色级明细进入有界查询存储，不把每个角色/目标域名直接变成无限基数的指标标签。
+
+
+          流量日志按租户设置保留期和采样，默认聚合计数，避免完整访问 URL 和明文敏感内容。告警有明确对象、实际版本和恢复动作；版本差异与冲突可追踪到同一
+          operationId。控制面失联时转发继续，告警恢复不自动改变策略意图。
+    requiredViews:
+      - resource
+      - algorithm
+requirements:
+  - id: icsm-120
+    title: 验证多点规模和数据面开销
+    statement: |
+      以 20 节点、1000 角色验证功能与资源开销，稳态吞吐目标为等价原生基线的至少 95%。
+    priority: high
+    characteristic: performance-efficiency
+    verificationMethod: test
+    acceptance: 提供环境、原生配置、规则规模、原始结果和延迟/CPU/内存对比，未实测不得宣称达标。
+    source:
+      - icsm-125
+      - icsm-62
+  - id: icsm-121
+    title: 控制面支持 Kubernetes 和 k3s
+    statement: |
+      Helm 部署与滚动升级不依赖 Kubernetes 接管网关转发，agent 使用原生服务管理。
+    priority: high
+    characteristic: compatibility
+    verificationMethod: test
+    acceptance: 分别在 Kubernetes/k3s 演练控制器滚动升级和 etcd 少数成员故障，已确认转发不被重启。
+    source:
+      - icsm-125
+      - icsm-62
+  - id: icsm-122
+    title: 备份恢复保持防重放
+    statement: |
+      恢复 etcd、制品和节点状态时使用 authorityEpoch 与水位核对，不接受回退版本重放。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 旧备份恢复、缺制品、节点离线后回归均进入可解释恢复状态而不覆盖较新规则。
+    source:
+      - icsm-125
+      - icsm-62

@@ -1,0 +1,984 @@
+apiVersion: icsm/v1
+tasks:
+  - id: icsm-202
+    title: 验证 Switchyard 开发规范与项目内 ICSM 接线
+    status: ready
+    priority: high
+    intent: verify
+    description: 校验规范引用、模块边界、固定工具版本、技能副本、CLI 与 MCP 工作区；仅验收开发工具和文档，不验收产品路由功能。
+    source:
+      - icsm-127
+      - icsm-128
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-bootstrap@main#main
+      host: gpu-desktop
+      worktree: main
+      branch: main
+      since: 2026-11-22T11:39:57.909Z
+      until: 2026-11-22T23:39:57.909Z
+      epoch: 1
+  - id: icsm-203
+    title: Elicit six-part quality scenario for icsm-108
+    status: ready
+    source:
+      - icsm-108
+    priority: high
+    question: Elicit six-part quality scenario for icsm-108
+    subject: icsm-108
+    scope:
+      - icsm-108
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-108:scenario
+  - id: icsm-204
+    title: Quantify response measure in quality scenario for icsm-108
+    status: ready
+    source:
+      - icsm-108
+    question: Quantify response measure in quality scenario for icsm-108
+    subject: icsm-108
+    scope:
+      - icsm-108
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-108:measure
+    resultSubject: icsm-108
+    originKey: qaw:icsm-108:measure
+    dependsOn:
+      - icsm-203
+  - id: icsm-205
+    title: Rank quality scenario for icsm-108 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-108
+    priority: low
+    question: Rank quality scenario for icsm-108 in a stakeholder workshop
+    subject: icsm-108
+    scope:
+      - icsm-108
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-108:priority
+    dependsOn:
+      - icsm-204
+  - id: icsm-206
+    title: Elicit six-part quality scenario for icsm-109
+    status: ready
+    source:
+      - icsm-109
+    priority: high
+    question: Elicit six-part quality scenario for icsm-109
+    subject: icsm-109
+    scope:
+      - icsm-109
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-109:scenario
+  - id: icsm-207
+    title: Quantify response measure in quality scenario for icsm-109
+    status: ready
+    source:
+      - icsm-109
+    question: Quantify response measure in quality scenario for icsm-109
+    subject: icsm-109
+    scope:
+      - icsm-109
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-109:measure
+    resultSubject: icsm-109
+    originKey: qaw:icsm-109:measure
+    dependsOn:
+      - icsm-206
+  - id: icsm-208
+    title: Rank quality scenario for icsm-109 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-109
+    priority: low
+    question: Rank quality scenario for icsm-109 in a stakeholder workshop
+    subject: icsm-109
+    scope:
+      - icsm-109
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-109:priority
+    dependsOn:
+      - icsm-207
+  - id: icsm-209
+    title: Elicit six-part quality scenario for icsm-110
+    status: ready
+    source:
+      - icsm-110
+    priority: high
+    question: Elicit six-part quality scenario for icsm-110
+    subject: icsm-110
+    scope:
+      - icsm-110
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-110:scenario
+  - id: icsm-210
+    title: Quantify response measure in quality scenario for icsm-110
+    status: ready
+    source:
+      - icsm-110
+    question: Quantify response measure in quality scenario for icsm-110
+    subject: icsm-110
+    scope:
+      - icsm-110
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-110:measure
+    resultSubject: icsm-110
+    originKey: qaw:icsm-110:measure
+    dependsOn:
+      - icsm-209
+  - id: icsm-211
+    title: Rank quality scenario for icsm-110 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-110
+    priority: low
+    question: Rank quality scenario for icsm-110 in a stakeholder workshop
+    subject: icsm-110
+    scope:
+      - icsm-110
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-110:priority
+    dependsOn:
+      - icsm-210
+  - id: icsm-212
+    title: Elicit six-part quality scenario for icsm-76
+    status: ready
+    source:
+      - icsm-76
+    priority: high
+    question: Elicit six-part quality scenario for icsm-76
+    subject: icsm-76
+    scope:
+      - icsm-76
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-76:scenario
+  - id: icsm-213
+    title: Quantify response measure in quality scenario for icsm-76
+    status: ready
+    source:
+      - icsm-76
+    question: Quantify response measure in quality scenario for icsm-76
+    subject: icsm-76
+    scope:
+      - icsm-76
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-76:measure
+    resultSubject: icsm-76
+    originKey: qaw:icsm-76:measure
+    dependsOn:
+      - icsm-212
+  - id: icsm-214
+    title: Rank quality scenario for icsm-76 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-76
+    priority: low
+    question: Rank quality scenario for icsm-76 in a stakeholder workshop
+    subject: icsm-76
+    scope:
+      - icsm-76
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-76:priority
+    dependsOn:
+      - icsm-213
+  - id: icsm-215
+    title: Identify architectural drivers for icsm-61
+    status: ready
+    source:
+      - icsm-61
+    question: Identify architectural drivers for icsm-61
+    subject: icsm-61
+    scope:
+      - icsm-61
+    expects:
+      - "brf: scope, drivers, constraints, selectedElement, rationale"
+    necessity: required
+    originKey: add:icsm-61:drivers
+  - id: icsm-216
+    title: Define internal design concepts for icsm-61
+    status: ready
+    source:
+      - icsm-61
+    question: Define internal design concepts for icsm-61
+    subject: icsm-61
+    scope:
+      - icsm-61
+    expects:
+      - "opt: kind, affects, expected, cost, sideEffects"
+    necessity: recommended
+    originKey: add:icsm-61:concepts
+    dependsOn:
+      - icsm-215
+  - id: icsm-217
+    title: Define decomposition, ports and delegation for icsm-61
+    status: ready
+    source:
+      - icsm-61
+    priority: low
+    question: Define decomposition, ports and delegation for icsm-61
+    subject: icsm-61
+    scope:
+      - icsm-61
+    expects:
+      - "cmp: child components, ports and delegation"
+    necessity: recommended
+    originKey: add:icsm-61:structure
+    dependsOn:
+      - icsm-216
+  - id: icsm-219
+    title: Evaluate structure of icsm-61 against architectural drivers
+    status: ready
+    source:
+      - icsm-61
+    priority: low
+    question: Evaluate structure of icsm-61 against architectural drivers
+    subject: icsm-61
+    scope:
+      - icsm-61
+    expects:
+      - ev, asm and risk assessed against architectural drivers
+    acceptance:
+      - icsm-218
+    necessity: recommended
+    resultContract:
+      kind: design-decomposition
+    resultSubject: icsm-61
+    originKey: add:icsm-61:evaluate
+    dependsOn:
+      - icsm-217
+  - id: icsm-220
+    title: Break dependency cycle through icsm-100, icsm-88, icsm-94
+    status: ready
+    source:
+      - icsm-100
+      - icsm-88
+      - icsm-94
+    priority: high
+    question: Break dependency cycle through icsm-100, icsm-88, icsm-94
+    subject: icsm-100
+    scope:
+      - icsm-100
+      - icsm-88
+      - icsm-94
+    expects:
+      - the domain matrix cell and its coupling evidence
+    necessity: required
+    resultContract:
+      kind: dependency-analysis
+    resultSubject: icsm-100
+    originKey: dsm:DSM_CYCLE:icsm-100:assess
+  - id: icsm-222
+    title: Decide whether to decouple icsm-100, icsm-88, icsm-94
+    status: ready
+    source:
+      - icsm-100
+      - icsm-88
+      - icsm-94
+    priority: low
+    question: Decide whether to decouple icsm-100, icsm-88, icsm-94
+    subject: icsm-100
+    scope:
+      - icsm-100
+      - icsm-88
+      - icsm-94
+    expects:
+      - the accepted decoupling or explicit residual coupling
+    acceptance:
+      - icsm-221
+    necessity: required
+    resultContract:
+      kind: dependency-analysis
+    resultSubject: icsm-100
+    originKey: dsm:DSM_CYCLE:icsm-100:decide
+    dependsOn:
+      - icsm-220
+  - id: icsm-223
+    title: Expose interface icsm-137 from a component
+    status: ready
+    source:
+      - icsm-137
+    priority: medium
+    question: Expose interface icsm-137 from a component
+    subject: icsm-137
+    scope:
+      - icsm-137
+    expects:
+      - the domain matrix cell and its coupling evidence
+    necessity: required
+    resultContract:
+      kind: dependency-analysis
+    resultSubject: icsm-137
+    originKey: dsm:DSM_INTERFACE_UNEXPOSED:icsm-137:assess
+  - id: icsm-224
+    title: Expose interface icsm-138 from a component
+    status: ready
+    source:
+      - icsm-138
+    priority: medium
+    question: Expose interface icsm-138 from a component
+    subject: icsm-138
+    scope:
+      - icsm-138
+    expects:
+      - the domain matrix cell and its coupling evidence
+    necessity: required
+    resultContract:
+      kind: dependency-analysis
+    resultSubject: icsm-138
+    originKey: dsm:DSM_INTERFACE_UNEXPOSED:icsm-138:assess
+  - id: icsm-225
+    title: Expose interface icsm-139 from a component
+    status: ready
+    source:
+      - icsm-139
+    priority: medium
+    question: Expose interface icsm-139 from a component
+    subject: icsm-139
+    scope:
+      - icsm-139
+    expects:
+      - the domain matrix cell and its coupling evidence
+    necessity: required
+    resultContract:
+      kind: dependency-analysis
+    resultSubject: icsm-139
+    originKey: dsm:DSM_INTERFACE_UNEXPOSED:icsm-139:assess
+  - id: icsm-226
+    title: Define verification method for requirement icsm-108
+    status: ready
+    source:
+      - icsm-108
+    inputs:
+      - icsm-204.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-108
+        required: true
+    question: Define verification method for requirement icsm-108
+    subject: icsm-108
+    scope:
+      - icsm-108
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-108
+    originKey: vv:icsm-108:method
+  - id: icsm-227
+    title: Execute verification for requirement icsm-108
+    status: ready
+    source:
+      - icsm-108
+    question: Execute verification for requirement icsm-108
+    subject: icsm-108
+    scope:
+      - icsm-108
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-108:execute
+    dependsOn:
+      - icsm-226
+  - id: icsm-228
+    title: Record verification evidence for requirement icsm-108
+    status: ready
+    source:
+      - icsm-108
+    priority: low
+    question: Record verification evidence for requirement icsm-108
+    subject: icsm-108
+    scope:
+      - icsm-108
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-108
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-108
+    originKey: vv:icsm-108:evidence
+    dependsOn:
+      - icsm-227
+  - id: icsm-229
+    title: Define verification method for requirement icsm-109
+    status: ready
+    source:
+      - icsm-109
+    inputs:
+      - icsm-207.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-109
+        required: true
+    question: Define verification method for requirement icsm-109
+    subject: icsm-109
+    scope:
+      - icsm-109
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-109
+    originKey: vv:icsm-109:method
+  - id: icsm-230
+    title: Execute verification for requirement icsm-109
+    status: ready
+    source:
+      - icsm-109
+    question: Execute verification for requirement icsm-109
+    subject: icsm-109
+    scope:
+      - icsm-109
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-109:execute
+    dependsOn:
+      - icsm-229
+  - id: icsm-231
+    title: Record verification evidence for requirement icsm-109
+    status: ready
+    source:
+      - icsm-109
+    priority: low
+    question: Record verification evidence for requirement icsm-109
+    subject: icsm-109
+    scope:
+      - icsm-109
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-109
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-109
+    originKey: vv:icsm-109:evidence
+    dependsOn:
+      - icsm-230
+  - id: icsm-232
+    title: Define verification method for requirement icsm-110
+    status: ready
+    source:
+      - icsm-110
+    inputs:
+      - icsm-210.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-110
+        required: true
+    question: Define verification method for requirement icsm-110
+    subject: icsm-110
+    scope:
+      - icsm-110
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-110
+    originKey: vv:icsm-110:method
+  - id: icsm-233
+    title: Execute verification for requirement icsm-110
+    status: ready
+    source:
+      - icsm-110
+    question: Execute verification for requirement icsm-110
+    subject: icsm-110
+    scope:
+      - icsm-110
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-110:execute
+    dependsOn:
+      - icsm-232
+  - id: icsm-234
+    title: Record verification evidence for requirement icsm-110
+    status: ready
+    source:
+      - icsm-110
+    priority: low
+    question: Record verification evidence for requirement icsm-110
+    subject: icsm-110
+    scope:
+      - icsm-110
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-110
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-110
+    originKey: vv:icsm-110:evidence
+    dependsOn:
+      - icsm-233
+  - id: icsm-235
+    title: Define verification method for requirement icsm-76
+    status: ready
+    source:
+      - icsm-76
+    inputs:
+      - icsm-213.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-76
+        required: true
+    question: Define verification method for requirement icsm-76
+    subject: icsm-76
+    scope:
+      - icsm-76
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-76
+    originKey: vv:icsm-76:method
+  - id: icsm-236
+    title: Execute verification for requirement icsm-76
+    status: ready
+    source:
+      - icsm-76
+    question: Execute verification for requirement icsm-76
+    subject: icsm-76
+    scope:
+      - icsm-76
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-76:execute
+    dependsOn:
+      - icsm-235
+  - id: icsm-237
+    title: Record verification evidence for requirement icsm-76
+    status: ready
+    source:
+      - icsm-76
+    priority: low
+    question: Record verification evidence for requirement icsm-76
+    subject: icsm-76
+    scope:
+      - icsm-76
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-76
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-76
+    originKey: vv:icsm-76:evidence
+    dependsOn:
+      - icsm-236
+  - id: icsm-238
+    title: Characterize uncertainty in evidence icsm-176
+    status: ready
+    source:
+      - icsm-176
+    priority: medium
+    question: Characterize uncertainty in evidence icsm-176
+    subject: icsm-176
+    scope:
+      - icsm-176
+    expects:
+      - uncertainty type (aleatory, epistemic or both), sources, quantification and bounds
+      - which result claims remain unsupported by the current uncertainty record
+    necessity: required
+    resultContract:
+      kind: uncertainty-record
+    resultSubject: icsm-176
+    originKey: uq:icsm-176:uncertainty
+  - id: icsm-239
+    title: Characterize uncertainty in evidence icsm-177
+    status: ready
+    source:
+      - icsm-177
+    priority: medium
+    question: Characterize uncertainty in evidence icsm-177
+    subject: icsm-177
+    scope:
+      - icsm-177
+    expects:
+      - uncertainty type (aleatory, epistemic or both), sources, quantification and bounds
+      - which result claims remain unsupported by the current uncertainty record
+    necessity: required
+    resultContract:
+      kind: uncertainty-record
+    resultSubject: icsm-177
+    originKey: uq:icsm-177:uncertainty
+  - id: icsm-240
+    title: Characterize uncertainty in evidence icsm-178
+    status: ready
+    source:
+      - icsm-178
+    priority: medium
+    question: Characterize uncertainty in evidence icsm-178
+    subject: icsm-178
+    scope:
+      - icsm-178
+    expects:
+      - uncertainty type (aleatory, epistemic or both), sources, quantification and bounds
+      - which result claims remain unsupported by the current uncertainty record
+    necessity: required
+    resultContract:
+      kind: uncertainty-record
+    resultSubject: icsm-178
+    originKey: uq:icsm-178:uncertainty
+  - id: icsm-241
+    title: Survey marketplace and vendors for icsm-144
+    status: ready
+    source:
+      - icsm-144
+    priority: high
+    question: Survey marketplace and vendors for icsm-144
+    subject: icsm-144
+    scope:
+      - icsm-144
+    expects:
+      - marketplace segment, vendor viability and component availability
+    necessity: required
+    voi:
+      flipLikelihood: 3
+      lossTier: 10
+      costTier: 3
+    admission:
+      kind: keep
+      mev: 7
+      rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-144
+    originKey: epic:icsm-144:market
+  - id: icsm-242
+    title: Evaluate component dossiers for icsm-144
+    status: ready
+    source:
+      - icsm-144
+    question: Evaluate component dossiers for icsm-144
+    subject: icsm-144
+    scope:
+      - icsm-144
+    expects:
+      - "component dossier: maturity, licensing, cost and support"
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-144
+    originKey: epic:icsm-144:dossier
+    dependsOn:
+      - icsm-241
+  - id: icsm-243
+    title: Assess business process change for icsm-144
+    status: ready
+    source:
+      - icsm-144
+    question: Assess business process change for icsm-144
+    subject: icsm-144
+    scope:
+      - icsm-144
+    expects:
+      - business process change and end-user impact
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-144
+    originKey: epic:icsm-144:process
+    dependsOn:
+      - icsm-242
+  - id: icsm-244
+    title: Assemble executable representation for icsm-144
+    status: ready
+    source:
+      - icsm-144
+    question: Assemble executable representation for icsm-144
+    subject: icsm-144
+    scope:
+      - icsm-144
+    expects:
+      - an executable representation of the integration boundary
+    necessity: recommended
+    originKey: epic:icsm-144:prototype
+    dependsOn:
+      - icsm-243
+  - id: icsm-245
+    title: Update COTS risk and iteration exit criteria for icsm-144
+    status: ready
+    source:
+      - icsm-144
+    priority: low
+    question: Update COTS risk and iteration exit criteria for icsm-144
+    subject: icsm-144
+    scope:
+      - icsm-144
+    expects:
+      - residual COTS risk, obsolescence and iteration exit criteria
+    necessity: recommended
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-144
+    originKey: epic:icsm-144:risk
+    dependsOn:
+      - icsm-244
+  - id: icsm-246
+    title: Survey marketplace and vendors for icsm-147
+    status: ready
+    source:
+      - icsm-147
+    priority: high
+    question: Survey marketplace and vendors for icsm-147
+    subject: icsm-147
+    scope:
+      - icsm-147
+    expects:
+      - marketplace segment, vendor viability and component availability
+    necessity: required
+    voi:
+      flipLikelihood: 3
+      lossTier: 10
+      costTier: 3
+    admission:
+      kind: keep
+      mev: 7
+      rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-147
+    originKey: epic:icsm-147:market
+  - id: icsm-247
+    title: Evaluate component dossiers for icsm-147
+    status: ready
+    source:
+      - icsm-147
+    question: Evaluate component dossiers for icsm-147
+    subject: icsm-147
+    scope:
+      - icsm-147
+    expects:
+      - "component dossier: maturity, licensing, cost and support"
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-147
+    originKey: epic:icsm-147:dossier
+    dependsOn:
+      - icsm-246
+  - id: icsm-248
+    title: Assess business process change for icsm-147
+    status: ready
+    source:
+      - icsm-147
+    question: Assess business process change for icsm-147
+    subject: icsm-147
+    scope:
+      - icsm-147
+    expects:
+      - business process change and end-user impact
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-147
+    originKey: epic:icsm-147:process
+    dependsOn:
+      - icsm-247
+  - id: icsm-249
+    title: Assemble executable representation for icsm-147
+    status: ready
+    source:
+      - icsm-147
+    question: Assemble executable representation for icsm-147
+    subject: icsm-147
+    scope:
+      - icsm-147
+    expects:
+      - an executable representation of the integration boundary
+    necessity: recommended
+    originKey: epic:icsm-147:prototype
+    dependsOn:
+      - icsm-248
+  - id: icsm-250
+    title: Update COTS risk and iteration exit criteria for icsm-147
+    status: ready
+    source:
+      - icsm-147
+    priority: low
+    question: Update COTS risk and iteration exit criteria for icsm-147
+    subject: icsm-147
+    scope:
+      - icsm-147
+    expects:
+      - residual COTS risk, obsolescence and iteration exit criteria
+    necessity: recommended
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-147
+    originKey: epic:icsm-147:risk
+    dependsOn:
+      - icsm-249
+  - id: icsm-251
+    title: Survey marketplace and vendors for icsm-150
+    status: ready
+    source:
+      - icsm-150
+    priority: high
+    question: Survey marketplace and vendors for icsm-150
+    subject: icsm-150
+    scope:
+      - icsm-150
+    expects:
+      - marketplace segment, vendor viability and component availability
+    necessity: required
+    voi:
+      flipLikelihood: 3
+      lossTier: 10
+      costTier: 3
+    admission:
+      kind: keep
+      mev: 7
+      rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-150
+    originKey: epic:icsm-150:market
+  - id: icsm-252
+    title: Evaluate component dossiers for icsm-150
+    status: ready
+    source:
+      - icsm-150
+    question: Evaluate component dossiers for icsm-150
+    subject: icsm-150
+    scope:
+      - icsm-150
+    expects:
+      - "component dossier: maturity, licensing, cost and support"
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-150
+    originKey: epic:icsm-150:dossier
+    dependsOn:
+      - icsm-251
+  - id: icsm-253
+    title: Assess business process change for icsm-150
+    status: ready
+    source:
+      - icsm-150
+    question: Assess business process change for icsm-150
+    subject: icsm-150
+    scope:
+      - icsm-150
+    expects:
+      - business process change and end-user impact
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-150
+    originKey: epic:icsm-150:process
+    dependsOn:
+      - icsm-252
+  - id: icsm-254
+    title: Assemble executable representation for icsm-150
+    status: ready
+    source:
+      - icsm-150
+    question: Assemble executable representation for icsm-150
+    subject: icsm-150
+    scope:
+      - icsm-150
+    expects:
+      - an executable representation of the integration boundary
+    necessity: recommended
+    originKey: epic:icsm-150:prototype
+    dependsOn:
+      - icsm-253

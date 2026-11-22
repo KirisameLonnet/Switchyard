@@ -1,0 +1,97 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-80
+    name: 把固定输入编译为可验证的原生计划
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-79
+    ports:
+      - name: receive_icsm_195
+        direction: in
+        items:
+          - icsm-179
+        allocatedTo:
+          - component: icsm-79
+            port: receive_icsm_180
+      - name: receive_icsm_196
+        direction: in
+        items:
+          - icsm-181
+        allocatedTo:
+          - component: icsm-79
+            port: receive_icsm_182
+      - name: send_icsm_197
+        direction: out
+        items:
+          - icsm-183
+        allocatedTo:
+          - component: icsm-79
+            port: send_icsm_184
+designDescriptions:
+  - id: icsm-81
+    title: 核心计算器与数据管线
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-79
+      - icsm-80
+    views:
+      - name: composition
+        description: |
+          Go 核心计算器是纯函数库，输入为 IntentSnapshot、InventorySnapshot、CapabilitySnapshot、RuleSourceSnapshot 及 CompilerVersion。输入均不可变并带版本/内容哈希。输出 CompileResult 包含规范化 IR、各节点 NativePlan、DependencyGraph、Diagnostics、SemanticDiff、PlanHash 和输入引用。
+
+          计算器不访问数据库、网络、时钟或进程，不接收命令字符串模板，不从实时内核“补齐”缺失值。地址集合排序、规则顺序、资源分配和序列化必须确定性；相同输入产生相同字节级计划哈希。时间相关信息由调用方冻结为输入。
+
+          数据管线为发现→规范化观察→固定快照→校验及编译→预览→提交目标版本→协调下发→节点执行→实际回读→遥测与差异。观察流、意图流、执行回执流和流量指标分开；观察不会回写意图。编译失败的候选不会进入执行队列。
+
+          平台后端只把已验证 IR 降低成原生表示；不暗中重排规则或忽略平台不支持字段。平台能力不足返回字段路径、节点、所需能力及已检测版本。资源 ID 分配取自权威资源租约输入，不能在纯函数内抢占内核资源。
+      - name: algorithm
+        description: |
+          路径图的边必须来自现有接口、下一跳、路由及已知链路约束。对每个受影响角色及出口验证：入口分类可表达、下一跳可达、路由无环、双向路径存在、源地址可区分、NAT 所有权明确、MTU/PMTU 可用、地址族匹配、WireGuard AllowedIPs 允许实际报文源和目标。
+
+          控制面上的 subjectId 不会自动出现在报文里。Linux fwmark 也不会跨 WireGuard 或普通 IP 链路传播。若多个角色在前一跳被相同 SNAT 合并，且既有链路没有可用的区分机制，远端不能再次做逐角色选择。编译器必须拒绝该路径或仅允许不需要远端区分的共同出口；不得为实现选择而悄悄新建隧道。
+
+          节点计划同时包含入口分类、转发、出口和回程依赖。先准备出口/回程，再切入口；清理旧资源需等待旧连接排空且引用计数归零。网络协议动态收敛由 BIRD/FRR 负责，Switchyard 只在能力与所有权边界内安装自己的路由选择。
+
+          Diagnostics 区分 invalid-intent、unsupported-capability、ambiguous-identity、unreachable-path、ownership-conflict、stale-input。预览基于固定快照；执行前检查语义相关前置条件，发生漂移则停止并重编译，不把新结果偷偷代替用户预览过的计划。
+
+          ExplainTraffic 接受入口角色、源/目标 IP、协议、端口、地址族及可选解析快照。返回命中规则、对象来源、出口/回程路径、原生规则映射和诊断。无法从 IP 推断唯一域名时明确说明歧义，不能给出虚假确定答案。
+    requiredViews:
+      - composition
+      - algorithm
+requirements:
+  - id: icsm-76
+    title: 可复现编译
+    statement: |
+      固定全部输入后编译必须确定性且无外部副作用，计划携带输入版本与编译器版本。
+    priority: high
+    characteristic: maintainability
+    verificationMethod: test
+    acceptance: 随机化 map 迭代顺序、重复运行及不同进程下产生一致 PlanHash；核心依赖不包含平台执行器。
+    source:
+      - icsm-81
+      - icsm-62
+  - id: icsm-77
+    title: 验证端到端路径及源身份
+    statement: |
+      本地和远端出口均须验证分类、转发、回程、AllowedIPs、NAT 和 MTU；不可证明的路径不能发布。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 覆盖重叠网段、源 NAT 合并、单向路由、路径环、隧道源不匹配及 IPv6 缺失回程。
+    source:
+      - icsm-81
+      - icsm-62
+  - id: icsm-78
+    title: 平台差异不得静默降级
+    statement: |
+      不支持的能力、未知输入或所有权冲突必须阻断相应计划并返回稳定诊断。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 缺失 PF 路由能力或 nft feature 时，不产生空操作成功或改成直连的计划。
+    source:
+      - icsm-81
+      - icsm-62

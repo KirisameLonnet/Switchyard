@@ -1,0 +1,69 @@
+apiVersion: icsm/v1
+spec:
+  include:
+    - spec/**/*.yaml
+  exclude:
+    - "**/node_modules/**"
+  hygiene:
+    maxFileLines: 400
+    generated:
+      - spec/tasks.yaml
+  manifest:
+    - module: shared
+      path: spec/shared
+    - module: inventory
+      path: spec/modules/inventory
+    - module: policy
+      path: spec/modules/policy
+    - module: compiler
+      path: spec/modules/compiler
+    - module: coordination
+      path: spec/modules/coordination
+    - module: linux
+      path: spec/modules/linux
+    - module: opnsense
+      path: spec/modules/opnsense
+    - module: rule-sources
+      path: spec/modules/rule-sources
+    - module: api-security
+      path: spec/modules/api-security
+    - module: console
+      path: spec/modules/console
+    - module: operations
+      path: spec/modules/operations
+    - module: engineering
+      path: spec/modules/engineering
+    - module: verification
+      path: spec/modules/verification
+    - module: icsm
+      path: spec/icsm
+    - module: work
+      path: spec/tasks.yaml
+    - module: gates
+      path: spec/gates.yaml
+    - module: environment
+      path: spec/environment
+claims:
+  leaseHours: 12
+materialization:
+  maxInstancesPerMethod: 4
+  maxSubjectsPerChain: 3
+deliberation:
+  enabled: true
+  autoClaim: true
+  weights:
+    priority: 1
+    pressure: 1.5
+    dependents: 1
+    deadline: 1.5
+    intent: 0.75
+    scope: 0.5
+  caps:
+    pressure: 4
+    dependents: 3
+    deadline: 3
+  shares:
+    risk: 1
+    claim: 1
+    gate: 1
+  scopeBoost: 1

@@ -1,0 +1,77 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-118
+    name: 用成熟表格表单管理接入角色及规则
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-117
+designDescriptions:
+  - id: icsm-119
+    title: 管理控制台与交互规范
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-117
+      - icsm-118
+    views:
+      - name: composition
+        description: |
+          前端采用 React、TypeScript、Umi/Ant Design Pro 与 ProComponents，优先 ProTable、ProForm、Descriptions、Tabs、Drawer、Modal 和框架布局。共享查询、错误处理、权限和生成 API 客户端，避免手写基础表格、表单状态机或组件库。框架版本在实际工程依赖中锁定，不能凭示例站点宣称兼容。
+
+          主导航为接入角色、节点与接口、策略包、对象库、安装记录、审计、租户设置。入口页是可操作的角色列表，包含节点、接入点、角色身份、原生名/别名、IP、最后可见时间、绑定策略和安装状态。支持筛选、保存视图、批量绑定和逐条查看失败原因。
+
+          节点详情按接口、入口、出口引用、路由能力和安装状态组织；层级关系用面包屑和明确的父级字段展示。拓扑图仅辅助看路径和诊断，核心工作无需在画布中拖线。用户所说“牵线搭桥”落实为可验证的入口到出口绑定，不强迫使用视觉编程。
+      - name: interaction
+        description: >
+          角色详情可编辑别名、绑定策略、查看命中与流量解释。出口选择器从真实节点/接口清单生成，展示原生描述、别名、地址族、健康与可达性。不可用选项有明确原因；不能创建假节点或用地点名写死菜单。
+
+
+          规则编辑器是可排序表格与结构化表单，保留稳定 Rule
+          ID；显示启用、顺序、来源/目的对象、服务、动作、出口与备选。重排必须预览实际语义变化。提交对话框列出目标和差异，执行后展示逐节点版本及失败步骤，不能用一个绿色总开关覆盖部分失败。
+
+
+          安装状态区分待校验、待安装、准备中、验证中、已确认、部分失败、状态未知与冲突。加载、空列表、无权限、断线、过期数据各有明确状态。不要将“未观察到错误”显示为成功，也不要把 last seen
+          变成在线保证。
+
+
+          UI 文案描述对象、动作、失败原因和恢复操作，不展示架构自述、AI
+          口吻说明、宣传标语或开发者思考。辅助文字只在帮助用户决策时出现，例如中断连接的范围、不可达出口原因。使用组件框架的键盘焦点、标签、错误关联及颜色以外的状态标识；表格保持可扫描密度。
+    requiredViews:
+      - composition
+      - interaction
+requirements:
+  - id: icsm-114
+    title: 控制台复用专业框架
+    statement: |
+      基础布局、表格、表单、校验、权限和请求状态使用成熟框架，产品页面围绕真实管理操作。
+    priority: high
+    characteristic: interaction-capability
+    verificationMethod: test
+    acceptance: 角色绑定、规则编辑、预览安装和故障定位通过浏览器端到端测试，无模拟成功。
+    source:
+      - icsm-119
+      - icsm-62
+  - id: icsm-115
+    title: 界面呈现真实版本及失败范围
+    statement: |
+      候选、提交、节点确认和实际观察分别展示；禁止将 partial/unknown/stale 显示为全部成功。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 断线、部分节点失败、旧回执到达及无权限时均显示对应状态。
+    source:
+      - icsm-119
+      - icsm-62
+  - id: icsm-116
+    title: 名称与交互不含站点硬编码
+    statement: |
+      列表与出口选项来自后端资源及用户别名，UI 不出现开发者设计说明或固定地点样例。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 换入完全不同命名和拓扑的数据集后无需改 UI 代码即可工作。
+    source:
+      - icsm-119
+      - icsm-62

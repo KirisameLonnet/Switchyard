@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "icsm": {
+      "command": "./tools/icsm-mcp",
+      "args": [],
+      "env": {
+        "ICSM_NO_DAEMON": "1"
+      }
+    }
+  }
+}

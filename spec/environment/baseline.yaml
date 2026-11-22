@@ -1,0 +1,60 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-176
+    title: 既有 WRT 原生栈与策略范围观察
+    kind: analysis
+    result: supports
+    covers:
+      - icsm-145
+    coverage: partial
+    strength: weak
+    activity: uncertainty
+    method: 2026-11-22 会话内只读 SSH：系统版本、bird/nft/ip 版本、ip rule、路由和脚本匹配范围。
+    context: 观察到 ImmortalWrt 24.10.4、Linux 6.6.110、BIRD 2.17.1、nftables 1.1.1、iproute2 6.11、mosdns 5.3.3。现有规则包含第三方
+      mark 与多路由表，已有逐源脚本仅匹配一个 LAN 入口，不能直接假定覆盖所有 WG 客户端。
+    limitations:
+      - 只证明当前环境有原生工具；Switchyard 尚未执行平台合同或流量测试。
+      - 真实接口名和地址是环境数据，不进入产品默认值；未归档含凭据的完整原生配置。
+    provenance:
+      producedBy: 项目初始化会话的只读环境核查
+      tool: SSH / 原生只读命令
+      at: 2026-11-22
+  - id: icsm-177
+    title: OPNsense PF 与 DNS 能力边界观察
+    kind: analysis
+    result: supports
+    covers:
+      - icsm-148
+    coverage: partial
+    strength: weak
+    activity: uncertainty
+    method: 2026-11-22 会话内只读 SSH：版本/安装包、sysctl net.fibs、原生 API 模型及 pfctl -nf 标准输入语法检查。
+    context: 观察到 OPNsense 26.1.11、FreeBSD 14.3-RELEASE-p16、FRR 10.6.1、os-frr 1.53_3、net.fibs=1；未安装 BIRD。pfctl -nf
+      拒绝在 match 规则上使用 route-to。Unbound 1.25.1 未启用 dnstap；Dnsmasq 2.93 支持 IPset/PF 关联。
+    limitations:
+      - 语法检查未修改已加载规则；不等同于完整 ACL 等价性验证。
+      - Dnsmasq idle expiry 不能当成严格 DNS TTL。
+      - 单个实例的现状不是所有 OPNsense 版本的支持承诺。
+    provenance:
+      producedBy: 项目初始化会话的只读环境核查
+      tool: SSH / pfctl -nf / 版本与配置模型读取
+      at: 2026-11-22
+  - id: icsm-178
+    title: 既有 WG 路径中的源地址合并观察
+    kind: analysis
+    result: supports
+    covers:
+      - icsm-77
+    coverage: partial
+    strength: weak
+    activity: uncertainty
+    method: 2026-11-22 会话内只读检查容器 WG 地址、出口 masquerade 及 OPNsense 相关 NAT。
+    context: 一个既有 WG 接入容器在 LAN 出口执行 masquerade，相关路径还存在另一处源 NAT；多个接入域使用重叠的 WG IPv4 地址范围。远端仅看到聚合源时，无法由控制面角色 ID
+      恢复原始逐客户端身份。
+    limitations:
+      - 支持“必须检查源身份与 NAT”的约束，不证明计算器已实现。
+      - 不授权改变 WG peer、AllowedIPs、隧道或原生 NAT。
+    provenance:
+      producedBy: 项目初始化会话的只读环境核查
+      tool: SSH / 容器内原生只读查询
+      at: 2026-11-22

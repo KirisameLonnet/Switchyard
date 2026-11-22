@@ -1,0 +1,108 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-94
+    name: 生成并安装 Linux 原生分类与策略路由
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-93
+    ports:
+      - name: receive_icsm_198
+        direction: in
+        items:
+          - icsm-185
+        allocatedTo:
+          - component: icsm-93
+            port: receive_icsm_186
+      - name: send_icsm_200
+        direction: out
+        items:
+          - icsm-189
+        allocatedTo:
+          - component: icsm-93
+            port: send_icsm_190
+designDescriptions:
+  - id: icsm-95
+    title: Linux 与 OpenWrt 执行适配
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-93
+      - icsm-94
+    views:
+      - name: composition
+        description: >
+          WRT/Linux 数据面由 nftables 集合/映射、连接跟踪、RPDB、独立路由表及 BIRD 构成。Go agent 通过 ubus/UCI、netlink
+          和有界原生程序调用操作，受管服务由 procd 或 systemd 托管。原生工具是最终执行器，agent 不在每包路径上。
+
+
+          入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
+          mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。
+
+
+          按策略等价类共享 set、map 与出口路由表，角色到等价类的映射可独立变更。不为每个设备复制整个目的前缀库。动态路由仍由现有 BIRD OSPF/BGP 协议维护；Switchyard 只管理单独
+          include 和专属协议/表，禁止接管主配置或隐式改变 main 默认路由。
+
+
+          新策略表先安装可达路由及禁止落空的终止规则。分类命中的表没有默认路由时，必须由对应不可达/禁止规则终止，不能 fall through 到 main 直连。IPv4/IPv6
+          独立验证。回包、路由器自身发起流量和转发流量不能共用未经区分的分类规则。
+      - name: state
+        description: >
+          变更先建立未被引用的新集合/路由表并检查 BIRD 配置，再检查 nft 候选，准备完成后切换分类引用。nft 事务只保证同一 nft 批次的原子性；RPDB、路由表、BIRD reload 与
+          nft 之间没有共同内核事务，必须使用有序准备、切入口、回读及补偿。
+
+
+          fw4 reload 和 netifd 接口重建会影响原生状态。适配器通过受支持的 include/事件机制保留或恢复受管链，验证挂载位置与访问控制顺序。不要为抢占优先级清空整个
+          ruleset，也不要用无限循环重复添加 ip rule。
+
+
+          配置文件采用同目录临时文件、权限控制、fsync 与原子替换；进程调用使用 argv、不拼接 shell。执行前检查 expected base digest，发生外部变更即停止。回读包括 nft
+          集合/链、ip rule、路由表、BIRD 状态和受控路径探测；命令退出 0 不足以认定成功。
+
+
+          硬件/软件 flow offload 必须经过分类、conntrack
+          mark、状态撤销和故障切换验证。不能为了吞吐在策略前绕过分类；无法证明等价时禁用受影响流的加速或声明能力不足。rp_filter、非对称路径、MSS 与 PMTU
+          只在明确需调整且已获资源所有权的范围内处理。
+
+
+          参考 BIRD 原生表/协议和 nft 原子批次语义：https://bird.nic.cz/doc/bird-2.19.3.html
+          ；https://wiki.nftables.org/wiki-nftables/index.php/Atomic_rule_replacement
+          。本项目对实际设备版本另做能力探测，不把参考版本当作部署要求。
+    requiredViews:
+      - composition
+      - state
+requirements:
+  - id: icsm-90
+    title: Linux 资源范围可审计
+    statement: |
+      mark mask、路由表、RPDB 优先级、nft 对象和 BIRD include 必须登记所有权并与既有应用无冲突。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 混入现有 fw4 与第三方 mark 后只修改受管范围；碰撞返回 ownership-conflict。
+    source:
+      - icsm-95
+      - icsm-62
+  - id: icsm-91
+    title: 策略路由落空不得泄漏到 main
+    statement: |
+      已匹配的策略表不可用时阻断该类别，绝不继续使用非授权 main 默认路由。
+    priority: high
+    characteristic: security
+    verificationMethod: test
+    acceptance: 删除目标默认路由、接口失效、BIRD 重启时抓包确认无直接外泄。
+    source:
+      - icsm-95
+      - icsm-62
+  - id: icsm-92
+    title: 原生重载与中断可恢复
+    statement: |
+      fw4/netifd 重载及 BIRD 配置失败后应恢复或显式报告冲突，不清空非受管配置。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 重载和各步骤崩溃期间检查规则存在性、原生 ACL、已有连接和补偿日志。
+    source:
+      - icsm-95
+      - icsm-62

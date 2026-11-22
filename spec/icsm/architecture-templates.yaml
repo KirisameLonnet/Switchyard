@@ -1,0 +1,29 @@
+apiVersion: icsm/v1
+methodFragments:
+  - id: icsm-56
+    title: Session API architecture template
+    kind: pattern
+    status: ready
+    purpose: Reusable session-API component shape for provider and consumer instances.
+    skeleton:
+      name: Session Store
+      layer: LA
+      nature: behavior
+      responsibilities:
+        - Persist session state
+      ports:
+        - name: sessionOut
+          direction: out
+        - name: kv
+          direction: in
+      provides:
+        - description: Session lifecycle API
+          methods:
+            - name: create
+              input:
+                userId: string
+                ttlSeconds: int
+              output:
+                sessionId: string
+          local:
+            port: sessionOut

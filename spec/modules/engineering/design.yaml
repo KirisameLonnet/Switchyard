@@ -1,0 +1,88 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-130
+    name: 维护可追踪的规范和可复现构建
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-129
+designDescriptions:
+  - id: icsm-131
+    title: 模块边界、开发工具与源码管理
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-129
+      - icsm-130
+    views:
+      - name: composition
+        description: |
+          仓库采用单体仓库组织，实际实现目录约定为 api/（Protobuf 与生成配置）、cmd/（API、worker、agent 入口）、internal/domain、internal/compiler、internal/controller、internal/agent、internal/adapters、web/、deploy/、tests/。当前仅交付开发规范和工具接线，不创建只有空函数的伪实现。
+
+          domain 定义稳定资源、意图和版本类型；compiler 只依赖 domain；controller 依赖持久接口及 compiler；agent 依赖计划协议及 executor 接口；adapters 实现 WRT、Linux、OPNsense、规则源及存储边界。UI 依赖生成 API 契约。禁止 compiler import controller、UI 再实现一套路由语义或适配器写入全局意图。
+
+          生产 Go 依赖用 go.mod/go.sum，前端包管理器及锁文件固定版本，生成器版本随源码固定。网络原生依赖按能力和兼容矩阵管理，不把整个路由系统装进自己的包里。薄集成脚本只负责启动和调用，状态判断与数据管线进入类型化模块。
+      - name: information
+        description: |
+          ICSM 是开发期的规范/任务工具，不进入 Switchyard 产品状态机。spec/**/*.yaml 保存当前需求、设计正文、接口、决策及证据，Git 保存历史，spec/tasks.yaml 是唯一任务持久化。模块各有目录并列入 spec.manifest；README 提供阅读导航，不维护第二份设计正文或任务状态。
+
+          ICSM 从私有上游固定提交作为 tools/icsm 子模块引入；项目 .agents/skills/icsm 使用同版本技能，MCP 与 CLI 启动器明确设置项目根目录。开发机需要 Node >=20，当前验证使用 Node 24；这些依赖不部署到路由器。上游 UNLICENSED 视为私有工具，不推断公开再分发许可。
+
+          修改规范先用公共 schema/commands 查询字段，再 validate、dry-run、显式 reconcile --no-commit，审核 Git 差异后提交。任务只通过生命周期命令推进，保留自动生成的任务和 Gate。只读查询必须 todo --no-claim，避免自动领取产生意外写入。MCP 默认只读，已授权写会话才通过环境变量显式启用写入。
+
+          重要设计选择记录问题、备选、复用产品、选择理由及限制。复用调查优先现有原生工具和成熟框架，不凭“完全自研更灵活”绕过复用证据。文档不使用里程碑、阶段路线图或包装性的完成百分比；具体工作由需求、依赖和验证缺口派生。
+      - name: dependency
+        description: >
+          Switchyard 是独立私有仓库，不能混入原网络运维笔记仓库。继承用户 Git 身份；main 保持可构建/可验证，变更用短分支、PR 审核与 CI，发布 tag 对应明确
+          commit、接口版本、镜像摘要和变更说明。远端尚未接通时如实记录，不伪造 origin 或分支保护成功。
+
+
+          默认检查覆盖规范 schema/引用、工具固定版本/skill 一致性、格式及秘密扫描；功能代码加入后按模块启用 Go 静态检查、race/fuzz、前端类型检查、API breaking
+          check、集成与端到端测试。CI 不后台 reconcile 或自动改写规范；外部贡献不能获得私有工具仓库或生产秘密。
+
+
+          跨模块修改必须更新对应接口和验收场景；不能靠兼容分支永久接纳未知字段。协议演进使用显式版本范围，生成物可再生成；数据库迁移有前进兼容与回退边界。发布支持矩阵只记录实测的系统/工具组合，发现新版本先
+          capability probe 和独立环境验证。
+
+
+          原生部署变更要明确受管资源及接管旧 writer 的证据。仓库不得包含私钥、完整代理配置、真实订阅、API token
+          或未脱敏网络快照。示例统一用文档保留地址及中性标签；真实环境观察单独保存且不被产品代码读取。
+    requiredViews:
+      - composition
+      - information
+      - dependency
+requirements:
+  - id: icsm-126
+    title: 模块依赖方向可验证
+    statement: |
+      纯 domain/compiler 不依赖系统执行、持久库、HTTP 或 UI；适配器不得修改权威意图。
+    priority: high
+    characteristic: maintainability
+    verificationMethod: test
+    acceptance: 通过依赖检查及核心测试验证无越界导入，平台行为使用合同测试。
+    source:
+      - icsm-131
+      - icsm-62
+  - id: icsm-127
+    title: 规范及任务没有双重权威
+    statement: |
+      spec YAML 是唯一当前开发规范，任务通过 ICSM 管理，Git 保存历史；不另建阶段计划或 tasks.md。
+    priority: high
+    characteristic: maintainability
+    verificationMethod: test
+    acceptance: ICSM validate、manifest 唯一归属及仓库检查通过；所有未实现要求仍保留待验证状态。
+    source:
+      - icsm-131
+      - icsm-62
+  - id: icsm-128
+    title: 开发工具版本可复现
+    statement: |
+      子模块提交、lock 元数据、技能副本一致，MCP/CLI 指向当前项目且无全局安装。
+    priority: high
+    characteristic: maintainability
+    verificationMethod: test
+    acceptance: 全新 clone 后 bootstrap/check/MCP 读状态成功，输出属于 Switchyard 而非 ICSM 自身。
+    source:
+      - icsm-131
+      - icsm-62

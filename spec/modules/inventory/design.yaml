@@ -1,0 +1,90 @@
+apiVersion: icsm/v1
+functions:
+  - id: icsm-67
+    name: 读取原生资源并建立稳定身份
+    layer: LA
+    architecture: icsm-60
+    allocatedTo:
+      - icsm-66
+    ports:
+      - name: send_icsm_195
+        direction: out
+        items:
+          - icsm-179
+        allocatedTo:
+          - component: icsm-66
+            port: send_icsm_180
+designDescriptions:
+  - id: icsm-68
+    title: 资源发现与接入角色
+    architecture: icsm-60
+    scope: Switchyard 产品规范；除特别注明的环境观察外，内容为待实现要求，不能视为已交付能力。 本文按模块职责选择视图；全局上下文与组成见 shared/architecture.yaml，公共接口见其中
+      interfaces。
+    designEntities:
+      - icsm-66
+      - icsm-67
+    views:
+      - name: information
+        description: >
+          租户 Tenant 是权限及数据隔离边界。Node 表示受管网络节点；Interface 是节点上发现的原生逻辑接口，保留原生设备名、配置标识、描述、地址族、链路状态、MTU
+          及来源版本。IngressPoint 属于一个节点并引用该节点的接入接口或明确的接入域；IngressSubject 属于一个接入点。PolicyBinding 引用策略包，不把策略对象复制进角色。
+
+
+          接口可能关联物理设备、桥、VLAN、隧道或 TUN。这个关联与“策略出口”分开：EgressTarget 引用 nodeId、interfaceId 及必要的
+          gateway/nextHop/addressFamily，不能只保存一个可变字符串。远端路径是节点与既有链路之间的引用关系，不能嵌套成节点归属。
+
+
+          同一物理设备在接入点 A 与 B 出现时是两个无关的角色。禁止根据 MAC、WG 公钥、主机名、DHCP client-id
+          自动跨接入点合并、搬迁策略或继承别名。在同一个接入点重连，经过一致的局部身份校验后复用原角色。用户可以显式给两个角色绑定同一个策略模板，这不改变身份关系。
+
+
+          角色标识是分配的稳定 ID，局部身份是检测到的证据和匹配依据，不能把可伪造的 MAC/IP 当作认证。WG 公钥只在既有接口和 peer 映射范围内使用，不读取私钥、不修改 peer。没有可验证的
+          peer→源地址映射时记录为聚合入口，不能伪造逐设备精度。
+      - name: algorithm
+        description: |
+          WRT 从 ubus/netifd、UCI、内核链路/邻居表、DHCP 租约和 WireGuard 只读状态合并观察。OPNsense 从原生接口配置标识、description、运行状态、租约、邻居及 WG 状态合并观察。优先稳定原生配置键；ifindex、临时 IP 和显示名只作观测属性。
+
+          新接口先分配本地持久映射并上报。删除使用 tombstone；同名重建不能仅凭名字恢复旧策略。重命名有原生连续身份时保留 ID，否则标记身份不确定，停止自动绑定并请求资源确认。别名独立字段，显示顺序为管理别名、原生描述、原生名称，同时能查看原名。
+
+          观察包含 nodeId、bootId、递增 sequence、observedAt、snapshotHash 和来源。bootId 切换触发全量快照；迟到或重复序列不能覆盖较新记录。断线展示最后观察时间及 stale 状态，不等同于设备离线。多个证据冲突时保留来源和置信依据，不能按最后写入者随意切身份。
+
+          “所有设备”表示网关可观察且流量经过受管入口的角色。下游 NAT、交换路径绕过网关、加密层内不可见客户端不能被准确枚举。UI 显示可见性和聚合边界，不能承诺在物理上不可观察的逐设备控制。
+
+          首次发现的节点、接口和角色默认只读纳管观察，保留原生行为并标为 unmanaged。只有显式选择托管范围、确认所有权并绑定有效策略后才进入受管下发；新角色不能自动继承同名角色策略，也不能因发现即切断整个入口。删除策略或解绑必须作为有预览的变更，说明恢复的原生行为与影响范围。
+    requiredViews:
+      - information
+      - algorithm
+requirements:
+  - id: icsm-63
+    title: 接入角色按接入点隔离
+    statement: |
+      同一局部客户端从一个接入点切换到另一个接入点必须产生独立 IngressSubject，策略与历史不自动迁移。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 使用相同 MAC、主机名和 WG 公钥在两个接入点出现，断言角色、绑定和审计完全独立；原接入点重连复用原角色。
+    source:
+      - icsm-68
+      - icsm-62
+  - id: icsm-64
+    title: 名称来源与身份分离
+    statement: |
+      原生名称及描述必须从平台读取；管理别名单独保存。禁止按地点名、接口显示名或示例主机名分支。
+    priority: high
+    characteristic: functional-suitability
+    verificationMethod: test
+    acceptance: 改名保持稳定引用；同名删除重建触发重新绑定；跨租户相同别名不冲突。
+    source:
+      - icsm-68
+      - icsm-62
+  - id: icsm-65
+    title: 拒绝过期观察和不可见身份
+    statement: |
+      观察必须携带启动及序列信息；源身份被 NAT 合并时，编译器不得将聚合入口宣称为多个可独立匹配角色。
+    priority: high
+    characteristic: reliability
+    verificationMethod: test
+    acceptance: 倒序、重复、重启、NAT 合并及局部身份冲突场景产生稳定结果和可读诊断。
+    source:
+      - icsm-68
+      - icsm-62

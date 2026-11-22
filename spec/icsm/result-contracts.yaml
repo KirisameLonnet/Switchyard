@@ -1,0 +1,359 @@
+apiVersion: icsm/v1
+
+resultContracts:
+  - id: icsm-8
+    key: quality-scenario
+    title: Quality scenario
+    description: A quality-attribute scenario or requirement is elaborated to a testable six-part form.
+    subjectKinds: [scn, req]
+    artifactKinds: [scn]
+    active: true
+  - id: icsm-9
+    key: quality-measure
+    title: Quality measure
+    description: A scenario or requirement carries a structured response measure a decision rule can evaluate.
+    subjectKinds: [scn, req]
+    artifactKinds: [scn, msr]
+    active: true
+  - id: icsm-10
+    key: verification-method
+    title: Verification method
+    description: A requirement records the method that will verify it.
+    subjectKinds: [req]
+    artifactKinds: [req]
+    active: true
+  - id: icsm-11
+    key: verification-evidence
+    title: Verification evidence
+    description: Evidence that is applicable at the required strength covers the requirement.
+    subjectKinds: [req]
+    artifactKinds: [ev]
+    active: true
+  - id: icsm-12
+    key: claim-assurance
+    title: Claim assurance
+    description: A claim is assessed against supporting evidence and open defeaters.
+    subjectKinds: [claim]
+    artifactKinds: [ev, def, arg]
+    active: true
+  - id: icsm-13
+    key: signpost
+    title: Signpost
+    description: A signpost with a threshold and consecutive-sample rule is linked to the decision or assumption.
+    subjectKinds: [asm, dec]
+    artifactKinds: [sgn]
+    active: true
+  - id: icsm-14
+    key: safety-analysis
+    title: Safety analysis
+    description: A component-like subject has a complete control structure or failure-mode analysis.
+    subjectKinds: [cmp, fn]
+    artifactKinds: [uca, fm, ctrl]
+    active: true
+  - id: icsm-15
+    key: risk-treatment
+    title: Risk treatment
+    description: A risk, component or failure mode carries an accepted, mitigating or compensating treatment.
+    subjectKinds: [risk, fm, cmp]
+    artifactKinds: [dec, ev]
+    active: true
+  - id: icsm-16
+    key: design-decomposition
+    title: Design decomposition
+    description: A function, component or design brief is decomposed without structural gaps.
+    subjectKinds: [fn, cmp, brf]
+    artifactKinds: [fn, cmp, brf, dec]
+    active: true
+  - id: icsm-17
+    key: incident-analysis
+    title: Incident analysis
+    description: An incident has a verified cause and a recorded corrective action.
+    subjectKinds: [inc]
+    artifactKinds: [inc, def, ev, dec]
+    active: true
+  - id: icsm-18
+    key: resonance-analysis
+    title: Resonance analysis
+    description: A FRAM resonance analysis covers the functional interactions of the subject.
+    subjectKinds: [cmp, fn]
+    artifactKinds: [wai, rsn, fra]
+    active: true
+  - id: icsm-19
+    key: resilience-profile
+    title: Resilience profile
+    description: A resilience profile covers the subject across its four service capacities and obligations.
+    subjectKinds: [cmp, fn]
+    artifactKinds: [rsl, dec]
+    active: true
+  - id: icsm-20
+    key: tradeoff-record
+    title: Tradeoff record
+    description: A decision or option set records the tradeoff among its alternatives.
+    subjectKinds: [dec, oset]
+    artifactKinds: [dec, oset]
+    active: true
+  - id: icsm-21
+    key: option-commitment
+    title: Option commitment
+    description: An option set commits one member with a recorded selection basis.
+    subjectKinds: [oset]
+    artifactKinds: [oset, dec]
+    active: true
+  - id: icsm-22
+    key: robustness-analysis
+    title: Robustness analysis
+    description: A decision, option set or robustness record passes its sensitivity evaluation.
+    subjectKinds: [dec, oset, rda]
+    artifactKinds: [rda, dec]
+    active: true
+  - id: icsm-23
+    key: dependency-analysis
+    title: Dependency analysis
+    description: High and medium dependency findings for the subject are resolved.
+    subjectKinds: [cmp, fn, ifc]
+    active: true
+  - id: icsm-24
+    key: epoch-value-analysis
+    title: Epoch value analysis
+    description: An era or decision is compared for value across epochs.
+    subjectKinds: [era, dec]
+    artifactKinds: [era, dec, ev]
+    active: true
+  - id: icsm-25
+    key: adaptation-pathway
+    title: Adaptation pathway
+    description: A policy pathway or decision records a viable adaptation route.
+    subjectKinds: [pwy, dec]
+    artifactKinds: [pwy, dec]
+    active: true
+  - id: icsm-26
+    key: adaptation-response
+    title: Adaptation response
+    description: A triggered signpost has a recorded response.
+    subjectKinds: [sgn]
+    artifactKinds: [sgn, dec]
+    active: true
+  - id: icsm-27
+    key: control-loop
+    title: Control loop
+    description: A MAPE loop is complete across monitor, analyze, plan and execute.
+    subjectKinds: [mk]
+    artifactKinds: [mk, msr, ev]
+    active: true
+  - id: icsm-28
+    key: measurement-definition
+    title: Measurement definition
+    description: A goal has a measure with a consumer and supporting evidence.
+    subjectKinds: [goal]
+    artifactKinds: [msr, ev]
+    active: true
+  - id: icsm-29
+    key: evidence-followup
+    title: Evidence follow-up
+    description: An evidence record's follow-up is resolved against the objects it covers.
+    subjectKinds: [ev]
+    artifactKinds: [ev, act]
+    active: true
+  - id: icsm-30
+    key: credibility-assessment
+    title: Credibility assessment
+    description: A model is assessed for credibility factors within its validity domain.
+    subjectKinds: [mdl]
+    artifactKinds: [mdl, ev, act]
+    active: true
+  - id: icsm-31
+    key: credibility-sufficiency
+    title: Credibility sufficiency
+    description: A model's evidence reaches the level its decision consequence requires.
+    subjectKinds: [mdl]
+    artifactKinds: [mdl, ev]
+    active: true
+  - id: icsm-32
+    key: uncertainty-record
+    title: Uncertainty record
+    description: An evidence record characterizes uncertainty and its provenance.
+    subjectKinds: [ev]
+    artifactKinds: [ev, act]
+    active: true
+  - id: icsm-33
+    key: formal-result
+    title: Formal result
+    description: A formal check has a run, an interpretation and evidence for its property.
+    subjectKinds: [fchk]
+    artifactKinds: [fchk, ev]
+    active: true
+  - id: icsm-34
+    key: fitness-result
+    title: Fitness result
+    description: A fitness function's result or breach has an accepted response.
+    subjectKinds: [fit]
+    artifactKinds: [fit, ev, dec]
+    active: true
+  - id: icsm-35
+    key: experience-record
+    title: Experience record
+    description: An experience record's outcome is accepted into the method repository.
+    subjectKinds: [exp]
+    artifactKinds: [exp, dec, ev]
+    active: true
+  - id: icsm-36
+    key: learning-record
+    title: Learning record
+    description: A learning record is applied and its affected results are re-baselined.
+    subjectKinds: [lrn]
+    artifactKinds: [lrn, ev]
+    active: true
+  - id: icsm-37
+    key: component-evaluation
+    title: Component evaluation
+    description: An option is evaluated against market, license, integration and lock-in evidence.
+    subjectKinds: [opt]
+    artifactKinds: [opt, ev, cbam]
+    active: true
+  - id: icsm-38
+    key: quality-deployment
+    title: Quality deployment
+    description: A QFD deployment links needs to characteristics and records its decision.
+    subjectKinds: [qfd]
+    artifactKinds: [qfd, msr]
+    active: true
+  - id: icsm-39
+    key: cost-benefit-analysis
+    title: Cost-benefit analysis
+    description: A CBAM analysis or decision records costs, benefits and a conclusion.
+    subjectKinds: [cbam, dec]
+    artifactKinds: [cbam, dec]
+    active: true
+  - id: icsm-40
+    key: design-discourse
+    title: Design discourse
+    description: An IBIS issue is resolved through positions and arguments.
+    subjectKinds: [issue]
+    artifactKinds: [issue, pos, iarg]
+    active: true
+  - id: icsm-41
+    key: option-evaluation
+    title: Option evaluation
+    description: A decision is evaluated against criteria and supporting evidence.
+    subjectKinds: [dec]
+    artifactKinds: [dec, oset, ev]
+    active: true
+  - id: icsm-42
+    key: concept-space
+    title: Concept space
+    description: A C-K design explores concepts and knowledge before selection.
+    subjectKinds: [ck]
+    artifactKinds: [ck, opt]
+    active: true
+  - id: icsm-43
+    key: morphology-analysis
+    title: Morphology analysis
+    description: A morphological analysis covers its dimensions, options and decision.
+    subjectKinds: [gma]
+    artifactKinds: [gma, dec]
+    active: true
+  - id: icsm-44
+    key: tactics-catalog
+    title: Tactics catalog
+    description: An option's tactics are catalogued with responses and evidence.
+    subjectKinds: [opt]
+    artifactKinds: [opt, dec]
+    active: true
+  - id: icsm-45
+    key: architecture-evaluation
+    title: Architecture evaluation
+    description: An architecture evaluation records criteria, plan, findings and conclusion.
+    subjectKinds: [arch]
+    artifactKinds: [aeval, arch]
+    active: true
+  - id: icsm-46
+    key: soft-systems-accommodation
+    title: Soft systems accommodation
+    description: A soft systems study accommodates the relevant stakeholder worldviews.
+    subjectKinds: [ssm]
+    artifactKinds: [ssm, stk]
+    active: true
+  - id: icsm-47
+    key: axiomatic-design
+    title: Axiomatic design
+    description: An axiomatic design satisfies its independence and information axioms.
+    subjectKinds: [axd]
+    artifactKinds: [axd, dec]
+    active: true
+  - id: icsm-48
+    key: process-architecture
+    title: Process architecture
+    description: A process architecture covers its lifecycle processes and outcomes.
+    subjectKinds: [prc]
+    artifactKinds: [prc, dec]
+    active: true
+  - id: icsm-49
+    key: decision-record
+    title: Decision record
+    description: A decision records context, alternatives, outcome and rationale.
+    subjectKinds: [dec]
+    artifactKinds: [dec, ev]
+    active: true
+  - id: icsm-50
+    key: goal-refinement
+    title: Goal refinement
+    description: A KAOS goal is refined into achievable sub-goals.
+    subjectKinds: [goal]
+    artifactKinds: [goal, dec]
+    active: true
+  - id: icsm-51
+    key: obstacle-resolution
+    title: Obstacle resolution
+    description: A KAOS obstacle is resolved by a mitigation or a goal revision.
+    subjectKinds: [obt]
+    artifactKinds: [obt, goal, dec]
+    active: true
+  - id: icsm-52
+    key: mission-effect-chain
+    title: Mission effect chain
+    description: A mission contributes through an effect chain to goals and capabilities.
+    subjectKinds: [msn]
+    artifactKinds: [msn, goal, cap]
+    active: true
+  - id: icsm-53
+    key: architecture-description
+    title: Architecture description
+    description: An architecture description covers its required views and correspondences.
+    subjectKinds: [arch, view, vp, corr]
+    artifactKinds: [arch, view, vp, corr, sdd]
+    active: true
+  - id: icsm-54
+    key: work-observation
+    title: Work observation
+    description: A work-as-imagined process has a complete work-as-done observation.
+    subjectKinds: [wai]
+    artifactKinds: [wad]
+    active: true
+  - id: icsm-55
+    key: work-deviation-response
+    title: Work deviation response
+    description: Deviations between imagined and observed work are reconciled.
+    subjectKinds: [wai]
+    artifactKinds: [wad, dec, exp]
+    active: true
+  - id: icsm-57
+    key: candidate-set
+    title: Candidate set
+    description: A decision, option set or design brief carries enough open candidates along its declared dimensions.
+    subjectKinds: [dec, oset, brf]
+    artifactKinds: [opt, oset, dec, brf]
+    active: true
+  - id: icsm-58
+    key: reflection-record
+    title: Reflection record
+    description: A reflection records observed, expected, delta, hypothesis, action and a changed target.
+    subjectKinds: [ev, gate, task, wai]
+    artifactKinds: [task]
+    active: true
+  - id: icsm-59
+    key: reuse-survey
+    title: Reuse and COTS survey
+    description: A build commitment names at least one mature/COTS candidate with a description and a source, cost, expected effect or evidence.
+    subjectKinds: [dec, task]
+    artifactKinds: [opt, ev]
+    active: true

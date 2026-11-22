@@ -1,0 +1,178 @@
+apiVersion: icsm/v1
+components:
+  - id: icsm-61
+    name: Switchyard
+    layer: LA
+    nature: system
+    architecture: icsm-60
+    responsibilities:
+      - 在多个现有网关上，为独立接入角色选择可验证的 Internet 路径。
+    components:
+      - id: icsm-66
+        name: 资源发现与接入角色
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 读取原生资源并建立稳定身份
+          - 区分接口、接入点、接入角色和显示别名
+        ports:
+          - name: send_icsm_180
+            direction: out
+            items:
+              - icsm-179
+      - id: icsm-73
+        name: 策略包、对象库与规则语义
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 解析接入角色绑定的有序策略
+          - 管理候选、提交和安装版本
+      - id: icsm-79
+        name: 核心计算器与数据管线
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 把固定输入编译为可验证的原生计划
+          - 计算路径依赖、能力约束及语义差异
+        ports:
+          - name: receive_icsm_180
+            direction: in
+            items:
+              - icsm-179
+          - name: receive_icsm_182
+            direction: in
+            items:
+              - icsm-181
+          - name: send_icsm_184
+            direction: out
+            items:
+              - icsm-183
+      - id: icsm-87
+        name: 分布式协调与唯一配置权威
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 持久协调不可变版本的安装
+          - 隔离过期控制器并恢复中断操作
+        ports:
+          - name: receive_icsm_184
+            direction: in
+            items:
+              - icsm-183
+          - name: send_icsm_186
+            direction: out
+            items:
+              - icsm-185
+          - name: send_icsm_188
+            direction: out
+            items:
+              - icsm-187
+          - name: receive_icsm_190
+            direction: in
+            items:
+              - icsm-189
+          - name: receive_icsm_192
+            direction: in
+            items:
+              - icsm-191
+      - id: icsm-93
+        name: Linux 与 OpenWrt 执行适配
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 生成并安装 Linux 原生分类与策略路由
+          - 与 netifd、fw4 和 BIRD 保持明确所有权
+        ports:
+          - name: receive_icsm_186
+            direction: in
+            items:
+              - icsm-185
+          - name: send_icsm_190
+            direction: out
+            items:
+              - icsm-189
+      - id: icsm-99
+        name: OPNsense 原生执行适配
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 通过 PF 与原生网关实现策略路由
+          - 保留 OPNsense 现有配置及 FRR 所有权
+        ports:
+          - name: receive_icsm_188
+            direction: in
+            items:
+              - icsm-187
+          - name: send_icsm_192
+            direction: out
+            items:
+              - icsm-191
+      - id: icsm-105
+        name: 规则来源、域名集合与更新
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 规范化现有域名及 IP 规则源
+          - 控制解析集合的生命周期和版本
+      - id: icsm-111
+        name: API、租户隔离与权限
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 提供版本化控制协议
+          - 在每次资源访问和执行授权中校验租户
+        ports:
+          - name: control
+            direction: in
+            interface: icsm-139
+          - name: send_icsm_182
+            direction: out
+            items:
+              - icsm-181
+      - id: icsm-117
+        name: 管理控制台与交互规范
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 用成熟表格表单管理接入角色及规则
+          - 呈现配置差异和实际安装结果
+      - id: icsm-123
+        name: 部署、性能与运行维护
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 支持 Kubernetes/k3s 控制面及原生节点 agent
+          - 保持控制面故障不阻断已确认数据面
+      - id: icsm-129
+        name: 模块边界、开发工具与源码管理
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 维护可追踪的规范和可复现构建
+          - 通过 Git 管理实现、接口与证据
+      - id: icsm-134
+        name: 验证策略与发布判据
+        layer: LA
+        nature: behavior
+        architecture: icsm-60
+        responsibilities:
+          - 证明规则语义、故障恢复与平台行为
+          - 让未验证能力保持可见
+    ports:
+      - name: control
+        direction: in
+        interface: icsm-139
+        delegatesTo:
+          component: icsm-111
+          port: control
