@@ -2029,6 +2029,16 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-259:scenario
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T13:25:23.859Z
+      until: 2026-11-23T01:25:23.859Z
+      epoch: 1
   - id: icsm-311
     title: Assign stakeholder ownership and quality attribute for icsm-259
     status: ready
