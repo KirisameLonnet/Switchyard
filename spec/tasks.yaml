@@ -1927,7 +1927,7 @@ tasks:
       - icsm-305
   - id: icsm-307
     title: Elicit six-part quality scenario for icsm-116
-    status: ready
+    status: done
     source:
       - icsm-116
     priority: high
@@ -1939,7 +1939,7 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-116:scenario
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -1947,8 +1947,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T13:24:25.739Z
-      until: 2026-11-23T01:24:25.739Z
-      epoch: 1
+      until: 2026-11-23T01:24:27.330Z
+      epoch: 2
   - id: icsm-308
     title: Quantify response measure in quality scenario for icsm-116
     status: ready
