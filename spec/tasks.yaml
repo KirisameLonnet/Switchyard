@@ -1971,7 +1971,7 @@ tasks:
       epoch: 2
   - id: icsm-308
     title: Quantify response measure in quality scenario for icsm-116
-    status: ready
+    status: done
     source:
       - icsm-116
     question: Quantify response measure in quality scenario for icsm-116
@@ -1989,7 +1989,7 @@ tasks:
     originKey: qaw:icsm-116:measure
     dependsOn:
       - icsm-307
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -1997,8 +1997,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T13:24:41.353Z
-      until: 2026-11-23T01:24:41.353Z
-      epoch: 1
+      until: 2026-11-23T01:24:43.424Z
+      epoch: 2
   - id: icsm-309
     title: Rank quality scenario for icsm-116 in a stakeholder workshop
     status: ready
