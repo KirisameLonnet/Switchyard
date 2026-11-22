@@ -590,7 +590,7 @@ tasks:
       epoch: 2
   - id: icsm-228
     title: Record verification evidence for requirement icsm-108
-    status: blocked
+    status: withdrawn
     source:
       - icsm-108
     priority: low
@@ -615,18 +615,10 @@ tasks:
     originKey: vv:icsm-108:evidence
     dependsOn:
       - icsm-227
-    lifecycle: active
-    readiness: blocked
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-22T12:46:02.206Z
-      until: 2026-11-23T00:46:03.656Z
-      epoch: 2
+    lifecycle: withdrawn
+    readiness: ready
     manualBlock: true
-    notes: 验证证据要求实现后真实执行：控制面、agent 与核心计算器尚未实现，方法记录 icsm-277~280 保持 inconclusive。证据任务等待实现阶段的真实测试结果
+    notes: no longer triggered
   - id: icsm-229
     title: Define verification method for requirement icsm-109
     status: done
@@ -686,7 +678,7 @@ tasks:
       epoch: 2
   - id: icsm-231
     title: Record verification evidence for requirement icsm-109
-    status: blocked
+    status: withdrawn
     source:
       - icsm-109
     priority: low
@@ -711,18 +703,10 @@ tasks:
     originKey: vv:icsm-109:evidence
     dependsOn:
       - icsm-230
-    lifecycle: active
-    readiness: blocked
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-22T12:46:05.125Z
-      until: 2026-11-23T00:46:06.604Z
-      epoch: 2
+    lifecycle: withdrawn
+    readiness: ready
     manualBlock: true
-    notes: 验证证据要求实现后真实执行：控制面、agent 与核心计算器尚未实现，方法记录 icsm-277~280 保持 inconclusive。证据任务等待实现阶段的真实测试结果
+    notes: no longer triggered
   - id: icsm-232
     title: Define verification method for requirement icsm-110
     status: done
@@ -782,7 +766,7 @@ tasks:
       epoch: 2
   - id: icsm-234
     title: Record verification evidence for requirement icsm-110
-    status: blocked
+    status: withdrawn
     source:
       - icsm-110
     priority: low
@@ -807,18 +791,10 @@ tasks:
     originKey: vv:icsm-110:evidence
     dependsOn:
       - icsm-233
-    lifecycle: active
-    readiness: blocked
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-22T12:46:13.858Z
-      until: 2026-11-23T00:46:15.320Z
-      epoch: 2
+    lifecycle: withdrawn
+    readiness: ready
     manualBlock: true
-    notes: 验证证据要求实现后真实执行：控制面、agent 与核心计算器尚未实现，方法记录 icsm-277~280 保持 inconclusive。证据任务等待实现阶段的真实测试结果
+    notes: no longer triggered
   - id: icsm-235
     title: Define verification method for requirement icsm-76
     status: done
@@ -878,7 +854,7 @@ tasks:
       epoch: 2
   - id: icsm-237
     title: Record verification evidence for requirement icsm-76
-    status: blocked
+    status: withdrawn
     source:
       - icsm-76
     priority: low
@@ -903,18 +879,10 @@ tasks:
     originKey: vv:icsm-76:evidence
     dependsOn:
       - icsm-236
-    lifecycle: active
-    readiness: blocked
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-22T12:46:16.813Z
-      until: 2026-11-23T00:46:18.320Z
-      epoch: 2
+    lifecycle: withdrawn
+    readiness: ready
     manualBlock: true
-    notes: 验证证据要求实现后真实执行：控制面、agent 与核心计算器尚未实现，方法记录 icsm-277~280 保持 inconclusive。证据任务等待实现阶段的真实测试结果
+    notes: no longer triggered
   - id: icsm-238
     title: Characterize uncertainty in evidence icsm-176
     status: done
@@ -1001,7 +969,7 @@ tasks:
       epoch: 2
   - id: icsm-241
     title: Survey marketplace and vendors for icsm-144
-    status: ready
+    status: withdrawn
     source:
       - icsm-144
     priority: high
@@ -1021,9 +989,12 @@ tasks:
       mev: 7
       rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-144
     originKey: epic:icsm-144:market
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-242
     title: Evaluate component dossiers for icsm-144
-    status: ready
+    status: withdrawn
     source:
       - icsm-144
     question: Evaluate component dossiers for icsm-144
@@ -1044,9 +1015,12 @@ tasks:
     originKey: epic:icsm-144:dossier
     dependsOn:
       - icsm-241
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-243
     title: Assess business process change for icsm-144
-    status: ready
+    status: withdrawn
     source:
       - icsm-144
     question: Assess business process change for icsm-144
@@ -1067,9 +1041,12 @@ tasks:
     originKey: epic:icsm-144:process
     dependsOn:
       - icsm-242
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-244
     title: Assemble executable representation for icsm-144
-    status: ready
+    status: withdrawn
     source:
       - icsm-144
     question: Assemble executable representation for icsm-144
@@ -1082,9 +1059,12 @@ tasks:
     originKey: epic:icsm-144:prototype
     dependsOn:
       - icsm-243
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-245
     title: Update COTS risk and iteration exit criteria for icsm-144
-    status: ready
+    status: withdrawn
     source:
       - icsm-144
     priority: low
@@ -1101,9 +1081,12 @@ tasks:
     originKey: epic:icsm-144:risk
     dependsOn:
       - icsm-244
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-246
     title: Survey marketplace and vendors for icsm-147
-    status: ready
+    status: withdrawn
     source:
       - icsm-147
     priority: high
@@ -1123,9 +1106,12 @@ tasks:
       mev: 7
       rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-147
     originKey: epic:icsm-147:market
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-247
     title: Evaluate component dossiers for icsm-147
-    status: ready
+    status: withdrawn
     source:
       - icsm-147
     question: Evaluate component dossiers for icsm-147
@@ -1146,9 +1132,12 @@ tasks:
     originKey: epic:icsm-147:dossier
     dependsOn:
       - icsm-246
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-248
     title: Assess business process change for icsm-147
-    status: ready
+    status: withdrawn
     source:
       - icsm-147
     question: Assess business process change for icsm-147
@@ -1169,9 +1158,12 @@ tasks:
     originKey: epic:icsm-147:process
     dependsOn:
       - icsm-247
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-249
     title: Assemble executable representation for icsm-147
-    status: ready
+    status: withdrawn
     source:
       - icsm-147
     question: Assemble executable representation for icsm-147
@@ -1184,9 +1176,12 @@ tasks:
     originKey: epic:icsm-147:prototype
     dependsOn:
       - icsm-248
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-250
     title: Update COTS risk and iteration exit criteria for icsm-147
-    status: ready
+    status: withdrawn
     source:
       - icsm-147
     priority: low
@@ -1203,6 +1198,9 @@ tasks:
     originKey: epic:icsm-147:risk
     dependsOn:
       - icsm-249
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-251
     title: Survey marketplace and vendors for icsm-150
     status: withdrawn
@@ -1559,3 +1557,183 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-283
+    title: Explore candidate options for icsm-281 along icsm-262, icsm-259, icsm-260, icsm-261, icsm-267
+    status: ready
+    source:
+      - icsm-281
+    priority: high
+    intent: explore
+    candidateSet:
+      minOptions: 2
+      dimensions:
+        - icsm-262
+        - icsm-259
+        - icsm-260
+        - icsm-261
+        - icsm-267
+    question: Explore candidate options for icsm-281 along icsm-262, icsm-259, icsm-260, icsm-261, icsm-267
+    subject: icsm-281
+    scope:
+      - icsm-281
+    expects:
+      - at least the configured number of distinct candidates, kept open
+      - each candidate declares the declared dimension it affects
+      - no candidate is selected, committed or eliminated by this step
+    necessity: required
+    resultContract:
+      kind: candidate-set
+      provides:
+        - divergence:icsm-281:candidates
+    resultSubject: icsm-281
+    originKey: divergence:icsm-281:candidates
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T13:14:57.559Z
+      until: 2026-11-23T01:14:57.559Z
+      epoch: 1
+  - id: icsm-284
+    title: Explore candidate options for icsm-282 along icsm-259, icsm-260, icsm-267
+    status: ready
+    source:
+      - icsm-282
+    priority: high
+    intent: explore
+    candidateSet:
+      minOptions: 2
+      dimensions:
+        - icsm-259
+        - icsm-260
+        - icsm-267
+    question: Explore candidate options for icsm-282 along icsm-259, icsm-260, icsm-267
+    subject: icsm-282
+    scope:
+      - icsm-282
+    expects:
+      - at least the configured number of distinct candidates, kept open
+      - each candidate declares the declared dimension it affects
+      - no candidate is selected, committed or eliminated by this step
+    necessity: required
+    resultContract:
+      kind: candidate-set
+      provides:
+        - divergence:icsm-282:candidates
+    resultSubject: icsm-282
+    originKey: divergence:icsm-282:candidates
+  - id: icsm-285
+    title: Reflect on evidence icsm-277 returned inconclusive
+    status: ready
+    source:
+      - icsm-277
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-277 recorded result inconclusive
+      expected: covering evidence for icsm-108 supports the expectation
+      delta: the result does not support icsm-108
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-277 returned inconclusive
+    subject: icsm-277
+    scope:
+      - icsm-277
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-277:record
+    resultSubject: icsm-277
+    originKey: reflection:icsm-277:record
+  - id: icsm-286
+    title: Reflect on evidence icsm-278 returned inconclusive
+    status: ready
+    source:
+      - icsm-278
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-278 recorded result inconclusive
+      expected: covering evidence for icsm-109 supports the expectation
+      delta: the result does not support icsm-109
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-278 returned inconclusive
+    subject: icsm-278
+    scope:
+      - icsm-278
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-278:record
+    resultSubject: icsm-278
+    originKey: reflection:icsm-278:record
+  - id: icsm-287
+    title: Reflect on evidence icsm-279 returned inconclusive
+    status: ready
+    source:
+      - icsm-279
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-279 recorded result inconclusive
+      expected: covering evidence for icsm-110 supports the expectation
+      delta: the result does not support icsm-110
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-279 returned inconclusive
+    subject: icsm-279
+    scope:
+      - icsm-279
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-279:record
+    resultSubject: icsm-279
+    originKey: reflection:icsm-279:record
+  - id: icsm-288
+    title: Reflect on evidence icsm-280 returned inconclusive
+    status: ready
+    source:
+      - icsm-280
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-280 recorded result inconclusive
+      expected: covering evidence for icsm-76 supports the expectation
+      delta: the result does not support icsm-76
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-280 returned inconclusive
+    subject: icsm-280
+    scope:
+      - icsm-280
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-280:record
+    resultSubject: icsm-280
+    originKey: reflection:icsm-280:record

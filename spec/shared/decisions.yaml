@@ -219,7 +219,7 @@ options:
       - icsm-142
   - id: icsm-144
     title: Python 控制器
-    status: open
+    status: rejected
     kind: strategy
     description: 不符合用户语言及长期工程约束。
     related:
@@ -235,7 +235,7 @@ options:
       - icsm-145
   - id: icsm-147
     title: 集成代理管理面作为路由底座
-    status: open
+    status: rejected
     kind: strategy
     description: 锁定架构且混合代理、配置和路由职责。
     related:
@@ -251,7 +251,7 @@ options:
       - icsm-148
   - id: icsm-150
     title: 移植 Linux 命令并替换 FRR
-    status: open
+    status: rejected
     kind: strategy
     description: FreeBSD 无 nft/RPDB 等价命令，迁移会扩大既有网络影响。
     related:
@@ -267,7 +267,7 @@ options:
       - icsm-151
   - id: icsm-153
     title: 多站点配置数据库双向同步
-    status: open
+    status: rejected
     kind: strategy
     description: 冲突解决和反馈循环导致漂移及版本反复切换。
     related:
@@ -283,7 +283,7 @@ options:
       - icsm-154
   - id: icsm-156
     title: Temporal 工作流平台
-    status: open
+    status: rejected
     kind: strategy
     description: 用户已明确不采用；不作为隐藏运行依赖。
     related:
@@ -299,7 +299,7 @@ options:
       - icsm-157
   - id: icsm-159
     title: 自建组件库和画布式主界面
-    status: open
+    status: rejected
     kind: strategy
     description: 重复基础工作且不符合常规企业管理操作。
     related:
@@ -315,7 +315,7 @@ options:
       - icsm-160
   - id: icsm-162
     title: 自建身份系统与散落权限判断
-    status: open
+    status: rejected
     kind: strategy
     description: 重复实现认证且难以验证后台任务与 API 一致性。
     related:
@@ -331,7 +331,7 @@ options:
       - icsm-163
   - id: icsm-165
     title: 将所有网关转发纳入 Kubernetes CNI
-    status: open
+    status: rejected
     kind: strategy
     description: 超出用户明确的控制面部署需求。
     related:
@@ -347,7 +347,7 @@ options:
       - icsm-166
   - id: icsm-168
     title: Markdown 任务清单与另一套设计库
-    status: open
+    status: rejected
     kind: strategy
     description: 产生并行状态和长期同步成本。
     related:

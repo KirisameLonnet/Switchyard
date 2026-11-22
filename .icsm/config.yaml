@@ -41,6 +41,8 @@ spec:
       path: spec/risks.yaml
     - module: shared-records
       path: spec/briefs.yaml
+    - module: shared-records
+      path: spec/concepts.yaml
     - module: engineering
       path: spec/modules/engineering
     - module: verification

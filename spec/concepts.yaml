@@ -1,0 +1,117 @@
+apiVersion: icsm/v1
+options:
+  # icsm-281（系统架构）候选概念：保持 open，不选择、不提交、不排除
+  - id: icsm-289
+    title: 单进程控制面 + 节点 agent（模块内库分组）
+    status: open
+    kind: adhoc
+    description: 控制面编译、协调、API 在一个 Go 进程内按模块分包，节点 agent 独立进程。部署最简，故障域集中在进程重启。
+    affects:
+      - icsm-262
+      - icsm-259
+    expected: 减少跨进程序列化开销；协调器与 API 共享内存状态但需内部锁纪律。
+    cost: 进程内并发边界需要显式文档；滚动升级粒度为整个控制面。
+    sideEffects:
+      - API 与协调器互相阻塞的风险由 goroutine 隔离与超时缓解
+    related:
+      - icsm-281
+  - id: icsm-290
+    title: 按模块拆分控制面服务（compiler / coordinator / api 分进程）
+    status: open
+    kind: adhoc
+    description: 编译器、协调器、API 各自独立部署，经版本化 RPC 通信，复用 CompileService/ReleaseService 合同。
+    affects:
+      - icsm-262
+      - icsm-260
+      - icsm-261
+    expected: 模块独立伸缩与升级；纯计算器进程可水平扩展。
+    cost: 三份部署与观测面；RPC 层需要幂等与租户传播。
+    sideEffects:
+      - 服务间消息丢失需要靠 etcd 任务持久化兜底
+    related:
+      - icsm-281
+  - id: icsm-291
+    title: 编译器作为无状态任务池
+    status: open
+    kind: adhoc
+    description: 编译请求进入有界队列，无状态 worker 消费固定快照并返回 CompileResult；不做本地缓存权威。
+    affects:
+      - icsm-262
+      - icsm-259
+    expected: 大快照编译不阻塞控制面写路径；吞吐由 worker 数控制。
+    cost: 队列积压需要背压与可见性；结果按 planHash 寻址存 S3。
+    sideEffects:
+      - 重复编译由 planHash 去重
+    related:
+      - icsm-281
+  - id: icsm-292
+    title: 节点 agent 内嵌单写者计划执行器
+    status: open
+    kind: adhoc
+    description: 节点 agent 持久化 fence 并将 Prepare/Activate/Readback 串行化到唯一执行队列，任何平台变更都过该队列。
+    affects:
+      - icsm-261
+      - icsm-267
+    expected: 杜绝并行写者；接管语义由 fence 水位保证。
+    cost: 节点侧吞吐受串行限制，需按 operationId 幂等重试。
+    sideEffects:
+      - 队列积压时 uncertain 状态可见，不隐式重放
+    related:
+      - icsm-281
+  # icsm-282（协调器组件）候选概念
+  - id: icsm-293
+    title: 协调器单 leader + 租约接管
+    status: open
+    kind: adhoc
+    description: etcd 租约选主，同一时刻一个协调器实例发起安装；新 leader 必须取得节点 fence 确认后才发写。
+    affects:
+      - icsm-259
+      - icsm-267
+    expected: 写路径无并发 leader；旧 leader 排队操作被丢弃。
+    cost: leader 切换窗口内安装暂停，需显示等待而非超时重试。
+    sideEffects:
+      - 租约过期不等于旧写入已被阻止，需节点确认
+    related:
+      - icsm-282
+  - id: icsm-294
+    title: 协调器分片 worker 池（按节点分片）
+    status: open
+    kind: adhoc
+    description: 多 worker 按 nodeId 分片认领执行队列，片内保持节点串行；跨片依赖（出口→入口）由依赖确认引用阻塞。
+    affects:
+      - icsm-259
+      - icsm-260
+    expected: 多节点并行安装，片间不竞态；跨节点事务保序。
+    cost: 分片分配需要持久任务表与再平衡逻辑。
+    sideEffects:
+      - worker 崩溃后分片任务从日志恢复
+    related:
+      - icsm-282
+  - id: icsm-295
+    title: 状态机持久化到 etcd，worker 仅驱动
+    status: open
+    kind: adhoc
+    description: 每步状态转换都是 etcd 事务记录，worker 无本地权威状态；崩溃恢复即重读任务表。
+    affects:
+      - icsm-259
+      - icsm-260
+    expected: 任意 worker 崩溃不丢任务；重试按 operationId 幂等。
+    cost: 每步一次 etcd 写，安装延迟增加一次 RTT。
+    sideEffects:
+      - 观测可从任务表直接投影
+    related:
+      - icsm-282
+  - id: icsm-296
+    title: 回执核对与确认水位分离
+    status: open
+    kind: adhoc
+    description: agent 回执先记录，confirmed 水位由独立 Readback 校验后推进；回执不直接等于确认。
+    affects:
+      - icsm-260
+      - icsm-267
+    expected: 伪造或部分回执不会推高确认水位；uncertain 状态显式。
+    cost: 每次安装多一轮读回验证。
+    sideEffects:
+      - 回执与读回不一致时进入 conflicted 并停止该目标
+    related:
+      - icsm-282
