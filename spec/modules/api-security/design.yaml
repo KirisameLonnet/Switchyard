@@ -99,6 +99,12 @@ scenarios:
     response: 只有先到达且 CAS 匹配的请求提交为新版本；相同 key 与摘要的重试返回首次提交的同一结果，不产生第二个版本；摘要变化的重试返回 409 冲突并以稳定 code 及 resourceRefs 说明，通知成功不改变权威状态
     qualityAttribute: reliability
     likelihood: high
+    measureSpec:
+      value: "0"
+      unit: duplicate-committed-versions
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 并发窗口内重复提交或幂等冲突误提交的版本数为 0；相同 key 与摘要的重试必须返回首次结果
   - id: icsm-260
     title: 跨租户引用与回执伪造
     requirement: icsm-109
@@ -109,6 +115,12 @@ scenarios:
     response: 请求在授权校验处被拒绝并返回 403 与结构化详情；后台任务、缓存键、制品地址、回执校验同样绑定 tenantId，伪造回执被拒绝并计入审计，不产生跨租户副作用
     qualityAttribute: security
     likelihood: medium
+    measureSpec:
+      value: "0"
+      unit: cross-tenant-accepted-operations
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 全部越权访问向量（查询、下载、枚举、安装、回执）被拒绝计数为 0
   - id: icsm-261
     title: 篡改计划与过期授权到达特权执行器
     requirement: icsm-110
@@ -119,3 +131,9 @@ scenarios:
     response: 执行器逐项校验身份、租户、版本、fence、摘要及能力后拒绝执行，不产生任何 shell 或任意命令调用，返回带 operationId 与诊断的稳定错误，节点状态不受影响
     qualityAttribute: security
     likelihood: low
+    measureSpec:
+      value: "0"
+      unit: executed-unauthorized-or-tampered-plans
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 篡改、过期授权或旧 fence 的计划被执行计数为 0；每个拒绝都返回稳定诊断

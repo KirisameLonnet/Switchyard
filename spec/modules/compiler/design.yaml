@@ -106,3 +106,9 @@ scenarios:
     response: 每次编译都返回字节级一致的 PlanHash 与相同序列化结果，计划携带全部输入版本及编译器版本；过程中无外部副作用，核心依赖不包含平台执行器
     qualityAttribute: maintainability
     likelihood: high
+    measureSpec:
+      value: "100"
+      unit: percent-identical-planhash
+      kind: numeric
+      direction: higher_is_better
+      decisionRule: 相同固定输入的全部编译运行 PlanHash 完全一致占 100%；任一差异即失败
