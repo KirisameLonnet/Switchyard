@@ -75,3 +75,52 @@ requirements:
     source:
       - icsm-119
       - icsm-62
+scenarios:
+  - id: icsm-351
+    title: 管理主流程端到端操作
+    requirement: icsm-114
+    source: 租户管理员在浏览器中执行日常管理操作
+    stimulus: 依次完成角色绑定、规则编辑、差异预览、安装提交与故障定位操作
+    environment: 部署完成的控制台连接真实控制面 API，无前端 mock
+    artifact: 管理控制台与交互规范（组件 icsm-117）
+    response: 表格、表单、校验与权限控制由成熟框架组件承担；每个操作对真实 API 生效并显示真实结果，端到端测试无任何模拟成功状态
+    qualityAttribute: interaction-capability
+    likelihood: high
+    measureSpec:
+      value: "0"
+      unit: mocked-success-paths-in-e2e
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 主流程端到端测试中 mock 成功路径计数为 0；每个状态来自真实 API 响应
+  - id: icsm-352
+    title: 部分失败与旧回执的真实状态展示
+    requirement: icsm-115
+    source: 多节点安装过程中的异常路径
+    stimulus: 安装在部分节点失败、控制面断线后恢复、旧版本回执迟到、某视图无权限
+    environment: 多节点部署，操作历史与节点版本可查询
+    artifact: 管理控制台的状态呈现（组件 icsm-117）
+    response: 候选、提交、节点确认与实际观察四类状态分别展示；partial/failed/uncertain/stale 各自显示明确标识与影响范围，不合并为全部成功
+    qualityAttribute: functional-suitability
+    likelihood: medium
+    measureSpec:
+      value: "0"
+      unit: conflated-status-views
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 部分失败、断线恢复、旧回执、无权限四类场景中被误显示为全部成功的视图计数为 0
+  - id: icsm-353
+    title: 数据集替换后界面零改动
+    requirement: icsm-116
+    source: 运维人员导入完全不同的环境数据
+    stimulus: 换入命名规则、拓扑结构、地址族完全不同的节点与角色数据集
+    environment: 控制台部署不变，仅后端数据集更换
+    artifact: 管理控制台的数据驱动呈现（组件 icsm-117）
+    response: 列表、出口选项与别名全部来自后端资源；无任何 UI 代码修改、无固定地点样例或开发者设计说明出现
+    qualityAttribute: functional-suitability
+    likelihood: medium
+    measureSpec:
+      value: "0"
+      unit: ui-code-changes-required
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 数据集替换后需要的 UI 代码改动数为 0；界面无硬编码站点字符串

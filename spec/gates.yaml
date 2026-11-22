@@ -54,3 +54,27 @@ gates:
       - icsm-76
     waiver: 验证方法已定义（evidence icsm-277~280），真实执行依赖控制面/agent/计算器实现；实现阶段交付时解除豁免并执行
     waiverUntil: 2027-06-30
+  - id: icsm-313
+    title: Quality scenario for icsm-259 accepted as evaluable
+    kind: scenario
+    status: open
+    scope:
+      - icsm-259
+  - id: icsm-318
+    title: Structure of icsm-111 accepted against architectural drivers
+    kind: decision
+    status: open
+    scope:
+      - icsm-111
+  - id: icsm-323
+    title: Structure of icsm-79 accepted against architectural drivers
+    kind: decision
+    status: open
+    scope:
+      - icsm-79
+  - id: icsm-349
+    title: Architecture evaluation conclusion accepted for icsm-60
+    kind: decision
+    status: open
+    scope:
+      - icsm-60
