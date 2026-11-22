@@ -568,6 +568,16 @@ tasks:
     originKey: vv:icsm-108:execute
     dependsOn:
       - icsm-226
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T12:45:11.938Z
+      until: 2026-11-23T00:45:11.938Z
+      epoch: 1
   - id: icsm-228
     title: Record verification evidence for requirement icsm-108
     status: ready

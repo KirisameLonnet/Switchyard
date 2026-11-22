@@ -28,3 +28,67 @@ evidence:
       - icsm-87
       - icsm-93
       - icsm-99
+  - id: icsm-277
+    title: icsm-108 并发与幂等合同验证方法
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-108
+    coverage: unknown
+    strength: weak
+    activity: verification
+    method: 并发 API 集成测试：两个会话对同一对象携带相同 expectedRevision 提交，断言仅一方成功且版本唯一；随后用相同 idempotencyKey/摘要重试断言返回原结果，用相同 key 不同摘要断言 409。执行环境为多实例控制面加三成员 etcd。
+    limitations:
+      - 控制面服务尚未实现，方法记录在实现前定义；结果保持 inconclusive 直到真实执行
+      - 通知层成功与权威提交成功的区分需要观察 etcd 事务结果，不能只看 HTTP 200
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-22
+  - id: icsm-278
+    title: icsm-109 租户隔离验证方法
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-109
+    coverage: unknown
+    strength: weak
+    activity: verification
+    method: 跨租户渗透测试矩阵：对查询、下载、安装、枚举各接口以他租户资源 ID 调用，断言全部 403 且无侧信道；伪造 tenantId 的 agent 回执被拒绝并进入审计。覆盖后台任务、缓存键与制品地址的租户绑定检查。
+    limitations:
+      - 控制面与 agent 尚未实现，方法记录在实现前定义；结果保持 inconclusive
+      - 缓存与制品层的越权向量需要在实现后按真实存储形态补充
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-22
+  - id: icsm-279
+    title: icsm-110 计划授权验证方法
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-110
+    coverage: unknown
+    strength: weak
+    activity: verification
+    method: 恶意计划注入测试：构造篡改 planHash/artifactDigest、过期授权、旧 nodeFence、路径注入字段及能力缺失的 PlanEnvelope，断言特权执行器逐项拒绝且无任何 shell/命令执行；每次拒绝返回稳定 code 与 operationId。
+    limitations:
+      - 节点 agent 与特权执行器尚未实现，方法记录在实现前定义；结果保持 inconclusive
+      - 需要覆盖控制器切换后的旧授权重放场景
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-22
+  - id: icsm-280
+    title: icsm-76 确定性编译验证方法
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-76
+    coverage: unknown
+    strength: weak
+    activity: verification
+    method: 确定性测试：对同一固定输入集合在随机化 map 迭代顺序（Go runtime seed）、重复运行及不同进程中编译，比较 PlanHash 与序列化字节；同时静态断言核心模块依赖不含平台执行器/数据库/网络包。
+    limitations:
+      - 核心计算器尚未实现，方法记录在实现前定义；结果保持 inconclusive
+      - 输入固定性依赖快照版本化，测试需覆盖带时间字段的冻结输入
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-22
