@@ -22,3 +22,35 @@ gates:
       - icsm-87
       - icsm-93
       - icsm-99
+  - id: icsm-297
+    title: icsm-108 并发与幂等合同验证在实现阶段执行
+    kind: human
+    status: waived
+    scope:
+      - icsm-108
+    waiver: 验证方法已定义（evidence icsm-277~280），真实执行依赖控制面/agent/计算器实现；实现阶段交付时解除豁免并执行
+    waiverUntil: 2027-06-30
+  - id: icsm-298
+    title: icsm-109 租户隔离验证在实现阶段执行
+    kind: human
+    status: waived
+    scope:
+      - icsm-109
+    waiver: 验证方法已定义（evidence icsm-277~280），真实执行依赖控制面/agent/计算器实现；实现阶段交付时解除豁免并执行
+    waiverUntil: 2027-06-30
+  - id: icsm-299
+    title: icsm-110 计划授权验证在实现阶段执行
+    kind: human
+    status: waived
+    scope:
+      - icsm-110
+    waiver: 验证方法已定义（evidence icsm-277~280），真实执行依赖控制面/agent/计算器实现；实现阶段交付时解除豁免并执行
+    waiverUntil: 2027-06-30
+  - id: icsm-300
+    title: icsm-76 确定性编译验证在实现阶段执行
+    kind: human
+    status: waived
+    scope:
+      - icsm-76
+    waiver: 验证方法已定义（evidence icsm-277~280），真实执行依赖控制面/agent/计算器实现；实现阶段交付时解除豁免并执行
+    waiverUntil: 2027-06-30

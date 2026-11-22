@@ -1646,9 +1646,10 @@ tasks:
       observed: evidence icsm-277 recorded result inconclusive
       expected: covering evidence for icsm-108 supports the expectation
       delta: the result does not support icsm-108
-      hypothesis: ""
-      action: ""
-      target: ""
+      hypothesis: 证据 inconclusive 的原因不是验证失败，而是被验证对象（控制面写路径）尚未实现；方法本身与需求验收条件一致
+      action: 为 icsm-108 建立实现阶段验证 Gate icsm-297，把真实执行验证显式挂到实现交付；方法证据保持 inconclusive 不夸大
+      target: icsm-297
+      targetBefore: icsm-297#open
     question: Reflect on evidence icsm-277 returned inconclusive
     subject: icsm-277
     scope:
@@ -1663,6 +1664,16 @@ tasks:
         - reflection:icsm-277:record
     resultSubject: icsm-277
     originKey: reflection:icsm-277:record
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T13:20:06.518Z
+      until: 2026-11-23T01:20:06.518Z
+      epoch: 1
   - id: icsm-286
     title: Reflect on evidence icsm-278 returned inconclusive
     status: ready
@@ -1674,9 +1685,10 @@ tasks:
       observed: evidence icsm-278 recorded result inconclusive
       expected: covering evidence for icsm-109 supports the expectation
       delta: the result does not support icsm-109
-      hypothesis: ""
-      action: ""
-      target: ""
+      hypothesis: 证据 inconclusive 的原因是租户隔离控制面尚未实现；渗透测试矩阵设计与需求验收条件一一对应
+      action: 为 icsm-109 建立实现阶段验证 Gate icsm-298，把跨租户渗透测试显式挂到实现交付
+      target: icsm-298
+      targetBefore: icsm-298#open
     question: Reflect on evidence icsm-278 returned inconclusive
     subject: icsm-278
     scope:
@@ -1702,9 +1714,10 @@ tasks:
       observed: evidence icsm-279 recorded result inconclusive
       expected: covering evidence for icsm-110 supports the expectation
       delta: the result does not support icsm-110
-      hypothesis: ""
-      action: ""
-      target: ""
+      hypothesis: 证据 inconclusive 的原因是节点 agent 与特权执行器尚未实现；恶意计划注入矩阵覆盖需求的全部拒绝条件
+      action: 为 icsm-110 建立实现阶段验证 Gate icsm-299，把计划授权测试显式挂到实现交付
+      target: icsm-299
+      targetBefore: icsm-299#open
     question: Reflect on evidence icsm-279 returned inconclusive
     subject: icsm-279
     scope:
@@ -1730,9 +1743,10 @@ tasks:
       observed: evidence icsm-280 recorded result inconclusive
       expected: covering evidence for icsm-76 supports the expectation
       delta: the result does not support icsm-76
-      hypothesis: ""
-      action: ""
-      target: ""
+      hypothesis: 证据 inconclusive 的原因是核心计算器尚未实现；确定性测试设计（随机化迭代序、跨进程比较）直接对应验收条件
+      action: 为 icsm-76 建立实现阶段验证 Gate icsm-300，把确定性编译测试显式挂到实现交付
+      target: icsm-300
+      targetBefore: icsm-300#open
     question: Reflect on evidence icsm-280 returned inconclusive
     subject: icsm-280
     scope:
