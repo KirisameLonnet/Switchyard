@@ -3,7 +3,7 @@ gates:
   - id: icsm-218
     title: Structure of icsm-61 accepted against architectural drivers
     kind: decision
-    status: open
+    status: satisfied
     scope:
       - icsm-61
   - id: icsm-221
