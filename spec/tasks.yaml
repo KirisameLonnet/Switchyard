@@ -391,7 +391,7 @@ tasks:
       epoch: 2
   - id: icsm-219
     title: Evaluate structure of icsm-61 against architectural drivers
-    status: submitted
+    status: done
     source:
       - icsm-61
     priority: low
@@ -410,16 +410,8 @@ tasks:
     originKey: add:icsm-61:evaluate
     dependsOn:
       - icsm-217
-    lifecycle: submitted
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-22T13:22:08.010Z
-      until: 2026-11-23T01:22:28.722Z
-      epoch: 2
   - id: icsm-220
     title: Break dependency cycle through icsm-100, icsm-88, icsm-94
     status: blocked
