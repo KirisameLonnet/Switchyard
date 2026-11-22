@@ -2041,7 +2041,7 @@ tasks:
       epoch: 2
   - id: icsm-311
     title: Assign stakeholder ownership and quality attribute for icsm-259
-    status: ready
+    status: done
     source:
       - icsm-259
     question: Assign stakeholder ownership and quality attribute for icsm-259
@@ -2053,7 +2053,7 @@ tasks:
       - scn.qualityAttribute grouping the scenario in the utility tree
     necessity: required
     originKey: qaw:icsm-259:workshop
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -2061,8 +2061,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T13:25:27.045Z
-      until: 2026-11-23T01:25:27.045Z
-      epoch: 1
+      until: 2026-11-23T01:25:28.667Z
+      epoch: 2
   - id: icsm-312
     title: Rank icsm-259 and record its utility curve
     status: ready
