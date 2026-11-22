@@ -1,0 +1,42 @@
+apiVersion: icsm/v1
+designBriefs:
+  - id: icsm-281
+    title: Switchyard 系统架构驱动（icsm-61）
+    scope:
+      - icsm-61
+    drivers:
+      - icsm-262
+      - icsm-259
+      - icsm-260
+      - icsm-261
+      - icsm-267
+    constraints:
+      - icsm-108
+      - icsm-109
+      - icsm-110
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-82
+      - icsm-132
+    selectedElement: icsm-61
+    rationale: >-
+      系统级架构由可验证路由（单一路径权威、确定性编译、平台差异显式阻断）和安全性（租户隔离、结构化计划授权）双轴驱动：可靠性场景要求单一意图权威与防重放（icsm-82/icsm-267
+      的双向合同风险处置），性能基线 20 节点 1000 角色不低于原生 95%（operations 模块）决定数据面复用原生转发。约束固定：Go 控制面、原生网络工具、三成员 etcd、Kubernetes/k3s 控制面部署；这些来自已接受决策 icsm-142~icsm-166，不因模块内部设计重开。
+  - id: icsm-282
+    title: 分布式协调组件架构驱动（icsm-87）
+    scope:
+      - icsm-87
+    drivers:
+      - icsm-259
+      - icsm-260
+      - icsm-267
+    constraints:
+      - icsm-82
+      - icsm-110
+      - icsm-121
+    selectedElement: icsm-87
+    rationale: >-
+      协调器组件的驱动来自写路径可靠性（CAS/幂等，场景 icsm-259）、跨租户与回执安全（场景 icsm-260）及已接受的协调器-执行器双向合同风险（icsm-267：PlanEnvelope
+      下行 + Receipt 上行）。约束决定其形态：etcd 事务作为唯一意图权威（icsm-82），节点只接受授权结构化计划（icsm-110），控制面 Kubernetes/k3s 滚动升级不阻断已确认数据面（icsm-121）。内部结构必须围绕 queued→preparing→prepared→activating→verifying→confirmed
+      状态机与 fencing 合同分解，不允许旁路 SSH writer。
