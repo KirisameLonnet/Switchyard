@@ -480,7 +480,7 @@ tasks:
       epoch: 2
   - id: icsm-225
     title: Expose interface icsm-139 from a component
-    status: ready
+    status: done
     source:
       - icsm-139
     priority: medium
@@ -495,7 +495,7 @@ tasks:
       kind: dependency-analysis
     resultSubject: icsm-139
     originKey: dsm:DSM_INTERFACE_UNEXPOSED:icsm-139:assess
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -503,8 +503,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T12:19:08.728Z
-      until: 2026-11-23T00:19:08.728Z
-      epoch: 1
+      until: 2026-11-23T00:19:10.162Z
+      epoch: 2
   - id: icsm-226
     title: Define verification method for requirement icsm-108
     status: ready
