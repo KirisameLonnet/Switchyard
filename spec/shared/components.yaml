@@ -37,6 +37,8 @@ components:
         responsibilities:
           - 把固定输入编译为可验证的原生计划
           - 计算路径依赖、能力约束及语义差异
+        provides:
+          - id: icsm-137
         ports:
           - name: receive_icsm_180
             direction: in
@@ -56,8 +58,10 @@ components:
         nature: behavior
         architecture: icsm-60
         responsibilities:
-          - 持久协调不可变版本的安装
           - 隔离过期控制器并恢复中断操作
+        provides:
+          - id: icsm-138
+          - id: icsm-139
         ports:
           - name: receive_icsm_184
             direction: in
@@ -127,8 +131,9 @@ components:
         nature: behavior
         architecture: icsm-60
         responsibilities:
-          - 提供版本化控制协议
           - 在每次资源访问和执行授权中校验租户
+        provides:
+          - id: icsm-139
         ports:
           - name: control
             direction: in
