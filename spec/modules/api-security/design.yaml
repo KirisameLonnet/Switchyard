@@ -88,3 +88,34 @@ requirements:
     source:
       - icsm-113
       - icsm-62
+scenarios:
+  - id: icsm-259
+    title: 并发编辑提交与幂等重试
+    requirement: icsm-108
+    source: 两名租户管理员同时在控制台编辑同一策略对象
+    stimulus: 两个携带相同 expectedRevision 的修改请求先后到达，随后客户端超时重试第一个请求（相同 idempotencyKey 与请求摘要），另一次重试使用相同 key 但修改了请求摘要
+    environment: 正常运行的控制面，etcd 集群可达，服务为多实例部署
+    artifact: 写 API 的提交与幂等路径（组件 icsm-111）
+    response: 只有先到达且 CAS 匹配的请求提交为新版本；相同 key 与摘要的重试返回首次提交的同一结果，不产生第二个版本；摘要变化的重试返回 409 冲突并以稳定 code 及 resourceRefs 说明，通知成功不改变权威状态
+    qualityAttribute: reliability
+    likelihood: high
+  - id: icsm-260
+    title: 跨租户引用与回执伪造
+    requirement: icsm-109
+    source: 越权租户成员或被入侵的节点 agent
+    stimulus: 请求携带属于其他租户的资源 ID 发起查询、下载、安装；节点 agent 声明另一 tenantId 提交回执
+    environment: 多租户生产部署，后台任务、缓存与制品存储均在运行
+    artifact: 全部资源访问与执行授权路径（组件 icsm-111）
+    response: 请求在授权校验处被拒绝并返回 403 与结构化详情；后台任务、缓存键、制品地址、回执校验同样绑定 tenantId，伪造回执被拒绝并计入审计，不产生跨租户副作用
+    qualityAttribute: security
+    likelihood: medium
+  - id: icsm-261
+    title: 篡改计划与过期授权到达特权执行器
+    requirement: icsm-110
+    source: 中间人篡改或持有过期授权的旧控制器实例
+    stimulus: PlanEnvelope 携带被修改的计划内容、不匹配的 planHash/artifactDigest、过期授权或旧 nodeFence 到达节点
+    environment: 正常注册的节点，mTLS 通道可用，控制面经历过一次控制器切换
+    artifact: 节点特权执行器的计划验证路径（组件 icsm-111 与节点 agent）
+    response: 执行器逐项校验身份、租户、版本、fence、摘要及能力后拒绝执行，不产生任何 shell 或任意命令调用，返回带 operationId 与诊断的稳定错误，节点状态不受影响
+    qualityAttribute: security
+    likelihood: low

@@ -95,3 +95,14 @@ requirements:
     source:
       - icsm-81
       - icsm-62
+scenarios:
+  - id: icsm-262
+    title: 固定输入下的重复与跨进程编译
+    requirement: icsm-76
+    source: CI 流水线与本地开发机上的构建任务
+    stimulus: 同一 IntentSnapshot、InventorySnapshot、CapabilitySnapshot、RuleSourceSnapshot 及 CompilerVersion 在随机化 map 迭代顺序、重复运行及不同进程中提交编译
+    environment: 核心计算器作为纯函数库运行，无数据库、网络与内核状态访问
+    artifact: 核心计算器与数据管线（组件 icsm-79）
+    response: 每次编译都返回字节级一致的 PlanHash 与相同序列化结果，计划携带全部输入版本及编译器版本；过程中无外部副作用，核心依赖不包含平台执行器
+    qualityAttribute: maintainability
+    likelihood: high
