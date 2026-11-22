@@ -57,9 +57,10 @@ gates:
   - id: icsm-313
     title: Quality scenario for icsm-259 accepted as evaluable
     kind: scenario
-    status: open
+    status: waived
     scope:
       - icsm-259
+    waiver: 场景 259 六要素、measureSpec、stakeholder/workshop、priority/utility 齐备，quality-scenario 合同 ready；显式接受为可评估基线
   - id: icsm-318
     title: Structure of icsm-111 accepted against architectural drivers
     kind: decision
