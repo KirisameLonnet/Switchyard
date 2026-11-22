@@ -276,6 +276,16 @@ tasks:
     originKey: qaw:icsm-76:measure
     dependsOn:
       - icsm-212
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T12:13:35.987Z
+      until: 2026-11-23T00:13:35.987Z
+      epoch: 1
   - id: icsm-214
     title: Rank quality scenario for icsm-76 in a stakeholder workshop
     status: ready
