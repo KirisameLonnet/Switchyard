@@ -468,6 +468,16 @@ tasks:
       kind: dependency-analysis
     resultSubject: icsm-138
     originKey: dsm:DSM_INTERFACE_UNEXPOSED:icsm-138:assess
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-22T12:19:05.806Z
+      until: 2026-11-23T00:19:05.806Z
+      epoch: 1
   - id: icsm-225
     title: Expose interface icsm-139 from a component
     status: ready
