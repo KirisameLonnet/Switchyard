@@ -1360,7 +1360,7 @@ tasks:
       - icsm-256
   - id: icsm-268
     title: Identify architectural drivers for icsm-87
-    status: ready
+    status: done
     source:
       - icsm-87
     refs:
@@ -1374,7 +1374,7 @@ tasks:
       - "brf: scope, drivers, constraints, selectedElement, rationale"
     necessity: required
     originKey: add:icsm-87:drivers
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -1382,8 +1382,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-22T12:48:55.910Z
-      until: 2026-11-23T00:48:55.910Z
-      epoch: 1
+      until: 2026-11-23T00:48:57.364Z
+      epoch: 2
   - id: icsm-269
     title: Define internal design concepts for icsm-87
     status: ready
