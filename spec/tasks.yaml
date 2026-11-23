@@ -3591,3 +3591,61 @@ tasks:
       since: 2026-11-23T04:59:04.687Z
       until: 2026-11-23T17:01:36.290Z
       epoch: 2
+  - id: icsm-427
+    title: 实现离线流量规则求值命令
+    status: done
+    priority: high
+    intent: build
+    description: 对同一份严格验证的租户意图和用户显式提供的流量与出口状态运行首次匹配，报告规则、出口、阻断和未知；不证明主体绑定、实时可达或安装安全。
+    source:
+      - icsm-69
+      - icsm-75
+      - icsm-81
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-cli@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:13:02.485Z
+      until: 2026-11-23T17:16:24.289Z
+      epoch: 2
+  - id: icsm-430
+    title: 实现受控 OIDC 授权码交换器
+    status: ready
+    priority: high
+    intent: build
+    description: 基于固定 HTTPS 配置、显式客户端认证和 PKCE 实现一次授权码交换；限制超时、响应和重定向，脱敏错误，以隔离 TLS 端点验证，不接真实身份源。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-exchange@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:13:49.607Z
+      until: 2026-11-23T17:13:49.607Z
+      epoch: 1
+  - id: icsm-432
+    title: 实现隔离 PostgreSQL 登录事务与会话存储
+    status: ready
+    priority: high
+    intent: build
+    description: 实现具备原子单次消费、有限配额和保密存储的登录事务与会话创建适配器，仅用独立临时 PostgreSQL 验证；独立恢复信任根和生产身份源未落实前禁止生产接线。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-pg@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:14:51.281Z
+      until: 2026-11-23T17:14:51.281Z
+      epoch: 1

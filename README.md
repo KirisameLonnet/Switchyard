@@ -14,6 +14,16 @@ go run ./cmd/switchyard analyze --tenant TENANT --version VERSION --file PATH
 
 命令输出 JSON 格式的规则来源和有限诊断，并计算输入内容的 SHA-256。它只读取指定的本地普通文件；目前支持 Unix 平台，其他平台会拒绝运行。结果不是完整验证、路径安全证明或可安装计划，也不会执行网络变更。
 
+也可对单条流量进行离线策略求值：
+
+```sh
+go run ./cmd/switchyard evaluate --tenant TENANT --version VERSION --file PATH \
+  --src SOURCE_IP --dst DESTINATION_IP --protocol 6 --port 443 \
+  --unavailable PRIMARY_EGRESS --available BACKUP_EGRESS
+```
+
+协议使用 IP 协议号；协议和端口可省略，表示未知。`--available` 与 `--unavailable` 可重复提供不同出口；没有声明的出口状态为未知，求值不会将其当作不可用或自动直连。此操作假定策略已经绑定到要分析的主体，出口状态由用户提供；结果不证明实际可达、ACL 或安装安全。
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。

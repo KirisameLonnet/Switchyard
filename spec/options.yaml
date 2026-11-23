@@ -255,3 +255,43 @@ options:
     cost: 仍需完整快照及平台分类能力验证。
     related:
       - icsm-425
+  - id: icsm-428
+    title: Go 标准库命令行与已有策略求值器
+    status: selected
+    description: 复用 Go flag 与现有纯策略求值器，显式提供流量及出口状态；未知状态不作隐式直连。
+    kind: cots
+    catalog: https://pkg.go.dev/flag
+    expected: 用实际输入检查首次匹配和声明的出口备选。
+    cost: 只证明本地计算语义，不覆盖实时路径及安装。
+    related:
+      - icsm-427
+  - id: icsm-429
+    title: Go 标准库 flag 与现有策略计算器
+    status: rejected
+    description: 采用标准 flag 和现有策略求值，用户显式输入出口可用性；保持未知状态为未知。
+    kind: cots
+    catalog: https://pkg.go.dev/flag
+    expected: 让本地用户验证首次匹配与声明的备选。
+    cost: 不证明生产流量或平台路径。
+    related:
+      - icsm-427
+  - id: icsm-431
+    title: Go 标准库 net/http 和 OAuth2 规范
+    status: selected
+    description: 使用标准库 HTTPS 客户端及现有 OAuth2 PKCE；显式固定认证方式以避免自动探测重复提交授权码，实施请求和响应上限。
+    kind: cots
+    catalog: https://pkg.go.dev/golang.org/x/oauth2#AuthStyle
+    expected: 限制 token endpoint 通信和敏感信息传播。
+    cost: 真实 IdP 配置、共享会话和生产信任仍需单独验证。
+    related:
+      - icsm-430
+  - id: icsm-433
+    title: PostgreSQL 原子事务和 pgx 驱动
+    status: selected
+    description: 采用已选 PostgreSQL 与成熟 Go 驱动；通过事务、条件删除和约束实现配额及单次消费，隔离验证不等于生产恢复或授权。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/jackc/pgx/v5
+    expected: 复用数据库原子性而不是进程内共享状态。
+    cost: 需要受信密钥、隔离数据库、故障测试以及外部不可回退恢复根。
+    related:
+      - icsm-432

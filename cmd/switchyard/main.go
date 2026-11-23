@@ -73,8 +73,11 @@ func main() {
 }
 
 func run(args []string, out io.Writer) error {
+	if len(args) != 0 && args[0] == "evaluate" {
+		return runEvaluate(args[1:], out)
+	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard analyze --tenant TENANT --version VERSION --file PATH")
+		return errors.New("usage: switchyard {analyze|evaluate} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -84,32 +87,9 @@ func run(args []string, out io.Writer) error {
 	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || !validArgument(*tenant) || !validArgument(*version) || strings.TrimSpace(*path) == "" {
 		return errors.New("usage: switchyard analyze --tenant TENANT --version VERSION --file PATH")
 	}
-	file, err := openIntentFile(*path)
+	analysis, err := loadIntent(*tenant, *version, *path)
 	if err != nil {
-		return errors.New("cannot open intent file")
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return errors.New("intent file must be a regular file")
-	}
-	if info.Size() > compiler.MaxIntentSnapshotBytes {
-		return errors.New("intent file exceeds size limit")
-	}
-	data, err := io.ReadAll(io.LimitReader(file, compiler.MaxIntentSnapshotBytes+1))
-	if err != nil {
-		return errors.New("cannot read intent file")
-	}
-	if len(data) > compiler.MaxIntentSnapshotBytes {
-		return errors.New("intent file exceeds size limit")
-	}
-	digest := sha256.Sum256(data)
-	analysis, err := compiler.AnalyzeIntentSnapshot(*tenant, domain.Snapshot{
-		Kind: domain.SnapshotIntent, Version: *version, Digest: hex.EncodeToString(digest[:]), Content: data,
-	})
-	if err != nil {
-		// Do not echo untrusted input or paths, which may contain secrets.
-		return errors.New("invalid intent snapshot or tenant mismatch")
+		return err
 	}
 	output := result{
 		Mode: "offline-intent-analysis", Installable: false,
@@ -132,6 +112,37 @@ func run(args []string, out io.Writer) error {
 		return errors.New("cannot write analysis output")
 	}
 	return nil
+}
+
+func loadIntent(tenant, version, path string) (domain.IntentAnalysis, error) {
+	file, err := openIntentFile(path)
+	if err != nil {
+		return domain.IntentAnalysis{}, errors.New("cannot open intent file")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return domain.IntentAnalysis{}, errors.New("intent file must be a regular file")
+	}
+	if info.Size() > compiler.MaxIntentSnapshotBytes {
+		return domain.IntentAnalysis{}, errors.New("intent file exceeds size limit")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, compiler.MaxIntentSnapshotBytes+1))
+	if err != nil {
+		return domain.IntentAnalysis{}, errors.New("cannot read intent file")
+	}
+	if len(data) > compiler.MaxIntentSnapshotBytes {
+		return domain.IntentAnalysis{}, errors.New("intent file exceeds size limit")
+	}
+	digest := sha256.Sum256(data)
+	analysis, err := compiler.AnalyzeIntentSnapshot(tenant, domain.Snapshot{
+		Kind: domain.SnapshotIntent, Version: version, Digest: hex.EncodeToString(digest[:]), Content: data,
+	})
+	if err != nil {
+		// Do not echo untrusted input or paths, which may contain secrets.
+		return domain.IntentAnalysis{}, errors.New("invalid intent snapshot or tenant mismatch")
+	}
+	return analysis, nil
 }
 
 func validArgument(s string) bool {
