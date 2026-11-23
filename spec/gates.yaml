@@ -82,18 +82,21 @@ gates:
   - id: icsm-355
     title: Quality scenario for icsm-260 accepted as evaluable
     kind: scenario
-    status: open
+    status: waived
     scope:
       - icsm-260
+    waiver: 场景 260 六要素、measureSpec、stakeholder/workshop、priority/utility 齐备，quality-scenario 合同 ready:true
   - id: icsm-358
     title: Quality scenario for icsm-261 accepted as evaluable
     kind: scenario
-    status: open
+    status: waived
     scope:
       - icsm-261
+    waiver: 场景 261 六要素、measureSpec、stakeholder/workshop、priority/utility 齐备，quality-scenario 合同 ready:true
   - id: icsm-361
     title: Quality scenario for icsm-262 accepted as evaluable
     kind: scenario
-    status: open
+    status: waived
     scope:
       - icsm-262
+    waiver: 场景 262 六要素、measureSpec、stakeholder/workshop、priority/utility 齐备，quality-scenario 合同 ready:true
