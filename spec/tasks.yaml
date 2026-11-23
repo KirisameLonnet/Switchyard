@@ -2831,6 +2831,16 @@ tasks:
       kind: quality-scenario
     resultSubject: icsm-261
     originKey: qaw:icsm-261:accept
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T02:51:17.077Z
+      until: 2026-11-23T14:51:17.078Z
+      epoch: 1
   - id: icsm-360
     title: Complete the six-part quality scenario for icsm-262
     status: done
