@@ -1,5 +1,40 @@
 apiVersion: icsm/v1
 evidence:
+  - id: icsm-552
+    title: Linux RPDB 规则字节离线解码测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-90
+      - icsm-91
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23，本机 Go 单元测试与短时模糊测试，使用合成 Linux ABI 字节样本。
+    method: 验证 IPv4、IPv6、规则顺序、属性歧义、默认 suppression、protocol 元数据及大编号表编码；运行 inventory 竞态测试和短时 fuzz。
+    limitations:
+      - 数据不来自真实内核 dump，不能证明快照来源、完整性、路由选择或节点执行；缺失字段和未知语义保持未知。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
+  - id: icsm-553
+    title: 已解析规则的离线结构差异测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-75
+      - icsm-81
+      - icsm-119
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23，本机 Go 单元及竞态测试，输入为合成意图快照。
+    method: 检查快照绑定、租户校验、规则增删、顺序、匹配条件、动作、地址来源和默认动作变化，以及确定性。
+    limitations:
+      - 只比较分析器保留的规则，不涵盖未引用对象组或全部诊断，不证明全流量语义等价、安装或真实路由效果。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
   - id: icsm-530
     title: 本地登录到 etcd 意图提交的隔离链路测试
     kind: test

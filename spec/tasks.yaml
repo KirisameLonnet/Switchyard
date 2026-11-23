@@ -5417,14 +5417,14 @@ tasks:
     notes: no longer triggered
   - id: icsm-546
     title: 解码 Linux 策略路由规则的离线观察数据
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 复用现有 netlink 结构，严格解码有限范围的 RPDB 规则字节，未知语义显式报告；不打开 socket，不将调用方数据视为可信内核快照。
     source:
       - icsm-90
       - icsm-91
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -5432,11 +5432,11 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T09:52:46.047Z
-      until: 2026-11-23T21:52:46.047Z
-      epoch: 1
+      until: 2026-11-23T22:00:43.835Z
+      epoch: 2
   - id: icsm-548
     title: 实现同租户已解析规则的离线差异预览
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 复用既有意图校验和快照分析，比较稳定规则 ID、顺序、匹配动作与默认动作；仅覆盖已解析规则及引用来源，不涵盖未引用对象组，不声称全流量语义等价或执行安装。
@@ -5444,7 +5444,7 @@ tasks:
       - icsm-75
       - icsm-81
       - icsm-119
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -5452,11 +5452,11 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T09:54:46.107Z
-      until: 2026-11-23T21:54:46.107Z
-      epoch: 1
+      until: 2026-11-23T22:00:45.988Z
+      epoch: 2
   - id: icsm-550
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -5482,9 +5482,12 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~13
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-551
     title: Reflect on evidence icsm-530 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-530
     priority: high
@@ -5510,3 +5513,152 @@ tasks:
         - reflection:icsm-530:record
     resultSubject: icsm-530
     originKey: reflection:icsm-530:record~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-554
+    title: Decide whether to repeat or replace inconclusive evidence icsm-552
+    status: ready
+    source:
+      - icsm-552
+      - icsm-90
+      - icsm-91
+    priority: medium
+    question: Decide whether to repeat or replace inconclusive evidence icsm-552
+    subject: icsm-552
+    scope:
+      - icsm-552
+      - icsm-90
+      - icsm-91
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-552:investigate
+  - id: icsm-556
+    title: Record follow-up outcome for evidence icsm-552
+    status: ready
+    source:
+      - icsm-552
+      - icsm-90
+      - icsm-91
+    question: Record follow-up outcome for evidence icsm-552
+    subject: icsm-552
+    scope:
+      - icsm-552
+      - icsm-90
+      - icsm-91
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-555
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-552
+    admission:
+      kind: keep
+      rationale: informs icsm-552, icsm-90, icsm-91
+    originKey: vv-followup:icsm-552:close
+    dependsOn:
+      - icsm-554
+  - id: icsm-557
+    title: Decide whether to repeat or replace inconclusive evidence icsm-553
+    status: ready
+    source:
+      - icsm-553
+      - icsm-75
+      - icsm-81
+    priority: medium
+    question: Decide whether to repeat or replace inconclusive evidence icsm-553
+    subject: icsm-553
+    scope:
+      - icsm-553
+      - icsm-75
+      - icsm-81
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-553:investigate
+  - id: icsm-559
+    title: Record follow-up outcome for evidence icsm-553
+    status: ready
+    source:
+      - icsm-553
+      - icsm-75
+      - icsm-81
+    question: Record follow-up outcome for evidence icsm-553
+    subject: icsm-553
+    scope:
+      - icsm-553
+      - icsm-75
+      - icsm-81
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-558
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-553
+    admission:
+      kind: keep
+      rationale: informs icsm-553, icsm-75, icsm-81
+    originKey: vv-followup:icsm-553:close
+    dependsOn:
+      - icsm-557
+  - id: icsm-560
+    title: Reflect on evidence icsm-552 returned inconclusive
+    status: ready
+    source:
+      - icsm-552
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-552 recorded result inconclusive
+      expected: covering evidence for icsm-90, icsm-91 supports the expectation
+      delta: the result does not support icsm-90, icsm-91
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-552 returned inconclusive
+    subject: icsm-552
+    scope:
+      - icsm-552
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-552:record
+    resultSubject: icsm-552
+    originKey: reflection:icsm-552:record
+  - id: icsm-561
+    title: Reflect on evidence icsm-553 returned inconclusive
+    status: ready
+    source:
+      - icsm-553
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-553 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-119 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-119
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-553 returned inconclusive
+    subject: icsm-553
+    scope:
+      - icsm-553
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-553:record
+    resultSubject: icsm-553
+    originKey: reflection:icsm-553:record

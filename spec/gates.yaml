@@ -135,3 +135,17 @@ gates:
     scope:
       - icsm-537
     contract: reuse-survey
+  - id: icsm-555
+    title: Evidence follow-up for icsm-552 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-552
+    contract: evidence-followup
+  - id: icsm-558
+    title: Evidence follow-up for icsm-553 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-553
+    contract: evidence-followup
