@@ -111,6 +111,7 @@ architectures:
             - icsm-129
     concerns:
       - icsm-169
+    evaluation: icsm-623
     viewpoints:
       - icsm-170
       - icsm-172

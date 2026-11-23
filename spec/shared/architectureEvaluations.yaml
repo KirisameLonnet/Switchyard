@@ -1,0 +1,23 @@
+apiVersion: icsm/v1
+architectureEvaluations:
+  - id: icsm-623
+    title: Switchyard 架构评估
+    architecture: icsm-60
+    status: planned
+    criteria:
+      - name: 单一意图权威与版本一致性
+        question: 版本检查、防重放与实际回读是否使过时或未经授权的写入无法生效？
+        weight: 5
+      - name: 逐接入角色路由路径可验证性
+        question: 每个接入角色的路径是否以实际平台回读和端到端流量证据证明可达？
+        weight: 5
+      - name: 故障隔离与恢复可验证性
+        question: 故障、授权撤销与恢复后的状态是否显式报告，且不会用旧观测掩盖？
+        weight: 5
+      - name: 原生性能与资源开销
+        question: 20 节点、1000 角色下吞吐与延迟是否不低于等价原生基线 95%？
+        weight: 3
+      - name: 管理体验与工程一致性
+        question: 接口显示名是否不进入身份判断，模块边界与公开合同是否一致可查？
+        weight: 3
+    findings: []
