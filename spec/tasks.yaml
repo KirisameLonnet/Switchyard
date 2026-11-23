@@ -3632,14 +3632,14 @@ tasks:
       epoch: 2
   - id: icsm-432
     title: 实现隔离 PostgreSQL 登录事务与会话存储
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 实现具备原子单次消费、有限配额和保密存储的登录事务与会话创建适配器，仅用独立临时 PostgreSQL 验证；独立恢复信任根和生产身份源未落实前禁止生产接线。
     source:
       - icsm-109
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-pg@finicky-vampirebat#finicky-vampirebat
@@ -3647,5 +3647,5 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T05:14:51.281Z
-      until: 2026-11-23T17:14:51.281Z
-      epoch: 1
+      until: 2026-11-23T17:25:30.538Z
+      epoch: 2
