@@ -79,8 +79,11 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "compare" {
 		return runCompare(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "diff" {
+		return runDiff(args[1:], out)
+	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -118,34 +121,43 @@ func run(args []string, out io.Writer) error {
 }
 
 func loadIntent(tenant, version, path string) (domain.IntentAnalysis, error) {
-	file, err := openIntentFile(path)
+	snapshot, err := loadIntentSnapshot(version, path)
 	if err != nil {
-		return domain.IntentAnalysis{}, errors.New("cannot open intent file")
+		return domain.IntentAnalysis{}, err
 	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return domain.IntentAnalysis{}, errors.New("intent file must be a regular file")
-	}
-	if info.Size() > compiler.MaxIntentSnapshotBytes {
-		return domain.IntentAnalysis{}, errors.New("intent file exceeds size limit")
-	}
-	data, err := io.ReadAll(io.LimitReader(file, compiler.MaxIntentSnapshotBytes+1))
-	if err != nil {
-		return domain.IntentAnalysis{}, errors.New("cannot read intent file")
-	}
-	if len(data) > compiler.MaxIntentSnapshotBytes {
-		return domain.IntentAnalysis{}, errors.New("intent file exceeds size limit")
-	}
-	digest := sha256.Sum256(data)
-	analysis, err := compiler.AnalyzeIntentSnapshot(tenant, domain.Snapshot{
-		Kind: domain.SnapshotIntent, Version: version, Digest: hex.EncodeToString(digest[:]), Content: data,
-	})
+	analysis, err := compiler.AnalyzeIntentSnapshot(tenant, snapshot)
 	if err != nil {
 		// Do not echo untrusted input or paths, which may contain secrets.
 		return domain.IntentAnalysis{}, errors.New("invalid intent snapshot or tenant mismatch")
 	}
 	return analysis, nil
+}
+
+// loadIntentSnapshot freezes the exact bounded bytes to be hashed and analyzed.
+func loadIntentSnapshot(version, path string) (domain.Snapshot, error) {
+	file, err := openIntentFile(path)
+	if err != nil {
+		return domain.Snapshot{}, errors.New("cannot open intent file")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return domain.Snapshot{}, errors.New("intent file must be a regular file")
+	}
+	if info.Size() > compiler.MaxIntentSnapshotBytes {
+		return domain.Snapshot{}, errors.New("intent file exceeds size limit")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, compiler.MaxIntentSnapshotBytes+1))
+	if err != nil {
+		return domain.Snapshot{}, errors.New("cannot read intent file")
+	}
+	if len(data) > compiler.MaxIntentSnapshotBytes {
+		return domain.Snapshot{}, errors.New("intent file exceeds size limit")
+	}
+	digest := sha256.Sum256(data)
+	return domain.Snapshot{
+		Kind: domain.SnapshotIntent, Version: version, Digest: hex.EncodeToString(digest[:]), Content: data,
+	}, nil
 }
 
 func validArgument(s string) bool {

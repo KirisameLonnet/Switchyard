@@ -38,6 +38,16 @@ go run ./cmd/switchyard compare --tenant TENANT \
 
 两侧共享流量和用户提供的出口状态，输出各自的版本、内容摘要和求值结果。`match` 只比较命中的规则 ID 或默认动作是否相同，不证明两份快照的规则定义或身份相同；`outcome` 比较状态、原因和选定出口，显式阻断与出口全部不可用导致的阻断不同。无法确定时为 `unknown`。输入或计算出错时不输出部分对比；结果只覆盖指定流量，不是完整语义差异或安装安全证明。
 
+也可离线查看两份快照中已解析规则的结构差异：
+
+```sh
+go run ./cmd/switchyard diff --tenant TENANT \
+  --baseline-version BASE_VERSION --baseline-file BASE_PATH \
+  --candidate-version NEW_VERSION --candidate-file NEW_PATH
+```
+
+输出包含规则增删、顺序与字段变化、默认动作及相关地址来源。比较不涵盖分析诊断、未引用的对象组或完整策略语义，也不证明路径安全或安装就绪。
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。
