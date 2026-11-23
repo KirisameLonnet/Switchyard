@@ -2282,6 +2282,16 @@ tasks:
       kind: dependency-analysis
     resultSubject: icsm-141
     originKey: dsm:DSM_INTERFACE_UNEXPOSED:icsm-141:assess
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T02:50:36.632Z
+      until: 2026-11-23T14:50:36.632Z
+      epoch: 1
   - id: icsm-327
     title: Close coverage gap for icsm-108
     status: ready
