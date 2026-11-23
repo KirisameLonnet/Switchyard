@@ -3494,3 +3494,42 @@ tasks:
       since: 2026-11-23T04:33:31.567Z
       until: 2026-11-23T16:42:28.580Z
       epoch: 2
+  - id: icsm-417
+    title: 诊断明确遮蔽及互斥的意图规则
+    status: done
+    priority: high
+    intent: build
+    description: 在受限意图分析中定位可证明的无条件前序遮蔽、重复或互斥条件，输出稳定规则级诊断并限制工作量；不能把未覆盖情形当成完整验证。
+    source:
+      - icsm-69
+      - icsm-75
+      - icsm-81
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-diagnostics@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T04:47:07.949Z
+      until: 2026-11-23T16:51:53.078Z
+      epoch: 2
+  - id: icsm-419
+    title: 实现受限 OIDC 登录身份令牌校验
+    status: ready
+    priority: high
+    intent: build
+    description: 使用成熟 OIDC 库对登录回调 ID token 验证固定 issuer、client audience、签名算法、有效期和调用方 nonce，输出不可混淆的 issuer/sub；不作为 API access token、不建立浏览器会话或声称生产身份接线。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-oidc@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T04:49:41.539Z
+      until: 2026-11-23T16:49:41.539Z
+      epoch: 1

@@ -33,8 +33,9 @@ const (
 // The caller must authenticate and authorize the expected tenant and bind the
 // snapshot digest/version to its authority; self-consistent bytes alone do not
 // prove provenance or freshness. Input content must not be mutated concurrently.
-// Other snapshot types, network paths, capabilities and installation safety
-// are not validated by this function.
+// Diagnostics cover only explicitly documented provable cases; an empty list
+// does not mean that there are no semantic conflicts. Other snapshot types,
+// network paths, capabilities and installation safety are not validated here.
 func AnalyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot) (domain.IntentAnalysis, error) {
 	if strings.TrimSpace(expectedTenant) == "" {
 		return domain.IntentAnalysis{}, fmt.Errorf("expected tenant ID is required")
@@ -85,10 +86,15 @@ func AnalyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot) (dom
 	if err != nil {
 		return domain.IntentAnalysis{}, fmt.Errorf("invalid grouped policy: %w", err)
 	}
+	diagnostics, err := analyzeIntentDiagnostics(doc, resolved)
+	if err != nil {
+		return domain.IntentAnalysis{}, err
+	}
 	return domain.IntentAnalysis{
 		SchemaVersion: doc.SchemaVersion,
 		Input:         domain.SnapshotRef{Kind: snapshot.Kind, Version: snapshot.Version, Digest: snapshot.Digest},
 		Resolved:      resolved,
+		Diagnostics:   diagnostics,
 	}, nil
 }
 

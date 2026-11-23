@@ -205,3 +205,23 @@ options:
     cost: 需另行实现受控适配器并在隔离网络命名空间验证实际行为。
     related:
       - icsm-415
+  - id: icsm-418
+    title: Go 标准库与现有策略求值模型
+    status: selected
+    description: 复用 Go 标准库和现有类型化策略模型分析已知冲突；只报告可证明子集，不采用无法表达项目规则顺序的通用推断。
+    kind: cots
+    catalog: https://pkg.go.dev/net/netip
+    expected: 提供有来源、稳定排序的规则级诊断，不误判复杂否定条件。
+    cost: 需要限制分析复杂度，完整覆盖和平台验证仍需后续工作。
+    related:
+      - icsm-417
+  - id: icsm-420
+    title: coreos/go-oidc ID Token 验证器
+    status: selected
+    description: 采用 go-oidc 进行 OIDC 登录 ID token 签名、issuer、audience 和时效验证；调用方必须校验 nonce，并与 access token、会话和授权保持独立。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc
+    expected: 复用成熟 ID token 验证器，避免自建 JWT 协议。
+    cost: 需要固定依赖、受信密钥来源和隔离测试；不提供即时撤销或生产身份源配置。
+    related:
+      - icsm-419
