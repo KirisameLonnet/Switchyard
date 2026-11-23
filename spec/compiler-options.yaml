@@ -10,3 +10,13 @@ options:
     cost: 仅覆盖可证明完全相同的条件，不推断复杂包含关系
     related:
       - icsm-573
+  - id: icsm-579
+    title: 复用 Go 标准库和现有离线差异分析
+    status: selected
+    description: 复用项目现有的受限普通文件读取与规则差异模块，并用 Go 标准库输出受限 JSON。
+    kind: cots
+    catalog: https://pkg.go.dev/encoding/json
+    expected: 为本地操作者提供可审阅的规则结构差异
+    cost: 仅覆盖解析后规则，不替代完整语义验证
+    related:
+      - icsm-578
