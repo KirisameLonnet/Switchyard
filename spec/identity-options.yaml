@@ -100,3 +100,13 @@ options:
     cost: 保留 OPA 依赖并维护固定策略及可信快照集成
     related:
       - icsm-537
+  - id: icsm-563
+    title: 复用现有 Protobuf Kratos 与 etcd 事务能力查询工作记录
+    status: selected
+    description: 复用项目固定的 Protobuf、Kratos 和 etcd Go 客户端定义查询协议并以事务栅栏保护可信工作记录读取。
+    kind: cots
+    catalog: https://pkg.go.dev/go.etcd.io/etcd/client/v3
+    expected: 在明确授权作用域下安全查询已提交工作的可验证事实
+    cost: 需要独立读取授权、事务一致性校验和隔离环境测试
+    related:
+      - icsm-562
