@@ -175,3 +175,13 @@ options:
     cost: v3.6.17 客户端需要 Go 1.26，需更新项目最低版本并补生产级故障测试。
     related:
       - icsm-409
+  - id: icsm-412
+    title: Go 标准库 encoding/json 与 crypto/sha256
+    status: selected
+    description: 采用 Go 标准库解析内部快照及校验 SHA-256；标准 JSON 解码默认允许重复键，必须额外执行重复键与类型/空值检查。
+    kind: cots
+    catalog: https://pkg.go.dev/encoding/json
+    expected: 复用标准编解码与散列，严格拒绝歧义输入并保持同一字节摘要绑定。
+    cost: 内部编码版本化及严格约束由项目维护并测试。
+    related:
+      - icsm-411

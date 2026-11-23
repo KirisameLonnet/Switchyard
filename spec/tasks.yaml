@@ -3433,3 +3433,23 @@ tasks:
       since: 2026-11-23T03:51:22.706Z
       until: 2026-11-23T15:51:22.706Z
       epoch: 1
+  - id: icsm-411
+    title: 实现摘要绑定的意图片段分析
+    status: done
+    priority: high
+    intent: build
+    description: 对同一份意图快照字节校验摘要、严格解码版本化单租户策略与地址组并解析来源；未知版本、字段、重复键及非法空值拒绝；不生成可安装计划或 PlanHash。
+    source:
+      - icsm-76
+      - icsm-81
+      - icsm-69
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-intent@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:54:52.786Z
+      until: 2026-11-23T16:03:10.557Z
+      epoch: 2
