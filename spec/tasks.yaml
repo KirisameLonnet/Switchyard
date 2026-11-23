@@ -3476,7 +3476,7 @@ tasks:
       epoch: 2
   - id: icsm-415
     title: 预检 Linux 资源所有权与分配冲突
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 只读纯计算预检 mark mask、路由表及 RPDB 优先级的权威租约和完整观察，显式报告跨租户/第三方冲突与未知，不生成命令或触碰生产网络。
@@ -3484,7 +3484,7 @@ tasks:
       - icsm-90
       - icsm-95
       - icsm-81
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-linuxcheck@finicky-vampirebat#finicky-vampirebat
@@ -3492,5 +3492,5 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T04:33:31.567Z
-      until: 2026-11-23T16:33:31.567Z
-      epoch: 1
+      until: 2026-11-23T16:42:28.580Z
+      epoch: 2
