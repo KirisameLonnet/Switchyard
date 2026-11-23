@@ -40,3 +40,16 @@ designBriefs:
       协调器组件的驱动来自写路径可靠性（CAS/幂等，场景 icsm-259）、跨租户与回执安全（场景 icsm-260）及已接受的协调器-执行器双向合同风险（icsm-267：PlanEnvelope
       下行 + Receipt 上行）。约束决定其形态：etcd 事务作为唯一意图权威（icsm-82），节点只接受授权结构化计划（icsm-110），控制面 Kubernetes/k3s 滚动升级不阻断已确认数据面（icsm-121）。内部结构必须围绕 queued→preparing→prepared→activating→verifying→confirmed
       状态机与 fencing 合同分解，不允许旁路 SSH writer。
+  - id: icsm-665
+    title: 核心计算器架构驱动（icsm-79）
+    scope:
+      - icsm-79
+    drivers:
+      - icsm-262
+    constraints:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    selectedElement: icsm-79
+    rationale: >-
+      核心计算器的驱动是固定输入下的可复现编译（icsm-262）与端到端路径验证（icsm-77）：组件必须保持纯计算，输入为版本化快照，输出为带版本与摘要的确定性计划；不可证明的路径与平台差异按 icsm-78 显式阻断并给出稳定诊断，不允许空操作成功或静默直连降级。

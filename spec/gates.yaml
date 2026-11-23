@@ -64,13 +64,13 @@ gates:
   - id: icsm-318
     title: Structure of icsm-111 accepted against architectural drivers
     kind: decision
-    status: open
+    status: satisfied
     scope:
       - icsm-111
   - id: icsm-323
     title: Structure of icsm-79 accepted against architectural drivers
     kind: decision
-    status: open
+    status: satisfied
     scope:
       - icsm-79
   - id: icsm-349
@@ -184,3 +184,9 @@ gates:
     scope:
       - icsm-614
     contract: evidence-followup
+  - id: icsm-671
+    title: Catalog entry icsm-629 adopted by an accepted decision
+    kind: decision
+    status: open
+    scope:
+      - icsm-629

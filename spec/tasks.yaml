@@ -2171,7 +2171,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-319
     title: Evaluate structure of icsm-111 against architectural drivers
-    status: ready
+    status: done
     source:
       - icsm-111
     priority: low
@@ -2188,9 +2188,19 @@ tasks:
       kind: design-decomposition
     resultSubject: icsm-111
     originKey: add:icsm-111:evaluate
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:00:39.148Z
+      until: 2026-11-24T02:04:25.132Z
+      epoch: 2
   - id: icsm-320
     title: Identify architectural drivers for icsm-79
-    status: ready
+    status: done
     source:
       - icsm-79
     question: Identify architectural drivers for icsm-79
@@ -2201,9 +2211,19 @@ tasks:
       - "brf: scope, drivers, constraints, selectedElement, rationale"
     necessity: required
     originKey: add:icsm-79:drivers
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T13:23:20.595Z
+      until: 2026-11-24T01:48:03.762Z
+      epoch: 2
   - id: icsm-321
     title: Define internal design concepts for icsm-79
-    status: ready
+    status: done
     source:
       - icsm-79
     question: Define internal design concepts for icsm-79
@@ -2216,9 +2236,19 @@ tasks:
     originKey: add:icsm-79:concepts
     dependsOn:
       - icsm-320
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T13:51:21.331Z
+      until: 2026-11-24T01:59:24.509Z
+      epoch: 2
   - id: icsm-322
     title: Define decomposition, ports and delegation for icsm-79
-    status: ready
+    status: done
     source:
       - icsm-79
     priority: low
@@ -2232,9 +2262,19 @@ tasks:
     originKey: add:icsm-79:structure
     dependsOn:
       - icsm-321
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:00:16.544Z
+      until: 2026-11-24T02:00:19.607Z
+      epoch: 2
   - id: icsm-324
     title: Evaluate structure of icsm-79 against architectural drivers
-    status: ready
+    status: done
     source:
       - icsm-79
     priority: low
@@ -2253,6 +2293,16 @@ tasks:
     originKey: add:icsm-79:evaluate
     dependsOn:
       - icsm-322
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:00:34.642Z
+      until: 2026-11-24T02:04:22.643Z
+      epoch: 2
   - id: icsm-325
     title: Expose interface icsm-140 from a component
     status: done
@@ -8255,3 +8305,69 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446; narrowed to coverage
     originKey: vv:icsm-446:gap~2
+  - id: icsm-666
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: ready
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record~3
+  - id: icsm-670
+    title: Declare applicable scenarios and constraints for catalog entry icsm-629
+    status: withdrawn
+    source:
+      - icsm-629
+    question: Declare applicable scenarios and constraints for catalog entry icsm-629
+    subject: icsm-629
+    scope:
+      - icsm-629
+    expects:
+      - opt.appliesTo and opt.constraints for the catalog entry
+    necessity: required
+    originKey: tactics:icsm-629:declare
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-672
+    title: Record the decision adopting catalog entry icsm-629
+    status: withdrawn
+    source:
+      - icsm-629
+    priority: low
+    question: Record the decision adopting catalog entry icsm-629
+    subject: icsm-629
+    scope:
+      - icsm-629
+    expects:
+      - dec adopting the catalog entry and opt.decision link
+    acceptance:
+      - icsm-671
+    necessity: required
+    resultContract:
+      kind: tactics-catalog
+    resultSubject: icsm-629
+    originKey: tactics:icsm-629:decide
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

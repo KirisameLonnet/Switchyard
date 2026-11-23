@@ -211,6 +211,22 @@ decisions:
       negative:
         - 需要维护适配、升级和合同验证；选型不免除本项目对端到端语义及可靠性的责任。
     chosenOption: icsm-167
+  - id: icsm-668
+    question: 核心计算器（icsm-79）以什么结构承载编译与数据管线？
+    status: accepted
+    chosenOption: icsm-667
+    context: 单段纯函数编译管线，端口接收版本化输入快照并输出版本化计划，供 icsm-111 授权写入与节点执行；接受表示设计选择，不表示实现或验收完成。
+    rationale: 满足 icsm-76 可复现编译与 icsm-78 显式阻断；大快照吞吐瓶颈留待任务池或缓存增量候选重新决策，不改变当前接口。
+    door: two-way
+    irreversibility: low
+  - id: icsm-669
+    question: API、租户隔离与权限（icsm-111）以什么结构承载访问授权？
+    status: accepted
+    chosenOption: icsm-629
+    context: 单一访问授权点，每次资源访问和执行授权校验租户，接口 icsm-139/icsm-141 对外提供；接受表示设计选择，不表示实现或验收完成。
+    rationale: 单一意图权威与逐资源授权在同一入口完成，避免多写入者竞态；生产授权数据接入前保持保守拒绝。
+    door: two-way
+    irreversibility: low
 options:
   - id: icsm-143
     title: Go 与 Kratos
