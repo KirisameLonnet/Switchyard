@@ -20,3 +20,13 @@ options:
     cost: 仅覆盖解析后规则，不替代完整语义验证
     related:
       - icsm-578
+  - id: icsm-605
+    title: 复用现有基线读取与规则差异分析
+    status: selected
+    description: 复用 Kratos、Protobuf、当前意图读取和已固定的规则差异计算；预览前后重新读取授权基线。
+    kind: cots
+    catalog: https://go-kratos.dev/
+    expected: 给编辑已有意图提供有版本约束的受限结构预览
+    cost: 不签发提交凭证，不证明完整语义或安装安全
+    related:
+      - icsm-604

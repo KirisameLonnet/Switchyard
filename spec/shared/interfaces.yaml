@@ -39,6 +39,14 @@ interfaces:
           resource: ResourceId
         output:
           intent: IntentSnapshot
+      - name: PreviewCurrentIntent
+        input:
+          tenant: TenantId
+          resource: ResourceId
+          expectedRevision: Revision
+          candidate: IntentSnapshot
+        output:
+          difference: ResolvedRuleDifference
       - name: Commit
         input:
           candidate: CandidateRef
