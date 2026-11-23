@@ -2798,7 +2798,7 @@ tasks:
     originKey: qaw:icsm-260:accept
   - id: icsm-357
     title: Complete the six-part quality scenario for icsm-261
-    status: ready
+    status: submitted
     source:
       - icsm-261
     question: Complete the six-part quality scenario for icsm-261
@@ -2809,7 +2809,7 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-261:scenario
-    lifecycle: active
+    lifecycle: submitted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -2817,8 +2817,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T02:50:45.995Z
-      until: 2026-11-23T14:50:45.995Z
-      epoch: 1
+      until: 2026-11-23T14:50:47.591Z
+      epoch: 2
   - id: icsm-359
     title: Accept icsm-261 as an evaluable quality scenario
     status: ready
