@@ -2842,6 +2842,16 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-262:scenario
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T02:50:50.712Z
+      until: 2026-11-23T14:50:50.712Z
+      epoch: 1
   - id: icsm-362
     title: Accept icsm-262 as an evaluable quality scenario
     status: ready
