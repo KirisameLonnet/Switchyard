@@ -2347,7 +2347,7 @@ tasks:
     originKey: vv:icsm-109:gap
   - id: icsm-329
     title: Close coverage gap for icsm-110
-    status: ready
+    status: withdrawn
     source:
       - icsm-110
     priority: medium
@@ -2372,6 +2372,9 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-110; narrowed to coverage
     originKey: vv:icsm-110:gap
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-330
     title: Close coverage gap for icsm-76
     status: withdrawn
@@ -3744,3 +3747,453 @@ tasks:
       since: 2026-11-23T05:41:31.635Z
       until: 2026-11-23T17:45:35.263Z
       epoch: 2
+  - id: icsm-442
+    title: 诊断 Linux RPDB 防落空规则
+    status: done
+    priority: high
+    intent: build
+    description: 基于可信完整规则快照和指定 mark/mask、查询表与终止规则，保守诊断可能落入 main 的规则路径；未知 selector、goto 或不完整证据不得认定安全，不执行网络操作。
+    source:
+      - icsm-91
+      - icsm-95
+      - icsm-81
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-rpdb@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:51:06.272Z
+      until: 2026-11-23T17:58:58.548Z
+      epoch: 2
+  - id: icsm-447
+    title: Elicit six-part quality scenario for icsm-445
+    status: withdrawn
+    source:
+      - icsm-445
+    priority: high
+    question: Elicit six-part quality scenario for icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-445:scenario
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-448
+    title: Quantify response measure in quality scenario for icsm-445
+    status: withdrawn
+    source:
+      - icsm-445
+    question: Quantify response measure in quality scenario for icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-445:measure
+    resultSubject: icsm-445
+    originKey: qaw:icsm-445:measure
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-449
+    title: Rank quality scenario for icsm-445 in a stakeholder workshop
+    status: withdrawn
+    source:
+      - icsm-445
+    priority: low
+    question: Rank quality scenario for icsm-445 in a stakeholder workshop
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-445:priority
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-450
+    title: Elicit six-part quality scenario for icsm-446
+    status: withdrawn
+    source:
+      - icsm-446
+    priority: high
+    question: Elicit six-part quality scenario for icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-446:scenario
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-451
+    title: Quantify response measure in quality scenario for icsm-446
+    status: withdrawn
+    source:
+      - icsm-446
+    question: Quantify response measure in quality scenario for icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-446:measure
+    resultSubject: icsm-446
+    originKey: qaw:icsm-446:measure
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-452
+    title: Rank quality scenario for icsm-446 in a stakeholder workshop
+    status: withdrawn
+    source:
+      - icsm-446
+    priority: low
+    question: Rank quality scenario for icsm-446 in a stakeholder workshop
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-446:priority
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-453
+    title: Define verification method for requirement icsm-445
+    status: ready
+    source:
+      - icsm-445
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-445
+        required: true
+    question: Define verification method for requirement icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-445
+    originKey: vv:icsm-445:method
+  - id: icsm-454
+    title: Execute verification for requirement icsm-445
+    status: ready
+    source:
+      - icsm-445
+    question: Execute verification for requirement icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-445:execute
+    dependsOn:
+      - icsm-453
+  - id: icsm-455
+    title: Record verification evidence for requirement icsm-445
+    status: ready
+    source:
+      - icsm-445
+    priority: low
+    question: Record verification evidence for requirement icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-445
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-445
+    originKey: vv:icsm-445:evidence
+    dependsOn:
+      - icsm-454
+  - id: icsm-456
+    title: Define verification method for requirement icsm-446
+    status: ready
+    source:
+      - icsm-446
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-446
+        required: true
+    question: Define verification method for requirement icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-446
+    originKey: vv:icsm-446:method
+  - id: icsm-457
+    title: Execute verification for requirement icsm-446
+    status: withdrawn
+    source:
+      - icsm-446
+    question: Execute verification for requirement icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-446:execute
+    dependsOn:
+      - icsm-456
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-458
+    title: Record verification evidence for requirement icsm-446
+    status: withdrawn
+    source:
+      - icsm-446
+    priority: low
+    question: Record verification evidence for requirement icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-446
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446
+    originKey: vv:icsm-446:evidence
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-459
+    title: 选用并接入成熟本地身份认证模块
+    status: ready
+    intent: build
+    description: 按用户要求评估并接入成熟的本地身份认证框架或模块，复用其账户、凭据和会话能力，不从零自建身份体系；验证其离线部署、安全初始化、资源限制及授权栅栏适配，未完成端到端验证前不能宣称登录功能已完成。
+    source:
+      - icsm-445
+      - icsm-446
+      - icsm-113
+  - id: icsm-461
+    title: Survey mature/COTS alternatives before building 选用并接入成熟本地身份认证模块
+    status: ready
+    source:
+      - icsm-459
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 选用并接入成熟本地身份认证模块
+    subject: icsm-459
+    scope:
+      - icsm-459
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-460
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-459
+    originKey: reuse:task:icsm-459:survey
+  - id: icsm-462
+    title: 执行本地身份认证与会话安全的隔离验证
+    status: blocked
+    intent: verify
+    description: 本地认证尚未实现；待接入成熟框架及安全初始化、会话撤销、跨副本节流后，在无外网环境执行端到端和并发验证。ICSM 自动撤回了未执行任务 icsm-457，不能视为验证通过。
+    source:
+      - icsm-445
+      - icsm-446
+  - id: icsm-463
+    title: 验证发布计划的租户授权边界
+    status: blocked
+    intent: verify
+    description: 发布授权的完整服务尚未实现，需在真实接口及授权栅栏接线后验证；自动撤回的覆盖任务 icsm-329 不代表验证已经通过。
+    source:
+      - icsm-110
+  - id: icsm-464
+    title: Elicit six-part quality scenario for icsm-445
+    status: ready
+    source:
+      - icsm-445
+    priority: high
+    question: Elicit six-part quality scenario for icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-445:scenario~2
+  - id: icsm-465
+    title: Quantify response measure in quality scenario for icsm-445
+    status: ready
+    source:
+      - icsm-445
+    question: Quantify response measure in quality scenario for icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-445:measure
+    resultSubject: icsm-445
+    originKey: qaw:icsm-445:measure~2
+    dependsOn:
+      - icsm-464
+  - id: icsm-466
+    title: Rank quality scenario for icsm-445 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-445
+    priority: low
+    question: Rank quality scenario for icsm-445 in a stakeholder workshop
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-445:priority~2
+    dependsOn:
+      - icsm-465
+  - id: icsm-467
+    title: Elicit six-part quality scenario for icsm-446
+    status: ready
+    source:
+      - icsm-446
+    priority: high
+    question: Elicit six-part quality scenario for icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-446:scenario~2
+  - id: icsm-468
+    title: Quantify response measure in quality scenario for icsm-446
+    status: ready
+    source:
+      - icsm-446
+    question: Quantify response measure in quality scenario for icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-446:measure
+    resultSubject: icsm-446
+    originKey: qaw:icsm-446:measure~2
+    dependsOn:
+      - icsm-467
+  - id: icsm-469
+    title: Rank quality scenario for icsm-446 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-446
+    priority: low
+    question: Rank quality scenario for icsm-446 in a stakeholder workshop
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-446:priority~2
+    dependsOn:
+      - icsm-468
+  - id: icsm-470
+    title: Execute verification for requirement icsm-446
+    status: ready
+    source:
+      - icsm-446
+    question: Execute verification for requirement icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-446:execute~2
+    dependsOn:
+      - icsm-456
+  - id: icsm-471
+    title: Record verification evidence for requirement icsm-446
+    status: ready
+    source:
+      - icsm-446
+    priority: low
+    question: Record verification evidence for requirement icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-446
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446
+    originKey: vv:icsm-446:evidence~2
+    dependsOn:
+      - icsm-470

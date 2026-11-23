@@ -144,23 +144,27 @@ decisions:
     alternatives:
       - icsm-161
       - icsm-162
-    context: 根据用户约束及已核查的工具合同制定；接受表示设计选择，不表示实现或验收完成。
-    rationale: 复用认证标准及授权引擎，资源层实施租户隔离与执行权限。此项为实施默认选型。
+      - icsm-444
+    context: 用户要求系统能够独立提供登录身份，不依赖外部身份服务；Cloudflare 最多作为可选接入，不能成为本地登录的前提。
+    rationale: 用户明确要求登录身份不依赖外部服务；默认提供本地账户，复用成熟密码散列和集中授权，Cloudflare 仅为非必需的可选接入。
     door: two-way
     irreversibility: low
     rejectedAlternatives:
+      - name: 依赖外部 OIDC 身份提供方的默认登录
+        option: icsm-161
+        reason: 默认登录依赖用户另行部署或使用外部身份服务，不符合独立运行要求。
       - name: 自建身份系统与散落权限判断
         option: icsm-162
-        reason: 重复实现认证且难以验证后台任务与 API 一致性。
+        reason: 本地身份管理与集中授权分离；散落的权限判断难以验证后台任务与 API 一致性。
     adr:
       template: madr
       date: 2026-11-22
     consequences:
       positive:
-        - 复用认证标准及授权引擎，资源层实施租户隔离与执行权限。此项为实施默认选型。
+        - 无外部身份服务时仍可本地登录；复用成熟密码散列与集中授权引擎，资源层实施租户隔离。
       negative:
-        - 需要维护适配、升级和合同验证；选型不免除本项目对端到端语义及可靠性的责任。
-    chosenOption: icsm-161
+        - 项目必须安全维护凭据生命周期、初始化、节流、会话撤销及恢复机制，并验证备份回退边界。
+    chosenOption: icsm-444
   - id: icsm-163
     question: 多点控制面如何部署？
     status: accepted
@@ -306,7 +310,7 @@ options:
       - icsm-157
   - id: icsm-161
     title: OIDC 与 OPA
-    status: selected
+    status: rejected
     kind: cots
     description: 复用认证标准及授权引擎，资源层实施租户隔离与执行权限。此项为实施默认选型。
     catalog: https://www.openpolicyagent.org/docs

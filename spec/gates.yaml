@@ -107,3 +107,10 @@ gates:
     scope:
       - icsm-369
     contract: reuse-survey
+  - id: icsm-460
+    title: Reuse and COTS survey for icsm-459 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-459
+    contract: reuse-survey

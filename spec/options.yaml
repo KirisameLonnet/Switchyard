@@ -152,7 +152,7 @@ options:
     kind: cots
     catalog: https://go-kratos.dev/docs/component/transport/http/
     expected: 单一处理器服务 HTTP/gRPC 并保持稳定错误语义。
-    cost: 需要在实际 OIDC、OPA 和存储接线后开展系统隔离验证。
+    cost: 需要在实际本地认证、OPA 和存储接线后开展系统隔离验证。
     related:
       - icsm-405
   - id: icsm-408
@@ -325,3 +325,23 @@ options:
     cost: 生产需要不可回退恢复根、会话撤销和受信成员目录。
     related:
       - icsm-439
+  - id: icsm-443
+    title: Linux RPDB 原生查找与终止规则
+    status: selected
+    description: 复用 Linux 策略路由查找和 prohibit/unreachable 终止语义；本切片只诊断固定快照，不构造或执行命令。
+    kind: cots
+    catalog: https://man7.org/linux/man-pages/man8/ip-rule.8.html
+    expected: 识别专表查找落空时可能继续进入其他规则的风险。
+    cost: 需要完整规则观测及独立网络命名空间抓包验证。
+    related:
+      - icsm-442
+  - id: icsm-444
+    title: 内置本地账户与 OPA 集中授权
+    status: selected
+    description: 默认采用成熟的本地身份认证框架或模块管理账户与会话，不依赖外部在线身份服务；授权继续集中由 OPA 决策，Cloudflare 仅可显式选择且不可成为本地登录前提。具体认证框架需单独评估后确定。
+    kind: cots
+    catalog: https://www.openpolicyagent.org/docs
+    expected: 离线可用的本地认证和明确租户资源授权。
+    cost: 必须实现凭据生命周期、安全初始化、节流、会话撤销、恢复防回退和独立安全验证。
+    related:
+      - icsm-160
