@@ -4235,14 +4235,14 @@ tasks:
     notes: no longer triggered
   - id: icsm-474
     title: 验证 OIDC 后端登出通知令牌
-    status: ready
+    status: done
     intent: build
     description: 复用现有 OIDC 模块验证受信签名的后端登出通知；本切片不接收 HTTP、不撤销会话，令牌校验成功不代表完整撤销或账号禁用已生效。
     source:
       - icsm-445
       - icsm-446
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-logout@finicky-vampirebat#finicky-vampirebat
@@ -4250,5 +4250,24 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T06:04:52.046Z
-      until: 2026-11-23T18:04:52.046Z
-      epoch: 1
+      until: 2026-11-23T18:09:15.083Z
+      epoch: 2
+  - id: icsm-476
+    title: 从受信 JWKS 快照导入 OIDC 验签公钥
+    status: done
+    intent: build
+    description: 复用成熟 JOSE 库处理受信本地 JWKS 快照，在严格有界和算法策略下构造静态 OIDC 验证器；不自动发现、不联网、不把快照声明为可信，支持重叠密钥并测试替换。
+    source:
+      - icsm-445
+      - icsm-446
+      - icsm-113
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-jwks@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T06:06:36.286Z
+      until: 2026-11-23T18:10:14.353Z
+      epoch: 2

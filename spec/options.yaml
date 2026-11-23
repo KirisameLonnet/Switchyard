@@ -347,8 +347,8 @@ options:
       - icsm-160
   - id: icsm-472
     title: 自托管 Keycloak 本地账户与 OIDC
-    status: selected
-    description: 评估随产品部署的 Keycloak 与 PostgreSQL，使用本地账号及 OIDC，不依赖第三方在线身份提供商；关闭外部身份联邦和邮件等非必需能力，必须验证隔离环境和会话撤销栅栏。
+    status: rejected
+    description: 曾评估随产品部署的本地身份服务；因其依赖 Java，按用户明确要求不采用。
     kind: cots
     catalog: https://www.keycloak.org/server/containers
     expected: 复用成熟身份服务的账号、凭据、登录和会话管理。
@@ -357,8 +357,8 @@ options:
       - icsm-459
   - id: icsm-473
     title: 自托管 Ory Kratos 本地账户
-    status: rejected
-    description: 作为 Keycloak 备选，随产品运行本地身份与会话服务并使用 PostgreSQL；其本身不提供 OIDC Provider，界面需单独集成。
+    status: selected
+    description: 选用 Go 实现的 Ory Kratos，随产品运行本地身份与会话服务并使用 PostgreSQL，默认不依赖外部在线身份服务；其本身不提供 OIDC Provider，浏览器界面需单独集成。
     kind: cots
     catalog: https://github.com/ory/kratos
     expected: 复用本地账号、身份验证和会话生命周期。
@@ -375,3 +375,13 @@ options:
     cost: 需要约束事件、时间和重放范围，并另行实现持久撤销和恢复栅栏。
     related:
       - icsm-474
+  - id: icsm-477
+    title: go-jose 有界静态 JWK 导入
+    status: selected
+    description: 使用已修复的 go-jose 模块解析受信静态 JWK，事先约束私钥、密钥尺寸和结构，再复用现有 go-oidc 验证器。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/go-jose/go-jose/v4#JSONWebKey
+    expected: 可用受信身份服务导出的公钥构造静态验证器并支持显式轮换。
+    cost: 要求调用者负责快照来源认证，不能自动发现、刷新或证明撤销。
+    related:
+      - icsm-476
