@@ -3901,7 +3901,7 @@ tasks:
     originKey: vv:icsm-445:method
   - id: icsm-454
     title: Execute verification for requirement icsm-445
-    status: ready
+    status: withdrawn
     source:
       - icsm-445
     question: Execute verification for requirement icsm-445
@@ -3914,9 +3914,12 @@ tasks:
     originKey: vv:icsm-445:execute
     dependsOn:
       - icsm-453
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-455
     title: Record verification evidence for requirement icsm-445
-    status: ready
+    status: withdrawn
     source:
       - icsm-445
     priority: low
@@ -3941,6 +3944,9 @@ tasks:
     originKey: vv:icsm-445:evidence
     dependsOn:
       - icsm-454
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-456
     title: Define verification method for requirement icsm-446
     status: ready
@@ -4273,14 +4279,14 @@ tasks:
       epoch: 2
   - id: icsm-478
     title: 接入 Ory 本地会话只读身份校验
-    status: ready
+    status: done
     intent: build
     description: 通过 Ory Kratos 官方 Go SDK 读取预配置本地服务会话，严格限制 Cookie、传输和响应；只读身份不自动授权，账户变更栅栏、恢复防回退和生产写操作仍需单独实现验证。
     source:
       - icsm-445
       - icsm-446
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-ory@finicky-vampirebat#finicky-vampirebat
@@ -4288,5 +4294,246 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T06:13:16.080Z
-      until: 2026-11-23T18:13:16.080Z
-      epoch: 1
+      until: 2026-11-23T18:22:16.534Z
+      epoch: 2
+  - id: icsm-481
+    title: Elicit six-part quality scenario for icsm-445
+    status: ready
+    source:
+      - icsm-445
+    priority: high
+    question: Elicit six-part quality scenario for icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-445:scenario~3
+  - id: icsm-482
+    title: Quantify response measure in quality scenario for icsm-445
+    status: ready
+    source:
+      - icsm-445
+    question: Quantify response measure in quality scenario for icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-445:measure
+    resultSubject: icsm-445
+    originKey: qaw:icsm-445:measure~3
+    dependsOn:
+      - icsm-481
+  - id: icsm-483
+    title: Rank quality scenario for icsm-445 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-445
+    priority: low
+    question: Rank quality scenario for icsm-445 in a stakeholder workshop
+    subject: icsm-445
+    scope:
+      - icsm-445
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-445:priority~3
+    dependsOn:
+      - icsm-482
+  - id: icsm-484
+    title: Elicit six-part quality scenario for icsm-446
+    status: ready
+    source:
+      - icsm-446
+    priority: high
+    question: Elicit six-part quality scenario for icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-446:scenario~3
+  - id: icsm-485
+    title: Quantify response measure in quality scenario for icsm-446
+    status: ready
+    source:
+      - icsm-446
+    question: Quantify response measure in quality scenario for icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-446:measure
+    resultSubject: icsm-446
+    originKey: qaw:icsm-446:measure~3
+    dependsOn:
+      - icsm-484
+  - id: icsm-486
+    title: Rank quality scenario for icsm-446 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-446
+    priority: low
+    question: Rank quality scenario for icsm-446 in a stakeholder workshop
+    subject: icsm-446
+    scope:
+      - icsm-446
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-446:priority~3
+    dependsOn:
+      - icsm-485
+  - id: icsm-487
+    title: Close coverage gap for icsm-445
+    status: ready
+    source:
+      - icsm-445
+    inputs:
+      - icsm-482.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-445
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-445
+    subject: icsm-445
+    scope:
+      - icsm-445
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-445
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-445; narrowed to coverage
+    originKey: vv:icsm-445:gap
+  - id: icsm-488
+    title: Close coverage gap for icsm-446
+    status: ready
+    source:
+      - icsm-446
+    inputs:
+      - icsm-485.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-446
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-446
+    subject: icsm-446
+    scope:
+      - icsm-446
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-446
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446; narrowed to coverage
+    originKey: vv:icsm-446:gap
+  - id: icsm-489
+    title: Decide whether to repeat or replace inconclusive evidence icsm-480
+    status: ready
+    source:
+      - icsm-480
+      - icsm-445
+      - icsm-446
+    priority: medium
+    question: Decide whether to repeat or replace inconclusive evidence icsm-480
+    subject: icsm-480
+    scope:
+      - icsm-480
+      - icsm-445
+      - icsm-446
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-480:investigate
+  - id: icsm-491
+    title: Record follow-up outcome for evidence icsm-480
+    status: ready
+    source:
+      - icsm-480
+      - icsm-445
+      - icsm-446
+    question: Record follow-up outcome for evidence icsm-480
+    subject: icsm-480
+    scope:
+      - icsm-480
+      - icsm-445
+      - icsm-446
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-490
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-480
+    admission:
+      kind: keep
+      rationale: informs icsm-480, icsm-445, icsm-446
+    originKey: vv-followup:icsm-480:close
+    dependsOn:
+      - icsm-489
+  - id: icsm-492
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record

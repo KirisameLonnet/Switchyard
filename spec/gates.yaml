@@ -114,3 +114,10 @@ gates:
     scope:
       - icsm-459
     contract: reuse-survey
+  - id: icsm-490
+    title: Evidence follow-up for icsm-480 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-480
+    contract: evidence-followup

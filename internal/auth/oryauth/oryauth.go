@@ -1,0 +1,196 @@
+// Package oryauth implements an isolated, read-only Ory Kratos session check.
+// It does not authorize tenant access, integrate recovery, or enable production.
+package oryauth
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/go-kratos/kratos/v2/transport"
+	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	"github.com/google/uuid"
+	ory "github.com/ory/kratos-client-go/v26"
+	"switchyard/internal/service/inventory"
+)
+
+const (
+	maxCookieBytes   = 8192
+	maxResponseBytes = 128 << 10
+	maxConcurrent    = 16
+	timeout          = 3 * time.Second
+)
+
+var ErrUnavailable = errors.New("Ory session authentication unavailable")
+var ErrProductionDisabled = errors.New("Ory authentication production construction disabled")
+
+// Authenticator does not cache sessions and grants no tenant permissions.
+// A successful whoami reflects one response at one time, not atomicity with
+// OPA, session revocation, account changes, etcd, or backup recovery.
+type Authenticator struct {
+	client                *ory.APIClient
+	cookieName, namespace string
+	slots                 chan struct{}
+}
+
+var _ inventory.Authenticator = (*Authenticator)(nil)
+
+// NewProduction fails closed until trusted deployment identity, TLS, Ory
+// account change coordination and an independent restore-safe epoch exist.
+func NewProduction() (*Authenticator, error) { return nil, ErrProductionDisabled }
+
+// newLoopback is deliberately package-private. It accepts only HTTPS literal
+// loopback endpoints and caller-pinned certificates for isolated tests. It is
+// not a supported production constructor or a general HTTP client factory.
+func newLoopback(endpoint, cookieName, namespace string, roots *x509.CertPool) (*Authenticator, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.RawPath != "" || roots == nil || !validCookieName(cookieName) || !validNamespace(namespace) {
+		return nil, ErrUnavailable
+	}
+	host, port, err := net.SplitHostPort(u.Host)
+	ip := net.ParseIP(host)
+	if err != nil || ip == nil || !ip.IsLoopback() || port == "" {
+		return nil, ErrUnavailable
+	}
+	base := "https://" + u.Host
+	baseTransport := &http.Transport{
+		Proxy:                  nil,
+		DialContext:            (&net.Dialer{Timeout: timeout}).DialContext,
+		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots.Clone()},
+		TLSHandshakeTimeout:    timeout,
+		ResponseHeaderTimeout:  timeout,
+		MaxResponseHeaderBytes: 32 << 10,
+		DisableCompression:     true,
+		IdleConnTimeout:        30 * time.Second,
+	}
+	client := &http.Client{Transport: &boundedTransport{base: baseTransport, expectedHost: u.Host}, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	cfg := ory.NewConfiguration()
+	cfg.Servers = ory.ServerConfigurations{{URL: base}}
+	cfg.OperationServers = nil
+	cfg.HTTPClient = client
+	cfg.Debug = false
+	return &Authenticator{client: ory.NewAPIClient(cfg), cookieName: cookieName, namespace: namespace, slots: make(chan struct{}, maxConcurrent)}, nil
+}
+
+// Authenticate accepts only the request's designated cookie from a trusted
+// in-process Go-Kratos HTTP server over direct TLS. Server and handler code in
+// this process is trusted; this is not an in-process isolation mechanism.
+func (a *Authenticator) Authenticate(ctx context.Context) (inventory.Principal, error) {
+	if ctx == nil || a == nil || a.client == nil || a.slots == nil || !validCookieName(a.cookieName) || !validNamespace(a.namespace) {
+		return inventory.Principal{}, ErrUnavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return inventory.Principal{}, err
+	}
+	tr, ok := transport.FromServerContext(ctx)
+	if !ok {
+		return inventory.Principal{}, inventory.ErrUnauthenticated
+	}
+	httpTransport, ok := tr.(*khttp.Transport)
+	if !ok || httpTransport == nil || httpTransport.Request() == nil || httpTransport.Request().TLS == nil {
+		return inventory.Principal{}, inventory.ErrUnauthenticated
+	}
+	value, ok := extractCookie(httpTransport.Request().Header.Values("Cookie"), a.cookieName)
+	if !ok {
+		return inventory.Principal{}, inventory.ErrUnauthenticated
+	}
+	select {
+	case a.slots <- struct{}{}:
+	default:
+		return inventory.Principal{}, ErrUnavailable
+	}
+	defer func() { <-a.slots }()
+	bounded, cancel := context.WithTimeout(noValuesContext{ctx}, timeout)
+	defer cancel()
+	session, response, err := a.client.FrontendAPI.ToSession(bounded).Cookie(a.cookieName + "=" + value).Execute()
+	if bounded.Err() != nil {
+		return inventory.Principal{}, bounded.Err()
+	}
+	// A remote 401 may mask a backend problem; it is never proof of durable
+	// revocation. All remote errors are classified as unavailable here.
+	if err != nil || response == nil || response.StatusCode != http.StatusOK || session == nil || session.Active == nil || !*session.Active || session.ExpiresAt == nil || !time.Now().Before(*session.ExpiresAt) || session.Identity == nil || session.Identity.State == nil || *session.Identity.State != "active" || session.AuthenticatorAssuranceLevel == nil {
+		return inventory.Principal{}, ErrUnavailable
+	}
+	level := string(*session.AuthenticatorAssuranceLevel)
+	if level != "aal1" && level != "aal2" && level != "aal3" {
+		return inventory.Principal{}, ErrUnavailable
+	}
+	if !canonicalUUID(session.Id) || !canonicalUUID(session.Identity.Id) {
+		return inventory.Principal{}, ErrUnavailable
+	}
+	return inventory.Principal{ID: principal(a.namespace, session.Identity.Id)}, nil
+}
+
+// Prevent caller-supplied context values from changing the SDK's server URL.
+type noValuesContext struct{ context.Context }
+
+func (noValuesContext) Value(any) any { return nil }
+
+func validCookieName(value string) bool {
+	if len(value) == 0 || len(value) > 128 {
+		return false
+	}
+	c := &http.Cookie{Name: value, Value: "x"}
+	return c.Valid() == nil
+}
+func validNamespace(value string) bool {
+	if len(value) == 0 || len(value) > 256 || !utf8.ValidString(value) || strings.TrimSpace(value) != value {
+		return false
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+func canonicalUUID(value string) bool {
+	u, err := uuid.Parse(value)
+	return err == nil && u != uuid.Nil && u.String() == value
+}
+func principal(namespace, id string) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte("switchyard/ory-principal/v1"))
+	for _, item := range []string{namespace, id} {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(item)))
+		_, _ = h.Write(n[:])
+		_, _ = h.Write([]byte(item))
+	}
+	return "ory:v1:" + hex.EncodeToString(h.Sum(nil))
+}
+func extractCookie(lines []string, name string) (string, bool) {
+	var value string
+	count, size := 0, 0
+	for _, line := range lines {
+		size += len(line)
+		if size > maxCookieBytes {
+			return "", false
+		}
+		cookies, err := http.ParseCookie(line)
+		if err != nil {
+			return "", false
+		}
+		for _, c := range cookies {
+			if c.Name == name {
+				count++
+				if c.Quoted {
+					return "", false
+				}
+				value = c.Value
+			}
+		}
+	}
+	return value, count == 1 && len(value) > 0 && len(value) <= 4096
+}

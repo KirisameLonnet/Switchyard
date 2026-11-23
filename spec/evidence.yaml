@@ -1,5 +1,23 @@
 apiVersion: icsm/v1
 evidence:
+  - id: icsm-480
+    title: 自托管 Ory 本地登录和会话的隔离组件测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-445
+      - icsm-446
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23 本机一次性 Docker 环境；Ory Kratos OSS v26.2.0 固定镜像摘要、PostgreSQL 17.7、共享 network-none 回环；不暴露端口、不连接生产环境，测试时禁止镜像和 Go 依赖下载。
+    method: 执行 internal/integration/orykratos/test_isolated.sh，创建临时本地身份，验证正确密码浏览器登录、错误密码和缺失 CSRF 无会话、会话查询、登出后旧 Cookie 重放被拒；测试数据和容器随执行清理。
+    limitations:
+      - 仅验证 Ory 组件的隔离行为，未验证 Switchyard 生产接线、首个管理员安全初始化、租户授权或完整用户界面。
+      - 未验证多副本节流、账户变更与请求竞态、授权栅栏、持久防回退或备份恢复；不能据此认定对应需求验收通过。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
   - id: icsm-263
     title: DSM 环评估：PlanEnvelope 下行与 Receipt 上行构成有意的请求-响应耦合
     kind: analysis
