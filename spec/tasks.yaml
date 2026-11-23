@@ -7024,7 +7024,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-615
     title: Decide whether to repeat or replace inconclusive evidence icsm-568
-    status: ready
+    status: done
     source:
       - icsm-568
       - icsm-108
@@ -7040,6 +7040,16 @@ tasks:
       - refuted or inconclusive result, affected objects and likely cause
     necessity: required
     originKey: vv-followup:icsm-568:investigate
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:35:07.044Z
+      until: 2026-11-24T00:35:09.339Z
+      epoch: 2
   - id: icsm-617
     title: Record follow-up outcome for evidence icsm-568
     status: ready
@@ -7067,6 +7077,16 @@ tasks:
     originKey: vv-followup:icsm-568:close
     dependsOn:
       - icsm-615
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:34:54.418Z
+      until: 2026-11-24T00:34:54.418Z
+      epoch: 1
   - id: icsm-618
     title: Reflect on evidence icsm-614 returned inconclusive
     status: withdrawn
@@ -7511,6 +7531,16 @@ tasks:
         - reflection:icsm-568:record
     resultSubject: icsm-568
     originKey: reflection:icsm-568:record~6
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:28:28.882Z
+      until: 2026-11-24T00:28:28.882Z
+      epoch: 1
   - id: icsm-640
     title: Reflect on evidence icsm-584 returned inconclusive
     status: ready
