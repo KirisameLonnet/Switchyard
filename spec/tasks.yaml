@@ -3708,14 +3708,14 @@ tasks:
       epoch: 2
   - id: icsm-439
     title: 实现受限会话 cookie 身份认证边界
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 严格提取唯一 HTTP session cookie，通过受信会话读取接口与 issuer/sub 映射认证主体；异常与未知失败关闭，仍需独立租户资源授权和恢复信任根。
     source:
       - icsm-109
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-cookie@finicky-vampirebat#finicky-vampirebat
@@ -3723,8 +3723,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T05:40:41.656Z
-      until: 2026-11-23T17:40:41.656Z
-      epoch: 1
+      until: 2026-11-23T17:46:46.574Z
+      epoch: 2
   - id: icsm-441
     title: 验证隔离 OIDC 与 PostgreSQL 会话链路
     status: done
