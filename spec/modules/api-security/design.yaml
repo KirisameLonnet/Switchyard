@@ -128,6 +128,7 @@ scenarios:
     response: 请求在授权校验处被拒绝并返回 403 与结构化详情；后台任务、缓存键、制品地址、回执校验同样绑定 tenantId，伪造回执被拒绝并计入审计，不产生跨租户副作用
     qualityAttribute: security
     likelihood: medium
+    measure: 跨租户越权操作被接受计数，目标 0
     measureSpec:
       value: "0"
       unit: cross-tenant-accepted-operations
@@ -160,6 +161,7 @@ scenarios:
     response: 执行器逐项校验身份、租户、版本、fence、摘要及能力后拒绝执行，不产生任何 shell 或任意命令调用，返回带 operationId 与诊断的稳定错误，节点状态不受影响
     qualityAttribute: security
     likelihood: low
+    measure: 未授权或被篡改计划被执行计数，目标 0
     measureSpec:
       value: "0"
       unit: executed-unauthorized-or-tampered-plans
