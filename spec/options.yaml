@@ -305,3 +305,13 @@ options:
     cost: 需要固定 SDK、约束策略能力并验证授权撤销边界。
     related:
       - icsm-435
+  - id: icsm-438
+    title: PostgreSQL 事务行锁与 pgx
+    status: selected
+    description: 复用 PostgreSQL 行锁和事务处理会话读取、到期与撤销；外部不可回退根缺失时禁止生产接线。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/jackc/pgx/v5
+    expected: 让并发读取与撤销具备明确的数据库线性化顺序。
+    cost: 需要隔离数据库和恢复/生产系统验证。
+    related:
+      - icsm-437

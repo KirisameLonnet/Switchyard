@@ -3670,14 +3670,14 @@ tasks:
       epoch: 2
   - id: icsm-435
     title: 实现受限 OPA 租户资源授权评估
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 复用真实 OPA 引擎评估受信固定策略及带版本的租户、主体、资源、操作输入，空结果、冲突和错误保持未知并拒绝；不接生产数据或声称即时撤销。
     source:
       - icsm-109
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-opa@finicky-vampirebat#finicky-vampirebat
@@ -3685,5 +3685,24 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T05:28:10.201Z
-      until: 2026-11-23T17:28:10.201Z
+      until: 2026-11-23T17:33:41.127Z
+      epoch: 2
+  - id: icsm-437
+    title: 实现隔离 PostgreSQL 会话读取与撤销
+    status: ready
+    priority: high
+    intent: build
+    description: 实现会话摘要的线性化读取、期限校验与幂等撤销并在独立 PostgreSQL 验证；共享恢复信任根未就绪时生产构造保持关闭。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-session@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:31:41.564Z
+      until: 2026-11-23T17:31:41.564Z
       epoch: 1
