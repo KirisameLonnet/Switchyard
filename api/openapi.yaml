@@ -3,10 +3,7 @@
 
 openapi: 3.0.3
 info:
-    title: InventoryService API
-    description: |-
-        InventoryService exposes tenant-scoped inventory. The contract does not
-         itself implement authentication, authorization, persistence or discovery.
+    title: ""
     version: 0.0.1
 paths:
     /v1/ingress-subject:
@@ -42,6 +39,28 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetIngressSubjectResponse'
+    /v1/intent:submit:
+        post:
+            tags:
+                - ReleaseService
+            description: |-
+                SubmitIntent requires authenticated tenant/resource authorization and an
+                 atomic authorization fence. Actor identity comes from server context.
+                 An unknown result requires retry with the same idempotency key and body.
+            operationId: ReleaseService_SubmitIntent
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SubmitIntentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.SubmitIntentResponse'
 components:
     schemas:
         switchyard.v1.GetIngressSubjectResponse:
@@ -71,5 +90,54 @@ components:
                     type: string
                     format: enum
             description: IngressSubject is scoped to an ingress point, not a global device identity.
+        switchyard.v1.SubmitIntentRequest:
+            required:
+                - tenantId
+                - resourceId
+                - requestId
+                - idempotencyKey
+                - intentJson
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                    minLength: 1
+                resourceId:
+                    type: string
+                    minLength: 1
+                requestId:
+                    type: string
+                    minLength: 1
+                idempotencyKey:
+                    type: string
+                    minLength: 1
+                createIfAbsent:
+                    type: boolean
+                    enum:
+                        - true
+                expectedRevision:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+                intentJson:
+                    type: string
+                    description: Internal switchyard.intent.v1 bytes, not an installable native plan.
+                    format: bytes
+                    minLength: 1
+            oneOf:
+                - required: [createIfAbsent]
+                - required: [expectedRevision]
+            additionalProperties: false
+        switchyard.v1.SubmitIntentResponse:
+            type: object
+            properties:
+                revision:
+                    type: string
+                workId:
+                    type: string
 tags:
     - name: InventoryService
+      description: |-
+        InventoryService exposes tenant-scoped inventory. The contract does not
+         itself implement authentication, authorization, persistence or discovery.
+    - name: ReleaseService
+      description: ReleaseService submits intent only; it does not install or validate paths.

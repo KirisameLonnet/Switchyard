@@ -4759,7 +4759,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-506
     title: 离线读取 Linux 链路观察快照
-    status: ready
+    status: done
     intent: build
     description: 复用成熟 rtnetlink 解码库处理调用方提供的有界本机字节序链路快照，保留缺失及未知状态；只读、不开 socket、不修改网络，不声称数据新鲜、可信或可安装。
     source:
@@ -4767,7 +4767,7 @@ tasks:
       - icsm-64
       - icsm-95
       - icsm-65
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-linux-observe@finicky-vampirebat#finicky-vampirebat
@@ -4775,8 +4775,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T07:38:50.676Z
-      until: 2026-11-23T19:38:50.676Z
-      epoch: 1
+      until: 2026-11-23T19:54:42.849Z
+      epoch: 2
   - id: icsm-508
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn
@@ -4810,7 +4810,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-509
     title: 提供受限的意图提交 API
-    status: ready
+    status: done
     intent: build
     description: 复用 Protobuf、Kratos 及现有 CommitService，提供测试装配的意图提交接口；可信身份从注入的认证上下文取得，权限、原子提交与结果未知保持原有边界，不启用生产存储或网络安装。
     source:
@@ -4819,7 +4819,7 @@ tasks:
       - icsm-109
       - icsm-393
       - icsm-75
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-submit@finicky-vampirebat#finicky-vampirebat
@@ -4827,8 +4827,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T07:42:22.635Z
-      until: 2026-11-23T19:42:22.635Z
-      epoch: 1
+      until: 2026-11-23T19:54:57.531Z
+      epoch: 2
   - id: icsm-512
     title: 开发完成后用 GNS3 和 QEMU 复原拓扑并端到端测试
     status: blocked

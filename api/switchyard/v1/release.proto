@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// ReleaseService submits intent only; it does not install or validate paths.
+service ReleaseService {
+  // SubmitIntent requires authenticated tenant/resource authorization and an
+  // atomic authorization fence. Actor identity comes from server context.
+  // An unknown result requires retry with the same idempotency key and body.
+  rpc SubmitIntent(SubmitIntentRequest) returns (SubmitIntentResponse) {
+    option (google.api.http) = { post: "/v1/intent:submit" body: "*" };
+  }
+}
+
+message SubmitIntentRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string request_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 4 [(google.api.field_behavior) = REQUIRED];
+  // Exactly one precondition is required; create_if_absent must be true and
+  // expected_revision must be nonzero.
+  oneof precondition {
+    bool create_if_absent = 5;
+    uint64 expected_revision = 6;
+  }
+  // Internal switchyard.intent.v1 bytes, not an installable native plan.
+  bytes intent_json = 7 [(google.api.field_behavior) = REQUIRED];
+}
+
+message SubmitIntentResponse {
+  uint64 revision = 1;
+  string work_id = 2;
+}

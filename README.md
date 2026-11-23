@@ -2,7 +2,7 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值等初步 Go 实现、只读接入角色查询的 Protobuf 契约，以及本地登录界面初版。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
+当前仓库包含策略求值等初步 Go 实现、接入角色查询与意图提交的 Protobuf 契约，以及本地登录界面初版。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
 
 登录以无需外部身份服务的本地账户为默认方向；[登录界面初版](web/README.md)和 Ory 会话适配器尚未接入生产认证。Cloudflare 不属于系统运行的必需依赖。
 
@@ -37,17 +37,6 @@ go run ./cmd/switchyard compare --tenant TENANT \
 ```
 
 两侧共享流量和用户提供的出口状态，输出各自的版本、内容摘要和求值结果。`match` 只比较命中的规则 ID 或默认动作是否相同，不证明两份快照的规则定义或身份相同；`outcome` 比较状态、原因和选定出口，显式阻断与出口全部不可用导致的阻断不同。无法确定时为 `unknown`。输入或计算出错时不输出部分对比；结果只覆盖指定流量，不是完整语义差异或安装安全证明。
-
-对同一租户的一条流量，也可离线对比两份策略快照：
-
-```sh
-go run ./cmd/switchyard compare --tenant TENANT \
-  --baseline-version VERSION_A --baseline-file PATH_A \
-  --candidate-version VERSION_B --candidate-file PATH_B \
-  --src SOURCE_IP --dst DESTINATION_IP
-```
-
-结果分别列出快照摘要、命中规则和求值结果；未知信息会保留为未知。它只比较指定流量，不能替代完整差异分析或实际安装验证。
 
 ## 开发文档
 
@@ -108,8 +97,10 @@ git diff
 
 `make check` 验证 Go 格式、静态检查与单元测试、登录界面的单元测试、类型检查和构建、API 生成物一致性，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
 
-`make api-generate` 从 [Protobuf 契约](api/switchyard/v1/inventory.proto) 生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。生成代码只是接口和传输绑定，不包含业务处理器、输入校验或授权实现；当前 OpenAPI 也没有安全方案及稳定错误合同。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
+`make api-generate` 从 [接入角色](api/switchyard/v1/inventory.proto)和[意图提交](api/switchyard/v1/release.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。意图提交处理器目前仅支持受限测试装配，生产认证、存储和安装仍未接通；当前 OpenAPI 尚无完整安全方案。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
 
-OpenAPI 后处理器从 Protobuf descriptor 核对必填标注，并为两个资源 ID 显式添加 `minLength: 1`；非空长度是后处理器中的本地规则，修改时须与 proto 的非空注释同步。后续服务处理器必须实际验证非空，协议标注和 OpenAPI 本身不会执行校验。
+受限 gRPC 提交入口在业务处理前拒绝重复或不合法的 wire 字段；grpc-go 当前将这类解码错误返回为 `Internal`，并不会调用提交服务。
+
+OpenAPI 后处理器从 Protobuf descriptor 核对必填标注，并补充资源 ID、意图提交前置条件等约束；协议标注和 OpenAPI 本身不会执行校验，处理器仍需实际验证。
 
 本次全新克隆的 [验证记录](verification/bootstrap-2026-11-22.json) 与 [适用范围](spec/environment/tooling-evidence.yaml) 已入库。

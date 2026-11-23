@@ -67,6 +67,9 @@ func main() {
 	if len(seen) != 2 {
 		fail(fmt.Errorf("inventory query must have both IDs"))
 	}
+	if err := augmentRelease(field(field(field(doc.Content[0], "components"), "schemas"), "switchyard.v1.SubmitIntentRequest")); err != nil {
+		fail(err)
+	}
 	var output bytes.Buffer
 	encoder := yaml.NewEncoder(&output)
 	encoder.SetIndent(4)
@@ -81,6 +84,51 @@ func main() {
 	}
 }
 
+// The generator does not express the precondition oneof. These constraints
+// describe the HTTP JSON representation; the handler enforces them and also
+// checks byte lengths and the uint64 upper bound, which OpenAPI cannot express
+// on a decimal string without an unwieldy regular expression.
+func augmentRelease(schema *yaml.Node) error {
+	if schema == nil || field(schema, "oneOf") != nil || field(schema, "additionalProperties") != nil {
+		return fmt.Errorf("unexpected release request schema")
+	}
+	properties := field(schema, "properties")
+	required := field(schema, "required")
+	if required == nil || required.Kind != yaml.SequenceNode {
+		return fmt.Errorf("missing release required fields")
+	}
+	requiredFields := map[string]bool{}
+	for _, item := range required.Content {
+		if requiredFields[item.Value] {
+			return fmt.Errorf("duplicate release required field")
+		}
+		requiredFields[item.Value] = true
+	}
+	for _, name := range []string{"tenantId", "resourceId", "requestId", "idempotencyKey", "intentJson"} {
+		item := field(properties, name)
+		if item == nil || !requiredFields[name] || field(item, "minLength") != nil || field(item, "type") == nil || field(item, "type").Value != "string" {
+			return fmt.Errorf("unexpected release field %s", name)
+		}
+		delete(requiredFields, name)
+		item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "minLength"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "1"})
+	}
+	if len(requiredFields) != 0 {
+		return fmt.Errorf("unexpected required release field")
+	}
+	create, revision := field(properties, "createIfAbsent"), field(properties, "expectedRevision")
+	if create == nil || revision == nil || field(create, "type") == nil || field(create, "type").Value != "boolean" || field(revision, "type") == nil || field(revision, "type").Value != "string" || field(create, "enum") != nil || field(revision, "pattern") != nil {
+		return fmt.Errorf("unexpected release precondition schema")
+	}
+	var fragment yaml.Node
+	if err := yaml.Unmarshal([]byte("oneOf:\n  - required: [createIfAbsent]\n  - required: [expectedRevision]\nadditionalProperties: false\n"), &fragment); err != nil {
+		return err
+	}
+	schema.Content = append(schema.Content, fragment.Content[0].Content...)
+	create.Content = append(create.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "enum"}, &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"}}})
+	revision.Content = append(revision.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "pattern"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "^[1-9][0-9]*$"})
+	return nil
+}
+
 func validateDescriptor(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -91,7 +139,31 @@ func validateDescriptor(path string) error {
 		return err
 	}
 	seen := map[string]bool{}
+	releaseSeen := false
 	for _, file := range set.File {
+		if file.GetName() == "switchyard/v1/release.proto" {
+			for _, message := range file.MessageType {
+				if message.GetName() != "SubmitIntentRequest" {
+					continue
+				}
+				if len(message.OneofDecl) != 1 || message.OneofDecl[0].GetName() != "precondition" {
+					return fmt.Errorf("unexpected release precondition")
+				}
+				fields := map[string]descriptorpb.FieldDescriptorProto_Type{"create_if_absent": descriptorpb.FieldDescriptorProto_TYPE_BOOL, "expected_revision": descriptorpb.FieldDescriptorProto_TYPE_UINT64}
+				for _, f := range message.Field {
+					if kind, ok := fields[f.GetName()]; ok {
+						if f.Type == nil || f.GetType() != kind || f.OneofIndex == nil || f.GetOneofIndex() != 0 {
+							return fmt.Errorf("unexpected release precondition field")
+						}
+						delete(fields, f.GetName())
+					}
+				}
+				if len(fields) != 0 {
+					return fmt.Errorf("missing release precondition")
+				}
+				releaseSeen = true
+			}
+		}
 		if file.GetName() != "switchyard/v1/inventory.proto" {
 			continue
 		}
@@ -111,7 +183,7 @@ func validateDescriptor(path string) error {
 			}
 		}
 	}
-	if len(seen) != 2 {
+	if len(seen) != 2 || !releaseSeen {
 		return fmt.Errorf("missing required request fields")
 	}
 	return nil

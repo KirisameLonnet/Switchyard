@@ -46,11 +46,11 @@ PATH="$tmp/bin:$PATH" "$tmp/protoc/bin/protoc" \
   --go-http_out=paths=source_relative:"$tmp/out" \
   --openapi_out=fq_schema_naming=true,default_response=false,enum_type=string:"$tmp/out" \
   --descriptor_set_out="$tmp/out/descriptor.pb" --include_imports \
-  api/switchyard/v1/inventory.proto
+  api/switchyard/v1/inventory.proto api/switchyard/v1/release.proto
 # Gnostic currently omits REQUIRED field behavior on query parameters.
 go run ./api/tools/openapi "$tmp/out/openapi.yaml" "$tmp/out/descriptor.pb"
 
-for file in switchyard/v1/inventory.pb.go switchyard/v1/inventory_grpc.pb.go switchyard/v1/inventory_http.pb.go openapi.yaml; do
+for file in switchyard/v1/inventory.pb.go switchyard/v1/inventory_grpc.pb.go switchyard/v1/inventory_http.pb.go switchyard/v1/release.pb.go switchyard/v1/release_grpc.pb.go switchyard/v1/release_http.pb.go openapi.yaml; do
   if [ "$mode" = --check ]; then
     if ! cmp -s "$tmp/out/$file" "api/$file"; then
       echo "generated API differs: api/$file" >&2
