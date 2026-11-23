@@ -3516,14 +3516,14 @@ tasks:
       epoch: 2
   - id: icsm-419
     title: 实现受限 OIDC 登录身份令牌校验
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 使用成熟 OIDC 库对登录回调 ID token 验证固定 issuer、client audience、签名算法、有效期和调用方 nonce，输出不可混淆的 issuer/sub；不作为 API access token、不建立浏览器会话或声称生产身份接线。
     source:
       - icsm-109
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-oidc@finicky-vampirebat#finicky-vampirebat
@@ -3531,5 +3531,5 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T04:49:41.539Z
-      until: 2026-11-23T16:49:41.539Z
-      epoch: 1
+      until: 2026-11-23T16:54:17.441Z
+      epoch: 2
