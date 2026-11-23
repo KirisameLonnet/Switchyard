@@ -31,7 +31,8 @@ func (s *unknownFixtureStore) CommitIntent(ctx context.Context, r controller.Ato
 
 func isolatedEtcdRelease(t *testing.T, auth *Authenticator, actor, cookie string) func() {
 	t.Helper()
-	f, err := etcd.NewIsolated524()
+	evaluator, snapshotPolicy := isolatedPolicy(t, actor)
+	f, err := etcd.NewIsolated524(snapshotPolicy)
 	if err != nil {
 		t.Fatalf("isolated etcd fixture unavailable: %v", err)
 	}
@@ -73,5 +74,5 @@ func isolatedEtcdRelease(t *testing.T, auth *Authenticator, actor, cookie string
 			}
 		}
 	}
-	return isolatedReleaseUsing(t, auth, actor, cookie, s, &f.Grant, s.unknown.Store, count, snapshot, beforeConcurrent)
+	return isolatedReleaseUsing(t, auth, actor, cookie, s, isolatedGrant{evaluator: evaluator, base: f.Grant, expected: snapshotPolicy}, s.unknown.Store, count, snapshot, beforeConcurrent)
 }

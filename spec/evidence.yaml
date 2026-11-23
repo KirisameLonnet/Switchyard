@@ -13,10 +13,11 @@ evidence:
     strength: weak
     activity: verification
     context: 2026-11-23 一次性隔离容器；Ory Kratos OSS 26.2.0、PostgreSQL 17.7 和 etcd 3.6.17，网络无外连，etcd 使用独立临时数据目录和 Unix socket。
-    method: 执行 internal/integration/orykratos/test_icsm524_isolated.sh，验证真实本地会话、浏览器写请求跨站防护、提交接口及 etcd 事务；对同一 current 修订的两个写事务设置测试屏障，检查一次成功与一次冲突，以及真实提交内容、身份、幂等、工作项和审计记录关联；对拒绝、重放和提交前注入的未知结果核对专用前缀未发生意外写入。
+    method: 执行 internal/integration/orykratos/test_icsm524_isolated.sh，验证真实本地会话、浏览器写请求跨站防护、提交接口及 etcd 事务；使用 OPA 对测试授权快照进行提交权限求值，其摘要和策略摘要绑定隔离 etcd 的活动栅栏。对同一 current 修订的两个写事务设置测试屏障，检查一次成功与一次冲突，以及真实提交内容、身份、幂等、工作项和审计记录关联；对拒绝、重放和提交前注入的未知结果核对专用前缀未发生意外写入。
     limitations:
       - 授权和恢复 epoch 为测试夹具；跨站防护只在隔离链路中接线，未验证生产 OPA、生产路由防护或跨服务撤销与提交的原子性。
       - 注入的未知结果发生在提交前，不代表已验证真实提交后响应丢失；未验证独立不可回退权威、恢复及真实节点安装。
+      - 跨租户请求由测试授权器固定租户检查拒绝；未测试授权通过后真实栅栏变更与重放读取或提交的交错，也未测试栅栏恢复后的重新授权。
     provenance:
       producedBy: switchyard-dev
       at: 2026-11-23

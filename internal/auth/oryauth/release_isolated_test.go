@@ -1,7 +1,7 @@
 package oryauth
 
 // This file only joins the isolated Kratos login test to the real ReleaseService
-// transport and controller with explicitly synthetic authorization. Storage
+// transport and controller with synthetic authorization data and real OPA. Storage
 // is either an in-memory fake or, with an opt-in test tag, a fresh isolated
 // etcd. Neither mode constructs a product service or recovery trust root.
 import (
@@ -19,6 +19,7 @@ import (
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"google.golang.org/protobuf/encoding/protojson"
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/auth/commitpolicy"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 	"switchyard/internal/service/browserwrite"
@@ -26,22 +27,78 @@ import (
 )
 
 type isolatedGrant struct {
-	actor string
-	base  *controller.CommitAuthorization
+	evaluator *commitpolicy.Evaluator
+	base      controller.CommitAuthorization
+	expected  domain.AuthSnapshot
 }
 
-func (g isolatedGrant) AuthorizeCommit(_ context.Context, actor, tenant, resource string) (controller.CommitAuthorization, error) {
-	if actor != g.actor || tenant != "tenant-a" || resource != "resource-a" {
+func isolatedPolicy(t *testing.T, actor string) (*commitpolicy.Evaluator, domain.AuthSnapshot) {
+	t.Helper()
+	snapshot := commitpolicy.Snapshot{Schema: commitpolicy.SnapshotSchema, Tenant: "tenant-a", Version: "fixture", Complete: true, Grants: []commitpolicy.Grant{{Actor: actor, Resource: "resource-a", Operation: commitpolicy.OperationCommitIntent}}}
+	digest, err := commitpolicy.SnapshotDigest(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evaluator, err := commitpolicy.New(context.Background(), snapshot, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evaluator, domain.AuthSnapshot{PGRevision: 1, StateDigest: digest, PolicyVersion: snapshot.Version, PolicyDigest: commitpolicy.PolicyDigest()}
+}
+
+func (g isolatedGrant) AuthorizeCommit(ctx context.Context, actor, tenant, resource string) (controller.CommitAuthorization, error) {
+	// This fixture has exactly one known tenant; it is not a tenant directory.
+	if tenant != "tenant-a" {
 		return controller.CommitAuthorization{}, controller.ErrForbidden
 	}
-	if g.base != nil {
-		grant := *g.base
-		f := grant.Fence.Fence
-		grant.Decision = domain.AuthDecisionEvidence{TenantID: tenant, ActorID: actor, ResourceID: resource, Operation: controller.CommitIntentOperation, AuthorityEpoch: f.AuthorityEpoch, Generation: f.Generation, Snapshot: f.Snapshot, Verified: true, Allowed: true}
-		return grant, nil
+	grant := g.base
+	f := grant.Fence.Fence
+	if f.Snapshot != g.expected {
+		return controller.CommitAuthorization{}, controller.ErrAuthorizationUnknown
 	}
-	snap := domain.AuthSnapshot{PGRevision: 1, StateDigest: strings.Repeat("a", 64), PolicyVersion: "fixture", PolicyDigest: strings.Repeat("b", 64)}
-	return controller.CommitAuthorization{Fence: domain.ObservedAuthFence{Fence: domain.AuthFence{TenantID: tenant, AuthorityEpoch: "fixture-epoch", Generation: 1, Phase: domain.AuthFenceActive, Snapshot: snap}, Revision: 1}, Epoch: domain.TrustedAuthEpoch{TenantID: tenant, Epoch: "fixture-epoch", Revision: 1}, Decision: domain.AuthDecisionEvidence{TenantID: tenant, ActorID: actor, ResourceID: resource, Operation: controller.CommitIntentOperation, AuthorityEpoch: "fixture-epoch", Generation: 1, Snapshot: snap, Verified: true, Allowed: true}}, nil
+	switch g.evaluator.Evaluate(ctx, commitpolicy.Request{Tenant: tenant, Actor: actor, Resource: resource, Operation: controller.CommitIntentOperation, SnapshotVersion: f.Snapshot.PolicyVersion, SnapshotDigest: f.Snapshot.StateDigest, PolicyDigest: f.Snapshot.PolicyDigest}) {
+	case commitpolicy.Deny:
+		return controller.CommitAuthorization{}, controller.ErrForbidden
+	case commitpolicy.Allow:
+	default:
+		return controller.CommitAuthorization{}, controller.ErrAuthorizationUnknown
+	}
+	// Verified is solely an assertion by this isolated fixture; OPA does not
+	// establish snapshot provenance, epoch independence, or production trust.
+	grant.Decision = domain.AuthDecisionEvidence{TenantID: tenant, ActorID: actor, ResourceID: resource, Operation: controller.CommitIntentOperation, AuthorityEpoch: f.AuthorityEpoch, Generation: f.Generation, Snapshot: f.Snapshot, Verified: true, Allowed: true}
+	return grant, nil
+}
+
+func TestIsolatedGrantBindsPolicyAndSnapshot(t *testing.T) {
+	evaluator, snap := isolatedPolicy(t, "actor-a")
+	base := controller.CommitAuthorization{Fence: domain.ObservedAuthFence{Fence: domain.AuthFence{TenantID: "tenant-a", AuthorityEpoch: "fixture-epoch", Generation: 1, Phase: domain.AuthFenceActive, Snapshot: snap}, Revision: 1}, Epoch: domain.TrustedAuthEpoch{TenantID: "tenant-a", Epoch: "fixture-epoch", Revision: 1}}
+	grant := isolatedGrant{evaluator: evaluator, base: base, expected: snap}
+	if _, err := grant.AuthorizeCommit(context.Background(), "actor-a", "tenant-a", "resource-a"); err != nil {
+		t.Fatalf("exact fixture grant: %v", err)
+	}
+	for _, scope := range [][3]string{{"other", "tenant-a", "resource-a"}, {"actor-a", "tenant-b", "resource-a"}, {"actor-a", "tenant-a", "other"}} {
+		if _, err := grant.AuthorizeCommit(context.Background(), scope[0], scope[1], scope[2]); err != controller.ErrForbidden {
+			t.Fatalf("unexpected denial for %v: %v", scope, err)
+		}
+	}
+	mutations := []func(*domain.AuthSnapshot){
+		func(s *domain.AuthSnapshot) { s.PGRevision++ },
+		func(s *domain.AuthSnapshot) { s.StateDigest = strings.Repeat("a", 64) },
+		func(s *domain.AuthSnapshot) { s.PolicyVersion = "other" },
+		func(s *domain.AuthSnapshot) { s.PolicyDigest = strings.Repeat("b", 64) },
+	}
+	for _, mutate := range mutations {
+		changed := grant
+		mutate(&changed.base.Fence.Fence.Snapshot)
+		if _, err := changed.AuthorizeCommit(context.Background(), "actor-a", "tenant-a", "resource-a"); err != controller.ErrAuthorizationUnknown {
+			t.Fatalf("changed snapshot accepted: %v", err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := grant.AuthorizeCommit(ctx, "actor-a", "tenant-a", "resource-a"); err != controller.ErrAuthorizationUnknown {
+		t.Fatalf("cancelled authorization accepted: %v", err)
+	}
 }
 
 type isolatedEntry struct {
@@ -98,16 +155,18 @@ func (s *isolatedStore) CommitIntent(_ context.Context, r controller.AtomicCommi
 func isolatedRelease(t *testing.T, auth *Authenticator, actor, cookie string) func() {
 	t.Helper()
 	store := &isolatedStore{entries: make(map[string]isolatedEntry)}
-	return isolatedReleaseUsing(t, auth, actor, cookie, store, nil, func(v bool) { store.mu.Lock(); store.unknown = v; store.mu.Unlock() }, func() uint64 { store.mu.Lock(); defer store.mu.Unlock(); return store.current }, func() [32]byte {
+	evaluator, snap := isolatedPolicy(t, actor)
+	base := controller.CommitAuthorization{Fence: domain.ObservedAuthFence{Fence: domain.AuthFence{TenantID: "tenant-a", AuthorityEpoch: "fixture-epoch", Generation: 1, Phase: domain.AuthFenceActive, Snapshot: snap}, Revision: 1}, Epoch: domain.TrustedAuthEpoch{TenantID: "tenant-a", Epoch: "fixture-epoch", Revision: 1}}
+	return isolatedReleaseUsing(t, auth, actor, cookie, store, isolatedGrant{evaluator: evaluator, base: base, expected: snap}, func(v bool) { store.mu.Lock(); store.unknown = v; store.mu.Unlock() }, func() uint64 { store.mu.Lock(); defer store.mu.Unlock(); return store.current }, func() [32]byte {
 		store.mu.Lock()
 		defer store.mu.Unlock()
 		return sha256.Sum256([]byte(fmt.Sprintf("%d:%d", store.current, len(store.entries))))
 	}, func() func(string, string, []byte) { return func(string, string, []byte) {} })
 }
 
-func isolatedReleaseUsing(t *testing.T, auth *Authenticator, actor, cookie string, store controller.CommitStore, grant *controller.CommitAuthorization, setUnknown func(bool), countWrites func() uint64, snapshot func() [32]byte, beforeConcurrent func() func(string, string, []byte)) func() {
+func isolatedReleaseUsing(t *testing.T, auth *Authenticator, actor, cookie string, store controller.CommitStore, grant controller.Authorizer, setUnknown func(bool), countWrites func() uint64, snapshot func() [32]byte, beforeConcurrent func() func(string, string, []byte)) func() {
 	t.Helper()
-	commit, err := controller.NewCommitService(store, isolatedGrant{actor: actor, base: grant})
+	commit, err := controller.NewCommitService(store, grant)
 	if err != nil {
 		t.Fatal(err)
 	}

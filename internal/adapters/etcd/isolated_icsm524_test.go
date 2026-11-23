@@ -7,6 +7,7 @@ import (
 	"errors"
 	"go.etcd.io/etcd/api/v3/etcdserverpb"
 	"google.golang.org/grpc"
+	"switchyard/internal/domain"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ import (
 
 func TestIsolated524RejectsUnmarkedEnvironment(t *testing.T) {
 	t.Setenv("SWITCHYARD_ORY_ISOLATED", "")
-	if fixture, err := NewIsolated524(); err == nil || fixture != nil {
+	if fixture, err := NewIsolated524(domain.AuthSnapshot{}); err == nil || fixture != nil {
 		if fixture != nil {
 			fixture.Close()
 		}

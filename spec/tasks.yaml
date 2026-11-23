@@ -5230,7 +5230,7 @@ tasks:
       - icsm-393
   - id: icsm-537
     title: 实现提交操作的离线精确授权策略并验证栅栏绑定
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 复用 OPA 对经认证主体和精确租户、资源及提交操作执行受限策略求值；隔离联测绑定快照与事务栅栏，生产权威来源和恢复能力未建立前不得开放生产写入。
@@ -5239,7 +5239,7 @@ tasks:
       - icsm-109
       - icsm-113
       - icsm-393
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -5247,11 +5247,11 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T09:48:00.032Z
-      until: 2026-11-23T21:48:00.032Z
-      epoch: 1
+      until: 2026-11-23T21:51:12.151Z
+      epoch: 2
   - id: icsm-539
     title: Reflect on evidence icsm-530 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-530
     priority: high
@@ -5277,6 +5277,9 @@ tasks:
         - reflection:icsm-530:record
     resultSubject: icsm-530
     originKey: reflection:icsm-530:record~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-541
     title: Survey mature/COTS alternatives before building 实现提交操作的离线精确授权策略并验证栅栏绑定
     status: ready
@@ -5301,7 +5304,7 @@ tasks:
     originKey: reuse:task:icsm-537:survey
   - id: icsm-542
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -5327,3 +5330,6 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~11
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

@@ -4,7 +4,7 @@ package etcd
 
 // This opt-in fixture is not a production constructor. It starts a new,
 // hash-pinned etcd in a verified disposable loopback-only container; it never
-// accepts a client, endpoint, existing authority, or authorization input.
+// accepts a client, endpoint, or existing authority. Its snapshot is synthetic.
 import (
 	"bytes"
 	"context"
@@ -320,7 +320,7 @@ func (f *Isolated524) Close() {
 	}
 }
 
-func NewIsolated524() (_ *Isolated524, resultErr error) {
+func NewIsolated524(snap domain.AuthSnapshot) (_ *Isolated524, resultErr error) {
 	bad := errors.New("isolated 524 fixture unavailable")
 	if os.Getenv("SWITCHYARD_ORY_ISOLATED") != "1" || os.Geteuid() != 1000 {
 		return nil, bad
@@ -422,7 +422,6 @@ func NewIsolated524() (_ *Isolated524, resultErr error) {
 		}
 	}
 	root := "/icsm-524-fresh"
-	snap := domain.AuthSnapshot{PGRevision: 1, StateDigest: strings.Repeat("a", 64), PolicyVersion: "fixture", PolicyDigest: strings.Repeat("b", 64)}
 	fence := domain.AuthFence{TenantID: "tenant-a", AuthorityEpoch: "fixture-epoch", Generation: 1, Phase: domain.AuthFenceActive, Snapshot: snap}
 	keys := keysFor(root, controller.AtomicCommit{TenantID: "tenant-a"}, 0, "unused")
 	encoded, e := json.Marshal(fence)
