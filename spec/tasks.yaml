@@ -5690,7 +5690,7 @@ tasks:
       epoch: 1
   - id: icsm-564
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -5716,9 +5716,12 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~14
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-565
     title: Reflect on evidence icsm-530 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-530
     priority: high
@@ -5744,9 +5747,12 @@ tasks:
         - reflection:icsm-530:record
     resultSubject: icsm-530
     originKey: reflection:icsm-530:record~5
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-566
     title: Reflect on evidence icsm-552 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-552
     priority: high
@@ -5772,9 +5778,12 @@ tasks:
         - reflection:icsm-552:record
     resultSubject: icsm-552
     originKey: reflection:icsm-552:record~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-567
     title: Reflect on evidence icsm-553 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-553
     priority: high
@@ -5800,3 +5809,6 @@ tasks:
         - reflection:icsm-553:record
     resultSubject: icsm-553
     originKey: reflection:icsm-553:record~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
