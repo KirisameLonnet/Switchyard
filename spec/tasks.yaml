@@ -3093,7 +3093,7 @@ tasks:
       epoch: 2
   - id: icsm-381
     title: 将地址对象组解析到租户策略
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 把规则引用的租户地址组及直接前缀解析为可供求值的策略，保留规则身份、顺序和每条来源；限制累计工作量并覆盖错误和不可变性。
@@ -3101,7 +3101,7 @@ tasks:
       - icsm-69
       - icsm-75
       - icsm-81
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-binding@finicky-vampirebat#finicky-vampirebat
@@ -3109,8 +3109,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:09:06.760Z
-      until: 2026-11-23T15:09:06.760Z
-      epoch: 1
+      until: 2026-11-23T15:14:16.183Z
+      epoch: 2
   - id: icsm-383
     title: 限制快照种类校验的额外内存开销
     status: done

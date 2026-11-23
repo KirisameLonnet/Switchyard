@@ -28,6 +28,20 @@ const (
 // the result with its rule and field; this function does not construct policy
 // rules or establish that the addresses are reachable.
 func ExpandAddressGroups(tenantID string, library []domain.AddressGroup, refs []domain.AddressGroupRef) ([]domain.ResolvedAddress, error) {
+	return expandAddressGroups(tenantID, library, refs, nil)
+}
+
+// A shared budget also accounts for repeatedly scanning the library and
+// references when multiple fields are resolved as part of one policy.
+func expandAddressGroups(tenantID string, library []domain.AddressGroup, refs []domain.AddressGroupRef, budget *int) ([]domain.ResolvedAddress, error) {
+	if budget != nil {
+		if err := chargeAddressWork(budget, len(library)); err != nil {
+			return nil, err
+		}
+		if err := chargeAddressWork(budget, len(refs)); err != nil {
+			return nil, err
+		}
+	}
 	if strings.TrimSpace(tenantID) == "" {
 		return nil, fmt.Errorf("tenant ID is required")
 	}
@@ -58,14 +72,23 @@ func ExpandAddressGroups(tenantID string, library []domain.AddressGroup, refs []
 	resolved := make(map[netip.Prefix][]domain.AddressGroupSource)
 	visiting := make(map[domain.AddressGroupRef]bool)
 	work := 0
+	consume := func() error {
+		work++
+		if work > MaxAddressGroupWork {
+			return fmt.Errorf("address group expansion exceeds maximum work %d", MaxAddressGroupWork)
+		}
+		if budget != nil {
+			return chargeAddressWork(budget, 1)
+		}
+		return nil
+	}
 	var visit func(domain.AddressGroupRef, []domain.AddressGroupStep) error
 	visit = func(ref domain.AddressGroupRef, path []domain.AddressGroupStep) error {
 		if len(path) >= MaxAddressGroupDepth {
 			return fmt.Errorf("address group expansion exceeds maximum depth %d", MaxAddressGroupDepth)
 		}
-		work++
-		if work > MaxAddressGroupWork {
-			return fmt.Errorf("address group expansion exceeds maximum work %d", MaxAddressGroupWork)
+		if err := consume(); err != nil {
+			return err
 		}
 		if ref.TenantID != tenantID {
 			return fmt.Errorf("address group %q refers to a different tenant", ref.GroupID)
@@ -87,9 +110,8 @@ func ExpandAddressGroups(tenantID string, library []domain.AddressGroup, refs []
 		defer delete(visiting, ref)
 		memberIDs := make(map[string]bool, min(len(group.Members), MaxAddressGroupWork-work))
 		for _, member := range group.Members {
-			work++
-			if work > MaxAddressGroupWork {
-				return fmt.Errorf("address group expansion exceeds maximum work %d", MaxAddressGroupWork)
+			if err := consume(); err != nil {
+				return err
 			}
 			if strings.TrimSpace(member.ID) == "" || memberIDs[member.ID] {
 				return fmt.Errorf("address group %q requires unique nonempty member IDs", group.ID)
