@@ -2831,7 +2831,7 @@ tasks:
     originKey: qaw:icsm-261:accept
   - id: icsm-360
     title: Complete the six-part quality scenario for icsm-262
-    status: submitted
+    status: done
     source:
       - icsm-262
     question: Complete the six-part quality scenario for icsm-262
@@ -2842,16 +2842,8 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-262:scenario
-    lifecycle: submitted
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-23T02:50:50.712Z
-      until: 2026-11-23T14:50:52.298Z
-      epoch: 2
   - id: icsm-362
     title: Accept icsm-262 as an evaluable quality scenario
     status: ready
