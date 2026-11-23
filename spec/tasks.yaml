@@ -2780,7 +2780,7 @@ tasks:
     readiness: ready
   - id: icsm-356
     title: Accept icsm-260 as an evaluable quality scenario
-    status: ready
+    status: submitted
     source:
       - icsm-260
     question: Accept icsm-260 as an evaluable quality scenario
@@ -2796,7 +2796,7 @@ tasks:
       kind: quality-scenario
     resultSubject: icsm-260
     originKey: qaw:icsm-260:accept
-    lifecycle: active
+    lifecycle: submitted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -2804,8 +2804,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T02:51:11.344Z
-      until: 2026-11-23T14:51:11.344Z
-      epoch: 1
+      until: 2026-11-23T14:51:12.970Z
+      epoch: 2
   - id: icsm-357
     title: Complete the six-part quality scenario for icsm-261
     status: done
