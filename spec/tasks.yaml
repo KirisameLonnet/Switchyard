@@ -3396,14 +3396,14 @@ tasks:
       epoch: 1
   - id: icsm-407
     title: 实现固定流量正回程转发轨迹
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 基于明确的租户、地址族、转发状态与已选下一跳追踪正回程，报告环、断路、歧义和未知；到达结果不代表 NAT、AllowedIPs、MTU、能力或真实网络已验证。
     source:
       - icsm-77
       - icsm-81
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-path@finicky-vampirebat#finicky-vampirebat
@@ -3411,5 +3411,5 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:38:28.982Z
-      until: 2026-11-23T15:38:28.982Z
-      epoch: 1
+      until: 2026-11-23T15:46:52.183Z
+      epoch: 2
