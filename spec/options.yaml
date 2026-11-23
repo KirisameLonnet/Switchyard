@@ -165,3 +165,13 @@ options:
     cost: 引入额外依赖并仍需实现转发快照与未知状态语义。
     related:
       - icsm-407
+  - id: icsm-410
+    title: etcd 官方 v3.6 Go 客户端
+    status: selected
+    description: 采用已选 etcd v3.6 官方 Go 客户端进行事务及线性一致读取；仅在隔离测试中验证，外部授权 epoch 的等效原子边界尚未建立。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/learning/api_guarantees/
+    expected: 复用共识存储的原子比较和事务，不自行实现 Raft。
+    cost: v3.6.17 客户端需要 Go 1.26，需更新项目最低版本并补生产级故障测试。
+    related:
+      - icsm-409

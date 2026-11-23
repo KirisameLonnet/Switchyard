@@ -3376,7 +3376,7 @@ tasks:
       epoch: 2
   - id: icsm-405
     title: 实现接入角色查询处理器与隔离边界
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 实现读取处理器并注入认证、授权与租户限定只读存储接口，检查返回身份和管理状态；以 HTTP/gRPC 合同测试验证失败关闭，不宣称真实 OIDC、OPA 或 etcd 已接线。
@@ -3384,7 +3384,7 @@ tasks:
       - icsm-109
       - icsm-113
       - icsm-68
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-inventory-api@finicky-vampirebat#finicky-vampirebat
@@ -3392,8 +3392,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:37:03.624Z
-      until: 2026-11-23T15:37:03.624Z
-      epoch: 1
+      until: 2026-11-23T15:48:30.808Z
+      epoch: 2
   - id: icsm-407
     title: 实现固定流量正回程转发轨迹
     status: done
@@ -3413,3 +3413,23 @@ tasks:
       since: 2026-11-23T03:38:28.982Z
       until: 2026-11-23T15:46:52.183Z
       epoch: 2
+  - id: icsm-409
+    title: 实现隔离环境 etcd 意图提交事务适配与验证
+    status: ready
+    priority: high
+    intent: build
+    description: 基于官方 etcd 客户端实现意图版本、幂等结果、工作与审计的原子提交，比较结构化授权栅栏；只在新建隔离测试集群验证，不假称外部不可回退授权根或生产接线已完成。
+    source:
+      - icsm-108
+      - icsm-393
+      - icsm-89
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-etcd@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:51:22.706Z
+      until: 2026-11-23T15:51:22.706Z
+      epoch: 1
