@@ -110,3 +110,13 @@ options:
     cost: 需要独立读取授权、事务一致性校验和隔离环境测试
     related:
       - icsm-562
+  - id: icsm-594
+    title: 复用 Protobuf Kratos 与 etcd 一致读取当前意图
+    status: selected
+    description: 复用现有 Protobuf、Kratos 和 etcd Go 库读取并验证已提交意图，以事务比较授权栅栏和版本记录。
+    kind: cots
+    catalog: https://pkg.go.dev/go.etcd.io/etcd/client/v3
+    expected: 为安全编辑与版本对照提供明确授权的当前基线
+    cost: 需要独立读取权限、不可回退权威以及失败关闭的一致性检查
+    related:
+      - icsm-593

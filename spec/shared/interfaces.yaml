@@ -31,8 +31,14 @@ interfaces:
         output:
           snapshot: InventorySnapshot
   - id: icsm-139
-    description: 候选提交、安装与回滚合同；返回权威版本及逐目标操作。工作记录查询按经认证主体、租户和资源独立授权，在同一活动授权栅栏下读取可验证记录；未实现的节点安装状态不得推测。
+    description: 候选提交、安装与回滚合同；返回权威版本及逐目标操作。当前意图和工作记录查询按经认证主体、租户和资源独立授权，在同一活动授权栅栏下读取并核验记录；缺损或来源不明时返回未知。未实现的节点安装状态不得推测。
     methods:
+      - name: GetCurrentIntent
+        input:
+          tenant: TenantId
+          resource: ResourceId
+        output:
+          intent: IntentSnapshot
       - name: Commit
         input:
           candidate: CandidateRef
