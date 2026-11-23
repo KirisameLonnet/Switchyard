@@ -2,9 +2,9 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值等初步 Go 实现、只读接入角色查询的 Protobuf 契约，以及开发规范、ICSM 工作流与项目工具配置。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
+当前仓库包含策略求值等初步 Go 实现、只读接入角色查询的 Protobuf 契约，以及本地登录界面初版。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
 
-登录将以无需外部身份服务的本地账户为默认方式；本地账户尚未实现，已有 OIDC 实验代码未接入默认登录。Cloudflare 不属于系统运行的必需依赖。
+登录以无需外部身份服务的本地账户为默认方向；[登录界面初版](web/README.md)和 Ory 会话适配器尚未接入生产认证。Cloudflare 不属于系统运行的必需依赖。
 
 ## 本地意图分析
 
@@ -53,7 +53,7 @@ go run ./cmd/switchyard evaluate --tenant TENANT --version VERSION --file PATH \
 
 [ICSM](https://github.com/linull24/icsm) 是私有上游，当前固定为 `0.2.0` / `f790000e97e8403abc29fc02b6bae68bcc40c0c5`。`tools/icsm` 为 Git 子模块，技能安装在 [.agents/skills/icsm](.agents/skills/icsm/SKILL.md)，来源见 [工具锁文件](tools/icsm.lock.json)。没有安装全局技能或全局 MCP。
 
-开发环境需要 Go 1.26 或更新版本、Git、Node.js ≥20、npm、make，以及读取该私有上游的 GitHub 身份；当前工具验证环境为 Node 24。克隆本仓库后执行：
+开发环境需要 Go 1.26 或更新版本、Git、Node.js 24、npm 12、make，以及读取该私有上游的 GitHub 身份。克隆本仓库后执行：
 
 ```sh
 make bootstrap
@@ -63,7 +63,7 @@ make mcp-smoke
 ./tools/icsm-cli todo --no-claim --json
 ```
 
-`bootstrap` 只初始化锁定的子模块、安装其锁文件依赖并构建工具，不初始化或覆盖现有规范。不要在日常使用中重复运行 `icsm init --force`。
+`bootstrap` 初始化锁定的子模块、安装其锁文件依赖并构建工具，同时安装登录界面的锁定依赖；不初始化或覆盖现有规范。不要在日常使用中重复运行 `icsm init --force`。
 
 [.mcp.json](.mcp.json) 提供项目内 MCP；[.codex/config.toml](.codex/config.toml) 提供 Codex 项目配置。客户端从本项目打开并加载项目配置后生效；新安装的技能在下一次加载项目技能时可用。MCP 默认只读，已授权写会话才向 MCP 进程传入 `ICSM_MCP_ALLOW_WRITE=1`。CLI 也是完整公开接口，不依赖 MCP 是否已被当前会话加载。
 
@@ -83,7 +83,7 @@ git diff
 
 本地仓库独立于网络运维笔记。按项目负责人要求，远端仓库由其后续创建；本次不设置 origin、不推送、不配置服务器分支保护。连接远端后应启用 PR 审核与必需检查；当前只提供本地验证入口。
 
-`make check` 验证 Go 格式、静态检查与单元测试、API 生成物一致性，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
+`make check` 验证 Go 格式、静态检查与单元测试、登录界面的单元测试、类型检查和构建、API 生成物一致性，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
 
 `make api-generate` 从 [Protobuf 契约](api/switchyard/v1/inventory.proto) 生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。生成代码只是接口和传输绑定，不包含业务处理器、输入校验或授权实现；当前 OpenAPI 也没有安全方案及稳定错误合同。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
 

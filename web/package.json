@@ -1,0 +1,40 @@
+{
+  "name": "switchyard-web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "npm run check:history && umi build",
+    "test": "npm run check:history && node --test tests/*.test.cjs",
+    "typecheck": "npm run check:history && tsc --noEmit",
+    "test:browser": "npm run check:history && node tests/browser.cjs",
+    "patch:history": "node scripts/patch-history.cjs",
+    "check:history": "node scripts/patch-history.cjs --check"
+  },
+  "dependencies": {
+    "@ory/elements-react": "1.4.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "umi": "4.7.37"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.23",
+    "@types/react-dom": "18.3.7",
+    "playwright-core": "1.55.0",
+    "typescript": "5.8.3"
+  },
+  "overrides": {
+    "postcss@8": "8.5.33",
+    "@umijs/preset-umi": {
+      "path-to-regexp": "1.9.0"
+    },
+    "@umijs/bundler-vite": {
+      "vite": "7.3.8"
+    },
+    "@umijs/history": {
+      "query-string": "10.0.0"
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

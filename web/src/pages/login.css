@@ -1,0 +1,28 @@
+html, body, #root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #f5f7fa;
+  color: #182230;
+  font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+}
+
+.login-page {
+  box-sizing: border-box;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.login-page > * {
+  max-width: 100%;
+}
+
+/* Hide only the default login header description, not identified messages. */
+.login-page header > div > p:not([data-testid]) {
+  display: none;
+}
