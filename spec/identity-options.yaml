@@ -50,3 +50,13 @@ options:
     cost: 必须安全处理 Cookie、TLS、请求超时、响应歧义及权限撤销竞态；需真实隔离服务验证。
     related:
       - icsm-478
+  - id: icsm-499
+    title: Ory Elements React 表单组件
+    status: selected
+    description: 评估 Ory 官方 React 登录组件，按现有 React/TypeScript 与 Umi 方向本地打包，以实际隔离浏览器流验证版本兼容和无外网。
+    kind: cots
+    catalog: https://github.com/ory/elements
+    expected: 复用成熟的身份表单渲染和浏览器流程组件。
+    cost: 具体版本需与 Ory Kratos v26.2.0 实测兼容；需排除默认外链、遥测、CDN 与未授权注册。
+    related:
+      - icsm-498

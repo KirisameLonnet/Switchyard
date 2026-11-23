@@ -4779,7 +4779,7 @@ tasks:
       epoch: 1
   - id: icsm-508
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -4805,3 +4805,67 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~6
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-509
+    title: 提供受限的意图提交 API
+    status: ready
+    intent: build
+    description: 复用 Protobuf、Kratos 及现有 CommitService，提供测试装配的意图提交接口；可信身份从注入的认证上下文取得，权限、原子提交与结果未知保持原有边界，不启用生产存储或网络安装。
+    source:
+      - icsm-113
+      - icsm-108
+      - icsm-109
+      - icsm-393
+      - icsm-75
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-submit@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T07:42:22.635Z
+      until: 2026-11-23T19:42:22.635Z
+      epoch: 1
+  - id: icsm-512
+    title: 开发完成后用 GNS3 和 QEMU 复原拓扑并端到端测试
+    status: blocked
+    intent: verify
+    description: 按用户要求，在系统开发完成后用隔离的 GNS3 与 QEMU 虚拟网络复原目标拓扑，部署完整产品和目标平台节点，执行流量、租户隔离、策略变更、故障及恢复验证并记录环境和原始结果。当前产品尚未完成，不得将单元测试或模拟截图当作该任务通过。
+    source:
+      - icsm-511
+      - icsm-132
+      - icsm-136
+  - id: icsm-513
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~7
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

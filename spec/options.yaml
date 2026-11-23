@@ -355,16 +355,6 @@ options:
     cost: 新增 Go 依赖；不会提供真实回执认证、节点 fencing 或跨进程原子持久化。
     related:
       - icsm-494
-  - id: icsm-499
-    title: Ory Elements React 表单组件
-    status: selected
-    description: 评估 Ory 官方 React 登录组件，按现有 React/TypeScript 与 Umi 方向本地打包，以实际隔离浏览器流验证版本兼容和无外网。
-    kind: cots
-    catalog: https://github.com/ory/elements
-    expected: 复用成熟的身份表单渲染和浏览器流程组件。
-    cost: 具体版本需与 Ory Kratos v26.2.0 实测兼容；需排除默认外链、遥测、CDN 与未授权注册。
-    related:
-      - icsm-498
   - id: icsm-502
     title: etcd 事务与多键条件比较
     status: selected
@@ -395,3 +385,13 @@ options:
     cost: 需要输入字节序与架构约束；不提供完整性、信任、实时内核状态或任何配置能力证明。
     related:
       - icsm-506
+  - id: icsm-510
+    title: Protobuf 与 Kratos 意图提交传输
+    status: selected
+    description: 复用已有 Protobuf、Kratos 生成 HTTP/gRPC 接口和现有控制面提交服务，保持可信认证与租户授权边界。
+    kind: cots
+    catalog: https://go-kratos.dev/docs/component/transport/http/
+    expected: 提供可测试的结构化提交接口和稳定错误，不触发安装。
+    cost: 必须在解码前限制输入并验证未知字段、认证、授权、并发和结果未知；生产接线仍依赖恢复安全。
+    related:
+      - icsm-509
