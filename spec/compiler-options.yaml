@@ -1,0 +1,12 @@
+apiVersion: icsm/v1
+options:
+  - id: icsm-575
+    title: 复用 Go 标准库规范化规则匹配集合
+    status: selected
+    description: 复用现有意图解析器与 Go 标准库排序和网络前缀类型，比较已验证匹配条件以识别等价遮蔽。
+    kind: cots
+    catalog: https://pkg.go.dev/net/netip
+    expected: 以保守精确匹配为分析结果补充规则遮蔽诊断
+    cost: 仅覆盖可证明完全相同的条件，不推断复杂包含关系
+    related:
+      - icsm-573

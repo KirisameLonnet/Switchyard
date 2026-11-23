@@ -5814,7 +5814,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-569
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -5840,9 +5840,12 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~15
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-570
     title: Reflect on evidence icsm-530 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-530
     priority: high
@@ -5868,9 +5871,12 @@ tasks:
         - reflection:icsm-530:record
     resultSubject: icsm-530
     originKey: reflection:icsm-530:record~6
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-571
     title: Reflect on evidence icsm-552 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-552
     priority: high
@@ -5896,9 +5902,12 @@ tasks:
         - reflection:icsm-552:record
     resultSubject: icsm-552
     originKey: reflection:icsm-552:record~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-572
     title: Reflect on evidence icsm-553 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-553
     priority: high
@@ -5924,3 +5933,72 @@ tasks:
         - reflection:icsm-553:record
     resultSubject: icsm-553
     originKey: reflection:icsm-553:record~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-573
+    title: 识别相同匹配条件下的规则遮蔽
+    status: ready
+    priority: high
+    intent: build
+    description: 扩展现有意图分析，保守识别前序规则与后续规则匹配条件完全一致导致的首次匹配遮蔽；限定工作量和结果规模，不推断复杂包含关系或安装安全。
+    source:
+      - icsm-69
+      - icsm-75
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T10:21:17.688Z
+      until: 2026-11-23T22:21:17.688Z
+      epoch: 1
+  - id: icsm-574
+    title: 只读采集本地 Linux RPDB 规则转储
+    status: ready
+    priority: high
+    intent: build
+    description: 复用 netlink 从调用线程所在网络命名空间只读采集有限规则转储，经严格边界校验后交由离线解码；不修改宿主网络，不将非原子观察当作可信完整快照。
+    source:
+      - icsm-90
+      - icsm-91
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T10:21:19.794Z
+      until: 2026-11-23T22:21:19.794Z
+      epoch: 1
+  - id: icsm-577
+    title: Reflect on evidence icsm-568 returned inconclusive
+    status: ready
+    source:
+      - icsm-568
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-568 recorded result inconclusive
+      expected: covering evidence for icsm-108, icsm-109, icsm-393 supports the expectation
+      delta: the result does not support icsm-108, icsm-109, icsm-393
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-568 returned inconclusive
+    subject: icsm-568
+    scope:
+      - icsm-568
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-568:record
+    resultSubject: icsm-568
+    originKey: reflection:icsm-568:record

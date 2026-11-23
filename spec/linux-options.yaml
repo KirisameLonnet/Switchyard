@@ -50,3 +50,13 @@ options:
     cost: 仅解析有限规则，不证明来源、完整性或实际内核行为
     related:
       - icsm-546
+  - id: icsm-576
+    title: 复用 netlink 执行只读 RPDB 转储
+    status: selected
+    description: 复用项目现有 Go netlink 与 Linux 原生规则协议，限制只读 dump 输入输出并复用离线解码器。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/mdlayher/netlink
+    expected: 在调用线程网络命名空间内获得有限的非原子规则观察
+    cost: 必须处理 dump 中断、未知属性、并发变化和严格隔离测试
+    related:
+      - icsm-574
