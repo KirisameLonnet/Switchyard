@@ -3327,14 +3327,14 @@ tasks:
       - icsm-398
   - id: icsm-400
     title: 实现授权变更故障关闭栅栏状态机
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 纯状态机校验准备、关闭、已应用、激活及故障恢复的不可变操作、代次与摘要；任何状态未知或冲突保持关闭，不实现跨库事务或外部信任根。
     source:
       - icsm-393
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-fence@finicky-vampirebat#finicky-vampirebat
@@ -3342,8 +3342,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:27:01.046Z
-      until: 2026-11-23T15:27:01.046Z
-      epoch: 1
+      until: 2026-11-23T15:33:20.182Z
+      epoch: 2
   - id: icsm-402
     title: 验证完整编译器跨进程确定性
     status: blocked
