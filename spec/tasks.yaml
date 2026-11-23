@@ -2368,6 +2368,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-108; narrowed to coverage
     originKey: vv:icsm-108:gap
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:06:38.054Z
+      until: 2026-11-24T02:38:27.263Z
+      epoch: 7
   - id: icsm-328
     title: Close coverage gap for icsm-109
     status: ready
@@ -2395,6 +2405,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-109; narrowed to coverage
     originKey: vv:icsm-109:gap
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:06:43.544Z
+      until: 2026-11-24T02:27:35.956Z
+      epoch: 5
   - id: icsm-329
     title: Close coverage gap for icsm-110
     status: withdrawn
@@ -2489,7 +2509,7 @@ tasks:
       epoch: 2
   - id: icsm-332
     title: Evaluate component dossiers for icsm-289
-    status: ready
+    status: done
     source:
       - icsm-289
     question: Evaluate component dossiers for icsm-289
@@ -2510,9 +2530,19 @@ tasks:
     originKey: epic:icsm-289:dossier
     dependsOn:
       - icsm-331
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:50.434Z
+      until: 2026-11-24T02:08:38.795Z
+      epoch: 3
   - id: icsm-333
     title: Assess business process change for icsm-289
-    status: ready
+    status: done
     source:
       - icsm-289
     question: Assess business process change for icsm-289
@@ -2533,9 +2563,19 @@ tasks:
     originKey: epic:icsm-289:process
     dependsOn:
       - icsm-332
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:10:45.852Z
+      until: 2026-11-24T02:10:48.309Z
+      epoch: 2
   - id: icsm-334
     title: Assemble executable representation for icsm-289
-    status: ready
+    status: done
     source:
       - icsm-289
     question: Assemble executable representation for icsm-289
@@ -2548,9 +2588,19 @@ tasks:
     originKey: epic:icsm-289:prototype
     dependsOn:
       - icsm-333
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:12:27.163Z
+      until: 2026-11-24T02:12:29.625Z
+      epoch: 2
   - id: icsm-335
     title: Update COTS risk and iteration exit criteria for icsm-289
-    status: ready
+    status: done
     source:
       - icsm-289
     priority: low
@@ -2567,6 +2617,16 @@ tasks:
     originKey: epic:icsm-289:risk
     dependsOn:
       - icsm-334
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:15:14.462Z
+      until: 2026-11-24T02:19:34.198Z
+      epoch: 2
   - id: icsm-336
     title: Survey marketplace and vendors for icsm-290
     status: done
@@ -2601,7 +2661,7 @@ tasks:
       epoch: 2
   - id: icsm-337
     title: Evaluate component dossiers for icsm-290
-    status: ready
+    status: done
     source:
       - icsm-290
     question: Evaluate component dossiers for icsm-290
@@ -2622,9 +2682,19 @@ tasks:
     originKey: epic:icsm-290:dossier
     dependsOn:
       - icsm-336
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:54.707Z
+      until: 2026-11-24T02:08:43.744Z
+      epoch: 3
   - id: icsm-338
     title: Assess business process change for icsm-290
-    status: ready
+    status: done
     source:
       - icsm-290
     question: Assess business process change for icsm-290
@@ -2645,9 +2715,19 @@ tasks:
     originKey: epic:icsm-290:process
     dependsOn:
       - icsm-337
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:10:50.832Z
+      until: 2026-11-24T02:10:53.341Z
+      epoch: 2
   - id: icsm-339
     title: Assemble executable representation for icsm-290
-    status: ready
+    status: done
     source:
       - icsm-290
     question: Assemble executable representation for icsm-290
@@ -2660,9 +2740,19 @@ tasks:
     originKey: epic:icsm-290:prototype
     dependsOn:
       - icsm-338
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:12:32.200Z
+      until: 2026-11-24T02:12:34.650Z
+      epoch: 2
   - id: icsm-340
     title: Update COTS risk and iteration exit criteria for icsm-290
-    status: ready
+    status: done
     source:
       - icsm-290
     priority: low
@@ -2679,6 +2769,16 @@ tasks:
     originKey: epic:icsm-290:risk
     dependsOn:
       - icsm-339
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:19:36.771Z
+      until: 2026-11-24T02:19:36.771Z
+      epoch: 1
   - id: icsm-341
     title: Survey marketplace and vendors for icsm-291
     status: done
@@ -2713,7 +2813,7 @@ tasks:
       epoch: 2
   - id: icsm-342
     title: Evaluate component dossiers for icsm-291
-    status: ready
+    status: done
     source:
       - icsm-291
     question: Evaluate component dossiers for icsm-291
@@ -2734,9 +2834,19 @@ tasks:
     originKey: epic:icsm-291:dossier
     dependsOn:
       - icsm-341
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:59.004Z
+      until: 2026-11-24T02:08:01.536Z
+      epoch: 2
   - id: icsm-343
     title: Assess business process change for icsm-291
-    status: ready
+    status: done
     source:
       - icsm-291
     question: Assess business process change for icsm-291
@@ -2757,9 +2867,19 @@ tasks:
     originKey: epic:icsm-291:process
     dependsOn:
       - icsm-342
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:10:56.407Z
+      until: 2026-11-24T02:10:59.114Z
+      epoch: 2
   - id: icsm-344
     title: Assemble executable representation for icsm-291
-    status: ready
+    status: done
     source:
       - icsm-291
     question: Assemble executable representation for icsm-291
@@ -2772,9 +2892,19 @@ tasks:
     originKey: epic:icsm-291:prototype
     dependsOn:
       - icsm-343
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:12:37.208Z
+      until: 2026-11-24T02:12:39.677Z
+      epoch: 2
   - id: icsm-345
     title: Update COTS risk and iteration exit criteria for icsm-291
-    status: ready
+    status: done
     source:
       - icsm-291
     priority: low
@@ -2791,6 +2921,16 @@ tasks:
     originKey: epic:icsm-291:risk
     dependsOn:
       - icsm-344
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:19:39.272Z
+      until: 2026-11-24T02:19:39.272Z
+      epoch: 1
   - id: icsm-346
     title: Derive evaluation criteria from the concerns of icsm-60
     status: done
@@ -2818,7 +2958,7 @@ tasks:
       epoch: 2
   - id: icsm-347
     title: Plan the architecture evaluation for icsm-60
-    status: ready
+    status: done
     source:
       - icsm-60
     question: Plan the architecture evaluation for icsm-60
@@ -2831,9 +2971,19 @@ tasks:
     originKey: arch-evaluation:icsm-60:plan
     dependsOn:
       - icsm-346
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:08:05.841Z
+      until: 2026-11-24T02:08:05.841Z
+      epoch: 1
   - id: icsm-348
     title: Evaluate icsm-60 against the criteria and record findings
-    status: ready
+    status: done
     source:
       - icsm-60
     question: Evaluate icsm-60 against the criteria and record findings
@@ -2846,9 +2996,19 @@ tasks:
     originKey: arch-evaluation:icsm-60:evaluate
     dependsOn:
       - icsm-347
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:11:01.880Z
+      until: 2026-11-24T02:11:04.380Z
+      epoch: 2
   - id: icsm-350
     title: Record the architecture evaluation conclusion for icsm-60
-    status: ready
+    status: done
     source:
       - icsm-60
     question: Record the architecture evaluation conclusion for icsm-60
@@ -2866,6 +3026,16 @@ tasks:
     originKey: arch-evaluation:icsm-60:conclude
     dependsOn:
       - icsm-348
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:12:42.159Z
+      until: 2026-11-24T02:33:13.478Z
+      epoch: 3
   - id: icsm-354
     title: Complete the six-part quality scenario for icsm-260
     status: done
@@ -2997,7 +3167,7 @@ tasks:
       epoch: 1
   - id: icsm-364
     title: Check catalog applicability and constraints for scenario icsm-259
-    status: ready
+    status: done
     source:
       - icsm-259
     question: Check catalog applicability and constraints for scenario icsm-259
@@ -3010,6 +3180,16 @@ tasks:
     originKey: tactics:icsm-259:constraints
     dependsOn:
       - icsm-363
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:24.486Z
+      until: 2026-11-24T02:07:27.436Z
+      epoch: 2
   - id: icsm-365
     title: Identify tactics, patterns or reference architectures for scenario icsm-260
     status: done
@@ -3036,7 +3216,7 @@ tasks:
       epoch: 1
   - id: icsm-366
     title: Check catalog applicability and constraints for scenario icsm-260
-    status: ready
+    status: done
     source:
       - icsm-260
     question: Check catalog applicability and constraints for scenario icsm-260
@@ -3049,6 +3229,16 @@ tasks:
     originKey: tactics:icsm-260:constraints
     dependsOn:
       - icsm-365
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:32.477Z
+      until: 2026-11-24T02:07:35.214Z
+      epoch: 2
   - id: icsm-367
     title: Identify tactics, patterns or reference architectures for scenario icsm-261
     status: done
@@ -3075,7 +3265,7 @@ tasks:
       epoch: 1
   - id: icsm-368
     title: Check catalog applicability and constraints for scenario icsm-261
-    status: ready
+    status: done
     source:
       - icsm-261
     question: Check catalog applicability and constraints for scenario icsm-261
@@ -3088,6 +3278,16 @@ tasks:
     originKey: tactics:icsm-261:constraints
     dependsOn:
       - icsm-367
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:38.854Z
+      until: 2026-11-24T02:07:41.640Z
+      epoch: 2
   - id: icsm-369
     title: 实现纯策略首次匹配与出口选择
     status: done
@@ -3359,7 +3559,7 @@ tasks:
       epoch: 2
   - id: icsm-395
     title: Quantify response measure in quality scenario for icsm-393
-    status: ready
+    status: done
     source:
       - icsm-393
     question: Quantify response measure in quality scenario for icsm-393
@@ -3377,6 +3577,16 @@ tasks:
     originKey: qaw:icsm-393:measure
     dependsOn:
       - icsm-394
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:06:59.885Z
+      until: 2026-11-24T02:07:02.494Z
+      epoch: 2
   - id: icsm-396
     title: Rank quality scenario for icsm-393 in a stakeholder workshop
     status: withdrawn
@@ -3399,7 +3609,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-397
     title: Define verification method for requirement icsm-393
-    status: ready
+    status: done
     source:
       - icsm-393
     inputs:
@@ -3419,6 +3629,16 @@ tasks:
       kind: verification-method
     resultSubject: icsm-393
     originKey: vv:icsm-393:method
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:05.934Z
+      until: 2026-11-24T02:07:08.481Z
+      epoch: 2
   - id: icsm-398
     title: Execute verification for requirement icsm-393
     status: withdrawn
@@ -4020,7 +4240,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-453
     title: Define verification method for requirement icsm-445
-    status: ready
+    status: done
     source:
       - icsm-445
     needsResults:
@@ -4038,6 +4258,16 @@ tasks:
       kind: verification-method
     resultSubject: icsm-445
     originKey: vv:icsm-445:method
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:11.888Z
+      until: 2026-11-24T02:07:14.430Z
+      epoch: 2
   - id: icsm-454
     title: Execute verification for requirement icsm-445
     status: withdrawn
@@ -4088,7 +4318,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-456
     title: Define verification method for requirement icsm-446
-    status: ready
+    status: done
     source:
       - icsm-446
     needsResults:
@@ -4106,6 +4336,16 @@ tasks:
       kind: verification-method
     resultSubject: icsm-446
     originKey: vv:icsm-446:method
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:17.910Z
+      until: 2026-11-24T02:07:20.563Z
+      epoch: 2
   - id: icsm-457
     title: Execute verification for requirement icsm-446
     status: withdrawn
@@ -4164,13 +4404,13 @@ tasks:
     lifecycle: active
     readiness: ready
     claim:
-      by: switchyard-identity@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-23T06:01:31.781Z
-      until: 2026-11-23T18:01:31.781Z
-      epoch: 1
+      since: 2026-11-23T14:37:18.586Z
+      until: 2026-11-24T02:37:18.586Z
+      epoch: 3
   - id: icsm-461
     title: Survey mature/COTS alternatives before building 选用并接入成熟本地身份认证模块
     status: done
@@ -4461,7 +4701,7 @@ tasks:
       epoch: 1
   - id: icsm-482
     title: Quantify response measure in quality scenario for icsm-445
-    status: ready
+    status: done
     source:
       - icsm-445
     question: Quantify response measure in quality scenario for icsm-445
@@ -4479,6 +4719,16 @@ tasks:
     originKey: qaw:icsm-445:measure~3
     dependsOn:
       - icsm-481
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:08:07.988Z
+      until: 2026-11-24T02:08:07.988Z
+      epoch: 1
   - id: icsm-483
     title: Rank quality scenario for icsm-445 in a stakeholder workshop
     status: withdrawn
@@ -4525,7 +4775,7 @@ tasks:
       epoch: 1
   - id: icsm-485
     title: Quantify response measure in quality scenario for icsm-446
-    status: ready
+    status: done
     source:
       - icsm-446
     question: Quantify response measure in quality scenario for icsm-446
@@ -4543,6 +4793,16 @@ tasks:
     originKey: qaw:icsm-446:measure~3
     dependsOn:
       - icsm-484
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:08:11.382Z
+      until: 2026-11-24T02:08:11.382Z
+      epoch: 1
   - id: icsm-486
     title: Rank quality scenario for icsm-446 in a stakeholder workshop
     status: withdrawn
@@ -4596,6 +4856,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-445; narrowed to coverage
     originKey: vv:icsm-445:gap
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:08:22.705Z
+      until: 2026-11-24T02:27:40.339Z
+      epoch: 4
   - id: icsm-488
     title: Close coverage gap for icsm-446
     status: withdrawn
@@ -5310,6 +5580,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-393; narrowed to coverage
     originKey: vv:icsm-393:gap
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:06:49.113Z
+      until: 2026-11-24T02:27:44.716Z
+      epoch: 5
   - id: icsm-532
     title: Decide whether to repeat or replace inconclusive evidence icsm-530
     status: done
@@ -7489,7 +7769,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-631
     title: Declare applicable scenarios and constraints for catalog entry icsm-628
-    status: ready
+    status: done
     source:
       - icsm-628
     question: Declare applicable scenarios and constraints for catalog entry icsm-628
@@ -7500,6 +7780,16 @@ tasks:
       - opt.appliesTo and opt.constraints for the catalog entry
     necessity: required
     originKey: tactics:icsm-628:declare
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:45.991Z
+      until: 2026-11-24T02:10:09.579Z
+      epoch: 4
   - id: icsm-632
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn
@@ -7931,7 +8221,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-649
     title: Record follow-up outcome for evidence icsm-584
-    status: ready
+    status: done
     source:
       - icsm-584
       - icsm-69
@@ -7954,6 +8244,16 @@ tasks:
       kind: keep
       rationale: informs icsm-584, icsm-69, icsm-75
     originKey: vv-followup:icsm-584:close
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:06:19.903Z
+      until: 2026-11-24T02:06:22.488Z
+      epoch: 2
   - id: icsm-650
     title: Decide whether to repeat or replace inconclusive evidence icsm-585
     status: withdrawn
@@ -7977,7 +8277,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-652
     title: Record follow-up outcome for evidence icsm-585
-    status: ready
+    status: done
     source:
       - icsm-585
       - icsm-90
@@ -8000,6 +8300,16 @@ tasks:
       kind: keep
       rationale: informs icsm-585, icsm-90, icsm-91
     originKey: vv-followup:icsm-585:close
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:06:26.367Z
+      until: 2026-11-24T02:06:28.791Z
+      epoch: 2
   - id: icsm-653
     title: Decide whether to repeat or replace inconclusive evidence icsm-602
     status: withdrawn
@@ -8023,7 +8333,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-655
     title: Record follow-up outcome for evidence icsm-602
-    status: ready
+    status: done
     source:
       - icsm-602
       - icsm-75
@@ -8046,6 +8356,16 @@ tasks:
       kind: keep
       rationale: informs icsm-602, icsm-75, icsm-81
     originKey: vv-followup:icsm-602:close
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:06:32.199Z
+      until: 2026-11-24T02:06:34.664Z
+      epoch: 2
   - id: icsm-656
     title: Reflect on evidence icsm-568 returned inconclusive
     status: done
@@ -8204,7 +8524,7 @@ tasks:
       epoch: 1
   - id: icsm-660
     title: Decide whether to repeat or replace inconclusive evidence icsm-614
-    status: ready
+    status: done
     source:
       - icsm-614
       - icsm-75
@@ -8220,9 +8540,19 @@ tasks:
       - refuted or inconclusive result, affected objects and likely cause
     necessity: required
     originKey: vv-followup:icsm-614:investigate
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:05:53.361Z
+      until: 2026-11-24T02:05:55.884Z
+      epoch: 2
   - id: icsm-662
     title: Record follow-up outcome for evidence icsm-614
-    status: ready
+    status: done
     source:
       - icsm-614
       - icsm-75
@@ -8247,6 +8577,16 @@ tasks:
     originKey: vv-followup:icsm-614:close
     dependsOn:
       - icsm-660
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:09:57.754Z
+      until: 2026-11-24T02:39:29.486Z
+      epoch: 6
   - id: icsm-663
     title: Reflect on evidence icsm-614 returned inconclusive
     status: withdrawn
@@ -8305,9 +8645,19 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446; narrowed to coverage
     originKey: vv:icsm-446:gap~2
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:06:54.499Z
+      until: 2026-11-24T02:27:49.142Z
+      epoch: 5
   - id: icsm-666
     title: Reflect on evidence icsm-614 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-614
     priority: high
@@ -8333,6 +8683,9 @@ tasks:
         - reflection:icsm-614:record
     resultSubject: icsm-614
     originKey: reflection:icsm-614:record~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-670
     title: Declare applicable scenarios and constraints for catalog entry icsm-629
     status: withdrawn
@@ -8371,3 +8724,618 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-673
+    title: Declare applicable scenarios and constraints for catalog entry icsm-629
+    status: done
+    source:
+      - icsm-629
+    question: Declare applicable scenarios and constraints for catalog entry icsm-629
+    subject: icsm-629
+    scope:
+      - icsm-629
+    expects:
+      - opt.appliesTo and opt.constraints for the catalog entry
+    necessity: required
+    originKey: tactics:icsm-629:declare~2
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:10:02.238Z
+      until: 2026-11-24T02:10:04.672Z
+      epoch: 2
+  - id: icsm-674
+    title: Record the decision adopting catalog entry icsm-629
+    status: done
+    source:
+      - icsm-629
+    priority: low
+    question: Record the decision adopting catalog entry icsm-629
+    subject: icsm-629
+    scope:
+      - icsm-629
+    expects:
+      - dec adopting the catalog entry and opt.decision link
+    acceptance:
+      - icsm-671
+    necessity: required
+    resultContract:
+      kind: tactics-catalog
+    resultSubject: icsm-629
+    originKey: tactics:icsm-629:decide~2
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:07:48.538Z
+      until: 2026-11-24T02:36:26.972Z
+      epoch: 7
+  - id: icsm-675
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: "生产授权、恢复权威与资源级记录索引未接入，受限测试无法代表生产验证"
+      action: "把受控读写链路作为既定方向；待生产接线后重测差异预览与提交链路"
+      target: "icsm-160"
+      targetBefore: icsm-160#accepted
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-679
+    title: Decide whether to repeat or replace inconclusive evidence icsm-676
+    status: withdrawn
+    source:
+      - icsm-676
+      - icsm-289
+    priority: medium
+    question: Decide whether to repeat or replace inconclusive evidence icsm-676
+    subject: icsm-676
+    scope:
+      - icsm-676
+      - icsm-289
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-676:investigate
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-681
+    title: Record follow-up outcome for evidence icsm-676
+    status: done
+    source:
+      - icsm-676
+      - icsm-289
+    question: Record follow-up outcome for evidence icsm-676
+    subject: icsm-676
+    scope:
+      - icsm-676
+      - icsm-289
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-680
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-676
+    admission:
+      kind: keep
+      rationale: informs icsm-676, icsm-289
+    originKey: vv-followup:icsm-676:close
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:23:23.317Z
+      until: 2026-11-24T02:23:25.820Z
+      epoch: 2
+  - id: icsm-682
+    title: Decide whether to repeat or replace inconclusive evidence icsm-677
+    status: withdrawn
+    source:
+      - icsm-677
+      - icsm-290
+    priority: medium
+    question: Decide whether to repeat or replace inconclusive evidence icsm-677
+    subject: icsm-677
+    scope:
+      - icsm-677
+      - icsm-290
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-677:investigate
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-684
+    title: Record follow-up outcome for evidence icsm-677
+    status: done
+    source:
+      - icsm-677
+      - icsm-290
+    question: Record follow-up outcome for evidence icsm-677
+    subject: icsm-677
+    scope:
+      - icsm-677
+      - icsm-290
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-683
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-677
+    admission:
+      kind: keep
+      rationale: informs icsm-677, icsm-290
+    originKey: vv-followup:icsm-677:close
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:23:28.497Z
+      until: 2026-11-24T02:23:31.340Z
+      epoch: 2
+  - id: icsm-685
+    title: Decide whether to repeat or replace inconclusive evidence icsm-678
+    status: withdrawn
+    source:
+      - icsm-678
+      - icsm-291
+    priority: medium
+    question: Decide whether to repeat or replace inconclusive evidence icsm-678
+    subject: icsm-678
+    scope:
+      - icsm-678
+      - icsm-291
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-678:investigate
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-687
+    title: Record follow-up outcome for evidence icsm-678
+    status: done
+    source:
+      - icsm-678
+      - icsm-291
+    question: Record follow-up outcome for evidence icsm-678
+    subject: icsm-678
+    scope:
+      - icsm-678
+      - icsm-291
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-686
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-678
+    admission:
+      kind: keep
+      rationale: informs icsm-678, icsm-291
+    originKey: vv-followup:icsm-678:close
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:23:33.930Z
+      until: 2026-11-24T02:23:36.578Z
+      epoch: 2
+  - id: icsm-688
+    title: Characterize uncertainty in evidence icsm-676
+    status: done
+    source:
+      - icsm-676
+    priority: high
+    question: Characterize uncertainty in evidence icsm-676
+    subject: icsm-676
+    scope:
+      - icsm-676
+    expects:
+      - uncertainty type (aleatory, epistemic or both), sources, quantification and bounds
+      - which result claims remain unsupported by the current uncertainty record
+    necessity: required
+    resultContract:
+      kind: uncertainty-record
+    resultSubject: icsm-676
+    originKey: uq:icsm-676:uncertainty
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:23:04.205Z
+      until: 2026-11-24T02:23:08.408Z
+      epoch: 2
+  - id: icsm-689
+    title: Characterize uncertainty in evidence icsm-677
+    status: done
+    source:
+      - icsm-677
+    priority: high
+    question: Characterize uncertainty in evidence icsm-677
+    subject: icsm-677
+    scope:
+      - icsm-677
+    expects:
+      - uncertainty type (aleatory, epistemic or both), sources, quantification and bounds
+      - which result claims remain unsupported by the current uncertainty record
+    necessity: required
+    resultContract:
+      kind: uncertainty-record
+    resultSubject: icsm-677
+    originKey: uq:icsm-677:uncertainty
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:23:12.279Z
+      until: 2026-11-24T02:23:14.767Z
+      epoch: 2
+  - id: icsm-690
+    title: Characterize uncertainty in evidence icsm-678
+    status: done
+    source:
+      - icsm-678
+    priority: high
+    question: Characterize uncertainty in evidence icsm-678
+    subject: icsm-678
+    scope:
+      - icsm-678
+    expects:
+      - uncertainty type (aleatory, epistemic or both), sources, quantification and bounds
+      - which result claims remain unsupported by the current uncertainty record
+    necessity: required
+    resultContract:
+      kind: uncertainty-record
+    resultSubject: icsm-678
+    originKey: uq:icsm-678:uncertainty
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:23:17.267Z
+      until: 2026-11-24T02:23:20.187Z
+      epoch: 2
+  - id: icsm-691
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record~5
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-692
+    title: Reflect on evidence icsm-676 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-676
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-676 recorded result inconclusive
+      expected: covering evidence for icsm-289 supports the expectation
+      delta: the result does not support icsm-289
+      hypothesis: ""
+      action: ""
+      target: icsm-289
+      targetBefore: icsm-289#{"status":"open","criteria":[],"decision":"","affects":["icsm-259","icsm-262"],"appliesTo":[],"expected":"减少跨进程序列化开销；协调器与 API 共享内存状态但需内部锁纪律。","cost":"进程内并发边界需要显式文档；滚动升级粒度为整个控制面。"}
+    question: Reflect on evidence icsm-676 returned inconclusive
+    subject: icsm-676
+    scope:
+      - icsm-676
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-676:record
+    resultSubject: icsm-676
+    originKey: reflection:icsm-676:record
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-693
+    title: Reflect on evidence icsm-677 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-677
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-677 recorded result inconclusive
+      expected: covering evidence for icsm-290 supports the expectation
+      delta: the result does not support icsm-290
+      hypothesis: ""
+      action: ""
+      target: icsm-290
+      targetBefore: icsm-290#{"status":"open","criteria":[],"decision":"","affects":["icsm-260","icsm-261","icsm-262"],"appliesTo":[],"expected":"模块独立伸缩与升级；纯计算器进程可水平扩展。","cost":"三份部署与观测面；RPC 层需要幂等与租户传播。"}
+    question: Reflect on evidence icsm-677 returned inconclusive
+    subject: icsm-677
+    scope:
+      - icsm-677
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-677:record
+    resultSubject: icsm-677
+    originKey: reflection:icsm-677:record
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-694
+    title: Reflect on evidence icsm-678 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-678
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-678 recorded result inconclusive
+      expected: covering evidence for icsm-291 supports the expectation
+      delta: the result does not support icsm-291
+      hypothesis: ""
+      action: ""
+      target: icsm-291
+      targetBefore: icsm-291#{"status":"open","criteria":[],"decision":"","affects":["icsm-259","icsm-262"],"appliesTo":[],"expected":"大快照编译不阻塞控制面写路径；吞吐由 worker 数控制。","cost":"队列积压需要背压与可见性；结果按 planHash 寻址存 S3。"}
+    question: Reflect on evidence icsm-678 returned inconclusive
+    subject: icsm-678
+    scope:
+      - icsm-678
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-678:record
+    resultSubject: icsm-678
+    originKey: reflection:icsm-678:record
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-695
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record~6
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-696
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record~7
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-697
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: "生产授权、恢复权威与资源级记录索引未接入，受限测试无法代表生产验证"
+      action: "把受控读写链路作为既定方向；待生产接线后重测差异预览与提交链路"
+      target: "icsm-160"
+      targetBefore: icsm-160#accepted
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record~8
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-698
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record~9
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-699
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: done
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: "生产授权、恢复权威与资源级记录索引未接入，受限测试无法代表生产验证"
+      action: "把受控读写链路作为既定方向；待生产接线后重测差异预览与提交链路"
+      target: "icsm-160"
+      targetBefore: icsm-160#accepted
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record~10
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T14:39:19.458Z
+      until: 2026-11-24T02:39:23.305Z
+      epoch: 2

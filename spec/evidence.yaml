@@ -260,3 +260,68 @@ evidence:
     provenance:
       producedBy: switchyard-dev
       at: 2026-11-22
+  - id: icsm-676
+    title: 候选调研（icsm-289 单进程控制面 + 节点 agent）
+    kind: analysis
+    result: supports
+    covers:
+      - icsm-289
+    coverage: applicable
+    strength: weak
+    activity: validation
+    method: >-
+      调研主流网络管理产品形态（RANCID/Oxidized 配置备份、NetBox 意图与 IPAM、eNMS/FreeSDN 工作流、OpenDaylight/ONOS OpenFlow 控制器、Meraki/UniFi 云管）：均为拉取式管理面，缺少长连接 agent、多租户与本地账户边界；Go/etcd/gRPC/asynq 组件可直接取用。
+    limitations:
+      - 调研只对照候选形态，吞吐与可靠性仍需生产接线后按 icsm-623 评分
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
+    uncertainty:
+      type: epistemic
+      sources:
+        - 候选形态的生产接线尚未完成，结论待生产部署后复核
+      quantified: false
+
+  - id: icsm-677
+    title: 候选调研（icsm-290 按模块拆分控制面服务）
+    kind: analysis
+    result: supports
+    covers:
+      - icsm-290
+    coverage: applicable
+    strength: weak
+    activity: validation
+    method: >-
+      调研微服务形态在网络管理领域：多为厂商 SaaS 或 OpenDaylight/ONOS 多实例集群，协议面向 OpenFlow 而非本机策略路由；gRPC 服务、etcd 租约与选举组件可直接取用。
+    limitations:
+      - 跨进程确定性与吞吐需实现后按 icsm-623 评分
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
+    uncertainty:
+      type: epistemic
+      sources:
+        - 候选形态的生产接线尚未完成，结论待生产部署后复核
+      quantified: false
+
+  - id: icsm-678
+    title: 候选调研（icsm-291 无状态任务池）
+    kind: analysis
+    result: supports
+    covers:
+      - icsm-291
+    coverage: applicable
+    strength: weak
+    activity: validation
+    method: >-
+      调研无状态任务池生态（asynq/redis 队列、S3/MinIO 对象存储）：通用组件成熟，但网络领域方案（NetBox、eNMS）不携带计划散列去重或版本化快照寻址。
+    limitations:
+      - 队列背压与去重效果需实现后按 icsm-623 评分
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
+    uncertainty:
+      type: epistemic
+      sources:
+        - 候选形态的生产接线尚未完成，结论待生产部署后复核
+      quantified: false

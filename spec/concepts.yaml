@@ -5,7 +5,9 @@ options:
     title: 单进程控制面 + 节点 agent（模块内库分组）
     status: open
     kind: adhoc
-    description: 控制面编译、协调、API 在一个 Go 进程内按模块分包，节点 agent 独立进程。部署最简，故障域集中在进程重启。调研：主流存量产品为配置备份与意图管理（RANCID/Oxidized、NetBox、eNMS、FreeSDN）及 OpenFlow 型 SDN 控制器（OpenDaylight/ONOS），多为 SSH/SNMP 拉取式管理面，缺少长连接 agent、多租户与本地账户模型；OpenDaylight 由 Linux Foundation 持续维护，rConfig 背后为 Shrubbery 商业公司，Go/etcd/gRPC 组件可直接取用；现成产品不覆盖本项目边界，不采用。
+    description: 控制面编译、协调、API 在一个 Go 进程内按模块分包，节点 agent 独立进程。部署最简，故障域集中在进程重启。调研：主流存量产品为配置备份与意图管理（RANCID/Oxidized、NetBox、eNMS、FreeSDN）及 OpenFlow 型 SDN 控制器（OpenDaylight/ONOS），多为 SSH/SNMP 拉取式管理面，缺少长连接 agent、多租户与本地账户模型；OpenDaylight 由 Linux Foundation 持续维护，rConfig 背后为 Shrubbery 商业公司，Go/etcd/gRPC 组件可直接取用；现成产品不覆盖本项目边界，不采用。残余 COTS 风险：进程重启导致控制面短暂不可用；残余 obsolescence 风险：Go 与 gRPC 库版本升级。迭代退出条件：生产接线后以 icsm-623 评分，故障隔离与吞吐两项达标才允许进入部署评审。
+    evidence:
+      - icsm-676
     affects:
       - icsm-262
       - icsm-259
@@ -19,7 +21,9 @@ options:
     title: 按模块拆分控制面服务（compiler / coordinator / api 分进程）
     status: open
     kind: adhoc
-    description: 编译器、协调器、API 各自独立部署，经版本化 RPC 通信，复用 CompileService/ReleaseService 合同。调研：微服务形态在网络管理领域多为厂商 SaaS（Meraki/Dashboard 型）或 OpenDaylight/ONOS 的多实例集群，其协议面向 OpenFlow 而非本机策略路由；开源生态中 gRPC 服务、etcd 租约与选举组件可直接取用，未发现与本边界一致且支持本地多租户的现成拆分方案，不采用。
+    description: 编译器、协调器、API 各自独立部署，经版本化 RPC 通信，复用 CompileService/ReleaseService 合同。调研：微服务形态在网络管理领域多为厂商 SaaS（Meraki/Dashboard 型）或 OpenDaylight/ONOS 的多实例集群，其协议面向 OpenFlow 而非本机策略路由；开源生态中 gRPC 服务、etcd 租约与选举组件可直接取用，未发现与本边界一致且支持本地多租户的现成拆分方案，不采用。残余 COTS 风险：分进程间 RPC 依赖外部网络，任一跳失效即服务不可用；残余 obsolescence 风险：etcd 客户端与 Go 版本升级。迭代退出条件：跨进程确定性（icsm-402）与吞吐基线在隔离环境重测达标。
+    evidence:
+      - icsm-677
     affects:
       - icsm-262
       - icsm-260
@@ -34,7 +38,9 @@ options:
     title: 编译器作为无状态任务池
     status: open
     kind: adhoc
-    description: 编译请求进入有界队列，无状态 worker 消费固定快照并返回 CompileResult；不做本地缓存权威。调研：无状态任务池形态在通用生态成熟（Go 作业队列库如 asynq/redis 队列，对象存储 MinIO/S3 可直接取用），网络领域中 NetBox 等为拉取式配置管理、eNMS 为 workflow 作业，均不携带计划散列去重或版本化快照寻址；未发现与本边界一致的现成方案，不采用。
+    description: 编译请求进入有界队列，无状态 worker 消费固定快照并返回 CompileResult；不做本地缓存权威。调研：无状态任务池形态在通用生态成熟（Go 作业队列库如 asynq/redis 队列，对象存储 MinIO/S3 可直接取用），网络领域中 NetBox 等为拉取式配置管理、eNMS 为 workflow 作业，均不携带计划散列去重或版本化快照寻址；未发现与本边界一致的现成方案，不采用。残余 COTS 风险：队列积压与背压策略未经生产验证；残余 obsolescence 风险：asynq/redis 生态版本漂移。迭代退出条件：编译吞吐与去重命中率在隔离环境给出可测指标。
+    evidence:
+      - icsm-678
     affects:
       - icsm-262
       - icsm-259

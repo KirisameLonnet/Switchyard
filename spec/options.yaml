@@ -408,7 +408,12 @@ options:
     title: 租户绑定的一体化授权点
     status: open
     description: 资源访问与执行授权在统一授权点按主体、租户、资源和操作判定；后台任务、缓存键、制品地址与节点回执均绑定 tenantId。
+    appliesTo:
+      - icsm-260
+    constraints:
+      - 生产授权数据接入前保持逐资源授权保守拒绝
     kind: pattern
+    decision: icsm-669
     expected: 跨租户越权操作与伪造回执计数为 0。
     related:
       - icsm-260

@@ -76,7 +76,7 @@ gates:
   - id: icsm-349
     title: Architecture evaluation conclusion accepted for icsm-60
     kind: decision
-    status: open
+    status: satisfied
     scope:
       - icsm-60
   - id: icsm-355
@@ -187,6 +187,27 @@ gates:
   - id: icsm-671
     title: Catalog entry icsm-629 adopted by an accepted decision
     kind: decision
-    status: open
+    status: satisfied
     scope:
       - icsm-629
+  - id: icsm-680
+    title: Evidence follow-up for icsm-676 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-676
+    contract: evidence-followup
+  - id: icsm-683
+    title: Evidence follow-up for icsm-677 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-677
+    contract: evidence-followup
+  - id: icsm-686
+    title: Evidence follow-up for icsm-678 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-678
+    contract: evidence-followup

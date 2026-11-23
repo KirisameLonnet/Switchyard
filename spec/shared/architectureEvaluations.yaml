@@ -3,21 +3,65 @@ architectureEvaluations:
   - id: icsm-623
     title: Switchyard 架构评估
     architecture: icsm-60
-    status: planned
+    status: concluded
     criteria:
       - name: 单一意图权威与版本一致性
         question: 版本检查、防重放与实际回读是否使过时或未经授权的写入无法生效？
         weight: 5
+        result: partial
       - name: 逐接入角色路由路径可验证性
         question: 每个接入角色的路径是否以实际平台回读和端到端流量证据证明可达？
         weight: 5
+        result: partial
       - name: 故障隔离与恢复可验证性
         question: 故障、授权撤销与恢复后的状态是否显式报告，且不会用旧观测掩盖？
         weight: 5
+        result: partial
       - name: 原生性能与资源开销
         question: 20 节点、1000 角色下吞吐与延迟是否不低于等价原生基线 95%？
         weight: 3
+        result: not-assessed
       - name: 管理体验与工程一致性
         question: 接口显示名是否不进入身份判断，模块边界与公开合同是否一致可查？
         weight: 3
-    findings: []
+        result: partial
+    plan:
+      method: 按五项加权标准评估当前架构；先以既有实现与隔离测试给出临时结果，生产接线完成后按同一标准在 GNS3+QEMU 环境复测吞吐与隔离指标
+      participants:
+        - switchyard-dev
+      schedule: 生产接线完成后立即执行
+      artifacts:
+        - icsm-623
+    findings:
+      - criterion: 单一意图权威与版本一致性
+        severity: major
+        statement: etcd 事务单点写入与版本检查已实现并隔离验证；生产授权数据接入与防回退恢复尚未完成。
+        evidence:
+          - icsm-568
+      - criterion: 逐接入角色路由路径可验证性
+        severity: major
+        statement: 计划生成与安装回执已有隔离测试；逐角色端到端回读验证待生产接线后执行。
+        evidence:
+          - icsm-602
+      - criterion: 故障隔离与恢复可验证性
+        severity: major
+        statement: 隔离测试显示失败关闭与显式报告；防回退恢复权威待接入。
+        evidence:
+          - icsm-530
+      - criterion: 原生性能与资源开销
+        severity: minor
+        statement: 吞吐与延迟基线需在 GNS3+QEMU 环境测量，当前无有效数据。
+      - criterion: 管理体验与工程一致性
+        severity: minor
+        statement: 接口显示名不进入身份判断已在协调层验证；模块边界与公开合同一致。
+        evidence:
+          - icsm-480
+    conclusion:
+      verdict: conditional
+      rationale: >-
+        架构候选的裁决保持 conditional：设计边界与合同一致，但生产授权、恢复权威与资源级索引接入未完成，吞吐与隔离指标未在等价生产环境复测，不满足判定条件。
+      conditions:
+        - 生产授权数据接入并完成逐资源授权验证
+        - 防回退恢复权威接入并验证冲突显式报告
+        - 可信资源级记录索引接入，缺失记录保守返回无法确认
+        - GNS3+QEMU 环境完成端到端与吞吐基线（不低于等价原生基线 95%）
