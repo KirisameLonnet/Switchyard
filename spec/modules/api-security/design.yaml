@@ -223,3 +223,102 @@ scenarios:
       points:
         - [ 0, 1 ]
         - [ 1, 0 ]
+  - id: icsm-636
+    title: 授权撤销与意图提交在栅栏上交错
+    requirement: icsm-393
+    source: 授权服务或发生切换的控制面实例
+    stimulus: 一次租户授权撤回到达栅栏后，持有旧授权的意图提交到达
+    environment: 三成员 etcd 与授权服务运行，一个控制面实例刚完成恢复
+    artifact: 意图提交与授权检查路径（组件 icsm-111 的栅栏）
+    response: 提交被栅栏或版本不匹配拒绝，不产生新版本且返回幂等重放结果；栅栏恢复为可信状态前持续拒绝，其他租户不受影响
+    qualityAttribute: security
+    likelihood: medium
+    measure: 旧授权被提交或读取重放的计数，目标 0
+    measureSpec:
+      value: "0"
+      unit: stale-authorization-commits
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 撤销与提交交错时，旧授权提交或恢复前读取重放生效计数为 0；其他租户读写不受影响
+    stakeholders:
+      - icsm-62
+    workshop:
+      owner: icsm-62
+      heldAt: 2026-11-23
+      participants:
+        - icsm-62
+    priority:
+      importance: high
+      difficulty: high
+      rank: 2
+    utility:
+      direction: lower_is_better
+      points:
+        - [ 0, 1 ]
+        - [ 1, 0 ]
+  - id: icsm-637
+    title: 断开外网后的本地管理员登录
+    requirement: icsm-445
+    source: 部署后管理员首次登录
+    stimulus: 管理员在隔离环境完成一次性初始化并登录本地账户
+    environment: 阻断外网与外部身份服务的隔离部署
+    artifact: 登录与会话验证路径（组件 icsm-111）
+    response: 初始化仅一次生效且无默认密码；登录成功建立会话，不自动授予租户或资源权限；无外网时仍保持正确失败语义
+    qualityAttribute: functional-suitability
+    likelihood: high
+    measure: 对外部身份服务依赖项数，目标 0
+    measureSpec:
+      value: "0"
+      unit: external-identity-dependencies
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 初始化、登录和会话验证对外部身份服务及互联网依赖项数为 0，且无默认密码或开放初始化
+    stakeholders:
+      - icsm-62
+    workshop:
+      owner: icsm-62
+      heldAt: 2026-11-23
+      participants:
+        - icsm-62
+    priority:
+      importance: high
+      difficulty: medium
+      rank: 1
+    utility:
+      direction: lower_is_better
+      points:
+        - [ 0, 1 ]
+        - [ 1, 0 ]
+  - id: icsm-638
+    title: 凭据更改与并发会话验证交错
+    requirement: icsm-446
+    source: 旧客户端会话在凭据轮换或并发验证期间
+    stimulus: 凭据更改并发到达，随后携带旧凭据的验证请求交错
+    environment: 多实例部署，Argon2id 参数有界，并发计算配额由数据库共享
+    artifact: 凭据验证、节流与会话创建路径（组件 icsm-111）
+    response: 旧凭据在验证交错后不再通过；凭据更改前创建的会话不再有效；节流状态未知时失败关闭；错误响应不区分账户存在
+    qualityAttribute: security
+    likelihood: medium
+    measure: 旧凭据或撤销会话被通过计数，目标 0
+    measureSpec:
+      value: "0"
+      unit: stale-credential-or-session-passes
+      kind: numeric
+      direction: lower_is_better
+      decisionRule: 凭据更改、禁用或会话撤销后旧凭据/会话通过计数为 0；并发验证不越过配额
+    stakeholders:
+      - icsm-62
+    workshop:
+      owner: icsm-62
+      heldAt: 2026-11-23
+      participants:
+        - icsm-62
+    priority:
+      importance: high
+      difficulty: high
+      rank: 3
+    utility:
+      direction: lower_is_better
+      points:
+        - [ 0, 1 ]
+        - [ 1, 0 ]
