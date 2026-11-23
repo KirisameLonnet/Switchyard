@@ -44,6 +44,12 @@ func main() {
 	if err := augmentWorkQuery(doc.Content[0]); err != nil {
 		fail(err)
 	}
+	if err := requiredQueryParameters(doc.Content[0], "/v1/current-intent", []string{"tenantId", "resourceId"}); err != nil {
+		fail(err)
+	}
+	if err := augmentCurrentIntentQuery(doc.Content[0]); err != nil {
+		fail(err)
+	}
 	if err := augmentRelease(field(field(field(doc.Content[0], "components"), "schemas"), "switchyard.v1.SubmitIntentRequest")); err != nil {
 		fail(err)
 	}
@@ -59,6 +65,34 @@ func main() {
 	if err := os.WriteFile(os.Args[1], output.Bytes(), 0o600); err != nil {
 		fail(err)
 	}
+}
+
+// OpenAPI maxLength counts characters; the HTTP handler also enforces the
+// stricter 1024-byte UTF-8 boundary.
+func augmentCurrentIntentQuery(root *yaml.Node) error {
+	params := field(field(field(field(root, "paths"), "/v1/current-intent"), "get"), "parameters")
+	if params == nil || params.Kind != yaml.SequenceNode {
+		return fmt.Errorf("current intent query parameters not found")
+	}
+	seen := map[string]bool{}
+	for _, param := range params.Content {
+		name, schema := field(param, "name"), field(param, "schema")
+		if name == nil || (name.Value != "tenantId" && name.Value != "resourceId") || seen[name.Value] || schema == nil || schema.Kind != yaml.MappingNode || field(schema, "type") == nil || field(schema, "type").Value != "string" {
+			return fmt.Errorf("invalid current intent query parameter")
+		}
+		seen[name.Value] = true
+		if maximum := field(schema, "maxLength"); maximum != nil {
+			if maximum.Tag != "!!int" || maximum.Value != "1024" {
+				return fmt.Errorf("incompatible current intent query constraint")
+			}
+		} else {
+			schema.Content = append(schema.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "maxLength"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "1024"})
+		}
+	}
+	if len(seen) != 2 {
+		return fmt.Errorf("missing current intent query parameter")
+	}
+	return nil
 }
 
 // maxLength counts Unicode characters in OpenAPI, while the handler enforces
@@ -198,8 +232,27 @@ func validateDescriptor(path string) error {
 	}
 	seen := map[string]bool{}
 	workSeen := map[string]bool{}
+	currentSeen := map[string]bool{}
 	releaseSeen := false
 	for _, file := range set.File {
+		if file.GetName() == "switchyard/v1/current_intent.proto" {
+			for _, message := range file.MessageType {
+				if message.GetName() != "GetCurrentIntentRequest" {
+					continue
+				}
+				for _, f := range message.Field {
+					name := f.GetName()
+					if (name != "tenant_id" && name != "resource_id") || currentSeen[name] || f.GetType() != descriptorpb.FieldDescriptorProto_TYPE_STRING {
+						return fmt.Errorf("unexpected current intent request field")
+					}
+					behaviors, ok := proto.GetExtension(f.GetOptions(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
+					if !ok || len(behaviors) != 1 || behaviors[0] != annotations.FieldBehavior_REQUIRED {
+						return fmt.Errorf("current intent request field must have REQUIRED behavior")
+					}
+					currentSeen[name] = true
+				}
+			}
+		}
 		if file.GetName() == "switchyard/v1/work.proto" {
 			for _, message := range file.MessageType {
 				if message.GetName() != "GetCommitWorkRequest" {
@@ -260,7 +313,7 @@ func validateDescriptor(path string) error {
 			}
 		}
 	}
-	if len(seen) != 2 || len(workSeen) != 3 || !releaseSeen {
+	if len(seen) != 2 || len(workSeen) != 3 || len(currentSeen) != 2 || !releaseSeen {
 		return fmt.Errorf("missing required request fields")
 	}
 	return nil

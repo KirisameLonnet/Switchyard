@@ -44,6 +44,38 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetCommitWorkResponse'
+    /v1/current-intent:
+        get:
+            tags:
+                - CurrentIntentService
+            description: |-
+                The server authenticates the actor and authorizes the exact tenant and
+                 resource before returning a record. IDs are identifiers, not credentials.
+            operationId: CurrentIntentService_GetCurrentIntent
+            parameters:
+                - name: tenantId
+                  in: query
+                  description: Nonempty UTF-8 ID, limited to 1024 bytes by the server.
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                  required: true
+                - name: resourceId
+                  in: query
+                  description: Nonempty UTF-8 ID, limited to 1024 bytes by the server.
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                  required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetCurrentIntentResponse'
     /v1/ingress-subject:
         get:
             tags:
@@ -113,6 +145,21 @@ components:
                 revision:
                     type: string
             description: A successful response means only that a scoped commit record was found.
+        switchyard.v1.GetCurrentIntentResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                revision:
+                    type: string
+                sha256:
+                    type: string
+                intentJson:
+                    type: string
+                    format: bytes
+            description: sha256 is the lowercase digest of the exact intent_json bytes returned.
         switchyard.v1.GetIngressSubjectResponse:
             type: object
             properties:
@@ -185,6 +232,10 @@ components:
                 workId:
                     type: string
 tags:
+    - name: CurrentIntentService
+      description: |-
+        CurrentIntentService reads authorized current intent bytes. It does not
+         report an installable plan or establish a safe network path.
     - name: InventoryService
       description: |-
         InventoryService exposes tenant-scoped inventory. The contract does not

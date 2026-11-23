@@ -1,5 +1,26 @@
 apiVersion: icsm/v1
 evidence:
+  - id: icsm-602
+    title: 当前意图读取与版本更新隔离链路测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-75
+      - icsm-81
+      - icsm-89
+      - icsm-108
+      - icsm-109
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23，一次性隔离容器及网络命名空间，Ory Kratos OSS 26.2.0、PostgreSQL 17.7、etcd 3.6.17，使用私有临时数据和 socket。
+    method: 使用真实本地会话与隔离 etcd，读取提交后的意图并核对原始内容与摘要；以返回版本更新，再检查旧版本冲突、重读及授权栅栏关闭。另在独立网络命名空间测试记录损坏、并发变化和跨资源指针；未核验工作归属时不读取关联版本及审计。
+    limitations:
+      - 更新调用直接经过提交控制器，读取授权及恢复 epoch 使用测试夹具；未证明生产授权、服务装配、备份回退安全或真实节点安装。
+      - 租户级工作记录仍需读取最小元数据以判定资源归属；缺失或不一致返回未知，不宣称完整历史或可靠不存在。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
   - id: icsm-584
     title: 相同规则匹配条件遮蔽诊断测试
     kind: test

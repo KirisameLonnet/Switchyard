@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// CurrentIntentService reads authorized current intent bytes. It does not
+// report an installable plan or establish a safe network path.
+service CurrentIntentService {
+  // The server authenticates the actor and authorizes the exact tenant and
+  // resource before returning a record. IDs are identifiers, not credentials.
+  rpc GetCurrentIntent(GetCurrentIntentRequest) returns (GetCurrentIntentResponse) {
+    option (google.api.http) = { get: "/v1/current-intent" };
+  }
+}
+
+message GetCurrentIntentRequest {
+  // Nonempty UTF-8 ID, limited to 1024 bytes by the server.
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Nonempty UTF-8 ID, limited to 1024 bytes by the server.
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// sha256 is the lowercase digest of the exact intent_json bytes returned.
+message GetCurrentIntentResponse {
+  string tenant_id = 1;
+  string resource_id = 2;
+  uint64 revision = 3;
+  string sha256 = 4;
+  bytes intent_json = 5;
+}
