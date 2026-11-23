@@ -43,8 +43,9 @@ type Config struct {
 }
 
 // Identity uses separate fields so issuer and subject cannot be ambiguously
-// concatenated. They represent an OIDC end-user identity, not authorization.
-type Identity struct{ Issuer, Subject string }
+// concatenated. ClientID is the single audience validated from the ID token.
+// These fields represent an OIDC end-user identity, not authorization.
+type Identity struct{ Issuer, Subject, ClientID string }
 
 type Verifier struct {
 	verifier         *core.IDTokenVerifier
@@ -53,6 +54,14 @@ type Verifier struct {
 }
 
 func New(c Config) (*Verifier, error) { return newVerifier(c, time.Now) }
+
+// Binding returns this verifier's immutable, trusted issuer and client ID.
+func (v *Verifier) Binding() (issuer, clientID string) {
+	if v == nil {
+		return "", ""
+	}
+	return v.issuer, v.clientID
+}
 
 func newVerifier(c Config, now func() time.Time) (*Verifier, error) {
 	u, err := url.Parse(c.Issuer)
@@ -194,7 +203,7 @@ func (v *Verifier) Verify(ctx context.Context, raw, expectedNonce string) (Ident
 			return Identity{}, ErrInvalidToken
 		}
 	}
-	return Identity{Issuer: token.Issuer, Subject: token.Subject}, nil
+	return Identity{Issuer: token.Issuer, Subject: token.Subject, ClientID: token.Audience[0]}, nil
 }
 
 // OIDC limits sub to 255 ASCII characters. This implementation additionally

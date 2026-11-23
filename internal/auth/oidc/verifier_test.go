@@ -78,7 +78,7 @@ func TestVerify(t *testing.T) {
 	v, key, _ := setup(t)
 	good := sign(t, key, jose.EdDSA, claims())
 	id, err := v.Verify(context.Background(), good, nonce)
-	if err != nil || id != (Identity{issuer, "alice"}) {
+	if err != nil || id != (Identity{Issuer: issuer, Subject: "alice", ClientID: clientID}) {
 		t.Fatalf("valid identity: %+v, %v", id, err)
 	}
 	cases := []struct {

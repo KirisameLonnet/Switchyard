@@ -3555,14 +3555,14 @@ tasks:
       epoch: 2
   - id: icsm-423
     title: 实现 OIDC 登录事务编排边界
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 为浏览器登录定义绑定 state、nonce、PKCE 的一次性事务及安全会话建立边界；以本地依赖测试重放、失败关闭和并发，不接真实身份源或宣称生产会话已启用。
     source:
       - icsm-109
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-login@finicky-vampirebat#finicky-vampirebat
@@ -3570,8 +3570,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T04:57:37.151Z
-      until: 2026-11-23T16:57:37.152Z
-      epoch: 1
+      until: 2026-11-23T17:08:11.364Z
+      epoch: 2
   - id: icsm-425
     title: 分析远端可观察源地址潜在重叠
     status: done

@@ -49,6 +49,10 @@ designDescriptions:
           平台后端只把已验证 IR 降低成原生表示；不暗中重排规则或忽略平台不支持字段。平台能力不足返回字段路径、节点、所需能力及已检测版本。资源 ID 分配取自权威资源租约输入，不能在纯函数内抢占内核资源。
 
           意图快照的受限内部分析编码以显式 schemaVersion 标识，区别于快照实例版本，当前只覆盖单租户 IP/CIDR 对象组和有序策略。分析必须先核对快照内容摘要，再从同一份字节严格解码并展开；未知版本、未知字段、重复键、错误类型、未声明的空值及显式空的匹配集合均拒绝，避免将空集合解释为无限制。分析结果保留规则和对象来源，只说明已解码的意图片段，不表示其他快照已作语义校验，不包含可安装计划或 PlanHash。原始字节的内容哈希按字节计算，不把不同编码视为相同内容。
+
+          当前内部 JSON 的 schemaVersion 为 switchyard.intent.v1；根对象必须包含 tenantId、defaultAction、rules 和 addressGroups。动作 kind 为 block 或 route；route 必须包含 egress，可按顺序包含 alternatives，block 不得包含出口字段。每条 rule 必须包含 id、整数 order、match 和 action；match 可包含 sources、sourceGroups、destinations、destinationGroups、protocols、destinationPorts 及各自支持的 negate 字段。地址支持 IP 或 CIDR，协议以 0–255 的数字表示，端口范围以 first、last 表示并包含两端。同一字段的非空集合按 OR 组合，不同字段按 AND 组合；省略条件表示不限。
+
+          addressGroups 的每项包含 tenantId、id 和非空 members；成员包含稳定 id，且必须恰好提供 prefix 或 group 引用。组引用包含 tenantId 与 groupId，不能跨租户或形成环。规则的来源组和目的组分别使用 sourceGroups、destinationGroups；其成员与同字段直接地址按 OR 组合。空 rules 和空 addressGroups 允许，显式声明的空匹配集合不允许；布尔否定字段省略时为 false。
       - name: algorithm
         description: |
           路径图的边必须来自现有接口、下一跳、路由及已知链路约束。对每个受影响角色及出口验证：入口分类可表达、下一跳可达、路由无环、双向路径存在、源地址可区分、NAT 所有权明确、MTU/PMTU 可用、地址族匹配、WireGuard AllowedIPs 允许实际报文源和目标。
