@@ -3170,7 +3170,7 @@ tasks:
       epoch: 2
   - id: icsm-389
     title: 实现控制面意图提交并发与幂等合同
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 实现以原子存储接口为边界的提交协调：明确租户授权、预期版本、幂等键与服务端摘要；以并发测试替身验证合同，不把内存测试等同 etcd 系统验证。
@@ -3178,7 +3178,7 @@ tasks:
       - icsm-108
       - icsm-109
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-controller@finicky-vampirebat#finicky-vampirebat
@@ -3186,8 +3186,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:18:23.794Z
-      until: 2026-11-23T15:18:23.794Z
-      epoch: 1
+      until: 2026-11-23T15:23:57.853Z
+      epoch: 2
   - id: icsm-391
     title: 建立接入角色查询 Protobuf 契约与生成链
     status: ready
