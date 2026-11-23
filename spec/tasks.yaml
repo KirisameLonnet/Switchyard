@@ -2248,7 +2248,7 @@ tasks:
       - icsm-322
   - id: icsm-325
     title: Expose interface icsm-140 from a component
-    status: submitted
+    status: done
     source:
       - icsm-140
     priority: medium
@@ -2263,16 +2263,8 @@ tasks:
       kind: dependency-analysis
     resultSubject: icsm-140
     originKey: dsm:DSM_INTERFACE_UNEXPOSED:icsm-140:assess
-    lifecycle: submitted
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-23T02:50:31.831Z
-      until: 2026-11-23T14:50:33.448Z
-      epoch: 2
   - id: icsm-326
     title: Expose interface icsm-141 from a component
     status: ready
