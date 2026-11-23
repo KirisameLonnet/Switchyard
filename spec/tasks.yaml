@@ -6638,7 +6638,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-604
     title: 提供已有意图的受授权结构差异预览
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 从受授权的当前意图读取获得基线并校验版本，冻结候选并复用现有差异分析；返回前重新检查授权及基线。预览不授权提交、不证明完整语义或安装安全，创建预览及预览与提交绑定另行实现。
@@ -6648,7 +6648,7 @@ tasks:
       - icsm-114
       - icsm-115
       - icsm-116
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -6656,11 +6656,11 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T10:56:25.965Z
-      until: 2026-11-23T22:56:25.965Z
-      epoch: 1
+      until: 2026-11-23T23:06:59.753Z
+      epoch: 2
   - id: icsm-606
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -6686,9 +6686,12 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~19
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-607
     title: Reflect on evidence icsm-530 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-530
     priority: high
@@ -6714,9 +6717,12 @@ tasks:
         - reflection:icsm-530:record
     resultSubject: icsm-530
     originKey: reflection:icsm-530:record~10
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-608
     title: Reflect on evidence icsm-552 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-552
     priority: high
@@ -6742,9 +6748,12 @@ tasks:
         - reflection:icsm-552:record
     resultSubject: icsm-552
     originKey: reflection:icsm-552:record~7
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-609
     title: Reflect on evidence icsm-553 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-553
     priority: high
@@ -6770,9 +6779,12 @@ tasks:
         - reflection:icsm-553:record
     resultSubject: icsm-553
     originKey: reflection:icsm-553:record~7
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-610
     title: Reflect on evidence icsm-568 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-568
     priority: high
@@ -6798,9 +6810,12 @@ tasks:
         - reflection:icsm-568:record
     resultSubject: icsm-568
     originKey: reflection:icsm-568:record~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-611
     title: Reflect on evidence icsm-584 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-584
     priority: high
@@ -6826,9 +6841,12 @@ tasks:
         - reflection:icsm-584:record
     resultSubject: icsm-584
     originKey: reflection:icsm-584:record~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-612
     title: Reflect on evidence icsm-585 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-585
     priority: high
@@ -6854,9 +6872,12 @@ tasks:
         - reflection:icsm-585:record
     resultSubject: icsm-585
     originKey: reflection:icsm-585:record~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-613
     title: Reflect on evidence icsm-602 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-602
     priority: high
@@ -6882,3 +6903,79 @@ tasks:
         - reflection:icsm-602:record
     resultSubject: icsm-602
     originKey: reflection:icsm-602:record~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-615
+    title: Decide whether to repeat or replace inconclusive evidence icsm-568
+    status: ready
+    source:
+      - icsm-568
+      - icsm-108
+      - icsm-109
+    priority: medium
+    question: Decide whether to repeat or replace inconclusive evidence icsm-568
+    subject: icsm-568
+    scope:
+      - icsm-568
+      - icsm-108
+      - icsm-109
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-568:investigate
+  - id: icsm-617
+    title: Record follow-up outcome for evidence icsm-568
+    status: ready
+    source:
+      - icsm-568
+      - icsm-108
+      - icsm-109
+    question: Record follow-up outcome for evidence icsm-568
+    subject: icsm-568
+    scope:
+      - icsm-568
+      - icsm-108
+      - icsm-109
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-616
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-568
+    admission:
+      kind: keep
+      rationale: informs icsm-568, icsm-108, icsm-109
+    originKey: vv-followup:icsm-568:close
+    dependsOn:
+      - icsm-615
+  - id: icsm-618
+    title: Reflect on evidence icsm-614 returned inconclusive
+    status: ready
+    source:
+      - icsm-614
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-614 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-114, icsm-115 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-114, icsm-115
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-614 returned inconclusive
+    subject: icsm-614
+    scope:
+      - icsm-614
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-614:record
+    resultSubject: icsm-614
+    originKey: reflection:icsm-614:record

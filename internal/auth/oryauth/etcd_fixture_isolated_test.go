@@ -34,6 +34,7 @@ func isolatedEtcdRelease(t *testing.T, auth *Authenticator, actor, cookie string
 	runFenceRaceTests(t, actor)
 	runIsolatedWorkRead(t, auth, actor, cookie)
 	runIsolatedCurrentIntent(t, auth, actor, cookie)
+	runIsolatedPreview(t, auth, actor, cookie)
 	evaluator, snapshotPolicy := isolatedPolicy(t, actor)
 	f, err := etcd.NewIsolated524(snapshotPolicy)
 	if err != nil {

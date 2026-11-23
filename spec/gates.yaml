@@ -149,3 +149,10 @@ gates:
     scope:
       - icsm-553
     contract: evidence-followup
+  - id: icsm-616
+    title: Evidence follow-up for icsm-568 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-568
+    contract: evidence-followup

@@ -1,5 +1,25 @@
 apiVersion: icsm/v1
 evidence:
+  - id: icsm-614
+    title: 已有意图差异预览隔离测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-75
+      - icsm-81
+      - icsm-114
+      - icsm-115
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23，隔离容器中的 Ory Kratos 26.2.0、PostgreSQL 17.7 与私有 etcd 3.6.17。
+    method: 使用真实本地会话及隔离 etcd 基线，经浏览器同源保护请求预览，检查规则差异、基线和候选摘要、跨租户拒绝、版本变化及栅栏关闭，并核对预览未写入意图前缀。
+    limitations:
+      - 读取授权和恢复 epoch 为合成测试数据，不能证明生产授权、会话撤销或备份回退安全。
+      - 预览只覆盖已解析规则，不证明完整语义、路径安全或安装就绪；现有提交尚未强制绑定预览结果。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
   - id: icsm-602
     title: 当前意图读取与版本更新隔离链路测试
     kind: test

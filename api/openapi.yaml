@@ -109,6 +109,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetIngressSubjectResponse'
+    /v1/intent:preview:
+        post:
+            tags:
+                - PreviewService
+            operationId: PreviewService_PreviewIntent
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PreviewIntentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PreviewIntentResponse'
     /v1/intent:submit:
         post:
             tags:
@@ -187,6 +205,181 @@ components:
                     type: string
                     format: enum
             description: IngressSubject is scoped to an ingress point, not a global device identity.
+        switchyard.v1.PreviewAction:
+            type: object
+            properties:
+                kind:
+                    type: string
+                egress:
+                    type: string
+                alternatives:
+                    type: array
+                    items:
+                        type: string
+        switchyard.v1.PreviewAddressSource:
+            type: object
+            properties:
+                prefix:
+                    type: string
+                direct:
+                    type: boolean
+                directPrefixes:
+                    type: array
+                    items:
+                        type: string
+                groupPaths:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.PreviewGroupPath'
+        switchyard.v1.PreviewDifference:
+            type: object
+            properties:
+                baselineDefault:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewAction'
+                candidateDefault:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewAction'
+                defaultChanged:
+                    type: boolean
+                baselineOrder:
+                    type: array
+                    items:
+                        type: string
+                candidateOrder:
+                    type: array
+                    items:
+                        type: string
+                rules:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.PreviewRuleChange'
+        switchyard.v1.PreviewGroupPath:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                steps:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.PreviewGroupStep'
+        switchyard.v1.PreviewGroupStep:
+            type: object
+            properties:
+                groupId:
+                    type: string
+                memberId:
+                    type: string
+        switchyard.v1.PreviewIntentRequest:
+            required:
+                - tenantId
+                - resourceId
+                - expectedRevision
+                - candidate
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                    description: Nonempty UTF-8 ID, limited to 1024 bytes by the server.
+                    minLength: 1
+                    maxLength: 1024
+                resourceId:
+                    type: string
+                    description: Nonempty UTF-8 ID, limited to 1024 bytes by the server.
+                    minLength: 1
+                    maxLength: 1024
+                expectedRevision:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+                candidate:
+                    type: string
+                    description: Exact candidate bytes, limited to 512 KiB. Actor comes from authentication.
+                    format: bytes
+                    minLength: 1
+                    maxLength: 699052
+            additionalProperties: false
+        switchyard.v1.PreviewIntentResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                baselineRevision:
+                    type: string
+                baselineDigest:
+                    type: string
+                candidateDigest:
+                    type: string
+                difference:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewDifference'
+        switchyard.v1.PreviewMatch:
+            type: object
+            properties:
+                sources:
+                    type: array
+                    items:
+                        type: string
+                negateSources:
+                    type: boolean
+                destinations:
+                    type: array
+                    items:
+                        type: string
+                negateDestinations:
+                    type: boolean
+                protocols:
+                    type: array
+                    items:
+                        type: integer
+                        format: uint32
+                negateProtocols:
+                    type: boolean
+                destinationPorts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.PreviewPortRange'
+                negateDestinationPorts:
+                    type: boolean
+        switchyard.v1.PreviewPortRange:
+            type: object
+            properties:
+                first:
+                    type: integer
+                    format: uint32
+                last:
+                    type: integer
+                    format: uint32
+        switchyard.v1.PreviewRuleChange:
+            type: object
+            properties:
+                ruleId:
+                    type: string
+                kind:
+                    type: string
+                before:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewRuleView'
+                after:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewRuleView'
+                fields:
+                    type: array
+                    items:
+                        type: string
+        switchyard.v1.PreviewRuleView:
+            type: object
+            properties:
+                order:
+                    type: string
+                match:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewMatch'
+                action:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewAction'
+                sourceProvenance:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.PreviewAddressSource'
+                destinationProvenance:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.PreviewAddressSource'
         switchyard.v1.SubmitIntentRequest:
             required:
                 - tenantId
@@ -240,6 +433,11 @@ tags:
       description: |-
         InventoryService exposes tenant-scoped inventory. The contract does not
          itself implement authentication, authorization, persistence or discovery.
+    - name: PreviewService
+      description: |-
+        PreviewService compares a supported intent fragment against the current
+         authorized baseline. This is not full semantic analysis, a plan hash,
+         installation readiness, or authorization to submit or install.
     - name: ReleaseService
       description: ReleaseService submits intent only; it does not install or validate paths.
     - name: WorkService

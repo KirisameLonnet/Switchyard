@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// PreviewService compares a supported intent fragment against the current
+// authorized baseline. This is not full semantic analysis, a plan hash,
+// installation readiness, or authorization to submit or install.
+service PreviewService {
+  rpc PreviewIntent(PreviewIntentRequest) returns (PreviewIntentResponse) {
+    option (google.api.http) = { post: "/v1/intent:preview" body: "*" };
+  }
+}
+
+message PreviewIntentRequest {
+  // Nonempty UTF-8 ID, limited to 1024 bytes by the server.
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Nonempty UTF-8 ID, limited to 1024 bytes by the server.
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  // Exact candidate bytes, limited to 512 KiB. Actor comes from authentication.
+  bytes candidate = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message PreviewAction {
+  string kind = 1;
+  string egress = 2;
+  repeated string alternatives = 3;
+}
+message PreviewPortRange { uint32 first = 1; uint32 last = 2; }
+message PreviewMatch {
+  repeated string sources = 1;
+  bool negate_sources = 2;
+  repeated string destinations = 3;
+  bool negate_destinations = 4;
+  repeated uint32 protocols = 5;
+  bool negate_protocols = 6;
+  repeated PreviewPortRange destination_ports = 7;
+  bool negate_destination_ports = 8;
+}
+message PreviewGroupStep { string group_id = 1; string member_id = 2; }
+message PreviewGroupPath { string tenant_id = 1; repeated PreviewGroupStep steps = 2; }
+message PreviewAddressSource {
+  string prefix = 1;
+  bool direct = 2;
+  repeated string direct_prefixes = 3;
+  repeated PreviewGroupPath group_paths = 4;
+}
+message PreviewRuleView {
+  int64 order = 1;
+  PreviewMatch match = 2;
+  PreviewAction action = 3;
+  repeated PreviewAddressSource source_provenance = 4;
+  repeated PreviewAddressSource destination_provenance = 5;
+}
+message PreviewRuleChange {
+  string rule_id = 1;
+  string kind = 2;
+  PreviewRuleView before = 3;
+  PreviewRuleView after = 4;
+  repeated string fields = 5;
+}
+message PreviewDifference {
+  PreviewAction baseline_default = 1;
+  PreviewAction candidate_default = 2;
+  bool default_changed = 3;
+  repeated string baseline_order = 4;
+  repeated string candidate_order = 5;
+  repeated PreviewRuleChange rules = 6;
+}
+message PreviewIntentResponse {
+  string tenant_id = 1;
+  string resource_id = 2;
+  uint64 baseline_revision = 3;
+  string baseline_digest = 4;
+  string candidate_digest = 5;
+  PreviewDifference difference = 6;
+}
