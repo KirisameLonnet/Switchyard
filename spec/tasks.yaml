@@ -3014,3 +3014,61 @@ tasks:
       since: 2026-11-23T02:53:43.385Z
       until: 2026-11-23T14:53:44.947Z
       epoch: 2
+  - id: icsm-373
+    title: 修复策略首次匹配的未知条件处理
+    status: done
+    priority: high
+    intent: build
+    description: 对整份策略校验结构，再按顺序以三值 AND 处理流量条件：已知不匹配优先，无法确定命中时阻止后续规则或默认动作；补充回归测试。
+    source:
+      - icsm-69
+      - icsm-75
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:01:39.379Z
+      until: 2026-11-23T15:03:39.354Z
+      epoch: 2
+  - id: icsm-375
+    title: 区分未知和明确不可用的出口状态
+    status: ready
+    priority: high
+    intent: build
+    description: 出口状态缺失时显式报告未知并停止选择；仅明确不可用时尝试声明的备选，覆盖主出口、备选和默认动作。
+    source:
+      - icsm-69
+      - icsm-75
+      - icsm-78
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:02:43.333Z
+      until: 2026-11-23T15:02:43.333Z
+      epoch: 1
+  - id: icsm-377
+    title: 实现租户内 IP 地址对象组展开
+    status: ready
+    priority: high
+    intent: build
+    description: 实现纯函数展开嵌套 IP/CIDR 对象组，检查租户边界、引用与环，保留来源和确定性，拒绝空展开；编写回归测试。
+    source:
+      - icsm-75
+      - icsm-81
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-groups@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:03:21.876Z
+      until: 2026-11-23T15:03:21.876Z
+      epoch: 1

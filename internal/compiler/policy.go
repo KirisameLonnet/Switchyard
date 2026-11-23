@@ -13,9 +13,9 @@ import (
 // frozen caller-provided snapshot; a missing target is treated as unavailable.
 // Errors mean invalid input and must not be treated as an executable decision.
 // No result returned here establishes that a route is safe to install.
-// Validation is conservative: every rule must have the flow fields it uses,
-// even if an earlier rule would match. Port conditions require TCP, UDP, or
-// SCTP, and negated prefixes must include the flow's address family.
+// A rule with unknown conditions cannot be skipped unless another condition
+// definitely rules it out. Port conditions require TCP, UDP, or SCTP, and
+// negated prefixes must include the flow's address family.
 func EvaluatePolicy(policy domain.Policy, flow domain.Flow, availability map[string]bool) (domain.Decision, error) {
 	if !validAddress(flow.Source) || !validAddress(flow.Destination) || flow.Source.BitLen() != flow.Destination.BitLen() {
 		return domain.Decision{}, fmt.Errorf("invalid flow: source and destination must be valid and use the same address family")
@@ -40,20 +40,8 @@ func EvaluatePolicy(policy domain.Policy, flow domain.Flow, availability map[str
 			return domain.Decision{}, fmt.Errorf("duplicate rule order %d", rule.Order)
 		}
 		seenIDs[rule.ID], seenOrders[rule.Order] = true, true
-		if len(rule.Match.Protocols) != 0 && flow.Protocol == nil {
-			return domain.Decision{}, fmt.Errorf("rule %q requires an unknown flow protocol", rule.ID)
-		}
-		if len(rule.Match.DestinationPorts) != 0 && (flow.Protocol == nil || !hasPorts(*flow.Protocol) || flow.DestinationPort == nil) {
-			return domain.Decision{}, fmt.Errorf("rule %q requires a destination port and TCP, UDP, or SCTP protocol", rule.ID)
-		}
 		if err := validateMatch(rule.Match); err != nil {
 			return domain.Decision{}, fmt.Errorf("rule %q: %w", rule.ID, err)
-		}
-		if rule.Match.NegateSources && !hasFamily(rule.Match.Sources, flow.Source) {
-			return domain.Decision{}, fmt.Errorf("rule %q negates sources without a prefix for the flow address family", rule.ID)
-		}
-		if rule.Match.NegateDestinations && !hasFamily(rule.Match.Destinations, flow.Destination) {
-			return domain.Decision{}, fmt.Errorf("rule %q negates destinations without a prefix for the flow address family", rule.ID)
 		}
 		if err := validateAction(rule.Action); err != nil {
 			return domain.Decision{}, fmt.Errorf("rule %q: %w", rule.ID, err)
@@ -61,7 +49,11 @@ func EvaluatePolicy(policy domain.Policy, flow domain.Flow, availability map[str
 	}
 	sort.Slice(rules, func(i, j int) bool { return rules[i].Order < rules[j].Order })
 	for _, rule := range rules {
-		if matches(rule.Match, flow) {
+		matched, err := matches(rule.Match, flow)
+		if err != nil {
+			return domain.Decision{}, fmt.Errorf("rule %q: %w", rule.ID, err)
+		}
+		if matched {
 			decision := selectAction(rule.Action, availability)
 			decision.RuleID = rule.ID
 			return decision, nil
@@ -112,32 +104,60 @@ func validateMatch(match domain.Match) error {
 	return nil
 }
 
-func matches(match domain.Match, flow domain.Flow) bool {
-	if len(match.Sources) != 0 && (containsIP(match.Sources, flow.Source) == match.NegateSources) {
-		return false
+// A definite mismatch dominates an unknown field in a conjunction, regardless
+// of the order in which fields are inspected. Otherwise unknown is an error.
+func matches(match domain.Match, flow domain.Flow) (bool, error) {
+	var unknown error
+	if len(match.Sources) != 0 {
+		if match.NegateSources && !hasFamily(match.Sources, flow.Source) {
+			unknown = fmt.Errorf("negated sources lack a prefix for the flow address family")
+		} else if containsIP(match.Sources, flow.Source) == match.NegateSources {
+			return false, nil
+		}
 	}
-	if len(match.Destinations) != 0 && (containsIP(match.Destinations, flow.Destination) == match.NegateDestinations) {
-		return false
+	if len(match.Destinations) != 0 {
+		if match.NegateDestinations && !hasFamily(match.Destinations, flow.Destination) {
+			if unknown == nil {
+				unknown = fmt.Errorf("negated destinations lack a prefix for the flow address family")
+			}
+		} else if containsIP(match.Destinations, flow.Destination) == match.NegateDestinations {
+			return false, nil
+		}
 	}
 	if len(match.Protocols) != 0 {
-		found := false
-		for _, protocol := range match.Protocols {
-			found = found || protocol == *flow.Protocol
-		}
-		if found == match.NegateProtocols {
-			return false
+		if flow.Protocol == nil {
+			if unknown == nil {
+				unknown = fmt.Errorf("flow protocol is unknown")
+			}
+		} else {
+			found := false
+			for _, protocol := range match.Protocols {
+				found = found || protocol == *flow.Protocol
+			}
+			if found == match.NegateProtocols {
+				return false, nil
+			}
 		}
 	}
 	if len(match.DestinationPorts) != 0 {
-		found := false
-		for _, port := range match.DestinationPorts {
-			found = found || (port.First <= *flow.DestinationPort && *flow.DestinationPort <= port.Last)
-		}
-		if found == match.NegateDestinationPorts {
-			return false
+		if flow.Protocol == nil || !hasPorts(*flow.Protocol) || flow.DestinationPort == nil {
+			if unknown == nil {
+				unknown = fmt.Errorf("destination port and TCP, UDP, or SCTP protocol are required")
+			}
+		} else {
+			found := false
+			for _, port := range match.DestinationPorts {
+				found = found || (port.First <= *flow.DestinationPort && *flow.DestinationPort <= port.Last)
+			}
+			if found == match.NegateDestinationPorts {
+				return false, nil
+			}
 		}
 	}
-	return true
+	if unknown != nil {
+		return false, unknown
+	}
+	return true, nil
 }
 
 // Mapped addresses and interface-scoped zones need normalization or interface

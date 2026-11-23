@@ -26,3 +26,32 @@ options:
     cost: 引入策略语言和运行依赖，并需维护转换与语义一致性测试。
     related:
       - icsm-369
+  - id: icsm-374
+    title: 复用现有策略求值器或 OPA 的条件求值
+    status: rejected
+    description: 评估结果：本修复不采用 OPA；已有 Go 求值器只需修正未知条件和短路语义，转换为 Rego 仍需验证顺序和缺失输入语义。
+    kind: cots
+    catalog: https://www.openpolicyagent.org/docs/policy-language
+    expected: Rego 可表达顺序规则，缺失条件及出口语义仍需适配验证。
+    cost: 引入规则翻译和外部策略引擎依赖。
+    related:
+      - icsm-373
+  - id: icsm-376
+    title: 现有 Go 求值器与 OPA 出口状态处理评估
+    status: rejected
+    description: 评估结果：不为此修复采用 OPA。通用策略引擎可处理结构化输入，但出口未知状态和有序备选仍需项目定义与测试；扩展现有 Go 求值器即可。
+    kind: cots
+    catalog: https://www.openpolicyagent.org/docs/policy-language
+    cost: 需要维护转换层与引擎依赖。
+    related:
+      - icsm-375
+  - id: icsm-378
+    title: Go 标准库 net/netip
+    status: selected
+    description: 采用标准库的 IP 和前缀解析、比较及规范化；租户边界、对象组递归、来源跟踪和环检测由项目实现。
+    kind: cots
+    catalog: https://pkg.go.dev/net/netip
+    expected: 复用成熟的 IPv4/IPv6 和前缀值类型，避免自建地址解析。
+    cost: Go BSD-3-Clause 标准库；对象组语义仍需本项目验证。
+    related:
+      - icsm-377
