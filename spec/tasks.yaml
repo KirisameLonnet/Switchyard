@@ -2374,7 +2374,7 @@ tasks:
     originKey: vv:icsm-110:gap
   - id: icsm-330
     title: Close coverage gap for icsm-76
-    status: ready
+    status: withdrawn
     source:
       - icsm-76
     priority: medium
@@ -2399,6 +2399,9 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-76; narrowed to coverage
     originKey: vv:icsm-76:gap
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-331
     title: Survey marketplace and vendors for icsm-289
     status: ready
@@ -3207,3 +3210,147 @@ tasks:
       since: 2026-11-23T03:19:06.829Z
       until: 2026-11-23T15:19:06.829Z
       epoch: 1
+  - id: icsm-394
+    title: Elicit six-part quality scenario for icsm-393
+    status: ready
+    source:
+      - icsm-393
+    priority: high
+    question: Elicit six-part quality scenario for icsm-393
+    subject: icsm-393
+    scope:
+      - icsm-393
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-393:scenario
+  - id: icsm-395
+    title: Quantify response measure in quality scenario for icsm-393
+    status: ready
+    source:
+      - icsm-393
+    question: Quantify response measure in quality scenario for icsm-393
+    subject: icsm-393
+    scope:
+      - icsm-393
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-393:measure
+    resultSubject: icsm-393
+    originKey: qaw:icsm-393:measure
+    dependsOn:
+      - icsm-394
+  - id: icsm-396
+    title: Rank quality scenario for icsm-393 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-393
+    priority: low
+    question: Rank quality scenario for icsm-393 in a stakeholder workshop
+    subject: icsm-393
+    scope:
+      - icsm-393
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-393:priority
+    dependsOn:
+      - icsm-395
+  - id: icsm-397
+    title: Define verification method for requirement icsm-393
+    status: ready
+    source:
+      - icsm-393
+    inputs:
+      - icsm-395.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-393
+        required: true
+    question: Define verification method for requirement icsm-393
+    subject: icsm-393
+    scope:
+      - icsm-393
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-393
+    originKey: vv:icsm-393:method
+  - id: icsm-398
+    title: Execute verification for requirement icsm-393
+    status: ready
+    source:
+      - icsm-393
+    question: Execute verification for requirement icsm-393
+    subject: icsm-393
+    scope:
+      - icsm-393
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-393:execute
+    dependsOn:
+      - icsm-397
+  - id: icsm-399
+    title: Record verification evidence for requirement icsm-393
+    status: ready
+    source:
+      - icsm-393
+    priority: low
+    question: Record verification evidence for requirement icsm-393
+    subject: icsm-393
+    scope:
+      - icsm-393
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-393
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-393
+    originKey: vv:icsm-393:evidence
+    dependsOn:
+      - icsm-398
+  - id: icsm-400
+    title: 实现授权变更故障关闭栅栏状态机
+    status: ready
+    priority: high
+    intent: build
+    description: 纯状态机校验准备、关闭、已应用、激活及故障恢复的不可变操作、代次与摘要；任何状态未知或冲突保持关闭，不实现跨库事务或外部信任根。
+    source:
+      - icsm-393
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-fence@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:27:01.046Z
+      until: 2026-11-23T15:27:01.046Z
+      epoch: 1
+  - id: icsm-402
+    title: 验证完整编译器跨进程确定性
+    status: blocked
+    priority: high
+    intent: verify
+    notes: 等待完整编译结果与 PlanHash 实现；保留现有 inconclusive 证据。
+    description: 完整编译器和 PlanHash 尚未实现；实现后对固定快照、扰动 map 顺序和不同进程比较序列化与哈希，并核查纯核心依赖。当前快照引用单测不能作为该验收证据。
+    source:
+      - icsm-76
+      - icsm-262

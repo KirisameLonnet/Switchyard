@@ -125,3 +125,13 @@ options:
     cost: 需固定编译器、插件及 API 注解依赖并验证重生成。
     related:
       - icsm-391
+  - id: icsm-401
+    title: etcd 事务与 PostgreSQL 原子提交
+    status: selected
+    description: 采用既定 etcd 与 PostgreSQL 的单库事务原语，状态机只描述可恢复的跨库步骤；故障和认证恢复必须另行实现、验证。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/learning/api_guarantees/
+    expected: 各阶段在各自权威存储中原子提交，未知状态持续关闭。
+    cost: 必须约束所有授权变更入口并开展真实跨库故障测试。
+    related:
+      - icsm-400
