@@ -95,3 +95,13 @@ options:
     cost: 需要后续连接、认证与事务合同测试。
     related:
       - icsm-385
+  - id: icsm-388
+    title: Open Policy Agent 身份与策略判定评估
+    status: rejected
+    description: 本切片不采用通用 OPA 作为身份匹配器；它可评估结构化策略，但无法替代本项目按租户、接入点与局部证据进行的关联或外部身份校验。
+    kind: cots
+    catalog: https://www.openpolicyagent.org/docs/policy-language
+    expected: 可表达授权规则；角色匹配需要专门的有界证据和隔离合同。
+    cost: 需引入规则转换、运行依赖和独立一致性测试。
+    related:
+      - icsm-387

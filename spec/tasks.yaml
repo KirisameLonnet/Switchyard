@@ -3132,14 +3132,14 @@ tasks:
       epoch: 2
   - id: icsm-385
     title: 实现观察水位与启动代次的纯判定
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 在明确外部可信启动代次前提下判定完整观察是否新鲜、重复、冲突或需要重同步；禁止使用 boot 字符串、时钟或到达顺序推断重启先后，原子更新仍由外层事务负责。
     source:
       - icsm-65
       - icsm-68
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-observation@finicky-vampirebat#finicky-vampirebat
@@ -3147,5 +3147,24 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:11:00.115Z
-      until: 2026-11-23T15:11:00.115Z
+      until: 2026-11-23T15:15:54.876Z
+      epoch: 2
+  - id: icsm-387
+    title: 实现接入点范围的角色匹配判定
+    status: ready
+    priority: high
+    intent: build
+    description: 纯计算区分同接入点可验证重连、新角色、身份冲突与聚合入口；禁止跨租户和跨接入点继承身份或策略，不分配 ID、不声称认证。
+    source:
+      - icsm-63
+      - icsm-68
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-subject@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:15:18.047Z
+      until: 2026-11-23T15:15:18.047Z
       epoch: 1
