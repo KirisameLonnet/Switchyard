@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"hash"
 	"strings"
+
+	"switchyard/internal/domain"
 )
 
 var (
@@ -49,40 +51,51 @@ type CommitResult struct {
 	WorkID   string
 }
 
-// Authorizer checks the authenticated actor's right to commit for the given
-// tenant and resource. A successful decision returns a nonzero version of a
-// trusted authorization state, covering every fact used for the decision.
-// The version must monotonically change on any relevant policy, membership or
-// identity change. Return ErrForbidden for a known denial and another error if
-// authorization cannot be established. Submit checks every retry.
-type Authorizer interface {
-	AuthorizeCommit(ctx context.Context, actorID, tenantID, resourceID string) (uint64, error)
+// CommitAuthorization contains the trusted inputs for one scoped allow
+// decision. Verified is not a credential: the authorizer must authenticate the
+// decision and establish that its snapshot and epoch are current.
+type CommitAuthorization struct {
+	Fence    domain.ObservedAuthFence
+	Epoch    domain.TrustedAuthEpoch
+	Decision domain.AuthDecisionEvidence
 }
+
+// Authorizer checks the authenticated actor's right to commit for the given
+// tenant and resource against the exact authorization snapshot. Return
+// ErrForbidden for a known denial and another error when unknown. The service
+// checks all grant inputs and reauthorizes after a rejected fence.
+type Authorizer interface {
+	AuthorizeCommit(ctx context.Context, actorID, tenantID, resourceID string) (CommitAuthorization, error)
+}
+
+// CommitIntentOperation is the authorization action for this intent mutation.
+const CommitIntentOperation = "commit-intent"
 
 // AtomicCommit is passed only after authorization and server-side digesting.
 // Digest covers actor, tenant, resource, precondition, revision and content;
 // RequestID is excluded so a transport retry may carry a new request ID.
 type AtomicCommit struct {
-	TenantID             string
-	ResourceID           string
-	ActorID              string
-	RequestID            string
-	IdempotencyKey       string
-	Precondition         Precondition
-	ExpectedRevision     uint64
-	AuthorizationVersion uint64
-	Digest               [sha256.Size]byte
-	Content              []byte
+	TenantID           string
+	ResourceID         string
+	ActorID            string
+	RequestID          string
+	IdempotencyKey     string
+	Precondition       Precondition
+	ExpectedRevision   uint64
+	AuthorizationFence domain.AuthFencePreconditions
+	Digest             [sha256.Size]byte
+	Content            []byte
 }
 
 // CommitStore must implement the operation as one linearizable transaction in
 // the network-intent authority. Before returning a replay or writing anything,
-// it must atomically compare AuthorizationVersion against the authoritative
-// authorization state for actor, tenant, resource and operation. A changed or
+// it must atomically compare AuthorizationFence against the authoritative
+// active tenant fence and independently trusted epoch. A changed or
 // missing authorization state returns ErrAuthorizationChanged and no write or
 // prior result. The authorization state must share the transaction boundary or
 // have an equivalent atomic fence; absent that guarantee, do not wire this
-// interface to a production authority.
+// interface to a production authority. In particular, an epoch restored from
+// the same backup is not an independent trust root and cannot prevent ABA.
 //
 // Idempotency keys are scoped to the tenant. After checking authorization it
 // must return the original result for an existing same-key/same-digest
@@ -143,7 +156,7 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 	// Retry only a conclusively rejected authorization fence, never an
 	// uncertain transaction. Bound retries to prevent unbounded contention.
 	for attempt := 0; attempt < 2; attempt++ {
-		version, err := s.authorizer.AuthorizeCommit(ctx, request.ActorID, request.TenantID, request.ResourceID)
+		grant, err := s.authorizer.AuthorizeCommit(ctx, request.ActorID, request.TenantID, request.ResourceID)
 		if err != nil {
 			if errors.Is(err, ErrAuthorizationUnknown) {
 				return CommitResult{}, ErrAuthorizationUnknown
@@ -153,10 +166,12 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 			}
 			return CommitResult{}, ErrAuthorizationUnknown
 		}
-		if version == 0 {
+		use := domain.AuthUseRequest{TenantID: request.TenantID, ActorID: request.ActorID, ResourceID: request.ResourceID, Operation: CommitIntentOperation}
+		fence, err := AuthorizeFenceUse(grant.Fence, grant.Epoch, use, grant.Decision)
+		if err != nil {
 			return CommitResult{}, ErrAuthorizationUnknown
 		}
-		transaction.AuthorizationVersion = version
+		transaction.AuthorizationFence = fence
 		result, err := s.store.CommitIntent(ctx, transaction)
 		if err != nil {
 			if errors.Is(err, ErrOutcomeUnknown) {

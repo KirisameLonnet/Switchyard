@@ -135,3 +135,33 @@ options:
     cost: 必须约束所有授权变更入口并开展真实跨库故障测试。
     related:
       - icsm-400
+  - id: icsm-404
+    title: etcd 原子比较与授权决策
+    status: selected
+    description: 复用 etcd 事务比较和既定 OPA 决策；结构化栅栏绑定及跨存储恢复保证必须由适配层验证，缺少等效原子边界时禁止生产接线。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/learning/api_guarantees/
+    expected: 比较完整权威代次与租户栅栏，并在授权改变时拒绝写入或重放。
+    cost: 需要独立不可回退的恢复信任根以及跨存储系统故障验证。
+    related:
+      - icsm-403
+  - id: icsm-406
+    title: Kratos HTTP 与 gRPC 服务绑定
+    status: selected
+    description: 复用既定 Kratos 生成绑定及错误映射，处理器注入可信认证、授权与只读数据边界；目前无生产适配器。
+    kind: cots
+    catalog: https://go-kratos.dev/docs/component/transport/http/
+    expected: 单一处理器服务 HTTP/gRPC 并保持稳定错误语义。
+    cost: 需要在实际 OIDC、OPA 和存储接线后开展系统隔离验证。
+    related:
+      - icsm-405
+  - id: icsm-408
+    title: Gonum 图路径算法
+    status: rejected
+    description: 本切片不采用最短路径搜索：Gonum 提供图路径算法，但任意搜索可能选择并非现有路由所选的边；固定流量应追踪已确定下一跳并报告歧义。
+    kind: cots
+    catalog: https://pkg.go.dev/gonum.org/v1/gonum/graph/path
+    expected: 通用图路径适用于图分析，但不证明报文转发选择、身份或回程。
+    cost: 引入额外依赖并仍需实现转发快照与未知状态语义。
+    related:
+      - icsm-407

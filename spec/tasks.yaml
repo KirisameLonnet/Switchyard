@@ -3354,3 +3354,62 @@ tasks:
     source:
       - icsm-76
       - icsm-262
+  - id: icsm-403
+    title: 将结构化授权栅栏绑定到意图提交
+    status: done
+    priority: high
+    intent: build
+    description: 以经核验的主体、租户、资源、操作、快照和权威代次构造提交前置条件，替换单一可回退版本；提交和幂等重放都要求原子核对栅栏。
+    source:
+      - icsm-393
+      - icsm-108
+      - icsm-113
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-grant@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:35:39.016Z
+      until: 2026-11-23T15:38:51.482Z
+      epoch: 2
+  - id: icsm-405
+    title: 实现接入角色查询处理器与隔离边界
+    status: ready
+    priority: high
+    intent: build
+    description: 实现读取处理器并注入认证、授权与租户限定只读存储接口，检查返回身份和管理状态；以 HTTP/gRPC 合同测试验证失败关闭，不宣称真实 OIDC、OPA 或 etcd 已接线。
+    source:
+      - icsm-109
+      - icsm-113
+      - icsm-68
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-inventory-api@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:37:03.624Z
+      until: 2026-11-23T15:37:03.624Z
+      epoch: 1
+  - id: icsm-407
+    title: 实现固定流量正回程转发轨迹
+    status: ready
+    priority: high
+    intent: build
+    description: 基于明确的租户、地址族、转发状态与已选下一跳追踪正回程，报告环、断路、歧义和未知；到达结果不代表 NAT、AllowedIPs、MTU、能力或真实网络已验证。
+    source:
+      - icsm-77
+      - icsm-81
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-path@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:38:28.982Z
+      until: 2026-11-23T15:38:28.982Z
+      epoch: 1

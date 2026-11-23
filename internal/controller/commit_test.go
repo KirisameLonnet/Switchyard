@@ -7,16 +7,21 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+
+	"switchyard/internal/domain"
 )
 
 // memoryAuthority is a contract-test double, not an etcd implementation.
 type memoryAuthority struct {
-	mu                   sync.Mutex
-	resources            map[string]storedIntent
-	keys                 map[string]storedCommit
-	writes, work, audit  int
-	loseResponse         bool
-	authorizationVersion uint64
+	mu                  sync.Mutex
+	resources           map[string]storedIntent
+	keys                map[string]storedCommit
+	writes, work, audit int
+	loseResponse        bool
+	fenceRevision       uint64
+	epochRevision       uint64
+	epochID             string
+	phase               domain.AuthFencePhase
 }
 
 type storedIntent struct {
@@ -30,13 +35,14 @@ type storedCommit struct {
 }
 
 func newMemoryAuthority() *memoryAuthority {
-	return &memoryAuthority{resources: make(map[string]storedIntent), keys: make(map[string]storedCommit), authorizationVersion: 1}
+	return &memoryAuthority{resources: make(map[string]storedIntent), keys: make(map[string]storedCommit), fenceRevision: 20, epochRevision: 30, epochID: "epoch-1", phase: domain.AuthFenceActive}
 }
 
 func (s *memoryAuthority) CommitIntent(_ context.Context, req AtomicCommit) (CommitResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if req.AuthorizationVersion != s.authorizationVersion {
+	fence := req.AuthorizationFence
+	if fence.TenantID != req.TenantID || fence.FenceRevision != s.fenceRevision || fence.EpochRevision != s.epochRevision || fence.AuthorityEpoch != s.epochID || s.phase != domain.AuthFenceActive {
 		return CommitResult{}, ErrAuthorizationChanged
 	}
 	// The double uses length-prefixed composite keys to avoid key aliasing.
@@ -65,9 +71,9 @@ func (s *memoryAuthority) CommitIntent(_ context.Context, req AtomicCommit) (Com
 	return result, nil
 }
 
-type authorizerFunc func(context.Context, string, string, string) (uint64, error)
+type authorizerFunc func(context.Context, string, string, string) (CommitAuthorization, error)
 
-func (f authorizerFunc) AuthorizeCommit(ctx context.Context, actor, tenant, resource string) (uint64, error) {
+func (f authorizerFunc) AuthorizeCommit(ctx context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
 	return f(ctx, actor, tenant, resource)
 }
 
@@ -78,7 +84,18 @@ func (f storeFunc) CommitIntent(ctx context.Context, req AtomicCommit) (CommitRe
 }
 
 func allow() Authorizer {
-	return authorizerFunc(func(context.Context, string, string, string) (uint64, error) { return 1, nil })
+	return authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
+		return testGrant(actor, tenant, resource, 20, 30, "epoch-1", domain.AuthFenceActive), nil
+	})
+}
+
+func testGrant(actor, tenant, resource string, fenceRevision, epochRevision uint64, epochID string, phase domain.AuthFencePhase) CommitAuthorization {
+	fence, epoch, _, _ := fenceFixture()
+	fence.Revision, fence.Fence.TenantID, fence.Fence.AuthorityEpoch, fence.Fence.Phase = fenceRevision, tenant, epochID, phase
+	epoch.TenantID, epoch.Epoch, epoch.Revision = tenant, epochID, epochRevision
+	decision := decisionFor(fence.Fence)
+	decision.ActorID, decision.ResourceID, decision.Operation = actor, resource, CommitIntentOperation
+	return CommitAuthorization{Fence: fence, Epoch: epoch, Decision: decision}
 }
 
 func request(key string) CommitRequest {
@@ -209,11 +226,11 @@ func TestResponseLossAndAuthorizationOnRetry(t *testing.T) {
 	store := newMemoryAuthority()
 	store.loseResponse = true
 	allowed := true
-	auth := authorizerFunc(func(context.Context, string, string, string) (uint64, error) {
+	auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
 		if !allowed {
-			return 0, ErrForbidden
+			return CommitAuthorization{}, ErrForbidden
 		}
-		return 1, nil
+		return testGrant(actor, tenant, resource, 20, 30, "epoch-1", domain.AuthFenceActive), nil
 	})
 	s := service(t, store, auth)
 	input := request("key")
@@ -253,11 +270,15 @@ func TestInvalidAndUnauthorizedRequestsDoNotWrite(t *testing.T) {
 			}
 		})
 	}
-	denied := service(t, store, authorizerFunc(func(context.Context, string, string, string) (uint64, error) { return 0, ErrForbidden }))
+	denied := service(t, store, authorizerFunc(func(context.Context, string, string, string) (CommitAuthorization, error) {
+		return CommitAuthorization{}, ErrForbidden
+	}))
 	if _, err := denied.Submit(context.Background(), request("key")); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("denial: %v", err)
 	}
-	unknown := service(t, store, authorizerFunc(func(context.Context, string, string, string) (uint64, error) { return 0, errors.New("not reachable") }))
+	unknown := service(t, store, authorizerFunc(func(context.Context, string, string, string) (CommitAuthorization, error) {
+		return CommitAuthorization{}, errors.New("not reachable")
+	}))
 	if _, err := unknown.Submit(context.Background(), request("key")); !errors.Is(err, ErrAuthorizationUnknown) {
 		t.Fatalf("unknown auth: %v", err)
 	}
@@ -291,13 +312,13 @@ func TestRevokedAuthorizationCannotCommitAfterCheck(t *testing.T) {
 	store := newMemoryAuthority()
 	started, resume := make(chan struct{}), make(chan struct{})
 	revoked := false // protected by store.mu, as is the fake authorization state
-	auth := authorizerFunc(func(context.Context, string, string, string) (uint64, error) {
+	auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
 		store.mu.Lock()
 		defer store.mu.Unlock()
 		if revoked {
-			return 0, ErrForbidden
+			return CommitAuthorization{}, ErrForbidden
 		}
-		return store.authorizationVersion, nil
+		return testGrant(actor, tenant, resource, store.fenceRevision, store.epochRevision, store.epochID, store.phase), nil
 	})
 	guarded := storeFunc(func(ctx context.Context, req AtomicCommit) (CommitResult, error) {
 		close(started)
@@ -309,7 +330,8 @@ func TestRevokedAuthorizationCannotCommitAfterCheck(t *testing.T) {
 	go func() { _, err := s.Submit(context.Background(), request("key")); done <- err }()
 	<-started
 	store.mu.Lock()
-	store.authorizationVersion++
+	store.fenceRevision++
+	store.phase = domain.AuthFenceTransition
 	revoked = true
 	store.mu.Unlock()
 	close(resume)
@@ -329,13 +351,13 @@ func TestRevokedAuthorizationCannotReadPriorResultAfterCheck(t *testing.T) {
 	}
 	started, resume := make(chan struct{}), make(chan struct{})
 	revoked := false // protected by store.mu
-	auth := authorizerFunc(func(context.Context, string, string, string) (uint64, error) {
+	auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
 		store.mu.Lock()
 		defer store.mu.Unlock()
 		if revoked {
-			return 0, ErrForbidden
+			return CommitAuthorization{}, ErrForbidden
 		}
-		return store.authorizationVersion, nil
+		return testGrant(actor, tenant, resource, store.fenceRevision, store.epochRevision, store.epochID, store.phase), nil
 	})
 	guarded := storeFunc(func(ctx context.Context, req AtomicCommit) (CommitResult, error) {
 		close(started)
@@ -354,7 +376,8 @@ func TestRevokedAuthorizationCannotReadPriorResultAfterCheck(t *testing.T) {
 	}()
 	<-started
 	store.mu.Lock()
-	store.authorizationVersion++
+	store.fenceRevision++
+	store.phase = domain.AuthFenceTransition
 	revoked = true
 	store.mu.Unlock()
 	close(resume)
@@ -367,16 +390,16 @@ func TestRevokedAuthorizationCannotReadPriorResultAfterCheck(t *testing.T) {
 func TestChangedAuthorizationRecheckedAndRetryBounded(t *testing.T) {
 	store := newMemoryAuthority()
 	calls := 0
-	auth := authorizerFunc(func(context.Context, string, string, string) (uint64, error) {
+	auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
 		store.mu.Lock()
 		defer store.mu.Unlock()
-		return store.authorizationVersion, nil
+		return testGrant(actor, tenant, resource, store.fenceRevision, store.epochRevision, store.epochID, store.phase), nil
 	})
 	changing := storeFunc(func(ctx context.Context, req AtomicCommit) (CommitResult, error) {
 		calls++
 		if calls == 1 {
 			store.mu.Lock()
-			store.authorizationVersion++
+			store.fenceRevision++
 			store.mu.Unlock()
 		}
 		return store.CommitIntent(ctx, req)
@@ -420,10 +443,84 @@ func TestUnknownOutcomeOverridesConflictAndBadRevision(t *testing.T) {
 	}
 }
 
-func TestZeroAuthorizationVersionCannotWrite(t *testing.T) {
+func TestEmptyAuthorizationGrantCannotWrite(t *testing.T) {
 	store := newMemoryAuthority()
-	auth := authorizerFunc(func(context.Context, string, string, string) (uint64, error) { return 0, nil })
+	auth := authorizerFunc(func(context.Context, string, string, string) (CommitAuthorization, error) {
+		return CommitAuthorization{}, nil
+	})
 	if got, err := service(t, store, auth).Submit(context.Background(), request("key")); !errors.Is(err, ErrAuthorizationUnknown) || got != (CommitResult{}) || store.writes != 0 {
 		t.Fatalf("zero version authorization: %#v, %v", got, err)
+	}
+}
+
+func TestCommitRejectsInvalidScopedGrant(t *testing.T) {
+	tests := map[string]func(*CommitAuthorization){
+		"tenant":      func(g *CommitAuthorization) { g.Decision.TenantID = "other" },
+		"actor":       func(g *CommitAuthorization) { g.Decision.ActorID = "other" },
+		"resource":    func(g *CommitAuthorization) { g.Decision.ResourceID = "other" },
+		"operation":   func(g *CommitAuthorization) { g.Decision.Operation = "install" },
+		"epoch":       func(g *CommitAuthorization) { g.Decision.AuthorityEpoch = "old" },
+		"generation":  func(g *CommitAuthorization) { g.Decision.Generation++ },
+		"snapshot":    func(g *CommitAuthorization) { g.Decision.Snapshot.StateDigest = "different" },
+		"unverified":  func(g *CommitAuthorization) { g.Decision.Verified = false },
+		"not allowed": func(g *CommitAuthorization) { g.Decision.Allowed = false },
+		"transition": func(g *CommitAuthorization) {
+			_, _, prepared, _ := fenceFixture()
+			g.Fence.Fence.Phase, g.Fence.Fence.Generation, g.Fence.Fence.Operation = domain.AuthFenceTransition, 8, prepared.Operation
+			g.Decision.Generation = 8
+		},
+		"invalid phase":         func(g *CommitAuthorization) { g.Fence.Fence.Phase = "unknown" },
+		"missing trusted epoch": func(g *CommitAuthorization) { g.Epoch.Revision = 0 },
+		"wrong trusted epoch":   func(g *CommitAuthorization) { g.Epoch.Epoch = "other" },
+	}
+	for name, mutate := range tests {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			store := storeFunc(func(context.Context, AtomicCommit) (CommitResult, error) {
+				calls++
+				return CommitResult{Revision: 1, WorkID: "leaked"}, nil
+			})
+			auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
+				grant := testGrant(actor, tenant, resource, 20, 30, "epoch-1", domain.AuthFenceActive)
+				mutate(&grant)
+				return grant, nil
+			})
+			got, err := service(t, store, auth).Submit(context.Background(), request("key"))
+			if !errors.Is(err, ErrAuthorizationUnknown) || got != (CommitResult{}) || calls != 0 {
+				t.Fatalf("invalid grant reached authority: %#v, %v, calls %d", got, err, calls)
+			}
+		})
+	}
+}
+
+func TestRestoredEpochCannotReplayOldFenceRevision(t *testing.T) {
+	store := newMemoryAuthority()
+	input := request("key")
+	if _, err := service(t, store, allow()).Submit(context.Background(), input); err != nil {
+		t.Fatal(err)
+	}
+	started, resume := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	guarded := storeFunc(func(ctx context.Context, req AtomicCommit) (CommitResult, error) {
+		once.Do(func() { close(started); <-resume })
+		return store.CommitIntent(ctx, req)
+	})
+	s := service(t, guarded, allow()) // stale authorizer continues to present old epoch
+	type response struct {
+		result CommitResult
+		err    error
+	}
+	done := make(chan response, 1)
+	go func() { result, err := s.Submit(context.Background(), input); done <- response{result, err} }()
+	<-started
+	store.mu.Lock()
+	store.epochID = "epoch-2"
+	store.epochRevision++
+	// The restored etcd fence revision and authorization generation are reused.
+	store.mu.Unlock()
+	close(resume)
+	got := <-done
+	if !errors.Is(got.err, ErrAuthorizationChanged) || got.result != (CommitResult{}) || store.writes != 1 {
+		t.Fatalf("old grant exposed prior result after restore: %#v", got)
 	}
 }
