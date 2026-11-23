@@ -3,6 +3,7 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LIMIT = 128 * 1024;
 const ERROR = '登录服务不可用，请稍后重试。';
+const REQUEST_TIMEOUT_MS = 15000;
 
 type Node = { type?: unknown; group?: unknown; attributes?: Record<string, unknown>; messages?: unknown; meta?: unknown };
 type Flow = { id?: unknown; type?: unknown; return_to?: unknown; request_url?: unknown; ui?: { action?: unknown; method?: unknown; nodes?: unknown } };
@@ -67,41 +68,83 @@ export function validateFlow(value: unknown, id: string, origin: string): boolea
   return seen.size === 4;
 }
 
-async function boundedJSON(response: Response): Promise<unknown> {
+async function boundedJSON(response: Response, signal: AbortSignal): Promise<unknown> {
   if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/json') || !response.body) throw new Error(ERROR);
   const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener('abort', cancel, { once: true });
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
+    if (signal.aborted) throw new Error(ERROR);
     while (true) {
       const part = await reader.read();
+      if (signal.aborted) throw new Error(ERROR);
       if (part.done) break;
       size += part.value.length;
       if (size > LIMIT) throw new Error(ERROR);
       chunks.push(part.value);
     }
-  } finally { await reader.cancel().catch(() => {}); }
+  } finally { signal.removeEventListener('abort', cancel); cancel(); }
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
 
-export async function startFlow(origin: string, fetcher: typeof fetch = fetch): Promise<unknown> {
-  const response = await fetcher(new URL('/self-service/login/browser', origin), { method: 'GET', credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' }, cache: 'no-store' });
-  if (!response.ok) throw new Error(ERROR);
-  const flow = await boundedJSON(response);
+// A hostile or broken stream may never finish cancelling. Start cleanup but
+// do not wait for it; request completion and the deadline stay bounded.
+function cancelBody(response: Response): void {
+  try { void response.body?.cancel().catch(() => {}); } catch { /* cleanup only */ }
+}
+
+// Bound the entire operation, including response streaming and a fetcher that
+// does not promptly honor abort. The caller's and Request's signals are both
+// honored, and neither signal can replace our own deadline.
+async function requestJSON(input: RequestInfo | URL, init: RequestInit, fetcher: typeof fetch, accept: (response: Response) => boolean, signals: (AbortSignal | null | undefined)[]): Promise<{ response: Response; body: unknown }> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const unique = [...new Set(signals.filter((signal): signal is AbortSignal => signal != null))];
+  const aborted = new Promise<never>((_resolve, reject) => controller.signal.addEventListener('abort', () => reject(new Error(ERROR)), { once: true }));
+  for (const signal of unique) {
+    if (signal.aborted) abort();
+    else signal.addEventListener('abort', abort, { once: true });
+  }
+  const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+  try {
+    const work = (async () => {
+      if (controller.signal.aborted) throw new Error(ERROR);
+      const response = await fetcher(input, { ...init, signal: controller.signal });
+      if (controller.signal.aborted || !accept(response)) {
+        cancelBody(response);
+        throw new Error(ERROR);
+      }
+      try {
+        return { response, body: await boundedJSON(response, controller.signal) };
+      } catch (error) {
+        cancelBody(response);
+        throw error;
+      }
+    })();
+    return await Promise.race([work, aborted]);
+  } finally {
+    clearTimeout(timer);
+    for (const signal of unique) signal.removeEventListener('abort', abort);
+    abort();
+  }
+}
+
+export async function startFlow(origin: string, fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<unknown> {
+  const { body: flow } = await requestJSON(new URL('/self-service/login/browser', origin), { method: 'GET', credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' }, cache: 'no-store' }, fetcher, response => response.ok, [signal]);
   const id = (flow as Flow | null)?.id;
   if (typeof id !== 'string' || !validateFlow(flow, id, origin)) throw new Error(ERROR);
   return flow;
 }
 
-export async function readFlow(id: string, origin: string, fetcher: typeof fetch = fetch): Promise<unknown> {
+export async function readFlow(id: string, origin: string, fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<unknown> {
   const url = new URL('/self-service/login/flows', origin);
   url.searchParams.set('id', id);
-  const response = await fetcher(url, { method: 'GET', credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' }, cache: 'no-store' });
-  if (!response.ok) throw new Error(ERROR);
-  const flow = await boundedJSON(response);
+  const { body: flow } = await requestJSON(url, { method: 'GET', credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' }, cache: 'no-store' }, fetcher, response => response.ok, [signal]);
   if (!validateFlow(flow, id, origin)) throw new Error(ERROR);
   return flow;
 }
@@ -109,13 +152,12 @@ export async function readFlow(id: string, origin: string, fetcher: typeof fetch
 // Elements can navigate directly from success or error JSON, and can replace
 // its flow on 400. Only allow an exact login submission, validate replacement
 // flows, and convert successful navigation to the fixed same-origin page.
-export function loginFetch(id: string, origin: string, fetcher: typeof fetch = fetch): typeof fetch {
+export function loginFetch(id: string, origin: string, fetcher: typeof fetch = fetch, signal?: AbortSignal): typeof fetch {
   return async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (!sameURL(url, origin, '/self-service/login', ['flow', id]) || init?.method !== 'POST') throw new Error(ERROR);
-    const response = await fetcher(input, { ...init, credentials: 'same-origin', redirect: 'error', cache: 'no-store' });
-    if (response.status !== 200 && response.status !== 400) throw new Error(ERROR);
-    const body = await boundedJSON(response);
+    const requestSignal = input instanceof Request ? input.signal : undefined;
+    const { response, body } = await requestJSON(input, { ...init, credentials: 'same-origin', redirect: 'error', cache: 'no-store' }, fetcher, response => response.status === 200 || response.status === 400, [signal, init?.signal, requestSignal]);
     if (response.status === 400) {
       if (!validateFlow(body, id, origin)) throw new Error(ERROR);
     } else {
@@ -123,7 +165,15 @@ export function loginFetch(id: string, origin: string, fetcher: typeof fetch = f
       const result = body as Record<string, unknown>;
       const session = result.session as { active?: unknown; identity?: { id?: unknown } } | undefined;
       if (!session || session.active !== true || typeof session.identity?.id !== 'string' || !UUID.test(session.identity.id)) throw new Error(ERROR);
-      if (result.continue_with != null && (!Array.isArray(result.continue_with) || result.continue_with.length !== 0)) throw new Error(ERROR);
+      if (result.continue_with != null) {
+        if (!Array.isArray(result.continue_with) || result.continue_with.length > 1) throw new Error(ERROR);
+        if (result.continue_with.length === 1) {
+          const action: unknown = result.continue_with[0];
+          if (!action || typeof action !== 'object' || Array.isArray(action)) throw new Error(ERROR);
+          const item = action as Record<string, unknown>;
+          if (Object.keys(item).length !== 2 || item.action !== 'redirect_browser_to' || item.redirect_browser_to !== `${origin}/done`) throw new Error(ERROR);
+        }
+      }
       // This controls navigation only; the application has not authenticated
       // or authorized the session. No upstream redirect is followed.
       result.continue_with = [{ action: 'redirect_browser_to', redirect_browser_to: `${origin}/login?completed=1` }];

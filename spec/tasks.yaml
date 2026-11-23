@@ -4641,13 +4641,13 @@ tasks:
     notes: no longer triggered
   - id: icsm-498
     title: 接入本地身份登录界面的官方表单组件
-    status: ready
+    status: done
     intent: build
     description: 评估并接入本地构建的 Ory 官方界面组件及浏览器登录流，关闭外部 CDN、开放注册和默认远程跳转；仅在隔离环境试运行，生产认证与授权栅栏完成前不启用。
     source:
       - icsm-445
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-ui@finicky-vampirebat#finicky-vampirebat
@@ -4655,8 +4655,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T06:34:32.214Z
-      until: 2026-11-23T18:34:32.214Z
-      epoch: 1
+      until: 2026-11-23T19:29:38.719Z
+      epoch: 2
   - id: icsm-500
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn
@@ -4728,7 +4728,7 @@ tasks:
       epoch: 2
   - id: icsm-505
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -4754,3 +4754,54 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~5
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-506
+    title: 离线读取 Linux 链路观察快照
+    status: ready
+    intent: build
+    description: 复用成熟 rtnetlink 解码库处理调用方提供的有界本机字节序链路快照，保留缺失及未知状态；只读、不开 socket、不修改网络，不声称数据新鲜、可信或可安装。
+    source:
+      - icsm-68
+      - icsm-64
+      - icsm-95
+      - icsm-65
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-linux-observe@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T07:38:50.676Z
+      until: 2026-11-23T19:38:50.676Z
+      epoch: 1
+  - id: icsm-508
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~6

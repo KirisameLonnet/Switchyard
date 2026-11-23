@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Login } from '@ory/elements-react/theme';
 import '@ory/elements-react/theme/styles.css';
 import './login.css';
@@ -11,12 +11,16 @@ export default function LoginPage() {
   const [flow, setFlow] = useState<LoginFlow | null>(null);
   const [error, setError] = useState('');
   const [completed, setCompleted] = useState(false);
+  const requests = useRef<AbortController | null>(null);
   useEffect(() => {
     let live = true;
-    if (location.search === '?completed=1') { setCompleted(true); return () => { live = false; }; }
+    const controller = new AbortController();
+    requests.current = controller;
+    const cleanup = () => { live = false; controller.abort(); if (requests.current === controller) requests.current = null; };
+    if (location.search === '?completed=1') { setCompleted(true); return cleanup; }
     try {
       const id = flowID(location.search);
-      const pending = id ? readFlow(id, location.origin) : startFlow(location.origin);
+      const pending = id ? readFlow(id, location.origin, fetch, controller.signal) : startFlow(location.origin, fetch, controller.signal);
       pending.then(value => {
         if (!live) return;
         const next = value as LoginFlow;
@@ -24,7 +28,7 @@ export default function LoginPage() {
         setFlow(next);
       }).catch(() => { if (live) setError('登录服务不可用，请稍后重试。'); });
     } catch { setError('登录请求无效。'); }
-    return () => { live = false; };
+    return cleanup;
   }, []);
   if (completed) return <main className="login-page"><p>控制台暂不可用。</p></main>;
   if (error) return <main className="login-page" role="alert">{error}</main>;
@@ -32,7 +36,7 @@ export default function LoginPage() {
   const origin = location.origin;
   const local = `${origin}/login`;
   return <main className="login-page"><Login flow={flow} config={{
-    sdk: { url: origin, options: { fetchApi: loginFetch(flow.id, origin) } },
+    sdk: { url: origin, options: { fetchApi: loginFetch(flow.id, origin, fetch, requests.current?.signal) } },
     intl: { locale: 'zh', customTranslations: { zh: {
       'identities.messages.1070004': '账号',
       'identities.messages.1010022': '登录',
