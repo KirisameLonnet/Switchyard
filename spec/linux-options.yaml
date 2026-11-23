@@ -40,3 +40,13 @@ options:
     cost: 内核 dump 完整性、未知属性、资源上限及真实路径语义需独立验证；观察不构成安装许可。
     related:
       - icsm-519
+  - id: icsm-547
+    title: 复用 netlink 属性结构解码 Linux RPDB 规则
+    status: selected
+    description: 使用已固定的 Go netlink 及 rtnetlink 模块读取调用方提供的字节，限制支持的规则字段并显式拒绝未知语义。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/mdlayher/netlink
+    expected: 复用成熟属性编解码并为离线策略路由诊断提供保守的底层观察结构
+    cost: 仅解析有限规则，不证明来源、完整性或实际内核行为
+    related:
+      - icsm-546

@@ -5333,3 +5333,118 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-543
+    title: 验证隔离 etcd 中授权栅栏变化与重放及提交的交错
+    status: ready
+    priority: high
+    intent: verify
+    description: 在一次性隔离 etcd 中确定性改变活动授权栅栏，验证旧授权不能读取已有重放结果或提交新意图；结果不代表生产授权权威与防回退恢复已完成。
+    source:
+      - icsm-108
+      - icsm-109
+      - icsm-393
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T09:52:10.202Z
+      until: 2026-11-23T21:52:10.202Z
+      epoch: 1
+  - id: icsm-544
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~12
+  - id: icsm-545
+    title: Reflect on evidence icsm-530 returned inconclusive
+    status: ready
+    source:
+      - icsm-530
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-530 recorded result inconclusive
+      expected: covering evidence for icsm-108, icsm-109, icsm-393, icsm-445 supports the expectation
+      delta: the result does not support icsm-108, icsm-109, icsm-393, icsm-445
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-530 returned inconclusive
+    subject: icsm-530
+    scope:
+      - icsm-530
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-530:record
+    resultSubject: icsm-530
+    originKey: reflection:icsm-530:record~3
+  - id: icsm-546
+    title: 解码 Linux 策略路由规则的离线观察数据
+    status: ready
+    priority: high
+    intent: build
+    description: 复用现有 netlink 结构，严格解码有限范围的 RPDB 规则字节，未知语义显式报告；不打开 socket，不将调用方数据视为可信内核快照。
+    source:
+      - icsm-90
+      - icsm-91
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T09:52:46.047Z
+      until: 2026-11-23T21:52:46.047Z
+      epoch: 1
+  - id: icsm-548
+    title: 实现同租户已解析规则的离线差异预览
+    status: ready
+    priority: high
+    intent: build
+    description: 复用既有意图校验和快照分析，比较稳定规则 ID、顺序、匹配动作与默认动作；仅覆盖已解析规则及引用来源，不涵盖未引用对象组，不声称全流量语义等价或执行安装。
+    source:
+      - icsm-75
+      - icsm-81
+      - icsm-119
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T09:54:46.107Z
+      until: 2026-11-23T21:54:46.107Z
+      epoch: 1

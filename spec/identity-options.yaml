@@ -90,3 +90,13 @@ options:
     cost: 要求部署显式配置可信来源；不替代会话认证、授权或可信反向代理设计。
     related:
       - icsm-527
+  - id: icsm-538
+    title: 复用 Open Policy Agent 固定规则执行提交授权求值
+    status: selected
+    description: 复用项目已有的 OPA Go 求值器执行固定的提交权限规则，调用方仍须独立提供经验证的授权快照和事务栅栏。
+    kind: cots
+    catalog: https://www.openpolicyagent.org/docs
+    expected: 复用已有 OPA Go 库执行无网络、受限且绑定摘要的精确授权策略
+    cost: 保留 OPA 依赖并维护固定策略及可信快照集成
+    related:
+      - icsm-537

@@ -385,13 +385,13 @@ options:
     cost: 不是实际报文抓取，不证明标记生效、回程、ACL、连接或全量路由安全。
     related:
       - icsm-525
-  - id: icsm-538
-    title: 复用 Open Policy Agent 固定规则执行提交授权求值
+  - id: icsm-549
+    title: 复用现有快照分析器与 Go 标准库比较规则
     status: selected
-    description: 复用项目已有的 OPA Go 求值器执行固定的提交权限规则，调用方仍须独立提供经验证的授权快照和事务栅栏。
+    description: 复用已存在的 AnalyzeIntentSnapshot 与 Go 标准库，以规则 ID 和解析后的匹配、动作进行受限结构比较，不重复实现解析。
     kind: cots
-    catalog: https://www.openpolicyagent.org/docs
-    expected: 复用已有 OPA Go 库执行无网络、受限且绑定摘要的精确授权策略
-    cost: 保留 OPA 依赖并维护固定策略及可信快照集成
+    catalog: https://pkg.go.dev/reflect
+    expected: 复用固定快照解析结果提供规则和默认动作差异
+    cost: 不覆盖未引用对象组及原始写法，也不证明语义等价
     related:
-      - icsm-537
+      - icsm-548
