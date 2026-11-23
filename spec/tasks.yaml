@@ -4016,6 +4016,16 @@ tasks:
       - icsm-445
       - icsm-446
       - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-identity@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T06:01:31.781Z
+      until: 2026-11-23T18:01:31.781Z
+      epoch: 1
   - id: icsm-461
     title: Survey mature/COTS alternatives before building 选用并接入成熟本地身份认证模块
     status: ready
@@ -4055,7 +4065,7 @@ tasks:
       - icsm-110
   - id: icsm-464
     title: Elicit six-part quality scenario for icsm-445
-    status: ready
+    status: withdrawn
     source:
       - icsm-445
     priority: high
@@ -4067,9 +4077,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-445:scenario~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-465
     title: Quantify response measure in quality scenario for icsm-445
-    status: ready
+    status: withdrawn
     source:
       - icsm-445
     question: Quantify response measure in quality scenario for icsm-445
@@ -4087,9 +4100,12 @@ tasks:
     originKey: qaw:icsm-445:measure~2
     dependsOn:
       - icsm-464
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-466
     title: Rank quality scenario for icsm-445 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-445
     priority: low
@@ -4104,9 +4120,12 @@ tasks:
     originKey: qaw:icsm-445:priority~2
     dependsOn:
       - icsm-465
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-467
     title: Elicit six-part quality scenario for icsm-446
-    status: ready
+    status: withdrawn
     source:
       - icsm-446
     priority: high
@@ -4118,9 +4137,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-446:scenario~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-468
     title: Quantify response measure in quality scenario for icsm-446
-    status: ready
+    status: withdrawn
     source:
       - icsm-446
     question: Quantify response measure in quality scenario for icsm-446
@@ -4138,9 +4160,12 @@ tasks:
     originKey: qaw:icsm-446:measure~2
     dependsOn:
       - icsm-467
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-469
     title: Rank quality scenario for icsm-446 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-446
     priority: low
@@ -4155,9 +4180,12 @@ tasks:
     originKey: qaw:icsm-446:priority~2
     dependsOn:
       - icsm-468
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-470
     title: Execute verification for requirement icsm-446
-    status: ready
+    status: withdrawn
     source:
       - icsm-446
     question: Execute verification for requirement icsm-446
@@ -4170,9 +4198,12 @@ tasks:
     originKey: vv:icsm-446:execute~2
     dependsOn:
       - icsm-456
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-471
     title: Record verification evidence for requirement icsm-446
-    status: ready
+    status: withdrawn
     source:
       - icsm-446
     priority: low
@@ -4197,3 +4228,6 @@ tasks:
     originKey: vv:icsm-446:evidence~2
     dependsOn:
       - icsm-470
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

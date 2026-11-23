@@ -345,3 +345,23 @@ options:
     cost: 必须实现凭据生命周期、安全初始化、节流、会话撤销、恢复防回退和独立安全验证。
     related:
       - icsm-160
+  - id: icsm-472
+    title: 自托管 Keycloak 本地账户与 OIDC
+    status: selected
+    description: 评估随产品部署的 Keycloak 与 PostgreSQL，使用本地账号及 OIDC，不依赖第三方在线身份提供商；关闭外部身份联邦和邮件等非必需能力，必须验证隔离环境和会话撤销栅栏。
+    kind: cots
+    catalog: https://www.keycloak.org/server/containers
+    expected: 复用成熟身份服务的账号、凭据、登录和会话管理。
+    cost: 引入额外 Java 进程，需要受控配置、升级、离线分发及与本系统授权栅栏和会话撤销的集成验证。
+    related:
+      - icsm-459
+  - id: icsm-473
+    title: 自托管 Ory Kratos 本地账户
+    status: rejected
+    description: 作为 Keycloak 备选，随产品运行本地身份与会话服务并使用 PostgreSQL；其本身不提供 OIDC Provider，界面需单独集成。
+    kind: cots
+    catalog: https://github.com/ory/kratos
+    expected: 复用本地账号、身份验证和会话生命周期。
+    cost: 需额外进程、浏览器界面和产品授权栅栏适配；离线分发、初始化与恢复需验证。
+    related:
+      - icsm-459
