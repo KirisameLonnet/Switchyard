@@ -1,0 +1,62 @@
+#!/bin/sh
+set -eu
+
+# Pinned inputs for reproducible Linux amd64 generation. The Go toolchain is
+# downloaded by Go if needed; protoc is checksum-verified before extraction.
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+case "$(uname -s):$(uname -m)" in
+  Linux:x86_64) ;;
+  *) echo "API generation currently supports Linux x86_64 only" >&2; exit 1 ;;
+esac
+
+mode=${1:-write}
+case "$mode" in write|--check) ;; *) echo "usage: api/generate.sh [--check]" >&2; exit 2 ;; esac
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cache_dir="${XDG_CACHE_HOME:-${HOME:?HOME is required}/.cache}/switchyard/protoc"
+archive="$cache_dir/protoc-36.1-linux-x86_64.zip"
+archive_sha=c4bc672d9d49214dc8cafdceadf4df92182d6ca8e3ec65a56b2d7de5602669b4
+mkdir -p "$cache_dir" "$tmp/bin" "$tmp/out"
+if [ ! -f "$archive" ]; then
+  curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 https://github.com/protocolbuffers/protobuf/releases/download/v36.1/protoc-36.1-linux-x86_64.zip -o "$tmp/protoc.zip"
+  printf '%s  %s\n' "$archive_sha" "$tmp/protoc.zip" | sha256sum -c -
+  archive_tmp=$(mktemp "$cache_dir/.protoc.XXXXXX")
+  cp "$tmp/protoc.zip" "$archive_tmp"
+  mv "$archive_tmp" "$archive"
+fi
+printf '%s  %s\n' "$archive_sha" "$archive" | sha256sum -c -
+unzip -q "$archive" -d "$tmp/protoc"
+
+# Vendored googleapis files are pinned to commit 56eddd2a45213efec86ad4a36246923b0b7a1a58.
+printf '%s  %s\n' e79ea741cb605a65e78ca322174764a4af9fde1962c1631e12b84c4934ba9a6c api/third_party/google/api/annotations.proto | sha256sum -c -
+printf '%s  %s\n' ead99129aa15dd5f6233942030c72eec33bc0d7b1c7c260dc143293ef66c5b78 api/third_party/google/api/http.proto | sha256sum -c -
+printf '%s  %s\n' e2a1ac88c49909d4579bacbb18519085e82da32c2c7bb15c31037f3be19f667f api/third_party/google/api/field_behavior.proto | sha256sum -c -
+
+export GOTOOLCHAIN=go1.27.4
+export GOBIN="$tmp/bin"
+go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.6
+go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+go install github.com/go-kratos/kratos/cmd/protoc-gen-go-http/v2@v2.0.0-20260404020628-f149714c1d54
+go install github.com/google/gnostic/cmd/protoc-gen-openapi@v0.7.1
+PATH="$tmp/bin:$PATH" "$tmp/protoc/bin/protoc" \
+  -I api -I api/third_party -I "$tmp/protoc/include" \
+  --go_out=paths=source_relative:"$tmp/out" \
+  --go-grpc_out=paths=source_relative:"$tmp/out" \
+  --go-http_out=paths=source_relative:"$tmp/out" \
+  --openapi_out=fq_schema_naming=true,default_response=false,enum_type=string:"$tmp/out" \
+  --descriptor_set_out="$tmp/out/descriptor.pb" --include_imports \
+  api/switchyard/v1/inventory.proto
+# Gnostic currently omits REQUIRED field behavior on query parameters.
+go run ./api/tools/openapi "$tmp/out/openapi.yaml" "$tmp/out/descriptor.pb"
+
+for file in switchyard/v1/inventory.pb.go switchyard/v1/inventory_grpc.pb.go switchyard/v1/inventory_http.pb.go openapi.yaml; do
+  if [ "$mode" = --check ]; then
+    if ! cmp -s "$tmp/out/$file" "api/$file"; then
+      echo "generated API differs: api/$file" >&2
+      exit 1
+    fi
+  else
+    cp "$tmp/out/$file" "api/$file"
+  fi
+done

@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// InventoryService exposes tenant-scoped inventory. The contract does not
+// itself implement authentication, authorization, persistence or discovery.
+service InventoryService {
+  // GetIngressSubject reads one ingress-point-local subject. The server must
+  // validate nonempty IDs, authenticate the caller and authorize both tenant
+  // and subject. It must not infer identity from names. IDs are identifiers,
+  // not tokens, passwords or other authentication credentials.
+  rpc GetIngressSubject(GetIngressSubjectRequest) returns (GetIngressSubjectResponse) {
+    option (google.api.http) = {
+      get: "/v1/ingress-subject"
+    };
+  }
+}
+
+message GetIngressSubjectRequest {
+  // Both IDs must be nonempty. They are product IDs, not ICSM development IDs
+  // or credentials. Field behavior annotations do not perform validation.
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string subject_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetIngressSubjectResponse {
+  IngressSubject subject = 1;
+}
+
+// IngressSubject is scoped to an ingress point, not a global device identity.
+message IngressSubject {
+  string tenant_id = 1;
+  string node_id = 2;
+  string ingress_point_id = 3;
+  string subject_id = 4;
+  // Alias is independently managed; absence and an empty alias are distinct.
+  optional string alias = 5;
+  ManagementState management_state = 6;
+}
+
+// Unknown or unspecified state must not be interpreted as managed.
+enum ManagementState {
+  MANAGEMENT_STATE_UNSPECIFIED = 0;
+  MANAGEMENT_STATE_UNMANAGED = 1;
+  MANAGEMENT_STATE_MANAGED = 2;
+}

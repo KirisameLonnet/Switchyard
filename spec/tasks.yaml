@@ -3193,14 +3193,14 @@ tasks:
       epoch: 2
   - id: icsm-391
     title: 建立接入角色查询 Protobuf 契约与生成链
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 定义带租户边界的接入角色只读查询契约，固定生成工具与依赖，生成 Go、HTTP 和 OpenAPI 客户端合同并验证可重复生成；不声称服务或授权已实现。
     source:
       - icsm-113
       - icsm-131
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-api@finicky-vampirebat#finicky-vampirebat
@@ -3208,8 +3208,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:19:06.829Z
-      until: 2026-11-23T15:19:06.829Z
-      epoch: 1
+      until: 2026-11-23T15:34:15.960Z
+      epoch: 2
   - id: icsm-394
     title: Elicit six-part quality scenario for icsm-393
     status: ready

@@ -1,0 +1,75 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: InventoryService API
+    description: |-
+        InventoryService exposes tenant-scoped inventory. The contract does not
+         itself implement authentication, authorization, persistence or discovery.
+    version: 0.0.1
+paths:
+    /v1/ingress-subject:
+        get:
+            tags:
+                - InventoryService
+            description: |-
+                GetIngressSubject reads one ingress-point-local subject. The server must
+                 validate nonempty IDs, authenticate the caller and authorize both tenant
+                 and subject. It must not infer identity from names. IDs are identifiers,
+                 not tokens, passwords or other authentication credentials.
+            operationId: InventoryService_GetIngressSubject
+            parameters:
+                - name: tenantId
+                  in: query
+                  description: |-
+                    Both IDs must be nonempty. They are product IDs, not ICSM development IDs
+                     or credentials. Field behavior annotations do not perform validation.
+                  schema:
+                    type: string
+                    minLength: 1
+                  required: true
+                - name: subjectId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                  required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetIngressSubjectResponse'
+components:
+    schemas:
+        switchyard.v1.GetIngressSubjectResponse:
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.IngressSubject'
+        switchyard.v1.IngressSubject:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                ingressPointId:
+                    type: string
+                subjectId:
+                    type: string
+                alias:
+                    type: string
+                    description: Alias is independently managed; absence and an empty alias are distinct.
+                managementState:
+                    enum:
+                        - MANAGEMENT_STATE_UNSPECIFIED
+                        - MANAGEMENT_STATE_UNMANAGED
+                        - MANAGEMENT_STATE_MANAGED
+                    type: string
+                    format: enum
+            description: IngressSubject is scoped to an ingress point, not a global device identity.
+tags:
+    - name: InventoryService

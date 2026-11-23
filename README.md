@@ -2,7 +2,7 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值的初步 Go 实现，以及开发规范、ICSM 工作流与项目工具配置。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
+当前仓库包含策略求值等初步 Go 实现、只读接入角色查询的 Protobuf 契约，以及开发规范、ICSM 工作流与项目工具配置。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
 
 ## 开发文档
 
@@ -61,6 +61,10 @@ git diff
 
 本地仓库独立于网络运维笔记。按项目负责人要求，远端仓库由其后续创建；本次不设置 origin、不推送、不配置服务器分支保护。连接远端后应启用 PR 审核与必需检查；当前只提供本地验证入口。
 
-`make check` 验证 Go 格式、静态检查与单元测试，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
+`make check` 验证 Go 格式、静态检查与单元测试、API 生成物一致性，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
+
+`make api-generate` 从 [Protobuf 契约](api/switchyard/v1/inventory.proto) 生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。生成代码只是接口和传输绑定，不包含业务处理器、输入校验或授权实现；当前 OpenAPI 也没有安全方案及稳定错误合同。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
+
+OpenAPI 后处理器从 Protobuf descriptor 核对必填标注，并为两个资源 ID 显式添加 `minLength: 1`；非空长度是后处理器中的本地规则，修改时须与 proto 的非空注释同步。后续服务处理器必须实际验证非空，协议标注和 OpenAPI 本身不会执行校验。
 
 本次全新克隆的 [验证记录](verification/bootstrap-2026-11-22.json) 与 [适用范围](spec/environment/tooling-evidence.yaml) 已入库。
