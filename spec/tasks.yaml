@@ -4659,7 +4659,7 @@ tasks:
       epoch: 1
   - id: icsm-500
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -4685,3 +4685,25 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-501
+    title: 在隔离 etcd 中原子保存节点状态转换
+    status: done
+    intent: build
+    description: 复用 etcd 事务以受控测试存储、重放检查和节点 fence/epoch 比较保存状态转换；外来回执使用合成证据，生产构造保持关闭，不执行节点或网络变更。
+    source:
+      - icsm-83
+      - icsm-84
+      - icsm-89
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-node-cas@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T06:42:16.509Z
+      until: 2026-11-23T18:55:09.385Z
+      epoch: 2

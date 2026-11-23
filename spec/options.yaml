@@ -365,3 +365,13 @@ options:
     cost: 具体版本需与 Ory Kratos v26.2.0 实测兼容；需排除默认外链、遥测、CDN 与未授权注册。
     related:
       - icsm-498
+  - id: icsm-502
+    title: etcd 事务与多键条件比较
+    status: selected
+    description: 复用现有 etcd v3 客户端和原子多键比较，在隔离测试中保存节点状态与事件结果。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/learning/api/#transaction
+    expected: 绑定状态、权威 fence 与事件幂等记录，竞争时失败关闭。
+    cost: 不能单凭 etcd 检测整库回滚、证明回执真实性或提供生产恢复安全。
+    related:
+      - icsm-501
