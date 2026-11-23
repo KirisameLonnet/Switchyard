@@ -41,6 +41,14 @@ type Isolated524 struct {
 	dir       string
 	barrierMu sync.Mutex
 	barrier   *concurrent524
+	raceMu    sync.Mutex
+	race      *fenceRace524
+}
+
+type fenceRace524 struct {
+	triggered bool
+	after     [32]byte
+	err       error
 }
 
 type concurrent524 struct {
@@ -56,6 +64,9 @@ type concurrent524 struct {
 // after each has read and compared the same captured current record. Other
 // etcd requests pass through untouched; timeout/cancellation fails closed.
 func (f *Isolated524) interceptConcurrent(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+	if err := f.interceptFenceRace(ctx, method, req); err != nil {
+		return err
+	}
 	f.barrierMu.Lock()
 	b := f.barrier
 	f.barrierMu.Unlock()
@@ -110,6 +121,97 @@ func (f *Isolated524) interceptConcurrent(ctx context.Context, method string, re
 		return errors.New("isolated write barrier timed out")
 	}
 	return invoker(ctx, method, req, reply, cc, opts...)
+}
+
+// ArmFenceRace intercepts only the fresh fixture's race-commit write. The
+// transaction is held after the store's authority read and immediately before
+// it is sent, while the same private etcd fence is moved to transition.
+func (f *Isolated524) ArmFenceRace() error {
+	f.raceMu.Lock()
+	defer f.raceMu.Unlock()
+	if f.race != nil {
+		return errors.New("fixture fence race already armed")
+	}
+	f.race = &fenceRace524{}
+	return nil
+}
+
+func (f *Isolated524) interceptFenceRace(ctx context.Context, method string, req any) error {
+	if method != "/etcdserverpb.KV/Txn" {
+		return nil
+	}
+	txn, ok := req.(*etcdserverpb.TxnRequest)
+	if !ok {
+		return nil
+	}
+	keys := keysFor("/icsm-524-fresh", controller.AtomicCommit{TenantID: "tenant-a", ResourceID: "resource-a", IdempotencyKey: "race-commit"}, 1, "unused")
+	foundIdem, foundVersion, foundFence := false, false, false
+	for _, op := range txn.Success {
+		if put := op.GetRequestPut(); put != nil {
+			foundIdem = foundIdem || string(put.Key) == keys.idem
+			foundVersion = foundVersion || string(put.Key) == keys.version
+		}
+	}
+	for _, cmp := range txn.Compare {
+		if string(cmp.Key) == keys.fence && cmp.Target == etcdserverpb.Compare_MOD && cmp.Result == etcdserverpb.Compare_EQUAL && cmp.GetModRevision() == int64(f.Grant.Fence.Revision) && len(cmp.RangeEnd) == 0 {
+			foundFence = true
+		}
+	}
+	if !foundIdem || !foundVersion || !foundFence {
+		return nil
+	}
+	f.raceMu.Lock()
+	if f.race == nil || f.race.triggered {
+		f.raceMu.Unlock()
+		return nil
+	}
+	f.race.triggered = true
+	f.raceMu.Unlock()
+	bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	err := f.CloseFixtureFence(bounded)
+	var after [32]byte
+	if err == nil {
+		after, err = f.Snapshot(bounded)
+	}
+	f.raceMu.Lock()
+	f.race.after, f.race.err = after, err
+	f.raceMu.Unlock()
+	return err
+}
+
+// FenceRaceSnapshot is available only if the intercepted write really ran.
+func (f *Isolated524) FenceRaceSnapshot() ([32]byte, error) {
+	f.raceMu.Lock()
+	defer f.raceMu.Unlock()
+	if f.race == nil || !f.race.triggered || f.race.err != nil || f.race.after == ([32]byte{}) {
+		return [32]byte{}, errors.New("fixture fence race did not complete")
+	}
+	return f.race.after, nil
+}
+
+// CloseFixtureFence applies only an active -> transition CAS to the private
+// fixture's fence. The prepared change and epoch are synthetic test evidence.
+func (f *Isolated524) CloseFixtureFence(ctx context.Context) error {
+	if f == nil || f.client == nil || ctx == nil {
+		return errors.New("fixture fence unavailable")
+	}
+	base := f.Grant.Fence.Fence
+	prepared := domain.AuthPreparedChange{TenantID: base.TenantID, AuthorityEpoch: base.AuthorityEpoch, Verified: true, Operation: domain.AuthFenceOperation{ID: "fixture-fence-race", ChangeDigest: strings.Repeat("c", 64), BaseGeneration: base.Generation, BaseSnapshot: base.Snapshot, PreparationRevision: 1}}
+	proposal, err := controller.BeginAuthChange(f.Grant.Fence, f.Grant.Epoch, prepared)
+	if err != nil || proposal.Next == nil {
+		return errors.New("fixture fence proposal unavailable")
+	}
+	value, err := json.Marshal(proposal.Next)
+	if err != nil {
+		return errors.New("fixture fence proposal unavailable")
+	}
+	keys := keysFor("/icsm-524-fresh", controller.AtomicCommit{TenantID: "tenant-a"}, 0, "unused")
+	result, err := f.client.Txn(ctx).If(authConditions(keys, proposal.Preconditions)...).Then(clientv3.OpPut(keys.fence, string(value))).Commit()
+	if err != nil || !result.Succeeded {
+		return errors.New("fixture fence transition unavailable")
+	}
+	return nil
 }
 
 // ArmConcurrent is test-only and records the exact pre-update authority state.
@@ -186,6 +288,47 @@ func (f *Isolated524) Capture(ctx context.Context) (*Isolated524State, error) {
 		s.values[string(kv.Key)] = isolated524Value{value: string(kv.Value), revision: kv.ModRevision}
 	}
 	return s, nil
+}
+
+// VerifyFenceOnly checks the entire fixture prefix, including revisions. It
+// accepts exactly the expected transition and no intent or other key changes.
+func (f *Isolated524) VerifyFenceOnly(ctx context.Context, before *Isolated524State) error {
+	bad := errors.New("fixture changes exceeded fence transition")
+	if before == nil {
+		return bad
+	}
+	after, err := f.Capture(ctx)
+	if err != nil || len(after.values) != len(before.values) {
+		return bad
+	}
+	keys := keysFor("/icsm-524-fresh", controller.AtomicCommit{TenantID: "tenant-a"}, 0, "unused")
+	base := f.Grant.Fence.Fence
+	prepared := domain.AuthPreparedChange{TenantID: base.TenantID, AuthorityEpoch: base.AuthorityEpoch, Verified: true, Operation: domain.AuthFenceOperation{ID: "fixture-fence-race", ChangeDigest: strings.Repeat("c", 64), BaseGeneration: base.Generation, BaseSnapshot: base.Snapshot, PreparationRevision: 1}}
+	proposal, err := controller.BeginAuthChange(f.Grant.Fence, f.Grant.Epoch, prepared)
+	if err != nil || proposal.Next == nil {
+		return bad
+	}
+	expected, err := json.Marshal(proposal.Next)
+	if err != nil {
+		return bad
+	}
+	for key, old := range before.values {
+		current, ok := after.values[key]
+		if !ok {
+			return bad
+		}
+		if key == keys.fence {
+			if old.revision != int64(f.Grant.Fence.Revision) || current.revision <= old.revision || current.value != string(expected) {
+				return bad
+			}
+		} else if current != old {
+			return bad
+		}
+	}
+	if _, ok := before.values[keys.fence]; !ok {
+		return bad
+	}
+	return nil
 }
 
 // VerifyOneUpdate requires exactly the original current pointer to change and
