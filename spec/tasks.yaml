@@ -4271,3 +4271,22 @@ tasks:
       since: 2026-11-23T06:06:36.286Z
       until: 2026-11-23T18:10:14.353Z
       epoch: 2
+  - id: icsm-478
+    title: 接入 Ory 本地会话只读身份校验
+    status: ready
+    intent: build
+    description: 通过 Ory Kratos 官方 Go SDK 读取预配置本地服务会话，严格限制 Cookie、传输和响应；只读身份不自动授权，账户变更栅栏、恢复防回退和生产写操作仍需单独实现验证。
+    source:
+      - icsm-445
+      - icsm-446
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-ory@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T06:13:16.080Z
+      until: 2026-11-23T18:13:16.080Z
+      epoch: 1

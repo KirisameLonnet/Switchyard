@@ -385,3 +385,13 @@ options:
     cost: 要求调用者负责快照来源认证，不能自动发现、刷新或证明撤销。
     related:
       - icsm-476
+  - id: icsm-479
+    title: Ory Kratos 官方 Go 客户端
+    status: selected
+    description: 复用自托管 Ory Kratos 的官方 Go SDK 调用 ToSession，不连接 Ory 的在线服务。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/ory/kratos-client-go/v26@v26.2.0
+    expected: 受限只读获取本地会话身份并交由现有授权链。
+    cost: 必须安全处理 Cookie、TLS、请求超时、响应歧义及权限撤销竞态；需真实隔离服务验证。
+    related:
+      - icsm-478

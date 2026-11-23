@@ -3,6 +3,9 @@ package oidc
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -45,6 +48,44 @@ func TestVerifyLogoutValidScopeAndRepeat(t *testing.T) {
 			again, err := v.VerifyLogout(context.Background(), raw)
 			if err != nil || again != got {
 				t.Fatal("unexpected in-memory replay state")
+			}
+		})
+	}
+}
+
+func TestVerifyLogoutRS256AndDisallowedAlgorithms(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Config{Issuer: issuer, ClientID: clientID, Algorithms: []string{"RS256"}, PublicKeys: [][]byte{der}}
+	v, err := newVerifier(c, func() time.Time { return testNow })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := v.VerifyLogout(context.Background(), sign(t, key, jose.RS256, logoutClaims()))
+	if err != nil || got.Issuer != issuer || got.ClientID != clientID || got.Subject != "alice" || got.SessionID != "session-1" || got.TokenID != "event-1" {
+		t.Fatalf("valid RS256 logout token rejected: %+v, %v", got, err)
+	}
+	payload, err := json.Marshal(logoutClaims())
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoding := base64.RawURLEncoding
+	unsigned := encoding.EncodeToString([]byte(`{"alg":"none"}`)) + "." + encoding.EncodeToString(payload) + "."
+	cases := map[string]string{
+		"PS256": sign(t, key, jose.PS256, logoutClaims()),
+		"HS256": sign(t, []byte(strings.Repeat("s", 32)), jose.HS256, logoutClaims()),
+		"none":  unsigned,
+	}
+	for name, raw := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got, err := v.VerifyLogout(context.Background(), raw); err != ErrInvalidLogoutToken || got != (LogoutEvidence{}) {
+				t.Fatalf("unallowed algorithm accepted: %+v, %v", got, err)
 			}
 		})
 	}
