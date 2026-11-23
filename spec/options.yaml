@@ -385,3 +385,13 @@ options:
     cost: 内核 dump 完整性、未知属性、资源上限及真实路径语义需独立验证；观察不构成安装许可。
     related:
       - icsm-519
+  - id: icsm-526
+    title: Linux netlink 单次 FIB 查询
+    status: selected
+    description: 复用已固定的 Go netlink 结构和内核 RTM_GETROUTE 单次查询，明示目的、源和 mark，严格识别未支持结果。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/mdlayher/netlink
+    expected: 在隔离测试中获得一次具体流量的内核路由选择。
+    cost: 不是实际报文抓取，不证明标记生效、回程、ACL、连接或全量路由安全。
+    related:
+      - icsm-525

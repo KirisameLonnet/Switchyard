@@ -4984,7 +4984,7 @@ tasks:
       epoch: 2
   - id: icsm-523
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -5010,3 +5010,47 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~9
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-524
+    title: 隔离验证本地登录到意图提交完整链路
+    status: ready
+    intent: verify
+    description: 在全新无外网环境连接真实自托管 Ory、PostgreSQL、受限提交 API 和独立 etcd，授权及 fence 使用明确合成夹具；验证提交、拒绝、并发、重放和故障未知，不开放生产入口或声称真实恢复安全。
+    source:
+      - icsm-445
+      - icsm-108
+      - icsm-109
+      - icsm-393
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-submit-e2e@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T08:33:38.767Z
+      until: 2026-11-23T20:33:38.767Z
+      epoch: 1
+  - id: icsm-525
+    title: 隔离查询单条流量的 Linux 路由选择
+    status: done
+    intent: build
+    description: 复用成熟 netlink 组件，以目标、源和 mark 在隔离网络命名空间查询单次内核路由选择；不修改生产路由，不将单次结果当作完整可达或安装安全证明。
+    source:
+      - icsm-81
+      - icsm-77
+      - icsm-95
+      - icsm-91
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-fib@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T08:33:36.783Z
+      until: 2026-11-23T20:51:36.753Z
+      epoch: 2
