@@ -4891,7 +4891,7 @@ tasks:
       epoch: 2
   - id: icsm-516
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -4917,9 +4917,12 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~8
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-517
     title: 定义故障关闭的恢复权威与恢复阶段合同
-    status: ready
+    status: done
     intent: build
     description: 使用现有状态机模块定义不依赖特定硬件或厂商的恢复阶段和独立权威接口；只验证合成证据的顺序、关闭与重放边界，绝不声称假权威可防整库回滚或启用生产构造。
     source:
@@ -4927,7 +4930,7 @@ tasks:
       - icsm-83
       - icsm-393
       - icsm-89
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-recovery@finicky-vampirebat#finicky-vampirebat
@@ -4935,5 +4938,28 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T08:02:23.831Z
-      until: 2026-11-23T20:02:23.831Z
+      until: 2026-11-23T20:15:22.807Z
+      epoch: 2
+  - id: icsm-519
+    title: 只读观察隔离环境 Linux 路由
+    status: ready
+    intent: build
+    description: 复用成熟 netlink 库只读查询 Linux 路由，在新建隔离命名空间验证；严格区分未知字段、结果不完整、权限与中断，绝不将观察结果当作完整路径或安装安全证明。
+    source:
+      - icsm-68
+      - icsm-64
+      - icsm-65
+      - icsm-66
+      - icsm-81
+      - icsm-95
+      - icsm-91
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-routes@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T08:16:51.617Z
+      until: 2026-11-23T20:16:51.617Z
       epoch: 1
