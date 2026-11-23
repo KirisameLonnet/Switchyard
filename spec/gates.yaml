@@ -124,7 +124,7 @@ gates:
   - id: icsm-533
     title: Evidence follow-up for icsm-530 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-530
     contract: evidence-followup
@@ -138,21 +138,49 @@ gates:
   - id: icsm-555
     title: Evidence follow-up for icsm-552 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-552
     contract: evidence-followup
   - id: icsm-558
     title: Evidence follow-up for icsm-553 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-553
     contract: evidence-followup
   - id: icsm-616
     title: Evidence follow-up for icsm-568 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-568
+    contract: evidence-followup
+  - id: icsm-648
+    title: Evidence follow-up for icsm-584 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-584
+    contract: evidence-followup
+  - id: icsm-651
+    title: Evidence follow-up for icsm-585 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-585
+    contract: evidence-followup
+  - id: icsm-654
+    title: Evidence follow-up for icsm-602 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-602
+    contract: evidence-followup
+  - id: icsm-661
+    title: Evidence follow-up for icsm-614 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-614
     contract: evidence-followup
