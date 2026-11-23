@@ -3415,7 +3415,7 @@ tasks:
       epoch: 2
   - id: icsm-409
     title: 实现隔离环境 etcd 意图提交事务适配与验证
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 基于官方 etcd 客户端实现意图版本、幂等结果、工作与审计的原子提交，比较结构化授权栅栏；只在新建隔离测试集群验证，不假称外部不可回退授权根或生产接线已完成。
@@ -3423,7 +3423,7 @@ tasks:
       - icsm-108
       - icsm-393
       - icsm-89
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-etcd@finicky-vampirebat#finicky-vampirebat
@@ -3431,8 +3431,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:51:22.706Z
-      until: 2026-11-23T15:51:22.706Z
-      epoch: 1
+      until: 2026-11-23T16:13:54.368Z
+      epoch: 2
   - id: icsm-411
     title: 实现摘要绑定的意图片段分析
     status: done

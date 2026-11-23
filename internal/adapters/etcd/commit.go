@@ -1,0 +1,640 @@
+// Package etcd contains the not-yet-production-wired etcd authority adapter.
+package etcd
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"reflect"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"go.etcd.io/etcd/api/v3/etcdserverpb"
+	"go.etcd.io/etcd/api/v3/mvccpb"
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+// ErrIndependentEpochRequired prevents production assembly until an
+// independently trusted, non-rollback epoch fence can be atomically checked.
+var ErrIndependentEpochRequired = errors.New("independent atomic epoch trust root is not implemented")
+
+const maxIntentBytes = 512 * 1024
+
+// Store implements the transaction protocol. Its fields are intentionally
+// private: the only exported constructor fails closed until the independent
+// epoch authority and recovery protocol are implemented and verified.
+type Store struct {
+	client  *clientv3.Client
+	root    string
+	sandbox bool
+}
+
+// NewCommitStore refuses production assembly. A local etcd epoch key is not an
+// independent, rollback-resistant trust root. No endpoint is contacted here.
+func NewCommitStore(_ *clientv3.Client) (*Store, error) {
+	return nil, ErrIndependentEpochRequired
+}
+
+type currentRecord struct {
+	Revision uint64 `json:"revision"`
+	Digest   string `json:"content_digest"`
+	WorkID   string `json:"work_id"`
+}
+
+// identityRecord is an immutable tombstone-like marker retained for the
+// lifetime of a resource. It cannot prevent a privileged actor from deleting
+// every record; recovery and access control must handle that boundary.
+type identityRecord struct {
+	TenantID    string `json:"tenant_id"`
+	ResourceID  string `json:"resource_id"`
+	FirstWorkID string `json:"first_work_id"`
+}
+
+type versionRecord struct {
+	TenantID   string `json:"tenant_id"`
+	ResourceID string `json:"resource_id"`
+	Revision   uint64 `json:"revision"`
+	Content    []byte `json:"content"`
+	Digest     string `json:"content_digest"`
+}
+
+type idempotencyRecord struct {
+	RequestDigest string                  `json:"request_digest"`
+	Result        controller.CommitResult `json:"result"`
+}
+
+type workRecord struct {
+	TenantID   string `json:"tenant_id"`
+	ResourceID string `json:"resource_id"`
+	Revision   uint64 `json:"revision"`
+	WorkID     string `json:"work_id"`
+}
+
+type auditRecord struct {
+	TenantID      string `json:"tenant_id"`
+	ResourceID    string `json:"resource_id"`
+	ActorID       string `json:"actor_id"`
+	RequestID     string `json:"request_id"`
+	RequestDigest string `json:"request_digest"`
+	Revision      uint64 `json:"revision"`
+	WorkID        string `json:"work_id"`
+}
+
+type commitKeys struct {
+	fence, epoch, idem, current, identity string
+	version, history, work, audit         string
+}
+
+type observedRecord struct {
+	key string
+	kv  *mvccpb.KeyValue
+}
+
+type authoritySnapshot struct {
+	current      currentRecord
+	currentKV    *mvccpb.KeyValue
+	idemKV       *mvccpb.KeyValue
+	identityKV   *mvccpb.KeyValue
+	replay       *controller.CommitResult
+	replayDigest string
+	references   []observedRecord
+}
+
+func component(value string) string { return base64.RawURLEncoding.EncodeToString([]byte(value)) }
+
+func keysFor(root string, request controller.AtomicCommit, next uint64, workID string) commitKeys {
+	tenant := root + "/tenants/" + component(request.TenantID)
+	resource := tenant + "/resources/" + component(request.ResourceID)
+	return commitKeys{
+		fence: tenant + "/auth/fence", epoch: tenant + "/auth/epoch",
+		idem: tenant + "/idempotency/" + component(request.IdempotencyKey), current: resource + "/current",
+		identity: resource + "/identity", history: resource + "/versions/",
+		version: resource + "/versions/" + fmt.Sprintf("%020d", next),
+		work:    tenant + "/work/" + component(workID), audit: tenant + "/audit/" + component(workID),
+	}
+}
+
+// CommitIntent atomically checks the scoped active fence and epoch mirror,
+// idempotency key and resource revision; then stores version, pointer, work,
+// audit and exact replay result. The epoch mirror is not an independent trust
+// root: this code is reachable only by the local sandbox tests for now.
+func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
+	if s == nil || !s.sandbox || s.client == nil || s.root == "" {
+		return controller.CommitResult{}, ErrIndependentEpochRequired
+	}
+	if err := validateRequest(request); err != nil {
+		return controller.CommitResult{}, err
+	}
+	request.Content = append([]byte(nil), request.Content...)
+	if digestRequest(request) != request.Digest {
+		return controller.CommitResult{}, controller.ErrInvalidRequest
+	}
+	workID := makeWorkID(request.TenantID, request.IdempotencyKey)
+	keys := keysFor(s.root, request, 0, workID)
+	state, err := s.readAuthoritySnapshot(ctx, request, keys)
+	if err != nil {
+		return controller.CommitResult{}, err
+	}
+	if state.replay != nil {
+		return *state.replay, nil
+	}
+	current := state.current
+	if !preconditionMatches(request, current) {
+		return controller.CommitResult{}, controller.ErrRevisionConflict
+	}
+	if current.Revision == math.MaxUint64 {
+		return controller.CommitResult{}, controller.ErrInvalidRequest
+	}
+	next := current.Revision + 1
+	keys = keysFor(s.root, request, next, workID)
+	contentDigest := sha256.Sum256(request.Content)
+	result := controller.CommitResult{Revision: next, WorkID: workID}
+	values := []any{
+		versionRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, Content: request.Content, Digest: hex.EncodeToString(contentDigest[:])},
+		currentRecord{Revision: next, Digest: hex.EncodeToString(contentDigest[:]), WorkID: workID},
+		idempotencyRecord{RequestDigest: hex.EncodeToString(request.Digest[:]), Result: result},
+		workRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, WorkID: workID},
+		auditRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID, RequestID: request.RequestID, RequestDigest: hex.EncodeToString(request.Digest[:]), Revision: next, WorkID: workID},
+		identityRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, FirstWorkID: workID},
+	}
+	encoded := make([]string, len(values))
+	for i, value := range values {
+		b, marshalErr := json.Marshal(value)
+		if marshalErr != nil {
+			return controller.CommitResult{}, controller.ErrInvalidRequest
+		}
+		encoded[i] = string(b)
+	}
+	conditions := append(authConditions(keys, request.AuthorizationFence),
+		clientv3.Compare(clientv3.Version(keys.idem), "=", 0),
+		clientv3.Compare(clientv3.Version(keys.version), "=", 0),
+		clientv3.Compare(clientv3.Version(keys.work), "=", 0),
+		clientv3.Compare(clientv3.Version(keys.audit), "=", 0))
+	if state.currentKV == nil {
+		conditions = append(conditions, clientv3.Compare(clientv3.Version(keys.current), "=", 0), clientv3.Compare(clientv3.Version(keys.identity), "=", 0), clientv3.Compare(clientv3.Version(keys.history), "=", 0).WithPrefix())
+	} else {
+		conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
+	}
+	for _, record := range state.references {
+		conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(record.key), "=", record.kv.ModRevision))
+	}
+	puts := []clientv3.Op{
+		clientv3.OpPut(keys.version, encoded[0]), clientv3.OpPut(keys.current, encoded[1]),
+		clientv3.OpPut(keys.idem, encoded[2]), clientv3.OpPut(keys.work, encoded[3]), clientv3.OpPut(keys.audit, encoded[4]),
+	}
+	if state.currentKV == nil {
+		puts = append(puts, clientv3.OpPut(keys.identity, encoded[5]))
+	}
+	transaction, err := s.client.Txn(ctx).If(conditions...).Then(puts...).Commit()
+	if err != nil {
+		return controller.CommitResult{}, controller.ErrOutcomeUnknown
+	}
+	if transaction.Succeeded {
+		return result, nil
+	}
+	// Re-read and validate in a fresh linearizable snapshot. Never issue
+	// another write here: a concurrent same-key commit may already exist.
+	state, err = s.readAuthoritySnapshot(ctx, request, keys)
+	if err != nil {
+		return controller.CommitResult{}, err
+	}
+	if state.replay != nil {
+		return *state.replay, nil
+	}
+	if !preconditionMatches(request, state.current) {
+		return controller.CommitResult{}, controller.ErrRevisionConflict
+	}
+	// An unexpected existing version, work or audit key is a collision or
+	// corrupted authority state, not a successful no-op or revision conflict.
+	return controller.CommitResult{}, controller.ErrOutcomeUnknown
+}
+
+// readAuthoritySnapshot verifies the current pointer and any replay against
+// their immutable version/work/audit records. Its second linearizable read
+// compares the first read's authority, pointer and idempotency revisions.
+// Concurrent changes are retried without writing; persistent churn is unknown.
+func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.AtomicCommit, keys commitKeys) (authoritySnapshot, error) {
+	for attempt := 0; attempt < 3; attempt++ {
+		first, err := s.client.Txn(ctx).If(authConditions(keys, request.AuthorizationFence)...).Then(
+			clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.idem), clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity),
+			clientv3.OpGet(keys.history, clientv3.WithPrefix(), clientv3.WithKeysOnly(), clientv3.WithLimit(1)),
+		).Commit()
+		if err != nil {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if !first.Succeeded {
+			return authoritySnapshot{}, controller.ErrAuthorizationChanged
+		}
+		reads, err := transactionReads(first.Responses, 6)
+		if err != nil {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if !validFence(reads[0], reads[1], request) {
+			return authoritySnapshot{}, controller.ErrAuthorizationChanged
+		}
+		state := authoritySnapshot{currentKV: reads[3], idemKV: reads[2], identityKV: reads[4]}
+		if state.current, err = readCurrent(reads[3]); err != nil {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if reads[2] != nil {
+			record, err := parseReplay(reads[2], makeWorkID(request.TenantID, request.IdempotencyKey))
+			if err != nil {
+				return authoritySnapshot{}, err
+			}
+			state.replay = &record.Result
+			state.replayDigest = record.RequestDigest
+			if state.currentKV == nil || record.Result.Revision > state.current.Revision {
+				return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			}
+			if record.Result.Revision == state.current.Revision && record.Result.WorkID != state.current.WorkID {
+				return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			}
+		}
+		if state.currentKV == nil {
+			if state.identityKV != nil || reads[5] != nil {
+				return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			}
+			return state, nil
+		}
+		if !immutableKV(state.identityKV) || reads[5] == nil {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		var identity identityRecord
+		if err := decode(state.identityKV.Value, &identity); err != nil || identity.TenantID != request.TenantID || identity.ResourceID != request.ResourceID || !validWorkID(identity.FirstWorkID) {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if state.current.Revision == 1 && identity.FirstWorkID != state.current.WorkID {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		currentKeys := keysFor(s.root, request, state.current.Revision, state.current.WorkID)
+		referenceKeys := []string{currentKeys.version, currentKeys.work, currentKeys.audit}
+		firstIndex, replayIndex := 0, 0
+		if state.current.Revision != 1 {
+			firstKeys := keysFor(s.root, request, 1, identity.FirstWorkID)
+			firstIndex = len(referenceKeys)
+			referenceKeys = append(referenceKeys, firstKeys.version, firstKeys.work, firstKeys.audit)
+		}
+		if state.replay != nil && state.replay.Revision == 1 {
+			replayIndex = firstIndex
+			if state.replay.WorkID != identity.FirstWorkID {
+				return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			}
+		} else if state.replay != nil && state.replay.Revision != state.current.Revision {
+			replayKeys := keysFor(s.root, request, state.replay.Revision, state.replay.WorkID)
+			replayIndex = len(referenceKeys)
+			referenceKeys = append(referenceKeys, replayKeys.version, replayKeys.work, replayKeys.audit)
+		}
+		conditions := append(authConditions(keys, request.AuthorizationFence), clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
+		if state.idemKV == nil {
+			conditions = append(conditions, clientv3.Compare(clientv3.Version(keys.idem), "=", 0))
+		} else {
+			conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(keys.idem), "=", state.idemKV.ModRevision))
+		}
+		ops := make([]clientv3.Op, 0, len(referenceKeys))
+		for _, key := range referenceKeys {
+			ops = append(ops, clientv3.OpGet(key))
+		}
+		refs, err := s.client.Txn(ctx).If(conditions...).Then(ops...).Commit()
+		if err != nil {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if !refs.Succeeded {
+			continue
+		}
+		records, err := transactionReads(refs.Responses, len(referenceKeys))
+		if err != nil {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		var expectedAudit string
+		if state.replay != nil && state.replay.Revision == state.current.Revision {
+			expectedAudit = state.replayDigest
+		}
+		if err := verifyHistory(records[:3], request.TenantID, request.ResourceID, state.current.Revision, state.current.WorkID, state.current.Digest, expectedAudit); err != nil || state.currentKV.ModRevision != records[0].CreateRevision {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if firstIndex != 0 {
+			if err := verifyHistory(records[firstIndex:firstIndex+3], request.TenantID, request.ResourceID, 1, identity.FirstWorkID, "", ""); err != nil {
+				return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			}
+		}
+		if state.identityKV.CreateRevision != records[firstIndex].CreateRevision {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if state.replay != nil {
+			if err := verifyHistory(records[replayIndex:replayIndex+3], request.TenantID, request.ResourceID, state.replay.Revision, state.replay.WorkID, "", state.replayDigest); err != nil || !immutableKV(state.idemKV) || state.idemKV.CreateRevision != records[replayIndex].CreateRevision {
+				return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			}
+			if state.replayDigest != hex.EncodeToString(request.Digest[:]) {
+				return authoritySnapshot{}, controller.ErrIdempotencyConflict
+			}
+		}
+		for i := range records {
+			state.references = append(state.references, observedRecord{key: referenceKeys[i], kv: records[i]})
+		}
+		return state, nil
+	}
+	return authoritySnapshot{}, controller.ErrOutcomeUnknown
+}
+
+func verifyHistory(records []*mvccpb.KeyValue, tenant, resource string, revision uint64, workID, expectedContentDigest, expectedRequestDigest string) error {
+	if len(records) != 3 || !immutableKV(records[0]) || !immutableKV(records[1]) || !immutableKV(records[2]) || records[0].CreateRevision != records[1].CreateRevision || records[0].CreateRevision != records[2].CreateRevision {
+		return errors.New("missing or changed immutable history")
+	}
+	var version versionRecord
+	var work workRecord
+	var audit auditRecord
+	if decode(records[0].Value, &version) != nil || decode(records[1].Value, &work) != nil || decode(records[2].Value, &audit) != nil {
+		return errors.New("invalid history record")
+	}
+	if version.TenantID != tenant || version.ResourceID != resource || version.Revision != revision || len(version.Content) == 0 || len(version.Content) > maxIntentBytes || !validDigest(version.Digest) {
+		return errors.New("invalid intent version")
+	}
+	contentDigest := sha256.Sum256(version.Content)
+	if version.Digest != hex.EncodeToString(contentDigest[:]) || expectedContentDigest != "" && version.Digest != expectedContentDigest {
+		return errors.New("intent content digest mismatch")
+	}
+	if work.TenantID != tenant || work.ResourceID != resource || work.Revision != revision || work.WorkID != workID || audit.TenantID != tenant || audit.ResourceID != resource || audit.Revision != revision || audit.WorkID != workID || strings.TrimSpace(audit.ActorID) == "" || strings.TrimSpace(audit.RequestID) == "" || !validDigest(audit.RequestDigest) || expectedRequestDigest != "" && audit.RequestDigest != expectedRequestDigest {
+		return errors.New("work or audit record mismatch")
+	}
+	return nil
+}
+
+func immutableKV(kv *mvccpb.KeyValue) bool {
+	return kv != nil && kv.Version == 1 && kv.CreateRevision > 0 && kv.ModRevision == kv.CreateRevision
+}
+
+func authConditions(keys commitKeys, fence domain.AuthFencePreconditions) []clientv3.Cmp {
+	return []clientv3.Cmp{
+		clientv3.Compare(clientv3.ModRevision(keys.fence), "=", int64(fence.FenceRevision)),
+		clientv3.Compare(clientv3.ModRevision(keys.epoch), "=", int64(fence.EpochRevision)),
+		clientv3.Compare(clientv3.Value(keys.epoch), "=", fence.AuthorityEpoch),
+	}
+}
+
+func validateRequest(r controller.AtomicCommit) error {
+	for _, field := range []string{r.TenantID, r.ResourceID, r.ActorID, r.RequestID, r.IdempotencyKey, r.AuthorizationFence.AuthorityEpoch} {
+		if !utf8.ValidString(field) {
+			return controller.ErrInvalidRequest
+		}
+	}
+	if strings.TrimSpace(r.TenantID) == "" || strings.TrimSpace(r.ResourceID) == "" || strings.TrimSpace(r.ActorID) == "" || strings.TrimSpace(r.RequestID) == "" || strings.TrimSpace(r.IdempotencyKey) == "" || len(r.Content) == 0 || len(r.Content) > maxIntentBytes {
+		return controller.ErrInvalidRequest
+	}
+	if len(r.TenantID) > 1024 || len(r.ResourceID) > 1024 || len(r.ActorID) > 1024 || len(r.RequestID) > 1024 || len(r.IdempotencyKey) > 1024 {
+		return controller.ErrInvalidRequest
+	}
+	if r.Precondition != controller.CreateIfAbsent && r.Precondition != controller.UpdateRevision || r.Precondition == controller.CreateIfAbsent && r.ExpectedRevision != 0 || r.Precondition == controller.UpdateRevision && r.ExpectedRevision == 0 {
+		return controller.ErrInvalidRequest
+	}
+	f := r.AuthorizationFence
+	if f.TenantID != r.TenantID || strings.TrimSpace(f.AuthorityEpoch) == "" || f.FenceRevision == 0 || f.EpochRevision == 0 || f.FenceRevision > math.MaxInt64 || f.EpochRevision > math.MaxInt64 {
+		return controller.ErrAuthorizationChanged
+	}
+	return nil
+}
+
+func preconditionMatches(r controller.AtomicCommit, current currentRecord) bool {
+	return r.Precondition == controller.CreateIfAbsent && current.Revision == 0 || r.Precondition == controller.UpdateRevision && current.Revision == r.ExpectedRevision
+}
+
+func readCurrent(kv *mvccpb.KeyValue) (currentRecord, error) {
+	if kv == nil {
+		return currentRecord{}, nil
+	}
+	var current currentRecord
+	if err := decode(kv.Value, &current); err != nil || current.Revision == 0 || !validDigest(current.Digest) || !validWorkID(current.WorkID) {
+		return currentRecord{}, errors.New("invalid current pointer")
+	}
+	return current, nil
+}
+
+func parseReplay(kv *mvccpb.KeyValue, expectedWorkID string) (idempotencyRecord, error) {
+	var record idempotencyRecord
+	if err := decode(kv.Value, &record); err != nil || !validDigest(record.RequestDigest) || record.Result.Revision == 0 || !validWorkID(record.Result.WorkID) || record.Result.WorkID != expectedWorkID {
+		return idempotencyRecord{}, controller.ErrOutcomeUnknown
+	}
+	return record, nil
+}
+
+func validWorkID(id string) bool {
+	return strings.HasPrefix(id, "work-") && validDigest(strings.TrimPrefix(id, "work-"))
+}
+
+func validFence(fenceKV, epochKV *mvccpb.KeyValue, r controller.AtomicCommit) bool {
+	if fenceKV == nil || epochKV == nil || fenceKV.ModRevision != int64(r.AuthorizationFence.FenceRevision) || epochKV.ModRevision != int64(r.AuthorizationFence.EpochRevision) || string(epochKV.Value) != r.AuthorizationFence.AuthorityEpoch {
+		return false
+	}
+	var fence domain.AuthFence
+	if err := decode(fenceKV.Value, &fence); err != nil {
+		return false
+	}
+	observed := domain.ObservedAuthFence{Fence: fence, Revision: r.AuthorizationFence.FenceRevision}
+	epoch := domain.TrustedAuthEpoch{TenantID: r.TenantID, Epoch: r.AuthorizationFence.AuthorityEpoch, Revision: r.AuthorizationFence.EpochRevision}
+	use := domain.AuthUseRequest{TenantID: r.TenantID, ActorID: r.ActorID, ResourceID: r.ResourceID, Operation: controller.CommitIntentOperation}
+	decision := domain.AuthDecisionEvidence{TenantID: r.TenantID, ActorID: r.ActorID, ResourceID: r.ResourceID, Operation: controller.CommitIntentOperation, AuthorityEpoch: fence.AuthorityEpoch, Generation: fence.Generation, Snapshot: fence.Snapshot, Verified: true, Allowed: true}
+	_, err := controller.AuthorizeFenceUse(observed, epoch, use, decision)
+	return err == nil
+}
+
+func decode(raw []byte, target any) error {
+	if !validJSONUnicode(raw) {
+		return errors.New("invalid Unicode in authority record")
+	}
+	t := reflect.TypeOf(target)
+	if t == nil || t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct {
+		return errors.New("record target must be a struct pointer")
+	}
+	shape := json.NewDecoder(bytes.NewReader(raw))
+	shape.UseNumber()
+	if err := validateJSONShape(shape, t.Elem()); err != nil {
+		return err
+	}
+	if _, err := shape.Token(); err != io.EOF {
+		return errors.New("trailing data")
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(target); err != nil {
+		return err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return errors.New("trailing data")
+	}
+	return nil
+}
+
+// Reject malformed UTF-8 and unpaired escaped UTF-16 surrogates before
+// encoding/json can silently replace them with U+FFFD.
+func validJSONUnicode(raw []byte) bool {
+	if !utf8.Valid(raw) {
+		return false
+	}
+	inString := false
+	for i := 0; i < len(raw); i++ {
+		if !inString {
+			if raw[i] == '"' {
+				inString = true
+			}
+			continue
+		}
+		if raw[i] == '"' {
+			inString = false
+			continue
+		}
+		if raw[i] != '\\' {
+			continue
+		}
+		if i+1 >= len(raw) {
+			return false
+		}
+		if raw[i+1] != 'u' {
+			i++
+			continue
+		}
+		if i+6 > len(raw) {
+			return false
+		}
+		first, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 16)
+		if err != nil {
+			return false
+		}
+		i += 5
+		if first >= 0xdc00 && first <= 0xdfff {
+			return false
+		}
+		if first >= 0xd800 && first <= 0xdbff {
+			if i+7 >= len(raw) || raw[i+1] != '\\' || raw[i+2] != 'u' {
+				return false
+			}
+			second, err := strconv.ParseUint(string(raw[i+3:i+7]), 16, 16)
+			if err != nil || second < 0xdc00 || second > 0xdfff {
+				return false
+			}
+			i += 6
+		}
+	}
+	return !inString
+}
+
+// encoding/json accepts duplicate keys and case-insensitive field names. An
+// authority record must instead have exactly the declared keys once each,
+// including nested records, and must never use null as an implicit zero.
+func validateJSONShape(decoder *json.Decoder, typ reflect.Type) error {
+	token, err := decoder.Token()
+	if err != nil || token == nil {
+		return errors.New("missing or null value")
+	}
+	if typ.Kind() != reflect.Struct {
+		if _, ok := token.(json.Delim); ok {
+			return errors.New("unexpected compound value")
+		}
+		return nil // The second pass verifies scalar type and value.
+	}
+	if token != json.Delim('{') {
+		return errors.New("expected record object")
+	}
+	fields := make(map[string]reflect.Type, typ.NumField())
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		if name == "-" {
+			continue
+		}
+		if name == "" {
+			name = field.Name
+		}
+		fields[name] = field.Type
+	}
+	seen := make(map[string]bool, len(fields))
+	for decoder.More() {
+		key, err := decoder.Token()
+		name, ok := key.(string)
+		if err != nil || !ok || seen[name] {
+			return errors.New("invalid or duplicate record key")
+		}
+		fieldType, ok := fields[name]
+		if !ok {
+			return errors.New("unknown record key")
+		}
+		seen[name] = true
+		if err := validateJSONShape(decoder, fieldType); err != nil {
+			return err
+		}
+	}
+	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || len(seen) != len(fields) {
+		return errors.New("incomplete record")
+	}
+	return nil
+}
+
+func validDigest(value string) bool {
+	if len(value) != sha256.Size*2 || value != strings.ToLower(value) {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
+}
+
+func digestRequest(r controller.AtomicCommit) [sha256.Size]byte {
+	h := sha256.New()
+	for _, field := range []string{"switchyard.intent.commit.v1", r.TenantID, r.ResourceID, r.ActorID, string(r.Precondition)} {
+		hashField(h, []byte(field))
+	}
+	var revision [8]byte
+	binary.BigEndian.PutUint64(revision[:], r.ExpectedRevision)
+	hashField(h, revision[:])
+	hashField(h, r.Content)
+	var sum [sha256.Size]byte
+	copy(sum[:], h.Sum(nil))
+	return sum
+}
+
+func makeWorkID(tenant, key string) string {
+	h := sha256.New()
+	for _, value := range []string{"switchyard.work.v1", tenant, key} {
+		hashField(h, []byte(value))
+	}
+	return "work-" + hex.EncodeToString(h.Sum(nil))
+}
+
+func hashField(h io.Writer, value []byte) {
+	var length [8]byte
+	binary.BigEndian.PutUint64(length[:], uint64(len(value)))
+	_, _ = h.Write(length[:])
+	_, _ = h.Write(value)
+}
+
+func transactionReads(responses []*etcdserverpb.ResponseOp, count int) ([]*mvccpb.KeyValue, error) {
+	if len(responses) != count {
+		return nil, errors.New("invalid transaction response")
+	}
+	result := make([]*mvccpb.KeyValue, count)
+	for i, response := range responses {
+		if response == nil || response.GetResponseRange() == nil {
+			return nil, errors.New("missing transaction range response")
+		}
+		kvs := response.GetResponseRange().Kvs
+		if len(kvs) > 1 {
+			return nil, errors.New("unexpected range result")
+		}
+		if len(kvs) == 1 {
+			result[i] = kvs[0]
+		}
+	}
+	return result, nil
+}

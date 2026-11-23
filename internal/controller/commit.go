@@ -108,6 +108,9 @@ type AtomicCommit struct {
 // audit facts. An error for which commit cannot be excluded must be reported as
 // ErrOutcomeUnknown; callers must retry the same key, not assume rollback. A
 // failed transaction must not leave any of those writes partially visible.
+// ErrInvalidRequest may be returned only when the authority can establish that
+// the request did not commit; if a commit cannot be excluded, return
+// ErrOutcomeUnknown instead. Do not mix invalid with an uncertain outcome.
 // This interface alone does not implement storage, authorization or etcd.
 type CommitStore interface {
 	CommitIntent(ctx context.Context, request AtomicCommit) (CommitResult, error)
@@ -161,7 +164,7 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 			if errors.Is(err, ErrAuthorizationUnknown) {
 				return CommitResult{}, ErrAuthorizationUnknown
 			}
-			if errors.Is(err, ErrForbidden) {
+			if onlyErrorCause(err, ErrForbidden) {
 				return CommitResult{}, ErrForbidden
 			}
 			return CommitResult{}, ErrAuthorizationUnknown
@@ -177,17 +180,32 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 			if errors.Is(err, ErrOutcomeUnknown) {
 				return CommitResult{}, ErrOutcomeUnknown
 			}
+			if errors.Is(err, ErrInvalidRequest) {
+				if onlyErrorCause(err, ErrInvalidRequest) {
+					return CommitResult{}, ErrInvalidRequest
+				}
+				return CommitResult{}, ErrOutcomeUnknown
+			}
 			changed := errors.Is(err, ErrAuthorizationChanged)
 			revisionConflict := errors.Is(err, ErrRevisionConflict)
 			keyConflict := errors.Is(err, ErrIdempotencyConflict)
-			if (changed && (revisionConflict || keyConflict)) || (revisionConflict && keyConflict) {
+			if changed {
+				if onlyErrorCause(err, ErrAuthorizationChanged) {
+					continue
+				}
 				return CommitResult{}, ErrOutcomeUnknown
 			}
-			if changed {
-				continue
+			if revisionConflict {
+				if onlyErrorCause(err, ErrRevisionConflict) {
+					return CommitResult{}, err
+				}
+				return CommitResult{}, ErrOutcomeUnknown
 			}
-			if revisionConflict || keyConflict {
-				return CommitResult{}, err
+			if keyConflict {
+				if onlyErrorCause(err, ErrIdempotencyConflict) {
+					return CommitResult{}, err
+				}
+				return CommitResult{}, ErrOutcomeUnknown
 			}
 			return CommitResult{}, fmt.Errorf("%w: storage did not establish a committed result", ErrOutcomeUnknown)
 		}
@@ -197,6 +215,30 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 		return result, nil
 	}
 	return CommitResult{}, ErrAuthorizationChanged
+}
+
+// A mixed error cannot establish a definitive rejection. Bound wrapper
+// traversal and fail closed when a dependency reports multiple causes.
+func onlyErrorCause(err, target error) bool {
+	for depth := 0; err != nil && depth < 32; depth++ {
+		if err == target {
+			return true
+		}
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			causes := joined.Unwrap()
+			if len(causes) != 1 {
+				return false
+			}
+			err = causes[0]
+			continue
+		}
+		wrapped, ok := err.(interface{ Unwrap() error })
+		if !ok {
+			return false
+		}
+		err = wrapped.Unwrap()
+	}
+	return false
 }
 
 func commitDigest(request AtomicCommit) [sha256.Size]byte {

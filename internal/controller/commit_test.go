@@ -287,6 +287,36 @@ func TestInvalidAndUnauthorizedRequestsDoNotWrite(t *testing.T) {
 	}
 }
 
+func TestAuthorizationDenialRequiresDefinitiveOutcome(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"known denial", ErrForbidden, ErrForbidden},
+		{"wrapped denial", fmt.Errorf("authorization decision: %w", ErrForbidden), ErrForbidden},
+		{"denial and unknown", errors.Join(ErrForbidden, ErrAuthorizationUnknown), ErrAuthorizationUnknown},
+		{"denial and backend failure", errors.Join(ErrForbidden, errors.New("backend failure")), ErrAuthorizationUnknown},
+		{"nested denial and backend failure", fmt.Errorf("wrapped: %w", errors.Join(ErrForbidden, errors.New("backend failure"))), ErrAuthorizationUnknown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			store := storeFunc(func(context.Context, AtomicCommit) (CommitResult, error) {
+				calls++
+				return CommitResult{Revision: 1, WorkID: "should-not-exist"}, nil
+			})
+			auth := authorizerFunc(func(context.Context, string, string, string) (CommitAuthorization, error) {
+				return CommitAuthorization{}, tt.err
+			})
+			got, err := service(t, store, auth).Submit(context.Background(), request("key"))
+			if !errors.Is(err, tt.want) || got != (CommitResult{}) || calls != 0 {
+				t.Fatalf("got %#v, %v, store calls %d; want %v", got, err, calls, tt.want)
+			}
+		})
+	}
+}
+
 func TestCreateConflictAndCopiedContent(t *testing.T) {
 	store := newMemoryAuthority()
 	s := service(t, store, allow())
@@ -440,6 +470,66 @@ func TestUnknownOutcomeOverridesConflictAndBadRevision(t *testing.T) {
 		if got, err := service(t, bad, allow()).Submit(context.Background(), r); !errors.Is(err, ErrOutcomeUnknown) || got != (CommitResult{}) {
 			t.Fatalf("non-advancing revision %d: %#v, %v", revision, got, err)
 		}
+	}
+}
+
+func TestStoreInvalidRequestRequiresDefinitiveOutcome(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"invalid before transaction", ErrInvalidRequest, ErrInvalidRequest},
+		{"wrapped invalid", fmt.Errorf("size limit: %w", ErrInvalidRequest), ErrInvalidRequest},
+		{"invalid joined with unknown", errors.Join(ErrInvalidRequest, ErrOutcomeUnknown), ErrOutcomeUnknown},
+		{"invalid joined with revision conflict", errors.Join(ErrInvalidRequest, ErrRevisionConflict), ErrOutcomeUnknown},
+		{"invalid joined with key conflict", errors.Join(ErrInvalidRequest, ErrIdempotencyConflict), ErrOutcomeUnknown},
+		{"invalid joined with changed authorization", errors.Join(ErrInvalidRequest, ErrAuthorizationChanged), ErrOutcomeUnknown},
+		{"invalid joined with transport failure", errors.Join(ErrInvalidRequest, errors.New("transport failure")), ErrOutcomeUnknown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			store := storeFunc(func(context.Context, AtomicCommit) (CommitResult, error) {
+				calls++
+				return CommitResult{}, tt.err
+			})
+			got, err := service(t, store, allow()).Submit(context.Background(), request("key"))
+			if !errors.Is(err, tt.want) || got != (CommitResult{}) || calls != 1 {
+				t.Fatalf("got %#v, %v, calls %d; want %v", got, err, calls, tt.want)
+			}
+		})
+	}
+}
+
+func TestStoreConflictOrChangedRequiresSingleCause(t *testing.T) {
+	backendFailure := errors.New("backend failed")
+	tests := []struct {
+		name      string
+		err       error
+		want      error
+		wantCalls int
+	}{
+		{"revision conflict and backend failure", errors.Join(ErrRevisionConflict, backendFailure), ErrOutcomeUnknown, 1},
+		{"key conflict and backend failure", errors.Join(ErrIdempotencyConflict, backendFailure), ErrOutcomeUnknown, 1},
+		{"authorization changed and backend failure", errors.Join(ErrAuthorizationChanged, backendFailure), ErrOutcomeUnknown, 1},
+		{"nested conflict and backend failure", fmt.Errorf("wrapped: %w", errors.Join(ErrRevisionConflict, backendFailure)), ErrOutcomeUnknown, 1},
+		{"wrapped revision conflict", fmt.Errorf("conflict: %w", ErrRevisionConflict), ErrRevisionConflict, 1},
+		{"wrapped key conflict", fmt.Errorf("conflict: %w", ErrIdempotencyConflict), ErrIdempotencyConflict, 1},
+		{"wrapped authorization changed", fmt.Errorf("changed: %w", ErrAuthorizationChanged), ErrAuthorizationChanged, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			store := storeFunc(func(context.Context, AtomicCommit) (CommitResult, error) {
+				calls++
+				return CommitResult{}, tt.err
+			})
+			got, err := service(t, store, allow()).Submit(context.Background(), request("key"))
+			if !errors.Is(err, tt.want) || got != (CommitResult{}) || calls != tt.wantCalls {
+				t.Fatalf("got %#v, %v, calls %d; want %v, calls %d", got, err, calls, tt.want, tt.wantCalls)
+			}
+		})
 	}
 }
 

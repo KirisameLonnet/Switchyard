@@ -31,7 +31,7 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 [ICSM](https://github.com/linull24/icsm) 是私有上游，当前固定为 `0.2.0` / `f790000e97e8403abc29fc02b6bae68bcc40c0c5`。`tools/icsm` 为 Git 子模块，技能安装在 [.agents/skills/icsm](.agents/skills/icsm/SKILL.md)，来源见 [工具锁文件](tools/icsm.lock.json)。没有安装全局技能或全局 MCP。
 
-开发环境需要 Go 1.22 或更新版本、Git、Node.js ≥20、npm、make，以及读取该私有上游的 GitHub 身份；当前工具验证环境为 Node 24。克隆本仓库后执行：
+开发环境需要 Go 1.26 或更新版本、Git、Node.js ≥20、npm、make，以及读取该私有上游的 GitHub 身份；当前工具验证环境为 Node 24。克隆本仓库后执行：
 
 ```sh
 make bootstrap
