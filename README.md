@@ -26,6 +26,29 @@ go run ./cmd/switchyard evaluate --tenant TENANT --version VERSION --file PATH \
 
 协议使用 IP 协议号；协议和端口可省略，表示未知。`--available` 与 `--unavailable` 可重复提供不同出口；没有声明的出口状态为未知，求值不会将其当作不可用或自动直连。此操作假定策略已经绑定到要分析的主体，出口状态由用户提供；结果不证明实际可达、ACL 或安装安全。
 
+对比同一租户的基线和候选快照对一条流量的求值：
+
+```sh
+go run ./cmd/switchyard compare --tenant TENANT \
+  --baseline-version BASE_VERSION --baseline-file BASE_PATH \
+  --candidate-version NEW_VERSION --candidate-file NEW_PATH \
+  --src SOURCE_IP --dst DESTINATION_IP --protocol 6 --port 443 \
+  --unavailable PRIMARY_EGRESS --available BACKUP_EGRESS
+```
+
+两侧共享流量和用户提供的出口状态，输出各自的版本、内容摘要和求值结果。`match` 只比较命中的规则 ID 或默认动作是否相同，不证明两份快照的规则定义或身份相同；`outcome` 比较状态、原因和选定出口，显式阻断与出口全部不可用导致的阻断不同。无法确定时为 `unknown`。输入或计算出错时不输出部分对比；结果只覆盖指定流量，不是完整语义差异或安装安全证明。
+
+对同一租户的一条流量，也可离线对比两份策略快照：
+
+```sh
+go run ./cmd/switchyard compare --tenant TENANT \
+  --baseline-version VERSION_A --baseline-file PATH_A \
+  --candidate-version VERSION_B --candidate-file PATH_B \
+  --src SOURCE_IP --dst DESTINATION_IP
+```
+
+结果分别列出快照摘要、命中规则和求值结果；未知信息会保留为未知。它只比较指定流量，不能替代完整差异分析或实际安装验证。
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。

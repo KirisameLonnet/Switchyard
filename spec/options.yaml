@@ -375,3 +375,13 @@ options:
     cost: 不能单凭 etcd 检测整库回滚、证明回执真实性或提供生产恢复安全。
     related:
       - icsm-501
+  - id: icsm-504
+    title: Go flag 与现有策略计算模块
+    status: selected
+    description: 复用标准 flag、encoding/json 及已存在的快照解析与策略求值，输入及输出均使用现有结构，不引入第二套规则解释器。
+    kind: cots
+    catalog: https://pkg.go.dev/flag
+    expected: 离线比较同一流量在两份可信范围内快照上的结果。
+    cost: 单条流量比较不能证明全部流量、真实连通或安装安全。
+    related:
+      - icsm-503

@@ -4707,3 +4707,50 @@ tasks:
       since: 2026-11-23T06:42:16.509Z
       until: 2026-11-23T18:55:09.385Z
       epoch: 2
+  - id: icsm-503
+    title: 离线对比单条流量的两版策略结果
+    status: done
+    intent: build
+    description: 复用现有意图快照解析与策略求值，对同一租户同一流量和显式出口状态比较基线与候选；输出版本、摘要、命中与结果，仅描述单条输入，不声称完整差异、安全或真实连通。
+    source:
+      - icsm-119
+      - icsm-75
+      - icsm-81
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-compare@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T07:15:28.357Z
+      until: 2026-11-23T19:20:08.025Z
+      epoch: 2
+  - id: icsm-505
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~5
