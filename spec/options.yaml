@@ -396,3 +396,27 @@ options:
     cost: 不覆盖未引用对象组及原始写法，也不证明语义等价
     related:
       - icsm-548
+  - id: icsm-628
+    title: 乐观并发 CAS 与幂等键去重
+    status: open
+    description: 写路径以 expectedRevision 条件更新（etcd compare-and-put）为唯一版本入口；相同 idempotencyKey 与请求摘要的重试返回首次结果。
+    kind: pattern
+    expected: 并发提交只产生一个版本，重试不产生第二版本。
+    related:
+      - icsm-259
+  - id: icsm-629
+    title: 租户绑定的一体化授权点
+    status: open
+    description: 资源访问与执行授权在统一授权点按主体、租户、资源和操作判定；后台任务、缓存键、制品地址与节点回执均绑定 tenantId。
+    kind: pattern
+    expected: 跨租户越权操作与伪造回执计数为 0。
+    related:
+      - icsm-260
+  - id: icsm-630
+    title: 内容摘要与栅栏逐项校验链
+    status: open
+    description: 计划内容、摘要、版本、授权 epoch 与节点 fence 在特权执行器逐项校验，任一不匹配即拒绝并不产生 shell 调用。
+    kind: pattern
+    expected: 篡改或过期计划被执行计数为 0，拒绝返回稳定诊断。
+    related:
+      - icsm-261

@@ -2923,7 +2923,7 @@ tasks:
     readiness: ready
   - id: icsm-363
     title: Identify tactics, patterns or reference architectures for scenario icsm-259
-    status: ready
+    status: done
     source:
       - icsm-259
     priority: high
@@ -2935,6 +2935,16 @@ tasks:
       - opt entries with kind tactic|pattern|reference-architecture
     necessity: required
     originKey: tactics:icsm-259:identify
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:18:13.097Z
+      until: 2026-11-24T00:18:13.097Z
+      epoch: 1
   - id: icsm-364
     title: Check catalog applicability and constraints for scenario icsm-259
     status: ready
@@ -2952,7 +2962,7 @@ tasks:
       - icsm-363
   - id: icsm-365
     title: Identify tactics, patterns or reference architectures for scenario icsm-260
-    status: ready
+    status: done
     source:
       - icsm-260
     priority: high
@@ -2964,6 +2974,16 @@ tasks:
       - opt entries with kind tactic|pattern|reference-architecture
     necessity: required
     originKey: tactics:icsm-260:identify
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:18:15.619Z
+      until: 2026-11-24T00:18:15.619Z
+      epoch: 1
   - id: icsm-366
     title: Check catalog applicability and constraints for scenario icsm-260
     status: ready
@@ -2981,7 +3001,7 @@ tasks:
       - icsm-365
   - id: icsm-367
     title: Identify tactics, patterns or reference architectures for scenario icsm-261
-    status: ready
+    status: done
     source:
       - icsm-261
     priority: high
@@ -2993,6 +3013,16 @@ tasks:
       - opt entries with kind tactic|pattern|reference-architecture
     necessity: required
     originKey: tactics:icsm-261:identify
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:18:18.339Z
+      until: 2026-11-24T00:18:18.339Z
+      epoch: 1
   - id: icsm-368
     title: Check catalog applicability and constraints for scenario icsm-261
     status: ready
@@ -7164,7 +7194,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-624
     title: Reflect on evidence icsm-568 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-568
     priority: high
@@ -7190,9 +7220,12 @@ tasks:
         - reflection:icsm-568:record
     resultSubject: icsm-568
     originKey: reflection:icsm-568:record~5
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-625
     title: Reflect on evidence icsm-584 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-584
     priority: high
@@ -7218,9 +7251,12 @@ tasks:
         - reflection:icsm-584:record
     resultSubject: icsm-584
     originKey: reflection:icsm-584:record~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-626
     title: Reflect on evidence icsm-585 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-585
     priority: high
@@ -7246,9 +7282,12 @@ tasks:
         - reflection:icsm-585:record
     resultSubject: icsm-585
     originKey: reflection:icsm-585:record~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-627
     title: Reflect on evidence icsm-602 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-602
     priority: high
@@ -7274,3 +7313,131 @@ tasks:
         - reflection:icsm-602:record
     resultSubject: icsm-602
     originKey: reflection:icsm-602:record~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-631
+    title: Declare applicable scenarios and constraints for catalog entry icsm-628
+    status: ready
+    source:
+      - icsm-628
+    question: Declare applicable scenarios and constraints for catalog entry icsm-628
+    subject: icsm-628
+    scope:
+      - icsm-628
+    expects:
+      - opt.appliesTo and opt.constraints for the catalog entry
+    necessity: required
+    originKey: tactics:icsm-628:declare
+  - id: icsm-632
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~21
+  - id: icsm-633
+    title: Reflect on evidence icsm-530 returned inconclusive
+    status: ready
+    source:
+      - icsm-530
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-530 recorded result inconclusive
+      expected: covering evidence for icsm-108, icsm-109, icsm-393, icsm-445 supports the expectation
+      delta: the result does not support icsm-108, icsm-109, icsm-393, icsm-445
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-530 returned inconclusive
+    subject: icsm-530
+    scope:
+      - icsm-530
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-530:record
+    resultSubject: icsm-530
+    originKey: reflection:icsm-530:record~12
+  - id: icsm-634
+    title: Reflect on evidence icsm-552 returned inconclusive
+    status: ready
+    source:
+      - icsm-552
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-552 recorded result inconclusive
+      expected: covering evidence for icsm-90, icsm-91 supports the expectation
+      delta: the result does not support icsm-90, icsm-91
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-552 returned inconclusive
+    subject: icsm-552
+    scope:
+      - icsm-552
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-552:record
+    resultSubject: icsm-552
+    originKey: reflection:icsm-552:record~9
+  - id: icsm-635
+    title: Reflect on evidence icsm-553 returned inconclusive
+    status: ready
+    source:
+      - icsm-553
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-553 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-119 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-119
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-553 returned inconclusive
+    subject: icsm-553
+    scope:
+      - icsm-553
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-553:record
+    resultSubject: icsm-553
+    originKey: reflection:icsm-553:record~9
