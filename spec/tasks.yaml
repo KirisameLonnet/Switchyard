@@ -2407,7 +2407,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-331
     title: Survey marketplace and vendors for icsm-289
-    status: ready
+    status: done
     source:
       - icsm-289
     priority: high
@@ -2427,6 +2427,16 @@ tasks:
       mev: 7
       rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-289
     originKey: epic:icsm-289:market
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:02:27.402Z
+      until: 2026-11-24T00:06:56.581Z
+      epoch: 2
   - id: icsm-332
     title: Evaluate component dossiers for icsm-289
     status: ready
@@ -2509,7 +2519,7 @@ tasks:
       - icsm-334
   - id: icsm-336
     title: Survey marketplace and vendors for icsm-290
-    status: ready
+    status: done
     source:
       - icsm-290
     priority: high
@@ -2529,6 +2539,16 @@ tasks:
       mev: 7
       rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-290
     originKey: epic:icsm-290:market
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:06:59.102Z
+      until: 2026-11-24T00:07:43.729Z
+      epoch: 2
   - id: icsm-337
     title: Evaluate component dossiers for icsm-290
     status: ready
@@ -2611,7 +2631,7 @@ tasks:
       - icsm-339
   - id: icsm-341
     title: Survey marketplace and vendors for icsm-291
-    status: ready
+    status: done
     source:
       - icsm-291
     priority: high
@@ -2631,6 +2651,16 @@ tasks:
       mev: 7
       rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-291
     originKey: epic:icsm-291:market
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T12:07:46.399Z
+      until: 2026-11-24T00:08:05.067Z
+      epoch: 2
   - id: icsm-342
     title: Evaluate component dossiers for icsm-291
     status: ready
@@ -4475,7 +4505,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-489
     title: Decide whether to repeat or replace inconclusive evidence icsm-480
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
       - icsm-445
@@ -4491,9 +4521,12 @@ tasks:
       - refuted or inconclusive result, affected objects and likely cause
     necessity: required
     originKey: vv-followup:icsm-480:investigate
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-491
     title: Record follow-up outcome for evidence icsm-480
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
       - icsm-445
@@ -4518,6 +4551,9 @@ tasks:
     originKey: vv-followup:icsm-480:close
     dependsOn:
       - icsm-489
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-492
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn
@@ -6963,7 +6999,7 @@ tasks:
       - icsm-615
   - id: icsm-618
     title: Reflect on evidence icsm-614 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-614
     priority: high
@@ -6989,3 +7025,118 @@ tasks:
         - reflection:icsm-614:record
     resultSubject: icsm-614
     originKey: reflection:icsm-614:record
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-619
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~20
+  - id: icsm-620
+    title: Reflect on evidence icsm-530 returned inconclusive
+    status: ready
+    source:
+      - icsm-530
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-530 recorded result inconclusive
+      expected: covering evidence for icsm-108, icsm-109, icsm-393, icsm-445 supports the expectation
+      delta: the result does not support icsm-108, icsm-109, icsm-393, icsm-445
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-530 returned inconclusive
+    subject: icsm-530
+    scope:
+      - icsm-530
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-530:record
+    resultSubject: icsm-530
+    originKey: reflection:icsm-530:record~11
+  - id: icsm-621
+    title: Reflect on evidence icsm-552 returned inconclusive
+    status: ready
+    source:
+      - icsm-552
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-552 recorded result inconclusive
+      expected: covering evidence for icsm-90, icsm-91 supports the expectation
+      delta: the result does not support icsm-90, icsm-91
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-552 returned inconclusive
+    subject: icsm-552
+    scope:
+      - icsm-552
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-552:record
+    resultSubject: icsm-552
+    originKey: reflection:icsm-552:record~8
+  - id: icsm-622
+    title: Reflect on evidence icsm-553 returned inconclusive
+    status: ready
+    source:
+      - icsm-553
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-553 recorded result inconclusive
+      expected: covering evidence for icsm-75, icsm-81, icsm-119 supports the expectation
+      delta: the result does not support icsm-75, icsm-81, icsm-119
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-553 returned inconclusive
+    subject: icsm-553
+    scope:
+      - icsm-553
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-553:record
+    resultSubject: icsm-553
+    originKey: reflection:icsm-553:record~8
