@@ -185,3 +185,23 @@ options:
     cost: 内部编码版本化及严格约束由项目维护并测试。
     related:
       - icsm-411
+  - id: icsm-414
+    title: Go 标准库摘要与现有严格意图分析
+    status: selected
+    description: 复用 crypto/sha256 与已有严格快照分析；当前仅校验受限意图片段，完整路径和发布计划仍不可用。
+    kind: cots
+    catalog: https://pkg.go.dev/crypto/sha256
+    expected: 绑定经验证的私有内容副本与提交摘要。
+    cost: 需维护内部编码约束和存储大小上限一致性。
+    related:
+      - icsm-413
+  - id: icsm-416
+    title: Linux nftables 与策略路由原生资源
+    status: selected
+    description: 继续复用 nftables 和 Linux RPDB 执行实际网络功能，本切片只对调用方提供的权威租约和完整观察做纯预检，不执行命令。
+    kind: cots
+    catalog: https://netfilter.org/projects/nftables/
+    expected: 在实际下发前显式发现资源租约和竞争冲突。
+    cost: 需另行实现受控适配器并在隔离网络命名空间验证实际行为。
+    related:
+      - icsm-415

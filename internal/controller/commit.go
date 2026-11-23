@@ -5,11 +5,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"hash"
+	"reflect"
 	"strings"
+	"unicode/utf8"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -21,6 +25,7 @@ var (
 	ErrRevisionConflict     = errors.New("expected revision conflict")
 	ErrIdempotencyConflict  = errors.New("idempotency key conflict")
 	ErrOutcomeUnknown       = errors.New("commit outcome unknown")
+	ErrServiceNotConfigured = errors.New("commit service not configured")
 )
 
 // Precondition distinguishes creation from an update against a known revision.
@@ -30,6 +35,12 @@ const (
 	CreateIfAbsent Precondition = "create-if-absent"
 	UpdateRevision Precondition = "update-revision"
 )
+
+// MaxCommitIntentBytes must not exceed the authority adapter's input limit.
+const MaxCommitIntentBytes = 512 * 1024
+
+// MaxCommitIDBytes limits every caller-provided identity or key independently.
+const MaxCommitIDBytes = 1024
 
 // CommitRequest is a proposed intent change, not an installation request.
 // The caller must not mutate Content while Submit is reading it. RequestID is
@@ -87,7 +98,16 @@ type AtomicCommit struct {
 	Content            []byte
 }
 
-// CommitStore must implement the operation as one linearizable transaction in
+// CommitStore must implement the operations against the network-intent
+// authority. LookupReplay performs no writes and atomically checks the same
+// active authorization fence before returning any result or conflict. It
+// returns found=false and a zero result only when no key exists; a same-key,
+// different-digest request returns ErrIdempotencyConflict. Read uncertainty,
+// invalid authority records, or incomplete provenance return ErrOutcomeUnknown.
+// LookupReplay does not compare expectedRevision and must not validate the
+// current input schema, because already committed requests remain replayable.
+//
+// CommitIntent must implement the operation as one linearizable transaction in
 // the network-intent authority. Before returning a replay or writing anything,
 // it must atomically compare AuthorizationFence against the authoritative
 // active tenant fence and independently trusted epoch. A changed or
@@ -113,6 +133,7 @@ type AtomicCommit struct {
 // ErrOutcomeUnknown instead. Do not mix invalid with an uncertain outcome.
 // This interface alone does not implement storage, authorization or etcd.
 type CommitStore interface {
+	LookupReplay(ctx context.Context, request AtomicCommit) (result CommitResult, found bool, err error)
 	CommitIntent(ctx context.Context, request AtomicCommit) (CommitResult, error)
 }
 
@@ -122,7 +143,7 @@ type CommitService struct {
 }
 
 func NewCommitService(store CommitStore, authorizer Authorizer) (*CommitService, error) {
-	if store == nil || authorizer == nil {
+	if isNilCommitDependency(store) || isNilCommitDependency(authorizer) {
 		return nil, fmt.Errorf("store and authorizer are required")
 	}
 	return &CommitService{store: store, authorizer: authorizer}, nil
@@ -130,12 +151,20 @@ func NewCommitService(store CommitStore, authorizer Authorizer) (*CommitService,
 
 // Submit authorizes a change, freezes its content, computes its digest, and
 // delegates the complete transaction to the authority. The caller must bind
-// ActorID to authenticated identity and validate the intended content before
-// calling. This function does not install a plan or validate intent semantics.
-// It does not yet bind the change to a previously previewed planHash.
+// ActorID to authenticated identity. This checks only the supported internal
+// intent schema and tenant; it does not establish paths, capabilities, preview
+// planHash or installation safety and must not be treated as a release flow.
 func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (CommitResult, error) {
-	if strings.TrimSpace(request.TenantID) == "" || strings.TrimSpace(request.ResourceID) == "" || strings.TrimSpace(request.ActorID) == "" || strings.TrimSpace(request.RequestID) == "" || strings.TrimSpace(request.IdempotencyKey) == "" || len(request.Content) == 0 {
+	if s == nil || isNilCommitDependency(s.store) || isNilCommitDependency(s.authorizer) {
+		return CommitResult{}, ErrServiceNotConfigured
+	}
+	if ctx == nil || len(request.Content) == 0 || len(request.Content) > MaxCommitIntentBytes {
 		return CommitResult{}, ErrInvalidRequest
+	}
+	for _, id := range []string{request.TenantID, request.ResourceID, request.ActorID, request.RequestID, request.IdempotencyKey} {
+		if len(id) > MaxCommitIDBytes || !utf8.ValidString(id) || strings.TrimSpace(id) == "" {
+			return CommitResult{}, ErrInvalidRequest
+		}
 	}
 	switch request.Precondition {
 	case CreateIfAbsent:
@@ -156,10 +185,18 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 		Precondition: request.Precondition, ExpectedRevision: request.ExpectedRevision, Content: content,
 	}
 	transaction.Digest = commitDigest(transaction)
+	contentHash := sha256.Sum256(content)
+	validated := false
 	// Retry only a conclusively rejected authorization fence, never an
 	// uncertain transaction. Bound retries to prevent unbounded contention.
 	for attempt := 0; attempt < 2; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return CommitResult{}, err
+		}
 		grant, err := s.authorizer.AuthorizeCommit(ctx, request.ActorID, request.TenantID, request.ResourceID)
+		if canceled := ctx.Err(); canceled != nil {
+			return CommitResult{}, canceled
+		}
 		if err != nil {
 			if errors.Is(err, ErrAuthorizationUnknown) {
 				return CommitResult{}, ErrAuthorizationUnknown
@@ -175,8 +212,55 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 			return CommitResult{}, ErrAuthorizationUnknown
 		}
 		transaction.AuthorizationFence = fence
+		transaction.Content = append([]byte(nil), content...)
+		prior, found, err := s.store.LookupReplay(ctx, transaction)
+		if err != nil {
+			if found || prior != (CommitResult{}) {
+				return CommitResult{}, ErrOutcomeUnknown
+			}
+			if onlyErrorCause(err, ErrAuthorizationChanged) {
+				continue
+			}
+			if onlyErrorCause(err, ErrIdempotencyConflict) {
+				return CommitResult{}, ErrIdempotencyConflict
+			}
+			return CommitResult{}, ErrOutcomeUnknown
+		}
+		if canceled := ctx.Err(); canceled != nil {
+			return CommitResult{}, canceled
+		}
+		if found {
+			if !validCommitResult(request, prior) {
+				return CommitResult{}, fmt.Errorf("%w: invalid authority replay", ErrOutcomeUnknown)
+			}
+			return prior, nil
+		}
+		if prior != (CommitResult{}) {
+			return CommitResult{}, fmt.Errorf("%w: inconsistent authority replay", ErrOutcomeUnknown)
+		}
+		if !validated {
+			// This synthetic label identifies an uncommitted candidate, not an
+			// authority revision or evidence of snapshot provenance.
+			_, validationErr := compiler.AnalyzeIntentSnapshot(request.TenantID, domain.Snapshot{
+				Kind: domain.SnapshotIntent, Version: "candidate-uncommitted",
+				Digest: hex.EncodeToString(contentHash[:]), Content: content,
+			})
+			if canceled := ctx.Err(); canceled != nil {
+				return CommitResult{}, canceled
+			}
+			if validationErr != nil {
+				return CommitResult{}, ErrInvalidRequest
+			}
+			validated = true
+		}
+		// A store must not be able to change the frozen bytes used by a
+		// subsequent authorization-fence retry.
+		transaction.Content = append([]byte(nil), content...)
 		result, err := s.store.CommitIntent(ctx, transaction)
 		if err != nil {
+			if result != (CommitResult{}) {
+				return CommitResult{}, ErrOutcomeUnknown
+			}
 			if errors.Is(err, ErrOutcomeUnknown) {
 				return CommitResult{}, ErrOutcomeUnknown
 			}
@@ -209,12 +293,29 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 			}
 			return CommitResult{}, fmt.Errorf("%w: storage did not establish a committed result", ErrOutcomeUnknown)
 		}
-		if result.Revision == 0 || (request.Precondition == UpdateRevision && result.Revision <= request.ExpectedRevision) || strings.TrimSpace(result.WorkID) == "" {
+		if !validCommitResult(request, result) {
 			return CommitResult{}, fmt.Errorf("%w: invalid authority result", ErrOutcomeUnknown)
 		}
 		return result, nil
 	}
 	return CommitResult{}, ErrAuthorizationChanged
+}
+
+func validCommitResult(request CommitRequest, result CommitResult) bool {
+	return result.Revision != 0 && (request.Precondition != UpdateRevision || result.Revision > request.ExpectedRevision) && strings.TrimSpace(result.WorkID) != ""
+}
+
+func isNilCommitDependency(value any) bool {
+	if value == nil {
+		return true
+	}
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
 }
 
 // A mixed error cannot establish a definitive rejection. Bound wrapper

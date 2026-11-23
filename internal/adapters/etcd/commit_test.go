@@ -28,6 +28,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
@@ -46,7 +47,14 @@ func sandboxEtcd(t *testing.T, interceptors ...grpc.UnaryClientInterceptor) *cli
 	if !filepath.IsAbs(binary) {
 		t.Fatal("test etcd binary path must be absolute")
 	}
-	dir := t.TempDir()
+	// Keep the Unix socket path short regardless of the test name; Linux Unix
+	// sockets have a small path-length limit. MkdirTemp creates a private 0700
+	// directory and no endpoint is accepted from the environment.
+	dir, err := os.MkdirTemp("", "swe-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	verifiedBinary, err := copyVerifiedEtcd(binary, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -242,7 +250,90 @@ func serviceFor(t *testing.T, store *Store, grants map[string]controller.CommitA
 }
 
 func commitRequest(tenant, resource, key, content string) controller.CommitRequest {
-	return controller.CommitRequest{TenantID: tenant, ResourceID: resource, ActorID: "actor", RequestID: "req", IdempotencyKey: key, Precondition: controller.CreateIfAbsent, Content: []byte(content)}
+	// Keep the label in an actual policy field so distinct contents remain
+	// distinct valid intent bytes for the idempotency and CAS tests.
+	encoded, err := json.Marshal(struct {
+		SchemaVersion string `json:"schemaVersion"`
+		TenantID      string `json:"tenantId"`
+		DefaultAction struct {
+			Kind   string `json:"kind"`
+			Egress string `json:"egress"`
+		} `json:"defaultAction"`
+		Rules         []struct{} `json:"rules"`
+		AddressGroups []struct{} `json:"addressGroups"`
+	}{SchemaVersion: "switchyard.intent.v1", TenantID: tenant, DefaultAction: struct {
+		Kind   string `json:"kind"`
+		Egress string `json:"egress"`
+	}{Kind: "route", Egress: content}, Rules: []struct{}{}, AddressGroups: []struct{}{}})
+	if err != nil {
+		panic(err) // This fixture contains only JSON-serializable values.
+	}
+	return controller.CommitRequest{TenantID: tenant, ResourceID: resource, ActorID: "actor", RequestID: "req", IdempotencyKey: key, Precondition: controller.CreateIfAbsent, Content: encoded}
+}
+
+func atomicRequest(request controller.CommitRequest, grant controller.CommitAuthorization) controller.AtomicCommit {
+	r := controller.AtomicCommit{
+		TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID,
+		RequestID: request.RequestID, IdempotencyKey: request.IdempotencyKey,
+		Precondition: request.Precondition, ExpectedRevision: request.ExpectedRevision,
+		Content: append([]byte(nil), request.Content...),
+		AuthorizationFence: domain.AuthFencePreconditions{TenantID: request.TenantID, AuthorityEpoch: grant.Epoch.Epoch,
+			FenceRevision: grant.Fence.Revision, EpochRevision: grant.Epoch.Revision},
+	}
+	r.Digest = digestRequest(r)
+	return r
+}
+
+// seedLegacyCommit recreates the exact prior immutable record shape in one
+// isolated etcd transaction; it never uses a production endpoint.
+func seedLegacyCommit(t *testing.T, ctx context.Context, client *clientv3.Client, root string, request controller.AtomicCommit) controller.CommitResult {
+	t.Helper()
+	workID := makeWorkID(request.TenantID, request.IdempotencyKey)
+	result := controller.CommitResult{Revision: 1, WorkID: workID}
+	keys := keysFor(root, request, 1, workID)
+	contentHash := sha256.Sum256(request.Content)
+	contentDigest := hex.EncodeToString(contentHash[:])
+	requestDigest := hex.EncodeToString(request.Digest[:])
+	values := []any{
+		legacyIdempotencyRecord{RequestDigest: requestDigest, Result: result},
+		versionRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: 1, Content: request.Content, Digest: contentDigest},
+		currentRecord{Revision: 1, Digest: contentDigest, WorkID: workID},
+		workRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: 1, WorkID: workID},
+		auditRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID, RequestID: request.RequestID, RequestDigest: requestDigest, Revision: 1, WorkID: workID},
+		identityRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, FirstWorkID: workID},
+	}
+	keysToPut := []string{keys.idem, keys.version, keys.current, keys.work, keys.audit, keys.identity}
+	ops := make([]clientv3.Op, 0, len(values))
+	for i, value := range values {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ops = append(ops, clientv3.OpPut(keysToPut[i], string(raw)))
+	}
+	response, err := client.Txn(ctx).If(authConditions(keys, request.AuthorizationFence)...).Then(ops...).Commit()
+	if err != nil || !response.Succeeded {
+		t.Fatalf("legacy fixture: %#v, %v", response, err)
+	}
+	return result
+}
+
+func TestCommitRequestIntentFixtureUsesExactTenantAndDistinctContents(t *testing.T) {
+	for _, tenant := range []string{"a", "b"} {
+		one := commitRequest(tenant, "p", "key", "first")
+		two := commitRequest(tenant, "p", "key", "second")
+		if bytes.Equal(one.Content, two.Content) {
+			t.Fatal("different fixture inputs must produce different intent bytes")
+		}
+		sum := sha256.Sum256(one.Content)
+		snapshot := domain.Snapshot{Kind: domain.SnapshotIntent, Version: "test", Digest: hex.EncodeToString(sum[:]), Content: one.Content}
+		if _, err := compiler.AnalyzeIntentSnapshot(tenant, snapshot); err != nil {
+			t.Fatalf("invalid fixture for tenant %q: %v", tenant, err)
+		}
+		if _, err := compiler.AnalyzeIntentSnapshot("other", snapshot); err == nil {
+			t.Fatalf("fixture for tenant %q accepted as another tenant", tenant)
+		}
+	}
 }
 
 func TestProductionConstructorFailsClosed(t *testing.T) {
@@ -368,7 +459,7 @@ func TestAuthorityRecordJSONRequiresExactUniqueNonNullFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := `{"revision":1,"content_digest":"` + strings.Repeat("c", 64) + `","work_id":"work-` + strings.Repeat("e", 64) + `"}`
-	idem := `{"request_digest":"` + strings.Repeat("d", 64) + `","result":{"Revision":1,"WorkID":"w"}}`
+	idem := `{"schema_version":1,"resource_id":"p","request_digest":"` + strings.Repeat("d", 64) + `","result":{"Revision":1,"WorkID":"w"}}`
 	tests := []struct {
 		name   string
 		raw    string
@@ -414,7 +505,7 @@ func TestAuthorityRecordJSONRejectsInvalidUnicode(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := `{"revision":1,"content_digest":"` + strings.Repeat("c", 64) + `","work_id":"work-` + strings.Repeat("e", 64) + `"}`
-	idem := `{"request_digest":"` + strings.Repeat("d", 64) + `","result":{"Revision":1,"WorkID":"w"}}`
+	idem := `{"schema_version":1,"resource_id":"p","request_digest":"` + strings.Repeat("d", 64) + `","result":{"Revision":1,"WorkID":"w"}}`
 	invalidByte := string([]byte{0xff})
 	for _, tc := range []struct {
 		name   string
@@ -533,8 +624,297 @@ func TestIsolatedEtcdAtomicCommitAndIdempotency(t *testing.T) {
 		}
 	}
 	var stored versionRecord
-	if err := decode(reads[1].Value, &stored); err != nil || stored.TenantID != "a" || stored.ResourceID != "policy" || string(stored.Content) != "intent" {
+	if err := decode(reads[1].Value, &stored); err != nil || stored.TenantID != "a" || stored.ResourceID != "policy" || !bytes.Equal(stored.Content, commitRequest("a", "policy", "same", "intent").Content) {
 		t.Fatalf("stored intent: %#v, %v", stored, err)
+	}
+}
+
+func TestIsolatedEtcdLookupReplaysOldSchemaAndFailsClosedOnRevocation(t *testing.T) {
+	client := sandboxEtcd(t)
+	root := "/old-schema"
+	store := &Store{client: client, root: root, sandbox: true}
+	grant := seedGrant(t, client, root, "a")
+	s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
+	request := commitRequest("a", "old", "old-key", "old")
+	// Emulate a version stored before the current analyzer existed.
+	request.Content = []byte(`{"schemaVersion":"historical-v0","tenantId":"a"}`)
+	atomic := atomicRequest(request, grant)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if got, found, err := store.LookupReplay(ctx, atomic); err != nil || found || got != (controller.CommitResult{}) {
+		t.Fatalf("fresh key lookup: %#v, %v, %v", got, found, err)
+	}
+	if got, err := s.Submit(ctx, request); !errors.Is(err, controller.ErrInvalidRequest) || got != (controller.CommitResult{}) {
+		t.Fatalf("new historical schema should be rejected: %#v, %v", got, err)
+	}
+	want := seedLegacyCommit(t, ctx, client, root, atomic)
+	got, found, err := store.LookupReplay(ctx, atomic)
+	if err != nil || !found || got != want {
+		t.Fatalf("historical replay lookup: %#v, %v, %v; want %#v", got, found, err, want)
+	}
+	if got, err := s.Submit(ctx, request); err != nil || got != want {
+		t.Fatalf("service rejected already committed historical schema: %#v, %v", got, err)
+	}
+	changed := request
+	changed.Content = []byte(`{"schemaVersion":"different-historical-v0","tenantId":"a"}`)
+	if got, found, err := store.LookupReplay(ctx, atomicRequest(changed, grant)); !errors.Is(err, controller.ErrIdempotencyConflict) || found || got != (controller.CommitResult{}) {
+		t.Fatalf("changed historical bytes must conflict: %#v, %v, %v", got, found, err)
+	}
+	if got, err := s.Submit(ctx, changed); !errors.Is(err, controller.ErrIdempotencyConflict) || got != (controller.CommitResult{}) {
+		t.Fatalf("changed historical bytes must conflict before schema check: %#v, %v", got, err)
+	}
+	keys := keysFor(root, atomic, 0, "unused")
+	if _, err := client.Put(ctx, keys.epoch, "revoked-epoch"); err != nil {
+		t.Fatal(err)
+	}
+	if got, found, err := store.LookupReplay(ctx, atomic); !errors.Is(err, controller.ErrAuthorizationChanged) || found || got != (controller.CommitResult{}) {
+		t.Fatalf("stale authorization leaked historical result: %#v, %v, %v", got, found, err)
+	}
+}
+
+func TestIsolatedEtcdCrossResourceKeyConflictAfterValidatingOriginalHistory(t *testing.T) {
+	client := sandboxEtcd(t)
+	for _, targetExists := range []bool{false, true} {
+		t.Run(fmt.Sprintf("target-exists-%t", targetExists), func(t *testing.T) {
+			root := fmt.Sprintf("/cross-resource-%t", targetExists)
+			store := &Store{client: client, root: root, sandbox: true}
+			grant := seedGrant(t, client, root, "a")
+			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
+			original := commitRequest("a", "original", "shared", "original")
+			if _, err := submitBounded(s, original); err != nil {
+				t.Fatal(err)
+			}
+			if targetExists {
+				if _, err := submitBounded(s, commitRequest("a", "target", "own-key", "target")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			target := commitRequest("a", "target", "shared", "target")
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			if got, found, err := store.LookupReplay(ctx, atomicRequest(target, grant)); !errors.Is(err, controller.ErrIdempotencyConflict) || found || got != (controller.CommitResult{}) {
+				t.Fatalf("cross-resource lookup must reveal only conflict: %#v, %v, %v", got, found, err)
+			}
+			if got, err := s.Submit(ctx, target); !errors.Is(err, controller.ErrIdempotencyConflict) || got != (controller.CommitResult{}) {
+				t.Fatalf("cross-resource submit must reveal only conflict: %#v, %v", got, err)
+			}
+			deniedAuth := grantAuthorizer(func(context.Context, string, string, string) (controller.CommitAuthorization, error) {
+				return controller.CommitAuthorization{}, controller.ErrForbidden
+			})
+			denied, err := controller.NewCommitService(store, deniedAuth)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := denied.Submit(ctx, target); !errors.Is(err, controller.ErrForbidden) || got != (controller.CommitResult{}) {
+				t.Fatalf("unauthorized conflict leaked result: %#v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestIsolatedEtcdLegacyCrossResourceConflictAndMissingEvidence(t *testing.T) {
+	client := sandboxEtcd(t)
+	for _, targetExists := range []bool{false, true} {
+		t.Run(fmt.Sprintf("target-exists-%t", targetExists), func(t *testing.T) {
+			root := fmt.Sprintf("/legacy-cross-%t", targetExists)
+			store := &Store{client: client, root: root, sandbox: true}
+			grant := seedGrant(t, client, root, "a")
+			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
+			original := commitRequest("a", "original", "shared", "original")
+			atomicOriginal := atomicRequest(original, grant)
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			legacy := seedLegacyCommit(t, ctx, client, root, atomicOriginal)
+			if targetExists {
+				if _, err := s.Submit(ctx, commitRequest("a", "target", "own", "target")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			target := atomicRequest(commitRequest("a", "target", "shared", "other"), grant)
+			if got, found, err := store.LookupReplay(ctx, target); !errors.Is(err, controller.ErrIdempotencyConflict) || found || got != (controller.CommitResult{}) {
+				t.Fatalf("legacy cross-resource conflict: %#v, %v, %v", got, found, err)
+			}
+			keys := keysFor(root, atomicOriginal, 1, legacy.WorkID)
+			if _, err := client.Delete(ctx, keys.work); err != nil {
+				t.Fatal(err)
+			}
+			if got, found, err := store.LookupReplay(ctx, target); !errors.Is(err, controller.ErrOutcomeUnknown) || found || got != (controller.CommitResult{}) {
+				t.Fatalf("legacy missing work must be unknown, not conflict: %#v, %v, %v", got, found, err)
+			}
+		})
+	}
+}
+
+func TestIsolatedEtcdLookupMissThenConcurrentCommitAndFenceChange(t *testing.T) {
+	client := sandboxEtcd(t)
+	for _, different := range []bool{false, true} {
+		t.Run(fmt.Sprintf("different-%t", different), func(t *testing.T) {
+			root := fmt.Sprintf("/lookup-race-%t", different)
+			store := &Store{client: client, root: root, sandbox: true}
+			grant := seedGrant(t, client, root, "a")
+			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
+			request := commitRequest("a", "p", "same", "one")
+			atomic := atomicRequest(request, grant)
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			if got, found, err := store.LookupReplay(ctx, atomic); err != nil || found || got != (controller.CommitResult{}) {
+				t.Fatalf("lookup miss: %#v, %v, %v", got, found, err)
+			}
+			competing := request
+			if different {
+				competing = commitRequest("a", "p", "same", "two")
+			}
+			winner, err := s.Submit(ctx, competing)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := store.CommitIntent(ctx, atomic)
+			if different {
+				if !errors.Is(err, controller.ErrIdempotencyConflict) || got != (controller.CommitResult{}) {
+					t.Fatalf("different winner: %#v, %v", got, err)
+				}
+			} else if err != nil || got != winner {
+				t.Fatalf("identical winner: %#v, %v; want %#v", got, err, winner)
+			}
+			keys := keysFor(root, atomic, 0, "unused")
+			versions, err := client.Get(ctx, keys.history, clientv3.WithPrefix())
+			if err != nil || len(versions.Kvs) != 1 {
+				t.Fatalf("lookup race created extra versions: %#v, %v", versions, err)
+			}
+		})
+	}
+	t.Run("cross resource wins after miss", func(t *testing.T) {
+		root := "/lookup-cross-resource-race"
+		store := &Store{client: client, root: root, sandbox: true}
+		grant := seedGrant(t, client, root, "a")
+		s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
+		request := atomicRequest(commitRequest("a", "target", "key", "target"), grant)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if got, found, err := store.LookupReplay(ctx, request); err != nil || found || got != (controller.CommitResult{}) {
+			t.Fatalf("lookup miss: %#v, %v, %v", got, found, err)
+		}
+		if _, err := s.Submit(ctx, commitRequest("a", "original", "key", "original")); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := store.CommitIntent(ctx, request); !errors.Is(err, controller.ErrIdempotencyConflict) || got != (controller.CommitResult{}) {
+			t.Fatalf("cross-resource race leaked or wrote: %#v, %v", got, err)
+		}
+		targetKeys := keysFor(root, request, 0, "unused")
+		versions, err := client.Get(ctx, targetKeys.history, clientv3.WithPrefix())
+		if err != nil || len(versions.Kvs) != 0 {
+			t.Fatalf("cross-resource race wrote target version: %#v, %v", versions, err)
+		}
+	})
+	t.Run("fence revoked after miss", func(t *testing.T) {
+		root := "/lookup-revoked"
+		store := &Store{client: client, root: root, sandbox: true}
+		grant := seedGrant(t, client, root, "a")
+		request := atomicRequest(commitRequest("a", "p", "key", "content"), grant)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if _, found, err := store.LookupReplay(ctx, request); err != nil || found {
+			t.Fatalf("lookup miss: %v, %v", found, err)
+		}
+		keys := keysFor(root, request, 0, "unused")
+		if _, err := client.Put(ctx, keys.epoch, "revoked"); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := store.CommitIntent(ctx, request); !errors.Is(err, controller.ErrAuthorizationChanged) || got != (controller.CommitResult{}) {
+			t.Fatalf("revoked fence permitted commit: %#v, %v", got, err)
+		}
+		if got, found, err := store.LookupReplay(ctx, request); !errors.Is(err, controller.ErrAuthorizationChanged) || found || got != (controller.CommitResult{}) {
+			t.Fatalf("revoked fence permitted lookup: %#v, %v, %v", got, found, err)
+		}
+		versions, err := client.Get(ctx, keys.history, clientv3.WithPrefix())
+		if err != nil || len(versions.Kvs) != 0 {
+			t.Fatalf("revoked commit wrote versions: %#v, %v", versions, err)
+		}
+	})
+}
+
+func TestIsolatedEtcdLookupPinsIdempotencyDuringRevocationOrRewrite(t *testing.T) {
+	var armed atomic.Bool
+	var seen chan struct{}
+	var resume chan struct{}
+	intercept := func(ctx context.Context, method string, request, reply any, connection *grpc.ClientConn, invoke grpc.UnaryInvoker, options ...grpc.CallOption) error {
+		err := invoke(ctx, method, request, reply, connection, options...)
+		if err != nil || method != "/etcdserverpb.KV/Txn" {
+			return err
+		}
+		txnRequest, requestOK := request.(*etcdserverpb.TxnRequest)
+		txnResponse, responseOK := reply.(*etcdserverpb.TxnResponse)
+		if requestOK && responseOK && len(txnRequest.Success) == 3 && txnRequest.Success[0].GetRequestRange() != nil &&
+			strings.HasSuffix(string(txnRequest.Success[0].GetRequestRange().Key), "/auth/fence") && txnResponse.Succeeded && armed.CompareAndSwap(true, false) {
+			seen <- struct{}{}
+			select {
+			case <-resume:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	}
+	client := sandboxEtcd(t, intercept)
+	for _, mode := range []string{"recreate", "rewrite", "revoke"} {
+		t.Run(mode, func(t *testing.T) {
+			seen = make(chan struct{}, 1)
+			resume = make(chan struct{})
+			root := "/lookup-pin-" + mode
+			store := &Store{client: client, root: root, sandbox: true}
+			grant := seedGrant(t, client, root, "a")
+			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
+			request := commitRequest("a", "p", "key", "intent")
+			if _, err := submitBounded(s, request); err != nil {
+				t.Fatal(err)
+			}
+			atomicRequest := atomicRequest(request, grant)
+			keys := keysFor(root, atomicRequest, 0, "unused")
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			existing, err := client.Get(ctx, keys.idem)
+			if err != nil || len(existing.Kvs) != 1 {
+				t.Fatalf("read idempotency: %#v, %v", existing, err)
+			}
+			result := make(chan error, 1)
+			armed.Store(true)
+			go func() {
+				got, found, err := store.LookupReplay(ctx, atomicRequest)
+				if got != (controller.CommitResult{}) || found {
+					result <- fmt.Errorf("lookup exposed result: %#v, %v", got, found)
+					return
+				}
+				result <- err
+			}()
+			select {
+			case <-seen:
+			case <-time.After(5 * time.Second):
+				close(resume)
+				t.Fatal("lookup first read was not reached")
+			}
+			if mode == "recreate" {
+				if _, err := client.Delete(ctx, keys.idem); err != nil {
+					close(resume)
+					t.Fatal(err)
+				}
+			}
+			key, value := keys.idem, string(existing.Kvs[0].Value)
+			if mode == "revoke" {
+				key, value = keys.epoch, "revoked"
+			}
+			if _, err := client.Put(ctx, key, value); err != nil {
+				close(resume)
+				t.Fatal(err)
+			}
+			close(resume)
+			want := controller.ErrOutcomeUnknown
+			if mode == "revoke" {
+				want = controller.ErrAuthorizationChanged
+			}
+			if err := <-result; !errors.Is(err, want) {
+				t.Fatalf("changed record/fence must return %v: %v", want, err)
+			}
+		})
 	}
 }
 
@@ -727,7 +1107,7 @@ func TestIsolatedEtcdCorruptAuthorityRecordsFailClosed(t *testing.T) {
 			return err
 		}},
 		{"idempotency points to wrong work", func(ctx context.Context, c *clientv3.Client, k commitKeys, result controller.CommitResult) error {
-			value := idempotencyRecord{RequestDigest: strings.Repeat("c", 64), Result: controller.CommitResult{Revision: result.Revision, WorkID: "work-" + strings.Repeat("d", 64)}}
+			value := idempotencyRecord{SchemaVersion: 1, ResourceID: "p", RequestDigest: strings.Repeat("c", 64), Result: controller.CommitResult{Revision: result.Revision, WorkID: "work-" + strings.Repeat("d", 64)}}
 			data, err := json.Marshal(value)
 			if err != nil {
 				return err
@@ -799,7 +1179,8 @@ func TestIsolatedEtcdReferenceRewriteBetweenReadAndWriteIsFenced(t *testing.T) {
 		}
 		txnRequest, requestOK := request.(*etcdserverpb.TxnRequest)
 		txnResponse, responseOK := reply.(*etcdserverpb.TxnResponse)
-		if requestOK && responseOK && len(txnRequest.Success) == 3 && txnResponse.Succeeded && armed.CompareAndSwap(true, false) {
+		if requestOK && responseOK && len(txnRequest.Success) == 3 && txnRequest.Success[0].GetRequestRange() != nil &&
+			strings.Contains(string(txnRequest.Success[0].GetRequestRange().Key), "/versions/") && txnResponse.Succeeded && armed.CompareAndSwap(true, false) {
 			seen <- struct{}{}
 			select {
 			case <-resume:

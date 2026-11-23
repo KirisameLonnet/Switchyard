@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"switchyard/internal/domain"
 )
@@ -38,11 +40,32 @@ func newMemoryAuthority() *memoryAuthority {
 	return &memoryAuthority{resources: make(map[string]storedIntent), keys: make(map[string]storedCommit), fenceRevision: 20, epochRevision: 30, epochID: "epoch-1", phase: domain.AuthFenceActive}
 }
 
+func (s *memoryAuthority) LookupReplay(_ context.Context, req AtomicCommit) (CommitResult, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.matchesFence(req) {
+		return CommitResult{}, false, ErrAuthorizationChanged
+	}
+	key := fmt.Sprintf("%d:%s%d:%s", len(req.TenantID), req.TenantID, len(req.IdempotencyKey), req.IdempotencyKey)
+	old, found := s.keys[key]
+	if !found {
+		return CommitResult{}, false, nil
+	}
+	if old.digest != req.Digest {
+		return CommitResult{}, false, ErrIdempotencyConflict
+	}
+	return old.result, true, nil
+}
+
+func (s *memoryAuthority) matchesFence(req AtomicCommit) bool {
+	fence := req.AuthorizationFence
+	return fence.TenantID == req.TenantID && fence.FenceRevision == s.fenceRevision && fence.EpochRevision == s.epochRevision && fence.AuthorityEpoch == s.epochID && s.phase == domain.AuthFenceActive
+}
+
 func (s *memoryAuthority) CommitIntent(_ context.Context, req AtomicCommit) (CommitResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	fence := req.AuthorizationFence
-	if fence.TenantID != req.TenantID || fence.FenceRevision != s.fenceRevision || fence.EpochRevision != s.epochRevision || fence.AuthorityEpoch != s.epochID || s.phase != domain.AuthFenceActive {
+	if !s.matchesFence(req) {
 		return CommitResult{}, ErrAuthorizationChanged
 	}
 	// The double uses length-prefixed composite keys to avoid key aliasing.
@@ -79,8 +102,25 @@ func (f authorizerFunc) AuthorizeCommit(ctx context.Context, actor, tenant, reso
 
 type storeFunc func(context.Context, AtomicCommit) (CommitResult, error)
 
+func (f storeFunc) LookupReplay(context.Context, AtomicCommit) (CommitResult, bool, error) {
+	return CommitResult{}, false, nil
+}
+
 func (f storeFunc) CommitIntent(ctx context.Context, req AtomicCommit) (CommitResult, error) {
 	return f(ctx, req)
+}
+
+type replayAndCommit struct {
+	lookup func(context.Context, AtomicCommit) (CommitResult, bool, error)
+	commit func(context.Context, AtomicCommit) (CommitResult, error)
+}
+
+func (s replayAndCommit) LookupReplay(ctx context.Context, req AtomicCommit) (CommitResult, bool, error) {
+	return s.lookup(ctx, req)
+}
+
+func (s replayAndCommit) CommitIntent(ctx context.Context, req AtomicCommit) (CommitResult, error) {
+	return s.commit(ctx, req)
 }
 
 func allow() Authorizer {
@@ -99,7 +139,11 @@ func testGrant(actor, tenant, resource string, fenceRevision, epochRevision uint
 }
 
 func request(key string) CommitRequest {
-	return CommitRequest{TenantID: "tenant-a", ResourceID: "policy", ActorID: "alice", RequestID: "request", IdempotencyKey: key, Precondition: CreateIfAbsent, Content: []byte("intent")}
+	return CommitRequest{TenantID: "tenant-a", ResourceID: "policy", ActorID: "alice", RequestID: "request", IdempotencyKey: key, Precondition: CreateIfAbsent, Content: validIntent("tenant-a", "default")}
+}
+
+func validIntent(tenant, egress string) []byte {
+	return []byte(fmt.Sprintf(`{"schemaVersion":"switchyard.intent.v1","tenantId":%q,"defaultAction":{"kind":"route","egress":%q},"rules":[],"addressGroups":[]}`, tenant, egress))
 }
 
 func service(t *testing.T, store CommitStore, auth Authorizer) *CommitService {
@@ -125,7 +169,7 @@ func TestConcurrentRevisionCASAndIdempotency(t *testing.T) {
 		go func(key string) {
 			defer wg.Done()
 			r := request(key)
-			r.Precondition, r.ExpectedRevision, r.Content = UpdateRevision, 1, []byte(key)
+			r.Precondition, r.ExpectedRevision, r.Content = UpdateRevision, 1, validIntent("tenant-a", key)
 			_, err := s.Submit(context.Background(), r)
 			results <- err
 		}(key)
@@ -184,6 +228,54 @@ func TestConcurrentSameKeyReturnsOriginalResult(t *testing.T) {
 	}
 }
 
+func TestConcurrentFirstLookupStillCommitsOnce(t *testing.T) {
+	store := newMemoryAuthority()
+	ready := make(chan struct{}, 2)
+	release := make(chan struct{})
+	wrapped := replayAndCommit{
+		lookup: func(ctx context.Context, r AtomicCommit) (CommitResult, bool, error) {
+			result, found, err := store.LookupReplay(ctx, r)
+			if err == nil && !found {
+				ready <- struct{}{}
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return CommitResult{}, false, ctx.Err()
+				}
+			}
+			return result, found, err
+		},
+		commit: store.CommitIntent,
+	}
+	s := service(t, wrapped, allow())
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	type outcome struct {
+		result CommitResult
+		err    error
+	}
+	results := make(chan outcome, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			result, err := s.Submit(ctx, request("same"))
+			results <- outcome{result, err}
+		}()
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			close(release)
+			t.Fatal("both first lookups did not complete")
+		}
+	}
+	close(release)
+	first, second := <-results, <-results
+	if first.err != nil || second.err != nil || first.result != second.result || first.result.Revision != 1 || store.writes != 1 || store.work != 1 || store.audit != 1 {
+		t.Fatalf("concurrent first lookups: %#v %#v, writes %d work %d audit %d", first, second, store.writes, store.work, store.audit)
+	}
+}
+
 func TestIdempotencyScopeAndDigest(t *testing.T) {
 	store := newMemoryAuthority()
 	s := service(t, store, allow())
@@ -199,7 +291,7 @@ func TestIdempotencyScopeAndDigest(t *testing.T) {
 		t.Fatalf("same request retry: %#v, %v", got, err)
 	}
 	for name, change := range map[string]func(*CommitRequest){
-		"content":      func(r *CommitRequest) { r.Content = []byte("changed") },
+		"content":      func(r *CommitRequest) { r.Content = validIntent("tenant-a", "changed") },
 		"resource":     func(r *CommitRequest) { r.ResourceID = "different" },
 		"actor":        func(r *CommitRequest) { r.ActorID = "bob" },
 		"precondition": func(r *CommitRequest) { r.Precondition, r.ExpectedRevision = UpdateRevision, 1 },
@@ -214,6 +306,7 @@ func TestIdempotencyScopeAndDigest(t *testing.T) {
 	}
 	otherTenant := base
 	otherTenant.TenantID = "tenant-b"
+	otherTenant.Content = validIntent("tenant-b", "default")
 	if got, err := s.Submit(context.Background(), otherTenant); err != nil || got.Revision != 1 || got.WorkID == want.WorkID {
 		t.Fatalf("tenant scoping: %#v, %v", got, err)
 	}
@@ -326,7 +419,7 @@ func TestCreateConflictAndCopiedContent(t *testing.T) {
 	}
 	r.Content[0] = 'X'
 	for _, item := range store.resources {
-		if !reflect.DeepEqual(item.content, []byte("intent")) {
+		if !reflect.DeepEqual(item.content, validIntent("tenant-a", "default")) {
 			t.Fatalf("content aliases caller: %s", item.content)
 		}
 	}
@@ -335,6 +428,226 @@ func TestCreateConflictAndCopiedContent(t *testing.T) {
 	}
 	if store.writes != 1 || store.work != 1 || store.audit != 1 {
 		t.Fatalf("unexpected writes: %#v", store)
+	}
+}
+
+func TestSubmitValidatesIntentBeforeStore(t *testing.T) {
+	tests := []struct {
+		name    string
+		content []byte
+	}{
+		{"cross tenant", validIntent("tenant-b", "default")},
+		{"unknown schema", []byte(strings.Replace(string(validIntent("tenant-a", "default")), "switchyard.intent.v1", "switchyard.intent.v2", 1))},
+		{"malformed JSON", []byte(`{"schemaVersion":`)},
+		{"duplicate tenant", []byte(strings.Replace(string(validIntent("tenant-a", "default")), `"tenantId":"tenant-a"`, `"tenantId":"tenant-a","tenantId":"tenant-b"`, 1))},
+		{"unknown intent field", []byte(strings.Replace(string(validIntent("tenant-a", "default")), `"rules":[]`, `"rules":[],"unknown":true`, 1))},
+		{"invalid route action", []byte(strings.Replace(string(validIntent("tenant-a", "default")), `"egress":"default"`, `"egress":""`, 1))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			authCalls, storeCalls := 0, 0
+			auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
+				authCalls++
+				return testGrant(actor, tenant, resource, 20, 30, "epoch-1", domain.AuthFenceActive), nil
+			})
+			store := storeFunc(func(context.Context, AtomicCommit) (CommitResult, error) {
+				storeCalls++
+				return CommitResult{Revision: 1, WorkID: "unwanted"}, nil
+			})
+			r := request("key")
+			r.Content = tt.content
+			got, err := service(t, store, auth).Submit(context.Background(), r)
+			if !errors.Is(err, ErrInvalidRequest) || got != (CommitResult{}) || authCalls != 1 || storeCalls != 0 {
+				t.Fatalf("invalid intent reached authority: %#v, %v, auth %d store %d", got, err, authCalls, storeCalls)
+			}
+		})
+	}
+}
+
+func TestSubmitContentLimitBeforeCopyOrAuthorization(t *testing.T) {
+	authCalls, storeCalls := 0, 0
+	auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
+		authCalls++
+		return testGrant(actor, tenant, resource, 20, 30, "epoch-1", domain.AuthFenceActive), nil
+	})
+	store := storeFunc(func(context.Context, AtomicCommit) (CommitResult, error) {
+		storeCalls++
+		return CommitResult{Revision: 1, WorkID: "work"}, nil
+	})
+	s := service(t, store, auth)
+	r := request("key")
+	r.Content = append(r.Content, []byte(strings.Repeat(" ", MaxCommitIntentBytes-len(r.Content)))...)
+	if _, err := s.Submit(context.Background(), r); err != nil || authCalls != 1 || storeCalls != 1 {
+		t.Fatalf("limit-sized valid input rejected: %v, auth %d store %d", err, authCalls, storeCalls)
+	}
+	r.Content = append(r.Content, ' ')
+	if got, err := s.Submit(context.Background(), r); !errors.Is(err, ErrInvalidRequest) || got != (CommitResult{}) || authCalls != 1 || storeCalls != 1 {
+		t.Fatalf("oversize reached dependencies: %#v, %v, auth %d store %d", got, err, authCalls, storeCalls)
+	}
+}
+
+func TestSubmitRejectsInvalidOrOversizedIDsBeforeDependencies(t *testing.T) {
+	fields := map[string]func(*CommitRequest, string){
+		"tenant":   func(r *CommitRequest, value string) { r.TenantID = value },
+		"resource": func(r *CommitRequest, value string) { r.ResourceID = value },
+		"actor":    func(r *CommitRequest, value string) { r.ActorID = value },
+		"request":  func(r *CommitRequest, value string) { r.RequestID = value },
+		"key":      func(r *CommitRequest, value string) { r.IdempotencyKey = value },
+	}
+	for field, set := range fields {
+		for name, value := range map[string]string{
+			"invalid UTF-8": string([]byte{0xff}),
+			"too long":      strings.Repeat("x", MaxCommitIDBytes+1),
+		} {
+			t.Run(field+"/"+name, func(t *testing.T) {
+				authCalls, storeCalls := 0, 0
+				auth := authorizerFunc(func(context.Context, string, string, string) (CommitAuthorization, error) {
+					authCalls++
+					return CommitAuthorization{}, nil
+				})
+				store := storeFunc(func(context.Context, AtomicCommit) (CommitResult, error) {
+					storeCalls++
+					return CommitResult{}, nil
+				})
+				r := request("key")
+				set(&r, value)
+				got, err := service(t, store, auth).Submit(context.Background(), r)
+				if !errors.Is(err, ErrInvalidRequest) || got != (CommitResult{}) || authCalls != 0 || storeCalls != 0 {
+					t.Fatalf("invalid ID reached dependencies: %#v, %v, auth %d store %d", got, err, authCalls, storeCalls)
+				}
+			})
+		}
+	}
+}
+
+func TestSubmitFreezesValidatedBytesAcrossAuthorizationAndRetry(t *testing.T) {
+	r := request("key")
+	want := append([]byte(nil), r.Content...)
+	auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
+		// Model a caller changing its original buffer during authorization.
+		r.Content[0] = '!'
+		return testGrant(actor, tenant, resource, 20, 30, "epoch-1", domain.AuthFenceActive), nil
+	})
+	calls := 0
+	store := storeFunc(func(_ context.Context, tx AtomicCommit) (CommitResult, error) {
+		calls++
+		if !reflect.DeepEqual(tx.Content, want) || commitDigest(tx) != tx.Digest {
+			t.Errorf("store did not receive the validated frozen bytes: %#v", tx)
+		}
+		if calls == 1 {
+			// A failed attempt must not change bytes passed to a later retry.
+			tx.Content[0] = '!'
+			return CommitResult{}, ErrAuthorizationChanged
+		}
+		return CommitResult{Revision: 1, WorkID: "work"}, nil
+	})
+	got, err := service(t, store, auth).Submit(context.Background(), r)
+	if err != nil || got.Revision != 1 || calls != 2 {
+		t.Fatalf("retry failed: %#v, %v, calls %d", got, err, calls)
+	}
+}
+
+func TestSubmitCancellationBeforeAuthority(t *testing.T) {
+	for _, duringAuth := range []bool{false, true} {
+		t.Run(fmt.Sprintf("during-auth=%v", duringAuth), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			calls := 0
+			store := storeFunc(func(context.Context, AtomicCommit) (CommitResult, error) { calls++; return CommitResult{}, nil })
+			auth := authorizerFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
+				if duringAuth {
+					cancel()
+				}
+				return testGrant(actor, tenant, resource, 20, 30, "epoch-1", domain.AuthFenceActive), nil
+			})
+			if !duringAuth {
+				cancel()
+			}
+			got, err := service(t, store, auth).Submit(ctx, request("key"))
+			if !errors.Is(err, context.Canceled) || got != (CommitResult{}) || calls != 0 {
+				t.Fatalf("canceled request reached authority: %#v, %v, calls %d", got, err, calls)
+			}
+		})
+	}
+}
+
+func TestCommittedLegacyIntentReplaysBeforeCurrentValidation(t *testing.T) {
+	store := newMemoryAuthority()
+	r := request("legacy")
+	r.Content = []byte(`{"schemaVersion":"switchyard.intent.v0","tenantId":"tenant-a"}`)
+	tx := AtomicCommit{TenantID: r.TenantID, ResourceID: r.ResourceID, ActorID: r.ActorID, Precondition: r.Precondition, ExpectedRevision: r.ExpectedRevision, Content: r.Content}
+	key := fmt.Sprintf("%d:%s%d:%s", len(r.TenantID), r.TenantID, len(r.IdempotencyKey), r.IdempotencyKey)
+	want := CommitResult{Revision: 1, WorkID: "prior-work"}
+	store.keys[key] = storedCommit{digest: commitDigest(tx), result: want}
+	s := service(t, store, allow())
+	got, err := s.Submit(context.Background(), r)
+	if err != nil || got != want || store.writes != 0 {
+		t.Fatalf("legacy committed request did not replay: %#v, %v", got, err)
+	}
+	changed := r
+	changed.Content = []byte(`{"schemaVersion":"switchyard.intent.v0","tenantId":"different"}`)
+	if got, err = s.Submit(context.Background(), changed); !errors.Is(err, ErrIdempotencyConflict) || got != (CommitResult{}) || store.writes != 0 {
+		t.Fatalf("changed legacy request did not conflict: %#v, %v", got, err)
+	}
+	store.phase = domain.AuthFenceTransition
+	if got, err = s.Submit(context.Background(), r); !errors.Is(err, ErrAuthorizationChanged) || got != (CommitResult{}) || store.writes != 0 {
+		t.Fatalf("closed fence exposed legacy result: %#v, %v", got, err)
+	}
+}
+
+func TestLookupReplayErrorsFailClosed(t *testing.T) {
+	tests := []struct {
+		name       string
+		result     CommitResult
+		found      bool
+		err        error
+		want       error
+		lookupCall int
+	}{
+		{"read unavailable", CommitResult{}, false, errors.New("backend failure"), ErrOutcomeUnknown, 1},
+		{"joined change and failure", CommitResult{}, false, errors.Join(ErrAuthorizationChanged, errors.New("backend failure")), ErrOutcomeUnknown, 1},
+		{"change only", CommitResult{}, false, ErrAuthorizationChanged, ErrAuthorizationChanged, 2},
+		{"valid key conflict", CommitResult{}, false, fmt.Errorf("conflict: %w", ErrIdempotencyConflict), ErrIdempotencyConflict, 1},
+		{"lookup revision conflict is invalid", CommitResult{}, false, ErrRevisionConflict, ErrOutcomeUnknown, 1},
+		{"error with claimed result", CommitResult{Revision: 1, WorkID: "work"}, true, ErrAuthorizationChanged, ErrOutcomeUnknown, 1},
+		{"missing key with result", CommitResult{Revision: 1, WorkID: "work"}, false, nil, ErrOutcomeUnknown, 1},
+		{"found invalid result", CommitResult{Revision: 0, WorkID: "work"}, true, nil, ErrOutcomeUnknown, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lookups, writes := 0, 0
+			store := replayAndCommit{
+				lookup: func(context.Context, AtomicCommit) (CommitResult, bool, error) {
+					lookups++
+					return tt.result, tt.found, tt.err
+				},
+				commit: func(context.Context, AtomicCommit) (CommitResult, error) { writes++; return CommitResult{}, nil },
+			}
+			got, err := service(t, store, allow()).Submit(context.Background(), request("key"))
+			if !errors.Is(err, tt.want) || got != (CommitResult{}) || lookups != tt.lookupCall || writes != 0 {
+				t.Fatalf("got %#v, %v, lookups %d writes %d", got, err, lookups, writes)
+			}
+		})
+	}
+}
+
+func TestCommitDependenciesRejectTypedNilAndZeroService(t *testing.T) {
+	var nilStore *memoryAuthority
+	var nilAuth authorizerFunc
+	if s, err := NewCommitService(nilStore, allow()); err == nil || s != nil {
+		t.Fatalf("typed nil store accepted: %#v, %v", s, err)
+	}
+	if s, err := NewCommitService(newMemoryAuthority(), nilAuth); err == nil || s != nil {
+		t.Fatalf("typed nil authorizer accepted: %#v, %v", s, err)
+	}
+	var nilService *CommitService
+	for _, s := range []*CommitService{nilService, {}} {
+		if got, err := s.Submit(context.Background(), request("key")); !errors.Is(err, ErrServiceNotConfigured) || got != (CommitResult{}) {
+			t.Fatalf("unconfigured service: %#v, %v", got, err)
+		}
+	}
+	if got, err := service(t, newMemoryAuthority(), allow()).Submit(nil, request("key")); !errors.Is(err, ErrInvalidRequest) || got != (CommitResult{}) {
+		t.Fatalf("nil context: %#v, %v", got, err)
 	}
 }
 

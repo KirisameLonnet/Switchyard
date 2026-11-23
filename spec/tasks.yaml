@@ -3453,3 +3453,44 @@ tasks:
       since: 2026-11-23T03:54:52.786Z
       until: 2026-11-23T16:03:10.557Z
       epoch: 2
+  - id: icsm-413
+    title: 绑定意图校验与提交字节
+    status: done
+    priority: high
+    intent: build
+    description: 在提交前限制内容大小、冻结唯一副本并对同一字节执行租户范围意图语义校验和请求摘要；拒绝非法或跨租户输入且不得写入权威存储，不将其视为完整发布或路径验证。
+    source:
+      - icsm-69
+      - icsm-78
+      - icsm-108
+      - icsm-113
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-validation@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T04:17:06.110Z
+      until: 2026-11-23T16:36:58.572Z
+      epoch: 2
+  - id: icsm-415
+    title: 预检 Linux 资源所有权与分配冲突
+    status: ready
+    priority: high
+    intent: build
+    description: 只读纯计算预检 mark mask、路由表及 RPDB 优先级的权威租约和完整观察，显式报告跨租户/第三方冲突与未知，不生成命令或触碰生产网络。
+    source:
+      - icsm-90
+      - icsm-95
+      - icsm-81
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-linuxcheck@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T04:33:31.567Z
+      until: 2026-11-23T16:33:31.567Z
+      epoch: 1

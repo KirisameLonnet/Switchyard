@@ -41,6 +41,8 @@ type Store struct {
 	sandbox bool
 }
 
+var _ controller.CommitStore = (*Store)(nil)
+
 // NewCommitStore refuses production assembly. A local etcd epoch key is not an
 // independent, rollback-resistant trust root. No endpoint is contacted here.
 func NewCommitStore(_ *clientv3.Client) (*Store, error) {
@@ -71,6 +73,16 @@ type versionRecord struct {
 }
 
 type idempotencyRecord struct {
+	SchemaVersion uint64                  `json:"schema_version"`
+	ResourceID    string                  `json:"resource_id"`
+	RequestDigest string                  `json:"request_digest"`
+	Result        controller.CommitResult `json:"result"`
+}
+
+// legacyIdempotencyRecord is the exact pre-resource-id layout written by the
+// previous adapter. It is accepted only after immutable work/audit evidence
+// recovers the original resource and the complete history is verified.
+type legacyIdempotencyRecord struct {
 	RequestDigest string                  `json:"request_digest"`
 	Result        controller.CommitResult `json:"result"`
 }
@@ -126,6 +138,52 @@ func keysFor(root string, request controller.AtomicCommit, next uint64, workID s
 	}
 }
 
+// LookupReplay performs no writes and does not interpret the current intent
+// schema. The same active fence protects both absence and verified replay.
+// A stored reference is validated against its original resource's complete
+// history before either a result or digest conflict can be returned.
+func (s *Store) LookupReplay(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, bool, error) {
+	if s == nil || !s.sandbox || s.client == nil || s.root == "" {
+		return controller.CommitResult{}, false, ErrIndependentEpochRequired
+	}
+	if err := validateRequest(request); err != nil {
+		return controller.CommitResult{}, false, err
+	}
+	request.Content = append([]byte(nil), request.Content...)
+	if digestRequest(request) != request.Digest {
+		return controller.CommitResult{}, false, controller.ErrInvalidRequest
+	}
+	keys := keysFor(s.root, request, 0, makeWorkID(request.TenantID, request.IdempotencyKey))
+	response, err := s.client.Txn(ctx).If(authConditions(keys, request.AuthorizationFence)...).Then(
+		clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.idem),
+	).Commit()
+	if err != nil {
+		return controller.CommitResult{}, false, controller.ErrOutcomeUnknown
+	}
+	if !response.Succeeded {
+		return controller.CommitResult{}, false, controller.ErrAuthorizationChanged
+	}
+	reads, err := transactionReads(response.Responses, 3)
+	if err != nil {
+		return controller.CommitResult{}, false, controller.ErrOutcomeUnknown
+	}
+	if !validFence(reads[0], reads[1], request) {
+		return controller.CommitResult{}, false, controller.ErrAuthorizationChanged
+	}
+	if reads[2] == nil {
+		return controller.CommitResult{}, false, nil
+	}
+	state, err := s.readAuthoritySnapshot(ctx, request, keys, reads[2])
+	if err != nil {
+		return controller.CommitResult{}, false, err
+	}
+	if state.replay == nil {
+		// A previously observed key disappeared; that is not a clean miss.
+		return controller.CommitResult{}, false, controller.ErrOutcomeUnknown
+	}
+	return *state.replay, true, nil
+}
+
 // CommitIntent atomically checks the scoped active fence and epoch mirror,
 // idempotency key and resource revision; then stores version, pointer, work,
 // audit and exact replay result. The epoch mirror is not an independent trust
@@ -143,7 +201,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	}
 	workID := makeWorkID(request.TenantID, request.IdempotencyKey)
 	keys := keysFor(s.root, request, 0, workID)
-	state, err := s.readAuthoritySnapshot(ctx, request, keys)
+	state, err := s.readAuthoritySnapshot(ctx, request, keys, nil)
 	if err != nil {
 		return controller.CommitResult{}, err
 	}
@@ -164,7 +222,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	values := []any{
 		versionRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, Content: request.Content, Digest: hex.EncodeToString(contentDigest[:])},
 		currentRecord{Revision: next, Digest: hex.EncodeToString(contentDigest[:]), WorkID: workID},
-		idempotencyRecord{RequestDigest: hex.EncodeToString(request.Digest[:]), Result: result},
+		idempotencyRecord{SchemaVersion: 1, ResourceID: request.ResourceID, RequestDigest: hex.EncodeToString(request.Digest[:]), Result: result},
 		workRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, WorkID: workID},
 		auditRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID, RequestID: request.RequestID, RequestDigest: hex.EncodeToString(request.Digest[:]), Revision: next, WorkID: workID},
 		identityRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, FirstWorkID: workID},
@@ -206,7 +264,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	}
 	// Re-read and validate in a fresh linearizable snapshot. Never issue
 	// another write here: a concurrent same-key commit may already exist.
-	state, err = s.readAuthoritySnapshot(ctx, request, keys)
+	state, err = s.readAuthoritySnapshot(ctx, request, keys, nil)
 	if err != nil {
 		return controller.CommitResult{}, err
 	}
@@ -225,17 +283,35 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 // their immutable version/work/audit records. Its second linearizable read
 // compares the first read's authority, pointer and idempotency revisions.
 // Concurrent changes are retried without writing; persistent churn is unknown.
-func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.AtomicCommit, keys commitKeys) (authoritySnapshot, error) {
-	for attempt := 0; attempt < 3; attempt++ {
-		first, err := s.client.Txn(ctx).If(authConditions(keys, request.AuthorizationFence)...).Then(
+func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.AtomicCommit, keys commitKeys, pinnedIdem *mvccpb.KeyValue) (authoritySnapshot, error) {
+	resource := request.ResourceID
+	for attempt := 0; attempt < 4; attempt++ {
+		scopedRequest := request
+		scopedRequest.ResourceID = resource
+		keys = keysFor(s.root, scopedRequest, 0, makeWorkID(request.TenantID, request.IdempotencyKey))
+		conditions := authConditions(keys, request.AuthorizationFence)
+		if pinnedIdem != nil {
+			conditions = append(conditions,
+				clientv3.Compare(clientv3.CreateRevision(keys.idem), "=", pinnedIdem.CreateRevision),
+				clientv3.Compare(clientv3.ModRevision(keys.idem), "=", pinnedIdem.ModRevision),
+				clientv3.Compare(clientv3.Value(keys.idem), "=", string(pinnedIdem.Value)))
+		}
+		first, err := s.client.Txn(ctx).If(conditions...).Then(
 			clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.idem), clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity),
 			clientv3.OpGet(keys.history, clientv3.WithPrefix(), clientv3.WithKeysOnly(), clientv3.WithLimit(1)),
-		).Commit()
+		).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 		if err != nil {
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
 		if !first.Succeeded {
-			return authoritySnapshot{}, controller.ErrAuthorizationChanged
+			failureReads, err := transactionReads(first.Responses, 2)
+			if err != nil {
+				return authoritySnapshot{}, controller.ErrOutcomeUnknown
+			}
+			if !validFence(failureReads[0], failureReads[1], request) {
+				return authoritySnapshot{}, controller.ErrAuthorizationChanged
+			}
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
 		reads, err := transactionReads(first.Responses, 6)
 		if err != nil {
@@ -244,21 +320,42 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 		if !validFence(reads[0], reads[1], request) {
 			return authoritySnapshot{}, controller.ErrAuthorizationChanged
 		}
-		state := authoritySnapshot{currentKV: reads[3], idemKV: reads[2], identityKV: reads[4]}
-		if state.current, err = readCurrent(reads[3]); err != nil {
-			return authoritySnapshot{}, controller.ErrOutcomeUnknown
-		}
+		var replayRecord *idempotencyRecord
 		if reads[2] != nil {
 			record, err := parseReplay(reads[2], makeWorkID(request.TenantID, request.IdempotencyKey))
 			if err != nil {
 				return authoritySnapshot{}, err
 			}
-			state.replay = &record.Result
-			state.replayDigest = record.RequestDigest
-			if state.currentKV == nil || record.Result.Revision > state.current.Revision {
+			if record.SchemaVersion == 0 {
+				record.ResourceID, err = s.legacyResource(ctx, request, keys, reads[2], record)
+				if err != nil {
+					return authoritySnapshot{}, err
+				}
+			}
+			if record.ResourceID != resource {
+				// The tenant-scoped key may belong to another resource. Re-read
+				// that original resource under the same current authorization
+				// fence before returning a conflict; never expose its contents.
+				resource = record.ResourceID
+				continue
+			}
+			replayRecord = &record
+		} else if resource != request.ResourceID {
+			// A key disappeared between the lookup and the pivot. Never turn
+			// that observation into a miss or start a new write.
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		state := authoritySnapshot{currentKV: reads[3], idemKV: reads[2], identityKV: reads[4]}
+		if state.current, err = readCurrent(reads[3]); err != nil {
+			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if replayRecord != nil {
+			state.replay = &replayRecord.Result
+			state.replayDigest = replayRecord.RequestDigest
+			if state.currentKV == nil || replayRecord.Result.Revision > state.current.Revision {
 				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
-			if record.Result.Revision == state.current.Revision && record.Result.WorkID != state.current.WorkID {
+			if replayRecord.Result.Revision == state.current.Revision && replayRecord.Result.WorkID != state.current.WorkID {
 				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
 		}
@@ -272,17 +369,17 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
 		var identity identityRecord
-		if err := decode(state.identityKV.Value, &identity); err != nil || identity.TenantID != request.TenantID || identity.ResourceID != request.ResourceID || !validWorkID(identity.FirstWorkID) {
+		if err := decode(state.identityKV.Value, &identity); err != nil || identity.TenantID != request.TenantID || identity.ResourceID != resource || !validWorkID(identity.FirstWorkID) {
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
 		if state.current.Revision == 1 && identity.FirstWorkID != state.current.WorkID {
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
-		currentKeys := keysFor(s.root, request, state.current.Revision, state.current.WorkID)
+		currentKeys := keysFor(s.root, scopedRequest, state.current.Revision, state.current.WorkID)
 		referenceKeys := []string{currentKeys.version, currentKeys.work, currentKeys.audit}
 		firstIndex, replayIndex := 0, 0
 		if state.current.Revision != 1 {
-			firstKeys := keysFor(s.root, request, 1, identity.FirstWorkID)
+			firstKeys := keysFor(s.root, scopedRequest, 1, identity.FirstWorkID)
 			firstIndex = len(referenceKeys)
 			referenceKeys = append(referenceKeys, firstKeys.version, firstKeys.work, firstKeys.audit)
 		}
@@ -292,15 +389,18 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
 		} else if state.replay != nil && state.replay.Revision != state.current.Revision {
-			replayKeys := keysFor(s.root, request, state.replay.Revision, state.replay.WorkID)
+			replayKeys := keysFor(s.root, scopedRequest, state.replay.Revision, state.replay.WorkID)
 			replayIndex = len(referenceKeys)
 			referenceKeys = append(referenceKeys, replayKeys.version, replayKeys.work, replayKeys.audit)
 		}
-		conditions := append(authConditions(keys, request.AuthorizationFence), clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
+		conditions = append(authConditions(keys, request.AuthorizationFence), clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
 		if state.idemKV == nil {
 			conditions = append(conditions, clientv3.Compare(clientv3.Version(keys.idem), "=", 0))
 		} else {
-			conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(keys.idem), "=", state.idemKV.ModRevision))
+			conditions = append(conditions,
+				clientv3.Compare(clientv3.CreateRevision(keys.idem), "=", state.idemKV.CreateRevision),
+				clientv3.Compare(clientv3.ModRevision(keys.idem), "=", state.idemKV.ModRevision),
+				clientv3.Compare(clientv3.Value(keys.idem), "=", string(state.idemKV.Value)))
 		}
 		ops := make([]clientv3.Op, 0, len(referenceKeys))
 		for _, key := range referenceKeys {
@@ -321,11 +421,11 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 		if state.replay != nil && state.replay.Revision == state.current.Revision {
 			expectedAudit = state.replayDigest
 		}
-		if err := verifyHistory(records[:3], request.TenantID, request.ResourceID, state.current.Revision, state.current.WorkID, state.current.Digest, expectedAudit); err != nil || state.currentKV.ModRevision != records[0].CreateRevision {
+		if err := verifyHistory(records[:3], request.TenantID, resource, state.current.Revision, state.current.WorkID, state.current.Digest, expectedAudit); err != nil || state.currentKV.ModRevision != records[0].CreateRevision {
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
 		if firstIndex != 0 {
-			if err := verifyHistory(records[firstIndex:firstIndex+3], request.TenantID, request.ResourceID, 1, identity.FirstWorkID, "", ""); err != nil {
+			if err := verifyHistory(records[firstIndex:firstIndex+3], request.TenantID, resource, 1, identity.FirstWorkID, "", ""); err != nil {
 				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
 		}
@@ -333,11 +433,16 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
 		if state.replay != nil {
-			if err := verifyHistory(records[replayIndex:replayIndex+3], request.TenantID, request.ResourceID, state.replay.Revision, state.replay.WorkID, "", state.replayDigest); err != nil || !immutableKV(state.idemKV) || state.idemKV.CreateRevision != records[replayIndex].CreateRevision {
+			if err := verifyHistory(records[replayIndex:replayIndex+3], request.TenantID, resource, state.replay.Revision, state.replay.WorkID, "", state.replayDigest); err != nil || !immutableKV(state.idemKV) || state.idemKV.CreateRevision != records[replayIndex].CreateRevision {
 				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
 			if state.replayDigest != hex.EncodeToString(request.Digest[:]) {
 				return authoritySnapshot{}, controller.ErrIdempotencyConflict
+			}
+			if resource != request.ResourceID {
+				// The digest includes the resource ID; equality here would be
+				// inconsistent or a collision, never a valid replay.
+				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
 		}
 		for i := range records {
@@ -422,10 +527,64 @@ func readCurrent(kv *mvccpb.KeyValue) (currentRecord, error) {
 
 func parseReplay(kv *mvccpb.KeyValue, expectedWorkID string) (idempotencyRecord, error) {
 	var record idempotencyRecord
-	if err := decode(kv.Value, &record); err != nil || !validDigest(record.RequestDigest) || record.Result.Revision == 0 || !validWorkID(record.Result.WorkID) || record.Result.WorkID != expectedWorkID {
+	if err := decode(kv.Value, &record); err != nil {
+		var legacy legacyIdempotencyRecord
+		if err := decode(kv.Value, &legacy); err != nil {
+			return idempotencyRecord{}, controller.ErrOutcomeUnknown
+		}
+		record = idempotencyRecord{RequestDigest: legacy.RequestDigest, Result: legacy.Result}
+	} else if record.SchemaVersion != 1 || strings.TrimSpace(record.ResourceID) == "" || len(record.ResourceID) > 1024 || !utf8.ValidString(record.ResourceID) {
+		return idempotencyRecord{}, controller.ErrOutcomeUnknown
+	}
+	if !validDigest(record.RequestDigest) || record.Result.Revision == 0 || !validWorkID(record.Result.WorkID) || record.Result.WorkID != expectedWorkID {
 		return idempotencyRecord{}, controller.ErrOutcomeUnknown
 	}
 	return record, nil
+}
+
+// legacyResource derives the original resource only from same-transaction,
+// immutable work and audit records, under the same active fence and exact
+// legacy idempotency record revision. It returns no history to the caller.
+func (s *Store) legacyResource(ctx context.Context, request controller.AtomicCommit, keys commitKeys, idem *mvccpb.KeyValue, record idempotencyRecord) (string, error) {
+	if !immutableKV(idem) {
+		return "", controller.ErrOutcomeUnknown
+	}
+	history := keysFor(s.root, request, record.Result.Revision, record.Result.WorkID)
+	conditions := append(authConditions(keys, request.AuthorizationFence),
+		clientv3.Compare(clientv3.CreateRevision(keys.idem), "=", idem.CreateRevision),
+		clientv3.Compare(clientv3.ModRevision(keys.idem), "=", idem.ModRevision),
+		clientv3.Compare(clientv3.Value(keys.idem), "=", string(idem.Value)))
+	response, err := s.client.Txn(ctx).If(conditions...).Then(
+		clientv3.OpGet(history.work), clientv3.OpGet(history.audit),
+	).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	if err != nil {
+		return "", controller.ErrOutcomeUnknown
+	}
+	if !response.Succeeded {
+		reads, err := transactionReads(response.Responses, 2)
+		if err != nil {
+			return "", controller.ErrOutcomeUnknown
+		}
+		if !validFence(reads[0], reads[1], request) {
+			return "", controller.ErrAuthorizationChanged
+		}
+		return "", controller.ErrOutcomeUnknown
+	}
+	reads, err := transactionReads(response.Responses, 2)
+	if err != nil || !immutableKV(reads[0]) || !immutableKV(reads[1]) || reads[0].CreateRevision != idem.CreateRevision || reads[1].CreateRevision != idem.CreateRevision {
+		return "", controller.ErrOutcomeUnknown
+	}
+	var work workRecord
+	var audit auditRecord
+	if decode(reads[0].Value, &work) != nil || decode(reads[1].Value, &audit) != nil ||
+		work.TenantID != request.TenantID || audit.TenantID != request.TenantID ||
+		strings.TrimSpace(work.ResourceID) == "" || len(work.ResourceID) > 1024 || !utf8.ValidString(work.ResourceID) || audit.ResourceID != work.ResourceID ||
+		work.Revision != record.Result.Revision || audit.Revision != record.Result.Revision ||
+		work.WorkID != record.Result.WorkID || audit.WorkID != record.Result.WorkID ||
+		audit.RequestDigest != record.RequestDigest || strings.TrimSpace(audit.ActorID) == "" || strings.TrimSpace(audit.RequestID) == "" {
+		return "", controller.ErrOutcomeUnknown
+	}
+	return work.ResourceID, nil
 }
 
 func validWorkID(id string) bool {
