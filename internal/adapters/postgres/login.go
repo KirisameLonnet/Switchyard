@@ -1,13 +1,15 @@
 // Package postgres contains an experimental login persistence adapter.
 // It is not wired into a server and cannot be constructed for production.
-// Restore-safe external generations, session reads and revocation are absent.
+// Restore-safe external generations and production session integration are absent.
 package postgres
 
 import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -27,23 +29,24 @@ var (
 	ErrInvalid            = errors.New("invalid login storage input")
 )
 
-const schemaVersion = 1
+const schemaVersion = 2
 const maxCapacity = 10000
 const gcBatch = 256
 const operationTimeout = 2 * time.Second
 const maxSealedBytes = 2048
 
 // NewProduction always fails. A non-rollbackable restore trust root, safe
-// session reads/revocation and production schema/credential lifecycle must be
+// production session integration and schema/credential lifecycle must be
 // implemented and reviewed before any deployment can enable this adapter.
 func NewProduction() (*Store, error) { return nil, ErrProductionDisabled }
 
-// Store implements login.Transactions and login.Sessions. There is no exported
-// working constructor. All metadata, locks, and records are confined to the
-// dedicated switchyard_login schema; no application tables are touched.
+// Store implements login.Transactions and provides a separate SessionStore.
+// There is no exported working constructor. Metadata, locks and records are
+// confined to the dedicated schema; no application tables are touched.
 type Store struct {
-	pool *pgxpool.Pool
-	aead cipher.AEAD
+	pool          *pgxpool.Pool
+	aead          cipher.AEAD
+	sessionMACKey [sha256.Size]byte
 }
 
 var _ login.Transactions = (*Store)(nil)
@@ -62,7 +65,12 @@ func newStore(pool *pgxpool.Pool, key []byte) (*Store, error) {
 	if err != nil {
 		return nil, ErrInvalid
 	}
-	return &Store{pool: pool, aead: aead}, nil
+	// Separate session authentication from AES-GCM use of the supplied key.
+	mac := hmac.New(sha256.New, key)
+	_, _ = mac.Write([]byte("switchyard/session-mac-key/v1"))
+	store := &Store{pool: pool, aead: aead}
+	copy(store.sessionMACKey[:], mac.Sum(nil))
+	return store, nil
 }
 
 type secrets struct {
@@ -242,12 +250,12 @@ func (s *Store) Consume(ctx context.Context, state, browser login.Digest) (login
 }
 
 // CreateSession inserts a session digest and verified identity without storing
-// the raw cookie. This is not a session reader or revocation mechanism.
+// the raw cookie. It does not authenticate the identity or grant permissions.
 func (s *Store) CreateSession(ctx context.Context, v login.Session) error {
 	if !validCtx(ctx, s) {
 		return ErrUnavailable
 	}
-	if v.ID == (login.Digest{}) || v.ExpiresAt.IsZero() || v.Identity.Issuer == "" || v.Identity.Subject == "" || v.Identity.ClientID == "" || len(v.Identity.Issuer) > 2048 || len(v.Identity.Subject) > 255 || len(v.Identity.ClientID) > 1024 {
+	if v.ID == (login.Digest{}) || v.ExpiresAt.IsZero() || !sessionIdentityValid(v.Identity) {
 		return ErrInvalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
@@ -281,7 +289,8 @@ func (s *Store) CreateSession(ctx context.Context, v login.Session) error {
 		}
 		return ErrCapacity
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO switchyard_login.sessions(id,issuer,subject,client_id,expires_at) VALUES($1,$2,$3,$4,$5)`, v.ID[:], v.Identity.Issuer, v.Identity.Subject, v.Identity.ClientID, exp)
+	tag := s.sessionTag(v.ID, v.Identity, exp)
+	_, err = tx.Exec(ctx, `INSERT INTO switchyard_login.sessions(id,issuer,subject,client_id,expires_at,auth_tag) VALUES($1,$2,$3,$4,$5,$6)`, v.ID[:], v.Identity.Issuer, v.Identity.Subject, v.Identity.ClientID, exp, tag[:])
 	if err != nil {
 		return ErrUnavailable
 	}

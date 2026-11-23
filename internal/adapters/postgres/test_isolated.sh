@@ -27,7 +27,9 @@ state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{len .Mounts}}|{{l
 if [ "$state" != 'none|0|0|0|0|true|rw,nosuid,nodev,mode=0777,size=8m|rw,nosuid,nodev,size=8m|rw,nosuid,nodev,size=128m' ]; then echo 'container isolation check failed' >&2; exit 1; fi
 ready=0
 for i in $(seq 1 100); do
-  if docker exec "$container" pg_isready -h /switchyard-socket -d "$db" -U postgres >/dev/null 2>&1; then ready=1; break; fi
+  # The image starts a temporary init server, then restarts it. Do not race
+  # that transition: PID 1 must already be the final postgres process.
+  if [ "$(docker exec "$container" cat /proc/1/comm 2>/dev/null || :)" = postgres ] && docker exec "$container" pg_isready -h /switchyard-socket -d "$db" -U postgres >/dev/null 2>&1; then ready=1; break; fi
   sleep .1
 done
 if [ "$ready" -ne 1 ]; then echo 'isolated postgres not ready' >&2; exit 1; fi

@@ -42,6 +42,23 @@ func privateSocketTmpfs(mountinfo string) bool {
 	return false
 }
 
+func awaitBlockedSessionRead(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		var count int
+		err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE 'SELECT 1 FROM switchyard_login.sessions WHERE id=%'`).Scan(&count)
+		if err != nil {
+			t.Fatal("could not observe isolated lock wait")
+		}
+		if count > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("session read did not enter lock wait")
+}
+
 // This test is only run by copying a static test binary into our specifically
 // created --network none container. It has no configurable address or DSN and
 // will not execute on a host or container with any non-loopback interface.
@@ -89,9 +106,9 @@ func TestIsolatedPostgres(t *testing.T) {
 	}
 	_, e = pool.Exec(ctx, `CREATE SCHEMA switchyard_login;
  CREATE TABLE switchyard_login.metadata(singleton boolean PRIMARY KEY CHECK(singleton), schema_version integer NOT NULL, transaction_capacity integer NOT NULL, session_capacity integer NOT NULL);
- INSERT INTO switchyard_login.metadata VALUES(true,1,2,2);
+ INSERT INTO switchyard_login.metadata VALUES(true,2,2,2);
 	CREATE TABLE switchyard_login.transactions(state bytea PRIMARY KEY CHECK(octet_length(state)=32), browser bytea NOT NULL CHECK(octet_length(browser)=32), expires_at timestamptz NOT NULL, secrets bytea NOT NULL CONSTRAINT secrets_size_check CHECK(octet_length(secrets)<=2048));
- CREATE TABLE switchyard_login.sessions(id bytea PRIMARY KEY CHECK(octet_length(id)=32), issuer text NOT NULL, subject text NOT NULL, client_id text NOT NULL, expires_at timestamptz NOT NULL);`)
+ CREATE TABLE switchyard_login.sessions(id bytea PRIMARY KEY CHECK(octet_length(id)=32), issuer text NOT NULL CONSTRAINT issuer_size_check CHECK(octet_length(issuer) BETWEEN 1 AND 2048), subject text NOT NULL CONSTRAINT subject_size_check CHECK(octet_length(subject) BETWEEN 1 AND 255), client_id text NOT NULL CONSTRAINT client_id_size_check CHECK(octet_length(client_id) BETWEEN 1 AND 1024), expires_at timestamptz NOT NULL, auth_tag bytea NOT NULL CONSTRAINT auth_tag_size_check CHECK(octet_length(auth_tag)=32), revoked_at timestamptz);`)
 	if e != nil {
 		t.Fatal("isolated schema initialization failed")
 	}
@@ -333,6 +350,161 @@ func TestIsolatedPostgres(t *testing.T) {
 	if e = s.Sessions().Create(ctx, session); e != nil {
 		t.Fatal("session capacity not reclaimed")
 	}
+	got, e := s.Sessions().Get(ctx, id2)
+	if e != nil || got.ID != id2 || got.Identity != session.Identity {
+		t.Fatal("active session read failed")
+	}
+	var missing login.Digest
+	_, _ = rand.Read(missing[:])
+	if _, e = s.Sessions().Get(ctx, missing); !errors.Is(e, ErrSessionInactive) {
+		t.Fatal("missing session accepted")
+	}
+	if e = s.Sessions().Revoke(ctx, missing); e != nil {
+		t.Fatal("missing session revoke not idempotent")
+	}
+	if e = s.Sessions().Revoke(ctx, id2); e != nil {
+		t.Fatal("revoke failed")
+	}
+	if e = s.Sessions().Revoke(ctx, id2); e != nil {
+		t.Fatal("repeated revoke failed")
+	}
+	if _, e = s.Sessions().Get(ctx, id2); !errors.Is(e, ErrSessionInactive) {
+		t.Fatal("revoked session accepted")
+	}
+	var tombstone bool
+	if e = pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM switchyard_login.sessions WHERE id=$1`, id2[:]).Scan(&tombstone); e != nil || !tombstone {
+		t.Fatal("revoked session tombstone missing")
+	}
+	_, e = pool.Exec(ctx, `UPDATE switchyard_login.metadata SET session_capacity=3`)
+	if e != nil {
+		t.Fatal(e)
+	}
+	session.ID = id2
+	if e = s.Sessions().Create(ctx, session); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("revoked session id reused before expiry")
+	}
+	// Oversized database identity never crosses the SQL projection boundary.
+	_, e = pool.Exec(ctx, `ALTER TABLE switchyard_login.sessions DROP CONSTRAINT issuer_size_check`)
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = pool.Exec(ctx, `UPDATE switchyard_login.sessions SET issuer=repeat('x',1048576) WHERE id=$1`, id3[:])
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Sessions().Get(ctx, id3); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("oversized identity accepted")
+	}
+	_, e = pool.Exec(ctx, `UPDATE switchyard_login.sessions SET issuer='https://issuer.test' WHERE id=$1`, id3[:])
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = pool.Exec(ctx, `ALTER TABLE switchyard_login.sessions ADD CONSTRAINT issuer_size_check CHECK(octet_length(issuer) BETWEEN 1 AND 2048)`)
+	if e != nil {
+		t.Fatal(e)
+	}
+	// Well-formed database substitutions must also fail authentication.
+	for _, changes := range [][2]string{
+		{`UPDATE switchyard_login.sessions SET issuer='https://other.test' WHERE id=$1`, `UPDATE switchyard_login.sessions SET issuer='https://issuer.test' WHERE id=$1`},
+		{`UPDATE switchyard_login.sessions SET subject='other-user' WHERE id=$1`, `UPDATE switchyard_login.sessions SET subject='user' WHERE id=$1`},
+		{`UPDATE switchyard_login.sessions SET client_id='other-client' WHERE id=$1`, `UPDATE switchyard_login.sessions SET client_id='client' WHERE id=$1`},
+		{`UPDATE switchyard_login.sessions SET expires_at=expires_at+interval '1 second' WHERE id=$1`, `UPDATE switchyard_login.sessions SET expires_at=expires_at-interval '1 second' WHERE id=$1`},
+	} {
+		if _, e = pool.Exec(ctx, changes[0], id3[:]); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = s.Sessions().Get(ctx, id3); !errors.Is(e, ErrUnavailable) {
+			t.Fatal("well-formed identity alteration accepted")
+		}
+		if _, e = pool.Exec(ctx, changes[1], id3[:]); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if _, e = wrongKey.Sessions().Get(ctx, id3); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("session authenticated using wrong key")
+	}
+	var substituted login.Digest
+	_, _ = rand.Read(substituted[:])
+	if _, e = pool.Exec(ctx, `UPDATE switchyard_login.sessions SET id=$1 WHERE id=$2`, substituted[:], id3[:]); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Sessions().Get(ctx, substituted); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("session digest substitution accepted")
+	}
+	if _, e = pool.Exec(ctx, `UPDATE switchyard_login.sessions SET id=$1 WHERE id=$2`, id3[:], substituted[:]); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Sessions().Get(ctx, id3); e != nil {
+		t.Fatal("restored session failed verification")
+	}
+	var savedTag []byte
+	if e = pool.QueryRow(ctx, `SELECT auth_tag FROM switchyard_login.sessions WHERE id=$1`, id3[:]).Scan(&savedTag); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = pool.Exec(ctx, `ALTER TABLE switchyard_login.sessions DROP CONSTRAINT auth_tag_size_check`); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = pool.Exec(ctx, `UPDATE switchyard_login.sessions SET auth_tag=convert_to(repeat('x',1048576),'UTF8') WHERE id=$1`, id3[:]); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Sessions().Get(ctx, id3); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("oversized authentication tag accepted")
+	}
+	if _, e = pool.Exec(ctx, `UPDATE switchyard_login.sessions SET auth_tag=$1 WHERE id=$2`, savedTag, id3[:]); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = pool.Exec(ctx, `ALTER TABLE switchyard_login.sessions ADD CONSTRAINT auth_tag_size_check CHECK(octet_length(auth_tag)=32)`); e != nil {
+		t.Fatal(e)
+	}
+	// A concurrent revoke holding the session row must be visible to a
+	// reader that was blocked behind it; it cannot return a stale identity.
+	rowLock, e := pool.Begin(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = rowLock.Exec(ctx, `SELECT 1 FROM switchyard_login.sessions WHERE id=$1 FOR UPDATE`, id3[:])
+	if e != nil {
+		t.Fatal(e)
+	}
+	readResult := make(chan error, 1)
+	go func() { _, err := s.Sessions().Get(ctx, id3); readResult <- err }()
+	awaitBlockedSessionRead(t, ctx, pool)
+	_, e = rowLock.Exec(ctx, `UPDATE switchyard_login.sessions SET revoked_at=clock_timestamp() WHERE id=$1`, id3[:])
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = rowLock.Commit(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if e = <-readResult; !errors.Is(e, ErrSessionInactive) {
+		t.Fatal("read ignored concurrent revocation")
+	}
+	// Expiry is evaluated after the row lock, not before waiting on it.
+	var id4 login.Digest
+	_, _ = rand.Read(id4[:])
+	session.ID = id4
+	session.ExpiresAt = time.Now().Add(900 * time.Millisecond)
+	if e = s.Sessions().Create(ctx, session); e != nil {
+		t.Fatal(e)
+	}
+	rowLock, e = pool.Begin(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = rowLock.Exec(ctx, `SELECT 1 FROM switchyard_login.sessions WHERE id=$1 FOR UPDATE`, id4[:])
+	if e != nil {
+		t.Fatal(e)
+	}
+	readResult = make(chan error, 1)
+	go func() { _, err := s.Sessions().Get(ctx, id4); readResult <- err }()
+	awaitBlockedSessionRead(t, ctx, pool)
+	time.Sleep(1100 * time.Millisecond)
+	if e = rowLock.Commit(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if e = <-readResult; !errors.Is(e, ErrSessionInactive) {
+		t.Fatal("session accepted after lock wait passed expiry")
+	}
 	canceled, cancelEarly := context.WithCancel(ctx)
 	cancelEarly()
 	if e = s.Create(canceled, txValue()); !errors.Is(e, ErrUnavailable) {
@@ -344,11 +516,23 @@ func TestIsolatedPostgres(t *testing.T) {
 	if e = s.Sessions().Create(canceled, session); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("canceled session accepted")
 	}
-	_, e = pool.Exec(ctx, `UPDATE switchyard_login.metadata SET schema_version=2`)
+	if _, e = s.Sessions().Get(canceled, id2); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("canceled read accepted")
+	}
+	if e = s.Sessions().Revoke(canceled, id2); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("canceled revoke accepted")
+	}
+	_, e = pool.Exec(ctx, `UPDATE switchyard_login.metadata SET schema_version=999`)
 	if e != nil {
 		t.Fatal(e)
 	}
 	if e = s.Create(ctx, txValue()); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("unknown schema accepted")
+	}
+	if _, e = s.Sessions().Get(ctx, id2); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("session read accepted unknown schema")
+	}
+	if e = s.Sessions().Revoke(ctx, id2); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("session revoke accepted unknown schema")
 	}
 }

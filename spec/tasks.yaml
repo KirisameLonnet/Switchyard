@@ -3689,14 +3689,14 @@ tasks:
       epoch: 2
   - id: icsm-437
     title: 实现隔离 PostgreSQL 会话读取与撤销
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 实现会话摘要的线性化读取、期限校验与幂等撤销并在独立 PostgreSQL 验证；共享恢复信任根未就绪时生产构造保持关闭。
     source:
       - icsm-109
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-session@finicky-vampirebat#finicky-vampirebat
@@ -3704,5 +3704,5 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T05:31:41.564Z
-      until: 2026-11-23T17:31:41.564Z
-      epoch: 1
+      until: 2026-11-23T17:37:37.544Z
+      epoch: 2
