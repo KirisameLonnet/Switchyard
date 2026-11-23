@@ -117,6 +117,7 @@ func TestIsolatedPostgres(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	t.Run("LoginEndToEnd", func(t *testing.T) { isolatedLoginEndToEnd(t, ctx, s, pool) })
 	randText := func() string {
 		b := make([]byte, 32)
 		if _, e := rand.Read(b); e != nil {

@@ -3706,3 +3706,41 @@ tasks:
       since: 2026-11-23T05:31:41.564Z
       until: 2026-11-23T17:37:37.544Z
       epoch: 2
+  - id: icsm-439
+    title: 实现受限会话 cookie 身份认证边界
+    status: ready
+    priority: high
+    intent: build
+    description: 严格提取唯一 HTTP session cookie，通过受信会话读取接口与 issuer/sub 映射认证主体；异常与未知失败关闭，仍需独立租户资源授权和恢复信任根。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-cookie@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:40:41.656Z
+      until: 2026-11-23T17:40:41.656Z
+      epoch: 1
+  - id: icsm-441
+    title: 验证隔离 OIDC 与 PostgreSQL 会话链路
+    status: done
+    priority: high
+    intent: verify
+    description: 在仅本次创建的无外部网络 PostgreSQL 容器中，使用临时 TLS 身份源和密钥，串联真实登录编排、换码、ID token 验证、单次消费及会话读取撤销；不证明生产恢复根或租户授权。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-login-db@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:41:31.635Z
+      until: 2026-11-23T17:45:35.263Z
+      epoch: 2

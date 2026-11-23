@@ -315,3 +315,13 @@ options:
     cost: 需要隔离数据库和恢复/生产系统验证。
     related:
       - icsm-437
+  - id: icsm-440
+    title: Go 标准库 HTTP cookie 与现有会话边界
+    status: selected
+    description: 复用标准 HTTP cookie 与现有会话摘要协议，不将 cookie 或请求中的租户字段当作授权。
+    kind: cots
+    catalog: https://pkg.go.dev/net/http#Cookie
+    expected: 建立受控 HTTP 会话身份，权限仍由授权服务独立决定。
+    cost: 生产需要不可回退恢复根、会话撤销和受信成员目录。
+    related:
+      - icsm-439
