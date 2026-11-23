@@ -131,7 +131,7 @@ gates:
   - id: icsm-540
     title: Reuse and COTS survey for icsm-537 recorded
     kind: outcome
-    status: open
+    status: satisfied
     scope:
       - icsm-537
     contract: reuse-survey

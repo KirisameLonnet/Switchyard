@@ -5282,7 +5282,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-541
     title: Survey mature/COTS alternatives before building 实现提交操作的离线精确授权策略并验证栅栏绑定
-    status: ready
+    status: done
     source:
       - icsm-537
     priority: high
@@ -5302,6 +5302,16 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-537
     originKey: reuse:task:icsm-537:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T11:49:40.117Z
+      until: 2026-11-23T23:58:27.233Z
+      epoch: 2
   - id: icsm-542
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn

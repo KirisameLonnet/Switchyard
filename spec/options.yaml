@@ -298,13 +298,14 @@ options:
   - id: icsm-436
     title: Open Policy Agent Go SDK
     status: selected
-    description: 复用已选 OPA 引擎执行受信固定策略；授权数据快照与调用者身份仍需独立可信接线。
+    description: 调研结论：采用嵌入式 OPA Go SDK 复用已选 OPA 引擎执行受信固定策略，Rego 支持顺序求值与默认拒绝，能配合既有栅栏绑定。独立授权服务或托管授权数据方案会引入外部服务依赖与额外同步边界，暂不采用。授权数据快照与调用者身份仍需独立可信接线。
     kind: cots
     catalog: https://www.openpolicyagent.org/docs/integration
     expected: 按主体、租户、资源及操作计算 allow/deny，异常或未知保持关闭。
     cost: 需要固定 SDK、约束策略能力并验证授权撤销边界。
     related:
       - icsm-435
+      - icsm-537
   - id: icsm-438
     title: PostgreSQL 事务行锁与 pgx
     status: selected
