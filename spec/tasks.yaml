@@ -3613,14 +3613,14 @@ tasks:
       epoch: 2
   - id: icsm-430
     title: 实现受控 OIDC 授权码交换器
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 基于固定 HTTPS 配置、显式客户端认证和 PKCE 实现一次授权码交换；限制超时、响应和重定向，脱敏错误，以隔离 TLS 端点验证，不接真实身份源。
     source:
       - icsm-109
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-exchange@finicky-vampirebat#finicky-vampirebat
@@ -3628,8 +3628,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T05:13:49.607Z
-      until: 2026-11-23T17:13:49.607Z
-      epoch: 1
+      until: 2026-11-23T17:20:28.784Z
+      epoch: 2
   - id: icsm-432
     title: 实现隔离 PostgreSQL 登录事务与会话存储
     status: ready
