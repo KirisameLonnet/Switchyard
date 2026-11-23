@@ -60,3 +60,23 @@ options:
     cost: 具体版本需与 Ory Kratos v26.2.0 实测兼容；需排除默认外链、遥测、CDN 与未授权注册。
     related:
       - icsm-498
+  - id: icsm-510
+    title: Protobuf 与 Kratos 意图提交传输
+    status: selected
+    description: 复用已有 Protobuf、Kratos 生成 HTTP/gRPC 接口和现有控制面提交服务，保持可信认证与租户授权边界。
+    kind: cots
+    catalog: https://go-kratos.dev/docs/component/transport/http/
+    expected: 提供可测试的结构化提交接口和稳定错误，不触发安装。
+    cost: 必须在解码前限制输入并验证未知字段、认证、授权、并发和结果未知；生产接线仍依赖恢复安全。
+    related:
+      - icsm-509
+  - id: icsm-522
+    title: Go TLS 与 grpc-go 内存传输
+    status: selected
+    description: 复用 Go TLS 证书链验证、grpc-go TLSInfo 和 bufconn，验证经测试注册表映射的节点与租户身份。
+    kind: cots
+    catalog: https://pkg.go.dev/google.golang.org/grpc/test/bufconn
+    expected: 在无外部服务或 TCP 监听下测试真实 mTLS 握手及跨租户节点冒名拒绝。
+    cost: 需要独立实现生产证书签发、轮换、撤销、绑定和真实回执验证。
+    related:
+      - icsm-521

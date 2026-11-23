@@ -365,16 +365,6 @@ options:
     cost: 单条流量比较不能证明全部流量、真实连通或安装安全。
     related:
       - icsm-503
-  - id: icsm-510
-    title: Protobuf 与 Kratos 意图提交传输
-    status: selected
-    description: 复用已有 Protobuf、Kratos 生成 HTTP/gRPC 接口和现有控制面提交服务，保持可信认证与租户授权边界。
-    kind: cots
-    catalog: https://go-kratos.dev/docs/component/transport/http/
-    expected: 提供可测试的结构化提交接口和稳定错误，不触发安装。
-    cost: 必须在解码前限制输入并验证未知字段、认证、授权、并发和结果未知；生产接线仍依赖恢复安全。
-    related:
-      - icsm-509
   - id: icsm-518
     title: looplab/fsm 恢复阶段与抽象权威
     status: selected

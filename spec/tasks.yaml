@@ -4942,7 +4942,7 @@ tasks:
       epoch: 2
   - id: icsm-519
     title: 只读观察隔离环境 Linux 路由
-    status: ready
+    status: done
     intent: build
     description: 复用成熟 netlink 库只读查询 Linux 路由，在新建隔离命名空间验证；严格区分未知字段、结果不完整、权限与中断，绝不将观察结果当作完整路径或安装安全证明。
     source:
@@ -4953,7 +4953,7 @@ tasks:
       - icsm-81
       - icsm-95
       - icsm-91
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-routes@finicky-vampirebat#finicky-vampirebat
@@ -4961,5 +4961,52 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T08:16:51.617Z
-      until: 2026-11-23T20:16:51.617Z
-      epoch: 1
+      until: 2026-11-23T20:28:24.343Z
+      epoch: 2
+  - id: icsm-521
+    title: 验证节点 mTLS 身份与租户绑定
+    status: done
+    intent: build
+    description: 复用 Go TLS 与 gRPC，在隔离内存连接验证证书身份到节点与租户的绑定及伪造拒绝；不建立生产身份注册、回执处理或生产服务。
+    source:
+      - icsm-113
+      - icsm-89
+      - icsm-140
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-agent-id@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T08:20:52.863Z
+      until: 2026-11-23T20:27:17.026Z
+      epoch: 2
+  - id: icsm-523
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~9
