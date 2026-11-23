@@ -3055,14 +3055,14 @@ tasks:
       epoch: 2
   - id: icsm-377
     title: 实现租户内 IP 地址对象组展开
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 实现纯函数展开嵌套 IP/CIDR 对象组，检查租户边界、引用与环，保留来源和确定性，拒绝空展开；编写回归测试。
     source:
       - icsm-75
       - icsm-81
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-groups@finicky-vampirebat#finicky-vampirebat
@@ -3070,8 +3070,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:03:21.876Z
-      until: 2026-11-23T15:03:21.876Z
-      epoch: 1
+      until: 2026-11-23T15:08:20.984Z
+      epoch: 2
   - id: icsm-379
     title: 校验固定快照并生成确定性输入引用
     status: done
