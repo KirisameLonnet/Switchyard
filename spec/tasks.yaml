@@ -4439,7 +4439,7 @@ tasks:
     originKey: vv:icsm-445:gap
   - id: icsm-488
     title: Close coverage gap for icsm-446
-    status: ready
+    status: withdrawn
     source:
       - icsm-446
     inputs:
@@ -4470,6 +4470,9 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446; narrowed to coverage
     originKey: vv:icsm-446:gap
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-489
     title: Decide whether to repeat or replace inconclusive evidence icsm-480
     status: ready
@@ -5080,7 +5083,7 @@ tasks:
       epoch: 2
   - id: icsm-529
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -5106,6 +5109,9 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record~10
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-531
     title: Close coverage gap for icsm-393
     status: ready
@@ -5222,3 +5228,102 @@ tasks:
     description: 隔离联测仅使用合成授权和 epoch，不证明真实授权撤销与提交原子性；待生产授权、恢复权威和持久栅栏接线后进行跨副本竞态、故障与回退验证。自动撤回的任务 icsm-398/399 不代表验证通过。
     source:
       - icsm-393
+  - id: icsm-537
+    title: 实现提交操作的离线精确授权策略并验证栅栏绑定
+    status: ready
+    priority: high
+    intent: build
+    description: 复用 OPA 对经认证主体和精确租户、资源及提交操作执行受限策略求值；隔离联测绑定快照与事务栅栏，生产权威来源和恢复能力未建立前不得开放生产写入。
+    source:
+      - icsm-108
+      - icsm-109
+      - icsm-113
+      - icsm-393
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T09:48:00.032Z
+      until: 2026-11-23T21:48:00.032Z
+      epoch: 1
+  - id: icsm-539
+    title: Reflect on evidence icsm-530 returned inconclusive
+    status: ready
+    source:
+      - icsm-530
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-530 recorded result inconclusive
+      expected: covering evidence for icsm-108, icsm-109, icsm-393, icsm-445 supports the expectation
+      delta: the result does not support icsm-108, icsm-109, icsm-393, icsm-445
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-530 returned inconclusive
+    subject: icsm-530
+    scope:
+      - icsm-530
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-530:record
+    resultSubject: icsm-530
+    originKey: reflection:icsm-530:record~2
+  - id: icsm-541
+    title: Survey mature/COTS alternatives before building 实现提交操作的离线精确授权策略并验证栅栏绑定
+    status: ready
+    source:
+      - icsm-537
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 实现提交操作的离线精确授权策略并验证栅栏绑定
+    subject: icsm-537
+    scope:
+      - icsm-537
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-540
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-537
+    originKey: reuse:task:icsm-537:survey
+  - id: icsm-542
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~11
