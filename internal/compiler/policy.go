@@ -10,8 +10,8 @@ import (
 )
 
 // EvaluatePolicy evaluates one already-bound policy. Availability must be a
-// frozen caller-provided snapshot; a missing target is treated as unavailable.
-// Errors mean invalid input and must not be treated as an executable decision.
+// frozen caller-provided snapshot; false means unavailable and an absent target
+// means unknown. Errors must not be treated as an executable decision.
 // No result returned here establishes that a route is safe to install.
 // A rule with unknown conditions cannot be skipped unless another condition
 // definitely rules it out. Port conditions require TCP, UDP, or SCTP, and
@@ -54,14 +54,27 @@ func EvaluatePolicy(policy domain.Policy, flow domain.Flow, availability map[str
 			return domain.Decision{}, fmt.Errorf("rule %q: %w", rule.ID, err)
 		}
 		if matched {
-			decision := selectAction(rule.Action, availability)
-			decision.RuleID = rule.ID
-			return decision, nil
+			return selectAction(rule.Action, availability, rule.ID, false)
 		}
 	}
-	decision := selectAction(*policy.Default, availability)
-	decision.Default = true
-	return decision, nil
+	return selectAction(*policy.Default, availability, "", true)
+}
+
+// UnknownEgressError identifies the first target whose availability is absent
+// from the snapshot. Tried lists targets examined, including the unknown one.
+// It reports uncertainty, not proof that the target is unreachable.
+type UnknownEgressError struct {
+	Target  string
+	RuleID  string
+	Default bool
+	Tried   []string
+}
+
+func (e *UnknownEgressError) Error() string {
+	if e.Default {
+		return fmt.Sprintf("default action: availability of egress %q is unknown", e.Target)
+	}
+	return fmt.Sprintf("rule %q: availability of egress %q is unknown", e.RuleID, e.Target)
 }
 
 func validateAction(action domain.Action) error {
@@ -188,18 +201,22 @@ func containsIP(prefixes []netip.Prefix, address netip.Addr) bool {
 	return false
 }
 
-func selectAction(action domain.Action, availability map[string]bool) domain.Decision {
+func selectAction(action domain.Action, availability map[string]bool, ruleID string, isDefault bool) (domain.Decision, error) {
 	if action.Kind == domain.ActionBlock {
-		return domain.Decision{Action: domain.ActionBlock, Reason: domain.ReasonBlocked}
+		return domain.Decision{RuleID: ruleID, Default: isDefault, Action: domain.ActionBlock, Reason: domain.ReasonBlocked}, nil
 	}
 	targets := append([]string{action.Egress}, action.Alternatives...)
-	decision := domain.Decision{Action: domain.ActionBlock, Reason: domain.ReasonUnavailable}
+	decision := domain.Decision{RuleID: ruleID, Default: isDefault, Action: domain.ActionBlock, Reason: domain.ReasonUnavailable}
 	for _, target := range targets {
 		decision.Tried = append(decision.Tried, target)
-		if availability[target] {
+		available, present := availability[target]
+		if !present {
+			return domain.Decision{}, &UnknownEgressError{Target: target, RuleID: ruleID, Default: isDefault, Tried: decision.Tried}
+		}
+		if available {
 			decision.Action, decision.Egress, decision.Reason = domain.ActionRoute, target, domain.ReasonRouted
 			break
 		}
 	}
-	return decision
+	return decision, nil
 }

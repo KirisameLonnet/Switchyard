@@ -3035,7 +3035,7 @@ tasks:
       epoch: 2
   - id: icsm-375
     title: 区分未知和明确不可用的出口状态
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 出口状态缺失时显式报告未知并停止选择；仅明确不可用时尝试声明的备选，覆盖主出口、备选和默认动作。
@@ -3043,7 +3043,7 @@ tasks:
       - icsm-69
       - icsm-75
       - icsm-78
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -3051,8 +3051,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:02:43.333Z
-      until: 2026-11-23T15:02:43.333Z
-      epoch: 1
+      until: 2026-11-23T15:05:34.310Z
+      epoch: 2
   - id: icsm-377
     title: 实现租户内 IP 地址对象组展开
     status: ready
@@ -3071,4 +3071,23 @@ tasks:
       branch: finicky-vampirebat
       since: 2026-11-23T03:03:21.876Z
       until: 2026-11-23T15:03:21.876Z
+      epoch: 1
+  - id: icsm-379
+    title: 校验固定快照并生成确定性输入引用
+    status: ready
+    priority: high
+    intent: build
+    description: 纯函数校验意图、库存、能力、规则源四类快照的版本和内容 SHA-256，输出固定顺序的值类型引用；不生成计划或证明路径可达。
+    source:
+      - icsm-76
+      - icsm-81
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-snapshots@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:05:12.378Z
+      until: 2026-11-23T15:05:12.378Z
       epoch: 1

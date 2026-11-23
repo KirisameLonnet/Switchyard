@@ -55,3 +55,13 @@ options:
     cost: Go BSD-3-Clause 标准库；对象组语义仍需本项目验证。
     related:
       - icsm-377
+  - id: icsm-380
+    title: Go 标准库 crypto/sha256
+    status: selected
+    description: 采用 Go 标准库 SHA-256 校验快照内容，版本约束和四类固定输入清单由项目实现。
+    kind: cots
+    catalog: https://pkg.go.dev/crypto/sha256
+    expected: 复用标准摘要算法，避免自写散列实现。
+    cost: Go BSD-3-Clause 标准库；摘要本身不证明来源真实性。
+    related:
+      - icsm-379

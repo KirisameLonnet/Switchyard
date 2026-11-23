@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"errors"
 	"net/netip"
 	"reflect"
 	"testing"
@@ -65,6 +66,74 @@ func TestUnavailableMatchedEgressWithoutAlternativesBlocks(t *testing.T) {
 	}
 }
 
+func TestUnknownEgressStopsSelection(t *testing.T) {
+	flow := baseFlow()
+	policy := domain.Policy{
+		Rules: []domain.Rule{
+			{ID: "first", Order: 10, Action: route("primary", "backup-a", "backup-b")},
+			{ID: "later", Order: 20, Action: route("later")},
+		},
+		Default: ref(route("default")),
+	}
+	tests := []struct {
+		name         string
+		availability map[string]bool
+		wantTarget   string
+		wantTried    []string
+		wantDecision domain.Decision
+	}{
+		{"unknown primary prevents backup", map[string]bool{"backup-a": true, "later": true, "default": true}, "primary", []string{"primary"}, domain.Decision{}},
+		{"unknown backup prevents later backup", map[string]bool{"primary": false, "backup-b": true, "later": true, "default": true}, "backup-a", []string{"primary", "backup-a"}, domain.Decision{}},
+		{"nil snapshot is unknown", nil, "primary", []string{"primary"}, domain.Decision{}},
+		{"available primary ignores unknown backup", map[string]bool{"primary": true}, "", nil, domain.Decision{RuleID: "first", Action: domain.ActionRoute, Egress: "primary", Reason: domain.ReasonRouted, Tried: []string{"primary"}}},
+		{"unavailable primary permits known backup", map[string]bool{"primary": false, "backup-a": true}, "", nil, domain.Decision{RuleID: "first", Action: domain.ActionRoute, Egress: "backup-a", Reason: domain.ReasonRouted, Tried: []string{"primary", "backup-a"}}},
+		{"all explicitly unavailable", map[string]bool{"primary": false, "backup-a": false, "backup-b": false}, "", nil, domain.Decision{RuleID: "first", Action: domain.ActionBlock, Reason: domain.ReasonUnavailable, Tried: []string{"primary", "backup-a", "backup-b"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := EvaluatePolicy(policy, flow, tt.availability)
+			if tt.wantTarget == "" {
+				if err != nil || !reflect.DeepEqual(got, tt.wantDecision) {
+					t.Fatalf("got %#v, %v; want %#v", got, err, tt.wantDecision)
+				}
+				return
+			}
+			var unknown *UnknownEgressError
+			if !errors.As(err, &unknown) {
+				t.Fatalf("expected UnknownEgressError, got %#v, %v", got, err)
+			}
+			if unknown.Target != tt.wantTarget || unknown.RuleID != "first" || unknown.Default || !reflect.DeepEqual(unknown.Tried, tt.wantTried) {
+				t.Fatalf("unexpected unknown egress diagnostic: %#v", unknown)
+			}
+			if !reflect.DeepEqual(got, domain.Decision{}) {
+				t.Fatalf("unknown egress produced executable decision %#v", got)
+			}
+		})
+	}
+}
+
+func TestUnknownDefaultEgressAndBlockWithoutAvailability(t *testing.T) {
+	policy := domain.Policy{Default: ref(route("primary", "backup"))}
+	got, err := EvaluatePolicy(policy, baseFlow(), map[string]bool{"primary": false})
+	var unknown *UnknownEgressError
+	if !errors.As(err, &unknown) || unknown.Target != "backup" || !unknown.Default || unknown.RuleID != "" || !reflect.DeepEqual(unknown.Tried, []string{"primary", "backup"}) {
+		t.Fatalf("unexpected default diagnostic: %#v, %v", unknown, err)
+	}
+	if !reflect.DeepEqual(got, domain.Decision{}) {
+		t.Fatalf("unknown default produced executable decision %#v", got)
+	}
+	policy.Default = ref(domain.Action{Kind: domain.ActionBlock})
+	got, err = EvaluatePolicy(policy, baseFlow(), nil)
+	if err != nil || !got.Default || got.Action != domain.ActionBlock || got.Reason != domain.ReasonBlocked {
+		t.Fatalf("explicit block must not require availability: %#v, %v", got, err)
+	}
+	policy.Rules = []domain.Rule{{ID: "deny", Action: domain.Action{Kind: domain.ActionBlock}}}
+	got, err = EvaluatePolicy(policy, baseFlow(), nil)
+	if err != nil || got.RuleID != "deny" || got.Default || got.Action != domain.ActionBlock || got.Reason != domain.ReasonBlocked {
+		t.Fatalf("matched block must not require availability: %#v, %v", got, err)
+	}
+}
+
 func TestDefaultAndBlock(t *testing.T) {
 	policy := basePolicy()
 	policy.Rules = policy.Rules[1:]
@@ -74,7 +143,7 @@ func TestDefaultAndBlock(t *testing.T) {
 	if err != nil || !got.Default || got.Egress != "default" || got.Action != domain.ActionRoute {
 		t.Fatalf("unexpected default: %#v, %v", got, err)
 	}
-	got, err = EvaluatePolicy(policy, flow, nil)
+	got, err = EvaluatePolicy(policy, flow, map[string]bool{"default": false})
 	if err != nil || !got.Default || got.Action != domain.ActionBlock || got.Reason != domain.ReasonUnavailable {
 		t.Fatalf("unavailable default: %#v, %v", got, err)
 	}
@@ -158,7 +227,7 @@ func TestInvalidInputsAreRejected(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p, f := basePolicy(), baseFlow()
 			tt.mutate(&p, &f)
-			if got, err := EvaluatePolicy(p, f, nil); err == nil {
+			if got, err := EvaluatePolicy(p, f, map[string]bool{"primary": true}); err == nil {
 				t.Fatalf("expected rejection, got %#v", got)
 			}
 		})
@@ -171,7 +240,7 @@ func TestProtocolAndPortConsistency(t *testing.T) {
 		flow.Protocol = ref(protocol)
 		policy := basePolicy()
 		policy.Rules[1].Match.DestinationPorts = []domain.PortRange{{First: 443, Last: 443}}
-		if _, err := EvaluatePolicy(policy, flow, nil); err != nil {
+		if _, err := EvaluatePolicy(policy, flow, map[string]bool{"primary": true}); err != nil {
 			t.Fatalf("protocol %d should support ports: %v", protocol, err)
 		}
 	}
