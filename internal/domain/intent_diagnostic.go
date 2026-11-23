@@ -4,6 +4,7 @@ type IntentDiagnosticCode string
 
 const (
 	IntentShadowedByUnconditional  IntentDiagnosticCode = "shadowed-by-unconditional-rule"
+	IntentShadowedByIdenticalMatch IntentDiagnosticCode = "shadowed-by-identical-match"
 	IntentDisjointAddressFamilies  IntentDiagnosticCode = "disjoint-address-families"
 	IntentIncompatiblePortProtocol IntentDiagnosticCode = "incompatible-port-protocol"
 	IntentDuplicateMatchValue      IntentDiagnosticCode = "duplicate-match-value"

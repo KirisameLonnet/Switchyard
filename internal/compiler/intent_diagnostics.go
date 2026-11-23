@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"sort"
@@ -12,6 +13,10 @@ import (
 // the same input thousands of times. Exceeding it rejects the analysis rather
 // than silently dropping diagnostics.
 const MaxIntentDiagnostics = 4096
+
+// MaxIntentMatchWork bounds the total rules and resolved match members used
+// to compute equality keys, including repeated members before deduplication.
+const MaxIntentMatchWork = 16384
 
 // analyzeIntentDiagnostics covers only the provable cases below. It consumes
 // the original already-validated document for duplicate locations and the
@@ -25,6 +30,8 @@ func analyzeIntentDiagnostics(doc intentDocument, resolved domain.ResolvedPolicy
 	orders := make(map[string]int64, len(resolved.Policy.Rules))
 	var diagnostics []domain.IntentDiagnostic
 	unconditionalID := ""
+	firstMatch := make(map[string]string, len(resolved.Policy.Rules))
+	matchWork := 0
 	for _, rule := range resolved.Policy.Rules {
 		orders[rule.ID] = rule.Order
 		raw, ok := original[rule.ID]
@@ -36,6 +43,21 @@ func analyzeIntentDiagnostics(doc intentDocument, resolved domain.ResolvedPolicy
 				Code: domain.IntentShadowedByUnconditional, RuleID: rule.ID, RelatedRuleID: unconditionalID, Fields: []string{"match"},
 			}); err != nil {
 				return nil, err
+			}
+		}
+		key, err := identicalMatchKey(rule.Match, &matchWork)
+		if err != nil {
+			return nil, err
+		}
+		if unconditionalID == "" && !unconditionalMatch(rule.Match) {
+			if earlier, exists := firstMatch[key]; exists {
+				if err := appendIntentDiagnostic(&diagnostics, domain.IntentDiagnostic{
+					Code: domain.IntentShadowedByIdenticalMatch, RuleID: rule.ID, RelatedRuleID: earlier, Fields: []string{"match"},
+				}); err != nil {
+					return nil, err
+				}
+			} else {
+				firstMatch[key] = rule.ID
 			}
 		}
 		if unconditionalID == "" && unconditionalMatch(rule.Match) {
@@ -118,6 +140,60 @@ func analyzeIntentDiagnostics(doc intentDocument, resolved domain.ResolvedPolicy
 		return a.RelatedRuleID < b.RelatedRuleID
 	})
 	return diagnostics, nil
+}
+
+// identicalMatchKey only proves equality of individual normalized field sets,
+// not arbitrary overlaps, union containment, or equivalent port intervals.
+// A struct is encoded with explicit fields to avoid ambiguous concatenations.
+func identicalMatchKey(match domain.Match, work *int) (string, error) {
+	for _, n := range []int{1, len(match.Sources), len(match.Destinations), len(match.Protocols), len(match.DestinationPorts)} {
+		if n > MaxIntentMatchWork-*work {
+			return "", fmt.Errorf("intent match equality exceeds maximum work %d", MaxIntentMatchWork)
+		}
+		*work += n
+	}
+	prefixes := func(in []netip.Prefix) []netip.Prefix {
+		out := make([]netip.Prefix, len(in))
+		for i, p := range in {
+			out[i] = p.Masked()
+		}
+		sort.Slice(out, func(i, j int) bool {
+			if c := out[i].Addr().Compare(out[j].Addr()); c != 0 {
+				return c < 0
+			}
+			return out[i].Bits() < out[j].Bits()
+		})
+		return uniqueSorted(out)
+	}
+	protocols := append([]uint8{}, match.Protocols...)
+	sort.Slice(protocols, func(i, j int) bool { return protocols[i] < protocols[j] })
+	ports := append([]domain.PortRange{}, match.DestinationPorts...)
+	sort.Slice(ports, func(i, j int) bool {
+		if ports[i].First != ports[j].First {
+			return ports[i].First < ports[j].First
+		}
+		return ports[i].Last < ports[j].Last
+	})
+	normalized := match
+	normalized.Sources = prefixes(match.Sources)
+	normalized.Destinations = prefixes(match.Destinations)
+	normalized.Protocols = uniqueSorted(protocols)
+	normalized.DestinationPorts = uniqueSorted(ports)
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		return "", fmt.Errorf("encode normalized match: %w", err)
+	}
+	return string(encoded), nil
+}
+
+func uniqueSorted[T comparable](values []T) []T {
+	unique := values[:0]
+	for _, v := range values {
+		if len(unique) == 0 || unique[len(unique)-1] != v {
+			unique = append(unique, v)
+		}
+	}
+	return unique
 }
 
 func unconditionalMatch(match domain.Match) bool {

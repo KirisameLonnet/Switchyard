@@ -1,5 +1,39 @@
 apiVersion: icsm/v1
 evidence:
+  - id: icsm-584
+    title: 相同规则匹配条件遮蔽诊断测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-69
+      - icsm-75
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23，本机 Go 单元与竞态测试，使用合成意图快照。
+    method: 检查前缀和集合规范化、对象组展开、规则顺序、各否定条件、非等价匹配及工作量限制。
+    limitations:
+      - 只证明相同匹配条件的保守诊断，不覆盖任意规则包含关系、完整策略语义或真实网络。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
+  - id: icsm-585
+    title: Linux RPDB 只读采集隔离测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-90
+      - icsm-91
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23，Linux 新建网络命名空间，与父命名空间身份核验不同；仅在隔离命名空间配置合成 IPv4、IPv6 规则。
+    method: 运行 internal/inventory/test_local_rules_isolated.sh 和 inventory 竞态测试，检查只读规则转储、消息边界、完成状态及超时处理。
+    limitations:
+      - 非原子观察不证明完整性、所有权、租户归属或实际报文路径；同步系统调用与解码不可强制抢占，生产节点和 GNS3/QEMU 部署未验证。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
   - id: icsm-568
     title: 提交工作记录的隔离授权查询测试
     kind: test
