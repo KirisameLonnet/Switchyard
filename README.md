@@ -2,7 +2,7 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库交付开发规范、ICSM 工作流与项目工具配置。路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
+当前仓库包含策略求值的初步 Go 实现，以及开发规范、ICSM 工作流与项目工具配置。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
 
 ## 开发文档
 
@@ -31,7 +31,7 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 [ICSM](https://github.com/linull24/icsm) 是私有上游，当前固定为 `0.2.0` / `f790000e97e8403abc29fc02b6bae68bcc40c0c5`。`tools/icsm` 为 Git 子模块，技能安装在 [.agents/skills/icsm](.agents/skills/icsm/SKILL.md)，来源见 [工具锁文件](tools/icsm.lock.json)。没有安装全局技能或全局 MCP。
 
-开发环境需要 Git、Node.js ≥20、npm、make，以及读取该私有上游的 GitHub 身份；当前验证环境为 Node 24。克隆本仓库后执行：
+开发环境需要 Go 1.22 或更新版本、Git、Node.js ≥20、npm、make，以及读取该私有上游的 GitHub 身份；当前工具验证环境为 Node 24。克隆本仓库后执行：
 
 ```sh
 make bootstrap
@@ -61,6 +61,6 @@ git diff
 
 本地仓库独立于网络运维笔记。按项目负责人要求，远端仓库由其后续创建；本次不设置 origin、不推送、不配置服务器分支保护。连接远端后应启用 PR 审核与必需检查；当前只提供本地验证入口。
 
-`make check` 验证规范、工具固定版本、技能一致性、文档链接及常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。两者不证明产品的路由能力或性能已经完成。
+`make check` 验证 Go 格式、静态检查与单元测试，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
 
 本次全新克隆的 [验证记录](verification/bootstrap-2026-11-22.json) 与 [适用范围](spec/environment/tooling-evidence.yaml) 已入库。

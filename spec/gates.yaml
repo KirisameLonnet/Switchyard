@@ -100,3 +100,10 @@ gates:
     scope:
       - icsm-262
     waiver: 场景 262 六要素、measureSpec、stakeholder/workshop、priority/utility 齐备，quality-scenario 合同 ready:true
+  - id: icsm-370
+    title: Reuse and COTS survey for icsm-369 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-369
+    contract: reuse-survey

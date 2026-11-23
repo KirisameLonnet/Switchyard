@@ -1,4 +1,4 @@
-.PHONY: bootstrap validate status check mcp-smoke
+.PHONY: bootstrap validate status check go-check mcp-smoke
 
 bootstrap:
 	git submodule update --init --recursive
@@ -15,7 +15,12 @@ status:
 mcp-smoke:
 	node tools/check-mcp.mjs
 
-check: validate
+go-check:
+	@test -z "$$(gofmt -l internal)" || (gofmt -l internal; exit 1)
+	go vet ./...
+	go test ./...
+
+check: validate go-check
 	node tools/check-workspace.mjs
 	git diff --check
 	git diff --cached --check

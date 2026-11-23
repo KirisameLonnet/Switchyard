@@ -16,3 +16,13 @@ options:
     expected: DSM 环消失，但引入第二通道或轮询，故障面扩大且不消除真实耦合
     related:
       - icsm-264
+  - id: icsm-372
+    title: Open Policy Agent / Rego 策略引擎
+    status: rejected
+    description: 评估结果：本切片不采用。Rego else 可按顺序在首次匹配后停止；但需要额外转换规则及实现出口可用性、声明备选和失败阻断，尚无证据证明满足本项目语义。OPA 仍用于既定的控制面授权决策。
+    kind: cots
+    catalog: https://www.openpolicyagent.org/docs/policy-language
+    expected: 可表达有序策略和结构化数据决策；路由动作与解释需要适配并验证。
+    cost: 引入策略语言和运行依赖，并需维护转换与语义一致性测试。
+    related:
+      - icsm-369

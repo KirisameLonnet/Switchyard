@@ -2118,7 +2118,7 @@ tasks:
     readiness: ready
   - id: icsm-315
     title: Identify architectural drivers for icsm-111
-    status: ready
+    status: withdrawn
     source:
       - icsm-111
     question: Identify architectural drivers for icsm-111
@@ -2129,9 +2129,12 @@ tasks:
       - "brf: scope, drivers, constraints, selectedElement, rationale"
     necessity: required
     originKey: add:icsm-111:drivers
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-316
     title: Define internal design concepts for icsm-111
-    status: ready
+    status: withdrawn
     source:
       - icsm-111
     question: Define internal design concepts for icsm-111
@@ -2144,9 +2147,12 @@ tasks:
     originKey: add:icsm-111:concepts
     dependsOn:
       - icsm-315
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-317
     title: Define decomposition, ports and delegation for icsm-111
-    status: ready
+    status: withdrawn
     source:
       - icsm-111
     priority: low
@@ -2160,6 +2166,9 @@ tasks:
     originKey: add:icsm-111:structure
     dependsOn:
       - icsm-316
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-319
     title: Evaluate structure of icsm-111 against architectural drivers
     status: ready
@@ -2179,8 +2188,6 @@ tasks:
       kind: design-decomposition
     resultSubject: icsm-111
     originKey: add:icsm-111:evaluate
-    dependsOn:
-      - icsm-317
   - id: icsm-320
     title: Identify architectural drivers for icsm-79
     status: ready
@@ -2955,3 +2962,55 @@ tasks:
     originKey: tactics:icsm-261:constraints
     dependsOn:
       - icsm-367
+  - id: icsm-369
+    title: 实现纯策略首次匹配与出口选择
+    status: done
+    priority: high
+    intent: build
+    description: 实现独立于平台和网络的策略求值：规则首次匹配、显式默认动作、声明的有序出口备选及失败阻断，并以单元测试验证；不包含路径验证或安装。
+    source:
+      - icsm-69
+      - icsm-75
+      - icsm-126
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T02:53:52.786Z
+      until: 2026-11-23T14:57:01.595Z
+      epoch: 2
+  - id: icsm-371
+    title: Survey mature/COTS alternatives before building 实现纯策略首次匹配与出口选择
+    status: done
+    source:
+      - icsm-369
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 实现纯策略首次匹配与出口选择
+    subject: icsm-369
+    scope:
+      - icsm-369
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-370
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-369
+    originKey: reuse:task:icsm-369:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T02:53:43.385Z
+      until: 2026-11-23T14:53:44.947Z
+      epoch: 2

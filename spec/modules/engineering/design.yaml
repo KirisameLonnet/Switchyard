@@ -18,7 +18,7 @@ designDescriptions:
     views:
       - name: composition
         description: |
-          仓库采用单体仓库组织，实际实现目录约定为 api/（Protobuf 与生成配置）、cmd/（API、worker、agent 入口）、internal/domain、internal/compiler、internal/controller、internal/agent、internal/adapters、web/、deploy/、tests/。当前仅交付开发规范和工具接线，不创建只有空函数的伪实现。
+          仓库采用单体仓库组织，实际实现目录约定为 api/（Protobuf 与生成配置）、cmd/（API、worker、agent 入口）、internal/domain、internal/compiler、internal/controller、internal/agent、internal/adapters、web/、deploy/、tests/。按实际能力逐步实现，不创建只有空函数的伪实现。
 
           domain 定义稳定资源、意图和版本类型；compiler 只依赖 domain；controller 依赖持久接口及 compiler；agent 依赖计划协议及 executor 接口；adapters 实现 WRT、Linux、OPNsense、规则源及存储边界。UI 依赖生成 API 契约。禁止 compiler import controller、UI 再实现一套路由语义或适配器写入全局意图。
 
