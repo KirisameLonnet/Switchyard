@@ -105,3 +105,23 @@ options:
     cost: 需引入规则转换、运行依赖和独立一致性测试。
     related:
       - icsm-387
+  - id: icsm-390
+    title: etcd 事务 CAS 与幂等记录
+    status: selected
+    description: 采用已选 etcd 的事务 CAS 作为未来权威原子存储；本切片定义并验证控制器调用合同，尚不实现或验收 etcd 适配器。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/learning/api_guarantees/
+    expected: 确保提交及幂等持久化在一个事务内；实现需进一步合同和多节点故障测试。
+    cost: 需 etcd 客户端、事务适配、授权和故障恢复验证。
+    related:
+      - icsm-389
+  - id: icsm-392
+    title: Kratos Protobuf HTTP 与 OpenAPI 生成工具
+    status: selected
+    description: 采用 Kratos 生成器和 Protobuf 工具从统一契约生成类型化 Go 与 HTTP 映射，复用 OpenAPI 生成器；锁定工具及依赖版本，不据此宣称服务或授权实现。
+    kind: cots
+    catalog: https://github.com/go-kratos/kratos-layout/blob/main/buf.gen.yaml
+    expected: 契约、HTTP、客户端及 OpenAPI 保持同源并可复现生成。
+    cost: 需固定编译器、插件及 API 注解依赖并验证重生成。
+    related:
+      - icsm-391

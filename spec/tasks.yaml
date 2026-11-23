@@ -3151,14 +3151,14 @@ tasks:
       epoch: 2
   - id: icsm-387
     title: 实现接入点范围的角色匹配判定
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 纯计算区分同接入点可验证重连、新角色、身份冲突与聚合入口；禁止跨租户和跨接入点继承身份或策略，不分配 ID、不声称认证。
     source:
       - icsm-63
       - icsm-68
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-subject@finicky-vampirebat#finicky-vampirebat
@@ -3166,5 +3166,44 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T03:15:18.047Z
-      until: 2026-11-23T15:15:18.047Z
+      until: 2026-11-23T15:19:18.197Z
+      epoch: 2
+  - id: icsm-389
+    title: 实现控制面意图提交并发与幂等合同
+    status: ready
+    priority: high
+    intent: build
+    description: 实现以原子存储接口为边界的提交协调：明确租户授权、预期版本、幂等键与服务端摘要；以并发测试替身验证合同，不把内存测试等同 etcd 系统验证。
+    source:
+      - icsm-108
+      - icsm-109
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-controller@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:18:23.794Z
+      until: 2026-11-23T15:18:23.794Z
+      epoch: 1
+  - id: icsm-391
+    title: 建立接入角色查询 Protobuf 契约与生成链
+    status: ready
+    priority: high
+    intent: build
+    description: 定义带租户边界的接入角色只读查询契约，固定生成工具与依赖，生成 Go、HTTP 和 OpenAPI 客户端合同并验证可重复生成；不声称服务或授权已实现。
+    source:
+      - icsm-113
+      - icsm-131
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-api@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:19:06.829Z
+      until: 2026-11-23T15:19:06.829Z
       epoch: 1
