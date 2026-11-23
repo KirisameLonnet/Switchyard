@@ -225,3 +225,33 @@ options:
     cost: 需要固定依赖、受信密钥来源和隔离测试；不提供即时撤销或生产身份源配置。
     related:
       - icsm-419
+  - id: icsm-422
+    title: Go 标准库命令行与 JSON 输出
+    status: selected
+    description: 采用 Go flag、io 与 encoding/json 为现有纯分析器提供本地入口；不引入服务或网络适配。
+    kind: cots
+    catalog: https://pkg.go.dev/flag
+    expected: 以用户实际提供的快照运行规则分析，避免重复实现策略。
+    cost: 仅覆盖本地受限分析，不能代表发布或安装。
+    related:
+      - icsm-421
+  - id: icsm-424
+    title: golang.org/x/oauth2 与 go-oidc
+    status: selected
+    description: 复用 OAuth2 PKCE 与 go-oidc 的身份令牌验证，登录事务单次消费、浏览器绑定和服务端会话由项目协调，实际持久化及部署尚未接入。
+    kind: cots
+    catalog: https://pkg.go.dev/golang.org/x/oauth2
+    expected: 避免自建 OAuth 协议，约束状态重放和重定向。
+    cost: 需配置真实受信身份源及共享存储，并验证并发和失效边界。
+    related:
+      - icsm-423
+  - id: icsm-426
+    title: Go 标准库 net/netip 前缀比较
+    status: selected
+    description: 复用标准库的 IPv4/IPv6 前缀比较，不据此推断 NAT、角色行为或真实路径已证明。
+    kind: cots
+    catalog: https://pkg.go.dev/net/netip
+    expected: 识别同一远端入口中可建模的潜在源前缀重叠。
+    cost: 仍需完整快照及平台分类能力验证。
+    related:
+      - icsm-425

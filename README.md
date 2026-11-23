@@ -4,6 +4,16 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 当前仓库包含策略求值等初步 Go 实现、只读接入角色查询的 Protobuf 契约，以及开发规范、ICSM 工作流与项目工具配置。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
 
+## 本地意图分析
+
+使用现有意图 JSON 文件运行离线分析，明确指定文件所属租户和快照版本：
+
+```sh
+go run ./cmd/switchyard analyze --tenant TENANT --version VERSION --file PATH
+```
+
+命令输出 JSON 格式的规则来源和有限诊断，并计算输入内容的 SHA-256。它只读取指定的本地普通文件；目前支持 Unix 平台，其他平台会拒绝运行。结果不是完整验证、路径安全证明或可安装计划，也不会执行网络变更。
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。

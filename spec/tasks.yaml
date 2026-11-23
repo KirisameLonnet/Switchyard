@@ -3533,3 +3533,61 @@ tasks:
       since: 2026-11-23T04:49:41.539Z
       until: 2026-11-23T16:54:17.441Z
       epoch: 2
+  - id: icsm-421
+    title: 实现本机离线意图分析命令
+    status: done
+    priority: high
+    intent: build
+    description: 提供可执行本地命令读取用户提供的有界意图文件，明确租户和版本，运行严格意图分析并输出规则诊断；不连接服务、不执行网络变更或产生可安装计划。
+    source:
+      - icsm-69
+      - icsm-75
+      - icsm-81
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-cli@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T04:56:31.947Z
+      until: 2026-11-23T17:01:07.216Z
+      epoch: 2
+  - id: icsm-423
+    title: 实现 OIDC 登录事务编排边界
+    status: ready
+    priority: high
+    intent: build
+    description: 为浏览器登录定义绑定 state、nonce、PKCE 的一次性事务及安全会话建立边界；以本地依赖测试重放、失败关闭和并发，不接真实身份源或宣称生产会话已启用。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-login@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T04:57:37.151Z
+      until: 2026-11-23T16:57:37.152Z
+      epoch: 1
+  - id: icsm-425
+    title: 分析远端可观察源地址潜在重叠
+    status: done
+    priority: high
+    intent: build
+    description: 基于同租户同节点接入上下文的固定角色源前缀，报告可证明的潜在地址重叠或未知，不将无重叠当作路径、NAT、能力或安装通过。
+    source:
+      - icsm-77
+      - icsm-81
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-overlap@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T04:59:04.687Z
+      until: 2026-11-23T17:01:36.290Z
+      epoch: 2

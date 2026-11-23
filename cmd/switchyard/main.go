@@ -1,0 +1,158 @@
+// Command switchyard performs local, offline analysis of an intent snapshot.
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"unicode/utf8"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+type location struct {
+	Field string `json:"field"`
+	Index int    `json:"index"`
+}
+
+type diagnostic struct {
+	Code          domain.IntentDiagnosticCode `json:"code"`
+	RuleID        string                      `json:"ruleId"`
+	RelatedRuleID string                      `json:"relatedRuleId,omitempty"`
+	Fields        []string                    `json:"fields"`
+	Locations     []location                  `json:"locations,omitempty"`
+}
+
+type step struct {
+	GroupID  string `json:"groupId"`
+	MemberID string `json:"memberId"`
+}
+
+type addressSource struct {
+	Prefix         string   `json:"prefix"`
+	Direct         bool     `json:"direct"`
+	DirectPrefixes []string `json:"directPrefixes"`
+	GroupPaths     [][]step `json:"groupPaths"`
+}
+
+type ruleSource struct {
+	RuleID       string          `json:"ruleId"`
+	Order        int64           `json:"order"`
+	Sources      []addressSource `json:"sources"`
+	Destinations []addressSource `json:"destinations"`
+}
+
+type result struct {
+	Mode          string       `json:"mode"`
+	Installable   bool         `json:"installable"`
+	Notice        string       `json:"notice"`
+	TenantID      string       `json:"tenantId"`
+	SchemaVersion string       `json:"schemaVersion"`
+	Snapshot      snapshot     `json:"snapshot"`
+	Rules         []ruleSource `json:"rules"`
+	Diagnostics   []diagnostic `json:"diagnostics"`
+}
+
+type snapshot struct {
+	Version string `json:"version"`
+	Digest  string `json:"sha256"`
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, out io.Writer) error {
+	if len(args) == 0 || args[0] != "analyze" {
+		return errors.New("usage: switchyard analyze --tenant TENANT --version VERSION --file PATH")
+	}
+	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	tenant := flags.String("tenant", "", "")
+	version := flags.String("version", "", "")
+	path := flags.String("file", "", "")
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || !validArgument(*tenant) || !validArgument(*version) || strings.TrimSpace(*path) == "" {
+		return errors.New("usage: switchyard analyze --tenant TENANT --version VERSION --file PATH")
+	}
+	file, err := openIntentFile(*path)
+	if err != nil {
+		return errors.New("cannot open intent file")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return errors.New("intent file must be a regular file")
+	}
+	if info.Size() > compiler.MaxIntentSnapshotBytes {
+		return errors.New("intent file exceeds size limit")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, compiler.MaxIntentSnapshotBytes+1))
+	if err != nil {
+		return errors.New("cannot read intent file")
+	}
+	if len(data) > compiler.MaxIntentSnapshotBytes {
+		return errors.New("intent file exceeds size limit")
+	}
+	digest := sha256.Sum256(data)
+	analysis, err := compiler.AnalyzeIntentSnapshot(*tenant, domain.Snapshot{
+		Kind: domain.SnapshotIntent, Version: *version, Digest: hex.EncodeToString(digest[:]), Content: data,
+	})
+	if err != nil {
+		// Do not echo untrusted input or paths, which may contain secrets.
+		return errors.New("invalid intent snapshot or tenant mismatch")
+	}
+	output := result{
+		Mode: "offline-intent-analysis", Installable: false,
+		Notice:   "Local analysis only; diagnostics are incomplete and do not establish path safety, authorization, or installation readiness.",
+		TenantID: analysis.Resolved.TenantID, SchemaVersion: analysis.SchemaVersion,
+		Snapshot: snapshot{Version: analysis.Input.Version, Digest: analysis.Input.Digest},
+		Rules:    make([]ruleSource, 0, len(analysis.Resolved.AddressSources)), Diagnostics: make([]diagnostic, 0, len(analysis.Diagnostics)),
+	}
+	for _, rule := range analysis.Resolved.AddressSources {
+		output.Rules = append(output.Rules, ruleSource{RuleID: rule.RuleID, Order: rule.Order, Sources: addressSources(rule.Sources), Destinations: addressSources(rule.Destinations)})
+	}
+	for _, item := range analysis.Diagnostics {
+		d := diagnostic{Code: item.Code, RuleID: item.RuleID, RelatedRuleID: item.RelatedRuleID, Fields: item.Fields}
+		for _, pos := range item.Locations {
+			d.Locations = append(d.Locations, location{Field: pos.Field, Index: pos.Index})
+		}
+		output.Diagnostics = append(output.Diagnostics, d)
+	}
+	if err := json.NewEncoder(out).Encode(output); err != nil {
+		return errors.New("cannot write analysis output")
+	}
+	return nil
+}
+
+func validArgument(s string) bool {
+	return len(s) > 0 && len(s) <= 1024 && utf8.ValidString(s) && strings.TrimSpace(s) != ""
+}
+
+func addressSources(input []domain.PolicyAddressSource) []addressSource {
+	output := make([]addressSource, 0, len(input))
+	for _, origin := range input {
+		item := addressSource{Prefix: origin.Prefix.String(), Direct: origin.Direct, DirectPrefixes: make([]string, 0, len(origin.DirectPrefixes)), GroupPaths: make([][]step, 0, len(origin.GroupSources))}
+		for _, prefix := range origin.DirectPrefixes {
+			item.DirectPrefixes = append(item.DirectPrefixes, prefix.String())
+		}
+		for _, source := range origin.GroupSources {
+			path := make([]step, 0, len(source.Path))
+			for _, s := range source.Path {
+				path = append(path, step{GroupID: s.GroupID, MemberID: s.MemberID})
+			}
+			item.GroupPaths = append(item.GroupPaths, path)
+		}
+		output = append(output, item)
+	}
+	return output
+}

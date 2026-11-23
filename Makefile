@@ -16,7 +16,7 @@ mcp-smoke:
 	node tools/check-mcp.mjs
 
 go-check:
-	@test -z "$$(gofmt -l internal api)" || (gofmt -l internal api; exit 1)
+	@test -z "$$(gofmt -l cmd internal api)" || (gofmt -l cmd internal api; exit 1)
 	go vet ./...
 	go test ./...
 
