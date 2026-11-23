@@ -32,6 +32,7 @@ func (s *unknownFixtureStore) CommitIntent(ctx context.Context, r controller.Ato
 func isolatedEtcdRelease(t *testing.T, auth *Authenticator, actor, cookie string) func() {
 	t.Helper()
 	runFenceRaceTests(t, actor)
+	runIsolatedWorkRead(t, auth, actor, cookie)
 	evaluator, snapshotPolicy := isolatedPolicy(t, actor)
 	f, err := etcd.NewIsolated524(snapshotPolicy)
 	if err != nil {

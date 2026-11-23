@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// WorkService reads an authorized intent commit record. It does not report
+// node execution, installation status, or successful network operation.
+service WorkService {
+  // Actor identity is authenticated by the server, not supplied in the
+  // request. Tenant and resource are authorized before any work is returned.
+  rpc GetCommitWork(GetCommitWorkRequest) returns (GetCommitWorkResponse) {
+    option (google.api.http) = { get: "/v1/commit-work" };
+  }
+}
+
+message GetCommitWorkRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // The server-issued ID is "work-" followed by 64 lowercase hexadecimal digits.
+  string work_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// A successful response means only that a scoped commit record was found.
+message GetCommitWorkResponse {
+  string tenant_id = 1;
+  string resource_id = 2;
+  string work_id = 3;
+  uint64 revision = 4;
+}

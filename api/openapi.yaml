@@ -6,6 +6,44 @@ info:
     title: ""
     version: 0.0.1
 paths:
+    /v1/commit-work:
+        get:
+            tags:
+                - WorkService
+            description: |-
+                Actor identity is authenticated by the server, not supplied in the
+                 request. Tenant and resource are authorized before any work is returned.
+            operationId: WorkService_GetCommitWork
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                  required: true
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                  required: true
+                - name: workId
+                  in: query
+                  description: The server-issued ID is "work-" followed by 64 lowercase hexadecimal digits.
+                  schema:
+                    type: string
+                    minLength: 1
+                    pattern: ^work-[0-9a-f]{64}$
+                  required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetCommitWorkResponse'
     /v1/ingress-subject:
         get:
             tags:
@@ -63,6 +101,18 @@ paths:
                                 $ref: '#/components/schemas/switchyard.v1.SubmitIntentResponse'
 components:
     schemas:
+        switchyard.v1.GetCommitWorkResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                workId:
+                    type: string
+                revision:
+                    type: string
+            description: A successful response means only that a scoped commit record was found.
         switchyard.v1.GetIngressSubjectResponse:
             type: object
             properties:
@@ -141,3 +191,7 @@ tags:
          itself implement authentication, authorization, persistence or discovery.
     - name: ReleaseService
       description: ReleaseService submits intent only; it does not install or validate paths.
+    - name: WorkService
+      description: |-
+        WorkService reads an authorized intent commit record. It does not report
+         node execution, installation status, or successful network operation.

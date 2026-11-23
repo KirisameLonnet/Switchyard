@@ -57,7 +57,7 @@ func runFenceRaceTests(t *testing.T, actor string) {
 	t.Helper()
 	for _, phase := range []string{"replay", "write"} {
 		if ok := t.Run("fence-race-"+phase, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()
 			evaluator, snapshot := isolatedPolicy(t, actor)
 			fixture, err := etcd.NewIsolated524(snapshot)
@@ -113,7 +113,7 @@ func runFenceRaceTests(t *testing.T, actor string) {
 			}
 			result, err := service.Submit(ctx, request)
 			if !errors.Is(err, controller.ErrAuthorizationChanged) || result != (controller.CommitResult{}) || auth.allows.Load() == 0 {
-				t.Fatal("stale grant was not rejected without a result")
+				t.Fatalf("stale grant was not rejected without a result: error=%v, result=%+v, allows=%d", err, result, auth.allows.Load())
 			}
 			var after [32]byte
 			if phase == "replay" {

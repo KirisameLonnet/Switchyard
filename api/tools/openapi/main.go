@@ -35,37 +35,14 @@ func main() {
 	if len(doc.Content) != 1 {
 		fail(fmt.Errorf("invalid generated OpenAPI document"))
 	}
-	params := field(field(field(field(doc.Content[0], "paths"), "/v1/ingress-subject"), "get"), "parameters")
-	if params == nil || params.Kind != yaml.SequenceNode {
-		fail(fmt.Errorf("inventory query parameters not found"))
+	if err := requiredQueryParameters(doc.Content[0], "/v1/ingress-subject", []string{"tenantId", "subjectId"}); err != nil {
+		fail(err)
 	}
-	seen := make(map[string]bool)
-	for _, param := range params.Content {
-		name := field(param, "name")
-		if name == nil || (name.Value != "tenantId" && name.Value != "subjectId") || seen[name.Value] {
-			fail(fmt.Errorf("unexpected or duplicate inventory query parameter"))
-		}
-		seen[name.Value] = true
-		schema := field(param, "schema")
-		fieldType := field(schema, "type")
-		if fieldType == nil || fieldType.Value != "string" {
-			fail(fmt.Errorf("inventory query ID must be a string"))
-		}
-		minLength := field(schema, "minLength")
-		if minLength == nil {
-			schema.Content = append(schema.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "minLength"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "1"})
-		} else if minLength.Tag != "!!int" || minLength.Value != "1" {
-			fail(fmt.Errorf("inventory query ID has incompatible minimum length"))
-		}
-		required := field(param, "required")
-		if required == nil {
-			param.Content = append(param.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "required"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
-		} else if required.Tag != "!!bool" || required.Value != "true" {
-			fail(fmt.Errorf("inventory query parameter has incompatible required setting"))
-		}
+	if err := requiredQueryParameters(doc.Content[0], "/v1/commit-work", []string{"tenantId", "resourceId", "workId"}); err != nil {
+		fail(err)
 	}
-	if len(seen) != 2 {
-		fail(fmt.Errorf("inventory query must have both IDs"))
+	if err := augmentWorkQuery(doc.Content[0]); err != nil {
+		fail(err)
 	}
 	if err := augmentRelease(field(field(field(doc.Content[0], "components"), "schemas"), "switchyard.v1.SubmitIntentRequest")); err != nil {
 		fail(err)
@@ -82,6 +59,87 @@ func main() {
 	if err := os.WriteFile(os.Args[1], output.Bytes(), 0o600); err != nil {
 		fail(err)
 	}
+}
+
+// maxLength counts Unicode characters in OpenAPI, while the handler enforces
+// a stricter limit of 1024 UTF-8 bytes. Both constraints apply to a request.
+func augmentWorkQuery(root *yaml.Node) error {
+	params := field(field(field(field(root, "paths"), "/v1/commit-work"), "get"), "parameters")
+	if params == nil || params.Kind != yaml.SequenceNode {
+		return fmt.Errorf("work query parameters not found")
+	}
+	seen := map[string]bool{}
+	for _, param := range params.Content {
+		name := field(param, "name")
+		if name == nil || seen[name.Value] {
+			return fmt.Errorf("duplicate or missing work query parameter")
+		}
+		seen[name.Value] = true
+		schema := field(param, "schema")
+		if schema == nil || schema.Kind != yaml.MappingNode || field(schema, "type") == nil || field(schema, "type").Value != "string" {
+			return fmt.Errorf("invalid work query schema")
+		}
+		var key, value, tag string
+		switch name.Value {
+		case "tenantId", "resourceId":
+			key, value, tag = "maxLength", "1024", "!!int"
+		case "workId":
+			key, value, tag = "pattern", "^work-[0-9a-f]{64}$", "!!str"
+		default:
+			return fmt.Errorf("unexpected work query parameter")
+		}
+		if existing := field(schema, key); existing != nil {
+			if existing.Tag != tag || existing.Value != value {
+				return fmt.Errorf("incompatible work query constraint")
+			}
+		} else {
+			schema.Content = append(schema.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: value})
+		}
+	}
+	if len(seen) != 3 || !seen["tenantId"] || !seen["resourceId"] || !seen["workId"] {
+		return fmt.Errorf("missing work query parameter")
+	}
+	return nil
+}
+
+func requiredQueryParameters(root *yaml.Node, path string, names []string) error {
+	params := field(field(field(field(root, "paths"), path), "get"), "parameters")
+	if params == nil || params.Kind != yaml.SequenceNode {
+		return fmt.Errorf("query parameters not found for %s", path)
+	}
+	allowed := make(map[string]bool, len(names))
+	for _, name := range names {
+		allowed[name] = true
+	}
+	seen := make(map[string]bool)
+	for _, param := range params.Content {
+		name := field(param, "name")
+		if name == nil || !allowed[name.Value] || seen[name.Value] {
+			return fmt.Errorf("unexpected or duplicate query parameter for %s", path)
+		}
+		seen[name.Value] = true
+		schema := field(param, "schema")
+		fieldType := field(schema, "type")
+		if fieldType == nil || fieldType.Value != "string" {
+			return fmt.Errorf("query ID must be a string for %s", path)
+		}
+		minLength := field(schema, "minLength")
+		if minLength == nil {
+			schema.Content = append(schema.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "minLength"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "1"})
+		} else if minLength.Tag != "!!int" || minLength.Value != "1" {
+			return fmt.Errorf("query ID has incompatible minimum length for %s", path)
+		}
+		required := field(param, "required")
+		if required == nil {
+			param.Content = append(param.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "required"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+		} else if required.Tag != "!!bool" || required.Value != "true" {
+			return fmt.Errorf("query parameter has incompatible required setting for %s", path)
+		}
+	}
+	if len(seen) != len(names) {
+		return fmt.Errorf("missing required query IDs for %s", path)
+	}
+	return nil
 }
 
 // The generator does not express the precondition oneof. These constraints
@@ -139,8 +197,27 @@ func validateDescriptor(path string) error {
 		return err
 	}
 	seen := map[string]bool{}
+	workSeen := map[string]bool{}
 	releaseSeen := false
 	for _, file := range set.File {
+		if file.GetName() == "switchyard/v1/work.proto" {
+			for _, message := range file.MessageType {
+				if message.GetName() != "GetCommitWorkRequest" {
+					continue
+				}
+				for _, f := range message.Field {
+					name := f.GetName()
+					if (name != "tenant_id" && name != "resource_id" && name != "work_id") || workSeen[name] || f.GetType() != descriptorpb.FieldDescriptorProto_TYPE_STRING {
+						return fmt.Errorf("unexpected work request field")
+					}
+					behaviors, ok := proto.GetExtension(f.GetOptions(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
+					if !ok || len(behaviors) != 1 || behaviors[0] != annotations.FieldBehavior_REQUIRED {
+						return fmt.Errorf("work request field must have REQUIRED behavior")
+					}
+					workSeen[name] = true
+				}
+			}
+		}
 		if file.GetName() == "switchyard/v1/release.proto" {
 			for _, message := range file.MessageType {
 				if message.GetName() != "SubmitIntentRequest" {
@@ -183,7 +260,7 @@ func validateDescriptor(path string) error {
 			}
 		}
 	}
-	if len(seen) != 2 || !releaseSeen {
+	if len(seen) != 2 || len(workSeen) != 3 || !releaseSeen {
 		return fmt.Errorf("missing required request fields")
 	}
 	return nil

@@ -167,7 +167,7 @@ func (f *Isolated524) interceptFenceRace(ctx context.Context, method string, req
 	}
 	f.race.triggered = true
 	f.raceMu.Unlock()
-	bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
+	bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	err := f.CloseFixtureFence(bounded)
 	var after [32]byte

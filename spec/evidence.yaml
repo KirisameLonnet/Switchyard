@@ -1,5 +1,24 @@
 apiVersion: icsm/v1
 evidence:
+  - id: icsm-568
+    title: 提交工作记录的隔离授权查询测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-108
+      - icsm-109
+      - icsm-393
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23，一次性隔离网络容器及网络命名空间；Ory Kratos OSS 26.2.0、PostgreSQL 17.7 和 etcd 3.6.17，使用私有临时数据和 socket。
+    method: 对真实本地会话及隔离 etcd 中提交的工作调用 HTTP 查询，检查记录范围、跨租户及跨资源拒绝、未知工作和已关闭栅栏失败关闭；另以隔离 etcd 测试版本与审计关联、损坏、资源不符及读取期间工作或栅栏变化。
+    limitations:
+      - 查询权限和恢复 epoch 为测试夹具；缺乏资源范围可信索引时，缺失、损坏或跨资源记录均为未知，不能可靠报告不存在。
+      - 不证明生产认证、撤销、恢复、防回退、节点安装状态或真实网络行为；GNS3 与 QEMU 完整部署验证仍待项目开发完成。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
   - id: icsm-552
     title: Linux RPDB 规则字节离线解码测试
     kind: test

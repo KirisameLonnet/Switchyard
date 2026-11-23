@@ -1,0 +1,131 @@
+// Package work exposes the authorized lookup of a recorded intent commit.
+// It does not provide production authentication, an authority, or installation.
+package work
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	kerrors "github.com/go-kratos/kratos/v2/errors"
+	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/controller"
+	"switchyard/internal/service/inventory"
+)
+
+// Query must authorize the authenticated actor before exposing existence and
+// protect the read with the same active authorization fence. An error must
+// carry a zero record; unknown or contradictory outcomes fail closed.
+type Query interface {
+	Get(context.Context, controller.WorkQueryRequest) (controller.WorkRecord, error)
+}
+
+type Service struct {
+	auth  inventory.Authenticator
+	query Query
+}
+
+// New only assembles supplied boundaries. It does not configure a listener,
+// authentication, authorization, storage, or a recovery-safe epoch.
+func New(auth inventory.Authenticator, query Query) (*Service, error) {
+	if nilValue(auth) || nilValue(query) {
+		return nil, fmt.Errorf("authenticator and work query are required")
+	}
+	return &Service{auth: auth, query: query}, nil
+}
+
+func (s *Service) get(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.GetCommitWorkResponse, error) {
+	if ctx == nil || in == nil || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) || !validWorkID(in.WorkId) {
+		return nil, invalid()
+	}
+	if s == nil || nilValue(s.auth) || nilValue(s.query) {
+		return nil, unavailable()
+	}
+	if ctx.Err() != nil {
+		return nil, unavailable()
+	}
+	principal, err := s.auth.Authenticate(ctx)
+	if ctx.Err() != nil || (err != nil && principal != (inventory.Principal{})) {
+		return nil, unavailable()
+	}
+	if onlyCause(err, inventory.ErrUnauthenticated) || (err == nil && strings.TrimSpace(principal.ID) == "") {
+		return nil, kerrors.Unauthorized("UNAUTHENTICATED", "Authentication is required")
+	}
+	if err != nil || !validID(principal.ID) {
+		return nil, unavailable()
+	}
+	row, err := s.query.Get(ctx, controller.WorkQueryRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID, WorkID: in.WorkId})
+	if ctx.Err() != nil || (err != nil && row != (controller.WorkRecord{})) {
+		return nil, unavailable()
+	}
+	if onlyCause(err, controller.ErrForbidden) {
+		return nil, kerrors.Forbidden("PERMISSION_DENIED", "Access is denied")
+	}
+	if onlyCause(err, controller.ErrWorkNotFound) {
+		return nil, kerrors.NotFound("WORK_NOT_FOUND", "Work was not found")
+	}
+	if err != nil || row.TenantID != in.TenantId || row.ResourceID != in.ResourceId || row.WorkID != in.WorkId || row.Revision == 0 {
+		return nil, unavailable()
+	}
+	return &v1.GetCommitWorkResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID, Revision: row.Revision}, nil
+}
+
+func invalid() error { return kerrors.BadRequest("INVALID_REQUEST", "A valid work query is required") }
+func unavailable() error {
+	return kerrors.ServiceUnavailable("WORK_UNAVAILABLE", "Work query is unavailable")
+}
+
+func validID(value string) bool {
+	return value != "" && len(value) <= controller.MaxCommitIDBytes && utf8.ValidString(value) && strings.TrimSpace(value) == value && !strings.ContainsFunc(value, unicode.IsControl)
+}
+
+func validWorkID(value string) bool {
+	if len(value) != 69 || !strings.HasPrefix(value, "work-") {
+		return false
+	}
+	for _, b := range value[5:] {
+		if !(b >= '0' && b <= '9') && !(b >= 'a' && b <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func nilValue(value any) bool {
+	if value == nil {
+		return true
+	}
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+// A joined error with multiple causes is not a definitive denial or absence.
+func onlyCause(err, target error) bool {
+	for depth := 0; err != nil && depth < 32; depth++ {
+		if err == target {
+			return true
+		}
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			causes := joined.Unwrap()
+			if len(causes) != 1 {
+				return false
+			}
+			err = causes[0]
+			continue
+		}
+		if wrapped, ok := err.(interface{ Unwrap() error }); ok {
+			err = wrapped.Unwrap()
+			continue
+		}
+		return false
+	}
+	return false
+}
