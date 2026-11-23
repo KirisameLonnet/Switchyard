@@ -2850,7 +2850,7 @@ tasks:
     readiness: ready
   - id: icsm-362
     title: Accept icsm-262 as an evaluable quality scenario
-    status: ready
+    status: submitted
     source:
       - icsm-262
     question: Accept icsm-262 as an evaluable quality scenario
@@ -2866,7 +2866,7 @@ tasks:
       kind: quality-scenario
     resultSubject: icsm-262
     originKey: qaw:icsm-262:accept
-    lifecycle: active
+    lifecycle: submitted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -2874,8 +2874,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T02:51:23.756Z
-      until: 2026-11-23T14:51:23.756Z
-      epoch: 1
+      until: 2026-11-23T14:51:25.420Z
+      epoch: 2
   - id: icsm-363
     title: Identify tactics, patterns or reference architectures for scenario icsm-259
     status: ready
