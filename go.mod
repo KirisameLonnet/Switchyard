@@ -7,6 +7,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-kratos/kratos/v2 v2.9.2
 	github.com/jackc/pgx/v5 v5.7.6
+	github.com/looplab/fsm v1.0.4
 	github.com/open-policy-agent/opa v1.22.4
 	github.com/ory/kratos-client-go/v26 v26.2.0
 	go.etcd.io/etcd/api/v3 v3.6.17

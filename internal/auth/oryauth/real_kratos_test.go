@@ -1,12 +1,11 @@
-// Package orykratos tests only a disposable self-hosted Go identity service.
-// It does not configure or enable any production Switchyard authentication.
-package orykratos
+package oryauth
 
 import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"switchyard/internal/service/inventory"
 )
 
 const publicURL = "https://127.0.0.1:4433"
@@ -218,6 +219,26 @@ func TestIsolatedLocalAccount(t *testing.T) {
 	if !ready {
 		t.Fatal("isolated Kratos did not become ready")
 	}
+	identities := do(t, client, http.MethodGet, adminURL+"/admin/identities", nil, "")
+	var initial []json.RawMessage
+	if identities.status != http.StatusOK || json.Unmarshal(identities.body, &initial) != nil || len(initial) != 0 {
+		t.Fatal("isolated identity store is not initially empty")
+	}
+	for _, path := range []string{"/self-service/registration/api", "/self-service/registration/browser"} {
+		r := do(t, client, http.MethodGet, publicURL+path, nil, "")
+		var failure struct {
+			Error struct {
+				ID string `json:"id"`
+			} `json:"error"`
+		}
+		if r.status != http.StatusBadRequest || json.Unmarshal(r.body, &failure) != nil || failure.Error.ID != "self_service_flow_disabled" {
+			t.Fatalf("registration %s was not explicitly disabled", path)
+		}
+	}
+	identities = do(t, client, http.MethodGet, adminURL+"/admin/identities", nil, "")
+	if identities.status != http.StatusOK || json.Unmarshal(identities.body, &initial) != nil || len(initial) != 0 {
+		t.Fatal("registration attempts changed the identity store")
+	}
 	payload, e := json.Marshal(map[string]any{"schema_id": "default", "traits": map[string]any{"username": testUser}, "credentials": map[string]any{"password": map[string]any{"config": map[string]any{"password": password}}}})
 	if e != nil {
 		t.Fatal("cannot encode test identity")
@@ -283,6 +304,22 @@ func TestIsolatedLocalAccount(t *testing.T) {
 	if json.Unmarshal(r.body, &session) != nil || !session.Active || session.Identity.ID != created.ID {
 		t.Fatal("wrong local session identity")
 	}
+	// Connect the unchanged production authentication logic through its
+	// package-private loopback-only test constructor and the real Ory SDK.
+	auth, err := newLoopback(publicURL, "ory_kratos_session", "isolated-local-test", roots)
+	if err != nil {
+		t.Fatal("cannot construct isolated authenticator")
+	}
+	t.Cleanup(auth.client.GetConfig().HTTPClient.CloseIdleConnections)
+	cookieHeader := originalSession.Name + "=" + originalSession.Value
+	got := callAuth(t, auth, []string{cookieHeader}, nil)
+	if got.err != nil || got.p.ID != principal("isolated-local-test", created.ID) {
+		t.Fatal("authenticator did not return the created identity")
+	}
+	got = callAuth(t, auth, []string{cookieHeader + "; " + cookieHeader}, nil)
+	if !errors.Is(got.err, inventory.ErrUnauthenticated) || got.p != (inventory.Principal{}) {
+		t.Fatal("duplicate session cookie accepted")
+	}
 	logout := do(t, client, http.MethodGet, publicURL+"/self-service/logout/browser", nil, "")
 	if logout.status != http.StatusOK {
 		t.Fatalf("logout initiation status %d", logout.status)
@@ -316,5 +353,11 @@ func TestIsolatedLocalAccount(t *testing.T) {
 	r = do(t, replayClient, http.MethodGet, publicURL+"/sessions/whoami", nil, "")
 	if r.status != http.StatusUnauthorized {
 		t.Fatal("server accepted the pre-logout cookie")
+	}
+	got = callAuth(t, auth, []string{cookieHeader}, nil)
+	// A remote 401 is intentionally classified as unavailable: the adapter
+	// does not claim to distinguish revocation from backend failure.
+	if !errors.Is(got.err, ErrUnavailable) || got.p != (inventory.Principal{}) {
+		t.Fatal("authenticator accepted the revoked session")
 	}
 }

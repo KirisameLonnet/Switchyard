@@ -345,53 +345,23 @@ options:
     cost: 必须实现凭据生命周期、安全初始化、节流、会话撤销、恢复防回退和独立安全验证。
     related:
       - icsm-160
-  - id: icsm-472
-    title: 自托管 Keycloak 本地账户与 OIDC
-    status: rejected
-    description: 曾评估随产品部署的本地身份服务；因其依赖 Java，按用户明确要求不采用。
-    kind: cots
-    catalog: https://www.keycloak.org/server/containers
-    expected: 复用成熟身份服务的账号、凭据、登录和会话管理。
-    cost: 引入额外 Java 进程，需要受控配置、升级、离线分发及与本系统授权栅栏和会话撤销的集成验证。
-    related:
-      - icsm-459
-  - id: icsm-473
-    title: 自托管 Ory Kratos 本地账户
+  - id: icsm-495
+    title: looplab/fsm Go 状态机
     status: selected
-    description: 选用 Go 实现的 Ory Kratos，随产品运行本地身份与会话服务并使用 PostgreSQL，默认不依赖外部在线身份服务；其本身不提供 OIDC Provider，浏览器界面需单独集成。
+    description: 使用无回调的本地状态机枚举合法阶段转换；每次仅在内存中计算候选状态，输入绑定校验及持久化仍由业务边界负责。
     kind: cots
-    catalog: https://github.com/ory/kratos
-    expected: 复用本地账号、身份验证和会话生命周期。
-    cost: 需额外进程、浏览器界面和产品授权栅栏适配；离线分发、初始化与恢复需验证。
+    catalog: https://github.com/looplab/fsm/releases/tag/v1.0.4
+    expected: 集中表达可复核的阶段和允许事件，禁止未知状态及非法跳步。
+    cost: 新增 Go 依赖；不会提供真实回执认证、节点 fencing 或跨进程原子持久化。
     related:
-      - icsm-459
-  - id: icsm-475
-    title: go-oidc 后端登出令牌验证
+      - icsm-494
+  - id: icsm-499
+    title: Ory Elements React 表单组件
     status: selected
-    description: 复用既有 coreos/go-oidc 的登出令牌签名验证并补充严格协议边界；不视为已执行会话撤销。
+    description: 评估 Ory 官方 React 登录组件，按现有 React/TypeScript 与 Umi 方向本地打包，以实际隔离浏览器流验证版本兼容和无外网。
     kind: cots
-    catalog: https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc#IDTokenVerifier.VerifyLogout
-    expected: 验证可信 issuer 与客户端绑定的后端登出令牌。
-    cost: 需要约束事件、时间和重放范围，并另行实现持久撤销和恢复栅栏。
+    catalog: https://github.com/ory/elements
+    expected: 复用成熟的身份表单渲染和浏览器流程组件。
+    cost: 具体版本需与 Ory Kratos v26.2.0 实测兼容；需排除默认外链、遥测、CDN 与未授权注册。
     related:
-      - icsm-474
-  - id: icsm-477
-    title: go-jose 有界静态 JWK 导入
-    status: selected
-    description: 使用已修复的 go-jose 模块解析受信静态 JWK，事先约束私钥、密钥尺寸和结构，再复用现有 go-oidc 验证器。
-    kind: cots
-    catalog: https://pkg.go.dev/github.com/go-jose/go-jose/v4#JSONWebKey
-    expected: 可用受信身份服务导出的公钥构造静态验证器并支持显式轮换。
-    cost: 要求调用者负责快照来源认证，不能自动发现、刷新或证明撤销。
-    related:
-      - icsm-476
-  - id: icsm-479
-    title: Ory Kratos 官方 Go 客户端
-    status: selected
-    description: 复用自托管 Ory Kratos 的官方 Go SDK 调用 ToSession，不连接 Ory 的在线服务。
-    kind: cots
-    catalog: https://pkg.go.dev/github.com/ory/kratos-client-go/v26@v26.2.0
-    expected: 受限只读获取本地会话身份并交由现有授权链。
-    cost: 必须安全处理 Cookie、TLS、请求超时、响应歧义及权限撤销竞态；需真实隔离服务验证。
-    related:
-      - icsm-478
+      - icsm-498

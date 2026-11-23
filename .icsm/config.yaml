@@ -38,6 +38,8 @@ spec:
     - module: shared-records
       path: spec/options.yaml
     - module: shared-records
+      path: spec/identity-options.yaml
+    - module: shared-records
       path: spec/risks.yaml
     - module: shared-records
       path: spec/briefs.yaml

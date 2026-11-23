@@ -4511,7 +4511,7 @@ tasks:
       - icsm-489
   - id: icsm-492
     title: Reflect on evidence icsm-480 returned inconclusive
-    status: ready
+    status: withdrawn
     source:
       - icsm-480
     priority: high
@@ -4537,3 +4537,151 @@ tasks:
         - reflection:icsm-480:record
     resultSubject: icsm-480
     originKey: reflection:icsm-480:record
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-493
+    title: 在隔离 Ory 服务上验证 Switchyard 会话适配器
+    status: done
+    intent: verify
+    description: 无外网临时环境中用真实 Ory 创建和撤销会话，验证 Switchyard 官方 SDK 适配器的身份映射、重复 Cookie 拒绝和登出后失败关闭；不开放生产构造，不代替授权栅栏或恢复测试。
+    source:
+      - icsm-445
+      - icsm-446
+      - icsm-478
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-ory-e2e@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T06:23:59.189Z
+      until: 2026-11-23T18:32:58.712Z
+      epoch: 2
+  - id: icsm-494
+    title: 计算单节点安装状态转换建议
+    status: done
+    intent: build
+    description: 复用成熟 Go 状态机模块，只计算已绑定操作身份、计划和 fence 的候选阶段；未知与冲突保持关闭，不执行或持久化、不声称证据可信及真实故障恢复。
+    source:
+      - icsm-89
+      - icsm-84
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-fsm@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T06:26:14.555Z
+      until: 2026-11-23T18:31:36.936Z
+      epoch: 2
+  - id: icsm-496
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-497
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-498
+    title: 接入本地身份登录界面的官方表单组件
+    status: ready
+    intent: build
+    description: 评估并接入本地构建的 Ory 官方界面组件及浏览器登录流，关闭外部 CDN、开放注册和默认远程跳转；仅在隔离环境试运行，生产认证与授权栅栏完成前不启用。
+    source:
+      - icsm-445
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-ui@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T06:34:32.214Z
+      until: 2026-11-23T18:34:32.214Z
+      epoch: 1
+  - id: icsm-500
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~4

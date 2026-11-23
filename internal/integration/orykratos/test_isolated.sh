@@ -19,7 +19,7 @@ TEST_PASSWORD=$(random)
 COOKIE_SECRET=$(random); CIPHER_SECRET=$(random | cut -c1-32); PAGINATION_SECRET=$(random)
 marker=$(random)
 cd "$root"
-CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/test" ./internal/integration/orykratos
+CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/test" ./internal/auth/oryauth
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' >/dev/null 2>&1
 printf %s "$TEST_PASSWORD" > "$work/password"
 cat > "$work/identity.json" <<'SCHEMA'
@@ -46,6 +46,8 @@ selfservice:
   methods:
     password:
       enabled: true
+      config:
+        haveibeenpwned_enabled: false
     oidc:
       enabled: false
     link:
@@ -73,6 +75,16 @@ log:
   level: error
   format: text
   leak_sensitive_values: false
+hashers:
+  algorithm: argon2
+  argon2:
+    memory: 32MB
+    iterations: 2
+    parallelism: 1
+    salt_length: 16
+    key_length: 32
+ciphers:
+  algorithm: xchacha20-poly1305
 secrets:
   cookie:
     - $COOKIE_SECRET
@@ -90,7 +102,7 @@ chmod 0600 "$work/kratos.yaml" "$work/key.pem" "$work/password"
 chmod 0644 "$work/identity.json" "$work/cert.pem"
 pg=$(docker run -d --pull=never --network none --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=128m -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=localtest -e POSTGRES_DB=localtest "$pgimage" -c listen_addresses=127.0.0.1)
 case "$pg" in *[!0-9a-f]*|'') pg=''; echo 'invalid PostgreSQL container id' >&2; exit 1;; esac
-state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{len .Mounts}}|{{len .HostConfig.Binds}}|{{len .HostConfig.Mounts}}|{{len .HostConfig.PortBindings}}|{{index .HostConfig.Tmpfs "/var/lib/postgresql/data"}}' "$pg")
+state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{index .HostConfig.Tmpfs "/var/lib/postgresql/data"}}' "$pg")
 if [ "$state" != 'none|0|0|0|0|rw,nosuid,nodev,size=128m' ]; then echo 'PostgreSQL isolation check failed' >&2; exit 1; fi
 ready=0
 for i in $(seq 1 100); do
@@ -101,15 +113,15 @@ if [ "$ready" -ne 1 ]; then echo 'isolated PostgreSQL not ready' >&2; exit 1; fi
 # Migrations only touch the dedicated disposable database in this namespace.
 migration=$(docker create --pull=never --network "container:$pg" --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" migrate sql -e --yes -c /tmp/kratos.yaml)
 case "$migration" in *[!0-9a-f]*|'') migration=''; echo 'invalid migration container id' >&2; exit 1;; esac
-state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{len .Mounts}}|{{len .HostConfig.Binds}}|{{len .HostConfig.Mounts}}|{{len .HostConfig.PortBindings}}' "$migration")
+state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}' "$migration")
 if [ "$state" != "container:$pg|0|0|0|0" ]; then echo 'migration isolation check failed' >&2; exit 1; fi
 tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos.yaml identity.json cert.pem key.pem | docker cp - "$migration:/tmp"
 docker start -a "$migration" >/dev/null 2>&1 || { echo 'isolated Kratos migration failed' >&2; exit 1; }
 docker rm -fv "$migration" >/dev/null; migration=''
-ory=$(docker create --pull=never --network "container:$pg" --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve -c /tmp/kratos.yaml)
+ory=$(docker create --pull=never --network "container:$pg" --memory=512m --cpus=2 --pids-limit=128 --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve --sqa-opt-out -c /tmp/kratos.yaml)
 case "$ory" in *[!0-9a-f]*|'') ory=''; echo 'invalid Kratos container id' >&2; exit 1;; esac
-state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{len .Mounts}}|{{len .HostConfig.Binds}}|{{len .HostConfig.Mounts}}|{{len .HostConfig.PortBindings}}' "$ory")
-if [ "$state" != "container:$pg|0|0|0|0" ]; then printf 'Kratos isolation check failed: %s\n' "$state" >&2; exit 1; fi
+state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.PidsLimit}}' "$ory")
+if [ "$state" != "container:$pg|0|0|0|0|536870912|2000000000|128" ]; then printf 'Kratos isolation check failed: %s\n' "$state" >&2; exit 1; fi
 tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos.yaml identity.json cert.pem key.pem | docker cp - "$ory:/tmp"
 docker start "$ory" >/dev/null
 mkdir "$work/pg"
@@ -131,3 +143,7 @@ docker exec --user 1000 "$pg" sh -c '
 ' || { echo 'test file permission check failed' >&2; exit 1; }
 # All requests run inside the shared loopback-only namespace.
 docker exec --user 1000 -e SWITCHYARD_ORY_ISOLATED=1 -e SWITCHYARD_ORY_MARKER="$marker" "$pg" /switchyard-ory-test -test.run '^TestIsolatedLocalAccount$' -test.v -test.timeout 60s
+# Verify the selected hasher was actually used without returning any hash or
+# password to the shell or logs. The test database contains one identity only.
+hashcheck=$(docker exec --user postgres "$pg" psql -U localtest -d localtest -Atq -c 'SELECT count(*) = 1 FROM identity_credentials WHERE config::text LIKE $tag$%$argon2id$%$tag$' 2>/dev/null)
+if [ "$hashcheck" != t ]; then echo 'isolated Argon2 verification failed' >&2; exit 1; fi
