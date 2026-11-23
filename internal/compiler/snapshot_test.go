@@ -60,6 +60,33 @@ func TestSnapshotManifestCanonicalOrder(t *testing.T) {
 	}
 }
 
+func TestSnapshotManifestUnknownKindErrorIsOrderIndependent(t *testing.T) {
+	tests := []struct {
+		name    string
+		kinds   []domain.SnapshotKind
+		message string
+	}{
+		{"nonempty kinds", []domain.SnapshotKind{"zeta", "alpha", "omega"}, `unknown snapshot kind "alpha"`},
+		{"empty kind", []domain.SnapshotKind{"zeta", "", "alpha"}, `unknown snapshot kind ""`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			inputs := snapshotInputs()
+			for _, kind := range tt.kinds {
+				inputs = append(inputs, snapshot(kind, "v1", "unknown"))
+			}
+			rng := rand.New(rand.NewSource(1))
+			for i := 0; i < 100; i++ {
+				rng.Shuffle(len(inputs), func(i, j int) { inputs[i], inputs[j] = inputs[j], inputs[i] })
+				got, err := BuildSnapshotManifest("v1", inputs)
+				if err == nil || err.Error() != tt.message || !reflect.DeepEqual(got, domain.SnapshotManifest{}) {
+					t.Fatalf("got %#v, %v; want no manifest and %q", got, err, tt.message)
+				}
+			}
+		})
+	}
+}
+
 func TestSnapshotManifestRejectsInvalidInputs(t *testing.T) {
 	tests := []struct {
 		name    string

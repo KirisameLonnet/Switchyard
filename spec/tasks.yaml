@@ -3091,3 +3091,61 @@ tasks:
       since: 2026-11-23T03:05:12.378Z
       until: 2026-11-23T15:07:05.240Z
       epoch: 2
+  - id: icsm-381
+    title: 将地址对象组解析到租户策略
+    status: ready
+    priority: high
+    intent: build
+    description: 把规则引用的租户地址组及直接前缀解析为可供求值的策略，保留规则身份、顺序和每条来源；限制累计工作量并覆盖错误和不可变性。
+    source:
+      - icsm-69
+      - icsm-75
+      - icsm-81
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-binding@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:09:06.760Z
+      until: 2026-11-23T15:09:06.760Z
+      epoch: 1
+  - id: icsm-383
+    title: 限制快照种类校验的额外内存开销
+    status: done
+    priority: medium
+    intent: build
+    description: 在保持未知种类诊断与输入顺序无关的同时，不为每个未知种类分配和排序额外切片；补充回归测试。
+    source:
+      - icsm-76
+      - icsm-81
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-snapshotfix@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:10:17.613Z
+      until: 2026-11-23T15:11:15.366Z
+      epoch: 2
+  - id: icsm-385
+    title: 实现观察水位与启动代次的纯判定
+    status: ready
+    priority: high
+    intent: build
+    description: 在明确外部可信启动代次前提下判定完整观察是否新鲜、重复、冲突或需要重同步；禁止使用 boot 字符串、时钟或到达顺序推断重启先后，原子更新仍由外层事务负责。
+    source:
+      - icsm-65
+      - icsm-68
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-observation@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T03:11:00.115Z
+      until: 2026-11-23T15:11:00.115Z
+      epoch: 1

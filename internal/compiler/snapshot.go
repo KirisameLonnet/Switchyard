@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"sort"
 	"strings"
 
 	"switchyard/internal/domain"
@@ -26,19 +25,23 @@ func BuildSnapshotManifest(compilerVersion string, snapshots []domain.Snapshot) 
 	}
 	byKind := make(map[domain.SnapshotKind]domain.Snapshot, len(kinds))
 	counts := make(map[domain.SnapshotKind]int, len(kinds))
-	var unknown []string
+	var firstUnknown string
+	hasUnknown := false
 	for _, snapshot := range snapshots {
 		switch snapshot.Kind {
 		case domain.SnapshotIntent, domain.SnapshotInventory, domain.SnapshotCapabilities, domain.SnapshotSources:
 			counts[snapshot.Kind]++
 			byKind[snapshot.Kind] = snapshot
 		default:
-			unknown = append(unknown, string(snapshot.Kind))
+			kind := string(snapshot.Kind)
+			if !hasUnknown || kind < firstUnknown {
+				firstUnknown = kind
+				hasUnknown = true
+			}
 		}
 	}
-	if len(unknown) != 0 {
-		sort.Strings(unknown)
-		return domain.SnapshotManifest{}, fmt.Errorf("unknown snapshot kind %q", unknown[0])
+	if hasUnknown {
+		return domain.SnapshotManifest{}, fmt.Errorf("unknown snapshot kind %q", firstUnknown)
 	}
 
 	result := domain.SnapshotManifest{CompilerVersion: compilerVersion, Snapshots: make([]domain.SnapshotRef, 0, len(kinds))}

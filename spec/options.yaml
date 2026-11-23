@@ -65,3 +65,33 @@ options:
     cost: Go BSD-3-Clause 标准库；摘要本身不证明来源真实性。
     related:
       - icsm-379
+  - id: icsm-382
+    title: Go 标准库 net/netip 与现有地址组展开
+    status: selected
+    description: 采用 Go 标准库 net/netip 的地址前缀值类型，并复用已有地址组展开；规则关联、来源与累计工作量校验由项目实现。
+    kind: cots
+    catalog: https://pkg.go.dev/net/netip
+    expected: 复用地址解析和规范化能力，并保持规则级来源可追溯。
+    cost: Go BSD-3-Clause 标准库；需验证租户和规则绑定语义。
+    related:
+      - icsm-381
+  - id: icsm-384
+    title: Go 标准库字符串比较
+    status: selected
+    description: 复用 Go 标准字符串比较以选择稳定诊断，避免构造和排序未知类别列表。
+    kind: cots
+    catalog: https://pkg.go.dev/builtin
+    expected: 单次遍历、固定额外内存得到同一未知种类。
+    cost: 无新增运行时依赖。
+    related:
+      - icsm-383
+  - id: icsm-386
+    title: etcd 事务与比较操作
+    status: selected
+    description: etcd 事务与 CAS 是后续原子持久化和一致性原语；本切片只做纯状态判定，不声称事务、可信 boot 握手或数据接入已实现。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/learning/api_guarantees/
+    expected: 为后续并发提交提供权威事务原语，观察序号与代次规则仍需项目显式定义。
+    cost: 需要后续连接、认证与事务合同测试。
+    related:
+      - icsm-385
