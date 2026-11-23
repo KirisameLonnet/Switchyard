@@ -80,3 +80,13 @@ options:
     cost: 需要独立实现生产证书签发、轮换、撤销、绑定和真实回执验证。
     related:
       - icsm-521
+  - id: icsm-528
+    title: Go 标准库跨源保护
+    status: selected
+    description: 复用 Go 1.26 net/http.CrossOriginProtection，并对浏览器写请求额外要求精确 HTTPS Origin 和直接 TLS。
+    kind: cots
+    catalog: https://pkg.go.dev/net/http#CrossOriginProtection
+    expected: 在提交处理前拒绝跨站、来源缺失、降级和转发头伪造。
+    cost: 要求部署显式配置可信来源；不替代会话认证、授权或可信反向代理设计。
+    related:
+      - icsm-527

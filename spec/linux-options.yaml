@@ -30,3 +30,13 @@ options:
     cost: 标准库不保证跨资源快照原子性或结果真实性；权限、取消及不支持状态必须明确失败或未知。
     related:
       - icsm-514
+  - id: icsm-520
+    title: netlink 只读路由观察
+    status: selected
+    description: 复用成熟 Go netlink 及 rtnetlink 组件只读采样路由，未知属性和无法验证的 dump 完整性显式保留。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/jsimonetti/rtnetlink
+    expected: 在隔离环境获得有限路由观察，不改变内核配置。
+    cost: 内核 dump 完整性、未知属性、资源上限及真实路径语义需独立验证；观察不构成安装许可。
+    related:
+      - icsm-519

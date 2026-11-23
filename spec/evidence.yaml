@@ -1,5 +1,25 @@
 apiVersion: icsm/v1
 evidence:
+  - id: icsm-530
+    title: 本地登录到 etcd 意图提交的隔离链路测试
+    kind: test
+    result: inconclusive
+    covers:
+      - icsm-108
+      - icsm-109
+      - icsm-393
+      - icsm-445
+    coverage: partial
+    strength: weak
+    activity: verification
+    context: 2026-11-23 一次性隔离容器；Ory Kratos OSS 26.2.0、PostgreSQL 17.7 和 etcd 3.6.17，网络无外连，etcd 使用独立临时数据目录和 Unix socket。
+    method: 执行 internal/integration/orykratos/test_icsm524_isolated.sh，验证真实本地会话、浏览器写请求跨站防护、提交接口及 etcd 事务；对同一 current 修订的两个写事务设置测试屏障，检查一次成功与一次冲突，以及真实提交内容、身份、幂等、工作项和审计记录关联；对拒绝、重放和提交前注入的未知结果核对专用前缀未发生意外写入。
+    limitations:
+      - 授权和恢复 epoch 为测试夹具；跨站防护只在隔离链路中接线，未验证生产 OPA、生产路由防护或跨服务撤销与提交的原子性。
+      - 注入的未知结果发生在提交前，不代表已验证真实提交后响应丢失；未验证独立不可回退权威、恢复及真实节点安装。
+    provenance:
+      producedBy: switchyard-dev
+      at: 2026-11-23
   - id: icsm-480
     title: 自托管 Ory 本地登录和会话的隔离组件测试
     kind: test

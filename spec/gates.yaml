@@ -121,3 +121,10 @@ gates:
     scope:
       - icsm-480
     contract: evidence-followup
+  - id: icsm-533
+    title: Evidence follow-up for icsm-530 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-530
+    contract: evidence-followup

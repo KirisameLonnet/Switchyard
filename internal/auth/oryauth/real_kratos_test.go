@@ -320,6 +320,8 @@ func TestIsolatedLocalAccount(t *testing.T) {
 	if !errors.Is(got.err, inventory.ErrUnauthenticated) || got.p != (inventory.Principal{}) {
 		t.Fatal("duplicate session cookie accepted")
 	}
+	checkReleaseAfterLogout := isolatedRelease(t, auth, principal("isolated-local-test", created.ID), cookieHeader)
+	checkEtcdReleaseAfterLogout := isolatedEtcdRelease(t, auth, principal("isolated-local-test", created.ID), cookieHeader)
 	logout := do(t, client, http.MethodGet, publicURL+"/self-service/logout/browser", nil, "")
 	if logout.status != http.StatusOK {
 		t.Fatalf("logout initiation status %d", logout.status)
@@ -360,4 +362,6 @@ func TestIsolatedLocalAccount(t *testing.T) {
 	if !errors.Is(got.err, ErrUnavailable) || got.p != (inventory.Principal{}) {
 		t.Fatal("authenticator accepted the revoked session")
 	}
+	checkReleaseAfterLogout()
+	checkEtcdReleaseAfterLogout()
 }

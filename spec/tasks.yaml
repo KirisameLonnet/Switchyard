@@ -3288,7 +3288,7 @@ tasks:
     originKey: vv:icsm-393:method
   - id: icsm-398
     title: Execute verification for requirement icsm-393
-    status: ready
+    status: withdrawn
     source:
       - icsm-393
     question: Execute verification for requirement icsm-393
@@ -3301,9 +3301,12 @@ tasks:
     originKey: vv:icsm-393:execute
     dependsOn:
       - icsm-397
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-399
     title: Record verification evidence for requirement icsm-393
-    status: ready
+    status: withdrawn
     source:
       - icsm-393
     priority: low
@@ -3328,6 +3331,9 @@ tasks:
     originKey: vv:icsm-393:evidence
     dependsOn:
       - icsm-398
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-400
     title: 实现授权变更故障关闭栅栏状态机
     status: done
@@ -5015,7 +5021,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-524
     title: 隔离验证本地登录到意图提交完整链路
-    status: ready
+    status: done
     intent: verify
     description: 在全新无外网环境连接真实自托管 Ory、PostgreSQL、受限提交 API 和独立 etcd，授权及 fence 使用明确合成夹具；验证提交、拒绝、并发、重放和故障未知，不开放生产入口或声称真实恢复安全。
     source:
@@ -5024,7 +5030,7 @@ tasks:
       - icsm-109
       - icsm-393
       - icsm-113
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-submit-e2e@finicky-vampirebat#finicky-vampirebat
@@ -5032,8 +5038,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T08:33:38.767Z
-      until: 2026-11-23T20:33:38.767Z
-      epoch: 1
+      until: 2026-11-23T21:30:54.484Z
+      epoch: 2
   - id: icsm-525
     title: 隔离查询单条流量的 Linux 路由选择
     status: done
@@ -5054,3 +5060,165 @@ tasks:
       since: 2026-11-23T08:33:36.783Z
       until: 2026-11-23T20:51:36.753Z
       epoch: 2
+  - id: icsm-527
+    title: 保护浏览器意图提交的跨站请求
+    status: done
+    intent: build
+    description: 复用 Go 标准库跨源保护并严格校验显式配置的 HTTPS Origin，给浏览器写入口提供受限中间件；不信任转发头，不把机器客户端混入 Cookie 会话入口，生产身份及恢复接线仍需单独完成。
+    source:
+      - icsm-113
+      - icsm-109
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-csrf@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T09:25:45.087Z
+      until: 2026-11-23T21:41:07.658Z
+      epoch: 2
+  - id: icsm-529
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~10
+  - id: icsm-531
+    title: Close coverage gap for icsm-393
+    status: ready
+    source:
+      - icsm-393
+    inputs:
+      - icsm-395.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-393
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-393
+    subject: icsm-393
+    scope:
+      - icsm-393
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-393
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-393; narrowed to coverage
+    originKey: vv:icsm-393:gap
+  - id: icsm-532
+    title: Decide whether to repeat or replace inconclusive evidence icsm-530
+    status: ready
+    source:
+      - icsm-530
+      - icsm-108
+      - icsm-109
+    priority: medium
+    question: Decide whether to repeat or replace inconclusive evidence icsm-530
+    subject: icsm-530
+    scope:
+      - icsm-530
+      - icsm-108
+      - icsm-109
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-530:investigate
+  - id: icsm-534
+    title: Record follow-up outcome for evidence icsm-530
+    status: ready
+    source:
+      - icsm-530
+      - icsm-108
+      - icsm-109
+    question: Record follow-up outcome for evidence icsm-530
+    subject: icsm-530
+    scope:
+      - icsm-530
+      - icsm-108
+      - icsm-109
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-533
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-530
+    admission:
+      kind: keep
+      rationale: informs icsm-530, icsm-108, icsm-109
+    originKey: vv-followup:icsm-530:close
+    dependsOn:
+      - icsm-532
+  - id: icsm-535
+    title: Reflect on evidence icsm-530 returned inconclusive
+    status: withdrawn
+    source:
+      - icsm-530
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-530 recorded result inconclusive
+      expected: covering evidence for icsm-108, icsm-109, icsm-393, icsm-445 supports the expectation
+      delta: the result does not support icsm-108, icsm-109, icsm-393, icsm-445
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-530 returned inconclusive
+    subject: icsm-530
+    scope:
+      - icsm-530
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-530:record
+    resultSubject: icsm-530
+    originKey: reflection:icsm-530:record
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-536
+    title: 验证授权撤销与意图提交共享栅栏
+    status: blocked
+    intent: verify
+    description: 隔离联测仅使用合成授权和 epoch，不证明真实授权撤销与提交原子性；待生产授权、恢复权威和持久栅栏接线后进行跨副本竞态、故障与回退验证。自动撤回的任务 icsm-398/399 不代表验证通过。
+    source:
+      - icsm-393
