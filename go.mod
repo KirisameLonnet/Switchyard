@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/coreos/go-oidc/v3 v3.21.0
-	github.com/go-jose/go-jose/v4 v4.1.4
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-kratos/kratos/v2 v2.9.2
 	github.com/jackc/pgx/v5 v5.7.6
 	github.com/open-policy-agent/opa v1.22.4

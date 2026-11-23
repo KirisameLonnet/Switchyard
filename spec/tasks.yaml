@@ -4028,7 +4028,7 @@ tasks:
       epoch: 1
   - id: icsm-461
     title: Survey mature/COTS alternatives before building 选用并接入成熟本地身份认证模块
-    status: ready
+    status: done
     source:
       - icsm-459
     priority: high
@@ -4048,6 +4048,8 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-459
     originKey: reuse:task:icsm-459:survey
+    lifecycle: accepted
+    readiness: ready
   - id: icsm-462
     title: 执行本地身份认证与会话安全的隔离验证
     status: blocked
@@ -4231,3 +4233,22 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-474
+    title: 验证 OIDC 后端登出通知令牌
+    status: ready
+    intent: build
+    description: 复用现有 OIDC 模块验证受信签名的后端登出通知；本切片不接收 HTTP、不撤销会话，令牌校验成功不代表完整撤销或账号禁用已生效。
+    source:
+      - icsm-445
+      - icsm-446
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-logout@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T06:04:52.046Z
+      until: 2026-11-23T18:04:52.046Z
+      epoch: 1

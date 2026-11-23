@@ -365,3 +365,13 @@ options:
     cost: 需额外进程、浏览器界面和产品授权栅栏适配；离线分发、初始化与恢复需验证。
     related:
       - icsm-459
+  - id: icsm-475
+    title: go-oidc 后端登出令牌验证
+    status: selected
+    description: 复用既有 coreos/go-oidc 的登出令牌签名验证并补充严格协议边界；不视为已执行会话撤销。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc#IDTokenVerifier.VerifyLogout
+    expected: 验证可信 issuer 与客户端绑定的后端登出令牌。
+    cost: 需要约束事件、时间和重放范围，并另行实现持久撤销和恢复栅栏。
+    related:
+      - icsm-474
