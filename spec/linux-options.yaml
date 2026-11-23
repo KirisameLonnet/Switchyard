@@ -1,0 +1,32 @@
+apiVersion: icsm/v1
+options:
+  - id: icsm-443
+    title: Linux RPDB 原生查找与终止规则
+    status: selected
+    description: 复用 Linux 策略路由查找和 prohibit/unreachable 终止语义；本切片只诊断固定快照，不构造或执行命令。
+    kind: cots
+    catalog: https://man7.org/linux/man-pages/man8/ip-rule.8.html
+    expected: 识别专表查找落空时可能继续进入其他规则的风险。
+    cost: 需要完整规则观测及独立网络命名空间抓包验证。
+    related:
+      - icsm-442
+  - id: icsm-507
+    title: rtnetlink 与 netlink 属性解码器
+    status: selected
+    description: 复用 Go rtnetlink 的链路语义解码和 netlink 的属性遍历，明确检测缺失、重复及未知关键属性。
+    kind: cots
+    catalog: https://pkg.go.dev/github.com/jsimonetti/rtnetlink#LinkMessage
+    expected: 从脱敏的本机字节序 Linux 链路消息中形成只读观察。
+    cost: 需要输入字节序与架构约束；不提供完整性、信任、实时内核状态或任何配置能力证明。
+    related:
+      - icsm-506
+  - id: icsm-515
+    title: Go 标准库只读网络接口观察
+    status: selected
+    description: 复用 net.Interfaces 及 Go 标准库，以隔离 namespace 测试接口名称、索引和 MTU 采样；不操作路由或网络配置。
+    kind: cots
+    catalog: https://pkg.go.dev/net#Interfaces
+    expected: 获得明确有限的当前接口属性观察。
+    cost: 标准库不保证跨资源快照原子性或结果真实性；权限、取消及不支持状态必须明确失败或未知。
+    related:
+      - icsm-514

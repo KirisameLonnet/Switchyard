@@ -4869,3 +4869,71 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-514
+    title: 在隔离命名空间只读采集 Linux 接口
+    status: done
+    intent: build
+    description: 复用 Go 标准网络接口观察能力，在隔离命名空间内只读采集有界接口名称、索引和 MTU；未知与权限失败显式报告，不修改网络，不将采样当成可安装能力或权威身份。
+    source:
+      - icsm-68
+      - icsm-64
+      - icsm-95
+      - icsm-65
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-linux-live@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T07:58:18.539Z
+      until: 2026-11-23T20:04:43.074Z
+      epoch: 2
+  - id: icsm-516
+    title: Reflect on evidence icsm-480 returned inconclusive
+    status: ready
+    source:
+      - icsm-480
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-480 recorded result inconclusive
+      expected: covering evidence for icsm-445, icsm-446 supports the expectation
+      delta: the result does not support icsm-445, icsm-446
+      hypothesis: ""
+      action: ""
+      target: ""
+    question: Reflect on evidence icsm-480 returned inconclusive
+    subject: icsm-480
+    scope:
+      - icsm-480
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-480:record
+    resultSubject: icsm-480
+    originKey: reflection:icsm-480:record~8
+  - id: icsm-517
+    title: 定义故障关闭的恢复权威与恢复阶段合同
+    status: ready
+    intent: build
+    description: 使用现有状态机模块定义不依赖特定硬件或厂商的恢复阶段和独立权威接口；只验证合成证据的顺序、关闭与重放边界，绝不声称假权威可防整库回滚或启用生产构造。
+    source:
+      - icsm-84
+      - icsm-83
+      - icsm-393
+      - icsm-89
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-recovery@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T08:02:23.831Z
+      until: 2026-11-23T20:02:23.831Z
+      epoch: 1

@@ -325,16 +325,6 @@ options:
     cost: 生产需要不可回退恢复根、会话撤销和受信成员目录。
     related:
       - icsm-439
-  - id: icsm-443
-    title: Linux RPDB 原生查找与终止规则
-    status: selected
-    description: 复用 Linux 策略路由查找和 prohibit/unreachable 终止语义；本切片只诊断固定快照，不构造或执行命令。
-    kind: cots
-    catalog: https://man7.org/linux/man-pages/man8/ip-rule.8.html
-    expected: 识别专表查找落空时可能继续进入其他规则的风险。
-    cost: 需要完整规则观测及独立网络命名空间抓包验证。
-    related:
-      - icsm-442
   - id: icsm-444
     title: 内置本地账户与 OPA 集中授权
     status: selected
@@ -375,16 +365,6 @@ options:
     cost: 单条流量比较不能证明全部流量、真实连通或安装安全。
     related:
       - icsm-503
-  - id: icsm-507
-    title: rtnetlink 与 netlink 属性解码器
-    status: selected
-    description: 复用 Go rtnetlink 的链路语义解码和 netlink 的属性遍历，明确检测缺失、重复及未知关键属性。
-    kind: cots
-    catalog: https://pkg.go.dev/github.com/jsimonetti/rtnetlink#LinkMessage
-    expected: 从脱敏的本机字节序 Linux 链路消息中形成只读观察。
-    cost: 需要输入字节序与架构约束；不提供完整性、信任、实时内核状态或任何配置能力证明。
-    related:
-      - icsm-506
   - id: icsm-510
     title: Protobuf 与 Kratos 意图提交传输
     status: selected
@@ -395,3 +375,13 @@ options:
     cost: 必须在解码前限制输入并验证未知字段、认证、授权、并发和结果未知；生产接线仍依赖恢复安全。
     related:
       - icsm-509
+  - id: icsm-518
+    title: looplab/fsm 恢复阶段与抽象权威
+    status: selected
+    description: 复用现有 Go 状态机模块定义恢复顺序，通过注入接口表达独立权威；测试数据不构成真实反回退信任根。
+    kind: cots
+    catalog: https://github.com/looplab/fsm
+    expected: 在权威不可用、旧写入未隔离或对账未完成时保持关闭。
+    cost: 仍需受信的独立权威实现、节点接管与真实备份故障验证。
+    related:
+      - icsm-517
