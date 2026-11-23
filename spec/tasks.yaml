@@ -2343,7 +2343,7 @@ tasks:
     readiness: ready
   - id: icsm-327
     title: Close coverage gap for icsm-108
-    status: ready
+    status: blocked
     source:
       - icsm-108
     priority: medium
@@ -2369,18 +2369,20 @@ tasks:
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-108; narrowed to coverage
     originKey: vv:icsm-108:gap
     lifecycle: active
-    readiness: ready
+    readiness: blocked
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:38.054Z
-      until: 2026-11-24T02:38:27.263Z
-      epoch: 7
+      until: 2026-11-24T02:45:51.671Z
+      epoch: 9
+    manualBlock: true
+    notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-328
     title: Close coverage gap for icsm-109
-    status: ready
+    status: blocked
     source:
       - icsm-109
     priority: medium
@@ -2406,15 +2408,17 @@ tasks:
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-109; narrowed to coverage
     originKey: vv:icsm-109:gap
     lifecycle: active
-    readiness: ready
+    readiness: blocked
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:43.544Z
-      until: 2026-11-24T02:27:35.956Z
-      epoch: 5
+      until: 2026-11-24T02:45:54.778Z
+      epoch: 7
+    manualBlock: true
+    notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-329
     title: Close coverage gap for icsm-110
     status: withdrawn
@@ -4408,9 +4412,9 @@ tasks:
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-23T14:37:18.586Z
-      until: 2026-11-24T02:37:18.586Z
-      epoch: 3
+      since: 2026-11-23T14:43:48.168Z
+      until: 2026-11-24T02:43:48.168Z
+      epoch: 4
   - id: icsm-461
     title: Survey mature/COTS alternatives before building 选用并接入成熟本地身份认证模块
     status: done
@@ -4825,7 +4829,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-487
     title: Close coverage gap for icsm-445
-    status: ready
+    status: blocked
     source:
       - icsm-445
     inputs:
@@ -4857,15 +4861,17 @@ tasks:
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-445; narrowed to coverage
     originKey: vv:icsm-445:gap
     lifecycle: active
-    readiness: ready
+    readiness: blocked
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:08:22.705Z
-      until: 2026-11-24T02:27:40.339Z
-      epoch: 4
+      until: 2026-11-24T02:45:57.498Z
+      epoch: 5
+    manualBlock: true
+    notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-488
     title: Close coverage gap for icsm-446
     status: withdrawn
@@ -5549,7 +5555,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-531
     title: Close coverage gap for icsm-393
-    status: ready
+    status: blocked
     source:
       - icsm-393
     inputs:
@@ -5581,15 +5587,17 @@ tasks:
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-393; narrowed to coverage
     originKey: vv:icsm-393:gap
     lifecycle: active
-    readiness: ready
+    readiness: blocked
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:49.113Z
-      until: 2026-11-24T02:27:44.716Z
-      epoch: 5
+      until: 2026-11-24T02:46:00.035Z
+      epoch: 6
+    manualBlock: true
+    notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-532
     title: Decide whether to repeat or replace inconclusive evidence icsm-530
     status: done
@@ -8620,7 +8628,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-664
     title: Close coverage gap for icsm-446
-    status: ready
+    status: blocked
     source:
       - icsm-446
     priority: medium
@@ -8646,15 +8654,17 @@ tasks:
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446; narrowed to coverage
     originKey: vv:icsm-446:gap~2
     lifecycle: active
-    readiness: ready
+    readiness: blocked
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:54.499Z
-      until: 2026-11-24T02:27:49.142Z
-      epoch: 5
+      until: 2026-11-24T02:46:02.924Z
+      epoch: 6
+    manualBlock: true
+    notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-666
     title: Reflect on evidence icsm-614 returned inconclusive
     status: withdrawn
