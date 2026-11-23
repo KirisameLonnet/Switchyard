@@ -3649,3 +3649,41 @@ tasks:
       since: 2026-11-23T05:14:51.281Z
       until: 2026-11-23T17:25:30.538Z
       epoch: 2
+  - id: icsm-434
+    title: 验证隔离 OIDC 登录组件端到端合同
+    status: done
+    priority: high
+    intent: verify
+    description: 在本机隔离 TLS 测试中组合真实登录编排、授权码交换和 ID token 验证，覆盖 PKCE、nonce、重放与失败关闭；临时存储仅用于测试，不宣称生产认证或持久化完成。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-login-e2e@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:27:16.163Z
+      until: 2026-11-23T17:29:27.285Z
+      epoch: 2
+  - id: icsm-435
+    title: 实现受限 OPA 租户资源授权评估
+    status: ready
+    priority: high
+    intent: build
+    description: 复用真实 OPA 引擎评估受信固定策略及带版本的租户、主体、资源、操作输入，空结果、冲突和错误保持未知并拒绝；不接生产数据或声称即时撤销。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-opa@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-23T05:28:10.201Z
+      until: 2026-11-23T17:28:10.201Z
+      epoch: 1
