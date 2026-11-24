@@ -28,12 +28,19 @@ import (
 
 const nativeTestDir = "/tmp/switchyard-node-fixture"
 
+type nativeRecoveryFixture struct {
+	oldIntent     []*os.Process
+	authority     []*os.Process
+	oldController *os.Process
+}
+
 func nativeServeMode(mode string) bool {
 	return mode == "serve-node" || successorServeMode(mode)
 }
 
 func successorServeMode(mode string) bool {
-	return mode == "serve-recovery-reserve" || mode == "serve-recovery-grants-mismatch" || mode == "serve-recovery-activate"
+	return mode == "serve-recovery-reserve" || mode == "serve-recovery-grants-mismatch" ||
+		mode == "serve-recovery-activate" || mode == "serve-recovery-quorum"
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
@@ -76,12 +83,13 @@ func serveTestNodeACL(t *testing.T, ctx context.Context, store *clientv3.Client,
 	}
 }
 
-func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, intent *clientv3.Client, browser *http.Client, signingSeed []byte, oldSource *os.Process) {
+func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, intent *clientv3.Client,
+	browser *http.Client, signingSeed []byte, recovery nativeRecoveryFixture) {
 	t.Helper()
 	const tenant, resource = "tenant-a", "policy"
 	oldSnapshot := filepath.Join(dir, "old-node-intent.db")
-	if oldSource != nil {
-		saveServeTestSnapshot(t, ctx, intent, oldSnapshot)
+	if len(recovery.oldIntent) != 0 {
+		saveServeTestIntentSnapshot(t, ctx, config.ETCD, intent, oldSnapshot)
 	}
 	var native struct {
 		NFTVersion, BaseDigest string
@@ -227,8 +235,8 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 		}
 	}
 	seal("checkpoint-authority")
-	serveTestSignedNodeRecovery(t, ctx, dir, config, authority, recoveryPrefix+"/current", permit, oldSource != nil)
-	if oldSource != nil {
-		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, oldSource, oldSnapshot, mismatch, browser)
+	serveTestSignedNodeRecovery(t, ctx, dir, config, authority, recoveryPrefix+"/current", permit, len(recovery.oldIntent) != 0)
+	if len(recovery.oldIntent) != 0 {
+		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, recovery, oldSnapshot, mismatch, browser)
 	}
 }

@@ -93,7 +93,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var recoveryProcess, intentProcess *os.Process
 	var authorityMembers, intentMembers []*os.Process
 	var intentServerKey string
-	if mode == "serve-quorum" {
+	if mode == "serve-recovery-quorum" {
+		authorityCfg, authority, _, authorityMembers = startServeTestQuorumAs(t, ctx, dir, "recovery", "", "recovery", "recovery-client")
+		intentCfg, intent, intentServerKey, intentMembers = startServeTestQuorumAs(t, ctx, dir, "intent", "", "intent", "intent-client")
+	} else if mode == "serve-quorum" {
 		authorityCfg, authority, _, authorityMembers = startServeTestQuorum(t, ctx, dir, "recovery")
 		intentCfg, intent, intentServerKey, intentMembers = startServeTestQuorum(t, ctx, dir, "intent")
 	} else {
@@ -259,11 +262,15 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if nativeServeMode(mode) {
-		var oldSource *os.Process
+		var oldSource []*os.Process
 		if successorServeMode(mode) {
-			oldSource = intentProcess
+			oldSource = intentMembers
+			if intentProcess != nil {
+				oldSource = []*os.Process{intentProcess}
+			}
 		}
-		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client, recoverySigningSeed, oldSource)
+		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client, recoverySigningSeed,
+			nativeRecoveryFixture{oldIntent: oldSource, authority: authorityMembers, oldController: firstReplica.Process})
 		return
 	}
 	intentJSON := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"block"}}`

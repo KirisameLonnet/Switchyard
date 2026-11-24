@@ -9473,7 +9473,7 @@ tasks:
       epoch: 1
   - id: icsm-706
     title: 实现独立恢复权威和控制器维护封锁
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-701
@@ -9483,7 +9483,7 @@ tasks:
       - icsm-82
       - icsm-83
       - icsm-84
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -9491,8 +9491,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T16:17:57.035Z
-      until: 2026-11-25T08:04:30.462Z
-      epoch: 2
+      until: 2026-11-25T09:50:59.162Z
+      epoch: 3
   - id: icsm-708
     title: 发布 PostgreSQL 授权快照并以租户栅栏协调变更
     status: done
@@ -10371,4 +10371,28 @@ tasks:
       branch: finicky-vampirebat
       since: 2026-11-24T21:32:55.209Z
       until: 2026-11-25T09:43:30.068Z
+      epoch: 2
+  - id: icsm-777
+    title: 联合验收三成员权威、真实恢复与保留的 Linux 持久盘
+    status: done
+    priority: high
+    intent: verify
+    parent: icsm-706
+    description: 在真实原意图三成员、独立恢复三成员、由快照还原的后继三成员及独立恢复 PostgreSQL 上，联测 Linux 原生节点持久盘、冻结的旧进程、恢复早期及签发前少数派、退出后可续跑和正式双副本恢复。记录真实处理和故障范围，不以单成员结果替代。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    dependsOn:
+      - icsm-775
+      - icsm-727
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:45:23.628Z
+      until: 2026-11-25T09:50:56.450Z
       epoch: 2

@@ -14,7 +14,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
@@ -55,7 +57,7 @@ func serveTestEtcdUser(t *testing.T, ctx context.Context, client *clientv3.Clien
 }
 
 func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig, old serveConfig,
-	authority, restored *clientv3.Client, browser *http.Client, providerTLS testProviderTLS) {
+	authority, restored *clientv3.Client, browser *http.Client, providerTLS testProviderTLS, oldController *os.Process, topology []isolatedQuorum) {
 	t.Helper()
 	native, socket, ca := startServeTestRestoredKratos(t, ctx, dir, recovery, providerTLS)
 	key := make([]byte, 32)
@@ -134,8 +136,22 @@ func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, re
 		!strings.Contains(string(reply), "recovery authority:") {
 		t.Fatalf("a prepared mirror alone opened serve: %v (%s)", err, reply)
 	}
+	quorumRecovery := len(topology[0].processes) == 3
+	if quorumRecovery {
+		if oldController == nil || oldController.Signal(syscall.SIGSTOP) != nil {
+			t.Fatal("could not pause the actual retired controller across activation")
+		}
+		defer oldController.Signal(syscall.SIGCONT)
+		serveTestActivationMinorities(t, ctx, topology, config, recovery)
+	}
 	if reply, err := run(activate).CombinedOutput(); err != nil {
 		t.Fatalf("actual independent activation failed: %v (%s)", err, reply)
+	}
+	if quorumRecovery {
+		if err := oldController.Signal(syscall.SIGCONT); err != nil {
+			t.Fatal(err)
+		}
+		t.Log("the paused old replica resumed only after the exact successor was independently issued")
 	}
 	after, err := run(activate).Output()
 	if err != nil || !bytes.Equal(before, after) {
@@ -160,6 +176,126 @@ func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, re
 	startServeTestReplica(t, ctx, dir, next, first)
 	startServeTestReplica(t, ctx, dir, next, second)
 	serveTestRecoveredRequests(t, ctx, first, second, browser, native, ca)
+}
+
+func serveTestActivationMinorities(t *testing.T, ctx context.Context, topology []isolatedQuorum, config string, recovery recoveryReservationConfig) {
+	t.Helper()
+	if len(topology) != 2 {
+		t.Fatal("activation fault fixture requires independent and restored quorums")
+	}
+	keys := []string{recovery.Recovery.HeadKey, recovery.IntentRoot + "/authority/writer-head"}
+	for i, quorum := range topology {
+		func() {
+			t.Helper()
+			defer pauseServeTestQuorumFollowers(t, ctx, quorum)()
+			read, cancel := context.WithTimeout(ctx, time.Second)
+			_, lost := quorum.client.Get(read, keys[i])
+			cancel()
+			if lost == nil {
+				t.Fatalf("%s kept linear read availability in a minority", quorum.name)
+			}
+			read, cancel = context.WithTimeout(ctx, 2*time.Second)
+			peer, err := topology[1-i].client.Get(read, keys[1-i])
+			cancel()
+			if err != nil || len(peer.Kvs) != 1 {
+				t.Fatalf("pausing %s blocked the other real quorum: %v", quorum.name, err)
+			}
+			attempt, cancel := context.WithTimeout(ctx, 6*time.Second)
+			result, err := exec.CommandContext(attempt, "/tmp/switchyard", "activate-recovered-authority", "--config", config).CombinedOutput()
+			cancel()
+			if err == nil {
+				t.Fatalf("actual activation succeeded without %s quorum: %s", quorum.name, result)
+			}
+			t.Logf("%s loss refused the real activation command while the other quorum continued", quorum.name)
+		}()
+		waitServeTest(t, ctx, nil, func() bool {
+			read, cancel := context.WithTimeout(ctx, time.Second)
+			defer cancel()
+			result, err := topology[0].client.Get(read, keys[0])
+			if err != nil || len(result.Kvs) != 1 {
+				return false
+			}
+			var head etcd.WriterHead
+			if json.Unmarshal(result.Kvs[0].Value, &head) != nil || head.State != "maintenance" || head.Epoch != recovery.Recovery.Epoch {
+				t.Fatal("a command during quorum loss changed the sealed authority")
+			}
+			_, err = topology[1].client.Get(read, keys[1])
+			return err == nil
+		})
+	}
+}
+
+func pauseServeTestQuorumFollowers(t *testing.T, ctx context.Context, quorum isolatedQuorum) func() {
+	t.Helper()
+	if len(quorum.endpoints) != 3 || len(quorum.processes) != 3 {
+		t.Fatalf("%s was not a real three-member quorum", quorum.name)
+	}
+	var followers []*os.Process
+	for member, endpoint := range quorum.endpoints {
+		read, cancel := context.WithTimeout(ctx, time.Second)
+		status, err := quorum.client.Status(read, endpoint)
+		cancel()
+		if err != nil || status.Leader == 0 {
+			t.Fatalf("could not verify %s member and leader", quorum.name)
+		}
+		if status.Header.MemberId != status.Leader {
+			followers = append(followers, quorum.processes[member])
+		}
+	}
+	if len(followers) != 2 {
+		t.Fatal("minority injection needs two distinct followers")
+	}
+	resume := func() {
+		for _, follower := range followers {
+			_ = follower.Signal(syscall.SIGCONT)
+		}
+	}
+	t.Cleanup(resume)
+	for _, follower := range followers {
+		if err := follower.Signal(syscall.SIGSTOP); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return resume
+}
+
+func serveTestReservationMinority(t *testing.T, ctx context.Context, file string, quorum isolatedQuorum, cfg recoveryReservationConfig,
+	restored *clientv3.Client) {
+	t.Helper()
+	func() {
+		defer pauseServeTestQuorumFollowers(t, ctx, quorum)()
+		read, cancel := context.WithTimeout(ctx, time.Second)
+		_, err := quorum.client.Get(read, cfg.Recovery.HeadKey)
+		cancel()
+		if err == nil {
+			t.Fatal("independent authority retained linear reads without a majority")
+		}
+		read, cancel = context.WithTimeout(ctx, 2*time.Second)
+		_, err = restored.Get(read, cfg.IntentRoot+"/authority/writer-head")
+		cancel()
+		if err != nil {
+			t.Fatal("early independent outage affected the separate restored quorum")
+		}
+		attempt, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if reply, err := exec.CommandContext(attempt, "/tmp/switchyard", "reserve-recovered-authority", "--config", file).CombinedOutput(); err == nil {
+			t.Fatalf("actual successor reservation succeeded without independent majority: %s", reply)
+		}
+	}()
+	key := cfg.Recovery.HeadKey + "/reserved-epochs/" + base64.RawURLEncoding.EncodeToString([]byte(cfg.NextEpoch))
+	waitServeTest(t, ctx, nil, func() bool {
+		probe, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		r, err := quorum.client.Get(probe, key)
+		if err != nil {
+			return false
+		}
+		if len(r.Kvs) != 0 {
+			t.Fatal("reservation progressed during the observed minority")
+		}
+		return true
+	})
+	t.Log("an early independent minority refused the real reservation while the restored quorum was reachable")
 }
 
 func serveTestReadOnlyRecoveredAuthority(t *testing.T, ctx context.Context, dir string, client *clientv3.Client, cfg serveETCD, head, issued string) serveETCD {

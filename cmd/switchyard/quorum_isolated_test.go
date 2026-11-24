@@ -30,7 +30,12 @@ type isolatedQuorum struct {
 
 func startServeTestQuorum(t *testing.T, ctx context.Context, dir, label string) (serveETCD, *clientv3.Client, string, []*os.Process) {
 	t.Helper()
-	caPath, certificate, key, peerDigest, clientCertificate, clientKey := serveTestTLS(t, dir, label+"-quorum")
+	return startServeTestQuorumAs(t, ctx, dir, label, "", label+"-quorum", label+"-quorum-client")
+}
+
+func startServeTestQuorumAs(t *testing.T, ctx context.Context, dir, label, snapshot, credentialLabel, principal string) (serveETCD, *clientv3.Client, string, []*os.Process) {
+	t.Helper()
+	caPath, certificate, key, peerDigest, clientCertificate, clientKey := serveTestTLSAs(t, dir, credentialLabel, principal)
 	const members = 3
 	var reservations []net.Listener
 	reserve := func() string {
@@ -56,12 +61,24 @@ func startServeTestQuorum(t *testing.T, ctx context.Context, dir, label string) 
 	}
 	exited := make(chan error, members)
 	processes := make([]*os.Process, 0, members)
+	initialCluster, token := strings.Join(seeds[:], ","), label+"-three-members"
+	if snapshot != "" {
+		for i, name := range names {
+			restore := exec.CommandContext(ctx, "/tmp/etcdutl", "snapshot", "restore", snapshot, "--name="+name,
+				"--initial-cluster="+initialCluster, "--initial-advertise-peer-urls="+peers[i], "--initial-cluster-token="+token,
+				"--data-dir="+filepath.Join(dir, name))
+			restore.Stderr = os.Stderr
+			if err := restore.Run(); err != nil {
+				t.Fatalf("could not restore quorum member %q: %v", name, err)
+			}
+		}
+	}
 	for i := range members {
 		cmd := exec.CommandContext(ctx, "/tmp/etcd",
 			"--name="+names[i], "--data-dir="+filepath.Join(dir, names[i]),
 			"--listen-client-urls="+endpoints[i], "--advertise-client-urls="+endpoints[i],
 			"--listen-peer-urls="+peers[i], "--initial-advertise-peer-urls="+peers[i],
-			"--initial-cluster="+strings.Join(seeds[:], ","), "--initial-cluster-token="+label+"-three-members",
+			"--initial-cluster="+initialCluster, "--initial-cluster-token="+token,
 			"--trusted-ca-file="+caPath, "--client-cert-auth=true", "--cert-file="+certificate, "--key-file="+key,
 			"--peer-trusted-ca-file="+caPath, "--peer-client-cert-auth=true", "--peer-cert-file="+certificate, "--peer-key-file="+key,
 			"--log-level=error")
@@ -105,6 +122,41 @@ func startServeTestQuorum(t *testing.T, ctx context.Context, dir, label string) 
 		return err == nil
 	})
 	return config, client, peerDigest, processes
+}
+
+func saveServeTestIntentSnapshot(t *testing.T, ctx context.Context, cfg serveETCD, client *clientv3.Client, path string) {
+	t.Helper()
+	if len(cfg.Endpoints) == 1 {
+		saveServeTestSnapshot(t, ctx, client, path)
+		return
+	}
+	var endpoint string
+	waitServeTest(t, ctx, nil, func() bool {
+		for _, peer := range cfg.Endpoints {
+			probe, stop := context.WithTimeout(ctx, time.Second)
+			result, err := client.Status(probe, peer)
+			stop()
+			if err == nil && result.Leader != 0 && result.Header.MemberId == result.Leader {
+				endpoint = peer
+				return true
+			}
+		}
+		return false
+	})
+	tlsConfig, err := etcdClientTLS(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leader, err := connectETCD([]string{endpoint}, tlsConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer leader.Close()
+	// A linear read pins the relevant commit before the leader snapshot.
+	if _, err := leader.Get(ctx, cfg.Root+"/authority/writer-head"); err != nil {
+		t.Fatal(err)
+	}
+	saveServeTestSnapshot(t, ctx, leader, path)
 }
 
 func serveTestQuorumFailure(t *testing.T, ctx context.Context, browser *http.Client, readPath string, benchmarkIntent, replay []byte, quorums []isolatedQuorum) {

@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-777",
+  "workspace": "finicky-vampirebat, base 6b9d729, fixture and evidence in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, original, independent and restored Raft groups with three real members each, plus one separate stale restore",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0, separate real old and restored realms",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none Docker environment, NET_ADMIN only in the disposable native holder, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-quorum",
+      "exit": 0,
+      "transcript_sha256": "7eb995075aa6203be4355d5ec2762a49fbb16f402713355d4fdc6d0264a256bf",
+      "output_excerpt": [
+        "an early independent minority refused the real reservation while the restored quorum was reachable",
+        "independent recovery loss refused the real activation command while the other quorum continued",
+        "restored intent loss refused the real activation command while the other quorum continued",
+        "the paused old replica resumed only after the exact successor was independently issued",
+        "two official recovered serve replicas accepted a new password login, rejected the old cookie and foreign tenant, read revision 3 and atomically published revision 4",
+        "--- PASS: TestIsolatedServeBrowser (45.56s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "dd0085f64a7a43d7c08443e737c0a3d49e8e972efdfc8db99aa6ced5d9c28f68",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "验证原意图与独立恢复集群的三个真实成员。读取原领导者并导出真实封存快照，SIGKILL 原意图全部成员。用 etcdutl 分别还原新集群的三个成员，核实成员数、领导者和不同集群身份，同时恢复独立 PostgreSQL。",
+    "初次保留前暂停独立集群两个追随者，实际线性读和 reserve 命令失败，目标集群仍可读，恢复多数派时确认此前没有登记索引。完成授权迁移、保留的 Linux 节点实际读回及新 fence 后，在候选镜像已准备但尚未签发时先后使两套独立集群失去多数派，每次实际 activate 失败且另一套保持可读。",
+    "恢复多数派后使用原证据签发。旧控制器在签发前暂停并在签发后恢复，保持隔离。真实双副本、恢复后的身份和 Linux 节点共同参与验证，旧 cookie 与越权拒绝，新的跨副本登录及 revision 4 提交成功。"
+  ],
+  "limitations": [
+    "实测一个 Linux 首装阻断作用域。节点磁盘在不同节点进程、源集群丢失及签发前后持续存在；本记录没有运行节点整机重启或每个持久步骤的磁盘故障。恢复依赖事前独立封存的检查点和签名源证据。"
+  ]
+}

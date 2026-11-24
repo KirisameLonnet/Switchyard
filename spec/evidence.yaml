@@ -598,3 +598,19 @@ evidence:
       - icsm-83
     limitations:
       - 真实单成员联合恢复，三成员与广义平台另验
+  - id: icsm-778
+    title: 三成员独立权威与真实恢复后继联合验收
+    kind: test
+    result: supports
+    context: verification/recovery-quorum-activation-2026-11-25.json
+    coverage: partial
+    configuration: 三个独立三成员 etcd 3.6.17 集群、真实 PostgreSQL 17.7 和 Kratos 26.2.0、真 Linux nftables
+    scenario: 暂停旧控制器、SIGKILL 源意图、还原各成员、早期与签发前少数派、节点真实持久 fence 和双副本新版本发布
+    version: 工作区基于 6b9d729
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    limitations:
+      - 单个受管首次阻断作用域，未覆盖通用协调每个持久步骤的磁盘故障

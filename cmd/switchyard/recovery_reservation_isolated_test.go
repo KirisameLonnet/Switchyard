@@ -25,7 +25,7 @@ import (
 )
 
 func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, original *clientv3.Client,
-	old *os.Process, oldSnapshot string, mismatch bool, browser *http.Client) {
+	fixture nativeRecoveryFixture, oldSnapshot string, mismatch bool, browser *http.Client) {
 	t.Helper()
 	const exactIdentity = "postgres://localtest@127.0.0.1:15432/identity_exact?sslmode=disable"
 	sourceID := func(dsn string) string {
@@ -51,9 +51,11 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 		t.Fatalf("could not anchor the actual paired source: %v (%s)", err, reply)
 	}
 	snapshot := filepath.Join(dir, "reserve-exact-intent.db")
-	saveServeTestSnapshot(t, ctx, original, snapshot)
-	if err := old.Kill(); err != nil {
-		t.Fatal(err)
+	saveServeTestIntentSnapshot(t, ctx, config.ETCD, original, snapshot)
+	for _, old := range fixture.oldIntent {
+		if err := old.Kill(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	probe, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
 	_, err := original.Get(probe, config.ETCD.Root+"/authority/writer-head")
@@ -68,11 +70,19 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	pair.KratosClusterID = pair.ProductClusterID
 	nativeCA, nativeCert, nativeKey, nativeDigest, _, _ := serveTestTLS(t, dir, "reserve-kratos")
 	nativeTLS := testProviderTLS{CA: nativeCA, Certificate: nativeCert, Key: nativeKey}
+	var restoredMembers []*os.Process
 	target := func(label, file string) (recoveryReservationConfig, *clientv3.Client) {
 		t.Helper()
 		// The snapshot retains etcd RBAC. A new CA issues a fresh key for
 		// the restored operator username without re-enabling the old certificate.
-		cfg, client, spki, _ := startServeTestEtcdAs(t, ctx, dir, label, file, "intent-client")
+		var cfg serveETCD
+		var client *clientv3.Client
+		var spki string
+		if len(fixture.authority) == 3 && label == "reserve-matching" {
+			cfg, client, spki, restoredMembers = startServeTestQuorumAs(t, ctx, dir, label, file, label, "intent-client")
+		} else {
+			cfg, client, spki, _ = startServeTestEtcdAs(t, ctx, dir, label, file, "intent-client")
+		}
 		cfg.Root = config.ETCD.Root
 		res, err := client.Get(ctx, cfg.Root+"/authority/writer-head")
 		if err != nil || res.Header == nil || len(res.Kvs) != 1 {
@@ -85,7 +95,8 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	}
 	stale, _ := target("reserve-older", oldSnapshot)
 	current, restored := target("reserve-matching", snapshot)
-	activating := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-recovery-activate"
+	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
+	activating := mode == "serve-recovery-activate" || mode == "serve-recovery-quorum"
 	if activating {
 		serveTestUseRecoveredRuntime(t, ctx, dir, &current, restored)
 	}
@@ -152,6 +163,10 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	}
 	assertRuntimeClosed()
 	writeServeTestJSON(t, cfgFile, current)
+	if mode == "serve-recovery-quorum" {
+		quorum := isolatedQuorum{name: "independent recovery", client: authority, endpoints: config.Recovery.ETCD.Endpoints, processes: fixture.authority}
+		serveTestReservationMinority(t, ctx, cfgFile, quorum, current, restored)
+	}
 	if reply, err := prepareGrants(); err == nil || !strings.Contains(string(reply), etcd.ErrRecoveryReservation.Error()) {
 		t.Fatalf("preparing tenants without a pending successor returned %v (%s)", err, reply)
 	}
@@ -234,7 +249,11 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	serveTestTakeover(t, ctx, dir, cfgFile, current)
 	assertRuntimeClosed()
 	if activating {
-		serveTestActivateRecovery(t, ctx, dir, current, config, authority, restored, browser, nativeTLS)
+		topology := []isolatedQuorum{
+			{name: "independent recovery", client: authority, endpoints: config.Recovery.ETCD.Endpoints, processes: fixture.authority},
+			{name: "restored intent", client: restored, endpoints: current.RestoredIntent.Endpoints, processes: restoredMembers},
+		}
+		serveTestActivateRecovery(t, ctx, dir, current, config, authority, restored, browser, nativeTLS, fixture.oldController, topology)
 		return
 	}
 	serveTestIdentitySessionEpochs(t, ctx, dir, current, database, browser, nativeTLS)

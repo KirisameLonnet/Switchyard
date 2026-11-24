@@ -4,12 +4,12 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 recovery_mode=0
 case "$mode" in
-  serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate) recovery_mode=1 ;;
+  serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum) recovery_mode=1 ;;
 esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
@@ -161,10 +161,20 @@ if [ "$state" != "container:$pg|0|0|0|0" ]; then echo 'migration isolation check
 tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos.yaml identity.json cert.pem key.pem | docker cp - "$migration:/tmp"
 docker start -a "$migration" >/dev/null 2>&1 || { echo 'isolated Kratos migration failed' >&2; exit 1; }
 docker rm -fv "$migration" >/dev/null; migration=''
-ory=$(docker create --pull=never --network "container:$pg" --memory=512m --cpus=2 --pids-limit=128 --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve --sqa-opt-out -c /tmp/kratos.yaml)
+ory_memory=536870912
+ory_cpus=2
+ory_nano_cpus=2000000000
+ory_pids=128
+if [ "$mode" = serve-recovery-quorum ]; then
+  ory_memory=939524096
+  ory_cpus=4
+  ory_nano_cpus=4000000000
+  ory_pids=256
+fi
+ory=$(docker create --pull=never --network "container:$pg" --memory="$ory_memory" --cpus="$ory_cpus" --pids-limit="$ory_pids" --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve --sqa-opt-out -c /tmp/kratos.yaml)
 case "$ory" in *[!0-9a-f]*|'') ory=''; echo 'invalid Kratos container id' >&2; exit 1;; esac
 state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.PidsLimit}}' "$ory")
-if [ "$state" != "container:$pg|0|0|0|0|536870912|2000000000|128" ]; then printf 'Kratos isolation check failed: %s\n' "$state" >&2; exit 1; fi
+if [ "$state" != "container:$pg|0|0|0|0|$ory_memory|$ory_nano_cpus|$ory_pids" ]; then printf 'Kratos isolation check failed: %s\n' "$state" >&2; exit 1; fi
 tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos.yaml identity.json cert.pem key.pem | docker cp - "$ory:/tmp"
 if [ "$mode" != local-account ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/001_bootstrap.sql
