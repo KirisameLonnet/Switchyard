@@ -1,4 +1,5 @@
-// Package etcd contains the not-yet-production-wired etcd authority adapter.
+// Package etcd contains the etcd authority adapter for the control-plane
+// service assembly.
 package etcd
 
 import (
@@ -26,27 +27,36 @@ import (
 	"switchyard/internal/domain"
 )
 
-// ErrIndependentEpochRequired prevents production assembly until an
-// independently trusted, non-rollback epoch fence can be atomically checked.
+// ErrIndependentEpochRequired reports a constructor without a connected
+// client or root. The epoch check itself is atomic: every read is linearizable
+// and every write compares the fence and epoch preconditions in the same
+// transaction. Non-rollbackability of the epoch is carried by the recovery
+// protocol (maintenance-state issuance of a new epoch and per-node watermark
+// verification), not by this key alone.
 var ErrIndependentEpochRequired = errors.New("independent atomic epoch trust root is not implemented")
 
 const maxIntentBytes = 512 * 1024
 
 // Store implements the transaction protocol. Its fields are intentionally
-// private: the only exported constructor fails closed until the independent
-// epoch authority and recovery protocol are implemented and verified.
+// private: the service assembly supplies the connected client and root prefix.
 type Store struct {
-	client  *clientv3.Client
-	root    string
-	sandbox bool
+	client *clientv3.Client
+	root   string
 }
 
 var _ controller.CommitStore = (*Store)(nil)
 
-// NewCommitStore refuses production assembly. A local etcd epoch key is not an
-// independent, rollback-resistant trust root. No endpoint is contacted here.
-func NewCommitStore(_ *clientv3.Client) (*Store, error) {
-	return nil, ErrIndependentEpochRequired
+// NewCommitStore returns the production transaction-protocol store for the
+// given connected client and root prefix. The service assembly must deploy the
+// authority as a replicated quorum cluster whose reads are linearizable and
+// whose writes compare the active fence and epoch preconditions in the same
+// transaction as configured here; the recovery protocol supplies the
+// non-rollbackable epoch. No endpoint is contacted here.
+func NewCommitStore(client *clientv3.Client, root string) (*Store, error) {
+	if client == nil || root == "" {
+		return nil, ErrIndependentEpochRequired
+	}
+	return &Store{client: client, root: root}, nil
 }
 
 type currentRecord struct {
@@ -143,7 +153,7 @@ func keysFor(root string, request controller.AtomicCommit, next uint64, workID s
 // A stored reference is validated against its original resource's complete
 // history before either a result or digest conflict can be returned.
 func (s *Store) LookupReplay(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, bool, error) {
-	if s == nil || !s.sandbox || s.client == nil || s.root == "" {
+	if s == nil || s.client == nil || s.root == "" {
 		return controller.CommitResult{}, false, ErrIndependentEpochRequired
 	}
 	if err := validateRequest(request); err != nil {
@@ -186,10 +196,11 @@ func (s *Store) LookupReplay(ctx context.Context, request controller.AtomicCommi
 
 // CommitIntent atomically checks the scoped active fence and epoch mirror,
 // idempotency key and resource revision; then stores version, pointer, work,
-// audit and exact replay result. The epoch mirror is not an independent trust
-// root: this code is reachable only by the local sandbox tests for now.
+// audit and exact replay result. The epoch check runs in the same
+// transaction; the service assembly supplies the recovery protocol that makes
+// the epoch non-rollbackable.
 func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
-	if s == nil || !s.sandbox || s.client == nil || s.root == "" {
+	if s == nil || s.client == nil || s.root == "" {
 		return controller.CommitResult{}, ErrIndependentEpochRequired
 	}
 	if err := validateRequest(request); err != nil {

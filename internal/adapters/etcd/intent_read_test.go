@@ -37,7 +37,7 @@ func TestIntentReadProductionClosed(t *testing.T) {
 func TestIsolatedEtcdIntentReadScopeAndHistory(t *testing.T) {
 	client := sandboxEtcd(t)
 	root := "/switchyard-intent-read"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grantA, grantB := seedGrant(t, client, root, "a"), seedGrant(t, client, root, "b")
 	service := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grantA, "b": grantB})
 	initial := commitRequest("a", "p", "key-1", "v1")
@@ -89,7 +89,7 @@ func TestIsolatedEtcdIntentReadScopeAndHistory(t *testing.T) {
 func TestIsolatedEtcdIntentReadCorruption(t *testing.T) {
 	client := sandboxEtcd(t)
 	root := "/switchyard-intent-corrupt"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	service := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -204,7 +204,7 @@ func TestIsolatedEtcdIntentReadInterleaving(t *testing.T) {
 			}
 			client = sandboxEtcd(t, hook)
 			root := "/switchyard-intent-race"
-			store := &Store{client: client, root: root, sandbox: true}
+			store := &Store{client: client, root: root}
 			grant := seedGrant(t, client, root, "a")
 			service := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 			result, err := submitBounded(service, commitRequest("a", "p", "key", "v"))
@@ -242,7 +242,7 @@ func TestIsolatedEtcdIntentReadDoesNotReadForeignHistory(t *testing.T) {
 	}
 	client := sandboxEtcd(t, hook)
 	root := "/switchyard-intent-foreign"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	service := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 	foreign, err := submitBounded(service, commitRequest("a", "foreign", "foreign-key", "foreign"))

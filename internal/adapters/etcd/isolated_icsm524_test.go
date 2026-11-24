@@ -21,7 +21,7 @@ func TestIsolated524RejectsUnmarkedEnvironment(t *testing.T) {
 		}
 		t.Fatal("fixture accepted without isolated container marker")
 	}
-	if store, err := NewCommitStore(nil); err != ErrIndependentEpochRequired || store != nil {
+	if store, err := NewCommitStore(nil, ""); err != ErrIndependentEpochRequired || store != nil {
 		t.Fatal("opt-in fixture changed production constructor")
 	}
 }

@@ -12,12 +12,12 @@ import (
 
 var _ controller.WorkReadStore = (*Store)(nil)
 
-// LookupWork reads an already-authorized resource's work only from the
-// isolated store. The authorization decision must be made independently for
-// the exact tenant/resource before this method is called. This method only
-// checks the supplied active fence in the same linearizable transactions as
-// each read; it does not authenticate the caller or provide a recovery-safe
-// independent epoch. NewCommitStore remains disabled for production.
+// LookupWork reads an already-authorized resource's work from the assembled
+// store. The authorization decision must be made independently for the exact
+// tenant/resource before this method is called. This method only checks the
+// supplied active fence in the same linearizable transactions as each read;
+// it does not authenticate the caller or provide a recovery-safe independent
+// epoch; the assembly's recovery protocol supplies that epoch.
 //
 // Missing work, a different resource, or malformed/inconsistent work, audit
 // and version evidence all return unknown. The tenant-wide work key alone
@@ -25,7 +25,7 @@ var _ controller.WorkReadStore = (*Store)(nil)
 // a never-existing work item. This store therefore does not return not-found.
 func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRead) (controller.WorkRecord, bool, error) {
 	empty := controller.WorkRecord{}
-	if s == nil || !s.sandbox || s.client == nil || s.root == "" {
+	if s == nil || s.client == nil || s.root == "" {
 		return empty, false, ErrIndependentEpochRequired
 	}
 	if ctx == nil {

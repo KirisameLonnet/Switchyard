@@ -136,7 +136,7 @@ func sandboxNodeDigest(r sandboxNodeRequest) (string, error) {
 // is still current; later-state retries remain unknown until a future history
 // validation protocol exists. No side effect outside etcd is executed.
 func (s *Store) sandboxApplyNodeEvent(ctx context.Context, r sandboxNodeRequest) (sandboxNodeResult, error) {
-	if s == nil || !s.sandbox || s.client == nil || s.root == "" {
+	if s == nil || s.client == nil || s.root == "" {
 		return sandboxNodeResult{}, ErrIndependentEpochRequired
 	}
 	if ctx == nil || !sandboxNodeID(r.EventID) || !sandboxNodeID(r.ActorID) || !sandboxNodeID(r.ResourceID) || r.StateCreateRevision <= 0 || r.StateModRevision < r.StateCreateRevision || r.FenceCreateRevision <= 0 || r.FenceModRevision < r.FenceCreateRevision || r.TargetCreateRevision <= 0 || r.TargetModRevision < r.TargetCreateRevision || r.Auth.TenantID != r.Before.Identity.TenantID || r.Auth.FenceRevision == 0 || r.Auth.EpochRevision == 0 || r.Auth.FenceRevision > math.MaxInt64 || r.Auth.EpochRevision > math.MaxInt64 || r.Auth.AuthorityEpoch != r.Before.Identity.AuthorityEpoch {

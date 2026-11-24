@@ -59,10 +59,10 @@ func nodeApply(s *Store, r sandboxNodeRequest) (sandboxNodeResult, error) {
 	return s.sandboxApplyNodeEvent(ctx, r)
 }
 
-func TestNodeCASDisabledWithoutSandbox(t *testing.T) {
-	for _, store := range []*Store{nil, {}, {sandbox: true}} {
+func TestNodeApplyWithoutConnectedStore(t *testing.T) {
+	for _, store := range []*Store{nil, {}, {root: "switchyard"}} {
 		if got, err := nodeApply(store, sandboxNodeRequest{}); !errors.Is(err, ErrIndependentEpochRequired) || got != (sandboxNodeResult{}) {
-			t.Fatalf("non-sandbox enabled: %+v %v", got, err)
+			t.Fatalf("store without connected authority accepted: %+v %v", got, err)
 		}
 	}
 }
@@ -70,7 +70,7 @@ func TestNodeCASDisabledWithoutSandbox(t *testing.T) {
 func TestNodeCASConcurrentRetryAndTenantIsolation(t *testing.T) {
 	c := sandboxEtcd(t)
 	root := "/node-cas"
-	s := &Store{client: c, root: root, sandbox: true}
+	s := &Store{client: c, root: root}
 	a, b := seedSandboxNode(t, c, root, "tenant-a"), seedSandboxNode(t, c, root, "tenant-b")
 	var wg sync.WaitGroup
 	results := make(chan sandboxNodeResult, 16)
@@ -127,7 +127,7 @@ func TestNodeCASConcurrentRetryAndTenantIsolation(t *testing.T) {
 func TestNodeCASMissingChangedAndRecreatedAuthorityFailClosed(t *testing.T) {
 	c := sandboxEtcd(t)
 	root := "/node-stale"
-	s := &Store{client: c, root: root, sandbox: true}
+	s := &Store{client: c, root: root}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, kind := range []string{"identity rewrite", "state recreate", "state oversized", "fence change", "target change", "auth change"} {
@@ -184,7 +184,7 @@ func TestNodeCASLostResponseAndHistory(t *testing.T) {
 	}
 	c := sandboxEtcd(t, intercept)
 	root := "/node-lost"
-	s := &Store{client: c, root: root, sandbox: true}
+	s := &Store{client: c, root: root}
 	r := seedSandboxNode(t, c, root, "tenant")
 	drop.Store(true)
 	if got, err := nodeApply(s, r); !errors.Is(err, errNodeCASUnknown) || got != (sandboxNodeResult{}) || drop.Load() {
@@ -212,7 +212,7 @@ func TestNodeCASLostResponseAndHistory(t *testing.T) {
 func TestNodeCASOversizedAuthorizationFailsClosed(t *testing.T) {
 	c := sandboxEtcd(t)
 	root := "/node-auth-bound"
-	s := &Store{client: c, root: root, sandbox: true}
+	s := &Store{client: c, root: root}
 	r := seedSandboxNode(t, c, root, "tenant")
 	authKeys := keysFor(root, controller.AtomicCommit{TenantID: r.Before.Identity.TenantID}, 0, "")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -254,7 +254,7 @@ func TestNodeCASAuthorityChangesBetweenReadAndWrite(t *testing.T) {
 	}
 	c := sandboxEtcd(t, intercept)
 	root := "/node-interleave"
-	s := &Store{client: c, root: root, sandbox: true}
+	s := &Store{client: c, root: root}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	for _, kind := range []string{"fence", "target", "state", "authorization"} {

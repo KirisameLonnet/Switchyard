@@ -337,7 +337,7 @@ func TestCommitRequestIntentFixtureUsesExactTenantAndDistinctContents(t *testing
 }
 
 func TestProductionConstructorFailsClosed(t *testing.T) {
-	if got, err := NewCommitStore(nil); got != nil || !errors.Is(err, ErrIndependentEpochRequired) {
+	if got, err := NewCommitStore(nil, ""); got != nil || !errors.Is(err, ErrIndependentEpochRequired) {
 		t.Fatalf("production assembly must fail closed: %#v, %v", got, err)
 	}
 	if got, err := (&Store{}).CommitIntent(context.Background(), controller.AtomicCommit{}); got != (controller.CommitResult{}) || !errors.Is(err, ErrIndependentEpochRequired) {
@@ -562,7 +562,7 @@ func TestCommitRequestRejectsInvalidUTF8BeforeAuthorityAccess(t *testing.T) {
 func TestIsolatedEtcdAtomicCommitAndIdempotency(t *testing.T) {
 	client := sandboxEtcd(t)
 	root := "/switchyard-test-v1"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grantA := seedGrant(t, client, root, "a")
 	grantB := seedGrant(t, client, root, "b")
 	s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grantA, "b": grantB})
@@ -632,7 +632,7 @@ func TestIsolatedEtcdAtomicCommitAndIdempotency(t *testing.T) {
 func TestIsolatedEtcdLookupReplaysOldSchemaAndFailsClosedOnRevocation(t *testing.T) {
 	client := sandboxEtcd(t)
 	root := "/old-schema"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 	request := commitRequest("a", "old", "old-key", "old")
@@ -677,7 +677,7 @@ func TestIsolatedEtcdCrossResourceKeyConflictAfterValidatingOriginalHistory(t *t
 	for _, targetExists := range []bool{false, true} {
 		t.Run(fmt.Sprintf("target-exists-%t", targetExists), func(t *testing.T) {
 			root := fmt.Sprintf("/cross-resource-%t", targetExists)
-			store := &Store{client: client, root: root, sandbox: true}
+			store := &Store{client: client, root: root}
 			grant := seedGrant(t, client, root, "a")
 			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 			original := commitRequest("a", "original", "shared", "original")
@@ -717,7 +717,7 @@ func TestIsolatedEtcdLegacyCrossResourceConflictAndMissingEvidence(t *testing.T)
 	for _, targetExists := range []bool{false, true} {
 		t.Run(fmt.Sprintf("target-exists-%t", targetExists), func(t *testing.T) {
 			root := fmt.Sprintf("/legacy-cross-%t", targetExists)
-			store := &Store{client: client, root: root, sandbox: true}
+			store := &Store{client: client, root: root}
 			grant := seedGrant(t, client, root, "a")
 			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 			original := commitRequest("a", "original", "shared", "original")
@@ -750,7 +750,7 @@ func TestIsolatedEtcdLookupMissThenConcurrentCommitAndFenceChange(t *testing.T) 
 	for _, different := range []bool{false, true} {
 		t.Run(fmt.Sprintf("different-%t", different), func(t *testing.T) {
 			root := fmt.Sprintf("/lookup-race-%t", different)
-			store := &Store{client: client, root: root, sandbox: true}
+			store := &Store{client: client, root: root}
 			grant := seedGrant(t, client, root, "a")
 			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 			request := commitRequest("a", "p", "same", "one")
@@ -785,7 +785,7 @@ func TestIsolatedEtcdLookupMissThenConcurrentCommitAndFenceChange(t *testing.T) 
 	}
 	t.Run("cross resource wins after miss", func(t *testing.T) {
 		root := "/lookup-cross-resource-race"
-		store := &Store{client: client, root: root, sandbox: true}
+		store := &Store{client: client, root: root}
 		grant := seedGrant(t, client, root, "a")
 		s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 		request := atomicRequest(commitRequest("a", "target", "key", "target"), grant)
@@ -808,7 +808,7 @@ func TestIsolatedEtcdLookupMissThenConcurrentCommitAndFenceChange(t *testing.T) 
 	})
 	t.Run("fence revoked after miss", func(t *testing.T) {
 		root := "/lookup-revoked"
-		store := &Store{client: client, root: root, sandbox: true}
+		store := &Store{client: client, root: root}
 		grant := seedGrant(t, client, root, "a")
 		request := atomicRequest(commitRequest("a", "p", "key", "content"), grant)
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -861,7 +861,7 @@ func TestIsolatedEtcdLookupPinsIdempotencyDuringRevocationOrRewrite(t *testing.T
 			seen = make(chan struct{}, 1)
 			resume = make(chan struct{})
 			root := "/lookup-pin-" + mode
-			store := &Store{client: client, root: root, sandbox: true}
+			store := &Store{client: client, root: root}
 			grant := seedGrant(t, client, root, "a")
 			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 			request := commitRequest("a", "p", "key", "intent")
@@ -921,7 +921,7 @@ func TestIsolatedEtcdLookupPinsIdempotencyDuringRevocationOrRewrite(t *testing.T
 func TestIsolatedEtcdConcurrentCASAndRevocation(t *testing.T) {
 	client := sandboxEtcd(t)
 	root := "/switchyard-test-v1"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 	if _, err := submitBounded(s, commitRequest("a", "p", "create", "v1")); err != nil {
@@ -993,7 +993,7 @@ func TestIsolatedEtcdLostCommitResponseDoesNotDuplicate(t *testing.T) {
 	}
 	client := sandboxEtcd(t, intercept)
 	root := "/switchyard-test-v1"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 	request := commitRequest("a", "policy", "retry", "intent")
@@ -1017,7 +1017,7 @@ func TestIsolatedEtcdLostCommitResponseDoesNotDuplicate(t *testing.T) {
 func TestIsolatedEtcdUnknownAndOverflowNeverReportSuccess(t *testing.T) {
 	client := sandboxEtcd(t)
 	root := "/switchyard-test-v1"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	first := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 	if _, err := submitBounded(first, commitRequest("a", "p", "first", "initial")); err != nil {
@@ -1135,7 +1135,7 @@ func TestIsolatedEtcdCorruptAuthorityRecordsFailClosed(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			root := "/corruption/" + component(tt.name)
-			store := &Store{client: client, root: root, sandbox: true}
+			store := &Store{client: client, root: root}
 			grant := seedGrant(t, client, root, "a")
 			s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 			request := commitRequest("a", "p", "create", "original")
@@ -1192,7 +1192,7 @@ func TestIsolatedEtcdReferenceRewriteBetweenReadAndWriteIsFenced(t *testing.T) {
 	}
 	client := sandboxEtcd(t, intercept)
 	root := "/switchyard-test-v1"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 	created, err := submitBounded(s, commitRequest("a", "p", "create", "original"))

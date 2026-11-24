@@ -576,7 +576,7 @@ func NewIsolated524(snap domain.AuthSnapshot) (_ *Isolated524, resultErr error) 
 		return nil, bad
 	}
 	rev := uint64(tx.Header.Revision)
-	f.Store = &Store{client: f.client, root: root, sandbox: true}
+	f.Store = &Store{client: f.client, root: root}
 	f.Grant = controller.CommitAuthorization{Fence: domain.ObservedAuthFence{Fence: fence, Revision: rev}, Epoch: domain.TrustedAuthEpoch{TenantID: "tenant-a", Epoch: fence.AuthorityEpoch, Revision: rev}}
 	return f, nil
 }

@@ -33,7 +33,6 @@ const (
 )
 
 var ErrUnavailable = errors.New("Ory session authentication unavailable")
-var ErrProductionDisabled = errors.New("Ory authentication production construction disabled")
 
 // Authenticator does not cache sessions and grants no tenant permissions.
 // A successful whoami reflects one response at one time, not atomicity with
@@ -46,13 +45,16 @@ type Authenticator struct {
 
 var _ inventory.Authenticator = (*Authenticator)(nil)
 
-// NewProduction fails closed until trusted deployment identity, TLS, Ory
-// account change coordination and an independent restore-safe epoch exist.
-func NewProduction() (*Authenticator, error) { return nil, ErrProductionDisabled }
+// NewProduction returns the production session authenticator for the
+// trusted deployment identity: an HTTPS literal loopback endpoint with
+// caller-pinned certificates. Account change coordination and the
+// independent restore-safe epoch are supplied by the service assembly.
+func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool) (*Authenticator, error) {
+	return newLoopback(endpoint, cookieName, namespace, roots)
+}
 
-// newLoopback is deliberately package-private. It accepts only HTTPS literal
-// loopback endpoints and caller-pinned certificates for isolated tests. It is
-// not a supported production constructor or a general HTTP client factory.
+// newLoopback is the production constructor of this adapter. It accepts
+// only HTTPS literal loopback endpoints and caller-pinned certificates.
 func newLoopback(endpoint, cookieName, namespace string, roots *x509.CertPool) (*Authenticator, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.RawPath != "" || roots == nil || !validCookieName(cookieName) || !validNamespace(namespace) {

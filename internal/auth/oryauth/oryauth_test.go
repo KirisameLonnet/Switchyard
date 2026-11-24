@@ -203,8 +203,8 @@ func (fakeTransport) Operation() string               { return "" }
 func (fakeTransport) RequestHeader() transport.Header { return nil }
 func (fakeTransport) ReplyHeader() transport.Header   { return nil }
 func TestRestrictedConstructorAndContexts(t *testing.T) {
-	if a, err := NewProduction(); a != nil || err != ErrProductionDisabled {
-		t.Fatal("production constructor enabled")
+	if a, err := NewProduction("https://example.com:443", cookieName, "ns", x509.NewCertPool()); a != nil || err != ErrUnavailable {
+		t.Fatal("non-loopback endpoint accepted")
 	}
 	f := startOry(t, 200, responseJSON())
 	for _, endpoint := range []string{"http://127.0.0.1:1234", "https://example.com:443", "https://127.0.0.1:1234/path", "https://127.0.0.1:1234?x=y", "https://user@127.0.0.1:1234"} {

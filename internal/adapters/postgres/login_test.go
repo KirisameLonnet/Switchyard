@@ -20,7 +20,7 @@ import (
 )
 
 func TestProductionDisabled(t *testing.T) {
-	if s, e := NewProduction(); s != nil || !errors.Is(e, ErrProductionDisabled) {
+	if s, e := NewProduction(nil, nil); s != nil || !errors.Is(e, ErrInvalid) {
 		t.Fatal("production construction must fail")
 	}
 	if _, e := newStore(nil, make([]byte, 32)); !errors.Is(e, ErrInvalid) {

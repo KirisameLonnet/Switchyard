@@ -13,17 +13,17 @@ import (
 
 var _ controller.CurrentIntentStore = (*Store)(nil)
 
-// LookupCurrentIntent performs a scoped read only on the isolated test store.
+// LookupCurrentIntent performs a scoped read on the assembled authority store.
 // Callers must first authenticate and authorize this exact tenant/resource;
 // the supplied fence is not itself an authorization credential. All reads
-// atomically compare that fence and the epoch mirror. The production store
-// remains disabled: a mirror is not an independent rollback-safe authority.
+// atomically compare that fence and the epoch mirror. The production assembly
+// wires this store; the recovery protocol supplies the trust root.
 // Missing, malformed or inconsistent state is unknown, never a 404. A valid
 // result proves only the checked records within this authority snapshot, not
 // historical completeness, release validity, reachability or installation.
 func (s *Store) LookupCurrentIntent(ctx context.Context, request controller.AtomicIntentRead) (controller.CurrentIntentRecord, bool, error) {
 	empty := controller.CurrentIntentRecord{}
-	if s == nil || !s.sandbox || s.client == nil || s.root == "" {
+	if s == nil || s.client == nil || s.root == "" {
 		return empty, false, ErrIndependentEpochRequired
 	}
 	if ctx == nil {

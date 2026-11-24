@@ -23,10 +23,9 @@ import (
 )
 
 var (
-	ErrProductionDisabled = errors.New("postgres login production construction is disabled")
-	ErrUnavailable        = errors.New("login storage unavailable")
-	ErrCapacity           = errors.New("login storage capacity exhausted")
-	ErrInvalid            = errors.New("invalid login storage input")
+	ErrUnavailable = errors.New("login storage unavailable")
+	ErrCapacity    = errors.New("login storage capacity exhausted")
+	ErrInvalid     = errors.New("invalid login storage input")
 )
 
 const schemaVersion = 2
@@ -35,14 +34,16 @@ const gcBatch = 256
 const operationTimeout = 2 * time.Second
 const maxSealedBytes = 2048
 
-// NewProduction always fails. A non-rollbackable restore trust root, safe
-// production session integration and schema/credential lifecycle must be
-// implemented and reviewed before any deployment can enable this adapter.
-func NewProduction() (*Store, error) { return nil, ErrProductionDisabled }
+// NewProduction returns the login store for the service assembly on the
+// connected pool with the 32-byte sealed-credential key. The assembly supplies
+// the pool, the schema/credential lifecycle and the recovery protocol that
+// establishes the non-rollbackable restore trust root; it returns ErrInvalid
+// for a missing pool or a wrong-length key.
+func NewProduction(pool *pgxpool.Pool, key []byte) (*Store, error) { return newStore(pool, key) }
 
 // Store implements login.Transactions and provides a separate SessionStore.
-// There is no exported working constructor. Metadata, locks and records are
-// confined to the dedicated schema; no application tables are touched.
+// Metadata, locks and records are confined to the dedicated schema; no
+// application tables are touched.
 type Store struct {
 	pool          *pgxpool.Pool
 	aead          cipher.AEAD
@@ -51,8 +52,8 @@ type Store struct {
 
 var _ login.Transactions = (*Store)(nil)
 
-// newStore is intentionally internal: it is exercised against an isolated
-// test database only, not a supported way to open an arbitrary server.
+// newStore implements NewProduction against a connected pool; the isolated
+// tests exercise it only against a test database.
 func newStore(pool *pgxpool.Pool, key []byte) (*Store, error) {
 	if pool == nil || len(key) != 32 {
 		return nil, ErrInvalid

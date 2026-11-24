@@ -41,7 +41,7 @@ func TestIsolatedEtcdWorkReadScopeAndHistory(t *testing.T) {
 	}
 	client := sandboxEtcd(t, hook)
 	root := "/switchyard-work-read"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grantA, grantB := seedGrant(t, client, root, "a"), seedGrant(t, client, root, "b")
 	service := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grantA, "b": grantB})
 	first, err := submitBounded(service, commitRequest("a", "p", "key-1", "v1"))
@@ -123,7 +123,7 @@ func TestIsolatedEtcdWorkReadScopeAndHistory(t *testing.T) {
 func TestIsolatedEtcdWorkReadCorruptHistory(t *testing.T) {
 	client := sandboxEtcd(t)
 	root := "/switchyard-work-corrupt"
-	store := &Store{client: client, root: root, sandbox: true}
+	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	service := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -210,7 +210,7 @@ func TestIsolatedEtcdWorkReadInterleavingFailsClosed(t *testing.T) {
 			}
 			client = sandboxEtcd(t, hook)
 			root := "/switchyard-work-race"
-			store := &Store{client: client, root: root, sandbox: true}
+			store := &Store{client: client, root: root}
 			grant := seedGrant(t, client, root, "a")
 			service := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
 			result, err := submitBounded(service, commitRequest("a", "p", "key", "v"))

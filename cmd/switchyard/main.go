@@ -82,8 +82,11 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "diff" {
 		return runDiff(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "serve" {
+		return runServe(args[1:])
+	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
