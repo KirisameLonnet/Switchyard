@@ -393,3 +393,20 @@ evidence:
       - icsm-110
     limitations:
       - 覆盖一个受管 Linux 阻断作用域的初始执行、重放及封存读回，多代节点 fence 和其他平台待验。
+  - id: icsm-744
+    title: 维护排空真实身份入口与旧代次账户修改
+    kind: test
+    result: supports
+    context: 维护与先前获准登录交错，以 PG 活动会话核对排空锁，实测浏览器和管理 CLI 的拒绝。
+    coverage: partial
+    configuration: Go 1.27.4，真实双副本 serve，独立 etcd 3.6.17，PostgreSQL 17.7，Kratos 26.2.0。
+    version: c905aa3
+    strength: strong
+    method: 复现前后对照和真实改密、恢复及账户禁用回归，详见 verification/identity-maintenance-2026-11-25.json。
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-706
+      - icsm-393
+    limitations:
+      - 只覆盖身份准入和已获准操作排空。备份校验与新代次激活仍待实现。

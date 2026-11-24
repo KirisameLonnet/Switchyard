@@ -14,9 +14,11 @@ import (
 )
 
 type accountOperatorConfig struct {
-	PostgresDSN      string `json:"postgresDSN"`
-	BootstrapSocket  string `json:"bootstrapSocket"`
-	PrincipalBinding string `json:"principalBinding"`
+	Intent           serveETCD     `json:"etcd"`
+	Recovery         serveRecovery `json:"recoveryAuthority"`
+	PostgresDSN      string        `json:"postgresDSN"`
+	BootstrapSocket  string        `json:"bootstrapSocket"`
+	PrincipalBinding string        `json:"principalBinding"`
 }
 
 func runDisableAccount(args []string) error {
@@ -30,12 +32,21 @@ func runDisableAccount(args []string) error {
 		return usage
 	}
 	var config accountOperatorConfig
-	if err := readAuthorizeInput(configFile.value, &config, 16<<10); err != nil || config.PostgresDSN == "" ||
+	if err := readAuthorizeInput(configFile.value, &config, 128<<10); err != nil || config.PostgresDSN == "" || config.Intent.Root == "" ||
 		config.BootstrapSocket == "" || config.PrincipalBinding == "" {
 		return errors.New("invalid local account operator configuration")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	intentTLS, err := etcdClientTLS(config.Intent)
+	if err != nil {
+		return errors.New("invalid identity writer credential")
+	}
+	fence, closeAuthority, err := openPinnedWriter(ctx, config.Recovery, intentTLS.Certificates[0])
+	if err != nil {
+		return err
+	}
+	defer closeAuthority()
 	pool, err := pgxpool.New(ctx, config.PostgresDSN)
 	if err != nil {
 		return errors.New("cannot configure local account database")
@@ -49,5 +60,13 @@ func runDisableAccount(args []string) error {
 	if err != nil {
 		return err
 	}
+	admission := identityAdmission{pool: pool, active: func(ctx context.Context) error {
+		return fence.CheckIdentityWriter(ctx, config.Intent.Root)
+	}}
+	release, err := admission.hold(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	return accounts.Disable(ctx, identity.value)
 }

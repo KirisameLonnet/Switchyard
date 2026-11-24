@@ -131,6 +131,12 @@ func runServe(args []string) error {
 		return errors.New("cannot configure control plane identity database")
 	}
 	defer pool.Close()
+	identityLocks, err := pgxpool.New(context.Background(), c.Postgres.DSN)
+	if err != nil {
+		return errors.New("cannot configure the identity admission database")
+	}
+	defer identityLocks.Close()
+	admission := identityAdmission{pool: identityLocks, active: store.CheckIdentityWriter}
 	state, err := postgres.NewBootstrapLedger(pool).ReadBootstrap(bootCtx)
 	if err != nil || !state.Sealed || state.IdentityID == "" || admininit.VerifySealedSocket(c.BootstrapSocket) != nil {
 		return errors.New("first administrator initialization or admin socket sealing is incomplete")
@@ -145,7 +151,16 @@ func runServe(args []string) error {
 		return errors.New("postgres login rate limit is unavailable")
 	}
 	sessions, err := postgres.NewLocalSessions(pool, c.Ory.PrincipalBinding)
-	if err != nil || sessions.Ready(bootCtx) != nil {
+	if err != nil {
+		return errors.New("postgres local session admission is unavailable")
+	}
+	releaseIdentity, err := admission.hold(bootCtx)
+	if err != nil {
+		return errors.New("identity writer is unavailable")
+	}
+	err = sessions.Ready(bootCtx)
+	releaseIdentity()
+	if err != nil {
 		return errors.New("postgres local session admission is unavailable")
 	}
 	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots, sessions)
@@ -215,7 +230,7 @@ func runServe(args []string) error {
 		return fmt.Errorf("register release HTTP: %w", err)
 	}
 	httpServer.Handle("/v1/intent:submit", releaseHTTP)
-	httpServer.HandlePrefix("/self-service/", browser)
+	httpServer.HandlePrefix("/self-service/", admission.guard(browser))
 	if err := currentintent.RegisterHTTP(httpServer, currentIntentService); err != nil {
 		return fmt.Errorf("register current intent HTTP: %w", err)
 	}

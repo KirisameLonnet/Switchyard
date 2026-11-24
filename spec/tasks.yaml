@@ -9491,8 +9491,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T16:17:57.035Z
-      until: 2026-11-25T04:17:57.035Z
-      epoch: 1
+      until: 2026-11-25T08:04:30.462Z
+      epoch: 2
   - id: icsm-708
     title: 发布 PostgreSQL 授权快照并以租户栅栏协调变更
     status: done

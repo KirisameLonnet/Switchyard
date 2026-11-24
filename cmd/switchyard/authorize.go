@@ -65,6 +65,12 @@ func runAuthorize(args []string, out io.Writer) error {
 		return err
 	}
 	defer closeStore()
+	admission := identityAdmission{pool: pool, active: store.CheckIdentityWriter}
+	release, err := admission.hold(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ledger, err := postgres.NewGrantLedger(pool)
 	if err != nil {
 		return err

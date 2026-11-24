@@ -169,6 +169,22 @@ func NewFencedCommitStore(ctx context.Context, client *clientv3.Client, root str
 	return s, nil
 }
 
+// CheckIdentityWriter verifies the independent admission boundary for
+// identity operations, which can continue during an intent-only outage.
+func (s *Store) CheckIdentityWriter(ctx context.Context) error {
+	if s == nil || s.writer == nil {
+		return ErrWriterClosed
+	}
+	return s.writer.CheckIdentityWriter(ctx, s.root)
+}
+
+func (f *WriterFence) CheckIdentityWriter(ctx context.Context, root string) error {
+	if f == nil || ctx == nil || !validAuthorityPath(root) || f.head.IntentRoot != "" && f.head.IntentRoot != root {
+		return ErrWriterClosed
+	}
+	return f.check(ctx)
+}
+
 func (s *Store) txn(ctx context.Context) clientv3.Txn {
 	if s.writer == nil {
 		return s.client.Txn(ctx)

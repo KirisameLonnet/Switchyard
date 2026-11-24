@@ -1,0 +1,77 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-706",
+  "workspace": "finicky-vampirebat, base c905aa3, before-fix fixture and updated implementation in the commit containing this record",
+  "environment": {
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, separate TLS intent and recovery authority",
+    "postgres": "17.7",
+    "oryKratos": "26.2.0",
+    "isolation": "Disposable network-none PostgreSQL and Kratos containers, two actual serve processes sharing the test identity database"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-identity-maintenance",
+      "exit": 1,
+      "transcript_sha256": "2d7dc5cf92cf508d0094910719259167211a53034a454ba0df0fa6ea0bab7418",
+      "output_excerpt": [
+        "valid prepared login on replica two returned 200 during identity maintenance",
+        "new login flow on replica one returned 200 during identity maintenance",
+        "existing session settings on replica one returned 200 during identity maintenance",
+        "existing session logout on replica one returned 204 during identity maintenance",
+        "account operator mutated the identity while the writer was sealed"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-identity-maintenance",
+      "exit": 0,
+      "transcript_sha256": "54cc1783354c84fb8c92716b3f6272d47e2c86352427e62f3e389708f2405fb5",
+      "output_excerpt": [
+        "real Ory login on one origin succeeded across both serve replicas",
+        "both real replicas and the account operator stopped new identity operations; maintenance waited for the pre-admitted PostgreSQL/Kratos operation",
+        "--- PASS: TestIsolatedServeBrowser (3.51s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve",
+      "exit": 0,
+      "transcript_sha256": "2405b5cc777596a5aef58ad3d6d93381e036a0d1a7c2970f35a41dbfd2bfdb05",
+      "output_excerpt": [
+        "account disable waited for a protected read already admitted on another replica",
+        "the real disable command invalidated existing sessions on both replicas and blocked a password already verified by Kratos from activating"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-password",
+      "exit": 0,
+      "transcript_sha256": "af703dc8ac6da20aa95192b646126a6eb3d8ee23fb3b059f82e06b2c9e1d3d5b",
+      "output_excerpt": [
+        "a same-origin password change succeeded, old sessions failed, and the new credential worked on both replicas",
+        "after SIGKILL and a lost change response, the other replica recovered the exact Kratos flow without reapplying it"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-restore",
+      "exit": 0,
+      "transcript_sha256": "34a383c24751886652f24d12d93cf51324fe426864cca6a96e21432c75c03b5f",
+      "output_excerpt": [
+        "concurrent checkpoint commands recorded one sealed digest; audit accepted exact restored bytes and rejected old and changed snapshots",
+        "etcdutl restored older intent bytes into a new cluster; old credentials and the retired controller epoch stayed blocked"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "d6240a9e4dc94be3a786faa542682cad41f9b372eef9f08901ca87809998fffa",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "修复前先执行真实登录、会话设置和运维禁用，观察维护后的变更。修复后运维命令报告独立栅栏，两个旧代次运行副本的四类新请求返回 503。",
+    "使用一个实际 PostgreSQL 事务暂扣已获准登录的会话写入。观察 maintenance 停在排他锁，释放占用后登录结束，随后维护成功。数据库只保存两个应有的会话记录，凭据版本依然为 1。",
+    "实际正常登录、旧会话撤销、跨副本登录限流和丢响应改密仍可用。重放旧意图快照和审核准确封存快照均保持身份准入关闭。账户禁用在意图库暂停期间仍由活动独立权威串行准入。"
+  ],
+  "limitations": [
+    "排空证据针对这组有界产品入口且身份 PostgreSQL 能持续持有事务锁的场景。Kratos/身份库恢复与直接外部写入隔离、在途跨数据库崩溃核对、中央节点水位及启用新代次仍需证据。"
+  ]
+}

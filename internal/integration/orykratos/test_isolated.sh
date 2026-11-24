@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'

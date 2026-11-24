@@ -9,12 +9,21 @@ import (
 	"io"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/adapters/postgres"
 )
 
+type identityMaintenanceConfig struct {
+	PostgresDSN      string `json:"postgresDSN"`
+	PrincipalBinding string `json:"principalBinding"`
+}
+
 type maintenanceConfig struct {
-	Intent   serveETCD     `json:"etcd"`
-	Recovery serveRecovery `json:"recoveryAuthority"`
+	Intent   serveETCD                  `json:"etcd"`
+	Recovery serveRecovery              `json:"recoveryAuthority"`
+	Identity *identityMaintenanceConfig `json:"identity,omitempty"`
 }
 
 func runMaintenance(args []string) error {
@@ -35,6 +44,9 @@ func runMaintenance(args []string) error {
 	var config maintenanceConfig
 	if decoder.Decode(&config) != nil || decoder.Decode(new(any)) != io.EOF || config.Intent.Root == "" {
 		return errors.New("invalid maintenance configuration")
+	}
+	if config.Identity != nil && (config.Identity.PostgresDSN == "" || config.Identity.PrincipalBinding == "") {
+		return errors.New("invalid identity maintenance configuration")
 	}
 	recoveryTLS, err := etcdClientTLS(config.Recovery.ETCD)
 	if err != nil {
@@ -62,5 +74,16 @@ func runMaintenance(args []string) error {
 		return err
 	}
 	defer intent.Close()
-	return maintenance.Enter(ctx, intent, config.Intent.Root)
+	if err := maintenance.Enter(ctx, intent, config.Intent.Root); err != nil {
+		return err
+	}
+	if config.Identity == nil {
+		return nil
+	}
+	pool, err := pgxpool.New(ctx, config.Identity.PostgresDSN)
+	if err != nil {
+		return errors.New("identity maintenance database is unavailable")
+	}
+	defer pool.Close()
+	return postgres.WaitIdentityQuiesced(ctx, pool, config.Identity.PrincipalBinding)
 }

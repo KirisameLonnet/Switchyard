@@ -209,6 +209,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == "serve-identity-maintenance" {
+		serveTestIdentityMaintenance(t, ctx, dir, config, pem, password, identityID, client)
+		return
+	}
 	if mode == "serve-release" {
 		serveTestAtomicRelease(t, ctx, dir, config, intent, client, peer, firstReplica)
 		return
@@ -290,6 +294,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	serveTestRevokeGrants(t, ctx, dir, operator, initial["tenant-a"], intent, root, recoveryProcess, client, peer, submission)
 	if earlierSnapshot != "" {
 		serveTestRestoredAuthority(t, ctx, dir, config, intent, earlierSnapshot, client, readPath)
+		if code, _ := serveTestRequest(t, ctx, peer, http.MethodGet, "/self-service/login/browser", nil, true); code != http.StatusServiceUnavailable {
+			t.Fatalf("restoring or comparing an intent snapshot reopened identity admission: %d", code)
+		}
+		return
 	}
 	if mode == "serve-password" {
 		serveTestPasswordChange(t, ctx, dir, config, pem, password, readPath, firstReplica.Process, client, peer, jar)
@@ -438,7 +446,8 @@ func serveTestAccountDisable(t *testing.T, ctx context.Context, dir string, conf
 	})
 	operator := filepath.Join(dir, "account-operator.json")
 	writeServeTestJSON(t, operator, accountOperatorConfig{
-		PostgresDSN: isolatedBootstrapDSN, BootstrapSocket: isolatedBootstrapSocket, PrincipalBinding: config.Ory.PrincipalBinding,
+		Intent: config.ETCD, Recovery: config.Recovery, PostgresDSN: isolatedBootstrapDSN,
+		BootstrapSocket: isolatedBootstrapSocket, PrincipalBinding: config.Ory.PrincipalBinding,
 	})
 	disable := func(id string) error {
 		return exec.CommandContext(ctx, "/tmp/switchyard", "disable-account", "--config", operator, "--identity", id).Run()
