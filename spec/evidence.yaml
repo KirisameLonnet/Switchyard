@@ -343,3 +343,20 @@ evidence:
       - icsm-725
     limitations:
       - 适用于锁定版本和已接入的策略流程。候选替代品使用公开资料评估，商业 SLA、未来版本和完整业务角色界面另行验证。
+  - id: icsm-736
+    title: 两个正式 serve 副本发布和核对有界纯阻断计划
+    kind: test
+    result: supports
+    context: 冻结编译依据由权限内运维登记。实际 HTTP 与 mTLS gRPC 完成同事务发布、Work 核对及故障注入。
+    coverage: partial
+    configuration: Go 1.27.4，两个独立 etcd 3.6.17 TLS 集群，PostgreSQL 17.7，Kratos 26.2.0，Chromium 145。
+    version: 9c8cef3
+    strength: strong
+    method: 运行实际控制面入口及双副本隔离夹具。命令、原输出摘要和范围见 verification/atomic-release-2026-11-25.json。
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-732
+      - icsm-82
+    limitations:
+      - 只覆盖已登记的纯阻断发布。节点安装、大对象和通用观察库存尚需独立验收。

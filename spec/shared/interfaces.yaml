@@ -47,6 +47,7 @@ interfaces:
           candidate: IntentSnapshot
         output:
           difference: ResolvedRuleDifference
+          planHash: OptionalDigest
       - name: Commit
         input:
           candidate: CandidateRef

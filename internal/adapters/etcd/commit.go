@@ -95,10 +95,12 @@ type legacyIdempotencyRecord struct {
 }
 
 type workRecord struct {
-	TenantID   string `json:"tenant_id"`
-	ResourceID string `json:"resource_id"`
-	Revision   uint64 `json:"revision"`
-	WorkID     string `json:"work_id"`
+	TenantID       string `json:"tenant_id"`
+	ResourceID     string `json:"resource_id"`
+	Revision       uint64 `json:"revision"`
+	WorkID         string `json:"work_id"`
+	PlanHash       string `json:"plan_hash,omitempty"`
+	ArtifactDigest string `json:"artifact_digest,omitempty"`
 }
 
 type auditRecord struct {
@@ -122,13 +124,14 @@ type observedRecord struct {
 }
 
 type authoritySnapshot struct {
-	current      currentRecord
-	currentKV    *mvccpb.KeyValue
-	idemKV       *mvccpb.KeyValue
-	identityKV   *mvccpb.KeyValue
-	replay       *controller.CommitResult
-	replayDigest string
-	references   []observedRecord
+	current          currentRecord
+	currentKV        *mvccpb.KeyValue
+	idemKV           *mvccpb.KeyValue
+	identityKV       *mvccpb.KeyValue
+	replay           *controller.CommitResult
+	replayDigest     string
+	currentPublished bool
+	references       []observedRecord
 }
 
 func component(value string) string { return base64.RawURLEncoding.EncodeToString([]byte(value)) }
@@ -225,13 +228,30 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	}
 	next := current.Revision + 1
 	keys = keysFor(s.root, request, next, workID)
+	release, err := s.prepareRelease(ctx, request, keys, next, workID, state.currentPublished)
+	if err != nil {
+		if err == controller.ErrPlanConflict || err == controller.ErrPlanRejected || err == controller.ErrRevisionConflict {
+			// Another replica may have committed the exact request after
+			// our earlier read, before the compilation scope changed.
+			prior, found, readErr := s.LookupReplay(ctx, request)
+			if readErr != nil || found {
+				return prior, readErr
+			}
+		}
+		return controller.CommitResult{}, err
+	}
 	contentDigest := sha256.Sum256(request.Content)
 	result := controller.CommitResult{Revision: next, WorkID: workID}
+	work := workRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, WorkID: workID}
+	if release.encoded != "" {
+		work.PlanHash = release.record.PlanHash
+		work.ArtifactDigest = digestBytes(release.record.Artifact)
+	}
 	values := []any{
 		versionRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, Content: request.Content, Digest: hex.EncodeToString(contentDigest[:])},
 		currentRecord{Revision: next, Digest: hex.EncodeToString(contentDigest[:]), WorkID: workID},
 		idempotencyRecord{SchemaVersion: 1, ResourceID: request.ResourceID, RequestDigest: hex.EncodeToString(request.Digest[:]), Result: result},
-		workRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, WorkID: workID},
+		work,
 		auditRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID, RequestID: request.RequestID, RequestDigest: hex.EncodeToString(request.Digest[:]), Revision: next, WorkID: workID},
 		identityRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, FirstWorkID: workID},
 	}
@@ -254,11 +274,18 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 		conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
 	}
 	for _, record := range state.references {
-		conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(record.key), "=", record.kv.ModRevision))
+		conditions = append(conditions, recordCondition(record.key, record.kv))
 	}
 	puts := []clientv3.Op{
 		clientv3.OpPut(keys.version, encoded[0]), clientv3.OpPut(keys.current, encoded[1]),
 		clientv3.OpPut(keys.idem, encoded[2]), clientv3.OpPut(keys.work, encoded[3]), clientv3.OpPut(keys.audit, encoded[4]),
+	}
+	if s.writer != nil {
+		conditions = append(conditions, release.conditions...)
+		conditions = append(conditions, clientv3.Compare(clientv3.Version(releaseKey(keys)), "=", 0))
+		if release.encoded != "" {
+			puts = append(puts, clientv3.OpPut(releaseKey(keys), release.encoded))
+		}
 	}
 	if state.currentKV == nil {
 		puts = append(puts, clientv3.OpPut(keys.identity, encoded[5]))
@@ -384,12 +411,12 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
 		currentKeys := keysFor(s.root, scopedRequest, state.current.Revision, state.current.WorkID)
-		referenceKeys := []string{currentKeys.version, currentKeys.work, currentKeys.audit}
+		referenceKeys := historyKeys(currentKeys)
 		firstIndex, replayIndex := 0, 0
 		if state.current.Revision != 1 {
 			firstKeys := keysFor(s.root, scopedRequest, 1, identity.FirstWorkID)
 			firstIndex = len(referenceKeys)
-			referenceKeys = append(referenceKeys, firstKeys.version, firstKeys.work, firstKeys.audit)
+			referenceKeys = append(referenceKeys, historyKeys(firstKeys)...)
 		}
 		if state.replay != nil && state.replay.Revision == 1 {
 			replayIndex = firstIndex
@@ -399,7 +426,7 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 		} else if state.replay != nil && state.replay.Revision != state.current.Revision {
 			replayKeys := keysFor(s.root, scopedRequest, state.replay.Revision, state.replay.WorkID)
 			replayIndex = len(referenceKeys)
-			referenceKeys = append(referenceKeys, replayKeys.version, replayKeys.work, replayKeys.audit)
+			referenceKeys = append(referenceKeys, historyKeys(replayKeys)...)
 		}
 		conditions = append(s.authConditions(keys, request.AuthorizationFence), clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
 		if state.idemKV == nil {
@@ -429,11 +456,12 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 		if state.replay != nil && state.replay.Revision == state.current.Revision {
 			expectedAudit = state.replayDigest
 		}
-		if err := verifyHistory(records[:3], request.TenantID, resource, state.current.Revision, state.current.WorkID, state.current.Digest, expectedAudit); err != nil || state.currentKV.ModRevision != records[0].CreateRevision {
+		if err := verifyHistory(records[:4], request.TenantID, resource, state.current.Revision, state.current.WorkID, state.current.Digest, expectedAudit); err != nil || state.currentKV.ModRevision != records[0].CreateRevision {
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
+		state.currentPublished = records[3] != nil
 		if firstIndex != 0 {
-			if err := verifyHistory(records[firstIndex:firstIndex+3], request.TenantID, resource, 1, identity.FirstWorkID, "", ""); err != nil {
+			if err := verifyHistory(records[firstIndex:firstIndex+4], request.TenantID, resource, 1, identity.FirstWorkID, "", ""); err != nil {
 				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
 		}
@@ -441,7 +469,7 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
 		if state.replay != nil {
-			if err := verifyHistory(records[replayIndex:replayIndex+3], request.TenantID, resource, state.replay.Revision, state.replay.WorkID, "", state.replayDigest); err != nil || !immutableKV(state.idemKV) || state.idemKV.CreateRevision != records[replayIndex].CreateRevision {
+			if err := verifyHistory(records[replayIndex:replayIndex+4], request.TenantID, resource, state.replay.Revision, state.replay.WorkID, "", state.replayDigest); err != nil || !immutableKV(state.idemKV) || state.idemKV.CreateRevision != records[replayIndex].CreateRevision {
 				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
 			if state.replayDigest != hex.EncodeToString(request.Digest[:]) {
@@ -461,8 +489,12 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 	return authoritySnapshot{}, controller.ErrOutcomeUnknown
 }
 
+func historyKeys(keys commitKeys) []string {
+	return []string{keys.version, keys.work, keys.audit, releaseKey(keys)}
+}
+
 func verifyHistory(records []*mvccpb.KeyValue, tenant, resource string, revision uint64, workID, expectedContentDigest, expectedRequestDigest string) error {
-	if len(records) != 3 || !immutableKV(records[0]) || !immutableKV(records[1]) || !immutableKV(records[2]) || records[0].CreateRevision != records[1].CreateRevision || records[0].CreateRevision != records[2].CreateRevision {
+	if (len(records) != 3 && len(records) != 4) || !immutableKV(records[0]) || !immutableKV(records[1]) || !immutableKV(records[2]) || records[0].CreateRevision != records[1].CreateRevision || records[0].CreateRevision != records[2].CreateRevision {
 		return errors.New("missing or changed immutable history")
 	}
 	var version versionRecord
@@ -478,8 +510,11 @@ func verifyHistory(records []*mvccpb.KeyValue, tenant, resource string, revision
 	if version.Digest != hex.EncodeToString(contentDigest[:]) || expectedContentDigest != "" && version.Digest != expectedContentDigest {
 		return errors.New("intent content digest mismatch")
 	}
-	if work.TenantID != tenant || work.ResourceID != resource || work.Revision != revision || work.WorkID != workID || audit.TenantID != tenant || audit.ResourceID != resource || audit.Revision != revision || audit.WorkID != workID || strings.TrimSpace(audit.ActorID) == "" || strings.TrimSpace(audit.RequestID) == "" || !validDigest(audit.RequestDigest) || expectedRequestDigest != "" && audit.RequestDigest != expectedRequestDigest {
+	if work.TenantID != tenant || work.ResourceID != resource || work.Revision != revision || work.WorkID != workID || !validWorkPlan(work) || audit.TenantID != tenant || audit.ResourceID != resource || audit.Revision != revision || audit.WorkID != workID || strings.TrimSpace(audit.ActorID) == "" || strings.TrimSpace(audit.RequestID) == "" || !validDigest(audit.RequestDigest) || expectedRequestDigest != "" && audit.RequestDigest != expectedRequestDigest {
 		return errors.New("work or audit record mismatch")
+	}
+	if len(records) == 4 && !verifyWorkRelease(work, records[1], records[3]) {
+		return errors.New("release record mismatch")
 	}
 	return nil
 }
@@ -516,7 +551,8 @@ func validateRequest(r controller.AtomicCommit) error {
 	if len(r.TenantID) > 1024 || len(r.ResourceID) > 1024 || len(r.ActorID) > 1024 || len(r.RequestID) > 1024 || len(r.IdempotencyKey) > 1024 {
 		return controller.ErrInvalidRequest
 	}
-	if r.Precondition != controller.CreateIfAbsent && r.Precondition != controller.UpdateRevision || r.Precondition == controller.CreateIfAbsent && r.ExpectedRevision != 0 || r.Precondition == controller.UpdateRevision && r.ExpectedRevision == 0 {
+	if r.Precondition != controller.CreateIfAbsent && r.Precondition != controller.UpdateRevision || r.Precondition == controller.CreateIfAbsent && r.ExpectedRevision != 0 || r.Precondition == controller.UpdateRevision && r.ExpectedRevision == 0 ||
+		r.PlanHash != "" && !validDigest(r.PlanHash) {
 		return controller.ErrInvalidRequest
 	}
 	f := r.AuthorizationFence
@@ -736,12 +772,13 @@ func validateJSONShape(decoder *json.Decoder, typ reflect.Type) error {
 		return errors.New("expected record object")
 	}
 	fields := make(map[string]reflect.Type, typ.NumField())
+	required := make(map[string]bool, typ.NumField())
 	for i := 0; i < typ.NumField(); i++ {
 		field := typ.Field(i)
 		if !field.IsExported() {
 			continue
 		}
-		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
 		if name == "-" {
 			continue
 		}
@@ -749,6 +786,9 @@ func validateJSONShape(decoder *json.Decoder, typ reflect.Type) error {
 			name = field.Name
 		}
 		fields[name] = field.Type
+		if options != "omitempty" {
+			required[name] = true
+		}
 	}
 	seen := make(map[string]bool, len(fields))
 	for decoder.More() {
@@ -762,11 +802,12 @@ func validateJSONShape(decoder *json.Decoder, typ reflect.Type) error {
 			return errors.New("unknown record key")
 		}
 		seen[name] = true
+		delete(required, name)
 		if err := validateJSONShape(decoder, fieldType); err != nil {
 			return err
 		}
 	}
-	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || len(seen) != len(fields) {
+	if end, err := decoder.Token(); err != nil || end != json.Delim('}') || len(required) != 0 {
 		return errors.New("incomplete record")
 	}
 	return nil
@@ -781,17 +822,7 @@ func validDigest(value string) bool {
 }
 
 func digestRequest(r controller.AtomicCommit) [sha256.Size]byte {
-	h := sha256.New()
-	for _, field := range []string{"switchyard.intent.commit.v1", r.TenantID, r.ResourceID, r.ActorID, string(r.Precondition)} {
-		hashField(h, []byte(field))
-	}
-	var revision [8]byte
-	binary.BigEndian.PutUint64(revision[:], r.ExpectedRevision)
-	hashField(h, revision[:])
-	hashField(h, r.Content)
-	var sum [sha256.Size]byte
-	copy(sum[:], h.Sum(nil))
-	return sum
+	return r.RequestDigest()
 }
 
 func makeWorkID(tenant, key string) string {

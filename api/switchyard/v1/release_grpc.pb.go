@@ -26,7 +26,8 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// ReleaseService submits intent only; it does not install or validate paths.
+// ReleaseService commits exact intent bytes and, for registered compilation
+// scopes, a matching plan and durable work. It does not install the plan.
 type ReleaseServiceClient interface {
 	// SubmitIntent requires authenticated tenant/resource authorization and an
 	// atomic authorization fence. Actor identity comes from server context.
@@ -56,7 +57,8 @@ func (c *releaseServiceClient) SubmitIntent(ctx context.Context, in *SubmitInten
 // All implementations must embed UnimplementedReleaseServiceServer
 // for forward compatibility.
 //
-// ReleaseService submits intent only; it does not install or validate paths.
+// ReleaseService commits exact intent bytes and, for registered compilation
+// scopes, a matching plan and durable work. It does not install the plan.
 type ReleaseServiceServer interface {
 	// SubmitIntent requires authenticated tenant/resource authorization and an
 	// atomic authorization fence. Actor identity comes from server context.

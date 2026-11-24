@@ -85,36 +85,27 @@ func augmentPreview(schema *yaml.Node) error {
 		}
 		seen[item.Value] = true
 	}
-	for _, name := range []string{"tenantId", "resourceId", "expectedRevision", "candidate"} {
+	for _, name := range []string{"tenantId", "resourceId", "candidate"} {
 		item := field(properties, name)
 		if item == nil || !seen[name] || field(item, "type") == nil || field(item, "type").Value != "string" {
 			return fmt.Errorf("unexpected preview field %s", name)
 		}
 		delete(seen, name)
-		key, value, tag := "minLength", "1", "!!int"
-		if name == "expectedRevision" {
-			key, value, tag = "pattern", "^[1-9][0-9]*$", "!!str"
-		}
-		if field(item, key) != nil {
+		if field(item, "minLength") != nil || field(item, "maxLength") != nil {
 			return fmt.Errorf("unexpected preview constraint")
 		}
-		item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: value})
-		if name == "tenantId" || name == "resourceId" || name == "candidate" {
-			maximum := "1024" // IDs are additionally limited to 1024 UTF-8 bytes.
-			if name == "candidate" {
-				maximum = "699052"
-			} // base64 of 512 KiB
-			if field(item, "maxLength") != nil {
-				return fmt.Errorf("unexpected preview maximum")
-			}
-			item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "maxLength"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: maximum})
+		maximum := "1024" // IDs are additionally limited to 1024 UTF-8 bytes.
+		if name == "candidate" {
+			maximum = "699052" // base64 of 512 KiB
 		}
+		item.Content = append(item.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "minLength"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "1"},
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "maxLength"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: maximum})
 	}
 	if len(seen) != 0 {
 		return fmt.Errorf("unexpected preview required field")
 	}
-	schema.Content = append(schema.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "additionalProperties"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "false"})
-	return nil
+	return augmentPrecondition(schema, properties)
 }
 
 // OpenAPI maxLength counts characters; the HTTP handler also enforces the
@@ -257,9 +248,13 @@ func augmentRelease(schema *yaml.Node) error {
 	if len(requiredFields) != 0 {
 		return fmt.Errorf("unexpected required release field")
 	}
+	return augmentPrecondition(schema, properties)
+}
+
+func augmentPrecondition(schema, properties *yaml.Node) error {
 	create, revision := field(properties, "createIfAbsent"), field(properties, "expectedRevision")
 	if create == nil || revision == nil || field(create, "type") == nil || field(create, "type").Value != "boolean" || field(revision, "type") == nil || field(revision, "type").Value != "string" || field(create, "enum") != nil || field(revision, "pattern") != nil {
-		return fmt.Errorf("unexpected release precondition schema")
+		return fmt.Errorf("unexpected intent precondition schema")
 	}
 	var fragment yaml.Node
 	if err := yaml.Unmarshal([]byte("oneOf:\n  - required: [createIfAbsent]\n  - required: [expectedRevision]\nadditionalProperties: false\n"), &fragment); err != nil {
@@ -291,7 +286,11 @@ func validateDescriptor(path string) error {
 				if message.GetName() != "PreviewIntentRequest" {
 					continue
 				}
-				kinds := map[string]descriptorpb.FieldDescriptorProto_Type{"tenant_id": descriptorpb.FieldDescriptorProto_TYPE_STRING, "resource_id": descriptorpb.FieldDescriptorProto_TYPE_STRING, "expected_revision": descriptorpb.FieldDescriptorProto_TYPE_UINT64, "candidate": descriptorpb.FieldDescriptorProto_TYPE_BYTES}
+				kinds := map[string]descriptorpb.FieldDescriptorProto_Type{
+					"tenant_id": descriptorpb.FieldDescriptorProto_TYPE_STRING, "resource_id": descriptorpb.FieldDescriptorProto_TYPE_STRING,
+					"expected_revision": descriptorpb.FieldDescriptorProto_TYPE_UINT64, "candidate": descriptorpb.FieldDescriptorProto_TYPE_BYTES,
+					"create_if_absent": descriptorpb.FieldDescriptorProto_TYPE_BOOL,
+				}
 				for _, f := range message.Field {
 					name := f.GetName()
 					kind, ok := kinds[name]
@@ -299,8 +298,9 @@ func validateDescriptor(path string) error {
 						return fmt.Errorf("unexpected preview request field")
 					}
 					behaviors, ok := proto.GetExtension(f.GetOptions(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
-					if !ok || len(behaviors) != 1 || behaviors[0] != annotations.FieldBehavior_REQUIRED {
-						return fmt.Errorf("preview request field must have REQUIRED behavior")
+					required := name != "expected_revision" && name != "create_if_absent"
+					if !ok || required && (len(behaviors) != 1 || behaviors[0] != annotations.FieldBehavior_REQUIRED) || !required && len(behaviors) != 0 {
+						return fmt.Errorf("unexpected preview field behavior")
 					}
 					previewSeen[name] = true
 				}
@@ -384,7 +384,7 @@ func validateDescriptor(path string) error {
 			}
 		}
 	}
-	if len(seen) != 2 || len(workSeen) != 3 || len(currentSeen) != 2 || len(previewSeen) != 4 || !releaseSeen {
+	if len(seen) != 2 || len(workSeen) != 3 || len(currentSeen) != 2 || len(previewSeen) != 5 || !releaseSeen {
 		return fmt.Errorf("missing required request fields")
 	}
 	return nil

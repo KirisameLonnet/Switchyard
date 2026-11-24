@@ -7,8 +7,8 @@ import "google/api/field_behavior.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
-// PreviewService compares supported rules and their packet predicates against
-// the authorized baseline. Path validation and installation use separate inputs.
+// PreviewService compares policy with the authorized baseline and may
+// compile the candidate against the current registered inputs.
 service PreviewService {
   rpc PreviewIntent(PreviewIntentRequest) returns (PreviewIntentResponse) {
     option (google.api.http) = { post: "/v1/intent:preview" body: "*" };
@@ -20,9 +20,11 @@ message PreviewIntentRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
   // Nonempty UTF-8 ID, limited to 1024 bytes by the server.
   string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
-  uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  // Supply a nonzero revision or set create_if_absent, exclusively.
+  uint64 expected_revision = 3;
   // Exact candidate bytes, limited to 512 KiB. Actor comes from authentication.
   bytes candidate = 4 [(google.api.field_behavior) = REQUIRED];
+  bool create_if_absent = 5;
 }
 
 message PreviewAction {
@@ -103,4 +105,6 @@ message PreviewIntentResponse {
   string baseline_digest = 4;
   string candidate_digest = 5;
   PreviewDifference difference = 6;
+  // Empty for semantic-only preview. A creation preview has no baseline.
+  string plan_hash = 7;
 }

@@ -30,6 +30,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。工作记录显示实际提交版本和节点安装未确认状态。[浏览器验收记录](verification/control-console-2026-11-25.json)
 
+在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。[原子发布隔离验收](verification/atomic-release-2026-11-25.json)
+
 ## 本地意图分析
 
 使用现有意图 JSON 文件运行离线分析，明确指定文件所属租户和快照版本：

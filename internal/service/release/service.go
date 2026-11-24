@@ -78,7 +78,7 @@ func (s *Service) submit(ctx context.Context, in *v1.SubmitIntentRequest) (*v1.S
 	}
 	result, err := s.commit.Submit(ctx, controller.CommitRequest{
 		TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID, RequestID: in.RequestId,
-		IdempotencyKey: in.IdempotencyKey, Precondition: precondition, ExpectedRevision: revision, Content: in.IntentJson,
+		IdempotencyKey: in.IdempotencyKey, Precondition: precondition, ExpectedRevision: revision, Content: in.IntentJson, PlanHash: in.PlanHash,
 	})
 	if err != nil {
 		switch {
@@ -90,6 +90,10 @@ func (s *Service) submit(ctx context.Context, in *v1.SubmitIntentRequest) (*v1.S
 			return nil, kerrors.Conflict("REVISION_CONFLICT", "Revision conflict")
 		case onlyCause(err, controller.ErrIdempotencyConflict):
 			return nil, kerrors.Conflict("IDEMPOTENCY_CONFLICT", "Idempotency key conflict")
+		case onlyCause(err, controller.ErrPlanConflict):
+			return nil, kerrors.Conflict("PLAN_CONFLICT", "A current compilation preview is required")
+		case onlyCause(err, controller.ErrPlanRejected):
+			return nil, kerrors.New(412, "PLAN_REJECTED", "The candidate cannot compile with the current inputs")
 		case onlyCause(err, controller.ErrAuthorizationChanged), onlyCause(err, controller.ErrAuthorizationUnknown):
 			return nil, unavailable("AUTHORIZATION_UNAVAILABLE")
 		default:

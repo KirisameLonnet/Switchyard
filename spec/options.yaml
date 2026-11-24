@@ -480,3 +480,13 @@ options:
     cost: 复用已锁定 Go 依赖和公开 BIRD，验收需要用户命名空间、真实内核及 BIRD 进程。
     related:
       - icsm-729
+  - id: icsm-735
+    title: 复用 etcd v3 Txn 作为小型发布的唯一提交点
+    status: open
+    description: 采用现有 etcd 原子事务登记有界制品、意图和 Work，复用活动权威栅栏和 CAS。S3 条件写入可承担大对象，需额外持久发布协议处理跨服务失败，适用于后续较大的制品。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/learning/api_guarantees/
+    expected: 一次有界事务持久化意图与可恢复 Work，跨副本用同一幂等键恢复不确定结果。
+    cost: 复用锁定的 etcd 3.6。制品限定 256 KiB，计入编码后，意图、制品和元数据合计控制在默认事务请求预算内。预算说明见 https://etcd.io/docs/v3.6/dev-guide/limit/，候选 S3 能力见 https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html。
+    related:
+      - icsm-732

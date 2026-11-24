@@ -104,7 +104,8 @@ export default function PoliciesPage() {
     try {
       const candidate = await encodeCandidate(draft);
       const preview = await previewIntent(current, candidate);
-      const requestId = reviewed?.candidate.digest === candidate.digest ? reviewed.requestId : crypto.randomUUID();
+      const requestId = reviewed?.candidate.digest === candidate.digest && reviewed.preview.planHash === preview.planHash
+        ? reviewed.requestId : crypto.randomUUID();
       setReviewed({ preview, candidate, requestId });
       setReviewOpen(true);
     } catch (error) {
@@ -121,7 +122,7 @@ export default function PoliciesPage() {
     try {
       const candidate = await encodeCandidate(draft);
       if (candidate.digest !== reviewed.candidate.digest) throw new ControlError(409);
-      const work = await submitIntent(current, candidate, reviewed.requestId);
+      const work = await submitIntent(current, candidate, reviewed.requestId, reviewed.preview.planHash);
       setCurrent({ ...current, intent: draft, revision: work.revision, sha256: candidate.digest });
       setReviewed(undefined);
       setReviewOpen(false);
@@ -268,6 +269,9 @@ function Difference({ preview }: { preview: Preview }) {
   const labels: Record<string, string> = { added: '新增', removed: '移除', modified: '修改', changed: '修改' };
   return (
     <div className="policy-difference">
+      {preview.planHash && <Descriptions size="small" column={1} items={[
+        { key: 'plan', label: '计划摘要', children: <Typography.Text code copyable>{preview.planHash}</Typography.Text> },
+      ]} />}
       <TrafficImpact impact={changes?.policyImpact} />
       {orderChanged && <p>规则顺序已变化。</p>}
       {!!changes?.defaultChanged && <p>默认动作已变化。</p>}

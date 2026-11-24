@@ -30,4 +30,7 @@ message GetCommitWorkResponse {
   string resource_id = 2;
   string work_id = 3;
   uint64 revision = 4;
+  // Present together only when a compilation was published with the intent.
+  string plan_hash = 5;
+  string artifact_digest = 6;
 }

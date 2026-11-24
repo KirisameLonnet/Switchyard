@@ -115,6 +115,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "authorize-block" {
 		return runAuthorizeBlock(args[1:])
 	}
+	if len(args) != 0 && args[0] == "register-compilation-inputs" {
+		return runRegisterCompilationInputs(args[1:])
+	}
 	if len(args) != 0 && args[0] == "provision-authority" {
 		return runProvisionAuthority(args[1:])
 	}

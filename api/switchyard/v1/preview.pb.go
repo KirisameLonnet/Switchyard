@@ -27,12 +27,14 @@ type PreviewIntentRequest struct {
 	// Nonempty UTF-8 ID, limited to 1024 bytes by the server.
 	TenantId string `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	// Nonempty UTF-8 ID, limited to 1024 bytes by the server.
-	ResourceId       string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ResourceId string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// Supply a nonzero revision or set create_if_absent, exclusively.
 	ExpectedRevision uint64 `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	// Exact candidate bytes, limited to 512 KiB. Actor comes from authentication.
-	Candidate     []byte `protobuf:"bytes,4,opt,name=candidate,proto3" json:"candidate,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Candidate      []byte `protobuf:"bytes,4,opt,name=candidate,proto3" json:"candidate,omitempty"`
+	CreateIfAbsent bool   `protobuf:"varint,5,opt,name=create_if_absent,json=createIfAbsent,proto3" json:"create_if_absent,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PreviewIntentRequest) Reset() {
@@ -91,6 +93,13 @@ func (x *PreviewIntentRequest) GetCandidate() []byte {
 		return x.Candidate
 	}
 	return nil
+}
+
+func (x *PreviewIntentRequest) GetCreateIfAbsent() bool {
+	if x != nil {
+		return x.CreateIfAbsent
+	}
+	return false
 }
 
 type PreviewAction struct {
@@ -953,8 +962,10 @@ type PreviewIntentResponse struct {
 	BaselineDigest   string                 `protobuf:"bytes,4,opt,name=baseline_digest,json=baselineDigest,proto3" json:"baseline_digest,omitempty"`
 	CandidateDigest  string                 `protobuf:"bytes,5,opt,name=candidate_digest,json=candidateDigest,proto3" json:"candidate_digest,omitempty"`
 	Difference       *PreviewDifference     `protobuf:"bytes,6,opt,name=difference,proto3" json:"difference,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Empty for semantic-only preview. A creation preview has no baseline.
+	PlanHash      string `protobuf:"bytes,7,opt,name=plan_hash,json=planHash,proto3" json:"plan_hash,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PreviewIntentResponse) Reset() {
@@ -1029,17 +1040,25 @@ func (x *PreviewIntentResponse) GetDifference() *PreviewDifference {
 	return nil
 }
 
+func (x *PreviewIntentResponse) GetPlanHash() string {
+	if x != nil {
+		return x.PlanHash
+	}
+	return ""
+}
+
 var File_switchyard_v1_preview_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_preview_proto_rawDesc = "" +
 	"\n" +
-	"\x1bswitchyard/v1/preview.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xb7\x01\n" +
+	"\x1bswitchyard/v1/preview.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xdb\x01\n" +
 	"\x14PreviewIntentRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
-	"resourceId\x121\n" +
-	"\x11expected_revision\x18\x03 \x01(\x04B\x04\xe2A\x01\x02R\x10expectedRevision\x12\"\n" +
-	"\tcandidate\x18\x04 \x01(\fB\x04\xe2A\x01\x02R\tcandidate\"_\n" +
+	"resourceId\x12+\n" +
+	"\x11expected_revision\x18\x03 \x01(\x04R\x10expectedRevision\x12\"\n" +
+	"\tcandidate\x18\x04 \x01(\fB\x04\xe2A\x01\x02R\tcandidate\x12(\n" +
+	"\x10create_if_absent\x18\x05 \x01(\bR\x0ecreateIfAbsent\"_\n" +
 	"\rPreviewAction\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x16\n" +
 	"\x06egress\x18\x02 \x01(\tR\x06egress\x12\"\n" +
@@ -1106,7 +1125,7 @@ const file_switchyard_v1_preview_proto_rawDesc = "" +
 	"\x0ebaseline_order\x18\x04 \x03(\tR\rbaselineOrder\x12'\n" +
 	"\x0fcandidate_order\x18\x05 \x03(\tR\x0ecandidateOrder\x126\n" +
 	"\x05rules\x18\x06 \x03(\v2 .switchyard.v1.PreviewRuleChangeR\x05rules\x12G\n" +
-	"\rpolicy_impact\x18\a \x01(\v2\".switchyard.v1.PreviewPolicyImpactR\fpolicyImpact\"\x98\x02\n" +
+	"\rpolicy_impact\x18\a \x01(\v2\".switchyard.v1.PreviewPolicyImpactR\fpolicyImpact\"\xb5\x02\n" +
 	"\x15PreviewIntentResponse\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -1116,7 +1135,8 @@ const file_switchyard_v1_preview_proto_rawDesc = "" +
 	"\x10candidate_digest\x18\x05 \x01(\tR\x0fcandidateDigest\x12@\n" +
 	"\n" +
 	"difference\x18\x06 \x01(\v2 .switchyard.v1.PreviewDifferenceR\n" +
-	"difference2\x8b\x01\n" +
+	"difference\x12\x1b\n" +
+	"\tplan_hash\x18\a \x01(\tR\bplanHash2\x8b\x01\n" +
 	"\x0ePreviewService\x12y\n" +
 	"\rPreviewIntent\x12#.switchyard.v1.PreviewIntentRequest\x1a$.switchyard.v1.PreviewIntentResponse\"\x1d\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/v1/intent:previewB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
 

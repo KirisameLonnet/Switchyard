@@ -101,7 +101,7 @@ func validBody(data []byte) bool {
 	if !utf8.Valid(data) || !validJSONUnicode(data) {
 		return false
 	}
-	allowed := map[string]bool{"tenantId": true, "resourceId": true, "expectedRevision": true, "candidate": true}
+	allowed := map[string]bool{"tenantId": true, "resourceId": true, "expectedRevision": true, "candidate": true, "createIfAbsent": true}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	token, err := decoder.Token()
 	if err != nil || token != json.Delim('{') {
@@ -135,7 +135,7 @@ func validBody(data []byte) bool {
 		}
 	}
 	token, err = decoder.Token()
-	if err != nil || token != json.Delim('}') || len(seen) != len(allowed) {
+	if err != nil || token != json.Delim('}') || len(seen) != 4 || seen["expectedRevision"] == seen["createIfAbsent"] {
 		return false
 	}
 	_, err = decoder.Token()

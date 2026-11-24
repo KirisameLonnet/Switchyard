@@ -172,7 +172,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("work query controller: %w", err)
 	}
-	previewController, err := controller.NewPreviewIntentService(ciService)
+	previewController, err := controller.NewPublishingPreviewIntentService(ciService, commitService)
 	if err != nil {
 		return fmt.Errorf("preview controller: %w", err)
 	}

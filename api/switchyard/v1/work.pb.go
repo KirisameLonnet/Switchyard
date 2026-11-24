@@ -85,13 +85,16 @@ func (x *GetCommitWorkRequest) GetWorkId() string {
 
 // A successful response means only that a scoped commit record was found.
 type GetCommitWorkResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	ResourceId    string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	WorkId        string                 `protobuf:"bytes,3,opt,name=work_id,json=workId,proto3" json:"work_id,omitempty"`
-	Revision      uint64                 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	TenantId   string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	ResourceId string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	WorkId     string                 `protobuf:"bytes,3,opt,name=work_id,json=workId,proto3" json:"work_id,omitempty"`
+	Revision   uint64                 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	// Present together only when a compilation was published with the intent.
+	PlanHash       string `protobuf:"bytes,5,opt,name=plan_hash,json=planHash,proto3" json:"plan_hash,omitempty"`
+	ArtifactDigest string `protobuf:"bytes,6,opt,name=artifact_digest,json=artifactDigest,proto3" json:"artifact_digest,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetCommitWorkResponse) Reset() {
@@ -152,6 +155,20 @@ func (x *GetCommitWorkResponse) GetRevision() uint64 {
 	return 0
 }
 
+func (x *GetCommitWorkResponse) GetPlanHash() string {
+	if x != nil {
+		return x.PlanHash
+	}
+	return ""
+}
+
+func (x *GetCommitWorkResponse) GetArtifactDigest() string {
+	if x != nil {
+		return x.ArtifactDigest
+	}
+	return ""
+}
+
 var File_switchyard_v1_work_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_work_proto_rawDesc = "" +
@@ -161,13 +178,15 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"resourceId\x12\x1d\n" +
-	"\awork_id\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x06workId\"\x8a\x01\n" +
+	"\awork_id\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x06workId\"\xd0\x01\n" +
 	"\x15GetCommitWorkResponse\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
 	"resourceId\x12\x17\n" +
 	"\awork_id\x18\x03 \x01(\tR\x06workId\x12\x1a\n" +
-	"\brevision\x18\x04 \x01(\x04R\brevision2\x82\x01\n" +
+	"\brevision\x18\x04 \x01(\x04R\brevision\x12\x1b\n" +
+	"\tplan_hash\x18\x05 \x01(\tR\bplanHash\x12'\n" +
+	"\x0fartifact_digest\x18\x06 \x01(\tR\x0eartifactDigest2\x82\x01\n" +
 	"\vWorkService\x12s\n" +
 	"\rGetCommitWork\x12#.switchyard.v1.GetCommitWorkRequest\x1a$.switchyard.v1.GetCommitWorkResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/commit-workB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
 

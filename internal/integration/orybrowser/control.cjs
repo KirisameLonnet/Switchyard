@@ -82,6 +82,8 @@ async function main() {
     stage = 'draft and preview';
     const accepted = await draft(first, '192.0.2.0/24');
     const stale = await draft(second, '203.0.113.0/24');
+    await accepted.getByText('计划摘要', { exact: true }).waitFor();
+    await stale.getByText('计划摘要', { exact: true }).waitFor();
     stage = 'submit and authoritative work lookup';
     await accepted.getByRole('button', { name: '提交意图' }).click();
     await first.getByText('意图提交已核对', { exact: true }).waitFor();
@@ -121,7 +123,7 @@ async function main() {
     assert.equal(status, 401);
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(external, []);
-    console.log('Real browser: login, scoped read, structural and traffic preview, CAS commit, work record, mobile containment, stale conflict, tenant denial and logout passed.');
+    console.log('Real browser: login, scoped read, semantic preview and PlanHash, CAS publication, verified Work, mobile containment, stale conflict, tenant denial and logout passed.');
   } finally {
     await browser.close();
   }

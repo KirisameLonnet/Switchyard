@@ -1,0 +1,70 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-732",
+  "workspace": "finicky-vampirebat, base 9c8cef3, implementation and tests in the commit containing this record",
+  "environment": {
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "postgres": "17.7",
+    "oryKratos": "26.2.0",
+    "etcd": "3.6.17, separate TLS-protected intent and recovery processes",
+    "browser": "Chrome for Testing 145.0.7632.6",
+    "node": "24.22.3",
+    "isolation": "Network-none disposable containers sharing only a private loopback, with the Chromium client in a private user and network namespace"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcript_sha256": "f56d95bcf4dcafc59512cd2ed5a8848bee87a592df9096bba9071a797572581f",
+      "output_excerpt": [
+        "preview is deterministic across real replicas; missing, forged, stale, foreign and unsupported plans were rejected without persistent work",
+        "a lost successful response replayed through the other replica with one revision and verifiable immutable Work",
+        "competing real publications created one new version; a fresh serve process read both durable generations",
+        "deleting the current pointer or all input history did not downgrade the published resource to intent-only submission",
+        "deletion of the immutable release caused Work and replay verification to report unknown",
+        "--- PASS: TestIsolatedServeBrowser (4.56s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-grpc",
+      "exit": 0,
+      "transcript_sha256": "9fdfa9b9c849f06a03260c10ebc96be5f59852f273f25066051296aea1bbce44",
+      "output_excerpt": [
+        "official mTLS RPCs previewed, atomically published and verified a compiled all-block plan",
+        "missing, expired and wrong-CA certificates were rejected, and grant revocation closed established channels and replay",
+        "--- PASS: TestIsolatedServeBrowser (3.09s)"
+      ]
+    },
+    {
+      "command": "npm --prefix web run build; TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell internal/integration/orykratos/test_isolated.sh serve-console",
+      "exit": 0,
+      "transcript_sha256": "1aab3ecaa4431dd5cca602c5956359592c5c3a88dcd00857d422dcb545621d2a",
+      "output_excerpt": [
+        "Real browser: login, scoped read, semantic preview and PlanHash, CAS publication, verified Work, mobile containment, stale conflict, tenant denial and logout passed.",
+        "the actual served console changed the authoritative intent exactly once",
+        "--- PASS: TestIsolatedServeBrowser (12.14s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd go test -race -count=1 -run '^TestIsolatedEtcdReferenceRewriteBetweenReadAndWriteIsFenced$' ./internal/adapters/etcd",
+      "exit": 0,
+      "transcript_sha256": "bc152231afd1e2a0807fe3a71ccccca415d6bcbfcdd6e5b9c0dbfb2a1227516e",
+      "output_excerpt": ["ok  \tswitchyard/internal/adapters/etcd\t2.691s"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "ee9055de3796544498500b56d7951d3794873168f3655f5bf7ec5df6801868b9",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "真实正式入口在活动的独立权威内登记相同冻结输入的精确重试，拒绝相同代次改写。两个副本认同初始发布摘要，换代后拒绝旧摘要。租户越权、缺少摘要、伪造摘要和不支持的路由请求未创建 Work。",
+    "首请求的实际成功响应在客户端传输边界被丢弃，另一副本重放得到原 workId。两副本并行更新只产生一项新发布。SIGKILL 后同配置新进程读回新 Work 和旧幂等结果。",
+    "测试通过只读 API 核对 PlanHash 和制品摘要，移除当前编译依据指针与不可变发布清单分别验证故障关闭。注册输入由环境运维夹具提供。"
+  ],
+  "limitations": [
+    "本次发布后端接受冻结输入的 Linux/OpenWrt 纯阻断计划。未运行真实节点安装、出口或回程协调、S3 大对象及实际观察上报。",
+    "第一次运行暴露重启测试探测到了尚未退出的旧监听器。最终测试等待旧进程结束后才确认新入口就绪。旧 etcd 故障夹具按事务读取数量识别注入点，调整为按历史键识别后通过 race 复测。"
+  ]
+}

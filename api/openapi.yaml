@@ -162,6 +162,11 @@ components:
                     type: string
                 revision:
                     type: string
+                planHash:
+                    type: string
+                    description: Present together only when a compilation was published with the intent.
+                artifactDigest:
+                    type: string
             description: A successful response means only that a scoped commit record was found.
         switchyard.v1.GetCurrentIntentResponse:
             type: object
@@ -301,7 +306,6 @@ components:
             required:
                 - tenantId
                 - resourceId
-                - expectedRevision
                 - candidate
             type: object
             properties:
@@ -317,6 +321,7 @@ components:
                     maxLength: 1024
                 expectedRevision:
                     type: string
+                    description: Supply a nonzero revision or set create_if_absent, exclusively.
                     pattern: ^[1-9][0-9]*$
                 candidate:
                     type: string
@@ -324,6 +329,13 @@ components:
                     format: bytes
                     minLength: 1
                     maxLength: 699052
+                createIfAbsent:
+                    type: boolean
+                    enum:
+                        - true
+            oneOf:
+                - required: [createIfAbsent]
+                - required: [expectedRevision]
             additionalProperties: false
         switchyard.v1.PreviewIntentResponse:
             type: object
@@ -340,6 +352,9 @@ components:
                     type: string
                 difference:
                     $ref: '#/components/schemas/switchyard.v1.PreviewDifference'
+                planHash:
+                    type: string
+                    description: Empty for semantic-only preview. A creation preview has no baseline.
         switchyard.v1.PreviewMatch:
             type: object
             properties:
@@ -462,6 +477,9 @@ components:
                     description: Internal switchyard.intent.v1 bytes, not an installable native plan.
                     format: bytes
                     minLength: 1
+                planHash:
+                    type: string
+                    description: Required when the resource has authoritative compilation inputs.
             oneOf:
                 - required: [createIfAbsent]
                 - required: [expectedRevision]
@@ -484,10 +502,12 @@ tags:
          itself implement authentication, authorization, persistence or discovery.
     - name: PreviewService
       description: |-
-        PreviewService compares supported rules and their packet predicates against
-         the authorized baseline. Path validation and installation use separate inputs.
+        PreviewService compares policy with the authorized baseline and may
+         compile the candidate against the current registered inputs.
     - name: ReleaseService
-      description: ReleaseService submits intent only; it does not install or validate paths.
+      description: |-
+        ReleaseService commits exact intent bytes and, for registered compilation
+         scopes, a matching plan and durable work. It does not install the plan.
     - name: WorkService
       description: |-
         WorkService reads an authorized intent commit record. It does not report

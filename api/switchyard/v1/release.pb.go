@@ -37,7 +37,9 @@ type SubmitIntentRequest struct {
 	//	*SubmitIntentRequest_ExpectedRevision
 	Precondition isSubmitIntentRequest_Precondition `protobuf_oneof:"precondition"`
 	// Internal switchyard.intent.v1 bytes, not an installable native plan.
-	IntentJson    []byte `protobuf:"bytes,7,opt,name=intent_json,json=intentJson,proto3" json:"intent_json,omitempty"`
+	IntentJson []byte `protobuf:"bytes,7,opt,name=intent_json,json=intentJson,proto3" json:"intent_json,omitempty"`
+	// Required when the resource has authoritative compilation inputs.
+	PlanHash      string `protobuf:"bytes,8,opt,name=plan_hash,json=planHash,proto3" json:"plan_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -132,6 +134,13 @@ func (x *SubmitIntentRequest) GetIntentJson() []byte {
 	return nil
 }
 
+func (x *SubmitIntentRequest) GetPlanHash() string {
+	if x != nil {
+		return x.PlanHash
+	}
+	return ""
+}
+
 type isSubmitIntentRequest_Precondition interface {
 	isSubmitIntentRequest_Precondition()
 }
@@ -204,7 +213,7 @@ var File_switchyard_v1_release_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_release_proto_rawDesc = "" +
 	"\n" +
-	"\x1bswitchyard/v1/release.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xc5\x02\n" +
+	"\x1bswitchyard/v1/release.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xe2\x02\n" +
 	"\x13SubmitIntentRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
@@ -215,7 +224,8 @@ const file_switchyard_v1_release_proto_rawDesc = "" +
 	"\x10create_if_absent\x18\x05 \x01(\bH\x00R\x0ecreateIfAbsent\x12-\n" +
 	"\x11expected_revision\x18\x06 \x01(\x04H\x00R\x10expectedRevision\x12%\n" +
 	"\vintent_json\x18\a \x01(\fB\x04\xe2A\x01\x02R\n" +
-	"intentJsonB\x0e\n" +
+	"intentJson\x12\x1b\n" +
+	"\tplan_hash\x18\b \x01(\tR\bplanHashB\x0e\n" +
 	"\fprecondition\"K\n" +
 	"\x14SubmitIntentResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x12\x17\n" +

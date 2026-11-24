@@ -41,13 +41,17 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 	return proto.Unmarshal(data, request)
 }
 func validWire(data []byte) bool {
-	seen := [5]bool{}
+	seen := [6]bool{}
 	for len(data) != 0 {
 		number, kind, n := protowire.ConsumeTag(data)
-		if n < 0 || number < 1 || number > 4 || seen[number] {
+		if n < 0 || number < 1 || number > 5 || seen[number] || (number == 3 && seen[5]) || (number == 5 && seen[3]) {
 			return false
 		}
-		if (number == 3 && kind != protowire.VarintType) || (number != 3 && kind != protowire.BytesType) {
+		expected := protowire.BytesType
+		if number == 3 || number == 5 {
+			expected = protowire.VarintType
+		}
+		if kind != expected {
 			return false
 		}
 		seen[number] = true

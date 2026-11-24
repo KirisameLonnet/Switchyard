@@ -74,8 +74,9 @@ func newServeTestMachineCertificates(t *testing.T) serveTestMachineCertificates 
 	}
 }
 
-func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, listeners serveGRPC, serverPEM []byte, machines serveTestMachineCertificates) {
+func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, config serveConfig, serverPEM []byte, machines serveTestMachineCertificates) {
 	t.Helper()
+	listeners := config.GRPC
 	const tenant, resource = "tenant-grpc", "policy"
 	const intent = `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-grpc","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}`
 	actor := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
@@ -153,6 +154,26 @@ func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, list
 	}
 	t.Log("official mTLS preview reported exact IPv6 TCP/443 action change, and the committed baseline remained unchanged")
 	t.Log("the four shipped gRPC listeners honored exact grants and round-tripped real intent, preview and commit work")
+
+	registerServeCompilation(t, ctx, dir, config, tenant, 1)
+	compiled, err := preview.PreviewIntent(ctx, &v1.PreviewIntentRequest{TenantId: tenant, ResourceId: resource,
+		ExpectedRevision: 1, Candidate: []byte(intent)})
+	if err != nil || len(compiled.GetPlanHash()) != 64 {
+		t.Fatalf("mTLS preview did not compile the registered scope: %v", err)
+	}
+	published, err := release.SubmitIntent(ctx, &v1.SubmitIntentRequest{
+		TenantId: tenant, ResourceId: resource, RequestId: "machine-publish", IdempotencyKey: "machine-publish",
+		Precondition: &v1.SubmitIntentRequest_ExpectedRevision{ExpectedRevision: 1},
+		IntentJson:   []byte(intent), PlanHash: compiled.PlanHash,
+	})
+	if err != nil || published.GetRevision() != 2 {
+		t.Fatalf("mTLS publication failed: %v", err)
+	}
+	if out, err := work.GetCommitWork(ctx, &v1.GetCommitWorkRequest{TenantId: tenant, ResourceId: resource, WorkId: published.WorkId}); err != nil ||
+		out.GetPlanHash() != compiled.PlanHash || len(out.GetArtifactDigest()) != 64 {
+		t.Fatalf("mTLS Work did not verify the compiled artifact: %v", err)
+	}
+	t.Log("official mTLS RPCs previewed, atomically published and verified a compiled all-block plan")
 
 	foreign := newServeTestMachineCertificates(t)
 	for _, test := range []struct {

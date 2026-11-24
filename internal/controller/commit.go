@@ -25,6 +25,8 @@ var (
 	ErrRevisionConflict     = errors.New("expected revision conflict")
 	ErrIdempotencyConflict  = errors.New("idempotency key conflict")
 	ErrOutcomeUnknown       = errors.New("commit outcome unknown")
+	ErrPlanRejected         = errors.New("candidate cannot compile with authoritative inputs")
+	ErrPlanConflict         = errors.New("preview plan hash required or no longer current")
 	ErrServiceNotConfigured = errors.New("commit service not configured")
 )
 
@@ -53,6 +55,7 @@ type CommitRequest struct {
 	IdempotencyKey   string
 	Precondition     Precondition
 	ExpectedRevision uint64
+	PlanHash         string
 	Content          []byte
 }
 
@@ -93,6 +96,7 @@ type AtomicCommit struct {
 	IdempotencyKey     string
 	Precondition       Precondition
 	ExpectedRevision   uint64
+	PlanHash           string
 	AuthorizationFence domain.AuthFencePreconditions
 	Digest             [sha256.Size]byte
 	Content            []byte
@@ -158,7 +162,8 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 	if s == nil || isNilCommitDependency(s.store) || isNilCommitDependency(s.authorizer) {
 		return CommitResult{}, ErrServiceNotConfigured
 	}
-	if ctx == nil || len(request.Content) == 0 || len(request.Content) > MaxCommitIntentBytes {
+	if ctx == nil || len(request.Content) == 0 || len(request.Content) > MaxCommitIntentBytes ||
+		request.PlanHash != "" && !validSHA256(request.PlanHash) {
 		return CommitResult{}, ErrInvalidRequest
 	}
 	for _, id := range []string{request.TenantID, request.ResourceID, request.ActorID, request.RequestID, request.IdempotencyKey} {
@@ -182,7 +187,7 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 	transaction := AtomicCommit{
 		TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID,
 		RequestID: request.RequestID, IdempotencyKey: request.IdempotencyKey,
-		Precondition: request.Precondition, ExpectedRevision: request.ExpectedRevision, Content: content,
+		Precondition: request.Precondition, ExpectedRevision: request.ExpectedRevision, Content: content, PlanHash: request.PlanHash,
 	}
 	transaction.Digest = commitDigest(transaction)
 	contentHash := sha256.Sum256(content)
@@ -264,6 +269,11 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 			if errors.Is(err, ErrOutcomeUnknown) {
 				return CommitResult{}, ErrOutcomeUnknown
 			}
+			for _, rejection := range []error{ErrPlanRejected, ErrPlanConflict} {
+				if onlyErrorCause(err, rejection) {
+					return CommitResult{}, rejection
+				}
+			}
 			if errors.Is(err, ErrInvalidRequest) {
 				if onlyErrorCause(err, ErrInvalidRequest) {
 					return CommitResult{}, ErrInvalidRequest
@@ -343,6 +353,12 @@ func onlyErrorCause(err, target error) bool {
 }
 
 func commitDigest(request AtomicCommit) [sha256.Size]byte {
+	return request.RequestDigest()
+}
+
+// RequestDigest preserves the original replay identity of intent-only
+// requests. A published plan is part of the request identity.
+func (request AtomicCommit) RequestDigest() [sha256.Size]byte {
 	h := sha256.New()
 	for _, field := range []string{"switchyard.intent.commit.v1", request.TenantID, request.ResourceID, request.ActorID, string(request.Precondition)} {
 		writeDigestField(h, []byte(field))
@@ -351,9 +367,20 @@ func commitDigest(request AtomicCommit) [sha256.Size]byte {
 	binary.BigEndian.PutUint64(revision[:], request.ExpectedRevision)
 	writeDigestField(h, revision[:])
 	writeDigestField(h, request.Content)
+	if request.PlanHash != "" {
+		writeDigestField(h, []byte(request.PlanHash))
+	}
 	var result [sha256.Size]byte
 	copy(result[:], h.Sum(nil))
 	return result
+}
+
+func validSHA256(value string) bool {
+	if len(value) != sha256.Size*2 || value != strings.ToLower(value) {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }
 
 func writeDigestField(h hash.Hash, value []byte) {

@@ -148,7 +148,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if tenant != "tenant-b" {
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
-			if mode == "serve-console" {
+			if mode == "serve-console" || mode == "serve-release" {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
 			}
 		}
@@ -185,7 +185,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		config.GRPC.CurrentIntent, config.GRPC.Release = "127.0.0.1:8553", "127.0.0.1:8554"
 		config.GRPC.Work, config.GRPC.Preview = "127.0.0.1:8555", "127.0.0.1:8556"
 		startServeTestReplica(t, ctx, dir, config, "127.0.0.1:8443")
-		serveTestGRPC(t, ctx, dir, operator, config.GRPC, pem, machines)
+		serveTestGRPC(t, ctx, dir, operator, config, pem, machines)
 		return
 	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
@@ -209,6 +209,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == "serve-release" {
+		serveTestAtomicRelease(t, ctx, dir, config, intent, client, peer, firstReplica)
+		return
+	}
 	intentJSON := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"block"}}`
 	submission := []byte(testJSON(t, map[string]any{"tenantId": "tenant-a", "resourceId": "policy", "requestId": "request-a",
 		"idempotencyKey": "key-a", "createIfAbsent": true, "intentJson": base64.StdEncoding.EncodeToString([]byte(intentJSON))}))
@@ -242,6 +246,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if mode == "serve-console" {
+		registerServeCompilation(t, ctx, dir, config, "tenant-a", 1)
 		serveTestConsole(t, ctx, client, readPath)
 		return
 	}
@@ -283,7 +288,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestRestoredAuthority(t, ctx, dir, config, intent, earlierSnapshot, client, readPath)
 	}
 	if mode == "serve-password" {
-		serveTestPasswordChange(t, ctx, dir, config, pem, password, readPath, firstReplica, client, peer, jar)
+		serveTestPasswordChange(t, ctx, dir, config, pem, password, readPath, firstReplica.Process, client, peer, jar)
 		return
 	}
 	browserURL, _ := url.Parse(serveTestOrigin)
@@ -1091,7 +1096,12 @@ func serveTestClient(t *testing.T, address string, pem []byte, jar *cookiejar.Ja
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config serveConfig, address string) *os.Process {
+type serveTestReplica struct {
+	*os.Process
+	done <-chan struct{}
+}
+
+func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config serveConfig, address string) serveTestReplica {
 	t.Helper()
 	config.HTTPListen = address
 	file := filepath.Join(dir, "serve-"+strings.ReplaceAll(address, ":", "-")+".json")
@@ -1102,7 +1112,11 @@ func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config
 		t.Fatal(err)
 	}
 	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	done := make(chan struct{})
+	go func() {
+		exited <- cmd.Wait()
+		close(done)
+	}()
 	t.Cleanup(func() { _ = cmd.Process.Signal(syscall.SIGTERM) })
 	waitServeTest(t, ctx, exited, func() bool {
 		conn, err := net.DialTimeout("tcp", address, 200*time.Millisecond)
@@ -1111,7 +1125,7 @@ func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config
 		}
 		return err == nil
 	})
-	return cmd.Process
+	return serveTestReplica{Process: cmd.Process, done: done}
 }
 
 func startServeTestEtcd(t *testing.T, ctx context.Context, dir, label, snapshotPath string) (serveETCD, *clientv3.Client, string, *os.Process) {

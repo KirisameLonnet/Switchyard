@@ -18,12 +18,14 @@ import (
 type PreviewIntentRequest struct {
 	TenantID, ResourceID, ActorID string
 	ExpectedRevision              uint64
+	CreateIfAbsent                bool
 	Candidate                     []byte
 }
 
 type PreviewIntentResult struct {
 	BaselineRevision                uint64
 	BaselineDigest, CandidateDigest string
+	PlanHash                        string
 	Difference                      compiler.ResolvedRuleDiff
 }
 
@@ -34,13 +36,23 @@ type PreviewCurrentReader interface {
 	Get(context.Context, CurrentIntentRequest) (CurrentIntentRecord, error)
 }
 
-type PreviewIntentService struct{ reader PreviewCurrentReader }
+type PreviewIntentService struct {
+	reader  PreviewCurrentReader
+	release *CommitService
+}
 
 func NewPreviewIntentService(reader PreviewCurrentReader) (*PreviewIntentService, error) {
 	if isNilCommitDependency(reader) {
 		return nil, ErrServiceNotConfigured
 	}
 	return &PreviewIntentService{reader: reader}, nil
+}
+
+func NewPublishingPreviewIntentService(reader PreviewCurrentReader, release *CommitService) (*PreviewIntentService, error) {
+	if isNilCommitDependency(reader) || release == nil {
+		return nil, ErrServiceNotConfigured
+	}
+	return &PreviewIntentService{reader: reader, release: release}, nil
 }
 
 // Preview compares supported resolved rules and concrete packet behavior.
@@ -50,7 +62,7 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 	if s == nil || isNilCommitDependency(s.reader) {
 		return PreviewIntentResult{}, ErrServiceNotConfigured
 	}
-	if ctx == nil || request.ExpectedRevision == 0 || len(request.Candidate) == 0 || len(request.Candidate) > MaxCommitIntentBytes {
+	if ctx == nil || (request.ExpectedRevision == 0) != request.CreateIfAbsent || len(request.Candidate) == 0 || len(request.Candidate) > MaxCommitIntentBytes {
 		return PreviewIntentResult{}, ErrInvalidRequest
 	}
 	for _, id := range []string{request.TenantID, request.ResourceID, request.ActorID} {
@@ -64,6 +76,20 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 	candidate := append([]byte(nil), request.Candidate...)
 	candidateHash := sha256.Sum256(candidate)
 	candidateDigest := hex.EncodeToString(candidateHash[:])
+	request.Candidate = candidate
+	if request.CreateIfAbsent {
+		if s.release == nil {
+			return PreviewIntentResult{}, ErrPlanConflict
+		}
+		hash, err := s.release.PreviewPlan(ctx, request)
+		if err != nil {
+			return PreviewIntentResult{}, err
+		}
+		if hash == "" {
+			return PreviewIntentResult{}, ErrPlanConflict
+		}
+		return PreviewIntentResult{CandidateDigest: candidateDigest, PlanHash: hash}, nil
+	}
 	readRequest := CurrentIntentRequest{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID}
 	read := func() (CurrentIntentRecord, error) {
 		row, err := s.reader.Get(ctx, readRequest)
@@ -125,8 +151,15 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 	if current.Digest != baseline.Digest || !bytes.Equal(current.Content, baseline.Content) {
 		return PreviewIntentResult{}, ErrOutcomeUnknown
 	}
+	var hash string
+	if s.release != nil {
+		hash, err = s.release.PreviewPlan(ctx, request)
+		if err != nil && !onlyErrorCause(err, ErrForbidden) {
+			return PreviewIntentResult{}, err
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return PreviewIntentResult{}, err
 	}
-	return PreviewIntentResult{BaselineRevision: baseline.Revision, BaselineDigest: baseline.Digest, CandidateDigest: candidateDigest, Difference: diff}, nil
+	return PreviewIntentResult{BaselineRevision: baseline.Revision, BaselineDigest: baseline.Digest, CandidateDigest: candidateDigest, Difference: diff, PlanHash: hash}, nil
 }

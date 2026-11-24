@@ -15,6 +15,7 @@ import (
 	kerrors "github.com/go-kratos/kratos/v2/errors"
 	"google.golang.org/protobuf/proto"
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 	"switchyard/internal/service/inventory"
@@ -45,7 +46,8 @@ func New(auth inventory.Authenticator, query Query) (*Service, error) {
 }
 
 func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1.PreviewIntentResponse, error) {
-	if ctx == nil || in == nil || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) || in.ExpectedRevision == 0 || len(in.Candidate) == 0 || len(in.Candidate) > controller.MaxCommitIntentBytes {
+	if ctx == nil || in == nil || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) ||
+		(in.ExpectedRevision == 0) != in.CreateIfAbsent || len(in.Candidate) == 0 || len(in.Candidate) > controller.MaxCommitIntentBytes {
 		return nil, invalid()
 	}
 	if s == nil || nilValue(s.auth) || nilValue(s.query) || s.slots == nil || ctx.Err() != nil {
@@ -73,7 +75,8 @@ func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1
 	candidate := append([]byte(nil), in.Candidate...)
 	sha := sha256.Sum256(candidate)
 	expectedDigest := hex.EncodeToString(sha[:])
-	result, err := s.query.Preview(ctx, controller.PreviewIntentRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID, ExpectedRevision: in.ExpectedRevision, Candidate: candidate})
+	result, err := s.query.Preview(ctx, controller.PreviewIntentRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID,
+		ExpectedRevision: in.ExpectedRevision, CreateIfAbsent: in.CreateIfAbsent, Candidate: candidate})
 	if ctx.Err() != nil || (err != nil && !reflect.DeepEqual(result, controller.PreviewIntentResult{})) {
 		return nil, unavailable()
 	}
@@ -92,10 +95,27 @@ func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1
 	if onlyCause(err, controller.ErrRevisionConflict) {
 		return nil, kerrors.Conflict("REVISION_CONFLICT", "Revision conflict")
 	}
+	if onlyCause(err, controller.ErrPlanConflict) {
+		return nil, kerrors.Conflict("PLAN_CONFLICT", "This resource requires registered compilation inputs")
+	}
+	if onlyCause(err, controller.ErrPlanRejected) {
+		return nil, kerrors.New(412, "PLAN_REJECTED", "The candidate cannot compile with the current inputs")
+	}
 	if err != nil {
 		return nil, unavailable()
 	}
 	diff := result.Difference
+	if result.PlanHash != "" && !validDigest(result.PlanHash) {
+		return nil, unavailable()
+	}
+	if in.CreateIfAbsent {
+		if result.BaselineRevision != 0 || result.BaselineDigest != "" || result.CandidateDigest != expectedDigest ||
+			result.PlanHash == "" || !reflect.DeepEqual(diff, compiler.ResolvedRuleDiff{}) {
+			return nil, unavailable()
+		}
+		return &v1.PreviewIntentResponse{TenantId: in.TenantId, ResourceId: in.ResourceId,
+			CandidateDigest: result.CandidateDigest, PlanHash: result.PlanHash}, nil
+	}
 	if result.BaselineRevision != in.ExpectedRevision || result.CandidateDigest != expectedDigest || !validDigest(result.BaselineDigest) || diff.TenantID != in.TenantId || diff.Baseline.Kind != domain.SnapshotIntent || diff.Candidate.Kind != domain.SnapshotIntent || diff.Baseline.Version != strconv.FormatUint(result.BaselineRevision, 10) || diff.Candidate.Version != "candidate" || diff.Baseline.Digest != result.BaselineDigest || diff.Candidate.Digest != result.CandidateDigest {
 		return nil, unavailable()
 	}
@@ -103,7 +123,11 @@ func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1
 		return nil, unavailable()
 	}
 	output, err := mapResult(in.TenantId, in.ResourceId, result)
-	if err != nil || proto.Size(output) > MaxResponseBytes || ctx.Err() != nil {
+	if err != nil || ctx.Err() != nil {
+		return nil, unavailable()
+	}
+	output.PlanHash = result.PlanHash
+	if proto.Size(output) > MaxResponseBytes {
 		return nil, unavailable()
 	}
 	return output, nil

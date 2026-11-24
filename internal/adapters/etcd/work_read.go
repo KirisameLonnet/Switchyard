@@ -88,7 +88,8 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	history := keysFor(s.root, actual, work.Revision, request.WorkID)
 	conditions := append(s.authConditions(keys, f),
 		clientv3.Compare(clientv3.CreateRevision(keys.work), "=", workKV.CreateRevision), clientv3.Compare(clientv3.ModRevision(keys.work), "=", workKV.ModRevision), clientv3.Compare(clientv3.Value(keys.work), "=", string(workKV.Value)))
-	second, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(history.version), clientv3.OpGet(keys.work), clientv3.OpGet(keys.audit)).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	second, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(history.version),
+		clientv3.OpGet(keys.work), clientv3.OpGet(keys.audit), clientv3.OpGet(releaseKey(keys))).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
@@ -105,7 +106,7 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 		}
 		return empty, false, controller.ErrOutcomeUnknown
 	}
-	records, err := transactionReads(second.Responses, 5)
+	records, err := transactionReads(second.Responses, 6)
 	if err != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
@@ -115,11 +116,12 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	if records[2] == nil || len(records[2].Value) > 2*maxIntentBytes || records[4] == nil || len(records[4].Value) > 64<<10 {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
-	if verifyHistory(records[2:5], request.TenantID, work.ResourceID, work.Revision, request.WorkID, "", "") != nil {
+	if verifyHistory(records[2:6], request.TenantID, work.ResourceID, work.Revision, request.WorkID, "", "") != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
 	if ctx.Err() != nil {
 		return empty, false, ctx.Err()
 	}
-	return controller.WorkRecord{TenantID: work.TenantID, ResourceID: work.ResourceID, WorkID: work.WorkID, Revision: work.Revision}, true, nil
+	return controller.WorkRecord{TenantID: work.TenantID, ResourceID: work.ResourceID, WorkID: work.WorkID, Revision: work.Revision,
+		PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest}, true, nil
 }

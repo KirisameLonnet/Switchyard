@@ -1179,7 +1179,7 @@ func TestIsolatedEtcdReferenceRewriteBetweenReadAndWriteIsFenced(t *testing.T) {
 		}
 		txnRequest, requestOK := request.(*etcdserverpb.TxnRequest)
 		txnResponse, responseOK := reply.(*etcdserverpb.TxnResponse)
-		if requestOK && responseOK && len(txnRequest.Success) == 3 && txnRequest.Success[0].GetRequestRange() != nil &&
+		if requestOK && responseOK && len(txnRequest.Success) != 0 && txnRequest.Success[0].GetRequestRange() != nil &&
 			strings.Contains(string(txnRequest.Success[0].GetRequestRange().Key), "/versions/") && txnResponse.Succeeded && armed.CompareAndSwap(true, false) {
 			seen <- struct{}{}
 			select {

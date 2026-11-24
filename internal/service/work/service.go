@@ -70,7 +70,8 @@ func (s *Service) get(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.Get
 	if err != nil || row.TenantID != in.TenantId || row.ResourceID != in.ResourceId || row.WorkID != in.WorkId || row.Revision == 0 {
 		return nil, unavailable()
 	}
-	return &v1.GetCommitWorkResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID, Revision: row.Revision}, nil
+	return &v1.GetCommitWorkResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID, Revision: row.Revision,
+		PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest}, nil
 }
 
 func invalid() error { return kerrors.BadRequest("INVALID_REQUEST", "A valid work query is required") }

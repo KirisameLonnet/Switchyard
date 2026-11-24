@@ -30,7 +30,7 @@ export type CurrentIntent = Scope & {
   intent: Intent;
 };
 export type Preview = components['schemas']['switchyard.v1.PreviewIntentResponse'];
-export type Work = { revision: string; workId: string };
+export type Work = { revision: string; workId: string; planHash?: string };
 export type Candidate = { encoded: string; digest: string };
 const maxIntentBytes = 512 * 1024;
 const workID = /^work-[a-f0-9]{64}$/;
@@ -68,6 +68,7 @@ export function controlMessage(error: unknown): string {
       case 403: return '当前账户没有访问此资源的权限。';
       case 404: return '未找到该资源。';
       case 409: return '当前版本已变化。请重新读取策略后再预览。';
+      case 412: return '候选策略无法使用当前编译依据生成计划。';
       case 429: return '请求过多，请稍后重试。';
     }
   }
@@ -144,21 +145,21 @@ export async function previewIntent(current: CurrentIntent, candidate: Candidate
   requireSuccess(response);
   if (!data?.difference || data.tenantId !== current.tenantId || data.resourceId !== current.resourceId ||
       data.baselineRevision !== current.revision || data.baselineDigest !== current.sha256 ||
-      data.candidateDigest !== candidate.digest) invalidResult();
+      data.candidateDigest !== candidate.digest || (data.planHash && !digest.test(data.planHash))) invalidResult();
   return data;
 }
 
-export async function submitIntent(current: CurrentIntent, candidate: Candidate, requestId: string): Promise<Work> {
+export async function submitIntent(current: CurrentIntent, candidate: Candidate, requestId: string, planHash?: string): Promise<Work> {
   const { data, response } = await client.POST('/v1/intent:submit', {
     body: {
       tenantId: current.tenantId, resourceId: current.resourceId, expectedRevision: current.revision,
-      requestId, idempotencyKey: requestId, intentJson: candidate.encoded,
+      requestId, idempotencyKey: requestId, intentJson: candidate.encoded, planHash: planHash || undefined,
     },
   });
   requireSuccess(response);
   if (!data?.revision || !revision.test(data.revision) || BigInt(data.revision) !== BigInt(current.revision) + 1n ||
       !data.workId || !workID.test(data.workId)) invalidResult();
-  return { revision: data.revision, workId: data.workId };
+  return { revision: data.revision, workId: data.workId, planHash };
 }
 
 export async function getWork(scope: Scope, work: Work): Promise<Work> {
@@ -167,7 +168,8 @@ export async function getWork(scope: Scope, work: Work): Promise<Work> {
   });
   requireSuccess(response);
   if (data?.workId !== work.workId || data.revision !== work.revision ||
-      data.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
+      data.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId || (data.planHash || '') !== (work.planHash || '') ||
+      (work.planHash ? !data.artifactDigest || !digest.test(data.artifactDigest) : !!data.artifactDigest)) invalidResult();
   return work;
 }
 

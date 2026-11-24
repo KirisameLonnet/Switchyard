@@ -7,7 +7,8 @@ import "google/api/field_behavior.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
-// ReleaseService submits intent only; it does not install or validate paths.
+// ReleaseService commits exact intent bytes and, for registered compilation
+// scopes, a matching plan and durable work. It does not install the plan.
 service ReleaseService {
   // SubmitIntent requires authenticated tenant/resource authorization and an
   // atomic authorization fence. Actor identity comes from server context.
@@ -30,6 +31,8 @@ message SubmitIntentRequest {
   }
   // Internal switchyard.intent.v1 bytes, not an installable native plan.
   bytes intent_json = 7 [(google.api.field_behavior) = REQUIRED];
+  // Required when the resource has authoritative compilation inputs.
+  string plan_hash = 8;
 }
 
 message SubmitIntentResponse {

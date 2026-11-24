@@ -90,7 +90,7 @@ func validJSONKeys(data []byte) bool {
 	if !utf8.Valid(data) {
 		return false
 	}
-	allowed := map[string]bool{"tenantId": true, "resourceId": true, "requestId": true, "idempotencyKey": true, "createIfAbsent": true, "expectedRevision": true, "intentJson": true}
+	allowed := map[string]bool{"tenantId": true, "resourceId": true, "requestId": true, "idempotencyKey": true, "createIfAbsent": true, "expectedRevision": true, "intentJson": true, "planHash": true}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	token, err := decoder.Token()
 	if err != nil || token != json.Delim('{') {

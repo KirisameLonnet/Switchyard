@@ -19,6 +19,7 @@ type WorkQueryRequest struct{ TenantID, ResourceID, ActorID, WorkID string }
 type WorkRecord struct {
 	TenantID, ResourceID, WorkID string
 	Revision                     uint64
+	PlanHash, ArtifactDigest     string
 }
 type AtomicWorkRead struct {
 	TenantID, ResourceID, WorkID string
@@ -112,7 +113,8 @@ func (s *WorkQueryService) Get(ctx context.Context, request WorkQueryRequest) (W
 			}
 			return WorkRecord{}, ErrWorkNotFound
 		}
-		if record.TenantID != request.TenantID || record.ResourceID != request.ResourceID || record.WorkID != request.WorkID || record.Revision == 0 {
+		if record.TenantID != request.TenantID || record.ResourceID != request.ResourceID || record.WorkID != request.WorkID || record.Revision == 0 ||
+			(record.PlanHash != "" || record.ArtifactDigest != "") && (!validSHA256(record.PlanHash) || !validSHA256(record.ArtifactDigest)) {
 			return WorkRecord{}, ErrOutcomeUnknown
 		}
 		return record, nil

@@ -40,10 +40,10 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 }
 
 func validWire(data []byte) bool {
-	seen := [8]bool{}
+	seen := [9]bool{}
 	for len(data) != 0 {
 		number, kind, n := protowire.ConsumeTag(data)
-		if n < 0 || number < 1 || number > 7 || seen[number] {
+		if n < 0 || number < 1 || number > 8 || seen[number] {
 			return false
 		}
 		seen[number] = true

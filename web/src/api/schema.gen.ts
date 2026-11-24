@@ -113,6 +113,9 @@ export interface components {
             resourceId?: string;
             workId?: string;
             revision?: string;
+            /** @description Present together only when a compilation was published with the intent. */
+            planHash?: string;
+            artifactDigest?: string;
         };
         /** @description sha256 is the lowercase digest of the exact intent_json bytes returned. */
         "switchyard.v1.GetCurrentIntentResponse": {
@@ -191,13 +194,16 @@ export interface components {
             tenantId: string;
             /** @description Nonempty UTF-8 ID, limited to 1024 bytes by the server. */
             resourceId: string;
-            expectedRevision: string;
+            /** @description Supply a nonzero revision or set create_if_absent, exclusively. */
+            expectedRevision?: string;
             /**
              * Format: bytes
              * @description Exact candidate bytes, limited to 512 KiB. Actor comes from authentication.
              */
             candidate: string;
-        };
+            /** @enum {boolean} */
+            createIfAbsent?: true;
+        } & (unknown | unknown);
         "switchyard.v1.PreviewIntentResponse": {
             tenantId?: string;
             resourceId?: string;
@@ -205,6 +211,8 @@ export interface components {
             baselineDigest?: string;
             candidateDigest?: string;
             difference?: components["schemas"]["switchyard.v1.PreviewDifference"];
+            /** @description Empty for semantic-only preview. A creation preview has no baseline. */
+            planHash?: string;
         };
         "switchyard.v1.PreviewMatch": {
             sources?: string[];
@@ -264,6 +272,8 @@ export interface components {
              * @description Internal switchyard.intent.v1 bytes, not an installable native plan.
              */
             intentJson: string;
+            /** @description Required when the resource has authoritative compilation inputs. */
+            planHash?: string;
         } & (unknown | unknown);
         "switchyard.v1.SubmitIntentResponse": {
             revision?: string;

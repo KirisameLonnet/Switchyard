@@ -4472,6 +4472,7 @@ tasks:
       - icsm-110
     dependsOn:
       - icsm-701
+      - icsm-732
   - id: icsm-464
     title: Elicit six-part quality scenario for icsm-445
     status: withdrawn
@@ -9807,3 +9808,123 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-730
     originKey: issue:icsm-7:icsm-730
+  - id: icsm-732
+    title: 从正式控制面原子发布已核对的编译计划
+    status: done
+    priority: high
+    intent: build
+    description: 在独立权威栅栏内选择租户资源的固定编译输入，预览计算 PlanHash，提交重新计算并核对摘要。单事务持久保存意图、不可变发布清单和可恢复 Work。在两个真实 serve 节点验证无效和过期计划、租户授权、超时重试及并发冲突。节点安装单独交付。
+    source:
+      - icsm-82
+      - icsm-139
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T19:39:04.953Z
+      until: 2026-11-25T07:47:42.924Z
+      epoch: 2
+  - id: icsm-734
+    title: Survey mature/COTS alternatives before building 从正式控制面原子发布已核对的编译计划
+    status: done
+    source:
+      - icsm-732
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 从正式控制面原子发布已核对的编译计划
+    subject: icsm-732
+    scope:
+      - icsm-732
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-733
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-732
+    originKey: reuse:task:icsm-732:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T19:47:40.175Z
+      until: 2026-11-25T07:47:40.175Z
+      epoch: 1
+  - id: icsm-737
+    title: Elicit six-part quality scenario for icsm-82
+    status: ready
+    source:
+      - icsm-82
+    priority: high
+    question: Elicit six-part quality scenario for icsm-82
+    subject: icsm-82
+    scope:
+      - icsm-82
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-82:scenario
+  - id: icsm-738
+    title: Quantify response measure in quality scenario for icsm-82
+    status: ready
+    source:
+      - icsm-82
+    question: Quantify response measure in quality scenario for icsm-82
+    subject: icsm-82
+    scope:
+      - icsm-82
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-82:measure
+    resultSubject: icsm-82
+    originKey: qaw:icsm-82:measure
+    dependsOn:
+      - icsm-737
+  - id: icsm-739
+    title: Rank quality scenario for icsm-82 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-82
+    priority: low
+    question: Rank quality scenario for icsm-82 in a stakeholder workshop
+    subject: icsm-82
+    scope:
+      - icsm-82
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-82:priority
+    dependsOn:
+      - icsm-738
+  - id: icsm-740
+    title: Research mature COTS for icsm-735
+    status: ready
+    source:
+      - icsm-735
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-735, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-735
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-735
+    originKey: issue:icsm-7:icsm-735
