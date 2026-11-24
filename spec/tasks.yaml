@@ -10672,16 +10672,6 @@ tasks:
       - icsm-95
     dependsOn:
       - icsm-797
-  - id: icsm-799
-    title: 用官方签名离线材料准备 OPNsense 26.1.11 与 FRR 虚拟机
-    status: ready
-    priority: high
-    intent: verify
-    parent: icsm-512
-    description: 比较厂商发布密钥，验证 26.1.6 基础映像与 26.1.11 系列基础、内核、软件包目录及 FRR 依赖。在无网络的 QEMU 只读基底与可丢弃盘部署并启动，核对确切系统、PF 与 FRR 版本。本任务不代替拓扑、数据面与故障全验收。
-    source:
-      - icsm-511
-      - icsm-136
     lifecycle: active
     readiness: ready
     claim:
@@ -10689,9 +10679,29 @@ tasks:
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-24T23:18:53.408Z
-      until: 2026-11-25T11:18:53.408Z
+      since: 2026-11-24T23:26:29.086Z
+      until: 2026-11-25T11:26:29.086Z
       epoch: 1
+  - id: icsm-799
+    title: 用官方签名离线材料准备 OPNsense 26.1.11 与 FRR 虚拟机
+    status: done
+    priority: high
+    intent: verify
+    parent: icsm-512
+    description: 比较厂商发布密钥，验证 26.1.6 基础映像与 26.1.11 系列基础、内核、软件包目录及 FRR 依赖。在无网络的 QEMU 只读基底与可丢弃盘部署并启动，核对确切系统、PF 与 FRR 版本。本任务不代替拓扑、数据面与故障全验收。
+    source:
+      - icsm-511
+      - icsm-136
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T23:18:53.408Z
+      until: 2026-11-25T11:31:23.752Z
+      epoch: 2
   - id: icsm-802
     title: Research mature COTS for icsm-801
     status: ready

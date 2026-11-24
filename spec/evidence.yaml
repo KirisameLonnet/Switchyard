@@ -730,3 +730,16 @@ evidence:
       - icsm-95
     limitations:
       - 覆盖直接连接回程的双栈主机路由正式预检，实际盘上协调、发包、其他协议平台及拓扑另验收。
+  - id: icsm-803
+    title: 官方签名离线重建 OPNsense 26.1.11 并实际启动 PF 与 FRR
+    kind: test
+    result: supports
+    context: verification/opnsense-2611-offline-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-136
+    limitations:
+      - 覆盖签名发行介质、来宾启动和原生 PF 及 FRR 版本；完整虚拟拓扑与多节点流量和故障独立验收。
