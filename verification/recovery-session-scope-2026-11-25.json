@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-769",
+  "workspace": "finicky-vampirebat, base fbc8918, implementation and fixtures in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, independent authority and separate intent snapshot restores",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0, original and second real process for restored identity",
+    "isolation": "Disposable network-none Docker environment with a dedicated NET_ADMIN holder for the node fixture, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "exit": 0,
+      "transcript_sha256": "7e167fc29ba720e0718688f5a2e492927d602491018a0ae3f7906ec158a3ea53",
+      "output_excerpt": [
+        "restored native Kratos accepted the old cookie and a fresh password login; the actual product ledger admitted only the fresh successor registration",
+        "a real successful Kratos password flow remained pending in the successor and could only be resolved in its original admission scope",
+        "--- PASS: TestIsolatedServeBrowser (14.17s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-password",
+      "exit": 0,
+      "transcript_sha256": "7bf29094e7eeee1113c5659dbf9687000ac278158176bea0964330b79e36900c",
+      "output_excerpt": [
+        "after SIGKILL and a lost change response, the other replica recovered the exact Kratos flow without reapplying it",
+        "--- PASS: TestIsolatedServeBrowser (10.77s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go vet -tags switchyard_isolated_test ./cmd/switchyard ./internal/adapters/postgres",
+      "exit": 0
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "ce2608711690cd795cf3f95fa290d00e2738ad65ee055d041b4913440e014ccf",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "正式旧代次签发、登录和会话登记实际执行。单独真实 Kratos 使用配对的恢复 PostgreSQL，直接用旧浏览器 cookie 调用 whoami 得到实际有效会话。原代次账本接受，后继账本拒绝，后继无法撤销原代次登记。",
+    "用真正的密码请求登录第二个 Kratos，经过原生 whoami 后在后继真实 PostgreSQL 登记。第二账本实例可读，旧代次及另一个代次拒绝。后继内真实撤销后拒绝。",
+    "在一次性恢复库确认原生密码更新成功。原代次的待确认关联在后继不可解析，未知状态仍阻断登录，原代次同一流程可正确完成。正式双副本首代密码变更和异常恢复回归通过。"
+  ],
+  "limitations": [
+    "真实恢复身份服务和账本直接联测发生在候选仍封存时。正式 serve 的活动后继登录及旧 cookie 拒绝须在真实签发后的联合流程验证。"
+  ]
+}

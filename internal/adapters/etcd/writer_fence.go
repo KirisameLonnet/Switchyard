@@ -205,6 +205,20 @@ func (s *Store) IdentityOrigin() (domain.IdentityOrigin, bool) {
 	return s.writer.IdentityOrigin()
 }
 
+func (f *WriterFence) IdentityAuthority() domain.IdentityAuthority {
+	if f == nil || f.head.State != "active" {
+		return domain.IdentityAuthority{}
+	}
+	return domain.IdentityAuthority{ID: f.head.AuthorityID, Epoch: f.head.Epoch, Generation: f.head.Generation}
+}
+
+func (s *Store) IdentityAuthority() domain.IdentityAuthority {
+	if s == nil {
+		return domain.IdentityAuthority{}
+	}
+	return s.writer.IdentityAuthority()
+}
+
 func (s *Store) txn(ctx context.Context) clientv3.Txn {
 	if s.writer == nil {
 		return s.client.Txn(ctx)

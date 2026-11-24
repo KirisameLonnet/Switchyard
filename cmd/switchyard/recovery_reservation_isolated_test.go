@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +24,8 @@ import (
 	"switchyard/internal/domain"
 )
 
-func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, original *clientv3.Client, old *os.Process, oldSnapshot string, mismatch bool) {
+func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, original *clientv3.Client,
+	old *os.Process, oldSnapshot string, mismatch bool, browser *http.Client) {
 	t.Helper()
 	const exactIdentity = "postgres://localtest@127.0.0.1:15432/identity_exact?sslmode=disable"
 	sourceID := func(dsn string) string {
@@ -217,6 +219,7 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 		t.Fatalf("PostgreSQL audit failed to follow completed intent staging: %v (%s)", err, reply)
 	}
 	assertRuntimeClosed()
+	serveTestIdentitySessionEpochs(t, ctx, dir, current, database, browser)
 }
 
 func testRecoveryGrantManifestKey(config recoveryReservationConfig) string {

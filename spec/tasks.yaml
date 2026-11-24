@@ -10277,3 +10277,26 @@ tasks:
       since: 2026-11-24T21:03:24.307Z
       until: 2026-11-25T09:07:30.749Z
       epoch: 2
+  - id: icsm-769
+    title: 按独立权威代次隔离本地会话及原生改密恢复
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 使正式控制面的本地会话登记、使用、注销与改密关联记录绑定到独立签发的活动代次。保留首代有效数据和已有逻辑备份结构；后继不能依靠克隆的旧 Kratos session 或旧改密流程获得资格，真实新密码登录仍能建立独立准入。当前阶段验证真实账本与首代入口，后继正式启动由联合启用验收覆盖。
+    source:
+      - icsm-82
+      - icsm-83
+    dependsOn:
+      - icsm-761
+      - icsm-710
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:09:43.318Z
+      until: 2026-11-25T09:14:39.779Z
+      epoch: 2

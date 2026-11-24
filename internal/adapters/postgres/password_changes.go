@@ -13,6 +13,10 @@ import (
 // credential mutation may be sent to Kratos. The pending state survives
 // process loss and prevents new sessions and authenticated requests.
 func (s *LocalSessions) BeginPasswordChange(ctx context.Context, session oryauth.SessionRef, flow string) error {
+	admission, err := s.admissionID(session)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	tx, err := s.pool.Begin(ctx)
@@ -40,7 +44,7 @@ func (s *LocalSessions) BeginPasswordChange(ctx context.Context, session oryauth
 	err = tx.QueryRow(ctx, `SELECT true FROM switchyard_identity.local_session_admissions
 		WHERE session_id = $1 AND identity_id = $2 AND credential_version = $3
 		  AND NOT revoked AND expires_at > clock_timestamp() FOR SHARE`,
-		session.ID, session.IdentityID, version).Scan(&admitted)
+		admission, session.IdentityID, version).Scan(&admitted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return oryauth.ErrInactive
 	}
@@ -49,7 +53,7 @@ func (s *LocalSessions) BeginPasswordChange(ctx context.Context, session oryauth
 	}
 	if _, err := tx.Exec(ctx, `UPDATE switchyard_identity.local_accounts
 		SET pending_password_flow = $2, pending_password_session = $3 WHERE identity_id = $1`,
-		session.IdentityID, flow, session.ID); err != nil {
+		session.IdentityID, flow, admission); err != nil {
 		return ErrUnavailable
 	}
 	return commit(ctx, tx)
@@ -59,6 +63,10 @@ func (s *LocalSessions) BeginPasswordChange(ctx context.Context, session oryauth
 // completion increments the version once. A proven provider rejection opens
 // the account at the original version. Unknown outcomes remain pending.
 func (s *LocalSessions) FinishPasswordChange(ctx context.Context, session oryauth.SessionRef, flow string, applied bool) error {
+	admission, err := s.admissionID(session)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	tx, err := s.pool.Begin(ctx)
@@ -75,7 +83,7 @@ func (s *LocalSessions) FinishPasswordChange(ctx context.Context, session oryaut
 		WHERE realm.namespace = $6 AND account.identity_id = $1 AND account.username = $2 AND NOT account.disabled AND (
 		  (account.pending_password_flow = $4 AND account.pending_password_session = $3)
 		  OR ($5 AND account.pending_password_flow IS NULL AND account.completed_password_flow = $4 AND account.completed_password_session = $3)
-		)`, session.IdentityID, session.Account, session.ID, flow, applied, s.namespace)
+		)`, session.IdentityID, session.Account, admission, flow, applied, s.namespace)
 	if err != nil {
 		return ErrUnavailable
 	}

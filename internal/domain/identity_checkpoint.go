@@ -33,6 +33,13 @@ type IdentityOrigin struct {
 	Kratos           IdentityDatabase `json:"kratos"`
 }
 
+// IdentityAuthority is the issued epoch that bounds local session admission.
+type IdentityAuthority struct {
+	ID         string
+	Epoch      string
+	Generation uint64
+}
+
 func (s IdentitySnapshot) Origin() IdentityOrigin {
 	return IdentityOrigin{PrincipalBinding: s.PrincipalBinding,
 		Product: IdentityDatabase{ClusterID: s.Product.ClusterID, Database: s.Product.Database, Schema: s.Product.Schema},

@@ -538,3 +538,18 @@ evidence:
       - icsm-83
     limitations:
       - 部分批次由真实事务预置，未进行活动后继签发
+  - id: icsm-770
+    title: 真实 Kratos 恢复会话和原生改密代次隔离
+    kind: test
+    result: supports
+    context: verification/recovery-session-scope-2026-11-25.json
+    coverage: partial
+    configuration: 独立 etcd、两个 PostgreSQL 17.7 集群和两个真实 Kratos 26.2.0 进程
+    scenario: 原生旧 cookie 仍可用而后继拒绝，真实新密码登录的后继登记、注销及旧改密关联核对
+    version: 工作区基于 fbc8918
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+    limitations:
+      - 后继存储与真实 Kratos 直接测试，正式后继 serve 联测仍未启用

@@ -59,7 +59,7 @@ func runDisableAccount(args []string) error {
 	if err != nil || !state.Sealed || state.IdentityID == "" || admininit.VerifySealedSocket(config.BootstrapSocket) != nil {
 		return errors.New("first administrator initialization or admin socket sealing is incomplete")
 	}
-	accounts, err := postgres.NewLocalSessions(pool, config.PrincipalBinding)
+	accounts, err := postgres.NewLocalSessions(pool, config.PrincipalBinding, fence.IdentityAuthority())
 	if err != nil {
 		return err
 	}

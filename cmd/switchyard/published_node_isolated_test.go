@@ -227,6 +227,6 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 	seal("checkpoint-authority")
 	serveTestSignedNodeRecovery(t, ctx, dir, config, authority, recoveryPrefix+"/current", permit, oldSource != nil)
 	if oldSource != nil {
-		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, oldSource, oldSnapshot, mismatch)
+		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, oldSource, oldSnapshot, mismatch, browser)
 	}
 }

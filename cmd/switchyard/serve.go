@@ -153,7 +153,7 @@ func runServe(args []string) error {
 	if err != nil || limiter.Ready(bootCtx) != nil {
 		return errors.New("postgres login rate limit is unavailable")
 	}
-	sessions, err := postgres.NewLocalSessions(pool, c.Ory.PrincipalBinding)
+	sessions, err := postgres.NewLocalSessions(pool, c.Ory.PrincipalBinding, store.IdentityAuthority())
 	if err != nil {
 		return errors.New("postgres local session admission is unavailable")
 	}

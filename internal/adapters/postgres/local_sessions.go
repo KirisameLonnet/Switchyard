@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,20 +12,41 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"switchyard/internal/auth/oryauth"
+	"switchyard/internal/domain"
 )
 
 type LocalSessions struct {
 	pool      *pgxpool.Pool
 	namespace string
+	scope     uuid.UUID
+	legacy    bool
 }
 
 var _ oryauth.SessionLedger = (*LocalSessions)(nil)
 
-func NewLocalSessions(pool *pgxpool.Pool, namespace string) (*LocalSessions, error) {
-	if pool == nil || len(namespace) == 0 || len(namespace) > 256 {
+func NewLocalSessions(pool *pgxpool.Pool, namespace string, authority domain.IdentityAuthority) (*LocalSessions, error) {
+	if pool == nil || len(namespace) == 0 || len(namespace) > 256 || authority.ID == "" || authority.Epoch == "" || authority.Generation == 0 {
 		return nil, ErrInvalid
 	}
-	return &LocalSessions{pool: pool, namespace: namespace}, nil
+	h := sha256.New()
+	for _, text := range []string{"switchyard.local-session-admission.v1", namespace, authority.ID, authority.Epoch, strconv.FormatUint(authority.Generation, 10)} {
+		writeIdentityPart(h, []byte(text))
+	}
+	return &LocalSessions{pool: pool, namespace: namespace, scope: uuid.UUID(h.Sum(nil)[:16]), legacy: authority.Generation == 1}, nil
+}
+
+// admissionID keeps existing first-generation registrations readable. A
+// successor stores and searches only its own derived keys, including when
+// resolving an interrupted password change. The backup schema is unchanged.
+func (s *LocalSessions) admissionID(session oryauth.SessionRef) (string, error) {
+	id, err := uuid.Parse(session.ID)
+	if err != nil || id == uuid.Nil || id.String() != session.ID {
+		return "", oryauth.ErrInactive
+	}
+	if s.legacy {
+		return session.ID, nil
+	}
+	return uuid.NewHash(sha256.New(), s.scope, id[:], 8).String(), nil
 }
 
 // Ready fixes the identity realm across replicas. A mismatched configuration
@@ -71,6 +94,10 @@ func (s *LocalSessions) LoginVersion(ctx context.Context, username string) (int6
 }
 
 func (s *LocalSessions) Register(ctx context.Context, session oryauth.SessionRef, version int64) error {
+	admission, err := s.admissionID(session)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	tx, err := s.pool.Begin(ctx)
@@ -106,7 +133,7 @@ func (s *LocalSessions) Register(ctx context.Context, session oryauth.SessionRef
 	command, err := tx.Exec(ctx, `INSERT INTO switchyard_identity.local_session_admissions
 		(session_id, identity_id, credential_version, expires_at)
 		SELECT $1, $2, $3, $4::timestamptz WHERE $4 > clock_timestamp()
-		ON CONFLICT (session_id) DO NOTHING`, session.ID, session.IdentityID, version, session.ExpiresAt)
+		ON CONFLICT (session_id) DO NOTHING`, admission, session.IdentityID, version, session.ExpiresAt)
 	if err != nil {
 		return ErrUnavailable
 	}
@@ -119,6 +146,10 @@ func (s *LocalSessions) Register(ctx context.Context, session oryauth.SessionRef
 // Hold orders a protected request before any concurrent account disable or
 // session revocation. The caller releases the read locks after the request.
 func (s *LocalSessions) Hold(ctx context.Context, session oryauth.SessionRef) (func(), error) {
+	admission, err := s.admissionID(session)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	tx, err := s.pool.Begin(ctx)
@@ -136,7 +167,7 @@ func (s *LocalSessions) Hold(ctx context.Context, session oryauth.SessionRef) (f
 		WHERE account.identity_id = $1 AND account.username = $2 AND admission.session_id = $3
 		  AND NOT account.disabled AND account.pending_password_flow IS NULL
 		  AND NOT admission.revoked AND admission.expires_at > clock_timestamp()
-		FOR SHARE OF account, admission`, session.IdentityID, session.Account, session.ID).Scan(&version)
+		FOR SHARE OF account, admission`, session.IdentityID, session.Account, admission).Scan(&version)
 	if err != nil {
 		release()
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -148,6 +179,10 @@ func (s *LocalSessions) Hold(ctx context.Context, session oryauth.SessionRef) (f
 }
 
 func (s *LocalSessions) Revoke(ctx context.Context, session oryauth.SessionRef) error {
+	admission, err := s.admissionID(session)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	tx, err := s.pool.Begin(ctx)
@@ -161,11 +196,11 @@ func (s *LocalSessions) Revoke(ctx context.Context, session oryauth.SessionRef) 
 	var requiredForRecovery bool
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(pending_password_session = $3::uuid, false)
 		FROM switchyard_identity.local_accounts WHERE identity_id = $1 AND username = $2 FOR SHARE`,
-		session.IdentityID, session.Account, session.ID).Scan(&requiredForRecovery); err != nil || requiredForRecovery {
+		session.IdentityID, session.Account, admission).Scan(&requiredForRecovery); err != nil || requiredForRecovery {
 		return ErrUnavailable
 	}
 	command, err := tx.Exec(ctx, `UPDATE switchyard_identity.local_session_admissions SET revoked = true
-		WHERE identity_id = $1 AND session_id = $2`, session.IdentityID, session.ID)
+		WHERE identity_id = $1 AND session_id = $2`, session.IdentityID, admission)
 	if err != nil || command.RowsAffected() != 1 {
 		return ErrUnavailable
 	}
