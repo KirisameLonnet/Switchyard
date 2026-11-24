@@ -161,9 +161,10 @@ evidence:
     strength: weak
     activity: verification
     context: 2026-11-23 本机一次性 Docker 环境；Ory Kratos OSS v26.2.0 固定镜像摘要、PostgreSQL 17.7、共享 network-none 回环；不暴露端口、不连接生产环境，测试时禁止镜像和 Go 依赖下载。
-    method: 执行 internal/integration/orykratos/test_isolated.sh，验证注册禁用、登录、Switchyard Ory SDK 适配器及旧 Cookie 拒绝；执行 internal/integration/orybrowser/test_isolated.sh，在仅回环的网络命名空间中通过测试专用同源代理和 Chromium 验证真实 Ory 浏览器登录、CSRF、错误密码、身份匹配及登出后旧 Cookie 拒绝。确认凭据实际使用 Argon2id，关闭在线密码查询与服务遥测；测试数据和容器随执行清理。
+    method: 执行 internal/integration/orykratos/test_isolated.sh，验证注册禁用、首个管理员一次性初始化（admininit 先检查账户存储为空，经 admin API 创建，创建后校验账户唯一；存储已有账户时拒绝再次初始化）、登录、Switchyard Ory SDK 适配器及旧 Cookie 拒绝；执行 internal/integration/orybrowser/test_isolated.sh，在仅回环的网络命名空间中通过测试专用同源代理和 Chromium 验证真实 Ory 浏览器登录、CSRF、错误密码、身份匹配及登出后旧 Cookie 拒绝。确认凭据实际使用 Argon2id，关闭在线密码查询与服务遥测；测试数据和容器随执行清理。
     limitations:
-      - 测试代理与适配器仅用于隔离环境，未验证 Switchyard 生产接线、首个管理员安全初始化或租户授权。
+      - 测试代理与适配器仅用于隔离环境，未验证 Switchyard 生产接线或租户授权。
+      - 一次性语义由 admininit 客户端检查与拒绝实现，admin API 的服务端保护、启动后关闭及其生产接入仍未落实。
       - 未验证多副本节流、账户变更与请求竞态、授权栅栏、持久防回退或备份恢复；不能据此认定对应需求验收通过。
     provenance:
       producedBy: switchyard-dev

@@ -4400,7 +4400,7 @@ tasks:
     title: 选用并接入成熟本地身份认证模块
     status: ready
     intent: build
-    description: 按用户要求评估并接入成熟的本地身份认证框架或模块，复用其账户、凭据和会话能力，不从零自建身份体系；验证其离线部署、安全初始化、资源限制及授权栅栏适配，未完成端到端验证前不能宣称登录功能已完成。
+    description: 按用户要求评估并接入成熟的本地身份认证框架或模块，复用其账户、凭据和会话能力，不从零自建身份体系；验证其离线部署、安全初始化、资源限制及授权栅栏适配，未完成端到端验证前不能宣称登录功能已完成。已实现 internal/auth/admininit：仅当账户存储为空时经 admin API 一次性创建首个管理员，创建后校验账户唯一即拒绝再次初始化；凭据不进入请求 URL。一次性语义由该客户端检查实现，admin API 的服务端保护、启动后关闭及其生产接入仍未落实。
     source:
       - icsm-445
       - icsm-446
@@ -4408,13 +4408,13 @@ tasks:
     lifecycle: active
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-23T15:51:32.044Z
-      until: 2026-11-24T03:51:32.044Z
-      epoch: 22
+      since: 2026-11-24T02:39:23.134Z
+      until: 2026-11-24T14:39:23.134Z
+      epoch: 32
   - id: icsm-461
     title: Survey mature/COTS alternatives before building 选用并接入成熟本地身份认证模块
     status: done
