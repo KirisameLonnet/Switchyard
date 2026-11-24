@@ -4441,15 +4441,26 @@ tasks:
     readiness: ready
   - id: icsm-462
     title: 执行本地身份认证与会话安全的隔离验证
-    status: blocked
+    status: ready
     intent: verify
-    description: 本地身份认证组件（登录界面、Ory 会话适配、admininit 首个管理员初始化）已实现并有隔离联测；待 icsm-700 原子完成状态与 icsm-701 生产接入完成后，在无外网环境执行端到端和并发验证。ICSM 自动撤回了未执行任务 icsm-457，不能视为验证通过。
+    description: 本地身份认证组件（登录界面、Ory 会话适配、admininit 首个管理员初始化）已实现并有隔离联测；icsm-700 原子完成状态与 icsm-701 生产接入（单 HTTPS 监听同时提供查询/预览/提交，四个 strict gRPC 服务各自独立监听；Ory whoami 只接受直接 TLS 的 HTTP 请求）已完成。在无外网环境执行安全初始化→登录→授权→读取/提交意图闭环验证，含并发与故障注入（etcd 不可达与恢复、Ory 不可达与恢复、单版本/身份实例不变性）。ICSM 自动撤回了未执行任务 icsm-457，不能视为验证通过。
     source:
       - icsm-445
       - icsm-446
     dependsOn:
       - icsm-700
       - icsm-701
+    lifecycle: open
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T07:28:10.197Z
+      until: 2026-11-24T19:28:10.197Z
+      epoch: 1
+    manualBlock: false
   - id: icsm-463
     title: 验证发布计划的租户授权边界
     status: blocked
@@ -9376,7 +9387,7 @@ tasks:
       epoch: 2
   - id: icsm-701
     title: 实现控制面服务装配与生产接入：可信会话身份、真实授权快照、跨副本节流与不可回退恢复权威
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 将当前受限装配接入正式 HTTP/gRPC 服务：etcd 权威适配器的独立原子 epoch 信任根、提交授权快照与账户变更协调、会话撤销与跨副本节流进入生产路径；服务启动、恢复对账与入口封闭由该装配承载。
@@ -9386,7 +9397,7 @@ tasks:
       - icsm-446
     dependsOn:
       - icsm-700
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -9394,8 +9405,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T04:14:34.791Z
-      until: 2026-11-24T16:14:34.791Z
-      epoch: 1
+      until: 2026-11-24T19:27:33.962Z
+      epoch: 2
   - id: icsm-703
     title: Survey mature/COTS alternatives before building 实现首个管理员初始化的原子完成状态与管理入口封闭
     status: done
