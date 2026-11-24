@@ -1,0 +1,44 @@
+package domain
+
+import "net/netip"
+
+// LinuxRouteChain binds an existing chain owned by the tenant.
+type LinuxRouteChain struct {
+	Table      string `json:"table"`
+	Chain      string `json:"chain"`
+	LeaseID    string `json:"leaseId"`
+	BaseDigest string `json:"baseDigest"`
+}
+
+// LinuxRouteSelection describes one proven source and destination pair using
+// an existing Linux next hop and dedicated RPDB table.
+type LinuxRouteSelection struct {
+	SubjectID        string     `json:"subjectId"`
+	RuleID           string     `json:"ruleId"`
+	EgressID         string     `json:"egressId"`
+	EgressLeaseID    string     `json:"egressLeaseId"`
+	Source           netip.Addr `json:"source"`
+	Destination      netip.Addr `json:"destination"`
+	Ingress          string     `json:"ingress"`
+	Egress           string     `json:"egress"`
+	Gateway          netip.Addr `json:"gateway"`
+	Mark             uint32     `json:"mark"`
+	Mask             uint32     `json:"mask"`
+	Table            uint32     `json:"table"`
+	LookupPriority   uint32     `json:"lookupPriority"`
+	TerminalPriority uint32     `json:"terminalPriority"`
+	MaxPacketBytes   uint32     `json:"maxPacketBytes"`
+}
+
+// LinuxRoutedProgram marks the covered packet pairs in the leased prerouting
+// chain. Its forwarding chain protects the covered egress and blocks other
+// forwarded traffic from the managed role addresses.
+type LinuxRoutedProgram struct {
+	NodeID         string                `json:"nodeId"`
+	NamespaceID    string                `json:"namespaceId"`
+	NFTVersion     string                `json:"nftVersion"`
+	Prerouting     LinuxRouteChain       `json:"prerouting"`
+	Forwarding     LinuxRouteChain       `json:"forwarding"`
+	ManagedSources []LinuxForwardBlock   `json:"managedSources"`
+	Routes         []LinuxRouteSelection `json:"routes"`
+}

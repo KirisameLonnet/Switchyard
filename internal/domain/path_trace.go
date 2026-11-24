@@ -14,13 +14,13 @@ const (
 // not display names. These IDs alone do not authenticate a subject or prove
 // that a packet or link exists.
 type ForwardingState struct {
-	ID                 string
-	TenantID           string
-	Family             PathAddressFamily
-	NodeID             string
-	IngressInterfaceID string
-	RoutingContextID   string
-	PacketContextID    string
+	ID                 string            `json:"id"`
+	TenantID           string            `json:"tenantId"`
+	Family             PathAddressFamily `json:"family"`
+	NodeID             string            `json:"nodeId"`
+	IngressInterfaceID string            `json:"ingressInterfaceId"`
+	RoutingContextID   string            `json:"routingContextId"`
+	PacketContextID    string            `json:"packetContextId"`
 }
 
 type ForwardingSelectionKind string
@@ -36,13 +36,13 @@ const (
 // edge names its observed route, next hop, outgoing interface and existing
 // link; the trace never chooses among candidate routes on its own.
 type ForwardingSelection struct {
-	StateID             string
-	Kind                ForwardingSelectionKind
-	NextStateID         string
-	RouteID             string
-	NextHopID           string
-	OutgoingInterfaceID string
-	LinkID              string
+	StateID             string                  `json:"stateId"`
+	Kind                ForwardingSelectionKind `json:"kind"`
+	NextStateID         string                  `json:"nextStateId,omitempty"`
+	RouteID             string                  `json:"routeId,omitempty"`
+	NextHopID           string                  `json:"nextHopId,omitempty"`
+	OutgoingInterfaceID string                  `json:"outgoingInterfaceId,omitempty"`
+	LinkID              string                  `json:"linkId,omitempty"`
 }
 
 // PathSnapshotRef identifies the caller-claimed frozen source for one
@@ -51,21 +51,21 @@ type ForwardingSelection struct {
 // snapshot's integrity, provenance, freshness and authorization, as well as
 // consistency between the forward and return snapshots.
 type PathSnapshotRef struct {
-	SourceID string
-	Version  string
-	Digest   string
+	SourceID string `json:"sourceId"`
+	Version  string `json:"version"`
+	Digest   string `json:"digest"`
 }
 
 type DirectionalPathInput struct {
-	StartStateID string
-	GoalStateID  string
-	Snapshot     PathSnapshotRef
+	StartStateID string          `json:"startStateId"`
+	GoalStateID  string          `json:"goalStateId"`
+	Snapshot     PathSnapshotRef `json:"snapshot"`
 	// Complete is a caller assertion that missing state selections mean no
 	// route in this scoped snapshot; it is not verified by the trace and does
 	// not establish real network reachability.
-	Complete   bool
-	States     []ForwardingState
-	Selections []ForwardingSelection
+	Complete   bool                  `json:"complete"`
+	States     []ForwardingState     `json:"states"`
+	Selections []ForwardingSelection `json:"selections"`
 }
 
 // PathTraceInput describes one fixed flow in one tenant and address family.
@@ -73,10 +73,10 @@ type DirectionalPathInput struct {
 // opposite endpoint states must be on the same node. Matching endpoint nodes
 // alone do not prove that the return flow belongs to the forwarded packet.
 type PathTraceInput struct {
-	TenantID string
-	Family   PathAddressFamily
-	Forward  DirectionalPathInput
-	Return   DirectionalPathInput
+	TenantID string               `json:"tenantId"`
+	Family   PathAddressFamily    `json:"family"`
+	Forward  DirectionalPathInput `json:"forward"`
+	Return   DirectionalPathInput `json:"return"`
 }
 
 type PathTraceStatus string

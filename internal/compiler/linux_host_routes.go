@@ -1,0 +1,380 @@
+package compiler
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/netip"
+	"slices"
+	"sort"
+
+	"switchyard/internal/domain"
+)
+
+const LinuxHostInventorySchema = "switchyard.compile-host-inventory.v1"
+const LinuxHostCapabilitiesSchema = "switchyard.compile-host-capabilities.v1"
+const LinuxHostPlanSchema = "switchyard.linux-host-plan.v1"
+
+type LinuxHostCompilation struct {
+	SchemaVersion string                  `json:"schemaVersion"`
+	Inputs        domain.SnapshotManifest `json:"inputs"`
+	IR            domain.ResolvedPolicy   `json:"ir"`
+	NativePlans   []LinuxHostNativePlan   `json:"nativePlans"`
+	Steps         []domain.NativePlanStep `json:"steps"`
+	PlanHash      string                  `json:"planHash"`
+}
+
+type LinuxHostNativePlan struct {
+	Program       domain.LinuxRoutedProgram `json:"program"`
+	ForwardingNFT json.RawMessage           `json:"forwardingNft"`
+	PreroutingNFT json.RawMessage           `json:"preroutingNft"`
+	Paths         []domain.PathTraceResult  `json:"paths"`
+}
+
+type hostInventory struct {
+	SchemaVersion string            `json:"schemaVersion"`
+	Complete      bool              `json:"complete"`
+	Ingress       []compileIngress  `json:"ingress"`
+	Witnesses     []hostPathWitness `json:"witnesses"`
+}
+
+type hostPathWitness struct {
+	SubjectID   string                  `json:"subjectId"`
+	EgressID    string                  `json:"egressId"`
+	NamespaceID string                  `json:"namespaceId"`
+	Path        domain.PathWitnessInput `json:"path"`
+}
+
+type hostCapabilities struct {
+	SchemaVersion string               `json:"schemaVersion"`
+	Nodes         []hostNodeCapability `json:"nodes"`
+}
+
+type hostNodeCapability struct {
+	NodeID      string                 `json:"nodeId"`
+	NamespaceID string                 `json:"namespaceId"`
+	OwnerTenant string                 `json:"ownerTenant"`
+	NFTVersion  string                 `json:"nftVersion"`
+	Prerouting  domain.LinuxRouteChain `json:"prerouting"`
+	Forwarding  domain.LinuxRouteChain `json:"forwarding"`
+	Egresses    []hostEgressCapability `json:"egresses"`
+}
+
+type hostEgressCapability struct {
+	ID               string     `json:"id"`
+	LeaseID          string     `json:"leaseId"`
+	Interface        string     `json:"interface"`
+	RoutingContextID string     `json:"routingContextId"`
+	Gateway          netip.Addr `json:"gateway"`
+	Mark             uint32     `json:"mark"`
+	Mask             uint32     `json:"mask"`
+	Table            uint32     `json:"table"`
+	LookupPriority   uint32     `json:"lookupPriority"`
+	TerminalPriority uint32     `json:"terminalPriority"`
+}
+
+type hostPathKey struct {
+	scope                compileNodeScope
+	subject, egress, iif string
+	source, destination  netip.Addr
+}
+
+type indexedHostPath struct {
+	proof  hostPathWitness
+	length uint32
+}
+
+// CompileLinuxHostRoutes compiles address-only policy with exact host
+// destinations and a blocked default. It proves each actual routed host pair
+// against independent forward and return observations in the frozen inventory.
+func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot) (LinuxHostCompilation, error) {
+	var empty LinuxHostCompilation
+	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
+	if err != nil {
+		return empty, err
+	}
+	var inventory hostInventory
+	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], hostInventorySchema(), &inventory); err != nil {
+		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: err.Error()}
+	}
+	if inventory.SchemaVersion != LinuxHostInventorySchema || !inventory.Complete || len(inventory.Witnesses) > maxHostRoutePairs {
+		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory and scoped path witnesses are required"}
+	}
+	var capabilities hostCapabilities
+	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], hostCapabilitiesSchema(), &capabilities); err != nil {
+		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities", Details: err.Error()}
+	}
+	if capabilities.SchemaVersion != LinuxHostCapabilitiesSchema || len(capabilities.Nodes) > 1024 {
+		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities", Details: "unknown Linux host capability snapshot"}
+	}
+	var sources compileRuleSources
+	if decodeBlockSnapshot(byKind[domain.SnapshotSources], blockSourcesSchema(), &sources) != nil ||
+		sources.SchemaVersion != RuleSourcesCompileSchema || sources.TenantID != tenant || len(sources.Sources) != 0 {
+		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "sources", Details: "this backend supports an empty local rule-source snapshot"}
+	}
+	ingresses, err := blockClassifications(tenant, inventory.Ingress)
+	if err != nil {
+		return empty, err
+	}
+	leases, err := hostNodeLeases(tenant, capabilities.Nodes)
+	if err != nil {
+		return empty, err
+	}
+	witnesses, err := indexHostPaths(tenant, inventory.Witnesses)
+	if err != nil {
+		return empty, err
+	}
+	scopes := make([]compileNodeScope, 0, len(ingresses))
+	sourceCount := 0
+	for scope, entries := range ingresses {
+		scopes = append(scopes, scope)
+		sourceCount += len(entries)
+	}
+	policy, err := loadHostRoutePolicy(analysis.Resolved.Policy, sourceCount)
+	if err != nil {
+		return empty, err
+	}
+	sort.Slice(scopes, func(i, j int) bool {
+		if scopes[i].node != scopes[j].node {
+			return scopes[i].node < scopes[j].node
+		}
+		return scopes[i].namespace < scopes[j].namespace
+	})
+	result := LinuxHostCompilation{SchemaVersion: LinuxHostPlanSchema, Inputs: manifest, IR: analysis.Resolved}
+	for _, scope := range scopes {
+		lease, ok := leases[scope]
+		if !ok {
+			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.node, Field: "capabilities.nodes", Details: "no scoped routing lease"}
+		}
+		plan, err := lowerHostRoutes(scope, lease, ingresses[scope], witnesses, policy)
+		if err != nil {
+			return empty, err
+		}
+		steps, err := bindHostPlan(plan)
+		if err != nil {
+			return empty, err
+		}
+		result.NativePlans = append(result.NativePlans, plan)
+		result.Steps = append(result.Steps, steps...)
+	}
+	if len(witnesses) != 0 {
+		return empty, CompileDiagnostic{Code: "unreachable-path", Field: "inventory.witnesses", Details: "path witness does not correspond to a routed host pair"}
+	}
+	ir, err := json.Marshal(analysis.Resolved)
+	if err != nil {
+		return empty, err
+	}
+	identity, err := BindNativePlan(tenant, manifest, ir, result.Steps)
+	if err != nil {
+		return empty, err
+	}
+	result.PlanHash, result.Steps = identity.Hash, identity.Steps
+	return result, nil
+}
+
+func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources []domain.LinuxForwardBlock,
+	witnesses map[hostPathKey]indexedHostPath, policy hostRoutePolicy,
+) (LinuxHostNativePlan, error) {
+	var empty LinuxHostNativePlan
+	sort.Slice(sources, func(i, j int) bool {
+		if sources[i].Interface != sources[j].Interface {
+			return sources[i].Interface < sources[j].Interface
+		}
+		return sources[i].Source.Addr().Compare(sources[j].Source.Addr()) < 0
+	})
+	flows, err := policy.flows(sources)
+	if err != nil {
+		return empty, err
+	}
+	program := domain.LinuxRoutedProgram{NodeID: scope.node, NamespaceID: scope.namespace, NFTVersion: lease.NFTVersion,
+		Prerouting: lease.Prerouting, Forwarding: lease.Forwarding, ManagedSources: sources,
+		Routes: make([]domain.LinuxRouteSelection, 0, len(flows))}
+	result := LinuxHostNativePlan{Paths: make([]domain.PathTraceResult, 0, len(flows))}
+	for _, flow := range flows {
+		key := hostPathKey{scope, flow.subject, flow.egress, flow.ingress, flow.source, flow.destination}
+		witness, exists := witnesses[key]
+		egress, ok := scopedHostEgress(lease.Egresses, flow.egress, flow.source.BitLen())
+		if !ok {
+			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.node, Field: "capabilities.nodes.egresses", Details: "no leased egress for the routed family"}
+		}
+		if !exists || !hostPathMatchesEgress(witness.proof.Path, egress) {
+			return empty, CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses", Details: "route host pair has no witness of its selected egress and return"}
+		}
+		trace, err := ValidatePathWitness(witness.proof.Path)
+		if err != nil {
+			return empty, CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses", Details: err.Error()}
+		}
+		delete(witnesses, key)
+		program.Routes = append(program.Routes, domain.LinuxRouteSelection{
+			SubjectID: flow.subject, RuleID: flow.rule, EgressID: flow.egress, EgressLeaseID: egress.LeaseID,
+			Source: flow.source, Destination: flow.destination, Ingress: flow.ingress, Egress: egress.Interface, Gateway: egress.Gateway,
+			Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table, LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority,
+			MaxPacketBytes: witness.length,
+		})
+		result.Paths = append(result.Paths, trace)
+	}
+	forward, pre, err := RenderLinuxHostRouteNFT(program)
+	if err != nil {
+		return empty, err
+	}
+	result.Program, result.ForwardingNFT, result.PreroutingNFT = program, forward, pre
+	return result, nil
+}
+
+func hostPathMatchesEgress(path domain.PathWitnessInput, egress hostEgressCapability) bool {
+	start, found := startPathState(path.Trace.Forward)
+	return found && start.RoutingContextID == egress.RoutingContextID &&
+		slices.ContainsFunc(path.ForwardHops, func(hop domain.PathHopObservation) bool {
+			return hop.Selection.StateID == start.ID && hop.Selection.OutgoingInterfaceID == egress.Interface &&
+				hop.Gateway == egress.Gateway
+		})
+}
+
+func indexHostPaths(tenant string, input []hostPathWitness) (map[hostPathKey]indexedHostPath, error) {
+	diagnostic := CompileDiagnostic{Code: "unreachable-path", Field: "inventory.witnesses", Details: "invalid, duplicate or out-of-scope path witness"}
+	result := make(map[hostPathKey]indexedHostPath, len(input))
+	for _, witness := range input {
+		path := witness.Path
+		start, found := startPathState(path.Trace.Forward)
+		if !found || path.Trace.TenantID != tenant || !path.Trace.Forward.Complete || !path.Trace.Return.Complete ||
+			!validPlanID(witness.SubjectID) || !validPlanID(witness.EgressID) || !validPlanID(witness.NamespaceID) ||
+			!routeHost(path.IngressSourceRange) || len(path.NATLeases) != 0 || len(path.ForwardHops) == 0 ||
+			len(path.ReturnHops) == 0 {
+			return nil, diagnostic
+		}
+		packetIndex := slices.IndexFunc(path.PacketContexts, func(packet domain.PathPacketContext) bool {
+			return packet.ID == start.PacketContextID
+		})
+		if packetIndex < 0 {
+			return nil, diagnostic
+		}
+		packet := path.PacketContexts[packetIndex]
+		if packet.Source != path.IngressSourceRange.Addr() || !packet.Destination.IsGlobalUnicast() {
+			return nil, diagnostic
+		}
+		scope := compileNodeScope{start.NodeID, witness.NamespaceID}
+		key := hostPathKey{scope, witness.SubjectID, witness.EgressID, start.IngressInterfaceID, packet.Source, packet.Destination}
+		if _, duplicate := result[key]; duplicate {
+			return nil, diagnostic
+		}
+		result[key] = indexedHostPath{proof: witness, length: packet.Length}
+	}
+	return result, nil
+}
+
+func startPathState(path domain.DirectionalPathInput) (domain.ForwardingState, bool) {
+	for _, state := range path.States {
+		if state.ID == path.StartStateID {
+			return state, true
+		}
+	}
+	return domain.ForwardingState{}, false
+}
+
+func scopedHostEgress(egresses []hostEgressCapability, id string, bits int) (hostEgressCapability, bool) {
+	for _, egress := range egresses {
+		if egress.ID == id && egress.Gateway.BitLen() == bits {
+			return egress, true
+		}
+	}
+	return hostEgressCapability{}, false
+}
+
+func bindHostPlan(plan LinuxHostNativePlan) ([]domain.NativePlanStep, error) {
+	p := plan.Program
+	data := []struct {
+		stage    domain.NativeStage
+		artifact any
+	}{
+		{domain.PrepareEgress, p.Routes},
+		{domain.PrepareReturn, plan.Paths},
+		{domain.ProtectIngress, plan.ForwardingNFT},
+		{domain.ActivateIngress, plan},
+	}
+	steps := make([]domain.NativePlanStep, 0, len(data))
+	for _, entry := range data {
+		raw, err := json.Marshal(entry.artifact)
+		if err != nil {
+			return nil, err
+		}
+		identity := sha256.Sum256([]byte(LinuxHostPlanSchema + "\x00" + p.NodeID + "\x00" + p.NamespaceID + "\x00" + string(entry.stage)))
+		digest := sha256.Sum256(raw)
+		steps = append(steps, domain.NativePlanStep{ID: hex.EncodeToString(identity[:]), NodeID: p.NodeID, Stage: entry.stage, ArtifactDigest: hex.EncodeToString(digest[:])})
+	}
+	steps[3].Prerequisites = []string{steps[0].ID, steps[1].ID, steps[2].ID}
+	return steps, nil
+}
+
+func hostNodeLeases(tenant string, nodes []hostNodeCapability) (map[compileNodeScope]hostNodeCapability, error) {
+	leases := make(map[compileNodeScope]hostNodeCapability)
+	for _, node := range nodes {
+		scope := compileNodeScope{node.NodeID, node.NamespaceID}
+		if !validPlanID(node.NodeID) || !validPlanID(node.NamespaceID) || !validPlanID(node.OwnerTenant) ||
+			!validPlanID(node.NFTVersion) || !validRouteChain(node.Prerouting) || !validRouteChain(node.Forwarding) ||
+			(node.Prerouting.Table == node.Forwarding.Table && node.Prerouting.Chain == node.Forwarding.Chain) ||
+			len(node.Egresses) > 2 {
+			return nil, routeOwnershipError(scope.node, "ambiguous or incomplete scoped capability")
+		}
+		families := map[int]bool{}
+		for _, path := range node.Egresses {
+			bits := path.Gateway.BitLen()
+			if !validPlanID(path.ID) || !validPlanID(path.LeaseID) || !validPlanID(path.RoutingContextID) ||
+				!validLinuxInterface(path.Interface) || !validAddress(path.Gateway) || !path.Gateway.IsGlobalUnicast() ||
+				!validHostRouteSlots(path.Mark, path.Mask, path.Table, path.LookupPriority, path.TerminalPriority) || families[bits] {
+				return nil, routeOwnershipError(scope.node, "one valid leased egress per family is required")
+			}
+			families[bits] = true
+		}
+		if node.OwnerTenant == tenant {
+			if _, exists := leases[scope]; exists {
+				return nil, routeOwnershipError(scope.node, "multiple lease records cover this tenant scope")
+			}
+			leases[scope] = node
+		}
+	}
+	for _, node := range nodes {
+		if node.OwnerTenant == tenant {
+			continue
+		}
+		scope := compileNodeScope{node.NodeID, node.NamespaceID}
+		owned, exists := leases[scope]
+		if exists && hostLeasesConflict(owned, node) {
+			return nil, routeOwnershipError(scope.node, "another tenant claims the same native resource")
+		}
+	}
+	return leases, nil
+}
+
+func hostLeasesConflict(a, b hostNodeCapability) bool {
+	for _, left := range []domain.LinuxRouteChain{a.Prerouting, a.Forwarding} {
+		for _, right := range []domain.LinuxRouteChain{b.Prerouting, b.Forwarding} {
+			if (left.Table == right.Table && left.Chain == right.Chain) || left.LeaseID == right.LeaseID {
+				return true
+			}
+		}
+	}
+	for _, left := range a.Egresses {
+		for _, right := range b.Egresses {
+			if left.LeaseID == right.LeaseID || left.Mask&right.Mask != 0 {
+				return true
+			}
+			sameFamily := left.Gateway.BitLen() == right.Gateway.BitLen()
+			if sameFamily && (left.Table == right.Table || left.LookupPriority == right.LookupPriority ||
+				left.LookupPriority == right.TerminalPriority || left.TerminalPriority == right.LookupPriority ||
+				left.TerminalPriority == right.TerminalPriority) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func routeOwnershipError(node, details string) error {
+	return CompileDiagnostic{Code: "ownership-conflict", NodeID: node, Field: "capabilities.nodes", Details: details}
+}
+
+func validHostRouteSlots(mark, mask, table, lookup, terminal uint32) bool {
+	return mark != 0 && mask != 0 && mark & ^mask == 0 &&
+		table != 0 && table != 253 && table != 254 && table != 255 &&
+		lookup != 0 && lookup < terminal
+}

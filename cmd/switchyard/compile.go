@@ -37,6 +37,9 @@ func runCompile(args []string, out io.Writer) error {
 		return usage
 	}
 	snapshots := make([]domain.Snapshot, 0, len(inputs))
+	var capabilitySchema struct {
+		Version string `json:"schemaVersion"`
+	}
 	for _, input := range inputs {
 		if !input.file.set || !input.version.set {
 			return usage
@@ -46,7 +49,18 @@ func runCompile(args []string, out io.Writer) error {
 			return err
 		}
 		snapshot.Kind = input.kind
+		if input.kind == domain.SnapshotCapabilities {
+			// The selected backend validates the complete strict shape.
+			_ = json.Unmarshal(snapshot.Content, &capabilitySchema)
+		}
 		snapshots = append(snapshots, snapshot)
+	}
+	if capabilitySchema.Version == compiler.LinuxHostCapabilitiesSchema {
+		plan, err := compiler.CompileLinuxHostRoutes(tenant.value, compilerVersion.value, snapshots)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(plan)
 	}
 	plan, err := compiler.CompileLinuxBlocks(tenant.value, compilerVersion.value, snapshots)
 	if err != nil {

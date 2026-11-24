@@ -84,6 +84,8 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 编译只读取指定快照。隔离测试通过 Linux 内核验证了生成事务对 IPv4/IPv6 入口的作用范围。[隔离验证记录](verification/linux-block-compile-2026-11-25.json)
 
+同一命令还接受固定主机路由的 capabilities 和 inventory 编码。作用域为地址谓词、明确的双向主机路径以及默认阻断，输出先防护后切入口的两份原生制品及 PlanHash。制品的隔离加载和发包已验收，正式发布及节点接管仍在实现。[固定主机路由编译验收](verification/linux-host-route-compile-2026-11-25.json)
+
 Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_JSON` 验证编译器的原始输出以及实际 nftables 挂接。私有配置包含 `nftPath`、预期 `planHash` 和 `lease`，租约字段与[本地隔离示例](internal/integration/linux/test_block_isolated.sh)一致。准备操作只检查计划、基础规则集及内核 generation。[节点准备隔离验证](verification/linux-node-preparation-2026-11-25.json)
 
 首次 Linux 阻断安装由受保护的 `switchyard authorize-block --config OPERATOR_CONFIG --permit PERMIT_JSON` 固定短期许可。节点用 `switchyard node-apply --config NODE_CONFIG --plan PLAN_JSON` 检查活动权威、安装并回读。节点配置增加只读 `authority`、`operationId` 和独占的私有 `journalDir`。当前每个租户、节点和命名空间只支持一个首次阻断许可。[授权及崩溃恢复隔离验证](verification/linux-node-activation-2026-11-25.json)

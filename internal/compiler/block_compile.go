@@ -164,25 +164,9 @@ type compileIngressKey struct {
 // change the operating system.
 func CompileLinuxBlocks(tenant, version string, snapshots []domain.Snapshot) (LinuxBlockCompilation, error) {
 	var empty LinuxBlockCompilation
-	// Retain the exact bytes verified by BuildSnapshotManifest and the decoders.
-	frozen := slices.Clone(snapshots)
-	for i := range frozen {
-		if len(frozen[i].Content) == 0 || len(frozen[i].Content) > MaxIntentSnapshotBytes {
-			return empty, CompileDiagnostic{Code: "invalid-intent", Field: string(frozen[i].Kind), Details: "snapshot size is invalid"}
-		}
-		frozen[i].Content = slices.Clone(frozen[i].Content)
-	}
-	manifest, err := BuildSnapshotManifest(version, frozen)
+	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
 	if err != nil {
-		return empty, CompileDiagnostic{Code: "stale-input", Details: err.Error()}
-	}
-	byKind := make(map[domain.SnapshotKind]domain.Snapshot, len(frozen))
-	for _, snapshot := range frozen {
-		byKind[snapshot.Kind] = snapshot
-	}
-	analysis, err := AnalyzeIntentSnapshot(tenant, byKind[domain.SnapshotIntent])
-	if err != nil {
-		return empty, CompileDiagnostic{Code: "invalid-intent", Field: "intent", Details: err.Error()}
+		return empty, err
 	}
 	policy := analysis.Resolved.Policy
 	if policy.Default == nil || policy.Default.Kind != domain.ActionBlock {
@@ -226,6 +210,30 @@ func CompileLinuxBlocks(tenant, version string, snapshots []domain.Snapshot) (Li
 		return empty, err
 	}
 	return LinuxBlockCompilation{Inputs: manifest, IR: analysis.Resolved, NativePlans: native, Steps: identity.Steps, PlanHash: identity.Hash}, nil
+}
+
+// freezeCompileInputs retains the exact bytes checked by the manifest and decoders.
+func freezeCompileInputs(tenant, version string, snapshots []domain.Snapshot) (domain.SnapshotManifest, map[domain.SnapshotKind]domain.Snapshot, domain.IntentAnalysis, error) {
+	frozen := slices.Clone(snapshots)
+	for i := range frozen {
+		if len(frozen[i].Content) == 0 || len(frozen[i].Content) > MaxIntentSnapshotBytes {
+			return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, CompileDiagnostic{Code: "invalid-intent", Field: string(frozen[i].Kind), Details: "snapshot size is invalid"}
+		}
+		frozen[i].Content = slices.Clone(frozen[i].Content)
+	}
+	manifest, err := BuildSnapshotManifest(version, frozen)
+	if err != nil {
+		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, CompileDiagnostic{Code: "stale-input", Details: err.Error()}
+	}
+	byKind := make(map[domain.SnapshotKind]domain.Snapshot, len(frozen))
+	for _, snapshot := range frozen {
+		byKind[snapshot.Kind] = snapshot
+	}
+	analysis, err := AnalyzeIntentSnapshot(tenant, byKind[domain.SnapshotIntent])
+	if err != nil {
+		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, CompileDiagnostic{Code: "invalid-intent", Field: "intent", Details: err.Error()}
+	}
+	return manifest, byKind, analysis, nil
 }
 
 func blockClassifications(tenant string, inventory []compileIngress) (map[compileNodeScope][]domain.LinuxForwardBlock, error) {
@@ -366,8 +374,11 @@ func validLinuxInterface(name string) bool {
 }
 
 func decodeBlockSnapshot(snapshot domain.Snapshot, schema *intentJSONSchema, target any) error {
-	if !validJSONStringUnicode(snapshot.Content) || validateSnapshotJSON(snapshot.Content, schema) != nil {
+	if !validJSONStringUnicode(snapshot.Content) {
 		return ErrCompile
+	}
+	if err := validateSnapshotJSON(snapshot.Content, schema); err != nil {
+		return err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(snapshot.Content))
 	decoder.DisallowUnknownFields()

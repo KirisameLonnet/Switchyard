@@ -2,6 +2,8 @@
 # A private IPv4 and IPv6 route, main fallback and two real BIRD exports.
 set -eu
 if [ "${1:-}" != --inside ]; then
+  mode=${1:-observe}
+  case "$mode" in observe|compile) ;; *) exit 2 ;; esac
   : "${SWITCHYARD_BIRD_ROOT:?set SWITCHYARD_BIRD_ROOT to the verified BIRD toolkit prefix}"
   [ -x "$SWITCHYARD_BIRD_ROOT/usr/bin/bird" ]
   [ -x "$SWITCHYARD_BIRD_ROOT/usr/bin/birdc" ]
@@ -12,13 +14,14 @@ if [ "${1:-}" != --inside ]; then
   cd "$root"
   GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/switchyard" ./cmd/switchyard
   unshare --user --map-root-user --net --mount --propagation private "$root/internal/integration/linux/test_bird_route_isolated.sh" \
-    --inside "$work" "$(readlink /proc/self/ns/net)" "$SWITCHYARD_BIRD_ROOT"
+    --inside "$work" "$(readlink /proc/self/ns/net)" "$SWITCHYARD_BIRD_ROOT" "$mode"
   exit
 fi
 
 work=$2
 parent_ns=$3
 bird_root=$4
+mode=$5
 umask 077
 if [ "$(id -u)" != 0 ] || [ "$(readlink /proc/self/ns/net)" = "$parent_ns" ] ||
    ! awk 'NR==1 {ok=($1==0 && $2!=0 && $3==1)} END {exit !(NR==1 && ok)}' /proc/self/uid_map ||
@@ -185,6 +188,11 @@ expect_rejected 'leased BIRD path could not be verified' "$work/wrong-gateway.js
 ip -4 rule add priority 105 fwmark 0x12/0xff table main
 expect_rejected 'leased RPDB lookup and terminal rule could not be verified'
 ip -4 rule del priority 105 fwmark 0x12/0xff table main
+if [ "$mode" = compile ]; then
+  source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+  . "$source_dir/host_route_fixture.sh"
+  install_compiled_route_fixture
+fi
 
 probe() {
   exit_status=0
@@ -208,8 +216,24 @@ done
 if ! grep -q 'listening on fallback' "$work/capture.log"; then cat "$work/capture.log" >&2; exit 1; fi
 probe selected 192.0.2.2 203.0.113.80 0
 probe selected 2001:db8:1::2 2001:db8:80::1 0
-[ "$(counter preferred4)" -gt 0 ] && [ "$(counter preferred6)" -gt 0 ]
-[ "$(counter leak4)" -eq 0 ] && [ "$(counter leak6)" -eq 0 ]
+[ "$(counter preferred4)" -gt 0 ]
+[ "$(counter preferred6)" -gt 0 ]
+[ "$(counter leak4)" -eq 0 ]
+[ "$(counter leak6)" -eq 0 ]
+if [ "$mode" = compile ]; then
+  for endpoint in "$chosen" "$fallback"; do
+    nsenter -t "$endpoint" -n ip addr add 203.0.113.81/32 dev lo
+    nsenter -t "$endpoint" -n ip -6 addr add 2001:db8:80::2/128 dev lo nodad
+  done
+  probe outside-proof 192.0.2.2 203.0.113.81 1
+  probe outside-proof 2001:db8:1::2 2001:db8:80::2 1
+  probe outside-proof-unrelated 192.0.2.3 203.0.113.81 0
+  probe outside-proof-unrelated 2001:db8:1::3 2001:db8:80::2 0
+  nft add rule inet route_fixture observed ip saddr 192.0.2.2 ip daddr 203.0.113.80 drop
+  acl_handle=$(nft -a -j list chain inet route_fixture observed | jq -er '.nftables[-1].rule.handle')
+  probe downstream-deny 192.0.2.2 203.0.113.80 1
+  nft delete rule inet route_fixture observed handle "$acl_handle"
+fi
 
 birdc disable target4
 birdc disable target6
@@ -219,13 +243,22 @@ probe withdrawn 192.0.2.2 203.0.113.80 1
 probe withdrawn 2001:db8:1::2 2001:db8:80::1 1
 probe unrelated 192.0.2.3 203.0.113.80 0
 probe unrelated 2001:db8:1::3 2001:db8:80::1 0
-[ "$(counter leak4)" -eq 0 ] && [ "$(counter leak6)" -eq 0 ]
+[ "$(counter leak4)" -eq 0 ]
+[ "$(counter leak6)" -eq 0 ]
 
 for family in -4 -6; do ip "$family" rule del priority 110 fwmark 0x12/0xff type unreachable; done
 expect_rejected 'leased RPDB lookup and terminal rule could not be verified'
-probe removed-control 192.0.2.2 203.0.113.80 0
-probe removed-control 2001:db8:1::2 2001:db8:80::1 0
-[ "$(counter leak4)" -eq 1 ] && [ "$(counter leak6)" -eq 1 ]
+if [ "$mode" = compile ]; then
+  probe removed-control 192.0.2.2 203.0.113.80 1
+  probe removed-control 2001:db8:1::2 2001:db8:80::1 1
+  expected_leaks=0
+else
+  probe removed-control 192.0.2.2 203.0.113.80 0
+  probe removed-control 2001:db8:1::2 2001:db8:80::1 0
+  expected_leaks=1
+fi
+[ "$(counter leak4)" -eq "$expected_leaks" ]
+[ "$(counter leak6)" -eq "$expected_leaks" ]
 for family in -4 -6; do ip "$family" rule add priority 110 fwmark 0x12/0xff type unreachable; done
 birdc enable target4
 birdc enable target6
@@ -265,7 +298,12 @@ kill -INT "$capture_pid"
 wait "$capture_pid"
 capture_pid=''
 LD_LIBRARY_PATH="$bird_root/usr/lib" "$bird_root/usr/bin/tcpdump" -n -r "$work/leak.pcap" > "$work/observed-packets" 2> "$work/read-capture.log"
-[ "$(wc -l < "$work/observed-packets")" -eq 2 ]
-[ "$(counter leak4)" -eq 1 ] && [ "$(counter leak6)" -eq 1 ]
-echo 'fallback packet capture saw only the two deliberate negative-control leaks with both terminal rules removed'
+[ "$(wc -l < "$work/observed-packets")" -eq "$((2 * expected_leaks))" ]
+[ "$(counter leak4)" -eq "$expected_leaks" ]
+[ "$(counter leak6)" -eq "$expected_leaks" ]
+if [ "$mode" = compile ]; then
+  echo 'compiler forward protection blocked every managed fallback packet and preserved the downstream ACL'
+else
+  echo 'fallback packet capture saw only the two deliberate negative-control leaks with both terminal rules removed'
+fi
 echo 'BIRD route admission and native terminal guard verified for IPv4/IPv6'

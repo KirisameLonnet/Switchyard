@@ -58,7 +58,11 @@ designDescriptions:
 
           受限的离线编译入口接受四类快照和各自版本。当前 Linux/OpenWrt 后端处理规则和默认动作均为 block 的租户意图。完整的入口观察必须提供物理节点、网络命名空间、接口和源地址前缀。相同入口上与其他角色或租户相交的源身份会拒绝编译。原生输出包含完整规范化 IR、每个作用域的链前置摘要和 nftables JSON 事务、依赖步骤，以及 PlanHash。
 
-          该入口的 inventory 编码为 switchyard.compile-inventory.v1，根对象的 complete 必须为 true，ingress 按 tenantId、subjectId、nodeId、namespaceId、interface 和 sources 记录入口。capabilities 编码为 switchyard.compile-capabilities.v1，nodes 以 nodeId、namespaceId、platform、nftVersion、inetForward、ownerTenant、leaseId、table、chain 和 baseDigest 描述已租用的 inet 转发链。rule-sources 编码为 switchyard.compile-rule-sources.v1，包含 tenantId 和空的 sources。各根对象均包含 schemaVersion。链租约约束事务目标，节点仍需检查实际挂接、归属和前置状态。该入口遇到路由动作、非空外部规则源或未知平台能力时返回诊断。
+          纯阻断分支的 inventory 编码为 switchyard.compile-inventory.v1，根对象的 complete 必须为 true，ingress 按 tenantId、subjectId、nodeId、namespaceId、interface 和 sources 记录入口。capabilities 编码为 switchyard.compile-capabilities.v1，nodes 以 nodeId、namespaceId、platform、nftVersion、inetForward、ownerTenant、leaseId、table、chain 和 baseDigest 描述已租用的 inet 转发链。rule-sources 编码为 switchyard.compile-rule-sources.v1，包含 tenantId 和空的 sources。各根对象均包含 schemaVersion。链租约约束事务目标，节点仍需检查实际挂接、归属和前置状态。纯阻断分支遇到路由动作、非空外部规则源或未知平台能力时返回诊断。
+
+          固定主机路由分支由 switchyard.compile-host-capabilities.v1 选择，配对 inventory 编码 switchyard.compile-host-inventory.v1。入口 source 和路由规则的 destination 均须为特定 IPv4 或 IPv6 主机，默认阻断，只支持地址谓词和单目标动作。编译器枚举各作用域所有可能路由的主机对，复用首条匹配逻辑。inventory 的 witnesses 为每个实际路由主机对保存 subjectId、egressId、namespaceId 和冻结的 path，覆盖正返方向、实际包字段和 MTU。缺失、重复、越界或与首跳资源租约不匹配的证明导致失败。该分支遇到 NAT、规则指定的备选或外部规则源时返回能力限制。
+
+          固定主机路由的能力记录绑定每作用域的 prerouting、forwarding 两个有基础摘要的链租约及各族 egress 记录。egress 绑定原生 interface、routingContextId、gateway、mark、mask、table 和查找/终止优先级。编译器输出独立的转发防护与入口标记 nftables 事务。转发防护只对路径、mark 和已验证包长一致的流量返回调用链，继续执行原 ACL，对剩余受管源阻断。入口标记只更新租用位。计划哈希携带出口、回程和防护依赖，入口激活排在三项准备之后。当前通过隔离加载和实际发包验证原生制品，正式路由发布、节点授权安装与后续代次仍需协调流程。
       - name: algorithm
         description: |
           路径图的边必须来自现有接口、下一跳、路由及已知链路约束。对每个受影响角色及出口验证：入口分类可表达、下一跳可达、路由无环、双向路径存在、源地址可区分、NAT 所有权明确、MTU/PMTU 可用、地址族匹配、WireGuard AllowedIPs 允许实际报文源和目标。
