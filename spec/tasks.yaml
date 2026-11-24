@@ -10233,3 +10233,25 @@ tasks:
       since: 2026-11-24T20:47:08.178Z
       until: 2026-11-25T08:53:24.286Z
       epoch: 2
+  - id: icsm-765
+    title: 在维护中按授权清单推进 PostgreSQL 代次
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 在独立后继与确切授权清单有效时，对实际恢复库原子推进所有租户 PostgreSQL 授权 epoch 和 generation。复核成对封存数据和完整操作历史，保留逻辑修订及既有操作 ID。故障后重新核对允许同一批次恢复，拒绝混合、未知、篡改和未完成操作，任何运行入口保持维护。
+    source:
+      - icsm-82
+      - icsm-83
+    dependsOn:
+      - icsm-763
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T20:54:50.795Z
+      until: 2026-11-25T09:02:13.852Z
+      epoch: 2

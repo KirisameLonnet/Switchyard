@@ -11,7 +11,10 @@ import (
 	"io"
 	"time"
 
+	clientv3 "go.etcd.io/etcd/client/v3"
+
 	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/adapters/postgres"
 )
 
 type recoveryReservationConfig struct {
@@ -63,13 +66,16 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 		return err
 	}
 	defer restored.Close()
+	target := etcd.RecoveryTarget{Epoch: config.NextEpoch, IntentRoot: config.IntentRoot,
+		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
+	if command == "stage-recovered-grant-ledger" {
+		return stageRecoveredGrantLedger(ctx, maintenance, restored, config, target, out)
+	}
 	prepareGrants := command == "prepare-recovered-grants"
 	identity, grants, err := readRecoveryIdentityState(ctx, config.identityCheckpointConfig, prepareGrants)
 	if err != nil {
 		return err
 	}
-	target := etcd.RecoveryTarget{Epoch: config.NextEpoch, IntentRoot: config.IntentRoot,
-		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
 	if prepareGrants {
 		plan, err := maintenance.PrepareSuccessorGrants(ctx, restored, identity, grants, config.RecoveryID, target)
 		if err != nil {
@@ -82,4 +88,44 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 		return err
 	}
 	return json.NewEncoder(out).Encode(reservation)
+}
+
+func stageRecoveredGrantLedger(ctx context.Context, maintenance *etcd.WriterMaintenance, restored *clientv3.Client, config recoveryReservationConfig, target etcd.RecoveryTarget, out io.Writer) error {
+	pending, err := maintenance.OpenPendingGrantRecovery(ctx, config.RecoveryID, target)
+	if err != nil {
+		return err
+	}
+	origin := *pending.Reservation.NextHead.IdentityOrigin
+	if origin.PrincipalBinding != config.PrincipalBinding || origin.Product.ClusterID != config.ProductClusterID ||
+		origin.Kratos.ClusterID != config.KratosClusterID || origin.Kratos.Schema != config.KratosSchema {
+		return etcd.ErrIdentityCheckpointMismatch
+	}
+	check := func(ctx context.Context) error {
+		if _, err := maintenance.CompareRestoredCheckpoint(ctx, restored, config.IntentRoot, config.RestoredIntentClusterID); err != nil {
+			return err
+		}
+		return pending.Check(ctx)
+	}
+	if err := check(ctx); err != nil {
+		return err
+	}
+	product, err := openRecoveryIdentityPool(ctx, config.ProductDSN)
+	if err != nil {
+		return err
+	}
+	defer product.Close()
+	kratos, err := openRecoveryIdentityPool(ctx, config.KratosDSN)
+	if err != nil {
+		return err
+	}
+	defer kratos.Close()
+	if err := postgres.StageRecoveredGrantLedger(ctx, product, kratos, pending.Identity.Identity, origin, pending.Grants.NextEpoch, pending.Grants.Tenants, check); err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(struct {
+		State             string `json:"state"`
+		NextEpoch         string `json:"nextEpoch"`
+		ReservationDigest string `json:"reservationSha256"`
+		Tenants           int    `json:"tenantCount"`
+	}{"staged", pending.Grants.NextEpoch, pending.Grants.ReservationDigest, len(pending.Grants.Tenants)})
 }

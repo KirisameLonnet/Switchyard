@@ -21,16 +21,11 @@ import (
 const recoveryGrantsVersion = "switchyard.recovery-grants.v1"
 const recoveryGrantsMaxBytes = 256 << 10
 
-type RecoveryGrantTenant struct {
-	PreviousFence  domain.AuthFence `json:"previousFence"`
-	NextGeneration uint64           `json:"nextGeneration"`
-}
-
 type RecoveryGrants struct {
-	Version           string                `json:"schemaVersion"`
-	ReservationDigest string                `json:"reservationSha256"`
-	NextEpoch         string                `json:"nextEpoch"`
-	Tenants           []RecoveryGrantTenant `json:"tenants"`
+	Version           string                       `json:"schemaVersion"`
+	ReservationDigest string                       `json:"reservationSha256"`
+	NextEpoch         string                       `json:"nextEpoch"`
+	Tenants           []grantadmin.RecoveryBinding `json:"tenants"`
 }
 
 type recoveryGrantKeys struct {
@@ -58,7 +53,7 @@ func (m *WriterMaintenance) PrepareSuccessorGrants(ctx context.Context, restored
 		return empty, grantadmin.ErrRecoveryGrants
 	}
 	plan := RecoveryGrants{Version: recoveryGrantsVersion, ReservationDigest: digestBytes([]byte(verified.raw)), NextEpoch: target.Epoch,
-		Tenants: make([]RecoveryGrantTenant, 0, len(tenants))}
+		Tenants: make([]grantadmin.RecoveryBinding, 0, len(tenants))}
 	for i, tenant := range tenants {
 		if i > 0 && tenants[i-1].TenantID >= tenant.TenantID {
 			return empty, grantadmin.ErrRecoveryGrants
@@ -115,8 +110,8 @@ func collectRecoveryGrants(grants map[string]*recoveryGrantKeys, prefix string, 
 	return nil
 }
 
-func verifyRecoveredTenant(keys *recoveryGrantKeys, tenant grantadmin.RecoveredTenant, epoch string) (RecoveryGrantTenant, error) {
-	empty := RecoveryGrantTenant{}
+func verifyRecoveredTenant(keys *recoveryGrantKeys, tenant grantadmin.RecoveredTenant, epoch string) (grantadmin.RecoveryBinding, error) {
+	empty := grantadmin.RecoveryBinding{}
 	var fence domain.AuthFence
 	var commit commitpolicy.Snapshot
 	var read policy.Snapshot
@@ -152,5 +147,5 @@ func verifyRecoveredTenant(keys *recoveryGrantKeys, tenant grantadmin.RecoveredT
 	if fence.Operation != operation {
 		return empty, grantadmin.ErrRecoveryGrants
 	}
-	return RecoveryGrantTenant{PreviousFence: fence, NextGeneration: tenant.Generation + 1}, nil
+	return grantadmin.RecoveryBinding{PreviousFence: fence, NextGeneration: tenant.Generation + 1}, nil
 }

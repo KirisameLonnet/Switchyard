@@ -189,12 +189,23 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 		t.Fatal(err)
 	}
 	defer database.Close()
-	changed, err := database.Exec(ctx, "UPDATE public.sessions SET active = false WHERE active")
-	if err != nil || changed.RowsAffected() == 0 {
+	var session string
+	if err := database.QueryRow(ctx, "SELECT id::text FROM public.sessions WHERE active LIMIT 1").Scan(&session); err != nil {
 		t.Fatal("failed to exercise native session tampering in the paired restore")
 	}
+	setSessionActive := func(active bool) {
+		t.Helper()
+		result, err := database.Exec(ctx, "UPDATE public.sessions SET active = $1 WHERE id = $2::uuid", active, session)
+		if err != nil || result.RowsAffected() != 1 {
+			t.Fatal("could not restore the original native session contents")
+		}
+	}
+	setSessionActive(false)
 	refuse(current, etcd.ErrIdentityCheckpointMismatch.Error())
+	setSessionActive(true)
 	t.Log("the original cluster was stopped; real restored intent, PostgreSQL pair and native node proof produced one successor reservation while both write gates stayed closed")
+	serveTestStageGrantLedger(t, ctx, cfgFile, current, database)
+	assertRuntimeClosed()
 }
 
 func testRecoveryGrantManifestKey(config recoveryReservationConfig) string {
@@ -251,4 +262,96 @@ func serveTestRecoveryGrants(t *testing.T, ctx context.Context, authority *clien
 		t.Fatalf("authorization plan exact retry did not converge: %v (%s)", err, retry)
 	}
 	t.Log("the restored PostgreSQL ledger and actual etcd grant snapshots bound all three successor tenants; the native pending operation was denied")
+}
+
+func serveTestStageGrantLedger(t *testing.T, ctx context.Context, cfgFile string, config recoveryReservationConfig, database *pgxpool.Pool) {
+	t.Helper()
+	command := func() *exec.Cmd {
+		return exec.CommandContext(ctx, "/tmp/switchyard", "stage-recovered-grant-ledger", "--config", cfgFile)
+	}
+	readState := func(query string, args ...any) string {
+		t.Helper()
+		var state string
+		if err := database.QueryRow(ctx, query, args...).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	const operations = `SELECT jsonb_agg(to_jsonb(o) ORDER BY o.preparation_revision)::text
+		FROM switchyard_identity.authorization_operations o`
+	const tenants = `SELECT string_agg(tenant_id || ':' || generation::text || ':' || auth_revision::text, ',' ORDER BY tenant_id)
+		FROM switchyard_identity.authorization_tenants WHERE authority_epoch = $1`
+	history := readState(operations)
+	old := readState(tenants, config.Recovery.Epoch)
+	blocker, err := database.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocker.Rollback(context.Background())
+	if _, err := blocker.Exec(ctx, "LOCK TABLE switchyard_identity.authorization_tenants IN SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	interrupted := command()
+	var diagnostic bytes.Buffer
+	interrupted.Stderr = &diagnostic
+	if err := interrupted.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer interrupted.Process.Kill()
+	done := make(chan error, 1)
+	go func() { done <- interrupted.Wait() }()
+	waitServeTest(t, ctx, nil, func() bool {
+		select {
+		case err := <-done:
+			t.Fatalf("grant stage exited before reaching the blocked native update: %v (%s)", err, diagnostic.String())
+		default:
+		}
+		var waiting bool
+		return database.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE switchyard_identity.authorization_tenants AS t%')`).Scan(&waiting) == nil && waiting
+	})
+	if err := interrupted.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil || diagnostic.Len() != 0 {
+		t.Fatalf("interrupted migration unexpectedly returned a command result: %v (%s)", err, diagnostic.String())
+	}
+	if err := blocker.Rollback(ctx); err != nil || readState(tenants, config.Recovery.Epoch) != old || readState(operations) != history {
+		t.Fatal("interrupted migration changed the original tenant set or operations")
+	}
+	// Simulate unavailable successful output by discarding it, then execute
+	// the new process with the same private configuration.
+	if err := command().Run(); err != nil {
+		t.Fatal(err)
+	}
+	result, err := command().CombinedOutput()
+	if err != nil || !strings.Contains(string(result), `"state":"staged"`) ||
+		readState(tenants, config.NextEpoch) != "tenant-a:3:2,tenant-b:2:1,tenant-control:2:1" ||
+		readState(operations) != history {
+		t.Fatalf("the new operation did not durably advance just the grant generations: %v (%s)", err, result)
+	}
+	if _, err := database.Exec(ctx, `UPDATE switchyard_identity.authorization_tenants SET authority_epoch = $1, generation = 2
+		WHERE tenant_id = 'tenant-a'`, config.Recovery.Epoch); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := command().CombinedOutput(); err == nil || !strings.Contains(string(reply), grantadmin.ErrRecoveryGrants.Error()) {
+		t.Fatalf("mixed authority generations were accepted: %v (%s)", err, reply)
+	}
+	if _, err := database.Exec(ctx, `UPDATE switchyard_identity.authorization_tenants SET authority_epoch = $1, generation = 3
+		WHERE tenant_id = 'tenant-a'`, config.NextEpoch); err != nil {
+		t.Fatal(err)
+	}
+	var admission string
+	if err := database.QueryRow(ctx, `UPDATE switchyard_identity.local_session_admissions SET revoked = true
+		WHERE session_id = (SELECT session_id FROM switchyard_identity.local_session_admissions WHERE NOT revoked LIMIT 1)
+		RETURNING session_id::text`).Scan(&admission); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := command().CombinedOutput(); err == nil || !strings.Contains(string(reply), postgres.ErrIdentitySnapshot.Error()) {
+		t.Fatalf("changed non-grant identity contents were ignored after staging: %v (%s)", err, reply)
+	}
+	if _, err := database.Exec(ctx, "UPDATE switchyard_identity.local_session_admissions SET revoked = false WHERE session_id = $1::uuid", admission); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("the real PostgreSQL grant stage rolled back a killed writer, recovered a lost result and refused mixed generations while preserving operation history")
 }

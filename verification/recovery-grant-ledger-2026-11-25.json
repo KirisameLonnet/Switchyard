@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-765",
+  "workspace": "finicky-vampirebat, base 4f22b7d, implementation and fixtures in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, separate authority and intent clusters and real restored snapshots",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none Docker environment with a dedicated NET_ADMIN holder, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "attempts_before_fix": [
+        {"exit": 1, "transcript_sha256": "06af84cecf5ab8ee3e277a893252f5950da00d53026968a412f9b412f6db374b", "output_excerpt": "isolated service exited: exit status 1"},
+        {"exit": 1, "transcript_sha256": "e04ad7de6c9b7da94c349eb6aa34f624c61d89e4773aace9118437e19edc9513", "output_excerpt": "grant stage exited before reaching the blocked native update: exit status 1 (successor recovery reservation is unavailable or conflicts with existing evidence"}
+      ],
+      "finding": "已保留候选包含嵌套身份来源结构，通用严格记录读取器将指针字段当标量。现改为按独立权威规范编码逐字节核对，拒绝非规范记录。"
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "exit": 0,
+      "transcript_sha256": "03a2bd39d950aaab964ce506c55c5accc59efbf6c4c93a1bcd07d3daca6842a0",
+      "output_excerpt": [
+        "the real PostgreSQL grant stage rolled back a killed writer, recovered a lost result and refused mixed generations while preserving operation history",
+        "--- PASS: TestIsolatedServeBrowser (16.49s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-identity-restore",
+      "exit": 0,
+      "transcript_sha256": "ded21ef98fe9fddafb16903c0f6119ca4c0772bd2908b86a4fec392c4bbbee79",
+      "output_excerpt": [
+        "real pg_dump and pg_restore into another PostgreSQL cluster distinguished exact, older and mixed identity data",
+        "a changed restored native Kratos session failed audit and controllers stayed in maintenance",
+        "--- PASS: TestIsolatedServeBrowser (7.79s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "73f66520b801e850569914c6fb62d095a2b914757aad03bb44b22275369ba767",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "从真实服务维护快照恢复两个业务存储。使用真实 SQL 锁停住授权 UPDATE，确认 pg_stat_activity 后 SIGKILL 运维进程。事务回退，全部旧代次及原操作历史不变。",
+    "丢弃下一个成功进程的输出。独立重试保持后继代次，三个租户只推进 epoch 和 generation，授权修订及历史内容相同，真实 serve 继续拒绝启动后继。",
+    "直接改变一个租户回到旧代次制造混合状态，命令拒绝。恢复一致状态后改变一条本地会话准入记录，命令通过恢复前身份摘要再次拒绝。"
+  ],
+  "limitations": [
+    "覆盖维护中的 PostgreSQL 授权存储推进。意图库授权栅栏的推进、后继会话隔离、节点接管及真实后继签发仍需独立验证。"
+  ]
+}

@@ -146,6 +146,7 @@ func (m *WriterMaintenance) publishRecoveryRound(ctx context.Context, checkpoint
 	if err != nil {
 		return empty, err
 	}
+	conditions = append(conditions, clientv3.Compare(clientv3.Version(m.successorKey()), "=", 0))
 	if round.PreviousID == "" {
 		conditions = append(conditions, clientv3.Compare(clientv3.Version(current), "=", 0))
 	} else {

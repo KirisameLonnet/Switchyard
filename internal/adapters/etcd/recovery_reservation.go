@@ -128,8 +128,12 @@ func (m *WriterMaintenance) verifySuccessor(ctx context.Context, restored *clien
 }
 
 func (m *WriterMaintenance) successorKeys(verified verifiedSuccessor) (string, string) {
-	return m.authority.key + "/successors/" + component(verified.reservation.PreviousEpoch),
+	return m.successorKey(),
 		m.authority.key + "/reserved-epochs/" + component(verified.reservation.NextHead.Epoch)
+}
+
+func (m *WriterMaintenance) successorKey() string {
+	return m.authority.key + "/successors/" + component(m.head.Epoch)
 }
 
 func (m *WriterMaintenance) putSuccessorReservation(ctx context.Context, verified verifiedSuccessor) error {

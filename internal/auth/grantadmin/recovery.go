@@ -20,3 +20,9 @@ type RecoveredTenant struct {
 	Snapshot   domain.AuthSnapshot
 	Last       Prepared
 }
+
+// RecoveryBinding maps a verified tenant fence to its next generation.
+type RecoveryBinding struct {
+	PreviousFence  domain.AuthFence `json:"previousFence"`
+	NextGeneration uint64           `json:"nextGeneration"`
+}

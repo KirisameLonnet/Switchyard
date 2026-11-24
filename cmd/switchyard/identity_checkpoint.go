@@ -80,12 +80,12 @@ func readRecoveryIdentity(ctx context.Context, config identityCheckpointConfig) 
 
 func readRecoveryIdentityState(ctx context.Context, config identityCheckpointConfig, withGrants bool) (domain.IdentitySnapshot, []grantadmin.RecoveredTenant, error) {
 	empty := domain.IdentitySnapshot{}
-	product, err := openIdentityReadPool(ctx, config.ProductDSN)
+	product, err := openRecoveryIdentityPool(ctx, config.ProductDSN)
 	if err != nil {
 		return empty, nil, err
 	}
 	defer product.Close()
-	kratos, err := openIdentityReadPool(ctx, config.KratosDSN)
+	kratos, err := openRecoveryIdentityPool(ctx, config.KratosDSN)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -106,7 +106,7 @@ func readRecoveryIdentityState(ctx context.Context, config identityCheckpointCon
 	return identity, grants, nil
 }
 
-func openIdentityReadPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+func openRecoveryIdentityPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, postgres.ErrIdentitySnapshot

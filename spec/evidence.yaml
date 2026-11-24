@@ -508,3 +508,18 @@ evidence:
       - icsm-83
     limitations:
       - 仍处维护，尚未推进授权或会话并签发后继
+  - id: icsm-766
+    title: 真实恢复 PostgreSQL 授权代次推进和中断恢复
+    kind: test
+    result: supports
+    context: verification/recovery-grant-ledger-2026-11-25.json
+    coverage: partial
+    configuration: 真实独立 etcd、两个 PostgreSQL 17.7 集群、Kratos 26.2.0 和 Linux nftables
+    scenario: 锁住真实事务后 SIGKILL，丢弃后继成功输出，验证原操作历史及拒绝混合与篡改
+    version: 工作区基于 4f22b7d
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+    limitations:
+      - 覆盖维护中的 PostgreSQL 运维阶段，后继和意图栅栏仍关闭

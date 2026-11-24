@@ -50,11 +50,9 @@ func readIdentitySnapshot(ctx context.Context, product, kratos *pgxpool.Pool, na
 		return empty, err
 	}
 	defer rollback(barrier)
-	var realm, administrator string
-	if err := barrier.QueryRow(ctx, `SELECT realm.namespace, boot.identity_id::text
-		FROM switchyard_identity.session_realm realm CROSS JOIN switchyard_identity.bootstrap boot
-		WHERE realm.singleton AND boot.sealed`).Scan(&realm, &administrator); err != nil || realm != namespace || administrator == "" {
-		return empty, identitySnapshotError("check sealed administrator and identity realm", err)
+	administrator, err := recoveryAdministrator(ctx, barrier, namespace)
+	if err != nil {
+		return empty, err
 	}
 	productState, err := scanIdentityDataset(ctx, product, identitySchema, "", readProduct)
 	if err != nil {
@@ -69,7 +67,17 @@ func readIdentitySnapshot(ctx context.Context, product, kratos *pgxpool.Pool, na
 	if err := barrier.QueryRow(ctx, "SELECT true").Scan(&alive); err != nil || !alive {
 		return empty, identitySnapshotError("confirm maintenance barrier", err)
 	}
-	return domain.IdentitySnapshot{PrincipalBinding: realm, Product: productState, Kratos: kratosState}, nil
+	return domain.IdentitySnapshot{PrincipalBinding: namespace, Product: productState, Kratos: kratosState}, nil
+}
+
+func recoveryAdministrator(ctx context.Context, tx pgx.Tx, namespace string) (string, error) {
+	var realm, administrator string
+	if err := tx.QueryRow(ctx, `SELECT realm.namespace, boot.identity_id::text
+		FROM switchyard_identity.session_realm realm CROSS JOIN switchyard_identity.bootstrap boot
+		WHERE realm.singleton AND boot.sealed`).Scan(&realm, &administrator); err != nil || realm != namespace || administrator == "" {
+		return "", identitySnapshotError("check sealed administrator and identity realm", err)
+	}
+	return administrator, nil
 }
 
 type identityRelation struct {
@@ -86,6 +94,11 @@ func scanIdentityDataset(ctx context.Context, pool *pgxpool.Pool, schema, admini
 		return empty, identitySnapshotError("begin read-only snapshot", err)
 	}
 	defer rollback(tx)
+	return inspectIdentityDataset(ctx, tx, schema, administrator, read, nil)
+}
+
+func inspectIdentityDataset(ctx context.Context, tx pgx.Tx, schema, administrator string, read func(pgx.Tx) error, previousGrants []byte) (domain.IdentityDataset, error) {
+	empty := domain.IdentityDataset{}
 	for _, sql := range []string{
 		"SET LOCAL TIME ZONE 'UTC'", "SET LOCAL DateStyle = 'ISO, YMD'", "SET LOCAL bytea_output = 'hex'",
 		"SET LOCAL extra_float_digits = 3", "SET LOCAL IntervalStyle = 'iso_8601'", "SET LOCAL row_security = off",
@@ -93,6 +106,11 @@ func scanIdentityDataset(ctx context.Context, pool *pgxpool.Pool, schema, admini
 	} {
 		if _, err := tx.Exec(ctx, sql); err != nil {
 			return empty, identitySnapshotError("set canonical connection options", err)
+		}
+	}
+	if previousGrants != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('switchyard.recovery_grants', $1, true)`, string(previousGrants)); err != nil {
+			return empty, identitySnapshotError("configure recovery grant projection", err)
 		}
 	}
 	out := domain.IdentityDataset{Schema: schema}
@@ -141,8 +159,11 @@ func scanIdentityDataset(ctx context.Context, pool *pgxpool.Pool, schema, admini
 			}
 			data := sha256.New()
 			copyOut := identityDigestWriter{digest: data, remaining: &remaining}
-			command, err := tx.Conn().PgConn().CopyTo(ctx, &copyOut,
-				`COPY (SELECT to_jsonb(t)::text FROM `+name+` AS t ORDER BY to_jsonb(t)::text COLLATE "C") TO STDOUT (ENCODING 'UTF8')`)
+			copyQuery := `COPY (SELECT to_jsonb(t)::text FROM ` + name + ` AS t ORDER BY to_jsonb(t)::text COLLATE "C") TO STDOUT (ENCODING 'UTF8')`
+			if previousGrants != nil && schema == identitySchema && relation.name == "authorization_tenants" {
+				copyQuery = `COPY (SELECT document FROM (` + projectOriginalGrants + `) AS snapshot ORDER BY document COLLATE "C") TO STDOUT (ENCODING 'UTF8')`
+			}
+			command, err := tx.Conn().PgConn().CopyTo(ctx, &copyOut, copyQuery)
 			if err != nil || command.RowsAffected() < 0 {
 				return empty, identitySnapshotError("copy identity relation "+name, err)
 			}
