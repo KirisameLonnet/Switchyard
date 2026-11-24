@@ -9643,7 +9643,7 @@ tasks:
       - icsm-710
   - id: icsm-720
     title: Survey mature/COTS alternatives before building 完成本地密码重置和无成功记录的凭据恢复
-    status: ready
+    status: done
     source:
       - icsm-718
     priority: high
@@ -9663,6 +9663,16 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-718
     originKey: reuse:task:icsm-718:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:52:28.772Z
+      until: 2026-11-25T09:53:44.307Z
+      epoch: 2
   - id: icsm-721
     title: 实现受租约约束的 Linux 节点阻断执行与持久回读
     status: ready
@@ -10396,3 +10406,87 @@ tasks:
       since: 2026-11-24T21:45:23.628Z
       until: 2026-11-25T09:50:56.450Z
       epoch: 2
+  - id: icsm-782
+    title: Research mature COTS for icsm-779
+    status: done
+    source:
+      - icsm-779
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-779, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-779
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-779
+    originKey: issue:icsm-7:icsm-779
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:54:31.074Z
+      until: 2026-11-25T09:54:31.074Z
+      epoch: 1
+  - id: icsm-783
+    title: Research mature COTS for icsm-780
+    status: done
+    source:
+      - icsm-780
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-780, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-780
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-780
+    originKey: issue:icsm-7:icsm-780
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:54:33.791Z
+      until: 2026-11-25T09:54:33.791Z
+      epoch: 1
+  - id: icsm-784
+    title: Research mature COTS for icsm-781
+    status: done
+    source:
+      - icsm-781
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-781, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-781
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-781
+    originKey: issue:icsm-7:icsm-781
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:54:36.660Z
+      until: 2026-11-25T09:54:36.660Z
+      epoch: 1

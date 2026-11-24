@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-720",
+  "workspace": "finicky-vampirebat, base fa4c717, survey in the commit containing this record",
+  "kind": "component-evaluation",
+  "options": [
+    {
+      "id": "icsm-779",
+      "outcome": "adapt",
+      "reason": "保留已部署的 Kratos 26.2.0、稳定身份和 PostgreSQL 配对。固定版本 Go SDK 有管理恢复码和原生设置接口，原生流程提供一次性和截止语义。产品补活动权威、授权作用域、持久核对和隔离，不自行实现密码哈希或使用默认邮件服务。",
+      "license": "Apache-2.0 OSS",
+      "support": "固定 OSS 发布和源码可复查，发行节奏及安全运营由项目负责。公开 Apache-2.0 版无正式安全 SLA。",
+      "sources": [
+        "https://github.com/ory/kratos/releases/tag/v26.2.0",
+        "https://github.com/ory/kratos/blob/v26.2.0/LICENSE",
+        "https://github.com/ory/kratos/security/policy",
+        "https://raw.githubusercontent.com/ory/kratos-client-go/v26.2.0/docs/IdentityAPI.md",
+        "https://raw.githubusercontent.com/ory/kratos/v26.2.0/selfservice/strategy/code/strategy_recovery.go",
+        "https://www.ory.com/docs/kratos/self-service/flows/account-recovery-password-reset"
+      ]
+    },
+    {
+      "id": "icsm-780",
+      "outcome": "reject",
+      "reason": "提供文件或 LDAP 后端、特定通知流程及独立会话管理。迁移会引入第二套主体和生产配置，需全量重做已有账户、跨副本、成对备份和原生证据。仅替换通知器不足以补上产品的独立恢复合同。",
+      "license": "Apache-2.0",
+      "sources": [
+        "https://github.com/authelia/authelia/blob/master/LICENSE",
+        "https://www.authelia.com/configuration/first-factor/introduction/",
+        "https://www.authelia.com/configuration/notifications/events/"
+      ]
+    },
+    {
+      "id": "icsm-781",
+      "outcome": "reject",
+      "reason": "原生管理重置接口成熟，但要求 JVM，且必须迁移身份和会话。项目约束排除该运行时和迁移成本。",
+      "license": "Apache-2.0",
+      "sources": [
+        "https://github.com/keycloak/keycloak/blob/main/LICENSE.txt",
+        "https://www.keycloak.org/server/supported-configurations",
+        "https://www.keycloak.org/docs-api/26.7.3/javadocs/org/keycloak/admin/client/resource/UserResource.html"
+      ]
+    }
+  ],
+  "local_checks": [
+    {
+      "command": "docker run --rm --pull=never --network none docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643 serve --help",
+      "exit": 0,
+      "output_excerpt": [
+        "Run the Ory Kratos server",
+        "kratos serve [flags]",
+        "Values are loaded in the order provided, meaning that the last config file overwrites values from the previous config file."
+      ]
+    }
+  ],
+  "limitations": "本文只完成选型和固定版本接口核对。实际无邮件恢复、过期、响应丢失、成功回调和重复原生调用均由 icsm-718 的真实隔离验收确认。"
+}

@@ -518,3 +518,42 @@ options:
       - icsm-752
     related:
       - icsm-750
+  - id: icsm-779
+    title: Ory Kratos 原生管理恢复码与原生密码设置
+    status: open
+    description: 复用已部署的 Kratos 26.2.0 管理恢复码、一次性原生凭据证明和密码设置流程。产品通过专用本机信任路径只处理固定身份与操作，不开放 bootstrap 接口或公共恢复代理。
+    kind: cots
+    catalog: https://github.com/ory/kratos-client-go/blob/v26.2.0/docs/IdentityAPI.md
+    expected: 保留现有稳定身份，离线恢复无需 SMTP，沿用原生 Argon2id、截止和单次使用约束。此结论待实际固定版本的流程验收。
+    cost: Apache-2.0 OSS，已有 Go SDK、容器及 PostgreSQL；需独立限权本地通道、持久凭据操作和响应未知对账。仍依赖 Kratos 原生恢复 API 和同一租户身份库。
+    evidence:
+      - icsm-785
+    related:
+      - icsm-718
+      - icsm-720
+  - id: icsm-780
+    title: Authelia 文件或 LDAP 密码重置
+    status: open
+    description: Authelia 的第一因素后端支持 LDAP 和文件，内建重置经通知器交付。迁移将引入新身份生命周期、会话和主数据映射，不能复用现有 Kratos 原生凭据及已配对备份。
+    kind: cots
+    catalog: https://www.authelia.com/configuration/first-factor/introduction/
+    expected: 作为整体身份替换备选，本项目保留已有原生身份边界。
+    cost: Apache-2.0，独立维护并有自托管文档。需要新增 LDAP 或身份文件、通知路径、稳定主体迁移和新回退证据，运维及锁定成本高。
+    evidence:
+      - icsm-785
+    related:
+      - icsm-718
+      - icsm-720
+  - id: icsm-781
+    title: Keycloak 管理重置凭据
+    status: open
+    description: Keycloak 有受保护的管理重置能力和会话管理，迁移需要重建 realm、主体绑定、客户端和恢复验证。它要求 JVM，与项目运行时约束冲突。
+    kind: cots
+    catalog: https://www.keycloak.org/server/supported-configurations
+    expected: 能管理密码生命周期，当前实施路径不采用。
+    cost: Apache-2.0 并由活跃项目维护；新增 JVM 和身份服务，在当前约束下排除。
+    evidence:
+      - icsm-785
+    related:
+      - icsm-718
+      - icsm-720

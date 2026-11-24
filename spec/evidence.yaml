@@ -614,3 +614,19 @@ evidence:
       - icsm-84
     limitations:
       - 单个受管首次阻断作用域，未覆盖通用协调每个持久步骤的磁盘故障
+  - id: icsm-785
+    title: Kratos、Authelia 与 Keycloak 的本地密码恢复复用评估
+    kind: review
+    result: supports
+    context: 采用 Kratos 原生管理恢复和设置接口；另外两项分别因身份迁移与 JVM 约束被排除。详见 verification/local-reset-cots-2026-11-25.json
+    coverage: applicable
+    configuration: 固定 Kratos OSS 26.2.0 和公开替代产品官方资料
+    version: fa4c717
+    strength: moderate
+    method: 固定版本 Go SDK、源码、发行及许可资料与隔离容器帮助核对
+    covers:
+      - icsm-779
+      - icsm-780
+      - icsm-781
+    limitations:
+      - 仅构件研究。原生无邮件流程与生产入口待 icsm-718 验收。
