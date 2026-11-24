@@ -9631,7 +9631,7 @@ tasks:
     originKey: issue:icsm-7:icsm-713
   - id: icsm-718
     title: 完成本地密码重置和无成功记录的凭据恢复
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 通过经验证的本机信任路径处理丢失凭据、流程过期及 Kratos 未留下成功记录的改密故障。建立对账、旧凭据与旧会话隔离、备份回退与成功重置的原生隔离验收，不开放 bootstrap 管理入口。
@@ -9641,7 +9641,7 @@ tasks:
     dependsOn:
       - icsm-706
       - icsm-710
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -9649,8 +9649,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T21:55:28.790Z
-      until: 2026-11-25T09:55:28.790Z
-      epoch: 1
+      until: 2026-11-25T10:34:25.277Z
+      epoch: 2
   - id: icsm-720
     title: Survey mature/COTS alternatives before building 完成本地密码重置和无成功记录的凭据恢复
     status: done
@@ -10541,4 +10541,27 @@ tasks:
       branch: finicky-vampirebat
       since: 2026-11-24T22:06:55.906Z
       until: 2026-11-25T10:17:39.454Z
+      epoch: 2
+  - id: icsm-790
+    title: 在成对恢复的后继代次替换过期或无成功记录的凭据操作
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-718
+    description: 只在当前独立后继及隔离后的身份库允许明确替换已退役的指定挂起改密或重置。原代次、错误操作与旧成对备份均失败关闭。实际正式入口执行过期限、无原生成功记录、较旧身份库恢复、已核对的新密码、旧密码和旧会话拒绝。
+    source:
+      - icsm-68
+      - icsm-89
+    dependsOn:
+      - icsm-788
+      - icsm-706
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T22:20:24.506Z
+      until: 2026-11-25T10:34:22.357Z
       epoch: 2

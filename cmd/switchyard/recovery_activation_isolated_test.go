@@ -57,7 +57,8 @@ func serveTestEtcdUser(t *testing.T, ctx context.Context, client *clientv3.Clien
 }
 
 func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig, old serveConfig,
-	authority, restored *clientv3.Client, browser *http.Client, providerTLS testProviderTLS, oldController *os.Process, topology []isolatedQuorum) {
+	authority, restored *clientv3.Client, browser *http.Client, providerTLS testProviderTLS, oldController *os.Process, topology []isolatedQuorum,
+	password *retiredPasswordTest) {
 	t.Helper()
 	native, socket, ca := startServeTestKratosVariant(t, ctx, dir, recovery.KratosDSN, providerTLS, nil)
 	key := make([]byte, 32)
@@ -175,6 +176,10 @@ func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, re
 	next.Recovery.ETCD = serveTestReadOnlyRecoveredAuthority(t, ctx, dir, authority, next.Recovery.ETCD, recovery.Recovery.HeadKey, issuedKey)
 	startServeTestReplica(t, ctx, dir, next, first)
 	startServeTestReplica(t, ctx, dir, next, second)
+	if password != nil {
+		serveTestReplaceRetiredPassword(t, ctx, dir, next, browser, native, ca, providerTLS, first, second, password)
+		return
+	}
 	serveTestRecoveredRequests(t, ctx, first, second, browser, native, ca)
 }
 

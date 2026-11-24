@@ -31,13 +31,14 @@ type resetAccountConfig struct {
 }
 
 func runResetAccount(args []string, stdin *os.File, out io.Writer) error {
-	usage := errors.New("usage: switchyard reset-account-password --config FILE --identity UUID --operation UUID")
+	usage := errors.New("usage: switchyard reset-account-password --config FILE --identity UUID --operation UUID [--replace-retired UUID]")
 	flags := flag.NewFlagSet("reset-account-password", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var configFile, identityArg, operationArg singleArgument
+	var configFile, identityArg, operationArg, retiredArg singleArgument
 	flags.Var(&configFile, "config", "")
 	flags.Var(&identityArg, "identity", "")
 	flags.Var(&operationArg, "operation", "")
+	flags.Var(&retiredArg, "replace-retired", "")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set || !identityArg.set || !operationArg.set {
 		return usage
 	}
@@ -48,6 +49,13 @@ func runResetAccount(args []string, stdin *os.File, out io.Writer) error {
 	operation, err := uuid.Parse(operationArg.value)
 	if err != nil || operation == uuid.Nil || operation.String() != operationArg.value {
 		return localreset.ErrInvalid
+	}
+	retired := uuid.Nil
+	if retiredArg.set {
+		retired, err = uuid.Parse(retiredArg.value)
+		if err != nil || retired == uuid.Nil || retired == operation || retired.String() != retiredArg.value {
+			return localreset.ErrInvalid
+		}
 	}
 
 	var config resetAccountConfig
@@ -75,17 +83,21 @@ func runResetAccount(args []string, stdin *os.File, out io.Writer) error {
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	store, closeStore, err := openFencedStore(ctx, config.Intent, config.Recovery)
+	intentTLS, err := etcdClientTLS(config.Intent)
+	if err != nil {
+		return errors.New("invalid password reset writer credential")
+	}
+	fence, closeAuthority, err := openPinnedWriter(ctx, config.Recovery, intentTLS.Certificates[0])
 	if err != nil {
 		return err
 	}
-	defer closeStore()
+	defer closeAuthority()
 	provider, err := oryauth.NewNativePasswordRecovery(config.RecoverySocket, config.KratosPublicURL,
-		config.BrowserOrigin, roots, store.IdentityProviderVerifier())
+		config.BrowserOrigin, roots, fence.IdentityProviderVerifier())
 	if err != nil {
 		return err
 	}
-	err = oryauth.CheckProductionPeer(ctx, config.KratosPublicURL, roots, store.IdentityProviderVerifier())
+	err = oryauth.CheckProductionPeer(ctx, config.KratosPublicURL, roots, fence.IdentityProviderVerifier())
 	if err != nil {
 		return errors.New("issued password reset provider identity is unavailable")
 	}
@@ -94,24 +106,26 @@ func runResetAccount(args []string, stdin *os.File, out io.Writer) error {
 		return errors.New("cannot configure local account database")
 	}
 	defer pool.Close()
-	if err := verifyProductIdentity(ctx, pool, config.PrincipalBinding, store); err != nil {
+	if err := verifyProductIdentity(ctx, pool, config.PrincipalBinding, fence); err != nil {
 		return err
 	}
 	state, err := postgres.NewBootstrapLedger(pool).ReadBootstrap(ctx)
 	if err != nil || !state.Sealed || state.IdentityID == "" || admininit.VerifySealedSocket(config.BootstrapSocket) != nil {
 		return errors.New("first administrator initialization or admin socket sealing is incomplete")
 	}
-	admission := identityAdmission{pool: pool, active: store.CheckIdentityWriter}
+	admission := identityAdmission{pool: pool, active: func(ctx context.Context) error {
+		return fence.CheckIdentityWriter(ctx, config.Intent.Root)
+	}}
 	release, err := admission.hold(ctx)
 	if err != nil {
 		return err
 	}
 	defer release()
-	accounts, err := postgres.NewLocalSessions(pool, config.PrincipalBinding, store.IdentityAuthority())
+	accounts, err := postgres.NewLocalSessions(pool, config.PrincipalBinding, fence.IdentityAuthority())
 	if err != nil {
 		return err
 	}
-	if err := localreset.Run(ctx, accounts, provider, operation, identity, key, password); err != nil {
+	if err := localreset.Run(ctx, accounts, provider, operation, identity, retired, key, password); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, operation)

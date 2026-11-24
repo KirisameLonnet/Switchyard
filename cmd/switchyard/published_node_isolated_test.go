@@ -32,6 +32,8 @@ type nativeRecoveryFixture struct {
 	oldIntent     []*os.Process
 	authority     []*os.Process
 	oldController *os.Process
+	passwordRelay *serveTestRelay
+	password      *retiredPasswordTest
 }
 
 func nativeServeMode(mode string) bool {
@@ -40,7 +42,7 @@ func nativeServeMode(mode string) bool {
 
 func successorServeMode(mode string) bool {
 	return mode == "serve-recovery-reserve" || mode == "serve-recovery-grants-mismatch" ||
-		mode == "serve-recovery-activate" || mode == "serve-recovery-quorum"
+		mode == "serve-recovery-activate" || mode == "serve-recovery-quorum" || mode == "serve-recovery-password"
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
@@ -219,6 +221,9 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 	publish(2)
 	writeServeTestFile(t, "/tmp/native-obsolete", []byte("ready\n"))
 	waitServeTest(t, ctx, nil, func() bool { _, err := os.Stat("/tmp/native-stale"); return err == nil })
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-recovery-password" {
+		recovery.password = serveTestPrepareRetiredPassword(t, ctx, dir, config, browser, recovery.passwordRelay)
+	}
 	seal := func(command string) {
 		t.Helper()
 		if data, err := exec.CommandContext(ctx, "/tmp/switchyard", command, "--config", oper).CombinedOutput(); err != nil {

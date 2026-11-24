@@ -38,6 +38,7 @@ const (
 type Request struct {
 	Operation uuid.UUID
 	Identity  uuid.UUID
+	Retired   uuid.UUID
 	Account   string
 	Proof     []byte
 }
@@ -66,8 +67,8 @@ type Provider interface {
 // Run closes the account before entering the provider and submits a settings
 // write only after taking the reserved-to-applying transition. On a repeat
 // call it reads the original flow or resumes revocation.
-func Run(ctx context.Context, ledger Ledger, provider Provider, operation, identity uuid.UUID, key, password []byte) error {
-	if operation == uuid.Nil || identity == uuid.Nil || len(key) != 32 || len(password) < 12 || len(password) > 72 ||
+func Run(ctx context.Context, ledger Ledger, provider Provider, operation, identity, retired uuid.UUID, key, password []byte) error {
+	if operation == uuid.Nil || identity == uuid.Nil || operation == retired || len(key) != 32 || len(password) < 12 || len(password) > 72 ||
 		!utf8.Valid(password) || bytes.IndexByte(password, 0) >= 0 {
 		return ErrInvalid
 	}
@@ -81,12 +82,17 @@ func Run(ctx context.Context, ledger Ledger, provider Provider, operation, ident
 	if err != nil {
 		return err
 	}
-	binding := append(append(make([]byte, 0, 32), operation[:]...), identity[:]...)
+	binding := append(append(make([]byte, 0, 48), operation[:]...), identity[:]...)
 	proof := hmac.New(sha256.New, key)
-	proof.Write([]byte("switchyard.local-reset.request.v1"))
+	if retired == uuid.Nil {
+		proof.Write([]byte("switchyard.local-reset.request.v1"))
+	} else {
+		proof.Write([]byte("switchyard.local-reset.replace.v1"))
+		binding = append(binding, retired[:]...)
+	}
 	proof.Write(binding)
 	proof.Write(password)
-	request := Request{Operation: operation, Identity: identity, Account: account, Proof: proof.Sum(nil)}
+	request := Request{Operation: operation, Identity: identity, Retired: retired, Account: account, Proof: proof.Sum(nil)}
 	defer clear(request.Proof)
 	record, err := ledger.ReservePasswordReset(ctx, request)
 	if err != nil || record.Phase == Complete {

@@ -124,6 +124,11 @@ exercise_published_node() {
   fi
   docker exec "$node" "$native_nft" -j list chain inet switchyard_test tenant_a | cmp - "$work/native-installed.json"
   docker exec --user 10000 "$ory" touch /tmp/native-stale
+  if [ "$mode" = serve-recovery-password ]; then
+    wait_identity_marker recovery-password-early
+    restore_identity_database identity_old
+    docker exec --user 10000 "$ory" touch /tmp/recovery-password-early-restored
+  fi
   wait_published_node_marker native-sealed
   docker exec "$node" /tmp/switchyard node-inspect --config "$node_config" > "$work/native-watermark.json"
   jq -e --slurpfile receipt "$work/native-receipt.json" '

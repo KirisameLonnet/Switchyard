@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/domain"
@@ -59,7 +60,7 @@ func serveTestTakeover(t *testing.T, ctx context.Context, dir, operator string, 
 	writeServeTestJSON(t, bundle+"/foreign.json", next)
 	writeServeTestFile(t, "/tmp/native-takeover-ready", []byte("ready\n"))
 	proofPath := "/tmp/native-takeover-proof.json"
-	waitServeTest(t, ctx, nil, func() bool {
+	waitServeTestWithin(t, ctx, nil, 24*time.Second, "native takeover proof from the disposable node", func() bool {
 		_, err := os.Stat(proofPath)
 		return err == nil
 	})

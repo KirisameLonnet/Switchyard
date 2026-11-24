@@ -52,8 +52,8 @@ func (s *LocalSessions) BeginPasswordChange(ctx context.Context, session oryauth
 		return ErrUnavailable
 	}
 	if _, err := tx.Exec(ctx, `UPDATE switchyard_identity.local_accounts
-		SET pending_password_flow = $2, pending_password_session = $3 WHERE identity_id = $1`,
-		session.IdentityID, flow, admission); err != nil {
+		SET pending_password_flow = $2, pending_password_session = $3, pending_password_scope = $4 WHERE identity_id = $1`,
+		session.IdentityID, flow, admission, s.scope); err != nil {
 		return ErrUnavailable
 	}
 	return commit(ctx, tx)
@@ -78,13 +78,14 @@ func (s *LocalSessions) FinishPasswordChange(ctx context.Context, session oryaut
 		SET credential_version = account.credential_version + CASE WHEN $5 AND account.pending_password_flow IS NOT NULL THEN 1 ELSE 0 END,
 		    completed_password_flow = CASE WHEN $5 THEN $4 ELSE account.completed_password_flow END,
 		    completed_password_session = CASE WHEN $5 THEN $3 ELSE account.completed_password_session END,
-		    pending_password_flow = NULL, pending_password_session = NULL
+		    pending_password_flow = NULL, pending_password_session = NULL, pending_password_scope = NULL
 		FROM switchyard_identity.session_realm realm
 		WHERE realm.namespace = $6 AND account.identity_id = $1 AND account.username = $2 AND NOT account.disabled
 		  AND account.pending_password_reset IS NULL AND (
-		  (account.pending_password_flow = $4 AND account.pending_password_session = $3)
+		  (account.pending_password_flow = $4 AND account.pending_password_session = $3 AND
+		    (account.pending_password_scope IS NULL OR account.pending_password_scope = $7))
 		  OR ($5 AND account.pending_password_flow IS NULL AND account.completed_password_flow = $4 AND account.completed_password_session = $3)
-		)`, session.IdentityID, session.Account, admission, flow, applied, s.namespace)
+		)`, session.IdentityID, session.Account, admission, flow, applied, s.namespace, s.scope)
 	if err != nil {
 		return ErrUnavailable
 	}

@@ -55,17 +55,28 @@ func (s *LocalSessions) Ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	if _, err := s.pool.Exec(ctx, `SELECT pending_password_flow, pending_password_session,
-		completed_password_flow, completed_password_session, pending_password_reset FROM switchyard_identity.local_accounts WHERE false`); err != nil {
+		completed_password_flow, completed_password_session, pending_password_reset, pending_password_scope
+		FROM switchyard_identity.local_accounts WHERE false`); err != nil {
 		return ErrUnavailable
 	}
-	if _, err := s.pool.Exec(ctx, `SELECT operation_id, phase, session_ciphertext FROM switchyard_identity.local_password_resets WHERE false`); err != nil {
+	if _, err := s.pool.Exec(ctx, `SELECT operation_id, phase, session_ciphertext, retired_operation_id, retired_authority_scope
+		FROM switchyard_identity.local_password_resets WHERE false`); err != nil {
 		return ErrUnavailable
 	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO switchyard_identity.session_realm (singleton, namespace)
 		VALUES (true, $1) ON CONFLICT DO NOTHING`, s.namespace); err != nil {
 		return ErrUnavailable
 	}
-	return s.checkRealm(ctx, s.pool)
+	if err := s.checkRealm(ctx, s.pool); err != nil {
+		return err
+	}
+	// Conservatively adopt unscoped pre-migration reservations as current.
+	// Only a later, independently restored authority can retire that scope.
+	if _, err := s.pool.Exec(ctx, `UPDATE switchyard_identity.local_accounts SET pending_password_scope = $1
+		WHERE pending_password_flow IS NOT NULL AND pending_password_reset IS NULL AND pending_password_scope IS NULL`, s.scope); err != nil {
+		return ErrUnavailable
+	}
+	return nil
 }
 
 type localSessionQuery interface {
@@ -231,7 +242,8 @@ func (s *LocalSessions) Disable(ctx context.Context, identity string) error {
 		  EXISTS (SELECT 1 FROM switchyard_identity.bootstrap WHERE sealed AND identity_id = $1)
 		  OR EXISTS (SELECT 1 FROM switchyard_identity.local_accounts WHERE identity_id = $1)
 		)
-		ON CONFLICT (identity_id) DO UPDATE SET disabled = true, pending_password_flow = NULL, pending_password_session = NULL, pending_password_reset = NULL,
+		ON CONFLICT (identity_id) DO UPDATE SET disabled = true, pending_password_flow = NULL, pending_password_session = NULL,
+		  pending_password_reset = NULL, pending_password_scope = NULL,
 		  credential_version = account.credential_version + CASE WHEN account.disabled THEN 0 ELSE 1 END
 		RETURNING disabled`, id, s.namespace).Scan(&changed)
 	if errors.Is(err, pgx.ErrNoRows) {

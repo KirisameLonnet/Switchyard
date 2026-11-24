@@ -4,12 +4,12 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 recovery_mode=0
 case "$mode" in
-  serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum) recovery_mode=1 ;;
+  serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
 esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
@@ -64,6 +64,8 @@ if [ "$mode" = serve-restore ] || [ "$recovery_mode" = 1 ]; then
 fi
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' >/dev/null 2>&1
 printf %s "$TEST_PASSWORD" > "$work/password"
+settings_lifespan=1h
+if [ "$mode" = serve-recovery-password ]; then settings_lifespan=4s; fi
 cat > "$work/identity.json" <<'SCHEMA'
 {"$id":"https://switchyard.invalid/identity.schema.json","$schema":"http://json-schema.org/draft-07/schema#","title":"Local test identity","type":"object","properties":{"traits":{"type":"object","properties":{"username":{"type":"string","minLength":3,"ory.sh/kratos":{"credentials":{"password":{"identifier":true}}}}},"required":["username"],"additionalProperties":false}}}
 SCHEMA
@@ -114,6 +116,7 @@ selfservice:
       ui_url: $browser_base/error
     settings:
       ui_url: $browser_base/settings
+      lifespan: $settings_lifespan
 log:
   level: error
   format: text
@@ -186,6 +189,7 @@ if [ "$serve_mode" = 1 ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/004_local_sessions.sql
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/005_password_changes.sql
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/006_password_resets.sql
+  docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/007_retired_password_operations.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-restore ] || [ "$recovery_mode" = 1 ]; then
@@ -291,7 +295,11 @@ docker exec --user 1000 "$pg" sh -c '
 # All requests run inside the shared loopback-only namespace.
 docker exec --user 1000 -e SWITCHYARD_ORY_ISOLATED=1 -e SWITCHYARD_ORY_MARKER="$marker" "$pg" /switchyard-ory-test -test.run '^TestIsolatedLocalAccount$' -test.v -test.timeout 60s
 fi
-# Verify the selected hasher was actually used without returning any hash or
-# password to the shell or logs. The test database contains one identity only.
-hashcheck=$(docker exec --user postgres "$pg" psql -U localtest -d localtest -Atq -c 'SELECT count(*) = 1 FROM identity_credentials WHERE config::text LIKE $tag$%$argon2id$%$tag$' 2>/dev/null)
-if [ "$hashcheck" != t ]; then echo 'isolated Argon2 verification failed' >&2; exit 1; fi
+# Verify the expected password credentials without returning any hash.
+expected_credentials=1
+if [ "$mode" = serve-recovery-password ]; then expected_credentials=2; fi
+hashcheck=$(docker exec --user postgres "$pg" psql -U localtest -d localtest -Atq -c 'SELECT count(*) FROM identity_credentials WHERE config::text LIKE $tag$%$argon2id$%$tag$' 2>/dev/null)
+if [ "$hashcheck" != "$expected_credentials" ]; then
+  echo 'isolated Argon2 verification failed' >&2
+  exit 1
+fi

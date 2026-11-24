@@ -223,10 +223,17 @@ func (s *Store) IdentityAuthority() domain.IdentityAuthority {
 }
 
 func (s *Store) IdentityProviderVerifier() func(tls.ConnectionState) error {
-	if s == nil || s.writer == nil || len(s.writer.head.KratosServerKeys) == 0 {
+	if s == nil {
 		return nil
 	}
-	return InitialIntentPeerVerifier(WriterHead{IntentServerKeys: s.writer.head.KratosServerKeys})
+	return s.writer.IdentityProviderVerifier()
+}
+
+func (f *WriterFence) IdentityProviderVerifier() func(tls.ConnectionState) error {
+	if f == nil || len(f.head.KratosServerKeys) == 0 {
+		return nil
+	}
+	return InitialIntentPeerVerifier(WriterHead{IntentServerKeys: f.head.KratosServerKeys})
 }
 
 func (s *Store) txn(ctx context.Context) clientv3.Txn {

@@ -96,9 +96,12 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	stale, _ := target("reserve-older", oldSnapshot)
 	current, restored := target("reserve-matching", snapshot)
 	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
-	activating := mode == "serve-recovery-activate" || mode == "serve-recovery-quorum"
+	activating := mode == "serve-recovery-activate" || mode == "serve-recovery-quorum" || fixture.password != nil
 	if activating {
 		serveTestUseRecoveredRuntime(t, ctx, dir, &current, restored)
+	}
+	if fixture.password != nil {
+		serveTestRejectEarlyPasswordBackup(t, ctx, dir, current, fixture.password)
 	}
 	obsolete := current.RestoredIntent
 	obsolete.CertFile, obsolete.KeyFile = config.ETCD.CertFile, config.ETCD.KeyFile
@@ -253,7 +256,7 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 			{name: "independent recovery", client: authority, endpoints: config.Recovery.ETCD.Endpoints, processes: fixture.authority},
 			{name: "restored intent", client: restored, endpoints: current.RestoredIntent.Endpoints, processes: restoredMembers},
 		}
-		serveTestActivateRecovery(t, ctx, dir, current, config, authority, restored, browser, nativeTLS, fixture.oldController, topology)
+		serveTestActivateRecovery(t, ctx, dir, current, config, authority, restored, browser, nativeTLS, fixture.oldController, topology, fixture.password)
 		return
 	}
 	serveTestIdentitySessionEpochs(t, ctx, dir, current, database, browser, nativeTLS)

@@ -274,7 +274,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			}
 		}
 		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client, recoverySigningSeed,
-			nativeRecoveryFixture{oldIntent: oldSource, authority: authorityMembers, oldController: firstReplica.Process})
+			nativeRecoveryFixture{oldIntent: oldSource, authority: authorityMembers, oldController: firstReplica.Process, passwordRelay: relay})
 		return
 	}
 	intentJSON := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"block"}}`
@@ -1281,9 +1281,14 @@ func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapsho
 
 func waitServeTest(t *testing.T, ctx context.Context, exited <-chan error, ready func() bool) {
 	t.Helper()
+	waitServeTestWithin(t, ctx, exited, 12*time.Second, "isolated service readiness", ready)
+}
+
+func waitServeTestWithin(t *testing.T, ctx context.Context, exited <-chan error, wait time.Duration, observation string, ready func() bool) {
+	t.Helper()
 	ticker := time.NewTicker(75 * time.Millisecond)
 	defer ticker.Stop()
-	deadline := time.NewTimer(12 * time.Second)
+	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	for {
 		if ready() {
@@ -1294,7 +1299,7 @@ func waitServeTest(t *testing.T, ctx context.Context, exited <-chan error, ready
 			t.Fatalf("isolated service exited: %v", err)
 		case <-ticker.C:
 		case <-deadline.C:
-			t.Fatal("isolated service did not start")
+			t.Fatalf("timed out waiting for %s", observation)
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
 		}

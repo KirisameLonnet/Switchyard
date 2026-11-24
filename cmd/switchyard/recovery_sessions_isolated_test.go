@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -33,20 +34,27 @@ type testProviderTLS struct {
 }
 
 func startServeTestKratosVariant(t *testing.T, ctx context.Context, dir, dsn string,
+	providerTLS testProviderTLS, configure func(string) string) (string, string, []byte) {
+	t.Helper()
+	return startServeTestKratosOnPort(t, ctx, dir, dsn, 18443, providerTLS, configure)
+}
+
+func startServeTestKratosOnPort(t *testing.T, ctx context.Context, dir, dsn string, port int,
 	providerTLS testProviderTLS, configure func(string) string) (native, socket string, ca []byte) {
 	t.Helper()
 	administration := filepath.Join(dir, "next-admin")
-	if err := os.Mkdir(administration, 0700); err != nil {
+	if err := os.MkdirAll(administration, 0700); err != nil {
 		t.Fatal(err)
 	}
-	native, socket = "127.0.0.1:18443", filepath.Join(administration, "admin.sock")
+	portText := strconv.Itoa(port)
+	native, socket = "127.0.0.1:"+portText, filepath.Join(administration, "admin.sock")
 	raw, err := os.ReadFile("/tmp/kratos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer clear(raw)
 	nativeConfig := strings.NewReplacer("dsn: "+isolatedBootstrapDSN, "dsn: "+dsn,
-		"  public:\n", "  public:\n    port: 18443\n", isolatedBootstrapSocket, socket,
+		"  public:\n", "  public:\n    port: "+portText+"\n", isolatedBootstrapSocket, socket,
 		"/tmp/cert.pem", providerTLS.Certificate, "/tmp/key.pem", providerTLS.Key).Replace(string(raw))
 	if !strings.Contains(nativeConfig, "dsn: "+dsn) {
 		t.Fatal("the native provider fixture did not select restored PostgreSQL")

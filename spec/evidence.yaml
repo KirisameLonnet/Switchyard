@@ -658,3 +658,17 @@ evidence:
       - icsm-638
     limitations:
       - 无原生成功记录的已过期操作和备份替代由后续联合验收覆盖
+  - id: icsm-791
+    title: 过期改密及未完成重置的实际成对后继恢复
+    kind: test
+    result: supports
+    context: verification/local-retired-credential-recovery-2026-11-25.json
+    coverage: applicable
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-446
+      - icsm-638
+    limitations:
+      - 通过独立签发的后继代次替换已退役挂起操作

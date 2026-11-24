@@ -130,12 +130,14 @@ func serveTestNativeReset(t *testing.T, ctx context.Context, dir string, pem []b
 
 func serveTestRecoveryProvider(t *testing.T, ctx context.Context, dir string) (string, string) {
 	t.Helper()
-	configure := func(config string) string {
-		config = strings.NewReplacer("    code:\n      enabled: false", "    code:\n      enabled: true",
-			"    recovery:\n      enabled: false", "    recovery:\n      enabled: true\n      use: code").Replace(config)
-		return config + "\nfeature_flags:\n  use_continue_with_transitions: true\n"
-	}
 	tlsFiles := testProviderTLS{CA: "/tmp/cert.pem", Certificate: "/tmp/cert.pem", Key: "/tmp/key.pem"}
-	native, socket, _ := startServeTestKratosVariant(t, ctx, dir, isolatedBootstrapDSN, tlsFiles, configure)
+	native, socket, _ := startServeTestKratosVariant(t, ctx, dir, isolatedBootstrapDSN, tlsFiles, configureTestRecoveryProvider)
 	return native, socket
+}
+
+func configureTestRecoveryProvider(config string) string {
+	config = strings.NewReplacer("    code:\n      enabled: false", "    code:\n      enabled: true",
+		"    recovery:\n      enabled: false", "    recovery:\n      enabled: true\n      use: code",
+		"      lifespan: 4s", "      lifespan: 10m").Replace(config)
+	return config + "\nfeature_flags:\n  use_continue_with_transitions: true\n"
 }
