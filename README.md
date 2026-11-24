@@ -24,6 +24,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 应用 [授权迁移](internal/adapters/postgres/migrations/003_authorization.sql) 后，受保护的运维命令 `switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE` 可发布租户的精确授权快照。变更包含 `operationId`、`tenantId`、`expectedRevision`、`commitGrants` 和 `readGrants`。初始修订前置值为 `0`。主体、资源和操作逐项授权，空列表可撤销相应权限。发布中断后使用同一操作 ID 和同一内容重试。[授权发布验证](verification/authorization-publication-2026-11-25.json)
 
+四个正式 gRPC 监听共享专用客户端 CA，通过 `grpc.clientCaPem` 配置。运维人员可用 `mtls:v1:` 加客户端叶证书 DER 的小写 SHA-256 作为授权主体，按租户、资源和操作授予机器客户端所需权限。证书更换时为新摘要发布授权，并撤销旧摘要。浏览器使用独立的 HTTPS 会话入口。[正式 gRPC 联测](verification/serve-grpc-2026-11-25.json)
+
 ## 本地意图分析
 
 使用现有意图 JSON 文件运行离线分析，明确指定文件所属租户和快照版本：
@@ -137,7 +139,7 @@ git diff
 
 `make check` 验证 Go 格式、静态检查与单元测试、登录界面的单元测试、类型检查和构建、API 生成物一致性，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
 
-`make api-generate` 从[接入角色](api/switchyard/v1/inventory.proto)、[当前意图](api/switchyard/v1/current_intent.proto)、[意图提交](api/switchyard/v1/release.proto)和[工作记录查询](api/switchyard/v1/work.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。正式 `serve` 已通过真实 Kratos、PostgreSQL 和 etcd 验证同源 HTTP 当前意图读取和提交。工作记录、节点安装和完整 OpenAPI 安全方案仍在实现中。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
+`make api-generate` 从[接入角色](api/switchyard/v1/inventory.proto)、[当前意图](api/switchyard/v1/current_intent.proto)、[意图提交](api/switchyard/v1/release.proto)、[预览](api/switchyard/v1/preview.proto)和[工作记录查询](api/switchyard/v1/work.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。正式 `serve` 已通过真实依赖验证同源 HTTP 和 mTLS gRPC，提交工作记录当前报告意图提交版本。节点安装、执行状态和完整 OpenAPI 安全方案仍在实现中。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
 
 受限 gRPC 提交入口在业务处理前拒绝重复或不合法的 wire 字段；grpc-go 当前将这类解码错误返回为 `Internal`，并不会调用提交服务。
 

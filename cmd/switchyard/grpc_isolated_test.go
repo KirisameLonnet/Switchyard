@@ -1,0 +1,176 @@
+//go:build switchyard_isolated_test
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+
+	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/auth/commitpolicy"
+	"switchyard/internal/auth/grantadmin"
+	"switchyard/internal/auth/policy"
+	"switchyard/internal/controller"
+)
+
+type serveTestMachineCertificates struct {
+	caPEM      string
+	authorized tls.Certificate
+	unassigned tls.Certificate
+	expired    tls.Certificate
+}
+
+func newServeTestMachineCertificates(t *testing.T) serveTestMachineCertificates {
+	t.Helper()
+	now := time.Now().UTC()
+	caPublic, caKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := &x509.Certificate{SerialNumber: big.NewInt(1),
+		Subject:   pkix.Name{CommonName: "isolated control API client CA"},
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), IsCA: true,
+		BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, caPublic, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issue := func(serial int64, expiry time.Time) tls.Certificate {
+		t.Helper()
+		public, private, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		leaf := &x509.Certificate{SerialNumber: big.NewInt(serial),
+			Subject: pkix.Name{CommonName: "isolated client"}, NotBefore: now.Add(-30 * time.Minute), NotAfter: expiry,
+			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, leaf, ca, public, caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: private}
+	}
+	return serveTestMachineCertificates{
+		caPEM:      string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})),
+		authorized: issue(2, now.Add(time.Minute)), unassigned: issue(3, now.Add(time.Minute)), expired: issue(4, now.Add(-time.Minute)),
+	}
+}
+
+func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, listeners serveGRPC, serverPEM []byte, machines serveTestMachineCertificates) {
+	t.Helper()
+	const tenant, resource = "tenant-grpc", "policy"
+	const intent = `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-grpc","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}`
+	actor := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
+	change := grantadmin.Change{TenantID: tenant, OperationID: "machine-grant-1", Commit: []commitpolicy.Grant{
+		{Actor: actor, Resource: resource, Operation: commitpolicy.OperationCommitIntent},
+	}, Read: []policy.Grant{
+		{Actor: actor, Resource: resource, Operation: controller.IntentReadOperation},
+		{Actor: actor, Resource: resource, Operation: controller.WorkReadOperation},
+	}}
+	runServeTestAuthorize(t, ctx, dir, operator, change, 1)
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(serverPEM) {
+		t.Fatal("could not configure product server roots")
+	}
+	connect := func(address string, certificate *tls.Certificate) *grpc.ClientConn {
+		t.Helper()
+		cfg := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}
+		if certificate != nil {
+			// Send even the expired and foreign test credentials, so the
+			// actual product listener must reject them during TLS.
+			cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return certificate, nil }
+		}
+		client, err := grpc.NewClient("passthrough:///"+address, grpc.WithTransportCredentials(credentials.NewTLS(cfg)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = client.Close() })
+		return client
+	}
+	releaseConn := connect(listeners.Release, &machines.authorized)
+	release := v1.NewReleaseServiceClient(releaseConn)
+	request := &v1.SubmitIntentRequest{
+		TenantId: tenant, ResourceId: resource, RequestId: "machine-request", IdempotencyKey: "machine-key",
+		Precondition: &v1.SubmitIntentRequest_CreateIfAbsent{CreateIfAbsent: true}, IntentJson: []byte(intent),
+	}
+	encoded, err := proto.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate := protowire.AppendString(protowire.AppendTag(encoded, 1, protowire.BytesType), tenant)
+	if _, err := release.SubmitIntent(ctx, request, grpc.ForceCodec(testWire{request: duplicate})); status.Code(err) != codes.Internal {
+		t.Fatalf("duplicate wire field returned %v", err)
+	}
+	committed, err := release.SubmitIntent(ctx, request)
+	if err != nil || committed.GetRevision() != 1 || committed.GetWorkId() == "" {
+		t.Fatalf("authorized gRPC release failed: %v", err)
+	}
+	current := v1.NewCurrentIntentServiceClient(connect(listeners.CurrentIntent, &machines.authorized))
+	read := &v1.GetCurrentIntentRequest{TenantId: tenant, ResourceId: resource}
+	if out, err := current.GetCurrentIntent(ctx, read); err != nil || out.GetRevision() != 1 || !bytes.Equal(out.GetIntentJson(), []byte(intent)) {
+		t.Fatalf("authorized gRPC read failed: %v", err)
+	}
+	work := v1.NewWorkServiceClient(connect(listeners.Work, &machines.authorized))
+	if out, err := work.GetCommitWork(ctx, &v1.GetCommitWorkRequest{TenantId: tenant, ResourceId: resource, WorkId: committed.GetWorkId()}); err != nil || out.GetRevision() != 1 || out.GetWorkId() != committed.GetWorkId() {
+		t.Fatalf("authorized gRPC work lookup failed: %v", err)
+	}
+	preview := v1.NewPreviewServiceClient(connect(listeners.Preview, &machines.authorized))
+	if out, err := preview.PreviewIntent(ctx, &v1.PreviewIntentRequest{TenantId: tenant, ResourceId: resource, ExpectedRevision: 1, Candidate: []byte(intent)}); err != nil || out.GetBaselineRevision() != 1 || out.GetBaselineDigest() != out.GetCandidateDigest() {
+		t.Fatalf("authorized gRPC preview failed: %v", err)
+	}
+	t.Log("the four shipped gRPC listeners honored exact grants and round-tripped real intent, preview and commit work")
+
+	foreign := newServeTestMachineCertificates(t)
+	for _, test := range []struct {
+		name        string
+		certificate *tls.Certificate
+		want        codes.Code
+	}{
+		{"no certificate", nil, codes.Unavailable},
+		{"expired trusted certificate", &machines.expired, codes.Unavailable},
+		{"wrong issuer", &foreign.authorized, codes.Unavailable},
+		{"trusted certificate without grant", &machines.unassigned, codes.PermissionDenied},
+	} {
+		client := v1.NewCurrentIntentServiceClient(connect(listeners.CurrentIntent, test.certificate))
+		if out, err := client.GetCurrentIntent(ctx, read); out != nil || status.Code(err) != test.want {
+			t.Errorf("%s returned %v", test.name, err)
+		}
+	}
+	if out, err := current.GetCurrentIntent(ctx, &v1.GetCurrentIntentRequest{TenantId: "tenant-b", ResourceId: resource}); out != nil || status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("cross-tenant certificate request returned %v", err)
+	}
+	change.OperationID, change.ExpectedRevision = "machine-grant-2", 1
+	change.Commit, change.Read = []commitpolicy.Grant{}, []policy.Grant{}
+	runServeTestAuthorize(t, ctx, dir, operator, change, 2)
+	if out, err := current.GetCurrentIntent(ctx, read); out != nil || status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("revocation on an established gRPC channel returned %v", err)
+	}
+	if out, err := release.SubmitIntent(ctx, request); out != nil || status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("idempotent gRPC release after revocation returned %v", err)
+	}
+	t.Log("missing, expired and wrong-CA certificates were rejected, and grant revocation closed established channels and replay")
+}
+
+type testWire struct{ request []byte }
+
+func (testWire) Name() string                       { return "proto" }
+func (w testWire) Marshal(any) ([]byte, error)      { return w.request, nil }
+func (testWire) Unmarshal(data []byte, v any) error { return proto.Unmarshal(data, v.(proto.Message)) }

@@ -153,11 +153,23 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	relay := startServeTestRelay(t)
+	machines := newServeTestMachineCertificates(t)
 	config := serveConfig{
 		BrowserOrigin: serveTestOrigin, TLSCertFile: "/tmp/cert.pem", TLSKeyFile: "/tmp/key.pem", BootstrapSocket: isolatedBootstrapSocket,
 		ETCD: intentCfg, Recovery: recovery,
 		Ory:      serveOry{Whoami: "https://" + relay.listener.Addr().String(), CookieName: "ory_kratos_session", PrincipalBinding: principalNamespace, CAPEM: string(pem)},
 		Postgres: servePG{DSN: isolatedBootstrapDSN, Key: base64.StdEncoding.EncodeToString(rateKey[:])},
+	}
+	config.GRPC = serveGRPC{
+		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
+		ClientCAPEM: machines.caPEM,
+	}
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-grpc" {
+		config.GRPC.CurrentIntent, config.GRPC.Release = "127.0.0.1:8553", "127.0.0.1:8554"
+		config.GRPC.Work, config.GRPC.Preview = "127.0.0.1:8555", "127.0.0.1:8556"
+		startServeTestReplica(t, ctx, dir, config, "127.0.0.1:8443")
+		serveTestGRPC(t, ctx, dir, operator, config.GRPC, pem, machines)
+		return
 	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
@@ -554,7 +566,6 @@ func serveTestRestoredAuthority(t *testing.T, ctx context.Context, dir string, c
 	defer stop()
 	config.ETCD = restoredConfig
 	config.HTTPListen = "127.0.0.1:0"
-	config.GRPC = serveGRPC{"127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"}
 	cfg := filepath.Join(dir, "restore-serve.json")
 	writeServeTestJSON(t, cfg, config)
 	output, err := exec.CommandContext(restart, "/tmp/switchyard", "serve", "--config", cfg).CombinedOutput()
@@ -926,7 +937,6 @@ func serveTestClient(t *testing.T, address string, pem []byte, jar *cookiejar.Ja
 func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config serveConfig, address string) *os.Process {
 	t.Helper()
 	config.HTTPListen = address
-	config.GRPC = serveGRPC{"127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"}
 	file := filepath.Join(dir, "serve-"+strings.ReplaceAll(address, ":", "-")+".json")
 	writeServeTestJSON(t, file, config)
 	cmd := exec.CommandContext(ctx, "/tmp/switchyard", "serve", "--config", file)

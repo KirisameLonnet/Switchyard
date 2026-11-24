@@ -24,13 +24,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 
 	"switchyard/internal/adapters/postgres"
 	"switchyard/internal/auth/admininit"
 	"switchyard/internal/auth/authorizer"
+	"switchyard/internal/auth/clientmtls"
 	"switchyard/internal/auth/oryauth"
 	"switchyard/internal/controller"
 	"switchyard/internal/service/currentintent"
+	"switchyard/internal/service/inventory"
 	"switchyard/internal/service/preview"
 	"switchyard/internal/service/release"
 	"switchyard/internal/service/work"
@@ -58,6 +61,7 @@ type serveGRPC struct {
 	Release       string `json:"release"`
 	Work          string `json:"work"`
 	Preview       string `json:"preview"`
+	ClientCAPEM   string `json:"clientCaPem"`
 }
 
 type serveETCD struct {
@@ -109,6 +113,10 @@ func runServe(args []string) error {
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM([]byte(c.Ory.CAPEM)) {
 		return errors.New("invalid Ory CA")
+	}
+	clientRoots := x509.NewCertPool()
+	if !clientRoots.AppendCertsFromPEM([]byte(c.GRPC.ClientCAPEM)) {
+		return errors.New("invalid gRPC client CA")
 	}
 	bootCtx, bootCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer bootCancel()
@@ -167,19 +175,20 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("preview controller: %w", err)
 	}
-	releaseService, err := release.New(auth, commitService)
+	controlAuth := controlAuthenticator{browser: auth, grpc: clientmtls.Authenticator{}}
+	releaseService, err := release.New(controlAuth, commitService)
 	if err != nil {
 		return fmt.Errorf("release service: %w", err)
 	}
-	currentIntentService, err := currentintent.New(auth, ciService)
+	currentIntentService, err := currentintent.New(controlAuth, ciService)
 	if err != nil {
 		return fmt.Errorf("current intent service: %w", err)
 	}
-	workService, err := work.New(auth, workQueryService)
+	workService, err := work.New(controlAuth, workQueryService)
 	if err != nil {
 		return fmt.Errorf("work service: %w", err)
 	}
-	previewService, err := preview.New(auth, previewController)
+	previewService, err := preview.New(controlAuth, previewController)
 	if err != nil {
 		return fmt.Errorf("preview service: %w", err)
 	}
@@ -218,7 +227,10 @@ func runServe(args []string) error {
 	}
 	httpServer.Handle("/v1/intent:preview", previewHandler)
 
-	serverCreds := credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS}})
+	serverCreds := credentials.NewTLS(&tls.Config{
+		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS},
+		ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clientRoots,
+	})
 	releaseGRPC, err := release.NewGRPCServer(releaseService, serverCreds)
 	if err != nil {
 		return fmt.Errorf("release gRPC server: %w", err)
@@ -264,6 +276,18 @@ func runServe(args []string) error {
 	return err
 }
 
+type controlAuthenticator struct {
+	browser *oryauth.Authenticator
+	grpc    clientmtls.Authenticator
+}
+
+func (a controlAuthenticator) Authenticate(ctx context.Context) (inventory.Principal, error) {
+	if _, ok := peer.FromContext(ctx); ok {
+		return a.grpc.Authenticate(ctx)
+	}
+	return a.browser.Authenticate(ctx)
+}
+
 type grpcServer interface {
 	Serve(net.Listener) error
 	Stop()
@@ -302,7 +326,7 @@ func readServeConfig(path string) (serveConfig, error) {
 	if dec.Decode(new(any)) != io.EOF {
 		return serveConfig{}, errors.New("trailing data in serve configuration")
 	}
-	if strings.TrimSpace(c.HTTPListen) == "" || c.BrowserOrigin == "" || c.GRPC.CurrentIntent == "" || c.GRPC.Release == "" || c.GRPC.Work == "" || c.GRPC.Preview == "" ||
+	if strings.TrimSpace(c.HTTPListen) == "" || c.BrowserOrigin == "" || c.GRPC.CurrentIntent == "" || c.GRPC.Release == "" || c.GRPC.Work == "" || c.GRPC.Preview == "" || c.GRPC.ClientCAPEM == "" ||
 		c.TLSCertFile == "" || c.TLSKeyFile == "" || c.BootstrapSocket == "" ||
 		c.ETCD.Root == "" || len(c.ETCD.Endpoints) == 0 || c.ETCD.CAPEM == "" ||
 		c.Ory.Whoami == "" || c.Ory.CookieName == "" || c.Ory.PrincipalBinding == "" || c.Ory.CAPEM == "" ||

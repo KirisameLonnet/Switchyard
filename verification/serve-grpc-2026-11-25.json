@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-701",
+  "workspace": "finicky-vampirebat, base 2bd4e4c, gRPC credentials and isolated harness in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "grpcGo": "1.85.0",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "isolation": "Disposable containers sharing only a private loopback namespace, actual switchyard serve and authorize commands, real independent etcd endpoints"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-grpc",
+      "exit": 0,
+      "transcript_sha256": "7edd7b768d574e5cf976c3bb1fbe5650def8b0b274b376d012fcfa15b1d0df0c",
+      "output_excerpt": [
+        "the four shipped gRPC listeners honored exact grants and round-tripped real intent, preview and commit work",
+        "missing, expired and wrong-CA certificates were rejected, and grant revocation closed established channels and replay",
+        "--- PASS: TestIsolatedServeBrowser (3.27s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve",
+      "exit": 0,
+      "transcript_sha256": "23cd78b9b9d6a95ca10a0d99a04034049d5c72af8faeb12d97d8509fb1dd6031",
+      "output_excerpt": [
+        "real Ory login on one origin succeeded across both serve replicas",
+        "--- PASS: TestIsolatedServeBrowser (10.68s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "output_excerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "使用专用 CA 的测试叶证书，真实提交意图并用生成客户端读取精确意图字节、计算预览、查询已提交工作。工作记录只证明意图提交。",
+    "实际监听器拒绝缺少证书、过期证书、错误签发者、无授权主体和跨租户请求。持有有效证书的客户端提交重复 wire 字段被拒绝，正常提交版本为 1。",
+    "经正式运维命令撤销授权后，原有 mTLS 连接上的新读请求和幂等重放均被拒绝。"
+  ],
+  "limitations": [
+    "仅覆盖控制面机器客户端。节点注册、运行中证书有效期跨界、节点安装状态及独立权威完整恢复另行验证。"
+  ]
+}

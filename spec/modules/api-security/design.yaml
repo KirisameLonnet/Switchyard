@@ -27,6 +27,8 @@ designDescriptions:
         description: |
           控制 API 以 Protobuf 为契约，生成 HTTP/OpenAPI 和类型化客户端。公共命名空间 switchyard.v1；外部资源 ID 与 ICSM 的开发对象 ID 完全分离。Go/Kratos 提供 HTTP、gRPC、生命周期、认证中间件及可观测接口。浏览器不直接访问 etcd 或节点 root API。
 
+          正式控制面 gRPC 通过专用客户端 CA 验证 mTLS。请求身份绑定到叶证书 DER 的 SHA-256，并在每次调用复核证书链的有效期。读、提交和工作查询仍分别使用同一个精确租户授权栅栏，现有 TLS 连接不延长授权有效期。浏览器入口使用 Kratos 会话，节点注册与节点权限另行管理。更新机器证书时，新证书通过单独的授权发布获得所需权限。
+
           最小服务合同：InventoryService 查询节点、接口、接入点、角色和能力快照；PolicyService 管理对象库、候选策略和绑定；CompileService 接受固定快照引用并返回计划、差异和诊断；ReleaseService 以 expectedRevision 提交发布、安装指定目标及生成回滚版本；OperationService 查询逐节点结果；ExplainService 解释流量；AgentService 注册节点、传递快照、计划和回执。
 
           所有修改请求携带 requestId/idempotencyKey 与 expectedRevision（创建使用明确不存在前提）；重试相同 key 和请求摘要返回同结果，不同摘要冲突。读取列表有稳定分页和租户过滤。事件订阅带 cursor；cursor 压缩或过期返回 resync-required，客户端必须重取快照。
