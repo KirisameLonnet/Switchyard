@@ -9641,6 +9641,16 @@ tasks:
     dependsOn:
       - icsm-706
       - icsm-710
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:55:28.790Z
+      until: 2026-11-25T09:55:28.790Z
+      epoch: 1
   - id: icsm-720
     title: Survey mature/COTS alternatives before building 完成本地密码重置和无成功记录的凭据恢复
     status: done
@@ -10490,3 +10500,23 @@ tasks:
       since: 2026-11-24T21:54:36.660Z
       until: 2026-11-25T09:54:36.660Z
       epoch: 1
+  - id: icsm-786
+    title: 验证受限本机通道的 Kratos 原生重置操作
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-718
+    description: 实现与 bootstrap 分离的本地原生适配，使用固定版本 Kratos 管理恢复码、原生设置和原生会话撤销。真实隔离验证无邮件新密码、过期及旧会话拒绝；产品耐久操作、正式入口和备份边界由下一依赖闭环。
+    source:
+      - icsm-68
+      - icsm-89
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:56:27.718Z
+      until: 2026-11-25T10:06:10.072Z
+      epoch: 2

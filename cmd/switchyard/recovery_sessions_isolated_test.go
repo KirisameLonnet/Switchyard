@@ -32,8 +32,8 @@ type testProviderTLS struct {
 	CA, Certificate, Key string
 }
 
-func startServeTestRestoredKratos(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig,
-	providerTLS testProviderTLS) (native, socket string, ca []byte) {
+func startServeTestKratosVariant(t *testing.T, ctx context.Context, dir, dsn string,
+	providerTLS testProviderTLS, configure func(string) string) (native, socket string, ca []byte) {
 	t.Helper()
 	administration := filepath.Join(dir, "next-admin")
 	if err := os.Mkdir(administration, 0700); err != nil {
@@ -45,11 +45,14 @@ func startServeTestRestoredKratos(t *testing.T, ctx context.Context, dir string,
 		t.Fatal(err)
 	}
 	defer clear(raw)
-	nativeConfig := strings.NewReplacer("dsn: "+isolatedBootstrapDSN, "dsn: "+recovery.KratosDSN,
+	nativeConfig := strings.NewReplacer("dsn: "+isolatedBootstrapDSN, "dsn: "+dsn,
 		"  public:\n", "  public:\n    port: 18443\n", isolatedBootstrapSocket, socket,
 		"/tmp/cert.pem", providerTLS.Certificate, "/tmp/key.pem", providerTLS.Key).Replace(string(raw))
-	if !strings.Contains(nativeConfig, "dsn: "+recovery.KratosDSN) {
+	if !strings.Contains(nativeConfig, "dsn: "+dsn) {
 		t.Fatal("the native provider fixture did not select restored PostgreSQL")
+	}
+	if configure != nil {
+		nativeConfig = configure(nativeConfig)
 	}
 	file := filepath.Join(dir, "next-kratos.yaml")
 	writeServeTestFile(t, file, []byte(nativeConfig))
@@ -81,7 +84,7 @@ func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir strin
 	t.Helper()
 	// Exercise the real restored provider and ledger while the product
 	// activation gate is still closed. The cloned realm is disposable.
-	native, _, pem := startServeTestRestoredKratos(t, ctx, dir, recovery, providerTLS)
+	native, _, pem := startServeTestKratosVariant(t, ctx, dir, recovery.KratosDSN, providerTLS, nil)
 	originalPEM, err := os.ReadFile("/tmp/cert.pem")
 	if err != nil {
 		t.Fatal(err)

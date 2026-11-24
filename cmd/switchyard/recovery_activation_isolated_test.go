@@ -59,7 +59,7 @@ func serveTestEtcdUser(t *testing.T, ctx context.Context, client *clientv3.Clien
 func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig, old serveConfig,
 	authority, restored *clientv3.Client, browser *http.Client, providerTLS testProviderTLS, oldController *os.Process, topology []isolatedQuorum) {
 	t.Helper()
-	native, socket, ca := startServeTestRestoredKratos(t, ctx, dir, recovery, providerTLS)
+	native, socket, ca := startServeTestKratosVariant(t, ctx, dir, recovery.KratosDSN, providerTLS, nil)
 	key := make([]byte, 32)
 	rand.Read(key)
 	keyPath := filepath.Join(dir, "restored-bootstrap.key")

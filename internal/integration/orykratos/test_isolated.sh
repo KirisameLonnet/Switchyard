@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 recovery_mode=0

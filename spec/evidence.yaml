@@ -630,3 +630,17 @@ evidence:
       - icsm-781
     limitations:
       - 仅构件研究。原生无邮件流程与生产入口待 icsm-718 验收。
+  - id: icsm-787
+    title: Kratos 无邮件原生重置与正式会话撤销验证
+    kind: test
+    result: supports
+    context: verification/local-native-reset-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-446
+      - icsm-638
+    limitations:
+      - 覆盖原生适配和正式登录验证，持久入口和故障恢复继续由 icsm-718 验收

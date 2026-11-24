@@ -249,6 +249,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == "serve-recovery-reserve" {
 		serveTestProviderBinding(t, ctx, dir, config, relay, client, readPath)
 	}
+	if mode == "serve-reset-native" {
+		serveTestNativeReset(t, ctx, dir, pem, identityID, password, client)
+		return
+	}
 	if mode == "serve-identity-maintenance" {
 		serveTestIdentityMaintenance(t, ctx, dir, config, pem, password, identityID, client)
 		return

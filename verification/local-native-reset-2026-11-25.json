@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-786",
+  "workspace": "finicky-vampirebat, base 3e6be8a, native reset adapter and harness in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "isolation": "Disposable container networking without external access, pinned Kratos and PostgreSQL images, two official serve processes and a dedicated private native recovery endpoint"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-reset-native",
+      "exit": 0,
+      "transcript_sha256": "1d70fff12e60557bec04abecda9293e18f21ffcf96f490a741317be8dd190bb2",
+      "output_excerpt": [
+        "the real native recovery code worked with no email, rejected wrong, expired and repeated codes, changed the password and invalidated old sessions",
+        "--- PASS: TestIsolatedServeBrowser (3.31s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go vet -tags switchyard_isolated_test ./cmd/switchyard ./internal/auth/oryauth",
+      "exit": 0,
+      "output_excerpt": []
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "2a898ea2d4b12b6b4afcd2021c4e8c681913b11d514b99202aa517f3db8ddd45",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "以独立 Unix 管理 socket 核对真实稳定身份，拒绝未知身份及不正确、过期和重放的恢复码。使代码生效后单独核对原生设置成功，拒绝跨身份核对，重复执行原生撤销保持成功。",
+    "实际 serve 不公开恢复浏览器路由，bootstrap socket 保持封闭。直接原生会话核验拒绝旧登录，正式控制面拒绝旧会话与旧密码并接受新密码。"
+  ],
+  "limitations": ["原生适配直接由隔离测试调用。持久操作、进程故障、正式运维入口和备份回退属于 icsm-718 的后续依赖。"]
+}
