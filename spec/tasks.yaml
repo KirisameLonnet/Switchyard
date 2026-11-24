@@ -9723,7 +9723,7 @@ tasks:
       epoch: 2
   - id: icsm-726
     title: Research mature COTS for icsm-725
-    status: ready
+    status: done
     source:
       - icsm-725
     priority: high
@@ -9739,6 +9739,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-725
     originKey: issue:icsm-7:icsm-725
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T18:51:14.956Z
+      until: 2026-11-25T06:51:50.648Z
+      epoch: 2
   - id: icsm-727
     title: 验证 Linux 已确认阻断在意图及恢复 quorum 丢失时保持
     status: done

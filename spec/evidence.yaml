@@ -326,3 +326,20 @@ evidence:
       sources:
         - 候选形态的生产接线尚未完成，结论待生产部署后复核
       quantified: false
+  - id: icsm-728
+    title: 控制台组件与 OpenAPI 客户端选型对照
+    kind: review
+    result: supports
+    context: Ant Design 上游维护公开的 MIT 表格和表单发行包，兼容现有 React 18 和 Ant Design 5。PatternFly React 的社区许可证同为 MIT，接入需迁移主题、布局与视图测试。MUI X Community 表格为 MIT，高级筛选和分组在商业层，采用社区版仍需重装表单与主题。OpenAPI Generator 提供稳定的 TypeScript Fetch 生成器，需要维护额外生成工具和完整客户端文件。选择锁定的独立表格及表单包，保留既有布局，用标准 OpenAPI 在 Node 中生成类型并调用原生 Fetch。变更成本集中在 React 视图，服务端和协议无厂商依赖。
+    coverage: applicable
+    configuration: React 18.3.1、Umi 4.7.37、Ant Design 5.29.3、ProTable 3.21.0、ProForm 2.32.0、openapi-typescript 7.13.0 和 openapi-fetch 0.17.0。
+    version: f40c865,c496176
+    strength: moderate
+    activity: verification
+    method: 核对锁定包的 LICENSE、peerDependencies 及公开上游文档，比较更换视图、接入付费层与新增生成工具的成本。对照全量组件包、保守独立包及基线的 npm audit 结果，独立包与基线均为 7 low、23 moderate、0 high、0 critical。正式浏览器验收见 verification/control-console-2026-11-25.json。上游来源 https://github.com/ant-design/pro-components/releases https://github.com/patternfly/patternfly-react https://mui.com/x/introduction/licensing/ https://openapi-ts.dev/openapi-fetch/ https://openapi-generator.tech/docs/generators/typescript-fetch/
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-725
+    limitations:
+      - 适用于锁定版本和已接入的策略流程。候选替代品使用公开资料评估，商业 SLA、未来版本和完整业务角色界面另行验证。
