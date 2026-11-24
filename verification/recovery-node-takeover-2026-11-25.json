@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-771",
+  "workspace": "finicky-vampirebat, base 9afb04b, implementation and fixtures in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, separate authority and restored intent cluster",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none Docker environment with a dedicated NET_ADMIN holder, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "exit": 0,
+      "transcript_sha256": "2ece05163a113f0bf67091cc97d77bb556907f30be29e76888f978ecabb1c437",
+      "output_excerpt": [
+        "official node-stage-takeover fenced the native node, rejected drift and recovered a lost receipt without changing the kernel",
+        "the independent authority rejected missing and altered acknowledgements and durably confirmed the restored nodes",
+        "--- PASS: TestIsolatedServeBrowser (32.03s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go vet -tags switchyard_isolated_test ./cmd/switchyard ./internal/adapters/etcd ./internal/agent",
+      "exit": 0
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "2211969a9702e05a7e0fe163540df2108d7607dbb2331738589676da95fc67cd",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "旧意图集群已被强制停止。推进两个真实恢复存储后，正式运维命令从保留代次和源回执登记独立、不可改写的后继挑战。精确重试保留 nonce，缺少节点回执时汇总拒绝。",
+    "真实 Linux 节点使用独立作用域只读权和新 CA 颁发的目标最小读取凭据复核制品。拒绝错误 epoch 和真实规则漂移，恢复预期内核状态后写入持久后继 fence。",
+    "第一次成功回执被丢弃，另一个真实节点进程从同一日志重放且匹配持久内容。旧 node-apply 返回失败，受控及无关内核链与之前完全一致。",
+    "运维拒绝篡改签名，接受真实重复提交并验证唯一作用域。控制面正式 serve 仍拒绝候选启动。"
+  ],
+  "limitations": [
+    "实测一个已有发布制品的首次 Linux 阻断节点。旧控制面和连接已被封存，测试未单独模拟旧独立权威信任根被替换。多种原生平台、更高版本安装、正式后继启用和全场景磁盘故障未覆盖。"
+  ]
+}

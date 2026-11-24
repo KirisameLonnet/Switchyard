@@ -159,3 +159,40 @@ send_native_proof() {
     (.signature | length == 86)' "$work/$proof_file" >/dev/null
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - "$proof_file" | docker cp - "$ory:/tmp"
 }
+
+exercise_node_takeover() {
+  wait_published_node_marker native-takeover-ready
+  docker cp "$ory:/tmp/switchyard-node-fixture/takeover" "$work/"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - takeover | docker cp - "$node:/tmp/switchyard-node-fixture"
+  takeover=/tmp/switchyard-node-fixture/takeover/config.json
+  takeover_foreign=/tmp/switchyard-node-fixture/takeover/foreign.json
+  if docker exec "$node" /tmp/switchyard node-stage-takeover --config "$takeover_foreign" --sign-key "$node_seed" > "$work/native-rejection" 2>&1 ||
+     ! grep -q 'node recovery proof is invalid' "$work/native-rejection"; then
+    echo 'node takeover accepted a foreign successor' >&2
+    return 1
+  fi
+  docker exec "$node" "$native_nft" add rule inet switchyard_test tenant_a ip saddr 192.0.2.55 drop comment '"takeover-drift"'
+  if docker exec "$node" /tmp/switchyard node-stage-takeover --config "$takeover" --sign-key "$node_seed" > "$work/native-rejection" 2>&1 ||
+     ! grep -q 'node block state requires reconciliation' "$work/native-rejection"; then
+    echo 'node takeover did not reject actual native drift' >&2
+    cat "$work/native-rejection" >&2
+    return 1
+  fi
+  drift_handle=$(docker exec "$node" "$native_nft" -j -a list chain inet switchyard_test tenant_a |
+    jq -er '.nftables[] | .rule | select(.comment == "takeover-drift") | .handle')
+  docker exec "$node" "$native_nft" delete rule inet switchyard_test tenant_a handle "$drift_handle"
+  docker exec "$node" /tmp/switchyard node-stage-takeover --config "$takeover" --sign-key "$node_seed" > /dev/null
+  docker exec "$node" /tmp/switchyard node-stage-takeover --config "$takeover" --sign-key "$node_seed" > "$work/native-takeover-proof.json"
+  docker exec "$node" cat /tmp/native-journal/initial-block.json |
+    jq -e --slurpfile proof "$work/native-takeover-proof.json" '
+      .takeover == $proof[0] and .takeover.measurement.challenge.nextGeneration == 2 and
+      .observedDigest == .takeover.measurement.observedDigest' >/dev/null
+  if docker exec "$node" /tmp/switchyard node-apply --config "$node_config" > "$work/native-rejection" 2>&1; then
+    echo 'old node command succeeded after persisting the successor fence' >&2
+    return 1
+  fi
+  docker exec "$node" "$native_nft" -j list chain inet switchyard_test tenant_a | cmp - "$work/native-installed.json"
+  docker exec "$node" "$native_nft" -j list chain inet switchyard_test unrelated | cmp - "$work/native-unrelated.json"
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - native-takeover-proof.json | docker cp - "$ory:/tmp"
+  echo 'official node-stage-takeover fenced the native node, rejected drift and recovered a lost receipt without changing the kernel'
+}

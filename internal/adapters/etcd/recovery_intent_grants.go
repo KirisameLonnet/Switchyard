@@ -70,17 +70,45 @@ func (p *PendingGrantRecovery) StageIntentGrantFences(ctx context.Context, resto
 	if err := verifyLedger(ctx); err != nil {
 		return empty, err
 	}
+	result, raw, err := p.grantStageResult(scan)
+	if err != nil || p.maintenance.putRecoveryEvidence(ctx, p.conditions, p.grantStageKey(), string(raw), 4<<10) != nil {
+		return empty, grantadmin.ErrRecoveryGrants
+	}
+	return result, nil
+}
+
+func (p *PendingGrantRecovery) grantStageKey() string {
+	return p.maintenance.successorKey() + "/authorization-staged"
+}
+
+func (p *PendingGrantRecovery) grantStageResult(scan checkpointScan) (RecoveryGrantStageResult, []byte, error) {
 	manifest, err := json.Marshal(p.Grants)
 	if err != nil {
-		return empty, grantadmin.ErrRecoveryGrants
+		return RecoveryGrantStageResult{}, nil, grantadmin.ErrRecoveryGrants
 	}
 	result := RecoveryGrantStageResult{Version: recoveryGrantStageVersion, ReservationDigest: p.Grants.ReservationDigest,
 		ManifestDigest: digestBytes(manifest), NextEpoch: p.Grants.NextEpoch, IntentDigest: scan.actualDigest, Tenants: len(p.Grants.Tenants)}
 	raw, err := json.Marshal(result)
-	if err != nil || p.maintenance.putRecoveryEvidence(ctx, p.conditions, p.maintenance.successorKey()+"/authorization-staged", string(raw), 4<<10) != nil {
-		return empty, grantadmin.ErrRecoveryGrants
+	return result, raw, err
+}
+
+func (p *PendingGrantRecovery) requireGrantStage(ctx context.Context, restored *clientv3.Client) (RecoveryGrantStageResult, []clientv3.Cmp, error) {
+	empty := RecoveryGrantStageResult{}
+	scan, pending, err := p.readRestoredGrantFences(ctx, restored)
+	if err != nil || len(pending) != 0 {
+		return empty, nil, grantadmin.ErrRecoveryGrants
 	}
-	return result, nil
+	result, raw, err := p.grantStageResult(scan)
+	if err != nil {
+		return empty, nil, grantadmin.ErrRecoveryGrants
+	}
+	key := p.grantStageKey()
+	entries, err := p.maintenance.readRecoveryEntries(ctx, p.conditions, clientv3.OpGet(key))
+	if err != nil || !durableAuthRecord(entries[0], 4<<10) || !immutableKV(entries[0]) || !bytes.Equal(entries[0].Value, raw) {
+		return empty, nil, grantadmin.ErrRecoveryGrants
+	}
+	conditions := append([]clientv3.Cmp{}, p.conditions...)
+	return result, append(conditions, recordCondition(key, entries[0])), nil
 }
 
 func (p *PendingGrantRecovery) readRestoredGrantFences(ctx context.Context, restored *clientv3.Client) (checkpointScan, []grantFenceMigration, error) {

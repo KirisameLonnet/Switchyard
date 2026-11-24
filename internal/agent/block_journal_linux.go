@@ -25,10 +25,11 @@ const blockJournalName = "initial-block.json"
 const maxJournalBytes = 16 << 10
 
 type blockJournalRecord struct {
-	Schema         string                    `json:"schemaVersion"`
-	Permit         domain.InitialBlockPermit `json:"permit"`
-	BaseDigest     string                    `json:"baseDigest"`
-	ObservedDigest string                    `json:"observedDigest,omitempty"`
+	Schema         string                     `json:"schemaVersion"`
+	Permit         domain.InitialBlockPermit  `json:"permit"`
+	BaseDigest     string                     `json:"baseDigest"`
+	ObservedDigest string                     `json:"observedDigest,omitempty"`
+	Takeover       *domain.SignedNodeTakeover `json:"takeover,omitempty"`
 }
 
 type blockJournal struct {
@@ -130,8 +131,17 @@ func (j *blockJournal) write(record blockJournalRecord) error {
 }
 
 func (r blockJournalRecord) valid() bool {
-	return r.Schema == blockJournalSchema && r.Permit.OperationID != "" && validJournalDigest(r.Permit.PlanHash) &&
-		validJournalDigest(r.BaseDigest) && (r.ObservedDigest == "" || validJournalDigest(r.ObservedDigest))
+	if r.Schema != blockJournalSchema || r.Permit.OperationID == "" || !validJournalDigest(r.Permit.PlanHash) ||
+		!validJournalDigest(r.BaseDigest) || r.ObservedDigest != "" && !validJournalDigest(r.ObservedDigest) {
+		return false
+	}
+	if r.Takeover == nil {
+		return true
+	}
+	measurement := r.Takeover.Measurement
+	return r.ObservedDigest != "" && measurement.ObservedDigest == r.ObservedDigest &&
+		measurement.Challenge.Source.ObservedDigest == r.ObservedDigest &&
+		measurement.Challenge.Source.Challenge.Permit == r.Permit && measurement.Challenge.Validate() == nil
 }
 
 func validJournalDigest(value string) bool {

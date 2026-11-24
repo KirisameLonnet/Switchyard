@@ -91,6 +91,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && (args[0] == "node-apply" || args[0] == "node-inspect") {
 		return runNodeOperation(args[0], args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-stage-takeover" {
+		return runNodeTakeover(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "node-route-inspect" {
 		return runNodeRouteInspect(args[1:], out)
 	}
@@ -117,7 +120,8 @@ func run(args []string, out io.Writer) error {
 	}
 	if len(args) != 0 {
 		switch args[0] {
-		case "reserve-recovered-authority", "prepare-recovered-grants", "stage-recovered-grant-ledger", "stage-recovered-grant-fences":
+		case "reserve-recovered-authority", "prepare-recovered-grants", "stage-recovered-grant-ledger", "stage-recovered-grant-fences",
+			"prepare-node-takeover", "record-node-takeover", "confirm-node-takeover":
 			return runRecoveryReservation(args[0], args[1:], out)
 		}
 	}

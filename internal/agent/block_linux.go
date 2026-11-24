@@ -5,6 +5,7 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"time"
 
@@ -50,23 +51,75 @@ func InspectInitialBlock(ctx context.Context, directory, nftPath string, lease l
 	if err != nil {
 		return empty, err
 	}
-	permit := expected.Permit
+	record, err := observeConfirmedBlock(ctx, journal, nftPath, lease, program, planHash, expected.Permit)
+	if err != nil {
+		return empty, err
+	}
+	latest, err := assignment(ctx)
+	if err != nil || latest.Permit != expected.Permit || !validJournalDigest(expected.CheckpointDigest) || latest.CheckpointDigest != expected.CheckpointDigest {
+		return empty, errors.Join(ErrBlockState, err)
+	}
+	return BlockWatermark{Permit: expected.Permit, CheckpointDigest: expected.CheckpointDigest, ObservedDigest: record.ObservedDigest}, nil
+}
+
+// StageInitialBlockTakeover raises the local fence under the same lock held
+// by a native writer. It acknowledges only the known installed native state.
+func StageInitialBlockTakeover(ctx context.Context, directory, nftPath string, lease linuxnft.BlockLease, program domain.LinuxBlockProgram,
+	expected domain.NodeTakeoverChallenge, readChallenge func(context.Context) (domain.NodeTakeoverChallenge, error),
+	key ed25519.PrivateKey) (domain.SignedNodeTakeover, error) {
+	empty := domain.SignedNodeTakeover{}
+	if readChallenge == nil || expected.Validate() != nil {
+		return empty, domain.ErrNodeRecoveryProof
+	}
+	journal, err := openBlockJournal(directory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	current, err := readChallenge(ctx)
+	if err != nil || current != expected {
+		return empty, domain.ErrNodeRecoveryProof
+	}
+	permit := current.Source.Challenge.Permit
+	record, err := observeConfirmedBlock(ctx, journal, nftPath, lease, program, permit.PlanHash, permit)
+	if err != nil || record.ObservedDigest != current.Source.ObservedDigest {
+		return empty, errors.Join(ErrBlockState, err)
+	}
+	fresh, err := readChallenge(ctx)
+	if err != nil || fresh != current {
+		return empty, domain.ErrNodeRecoveryProof
+	}
+	receipt, err := domain.SignNodeTakeover(domain.NodeTakeoverMeasurement{Challenge: fresh, ObservedDigest: record.ObservedDigest}, key)
+	if err != nil {
+		return empty, err
+	}
+	if record.Takeover != nil {
+		if *record.Takeover != receipt {
+			return empty, domain.ErrNodeRecoveryProof
+		}
+		return receipt, nil
+	}
+	record.Takeover = &receipt
+	if err := journal.write(record); err != nil {
+		return empty, err
+	}
+	return receipt, nil
+}
+
+func observeConfirmedBlock(ctx context.Context, journal *blockJournal, nftPath string, lease linuxnft.BlockLease,
+	program domain.LinuxBlockProgram, planHash string, permit domain.InitialBlockPermit) (blockJournalRecord, error) {
+	empty := blockJournalRecord{}
 	record, found, err := journal.read()
 	if err != nil || !found || record.Permit != permit || record.ObservedDigest == "" ||
-		record.BaseDigest != program.ExpectedBaseDigest || !validJournalDigest(expected.CheckpointDigest) ||
-		permit.TenantID != lease.TenantID || permit.NodeID != lease.NodeID || permit.NamespaceID != lease.Namespace ||
-		permit.LeaseID != lease.LeaseID || permit.PlanHash != planHash {
+		record.BaseDigest != program.ExpectedBaseDigest || permit.TenantID != lease.TenantID || permit.NodeID != lease.NodeID ||
+		permit.NamespaceID != lease.Namespace || permit.LeaseID != lease.LeaseID || permit.PlanHash != planHash {
 		return empty, ErrBlockState
 	}
 	observed, err := linuxnft.ObserveBlock(ctx, nftPath, lease, program)
 	if err != nil || !observed.Installed || observed.Digest != record.ObservedDigest {
 		return empty, errors.Join(ErrBlockState, err)
 	}
-	latest, err := assignment(ctx)
-	if err != nil || latest.Permit != expected.Permit || latest.CheckpointDigest != expected.CheckpointDigest {
-		return empty, errors.Join(ErrBlockState, err)
-	}
-	return BlockWatermark{Permit: permit, CheckpointDigest: expected.CheckpointDigest, ObservedDigest: observed.Digest}, nil
+	return record, nil
 }
 
 // ApplyInitialBlock performs the first native block operation under an
@@ -98,6 +151,9 @@ func ApplyInitialBlock(ctx context.Context, directory, nftPath string, lease lin
 	record, found, err := journal.read()
 	if err != nil || found && (record.Permit != permit || record.BaseDigest != program.ExpectedBaseDigest) {
 		return empty, ErrBlockState
+	}
+	if record.Takeover != nil && permit.Epoch != record.Takeover.Measurement.Challenge.NextEpoch {
+		return empty, ErrBlockAuthorization
 	}
 	verifyPermit := func() bool {
 		current, err := authorize(ctx)

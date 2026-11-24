@@ -15,6 +15,7 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
+	"switchyard/internal/domain"
 )
 
 type recoveryReservationConfig struct {
@@ -29,10 +30,15 @@ type recoveryReservationConfig struct {
 func runRecoveryReservation(command string, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var file singleArgument
+	var file, receiptPath singleArgument
 	flags.Var(&file, "config", "")
-	if err := flags.Parse(args); err != nil || !file.set || flags.NArg() != 0 {
-		return errors.New("usage: switchyard " + command + " --config FILE")
+	usage := "usage: switchyard " + command + " --config FILE"
+	if command == "record-node-takeover" {
+		flags.Var(&receiptPath, "receipt", "")
+		usage += " --receipt FILE"
+	}
+	if err := flags.Parse(args); err != nil || !file.set || flags.NArg() != 0 || command == "record-node-takeover" && !receiptPath.set {
+		return errors.New(usage)
 	}
 	var config recoveryReservationConfig
 	if readAuthorizeInput(file.value, &config, 256<<10) != nil || !config.valid() || config.RecoveryID == "" || config.NextEpoch == "" ||
@@ -68,8 +74,9 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 	defer restored.Close()
 	target := etcd.RecoveryTarget{Epoch: config.NextEpoch, IntentRoot: config.IntentRoot,
 		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
-	if command == "stage-recovered-grant-ledger" || command == "stage-recovered-grant-fences" {
-		return stageRecoveredGrants(ctx, maintenance, restored, config, target, command, out)
+	switch command {
+	case "stage-recovered-grant-ledger", "stage-recovered-grant-fences", "prepare-node-takeover", "record-node-takeover", "confirm-node-takeover":
+		return runPendingRecoveryPhase(ctx, maintenance, restored, config, target, command, receiptPath.value, out)
 	}
 	prepareGrants := command == "prepare-recovered-grants"
 	identity, grants, err := readRecoveryIdentityState(ctx, config.identityCheckpointConfig, prepareGrants)
@@ -90,8 +97,8 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 	return json.NewEncoder(out).Encode(reservation)
 }
 
-func stageRecoveredGrants(ctx context.Context, maintenance *etcd.WriterMaintenance, restored *clientv3.Client, config recoveryReservationConfig,
-	target etcd.RecoveryTarget, command string, out io.Writer) error {
+func runPendingRecoveryPhase(ctx context.Context, maintenance *etcd.WriterMaintenance, restored *clientv3.Client, config recoveryReservationConfig,
+	target etcd.RecoveryTarget, command, receiptPath string, out io.Writer) error {
 	pending, err := maintenance.OpenPendingGrantRecovery(ctx, config.RecoveryID, target)
 	if err != nil {
 		return err
@@ -111,16 +118,22 @@ func stageRecoveredGrants(ctx context.Context, maintenance *etcd.WriterMaintenan
 		return err
 	}
 	defer kratos.Close()
-	if command == "stage-recovered-grant-fences" {
-		verify := func(ctx context.Context) error {
-			return postgres.VerifyStagedGrantLedger(ctx, product, kratos, pending.Identity.Identity, origin,
-				pending.Grants.NextEpoch, pending.Grants.Tenants, pending.Check)
-		}
+	verify := func(ctx context.Context) error {
+		return postgres.VerifyStagedGrantLedger(ctx, product, kratos, pending.Identity.Identity, origin,
+			pending.Grants.NextEpoch, pending.Grants.Tenants, pending.Check)
+	}
+	switch command {
+	case "stage-recovered-grant-fences":
 		result, err := pending.StageIntentGrantFences(ctx, restored, verify)
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(out).Encode(result)
+	case "prepare-node-takeover", "record-node-takeover", "confirm-node-takeover":
+		if err := verify(ctx); err != nil {
+			return err
+		}
+		return runNodeTakeoverOperator(ctx, pending, restored, command, receiptPath, out)
 	}
 	check := func(ctx context.Context) error {
 		return pending.CheckRestoredGrantFences(ctx, restored)
@@ -137,4 +150,28 @@ func stageRecoveredGrants(ctx context.Context, maintenance *etcd.WriterMaintenan
 		ReservationDigest string `json:"reservationSha256"`
 		Tenants           int    `json:"tenantCount"`
 	}{"staged", pending.Grants.NextEpoch, pending.Grants.ReservationDigest, len(pending.Grants.Tenants)})
+}
+
+func runNodeTakeoverOperator(ctx context.Context, pending *etcd.PendingGrantRecovery, restored *clientv3.Client, command, receiptPath string, out io.Writer) error {
+	switch command {
+	case "prepare-node-takeover":
+		round, err := pending.PrepareNodeTakeover(ctx, restored)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(round)
+	case "record-node-takeover":
+		var proof domain.SignedNodeTakeover
+		if readAuthorizeInput(receiptPath, &proof, 16<<10) != nil {
+			return domain.ErrNodeRecoveryProof
+		}
+		return pending.RecordNodeTakeover(ctx, restored, proof)
+	case "confirm-node-takeover":
+		result, err := pending.ConfirmNodeTakeover(ctx, restored)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
+	return domain.ErrNodeRecoveryProof
 }

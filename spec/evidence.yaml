@@ -553,3 +553,18 @@ evidence:
       - icsm-83
     limitations:
       - 后继存储与真实 Kratos 直接测试，正式后继 serve 联测仍未启用
+  - id: icsm-772
+    title: 真实 Linux 节点在源集群中止后持久接管
+    kind: test
+    result: supports
+    context: verification/recovery-node-takeover-2026-11-25.json
+    coverage: partial
+    configuration: 真实独立 etcd 与恢复 PostgreSQL、Linux nftables、节点范围只读 mTLS
+    scenario: 封存并终止旧集群，读取历史制品和真实内核，拒绝漂移、错误挑战与篡改签名，持久新 fence 并恢复丢失输出
+    version: 工作区基于 9afb04b
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+    limitations:
+      - 单个已安装首次阻断节点，独立后继仍处维护

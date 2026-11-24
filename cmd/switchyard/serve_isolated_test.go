@@ -1313,7 +1313,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
 	if nativeServeMode(os.Getenv("SWITCHYARD_SERVE_TEST_MODE")) {
-		issue("node", label+"-node", 4, x509.ExtKeyUsageClientAuth)
+		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	return
 }

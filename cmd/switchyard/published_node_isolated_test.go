@@ -170,7 +170,9 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 	}
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey,
 		config.Recovery.HeadKey+"/epochs/"+encoded([]byte(permit.Epoch)), config.Recovery.HeadKey+"/checkpoints/"+encoded([]byte(permit.Epoch)),
-		recoveryPrefix+"/current", challenge("native-recovery-1"), challenge("native-recovery-2"))
+		recoveryPrefix+"/current", challenge("native-recovery-1"), challenge("native-recovery-2"),
+		config.Recovery.HeadKey+"/successors/"+encoded([]byte(permit.Epoch))+"/node-takeover/challenge/"+
+			encoded([]byte(tenant))+"/"+encoded([]byte(permit.NodeID))+"/"+encoded([]byte(permit.NamespaceID)))
 	serveTestNodeACL(t, ctx, intent, "intent", root+"/authority/writer-head", assignment, operation, target, artifact)
 
 	if err := os.Mkdir(nativeTestDir, 0700); err != nil {

@@ -18,3 +18,7 @@ func runNodeOperation(command string, _ []string, _ io.Writer) error {
 func runNodeRouteInspect(_ []string, _ io.Writer) error {
 	return errors.New("node-route-inspect requires Linux")
 }
+
+func runNodeTakeover(_ []string, _ io.Writer) error {
+	return errors.New("node-stage-takeover requires Linux")
+}

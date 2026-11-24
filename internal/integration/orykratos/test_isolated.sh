@@ -245,6 +245,7 @@ elif [ "$mode" = serve-node ] || [ "$recovery_mode" = 1 ]; then
     wait_identity_marker reserve-identity-sealed
     restore_identity_database identity_exact
     docker exec --user 10000 "$ory" touch /tmp/reserve-identity-restored
+    if [ "$mode" = serve-recovery-reserve ]; then exercise_node_takeover; fi
   fi
   wait "$control_test"
   control_test=''

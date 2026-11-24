@@ -10300,3 +10300,27 @@ tasks:
       since: 2026-11-24T21:09:43.318Z
       until: 2026-11-25T09:14:39.779Z
       epoch: 2
+  - id: icsm-771
+    title: 在真实 Linux 节点持久推进后继 fence 并汇总握手
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 从独立维护权威、完整授权迁移、保留候选和源签名回执生成逐节点唯一后继挑战。旧意图集群不可用时，实际 Linux 节点用隔离的目标只读凭据复核历史制品及当前内核状态，在原执行锁下 durable 推进 fence，签署回执。中央核对完整作用域、挑战和证据后保存确认。重试、旧命令、漂移、篡改和缺失路径可验证。活动签发另行实现。
+    source:
+      - icsm-82
+      - icsm-83
+    dependsOn:
+      - icsm-767
+      - icsm-750
+      - icsm-769
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:16:15.229Z
+      until: 2026-11-25T09:24:29.421Z
+      epoch: 2

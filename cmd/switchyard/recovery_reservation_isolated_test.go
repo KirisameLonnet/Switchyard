@@ -218,6 +218,7 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	if reply, err := exec.CommandContext(ctx, "/tmp/switchyard", "stage-recovered-grant-ledger", "--config", cfgFile).CombinedOutput(); err != nil {
 		t.Fatalf("PostgreSQL audit failed to follow completed intent staging: %v (%s)", err, reply)
 	}
+	serveTestTakeover(t, ctx, dir, cfgFile, current)
 	assertRuntimeClosed()
 	serveTestIdentitySessionEpochs(t, ctx, dir, current, database, browser)
 }
