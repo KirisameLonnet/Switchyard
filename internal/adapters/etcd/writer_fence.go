@@ -19,15 +19,16 @@ import (
 // WriterHead is published by the independent recovery authority. Controller
 // credentials have read-only access to this record and cannot issue epochs.
 type WriterHead struct {
-	AuthorityID        string                 `json:"authorityId"`
-	Epoch              string                 `json:"epoch"`
-	Generation         uint64                 `json:"generation"`
-	State              string                 `json:"state"`
-	IntentClusterID    uint64                 `json:"intentClusterId"`
-	IntentRoot         string                 `json:"intentRoot,omitempty"`
-	IntentServerKeys   []string               `json:"intentServerKeySha256"`
-	WriterCertificates []string               `json:"writerCertificateSha256"`
-	IdentityOrigin     *domain.IdentityOrigin `json:"identityOrigin,omitempty"`
+	AuthorityID        string                      `json:"authorityId"`
+	Epoch              string                      `json:"epoch"`
+	Generation         uint64                      `json:"generation"`
+	State              string                      `json:"state"`
+	IntentClusterID    uint64                      `json:"intentClusterId"`
+	IntentRoot         string                      `json:"intentRoot,omitempty"`
+	IntentServerKeys   []string                    `json:"intentServerKeySha256"`
+	WriterCertificates []string                    `json:"writerCertificateSha256"`
+	IdentityOrigin     *domain.IdentityOrigin      `json:"identityOrigin,omitempty"`
+	RecoverySigners    []domain.NodeRecoverySigner `json:"recoverySigners,omitempty"`
 }
 
 var ErrWriterClosed = errors.New("authority is unavailable or this writer is fenced")
@@ -115,6 +116,7 @@ func validWriterHead(head WriterHead, authorityClusterID uint64) bool {
 	}
 	return (head.IntentRoot == "" || validAuthorityPath(head.IntentRoot)) &&
 		(head.IdentityOrigin == nil || validIdentityOrigin(*head.IdentityOrigin)) &&
+		validRecoverySigners(head.RecoverySigners) &&
 		validDigests(head.IntentServerKeys) && validDigests(head.WriterCertificates)
 }
 

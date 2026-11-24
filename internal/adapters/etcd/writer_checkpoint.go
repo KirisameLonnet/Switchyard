@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -169,6 +170,10 @@ func writerCheckpointKey(headKey, epoch string) string {
 }
 
 func scanCheckpoint(ctx context.Context, client *clientv3.Client, root string, expectedCluster uint64) (checkpointScan, error) {
+	return scanCheckpointEntries(ctx, client, root, expectedCluster, nil)
+}
+
+func scanCheckpointEntries(ctx context.Context, client *clientv3.Client, root string, expectedCluster uint64, visit func(*mvccpb.KeyValue) error) (checkpointScan, error) {
 	prefix := root + "/"
 	end := clientv3.GetPrefixRangeEnd(prefix)
 	start := prefix
@@ -202,6 +207,11 @@ func scanCheckpoint(ctx context.Context, client *clientv3.Client, root string, e
 			bytesRead += len(kv.Key) + len(kv.Value)
 			if scan.records > checkpointMaxKeys || bytesRead > checkpointMaxBytes {
 				return checkpointScan{}, ErrCheckpoint
+			}
+			if visit != nil {
+				if err := visit(kv); err != nil {
+					return checkpointScan{}, err
+				}
 			}
 			if string(kv.Key) == writerHeadKey(root) {
 				scan.mirror = string(kv.Value)

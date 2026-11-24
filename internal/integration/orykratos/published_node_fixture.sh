@@ -129,5 +129,33 @@ exercise_published_node() {
   jq -e --slurpfile receipt "$work/native-receipt.json" '
     .permit.releaseWorkId == $receipt[0].workId and .permit.targetRevision == 2 and
     .observedDigest == $receipt[0].observedDigest and (.checkpointSha256 | test("^[a-f0-9]{64}$"))' "$work/native-watermark.json" >/dev/null
-  docker exec --user 10000 "$ory" touch /tmp/native-verified
+  node_seed=/tmp/switchyard-node-fixture/recovery.seed
+  docker exec "$node" /bin/sh -ec 'umask 077; head -c 32 /dev/zero > /tmp/foreign-recovery.seed'
+  if docker exec "$node" /tmp/switchyard node-inspect --config "$node_config" --recovery-id native-recovery-1 \
+      --sign-key /tmp/foreign-recovery.seed > "$work/native-rejection" 2>&1 ||
+     ! grep -q 'node recovery proof is invalid' "$work/native-rejection"; then
+    echo 'native agent signed with a foreign recovery key' >&2
+    return 1
+  fi
+  send_native_proof 1
+  wait_published_node_marker native-new-round
+  if docker exec "$node" /tmp/switchyard node-inspect --config "$node_config" --recovery-id native-recovery-1 \
+      --sign-key "$node_seed" > "$work/native-rejection" 2>&1 ||
+     ! grep -q 'node recovery proof is invalid' "$work/native-rejection"; then
+    echo 'native agent signed a superseded recovery challenge' >&2
+    return 1
+  fi
+  send_native_proof 2
+}
+
+send_native_proof() {
+  proof_number=$1
+  proof_file="native-proof-$proof_number.json"
+  docker exec "$node" /tmp/switchyard node-inspect --config "$node_config" --recovery-id "native-recovery-$proof_number" \
+    --sign-key "$node_seed" > "$work/$proof_file"
+  jq -e --slurpfile watermark "$work/native-watermark.json" '
+    .measurement.observedDigest == $watermark[0].observedDigest and
+    .measurement.challenge.checkpointSha256 == $watermark[0].checkpointSha256 and
+    (.signature | length == 86)' "$work/$proof_file" >/dev/null
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - "$proof_file" | docker cp - "$ory:/tmp"
 }

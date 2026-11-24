@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-750",
+  "workspace": "finicky-vampirebat, base 17f998f, implementation and fixture in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, distinct intent and recovery clusters",
+    "postgres": "17.7",
+    "oryKratos": "26.2.0",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none Docker environment with a dedicated NET_ADMIN holder, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-node",
+      "exit": 0,
+      "transcript_sha256": "c159f8ca9e03456a17c5de1e7cc3da7212da403703d0f55045ce05267346f0c4",
+      "output_excerpt": [
+        "official node-apply fetched the publication, changed only the leased kernel chain and reconciled the lost receipt",
+        "independent recovery refused missing and altered proofs, accepted the actual kernel watermark, and recovered exact duplicates",
+        "a successor recovery round rejected the preceding receipt and verified a fresh native measurement",
+        "an out-of-band same-value rewrite could not reuse confirmation of an issued node recovery round",
+        "--- PASS: TestIsolatedServeBrowser (6.08s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "6355f23e9d072dc459aa6f4e86555d6e746918e63d19538d06083063d96c08d2",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "正式首发配置固定单节点的 Ed25519 公钥，正式发布及安装生成受租约内核状态。封存后，恢复准备从持久许可集合推导同一节点的挑战，重复准备得到同一 nonce，错误前序被拒绝。",
+    "节点使用逐键只读凭据，在真实封存及内核回读前后核对当前挑战。错误 seed 被拒绝。运维先遇到缺失回执，随后记录经签名的真实回执，篡改摘要无法收录，重试与汇总的输出稳定。",
+    "第二轮按前序原子替换。旧轮次无法继续签名、收录或汇总，旧签名无法用在新挑战。第二轮的真实新测量成功。独立权威当前轮次的等值外部重写使已有确认失效。"
+  ],
+  "limitations": [
+    "实测一个首装 Linux 阻断作用域，协议有界支持最多 32 个与登记恰好匹配的作用域。大规模节点、其他平台、原集群已丢失时的新挑战与正式后继 epoch 启用均需另行验证。"
+  ]
+}

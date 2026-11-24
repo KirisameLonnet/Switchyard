@@ -66,7 +66,7 @@ func serveTestNodeACL(t *testing.T, ctx context.Context, store *clientv3.Client,
 	}
 }
 
-func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, intent *clientv3.Client, browser *http.Client) {
+func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, intent *clientv3.Client, browser *http.Client, signingSeed []byte) {
 	t.Helper()
 	const tenant, resource = "tenant-a", "policy"
 	var native struct {
@@ -149,13 +149,20 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 	operation := tenantKey + "/block-operations/" + encoded([]byte(permit.OperationID))
 	target := tenantKey + "/resources/" + encoded([]byte(resource)) + "/current"
 	artifact := tenantKey + "/work/" + encoded([]byte(permit.ReleaseWorkID)) + "-release"
+	recoveryPrefix := config.Recovery.HeadKey + "/node-recovery/" + encoded([]byte(permit.Epoch))
+	challenge := func(id string) string {
+		return recoveryPrefix + "/rounds/" + encoded([]byte(id)) + "/challenge/" +
+			encoded([]byte(tenant)) + "/" + encoded([]byte(permit.NodeID)) + "/" + encoded([]byte(permit.NamespaceID))
+	}
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey,
-		config.Recovery.HeadKey+"/epochs/"+encoded([]byte(permit.Epoch)), config.Recovery.HeadKey+"/checkpoints/"+encoded([]byte(permit.Epoch)))
+		config.Recovery.HeadKey+"/epochs/"+encoded([]byte(permit.Epoch)), config.Recovery.HeadKey+"/checkpoints/"+encoded([]byte(permit.Epoch)),
+		recoveryPrefix+"/current", challenge("native-recovery-1"), challenge("native-recovery-2"))
 	serveTestNodeACL(t, ctx, intent, "intent", root+"/authority/writer-head", assignment, operation, target, artifact)
 
 	if err := os.Mkdir(nativeTestDir, 0700); err != nil {
 		t.Fatal(err)
 	}
+	writeServeTestFile(t, nativeTestDir+"/recovery.seed", signingSeed)
 	nodeClient := func(label string, source serveETCD) serveETCD {
 		t.Helper()
 		for _, suffix := range []string{"-node.pem", "-node-key.pem"} {
@@ -193,7 +200,5 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 			t.Fatalf("cannot seal actual publication history with %s: %v (%s)", command, err, data)
 		}
 	}
-	writeServeTestFile(t, "/tmp/native-sealed", []byte("ready\n"))
-	waitServeTest(t, ctx, nil, func() bool { _, err := os.Stat("/tmp/native-verified"); return err == nil })
-	t.Log("the node refused stale activation and later corroborated the older installed artifact under the sealed checkpoint")
+	serveTestSignedNodeRecovery(t, ctx, dir, config, authority, recoveryPrefix+"/current", permit)
 }

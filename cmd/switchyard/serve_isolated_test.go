@@ -123,6 +123,18 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		AuthorityID: authorityName, Epoch: epoch, Generation: 1, State: "active", IntentClusterID: clusterID(intent),
 		IntentServerKeys: []string{intentServerKey}, WriterCertificates: []string{serveTestDigest(writer.Certificate[0])},
 	}
+	var recoverySigningSeed []byte
+	if mode == "serve-node" {
+		recoverySigningSeed = make([]byte, ed25519.SeedSize)
+		rand.Read(recoverySigningSeed)
+		defer clear(recoverySigningSeed)
+		signingKey := ed25519.NewKeyFromSeed(recoverySigningSeed)
+		head.RecoverySigners = []domain.NodeRecoverySigner{{
+			Scope:     domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "router", NamespaceID: "test-router"},
+			PublicKey: base64.RawURLEncoding.EncodeToString(signingKey.Public().(ed25519.PublicKey)),
+		}}
+		clear(signingKey)
+	}
 	if mode == "serve-identity-restore" {
 		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
 		if err != nil {
@@ -236,7 +248,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if mode == "serve-node" {
-		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client)
+		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client, recoverySigningSeed)
 		return
 	}
 	intentJSON := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"block"}}`

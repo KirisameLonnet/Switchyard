@@ -444,3 +444,37 @@ evidence:
       - icsm-746
     limitations:
       - 配对审计当前支持目标系统 ID 变化的逻辑恢复。物理备份及跨版本恢复另需验证。
+  - id: icsm-752
+    title: Go Ed25519 与逐键 etcd 回执的复用评估
+    kind: review
+    result: supports
+    context: 采用 Go 标准库持久签名，使用既有独立 quorum 及事务存储立证。单用 mTLS 只能认证传输对端，无法在不同执行进程复核先前的回执。Go 实现沿用发行许可且无额外签名依赖，新增工作为作用域公钥、节点 seed 保管、轮次撤销及回执核对。
+    coverage: applicable
+    configuration: Go 1.27.4 标准库、etcd 3.6.17、RFC 8032。
+    version: 17f998f
+    strength: moderate
+    method: 对照标准库文档、RFC 8032 与 etcd RBAC、KV 事务保证。实际结果见 verification/node-recovery-signatures-2026-11-25.json。来源 https://pkg.go.dev/crypto/ed25519 https://www.rfc-editor.org/rfc/rfc8032.html https://go.dev/LICENSE https://etcd.io/docs/v3.6/op-guide/authentication/rbac/
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-751
+    limitations:
+      - 仅覆盖既有首个阻断许可和 32 个以内作用域，其他平台与生命周期待验。
+  - id: icsm-753
+    title: 独立挑战与真实 Linux 签名恢复水位
+    kind: test
+    result: supports
+    context: 正式发布安装后核对封存内核状态，独立权威收录真正签名并在同轮次复核。
+    coverage: partial
+    configuration: Go 1.27.4、Linux 7.3、nftables 1.1.7、隔离 etcd 3.6.17。
+    version: 17f998f
+    strength: strong
+    method: 真实节点命令、错误密钥、缺失/变更回执、前序过期与独立存储漂移注入，见 verification/node-recovery-signatures-2026-11-25.json。
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-750
+      - icsm-83
+      - icsm-84
+    limitations:
+      - 实测一个首次 Linux 作用域；后继 epoch、跨节点接管及其他平台另行验收。

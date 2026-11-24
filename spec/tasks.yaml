@@ -10016,3 +10016,156 @@ tasks:
       since: 2026-11-24T20:24:51.131Z
       until: 2026-11-25T08:24:51.131Z
       epoch: 1
+  - id: icsm-750
+    title: 用独立挑战核对首批 Linux 节点恢复水位
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 在独立签发配置预先固定节点签名公钥，从封存的精确意图快照派生已领用的节点作用域，为本次恢复发放逐节点挑战。实际 node-inspect 原生读回后签名，独立权威验证、耐久保存和重放回执并确认所有预期作用域。过期尝试、签名错误、缺失节点、篡改和重复应按合同处理，新代次保持封存。
+    source:
+      - icsm-83
+      - icsm-84
+    dependsOn:
+      - icsm-741
+      - icsm-745
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T20:30:49.225Z
+      until: 2026-11-25T08:35:59.896Z
+      epoch: 2
+  - id: icsm-754
+    title: Elicit six-part quality scenario for icsm-83
+    status: ready
+    source:
+      - icsm-83
+    priority: high
+    question: Elicit six-part quality scenario for icsm-83
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-83:scenario
+  - id: icsm-755
+    title: Quantify response measure in quality scenario for icsm-83
+    status: ready
+    source:
+      - icsm-83
+    question: Quantify response measure in quality scenario for icsm-83
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-83:measure
+    resultSubject: icsm-83
+    originKey: qaw:icsm-83:measure
+    dependsOn:
+      - icsm-754
+  - id: icsm-756
+    title: Rank quality scenario for icsm-83 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-83
+    priority: low
+    question: Rank quality scenario for icsm-83 in a stakeholder workshop
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-83:priority
+    dependsOn:
+      - icsm-755
+  - id: icsm-757
+    title: Elicit six-part quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    priority: high
+    question: Elicit six-part quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-84:scenario
+  - id: icsm-758
+    title: Quantify response measure in quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    question: Quantify response measure in quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-84:measure
+    resultSubject: icsm-84
+    originKey: qaw:icsm-84:measure
+    dependsOn:
+      - icsm-757
+  - id: icsm-759
+    title: Rank quality scenario for icsm-84 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-84
+    priority: low
+    question: Rank quality scenario for icsm-84 in a stakeholder workshop
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-84:priority
+    dependsOn:
+      - icsm-758
+  - id: icsm-760
+    title: Research mature COTS for icsm-751
+    status: done
+    source:
+      - icsm-751
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-751, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-751
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-751
+    originKey: issue:icsm-7:icsm-751
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T20:36:25.147Z
+      until: 2026-11-25T08:36:25.147Z
+      epoch: 1

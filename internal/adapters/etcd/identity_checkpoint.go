@@ -49,7 +49,7 @@ func (m *WriterMaintenance) identityCheckpointKey() string {
 	return m.authority.key + "/identity-checkpoints/" + component(m.head.Epoch)
 }
 
-func (m *WriterMaintenance) identityCheckpointCAS(intent WriterCheckpoint) ([]clientv3.Cmp, error) {
+func (m *WriterMaintenance) sealedCheckpointCAS(intent WriterCheckpoint) ([]clientv3.Cmp, error) {
 	raw, err := json.Marshal(intent)
 	if err != nil {
 		return nil, ErrIdentityCheckpoint
@@ -93,7 +93,7 @@ func (m *WriterMaintenance) CaptureIdentityCheckpoint(ctx context.Context, root 
 	if err != nil || len(value) > 8<<10 {
 		return empty, ErrIdentityCheckpoint
 	}
-	conditions, err := m.identityCheckpointCAS(intent)
+	conditions, err := m.sealedCheckpointCAS(intent)
 	if err != nil {
 		return empty, err
 	}
@@ -122,7 +122,7 @@ func (m *WriterMaintenance) ReadIdentityCheckpoint(ctx context.Context, root str
 	if err != nil {
 		return empty, err
 	}
-	conditions, err := m.identityCheckpointCAS(intent)
+	conditions, err := m.sealedCheckpointCAS(intent)
 	if err != nil {
 		return empty, err
 	}

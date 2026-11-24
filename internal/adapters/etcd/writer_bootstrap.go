@@ -28,7 +28,7 @@ func BootstrapWriterHead(ctx context.Context, authority, intent *clientv3.Client
 	legacyConfig := head.IntentRoot == ""
 	head.IntentRoot = root
 	raw, err := json.Marshal(head)
-	if err != nil {
+	if err != nil || len(raw) > 16<<10 {
 		return ErrWriterClosed
 	}
 	sum := sha256.Sum256(raw)

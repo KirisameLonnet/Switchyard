@@ -506,3 +506,15 @@ options:
       - icsm-748
     related:
       - icsm-745
+  - id: icsm-751
+    title: 复用 Go Ed25519 和独立 etcd 的签名回执
+    status: open
+    description: 采用 Go 标准 Ed25519 做逐节点回执签验，复用独立 etcd Txn、不可变登记和逐键 RBAC 保存有效挑战及回执。节点签名用途与现有 mTLS 传输分离。
+    kind: cots
+    catalog: https://pkg.go.dev/crypto/ed25519
+    expected: 独立核对一个明确恢复轮次、租用作用域、原生观察摘要和封存检查点。
+    cost: 复用已锁定 Go 和 etcd。新增范围是每节点签名密钥保管，以及独立权威的轮次记录和运维权限。
+    evidence:
+      - icsm-752
+    related:
+      - icsm-750

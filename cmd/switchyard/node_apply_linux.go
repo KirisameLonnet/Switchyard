@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -25,12 +26,19 @@ type nodeActivationConfig struct {
 
 func runNodeOperation(command string, args []string, out io.Writer) error {
 	usage := errors.New("usage: switchyard " + command + " --config FILE [--plan FILE]")
+	if command == "node-inspect" {
+		usage = errors.New("usage: switchyard node-inspect --config FILE [--plan FILE] [--recovery-id ID --sign-key FILE]")
+	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var configFile, planFile singleArgument
+	var configFile, planFile, recoveryID, signKey singleArgument
 	flags.Var(&configFile, "config", "")
 	flags.Var(&planFile, "plan", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set {
+	if command == "node-inspect" {
+		flags.Var(&recoveryID, "recovery-id", "")
+		flags.Var(&signKey, "sign-key", "")
+	}
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set || recoveryID.set != signKey.set {
 		return usage
 	}
 	var config nodeActivationConfig
@@ -99,18 +107,45 @@ func runNodeOperation(command string, args []string, out io.Writer) error {
 		assignment := func(ctx context.Context) (domain.SealedBlockAssignment, error) {
 			return maintenance.ReadSealedInitialBlock(ctx, intentClient, intent.Root, lease.TenantID, lease.NodeID, lease.Namespace, config.OperationID)
 		}
-		if fetchPublished {
+		var challenge domain.NodeRecoveryChallenge
+		if fetchPublished || signKey.set {
 			sealed, err := assignment(ctx)
 			if err != nil {
 				return err
 			}
-			if err := loadPublished(sealed.Permit, sealed.Artifact); err != nil {
-				return err
+			if fetchPublished {
+				if err := loadPublished(sealed.Permit, sealed.Artifact); err != nil {
+					return err
+				}
+			}
+			if signKey.set {
+				challenge, err = maintenance.ReadNodeRecoveryChallenge(ctx, intent.Root, recoveryID.value, sealed.Permit)
+				if err != nil || challenge.CheckpointDigest != sealed.CheckpointDigest {
+					return domain.ErrNodeRecoveryProof
+				}
 			}
 		}
 		watermark, err := agent.InspectInitialBlock(ctx, config.JournalDir, config.NFTPath, lease, program, planHash, assignment)
 		if err != nil {
 			return err
+		}
+		if signKey.set {
+			fresh, err := maintenance.ReadNodeRecoveryChallenge(ctx, intent.Root, recoveryID.value, watermark.Permit)
+			if err != nil || fresh != challenge || challenge.CheckpointDigest != watermark.CheckpointDigest {
+				return domain.ErrNodeRecoveryProof
+			}
+			seed, err := readPrivateBootstrapFile(signKey.value, ed25519.SeedSize)
+			if err != nil || len(seed) != ed25519.SeedSize {
+				return domain.ErrNodeRecoveryProof
+			}
+			defer clear(seed)
+			key := ed25519.NewKeyFromSeed(seed)
+			defer clear(key)
+			proof, err := domain.SignNodeRecovery(domain.NodeRecoveryMeasurement{Challenge: challenge, ObservedDigest: watermark.ObservedDigest}, key)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(out).Encode(proof)
 		}
 		return json.NewEncoder(out).Encode(watermark)
 	}
