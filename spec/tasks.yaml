@@ -9410,7 +9410,7 @@ tasks:
       epoch: 1
   - id: icsm-705
     title: Survey mature/COTS alternatives before building 实现控制面服务装配与生产接入：可信会话身份、真实授权快照、跨副本节流与不可回退恢复权威
-    status: ready
+    status: done
     source:
       - icsm-701
     priority: high
@@ -9430,3 +9430,13 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-701
     originKey: reuse:task:icsm-701:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T03:34:01.383Z
+      until: 2026-11-24T15:34:01.383Z
+      epoch: 1
