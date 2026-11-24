@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-512",
+  "workspace": "finicky-vampirebat, base 676cd34, the committed VM boot harness with independent Linux routing inspection work present in the worktree",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "bubblewrap": "0.13.1",
+    "gns3": "2.2.61",
+    "qemu": "11.1.3",
+    "ubridge": "1.3.2, ac30bae2d67720debadea08dca7baf9509568bef",
+    "guest": "Official OPNsense 26.7 Nano amd64, FreeBSD",
+    "hardware": "KVM, one vCPU, 2048 MiB RAM, VirtIO disk with disposable linked clone, two disconnected VirtIO NICs",
+    "isolation": "Rootless Bubblewrap with private user, mount, PID and network namespaces, loopback only, no host Docker socket, read-only base image and toolkit"
+  },
+  "artifacts": {
+    "compressed_image_sha256": "28d5e2f37e40d87468a924e3006ef10e2ddc6de485b85333d9e3958c84d0cb9d",
+    "raw_image_sha256": "c376b498338e9e0ddd785ac447f933e940f7d556810779475eecef30d37fcb98",
+    "image_sources": [
+      "https://pkg.opnsense.org/releases/mirror/",
+      "https://github.com/opnsense/changelog/blob/master/community/26.7/26.7"
+    ],
+    "private_runtime_dir": "/home/KirisameLonnet/.cache/switchyard/isolated-tmp/tmp.0QLLLlvRJ3",
+    "serial_sha256": "b20609a36cd36426891a85a6dafa1db94e47d5d07281113d9638b0b930aabef0",
+    "server_sha256": "82b97e361aa06254b85465860da394ef8b8f0cb407fc28ca842a65ac7f826085",
+    "qmp_kvm_sha256": "70bb71f470600f847a17a5cd33459d62a17c26189864a555533d7bcd165f5a05"
+  },
+  "runs": [
+    {
+      "command": "sha256sum -c -; openssl dgst -sha256 -verify release-key.pem -signature image.sig.raw OPNsense-26.7-nano-amd64.img",
+      "exit": 0,
+      "output_excerpt": ["OPNsense-26.7-nano-amd64.img.bz2: OK", "Verified OK"],
+      "context": "Compressed digest from both official sources and byte-identical public keys. The signature check used a private raw .part file before renaming it."
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_GNS3_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/gns3 SWITCHYARD_QEMU_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root SWITCHYARD_UBRIDGE=/home/KirisameLonnet/.cache/switchyard/native-toolkit/ubridge-1.3.2/ubridge SWITCHYARD_OPNSENSE_IMAGE=/home/KirisameLonnet/.cache/switchyard/native-toolkit/opnsense/OPNsense-26.7-nano-amd64.img SWITCHYARD_KEEP_TEST_LOGS=1 internal/integration/virtual/test_opnsense_boot.sh",
+      "exit": 0,
+      "transcript_sha256": "0cc352cbcaa9ce4de2f7475de0664884b9100ff89736c47518b57def61b340b6",
+      "output_excerpt": [
+        "2.2.61",
+        "Verified OPNsense 26.7 guest reached its serial login through GNS3 and QEMU with KVM",
+        "*** OPNsense.internal: OPNsense 26.7 (amd64) ***",
+        "login:"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "0029a9ef6d3b64067b9fa719c2ad4baa524068dfb5ae5a6f007019250ef9ec3f",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "通过实际 GNS3 API 创建新项目、配置虚拟机并启动。确认 QEMU 使用 KVM、客体串口进入原生登录、停止后查询节点为 stopped。",
+    "首次工具准备补齐 QEMU 同目录的 qemu-img 及独立 uBridge。依赖保存在私有目录。发行版包的签名在临时公钥环中复核通过。官方客体镜像校验同时使用发布公告和镜像目录。",
+    "隔离环境仅有 loopback，无已有项目或主机 Docker socket。虚拟网卡未接入其他节点，临时磁盘不覆盖已验证镜像。"
+  ],
+  "limitations": [
+    "只验证环境与 OPNsense 26.7 启动，未复现已观察的 26.1.11 平台，未接入 Switchyard、FRR 或多节点链路，也未验证业务流量、PF 变更、故障、恢复或性能。"
+  ]
+}
