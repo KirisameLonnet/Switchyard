@@ -92,10 +92,11 @@ exercise_block_activation() {
   head_key='/recovery/active'
   epoch=isolated-block-epoch
   epoch_key="$head_key/epochs/$(encoded_key "$epoch")"
+  checkpoint_key="$head_key/checkpoints/$(encoded_key "$epoch")"
   tenant_key="/switchyard-test/tenants/$(encoded_key tenant-a)"
   node_key="$tenant_key/nodes/$(encoded_key router)/namespaces/$(encoded_key test-router)/initial-block"
   operation_key="$tenant_key/block-operations/$(encoded_key first-block)"
-  configure_reader_permissions recovery "$head_key" "$epoch_key"
+  configure_reader_permissions recovery "$head_key" "$epoch_key" "$checkpoint_key"
   configure_reader_permissions intent "$writer_mirror" "$node_key" "$operation_key"
   # jq loses precision on large JSON numbers; preserve the exact numeric IDs.
   recovery_id=$(etcd_control recovery root endpoint status -w json | sed -n 's/.*"cluster_id":\([0-9][0-9]*\).*/\1/p')
@@ -188,6 +189,8 @@ SH
   rm -- "$work/inject-crash"
   [ ! -s "$work/lost-receipt" ]
   jq -e '.observedDigest == null' "$work/journal/initial-block.json" >/dev/null
+  mkdir -m 0700 "$work/pending-journal"
+  cp "$work/journal/initial-block.json" "$work/pending-journal/initial-block.json"
   nft -j list chain inet switchyard_test tenant_a > "$work/committed-chain"
   for attempt in 1 2; do
     "$work/switchyard" node-apply --config "$work/activate.json" --plan "$work/plan.json" > "$work/reconciled-$attempt"
@@ -197,7 +200,39 @@ SH
   jq -e --arg hash "$plan_hash" --arg observed "$observed_digest" '.reconciled and .operationId == "first-block" and .planHash == $hash and .observedDigest == $observed' "$work/reconciled-1" >/dev/null
   nft -j list chain inet switchyard_test tenant_a > "$work/reconciled-chain"
   cmp "$work/committed-chain" "$work/reconciled-chain"
+
+  inspect_block() {
+    "$work/switchyard" node-inspect --config "$1" --plan "$work/plan.json"
+  }
+  reject_inspect() {
+    if inspect_block "$1" > "$work/inspection-error" 2>&1 || ! grep -q "$2" "$work/inspection-error"; then
+      echo 'unexpected native watermark inspection result' >&2
+      cat "$work/inspection-error" >&2
+      return 1
+    fi
+  }
+  reject_inspect "$work/activate.json" 'sealed intent checkpoint unavailable'
   "$work/switchyard" maintenance --config "$work/block-authority.json"
   check_node_rejection 'authority is unavailable or this writer is fenced'
+  reject_inspect "$work/activate.json" 'sealed intent checkpoint unavailable'
+  "$work/switchyard" checkpoint-authority --config "$work/block-authority.json" > "$work/block-checkpoint.json"
+  checkpoint_digest=$(jq -er .stateSha256 "$work/block-checkpoint.json")
+  jq --arg journal "$work/pending-journal" '.journalDir=$journal' "$work/activate.json" > "$work/pending-inspection.json"
+  reject_inspect "$work/pending-inspection.json" 'node block state requires reconciliation'
+  jq '.operationId="different-operation"' "$work/activate.json" > "$work/unknown-inspection.json"
+  reject_inspect "$work/unknown-inspection.json" 'sealed intent checkpoint unavailable'
+  cp "$work/journal/initial-block.json" "$work/journal-before-inspection"
+  inspect_block "$work/activate.json" > "$work/block-watermark.json"
+  jq -e --arg hash "$plan_hash" --arg observed "$observed_digest" --arg checkpoint "$checkpoint_digest" \
+    '.permit.operationId == "first-block" and .permit.planHash == $hash and .checkpointSha256 == $checkpoint and .observedDigest == $observed' \
+    "$work/block-watermark.json" >/dev/null
+  cmp "$work/journal/initial-block.json" "$work/journal-before-inspection"
+  nft add rule inet switchyard_test tenant_a counter
+  drift_handle=$(nft -a -j list chain inet switchyard_test tenant_a | jq -er '.nftables[-1].rule.handle')
+  reject_inspect "$work/activate.json" 'node block state requires reconciliation'
+  nft delete rule inet switchyard_test tenant_a handle "$drift_handle"
+  inspect_block "$work/activate.json" > "$work/rechecked-watermark.json"
+  cmp "$work/block-watermark.json" "$work/rechecked-watermark.json"
+  echo 'maintenance inspection verified the checkpoint, durable local watermark and live kernel; pending state and native drift were rejected'
   echo 'real node-apply enforced scoped mTLS permissions, recovered its native batch after SIGKILL, and stopped after maintenance'
 }

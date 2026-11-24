@@ -24,6 +24,49 @@ type BlockReceipt struct {
 
 type BlockAuthorizer func(context.Context) (domain.InitialBlockPermit, error)
 
+type BlockWatermark struct {
+	Permit           domain.InitialBlockPermit `json:"permit"`
+	CheckpointDigest string                    `json:"checkpointSha256"`
+	ObservedDigest   string                    `json:"observedDigest"`
+}
+
+// InspectInitialBlock corroborates a confirmed local record against sealed
+// authority state and current native rules under the same lock as activation.
+func InspectInitialBlock(ctx context.Context, directory, nftPath string, lease linuxnft.BlockLease, program domain.LinuxBlockProgram,
+	planHash string, assignment func(context.Context) (domain.SealedBlockAssignment, error),
+) (BlockWatermark, error) {
+	empty := BlockWatermark{}
+	if assignment == nil {
+		return empty, ErrBlockState
+	}
+	journal, err := openBlockJournal(directory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	expected, err := assignment(ctx)
+	if err != nil {
+		return empty, err
+	}
+	permit := expected.Permit
+	record, found, err := journal.read()
+	if err != nil || !found || record.Permit != permit || record.ObservedDigest == "" ||
+		record.BaseDigest != program.ExpectedBaseDigest || !validJournalDigest(expected.CheckpointDigest) ||
+		permit.TenantID != lease.TenantID || permit.NodeID != lease.NodeID || permit.NamespaceID != lease.Namespace ||
+		permit.LeaseID != lease.LeaseID || permit.PlanHash != planHash {
+		return empty, ErrBlockState
+	}
+	observed, err := linuxnft.ObserveBlock(ctx, nftPath, lease, program)
+	if err != nil || !observed.Installed || observed.Digest != record.ObservedDigest {
+		return empty, errors.Join(ErrBlockState, err)
+	}
+	latest, err := assignment(ctx)
+	if err != nil || latest != expected {
+		return empty, errors.Join(ErrBlockState, err)
+	}
+	return BlockWatermark{Permit: permit, CheckpointDigest: expected.CheckpointDigest, ObservedDigest: observed.Digest}, nil
+}
+
 // ApplyInitialBlock performs the first native block operation under an
 // exclusive node journal lock. Its receipt describes live native readback.
 func ApplyInitialBlock(ctx context.Context, directory, nftPath string, lease linuxnft.BlockLease, program domain.LinuxBlockProgram,

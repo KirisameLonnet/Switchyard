@@ -50,10 +50,7 @@ type BlockPreparation struct {
 // before the node makes any changes. The renderer batch is generated from
 // the same verified program and is used for the native syntax check.
 func PrepareBlock(ctx context.Context, nftPath string, lease BlockLease, program domain.LinuxBlockProgram) (BlockPreparation, error) {
-	if !filepath.IsAbs(nftPath) || filepath.Clean(nftPath) != nftPath ||
-		lease.NodeID != program.NodeID || lease.Namespace != program.NetworkNamespaceID || lease.LeaseID != program.LeaseID ||
-		lease.Table != program.Table || lease.Chain != program.Chain || !validName(lease.LeaseID, 128) ||
-		!validName(lease.HookChain, 255) || lease.HookChain == lease.Chain || lease.Device == 0 || lease.Inode == 0 {
+	if !validBlockLease(nftPath, lease, program) {
 		return BlockPreparation{}, ErrLease
 	}
 	runtime.LockOSThread()
@@ -104,6 +101,13 @@ func PrepareBlock(ctx context.Context, nftPath string, lease BlockLease, program
 		return BlockPreparation{}, ErrDrift
 	}
 	return BlockPreparation{Generation: gen, BaseDigest: digestHex}, nil
+}
+
+func validBlockLease(nftPath string, lease BlockLease, program domain.LinuxBlockProgram) bool {
+	return filepath.IsAbs(nftPath) && filepath.Clean(nftPath) == nftPath &&
+		lease.NodeID == program.NodeID && lease.Namespace == program.NetworkNamespaceID && lease.LeaseID == program.LeaseID &&
+		lease.Table == program.Table && lease.Chain == program.Chain && validName(lease.LeaseID, 128) &&
+		validName(lease.HookChain, 255) && lease.HookChain != lease.Chain && lease.Device != 0 && lease.Inode != 0
 }
 
 func verifyNamespace(lease BlockLease) error {

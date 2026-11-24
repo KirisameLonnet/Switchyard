@@ -45,12 +45,16 @@ func blockPermitKey(root, tenant, node, namespace string) string {
 		"/namespaces/" + component(namespace) + "/initial-block"
 }
 
-func validBlockPermit(permit domain.InitialBlockPermit, epoch string, now time.Time) bool {
+func blockPermitExpiry(permit domain.InitialBlockPermit, epoch string) (time.Time, bool) {
 	expiry, err := time.Parse(time.RFC3339, permit.ExpiresAt)
-	return sandboxNodeID(permit.TenantID) && sandboxNodeID(permit.NodeID) && sandboxNodeID(permit.NamespaceID) &&
+	return expiry, sandboxNodeID(permit.TenantID) && sandboxNodeID(permit.NodeID) && sandboxNodeID(permit.NamespaceID) &&
 		sandboxNodeID(permit.LeaseID) && sandboxNodeID(permit.OperationID) && permit.Epoch == epoch &&
-		validDigest(permit.PlanHash) && err == nil && expiry.UTC().Format(time.RFC3339) == permit.ExpiresAt &&
-		expiry.After(now) && expiry.Sub(now) <= maxBlockPermitLife
+		validDigest(permit.PlanHash) && err == nil && expiry.UTC().Format(time.RFC3339) == permit.ExpiresAt
+}
+
+func validBlockPermit(permit domain.InitialBlockPermit, epoch string, now time.Time) bool {
+	expiry, valid := blockPermitExpiry(permit, epoch)
+	return valid && expiry.After(now) && expiry.Sub(now) <= maxBlockPermitLife
 }
 
 // Read verifies the current independent epoch and reads one immutable
@@ -69,17 +73,65 @@ func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, 
 	if err != nil {
 		return empty, errors.Join(ErrBlockPermit, err)
 	}
+	permit, err := readBlockPermit(resp, key, tenant, node, namespace, operationID)
+	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
+		return empty, ErrBlockPermit
+	}
+	return permit, nil
+}
+
+// ReadSealedInitialBlock proves which assignment was present in the sealed
+// intent checkpoint. Historic permits can identify the operation after expiry.
+// This method provides no current execution authorization.
+func (m *WriterMaintenance) ReadSealedInitialBlock(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operationID string) (domain.SealedBlockAssignment, error) {
+	empty := domain.SealedBlockAssignment{}
+	if !m.checkpointReady(ctx, root) || intent == nil || !sandboxNodeID(tenant) ||
+		!sandboxNodeID(node) || !sandboxNodeID(namespace) || !sandboxNodeID(operationID) {
+		return empty, ErrCheckpoint
+	}
+	checkpoint, exists, err := m.loadCheckpoint(ctx)
+	if err != nil || !exists || checkpoint.IntentRoot != root {
+		return empty, ErrCheckpoint
+	}
+	key := blockPermitKey(root, tenant, node, namespace)
+	operation := blockOperationKey(root, tenant, operationID)
+	mirror := writerHeadKey(root)
+	reply, err := intent.Txn(ctx).If(
+		clientv3.Compare(clientv3.Value(mirror), "=", "maintenance:"+checkpoint.HeadDigest),
+		clientv3.Compare(clientv3.LeaseValue(mirror), "=", 0),
+	).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
+	if err != nil || reply == nil || reply.Header == nil || reply.Header.ClusterId != checkpoint.IntentID ||
+		reply.Header.Revision != checkpoint.ReadRevision {
+		return empty, ErrCheckpoint
+	}
+	permit, err := readBlockPermit(reply, key, tenant, node, namespace, operationID)
+	if err != nil {
+		return empty, err
+	}
+	if _, valid := blockPermitExpiry(permit, checkpoint.Epoch); !valid {
+		return empty, ErrBlockPermit
+	}
+	fresh, exists, err := m.loadCheckpoint(ctx)
+	if err != nil || !exists || fresh != checkpoint {
+		return empty, ErrCheckpoint
+	}
+	return domain.SealedBlockAssignment{Permit: permit, CheckpointDigest: checkpoint.StateDigest}, nil
+}
+
+func readBlockPermit(resp *clientv3.TxnResponse, key, tenant, node, namespace, operationID string) (domain.InitialBlockPermit, error) {
+	empty := domain.InitialBlockPermit{}
 	if resp == nil || !resp.Succeeded {
 		return empty, ErrBlockPermit
 	}
 	records, err := transactionReads(resp.Responses, 2)
 	if err != nil || !durableAuthRecord(records[0], 8<<10) || !immutableKV(records[0]) ||
-		!immutableKV(records[1]) || records[0].CreateRevision != records[1].CreateRevision || string(records[1].Value) != key {
+		!durableAuthRecord(records[1], len(key)) || !immutableKV(records[1]) ||
+		records[0].CreateRevision != records[1].CreateRevision || string(records[1].Value) != key {
 		return empty, ErrBlockPermit
 	}
 	var permit domain.InitialBlockPermit
 	if decode(records[0].Value, &permit) != nil || permit.TenantID != tenant || permit.NodeID != node ||
-		permit.NamespaceID != namespace || permit.OperationID != operationID || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
+		permit.NamespaceID != namespace || permit.OperationID != operationID {
 		return empty, ErrBlockPermit
 	}
 	return permit, nil

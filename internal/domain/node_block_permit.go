@@ -13,3 +13,10 @@ type InitialBlockPermit struct {
 	PlanHash    string `json:"planHash"`
 	ExpiresAt   string `json:"expiresAt"` // Canonical UTC RFC 3339 seconds.
 }
+
+// SealedBlockAssignment binds a historical permit to a checkpoint held by
+// the independent recovery authority.
+type SealedBlockAssignment struct {
+	Permit           InitialBlockPermit
+	CheckpointDigest string
+}

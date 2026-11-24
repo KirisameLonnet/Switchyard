@@ -35,6 +35,9 @@ func ObserveBlock(ctx context.Context, nft string, lease BlockLease, program dom
 func ActivateBlock(ctx context.Context, nft string, lease BlockLease, program domain.LinuxBlockProgram, prepared BlockPreparation, expiry time.Time) (BlockObservation, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	if !validBlockLease(nft, lease, program) {
+		return BlockObservation{}, ErrLease
+	}
 	if prepared.Generation == 0 || prepared.BaseDigest != program.ExpectedBaseDigest {
 		return BlockObservation{}, ErrDrift
 	}
@@ -63,6 +66,9 @@ func ActivateBlock(ctx context.Context, nft string, lease BlockLease, program do
 }
 
 func observeBlock(ctx context.Context, nft string, lease BlockLease, program domain.LinuxBlockProgram) (BlockObservation, error) {
+	if !validBlockLease(nft, lease, program) {
+		return BlockObservation{}, ErrLease
+	}
 	if err := verifyNamespace(lease); err != nil {
 		return BlockObservation{}, err
 	}

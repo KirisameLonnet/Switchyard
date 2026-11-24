@@ -22,9 +22,9 @@ type nodeActivationConfig struct {
 	JournalDir  string               `json:"journalDir"`
 }
 
-func runNodeApply(args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard node-apply --config FILE --plan FILE")
-	flags := flag.NewFlagSet("node-apply", flag.ContinueOnError)
+func runNodeOperation(command string, args []string, out io.Writer) error {
+	usage := errors.New("usage: switchyard " + command + " --config FILE --plan FILE")
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, planFile singleArgument
 	flags.Var(&configFile, "config", "")
@@ -53,22 +53,42 @@ func runNodeApply(args []string, out io.Writer) error {
 		return err
 	}
 	defer headClient.Close()
-	authority, err := etcd.OpenNodeBlockAuthority(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch)
-	if err != nil {
-		return err
-	}
 	intent := config.Authority.Intent
 	intentTLS, err := etcdClientTLS(intent)
 	if err != nil {
 		return err
 	}
-	intentTLS.VerifyConnection = authority.VerifyPeer
+	var maintenance *etcd.WriterMaintenance
+	var authority *etcd.NodeBlockAuthority
+	if command == "node-inspect" {
+		maintenance, err = etcd.LoadWriterMaintenance(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch)
+		if err != nil {
+			return err
+		}
+		intentTLS.VerifyConnection = maintenance.VerifyPeer
+	} else {
+		authority, err = etcd.OpenNodeBlockAuthority(ctx, headClient, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch)
+		if err != nil {
+			return err
+		}
+		intentTLS.VerifyConnection = authority.VerifyPeer
+	}
 	intentClient, err := connectETCD(intent.Endpoints, intentTLS)
 	if err != nil {
 		return err
 	}
 	defer intentClient.Close()
 	lease := config.Lease
+	if maintenance != nil {
+		assignment := func(ctx context.Context) (domain.SealedBlockAssignment, error) {
+			return maintenance.ReadSealedInitialBlock(ctx, intentClient, intent.Root, lease.TenantID, lease.NodeID, lease.Namespace, config.OperationID)
+		}
+		watermark, err := agent.InspectInitialBlock(ctx, config.JournalDir, config.NFTPath, lease, program, config.PlanHash, assignment)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(watermark)
+	}
 	authorize := func(ctx context.Context) (domain.InitialBlockPermit, error) {
 		return authority.Read(ctx, intentClient, intent.Root, lease.TenantID, lease.NodeID, lease.Namespace, config.OperationID)
 	}
