@@ -4,12 +4,12 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 recovery_mode=0
 case "$mode" in
-  serve-recovery-reserve|serve-recovery-grants-mismatch) recovery_mode=1 ;;
+  serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate) recovery_mode=1 ;;
 esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
@@ -238,14 +238,14 @@ if [ "$mode" = serve-console ]; then
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-node ] || [ "$recovery_mode" = 1 ]; then
-  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
   exercise_published_node
   if [ "$recovery_mode" = 1 ]; then
     wait_identity_marker reserve-identity-sealed
     restore_identity_database identity_exact
     docker exec --user 10000 "$ory" touch /tmp/reserve-identity-restored
-    if [ "$mode" = serve-recovery-reserve ]; then exercise_node_takeover; fi
+    if [ "$mode" != serve-recovery-grants-mismatch ]; then exercise_node_takeover; fi
   fi
   wait "$control_test"
   control_test=''

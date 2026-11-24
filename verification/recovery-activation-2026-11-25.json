@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-775",
+  "workspace": "finicky-vampirebat, base 83bca97, implementation and fixtures in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, independent authority and separate old and restored intent clusters",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0, real old and restored provider processes",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none Docker environment, dedicated NET_ADMIN holder, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-activate",
+      "attempts_before_fixes": [
+        {"exit": 1, "transcript_sha256": "e25331f9f0b1a2aa6acb418c56cf9239596ddfeb67aa9ca4c7c21c0329766e97", "output_excerpt": "context deadline exceeded while waiting for connections to become ready"},
+        {"exit": 1, "transcript_sha256": "ad1fb6d390e208d147ecdf582f628efd25db7287638da4b65aeb1496f9125213", "output_excerpt": "could not seal the actual restored admin socket: exit status 1 (admin initialization unavailable"},
+        {"exit": 1, "transcript_sha256": "b32a0b5dea5e1d2fc179b985027c5e2615a7734044dd15afa68e6732992af9ec", "output_excerpt": "durable candidate did not resume exact mirror preparation: <nil>"}
+      ],
+      "findings": "夹具限定 Go 并发度与隔离 CPU 配置一致，为新 Kratos socket 创建 0700 目录，并独立读取命令 stdout JSON 和预期权限探测的 stderr。"
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-activate",
+      "exit": 0,
+      "transcript_sha256": "6021427fdd3abf9526799925d8db61973e80f7ac1434ca44d9642f6e51228852",
+      "output_excerpt": [
+        "official node-stage-takeover fenced the native node, rejected drift and recovered a lost receipt without changing the kernel",
+        "two official recovered serve replicas accepted a new password login, rejected the old cookie and foreign tenant, read revision 3 and atomically published revision 4",
+        "--- PASS: TestIsolatedServeBrowser (27.24s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "27c30cf9d0ca1cdaea5167f4025c1cbd43485bf41ad116f382de3c9ddced25e8",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "从真实封存备份恢复、停止原意图库、推进真实授权与完成 Linux 节点接管。新运行证书和运维证书分离，真实授予运行账号过宽权限时，准备拒绝且未写候选证据。旧 Kratos 仍可访问但公钥被拒绝。",
+    "真实准备命令输出丢弃后，同一命令恢复。目标镜像已持久写入，但独立旧头仍封存，正式 serve 当场拒绝。最终独立事务为活动头、发行索引和结果产生同一 revision，精确重试返回原结果。",
+    "两正式副本使用独立权威只读凭据和目标意图受限写身份。真实 Kratos whoami 仍识别旧 cookie，后继返回 401，旧副本不可继续读。新登录跨副本成功，越权租户 403，旧策略 revision 3 可查，真实预览和提交发布 revision 4。"
+  ],
+  "limitations": [
+    "该联合路径实测单成员的意图与独立权威集群、成对逻辑恢复和一个首装 Linux 阻断节点。三成员联合恢复、广义节点协调、故障每一步覆盖和无旧封存恢复不在本记录认定范围内。"
+  ]
+}

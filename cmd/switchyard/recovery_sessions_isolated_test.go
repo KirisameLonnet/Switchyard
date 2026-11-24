@@ -32,19 +32,21 @@ type testProviderTLS struct {
 	CA, Certificate, Key string
 }
 
-func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig,
-	target *pgxpool.Pool, browser *http.Client, providerTLS testProviderTLS) {
+func startServeTestRestoredKratos(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig,
+	providerTLS testProviderTLS) (native, socket string, ca []byte) {
 	t.Helper()
-	// Exercise the real restored provider and ledger while the product
-	// activation gate is still closed. The cloned realm is disposable.
-	const native = "127.0.0.1:18443"
+	administration := filepath.Join(dir, "next-admin")
+	if err := os.Mkdir(administration, 0700); err != nil {
+		t.Fatal(err)
+	}
+	native, socket = "127.0.0.1:18443", filepath.Join(administration, "admin.sock")
 	raw, err := os.ReadFile("/tmp/kratos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer clear(raw)
 	nativeConfig := strings.NewReplacer("dsn: "+isolatedBootstrapDSN, "dsn: "+recovery.KratosDSN,
-		"  public:\n", "  public:\n    port: 18443\n", isolatedBootstrapSocket, filepath.Join(dir, "next-kratos.sock"),
+		"  public:\n", "  public:\n    port: 18443\n", isolatedBootstrapSocket, socket,
 		"/tmp/cert.pem", providerTLS.Certificate, "/tmp/key.pem", providerTLS.Key).Replace(string(raw))
 	if !strings.Contains(nativeConfig, "dsn: "+recovery.KratosDSN) {
 		t.Fatal("the native provider fixture did not select restored PostgreSQL")
@@ -56,7 +58,7 @@ func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir strin
 	if err := provider.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer provider.Process.Kill()
+	t.Cleanup(func() { _ = provider.Process.Kill() })
 	exited := make(chan error, 1)
 	go func() { exited <- provider.Wait() }()
 	waitServeTest(t, ctx, exited, func() bool {
@@ -71,6 +73,15 @@ func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir strin
 	if err != nil {
 		t.Fatal(err)
 	}
+	return native, socket, pem
+}
+
+func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig,
+	target *pgxpool.Pool, browser *http.Client, providerTLS testProviderTLS) {
+	t.Helper()
+	// Exercise the real restored provider and ledger while the product
+	// activation gate is still closed. The cloned realm is disposable.
+	native, _, pem := startServeTestRestoredKratos(t, ctx, dir, recovery, providerTLS)
 	originalPEM, err := os.ReadFile("/tmp/cert.pem")
 	if err != nil {
 		t.Fatal(err)

@@ -32,6 +32,8 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 恢复授权校验成功后，使用同一运维配置运行 `switchyard prepare-node-takeover`。Linux 节点在现有节点配置中增加 `nextEpoch`、使用新只读凭据的 `restoredIntent` 及 `restoredIntentServerKeySha256`，再运行 `switchyard node-stage-takeover --config NODE_CONFIG --sign-key KEY_FILE`。运维用 `switchyard record-node-takeover --config RECOVERY_RESERVATION_CONFIG --receipt FILE` 收录各节点回执，再用 `switchyard confirm-node-takeover --config RECOVERY_RESERVATION_CONFIG` 核对全部节点。节点保留已安装规则并持久推进 fence，控制面仍保持维护。[节点接管隔离验证](verification/recovery-node-takeover-2026-11-25.json)
 
+正式启用须在 `restoredIntent` 中提供后继运行凭据，在 `restoredIntentOperator` 中提供可写权威镜像的独立运维连接，并在 `restoredKratos` 中配置已审核恢复实例的 HTTPS `endpoint` 和 `caPem`。节点接管核对后，先运行 `switchyard stage-recovered-writer --config RECOVERY_RESERVATION_CONFIG`，再运行 `switchyard activate-recovered-authority --config RECOVERY_RESERVATION_CONFIG`。配置仍引用旧维护 epoch，正式 `serve` 使用新 epoch、恢复后的存储和受限运行凭据。结果未知时重试相同命令与配置。[正式恢复启用隔离验证](verification/recovery-activation-2026-11-25.json)
+
 `serve` 的 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用 [登录节流迁移](internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`，其值为 32 字节随机密钥的 Base64 编码。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。[正式入口隔离联测](verification/serve-browser-2026-11-25.json)
 
 为身份恢复配置 `initialHead.identityOrigin` 时，可一并在 `initialHead.kratosServerKeySha256` 固定 Kratos 服务端公钥。后继的私有恢复配置使用 `restoredKratosServerKeySha256`，并由对应证书启动连接已复核身份库的本地 Kratos。后继服务要求公钥固定，所有浏览器及会话请求沿用独立权威的绑定。[Kratos 连接隔离验证](verification/recovery-kratos-binding-2026-11-25.json)

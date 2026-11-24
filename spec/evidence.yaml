@@ -583,3 +583,18 @@ evidence:
       - icsm-83
     limitations:
       - 活动后继联合签发未执行，提供方 DSN 由受信运维部署
+  - id: icsm-776
+    title: 真实恢复签发后双副本允许新登录及发布
+    kind: test
+    result: supports
+    context: verification/recovery-activation-2026-11-25.json
+    coverage: partial
+    configuration: 独立 etcd 3.6.17、真实恢复 PostgreSQL 17.7、两个 Kratos 26.2.0 和 Linux nftables
+    scenario: 准备后拒绝 serve，活动签发后真实双副本拒绝旧 cookie，接受同源新登录和下一意图版本
+    version: 工作区基于 83bca97
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+    limitations:
+      - 真实单成员联合恢复，三成员与广义平台另验

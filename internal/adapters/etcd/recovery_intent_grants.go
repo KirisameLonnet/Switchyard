@@ -37,7 +37,7 @@ type grantFenceMigration struct {
 // CheckRestoredGrantFences allows the original sealed intent or only the
 // expected staged pairs, while checking every other key against the seal.
 func (p *PendingGrantRecovery) CheckRestoredGrantFences(ctx context.Context, restored *clientv3.Client) error {
-	_, _, err := p.readRestoredGrantFences(ctx, restored)
+	_, _, err := p.readRestoredGrantFences(ctx, restored, "")
 	return err
 }
 
@@ -48,7 +48,7 @@ func (p *PendingGrantRecovery) StageIntentGrantFences(ctx context.Context, resto
 	if verifyLedger == nil {
 		return empty, grantadmin.ErrRecoveryGrants
 	}
-	scan, pending, err := p.readRestoredGrantFences(ctx, restored)
+	scan, pending, err := p.readRestoredGrantFences(ctx, restored, "")
 	if err != nil {
 		return empty, err
 	}
@@ -62,7 +62,7 @@ func (p *PendingGrantRecovery) StageIntentGrantFences(ctx context.Context, resto
 		}
 	}
 	if len(pending) != 0 {
-		scan, pending, err = p.readRestoredGrantFences(ctx, restored)
+		scan, pending, err = p.readRestoredGrantFences(ctx, restored, "")
 		if err != nil || len(pending) != 0 {
 			return empty, grantadmin.ErrRecoveryGrants
 		}
@@ -92,9 +92,9 @@ func (p *PendingGrantRecovery) grantStageResult(scan checkpointScan) (RecoveryGr
 	return result, raw, err
 }
 
-func (p *PendingGrantRecovery) requireGrantStage(ctx context.Context, restored *clientv3.Client) (RecoveryGrantStageResult, []clientv3.Cmp, error) {
+func (p *PendingGrantRecovery) requireGrantStage(ctx context.Context, restored *clientv3.Client, preparedMirror string) (RecoveryGrantStageResult, []clientv3.Cmp, error) {
 	empty := RecoveryGrantStageResult{}
-	scan, pending, err := p.readRestoredGrantFences(ctx, restored)
+	scan, pending, err := p.readRestoredGrantFences(ctx, restored, preparedMirror)
 	if err != nil || len(pending) != 0 {
 		return empty, nil, grantadmin.ErrRecoveryGrants
 	}
@@ -111,7 +111,7 @@ func (p *PendingGrantRecovery) requireGrantStage(ctx context.Context, restored *
 	return result, append(conditions, recordCondition(key, entries[0])), nil
 }
 
-func (p *PendingGrantRecovery) readRestoredGrantFences(ctx context.Context, restored *clientv3.Client) (checkpointScan, []grantFenceMigration, error) {
+func (p *PendingGrantRecovery) readRestoredGrantFences(ctx context.Context, restored *clientv3.Client, preparedMirror string) (checkpointScan, []grantFenceMigration, error) {
 	empty := checkpointScan{}
 	if restored == nil {
 		return empty, nil, grantadmin.ErrRecoveryGrants
@@ -140,27 +140,33 @@ func (p *PendingGrantRecovery) readRestoredGrantFences(ctx context.Context, rest
 		tenant.fence.before, tenant.fence.after = oldFence, newFence
 		keys[prefix+"epoch"], keys[prefix+"fence"] = &tenant.epoch, &tenant.fence
 	}
+	previousMirror := "maintenance:" + p.Reservation.PreviousHeadDigest
 	scan, err := scanCheckpointProjected(ctx, restored, root, p.Reservation.NextHead.IntentClusterID, nil,
-		func(kv *mvccpb.KeyValue) ([]byte, error) {
+		func(kv *mvccpb.KeyValue) ([]byte, []byte, error) {
+			if preparedMirror != "" && string(kv.Key) == writerHeadKey(root) && string(kv.Value) == preparedMirror {
+				original := []byte(previousMirror)
+				return original, original, nil
+			}
 			migration := keys[string(kv.Key)]
 			if migration == nil {
-				return kv.Value, nil
+				return kv.Value, kv.Value, nil
 			}
 			migration.entry = kv
 			switch {
 			case bytes.Equal(kv.Value, migration.before):
-				return migration.before, nil
+				return migration.before, kv.Value, nil
 			case bytes.Equal(kv.Value, migration.after):
 				migration.staged = true
-				return migration.before, nil
+				return migration.before, kv.Value, nil
 			default:
-				return nil, grantadmin.ErrRecoveryGrants
+				return nil, nil, grantadmin.ErrRecoveryGrants
 			}
 		})
 	if err != nil {
 		return empty, nil, err
 	}
-	if scan.mirror != "maintenance:"+p.Reservation.PreviousHeadDigest || scan.digest != checkpoint.StateDigest || scan.records != checkpoint.Records {
+	if scan.mirror != previousMirror && (preparedMirror == "" || scan.mirror != preparedMirror) ||
+		scan.digest != checkpoint.StateDigest || scan.records != checkpoint.Records {
 		return empty, nil, ErrCheckpointMismatch
 	}
 	pending := make([]grantFenceMigration, 0, len(migrations))

@@ -121,7 +121,7 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 {
 		switch args[0] {
 		case "reserve-recovered-authority", "prepare-recovered-grants", "stage-recovered-grant-ledger", "stage-recovered-grant-fences",
-			"prepare-node-takeover", "record-node-takeover", "confirm-node-takeover":
+			"prepare-node-takeover", "record-node-takeover", "confirm-node-takeover", "stage-recovered-writer", "activate-recovered-authority":
 			return runRecoveryReservation(args[0], args[1:], out)
 		}
 	}

@@ -40,9 +40,9 @@ func takeoverKey(prefix, kind string, scope domain.NodeRecoveryScope) string {
 	return prefix + kind + "/" + scopedRecoveryKey(scope)
 }
 
-func (p *PendingGrantRecovery) takeoverTemplates(ctx context.Context, restored *clientv3.Client) (NodeTakeoverRound, []clientv3.Cmp, error) {
+func (p *PendingGrantRecovery) takeoverTemplates(ctx context.Context, restored *clientv3.Client, preparedMirror string) (NodeTakeoverRound, []clientv3.Cmp, error) {
 	empty := NodeTakeoverRound{}
-	stage, conditions, err := p.requireGrantStage(ctx, restored)
+	stage, conditions, err := p.requireGrantStage(ctx, restored, preparedMirror)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -88,7 +88,7 @@ func (p *PendingGrantRecovery) takeoverTemplates(ctx context.Context, restored *
 
 func (p *PendingGrantRecovery) PrepareNodeTakeover(ctx context.Context, restored *clientv3.Client) (NodeTakeoverRound, error) {
 	empty := NodeTakeoverRound{}
-	round, conditions, err := p.takeoverTemplates(ctx, restored)
+	round, conditions, err := p.takeoverTemplates(ctx, restored, "")
 	if err != nil {
 		return empty, err
 	}
@@ -147,7 +147,7 @@ func (p *PendingGrantRecovery) readTakeoverRound(ctx context.Context, template N
 }
 
 func (p *PendingGrantRecovery) RecordNodeTakeover(ctx context.Context, restored *clientv3.Client, proof domain.SignedNodeTakeover) error {
-	template, conditions, err := p.takeoverTemplates(ctx, restored)
+	template, conditions, err := p.takeoverTemplates(ctx, restored, "")
 	if err != nil {
 		return err
 	}
@@ -178,13 +178,13 @@ func (p *PendingGrantRecovery) RecordNodeTakeover(ctx context.Context, restored 
 }
 
 func (p *PendingGrantRecovery) ConfirmNodeTakeover(ctx context.Context, restored *clientv3.Client) (NodeTakeoverResult, error) {
-	result, _, err := p.confirmNodeTakeover(ctx, restored)
+	result, _, err := p.confirmNodeTakeover(ctx, restored, "")
 	return result, err
 }
 
-func (p *PendingGrantRecovery) confirmNodeTakeover(ctx context.Context, restored *clientv3.Client) (NodeTakeoverResult, []clientv3.Cmp, error) {
+func (p *PendingGrantRecovery) confirmNodeTakeover(ctx context.Context, restored *clientv3.Client, preparedMirror string) (NodeTakeoverResult, []clientv3.Cmp, error) {
 	empty := NodeTakeoverResult{}
-	template, conditions, err := p.takeoverTemplates(ctx, restored)
+	template, conditions, err := p.takeoverTemplates(ctx, restored, preparedMirror)
 	if err != nil {
 		return empty, nil, err
 	}

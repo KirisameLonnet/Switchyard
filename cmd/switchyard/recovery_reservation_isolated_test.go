@@ -85,6 +85,10 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	}
 	stale, _ := target("reserve-older", oldSnapshot)
 	current, restored := target("reserve-matching", snapshot)
+	activating := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-recovery-activate"
+	if activating {
+		serveTestUseRecoveredRuntime(t, ctx, dir, &current, restored)
+	}
 	obsolete := current.RestoredIntent
 	obsolete.CertFile, obsolete.KeyFile = config.ETCD.CertFile, config.ETCD.KeyFile
 	oldTransport, err := etcdClientTLS(obsolete)
@@ -229,6 +233,10 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	}
 	serveTestTakeover(t, ctx, dir, cfgFile, current)
 	assertRuntimeClosed()
+	if activating {
+		serveTestActivateRecovery(t, ctx, dir, current, config, authority, restored, browser, nativeTLS)
+		return
+	}
 	serveTestIdentitySessionEpochs(t, ctx, dir, current, database, browser, nativeTLS)
 }
 

@@ -10347,3 +10347,28 @@ tasks:
       since: 2026-11-24T21:26:29.520Z
       until: 2026-11-25T09:31:03.411Z
       epoch: 2
+  - id: icsm-775
+    title: 签发并验证真实恢复后的正式控制面
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 在独立维护下验证真实授权、恢复身份端点与全部节点后继证据，耐久准备目标意图镜像，核对完毕后原子签发活动头和唯一 epoch。支持半完成和丢输出的精确恢复。运维与运行凭据分离。用真实 serve 后继验证新登录、授权及提交，拒绝旧实例、旧证书和旧会话。
+    source:
+      - icsm-82
+      - icsm-83
+    dependsOn:
+      - icsm-767
+      - icsm-769
+      - icsm-771
+      - icsm-773
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:32:55.209Z
+      until: 2026-11-25T09:43:30.068Z
+      epoch: 2

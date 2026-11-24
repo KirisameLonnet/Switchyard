@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,17 +16,25 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
+	"switchyard/internal/auth/oryauth"
 	"switchyard/internal/domain"
 )
 
 type recoveryReservationConfig struct {
 	identityCheckpointConfig
-	RestoredIntent          serveETCD `json:"restoredIntent"`
-	RestoredIntentClusterID uint64    `json:"restoredIntentClusterId"`
-	RestoredServerKeys      []string  `json:"restoredIntentServerKeySha256"`
-	RestoredKratosKeys      []string  `json:"restoredKratosServerKeySha256,omitempty"`
-	RecoveryID              string    `json:"recoveryId"`
-	NextEpoch               string    `json:"nextEpoch"`
+	RestoredIntent          serveETCD      `json:"restoredIntent"`
+	RestoredIntentOperator  *serveETCD     `json:"restoredIntentOperator,omitempty"`
+	RestoredIntentClusterID uint64         `json:"restoredIntentClusterId"`
+	RestoredServerKeys      []string       `json:"restoredIntentServerKeySha256"`
+	RestoredKratosKeys      []string       `json:"restoredKratosServerKeySha256,omitempty"`
+	RestoredKratos          recoveryKratos `json:"restoredKratos,omitempty"`
+	RecoveryID              string         `json:"recoveryId"`
+	NextEpoch               string         `json:"nextEpoch"`
+}
+
+type recoveryKratos struct {
+	Endpoint string `json:"endpoint"`
+	CAPEM    string `json:"caPem"`
 }
 
 func runRecoveryReservation(command string, args []string, out io.Writer) error {
@@ -46,38 +55,72 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 		config.RestoredIntent.Root != config.IntentRoot || config.RestoredIntentClusterID == 0 || len(config.RestoredServerKeys) == 0 {
 		return errors.New("invalid private recovery reservation configuration")
 	}
+	activating := command == "stage-recovered-writer" || command == "activate-recovered-authority"
+	if activating && (config.RestoredIntentOperator == nil || config.RestoredKratos.Endpoint == "" || config.RestoredKratos.CAPEM == "" ||
+		len(config.RestoredKratosKeys) == 0) {
+		return errors.New("recovery activation requires separate operator credentials and the restored Kratos endpoint")
+	}
+	runtimeTLS, err := etcdClientTLS(config.RestoredIntent)
+	if err != nil {
+		return err
+	}
+	certificate := sha256.Sum256(runtimeTLS.Certificates[0].Certificate[0])
+	target := etcd.RecoveryTarget{Epoch: config.NextEpoch, IntentRoot: config.IntentRoot,
+		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys,
+		KratosServerKeys: config.RestoredKratosKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	maintenance, closeAuthority, err := openRecoveryMaintenance(ctx, config.Recovery)
 	if err != nil {
+		if command == "activate-recovered-authority" {
+			return readCompletedRecovery(ctx, config, target, out)
+		}
 		return err
 	}
 	defer closeAuthority()
 	if _, err := maintenance.RequireIntentCheckpoint(ctx, config.IntentRoot); err != nil {
 		return err
 	}
-	transport, err := etcdClientTLS(config.RestoredIntent)
-	if err != nil {
-		return err
-	}
-	certificate := sha256.Sum256(transport.Certificates[0].Certificate[0])
-	verifyCandidate := etcd.InitialIntentPeerVerifier(etcd.WriterHead{IntentServerKeys: config.RestoredServerKeys})
-	transport.VerifyConnection = func(state tls.ConnectionState) error {
+	verifyPeer := etcd.InitialIntentPeerVerifier(etcd.WriterHead{IntentServerKeys: config.RestoredServerKeys})
+	verifyCandidate := func(state tls.ConnectionState) error {
 		if err := maintenance.VerifyRestoredPeer(state); err != nil {
 			return err
 		}
-		return verifyCandidate(state)
+		return verifyPeer(state)
 	}
-	restored, err := connectETCD(config.RestoredIntent.Endpoints, transport)
+	runtimeTLS.VerifyConnection = verifyCandidate
+	operator := config.RestoredIntent
+	transport := runtimeTLS
+	if config.RestoredIntentOperator != nil {
+		operator = *config.RestoredIntentOperator
+		transport, err = etcdClientTLS(operator)
+		if err != nil || operator.Root != config.IntentRoot {
+			return errors.New("invalid restored intent operator connection")
+		}
+		operatorCertificate := sha256.Sum256(transport.Certificates[0].Certificate[0])
+		if activating && operatorCertificate == certificate {
+			return etcd.ErrRecoveryWriterPermission
+		}
+		transport.VerifyConnection = verifyCandidate
+	}
+	restored, err := connectETCD(operator.Endpoints, transport)
 	if err != nil {
 		return err
 	}
 	defer restored.Close()
-	target := etcd.RecoveryTarget{Epoch: config.NextEpoch, IntentRoot: config.IntentRoot,
-		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys,
-		KratosServerKeys: config.RestoredKratosKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
+	if activating {
+		runtime, err := connectETCD(config.RestoredIntent.Endpoints, runtimeTLS)
+		if err != nil {
+			return err
+		}
+		defer runtime.Close()
+		if err := etcd.CheckRecoveredRuntimeWriter(ctx, runtime, target.IntentRoot, target.IntentClusterID); err != nil {
+			return err
+		}
+	}
 	switch command {
-	case "stage-recovered-grant-ledger", "stage-recovered-grant-fences", "prepare-node-takeover", "record-node-takeover", "confirm-node-takeover":
+	case "stage-recovered-grant-ledger", "stage-recovered-grant-fences", "prepare-node-takeover", "record-node-takeover", "confirm-node-takeover",
+		"stage-recovered-writer", "activate-recovered-authority":
 		return runPendingRecoveryPhase(ctx, maintenance, restored, config, target, command, receiptPath.value, out)
 	}
 	prepareGrants := command == "prepare-recovered-grants"
@@ -136,6 +179,23 @@ func runPendingRecoveryPhase(ctx context.Context, maintenance *etcd.WriterMainte
 			return err
 		}
 		return runNodeTakeoverOperator(ctx, pending, restored, command, receiptPath, out)
+	case "stage-recovered-writer", "activate-recovered-authority":
+		verifyActivation := func(ctx context.Context) error {
+			if err := checkRestoredKratos(ctx, config); err != nil {
+				return err
+			}
+			return verify(ctx)
+		}
+		var result etcd.RecoveryActivation
+		if command == "stage-recovered-writer" {
+			result, err = pending.StageRecoveredWriter(ctx, restored, verifyActivation)
+		} else {
+			result, err = pending.ActivateRecovery(ctx, restored, verifyActivation)
+		}
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
 	}
 	check := func(ctx context.Context) error {
 		return pending.CheckRestoredGrantFences(ctx, restored)
@@ -152,6 +212,39 @@ func runPendingRecoveryPhase(ctx context.Context, maintenance *etcd.WriterMainte
 		ReservationDigest string `json:"reservationSha256"`
 		Tenants           int    `json:"tenantCount"`
 	}{"staged", pending.Grants.NextEpoch, pending.Grants.ReservationDigest, len(pending.Grants.Tenants)})
+}
+
+func checkRestoredKratos(ctx context.Context, config recoveryReservationConfig) error {
+	roots := x509.NewCertPool()
+	verify := etcd.InitialIntentPeerVerifier(etcd.WriterHead{IntentServerKeys: config.RestoredKratosKeys})
+	if !roots.AppendCertsFromPEM([]byte(config.RestoredKratos.CAPEM)) ||
+		oryauth.CheckProductionPeer(ctx, config.RestoredKratos.Endpoint, roots, verify) != nil {
+		return errors.New("restored Kratos TLS identity is unavailable")
+	}
+	return nil
+}
+
+func readCompletedRecovery(ctx context.Context, config recoveryReservationConfig, target etcd.RecoveryTarget, out io.Writer) error {
+	active := config.Recovery
+	active.Epoch = config.NextEpoch
+	store, closeStore, err := openFencedStore(ctx, config.RestoredIntent, active)
+	if err != nil {
+		return err
+	}
+	defer closeStore()
+	origin, found := store.IdentityOrigin()
+	if !found || origin.PrincipalBinding != config.PrincipalBinding || origin.Product.ClusterID != config.ProductClusterID ||
+		origin.Kratos.ClusterID != config.KratosClusterID || origin.Kratos.Schema != config.KratosSchema {
+		return etcd.ErrIdentityCheckpointMismatch
+	}
+	if err := checkRestoredKratos(ctx, config); err != nil {
+		return err
+	}
+	result, err := store.ReadCompletedRecovery(ctx, config.Recovery.Epoch, config.RecoveryID, target)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(result)
 }
 
 func runNodeTakeoverOperator(ctx context.Context, pending *etcd.PendingGrantRecovery, restored *clientv3.Client, command, receiptPath string, out io.Writer) error {

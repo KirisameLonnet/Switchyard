@@ -33,7 +33,7 @@ func nativeServeMode(mode string) bool {
 }
 
 func successorServeMode(mode string) bool {
-	return mode == "serve-recovery-reserve" || mode == "serve-recovery-grants-mismatch"
+	return mode == "serve-recovery-reserve" || mode == "serve-recovery-grants-mismatch" || mode == "serve-recovery-activate"
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {

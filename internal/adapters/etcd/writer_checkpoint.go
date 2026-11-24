@@ -184,7 +184,7 @@ func scanCheckpointEntries(ctx context.Context, client *clientv3.Client, root st
 }
 
 func scanCheckpointProjected(ctx context.Context, client *clientv3.Client, root string, expectedCluster uint64,
-	visit func(*mvccpb.KeyValue) error, projection func(*mvccpb.KeyValue) ([]byte, error)) (checkpointScan, error) {
+	visit func(*mvccpb.KeyValue) error, projection func(*mvccpb.KeyValue) (original, staged []byte, err error)) (checkpointScan, error) {
 	prefix := root + "/"
 	end := clientv3.GetPrefixRangeEnd(prefix)
 	start := prefix
@@ -236,13 +236,14 @@ func scanCheckpointProjected(ctx context.Context, client *clientv3.Client, root 
 			}
 			value := kv.Value
 			if projection != nil {
+				var staged []byte
 				var err error
-				value, err = projection(kv)
+				value, staged, err = projection(kv)
 				if err != nil {
 					return checkpointScan{}, err
 				}
 				hashField(actual, kv.Key)
-				hashField(actual, kv.Value)
+				hashField(actual, staged)
 			}
 			hashField(state, kv.Key)
 			hashField(state, value)
