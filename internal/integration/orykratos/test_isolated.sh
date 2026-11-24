@@ -150,6 +150,7 @@ if [ "$mode" != local-account ]; then
 fi
 if [ "$mode" = serve ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/002_login_rate_limit.sql
+  docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/003_authorization.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
 fi
 docker start "$ory" >/dev/null

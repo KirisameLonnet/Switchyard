@@ -37,8 +37,8 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
-	"switchyard/internal/auth/authorizer"
 	"switchyard/internal/auth/commitpolicy"
+	"switchyard/internal/auth/grantadmin"
 	"switchyard/internal/auth/oryauth"
 	"switchyard/internal/auth/policy"
 	"switchyard/internal/controller"
@@ -47,9 +47,8 @@ import (
 
 const serveTestOrigin = "https://127.0.0.1:8443"
 
-// This exercises the shipped serve command. Test fixtures publish the first
-// recovery head and authorization grants; their management paths are separate
-// work and this smoke test does not satisfy their acceptance contracts.
+// This exercises the shipped serve and authorize commands. A fixture issues
+// the first infrastructure recovery head for the disposable clusters.
 func TestIsolatedServeBrowser(t *testing.T) {
 	if os.Getenv("SWITCHYARD_SERVE_ISOLATED") != "1" {
 		t.Skip("requires dedicated network-none Kratos and PostgreSQL containers")
@@ -88,7 +87,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("cannot map bootstrapped identity")
 	}
 
-	authorityCfg, authority, _, _ := startServeTestEtcd(t, ctx, dir, "recovery")
+	authorityCfg, authority, _, recoveryProcess := startServeTestEtcd(t, ctx, dir, "recovery")
 	intentCfg, intent, intentServerKey, intentProcess := startServeTestEtcd(t, ctx, dir, "intent")
 	const (
 		authorityName = "isolated-recovery"
@@ -122,22 +121,26 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	putServeTest(t, ctx, authority, clientv3.OpPut(authorityKey, string(headBytes)),
 		clientv3.OpPut(authorityKey+"/epochs/"+encode([]byte(epoch)), digest))
 	putServeTest(t, ctx, intent, clientv3.OpPut(root+"/authority/writer-head", digest))
-	for _, tenant := range []string{"tenant-a", "tenant-b"} {
-		commit := commitpolicy.Snapshot{Schema: commitpolicy.SnapshotSchema, Tenant: tenant, Version: "fixture", Complete: true, Grants: []commitpolicy.Grant{}}
-		read := policy.Snapshot{Tenant: tenant, Version: "fixture", Complete: true, Grants: []policy.Grant{}}
-		if tenant == "tenant-a" {
-			commit.Grants = append(commit.Grants, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
-			read.Grants = append(read.Grants, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
+	recovery := serveRecovery{ETCD: authorityCfg, HeadKey: authorityKey, ClusterID: clusterID(authority), AuthorityID: authorityName, Epoch: epoch}
+	operator := filepath.Join(dir, "operator.json")
+	writeServeTestJSON(t, operator, authorizeConfig{Intent: intentCfg, Recovery: recovery, PostgresDSN: isolatedBootstrapDSN, BootstrapSocket: isolatedBootstrapSocket})
+	initial := map[string]grantadmin.Change{}
+	for _, tenant := range []string{"tenant-a", "tenant-b", "tenant-control"} {
+		change := grantadmin.Change{OperationID: "grant-1", TenantID: tenant, Commit: []commitpolicy.Grant{}, Read: []policy.Grant{}}
+		if tenant != "tenant-b" {
+			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
+			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
 		}
-		snapshot, err := authorizer.DescribeSnapshot(1, commit, read)
-		if err != nil {
-			t.Fatal(err)
-		}
-		fence := domain.AuthFence{TenantID: tenant, AuthorityEpoch: epoch, Generation: 1, Phase: domain.AuthFenceActive, Snapshot: snapshot}
-		prefix := root + "/tenants/" + encode([]byte(tenant)) + "/auth"
-		putServeTest(t, ctx, intent, clientv3.OpPut(prefix+"/fence", testJSON(t, fence)), clientv3.OpPut(prefix+"/epoch", epoch),
-			clientv3.OpPut(prefix+"/snapshots/commit-intent", testJSON(t, commit)), clientv3.OpPut(prefix+"/snapshots/inventory-read", testJSON(t, read)))
+		initial[tenant] = change
+		runServeTestAuthorize(t, ctx, dir, operator, change, 1)
 	}
+	changed := initial["tenant-a"]
+	changed.Read = []policy.Grant{}
+	if err := serveTestAuthorize(t, ctx, dir, operator, changed).Run(); err == nil {
+		t.Fatal("reusing a grant operation identifier accepted a different snapshot")
+	}
+	runServeTestAuthorize(t, ctx, dir, operator, initial["tenant-a"], 1)
+	t.Log("the authorization command published real PostgreSQL grants and enforced operation identity")
 	pem, err := os.ReadFile("/tmp/cert.pem")
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +148,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	relay := startServeTestRelay(t)
 	config := serveConfig{
 		BrowserOrigin: serveTestOrigin, TLSCertFile: "/tmp/cert.pem", TLSKeyFile: "/tmp/key.pem", BootstrapSocket: isolatedBootstrapSocket,
-		ETCD: intentCfg, Recovery: serveRecovery{ETCD: authorityCfg, HeadKey: authorityKey, ClusterID: clusterID(authority), AuthorityID: authorityName, Epoch: epoch},
+		ETCD: intentCfg, Recovery: recovery,
 		Ory:      serveOry{Whoami: "https://" + relay.listener.Addr().String(), CookieName: "ory_kratos_session", PrincipalBinding: principalNamespace, CAPEM: string(pem)},
 		Postgres: servePG{DSN: isolatedBootstrapDSN, Key: base64.StdEncoding.EncodeToString(rateKey[:])},
 	}
@@ -178,6 +181,12 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if code, _ := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:submit", submission, true); code != http.StatusOK {
 		t.Fatalf("authorized submit returned %d", code)
+	}
+	controlIntent := strings.Replace(intentJSON, "tenant-a", "tenant-control", 1)
+	control := []byte(testJSON(t, map[string]any{"tenantId": "tenant-control", "resourceId": "policy", "requestId": "request-control",
+		"idempotencyKey": "key-control", "createIfAbsent": true, "intentJson": base64.StdEncoding.EncodeToString([]byte(controlIntent))}))
+	if code, _ := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:submit", control, true); code != http.StatusOK {
+		t.Fatalf("control tenant submit returned %d", code)
 	}
 	if code, body := serveTestRequest(t, ctx, peer, http.MethodGet, readPath, nil, false); code != http.StatusOK || !bytes.Contains(body, []byte(base64.StdEncoding.EncodeToString([]byte(intentJSON)))) {
 		t.Fatalf("authorized read did not return committed bytes: status %d", code)
@@ -213,6 +222,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	t.Log("unreachable Ory and suspended etcd rejected reads and replay; the same cookie read the original version after recovery")
 	serveTestConcurrentCommit(t, ctx, client, peer)
+	serveTestRevokeGrants(t, ctx, dir, operator, initial["tenant-a"], intent, root, recoveryProcess, client, peer, submission)
 	browserURL, _ := url.Parse(serveTestOrigin)
 	session := jar.Cookies(browserURL)
 	if code, _ := serveTestRequest(t, ctx, peer, http.MethodPost, "/self-service/logout", nil, true); code != http.StatusNoContent {
@@ -294,6 +304,169 @@ func serveTestSharedSourceAndGlobalQuota(t *testing.T, ctx context.Context, key 
 		t.Fatal("a replica with a different digest key bypassed existing limits")
 	}
 	t.Log("two PostgreSQL pools enforced the source and global budgets and rejected a mismatched digest key")
+}
+
+func serveTestAuthorize(t *testing.T, ctx context.Context, dir, config string, change grantadmin.Change) *exec.Cmd {
+	t.Helper()
+	path := filepath.Join(dir, change.TenantID+"-"+change.OperationID+".json")
+	writeServeTestJSON(t, path, change)
+	return exec.CommandContext(ctx, "/tmp/switchyard", "authorize", "--config", config, "--change", path)
+}
+
+func runServeTestAuthorize(t *testing.T, ctx context.Context, dir, config string, change grantadmin.Change, revision uint64) {
+	t.Helper()
+	command := serveTestAuthorize(t, ctx, dir, config, change)
+	command.Stderr = os.Stderr
+	out, err := command.Output()
+	var descriptor domain.AuthSnapshot
+	if err != nil || json.Unmarshal(out, &descriptor) != nil || descriptor.PGRevision != revision {
+		t.Fatalf("authorization publication for %s failed: %v", change.TenantID, err)
+	}
+}
+
+func serveTestRevokeGrants(t *testing.T, ctx context.Context, dir, config string, initial grantadmin.Change, intent *clientv3.Client,
+	root string, recoveryProcess *os.Process, first, second *http.Client, replay []byte) {
+	t.Helper()
+	db, err := pgxpool.New(ctx, isolatedBootstrapDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const faultLock = 38776
+	_, err = db.Exec(ctx, `
+		CREATE FUNCTION switchyard_identity.test_pause_grant_apply() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.tenant_id = 'tenant-a' AND NEW.auth_revision = 2 THEN
+				PERFORM pg_advisory_xact_lock(38776);
+			END IF;
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER test_pause_grant_apply BEFORE UPDATE OF auth_revision
+		ON switchyard_identity.authorization_tenants FOR EACH ROW EXECUTE FUNCTION switchyard_identity.test_pause_grant_apply();`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", faultLock); err != nil {
+		t.Fatal(err)
+	}
+	unlock := func() {
+		t.Helper()
+		if _, err := conn.Exec(ctx, "SELECT pg_advisory_unlock($1)", faultLock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revoke := grantadmin.Change{TenantID: initial.TenantID, OperationID: "revoke-2", ExpectedRevision: 1,
+		Commit: []commitpolicy.Grant{}, Read: []policy.Grant{}}
+	cmd := serveTestAuthorize(t, ctx, dir, config, revoke)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		unlock()
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	fenceKey := root + "/tenants/" + base64.RawURLEncoding.EncodeToString([]byte(initial.TenantID)) + "/auth/fence"
+	waitServeTest(t, ctx, exited, func() bool {
+		row, err := intent.Get(ctx, fenceKey)
+		if err != nil || len(row.Kvs) != 1 {
+			return false
+		}
+		var fence domain.AuthFence
+		return json.Unmarshal(row.Kvs[0].Value, &fence) == nil && fence.Phase == domain.AuthFenceTransition && fence.Operation.ID == revoke.OperationID
+	})
+	if code, _ := serveTestRequest(t, ctx, first, http.MethodPost, "/v1/intent:submit", replay, true); code != http.StatusServiceUnavailable {
+		t.Fatalf("replay during authorization transition returned %d", code)
+	}
+	var newSubmission map[string]any
+	if err := json.Unmarshal(replay, &newSubmission); err != nil {
+		t.Fatal(err)
+	}
+	delete(newSubmission, "createIfAbsent")
+	newSubmission["expectedRevision"], newSubmission["requestId"], newSubmission["idempotencyKey"] = "2", "revoked-request", "revoked-key"
+	fresh := []byte(testJSON(t, newSubmission))
+	if code, _ := serveTestRequest(t, ctx, second, http.MethodPost, "/v1/intent:submit", fresh, true); code != http.StatusServiceUnavailable {
+		t.Fatalf("new submission during authorization transition returned %d", code)
+	}
+	readPath := "/v1/current-intent?tenantId=tenant-a&resourceId=policy"
+	if code, _ := serveTestRequest(t, ctx, second, http.MethodGet, readPath, nil, false); code != http.StatusServiceUnavailable {
+		t.Fatalf("read during authorization transition returned %d", code)
+	}
+	controlPath := "/v1/current-intent?tenantId=tenant-control&resourceId=policy"
+	if code, _ := serveTestRequest(t, ctx, second, http.MethodGet, controlPath, nil, false); code != http.StatusOK {
+		t.Fatalf("authorization transition interfered with an unrelated tenant: %d", code)
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		unlock()
+		t.Fatal(err)
+	}
+	if err := <-exited; err == nil || err.Error() != "signal: killed" {
+		unlock()
+		t.Fatalf("authorization process did not stop at the injected crash: %v", err)
+	}
+	unlock()
+	if code, _ := serveTestRequest(t, ctx, second, http.MethodGet, readPath, nil, false); code != http.StatusServiceUnavailable {
+		t.Fatalf("read before recovery returned %d", code)
+	}
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", faultLock); err != nil {
+		t.Fatal(err)
+	}
+	cmd = serveTestAuthorize(t, ctx, dir, config, revoke)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		unlock()
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	exited = make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	waitServeTest(t, ctx, exited, func() bool {
+		var count int
+		err := db.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock' AND query LIKE 'UPDATE switchyard_identity.authorization_tenants SET generation%'`).Scan(&count)
+		return err == nil && count == 1
+	})
+	if err := recoveryProcess.Signal(syscall.SIGSTOP); err != nil {
+		unlock()
+		t.Fatal(err)
+	}
+	defer recoveryProcess.Signal(syscall.SIGCONT)
+	unlock()
+	if err := <-exited; err == nil {
+		t.Fatal("authorization publication reported success without the recovery authority")
+	}
+	var phase string
+	if err := db.QueryRow(ctx, `SELECT phase FROM switchyard_identity.authorization_operations
+		WHERE tenant_id = $1 AND operation_id = $2`, revoke.TenantID, revoke.OperationID).Scan(&phase); err != nil || phase != "applied" {
+		t.Fatalf("publication fault did not leave a committed PostgreSQL change: %s, %v", phase, err)
+	}
+	if err := recoveryProcess.Signal(syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := serveTestRequest(t, ctx, first, http.MethodGet, readPath, nil, false); code != http.StatusServiceUnavailable {
+		t.Fatalf("restoring authority without finishing publication returned %d", code)
+	}
+	runServeTestAuthorize(t, ctx, dir, config, revoke, 2)
+	if code, _ := serveTestRequest(t, ctx, first, http.MethodPost, "/v1/intent:submit", replay, true); code != http.StatusForbidden {
+		t.Fatalf("replay under revoked grants returned %d", code)
+	}
+	if code, _ := serveTestRequest(t, ctx, first, http.MethodPost, "/v1/intent:submit", fresh, true); code != http.StatusForbidden {
+		t.Fatalf("new submission under revoked grants returned %d", code)
+	}
+	if code, _ := serveTestRequest(t, ctx, second, http.MethodGet, readPath, nil, false); code != http.StatusForbidden {
+		t.Fatalf("read under revoked grants returned %d", code)
+	}
+	initial.OperationID, initial.ExpectedRevision = "grant-3", 2
+	runServeTestAuthorize(t, ctx, dir, config, initial, 3)
+	if code, _ := serveTestRequest(t, ctx, second, http.MethodGet, readPath, nil, false); code != http.StatusOK {
+		t.Fatalf("read after explicitly restoring the grant returned %d", code)
+	}
+	t.Log("revocation closed reads and replay, survived a killed publisher and authority loss after PostgreSQL apply, and left another tenant available")
 }
 
 func serveTestRequest(t *testing.T, ctx context.Context, client *http.Client, method, path string, body []byte, sameOrigin bool) (int, []byte) {

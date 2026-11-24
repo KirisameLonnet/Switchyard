@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-708", "icsm-462", "icsm-536"],
+  "workspace": "finicky-vampirebat, base 5685b3c; authorization command, PostgreSQL ledger and integration program in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "kratos": "26.2.0, sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643",
+    "postgres": "17.7-alpine, sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2",
+    "etcd": "3.6.17, independent authenticated one-member clusters in the same network-none namespace"
+  },
+  "command": "SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve",
+  "exit": 0,
+  "output_excerpt": [
+    "    serve_isolated_test.go:143: the authorization command published real PostgreSQL grants and enforced operation identity",
+    "authorization change outcome is unknown",
+    "    serve_isolated_test.go:225: revocation closed reads and replay, survived a killed publisher and authority loss after PostgreSQL apply, and left another tenant available",
+    "--- PASS: TestIsolatedServeBrowser (10.98s)",
+    "PASS"
+  ],
+  "scope": [
+    "使用正式 init-admin、authorize 和两个 serve 进程，先在真实 PostgreSQL 准备和应用授权，再发布到受恢复权威保护的 etcd。验证同 ID 同内容重试及同 ID 不同内容拒绝。",
+    "用隔离 PostgreSQL 事务锁阻塞撤销，验证过渡中旧会话的新提交、读取和幂等重放失败，另一租户保持可读。杀死发布进程后仍保持关闭。",
+    "重试后在 PostgreSQL 应用成功、etcd 尚未激活时暂停独立恢复权威，确认调用方收到未知结果且过渡继续拒绝。恢复权威并重试原操作后，明确拒绝旧授权；新操作重新授权后原版本可读。"
+  ],
+  "limitations": [
+    "测试夹具设置第一个恢复代次。未验证旧备份回退、密码更改及禁用、节点恢复握手或正式 gRPC 正向认证。保留 icsm-462、icsm-536 及完整恢复任务的原验收范围。"
+  ]
+}

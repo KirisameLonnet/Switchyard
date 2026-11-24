@@ -25,7 +25,6 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc/credentials"
 
-	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
 	"switchyard/internal/auth/admininit"
 	"switchyard/internal/auth/authorizer"
@@ -111,36 +110,13 @@ func runServe(args []string) error {
 	if !roots.AppendCertsFromPEM([]byte(c.Ory.CAPEM)) {
 		return errors.New("invalid Ory CA")
 	}
-	authorityTLS, err := etcdClientTLS(c.Recovery.ETCD)
-	if err != nil {
-		return errors.New("invalid recovery authority TLS configuration")
-	}
-	authorityClient, err := connectETCD(c.Recovery.ETCD.Endpoints, authorityTLS)
-	if err != nil {
-		return errors.New("cannot configure recovery authority client")
-	}
-	defer authorityClient.Close()
-	intentTLS, err := etcdClientTLS(c.ETCD)
-	if err != nil {
-		return errors.New("invalid intent authority TLS configuration")
-	}
 	bootCtx, bootCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer bootCancel()
-	fence, err := etcd.NewWriterFence(bootCtx, authorityClient, c.Recovery.HeadKey, c.Recovery.ClusterID,
-		c.Recovery.AuthorityID, c.Recovery.Epoch, intentTLS.Certificates[0])
+	store, closeStore, err := openFencedStore(bootCtx, c.ETCD, c.Recovery)
 	if err != nil {
-		return fmt.Errorf("recovery authority: %w", err)
+		return err
 	}
-	intentTLS.VerifyConnection = fence.VerifyPeer
-	client, err := connectETCD(c.ETCD.Endpoints, intentTLS)
-	if err != nil {
-		return fmt.Errorf("etcd client: %w", err)
-	}
-	defer client.Close()
-	store, err := etcd.NewFencedCommitStore(bootCtx, client, c.ETCD.Root, fence)
-	if err != nil {
-		return fmt.Errorf("etcd commit store: %w", err)
-	}
+	defer closeStore()
 	pool, err := pgxpool.New(context.Background(), c.Postgres.DSN)
 	if err != nil {
 		return fmt.Errorf("postgres pool: %w", err)

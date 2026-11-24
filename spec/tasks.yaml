@@ -9492,7 +9492,7 @@ tasks:
       epoch: 1
   - id: icsm-708
     title: 发布 PostgreSQL 授权快照并以租户栅栏协调变更
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-701
@@ -9500,6 +9500,16 @@ tasks:
     source:
       - icsm-393
       - icsm-109
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T16:43:44.045Z
+      until: 2026-11-25T04:50:42.474Z
+      epoch: 2
   - id: icsm-710
     title: 接入 Kratos 本地会话生命周期和跨副本节流
     status: ready
