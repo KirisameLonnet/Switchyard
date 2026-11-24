@@ -210,9 +210,8 @@ func decodeLocalFIBReply(data []byte, flags int, source unix.Sockaddr, seq, pid 
 	return LocalFIBResult{Status: status, Route: route}, nil
 }
 
-// These three well-known lookup-reply attributes are metadata, not route
-// selectors. Validate their shape and the IIF against the request before
-// removing them; all other attributes remain subject to the strict decoder.
+// Validate lookup metadata before removing it. A preferred local source does
+// not affect a forwarded lookup with the explicitly requested source.
 func decodeFIBRoute(data []byte, ingress uint32) (LocalRoute, error) {
 	if len(data) < unix.SizeofRtMsg || len(data) > maxRouteDatagram {
 		return LocalRoute{}, ErrLocalRoutesUnknown
@@ -240,6 +239,13 @@ func decodeFIBRoute(data []byte, ingress uint32) (LocalRoute, error) {
 			}
 		case unix.RTA_PREF:
 			if attr.Type != typ || len(attr.Data) != 1 || (attr.Data[0] != 0 && attr.Data[0] != 1 && attr.Data[0] != 3) {
+				return LocalRoute{}, ErrLocalRoutesUnknown
+			}
+		case unix.RTA_PREFSRC:
+			addr, ok := netip.AddrFromSlice(attr.Data)
+			family := data[0]
+			if attr.Type != typ || !ok || !addr.IsGlobalUnicast() || addr.Is4In6() ||
+				(family == unix.AF_INET && !addr.Is4()) || (family == unix.AF_INET6 && !addr.Is6()) {
 				return LocalRoute{}, ErrLocalRoutesUnknown
 			}
 		default:

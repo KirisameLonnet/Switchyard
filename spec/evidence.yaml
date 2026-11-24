@@ -717,3 +717,16 @@ evidence:
       - icsm-110
     limitations:
       - 覆盖正式签发与只读领取，实际路由安装和回执独立验证
+  - id: icsm-800
+    title: 正式节点双栈路由的只读原生预检与实物故障
+    kind: test
+    result: supports
+    context: verification/linux-routed-preflight-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-95
+    limitations:
+      - 覆盖直接连接回程的双栈主机路由正式预检，实际盘上协调、发包、其他协议平台及拓扑另验收。

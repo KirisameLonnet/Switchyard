@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 recovery_mode=0
@@ -146,7 +146,12 @@ identity:
 EOF_CONFIG
 chmod 0600 "$work/kratos.yaml" "$work/key.pem" "$work/password"
 chmod 0644 "$work/identity.json" "$work/cert.pem"
-pg=$(docker run -d --pull=never --network none --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=128m -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=localtest -e POSTGRES_DB=localtest "$pgimage" -c listen_addresses=127.0.0.1)
+set --
+if [ "$mode" = serve-routed-prepare ]; then
+  set -- --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv6.conf.all.forwarding=1 \
+    --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0
+fi
+pg=$(docker run -d --pull=never --network none "$@" --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=128m -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=localtest -e POSTGRES_DB=localtest "$pgimage" -c listen_addresses=127.0.0.1)
 case "$pg" in *[!0-9a-f]*|'') pg=''; echo 'invalid PostgreSQL container id' >&2; exit 1;; esac
 state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{index .HostConfig.Tmpfs "/var/lib/postgresql/data"}}' "$pg")
 if [ "$state" != 'none|0|0|0|0|rw,nosuid,nodev,size=128m' ]; then echo 'PostgreSQL isolation check failed' >&2; exit 1; fi
@@ -168,7 +173,7 @@ ory_memory=536870912
 ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
-if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ]; then
+if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-routed-prepare ]; then
   ory_memory=939524096
   ory_cpus=4
   ory_nano_cpus=4000000000
@@ -203,10 +208,16 @@ if [ "$mode" = serve-console ]; then
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/browser-helper" ./internal/integration/orybrowser
   tar -C "$root/web" --transform='s,^dist,web-dist,' --owner=10000 --group=10000 --numeric-owner -cf - dist | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ]; then
+if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-routed-prepare ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"
-  write_host_route_compile_inputs "$(printf 'release-test classifier' | sha256sum | cut -d ' ' -f 1)" \
-    "$(printf 'release-test forward guard' | sha256sum | cut -d ' ' -f 1)" v1.1.7
+  if [ "$mode" = serve-routed-prepare ]; then
+    . "$root/internal/integration/orykratos/published_node_fixture.sh"
+    . "$root/internal/integration/orykratos/routed_node_fixture.sh"
+    prepare_routed_node
+  else
+    write_host_route_compile_inputs "$(printf 'release-test classifier' | sha256sum | cut -d ' ' -f 1)" \
+      "$(printf 'release-test forward guard' | sha256sum | cut -d ' ' -f 1)" v1.1.7
+  fi
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - \
     route-inventory.json route-capabilities.json route-sources.json route-intent.json | docker cp - "$ory:/tmp"
 fi
@@ -257,6 +268,12 @@ if [ "$mode" = serve-console ]; then
       node "$TEST_RUNNER"
     '
   docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
+  wait "$control_test"
+  control_test=''
+elif [ "$mode" = serve-routed-prepare ]; then
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  control_test=$!
+  exercise_routed_preflight
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-node ] || [ "$recovery_mode" = 1 ]; then

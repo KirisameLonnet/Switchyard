@@ -147,7 +147,8 @@ func TestFIBReplyMetadataIsValidatedBeforeIgnoring(t *testing.T) {
 		attrs := append(append([]netlink.Attribute(nil), base...), extra...)
 		return decodeLocalFIBReply(packet(t, unix.RTM_NEWROUTE, 0, 1, 42, routeFixture(t, attrs...)), 0, source, 1, 42, query)
 	}
-	got, err := check(integerAttr(unix.RTA_IIF, 3), netlink.Attribute{Type: unix.RTA_CACHEINFO, Data: make([]byte, 32)}, netlink.Attribute{Type: unix.RTA_PREF, Data: []byte{1}})
+	got, err := check(integerAttr(unix.RTA_IIF, 3), netlink.Attribute{Type: unix.RTA_CACHEINFO, Data: make([]byte, 32)},
+		netlink.Attribute{Type: unix.RTA_PREF, Data: []byte{1}}, netlink.Attribute{Type: unix.RTA_PREFSRC, Data: []byte{198, 51, 100, 2}})
 	if err != nil || got.Status != LocalFIBMatch {
 		t.Fatal("valid response metadata rejected")
 	}
@@ -160,6 +161,9 @@ func TestFIBReplyMetadataIsValidatedBeforeIgnoring(t *testing.T) {
 		{{Type: unix.RTA_CACHEINFO, Data: make([]byte, 31)}},
 		{{Type: unix.RTA_CACHEINFO, Data: badCache}},
 		{{Type: unix.RTA_PREF, Data: []byte{2}}},
+		{{Type: unix.RTA_PREFSRC, Data: []byte{0, 0, 0, 0}}},
+		{{Type: unix.RTA_PREFSRC, Data: netip.MustParseAddr("2001:db8::1").AsSlice()}},
+		{{Type: unix.RTA_PREFSRC | netlink.NetByteOrder, Data: []byte{198, 51, 100, 2}}},
 	} {
 		if _, err = check(extra...); !errors.Is(err, ErrLocalRoutesUnknown) {
 			t.Fatal("invalid response metadata accepted")

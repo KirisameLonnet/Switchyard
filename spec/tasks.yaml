@@ -4475,6 +4475,7 @@ tasks:
       - icsm-732
       - icsm-741
       - icsm-795
+      - icsm-798
     lifecycle: open
     readiness: ready
     claim:
@@ -10632,3 +10633,80 @@ tasks:
       since: 2026-11-24T22:48:03.867Z
       until: 2026-11-25T11:06:22.507Z
       epoch: 2
+  - id: icsm-797
+    title: 预检正式领取的双栈路由在 Linux 的原生前置状态
+    status: done
+    priority: high
+    intent: build
+    description: 正式节点入口在真实隔离网络中核对命名空间、nftables 两条链的租约和挂接、冻结基础摘要以及每个报文的 RPDB 查找与终止、BIRD 选表、下一跳及回程。验证合法预检、漂移、失效与关联代次过滤；预检只读取原生状态。
+    source:
+      - icsm-83
+      - icsm-86
+      - icsm-90
+      - icsm-91
+      - icsm-95
+    dependsOn:
+      - icsm-795
+      - icsm-729
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T23:09:13.824Z
+      until: 2026-11-25T11:24:35.857Z
+      epoch: 2
+  - id: icsm-798
+    title: 执行并持久协调受权的 Linux 双栈路由计划
+    status: ready
+    priority: high
+    intent: build
+    description: 先确认出口与回程和实际防护，再且仅按原生代次 CAS 激活入口分类。将许可、前置水位和每步读回写入节点持久日志。隔离真实发包并验证漂移、失效、进程丢失、错误授权和未纳管链隔离。
+    source:
+      - icsm-83
+      - icsm-86
+      - icsm-90
+      - icsm-91
+      - icsm-95
+    dependsOn:
+      - icsm-797
+  - id: icsm-799
+    title: 用官方签名离线材料准备 OPNsense 26.1.11 与 FRR 虚拟机
+    status: ready
+    priority: high
+    intent: verify
+    parent: icsm-512
+    description: 比较厂商发布密钥，验证 26.1.6 基础映像与 26.1.11 系列基础、内核、软件包目录及 FRR 依赖。在无网络的 QEMU 只读基底与可丢弃盘部署并启动，核对确切系统、PF 与 FRR 版本。本任务不代替拓扑、数据面与故障全验收。
+    source:
+      - icsm-511
+      - icsm-136
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T23:18:53.408Z
+      until: 2026-11-25T11:18:53.408Z
+      epoch: 1
+  - id: icsm-802
+    title: Research mature COTS for icsm-801
+    status: ready
+    source:
+      - icsm-801
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-801, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-801
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-801
+    originKey: issue:icsm-7:icsm-801

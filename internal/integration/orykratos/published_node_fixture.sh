@@ -1,7 +1,8 @@
 #!/bin/sh
 # Sourced by test_isolated.sh after validating the network-none PG container.
 
-prepare_published_node() {
+start_native_node() {
+  native_commands=$*
   command -v jq >/dev/null
   mkdir "$work/native-toolkit"
   # Run the installed nftables and iproute2 versions with their own loader
@@ -26,6 +27,18 @@ exec /tmp/native-toolkit/ld-linux-x86-64.so.2 --library-path /tmp/native-toolkit
 WRAPPER
     chmod 0755 "$work/native-toolkit/$tool"
   done
+  if [ "$native_commands" = routed ]; then
+    : "${SWITCHYARD_BIRD_ROOT:?set SWITCHYARD_BIRD_ROOT to the verified BIRD toolkit prefix}"
+    for tool in bird birdc; do
+      executable="$SWITCHYARD_BIRD_ROOT/usr/bin/$tool"
+      cp -L "$executable" "$work/native-toolkit/$tool"
+      LC_ALL=C LD_LIBRARY_PATH="$SWITCHYARD_BIRD_ROOT/usr/lib" ldd "$executable" | awk '
+        $2 == "=>" && substr($3, 1, 1) == "/" {print $3}' > "$work/native-dependencies"
+      while read -r library; do
+        cp -L "$library" "$work/native-toolkit/"
+      done < "$work/native-dependencies"
+    done
+  fi
   test -x "$work/native-toolkit/ld-linux-x86-64.so.2"
 
   node=$(docker create --pull=never --network "container:$pg" --user 0 --cap-drop ALL --cap-add NET_ADMIN \
@@ -40,6 +53,10 @@ WRAPPER
     ($host.CapAdd == ["NET_ADMIN"] or $host.CapAdd == ["CAP_NET_ADMIN"])' >/dev/null
   tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - native-toolkit switchyard | docker cp - "$node:/tmp"
   docker start "$node" >/dev/null
+}
+
+prepare_published_node() {
+  start_native_node
   docker exec -i "$node" /bin/sh -se > "$work/native-input.json" <<'SETUP'
 test "$(ls -1 /sys/class/net)" = lo
 nft=/tmp/native-toolkit/nft

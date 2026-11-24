@@ -181,7 +181,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if tenant != "tenant-b" {
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
-			if mode == "serve-console" || mode == "serve-release" || mode == "serve-routed-release" || mode == "serve-routed-authority" || nativeServeMode(mode) {
+			if mode == "serve-console" || mode == "serve-release" || routedServeMode(mode) || nativeServeMode(mode) {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
 			}
 		}
@@ -279,8 +279,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestAtomicRelease(t, ctx, dir, config, intent, client, peer, firstReplica)
 		return
 	}
-	if mode == "serve-routed-release" || mode == "serve-routed-authority" {
-		serveTestRoutedRelease(t, ctx, dir, config, intent, authority, client, peer, mode == "serve-routed-authority")
+	if routedServeMode(mode) {
+		serveTestRoutedRelease(t, ctx, dir, config, intent, authority, client, peer, mode)
 		return
 	}
 	if nativeServeMode(mode) {
@@ -1373,7 +1373,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
 	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
-	if nativeServeMode(mode) || mode == "serve-routed-authority" {
+	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-routed-prepare" {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if nativeServeMode(mode) {

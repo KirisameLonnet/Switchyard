@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-797",
+  "workspace": "finicky-vampirebat, base a62c02c, preflight code and fixture in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "etcd": "3.6.17",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "nftables": "1.1.7",
+    "iproute2": "7.3.0",
+    "bird": "3.4.0",
+    "isolation": "Disposable Docker network-none namespace, no host mounts or port bindings on the native holder, with NET_ADMIN scoped to the synthetic two-veth topology."
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-prepare",
+      "exit": 0,
+      "transcript_sha256": "07cf7af314a8aae00bdff09ac14939d4c1d72997b6b0cb80ab4264e02cfcceb2",
+      "output_excerpt": [
+        "official routed preflight obtained the current mTLS permit and observed both leased BIRD/RPDB paths and nftables chains without writing",
+        "target6: disabled",
+        "target6: enabled",
+        "native preflight rejected independent nft, RPDB, BIRD, return path, namespace and stale-observation failures, and recovered when the genuine native paths returned",
+        "--- PASS: TestIsolatedServeBrowser (6.54s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go test -run '^TestFIBReplyMetadataIsValidatedBeforeIgnoring$' -v ./internal/inventory",
+      "exit": 0,
+      "transcript_sha256": "ddb45bf14ed4628d63feea93c8f5c4fb453f78cc0744c47e062b3e1ff8f8b7df",
+      "output_excerpt": ["--- PASS: TestFIBReplyMetadataIsValidatedBeforeIgnoring (0.00s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "af6a33d670b5588783b57bbc24211b0a403865baa2e0d893b188b77d37737d82",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "启动两个正式 serve，登录真实 Kratos，注册并原子发布以实际 nftables 链为基础的双栈路由。独立签发后用只读节点 mTLS 凭据执行正式 node-routed-prepare，核对两个手工接线的 Hook、两条租用链的真实摘要、实际 BIRD 双栈默认路由、终止 RPDB 规则和直接连接的回程。",
+    "错误作用域或 inode、真实防护链规则漂移、移除 IPv4 RPDB terminal、撤回 IPv6 BIRD 出口、删除 IPv6 回程前缀、推进实时观察代次均必须使正式命令退出非零。恢复真正规则和链路后再次预检成功，完整 nft 规则集与初始快照一致。",
+    "实际 IPv4 直连结果携带首选源。只在指定了报文源的内核 FIB 查找中接受有效且同族的首选源元数据，定向测试拒绝非法地址、跨族或带错误标志的字段。"
+  ],
+  "limitations": [
+    "此节点入口确认读取时的本地前置状态。路由提交、跨进程协调和真实发包由独立验收覆盖。这里的回程限于直接连接的入口网段。",
+    "早期试跑发现夹具误把内联公共 CA 当文件及回程首选源解析问题，分别修正后保留同样的实网正反例，最终退出 0。"
+  ]
+}

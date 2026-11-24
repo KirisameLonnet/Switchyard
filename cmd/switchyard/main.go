@@ -137,6 +137,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-routed-plan" {
 		return runNodeRoutedPlan(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-routed-prepare" {
+		return runNodeRoutedPrepare(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "register-compilation-inputs" {
 		return runRegisterCompilationInputs(args[1:])
 	}
@@ -144,7 +147,7 @@ func run(args []string, out io.Writer) error {
 		return runProvisionAuthority(args[1:])
 	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|node-apply|node-inspect|node-route-inspect|node-routed-plan|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|node-apply|node-inspect|node-route-inspect|node-routed-plan|node-routed-prepare|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -19,10 +20,11 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/linuxnft"
 )
 
 func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
-	first, second *http.Client, inputs domain.CompilationInputs, policy []byte, initial *v1.GetCommitWorkResponse,
+	first, second *http.Client, inputs domain.CompilationInputs, policy []byte, initial *v1.GetCommitWorkResponse, mode string,
 ) {
 	t.Helper()
 	const tenant, node, namespace = "tenant-a", "router", "test-router"
@@ -106,6 +108,14 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	if initialRead.Permit.PlanHash != initial.PlanHash || initialRead.Permit.ArtifactDigest != initial.ArtifactDigest ||
 		len(initialRead.Artifact.Steps) != 4 {
 		t.Fatal("the official node read did not carry the independently pinned plan identity")
+	}
+	if mode == "serve-routed-prepare" {
+		serveTestRoutedPrepare(t, ctx, readConfig, initialRead)
+		inputs.Generation++
+		registerServeCompilationInputs(t, ctx, dir, config, inputs)
+		writeServeTestFile(t, "/tmp/routed-preflight-stale", []byte("ready\n"))
+		waitRoutedPreflight(t, ctx, "denied")
+		return
 	}
 	for _, alter := range []func(*etcd.RoutedPlanRequest){
 		func(req *etcd.RoutedPlanRequest) { req.TenantID = "tenant-b" },
@@ -204,4 +214,56 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	}
 	read(requestFor(altered.Permit), false)
 	t.Log("the shipped node's PlanHash and native renderer refused altered structured data even with matching etcd records")
+}
+
+func serveTestRoutedPrepare(t *testing.T, ctx context.Context, readConfig nodeRoutedPlanConfig, assignment etcd.RoutedAssignment) {
+	t.Helper()
+	var scope struct{ Device, Inode uint64 }
+	raw, err := os.ReadFile("/tmp/routed-native-scope.json")
+	if err != nil || json.Unmarshal(raw, &scope) != nil || scope.Device == 0 || scope.Inode == 0 {
+		t.Fatal("missing isolated Linux network namespace identity")
+	}
+	const dir = "/tmp/switchyard-routed-fixture"
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	copyScopedTLS := func(config *serveETCD) {
+		t.Helper()
+		for _, path := range []*string{&config.CertFile, &config.KeyFile} {
+			data, err := os.ReadFile(*path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			*path = filepath.Join(dir, filepath.Base(*path))
+			writeServeTestFile(t, *path, data)
+		}
+	}
+	copyScopedTLS(&readConfig.Authority.Intent)
+	copyScopedTLS(&readConfig.Authority.Recovery.ETCD)
+	program := assignment.Artifact.Plan.Program
+	lease := func(chain domain.LinuxRouteChain, hook string, priority int) linuxnft.BlockLease {
+		return linuxnft.BlockLease{TenantID: assignment.Permit.TenantID, NodeID: program.NodeID, Namespace: program.NamespaceID,
+			Device: scope.Device, Inode: scope.Inode, LeaseID: chain.LeaseID, Table: chain.Table, Chain: chain.Chain,
+			HookChain: hook, Priority: priority}
+	}
+	config := nodeRoutedPreparationConfig{nodeRoutedPlanConfig: readConfig, NFTPath: "/tmp/native-toolkit/nft", ReturnTable: 254,
+		Leases: linuxnft.RoutedLease{Prerouting: lease(program.Prerouting, "pre", -150), Forwarding: lease(program.Forwarding, "forward_guard", 0)}}
+	writeServeTestJSON(t, filepath.Join(dir, "node.json"), config)
+	foreign := config
+	foreign.Request.NamespaceID = "different-namespace"
+	writeServeTestJSON(t, filepath.Join(dir, "wrong-scope.json"), foreign)
+	foreign = config
+	foreign.Leases.Prerouting.Inode++
+	foreign.Leases.Forwarding.Inode++
+	writeServeTestJSON(t, filepath.Join(dir, "wrong-inode.json"), foreign)
+	writeServeTestFile(t, "/tmp/routed-preflight-ready", []byte("ready\n"))
+	waitRoutedPreflight(t, ctx, "done")
+}
+
+func waitRoutedPreflight(t *testing.T, ctx context.Context, stage string) {
+	t.Helper()
+	waitServeTestWithin(t, ctx, nil, 25*time.Second, "the disposable native preflight to finish "+stage, func() bool {
+		_, err := os.Stat("/tmp/routed-preflight-" + stage)
+		return err == nil
+	})
 }

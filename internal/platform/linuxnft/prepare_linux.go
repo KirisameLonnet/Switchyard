@@ -104,9 +104,14 @@ func PrepareBlock(ctx context.Context, nftPath string, lease BlockLease, program
 }
 
 func validBlockLease(nftPath string, lease BlockLease, program domain.LinuxBlockProgram) bool {
-	return filepath.IsAbs(nftPath) && filepath.Clean(nftPath) == nftPath &&
+	return validNFTLease(nftPath, lease) &&
 		lease.NodeID == program.NodeID && lease.Namespace == program.NetworkNamespaceID && lease.LeaseID == program.LeaseID &&
-		lease.Table == program.Table && lease.Chain == program.Chain && validName(lease.LeaseID, 128) &&
+		lease.Table == program.Table && lease.Chain == program.Chain
+}
+
+func validNFTLease(nftPath string, lease BlockLease) bool {
+	return filepath.IsAbs(nftPath) && filepath.Clean(nftPath) == nftPath &&
+		validName(lease.LeaseID, 128) && validName(lease.Table, 255) && validName(lease.Chain, 255) &&
 		validName(lease.HookChain, 255) && lease.HookChain != lease.Chain && lease.Device != 0 && lease.Inode != 0
 }
 
@@ -157,6 +162,10 @@ type nftObserved struct {
 }
 
 func checkAttachment(ruleset []byte, lease BlockLease, version string) error {
+	return checkChainAttachment(ruleset, lease, version, "forward")
+}
+
+func checkChainAttachment(ruleset []byte, lease BlockLease, version, hook string) error {
 	var result struct {
 		Nftables []map[string]json.RawMessage `json:"nftables"`
 	}
@@ -201,7 +210,7 @@ func checkAttachment(ruleset []byte, lease BlockLease, version string) error {
 				}
 				targetOK = true
 			case kind == "chain" && item.Name == lease.HookChain:
-				if hookOK || item.Type != "filter" || item.Hook != "forward" || item.Policy != "accept" ||
+				if hookOK || item.Type != "filter" || item.Hook != hook || item.Policy != "accept" ||
 					item.Prio == nil || *item.Prio != lease.Priority || item.Handle == 0 {
 					return ErrLease
 				}

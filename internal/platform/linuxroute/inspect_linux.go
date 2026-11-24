@@ -63,8 +63,7 @@ func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	var ns unix.Stat_t
-	if unix.Stat("/proc/thread-self/ns/net", &ns) != nil || uint64(ns.Dev) != lease.Device || ns.Ino != lease.Inode {
+	if !routeNamespaceMatches(lease.Device, lease.Inode) {
 		return empty, ErrScope
 	}
 	interfaces, err := inventory.ObserveLocalInterfaces(ctx)
@@ -112,6 +111,12 @@ func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 		return empty, ErrDrift
 	}
 	return result, nil
+}
+
+func routeNamespaceMatches(device, inode uint64) bool {
+	var ns unix.Stat_t
+	return device != 0 && inode != 0 && unix.Stat("/proc/thread-self/ns/net", &ns) == nil &&
+		uint64(ns.Dev) == device && ns.Ino == inode
 }
 
 func queryBIRDDefault(ctx context.Context, lease Lease, packet Packet, ingress, egress uint32) (inventory.LocalRoute, bool) {
