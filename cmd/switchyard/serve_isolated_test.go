@@ -123,6 +123,20 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		AuthorityID: authorityName, Epoch: epoch, Generation: 1, State: "active", IntentClusterID: clusterID(intent),
 		IntentServerKeys: []string{intentServerKey}, WriterCertificates: []string{serveTestDigest(writer.Certificate[0])},
 	}
+	if mode == "serve-identity-restore" {
+		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
+		if err != nil {
+			t.Fatal(err)
+		}
+		origin, err := postgres.ReadProductIdentityDatabase(ctx, pool)
+		pool.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		native := origin
+		native.Schema = "public"
+		head.IdentityOrigin = &domain.IdentityOrigin{PrincipalBinding: principalNamespace, Product: origin, Kratos: native}
+	}
 	recovery := serveRecovery{ETCD: authorityCfg, HeadKey: authorityKey, ClusterID: clusterID(authority), AuthorityID: authorityName, Epoch: epoch}
 	provision := filepath.Join(dir, "provision.json")
 	provisionConfig := provisionAuthorityConfig{Intent: intentCfg, Recovery: recovery, Head: head}
@@ -211,6 +225,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
 	if mode == "serve-identity-maintenance" {
 		serveTestIdentityMaintenance(t, ctx, dir, config, pem, password, identityID, client)
+		return
+	}
+	if mode == "serve-identity-restore" {
+		serveTestIdentityRestore(t, ctx, dir, config, pem, password, identityID, client)
 		return
 	}
 	if mode == "serve-release" {

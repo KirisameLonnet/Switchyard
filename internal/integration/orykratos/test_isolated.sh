@@ -4,17 +4,18 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; node=''
+work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; node=''; restore_pg=''
 cleanup() {
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
   if [ -n "$bridge" ]; then docker rm -fv "$bridge" >/dev/null 2>&1 || :; fi
   if [ -n "$node" ]; then docker rm -fv "$node" >/dev/null 2>&1 || :; fi
+  if [ -n "$restore_pg" ]; then docker rm -fv "$restore_pg" >/dev/null 2>&1 || :; fi
   if [ -n "$migration" ]; then docker rm -fv "$migration" >/dev/null 2>&1 || :; fi
   if [ -n "$ory" ]; then docker rm -fv "$ory" >/dev/null 2>&1 || :; fi
   if [ -n "$pg" ]; then docker rm -fv "$pg" >/dev/null 2>&1 || :; fi
@@ -187,6 +188,10 @@ if [ "$mode" = serve-node ]; then
   . "$root/internal/integration/orykratos/published_node_fixture.sh"
   prepare_published_node
 fi
+if [ "$mode" = serve-identity-restore ]; then
+  . "$root/internal/integration/orykratos/identity_restore_fixture.sh"
+  prepare_identity_restore
+fi
 docker start "$ory" >/dev/null
 if [ "$mode" = serve-console ]; then
   mkdir -m 0700 "$work/bridge"
@@ -232,6 +237,12 @@ elif [ "$mode" = serve-node ]; then
   docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
   exercise_published_node
+  wait "$control_test"
+  control_test=''
+elif [ "$mode" = serve-identity-restore ]; then
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  control_test=$!
+  exercise_identity_restore
   wait "$control_test"
   control_test=''
 elif [ "$serve_mode" = 1 ]; then

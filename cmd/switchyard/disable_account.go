@@ -52,6 +52,9 @@ func runDisableAccount(args []string) error {
 		return errors.New("cannot configure local account database")
 	}
 	defer pool.Close()
+	if err := verifyProductIdentity(ctx, pool, config.PrincipalBinding, fence); err != nil {
+		return err
+	}
 	state, err := postgres.NewBootstrapLedger(pool).ReadBootstrap(ctx)
 	if err != nil || !state.Sealed || state.IdentityID == "" || admininit.VerifySealedSocket(config.BootstrapSocket) != nil {
 		return errors.New("first administrator initialization or admin socket sealing is incomplete")

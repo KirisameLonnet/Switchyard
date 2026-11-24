@@ -12,19 +12,22 @@ import (
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/domain"
 )
 
 // WriterHead is published by the independent recovery authority. Controller
 // credentials have read-only access to this record and cannot issue epochs.
 type WriterHead struct {
-	AuthorityID        string   `json:"authorityId"`
-	Epoch              string   `json:"epoch"`
-	Generation         uint64   `json:"generation"`
-	State              string   `json:"state"`
-	IntentClusterID    uint64   `json:"intentClusterId"`
-	IntentRoot         string   `json:"intentRoot,omitempty"`
-	IntentServerKeys   []string `json:"intentServerKeySha256"`
-	WriterCertificates []string `json:"writerCertificateSha256"`
+	AuthorityID        string                 `json:"authorityId"`
+	Epoch              string                 `json:"epoch"`
+	Generation         uint64                 `json:"generation"`
+	State              string                 `json:"state"`
+	IntentClusterID    uint64                 `json:"intentClusterId"`
+	IntentRoot         string                 `json:"intentRoot,omitempty"`
+	IntentServerKeys   []string               `json:"intentServerKeySha256"`
+	WriterCertificates []string               `json:"writerCertificateSha256"`
+	IdentityOrigin     *domain.IdentityOrigin `json:"identityOrigin,omitempty"`
 }
 
 var ErrWriterClosed = errors.New("authority is unavailable or this writer is fenced")
@@ -111,6 +114,7 @@ func validWriterHead(head WriterHead, authorityClusterID uint64) bool {
 		return false
 	}
 	return (head.IntentRoot == "" || validAuthorityPath(head.IntentRoot)) &&
+		(head.IdentityOrigin == nil || validIdentityOrigin(*head.IdentityOrigin)) &&
 		validDigests(head.IntentServerKeys) && validDigests(head.WriterCertificates)
 }
 
@@ -183,6 +187,20 @@ func (f *WriterFence) CheckIdentityWriter(ctx context.Context, root string) erro
 		return ErrWriterClosed
 	}
 	return f.check(ctx)
+}
+
+func (f *WriterFence) IdentityOrigin() (domain.IdentityOrigin, bool) {
+	if f == nil || f.head.IdentityOrigin == nil {
+		return domain.IdentityOrigin{}, false
+	}
+	return *f.head.IdentityOrigin, true
+}
+
+func (s *Store) IdentityOrigin() (domain.IdentityOrigin, bool) {
+	if s == nil {
+		return domain.IdentityOrigin{}, false
+	}
+	return s.writer.IdentityOrigin()
 }
 
 func (s *Store) txn(ctx context.Context) clientv3.Txn {

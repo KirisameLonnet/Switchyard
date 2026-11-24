@@ -493,3 +493,16 @@ options:
     related:
       - icsm-732
       - icsm-741
+  - id: icsm-746
+    title: PostgreSQL 17 一致快照与 pg_dump/pg_restore
+    status: open
+    description: 采用 PostgreSQL Repeatable Read、只读 COPY 和官方逻辑恢复工具核对身份数据；复用独立 etcd CAS 固定配对摘要。物理备份用于整库恢复，逻辑恢复可在另一物理集群精确核对产品与 Kratos 数据内容。
+    kind: cots
+    catalog: https://www.postgresql.org/docs/17/app-pgdump.html
+    expected: 在维护期间对已排空数据保留可重放的成对摘要，发现较旧、混配及篡改数据。
+    cost: 复用 PostgreSQL 17 与已有 pgx。成本为隔离数据库、只读权限、排序扫描和逻辑恢复演练，账户与密码原文不进入记录。
+    evidence:
+      - icsm-747
+      - icsm-748
+    related:
+      - icsm-745

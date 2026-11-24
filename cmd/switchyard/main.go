@@ -109,6 +109,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && (args[0] == "checkpoint-authority" || args[0] == "audit-restore") {
 		return runAuthorityCheckpoint(args[0], args[1:], out)
 	}
+	if len(args) != 0 && (args[0] == "checkpoint-identity" || args[0] == "audit-identity-restore") {
+		return runIdentityCheckpoint(args[0], args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "authorize" {
 		return runAuthorize(args[1:], out)
 	}

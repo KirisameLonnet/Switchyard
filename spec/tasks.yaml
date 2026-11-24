@@ -9969,3 +9969,50 @@ tasks:
       since: 2026-11-24T19:50:50.794Z
       until: 2026-11-25T08:03:27.277Z
       epoch: 2
+  - id: icsm-745
+    title: 独立封存并审计恢复的产品身份与 Kratos 数据
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 维护排空后，在同一独立代次下记录产品身份库和实际 Kratos 数据集的成对逻辑摘要，锚定已封存意图检查点。用真实 PostgreSQL 逻辑备份恢复到不同集群，验证准确、较旧、混配和篡改数据的结果。主头保持维护状态，集中节点证明及新代次激活另行实现。
+    source:
+      - icsm-393
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T20:17:15.223Z
+      until: 2026-11-25T08:24:39.499Z
+      epoch: 2
+  - id: icsm-749
+    title: Research mature COTS for icsm-746
+    status: done
+    source:
+      - icsm-746
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-746, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-746
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-746
+    originKey: issue:icsm-7:icsm-746
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T20:24:51.131Z
+      until: 2026-11-25T08:24:51.131Z
+      epoch: 1

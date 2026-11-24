@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-745",
+  "workspace": "finicky-vampirebat, base 6d6b7c8, paired checkpoint implementation and fixture in the commit containing this record",
+  "environment": {
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, separate intent and independent recovery authority",
+    "postgres": "17.7, separate initialized source and restore clusters, source holds product and Kratos schemas",
+    "oryKratos": "26.2.0",
+    "isolation": "Disposable network-none containers and private PostgreSQL cluster on a second loopback port, without host mounts or exposed ports"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-identity-restore",
+      "exit": 0,
+      "transcript_sha256": "c629415bc64b42d1e049399b503aec3bf2fa3cb992b2cb5f910b64dcfd761a15",
+      "output_excerpt": [
+        "the real provisioning command issued the first recovery epoch exactly once",
+        "real Ory login on one origin succeeded across both serve replicas",
+        "real pg_dump and pg_restore into another PostgreSQL cluster distinguished exact, older and mixed identity data",
+        "a changed restored native Kratos session failed audit and controllers stayed in maintenance",
+        "--- PASS: TestIsolatedServeBrowser (6.66s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "14c2358f80169999aafce3f78fa55ac7e06c21dff1518d3ea0acf153d5c9f5b3",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "运行真实 PostgreSQL 逻辑备份，在第二套独立初始化的 PostgreSQL 集群恢复早期和封存后的备份。两次备份之间由实际 Kratos 产生新会话，由正式管理命令推进产品凭据版本。用于比对的备份未永久保留。",
+    "正式 serve 拒绝用早期恢复库启动活动源代次。首次身份封存拒绝提前执行和以早期恢复库冒充已签发源；真实源库捕获及同输入重试成功。记录绑定独立意图检查点，包含两个数据集的摘要与计数。",
+    "正确的配对恢复成功。原物理集群、两种旧库混配、整体较旧数据和单独改变的 Kratos 会话都失败。集群和维护控制面始终关闭旧代次新身份准入。"
+  ],
+  "limitations": [
+    "验收范围为计划内封存后的 PostgreSQL 17 逻辑恢复、独立检查点及现有产品入口。源库故障且缺少已绑定快照、物理备份保留相同 PostgreSQL 系统 ID、跨库失效下的未知在途操作及新代次启用均需另行验证。",
+    "早期试跑发现 PostgreSQL 序列无法按普通组合行处理。最终实现直接核对序列值、状态及参数。"
+  ]
+}

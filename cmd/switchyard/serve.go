@@ -131,6 +131,9 @@ func runServe(args []string) error {
 		return errors.New("cannot configure control plane identity database")
 	}
 	defer pool.Close()
+	if err := verifyProductIdentity(bootCtx, pool, c.Ory.PrincipalBinding, store); err != nil {
+		return err
+	}
 	identityLocks, err := pgxpool.New(context.Background(), c.Postgres.DSN)
 	if err != nil {
 		return errors.New("cannot configure the identity admission database")

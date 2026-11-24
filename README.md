@@ -16,7 +16,9 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 `serve` 要求意图集群和独立恢复权威均使用 mTLS。意图集群连接配置在 `etcd`，独立权威地址及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch` 配置在 `recoveryAuthority`。首次安装通过 `switchyard provision-authority --config OPERATOR_CONFIG` 签发首个代次；配置中的 `initialHead` 绑定意图集群 ID、服务端公钥摘要及控制器证书摘要。使用权限分离的运维凭据运行 `switchyard maintenance --config OPERATOR_CONFIG` 可关闭旧代次。重新签发仍需恢复对账和节点验证。[旧快照封锁验证](verification/serve-restore-2026-11-25.json)
 
-维护关闭新会话、账号及授权变更。维护配置增加可选的 `identity`，其中 `postgresDSN` 与 `principalBinding` 指定用于排空已获准操作的身份库。正式浏览器请求和账户运维共用该身份库上的准入锁。`disable-account` 的私有配置也须包含 `etcd` 与 `recoveryAuthority` 以验证活动代次。身份备份比对和新代次签发另需验收。[身份维护隔离验收](verification/identity-maintenance-2026-11-25.json)
+维护关闭新会话、账号及授权变更。维护配置增加可选的 `identity`，其中 `postgresDSN` 与 `principalBinding` 指定用于排空已获准操作的身份库。正式浏览器请求和账户运维共用该身份库上的准入锁。`disable-account` 的私有配置也须包含 `etcd` 与 `recoveryAuthority` 以验证活动代次。[身份维护隔离验收](verification/identity-maintenance-2026-11-25.json)
+
+为计划内身份恢复，在首次签发配置的 `initialHead.identityOrigin` 固定 `principalBinding` 及 `product`、`kratos` 各自的 `clusterId`、`database` 和 `schema`。集群 ID 为 PostgreSQL `pg_control_system()` 中 `system_identifier` 的十进制字符串。进入维护并执行 `checkpoint-authority` 后，`switchyard checkpoint-identity --config IDENTITY_RECOVERY_CONFIG` 保存成对摘要。该配置包含 `recoveryAuthority`、`intentRoot`、`principalBinding`、`productPostgresDSN`、`kratosPostgresDSN`、`kratosSchema`、`productPostgresClusterId` 和 `kratosPostgresClusterId`。恢复到不同 PostgreSQL 集群后，配置目标 DSN 和目标集群 ID，再执行 `switchyard audit-identity-restore --config IDENTITY_RECOVERY_CONFIG`。远程数据库使用主机名验证 TLS。审核保持维护状态。[成对身份恢复验收](verification/identity-restore-pair-2026-11-25.json)
 
 完成维护封存后，使用同一运维配置运行 `switchyard checkpoint-authority --config OPERATOR_CONFIG`，将该封存代次的意图内容摘要写入独立权威。运行 `switchyard audit-restore --config RESTORE_CONFIG` 核对封存快照的恢复结果。恢复配置使用目标集群的 `etcd` mTLS 连接和 `restoredClusterId`，并沿用原意图命名空间及退役代次的 `recoveryAuthority`。审核成功后仍处于维护状态。[恢复核对隔离验证](verification/restore-checkpoint-2026-11-25.json)
 

@@ -65,6 +65,9 @@ func runAuthorize(args []string, out io.Writer) error {
 		return err
 	}
 	defer closeStore()
+	if err := verifyProductIdentity(ctx, pool, "", store); err != nil {
+		return err
+	}
 	admission := identityAdmission{pool: pool, active: store.CheckIdentityWriter}
 	release, err := admission.hold(ctx)
 	if err != nil {

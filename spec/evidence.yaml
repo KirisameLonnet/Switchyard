@@ -410,3 +410,37 @@ evidence:
       - icsm-393
     limitations:
       - 只覆盖身份准入和已获准操作排空。备份校验与新代次激活仍待实现。
+  - id: icsm-747
+    title: 真实 PostgreSQL 与 Kratos 配对恢复验证
+    kind: test
+    result: supports
+    context: 核对正式 CLI、早期备份、较新封存、混配、实际 Kratos 会话变更与旧实例关闭。
+    coverage: partial
+    configuration: Go 1.27.4、PostgreSQL 17.7、Kratos 26.2.0、etcd 3.6.17 和另一套逻辑恢复集群。
+    version: 6d6b7c8
+    strength: strong
+    method: 独立集群 pg_dump 和 pg_restore，复现证据见 verification/identity-restore-pair-2026-11-25.json。
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-745
+      - icsm-393
+      - icsm-746
+    limitations:
+      - 仅覆盖计划内逻辑恢复与审核，开启新代次另需原生节点水位等证据。
+  - id: icsm-748
+    title: PostgreSQL 逻辑备份、物理备份和配对核对的适用范围
+    kind: review
+    result: supports
+    context: 采用 pg_dump/pg_restore 在另一组物理集群核对产品与 Kratos。pg_basebackup 在复制协议下覆盖整组集群，适合物理灾难恢复及连续归档，单独核对数据集仍需逻辑检查。两个方案均复用同一开源发行；逻辑路径增加排序扫描和保密转储工序，物理路径增加复制权限和 WAL 保留需求。
+    coverage: applicable
+    configuration: PostgreSQL 17.7、PostgreSQL License、pgx 与官方客户端工具。
+    version: 6d6b7c8
+    strength: moderate
+    method: 核对官方 PostgreSQL License、COPY、逻辑备份及物理备份资料，并对照 verification/identity-restore-pair-2026-11-25.json 的实际恢复。来源 https://www.postgresql.org/about/licence/ https://www.postgresql.org/docs/17/app-pgdump.html https://www.postgresql.org/docs/17/app-pgbasebackup.html https://www.postgresql.org/docs/17/sql-copy.html
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-746
+    limitations:
+      - 配对审计当前支持目标系统 ID 变化的逻辑恢复。物理备份及跨版本恢复另需验证。

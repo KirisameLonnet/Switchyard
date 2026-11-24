@@ -2,16 +2,35 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"switchyard/internal/adapters/postgres"
+	"switchyard/internal/domain"
 )
 
 type identityAdmission struct {
 	pool   *pgxpool.Pool
 	active func(context.Context) error
+}
+
+type identityOriginReader interface {
+	IdentityOrigin() (domain.IdentityOrigin, bool)
+}
+
+func verifyProductIdentity(ctx context.Context, pool *pgxpool.Pool, namespace string, reader identityOriginReader) error {
+	origin, bound := reader.IdentityOrigin()
+	if !bound {
+		return nil
+	}
+	actual, err := postgres.ReadProductIdentityDatabase(ctx, pool)
+	if err != nil || actual != origin.Product || namespace != "" && namespace != origin.PrincipalBinding {
+		return errors.New("product identity database does not match the issued authority")
+	}
+	return nil
 }
 
 func (a identityAdmission) hold(ctx context.Context) (func(), error) {
