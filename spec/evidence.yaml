@@ -688,3 +688,18 @@ evidence:
       - icsm-638
     limitations:
       - 覆盖正式本地身份及控制面入口，路由执行和平台另验
+  - id: icsm-794
+    title: 固定双栈主机路由的正式编译发布与原生发包
+    kind: test
+    result: supports
+    context: verification/routed-host-publication-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-110
+    limitations:
+      - 覆盖固定双栈主机对及其正式发布，路由节点安装独立验证

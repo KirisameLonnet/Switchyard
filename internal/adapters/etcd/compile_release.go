@@ -21,6 +21,7 @@ const (
 	maxCompilationInputs = 256 << 10
 	maxReleaseArtifact   = 256 << 10
 	releaseCompiler      = "switchyard.linux-block.release.v1"
+	hostReleaseCompiler  = "switchyard.linux-host.release.v1"
 )
 
 var ErrCompilationInputsConflict = errors.New("compilation input generation conflict")
@@ -75,7 +76,16 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 	if err != nil {
 		return controller.ErrInvalidRequest
 	}
-	if _, err := compileRelease(inputs, 1, seed); err != nil {
+	version, snapshots, err := releaseSnapshots(inputs, 1, seed)
+	if err != nil {
+		return controller.ErrInvalidRequest
+	}
+	if version == hostReleaseCompiler {
+		err = compiler.ValidateLinuxHostObservations(inputs.TenantID, version, snapshots)
+	} else {
+		_, err = compiler.CompileLinuxBlocks(inputs.TenantID, version, snapshots)
+	}
+	if err != nil {
 		return controller.ErrInvalidRequest
 	}
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: inputs.TenantID, ResourceID: inputs.ResourceID}, 0, "")
@@ -154,19 +164,61 @@ func decodeCompilationInputs(kv *mvccpb.KeyValue, tenant, resource string) (doma
 	return inputs, nil
 }
 
-func compileRelease(inputs domain.CompilationInputs, nextRevision uint64, content []byte) (compiler.LinuxBlockCompilation, error) {
+func releaseSnapshots(inputs domain.CompilationInputs, nextRevision uint64, content []byte) (string, []domain.Snapshot, error) {
 	if inputs.Inventory.Kind != domain.SnapshotInventory || inputs.Capabilities.Kind != domain.SnapshotCapabilities ||
 		inputs.Sources.Kind != domain.SnapshotSources {
-		return compiler.LinuxBlockCompilation{}, compiler.ErrCompile
+		return "", nil, compiler.ErrCompile
+	}
+	var capability struct {
+		Schema string `json:"schemaVersion"`
+	}
+	if json.Unmarshal(inputs.Capabilities.Content, &capability) != nil {
+		return "", nil, compiler.ErrCompile
+	}
+	var backend string
+	switch capability.Schema {
+	case compiler.CapabilitiesCompileSchema:
+		backend = releaseCompiler
+	case compiler.LinuxHostCapabilitiesSchema:
+		backend = hostReleaseCompiler
+	default:
+		return "", nil, compiler.ErrCompile
 	}
 	// The intent version carries the authoritative resource and input
 	// generation, so the same bytes in a different scope cannot be reused.
 	version := "resource-" + digestBytes([]byte(inputs.ResourceID)) + "." +
 		strconv.FormatUint(nextRevision, 10) + "." + strconv.FormatUint(inputs.Generation, 10)
-	return compiler.CompileLinuxBlocks(inputs.TenantID, releaseCompiler, []domain.Snapshot{
+	return backend, []domain.Snapshot{
 		{Kind: domain.SnapshotIntent, Version: version, Digest: digestBytes(content), Content: content},
 		inputs.Inventory, inputs.Capabilities, inputs.Sources,
-	})
+	}, nil
+}
+
+func compileRelease(inputs domain.CompilationInputs, nextRevision uint64, content []byte) ([]byte, string, error) {
+	version, snapshots, err := releaseSnapshots(inputs, nextRevision, content)
+	if err != nil {
+		return nil, "", err
+	}
+	var artifact any
+	var hash string
+	if version == hostReleaseCompiler {
+		plan, err := compiler.CompileLinuxHostRoutes(inputs.TenantID, version, snapshots)
+		if err != nil {
+			return nil, "", err
+		}
+		artifact, hash = plan, plan.PlanHash
+	} else {
+		plan, err := compiler.CompileLinuxBlocks(inputs.TenantID, version, snapshots)
+		if err != nil {
+			return nil, "", err
+		}
+		artifact, hash = plan, plan.PlanHash
+	}
+	encoded, err := json.Marshal(artifact)
+	if err != nil || len(encoded) > maxReleaseArtifact {
+		return nil, "", compiler.ErrCompile
+	}
+	return encoded, hash, nil
 }
 
 func digestBytes(content []byte) string {
@@ -243,14 +295,11 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if err != nil || inputs.Generation == 0 {
 		return "", err
 	}
-	plan, err := compileRelease(inputs, request.ExpectedRevision+1, request.Content)
+	_, hash, err := compileRelease(inputs, request.ExpectedRevision+1, request.Content)
 	if err != nil {
 		return "", controller.ErrPlanRejected
 	}
-	if artifact, err := json.Marshal(plan); err != nil || len(artifact) > maxReleaseArtifact {
-		return "", controller.ErrPlanRejected
-	}
-	return plan.PlanHash, nil
+	return hash, nil
 }
 
 func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCommit, keys commitKeys, next uint64, workID string, currentPublished bool) (preparedRelease, error) {
@@ -275,19 +324,15 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	if inputs.Generation == 0 || request.PlanHash == "" {
 		return result, controller.ErrPlanConflict
 	}
-	plan, err := compileRelease(inputs, next, request.Content)
+	artifact, hash, err := compileRelease(inputs, next, request.Content)
 	if err != nil {
 		return result, controller.ErrPlanRejected
 	}
-	if plan.PlanHash != request.PlanHash {
+	if hash != request.PlanHash {
 		return result, controller.ErrPlanConflict
 	}
-	artifact, err := json.Marshal(plan)
-	if err != nil || len(artifact) > maxReleaseArtifact {
-		return result, controller.ErrPlanRejected
-	}
 	result.record = releaseRecord{TenantID: request.TenantID, ResourceID: request.ResourceID,
-		WorkID: workID, Revision: next, InputGeneration: inputs.Generation, PlanHash: plan.PlanHash, Artifact: artifact}
+		WorkID: workID, Revision: next, InputGeneration: inputs.Generation, PlanHash: hash, Artifact: artifact}
 	record, err := json.Marshal(result.record)
 	if err != nil {
 		return result, controller.ErrPlanRejected

@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 recovery_mode=0
@@ -202,6 +202,13 @@ if [ "$mode" = serve-console ]; then
   }
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/browser-helper" ./internal/integration/orybrowser
   tar -C "$root/web" --transform='s,^dist,web-dist,' --owner=10000 --group=10000 --numeric-owner -cf - dist | docker cp - "$ory:/tmp"
+fi
+if [ "$mode" = serve-routed-release ]; then
+  . "$root/internal/integration/linux/host_route_fixture.sh"
+  write_host_route_compile_inputs "$(printf 'release-test classifier' | sha256sum | cut -d ' ' -f 1)" \
+    "$(printf 'release-test forward guard' | sha256sum | cut -d ' ' -f 1)" v1.1.7
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - \
+    route-inventory.json route-capabilities.json route-sources.json route-intent.json | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-node ] || [ "$recovery_mode" = 1 ]; then
   . "$root/internal/integration/orykratos/published_node_fixture.sh"

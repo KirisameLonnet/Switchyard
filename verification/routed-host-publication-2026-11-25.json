@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-793",
+  "workspace": "finicky-vampirebat, base 98c2fba, routed publication and fixture in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "etcd": "3.6.17",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "bird": "3.4.0",
+    "nftables": "1.1.7",
+    "isolation": "Official serve and CLI with real etcd, Kratos and PostgreSQL in disposable containers without external networking. Separate Linux user and network namespaces for physical packet checks."
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-routed-release",
+      "exit": 0,
+      "transcript_sha256": "ac9142f6fcb8b54ec3ac4d16c6ba062188cfda1dddb7a9b5b9e4b1c671af8617",
+      "output_excerpt": [
+        "two official replicas previewed and atomically published the same dual-stack routed artifact, refused missing return evidence, foreign work and stale or different PlanHash, and kept the routed artifact outside the initial block permit",
+        "--- PASS: TestIsolatedServeBrowser (5.61s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/linux/test_bird_route_isolated.sh compile",
+      "exit": 0,
+      "transcript_sha256": "8387113b40bb72ffc9a0a914adbb5189d80f7b2a04ffd1903b7b7bdb917f7cd9",
+      "output_excerpt": [
+        "two actual compile processes agreed on the routed PlanHash and both native nftables batches",
+        "compiler forward protection blocked every managed fallback packet and preserved the downstream ACL",
+        "BIRD route admission and native terminal guard verified for IPv4/IPv6"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcript_sha256": "ac9f8b4cb8d78550f48fc6044c9b3b85fd91f5c8dcd7ca00c31f02f5a4a98fc0",
+      "output_excerpt": ["deletion of the immutable release caused Work and replay verification to report unknown", "PASS"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "de02a28d2ad7d70a30763feae6fa1e112a28fb2f167b1ba73b34878f8ba0f667",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "正式登记使用双栈冻结观察。缺少 IPv6 返回跳点的登记、缺少精确目的证明的预览及跨租户预览被拒绝。两副本首次预览一致。观察代次推进以后，旧哈希和其他哈希均被拒绝，并直接核对未产生意图历史。",
+    "正式提交原子写入意图、路由制品与 Work。两副本重放得到相同 Work，正式读取返回准确候选内容。不同进程从同一四类输入生成逐字节相同的路由制品。Work 拒绝越权，初次阻断授权拒绝路由制品。",
+    "独立 Linux 网络命名空间用实际 BIRD、内核策略路由和 nftables 双栈发包复验受支持的主机对。纯阻断正式发布另行回归。"
+  ],
+  "limitations": ["正式发布固化有限的地址型主机对。路由制品从权威到节点安装、前缀覆盖和更广的路径能力各有独立验收。"]
+}

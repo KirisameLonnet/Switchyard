@@ -78,9 +78,6 @@ func loadHostRoutePolicy(policy domain.Policy, sourceCount int) (hostRoutePolicy
 func (policy hostRoutePolicy) flows(sources []domain.LinuxForwardBlock) ([]hostRouteFlow, error) {
 	result := make([]hostRouteFlow, 0)
 	for _, source := range sources {
-		if !routeHost(source.Source) {
-			return nil, hostRouteUnsupported("inventory.ingress.sources", "this routed backend needs exact ingress host addresses")
-		}
 		ip := source.Source.Addr()
 		for _, destination := range policy.destinations {
 			if ip.BitLen() != destination.BitLen() {

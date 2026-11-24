@@ -80,8 +80,14 @@ type hostPathKey struct {
 }
 
 type indexedHostPath struct {
-	proof  hostPathWitness
+	trace  domain.PathTraceResult
 	length uint32
+}
+
+type hostObservations struct {
+	ingresses map[compileNodeScope][]domain.LinuxForwardBlock
+	leases    map[compileNodeScope]hostNodeCapability
+	witnesses map[hostPathKey]indexedHostPath
 }
 
 // CompileLinuxHostRoutes compiles address-only policy with exact host
@@ -93,6 +99,67 @@ func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot)
 	if err != nil {
 		return empty, err
 	}
+	observed, err := readHostObservations(tenant, byKind)
+	if err != nil {
+		return empty, err
+	}
+	scopes := make([]compileNodeScope, 0, len(observed.ingresses))
+	sourceCount := 0
+	for scope, entries := range observed.ingresses {
+		scopes = append(scopes, scope)
+		sourceCount += len(entries)
+	}
+	policy, err := loadHostRoutePolicy(analysis.Resolved.Policy, sourceCount)
+	if err != nil {
+		return empty, err
+	}
+	sort.Slice(scopes, func(i, j int) bool {
+		if scopes[i].node != scopes[j].node {
+			return scopes[i].node < scopes[j].node
+		}
+		return scopes[i].namespace < scopes[j].namespace
+	})
+	result := LinuxHostCompilation{SchemaVersion: LinuxHostPlanSchema, Inputs: manifest, IR: analysis.Resolved}
+	for _, scope := range scopes {
+		plan, err := lowerHostRoutes(scope, observed.leases[scope], observed.ingresses[scope], observed.witnesses, policy)
+		if err != nil {
+			return empty, err
+		}
+		steps, err := bindHostPlan(plan)
+		if err != nil {
+			return empty, err
+		}
+		result.NativePlans = append(result.NativePlans, plan)
+		result.Steps = append(result.Steps, steps...)
+	}
+	if len(observed.witnesses) != 0 {
+		return empty, CompileDiagnostic{Code: "unreachable-path", Field: "inventory.witnesses", Details: "path witness does not correspond to a routed host pair"}
+	}
+	ir, err := json.Marshal(analysis.Resolved)
+	if err != nil {
+		return empty, err
+	}
+	identity, err := BindNativePlan(tenant, manifest, ir, result.Steps)
+	if err != nil {
+		return empty, err
+	}
+	result.PlanHash, result.Steps = identity.Hash, identity.Steps
+	return result, nil
+}
+
+// ValidateLinuxHostObservations checks native ownership, ingress and
+// paired paths before a particular policy selects routed host pairs.
+func ValidateLinuxHostObservations(tenant, version string, snapshots []domain.Snapshot) error {
+	_, byKind, _, err := freezeCompileInputs(tenant, version, snapshots)
+	if err != nil {
+		return err
+	}
+	_, err = readHostObservations(tenant, byKind)
+	return err
+}
+
+func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (hostObservations, error) {
+	var empty hostObservations
 	var inventory hostInventory
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], hostInventorySchema(), &inventory); err != nil {
 		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: err.Error()}
@@ -120,56 +187,24 @@ func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot)
 	if err != nil {
 		return empty, err
 	}
-	witnesses, err := indexHostPaths(tenant, inventory.Witnesses)
+	for _, ingress := range inventory.Ingress {
+		if ingress.TenantID != tenant {
+			continue
+		}
+		if _, ok := leases[compileNodeScope{ingress.NodeID, ingress.NamespaceID}]; !ok {
+			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: ingress.NodeID, Field: "capabilities.nodes", Details: "no scoped routing lease"}
+		}
+		for _, prefix := range ingress.Sources {
+			if !routeHost(prefix) {
+				return empty, hostRouteUnsupported("inventory.ingress.sources", "this routed backend needs exact ingress host addresses")
+			}
+		}
+	}
+	witnesses, err := indexHostPaths(tenant, inventory.Witnesses, ingresses, leases)
 	if err != nil {
 		return empty, err
 	}
-	scopes := make([]compileNodeScope, 0, len(ingresses))
-	sourceCount := 0
-	for scope, entries := range ingresses {
-		scopes = append(scopes, scope)
-		sourceCount += len(entries)
-	}
-	policy, err := loadHostRoutePolicy(analysis.Resolved.Policy, sourceCount)
-	if err != nil {
-		return empty, err
-	}
-	sort.Slice(scopes, func(i, j int) bool {
-		if scopes[i].node != scopes[j].node {
-			return scopes[i].node < scopes[j].node
-		}
-		return scopes[i].namespace < scopes[j].namespace
-	})
-	result := LinuxHostCompilation{SchemaVersion: LinuxHostPlanSchema, Inputs: manifest, IR: analysis.Resolved}
-	for _, scope := range scopes {
-		lease, ok := leases[scope]
-		if !ok {
-			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.node, Field: "capabilities.nodes", Details: "no scoped routing lease"}
-		}
-		plan, err := lowerHostRoutes(scope, lease, ingresses[scope], witnesses, policy)
-		if err != nil {
-			return empty, err
-		}
-		steps, err := bindHostPlan(plan)
-		if err != nil {
-			return empty, err
-		}
-		result.NativePlans = append(result.NativePlans, plan)
-		result.Steps = append(result.Steps, steps...)
-	}
-	if len(witnesses) != 0 {
-		return empty, CompileDiagnostic{Code: "unreachable-path", Field: "inventory.witnesses", Details: "path witness does not correspond to a routed host pair"}
-	}
-	ir, err := json.Marshal(analysis.Resolved)
-	if err != nil {
-		return empty, err
-	}
-	identity, err := BindNativePlan(tenant, manifest, ir, result.Steps)
-	if err != nil {
-		return empty, err
-	}
-	result.PlanHash, result.Steps = identity.Hash, identity.Steps
-	return result, nil
+	return hostObservations{ingresses: ingresses, leases: leases, witnesses: witnesses}, nil
 }
 
 func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources []domain.LinuxForwardBlock,
@@ -197,12 +232,8 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 		if !ok {
 			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.node, Field: "capabilities.nodes.egresses", Details: "no leased egress for the routed family"}
 		}
-		if !exists || !hostPathMatchesEgress(witness.proof.Path, egress) {
+		if !exists {
 			return empty, CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses", Details: "route host pair has no witness of its selected egress and return"}
-		}
-		trace, err := ValidatePathWitness(witness.proof.Path)
-		if err != nil {
-			return empty, CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses", Details: err.Error()}
 		}
 		delete(witnesses, key)
 		program.Routes = append(program.Routes, domain.LinuxRouteSelection{
@@ -211,7 +242,7 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 			Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table, LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority,
 			MaxPacketBytes: witness.length,
 		})
-		result.Paths = append(result.Paths, trace)
+		result.Paths = append(result.Paths, witness.trace)
 	}
 	forward, pre, err := RenderLinuxHostRouteNFT(program)
 	if err != nil {
@@ -230,7 +261,8 @@ func hostPathMatchesEgress(path domain.PathWitnessInput, egress hostEgressCapabi
 		})
 }
 
-func indexHostPaths(tenant string, input []hostPathWitness) (map[hostPathKey]indexedHostPath, error) {
+func indexHostPaths(tenant string, input []hostPathWitness, ingresses map[compileNodeScope][]domain.LinuxForwardBlock,
+	leases map[compileNodeScope]hostNodeCapability) (map[hostPathKey]indexedHostPath, error) {
 	diagnostic := CompileDiagnostic{Code: "unreachable-path", Field: "inventory.witnesses", Details: "invalid, duplicate or out-of-scope path witness"}
 	result := make(map[hostPathKey]indexedHostPath, len(input))
 	for _, witness := range input {
@@ -254,10 +286,19 @@ func indexHostPaths(tenant string, input []hostPathWitness) (map[hostPathKey]ind
 		}
 		scope := compileNodeScope{start.NodeID, witness.NamespaceID}
 		key := hostPathKey{scope, witness.SubjectID, witness.EgressID, start.IngressInterfaceID, packet.Source, packet.Destination}
-		if _, duplicate := result[key]; duplicate {
+		_, duplicate := result[key]
+		egress, leased := scopedHostEgress(leases[scope].Egresses, witness.EgressID, packet.Source.BitLen())
+		observed := slices.ContainsFunc(ingresses[scope], func(source domain.LinuxForwardBlock) bool {
+			return source.Interface == key.iif && source.SubjectID == key.subject && source.Source.Addr() == key.source
+		})
+		if duplicate || !observed || !leased || !hostPathMatchesEgress(path, egress) {
 			return nil, diagnostic
 		}
-		result[key] = indexedHostPath{proof: witness, length: packet.Length}
+		trace, err := ValidatePathWitness(path)
+		if err != nil {
+			return nil, CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses", Details: err.Error()}
+		}
+		result[key] = indexedHostPath{trace: trace, length: packet.Length}
 	}
 	return result, nil
 }

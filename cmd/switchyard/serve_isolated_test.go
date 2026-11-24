@@ -77,6 +77,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	writeServeTestJSON(t, bootstrapPath, bootstrapConfig{AdminSocket: isolatedBootstrapSocket, PostgresDSN: isolatedBootstrapDSN, RequestKeyFile: keyFile})
 	bootstrap := exec.CommandContext(ctx, "/tmp/switchyard", "init-admin", "--config", bootstrapPath, "--username", "local-admin")
 	bootstrap.Stdin = bytes.NewReader(password)
+	bootstrap.Stderr = os.Stderr
 	out, err := bootstrap.Output()
 	if err != nil {
 		t.Fatalf("product bootstrap failed: %v", err)
@@ -180,7 +181,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if tenant != "tenant-b" {
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
-			if mode == "serve-console" || mode == "serve-release" || nativeServeMode(mode) {
+			if mode == "serve-console" || mode == "serve-release" || mode == "serve-routed-release" || nativeServeMode(mode) {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
 			}
 		}
@@ -263,6 +264,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == "serve-release" {
 		serveTestAtomicRelease(t, ctx, dir, config, intent, client, peer, firstReplica)
+		return
+	}
+	if mode == "serve-routed-release" {
+		serveTestRoutedRelease(t, ctx, dir, config, intent, client, peer)
 		return
 	}
 	if nativeServeMode(mode) {

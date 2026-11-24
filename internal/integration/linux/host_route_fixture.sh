@@ -39,18 +39,8 @@ compile_fixture_plan() {
     --capabilities "$3" --capabilities-version v1 --rule-sources "$work/route-sources.json" --rule-sources-version v1
 }
 
-install_compiled_route_fixture() {
-  nft -a -j list chain inet route_fixture pre | jq -er '[.nftables[] | .rule | select(. != null) | .handle] | .[1:3][]' > "$work/manual-classifiers"
-  while read -r fixture_handle; do
-    nft delete rule inet route_fixture pre handle "$fixture_handle"
-  done < "$work/manual-classifiers"
-  nft add chain inet route_fixture managed_classification
-  nft add chain inet route_fixture managed_forwarding
-  nft add rule inet route_fixture pre jump managed_classification
-  nft insert rule inet route_fixture observed jump managed_forwarding
-  class_base=$(nft -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
-  guard_base=$(nft -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
-  jq -cn --arg pre "$class_base" --arg forward "$guard_base" --arg nft "$(nft --version | awk '{print $2}')" '
+write_host_route_compile_inputs() {
+  jq -cn --arg pre "$1" --arg forward "$2" --arg nft "$3" '
     def egress($gateway;$lease): {id:"chosen-exit",leaseId:$lease,interface:"chosen",routingContextId:"table-101",
       gateway:$gateway,mark:18,mask:255,table:101,lookupPriority:100,terminalPriority:110};
     {schemaVersion:"switchyard.compile-host-capabilities.v1",nodes:[{
@@ -70,6 +60,20 @@ install_compiled_route_fixture() {
 {"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"host-pair","order":10,"match":{"destinations":["203.0.113.80","2001:db8:80::1"]},"action":{"kind":"route","egress":"chosen-exit"}}]}
 EOF_INTENT
   printf '%s\n' '{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant-a","sources":[]}' > "$work/route-sources.json"
+}
+
+install_compiled_route_fixture() {
+  nft -a -j list chain inet route_fixture pre | jq -er '[.nftables[] | .rule | select(. != null) | .handle] | .[1:3][]' > "$work/manual-classifiers"
+  while read -r fixture_handle; do
+    nft delete rule inet route_fixture pre handle "$fixture_handle"
+  done < "$work/manual-classifiers"
+  nft add chain inet route_fixture managed_classification
+  nft add chain inet route_fixture managed_forwarding
+  nft add rule inet route_fixture pre jump managed_classification
+  nft insert rule inet route_fixture observed jump managed_forwarding
+  class_base=$(nft -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
+  guard_base=$(nft -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
+  write_host_route_compile_inputs "$class_base" "$guard_base" "$(nft --version | awk '{print $2}')"
   for repetition in first second; do
     compile_fixture_plan "$work/route-intent.json" "$work/route-inventory.json" "$work/route-capabilities.json" > "$work/$repetition-plan.json"
   done

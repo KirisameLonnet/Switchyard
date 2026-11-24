@@ -10573,3 +10573,27 @@ tasks:
       since: 2026-11-24T22:20:24.506Z
       until: 2026-11-25T10:34:22.357Z
       epoch: 2
+  - id: icsm-793
+    title: 将冻结的双栈主机路由计划接入正式预览和原子发布
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 复用已隔离验证的 Linux 主机对编译器。登记严格冻结的路由观察，通过正式授权预览返回 PlanHash，同一 CAS 持久发布完整路由制品与 Work。验证双栈正反路径、缺失证明、计划哈希冲突、租户拒绝及原初 block 安装边界。更广编译能力和路由节点实际执行继续独立验收。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-110
+    dependsOn:
+      - icsm-732
+      - icsm-734
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T22:36:10.291Z
+      until: 2026-11-25T10:46:53.682Z
+      epoch: 2
