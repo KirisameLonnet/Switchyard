@@ -4450,7 +4450,7 @@ tasks:
     dependsOn:
       - icsm-700
       - icsm-701
-    lifecycle: open
+    lifecycle: active
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -4458,8 +4458,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T07:28:10.197Z
-      until: 2026-11-24T19:28:10.197Z
-      epoch: 1
+      until: 2026-11-24T19:30:26.772Z
+      epoch: 2
     manualBlock: false
   - id: icsm-463
     title: 验证发布计划的租户授权边界
