@@ -2,7 +2,7 @@
 # Disposable, no-external-network integration test. No production config.
 set -eu
 mode=${1:-local-account}
-case "$mode" in local-account|bootstrap) ;; *) exit 2 ;; esac
+case "$mode" in local-account|bootstrap|serve) ;; *) exit 2 ;; esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
@@ -23,7 +23,8 @@ marker=$(random)
 cd "$root"
 admin_host=127.0.0.1
 admin_socket=''
-if [ "$mode" = bootstrap ]; then
+browser_base='https://127.0.0.1:4433'
+if [ "$mode" != local-account ]; then
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/switchyard" ./cmd/switchyard
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -tags switchyard_isolated_test -c -o "$work/bootstrap-test" ./cmd/switchyard
   mkdir -m 0700 "$work/kratos-bootstrap"
@@ -32,6 +33,12 @@ if [ "$mode" = bootstrap ]; then
       mode: 384'
 else
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/test" ./internal/auth/oryauth
+fi
+if [ "$mode" = serve ]; then
+  browser_base='https://127.0.0.1:8443'
+  : "${SWITCHYARD_ETCD_TEST_BINARY:?set SWITCHYARD_ETCD_TEST_BINARY to the verified etcd v3.6.17 binary}"
+  GOPROXY=off GOSUMDB=off "${GO:-go}" run -tags switchyard_isolated_test ./internal/integration/orykratos/copytestbinary "$SWITCHYARD_ETCD_TEST_BINARY" "$work/etcd"
+  chmod 0755 "$work/etcd"
 fi
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' >/dev/null 2>&1
 printf %s "$TEST_PASSWORD" > "$work/password"
@@ -44,7 +51,7 @@ dsn: postgres://localtest@127.0.0.1:5432/localtest?sslmode=disable
 serve:
   public:
     host: 127.0.0.1
-    base_url: https://127.0.0.1:4433/
+    base_url: $browser_base/
     tls:
       cert:
         path: /tmp/cert.pem
@@ -55,7 +62,7 @@ serve:
     base_url: http://127.0.0.1:4434/
 $admin_socket
 selfservice:
-  default_browser_return_url: https://127.0.0.1:4433/done
+  default_browser_return_url: $browser_base/done
   allowed_return_urls: []
   methods:
     password:
@@ -70,21 +77,21 @@ selfservice:
       enabled: false
   flows:
     login:
-      ui_url: https://127.0.0.1:4433/login
+      ui_url: $browser_base/login
       lifespan: 10m
     registration:
       enabled: false
-      ui_url: https://127.0.0.1:4433/registration
+      ui_url: $browser_base/registration
     recovery:
       enabled: false
-      ui_url: https://127.0.0.1:4433/recovery
+      ui_url: $browser_base/recovery
     verification:
       enabled: false
-      ui_url: https://127.0.0.1:4433/verification
+      ui_url: $browser_base/verification
     error:
-      ui_url: https://127.0.0.1:4433/error
+      ui_url: $browser_base/error
     settings:
-      ui_url: https://127.0.0.1:4433/settings
+      ui_url: $browser_base/settings
 log:
   level: error
   format: text
@@ -137,12 +144,18 @@ case "$ory" in *[!0-9a-f]*|'') ory=''; echo 'invalid Kratos container id' >&2; e
 state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.PidsLimit}}' "$ory")
 if [ "$state" != "container:$pg|0|0|0|0|536870912|2000000000|128" ]; then printf 'Kratos isolation check failed: %s\n' "$state" >&2; exit 1; fi
 tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos.yaml identity.json cert.pem key.pem | docker cp - "$ory:/tmp"
-if [ "$mode" = bootstrap ]; then
+if [ "$mode" != local-account ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/001_bootstrap.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos-bootstrap password switchyard bootstrap-test | docker cp - "$ory:/tmp"
 fi
+if [ "$mode" = serve ]; then
+  docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/002_login_rate_limit.sql
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
+fi
 docker start "$ory" >/dev/null
-if [ "$mode" = bootstrap ]; then
+if [ "$mode" = serve ]; then
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s
+elif [ "$mode" = bootstrap ]; then
   docker exec --user 10000 -e SWITCHYARD_BOOTSTRAP_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedAdminBootstrap$' -test.v -test.timeout 75s
 else
 mkdir "$work/pg"

@@ -10,7 +10,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -39,6 +41,7 @@ import (
 // supplies every field; this service adds no defaults it cannot verify.
 type serveConfig struct {
 	HTTPListen      string        `json:"httpListen"`
+	BrowserOrigin   string        `json:"browserOrigin"`
 	GRPC            serveGRPC     `json:"grpc"`
 	TLSCertFile     string        `json:"tlsCertFile"`
 	TLSKeyFile      string        `json:"tlsKeyFile"`
@@ -93,7 +96,7 @@ func runServe(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *configPath == "" {
+	if *configPath == "" || fs.NArg() != 0 {
 		return fmt.Errorf("serve requires -config")
 	}
 	c, err := readServeConfig(*configPath)
@@ -147,14 +150,20 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("postgres key encoding: %w", err)
 	}
-	if _, err := postgres.NewProduction(pool, key); err != nil {
-		return fmt.Errorf("postgres login store: %w", err)
+	limiter, err := postgres.NewLoginRateLimit(pool, key)
+	clear(key)
+	if err != nil || limiter.Ready(bootCtx) != nil {
+		return errors.New("postgres login rate limit is unavailable")
 	}
 	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots)
 	if err != nil {
 		return fmt.Errorf("ory authenticator: %w", err)
 	}
-	state, err := postgres.NewBootstrapLedger(pool).ReadBootstrap(context.Background())
+	browser, err := oryauth.NewBrowser(c.Ory.Whoami, c.BrowserOrigin, roots, limiter)
+	if err != nil {
+		return fmt.Errorf("ory browser flows: %w", err)
+	}
+	state, err := postgres.NewBootstrapLedger(pool).ReadBootstrap(bootCtx)
 	if err != nil || !state.Sealed || state.IdentityID == "" || admininit.VerifySealedSocket(c.BootstrapSocket) != nil {
 		return errors.New("first administrator initialization or admin socket sealing is incomplete")
 	}
@@ -195,20 +204,34 @@ func runServe(args []string) error {
 		return fmt.Errorf("preview service: %w", err)
 	}
 
+	listeners, err := bindControlListeners(c.HTTPListen, c.GRPC.CurrentIntent, c.GRPC.Release, c.GRPC.Work, c.GRPC.Preview)
+	if err != nil {
+		return err
+	}
+	defer closeControlListeners(listeners)
 	httpServer := khttp.NewServer(
-		khttp.Address(c.HTTPListen),
+		khttp.Listener(listeners[0]),
+		khttp.Timeout(15*time.Second),
 		khttp.TLSConfig(&tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS}}),
 	)
-	if err := release.RegisterHTTP(httpServer, releaseService); err != nil {
+	httpServer.ReadHeaderTimeout = 3 * time.Second
+	httpServer.ReadTimeout = 10 * time.Second
+	httpServer.WriteTimeout = 30 * time.Second
+	httpServer.IdleTimeout = 30 * time.Second
+	httpServer.MaxHeaderBytes = 64 << 10
+	releaseHTTP, err := release.NewBrowserHTTPHandler(c.BrowserOrigin, releaseService)
+	if err != nil {
 		return fmt.Errorf("register release HTTP: %w", err)
 	}
+	httpServer.Handle("/v1/intent:submit", releaseHTTP)
+	httpServer.HandlePrefix("/self-service/", browser)
 	if err := currentintent.RegisterHTTP(httpServer, currentIntentService); err != nil {
 		return fmt.Errorf("register current intent HTTP: %w", err)
 	}
 	if err := work.RegisterHTTP(httpServer, workService); err != nil {
 		return fmt.Errorf("register work HTTP: %w", err)
 	}
-	previewHandler, err := preview.NewHTTPHandler(strings.TrimSuffix(c.Ory.Whoami, "/"), previewService)
+	previewHandler, err := preview.NewHTTPHandler(c.BrowserOrigin, previewService)
 	if err != nil {
 		return fmt.Errorf("preview HTTP handler: %w", err)
 	}
@@ -235,48 +258,53 @@ func runServe(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	go func() {
-		if err := httpServer.Start(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "http server: %v\n", err)
+	grpcServers := []grpcServer{currentIntentGRPC, releaseGRPC, workGRPC, previewGRPC}
+	serveErrors := make(chan error, 1+len(grpcServers))
+	go func() { serveErrors <- httpServer.Start(ctx) }()
+	for i, server := range grpcServers {
+		go func() { serveErrors <- server.Serve(listeners[i+1]) }()
+	}
+	select {
+	case <-ctx.Done():
+	case err = <-serveErrors:
+		if err == nil {
+			err = errors.New("control plane listener stopped unexpectedly")
 		}
-	}()
-	if err := serveGRPCOn(currentIntentGRPC, c.GRPC.CurrentIntent); err != nil {
-		return fmt.Errorf("current intent gRPC: %w", err)
 	}
-	if err := serveGRPCOn(releaseGRPC, c.GRPC.Release); err != nil {
-		return fmt.Errorf("release gRPC: %w", err)
+	for _, server := range grpcServers {
+		server.Stop()
 	}
-	if err := serveGRPCOn(workGRPC, c.GRPC.Work); err != nil {
-		return fmt.Errorf("work gRPC: %w", err)
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if closeErr := httpServer.Stop(shutdown); closeErr != nil && !errors.Is(closeErr, http.ErrServerClosed) {
+		_ = httpServer.Close()
+		err = errors.Join(err, closeErr)
 	}
-	if err := serveGRPCOn(previewGRPC, c.GRPC.Preview); err != nil {
-		return fmt.Errorf("preview gRPC: %w", err)
-	}
-	_ = previewHandler
-	<-ctx.Done()
-	releaseGRPC.GracefulStop()
-	currentIntentGRPC.GracefulStop()
-	workGRPC.GracefulStop()
-	previewGRPC.GracefulStop()
-	return httpServer.Stop(ctx)
-}
-
-func serveGRPCOn(server grpcServer, address string) error {
-	listener, err := net.Listen("tcp", address)
-	if err != nil {
-		return err
-	}
-	go func() {
-		if err := server.Serve(listener); err != nil {
-			fmt.Fprintf(os.Stderr, "grpc server %s: %v\n", address, err)
-		}
-	}()
-	return nil
+	return err
 }
 
 type grpcServer interface {
 	Serve(net.Listener) error
-	GracefulStop()
+	Stop()
+}
+
+func bindControlListeners(addresses ...string) ([]net.Listener, error) {
+	listeners := make([]net.Listener, 0, len(addresses))
+	for _, address := range addresses {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			closeControlListeners(listeners)
+			return nil, fmt.Errorf("bind control plane listener: %w", err)
+		}
+		listeners = append(listeners, listener)
+	}
+	return listeners, nil
+}
+
+func closeControlListeners(listeners []net.Listener) {
+	for _, listener := range listeners {
+		_ = listener.Close()
+	}
 }
 
 func readServeConfig(path string) (serveConfig, error) {
@@ -290,7 +318,10 @@ func readServeConfig(path string) (serveConfig, error) {
 	if err := dec.Decode(&c); err != nil {
 		return serveConfig{}, fmt.Errorf("decode serve config: %w", err)
 	}
-	if strings.TrimSpace(c.HTTPListen) == "" || c.GRPC.CurrentIntent == "" || c.GRPC.Release == "" || c.GRPC.Work == "" || c.GRPC.Preview == "" ||
+	if dec.Decode(new(any)) != io.EOF {
+		return serveConfig{}, errors.New("trailing data in serve configuration")
+	}
+	if strings.TrimSpace(c.HTTPListen) == "" || c.BrowserOrigin == "" || c.GRPC.CurrentIntent == "" || c.GRPC.Release == "" || c.GRPC.Work == "" || c.GRPC.Preview == "" ||
 		c.TLSCertFile == "" || c.TLSKeyFile == "" || c.BootstrapSocket == "" ||
 		c.ETCD.Root == "" || len(c.ETCD.Endpoints) == 0 || c.ETCD.CAPEM == "" ||
 		c.Ory.Whoami == "" || c.Ory.CookieName == "" || c.Ory.PrincipalBinding == "" || c.Ory.CAPEM == "" ||

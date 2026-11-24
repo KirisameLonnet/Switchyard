@@ -9513,6 +9513,16 @@ tasks:
       - icsm-393
     dependsOn:
       - icsm-700
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T16:30:22.490Z
+      until: 2026-11-25T04:30:22.490Z
+      epoch: 1
   - id: icsm-712
     title: 聚合固定输入编译与确定性 PlanHash
     status: ready

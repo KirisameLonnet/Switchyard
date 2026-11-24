@@ -186,8 +186,10 @@ func (t *fencedTxn) Commit() (*clientv3.TxnResponse, error) {
 	if err := fence.check(t.ctx); err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(t.ctx, 2*time.Second)
+	defer cancel()
 	key := writerHeadKey(t.store.root)
-	response, err := t.store.client.Txn(t.ctx).If(clientv3.Compare(clientv3.Value(key), "=", fence.digest),
+	response, err := t.store.client.Txn(ctx).If(clientv3.Compare(clientv3.Value(key), "=", fence.digest),
 		clientv3.Compare(clientv3.LeaseValue(key), "=", 0)).
 		Then(clientv3.OpTxn(t.compare, t.success, t.failure)).Commit()
 	if err != nil {

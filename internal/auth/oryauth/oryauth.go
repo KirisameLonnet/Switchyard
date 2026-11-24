@@ -56,13 +56,8 @@ func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool)
 // newLoopback is the production constructor of this adapter. It accepts
 // only HTTPS literal loopback endpoints and caller-pinned certificates.
 func newLoopback(endpoint, cookieName, namespace string, roots *x509.CertPool) (*Authenticator, error) {
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.RawPath != "" || roots == nil || !validCookieName(cookieName) || !validNamespace(namespace) {
-		return nil, ErrUnavailable
-	}
-	host, port, err := net.SplitHostPort(u.Host)
-	ip := net.ParseIP(host)
-	if err != nil || ip == nil || !ip.IsLoopback() || port == "" {
+	u, err := loopbackEndpoint(endpoint)
+	if err != nil || roots == nil || !validCookieName(cookieName) || !validNamespace(namespace) {
 		return nil, ErrUnavailable
 	}
 	base := "https://" + u.Host
@@ -83,6 +78,20 @@ func newLoopback(endpoint, cookieName, namespace string, roots *x509.CertPool) (
 	cfg.HTTPClient = client
 	cfg.Debug = false
 	return &Authenticator{client: ory.NewAPIClient(cfg), cookieName: cookieName, namespace: namespace, slots: make(chan struct{}, maxConcurrent)}, nil
+}
+
+func loopbackEndpoint(endpoint string) (*url.URL, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.RawPath != "" {
+		return nil, ErrUnavailable
+	}
+	host, port, err := net.SplitHostPort(u.Host)
+	ip := net.ParseIP(host)
+	if err != nil || ip == nil || !ip.IsLoopback() || port == "" {
+		return nil, ErrUnavailable
+	}
+	return u, nil
 }
 
 // Authenticate accepts only the request's designated cookie from a trusted
@@ -128,10 +137,14 @@ func (a *Authenticator) Authenticate(ctx context.Context) (inventory.Principal, 
 	if level != "aal1" && level != "aal2" && level != "aal3" {
 		return inventory.Principal{}, ErrUnavailable
 	}
-	if !canonicalUUID(session.Id) || !canonicalUUID(session.Identity.Id) {
+	if !canonicalUUID(session.Id) {
 		return inventory.Principal{}, ErrUnavailable
 	}
-	return inventory.Principal{ID: principal(a.namespace, session.Identity.Id)}, nil
+	id, err := LocalPrincipalID(a.namespace, session.Identity.Id)
+	if err != nil {
+		return inventory.Principal{}, err
+	}
+	return inventory.Principal{ID: id}, nil
 }
 
 // Prevent caller-supplied context values from changing the SDK's server URL.
@@ -160,6 +173,15 @@ func validNamespace(value string) bool {
 func canonicalUUID(value string) bool {
 	u, err := uuid.Parse(value)
 	return err == nil && u != uuid.Nil && u.String() == value
+}
+
+// LocalPrincipalID maps a verified Kratos identity from the configured
+// namespace to the actor ID stored in grants. It does not authenticate input.
+func LocalPrincipalID(namespace, identityID string) (string, error) {
+	if !validNamespace(namespace) || !canonicalUUID(identityID) {
+		return "", ErrUnavailable
+	}
+	return principal(namespace, identityID), nil
 }
 func principal(namespace, id string) string {
 	h := sha256.New()

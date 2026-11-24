@@ -1,0 +1,660 @@
+//go:build switchyard_isolated_test
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/adapters/postgres"
+	"switchyard/internal/auth/authorizer"
+	"switchyard/internal/auth/commitpolicy"
+	"switchyard/internal/auth/oryauth"
+	"switchyard/internal/auth/policy"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+const serveTestOrigin = "https://127.0.0.1:8443"
+
+// This exercises the shipped serve command. Test fixtures publish the first
+// recovery head and authorization grants; their management paths are separate
+// work and this smoke test does not satisfy their acceptance contracts.
+func TestIsolatedServeBrowser(t *testing.T) {
+	if os.Getenv("SWITCHYARD_SERVE_ISOLATED") != "1" {
+		t.Skip("requires dedicated network-none Kratos and PostgreSQL containers")
+	}
+	interfaces, err := net.Interfaces()
+	pid, pidErr := os.ReadFile("/proc/1/comm")
+	if err != nil || len(interfaces) != 1 || interfaces[0].Flags&net.FlagLoopback == 0 ||
+		pidErr != nil || strings.TrimSpace(string(pid)) != "kratos" || os.Geteuid() != 10000 {
+		t.Fatal("unexpected isolation")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 85*time.Second)
+	defer cancel()
+	waitForBootstrapSocket(t, ctx)
+	dir := t.TempDir()
+	password, err := os.ReadFile("/tmp/password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(password)
+	var bootstrapKey, rateKey [32]byte
+	rand.Read(bootstrapKey[:])
+	rand.Read(rateKey[:])
+	keyFile := filepath.Join(dir, "bootstrap.key")
+	writeServeTestFile(t, keyFile, bootstrapKey[:])
+	bootstrapPath := filepath.Join(dir, "bootstrap.json")
+	writeServeTestJSON(t, bootstrapPath, bootstrapConfig{AdminSocket: isolatedBootstrapSocket, PostgresDSN: isolatedBootstrapDSN, RequestKeyFile: keyFile})
+	bootstrap := exec.CommandContext(ctx, "/tmp/switchyard", "init-admin", "--config", bootstrapPath, "--username", "local-admin")
+	bootstrap.Stdin = bytes.NewReader(password)
+	out, err := bootstrap.Output()
+	if err != nil {
+		t.Fatalf("product bootstrap failed: %v", err)
+	}
+	const principalNamespace = "isolated-installation"
+	actor, err := oryauth.LocalPrincipalID(principalNamespace, strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Fatal("cannot map bootstrapped identity")
+	}
+
+	authorityCfg, authority, _, _ := startServeTestEtcd(t, ctx, dir, "recovery")
+	intentCfg, intent, intentServerKey, intentProcess := startServeTestEtcd(t, ctx, dir, "intent")
+	const (
+		authorityName = "isolated-recovery"
+		authorityKey  = "/recovery/head"
+		epoch         = "isolated-epoch"
+		root          = "/switchyard-serve"
+	)
+	intentCfg.Root = root
+	clusterID := func(client *clientv3.Client) uint64 {
+		t.Helper()
+		r, err := client.Get(ctx, "/fixture")
+		if err != nil || r.Header.ClusterId == 0 {
+			t.Fatalf("no cluster identity: %v", err)
+		}
+		return r.Header.ClusterId
+	}
+	writer, err := tls.LoadX509KeyPair(intentCfg.CertFile, intentCfg.KeyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := etcd.WriterHead{
+		AuthorityID: authorityName, Epoch: epoch, Generation: 1, State: "active", IntentClusterID: clusterID(intent),
+		IntentServerKeys: []string{intentServerKey}, WriterCertificates: []string{serveTestDigest(writer.Certificate[0])},
+	}
+	headBytes, err := json.Marshal(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := serveTestDigest(headBytes)
+	encode := base64.RawURLEncoding.EncodeToString
+	putServeTest(t, ctx, authority, clientv3.OpPut(authorityKey, string(headBytes)),
+		clientv3.OpPut(authorityKey+"/epochs/"+encode([]byte(epoch)), digest))
+	putServeTest(t, ctx, intent, clientv3.OpPut(root+"/authority/writer-head", digest))
+	for _, tenant := range []string{"tenant-a", "tenant-b"} {
+		commit := commitpolicy.Snapshot{Schema: commitpolicy.SnapshotSchema, Tenant: tenant, Version: "fixture", Complete: true, Grants: []commitpolicy.Grant{}}
+		read := policy.Snapshot{Tenant: tenant, Version: "fixture", Complete: true, Grants: []policy.Grant{}}
+		if tenant == "tenant-a" {
+			commit.Grants = append(commit.Grants, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
+			read.Grants = append(read.Grants, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
+		}
+		snapshot, err := authorizer.DescribeSnapshot(1, commit, read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fence := domain.AuthFence{TenantID: tenant, AuthorityEpoch: epoch, Generation: 1, Phase: domain.AuthFenceActive, Snapshot: snapshot}
+		prefix := root + "/tenants/" + encode([]byte(tenant)) + "/auth"
+		putServeTest(t, ctx, intent, clientv3.OpPut(prefix+"/fence", testJSON(t, fence)), clientv3.OpPut(prefix+"/epoch", epoch),
+			clientv3.OpPut(prefix+"/snapshots/commit-intent", testJSON(t, commit)), clientv3.OpPut(prefix+"/snapshots/inventory-read", testJSON(t, read)))
+	}
+	pem, err := os.ReadFile("/tmp/cert.pem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := startServeTestRelay(t)
+	config := serveConfig{
+		BrowserOrigin: serveTestOrigin, TLSCertFile: "/tmp/cert.pem", TLSKeyFile: "/tmp/key.pem", BootstrapSocket: isolatedBootstrapSocket,
+		ETCD: intentCfg, Recovery: serveRecovery{ETCD: authorityCfg, HeadKey: authorityKey, ClusterID: clusterID(authority), AuthorityID: authorityName, Epoch: epoch},
+		Ory:      serveOry{Whoami: "https://" + relay.listener.Addr().String(), CookieName: "ory_kratos_session", PrincipalBinding: principalNamespace, CAPEM: string(pem)},
+		Postgres: servePG{DSN: isolatedBootstrapDSN, Key: base64.StdEncoding.EncodeToString(rateKey[:])},
+	}
+	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
+	startServeTestReplica(t, ctx, dir, config, replicaOne)
+	startServeTestReplica(t, ctx, dir, config, replicaTwo)
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := serveTestClient(t, replicaOne, pem, jar)
+	peer := serveTestClient(t, replicaTwo, pem, jar)
+	readPath := "/v1/current-intent?tenantId=tenant-a&resourceId=policy"
+	if code, _ := serveTestRequest(t, ctx, client, http.MethodGet, readPath, nil, false); code != http.StatusUnauthorized {
+		t.Fatalf("anonymous read returned %d", code)
+	}
+	action, csrf := serveTestLoginFlow(t, ctx, client)
+	credentials := []byte(testJSON(t, map[string]string{"method": "password", "identifier": "local-admin", "password": string(password), "csrf_token": csrf}))
+	defer clear(credentials)
+	if code, _ := serveTestRequest(t, ctx, peer, http.MethodPost, action, credentials, true); code != http.StatusOK {
+		t.Fatalf("valid login through second replica returned %d", code)
+	}
+	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	intentJSON := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"block"}}`
+	submission := []byte(testJSON(t, map[string]any{"tenantId": "tenant-a", "resourceId": "policy", "requestId": "request-a",
+		"idempotencyKey": "key-a", "createIfAbsent": true, "intentJson": base64.StdEncoding.EncodeToString([]byte(intentJSON))}))
+	if code, _ := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:submit", submission, false); code != http.StatusForbidden {
+		t.Fatalf("submission without same-origin metadata returned %d", code)
+	}
+	if code, _ := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:submit", submission, true); code != http.StatusOK {
+		t.Fatalf("authorized submit returned %d", code)
+	}
+	if code, body := serveTestRequest(t, ctx, peer, http.MethodGet, readPath, nil, false); code != http.StatusOK || !bytes.Contains(body, []byte(base64.StdEncoding.EncodeToString([]byte(intentJSON)))) {
+		t.Fatalf("authorized read did not return committed bytes: status %d", code)
+	}
+	if code, _ := serveTestRequest(t, ctx, peer, http.MethodGet, "/v1/current-intent?tenantId=tenant-b&resourceId=policy", nil, false); code != http.StatusForbidden {
+		t.Fatalf("foreign tenant read returned %d", code)
+	}
+	checkClosed := func(client *http.Client) {
+		t.Helper()
+		if code, _ := serveTestRequest(t, ctx, client, http.MethodGet, readPath, nil, false); code != http.StatusServiceUnavailable {
+			t.Fatalf("read during fault returned %d", code)
+		}
+		if code, _ := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:submit", submission, true); code != http.StatusServiceUnavailable {
+			t.Fatalf("replay during fault returned %d", code)
+		}
+	}
+	relay.setBlocked(true)
+	checkClosed(client)
+	relay.setBlocked(false)
+	if code, _ := serveTestRequest(t, ctx, peer, http.MethodGet, readPath, nil, false); code != http.StatusOK {
+		t.Fatalf("read after Ory connection recovery returned %d", code)
+	}
+	if err := intentProcess.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	defer intentProcess.Signal(syscall.SIGCONT)
+	checkClosed(peer)
+	if err := intentProcess.Signal(syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := serveTestRequest(t, ctx, client, http.MethodGet, readPath, nil, false); code != http.StatusOK || !bytes.Contains(body, []byte(base64.StdEncoding.EncodeToString([]byte(intentJSON)))) {
+		t.Fatalf("read after intent quorum recovery returned %d or changed bytes", code)
+	}
+	t.Log("unreachable Ory and suspended etcd rejected reads and replay; the same cookie read the original version after recovery")
+	serveTestConcurrentCommit(t, ctx, client, peer)
+	browserURL, _ := url.Parse(serveTestOrigin)
+	session := jar.Cookies(browserURL)
+	if code, _ := serveTestRequest(t, ctx, peer, http.MethodPost, "/self-service/logout", nil, true); code != http.StatusNoContent {
+		t.Fatalf("logout returned %d", code)
+	}
+	if code, _ := serveTestRequest(t, ctx, client, http.MethodGet, readPath, nil, false); code != http.StatusUnauthorized {
+		t.Fatalf("read after logout returned %d", code)
+	}
+	staleJar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleJar.SetCookies(browserURL, session)
+	if code, _ := serveTestRequest(t, ctx, serveTestClient(t, replicaTwo, pem, staleJar), http.MethodGet, readPath, nil, false); code != http.StatusServiceUnavailable {
+		t.Fatalf("revoked cookie replay returned %d", code)
+	}
+	t.Log("serve committed and read the exact bytes; denied a foreign tenant and required login after logout")
+
+	action, csrf = serveTestLoginFlow(t, ctx, client)
+	wrong := []byte(testJSON(t, map[string]string{"method": "password", "identifier": "local-admin", "password": "invalid-isolated-test-password", "csrf_token": csrf}))
+	for i := 0; i < 8; i++ {
+		target := [](*http.Client){client, peer}[i%2]
+		status, _ := serveTestRequest(t, ctx, target, http.MethodPost, action, wrong, true)
+		if i < 7 && status != http.StatusBadRequest {
+			t.Fatalf("wrong login attempt %d returned %d", i+1, status)
+		}
+		if i == 7 && status != http.StatusTooManyRequests {
+			t.Fatalf("shared account quota did not apply to replica two: %d", status)
+		}
+	}
+	t.Log("the replicas shared the account quota, including the successful login")
+	serveTestSharedSourceAndGlobalQuota(t, ctx, rateKey[:])
+}
+
+func serveTestSharedSourceAndGlobalQuota(t *testing.T, ctx context.Context, key []byte) {
+	t.Helper()
+	makeLimiter := func() (*pgxpool.Pool, *postgres.LoginRateLimit) {
+		t.Helper()
+		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		limiter, err := postgres.NewLoginRateLimit(pool, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pool, limiter
+	}
+	pool, first := makeLimiter()
+	_, second := makeLimiter()
+	admit := func(limiter *postgres.LoginRateLimit, source netip.Addr, want bool) {
+		t.Helper()
+		ok, err := limiter.Admit(ctx, source, "")
+		if err != nil || ok != want {
+			t.Fatalf("limit did not enforce source/global budget: %t, %v", ok, err)
+		}
+	}
+	source := netip.MustParseAddr("127.0.0.2")
+	for i := 0; i < 24; i++ {
+		admit([]*postgres.LoginRateLimit{first, second}[i%2], source, true)
+	}
+	admit(second, source, false)
+	var count int
+	if err := pool.QueryRow(ctx, "SELECT attempts FROM switchyard_identity.login_rate_state").Scan(&count); err != nil || count <= 24 || count >= 128 {
+		t.Fatalf("unexpected real login and source budget use: %d, %v", count, err)
+	}
+	for i := count; i < 128; i++ {
+		admit([]*postgres.LoginRateLimit{first, second}[i%2], netip.AddrFrom4([4]byte{127, 10, 0, byte(i)}), true)
+	}
+	admit(first, netip.MustParseAddr("127.0.0.3"), false)
+	var unrelatedKey [32]byte
+	rand.Read(unrelatedKey[:])
+	wrong, err := postgres.NewLoginRateLimit(pool, unrelatedKey[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := wrong.Admit(ctx, source, ""); ok || err == nil {
+		t.Fatal("a replica with a different digest key bypassed existing limits")
+	}
+	t.Log("two PostgreSQL pools enforced the source and global budgets and rejected a mismatched digest key")
+}
+
+func serveTestRequest(t *testing.T, ctx context.Context, client *http.Client, method, path string, body []byte, sameOrigin bool) (int, []byte) {
+	t.Helper()
+	code, data, err := serveTestExchange(ctx, client, method, path, body, sameOrigin)
+	if err != nil {
+		t.Fatalf("service request failed: %v", err)
+	}
+	return code, data
+}
+
+func serveTestExchange(ctx context.Context, client *http.Client, method, path string, body []byte, sameOrigin bool) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, serveTestOrigin+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if len(body) != 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if sameOrigin {
+		req.Header.Set("Origin", serveTestOrigin)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	return response.StatusCode, data, err
+}
+
+func serveTestConcurrentCommit(t *testing.T, ctx context.Context, first, second *http.Client) {
+	t.Helper()
+	type result struct {
+		status int
+		err    error
+	}
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	for i, client := range []*http.Client{first, second} {
+		draft := fmt.Sprintf(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"route","egress":"egress-%d"}}`, i)
+		body := []byte(testJSON(t, map[string]any{
+			"tenantId": "tenant-a", "resourceId": "policy", "requestId": fmt.Sprintf("edit-%d", i),
+			"idempotencyKey": fmt.Sprintf("edit-key-%d", i), "expectedRevision": "1", "intentJson": base64.StdEncoding.EncodeToString([]byte(draft)),
+		}))
+		go func() {
+			<-start
+			code, _, err := serveTestExchange(ctx, client, http.MethodPost, "/v1/intent:submit", body, true)
+			results <- result{status: code, err: err}
+		}()
+	}
+	close(start)
+	seen := map[int]int{}
+	for i := 0; i < 2; i++ {
+		result := <-results
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		seen[result.status]++
+	}
+	if seen[http.StatusOK] != 1 || seen[http.StatusConflict] != 1 {
+		t.Fatalf("parallel edits wanted one commit and one CAS conflict, got %v", seen)
+	}
+	code, body := serveTestRequest(t, ctx, second, http.MethodGet, "/v1/current-intent?tenantId=tenant-a&resourceId=policy", nil, false)
+	var record struct {
+		Revision string `json:"revision"`
+	}
+	if code != http.StatusOK || json.Unmarshal(body, &record) != nil || record.Revision != "2" {
+		t.Fatalf("two concurrent edits should leave exactly one new revision: status %d", code)
+	}
+	t.Log("two actual replica submissions raced on revision 1; one committed and one returned 409")
+}
+
+type serveTestRelay struct {
+	listener net.Listener
+	mu       sync.Mutex
+	blocked  bool
+	active   map[net.Conn]struct{}
+}
+
+func startServeTestRelay(t *testing.T) *serveTestRelay {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := &serveTestRelay{listener: listener, active: make(map[net.Conn]struct{})}
+	t.Cleanup(func() {
+		_ = listener.Close()
+		relay.setBlocked(true)
+	})
+	go func() {
+		for {
+			in, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go relay.forward(in)
+		}
+	}()
+	return relay
+}
+
+func (r *serveTestRelay) setBlocked(blocked bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.blocked = blocked
+	if blocked {
+		for conn := range r.active {
+			_ = conn.Close()
+		}
+	}
+}
+
+func (r *serveTestRelay) forward(in net.Conn) {
+	defer in.Close()
+	out, err := net.DialTimeout("tcp", "127.0.0.1:4433", time.Second)
+	if err != nil {
+		return
+	}
+	defer out.Close()
+	r.mu.Lock()
+	if r.blocked {
+		r.mu.Unlock()
+		return
+	}
+	r.active[in], r.active[out] = struct{}{}, struct{}{}
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		delete(r.active, in)
+		delete(r.active, out)
+		r.mu.Unlock()
+	}()
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(out, in)
+		_ = out.Close()
+		close(done)
+	}()
+	_, _ = io.Copy(in, out)
+	_ = in.Close()
+	<-done
+}
+
+func serveTestLoginFlow(t *testing.T, ctx context.Context, client *http.Client) (string, string) {
+	t.Helper()
+	status, body := serveTestRequest(t, ctx, client, http.MethodGet, "/self-service/login/browser", nil, false)
+	var flow struct {
+		UI struct {
+			Action string `json:"action"`
+			Nodes  []struct {
+				Attributes struct {
+					Name  string          `json:"name"`
+					Value json.RawMessage `json:"value"`
+				} `json:"attributes"`
+			} `json:"nodes"`
+		} `json:"ui"`
+	}
+	if status != http.StatusOK || json.Unmarshal(body, &flow) != nil {
+		t.Fatalf("login flow returned %d", status)
+	}
+	action, err := url.Parse(flow.UI.Action)
+	if err != nil || action.Scheme+"://"+action.Host != serveTestOrigin || action.Path != "/self-service/login" {
+		t.Fatal("unexpected login submit origin or path")
+	}
+	for _, node := range flow.UI.Nodes {
+		var token string
+		if node.Attributes.Name == "csrf_token" && json.Unmarshal(node.Attributes.Value, &token) == nil && token != "" {
+			return action.RequestURI(), token
+		}
+	}
+	t.Fatal("login flow lacks CSRF token")
+	return "", ""
+}
+
+func serveTestClient(t *testing.T, address string, pem []byte, jar *cookiejar.Jar) *http.Client {
+	t.Helper()
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("invalid local browser CA")
+	}
+	transport := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		}}
+	t.Cleanup(transport.CloseIdleConnections)
+	return &http.Client{Transport: transport, Jar: jar, Timeout: 8 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config serveConfig, address string) {
+	t.Helper()
+	config.HTTPListen = address
+	config.GRPC = serveGRPC{"127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"}
+	file := filepath.Join(dir, "serve-"+strings.ReplaceAll(address, ":", "-")+".json")
+	writeServeTestJSON(t, file, config)
+	cmd := exec.CommandContext(ctx, "/tmp/switchyard", "serve", "--config", file)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	t.Cleanup(func() { _ = cmd.Process.Signal(syscall.SIGTERM) })
+	waitServeTest(t, ctx, exited, func() bool {
+		conn, err := net.DialTimeout("tcp", address, 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err == nil
+	})
+}
+
+func startServeTestEtcd(t *testing.T, ctx context.Context, dir, label string) (serveETCD, *clientv3.Client, string, *os.Process) {
+	t.Helper()
+	ca, serverCert, serverKey, peerDigest, cert, key := serveTestTLS(t, dir, label)
+	address := func() string {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := listener.Addr().String()
+		listener.Close()
+		return result
+	}
+	endpoint, peer := "https://"+address(), "http://"+address()
+	cmd := exec.CommandContext(ctx, "/tmp/etcd", "--name="+label, "--data-dir="+filepath.Join(dir, label+"-data"),
+		"--listen-client-urls="+endpoint, "--advertise-client-urls="+endpoint,
+		"--listen-peer-urls="+peer, "--initial-advertise-peer-urls="+peer,
+		"--initial-cluster="+label+"="+peer, "--initial-cluster-token="+label,
+		"--trusted-ca-file="+ca, "--client-cert-auth=true", "--cert-file="+serverCert, "--key-file="+serverKey, "--log-level=error")
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	pem, err := os.ReadFile(ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := serveETCD{Endpoints: []string{endpoint}, CAPEM: string(pem), CertFile: cert, KeyFile: key}
+	transport, err := etcdClientTLS(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := connectETCD(config.Endpoints, transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	waitServeTest(t, ctx, exited, func() bool {
+		check, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
+		defer cancel()
+		_, err := client.Get(check, "/fixture")
+		return err == nil
+	})
+	return config, client, peerDigest, cmd.Process
+}
+
+func waitServeTest(t *testing.T, ctx context.Context, exited <-chan error, ready func() bool) {
+	t.Helper()
+	ticker := time.NewTicker(75 * time.Millisecond)
+	defer ticker.Stop()
+	deadline := time.NewTimer(12 * time.Second)
+	defer deadline.Stop()
+	for {
+		if ready() {
+			return
+		}
+		select {
+		case err := <-exited:
+			t.Fatalf("isolated service exited: %v", err)
+		case <-ticker.C:
+		case <-deadline.C:
+			t.Fatal("isolated service did not start")
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+}
+
+func serveTestTLS(t *testing.T, dir, label string) (caPath, serverCert, serverKey, peerDigest, clientCert, clientKey string) {
+	t.Helper()
+	caPublic, caPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: label + " CA"},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, ca, ca, caPublic, caPrivate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPath = filepath.Join(dir, label+"-ca.pem")
+	writeServeTestFile(t, caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	issue := func(role string, serial int64, usage ...x509.ExtKeyUsage) (string, string, string) {
+		t.Helper()
+		public, private, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		subject := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: label + "-" + role},
+			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: usage,
+			IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
+		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := x509.MarshalPKCS8PrivateKey(private)
+		if err != nil {
+			t.Fatal(err)
+		}
+		certPath, keyPath := filepath.Join(dir, label+"-"+role+".pem"), filepath.Join(dir, label+"-"+role+"-key.pem")
+		writeServeTestFile(t, certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert}))
+		writeServeTestFile(t, keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key}))
+		parsed, err := x509.ParseCertificate(cert)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return certPath, keyPath, serveTestDigest(parsed.RawSubjectPublicKeyInfo)
+	}
+	serverCert, serverKey, peerDigest = issue("server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
+	clientCert, clientKey, _ = issue("client", 3, x509.ExtKeyUsageClientAuth)
+	return
+}
+
+func serveTestDigest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func putServeTest(t *testing.T, ctx context.Context, client *clientv3.Client, ops ...clientv3.Op) {
+	t.Helper()
+	if _, err := client.Txn(ctx).Then(ops...).Commit(); err != nil {
+		t.Fatalf("seed isolated authority: %v", err)
+	}
+}
+
+func testJSON(t *testing.T, value any) string {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func writeServeTestFile(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(fmt.Errorf("create isolated file: %w", err))
+	}
+}
+
+func writeServeTestJSON(t *testing.T, path string, value any) {
+	t.Helper()
+	writeServeTestFile(t, path, []byte(testJSON(t, value)))
+}

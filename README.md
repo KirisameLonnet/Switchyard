@@ -4,7 +4,7 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 当前仓库包含策略求值等初步 Go 实现、接入角色查询、当前意图读取、意图提交与工作记录查询的 Protobuf 契约，以及本地登录界面初版。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
 
-本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。账户变更、共享节流及恢复权威仍在实现中。Cloudflare 不属于系统运行的必需依赖。
+本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。账户变更和完整恢复流程仍在实现中。Cloudflare 不属于系统运行的必需依赖。
 
 初始化前将 [bootstrap 迁移](internal/adapters/postgres/migrations/001_bootstrap.sql) 应用到独立的产品身份存储，并将 Kratos admin 监听配置为 `unix:/绝对路径/admin.sock`。该目录权限为 `0700`，Kratos 的 `serve.admin.socket.mode` 为十进制 `384`（`0600`）。各初始化进程使用同一产品身份存储和 Kratos 身份库。初始化配置是私有 JSON 文件，包含 `adminSocket`、`postgresDSN` 和 `requestKeyFile`。密钥文件包含随机生成的 32 字节，密码通过私有文件或管道交给标准输入。
 
@@ -15,6 +15,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 初始化成功后会移除 admin socket 的文件系统入口。若 Kratos 重启重新创建该入口，运行 `switchyard init-admin --config BOOTSTRAP_CONFIG --seal` 后再启动控制面。`serve` 的 `bootstrapSocket` 指向同一路径，`postgres.dsn` 指向保存初始化状态的产品身份存储。遇到响应丢失，在账号完成前使用相同的配置和凭据恢复原操作。[隔离验证记录](verification/admin-bootstrap-2026-11-25.json)
 
 `serve` 要求意图集群和独立恢复权威均使用 mTLS。意图集群连接配置在 `etcd`，独立权威地址及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch` 配置在 `recoveryAuthority`。使用权限分离的运维凭据可运行 `switchyard maintenance --config OPERATOR_CONFIG` 关闭旧代次。重新签发及验收仍需恢复对账和节点验证。[维护封锁验证](verification/writer-maintenance-2026-11-25.json)
+
+`serve` 的 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用 [登录节流迁移](internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`，其值为 32 字节随机密钥的 Base64 编码。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。[正式入口隔离联测](verification/serve-browser-2026-11-25.json)
 
 ## 本地意图分析
 

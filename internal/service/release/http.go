@@ -15,10 +15,21 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/controller"
+	"switchyard/internal/service/browserwrite"
 )
 
 // MaxHTTPBody allows base64 expansion of a maximal intent plus bounded IDs.
 const MaxHTTPBody = ((controller.MaxCommitIntentBytes+2)/3)*4 + 16*1024
+
+// NewBrowserHTTPHandler applies same-origin protection before decoding an
+// intent submission or consulting the browser session.
+func NewBrowserHTTPHandler(origin string, service *Service) (http.Handler, error) {
+	server := khttp.NewServer(khttp.Timeout(15 * time.Second))
+	if err := RegisterHTTP(server, service); err != nil {
+		return nil, err
+	}
+	return browserwrite.NewRestricted(origin, server)
+}
 
 // RegisterHTTP is the only supported HTTP registration for Service. The
 // surrounding deployment must enforce TLS, CSRF and trusted middleware.

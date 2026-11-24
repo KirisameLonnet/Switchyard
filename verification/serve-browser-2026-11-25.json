@@ -1,0 +1,33 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-462", "icsm-710"],
+  "workspace": "finicky-vampirebat, base d738281; serve and test code in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "kratos": "26.2.0, sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643",
+    "postgres": "17.7-alpine, sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2",
+    "etcd": "3.6.17, two separate one-member clusters over mTLS in a network-none namespace"
+  },
+  "command": "SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve",
+  "exit": 0,
+  "output_excerpt": [
+    "=== RUN   TestIsolatedServeBrowser",
+    "    serve_isolated_test.go:172: real Ory login on one origin succeeded across both serve replicas",
+    "    serve_isolated_test.go:214: unreachable Ory and suspended etcd rejected reads and replay; the same cookie read the original version after recovery",
+    "    serve_isolated_test.go:215: two actual replica submissions raced on revision 1; one committed and one returned 409",
+    "    serve_isolated_test.go:232: serve committed and read the exact bytes; denied a foreign tenant and required login after logout",
+    "    serve_isolated_test.go:246: the replicas shared the account quota, including the successful login",
+    "    serve_isolated_test.go:247: two PostgreSQL pools enforced the source and global budgets and rejected a mismatched digest key",
+    "--- PASS: TestIsolatedServeBrowser (7.68s)",
+    "PASS"
+  ],
+  "scope": [
+    "运行正式 init-admin 和两个正式 serve 进程，使用真实 Kratos 密码会话及业务 API，验证有效授权、越权拒绝、同源守卫及会话登出后的旧 Cookie 拒绝。",
+    "中断服务的 Ory TCP 回连及暂停意图 etcd 进程，故障期间拒绝读取和幂等返回，恢复后验证同一会话读回原始版本。",
+    "两副本以同一修订并发提交且只有一次成功。实际服务共享账户配额，两个独立 PostgreSQL 连接池验证来源和全局配额。"
+  ],
+  "limitations": [
+    "授权快照及首个恢复权威记录由夹具发布；未验证 PostgreSQL 正式授权发布、账户变更与提交交错、完整回退恢复或 gRPC 正向认证。icsm-462 和 icsm-710 均保持未完成。"
+  ]
+}
