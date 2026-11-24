@@ -9364,6 +9364,16 @@ tasks:
     description: 使首个管理员初始化具备原子完成语义：并发初始化最多创建一个账户（跨进程互斥或等效原子约束），持久完成状态，超时、崩溃或重启后不重复创建，完成后封闭管理入口；由服务装配层（完成恢复对账）保证。
     source:
       - icsm-445
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T03:42:14.051Z
+      until: 2026-11-24T15:42:14.051Z
+      epoch: 1
   - id: icsm-701
     title: 实现控制面服务装配与生产接入：可信会话身份、真实授权快照、跨副本节流与不可回退恢复权威
     status: ready
