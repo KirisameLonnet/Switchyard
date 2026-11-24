@@ -2,6 +2,7 @@ package oryauth
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"switchyard/internal/auth/admininit"
 	"switchyard/internal/service/inventory"
 )
 
@@ -239,21 +241,20 @@ func TestIsolatedLocalAccount(t *testing.T) {
 	if identities.status != http.StatusOK || json.Unmarshal(identities.body, &initial) != nil || len(initial) != 0 {
 		t.Fatal("registration attempts changed the identity store")
 	}
-	payload, e := json.Marshal(map[string]any{"schema_id": "default", "traits": map[string]any{"username": testUser}, "credentials": map[string]any{"password": map[string]any{"config": map[string]any{"password": password}}}})
+	adminInit, e := admininit.New(adminURL)
 	if e != nil {
-		t.Fatal("cannot encode test identity")
+		t.Fatal("cannot construct isolated admin initializer")
 	}
-	r := do(t, client, http.MethodPost, adminURL+"/admin/identities", payload, "application/json")
-	if r.status != http.StatusCreated {
-		t.Fatalf("isolated identity creation status %d", r.status)
+	adminIdentity, e := adminInit.Initialize(context.Background(), testUser, password)
+	if e != nil {
+		t.Fatalf("isolated first-admin initialization failed: %v", e)
 	}
-	var created struct {
-		ID string `json:"id"`
+	// One-shot: the same flow must not create another account.
+	if _, e := adminInit.Initialize(context.Background(), testUser, password); !errors.Is(e, admininit.ErrAdminExists) {
+		t.Fatalf("second first-admin initialization produced %v", e)
 	}
-	if json.Unmarshal(r.body, &created) != nil || created.ID == "" {
-		t.Fatal("missing created identity")
-	}
-	if r = do(t, client, http.MethodGet, publicURL+"/sessions/whoami", nil, ""); r.status != http.StatusUnauthorized {
+	r := do(t, client, http.MethodGet, publicURL+"/sessions/whoami", nil, "")
+	if r.status != http.StatusUnauthorized {
 		t.Fatal("unauthenticated session accepted")
 	}
 	f := begin(t, client)
@@ -301,7 +302,7 @@ func TestIsolatedLocalAccount(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"identity"`
 	}
-	if json.Unmarshal(r.body, &session) != nil || !session.Active || session.Identity.ID != created.ID {
+	if json.Unmarshal(r.body, &session) != nil || !session.Active || session.Identity.ID != adminIdentity {
 		t.Fatal("wrong local session identity")
 	}
 	// Connect the unchanged production authentication logic through its
@@ -313,15 +314,15 @@ func TestIsolatedLocalAccount(t *testing.T) {
 	t.Cleanup(auth.client.GetConfig().HTTPClient.CloseIdleConnections)
 	cookieHeader := originalSession.Name + "=" + originalSession.Value
 	got := callAuth(t, auth, []string{cookieHeader}, nil)
-	if got.err != nil || got.p.ID != principal("isolated-local-test", created.ID) {
+	if got.err != nil || got.p.ID != principal("isolated-local-test", adminIdentity) {
 		t.Fatal("authenticator did not return the created identity")
 	}
 	got = callAuth(t, auth, []string{cookieHeader + "; " + cookieHeader}, nil)
 	if !errors.Is(got.err, inventory.ErrUnauthenticated) || got.p != (inventory.Principal{}) {
 		t.Fatal("duplicate session cookie accepted")
 	}
-	checkReleaseAfterLogout := isolatedRelease(t, auth, principal("isolated-local-test", created.ID), cookieHeader)
-	checkEtcdReleaseAfterLogout := isolatedEtcdRelease(t, auth, principal("isolated-local-test", created.ID), cookieHeader)
+	checkReleaseAfterLogout := isolatedRelease(t, auth, principal("isolated-local-test", adminIdentity), cookieHeader)
+	checkEtcdReleaseAfterLogout := isolatedEtcdRelease(t, auth, principal("isolated-local-test", adminIdentity), cookieHeader)
 	logout := do(t, client, http.MethodGet, publicURL+"/self-service/logout/browser", nil, "")
 	if logout.status != http.StatusOK {
 		t.Fatalf("logout initiation status %d", logout.status)
