@@ -46,7 +46,7 @@ func successorServeMode(mode string) bool {
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
-	if !nativeServeMode(mode) && mode != "serve-routed-prepare" {
+	if !nativeServeMode(mode) && !routedNativeServeMode(mode) {
 		return len(interfaces) == 1 && interfaces[0].Flags&net.FlagLoopback != 0
 	}
 	names := make([]string, 0, len(interfaces))
@@ -54,6 +54,9 @@ func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
 		names = append(names, iface.Name)
 	}
 	slices.Sort(names)
+	if mode == "serve-routed-apply" {
+		return slices.Equal(names, []string{"chosen", "fallback", "lan", "lo"})
+	}
 	if mode == "serve-routed-prepare" {
 		return slices.Equal(names, []string{"chosen", "lan", "lan-peer", "lo", "peer_chosen"})
 	}

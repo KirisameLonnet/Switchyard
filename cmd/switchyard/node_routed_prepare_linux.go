@@ -3,24 +3,27 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"io"
+	"os"
 	"reflect"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/agent"
 	"switchyard/internal/platform/linuxnft"
 	"switchyard/internal/platform/linuxroute"
 )
 
 type nodeRoutedPreparationConfig struct {
 	nodeRoutedPlanConfig
-	NFTPath     string               `json:"nftPath"`
-	Leases      linuxnft.RoutedLease `json:"leases"`
-	ReturnTable uint32               `json:"returnTable"`
+	agent.RoutedExecutor
 }
 
 type nodeRoutedPreparation struct {
@@ -31,9 +34,9 @@ type nodeRoutedPreparation struct {
 	Routes    linuxroute.RoutedObservation `json:"routes"`
 }
 
-func runNodeRoutedPrepare(args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard node-routed-prepare --config FILE")
-	flags := flag.NewFlagSet("node-routed-prepare", flag.ContinueOnError)
+func runNodeRoutedOperation(command string, args []string, out io.Writer) error {
+	usage := errors.New("usage: switchyard " + command + " --config FILE")
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile singleArgument
 	flags.Var(&configFile, "config", "")
@@ -41,20 +44,30 @@ func runNodeRoutedPrepare(args []string, out io.Writer) error {
 		return usage
 	}
 	var config nodeRoutedPreparationConfig
-	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil || config.Authority.Intent.Root == "" {
-		return errors.New("invalid private routed preparation configuration")
+	if !readRoutedNodeConfig(configFile.value, &config) || config.Authority.Intent.Root == "" {
+		return errors.New("invalid private routed node configuration")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
 	defer cancel()
 	authority, client, closeAuthority, err := openActiveNodeAuthority(ctx, config.Authority)
 	if err != nil {
 		return err
 	}
 	defer closeAuthority()
-	read := func() (etcd.RoutedAssignment, error) {
+	read := func(ctx context.Context) (etcd.RoutedAssignment, error) {
 		return authority.ReadRoutedPlan(ctx, client, config.Authority.Intent.Root, config.Request)
 	}
-	assignment, err := read()
+	if command == "node-routed-apply" {
+		result, err := config.ApplyInitialRouted(ctx, func(ctx context.Context) (agent.RoutedAssignment, error) {
+			assignment, err := read(ctx)
+			return agent.RoutedAssignment{Permit: assignment.Permit, Program: assignment.Artifact.Plan.Program}, err
+		})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
+	assignment, err := read(ctx)
 	if err != nil {
 		return err
 	}
@@ -68,7 +81,7 @@ func runNodeRoutedPrepare(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	current, err := read()
+	current, err := read(ctx)
 	if err != nil || !reflect.DeepEqual(current, assignment) {
 		return etcd.ErrRoutedPermit
 	}
@@ -77,4 +90,26 @@ func runNodeRoutedPrepare(args []string, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(nodeRoutedPreparation{PlanHash: assignment.Permit.PlanHash,
 		NodeFence: assignment.Permit.NodeFence, Revision: assignment.Permit.TargetRevision, NFT: nft, Routes: routes})
+}
+
+func readRoutedNodeConfig(path string, config *nodeRoutedPreparationConfig) bool {
+	var info unix.Stat_t
+	file, err := openIntentFile(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	if unix.Fstat(int(file.Fd()), &info) != nil || info.Mode&unix.S_IFMT != unix.S_IFREG || info.Mode&0077 != 0 ||
+		info.Nlink != 1 || info.Uid != uint32(os.Geteuid()) {
+		return false
+	}
+	const limit = 128 << 10
+	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || len(raw) > limit {
+		return false
+	}
+	defer clear(raw)
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(config) == nil && decoder.Decode(new(any)) == io.EOF
 }

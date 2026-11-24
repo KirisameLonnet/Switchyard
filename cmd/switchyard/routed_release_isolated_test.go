@@ -25,7 +25,11 @@ import (
 )
 
 func routedServeMode(mode string) bool {
-	return mode == "serve-routed-release" || mode == "serve-routed-authority" || mode == "serve-routed-prepare"
+	return mode == "serve-routed-release" || mode == "serve-routed-authority" || routedNativeServeMode(mode)
+}
+
+func routedNativeServeMode(mode string) bool {
+	return mode == "serve-routed-prepare" || mode == "serve-routed-apply"
 }
 
 func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,

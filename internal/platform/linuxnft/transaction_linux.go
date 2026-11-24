@@ -84,6 +84,10 @@ func replaceBlockChain(conn *netlink.Conn, generation uint32, program domain.Lin
 	if err != nil {
 		return err
 	}
+	return sendBatch(conn, messages)
+}
+
+func sendBatch(conn *netlink.Conn, messages []netlink.Message) error {
 	request, err := conn.SendMessages(messages)
 	if err != nil {
 		return errors.Join(ErrUnavailable, err)
@@ -121,21 +125,11 @@ func blockBatch(generation uint32, program domain.LinuxBlockProgram) ([]netlink.
 		return nil, ErrInvalidProgram
 	}
 	batch := make([]netlink.Message, 0, len(program.Drop)+3)
-	gen := nftAttributes()
-	gen.Uint32(unix.NFNL_BATCH_GENID, generation)
-	encoded, err := gen.Encode()
+	start, flush, err := replaceChainMessages(generation, program.Table, program.Chain)
 	if err != nil {
-		return nil, ErrInvalidProgram
+		return nil, err
 	}
-	batch = append(batch, batchBoundary(unix.NFNL_MSG_BATCH_BEGIN, encoded))
-	selection := nftAttributes()
-	selection.String(unix.NFTA_RULE_TABLE, program.Table)
-	selection.String(unix.NFTA_RULE_CHAIN, program.Chain)
-	encoded, err = selection.Encode()
-	if err != nil {
-		return nil, ErrInvalidProgram
-	}
-	batch = append(batch, nftMessage(unix.NFT_MSG_DELRULE, netlink.Request|netlink.Acknowledge, encoded))
+	batch = append(batch, start, flush)
 	for _, block := range program.Drop {
 		if !validInterface(block.Interface) || !validSource(block.Source) {
 			return nil, ErrInvalidProgram
@@ -144,9 +138,27 @@ func blockBatch(generation uint32, program domain.LinuxBlockProgram) ([]netlink.
 		if err != nil {
 			return nil, err
 		}
-		batch = append(batch, nftMessage(unix.NFT_MSG_NEWRULE, netlink.Request|netlink.Acknowledge|netlink.Create|netlink.Append, rule))
+		batch = append(batch, appendRuleMessage(rule))
 	}
 	return append(batch, batchBoundary(unix.NFNL_MSG_BATCH_END, nil)), nil
+}
+
+func replaceChainMessages(generation uint32, table, chain string) (netlink.Message, netlink.Message, error) {
+	gen := nftAttributes()
+	gen.Uint32(unix.NFNL_BATCH_GENID, generation)
+	boundary, firstErr := gen.Encode()
+	selection := nftAttributes()
+	selection.String(unix.NFTA_RULE_TABLE, table)
+	selection.String(unix.NFTA_RULE_CHAIN, chain)
+	flush, secondErr := selection.Encode()
+	if generation == 0 || firstErr != nil || secondErr != nil {
+		return netlink.Message{}, netlink.Message{}, ErrInvalidProgram
+	}
+	return batchBoundary(unix.NFNL_MSG_BATCH_BEGIN, boundary), nftMessage(unix.NFT_MSG_DELRULE, netlink.Request|netlink.Acknowledge, flush), nil
+}
+
+func appendRuleMessage(encoded []byte) netlink.Message {
+	return nftMessage(unix.NFT_MSG_NEWRULE, netlink.Request|netlink.Acknowledge|netlink.Create|netlink.Append, encoded)
 }
 
 func nftMessageType(kind uint8) netlink.HeaderType {
@@ -174,10 +186,7 @@ func nftAttributes() *netlink.AttributeEncoder {
 }
 
 func encodeForwardBlock(table, chain string, block domain.LinuxForwardBlock) ([]byte, error) {
-	rule := nftAttributes()
-	rule.String(unix.NFTA_RULE_TABLE, table)
-	rule.String(unix.NFTA_RULE_CHAIN, chain)
-	rule.Nested(unix.NFTA_RULE_EXPRESSIONS, func(list *netlink.AttributeEncoder) error {
+	return encodeRule(table, chain, func(list *netlink.AttributeEncoder) error {
 		metaCompare(list, unix.NFT_META_IIFNAME, append([]byte(block.Interface), 0))
 		address := block.Source.Addr()
 		family, offset := byte(unix.NFPROTO_IPV6), uint32(8)
@@ -204,20 +213,31 @@ func encodeForwardBlock(table, chain string, block domain.LinuxForwardBlock) ([]
 			})
 		}
 		compareRegister(list, address.AsSlice())
-		addExpression(list, "immediate", func(args *netlink.AttributeEncoder) error {
-			args.Uint32(unix.NFTA_IMMEDIATE_DREG, unix.NFT_REG_VERDICT)
-			args.Nested(unix.NFTA_IMMEDIATE_DATA, func(data *netlink.AttributeEncoder) error {
-				data.Nested(unix.NFTA_DATA_VERDICT, func(verdict *netlink.AttributeEncoder) error {
-					verdict.Uint32(unix.NFTA_VERDICT_CODE, dropVerdict)
-					return nil
-				})
+		appendVerdict(list, dropVerdict)
+		return nil
+	})
+}
+
+func encodeRule(table, chain string, expressions func(*netlink.AttributeEncoder) error) ([]byte, error) {
+	rule := nftAttributes()
+	rule.String(unix.NFTA_RULE_TABLE, table)
+	rule.String(unix.NFTA_RULE_CHAIN, chain)
+	rule.Nested(unix.NFTA_RULE_EXPRESSIONS, expressions)
+	return rule.Encode()
+}
+
+func appendVerdict(list *netlink.AttributeEncoder, code int32) {
+	addExpression(list, "immediate", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_IMMEDIATE_DREG, unix.NFT_REG_VERDICT)
+		args.Nested(unix.NFTA_IMMEDIATE_DATA, func(data *netlink.AttributeEncoder) error {
+			data.Nested(unix.NFTA_DATA_VERDICT, func(verdict *netlink.AttributeEncoder) error {
+				verdict.Uint32(unix.NFTA_VERDICT_CODE, uint32(code))
 				return nil
 			})
 			return nil
 		})
 		return nil
 	})
-	return rule.Encode()
 }
 
 func addExpression(list *netlink.AttributeEncoder, name string, args func(*netlink.AttributeEncoder) error) {
@@ -229,18 +249,26 @@ func addExpression(list *netlink.AttributeEncoder, name string, args func(*netli
 }
 
 func metaCompare(list *netlink.AttributeEncoder, key uint32, value []byte) {
+	loadMeta(list, key)
+	compareRegister(list, value)
+}
+
+func loadMeta(list *netlink.AttributeEncoder, key uint32) {
 	addExpression(list, "meta", func(args *netlink.AttributeEncoder) error {
 		args.Uint32(unix.NFTA_META_DREG, unix.NFT_REG_1)
 		args.Uint32(unix.NFTA_META_KEY, key)
 		return nil
 	})
-	compareRegister(list, value)
 }
 
 func compareRegister(list *netlink.AttributeEncoder, value []byte) {
+	compareRegisterOp(list, unix.NFT_CMP_EQ, value)
+}
+
+func compareRegisterOp(list *netlink.AttributeEncoder, operation uint32, value []byte) {
 	addExpression(list, "cmp", func(args *netlink.AttributeEncoder) error {
 		args.Uint32(unix.NFTA_CMP_SREG, unix.NFT_REG_1)
-		args.Uint32(unix.NFTA_CMP_OP, unix.NFT_CMP_EQ)
+		args.Uint32(unix.NFTA_CMP_OP, operation)
 		setValue(args, unix.NFTA_CMP_DATA, value)
 		return nil
 	})

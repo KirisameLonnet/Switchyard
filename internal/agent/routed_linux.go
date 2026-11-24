@@ -1,0 +1,266 @@
+//go:build linux
+
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"time"
+
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/linuxnft"
+	"switchyard/internal/platform/linuxroute"
+)
+
+var ErrRoutedAuthorization = errors.New("live node routed authorization did not match the operation")
+var ErrRoutedState = errors.New("node routed state requires reconciliation")
+
+const routedJournalFile = "routed.json"
+const routedJournalSchema = "switchyard.node-routed-journal.v1"
+
+type RoutedExecutor struct {
+	JournalDirectory string               `json:"journalDirectory"`
+	NFTPath          string               `json:"nftPath"`
+	Leases           linuxnft.RoutedLease `json:"leases"`
+	ReturnTable      uint32               `json:"returnTable"`
+}
+
+type RoutedAssignment struct {
+	Permit  domain.RoutedPlanPermit
+	Program domain.LinuxRoutedProgram
+}
+
+type RoutedAuthorizer func(context.Context) (RoutedAssignment, error)
+
+type RoutedReceipt struct {
+	OperationID      string `json:"operationId"`
+	WorkID           string `json:"workId"`
+	PlanHash         string `json:"planHash"`
+	NodeFence        uint64 `json:"nodeFence"`
+	TargetRevision   uint64 `json:"targetRevision"`
+	GuardDigest      string `json:"guardDigest"`
+	ClassifierDigest string `json:"classifierDigest"`
+	RouteDigest      string `json:"routeObservationSha256"`
+	Reconciled       bool   `json:"reconciled"`
+}
+
+type routedJournalRecord struct {
+	Schema              string                  `json:"schemaVersion"`
+	Permit              domain.RoutedPlanPermit `json:"permit"`
+	BindingDigest       string                  `json:"bindingSha256"`
+	PreroutingBase      string                  `json:"preroutingBaseDigest"`
+	ForwardingBase      string                  `json:"forwardingBaseDigest"`
+	RouteDigest         string                  `json:"routeObservationSha256"`
+	GuardAttempt        uint32                  `json:"guardAttemptGeneration"`
+	GuardDigest         string                  `json:"guardDigest,omitempty"`
+	GuardGeneration     uint32                  `json:"guardGeneration,omitempty"`
+	ClassifierAttempt   uint32                  `json:"classifierAttemptGeneration,omitempty"`
+	ClassifierDigest    string                  `json:"classifierDigest,omitempty"`
+	ConfirmedGeneration uint32                  `json:"confirmedGeneration,omitempty"`
+}
+
+func (r routedJournalRecord) valid() bool {
+	if r.Schema != routedJournalSchema || !validJournalDigest(r.BindingDigest) || !validJournalDigest(r.PreroutingBase) ||
+		!validJournalDigest(r.ForwardingBase) || !validJournalDigest(r.RouteDigest) || r.GuardAttempt == 0 ||
+		r.Permit.OperationID == "" || r.Permit.NodeFence == 0 || r.Permit.ReleaseWorkID == "" ||
+		!validJournalDigest(r.Permit.PlanHash) || !validJournalDigest(r.Permit.ArtifactDigest) {
+		return false
+	}
+	if r.GuardDigest == "" {
+		return r.GuardGeneration == 0 && r.ClassifierAttempt == 0 && r.ClassifierDigest == "" && r.ConfirmedGeneration == 0
+	}
+	if !validJournalDigest(r.GuardDigest) || r.GuardGeneration == 0 {
+		return false
+	}
+	if r.ClassifierDigest == "" {
+		return r.ConfirmedGeneration == 0
+	}
+	return validJournalDigest(r.ClassifierDigest) && r.ConfirmedGeneration != 0 && r.ClassifierAttempt != 0
+}
+
+func (r routedJournalRecord) save(journal *blockJournal) error {
+	if !r.valid() {
+		return ErrRoutedState
+	}
+	return journal.writeRecord(routedJournalFile, r)
+}
+
+// ApplyInitialRouted changes the protecting forward chain before enabling
+// ingress. The exact same release can be retried after interruption.
+func (e RoutedExecutor) ApplyInitialRouted(ctx context.Context, authorize RoutedAuthorizer) (RoutedReceipt, error) {
+	var empty RoutedReceipt
+	if ctx == nil || authorize == nil {
+		return empty, ErrRoutedAuthorization
+	}
+	journal, err := openBlockJournal(e.JournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	assignment, err := authorize(ctx)
+	if err != nil {
+		return empty, errors.Join(ErrRoutedAuthorization, err)
+	}
+	p, program := assignment.Permit, assignment.Program
+	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
+	if err != nil || !time.Now().Before(expiry) || p.ExpectedCurrentRevision != 0 || p.TargetRevision == 0 ||
+		!program.GuardNextHop || p.TenantID != e.Leases.Prerouting.TenantID || p.NodeID != program.NodeID || p.NamespaceID != program.NamespaceID {
+		return empty, ErrRoutedAuthorization
+	}
+	verify := func() error {
+		current, err := authorize(ctx)
+		if err != nil || !time.Now().Before(expiry) || !reflect.DeepEqual(current, assignment) {
+			return errors.Join(ErrRoutedAuthorization, err)
+		}
+		return nil
+	}
+	var record routedJournalRecord
+	found, err := journal.readRecord(routedJournalFile, &record)
+	binding, bindingErr := json.Marshal(e)
+	if err != nil || bindingErr != nil {
+		return empty, ErrRoutedState
+	}
+	sum := sha256.Sum256(binding)
+	bindingDigest := hex.EncodeToString(sum[:])
+	if found && (!record.valid() || record.BindingDigest != bindingDigest || !sameRoutedOperation(record.Permit, p) ||
+		record.PreroutingBase != program.Prerouting.BaseDigest || record.ForwardingBase != program.Forwarding.BaseDigest) {
+		return empty, ErrRoutedState
+	}
+	if !found {
+		if _, err := linuxnft.PrepareRouted(ctx, e.NFTPath, p.TenantID, e.Leases, program); err != nil {
+			return empty, err
+		}
+	}
+	native, routeDigest, err := e.observe(ctx, assignment)
+	if err != nil {
+		return empty, err
+	}
+	if found && record.RouteDigest != routeDigest {
+		return empty, ErrRoutedState
+	}
+	if !found {
+		if native.Prerouting.Digest != program.Prerouting.BaseDigest || native.Forwarding.Digest != program.Forwarding.BaseDigest {
+			return empty, ErrRoutedState
+		}
+		record = routedJournalRecord{Schema: routedJournalSchema, BindingDigest: bindingDigest, PreroutingBase: program.Prerouting.BaseDigest,
+			ForwardingBase: program.Forwarding.BaseDigest, RouteDigest: routeDigest, GuardAttempt: native.Generation}
+	}
+	changedPermit := !found || !reflect.DeepEqual(record.Permit, p)
+	record.Permit = p
+	if err := verify(); err != nil {
+		return empty, err
+	}
+	if changedPermit {
+		if err := record.save(journal); err != nil {
+			return empty, err
+		}
+	}
+	if record.GuardDigest == "" {
+		if native.Prerouting.Digest != record.PreroutingBase {
+			return empty, ErrRoutedState
+		}
+		if !native.Forwarding.Installed {
+			if native.Forwarding.Digest != record.ForwardingBase {
+				return empty, ErrRoutedState
+			}
+			if record.GuardAttempt != native.Generation {
+				record.GuardAttempt = native.Generation
+				if err := record.save(journal); err != nil {
+					return empty, err
+				}
+			}
+			if err := verify(); err != nil {
+				return empty, err
+			}
+			native, err = linuxnft.ActivateRoutedForwarding(ctx, e.NFTPath, p.TenantID, e.Leases, program, native, expiry)
+			if err != nil {
+				return empty, errors.Join(ErrRoutedState, err)
+			}
+		}
+		record.GuardDigest, record.GuardGeneration = native.Forwarding.Digest, native.Generation
+		if err := record.save(journal); err != nil {
+			return empty, err
+		}
+	}
+	native, routeDigest, err = e.observe(ctx, assignment)
+	if err != nil || routeDigest != record.RouteDigest || !native.Forwarding.Installed || native.Forwarding.Digest != record.GuardDigest {
+		return empty, errors.Join(ErrRoutedState, err)
+	}
+	needConfirm := record.ClassifierDigest == ""
+	if !needConfirm {
+		if !native.Prerouting.Installed || native.Prerouting.Digest != record.ClassifierDigest {
+			return empty, ErrRoutedState
+		}
+	} else {
+		if native.Prerouting.Digest != record.PreroutingBase && (record.ClassifierAttempt == 0 || !native.Prerouting.Installed) {
+			return empty, ErrRoutedState
+		}
+		if record.ClassifierAttempt == 0 || !native.Prerouting.Installed {
+			record.ClassifierAttempt = native.Generation
+			if err := record.save(journal); err != nil {
+				return empty, err
+			}
+		}
+		if !native.Prerouting.Installed {
+			if err := verify(); err != nil {
+				return empty, err
+			}
+			native, err = linuxnft.ActivateRoutedPrerouting(ctx, e.NFTPath, p.TenantID, e.Leases, program, native, record.GuardDigest, expiry)
+			if err != nil {
+				return empty, errors.Join(ErrRoutedState, err)
+			}
+		}
+		confirmed, path, err := e.observe(ctx, assignment)
+		if err != nil || path != record.RouteDigest || confirmed.Prerouting != native.Prerouting || confirmed.Forwarding != native.Forwarding {
+			return empty, errors.Join(ErrRoutedState, err)
+		}
+		native = confirmed
+		record.ClassifierDigest, record.ConfirmedGeneration = confirmed.Prerouting.Digest, confirmed.Generation
+	}
+	if err := verify(); err != nil {
+		return empty, err
+	}
+	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, native.Generation); err != nil {
+		return empty, err
+	}
+	if needConfirm {
+		if err := record.save(journal); err != nil {
+			return empty, err
+		}
+	}
+	return RoutedReceipt{OperationID: p.OperationID, PlanHash: p.PlanHash, NodeFence: p.NodeFence, WorkID: p.ReleaseWorkID,
+		TargetRevision: p.TargetRevision, GuardDigest: record.GuardDigest, ClassifierDigest: record.ClassifierDigest,
+		RouteDigest: record.RouteDigest, Reconciled: found}, nil
+}
+
+func (e RoutedExecutor) observe(ctx context.Context, a RoutedAssignment) (linuxnft.RoutedNFTObservation, string, error) {
+	native, err := linuxnft.ObserveRouted(ctx, e.NFTPath, a.Permit.TenantID, e.Leases, a.Program)
+	if err != nil {
+		return native, "", err
+	}
+	lease := e.Leases.Prerouting
+	routes, err := linuxroute.InspectProgram(ctx, a.Program, lease.Device, lease.Inode, e.ReturnTable)
+	if err != nil {
+		return native, "", err
+	}
+	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, native.Generation); err != nil {
+		return native, "", err
+	}
+	return native, routes.Digest, nil
+}
+
+func sameRoutedOperation(stored, current domain.RoutedPlanPermit) bool {
+	if current.NodeFence < stored.NodeFence {
+		return false
+	}
+	if current.NodeFence > stored.NodeFence {
+		stored.NodeFence = current.NodeFence
+		stored.OperationID = current.OperationID
+		stored.ExpiresAt = current.ExpiresAt
+	}
+	return reflect.DeepEqual(stored, current)
+}

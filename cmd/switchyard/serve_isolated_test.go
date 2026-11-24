@@ -1373,7 +1373,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
 	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
-	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-routed-prepare" {
+	if nativeServeMode(mode) || mode == "serve-routed-authority" || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if nativeServeMode(mode) {

@@ -19,8 +19,8 @@ func runNodeRouteInspect(_ []string, _ io.Writer) error {
 	return errors.New("node-route-inspect requires Linux")
 }
 
-func runNodeRoutedPrepare(_ []string, _ io.Writer) error {
-	return errors.New("node-routed-prepare requires Linux")
+func runNodeRoutedOperation(command string, _ []string, _ io.Writer) error {
+	return errors.New(command + " requires Linux")
 }
 
 func runNodeTakeover(_ []string, _ io.Writer) error {

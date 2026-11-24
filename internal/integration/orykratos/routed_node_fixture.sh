@@ -55,12 +55,126 @@ SETUP
     -f -s /tmp/bird.ctl -P /tmp/bird.pid -c /tmp/bird.conf
   wait_routed_export -4 yes
   wait_routed_export -6 yes
+  if [ "$mode" = serve-routed-apply ]; then prepare_routed_peers; fi
   docker exec "$node" "$native_nft" -j list ruleset > "$work/routed-baseline"
   class_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
   guard_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
   write_host_route_compile_inputs "$class_base" "$guard_base" "$(docker exec "$node" "$native_nft" --version | awk '{print $2}')"
   docker exec "$node" stat -Lc '{"device":%d,"inode":%i}' /proc/self/ns/net > "$work/routed-native-scope.json"
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - routed-native-scope.json | docker cp - "$ory:/tmp"
+}
+
+start_routed_peer() {
+  peer_container=$(docker create --pull=never --network none --pid "container:$node" --user 0 \
+    --cap-drop ALL --cap-add NET_ADMIN --security-opt no-new-privileges --sysctl 'net.ipv4.ping_group_range=0 0' \
+    --pids-limit 24 --memory 64m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
+    --entrypoint /usr/bin/tail "$pgimage" -f /dev/null)
+  case "$peer_container" in *[!0-9a-f]*|'') echo 'invalid routed peer container id' >&2; return 1 ;; esac
+  route_peers="$route_peers $peer_container"
+  docker inspect "$peer_container" | jq -e --arg pid "container:$node" '
+    .[0] as $peer | $peer.HostConfig as $host |
+    $host.NetworkMode == "none" and $host.PidMode == $pid and $host.Privileged == false and
+    ($peer.Mounts | length) == 0 and ($host.Binds | length) == 0 and ($host.PortBindings | length) == 0 and
+    ([$host.CapAdd[] | sub("^CAP_"; "")]) == ["NET_ADMIN"] and
+    ([$host.CapDrop[] | sub("^CAP_"; "")]) == ["ALL"]' >/dev/null || {
+      echo 'routed peer container failed its isolation check' >&2; return 1;
+    }
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - native-toolkit | docker cp - "$peer_container:/tmp"
+  docker start "$peer_container" >/dev/null
+  test "$(docker exec "$peer_container" ls -1 /sys/class/net)" = lo || {
+    echo 'routed peer network must start with loopback only' >&2; return 1;
+  }
+  docker exec -d "$peer_container" /bin/sh -ec 'echo "$$" > /tmp/netns-pid; exec tail -f /dev/null'
+  for attempt in $(seq 1 25); do
+    peer_pid=$(docker exec "$peer_container" cat /tmp/netns-pid 2>/dev/null || :)
+    if [ -n "$peer_pid" ]; then break; fi
+    sleep .1
+  done
+  case "$peer_pid" in *[!0-9]*|'') echo 'missing peer network namespace process' >&2; return 1 ;; esac
+  node_ns=$(docker exec "$node" readlink /proc/self/ns/net)
+  peer_ns=$(docker exec "$peer_container" readlink /proc/self/ns/net)
+  if [ "$peer_ns" = "$node_ns" ] || [ "$(docker exec "$node" readlink "/proc/$peer_pid/ns/net")" != "$peer_ns" ]; then
+    echo 'routed peer network identity could not be resolved in the private PID namespace' >&2
+    return 1
+  fi
+  docker exec "$node" "$native_ip" link set "$1" netns "$peer_pid"
+  docker exec "$peer_container" "$native_ip" link set "$1" mtu 2000 up
+}
+
+prepare_routed_peers() {
+  docker exec "$node" "$native_ip" link add fallback type veth peer name peer_fallback
+  docker exec "$node" "$native_ip" link set fallback mtu 2000 up
+  docker exec "$node" "$native_ip" link set chosen mtu 2000
+  docker exec "$node" "$native_ip" link set lan mtu 2000
+  start_routed_peer lan-peer
+  sender=$peer_container
+  start_routed_peer peer_chosen
+  chosen=$peer_container
+  start_routed_peer peer_fallback
+  fallback=$peer_container
+  docker exec "$sender" "$native_ip" addr add 192.0.2.2/24 dev lan-peer
+  docker exec "$sender" "$native_ip" addr add 192.0.2.3/24 dev lan-peer
+  docker exec "$sender" "$native_ip" -6 addr add 2001:db8:1::2/64 dev lan-peer nodad
+  docker exec "$sender" "$native_ip" -6 addr add 2001:db8:1::3/64 dev lan-peer nodad
+  docker exec "$sender" "$native_ip" -4 route add default via 192.0.2.1
+  docker exec "$sender" "$native_ip" -6 route add default via 2001:db8:1::1
+  docker exec "$node" "$native_ip" -4 addr add 198.51.100.5/30 dev chosen
+  docker exec "$node" "$native_ip" -4 addr add 198.51.100.9/30 dev fallback
+  docker exec "$node" "$native_ip" -6 addr add 2001:db8:3::1/64 dev fallback nodad
+  configure_routed_peer "$chosen" peer_chosen 198.51.100.2/30 2001:db8:2::2/64 198.51.100.1 2001:db8:2::1
+  configure_routed_peer "$fallback" peer_fallback 198.51.100.10/30 2001:db8:3::2/64 198.51.100.9 2001:db8:3::1
+  docker exec "$chosen" "$native_ip" -4 addr add 198.51.100.6/30 dev peer_chosen
+  docker exec "$chosen" "$native_ip" -6 addr add 2001:db8:2::3/64 dev peer_chosen nodad
+  docker exec "$node" "$native_ip" -4 route add default via 198.51.100.10
+  docker exec "$node" "$native_ip" -6 route add default via 2001:db8:3::2
+  docker exec -i "$node" "$native_nft" -f - <<'NFT'
+add counter inet route_fixture via_chosen
+add counter inet route_fixture managed_leaks
+add counter inet route_fixture via_fallback
+add chain inet route_fixture foreign_mark { type filter hook prerouting priority -160; policy accept; }
+add rule inet route_fixture foreign_mark iifname "lan" meta mark set 0x1000
+add rule inet route_fixture forward_guard oifname "chosen" ip saddr 192.0.2.2 meta mark 0x1012 counter name via_chosen
+add rule inet route_fixture forward_guard oifname "chosen" ip6 saddr 2001:db8:1::2 meta mark 0x1012 counter name via_chosen
+add rule inet route_fixture forward_guard oifname "fallback" ip saddr 192.0.2.2 counter name managed_leaks
+add rule inet route_fixture forward_guard oifname "fallback" ip6 saddr 2001:db8:1::2 counter name managed_leaks
+add rule inet route_fixture forward_guard oifname "fallback" ip saddr 192.0.2.3 counter name via_fallback
+add rule inet route_fixture forward_guard oifname "fallback" ip6 saddr 2001:db8:1::3 counter name via_fallback
+NFT
+  docker exec -i "$node" /bin/sh -se <<'SETUP'
+mkdir -m 0700 /tmp/native-routed-journal
+cat > /tmp/routed-nft-readback <<'WRAPPER'
+#!/bin/sh
+set -eu
+case "${7:-}" in
+  managed_forwarding) step=guard ;;
+  managed_classification) step=classifier ;;
+  *) exec /tmp/native-toolkit/nft "$@" ;;
+esac
+if [ "$*" != "-j -- list chain inet route_fixture $7" ] || [ ! -f "/tmp/route-stop-$step" ]; then
+  exec /tmp/native-toolkit/nft "$@"
+fi
+observed=$(/tmp/native-toolkit/nft "$@")
+case "$observed" in
+  *'"return":'*)
+    kill -STOP "$PPID"
+    printf '%s\n' "$PPID" > "/tmp/route-paused-$step"
+    ;;
+esac
+printf '%s\n' "$observed"
+WRAPPER
+chmod 0700 /tmp/routed-nft-readback
+SETUP
+}
+
+configure_routed_peer() {
+  docker exec "$1" "$native_ip" -4 addr add "$3" dev "$2"
+  docker exec "$1" "$native_ip" -6 addr add "$4" dev "$2" nodad
+  docker exec "$1" "$native_ip" -4 addr add 203.0.113.80/32 dev lo
+  docker exec "$1" "$native_ip" -4 addr add 203.0.113.81/32 dev lo
+  docker exec "$1" "$native_ip" -6 addr add 2001:db8:80::1/128 dev lo nodad
+  docker exec "$1" "$native_ip" -6 addr add 2001:db8:80::2/128 dev lo nodad
+  docker exec "$1" "$native_ip" -4 route add 192.0.2.0/24 via "$5"
+  docker exec "$1" "$native_ip" -6 route add 2001:db8:1::/64 via "$6"
 }
 
 native_bird_binary() {
@@ -95,9 +209,7 @@ reject_routed_preflight() {
 }
 
 exercise_routed_preflight() {
-  wait_published_node_marker routed-preflight-ready
-  docker cp "$ory:/tmp/switchyard-routed-fixture" "$work/"
-  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - switchyard-routed-fixture | docker cp - "$node:/tmp"
+  copy_routed_node_config
   if ! run_routed_preflight node > "$work/routed-preparation.json"; then
     docker exec "$node" "$native_ip" -4 route get fibmatch 203.0.113.80 from 192.0.2.2 iif lan mark 0x12 || :
     docker exec "$node" "$native_ip" -6 route get fibmatch 2001:db8:80::1 from 2001:db8:1::2 iif lan mark 0x12 || :
@@ -137,4 +249,173 @@ exercise_routed_preflight() {
   reject_routed_preflight node 'routed assignment is stale or not authorized'
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-denied
   echo 'native preflight rejected independent nft, RPDB, BIRD, return path, namespace and stale-observation failures, and recovered when the genuine native paths returned'
+}
+
+copy_routed_node_config() {
+  wait_published_node_marker routed-preflight-ready
+  docker cp "$ory:/tmp/switchyard-routed-fixture" "$work/"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - switchyard-routed-fixture | docker cp - "$node:/tmp"
+}
+
+run_routed_apply() {
+  docker exec "$node" /tmp/switchyard node-routed-apply --config "/tmp/switchyard-routed-fixture/$1.json"
+}
+
+reject_routed_apply() {
+  if run_routed_apply "$1" > "$work/routed-rejection" 2>&1 || ! grep -Fq "$2" "$work/routed-rejection"; then
+    printf 'routed apply did not report %s\n' "$2" >&2
+    cat "$work/routed-rejection" >&2
+    return 1
+  fi
+}
+
+pause_routed_apply() {
+  docker exec "$node" touch "/tmp/route-stop-$1"
+  case "$1" in
+    guard) chain=managed_forwarding ;;
+    classifier) chain=managed_classification ;;
+    *) return 1 ;;
+  esac
+  docker exec "$node" env -i LC_ALL=C PATH=/usr/bin:/usr/sbin \
+    /tmp/routed-nft-readback -j -- list chain inet route_fixture "$chain" > /dev/null
+  docker exec -d "$node" /bin/sh -ec '
+    exec /tmp/switchyard node-routed-apply --config "/tmp/switchyard-routed-fixture/$2.json" > "/tmp/route-writer-$1.log" 2>&1
+  ' sh "$1" "${2:-node}"
+  for attempt in $(seq 1 100); do
+    writer_pid=$(docker exec "$node" cat "/tmp/route-paused-$1" 2>/dev/null || :)
+    if [ -n "$writer_pid" ]; then break; fi
+    sleep .1
+  done
+  case "$writer_pid" in
+    *[!0-9]*|'')
+      printf 'routed writer did not pause after %s\n' "$1" >&2
+      docker exec "$node" cat "/tmp/route-writer-$1.log" >&2 || :
+      docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding >&2 || :
+      return 1 ;;
+  esac
+  test "$(docker exec "$node" cat "/proc/$writer_pid/comm")" = switchyard
+  docker exec "$node" grep -Eq '^State:[[:space:]]+T' "/proc/$writer_pid/status"
+}
+
+kill_routed_apply() {
+  docker exec "$node" rm "/tmp/route-stop-$1"
+  docker exec "$node" /bin/sh -ec 'test "$(cat "/proc/$1/comm")" = switchyard; kill -KILL "$1"' sh "$writer_pid"
+}
+
+routed_ping() {
+  label=$1
+  source=$2
+  destination=$3
+  expected=$4
+  shift 4
+  code=0
+  docker exec "$sender" /tmp/native-toolkit/ping -I "$source" -c 1 -W 1 "$@" "$destination" > "$work/routed-ping" 2>&1 || code=$?
+  if [ "$code" -ne "$expected" ]; then
+    printf 'routed traffic %s with %s to %s expected %s, got %s\n' "$label" "$source" "$destination" "$expected" "$code" >&2
+    cat "$work/routed-ping" >&2
+    return 1
+  fi
+}
+
+routed_counter() {
+  docker exec "$node" "$native_nft" -j list counter inet route_fixture "$1" |
+    jq -er '[.nftables[] | .counter | select(. != null)][0].packets'
+}
+
+exercise_routed_apply() {
+  copy_routed_node_config
+  journal=/tmp/native-routed-journal/routed.json
+  run_routed_preflight node > "$work/routed-preparation.json"
+  jq -e '.routes.pairCount == 2' "$work/routed-preparation.json" >/dev/null
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture untouched > "$work/routed-untouched"
+  reject_routed_apply wrong-scope 'routed assignment is stale or not authorized'
+  reject_routed_apply wrong-inode 'nftables forward chain lease could not be verified'
+  docker exec "$node" "$native_nft" -j list ruleset | cmp - "$work/routed-baseline"
+  docker exec "$node" test ! -e "$journal"
+
+  pause_routed_apply guard
+  docker exec "$node" cat "$journal" | jq -e '.guardAttemptGeneration > 0 and (has("guardDigest") | not)' >/dev/null
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification |
+    jq -e '[.nftables[] | .rule | select(. != null)] | length == 0' >/dev/null
+  reject_routed_apply node 'node block journal is locked by another operation'
+  routed_ping guard-only 192.0.2.2 203.0.113.80 1
+  routed_ping guard-only 2001:db8:1::2 2001:db8:80::1 1
+  routed_ping guard-only-unrelated 192.0.2.3 203.0.113.80 0
+  routed_ping guard-only-unrelated 2001:db8:1::3 2001:db8:80::1 0
+  kill_routed_apply guard
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-guard-killed
+  wait_published_node_marker routed-preflight-renewed
+  docker cp "$ory:/tmp/switchyard-routed-fixture/renewal.json" "$work/renewal.json"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - renewal.json | docker cp - "$node:/tmp/switchyard-routed-fixture"
+  reject_routed_apply node 'routed assignment is stale or not authorized'
+
+  pause_routed_apply classifier renewal
+  docker exec "$node" cat "$journal" | jq -e '.guardGeneration > 0 and
+    .permit.nodeFence == 2 and (.guardDigest | length) == 64 and .classifierAttemptGeneration > 0 and
+    (has("classifierDigest") | not)' >/dev/null
+  routed_ping classifier-active 192.0.2.2 203.0.113.80 0
+  routed_ping classifier-active 2001:db8:1::2 2001:db8:80::1 0
+  kill_routed_apply classifier
+  run_routed_apply renewal > "$work/routed-receipt.json"
+  jq -e --slurpfile pre "$work/routed-preparation.json" '
+    .planHash == $pre[0].planHash and .nodeFence == 2 and .targetRevision == 1 and .reconciled == true and
+    .routeObservationSha256 == $pre[0].routes.observationSha256 and
+    (.workId | test("^work-[a-f0-9]{64}$")) and
+    (.guardDigest | test("^[a-f0-9]{64}$")) and (.classifierDigest | test("^[a-f0-9]{64}$"))' "$work/routed-receipt.json" >/dev/null
+  run_routed_apply renewal | cmp - "$work/routed-receipt.json"
+  echo 'formal routed apply recovered actual SIGKILL after both kernel steps, fenced the old permit, and serialized concurrent execution'
+
+  [ "$(routed_counter via_chosen)" -ge 2 ]
+  [ "$(routed_counter via_fallback)" -ge 2 ]
+  routed_ping unmatched 192.0.2.2 203.0.113.81 1
+  routed_ping unmatched 2001:db8:1::2 2001:db8:80::2 1
+  routed_ping oversized 192.0.2.2 203.0.113.80 1 -M do -s 1500
+  routed_ping oversized 2001:db8:1::2 2001:db8:80::1 1 -M do -s 1500
+
+  native_bird_binary birdc -s /tmp/bird.ctl disable target4
+  native_bird_binary birdc -s /tmp/bird.ctl disable target6
+  wait_routed_export -4 no
+  wait_routed_export -6 no
+  routed_ping withdrawn 192.0.2.2 203.0.113.80 1
+  routed_ping withdrawn 2001:db8:1::2 2001:db8:80::1 1
+  for family in -4 -6; do docker exec "$node" "$native_ip" "$family" rule del priority 110 fwmark 0x12/0xff type unreachable; done
+  routed_ping no-terminal 192.0.2.2 203.0.113.80 1
+  routed_ping no-terminal 2001:db8:1::2 2001:db8:80::1 1
+  for family in -4 -6; do docker exec "$node" "$native_ip" "$family" rule add priority 110 fwmark 0x12/0xff type unreachable; done
+  docker exec "$node" "$native_ip" -4 route add table 101 default via 198.51.100.6 dev chosen
+  docker exec "$node" "$native_ip" -6 route add table 101 default via 2001:db8:2::3 dev chosen
+  docker exec "$node" "$native_ip" -4 route get fibmatch 203.0.113.80 from 192.0.2.2 iif lan mark 0x12 | grep -F 'via 198.51.100.6 dev chosen'
+  docker exec "$node" "$native_ip" -6 route get fibmatch 2001:db8:80::1 from 2001:db8:1::2 iif lan mark 0x12 | grep -F 'via 2001:db8:2::3 dev chosen'
+  routed_ping wrong-next-hop 192.0.2.2 203.0.113.80 1
+  routed_ping wrong-next-hop 2001:db8:1::2 2001:db8:80::1 1
+  reject_routed_apply renewal 'leased BIRD path could not be verified'
+  docker exec "$node" "$native_ip" -4 route del table 101 default via 198.51.100.6 dev chosen
+  docker exec "$node" "$native_ip" -6 route del table 101 default via 2001:db8:2::3 dev chosen
+  native_bird_binary birdc -s /tmp/bird.ctl enable target4
+  native_bird_binary birdc -s /tmp/bird.ctl enable target6
+  wait_routed_export -4 yes
+  wait_routed_export -6 yes
+  routed_ping recovered 192.0.2.2 203.0.113.80 0
+  routed_ping recovered 2001:db8:1::2 2001:db8:80::1 0
+  run_routed_apply renewal | cmp - "$work/routed-receipt.json"
+  [ "$(routed_counter managed_leaks)" -eq 0 ]
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture untouched | cmp - "$work/routed-untouched"
+  echo 'real dual-stack packets proved the default block, preserved unrelated mark bits, enforced length and next-hop checks, and recovered after BIRD withdrawal'
+
+  docker exec "$node" "$native_nft" add rule inet route_fixture managed_classification ip saddr 192.0.2.55 counter
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification > "$work/routed-conflict"
+  reject_routed_apply renewal 'node routed state requires reconciliation'
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | cmp - "$work/routed-conflict"
+
+  docker exec "$node" "$native_nft" -j list ruleset > "$work/routed-before-forged"
+  docker exec "$node" cat "$journal" > "$work/routed-journal-before-forged"
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-done
+  wait_published_node_marker routed-preflight-forged
+  docker cp "$ory:/tmp/switchyard-routed-fixture/forged.json" "$work/forged.json"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - forged.json | docker cp - "$node:/tmp/switchyard-routed-fixture"
+  reject_routed_apply forged 'routed assignment is stale or not authorized'
+  docker exec "$node" "$native_nft" -j list ruleset | cmp - "$work/routed-before-forged"
+  docker exec "$node" cat "$journal" | cmp - "$work/routed-journal-before-forged"
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-forged-denied
+  echo 'the formal Linux installer rejected an injected path in the structured plan before writing its journal or touching nftables'
 }

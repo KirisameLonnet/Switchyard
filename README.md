@@ -2,9 +2,9 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值、部分离线编译、受授权的当前意图读取和提交、策略包控制台和首次 Linux 阻断安装，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、节点协调和其他控制台流程仍在实现中。
+当前仓库包含策略求值、部分离线编译、受授权的当前意图读取和提交、策略包控制台、首次 Linux 阻断与固定双栈路由安装，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、跨节点持续协调和其他控制台流程仍在实现中。
 
-本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。账户变更和完整恢复流程仍在实现中。Cloudflare 不属于系统运行的必需依赖。
+本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。下文列出账户禁用、改密、重置和独立权威恢复的运维入口。Cloudflare 不属于系统运行的必需依赖。
 
 初始化前将 [bootstrap 迁移](internal/adapters/postgres/migrations/001_bootstrap.sql) 应用到独立的产品身份存储，并将 Kratos admin 监听配置为 `unix:/绝对路径/admin.sock`。该目录权限为 `0700`，Kratos 的 `serve.admin.socket.mode` 为十进制 `384`（`0600`）。各初始化进程使用同一产品身份存储和 Kratos 身份库。初始化配置是私有 JSON 文件，包含 `adminSocket`、`postgresDSN` 和 `requestKeyFile`。密钥文件包含随机生成的 32 字节，密码通过私有文件或管道交给标准输入。
 
@@ -54,9 +54,11 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。工作记录显示实际提交版本和节点安装未确认状态。[浏览器验收记录](verification/control-console-2026-11-25.json)
 
-在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断或固定双栈主机路由发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。初次节点安装支持纯阻断制品。[纯阻断发布隔离验收](verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](verification/routed-host-publication-2026-11-25.json)
+在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断或固定双栈主机路由发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。[纯阻断发布隔离验收](verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](verification/routed-host-publication-2026-11-25.json)
 
 运维可用 `switchyard authorize-routed --config AUTHORITY_CONFIG --permit PERMIT_FILE` 签发当前路由 Work 的节点授权。授权包含租户、节点和命名空间、目标和期望前置修订、观察代次、PlanHash、制品摘要、原生租约、有效期及独立代次和递增节点 fence。节点以 `switchyard node-routed-plan --config NODE_CONFIG` 通过只读 mTLS 领取本作用域的原生程序与 PlanHash 证明。配置包含 `authority` 及带本地期望的 `request`。冻结观察或目标修订推进会使旧授权失效。领取结果供后续节点协调使用。[路由节点授权隔离验收](verification/routed-node-authorization-2026-11-25.json)
+
+Linux 节点使用 `switchyard node-routed-prepare --config NODE_CONFIG` 检查两条已挂接的 nftables 租用链和实际双栈路径。使用 `switchyard node-routed-apply --config NODE_CONFIG` 安装该节点的首个固定路由版本。配置在领取配置上增加 `nftPath`、`leases.prerouting`、`leases.forwarding` 和 `returnTable`，安装还需要持久、由运行用户拥有且权限为 `0700` 的 `journalDirectory`。响应未知时对同一制品重试，节点按持久日志和内核读回确认。制品须含下一跳防护，已有旧制品的部署需重新预览和发布。[Linux 路由预检](verification/linux-routed-preflight-2026-11-25.json) · [首次双栈安装](verification/linux-routed-install-2026-11-25.json)
 
 ## 本地意图分析
 

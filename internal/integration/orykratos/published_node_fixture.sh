@@ -7,7 +7,9 @@ start_native_node() {
   mkdir "$work/native-toolkit"
   # Run the installed nftables and iproute2 versions with their own loader
   # and libraries inside the disposable test container.
-  for tool in nft ip; do
+  native_tools='nft ip'
+  if [ "$native_commands" = routed ]; then native_tools="$native_tools ping"; fi
+  for tool in $native_tools; do
     executable=$(command -v "$tool")
     cp -L "$executable" "$work/native-toolkit/$tool.bin"
     LC_ALL=C ldd "$executable" | awk '
@@ -21,6 +23,7 @@ start_native_node() {
 case "$0" in
   /tmp/native-toolkit/nft) program=nft ;;
   /tmp/native-toolkit/ip) program=ip ;;
+  /tmp/native-toolkit/ping) program=ping ;;
   *) exit 2 ;;
 esac
 exec /tmp/native-toolkit/ld-linux-x86-64.so.2 --library-path /tmp/native-toolkit "/tmp/native-toolkit/$program.bin" "$@"

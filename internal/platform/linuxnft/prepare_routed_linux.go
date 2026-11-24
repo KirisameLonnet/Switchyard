@@ -23,21 +23,23 @@ type RoutedPreparation struct {
 	Forwarding string `json:"forwardingBaseDigest"`
 }
 
-func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) (RoutedPreparation, error) {
-	var empty RoutedPreparation
-	if ctx == nil || tenant == "" || lease.Prerouting.Device != lease.Forwarding.Device || lease.Prerouting.Inode != lease.Forwarding.Inode {
+type routedAttachment struct {
+	lease BlockLease
+	chain domain.LinuxRouteChain
+	hook  string
+	batch []byte
+}
+
+func routedAttachments(nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) ([2]routedAttachment, error) {
+	var empty [2]routedAttachment
+	if tenant == "" || lease.Prerouting.Device != lease.Forwarding.Device || lease.Prerouting.Inode != lease.Forwarding.Inode {
 		return empty, ErrLease
 	}
 	forward, pre, err := compiler.RenderLinuxHostRouteNFT(program)
 	if err != nil {
-		return empty, ErrInvalidProgram
+		return empty, ErrRoutedProgram
 	}
-	attachments := []struct {
-		lease BlockLease
-		chain domain.LinuxRouteChain
-		hook  string
-		batch []byte
-	}{
+	attachments := [2]routedAttachment{
 		{lease.Prerouting, program.Prerouting, "prerouting", pre},
 		{lease.Forwarding, program.Forwarding, "forward", forward},
 	}
@@ -47,6 +49,18 @@ func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 			a.lease.Table != a.chain.Table || a.lease.Chain != a.chain.Chain {
 			return empty, ErrLease
 		}
+	}
+	return attachments, nil
+}
+
+func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) (RoutedPreparation, error) {
+	var empty RoutedPreparation
+	if ctx == nil {
+		return empty, ErrLease
+	}
+	attachments, err := routedAttachments(nftPath, tenant, lease, program)
+	if err != nil {
+		return empty, err
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -70,12 +84,11 @@ func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 		if err := checkChainAttachment(rules, a.lease, program.NFTVersion, a.hook); err != nil {
 			return empty, err
 		}
-		raw, err := runNFT(ctx, nftPath, nil, "-j", "--", "list", "chain", "inet", a.lease.Table, a.lease.Chain)
+		raw, err := listRoutedChain(ctx, nftPath, a.lease)
 		if err != nil {
 			return empty, err
 		}
-		digest := sha256.Sum256(raw)
-		if hex.EncodeToString(digest[:]) != a.chain.BaseDigest {
+		if routedChainDigest(raw) != a.chain.BaseDigest {
 			return empty, ErrDrift
 		}
 		if _, err := runNFT(ctx, nftPath, a.batch, "-j", "--check", "-f", "-"); err != nil {
@@ -87,6 +100,15 @@ func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 		return empty, ErrDrift
 	}
 	return RoutedPreparation{Generation: generation, Prerouting: program.Prerouting.BaseDigest, Forwarding: program.Forwarding.BaseDigest}, nil
+}
+
+func listRoutedChain(ctx context.Context, nft string, lease BlockLease) ([]byte, error) {
+	return runNFT(ctx, nft, nil, "-j", "--", "list", "chain", "inet", lease.Table, lease.Chain)
+}
+
+func routedChainDigest(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 func ConfirmRoutedGeneration(ctx context.Context, lease RoutedLease, generation uint32) error {

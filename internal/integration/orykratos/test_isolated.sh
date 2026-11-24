@@ -4,9 +4,11 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
+routed_native=0
+case "$mode" in serve-routed-prepare|serve-routed-apply) routed_native=1 ;; esac
 recovery_mode=0
 case "$mode" in
   serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
@@ -14,10 +16,11 @@ esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; node=''; restore_pg=''
+work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; node=''; restore_pg=''; route_peers=''
 cleanup() {
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
   if [ -n "$bridge" ]; then docker rm -fv "$bridge" >/dev/null 2>&1 || :; fi
+  for peer in $route_peers; do docker rm -fv "$peer" >/dev/null 2>&1 || :; done
   if [ -n "$node" ]; then docker rm -fv "$node" >/dev/null 2>&1 || :; fi
   if [ -n "$restore_pg" ]; then docker rm -fv "$restore_pg" >/dev/null 2>&1 || :; fi
   if [ -n "$migration" ]; then docker rm -fv "$migration" >/dev/null 2>&1 || :; fi
@@ -147,7 +150,7 @@ EOF_CONFIG
 chmod 0600 "$work/kratos.yaml" "$work/key.pem" "$work/password"
 chmod 0644 "$work/identity.json" "$work/cert.pem"
 set --
-if [ "$mode" = serve-routed-prepare ]; then
+if [ "$routed_native" = 1 ]; then
   set -- --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv6.conf.all.forwarding=1 \
     --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0
 fi
@@ -173,7 +176,7 @@ ory_memory=536870912
 ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
-if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-routed-prepare ]; then
+if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$routed_native" = 1 ]; then
   ory_memory=939524096
   ory_cpus=4
   ory_nano_cpus=4000000000
@@ -208,9 +211,9 @@ if [ "$mode" = serve-console ]; then
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/browser-helper" ./internal/integration/orybrowser
   tar -C "$root/web" --transform='s,^dist,web-dist,' --owner=10000 --group=10000 --numeric-owner -cf - dist | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-routed-prepare ]; then
+if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$routed_native" = 1 ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"
-  if [ "$mode" = serve-routed-prepare ]; then
+  if [ "$routed_native" = 1 ]; then
     . "$root/internal/integration/orykratos/published_node_fixture.sh"
     . "$root/internal/integration/orykratos/routed_node_fixture.sh"
     prepare_routed_node
@@ -270,10 +273,14 @@ if [ "$mode" = serve-console ]; then
   docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
   wait "$control_test"
   control_test=''
-elif [ "$mode" = serve-routed-prepare ]; then
+elif [ "$routed_native" = 1 ]; then
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
-  exercise_routed_preflight
+  if [ "$mode" = serve-routed-apply ]; then
+    exercise_routed_apply
+  else
+    exercise_routed_preflight
+  fi
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-node ] || [ "$recovery_mode" = 1 ]; then

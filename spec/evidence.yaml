@@ -743,3 +743,22 @@ evidence:
       - icsm-136
     limitations:
       - 覆盖签名发行介质、来宾启动和原生 PF 及 FRR 版本；完整虚拟拓扑与多节点流量和故障独立验收。
+  - id: icsm-804
+    title: 正式双栈安装的内核 CAS、真发包、持久续跑和发布授权
+    kind: test
+    result: supports
+    context: verification/linux-routed-install-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-83
+      - icsm-84
+      - icsm-86
+      - icsm-90
+      - icsm-91
+      - icsm-95
+      - icsm-110
+    limitations:
+      - 覆盖正负发布授权与首次固定双栈路由的原生安装、故障恢复和真发包。多代多节点协调与完整数据面验收另行执行。

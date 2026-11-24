@@ -87,34 +87,49 @@ func (j *blockJournal) close() {
 
 func (j *blockJournal) read() (blockJournalRecord, bool, error) {
 	var out blockJournalRecord
-	file, err := openPrivateFile(j.dir, blockJournalName, unix.O_RDONLY)
+	found, err := j.readRecord(blockJournalName, &out)
+	if err == nil && found && !out.valid() {
+		return blockJournalRecord{}, false, ErrJournal
+	}
+	return out, found, err
+}
+
+func (j *blockJournal) readRecord(name string, out any) (bool, error) {
+	file, err := openPrivateFile(j.dir, name, unix.O_RDONLY)
 	if errors.Is(err, unix.ENOENT) {
-		return out, false, nil
+		return false, nil
 	}
 	if err != nil {
-		return out, false, ErrJournal
+		return false, ErrJournal
 	}
 	defer file.Close()
 	raw, err := io.ReadAll(io.LimitReader(file, maxJournalBytes+1))
 	if err != nil || len(raw) == 0 || len(raw) > maxJournalBytes {
-		return out, false, ErrJournal
+		return false, ErrJournal
 	}
-	if json.Unmarshal(raw, &out) != nil || !out.valid() {
-		return blockJournalRecord{}, false, ErrJournal
+	if json.Unmarshal(raw, out) != nil {
+		return false, ErrJournal
 	}
 	canonical, err := json.Marshal(out)
 	if err != nil || !bytes.Equal(raw, canonical) {
-		return blockJournalRecord{}, false, ErrJournal
+		return false, ErrJournal
 	}
-	return out, true, nil
+	return true, nil
 }
 
 func (j *blockJournal) write(record blockJournalRecord) error {
-	raw, err := json.Marshal(record)
-	if err != nil || !record.valid() || len(raw) > maxJournalBytes {
+	if !record.valid() {
 		return ErrJournal
 	}
-	name := ".initial-block-" + uuid.NewString()
+	return j.writeRecord(blockJournalName, record)
+}
+
+func (j *blockJournal) writeRecord(target string, record any) error {
+	raw, err := json.Marshal(record)
+	if err != nil || len(raw) > maxJournalBytes {
+		return ErrJournal
+	}
+	name := "." + target + "-" + uuid.NewString()
 	tmp, err := openPrivateFile(j.dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL)
 	if err != nil {
 		return ErrJournal
@@ -124,7 +139,7 @@ func (j *blockJournal) write(record blockJournalRecord) error {
 	syncErr := tmp.Sync()
 	closeErr := tmp.Close()
 	if writeErr != nil || syncErr != nil || closeErr != nil ||
-		unix.Renameat(j.dir, name, j.dir, blockJournalName) != nil || unix.Fsync(j.dir) != nil {
+		unix.Renameat(j.dir, name, j.dir, target) != nil || unix.Fsync(j.dir) != nil {
 		return ErrJournal
 	}
 	return nil

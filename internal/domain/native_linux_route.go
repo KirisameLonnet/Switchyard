@@ -37,6 +37,7 @@ type LinuxRoutedProgram struct {
 	NodeID         string                `json:"nodeId"`
 	NamespaceID    string                `json:"namespaceId"`
 	NFTVersion     string                `json:"nftVersion"`
+	GuardNextHop   bool                  `json:"guardNextHop,omitempty"`
 	Prerouting     LinuxRouteChain       `json:"prerouting"`
 	Forwarding     LinuxRouteChain       `json:"forwarding"`
 	ManagedSources []LinuxForwardBlock   `json:"managedSources"`

@@ -19,6 +19,7 @@ import (
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/agent"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
 )
@@ -109,8 +110,44 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 		len(initialRead.Artifact.Steps) != 4 {
 		t.Fatal("the official node read did not carry the independently pinned plan identity")
 	}
-	if mode == "serve-routed-prepare" {
-		serveTestRoutedPrepare(t, ctx, readConfig, initialRead)
+	if routedNativeServeMode(mode) {
+		native := stageServeTestRoutedNode(t, readConfig, initialRead, mode)
+		if mode == "serve-routed-apply" {
+			waitRoutedPreflight(t, ctx, "guard-killed")
+			newPermit := p
+			newPermit.OperationID, newPermit.NodeFence = renewal, 2
+			newPermit.ExpiresAt = time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+			issue(newPermit, true)
+			native.Request = requestFor(newPermit)
+			writeServeTestJSON(t, "/tmp/switchyard-routed-fixture/renewal.json", native)
+			writeServeTestFile(t, "/tmp/routed-preflight-renewed", []byte("ready\n"))
+			waitRoutedPreflight(t, ctx, "done")
+
+			assignment, err := intent.Get(ctx, assignmentKey)
+			if err != nil || len(assignment.Kvs) != 1 {
+				t.Fatal("could not load the actual assignment for a defensive path rejection")
+			}
+			var forged struct {
+				etcd.RoutedAssignment
+				ReleaseRevision int64  `json:"releaseModRevision"`
+				InputFence      string `json:"inputFence"`
+			}
+			if json.Unmarshal(assignment.Kvs[0].Value, &forged) != nil {
+				t.Fatal("could not decode the actual assignment for a defensive path rejection")
+			}
+			forged.Permit.OperationID, forged.Permit.NodeFence = alteredOperation, 3
+			forged.Artifact.Plan.Program.Prerouting.Table = "../invalid/path"
+			value := testJSON(t, forged)
+			if _, err := intent.Txn(ctx).Then(clientv3.OpPut(assignmentKey, value), clientv3.OpPut(operationKey(alteredOperation), value)).Commit(); err != nil {
+				t.Fatal(err)
+			}
+			native.Request = requestFor(forged.Permit)
+			writeServeTestJSON(t, "/tmp/switchyard-routed-fixture/forged.json", native)
+			writeServeTestFile(t, "/tmp/routed-preflight-forged", []byte("ready\n"))
+			waitRoutedPreflight(t, ctx, "forged-denied")
+			return
+		}
+		waitRoutedPreflight(t, ctx, "done")
 		inputs.Generation++
 		registerServeCompilationInputs(t, ctx, dir, config, inputs)
 		writeServeTestFile(t, "/tmp/routed-preflight-stale", []byte("ready\n"))
@@ -216,7 +253,7 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	t.Log("the shipped node's PlanHash and native renderer refused altered structured data even with matching etcd records")
 }
 
-func serveTestRoutedPrepare(t *testing.T, ctx context.Context, readConfig nodeRoutedPlanConfig, assignment etcd.RoutedAssignment) {
+func stageServeTestRoutedNode(t *testing.T, readConfig nodeRoutedPlanConfig, assignment etcd.RoutedAssignment, mode string) nodeRoutedPreparationConfig {
 	t.Helper()
 	var scope struct{ Device, Inode uint64 }
 	raw, err := os.ReadFile("/tmp/routed-native-scope.json")
@@ -246,8 +283,13 @@ func serveTestRoutedPrepare(t *testing.T, ctx context.Context, readConfig nodeRo
 			Device: scope.Device, Inode: scope.Inode, LeaseID: chain.LeaseID, Table: chain.Table, Chain: chain.Chain,
 			HookChain: hook, Priority: priority}
 	}
-	config := nodeRoutedPreparationConfig{nodeRoutedPlanConfig: readConfig, NFTPath: "/tmp/native-toolkit/nft", ReturnTable: 254,
-		Leases: linuxnft.RoutedLease{Prerouting: lease(program.Prerouting, "pre", -150), Forwarding: lease(program.Forwarding, "forward_guard", 0)}}
+	config := nodeRoutedPreparationConfig{nodeRoutedPlanConfig: readConfig, RoutedExecutor: agent.RoutedExecutor{
+		NFTPath: "/tmp/native-toolkit/nft", ReturnTable: 254, JournalDirectory: "/tmp/native-routed-journal",
+		Leases: linuxnft.RoutedLease{Prerouting: lease(program.Prerouting, "pre", -150), Forwarding: lease(program.Forwarding, "forward_guard", 0)},
+	}}
+	if mode == "serve-routed-apply" {
+		config.NFTPath = "/tmp/routed-nft-readback"
+	}
 	writeServeTestJSON(t, filepath.Join(dir, "node.json"), config)
 	foreign := config
 	foreign.Request.NamespaceID = "different-namespace"
@@ -257,7 +299,7 @@ func serveTestRoutedPrepare(t *testing.T, ctx context.Context, readConfig nodeRo
 	foreign.Leases.Forwarding.Inode++
 	writeServeTestJSON(t, filepath.Join(dir, "wrong-inode.json"), foreign)
 	writeServeTestFile(t, "/tmp/routed-preflight-ready", []byte("ready\n"))
-	waitRoutedPreflight(t, ctx, "done")
+	return config
 }
 
 func waitRoutedPreflight(t *testing.T, ctx context.Context, stage string) {

@@ -17,33 +17,7 @@ import (
 )
 
 func TestIsolatedKernelGeneration(t *testing.T) {
-	parent := os.Getenv("SWITCHYARD_ISOLATED_PARENT_NET")
-	if parent == "" {
-		t.Skip("requires an isolated user and network namespace")
-	}
-	interfaces, ifErr := net.Interfaces()
-	namespace, nsErr := os.Readlink("/proc/self/ns/net")
-	rawMap, mapErr := os.ReadFile("/proc/self/uid_map")
-	uidMap := strings.Fields(string(rawMap))
-	mapped, uidErr := strconv.ParseUint(os.Getenv("SWITCHYARD_ISOLATED_UID"), 10, 32)
-	if os.Geteuid() != 0 || uidErr != nil || mapped == 0 || nsErr != nil || namespace == parent || mapErr != nil ||
-		len(uidMap) != 3 || uidMap[0] != "0" || uidMap[1] != strconv.FormatUint(mapped, 10) || uidMap[2] != "1" ||
-		ifErr != nil || len(interfaces) != 1 || interfaces[0].Flags&net.FlagLoopback == 0 {
-		t.Fatal("unexpected test namespace")
-	}
-	nft := func(input string, args ...string) []byte {
-		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "nft", args...)
-		cmd.Stdin = strings.NewReader(input)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("isolated nft command failed: %v: %s", err, out)
-		}
-		return out
-	}
-	if rules := nft("", "list", "ruleset"); len(bytes.TrimSpace(rules)) != 0 {
-		t.Fatal("network namespace must start with an empty ruleset")
-	}
+	nft := isolatedNFTCommand(t)
 	nft(`add table inet switchyard_test
 add chain inet switchyard_test tenant_a
 add chain inet switchyard_test unrelated
@@ -101,4 +75,36 @@ add rule inet switchyard_test tenant_a ip saddr 198.51.100.0/24 drop
 		t.Fatalf("program did not match exact kernel readback: %v: %s", err, got)
 	}
 	t.Log("the Linux kernel rejected stale generation atomically and applied the fresh IPv4/IPv6 chain replacement")
+}
+
+func isolatedNFTCommand(t *testing.T) func(string, ...string) []byte {
+	t.Helper()
+	parent := os.Getenv("SWITCHYARD_ISOLATED_PARENT_NET")
+	if parent == "" {
+		t.Skip("requires an isolated user and network namespace")
+	}
+	interfaces, ifErr := net.Interfaces()
+	namespace, nsErr := os.Readlink("/proc/self/ns/net")
+	rawMap, mapErr := os.ReadFile("/proc/self/uid_map")
+	uidMap := strings.Fields(string(rawMap))
+	mapped, uidErr := strconv.ParseUint(os.Getenv("SWITCHYARD_ISOLATED_UID"), 10, 32)
+	if os.Geteuid() != 0 || uidErr != nil || mapped == 0 || nsErr != nil || namespace == parent || mapErr != nil ||
+		len(uidMap) != 3 || uidMap[0] != "0" || uidMap[1] != strconv.FormatUint(mapped, 10) || uidMap[2] != "1" ||
+		ifErr != nil || len(interfaces) != 1 || interfaces[0].Flags&net.FlagLoopback == 0 {
+		t.Fatal("unexpected test namespace")
+	}
+	nft := func(input string, args ...string) []byte {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "nft", args...)
+		cmd.Stdin = strings.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("isolated nft command failed: %v: %s", err, out)
+		}
+		return out
+	}
+	if rules := nft("", "list", "ruleset"); len(bytes.TrimSpace(rules)) != 0 {
+		t.Fatal("network namespace must start with an empty ruleset")
+	}
+	return nft
 }

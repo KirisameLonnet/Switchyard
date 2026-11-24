@@ -221,7 +221,7 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 	if err != nil {
 		return empty, err
 	}
-	program := domain.LinuxRoutedProgram{NodeID: scope.node, NamespaceID: scope.namespace, NFTVersion: lease.NFTVersion,
+	program := domain.LinuxRoutedProgram{NodeID: scope.node, NamespaceID: scope.namespace, NFTVersion: lease.NFTVersion, GuardNextHop: true,
 		Prerouting: lease.Prerouting, Forwarding: lease.Forwarding, ManagedSources: sources,
 		Routes: make([]domain.LinuxRouteSelection, 0, len(flows))}
 	result := LinuxHostNativePlan{Paths: make([]domain.PathTraceResult, 0, len(flows))}

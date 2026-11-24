@@ -4465,7 +4465,7 @@ tasks:
     manualBlock: false
   - id: icsm-463
     title: 验证发布计划的租户授权边界
-    status: ready
+    status: done
     intent: verify
     description: 发布授权的完整服务尚未实现，需在真实接口及授权栅栏接线后验证；自动撤回的覆盖任务 icsm-329 不代表验证已经通过。
     source:
@@ -4476,7 +4476,7 @@ tasks:
       - icsm-741
       - icsm-795
       - icsm-798
-    lifecycle: open
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -4484,8 +4484,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T22:48:08.984Z
-      until: 2026-11-25T10:48:08.984Z
-      epoch: 1
+      until: 2026-11-25T11:52:54.556Z
+      epoch: 3
     manualBlock: false
   - id: icsm-464
     title: Elicit six-part quality scenario for icsm-445
@@ -10660,7 +10660,7 @@ tasks:
       epoch: 2
   - id: icsm-798
     title: 执行并持久协调受权的 Linux 双栈路由计划
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 先确认出口与回程和实际防护，再且仅按原生代次 CAS 激活入口分类。将许可、前置水位和每步读回写入节点持久日志。隔离真实发包并验证漂移、失效、进程丢失、错误授权和未纳管链隔离。
@@ -10672,7 +10672,7 @@ tasks:
       - icsm-95
     dependsOn:
       - icsm-797
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -10680,8 +10680,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T23:26:29.086Z
-      until: 2026-11-25T11:26:29.086Z
-      epoch: 1
+      until: 2026-11-25T11:52:49.079Z
+      epoch: 2
   - id: icsm-799
     title: 用官方签名离线材料准备 OPNsense 26.1.11 与 FRR 虚拟机
     status: done
@@ -10720,3 +10720,200 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-801
     originKey: issue:icsm-7:icsm-801
+  - id: icsm-805
+    title: 持久协调 Linux 双栈路由的后续版本与撤回
+    status: ready
+    priority: high
+    intent: build
+    description: 用已确认的确切内核程序和摘要作为前置水位。准备相邻版本时对旧新受管身份合范围安全过渡，保留已共同证明的路径，防止旧来源、新出口或较旧 fence 绕过；确认真实链后再发布本地水位。用实际隔离流量和进程中断验证版本变化、重复及故障恢复。
+    source:
+      - icsm-83
+      - icsm-84
+      - icsm-86
+      - icsm-91
+    dependsOn:
+      - icsm-798
+  - id: icsm-806
+    title: 从真实 OPNsense 读取平台能力、网关和可见规则边界
+    status: ready
+    priority: high
+    intent: build
+    description: 复用运行中的 OPNsense 和 FreeBSD 原生只读接口，核对系统版本、单 FIB、PF、FRR、DNS 目标集合能力、指定原生网关和 Automation API 的规则可见范围。在准确的隔离来宾上验证缺失网关、传统规则和不具备的能力返回明确诊断。
+    source:
+      - icsm-97
+      - icsm-101
+    dependsOn:
+      - icsm-799
+  - id: icsm-807
+    title: Elicit six-part quality scenario for icsm-83
+    status: ready
+    source:
+      - icsm-83
+    priority: high
+    question: Elicit six-part quality scenario for icsm-83
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-83:scenario~2
+  - id: icsm-808
+    title: Quantify response measure in quality scenario for icsm-83
+    status: ready
+    source:
+      - icsm-83
+    question: Quantify response measure in quality scenario for icsm-83
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-83:measure
+    resultSubject: icsm-83
+    originKey: qaw:icsm-83:measure~2
+    dependsOn:
+      - icsm-807
+  - id: icsm-809
+    title: Rank quality scenario for icsm-83 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-83
+    priority: low
+    question: Rank quality scenario for icsm-83 in a stakeholder workshop
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-83:priority~2
+    dependsOn:
+      - icsm-808
+  - id: icsm-810
+    title: Elicit six-part quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    priority: high
+    question: Elicit six-part quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-84:scenario~2
+  - id: icsm-811
+    title: Quantify response measure in quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    question: Quantify response measure in quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-84:measure
+    resultSubject: icsm-84
+    originKey: qaw:icsm-84:measure~2
+    dependsOn:
+      - icsm-810
+  - id: icsm-812
+    title: Rank quality scenario for icsm-84 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-84
+    priority: low
+    question: Rank quality scenario for icsm-84 in a stakeholder workshop
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-84:priority~2
+    dependsOn:
+      - icsm-811
+  - id: icsm-813
+    title: Close coverage gap for icsm-110
+    status: ready
+    source:
+      - icsm-110
+    priority: medium
+    question: Close coverage gap for icsm-110
+    subject: icsm-110
+    scope:
+      - icsm-110
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-110
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-110; narrowed to coverage
+    originKey: vv:icsm-110:gap~2
+  - id: icsm-815
+    title: Survey mature/COTS alternatives before building 持久协调 Linux 双栈路由的后续版本与撤回
+    status: ready
+    source:
+      - icsm-805
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 持久协调 Linux 双栈路由的后续版本与撤回
+    subject: icsm-805
+    scope:
+      - icsm-805
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-814
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-805
+    originKey: reuse:task:icsm-805:survey
+  - id: icsm-817
+    title: Survey mature/COTS alternatives before building 从真实 OPNsense 读取平台能力、网关和可见规则边界
+    status: ready
+    source:
+      - icsm-806
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 从真实 OPNsense 读取平台能力、网关和可见规则边界
+    subject: icsm-806
+    scope:
+      - icsm-806
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-816
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-806
+    originKey: reuse:task:icsm-806:survey

@@ -50,11 +50,18 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 			map[string]any{"mangle": map[string]any{"key": mark, "value": newMark}},
 			map[string]any{"return": nil},
 		)))
-		forward = append(forward, addRouteRule(program.Forwarding, append(routePacketMatches(route),
+		guard := append(routePacketMatches(route),
 			routeMatch("==", routeMeta("oifname"), route.Egress),
 			routeMatch("==", masked, route.Mark),
-			map[string]any{"return": nil},
-		)))
+		)
+		if program.GuardNextHop {
+			family := "ip"
+			if route.Gateway.Is6() {
+				family = "ip6"
+			}
+			guard = append(guard, routeMatch("==", map[string]any{"rt": map[string]string{"key": "nexthop", "family": family}}, route.Gateway.String()))
+		}
+		forward = append(forward, addRouteRule(program.Forwarding, append(guard, map[string]any{"return": nil})))
 	}
 	for _, source := range program.ManagedSources {
 		forward = append(forward, addRouteRule(program.Forwarding, []any{

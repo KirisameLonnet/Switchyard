@@ -1,0 +1,75 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-798", "icsm-463"],
+  "workspace": "finicky-vampirebat, base bc83578, routed installer and mode in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "etcd": "3.6.17 with real mTLS, RBAC, and an independent authority store",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "nftables": "1.1.7",
+    "iproute2": "7.3.0",
+    "bird": "3.4.0",
+    "isolation": "Real network-none controller and Linux node; three peer containers each hold an isolated network namespace and only share the native node's private PID namespace for veth transfer. No host mounts, host networking, published ports, or privileged containers."
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-apply",
+      "exit": 0,
+      "transcript_sha256": "9821a2bdae380c1fb75b8d5f4232acae6aa385eecf843c47ff96f24481c00db8",
+      "output_excerpt": [
+        "two official replicas previewed and atomically published the same dual-stack routed artifact, refused missing return evidence, foreign work and stale or different PlanHash, and kept the routed artifact outside the initial block permit",
+        "formal routed apply recovered actual SIGKILL after both kernel steps, fenced the old permit, and serialized concurrent execution",
+        "default via 198.51.100.6 dev chosen table 101",
+        "default via 2001:db8:2::3 dev chosen table 101 metric 1024 iif lan pref medium",
+        "real dual-stack packets proved the default block, preserved unrelated mark bits, enforced length and next-hop checks, and recovered after BIRD withdrawal",
+        "the formal Linux installer rejected an injected path in the structured plan before writing its journal or touching nftables",
+        "--- PASS: TestIsolatedServeBrowser (23.46s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp internal/integration/linux/test_generation_isolated.sh route",
+      "exit": 0,
+      "transcript_sha256": "91e4fe5edd658800975306147cb8315be01121f2c20f935ee3f81f033ac24376",
+      "output_excerpt": ["both routed native transactions rejected stale generations, kept unrelated rules unchanged, and read back exact IPv4/IPv6 rules"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp internal/integration/linux/test_generation_isolated.sh block",
+      "exit": 0,
+      "transcript_sha256": "293a187cf523ee6fe24ad9a70e72f25c063a15da684e0c733cbe454784e25ca3",
+      "output_excerpt": ["the Linux kernel rejected stale generation atomically and applied the fresh IPv4/IPv6 chain replacement"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/linux/test_bird_route_isolated.sh compile",
+      "exit": 0,
+      "transcript_sha256": "8387113b40bb72ffc9a0a914adbb5189d80f7b2a04ffd1903b7b7bdb917f7cd9",
+      "output_excerpt": ["compiler forward protection blocked every managed fallback packet and preserved the downstream ACL", "BIRD route admission and native terminal guard verified for IPv4/IPv6"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-node",
+      "exit": 0,
+      "transcript_sha256": "842d02e3f2599f3cd8b5a5462f0c8af7ce7ab34397d86f4d14c2d96225ad87aa",
+      "output_excerpt": ["official node-apply fetched the publication, changed only the leased kernel chain and reconciled the lost receipt", "--- PASS: TestIsolatedServeBrowser (5.84s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "eae07b7ed7f72b1c7fa8f0fad27ee7d5cb1bbf4f75f94b740a5c3be427bade58",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "使用真实 Kratos 登录两个交付二进制的 serve，核对合法租户预览和提交、错误租户 Work、错误或陈旧 PlanHash、缺失回程证据及错误纯阻断许可。通过运维签发命令及仅有作用域 mTLS 读权限的 node-routed-apply 完成真正的内核安装。外部命名空间和本机 inode 不符无写入，旧 fence 被拒绝。在实际 etcd 中写入具有同一事务和原 PlanHash 的篡改结构化计划，路径注入在内核或日志写入前拒绝。结合早前观察代次推进、签发、领取和两种正式接口凭据的验收。",
+    "分别等到实际内核提交防护链和分类链后，夹具在只读原生探针返回前 SIGSTOP 再 SIGKILL 正式进程。第一个中断时从另一进程验证写锁，节点持久日志显示前置水位，管理源真实发包失败、其他源正常。以绑定同一发布的新 fence 重签后拒绝旧许可，接受重试。第二个中断时真实双栈包已转发，之后从盘和原生规则读回相同回执。",
+    "在同一出口接口实际替换 IPv4、IPv6 网关，IPv4/IPv6 FIB 查询命中新网关但原生防护拒绝报文。实际撤回 BIRD、再删除 RPDB terminal 时均无管理流量泄漏。验证数据包上限、无匹配默认阻断、保存非租用 mark 位及无关流量。外部修改同一链后重试报告冲突并保留现场。不相干的 nft 链字节保持不变。",
+    "在独立用户和网络命名空间逐步调用原生适配器，两次实际 NFT 批均拒绝因为无关规则写入而失效的 generation。随后真实持有更新代次的批分别通过。"
+  ],
+  "relatedEvidence": ["verification/linux-routed-preflight-2026-11-25.json", "verification/routed-node-authorization-2026-11-25.json", "verification/production-identity-acceptance-2026-11-25.json"],
+  "limitations": [
+    "本次安装覆盖首个固定双栈主机路由版本及直接连接回程。后续目标修订、多节点协调、集中回执、独立代次恢复、磁盘满和其他平台安排在后续任务。",
+    "早期实物试跑发现隔离端点权限检查、原生 nft mark 读回归一化及夹具工具路径问题，最终试跑实测两次 SIGKILL、并发、发包及拒绝，退出 0。"
+  ]
+}

@@ -1,0 +1,142 @@
+//go:build linux
+
+package linuxnft
+
+import (
+	"encoding/binary"
+	"errors"
+	"net/netip"
+
+	"github.com/mdlayher/netlink"
+	"golang.org/x/sys/unix"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+var ErrRoutedProgram = errors.New("invalid Linux routed program")
+
+type routeStage int
+
+const (
+	installForwarding routeStage = iota + 1
+	installPrerouting
+)
+
+func routedBatch(generation uint32, program domain.LinuxRoutedProgram, stage routeStage) ([]netlink.Message, error) {
+	if _, _, err := compiler.RenderLinuxHostRouteNFT(program); err != nil {
+		return nil, ErrRoutedProgram
+	}
+	chain := program.Forwarding
+	switch stage {
+	case installForwarding:
+	case installPrerouting:
+		chain = program.Prerouting
+	default:
+		return nil, ErrRoutedProgram
+	}
+	start, flush, err := replaceChainMessages(generation, chain.Table, chain.Chain)
+	if err != nil {
+		return nil, err
+	}
+	batch := []netlink.Message{start, flush}
+	for _, route := range program.Routes {
+		rule, err := encodeRouteSelection(chain, route, stage, program.GuardNextHop)
+		if err != nil {
+			return nil, ErrRoutedProgram
+		}
+		batch = append(batch, appendRuleMessage(rule))
+	}
+	if stage == installForwarding {
+		for _, source := range program.ManagedSources {
+			rule, err := encodeForwardBlock(chain.Table, chain.Chain, domain.LinuxForwardBlock{Interface: source.Interface, Source: source.Source})
+			if err != nil {
+				return nil, ErrRoutedProgram
+			}
+			batch = append(batch, appendRuleMessage(rule))
+		}
+	}
+	return append(batch, batchBoundary(unix.NFNL_MSG_BATCH_END, nil)), nil
+}
+
+func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteSelection, stage routeStage, guardNextHop bool) ([]byte, error) {
+	return encodeRule(chain.Table, chain.Chain, func(list *netlink.AttributeEncoder) error {
+		metaCompare(list, unix.NFT_META_IIFNAME, append([]byte(route.Ingress), 0))
+		family := byte(unix.NFPROTO_IPV6)
+		if route.Source.Is4() {
+			family = unix.NFPROTO_IPV4
+		}
+		metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
+		compareIP(list, route.Source, 12, 8)
+		compareIP(list, route.Destination, 16, 24)
+		loadMeta(list, unix.NFT_META_LEN)
+		addExpression(list, "byteorder", func(args *netlink.AttributeEncoder) error {
+			args.Uint32(unix.NFTA_BYTEORDER_SREG, unix.NFT_REG_1)
+			args.Uint32(unix.NFTA_BYTEORDER_DREG, unix.NFT_REG_1)
+			args.Uint32(unix.NFTA_BYTEORDER_OP, unix.NFT_BYTEORDER_HTON)
+			args.Uint32(unix.NFTA_BYTEORDER_LEN, 4)
+			args.Uint32(unix.NFTA_BYTEORDER_SIZE, 4)
+			return nil
+		})
+		compareRegisterOp(list, unix.NFT_CMP_LTE, binary.BigEndian.AppendUint32(nil, route.MaxPacketBytes))
+		if stage == installForwarding {
+			metaCompare(list, unix.NFT_META_OIFNAME, append([]byte(route.Egress), 0))
+			loadMeta(list, unix.NFT_META_MARK)
+			maskRegister(list, route.Mask, 0)
+			compareRegister(list, binary.NativeEndian.AppendUint32(nil, route.Mark))
+			if guardNextHop {
+				compareNextHop(list, route.Gateway)
+			}
+		} else {
+			loadMeta(list, unix.NFT_META_MARK)
+			// These bits are disjoint, so XOR encodes the renderer's OR.
+			maskRegister(list, ^route.Mask, route.Mark)
+			addExpression(list, "meta", func(args *netlink.AttributeEncoder) error {
+				args.Uint32(unix.NFTA_META_SREG, unix.NFT_REG_1)
+				args.Uint32(unix.NFTA_META_KEY, unix.NFT_META_MARK)
+				return nil
+			})
+		}
+		appendVerdict(list, unix.NFT_RETURN)
+		return nil
+	})
+}
+
+func compareNextHop(list *netlink.AttributeEncoder, gateway netip.Addr) {
+	key := uint32(unix.NFT_RT_NEXTHOP6)
+	if gateway.Is4() {
+		key = unix.NFT_RT_NEXTHOP4
+	}
+	addExpression(list, "rt", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_RT_DREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_RT_KEY, key)
+		return nil
+	})
+	compareRegister(list, gateway.AsSlice())
+}
+
+func compareIP(list *netlink.AttributeEncoder, address netip.Addr, ipv4Offset, ipv6Offset uint32) {
+	offset := ipv6Offset
+	if address.Is4() {
+		offset = ipv4Offset
+	}
+	addExpression(list, "payload", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_PAYLOAD_DREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_PAYLOAD_BASE, unix.NFT_PAYLOAD_NETWORK_HEADER)
+		args.Uint32(unix.NFTA_PAYLOAD_OFFSET, offset)
+		args.Uint32(unix.NFTA_PAYLOAD_LEN, uint32(address.BitLen()/8))
+		return nil
+	})
+	compareRegister(list, address.AsSlice())
+}
+
+func maskRegister(list *netlink.AttributeEncoder, mask, xor uint32) {
+	addExpression(list, "bitwise", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_BITWISE_SREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_BITWISE_DREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_BITWISE_LEN, 4)
+		setValue(args, unix.NFTA_BITWISE_MASK, binary.NativeEndian.AppendUint32(nil, mask))
+		setValue(args, unix.NFTA_BITWISE_XOR, binary.NativeEndian.AppendUint32(nil, xor))
+		return nil
+	})
+}
