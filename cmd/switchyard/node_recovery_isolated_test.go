@@ -18,7 +18,7 @@ import (
 	"switchyard/internal/domain"
 )
 
-func serveTestSignedNodeRecovery(t *testing.T, ctx context.Context, dir string, config serveConfig, authority *clientv3.Client, roundPointer string, permit domain.InitialBlockPermit) {
+func serveTestSignedNodeRecovery(t *testing.T, ctx context.Context, dir string, config serveConfig, authority *clientv3.Client, roundPointer string, permit domain.InitialBlockPermit, reserve bool) {
 	t.Helper()
 	const first = "native-recovery-1"
 	const next = "native-recovery-2"
@@ -108,6 +108,9 @@ func serveTestSignedNodeRecovery(t *testing.T, ctx context.Context, dir string, 
 	}
 	confirm(next)
 	t.Log("a successor recovery round rejected the preceding receipt and verified a fresh native measurement")
+	if reserve {
+		return
+	}
 	if _, err := authority.Put(ctx, roundPointer, next); err != nil {
 		t.Fatal(err)
 	}

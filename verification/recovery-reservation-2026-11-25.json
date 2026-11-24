@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-761",
+  "workspace": "finicky-vampirebat, base 6494d79, implementation and fixture in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, independently pinned authority and disposable TLS intent clusters",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none Docker environment with a dedicated NET_ADMIN holder, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "attempt": "initial fixture",
+      "exit": 1,
+      "transcript_sha256": "da0ce24283397eaf8bb55794f7afc5d1a5f62cc63b82e08ebe3b9265cade618c",
+      "output_excerpt": [
+        "cannot find a user for permission check",
+        "serve_isolated_test.go:255: isolated service did not start",
+        "--- FAIL: TestIsolatedServeBrowser (21.12s)"
+      ],
+      "finding": "真实快照保留 etcd RBAC。恢复环境改为由新 CA 给已登记的运维用户名签发新证书，并实测旧证书被拒绝。"
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "exit": 0,
+      "transcript_sha256": "291b1d206eb05ff2a0c0158559cb6fe9d64dc2598f114bfada992187bacf65db",
+      "output_excerpt": [
+        "the original cluster was stopped; real restored intent, PostgreSQL pair and native node proof produced one successor reservation while both write gates stayed closed",
+        "--- PASS: TestIsolatedServeBrowser (11.96s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go vet -tags switchyard_isolated_test ./cmd/switchyard",
+      "exit": 0
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "b1aa1233af02d646198e2fa1e0aa290c855e095d160486719691ea293fb5d045",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "从正式 serve 登录并发布首次阻断制品，由正式节点入口安装并核对真实 Linux 内核状态，封存意图、配对身份库和当前签名轮次。",
+    "保存真实意图快照后强制停止旧 etcd，确认不可访问。使用 etcdutl 将较旧及匹配意图恢复到不同集群，使用 pg_dump/pg_restore 将身份配对恢复到不同物理 PostgreSQL 集群。",
+    "拒绝较旧意图、旧节点轮次、退役客户端证书和不同后继目标。两个独立命令并发申请准确同一代次，输出一致，独立权威仅保留一个不可变 epoch 索引。真实 Kratos 数据变更后，即使已有保留记录，精确重试也拒绝。",
+    "恢复意图镜像及 MVCC revision 保持不变，正式 serve 在保留前后都拒绝使用候选。"
+  ],
+  "limitations": [
+    "覆盖已封存的计划内身份恢复和一个首次阻断作用域。尚需迁移授权代次和会话准入、推进节点持久 fence 并实际签发活动后继。"
+  ]
+}

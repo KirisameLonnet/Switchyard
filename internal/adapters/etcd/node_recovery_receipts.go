@@ -150,18 +150,23 @@ func (m *WriterMaintenance) RecordNodeRecovery(ctx context.Context, root, id str
 // ConfirmNodeRecovery verifies all exact assigned scopes in the active
 // round and saves the deterministic aggregate. It cannot issue a new epoch.
 func (m *WriterMaintenance) ConfirmNodeRecovery(ctx context.Context, root, id string) (NodeRecoveryResult, error) {
+	result, _, err := m.confirmNodeRecovery(ctx, root, id)
+	return result, err
+}
+
+func (m *WriterMaintenance) confirmNodeRecovery(ctx context.Context, root, id string) (NodeRecoveryResult, []clientv3.Cmp, error) {
 	empty := NodeRecoveryResult{}
 	checkpoint, err := m.RequireIntentCheckpoint(ctx, root)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	round, manifest, err := m.readRecoveryRound(ctx, checkpoint, id)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	conditions, err := m.activeRoundConditions(checkpoint, id)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	base := m.roundKey(id)
 	conditions = append(conditions, recordCondition(base+"/manifest", manifest),
@@ -172,7 +177,7 @@ func (m *WriterMaintenance) ConfirmNodeRecovery(ctx context.Context, root, id st
 	}
 	entries, err := m.readRecoveryEntries(ctx, conditions, reads...)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	aggregate := sha256.New()
 	hashField(aggregate, []byte(nodeRecoveryResultVersion))
@@ -183,11 +188,11 @@ func (m *WriterMaintenance) ConfirmNodeRecovery(ctx context.Context, root, id st
 		signer, found := m.recoverySigner(scope)
 		var proof domain.SignedNodeRecovery
 		if entry == nil {
-			return empty, ErrNodeRecoveryMissing
+			return empty, nil, ErrNodeRecoveryMissing
 		}
 		if !found || !durableAuthRecord(entry, 16<<10) || !immutableKV(entry) || entry.CreateRevision <= manifest.CreateRevision ||
 			decode(entry.Value, &proof) != nil || proof.Verify(challenge, signer) != nil {
-			return empty, domain.ErrNodeRecoveryProof
+			return empty, nil, domain.ErrNodeRecoveryProof
 		}
 		key := nodeReceiptKey(base, scope)
 		conditions = append(conditions, recordCondition(key, entry), clientv3.Compare(clientv3.LeaseValue(key), "=", 0))
@@ -198,12 +203,12 @@ func (m *WriterMaintenance) ConfirmNodeRecovery(ctx context.Context, root, id st
 		EvidenceDigest: hex.EncodeToString(aggregate.Sum(nil))}
 	raw, err := json.Marshal(result)
 	if err != nil {
-		return empty, ErrNodeRecovery
+		return empty, nil, ErrNodeRecovery
 	}
 	if err := m.putRecoveryEvidence(ctx, conditions, base+"/verified", string(raw)); err != nil {
-		return empty, err
+		return empty, nil, err
 	}
-	return result, nil
+	return result, conditions, nil
 }
 
 func (m *WriterMaintenance) putRecoveryEvidence(ctx context.Context, conditions []clientv3.Cmp, key, value string) error {

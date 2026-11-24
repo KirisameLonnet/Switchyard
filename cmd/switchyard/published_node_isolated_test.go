@@ -26,8 +26,12 @@ import (
 
 const nativeTestDir = "/tmp/switchyard-node-fixture"
 
+func nativeServeMode(mode string) bool {
+	return mode == "serve-node" || mode == "serve-recovery-reserve"
+}
+
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
-	if mode != "serve-node" {
+	if !nativeServeMode(mode) {
 		return len(interfaces) == 1 && interfaces[0].Flags&net.FlagLoopback != 0
 	}
 	names := make([]string, 0, len(interfaces))
@@ -66,9 +70,13 @@ func serveTestNodeACL(t *testing.T, ctx context.Context, store *clientv3.Client,
 	}
 }
 
-func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, intent *clientv3.Client, browser *http.Client, signingSeed []byte) {
+func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, intent *clientv3.Client, browser *http.Client, signingSeed []byte, oldSource *os.Process) {
 	t.Helper()
 	const tenant, resource = "tenant-a", "policy"
+	oldSnapshot := filepath.Join(dir, "old-node-intent.db")
+	if oldSource != nil {
+		saveServeTestSnapshot(t, ctx, intent, oldSnapshot)
+	}
 	var native struct {
 		NFTVersion, BaseDigest string
 		Device, Inode          uint64
@@ -200,5 +208,8 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 			t.Fatalf("cannot seal actual publication history with %s: %v (%s)", command, err, data)
 		}
 	}
-	serveTestSignedNodeRecovery(t, ctx, dir, config, authority, recoveryPrefix+"/current", permit)
+	serveTestSignedNodeRecovery(t, ctx, dir, config, authority, recoveryPrefix+"/current", permit, oldSource != nil)
+	if oldSource != nil {
+		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, oldSource, oldSnapshot)
+	}
 }

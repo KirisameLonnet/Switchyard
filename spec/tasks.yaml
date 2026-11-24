@@ -10041,7 +10041,7 @@ tasks:
       epoch: 2
   - id: icsm-754
     title: Elicit six-part quality scenario for icsm-83
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     priority: high
@@ -10053,9 +10053,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-83:scenario
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-755
     title: Quantify response measure in quality scenario for icsm-83
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     question: Quantify response measure in quality scenario for icsm-83
@@ -10073,9 +10076,12 @@ tasks:
     originKey: qaw:icsm-83:measure
     dependsOn:
       - icsm-754
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-756
     title: Rank quality scenario for icsm-83 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     priority: low
@@ -10090,9 +10096,12 @@ tasks:
     originKey: qaw:icsm-83:priority
     dependsOn:
       - icsm-755
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-757
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -10104,9 +10113,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-758
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -10124,9 +10136,12 @@ tasks:
     originKey: qaw:icsm-84:measure
     dependsOn:
       - icsm-757
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-759
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -10141,6 +10156,9 @@ tasks:
     originKey: qaw:icsm-84:priority
     dependsOn:
       - icsm-758
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-760
     title: Research mature COTS for icsm-751
     status: done
@@ -10169,3 +10187,26 @@ tasks:
       since: 2026-11-24T20:36:25.147Z
       until: 2026-11-25T08:36:25.147Z
       epoch: 1
+  - id: icsm-761
+    title: 合并可信恢复证据并耐久保留后继代次
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 在独立维护权威核对真实恢复 intent bytes、配对 PostgreSQL/Kratos 和当前签名水位，固定不同集群和非旧 mTLS 证书，原子保留唯一且递增的后继代次。可重放精确申请，拒绝不同目标、旧证据和签名漂移。后继运行授权、会话和 native fence 握手尚须完成。
+    source:
+      - icsm-82
+      - icsm-83
+    dependsOn:
+      - icsm-745
+      - icsm-750
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T20:43:23.577Z
+      until: 2026-11-25T08:45:53.688Z
+      epoch: 2

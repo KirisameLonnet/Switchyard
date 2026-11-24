@@ -124,7 +124,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		IntentServerKeys: []string{intentServerKey}, WriterCertificates: []string{serveTestDigest(writer.Certificate[0])},
 	}
 	var recoverySigningSeed []byte
-	if mode == "serve-node" {
+	if nativeServeMode(mode) {
 		recoverySigningSeed = make([]byte, ed25519.SeedSize)
 		rand.Read(recoverySigningSeed)
 		defer clear(recoverySigningSeed)
@@ -135,7 +135,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-identity-restore" {
+	if mode == "serve-identity-restore" || mode == "serve-recovery-reserve" {
 		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
 		if err != nil {
 			t.Fatal(err)
@@ -174,7 +174,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if tenant != "tenant-b" {
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
-			if mode == "serve-console" || mode == "serve-release" || mode == "serve-node" {
+			if mode == "serve-console" || mode == "serve-release" || nativeServeMode(mode) {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
 			}
 		}
@@ -247,8 +247,12 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestAtomicRelease(t, ctx, dir, config, intent, client, peer, firstReplica)
 		return
 	}
-	if mode == "serve-node" {
-		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client, recoverySigningSeed)
+	if nativeServeMode(mode) {
+		var oldSource *os.Process
+		if mode == "serve-recovery-reserve" {
+			oldSource = intentProcess
+		}
+		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client, recoverySigningSeed, oldSource)
 		return
 	}
 	intentJSON := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"block"}}`
@@ -1173,7 +1177,12 @@ func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config
 
 func startServeTestEtcd(t *testing.T, ctx context.Context, dir, label, snapshotPath string) (serveETCD, *clientv3.Client, string, *os.Process) {
 	t.Helper()
-	ca, serverCert, serverKey, peerDigest, cert, key := serveTestTLS(t, dir, label)
+	return startServeTestEtcdAs(t, ctx, dir, label, snapshotPath, label+"-client")
+}
+
+func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapshotPath, clientIdentity string) (serveETCD, *clientv3.Client, string, *os.Process) {
+	t.Helper()
+	ca, serverCert, serverKey, peerDigest, cert, key := serveTestTLSAs(t, dir, label, clientIdentity)
 	address := func() string {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -1252,6 +1261,11 @@ func waitServeTest(t *testing.T, ctx context.Context, exited <-chan error, ready
 
 func serveTestTLS(t *testing.T, dir, label string) (caPath, serverCert, serverKey, peerDigest, clientCert, clientKey string) {
 	t.Helper()
+	return serveTestTLSAs(t, dir, label, label+"-client")
+}
+
+func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, serverCert, serverKey, peerDigest, clientCert, clientKey string) {
+	t.Helper()
 	caPublic, caPrivate, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -1265,13 +1279,13 @@ func serveTestTLS(t *testing.T, dir, label string) (caPath, serverCert, serverKe
 	}
 	caPath = filepath.Join(dir, label+"-ca.pem")
 	writeServeTestFile(t, caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	issue := func(role string, serial int64, usage ...x509.ExtKeyUsage) (string, string, string) {
+	issue := func(role, commonName string, serial int64, usage ...x509.ExtKeyUsage) (string, string, string) {
 		t.Helper()
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
 		}
-		subject := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: label + "-" + role},
+		subject := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: commonName},
 			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: usage,
 			IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
 		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)
@@ -1291,10 +1305,10 @@ func serveTestTLS(t *testing.T, dir, label string) (caPath, serverCert, serverKe
 		}
 		return certPath, keyPath, serveTestDigest(parsed.RawSubjectPublicKeyInfo)
 	}
-	serverCert, serverKey, peerDigest = issue("server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
-	clientCert, clientKey, _ = issue("client", 3, x509.ExtKeyUsageClientAuth)
-	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-node" {
-		issue("node", 4, x509.ExtKeyUsageClientAuth)
+	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
+	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
+	if nativeServeMode(os.Getenv("SWITCHYARD_SERVE_TEST_MODE")) {
+		issue("node", label+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	return
 }

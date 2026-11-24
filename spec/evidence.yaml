@@ -478,3 +478,18 @@ evidence:
       - icsm-84
     limitations:
       - 实测一个首次 Linux 作用域；后继 epoch、跨节点接管及其他平台另行验收。
+  - id: icsm-762
+    title: 真实恢复证据与独立后继代次保留
+    kind: test
+    result: supports
+    context: verification/recovery-reservation-2026-11-25.json
+    coverage: partial
+    configuration: 真实 isolated Docker、etcd 3.6.17、PostgreSQL 17.7、Kratos 26.2.0、Linux nftables
+    scenario: 终止旧集群，恢复 intent 与身份对，复用真实节点签名回执，并发保留及拒绝改动数据
+    version: 工作区基于 6494d79
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+    limitations:
+      - 已封存的计划内恢复及一个首次阻断作用域；后继暂未签发

@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console|serve-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
@@ -48,7 +48,7 @@ if [ "$serve_mode" = 1 ]; then
   GOPROXY=off GOSUMDB=off "${GO:-go}" run -tags switchyard_isolated_test ./internal/integration/orykratos/copytestbinary "$SWITCHYARD_ETCD_TEST_BINARY" "$work/etcd"
   chmod 0755 "$work/etcd"
 fi
-if [ "$mode" = serve-restore ]; then
+if [ "$mode" = serve-restore ] || [ "$mode" = serve-recovery-reserve ]; then
   : "${SWITCHYARD_ETCD_TEST_ARCHIVE:?set SWITCHYARD_ETCD_TEST_ARCHIVE to the official etcd v3.6.17 linux/amd64 tarball}"
   archive_digest=$(sha256sum < "$SWITCHYARD_ETCD_TEST_ARCHIVE" | cut -d ' ' -f 1)
   if [ "$archive_digest" != '5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c' ]; then
@@ -173,7 +173,7 @@ if [ "$serve_mode" = 1 ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/005_password_changes.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-restore ]; then
+if [ "$mode" = serve-restore ] || [ "$mode" = serve-recovery-reserve ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-console ]; then
@@ -184,11 +184,11 @@ if [ "$mode" = serve-console ]; then
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/browser-helper" ./internal/integration/orybrowser
   tar -C "$root/web" --transform='s,^dist,web-dist,' --owner=10000 --group=10000 --numeric-owner -cf - dist | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-node ]; then
+if [ "$mode" = serve-node ] || [ "$mode" = serve-recovery-reserve ]; then
   . "$root/internal/integration/orykratos/published_node_fixture.sh"
   prepare_published_node
 fi
-if [ "$mode" = serve-identity-restore ]; then
+if [ "$mode" = serve-identity-restore ] || [ "$mode" = serve-recovery-reserve ]; then
   . "$root/internal/integration/orykratos/identity_restore_fixture.sh"
   prepare_identity_restore
 fi
@@ -233,10 +233,15 @@ if [ "$mode" = serve-console ]; then
   docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
   wait "$control_test"
   control_test=''
-elif [ "$mode" = serve-node ]; then
+elif [ "$mode" = serve-node ] || [ "$mode" = serve-recovery-reserve ]; then
   docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
   exercise_published_node
+  if [ "$mode" = serve-recovery-reserve ]; then
+    wait_identity_marker reserve-identity-sealed
+    restore_identity_database identity_exact
+    docker exec --user 10000 "$ory" touch /tmp/reserve-identity-restored
+  fi
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-identity-restore ]; then

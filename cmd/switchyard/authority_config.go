@@ -53,3 +53,21 @@ func openPinnedWriter(ctx context.Context, recovery serveRecovery, writerCertifi
 	}
 	return fence, func() { _ = authorityClient.Close() }, nil
 }
+
+func openRecoveryMaintenance(ctx context.Context, recovery serveRecovery) (*etcd.WriterMaintenance, func(), error) {
+	transport, err := etcdClientTLS(recovery.ETCD)
+	if err != nil {
+		return nil, nil, err
+	}
+	client, err := connectETCD(recovery.ETCD.Endpoints, transport)
+	if err != nil {
+		return nil, nil, err
+	}
+	closeClient := func() { _ = client.Close() }
+	maintenance, err := etcd.LoadWriterMaintenance(ctx, client, recovery.HeadKey, recovery.ClusterID, recovery.AuthorityID, recovery.Epoch)
+	if err != nil {
+		closeClient()
+		return nil, nil, err
+	}
+	return maintenance, closeClient, nil
+}
