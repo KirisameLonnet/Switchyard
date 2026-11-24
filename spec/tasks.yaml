@@ -9402,6 +9402,7 @@ tasks:
       - icsm-706
       - icsm-708
       - icsm-710
+      - icsm-718
     lifecycle: open
     readiness: ready
   - id: icsm-703
@@ -9512,7 +9513,7 @@ tasks:
       epoch: 2
   - id: icsm-710
     title: 接入 Kratos 本地会话生命周期和跨副本节流
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-701
@@ -9523,7 +9524,7 @@ tasks:
       - icsm-393
     dependsOn:
       - icsm-700
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -9531,8 +9532,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T16:30:22.490Z
-      until: 2026-11-25T04:30:22.490Z
-      epoch: 1
+      until: 2026-11-25T05:31:34.535Z
+      epoch: 2
   - id: icsm-712
     title: 聚合固定输入编译与确定性 PlanHash
     status: ready
@@ -9626,3 +9627,37 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-713
     originKey: issue:icsm-7:icsm-713
+  - id: icsm-718
+    title: 完成本地密码重置和无成功记录的凭据恢复
+    status: ready
+    priority: high
+    intent: build
+    description: 通过经验证的本机信任路径处理丢失凭据、流程过期及 Kratos 未留下成功记录的改密故障。建立对账、旧凭据与旧会话隔离、备份回退与成功重置的原生隔离验收，不开放 bootstrap 管理入口。
+    source:
+      - icsm-446
+      - icsm-113
+    dependsOn:
+      - icsm-706
+      - icsm-710
+  - id: icsm-720
+    title: Survey mature/COTS alternatives before building 完成本地密码重置和无成功记录的凭据恢复
+    status: ready
+    source:
+      - icsm-718
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 完成本地密码重置和无成功记录的凭据恢复
+    subject: icsm-718
+    scope:
+      - icsm-718
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-719
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-718
+    originKey: reuse:task:icsm-718:survey

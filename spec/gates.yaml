@@ -225,3 +225,10 @@ gates:
     scope:
       - icsm-701
     contract: reuse-survey
+  - id: icsm-719
+    title: Reuse and COTS survey for icsm-718 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-718
+    contract: reuse-survey

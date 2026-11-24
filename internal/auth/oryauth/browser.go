@@ -77,7 +77,7 @@ func (b *Browser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
-	case "/self-service/login", "/self-service/logout":
+	case "/self-service/login", "/self-service/logout", "/self-service/settings", "/self-service/settings/recover":
 		b.mutation.ServeHTTP(w, r)
 	case "/self-service/login/browser", "/self-service/login/flows":
 		if r.Method != http.MethodGet || !validBrowserQuery(r.URL) {
@@ -87,17 +87,19 @@ func (b *Browser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if b.admit(w, r, "") {
 			b.proxy(w, r, http.MethodGet, r.URL.Path, r.URL.RawQuery, nil, nil)
 		}
+	case "/self-service/settings/browser", "/self-service/settings/flows":
+		b.readSettings(w, r)
 	default:
 		http.NotFound(w, r)
 	}
 }
 
 func validBrowserQuery(u *url.URL) bool {
-	if u.Path == "/self-service/login/browser" {
+	if u.Path == "/self-service/login/browser" || u.Path == "/self-service/settings/browser" {
 		return u.RawQuery == ""
 	}
 	name := "flow"
-	if u.Path == "/self-service/login/flows" {
+	if u.Path == "/self-service/login/flows" || u.Path == "/self-service/settings/flows" {
 		name = "id"
 	}
 	value, ok := strings.CutPrefix(u.RawQuery, name+"=")
@@ -105,6 +107,10 @@ func validBrowserQuery(u *url.URL) bool {
 }
 
 func (b *Browser) serveMutation(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/self-service/settings" || r.URL.Path == "/self-service/settings/recover" {
+		b.changePassword(w, r)
+		return
+	}
 	if r.URL.Path == "/self-service/logout" {
 		if r.URL.RawQuery != "" || r.ContentLength != 0 {
 			http.Error(w, "Invalid logout request", http.StatusBadRequest)
@@ -113,16 +119,11 @@ func (b *Browser) serveMutation(w http.ResponseWriter, r *http.Request) {
 		b.logout(w, r)
 		return
 	}
-	if !validBrowserQuery(r.URL) || r.Body == nil || r.ContentLength > maxPasswordLoginBody || r.Header.Get("Content-Encoding") != "" {
+	if !validBrowserQuery(r.URL) {
 		http.Error(w, "Invalid login request", http.StatusBadRequest)
 		return
 	}
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		http.Error(w, "Invalid login request", http.StatusBadRequest)
-		return
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPasswordLoginBody))
+	body, err := readPasswordBody(w, r)
 	if err != nil {
 		http.Error(w, "Invalid login request", http.StatusBadRequest)
 		return
@@ -142,6 +143,20 @@ func (b *Browser) serveMutation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.proxy(w, r, http.MethodPost, r.URL.Path, r.URL.RawQuery, body, &pendingLogin{account: account, version: version})
+}
+
+func readPasswordBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || r.Body == nil || r.ContentLength > maxPasswordLoginBody ||
+		r.Header.Get("Content-Encoding") != "" {
+		return nil, ErrUnavailable
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPasswordLoginBody))
+	if err != nil {
+		clear(body)
+		return nil, ErrUnavailable
+	}
+	return body, nil
 }
 
 func loginAccount(body []byte) (string, bool) {
@@ -195,6 +210,25 @@ func (b *Browser) request(r *http.Request, method, path, query string, body []by
 	out.Header.Set("Accept", "application/json")
 	for _, header := range []string{"Cookie", "Origin", "Sec-Fetch-Site"} {
 		out.Header[header] = r.Header.Values(header)
+	}
+	switch path {
+	case "/self-service/login", "/self-service/login/browser", "/self-service/login/flows":
+		// A password login starts independently of any retained cookie.
+		// Preserve the browser flow cookies needed for the CSRF check.
+		out.Header.Del("Cookie")
+		var size int
+		for _, line := range r.Header.Values("Cookie") {
+			size += len(line)
+			cookies, err := http.ParseCookie(line)
+			if size > maxCookieBytes || err != nil {
+				return nil, ErrUnavailable
+			}
+			for _, cookie := range cookies {
+				if cookie.Name != b.auth.cookieName {
+					out.AddCookie(cookie)
+				}
+			}
+		}
 	}
 	if method == http.MethodPost {
 		out.Header.Set("Content-Type", "application/json")

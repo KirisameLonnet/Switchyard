@@ -20,6 +20,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 应用 [本地会话迁移](internal/adapters/postgres/migrations/004_local_sessions.sql) 后，既有登录需要重新验证以取得 Switchyard 会话登记。各副本使用相同的 `ory.principalBinding`。运维人员可通过 `switchyard disable-account --config OPERATOR_CONFIG --identity KRATOS_UUID` 禁止账户访问 Switchyard。私有配置包含 `postgresDSN`、`bootstrapSocket` 和 `principalBinding`。[双副本会话验证](verification/local-session-disable-2026-11-25.json)
 
+应用 [密码更改迁移](internal/adapters/postgres/migrations/005_password_changes.sql) 后，可从同源 `GET /self-service/settings/browser` 创建密码流程，用新密码、CSRF token 和 `method=password` 提交该流程。成功后使用新密码重新登录。响应丢失时，在原 Kratos 会话和流程有效期间，同源调用 `POST /self-service/settings/recover?flow=FLOW_ID` 可确认已应用的密码更改。[密码更改隔离验证](verification/local-password-change-2026-11-25.json)
+
 应用 [授权迁移](internal/adapters/postgres/migrations/003_authorization.sql) 后，受保护的运维命令 `switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE` 可发布租户的精确授权快照。变更包含 `operationId`、`tenantId`、`expectedRevision`、`commitGrants` 和 `readGrants`。初始修订前置值为 `0`。主体、资源和操作逐项授权，空列表可撤销相应权限。发布中断后使用同一操作 ID 和同一内容重试。[授权发布验证](verification/authorization-publication-2026-11-25.json)
 
 ## 本地意图分析

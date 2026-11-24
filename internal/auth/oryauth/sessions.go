@@ -26,6 +26,8 @@ type SessionLedger interface {
 	Register(context.Context, SessionRef, int64) error
 	Hold(context.Context, SessionRef) (release func(), err error)
 	Revoke(context.Context, SessionRef) error
+	BeginPasswordChange(context.Context, SessionRef, string) error
+	FinishPasswordChange(ctx context.Context, session SessionRef, flow string, applied bool) error
 }
 
 type sessionRequestKey struct{}

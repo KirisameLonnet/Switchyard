@@ -160,7 +160,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		Postgres: servePG{DSN: isolatedBootstrapDSN, Key: base64.StdEncoding.EncodeToString(rateKey[:])},
 	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
-	startServeTestReplica(t, ctx, dir, config, replicaOne)
+	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	startServeTestReplica(t, ctx, dir, config, replicaTwo)
 
 	jar, err := cookiejar.New(nil)
@@ -238,6 +238,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if earlierSnapshot != "" {
 		serveTestRestoredAuthority(t, ctx, dir, config, intent, earlierSnapshot, client, readPath)
 	}
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-password" {
+		serveTestPasswordChange(t, ctx, dir, config, pem, password, readPath, firstReplica, client, peer, jar)
+		return
+	}
 	browserURL, _ := url.Parse(serveTestOrigin)
 	session := jar.Cookies(browserURL)
 	if code, _ := serveTestRequest(t, ctx, peer, http.MethodPost, "/self-service/logout", nil, true); code != http.StatusNoContent {
@@ -257,7 +261,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	t.Log("serve committed and read the exact bytes; denied a foreign tenant and required login after logout")
 
 	remaining := 7
-	if earlierSnapshot == "" {
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve" {
 		serveTestAccountDisable(t, ctx, dir, config, pem, identityID, password, readPath, intentProcess)
 		remaining -= 3 // Existing session, overlapping login and disabled login.
 	}
@@ -870,7 +874,12 @@ func (r *serveTestRelay) forward(in net.Conn) {
 
 func serveTestLoginFlow(t *testing.T, ctx context.Context, client *http.Client) (string, string) {
 	t.Helper()
-	status, body := serveTestRequest(t, ctx, client, http.MethodGet, "/self-service/login/browser", nil, false)
+	return serveTestFlow(t, ctx, client, "/self-service/login")
+}
+
+func serveTestFlow(t *testing.T, ctx context.Context, client *http.Client, flowPath string) (string, string) {
+	t.Helper()
+	status, body := serveTestRequest(t, ctx, client, http.MethodGet, flowPath+"/browser", nil, false)
 	var flow struct {
 		UI struct {
 			Action string `json:"action"`
@@ -883,11 +892,11 @@ func serveTestLoginFlow(t *testing.T, ctx context.Context, client *http.Client) 
 		} `json:"ui"`
 	}
 	if status != http.StatusOK || json.Unmarshal(body, &flow) != nil {
-		t.Fatalf("login flow returned %d", status)
+		t.Fatalf("%s flow returned %d", flowPath, status)
 	}
 	action, err := url.Parse(flow.UI.Action)
-	if err != nil || action.Scheme+"://"+action.Host != serveTestOrigin || action.Path != "/self-service/login" {
-		t.Fatal("unexpected login submit origin or path")
+	if err != nil || action.Scheme+"://"+action.Host != serveTestOrigin || action.Path != flowPath {
+		t.Fatal("unexpected flow submit origin or path")
 	}
 	for _, node := range flow.UI.Nodes {
 		var token string
@@ -895,7 +904,7 @@ func serveTestLoginFlow(t *testing.T, ctx context.Context, client *http.Client) 
 			return action.RequestURI(), token
 		}
 	}
-	t.Fatal("login flow lacks CSRF token")
+	t.Fatal("browser flow lacks CSRF token")
 	return "", ""
 }
 
@@ -914,7 +923,7 @@ func serveTestClient(t *testing.T, address string, pem []byte, jar *cookiejar.Ja
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config serveConfig, address string) {
+func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config serveConfig, address string) *os.Process {
 	t.Helper()
 	config.HTTPListen = address
 	config.GRPC = serveGRPC{"127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"}
@@ -935,6 +944,7 @@ func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config
 		}
 		return err == nil
 	})
+	return cmd.Process
 }
 
 func startServeTestEtcd(t *testing.T, ctx context.Context, dir, label, snapshotPath string) (serveETCD, *clientv3.Client, string, *os.Process) {
