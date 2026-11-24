@@ -49,6 +49,71 @@ type LinuxBlockNativePlan struct {
 	NFTBatch json.RawMessage          `json:"nftBatch"`
 }
 
+// VerifyLinuxBlockProgram selects exactly one compiled node program after
+// reconstructing the complete plan identity. authorizedHash must come from
+// the execution authority. It is not read from the supplied artifact.
+func VerifyLinuxBlockProgram(tenant, node, namespace, authorizedHash string, candidate LinuxBlockCompilation) (domain.LinuxBlockProgram, error) {
+	empty := domain.LinuxBlockProgram{}
+	if !validPathDigest(authorizedHash) || candidate.PlanHash != authorizedHash || candidate.IR.TenantID != tenant ||
+		len(candidate.NativePlans) == 0 || len(candidate.NativePlans) > maxPlanSteps {
+		return empty, ErrInvalidPlan
+	}
+	policy := candidate.IR.Policy
+	if policy.Default == nil || policy.Default.Kind != domain.ActionBlock {
+		return empty, ErrInvalidPlan
+	}
+	for _, rule := range policy.Rules {
+		if rule.Action.Kind != domain.ActionBlock {
+			return empty, ErrInvalidPlan
+		}
+	}
+	steps := make([]domain.NativePlanStep, 0, len(candidate.NativePlans))
+	selected := empty
+	for _, plan := range candidate.NativePlans {
+		p := plan.Program
+		if !validPlanID(p.NodeID) || !validPlanID(p.NetworkNamespaceID) || !validPlanID(p.NFTVersion) ||
+			!validPlanID(p.LeaseID) || !validPathDigest(p.ExpectedBaseDigest) || len(p.Drop) == 0 || len(p.Drop) > 4096 {
+			return empty, ErrInvalidPlan
+		}
+		for _, rule := range p.Drop {
+			if !validPlanID(rule.SubjectID) || !validLinuxInterface(rule.Interface) ||
+				!rule.Source.IsValid() || rule.Source != rule.Source.Masked() || !validAddress(rule.Source.Addr()) {
+				return empty, ErrInvalidPlan
+			}
+		}
+		canonical, err := RenderLinuxBlockNFT(p)
+		var actual bytes.Buffer
+		if err != nil || json.Compact(&actual, plan.NFTBatch) != nil || !bytes.Equal(canonical, actual.Bytes()) {
+			return empty, ErrInvalidPlan
+		}
+		step, err := bindLinuxBlockArtifact(LinuxBlockNativePlan{Program: p, NFTBatch: canonical})
+		if err != nil {
+			return empty, ErrInvalidPlan
+		}
+		steps = append(steps, step)
+		if p.NodeID == node && p.NetworkNamespaceID == namespace {
+			selected = p
+			selected.Drop = slices.Clone(p.Drop)
+		}
+	}
+	ir, err := json.Marshal(candidate.IR)
+	if err != nil || selected.NodeID == "" {
+		return empty, ErrInvalidPlan
+	}
+	identity, err := BindNativePlan(tenant, candidate.Inputs, ir, steps)
+	if err != nil || identity.Hash != authorizedHash || !sameBlockSteps(identity.Steps, candidate.Steps) {
+		return empty, ErrInvalidPlan
+	}
+	return selected, nil
+}
+
+func sameBlockSteps(expected, supplied []domain.NativePlanStep) bool {
+	return slices.EqualFunc(expected, supplied, func(a, b domain.NativePlanStep) bool {
+		return a.ID == b.ID && a.NodeID == b.NodeID && a.Stage == b.Stage && a.ArtifactDigest == b.ArtifactDigest &&
+			slices.Equal(a.Prerequisites, b.Prerequisites)
+	})
+}
+
 type compileInventory struct {
 	SchemaVersion string           `json:"schemaVersion"`
 	Complete      bool             `json:"complete"`
@@ -269,22 +334,31 @@ func lowerLinuxBlocks(tenant string, blocks map[compileNodeScope][]domain.LinuxF
 		})
 		program := domain.LinuxBlockProgram{NodeID: scope.node, NetworkNamespaceID: scope.namespace, NFTVersion: capability.NFTVersion,
 			Table: capability.Table, Chain: capability.Chain, LeaseID: capability.LeaseID, ExpectedBaseDigest: capability.BaseDigest, Drop: drop}
-		batch, err := renderLinuxBlockNFT(program)
+		batch, err := RenderLinuxBlockNFT(program)
 		if err != nil {
 			return nil, nil, err
 		}
 		plan := LinuxBlockNativePlan{Program: program, NFTBatch: batch}
-		data, err := json.Marshal(plan)
+		step, err := bindLinuxBlockArtifact(plan)
 		if err != nil {
-			return nil, nil, ErrCompile
+			return nil, nil, err
 		}
-		artifact := sha256.Sum256(data)
-		stepID := sha256.Sum256([]byte("switchyard/linux-forward-block/v1\x00" + scope.node + "\x00" + scope.namespace))
 		programs = append(programs, plan)
-		steps = append(steps, domain.NativePlanStep{ID: hex.EncodeToString(stepID[:]), NodeID: scope.node,
-			Stage: domain.ProtectIngress, ArtifactDigest: hex.EncodeToString(artifact[:])})
+		steps = append(steps, step)
 	}
 	return programs, steps, nil
+}
+
+func bindLinuxBlockArtifact(plan LinuxBlockNativePlan) (domain.NativePlanStep, error) {
+	data, err := json.Marshal(plan)
+	if err != nil {
+		return domain.NativePlanStep{}, ErrCompile
+	}
+	artifact := sha256.Sum256(data)
+	p := plan.Program
+	id := sha256.Sum256([]byte("switchyard/linux-forward-block/v1\x00" + p.NodeID + "\x00" + p.NetworkNamespaceID))
+	return domain.NativePlanStep{ID: hex.EncodeToString(id[:]), NodeID: p.NodeID,
+		Stage: domain.ProtectIngress, ArtifactDigest: hex.EncodeToString(artifact[:])}, nil
 }
 
 func validLinuxInterface(name string) bool {

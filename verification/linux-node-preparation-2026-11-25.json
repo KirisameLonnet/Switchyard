@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-721",
+  "workspace": "finicky-vampirebat, base 1fbb57e, native preparation and batch changes in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "nftables": "1.1.7",
+    "mdlayher-netlink": "1.7.2",
+    "isolation": "Unprivileged mapped user namespace, separate disposable network namespaces and private mount propagation"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp internal/integration/linux/test_block_isolated.sh",
+      "exit": 0,
+      "transcript_sha256": "bc31146fcc8b072ea216e8531c1db1e349ac6f3a02fe44244f5f36d959ad0ea6",
+      "output_excerpt": [
+        "independent compile processes produced identical plan bytes",
+        "node preparation verified actual namespace and attachment, and rejected plan tampering, hook drift and stale base",
+        "isolated nftables syntax, IPv4/IPv6 scope and unrelated chain verified"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp internal/integration/linux/test_generation_isolated.sh",
+      "exit": 0,
+      "transcript_sha256": "6bb7f964661e2ca7b517a2f8bca59a54fac561c97c26c4695dfd48e955958c15",
+      "output_excerpt": [
+        "the Linux kernel rejected stale generation atomically and applied the fresh IPv4/IPv6 chain replacement",
+        "--- PASS: TestIsolatedKernelGeneration (0.04s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "output_excerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "实际 node-prepare 复核编译原始制品、命名空间设备与 inode、链租约、forward 挂接、基础摘要和 nft 原生语法，只返回准备观察。篡改有效制品字段、替换命名空间、插入前置规则或修改基础链均失败。",
+    "隔离内核接收了真实 netlink 批次。并发新增无关规则后，携带旧 generation 的替换完全失败，逐字节回读两条链均保持原样。当前 generation 的 IPv4/IPv6 批次成功替换租约链并保留无关链。"
+  ],
+  "limitations": [
+    "准备入口只读。产品激活、持久日志、协调授权、实际运行节点水位和故障恢复尚未接通。真实数据包验证应用编译器的 nft JSON，netlink 事务验证使用隔离内核读回。"
+  ]
+}

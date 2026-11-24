@@ -80,6 +80,8 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 编译只读取指定快照。隔离测试通过 Linux 内核验证了生成事务对 IPv4/IPv6 入口的作用范围。[隔离验证记录](verification/linux-block-compile-2026-11-25.json)
 
+Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_JSON` 验证编译器的原始输出以及实际 nftables 挂接。私有配置包含 `nftPath`、预期 `planHash` 和 `lease`，租约字段与[本地隔离示例](internal/integration/linux/test_block_isolated.sh)一致。准备操作只检查计划、基础规则集及内核 generation。[节点准备隔离验证](verification/linux-node-preparation-2026-11-25.json)
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。

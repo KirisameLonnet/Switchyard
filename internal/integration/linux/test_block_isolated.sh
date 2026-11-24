@@ -81,7 +81,7 @@ nsenter --target "$receiver" --net ip -6 route add default via 2001:db8:2::1
 nft -f - <<'NFT'
 add table inet switchyard_test
 add chain inet switchyard_test installed_forward { type filter hook forward priority 0; policy accept; }
-add chain inet switchyard_test tenant_a
+add chain inet switchyard_test tenant_a { comment "switchyard:test-tenant-a"; }
 add chain inet switchyard_test unrelated
 add rule inet switchyard_test installed_forward jump tenant_a
 add rule inet switchyard_test unrelated ip saddr 203.0.113.0/24 drop
@@ -114,7 +114,41 @@ cmp "$work/plan.json" "$work/plan-repeat.json"
 echo 'independent compile processes produced identical plan bytes'
 jq -e --arg base "$digest" '.nativePlans | length == 1 and .[0].program.expectedBaseDigest == $base and (.[0].program.drop | length == 2)' "$work/plan.json" >/dev/null
 jq -ce '.nativePlans[0].nftBatch' "$work/plan.json" > "$work/plan.nft.json"
-nft -j --check -f "$work/plan.nft.json"
+
+nft_path=$(command -v nft)
+ns_device=$(stat -Lc '%d' /proc/self/ns/net)
+ns_inode=$(stat -Lc '%i' /proc/self/ns/net)
+plan_hash=$(jq -er .planHash "$work/plan.json")
+umask 077
+cat > "$work/node.json" <<JSON
+{"nftPath":"$nft_path","planHash":"$plan_hash","lease":{"tenantId":"tenant-a","nodeId":"router","namespaceId":"test-router","namespaceDevice":$ns_device,"namespaceInode":$ns_inode,"leaseId":"test-tenant-a","table":"switchyard_test","chain":"tenant_a","hookChain":"installed_forward","hookPriority":0}}
+JSON
+"$work/switchyard" node-prepare --config "$work/node.json" --plan "$work/plan.json" > "$work/prepared.json"
+jq -e --arg hash "$plan_hash" --arg base "$digest" '.planHash == $hash and .baseDigest == $base and .generation > 0' "$work/prepared.json" >/dev/null
+jq '.nativePlans[0].program.drop[0].source = "192.0.2.3/32"' "$work/plan.json" > "$work/mutated-plan.json"
+if "$work/switchyard" node-prepare --config "$work/node.json" --plan "$work/mutated-plan.json" > "$work/rejection" 2>&1 || ! grep -qx 'invalid native plan' "$work/rejection"; then
+  echo 'node accepted a changed compiled artifact' >&2
+  exit 1
+fi
+jq '.lease.namespaceInode += 1' "$work/node.json" > "$work/wrong-namespace.json"
+if "$work/switchyard" node-prepare --config "$work/wrong-namespace.json" --plan "$work/plan.json" > "$work/rejection" 2>&1 || ! grep -qx 'nftables forward chain lease could not be verified' "$work/rejection"; then
+  echo 'node accepted an incompatible namespace lease' >&2
+  exit 1
+fi
+nft insert rule inet switchyard_test installed_forward counter
+if "$work/switchyard" node-prepare --config "$work/node.json" --plan "$work/plan.json" > "$work/rejection" 2>&1 || ! grep -qx 'nftables forward chain lease could not be verified' "$work/rejection"; then
+  echo 'node accepted a changed forward hook' >&2
+  exit 1
+fi
+handle=$(nft -j list chain inet switchyard_test installed_forward | jq -er '[.nftables[] | .rule | select(. != null and .expr[0].counter != null)][0].handle')
+nft delete rule inet switchyard_test installed_forward handle "$handle"
+nft add rule inet switchyard_test tenant_a ip saddr 203.0.113.1 drop
+if "$work/switchyard" node-prepare --config "$work/node.json" --plan "$work/plan.json" > "$work/rejection" 2>&1 || ! grep -qx 'nftables ruleset changed before the transaction' "$work/rejection"; then
+  echo 'node accepted an outdated chain base' >&2
+  exit 1
+fi
+nft flush chain inet switchyard_test tenant_a
+echo 'node preparation verified actual namespace and attachment, and rejected plan tampering, hook drift and stale base'
 
 probe() {
   phase=$1

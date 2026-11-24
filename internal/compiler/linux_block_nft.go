@@ -7,9 +7,9 @@ import (
 	"switchyard/internal/domain"
 )
 
-// renderLinuxBlockNFT builds an nftables JSON transaction targeting exactly
+// RenderLinuxBlockNFT builds an nftables JSON transaction targeting exactly
 // the leased chain. It does not inspect the live hook or apply commands.
-func renderLinuxBlockNFT(program domain.LinuxBlockProgram) ([]byte, error) {
+func RenderLinuxBlockNFT(program domain.LinuxBlockProgram) ([]byte, error) {
 	if !validNFTName(program.Table) || !validNFTName(program.Chain) {
 		return nil, CompileDiagnostic{Code: "ownership-conflict", NodeID: program.NodeID, Field: "capabilities.nodes", Details: "invalid native nftables lease name"}
 	}

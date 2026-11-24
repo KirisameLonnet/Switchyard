@@ -60,6 +60,8 @@ designDescriptions:
           配置文件采用同目录临时文件、权限控制、fsync 与原子替换；进程调用使用 argv、不拼接 shell。执行前检查 expected base digest，发生外部变更即停止。回读包括 nft
           集合/链、ip rule、路由表、BIRD 状态和受控路径探测；命令退出 0 不足以认定成功。
 
+          Linux 阻断计划的本机准备入口接收受保护的租约和预期 PlanHash。它重算完整计划摘要，核对实际命名空间设备及 inode、nftables JSON/版本、受租约链标记、唯一 forward 链挂接和当前链的基础摘要。在同一 Linux nftables generation 下通过原生语法检查后才返回准备信息。当前准备流程拒绝 flowtable，避免在未经证明时跳过分类。后续安装在内核批处理上指定同一 generation；内核发现冲突时不修改任何链。准备信息还需正式节点授权和持久协调后才可用于安装。
+
 
           硬件/软件 flow offload 必须经过分类、conntrack
           mark、状态撤销和故障切换验证。不能为了吞吐在策略前绕过分类；无法证明等价时禁用受影响流的加速或声明能力不足。rp_filter、非对称路径、MSS 与 PMTU
