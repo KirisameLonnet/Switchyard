@@ -1,0 +1,70 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-712",
+  "workspace": "finicky-vampirebat, base 43bcc3b, compiler predicate comparison, generated clients and browser in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "node": "24.22.3",
+    "chromium": "Google Chrome for Testing 145.0.7632.6",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "isolation": "Official HTTPS and mTLS gRPC listeners in disposable loopback-only containers, Chromium in a separate unprivileged network namespace using the test Unix bridge"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make api-generate",
+      "exit": 0,
+      "transcript_sha256": "e4e8a50f5a1b61a5aa241c5f69da26f58b91ccdb38006824da3aaa7dda83f597",
+      "output_excerpt": ["✨ openapi-typescript 7.13.0", "api/third_party/google/api/field_behavior.proto: OK"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go test -race -count=1 -v ./internal/compiler ./internal/controller ./internal/service/preview ./cmd/switchyard",
+      "exit": 0,
+      "transcript_sha256": "1825544f8e0bef74b5094be3f89e3dddb9a12f49ad2a916c2a9ef6c8483daf0b",
+      "output_excerpt": [
+        "--- PASS: TestPolicyImpactComparesActiveOrderAndFallbacks (0.00s)",
+        "--- PASS: TestPolicyImpactUnionsNegationsAndUnknowns (0.00s)",
+        "--- PASS: TestPolicyImpactDoesNotReturnPartialResultAtWorkLimit (0.00s)",
+        "--- PASS: TestDiffChangesAndProvenance (0.00s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-grpc",
+      "exit": 0,
+      "transcript_sha256": "4bbdd7013025afd1def0aa6a774b1602920a0229f7d0a683258a5b3262f60249",
+      "output_excerpt": [
+        "official mTLS preview reported exact IPv6 TCP/443 action change, and the committed baseline remained unchanged",
+        "--- PASS: TestIsolatedServeBrowser (3.25s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell internal/integration/orykratos/test_isolated.sh serve-console",
+      "exit": 0,
+      "transcript_sha256": "b3db54e0997315b5b7e03f1cb0a49ae218f4fc7ec6b8c00cd3d651597a230e02",
+      "output_excerpt": [
+        "Real browser: login, scoped read, structural and traffic preview, CAS commit, work record, mobile containment, stale conflict, tenant denial and logout passed.",
+        "the actual served console changed the authoritative intent exactly once",
+        "--- PASS: TestIsolatedServeBrowser (11.11s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "3bc7abce4bfd11250b410d79b809b44d50dcc0e12a429d3c884a62dddcc88d18",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "纯计算断言覆盖首条规则优先级、备选顺序、等价前缀合并、否定谓词、未知端口和工作上限，复用现有单包求值核对示例。",
+    "实际 mTLS gRPC 对已提交基线报告可复核的 IPv6 TCP/443 动作变化，之后读取权威确认内容和版本原样。Web 通过实际 HTTPS 预览展示两种结果，阻断默认覆盖下的结构变化，以及从路由变为阻断的示例。",
+    "CLI 兼容原有结构输出，另返回已覆盖类数、变化类数、未判定类数和计算状态。正式预览返回示例。"
+  ],
+  "limitations": [
+    "比较仅覆盖已解析的策略及具体报文字段。路径、实际出口健康、接入角色识别、完整原生编译和安装仍需其他冻结快照和平台验收。"
+  ]
+}

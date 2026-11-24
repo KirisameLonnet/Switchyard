@@ -68,6 +68,14 @@ type diffResult struct {
 	BaselineOrder    []string   `json:"baselineOrder"`
 	CandidateOrder   []string   `json:"candidateOrder"`
 	Rules            []diffRule `json:"rules"`
+	PolicyImpact     diffImpact `json:"policyImpact"`
+}
+
+type diffImpact struct {
+	Status        string `json:"status"`
+	Classes       uint32 `json:"classes"`
+	Changed       uint32 `json:"changed"`
+	Indeterminate uint32 `json:"indeterminate"`
 }
 
 func runDiff(args []string, out io.Writer) error {
@@ -111,11 +119,12 @@ func encodeDiff(diff compiler.ResolvedRuleDiff, limit int) ([]byte, error) {
 	}
 	out := diffResult{
 		Mode: "offline-resolved-rule-diff", Installable: false,
-		Notice:   "Local structural comparison of supported resolved rules only. It does not compare diagnostics, unreferenced groups or complete intent semantics and does not establish path safety, authorization or installation readiness.",
+		Notice:   "Local comparison of resolved rules and their concrete packet predicates. Path reachability, authorization and installation are determined separately.",
 		TenantID: diff.TenantID,
 		Baseline: snapshot{Version: diff.Baseline.Version, Digest: diff.Baseline.Digest}, Candidate: snapshot{Version: diff.Candidate.Version, Digest: diff.Candidate.Digest},
 		BaselineDefault: makeDiffAction(diff.BaselineDefault), CandidateDefault: makeDiffAction(diff.CandidateDefault), DefaultChanged: diff.DefaultChanged,
 		BaselineOrder: append([]string{}, diff.BaselineOrder...), CandidateOrder: append([]string{}, diff.CandidateOrder...), Rules: make([]diffRule, 0, len(diff.Rules)),
+		PolicyImpact: diffImpact{Status: diff.Impact.Status, Classes: diff.Impact.Classes, Changed: diff.Impact.Changed, Indeterminate: diff.Impact.Indeterminate},
 	}
 	for _, change := range diff.Rules {
 		out.Rules = append(out.Rules, diffRule{RuleID: change.RuleID, Kind: change.Kind, Before: makeDiffRuleView(change.Before), After: makeDiffRuleView(change.After), Fields: append([]string{}, change.Fields...)})

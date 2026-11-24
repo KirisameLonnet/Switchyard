@@ -629,6 +629,230 @@ func (x *PreviewRuleChange) GetFields() []string {
 	return nil
 }
 
+type PreviewImpactOutcome struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty means the default action. If action is absent, matching stopped
+	// at this rule because its predicate could not be evaluated.
+	RuleId        string         `protobuf:"bytes,1,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"`
+	Action        *PreviewAction `protobuf:"bytes,2,opt,name=action,proto3" json:"action,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewImpactOutcome) Reset() {
+	*x = PreviewImpactOutcome{}
+	mi := &file_switchyard_v1_preview_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewImpactOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewImpactOutcome) ProtoMessage() {}
+
+func (x *PreviewImpactOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_preview_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewImpactOutcome.ProtoReflect.Descriptor instead.
+func (*PreviewImpactOutcome) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_preview_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PreviewImpactOutcome) GetRuleId() string {
+	if x != nil {
+		return x.RuleId
+	}
+	return ""
+}
+
+func (x *PreviewImpactOutcome) GetAction() *PreviewAction {
+	if x != nil {
+		return x.Action
+	}
+	return nil
+}
+
+type PreviewImpactWitness struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Source          string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Destination     string                 `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	Protocol        *uint32                `protobuf:"varint,3,opt,name=protocol,proto3,oneof" json:"protocol,omitempty"`
+	DestinationPort *uint32                `protobuf:"varint,4,opt,name=destination_port,json=destinationPort,proto3,oneof" json:"destination_port,omitempty"`
+	Baseline        *PreviewImpactOutcome  `protobuf:"bytes,5,opt,name=baseline,proto3" json:"baseline,omitempty"`
+	Candidate       *PreviewImpactOutcome  `protobuf:"bytes,6,opt,name=candidate,proto3" json:"candidate,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PreviewImpactWitness) Reset() {
+	*x = PreviewImpactWitness{}
+	mi := &file_switchyard_v1_preview_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewImpactWitness) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewImpactWitness) ProtoMessage() {}
+
+func (x *PreviewImpactWitness) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_preview_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewImpactWitness.ProtoReflect.Descriptor instead.
+func (*PreviewImpactWitness) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_preview_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *PreviewImpactWitness) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *PreviewImpactWitness) GetDestination() string {
+	if x != nil {
+		return x.Destination
+	}
+	return ""
+}
+
+func (x *PreviewImpactWitness) GetProtocol() uint32 {
+	if x != nil && x.Protocol != nil {
+		return *x.Protocol
+	}
+	return 0
+}
+
+func (x *PreviewImpactWitness) GetDestinationPort() uint32 {
+	if x != nil && x.DestinationPort != nil {
+		return *x.DestinationPort
+	}
+	return 0
+}
+
+func (x *PreviewImpactWitness) GetBaseline() *PreviewImpactOutcome {
+	if x != nil {
+		return x.Baseline
+	}
+	return nil
+}
+
+func (x *PreviewImpactWitness) GetCandidate() *PreviewImpactOutcome {
+	if x != nil {
+		return x.Candidate
+	}
+	return nil
+}
+
+type PreviewPolicyImpact struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// complete, indeterminate, or limit-exceeded.
+	Status string `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	// Counts are predicate classes, independent of traffic volume.
+	Classes            uint32                `protobuf:"varint,2,opt,name=classes,proto3" json:"classes,omitempty"`
+	Changed            uint32                `protobuf:"varint,3,opt,name=changed,proto3" json:"changed,omitempty"`
+	Indeterminate      uint32                `protobuf:"varint,4,opt,name=indeterminate,proto3" json:"indeterminate,omitempty"`
+	FirstChange        *PreviewImpactWitness `protobuf:"bytes,5,opt,name=first_change,json=firstChange,proto3" json:"first_change,omitempty"`
+	FirstIndeterminate *PreviewImpactWitness `protobuf:"bytes,6,opt,name=first_indeterminate,json=firstIndeterminate,proto3" json:"first_indeterminate,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *PreviewPolicyImpact) Reset() {
+	*x = PreviewPolicyImpact{}
+	mi := &file_switchyard_v1_preview_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewPolicyImpact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewPolicyImpact) ProtoMessage() {}
+
+func (x *PreviewPolicyImpact) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_preview_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewPolicyImpact.ProtoReflect.Descriptor instead.
+func (*PreviewPolicyImpact) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_preview_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *PreviewPolicyImpact) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *PreviewPolicyImpact) GetClasses() uint32 {
+	if x != nil {
+		return x.Classes
+	}
+	return 0
+}
+
+func (x *PreviewPolicyImpact) GetChanged() uint32 {
+	if x != nil {
+		return x.Changed
+	}
+	return 0
+}
+
+func (x *PreviewPolicyImpact) GetIndeterminate() uint32 {
+	if x != nil {
+		return x.Indeterminate
+	}
+	return 0
+}
+
+func (x *PreviewPolicyImpact) GetFirstChange() *PreviewImpactWitness {
+	if x != nil {
+		return x.FirstChange
+	}
+	return nil
+}
+
+func (x *PreviewPolicyImpact) GetFirstIndeterminate() *PreviewImpactWitness {
+	if x != nil {
+		return x.FirstIndeterminate
+	}
+	return nil
+}
+
 type PreviewDifference struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	BaselineDefault  *PreviewAction         `protobuf:"bytes,1,opt,name=baseline_default,json=baselineDefault,proto3" json:"baseline_default,omitempty"`
@@ -637,13 +861,14 @@ type PreviewDifference struct {
 	BaselineOrder    []string               `protobuf:"bytes,4,rep,name=baseline_order,json=baselineOrder,proto3" json:"baseline_order,omitempty"`
 	CandidateOrder   []string               `protobuf:"bytes,5,rep,name=candidate_order,json=candidateOrder,proto3" json:"candidate_order,omitempty"`
 	Rules            []*PreviewRuleChange   `protobuf:"bytes,6,rep,name=rules,proto3" json:"rules,omitempty"`
+	PolicyImpact     *PreviewPolicyImpact   `protobuf:"bytes,7,opt,name=policy_impact,json=policyImpact,proto3" json:"policy_impact,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PreviewDifference) Reset() {
 	*x = PreviewDifference{}
-	mi := &file_switchyard_v1_preview_proto_msgTypes[9]
+	mi := &file_switchyard_v1_preview_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -655,7 +880,7 @@ func (x *PreviewDifference) String() string {
 func (*PreviewDifference) ProtoMessage() {}
 
 func (x *PreviewDifference) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_preview_proto_msgTypes[9]
+	mi := &file_switchyard_v1_preview_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -668,7 +893,7 @@ func (x *PreviewDifference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewDifference.ProtoReflect.Descriptor instead.
 func (*PreviewDifference) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_preview_proto_rawDescGZIP(), []int{9}
+	return file_switchyard_v1_preview_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PreviewDifference) GetBaselineDefault() *PreviewAction {
@@ -713,6 +938,13 @@ func (x *PreviewDifference) GetRules() []*PreviewRuleChange {
 	return nil
 }
 
+func (x *PreviewDifference) GetPolicyImpact() *PreviewPolicyImpact {
+	if x != nil {
+		return x.PolicyImpact
+	}
+	return nil
+}
+
 type PreviewIntentResponse struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	TenantId         string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -727,7 +959,7 @@ type PreviewIntentResponse struct {
 
 func (x *PreviewIntentResponse) Reset() {
 	*x = PreviewIntentResponse{}
-	mi := &file_switchyard_v1_preview_proto_msgTypes[10]
+	mi := &file_switchyard_v1_preview_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -739,7 +971,7 @@ func (x *PreviewIntentResponse) String() string {
 func (*PreviewIntentResponse) ProtoMessage() {}
 
 func (x *PreviewIntentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_preview_proto_msgTypes[10]
+	mi := &file_switchyard_v1_preview_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -752,7 +984,7 @@ func (x *PreviewIntentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewIntentResponse.ProtoReflect.Descriptor instead.
 func (*PreviewIntentResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_preview_proto_rawDescGZIP(), []int{10}
+	return file_switchyard_v1_preview_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PreviewIntentResponse) GetTenantId() string {
@@ -847,14 +1079,34 @@ const file_switchyard_v1_preview_proto_rawDesc = "" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x126\n" +
 	"\x06before\x18\x03 \x01(\v2\x1e.switchyard.v1.PreviewRuleViewR\x06before\x124\n" +
 	"\x05after\x18\x04 \x01(\v2\x1e.switchyard.v1.PreviewRuleViewR\x05after\x12\x16\n" +
-	"\x06fields\x18\x05 \x03(\tR\x06fields\"\xd8\x02\n" +
+	"\x06fields\x18\x05 \x03(\tR\x06fields\"e\n" +
+	"\x14PreviewImpactOutcome\x12\x17\n" +
+	"\arule_id\x18\x01 \x01(\tR\x06ruleId\x124\n" +
+	"\x06action\x18\x02 \x01(\v2\x1c.switchyard.v1.PreviewActionR\x06action\"\xc7\x02\n" +
+	"\x14PreviewImpactWitness\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12 \n" +
+	"\vdestination\x18\x02 \x01(\tR\vdestination\x12\x1f\n" +
+	"\bprotocol\x18\x03 \x01(\rH\x00R\bprotocol\x88\x01\x01\x12.\n" +
+	"\x10destination_port\x18\x04 \x01(\rH\x01R\x0fdestinationPort\x88\x01\x01\x12?\n" +
+	"\bbaseline\x18\x05 \x01(\v2#.switchyard.v1.PreviewImpactOutcomeR\bbaseline\x12A\n" +
+	"\tcandidate\x18\x06 \x01(\v2#.switchyard.v1.PreviewImpactOutcomeR\tcandidateB\v\n" +
+	"\t_protocolB\x13\n" +
+	"\x11_destination_port\"\xa5\x02\n" +
+	"\x13PreviewPolicyImpact\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x18\n" +
+	"\aclasses\x18\x02 \x01(\rR\aclasses\x12\x18\n" +
+	"\achanged\x18\x03 \x01(\rR\achanged\x12$\n" +
+	"\rindeterminate\x18\x04 \x01(\rR\rindeterminate\x12F\n" +
+	"\ffirst_change\x18\x05 \x01(\v2#.switchyard.v1.PreviewImpactWitnessR\vfirstChange\x12T\n" +
+	"\x13first_indeterminate\x18\x06 \x01(\v2#.switchyard.v1.PreviewImpactWitnessR\x12firstIndeterminate\"\xa1\x03\n" +
 	"\x11PreviewDifference\x12G\n" +
 	"\x10baseline_default\x18\x01 \x01(\v2\x1c.switchyard.v1.PreviewActionR\x0fbaselineDefault\x12I\n" +
 	"\x11candidate_default\x18\x02 \x01(\v2\x1c.switchyard.v1.PreviewActionR\x10candidateDefault\x12'\n" +
 	"\x0fdefault_changed\x18\x03 \x01(\bR\x0edefaultChanged\x12%\n" +
 	"\x0ebaseline_order\x18\x04 \x03(\tR\rbaselineOrder\x12'\n" +
 	"\x0fcandidate_order\x18\x05 \x03(\tR\x0ecandidateOrder\x126\n" +
-	"\x05rules\x18\x06 \x03(\v2 .switchyard.v1.PreviewRuleChangeR\x05rules\"\x98\x02\n" +
+	"\x05rules\x18\x06 \x03(\v2 .switchyard.v1.PreviewRuleChangeR\x05rules\x12G\n" +
+	"\rpolicy_impact\x18\a \x01(\v2\".switchyard.v1.PreviewPolicyImpactR\fpolicyImpact\"\x98\x02\n" +
 	"\x15PreviewIntentResponse\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -880,7 +1132,7 @@ func file_switchyard_v1_preview_proto_rawDescGZIP() []byte {
 	return file_switchyard_v1_preview_proto_rawDescData
 }
 
-var file_switchyard_v1_preview_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_switchyard_v1_preview_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_switchyard_v1_preview_proto_goTypes = []any{
 	(*PreviewIntentRequest)(nil),  // 0: switchyard.v1.PreviewIntentRequest
 	(*PreviewAction)(nil),         // 1: switchyard.v1.PreviewAction
@@ -891,8 +1143,11 @@ var file_switchyard_v1_preview_proto_goTypes = []any{
 	(*PreviewAddressSource)(nil),  // 6: switchyard.v1.PreviewAddressSource
 	(*PreviewRuleView)(nil),       // 7: switchyard.v1.PreviewRuleView
 	(*PreviewRuleChange)(nil),     // 8: switchyard.v1.PreviewRuleChange
-	(*PreviewDifference)(nil),     // 9: switchyard.v1.PreviewDifference
-	(*PreviewIntentResponse)(nil), // 10: switchyard.v1.PreviewIntentResponse
+	(*PreviewImpactOutcome)(nil),  // 9: switchyard.v1.PreviewImpactOutcome
+	(*PreviewImpactWitness)(nil),  // 10: switchyard.v1.PreviewImpactWitness
+	(*PreviewPolicyImpact)(nil),   // 11: switchyard.v1.PreviewPolicyImpact
+	(*PreviewDifference)(nil),     // 12: switchyard.v1.PreviewDifference
+	(*PreviewIntentResponse)(nil), // 13: switchyard.v1.PreviewIntentResponse
 }
 var file_switchyard_v1_preview_proto_depIdxs = []int32{
 	2,  // 0: switchyard.v1.PreviewMatch.destination_ports:type_name -> switchyard.v1.PreviewPortRange
@@ -904,17 +1159,23 @@ var file_switchyard_v1_preview_proto_depIdxs = []int32{
 	6,  // 6: switchyard.v1.PreviewRuleView.destination_provenance:type_name -> switchyard.v1.PreviewAddressSource
 	7,  // 7: switchyard.v1.PreviewRuleChange.before:type_name -> switchyard.v1.PreviewRuleView
 	7,  // 8: switchyard.v1.PreviewRuleChange.after:type_name -> switchyard.v1.PreviewRuleView
-	1,  // 9: switchyard.v1.PreviewDifference.baseline_default:type_name -> switchyard.v1.PreviewAction
-	1,  // 10: switchyard.v1.PreviewDifference.candidate_default:type_name -> switchyard.v1.PreviewAction
-	8,  // 11: switchyard.v1.PreviewDifference.rules:type_name -> switchyard.v1.PreviewRuleChange
-	9,  // 12: switchyard.v1.PreviewIntentResponse.difference:type_name -> switchyard.v1.PreviewDifference
-	0,  // 13: switchyard.v1.PreviewService.PreviewIntent:input_type -> switchyard.v1.PreviewIntentRequest
-	10, // 14: switchyard.v1.PreviewService.PreviewIntent:output_type -> switchyard.v1.PreviewIntentResponse
-	14, // [14:15] is the sub-list for method output_type
-	13, // [13:14] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	1,  // 9: switchyard.v1.PreviewImpactOutcome.action:type_name -> switchyard.v1.PreviewAction
+	9,  // 10: switchyard.v1.PreviewImpactWitness.baseline:type_name -> switchyard.v1.PreviewImpactOutcome
+	9,  // 11: switchyard.v1.PreviewImpactWitness.candidate:type_name -> switchyard.v1.PreviewImpactOutcome
+	10, // 12: switchyard.v1.PreviewPolicyImpact.first_change:type_name -> switchyard.v1.PreviewImpactWitness
+	10, // 13: switchyard.v1.PreviewPolicyImpact.first_indeterminate:type_name -> switchyard.v1.PreviewImpactWitness
+	1,  // 14: switchyard.v1.PreviewDifference.baseline_default:type_name -> switchyard.v1.PreviewAction
+	1,  // 15: switchyard.v1.PreviewDifference.candidate_default:type_name -> switchyard.v1.PreviewAction
+	8,  // 16: switchyard.v1.PreviewDifference.rules:type_name -> switchyard.v1.PreviewRuleChange
+	11, // 17: switchyard.v1.PreviewDifference.policy_impact:type_name -> switchyard.v1.PreviewPolicyImpact
+	12, // 18: switchyard.v1.PreviewIntentResponse.difference:type_name -> switchyard.v1.PreviewDifference
+	0,  // 19: switchyard.v1.PreviewService.PreviewIntent:input_type -> switchyard.v1.PreviewIntentRequest
+	13, // 20: switchyard.v1.PreviewService.PreviewIntent:output_type -> switchyard.v1.PreviewIntentResponse
+	20, // [20:21] is the sub-list for method output_type
+	19, // [19:20] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_preview_proto_init() }
@@ -922,13 +1183,14 @@ func file_switchyard_v1_preview_proto_init() {
 	if File_switchyard_v1_preview_proto != nil {
 		return
 	}
+	file_switchyard_v1_preview_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_preview_proto_rawDesc), len(file_switchyard_v1_preview_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

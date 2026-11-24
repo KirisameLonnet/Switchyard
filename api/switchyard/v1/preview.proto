@@ -7,9 +7,8 @@ import "google/api/field_behavior.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
-// PreviewService compares a supported intent fragment against the current
-// authorized baseline. This is not full semantic analysis, a plan hash,
-// installation readiness, or authorization to submit or install.
+// PreviewService compares supported rules and their packet predicates against
+// the authorized baseline. Path validation and installation use separate inputs.
 service PreviewService {
   rpc PreviewIntent(PreviewIntentRequest) returns (PreviewIntentResponse) {
     option (google.api.http) = { post: "/v1/intent:preview" body: "*" };
@@ -64,6 +63,30 @@ message PreviewRuleChange {
   PreviewRuleView after = 4;
   repeated string fields = 5;
 }
+message PreviewImpactOutcome {
+  // Empty means the default action. If action is absent, matching stopped
+  // at this rule because its predicate could not be evaluated.
+  string rule_id = 1;
+  PreviewAction action = 2;
+}
+message PreviewImpactWitness {
+  string source = 1;
+  string destination = 2;
+  optional uint32 protocol = 3;
+  optional uint32 destination_port = 4;
+  PreviewImpactOutcome baseline = 5;
+  PreviewImpactOutcome candidate = 6;
+}
+message PreviewPolicyImpact {
+  // complete, indeterminate, or limit-exceeded.
+  string status = 1;
+  // Counts are predicate classes, independent of traffic volume.
+  uint32 classes = 2;
+  uint32 changed = 3;
+  uint32 indeterminate = 4;
+  PreviewImpactWitness first_change = 5;
+  PreviewImpactWitness first_indeterminate = 6;
+}
 message PreviewDifference {
   PreviewAction baseline_default = 1;
   PreviewAction candidate_default = 2;
@@ -71,6 +94,7 @@ message PreviewDifference {
   repeated string baseline_order = 4;
   repeated string candidate_order = 5;
   repeated PreviewRuleChange rules = 6;
+  PreviewPolicyImpact policy_impact = 7;
 }
 message PreviewIntentResponse {
   string tenant_id = 1;

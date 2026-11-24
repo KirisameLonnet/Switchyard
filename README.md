@@ -28,7 +28,7 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 四个正式 gRPC 监听共享专用客户端 CA，通过 `grpc.clientCaPem` 配置。运维人员可用 `mtls:v1:` 加客户端叶证书 DER 的小写 SHA-256 作为授权主体，按租户、资源和操作授予机器客户端所需权限。证书更换时为新摘要发布授权，并撤销旧摘要。浏览器使用独立的 HTTPS 会话入口。[正式 gRPC 联测](verification/serve-grpc-2026-11-25.json)
 
-使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。工作记录显示实际提交版本，节点安装分别呈现。[浏览器验收记录](verification/control-console-2026-11-25.json)
+使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。工作记录显示实际提交版本和节点安装未确认状态。[浏览器验收记录](verification/control-console-2026-11-25.json)
 
 ## 本地意图分析
 
@@ -70,7 +70,7 @@ go run ./cmd/switchyard diff --tenant TENANT \
   --candidate-version NEW_VERSION --candidate-file NEW_PATH
 ```
 
-输出包含规则增删、顺序与字段变化、默认动作及相关地址来源。比较不涵盖分析诊断、未引用的对象组或完整策略语义，也不证明路径安全或安装就绪。
+输出包含规则增删、顺序与字段变化、默认动作及相关地址来源。流量比较覆盖双方规则诱导的 IPv4、IPv6、协议与传输目的端口类别。正式预览可展示受影响示例以及无法判定或超过计算上限的状态。实际路径安全和安装状态需另行验证。[流量比较验收记录](verification/policy-impact-2026-11-25.json)
 
 使用四类本地冻结快照编译纯阻断策略，输出租户的 Linux/OpenWrt nftables 计划及其摘要。入口和能力快照格式见[核心计算器](spec/modules/compiler/design.yaml)。
 

@@ -268,6 +268,7 @@ function Difference({ preview }: { preview: Preview }) {
   const labels: Record<string, string> = { added: '新增', removed: '移除', modified: '修改', changed: '修改' };
   return (
     <div className="policy-difference">
+      <TrafficImpact impact={changes?.policyImpact} />
       {orderChanged && <p>规则顺序已变化。</p>}
       {!!changes?.defaultChanged && <p>默认动作已变化。</p>}
       {!!changes?.rules?.length ? <ul>{changes.rules.map(item => (
@@ -278,6 +279,30 @@ function Difference({ preview }: { preview: Preview }) {
         </li>
       ))}</ul> : <p>没有检测到规则字段变化。</p>}
     </div>
+  );
+}
+
+function TrafficImpact({ impact }: { impact: NonNullable<Preview['difference']>['policyImpact'] }) {
+  const witness = impact?.firstChange;
+  const action = (value?: NonNullable<typeof witness>['baseline']) => value?.action?.kind === 'block'
+    ? '阻断'
+    : [value?.action?.egress, ...(value?.action?.alternatives ?? [])].filter(Boolean).join(' → ');
+  return (
+    <>
+      {impact?.status === 'complete'
+        ? <p>{witness ? '检测到策略流量行为变化。' : '在已建模的报文字段中，流量行为无变化。'}</p>
+        : <Alert showIcon type="warning" message={impact?.status === 'limit-exceeded'
+          ? '流量比较超过计算上限。'
+          : impact?.status === 'indeterminate' ? '部分流量行为无法确定。' : '流量行为尚未核对。'} />}
+      {witness && (
+        <Descriptions size="small" column={1} items={[
+          { key: 'flow', label: '受影响示例', children:
+            <span>{witness.source} → {witness.destination} · 协议 {witness.protocol}{witness.destinationPort !== undefined && ` · 目的端口 ${witness.destinationPort}`}</span> },
+          { key: 'before', label: '原动作', children: action(witness.baseline) },
+          { key: 'after', label: '候选动作', children: action(witness.candidate) },
+        ]} />
+      )}
+    </>
   );
 }
 

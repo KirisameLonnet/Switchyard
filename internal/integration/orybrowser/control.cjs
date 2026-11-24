@@ -54,7 +54,7 @@ async function main() {
       await page.getByRole('button', { name: '读取策略', exact: true }).click();
     }
 
-    async function draft(page, source) {
+    async function draft(page, source, changesTraffic = false) {
       await page.getByRole('button', { name: '添加阻断规则', exact: true }).click();
       const editor = page.getByRole('dialog', { name: '添加阻断规则' });
       await editor.getByLabel('来源 IP/CIDR', { exact: true }).fill(source);
@@ -63,6 +63,9 @@ async function main() {
       const preview = page.getByRole('dialog', { name: '差异预览' });
       await preview.waitFor();
       await preview.getByText(source, { exact: false }).waitFor();
+      await preview.getByText(changesTraffic
+        ? '检测到策略流量行为变化。'
+        : '在已建模的报文字段中，流量行为无变化。', { exact: true }).waitFor();
       return preview;
     }
 
@@ -96,6 +99,16 @@ async function main() {
     await second.getByText('当前版本已变化。请重新读取策略后再预览。').waitFor();
     assert.equal(await second.getByText('意图提交已核对', { exact: true }).count(), 0);
 
+    stage = 'traffic change witness';
+    await read(second, 'tenant-control');
+    await second.getByText('路由至 baseline-egress', { exact: true }).waitFor();
+    const impact = await draft(second, '198.51.100.0/24', true);
+    await impact.getByText('198.51.100.0 → 0.0.0.0 · 协议 0', { exact: true }).waitFor();
+    await impact.getByText('baseline-egress', { exact: true }).waitFor();
+    await impact.getByText('阻断', { exact: true }).waitFor();
+    await impact.getByRole('button', { name: '继续编辑' }).click();
+    await impact.waitFor({ state: 'hidden' });
+
     stage = 'foreign tenant rejection';
     await read(second, 'tenant-b');
     await second.getByText('当前账户没有访问此资源的权限。').waitFor();
@@ -108,7 +121,7 @@ async function main() {
     assert.equal(status, 401);
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(external, []);
-    console.log('Real browser: login, scoped read, preview, CAS commit, work record, mobile containment, stale conflict, tenant denial and logout passed.');
+    console.log('Real browser: login, scoped read, structural and traffic preview, CAS commit, work record, mobile containment, stale conflict, tenant denial and logout passed.');
   } finally {
     await browser.close();
   }

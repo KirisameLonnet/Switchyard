@@ -26,9 +26,8 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// PreviewService compares a supported intent fragment against the current
-// authorized baseline. This is not full semantic analysis, a plan hash,
-// installation readiness, or authorization to submit or install.
+// PreviewService compares supported rules and their packet predicates against
+// the authorized baseline. Path validation and installation use separate inputs.
 type PreviewServiceClient interface {
 	PreviewIntent(ctx context.Context, in *PreviewIntentRequest, opts ...grpc.CallOption) (*PreviewIntentResponse, error)
 }
@@ -55,9 +54,8 @@ func (c *previewServiceClient) PreviewIntent(ctx context.Context, in *PreviewInt
 // All implementations must embed UnimplementedPreviewServiceServer
 // for forward compatibility.
 //
-// PreviewService compares a supported intent fragment against the current
-// authorized baseline. This is not full semantic analysis, a plan hash,
-// installation readiness, or authorization to submit or install.
+// PreviewService compares supported rules and their packet predicates against
+// the authorized baseline. Path validation and installation use separate inputs.
 type PreviewServiceServer interface {
 	PreviewIntent(context.Context, *PreviewIntentRequest) (*PreviewIntentResponse, error)
 	mustEmbedUnimplementedPreviewServiceServer()

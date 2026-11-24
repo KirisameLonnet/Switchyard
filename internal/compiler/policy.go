@@ -23,41 +23,59 @@ func EvaluatePolicy(policy domain.Policy, flow domain.Flow, availability map[str
 	if flow.DestinationPort != nil && (flow.Protocol == nil || !hasPorts(*flow.Protocol)) {
 		return domain.Decision{}, fmt.Errorf("destination port requires TCP, UDP, or SCTP protocol")
 	}
+	rules, err := orderedPolicyRules(policy)
+	if err != nil {
+		return domain.Decision{}, err
+	}
+	action, ruleID, err := matchedPolicyAction(*policy.Default, rules, flow)
+	if err != nil {
+		return domain.Decision{}, err
+	}
+	return selectAction(action, availability, ruleID, ruleID == "")
+}
+
+func orderedPolicyRules(policy domain.Policy) ([]domain.Rule, error) {
 	if policy.Default == nil {
-		return domain.Decision{}, fmt.Errorf("invalid policy: default action is required")
+		return nil, fmt.Errorf("invalid policy: default action is required")
 	}
 	if err := validateAction(*policy.Default); err != nil {
-		return domain.Decision{}, fmt.Errorf("default action: %w", err)
+		return nil, fmt.Errorf("default action: %w", err)
 	}
 	rules := append([]domain.Rule(nil), policy.Rules...)
 	seenIDs := make(map[string]bool, len(rules))
 	seenOrders := make(map[int64]bool, len(rules))
 	for _, rule := range rules {
 		if rule.ID == "" || seenIDs[rule.ID] {
-			return domain.Decision{}, fmt.Errorf("invalid rule ID %q: must be nonempty and unique", rule.ID)
+			return nil, fmt.Errorf("invalid rule ID %q: must be nonempty and unique", rule.ID)
 		}
 		if seenOrders[rule.Order] {
-			return domain.Decision{}, fmt.Errorf("duplicate rule order %d", rule.Order)
+			return nil, fmt.Errorf("duplicate rule order %d", rule.Order)
 		}
 		seenIDs[rule.ID], seenOrders[rule.Order] = true, true
 		if err := validateMatch(rule.Match); err != nil {
-			return domain.Decision{}, fmt.Errorf("rule %q: %w", rule.ID, err)
+			return nil, fmt.Errorf("rule %q: %w", rule.ID, err)
 		}
 		if err := validateAction(rule.Action); err != nil {
-			return domain.Decision{}, fmt.Errorf("rule %q: %w", rule.ID, err)
+			return nil, fmt.Errorf("rule %q: %w", rule.ID, err)
 		}
 	}
 	sort.Slice(rules, func(i, j int) bool { return rules[i].Order < rules[j].Order })
+	return rules, nil
+}
+
+// A nonempty returned ID identifies the selected rule or the rule at which
+// matching became indeterminate. An empty ID identifies the default.
+func matchedPolicyAction(defaultAction domain.Action, rules []domain.Rule, flow domain.Flow) (domain.Action, string, error) {
 	for _, rule := range rules {
 		matched, err := matches(rule.Match, flow)
 		if err != nil {
-			return domain.Decision{}, fmt.Errorf("rule %q: %w", rule.ID, err)
+			return domain.Action{}, rule.ID, fmt.Errorf("rule %q: %w", rule.ID, err)
 		}
 		if matched {
-			return selectAction(rule.Action, availability, rule.ID, false)
+			return rule.Action, rule.ID, nil
 		}
 	}
-	return selectAction(*policy.Default, availability, "", true)
+	return defaultAction, "", nil
 }
 
 // UnknownEgressError identifies the first target whose availability is absent

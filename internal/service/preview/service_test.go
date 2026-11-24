@@ -90,6 +90,13 @@ func TestPreviewScopeContentAndProvenance(t *testing.T) {
 	if len(d.GetRules()) != 1 || d.Rules[0].RuleId != "r" || d.Rules[0].Kind != "changed" || !slicesEqual(d.Rules[0].Fields, []string{"action.kind", "action.egress"}) || d.Rules[0].Before.Action.Kind != "block" || d.Rules[0].After.Action.Egress != "egress" || d.Rules[0].After.SourceProvenance[0].GroupPaths[0].TenantId != "tenant" || d.Rules[0].After.SourceProvenance[0].GroupPaths[0].Steps[0].MemberId != "m" {
 		t.Fatal("structured diff or provenance lost")
 	}
+	impact := d.GetPolicyImpact()
+	witness := impact.GetFirstChange()
+	if impact.GetStatus() != compiler.PolicyImpactComplete || impact.GetChanged() == 0 || witness.GetSource() != "192.0.2.1" ||
+		witness.Protocol == nil || witness.GetProtocol() != 0 || witness.DestinationPort != nil ||
+		witness.GetBaseline().GetAction().GetKind() != "block" || witness.GetCandidate().GetAction().GetEgress() != "egress" {
+		t.Fatalf("preview lost exact policy impact: %+v", impact)
+	}
 	in.Candidate[0] = '!'
 	if got.GetCandidateDigest() != digest([]byte(candidateFixture)) {
 		t.Fatal("response aliases request")

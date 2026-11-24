@@ -36,8 +36,9 @@ type ResolvedRuleChange struct {
 }
 
 // ResolvedRuleDiff compares the supported decoded rules of two intent
-// snapshots. It does not cover unreferenced groups, every original field
-// spelling, complete semantic equivalence, reachability or install safety.
+// snapshots and reports the effect on supported packet predicates.
+// It does not cover unreferenced groups, every original field spelling,
+// reachability or install safety.
 // AnalyzeIntentSnapshot diagnostics are not included or compared: an empty
 // rule diff does not imply that the two diagnostic sets are equal.
 // Snapshot refs are caller-asserted version/digest bindings, not authority.
@@ -48,14 +49,14 @@ type ResolvedRuleDiff struct {
 	DefaultChanged                    bool
 	BaselineOrder, CandidateOrder     []string
 	Rules                             []ResolvedRuleChange
+	Impact                            PolicyImpact
 }
 
 // DiffResolvedIntent validates both exact snapshot byte sequences and tenant
 // scopes using AnalyzeIntentSnapshot. Input content must not be mutated while
 // it is read. Any failure returns a zero result. The caller must independently
 // authenticate and authorize the tenant and snapshot version/digest bindings.
-// Changes are structural observations of resolved data, not SemanticDiff,
-// plan hashes, authorization, path verification or installation decisions.
+// Impact is limited to the resolved policy and concrete packet values.
 // To compare diagnostics, inspect each AnalyzeIntentSnapshot result separately.
 func DiffResolvedIntent(expectedTenant string, baseline, candidate domain.Snapshot) (ResolvedRuleDiff, error) {
 	before, err := AnalyzeIntentSnapshot(expectedTenant, baseline)
@@ -87,7 +88,11 @@ func DiffResolvedIntent(expectedTenant string, baseline, candidate domain.Snapsh
 		}
 	}
 	sort.Strings(ids)
-	result := ResolvedRuleDiff{TenantID: expectedTenant, Baseline: before.Input, Candidate: after.Input, BaselineDefault: *before.Resolved.Policy.Default, CandidateDefault: *after.Resolved.Policy.Default, DefaultChanged: !sameAction(*before.Resolved.Policy.Default, *after.Resolved.Policy.Default), BaselineOrder: beforeOrder, CandidateOrder: afterOrder, Rules: make([]ResolvedRuleChange, 0)}
+	impact, err := ComparePolicyImpact(before.Resolved.Policy, after.Resolved.Policy)
+	if err != nil {
+		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
+	}
+	result := ResolvedRuleDiff{TenantID: expectedTenant, Baseline: before.Input, Candidate: after.Input, BaselineDefault: *before.Resolved.Policy.Default, CandidateDefault: *after.Resolved.Policy.Default, DefaultChanged: !sameAction(*before.Resolved.Policy.Default, *after.Resolved.Policy.Default), BaselineOrder: beforeOrder, CandidateOrder: afterOrder, Rules: make([]ResolvedRuleChange, 0), Impact: impact}
 	for _, id := range ids {
 		old, had := beforeViews[id]
 		next, has := afterViews[id]

@@ -31,8 +31,11 @@ func TestDiffChangesAndProvenance(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Mode != "offline-resolved-rule-diff" || got.Installable || !strings.Contains(got.Notice, "does not compare diagnostics") || got.TenantID != "tenant" || got.Baseline.Version != "v1" || got.Candidate.Version != "v2" || len(got.Baseline.Digest) != 64 || got.Baseline.Digest == got.Candidate.Digest || !got.DefaultChanged || got.CandidateDefault.Egress != "primary" {
+	if got.Mode != "offline-resolved-rule-diff" || got.Installable || !strings.Contains(got.Notice, "concrete packet predicates") || got.TenantID != "tenant" || got.Baseline.Version != "v1" || got.Candidate.Version != "v2" || len(got.Baseline.Digest) != 64 || got.Baseline.Digest == got.Candidate.Digest || !got.DefaultChanged || got.CandidateDefault.Egress != "primary" {
 		t.Fatalf("invalid diff metadata: %#v", got)
+	}
+	if impact := got.PolicyImpact; impact.Status != compiler.PolicyImpactComplete || impact.Classes == 0 || impact.Changed != 0 {
+		t.Fatalf("changed but shadowed default should have no flow impact: %+v", impact)
 	}
 	if !reflect.DeepEqual(got.BaselineOrder, []string{"first", "later"}) || !reflect.DeepEqual(got.CandidateOrder, []string{"later", "first"}) || len(got.Rules) != 1 {
 		t.Fatalf("order or rule changes missing: %#v", got)

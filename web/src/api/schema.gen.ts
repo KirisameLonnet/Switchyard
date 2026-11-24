@@ -158,6 +158,7 @@ export interface components {
             baselineOrder?: string[];
             candidateOrder?: string[];
             rules?: components["schemas"]["switchyard.v1.PreviewRuleChange"][];
+            policyImpact?: components["schemas"]["switchyard.v1.PreviewPolicyImpact"];
         };
         "switchyard.v1.PreviewGroupPath": {
             tenantId?: string;
@@ -166,6 +167,24 @@ export interface components {
         "switchyard.v1.PreviewGroupStep": {
             groupId?: string;
             memberId?: string;
+        };
+        "switchyard.v1.PreviewImpactOutcome": {
+            /**
+             * @description Empty means the default action. If action is absent, matching stopped
+             *      at this rule because its predicate could not be evaluated.
+             */
+            ruleId?: string;
+            action?: components["schemas"]["switchyard.v1.PreviewAction"];
+        };
+        "switchyard.v1.PreviewImpactWitness": {
+            source?: string;
+            destination?: string;
+            /** Format: uint32 */
+            protocol?: number;
+            /** Format: uint32 */
+            destinationPort?: number;
+            baseline?: components["schemas"]["switchyard.v1.PreviewImpactOutcome"];
+            candidate?: components["schemas"]["switchyard.v1.PreviewImpactOutcome"];
         };
         "switchyard.v1.PreviewIntentRequest": {
             /** @description Nonempty UTF-8 ID, limited to 1024 bytes by the server. */
@@ -196,6 +215,21 @@ export interface components {
             negateProtocols?: boolean;
             destinationPorts?: components["schemas"]["switchyard.v1.PreviewPortRange"][];
             negateDestinationPorts?: boolean;
+        };
+        "switchyard.v1.PreviewPolicyImpact": {
+            /** @description complete, indeterminate, or limit-exceeded. */
+            status?: string;
+            /**
+             * Format: uint32
+             * @description Counts are predicate classes, independent of traffic volume.
+             */
+            classes?: number;
+            /** Format: uint32 */
+            changed?: number;
+            /** Format: uint32 */
+            indeterminate?: number;
+            firstChange?: components["schemas"]["switchyard.v1.PreviewImpactWitness"];
+            firstIndeterminate?: components["schemas"]["switchyard.v1.PreviewImpactWitness"];
         };
         "switchyard.v1.PreviewPortRange": {
             /** Format: uint32 */

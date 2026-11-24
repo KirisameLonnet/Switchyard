@@ -43,8 +43,7 @@ func NewPreviewIntentService(reader PreviewCurrentReader) (*PreviewIntentService
 	return &PreviewIntentService{reader: reader}, nil
 }
 
-// Preview compares supported resolved rules only, not full intent semantics,
-// commit permission, path safety, a native plan or installation readiness.
+// Preview compares supported resolved rules and concrete packet behavior.
 // Both reads must be independently authorized; success does not freeze the
 // baseline after the second read. A subsequent commit still requires CAS.
 func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewIntentRequest) (PreviewIntentResult, error) {

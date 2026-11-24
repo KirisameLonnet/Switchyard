@@ -219,6 +219,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("authorized submit returned %d", code)
 	}
 	controlIntent := strings.Replace(intentJSON, "tenant-a", "tenant-control", 1)
+	if mode == "serve-console" {
+		controlIntent = strings.Replace(controlIntent, `"defaultAction":{"kind":"block"}`, `"defaultAction":{"kind":"route","egress":"baseline-egress"}`, 1)
+	}
 	control := []byte(testJSON(t, map[string]any{"tenantId": "tenant-control", "resourceId": "policy", "requestId": "request-control",
 		"idempotencyKey": "key-control", "createIfAbsent": true, "intentJson": base64.StdEncoding.EncodeToString([]byte(controlIntent))}))
 	if code, _ := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:submit", control, true); code != http.StatusOK {

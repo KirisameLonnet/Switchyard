@@ -133,9 +133,25 @@ func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, list
 		t.Fatalf("authorized gRPC work lookup failed: %v", err)
 	}
 	preview := v1.NewPreviewServiceClient(connect(listeners.Preview, &machines.authorized))
-	if out, err := preview.PreviewIntent(ctx, &v1.PreviewIntentRequest{TenantId: tenant, ResourceId: resource, ExpectedRevision: 1, Candidate: []byte(intent)}); err != nil || out.GetBaselineRevision() != 1 || out.GetBaselineDigest() != out.GetCandidateDigest() {
+	if out, err := preview.PreviewIntent(ctx, &v1.PreviewIntentRequest{TenantId: tenant, ResourceId: resource, ExpectedRevision: 1, Candidate: []byte(intent)}); err != nil || out.GetBaselineRevision() != 1 ||
+		out.GetBaselineDigest() != out.GetCandidateDigest() || out.GetDifference().GetPolicyImpact().GetStatus() != "complete" ||
+		out.GetDifference().GetPolicyImpact().GetChanged() != 0 {
 		t.Fatalf("authorized gRPC preview failed: %v", err)
 	}
+	const changedIntent = `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-grpc","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"v6-web","order":1,"match":{"sources":["2001:db8:1::/64"],"destinations":["2001:db8:2::/64"],"protocols":[6],"destinationPorts":[{"first":443,"last":443}]},"action":{"kind":"route","egress":"test-primary","alternatives":["test-secondary"]}}]}`
+	changed, err := preview.PreviewIntent(ctx, &v1.PreviewIntentRequest{TenantId: tenant, ResourceId: resource, ExpectedRevision: 1, Candidate: []byte(changedIntent)})
+	impact := changed.GetDifference().GetPolicyImpact()
+	sample := impact.GetFirstChange()
+	if err != nil || impact.GetStatus() != "complete" || impact.GetChanged() != 1 || impact.GetIndeterminate() != 0 ||
+		sample.GetSource() != "2001:db8:1::" || sample.GetDestination() != "2001:db8:2::" || sample.GetProtocol() != 6 ||
+		sample.GetDestinationPort() != 443 || sample.GetBaseline().GetAction().GetKind() != "block" ||
+		sample.GetCandidate().GetRuleId() != "v6-web" || sample.GetCandidate().GetAction().GetEgress() != "test-primary" {
+		t.Fatalf("gRPC did not return a reproducible IPv6 behavior change: %v", err)
+	}
+	if out, err := current.GetCurrentIntent(ctx, read); err != nil || out.GetRevision() != 1 || !bytes.Equal(out.GetIntentJson(), []byte(intent)) {
+		t.Fatalf("gRPC preview unexpectedly changed the authoritative intent: %v", err)
+	}
+	t.Log("official mTLS preview reported exact IPv6 TCP/443 action change, and the committed baseline remained unchanged")
 	t.Log("the four shipped gRPC listeners honored exact grants and round-tripped real intent, preview and commit work")
 
 	foreign := newServeTestMachineCertificates(t)

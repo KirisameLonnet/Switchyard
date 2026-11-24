@@ -1,5 +1,4 @@
-// Package preview exposes only a bounded structural preview. It does not
-// authorize a commit, compute an installable plan, or establish production trust.
+// Package preview exposes the authorized, bounded policy comparison.
 package preview
 
 import (

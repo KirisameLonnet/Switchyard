@@ -43,6 +43,16 @@ func withinBudget(diff compiler.ResolvedRuleDiff, limit int) bool {
 	if !text(diff.TenantID) || !text(diff.Baseline.Digest) || !text(diff.Candidate.Digest) || !action(diff.BaselineDefault) || !action(diff.CandidateDefault) {
 		return false
 	}
+	for _, witness := range []*compiler.PolicyImpactWitness{diff.Impact.FirstChange, diff.Impact.FirstIndeterminate} {
+		if witness == nil {
+			continue
+		}
+		for _, outcome := range []compiler.PolicyImpactOutcome{witness.Baseline, witness.Candidate} {
+			if !text(outcome.RuleID) || (outcome.Action != nil && !action(*outcome.Action)) {
+				return false
+			}
+		}
+	}
 	for _, order := range [][]string{diff.BaselineOrder, diff.CandidateOrder} {
 		for _, id := range order {
 			if !charge(16) || !text(id) {
@@ -116,7 +126,11 @@ func mapResult(tenant, resource string, result controller.PreviewIntentResult) (
 			pair.seen[id] = true
 		}
 	}
-	dto := &v1.PreviewDifference{BaselineDefault: baseline, CandidateDefault: candidate, DefaultChanged: diff.DefaultChanged, BaselineOrder: append([]string(nil), diff.BaselineOrder...), CandidateOrder: append([]string(nil), diff.CandidateOrder...)}
+	impact, err := mapPolicyImpact(diff.Impact, before, after)
+	if err != nil {
+		return nil, err
+	}
+	dto := &v1.PreviewDifference{BaselineDefault: baseline, CandidateDefault: candidate, DefaultChanged: diff.DefaultChanged, BaselineOrder: append([]string(nil), diff.BaselineOrder...), CandidateOrder: append([]string(nil), diff.CandidateOrder...), PolicyImpact: impact}
 	changedIDs := map[string]bool{}
 	for _, change := range diff.Rules {
 		if change.RuleID == "" || changedIDs[change.RuleID] {
@@ -157,6 +171,94 @@ func mapResult(tenant, resource string, result controller.PreviewIntentResult) (
 		dto.Rules = append(dto.Rules, &v1.PreviewRuleChange{RuleId: change.RuleID, Kind: string(change.Kind), Before: old, After: next, Fields: append([]string(nil), change.Fields...)})
 	}
 	return &v1.PreviewIntentResponse{TenantId: tenant, ResourceId: resource, BaselineRevision: result.BaselineRevision, BaselineDigest: result.BaselineDigest, CandidateDigest: result.CandidateDigest, Difference: dto}, nil
+}
+
+func mapPolicyImpact(impact compiler.PolicyImpact, before, after map[string]bool) (*v1.PreviewPolicyImpact, error) {
+	if impact.Changed > impact.Classes || impact.Indeterminate > impact.Classes-impact.Changed ||
+		(impact.Changed > 0) != (impact.FirstChange != nil) || (impact.Indeterminate > 0) != (impact.FirstIndeterminate != nil) {
+		return nil, errInvalidResult
+	}
+	switch impact.Status {
+	case compiler.PolicyImpactComplete:
+		if impact.Classes == 0 || impact.Indeterminate != 0 {
+			return nil, errInvalidResult
+		}
+	case compiler.PolicyImpactIndeterminate:
+		if impact.Indeterminate == 0 {
+			return nil, errInvalidResult
+		}
+	case compiler.PolicyImpactLimit:
+		if impact.Classes != 0 {
+			return nil, errInvalidResult
+		}
+	default:
+		return nil, errInvalidResult
+	}
+	dto := &v1.PreviewPolicyImpact{Status: impact.Status, Classes: impact.Classes, Changed: impact.Changed, Indeterminate: impact.Indeterminate}
+	if sample := impact.FirstChange; sample != nil {
+		a, b := sample.Baseline.Action, sample.Candidate.Action
+		if a == nil || b == nil || (a.Kind == b.Kind && a.Egress == b.Egress && slices.Equal(a.Alternatives, b.Alternatives)) {
+			return nil, errInvalidResult
+		}
+		witness, err := mapImpactWitness(sample, before, after)
+		if err != nil {
+			return nil, err
+		}
+		dto.FirstChange = witness
+	}
+	if sample := impact.FirstIndeterminate; sample != nil {
+		if sample.Baseline.Action != nil && sample.Candidate.Action != nil {
+			return nil, errInvalidResult
+		}
+		witness, err := mapImpactWitness(sample, before, after)
+		if err != nil {
+			return nil, err
+		}
+		dto.FirstIndeterminate = witness
+	}
+	return dto, nil
+}
+
+func mapImpactWitness(witness *compiler.PolicyImpactWitness, before, after map[string]bool) (*v1.PreviewImpactWitness, error) {
+	flow := witness.Flow
+	if !flow.Source.IsValid() || !flow.Destination.IsValid() || flow.Source.Is4In6() || flow.Destination.Is4In6() ||
+		flow.Source.Zone() != "" || flow.Destination.Zone() != "" || flow.Source.BitLen() != flow.Destination.BitLen() ||
+		flow.Protocol == nil {
+		return nil, errInvalidResult
+	}
+	protocol := uint32(*flow.Protocol)
+	dto := &v1.PreviewImpactWitness{Source: flow.Source.String(), Destination: flow.Destination.String(), Protocol: &protocol}
+	if flow.DestinationPort != nil {
+		if protocol != 6 && protocol != 17 && protocol != 132 {
+			return nil, errInvalidResult
+		}
+		port := uint32(*flow.DestinationPort)
+		dto.DestinationPort = &port
+	}
+	build := func(outcome compiler.PolicyImpactOutcome, rules map[string]bool) (*v1.PreviewImpactOutcome, error) {
+		if (outcome.RuleID != "" && !rules[outcome.RuleID]) || (outcome.RuleID == "" && outcome.Action == nil) {
+			return nil, errInvalidResult
+		}
+		result := &v1.PreviewImpactOutcome{RuleId: outcome.RuleID}
+		if outcome.Action != nil {
+			action, err := mapAction(*outcome.Action)
+			if err != nil {
+				return nil, err
+			}
+			result.Action = action
+		}
+		return result, nil
+	}
+	baseline, err := build(witness.Baseline, before)
+	if err != nil {
+		return nil, err
+	}
+	candidate, err := build(witness.Candidate, after)
+	if err != nil {
+		return nil, err
+	}
+	dto.Baseline, dto.Candidate = baseline, candidate
+	return dto, nil
 }
 
 func validChangeField(f string) bool {

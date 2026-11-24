@@ -252,6 +252,8 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.PreviewRuleChange'
+                policyImpact:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewPolicyImpact'
         switchyard.v1.PreviewGroupPath:
             type: object
             properties:
@@ -268,6 +270,33 @@ components:
                     type: string
                 memberId:
                     type: string
+        switchyard.v1.PreviewImpactOutcome:
+            type: object
+            properties:
+                ruleId:
+                    type: string
+                    description: |-
+                        Empty means the default action. If action is absent, matching stopped
+                         at this rule because its predicate could not be evaluated.
+                action:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewAction'
+        switchyard.v1.PreviewImpactWitness:
+            type: object
+            properties:
+                source:
+                    type: string
+                destination:
+                    type: string
+                protocol:
+                    type: integer
+                    format: uint32
+                destinationPort:
+                    type: integer
+                    format: uint32
+                baseline:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewImpactOutcome'
+                candidate:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewImpactOutcome'
         switchyard.v1.PreviewIntentRequest:
             required:
                 - tenantId
@@ -339,6 +368,26 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.PreviewPortRange'
                 negateDestinationPorts:
                     type: boolean
+        switchyard.v1.PreviewPolicyImpact:
+            type: object
+            properties:
+                status:
+                    type: string
+                    description: complete, indeterminate, or limit-exceeded.
+                classes:
+                    type: integer
+                    description: Counts are predicate classes, independent of traffic volume.
+                    format: uint32
+                changed:
+                    type: integer
+                    format: uint32
+                indeterminate:
+                    type: integer
+                    format: uint32
+                firstChange:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewImpactWitness'
+                firstIndeterminate:
+                    $ref: '#/components/schemas/switchyard.v1.PreviewImpactWitness'
         switchyard.v1.PreviewPortRange:
             type: object
             properties:
@@ -435,9 +484,8 @@ tags:
          itself implement authentication, authorization, persistence or discovery.
     - name: PreviewService
       description: |-
-        PreviewService compares a supported intent fragment against the current
-         authorized baseline. This is not full semantic analysis, a plan hash,
-         installation readiness, or authorization to submit or install.
+        PreviewService compares supported rules and their packet predicates against
+         the authorized baseline. Path validation and installation use separate inputs.
     - name: ReleaseService
       description: ReleaseService submits intent only; it does not install or validate paths.
     - name: WorkService
