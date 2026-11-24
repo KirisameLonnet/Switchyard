@@ -119,9 +119,13 @@ func runServe(args []string) error {
 	defer closeStore()
 	pool, err := pgxpool.New(context.Background(), c.Postgres.DSN)
 	if err != nil {
-		return fmt.Errorf("postgres pool: %w", err)
+		return errors.New("cannot configure control plane identity database")
 	}
 	defer pool.Close()
+	state, err := postgres.NewBootstrapLedger(pool).ReadBootstrap(bootCtx)
+	if err != nil || !state.Sealed || state.IdentityID == "" || admininit.VerifySealedSocket(c.BootstrapSocket) != nil {
+		return errors.New("first administrator initialization or admin socket sealing is incomplete")
+	}
 	key, err := base64.StdEncoding.DecodeString(c.Postgres.Key)
 	if err != nil {
 		return fmt.Errorf("postgres key encoding: %w", err)
@@ -131,17 +135,17 @@ func runServe(args []string) error {
 	if err != nil || limiter.Ready(bootCtx) != nil {
 		return errors.New("postgres login rate limit is unavailable")
 	}
-	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots)
+	sessions, err := postgres.NewLocalSessions(pool, c.Ory.PrincipalBinding)
+	if err != nil || sessions.Ready(bootCtx) != nil {
+		return errors.New("postgres local session admission is unavailable")
+	}
+	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots, sessions)
 	if err != nil {
 		return fmt.Errorf("ory authenticator: %w", err)
 	}
-	browser, err := oryauth.NewBrowser(c.Ory.Whoami, c.BrowserOrigin, roots, limiter)
+	browser, err := oryauth.NewBrowser(c.Ory.Whoami, c.BrowserOrigin, roots, limiter, auth)
 	if err != nil {
 		return fmt.Errorf("ory browser flows: %w", err)
-	}
-	state, err := postgres.NewBootstrapLedger(pool).ReadBootstrap(bootCtx)
-	if err != nil || !state.Sealed || state.IdentityID == "" || admininit.VerifySealedSocket(c.BootstrapSocket) != nil {
-		return errors.New("first administrator initialization or admin socket sealing is incomplete")
 	}
 	authz, err := authorizer.New(store)
 	if err != nil {
@@ -188,6 +192,7 @@ func runServe(args []string) error {
 	httpServer := khttp.NewServer(
 		khttp.Listener(listeners[0]),
 		khttp.Timeout(15*time.Second),
+		khttp.Filter(auth.GuardHTTP),
 		khttp.TLSConfig(&tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS}}),
 	)
 	httpServer.ReadHeaderTimeout = 3 * time.Second

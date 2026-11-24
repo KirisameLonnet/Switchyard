@@ -18,6 +18,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 `serve` 的 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用 [登录节流迁移](internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`，其值为 32 字节随机密钥的 Base64 编码。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。[正式入口隔离联测](verification/serve-browser-2026-11-25.json)
 
+应用 [本地会话迁移](internal/adapters/postgres/migrations/004_local_sessions.sql) 后，既有登录需要重新验证以取得 Switchyard 会话登记。各副本使用相同的 `ory.principalBinding`。运维人员可通过 `switchyard disable-account --config OPERATOR_CONFIG --identity KRATOS_UUID` 禁止账户访问 Switchyard。私有配置包含 `postgresDSN`、`bootstrapSocket` 和 `principalBinding`。[双副本会话验证](verification/local-session-disable-2026-11-25.json)
+
 应用 [授权迁移](internal/adapters/postgres/migrations/003_authorization.sql) 后，受保护的运维命令 `switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE` 可发布租户的精确授权快照。变更包含 `operationId`、`tenantId`、`expectedRevision`、`commitGrants` 和 `readGrants`。初始修订前置值为 `0`。主体、资源和操作逐项授权，空列表可撤销相应权限。发布中断后使用同一操作 ID 和同一内容重试。[授权发布验证](verification/authorization-publication-2026-11-25.json)
 
 ## 本地意图分析

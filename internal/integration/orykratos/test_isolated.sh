@@ -161,6 +161,7 @@ fi
 if [ "$mode" = serve ] || [ "$mode" = serve-restore ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/002_login_rate_limit.sql
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/003_authorization.sql
+  docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/004_local_sessions.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-restore ]; then

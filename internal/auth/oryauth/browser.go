@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"switchyard/internal/service/browserwrite"
+	"switchyard/internal/service/inventory"
 )
 
 const maxPasswordLoginBody = 16 << 10
@@ -29,21 +31,22 @@ type Browser struct {
 	host     string
 	client   *http.Client
 	limiter  LoginAttemptLimiter
+	auth     *Authenticator
 	mutation http.Handler
 }
 
 // NewBrowser brokers local Kratos browser flows over a direct TLS origin. Raw
 // admin, native login, recovery and unreviewed self-service paths stay closed.
-func NewBrowser(upstream, origin string, roots *x509.CertPool, limiter LoginAttemptLimiter) (*Browser, error) {
+func NewBrowser(upstream, origin string, roots *x509.CertPool, limiter LoginAttemptLimiter, auth *Authenticator) (*Browser, error) {
 	target, err := loopbackEndpoint(upstream)
-	if err != nil || roots == nil || limiter == nil {
+	if err != nil || roots == nil || limiter == nil || auth == nil || auth.sessions == nil {
 		return nil, ErrUnavailable
 	}
 	public, err := url.Parse(origin)
 	if err != nil {
 		return nil, ErrUnavailable
 	}
-	browser := &Browser{target: target, host: public.Host, limiter: limiter,
+	browser := &Browser{target: target, host: public.Host, limiter: limiter, auth: auth,
 		client: &http.Client{
 			Timeout: 6 * time.Second,
 			Transport: &http.Transport{
@@ -82,7 +85,7 @@ func (b *Browser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if b.admit(w, r, "") {
-			b.proxy(w, r, http.MethodGet, r.URL.Path, r.URL.RawQuery, nil)
+			b.proxy(w, r, http.MethodGet, r.URL.Path, r.URL.RawQuery, nil, nil)
 		}
 	default:
 		http.NotFound(w, r)
@@ -130,9 +133,15 @@ func (b *Browser) serveMutation(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid login request", http.StatusBadRequest)
 		return
 	}
-	if b.admit(w, r, account) {
-		b.proxy(w, r, http.MethodPost, r.URL.Path, r.URL.RawQuery, body)
+	if !b.admit(w, r, account) {
+		return
 	}
+	version, err := b.auth.sessions.LoginVersion(r.Context(), account)
+	if err != nil {
+		http.Error(w, "Login unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	b.proxy(w, r, http.MethodPost, r.URL.Path, r.URL.RawQuery, body, &pendingLogin{account: account, version: version})
 }
 
 func loginAccount(body []byte) (string, bool) {
@@ -142,15 +151,19 @@ func loginAccount(body []byte) (string, bool) {
 		return "", false
 	}
 	account := fields["identifier"]
+	return account, validAccount(account)
+}
+
+func validAccount(account string) bool {
 	if len(account) < 3 || len(account) > 64 {
-		return "", false
+		return false
 	}
 	for _, ch := range account {
 		if (ch < 'a' || ch > 'z') && (ch < '0' || ch > '9') && !strings.ContainsRune("._-", ch) {
-			return "", false
+			return false
 		}
 	}
-	return account, true
+	return true
 }
 
 func (b *Browser) admit(w http.ResponseWriter, r *http.Request, account string) bool {
@@ -189,7 +202,12 @@ func (b *Browser) request(r *http.Request, method, path, query string, body []by
 	return b.client.Do(out)
 }
 
-func (b *Browser) proxy(w http.ResponseWriter, r *http.Request, method, path, query string, body []byte) {
+type pendingLogin struct {
+	account string
+	version int64
+}
+
+func (b *Browser) proxy(w http.ResponseWriter, r *http.Request, method, path, query string, body []byte, login *pendingLogin) {
 	response, err := b.request(r, method, path, query, body)
 	if err != nil {
 		http.Error(w, "Identity service unavailable", http.StatusServiceUnavailable)
@@ -213,6 +231,18 @@ func (b *Browser) proxy(w http.ResponseWriter, r *http.Request, method, path, qu
 			http.Error(w, "Invalid identity service response", http.StatusBadGateway)
 			return
 		}
+	}
+	if login != nil && status == http.StatusOK {
+		if err := b.activateLogin(r.Context(), response, data, *login); err != nil {
+			if errors.Is(err, ErrInactive) {
+				http.Error(w, "Login rejected", http.StatusBadRequest)
+				return
+			}
+			http.Error(w, "Login unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
+	if status != http.StatusNoContent {
 		w.Header().Set("Content-Type", "application/json")
 	}
 	for _, cookie := range response.Header.Values("Set-Cookie") {
@@ -220,6 +250,41 @@ func (b *Browser) proxy(w http.ResponseWriter, r *http.Request, method, path, qu
 	}
 	w.WriteHeader(status)
 	_, _ = w.Write(data)
+}
+
+func (b *Browser) activateLogin(ctx context.Context, response *http.Response, data []byte, login pendingLogin) error {
+	if login.version == 0 {
+		return ErrInactive
+	}
+	var result struct {
+		Session struct {
+			ID       string `json:"id"`
+			Identity struct {
+				ID string `json:"id"`
+			} `json:"identity"`
+		} `json:"session"`
+	}
+	if json.Unmarshal(data, &result) != nil || !canonicalUUID(result.Session.ID) {
+		return ErrUnavailable
+	}
+	value := ""
+	for _, cookie := range response.Cookies() {
+		if cookie.Name != b.auth.cookieName {
+			continue
+		}
+		if value != "" || cookie.Path != "/" || cookie.Quoted || len(cookie.Value) == 0 || len(cookie.Value) > 4096 {
+			return ErrUnavailable
+		}
+		value = cookie.Value
+	}
+	if value == "" {
+		return ErrUnavailable
+	}
+	session, err := b.auth.lookupSession(ctx, value)
+	if err != nil || session.ID != result.Session.ID || session.IdentityID != result.Session.Identity.ID || session.Account != login.account {
+		return ErrUnavailable
+	}
+	return b.auth.sessions.Register(ctx, session, login.version)
 }
 
 func validBrowserCookies(response *http.Response) bool {
@@ -248,6 +313,15 @@ func browserResponseBody(response *http.Response) ([]byte, error) {
 }
 
 func (b *Browser) logout(w http.ResponseWriter, r *http.Request) {
+	session, err := b.auth.requestSession(r)
+	if errors.Is(err, inventory.ErrUnauthenticated) {
+		http.Error(w, "Authentication required", http.StatusUnauthorized)
+		return
+	}
+	if err != nil || b.auth.sessions.Revoke(r.Context(), session) != nil {
+		http.Error(w, "Logout unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	// The Kratos logout token travels only on this private connection.
 	response, err := b.request(r, http.MethodGet, "/self-service/logout/browser", "", nil)
 	if err != nil {
@@ -268,5 +342,5 @@ func (b *Browser) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := url.Values{"token": {flow.Token}}
-	b.proxy(w, r, http.MethodGet, "/self-service/logout", query.Encode(), nil)
+	b.proxy(w, r, http.MethodGet, "/self-service/logout", query.Encode(), nil, nil)
 }

@@ -1,5 +1,4 @@
-// Package oryauth implements an isolated, read-only Ory Kratos session check.
-// It does not authorize tenant access, integrate recovery, or enable production.
+// Package oryauth integrates Ory Kratos browser flows and session checks.
 package oryauth
 
 import (
@@ -34,23 +33,30 @@ const (
 
 var ErrUnavailable = errors.New("Ory session authentication unavailable")
 
-// Authenticator does not cache sessions and grants no tenant permissions.
-// A successful whoami reflects one response at one time, not atomicity with
-// OPA, session revocation, account changes, etcd, or backup recovery.
+// Authenticator checks Kratos and holds local session admission for the
+// lifetime of a guarded request. Tenant permissions are checked separately.
 type Authenticator struct {
 	client                *ory.APIClient
 	cookieName, namespace string
 	slots                 chan struct{}
+	sessions              SessionLedger
 }
 
 var _ inventory.Authenticator = (*Authenticator)(nil)
 
 // NewProduction returns the production session authenticator for the
-// trusted deployment identity: an HTTPS literal loopback endpoint with
-// caller-pinned certificates. Account change coordination and the
-// independent restore-safe epoch are supplied by the service assembly.
-func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool) (*Authenticator, error) {
-	return newLoopback(endpoint, cookieName, namespace, roots)
+// trusted deployment identity, using an HTTPS literal loopback endpoint
+// with caller-pinned certificates and a shared local admission ledger.
+func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool, sessions SessionLedger) (*Authenticator, error) {
+	if sessions == nil {
+		return nil, ErrUnavailable
+	}
+	auth, err := newLoopback(endpoint, cookieName, namespace, roots)
+	if err != nil {
+		return nil, err
+	}
+	auth.sessions = sessions
+	return auth, nil
 }
 
 // newLoopback is the production constructor of this adapter. It accepts
@@ -112,39 +118,80 @@ func (a *Authenticator) Authenticate(ctx context.Context) (inventory.Principal, 
 	if !ok || httpTransport == nil || httpTransport.Request() == nil || httpTransport.Request().TLS == nil {
 		return inventory.Principal{}, inventory.ErrUnauthenticated
 	}
-	value, ok := extractCookie(httpTransport.Request().Header.Values("Cookie"), a.cookieName)
-	if !ok {
-		return inventory.Principal{}, inventory.ErrUnauthenticated
+	session, err := a.requestSession(httpTransport.Request().WithContext(ctx))
+	if err != nil {
+		return inventory.Principal{}, err
 	}
+	if a.sessions != nil {
+		guard, _ := ctx.Value(sessionRequestKey{}).(*sessionRequest)
+		if guard == nil || guard.auth != a || guard.release != nil {
+			return inventory.Principal{}, ErrUnavailable
+		}
+		release, err := a.sessions.Hold(ctx, session)
+		if err != nil {
+			if errors.Is(err, ErrInactive) {
+				return inventory.Principal{}, inventory.ErrUnauthenticated
+			}
+			return inventory.Principal{}, err
+		}
+		if release == nil {
+			return inventory.Principal{}, ErrUnavailable
+		}
+		guard.release = release
+	}
+	id, err := LocalPrincipalID(a.namespace, session.IdentityID)
+	if err != nil {
+		return inventory.Principal{}, err
+	}
+	return inventory.Principal{ID: id}, nil
+}
+
+func (a *Authenticator) requestSession(r *http.Request) (SessionRef, error) {
+	value, ok := extractCookie(r.Header.Values("Cookie"), a.cookieName)
+	if !ok {
+		return SessionRef{}, inventory.ErrUnauthenticated
+	}
+	return a.lookupSession(r.Context(), value)
+}
+
+func (a *Authenticator) lookupSession(ctx context.Context, value string) (SessionRef, error) {
 	select {
 	case a.slots <- struct{}{}:
 	default:
-		return inventory.Principal{}, ErrUnavailable
+		return SessionRef{}, ErrUnavailable
 	}
 	defer func() { <-a.slots }()
 	bounded, cancel := context.WithTimeout(noValuesContext{ctx}, timeout)
 	defer cancel()
 	session, response, err := a.client.FrontendAPI.ToSession(bounded).Cookie(a.cookieName + "=" + value).Execute()
 	if bounded.Err() != nil {
-		return inventory.Principal{}, bounded.Err()
+		return SessionRef{}, bounded.Err()
 	}
 	// A remote 401 may mask a backend problem; it is never proof of durable
 	// revocation. All remote errors are classified as unavailable here.
-	if err != nil || response == nil || response.StatusCode != http.StatusOK || session == nil || session.Active == nil || !*session.Active || session.ExpiresAt == nil || !time.Now().Before(*session.ExpiresAt) || session.Identity == nil || session.Identity.State == nil || *session.Identity.State != "active" || session.AuthenticatorAssuranceLevel == nil {
-		return inventory.Principal{}, ErrUnavailable
+	if err != nil || response == nil || response.StatusCode != http.StatusOK {
+		return SessionRef{}, ErrUnavailable
+	}
+	return checkedSession(session, a.sessions != nil)
+}
+
+func checkedSession(session *ory.Session, requireAccount bool) (SessionRef, error) {
+	if session == nil || session.Active == nil || !*session.Active || session.ExpiresAt == nil || !time.Now().Before(*session.ExpiresAt) || session.Identity == nil || session.Identity.State == nil || *session.Identity.State != "active" || session.AuthenticatorAssuranceLevel == nil {
+		return SessionRef{}, ErrUnavailable
 	}
 	level := string(*session.AuthenticatorAssuranceLevel)
 	if level != "aal1" && level != "aal2" && level != "aal3" {
-		return inventory.Principal{}, ErrUnavailable
+		return SessionRef{}, ErrUnavailable
 	}
-	if !canonicalUUID(session.Id) {
-		return inventory.Principal{}, ErrUnavailable
+	if !canonicalUUID(session.Id) || !canonicalUUID(session.Identity.Id) {
+		return SessionRef{}, ErrUnavailable
 	}
-	id, err := LocalPrincipalID(a.namespace, session.Identity.Id)
-	if err != nil {
-		return inventory.Principal{}, err
+	traits, _ := session.Identity.Traits.(map[string]any)
+	account, _ := traits["username"].(string)
+	if requireAccount && !validAccount(account) {
+		return SessionRef{}, ErrUnavailable
 	}
-	return inventory.Principal{ID: id}, nil
+	return SessionRef{ID: session.Id, IdentityID: session.Identity.Id, Account: account, ExpiresAt: *session.ExpiresAt}, nil
 }
 
 // Prevent caller-supplied context values from changing the SDK's server URL.

@@ -1,0 +1,63 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-710",
+  "workspace": "finicky-vampirebat, base bc1b2eb, browser admission and account disable changes in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "isolation": "Pinned disposable containers sharing a private loopback-only network namespace with two real serve processes and independent mTLS etcd endpoints"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/auth/oryauth ./internal/adapters/postgres ./cmd/switchyard",
+      "exit": 0,
+      "output_excerpt": [
+        "ok  switchyard/internal/auth/oryauth",
+        "ok  switchyard/internal/adapters/postgres",
+        "ok  switchyard/cmd/switchyard"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve",
+      "exit": 0,
+      "transcript_sha256": "d823c753ced12992961f2580e719801a02ca87252d298e11d8a63c99fd64f1e0",
+      "output_excerpt": [
+        "real Ory login on one origin succeeded across both serve replicas",
+        "account disable waited for a protected read already admitted on another replica",
+        "the real disable command invalidated existing sessions on both replicas and blocked a password already verified by Kratos from activating",
+        "the replicas shared the account quota, including successful password verification",
+        "--- PASS: TestIsolatedServeBrowser (10.36s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-restore",
+      "exit": 0,
+      "transcript_sha256": "1c83550c54c5c351996224850f6203d918a1552d2fc088b88ff43e219a91a94a",
+      "output_excerpt": [
+        "etcdutl restored older intent bytes into a new cluster; old credentials and the retired controller epoch stayed blocked",
+        "--- PASS: TestIsolatedServeBrowser (12.24s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "output_excerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "真实账户登录、共享登记和控制面访问在两个副本成功。测试暂停 etcd 并观察受保护请求正在持有 PostgreSQL 行锁，禁用等待该请求完成。",
+    "在实际 Kratos 验证和签发后、PostgreSQL 登记前，用数据库等待点协调禁用和登录。禁用提交后，该登录和全新登录均不能收到会话 cookie，已有 cookie 在两个副本均返回 401。",
+    "禁用重复调用不重复递增版本，未知身份不会获得成功回执。完成正常登出后，旧会话无法再次访问。"
+  ],
+  "limitations": [
+    "禁用作用于 Switchyard 账户和控制面会话准入。Kratos 本身可能仍接受旧 cookie，Switchyard 会拒绝它。",
+    "身份凭据库或准入库回退、密码变更和重置、gRPC 认证以及完整的身份恢复验收仍待实现。"
+  ]
+}

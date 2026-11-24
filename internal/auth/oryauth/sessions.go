@@ -1,0 +1,51 @@
+package oryauth
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+)
+
+// ErrInactive is a definitive mismatch, revocation or expired admission.
+var ErrInactive = errors.New("local session admission is inactive")
+
+// SessionRef identifies a session verified by the pinned Kratos deployment.
+// It carries no raw browser cookie or session token.
+type SessionRef struct {
+	ID         string
+	IdentityID string
+	Account    string
+	ExpiresAt  time.Time
+}
+
+// SessionLedger binds admission to the credential generation observed before
+// the password request. The account and admission must be checked together.
+type SessionLedger interface {
+	LoginVersion(context.Context, string) (int64, error)
+	Register(context.Context, SessionRef, int64) error
+	Hold(context.Context, SessionRef) (release func(), err error)
+	Revoke(context.Context, SessionRef) error
+}
+
+type sessionRequestKey struct{}
+
+type sessionRequest struct {
+	auth    *Authenticator
+	release func()
+}
+
+// GuardHTTP keeps any acquired session lease until the service handler
+// finishes. Authentication still runs inside each route before the service
+// checks authorization and uses the protected store.
+func (a *Authenticator) GuardHTTP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		guard := &sessionRequest{auth: a}
+		defer func() {
+			if guard.release != nil {
+				guard.release()
+			}
+		}()
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionRequestKey{}, guard)))
+	})
+}

@@ -91,6 +91,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "init-admin" {
 		return runInitAdmin(args[1:], os.Stdin, out)
 	}
+	if len(args) != 0 && args[0] == "disable-account" {
+		return runDisableAccount(args[1:])
+	}
 	if len(args) != 0 && args[0] == "maintenance" {
 		return runMaintenance(args[1:])
 	}
@@ -101,7 +104,7 @@ func run(args []string, out io.Writer) error {
 		return runProvisionAuthority(args[1:])
 	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|init-admin|provision-authority|maintenance|authorize|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|init-admin|disable-account|provision-authority|maintenance|authorize|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

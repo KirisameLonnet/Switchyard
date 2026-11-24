@@ -81,7 +81,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("product bootstrap failed: %v", err)
 	}
 	const principalNamespace = "isolated-installation"
-	actor, err := oryauth.LocalPrincipalID(principalNamespace, strings.TrimSpace(string(out)))
+	identityID := strings.TrimSpace(string(out))
+	actor, err := oryauth.LocalPrincipalID(principalNamespace, identityID)
 	if err != nil {
 		t.Fatal("cannot map bootstrapped identity")
 	}
@@ -255,20 +256,173 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	t.Log("serve committed and read the exact bytes; denied a foreign tenant and required login after logout")
 
+	remaining := 7
+	if earlierSnapshot == "" {
+		serveTestAccountDisable(t, ctx, dir, config, pem, identityID, password, readPath, intentProcess)
+		remaining -= 3 // Existing session, overlapping login and disabled login.
+	}
 	action, csrf = serveTestLoginFlow(t, ctx, client)
 	wrong := []byte(testJSON(t, map[string]string{"method": "password", "identifier": "local-admin", "password": "invalid-isolated-test-password", "csrf_token": csrf}))
-	for i := 0; i < 8; i++ {
+	for i := 0; i <= remaining; i++ {
 		target := [](*http.Client){client, peer}[i%2]
 		status, _ := serveTestRequest(t, ctx, target, http.MethodPost, action, wrong, true)
-		if i < 7 && status != http.StatusBadRequest {
+		if i < remaining && status != http.StatusBadRequest {
 			t.Fatalf("wrong login attempt %d returned %d", i+1, status)
 		}
-		if i == 7 && status != http.StatusTooManyRequests {
+		if i == remaining && status != http.StatusTooManyRequests {
 			t.Fatalf("shared account quota did not apply to replica two: %d", status)
 		}
 	}
-	t.Log("the replicas shared the account quota, including the successful login")
+	t.Log("the replicas shared the account quota, including successful password verification")
 	serveTestSharedSourceAndGlobalQuota(t, ctx, rateKey[:])
+}
+
+func serveTestAccountDisable(t *testing.T, ctx context.Context, dir string, config serveConfig, pem []byte, identity string, password []byte, readPath string, intent *os.Process) {
+	t.Helper()
+	newBrowser := func(address string) (*http.Client, *cookiejar.Jar) {
+		t.Helper()
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return serveTestClient(t, address, pem, jar), jar
+	}
+	loginBody := func(token string) []byte {
+		return []byte(testJSON(t, map[string]string{"method": "password", "identifier": "local-admin", "password": string(password), "csrf_token": token}))
+	}
+	live, liveJar := newBrowser("127.0.0.1:8443")
+	peer := serveTestClient(t, "127.0.0.1:8444", pem, liveJar)
+	path, token := serveTestLoginFlow(t, ctx, live)
+	body := loginBody(token)
+	defer clear(body)
+	if code, _ := serveTestRequest(t, ctx, live, http.MethodPost, path, body, true); code != http.StatusOK {
+		t.Fatalf("login before disable returned %d", code)
+	}
+	if code, _ := serveTestRequest(t, ctx, peer, http.MethodGet, readPath, nil, false); code != http.StatusOK {
+		t.Fatalf("account lost valid access before disable: %d", code)
+	}
+
+	pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	_, err = pool.Exec(ctx, `
+		CREATE FUNCTION switchyard_identity.test_pause_session_admission() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.username IS NOT NULL THEN
+				PERFORM pg_advisory_xact_lock(38777);
+			END IF;
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER test_pause_session_admission BEFORE INSERT
+		ON switchyard_identity.local_accounts FOR EACH ROW EXECUTE FUNCTION switchyard_identity.test_pause_session_admission();`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Rollback(t.Context())
+	if _, err := lock.Exec(ctx, "SELECT pg_advisory_xact_lock(38777)"); err != nil {
+		t.Fatal(err)
+	}
+	pending, pendingJar := newBrowser("127.0.0.1:8444")
+	path, token = serveTestLoginFlow(t, ctx, pending)
+	pendingBody := loginBody(token)
+	defer clear(pendingBody)
+	type outcome struct {
+		code int
+		err  error
+	}
+	result := make(chan outcome, 1)
+	go func() {
+		code, _, err := serveTestExchange(ctx, pending, http.MethodPost, path, pendingBody, true)
+		result <- outcome{code, err}
+	}()
+	waitServeTest(t, ctx, nil, func() bool {
+		var n int
+		err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock' AND wait_event = 'advisory' AND query LIKE 'INSERT INTO switchyard_identity.local_accounts%'`).Scan(&n)
+		return err == nil && n == 1
+	})
+	operator := filepath.Join(dir, "account-operator.json")
+	writeServeTestJSON(t, operator, accountOperatorConfig{
+		PostgresDSN: isolatedBootstrapDSN, BootstrapSocket: isolatedBootstrapSocket, PrincipalBinding: config.Ory.PrincipalBinding,
+	})
+	disable := func(id string) error {
+		return exec.CommandContext(ctx, "/tmp/switchyard", "disable-account", "--config", operator, "--identity", id).Run()
+	}
+	if err := intent.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	defer intent.Signal(syscall.SIGCONT)
+	admitted := make(chan outcome, 1)
+	go func() {
+		code, _, err := serveTestExchange(ctx, peer, http.MethodGet, readPath, nil, false)
+		admitted <- outcome{code, err}
+	}()
+	waitServeTest(t, ctx, nil, func() bool {
+		var n int
+		err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND state = 'idle in transaction' AND query LIKE 'SELECT account.credential_version FROM switchyard_identity.local_accounts%'`).Scan(&n)
+		return err == nil && n == 1
+	})
+	disabled := make(chan error, 1)
+	go func() { disabled <- disable(identity) }()
+	waitServeTest(t, ctx, nil, func() bool {
+		var n int
+		err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock' AND wait_event <> 'advisory' AND query LIKE 'INSERT INTO switchyard_identity.local_accounts AS account%'`).Scan(&n)
+		return err == nil && n == 1
+	})
+	if err := intent.Signal(syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-admitted; got.err != nil || got.code != http.StatusOK {
+		t.Fatalf("request admitted before disable failed after store resumed: %d, %v", got.code, got.err)
+	}
+	if err := <-disabled; err != nil {
+		t.Fatalf("actual disable command failed: %v", err)
+	}
+	if err := lock.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-result; got.err != nil || got.code != http.StatusBadRequest {
+		t.Fatalf("password verified before disabling activated afterwards: %d, %v", got.code, got.err)
+	}
+	if err := disable(identity); err != nil {
+		t.Fatalf("retry of disable command failed: %v", err)
+	}
+	if err := disable("29958c75-9325-4c73-ae07-f809a10db306"); err == nil {
+		t.Fatal("disable reported success for unknown identity")
+	}
+	for _, browser := range []*http.Client{live, peer} {
+		if code, _ := serveTestRequest(t, ctx, browser, http.MethodGet, readPath, nil, false); code != http.StatusUnauthorized {
+			t.Fatalf("previously active cookie passed after disable: %d", code)
+		}
+	}
+	browserURL, _ := url.Parse(serveTestOrigin)
+	for _, cookie := range pendingJar.Cookies(browserURL) {
+		if cookie.Name == config.Ory.CookieName {
+			t.Fatal("disabled account received a session cookie")
+		}
+	}
+	path, token = serveTestLoginFlow(t, ctx, pending)
+	disabledBody := loginBody(token)
+	defer clear(disabledBody)
+	if code, _ := serveTestRequest(t, ctx, pending, http.MethodPost, path, disabledBody, true); code != http.StatusBadRequest {
+		t.Fatalf("fresh login for disabled account returned %d", code)
+	}
+	var version int64
+	var accountDisabled bool
+	if err := pool.QueryRow(ctx, `SELECT credential_version, disabled FROM switchyard_identity.local_accounts WHERE identity_id = $1`, identity).
+		Scan(&version, &accountDisabled); err != nil || version != 2 || !accountDisabled {
+		t.Fatalf("durable disable state mismatch: %d, %t, %v", version, accountDisabled, err)
+	}
+	t.Log("account disable waited for a protected read already admitted on another replica")
+	t.Log("the real disable command invalidated existing sessions on both replicas and blocked a password already verified by Kratos from activating")
 }
 
 func serveTestSharedSourceAndGlobalQuota(t *testing.T, ctx context.Context, key []byte) {
