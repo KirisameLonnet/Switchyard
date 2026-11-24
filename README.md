@@ -28,6 +28,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 清单保存后，使用原配置运行 `switchyard stage-recovered-grant-ledger --config RECOVERY_RESERVATION_CONFIG`，在恢复后的 PostgreSQL 中原子推进授权代次。超时或丢失输出后，使用同一配置重试。该阶段由拥有目标身份库写权限的运维账号执行，意图集群和正式服务保持维护。[PostgreSQL 授权恢复隔离验证](verification/recovery-grant-ledger-2026-11-25.json)
 
+PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --config RECOVERY_RESERVATION_CONFIG`。运维凭据需要更新恢复意图库中的租户授权栅栏，并在独立权威记录核对结果。命令可续跑已经完整推进部分租户的恢复，两个写入门仍保持封存。[意图授权栅栏隔离验证](verification/recovery-intent-grants-2026-11-25.json)
+
 `serve` 的 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用 [登录节流迁移](internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`，其值为 32 字节随机密钥的 Base64 编码。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。[正式入口隔离联测](verification/serve-browser-2026-11-25.json)
 
 应用 [本地会话迁移](internal/adapters/postgres/migrations/004_local_sessions.sql) 后，既有登录需要重新验证以取得 Switchyard 会话登记。各副本使用相同的 `ory.principalBinding`。运维人员可通过 `switchyard disable-account --config OPERATOR_CONFIG --identity KRATOS_UUID` 禁止账户访问 Switchyard。私有配置包含 `postgresDSN`、`bootstrapSocket` 和 `principalBinding`。[双副本会话验证](verification/local-session-disable-2026-11-25.json)

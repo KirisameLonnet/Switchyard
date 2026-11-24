@@ -10255,3 +10255,25 @@ tasks:
       since: 2026-11-24T20:54:50.795Z
       until: 2026-11-25T09:02:13.852Z
       epoch: 2
+  - id: icsm-767
+    title: 推进恢复意图库的租户授权栅栏并独立记录核对
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 真实 PostgreSQL 后继账本一致后，按独立清单对恢复 etcd 逐批 CAS 推进 epoch 和 fence，前置核对包含原生权限数据、索引和全量封存投影。允许准确混合批次续跑，拒绝不成对、未预期和篡改状态。保存核对结果，控制面和节点仍保持维护。
+    source:
+      - icsm-82
+      - icsm-83
+    dependsOn:
+      - icsm-765
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:03:24.307Z
+      until: 2026-11-25T09:07:30.749Z
+      epoch: 2

@@ -31,6 +31,18 @@ type originalGrantRow struct {
 // current rows and verifies it against the same pre-migration evidence.
 func StageRecoveredGrantLedger(ctx context.Context, product, kratos *pgxpool.Pool, original domain.IdentitySnapshot,
 	origin domain.IdentityOrigin, nextEpoch string, bindings []grantadmin.RecoveryBinding, checkAuthority func(context.Context) error) error {
+	return reconcileRecoveredGrantLedger(ctx, product, kratos, original, origin, nextEpoch, bindings, checkAuthority, false)
+}
+
+// VerifyStagedGrantLedger confirms the whole post-stage ledger and original
+// identity pair without granting permission to update either database.
+func VerifyStagedGrantLedger(ctx context.Context, product, kratos *pgxpool.Pool, original domain.IdentitySnapshot,
+	origin domain.IdentityOrigin, nextEpoch string, bindings []grantadmin.RecoveryBinding, checkAuthority func(context.Context) error) error {
+	return reconcileRecoveredGrantLedger(ctx, product, kratos, original, origin, nextEpoch, bindings, checkAuthority, true)
+}
+
+func reconcileRecoveredGrantLedger(ctx context.Context, product, kratos *pgxpool.Pool, original domain.IdentitySnapshot,
+	origin domain.IdentityOrigin, nextEpoch string, bindings []grantadmin.RecoveryBinding, checkAuthority func(context.Context) error, verifyOnly bool) error {
 	if checkAuthority == nil || product == nil || kratos == nil || origin.PrincipalBinding != original.PrincipalBinding ||
 		nextEpoch == "" || len(bindings) > grantadmin.MaxRecoveryTenants {
 		return grantadmin.ErrRecoveryGrants
@@ -53,7 +65,11 @@ func StageRecoveredGrantLedger(ctx context.Context, product, kratos *pgxpool.Poo
 	if native != expectedKratos {
 		return ErrIdentitySnapshot
 	}
-	tx, err := product.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead}
+	if verifyOnly {
+		options.AccessMode = pgx.ReadOnly
+	}
+	tx, err := product.BeginTx(ctx, options)
 	if err != nil {
 		return ErrIdentitySnapshot
 	}
@@ -84,6 +100,9 @@ func StageRecoveredGrantLedger(ctx context.Context, product, kratos *pgxpool.Poo
 	expectedProduct.ClusterID, expectedProduct.Database = origin.Product.ClusterID, origin.Product.Database
 	if snapshot != expectedProduct {
 		return ErrIdentitySnapshot
+	}
+	if verifyOnly && needsStage {
+		return grantadmin.ErrRecoveryGrants
 	}
 	var alive bool
 	if err := barrier.QueryRow(ctx, "SELECT true").Scan(&alive); err != nil || !alive {

@@ -68,8 +68,8 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 	defer restored.Close()
 	target := etcd.RecoveryTarget{Epoch: config.NextEpoch, IntentRoot: config.IntentRoot,
 		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
-	if command == "stage-recovered-grant-ledger" {
-		return stageRecoveredGrantLedger(ctx, maintenance, restored, config, target, out)
+	if command == "stage-recovered-grant-ledger" || command == "stage-recovered-grant-fences" {
+		return stageRecoveredGrants(ctx, maintenance, restored, config, target, command, out)
 	}
 	prepareGrants := command == "prepare-recovered-grants"
 	identity, grants, err := readRecoveryIdentityState(ctx, config.identityCheckpointConfig, prepareGrants)
@@ -90,7 +90,8 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 	return json.NewEncoder(out).Encode(reservation)
 }
 
-func stageRecoveredGrantLedger(ctx context.Context, maintenance *etcd.WriterMaintenance, restored *clientv3.Client, config recoveryReservationConfig, target etcd.RecoveryTarget, out io.Writer) error {
+func stageRecoveredGrants(ctx context.Context, maintenance *etcd.WriterMaintenance, restored *clientv3.Client, config recoveryReservationConfig,
+	target etcd.RecoveryTarget, command string, out io.Writer) error {
 	pending, err := maintenance.OpenPendingGrantRecovery(ctx, config.RecoveryID, target)
 	if err != nil {
 		return err
@@ -99,15 +100,6 @@ func stageRecoveredGrantLedger(ctx context.Context, maintenance *etcd.WriterMain
 	if origin.PrincipalBinding != config.PrincipalBinding || origin.Product.ClusterID != config.ProductClusterID ||
 		origin.Kratos.ClusterID != config.KratosClusterID || origin.Kratos.Schema != config.KratosSchema {
 		return etcd.ErrIdentityCheckpointMismatch
-	}
-	check := func(ctx context.Context) error {
-		if _, err := maintenance.CompareRestoredCheckpoint(ctx, restored, config.IntentRoot, config.RestoredIntentClusterID); err != nil {
-			return err
-		}
-		return pending.Check(ctx)
-	}
-	if err := check(ctx); err != nil {
-		return err
 	}
 	product, err := openRecoveryIdentityPool(ctx, config.ProductDSN)
 	if err != nil {
@@ -119,6 +111,23 @@ func stageRecoveredGrantLedger(ctx context.Context, maintenance *etcd.WriterMain
 		return err
 	}
 	defer kratos.Close()
+	if command == "stage-recovered-grant-fences" {
+		verify := func(ctx context.Context) error {
+			return postgres.VerifyStagedGrantLedger(ctx, product, kratos, pending.Identity.Identity, origin,
+				pending.Grants.NextEpoch, pending.Grants.Tenants, pending.Check)
+		}
+		result, err := pending.StageIntentGrantFences(ctx, restored, verify)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
+	check := func(ctx context.Context) error {
+		return pending.CheckRestoredGrantFences(ctx, restored)
+	}
+	if err := check(ctx); err != nil {
+		return err
+	}
 	if err := postgres.StageRecoveredGrantLedger(ctx, product, kratos, pending.Identity.Identity, origin, pending.Grants.NextEpoch, pending.Grants.Tenants, check); err != nil {
 		return err
 	}

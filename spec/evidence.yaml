@@ -523,3 +523,18 @@ evidence:
       - icsm-83
     limitations:
       - 覆盖维护中的 PostgreSQL 运维阶段，后继和意图栅栏仍关闭
+  - id: icsm-768
+    title: 真实恢复 etcd 授权栅栏推进及重试
+    kind: test
+    result: supports
+    context: verification/recovery-intent-grants-2026-11-25.json
+    coverage: partial
+    configuration: 真实独立 etcd 与逻辑恢复后的 PostgreSQL 17.7、Kratos 26.2.0 和 Linux nftables
+    scenario: 验证先推进 PostgreSQL，拒绝撕裂配对与改动快照，续跑已部分推进的真实 etcd
+    version: 工作区基于 7ff33a4
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+    limitations:
+      - 部分批次由真实事务预置，未进行活动后继签发

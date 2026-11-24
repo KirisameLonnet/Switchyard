@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-767",
+  "workspace": "finicky-vampirebat, base 7ff33a4, implementation and fixtures in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, separate authority and intent clusters and exact sealed restores",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none Docker environment with a dedicated NET_ADMIN holder, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "exit": 0,
+      "transcript_sha256": "3bc17363806ddfd075a747e14d8dca189dc80c2c7af2dee4498931cffc70798b",
+      "output_excerpt": [
+        "the production command refused torn grant records, resumed persisted progress in real etcd, and independently recorded the exact sealed staged contents",
+        "--- PASS: TestIsolatedServeBrowser (13.60s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "c7a6e9b6297f650ec5a06f37f71857605f9b8711b91e8179bd9b52cf5f1ea85c",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "在独立权威保留后继并建立真实授权清单后，先验证 PostgreSQL 尚未推进时意图阶段拒绝。随后原子推进实际身份库。",
+    "在恢复 etcd 中单独改写一个租户的 epoch，正式命令拒绝撕裂状态且没有写核对结果。用真实 etcd 事务预置一个完整的已推进租户，正式命令续跑其余两个。",
+    "所有租户的实际 etcd 栅栏、授权内容与后继匹配。独立权威持有确切结果，重试输出一致。修改完整授权快照的原始字节后拒绝复用结果，恢复原字节后 PostgreSQL 阶段仍可幂等核对。",
+    "两套业务存储已经匹配候选授权代次，正式 serve 仍拒绝启动候选。"
+  ],
+  "limitations": [
+    "实测三个租户和一个首次阻断节点，局部推进状态由真实 etcd 事务预置。尚未实测多批次过程中的进程崩溃、节点后继接管和正式签发。"
+  ]
+}

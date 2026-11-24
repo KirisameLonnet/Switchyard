@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"hash"
 	"slices"
 	"strings"
 
@@ -38,11 +39,12 @@ type WriterCheckpoint struct {
 }
 
 type checkpointScan struct {
-	revision  int64
-	records   int
-	digest    string
-	mirror    string
-	mirrorRev int64
+	revision     int64
+	records      int
+	digest       string
+	actualDigest string
+	mirror       string
+	mirrorRev    int64
 }
 
 // CaptureCheckpoint records a monotonic one-time checkpoint after the old
@@ -178,12 +180,23 @@ func scanCheckpoint(ctx context.Context, client *clientv3.Client, root string, e
 }
 
 func scanCheckpointEntries(ctx context.Context, client *clientv3.Client, root string, expectedCluster uint64, visit func(*mvccpb.KeyValue) error) (checkpointScan, error) {
+	return scanCheckpointProjected(ctx, client, root, expectedCluster, visit, nil)
+}
+
+func scanCheckpointProjected(ctx context.Context, client *clientv3.Client, root string, expectedCluster uint64,
+	visit func(*mvccpb.KeyValue) error, projection func(*mvccpb.KeyValue) ([]byte, error)) (checkpointScan, error) {
 	prefix := root + "/"
 	end := clientv3.GetPrefixRangeEnd(prefix)
 	start := prefix
 	state := sha256.New()
 	hashField(state, []byte(checkpointSchema))
 	hashField(state, []byte(root))
+	var actual hash.Hash
+	if projection != nil {
+		actual = sha256.New()
+		hashField(actual, []byte(checkpointSchema))
+		hashField(actual, []byte(root))
+	}
 	var scan checkpointScan
 	bytesRead := 0
 	for {
@@ -221,8 +234,18 @@ func scanCheckpointEntries(ctx context.Context, client *clientv3.Client, root st
 				scan.mirror = string(kv.Value)
 				scan.mirrorRev = kv.ModRevision
 			}
+			value := kv.Value
+			if projection != nil {
+				var err error
+				value, err = projection(kv)
+				if err != nil {
+					return checkpointScan{}, err
+				}
+				hashField(actual, kv.Key)
+				hashField(actual, kv.Value)
+			}
 			hashField(state, kv.Key)
-			hashField(state, kv.Value)
+			hashField(state, value)
 		}
 		if !page.More {
 			break
@@ -236,5 +259,8 @@ func scanCheckpointEntries(ctx context.Context, client *clientv3.Client, root st
 		return checkpointScan{}, ErrCheckpoint
 	}
 	scan.digest = hex.EncodeToString(state.Sum(nil))
+	if actual != nil {
+		scan.actualDigest = hex.EncodeToString(actual.Sum(nil))
+	}
 	return scan, nil
 }

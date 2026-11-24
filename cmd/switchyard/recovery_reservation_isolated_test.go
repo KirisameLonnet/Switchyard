@@ -20,6 +20,7 @@ import (
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
 	"switchyard/internal/auth/grantadmin"
+	"switchyard/internal/domain"
 )
 
 func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, original *clientv3.Client, old *os.Process, oldSnapshot string, mismatch bool) {
@@ -204,7 +205,17 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	refuse(current, etcd.ErrIdentityCheckpointMismatch.Error())
 	setSessionActive(true)
 	t.Log("the original cluster was stopped; real restored intent, PostgreSQL pair and native node proof produced one successor reservation while both write gates stayed closed")
+	stageFences := func() ([]byte, error) {
+		return exec.CommandContext(ctx, "/tmp/switchyard", "stage-recovered-grant-fences", "--config", cfgFile).CombinedOutput()
+	}
+	if reply, err := stageFences(); err == nil || !strings.Contains(string(reply), grantadmin.ErrRecoveryGrants.Error()) {
+		t.Fatalf("intent grants advanced before the actual PostgreSQL stage: %v (%s)", err, reply)
+	}
 	serveTestStageGrantLedger(t, ctx, cfgFile, current, database)
+	serveTestStageGrantFences(t, ctx, authority, restored, current, stageFences)
+	if reply, err := exec.CommandContext(ctx, "/tmp/switchyard", "stage-recovered-grant-ledger", "--config", cfgFile).CombinedOutput(); err != nil {
+		t.Fatalf("PostgreSQL audit failed to follow completed intent staging: %v (%s)", err, reply)
+	}
 	assertRuntimeClosed()
 }
 
@@ -354,4 +365,85 @@ func serveTestStageGrantLedger(t *testing.T, ctx context.Context, cfgFile string
 		t.Fatal(err)
 	}
 	t.Log("the real PostgreSQL grant stage rolled back a killed writer, recovered a lost result and refused mixed generations while preserving operation history")
+}
+
+func serveTestStageGrantFences(t *testing.T, ctx context.Context, authority, restored *clientv3.Client,
+	config recoveryReservationConfig, run func() ([]byte, error)) {
+	t.Helper()
+	read := func(client *clientv3.Client, key string) []byte {
+		t.Helper()
+		result, err := client.Get(ctx, key)
+		if err != nil || len(result.Kvs) != 1 {
+			t.Fatalf("expected a stored %q record: %v", key, err)
+		}
+		return result.Kvs[0].Value
+	}
+	manifestKey := testRecoveryGrantManifestKey(config)
+	receiptKey := strings.TrimSuffix(manifestKey, "/authorization") + "/authorization-staged"
+	manifest := read(authority, manifestKey)
+	var plan etcd.RecoveryGrants
+	if err := json.Unmarshal(manifest, &plan); err != nil || len(plan.Tenants) != 3 {
+		t.Fatal("expected exact grant manifest")
+	}
+	prefix := func(tenant string) string {
+		return config.IntentRoot + "/tenants/" + base64.RawURLEncoding.EncodeToString([]byte(tenant)) + "/auth/"
+	}
+	first := plan.Tenants[0]
+	key := prefix(first.PreviousFence.TenantID)
+	complete := first.PreviousFence
+	complete.AuthorityEpoch, complete.Generation, complete.Operation = config.NextEpoch, first.NextGeneration, domain.AuthFenceOperation{}
+	// A mismatched pair can never be repaired by silently overwriting it.
+	if _, err := restored.Put(ctx, key+"epoch", config.NextEpoch); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := run(); err == nil || !strings.Contains(string(reply), grantadmin.ErrRecoveryGrants.Error()) {
+		t.Fatalf("torn etcd grant fence was accepted: %v (%s)", err, reply)
+	}
+	unissued, err := authority.Get(ctx, receiptKey)
+	if err != nil || len(unissued.Kvs) != 0 {
+		t.Fatal("invalid stage issued a result")
+	}
+	// Persist a complete first tenant as could be left by an acknowledged
+	// earlier batch, then resume the remaining writes using the real command.
+	partial, err := restored.Txn(ctx).If(clientv3.Compare(clientv3.Value(key+"epoch"), "=", config.NextEpoch),
+		clientv3.Compare(clientv3.Value(key+"fence"), "=", testJSON(t, first.PreviousFence))).
+		Then(clientv3.OpPut(key+"epoch", config.NextEpoch), clientv3.OpPut(key+"fence", testJSON(t, complete))).Commit()
+	if err != nil || !partial.Succeeded {
+		t.Fatal("could not reproduce a valid partial batch in restored etcd")
+	}
+	snapshotKey := key + "snapshots/inventory-read"
+	sourceSnapshots := read(restored, snapshotKey)
+	raw, err := run()
+	var result etcd.RecoveryGrantStageResult
+	if err != nil || json.Unmarshal(raw, &result) != nil || result.NextEpoch != config.NextEpoch ||
+		result.ManifestDigest != serveTestDigest(manifest) || result.ReservationDigest != plan.ReservationDigest ||
+		len(result.IntentDigest) != 64 || result.Tenants != 3 || !bytes.Equal(bytes.TrimSpace(raw), read(authority, receiptKey)) {
+		t.Fatalf("could not stage exact remaining fences: %v (%s)", err, raw)
+	}
+	if retry, err := run(); err != nil || !bytes.Equal(raw, retry) {
+		t.Fatalf("retry did not converge on the independently stored result: %v (%s)", err, retry)
+	}
+	for _, item := range plan.Tenants {
+		tenant := prefix(item.PreviousFence.TenantID)
+		var staged domain.AuthFence
+		if err := json.Unmarshal(read(restored, tenant+"fence"), &staged); err != nil ||
+			string(read(restored, tenant+"epoch")) != config.NextEpoch || staged.AuthorityEpoch != config.NextEpoch ||
+			staged.TenantID != item.PreviousFence.TenantID || staged.Generation != item.NextGeneration ||
+			staged.Snapshot != item.PreviousFence.Snapshot || staged.Operation != (domain.AuthFenceOperation{}) {
+			t.Fatal("result did not advance exactly the expected etcd grants")
+		}
+	}
+	if !bytes.Equal(read(restored, snapshotKey), sourceSnapshots) {
+		t.Fatal("grant stage rewrote the actual OPA data")
+	}
+	if _, err := restored.Put(ctx, snapshotKey, string(sourceSnapshots)+" "); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := run(); err == nil || !strings.Contains(string(reply), etcd.ErrCheckpointMismatch.Error()) {
+		t.Fatalf("modified non-fence bytes were accepted after staging: %v (%s)", err, reply)
+	}
+	if _, err := restored.Put(ctx, snapshotKey, string(sourceSnapshots)); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("the production command refused torn grant records, resumed persisted progress in real etcd, and independently recorded the exact sealed staged contents")
 }
