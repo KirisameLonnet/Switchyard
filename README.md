@@ -90,6 +90,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 封存检查点留存后，节点用相同配置和计划运行 `switchyard node-inspect --config NODE_CONFIG --plan PLAN_JSON`。节点凭据须能读取该代次的独立检查点、旧意图镜像和本节点的许可记录。命令将检查点、已确认本地日志与当前 nftables 规则核对后输出首次阻断的观察结论。中央水位验签和恢复握手仍需后续验收。[节点原生核对记录](verification/linux-node-inspection-2026-11-25.json)
 
+在同一隔离拓扑中，分别失去意图集群和独立恢复集群的多数派时，新许可和操作重放拒绝执行，已安装阻断与其他租户转发持续。多数派恢复后复用原许可操作键核对结果。[双集群与双栈联测](verification/linux-native-quorum-2026-11-25.json)
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。

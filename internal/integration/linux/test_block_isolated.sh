@@ -3,14 +3,14 @@
 set -eu
 if [ "${1:-}" != '--inside' ]; then
   mode=${1:-prepare}
-  case "$mode" in prepare|apply) ;; *) exit 2;; esac
+  case "$mode" in prepare|apply|quorum) ;; *) exit 2;; esac
   root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT HUP INT TERM
   parent_net=$(readlink /proc/self/ns/net)
   cd "$root"
   GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/switchyard" ./cmd/switchyard
-  if [ "$mode" = apply ]; then
+  if [ "$mode" != prepare ]; then
     : "${SWITCHYARD_ETCD_TEST_ARCHIVE:?set SWITCHYARD_ETCD_TEST_ARCHIVE to the official etcd v3.6.17 linux/amd64 tarball}"
     archive_digest=$(sha256sum < "$SWITCHYARD_ETCD_TEST_ARCHIVE" | cut -d ' ' -f 1)
     [ "$archive_digest" = '5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c' ]
@@ -29,12 +29,11 @@ parent_net=$3
 mode=$4
 sender=''
 receiver=''
-test_authority=''
-test_intent=''
+test_etcd_processes=''
 test_apply=''
 test_waiter=''
 cleanup() {
-  for process in "$test_waiter" "$test_apply" "$test_authority" "$test_intent"; do
+  for process in "$test_waiter" "$test_apply" $test_etcd_processes; do
     if [ -n "$process" ]; then kill -KILL "$process" 2>/dev/null || :; wait "$process" 2>/dev/null || :; fi
   done
   if [ -n "$sender" ]; then kill "$sender" 2>/dev/null || :; fi
@@ -196,7 +195,7 @@ if [ "$(nft -j list chain inet switchyard_test tenant_a | sha256sum | cut -d ' '
   echo 'isolated native chain changed before apply' >&2
   exit 1
 fi
-if [ "$mode" = apply ]; then
+if [ "$mode" != prepare ]; then
   root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
   . "$root/block_authority_fixture.sh"
   exercise_block_activation

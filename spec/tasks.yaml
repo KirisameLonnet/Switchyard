@@ -9739,3 +9739,23 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-725
     originKey: issue:icsm-7:icsm-725
+  - id: icsm-727
+    title: 验证 Linux 已确认阻断在意图及恢复 quorum 丢失时保持
+    status: done
+    priority: high
+    intent: verify
+    parent: icsm-721
+    description: 在同一个隔离 Linux 路由环境安装真实双栈阻断。分别暂停意图和独立恢复 etcd 集群各两个成员，验证正式节点入口停止重放和新授权，现有阻断与相邻租户转发持续。恢复多数派后核对原回执和未知申请重试，不改变原生链。范围限首次阻断，完整路径健康切换随协调验收。
+    source:
+      - icsm-85
+      - icsm-89
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T18:44:26.477Z
+      until: 2026-11-25T06:49:19.963Z
+      epoch: 2

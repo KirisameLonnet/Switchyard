@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-727",
+  "workspace": "finicky-vampirebat, base 84f468a, two real quorum fixtures and native packet tests in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "nftables": "1.1.7",
+    "iproute2": "7.3.0",
+    "iputils": "20250605",
+    "etcd": "3.6.17",
+    "isolation": "Two independent three-member mTLS etcd clusters on loopback only, an isolated real Linux router and two separate endpoint namespaces"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/linux/test_block_isolated.sh quorum",
+      "exit": 0,
+      "transcript_sha256": "e86073fbf606fefc9f6df362342482e7c6b9058ea749bb5522f7f01c59523ce9",
+      "output_excerpt": [
+        "without-intent-quorum 192.0.2.2 -> 198.51.100.2 exit=1",
+        "without-intent-quorum 192.0.2.3 -> 198.51.100.2 exit=0",
+        "without-intent-quorum 2001:db8:1::2 -> 2001:db8:2::2 exit=1",
+        "without-intent-quorum 2001:db8:1::3 -> 2001:db8:2::2 exit=0",
+        "intent recovery observed reservation version 0 before retry",
+        "original native rules persisted through intent quorum loss; recovery admitted exactly one fresh reservation and replayed the old receipt",
+        "without-recovery-quorum 192.0.2.2 -> 198.51.100.2 exit=1",
+        "without-recovery-quorum 192.0.2.3 -> 198.51.100.2 exit=0",
+        "without-recovery-quorum 2001:db8:1::2 -> 2001:db8:2::2 exit=1",
+        "without-recovery-quorum 2001:db8:1::3 -> 2001:db8:2::2 exit=0",
+        "recovery recovery observed reservation version 0 before retry",
+        "original native rules persisted through recovery quorum loss; recovery admitted exactly one fresh reservation and replayed the old receipt",
+        "isolated nftables syntax, IPv4/IPv6 scope and unrelated chain verified"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/linux/test_block_isolated.sh apply",
+      "exit": 0,
+      "transcript_sha256": "508cac03b59c91408bb12f665f62a432f1d8d6a1baa05ed11a6bacc3e576e3f3",
+      "output_excerpt": ["isolated nftables syntax, IPv4/IPv6 scope and unrelated chain verified"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "0f79428878acf5cf386e6b387c9754e49d7cafd628196fa68c2bf5daffac7369",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "先安装真实 IPv4/IPv6 入口阻断。分别暂停每套集群的两个真实成员，正式入口拒绝发放此前不存在的新许可和返回既有操作的回执，另一套集群继续提供线性读。暂停期间实际发包，已阻断租户保持阻断而相邻租户继续转发。",
+    "恢复后先核对未知请求，再使用同一操作的原始内容重试两次。两次故障均观测到未提交的初始记录，随后只出现一个版本的许可。既有操作返回完全相同的回执，原生链字节一致。",
+    "第一版验收在第一组恢复后的判定退出。测试随后改为先观察恢复后的未知结果，再断言同一操作最终只落一次。单成员旧模式同时回归通过。"
+  ],
+  "limitations": [
+    "这是首次阻断的数据面联测。完整路由计划、预授权出口健康切换和多代过期安装由后续协调及平台场景验证。"
+  ]
+}

@@ -2,7 +2,17 @@
 # Sourced only after the parent test has checked the disposable namespace.
 
 etcd_endpoint() {
-  case "$1" in recovery) printf 'https://127.0.0.1:12381' ;; intent) printf 'https://127.0.0.1:12391' ;; *) return 1 ;; esac
+  case "$1" in recovery) base_port=12381 ;; intent) base_port=12391 ;; *) return 1 ;; esac
+  printf 'https://127.0.0.1:%s' "$((base_port + 2 * (${2:-1} - 1)))"
+}
+
+etcd_peer() {
+  case "$1" in recovery) base_port=12382 ;; intent) base_port=12392 ;; *) return 1 ;; esac
+  printf 'http://127.0.0.1:%s' "$((base_port + 2 * ($2 - 1)))"
+}
+
+cluster_members() {
+  if [ "$mode" = quorum ]; then printf '%s\n' '1 2 3'; else printf '%s\n' '1'; fi
 }
 
 etcd_control() {
@@ -15,7 +25,6 @@ etcd_control() {
 
 start_block_cluster() {
   which_cluster=$1
-  endpoint=$(etcd_endpoint "$which_cluster")
   openssl req -new -x509 -days 1 -noenc -newkey ed25519 -subj "/CN=$which_cluster isolated CA" \
     -keyout "$work/$which_cluster-ca.key" -out "$work/$which_cluster-ca.pem" >/dev/null 2>&1
   for identity in server root block-reader; do
@@ -30,20 +39,34 @@ start_block_cluster() {
     openssl x509 -req -days 1 -copy_extensions copy -in "$base.csr" -CA "$work/$which_cluster-ca.pem" \
       -CAkey "$work/$which_cluster-ca.key" -CAcreateserial -out "$base.pem" >/dev/null 2>&1
   done
-  case "$which_cluster" in recovery) raft=http://127.0.0.1:12382 ;; intent) raft=http://127.0.0.1:12392 ;; *) return 1 ;; esac
-  GOMAXPROCS=2 "$work/etcd" --name "$which_cluster" --data-dir "$work/$which_cluster-data" \
-    --listen-client-urls "$endpoint" --advertise-client-urls "$endpoint" \
-    --listen-peer-urls "$raft" --initial-advertise-peer-urls "$raft" \
-    --initial-cluster "$which_cluster=$raft" --initial-cluster-token "$which_cluster-initial-block" \
-    --trusted-ca-file "$work/$which_cluster-ca.pem" --client-cert-auth=true \
-    --cert-file "$work/$which_cluster-server.pem" --key-file "$work/$which_cluster-server.key" \
-    --log-level=error > "$work/$which_cluster.log" 2>&1 &
-  case "$which_cluster" in recovery) test_authority=$! ;; intent) test_intent=$! ;; esac
-  for attempt in $(seq 1 15); do
-    if etcd_control "$which_cluster" root endpoint health >/dev/null 2>&1; then return; fi
+  peer_list=''
+  for member in $(cluster_members); do
+    peer_list="${peer_list}${peer_list:+,}$which_cluster-$member=$(etcd_peer "$which_cluster" "$member")"
   done
-  echo "isolated $which_cluster cluster failed to start" >&2
-  tail -15 "$work/$which_cluster.log" >&2
+  victims=''
+  for member in $(cluster_members); do
+    endpoint=$(etcd_endpoint "$which_cluster" "$member")
+    raft=$(etcd_peer "$which_cluster" "$member")
+    GOMAXPROCS=2 "$work/etcd" --name "$which_cluster-$member" --data-dir "$work/$which_cluster-$member-data" \
+      --listen-client-urls "$endpoint" --advertise-client-urls "$endpoint" \
+      --listen-peer-urls "$raft" --initial-advertise-peer-urls "$raft" \
+      --initial-cluster "$peer_list" --initial-cluster-token "$which_cluster-initial-block" \
+      --trusted-ca-file "$work/$which_cluster-ca.pem" --client-cert-auth=true \
+      --cert-file "$work/$which_cluster-server.pem" --key-file "$work/$which_cluster-server.key" \
+      --log-level=error > "$work/$which_cluster-$member.log" 2>&1 &
+    test_etcd_processes="$test_etcd_processes $!"
+    if [ "$member" -le 2 ]; then victims="$victims $!"; fi
+  done
+  case "$which_cluster" in recovery) recovery_victims=$victims ;; intent) intent_victims=$victims ;; esac
+  wait_block_cluster "$which_cluster"
+}
+
+wait_block_cluster() {
+  for attempt in $(seq 1 15); do
+    if etcd_control "$1" root endpoint health --cluster >/dev/null 2>&1; then return; fi
+  done
+  echo "isolated $1 cluster failed health checks" >&2
+  tail -n 15 "$work/$1"-*.log >&2
   return 1
 }
 
@@ -68,9 +91,13 @@ encoded_key() {
 cluster_config() {
   cfg_cluster=$1
   cfg_actor=$2
-  jq -cn --arg endpoint "$(etcd_endpoint "$cfg_cluster")" --arg root '/switchyard-test' \
+  endpoints=''
+  for member in $(cluster_members); do
+    endpoints="${endpoints}${endpoints:+,}$(etcd_endpoint "$cfg_cluster" "$member")"
+  done
+  jq -cn --arg endpoints "$endpoints" --arg root '/switchyard-test' \
     --rawfile ca "$work/$cfg_cluster-ca.pem" --arg cert "$work/$cfg_cluster-$cfg_actor.pem" --arg key "$work/$cfg_cluster-$cfg_actor.key" \
-    '{endpoints:[$endpoint], root:$root, caPem:$ca, clientCertFile:$cert, clientKeyFile:$key}'
+    '{endpoints:($endpoints | split(",")), root:$root, caPem:$ca, clientCertFile:$cert, clientKeyFile:$key}'
 }
 
 check_node_rejection() {
@@ -81,6 +108,53 @@ check_node_rejection() {
     cat "$work/node-rejection" >&2
     return 1
   fi
+}
+
+exercise_native_quorum_failure() {
+  fault_cluster=$1
+  if [ "$fault_cluster" = intent ]; then
+    other_cluster=recovery
+    stopped=$intent_victims
+    replay_error='live node block authorization did not match'
+  else
+    other_cluster=intent
+    stopped=$recovery_victims
+    replay_error='authority is unavailable or this writer is fenced'
+  fi
+  # This is a fresh intent key. Its namespace has no native resources and
+  # the fixture only exercises publication and replay of the reservation.
+  fresh_id="quorum-$fault_cluster"
+  jq --arg id "$fresh_id" '.operationId=$id | .namespaceId=$id' "$work/permit.json" > "$work/quorum-permit.json"
+  fresh_key="$tenant_key/block-operations/$(encoded_key "$fresh_id")"
+  [ "$(etcd_control intent root get "$fresh_key" -w json | jq -r '(.count // 0)')" = 0 ]
+  set -- $stopped
+  [ "$#" -eq 2 ]
+  for pid in "$@"; do kill -STOP "$pid"; done
+  if "$work/switchyard" authorize-block --config "$work/block-authority.json" --permit "$work/quorum-permit.json" > "$work/fault-publication" 2>&1; then
+    echo "new block authorization succeeded without $fault_cluster quorum" >&2
+    return 1
+  fi
+  check_node_rejection "$replay_error"
+  etcd_control "$other_cluster" root get '/isolated-linear-read' >/dev/null
+  probe "without-$fault_cluster-quorum" 192.0.2.2 198.51.100.2 1
+  probe "without-$fault_cluster-quorum" 192.0.2.3 198.51.100.2 0
+  probe "without-$fault_cluster-quorum" 2001:db8:1::2 2001:db8:2::2 1
+  probe "without-$fault_cluster-quorum" 2001:db8:1::3 2001:db8:2::2 0
+  for pid in "$@"; do kill -CONT "$pid"; done
+  wait_block_cluster "$fault_cluster"
+  # A timed-out request may acquire an outcome when quorum returns.
+  observed_version=$(etcd_control intent root get "$fresh_key" -w json | jq -r '(.kvs[0].version // 0)')
+  case "$observed_version" in 0|1) ;; *) echo "unexpected reservation version after $fault_cluster recovery" >&2; return 1 ;; esac
+  echo "$fault_cluster recovery observed reservation version $observed_version before retry"
+  for attempt in 1 2; do
+    "$work/switchyard" authorize-block --config "$work/block-authority.json" --permit "$work/quorum-permit.json"
+  done
+  [ "$(etcd_control intent root get "$fresh_key" -w json | jq -r '.kvs[0].version')" = 1 ]
+  "$work/switchyard" node-apply --config "$work/activate.json" --plan "$work/plan.json" > "$work/quorum-replay.json"
+  cmp "$work/reconciled-1" "$work/quorum-replay.json"
+  nft -j list chain inet switchyard_test tenant_a > "$work/quorum-chain"
+  cmp "$work/committed-chain" "$work/quorum-chain"
+  echo "original native rules persisted through $fault_cluster quorum loss; recovery admitted exactly one fresh reservation and replayed the old receipt"
 }
 
 exercise_block_activation() {
@@ -200,6 +274,10 @@ SH
   jq -e --arg hash "$plan_hash" --arg observed "$observed_digest" '.reconciled and .operationId == "first-block" and .planHash == $hash and .observedDigest == $observed' "$work/reconciled-1" >/dev/null
   nft -j list chain inet switchyard_test tenant_a > "$work/reconciled-chain"
   cmp "$work/committed-chain" "$work/reconciled-chain"
+  if [ "$mode" = quorum ]; then
+    exercise_native_quorum_failure intent
+    exercise_native_quorum_failure recovery
+  fi
 
   inspect_block() {
     "$work/switchyard" node-inspect --config "$1" --plan "$work/plan.json"
