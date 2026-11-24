@@ -672,3 +672,19 @@ evidence:
       - icsm-638
     limitations:
       - 通过独立签发的后继代次替换已退役挂起操作
+  - id: icsm-792
+    title: 正式身份控制面和真实双副本隔离验收
+    kind: test
+    result: supports
+    context: verification/production-identity-acceptance-2026-11-25.json
+    coverage: applicable
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-445
+      - icsm-446
+      - icsm-637
+      - icsm-638
+    limitations:
+      - 覆盖正式本地身份及控制面入口，路由执行和平台另验

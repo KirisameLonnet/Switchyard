@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-701", "icsm-462"],
+  "workspace": "finicky-vampirebat, production authentication assembly including migrations through 007; the tests were run before the acceptance commit",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "isolation": "Disposable network-none fixture with pinned native images, no published ports and real built binaries for bootstrap, authorization and serve"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve",
+      "exit": 0,
+      "transcript_sha256": "a92b1b53cfbbca6feae3f84115298a9262e6df21c4f0f3032d3004092fe380bb",
+      "output_excerpt": [
+        "the real provisioning command issued the first recovery epoch exactly once",
+        "real Ory login on one origin succeeded across both serve replicas",
+        "unreachable Ory and suspended etcd rejected reads and replay; the same cookie read the original version after recovery",
+        "two actual replica submissions raced on revision 1; one committed and one returned 409",
+        "revocation closed reads and replay, survived a killed publisher and authority loss after PostgreSQL apply, and left another tenant available",
+        "serve committed and read the exact bytes; denied a foreign tenant and required login after logout",
+        "the replicas shared the account quota, including successful password verification",
+        "--- PASS: TestIsolatedServeBrowser (10.77s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-grpc",
+      "exit": 0,
+      "transcript_sha256": "7d406670cf2d6301e9b7dbd9b2a5f37ea73d223ba8831ca34e2069c7dac3b1c1",
+      "output_excerpt": [
+        "the four shipped gRPC listeners honored exact grants and round-tripped real intent, preview and commit work",
+        "official mTLS RPCs previewed, atomically published and verified a compiled all-block plan",
+        "missing, expired and wrong-CA certificates were rejected, and grant revocation closed established channels and replay",
+        "--- PASS: TestIsolatedServeBrowser (3.27s)",
+        "PASS"
+      ]
+    }
+  ],
+  "related_actual_evidence": [
+    "verification/admin-bootstrap-2026-11-25.json",
+    "verification/authorization-publication-2026-11-25.json",
+    "verification/local-password-change-2026-11-25.json",
+    "verification/local-durable-reset-2026-11-25.json",
+    "verification/local-retired-credential-recovery-2026-11-25.json",
+    "verification/recovery-quorum-activation-2026-11-25.json"
+  ],
+  "scope": [
+    "真实隔离环境执行一次性初始化、独立权威签发、原生密码登录、真实 OPA 租户授权、现有意图读取和提交。实际停止 Kratos 连接后拒绝，恢复连接后原会话读取相同版本和内容。SIGSTOP/SIGCONT 实际意图 etcd，复验旧请求和同版本读。两副本并发提交同一版本，一个获准，另一个冲突。",
+    "在授权发布 PostgreSQL 阶段实际杀死进程并暂停独立权威，核对事务重放持续关闭以及另一租户仍可用。通过正式入口核对退出、凭据验证并发期间禁用、账户和来源与全局独立的跨副本节流。",
+    "四个实际 gRPC 监听复核客户端证书和租户授权。合法请求读取、预览、发布并核对 Work；缺失、过期和错误 CA 失败，授权撤回后既有连接也拒绝。",
+    "关联记录覆盖 Kratos 和 PostgreSQL 配对恢复、本机重置对账、独立多数派及旧控制面隔离。"
+  ],
+  "limitations": ["本记录覆盖本地身份、控制面装配及隔离闭环。本地路由发布的完整能力、节点与平台验收由各自任务执行。"]
+}
