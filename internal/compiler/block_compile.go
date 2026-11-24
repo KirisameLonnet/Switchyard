@@ -101,17 +101,10 @@ func VerifyLinuxBlockProgram(tenant, node, namespace, authorizedHash string, can
 		return empty, ErrInvalidPlan
 	}
 	identity, err := BindNativePlan(tenant, candidate.Inputs, ir, steps)
-	if err != nil || identity.Hash != authorizedHash || !sameBlockSteps(identity.Steps, candidate.Steps) {
+	if err != nil || identity.Hash != authorizedHash || !sameNativeSteps(identity.Steps, candidate.Steps) {
 		return empty, ErrInvalidPlan
 	}
 	return selected, nil
-}
-
-func sameBlockSteps(expected, supplied []domain.NativePlanStep) bool {
-	return slices.EqualFunc(expected, supplied, func(a, b domain.NativePlanStep) bool {
-		return a.ID == b.ID && a.NodeID == b.NodeID && a.Stage == b.Stage && a.ArtifactDigest == b.ArtifactDigest &&
-			slices.Equal(a.Prerequisites, b.Prerequisites)
-	})
 }
 
 type compileInventory struct {

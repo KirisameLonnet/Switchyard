@@ -181,7 +181,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if tenant != "tenant-b" {
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
-			if mode == "serve-console" || mode == "serve-release" || mode == "serve-routed-release" || nativeServeMode(mode) {
+			if mode == "serve-console" || mode == "serve-release" || mode == "serve-routed-release" || mode == "serve-routed-authority" || nativeServeMode(mode) {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
 			}
 		}
@@ -243,7 +243,20 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	action, csrf := serveTestLoginFlow(t, ctx, client)
 	credentials := []byte(testJSON(t, map[string]string{"method": "password", "identifier": "local-admin", "password": string(password), "csrf_token": csrf}))
 	defer clear(credentials)
-	if code, _ := serveTestRequest(t, ctx, peer, http.MethodPost, action, credentials, true); code != http.StatusOK {
+	code, loginReply := serveTestRequest(t, ctx, peer, http.MethodPost, action, credentials, true)
+	if mode == "serve-routed-authority" {
+		// A fresh login flow retries the setup's explicit unavailable
+		// outcome. Assignment validity assertions still exercise one call.
+		for attempt := 0; attempt < 2 && code == http.StatusServiceUnavailable; attempt++ {
+			t.Logf("routed fixture login setup received 503 (identity guard: %t, login handler: %t)",
+				bytes.Equal(loginReply, []byte("Identity service unavailable\n")), bytes.Equal(loginReply, []byte("Login unavailable\n")))
+			action, csrf := serveTestLoginFlow(t, ctx, peer)
+			body := []byte(testJSON(t, map[string]string{"method": "password", "identifier": "local-admin", "password": string(password), "csrf_token": csrf}))
+			code, loginReply = serveTestRequest(t, ctx, peer, http.MethodPost, action, body, true)
+			clear(body)
+		}
+	}
+	if code != http.StatusOK {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
@@ -266,8 +279,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestAtomicRelease(t, ctx, dir, config, intent, client, peer, firstReplica)
 		return
 	}
-	if mode == "serve-routed-release" {
-		serveTestRoutedRelease(t, ctx, dir, config, intent, client, peer)
+	if mode == "serve-routed-release" || mode == "serve-routed-authority" {
+		serveTestRoutedRelease(t, ctx, dir, config, intent, authority, client, peer, mode == "serve-routed-authority")
 		return
 	}
 	if nativeServeMode(mode) {
@@ -1359,8 +1372,11 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
-	if nativeServeMode(os.Getenv("SWITCHYARD_SERVE_TEST_MODE")) {
+	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
+	if nativeServeMode(mode) || mode == "serve-routed-authority" {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
+	}
+	if nativeServeMode(mode) {
 		issue("runtime", label+"-runtime", 5, x509.ExtKeyUsageClientAuth)
 	}
 	return

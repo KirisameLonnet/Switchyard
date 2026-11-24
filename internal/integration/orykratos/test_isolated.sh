@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 recovery_mode=0
@@ -168,7 +168,7 @@ ory_memory=536870912
 ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
-if [ "$mode" = serve-recovery-quorum ]; then
+if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ]; then
   ory_memory=939524096
   ory_cpus=4
   ory_nano_cpus=4000000000
@@ -203,7 +203,7 @@ if [ "$mode" = serve-console ]; then
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/browser-helper" ./internal/integration/orybrowser
   tar -C "$root/web" --transform='s,^dist,web-dist,' --owner=10000 --group=10000 --numeric-owner -cf - dist | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-routed-release ]; then
+if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"
   write_host_route_compile_inputs "$(printf 'release-test classifier' | sha256sum | cut -d ' ' -f 1)" \
     "$(printf 'release-test forward guard' | sha256sum | cut -d ' ' -f 1)" v1.1.7
@@ -278,7 +278,7 @@ elif [ "$mode" = serve-identity-restore ]; then
   wait "$control_test"
   control_test=''
 elif [ "$serve_mode" = 1 ]; then
-  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s
 elif [ "$mode" = bootstrap ]; then
   docker exec --user 10000 -e SWITCHYARD_BOOTSTRAP_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedAdminBootstrap$' -test.v -test.timeout 75s
 else

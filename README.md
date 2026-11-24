@@ -56,6 +56,8 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断或固定双栈主机路由发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。初次节点安装支持纯阻断制品。[纯阻断发布隔离验收](verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](verification/routed-host-publication-2026-11-25.json)
 
+运维可用 `switchyard authorize-routed --config AUTHORITY_CONFIG --permit PERMIT_FILE` 签发当前路由 Work 的节点授权。授权包含租户、节点和命名空间、目标和期望前置修订、观察代次、PlanHash、制品摘要、原生租约、有效期及独立代次和递增节点 fence。节点以 `switchyard node-routed-plan --config NODE_CONFIG` 通过只读 mTLS 领取本作用域的原生程序与 PlanHash 证明。配置包含 `authority` 及带本地期望的 `request`。冻结观察或目标修订推进会使旧授权失效。领取结果供后续节点协调使用。[路由节点授权隔离验收](verification/routed-node-authorization-2026-11-25.json)
+
 ## 本地意图分析
 
 使用现有意图 JSON 文件运行离线分析，明确指定文件所属租户和快照版本：

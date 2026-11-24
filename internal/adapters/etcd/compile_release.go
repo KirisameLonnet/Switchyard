@@ -45,6 +45,12 @@ type preparedRelease struct {
 func inputsKey(keys commitKeys) string  { return keys.current + "-compilation-inputs" }
 func releaseKey(keys commitKeys) string { return keys.work + "-release" }
 
+func inputFenceKey(inputKey string) string { return inputKey + "-generation" }
+
+func inputFenceValue(generation uint64, value []byte) string {
+	return strconv.FormatUint(generation, 10) + ":" + digestBytes(value)
+}
+
 func inputGenerationKey(key string, generation uint64) string {
 	return key + "/" + strconv.FormatUint(generation, 10)
 }
@@ -90,12 +96,13 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 	}
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: inputs.TenantID, ResourceID: inputs.ResourceID}, 0, "")
 	key := inputsKey(keys)
+	fenceKey := inputFenceKey(key)
 	past := inputGenerationKey(key, inputs.Generation)
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), firstInputGeneration(key)).Commit()
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), firstInputGeneration(key), clientv3.OpGet(fenceKey)).Commit()
 	if err != nil {
 		return controller.ErrOutcomeUnknown
 	}
-	records, err := transactionReads(reply.Responses, 2)
+	records, err := transactionReads(reply.Responses, 3)
 	if err != nil || (records[0] == nil) != (records[1] == nil) {
 		return controller.ErrOutcomeUnknown
 	}
@@ -107,17 +114,31 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 	if err != nil {
 		return err
 	}
+	fence := records[2]
+	if fence != nil && (records[0] == nil || !durableAuthRecord(fence, 128) ||
+		string(fence.Value) != inputFenceValue(current.Generation, records[0].Value)) {
+		return controller.ErrOutcomeUnknown
+	}
+	conditions = append(conditions, recordCondition(fenceKey, fence))
+	publishFence := clientv3.OpPut(fenceKey, inputFenceValue(inputs.Generation, value))
+	var writes []clientv3.Op
 	if current.Generation == inputs.Generation && string(records[0].Value) == string(value) {
-		return nil
+		// Operators can repair a missing fence for registrations from before
+		// it was introduced by retrying the exact immutable inputs.
+		if fence != nil {
+			return nil
+		}
+		writes = []clientv3.Op{publishFence}
+	} else {
+		if current.Generation >= inputs.Generation || inputs.Generation-current.Generation != 1 {
+			return ErrCompilationInputsConflict
+		}
+		if current.Generation != 0 {
+			conditions = append(conditions, clientv3.Compare(clientv3.Version(past), "=", 0))
+		}
+		writes = []clientv3.Op{clientv3.OpPut(key, string(value)), clientv3.OpPut(past, string(value)), publishFence}
 	}
-	if current.Generation >= inputs.Generation || inputs.Generation-current.Generation != 1 {
-		return ErrCompilationInputsConflict
-	}
-	if current.Generation != 0 {
-		conditions = append(conditions, clientv3.Compare(clientv3.Version(past), "=", 0))
-	}
-	reply, err = s.txn(ctx).If(conditions...).
-		Then(clientv3.OpPut(key, string(value)), clientv3.OpPut(past, string(value))).Commit()
+	reply, err = s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	if err != nil {
 		return controller.ErrOutcomeUnknown
 	}

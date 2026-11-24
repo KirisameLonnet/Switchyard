@@ -1,0 +1,303 @@
+package etcd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.etcd.io/etcd/api/v3/mvccpb"
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+var ErrRoutedPermit = errors.New("routed assignment is stale or not authorized for this node scope")
+
+type RoutedAssignment struct {
+	Permit   domain.RoutedPlanPermit        `json:"permit"`
+	Artifact compiler.LinuxHostNodeArtifact `json:"artifact"`
+}
+
+type routedRecord struct {
+	RoutedAssignment
+	ReleaseRevision int64  `json:"releaseModRevision"`
+	InputFence      string `json:"inputFence"`
+}
+
+func routedKeys(root, tenant, node, namespace, operation string) (string, string) {
+	t := root + "/tenants/" + component(tenant)
+	n := t + "/nodes/" + component(node) + "/namespaces/" + component(namespace)
+	return n + "/routed-current", t + "/routed-operations/" + component(operation)
+}
+
+func validRoutedLeaseIDs(leases domain.RoutedPlanLeases) bool {
+	if !sandboxNodeID(leases.Prerouting) || !sandboxNodeID(leases.Forwarding) || leases.Prerouting == leases.Forwarding ||
+		len(leases.Egresses) > 2 {
+		return false
+	}
+	for i, lease := range leases.Egresses {
+		if !sandboxNodeID(lease) || lease == leases.Prerouting || lease == leases.Forwarding || i > 0 && leases.Egresses[i-1] >= lease {
+			return false
+		}
+	}
+	return true
+}
+
+func routedLeasesMatch(expected domain.RoutedPlanLeases, program domain.LinuxRoutedProgram) bool {
+	egresses := make([]string, 0, 2)
+	for _, selection := range program.Routes {
+		if !slices.Contains(egresses, selection.EgressLeaseID) {
+			egresses = append(egresses, selection.EgressLeaseID)
+		}
+	}
+	slices.Sort(egresses)
+	return expected.Prerouting == program.Prerouting.LeaseID && expected.Forwarding == program.Forwarding.LeaseID &&
+		slices.Equal(expected.Egresses, egresses)
+}
+
+func routedPermitExpiry(p domain.RoutedPlanPermit) (time.Time, bool) {
+	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
+	return expiry, err == nil && expiry.UTC().Format(time.RFC3339) == p.ExpiresAt &&
+		sandboxNodeID(p.TenantID) && sandboxNodeID(p.NodeID) && sandboxNodeID(p.NamespaceID) && sandboxNodeID(p.OperationID) &&
+		sandboxNodeID(p.ReleaseResourceID) && validWorkID(p.ReleaseWorkID) && p.TargetRevision > p.ExpectedCurrentRevision &&
+		p.InputGeneration != 0 && p.AuthorityGeneration != 0 && p.NodeFence != 0 && p.AuthorityEpoch != "" &&
+		validDigest(p.PlanHash) && validDigest(p.ArtifactDigest) && validRoutedLeaseIDs(p.Leases)
+}
+
+func currentRoutedPermit(p domain.RoutedPlanPermit, head WriterHead, now time.Time) bool {
+	expiry, valid := routedPermitExpiry(p)
+	return valid && head.State == "active" && p.AuthorityEpoch == head.Epoch && p.AuthorityGeneration == head.Generation &&
+		expiry.After(now) && expiry.Sub(now) <= maxBlockPermitLife
+}
+
+func publishedRoutedKeys(root string, permit domain.RoutedPlanPermit) commitKeys {
+	return keysFor(root, controller.AtomicCommit{TenantID: permit.TenantID, ResourceID: permit.ReleaseResourceID},
+		permit.TargetRevision, permit.ReleaseWorkID)
+}
+
+func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedPlanPermit) (routedRecord, []clientv3.Cmp, error) {
+	keys := publishedRoutedKeys(s.root, permit)
+	inputKey := inputsKey(keys)
+	names := append([]string{keys.current}, historyKeys(keys)...)
+	names = append(names, inputKey, inputFenceKey(inputKey))
+	ops := make([]clientv3.Op, 0, len(names))
+	for _, key := range names {
+		ops = append(ops, clientv3.OpGet(key))
+	}
+	var empty routedRecord
+	reply, err := s.txn(ctx).Then(ops...).Commit()
+	if err != nil || !reply.Succeeded {
+		return empty, nil, ErrRoutedPermit
+	}
+	records, err := transactionReads(reply.Responses, len(names))
+	if err != nil {
+		return empty, nil, ErrRoutedPermit
+	}
+	pointer, version, artifact := records[0], records[1], records[4]
+	publication, published := readPublication(artifact, permit.TenantID, permit.ReleaseResourceID, permit.ReleaseWorkID,
+		permit.TargetRevision, permit.PlanHash, permit.ArtifactDigest)
+	if !published || publication.InputGeneration != permit.InputGeneration || !durableAuthRecord(pointer, 8<<10) ||
+		!durableAuthRecord(version, 2*maxIntentBytes) || pointer.ModRevision != artifact.CreateRevision {
+		return empty, nil, ErrRoutedPermit
+	}
+	current, err := readCurrent(pointer)
+	if err != nil || current.Revision != permit.TargetRevision || current.WorkID != permit.ReleaseWorkID ||
+		verifyHistory(records[1:5], permit.TenantID, permit.ReleaseResourceID, permit.TargetRevision,
+			permit.ReleaseWorkID, current.Digest, "") != nil {
+		return empty, nil, ErrRoutedPermit
+	}
+	inputs, err := decodeCompilationInputs(records[5], permit.TenantID, permit.ReleaseResourceID)
+	if err != nil || inputs.Generation != permit.InputGeneration || !durableAuthRecord(records[6], 128) ||
+		string(records[6].Value) != inputFenceValue(inputs.Generation, records[5].Value) {
+		return empty, nil, ErrRoutedPermit
+	}
+	projected, err := compiler.VerifyLinuxHostArtifact(publication.Artifact, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.PlanHash)
+	if err != nil || !routedLeasesMatch(permit.Leases, projected.Plan.Program) ||
+		!routedInputManifestMatches(projected.Inputs, inputs) {
+		return empty, nil, ErrRoutedPermit
+	}
+	conditions, err := s.pinCompilationInputs(ctx, inputKey, records[5], inputs.Generation, nil)
+	if err != nil {
+		return empty, nil, ErrRoutedPermit
+	}
+	for i, key := range names {
+		conditions = append(conditions, recordCondition(key, records[i]))
+	}
+	return routedRecord{RoutedAssignment: RoutedAssignment{Permit: permit, Artifact: projected},
+		ReleaseRevision: pointer.ModRevision, InputFence: string(records[6].Value)}, conditions, nil
+}
+
+func routedInputManifestMatches(manifest domain.SnapshotManifest, sources domain.CompilationInputs) bool {
+	for _, snapshot := range []domain.Snapshot{sources.Inventory, sources.Capabilities, sources.Sources} {
+		if !slices.ContainsFunc(manifest.Snapshots, func(ref domain.SnapshotRef) bool {
+			return ref.Kind == snapshot.Kind && ref.Version == snapshot.Version && ref.Digest == snapshot.Digest
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeRoutedRecord(kv *mvccpb.KeyValue, tenant, node, namespace string) (routedRecord, bool) {
+	var r routedRecord
+	if !durableAuthRecord(kv, maxReleaseArtifact) || json.Unmarshal(kv.Value, &r) != nil || r.ReleaseRevision <= 0 ||
+		r.InputFence == "" {
+		return routedRecord{}, false
+	}
+	canonical, err := json.Marshal(r)
+	if err != nil || !bytes.Equal(kv.Value, canonical) {
+		return routedRecord{}, false
+	}
+	p := r.Permit
+	_, valid := routedPermitExpiry(p)
+	generation, digest, separated := strings.Cut(r.InputFence, ":")
+	return r, valid && separated && generation == strconv.FormatUint(p.InputGeneration, 10) && validDigest(digest) &&
+		p.TenantID == tenant && p.NodeID == node && p.NamespaceID == namespace
+}
+
+func sameDurableAssignment(a, b *mvccpb.KeyValue) bool {
+	return durableAuthRecord(a, maxReleaseArtifact) && immutableKV(b) && a.ModRevision == b.ModRevision && bytes.Equal(a.Value, b.Value)
+}
+
+func allowedRoutedUpdate(previous, next domain.RoutedPlanPermit) bool {
+	if previous.NodeFence == math.MaxUint64 || next.NodeFence != previous.NodeFence+1 ||
+		next.AuthorityGeneration < previous.AuthorityGeneration || next.AuthorityGeneration == previous.AuthorityGeneration &&
+		next.AuthorityEpoch != previous.AuthorityEpoch || next.ReleaseResourceID != previous.ReleaseResourceID {
+		return false
+	}
+	if next.TargetRevision == previous.TargetRevision {
+		return next.ExpectedCurrentRevision == previous.ExpectedCurrentRevision
+	}
+	return next.TargetRevision > previous.TargetRevision && next.ExpectedCurrentRevision == previous.TargetRevision
+}
+
+// IssueRoutedPlan publishes one scoped program with its PlanHash proof. Only
+// the operator reads the unprojected release and frozen inputs.
+func (s *Store) IssueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPermit) error {
+	if s == nil || s.writer == nil || ctx == nil || !currentRoutedPermit(permit, s.writer.head, time.Now()) {
+		return ErrRoutedPermit
+	}
+	assignment, conditions, err := s.readRoutedPublication(ctx, permit)
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(assignment)
+	if err != nil || len(data) > maxReleaseArtifact {
+		return ErrRoutedPermit
+	}
+	key, operation := routedKeys(s.root, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.OperationID)
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
+	if err != nil {
+		return ErrRoutedPermit
+	}
+	records, err := transactionReads(reply.Responses, 2)
+	if err != nil {
+		return ErrRoutedPermit
+	}
+	current, known := records[0], records[1]
+	if known != nil {
+		if !sameDurableAssignment(current, known) || !bytes.Equal(data, known.Value) {
+			return ErrRoutedPermit
+		}
+	} else if current == nil {
+		if permit.NodeFence != 1 || permit.ExpectedCurrentRevision != 0 {
+			return ErrRoutedPermit
+		}
+	} else {
+		previous, ok := decodeRoutedRecord(current, permit.TenantID, permit.NodeID, permit.NamespaceID)
+		if !ok || !allowedRoutedUpdate(previous.Permit, permit) ||
+			!routedLeasesMatch(previous.Permit.Leases, previous.Artifact.Plan.Program) ||
+			compiler.VerifyLinuxHostNodeArtifact(previous.Artifact, permit.TenantID, permit.NodeID, permit.NamespaceID, previous.Permit.PlanHash) != nil {
+			return ErrRoutedPermit
+		}
+		_, priorOperation := routedKeys(s.root, permit.TenantID, permit.NodeID, permit.NamespaceID, previous.Permit.OperationID)
+		proof, err := s.txn(ctx).If(recordCondition(key, current)).Then(clientv3.OpGet(priorOperation)).Commit()
+		if err != nil || !proof.Succeeded {
+			return ErrRoutedPermit
+		}
+		previousProof, err := transactionReads(proof.Responses, 1)
+		if err != nil || !sameDurableAssignment(current, previousProof[0]) {
+			return ErrRoutedPermit
+		}
+		conditions = append(conditions, recordCondition(priorOperation, previousProof[0]))
+	}
+	if !currentRoutedPermit(permit, s.writer.head, time.Now()) {
+		return ErrRoutedPermit
+	}
+	conditions = append(conditions, recordCondition(key, current), recordCondition(operation, known))
+	txn := s.txn(ctx).If(conditions...)
+	if known == nil {
+		txn = txn.Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)))
+	} else {
+		txn = txn.Then(clientv3.OpGet(key))
+	}
+	written, err := txn.Commit()
+	if err != nil || !written.Succeeded {
+		return ErrRoutedPermit
+	}
+	return nil
+}
+
+type RoutedPlanRequest struct {
+	TenantID                string                  `json:"tenantId"`
+	NodeID                  string                  `json:"nodeId"`
+	NamespaceID             string                  `json:"namespaceId"`
+	OperationID             string                  `json:"operationId"`
+	NodeFence               uint64                  `json:"nodeFence"`
+	ExpectedCurrentRevision uint64                  `json:"expectedCurrentRevision"`
+	Leases                  domain.RoutedPlanLeases `json:"leases"`
+}
+
+func (a *NodeBlockAuthority) ReadRoutedPlan(ctx context.Context, intent *clientv3.Client, root string, req RoutedPlanRequest) (RoutedAssignment, error) {
+	var empty RoutedAssignment
+	if a == nil || a.fence == nil || ctx == nil || intent == nil || root == "" || req.NodeFence == 0 ||
+		!sandboxNodeID(req.TenantID) || !sandboxNodeID(req.NodeID) || !sandboxNodeID(req.NamespaceID) ||
+		!sandboxNodeID(req.OperationID) || !validRoutedLeaseIDs(req.Leases) {
+		return empty, ErrRoutedPermit
+	}
+	s := Store{client: intent, root: root, writer: a.fence}
+	key, operation := routedKeys(root, req.TenantID, req.NodeID, req.NamespaceID, req.OperationID)
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
+	if err != nil {
+		return empty, ErrRoutedPermit
+	}
+	records, err := transactionReads(reply.Responses, 2)
+	if err != nil || !sameDurableAssignment(records[0], records[1]) {
+		return empty, ErrRoutedPermit
+	}
+	assignment, ok := decodeRoutedRecord(records[1], req.TenantID, req.NodeID, req.NamespaceID)
+	p := assignment.Permit
+	if !ok || p.OperationID != req.OperationID || p.NodeFence != req.NodeFence || p.ExpectedCurrentRevision != req.ExpectedCurrentRevision ||
+		!currentRoutedPermit(p, a.fence.head, time.Now()) || !routedLeasesMatch(req.Leases, assignment.Artifact.Plan.Program) ||
+		!routedLeasesMatch(p.Leases, assignment.Artifact.Plan.Program) ||
+		compiler.VerifyLinuxHostNodeArtifact(assignment.Artifact, req.TenantID, req.NodeID, req.NamespaceID, p.PlanHash) != nil {
+		return empty, ErrRoutedPermit
+	}
+	keys := publishedRoutedKeys(root, p)
+	inputFence := inputFenceKey(inputsKey(keys))
+	latest, err := s.txn(ctx).If(recordCondition(key, records[0]), recordCondition(operation, records[1]),
+		clientv3.Compare(clientv3.ModRevision(keys.current), "=", assignment.ReleaseRevision),
+		clientv3.Compare(clientv3.Value(inputFence), "=", assignment.InputFence),
+		clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)).
+		Then(clientv3.OpGet(keys.current)).Commit()
+	if err != nil || !latest.Succeeded || !currentRoutedPermit(p, a.fence.head, time.Now()) {
+		return empty, ErrRoutedPermit
+	}
+	pointer, err := transactionReads(latest.Responses, 1)
+	if err != nil || !durableAuthRecord(pointer[0], 8<<10) {
+		return empty, ErrRoutedPermit
+	}
+	current, err := readCurrent(pointer[0])
+	if err != nil || current.Revision != p.TargetRevision || current.WorkID != p.ReleaseWorkID {
+		return empty, ErrRoutedPermit
+	}
+	return assignment.RoutedAssignment, nil
+}

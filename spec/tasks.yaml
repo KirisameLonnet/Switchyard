@@ -4465,7 +4465,7 @@ tasks:
     manualBlock: false
   - id: icsm-463
     title: 验证发布计划的租户授权边界
-    status: blocked
+    status: ready
     intent: verify
     description: 发布授权的完整服务尚未实现，需在真实接口及授权栅栏接线后验证；自动撤回的覆盖任务 icsm-329 不代表验证已经通过。
     source:
@@ -4474,6 +4474,18 @@ tasks:
       - icsm-701
       - icsm-732
       - icsm-741
+      - icsm-795
+    lifecycle: open
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T22:48:08.984Z
+      until: 2026-11-25T10:48:08.984Z
+      epoch: 1
+    manualBlock: false
   - id: icsm-464
     title: Elicit six-part quality scenario for icsm-445
     status: withdrawn
@@ -10596,4 +10608,27 @@ tasks:
       branch: finicky-vampirebat
       since: 2026-11-24T22:36:10.291Z
       until: 2026-11-25T10:46:53.682Z
+      epoch: 2
+  - id: icsm-795
+    title: 签发并读取绑定租户、节点和租约的路由制品
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 让节点通过只读 mTLS 取属于自己冻结命名空间的当前路由制品与授权。校验完整 PlanHash、严格结构、两条链、出口资源归属、活动独立代次、操作有效期与前置版本。真实隔离执行合法领取、过期、旧版本、篡改和跨租户拒绝。内核应用由后续协调任务承载。
+    source:
+      - icsm-76
+      - icsm-110
+    dependsOn:
+      - icsm-793
+      - icsm-741
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T22:48:03.867Z
+      until: 2026-11-25T11:06:22.507Z
       epoch: 2

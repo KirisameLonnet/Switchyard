@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-795",
+  "workspace": "finicky-vampirebat, base abb27b2, routed assignment and fixture in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "etcd": "3.6.17",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none containers, distinct intent and recovery stores with real mTLS and RBAC, and a separate disposable Linux native node for the block regression."
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-routed-authority",
+      "exit": 0,
+      "transcript_sha256": "1fb4242a017d80355f4f27ae9151c8d3f990fc3ac619c4b38c0baffb3aff6444",
+      "output_excerpt": [
+        "the actual read-only node was limited to its projected route plan, required its fence and previous revision, and rejected an expired or superseded permit and an obsolete observation generation",
+        "the shipped node's PlanHash and native renderer refused altered structured data even with matching etcd records",
+        "--- PASS: TestIsolatedServeBrowser (8.44s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-node",
+      "exit": 0,
+      "transcript_sha256": "083162600f2a8c7a4600206842b5b262ab50e4f0ebd36fd33182bf46c6f2a947",
+      "output_excerpt": [
+        "official node-apply fetched the publication, changed only the leased kernel chain and reconciled the lost receipt",
+        "independent recovery refused missing and altered proofs, accepted the actual kernel watermark, and recovered exact duplicates",
+        "--- PASS: TestIsolatedServeBrowser (6.25s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "20a7a3b3553f266183765bd7741520a4efcdedf6abe890ffefa554ab3621a45f",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "通过实际 serve 预览、提交，并用正式运维命令将当前冻结路由 Work 签发给节点。错租约、错独立代次和有效期已过的请求被拒绝。旧格式观察登记的缺少栅栏状态保持关闭，精确重试重建栅栏后成功领取。",
+    "使用真实 intent-node、recovery-node mTLS 只读角色领取本作用域双栈程序。读取其他租户、节点、命名空间、完整发布与原始观察被拒绝，写自身分配也被拒绝。真实有效期经过后拒绝，轮换 fence、观察代次和实际目标修订分别拒绝旧操作。",
+    "在实际 etcd 写入仅供验收的两个同事务篡改记录，保留合法 PlanHash 及发布、栅栏引用，篡改原生链表。正式节点核对拒绝。既有纯阻断通过真实 nftables 变更及水位回归。"
+  ],
+  "limitations": [
+    "路由领取验证本机配置提交的期望前置修订。内核实际前置状态、路由安装和安装回执由后续节点协调验收。",
+    "早期试跑暴露漏签节点证书、嵌入式 JSON 解码和夹具启动超时。最终运行保持真实权限、实际到期以及正负用例，外层退出 0。"
+  ]
+}

@@ -25,7 +25,7 @@ import (
 )
 
 func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
-	store *clientv3.Client, first, second *http.Client,
+	store, authority *clientv3.Client, first, second *http.Client, verifyAssignment bool,
 ) {
 	t.Helper()
 	const tenant, resource = "tenant-a", "policy"
@@ -190,4 +190,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("initial-block authority accepted an official routed artifact")
 	}
 	t.Log("two official replicas previewed and atomically published the same dual-stack routed artifact, refused missing return evidence, foreign work and stale or different PlanHash, and kept the routed artifact outside the initial block permit")
+	if verifyAssignment {
+		serveTestRoutedAssignment(t, ctx, dir, config, store, authority, first, second, inputs, policy, &work)
+	}
 }

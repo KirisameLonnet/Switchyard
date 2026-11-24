@@ -15,9 +15,9 @@ type blockAuthorityConfig struct {
 	Recovery serveRecovery `json:"recoveryAuthority"`
 }
 
-func runAuthorizeBlock(args []string) error {
-	usage := errors.New("usage: switchyard authorize-block --config FILE --permit FILE")
-	flags := flag.NewFlagSet("authorize-block", flag.ContinueOnError)
+func runAuthorizeNodePlan(command string, args []string) error {
+	usage := errors.New("usage: switchyard " + command + " --config FILE --permit FILE")
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, permitFile singleArgument
 	flags.Var(&configFile, "config", "")
@@ -26,9 +26,14 @@ func runAuthorizeBlock(args []string) error {
 		return usage
 	}
 	var config blockAuthorityConfig
-	var permit domain.InitialBlockPermit
+	var block domain.InitialBlockPermit
+	var routed domain.RoutedPlanPermit
+	var permit any = &block
+	if command == "authorize-routed" {
+		permit = &routed
+	}
 	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil ||
-		readAuthorizeInput(permitFile.value, &permit, 16<<10) != nil || config.Intent.Root == "" {
+		readAuthorizeInput(permitFile.value, permit, 16<<10) != nil || config.Intent.Root == "" {
 		return errors.New("invalid private node authorization input")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
@@ -38,5 +43,8 @@ func runAuthorizeBlock(args []string) error {
 		return err
 	}
 	defer closeStore()
-	return store.IssueInitialBlockPermit(ctx, permit)
+	if command == "authorize-routed" {
+		return store.IssueRoutedPlan(ctx, routed)
+	}
+	return store.IssueInitialBlockPermit(ctx, block)
 }

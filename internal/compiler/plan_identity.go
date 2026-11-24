@@ -24,11 +24,28 @@ const (
 
 var ErrInvalidPlan = errors.New("invalid native plan")
 
+func sameNativeStep(a, b domain.NativePlanStep) bool {
+	return a.ID == b.ID && a.NodeID == b.NodeID && a.Stage == b.Stage && a.ArtifactDigest == b.ArtifactDigest &&
+		slices.Equal(a.Prerequisites, b.Prerequisites)
+}
+
+func sameNativeSteps(expected, supplied []domain.NativePlanStep) bool {
+	return slices.EqualFunc(expected, supplied, sameNativeStep)
+}
+
 // BindNativePlan orders a compiled plan and binds it to the exact frozen
 // inputs, normalized IR bytes and native artifact digests. The backend must
 // already have validated the semantics, path and capability evidence.
 func BindNativePlan(tenant string, manifest domain.SnapshotManifest, normalizedIR []byte, steps []domain.NativePlanStep) (domain.NativePlanIdentity, error) {
-	if !validPlanID(tenant) || len(normalizedIR) == 0 || len(normalizedIR) > maxPlanIRBytes {
+	if len(normalizedIR) == 0 || len(normalizedIR) > maxPlanIRBytes {
+		return domain.NativePlanIdentity{}, ErrInvalidPlan
+	}
+	irSum := sha256.Sum256(normalizedIR)
+	return bindNativePlanDigest(tenant, manifest, hex.EncodeToString(irSum[:]), steps)
+}
+
+func bindNativePlanDigest(tenant string, manifest domain.SnapshotManifest, irDigest string, steps []domain.NativePlanStep) (domain.NativePlanIdentity, error) {
+	if !validPlanID(tenant) || !validPathDigest(irDigest) {
 		return domain.NativePlanIdentity{}, ErrInvalidPlan
 	}
 	canonicalInputs, err := canonicalPlanInputs(manifest)
@@ -39,14 +56,13 @@ func BindNativePlan(tenant string, manifest domain.SnapshotManifest, normalizedI
 	if err != nil {
 		return domain.NativePlanIdentity{}, err
 	}
-	irSum := sha256.Sum256(normalizedIR)
 	encoded, err := json.Marshal(struct {
 		Version  string                  `json:"schemaVersion"`
 		Tenant   string                  `json:"tenantId"`
 		Inputs   domain.SnapshotManifest `json:"inputs"`
 		IRDigest string                  `json:"irSha256"`
 		Steps    []domain.NativePlanStep `json:"steps"`
-	}{planIdentityVersion, tenant, canonicalInputs, hex.EncodeToString(irSum[:]), ordered})
+	}{planIdentityVersion, tenant, canonicalInputs, irDigest, ordered})
 	if err != nil {
 		return domain.NativePlanIdentity{}, ErrInvalidPlan
 	}

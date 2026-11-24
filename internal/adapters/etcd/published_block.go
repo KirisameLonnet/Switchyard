@@ -39,16 +39,25 @@ func readCurrentBlockArtifact(permit domain.InitialBlockPermit, pointer, kv *mvc
 }
 
 func readBlockArtifact(permit domain.InitialBlockPermit, kv *mvccpb.KeyValue) ([]byte, error) {
-	var publication releaseRecord
-	if !durableAuthRecord(kv, 2*maxReleaseArtifact) || !immutableKV(kv) || decode(kv.Value, &publication) != nil ||
-		publication.TenantID != permit.TenantID || publication.ResourceID != permit.ReleaseResourceID ||
-		publication.WorkID != permit.ReleaseWorkID || publication.Revision != permit.TargetRevision ||
-		publication.PlanHash != permit.PlanHash || publication.InputGeneration == 0 ||
-		len(publication.Artifact) == 0 || len(publication.Artifact) > maxReleaseArtifact ||
-		digestBytes(publication.Artifact) != permit.ArtifactDigest {
+	publication, ok := readPublication(kv, permit.TenantID, permit.ReleaseResourceID, permit.ReleaseWorkID,
+		permit.TargetRevision, permit.PlanHash, permit.ArtifactDigest)
+	if !ok {
 		return nil, ErrBlockRelease
 	}
 	return publication.Artifact, nil
+}
+
+func readPublication(kv *mvccpb.KeyValue, tenant, resource, work string, revision uint64, planHash, digest string) (releaseRecord, bool) {
+	var publication releaseRecord
+	if !durableAuthRecord(kv, 2*maxReleaseArtifact) || !immutableKV(kv) || decode(kv.Value, &publication) != nil ||
+		publication.TenantID != tenant || publication.ResourceID != resource ||
+		publication.WorkID != work || publication.Revision != revision ||
+		publication.PlanHash != planHash || publication.InputGeneration == 0 ||
+		len(publication.Artifact) == 0 || len(publication.Artifact) > maxReleaseArtifact ||
+		digestBytes(publication.Artifact) != digest {
+		return releaseRecord{}, false
+	}
+	return publication, true
 }
 
 // pinInitialBlockRelease checks the immutable publication and exact current
