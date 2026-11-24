@@ -13,7 +13,7 @@ import (
 
 var ErrIntentNotFound = errors.New("intent not found")
 
-const IntentReadOperation = "intent.get-current"
+const IntentReadOperation = domain.AuthOperationIntentRead
 
 // ActorID must come from an authenticated principal, not request data alone.
 type CurrentIntentRequest struct{ TenantID, ResourceID, ActorID string }

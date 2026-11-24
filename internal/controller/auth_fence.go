@@ -134,12 +134,9 @@ func ActivateAuthFence(observed domain.ObservedAuthFence, epoch domain.TrustedAu
 // bind the actor to the authenticated principal and compare preconditions in
 // the same authority transaction; this is not authentication.
 func AuthorizeFenceUse(observed domain.ObservedAuthFence, epoch domain.TrustedAuthEpoch, request domain.AuthUseRequest, decision domain.AuthDecisionEvidence) (domain.AuthFencePreconditions, error) {
-	preconditions, err := checkFence(observed, epoch)
+	preconditions, err := CheckActiveAuthFence(observed, epoch)
 	if err != nil {
 		return domain.AuthFencePreconditions{}, err
-	}
-	if observed.Fence.Phase != domain.AuthFenceActive {
-		return domain.AuthFencePreconditions{}, ErrFenceClosed
 	}
 	if strings.TrimSpace(request.TenantID) == "" || strings.TrimSpace(request.ActorID) == "" || strings.TrimSpace(request.ResourceID) == "" || strings.TrimSpace(request.Operation) == "" {
 		return domain.AuthFencePreconditions{}, ErrFenceInvalid
@@ -149,6 +146,19 @@ func AuthorizeFenceUse(observed domain.ObservedAuthFence, epoch domain.TrustedAu
 	}
 	if request.TenantID != observed.Fence.TenantID || decision.TenantID != request.TenantID || decision.ActorID != request.ActorID || decision.ResourceID != request.ResourceID || decision.Operation != request.Operation || decision.AuthorityEpoch != observed.Fence.AuthorityEpoch || decision.Generation != observed.Fence.Generation || decision.Snapshot != observed.Fence.Snapshot {
 		return domain.AuthFencePreconditions{}, ErrFenceConflict
+	}
+	return preconditions, nil
+}
+
+// CheckActiveAuthFence verifies the shape and consistency of the supplied active
+// fence. The caller must obtain both inputs from their trusted authorities.
+func CheckActiveAuthFence(observed domain.ObservedAuthFence, epoch domain.TrustedAuthEpoch) (domain.AuthFencePreconditions, error) {
+	preconditions, err := checkFence(observed, epoch)
+	if err != nil {
+		return domain.AuthFencePreconditions{}, err
+	}
+	if observed.Fence.Phase != domain.AuthFenceActive {
+		return domain.AuthFencePreconditions{}, ErrFenceClosed
 	}
 	return preconditions, nil
 }

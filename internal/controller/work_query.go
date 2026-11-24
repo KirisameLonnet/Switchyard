@@ -11,7 +11,7 @@ import (
 
 var ErrWorkNotFound = errors.New("work not found")
 
-const WorkReadOperation = "operation.get-commit-work"
+const WorkReadOperation = domain.AuthOperationWorkRead
 
 // WorkQueryRequest's ActorID must be bound to the authenticated principal by
 // the caller; request strings alone do not establish identity or authority.

@@ -23,10 +23,9 @@ type Facts interface {
 	// each together with its revision. A changed or invalid state is an
 	// error, never a silently accepted default.
 	ReadFence(ctx context.Context, tenantID string) (domain.ObservedAuthFence, domain.TrustedAuthEpoch, error)
-	// ReadSnapshot returns the commit-intent and read grant snapshots
-	// referenced by the fenced state digest, without re-asserting their
-	// completeness or provenance.
-	ReadSnapshot(ctx context.Context, tenantID string) (commitpolicy.Snapshot, policy.Snapshot, error)
+	// ReadSnapshot returns both grant snapshots while comparing the exact
+	// fence and epoch revisions from ReadFence.
+	ReadSnapshot(ctx context.Context, fence domain.AuthFencePreconditions) (commitpolicy.Snapshot, policy.Snapshot, error)
 }
 
 // Authorizer evaluates commit-intent and inventory read authorization
@@ -35,15 +34,16 @@ type Facts interface {
 type Authorizer struct {
 	facts Facts
 
-	mu     sync.Mutex
+	mu     sync.RWMutex
 	cached map[string]entry // tenant -> evaluator entry
 }
 
 type entry struct {
-	fence  domain.ObservedAuthFence
-	epoch  domain.TrustedAuthEpoch
-	commit *commitpolicy.Evaluator
-	read   *policy.Evaluator
+	fence   domain.ObservedAuthFence
+	epoch   domain.TrustedAuthEpoch
+	digests snapshotDigests
+	commit  *commitpolicy.Evaluator
+	read    *policy.Evaluator
 }
 
 // New assembles the decision chain over the injected facts. It performs
@@ -67,8 +67,8 @@ func (a *Authorizer) AuthorizeCommit(ctx context.Context, actorID, tenantID, res
 		Tenant: tenantID, Actor: actorID, Resource: resourceID,
 		Operation:       commitpolicy.OperationCommitIntent,
 		SnapshotVersion: e.fence.Fence.Snapshot.PolicyVersion,
-		SnapshotDigest:  e.fence.Fence.Snapshot.StateDigest,
-		PolicyDigest:    e.fence.Fence.Snapshot.PolicyDigest,
+		SnapshotDigest:  e.digests.commit,
+		PolicyDigest:    commitpolicy.PolicyDigest(),
 	})
 	switch decision {
 	case commitpolicy.Allow:
@@ -83,45 +83,23 @@ func (a *Authorizer) AuthorizeCommit(ctx context.Context, actorID, tenantID, res
 // AuthorizeIntentRead evaluates the read authorization for the exact
 // tenant/resource under the same fenced snapshot.
 func (a *Authorizer) AuthorizeIntentRead(ctx context.Context, actorID, tenantID, resourceID string) (controller.CommitAuthorization, error) {
-	e, err := a.entry(ctx, tenantID)
-	if err != nil {
-		return controller.CommitAuthorization{}, err
-	}
-	decision := e.read.Evaluate(ctx, policy.Request{
-		Tenant: tenantID, Actor: actorID, Resource: resourceID,
-		Operation:       policy.OperationInventoryRead,
-		SnapshotVersion: e.fence.Fence.Snapshot.PolicyVersion,
-		SnapshotDigest:  e.fence.Fence.Snapshot.StateDigest,
-		PolicyDigest:    e.fence.Fence.Snapshot.PolicyDigest,
-	})
-	switch decision {
-	case policy.Allow:
-		return decisionEvidence(e, controller.IntentReadOperation, actorID, resourceID), nil
-	case policy.Deny:
-		return controller.CommitAuthorization{}, controller.ErrForbidden
-	default:
-		return controller.CommitAuthorization{}, controller.ErrAuthorizationUnknown
-	}
+	return a.authorizeFencedRead(ctx, actorID, tenantID, resourceID, controller.IntentReadOperation)
 }
 
 // AuthorizeWorkRead evaluates the work record read authorization for the
-// exact tenant/resource under the same fenced snapshot. The grant model is
-// the same fenced read snapshot; only the decision evidence label differs.
+// exact tenant/resource under the same fenced snapshot.
 func (a *Authorizer) AuthorizeWorkRead(ctx context.Context, actorID, tenantID, resourceID string) (controller.CommitAuthorization, error) {
+	return a.authorizeFencedRead(ctx, actorID, tenantID, resourceID, controller.WorkReadOperation)
+}
+
+func (a *Authorizer) authorizeFencedRead(ctx context.Context, actorID, tenantID, resourceID, operation string) (controller.CommitAuthorization, error) {
 	e, err := a.entry(ctx, tenantID)
 	if err != nil {
 		return controller.CommitAuthorization{}, err
 	}
-	decision := e.read.Evaluate(ctx, policy.Request{
-		Tenant: tenantID, Actor: actorID, Resource: resourceID,
-		Operation:       policy.OperationInventoryRead,
-		SnapshotVersion: e.fence.Fence.Snapshot.PolicyVersion,
-		SnapshotDigest:  e.fence.Fence.Snapshot.StateDigest,
-		PolicyDigest:    e.fence.Fence.Snapshot.PolicyDigest,
-	})
-	switch decision {
+	switch e.evaluateRead(ctx, actorID, tenantID, resourceID, operation) {
 	case policy.Allow:
-		return decisionEvidence(e, controller.WorkReadOperation, actorID, resourceID), nil
+		return decisionEvidence(e, operation, actorID, resourceID), nil
 	case policy.Deny:
 		return controller.CommitAuthorization{}, controller.ErrForbidden
 	default:
@@ -137,14 +115,7 @@ func (a *Authorizer) AuthorizeRead(ctx context.Context, principal inventory.Prin
 	if err != nil {
 		return inventory.ReadDecision(""), err
 	}
-	decision := e.read.Evaluate(ctx, policy.Request{
-		Tenant: tenantID, Actor: principal.ID, Resource: resourceID,
-		Operation:       policy.OperationInventoryRead,
-		SnapshotVersion: e.fence.Fence.Snapshot.PolicyVersion,
-		SnapshotDigest:  e.fence.Fence.Snapshot.StateDigest,
-		PolicyDigest:    e.fence.Fence.Snapshot.PolicyDigest,
-	})
-	switch decision {
+	switch e.evaluateRead(ctx, principal.ID, tenantID, resourceID, policy.OperationInventoryRead) {
 	case policy.Allow:
 		return inventory.ReadAllow, nil
 	case policy.Deny:
@@ -154,33 +125,53 @@ func (a *Authorizer) AuthorizeRead(ctx context.Context, principal inventory.Prin
 	}
 }
 
+func (e entry) evaluateRead(ctx context.Context, actorID, tenantID, resourceID, operation string) policy.Decision {
+	return e.read.Evaluate(ctx, policy.Request{
+		Tenant: tenantID, Actor: actorID, Resource: resourceID, Operation: operation,
+		SnapshotVersion: e.fence.Fence.Snapshot.PolicyVersion,
+		SnapshotDigest:  e.digests.read,
+		PolicyDigest:    policy.PolicyDigest(),
+	})
+}
+
 // entry returns the cached evaluator entry for the tenant when the stored
 // fence and epoch still match the freshly read ones, and rebuilds it after
-// a change. A cache rebuild is single-flight under a per-tenant mutex.
+// a change.
 func (a *Authorizer) entry(ctx context.Context, tenantID string) (entry, error) {
 	observed, epoch, err := a.facts.ReadFence(ctx, tenantID)
-	if err != nil {
-		return entry{}, err
+	if err != nil || observed.Fence.TenantID != tenantID {
+		return entry{}, controller.ErrAuthorizationUnknown
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if old, ok := a.cached[tenantID]; ok && old.fence.Fence == observed.Fence && old.epoch == epoch {
+	preconditions, err := controller.CheckActiveAuthFence(observed, epoch)
+	if err != nil {
+		return entry{}, controller.ErrAuthorizationUnknown
+	}
+	a.mu.RLock()
+	old, ok := a.cached[tenantID]
+	a.mu.RUnlock()
+	if ok && old.fence == observed && old.epoch == epoch {
 		return old, nil
 	}
-	commitSnapshot, readSnapshot, err := a.facts.ReadSnapshot(ctx, tenantID)
-	if err != nil {
-		return entry{}, err
+	commitSnapshot, readSnapshot, err := a.facts.ReadSnapshot(ctx, preconditions)
+	if err != nil || commitSnapshot.Tenant != tenantID || readSnapshot.Tenant != tenantID {
+		return entry{}, controller.ErrAuthorizationUnknown
 	}
-	commit, err := commitpolicy.New(ctx, commitSnapshot, observed.Fence.Snapshot.PolicyDigest)
-	if err != nil {
-		return entry{}, err
+	descriptor, digests, err := describeSnapshot(observed.Fence.Snapshot.PGRevision, commitSnapshot, readSnapshot)
+	if err != nil || descriptor != observed.Fence.Snapshot {
+		return entry{}, controller.ErrAuthorizationUnknown
 	}
-	read, err := policy.New(ctx, readSnapshot, observed.Fence.Snapshot.PolicyDigest)
+	commit, err := commitpolicy.New(ctx, commitSnapshot, digests.commit)
 	if err != nil {
-		return entry{}, err
+		return entry{}, controller.ErrAuthorizationUnknown
 	}
-	e := entry{fence: observed, epoch: epoch, commit: commit, read: read}
+	read, err := policy.New(ctx, readSnapshot, digests.read)
+	if err != nil {
+		return entry{}, controller.ErrAuthorizationUnknown
+	}
+	e := entry{fence: observed, epoch: epoch, digests: digests, commit: commit, read: read}
+	a.mu.Lock()
 	a.cached[tenantID] = e
+	a.mu.Unlock()
 	return e, nil
 }
 

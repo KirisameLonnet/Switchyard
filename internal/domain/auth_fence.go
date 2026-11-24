@@ -1,5 +1,11 @@
 package domain
 
+const (
+	AuthOperationInventoryRead = "inventory.get-subject"
+	AuthOperationIntentRead    = "intent.get-current"
+	AuthOperationWorkRead      = "operation.get-commit-work"
+)
+
 // AuthFencePhase is the persisted tenant authorization fence phase.
 // Only active permits authorization use; both other phases remain closed.
 type AuthFencePhase string

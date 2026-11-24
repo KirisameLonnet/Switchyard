@@ -15,10 +15,12 @@ import (
 
 	"github.com/open-policy-agent/opa/v1/ast"
 	"github.com/open-policy-agent/opa/v1/rego"
+
+	"switchyard/internal/domain"
 )
 
 const (
-	OperationInventoryRead = "inventory.get-subject"
+	OperationInventoryRead = domain.AuthOperationInventoryRead
 	MaxGrants              = 256
 	maxIDBytes             = 256
 	maxConcurrent          = 16
@@ -70,8 +72,8 @@ type Snapshot struct {
 }
 
 // Request identifies the authenticated actor and exact data snapshot to use.
-// Passing an actor name is not authentication. Only OperationInventoryRead is
-// supported; no decision from this evaluator is a write authorization grant.
+// Passing an actor name is not authentication. Each read operation needs its
+// own exact grant. This evaluator cannot grant write operations.
 type Request struct {
 	Tenant, Actor, Resource, Operation string
 	SnapshotVersion, SnapshotDigest    string
@@ -111,7 +113,7 @@ func canonical(snapshot Snapshot) (Snapshot, error) {
 	}
 	snapshot.Grants = append([]Grant{}, snapshot.Grants...)
 	for _, g := range snapshot.Grants {
-		if !validID(g.Actor) || !validID(g.Resource) || g.Operation != OperationInventoryRead {
+		if !validID(g.Actor) || !validID(g.Resource) || !readOperation(g.Operation) {
 			return Snapshot{}, ErrInvalidSnapshot
 		}
 	}
@@ -131,6 +133,15 @@ func canonical(snapshot Snapshot) (Snapshot, error) {
 		}
 	}
 	return snapshot, nil
+}
+
+func readOperation(operation string) bool {
+	switch operation {
+	case domain.AuthOperationInventoryRead, domain.AuthOperationIntentRead, domain.AuthOperationWorkRead:
+		return true
+	default:
+		return false
+	}
 }
 func digest(snapshot Snapshot) string {
 	b, _ := json.Marshal(snapshot)
@@ -197,7 +208,7 @@ func safeCapabilities() *ast.Capabilities {
 // no exact read grant. Neither outcome verifies identity, current authority,
 // source data, or revocation. Callers must enforce those boundaries separately.
 func (e *Evaluator) Evaluate(ctx context.Context, req Request) Decision {
-	if e == nil || e.slots == nil || ctx == nil || ctx.Err() != nil || !validID(req.Tenant) || !validID(req.Actor) || !validID(req.Resource) || req.Operation != OperationInventoryRead || req.Tenant != e.snapshot.Tenant || req.SnapshotVersion != e.snapshot.Version || req.SnapshotDigest != e.digest || req.PolicyDigest != PolicyDigest() {
+	if e == nil || e.slots == nil || ctx == nil || ctx.Err() != nil || !validID(req.Tenant) || !validID(req.Actor) || !validID(req.Resource) || !readOperation(req.Operation) || req.Tenant != e.snapshot.Tenant || req.SnapshotVersion != e.snapshot.Version || req.SnapshotDigest != e.digest || req.PolicyDigest != PolicyDigest() {
 		return Unknown
 	}
 	select {

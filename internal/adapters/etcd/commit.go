@@ -706,6 +706,21 @@ func validateJSONShape(decoder *json.Decoder, typ reflect.Type) error {
 	if err != nil || token == nil {
 		return errors.New("missing or null value")
 	}
+	// Byte slices use JSON's base64 string representation.
+	if typ.Kind() == reflect.Slice && typ.Elem().Kind() != reflect.Uint8 {
+		if token != json.Delim('[') {
+			return errors.New("expected array")
+		}
+		for decoder.More() {
+			if err := validateJSONShape(decoder, typ.Elem()); err != nil {
+				return err
+			}
+		}
+		if end, err := decoder.Token(); err != nil || end != json.Delim(']') {
+			return errors.New("incomplete array")
+		}
+		return nil
+	}
 	if typ.Kind() != reflect.Struct {
 		if _, ok := token.(json.Delim); ok {
 			return errors.New("unexpected compound value")

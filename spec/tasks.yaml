@@ -9369,25 +9369,17 @@ tasks:
       epoch: 2
   - id: icsm-700
     title: 实现首个管理员初始化的原子完成状态与管理入口封闭
-    status: done
+    status: ready
     priority: high
     intent: build
     description: 使首个管理员初始化具备原子完成语义：并发初始化最多创建一个账户（跨进程互斥或等效原子约束），持久完成状态，超时、崩溃或重启后不重复创建，完成后封闭管理入口；由服务装配层（完成恢复对账）保证。
     source:
       - icsm-445
-    lifecycle: accepted
+    lifecycle: open
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-24T03:42:14.051Z
-      until: 2026-11-24T15:49:04.729Z
-      epoch: 2
   - id: icsm-701
     title: 实现控制面服务装配与生产接入：可信会话身份、真实授权快照、跨副本节流与不可回退恢复权威
-    status: done
+    status: ready
     priority: high
     intent: build
     description: 将当前受限装配接入正式 HTTP/gRPC 服务：etcd 权威适配器的独立原子 epoch 信任根、提交授权快照与账户变更协调、会话撤销与跨副本节流进入生产路径；服务启动、恢复对账与入口封闭由该装配承载。
@@ -9397,16 +9389,8 @@ tasks:
       - icsm-446
     dependsOn:
       - icsm-700
-    lifecycle: accepted
+    lifecycle: open
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-24T04:14:34.791Z
-      until: 2026-11-24T19:27:33.962Z
-      epoch: 2
   - id: icsm-703
     title: Survey mature/COTS alternatives before building 实现首个管理员初始化的原子完成状态与管理入口封闭
     status: done

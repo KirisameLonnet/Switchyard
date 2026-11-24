@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-25",
+  "workspace": "finicky-vampirebat, base a41ebab9dd7a7d1b39d340b94504a9c694b606c7; authorization changes and tests in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, 0689586",
+    "etcd_sha256": "b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8"
+  },
+  "runs": [
+    {
+      "command": "go test -count=1 -run '^TestProbeAuthorizerChain$' -v ./internal/auth/authorizer",
+      "exit": 0,
+      "output_excerpt": [
+        "sd=a158a715 pd=a158a715 -> commit=invalid authorization snapshot read=invalid authorization snapshot",
+        "sd=a158a715 pd=ae9ef100 -> commit=invalid commit policy snapshot read=invalid commit policy snapshot",
+        "sd=a158a715 pd=25dd307c -> commit=invalid commit policy snapshot read=invalid commit policy snapshot",
+        "--- PASS: TestProbeAuthorizerChain (0.00s)"
+      ],
+      "scope": "原探测仅打印错误，退出码不能证明可授权。"
+    },
+    {
+      "command": "go test -count=1 -run '^TestAuthorizerAllowsBoundGrants$' -v ./internal/auth/authorizer",
+      "exit": 1,
+      "output_excerpt": [
+        "probe_test.go:63: valid commit grant rejected: invalid commit policy snapshot",
+        "--- FAIL: TestAuthorizerAllowsBoundGrants (0.00s)"
+      ],
+      "scope": "先加成功断言，再修改求值器绑定。"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd go test -race -count=1 -run '^TestAuthoriz' -v ./internal/auth/authorizer ./internal/adapters/etcd",
+      "exit": 0,
+      "output_excerpt": [
+        "--- PASS: TestAuthorizerAllowsBoundGrants (0.01s)",
+        "--- PASS: TestAuthorizerRefreshesOnFenceRevisionChange (0.01s)",
+        "--- PASS: TestAuthorizerRejectsInvalidFacts (0.00s)",
+        "ok  switchyard/internal/auth/authorizer  1.045s",
+        "--- PASS: TestAuthorizationFactsAtFenceRevision (1.56s)",
+        "ok  switchyard/internal/adapters/etcd  2.613s"
+      ],
+      "scope": "合成授权记录和真实单节点 etcd，使用一次性数据目录、专用 Unix socket 和仅回环的 peer 监听。覆盖提交和各读取操作的授权绑定，错误租户和授权记录拒绝，栅栏修订改变后的缓存失效及快照事务拒绝旧修订。"
+    }
+  ],
+  "limitations": [
+    "授权记录由测试写入。未验证 PostgreSQL 授权变更发布、账户生命周期、独立恢复权威、真实 serve 路径或 icsm-462 验收。"
+  ]
+}
