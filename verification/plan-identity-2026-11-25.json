@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-712",
+  "workspace": "finicky-vampirebat, base 657e1fb; plan identity, dependency and path witness changes in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64"
+  },
+  "runs": [
+    {
+      "command": "go test -race -count=1 -run '^TestNativePlan' -v ./internal/compiler",
+      "exit": 0,
+      "output_excerpt": [
+        "--- PASS: TestNativePlanIdentity (0.00s)",
+        "--- PASS: TestNativePlanRejectsUnusableDependencies (0.00s)",
+        "--- PASS: TestNativePlanIdentityBetweenProcesses (5.06s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "go list -deps ./internal/compiler",
+      "exit": 0,
+      "output_excerpt": [
+        "switchyard/internal/domain",
+        "switchyard/internal/compiler"
+      ]
+    },
+    {
+      "command": "go test -race -count=1 -run '^Test(PathWitness|IPv6PathWitness)' -v ./internal/compiler",
+      "exit": 0,
+      "output_excerpt": [
+        "--- PASS: TestPathWitnessChecksActualWireGuardAddresses (0.00s)",
+        "--- PASS: TestPathWitnessMatchesNATLeaseOnBothDirections (0.00s)",
+        "--- PASS: TestPathWitnessRejectsUnusableForwarding (0.00s)",
+        "--- PASS: TestIPv6PathWitnessRequiresReturnAndMinimumMTU (0.00s)",
+        "PASS"
+      ]
+    }
+  ],
+  "scope": [
+    "校验相同计划摘要与字节在五个子进程中一致且与 map 遍历顺序无关。改变输入版本、IR、原生制品或依赖会改变摘要。",
+    "拒绝循环、缺失或重复依赖、未知阶段，以及缺少入口保护或连接排空依赖的计划。",
+    "验证合成三层流量的正向与逆向观测。覆盖 WireGuard 源和目的前缀、有租约的双向 NAT、下一跳、路由环、MTU 和 IPv6 缺少回程。"
+  ],
+  "limitations": [
+    "输入为合成原生计划和三层观测。未验证终端交付、全流量类别、原生平台降级、真实路径或完整编译链的跨进程确定性；icsm-402 保持未完成。"
+  ]
+}

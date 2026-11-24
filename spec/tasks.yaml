@@ -9544,6 +9544,16 @@ tasks:
       - icsm-77
       - icsm-78
       - icsm-81
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T16:55:18.313Z
+      until: 2026-11-25T04:55:18.313Z
+      epoch: 1
   - id: icsm-714
     title: Research mature COTS for icsm-707
     status: ready
