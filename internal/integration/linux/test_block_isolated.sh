@@ -1,0 +1,153 @@
+#!/bin/sh
+# Exercise only a disposable network namespace and two child namespaces.
+set -eu
+if [ "${1:-}" != '--inside' ]; then
+  root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT HUP INT TERM
+  parent_net=$(readlink /proc/self/ns/net)
+  cd "$root"
+  GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/switchyard" ./cmd/switchyard
+  unshare --user --map-root-user --net --mount --propagation private \
+    "$root/internal/integration/linux/test_block_isolated.sh" --inside "$work" "$parent_net"
+  exit
+fi
+
+work=$2
+parent_net=$3
+sender=''
+receiver=''
+cleanup() {
+  if [ -n "$sender" ]; then kill "$sender" 2>/dev/null || :; fi
+  if [ -n "$receiver" ]; then kill "$receiver" 2>/dev/null || :; fi
+  if [ -n "$sender" ]; then wait "$sender" 2>/dev/null || :; fi
+  if [ -n "$receiver" ]; then wait "$receiver" 2>/dev/null || :; fi
+}
+trap cleanup EXIT HUP INT TERM
+if [ "$(id -u)" != 0 ] || [ "$(readlink /proc/self/ns/net)" = "$parent_net" ] ||
+   ! awk 'NR==1 {ok=($1==0 && $2!=0 && $3==1)} END {exit !(NR==1 && ok)}' /proc/self/uid_map ||
+   [ "$(ip -j link show | jq -r 'map(.ifname) | join(",")')" != lo ] ||
+   ! nft -j list ruleset | jq -e '.nftables | all(has("metainfo"))' >/dev/null; then
+  echo 'isolated nftables preconditions failed' >&2
+  exit 1
+fi
+
+mkfifo "$work/from.hold" "$work/to.hold"
+unshare --net /bin/sh -c 'touch "$1"; exec cat "$2"' sh "$work/from.ready" "$work/from.hold" &
+sender=$!
+unshare --net /bin/sh -c 'touch "$1"; exec cat "$2"' sh "$work/to.ready" "$work/to.hold" &
+receiver=$!
+ready=0
+for i in $(seq 1 80); do
+  if [ -f "$work/from.ready" ] && [ -f "$work/to.ready" ]; then ready=1; break; fi
+  sleep .05
+done
+if [ "$ready" != 1 ] || [ "$(readlink "/proc/$sender/ns/net")" = "$parent_net" ] ||
+   [ "$(readlink "/proc/$receiver/ns/net")" = "$parent_net" ] ||
+   [ "$(readlink "/proc/$sender/ns/net")" = "$(readlink "/proc/$receiver/ns/net")" ] ||
+   [ "$(readlink "/proc/$sender/ns/net")" = "$(readlink /proc/self/ns/net)" ] ||
+   [ "$(readlink "/proc/$receiver/ns/net")" = "$(readlink /proc/self/ns/net)" ]; then
+  echo 'isolated endpoint namespaces did not start' >&2
+  exit 1
+fi
+
+ip link add router_in type veth peer name endpoint_in
+ip link add router_out type veth peer name endpoint_out
+ip link set endpoint_in netns "$sender"
+ip link set endpoint_out netns "$receiver"
+ip addr add 192.0.2.1/24 dev router_in
+ip addr add 198.51.100.1/24 dev router_out
+ip -6 addr add 2001:db8:1::1/64 dev router_in nodad
+ip -6 addr add 2001:db8:2::1/64 dev router_out nodad
+ip link set router_in up
+ip link set router_out up
+printf '1\n' > /proc/sys/net/ipv4/ip_forward
+printf '1\n' > /proc/sys/net/ipv6/conf/all/forwarding
+
+nsenter --target "$sender" --net ip link set endpoint_in up
+nsenter --target "$sender" --net ip addr add 192.0.2.2/24 dev endpoint_in
+nsenter --target "$sender" --net ip addr add 192.0.2.3/24 dev endpoint_in
+nsenter --target "$sender" --net ip -6 addr add 2001:db8:1::2/64 dev endpoint_in nodad
+nsenter --target "$sender" --net ip -6 addr add 2001:db8:1::3/64 dev endpoint_in nodad
+nsenter --target "$sender" --net ip route add default via 192.0.2.1
+nsenter --target "$sender" --net ip -6 route add default via 2001:db8:1::1
+
+nsenter --target "$receiver" --net ip link set endpoint_out up
+nsenter --target "$receiver" --net ip addr add 198.51.100.2/24 dev endpoint_out
+nsenter --target "$receiver" --net ip -6 addr add 2001:db8:2::2/64 dev endpoint_out nodad
+nsenter --target "$receiver" --net ip route add default via 198.51.100.1
+nsenter --target "$receiver" --net ip -6 route add default via 2001:db8:2::1
+
+nft -f - <<'NFT'
+add table inet switchyard_test
+add chain inet switchyard_test installed_forward { type filter hook forward priority 0; policy accept; }
+add chain inet switchyard_test tenant_a
+add chain inet switchyard_test unrelated
+add rule inet switchyard_test installed_forward jump tenant_a
+add rule inet switchyard_test unrelated ip saddr 203.0.113.0/24 drop
+NFT
+nft -j list chain inet switchyard_test unrelated > "$work/unrelated-before"
+digest=$(nft -j list chain inet switchyard_test tenant_a | sha256sum | cut -d ' ' -f 1)
+nft_version=$(nft --version | awk '{print $2}')
+cat > "$work/intent.json" <<'JSON'
+{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}
+JSON
+cat > "$work/inventory.json" <<'JSON'
+{"schemaVersion":"switchyard.compile-inventory.v1","complete":true,"ingress":[{"tenantId":"tenant-a","subjectId":"managed","nodeId":"router","namespaceId":"test-router","interface":"router_in","sources":["192.0.2.2/32","2001:db8:1::2/128"]},{"tenantId":"tenant-b","subjectId":"unmanaged","nodeId":"router","namespaceId":"test-router","interface":"router_in","sources":["192.0.2.3/32","2001:db8:1::3/128"]}]}
+JSON
+cat > "$work/capabilities.json" <<JSON
+{"schemaVersion":"switchyard.compile-capabilities.v1","nodes":[{"nodeId":"router","namespaceId":"test-router","platform":"linux","nftVersion":"$nft_version","inetForward":true,"ownerTenant":"tenant-a","leaseId":"test-tenant-a","table":"switchyard_test","chain":"tenant_a","baseDigest":"$digest"}]}
+JSON
+cat > "$work/rule-sources.json" <<'JSON'
+{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant-a","sources":[]}
+JSON
+compile() {
+  "$work/switchyard" compile --tenant tenant-a --compiler-version isolated-test \
+    --intent "$work/intent.json" --intent-version intent-v1 \
+    --inventory "$work/inventory.json" --inventory-version inventory-v1 \
+    --capabilities "$work/capabilities.json" --capabilities-version capabilities-v1 \
+    --rule-sources "$work/rule-sources.json" --rule-sources-version sources-v1
+}
+compile > "$work/plan.json"
+compile > "$work/plan-repeat.json"
+cmp "$work/plan.json" "$work/plan-repeat.json"
+echo 'independent compile processes produced identical plan bytes'
+jq -e --arg base "$digest" '.nativePlans | length == 1 and .[0].program.expectedBaseDigest == $base and (.[0].program.drop | length == 2)' "$work/plan.json" >/dev/null
+jq -ce '.nativePlans[0].nftBatch' "$work/plan.json" > "$work/plan.nft.json"
+nft -j --check -f "$work/plan.nft.json"
+
+probe() {
+  phase=$1
+  source=$2
+  destination=$3
+  expected=$4
+  status=0
+  nsenter --target "$sender" --net ping -I "$source" -c 1 -W 3 "$destination" > "$work/probe.log" 2>&1 || status=$?
+  if [ "$status" != "$expected" ]; then
+    cat "$work/probe.log" >&2
+    echo "unexpected ping exit $status during $phase" >&2
+    ip -br addr >&2
+    ip -6 route show >&2
+    ip neigh show >&2
+    nsenter --target "$sender" --net ip -6 route show >&2
+    nsenter --target "$receiver" --net ip -6 route show >&2
+    exit 1
+  fi
+  printf '%s %s -> %s exit=%s\n' "$phase" "$source" "$destination" "$status"
+}
+probe before 192.0.2.2 198.51.100.2 0
+probe before 192.0.2.3 198.51.100.2 0
+probe before 2001:db8:1::2 2001:db8:2::2 0
+probe before 2001:db8:1::3 2001:db8:2::2 0
+if [ "$(nft -j list chain inet switchyard_test tenant_a | sha256sum | cut -d ' ' -f 1)" != "$digest" ]; then
+  echo 'isolated native chain changed before apply' >&2
+  exit 1
+fi
+nft -j -f "$work/plan.nft.json"
+probe after 192.0.2.2 198.51.100.2 1
+probe after 192.0.2.3 198.51.100.2 0
+probe after 2001:db8:1::2 2001:db8:2::2 1
+probe after 2001:db8:1::3 2001:db8:2::2 0
+nft -j list chain inet switchyard_test unrelated > "$work/unrelated-after"
+cmp "$work/unrelated-before" "$work/unrelated-after"
+echo 'isolated nftables syntax, IPv4/IPv6 scope and unrelated chain verified'

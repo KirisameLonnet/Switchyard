@@ -2,7 +2,7 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值等初步 Go 实现、接入角色查询、当前意图读取、意图提交与工作记录查询的 Protobuf 契约，以及本地登录界面初版。完整的路径验证和编译、路由器 agent、控制面服务和 Web 控制台尚未实现；没有修改生产网络。
+当前仓库包含策略求值、部分离线编译、本地登录界面、受授权的当前意图读取和提交，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、节点 agent 和业务控制台仍在实现中。
 
 本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。账户变更和完整恢复流程仍在实现中。Cloudflare 不属于系统运行的必需依赖。
 
@@ -61,6 +61,18 @@ go run ./cmd/switchyard diff --tenant TENANT \
 ```
 
 输出包含规则增删、顺序与字段变化、默认动作及相关地址来源。比较不涵盖分析诊断、未引用的对象组或完整策略语义，也不证明路径安全或安装就绪。
+
+使用四类本地冻结快照编译纯阻断策略，输出租户的 Linux/OpenWrt nftables 计划及其摘要。入口和能力快照格式见[核心计算器](spec/modules/compiler/design.yaml)。
+
+```sh
+go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERSION \
+  --intent INTENT_FILE --intent-version INTENT_VERSION \
+  --inventory INVENTORY_FILE --inventory-version INVENTORY_VERSION \
+  --capabilities CAPABILITIES_FILE --capabilities-version CAPABILITIES_VERSION \
+  --rule-sources SOURCES_FILE --rule-sources-version SOURCES_VERSION
+```
+
+编译只读取指定快照。隔离测试通过 Linux 内核验证了生成事务对 IPv4/IPv6 入口的作用范围。[隔离验证记录](verification/linux-block-compile-2026-11-25.json)
 
 ## 开发文档
 
@@ -121,7 +133,7 @@ git diff
 
 `make check` 验证 Go 格式、静态检查与单元测试、登录界面的单元测试、类型检查和构建、API 生成物一致性，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
 
-`make api-generate` 从[接入角色](api/switchyard/v1/inventory.proto)、[当前意图](api/switchyard/v1/current_intent.proto)、[意图提交](api/switchyard/v1/release.proto)和[工作记录查询](api/switchyard/v1/work.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。当前意图读取、意图提交和工作记录查询目前仅支持受限测试装配，生产认证、存储和安装仍未接通；当前 OpenAPI 尚无完整安全方案。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
+`make api-generate` 从[接入角色](api/switchyard/v1/inventory.proto)、[当前意图](api/switchyard/v1/current_intent.proto)、[意图提交](api/switchyard/v1/release.proto)和[工作记录查询](api/switchyard/v1/work.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。正式 `serve` 已通过真实 Kratos、PostgreSQL 和 etcd 验证同源 HTTP 当前意图读取和提交。工作记录、节点安装和完整 OpenAPI 安全方案仍在实现中。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
 
 受限 gRPC 提交入口在业务处理前拒绝重复或不合法的 wire 字段；grpc-go 当前将这类解码错误返回为 `Internal`，并不会调用提交服务。
 

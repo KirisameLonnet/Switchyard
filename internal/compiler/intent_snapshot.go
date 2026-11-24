@@ -350,10 +350,14 @@ func intentSchema() *intentJSONSchema {
 }
 
 func validateIntentJSON(content []byte) error {
+	return validateSnapshotJSON(content, intentSchema())
+}
+
+func validateSnapshotJSON(content []byte, schema *intentJSONSchema) error {
 	decoder := json.NewDecoder(bytes.NewReader(content))
 	decoder.UseNumber()
 	work := 0
-	if err := validateIntentJSONValue(decoder, intentSchema(), 1, &work); err != nil {
+	if err := validateIntentJSONValue(decoder, schema, 1, &work); err != nil {
 		return err
 	}
 	if _, err := decoder.Token(); err != io.EOF {

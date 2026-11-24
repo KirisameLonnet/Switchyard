@@ -1,0 +1,329 @@
+package compiler
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"sort"
+	"strings"
+
+	"switchyard/internal/domain"
+)
+
+const (
+	InventoryCompileSchema    = "switchyard.compile-inventory.v1"
+	CapabilitiesCompileSchema = "switchyard.compile-capabilities.v1"
+	RuleSourcesCompileSchema  = "switchyard.compile-rule-sources.v1"
+)
+
+var ErrCompile = errors.New("cannot compile intent")
+
+type CompileDiagnostic struct {
+	Code    string `json:"code"`
+	Field   string `json:"field,omitempty"`
+	NodeID  string `json:"nodeId,omitempty"`
+	Details string `json:"details"`
+}
+
+func (d CompileDiagnostic) Error() string {
+	return fmt.Sprintf("%s: %s %s: %s", ErrCompile, d.Code, d.Field, d.Details)
+}
+
+func (d CompileDiagnostic) Unwrap() error { return ErrCompile }
+
+type LinuxBlockCompilation struct {
+	Inputs      domain.SnapshotManifest `json:"inputs"`
+	IR          domain.ResolvedPolicy   `json:"ir"`
+	NativePlans []LinuxBlockNativePlan  `json:"nativePlans"`
+	Steps       []domain.NativePlanStep `json:"steps"`
+	PlanHash    string                  `json:"planHash"`
+}
+
+type LinuxBlockNativePlan struct {
+	Program  domain.LinuxBlockProgram `json:"program"`
+	NFTBatch json.RawMessage          `json:"nftBatch"`
+}
+
+type compileInventory struct {
+	SchemaVersion string           `json:"schemaVersion"`
+	Complete      bool             `json:"complete"`
+	Ingress       []compileIngress `json:"ingress"`
+}
+
+type compileIngress struct {
+	TenantID    string         `json:"tenantId"`
+	SubjectID   string         `json:"subjectId"`
+	NodeID      string         `json:"nodeId"`
+	NamespaceID string         `json:"namespaceId"`
+	Interface   string         `json:"interface"`
+	Sources     []netip.Prefix `json:"sources"`
+}
+
+type compileCapabilities struct {
+	SchemaVersion string                 `json:"schemaVersion"`
+	Nodes         []compileNFTAttachment `json:"nodes"`
+}
+
+type compileNFTAttachment struct {
+	NodeID      string `json:"nodeId"`
+	NamespaceID string `json:"namespaceId"`
+	Platform    string `json:"platform"`
+	NFTVersion  string `json:"nftVersion"`
+	InetForward bool   `json:"inetForward"`
+	OwnerTenant string `json:"ownerTenant"`
+	LeaseID     string `json:"leaseId"`
+	Table       string `json:"table"`
+	Chain       string `json:"chain"`
+	BaseDigest  string `json:"baseDigest"`
+}
+
+type compileRuleSources struct {
+	SchemaVersion string   `json:"schemaVersion"`
+	TenantID      string   `json:"tenantId"`
+	Sources       []string `json:"sources"`
+}
+
+type compileNodeScope struct{ node, namespace string }
+type compileIngressKey struct {
+	scope         compileNodeScope
+	interfaceName string
+}
+
+// CompileLinuxBlocks compiles an explicit all-block intent into owned nftables
+// forwarding chains. It accepts frozen snapshots and does not inspect or
+// change the operating system.
+func CompileLinuxBlocks(tenant, version string, snapshots []domain.Snapshot) (LinuxBlockCompilation, error) {
+	var empty LinuxBlockCompilation
+	// Retain the exact bytes verified by BuildSnapshotManifest and the decoders.
+	frozen := slices.Clone(snapshots)
+	for i := range frozen {
+		if len(frozen[i].Content) == 0 || len(frozen[i].Content) > MaxIntentSnapshotBytes {
+			return empty, CompileDiagnostic{Code: "invalid-intent", Field: string(frozen[i].Kind), Details: "snapshot size is invalid"}
+		}
+		frozen[i].Content = slices.Clone(frozen[i].Content)
+	}
+	manifest, err := BuildSnapshotManifest(version, frozen)
+	if err != nil {
+		return empty, CompileDiagnostic{Code: "stale-input", Details: err.Error()}
+	}
+	byKind := make(map[domain.SnapshotKind]domain.Snapshot, len(frozen))
+	for _, snapshot := range frozen {
+		byKind[snapshot.Kind] = snapshot
+	}
+	analysis, err := AnalyzeIntentSnapshot(tenant, byKind[domain.SnapshotIntent])
+	if err != nil {
+		return empty, CompileDiagnostic{Code: "invalid-intent", Field: "intent", Details: err.Error()}
+	}
+	policy := analysis.Resolved.Policy
+	if policy.Default == nil || policy.Default.Kind != domain.ActionBlock {
+		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "intent.defaultAction", Details: "route lowering is unavailable"}
+	}
+	for _, rule := range policy.Rules {
+		if rule.Action.Kind != domain.ActionBlock {
+			return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "intent.rules." + rule.ID, Details: "route lowering is unavailable"}
+		}
+	}
+
+	var inventory compileInventory
+	var capabilities compileCapabilities
+	var sources compileRuleSources
+	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], blockInventorySchema(), &inventory); err != nil ||
+		inventory.SchemaVersion != InventoryCompileSchema || !inventory.Complete {
+		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory is required"}
+	}
+	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], blockCapabilitiesSchema(), &capabilities); err != nil ||
+		capabilities.SchemaVersion != CapabilitiesCompileSchema {
+		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities", Details: "unknown capability snapshot"}
+	}
+	if err := decodeBlockSnapshot(byKind[domain.SnapshotSources], blockSourcesSchema(), &sources); err != nil ||
+		sources.SchemaVersion != RuleSourcesCompileSchema || sources.TenantID != tenant || len(sources.Sources) != 0 {
+		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "sources", Details: "this backend supports an empty local rule-source snapshot"}
+	}
+	blocks, err := blockClassifications(tenant, inventory.Ingress)
+	if err != nil {
+		return empty, err
+	}
+	native, steps, err := lowerLinuxBlocks(tenant, blocks, capabilities.Nodes)
+	if err != nil {
+		return empty, err
+	}
+	ir, err := json.Marshal(analysis.Resolved)
+	if err != nil {
+		return empty, CompileDiagnostic{Code: "invalid-intent", Details: "cannot serialize resolved intent"}
+	}
+	identity, err := BindNativePlan(tenant, manifest, ir, steps)
+	if err != nil {
+		return empty, err
+	}
+	return LinuxBlockCompilation{Inputs: manifest, IR: analysis.Resolved, NativePlans: native, Steps: identity.Steps, PlanHash: identity.Hash}, nil
+}
+
+func blockClassifications(tenant string, inventory []compileIngress) (map[compileNodeScope][]domain.LinuxForwardBlock, error) {
+	if len(inventory) == 0 || len(inventory) > 1024 {
+		return nil, CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "ingress inventory is missing or exceeds the supported bound"}
+	}
+	type observedPrefix struct {
+		tenant, subject string
+		prefix          netip.Prefix
+	}
+	observed := make(map[compileIngressKey][]observedPrefix)
+	blocks := make(map[compileNodeScope][]domain.LinuxForwardBlock)
+	total := 0
+	for _, ingress := range inventory {
+		if !validPlanID(ingress.TenantID) || !validPlanID(ingress.SubjectID) || !validPlanID(ingress.NodeID) ||
+			!validPlanID(ingress.NamespaceID) || !validLinuxInterface(ingress.Interface) || len(ingress.Sources) == 0 ||
+			len(ingress.Sources) > 4096-total {
+			return nil, CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "ingress identity or source evidence is incomplete"}
+		}
+		total += len(ingress.Sources)
+		scope := compileNodeScope{ingress.NodeID, ingress.NamespaceID}
+		key := compileIngressKey{scope, ingress.Interface}
+		for _, prefix := range ingress.Sources {
+			if !prefix.IsValid() || prefix != prefix.Masked() || !validAddress(prefix.Addr()) {
+				return nil, CompileDiagnostic{Code: "invalid-intent", NodeID: ingress.NodeID, Field: "inventory.ingress.sources", Details: "invalid or noncanonical source prefix"}
+			}
+			entry := observedPrefix{ingress.TenantID, ingress.SubjectID, prefix}
+			duplicate := false
+			for _, existing := range observed[key] {
+				if existing == entry {
+					duplicate = true
+					break
+				}
+				if (entry.tenant == tenant || existing.tenant == tenant) &&
+					(entry.tenant != existing.tenant || entry.subject != existing.subject) && existing.prefix.Overlaps(prefix) {
+					return nil, CompileDiagnostic{Code: "ambiguous-identity", NodeID: ingress.NodeID, Field: "inventory.ingress.sources", Details: "physical ingress has overlapping source identities"}
+				}
+			}
+			if duplicate {
+				continue
+			}
+			observed[key] = append(observed[key], entry)
+			if ingress.TenantID == tenant {
+				blocks[scope] = append(blocks[scope], domain.LinuxForwardBlock{SubjectID: ingress.SubjectID, Interface: ingress.Interface, Source: prefix})
+			}
+		}
+	}
+	if len(blocks) == 0 {
+		return nil, CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "no scoped ingress role"}
+	}
+	return blocks, nil
+}
+
+func lowerLinuxBlocks(tenant string, blocks map[compileNodeScope][]domain.LinuxForwardBlock, caps []compileNFTAttachment) ([]LinuxBlockNativePlan, []domain.NativePlanStep, error) {
+	byScope := make(map[compileNodeScope]compileNFTAttachment, len(caps))
+	type attachment struct {
+		scope        compileNodeScope
+		table, chain string
+	}
+	owners := make(map[attachment]string)
+	for _, capability := range caps {
+		scope := compileNodeScope{capability.NodeID, capability.NamespaceID}
+		key := attachment{scope, capability.Table, capability.Chain}
+		if owner, found := owners[key]; found && owner != capability.OwnerTenant && (owner == tenant || capability.OwnerTenant == tenant) {
+			return nil, nil, CompileDiagnostic{Code: "ownership-conflict", NodeID: scope.node, Field: "capabilities.nodes", Details: "multiple tenants claim the native chain"}
+		}
+		owners[key] = capability.OwnerTenant
+		if capability.OwnerTenant != tenant {
+			continue
+		}
+		if _, duplicate := byScope[scope]; duplicate {
+			return nil, nil, CompileDiagnostic{Code: "ownership-conflict", NodeID: scope.node, Field: "capabilities.nodes", Details: "ambiguous chain lease"}
+		}
+		byScope[scope] = capability
+	}
+	ordered := make([]compileNodeScope, 0, len(blocks))
+	for scope := range blocks {
+		ordered = append(ordered, scope)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].node != ordered[j].node {
+			return ordered[i].node < ordered[j].node
+		}
+		return ordered[i].namespace < ordered[j].namespace
+	})
+	programs := make([]LinuxBlockNativePlan, 0, len(ordered))
+	steps := make([]domain.NativePlanStep, 0, len(ordered))
+	for _, scope := range ordered {
+		capability, exists := byScope[scope]
+		if !exists || (capability.Platform != "linux" && capability.Platform != "openwrt") || !capability.InetForward || !validPlanID(capability.NFTVersion) {
+			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.node, Field: "capabilities.nodes.inetForward", Details: "verified nftables inet forwarding attachment is required"}
+		}
+		if !validPlanID(capability.LeaseID) || !validPlanID(capability.Table) || !validPlanID(capability.Chain) || !validPathDigest(capability.BaseDigest) {
+			return nil, nil, CompileDiagnostic{Code: "ownership-conflict", NodeID: scope.node, Field: "capabilities.nodes", Details: "missing ownership or native base digest"}
+		}
+		drop := blocks[scope]
+		sort.Slice(drop, func(i, j int) bool {
+			a, b := drop[i], drop[j]
+			if a.Interface != b.Interface {
+				return a.Interface < b.Interface
+			}
+			if a.SubjectID != b.SubjectID {
+				return a.SubjectID < b.SubjectID
+			}
+			return compareSourcePrefix(a.Source, b.Source) < 0
+		})
+		program := domain.LinuxBlockProgram{NodeID: scope.node, NetworkNamespaceID: scope.namespace, NFTVersion: capability.NFTVersion,
+			Table: capability.Table, Chain: capability.Chain, LeaseID: capability.LeaseID, ExpectedBaseDigest: capability.BaseDigest, Drop: drop}
+		batch, err := renderLinuxBlockNFT(program)
+		if err != nil {
+			return nil, nil, err
+		}
+		plan := LinuxBlockNativePlan{Program: program, NFTBatch: batch}
+		data, err := json.Marshal(plan)
+		if err != nil {
+			return nil, nil, ErrCompile
+		}
+		artifact := sha256.Sum256(data)
+		stepID := sha256.Sum256([]byte("switchyard/linux-forward-block/v1\x00" + scope.node + "\x00" + scope.namespace))
+		programs = append(programs, plan)
+		steps = append(steps, domain.NativePlanStep{ID: hex.EncodeToString(stepID[:]), NodeID: scope.node,
+			Stage: domain.ProtectIngress, ArtifactDigest: hex.EncodeToString(artifact[:])})
+	}
+	return programs, steps, nil
+}
+
+func validLinuxInterface(name string) bool {
+	return len(name) < 16 && validPlanID(name) && !strings.ContainsAny(name, " /:*\t\n") && name != "." && name != ".."
+}
+
+func decodeBlockSnapshot(snapshot domain.Snapshot, schema *intentJSONSchema, target any) error {
+	if !validJSONStringUnicode(snapshot.Content) || validateSnapshotJSON(snapshot.Content, schema) != nil {
+		return ErrCompile
+	}
+	decoder := json.NewDecoder(bytes.NewReader(snapshot.Content))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(target)
+}
+
+func blockInventorySchema() *intentJSONSchema {
+	text, boolean := &intentJSONSchema{kind: intentString}, &intentJSONSchema{kind: intentBool}
+	ingress := intentObjectSchema(map[string]intentJSONField{
+		"tenantId": required(text), "subjectId": required(text), "nodeId": required(text), "namespaceId": required(text),
+		"interface": required(text), "sources": required(arrayOf(text)),
+	})
+	return intentObjectSchema(map[string]intentJSONField{
+		"schemaVersion": required(text), "complete": required(boolean), "ingress": required(arrayOf(ingress)),
+	})
+}
+
+func blockCapabilitiesSchema() *intentJSONSchema {
+	text, boolean := &intentJSONSchema{kind: intentString}, &intentJSONSchema{kind: intentBool}
+	node := intentObjectSchema(map[string]intentJSONField{
+		"nodeId": required(text), "namespaceId": required(text), "platform": required(text), "nftVersion": required(text),
+		"inetForward": required(boolean), "ownerTenant": required(text), "leaseId": required(text),
+		"table": required(text), "chain": required(text), "baseDigest": required(text),
+	})
+	return intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "nodes": required(arrayOf(node))})
+}
+
+func blockSourcesSchema() *intentJSONSchema {
+	text := &intentJSONSchema{kind: intentString}
+	return intentObjectSchema(map[string]intentJSONField{
+		"schemaVersion": required(text), "tenantId": required(text), "sources": required(arrayOf(text)),
+	})
+}
