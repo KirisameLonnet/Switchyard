@@ -14,6 +14,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 初始化成功后会移除 admin socket 的文件系统入口。若 Kratos 重启重新创建该入口，运行 `switchyard init-admin --config BOOTSTRAP_CONFIG --seal` 后再启动控制面。`serve` 的 `bootstrapSocket` 指向同一路径，`postgres.dsn` 指向保存初始化状态的产品身份存储。遇到响应丢失，在账号完成前使用相同的配置和凭据恢复原操作。[隔离验证记录](verification/admin-bootstrap-2026-11-25.json)
 
+`serve` 要求意图集群和独立恢复权威均使用 mTLS。意图集群连接配置在 `etcd`，独立权威地址及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch` 配置在 `recoveryAuthority`。使用权限分离的运维凭据可运行 `switchyard maintenance --config OPERATOR_CONFIG` 关闭旧代次。重新签发及验收仍需恢复对账和节点验证。[维护封锁验证](verification/writer-maintenance-2026-11-25.json)
+
 ## 本地意图分析
 
 使用现有意图 JSON 文件运行离线分析，明确指定文件所属租户和快照版本：

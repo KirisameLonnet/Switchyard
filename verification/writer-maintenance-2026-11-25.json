@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-706",
+  "workspace": "finicky-vampirebat, base e97cd43; writer fence and maintenance changes in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, 0689586",
+    "etcd_sha256": "b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8"
+  },
+  "command": "SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd go test -race -count=1 -run '^TestWriterFenceUsesIndependentAuthority$' -v ./internal/adapters/etcd",
+  "exit": 0,
+  "output_excerpt": [
+    "=== RUN   TestWriterFenceUsesIndependentAuthority",
+    "--- PASS: TestWriterFenceUsesIndependentAuthority (3.40s)",
+    "PASS"
+  ],
+  "scope": [
+    "两个实际单节点 etcd 进程使用不同集群 ID、临时数据目录和私有 Unix socket。正常 epoch 能提交并返回幂等结果。",
+    "不匹配的控制器凭据摘要、缺失镜像、维护中的提交及重放、重写旧 epoch、旧配置启动、旧租户栅栏或失去独立连接均拒绝。",
+    "对错误业务集群调用维护时，独立权威先关闭并阻断正在运行的旧服务。重新创建维护对象后，可对原业务集群完成镜像封闭。"
+  ],
+  "limitations": [
+    "etcd 连接是测试 Unix socket，凭据摘要与新 epoch 由夹具提供。未运行真实 mTLS 证书轮换、恢复快照、实际节点水位核对或正式 serve 验收。"
+  ]
+}

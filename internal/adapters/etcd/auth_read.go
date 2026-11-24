@@ -24,7 +24,7 @@ func (s *Store) ReadFence(ctx context.Context, tenantID string) (domain.Observed
 		return domain.ObservedAuthFence{}, domain.TrustedAuthEpoch{}, err
 	}
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: tenantID}, 0, "")
-	response, err := s.client.Txn(ctx).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	response, err := s.txn(ctx).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil || response == nil {
 		return domain.ObservedAuthFence{}, domain.TrustedAuthEpoch{}, controller.ErrAuthorizationUnknown
 	}
@@ -35,7 +35,8 @@ func (s *Store) ReadFence(ctx context.Context, tenantID string) (domain.Observed
 	fenceKV, epochKV := records[0], records[1]
 	var fence domain.AuthFence
 	if !durableAuthRecord(fenceKV, 64<<10) || decode(fenceKV.Value, &fence) != nil || fence.TenantID != tenantID ||
-		!durableAuthRecord(epochKV, 256) || string(epochKV.Value) != fence.AuthorityEpoch {
+		!durableAuthRecord(epochKV, 256) || string(epochKV.Value) != fence.AuthorityEpoch ||
+		s.writer != nil && s.writer.head.Epoch != fence.AuthorityEpoch {
 		return domain.ObservedAuthFence{}, domain.TrustedAuthEpoch{}, controller.ErrAuthorizationUnknown
 	}
 	return domain.ObservedAuthFence{Fence: fence, Revision: uint64(fenceKV.ModRevision)},
@@ -52,7 +53,7 @@ func (s *Store) ReadSnapshot(ctx context.Context, fence domain.AuthFencePrecondi
 	}
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: fence.TenantID}, 0, "")
 	snapshots := s.root + "/tenants/" + component(fence.TenantID) + "/auth/snapshots/"
-	response, err := s.client.Txn(ctx).If(authConditions(keys, fence)...).
+	response, err := s.txn(ctx).If(s.authConditions(keys, fence)...).
 		Then(clientv3.OpGet(snapshots+"commit-intent"), clientv3.OpGet(snapshots+"inventory-read")).Commit()
 	if err != nil || response == nil || !response.Succeeded {
 		return commitpolicy.Snapshot{}, policy.Snapshot{}, controller.ErrAuthorizationUnknown

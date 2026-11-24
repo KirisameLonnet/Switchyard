@@ -425,3 +425,36 @@ options:
     expected: 篡改或过期计划被执行计数为 0，拒绝返回稳定诊断。
     related:
       - icsm-261
+  - id: icsm-707
+    title: 独立 etcd quorum 与 epoch 专用 mTLS
+    status: open
+    description: 复用 etcd 线性读、事务 CAS 及独立集群 ID，恢复权威存储独立于业务快照，按代次绑定专用服务端和控制器证书。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/op-guide/recovery/
+    cost: 需独立持久 quorum、恢复权限分离和按代次轮换凭据；业务备份不得写回恢复权威。
+    related:
+      - icsm-706
+  - id: icsm-709
+    title: PostgreSQL 事务与 etcd CAS 发布授权快照
+    status: open
+    description: 复用 PostgreSQL 操作日志与原子修订，etcd CAS 依照现有授权状态机关闭和激活栅栏，OPA 求值绑定已发布快照。
+    kind: cots
+    catalog: https://etcd.io/docs/v3.6/learning/api/
+    related:
+      - icsm-708
+  - id: icsm-711
+    title: Ory Kratos 与 PostgreSQL 持久节流
+    status: open
+    description: 复用本地密码及会话框架，通过受保护同源入口和 PostgreSQL 事务跨副本限制可信账户、源与全局额度。
+    kind: cots
+    catalog: https://github.com/ory/kratos/tree/v26.2.0
+    related:
+      - icsm-710
+  - id: icsm-713
+    title: 现有 Go 纯编译模块与标准库稳定编码
+    status: open
+    description: 复用已实现的规则解析、路径追踪和 Linux 原生资源诊断，使用 Go JSON 及 SHA-256 做确定性计划编码和绑定。
+    kind: cots
+    catalog: https://pkg.go.dev/encoding/json
+    related:
+      - icsm-712

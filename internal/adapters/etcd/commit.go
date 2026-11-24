@@ -42,16 +42,13 @@ const maxIntentBytes = 512 * 1024
 type Store struct {
 	client *clientv3.Client
 	root   string
+	writer *WriterFence
 }
 
 var _ controller.CommitStore = (*Store)(nil)
 
-// NewCommitStore returns the production transaction-protocol store for the
-// given connected client and root prefix. The service assembly must deploy the
-// authority as a replicated quorum cluster whose reads are linearizable and
-// whose writes compare the active fence and epoch preconditions in the same
-// transaction as configured here; the recovery protocol supplies the
-// non-rollbackable epoch. No endpoint is contacted here.
+// NewCommitStore builds the transaction store used by isolated fixtures.
+// Runtime assembly uses NewFencedCommitStore with an independent authority.
 func NewCommitStore(client *clientv3.Client, root string) (*Store, error) {
 	if client == nil || root == "" {
 		return nil, ErrIndependentEpochRequired
@@ -164,7 +161,7 @@ func (s *Store) LookupReplay(ctx context.Context, request controller.AtomicCommi
 		return controller.CommitResult{}, false, controller.ErrInvalidRequest
 	}
 	keys := keysFor(s.root, request, 0, makeWorkID(request.TenantID, request.IdempotencyKey))
-	response, err := s.client.Txn(ctx).If(authConditions(keys, request.AuthorizationFence)...).Then(
+	response, err := s.txn(ctx).If(s.authConditions(keys, request.AuthorizationFence)...).Then(
 		clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.idem),
 	).Commit()
 	if err != nil {
@@ -246,7 +243,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 		}
 		encoded[i] = string(b)
 	}
-	conditions := append(authConditions(keys, request.AuthorizationFence),
+	conditions := append(s.authConditions(keys, request.AuthorizationFence),
 		clientv3.Compare(clientv3.Version(keys.idem), "=", 0),
 		clientv3.Compare(clientv3.Version(keys.version), "=", 0),
 		clientv3.Compare(clientv3.Version(keys.work), "=", 0),
@@ -266,7 +263,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	if state.currentKV == nil {
 		puts = append(puts, clientv3.OpPut(keys.identity, encoded[5]))
 	}
-	transaction, err := s.client.Txn(ctx).If(conditions...).Then(puts...).Commit()
+	transaction, err := s.txn(ctx).If(conditions...).Then(puts...).Commit()
 	if err != nil {
 		return controller.CommitResult{}, controller.ErrOutcomeUnknown
 	}
@@ -300,14 +297,14 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 		scopedRequest := request
 		scopedRequest.ResourceID = resource
 		keys = keysFor(s.root, scopedRequest, 0, makeWorkID(request.TenantID, request.IdempotencyKey))
-		conditions := authConditions(keys, request.AuthorizationFence)
+		conditions := s.authConditions(keys, request.AuthorizationFence)
 		if pinnedIdem != nil {
 			conditions = append(conditions,
 				clientv3.Compare(clientv3.CreateRevision(keys.idem), "=", pinnedIdem.CreateRevision),
 				clientv3.Compare(clientv3.ModRevision(keys.idem), "=", pinnedIdem.ModRevision),
 				clientv3.Compare(clientv3.Value(keys.idem), "=", string(pinnedIdem.Value)))
 		}
-		first, err := s.client.Txn(ctx).If(conditions...).Then(
+		first, err := s.txn(ctx).If(conditions...).Then(
 			clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.idem), clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity),
 			clientv3.OpGet(keys.history, clientv3.WithPrefix(), clientv3.WithKeysOnly(), clientv3.WithLimit(1)),
 		).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
@@ -404,7 +401,7 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 			replayIndex = len(referenceKeys)
 			referenceKeys = append(referenceKeys, replayKeys.version, replayKeys.work, replayKeys.audit)
 		}
-		conditions = append(authConditions(keys, request.AuthorizationFence), clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
+		conditions = append(s.authConditions(keys, request.AuthorizationFence), clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
 		if state.idemKV == nil {
 			conditions = append(conditions, clientv3.Compare(clientv3.Version(keys.idem), "=", 0))
 		} else {
@@ -417,7 +414,7 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 		for _, key := range referenceKeys {
 			ops = append(ops, clientv3.OpGet(key))
 		}
-		refs, err := s.client.Txn(ctx).If(conditions...).Then(ops...).Commit()
+		refs, err := s.txn(ctx).If(conditions...).Then(ops...).Commit()
 		if err != nil {
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
 		}
@@ -499,6 +496,14 @@ func authConditions(keys commitKeys, fence domain.AuthFencePreconditions) []clie
 	}
 }
 
+func (s *Store) authConditions(keys commitKeys, fence domain.AuthFencePreconditions) []clientv3.Cmp {
+	conditions := authConditions(keys, fence)
+	if s.writer != nil {
+		conditions = append(conditions, clientv3.Compare(clientv3.Value(keys.epoch), "=", s.writer.head.Epoch))
+	}
+	return conditions
+}
+
 func validateRequest(r controller.AtomicCommit) error {
 	for _, field := range []string{r.TenantID, r.ResourceID, r.ActorID, r.RequestID, r.IdempotencyKey, r.AuthorizationFence.AuthorityEpoch} {
 		if !utf8.ValidString(field) {
@@ -561,11 +566,11 @@ func (s *Store) legacyResource(ctx context.Context, request controller.AtomicCom
 		return "", controller.ErrOutcomeUnknown
 	}
 	history := keysFor(s.root, request, record.Result.Revision, record.Result.WorkID)
-	conditions := append(authConditions(keys, request.AuthorizationFence),
+	conditions := append(s.authConditions(keys, request.AuthorizationFence),
 		clientv3.Compare(clientv3.CreateRevision(keys.idem), "=", idem.CreateRevision),
 		clientv3.Compare(clientv3.ModRevision(keys.idem), "=", idem.ModRevision),
 		clientv3.Compare(clientv3.Value(keys.idem), "=", string(idem.Value)))
-	response, err := s.client.Txn(ctx).If(conditions...).Then(
+	response, err := s.txn(ctx).If(conditions...).Then(
 		clientv3.OpGet(history.work), clientv3.OpGet(history.audit),
 	).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {

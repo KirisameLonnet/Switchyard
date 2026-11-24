@@ -50,7 +50,7 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	// the persisted active fence; the caller has already authorized the read.
 	scope := controller.AtomicCommit{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: "isolated-work-read", AuthorizationFence: f}
 	keys := keysFor(s.root, scope, 0, request.WorkID)
-	first, err := s.client.Txn(ctx).If(authConditions(keys, f)...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.work)).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	first, err := s.txn(ctx).If(s.authConditions(keys, f)...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.work)).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
@@ -86,9 +86,9 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	actual := scope
 	actual.ResourceID = work.ResourceID
 	history := keysFor(s.root, actual, work.Revision, request.WorkID)
-	conditions := append(authConditions(keys, f),
+	conditions := append(s.authConditions(keys, f),
 		clientv3.Compare(clientv3.CreateRevision(keys.work), "=", workKV.CreateRevision), clientv3.Compare(clientv3.ModRevision(keys.work), "=", workKV.ModRevision), clientv3.Compare(clientv3.Value(keys.work), "=", string(workKV.Value)))
-	second, err := s.client.Txn(ctx).If(conditions...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(history.version), clientv3.OpGet(keys.work), clientv3.OpGet(keys.audit)).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	second, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(history.version), clientv3.OpGet(keys.work), clientv3.OpGet(keys.audit)).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}

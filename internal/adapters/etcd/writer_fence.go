@@ -1,0 +1,207 @@
+package etcd
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"errors"
+	"slices"
+	"time"
+
+	clientv3 "go.etcd.io/etcd/client/v3"
+)
+
+// WriterHead is published by the independent recovery authority. Controller
+// credentials have read-only access to this record and cannot issue epochs.
+type WriterHead struct {
+	AuthorityID        string   `json:"authorityId"`
+	Epoch              string   `json:"epoch"`
+	Generation         uint64   `json:"generation"`
+	State              string   `json:"state"`
+	IntentClusterID    uint64   `json:"intentClusterId"`
+	IntentServerKeys   []string `json:"intentServerKeySha256"`
+	WriterCertificates []string `json:"writerCertificateSha256"`
+}
+
+var ErrWriterClosed = errors.New("authority is unavailable or this writer is fenced")
+
+// WriterFence pins a controller process to one independently issued head. A
+// process cannot move to another generation simply by observing a new head.
+type WriterFence struct {
+	client    *clientv3.Client
+	key       string
+	epoch     string
+	clusterID uint64
+	head      WriterHead
+	digest    string
+	revision  int64
+}
+
+func NewWriterFence(ctx context.Context, client *clientv3.Client, key string, clusterID uint64, authorityID, epoch string, writerCertificate tls.Certificate) (*WriterFence, error) {
+	if ctx == nil || client == nil || key == "" || clusterID == 0 || authorityID == "" || epoch == "" || len(writerCertificate.Certificate) == 0 {
+		return nil, ErrWriterClosed
+	}
+	fence := &WriterFence{client: client, key: key, epoch: epoch, clusterID: clusterID}
+	head, revision, digest, err := fence.readHead(ctx)
+	certificateDigest := sha256.Sum256(writerCertificate.Certificate[0])
+	if err != nil || head.AuthorityID != authorityID || head.Epoch != epoch || head.State != "active" ||
+		!slices.Contains(head.WriterCertificates, hex.EncodeToString(certificateDigest[:])) {
+		return nil, ErrWriterClosed
+	}
+	fence.head, fence.digest, fence.revision = head, digest, revision
+	return fence, nil
+}
+
+func (f *WriterFence) readHead(ctx context.Context) (WriterHead, int64, string, error) {
+	var head WriterHead
+	if f == nil || f.client == nil || ctx == nil {
+		return head, 0, "", ErrWriterClosed
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	response, err := f.client.Txn(ctx).Then(clientv3.OpGet(f.key), clientv3.OpGet(writerEpochKey(f.key, f.epoch))).Commit()
+	if err != nil || response == nil || response.Header == nil || response.Header.ClusterId != f.clusterID {
+		return head, 0, "", ErrWriterClosed
+	}
+	records, err := transactionReads(response.Responses, 2)
+	if err != nil || !durableAuthRecord(records[0], 16<<10) || !immutableKV(records[1]) {
+		return head, 0, "", ErrWriterClosed
+	}
+	record, issuance := records[0], records[1]
+	if decode(record.Value, &head) != nil || !validWriterHead(head, f.clusterID) || head.Epoch != f.epoch ||
+		issuance.Lease != 0 || !validDigest(string(issuance.Value)) {
+		return WriterHead{}, 0, "", ErrWriterClosed
+	}
+	if head.State == "maintenance" {
+		// The closed head still references the issuance it retired.
+		if issuance.ModRevision >= record.ModRevision {
+			return WriterHead{}, 0, "", ErrWriterClosed
+		}
+		return head, record.ModRevision, string(issuance.Value), nil
+	}
+	sum := sha256.Sum256(record.Value)
+	digest := hex.EncodeToString(sum[:])
+	if issuance.ModRevision != record.ModRevision || string(issuance.Value) != digest {
+		return WriterHead{}, 0, "", ErrWriterClosed
+	}
+	return head, record.ModRevision, digest, nil
+}
+
+func validWriterHead(head WriterHead, authorityClusterID uint64) bool {
+	if head.AuthorityID == "" || head.Epoch == "" || head.Generation == 0 || head.IntentClusterID == 0 || head.IntentClusterID == authorityClusterID ||
+		(head.State != "active" && head.State != "maintenance") {
+		return false
+	}
+	return validDigests(head.IntentServerKeys) && validDigests(head.WriterCertificates)
+}
+
+func validDigests(digests []string) bool {
+	if len(digests) == 0 || len(digests) > 128 {
+		return false
+	}
+	for i, digest := range digests {
+		if !validDigest(digest) || i > 0 && digest <= digests[i-1] {
+			return false
+		}
+	}
+	return true
+}
+
+// VerifyPeer augments normal CA and hostname verification on every intent
+// cluster connection. A restored cluster must have a new epoch-specific key.
+func (f *WriterFence) VerifyPeer(state tls.ConnectionState) error {
+	if f == nil || len(state.VerifiedChains) == 0 || len(state.PeerCertificates) == 0 {
+		return ErrWriterClosed
+	}
+	sum := sha256.Sum256(state.PeerCertificates[0].RawSubjectPublicKeyInfo)
+	if !slices.Contains(f.head.IntentServerKeys, hex.EncodeToString(sum[:])) {
+		return ErrWriterClosed
+	}
+	return nil
+}
+
+func (f *WriterFence) check(ctx context.Context) error {
+	head, revision, digest, err := f.readHead(ctx)
+	if err != nil || head.State != "active" || digest != f.digest || revision != f.revision {
+		return ErrWriterClosed
+	}
+	return nil
+}
+
+func writerHeadKey(root string) string { return root + "/authority/writer-head" }
+
+func writerEpochKey(headKey, epoch string) string { return headKey + "/epochs/" + component(epoch) }
+
+// NewFencedCommitStore requires both the pinned recovery head and its local
+// mirror before opening the control plane. The mirror is compared in every
+// transaction, including reads, idempotency lookups and retries.
+func NewFencedCommitStore(ctx context.Context, client *clientv3.Client, root string, fence *WriterFence) (*Store, error) {
+	if fence == nil {
+		return nil, ErrWriterClosed
+	}
+	s, err := NewCommitStore(client, root)
+	if err != nil {
+		return nil, err
+	}
+	s.writer = fence
+	if _, err := s.txn(ctx).Then(clientv3.OpGet(writerHeadKey(root))).Commit(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) txn(ctx context.Context) clientv3.Txn {
+	if s.writer == nil {
+		return s.client.Txn(ctx)
+	}
+	return &fencedTxn{ctx: ctx, store: s}
+}
+
+type fencedTxn struct {
+	ctx     context.Context
+	store   *Store
+	compare []clientv3.Cmp
+	success []clientv3.Op
+	failure []clientv3.Op
+}
+
+func (t *fencedTxn) If(conditions ...clientv3.Cmp) clientv3.Txn {
+	t.compare = append(t.compare, conditions...)
+	return t
+}
+
+func (t *fencedTxn) Then(ops ...clientv3.Op) clientv3.Txn {
+	t.success = append(t.success, ops...)
+	return t
+}
+
+func (t *fencedTxn) Else(ops ...clientv3.Op) clientv3.Txn {
+	t.failure = append(t.failure, ops...)
+	return t
+}
+
+func (t *fencedTxn) Commit() (*clientv3.TxnResponse, error) {
+	fence := t.store.writer
+	if err := fence.check(t.ctx); err != nil {
+		return nil, err
+	}
+	key := writerHeadKey(t.store.root)
+	response, err := t.store.client.Txn(t.ctx).If(clientv3.Compare(clientv3.Value(key), "=", fence.digest),
+		clientv3.Compare(clientv3.LeaseValue(key), "=", 0)).
+		Then(clientv3.OpTxn(t.compare, t.success, t.failure)).Commit()
+	if err != nil {
+		return nil, err
+	}
+	if response == nil || response.Header == nil || response.Header.ClusterId != fence.head.IntentClusterID ||
+		!response.Succeeded || len(response.Responses) != 1 || response.Responses[0] == nil {
+		return nil, ErrWriterClosed
+	}
+	result := response.Responses[0].GetResponseTxn()
+	// If the independent authority is lost after the request, the caller
+	// receives an unknown outcome and must resolve it under an active head.
+	if result == nil || fence.check(t.ctx) != nil {
+		return nil, ErrWriterClosed
+	}
+	return &clientv3.TxnResponse{Header: response.Header, Succeeded: result.Succeeded, Responses: result.Responses}, nil
+}

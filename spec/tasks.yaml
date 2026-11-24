@@ -3720,6 +3720,8 @@ tasks:
     source:
       - icsm-76
       - icsm-262
+    dependsOn:
+      - icsm-712
   - id: icsm-403
     title: 将结构化授权栅栏绑定到意图提交
     status: done
@@ -9397,6 +9399,9 @@ tasks:
       - icsm-446
     dependsOn:
       - icsm-700
+      - icsm-706
+      - icsm-708
+      - icsm-710
     lifecycle: open
     readiness: ready
   - id: icsm-703
@@ -9475,3 +9480,119 @@ tasks:
       - icsm-82
       - icsm-83
       - icsm-84
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T16:17:57.035Z
+      until: 2026-11-25T04:17:57.035Z
+      epoch: 1
+  - id: icsm-708
+    title: 发布 PostgreSQL 授权快照并以租户栅栏协调变更
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-701
+    description: 实现持久授权变更操作、栅栏关闭、PostgreSQL 原子应用、摘要核对及再次激活，真实测试并发撤销、提交、读取重放、崩溃及未知响应。
+    source:
+      - icsm-393
+      - icsm-109
+  - id: icsm-710
+    title: 接入 Kratos 本地会话生命周期和跨副本节流
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-701
+    description: 将同源登录与登出、密码更改和禁用守卫接入实际服务，用 PostgreSQL 跨副本节流约束账户、来源和全局计算量；验证旧会话、竞态及故障关闭。
+    source:
+      - icsm-445
+      - icsm-446
+      - icsm-393
+    dependsOn:
+      - icsm-700
+  - id: icsm-712
+    title: 聚合固定输入编译与确定性 PlanHash
+    status: ready
+    priority: high
+    intent: build
+    description: 复用现有纯地址展开、策略、路径追踪与平台资源诊断，将固定输入绑定至规范化 IR、各节点实际原生计划、依赖图、诊断和语义差异，拒绝未能证明的路径及不支持的能力。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-81
+  - id: icsm-714
+    title: Research mature COTS for icsm-707
+    status: ready
+    source:
+      - icsm-707
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-707, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-707
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-707
+    originKey: issue:icsm-7:icsm-707
+  - id: icsm-715
+    title: Research mature COTS for icsm-709
+    status: ready
+    source:
+      - icsm-709
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-709, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-709
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-709
+    originKey: issue:icsm-7:icsm-709
+  - id: icsm-716
+    title: Research mature COTS for icsm-711
+    status: ready
+    source:
+      - icsm-711
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-711, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-711
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-711
+    originKey: issue:icsm-7:icsm-711
+  - id: icsm-717
+    title: Research mature COTS for icsm-713
+    status: ready
+    source:
+      - icsm-713
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-713, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-713
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-713
+    originKey: issue:icsm-7:icsm-713

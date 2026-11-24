@@ -64,7 +64,7 @@ func sandboxEtcd(t *testing.T, interceptors ...grpc.UnaryClientInterceptor) *cli
 	cmd := exec.Command(verifiedBinary, "--name=isolated", "--data-dir="+filepath.Join(dir, "data"),
 		"--listen-client-urls="+clientURL, "--advertise-client-urls=http://127.0.0.1:0",
 		"--listen-peer-urls="+peerURL, "--initial-advertise-peer-urls="+peerURL,
-		"--initial-cluster=isolated="+peerURL, "--initial-cluster-state=new", "--initial-cluster-token=switchyard-isolated", "--log-level=error")
+		"--initial-cluster=isolated="+peerURL, "--initial-cluster-state=new", "--initial-cluster-token="+filepath.Base(dir), "--log-level=error")
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C"}
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs

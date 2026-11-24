@@ -163,7 +163,7 @@ func (s *Store) sandboxApplyNodeEvent(ctx context.Context, r sandboxNodeRequest)
 		if err := ctx.Err(); err != nil {
 			return sandboxNodeResult{}, errNodeCASUnknown
 		}
-		result, err := s.client.Txn(ctx).If(authConditions(authKeys, r.Auth)...).Then(
+		result, err := s.txn(ctx).If(s.authConditions(authKeys, r.Auth)...).Then(
 			clientv3.OpGet(authKeys.fence), clientv3.OpGet(authKeys.epoch), clientv3.OpGet(keys.identity), clientv3.OpGet(keys.state), clientv3.OpGet(keys.fence), clientv3.OpGet(keys.target), clientv3.OpGet(keys.event),
 		).Commit()
 		if err != nil {
@@ -239,12 +239,12 @@ func (s *Store) sandboxApplyNodeEvent(ctx context.Context, r sandboxNodeRequest)
 		if err != nil {
 			return sandboxNodeResult{}, errNodeCASInvalid
 		}
-		conditions := append(authConditions(authKeys, r.Auth), clientv3.Compare(clientv3.Version(keys.event), "=", 0))
+		conditions := append(s.authConditions(authKeys, r.Auth), clientv3.Compare(clientv3.Version(keys.event), "=", 0))
 		for i, key := range []string{keys.identity, keys.state, keys.fence, keys.target} {
 			kv := rows[i+2]
 			conditions = append(conditions, clientv3.Compare(clientv3.CreateRevision(key), "=", kv.CreateRevision), clientv3.Compare(clientv3.ModRevision(key), "=", kv.ModRevision), clientv3.Compare(clientv3.Value(key), "=", string(kv.Value)))
 		}
-		written, err := s.client.Txn(ctx).If(conditions...).Then(clientv3.OpPut(keys.state, string(next)), clientv3.OpPut(keys.event, string(entry))).Commit()
+		written, err := s.txn(ctx).If(conditions...).Then(clientv3.OpPut(keys.state, string(next)), clientv3.OpPut(keys.event, string(entry))).Commit()
 		if err != nil {
 			return sandboxNodeResult{}, errNodeCASUnknown
 		}

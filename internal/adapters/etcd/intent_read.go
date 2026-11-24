@@ -45,7 +45,7 @@ func (s *Store) LookupCurrentIntent(ctx context.Context, request controller.Atom
 	// does not authenticate the actor or authorize the resource.
 	scope := controller.AtomicCommit{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: "isolated-intent-read", AuthorizationFence: f}
 	keys := keysFor(s.root, scope, 0, "unused")
-	first, err := s.client.Txn(ctx).If(authConditions(keys, f)...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity)).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	first, err := s.txn(ctx).If(s.authConditions(keys, f)...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity)).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
@@ -94,14 +94,14 @@ func (s *Store) LookupCurrentIntent(ctx context.Context, request controller.Atom
 		workIDs = append(workIDs, identity.FirstWorkID)
 		workRevisions = append(workRevisions, 1)
 	}
-	conditions := append(authConditions(keys, f),
+	conditions := append(s.authConditions(keys, f),
 		clientv3.Compare(clientv3.CreateRevision(keys.current), "=", currentKV.CreateRevision), clientv3.Compare(clientv3.ModRevision(keys.current), "=", currentKV.ModRevision), clientv3.Compare(clientv3.Value(keys.current), "=", string(currentKV.Value)),
 		clientv3.Compare(clientv3.CreateRevision(keys.identity), "=", identityKV.CreateRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", identityKV.ModRevision), clientv3.Compare(clientv3.Value(keys.identity), "=", string(identityKV.Value)))
 	workOps := []clientv3.Op{clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)}
 	for _, key := range workKeys {
 		workOps = append(workOps, clientv3.OpGet(key))
 	}
-	second, err := s.client.Txn(ctx).If(conditions...).Then(workOps...).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	second, err := s.txn(ctx).If(conditions...).Then(workOps...).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
@@ -150,7 +150,7 @@ func (s *Store) LookupCurrentIntent(ctx context.Context, request controller.Atom
 		firstKeys := keysFor(s.root, scope, 1, identity.FirstWorkID)
 		historyOps = append(historyOps, clientv3.OpGet(firstKeys.version), clientv3.OpGet(firstKeys.audit))
 	}
-	third, err := s.client.Txn(ctx).If(conditions...).Then(historyOps...).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	third, err := s.txn(ctx).If(conditions...).Then(historyOps...).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}

@@ -88,8 +88,11 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "init-admin" {
 		return runInitAdmin(args[1:], os.Stdin, out)
 	}
+	if len(args) != 0 && args[0] == "maintenance" {
+		return runMaintenance(args[1:])
+	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|init-admin|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|init-admin|maintenance|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

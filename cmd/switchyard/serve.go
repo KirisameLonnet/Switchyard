@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -37,14 +38,15 @@ import (
 // serveConfig is the control-plane assembly configuration. Deployment
 // supplies every field; this service adds no defaults it cannot verify.
 type serveConfig struct {
-	HTTPListen      string    `json:"httpListen"`
-	GRPC            serveGRPC `json:"grpc"`
-	TLSCertFile     string    `json:"tlsCertFile"`
-	TLSKeyFile      string    `json:"tlsKeyFile"`
-	BootstrapSocket string    `json:"bootstrapSocket"`
-	ETCD            serveETCD `json:"etcd"`
-	Ory             serveOry  `json:"ory"`
-	Postgres        servePG   `json:"postgres"`
+	HTTPListen      string        `json:"httpListen"`
+	GRPC            serveGRPC     `json:"grpc"`
+	TLSCertFile     string        `json:"tlsCertFile"`
+	TLSKeyFile      string        `json:"tlsKeyFile"`
+	BootstrapSocket string        `json:"bootstrapSocket"`
+	ETCD            serveETCD     `json:"etcd"`
+	Recovery        serveRecovery `json:"recoveryAuthority"`
+	Ory             serveOry      `json:"ory"`
+	Postgres        servePG       `json:"postgres"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -60,12 +62,23 @@ type serveETCD struct {
 	Endpoints []string `json:"endpoints"`
 	Root      string   `json:"root"`
 	CAPEM     string   `json:"caPem"`
+	CertFile  string   `json:"clientCertFile"`
+	KeyFile   string   `json:"clientKeyFile"`
+}
+
+type serveRecovery struct {
+	ETCD        serveETCD `json:"etcd"`
+	HeadKey     string    `json:"headKey"`
+	ClusterID   uint64    `json:"clusterId"`
+	AuthorityID string    `json:"authorityId"`
+	Epoch       string    `json:"epoch"`
 }
 
 type serveOry struct {
 	Whoami           string `json:"whoami"`
 	CookieName       string `json:"cookieName"`
 	PrincipalBinding string `json:"principalBinding"`
+	CAPEM            string `json:"caPem"`
 }
 
 type servePG struct {
@@ -92,19 +105,36 @@ func runServe(args []string) error {
 		return fmt.Errorf("load serve tls key pair: %w", err)
 	}
 	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM([]byte(c.ETCD.CAPEM)) {
-		return fmt.Errorf("etcd ca pem invalid")
+	if !roots.AppendCertsFromPEM([]byte(c.Ory.CAPEM)) {
+		return errors.New("invalid Ory CA")
 	}
-	client, err := clientv3.New(clientv3.Config{
-		Endpoints:   append([]string{}, c.ETCD.Endpoints...),
-		DialTimeout: 3 * time.Second,
-		TLS:         &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
-	})
+	authorityTLS, err := etcdClientTLS(c.Recovery.ETCD)
+	if err != nil {
+		return errors.New("invalid recovery authority TLS configuration")
+	}
+	authorityClient, err := connectETCD(c.Recovery.ETCD.Endpoints, authorityTLS)
+	if err != nil {
+		return errors.New("cannot configure recovery authority client")
+	}
+	defer authorityClient.Close()
+	intentTLS, err := etcdClientTLS(c.ETCD)
+	if err != nil {
+		return errors.New("invalid intent authority TLS configuration")
+	}
+	bootCtx, bootCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer bootCancel()
+	fence, err := etcd.NewWriterFence(bootCtx, authorityClient, c.Recovery.HeadKey, c.Recovery.ClusterID,
+		c.Recovery.AuthorityID, c.Recovery.Epoch, intentTLS.Certificates[0])
+	if err != nil {
+		return fmt.Errorf("recovery authority: %w", err)
+	}
+	intentTLS.VerifyConnection = fence.VerifyPeer
+	client, err := connectETCD(c.ETCD.Endpoints, intentTLS)
 	if err != nil {
 		return fmt.Errorf("etcd client: %w", err)
 	}
 	defer client.Close()
-	store, err := etcd.NewCommitStore(client, c.ETCD.Root)
+	store, err := etcd.NewFencedCommitStore(bootCtx, client, c.ETCD.Root, fence)
 	if err != nil {
 		return fmt.Errorf("etcd commit store: %w", err)
 	}
@@ -263,9 +293,38 @@ func readServeConfig(path string) (serveConfig, error) {
 	if strings.TrimSpace(c.HTTPListen) == "" || c.GRPC.CurrentIntent == "" || c.GRPC.Release == "" || c.GRPC.Work == "" || c.GRPC.Preview == "" ||
 		c.TLSCertFile == "" || c.TLSKeyFile == "" || c.BootstrapSocket == "" ||
 		c.ETCD.Root == "" || len(c.ETCD.Endpoints) == 0 || c.ETCD.CAPEM == "" ||
-		c.Ory.Whoami == "" || c.Ory.CookieName == "" || c.Ory.PrincipalBinding == "" ||
+		c.Ory.Whoami == "" || c.Ory.CookieName == "" || c.Ory.PrincipalBinding == "" || c.Ory.CAPEM == "" ||
+		c.Recovery.HeadKey == "" || c.Recovery.ClusterID == 0 || c.Recovery.AuthorityID == "" || c.Recovery.Epoch == "" ||
 		c.Postgres.DSN == "" || c.Postgres.Key == "" {
 		return serveConfig{}, errors.New("serve config incomplete")
 	}
 	return c, nil
+}
+
+func etcdClientTLS(config serveETCD) (*tls.Config, error) {
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM([]byte(config.CAPEM)) {
+		return nil, errors.New("invalid etcd CA")
+	}
+	certificate, err := tls.LoadX509KeyPair(config.CertFile, config.KeyFile)
+	if err != nil {
+		return nil, errors.New("invalid etcd mTLS key pair")
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{certificate}}, nil
+}
+
+func connectETCD(endpoints []string, transport *tls.Config) (*clientv3.Client, error) {
+	if len(endpoints) == 0 {
+		return nil, errors.New("etcd endpoints are required")
+	}
+	for _, endpoint := range endpoints {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Port() == "" || u.User != nil ||
+			u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+			return nil, errors.New("invalid HTTPS etcd endpoint")
+		}
+	}
+	return clientv3.New(clientv3.Config{
+		Endpoints: endpoints, DialTimeout: 3 * time.Second, TLS: transport,
+	})
 }
