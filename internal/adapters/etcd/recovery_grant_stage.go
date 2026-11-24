@@ -91,6 +91,7 @@ func (m *WriterMaintenance) matchesRecoveryTarget(next WriterHead, target Recove
 		next.IntentRoot != m.head.IntentRoot || next.IntentRoot != target.IntentRoot ||
 		next.IntentClusterID != target.IntentClusterID || next.IntentClusterID == m.head.IntentClusterID ||
 		!slices.Equal(next.IntentServerKeys, target.IntentServerKeys) || !slices.Equal(next.WriterCertificates, []string{target.WriterCertificateDigest}) ||
+		!slices.Equal(next.KratosServerKeys, target.KratosServerKeys) || !m.recoveryKratosKeysMatch(next.KratosServerKeys) ||
 		!slices.Equal(next.RecoverySigners, m.head.RecoverySigners) || next.IdentityOrigin == nil {
 		return false
 	}

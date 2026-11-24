@@ -34,6 +34,8 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 `serve` 的 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用 [登录节流迁移](internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`，其值为 32 字节随机密钥的 Base64 编码。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。[正式入口隔离联测](verification/serve-browser-2026-11-25.json)
 
+为身份恢复配置 `initialHead.identityOrigin` 时，可一并在 `initialHead.kratosServerKeySha256` 固定 Kratos 服务端公钥。后继的私有恢复配置使用 `restoredKratosServerKeySha256`，并由对应证书启动连接已复核身份库的本地 Kratos。后继服务要求公钥固定，所有浏览器及会话请求沿用独立权威的绑定。[Kratos 连接隔离验证](verification/recovery-kratos-binding-2026-11-25.json)
+
 应用 [本地会话迁移](internal/adapters/postgres/migrations/004_local_sessions.sql) 后，既有登录需要重新验证以取得 Switchyard 会话登记。各副本使用相同的 `ory.principalBinding`。运维人员可通过 `switchyard disable-account --config OPERATOR_CONFIG --identity KRATOS_UUID` 禁止账户访问 Switchyard。私有配置包含 `postgresDSN`、`bootstrapSocket` 和 `principalBinding`。[双副本会话验证](verification/local-session-disable-2026-11-25.json)
 
 会话和改密流程关联由正式服务绑定到独立权威签发的代次。首代登记可继续读取，后继要求重新登录；未完成的旧改密操作仍需可验证的运维恢复。[会话代次隔离验证](verification/recovery-session-scope-2026-11-25.json)

@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-773",
+  "workspace": "finicky-vampirebat, base 2da0605, implementation and fixtures in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, independent authority and separate restored intent cluster",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0, distinct active test processes and server keys",
+    "isolation": "Disposable network-none Docker environment, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "exit": 0,
+      "transcript_sha256": "63bb206b6122a76c548da289b0c0088e6c8d6715afbb268956b55857a0e42fdf",
+      "output_excerpt": [
+        "issued serve started with real Kratos and rejected an unissued same-CA leaf both at startup and in live browser and session transports",
+        "the successor credential authenticated the actual restored Kratos and refused the still-trusted old provider",
+        "--- PASS: TestIsolatedServeBrowser (26.06s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go vet -tags switchyard_isolated_test ./cmd/switchyard ./internal/auth/oryauth ./internal/adapters/etcd",
+      "exit": 0
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "ba5005ff9a7e166bf3b75815bdcca985c05678085a9e1146786806fea037e283",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "正式签发首代固定原 Kratos 公钥，两个正式 serve 副本下原生浏览器登录成功。另一公钥由同一真实 CA 签发并单独确认普通 TLS 可用；正式启动拒绝，真实已运行副本的浏览器和会话传输均在 HTTP 前拒绝，替代服务收到零请求。",
+    "从实际成对备份恢复后，保留操作拒绝原服务端公钥和缺失公钥，接受固定新公钥的候选。真实恢复 PostgreSQL 上启动第二个原生 Kratos，候选连接检查接受新服务并在两个 CA 都可信时拒绝旧服务。"
+  ],
+  "limitations": [
+    "替代同 CA 服务只验证 TLS 凭据边界。恢复 Kratos 到数据库的部署由运维控制，证据来自实际运行配置与独立核对，TLS 本身不证明提供方进程的数据库选择。正式活动后继的联合验收仍需签发流程。"
+  ]
+}

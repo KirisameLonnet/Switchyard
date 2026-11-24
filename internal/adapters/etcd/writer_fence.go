@@ -28,6 +28,7 @@ type WriterHead struct {
 	IntentServerKeys   []string                    `json:"intentServerKeySha256"`
 	WriterCertificates []string                    `json:"writerCertificateSha256"`
 	IdentityOrigin     *domain.IdentityOrigin      `json:"identityOrigin,omitempty"`
+	KratosServerKeys   []string                    `json:"kratosServerKeySha256,omitempty"`
 	RecoverySigners    []domain.NodeRecoverySigner `json:"recoverySigners,omitempty"`
 }
 
@@ -116,6 +117,8 @@ func validWriterHead(head WriterHead, authorityClusterID uint64) bool {
 	}
 	return (head.IntentRoot == "" || validAuthorityPath(head.IntentRoot)) &&
 		(head.IdentityOrigin == nil || validIdentityOrigin(*head.IdentityOrigin)) &&
+		(len(head.KratosServerKeys) == 0 || head.IdentityOrigin != nil && validDigests(head.KratosServerKeys)) &&
+		(head.State != "active" || head.Generation == 1 || len(head.KratosServerKeys) != 0) &&
 		validRecoverySigners(head.RecoverySigners) &&
 		validDigests(head.IntentServerKeys) && validDigests(head.WriterCertificates)
 }
@@ -217,6 +220,13 @@ func (s *Store) IdentityAuthority() domain.IdentityAuthority {
 		return domain.IdentityAuthority{}
 	}
 	return s.writer.IdentityAuthority()
+}
+
+func (s *Store) IdentityProviderVerifier() func(tls.ConnectionState) error {
+	if s == nil || s.writer == nil || len(s.writer.head.KratosServerKeys) == 0 {
+		return nil
+	}
+	return InitialIntentPeerVerifier(WriterHead{IntentServerKeys: s.writer.head.KratosServerKeys})
 }
 
 func (s *Store) txn(ctx context.Context) clientv3.Txn {

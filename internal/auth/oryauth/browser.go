@@ -52,7 +52,7 @@ func NewBrowser(upstream, origin string, roots *x509.CertPool, limiter LoginAtte
 			Transport: &http.Transport{
 				Proxy:                  nil,
 				DialContext:            (&net.Dialer{Timeout: timeout}).DialContext,
-				TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots.Clone()},
+				TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots.Clone(), VerifyConnection: auth.verifyPeer},
 				TLSHandshakeTimeout:    timeout,
 				ResponseHeaderTimeout:  5 * time.Second,
 				MaxResponseHeaderBytes: 32 << 10,

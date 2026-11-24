@@ -23,6 +23,7 @@ type recoveryReservationConfig struct {
 	RestoredIntent          serveETCD `json:"restoredIntent"`
 	RestoredIntentClusterID uint64    `json:"restoredIntentClusterId"`
 	RestoredServerKeys      []string  `json:"restoredIntentServerKeySha256"`
+	RestoredKratosKeys      []string  `json:"restoredKratosServerKeySha256,omitempty"`
 	RecoveryID              string    `json:"recoveryId"`
 	NextEpoch               string    `json:"nextEpoch"`
 }
@@ -73,7 +74,8 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 	}
 	defer restored.Close()
 	target := etcd.RecoveryTarget{Epoch: config.NextEpoch, IntentRoot: config.IntentRoot,
-		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
+		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys,
+		KratosServerKeys: config.RestoredKratosKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
 	switch command {
 	case "stage-recovered-grant-ledger", "stage-recovered-grant-fences", "prepare-node-takeover", "record-node-takeover", "confirm-node-takeover":
 		return runPendingRecoveryPhase(ctx, maintenance, restored, config, target, command, receiptPath.value, out)

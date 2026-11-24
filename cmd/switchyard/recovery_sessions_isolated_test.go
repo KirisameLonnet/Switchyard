@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -21,13 +22,18 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
 	"switchyard/internal/auth/oryauth"
 	"switchyard/internal/domain"
 )
 
+type testProviderTLS struct {
+	CA, Certificate, Key string
+}
+
 func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig,
-	target *pgxpool.Pool, browser *http.Client) {
+	target *pgxpool.Pool, browser *http.Client, providerTLS testProviderTLS) {
 	t.Helper()
 	// Exercise the real restored provider and ledger while the product
 	// activation gate is still closed. The cloned realm is disposable.
@@ -38,7 +44,8 @@ func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir strin
 	}
 	defer clear(raw)
 	nativeConfig := strings.NewReplacer("dsn: "+isolatedBootstrapDSN, "dsn: "+recovery.KratosDSN,
-		"  public:\n", "  public:\n    port: 18443\n", isolatedBootstrapSocket, filepath.Join(dir, "next-kratos.sock")).Replace(string(raw))
+		"  public:\n", "  public:\n    port: 18443\n", isolatedBootstrapSocket, filepath.Join(dir, "next-kratos.sock"),
+		"/tmp/cert.pem", providerTLS.Certificate, "/tmp/key.pem", providerTLS.Key).Replace(string(raw))
 	if !strings.Contains(nativeConfig, "dsn: "+recovery.KratosDSN) {
 		t.Fatal("the native provider fixture did not select restored PostgreSQL")
 	}
@@ -60,10 +67,24 @@ func serveTestIdentitySessionEpochs(t *testing.T, ctx context.Context, dir strin
 		conn.Close()
 		return true
 	})
-	pem, err := os.ReadFile("/tmp/cert.pem")
+	pem, err := os.ReadFile(providerTLS.CA)
 	if err != nil {
 		t.Fatal(err)
 	}
+	originalPEM, err := os.ReadFile("/tmp/cert.pem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) || !roots.AppendCertsFromPEM(originalPEM) {
+		t.Fatal("could not trust both old and new provider CA chains")
+	}
+	verify := etcd.InitialIntentPeerVerifier(etcd.WriterHead{IntentServerKeys: recovery.RestoredKratosKeys})
+	if err := oryauth.CheckProductionPeer(ctx, "https://"+native, roots, verify); err != nil ||
+		oryauth.CheckProductionPeer(ctx, "https://127.0.0.1:4433", roots, verify) == nil {
+		t.Fatal("independent successor provider keys did not distinguish the real restored and original Kratos")
+	}
+	t.Log("the successor credential authenticated the actual restored Kratos and refused the still-trusted old provider")
 	oldNative := serveTestClient(t, native, pem, nil)
 	oldNative.Jar = browser.Jar
 	sessionInfo := func(client *http.Client) oryauth.SessionRef {

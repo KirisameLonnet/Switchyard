@@ -40,6 +40,7 @@ type Authenticator struct {
 	cookieName, namespace string
 	slots                 chan struct{}
 	sessions              SessionLedger
+	verifyPeer            func(tls.ConnectionState) error
 }
 
 var _ inventory.Authenticator = (*Authenticator)(nil)
@@ -47,11 +48,12 @@ var _ inventory.Authenticator = (*Authenticator)(nil)
 // NewProduction returns the production session authenticator for the
 // trusted deployment identity, using an HTTPS literal loopback endpoint
 // with caller-pinned certificates and a shared local admission ledger.
-func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool, sessions SessionLedger) (*Authenticator, error) {
+func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool, sessions SessionLedger,
+	verifyPeer func(tls.ConnectionState) error) (*Authenticator, error) {
 	if sessions == nil {
 		return nil, ErrUnavailable
 	}
-	auth, err := newLoopback(endpoint, cookieName, namespace, roots)
+	auth, err := newLoopbackWithPeer(endpoint, cookieName, namespace, roots, verifyPeer)
 	if err != nil {
 		return nil, err
 	}
@@ -62,6 +64,10 @@ func NewProduction(endpoint, cookieName, namespace string, roots *x509.CertPool,
 // newLoopback is the production constructor of this adapter. It accepts
 // only HTTPS literal loopback endpoints and caller-pinned certificates.
 func newLoopback(endpoint, cookieName, namespace string, roots *x509.CertPool) (*Authenticator, error) {
+	return newLoopbackWithPeer(endpoint, cookieName, namespace, roots, nil)
+}
+
+func newLoopbackWithPeer(endpoint, cookieName, namespace string, roots *x509.CertPool, verifyPeer func(tls.ConnectionState) error) (*Authenticator, error) {
 	u, err := loopbackEndpoint(endpoint)
 	if err != nil || roots == nil || !validCookieName(cookieName) || !validNamespace(namespace) {
 		return nil, ErrUnavailable
@@ -70,7 +76,7 @@ func newLoopback(endpoint, cookieName, namespace string, roots *x509.CertPool) (
 	baseTransport := &http.Transport{
 		Proxy:                  nil,
 		DialContext:            (&net.Dialer{Timeout: timeout}).DialContext,
-		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots.Clone()},
+		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots.Clone(), VerifyConnection: verifyPeer},
 		TLSHandshakeTimeout:    timeout,
 		ResponseHeaderTimeout:  timeout,
 		MaxResponseHeaderBytes: 32 << 10,
@@ -83,7 +89,28 @@ func newLoopback(endpoint, cookieName, namespace string, roots *x509.CertPool) (
 	cfg.OperationServers = nil
 	cfg.HTTPClient = client
 	cfg.Debug = false
-	return &Authenticator{client: ory.NewAPIClient(cfg), cookieName: cookieName, namespace: namespace, slots: make(chan struct{}, maxConcurrent)}, nil
+	return &Authenticator{client: ory.NewAPIClient(cfg), cookieName: cookieName, namespace: namespace,
+		slots: make(chan struct{}, maxConcurrent), verifyPeer: verifyPeer}, nil
+}
+
+// CheckProductionPeer confirms a configured public credential before the
+// control plane accepts requests. Both request transports also verify it.
+func CheckProductionPeer(ctx context.Context, endpoint string, roots *x509.CertPool, verifyPeer func(tls.ConnectionState) error) error {
+	u, err := loopbackEndpoint(endpoint)
+	if err != nil || roots == nil || verifyPeer == nil {
+		return ErrUnavailable
+	}
+	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: timeout}, Config: &tls.Config{
+		MinVersion: tls.VersionTLS12, RootCAs: roots.Clone(), VerifyConnection: verifyPeer,
+	}}
+	bounded, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	conn, err := dialer.DialContext(bounded, "tcp", u.Host)
+	if err != nil {
+		return ErrUnavailable
+	}
+	conn.Close()
+	return nil
 }
 
 func loopbackEndpoint(endpoint string) (*url.URL, error) {

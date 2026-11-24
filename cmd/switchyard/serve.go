@@ -166,7 +166,11 @@ func runServe(args []string) error {
 	if err != nil {
 		return errors.New("postgres local session admission is unavailable")
 	}
-	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots, sessions)
+	providerVerifier := store.IdentityProviderVerifier()
+	if providerVerifier != nil && oryauth.CheckProductionPeer(bootCtx, c.Ory.Whoami, roots, providerVerifier) != nil {
+		return errors.New("issued Kratos TLS identity is unavailable")
+	}
+	auth, err := oryauth.NewProduction(c.Ory.Whoami, c.Ory.CookieName, c.Ory.PrincipalBinding, roots, sessions, providerVerifier)
 	if err != nil {
 		return fmt.Errorf("ory authenticator: %w", err)
 	}

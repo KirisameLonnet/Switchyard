@@ -37,6 +37,7 @@ type RecoveryTarget struct {
 	IntentRoot              string
 	IntentClusterID         uint64
 	IntentServerKeys        []string
+	KratosServerKeys        []string
 	WriterCertificateDigest string
 }
 
@@ -71,7 +72,7 @@ func (m *WriterMaintenance) verifySuccessor(ctx context.Context, restored *clien
 	next := WriterHead{AuthorityID: m.head.AuthorityID, Epoch: target.Epoch, Generation: m.head.Generation + 1,
 		State: "maintenance", IntentClusterID: target.IntentClusterID, IntentRoot: target.IntentRoot,
 		IntentServerKeys: slices.Clone(target.IntentServerKeys), WriterCertificates: []string{target.WriterCertificateDigest},
-		IdentityOrigin: &origin, RecoverySigners: slices.Clone(m.head.RecoverySigners)}
+		IdentityOrigin: &origin, KratosServerKeys: slices.Clone(target.KratosServerKeys), RecoverySigners: slices.Clone(m.head.RecoverySigners)}
 	if !validWriterHead(next, m.authority.clusterID) {
 		return empty, ErrRecoveryReservation
 	}
@@ -84,6 +85,9 @@ func (m *WriterMaintenance) verifySuccessor(ctx context.Context, restored *clien
 		if slices.Contains(m.head.WriterCertificates, cert) {
 			return empty, ErrRecoveryReservation
 		}
+	}
+	if !m.recoveryKratosKeysMatch(next.KratosServerKeys) {
+		return empty, ErrRecoveryReservation
 	}
 	checkpoint, err := m.compareRestoredCheckpoint(ctx, restored, next.IntentRoot, next.IntentClusterID, visit)
 	if err != nil {
@@ -125,6 +129,18 @@ func (m *WriterMaintenance) verifySuccessor(ctx context.Context, restored *clien
 		clientv3.Compare(clientv3.LeaseValue(verified), "=", 0),
 		clientv3.Compare(clientv3.Version(issued), "=", 0))
 	return verifiedSuccessor{reservation: reservation, raw: string(raw), conditions: conditions}, nil
+}
+
+func (m *WriterMaintenance) recoveryKratosKeysMatch(next []string) bool {
+	if len(m.head.KratosServerKeys) != 0 && len(next) == 0 {
+		return false
+	}
+	for _, key := range next {
+		if slices.Contains(m.head.KratosServerKeys, key) {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *WriterMaintenance) successorKeys(verified verifiedSuccessor) (string, string) {

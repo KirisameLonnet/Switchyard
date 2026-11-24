@@ -10324,3 +10324,26 @@ tasks:
       since: 2026-11-24T21:16:15.229Z
       until: 2026-11-25T09:24:29.421Z
       epoch: 2
+  - id: icsm-773
+    title: 将后继认证固定到独立批准的 Kratos TLS 身份
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 在独立签发范围固定真实 Kratos 服务端公钥，预先登记后继不同的身份服务密钥。正式登录代理、会话核验和改密路径都要核对同一固定公钥。换证的恢复实例只能使用对应私有配置和已验证恢复库，原密钥、错误同 CA 对端、未知绑定按合同拒绝。保留旧版首代兼容，缺绑定的后继不得投入运行。
+    source:
+      - icsm-82
+      - icsm-83
+    dependsOn:
+      - icsm-745
+      - icsm-769
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T21:26:29.520Z
+      until: 2026-11-25T09:31:03.411Z
+      epoch: 2

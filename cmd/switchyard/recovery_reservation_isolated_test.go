@@ -66,6 +66,8 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	pair.ProductDSN, pair.KratosDSN = exactIdentity, exactIdentity
 	pair.ProductClusterID = sourceID(exactIdentity)
 	pair.KratosClusterID = pair.ProductClusterID
+	nativeCA, nativeCert, nativeKey, nativeDigest, _, _ := serveTestTLS(t, dir, "reserve-kratos")
+	nativeTLS := testProviderTLS{CA: nativeCA, Certificate: nativeCert, Key: nativeKey}
 	target := func(label, file string) (recoveryReservationConfig, *clientv3.Client) {
 		t.Helper()
 		// The snapshot retains etcd RBAC. A new CA issues a fresh key for
@@ -77,7 +79,8 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 			t.Fatal("restored authority has no expected mirror")
 		}
 		return recoveryReservationConfig{identityCheckpointConfig: pair, RestoredIntent: cfg,
-			RestoredIntentClusterID: res.Header.ClusterId, RestoredServerKeys: []string{spki}, RecoveryID: "native-recovery-2",
+			RestoredIntentClusterID: res.Header.ClusterId, RestoredServerKeys: []string{spki},
+			RestoredKratosKeys: []string{nativeDigest}, RecoveryID: "native-recovery-2",
 			NextEpoch: "successor-epoch"}, client
 	}
 	stale, _ := target("reserve-older", oldSnapshot)
@@ -117,6 +120,11 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	previousRound := current
 	previousRound.RecoveryID = "native-recovery-1"
 	refuse(previousRound, etcd.ErrNodeRecovery.Error())
+	oldProvider := current
+	oldProvider.RestoredKratosKeys = []string{serveTestProviderDigest(t)}
+	refuse(oldProvider, etcd.ErrRecoveryReservation.Error())
+	oldProvider.RestoredKratosKeys = nil
+	refuse(oldProvider, etcd.ErrRecoveryReservation.Error())
 
 	mirror := current.IntentRoot + "/authority/writer-head"
 	sealed, err := restored.Get(ctx, mirror)
@@ -155,6 +163,7 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	if err != nil || peer.err != nil || !bytes.Equal(raw, peer.body) || json.Unmarshal(raw, &reservation) != nil ||
 		reservation.NextHead.Epoch != current.NextEpoch || reservation.NextHead.Generation != 2 ||
 		reservation.NextHead.State != "maintenance" || reservation.NextHead.IntentClusterID != current.RestoredIntentClusterID ||
+		len(reservation.NextHead.KratosServerKeys) != 1 || reservation.NextHead.KratosServerKeys[0] != nativeDigest ||
 		reservation.NodeEvidence.ConfirmedScopes != 1 || reservation.IntentCheckpointDigest != reservation.NodeEvidence.CheckpointDigest {
 		t.Fatalf("actual successor reservation failed to converge: %v (%s), %v (%s)", err, raw, peer.err, peer.body)
 	}
@@ -220,7 +229,7 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	}
 	serveTestTakeover(t, ctx, dir, cfgFile, current)
 	assertRuntimeClosed()
-	serveTestIdentitySessionEpochs(t, ctx, dir, current, database, browser)
+	serveTestIdentitySessionEpochs(t, ctx, dir, current, database, browser, nativeTLS)
 }
 
 func testRecoveryGrantManifestKey(config recoveryReservationConfig) string {

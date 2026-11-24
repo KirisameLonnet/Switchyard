@@ -148,6 +148,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		native := origin
 		native.Schema = "public"
 		head.IdentityOrigin = &domain.IdentityOrigin{PrincipalBinding: principalNamespace, Product: origin, Kratos: native}
+		if successorServeMode(mode) {
+			head.KratosServerKeys = []string{serveTestProviderDigest(t)}
+		}
 	}
 	recovery := serveRecovery{ETCD: authorityCfg, HeadKey: authorityKey, ClusterID: clusterID(authority), AuthorityID: authorityName, Epoch: epoch}
 	provision := filepath.Join(dir, "provision.json")
@@ -240,6 +243,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == "serve-recovery-reserve" {
+		serveTestProviderBinding(t, ctx, dir, config, relay, client, readPath)
+	}
 	if mode == "serve-identity-maintenance" {
 		serveTestIdentityMaintenance(t, ctx, dir, config, pem, password, identityID, client)
 		return
@@ -1029,6 +1035,7 @@ type serveTestRelay struct {
 	listener net.Listener
 	mu       sync.Mutex
 	blocked  bool
+	target   string
 	active   map[net.Conn]struct{}
 }
 
@@ -1038,7 +1045,7 @@ func startServeTestRelay(t *testing.T) *serveTestRelay {
 	if err != nil {
 		t.Fatal(err)
 	}
-	relay := &serveTestRelay{listener: listener, active: make(map[net.Conn]struct{})}
+	relay := &serveTestRelay{listener: listener, target: "127.0.0.1:4433", active: make(map[net.Conn]struct{})}
 	t.Cleanup(func() {
 		_ = listener.Close()
 		relay.setBlocked(true)
@@ -1066,15 +1073,30 @@ func (r *serveTestRelay) setBlocked(blocked bool) {
 	}
 }
 
+func (r *serveTestRelay) replaceTarget(target string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.target = target
+	for conn := range r.active {
+		_ = conn.Close()
+	}
+}
+
 func (r *serveTestRelay) forward(in net.Conn) {
 	defer in.Close()
-	out, err := net.DialTimeout("tcp", "127.0.0.1:4433", time.Second)
+	r.mu.Lock()
+	target, blocked := r.target, r.blocked
+	r.mu.Unlock()
+	if blocked {
+		return
+	}
+	out, err := net.DialTimeout("tcp", target, time.Second)
 	if err != nil {
 		return
 	}
 	defer out.Close()
 	r.mu.Lock()
-	if r.blocked {
+	if r.blocked || r.target != target {
 		r.mu.Unlock()
 		return
 	}

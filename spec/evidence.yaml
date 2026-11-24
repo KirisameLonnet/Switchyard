@@ -568,3 +568,18 @@ evidence:
       - icsm-83
     limitations:
       - 单个已安装首次阻断节点，独立后继仍处维护
+  - id: icsm-774
+    title: 真实独立权威固定 Kratos 上游 TLS 公钥
+    kind: test
+    result: supports
+    context: verification/recovery-kratos-binding-2026-11-25.json
+    coverage: partial
+    configuration: 隔离真实 PostgreSQL 17.7、独立 etcd 3.6.17、两个 Kratos 26.2.0 进程
+    scenario: 正式 serve 启动和在途同 CA 公钥替换、真实新旧 Kratos 和独立候选保留
+    version: 工作区基于 2da0605
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+    limitations:
+      - 活动后继联合签发未执行，提供方 DSN 由受信运维部署
