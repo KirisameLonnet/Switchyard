@@ -87,8 +87,19 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("cannot map bootstrapped identity")
 	}
 
-	authorityCfg, authority, _, recoveryProcess := startServeTestEtcd(t, ctx, dir, "recovery", "")
-	intentCfg, intent, intentServerKey, intentProcess := startServeTestEtcd(t, ctx, dir, "intent", "")
+	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
+	var authorityCfg, intentCfg serveETCD
+	var authority, intent *clientv3.Client
+	var recoveryProcess, intentProcess *os.Process
+	var authorityMembers, intentMembers []*os.Process
+	var intentServerKey string
+	if mode == "serve-quorum" {
+		authorityCfg, authority, _, authorityMembers = startServeTestQuorum(t, ctx, dir, "recovery")
+		intentCfg, intent, intentServerKey, intentMembers = startServeTestQuorum(t, ctx, dir, "intent")
+	} else {
+		authorityCfg, authority, _, recoveryProcess = startServeTestEtcd(t, ctx, dir, "recovery", "")
+		intentCfg, intent, intentServerKey, intentProcess = startServeTestEtcd(t, ctx, dir, "intent", "")
+	}
 	const (
 		authorityName = "isolated-recovery"
 		authorityKey  = "/recovery/head"
@@ -164,7 +175,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
-	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-grpc" {
+	if mode == "serve-grpc" {
 		config.GRPC.CurrentIntent, config.GRPC.Release = "127.0.0.1:8553", "127.0.0.1:8554"
 		config.GRPC.Work, config.GRPC.Preview = "127.0.0.1:8555", "127.0.0.1:8556"
 		startServeTestReplica(t, ctx, dir, config, "127.0.0.1:8443")
@@ -213,8 +224,16 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if code, _ := serveTestRequest(t, ctx, peer, http.MethodGet, "/v1/current-intent?tenantId=tenant-b&resourceId=policy", nil, false); code != http.StatusForbidden {
 		t.Fatalf("foreign tenant read returned %d", code)
 	}
+	if mode == "serve-quorum" {
+		serveTestQuorumFailure(t, ctx, client, readPath, []byte(intentJSON), submission,
+			[]isolatedQuorum{
+				{name: "intent", client: intent, endpoints: intentCfg.Endpoints, processes: intentMembers},
+				{name: "recovery", client: authority, endpoints: authorityCfg.Endpoints, processes: authorityMembers},
+			})
+		return
+	}
 	var earlierSnapshot string
-	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-restore" {
+	if mode == "serve-restore" {
 		earlierSnapshot = filepath.Join(dir, "before-concurrent-updates.db")
 		saveServeTestSnapshot(t, ctx, intent, earlierSnapshot)
 	}
@@ -250,7 +269,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if earlierSnapshot != "" {
 		serveTestRestoredAuthority(t, ctx, dir, config, intent, earlierSnapshot, client, readPath)
 	}
-	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-password" {
+	if mode == "serve-password" {
 		serveTestPasswordChange(t, ctx, dir, config, pem, password, readPath, firstReplica, client, peer, jar)
 		return
 	}
@@ -273,7 +292,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	t.Log("serve committed and read the exact bytes; denied a foreign tenant and required login after logout")
 
 	remaining := 7
-	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve" {
+	if mode == "serve" {
 		serveTestAccountDisable(t, ctx, dir, config, pem, identityID, password, readPath, intentProcess)
 		remaining -= 3 // Existing session, overlapping login and disabled login.
 	}

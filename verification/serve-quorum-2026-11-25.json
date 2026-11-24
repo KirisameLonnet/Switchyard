@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-706",
+  "workspace": "finicky-vampirebat, base 50b1c8e, quorum verification and keepalive changes in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "isolation": "Disposable loopback-only containers with independent three-member etcd clusters, mTLS on client and Raft connections, and two real serve replicas"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-quorum",
+      "configuration": "Quorum fixture before adding active-connection keepalive and bounded majority-read verification",
+      "exit": 1,
+      "transcript_sha256": "823babe01ac29a66bf31d6abd4c792067f01e9d5cabfb231f234756ea02ccb70",
+      "output_excerpt": [
+        "wanted expected intent version 1 and bytes, got status 503 and version",
+        "--- FAIL: TestIsolatedServeBrowser (8.23s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-quorum",
+      "configuration": "Control plane using six-second active gRPC keepalive and one-second acknowledgment deadline",
+      "exit": 0,
+      "transcript_sha256": "3000749b28658a3309d2b17285fef8eabb5ccaa24476d43f9101e01e2f68d9ca",
+      "output_excerpt": [
+        "intent three-member cluster tolerated one follower loss, closed fresh writes, reads and replay in minority, and recovered without a partial write",
+        "recovery three-member cluster tolerated one follower loss, closed fresh writes, reads and replay in minority, and recovered without a partial write",
+        "--- PASS: TestIsolatedServeBrowser (44.02s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "output_excerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "实际配置和启动两套三成员集群。分别暂停同一集群的两个 follower。单 follower 暂停后在有界窗口恢复原版本的连贯读取。",
+    "三成员只剩一个运行时，正式 HTTP 拒绝原有授权会话的读取、新写入和幂等重放。另一独立集群仍能线性读取。",
+    "成员恢复后核实原版本保持不变，同一请求成功提交且仅推进一个版本。"
+  ],
+  "limitations": [
+    "仅验证控制面实际多数派和进程暂停故障。同一主机的隔离部署不证明独立故障域、节点持续转发、恢复签发和水位核对。"
+  ]
+}

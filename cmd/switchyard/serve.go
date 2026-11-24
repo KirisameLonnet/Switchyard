@@ -361,6 +361,7 @@ func connectETCD(endpoints []string, transport *tls.Config) (*clientv3.Client, e
 		}
 	}
 	return clientv3.New(clientv3.Config{
-		Endpoints: endpoints, DialTimeout: 3 * time.Second, TLS: transport,
+		Endpoints: endpoints, TLS: transport,
+		DialTimeout: 3 * time.Second, DialKeepAliveTime: 6 * time.Second, DialKeepAliveTimeout: time.Second,
 	})
 }

@@ -9661,3 +9661,33 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-718
     originKey: reuse:task:icsm-718:survey
+  - id: icsm-721
+    title: 实现受租约约束的 Linux 节点阻断执行与持久回读
+    status: ready
+    priority: high
+    intent: build
+    description: 使受管 Linux 节点通过正式 agent 入口验证权威授权、节点 fence、PlanHash 与原生链租约，在串行和持久日志约束下执行已有阻断制品。验证前置漂移、重复与过期操作、实际读回、进程中断和无关链隔离。只包含 Linux 阻断范围，完整编译、远端协调和其他平台分别验收。
+    source:
+      - icsm-83
+      - icsm-84
+      - icsm-86
+      - icsm-90
+      - icsm-92
+  - id: icsm-723
+    title: Research mature COTS for icsm-722
+    status: ready
+    source:
+      - icsm-722
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-722, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-722
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-722
+    originKey: issue:icsm-7:icsm-722

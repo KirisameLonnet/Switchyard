@@ -60,3 +60,13 @@ options:
     cost: 必须处理 dump 中断、未知属性、并发变化和严格隔离测试
     related:
       - icsm-574
+  - id: icsm-722
+    title: 复用 Linux nftables 原生批处理和版本比较
+    status: open
+    description: 采用 Linux 内核 nftables 的结构化事务和现有 Go netlink 客户端。批处理读取并比较内核 generation，限制作用域。OpenWrt 安装仍须单独验证。
+    kind: cots
+    catalog: https://docs.kernel.org/netlink/specs/nftables.html
+    expected: 同一事务应用进接口与来源的阻断规则，比较失败时保留无关配置。verification/linux-block-compile-2026-11-25.json 记录原生阻断语义的隔离验证。
+    cost: 需要 Linux NET_ADMIN 及已确认的链租约，内核要支持批处理 generation ID。
+    related:
+      - icsm-721
