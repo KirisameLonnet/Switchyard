@@ -4,14 +4,16 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-grpc|serve-quorum) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-grpc|serve-quorum|serve-console) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-work=$(mktemp -d); pg=''; ory=''; migration=''
+work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''
 cleanup() {
+  if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
+  if [ -n "$bridge" ]; then docker rm -fv "$bridge" >/dev/null 2>&1 || :; fi
   if [ -n "$migration" ]; then docker rm -fv "$migration" >/dev/null 2>&1 || :; fi
   if [ -n "$ory" ]; then docker rm -fv "$ory" >/dev/null 2>&1 || :; fi
   if [ -n "$pg" ]; then docker rm -fv "$pg" >/dev/null 2>&1 || :; fi
@@ -172,8 +174,56 @@ fi
 if [ "$mode" = serve-restore ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
+if [ "$mode" = serve-console ]; then
+  [ "$(id -u)" -ne 0 ] && [ -x "${SWITCHYARD_CHROMIUM:-}" ] && [ -r "$root/web/dist/index.html" ] || {
+    echo 'requires non-root host user, SWITCHYARD_CHROMIUM and a built console' >&2
+    exit 1
+  }
+  CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/browser-helper" ./internal/integration/orybrowser
+  tar -C "$root/web" --transform='s,^dist,web-dist,' --owner=10000 --group=10000 --numeric-owner -cf - dist | docker cp - "$ory:/tmp"
+fi
 docker start "$ory" >/dev/null
-if [ "$serve_mode" = 1 ]; then
+if [ "$mode" = serve-console ]; then
+  mkdir -m 0700 "$work/bridge"
+  bridge=$(docker create --pull=never --network "container:$pg" --user "$(id -u):$(id -g)" --cap-drop ALL \
+    --security-opt no-new-privileges --pids-limit 32 --memory 64m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
+    --mount "type=bind,src=$work/bridge,dst=/bridge" --entrypoint /tmp/helper "$pgimage" bridge-control)
+  case "$bridge" in *[!0-9a-f]*|'') bridge=''; echo 'invalid control bridge container' >&2; exit 1;; esac
+  state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{len .Mounts}}|{{(index .Mounts 0).Source}}|{{(index .Mounts 0).Destination}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$bridge")
+  [ "$state" = "container:$pg|1|$work/bridge|/bridge|false|0" ] || { echo 'control bridge isolation failed' >&2; exit 1; }
+  docker cp "$work/browser-helper" "$bridge:/tmp/helper"
+  docker start "$bridge" >/dev/null
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  control_test=$!
+  ready=0
+  for attempt in $(seq 1 100); do
+    if [ -S "$work/bridge/control.sock" ] && docker exec --user 10000 "$ory" test -f /tmp/console-ready; then ready=1; break; fi
+    if ! kill -0 "$control_test" 2>/dev/null; then break; fi
+    sleep .1
+  done
+  [ "$ready" = 1 ] || { echo 'the actual control plane was not ready for the browser' >&2; exit 1; }
+  spki=$(openssl x509 -in "$work/cert.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)
+  TEST_BRIDGE_SOCKET="$work/bridge/control.sock" TEST_CERT="$work/cert.pem" TEST_CERT_SPKI="$spki" \
+    TEST_CHROMIUM="$SWITCHYARD_CHROMIUM" TEST_PASSWORD_FILE="$work/password" TEST_HELPER="$work/browser-helper" \
+    TEST_RUNNER="$root/internal/integration/orybrowser/control.cjs" timeout --signal=TERM --kill-after=5s 65s unshare -Urn sh -c '
+      set -eu
+      ip link set lo up
+      test "$(ip -o link show | wc -l)" -eq 1
+      "$TEST_HELPER" relay-control &
+      relay=$!
+      trap '\''kill "$relay" 2>/dev/null || :; wait "$relay" 2>/dev/null || :'\'' EXIT HUP INT TERM
+      reachable=0
+      for attempt in $(seq 1 50); do
+        if curl --noproxy "*" --cacert "$TEST_CERT" --max-time 1 -fsS https://127.0.0.1:8443/login >/dev/null 2>&1; then reachable=1; break; fi
+        sleep .1
+      done
+      [ "$reachable" = 1 ]
+      node "$TEST_RUNNER"
+    '
+  docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
+  wait "$control_test"
+  control_test=''
+elif [ "$serve_mode" = 1 ]; then
   docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s
 elif [ "$mode" = bootstrap ]; then
   docker exec --user 10000 -e SWITCHYARD_BOOTSTRAP_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedAdminBootstrap$' -test.v -test.timeout 75s

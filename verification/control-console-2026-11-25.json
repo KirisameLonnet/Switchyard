@@ -1,0 +1,68 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-724",
+  "workspace": "finicky-vampirebat, base 6ebfac8, React console and HTTPS asset handler in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "node": "24.22.3",
+    "npm": "12.2.2",
+    "chromium": "Google Chrome for Testing 145.0.7632.6",
+    "umi": "4.7.37",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "isolation": "Two real switchyard serve replicas, separate local intent and recovery authority, disposable PostgreSQL and Kratos, browser in a separate user network namespace connected through a private Unix socket and loopback TLS"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make api-generate",
+      "exit": 0,
+      "transcript_sha256": "3d21d00cc499f1e40fc41977171b889cdfe9064461c46e50565ce8d540b9face",
+      "output_excerpt": ["✨ openapi-typescript 7.13.0", "api/third_party/google/api/field_behavior.proto: OK"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp npm --prefix web run build",
+      "exit": 0,
+      "transcript_sha256": "f51b42c3ef637cbd128234dc7ef280adc8a9d22dfe526105b6d6661af4ce45db",
+      "output_excerpt": ["[webpackbar] ✔ Webpack: Compiled successfully in 12.07s", "event - Build index.html"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell internal/integration/orykratos/test_isolated.sh serve-console",
+      "exit": 0,
+      "transcript_sha256": "70b63fd7cb1f78df45ed0c66d7f7a34929453e784f79c5eaa99bf497bab0eac3",
+      "output_excerpt": [
+        "Real browser: login, scoped read, preview, CAS commit, work record, mobile containment, stale conflict, tenant denial and logout passed.",
+        "the actual served console changed the authoritative intent exactly once",
+        "--- PASS: TestIsolatedServeBrowser (8.77s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell npm --prefix web run test:browser",
+      "exit": 0,
+      "transcript_sha256": "d5e1d86c0c04b0fc05e46bc6b29d9cfce72d6c2f1a1df37ad710dc56bfe2c119",
+      "output_excerpt": ["Browser smoke passed: CSRF, unsafe initial/replacement flow, fixed navigation, no external page requests."]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell internal/integration/orybrowser/test_isolated.sh",
+      "exit": 0,
+      "transcript_sha256": "1182a957f7df5123a5208661628fba917af5c88159bbdfd758eb48be6b93af48",
+      "output_excerpt": ["Isolated Chromium + Kratos: CSRF, wrong password, login identity, logout and old-cookie replay passed."]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "538faeeff47facb05bef8bed7df474eb09e790c6e10c23abf0c7f6cdc2d78b6e",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "两个独立 Chromium 会话使用正式监听器完成 Ory 登录，读取同一租户基线，编辑纯阻断规则并预览。第一个提交返回成功工作记录，第二个收到 409。独立 Go 客户端确认仅第一份意图进入权威，版本恰好递增一次。",
+    "浏览器验证跨租户请求 403、登出后意图请求 401、移动宽度和副本登录，会话未向外网发送请求。首次移动宽度验收暴露内容盒溢出，修正后由正式监听器重跑通过。",
+    "两项登录回归分别覆盖前端模拟边界和使用真实 Kratos 的专用代理。策略写入验收来自正式 serve。"
+  ],
+  "limitations": [
+    "当前可编辑规则为纯阻断。读取并排序可识别的既有规则。工作记录仅覆盖控制面提交，节点安装、出口选择、接入角色和完整对象界面需要后续实现。"
+  ]
+}

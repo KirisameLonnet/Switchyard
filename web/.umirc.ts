@@ -1,7 +1,11 @@
 import { defineConfig } from 'umi';
 
 export default defineConfig({
-  routes: [{ path: '/login', component: 'login' }],
+  routes: [
+    { path: '/', redirect: '/login' },
+    { path: '/login', component: 'login' },
+    { path: '/policies', component: 'policies' },
+  ],
   npmClient: 'npm',
   metas: [
     { name: 'referrer', content: 'no-referrer' },

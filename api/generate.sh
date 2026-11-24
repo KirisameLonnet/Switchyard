@@ -49,6 +49,7 @@ PATH="$tmp/bin:$PATH" "$tmp/protoc/bin/protoc" \
   api/switchyard/v1/inventory.proto api/switchyard/v1/release.proto api/switchyard/v1/work.proto api/switchyard/v1/current_intent.proto api/switchyard/v1/preview.proto
 # Gnostic currently omits REQUIRED field behavior on query parameters.
 go run ./api/tools/openapi "$tmp/out/openapi.yaml" "$tmp/out/descriptor.pb"
+web/node_modules/.bin/openapi-typescript "$tmp/out/openapi.yaml" -o "$tmp/out/schema.gen.ts"
 
 for file in switchyard/v1/inventory.pb.go switchyard/v1/inventory_grpc.pb.go switchyard/v1/inventory_http.pb.go switchyard/v1/release.pb.go switchyard/v1/release_grpc.pb.go switchyard/v1/release_http.pb.go switchyard/v1/work.pb.go switchyard/v1/work_grpc.pb.go switchyard/v1/work_http.pb.go switchyard/v1/current_intent.pb.go switchyard/v1/current_intent_grpc.pb.go switchyard/v1/current_intent_http.pb.go switchyard/v1/preview.pb.go switchyard/v1/preview_grpc.pb.go switchyard/v1/preview_http.pb.go openapi.yaml; do
   if [ "$mode" = --check ]; then
@@ -60,3 +61,9 @@ for file in switchyard/v1/inventory.pb.go switchyard/v1/inventory_grpc.pb.go swi
     cp "$tmp/out/$file" "api/$file"
   fi
 done
+if [ "$mode" = --check ]; then
+  cmp -s "$tmp/out/schema.gen.ts" web/src/api/schema.gen.ts || { echo 'generated API differs: web/src/api/schema.gen.ts' >&2; exit 1; }
+else
+  mkdir -p web/src/api
+  cp "$tmp/out/schema.gen.ts" web/src/api/schema.gen.ts
+fi

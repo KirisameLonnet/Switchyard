@@ -36,7 +36,11 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "bridge":
-		err = bridge()
+		err = bridge("/bridge/ory.sock", "127.0.0.1:4433")
+	case "bridge-control":
+		err = bridge("/bridge/control.sock", "127.0.0.1:8443")
+	case "relay-control":
+		err = relayControl()
 	case "proxy":
 		err = proxy()
 	case "bootstrap":
@@ -58,21 +62,42 @@ func isolated() bool {
 	}
 	return true
 }
-func bridge() error {
+func bridge(socket, target string) error {
 	if !isolated() {
 		return errors.New("network")
 	}
 	if os.Getuid() == 0 {
 		return errors.New("uid")
 	}
-	l, err := net.Listen("unix", "/bridge/ory.sock")
+	l, err := net.Listen("unix", socket)
 	if err != nil {
 		return err
 	}
 	defer l.Close()
-	if err = os.Chmod("/bridge/ory.sock", 0600); err != nil {
+	if err = os.Chmod(socket, 0600); err != nil {
 		return err
 	}
+	return relay(l, "tcp", target)
+}
+
+func relayControl() error {
+	if !isolated() {
+		return errors.New("network")
+	}
+	socket := os.Getenv("TEST_BRIDGE_SOCKET")
+	info, err := os.Lstat(socket)
+	if err != nil || info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != 0600 {
+		return errors.New("isolated control socket")
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:8443")
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	return relay(l, "unix", socket)
+}
+
+func relay(l net.Listener, network, address string) error {
 	sem := make(chan struct{}, 16)
 	for {
 		c, err := l.Accept()
@@ -84,17 +109,17 @@ func bridge() error {
 			go func() {
 				defer func() { <-sem }()
 				defer c.Close()
-				_ = c.SetDeadline(time.Now().Add(15 * time.Second))
-				upstream, e := net.DialTimeout("tcp", "127.0.0.1:4433", 2*time.Second)
+				_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+				upstream, e := net.DialTimeout(network, address, 2*time.Second)
 				if e != nil {
 					return
 				}
 				defer upstream.Close()
-				_ = upstream.SetDeadline(time.Now().Add(15 * time.Second))
+				_ = upstream.SetDeadline(time.Now().Add(30 * time.Second))
 				done := make(chan struct{}, 1)
 				go func() {
 					_, _ = io.Copy(upstream, c)
-					if x, ok := upstream.(*net.TCPConn); ok {
+					if x, ok := upstream.(interface{ CloseWrite() error }); ok {
 						_ = x.CloseWrite()
 					}
 					done <- struct{}{}
@@ -170,7 +195,7 @@ func proxy() error {
 			return
 		}
 		name := strings.TrimPrefix(r.URL.Path, "/")
-		if name == "login" {
+		if name == "login" || name == "policies" {
 			name = "index.html"
 		}
 		if !asset.MatchString(name) {

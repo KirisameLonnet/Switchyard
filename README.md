@@ -2,7 +2,7 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值、部分离线编译、本地登录界面、受授权的当前意图读取和提交，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、节点 agent 和业务控制台仍在实现中。
+当前仓库包含策略求值、部分离线编译、受授权的当前意图读取和提交、策略包控制台和首次 Linux 阻断安装，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、节点协调和其他控制台流程仍在实现中。
 
 本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。账户变更和完整恢复流程仍在实现中。Cloudflare 不属于系统运行的必需依赖。
 
@@ -25,6 +25,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 应用 [授权迁移](internal/adapters/postgres/migrations/003_authorization.sql) 后，受保护的运维命令 `switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE` 可发布租户的精确授权快照。变更包含 `operationId`、`tenantId`、`expectedRevision`、`commitGrants` 和 `readGrants`。初始修订前置值为 `0`。主体、资源和操作逐项授权，空列表可撤销相应权限。发布中断后使用同一操作 ID 和同一内容重试。[授权发布验证](verification/authorization-publication-2026-11-25.json)
 
 四个正式 gRPC 监听共享专用客户端 CA，通过 `grpc.clientCaPem` 配置。运维人员可用 `mtls:v1:` 加客户端叶证书 DER 的小写 SHA-256 作为授权主体，按租户、资源和操作授予机器客户端所需权限。证书更换时为新摘要发布授权，并撤销旧摘要。浏览器使用独立的 HTTPS 会话入口。[正式 gRPC 联测](verification/serve-grpc-2026-11-25.json)
+
+使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。工作记录显示实际提交版本，节点安装分别呈现。[浏览器验收记录](verification/control-console-2026-11-25.json)
 
 ## 本地意图分析
 

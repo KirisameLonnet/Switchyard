@@ -48,6 +48,7 @@ type serveConfig struct {
 	TLSCertFile     string        `json:"tlsCertFile"`
 	TLSKeyFile      string        `json:"tlsKeyFile"`
 	BootstrapSocket string        `json:"bootstrapSocket"`
+	WebRoot         string        `json:"webRoot,omitempty"`
 	ETCD            serveETCD     `json:"etcd"`
 	Recovery        serveRecovery `json:"recoveryAuthority"`
 	Ory             serveOry      `json:"ory"`
@@ -226,6 +227,14 @@ func runServe(args []string) error {
 		return fmt.Errorf("preview HTTP handler: %w", err)
 	}
 	httpServer.Handle("/v1/intent:preview", previewHandler)
+	if c.WebRoot != "" {
+		frontend, err := openConsole(c.WebRoot)
+		if err != nil {
+			return err
+		}
+		defer frontend.close()
+		httpServer.HandlePrefix("/", frontend)
+	}
 
 	serverCreds := credentials.NewTLS(&tls.Config{
 		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS},

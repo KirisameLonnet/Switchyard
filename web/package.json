@@ -11,7 +11,11 @@
     "check:history": "node scripts/patch-history.cjs --check"
   },
   "dependencies": {
+    "@ant-design/pro-form": "2.32.0",
+    "@ant-design/pro-table": "3.21.0",
     "@ory/elements-react": "1.4.0",
+    "antd": "5.29.3",
+    "openapi-fetch": "0.17.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "umi": "4.7.37"
@@ -19,6 +23,7 @@
   "devDependencies": {
     "@types/react": "18.3.23",
     "@types/react-dom": "18.3.7",
+    "openapi-typescript": "7.13.0",
     "playwright-core": "1.55.0",
     "typescript": "5.8.3"
   },

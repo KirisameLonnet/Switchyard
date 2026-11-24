@@ -9701,3 +9701,41 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-722
     originKey: issue:icsm-7:icsm-722
+  - id: icsm-724
+    title: 接入真实控制面的策略预览提交与工作记录控制台
+    status: done
+    priority: high
+    intent: build
+    description: 用项目锁定的 React/Umi 和 Ant Design 连接正式 HTTPS 主程序。允许真实授权会话读取固定租户意图、编辑支持的规则、预览差异、CAS 提交并验证工作记录；浏览器隔离测试验证合法流程、无权限与过期预览。展示提交与节点安装的区别。全量接入角色、对象和节点状态随权威接口联测。
+    source:
+      - icsm-114
+      - icsm-115
+      - icsm-116
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T18:07:06.284Z
+      until: 2026-11-25T06:21:45.373Z
+      epoch: 2
+  - id: icsm-726
+    title: Research mature COTS for icsm-725
+    status: ready
+    source:
+      - icsm-725
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-725, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-725
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-725
+    originKey: issue:icsm-7:icsm-725

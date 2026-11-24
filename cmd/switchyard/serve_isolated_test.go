@@ -148,6 +148,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if tenant != "tenant-b" {
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
+			if mode == "serve-console" {
+				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
+			}
 		}
 		initial[tenant] = change
 		runServeTestAuthorize(t, ctx, dir, operator, change, 1)
@@ -174,6 +177,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	config.GRPC = serveGRPC{
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
+	}
+	if mode == "serve-console" {
+		config.WebRoot = "/tmp/web-dist"
 	}
 	if mode == "serve-grpc" {
 		config.GRPC.CurrentIntent, config.GRPC.Release = "127.0.0.1:8553", "127.0.0.1:8554"
@@ -230,6 +236,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				{name: "intent", client: intent, endpoints: intentCfg.Endpoints, processes: intentMembers},
 				{name: "recovery", client: authority, endpoints: authorityCfg.Endpoints, processes: authorityMembers},
 			})
+		return
+	}
+	if mode == "serve-console" {
+		serveTestConsole(t, ctx, client, readPath)
 		return
 	}
 	var earlierSnapshot string
@@ -310,6 +320,38 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	t.Log("the replicas shared the account quota, including successful password verification")
 	serveTestSharedSourceAndGlobalQuota(t, ctx, rateKey[:])
+}
+
+func serveTestConsole(t *testing.T, ctx context.Context, client *http.Client, readPath string) {
+	t.Helper()
+	if err := os.WriteFile("/tmp/console-ready", []byte("ready\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if ready, _ := os.ReadFile("/tmp/console-done"); string(ready) == "verified\n" {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("browser did not complete the real control-plane workflow")
+		case <-ticker.C:
+		}
+	}
+	code, content := serveTestRequest(t, ctx, client, http.MethodGet, readPath, nil, false)
+	var result struct {
+		Revision string `json:"revision"`
+		Intent   string `json:"intentJson"`
+	}
+	if code != http.StatusOK || json.Unmarshal(content, &result) != nil || result.Revision != "2" {
+		t.Fatalf("browser did not commit exactly one real revision: %d %s", code, result.Revision)
+	}
+	raw, err := base64.StdEncoding.DecodeString(result.Intent)
+	if err != nil || !bytes.Contains(raw, []byte("192.0.2.0/24")) || bytes.Contains(raw, []byte("203.0.113.0/24")) {
+		t.Fatal("browser's accepted rule or stale conflicting rule did not match stored intent")
+	}
+	t.Log("the actual served console changed the authoritative intent exactly once")
 }
 
 func serveTestAccountDisable(t *testing.T, ctx context.Context, dir string, config serveConfig, pem []byte, identity string, password []byte, readPath string, intent *os.Process) {

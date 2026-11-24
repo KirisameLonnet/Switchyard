@@ -25,7 +25,7 @@ if(!/^[a-f0-9]{48}$/.test(password)||!/^[a-f0-9-]{36}$/.test(expectedID)) throw 
   await page.goto(`${origin}/login`);await page.locator('input[name="identifier"]').fill('local-test-user');await page.locator('input[name="password"]').fill('incorrect-test-password');await page.locator('button[type="submit"]').click();await page.waitForTimeout(500);
   assert.equal(await page.evaluate(async()=>(await fetch('/sessions/whoami',{credentials:'same-origin'})).status),401,'wrong password must not authenticate');
   stage='correct password';
-  await page.goto(`${origin}/login`);await page.locator('input[name="identifier"]').fill('local-test-user');await page.locator('input[name="password"]').fill(password);await page.locator('button[type="submit"]').click();stage='correct password completion';await page.getByText('控制台暂不可用。').waitFor({timeout:15000});
+  await page.goto(`${origin}/login`);await page.locator('input[name="identifier"]').fill('local-test-user');await page.locator('input[name="password"]').fill(password);await page.locator('button[type="submit"]').click();stage='correct password completion';await page.getByRole('heading',{name:'策略包'}).waitFor({timeout:15000});
   stage='session identity';
   const who=await page.evaluate(async()=>{let r=await fetch('/sessions/whoami',{credentials:'same-origin'});return {status:r.status,body:await r.json()}});
   assert.equal(who.status,200);assert.equal(who.body.active,true);assert.equal(who.body.identity.id,expectedID);

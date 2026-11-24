@@ -458,3 +458,13 @@ options:
     catalog: https://pkg.go.dev/encoding/json
     related:
       - icsm-712
+  - id: icsm-725
+    title: Ant Design 5、ProComponents 和 OpenAPI TypeScript 客户端
+    status: open
+    description: 使用现有 React 18 和 Umi 4，复用 Ant Design 5 与 ProComponents 的布局、表格、表单和反馈，按 OpenAPI 生成 TypeScript 类型。运行不需要第三方在线服务。
+    kind: cots
+    catalog: https://github.com/ant-design/pro-components/releases
+    expected: 复用可访问表单和策略规则表格，从实际控制面状态显示候选、提交和工作。
+    cost: 增加锁定的浏览器依赖和生成校验；必须使用正式 serve 和真实身份服务验收。
+    related:
+      - icsm-724
