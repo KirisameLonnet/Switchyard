@@ -54,7 +54,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	interfaces, err := net.Interfaces()
 	pid, pidErr := os.ReadFile("/proc/1/comm")
-	if err != nil || len(interfaces) != 1 || interfaces[0].Flags&net.FlagLoopback == 0 ||
+	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
+	if err != nil || !serveTestInterfaces(interfaces, mode) ||
 		pidErr != nil || strings.TrimSpace(string(pid)) != "kratos" || os.Geteuid() != 10000 {
 		t.Fatal("unexpected isolation")
 	}
@@ -87,7 +88,6 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("cannot map bootstrapped identity")
 	}
 
-	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
 	var authorityCfg, intentCfg serveETCD
 	var authority, intent *clientv3.Client
 	var recoveryProcess, intentProcess *os.Process
@@ -148,7 +148,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if tenant != "tenant-b" {
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "policy", Operation: commitpolicy.OperationCommitIntent})
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
-			if mode == "serve-console" || mode == "serve-release" {
+			if mode == "serve-console" || mode == "serve-release" || mode == "serve-node" {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
 			}
 		}
@@ -211,6 +211,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
 	if mode == "serve-release" {
 		serveTestAtomicRelease(t, ctx, dir, config, intent, client, peer, firstReplica)
+		return
+	}
+	if mode == "serve-node" {
+		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client)
 		return
 	}
 	intentJSON := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"block"}}`
@@ -1250,6 +1254,9 @@ func serveTestTLS(t *testing.T, dir, label string) (caPath, serverCert, serverKe
 	}
 	serverCert, serverKey, peerDigest = issue("server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", 3, x509.ExtKeyUsageClientAuth)
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-node" {
+		issue("node", 4, x509.ExtKeyUsageClientAuth)
+	}
 	return
 }
 

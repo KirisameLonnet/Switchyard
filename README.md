@@ -92,6 +92,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 首次 Linux 阻断安装由受保护的 `switchyard authorize-block --config OPERATOR_CONFIG --permit PERMIT_JSON` 固定短期许可。节点用 `switchyard node-apply --config NODE_CONFIG --plan PLAN_JSON` 检查活动权威、安装并回读。节点配置增加只读 `authority`、`operationId` 和独占的私有 `journalDir`。当前每个租户、节点和命名空间只支持一个首次阻断许可。[授权及崩溃恢复隔离验证](verification/linux-node-activation-2026-11-25.json)
 
+对正式控制面发布的阻断计划，在同一许可内填写 Work 的 `releaseResourceId`、`releaseWorkId`、`targetRevision` 和 `artifactDigest`。节点运行 `switchyard node-apply --config NODE_CONFIG` 从权威取回制品，并返回已回读的 Work ID 和目标版本。节点证书的意图读取权限须覆盖本次许可、操作索引、对应资源的当前指针、精确发布键和活动权威镜像。新版本发布后，旧许可停止激活，已安装数据面保留到后续协调。进入维护后，`switchyard node-inspect --config NODE_CONFIG` 可从精确检查点和封存发布重建本地水位。[正式发布到隔离内核的验收](verification/published-linux-block-2026-11-25.json)
+
 封存检查点留存后，节点用相同配置和计划运行 `switchyard node-inspect --config NODE_CONFIG --plan PLAN_JSON`。节点凭据须能读取该代次的独立检查点、旧意图镜像和本节点的许可记录。命令将检查点、已确认本地日志与当前 nftables 规则核对后输出首次阻断的观察结论。中央水位验签和恢复握手仍需后续验收。[节点原生核对记录](verification/linux-node-inspection-2026-11-25.json)
 
 在同一隔离拓扑中，分别失去意图集群和独立恢复集群的多数派时，新许可和操作重放拒绝执行，已安装阻断与其他租户转发持续。多数派恢复后复用原许可操作键核对结果。[双集群与双栈联测](verification/linux-native-quorum-2026-11-25.json)

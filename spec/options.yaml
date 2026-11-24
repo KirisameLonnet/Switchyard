@@ -488,5 +488,8 @@ options:
     catalog: https://etcd.io/docs/v3.6/learning/api_guarantees/
     expected: 一次有界事务持久化意图与可恢复 Work，跨副本用同一幂等键恢复不确定结果。
     cost: 复用锁定的 etcd 3.6。制品限定 256 KiB，计入编码后，意图、制品和元数据合计控制在默认事务请求预算内。预算说明见 https://etcd.io/docs/v3.6/dev-guide/limit/，候选 S3 能力见 https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html。
+    evidence:
+      - icsm-742
     related:
       - icsm-732
+      - icsm-741

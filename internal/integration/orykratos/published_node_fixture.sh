@@ -1,0 +1,133 @@
+#!/bin/sh
+# Sourced by test_isolated.sh after validating the network-none PG container.
+
+prepare_published_node() {
+  command -v jq >/dev/null
+  mkdir "$work/native-toolkit"
+  # Run the installed nftables and iproute2 versions with their own loader
+  # and libraries inside the disposable test container.
+  for tool in nft ip; do
+    executable=$(command -v "$tool")
+    cp -L "$executable" "$work/native-toolkit/$tool.bin"
+    LC_ALL=C ldd "$executable" | awk '
+      $2 == "=>" && substr($3, 1, 1) == "/" {print $3; next}
+      substr($1, 1, 1) == "/" && $1 ~ /ld-linux/ {print $1}' > "$work/native-dependencies"
+    while read -r library; do
+      cp -L "$library" "$work/native-toolkit/"
+    done < "$work/native-dependencies"
+    cat > "$work/native-toolkit/$tool" <<'WRAPPER'
+#!/bin/sh
+case "$0" in
+  /tmp/native-toolkit/nft) program=nft ;;
+  /tmp/native-toolkit/ip) program=ip ;;
+  *) exit 2 ;;
+esac
+exec /tmp/native-toolkit/ld-linux-x86-64.so.2 --library-path /tmp/native-toolkit "/tmp/native-toolkit/$program.bin" "$@"
+WRAPPER
+    chmod 0755 "$work/native-toolkit/$tool"
+  done
+  test -x "$work/native-toolkit/ld-linux-x86-64.so.2"
+
+  node=$(docker create --pull=never --network "container:$pg" --user 0 --cap-drop ALL --cap-add NET_ADMIN \
+    --security-opt no-new-privileges --pids-limit 32 --memory 128m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
+    --entrypoint /usr/bin/tail "$pgimage" -f /dev/null)
+  case "$node" in *[!0-9a-f]*|'') node=''; echo 'invalid native node container id' >&2; return 1 ;; esac
+  docker inspect "$node" | jq -e --arg network "container:$pg" '
+    .[0] as $node | $node.HostConfig as $host |
+    $host.NetworkMode == $network and ($node.Mounts | length) == 0 and
+    ($host.Binds | length) == 0 and ($host.PortBindings | length) == 0 and
+    $host.Privileged == false and ($host.CapDrop == ["ALL"] or $host.CapDrop == ["CAP_ALL"]) and
+    ($host.CapAdd == ["NET_ADMIN"] or $host.CapAdd == ["CAP_NET_ADMIN"])' >/dev/null
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - native-toolkit switchyard | docker cp - "$node:/tmp"
+  docker start "$node" >/dev/null
+  docker exec -i "$node" /bin/sh -se > "$work/native-input.json" <<'SETUP'
+test "$(ls -1 /sys/class/net)" = lo
+nft=/tmp/native-toolkit/nft
+ip=/tmp/native-toolkit/ip
+test "$("$nft" -j list ruleset | grep -c '"metainfo"')" = 1
+test -z "$("$nft" list ruleset)"
+mkdir -m 0700 /tmp/native-journal
+"$ip" link add lan type veth peer name lan-peer
+"$ip" link set lan up
+"$ip" link set lan-peer up
+"$nft" -f - <<'NFT'
+add table inet switchyard_test
+add chain inet switchyard_test installed_forward { type filter hook forward priority 0; policy accept; }
+add chain inet switchyard_test tenant_a { comment "switchyard:fixture-lease"; }
+add chain inet switchyard_test unrelated
+add rule inet switchyard_test installed_forward jump tenant_a
+add rule inet switchyard_test unrelated ip saddr 203.0.113.0/24 drop
+NFT
+"$nft" -j list chain inet switchyard_test unrelated > /tmp/unrelated-before
+digest=$("$nft" -j list chain inet switchyard_test tenant_a | sha256sum | cut -d ' ' -f 1)
+version=$("$nft" --version | awk '{print $2}')
+printf '{"NFTVersion":"%s","BaseDigest":"%s","Device":%s,"Inode":%s}\n' \
+  "$version" "$digest" "$(stat -Lc '%d' /proc/self/ns/net)" "$(stat -Lc '%i' /proc/self/ns/net)"
+SETUP
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - native-input.json | docker cp - "$ory:/tmp"
+}
+
+wait_published_node_marker() {
+  marker=$1
+  for attempt in $(seq 1 180); do
+    if docker exec --user 10000 "$ory" test -f "/tmp/$marker"; then return 0; fi
+    if ! kill -0 "$control_test" 2>/dev/null; then break; fi
+    sleep .1
+  done
+  printf 'native fixture did not reach %s\n' "$marker" >&2
+  return 1
+}
+
+exercise_published_node() {
+  wait_published_node_marker native-ready
+  docker cp "$ory:/tmp/switchyard-node-fixture" "$work/"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - switchyard-node-fixture | docker cp - "$node:/tmp"
+  node_config=/tmp/switchyard-node-fixture/node.json
+  foreign_config=/tmp/switchyard-node-fixture/foreign.json
+  native_nft=/tmp/native-toolkit/nft
+  if docker exec "$node" /tmp/switchyard node-apply --config "$foreign_config" > "$work/native-rejection" 2>&1 ||
+     ! grep -q 'permission denied' "$work/native-rejection"; then
+    echo 'cross-tenant node client did not encounter the exact read boundary' >&2
+    cat "$work/native-rejection" >&2
+    return 1
+  fi
+  test -s "$work/native-rejection"
+  docker exec "$node" "$native_nft" -j list chain inet switchyard_test tenant_a |
+    jq -e '[.nftables[]|.rule|select(.!=null)] | length == 0' >/dev/null
+
+  # Treat the initial CLI output as lost to the caller after the real native
+  # apply. The next process must recover from the persistent node journal.
+  docker exec "$node" /tmp/switchyard node-apply --config "$node_config" > /dev/null
+  docker exec "$node" /tmp/switchyard node-apply --config "$node_config" > "$work/native-receipt.json"
+  jq -e --slurpfile config "$work/switchyard-node-fixture/node.json" '
+    .operationId == "published-first" and .targetRevision == 2 and .reconciled == true and
+    (.workId | test("^work-[a-f0-9]{64}$")) and .planHash == $config[0].planHash and
+    (.observedDigest | test("^[a-f0-9]{64}$"))' "$work/native-receipt.json" >/dev/null
+  docker exec "$node" "$native_nft" -j list chain inet switchyard_test tenant_a > "$work/native-installed.json"
+  jq -e '
+    [.nftables[] | .rule | select(. != null) | .expr] as $rules |
+    ($rules | length) == 2 and
+    all($rules[]; any(.[]; has("drop"))) and
+    ([$rules[][] | select(.match.left.payload.field? == "saddr") | .match.right |
+      if type == "string" then split("/")[0] else .prefix.addr end] | sort) == ["192.0.2.2", "2001:db8:1::2"]' "$work/native-installed.json" >/dev/null
+  docker exec "$node" "$native_nft" -j list chain inet switchyard_test unrelated > "$work/native-unrelated.json"
+  docker exec "$node" cat /tmp/unrelated-before | cmp - "$work/native-unrelated.json"
+  echo 'official node-apply fetched the publication, changed only the leased kernel chain and reconciled the lost receipt'
+
+  docker exec --user 10000 "$ory" touch /tmp/native-applied
+  wait_published_node_marker native-obsolete
+  if docker exec "$node" /tmp/switchyard node-apply --config "$node_config" > "$work/native-rejection" 2>&1 ||
+     ! grep -q 'initial block publication is stale' "$work/native-rejection"; then
+    echo 'obsolete assignment was not refused by the real node' >&2
+    cat "$work/native-rejection" >&2
+    return 1
+  fi
+  docker exec "$node" "$native_nft" -j list chain inet switchyard_test tenant_a | cmp - "$work/native-installed.json"
+  docker exec --user 10000 "$ory" touch /tmp/native-stale
+  wait_published_node_marker native-sealed
+  docker exec "$node" /tmp/switchyard node-inspect --config "$node_config" > "$work/native-watermark.json"
+  jq -e --slurpfile receipt "$work/native-receipt.json" '
+    .permit.releaseWorkId == $receipt[0].workId and .permit.targetRevision == 2 and
+    .observedDigest == $receipt[0].observedDigest and (.checkpointSha256 | test("^[a-f0-9]{64}$"))' "$work/native-watermark.json" >/dev/null
+  docker exec --user 10000 "$ory" touch /tmp/native-verified
+}

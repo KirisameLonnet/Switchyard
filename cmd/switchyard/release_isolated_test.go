@@ -24,16 +24,24 @@ import (
 
 func registerServeCompilation(t *testing.T, ctx context.Context, dir string, config serveConfig, tenant string, generation uint64) {
 	t.Helper()
+	registerServeCompilationInputs(t, ctx, dir, config, serveCompilationInputs(tenant, generation, "v1.1.7", strings.Repeat("a", 64)))
+}
+
+func serveCompilationInputs(tenant string, generation uint64, nftVersion, baseDigest string) domain.CompilationInputs {
 	snapshot := func(kind domain.SnapshotKind, raw string) domain.Snapshot {
 		raw = strings.ReplaceAll(raw, "tenant-a", tenant)
 		return domain.Snapshot{Kind: kind, Version: "fixture-v1", Digest: serveTestDigest([]byte(raw)), Content: []byte(raw)}
 	}
-	record := domain.CompilationInputs{
+	return domain.CompilationInputs{
 		TenantID: tenant, ResourceID: "policy", Generation: generation,
 		Inventory:    snapshot(domain.SnapshotInventory, `{"schemaVersion":"switchyard.compile-inventory.v1","complete":true,"ingress":[{"tenantId":"tenant-a","subjectId":"managed","nodeId":"router","namespaceId":"test-router","interface":"lan","sources":["192.0.2.2/32","2001:db8:1::2/128"]}]}`),
-		Capabilities: snapshot(domain.SnapshotCapabilities, `{"schemaVersion":"switchyard.compile-capabilities.v1","nodes":[{"nodeId":"router","namespaceId":"test-router","platform":"linux","nftVersion":"v1.1.7","inetForward":true,"ownerTenant":"tenant-a","leaseId":"fixture-lease","table":"switchyard_test","chain":"tenant_a","baseDigest":"`+strings.Repeat("a", 64)+`"}]}`),
+		Capabilities: snapshot(domain.SnapshotCapabilities, fmt.Sprintf(`{"schemaVersion":"switchyard.compile-capabilities.v1","nodes":[{"nodeId":"router","namespaceId":"test-router","platform":"linux","nftVersion":%q,"inetForward":true,"ownerTenant":"tenant-a","leaseId":"fixture-lease","table":"switchyard_test","chain":"tenant_a","baseDigest":%q}]}`, nftVersion, baseDigest)),
 		Sources:      snapshot(domain.SnapshotSources, `{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant-a","sources":[]}`),
 	}
+}
+
+func registerServeCompilationInputs(t *testing.T, ctx context.Context, dir string, config serveConfig, record domain.CompilationInputs) {
+	t.Helper()
 	operator := filepath.Join(dir, "compilation-operator.json")
 	file := filepath.Join(dir, "compilation-inputs.json")
 	writeServeTestJSON(t, operator, blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery})

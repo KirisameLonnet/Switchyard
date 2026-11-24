@@ -360,3 +360,36 @@ evidence:
       - icsm-82
     limitations:
       - 只覆盖已登记的纯阻断发布。节点安装、大对象和通用观察库存尚需独立验收。
+  - id: icsm-742
+    title: etcd 3.6 Txn 与对象存储条件写入的发布适用范围
+    kind: review
+    result: supports
+    context: 采用 etcd 原生事务保存体积受限的发布。现有独立 epoch、事务 CAS 和租户键 RBAC 复用，Apache-2.0 发行包无额外软件订阅，复制存储需控制单次请求与后端空间。S3 条件写入提供按键不可覆盖对象，接入需处理可重试对象上传、清单原子发布、孤儿清理及认证运维，因此保留给较大制品。
+    coverage: applicable
+    configuration: etcd 3.6.17 开源发行及现有 Go 客户端，S3 通用对象桶条件写入资料。
+    version: c039b4d
+    strength: moderate
+    method: 核对锁定发行 LICENSE、官方事务与大小限制，比较租户权限、部署依赖、额外服务集成及可移植性。实际发布测试见 verification/atomic-release-2026-11-25.json。上游 https://raw.githubusercontent.com/etcd-io/etcd/v3.6.17/LICENSE https://etcd.io/docs/v3.6/learning/api_guarantees/ https://etcd.io/docs/v3.6/dev-guide/limit/ https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-735
+    limitations:
+      - 适用于受限工作量和单次制品上限。大型制品及性能压测另有规范。
+  - id: icsm-743
+    title: 正式发布到 Linux 首次安装和封存回读
+    kind: test
+    result: supports
+    context: 真实 serve 发布，节点用逐键 mTLS 权限取回发布并核对实际内核。
+    coverage: partial
+    configuration: Go 1.27.4，etcd 3.6.17，Kratos 26.2.0，PostgreSQL 17.7，Linux 7.3，nftables 1.1.7 与 iproute2 7.3。
+    version: c039b4d
+    strength: strong
+    method: 正式应用路径及独立 rootless 流量回归，命令、输出和范围见 verification/published-linux-block-2026-11-25.json。
+    provenance:
+      producedBy: switchyard-dev
+    covers:
+      - icsm-741
+      - icsm-110
+    limitations:
+      - 覆盖一个受管 Linux 阻断作用域的初始执行、重放及封存读回，多代节点 fence 和其他平台待验。

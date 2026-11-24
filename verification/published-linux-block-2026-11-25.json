@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-741",
+  "workspace": "finicky-vampirebat, base c039b4d, implementation and fixtures in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, separate intent and recovery processes",
+    "postgres": "17.7",
+    "oryKratos": "26.2.0",
+    "nftables": "1.1.7",
+    "iproute2": "7.3.0",
+    "isolation": "Docker network-none namespace, no published ports or host mounts, a dedicated node container with only NET_ADMIN; separate rootless namespace for the traffic regression"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-node",
+      "exit": 0,
+      "transcript_sha256": "731639270615fc35a308ecdcf640b86761abbc4b046be5c47418d4d049eb839f",
+      "output_excerpt": [
+        "real serve issued a current exact release; older, foreign, wrong-lease and wrong-artifact reservations were refused",
+        "official node-apply fetched the publication, changed only the leased kernel chain and reconciled the lost receipt",
+        "the node refused stale activation and later corroborated the older installed artifact under the sealed checkpoint",
+        "--- PASS: TestIsolatedServeBrowser (5.71s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/linux/test_block_isolated.sh apply",
+      "exit": 0,
+      "transcript_sha256": "508cac03b59c91408bb12f665f62a432f1d8d6a1baa05ed11a6bacc3e576e3f3",
+      "output_excerpt": [
+        "maintenance inspection verified the checkpoint, durable local watermark and live kernel; pending state and native drift were rejected",
+        "real node-apply enforced scoped mTLS permissions, recovered its native batch after SIGKILL, and stopped after maintenance",
+        "after 192.0.2.2 -> 198.51.100.2 exit=1",
+        "after 192.0.2.3 -> 198.51.100.2 exit=0",
+        "after 2001:db8:1::2 -> 2001:db8:2::2 exit=1",
+        "after 2001:db8:1::3 -> 2001:db8:2::2 exit=0"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "d00ca49d44bd6a60f35af09fccd1c23413e744adb6b251e80c29cf18c42e754b",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "使用实际链摘要和 nftables 版本登记编译依据，通过正式同源会话和 serve 提交生产格式 Work。私有运维入口拒绝旧发布、越租户、错误租约和错误制品摘要，接受最新准确许可及其重试。",
+    "真实 etcd 使用客户端证书与逐键读权限。相同节点证书访问其他租户许可被明确拒绝。node-apply 从权威读取实际制品，内核回读核对 IPv4 和 IPv6 两条阻断规则，未受管链保持字节一致。丢弃首次命令成功输出后，独立进程返回原操作的持久回执。",
+    "新意图发布后，节点拒绝旧许可，实际链保持一致。正式 maintenance、checkpoint-authority 和 node-inspect 在封存后查证仍已安装的旧版本，回执和检查点摘要均得到核对。双栈发包、原生变更后 SIGKILL 和未受管流量的回归由单独的 rootless 夹具验证。"
+  ],
+  "limitations": [
+    "正式发布链路验收覆盖一个首次 Linux 阻断作用域和实际内核读回。多代接管、中央签名回执、整机恢复、路由安装和其他平台仍需验收。",
+    "早期试跑发现依赖路径提取、容器命令续行和容器精简 ip 实现的夹具问题。最终夹具在专用网络命名空间使用宿主已安装的 nftables 与 iproute2 及其动态依赖。"
+  ]
+}

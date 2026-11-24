@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,20 +67,6 @@ func loadBlockPlan(path string, config nodePreparationConfig) (domain.LinuxBlock
 	if err != nil || len(raw) > maxPlanBytes {
 		return empty, compiler.ErrInvalidPlan
 	}
-	var candidate compiler.LinuxBlockCompilation
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&candidate) != nil || decoder.Decode(new(any)) != io.EOF {
-		return empty, compiler.ErrInvalidPlan
-	}
-	// The artifact must retain the canonical encoding emitted by compile.
-	// Round-tripping before authorization rejects duplicate or aliased
-	// fields that the Go decoder would otherwise collapse.
-	canonical, err := json.Marshal(candidate)
-	var compact bytes.Buffer
-	if err != nil || json.Compact(&compact, raw) != nil || !bytes.Equal(canonical, compact.Bytes()) {
-		return empty, compiler.ErrInvalidPlan
-	}
 	lease := config.Lease
-	return compiler.VerifyLinuxBlockProgram(lease.TenantID, lease.NodeID, lease.Namespace, config.PlanHash, candidate)
+	return compiler.VerifyLinuxBlockArtifact(raw, lease.TenantID, lease.NodeID, lease.Namespace, config.PlanHash)
 }

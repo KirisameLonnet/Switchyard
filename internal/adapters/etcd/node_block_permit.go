@@ -49,7 +49,7 @@ func blockPermitExpiry(permit domain.InitialBlockPermit, epoch string) (time.Tim
 	expiry, err := time.Parse(time.RFC3339, permit.ExpiresAt)
 	return expiry, sandboxNodeID(permit.TenantID) && sandboxNodeID(permit.NodeID) && sandboxNodeID(permit.NamespaceID) &&
 		sandboxNodeID(permit.LeaseID) && sandboxNodeID(permit.OperationID) && permit.Epoch == epoch &&
-		validDigest(permit.PlanHash) && err == nil && expiry.UTC().Format(time.RFC3339) == permit.ExpiresAt
+		validDigest(permit.PlanHash) && validPermitRelease(permit) && err == nil && expiry.UTC().Format(time.RFC3339) == permit.ExpiresAt
 }
 
 func validBlockPermit(permit domain.InitialBlockPermit, epoch string, now time.Time) bool {
@@ -57,11 +57,11 @@ func validBlockPermit(permit domain.InitialBlockPermit, epoch string, now time.T
 	return valid && expiry.After(now) && expiry.Sub(now) <= maxBlockPermitLife
 }
 
-// Read verifies the current independent epoch and reads one immutable
-// assignment from its matching intent mirror. The caller must recheck
-// immediately before sending any native mutation.
-func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operationID string) (domain.InitialBlockPermit, error) {
-	empty := domain.InitialBlockPermit{}
+// Read verifies the independent epoch and immutable assignment. For a
+// published operation it also reads the current target pointer and artifact
+// under the same authority. Recheck immediately before native mutation.
+func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operationID string) (domain.InitialBlockAssignment, error) {
+	empty := domain.InitialBlockAssignment{}
 	if a == nil || a.fence == nil || ctx == nil || intent == nil || root == "" ||
 		!sandboxNodeID(tenant) || !sandboxNodeID(node) || !sandboxNodeID(namespace) || !sandboxNodeID(operationID) {
 		return empty, ErrBlockPermit
@@ -77,7 +77,32 @@ func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, 
 	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
 		return empty, ErrBlockPermit
 	}
-	return permit, nil
+	assignment := domain.InitialBlockAssignment{Permit: permit}
+	if permit.ReleaseWorkID == "" {
+		return assignment, nil
+	}
+	// readBlockPermit already checked the two response records and pinned
+	// their same immutable transaction revision.
+	proof, err := transactionReads(resp.Responses, 2)
+	if err != nil {
+		return empty, ErrBlockPermit
+	}
+	keys := publishedBlockKeys(root, permit)
+	published, err := store.txn(ctx).If(recordCondition(key, proof[0]), recordCondition(operation, proof[1])).
+		Then(clientv3.OpGet(keys.current), clientv3.OpGet(releaseKey(keys))).Commit()
+	if err != nil || !published.Succeeded {
+		return empty, ErrBlockRelease
+	}
+	records, err := transactionReads(published.Responses, 2)
+	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
+		return empty, ErrBlockRelease
+	}
+	artifact, err := readCurrentBlockArtifact(permit, records[0], records[1])
+	if err != nil {
+		return empty, err
+	}
+	assignment.Artifact = artifact
+	return assignment, nil
 }
 
 // ReadSealedInitialBlock proves which assignment was present in the sealed
@@ -96,13 +121,20 @@ func (m *WriterMaintenance) ReadSealedInitialBlock(ctx context.Context, intent *
 	key := blockPermitKey(root, tenant, node, namespace)
 	operation := blockOperationKey(root, tenant, operationID)
 	mirror := writerHeadKey(root)
-	reply, err := intent.Txn(ctx).If(
-		clientv3.Compare(clientv3.Value(mirror), "=", "maintenance:"+checkpoint.HeadDigest),
-		clientv3.Compare(clientv3.LeaseValue(mirror), "=", 0),
-	).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
-	if err != nil || reply == nil || reply.Header == nil || reply.Header.ClusterId != checkpoint.IntentID ||
-		reply.Header.Revision != checkpoint.ReadRevision {
-		return empty, ErrCheckpoint
+	read := func(ops ...clientv3.Op) (*clientv3.TxnResponse, error) {
+		reply, err := intent.Txn(ctx).If(
+			clientv3.Compare(clientv3.Value(mirror), "=", "maintenance:"+checkpoint.HeadDigest),
+			clientv3.Compare(clientv3.LeaseValue(mirror), "=", 0),
+		).Then(ops...).Commit()
+		if err != nil || reply == nil || !reply.Succeeded || reply.Header == nil ||
+			reply.Header.ClusterId != checkpoint.IntentID || reply.Header.Revision != checkpoint.ReadRevision {
+			return nil, ErrCheckpoint
+		}
+		return reply, nil
+	}
+	reply, err := read(clientv3.OpGet(key), clientv3.OpGet(operation))
+	if err != nil {
+		return empty, err
 	}
 	permit, err := readBlockPermit(reply, key, tenant, node, namespace, operationID)
 	if err != nil {
@@ -111,11 +143,26 @@ func (m *WriterMaintenance) ReadSealedInitialBlock(ctx context.Context, intent *
 	if _, valid := blockPermitExpiry(permit, checkpoint.Epoch); !valid {
 		return empty, ErrBlockPermit
 	}
+	assignment := domain.SealedBlockAssignment{Permit: permit, CheckpointDigest: checkpoint.StateDigest}
+	if permit.ReleaseWorkID != "" {
+		release, err := read(clientv3.OpGet(releaseKey(publishedBlockKeys(root, permit))))
+		if err != nil {
+			return empty, err
+		}
+		records, err := transactionReads(release.Responses, 1)
+		if err != nil {
+			return empty, ErrCheckpoint
+		}
+		assignment.Artifact, err = readBlockArtifact(permit, records[0])
+		if err != nil {
+			return empty, err
+		}
+	}
 	fresh, exists, err := m.loadCheckpoint(ctx)
 	if err != nil || !exists || fresh != checkpoint {
 		return empty, ErrCheckpoint
 	}
-	return domain.SealedBlockAssignment{Permit: permit, CheckpointDigest: checkpoint.StateDigest}, nil
+	return assignment, nil
 }
 
 func readBlockPermit(resp *clientv3.TxnResponse, key, tenant, node, namespace, operationID string) (domain.InitialBlockPermit, error) {
@@ -150,10 +197,19 @@ func (s *Store) IssueInitialBlockPermit(ctx context.Context, permit domain.Initi
 	}
 	key := blockPermitKey(s.root, permit.TenantID, permit.NodeID, permit.NamespaceID)
 	operation := blockOperationKey(s.root, permit.TenantID, permit.OperationID)
-	resp, err := s.txn(ctx).If(
+	conditions := []clientv3.Cmp{
 		clientv3.Compare(clientv3.Version(key), "=", 0),
 		clientv3.Compare(clientv3.Version(operation), "=", 0),
-	).Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, key)).
+	}
+	if permit.ReleaseWorkID != "" {
+		proof, err := s.pinInitialBlockRelease(ctx, permit)
+		if err != nil {
+			return err
+		}
+		conditions = append(conditions, proof...)
+	}
+	resp, err := s.txn(ctx).If(conditions...).
+		Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, key)).
 		Else(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
 	if err != nil || resp == nil {
 		return ErrBlockPermit

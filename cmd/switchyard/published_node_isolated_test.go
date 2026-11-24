@@ -1,0 +1,199 @@
+//go:build switchyard_isolated_test && linux
+
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	clientv3 "go.etcd.io/etcd/client/v3"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/linuxnft"
+)
+
+const nativeTestDir = "/tmp/switchyard-node-fixture"
+
+func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
+	if mode != "serve-node" {
+		return len(interfaces) == 1 && interfaces[0].Flags&net.FlagLoopback != 0
+	}
+	names := make([]string, 0, len(interfaces))
+	for _, iface := range interfaces {
+		names = append(names, iface.Name)
+	}
+	slices.Sort(names)
+	return slices.Equal(names, []string{"lan", "lan-peer", "lo"})
+}
+
+func serveTestNodeACL(t *testing.T, ctx context.Context, store *clientv3.Client, label string, keys ...string) {
+	t.Helper()
+	add := func(name string) {
+		t.Helper()
+		if _, err := store.UserAddWithOptions(ctx, name, "", &clientv3.UserAddOptions{NoPassword: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	role := "fixture-node"
+	if _, err := store.RoleAdd(ctx, role); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range keys {
+		if _, err := store.RoleGrantPermission(ctx, role, key, "", clientv3.PermissionType(clientv3.PermRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for user, grant := range map[string]string{"root": "root", label + "-client": "root", label + "-node": role} {
+		add(user)
+		if _, err := store.UserGrantRole(ctx, user, grant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.AuthEnable(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, intent *clientv3.Client, browser *http.Client) {
+	t.Helper()
+	const tenant, resource = "tenant-a", "policy"
+	var native struct {
+		NFTVersion, BaseDigest string
+		Device, Inode          uint64
+	}
+	if err := readAuthorizeInput("/tmp/native-input.json", &native, 4096); err != nil || len(native.BaseDigest) != 64 ||
+		native.Device == 0 || native.Inode == 0 || native.NFTVersion == "" {
+		t.Fatal("invalid observation from disposable native node")
+	}
+	registerServeCompilationInputs(t, ctx, dir, config, serveCompilationInputs(tenant, 1, native.NFTVersion, native.BaseDigest))
+	content := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"verified-block","order":10,"match":{},"action":{"kind":"block"}}]}`
+	publish := func(expected uint64) *v1.GetCommitWorkResponse {
+		t.Helper()
+		candidate := base64.StdEncoding.EncodeToString([]byte(content))
+		pre := map[string]any{"tenantId": tenant, "resourceId": resource, "candidate": candidate}
+		if expected == 0 {
+			pre["createIfAbsent"] = true
+		} else {
+			pre["expectedRevision"] = fmt.Sprint(expected)
+		}
+		code, data := serveTestRequest(t, ctx, browser, http.MethodPost, "/v1/intent:preview", []byte(testJSON(t, pre)), true)
+		var preview v1.PreviewIntentResponse
+		if code != http.StatusOK || protojson.Unmarshal(data, &preview) != nil || len(preview.PlanHash) != 64 {
+			t.Fatalf("shipped preview did not compile the native observation: status %d", code)
+		}
+		delete(pre, "candidate")
+		id := fmt.Sprintf("publish-native-%d", expected+1)
+		pre["idempotencyKey"], pre["requestId"], pre["intentJson"], pre["planHash"] = id, id, candidate, preview.PlanHash
+		code, data = serveTestRequest(t, ctx, browser, http.MethodPost, "/v1/intent:submit", []byte(testJSON(t, pre)), true)
+		var release v1.SubmitIntentResponse
+		if code != http.StatusOK || protojson.Unmarshal(data, &release) != nil || release.Revision != expected+1 {
+			t.Fatalf("shipped serve did not publish revision %d: status %d", expected+1, code)
+		}
+		path := "/v1/commit-work?tenantId=" + tenant + "&resourceId=" + resource + "&workId=" + release.WorkId
+		code, data = serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
+		var work v1.GetCommitWorkResponse
+		if code != http.StatusOK || protojson.Unmarshal(data, &work) != nil || work.PlanHash != preview.PlanHash ||
+			len(work.ArtifactDigest) != 64 || work.Revision != release.Revision {
+			t.Fatal("shipped Work did not verify the publication")
+		}
+		return &work
+	}
+	old := publish(0)
+	current := publish(1)
+	permitFor := func(work *v1.GetCommitWorkResponse) domain.InitialBlockPermit {
+		return domain.InitialBlockPermit{TenantID: tenant, NodeID: "router", NamespaceID: "test-router", LeaseID: "fixture-lease",
+			OperationID: "published-first", Epoch: config.Recovery.Epoch, ExpiresAt: time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339),
+			PlanHash: work.PlanHash, ReleaseResourceID: resource, ReleaseWorkID: work.WorkId, TargetRevision: work.Revision, ArtifactDigest: work.ArtifactDigest}
+	}
+	oper := filepath.Join(dir, "publish-node-authority.json")
+	input := filepath.Join(dir, "publish-node-permit.json")
+	writeServeTestJSON(t, oper, blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery})
+	issue := func(permit domain.InitialBlockPermit, valid bool) {
+		t.Helper()
+		writeServeTestJSON(t, input, permit)
+		result, err := exec.CommandContext(ctx, "/tmp/switchyard", "authorize-block", "--config", oper, "--permit", input).CombinedOutput()
+		if (err == nil) != valid || !valid && !strings.Contains(string(result), "initial block publication") {
+			t.Fatalf("operator issuance returned %v (%s), wanted valid=%v", err, result, valid)
+		}
+	}
+	issue(permitFor(old), false)
+	permit := permitFor(current)
+	invalid := permit
+	invalid.ArtifactDigest = strings.Repeat("b", 64)
+	issue(invalid, false)
+	invalid = permit
+	invalid.LeaseID = "wrong-lease"
+	issue(invalid, false)
+	invalid = permit
+	invalid.TenantID = "tenant-b"
+	issue(invalid, false)
+	issue(permit, true)
+	issue(permit, true)
+
+	encoded := base64.RawURLEncoding.EncodeToString
+	root := config.ETCD.Root
+	tenantKey := root + "/tenants/" + encoded([]byte(tenant))
+	assignment := tenantKey + "/nodes/" + encoded([]byte(permit.NodeID)) + "/namespaces/" + encoded([]byte(permit.NamespaceID)) + "/initial-block"
+	operation := tenantKey + "/block-operations/" + encoded([]byte(permit.OperationID))
+	target := tenantKey + "/resources/" + encoded([]byte(resource)) + "/current"
+	artifact := tenantKey + "/work/" + encoded([]byte(permit.ReleaseWorkID)) + "-release"
+	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey,
+		config.Recovery.HeadKey+"/epochs/"+encoded([]byte(permit.Epoch)), config.Recovery.HeadKey+"/checkpoints/"+encoded([]byte(permit.Epoch)))
+	serveTestNodeACL(t, ctx, intent, "intent", root+"/authority/writer-head", assignment, operation, target, artifact)
+
+	if err := os.Mkdir(nativeTestDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	nodeClient := func(label string, source serveETCD) serveETCD {
+		t.Helper()
+		for _, suffix := range []string{"-node.pem", "-node-key.pem"} {
+			data, err := os.ReadFile(filepath.Join(dir, label+suffix))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeServeTestFile(t, nativeTestDir+"/"+label+suffix, data)
+		}
+		source.CertFile = nativeTestDir + "/" + label + "-node.pem"
+		source.KeyFile = nativeTestDir + "/" + label + "-node-key.pem"
+		return source
+	}
+	nodeIntent := nodeClient("intent", config.ETCD)
+	nodeRecovery := config.Recovery
+	nodeRecovery.ETCD = nodeClient("recovery", nodeRecovery.ETCD)
+	node := nodeActivationConfig{OperationID: permit.OperationID, JournalDir: "/tmp/native-journal",
+		Authority: blockAuthorityConfig{Intent: nodeIntent, Recovery: nodeRecovery},
+		nodePreparationConfig: nodePreparationConfig{NFTPath: "/tmp/native-toolkit/nft", PlanHash: permit.PlanHash,
+			Lease: linuxnft.BlockLease{TenantID: tenant, NodeID: permit.NodeID, Namespace: permit.NamespaceID, Device: native.Device,
+				Inode: native.Inode, LeaseID: permit.LeaseID, Table: "switchyard_test", Chain: "tenant_a", HookChain: "installed_forward"}}}
+	writeServeTestJSON(t, nativeTestDir+"/node.json", node)
+	node.Lease.TenantID = "tenant-b"
+	writeServeTestJSON(t, nativeTestDir+"/foreign.json", node)
+	// Copying the staging directory is enabled only after every ACL and
+	// native activation input has been set up.
+	writeServeTestFile(t, "/tmp/native-ready", []byte("ready\n"))
+	t.Log("real serve issued a current exact release; older, foreign, wrong-lease and wrong-artifact reservations were refused")
+	waitServeTest(t, ctx, nil, func() bool { _, err := os.Stat("/tmp/native-applied"); return err == nil })
+	publish(2)
+	writeServeTestFile(t, "/tmp/native-obsolete", []byte("ready\n"))
+	waitServeTest(t, ctx, nil, func() bool { _, err := os.Stat("/tmp/native-stale"); return err == nil })
+	for _, command := range []string{"maintenance", "checkpoint-authority"} {
+		if data, err := exec.CommandContext(ctx, "/tmp/switchyard", command, "--config", oper).CombinedOutput(); err != nil {
+			t.Fatalf("cannot seal actual publication history with %s: %v (%s)", command, err, data)
+		}
+	}
+	writeServeTestFile(t, "/tmp/native-sealed", []byte("ready\n"))
+	waitServeTest(t, ctx, nil, func() bool { _, err := os.Stat("/tmp/native-verified"); return err == nil })
+	t.Log("the node refused stale activation and later corroborated the older installed artifact under the sealed checkpoint")
+}

@@ -4473,6 +4473,7 @@ tasks:
     dependsOn:
       - icsm-701
       - icsm-732
+      - icsm-741
   - id: icsm-464
     title: Elicit six-part quality scenario for icsm-445
     status: withdrawn
@@ -9861,7 +9862,7 @@ tasks:
       epoch: 1
   - id: icsm-737
     title: Elicit six-part quality scenario for icsm-82
-    status: ready
+    status: withdrawn
     source:
       - icsm-82
     priority: high
@@ -9873,9 +9874,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-82:scenario
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-738
     title: Quantify response measure in quality scenario for icsm-82
-    status: ready
+    status: withdrawn
     source:
       - icsm-82
     question: Quantify response measure in quality scenario for icsm-82
@@ -9893,9 +9897,12 @@ tasks:
     originKey: qaw:icsm-82:measure
     dependsOn:
       - icsm-737
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-739
     title: Rank quality scenario for icsm-82 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-82
     priority: low
@@ -9910,9 +9917,12 @@ tasks:
     originKey: qaw:icsm-82:priority
     dependsOn:
       - icsm-738
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-740
     title: Research mature COTS for icsm-735
-    status: ready
+    status: done
     source:
       - icsm-735
     priority: high
@@ -9928,3 +9938,34 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-735
     originKey: issue:icsm-7:icsm-735
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T20:03:24.549Z
+      until: 2026-11-25T08:03:24.549Z
+      epoch: 1
+  - id: icsm-741
+    title: 从权威发布直达 Linux 节点首次阻断安装
+    status: done
+    priority: high
+    intent: build
+    description: 由正式控制面生成的当前纯阻断发布通过 CAS 绑定给受租约节点。节点使用独立权威和精确只读凭据读取制品，在串行原生入口重新验证目标版本、制品和短期许可。验证实际内核安装、旧发布拒绝、响应丢失、跨租户访问和故障关闭。多代接管和通用路由另行交付。
+    source:
+      - icsm-110
+      - icsm-140
+    dependsOn:
+      - icsm-732
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T19:50:50.794Z
+      until: 2026-11-25T08:03:27.277Z
+      epoch: 2

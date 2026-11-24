@@ -16,10 +16,12 @@ var ErrBlockAuthorization = errors.New("live node block authorization did not ma
 var ErrBlockState = errors.New("node block state requires reconciliation")
 
 type BlockReceipt struct {
-	OperationID string `json:"operationId"`
-	PlanHash    string `json:"planHash"`
-	Digest      string `json:"observedDigest"`
-	Reconciled  bool   `json:"reconciled"`
+	OperationID    string `json:"operationId"`
+	PlanHash       string `json:"planHash"`
+	Digest         string `json:"observedDigest"`
+	Reconciled     bool   `json:"reconciled"`
+	WorkID         string `json:"workId,omitempty"`
+	TargetRevision uint64 `json:"targetRevision,omitempty"`
 }
 
 type BlockAuthorizer func(context.Context) (domain.InitialBlockPermit, error)
@@ -61,7 +63,7 @@ func InspectInitialBlock(ctx context.Context, directory, nftPath string, lease l
 		return empty, errors.Join(ErrBlockState, err)
 	}
 	latest, err := assignment(ctx)
-	if err != nil || latest != expected {
+	if err != nil || latest.Permit != expected.Permit || latest.CheckpointDigest != expected.CheckpointDigest {
 		return empty, errors.Join(ErrBlockState, err)
 	}
 	return BlockWatermark{Permit: permit, CheckpointDigest: expected.CheckpointDigest, ObservedDigest: observed.Digest}, nil
@@ -111,7 +113,7 @@ func ApplyInitialBlock(ctx context.Context, directory, nftPath string, lease lin
 			if !obs.Installed || obs.Digest != record.ObservedDigest || !verifyPermit() {
 				return empty, ErrBlockState
 			}
-			return BlockReceipt{OperationID: permit.OperationID, PlanHash: planHash, Digest: obs.Digest, Reconciled: true}, nil
+			return blockReceipt(permit, obs.Digest, true), nil
 		case obs.Installed && obs.Digest != record.BaseDigest:
 			if !verifyPermit() {
 				return empty, ErrBlockAuthorization
@@ -120,7 +122,7 @@ func ApplyInitialBlock(ctx context.Context, directory, nftPath string, lease lin
 			if err := journal.write(record); err != nil {
 				return empty, err
 			}
-			return BlockReceipt{OperationID: permit.OperationID, PlanHash: planHash, Digest: obs.Digest, Reconciled: true}, nil
+			return blockReceipt(permit, obs.Digest, true), nil
 		case obs.Digest != record.BaseDigest:
 			return empty, ErrBlockState
 		}
@@ -149,5 +151,10 @@ func ApplyInitialBlock(ctx context.Context, directory, nftPath string, lease lin
 	if err := journal.write(record); err != nil {
 		return empty, err
 	}
-	return BlockReceipt{OperationID: permit.OperationID, PlanHash: planHash, Digest: record.ObservedDigest}, nil
+	return blockReceipt(permit, record.ObservedDigest, false), nil
+}
+
+func blockReceipt(permit domain.InitialBlockPermit, digest string, reconciled bool) BlockReceipt {
+	return BlockReceipt{OperationID: permit.OperationID, PlanHash: permit.PlanHash, Digest: digest, Reconciled: reconciled,
+		WorkID: permit.ReleaseWorkID, TargetRevision: permit.TargetRevision}
 }
