@@ -1,4 +1,4 @@
-// Command switchyard performs local, offline analysis of an intent snapshot.
+// Command switchyard runs the control plane and its local tools.
 package main
 
 import (
@@ -85,8 +85,11 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "serve" {
 		return runServe(args[1:])
 	}
+	if len(args) != 0 && args[0] == "init-admin" {
+		return runInitAdmin(args[1:], os.Stdin, out)
+	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|init-admin|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

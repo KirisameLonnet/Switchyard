@@ -1,8 +1,5 @@
-// Package admininit performs the one-shot first-administrator account
-// creation through the protected Ory Kratos admin API. It is an adapter
-// boundary only: deploying, binding, protecting, restarting or sealing the
-// admin service is the caller's responsibility, and this package never
-// claims production readiness by itself.
+// Package admininit initializes the first administrator through a protected
+// Ory Kratos admin connection and a durable bootstrap ledger.
 package admininit
 
 import (
@@ -40,25 +37,26 @@ var ErrUnavailable = errors.New("admin initialization unavailable")
 var ErrAdminExists = errors.New("first administrator already exists")
 
 type record struct {
-	ID       string `json:"id"`
-	State    string `json:"state"`
-	SchemaID string `json:"schema_id"`
-	Traits   struct {
+	ID            string `json:"id"`
+	State         string `json:"state"`
+	SchemaID      string `json:"schema_id"`
+	ExternalID    string `json:"external_id"`
+	MetadataAdmin struct {
+		Operation string `json:"switchyard_bootstrap_operation"`
+	} `json:"metadata_admin"`
+	Traits struct {
 		Username string `json:"username"`
 	} `json:"traits"`
 }
 
-// Initializer performs one check-then-create attempt per successful call.
-// The caller must keep the admin endpoint loopback-only or otherwise
-// protected out of band.
+// Initializer is the administrative HTTP client.
 type Initializer struct {
 	base   string
 	client *http.Client
 }
 
-// New accepts only an http or https admin endpoint at a literal loopback
-// IP address with a port. Hostnames, user info, query strings, fragments
-// and non-empty paths are rejected without inspecting the target.
+// New is retained for component tests using a disposable Kratos TCP endpoint.
+// The product bootstrap entry point uses NewBootstrap.
 func New(endpoint string) (*Initializer, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
@@ -115,7 +113,7 @@ func (i *Initializer) Initialize(ctx context.Context, username, password string)
 	if len(records) != 0 {
 		return "", ErrAdminExists
 	}
-	created, err := i.create(ctx, username, password)
+	created, err := i.create(ctx, username, password, "")
 	if err != nil {
 		return "", err
 	}
@@ -150,21 +148,31 @@ func (i *Initializer) list(ctx context.Context) ([]record, error) {
 	if res.StatusCode != http.StatusOK || !jsonCT(res) {
 		return nil, ErrUnavailable
 	}
+	for _, link := range res.Header.Values("Link") {
+		if strings.Contains(link, `rel="next"`) {
+			return nil, ErrUnavailable
+		}
+	}
 	var records []record
-	if json.Unmarshal(body, &records) != nil {
+	if json.Unmarshal(body, &records) != nil || records == nil {
 		return nil, ErrUnavailable
 	}
 	return records, nil
 }
 
-func (i *Initializer) create(ctx context.Context, username, password string) (string, error) {
-	payload, err := json.Marshal(map[string]any{
+func (i *Initializer) create(ctx context.Context, username, password, operation string) (string, error) {
+	fields := map[string]any{
 		"schema_id": defaultSchemaID,
 		"traits":    map[string]any{"username": username},
 		"credentials": map[string]any{
 			"password": map[string]any{"config": map[string]any{"password": password}},
 		},
-	})
+	}
+	if operation != "" {
+		fields["external_id"] = bootstrapExternalID
+		fields["metadata_admin"] = map[string]string{"switchyard_bootstrap_operation": operation}
+	}
+	payload, err := json.Marshal(fields)
 	if err != nil {
 		return "", ErrUnavailable
 	}

@@ -1,0 +1,28 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-700",
+  "workspace": "finicky-vampirebat, base 2c0375d; implementation, harness and ledger migration in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "postgres": "17.7-alpine, sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2",
+    "kratos": "26.2.0, sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643"
+  },
+  "command": "internal/integration/orykratos/test_isolated.sh bootstrap",
+  "exit": 0,
+  "output_excerpt": [
+    "=== RUN   TestIsolatedAdminBootstrap",
+    "    init_admin_isolated_test.go:157: two processes reached Kratos; create returned 201 and 409, then one process was killed and the other lost its response",
+    "    init_admin_isolated_test.go:169: fresh process reconciled the committed identity and sealed the Unix admin listener",
+    "--- PASS: TestIsolatedAdminBootstrap (0.24s)",
+    "PASS"
+  ],
+  "scope": [
+    "运行正式 switchyard init-admin 二进制，两个进程同时对真实 Kratos 提交；另一个用户名尝试不替换已持久保留的请求。",
+    "真实创建落库后杀死一个进程，对另一进程丢弃创建响应及后续读取。重启进程查回同一身份，持久记录完成并移除私有 Unix socket；重复初始化拒绝，重复封闭可成功。",
+    "一次性 PostgreSQL 和 Kratos 容器共享 network-none 回环，无 bind mount 或端口映射；脚本确认只有一条 Argon2id 凭据。"
+  ],
+  "limitations": [
+    "覆盖同一持久数据库中的并发、进程崩溃及丢响应；未验证数据库备份回退、身份撤销、跨副本节流或完整 serve 请求链。"
+  ]
+}

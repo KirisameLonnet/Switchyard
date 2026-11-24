@@ -1,6 +1,8 @@
 #!/bin/sh
 # Disposable, no-external-network integration test. No production config.
 set -eu
+mode=${1:-local-account}
+case "$mode" in local-account|bootstrap) ;; *) exit 2 ;; esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
@@ -19,7 +21,18 @@ TEST_PASSWORD=$(random)
 COOKIE_SECRET=$(random); CIPHER_SECRET=$(random | cut -c1-32); PAGINATION_SECRET=$(random)
 marker=$(random)
 cd "$root"
-CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/test" ./internal/auth/oryauth
+admin_host=127.0.0.1
+admin_socket=''
+if [ "$mode" = bootstrap ]; then
+  CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/switchyard" ./cmd/switchyard
+  CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -tags switchyard_isolated_test -c -o "$work/bootstrap-test" ./cmd/switchyard
+  mkdir -m 0700 "$work/kratos-bootstrap"
+  admin_host='unix:/tmp/kratos-bootstrap/admin.sock'
+  admin_socket='    socket:
+      mode: 384'
+else
+  CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/test" ./internal/auth/oryauth
+fi
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' >/dev/null 2>&1
 printf %s "$TEST_PASSWORD" > "$work/password"
 cat > "$work/identity.json" <<'SCHEMA'
@@ -38,8 +51,9 @@ serve:
       key:
         path: /tmp/key.pem
   admin:
-    host: 127.0.0.1
+    host: $admin_host
     base_url: http://127.0.0.1:4434/
+$admin_socket
 selfservice:
   default_browser_return_url: https://127.0.0.1:4433/done
   allowed_return_urls: []
@@ -123,7 +137,14 @@ case "$ory" in *[!0-9a-f]*|'') ory=''; echo 'invalid Kratos container id' >&2; e
 state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.PidsLimit}}' "$ory")
 if [ "$state" != "container:$pg|0|0|0|0|536870912|2000000000|128" ]; then printf 'Kratos isolation check failed: %s\n' "$state" >&2; exit 1; fi
 tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos.yaml identity.json cert.pem key.pem | docker cp - "$ory:/tmp"
+if [ "$mode" = bootstrap ]; then
+  docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/001_bootstrap.sql
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos-bootstrap password switchyard bootstrap-test | docker cp - "$ory:/tmp"
+fi
 docker start "$ory" >/dev/null
+if [ "$mode" = bootstrap ]; then
+  docker exec --user 10000 -e SWITCHYARD_BOOTSTRAP_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedAdminBootstrap$' -test.v -test.timeout 75s
+else
 mkdir "$work/pg"
 cp "$work/cert.pem" "$work/pg/switchyard-ory-test-ca.pem"
 printf %s "$marker" > "$work/pg/switchyard-ory-test-marker"
@@ -143,6 +164,7 @@ docker exec --user 1000 "$pg" sh -c '
 ' || { echo 'test file permission check failed' >&2; exit 1; }
 # All requests run inside the shared loopback-only namespace.
 docker exec --user 1000 -e SWITCHYARD_ORY_ISOLATED=1 -e SWITCHYARD_ORY_MARKER="$marker" "$pg" /switchyard-ory-test -test.run '^TestIsolatedLocalAccount$' -test.v -test.timeout 60s
+fi
 # Verify the selected hasher was actually used without returning any hash or
 # password to the shell or logs. The test database contains one identity only.
 hashcheck=$(docker exec --user postgres "$pg" psql -U localtest -d localtest -Atq -c 'SELECT count(*) = 1 FROM identity_credentials WHERE config::text LIKE $tag$%$argon2id$%$tag$' 2>/dev/null)

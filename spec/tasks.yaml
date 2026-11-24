@@ -9369,14 +9369,22 @@ tasks:
       epoch: 2
   - id: icsm-700
     title: 实现首个管理员初始化的原子完成状态与管理入口封闭
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 使首个管理员初始化具备原子完成语义：并发初始化最多创建一个账户（跨进程互斥或等效原子约束），持久完成状态，超时、崩溃或重启后不重复创建，完成后封闭管理入口；由服务装配层（完成恢复对账）保证。
     source:
       - icsm-445
-    lifecycle: open
+    lifecycle: accepted
     readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T16:07:13.901Z
+      until: 2026-11-25T04:16:49.940Z
+      epoch: 2
   - id: icsm-701
     title: 实现控制面服务装配与生产接入：可信会话身份、真实授权快照、跨副本节流与不可回退恢复权威
     status: ready
@@ -9455,3 +9463,15 @@ tasks:
       since: 2026-11-24T03:34:01.383Z
       until: 2026-11-24T15:34:01.383Z
       epoch: 1
+  - id: icsm-706
+    title: 实现独立恢复权威和控制器维护封锁
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-701
+    description: 在意图与身份备份之外保存单调恢复状态，服务实例和租户请求固定到经过核验的权威与写入代次。维护时关闭事务入口，隔离旧实例，核对恢复对账与节点水位再激活，真实恢复测试注入旧库、旧配置和不可达。
+    source:
+      - icsm-393
+      - icsm-82
+      - icsm-83
+      - icsm-84

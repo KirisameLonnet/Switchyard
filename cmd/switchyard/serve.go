@@ -37,14 +37,14 @@ import (
 // serveConfig is the control-plane assembly configuration. Deployment
 // supplies every field; this service adds no defaults it cannot verify.
 type serveConfig struct {
-	HTTPListen  string    `json:"httpListen"`
-	GRPC        serveGRPC `json:"grpc"`
-	TLSCertFile string    `json:"tlsCertFile"`
-	TLSKeyFile  string    `json:"tlsKeyFile"`
-	AdminAPI    string    `json:"adminAPI"`
-	ETCD        serveETCD `json:"etcd"`
-	Ory         serveOry  `json:"ory"`
-	Postgres    servePG   `json:"postgres"`
+	HTTPListen      string    `json:"httpListen"`
+	GRPC            serveGRPC `json:"grpc"`
+	TLSCertFile     string    `json:"tlsCertFile"`
+	TLSKeyFile      string    `json:"tlsKeyFile"`
+	BootstrapSocket string    `json:"bootstrapSocket"`
+	ETCD            serveETCD `json:"etcd"`
+	Ory             serveOry  `json:"ory"`
+	Postgres        servePG   `json:"postgres"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -74,10 +74,6 @@ type servePG struct {
 }
 
 // runServe wires the control-plane services and starts every listener.
-// Assembly only: each boundary's guarantees and their recovery protocol
-// remain the deployed platform's. The admin initialization entry is
-// carried here; its atomic one-shot completion semantics are enforced by
-// admininit itself (icsm-700).
 func runServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	configPath := fs.String("config", "", "control-plane assembly configuration file")
@@ -128,8 +124,9 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("ory authenticator: %w", err)
 	}
-	if _, err := admininit.New(c.AdminAPI); err != nil {
-		return fmt.Errorf("admin initializer: %w", err)
+	state, err := postgres.NewBootstrapLedger(pool).ReadBootstrap(context.Background())
+	if err != nil || !state.Sealed || state.IdentityID == "" || admininit.VerifySealedSocket(c.BootstrapSocket) != nil {
+		return errors.New("first administrator initialization or admin socket sealing is incomplete")
 	}
 	authz, err := authorizer.New(store)
 	if err != nil {
@@ -264,7 +261,7 @@ func readServeConfig(path string) (serveConfig, error) {
 		return serveConfig{}, fmt.Errorf("decode serve config: %w", err)
 	}
 	if strings.TrimSpace(c.HTTPListen) == "" || c.GRPC.CurrentIntent == "" || c.GRPC.Release == "" || c.GRPC.Work == "" || c.GRPC.Preview == "" ||
-		c.TLSCertFile == "" || c.TLSKeyFile == "" || c.AdminAPI == "" ||
+		c.TLSCertFile == "" || c.TLSKeyFile == "" || c.BootstrapSocket == "" ||
 		c.ETCD.Root == "" || len(c.ETCD.Endpoints) == 0 || c.ETCD.CAPEM == "" ||
 		c.Ory.Whoami == "" || c.Ory.CookieName == "" || c.Ory.PrincipalBinding == "" ||
 		c.Postgres.DSN == "" || c.Postgres.Key == "" {
