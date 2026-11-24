@@ -1,10 +1,12 @@
 package etcd
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -20,6 +22,7 @@ type WriterHead struct {
 	Generation         uint64   `json:"generation"`
 	State              string   `json:"state"`
 	IntentClusterID    uint64   `json:"intentClusterId"`
+	IntentRoot         string   `json:"intentRoot,omitempty"`
 	IntentServerKeys   []string `json:"intentServerKeySha256"`
 	WriterCertificates []string `json:"writerCertificateSha256"`
 }
@@ -69,13 +72,17 @@ func (f *WriterFence) readHead(ctx context.Context) (WriterHead, int64, string, 
 		return head, 0, "", ErrWriterClosed
 	}
 	record, issuance := records[0], records[1]
-	if decode(record.Value, &head) != nil || !validWriterHead(head, f.clusterID) || head.Epoch != f.epoch ||
+	if !decodeWriterHead(record.Value, &head) || !validWriterHead(head, f.clusterID) || head.Epoch != f.epoch ||
 		issuance.Lease != 0 || !validDigest(string(issuance.Value)) {
 		return WriterHead{}, 0, "", ErrWriterClosed
 	}
 	if head.State == "maintenance" {
 		// The closed head still references the issuance it retired.
-		if issuance.ModRevision >= record.ModRevision {
+		issued := head
+		issued.State = "active"
+		active, err := json.Marshal(issued)
+		sum := sha256.Sum256(active)
+		if err != nil || issuance.ModRevision >= record.ModRevision || string(issuance.Value) != hex.EncodeToString(sum[:]) {
 			return WriterHead{}, 0, "", ErrWriterClosed
 		}
 		return head, record.ModRevision, string(issuance.Value), nil
@@ -88,12 +95,23 @@ func (f *WriterFence) readHead(ctx context.Context) (WriterHead, int64, string, 
 	return head, record.ModRevision, digest, nil
 }
 
+func decodeWriterHead(raw []byte, head *WriterHead) bool {
+	if json.Unmarshal(raw, head) != nil {
+		return false
+	}
+	// Official issuances use one canonical encoding. Round-tripping keeps
+	// the old rootless records readable and rejects alternate key shapes.
+	canonical, err := json.Marshal(head)
+	return err == nil && bytes.Equal(raw, canonical)
+}
+
 func validWriterHead(head WriterHead, authorityClusterID uint64) bool {
 	if head.AuthorityID == "" || head.Epoch == "" || head.Generation == 0 || head.IntentClusterID == 0 || head.IntentClusterID == authorityClusterID ||
 		(head.State != "active" && head.State != "maintenance") {
 		return false
 	}
-	return validDigests(head.IntentServerKeys) && validDigests(head.WriterCertificates)
+	return (head.IntentRoot == "" || validAuthorityPath(head.IntentRoot)) &&
+		validDigests(head.IntentServerKeys) && validDigests(head.WriterCertificates)
 }
 
 func validDigests(digests []string) bool {
@@ -183,6 +201,9 @@ func (t *fencedTxn) Else(ops ...clientv3.Op) clientv3.Txn {
 
 func (t *fencedTxn) Commit() (*clientv3.TxnResponse, error) {
 	fence := t.store.writer
+	if fence.head.IntentRoot != "" && fence.head.IntentRoot != t.store.root {
+		return nil, ErrWriterClosed
+	}
 	if err := fence.check(t.ctx); err != nil {
 		return nil, err
 	}

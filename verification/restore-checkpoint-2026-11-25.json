@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-706",
+  "workspace": "finicky-vampirebat, base f40c865, checkpoint commands and tests in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "nftables": "1.1.7",
+    "isolation": "Disposable loopback-only containers, separate intent and recovery etcd, two snapshot restores with new cluster IDs and mTLS roots, and a separate private Linux namespace fixture for node regression"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-restore",
+      "exit": 0,
+      "transcript_sha256": "89a0f2f36546957cc38b5e4d133ff4bd4e9e9c2abf91d4befdcf5b03083e97b8",
+      "output_excerpt": [
+        "concurrent checkpoint commands recorded one sealed digest; audit accepted exact restored bytes and rejected old and changed snapshots",
+        "etcdutl restored older intent bytes into a new cluster; old credentials and the retired controller epoch stayed blocked",
+        "--- PASS: TestIsolatedServeBrowser (13.91s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd go test -race -count=1 -v -run '^TestWriterFenceUsesIndependentAuthority$' ./internal/adapters/etcd",
+      "exit": 0,
+      "transcript_sha256": "dda7390eb5f4907ad7077d579f6d174a425e9a97f17c94d835a7b9a39dde0aff",
+      "output_excerpt": ["--- PASS: TestWriterFenceUsesIndependentAuthority (3.39s)", "PASS"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/linux/test_block_isolated.sh apply",
+      "exit": 0,
+      "transcript_sha256": "c361d138ba185fcb3c64c22b41ef695960d20f3a95e57833e456db97b3060f24",
+      "output_excerpt": [
+        "real node-apply enforced scoped mTLS permissions, recovered its native batch after SIGKILL, and stopped after maintenance",
+        "isolated nftables syntax, IPv4/IPv6 scope and unrelated chain verified"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "13b7ed590f507a39641aca098d3a31053bef15204bd943eecaaa449bcd7ddab6",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "正式命令拒绝为活动代次留存检查点，也拒绝具有相同镜像但未经签发的命名空间。两个进程并发扫描多页并得到同一独立检查点。",
+    "etcdutl 分别恢复真实的封存快照和早期快照。审核只接受封存快照。改变其中一页内的值且保持键数不变后，审核再次拒绝。成功审核后读取目标镜像仍为维护状态。",
+    "真实旧控制器和旧 TLS 证书仍被封锁。上一版不含命名空间的活动头在竞态回归中继续被读取并可封存。最终版本修正了新增字段导致旧格式被严格解码器误拒的回归。"
+  ],
+  "limitations": [
+    "检查点需在绑定命名空间的旧意图集群完成维护后留存，且扫描期间集群 revision 保持稳定。早期未绑定范围的记录不具备生成检查点的证据。",
+    "审核只核对意图快照内容，身份备份、节点持久水位、真正的新代次签发和恢复握手尚未验收。"
+  ]
+}

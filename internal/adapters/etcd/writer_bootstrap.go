@@ -21,9 +21,12 @@ func InitialIntentPeerVerifier(head WriterHead) func(tls.ConnectionState) error 
 // issuance are published together only after the empty intent scope is bound.
 func BootstrapWriterHead(ctx context.Context, authority, intent *clientv3.Client, headKey, root string, authorityClusterID uint64, head WriterHead) error {
 	if ctx == nil || authority == nil || intent == nil || !validAuthorityPath(headKey) || !validAuthorityPath(root) ||
-		!validWriterHead(head, authorityClusterID) || head.Generation != 1 || head.State != "active" {
+		!validWriterHead(head, authorityClusterID) || head.Generation != 1 || head.State != "active" ||
+		(head.IntentRoot != "" && head.IntentRoot != root) {
 		return ErrWriterClosed
 	}
+	legacyConfig := head.IntentRoot == ""
+	head.IntentRoot = root
 	raw, err := json.Marshal(head)
 	if err != nil {
 		return ErrWriterClosed
@@ -42,6 +45,17 @@ func BootstrapWriterHead(ctx context.Context, authority, intent *clientv3.Client
 	active, prepared, issued := records[0], records[1], records[2]
 	if active != nil {
 		// Replaying a completed bootstrap never changes the active head.
+		if legacyConfig && string(active.Value) != string(raw) {
+			legacy := head
+			legacy.IntentRoot = ""
+			legacyRaw, err := json.Marshal(legacy)
+			if err != nil || string(active.Value) != string(legacyRaw) {
+				return ErrWriterClosed
+			}
+			raw = legacyRaw
+			legacySum := sha256.Sum256(raw)
+			digest = hex.EncodeToString(legacySum[:])
+		}
 		if !immutableKV(prepared) || prepared.Lease != 0 || string(prepared.Value) != string(raw) ||
 			!durableAuthRecord(active, 16<<10) || string(active.Value) != string(raw) ||
 			!immutableKV(issued) || issued.Lease != 0 || issued.ModRevision != active.ModRevision || string(issued.Value) != digest {

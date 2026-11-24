@@ -16,6 +16,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 `serve` 要求意图集群和独立恢复权威均使用 mTLS。意图集群连接配置在 `etcd`，独立权威地址及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch` 配置在 `recoveryAuthority`。首次安装通过 `switchyard provision-authority --config OPERATOR_CONFIG` 签发首个代次；配置中的 `initialHead` 绑定意图集群 ID、服务端公钥摘要及控制器证书摘要。使用权限分离的运维凭据运行 `switchyard maintenance --config OPERATOR_CONFIG` 可关闭旧代次。重新签发仍需恢复对账和节点验证。[旧快照封锁验证](verification/serve-restore-2026-11-25.json)
 
+完成维护封存后，使用同一运维配置运行 `switchyard checkpoint-authority --config OPERATOR_CONFIG`，将该封存代次的意图内容摘要写入独立权威。运行 `switchyard audit-restore --config RESTORE_CONFIG` 核对封存快照的恢复结果。恢复配置使用目标集群的 `etcd` mTLS 连接和 `restoredClusterId`，并沿用原意图命名空间及退役代次的 `recoveryAuthority`。审核成功后仍处于维护状态。[恢复核对隔离验证](verification/restore-checkpoint-2026-11-25.json)
+
 `serve` 的 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用 [登录节流迁移](internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`，其值为 32 字节随机密钥的 Base64 编码。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。[正式入口隔离联测](verification/serve-browser-2026-11-25.json)
 
 应用 [本地会话迁移](internal/adapters/postgres/migrations/004_local_sessions.sql) 后，既有登录需要重新验证以取得 Switchyard 会话登记。各副本使用相同的 `ory.principalBinding`。运维人员可通过 `switchyard disable-account --config OPERATOR_CONFIG --identity KRATOS_UUID` 禁止账户访问 Switchyard。私有配置包含 `postgresDSN`、`bootstrapSocket` 和 `principalBinding`。[双副本会话验证](verification/local-session-disable-2026-11-25.json)

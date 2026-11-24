@@ -573,7 +573,43 @@ func serveTestRestoredAuthority(t *testing.T, ctx context.Context, dir string, c
 	snapshot string, browser *http.Client, currentPath string) {
 	t.Helper()
 	operator := filepath.Join(dir, "maintenance.json")
-	writeServeTestJSON(t, operator, maintenanceConfig{Intent: config.ETCD, Recovery: config.Recovery})
+	maintenance := maintenanceConfig{Intent: config.ETCD, Recovery: config.Recovery}
+	writeServeTestJSON(t, operator, maintenance)
+	premature := exec.CommandContext(ctx, "/tmp/switchyard", "checkpoint-authority", "--config", operator)
+	if output, err := premature.CombinedOutput(); err == nil || !bytes.Contains(output, []byte(etcd.ErrCheckpoint.Error())) {
+		t.Fatalf("checkpoint did not reject the active epoch: %v", err)
+	}
+	mirrorPath := config.ETCD.Root + "/authority/writer-head"
+	mirror, err := original.Get(ctx, mirrorPath)
+	if err != nil || len(mirror.Kvs) != 1 {
+		t.Fatalf("missing issued writer mirror: %v", err)
+	}
+	wrongRoot := maintenance
+	wrongRoot.Intent.Root += "-unissued"
+	wrongMirror := wrongRoot.Intent.Root + "/authority/writer-head"
+	if _, err := original.Put(ctx, wrongMirror, string(mirror.Kvs[0].Value)); err != nil {
+		t.Fatal(err)
+	}
+	wrongConfig := filepath.Join(dir, "wrong-root.json")
+	writeServeTestJSON(t, wrongConfig, wrongRoot)
+	wrongCommand := exec.CommandContext(ctx, "/tmp/switchyard", "maintenance", "--config", wrongConfig)
+	if output, err := wrongCommand.CombinedOutput(); err == nil || !bytes.Contains(output, []byte(etcd.ErrWriterClosed.Error())) {
+		t.Fatalf("maintenance accepted an unissued root with the same mirror: %v", err)
+	}
+	if _, err := original.Delete(ctx, wrongMirror); err != nil {
+		t.Fatal(err)
+	}
+	// Force pagination without depending on how many business keys each
+	// authorization and commit happens to store.
+	const sentinels = 51
+	witness := func(i int) string { return fmt.Sprintf("%s/checkpoint-test/%03d", config.ETCD.Root, i) }
+	ops := make([]clientv3.Op, 0, sentinels)
+	for i := range sentinels {
+		ops = append(ops, clientv3.OpPut(witness(i), "sealed"))
+	}
+	if _, err := original.Txn(ctx).Then(ops...).Commit(); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 2; i++ {
 		command := exec.CommandContext(ctx, "/tmp/switchyard", "maintenance", "--config", operator)
 		command.Stderr = os.Stderr
@@ -584,6 +620,27 @@ func serveTestRestoredAuthority(t *testing.T, ctx context.Context, dir string, c
 	if code, _ := serveTestRequest(t, ctx, browser, http.MethodGet, currentPath, nil, false); code != http.StatusServiceUnavailable {
 		t.Fatalf("old live process read after maintenance: %d", code)
 	}
+	capture := func() ([]byte, error) {
+		return exec.CommandContext(ctx, "/tmp/switchyard", "checkpoint-authority", "--config", operator).Output()
+	}
+	type captured struct {
+		output []byte
+		err    error
+	}
+	concurrent := make(chan captured, 1)
+	go func() {
+		output, err := capture()
+		concurrent <- captured{output, err}
+	}()
+	record, err := capture()
+	second := <-concurrent
+	var checkpoint etcd.WriterCheckpoint
+	if err != nil || second.err != nil || !bytes.Equal(record, second.output) || json.Unmarshal(record, &checkpoint) != nil ||
+		checkpoint.Records <= sentinels || checkpoint.IntentRoot != config.ETCD.Root {
+		t.Fatalf("concurrent checkpoints did not converge: %v, %v", err, second.err)
+	}
+	sealedSnapshot := filepath.Join(dir, "after-maintenance.db")
+	saveServeTestSnapshot(t, ctx, original, sealedSnapshot)
 	restoredConfig, restored, _, _ := startServeTestEtcd(t, ctx, dir, "restored-intent", snapshot)
 	restoredConfig.Root = config.ETCD.Root
 	encode := base64.RawURLEncoding.EncodeToString
@@ -607,6 +664,42 @@ func serveTestRestoredAuthority(t *testing.T, ctx context.Context, dir string, c
 	if oldCluster == restoredCluster || oldRevision != 2 || restoredRevision != 1 {
 		t.Fatalf("restore did not reproduce an older intent in a new cluster: original %d, restored %d", oldRevision, restoredRevision)
 	}
+	auditPath := filepath.Join(dir, "audit-restore.json")
+	audit := func(intent serveETCD, clusterID uint64) ([]byte, error) {
+		t.Helper()
+		intent.Root = maintenance.Intent.Root
+		writeServeTestJSON(t, auditPath, authorityCheckpointConfig{
+			maintenanceConfig: maintenanceConfig{Intent: intent, Recovery: maintenance.Recovery},
+			RestoredClusterID: clusterID,
+		})
+		return exec.CommandContext(ctx, "/tmp/switchyard", "audit-restore", "--config", auditPath).CombinedOutput()
+	}
+	rejectChanged := func(intent serveETCD, clusterID uint64) {
+		t.Helper()
+		output, err := audit(intent, clusterID)
+		if err == nil || !bytes.Contains(output, []byte(etcd.ErrCheckpointMismatch.Error())) {
+			t.Fatalf("audit did not reject changed snapshot bytes: %v", err)
+		}
+	}
+	rejectChanged(restoredConfig, restoredCluster)
+	matchingConfig, matching, _, _ := startServeTestEtcd(t, ctx, dir, "matching-intent", sealedSnapshot)
+	matchingID, matchingRevision := revision(matching)
+	if matchingRevision != oldRevision || matchingID == oldCluster || matchingID == restoredCluster {
+		t.Fatal("matching snapshot did not start on a distinct cluster")
+	}
+	output, err := audit(matchingConfig, matchingID)
+	if err != nil || !bytes.Equal(output, record) {
+		t.Fatalf("exact restored bytes failed their checkpoint audit: %v", err)
+	}
+	currentMirror, err := matching.Get(ctx, mirrorPath)
+	if err != nil || len(currentMirror.Kvs) != 1 || string(currentMirror.Kvs[0].Value) != "maintenance:"+checkpoint.HeadDigest {
+		t.Fatalf("checkpoint audit opened the restored cluster: %v", err)
+	}
+	if _, err := matching.Put(ctx, witness(27), "tampered"); err != nil {
+		t.Fatal(err)
+	}
+	rejectChanged(matchingConfig, matchingID)
+	t.Log("concurrent checkpoint commands recorded one sealed digest; audit accepted exact restored bytes and rejected old and changed snapshots")
 	oldCredentials := restoredConfig
 	oldCredentials.CertFile, oldCredentials.KeyFile = config.ETCD.CertFile, config.ETCD.KeyFile
 	transport, err := etcdClientTLS(oldCredentials)
@@ -629,8 +722,8 @@ func serveTestRestoredAuthority(t *testing.T, ctx context.Context, dir string, c
 	config.HTTPListen = "127.0.0.1:0"
 	cfg := filepath.Join(dir, "restore-serve.json")
 	writeServeTestJSON(t, cfg, config)
-	output, err := exec.CommandContext(restart, "/tmp/switchyard", "serve", "--config", cfg).CombinedOutput()
-	if err == nil || restart.Err() != nil || !bytes.Contains(output, []byte("recovery authority:")) {
+	startupOutput, err := exec.CommandContext(restart, "/tmp/switchyard", "serve", "--config", cfg).CombinedOutput()
+	if err == nil || restart.Err() != nil || !bytes.Contains(startupOutput, []byte("recovery authority:")) {
 		t.Fatalf("restored endpoint and retired epoch failed to prevent startup: %v", err)
 	}
 	t.Log("etcdutl restored older intent bytes into a new cluster; old credentials and the retired controller epoch stayed blocked")

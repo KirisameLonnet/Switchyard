@@ -42,7 +42,8 @@ func (m *WriterMaintenance) VerifyPeer(state tls.ConnectionState) error {
 // a transaction, excluding even a pending writer that read the old head.
 // An unreachable business cluster leaves independent maintenance in force.
 func (m *WriterMaintenance) Enter(ctx context.Context, intent *clientv3.Client, root string) error {
-	if ctx == nil || m == nil || m.authority == nil || intent == nil || root == "" {
+	if ctx == nil || m == nil || m.authority == nil || intent == nil || !validAuthorityPath(root) ||
+		(m.head.IntentRoot != "" && m.head.IntentRoot != root) {
 		return ErrWriterClosed
 	}
 	if m.head.State == "active" {
