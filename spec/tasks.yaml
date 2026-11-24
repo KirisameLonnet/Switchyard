@@ -9769,3 +9769,41 @@ tasks:
       since: 2026-11-24T18:44:26.477Z
       until: 2026-11-25T06:49:19.963Z
       epoch: 2
+  - id: icsm-729
+    title: 接入 Linux 节点对租用 RPDB 与 BIRD 实际出口的核验
+    status: done
+    priority: high
+    intent: build
+    description: 正式只读节点入口核对可信 Linux 命名空间、按族区分的 mark lookup/terminal 配对，以及指定报文在租用表解析出的 BIRD 默认路由、下一跳和接口。实际发包证明 BIRD 撤回双栈默认路由时命中来源不会回落 main，无关来源保持可达，恢复后成功。后续接入路由编译和协调。
+    source:
+      - icsm-90
+      - icsm-91
+      - icsm-95
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T19:03:29.004Z
+      until: 2026-11-25T07:11:10.290Z
+      epoch: 2
+  - id: icsm-731
+    title: Research mature COTS for icsm-730
+    status: ready
+    source:
+      - icsm-730
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-730, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-730
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-730
+    originKey: issue:icsm-7:icsm-730

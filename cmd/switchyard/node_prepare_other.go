@@ -14,3 +14,7 @@ func runNodePrepare(_ []string, _ io.Writer) error {
 func runNodeOperation(command string, _ []string, _ io.Writer) error {
 	return errors.New(command + " requires Linux")
 }
+
+func runNodeRouteInspect(_ []string, _ io.Writer) error {
+	return errors.New("node-route-inspect requires Linux")
+}

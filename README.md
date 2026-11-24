@@ -92,6 +92,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 在同一隔离拓扑中，分别失去意图集群和独立恢复集群的多数派时，新许可和操作重放拒绝执行，已安装阻断与其他租户转发持续。多数派恢复后复用原许可操作键核对结果。[双集群与双栈联测](verification/linux-native-quorum-2026-11-25.json)
 
+`switchyard node-route-inspect --config ROUTE_CONFIG` 只读核对 Linux 节点的可信命名空间、已租用的 RPDB 选表与终止规则以及指定报文的 BIRD 默认下一跳。配置格式见[真实双栈样例](internal/integration/linux/test_bird_route_isolated.sh)。隔离验收包含默认路由撤回、接口失效、BIRD 重启及 fallback 抓包。[BIRD 原生验证](verification/linux-bird-route-2026-11-25.json)
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。

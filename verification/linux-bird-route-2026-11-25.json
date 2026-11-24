@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-729",
+  "workspace": "finicky-vampirebat, base 676cd34, packaged route inspection and the associated fixture in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "bird": "3.4.0",
+    "nftables": "1.1.7",
+    "iproute2": "7.3.0",
+    "tcpdump": "4.99.7, libpcap 1.11.0",
+    "isolation": "Rootless mapped user namespace with a private router, ingress, nominated egress and separate main-table fallback endpoint"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/linux/test_bird_route_isolated.sh",
+      "exit": 0,
+      "transcript_sha256": "cc1b3ef7a4e8513c0c8ef936c04f490c7ee80fdc74455779f6744f7e21f51ac0",
+      "output_excerpt": [
+        "BIRD version 3.4.0",
+        "selected 192.0.2.2 -> 203.0.113.80 exit=0",
+        "selected 2001:db8:1::2 -> 2001:db8:80::1 exit=0",
+        "withdrawn 192.0.2.2 -> 203.0.113.80 exit=1",
+        "withdrawn 2001:db8:1::2 -> 2001:db8:80::1 exit=1",
+        "link-down 192.0.2.2 -> 203.0.113.80 exit=1",
+        "link-down 2001:db8:1::2 -> 2001:db8:80::1 exit=1",
+        "daemon-down 192.0.2.2 -> 203.0.113.80 exit=1",
+        "daemon-down 2001:db8:1::2 -> 2001:db8:80::1 exit=1",
+        "unrelated 192.0.2.3 -> 203.0.113.80 exit=0",
+        "unrelated 2001:db8:1::3 -> 2001:db8:80::1 exit=0",
+        "daemon-restored 192.0.2.2 -> 203.0.113.80 exit=0",
+        "daemon-restored 2001:db8:1::2 -> 2001:db8:80::1 exit=0",
+        "fallback packet capture saw only the two deliberate negative-control leaks with both terminal rules removed",
+        "BIRD route admission and native terminal guard verified for IPv4/IPv6"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "0029a9ef6d3b64067b9fa719c2ad4baa524068dfb5ae5a6f007019250ef9ec3f",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "正式命令经真实 rtnetlink 验证双栈租用规则以及默认 BIRD 选表、出口和下一跳。实际拒绝错误网络命名空间、错误下一跳、提前回落的规则、缺失终止规则或无可用 BIRD 路径。真实内核省略默认 local 规则的零优先级属性，初次测试暴露误拒，修正限定于精确 local 查找形状。",
+    "在实际路由器和两条独立出口发包，确认受管位变化保留第三方 mark 位。撤回默认路由、关闭接口、停止 BIRD 后目标流量继续受阻，相邻来源实际仍能经 main 转发。各次恢复后再次核对真实选路。",
+    "fallback 接口的 BPF 抓包和 nft 计数器只有故意移除终止规则时匹配到的两个测试包，分别属于 IPv4 和 IPv6。"
+  ],
+  "limitations": [
+    "正式命令是指定报文的只读原生检查。测试显式配置租用的路由、分类和 BIRD。路由制品生成、平台安装器、fw4/netifd 重载、不同 BIRD 代际、完整端到端路径和生产环境仍需验收。"
+  ]
+}

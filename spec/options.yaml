@@ -470,3 +470,13 @@ options:
       - icsm-728
     related:
       - icsm-724
+  - id: icsm-730
+    title: 复用 BIRD Kernel 协议和 Linux rtnetlink 观测
+    status: open
+    description: 使用项目既有的 Go 原生 Netlink 读取和 BIRD Kernel table 导出，不增加写入守护进程。Linux 内核为实际查询提供选表和出口证据。
+    kind: cots
+    catalog: https://bird.nic.cz/doc/bird-3.4.0.html
+    expected: 可以在实际两个协议族区分专用默认路由及禁止落空规则，与产品入口的只读结果对应。
+    cost: 复用已锁定 Go 依赖和公开 BIRD，验收需要用户命名空间、真实内核及 BIRD 进程。
+    related:
+      - icsm-729
