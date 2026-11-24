@@ -55,7 +55,10 @@ func (s *LocalSessions) Ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	if _, err := s.pool.Exec(ctx, `SELECT pending_password_flow, pending_password_session,
-		completed_password_flow, completed_password_session FROM switchyard_identity.local_accounts WHERE false`); err != nil {
+		completed_password_flow, completed_password_session, pending_password_reset FROM switchyard_identity.local_accounts WHERE false`); err != nil {
+		return ErrUnavailable
+	}
+	if _, err := s.pool.Exec(ctx, `SELECT operation_id, phase, session_ciphertext FROM switchyard_identity.local_password_resets WHERE false`); err != nil {
 		return ErrUnavailable
 	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO switchyard_identity.session_realm (singleton, namespace)
@@ -82,7 +85,7 @@ func (s *LocalSessions) LoginVersion(ctx context.Context, username string) (int6
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	var version int64
-	err := s.pool.QueryRow(ctx, `SELECT CASE WHEN account.disabled IS TRUE OR account.pending_password_flow IS NOT NULL
+	err := s.pool.QueryRow(ctx, `SELECT CASE WHEN account.disabled IS TRUE OR account.pending_password_flow IS NOT NULL OR account.pending_password_reset IS NOT NULL
 		THEN 0 ELSE COALESCE(account.credential_version, 1) END
 		FROM switchyard_identity.session_realm realm
 		LEFT JOIN switchyard_identity.local_accounts account ON account.username = $1
@@ -118,7 +121,7 @@ func (s *LocalSessions) Register(ctx context.Context, session oryauth.SessionRef
 		disabled bool
 		pending  bool
 	)
-	if err := tx.QueryRow(ctx, `SELECT username, credential_version, disabled, pending_password_flow IS NOT NULL
+	if err := tx.QueryRow(ctx, `SELECT username, credential_version, disabled, pending_password_flow IS NOT NULL OR pending_password_reset IS NOT NULL
 		FROM switchyard_identity.local_accounts WHERE identity_id = $1 FOR UPDATE`, session.IdentityID).
 		Scan(&username, &current, &disabled, &pending); err != nil {
 		return ErrUnavailable
@@ -165,7 +168,7 @@ func (s *LocalSessions) Hold(ctx context.Context, session oryauth.SessionRef) (f
 	err = tx.QueryRow(ctx, `SELECT account.credential_version FROM switchyard_identity.local_accounts account
 		JOIN switchyard_identity.local_session_admissions admission USING (identity_id, credential_version)
 		WHERE account.identity_id = $1 AND account.username = $2 AND admission.session_id = $3
-		  AND NOT account.disabled AND account.pending_password_flow IS NULL
+		  AND NOT account.disabled AND account.pending_password_flow IS NULL AND account.pending_password_reset IS NULL
 		  AND NOT admission.revoked AND admission.expires_at > clock_timestamp()
 		FOR SHARE OF account, admission`, session.IdentityID, session.Account, admission).Scan(&version)
 	if err != nil {
@@ -216,14 +219,19 @@ func (s *LocalSessions) Disable(ctx context.Context, identity string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return ErrUnavailable
+	}
+	defer rollback(tx)
 	var changed bool
-	err = s.pool.QueryRow(ctx, `INSERT INTO switchyard_identity.local_accounts AS account (identity_id, disabled)
+	err = tx.QueryRow(ctx, `INSERT INTO switchyard_identity.local_accounts AS account (identity_id, disabled)
 		SELECT $1::uuid, true FROM switchyard_identity.session_realm
 		WHERE namespace = $2 AND (
 		  EXISTS (SELECT 1 FROM switchyard_identity.bootstrap WHERE sealed AND identity_id = $1)
 		  OR EXISTS (SELECT 1 FROM switchyard_identity.local_accounts WHERE identity_id = $1)
 		)
-		ON CONFLICT (identity_id) DO UPDATE SET disabled = true, pending_password_flow = NULL, pending_password_session = NULL,
+		ON CONFLICT (identity_id) DO UPDATE SET disabled = true, pending_password_flow = NULL, pending_password_session = NULL, pending_password_reset = NULL,
 		  credential_version = account.credential_version + CASE WHEN account.disabled THEN 0 ELSE 1 END
 		RETURNING disabled`, id, s.namespace).Scan(&changed)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -232,5 +240,9 @@ func (s *LocalSessions) Disable(ctx context.Context, identity string) error {
 	if err != nil || !changed {
 		return ErrUnavailable
 	}
-	return nil
+	if _, err := tx.Exec(ctx, `UPDATE switchyard_identity.local_password_resets SET phase = 'cancelled', session_ciphertext = NULL
+		WHERE identity_id = $1 AND phase IN ('reserved', 'applying', 'applied', 'rejected')`, id); err != nil {
+		return ErrUnavailable
+	}
+	return commit(ctx, tx)
 }

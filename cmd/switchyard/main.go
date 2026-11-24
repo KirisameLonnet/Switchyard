@@ -106,6 +106,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "disable-account" {
 		return runDisableAccount(args[1:])
 	}
+	if len(args) != 0 && args[0] == "reset-account-password" {
+		return runResetAccount(args[1:], os.Stdin, out)
+	}
 	if len(args) != 0 && args[0] == "maintenance" {
 		return runMaintenance(args[1:])
 	}
@@ -138,7 +141,7 @@ func run(args []string, out io.Writer) error {
 		return runProvisionAuthority(args[1:])
 	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|node-apply|node-inspect|node-route-inspect|init-admin|disable-account|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|node-apply|node-inspect|node-route-inspect|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

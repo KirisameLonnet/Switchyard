@@ -10520,3 +10520,25 @@ tasks:
       since: 2026-11-24T21:56:27.718Z
       until: 2026-11-25T10:06:10.072Z
       epoch: 2
+  - id: icsm-788
+    title: 持久化本机密码重置并接入正式运维命令
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-718
+    description: 实现与活动独立权威、真实 Kratos 和共享 PostgreSQL 绑定的正式本机入口。并行冲突和结果未知保持关闭，重试只按原生成功记录或确定的持久阶段对账。实际验证多副本关闭、有效新密码和进程／响应丢失。过期且无记录的旧操作替代与备份回退由后续单元联合验证。
+    source:
+      - icsm-68
+      - icsm-89
+    dependsOn:
+      - icsm-786
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T22:06:55.906Z
+      until: 2026-11-25T10:17:39.454Z
+      epoch: 2

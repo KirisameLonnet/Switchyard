@@ -44,6 +44,8 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 应用 [密码更改迁移](internal/adapters/postgres/migrations/005_password_changes.sql) 后，可从同源 `GET /self-service/settings/browser` 创建密码流程，用新密码、CSRF token 和 `method=password` 提交该流程。成功后使用新密码重新登录。响应丢失时，在原 Kratos 会话和流程有效期间，同源调用 `POST /self-service/settings/recover?flow=FLOW_ID` 可确认已应用的密码更改。[密码更改隔离验证](verification/local-password-change-2026-11-25.json)
 
+正式会话服务还需要 [密码重置迁移](internal/adapters/postgres/migrations/006_password_resets.sql)。持有私有运维配置和恢复 socket 访问权的操作员可用 `switchyard reset-account-password --config OPERATOR_CONFIG --identity KRATOS_UUID --operation OPERATION_UUID < PASSWORD_FILE` 重置本地密码。运维配置在 `disable-account` 配置基础上增加 `resetKeyFile`、`recoverySocket`、`kratosPublicURL`、`kratosCAPEM` 和 `browserOrigin`。密钥文件保存私有的随机 32 字节。独立权威须固定活动 Kratos 公钥，恢复 socket 使用独立的 `0700` 目录和 `0600` 权限，管理 socket 与 HTTPS 监听必须连接同一个活动 Kratos 库。Kratos 26.2.0 需要启用原生 `code` 恢复和 `use_continue_with_transitions`。进程中断后使用相同操作 ID 和相同密码重试，原生结果未知期间账户保持关闭。[正式重置隔离验证](verification/local-durable-reset-2026-11-25.json)
+
 应用 [授权迁移](internal/adapters/postgres/migrations/003_authorization.sql) 后，受保护的运维命令 `switchyard authorize --config OPERATOR_CONFIG --change GRANTS_FILE` 可发布租户的精确授权快照。变更包含 `operationId`、`tenantId`、`expectedRevision`、`commitGrants` 和 `readGrants`。初始修订前置值为 `0`。主体、资源和操作逐项授权，空列表可撤销相应权限。发布中断后使用同一操作 ID 和同一内容重试。[授权发布验证](verification/authorization-publication-2026-11-25.json)
 
 四个正式 gRPC 监听共享专用客户端 CA，通过 `grpc.clientCaPem` 配置。运维人员可用 `mtls:v1:` 加客户端叶证书 DER 的小写 SHA-256 作为授权主体，按租户、资源和操作授予机器客户端所需权限。证书更换时为新摘要发布授权，并撤销旧摘要。浏览器使用独立的 HTTPS 会话入口。[正式 gRPC 联测](verification/serve-grpc-2026-11-25.json)

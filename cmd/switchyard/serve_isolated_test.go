@@ -138,7 +138,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-identity-restore" || successorServeMode(mode) {
+	if mode == "serve-identity-restore" || mode == "serve-reset-account" || successorServeMode(mode) {
 		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
 		if err != nil {
 			t.Fatal(err)
@@ -151,7 +151,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		native := origin
 		native.Schema = "public"
 		head.IdentityOrigin = &domain.IdentityOrigin{PrincipalBinding: principalNamespace, Product: origin, Kratos: native}
-		if successorServeMode(mode) {
+		if mode == "serve-reset-account" || successorServeMode(mode) {
 			head.KratosServerKeys = []string{serveTestProviderDigest(t)}
 		}
 	}
@@ -300,6 +300,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if code, _ := serveTestRequest(t, ctx, peer, http.MethodGet, "/v1/current-intent?tenantId=tenant-b&resourceId=policy", nil, false); code != http.StatusForbidden {
 		t.Fatalf("foreign tenant read returned %d", code)
+	}
+	if mode == "serve-reset-account" {
+		serveTestDurableReset(t, ctx, dir, config, pem, identityID, password, readPath, client, peer)
+		return
 	}
 	if mode == "serve-quorum" {
 		serveTestQuorumFailure(t, ctx, client, readPath, []byte(intentJSON), submission,

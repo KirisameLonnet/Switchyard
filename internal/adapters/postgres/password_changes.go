@@ -31,7 +31,7 @@ func (s *LocalSessions) BeginPasswordChange(ctx context.Context, session oryauth
 	// The separate SELECT then sees any logout that committed while waiting.
 	var version int64
 	err = tx.QueryRow(ctx, `SELECT credential_version FROM switchyard_identity.local_accounts
-		WHERE identity_id = $1 AND username = $2 AND NOT disabled AND pending_password_flow IS NULL
+		WHERE identity_id = $1 AND username = $2 AND NOT disabled AND pending_password_flow IS NULL AND pending_password_reset IS NULL
 		  AND completed_password_flow IS DISTINCT FROM $3::uuid AND credential_version < 9223372036854775807
 		FOR UPDATE`, session.IdentityID, session.Account, flow).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -80,7 +80,8 @@ func (s *LocalSessions) FinishPasswordChange(ctx context.Context, session oryaut
 		    completed_password_session = CASE WHEN $5 THEN $3 ELSE account.completed_password_session END,
 		    pending_password_flow = NULL, pending_password_session = NULL
 		FROM switchyard_identity.session_realm realm
-		WHERE realm.namespace = $6 AND account.identity_id = $1 AND account.username = $2 AND NOT account.disabled AND (
+		WHERE realm.namespace = $6 AND account.identity_id = $1 AND account.username = $2 AND NOT account.disabled
+		  AND account.pending_password_reset IS NULL AND (
 		  (account.pending_password_flow = $4 AND account.pending_password_session = $3)
 		  OR ($5 AND account.pending_password_flow IS NULL AND account.completed_password_flow = $4 AND account.completed_password_session = $3)
 		)`, session.IdentityID, session.Account, admission, flow, applied, s.namespace)

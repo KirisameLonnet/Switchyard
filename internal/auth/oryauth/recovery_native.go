@@ -23,6 +23,7 @@ import (
 
 var ErrNativeReset = errors.New("native credential recovery is unavailable or unconfirmed")
 var ErrNativeResetCode = errors.New("native credential recovery code is rejected or expired")
+var ErrNativeResetPassword = errors.New("native password policy rejected the replacement")
 
 // NativePasswordRecovery uses two fixed paths: an owner-only Kratos socket
 // that issues and revokes credentials, and the pinned public identity peer.
@@ -178,7 +179,10 @@ func (r *NativePasswordRecovery) ChangePassword(ctx context.Context, session Nat
 		return ErrNativeReset
 	}
 	applied, err := r.settings(ctx, session, http.MethodPost, map[string]string{"method": "password", "password": string(password)})
-	if err != nil || !applied {
+	if err != nil {
+		return err
+	}
+	if !applied {
 		return ErrNativeReset
 	}
 	return nil
@@ -186,6 +190,20 @@ func (r *NativePasswordRecovery) ChangePassword(ctx context.Context, session Nat
 
 func (r *NativePasswordRecovery) ConfirmPassword(ctx context.Context, session NativeResetSession) (bool, error) {
 	return r.settings(ctx, session, http.MethodGet, nil)
+}
+
+// ConfirmSessionRevoked checks the exact recovery session at the pinned
+// public endpoint. Revoking on a different native store cannot reopen the
+// product account while the recovery session is still valid here.
+func (r *NativePasswordRecovery) ConfirmSessionRevoked(ctx context.Context, session NativeResetSession) error {
+	if !canonicalUUID(session.Identity) || !canonicalUUID(session.SessionID) || !validResetToken(session.Token) || !time.Now().Before(session.ExpiresAt) {
+		return ErrNativeReset
+	}
+	status, err := resetRequest(ctx, r.public, http.MethodGet, r.upstream+"/sessions/whoami", session.Token, nil, nil)
+	if err != nil || status != http.StatusUnauthorized {
+		return ErrNativeReset
+	}
+	return nil
 }
 
 func (r *NativePasswordRecovery) settings(ctx context.Context, session NativeResetSession, method string, body any) (bool, error) {
@@ -205,7 +223,13 @@ func (r *NativePasswordRecovery) settings(ctx context.Context, session NativeRes
 	}
 	var state settingsFlow
 	status, err = resetRequest(ctx, r.public, method, r.upstream+path, session.Token, body, &state)
-	if err != nil || status != http.StatusOK || state.ID != session.Flow || state.Type != "api" || state.Identity.ID != session.Identity {
+	if err != nil || state.ID != session.Flow || state.Type != "api" || state.Identity.ID != session.Identity {
+		return false, ErrNativeReset
+	}
+	if method == http.MethodPost && status == http.StatusBadRequest && state.passwordRejected() {
+		return false, ErrNativeResetPassword
+	}
+	if status != http.StatusOK {
 		return false, ErrNativeReset
 	}
 	switch state.State {
@@ -288,7 +312,9 @@ func resetRequest(ctx context.Context, client *http.Client, method, endpoint, to
 	if err != nil || len(content) > maxBody || response.Header.Get("Location") != "" {
 		return response.StatusCode, ErrNativeReset
 	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 || result == nil {
+	_, settingsResponse := result.(*settingsFlow)
+	if result == nil || (response.StatusCode < 200 || response.StatusCode >= 300) &&
+		!(settingsResponse && method == http.MethodPost && response.StatusCode == http.StatusBadRequest) {
 		return response.StatusCode, nil
 	}
 	contentType, _, typeErr := mime.ParseMediaType(response.Header.Get("Content-Type"))

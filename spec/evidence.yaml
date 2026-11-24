@@ -644,3 +644,17 @@ evidence:
       - icsm-638
     limitations:
       - 覆盖原生适配和正式登录验证，持久入口和故障恢复继续由 icsm-718 验收
+  - id: icsm-789
+    title: 正式本机重置的持久对账与双副本故障隔离
+    kind: test
+    result: supports
+    context: verification/local-durable-reset-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-446
+      - icsm-638
+    limitations:
+      - 无原生成功记录的已过期操作和备份替代由后续联合验收覆盖

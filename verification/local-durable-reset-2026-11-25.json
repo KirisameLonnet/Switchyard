@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-788",
+  "workspace": "finicky-vampirebat, base fe0f1e8, durable reset command, product migration and fault harness in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "oryKratos": "26.2.0",
+    "postgresql": "17.7",
+    "etcd": "3.6.17",
+    "isolation": "Disposable container networking without external access. Test runs the built operator command, two built serve replicas, a real TLS Kratos recovery endpoint and real PostgreSQL."
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-reset-account",
+      "exit": 0,
+      "transcript_sha256": "8c51544a7e1c8d0a843bdb33d450f681e948e53835952393047b087f3e011d96",
+      "output_excerpt": [
+        "the official local reset remained closed on both replicas after SIGKILL following the native write and native revocation, then replayed once with the new password",
+        "the actual native policy rejected the unchanged replacement; the product recorded the rejection once and reopened login after revocation",
+        "--- PASS: TestIsolatedServeBrowser (6.16s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-password",
+      "exit": 0,
+      "transcript_sha256": "d771ff4602bf69d56179a96c7abbb676789a4dd377115e170afd0e6e3ffd41a4",
+      "output_excerpt": ["an old password verification blocked before activation did not get a session when released after password rotation", "PASS"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve",
+      "exit": 0,
+      "transcript_sha256": "44bdbc42a0dd239cb06660380fb02cbcfd88110478ba3c90186457c4d48e34ef",
+      "output_excerpt": ["the real disable command invalidated existing sessions on both replicas and blocked a password already verified by Kratos from activating", "PASS"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "81977c3ae92ee60a638b7d03c8ef18d33a42aff71a836882444758a9e3504f9e",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "未知账户、过宽 socket 权限和旧 epoch 的正式运维请求被拒绝。使用 TLS 响应注入保留真实 Kratos 写入后的响应，杀死出站命令，在两个正式副本确认关闭，再验证并行操作和不同密码的重试被拒绝。",
+    "下一进程只读取原生成功记录并实际撤销会话，在 PostgreSQL 完成事务等待锁处杀死进程。下一次重试核对重复撤销、单次凭据版本推进和密文清除，已完成操作重复成功且原生设置写入计数保持 1。旧会话和密码失败，新密码跨副本可读取权威意图。",
+    "实际 Kratos 拒绝不变密码时持久化拒绝，重试未发送第二次写入，此后原密码依然可登录。最终重置联测还核对挂起标志对既有改密栅栏查询可见。"
+  ],
+  "limitations": [
+    "普通改密、普通禁用和 make check 在增加兼容旧会话栅栏的 SQL 约束前完成。最终 serve-reset-account 运行使用包含该约束的版本。",
+    "无原生成功记录的已过期操作和成对备份替代边界由 icsm-718 的后续验收覆盖。"
+  ]
+}
