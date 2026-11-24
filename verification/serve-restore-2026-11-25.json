@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-706", "icsm-462", "icsm-536"],
+  "workspace": "finicky-vampirebat, base 4649ffb; first issuance and restore test in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "kratos": "26.2.0",
+    "postgres": "17.7-alpine",
+    "etcd": "3.6.17, two initial one-member mTLS clusters and a third restored cluster with a new CA",
+    "etcd_archive_sha256": "5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c"
+  },
+  "command": "SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-restore",
+  "exit": 0,
+  "output_excerpt": [
+    "    serve_isolated_test.go:130: the real provisioning command issued the first recovery epoch exactly once",
+    "    serve_isolated_test.go:149: the authorization command published real PostgreSQL grants and enforced operation identity",
+    "    serve_isolated_test.go:238: etcdutl restored older intent bytes into a new cluster; old credentials and the retired controller epoch stayed blocked",
+    "--- PASS: TestIsolatedServeBrowser (12.05s)",
+    "PASS"
+  ],
+  "scope": [
+    "在无外网的 Docker 命名空间运行正式 provision-authority、init-admin、authorize、maintenance 和两个 serve 进程。",
+    "验证首次签发可重试、不同 epoch 无法借首次签发进入。真实登录、合法提交和读取、租户拒绝、并发 CAS、Ory 和 etcd 不可达及恢复均执行。",
+    "保存意图修订 1 的真实快照。写入修订 2 并进入维护，使用 etcdutl 将旧快照恢复到独立的 mTLS 集群，核对其集群 ID 不同、实际意图仍是修订 1。验证已运行控制器拒绝维护期读取、旧证书无法通过新集群的 TLS、仍使用旧 epoch 的新 serve 实例无法启动。"
+  ],
+  "limitations": [
+    "验证一次性首次签发、维护和旧备份封锁。缺少节点确认水位、完整历史对账、受控的新代次激活、身份数据库回退和三节点多数派恢复验证。"
+  ]
+}

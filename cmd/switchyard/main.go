@@ -94,8 +94,11 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "authorize" {
 		return runAuthorize(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "provision-authority" {
+		return runProvisionAuthority(args[1:])
+	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|init-admin|maintenance|authorize|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|init-admin|provision-authority|maintenance|authorize|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

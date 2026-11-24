@@ -2,7 +2,7 @@
 # Disposable, no-external-network integration test. No production config.
 set -eu
 mode=${1:-local-account}
-case "$mode" in local-account|bootstrap|serve) ;; *) exit 2 ;; esac
+case "$mode" in local-account|bootstrap|serve|serve-restore) ;; *) exit 2 ;; esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
@@ -34,11 +34,21 @@ if [ "$mode" != local-account ]; then
 else
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/test" ./internal/auth/oryauth
 fi
-if [ "$mode" = serve ]; then
+if [ "$mode" = serve ] || [ "$mode" = serve-restore ]; then
   browser_base='https://127.0.0.1:8443'
   : "${SWITCHYARD_ETCD_TEST_BINARY:?set SWITCHYARD_ETCD_TEST_BINARY to the verified etcd v3.6.17 binary}"
   GOPROXY=off GOSUMDB=off "${GO:-go}" run -tags switchyard_isolated_test ./internal/integration/orykratos/copytestbinary "$SWITCHYARD_ETCD_TEST_BINARY" "$work/etcd"
   chmod 0755 "$work/etcd"
+fi
+if [ "$mode" = serve-restore ]; then
+  : "${SWITCHYARD_ETCD_TEST_ARCHIVE:?set SWITCHYARD_ETCD_TEST_ARCHIVE to the official etcd v3.6.17 linux/amd64 tarball}"
+  archive_digest=$(sha256sum < "$SWITCHYARD_ETCD_TEST_ARCHIVE" | cut -d ' ' -f 1)
+  if [ "$archive_digest" != '5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c' ]; then
+    echo 'etcd test archive digest mismatch' >&2
+    exit 1
+  fi
+  tar -xOzf "$SWITCHYARD_ETCD_TEST_ARCHIVE" etcd-v3.6.17-linux-amd64/etcdutl > "$work/etcdutl"
+  chmod 0755 "$work/etcdutl"
 fi
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' >/dev/null 2>&1
 printf %s "$TEST_PASSWORD" > "$work/password"
@@ -148,14 +158,17 @@ if [ "$mode" != local-account ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/001_bootstrap.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - kratos-bootstrap password switchyard bootstrap-test | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve ]; then
+if [ "$mode" = serve ] || [ "$mode" = serve-restore ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/002_login_rate_limit.sql
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/003_authorization.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
 fi
+if [ "$mode" = serve-restore ]; then
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
+fi
 docker start "$ory" >/dev/null
-if [ "$mode" = serve ]; then
-  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s
+if [ "$mode" = serve ] || [ "$mode" = serve-restore ]; then
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s
 elif [ "$mode" = bootstrap ]; then
   docker exec --user 10000 -e SWITCHYARD_BOOTSTRAP_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedAdminBootstrap$' -test.v -test.timeout 75s
 else

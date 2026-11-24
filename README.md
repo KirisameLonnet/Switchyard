@@ -14,7 +14,7 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 初始化成功后会移除 admin socket 的文件系统入口。若 Kratos 重启重新创建该入口，运行 `switchyard init-admin --config BOOTSTRAP_CONFIG --seal` 后再启动控制面。`serve` 的 `bootstrapSocket` 指向同一路径，`postgres.dsn` 指向保存初始化状态的产品身份存储。遇到响应丢失，在账号完成前使用相同的配置和凭据恢复原操作。[隔离验证记录](verification/admin-bootstrap-2026-11-25.json)
 
-`serve` 要求意图集群和独立恢复权威均使用 mTLS。意图集群连接配置在 `etcd`，独立权威地址及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch` 配置在 `recoveryAuthority`。使用权限分离的运维凭据可运行 `switchyard maintenance --config OPERATOR_CONFIG` 关闭旧代次。重新签发及验收仍需恢复对账和节点验证。[维护封锁验证](verification/writer-maintenance-2026-11-25.json)
+`serve` 要求意图集群和独立恢复权威均使用 mTLS。意图集群连接配置在 `etcd`，独立权威地址及固定的 `headKey`、`clusterId`、`authorityId` 和 `epoch` 配置在 `recoveryAuthority`。首次安装通过 `switchyard provision-authority --config OPERATOR_CONFIG` 签发首个代次；配置中的 `initialHead` 绑定意图集群 ID、服务端公钥摘要及控制器证书摘要。使用权限分离的运维凭据运行 `switchyard maintenance --config OPERATOR_CONFIG` 可关闭旧代次。重新签发仍需恢复对账和节点验证。[旧快照封锁验证](verification/serve-restore-2026-11-25.json)
 
 `serve` 的 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用 [登录节流迁移](internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`，其值为 32 字节随机密钥的 Base64 编码。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。[正式入口隔离联测](verification/serve-browser-2026-11-25.json)
 

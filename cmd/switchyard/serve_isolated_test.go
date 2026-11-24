@@ -47,8 +47,7 @@ import (
 
 const serveTestOrigin = "https://127.0.0.1:8443"
 
-// This exercises the shipped serve and authorize commands. A fixture issues
-// the first infrastructure recovery head for the disposable clusters.
+// This exercises the shipped entry points on disposable local dependencies.
 func TestIsolatedServeBrowser(t *testing.T) {
 	if os.Getenv("SWITCHYARD_SERVE_ISOLATED") != "1" {
 		t.Skip("requires dedicated network-none Kratos and PostgreSQL containers")
@@ -87,8 +86,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("cannot map bootstrapped identity")
 	}
 
-	authorityCfg, authority, _, recoveryProcess := startServeTestEtcd(t, ctx, dir, "recovery")
-	intentCfg, intent, intentServerKey, intentProcess := startServeTestEtcd(t, ctx, dir, "intent")
+	authorityCfg, authority, _, recoveryProcess := startServeTestEtcd(t, ctx, dir, "recovery", "")
+	intentCfg, intent, intentServerKey, intentProcess := startServeTestEtcd(t, ctx, dir, "intent", "")
 	const (
 		authorityName = "isolated-recovery"
 		authorityKey  = "/recovery/head"
@@ -112,16 +111,23 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		AuthorityID: authorityName, Epoch: epoch, Generation: 1, State: "active", IntentClusterID: clusterID(intent),
 		IntentServerKeys: []string{intentServerKey}, WriterCertificates: []string{serveTestDigest(writer.Certificate[0])},
 	}
-	headBytes, err := json.Marshal(head)
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := serveTestDigest(headBytes)
-	encode := base64.RawURLEncoding.EncodeToString
-	putServeTest(t, ctx, authority, clientv3.OpPut(authorityKey, string(headBytes)),
-		clientv3.OpPut(authorityKey+"/epochs/"+encode([]byte(epoch)), digest))
-	putServeTest(t, ctx, intent, clientv3.OpPut(root+"/authority/writer-head", digest))
 	recovery := serveRecovery{ETCD: authorityCfg, HeadKey: authorityKey, ClusterID: clusterID(authority), AuthorityID: authorityName, Epoch: epoch}
+	provision := filepath.Join(dir, "provision.json")
+	provisionConfig := provisionAuthorityConfig{Intent: intentCfg, Recovery: recovery, Head: head}
+	writeServeTestJSON(t, provision, provisionConfig)
+	for i := 0; i < 2; i++ {
+		command := exec.CommandContext(ctx, "/tmp/switchyard", "provision-authority", "--config", provision)
+		command.Stderr = os.Stderr
+		if err := command.Run(); err != nil {
+			t.Fatalf("provision authority attempt %d failed: %v", i+1, err)
+		}
+	}
+	provisionConfig.Recovery.Epoch, provisionConfig.Head.Epoch = "another-epoch", "another-epoch"
+	writeServeTestJSON(t, provision, provisionConfig)
+	if err := exec.CommandContext(ctx, "/tmp/switchyard", "provision-authority", "--config", provision).Run(); err == nil {
+		t.Fatal("provisioning issued a second epoch outside recovery")
+	}
+	t.Log("the real provisioning command issued the first recovery epoch exactly once")
 	operator := filepath.Join(dir, "operator.json")
 	writeServeTestJSON(t, operator, authorizeConfig{Intent: intentCfg, Recovery: recovery, PostgresDSN: isolatedBootstrapDSN, BootstrapSocket: isolatedBootstrapSocket})
 	initial := map[string]grantadmin.Change{}
@@ -194,6 +200,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if code, _ := serveTestRequest(t, ctx, peer, http.MethodGet, "/v1/current-intent?tenantId=tenant-b&resourceId=policy", nil, false); code != http.StatusForbidden {
 		t.Fatalf("foreign tenant read returned %d", code)
 	}
+	var earlierSnapshot string
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-restore" {
+		earlierSnapshot = filepath.Join(dir, "before-concurrent-updates.db")
+		saveServeTestSnapshot(t, ctx, intent, earlierSnapshot)
+	}
 	checkClosed := func(client *http.Client) {
 		t.Helper()
 		if code, _ := serveTestRequest(t, ctx, client, http.MethodGet, readPath, nil, false); code != http.StatusServiceUnavailable {
@@ -223,6 +234,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	t.Log("unreachable Ory and suspended etcd rejected reads and replay; the same cookie read the original version after recovery")
 	serveTestConcurrentCommit(t, ctx, client, peer)
 	serveTestRevokeGrants(t, ctx, dir, operator, initial["tenant-a"], intent, root, recoveryProcess, client, peer, submission)
+	if earlierSnapshot != "" {
+		serveTestRestoredAuthority(t, ctx, dir, config, intent, earlierSnapshot, client, readPath)
+	}
 	browserURL, _ := url.Parse(serveTestOrigin)
 	session := jar.Cookies(browserURL)
 	if code, _ := serveTestRequest(t, ctx, peer, http.MethodPost, "/self-service/logout", nil, true); code != http.StatusNoContent {
@@ -304,6 +318,92 @@ func serveTestSharedSourceAndGlobalQuota(t *testing.T, ctx context.Context, key 
 		t.Fatal("a replica with a different digest key bypassed existing limits")
 	}
 	t.Log("two PostgreSQL pools enforced the source and global budgets and rejected a mismatched digest key")
+}
+
+func saveServeTestSnapshot(t *testing.T, ctx context.Context, client *clientv3.Client, path string) {
+	t.Helper()
+	stream, err := client.SnapshotWithVersion(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Snapshot.Close()
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, err := io.Copy(file, io.LimitReader(stream.Snapshot, 16<<20))
+	closeErr := file.Close()
+	if err != nil || closeErr != nil || size == 0 || size >= 16<<20 {
+		t.Fatalf("could not save isolated snapshot: %v, %v", err, closeErr)
+	}
+}
+
+func serveTestRestoredAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, original *clientv3.Client,
+	snapshot string, browser *http.Client, currentPath string) {
+	t.Helper()
+	operator := filepath.Join(dir, "maintenance.json")
+	writeServeTestJSON(t, operator, maintenanceConfig{Intent: config.ETCD, Recovery: config.Recovery})
+	for i := 0; i < 2; i++ {
+		command := exec.CommandContext(ctx, "/tmp/switchyard", "maintenance", "--config", operator)
+		command.Stderr = os.Stderr
+		if err := command.Run(); err != nil {
+			t.Fatalf("maintenance attempt %d failed: %v", i+1, err)
+		}
+	}
+	if code, _ := serveTestRequest(t, ctx, browser, http.MethodGet, currentPath, nil, false); code != http.StatusServiceUnavailable {
+		t.Fatalf("old live process read after maintenance: %d", code)
+	}
+	restoredConfig, restored, _, _ := startServeTestEtcd(t, ctx, dir, "restored-intent", snapshot)
+	restoredConfig.Root = config.ETCD.Root
+	encode := base64.RawURLEncoding.EncodeToString
+	recordKey := config.ETCD.Root + "/tenants/" + encode([]byte("tenant-a")) + "/resources/" + encode([]byte("policy")) + "/current"
+	revision := func(client *clientv3.Client) (uint64, uint64) {
+		t.Helper()
+		response, err := client.Get(ctx, recordKey)
+		if err != nil || len(response.Kvs) != 1 {
+			t.Fatalf("snapshot has no expected current record: %v", err)
+		}
+		var record struct {
+			Revision uint64 `json:"revision"`
+		}
+		if err := json.Unmarshal(response.Kvs[0].Value, &record); err != nil {
+			t.Fatal(err)
+		}
+		return response.Header.ClusterId, record.Revision
+	}
+	oldCluster, oldRevision := revision(original)
+	restoredCluster, restoredRevision := revision(restored)
+	if oldCluster == restoredCluster || oldRevision != 2 || restoredRevision != 1 {
+		t.Fatalf("restore did not reproduce an older intent in a new cluster: original %d, restored %d", oldRevision, restoredRevision)
+	}
+	oldCredentials := restoredConfig
+	oldCredentials.CertFile, oldCredentials.KeyFile = config.ETCD.CertFile, config.ETCD.KeyFile
+	transport, err := etcdClientTLS(oldCredentials)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldClient, err := connectETCD(restoredConfig.Endpoints, transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer oldClient.Close()
+	restricted, cancel := context.WithTimeout(ctx, 700*time.Millisecond)
+	defer cancel()
+	if _, err := oldClient.Get(restricted, recordKey); err == nil {
+		t.Fatal("restored etcd trusted old writer credentials")
+	}
+	restart, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	config.ETCD = restoredConfig
+	config.HTTPListen = "127.0.0.1:0"
+	config.GRPC = serveGRPC{"127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"}
+	cfg := filepath.Join(dir, "restore-serve.json")
+	writeServeTestJSON(t, cfg, config)
+	output, err := exec.CommandContext(restart, "/tmp/switchyard", "serve", "--config", cfg).CombinedOutput()
+	if err == nil || restart.Err() != nil || !bytes.Contains(output, []byte("recovery authority:")) {
+		t.Fatalf("restored endpoint and retired epoch failed to prevent startup: %v", err)
+	}
+	t.Log("etcdutl restored older intent bytes into a new cluster; old credentials and the retired controller epoch stayed blocked")
 }
 
 func serveTestAuthorize(t *testing.T, ctx context.Context, dir, config string, change grantadmin.Change) *exec.Cmd {
@@ -683,7 +783,7 @@ func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config
 	})
 }
 
-func startServeTestEtcd(t *testing.T, ctx context.Context, dir, label string) (serveETCD, *clientv3.Client, string, *os.Process) {
+func startServeTestEtcd(t *testing.T, ctx context.Context, dir, label, snapshotPath string) (serveETCD, *clientv3.Client, string, *os.Process) {
 	t.Helper()
 	ca, serverCert, serverKey, peerDigest, cert, key := serveTestTLS(t, dir, label)
 	address := func() string {
@@ -696,7 +796,16 @@ func startServeTestEtcd(t *testing.T, ctx context.Context, dir, label string) (s
 		return result
 	}
 	endpoint, peer := "https://"+address(), "http://"+address()
-	cmd := exec.CommandContext(ctx, "/tmp/etcd", "--name="+label, "--data-dir="+filepath.Join(dir, label+"-data"),
+	dataDir := filepath.Join(dir, label+"-data")
+	if snapshotPath != "" {
+		restore := exec.CommandContext(ctx, "/tmp/etcdutl", "snapshot", "restore", snapshotPath, "--name="+label,
+			"--initial-cluster="+label+"="+peer, "--initial-advertise-peer-urls="+peer, "--initial-cluster-token="+label, "--data-dir="+dataDir)
+		restore.Stderr = os.Stderr
+		if err := restore.Run(); err != nil {
+			t.Fatalf("cannot restore disposable etcd snapshot: %v", err)
+		}
+	}
+	cmd := exec.CommandContext(ctx, "/tmp/etcd", "--name="+label, "--data-dir="+dataDir,
 		"--listen-client-urls="+endpoint, "--advertise-client-urls="+endpoint,
 		"--listen-peer-urls="+peer, "--initial-advertise-peer-urls="+peer,
 		"--initial-cluster="+label+"="+peer, "--initial-cluster-token="+label,
@@ -802,13 +911,6 @@ func serveTestTLS(t *testing.T, dir, label string) (caPath, serverCert, serverKe
 func serveTestDigest(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
-}
-
-func putServeTest(t *testing.T, ctx context.Context, client *clientv3.Client, ops ...clientv3.Op) {
-	t.Helper()
-	if _, err := client.Txn(ctx).Then(ops...).Commit(); err != nil {
-		t.Fatalf("seed isolated authority: %v", err)
-	}
 }
 
 func testJSON(t *testing.T, value any) string {
