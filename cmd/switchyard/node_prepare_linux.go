@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
 )
 
@@ -35,42 +36,13 @@ func runNodePrepare(args []string, out io.Writer) error {
 	if err := readAuthorizeInput(configFile.value, &config, 16<<10); err != nil {
 		return errors.New("invalid private node preparation configuration")
 	}
-	artifact, err := openIntentFile(planFile.value)
-	if err != nil {
-		return compiler.ErrInvalidPlan
-	}
-	defer artifact.Close()
-	info, err := artifact.Stat()
-	const maxPlanBytes = 8 << 20
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxPlanBytes {
-		return compiler.ErrInvalidPlan
-	}
-	raw, err := io.ReadAll(io.LimitReader(artifact, maxPlanBytes+1))
-	if err != nil || len(raw) > maxPlanBytes {
-		return compiler.ErrInvalidPlan
-	}
-	var candidate compiler.LinuxBlockCompilation
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&candidate) != nil || decoder.Decode(new(any)) != io.EOF {
-		return compiler.ErrInvalidPlan
-	}
-	// The artifact must retain the canonical encoding emitted by compile.
-	// Round-tripping before authorization rejects duplicate or aliased
-	// fields that the Go decoder would otherwise collapse.
-	canonical, err := json.Marshal(candidate)
-	var compact bytes.Buffer
-	if err != nil || json.Compact(&compact, raw) != nil || !bytes.Equal(canonical, compact.Bytes()) {
-		return compiler.ErrInvalidPlan
-	}
-	lease := config.Lease
-	program, err := compiler.VerifyLinuxBlockProgram(lease.TenantID, lease.NodeID, lease.Namespace, config.PlanHash, candidate)
+	program, err := loadBlockPlan(planFile.value, config)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	observation, err := linuxnft.PrepareBlock(ctx, config.NFTPath, lease, program)
+	observation, err := linuxnft.PrepareBlock(ctx, config.NFTPath, config.Lease, program)
 	if err != nil {
 		return err
 	}
@@ -78,4 +50,38 @@ func runNodePrepare(args []string, out io.Writer) error {
 		PlanHash string `json:"planHash"`
 		linuxnft.BlockPreparation
 	}{PlanHash: config.PlanHash, BlockPreparation: observation})
+}
+
+func loadBlockPlan(path string, config nodePreparationConfig) (domain.LinuxBlockProgram, error) {
+	empty := domain.LinuxBlockProgram{}
+	artifact, err := openIntentFile(path)
+	if err != nil {
+		return empty, compiler.ErrInvalidPlan
+	}
+	defer artifact.Close()
+	info, err := artifact.Stat()
+	const maxPlanBytes = 8 << 20
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxPlanBytes {
+		return empty, compiler.ErrInvalidPlan
+	}
+	raw, err := io.ReadAll(io.LimitReader(artifact, maxPlanBytes+1))
+	if err != nil || len(raw) > maxPlanBytes {
+		return empty, compiler.ErrInvalidPlan
+	}
+	var candidate compiler.LinuxBlockCompilation
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&candidate) != nil || decoder.Decode(new(any)) != io.EOF {
+		return empty, compiler.ErrInvalidPlan
+	}
+	// The artifact must retain the canonical encoding emitted by compile.
+	// Round-tripping before authorization rejects duplicate or aliased
+	// fields that the Go decoder would otherwise collapse.
+	canonical, err := json.Marshal(candidate)
+	var compact bytes.Buffer
+	if err != nil || json.Compact(&compact, raw) != nil || !bytes.Equal(canonical, compact.Bytes()) {
+		return empty, compiler.ErrInvalidPlan
+	}
+	lease := config.Lease
+	return compiler.VerifyLinuxBlockProgram(lease.TenantID, lease.NodeID, lease.Namespace, config.PlanHash, candidate)
 }

@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-721",
+  "workspace": "finicky-vampirebat, base a6696c5, initial node authorization, execution and reconciliation in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "nftables": "1.1.7",
+    "etcd": "3.6.17",
+    "isolation": "Mapped user namespace, one disposable router and two disposable endpoint network namespaces, independent local etcd directories and mTLS roots"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp internal/integration/linux/test_generation_isolated.sh",
+      "exit": 0,
+      "transcript_sha256": "9c8c41f58febe8956fbeb5389ac023172246383597723925d779b6ff41698f79",
+      "output_excerpt": [
+        "the Linux kernel rejected stale generation atomically and applied the fresh IPv4/IPv6 chain replacement",
+        "--- PASS: TestIsolatedKernelGeneration (0.04s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/linux/test_block_isolated.sh apply",
+      "exit": 0,
+      "transcript_sha256": "c361d138ba185fcb3c64c22b41ef695960d20f3a95e57833e456db97b3060f24",
+      "output_excerpt": [
+        "real node-apply enforced scoped mTLS permissions, recovered its native batch after SIGKILL, and stopped after maintenance",
+        "after 192.0.2.2 -> 198.51.100.2 exit=1",
+        "after 192.0.2.3 -> 198.51.100.2 exit=0",
+        "after 2001:db8:1::2 -> 2001:db8:2::2 exit=1",
+        "after 2001:db8:1::3 -> 2001:db8:2::2 exit=0",
+        "isolated nftables syntax, IPv4/IPv6 scope and unrelated chain verified"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "output_excerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "使用真实 provision-authority 和 authorize-block 发布唯一短期许可。无许可、过期许可、不同操作和跨进程锁冲突被拒绝。真实 etcd RBAC 拒绝节点证书改写任一权威或读取未分配范围。",
+    "在实际 node-apply 已发出并完成内核批次但尚未记录回读时发送 SIGKILL，结果未返回。第二进程从私有持久日志及原生规则恢复，重复调用返回同一观察摘要，目标链读回未发生重写。",
+    "进入维护后新进程不能复用许可。实际数据面继续阻断对应租户 IPv4/IPv6 流量，并保留相邻租户和无关链。"
+  ],
+  "limitations": [
+    "每个节点命名空间只支持首次纯阻断安装。这项验收未覆盖节点注册、接管、多代安装水位、中央回执、日志磁盘满、多节点路径、原生平台重载或新恢复代次签发。"
+  ]
+}

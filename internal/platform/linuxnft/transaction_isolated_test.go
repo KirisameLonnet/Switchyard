@@ -97,5 +97,8 @@ add rule inet switchyard_test tenant_a ip saddr 198.51.100.0/24 drop
 		bytes.Count(got, []byte("\"drop\"")) != 2 || !bytes.Equal(unrelated, chain("unrelated")) {
 		t.Fatalf("native replacement readback mismatch: %s", got)
 	}
+	if installed, err := matchesBlockRules(program, got); err != nil || !installed {
+		t.Fatalf("program did not match exact kernel readback: %v: %s", err, got)
+	}
 	t.Log("the Linux kernel rejected stale generation atomically and applied the fresh IPv4/IPv6 chain replacement")
 }

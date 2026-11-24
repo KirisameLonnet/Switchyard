@@ -88,6 +88,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-prepare" {
 		return runNodePrepare(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-apply" {
+		return runNodeApply(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "serve" {
 		return runServe(args[1:])
 	}
@@ -103,11 +106,14 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "authorize" {
 		return runAuthorize(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "authorize-block" {
+		return runAuthorizeBlock(args[1:])
+	}
 	if len(args) != 0 && args[0] == "provision-authority" {
 		return runProvisionAuthority(args[1:])
 	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|init-admin|disable-account|provision-authority|maintenance|authorize|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|node-apply|init-admin|disable-account|provision-authority|maintenance|authorize|authorize-block|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

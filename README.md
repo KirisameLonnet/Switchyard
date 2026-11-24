@@ -82,6 +82,8 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_JSON` 验证编译器的原始输出以及实际 nftables 挂接。私有配置包含 `nftPath`、预期 `planHash` 和 `lease`，租约字段与[本地隔离示例](internal/integration/linux/test_block_isolated.sh)一致。准备操作只检查计划、基础规则集及内核 generation。[节点准备隔离验证](verification/linux-node-preparation-2026-11-25.json)
 
+首次 Linux 阻断安装由受保护的 `switchyard authorize-block --config OPERATOR_CONFIG --permit PERMIT_JSON` 固定短期许可。节点用 `switchyard node-apply --config NODE_CONFIG --plan PLAN_JSON` 检查活动权威、安装并回读。节点配置增加只读 `authority`、`operationId` 和独占的私有 `journalDir`。当前每个租户、节点和命名空间只支持一个首次阻断许可。[授权及崩溃恢复隔离验证](verification/linux-node-activation-2026-11-25.json)
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。
