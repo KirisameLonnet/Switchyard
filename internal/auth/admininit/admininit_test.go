@@ -8,7 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -28,6 +32,7 @@ type step struct {
 	status      int
 	contentType string
 	body        string
+	path        string
 }
 
 // newAdminServer runs a scripted admin API. Each step serves one request;
@@ -45,7 +50,11 @@ func newAdminServer(t *testing.T, steps []step) *httptest.Server {
 			return
 		}
 		s := steps[call]
-		if r.Method != s.method || r.URL.Path != "/admin/identities" || r.URL.RawQuery != "" || r.URL.User != nil {
+		want := "/admin/identities"
+		if s.path != "" {
+			want = s.path
+		}
+		if r.Method != s.method || r.URL.Path != want || r.URL.RawQuery != "" || r.URL.User != nil {
 			t.Errorf("unexpected request %d: %s %s query %q", call, r.Method, r.URL.Path, r.URL.RawQuery)
 			http.Error(w, `{"error":{"code":500}}`, http.StatusInternalServerError)
 			return
@@ -182,7 +191,7 @@ func TestInitializeFailures(t *testing.T) {
 		{name: "create-wrong-schema", steps: []step{emptyList, {method: http.MethodPost, status: http.StatusCreated, contentType: "application/json", body: `{"id":"` + fixID + `","state":"active","schema_id":"other","traits":{"username":"admin"}}`}}},
 		{name: "create-wrong-username", steps: []step{emptyList, {method: http.MethodPost, status: http.StatusCreated, contentType: "application/json", body: `{"id":"` + fixID + `","state":"inactive","schema_id":"default","traits":{"username":"other"}}`}}},
 		{name: "create-password-leak", steps: []step{emptyList, {method: http.MethodPost, status: http.StatusCreated, contentType: "application/json", body: `{"id":"` + fixID + `","state":"active","schema_id":"default","traits":{"username":"admin"},"note":"` + fixPass + `"}`}}},
-		{name: "verify-two-records", steps: []step{emptyList, createdOK, {method: http.MethodGet, contentType: "application/json", body: `[{"id":"` + fixID + `","state":"active","schema_id":"default","traits":{"username":"admin"}},{"id":"` + fixID + `","state":"active","schema_id":"default","traits":{"username":"admin"}}]`}}},
+		{name: "verify-two-records", steps: []step{emptyList, createdOK, {method: http.MethodGet, contentType: "application/json", body: `[{"id":"` + fixID + `","state":"active","schema_id":"default","traits":{"username":"admin"}},{"id":"` + fixID + `","state":"active","schema_id":"default","traits":{"username":"admin"}}]`}, {method: http.MethodDelete, path: "/admin/identities/" + fixID, status: http.StatusNoContent}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := newAdminServer(t, tc.steps)
@@ -195,5 +204,113 @@ func TestInitializeFailures(t *testing.T) {
 				t.Fatalf("%s produced %v", tc.name, err)
 			}
 		})
+	}
+}
+
+// TestInitializeConcurrentAtMostOneAccount models the real check-then-create
+// race against one store: overlapping attempts must still converge with at
+// most one account, a failed attempt removes its own account, and restarted
+// attempts must not duplicate creation.
+func TestInitializeConcurrentAtMostOneAccount(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		table = map[string]record{}
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case http.MethodGet:
+			records := make([]record, 0, len(table))
+			for _, rec := range table {
+				records = append(records, rec)
+			}
+			body, err := json.Marshal(records)
+			if err != nil {
+				http.Error(w, `{"error":{"code":500}}`, http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(body)
+		case http.MethodPost:
+			var p struct {
+				SchemaID string `json:"schema_id"`
+				Traits   struct {
+					Username string `json:"username"`
+				} `json:"traits"`
+				Credentials struct {
+					Password struct {
+						Config struct {
+							Password string `json:"password"`
+						} `json:"config"`
+					} `json:"password"`
+				} `json:"credentials"`
+			}
+			body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
+			if err != nil || json.Unmarshal(body, &p) != nil || p.SchemaID != "default" || p.Traits.Username != fixUser || p.Credentials.Password.Config.Password != fixPass {
+				http.Error(w, `{"error":{"code":400}}`, http.StatusBadRequest)
+				return
+			}
+			rec := record{ID: uuid.NewString(), State: "active", SchemaID: "default"}
+			rec.Traits.Username = p.Traits.Username
+			table[rec.ID] = rec
+			out, err := json.Marshal(rec)
+			if err != nil {
+				http.Error(w, `{"error":{"code":500}}`, http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write(out)
+		case http.MethodDelete:
+			delete(table, strings.TrimPrefix(r.URL.Path, "/admin/identities/"))
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.Error(w, `{"error":{"code":500}}`, http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+
+	var attempts, wins atomic.Int64
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fixer, err := New(srv.URL)
+			if err != nil {
+				return
+			}
+			attempts.Add(1)
+			if _, err := fixer.Initialize(context.Background(), fixUser, fixPass); err == nil {
+				wins.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if attempts.Load() != 8 {
+		t.Fatalf("%d attempts ran", attempts.Load())
+	}
+	if wins.Load() > 1 {
+		t.Fatalf("%d concurrent initializations succeeded", wins.Load())
+	}
+	mu.Lock()
+	rest := len(table)
+	mu.Unlock()
+	if rest > 1 {
+		t.Fatalf("store holds %d accounts after concurrent initialization", rest)
+	}
+	// A restarted attempt after the race must not duplicate creation.
+	fixer, err := New(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixer.Initialize(context.Background(), fixUser, fixPass); err != nil && !errors.Is(err, ErrAdminExists) && !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("restarted attempt produced %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(table) > 1 {
+		t.Fatalf("store holds %d accounts after a restarted attempt", len(table))
 	}
 }

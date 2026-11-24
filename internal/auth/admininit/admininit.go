@@ -92,10 +92,12 @@ func New(endpoint string) (*Initializer, error) {
 }
 
 // Initialize verifies the store is empty, creates the first account and
-// then verifies that exactly the created account is now in the store. The
-// username and password are supplied by a protected local channel;
-// neither is ever returned or included in an error, and the password never
-// appears in a request URL.
+// then verifies that exactly the created account is now in the store. If
+// that final verification fails, the created account is deleted so the
+// store returns to its prior state; the failure still reports
+// ErrUnavailable. The username and password are supplied by a protected
+// local channel: neither is ever returned or included in an error, and
+// the password never appears in a request URL.
 func (i *Initializer) Initialize(ctx context.Context, username, password string) (string, error) {
 	if i == nil || i.client == nil || ctx == nil {
 		return "", ErrUnavailable
@@ -122,6 +124,7 @@ func (i *Initializer) Initialize(ctx context.Context, username, password string)
 		return "", err
 	}
 	if len(records) != 1 || records[0].ID != created || records[0].State != "active" || records[0].SchemaID != defaultSchemaID || records[0].Traits.Username != username {
+		_ = i.delete(ctx, created)
 		return "", ErrUnavailable
 	}
 	return created, nil
@@ -191,6 +194,29 @@ func (i *Initializer) create(ctx context.Context, username, password string) (st
 		return "", ErrUnavailable
 	}
 	return created.ID, nil
+}
+
+// delete removes the account created by a failed attempt so the store
+// returns to its prior state and the one-shot initialization can be
+// retried without manual reconciliation. A 404 means the account is
+// already gone, which is the desired end state; any other non-success
+// status fails closed.
+func (i *Initializer) delete(ctx context.Context, id string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, i.base+"/admin/identities/"+id, nil)
+	if err != nil {
+		return ErrUnavailable
+	}
+	res, err := i.client.Do(req)
+	if err != nil {
+		return ErrUnavailable
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxAdminListBytes+1))
+	switch res.StatusCode {
+	case http.StatusOK, http.StatusNoContent, http.StatusNotFound:
+		return nil
+	}
+	return ErrUnavailable
 }
 
 func canonicalUUID(value string) bool {
