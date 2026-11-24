@@ -4443,10 +4443,13 @@ tasks:
     title: 执行本地身份认证与会话安全的隔离验证
     status: blocked
     intent: verify
-    description: 本地认证尚未实现；待接入成熟框架及安全初始化、会话撤销、跨副本节流后，在无外网环境执行端到端和并发验证。ICSM 自动撤回了未执行任务 icsm-457，不能视为验证通过。
+    description: 本地身份认证组件（登录界面、Ory 会话适配、admininit 首个管理员初始化）已实现并有隔离联测；待 icsm-700 原子完成状态与 icsm-701 生产接入完成后，在无外网环境执行端到端和并发验证。ICSM 自动撤回了未执行任务 icsm-457，不能视为验证通过。
     source:
       - icsm-445
       - icsm-446
+    dependsOn:
+      - icsm-700
+      - icsm-701
   - id: icsm-463
     title: 验证发布计划的租户授权边界
     status: blocked
@@ -4454,6 +4457,8 @@ tasks:
     description: 发布授权的完整服务尚未实现，需在真实接口及授权栅栏接线后验证；自动撤回的覆盖任务 icsm-329 不代表验证已经通过。
     source:
       - icsm-110
+    dependsOn:
+      - icsm-701
   - id: icsm-464
     title: Elicit six-part quality scenario for icsm-445
     status: withdrawn
@@ -5701,6 +5706,8 @@ tasks:
     description: 隔离联测仅使用合成授权和 epoch，不证明真实授权撤销与提交原子性；待生产授权、恢复权威和持久栅栏接线后进行跨副本竞态、故障与回退验证。自动撤回的任务 icsm-398/399 不代表验证通过。
     source:
       - icsm-393
+    dependsOn:
+      - icsm-701
   - id: icsm-537
     title: 实现提交操作的离线精确授权策略并验证栅栏绑定
     status: done
@@ -9349,3 +9356,77 @@ tasks:
       since: 2026-11-23T14:39:19.458Z
       until: 2026-11-24T02:39:23.305Z
       epoch: 2
+  - id: icsm-700
+    title: 实现首个管理员初始化的原子完成状态与管理入口封闭
+    status: ready
+    priority: high
+    intent: build
+    description: 使首个管理员初始化具备原子完成语义：并发初始化最多创建一个账户（跨进程互斥或等效原子约束），持久完成状态，超时、崩溃或重启后不重复创建，完成后封闭管理入口；由服务装配层（完成恢复对账）保证。
+    source:
+      - icsm-445
+  - id: icsm-701
+    title: 实现控制面服务装配与生产接入：可信会话身份、真实授权快照、跨副本节流与不可回退恢复权威
+    status: ready
+    priority: high
+    intent: build
+    description: 将当前受限装配接入正式 HTTP/gRPC 服务：etcd 权威适配器的独立原子 epoch 信任根、提交授权快照与账户变更协调、会话撤销与跨副本节流进入生产路径；服务启动、恢复对账与入口封闭由该装配承载。
+    source:
+      - icsm-109
+      - icsm-393
+      - icsm-446
+    dependsOn:
+      - icsm-700
+  - id: icsm-703
+    title: Survey mature/COTS alternatives before building 实现首个管理员初始化的原子完成状态与管理入口封闭
+    status: done
+    source:
+      - icsm-700
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 实现首个管理员初始化的原子完成状态与管理入口封闭
+    subject: icsm-700
+    scope:
+      - icsm-700
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-702
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-700
+    originKey: reuse:task:icsm-700:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T03:33:58.374Z
+      until: 2026-11-24T15:33:58.374Z
+      epoch: 1
+  - id: icsm-705
+    title: Survey mature/COTS alternatives before building 实现控制面服务装配与生产接入：可信会话身份、真实授权快照、跨副本节流与不可回退恢复权威
+    status: ready
+    source:
+      - icsm-701
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 实现控制面服务装配与生产接入：可信会话身份、真实授权快照、跨副本节流与不可回退恢复权威
+    subject: icsm-701
+    scope:
+      - icsm-701
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-704
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-701
+    originKey: reuse:task:icsm-701:survey

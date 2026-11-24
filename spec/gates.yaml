@@ -211,3 +211,17 @@ gates:
     scope:
       - icsm-678
     contract: evidence-followup
+  - id: icsm-702
+    title: Reuse and COTS survey for icsm-700 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-700
+    contract: reuse-survey
+  - id: icsm-704
+    title: Reuse and COTS survey for icsm-701 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-701
+    contract: reuse-survey

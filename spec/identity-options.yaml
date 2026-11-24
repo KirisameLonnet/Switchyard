@@ -20,6 +20,8 @@ options:
     cost: 需额外进程、浏览器界面和产品授权栅栏适配；离线分发、初始化与恢复需验证。
     related:
       - icsm-459
+      - icsm-700
+      - icsm-701
   - id: icsm-475
     title: go-oidc 后端登出令牌验证
     status: selected
