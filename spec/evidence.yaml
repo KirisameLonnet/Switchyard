@@ -493,3 +493,18 @@ evidence:
       - icsm-83
     limitations:
       - 已封存的计划内恢复及一个首次阻断作用域；后继暂未签发
+  - id: icsm-764
+    title: 真实配对备份的租户授权清单
+    kind: test
+    result: supports
+    context: verification/recovery-grants-2026-11-25.json
+    coverage: partial
+    configuration: 独立隔离 etcd 3.6.17、PostgreSQL 17.7、Kratos 26.2.0、真实 Linux nftables
+    scenario: 从实际封存恢复三个租户，接受一致并拒绝未完成及独立封存的不一致授权
+    version: 工作区基于 844ab12
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+    limitations:
+      - 仍处维护，尚未推进授权或会话并签发后继

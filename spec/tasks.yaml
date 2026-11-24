@@ -10210,3 +10210,26 @@ tasks:
       since: 2026-11-24T20:43:23.577Z
       until: 2026-11-25T08:45:53.688Z
       epoch: 2
+  - id: icsm-763
+    title: 核对恢复后的租户授权并保留新代次迁移清单
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-706
+    description: 在已保留但尚未启用的后继代次下，从同一可信恢复检查点逐租户核对 PostgreSQL 已完成授权、etcd 活动栅栏和两份实际策略摘要。拒绝缺失租户和准备未完成或损坏的授权。独立权威原子保存完整且确定的旧栅栏与递增后继绑定，供后续迁移；任何入口仍保持维护。
+    source:
+      - icsm-82
+      - icsm-83
+    dependsOn:
+      - icsm-761
+      - icsm-708
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T20:47:08.178Z
+      until: 2026-11-25T08:53:24.286Z
+      epoch: 2

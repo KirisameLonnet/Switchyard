@@ -19,9 +19,10 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
+	"switchyard/internal/auth/grantadmin"
 )
 
-func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, original *clientv3.Client, old *os.Process, oldSnapshot string) {
+func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, original *clientv3.Client, old *os.Process, oldSnapshot string, mismatch bool) {
 	t.Helper()
 	const exactIdentity = "postgres://localtest@127.0.0.1:15432/identity_exact?sslmode=disable"
 	sourceID := func(dsn string) string {
@@ -99,6 +100,9 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 		return exec.CommandContext(ctx, "/tmp/switchyard", "reserve-recovered-authority", "--config", file).CombinedOutput()
 	}
 	cfgFile := filepath.Join(dir, "reserve-successor.json")
+	prepareGrants := func() ([]byte, error) {
+		return exec.CommandContext(ctx, "/tmp/switchyard", "prepare-recovered-grants", "--config", cfgFile).CombinedOutput()
+	}
 	refuse := func(input recoveryReservationConfig, expected string) {
 		t.Helper()
 		writeServeTestJSON(t, cfgFile, input)
@@ -133,6 +137,9 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	}
 	assertRuntimeClosed()
 	writeServeTestJSON(t, cfgFile, current)
+	if reply, err := prepareGrants(); err == nil || !strings.Contains(string(reply), etcd.ErrRecoveryReservation.Error()) {
+		t.Fatalf("preparing tenants without a pending successor returned %v (%s)", err, reply)
+	}
 	type captured struct {
 		body []byte
 		err  error
@@ -157,6 +164,20 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 		string(reserved.Kvs[0].Key) != reservedKey+base64.RawURLEncoding.EncodeToString([]byte(current.NextEpoch)) {
 		t.Fatal("reservation did not create exactly one immutable next epoch ID")
 	}
+	writeServeTestJSON(t, cfgFile, current)
+	if mismatch {
+		if reply, err := prepareGrants(); err == nil || !strings.Contains(string(reply), grantadmin.ErrRecoveryGrants.Error()) {
+			t.Fatalf("anchored but inconsistent authorization was accepted: %v (%s)", err, reply)
+		}
+		response, err := authority.Get(ctx, testRecoveryGrantManifestKey(current))
+		if err != nil || len(response.Kvs) != 0 {
+			t.Fatal("inconsistent grants left an independent migration manifest")
+		}
+		assertRuntimeClosed()
+		t.Log("real restored checkpoints and reservation passed but an independently sealed mismatched grant snapshot was refused without publishing a manifest")
+		return
+	}
+	serveTestRecoveryGrants(t, ctx, authority, current, raw, prepareGrants)
 	persisted, err := restored.Get(ctx, mirror)
 	if err != nil || len(persisted.Kvs) != 1 || persisted.Header.Revision != sealed.Header.Revision ||
 		!bytes.Equal(sealed.Kvs[0].Value, persisted.Kvs[0].Value) {
@@ -174,4 +195,60 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 	}
 	refuse(current, etcd.ErrIdentityCheckpointMismatch.Error())
 	t.Log("the original cluster was stopped; real restored intent, PostgreSQL pair and native node proof produced one successor reservation while both write gates stayed closed")
+}
+
+func testRecoveryGrantManifestKey(config recoveryReservationConfig) string {
+	return config.Recovery.HeadKey + "/successors/" +
+		base64.RawURLEncoding.EncodeToString([]byte(config.Recovery.Epoch)) + "/authorization"
+}
+
+func serveTestRecoveryGrants(t *testing.T, ctx context.Context, authority *clientv3.Client, config recoveryReservationConfig, reservation []byte, run func() ([]byte, error)) {
+	t.Helper()
+	raw, err := run()
+	var plan etcd.RecoveryGrants
+	if err != nil || json.Unmarshal(raw, &plan) != nil || plan.NextEpoch != config.NextEpoch || len(plan.Tenants) != 3 ||
+		plan.ReservationDigest != serveTestDigest(bytes.TrimSpace(reservation)) {
+		t.Fatalf("could not prepare real restored authorization: %v (%s)", err, raw)
+	}
+	for i, tenant := range []string{"tenant-a", "tenant-b", "tenant-control"} {
+		entry := plan.Tenants[i]
+		generation := uint64(1)
+		lastOperation := ""
+		if i == 0 {
+			generation = 2
+			lastOperation = "grant-2"
+		}
+		fence := entry.PreviousFence
+		if fence.TenantID != tenant || fence.AuthorityEpoch != config.Recovery.Epoch || fence.Generation != generation ||
+			fence.Snapshot.PGRevision != generation || fence.Operation.ID != lastOperation || entry.NextGeneration != generation+1 {
+			t.Fatalf("did not bind restored postgres and etcd grant progression for %q", tenant)
+		}
+	}
+	manifest, err := authority.Get(ctx, testRecoveryGrantManifestKey(config))
+	if err != nil || len(manifest.Kvs) != 1 || manifest.Kvs[0].Version != 1 ||
+		!bytes.Equal(manifest.Kvs[0].Value, bytes.TrimSpace(raw)) {
+		t.Fatal("independent authorization manifest missed exact durable storage")
+	}
+	database, err := pgxpool.New(ctx, config.ProductDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	setPhase := func(phase string) {
+		t.Helper()
+		result, err := database.Exec(ctx, `UPDATE switchyard_identity.authorization_operations SET phase = $1
+			WHERE tenant_id = 'tenant-a' AND operation_id = 'grant-2'`, phase)
+		if err != nil || result.RowsAffected() != 1 {
+			t.Fatal("could not alter actual restored authorization operation")
+		}
+	}
+	setPhase("prepared")
+	if reply, err := run(); err == nil || !strings.Contains(string(reply), grantadmin.ErrRecoveryGrants.Error()) {
+		t.Fatalf("restored incomplete authorization was accepted: %v (%s)", err, reply)
+	}
+	setPhase("complete")
+	if retry, err := run(); err != nil || !bytes.Equal(retry, raw) {
+		t.Fatalf("authorization plan exact retry did not converge: %v (%s)", err, retry)
+	}
+	t.Log("the restored PostgreSQL ledger and actual etcd grant snapshots bound all three successor tenants; the native pending operation was denied")
 }

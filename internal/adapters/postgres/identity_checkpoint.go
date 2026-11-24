@@ -37,6 +37,10 @@ func ReadProductIdentityDatabase(ctx context.Context, pool *pgxpool.Pool) (domai
 // It drains all product writers, then takes the PostgreSQL data snapshots.
 // Raw database rows go directly into a bounded digest and are never returned.
 func ReadIdentitySnapshot(ctx context.Context, product, kratos *pgxpool.Pool, namespace, kratosSchema string) (domain.IdentitySnapshot, error) {
+	return readIdentitySnapshot(ctx, product, kratos, namespace, kratosSchema, nil)
+}
+
+func readIdentitySnapshot(ctx context.Context, product, kratos *pgxpool.Pool, namespace, kratosSchema string, readProduct func(pgx.Tx) error) (domain.IdentitySnapshot, error) {
 	empty := domain.IdentitySnapshot{}
 	if product == nil || kratos == nil || namespace == "" || !recoverySchemaName.MatchString(kratosSchema) || kratosSchema == identitySchema {
 		return empty, ErrIdentitySnapshot
@@ -52,11 +56,11 @@ func ReadIdentitySnapshot(ctx context.Context, product, kratos *pgxpool.Pool, na
 		WHERE realm.singleton AND boot.sealed`).Scan(&realm, &administrator); err != nil || realm != namespace || administrator == "" {
 		return empty, identitySnapshotError("check sealed administrator and identity realm", err)
 	}
-	productState, err := scanIdentityDataset(ctx, product, identitySchema, "")
+	productState, err := scanIdentityDataset(ctx, product, identitySchema, "", readProduct)
 	if err != nil {
 		return empty, fmt.Errorf("product identity: %w", err)
 	}
-	kratosState, err := scanIdentityDataset(ctx, kratos, kratosSchema, administrator)
+	kratosState, err := scanIdentityDataset(ctx, kratos, kratosSchema, administrator, nil)
 	if err != nil {
 		return empty, fmt.Errorf("Kratos identity: %w", err)
 	}
@@ -73,7 +77,7 @@ type identityRelation struct {
 	permanent  bool
 }
 
-func scanIdentityDataset(ctx context.Context, pool *pgxpool.Pool, schema, administrator string) (domain.IdentityDataset, error) {
+func scanIdentityDataset(ctx context.Context, pool *pgxpool.Pool, schema, administrator string, read func(pgx.Tx) error) (domain.IdentityDataset, error) {
 	empty := domain.IdentityDataset{}
 	// Start this snapshot after the barrier has been granted. Taking an MVCC
 	// snapshot in the lock acquisition statement can miss the last writer.
@@ -175,6 +179,11 @@ func scanIdentityDataset(ctx context.Context, pool *pgxpool.Pool, schema, admini
 	for _, table := range required {
 		if !tables[table] {
 			return empty, identitySnapshotError("missing identity relation "+table, nil)
+		}
+	}
+	if read != nil {
+		if err := read(tx); err != nil {
+			return empty, err
 		}
 	}
 	out.Digest = hex.EncodeToString(state.Sum(nil))

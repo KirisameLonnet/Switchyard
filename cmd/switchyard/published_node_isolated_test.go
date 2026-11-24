@@ -20,6 +20,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/auth/grantadmin"
+	"switchyard/internal/auth/policy"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
 )
@@ -27,7 +29,11 @@ import (
 const nativeTestDir = "/tmp/switchyard-node-fixture"
 
 func nativeServeMode(mode string) bool {
-	return mode == "serve-node" || mode == "serve-recovery-reserve"
+	return mode == "serve-node" || successorServeMode(mode)
+}
+
+func successorServeMode(mode string) bool {
+	return mode == "serve-recovery-reserve" || mode == "serve-recovery-grants-mismatch"
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
@@ -203,13 +209,24 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 	publish(2)
 	writeServeTestFile(t, "/tmp/native-obsolete", []byte("ready\n"))
 	waitServeTest(t, ctx, nil, func() bool { _, err := os.Stat("/tmp/native-stale"); return err == nil })
-	for _, command := range []string{"maintenance", "checkpoint-authority"} {
+	seal := func(command string) {
+		t.Helper()
 		if data, err := exec.CommandContext(ctx, "/tmp/switchyard", command, "--config", oper).CombinedOutput(); err != nil {
 			t.Fatalf("cannot seal actual publication history with %s: %v (%s)", command, err, data)
 		}
 	}
+	seal("maintenance")
+	mismatch := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-recovery-grants-mismatch"
+	if mismatch {
+		key := root + "/tenants/" + encoded([]byte("tenant-control")) + "/auth/snapshots/inventory-read"
+		disagrees := policy.Snapshot{Tenant: "tenant-control", Version: grantadmin.PolicyVersion, Complete: true, Grants: []policy.Grant{}}
+		if _, err := intent.Put(ctx, key, testJSON(t, disagrees)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seal("checkpoint-authority")
 	serveTestSignedNodeRecovery(t, ctx, dir, config, authority, recoveryPrefix+"/current", permit, oldSource != nil)
 	if oldSource != nil {
-		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, oldSource, oldSnapshot)
+		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, oldSource, oldSnapshot, mismatch)
 	}
 }

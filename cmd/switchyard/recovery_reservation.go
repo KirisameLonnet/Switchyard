@@ -23,13 +23,13 @@ type recoveryReservationConfig struct {
 	NextEpoch               string    `json:"nextEpoch"`
 }
 
-func runRecoveryReservation(args []string, out io.Writer) error {
-	flags := flag.NewFlagSet("reserve-recovered-authority", flag.ContinueOnError)
+func runRecoveryReservation(command string, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var file singleArgument
 	flags.Var(&file, "config", "")
 	if err := flags.Parse(args); err != nil || !file.set || flags.NArg() != 0 {
-		return errors.New("usage: switchyard reserve-recovered-authority --config FILE")
+		return errors.New("usage: switchyard " + command + " --config FILE")
 	}
 	var config recoveryReservationConfig
 	if readAuthorizeInput(file.value, &config, 256<<10) != nil || !config.valid() || config.RecoveryID == "" || config.NextEpoch == "" ||
@@ -63,12 +63,20 @@ func runRecoveryReservation(args []string, out io.Writer) error {
 		return err
 	}
 	defer restored.Close()
-	identity, err := readRecoveryIdentity(ctx, config.identityCheckpointConfig)
+	prepareGrants := command == "prepare-recovered-grants"
+	identity, grants, err := readRecoveryIdentityState(ctx, config.identityCheckpointConfig, prepareGrants)
 	if err != nil {
 		return err
 	}
 	target := etcd.RecoveryTarget{Epoch: config.NextEpoch, IntentRoot: config.IntentRoot,
 		IntentClusterID: config.RestoredIntentClusterID, IntentServerKeys: config.RestoredServerKeys, WriterCertificateDigest: hex.EncodeToString(certificate[:])}
+	if prepareGrants {
+		plan, err := maintenance.PrepareSuccessorGrants(ctx, restored, identity, grants, config.RecoveryID, target)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(plan)
+	}
 	reservation, err := maintenance.ReserveSuccessor(ctx, restored, identity, config.RecoveryID, target)
 	if err != nil {
 		return err

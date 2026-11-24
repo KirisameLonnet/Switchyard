@@ -97,6 +97,10 @@ func (m *WriterMaintenance) CaptureCheckpoint(ctx context.Context, intent *clien
 // it or the independent authority. It preserves maintenance on both success
 // and failure. Identity and node watermarks have independent proofs.
 func (m *WriterMaintenance) CompareRestoredCheckpoint(ctx context.Context, restored *clientv3.Client, root string, restoredClusterID uint64) (WriterCheckpoint, error) {
+	return m.compareRestoredCheckpoint(ctx, restored, root, restoredClusterID, nil)
+}
+
+func (m *WriterMaintenance) compareRestoredCheckpoint(ctx context.Context, restored *clientv3.Client, root string, restoredClusterID uint64, visit func(*mvccpb.KeyValue) error) (WriterCheckpoint, error) {
 	empty := WriterCheckpoint{}
 	if !m.checkpointReady(ctx, root) || restored == nil || restoredClusterID == 0 ||
 		restoredClusterID == m.head.IntentClusterID || restoredClusterID == m.authority.clusterID {
@@ -106,7 +110,7 @@ func (m *WriterMaintenance) CompareRestoredCheckpoint(ctx context.Context, resto
 	if err != nil || !exists || checkpoint.IntentRoot != root {
 		return empty, ErrCheckpoint
 	}
-	scan, err := scanCheckpoint(ctx, restored, root, restoredClusterID)
+	scan, err := scanCheckpointEntries(ctx, restored, root, restoredClusterID, visit)
 	if err != nil {
 		return empty, err
 	}

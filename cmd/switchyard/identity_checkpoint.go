@@ -15,6 +15,7 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
+	"switchyard/internal/auth/grantadmin"
 	"switchyard/internal/domain"
 )
 
@@ -73,25 +74,36 @@ func runIdentityCheckpoint(command string, args []string, out io.Writer) error {
 }
 
 func readRecoveryIdentity(ctx context.Context, config identityCheckpointConfig) (domain.IdentitySnapshot, error) {
+	identity, _, err := readRecoveryIdentityState(ctx, config, false)
+	return identity, err
+}
+
+func readRecoveryIdentityState(ctx context.Context, config identityCheckpointConfig, withGrants bool) (domain.IdentitySnapshot, []grantadmin.RecoveredTenant, error) {
 	empty := domain.IdentitySnapshot{}
 	product, err := openIdentityReadPool(ctx, config.ProductDSN)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	defer product.Close()
 	kratos, err := openIdentityReadPool(ctx, config.KratosDSN)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	defer kratos.Close()
-	identity, err := postgres.ReadIdentitySnapshot(ctx, product, kratos, config.PrincipalBinding, config.KratosSchema)
+	var identity domain.IdentitySnapshot
+	var grants []grantadmin.RecoveredTenant
+	if withGrants {
+		identity, grants, err = postgres.ReadIdentitySnapshotAndGrants(ctx, product, kratos, config.PrincipalBinding, config.KratosSchema)
+	} else {
+		identity, err = postgres.ReadIdentitySnapshot(ctx, product, kratos, config.PrincipalBinding, config.KratosSchema)
+	}
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	if identity.Product.ClusterID != config.ProductClusterID || identity.Kratos.ClusterID != config.KratosClusterID {
-		return empty, etcd.ErrIdentityCheckpointMismatch
+		return empty, nil, etcd.ErrIdentityCheckpointMismatch
 	}
-	return identity, nil
+	return identity, grants, nil
 }
 
 func openIdentityReadPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {

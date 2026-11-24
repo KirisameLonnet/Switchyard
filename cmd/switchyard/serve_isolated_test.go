@@ -135,7 +135,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-identity-restore" || mode == "serve-recovery-reserve" {
+	if mode == "serve-identity-restore" || successorServeMode(mode) {
 		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
 		if err != nil {
 			t.Fatal(err)
@@ -187,6 +187,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("reusing a grant operation identifier accepted a different snapshot")
 	}
 	runServeTestAuthorize(t, ctx, dir, operator, initial["tenant-a"], 1)
+	if successorServeMode(mode) {
+		next := initial["tenant-a"]
+		next.OperationID, next.ExpectedRevision = "grant-2", 1
+		runServeTestAuthorize(t, ctx, dir, operator, next, 2)
+	}
 	t.Log("the authorization command published real PostgreSQL grants and enforced operation identity")
 	pem, err := os.ReadFile("/tmp/cert.pem")
 	if err != nil {
@@ -249,7 +254,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if nativeServeMode(mode) {
 		var oldSource *os.Process
-		if mode == "serve-recovery-reserve" {
+		if successorServeMode(mode) {
 			oldSource = intentProcess
 		}
 		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client, recoverySigningSeed, oldSource)

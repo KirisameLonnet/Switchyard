@@ -115,8 +115,8 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && (args[0] == "prepare-node-recovery" || args[0] == "record-node-recovery" || args[0] == "confirm-node-recovery") {
 		return runNodeRecovery(args[0], args[1:], out)
 	}
-	if len(args) != 0 && args[0] == "reserve-recovered-authority" {
-		return runRecoveryReservation(args[1:], out)
+	if len(args) != 0 && (args[0] == "reserve-recovered-authority" || args[0] == "prepare-recovered-grants") {
+		return runRecoveryReservation(args[0], args[1:], out)
 	}
 	if len(args) != 0 && args[0] == "authorize" {
 		return runAuthorize(args[1:], out)

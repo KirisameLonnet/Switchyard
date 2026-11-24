@@ -144,7 +144,7 @@ func (m *WriterMaintenance) RecordNodeRecovery(ctx context.Context, root, id str
 	challengeKey := nodeChallengeKey(base, scope)
 	conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(challengeKey), "=", manifest.ModRevision),
 		clientv3.Compare(clientv3.LeaseValue(challengeKey), "=", 0))
-	return m.putRecoveryEvidence(ctx, conditions, nodeReceiptKey(base, scope), string(data))
+	return m.putRecoveryEvidence(ctx, conditions, nodeReceiptKey(base, scope), string(data), 16<<10)
 }
 
 // ConfirmNodeRecovery verifies all exact assigned scopes in the active
@@ -205,13 +205,13 @@ func (m *WriterMaintenance) confirmNodeRecovery(ctx context.Context, root, id st
 	if err != nil {
 		return empty, nil, ErrNodeRecovery
 	}
-	if err := m.putRecoveryEvidence(ctx, conditions, base+"/verified", string(raw)); err != nil {
+	if err := m.putRecoveryEvidence(ctx, conditions, base+"/verified", string(raw), 16<<10); err != nil {
 		return empty, nil, err
 	}
 	return result, conditions, nil
 }
 
-func (m *WriterMaintenance) putRecoveryEvidence(ctx context.Context, conditions []clientv3.Cmp, key, value string) error {
+func (m *WriterMaintenance) putRecoveryEvidence(ctx context.Context, conditions []clientv3.Cmp, key, value string, limit int) error {
 	reply, err := m.authority.client.Txn(ctx).If(append(conditions, clientv3.Compare(clientv3.Version(key), "=", 0))...).
 		Then(clientv3.OpPut(key, value)).Commit()
 	if err != nil || reply == nil || reply.Header == nil || reply.Header.ClusterId != m.authority.clusterID {
@@ -221,7 +221,7 @@ func (m *WriterMaintenance) putRecoveryEvidence(ctx context.Context, conditions 
 		return nil
 	}
 	entries, err := m.readRecoveryEntries(ctx, conditions, clientv3.OpGet(key))
-	if err != nil || !durableAuthRecord(entries[0], 16<<10) || !immutableKV(entries[0]) || string(entries[0].Value) != value {
+	if err != nil || !durableAuthRecord(entries[0], limit) || !immutableKV(entries[0]) || string(entries[0].Value) != value {
 		return ErrNodeRecovery
 	}
 	return nil

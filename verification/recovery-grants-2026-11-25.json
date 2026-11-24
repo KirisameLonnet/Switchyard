@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-763",
+  "workspace": "finicky-vampirebat, base 844ab12, implementation and fixtures in the commit containing this record",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "3.6.17, independently pinned authority and TLS snapshot restores",
+    "postgres": "17.7, two physical clusters",
+    "oryKratos": "26.2.0",
+    "nftables": "1.1.7",
+    "isolation": "Disposable network-none Docker environment with a dedicated NET_ADMIN holder, no published ports or host mounts"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-reserve",
+      "exit": 0,
+      "transcript_sha256": "ba8d47ac6c3694ae4b85a3078f55995aad86b458221cb9a9b6fbff520cbed512",
+      "output_excerpt": [
+        "the restored PostgreSQL ledger and actual etcd grant snapshots bound all three successor tenants; the native pending operation was denied",
+        "--- PASS: TestIsolatedServeBrowser (12.37s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-recovery-grants-mismatch",
+      "exit": 0,
+      "transcript_sha256": "e3c65096de8614acf4d411291923f993e0422d4ddf61ed2d9ac11d021b12bb1e",
+      "output_excerpt": [
+        "real restored checkpoints and reservation passed but an independently sealed mismatched grant snapshot was refused without publishing a manifest",
+        "--- PASS: TestIsolatedServeBrowser (11.49s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go vet -tags switchyard_isolated_test ./cmd/switchyard ./internal/adapters/etcd ./internal/adapters/postgres",
+      "exit": 0
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "c55733c453c13f9e4a4859adb165023b8dbcec32e371faaea3dab52c3fff8e67",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "真实 authorize 创建三个租户并推进其中一个租户的授权操作，通过正式 serve 和 Linux 节点入口安装并签名。强制停止旧意图集群，从真实备份恢复独立的意图集群和已配对的身份数据库。",
+    "申请前置保留缺失时拒绝，成功后返回独立权威内版本 1 的确切清单。所有租户的快照、操作和递增代次正确，真实恢复 PostgreSQL 中的未完成操作阻断重试，恢复原内容后重复输出一致。",
+    "单独运行中，在封存前写入形式有效但与真实 PostgreSQL 和 etcd 活动栅栏冲突的 OPA 快照。检查点和后继保留通过，授权准备因重算的不一致摘要拒绝，独立清单缺失且正式 serve 拒绝后继。",
+    "检查成功路径的目标意图 MVCC revision 和 writer 镜像保持封存。"
+  ],
+  "limitations": [
+    "本次验证覆盖三个租户和一个首次阻断节点。实现最多处理 256 个租户或 256 KiB 清单，以先命中为准，超限拒绝。授权代次实际应用、旧会话隔离和后继正式签发另行验证。"
+  ]
+}

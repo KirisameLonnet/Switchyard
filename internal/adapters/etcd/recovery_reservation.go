@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 
+	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/domain"
@@ -43,7 +44,24 @@ type RecoveryTarget struct {
 // signed round before reserving one successor and its globally unique epoch
 // in the independent authority. All existing publication fences stay sealed.
 func (m *WriterMaintenance) ReserveSuccessor(ctx context.Context, restored *clientv3.Client, identity domain.IdentitySnapshot, recoveryID string, target RecoveryTarget) (RecoveryReservation, error) {
-	empty := RecoveryReservation{}
+	verified, err := m.verifySuccessor(ctx, restored, identity, recoveryID, target, nil)
+	if err != nil {
+		return RecoveryReservation{}, err
+	}
+	if err := m.putSuccessorReservation(ctx, verified); err != nil {
+		return RecoveryReservation{}, err
+	}
+	return verified.reservation, nil
+}
+
+type verifiedSuccessor struct {
+	reservation RecoveryReservation
+	raw         string
+	conditions  []clientv3.Cmp
+}
+
+func (m *WriterMaintenance) verifySuccessor(ctx context.Context, restored *clientv3.Client, identity domain.IdentitySnapshot, recoveryID string, target RecoveryTarget, visit func(*mvccpb.KeyValue) error) (verifiedSuccessor, error) {
+	empty := verifiedSuccessor{}
 	if !m.checkpointReady(ctx, target.IntentRoot) || restored == nil || !sandboxNodeID(recoveryID) ||
 		!sandboxNodeID(target.Epoch) || target.Epoch == m.head.Epoch ||
 		m.head.Generation == math.MaxUint64 || target.IntentClusterID == m.head.IntentClusterID {
@@ -67,7 +85,7 @@ func (m *WriterMaintenance) ReserveSuccessor(ctx context.Context, restored *clie
 			return empty, ErrRecoveryReservation
 		}
 	}
-	checkpoint, err := m.CompareRestoredCheckpoint(ctx, restored, next.IntentRoot, next.IntentClusterID)
+	checkpoint, err := m.compareRestoredCheckpoint(ctx, restored, next.IntentRoot, next.IntentClusterID, visit)
 	if err != nil {
 		return empty, err
 	}
@@ -106,31 +124,38 @@ func (m *WriterMaintenance) ReserveSuccessor(ctx context.Context, restored *clie
 		clientv3.Compare(clientv3.Value(verified), "=", string(nodes)),
 		clientv3.Compare(clientv3.LeaseValue(verified), "=", 0),
 		clientv3.Compare(clientv3.Version(issued), "=", 0))
-	if err := m.putSuccessorReservation(ctx, conditions, reservation, string(raw)); err != nil {
-		return empty, err
-	}
-	return reservation, nil
+	return verifiedSuccessor{reservation: reservation, raw: string(raw), conditions: conditions}, nil
 }
 
-func (m *WriterMaintenance) putSuccessorReservation(ctx context.Context, conditions []clientv3.Cmp, reservation RecoveryReservation, raw string) error {
-	head := m.authority.key
-	key := head + "/successors/" + component(reservation.PreviousEpoch)
-	epoch := head + "/reserved-epochs/" + component(reservation.NextHead.Epoch)
-	value := digestBytes([]byte(raw))
-	create := append(slices.Clone(conditions),
+func (m *WriterMaintenance) successorKeys(verified verifiedSuccessor) (string, string) {
+	return m.authority.key + "/successors/" + component(verified.reservation.PreviousEpoch),
+		m.authority.key + "/reserved-epochs/" + component(verified.reservation.NextHead.Epoch)
+}
+
+func (m *WriterMaintenance) putSuccessorReservation(ctx context.Context, verified verifiedSuccessor) error {
+	key, epoch := m.successorKeys(verified)
+	value := digestBytes([]byte(verified.raw))
+	create := append(slices.Clone(verified.conditions),
 		clientv3.Compare(clientv3.Version(key), "=", 0), clientv3.Compare(clientv3.Version(epoch), "=", 0))
-	reply, err := m.authority.client.Txn(ctx).If(create...).Then(clientv3.OpPut(key, raw), clientv3.OpPut(epoch, value)).Commit()
+	reply, err := m.authority.client.Txn(ctx).If(create...).Then(clientv3.OpPut(key, verified.raw), clientv3.OpPut(epoch, value)).Commit()
 	if err != nil || reply == nil || reply.Header == nil || reply.Header.ClusterId != m.authority.clusterID {
 		return ErrRecoveryReservation
 	}
 	if reply.Succeeded {
 		return nil
 	}
-	records, err := m.readRecoveryEntries(ctx, conditions, clientv3.OpGet(key), clientv3.OpGet(epoch))
+	_, err = m.requireSuccessorReservation(ctx, verified)
+	return err
+}
+
+func (m *WriterMaintenance) requireSuccessorReservation(ctx context.Context, verified verifiedSuccessor) ([]clientv3.Cmp, error) {
+	key, epoch := m.successorKeys(verified)
+	records, err := m.readRecoveryEntries(ctx, verified.conditions, clientv3.OpGet(key), clientv3.OpGet(epoch))
 	if err != nil || !durableAuthRecord(records[0], 64<<10) || !immutableKV(records[0]) ||
 		!durableAuthRecord(records[1], 64) || !immutableKV(records[1]) || records[0].CreateRevision != records[1].CreateRevision ||
-		string(records[0].Value) != raw || string(records[1].Value) != value {
-		return ErrRecoveryReservation
+		records[0].CreateRevision <= verified.reservation.PreviousClosedRevision ||
+		string(records[0].Value) != verified.raw || string(records[1].Value) != digestBytes([]byte(verified.raw)) {
+		return nil, ErrRecoveryReservation
 	}
-	return nil
+	return append(slices.Clone(verified.conditions), recordCondition(key, records[0]), recordCondition(epoch, records[1])), nil
 }
