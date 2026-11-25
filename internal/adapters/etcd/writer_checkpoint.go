@@ -56,8 +56,11 @@ func (m *WriterMaintenance) CaptureCheckpoint(ctx context.Context, intent *clien
 		return empty, ErrCheckpoint
 	}
 	f := m.authority
-	scan, err := scanCheckpoint(ctx, intent, root, m.head.IntentClusterID)
-	if err != nil || scan.mirror != "maintenance:"+m.digest {
+	scan, err := m.scanReleaseCheckpoint(ctx, intent, root, m.head.IntentClusterID, nil, nil)
+	if err != nil {
+		return empty, err
+	}
+	if scan.mirror != "maintenance:"+m.digest {
 		return empty, ErrCheckpoint
 	}
 	previous, previousKV, err := m.loadCheckpoint(ctx)
@@ -112,7 +115,7 @@ func (m *WriterMaintenance) compareRestoredCheckpoint(ctx context.Context, resto
 	if err != nil || !exists || checkpoint.IntentRoot != root {
 		return empty, ErrCheckpoint
 	}
-	scan, err := scanCheckpointEntries(ctx, restored, root, restoredClusterID, visit)
+	scan, err := m.scanReleaseCheckpoint(ctx, restored, root, restoredClusterID, visit, nil)
 	if err != nil {
 		return empty, err
 	}
@@ -173,10 +176,6 @@ func (m *WriterMaintenance) loadCheckpoint(ctx context.Context) (WriterCheckpoin
 
 func writerCheckpointKey(headKey, epoch string) string {
 	return headKey + "/checkpoints/" + component(epoch)
-}
-
-func scanCheckpoint(ctx context.Context, client *clientv3.Client, root string, expectedCluster uint64) (checkpointScan, error) {
-	return scanCheckpointEntries(ctx, client, root, expectedCluster, nil)
 }
 
 func scanCheckpointEntries(ctx context.Context, client *clientv3.Client, root string, expectedCluster uint64, visit func(*mvccpb.KeyValue) error) (checkpointScan, error) {

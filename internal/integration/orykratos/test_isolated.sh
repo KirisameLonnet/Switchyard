@@ -4,13 +4,13 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release|serve-large-node|serve-large-node-crash|serve-opnsense-release|serve-routed-nat) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-routed-nat) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
 large_node=0
-case "$mode" in serve-large-node|serve-large-node-crash) large_node=1 ;; esac
+case "$mode" in serve-large-node|serve-large-node-crash|serve-large-recovery-activate) large_node=1 ;; esac
 case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-routed-nat) routed_native=1 ;; esac
 routed_schedule=0
 case "$mode" in serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade) routed_schedule=1 ;; esac
@@ -20,7 +20,7 @@ if [ "${SWITCHYARD_ROUTED_WORK_BROWSER:-0}" = 1 ]; then
 fi
 recovery_mode=0
 case "$mode" in
-  serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
+  serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password|serve-large-recovery-activate) recovery_mode=1 ;;
 esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'

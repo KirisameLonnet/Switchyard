@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
 	"switchyard/internal/auth/grantadmin"
@@ -25,7 +26,7 @@ import (
 )
 
 func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, original *clientv3.Client,
-	fixture nativeRecoveryFixture, oldSnapshot string, mismatch bool, browser *http.Client) {
+	fixture nativeRecoveryFixture, oldSnapshot string, mismatch bool, browser *http.Client, storage *serveTestReleaseStorage, latest *v1.GetCommitWorkResponse) {
 	t.Helper()
 	const exactIdentity = "postgres://localtest@127.0.0.1:15432/identity_exact?sslmode=disable"
 	sourceID := func(dsn string) string {
@@ -91,14 +92,38 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 		return recoveryReservationConfig{identityCheckpointConfig: pair, RestoredIntent: cfg,
 			RestoredIntentClusterID: res.Header.ClusterId, RestoredServerKeys: []string{spki},
 			RestoredKratosKeys: []string{nativeDigest}, RecoveryID: "native-recovery-2",
-			NextEpoch: "successor-epoch"}, client
+			NextEpoch: "successor-epoch", ReleaseObjects: config.ReleaseObjects}, client
 	}
 	stale, _ := target("reserve-older", oldSnapshot)
 	current, restored := target("reserve-matching", snapshot)
 	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
-	activating := mode == "serve-recovery-activate" || mode == "serve-recovery-quorum" || fixture.password != nil
+	activating := mode == "serve-recovery-activate" || mode == "serve-recovery-quorum" || mode == "serve-large-recovery-activate" || fixture.password != nil
 	if activating {
 		serveTestUseRecoveredRuntime(t, ctx, dir, &current, restored)
+	}
+	if storage != nil {
+		auditFile := filepath.Join(dir, "audit-external-intent-restore.json")
+		audit := authorityCheckpointConfig{maintenanceConfig: maintenanceConfig{Intent: *current.RestoredIntentOperator, Recovery: current.Recovery},
+			RestoredClusterID: current.RestoredIntentClusterID, ReleaseObjects: storage.config}
+		writeServeTestJSON(t, auditFile, audit)
+		raw, err := exec.CommandContext(ctx, "/tmp/switchyard", "audit-restore", "--config", auditFile).Output()
+		var checkpoint etcd.WriterCheckpoint
+		if err != nil || json.Unmarshal(raw, &checkpoint) != nil || len(checkpoint.StateDigest) != 64 {
+			t.Fatalf("actual restored external snapshot could not be audited: %v", err)
+		}
+		missing, missingClient := target("reserve-missing-release", snapshot)
+		encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+		key := current.IntentRoot + "/tenants/" + encode(latest.TenantId) + "/work/" + encode(latest.WorkId) + "-release"
+		if deleted, err := missingClient.Delete(ctx, key); err != nil || deleted.Deleted != 1 {
+			t.Fatal("could not remove one manifest from the independent disposable negative restore")
+		}
+		audit.Intent, audit.RestoredClusterID = missing.RestoredIntent, missing.RestoredIntentClusterID
+		writeServeTestJSON(t, auditFile, audit)
+		if out, err := exec.CommandContext(ctx, "/tmp/switchyard", "audit-restore", "--config", auditFile).CombinedOutput(); err == nil ||
+			!bytes.Contains(out, []byte(etcd.ErrCheckpointRelease.Error())) {
+			t.Fatalf("restore audit accepted a Work without its linked manifest: %v (%s)", err, out)
+		}
+		t.Log("the official restored audit accepted exact S3 history and refused a separate restored Work with its manifest removed")
 	}
 	if fixture.password != nil {
 		serveTestRejectEarlyPasswordBackup(t, ctx, dir, current, fixture.password)
@@ -135,6 +160,11 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 		}
 	}
 	refuse(stale, etcd.ErrCheckpointMismatch.Error())
+	if storage != nil {
+		noReader := current
+		noReader.ReleaseObjects = nil
+		refuse(noReader, etcd.ErrCheckpointRelease.Error())
+	}
 	previousRound := current
 	previousRound.RecoveryID = "native-recovery-1"
 	refuse(previousRound, etcd.ErrNodeRecovery.Error())
@@ -256,7 +286,7 @@ func serveTestReserveRecoveredAuthority(t *testing.T, ctx context.Context, dir s
 			{name: "independent recovery", client: authority, endpoints: config.Recovery.ETCD.Endpoints, processes: fixture.authority},
 			{name: "restored intent", client: restored, endpoints: current.RestoredIntent.Endpoints, processes: restoredMembers},
 		}
-		serveTestActivateRecovery(t, ctx, dir, current, config, authority, restored, browser, nativeTLS, fixture.oldController, topology, fixture.password)
+		serveTestActivateRecovery(t, ctx, dir, current, config, authority, restored, browser, nativeTLS, fixture.oldController, topology, fixture.password, storage, latest)
 		return
 	}
 	serveTestIdentitySessionEpochs(t, ctx, dir, current, database, browser, nativeTLS)

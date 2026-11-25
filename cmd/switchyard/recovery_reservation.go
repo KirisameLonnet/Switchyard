@@ -22,14 +22,15 @@ import (
 
 type recoveryReservationConfig struct {
 	identityCheckpointConfig
-	RestoredIntent          serveETCD      `json:"restoredIntent"`
-	RestoredIntentOperator  *serveETCD     `json:"restoredIntentOperator,omitempty"`
-	RestoredIntentClusterID uint64         `json:"restoredIntentClusterId"`
-	RestoredServerKeys      []string       `json:"restoredIntentServerKeySha256"`
-	RestoredKratosKeys      []string       `json:"restoredKratosServerKeySha256,omitempty"`
-	RestoredKratos          recoveryKratos `json:"restoredKratos,omitempty"`
-	RecoveryID              string         `json:"recoveryId"`
-	NextEpoch               string         `json:"nextEpoch"`
+	RestoredIntent          serveETCD             `json:"restoredIntent"`
+	RestoredIntentOperator  *serveETCD            `json:"restoredIntentOperator,omitempty"`
+	RestoredIntentClusterID uint64                `json:"restoredIntentClusterId"`
+	RestoredServerKeys      []string              `json:"restoredIntentServerKeySha256"`
+	RestoredKratosKeys      []string              `json:"restoredKratosServerKeySha256,omitempty"`
+	RestoredKratos          recoveryKratos        `json:"restoredKratos,omitempty"`
+	RecoveryID              string                `json:"recoveryId"`
+	NextEpoch               string                `json:"nextEpoch"`
+	ReleaseObjects          *releaseObjectsConfig `json:"releaseObjects,omitempty"`
 }
 
 type recoveryKratos struct {
@@ -78,6 +79,14 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 		return err
 	}
 	defer closeAuthority()
+	objects, err := openReleaseObjects(config.ReleaseObjects)
+	if err != nil {
+		return err
+	}
+	if objects != nil {
+		defer objects.CloseIdleConnections()
+		maintenance = maintenance.WithReleaseObjects(objects)
+	}
 	if _, err := maintenance.RequireIntentCheckpoint(ctx, config.IntentRoot); err != nil {
 		return err
 	}

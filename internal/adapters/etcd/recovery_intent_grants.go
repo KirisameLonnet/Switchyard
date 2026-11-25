@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -95,6 +96,9 @@ func (p *PendingGrantRecovery) grantStageResult(scan checkpointScan) (RecoveryGr
 func (p *PendingGrantRecovery) requireGrantStage(ctx context.Context, restored *clientv3.Client, preparedMirror string) (RecoveryGrantStageResult, []clientv3.Cmp, error) {
 	empty := RecoveryGrantStageResult{}
 	scan, pending, err := p.readRestoredGrantFences(ctx, restored, preparedMirror)
+	if errors.Is(err, ErrCheckpointRelease) {
+		return empty, nil, err
+	}
 	if err != nil || len(pending) != 0 {
 		return empty, nil, grantadmin.ErrRecoveryGrants
 	}
@@ -141,7 +145,7 @@ func (p *PendingGrantRecovery) readRestoredGrantFences(ctx context.Context, rest
 		keys[prefix+"epoch"], keys[prefix+"fence"] = &tenant.epoch, &tenant.fence
 	}
 	previousMirror := "maintenance:" + p.Reservation.PreviousHeadDigest
-	scan, err := scanCheckpointProjected(ctx, restored, root, p.Reservation.NextHead.IntentClusterID, nil,
+	scan, err := p.maintenance.scanReleaseCheckpoint(ctx, restored, root, p.Reservation.NextHead.IntentClusterID, nil,
 		func(kv *mvccpb.KeyValue) ([]byte, []byte, error) {
 			if preparedMirror != "" && string(kv.Key) == writerHeadKey(root) && string(kv.Value) == preparedMirror {
 				original := []byte(previousMirror)

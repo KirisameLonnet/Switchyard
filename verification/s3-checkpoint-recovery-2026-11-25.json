@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-933", "icsm-920"],
+  "requirements": ["icsm-84", "icsm-109", "icsm-122"],
+  "workspace": "finicky-vampirebat，基线 63d4103 加封存扫描、恢复运维入口和真实跨存储联测。原生续发和内联回归在同一功能变更的生成版本运行。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto、Go go1.27.4-X:nodwarf5、Docker 29.9.3 rootless、RootlessKit 3.3.0",
+    "dependencies": "etcd 3.6.17、SeaweedFS 4.55 社区版、PostgreSQL 17.7、Kratos 26.2.0、nftables 1.1.7",
+    "isolation": "一次性无外网容器、真实 TLS 和新恢复密钥、独立意图库、恢复权威、身份存储及 S3。运维删改仅作用于本次 SeaweedFS 故障夹具。实际 Linux 节点通过隔离命名空间验证接管。"
+  },
+  "commandEnvironment": "TMPDIR、GOTMPDIR、SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_ETCD_TEST_ARCHIVE 和 SWITCHYARD_S3_TEST_BINARY 指向项目私有缓存。DOCKER_HOST 指向 rootless daemon。",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-node-crash",
+      "exit": 0,
+      "transcriptSha256": "77fd34e2eeec9160fc186b97508a72e50ec14e5b509bee99ce870972699963a9",
+      "outputExcerpt": [
+        "official sealing refused absent credentials, a deleted object and same-length corruption, then accepted the exact restored bytes and replayed one independent checkpoint",
+        "--- PASS: TestIsolatedServeBrowser (28.03s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-recovery-activate",
+      "exit": 0,
+      "transcriptSha256": "04cb7529d9e5fdac589e60f6449f50689630149b05700d23d3ac2ee041a366ca",
+      "outputExcerpt": [
+        "the official restored audit accepted exact S3 history and refused a separate restored Work with its manifest removed",
+        "the original cluster was stopped; real restored intent, PostgreSQL pair and native node proof produced one successor reservation while both write gates stayed closed",
+        "official node-stage-takeover fenced the native node, rejected drift and recovered a lost receipt without changing the kernel",
+        "a true S3 process stall prevented independent successor activation even after the new mirror was staged",
+        "recovered serve returned all 738683 exact historical external bytes under the successor grants",
+        "two official recovered serve replicas accepted a new password login, rejected the old cookie and foreign tenant, read revision 3 and atomically published revision 4",
+        "--- PASS: TestIsolatedServeBrowser (32.46s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-recovery-activate",
+      "exit": 0,
+      "transcriptSha256": "eeeef6724634c84520c6f8cad427047f6c45c11b41e81ca4b012380c49a9b4f0",
+      "outputExcerpt": ["official node-stage-takeover fenced the native node, rejected drift and recovered a lost receipt without changing the kernel", "--- PASS: TestIsolatedServeBrowser (19.22s)"]
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=VERIFIED_ETCD_3_6_17 make check",
+      "exit": 0,
+      "transcriptSha256": "01daff2b3a09d5ce435788c3a89986a0b256f6fb8568c7f5ae2b596999a33d0c",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "正式封存检查了每个带编译计划的 Work 与发布清单的同事务关联。试验删除 S3 对象及写入同长度错误字节，正式命令拒绝写入独立检查点。恢复精确字节后创建一次性检查点，重放一致。",
+    "真实终止原意图 etcd，使用新集群和新 TLS 身份恢复快照。带原对象时通过审核，单独恢复副本删除清单拒绝。无存储读取配置时拒绝后继候选。已准备新镜像后暂停真实 S3 进程，命令拒绝签发且保持维护。恢复 S3 后同一候选完成签发。",
+    "实际 Linux 节点在停供期间持同作用域制品安装，并在旧集群停止后通过静态只读许可接管。新副本拒绝旧会话和其他租户，读回精确的外部历史字节并续发。"
+  ],
+  "limitations": [
+    "使用一个实际产品节点、另外 19 个编译作用域及 1000 角色。S3 故障覆盖本次真实进程和数据修改，独立权威为隔离集群。跨平台执行、GNS3 网络拓扑与 20 个真实节点的吞吐未计入本次。"
+  ]
+}

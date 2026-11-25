@@ -8,9 +8,13 @@ import (
 	"switchyard/internal/adapters/s3release"
 )
 
-type releaseObjectStore interface {
-	Stage(context.Context, s3release.Reference, []byte) error
+type releaseObjectReader interface {
 	Read(context.Context, s3release.Reference) ([]byte, error)
+}
+
+type releaseObjectStore interface {
+	releaseObjectReader
+	Stage(context.Context, s3release.Reference, []byte) error
 }
 
 // WithReleaseObjects returns an assembly-time copy with external storage.
@@ -31,13 +35,17 @@ func (r releaseRecord) objectReference() s3release.Reference {
 func (r releaseRecord) hasObject() bool { return r.ObjectDigest != "" || r.ObjectSize != 0 }
 
 func (s *Store) releaseBytes(ctx context.Context, record releaseRecord) ([]byte, bool) {
+	return readReleaseBytes(ctx, s.releaseObjects, record)
+}
+
+func readReleaseBytes(ctx context.Context, reader releaseObjectReader, record releaseRecord) ([]byte, bool) {
 	if !record.hasObject() {
 		return record.Artifact, true
 	}
-	if s.releaseObjects == nil {
+	if reader == nil {
 		return nil, false
 	}
-	data, err := s.releaseObjects.Read(ctx, record.objectReference())
+	data, err := reader.Read(ctx, record.objectReference())
 	return data, err == nil && len(data) == record.ObjectSize && digestBytes(data) == record.ObjectDigest
 }
 

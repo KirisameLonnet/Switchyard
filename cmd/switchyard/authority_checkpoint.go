@@ -13,7 +13,8 @@ import (
 
 type authorityCheckpointConfig struct {
 	maintenanceConfig
-	RestoredClusterID uint64 `json:"restoredClusterId,omitempty"`
+	RestoredClusterID uint64                `json:"restoredClusterId,omitempty"`
+	ReleaseObjects    *releaseObjectsConfig `json:"releaseObjects,omitempty"`
 }
 
 func runAuthorityCheckpoint(command string, args []string, out io.Writer) error {
@@ -46,6 +47,14 @@ func runAuthorityCheckpoint(command string, args []string, out io.Writer) error 
 		config.Recovery.AuthorityID, config.Recovery.Epoch)
 	if err != nil {
 		return err
+	}
+	objects, err := openReleaseObjects(config.ReleaseObjects)
+	if err != nil {
+		return err
+	}
+	if objects != nil {
+		defer objects.CloseIdleConnections()
+		maintenance = maintenance.WithReleaseObjects(objects)
 	}
 	intentTLS, err := etcdClientTLS(config.Intent)
 	if err != nil {

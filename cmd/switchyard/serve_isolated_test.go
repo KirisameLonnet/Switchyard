@@ -231,6 +231,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
 				}
 			}
+			if mode == "serve-large-recovery-activate" && tenant == "tenant-a" {
+				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkArtifactReadOperation})
+			}
 		}
 		initial[tenant] = change
 		runServeTestAuthorize(t, ctx, dir, operator, change, 1)
@@ -260,7 +263,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		Postgres: servePG{DSN: isolatedBootstrapDSN, Key: base64.StdEncoding.EncodeToString(rateKey[:])},
 	}
 	var largeStorage *serveTestReleaseStorage
-	if mode == "serve-large-release" || mode == "serve-large-node" || mode == "serve-large-node-crash" {
+	if mode == "serve-large-release" || mode == "serve-large-node" || mode == "serve-large-node-crash" || mode == "serve-large-recovery-activate" {
 		largeStorage = startServeTestReleaseStorage(t, ctx, pem)
 		config.ReleaseObjects = largeStorage.config
 	}

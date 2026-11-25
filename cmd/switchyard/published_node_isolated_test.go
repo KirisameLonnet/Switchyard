@@ -46,7 +46,7 @@ func nativeServeMode(mode string) bool {
 
 func successorServeMode(mode string) bool {
 	return mode == "serve-recovery-reserve" || mode == "serve-recovery-grants-mismatch" ||
-		mode == "serve-recovery-activate" || mode == "serve-recovery-quorum" || mode == "serve-recovery-password"
+		mode == "serve-recovery-activate" || mode == "serve-recovery-quorum" || mode == "serve-recovery-password" || mode == "serve-large-recovery-activate"
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
@@ -343,9 +343,13 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 			t.Fatal(err)
 		}
 	}
-	seal("checkpoint-authority")
+	if storage == nil {
+		seal("checkpoint-authority")
+	} else {
+		serveTestExternalCheckpoint(t, ctx, dir, oper, config, authority, intent, storage, latest)
+	}
 	serveTestSignedNodeRecovery(t, ctx, dir, config, authority, recoveryPrefix+"/current", permit, len(recovery.oldIntent) != 0)
 	if len(recovery.oldIntent) != 0 {
-		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, recovery, oldSnapshot, mismatch, browser)
+		serveTestReserveRecoveredAuthority(t, ctx, dir, config, authority, intent, recovery, oldSnapshot, mismatch, browser, storage, latest)
 	}
 }

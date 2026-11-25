@@ -12334,7 +12334,7 @@ tasks:
       epoch: 2
   - id: icsm-920
     title: 以不可变 S3 制品完成大计划正式发布与节点领用
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 保留原小制品同事务路径。较大发布先校验 S3 不可变对象，在同一 etcd 事务持久清单、意图、Work、审计和幂等结果；各路读取复核作用域摘要、恢复与节点授权。使用 20 节点、1000 双栈角色的真实编译制品验证发布和历史。
@@ -12347,7 +12347,7 @@ tasks:
       - icsm-919
       - icsm-933
       - icsm-934
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -12355,8 +12355,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T08:26:54.315Z
-      until: 2026-11-25T20:26:54.315Z
-      epoch: 1
+      until: 2026-11-25T23:00:04.291Z
+      epoch: 2
   - id: icsm-922
     title: Research mature COTS for icsm-921
     status: ready
@@ -12522,7 +12522,7 @@ tasks:
       epoch: 1
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-920
@@ -12533,6 +12533,16 @@ tasks:
       - icsm-122
     dependsOn:
       - icsm-919
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T10:43:19.675Z
+      until: 2026-11-25T22:59:15.856Z
+      epoch: 2
   - id: icsm-934
     title: 恢复 S3 进程崩溃后的正式大制品续发
     status: done
@@ -12904,3 +12914,54 @@ tasks:
       - icsm-91
     dependsOn:
       - icsm-860
+  - id: icsm-961
+    title: Elicit six-part quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    priority: high
+    question: Elicit six-part quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-84:scenario~6
+  - id: icsm-962
+    title: Quantify response measure in quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    question: Quantify response measure in quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-84:measure
+    resultSubject: icsm-84
+    originKey: qaw:icsm-84:measure~6
+    dependsOn:
+      - icsm-961
+  - id: icsm-963
+    title: Rank quality scenario for icsm-84 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-84
+    priority: low
+    question: Rank quality scenario for icsm-84 in a stakeholder workshop
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-84:priority~6
+    dependsOn:
+      - icsm-962

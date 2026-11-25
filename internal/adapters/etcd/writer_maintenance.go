@@ -11,10 +11,11 @@ import (
 // WriterMaintenance authorizes the closure of one issued writer epoch. It
 // holds no credentials for opening a later epoch.
 type WriterMaintenance struct {
-	authority *WriterFence
-	head      WriterHead
-	digest    string
-	revision  int64
+	authority      *WriterFence
+	head           WriterHead
+	digest         string
+	revision       int64
+	releaseObjects releaseObjectReader
 }
 
 // LoadWriterMaintenance uses the operator's independent-authority client.

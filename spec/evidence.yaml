@@ -1640,3 +1640,23 @@ evidence:
       - icsm-98
     limitations:
       - 验证原生批次原语与厂商激活；正式节点管理探针、安装日志、崩溃和回执闭环仍待 icsm-932。
+  - id: icsm-960
+    title: 正式恢复核对真实 S3 外置历史并接管 Linux 节点
+    kind: test
+    result: supports
+    context: verification/s3-checkpoint-recovery-2026-11-25.json
+    coverage: partial
+    configuration: SeaweedFS 4.55、两个独立 etcd 3.6.17 意图库、独立恢复权威、PostgreSQL 17.7、Kratos 26.2.0 与一个实际 Linux 节点
+    scenario: 删除对象、等长损坏、缺失发布清单、暂停真实 S3、终止旧 etcd、审批新集群、签发节点并续发
+    version: finicky-vampirebat 基线 63d4103 加真实跨存储封存和接管
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_isolated.sh serve-large-recovery-activate
+    covers:
+      - icsm-84
+      - icsm-109
+      - icsm-122
+    limitations:
+      - 覆盖签名外置历史和一个原生阻断节点；跨平台、完整拓扑和吞吐另有任务。

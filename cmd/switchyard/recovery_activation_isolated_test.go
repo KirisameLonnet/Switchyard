@@ -19,7 +19,9 @@ import (
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 )
 
@@ -58,7 +60,7 @@ func serveTestEtcdUser(t *testing.T, ctx context.Context, client *clientv3.Clien
 
 func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, recovery recoveryReservationConfig, old serveConfig,
 	authority, restored *clientv3.Client, browser *http.Client, providerTLS testProviderTLS, oldController *os.Process, topology []isolatedQuorum,
-	password *retiredPasswordTest) {
+	password *retiredPasswordTest, storage *serveTestReleaseStorage, latest *v1.GetCommitWorkResponse) {
 	t.Helper()
 	native, socket, ca := startServeTestKratosVariant(t, ctx, dir, recovery.KratosDSN, providerTLS, nil)
 	key := make([]byte, 32)
@@ -145,6 +147,20 @@ func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, re
 		defer oldController.Signal(syscall.SIGCONT)
 		serveTestActivationMinorities(t, ctx, topology, config, recovery)
 	}
+	if storage != nil {
+		storage.pause(t)
+		refuse(activate, etcd.ErrCheckpointRelease)
+		storage.resume(t)
+		rows, err := authority.Get(ctx, keyPrefix+"/activated")
+		if err != nil || len(rows.Kvs) != 0 {
+			t.Fatal("activation was issued while the external bytes could not be verified")
+		}
+		observed, err := authority.Get(ctx, recovery.Recovery.HeadKey)
+		if err != nil || len(observed.Kvs) != 1 || !bytes.Equal(observed.Kvs[0].Value, closed.Kvs[0].Value) {
+			t.Fatal("object unavailability changed the independent maintenance head")
+		}
+		t.Log("a true S3 process stall prevented independent successor activation even after the new mirror was staged")
+	}
 	if reply, err := run(activate).CombinedOutput(); err != nil {
 		t.Fatalf("actual independent activation failed: %v (%s)", err, reply)
 	}
@@ -180,7 +196,11 @@ func serveTestActivateRecovery(t *testing.T, ctx context.Context, dir string, re
 		serveTestReplaceRetiredPassword(t, ctx, dir, next, browser, native, ca, providerTLS, first, second, password)
 		return
 	}
-	serveTestRecoveredRequests(t, ctx, first, second, browser, native, ca)
+	var historical *v1.GetCommitWorkResponse
+	if storage != nil {
+		historical = latest
+	}
+	serveTestRecoveredRequests(t, ctx, first, second, browser, native, ca, historical)
 }
 
 func serveTestActivationMinorities(t *testing.T, ctx context.Context, topology []isolatedQuorum, config string, recovery recoveryReservationConfig) {
@@ -320,7 +340,7 @@ func serveTestReadOnlyRecoveredAuthority(t *testing.T, ctx context.Context, dir 
 }
 
 func serveTestRecoveredRequests(t *testing.T, ctx context.Context, first, second string, old *http.Client,
-	native string, ca []byte) {
+	native string, ca []byte, historical *v1.GetCommitWorkResponse) {
 	t.Helper()
 	const readPath = "/v1/current-intent?tenantId=tenant-a&resourceId=policy"
 	pem, err := os.ReadFile("/tmp/cert.pem")
@@ -362,6 +382,17 @@ func serveTestRecoveredRequests(t *testing.T, ctx context.Context, first, second
 	}
 	if status, _ := serveTestRequest(t, ctx, b, http.MethodGet, "/v1/current-intent?tenantId=tenant-b&resourceId=policy", nil, false); status != http.StatusForbidden {
 		t.Fatalf("recovery changed the authorization for a foreign tenant: %d", status)
+	}
+	if historical != nil {
+		path := "/v1/commit-work/artifact?tenantId=tenant-a&resourceId=policy&workId=" + historical.WorkId
+		status, body := serveTestRequest(t, ctx, b, http.MethodGet, path, nil, false)
+		var artifact v1.GetCommitWorkArtifactResponse
+		if status != http.StatusOK || protojson.Unmarshal(body, &artifact) != nil || artifact.PlanHash != historical.PlanHash ||
+			artifact.ArtifactDigest != historical.ArtifactDigest || serveTestDigest(artifact.Artifact) != historical.ArtifactDigest ||
+			len(artifact.Artifact) <= 256<<10 {
+			t.Fatalf("recovered serve did not return the exact historical external artifact: %d", status)
+		}
+		t.Logf("recovered serve returned all %d exact historical external bytes under the successor grants", len(artifact.Artifact))
 	}
 	content := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[]}`
 	candidate := base64.StdEncoding.EncodeToString([]byte(content))
