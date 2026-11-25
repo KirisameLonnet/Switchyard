@@ -11289,3 +11289,27 @@ tasks:
       since: 2026-11-25T02:58:44.113Z
       until: 2026-11-25T14:59:09.243Z
       epoch: 2
+  - id: icsm-844
+    title: 从真实 Linux FIB 验证整个目的地址范围
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 在正式 Linux 只读检查入口，核对所有经过受租用 mark/表的目的地址区间。拒绝范围内部的更具体路由、本地目的、ECMP 和未知选择，避免把两个端点的 FIB 查询当作整段证明。用原生变更事件识别读取时漂移；隔离测试覆盖真实成功、区间内部例外和读期间变更。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-94
+    dependsOn:
+      - icsm-836
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T03:11:23.123Z
+      until: 2026-11-25T15:11:29.610Z
+      epoch: 2

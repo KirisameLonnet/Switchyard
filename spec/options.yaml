@@ -579,6 +579,7 @@ options:
       - icsm-798
       - icsm-805
       - icsm-836
+      - icsm-844
   - id: icsm-818
     title: 复用 OPNsense configd 与 FreeBSD 只读观察
     status: selected

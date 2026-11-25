@@ -26,9 +26,10 @@ var (
 )
 
 type Packet struct {
-	Source      netip.Addr `json:"source"`
-	Destination netip.Addr `json:"destination"`
-	Gateway     netip.Addr `json:"gateway"`
+	Source          netip.Addr       `json:"source"`
+	Destination     netip.Addr       `json:"destination"`
+	DestinationLast DestinationBound `json:"destinationLast,omitzero"`
+	Gateway         netip.Addr       `json:"gateway"`
 }
 
 // Lease is loaded from trusted node configuration. One sample from each
@@ -47,10 +48,11 @@ type Lease struct {
 }
 
 type Observation struct {
-	IngressIndex uint32   `json:"ingressIfIndex"`
-	EgressIndex  uint32   `json:"egressIfIndex"`
-	Table        uint32   `json:"table"`
-	Families     []string `json:"families"`
+	IngressIndex      uint32   `json:"ingressIfIndex"`
+	EgressIndex       uint32   `json:"egressIfIndex"`
+	Table             uint32   `json:"table"`
+	Families          []string `json:"families"`
+	DestinationRanges int      `json:"verifiedDestinationRanges,omitempty"`
 }
 
 // Inspect checks the live rules and selected native default routes for the
@@ -66,6 +68,26 @@ func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 	if !routeNamespaceMatches(lease.Device, lease.Inode) {
 		return empty, ErrScope
 	}
+	if !slices.ContainsFunc(lease.Packets, func(p Packet) bool { return p.DestinationLast.IsValid() }) {
+		return inspectRoutedPackets(ctx, lease, false)
+	}
+	var observed Observation
+	err := inventory.ObserveStableLocalRouting(ctx, func() error {
+		var err error
+		observed, err = inspectRoutedPackets(ctx, lease, true)
+		return err
+	})
+	if err != nil {
+		if errors.Is(err, inventory.ErrLocalRoutingChanged) {
+			return empty, ErrDrift
+		}
+		return empty, err
+	}
+	return observed, nil
+}
+
+func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool) (Observation, error) {
+	var empty Observation
 	interfaces, err := inventory.ObserveLocalInterfaces(ctx)
 	if err != nil {
 		return empty, ErrScope
@@ -81,6 +103,14 @@ func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 	}
 	result := Observation{IngressIndex: ingress, EgressIndex: egress, Table: lease.Table}
 	routes := make([]inventory.LocalRoute, len(lease.Packets))
+	var tables []inventory.LocalRoute
+	if wantRanges {
+		tableDump, err := inventory.ObserveLocalRoutes(ctx)
+		if err != nil {
+			return empty, ErrPathRange
+		}
+		tables = tableDump.Routes
+	}
 	for index, packet := range lease.Packets {
 		family := "ipv4"
 		if packet.Source.Is6() {
@@ -92,6 +122,17 @@ func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 		route, ok := queryBIRDDefault(ctx, lease, packet, ingress, egress)
 		if !ok {
 			return empty, ErrPath
+		}
+		if packet.DestinationLast.IsValid() {
+			if !stableBIRDRange(tables, packet.Destination, packet.DestinationLast.Addr, route) {
+				return empty, ErrPathRange
+			}
+			end := packet
+			end.Destination = end.DestinationLast.Addr
+			if final, ok := queryBIRDDefault(ctx, lease, end, ingress, egress); !ok || !reflect.DeepEqual(final, route) {
+				return empty, ErrPathRange
+			}
+			result.DestinationRanges++
 		}
 		routes[index] = route
 		result.Families = append(result.Families, family)
@@ -146,6 +187,9 @@ func validLease(lease Lease) bool {
 			if addr.BitLen() != size || !addr.IsGlobalUnicast() || addr.Is4In6() || addr.Zone() != "" {
 				return false
 			}
+		}
+		if packet.DestinationLast.IsValid() && !validDestinationRange(packet.Destination, packet.DestinationLast.Addr) {
+			return false
 		}
 	}
 	return true

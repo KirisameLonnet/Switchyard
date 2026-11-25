@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -95,6 +96,32 @@ func TestDecodeAttributeFreeDefaultRoutes(t *testing.T) {
 		if err != nil || !got.Unsupported || got.OutputIfIndex != 0 || got.Gateway.IsValid() {
 			t.Fatalf("attribute-free %s unicast must be unknown: %v", tc.name, err)
 		}
+	}
+}
+
+func TestDecodeStableIPv6RouteMetadata(t *testing.T) {
+	cache := make([]byte, 32)
+	base, err := (&rtnetlink.RouteMessage{Family: unix.AF_INET6, Table: 101, Type: unix.RTN_UNICAST, Protocol: unix.RTPROT_BIRD}).MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	decode := func(preference []byte) (LocalRoute, error) {
+		attrs, err := netlink.MarshalAttributes([]netlink.Attribute{integerAttr(unix.RTA_OIF, 4),
+			{Type: unix.RTA_PREF, Data: preference}, {Type: unix.RTA_CACHEINFO, Data: cache}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return decodeLocalRoute(append(slices.Clone(base), attrs...))
+	}
+	if row, err := decode([]byte{0}); err != nil || row.Unsupported {
+		t.Fatalf("the permanent IPv6 default with ordinary metadata was not decoded: %v", err)
+	}
+	binary.NativeEndian.PutUint32(cache[8:12], 10)
+	if row, err := decode([]byte{0}); err != nil || !row.Unsupported {
+		t.Fatalf("an expiring IPv6 route was treated as stable: %v", err)
+	}
+	if _, err := decode([]byte{2}); !errors.Is(err, ErrLocalRoutesUnknown) {
+		t.Fatalf("invalid IPv6 default router preference yielded %v", err)
 	}
 }
 

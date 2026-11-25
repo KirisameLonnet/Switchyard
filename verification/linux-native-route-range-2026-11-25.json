@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-844"
+  ],
+  "requirements": [
+    "icsm-76",
+    "icsm-77",
+    "icsm-78"
+  ],
+  "workspace": "finicky-vampirebat，基线 c9ca9f0 加所在提交的 Linux 只读范围检查。其它未提交的已有文件无关。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "验证独立 user/net/mount namespace，初始仅回环、无原生规则，所有测试修改在当次命名空间。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/linux/test_bird_route_isolated.sh range",
+      "exit": 0,
+      "transcriptSha256": "78ff9706b04be5ce972d5c25e3c401b226bd55bcbba8fb6b3c69539e77a70883",
+      "outputExcerpt": [
+        "BIRD version 3.4.0",
+        "local_route_stability_linux_test.go:47: native rtnetlink detected a route added and removed between identical FIB dumps",
+        "--- PASS: TestIsolatedRouteChangesInvalidateStableRead (0.00s)",
+        "official inspector proved both ranges and rejected interior IPv4/IPv6 exceptions, a local address and ECMP"
+      ]
+    },
+    {
+      "command": "go test -count=1 -run 'TestDecodeStableIPv6RouteMetadata|TestDecodeLocalRouteAttributes|TestFIBReplyMetadata' -v ./internal/inventory",
+      "exit": 0,
+      "transcriptSha256": "3a31d9145009119dcfca3c689fc32ed9c1a085b2968952b7bd39ad3f36bdca79",
+      "outputExcerpt": [
+        "--- PASS: TestFIBReplyMetadataIsValidatedBeforeIgnoring (0.00s)",
+        "--- PASS: TestDecodeLocalRouteAttributes (0.00s)",
+        "--- PASS: TestDecodeStableIPv6RouteMetadata (0.00s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "cedf0bb3b39015a3b8b0a7995c35bf86a410b252ebc440ca7f52ccaadd4740f0",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "scope": [
+    "未加内点路由时，正式入口接受两个合法闭区间。IPv4 实际黑洞和 IPv6 实际 prohibit 均使区间失败，同时原用单报文继续可查。实装区间内本机地址和 ECMP 候选分别拒绝；移除以后两区间恢复。显式 null 输入拒绝。",
+    "原生路由在实时读取期间增加又删除。前后 RTNL 转储深度相等，真实组播通知仍使读取失败。验证永久 IPv6 默认值的有效路由元数据，错误及定时到期的记录分别保留未知边界。"
+  ],
+  "limitations": [
+    "覆盖精确源到整个目的范围的当前 FIB 证明。源范围、多平台降低、完整回程及持续对账另行验证。"
+  ]
+}

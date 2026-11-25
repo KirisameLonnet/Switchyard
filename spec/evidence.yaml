@@ -929,3 +929,18 @@ evidence:
       - icsm-84
     limitations:
       - 受控入口协调，后台连续调度和已有安装补偿另验。
+  - id: icsm-845
+    title: 正式入口以真实 Linux FIB 验证目的闭区间
+    kind: test
+    result: supports
+    context: verification/linux-native-route-range-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 隔离原生双栈路由与 RTNL 变更验证
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 精确源与默认 BIRD 下一跳的只读证明。源范围、回程及多平台下一步分别验证。

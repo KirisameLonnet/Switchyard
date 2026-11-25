@@ -267,6 +267,19 @@ func decodeLocalRoute(data []byte) (LocalRoute, error) {
 				return LocalRoute{}, ErrLocalRoutesUnknown
 			}
 			accepted = append(accepted, attr)
+		case unix.RTA_PREF:
+			if data[0] != unix.AF_INET6 || !validRouterPreference(attr) {
+				return LocalRoute{}, ErrLocalRoutesUnknown
+			}
+		case unix.RTA_CACHEINFO:
+			if attr.Type != typ || len(attr.Data) != 32 {
+				return LocalRoute{}, ErrLocalRoutesUnknown
+			}
+			// An expiring route or a kernel-reported route error cannot
+			// establish a stable table selection.
+			if binary.NativeEndian.Uint32(attr.Data[8:12]) != 0 || binary.NativeEndian.Uint32(attr.Data[12:16]) != 0 {
+				unsupported = true
+			}
 		default:
 			unsupported = true
 		}

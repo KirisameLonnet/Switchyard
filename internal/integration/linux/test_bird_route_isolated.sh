@@ -3,7 +3,7 @@
 set -eu
 if [ "${1:-}" != --inside ]; then
   mode=${1:-observe}
-  case "$mode" in observe|compile) ;; *) exit 2 ;; esac
+  case "$mode" in observe|compile|range) ;; *) exit 2 ;; esac
   : "${SWITCHYARD_BIRD_ROOT:?set SWITCHYARD_BIRD_ROOT to the verified BIRD toolkit prefix}"
   [ -x "$SWITCHYARD_BIRD_ROOT/usr/bin/bird" ]
   [ -x "$SWITCHYARD_BIRD_ROOT/usr/bin/birdc" ]
@@ -13,6 +13,9 @@ if [ "${1:-}" != --inside ]; then
   trap 'rm -rf -- "$work"' EXIT HUP INT TERM
   cd "$root"
   GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/switchyard" ./cmd/switchyard
+  if [ "$mode" = range ]; then
+    GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/route-stability-test" ./internal/inventory
+  fi
   unshare --user --map-root-user --net --mount --propagation private "$root/internal/integration/linux/test_bird_route_isolated.sh" \
     --inside "$work" "$(readlink /proc/self/ns/net)" "$SWITCHYARD_BIRD_ROOT" "$mode"
   exit
@@ -188,6 +191,37 @@ expect_rejected 'leased BIRD path could not be verified' "$work/wrong-gateway.js
 ip -4 rule add priority 105 fwmark 0x12/0xff table main
 expect_rejected 'leased RPDB lookup and terminal rule could not be verified'
 ip -4 rule del priority 105 fwmark 0x12/0xff table main
+if [ "$mode" = range ]; then
+  jq '.packets[0].destination = "203.0.113.72" | .packets[0].destinationLast = "203.0.113.88" |
+    .packets[1].destinationLast = "2001:db8:80::fe"' "$work/lease.json" > "$work/range-lease.json"
+  inspect_range() { "$work/switchyard" node-route-inspect --config "$work/range-lease.json"; }
+  if ! inspect_range > "$work/range-observation.json"; then
+    ip -4 details route show table 101 >&2
+    ip -6 details route show table 101 >&2
+    exit 1
+  fi
+  jq -e '.verifiedDestinationRanges == 2 and .families == ["ipv4","ipv6"]' "$work/range-observation.json" >/dev/null
+  jq '.packets[0].destinationLast = null' "$work/range-lease.json" > "$work/malformed-range.json"
+  expect_rejected 'invalid private node route configuration' "$work/malformed-range.json"
+  ip -4 route add blackhole 203.0.113.81/32 table 101
+  inspect >/dev/null
+  expect_rejected 'leased BIRD path does not cover the destination range' "$work/range-lease.json"
+  ip -4 route del blackhole 203.0.113.81/32 table 101
+  ip -6 route add prohibit 2001:db8:80::48/128 table 101
+  inspect >/dev/null
+  expect_rejected 'leased BIRD path does not cover the destination range' "$work/range-lease.json"
+  ip -6 route del prohibit 2001:db8:80::48/128 table 101
+  ip -4 addr add 203.0.113.82/32 dev lo
+  expect_rejected 'leased BIRD path does not cover the destination range' "$work/range-lease.json"
+  ip -4 addr del 203.0.113.82/32 dev lo
+  ip -4 route add default table 101 metric 9000 nexthop via 198.51.100.2 dev chosen nexthop via 198.51.100.6 dev fallback
+  expect_rejected 'leased BIRD path does not cover the destination range' "$work/range-lease.json"
+  ip -4 route del default table 101 metric 9000
+  inspect_range | jq -e '.verifiedDestinationRanges == 2' >/dev/null
+  SWITCHYARD_STABILITY_PARENT_NS="$parent_ns" "$work/route-stability-test" -test.run '^TestIsolatedRouteChangesInvalidateStableRead$' -test.v
+  printf '%s\n' 'official inspector proved both ranges and rejected interior IPv4/IPv6 exceptions, a local address and ECMP'
+  exit
+fi
 if [ "$mode" = compile ]; then
   source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
   . "$source_dir/host_route_fixture.sh"

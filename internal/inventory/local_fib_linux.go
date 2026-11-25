@@ -238,7 +238,7 @@ func decodeFIBRoute(data []byte, ingress uint32) (LocalRoute, error) {
 				return LocalRoute{}, ErrLocalRoutesUnknown
 			}
 		case unix.RTA_PREF:
-			if attr.Type != typ || len(attr.Data) != 1 || (attr.Data[0] != 0 && attr.Data[0] != 1 && attr.Data[0] != 3) {
+			if !validRouterPreference(attr) {
 				return LocalRoute{}, ErrLocalRoutesUnknown
 			}
 		case unix.RTA_PREFSRC:
@@ -258,4 +258,8 @@ func decodeFIBRoute(data []byte, ingress uint32) (LocalRoute, error) {
 	}
 	filtered := append(append([]byte(nil), data[:unix.SizeofRtMsg]...), encoded...)
 	return decodeLocalRoute(filtered)
+}
+
+func validRouterPreference(attr netlink.Attribute) bool {
+	return attr.Type == unix.RTA_PREF && len(attr.Data) == 1 && (attr.Data[0] == 0 || attr.Data[0] == 1 || attr.Data[0] == 3)
 }
