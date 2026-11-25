@@ -179,3 +179,50 @@ func equivalentUnpinnedIPSource(t *testing.T, raw []byte) []byte {
 	policy["addressGroups"] = append(groups, nested)
 	return []byte(testJSON(t, policy))
 }
+
+func verifyImportedRoutedExplanation(t *testing.T, ctx context.Context, dir string, raw []byte, planHash string) {
+	t.Helper()
+	file := filepath.Join(dir, "published-route-to-explain.json")
+	writeServeTestFile(t, file, raw)
+	args := []string{"explain-plan", "--tenant", "tenant-a", "--plan", file, "--plan-hash", planHash,
+		"--node", "router", "--namespace", "test-router", "--interface", "lan", "--subject", "managed"}
+	explain := func(source, destination, protocol string) compiler.CompiledTrafficExplanation {
+		t.Helper()
+		input := append(append([]string{}, args...), "--src", source, "--dst", destination, "--protocol", protocol)
+		output, err := exec.CommandContext(ctx, "/tmp/switchyard", input...).Output()
+		var got compiler.CompiledTrafficExplanation
+		if err != nil || json.Unmarshal(output, &got) != nil || got.PlanHash != planHash || got.DomainAttribution != "unknown" {
+			t.Fatalf("selected release returned no usable explanation: %v %s", err, output)
+		}
+		return got
+	}
+	for i, row := range [][4]string{
+		{"192.0.2.2", "203.0.113.80", "1", "198.51.100.2"},
+		{"2001:db8:1::2", "2001:db8:80::1", "58", "2001:db8:2::2"},
+	} {
+		got := explain(row[0], row[1], row[2])
+		if got.Default || got.RuleID != "host-pair" || got.Disposition != domain.ActionRoute ||
+			got.Route == nil || got.Route.EgressID != "chosen-exit" || got.Route.Gateway.String() != row[3] ||
+			got.Path == nil || len(got.Path.Forward.Selections) != 1 || len(got.Path.Return.Selections) != 1 ||
+			got.AddressSources == nil || len(got.AddressSources.Destinations) != 2 ||
+			len(got.NativeRules) != 2 || got.NativeRules[0].Hook != "prerouting" || got.NativeRules[0].RuleIndex != i+1 ||
+			got.NativeRules[1].Hook != "forward" || got.NativeRules[1].RuleIndex != i+1 {
+			t.Fatalf("explanation lost a frozen path, object source, or native mapping: %+v", got)
+		}
+		for _, source := range got.AddressSources.Destinations {
+			if source.Direct || len(source.GroupSources) == 0 {
+				t.Fatal("the compiled explanation confused an imported group with a literal policy match")
+			}
+		}
+	}
+	blocked := explain("192.0.2.2", "203.0.113.81", "1")
+	if !blocked.Default || blocked.Disposition != domain.ActionBlock || blocked.Route != nil || blocked.Path != nil ||
+		len(blocked.NativeRules) != 1 || blocked.NativeRules[0].RuleIndex != 3 || blocked.NativeRules[0].Hook != "forward" {
+		t.Fatal("the native fallback drop was not explained")
+	}
+	foreign := append(append([]string{}, args...), "--src", "192.0.2.3", "--dst", "203.0.113.80", "--protocol", "1")
+	if out, err := exec.CommandContext(ctx, "/tmp/switchyard", foreign...).Output(); err == nil || len(out) != 0 {
+		t.Fatal("the same plan explained a packet from an unproven ingress")
+	}
+	t.Log("the offline product explained only the published dual-stack paths, frozen group provenance and generated rules for the proven ingress role")
+}

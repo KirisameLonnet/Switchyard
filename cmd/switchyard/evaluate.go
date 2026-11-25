@@ -79,27 +79,9 @@ func runEvaluate(args []string, out io.Writer) error {
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !tenant.set || !version.set || !file.set || !src.set || !dst.set {
 		return usage
 	}
-	source, sourceErr := netip.ParseAddr(src.value)
-	destination, destinationErr := netip.ParseAddr(dst.value)
-	if sourceErr != nil || destinationErr != nil || source.Zone() != "" || destination.Zone() != "" || source.Is4In6() || destination.Is4In6() || source.BitLen() != destination.BitLen() {
-		return errors.New("invalid flow addresses")
-	}
-	flow := domain.Flow{Source: source, Destination: destination}
-	if protocol.set {
-		n, err := parseDecimal(protocol.value, 8)
-		if err != nil {
-			return errors.New("invalid flow protocol")
-		}
-		value := uint8(n)
-		flow.Protocol = &value
-	}
-	if port.set {
-		n, err := parseDecimal(port.value, 16)
-		if err != nil || flow.Protocol == nil || (*flow.Protocol != 6 && *flow.Protocol != 17 && *flow.Protocol != 132) {
-			return errors.New("invalid flow port or protocol")
-		}
-		value := uint16(n)
-		flow.DestinationPort = &value
+	flow, err := parsePacketFlow(src, dst, protocol, port)
+	if err != nil {
+		return err
 	}
 	analysis, err := loadIntent(tenant.value, version.value, file.value)
 	if err != nil {
@@ -138,6 +120,32 @@ func runEvaluate(args []string, out io.Writer) error {
 		return errors.New("cannot write evaluation output")
 	}
 	return nil
+}
+
+func parsePacketFlow(src, dst, protocol, port singleArgument) (domain.Flow, error) {
+	source, sourceErr := netip.ParseAddr(src.value)
+	destination, destinationErr := netip.ParseAddr(dst.value)
+	if sourceErr != nil || destinationErr != nil || source.Zone() != "" || destination.Zone() != "" || source.Is4In6() || destination.Is4In6() || source.BitLen() != destination.BitLen() {
+		return domain.Flow{}, errors.New("invalid flow addresses")
+	}
+	flow := domain.Flow{Source: source, Destination: destination}
+	if protocol.set {
+		n, err := parseDecimal(protocol.value, 8)
+		if err != nil {
+			return domain.Flow{}, errors.New("invalid flow protocol")
+		}
+		value := uint8(n)
+		flow.Protocol = &value
+	}
+	if port.set {
+		n, err := parseDecimal(port.value, 16)
+		if err != nil || flow.Protocol == nil || (*flow.Protocol != 6 && *flow.Protocol != 17 && *flow.Protocol != 132) {
+			return domain.Flow{}, errors.New("invalid flow port or protocol")
+		}
+		value := uint16(n)
+		flow.DestinationPort = &value
+	}
+	return flow, nil
 }
 
 func parseDecimal(value string, bits int) (uint64, error) {

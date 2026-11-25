@@ -1232,3 +1232,22 @@ evidence:
       - icsm-86
     limitations:
       - 覆盖同代串行双节点先后两次内核写后中断和恢复；首份回执缺失及换权威独立验收。
+  - id: icsm-898
+    title: 正式双栈制品的冻结流量解释与原生规则映射
+    kind: test
+    result: supports
+    context: verification/compiled-traffic-explanation-2026-11-25.json
+    coverage: partial
+    configuration: 正式双副本 serve、独立意图和恢复权威、Linux 原生双栈路由与离线 explain-plan
+    scenario: 从正式发布历史提取同一 PlanHash 的制品，验证规则来源、路径、已编译条目及拒绝事件
+    version: 3172880 + icsm-896
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: Go 命令测试和容器内正式入口隔离测试
+    covers:
+      - icsm-77
+      - icsm-81
+    limitations:
+      - 当前仅解释已编译 Linux 范围；无受权在线查询、活动回读或 DNS 归因。此证据不能关闭完整路径与平台验收。

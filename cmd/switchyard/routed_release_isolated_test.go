@@ -339,6 +339,9 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		"--capabilities", "/tmp/route-capabilities.json", "--capabilities-version", "fixture-v1",
 		"--rule-sources", sourcesFile, "--rule-sources-version", inputs.Sources.Version}
 	assertOfflineRelease(t, ctx, compileArgs, record.Artifact)
+	if mode == "serve-routed-import" {
+		verifyImportedRoutedExplanation(t, ctx, dir, record.Artifact, authorizedHash)
+	}
 	permitFile := filepath.Join(dir, "routed-as-initial-block.json")
 	writeServeTestJSON(t, permitFile, domain.InitialBlockPermit{
 		TenantID: tenant, NodeID: "router", NamespaceID: "test-router", LeaseID: "guarded", OperationID: "routed-as-block",

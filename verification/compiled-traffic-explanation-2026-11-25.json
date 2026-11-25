@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-896"],
+  "requirements": ["icsm-77", "icsm-81"],
+  "workspace": "finicky-vampirebat，基线 3172880 加本记录所在提交。工作区同时保留独立的 OPNsense 原语开发及用户原有改动。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "隔离 Linux 网络命名空间、独立意图及恢复权威、正式双副本 serve、临时租户和节点签名"
+  },
+  "isolationCommandEnvironment": "TMPDIR 与 GOTMPDIR 指向 /home/KirisameLonnet/.cache/switchyard/isolated-tmp；SWITCHYARD_ETCD_TEST_BINARY 为同目录下 etcd-3.6.17/etcd；SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root",
+  "runs": [
+    {
+      "command": "go test -v ./cmd/switchyard -run 'Test(Explain|Evaluate)'",
+      "exit": 0,
+      "transcriptSha256": "4ef62ea03b47dd46b436cc904b953b25d5c176f39d33fb68f29607d8b8cfd15d",
+      "outputExcerpt": ["--- PASS: TestExplainNativeBlockPlan (0.00s)", "ok  	switchyard/cmd/switchyard	0.024s"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-import",
+      "exit": 0,
+      "transcriptSha256": "9c05477ba5af8d1d8c9c1b5d03e27071fa1425070fe50f7f2d5b10a62bf4c5b3",
+      "outputExcerpt": [
+        "the offline product explained only the published dual-stack paths, frozen group provenance and generated rules for the proven ingress role",
+        "--- PASS: TestIsolatedServeBrowser (21.16s)",
+        "native dual-stack traffic matched the imported IP object and preserved the unrelated fallback traffic"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "b05ad14826b21b24abc2e01e19e7862d277988ad89eecf88f11919a0c4ce1cfa",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "单测从实际编译的纯阻断制品确认指定规则和生成链位置，核对错误哈希、被修改的制品、跨租户、错误角色、接口、源或传输字段均失败且无结果。",
+    "从授权正式发布取得双栈制品，离线解释冻结 IP 组、对应路由出口、双向路径和原生匹配条目；另测默认阻断和不属于已编译入口的源。该制品由实际隔离节点安装并通过双栈数据面断言。"
+  ],
+  "limitations": [
+    "解释覆盖当前 Linux 后端产物；受权在线接口、DNS 归因和解释时实时回读未覆盖。",
+    "第一次正式集成尝试因 /tmp 的 etcd 可执行文件不可用在隔离环境启动前停止。以同版经固定摘要验证的二进制移至私有目录后执行余下检验。"
+  ]
+}

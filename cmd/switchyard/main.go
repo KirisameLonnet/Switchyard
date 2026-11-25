@@ -85,6 +85,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "compile" {
 		return runCompile(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "explain-plan" {
+		return runExplainPlan(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "import-rule-sources" {
 		return runImportRuleSources(args[1:], out)
 	}
@@ -162,7 +165,7 @@ func run(args []string, out io.Writer) error {
 		return runProvisionAuthority(args[1:])
 	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|node-apply|node-inspect|node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|record-routed-receipt|node-opnsense-inspect|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|node-prepare|node-apply|node-inspect|node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|record-routed-receipt|node-opnsense-inspect|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

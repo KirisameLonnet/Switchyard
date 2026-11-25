@@ -11851,3 +11851,25 @@ tasks:
     originKey: epic:icsm-667:risk
     dependsOn:
       - icsm-894
+  - id: icsm-896
+    title: 解释确定 PlanHash 下的入口流量与原生规则映射
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 正式离线命令从已核对 PlanHash 的制品读取精确入口身份、首条匹配、对象来源和双向路径，并映射已生成的原生链与规则。拒绝身份不符和制品篡改；域名归因使用现有能力报告未知。以后接入冻结解析快照及正式授权查询。
+    source:
+      - icsm-77
+      - icsm-81
+    dependsOn:
+      - icsm-877
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T06:45:33.190Z
+      until: 2026-11-25T18:48:03.068Z
+      epoch: 2
