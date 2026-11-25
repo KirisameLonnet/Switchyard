@@ -44,6 +44,7 @@ if [ "$mode" != upgrade ] && [ "$mode" != export-lab ]; then
   fi
   if [ "$1" = scoped-batch ]; then
     cp "$root/internal/integration/virtual/opnsense_scoped_batch_guest.sh" "$work/observer/scoped-batch.sh"
+    (cd "$root" && GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$work/observer/opnsense.test" ./internal/platform/opnsense)
   fi
   if [ "$1" = scoped-packet-path ] || [ "$1" = scoped-compile ] || [ "$1" = scoped-compile-v6 ]; then
     cp "$root/internal/integration/virtual/opnsense_scoped_packet_path_guest.sh" "$work/observer/scoped-packet-path.sh"
@@ -83,7 +84,7 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
       tr "\r" "\n" < "$stage-serial.log" |
         awk "(/^(Fetching (base|kernel)|Installing (base|kernel)|SwitchyardOffline repository update completed|14[.]3-RELEASE-p16|OPNsense 26[.]1[.]11_10 \(amd64\)|opnsense 26[.]1[.]11_10|frr10 10[.]6[.]1|os-frr 1[.]53_3|Status: Enabled|zebra version 10[.]6[.]1|bgpd version 10[.]6[.]1|26[.]1[.]11|SWY_GUEST_STEP_OK)/)"
       if [ "$stage" = inspect ]; then
-        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|shipped OPNsense inspection|native (IPv6 UDP|scoped rule|scoped batch|scoped packets|savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
+        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|shipped OPNsense inspection|native (IPv6 UDP|scoped rule|scoped batch|gateway preflight|scoped packets|savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
         if [ "$mode" = scoped-compile ] || [ "$mode" = scoped-compile-v6 ]; then
           family=inet
           if [ "$mode" = scoped-compile-v6 ]; then family=inet6; fi

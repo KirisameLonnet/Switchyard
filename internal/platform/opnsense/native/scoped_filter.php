@@ -15,20 +15,20 @@ function scopedFilter(array $arguments): array
     $lease = $arguments[3] ?? '';
     if ((!scopedRuleIdentity($uuid, $lease) || !(($operation === 'read' && $count === 4) || ($operation === 'set' && $count === 9)
             || ($operation === 'observe' && $count === 5 && scopedNativeID($arguments[4]))))
-        && !($operation === 'set-batch' && $count === 3)) {
+        && !(in_array($operation, ['prepare-batch', 'set-batch'], true) && $count === 3)) {
         return ['status' => 'invalid-request'];
     }
     $config = Config::getInstance();
     $config->lock();
     try {
         $root = $config->object();
-        if ($operation === 'set-batch') {
+        if ($operation === 'prepare-batch' || $operation === 'set-batch') {
             $changes = scopedBatchInput($arguments[2]);
-            return $changes === null ? ['status' => 'invalid-request'] : scopedFilterBatch($config, $root, $changes);
+            return $changes === null ? ['status' => 'invalid-request'] : scopedFilterBatch($config, $root, $changes, $operation === 'set-batch');
         }
         if ($operation === 'set') {
             [, , , , $digest, $previous, $next, $outInterface, $nextHop] = $arguments;
-            $result = scopedFilterBatch($config, $root, [compact('uuid', 'lease', 'digest', 'previous', 'next', 'outInterface', 'nextHop')]);
+            $result = scopedFilterBatch($config, $root, [compact('uuid', 'lease', 'digest', 'previous', 'next', 'outInterface', 'nextHop')], true);
             if (isset($result['rules'])) {
                 return ['status' => $result['status'], 'rule' => $result['rules'][0]];
             }
@@ -116,10 +116,11 @@ function scopedBatchInput(string $raw): ?array
     return $changes;
 }
 
-function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $changes): array
+function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $changes, bool $save): array
 {
     $updates = [];
     $snapshots = [];
+    $observations = [];
     $alreadyCurrent = 0;
     foreach ($changes as $change) {
         $uuid = $change['uuid'];
@@ -146,6 +147,13 @@ function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $change
         if (!scopedGateway($root, $next, $family, $outInterface, $nextHop)) {
             return ['status' => 'gateway-conflict'];
         }
+        if (!$save) {
+            $observation = scopedFilterObservation($root, $row, $snapshot, $next);
+            if ($observation['status'] !== 'observed') {
+                return $observation;
+            }
+            $observations[] = $observation['observation'];
+        }
         $snapshot['gateway'] = $next;
         $snapshots[] = $snapshot;
         if ($gateway !== $next) {
@@ -155,6 +163,9 @@ function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $change
         }
     }
     if ($updates === []) {
+        if (!$save) {
+            return ['status' => 'prepared', 'observations' => $observations];
+        }
         return ['status' => 'already-current', 'rules' => $snapshots];
     }
     // A partial after-state is external drift, since the model saves the
@@ -172,6 +183,9 @@ function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $change
     }
     if (count($model->performValidation()) !== 0) {
         return ['status' => 'unsupported-gateway'];
+    }
+    if (!$save) {
+        return ['status' => 'prepared', 'observations' => $observations];
     }
     // Copy only the validated gateway leaves. Saving the whole Filter model
     // would synchronize unrelated legacy NAT configuration.
@@ -281,4 +295,4 @@ try {
     $result = ['status' => 'unavailable'];
 }
 echo json_encode($result, JSON_THROW_ON_ERROR) . PHP_EOL;
-exit(in_array($result['status'], ['observed', 'saved', 'already-current'], true) ? 0 : 1);
+exit(in_array($result['status'], ['observed', 'prepared', 'saved', 'already-current'], true) ? 0 : 1);

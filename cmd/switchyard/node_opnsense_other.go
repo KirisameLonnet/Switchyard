@@ -10,3 +10,7 @@ import (
 func runNodeOPNsenseInspect(_ []string, _ io.Writer) error {
 	return errors.New("node-opnsense-inspect requires FreeBSD on OPNsense")
 }
+
+func runNodeOPNsensePrepare(_ []string, _ io.Writer) error {
+	return errors.New("node-opnsense-prepare requires FreeBSD on OPNsense")
+}

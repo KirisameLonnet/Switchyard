@@ -1679,3 +1679,22 @@ evidence:
       - icsm-133
     limitations:
       - 1 台实际转发来宾与 4 台真实端点；此为原生连通基线，无产品协调或吞吐结论。
+  - id: icsm-965
+    title: 真实 OPNsense 完成候选网关批次模型与语法预检
+    kind: test
+    result: supports
+    context: verification/opnsense-gateway-preflight-2026-11-25.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10，FreeBSD 14.3-RELEASE-p16，QEMU 11.1.3 KVM 隔离来宾
+    scenario: 候选双规则，错误网关、重复 UUID 与实际 PF 语法错误拒绝，模型和活动规则保持原样
+    version: a34341a 加原生网关预检实现
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_opnsense_offline_upgrade.sh scoped-batch
+    covers:
+      - icsm-96
+      - icsm-98
+    limitations:
+      - 来宾实测生产原生预检；正式 mTLS 入口独立构建。管理连通、默认拒绝、安装与恢复尚待联合实测。

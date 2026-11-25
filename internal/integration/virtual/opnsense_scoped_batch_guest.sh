@@ -68,3 +68,7 @@ active=$(pfctl -P -a '*' -s rules)
 printf '%s\n' "$active" | grep -F "label \"$independent\"" | grep -Eq '^block .*192[.]0[.]2[.]47.*43203'
 test "$(printf '%s\n' "$active" | grep -vF "label \"$independent\"")" = "$baseline_pf"
 echo 'native scoped batch restored exactly two gateways, preserved the concurrent independent deny, and passed native PF syntax and readback'
+
+SWITCHYARD_NATIVE_FIRST_RULE=$id SWITCHYARD_NATIVE_SECOND_RULE=$second \
+  /mnt/probe/opnsense.test -test.run '^TestNativeGatewayPreparation$' -test.v
+echo 'native gateway preflight checked two prepared gateway changes, rejected stale and invalid candidates, and left the model and active PF unchanged'

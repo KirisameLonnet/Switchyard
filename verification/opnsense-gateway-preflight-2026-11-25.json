@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-932",
+  "checkout": "a34341a 加本记录对应的 OPNsense 网关预检工作区变更",
+  "environment": {
+    "guest": "由签名 26.1.6 Nano 与验签发行集和离线包升级的 OPNsense 26.1.11_10 amd64，FreeBSD 14.3-RELEASE-p16，FRR 10.6.1",
+    "isolation": "QEMU 11.1.3 KVM，独立 bwrap 网络命名空间只含 lo，来宾无 NIC，使用来宾内 epair 和短期原生 API 身份",
+    "go": "go1.27.4-X:nodwarf5，FreeBSD amd64 CGO_ENABLED=0"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_opnsense_offline_upgrade.sh scoped-batch",
+      "exit": 0,
+      "transcriptSha256": "fa06655490720e766a0f6573be27d0b57aa6023899fa0d0fe112c895ae2dbed2",
+      "guestSerialSha256": "38683bd8d25ecfe249be67fbff466a0b56a2a031fb7d4bf25327431dc61c1e40",
+      "outputExcerpt": [
+        "native scoped batch rejected a late rule conflict without any writes, committed exactly one competing multi-rule update, and replayed its result",
+        "native scoped batch restored exactly two gateways, preserved the concurrent independent deny, and passed native PF syntax and readback",
+        "native gateway preflight checked two prepared gateway changes, rejected stale and invalid candidates, and left the model and active PF unchanged"
+      ]
+    },
+    {
+      "command": "go test ./internal/platform/opnsense ./cmd/switchyard && GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -o <isolated-tmp>/switchyard-opnsense-preflight-freebsd ./cmd/switchyard",
+      "exit": 0,
+      "outputExcerpt": ["ok switchyard/internal/platform/opnsense 0.003s", "ok switchyard/cmd/switchyard 3.010s"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "0e3c8aec881ab93685a3bb1d80dc5c1d65321ca208d71c0855f4ed7f540dfe10",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "真实来宾调用生产 Go 原生预检。两个受管 UUID 的候选通过本机厂商模型和 pfctl -nf，候选摘要与原生输入不同。重复 UUID、候选网关映射错误和实际注入的 PF 语法错误均拒绝，配置文件和活动 PF 规则逐字节一致。",
+    "交付 node-opnsense-prepare 接入当前授权 Work 的读取和预检后二次核对；FreeBSD 二进制交叉构建通过。"
+  ],
+  "limitations": [
+    "原生预检在真实来宾中通过一并构建的包测试驱动运行。尚未用同一来宾运行交付的 prepare 命令并连到真实双权威。",
+    "已验候选为 IPv4 TCP。未运行候选 IPv6 UDP 预检、实际安装、管理链路失联验证、回执、默认拒绝或崩溃后恢复验收。"
+  ]
+}

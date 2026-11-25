@@ -17,16 +17,9 @@ type nodeOPNsensePlanConfig struct {
 }
 
 func runNodeOPNsensePlan(args []string, out io.Writer) error {
-	flags := flag.NewFlagSet("node-opnsense-plan", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	var file singleArgument
-	flags.Var(&file, "config", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !file.set {
-		return errors.New("usage: switchyard node-opnsense-plan --config FILE")
-	}
-	var config nodeOPNsensePlanConfig
-	if readAuthorizeInput(file.value, &config, 256<<10) != nil || config.Authority.Intent.Root == "" {
-		return errors.New("invalid private OPNsense plan configuration")
+	config, err := readNodeOPNsensePlanConfig("node-opnsense-plan", args)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -40,4 +33,19 @@ func runNodeOPNsensePlan(args []string, out io.Writer) error {
 		return err
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+func readNodeOPNsensePlanConfig(command string, args []string) (nodeOPNsensePlanConfig, error) {
+	var config nodeOPNsensePlanConfig
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var file singleArgument
+	flags.Var(&file, "config", "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !file.set {
+		return config, errors.New("usage: switchyard " + command + " --config FILE")
+	}
+	if readAuthorizeInput(file.value, &config, 256<<10) != nil || config.Authority.Intent.Root == "" {
+		return config, errors.New("invalid private OPNsense plan configuration")
+	}
+	return config, nil
 }
