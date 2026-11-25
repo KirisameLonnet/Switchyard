@@ -24,6 +24,27 @@ function acknowledge(stage) {
 }
 
 async function verifyInstallations(page, setStage) {
+  setStage('compiled policy diagnostic');
+  const [initialID] = await readWorkIDs('awaiting');
+  await page.getByLabel('租户 ID', { exact: true }).fill('tenant-a');
+  await page.getByLabel('策略资源 ID', { exact: true }).fill('policy');
+  await page.getByRole('button', { name: '读取策略', exact: true }).click();
+  await page.getByTestId('intent-revision').waitFor();
+  await page.getByRole('button', { name: '添加阻断规则', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: '添加阻断规则' });
+  const blockedSource = '192.0.2.2/32';
+  await editor.getByLabel('来源 IP/CIDR', { exact: true }).fill(blockedSource);
+  await editor.getByRole('button', { name: '保存规则' }).click();
+  const rule = page.getByRole('row').filter({ has: page.getByRole('cell', { name: blockedSource, exact: true }) });
+  const move = rule.getByRole('button', { name: '上移' });
+  for (let index = 0; index < 5 && await move.isEnabled(); index++) await move.click();
+  assert.equal(await move.isEnabled(), false);
+  await page.getByRole('button', { name: '预览差异' }).click();
+  await page.getByRole('alert').getByText('缺少完整的转发或回程证明。（inventory.witnesses）').waitFor();
+  assert.equal(await page.getByRole('dialog', { name: '差异预览' }).count(), 0);
+  assert.equal((await page.getByTestId('intent-revision').textContent()).trim(), '1');
+  console.log('Real browser: a rejected draft displayed the compiler diagnostic while the published version stayed visible.');
+
   await page.getByRole('link', { name: '安装记录', exact: true }).click();
   await page.getByRole('heading', { name: '安装记录' }).waitFor();
   const refresh = page.getByRole('button', { name: '刷新状态' });
@@ -49,7 +70,6 @@ async function verifyInstallations(page, setStage) {
   }
 
   setStage('routed Work awaiting confirmation');
-  const [initialID] = await readWorkIDs('awaiting');
   await lookup(initialID);
   await exact('意图提交已核对').waitFor();
   await assertNode(first, '待节点确认');

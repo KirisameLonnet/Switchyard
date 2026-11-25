@@ -288,7 +288,7 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	}
 	_, hash, err := compileRelease(inputs, request.ExpectedRevision+1, request.Content)
 	if err != nil {
-		return "", controller.ErrPlanRejected
+		return "", controller.RejectCompilation(err)
 	}
 	return hash, nil
 }
@@ -317,7 +317,7 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	}
 	artifact, hash, err := compileRelease(inputs, next, request.Content)
 	if err != nil {
-		return result, controller.ErrPlanRejected
+		return result, controller.RejectCompilation(err)
 	}
 	if hash != request.PlanHash {
 		return result, controller.ErrPlanConflict

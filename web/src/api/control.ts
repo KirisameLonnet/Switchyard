@@ -48,10 +48,21 @@ export type Installation = {
 };
 export type VerifiedWork = Work & { artifactDigest?: string; installation?: Installation };
 export type Candidate = { encoded: string; digest: string };
+type CompilationFailure = { code: string; field?: string; nodeId?: string };
 const maxIntentBytes = 512 * 1024;
 const workID = /^work-[a-f0-9]{64}$/;
 const digest = /^[a-f0-9]{64}$/;
 const revision = /^[1-9][0-9]{0,19}$/;
+const compileMessages = new Map([
+  ['invalid-intent', '候选规则无法编译。'],
+  ['unsupported-capability', '节点缺少这条策略所需的能力。'],
+  ['ambiguous-identity', '同一入口存在无法区分的源身份。'],
+  ['unreachable-path', '缺少完整的转发或回程证明。'],
+  ['ownership-conflict', '原生资源的归属或租约冲突。'],
+  ['stale-input', '编译依据无效或不完整。'],
+  ['unknown-egress', '出口状态无法确认。'],
+  ['compile-limit-exceeded', '策略的流量分类超出编译上限。'],
+]);
 
 const client = createClient<paths>({
   fetch: request => fetch(request, {
@@ -63,13 +74,22 @@ const client = createClient<paths>({
 });
 
 export class ControlError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly compilation?: CompilationFailure) {
     super(String(status));
   }
 }
 
-function requireSuccess(response: Response): void {
-  if (!response.ok) throw new ControlError(response.status);
+function compilationFailure(value: unknown): CompilationFailure | undefined {
+  if (!record(value) || value.reason !== 'PLAN_REJECTED' || !record(value.metadata)) return undefined;
+  const { compileCode, compileField, compileNodeId } = value.metadata;
+  if (typeof compileCode !== 'string' || !compileMessages.has(compileCode)) return undefined;
+  const location = (entry: unknown) =>
+    typeof entry === 'string' && /^[a-zA-Z0-9_.-]{1,160}$/.test(entry) ? entry : undefined;
+  return { code: compileCode, field: location(compileField), nodeId: location(compileNodeId) };
+}
+
+function requireSuccess(response: Response, body?: unknown): void {
+  if (!response.ok) throw new ControlError(response.status, response.status === 412 ? compilationFailure(body) : undefined);
 }
 
 function invalidResult(): never {
@@ -84,7 +104,13 @@ export function controlMessage(error: unknown): string {
       case 403: return '当前账户没有访问此资源的权限。';
       case 404: return '未找到该资源。';
       case 409: return '当前版本已变化。请重新读取策略后再预览。';
-      case 412: return '候选策略无法使用当前编译依据生成计划。';
+      case 412: {
+        const diagnostic = error.compilation;
+        const message = diagnostic && compileMessages.get(diagnostic.code);
+        if (!diagnostic || !message) return '候选策略无法使用当前编译依据生成计划。';
+        const fields = [diagnostic.nodeId && `节点 ${diagnostic.nodeId}`, diagnostic.field].filter(Boolean);
+        return fields.length ? `${message}（${fields.join('，')}）` : message;
+      }
       case 429: return '请求过多，请稍后重试。';
     }
   }
@@ -152,13 +178,13 @@ export async function getIntent(scope: Scope): Promise<CurrentIntent> {
 }
 
 export async function previewIntent(current: CurrentIntent, candidate: Candidate): Promise<Preview> {
-  const { data, response } = await client.POST('/v1/intent:preview', {
+  const { data, error, response } = await client.POST('/v1/intent:preview', {
     body: {
       tenantId: current.tenantId, resourceId: current.resourceId, expectedRevision: current.revision,
       candidate: candidate.encoded,
     },
   });
-  requireSuccess(response);
+  requireSuccess(response, error);
   if (!data?.difference || data.tenantId !== current.tenantId || data.resourceId !== current.resourceId ||
       data.baselineRevision !== current.revision || data.baselineDigest !== current.sha256 ||
       data.candidateDigest !== candidate.digest || (data.planHash && !digest.test(data.planHash))) invalidResult();
@@ -166,13 +192,13 @@ export async function previewIntent(current: CurrentIntent, candidate: Candidate
 }
 
 export async function submitIntent(current: CurrentIntent, candidate: Candidate, requestId: string, planHash?: string): Promise<Work> {
-  const { data, response } = await client.POST('/v1/intent:submit', {
+  const { data, error, response } = await client.POST('/v1/intent:submit', {
     body: {
       tenantId: current.tenantId, resourceId: current.resourceId, expectedRevision: current.revision,
       requestId, idempotencyKey: requestId, intentJson: candidate.encoded, planHash: planHash || undefined,
     },
   });
-  requireSuccess(response);
+  requireSuccess(response, error);
   if (!data?.revision || !revision.test(data.revision) || BigInt(data.revision) !== BigInt(current.revision) + 1n ||
       !data.workId || !workID.test(data.workId)) invalidResult();
   return { revision: data.revision, workId: data.workId, planHash };

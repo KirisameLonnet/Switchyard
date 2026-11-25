@@ -99,6 +99,8 @@ designDescriptions:
 
           Diagnostics 区分 invalid-intent、unsupported-capability、ambiguous-identity、unreachable-path、ownership-conflict、stale-input。预览基于固定快照；执行前检查语义相关前置条件，发生漂移则停止并重编译，不把新结果偷偷代替用户预览过的计划。
 
+          具有提交权限的正式预览和提交使用 PLAN_REJECTED 返回可确定的编译失败。在响应 metadata 中提供稳定 compileCode，以及已验证且有界的 compileField 和 compileNodeId。缺少确定分类时只返回通用失败。授权拒绝和无法确认授权的结果不包含编译诊断。策略控制台显示已知错误类别和位置，编译失败不产生计划或新版本。
+
           ExplainTraffic 接受入口角色、源/目标 IP、协议、端口、地址族及可选解析快照。返回命中规则、对象来源、出口/回程路径、原生规则映射和诊断。无法从 IP 推断唯一域名时明确说明歧义，不能给出虚假确定答案。
     requiredViews:
       - composition

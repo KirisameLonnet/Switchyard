@@ -121,15 +121,23 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	} else {
 		registerServeCompilationInputs(t, ctx, dir, config, inputs)
 	}
-	preview := func(client *http.Client, tenant string, candidate []byte, expected int) string {
+	previewResponse := func(client *http.Client, tenant string, candidate []byte, expected int) []byte {
 		t.Helper()
 		request := map[string]any{"tenantId": tenant, "resourceId": resource, "createIfAbsent": true, "candidate": candidate}
 		code, body := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:preview", []byte(testJSON(t, request)), true)
 		if code != expected {
 			t.Fatalf("official routed preview wanted %d, got %d", expected, code)
 		}
+		if code == http.StatusForbidden && bytes.Contains(body, []byte("compileCode")) {
+			t.Fatal("denied routed preview returned a compilation diagnostic")
+		}
+		return body
+	}
+	preview := func(client *http.Client, tenant string, candidate []byte, expected int) string {
+		t.Helper()
+		body := previewResponse(client, tenant, candidate, expected)
 		var result v1.PreviewIntentResponse
-		if code == http.StatusOK && (protojson.Unmarshal(body, &result) != nil || len(result.PlanHash) != 64 ||
+		if expected == http.StatusOK && (protojson.Unmarshal(body, &result) != nil || len(result.PlanHash) != 64 ||
 			result.CandidateDigest != serveTestDigest(candidate) || result.TenantId != tenant || result.ResourceId != resource) {
 			t.Fatal("the routed response did not bind exact bytes and scope")
 		}
@@ -143,10 +151,14 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	if bytes.Equal(unknownDestination, policy) {
 		t.Fatal("failed to construct a destination outside the frozen observations")
 	}
-	preview(first, tenant, unknownDestination, http.StatusPreconditionFailed)
+	rejected := previewResponse(first, tenant, unknownDestination, http.StatusPreconditionFailed)
 	if mode == "serve-routed-import" {
-		preview(first, tenant, equivalentUnpinnedIPSource(t, policy), http.StatusPreconditionFailed)
+		assertCompileDiagnostic(t, rejected, "invalid-intent", "intent", "")
+		assertCompileDiagnostic(t, previewResponse(first, tenant, equivalentUnpinnedIPSource(t, policy), http.StatusPreconditionFailed),
+			"invalid-intent", "intent", "")
 		t.Log("official preview refused a semantically equivalent substituted group instead of accepting it as the frozen rule-source version")
+	} else {
+		assertCompileDiagnostic(t, rejected, "unreachable-path", "inventory.witnesses", "router")
 	}
 	if mode == "serve-routed-choice" {
 		unknown := bytes.Replace(policy, []byte(`"backup-exit"`), []byte(`"unknown-backup"`), 1)

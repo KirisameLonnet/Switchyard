@@ -13,6 +13,7 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/controller"
 	"switchyard/internal/service/inventory"
+	"switchyard/internal/service/planerror"
 )
 
 type Service struct {
@@ -93,7 +94,7 @@ func (s *Service) submit(ctx context.Context, in *v1.SubmitIntentRequest) (*v1.S
 		case onlyCause(err, controller.ErrPlanConflict):
 			return nil, kerrors.Conflict("PLAN_CONFLICT", "A current compilation preview is required")
 		case onlyCause(err, controller.ErrPlanRejected):
-			return nil, kerrors.New(412, "PLAN_REJECTED", "The candidate cannot compile with the current inputs")
+			return nil, planerror.Rejected(err)
 		case onlyCause(err, controller.ErrAuthorizationChanged), onlyCause(err, controller.ErrAuthorizationUnknown):
 			return nil, unavailable("AUTHORIZATION_UNAVAILABLE")
 		default:

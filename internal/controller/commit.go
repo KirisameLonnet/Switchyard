@@ -269,6 +269,9 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 			if errors.Is(err, ErrOutcomeUnknown) {
 				return CommitResult{}, ErrOutcomeUnknown
 			}
+			if diagnostic, ok := CompilationRejectionDiagnostic(err); ok {
+				return CommitResult{}, planRejection{diagnostic}
+			}
 			for _, rejection := range []error{ErrPlanRejected, ErrPlanConflict} {
 				if onlyErrorCause(err, rejection) {
 					return CommitResult{}, rejection

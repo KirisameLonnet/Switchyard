@@ -11704,3 +11704,25 @@ tasks:
       since: 2026-11-25T05:59:38.839Z
       until: 2026-11-25T18:00:11.574Z
       epoch: 2
+  - id: icsm-879
+    title: 在正式预览、提交和策略页面返回受控的编译诊断
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 在既有 PLAN_REJECTED 合同上保留稳定的编译类别、字段及当前作用域的节点标识。越权和不确定授权不得见诊断，过滤原生内部错误。正式服务和真实 Chromium 验证候选无法安装时能解释原因，已发布版本不变。
+    source:
+      - icsm-78
+      - icsm-81
+    dependsOn:
+      - icsm-877
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T06:05:06.953Z
+      until: 2026-11-25T18:10:37.280Z
+      epoch: 2

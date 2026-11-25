@@ -1203,3 +1203,16 @@ evidence:
       - icsm-98
     limitations:
       - 只否定该版本原生整模型回退满足区分并发无关对象的能力；产品作用域回退仍待实现。
+  - id: icsm-881
+    title: 两份正式服务与真实浏览器显示受控的编译拒绝
+    kind: test
+    result: supports
+    context: verification/compile-diagnostics-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 真实 HTTPS、Ory、两路由节点、Chromium 和混合授权结果单测
+    covers:
+      - icsm-78
+    limitations:
+      - 验证现有 Linux 后端错误类别、授权边界及页面显示；非 Linux 后端和具体能力版本另行验收。

@@ -19,6 +19,7 @@ import (
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 	"switchyard/internal/service/inventory"
+	"switchyard/internal/service/planerror"
 )
 
 const maxConcurrent = 8
@@ -99,7 +100,7 @@ func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1
 		return nil, kerrors.Conflict("PLAN_CONFLICT", "This resource requires registered compilation inputs")
 	}
 	if onlyCause(err, controller.ErrPlanRejected) {
-		return nil, kerrors.New(412, "PLAN_REJECTED", "The candidate cannot compile with the current inputs")
+		return nil, planerror.Rejected(err)
 	}
 	if err != nil {
 		return nil, unavailable()

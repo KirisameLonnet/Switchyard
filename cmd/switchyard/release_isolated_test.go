@@ -100,6 +100,12 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 		if code != expected {
 			t.Fatalf("preview wanted status %d, got %d, body %s", expected, code, data)
 		}
+		if code == http.StatusPreconditionFailed {
+			assertCompileDiagnostic(t, data, "unsupported-capability", "intent.defaultAction", "")
+		}
+		if code == http.StatusForbidden && bytes.Contains(data, []byte("compileCode")) {
+			t.Fatal("denied preview returned a compilation diagnostic")
+		}
 		if expected != http.StatusOK {
 			return ""
 		}
@@ -124,6 +130,12 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 		code, body := serveTestRequest(t, ctx, client, http.MethodPost, submitPath, data, true)
 		if code != expected {
 			t.Fatalf("submit wanted status %d, got %d, body %s", expected, code, body)
+		}
+		if code == http.StatusPreconditionFailed {
+			assertCompileDiagnostic(t, body, "unsupported-capability", "intent.defaultAction", "")
+		}
+		if code == http.StatusForbidden && bytes.Contains(body, []byte("compileCode")) {
+			t.Fatal("denied submit returned a compilation diagnostic")
 		}
 		var result v1.SubmitIntentResponse
 		if code == http.StatusOK && (protojson.Unmarshal(body, &result) != nil || result.GetWorkId() == "" || result.GetRevision() == 0) {
@@ -156,6 +168,7 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 	unsupported := strings.Replace(base, `"kind":"block"`, `"kind":"route","egress":"unproven"`, 1)
 	preview(first, "tenant-a", "", unsupported, http.StatusPreconditionFailed)
 	submit(second, submission("", "unsupported", unsupported, hash1), http.StatusPreconditionFailed)
+	t.Log("actual preview and submit returned the same stable capability diagnostic; denied tenant requests disclosed no diagnostic")
 	registerServeCompilation(t, ctx, dir, config, "tenant-a", 2)
 	submit(second, submission("", "stale", base, hash1), http.StatusConflict)
 	tally, err := store.Get(ctx, config.ETCD.Root+"/tenants/"+base64.RawURLEncoding.EncodeToString([]byte("tenant-a"))+"/work/", clientv3.WithPrefix(), clientv3.WithCountOnly())
@@ -311,4 +324,17 @@ func assertOfflineRelease(t *testing.T, ctx context.Context, args []string, arti
 		}
 	}
 	t.Log("five independent offline compilation processes reproduced the exact durable release JSON and PlanHash")
+}
+
+func assertCompileDiagnostic(t *testing.T, raw []byte, code, field, node string) {
+	t.Helper()
+	var result struct {
+		Reason   string
+		Metadata map[string]string
+	}
+	if err := json.Unmarshal(raw, &result); err != nil || result.Reason != "PLAN_REJECTED" ||
+		result.Metadata["compileCode"] != code || result.Metadata["compileField"] != field ||
+		result.Metadata["compileNodeId"] != node || bytes.Contains(raw, []byte("route lowering is unavailable")) {
+		t.Fatalf("unexpected public compile diagnostic: %s", raw)
+	}
 }

@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-879"],
+  "requirements": ["icsm-78"],
+  "workspace": "finicky-vampirebat，基线 b7b77dc 与本提交。各测试运行时已包含本次产品改动，原工作区身份探针和 etcd 清理改动不属于本记录。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "browser": "Chromium 145.0.7632.6, Node 24.22.3"
+  },
+  "isolationCommandEnvironment": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcriptSha256": "bb6c50fb540340f827ca2a0669d0adec5c8bf0d37d583c5c37bf001b59344e60",
+      "outputExcerpt": ["actual preview and submit returned the same stable capability diagnostic; denied tenant requests disclosed no diagnostic", "--- PASS: TestIsolatedServeBrowser (3.77s)"]
+    },
+    {
+      "command": "SWITCHYARD_ROUTED_WORK_BROWSER=1 internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "00025ae0eb7815bf3b609ab759223bd898b4f1f2154260f4b578d9194bee45a5",
+      "outputExcerpt": ["Real browser: a rejected draft displayed the compiler diagnostic while the published version stayed visible.", "Real browser: awaiting, partial, two confirmations, offline stale and recovery, old receipt after publication, missing proof, foreign tenant and expired session passed.", "--- PASS: TestIsolatedServeBrowser (18.68s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-import",
+      "exit": 0,
+      "transcriptSha256": "e84af39876340469c17dbc4016db9c13c2b98d5e1bff9ac534480e6b385330ef",
+      "outputExcerpt": ["official preview refused a semantically equivalent substituted group instead of accepting it as the frozen rule-source version", "--- PASS: TestIsolatedServeBrowser (6.94s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "552650ce32ec22c24a25bfe4fd6cb7431e8f130ef86e22f0f5c8ae5ba42495c9",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"],
+      "scope": "已包含最终产品代码。之后调整单独的隔离测试以按导入规则源的真实失败类别断言。"
+    }
+  ],
+  "scope": [
+    "两份真实 serve 的预览和提交均将缺失原生能力映射为 HTTP 412 PLAN_REJECTED 和稳定的 compileCode、compileField。越权不显示诊断，内部原生提示不透出。",
+    "真实路由预览拒绝缺路径的候选并给出对应节点和字段。实际浏览器通过策略编辑重排阻断规则，触发冻结路径依据与候选不符，显示稳定类别和位置，继续显示已发布修订且不打开提交对话框。随后同一次运行完成两节点原生回执和工作记录回归。",
+    "规则源导入回归覆盖篡改成员被归类为 invalid-intent。首次测试错误地将该场景预期为 unreachable-path，修正断言后复跑通过。"
+  ],
+  "limitations": ["验证覆盖正式 HTTP 和 Chromium，以及 Go 对不可信错误文本及混合授权状态的过滤。能力项的具体检测版本、完整平台诊断矩阵另行实现和验收。"]
+}
