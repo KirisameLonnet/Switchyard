@@ -12521,7 +12521,7 @@ tasks:
       since: 2026-11-25T09:54:36.714Z
       until: 2026-11-25T21:54:36.714Z
       epoch: 1
-    notes: 已实测交付节点的授权预检、独立 TLS 管理故障与恢复、活动 PF 的有序精确放行和默认阻断。持久执行锁在 FreeBSD/UFS SIGKILL 验证通过。余项是受影响连接、持久分派水位与受管激活、回执及 reload 故障和中断恢复。
+    notes: 独立正式 Work、mTLS、已允许 PF 连接及管理路径预检已接入；注册 configd 初次安装与进程重入已有实测（icsm-983）。后续修订、中心签名回执、重启与离线超时仍依赖 icsm-974 后续验收与节点协调。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done
@@ -13089,6 +13089,17 @@ tasks:
       - icsm-97
       - icsm-98
       - icsm-132
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T12:24:57.981Z
+      until: 2026-11-26T00:24:57.981Z
+      epoch: 1
+    notes: 正式 node-opnsense-apply 经注册 Switchyard configd 动作和原生 filter reload 首次安装，已实测活动 IPv4 TCP 出口更换、拒绝旧宽泛连接、同一操作重放、原生重载空操作按 UUID/租约恢复和 SIGKILL 串行进入（icsm-983）。继续以真实原生 Web UI Apply、重载与重启、并发独立本地编辑、管理失联超时精确回退验证本任务。
   - id: icsm-975
     title: Elicit six-part quality scenario for icsm-78
     status: withdrawn
@@ -13229,3 +13240,54 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-981
     originKey: issue:icsm-7:icsm-981
+  - id: icsm-984
+    title: Elicit six-part quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    priority: high
+    question: Elicit six-part quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-84:scenario~8
+  - id: icsm-985
+    title: Quantify response measure in quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    question: Quantify response measure in quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-84:measure
+    resultSubject: icsm-84
+    originKey: qaw:icsm-84:measure~8
+    dependsOn:
+      - icsm-984
+  - id: icsm-986
+    title: Rank quality scenario for icsm-84 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-84
+    priority: low
+    question: Rank quality scenario for icsm-84 in a stakeholder workshop
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-84:priority~8
+    dependsOn:
+      - icsm-985

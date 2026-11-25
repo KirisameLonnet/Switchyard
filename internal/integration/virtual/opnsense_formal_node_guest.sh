@@ -83,3 +83,129 @@ cmp "$work/pf-prepared.json" "$work/pf-management-recovered.json"
 test "$(sha256 -q /conf/config.xml)" = "$config_before"
 test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
 jq -ncM --slurpfile result "$work/pf-management-recovered.json" '{switchyardFixture:"pf-management-recovered",result:$result[0]}'
+if [ -f /mnt/probe/apply-gateway ]; then
+  apply_pf_node() {
+    /mnt/probe/switchyard node-opnsense-apply --config "$1" --management "$client_dir/management.json"
+  }
+  if apply_pf_node "$work/pf-node-foreign.json" > "$work/pf-apply-denied.json" 2> "$work/pf-apply-denied.err"; then exit 1; fi
+  test ! -s "$work/pf-apply-denied.json"
+  grep -q 'OPNsense assignment is stale or not authorized for this node scope' "$work/pf-apply-denied.err"
+  if apply_pf_node "$work/pf-node.json" > "$work/pf-apply-denied.json" 2> "$work/pf-apply-denied.err"; then
+    echo 'formal gateway install accepted a still-active state from the broader earlier ACL'
+    exit 1
+  fi
+  test ! -s "$work/pf-apply-denied.json"
+  if ! grep -q 'OPNsense existing states do not match the published traffic classes' "$work/pf-apply-denied.err"; then
+    cat "$work/pf-apply-denied.err" >&2
+    exit 1
+  fi
+  test ! -e /conf/switchyard/opnsense-gateway.json
+  test "$(sha256 -q /conf/config.xml)" = "$config_before"
+  test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
+  # The fixture clears only its own old flows, then creates a current-policy state.
+  pfctl -k 192.0.2.42 -k 203.0.113.70
+  packet_connect 192.0.2.42 45026 swy-exit-a
+  if [ -f /mnt/probe/reload-noop ]; then
+    mkfifo -m 0600 "$work/boot-ready" "$work/boot-release"
+    /usr/local/bin/php -r '
+      $boot = fopen("/var/run/booting", "a+e");
+      if (!$boot || !flock($boot, LOCK_EX | LOCK_NB)) { exit(1); }
+      file_put_contents($argv[1], "locked\n");
+      if (file_get_contents($argv[2]) !== "release\n") { exit(1); }
+    ' "$work/boot-ready" "$work/boot-release" &
+    boot_pid=$!
+    read -r boot_status < "$work/boot-ready"
+    test "$boot_status" = locked
+    reload_status=0
+    apply_pf_node "$work/pf-node.json" > "$work/pf-reload-fault.json" 2> "$work/pf-reload-fault.err" || reload_status=$?
+    printf '%s\n' release > "$work/boot-release"
+    wait "$boot_pid"
+    test "$reload_status" -ne 0
+    test ! -s "$work/pf-reload-fault.json"
+    if ! jq -e '.phase == "restored" and (.result | not)' /conf/switchyard/opnsense-gateway.json >/dev/null; then
+      cat "$work/pf-reload-fault.err" >&2
+      jq '{phase}' /conf/switchyard/opnsense-gateway.json
+      exit 1
+    fi
+    scoped_filter read "$packet_rule" packet-lease | jq -e '.rule.gateway == "SWY_PACKET_A"' >/dev/null
+    test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
+    packet_connect 192.0.2.42 45037 swy-exit-a
+    packet_connect 192.0.2.43 45038 blocked
+    acl_probe 192.0.2.42 45039 blocked
+    acl_probe 192.0.2.44 45040 swy-exit-a
+    echo 'native OPNsense skipped reload under its boot predicate; official agent restored the exact leased model and active traffic stayed on the original gateway'
+    jq -ncM --arg active "$pf_before" --slurpfile journal /conf/switchyard/opnsense-gateway.json \
+      '{switchyardFixture:"pf-gateway-restored",result:{phase:$journal[0].phase,planHash:$journal[0].permit.planHash,nodeFence:$journal[0].permit.nodeFence,activeRulesSha256:$active}}'
+    return 0
+  fi
+  if [ -f /mnt/probe/crash-reload ]; then
+    install -d -m 0700 /tmp/switchyard-reload-fault
+    mkfifo -m 0600 /tmp/switchyard-reload-fault/release
+    reload_script=/usr/local/etc/rc.filter_configure
+    mv "$reload_script" "$reload_script.switchyard-fixture"
+    cat > "$reload_script" <<'SH'
+#!/bin/sh
+set -eu
+printf '%s\n' ready > /tmp/switchyard-reload-fault/ready
+IFS= read -r action < /tmp/switchyard-reload-fault/release
+test "$action" = reload
+exec /usr/local/etc/rc.filter_configure.switchyard-fixture "$@"
+SH
+    chmod 0700 "$reload_script"
+    /mnt/probe/switchyard node-opnsense-apply --config "$work/pf-node.json" --management "$client_dir/management.json" \
+      > "$work/pf-killed.json" 2> "$work/pf-killed.err" &
+    apply_pid=$!
+    for attempt in $(seq 1 150); do
+      if grep -qx ready /tmp/switchyard-reload-fault/ready 2>/dev/null; then break; fi
+      kill -0 "$apply_pid" 2>/dev/null || { cat "$work/pf-killed.err" >&2; exit 1; }
+      sleep .08
+    done
+    grep -qx ready /tmp/switchyard-reload-fault/ready
+    jq -e '.phase == "activating"' /conf/switchyard/opnsense-gateway.json >/dev/null
+    scoped_filter read "$packet_rule" packet-lease | jq -e '.rule.gateway == "SWY_PACKET_B"' >/dev/null
+    test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
+    packet_connect 192.0.2.42 45031 swy-exit-a
+    kill -KILL "$apply_pid"
+    if wait "$apply_pid"; then exit 1; fi
+    test ! -s "$work/pf-killed.json"
+    if apply_pf_node "$work/pf-node.json" > "$work/pf-install-busy.json" 2> "$work/pf-install-busy.err"; then exit 1; fi
+    test ! -s "$work/pf-install-busy.json"
+    grep -q 'node block journal is locked by another operation' "$work/pf-install-busy.err"
+    printf '%s\n' reload > /tmp/switchyard-reload-fault/release
+    for attempt in $(seq 1 150); do
+      if pfctl -P -s rules | grep -F "$packet_rule" | grep -Fq '198.51.101.15'; then break; fi
+      sleep .08
+    done
+    pfctl -P -s rules | grep -F "$packet_rule" | grep -Fq '198.51.101.15'
+    mv -f "$reload_script.switchyard-fixture" "$reload_script"
+    for attempt in $(seq 1 30); do
+      if apply_pf_node "$work/pf-node.json" > "$work/pf-first-apply.json" 2> "$work/pf-install-busy.err"; then break; fi
+      grep -q 'node block journal is locked by another operation' "$work/pf-install-busy.err" || {
+        cat "$work/pf-install-busy.err" >&2; exit 1; }
+      sleep .1
+    done
+    test -s "$work/pf-first-apply.json"
+    echo 'formal OPNsense apply was killed between the saved model and PF reload; inherited lock serialized the next process, and the official retry read back the real active result'
+  elif ! apply_pf_node "$work/pf-node.json" > "$work/pf-first-apply.json"; then
+    pfctl -P -vv -s states | awk '/192[.]0[.]2[.]42/ { show=5 } show>0 { print; show-- }'
+    if [ -f /conf/switchyard/opnsense-gateway.json ]; then jq '{phase}' /conf/switchyard/opnsense-gateway.json; fi
+    stat -f 'native config owner=%u mode=%p links=%l' /conf/config.xml
+    scoped_filter read "$packet_rule" packet-lease >/dev/null
+    exit 1
+  fi
+  packet_connect 192.0.2.42 45027 swy-exit-b
+  packet_connect 192.0.2.43 45028 blocked
+  acl_probe 192.0.2.42 45029 blocked
+  acl_probe 192.0.2.44 45030 swy-exit-a
+  config_after=$(sha256 -q /conf/config.xml)
+  pf_after=$(pfctl -P -a '*' -s rules | sha256 -q)
+  test "$config_after" != "$config_before"
+  test "$pf_after" != "$pf_before"
+  apply_pf_node "$work/pf-node.json" > "$work/pf-replayed-apply.json"
+  cmp "$work/pf-first-apply.json" "$work/pf-replayed-apply.json"
+  test "$config_after" = "$(sha256 -q /conf/config.xml)"
+  test "$pf_after" = "$(pfctl -P -a '*' -s rules | sha256 -q)"
+  jq -e --arg pf "$pf_after" '.phase == "verified" and .result.activeRulesSha256 == $pf' /conf/switchyard/opnsense-gateway.json >/dev/null
+  echo 'shipped node-opnsense-apply refused a pre-existing unapproved PF state, then installed a real new egress and replayed the local record without rewriting PF'
+  jq -ncM --slurpfile result "$work/pf-replayed-apply.json" '{switchyardFixture:"pf-gateway-applied",result:$result[0]}'
+fi

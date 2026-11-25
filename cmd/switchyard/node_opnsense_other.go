@@ -14,3 +14,7 @@ func runNodeOPNsenseInspect(_ []string, _ io.Writer) error {
 func runNodeOPNsensePrepare(_ []string, _ io.Writer) error {
 	return errors.New("node-opnsense-prepare requires FreeBSD on OPNsense")
 }
+
+func runNodeOPNsenseApply(_ []string, _ io.Writer) error {
+	return errors.New("node-opnsense-apply requires FreeBSD on OPNsense")
+}

@@ -6,7 +6,7 @@ const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
-const [exchange, container] = process.argv.slice(2);
+const [exchange, container, applyGateway] = process.argv.slice(2);
 const docker = promisify(execFile);
 
 async function until(read, deadline, what) {
@@ -86,6 +86,18 @@ async function run() {
     const [recovered] = await read(/^(?:\{"switchyardFixture":"pf-management-recovered",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 15000);
     if (!recovered.startsWith('{')) throw new Error(`OPNsense management path did not recover: ${recovered}`);
     await publish('/tmp/pf-management-recovered.json', JSON.parse(recovered).result);
+    if (applyGateway === '1' || applyGateway === 'crash-reload') {
+      const [applied] = await read(/^(?:\{"switchyardFixture":"pf-gateway-applied",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 55000);
+      if (!applied.startsWith('{')) throw new Error(`OPNsense gateway application failed: ${applied}`);
+      await publish('/tmp/pf-gateway-applied.json', JSON.parse(applied).result);
+      process.stdout.write('The formal OPNsense agent installed a new PF egress and replayed the native result.\n');
+    }
+    if (applyGateway === 'fail-reload') {
+      const [restored] = await read(/^(?:\{"switchyardFixture":"pf-gateway-restored",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 55000);
+      if (!restored.startsWith('{')) throw new Error(`OPNsense gateway rollback failed: ${restored}`);
+      await publish('/tmp/pf-gateway-restored.json', JSON.parse(restored).result);
+      process.stdout.write('The formal OPNsense agent restored only the leased gateway after native reload did not activate it.\n');
+    }
   } finally {
     console.destroy();
     transcript.end();

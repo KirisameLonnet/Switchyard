@@ -401,6 +401,7 @@ sync_console_history_revocation() {
 if [ "$mode" = serve-opnsense-node ]; then
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_PF_TEST_GUARDED="${SWITCHYARD_PF_TEST_GUARDED:-0}" \
+    -e SWITCHYARD_PF_TEST_APPLY="${SWITCHYARD_PF_TEST_APPLY:-0}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 200s &
   control_test=$!
   exercise_formal_opnsense_node

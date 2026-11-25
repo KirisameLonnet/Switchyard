@@ -143,4 +143,43 @@ func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request e
 		t.Fatal("restored endpoint did not reproduce the same native and management proof")
 	}
 	t.Log("independent management TLS failed on the real endpoint while etcd still authorized Work, then recovered to the same observed path")
+	if os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "fail-reload" {
+		const resultFile = "/tmp/pf-gateway-restored.json"
+		waitServeTestWithin(t, ctx, nil, 55*time.Second, "native OPNsense reload failure and scoped restoration", func() bool {
+			_, err := os.Stat(resultFile)
+			return err == nil
+		})
+		var restored struct {
+			Phase       string `json:"phase"`
+			PlanHash    string `json:"planHash"`
+			NodeFence   uint64 `json:"nodeFence"`
+			RulesDigest string `json:"activeRulesSha256"`
+		}
+		data, err := os.ReadFile(resultFile)
+		if err != nil || json.Unmarshal(data, &restored) != nil || restored.Phase != "restored" || restored.PlanHash != planHash ||
+			restored.NodeFence != request.NodeFence || restored.RulesDigest != receipt.Gateway.ActiveRulesDigest {
+			t.Fatal("formal OPNsense installer did not restore the exact pre-activation PF")
+		}
+	}
+	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "1" || mode == "crash-reload" {
+		const resultFile = "/tmp/pf-gateway-applied.json"
+		waitServeTestWithin(t, ctx, nil, 55*time.Second, "formal OPNsense native applied and replayed", func() bool {
+			_, err := os.Stat(resultFile)
+			return err == nil
+		})
+		var applied struct {
+			PlanHash         string `json:"planHash"`
+			TargetRevision   uint64 `json:"targetRevision"`
+			NodeFence        uint64 `json:"nodeFence"`
+			OperationID      string `json:"operationId"`
+			ManagementDigest string `json:"managementPathSha256"`
+			RulesDigest      string `json:"activeRulesSha256"`
+		}
+		data, err := os.ReadFile(resultFile)
+		if err != nil || json.Unmarshal(data, &applied) != nil || applied.PlanHash != planHash || applied.TargetRevision != receipt.Revision ||
+			applied.NodeFence != receipt.NodeFence || applied.OperationID != request.OperationID || applied.ManagementDigest != receipt.ManagementDigest ||
+			len(applied.RulesDigest) != 64 || applied.RulesDigest == receipt.Gateway.ActiveRulesDigest {
+			t.Fatal("formal OPNsense installer did not return the verified native change")
+		}
+	}
 }

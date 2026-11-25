@@ -1,0 +1,296 @@
+//go:build freebsd
+
+package agent
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"time"
+
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/opnsense"
+)
+
+var ErrOPNsenseNode = errors.New("OPNsense node installation requires current authorization and a verified native state")
+
+const opnsenseJournalName = "opnsense-gateway.json"
+const opnsenseJournalSchema = "switchyard.node-opnsense-gateway.v1"
+const opnsenseJournalLimit = 96 << 10
+
+type OPNsenseAssignment struct {
+	Permit      domain.OPNsensePlanPermit
+	Rules       []domain.OPNsenseRuleEvidence
+	Ingress     []opnsense.IngressIdentity
+	DataDevices map[string]bool
+}
+
+type OPNsenseInstallResult struct {
+	PlanHash       string `json:"planHash"`
+	TargetRevision uint64 `json:"targetRevision"`
+	OperationID    string `json:"operationId"`
+	NodeFence      uint64 `json:"nodeFence"`
+	RulesDigest    string `json:"activeRulesSha256"`
+	Management     string `json:"managementPathSha256"`
+}
+
+type opnsenseJournalRecord struct {
+	Schema    string                    `json:"schemaVersion"`
+	Phase     string                    `json:"phase"`
+	Permit    domain.OPNsensePlanPermit `json:"permit"`
+	Candidate string                    `json:"candidateRulesSha256"`
+	Path      string                    `json:"managementPathSha256"`
+	Result    *OPNsenseInstallResult    `json:"result,omitempty"`
+}
+
+func (r opnsenseJournalRecord) valid() bool {
+	if r.Schema != opnsenseJournalSchema || r.Permit.NodeFence == 0 || r.Permit.OperationID == "" ||
+		!validJournalDigest(r.Permit.PlanHash) || !validJournalDigest(r.Candidate) || !validJournalDigest(r.Path) {
+		return false
+	}
+	switch r.Phase {
+	case "prepared", "activating", "restoring", "restored":
+		return r.Result == nil
+	case "verified":
+		return r.Result != nil && r.Result.PlanHash == r.Permit.PlanHash && r.Result.TargetRevision == r.Permit.TargetRevision &&
+			r.Result.OperationID == r.Permit.OperationID && r.Result.NodeFence == r.Permit.NodeFence &&
+			r.Result.Management == r.Path && validJournalDigest(r.Result.RulesDigest)
+	}
+	return false
+}
+
+func (r opnsenseJournalRecord) save(journal *nodeJournal) error {
+	if !r.valid() {
+		return ErrOPNsenseNode
+	}
+	return journal.writeRecord(opnsenseJournalName, opnsenseJournalLimit, r)
+}
+
+// ApplyOPNsenseGateway installs the first, scoped gateway-only transaction.
+// Further target revisions and authority takeover use a separate handshake.
+func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPath,
+	authorize func(context.Context) (OPNsenseAssignment, error)) (OPNsenseInstallResult, error) {
+	var empty OPNsenseInstallResult
+	if ctx == nil || authorize == nil {
+		return empty, ErrOPNsenseNode
+	}
+	assignment, err := authorize(ctx)
+	if err != nil {
+		return empty, err
+	}
+	p := assignment.Permit
+	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
+	if err != nil || !time.Now().Before(expiry) || p.ExpectedCurrentRevision != 0 || p.TargetRevision == 0 || len(assignment.Rules) == 0 {
+		return empty, ErrOPNsenseNode
+	}
+	if err := opnsense.CheckGatewayMutationSupport(ctx); err != nil {
+		return empty, err
+	}
+	directory := opnsense.GatewayJournalDirectory
+	if err = os.Mkdir(directory, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return empty, ErrJournal
+	}
+	parent, err := os.Open(filepath.Dir(directory))
+	if err != nil {
+		return empty, ErrJournal
+	}
+	if err := errors.Join(parent.Sync(), parent.Close()); err != nil {
+		return empty, ErrJournal
+	}
+	journal, err := openNodeJournal(directory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	verify := func() error {
+		current, err := authorize(ctx)
+		if err != nil || !time.Now().Before(expiry) || !reflect.DeepEqual(current, assignment) {
+			return errors.Join(ErrOPNsenseNode, err)
+		}
+		return nil
+	}
+	var record opnsenseJournalRecord
+	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &record)
+	if err != nil || found && !record.valid() || !found && p.NodeFence != 1 {
+		return empty, ErrOPNsenseNode
+	}
+	if found && !reflect.DeepEqual(record.Permit, p) {
+		if record.Phase == "verified" || !opnsensePermitRenewed(record.Permit, p) {
+			return empty, ErrOPNsenseNode
+		}
+		if err := verify(); err != nil {
+			return empty, err
+		}
+		record.Permit = p
+		if record.Phase == "restored" {
+			record.Phase = "prepared"
+		}
+		if err := record.save(journal); err != nil {
+			return empty, err
+		}
+	}
+	if !found {
+		prepared, err := opnsense.PrepareGatewayBatch(ctx, assignment.Rules)
+		if err != nil {
+			return empty, err
+		}
+		if err := opnsense.VerifyIngressBoundary(ctx, assignment.Ingress, assignment.Rules); err != nil {
+			return empty, err
+		}
+		if _, err := opnsense.CheckGatewayStates(ctx, assignment.Rules); err != nil {
+			return empty, err
+		}
+		path, err := opnsense.ObserveManagementPath(ctx, management, assignment.DataDevices)
+		if err != nil {
+			return empty, err
+		}
+		if err := verify(); err != nil {
+			return empty, err
+		}
+		record = opnsenseJournalRecord{Schema: opnsenseJournalSchema, Phase: "prepared", Permit: p,
+			Candidate: prepared.CandidateDigest, Path: path}
+		if err := record.save(journal); err != nil {
+			return empty, err
+		}
+	}
+	return runOPNsenseGateway(ctx, journal, record, assignment, management, verify)
+}
+
+func opnsensePermitRenewed(previous, current domain.OPNsensePlanPermit) bool {
+	if current.NodeFence <= previous.NodeFence || current.NodeFence-previous.NodeFence != 1 || current.OperationID == previous.OperationID {
+		return false
+	}
+	previous.NodeFence, previous.OperationID, previous.ExpiresAt = current.NodeFence, current.OperationID, current.ExpiresAt
+	return reflect.DeepEqual(previous, current)
+}
+
+func runOPNsenseGateway(ctx context.Context, journal *nodeJournal, record opnsenseJournalRecord, assignment OPNsenseAssignment,
+	management opnsense.ManagementPath, verify func() error) (OPNsenseInstallResult, error) {
+	var empty OPNsenseInstallResult
+	if record.Phase == "restored" {
+		return empty, ErrOPNsenseNode
+	}
+	if record.Phase == "restoring" {
+		return empty, errors.Join(ErrOPNsenseNode, restoreOPNsenseGateway(ctx, journal, record, assignment))
+	}
+	// A complete active state may have survived a lost stdout reply or a crash
+	// after the native reload. Re-verify it before returning or recording it.
+	if active, err := opnsense.ObserveGatewayBatch(ctx, assignment.Rules, true); err == nil && record.Phase != "prepared" {
+		return verifyOPNsenseActivation(ctx, journal, record, assignment, management, verify, active)
+	}
+	if record.Phase == "verified" {
+		return empty, ErrOPNsenseNode
+	}
+	if record.Phase == "prepared" {
+		current, err := opnsense.PrepareGatewayBatch(ctx, assignment.Rules)
+		if err != nil || current.CandidateDigest != record.Candidate {
+			return empty, errors.Join(ErrOPNsenseNode, err)
+		}
+	}
+	if err := opnsense.VerifyIngressBoundary(ctx, assignment.Ingress, assignment.Rules); err != nil {
+		return empty, err
+	}
+	if _, err := opnsense.CheckGatewayStates(ctx, assignment.Rules); err != nil {
+		return empty, err
+	}
+	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules); err != nil {
+		return empty, err
+	}
+	path, err := opnsense.ObserveManagementPath(ctx, management, assignment.DataDevices)
+	if err != nil || path != record.Path {
+		return empty, opnsense.ErrManagementPath
+	}
+	record.Phase = "activating"
+	if err := record.save(journal); err != nil {
+		return empty, err
+	}
+	if err := verify(); err != nil {
+		return empty, err
+	}
+	if err := opnsense.SetGatewayBatch(ctx, journal.lock, assignment.Rules, false); err != nil {
+		record.Phase = "restoring"
+		return empty, errors.Join(err, record.save(journal))
+	}
+	if err := verify(); err != nil {
+		return empty, errors.Join(err, restoreOPNsenseGateway(ctx, journal, record, assignment))
+	}
+	if err := opnsense.ReloadGatewayPF(ctx, journal.lock); err != nil {
+		record.Phase = "restoring"
+		return empty, errors.Join(err, record.save(journal))
+	}
+	active, err := opnsense.ObserveGatewayBatch(ctx, assignment.Rules, true)
+	if err != nil {
+		return empty, errors.Join(err, restoreOPNsenseGateway(ctx, journal, record, assignment))
+	}
+	return verifyOPNsenseActivation(ctx, journal, record, assignment, management, verify, active)
+}
+
+func verifyOPNsenseActivation(ctx context.Context, journal *nodeJournal, record opnsenseJournalRecord, assignment OPNsenseAssignment,
+	management opnsense.ManagementPath, verify func() error, active []domain.OPNsenseRuleEvidence) (OPNsenseInstallResult, error) {
+	var empty OPNsenseInstallResult
+	fail := func(err error) (OPNsenseInstallResult, error) {
+		if record.Phase == "activating" {
+			err = errors.Join(err, restoreOPNsenseGateway(ctx, journal, record, assignment))
+		}
+		return empty, err
+	}
+	if err := verify(); err != nil {
+		return fail(err)
+	}
+	if err := opnsense.VerifyIngressBoundary(ctx, assignment.Ingress, active); err != nil {
+		return fail(err)
+	}
+	if _, err := opnsense.CheckGatewayStates(ctx, assignment.Rules); err != nil {
+		return fail(err)
+	}
+	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules); err != nil {
+		return fail(err)
+	}
+	path, err := opnsense.ObserveManagementPath(ctx, management, assignment.DataDevices)
+	if err != nil || path != record.Path {
+		return fail(opnsense.ErrManagementPath)
+	}
+	if err := verify(); err != nil {
+		return fail(err)
+	}
+	p := record.Permit
+	result := OPNsenseInstallResult{PlanHash: p.PlanHash, TargetRevision: p.TargetRevision, OperationID: p.OperationID,
+		NodeFence: p.NodeFence, RulesDigest: active[0].PFRulesDigest, Management: path}
+	if record.Phase == "verified" {
+		if *record.Result != result {
+			return empty, ErrOPNsenseNode
+		}
+		return result, nil
+	}
+	record.Phase, record.Result = "verified", &result
+	if err := record.save(journal); err != nil {
+		return empty, err
+	}
+	return result, nil
+}
+
+func restoreOPNsenseGateway(ctx context.Context, journal *nodeJournal, record opnsenseJournalRecord, assignment OPNsenseAssignment) error {
+	record.Phase, record.Result = "restoring", nil
+	if err := record.save(journal); err != nil {
+		return err
+	}
+	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 22*time.Second)
+	defer cancel()
+	if err := opnsense.SetGatewayBatch(recovery, journal.lock, assignment.Rules, true); err != nil {
+		return err
+	}
+	if err := opnsense.ReloadGatewayPF(recovery, journal.lock); err != nil {
+		return err
+	}
+	active, err := opnsense.ObserveGatewayBatch(recovery, assignment.Rules, false)
+	if err != nil {
+		return err
+	}
+	if err := opnsense.VerifyIngressBoundary(recovery, assignment.Ingress, active); err != nil {
+		return err
+	}
+	record.Phase = "restored"
+	return record.save(journal)
+}

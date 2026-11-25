@@ -49,10 +49,15 @@ func readNodeOPNsensePlanConfig(command string, args []string, options *nodeOPNs
 	usage := "usage: switchyard " + command + " --config FILE"
 	if options != nil {
 		flags.Var(&options.managementFile, "management", "")
-		flags.BoolVar(&options.verifyIngress, "verify-ingress-rules", false, "")
-		usage += " [--management FILE] [--verify-ingress-rules]"
+		if command == "node-opnsense-prepare" {
+			flags.BoolVar(&options.verifyIngress, "verify-ingress-rules", false, "")
+			usage += " [--management FILE] [--verify-ingress-rules]"
+		} else {
+			usage += " --management FILE"
+		}
 	}
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !file.set {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !file.set ||
+		command == "node-opnsense-apply" && (options == nil || !options.managementFile.set) {
 		return config, errors.New(usage)
 	}
 	if readAuthorizeInput(file.value, &config, 256<<10) != nil || config.Authority.Intent.Root == "" {

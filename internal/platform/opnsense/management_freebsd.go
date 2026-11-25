@@ -118,13 +118,31 @@ func observeManagementRoute(ctx context.Context, path ManagementPath) (managemen
 	if !sourcePresent {
 		return empty, ErrManagementPath
 	}
-	family := "-4"
-	if path.Source.Is6() {
-		family = "-6"
-	}
-	result, err := query(ctx, "/sbin/route", family, "-n", "get", path.Endpoint.Addr().String())
+	route, err := nativeRouteTo(ctx, path.Endpoint.Addr())
 	if err != nil {
 		return empty, ErrManagementPath
+	}
+	if route.device != device.Name {
+		return empty, ErrManagementPath
+	}
+	return managementRoute{device.Name, device.Index, device.HardwareAddr.String(), route.nextHop}, nil
+}
+
+type routeSelection struct {
+	device  string
+	nextHop string
+	direct  bool
+}
+
+func nativeRouteTo(ctx context.Context, address netip.Addr) (routeSelection, error) {
+	var empty routeSelection
+	family := "-4"
+	if address.Is6() {
+		family = "-6"
+	}
+	result, err := query(ctx, "/sbin/route", family, "-n", "get", address.String())
+	if err != nil {
+		return empty, err
 	}
 	fields := make(map[string]string)
 	for line := range strings.SplitSeq(result, "\n") {
@@ -137,15 +155,16 @@ func observeManagementRoute(ctx context.Context, path ManagementPath) (managemen
 		}
 	}
 	flags := strings.Split(strings.Trim(fields["flags"], "<>"), ",")
-	var up bool
+	var up, gateway bool
 	for _, flag := range flags {
 		if flag == "BLACKHOLE" || flag == "REJECT" || flag == "LOCAL" {
 			return empty, ErrManagementPath
 		}
 		up = up || flag == "UP"
+		gateway = gateway || flag == "GATEWAY"
 	}
-	if fields["interface"] != device.Name || !up {
+	if !validGateway(fields["interface"]) || !up {
 		return empty, ErrManagementPath
 	}
-	return managementRoute{device.Name, device.Index, device.HardwareAddr.String(), fields["gateway"]}, nil
+	return routeSelection{fields["interface"], fields["gateway"], !gateway}, nil
 }

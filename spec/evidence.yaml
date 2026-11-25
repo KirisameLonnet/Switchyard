@@ -1757,3 +1757,21 @@ evidence:
       - icsm-98
     limitations:
       - 覆盖静态活动 PF 入口和日志原语，正式 OPNsense 写入、连接状态、回执和恢复待验证。
+  - id: icsm-983
+    title: 隔离 OPNsense 注册 configd 初次网关安装、原生重载空操作及 SIGKILL 重入
+    kind: test
+    result: supports
+    context: verification/opnsense-configd-apply-2026-11-25.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10 FreeBSD amd64/UFS QEMU KVM，实际双 mTLS etcd 与双正式 serve
+    scenario: 合法 IPv4 TCP Work 安装及回读、新旧流量限制、重放、原生 reload 空操作按对象恢复、SIGKILL 期间跨进程互斥及重入
+    version: d3a8d3e 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-84
+      - icsm-96
+      - icsm-97
+      - icsm-98
+      - icsm-132
+    limitations:
+      - 首次 IPv4 TCP；Web UI Apply、设备重启、并发独立编辑、离线超时和中心签名回执仍需实测

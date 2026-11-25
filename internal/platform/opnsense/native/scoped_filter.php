@@ -15,16 +15,17 @@ function scopedFilter(array $arguments): array
     $lease = $arguments[3] ?? '';
     if ((!scopedRuleIdentity($uuid, $lease) || !(($operation === 'read' && $count === 4) || ($operation === 'set' && $count === 9)
             || ($operation === 'observe' && $count === 5 && scopedNativeID($arguments[4]))))
-        && !(in_array($operation, ['prepare-batch', 'set-batch'], true) && $count === 3)) {
+        && !(in_array($operation, ['prepare-batch', 'set-batch', 'set-guarded-batch'], true) && $count === 3)) {
         return ['status' => 'invalid-request'];
     }
     $config = Config::getInstance();
     $config->lock();
     try {
         $root = $config->object();
-        if ($operation === 'prepare-batch' || $operation === 'set-batch') {
-            $changes = scopedBatchInput($arguments[2]);
-            return $changes === null ? ['status' => 'invalid-request'] : scopedFilterBatch($config, $root, $changes, $operation === 'set-batch');
+        if (in_array($operation, ['prepare-batch', 'set-batch', 'set-guarded-batch'], true)) {
+            $guarded = $operation === 'set-guarded-batch';
+            $changes = scopedBatchInput($arguments[2], $guarded);
+            return $changes === null ? ['status' => 'invalid-request'] : scopedFilterBatch($config, $root, $changes, $operation !== 'prepare-batch', $guarded);
         }
         if ($operation === 'set') {
             [, , , , $digest, $previous, $next, $outInterface, $nextHop] = $arguments;
@@ -84,7 +85,7 @@ function scopedReadOwnedRule(SimpleXMLElement $root, string $uuid, string $lease
     ]];
 }
 
-function scopedBatchInput(string $raw): ?array
+function scopedBatchInput(string $raw, bool $guarded): ?array
 {
     if (strlen($raw) > 64 * 1024) {
         return null;
@@ -98,6 +99,9 @@ function scopedBatchInput(string $raw): ?array
         return null;
     }
     $fields = ['uuid', 'lease', 'digest', 'previous', 'next', 'outInterface', 'nextHop'];
+    if ($guarded) {
+        $fields = array_merge($fields, ['previousInterface', 'previousDevice', 'previousHop', 'targetDevice']);
+    }
     $seen = [];
     foreach ($changes as $change) {
         if (!is_array($change) || count($change) !== count($fields)) {
@@ -116,7 +120,7 @@ function scopedBatchInput(string $raw): ?array
     return $changes;
 }
 
-function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $changes, bool $save): array
+function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $changes, bool $save, bool $guarded = false): array
 {
     $updates = [];
     $snapshots = [];
@@ -146,6 +150,15 @@ function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $change
         }
         if (!scopedGateway($root, $next, $family, $outInterface, $nextHop)) {
             return ['status' => 'gateway-conflict'];
+        }
+        if ($guarded) {
+            $oldGateway = scopedGatewayDetails($root, $previous, $family);
+            $newGateway = scopedGatewayDetails($root, $next, $family);
+            if ($oldGateway === null || $newGateway === null || $oldGateway['interfaceKey'] !== $change['previousInterface']
+                || $oldGateway['device'] !== $change['previousDevice'] || $newGateway['device'] !== $change['targetDevice']
+                || !scopedHost($change['previousHop'], $family) || inet_pton($oldGateway['nextHop']) !== inet_pton($change['previousHop'])) {
+                return ['status' => 'gateway-conflict'];
+            }
         }
         if (!$save) {
             $observation = scopedFilterObservation($root, $row, $snapshot, $next);
@@ -276,6 +289,27 @@ function scopedGatewayEntry(SimpleXMLElement $root, string $name, string $family
     return $row;
 }
 
+function scopedApplyRequest(string $nonce): array
+{
+    if (!preg_match('/^[a-f0-9]{48}$/D', $nonce)) {
+        return ['status' => 'invalid-request'];
+    }
+    $directory = '/conf/switchyard';
+    $dir = @lstat($directory);
+    $file = $directory . '/gateway-request-' . $nonce . '.json';
+    $info = @lstat($file);
+    if ($dir === false || $dir['uid'] !== 0 || ($dir['mode'] & 0170077) !== 0040000
+        || $info === false || $info['uid'] !== 0 || $info['nlink'] !== 1 || ($info['mode'] & 0170077) !== 0100000
+        || $info['size'] < 1 || $info['size'] > 64 * 1024) {
+        return ['status' => 'unavailable'];
+    }
+    $raw = @file_get_contents($file, false, null, 0, 64 * 1024 + 1);
+    if (!is_string($raw) || strlen($raw) !== $info['size'] || !@unlink($file)) {
+        return ['status' => 'unavailable'];
+    }
+    return scopedFilter(['scoped_filter', 'set-guarded-batch', $raw]);
+}
+
 $privileged = false;
 try {
     // The supported image does not ship the PHP POSIX extension.
@@ -286,7 +320,13 @@ try {
         $result = ['status' => 'unsupported-platform'];
     } else {
         require_once('/usr/local/opnsense/mvc/script/load_phalcon.php');
-        $result = scopedFilter($argv);
+        if (count($argv) === 2 && $argv[1] === 'probe') {
+            $result = ['status' => 'supported', 'schema' => 'switchyard.opnsense-configd-gateway.v1'];
+        } elseif (count($argv) === 3 && $argv[1] === 'apply-request') {
+            $result = scopedApplyRequest($argv[2]);
+        } else {
+            $result = scopedFilter($argv);
+        }
     }
 } catch (Throwable $error) {
     if ($privileged) {
@@ -295,4 +335,4 @@ try {
     $result = ['status' => 'unavailable'];
 }
 echo json_encode($result, JSON_THROW_ON_ERROR) . PHP_EOL;
-exit(in_array($result['status'], ['observed', 'prepared', 'saved', 'already-current'], true) ? 0 : 1);
+exit(in_array($result['status'], ['observed', 'prepared', 'saved', 'already-current', 'supported'], true) ? 0 : 1);

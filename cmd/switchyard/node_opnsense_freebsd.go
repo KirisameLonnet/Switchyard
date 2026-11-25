@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"switchyard/internal/adapters/etcd"
-	"switchyard/internal/domain"
+	"switchyard/internal/agent"
 	"switchyard/internal/platform/opnsense"
 )
 
@@ -64,46 +64,28 @@ func runNodeOPNsensePrepare(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	plan := assignment.Artifact.Plan
-	routes := plan.Routes
-	proofs := make([]domain.OPNsenseRuleEvidence, 0, len(routes))
-	dataDevices := make(map[string]bool)
-	for _, ingress := range plan.ManagedIngress {
-		dataDevices[ingress.Device] = true
-	}
-	for _, route := range routes {
-		if len(route.Candidates) == 0 {
-			return etcd.ErrOPNsensePermit
-		}
-		proofs = append(proofs, route.Candidates[0].Evidence)
-		for _, choice := range route.Candidates {
-			rule := choice.Evidence.Rule
-			dataDevices[rule.CurrentGateway.Device] = true
-			dataDevices[rule.TargetGateway.Device] = true
-		}
+	scoped, err := scopedOPNsenseAssignment(assignment)
+	if err != nil {
+		return err
 	}
 	var managementDigest string
 	if options.managementFile.set {
-		managementDigest, err = opnsense.ObserveManagementPath(ctx, management, dataDevices)
+		managementDigest, err = opnsense.ObserveManagementPath(ctx, management, scoped.DataDevices)
 		if err != nil {
 			return err
 		}
 	}
-	prepared, err := opnsense.PrepareGatewayBatch(ctx, proofs)
+	prepared, err := opnsense.PrepareGatewayBatch(ctx, scoped.Rules)
 	if err != nil {
 		return err
 	}
 	if options.verifyIngress {
-		identities := make([]opnsense.IngressIdentity, 0, len(plan.ManagedIngress))
-		for _, ingress := range plan.ManagedIngress {
-			identities = append(identities, opnsense.IngressIdentity{Device: ingress.Device, Source: ingress.Source})
-		}
-		if err := opnsense.VerifyIngressBoundary(ctx, identities, proofs); err != nil {
+		if err := opnsense.VerifyIngressBoundary(ctx, scoped.Ingress, scoped.Rules); err != nil {
 			return err
 		}
 	}
 	if options.managementFile.set {
-		after, err := opnsense.ObserveManagementPath(ctx, management, dataDevices)
+		after, err := opnsense.ObserveManagementPath(ctx, management, scoped.DataDevices)
 		if err != nil || after != managementDigest {
 			return opnsense.ErrManagementPath
 		}
@@ -120,4 +102,56 @@ func runNodeOPNsensePrepare(args []string, out io.Writer) error {
 		ManagementDigest string                      `json:"managementPathSha256,omitempty"`
 		IngressVerified  bool                        `json:"ingressRulesVerified,omitempty"`
 	}{assignment.Permit.PlanHash, assignment.Permit.NodeFence, assignment.Permit.TargetRevision, prepared, managementDigest, options.verifyIngress})
+}
+
+func runNodeOPNsenseApply(args []string, out io.Writer) error {
+	var options nodeOPNsensePrepareOptions
+	config, err := readNodeOPNsensePlanConfig("node-opnsense-apply", args, &options)
+	if err != nil {
+		return err
+	}
+	var management opnsense.ManagementPath
+	if readAuthorizeInput(options.managementFile.value, &management, 128<<10) != nil {
+		return opnsense.ErrManagementPath
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	authority, intent, closeAuthority, err := openActiveNodeAuthority(ctx, config.Authority)
+	if err != nil {
+		return err
+	}
+	defer closeAuthority()
+	read := func(ctx context.Context) (agent.OPNsenseAssignment, error) {
+		assignment, err := authority.ReadOPNsensePlan(ctx, intent, config.Authority.Intent.Root, config.Request)
+		if err != nil {
+			return agent.OPNsenseAssignment{}, err
+		}
+		return scopedOPNsenseAssignment(assignment)
+	}
+	result, err := agent.ApplyOPNsenseGateway(ctx, management, read)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(result)
+}
+
+func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsenseAssignment, error) {
+	plan := assignment.Artifact.Plan
+	result := agent.OPNsenseAssignment{Permit: assignment.Permit, DataDevices: make(map[string]bool)}
+	for _, ingress := range plan.ManagedIngress {
+		result.Ingress = append(result.Ingress, opnsense.IngressIdentity{Device: ingress.Device, Source: ingress.Source})
+		result.DataDevices[ingress.Device] = true
+	}
+	for _, route := range plan.Routes {
+		if len(route.Candidates) == 0 {
+			return agent.OPNsenseAssignment{}, etcd.ErrOPNsensePermit
+		}
+		result.Rules = append(result.Rules, route.Candidates[0].Evidence)
+		for _, choice := range route.Candidates {
+			rule := choice.Evidence.Rule
+			result.DataDevices[rule.CurrentGateway.Device] = true
+			result.DataDevices[rule.TargetGateway.Device] = true
+		}
+	}
+	return result, nil
 }

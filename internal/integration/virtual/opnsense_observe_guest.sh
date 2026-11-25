@@ -53,6 +53,11 @@ if (!is_array($key) || !isset($key['key'], $key['secret'])) {
 file_put_contents($argv[1], 'user = "' . $key['key'] . ':' . $key['secret'] . '"' . PHP_EOL);
 PHP
 php "$work/prepare.php" "$work/curl.conf"
+if [ -f /mnt/probe/apply-gateway ]; then
+  install -d -m 0755 /usr/local/opnsense/scripts/Switchyard
+  install -m 0644 /mnt/probe/scoped-filter.php /usr/local/opnsense/scripts/Switchyard/scoped_filter.php
+  install -m 0644 /mnt/probe/actions_switchyard.conf /usr/local/opnsense/service/conf/actions.d/actions_switchyard.conf
+fi
 service configd onestart
 kldstat -n pf.ko >/dev/null || kldload pf
 printf 'set skip on lo0\nblock in on epair0a all\n' > "$work/pf.conf"

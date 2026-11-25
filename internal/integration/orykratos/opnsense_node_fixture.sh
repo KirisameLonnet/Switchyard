@@ -14,6 +14,7 @@ prepare_formal_opnsense_node() {
   cp "$pf_fixture/opnsense_scoped_packet_path_guest.sh" "$work/pf-iso/scoped-packet-path.sh"
   cp "$pf_fixture/opnsense_formal_node_guest.sh" "$work/pf-iso/formal-node.sh"
   cp "$root/internal/platform/opnsense/native/scoped_filter.php" "$work/pf-iso/scoped-filter.php"
+  cp "$root/internal/platform/opnsense/native/actions_switchyard.conf" "$work/pf-iso/actions_switchyard.conf"
   case "${SWITCHYARD_PF_TEST_FAMILY:-inet}" in
     inet) touch "$work/pf-iso/emit-compile-evidence" ;;
     inet6) cp "$pf_fixture/opnsense_scoped_ipv6_guest.sh" "$work/pf-iso/scoped-packet-ipv6.sh" ;;
@@ -26,6 +27,13 @@ prepare_formal_opnsense_node() {
       GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/pf-iso/agent.test" ./internal/agent
       ;;
     *) echo 'guarded ingress fixture requires inet' >&2; return 1 ;;
+  esac
+  case "${SWITCHYARD_PF_TEST_APPLY:-0}:${SWITCHYARD_PF_TEST_GUARDED:-0}" in
+    0:*) ;;
+    1:1) touch "$work/pf-iso/apply-gateway" ;;
+    fail-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/reload-noop" ;;
+    crash-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/crash-reload" ;;
+    *) echo 'gateway application fixture requires the guarded ingress' >&2; return 1 ;;
   esac
   GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/pf-iso/switchyard" ./cmd/switchyard
   GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/pf-iso/pf-traffic" ./internal/integration/virtual/pftraffic
@@ -57,7 +65,7 @@ exercise_formal_opnsense_node() {
   state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$opnsense")
   test "$state" = "container:$pg|false|0"
   docker start "$opnsense" >/dev/null
-  if ! node "$pf_fixture/opnsense_formal_node_console.cjs" "$work/pf-exchange" "$ory"; then
+  if ! node "$pf_fixture/opnsense_formal_node_console.cjs" "$work/pf-exchange" "$ory" "${SWITCHYARD_PF_TEST_APPLY:-0}"; then
     docker logs --tail 20 "$opnsense" >&2
     if [ -f "$work/pf-exchange/native.serial" ]; then tail -25 "$work/pf-exchange/native.serial" >&2; fi
     return 1

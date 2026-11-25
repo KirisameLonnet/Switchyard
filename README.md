@@ -172,7 +172,9 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 追加 `--verify-ingress-rules` 可核对受管主机的活动 PF 规则顺序。每条已授权精确规则必须位于对应主机的默认阻断前，且中间不能有可匹配该来源的放行路径。安装仍需核对已存在的连接状态。[原生入口规则与持久锁联测](verification/opnsense-ingress-boundary-2026-11-25.json)
 
-原生 Automation 回退在隔离来宾中撤销了同一模型的并发独立规则。OPNsense 的产品写入仍待完成按受管对象范围恢复的适配器。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
+受控首次安装使用 `switchyard node-opnsense-apply --config NODE_CONFIG --management MANAGEMENT_FILE`。目标来宾需要注册 [Switchyard configd 动作](internal/platform/opnsense/native/actions_switchyard.conf)及[固定脚本](internal/platform/opnsense/native/scoped_filter.php)。节点核对正式 Work、网关租约、PF 活动顺序、现存状态和独立管理路径，由 configd 保存本批网关字段，调用 OPNsense 的 `filter reload` 并回读。隔离验证覆盖首次 IPv4 TCP 安装、相同操作重放、重载空操作后的本批恢复，以及原生重载期间杀死节点进程后的串行恢复。[原生安装验证](verification/opnsense-configd-apply-2026-11-25.json)
+
+Web UI Apply、设备重启后的协调、管理失联后的离线超时恢复和中心签名回执仍待验收。原生 Automation 保存点在隔离来宾中曾撤销同一模型的并发独立规则。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
 
 ## 开发文档
 
