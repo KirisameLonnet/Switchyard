@@ -22,7 +22,7 @@ import (
 func TestIsolatedDirectWireGuardProgram(t *testing.T) {
 	mode := os.Getenv("SWY_WG_NATIVE")
 	if mode == "" {
-		t.Skip("requires the isolated no-NIC Alpine WireGuard fixture")
+		t.Skip("requires the isolated Alpine WireGuard fixture")
 	}
 	if os.Geteuid() != 0 {
 		t.Fatal("wrong guest identity")
@@ -32,7 +32,11 @@ func TestIsolatedDirectWireGuardProgram(t *testing.T) {
 	for _, link := range links {
 		names = append(names, link.Name())
 	}
-	if err != nil || !reflect.DeepEqual(names, []string{"edge-in", "lo", "swy-private", "transit-a"}) {
+	expectedLinks := []string{"edge-in", "lo", "swy-private", "transit-a"}
+	if mode == "stage" {
+		expectedLinks = append([]string{"control-node"}, expectedLinks...)
+	}
+	if err != nil || !reflect.DeepEqual(names, expectedLinks) {
 		t.Fatalf("wrong isolated forwarding namespace: %v, %v", names, err)
 	}
 	var ns unix.Stat_t
@@ -55,15 +59,9 @@ func TestIsolatedDirectWireGuardProgram(t *testing.T) {
 	leases := RoutedLease{Prerouting: lease("managed_pre", "pre", "classifier", -150), Forwarding: lease("managed_guard", "guard", "forwarding", 0)}
 	const file = "/run/wg-installed-program.json"
 	var program domain.LinuxRoutedProgram
-	if mode != "install" {
-		data, err := os.ReadFile(file)
-		if err != nil || json.Unmarshal(data, &program) != nil {
-			t.Fatalf("read installed native test program: %v", err)
-		}
-	}
 
 	switch mode {
-	case "install":
+	case "install", "stage":
 		base := []byte(`add table inet wg_routed
 add chain inet wg_routed pre { type filter hook prerouting priority mangle; policy accept; }
 add chain inet wg_routed guard { type filter hook forward priority 0; policy accept; }
@@ -88,6 +86,9 @@ add rule inet wg_routed guard jump managed_guard
 		if err != nil || before.Forwarding.Installed || before.Prerouting.Installed {
 			t.Fatalf("unexpected leased chain baseline: %+v (%v)", before, err)
 		}
+		if mode == "stage" {
+			return
+		}
 		expires := time.Now().Add(time.Minute)
 		guard, err := ActivateRoutedForwarding(ctx, nft, tenant, leases, program, before, expires)
 		if err != nil || !guard.Forwarding.Installed || guard.Prerouting.Installed {
@@ -102,6 +103,10 @@ add rule inet wg_routed guard jump managed_guard
 			t.Fatal("persist fixture program")
 		}
 	case "gateway", "peer", "verify":
+		data, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(data, &program) != nil {
+			t.Fatalf("read installed native test program: %v", err)
+		}
 		native, err := ObserveRouted(ctx, nft, tenant, leases, program)
 		if err != nil || !native.Prerouting.Installed || !native.Forwarding.Installed {
 			t.Fatalf("external route or peer change overwrote product rules: %+v (%v)", native, err)

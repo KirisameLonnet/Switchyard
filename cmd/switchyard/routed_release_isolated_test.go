@@ -25,7 +25,7 @@ import (
 )
 
 func routedServeMode(mode string) bool {
-	return mode == "serve-routed-release" || mode == "serve-routed-authority" || mode == "serve-wireguard-release" || routedNativeServeMode(mode)
+	return mode == "serve-routed-release" || mode == "serve-routed-authority" || wireGuardServeMode(mode) || routedNativeServeMode(mode)
 }
 
 func routedNativeServeMode(mode string) bool {
@@ -163,7 +163,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Log("official preview refused a semantically equivalent substituted group instead of accepting it as the frozen rule-source version")
 	} else {
 		node := "router"
-		if mode == "serve-wireguard-release" {
+		if wireGuardServeMode(mode) {
 			node = "wg-node"
 		}
 		assertCompileDiagnostic(t, rejected, "unreachable-path", "inventory.witnesses", node)
@@ -323,7 +323,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantSchema = compiler.LinuxExistingNATPlanSchema
 		wantCompiler = compiler.LinuxExistingNATReleaseCompiler
 	}
-	if mode == "serve-wireguard-release" {
+	if wireGuardServeMode(mode) {
 		wantSchema = compiler.LinuxWireGuardPlanSchema
 		wantCompiler = compiler.LinuxWireGuardReleaseCompiler
 	}
@@ -335,7 +335,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("durable routed output did not contain both exact paths and the verified artifact")
 	}
 	routes := plan.NativePlans[0].Program.Routes
-	if mode == "serve-wireguard-release" {
+	if wireGuardServeMode(mode) {
 		for _, route := range routes {
 			if route.Gateway.IsValid() || route.WireGuard == nil || route.NativeNextHop() != route.Destination || !route.WireGuard.Valid() {
 				t.Fatal("the official release did not preserve the reciprocal native WireGuard binding")

@@ -31,7 +31,7 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	const tenant = "tenant-a"
 	node, namespace := "router", "test-router"
 	leases := domain.RoutedPlanLeases{Prerouting: "classified", Forwarding: "guarded", Egresses: []string{"routed-v4", "routed-v6"}}
-	if mode == "serve-wireguard-release" {
+	if wireGuardServeMode(mode) {
 		node, namespace = "wg-node", "wg-data"
 		leases = domain.RoutedPlanLeases{Prerouting: "classifier", Forwarding: "forwarding", Egresses: []string{"wg-egress"}}
 	}
@@ -121,6 +121,10 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	if initialRead.Permit.PlanHash != initial.PlanHash || initialRead.Permit.ArtifactDigest != initial.ArtifactDigest ||
 		len(initialRead.Artifact.Steps) != 4 {
 		t.Fatal("the official node read did not carry the independently pinned plan identity")
+	}
+	if mode == wireGuardLiveServeMode {
+		verifyWireGuardGuestInstallation(t, ctx, dir, operator, config, intent, first, second, initialRead, requestFor(p))
+		return
 	}
 	if routedNativeServeMode(mode) {
 		native := stageServeTestRoutedNode(t, readConfig, initialRead, mode)

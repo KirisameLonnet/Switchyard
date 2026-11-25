@@ -62,7 +62,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("unexpected isolation")
 	}
 	deadline := 85 * time.Second
-	if mode == pfLiveServeMode {
+	if mode == pfLiveServeMode || mode == wireGuardLiveServeMode {
 		deadline = 180 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), deadline)
@@ -145,14 +145,19 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-opnsense-release" || mode == pfLiveServeMode || mode == "serve-wireguard-release" {
+	var wireGuardSigningSeed []byte
+	if mode == "serve-opnsense-release" || mode == pfLiveServeMode || wireGuardServeMode(mode) {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
 		}
 		releaseScope := domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: pfReleaseScope}
-		if mode == "serve-wireguard-release" {
+		if wireGuardServeMode(mode) {
 			releaseScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "wg-node", NamespaceID: "wg-data"}
+		}
+		if mode == wireGuardLiveServeMode {
+			wireGuardSigningSeed = private.Seed()
+			defer clear(wireGuardSigningSeed)
 		}
 		head.RoutedSigners = []domain.NodeRecoverySigner{{
 			Scope:     releaseScope,
@@ -388,6 +393,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if routedServeMode(mode) {
+		if mode == wireGuardLiveServeMode {
+			stageWireGuardGuest(t, ctx, dir, wireGuardSigningSeed)
+		}
 		serveTestRoutedRelease(t, ctx, dir, config, intent, authority, client, peer, mode, pem, machines,
 			routedSchedulingReplicas{processes: [2]serveTestReplica{firstReplica, secondReplica},
 				configs: [2]serveConfig{config, peerConfig}, addresses: [2]string{replicaOne, replicaTwo}, intent: intentProcess})
@@ -1512,7 +1520,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 		if role == "server" && routedMultiServeMode(mode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.ParseIP(routedWorkControlAddress))
 		}
-		if role == "server" && mode == pfLiveServeMode {
+		if role == "server" && (mode == pfLiveServeMode || mode == wireGuardLiveServeMode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.IPv4(10, 0, 2, 2))
 		}
 		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)
@@ -1535,7 +1543,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
 	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode ||
-		mode == "serve-wireguard-release" || routedNativeServeMode(mode) {
+		wireGuardServeMode(mode) || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if routedMultiServeMode(mode) {

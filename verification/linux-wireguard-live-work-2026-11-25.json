@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-958",
+  "checkout": "ac93ba9 加同一在线来宾正式 Work 验证工作区变更",
+  "environment": {
+    "guest": "签名 Alpine 3.24.4 amd64，Linux 6.18.60-0-virt，wireguard-tools 1.0.20260223，nftables 1.1.6，QEMU 11.1.3 KVM",
+    "network": "一个来宾内含发送、接收及流量入口三个独立网络命名空间；仅管理网卡连接隔离 rootless Docker 共享的 loopback，未发布宿主端口",
+    "control": "两个交付 serve 副本，真实 Ory Kratos、PostgreSQL、两个不同集群身份的 mTLS etcd 3.6.17",
+    "toolchain": "go1.27.4-X:nodwarf5 Linux amd64，无 CGO"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-wireguard-node",
+      "exit": 0,
+      "transcriptSha256": "75173c46df3c592fafb82f32fb24bc12a1e81ffa642486ed9e08962e74e6ca35",
+      "guestSerialSha256": "6ebe371870d7f06aa686b661c1a24a7c81aff872a264ba515182332d7fa4ac67",
+      "planHash": "ed1206c53d76b8ef04c89a18eba6345f508e1f0cf7c8b8978bd6f066d029e48b",
+      "workId": "work-1b729e8ebf36b6d91b8e14bd80d5756ec751cd2ffd3c9f508184ae28eee0bf23",
+      "outputExcerpt": [
+        "five independent offline compilation processes reproduced the exact durable release JSON and PlanHash",
+        "The same signed guest staged and applied the formally released Work. Real dual-stack probes and both native faults passed.",
+        "both served replicas confirmed Work work-1b729e8ebf36b6d91b8e14bd80d5756ec751cd2ffd3c9f508184ae28eee0bf23 for the live signed guest with exact PlanHash ed1206c53d76b8ef04c89a18eba6345f508e1f0cf7c8b8978bd6f066d029e48b; replay kept the original watermark",
+        "--- PASS: TestIsolatedServeBrowser (21.63s)"
+      ]
+    },
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh program",
+      "exit": 0,
+      "transcriptSha256": "afda1af36c8b1fe88542b6bc1bd23943621ec2383c96cd50dff68ed36157b3ee",
+      "guestSerialSha256": "ed9da0c14e033e6834a7725bd4bf7e1b88f095866d0a62e10366dcc39d78c7a3",
+      "outputExcerpt": ["Switchyard native WireGuard program read back the real forward guard and classifier, rejected wrong next-hop and missing peer selection, and recovered live forwarding.", "SWY_WG_RESULT=0"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "8d5525739d93d53ea6778f5596dad70cf3c8ec086bb95f2b00fbae8eb119a7fb",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "同一在线来宾先读取两端内核 WireGuard、无网关双栈路由和基础链，导出实际冻结输入，待两个正式副本预览及发布后，在发送命名空间用独立恢复权威及意图库各自的 mTLS 证书执行原生节点命令。",
+    "错误作用域的预检拒绝，已知可达的 4444 端口仍正常；合规的预检及安装成功，丢弃首个安装输出后使用同一 Work 重试。双栈 UDP 4443 往返成功，之前已验证可达的双栈 UDP 4444 被拒。",
+    "先替换 IPv4 的实际路由为同设备错误网关，再撤销真实 IPv6 的 WireGuard peer 前缀。每项故障均实测相应地址族不可达、另一族仍通，正式节点应用拒绝且不返回签名。恢复两项后两个地址族通行，签名结果逐字节一致。",
+    "中心实际服务在签名前仍报告等待确认。篡改回执拒绝；首次正确录入的响应被丢弃，重试返回同一签名且 etcd 确认记录修订保持不变，两个副本确认同一作用域及 PlanHash。"
+  ],
+  "limitations": [
+    "本次只有一个运行 Switchyard 原生执行器的来宾，WireGuard 对端及流量来源是该来宾内的独立命名空间。跨节点阶段顺序、后续版本、跨代次接管、整机重启与二十实际节点性能不在本次覆盖范围。",
+    "故障针对现有无网关精确主机路由与 peer 前缀。直连前缀范围及备用直连出口仍需实现与验证。"
+  ]
+}

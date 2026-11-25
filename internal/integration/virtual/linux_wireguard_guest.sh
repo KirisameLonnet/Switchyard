@@ -1,8 +1,12 @@
 #!/bin/sh
-# Executed only in the no-NIC Alpine guest.
+# Executed only in the isolated Alpine guest.
 set -eu
 umask 077
-test "$(ls /sys/class/net)" = lo
+if [ -r /mnt/switchyard/formal.sh ]; then
+  test "$(ls /sys/class/net | paste -sd ' ')" = 'eth0 lo'
+else
+  test "$(ls /sys/class/net)" = lo
+fi
 test "$(cat /etc/alpine-release)" = 3.24.4
 apk verify /mnt/switchyard/*.apk
 apk add --no-network --no-progress --force-non-repository --repositories-file /dev/null /mnt/switchyard/*.apk

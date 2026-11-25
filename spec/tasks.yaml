@@ -12481,6 +12481,7 @@ tasks:
       since: 2026-11-25T10:16:55.667Z
       until: 2026-11-25T22:16:55.667Z
       epoch: 1
+    notes: 既有 NAT、双栈回程、Linux 原生协调和 WireGuard 精确主机已有实测，后者见 icsm-994；直连区间和备用留在子任务 icsm-995。仍需逐类核实路径和能力矩阵。
   - id: icsm-931
     title: 统一 Linux 与 OPNsense 的发布计划和 PlanHash
     status: ready
@@ -12495,7 +12496,8 @@ tasks:
       - icsm-81
     dependsOn:
       - icsm-929
-      - icsm-930
+      - icsm-958
+    notes: 已可用 icsm-929 的独立 OPNsense 编译和 icsm-958 的正式精确主机路径作为混合计划的可验证输入。完整 Linux 路径矩阵仍由 icsm-930 约束父任务 icsm-712 和最终确定性验收；混合图和范围证明可以先实现。
   - id: icsm-932
     title: 通过正式 OPNsense 节点入口执行和恢复受管批次
     status: ready
@@ -12913,11 +12915,11 @@ tasks:
     notes: no longer triggered
   - id: icsm-958
     title: 交付双栈直连 WireGuard 的路径合同和 Linux 节点防护
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-930
-    notes: icsm-991 已实测双栈下一跳和恢复，icsm-992 已实测原生 v7 程序，icsm-993 已用签名来宾的冻结输入完成双副本正式发布和双 mTLS 作用域领用。剩余同一个在线来宾的正式下发、签名确认和响应丢失验证。
+    notes: 已验收双栈精确主机直连 WireGuard 从真实观测到正式 Work 领用、在线来宾安装、原生路径故障拒绝/恢复和双副本签名确认。证据 icsm-991 至 icsm-994。直连区间和备用已登记到同属 icsm-930 的 icsm-995。
     description: 基于已验签来宾的直连 WireGuard 观测，识别经设备无网关的真实选路。用冻结双向 AllowedIPs、租用的接口与选表、MTU 和端点证明编译完整路径并约束原生节点安装。实测正式发布、首跳和回程、peer 前缀撤销与恢复、拒绝扩大访问和无静默回退。产品保持读取既有 WireGuard 配置。
     source:
       - icsm-77
@@ -12926,16 +12928,8 @@ tasks:
       - icsm-91
     dependsOn:
       - icsm-860
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-25T13:06:29.049Z
-      until: 2026-11-26T01:06:29.049Z
-      epoch: 1
   - id: icsm-961
     title: Elicit six-part quality scenario for icsm-84
     status: withdrawn
@@ -13312,3 +13306,18 @@ tasks:
     originKey: qaw:icsm-84:priority~8
     dependsOn:
       - icsm-985
+  - id: icsm-995
+    title: 覆盖 WireGuard 直连地址区间和备用出口选择
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-930
+    notes: icsm-994 已实测精确主机正式 Work、双栈原生故障恢复及确认。起点为 v7 计划、双端允许前缀核对、Linux 原生 nft 防护；区间和不可用直连组合仍拒绝或缺失。
+    description: 补齐直连 WireGuard 可表达的 IPv4/IPv6 源和目的区间及有序备用出口。编译须覆盖双方全部 AllowedIPs、无网关经设备路径、正返 FIB、原生区间 nexthop、防静默回退和明确未知状态。复用已验收精确主机的发布与下发合同，使用正式制品和真实双端转发验证区间边界、前缀撤销、可用性变化和恢复。
+    source:
+      - icsm-77
+      - icsm-78
+      - icsm-90
+      - icsm-91
+    dependsOn:
+      - icsm-958

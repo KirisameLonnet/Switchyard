@@ -17,6 +17,10 @@ run_wireguard_native() {
   ip netns exec sender env SWY_WG_NATIVE="$1" /mnt/switchyard/wireguard-program.test \
     -test.run '^TestIsolatedDirectWireGuardProgram$' -test.v -test.timeout 10s
 }
+if [ -r /mnt/switchyard/formal.sh ]; then
+  . /mnt/switchyard/formal.sh
+  return 0
+fi
 run_wireguard_native install
 forward4
 forward6

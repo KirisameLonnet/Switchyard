@@ -166,7 +166,7 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 `node-route-inspect` 可用 `wireGuard` 固定对端公开密钥摘要、`endpoint`、`mtu` 和 `routeProtocol`。该模式核对选表与终止规则，以及每族无网关的精确主机路由。报文仍提供源和目的地址。真实隔离验证包含绑定静态路由、错误网关及撤销路由。[WireGuard 直连选路与真实转发](verification/linux-wireguard-direct-fib-2026-11-25.json)
 
-`switchyard.linux-host.release.v7` 将已有直连 WireGuard 的精确主机路由、双端路径见证及本地节点防护纳入同一 PlanHash。签名隔离来宾中以正式 `compile` 入口生成制品，并以原生节点执行器写入、读回防护和分类结果。两个正式 `serve` 副本读取真实来宾导出的冻结输入，发布 Work 并按 mTLS、修订和 fence 领用。在线来宾的正式整链安装、签名回执和跨节点故障联测仍待完成。[WireGuard 编译与原生执行验证](verification/linux-wireguard-compiled-program-2026-11-25.json) · [WireGuard 正式发布与领用](verification/linux-wireguard-formal-release-2026-11-25.json)
+`switchyard.linux-host.release.v7` 将已有直连 WireGuard 的精确主机路由、双端路径见证及本地节点防护纳入同一 PlanHash。真实签名来宾导出冻结输入，两个正式 `serve` 副本发布 Work。同一在线来宾通过双 mTLS 权威领用，以 `node-routed-apply` 激活并签名。中心确认后两个副本均报告已确认修订。验收覆盖实际双栈报文、错误下一跳、前缀撤销及响应丢失后的重试。跨节点故障联测仍待完成。[WireGuard 原生编译](verification/linux-wireguard-compiled-program-2026-11-25.json) · [正式发布与下发](verification/linux-wireguard-live-work-2026-11-25.json)
 
 在 OPNsense 26.1.11_10 amd64 上运行 `switchyard node-opnsense-inspect --gateway NAME`，读取 FIB 数量、活动 PF 规则摘要、FRR 版本、DNS 能力、规则视图及原生网关清单。`gatewayListed` 为 `true` 表示清单列出该网关，为 `false` 表示确认缺失；无法读取清单时省略该字段。网关可达性需要独立验证。[OPNsense 隔离验证](verification/opnsense-observation-2026-11-25.json)
 

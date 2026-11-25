@@ -1886,3 +1886,19 @@ evidence:
       - icsm-109
     limitations:
       - 在线来宾领用后执行同一 Work、签名确认及故障矩阵仍待验证
+  - id: icsm-994
+    title: 签名在线来宾正式 WireGuard Work 安装、故障恢复及签名确认
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-live-work-2026-11-25.json
+    coverage: partial
+    configuration: Alpine 3.24.4 KVM 真实 WireGuard、nftables 与选路；两个正式 serve、Kratos、PostgreSQL、独立双 mTLS etcd
+    scenario: 同一来宾导出冻结输入，正式领用、预检、安装；错误作用域与端口拒绝，双栈错路由和前缀撤销注入，节点及中心回执重试后原水位不改
+    version: ac93ba9 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-77
+      - icsm-97
+      - icsm-109
+    limitations:
+      - 单来宾内真实双端和入口；跨节点切换、接管和直连区间及备选仍待验证
