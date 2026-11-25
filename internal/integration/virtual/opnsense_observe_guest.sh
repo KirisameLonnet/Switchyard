@@ -16,6 +16,10 @@ ifconfig -l | tr ' ' '\n' | awk -v formal="$formal" '
   END { if (!seen) exit 1 }'
 work=$(mktemp -d /tmp/switchyard-observe.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
+if [ -x /mnt/probe/agent.test ]; then
+  df -T /tmp
+  /mnt/probe/agent.test -test.run '^TestNodeJournalSurvivesOwnerCrash$' -test.v -test.timeout 18s
+fi
 
 test -f /conf/config.xml || install -m 0600 /usr/local/etc/config.xml.sample /conf/config.xml
 /usr/local/opnsense/service/template_ctl.py OPNsense/WebGui

@@ -65,14 +65,14 @@ func (r routedTransitionRecord) valid() bool {
 	return true
 }
 
-func (r routedTransitionRecord) save(journal *blockJournal) error {
+func (r routedTransitionRecord) save(journal *nodeJournal) error {
 	if !r.valid() {
 		return ErrRoutedState
 	}
 	return journal.writeRecord(routedTransitionFile, maxRoutedJournalBytes, r)
 }
 
-func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, current routedJournalRecord, target RoutedAssignment,
+func (e RoutedExecutor) advance(ctx context.Context, journal *nodeJournal, current routedJournalRecord, target RoutedAssignment,
 	verify func() error, expiry time.Time,
 ) (RoutedReceipt, error) {
 	var empty RoutedReceipt
@@ -169,7 +169,7 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, curr
 	return confirmed.receipt(found), nil
 }
 
-func (e RoutedExecutor) advanceStep(ctx context.Context, journal *blockJournal, current routedJournalRecord, target RoutedAssignment,
+func (e RoutedExecutor) advanceStep(ctx context.Context, journal *nodeJournal, current routedJournalRecord, target RoutedAssignment,
 	record *routedTransitionRecord, stage int, verify func() error, expiry time.Time,
 ) error {
 	p, program := target.Permit, target.Program
@@ -236,7 +236,7 @@ func (e RoutedExecutor) advanceStep(ctx context.Context, journal *blockJournal, 
 	return record.save(journal)
 }
 
-func (e RoutedExecutor) repeatConfirmed(ctx context.Context, journal *blockJournal, current routedJournalRecord,
+func (e RoutedExecutor) repeatConfirmed(ctx context.Context, journal *nodeJournal, current routedJournalRecord,
 	target RoutedAssignment, verify func() error,
 ) (RoutedReceipt, error) {
 	var empty RoutedReceipt

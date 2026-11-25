@@ -40,7 +40,7 @@ func (e RoutedExecutor) HoldRoutedDependency(ctx context.Context, proof func(con
 	if ctx == nil || proof == nil {
 		return ErrRoutedState
 	}
-	journal, err := openBlockJournal(e.JournalDirectory)
+	journal, err := openNodeJournal(e.JournalDirectory)
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func (e RoutedExecutor) observeRoutedDependencyHold(ctx context.Context, record 
 // A completed transition's proven end state is already in the checkpoint.
 // Removing that recovery record prevents a same-version guard restore from
 // being confused with its earlier transition's nftables handles.
-func removeCompletedRoutedTransition(journal *blockJournal) error {
+func removeCompletedRoutedTransition(journal *nodeJournal) error {
 	if err := unix.Unlinkat(journal.dir, routedTransitionFile, 0); errors.Is(err, unix.ENOENT) {
 		return nil
 	} else if err != nil {
@@ -171,7 +171,7 @@ func removeCompletedRoutedTransition(journal *blockJournal) error {
 	return nil
 }
 
-func (e RoutedExecutor) restoreRoutedDependency(ctx context.Context, journal *blockJournal, record routedJournalRecord,
+func (e RoutedExecutor) restoreRoutedDependency(ctx context.Context, journal *nodeJournal, record routedJournalRecord,
 	target RoutedAssignment, verify func() error, expiry time.Time,
 ) (RoutedReceipt, error) {
 	var empty RoutedReceipt

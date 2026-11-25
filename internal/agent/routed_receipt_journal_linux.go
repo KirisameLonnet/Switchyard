@@ -14,7 +14,7 @@ const routedReceiptJournalFile = "routed-receipt.json"
 // PersistRoutedReceipt records the signed result before sending it to the
 // control plane. The journal lock serializes this check with native changes.
 func (e RoutedExecutor) PersistRoutedReceipt(receipt domain.SignedRoutedInstallation) error {
-	journal, err := openBlockJournal(e.JournalDirectory)
+	journal, err := openNodeJournal(e.JournalDirectory)
 	if err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func (e RoutedExecutor) PersistRoutedReceipt(receipt domain.SignedRoutedInstalla
 // historical replay rules when the permit has expired.
 func (e RoutedExecutor) ReadRoutedReceipt() (domain.SignedRoutedInstallation, bool, error) {
 	var empty domain.SignedRoutedInstallation
-	journal, err := openBlockJournal(e.JournalDirectory)
+	journal, err := openNodeJournal(e.JournalDirectory)
 	if err != nil {
 		return empty, false, err
 	}
@@ -67,7 +67,7 @@ func (e RoutedExecutor) ReadRoutedReceipt() (domain.SignedRoutedInstallation, bo
 	return receipt, true, nil
 }
 
-func (e RoutedExecutor) routedJournalForReceipt(journal *blockJournal) (routedJournalRecord, error) {
+func (e RoutedExecutor) routedJournalForReceipt(journal *nodeJournal) (routedJournalRecord, error) {
 	var record routedJournalRecord
 	found, err := journal.readRecord(routedJournalFile, maxRoutedJournalBytes, &record)
 	binding, bindingErr := routedDigest(e)

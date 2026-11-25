@@ -89,7 +89,7 @@ func (r routedJournalRecord) valid() bool {
 	return validJournalDigest(r.ClassifierDigest) && r.ConfirmedGeneration != 0 && r.ClassifierAttempt != 0
 }
 
-func (r routedJournalRecord) save(journal *blockJournal) error {
+func (r routedJournalRecord) save(journal *nodeJournal) error {
 	if !r.valid() {
 		return ErrRoutedState
 	}
@@ -103,7 +103,7 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 	if ctx == nil || authorize == nil {
 		return empty, ErrRoutedAuthorization
 	}
-	journal, err := openBlockJournal(e.JournalDirectory)
+	journal, err := openNodeJournal(e.JournalDirectory)
 	if err != nil {
 		return empty, err
 	}

@@ -110,6 +110,7 @@ func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request e
 		NodeFence        uint64 `json:"nodeFence"`
 		Revision         uint64 `json:"revision"`
 		ManagementDigest string `json:"managementPathSha256"`
+		IngressVerified  bool   `json:"ingressRulesVerified"`
 		Gateway          struct {
 			ActiveRulesDigest string `json:"activeRulesSha256"`
 			OriginalDigest    string `json:"originalRulesSha256"`
@@ -118,6 +119,7 @@ func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request e
 	}
 	raw, err := os.ReadFile(pfGuestResult)
 	if err != nil || json.Unmarshal(raw, &receipt) != nil || receipt.PlanHash != planHash || receipt.NodeFence != request.NodeFence ||
+		receipt.IngressVerified != (os.Getenv("SWITCHYARD_PF_TEST_GUARDED") == "1") ||
 		receipt.Revision != 1 || len(receipt.ManagementDigest) != 64 || len(receipt.Gateway.ActiveRulesDigest) != 64 || len(receipt.Gateway.OriginalDigest) != 64 ||
 		len(receipt.Gateway.CandidateDigest) != 64 || receipt.Gateway.OriginalDigest == receipt.Gateway.CandidateDigest {
 		t.Fatalf("formal OPNsense node did not report the current native plan preflight: %v", err)

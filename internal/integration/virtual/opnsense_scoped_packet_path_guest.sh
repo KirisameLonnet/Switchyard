@@ -139,6 +139,50 @@ emit_packet_observations() {
     '{switchyardFixture:"pf-scoped-release",candidates:[$a[0],$b[0]],interfaceMtu:1500}'
 }
 
+if [ -f /mnt/probe/guarded-ingress ]; then
+  jexec swy-exit-a /mnt/probe/pf-traffic serve-tcp 203.0.113.70:43204 swy-exit-a > "$work/acl-probe.log" 2>&1 &
+  for attempt in $(seq 1 30); do
+    if grep -qx ready "$work/acl-probe.log"; then break; fi
+    sleep .1
+  done
+  grep -qx ready "$work/acl-probe.log"
+  acl_probe() { jexec swy-ingress /mnt/probe/pf-traffic connect-tcp "$1:$2" 203.0.113.70:43204 "$3"; }
+  acl_probe 192.0.2.42 45020 swy-exit-a
+  php <<'PHP'
+<?php
+require_once('script/load_phalcon.php');
+$config = \OPNsense\Core\Config::getInstance();
+$config->lock();
+try {
+    $root = $config->object();
+    $root->system->webgui->noantilockout = '1';
+    $root->interfaces->lan->if = 'vtnet0';
+    $root->interfaces->lan->ipaddr = '10.0.2.15';
+    $root->interfaces->lan->subnet = '24';
+    $managed = $root->interfaces->addChild('opt3');
+    $managed->addChild('descr', 'Verified ingress');
+    $managed->addChild('if', 'epair0a');
+    $managed->addChild('enable', '1');
+    $managed->addChild('ipaddr', '192.0.2.1');
+    $managed->addChild('subnet', '24');
+    $config->save();
+} finally {
+    $config->unlock();
+}
+PHP
+  api "del_rule/$id" --json '{}' | jq -e '.result == "deleted"' >/dev/null
+  for update in "$packet_rule" "$packet_deny"; do
+    api "set_rule/$update" --json '{"rule":{"interface":"opt3"}}' | jq -e '.result == "saved"' >/dev/null
+  done
+  add_scoped_rule_request '{"rule":{"description":"Managed host default deny","action":"block","enabled":"1","quick":"1","interface":"opt3","direction":"in","ipprotocol":"inet","source_net":"192.0.2.42","destination_net":"any"}}' > "$work/acl-guard-id"
+  add_scoped_rule_request '{"rule":{"description":"Existing downstream traffic","action":"pass","enabled":"1","quick":"1","interface":"opt3","direction":"in","ipprotocol":"inet","source_net":"any","destination_net":"any"}}' >/dev/null
+  scoped_model_apply
+  packet_connect 192.0.2.42 45021 swy-exit-a
+  acl_probe 192.0.2.42 45022 blocked
+  acl_probe 192.0.2.44 45023 swy-exit-a
+  observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_B > "$work/packet-observed-a.json"
+fi
+
 if [ -f /mnt/probe/emit-compile-evidence ]; then
   observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_A > "$work/packet-candidate-a.json"
   emit_packet_observations "$work/packet-candidate-a.json" "$work/packet-observed-a.json"

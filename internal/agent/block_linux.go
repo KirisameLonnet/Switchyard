@@ -42,7 +42,7 @@ func InspectInitialBlock(ctx context.Context, directory, nftPath string, lease l
 	if assignment == nil {
 		return empty, ErrBlockState
 	}
-	journal, err := openBlockJournal(directory)
+	journal, err := openNodeJournal(directory)
 	if err != nil {
 		return empty, err
 	}
@@ -71,7 +71,7 @@ func StageInitialBlockTakeover(ctx context.Context, directory, nftPath string, l
 	if readChallenge == nil || expected.Validate() != nil {
 		return empty, domain.ErrNodeRecoveryProof
 	}
-	journal, err := openBlockJournal(directory)
+	journal, err := openNodeJournal(directory)
 	if err != nil {
 		return empty, err
 	}
@@ -106,7 +106,7 @@ func StageInitialBlockTakeover(ctx context.Context, directory, nftPath string, l
 	return receipt, nil
 }
 
-func observeConfirmedBlock(ctx context.Context, journal *blockJournal, nftPath string, lease linuxnft.BlockLease,
+func observeConfirmedBlock(ctx context.Context, journal *nodeJournal, nftPath string, lease linuxnft.BlockLease,
 	program domain.LinuxBlockProgram, planHash string, permit domain.InitialBlockPermit) (blockJournalRecord, error) {
 	empty := blockJournalRecord{}
 	record, found, err := journal.read()
@@ -131,7 +131,7 @@ func ApplyInitialBlock(ctx context.Context, directory, nftPath string, lease lin
 	if authorize == nil {
 		return empty, ErrBlockAuthorization
 	}
-	journal, err := openBlockJournal(directory)
+	journal, err := openNodeJournal(directory)
 	if err != nil {
 		return empty, err
 	}

@@ -84,7 +84,7 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
       tr "\r" "\n" < "$stage-serial.log" |
         awk "(/^(Fetching (base|kernel)|Installing (base|kernel)|SwitchyardOffline repository update completed|14[.]3-RELEASE-p16|OPNsense 26[.]1[.]11_10 \(amd64\)|opnsense 26[.]1[.]11_10|frr10 10[.]6[.]1|os-frr 1[.]53_3|Status: Enabled|zebra version 10[.]6[.]1|bgpd version 10[.]6[.]1|26[.]1[.]11|SWY_GUEST_STEP_OK)/)"
       if [ "$stage" = inspect ]; then
-        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|shipped OPNsense inspection|native (IPv6 UDP|scoped rule|scoped batch|gateway preflight|scoped packets|savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
+        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|shipped OPNsense inspection|native (IPv6 UDP|scoped rule|scoped batch|gateway preflight|ingress boundary|scoped packets|savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
         if [ "$mode" = scoped-compile ] || [ "$mode" = scoped-compile-v6 ]; then
           family=inet
           if [ "$mode" = scoped-compile-v6 ]; then family=inet6; fi

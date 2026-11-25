@@ -43,7 +43,7 @@ type routedConflictRecord struct {
 	Observed   linuxnft.RoutedNFTObservation `json:"native"`
 }
 
-func readRoutedConflict(journal *blockJournal) (*routedConflictRecord, error) {
+func readRoutedConflict(journal *nodeJournal) (*routedConflictRecord, error) {
 	var conflict routedConflictRecord
 	found, err := journal.readRecord(routedConflictFile, maxJournalBytes, &conflict)
 	if err != nil || !found {
@@ -64,7 +64,7 @@ func (e RoutedExecutor) ObserveRouted(ctx context.Context) (RoutedLocalObservati
 	if ctx == nil {
 		return RoutedLocalObservation{}, ErrRoutedState
 	}
-	journal, err := openBlockJournal(e.JournalDirectory)
+	journal, err := openNodeJournal(e.JournalDirectory)
 	if err != nil {
 		return RoutedLocalObservation{}, err
 	}
@@ -120,7 +120,7 @@ func (e RoutedExecutor) ResumeRouted(ctx context.Context) (RoutedLocalObservatio
 	if ctx == nil {
 		return RoutedLocalObservation{}, ErrRoutedState
 	}
-	journal, err := openBlockJournal(e.JournalDirectory)
+	journal, err := openNodeJournal(e.JournalDirectory)
 	if err != nil {
 		return RoutedLocalObservation{}, err
 	}
@@ -149,7 +149,7 @@ func (read routedConflictRecord) matches(current routedJournalRecord) bool {
 		current.Permit.TargetRevision == read.Result.TargetRevision
 }
 
-func (e RoutedExecutor) routedObservationCheckpoint(journal *blockJournal) (routedJournalRecord, bool, error) {
+func (e RoutedExecutor) routedObservationCheckpoint(journal *nodeJournal) (routedJournalRecord, bool, error) {
 	var current routedJournalRecord
 	found, err := journal.readRecord(routedJournalFile, maxRoutedJournalBytes, &current)
 	if err != nil || !found {

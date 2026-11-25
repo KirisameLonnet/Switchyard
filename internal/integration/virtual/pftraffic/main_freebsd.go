@@ -18,9 +18,13 @@ func main() {
 	var err error
 	switch {
 	case len(os.Args) == 3 && os.Args[1] == "serve":
-		err = serve(os.Args[2])
+		err = serve(target, os.Args[2])
 	case len(os.Args) == 4 && os.Args[1] == "connect":
-		err = probe(os.Args[2], os.Args[3])
+		err = probe(os.Args[2], target, os.Args[3])
+	case len(os.Args) == 4 && os.Args[1] == "serve-tcp":
+		err = serve(os.Args[2], os.Args[3])
+	case len(os.Args) == 5 && os.Args[1] == "connect-tcp":
+		err = probe(os.Args[2], os.Args[3], os.Args[4])
 	case len(os.Args) == 3 && os.Args[1] == "serve-udp6":
 		err = serveUDP6(os.Args[2])
 	case len(os.Args) == 4 && os.Args[1] == "connect-udp6":
@@ -93,7 +97,7 @@ func probeUDP6(source, want string) error {
 	return nil
 }
 
-func serve(peer string) error {
+func serve(target, peer string) error {
 	listener, err := net.Listen("tcp4", target)
 	if err != nil {
 		return err
@@ -111,7 +115,7 @@ func serve(peer string) error {
 	}
 }
 
-func probe(source, want string) error {
+func probe(source, target, want string) error {
 	local, err := net.ResolveTCPAddr("tcp4", source)
 	if err != nil {
 		return err

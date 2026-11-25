@@ -1737,3 +1737,23 @@ evidence:
       - icsm-98
     limitations:
       - 候选未生效。此证据覆盖管理探针和对端故障恢复，未涵盖激活后的回退或物理管理链路故障。
+  - id: icsm-968
+    title: 真实 OPNsense 入口规则证实默认阻断并验证可继承持久锁
+    kind: test
+    result: supports
+    context: verification/opnsense-ingress-boundary-2026-11-25.json
+    coverage: partial
+    configuration: 签名 OPNsense 26.1.11_10 / FreeBSD UFS 来宾，与 Linux 正式节点安装回归
+    scenario: 原生有序精确允许与主机快阻断，真实第二端口及其他主机，跳过与 NAT 拒绝，SIGKILL 后持久水位和继承锁
+    version: b403a24 加入口边界与共用节点日志
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_isolated.sh serve-opnsense-node 与 serve-routed-apply
+    covers:
+      - icsm-84
+      - icsm-96
+      - icsm-98
+    limitations:
+      - 覆盖静态活动 PF 入口和日志原语，正式 OPNsense 写入、连接状态、回执和恢复待验证。

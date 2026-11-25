@@ -16,6 +16,11 @@ type nodeOPNsensePlanConfig struct {
 	Request   etcd.OPNsensePlanRequest `json:"request"`
 }
 
+type nodeOPNsensePrepareOptions struct {
+	managementFile singleArgument
+	verifyIngress  bool
+}
+
 func runNodeOPNsensePlan(args []string, out io.Writer) error {
 	config, err := readNodeOPNsensePlanConfig("node-opnsense-plan", args, nil)
 	if err != nil {
@@ -35,16 +40,17 @@ func runNodeOPNsensePlan(args []string, out io.Writer) error {
 	return json.NewEncoder(out).Encode(result)
 }
 
-func readNodeOPNsensePlanConfig(command string, args []string, managementFile *singleArgument) (nodeOPNsensePlanConfig, error) {
+func readNodeOPNsensePlanConfig(command string, args []string, options *nodeOPNsensePrepareOptions) (nodeOPNsensePlanConfig, error) {
 	var config nodeOPNsensePlanConfig
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var file singleArgument
 	flags.Var(&file, "config", "")
 	usage := "usage: switchyard " + command + " --config FILE"
-	if managementFile != nil {
-		flags.Var(managementFile, "management", "")
-		usage += " [--management FILE]"
+	if options != nil {
+		flags.Var(&options.managementFile, "management", "")
+		flags.BoolVar(&options.verifyIngress, "verify-ingress-rules", false, "")
+		usage += " [--management FILE] [--verify-ingress-rules]"
 	}
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !file.set {
 		return config, errors.New(usage)

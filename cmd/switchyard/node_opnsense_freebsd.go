@@ -44,13 +44,13 @@ func runNodeOPNsenseInspect(args []string, out io.Writer) error {
 }
 
 func runNodeOPNsensePrepare(args []string, out io.Writer) error {
-	var managementFile singleArgument
-	config, err := readNodeOPNsensePlanConfig("node-opnsense-prepare", args, &managementFile)
+	var options nodeOPNsensePrepareOptions
+	config, err := readNodeOPNsensePlanConfig("node-opnsense-prepare", args, &options)
 	if err != nil {
 		return err
 	}
 	var management opnsense.ManagementPath
-	if managementFile.set && readAuthorizeInput(managementFile.value, &management, 128<<10) != nil {
+	if options.managementFile.set && readAuthorizeInput(options.managementFile.value, &management, 128<<10) != nil {
 		return opnsense.ErrManagementPath
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
@@ -83,7 +83,7 @@ func runNodeOPNsensePrepare(args []string, out io.Writer) error {
 		}
 	}
 	var managementDigest string
-	if managementFile.set {
+	if options.managementFile.set {
 		managementDigest, err = opnsense.ObserveManagementPath(ctx, management, dataDevices)
 		if err != nil {
 			return err
@@ -93,7 +93,16 @@ func runNodeOPNsensePrepare(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if managementFile.set {
+	if options.verifyIngress {
+		identities := make([]opnsense.IngressIdentity, 0, len(plan.ManagedIngress))
+		for _, ingress := range plan.ManagedIngress {
+			identities = append(identities, opnsense.IngressIdentity{Device: ingress.Device, Source: ingress.Source})
+		}
+		if err := opnsense.VerifyIngressBoundary(ctx, identities, proofs); err != nil {
+			return err
+		}
+	}
+	if options.managementFile.set {
 		after, err := opnsense.ObserveManagementPath(ctx, management, dataDevices)
 		if err != nil || after != managementDigest {
 			return opnsense.ErrManagementPath
@@ -109,5 +118,6 @@ func runNodeOPNsensePrepare(args []string, out io.Writer) error {
 		Revision         uint64                      `json:"revision"`
 		Gateway          opnsense.GatewayPreparation `json:"gatewayPreparation"`
 		ManagementDigest string                      `json:"managementPathSha256,omitempty"`
-	}{assignment.Permit.PlanHash, assignment.Permit.NodeFence, assignment.Permit.TargetRevision, prepared, managementDigest})
+		IngressVerified  bool                        `json:"ingressRulesVerified,omitempty"`
+	}{assignment.Permit.PlanHash, assignment.Permit.NodeFence, assignment.Permit.TargetRevision, prepared, managementDigest, options.verifyIngress})
 }

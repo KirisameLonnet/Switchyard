@@ -19,6 +19,14 @@ prepare_formal_opnsense_node() {
     inet6) cp "$pf_fixture/opnsense_scoped_ipv6_guest.sh" "$work/pf-iso/scoped-packet-ipv6.sh" ;;
     *) echo 'expected SWITCHYARD_PF_TEST_FAMILY to be inet or inet6' >&2; return 1 ;;
   esac
+  case "${SWITCHYARD_PF_TEST_GUARDED:-0}:${SWITCHYARD_PF_TEST_FAMILY:-inet}" in
+    0:*) ;;
+    1:inet)
+      touch "$work/pf-iso/guarded-ingress"
+      GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/pf-iso/agent.test" ./internal/agent
+      ;;
+    *) echo 'guarded ingress fixture requires inet' >&2; return 1 ;;
+  esac
   GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/pf-iso/switchyard" ./cmd/switchyard
   GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/pf-iso/pf-traffic" ./internal/integration/virtual/pftraffic
 }

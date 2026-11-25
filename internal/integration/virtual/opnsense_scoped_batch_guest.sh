@@ -72,3 +72,6 @@ echo 'native scoped batch restored exactly two gateways, preserved the concurren
 SWITCHYARD_NATIVE_FIRST_RULE=$id SWITCHYARD_NATIVE_SECOND_RULE=$second \
   /mnt/probe/opnsense.test -test.run '^TestNativeGatewayPreparation$' -test.v
 echo 'native gateway preflight checked two prepared gateway changes, rejected stale and invalid candidates, and left the model and active PF unchanged'
+SWITCHYARD_NATIVE_FIRST_RULE=$id SWITCHYARD_NATIVE_SECOND_RULE=$second \
+  /mnt/probe/opnsense.test -test.run '^TestNativeIngressBoundary$' -test.v
+echo 'native ingress boundary accepted exact passes before host drops and refused earlier broad pass, skipped interface and native NAT'

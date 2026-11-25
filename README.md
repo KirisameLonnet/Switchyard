@@ -168,6 +168,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 追加 `--management FILE` 可核对独立管理路径。私有 JSON 指定 `device`、`source`、`endpoint`、`tlsName`、`caPem` 和 `peerKeySha256`。提供有效配置时，预检前后从指定源地址实测 TLS 连接，并要求原生路径和对端摘要一致。[管理路径故障与恢复联测](verification/opnsense-management-path-2026-11-25.json)
 
+追加 `--verify-ingress-rules` 可核对受管主机的活动 PF 规则顺序。每条已授权精确规则必须位于对应主机的默认阻断前，且中间不能有可匹配该来源的放行路径。安装仍需核对已存在的连接状态。[原生入口规则与持久锁联测](verification/opnsense-ingress-boundary-2026-11-25.json)
+
 原生 Automation 回退在隔离来宾中撤销了同一模型的并发独立规则。OPNsense 的产品写入仍待完成按受管对象范围恢复的适配器。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
 
 ## 开发文档
