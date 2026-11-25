@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-860"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-84"],
+  "workspace": "finicky-vampirebat，基线 58063cb 及本提交扩展的正式跨节点版本验收。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "一次性独立控制面和两台隔离原生路由器，物理串接测试 veth，真实双栈路由和节点作用域凭据。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-schedule",
+      "exit": 0,
+      "transcriptSha256": "b34d04a8a847b52aa721e63476c4efa2b82f27c7050f77cbecda553e72fcafbe",
+      "outputExcerpt": [
+        "two automatic serve coordinators were killed and restarted with a pending serial release; etcd revisions prove one downstream assignment and receipt followed by one upstream assignment and receipt",
+        "the same long-running native nodes served the new IPv6 target in revision two and restored the prior policy in revision three while IPv4 stayed available",
+        "actual serve and both long-running nodes advanced two ordered versions and rollback; old scoped permits were refused and Work followed signed node watermarks",
+        "--- PASS: TestIsolatedServeBrowser (19.14s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "34d4645ef745edf4f2e08e3691e6a0f89edf2c99c1844aad235befa17fb12004",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "scope": [
+    "正式预览和提交用前一版两个实际签名水位对应的原生链摘要作为下次制品基准。发布修订 2 更新 IPv6 目标，发布修订 3 恢复修订 1 的内容且版本继续递增。两节点常驻命令贯穿三个版本，自动签发后续许可。",
+    "实际 etcd 修订逐版证明下游许可和签名回执先于上游，两个节点各版只有一个作用域操作。两次旧执行许可分别由真实受限凭据拒绝。正式 Work 展示旧版已替换、当前版确认，节点水位与原生摘要正确。",
+    "真实双栈串行报文在版本 2 命中新 IPv6 目标，版本 3 恢复原 IPv6，退出的目标被阻断。两次变更后的共通 IPv4 均实际往返，受管流量未泄漏至备用出口。"
+  ],
+  "limitations": [
+    "后续版的原生基准来自已确认水位。前一目标未确认便被替换、节点操作续期、跨恢复权威接管和持续漂移补偿另行验证。"
+  ]
+}

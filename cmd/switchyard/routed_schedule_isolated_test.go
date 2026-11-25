@@ -29,8 +29,8 @@ type routedSchedulingReplicas struct {
 }
 
 func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
-	browser *http.Client, work *v1.GetCommitWorkResponse, plans []compiler.LinuxHostNativePlan, serverPEM []byte, machines serveTestMachineCertificates,
-	replicas routedSchedulingReplicas,
+	browser, peerBrowser *http.Client, work *v1.GetCommitWorkResponse, plans []compiler.LinuxHostNativePlan, serverPEM []byte, machines serveTestMachineCertificates,
+	replicas routedSchedulingReplicas, inputs domain.CompilationInputs, policy []byte,
 ) {
 	t.Helper()
 	if len(plans) != 2 || len(plans[0].PrerequisiteScopes) != 1 || len(plans[1].PrerequisiteScopes) != 0 {
@@ -40,6 +40,7 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 	tenant := config.ETCD.Root + "/tenants/" + encode(work.TenantId)
 	current := tenant + "/resources/" + encode(work.ResourceId) + "/current"
 	var nodeKeys [2]string
+	var readers [2]blockAuthorityConfig
 	for index, plan := range plans {
 		nodeKeys[index] = tenant + "/nodes/" + encode(plan.Program.NodeID) + "/namespaces/" + encode(plan.Program.NamespaceID)
 	}
@@ -67,6 +68,7 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 		reader.Authority.Recovery.ETCD.CertFile = filepath.Join(dir, "recovery-"+name+".pem")
 		reader.Authority.Recovery.ETCD.KeyFile = filepath.Join(dir, "recovery-"+name+"-key.pem")
 		assertRoutedStoreACL(t, ctx, reader.Authority, nodeKeys[1-i]+"/routed-operations/")
+		readers[i] = reader.Authority
 		if i == 1 {
 			reader.Authority.Intent.Endpoints = []string{secondRouterEndpoint(config.ETCD.Endpoints[0])}
 			reader.Authority.Recovery.ETCD.Endpoints = []string{secondRouterEndpoint(config.Recovery.ETCD.Endpoints[0])}
@@ -139,6 +141,7 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 		t.Fatalf("published work did not complete through the automatic path: %d %s", code, raw)
 	}
 	t.Log("two automatic serve coordinators were killed and restarted with a pending serial release; etcd revisions prove one downstream assignment and receipt followed by one upstream assignment and receipt")
+	serveTestAutomaticRoutedVersions(t, ctx, dir, config, intent, browser, peerBrowser, inputs, policy, nodeKeys, readers)
 }
 
 func assertRoutedStoreACL(t *testing.T, ctx context.Context, config blockAuthorityConfig, foreign string) {

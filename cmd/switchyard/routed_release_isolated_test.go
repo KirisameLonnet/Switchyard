@@ -309,7 +309,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	t.Log("two official replicas previewed and atomically published the same dual-stack routed artifact, refused missing return evidence, foreign work and stale or different PlanHash, and kept the routed artifact outside the initial block permit")
 	if mode == "serve-routed-schedule" {
-		serveTestRoutedSchedule(t, ctx, dir, config, store, authority, first, &work, plan.NativePlans, serverPEM, machines, scheduling)
+		serveTestRoutedSchedule(t, ctx, dir, config, store, authority, first, second, &work, plan.NativePlans, serverPEM, machines, scheduling, inputs, policy)
 		return
 	}
 	if mode == "serve-routed-deps" {

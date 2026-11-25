@@ -11478,3 +11478,27 @@ tasks:
       since: 2026-11-25T04:19:39.891Z
       until: 2026-11-25T16:23:04.784Z
       epoch: 2
+  - id: icsm-860
+    title: 验收正式协调器跨节点后续版本与前向回滚
+    status: done
+    priority: high
+    intent: verify
+    description: 在同一套实际串行 Linux 拓扑中保持常驻节点，按签名回读基线发布后续版及向前推进的历史策略副本。正式 serve 自动依序签发，验证每版下游回执先于上游、递增 fence、旧许可不能激活、逐节点水位及双栈实流量。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    dependsOn:
+      - icsm-852
+      - icsm-856
+      - icsm-858
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T04:28:09.549Z
+      until: 2026-11-25T16:29:07.024Z
+      epoch: 2

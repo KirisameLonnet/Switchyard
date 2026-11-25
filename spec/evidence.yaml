@@ -1052,3 +1052,18 @@ evidence:
       - icsm-84
     limitations:
       - 实际单节点源、目的和 UDP 区间后续版。跨节点后续版与持续故障补偿独立验收。
+  - id: icsm-861
+    title: 同一双节点由正式协调器自动完成后续版及前向回滚
+    kind: test
+    result: supports
+    context: verification/routed-automatic-versions-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 正式双副本、同一实际双节点、双栈三版本及持久顺序证明
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    limitations:
+      - 已确认前序的实际串行双节点后续版。未确认被替换、独立权威切换与漂移补偿仍分别验证。
