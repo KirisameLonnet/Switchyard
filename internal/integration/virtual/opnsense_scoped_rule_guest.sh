@@ -10,8 +10,8 @@ scoped_model_apply() {
 }
 
 add_scoped_gateway() {
-  request=$(jq -nc --arg name "$1" --arg gateway "$2" '{
-    gateway_item:{name:$name,gateway:$gateway,interface:"lan",ipprotocol:"inet",monitor_disable:"1"}
+  request=$(jq -nc --arg name "$1" --arg gateway "$2" --arg interface "${3:-lan}" '{
+    gateway_item:{name:$name,gateway:$gateway,interface:$interface,ipprotocol:"inet",monitor_disable:"1"}
   }')
   native_api routing/settings/add_gateway --json "$request" > "$work/scoped-add-gateway.json"
   jq -e '.result == "saved"' "$work/scoped-add-gateway.json" >/dev/null || {
@@ -21,10 +21,10 @@ add_scoped_gateway() {
 }
 
 add_scoped_rule() {
-  request=$(jq -nc --arg description "$1" --arg action "$2" --arg source "$3" --arg gateway "${4:-}" '{
+  request=$(jq -nc --arg description "$1" --arg action "$2" --arg source "$3" --arg gateway "${4:-}" --arg port "${5:-43199}" '{
     rule:{description:$description,action:$action,enabled:"1",quick:"1",interface:"lan",direction:"in",
       ipprotocol:"inet",protocol:"TCP",source_net:$source,destination_net:"203.0.113.70",
-      destination_port:"43199",gateway:$gateway}
+      destination_port:$port,gateway:$gateway}
   }')
   api add_rule --json "$request" > "$work/scoped-add-rule.json"
   jq -er 'select(.result == "saved") | .uuid | select(test("^[0-9a-f-]{36}$"))' "$work/scoped-add-rule.json" || {

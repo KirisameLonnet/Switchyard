@@ -628,6 +628,7 @@ options:
       - icsm-903
     related:
       - icsm-882
+      - icsm-905
   - id: icsm-890
     title: 在各服务副本上读取独立授权副本
     status: rejected

@@ -1361,3 +1361,22 @@ evidence:
       - icsm-113
     limitations:
       - 未覆盖资源级 Work 枚举及较大制品。
+  - id: icsm-908
+    title: OPNsense 三个 VNET 栈的受管 TCP 换路和拒绝
+    kind: test
+    result: supports
+    context: verification/opnsense-scoped-packet-path-2026-11-25.json
+    coverage: partial
+    configuration: QEMU 11.1.3/KVM，签名 OPNsense 26.1.11_10、FreeBSD 14.3-p16、三个独立 VNET 栈
+    scenario: A 到 B 再恢复 A，验证独立 deny 与无关源行为
+    version: 383c3cb + icsm-905
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: 实际原生 PF、独立网络栈和真实 TCP 应答
+    covers:
+      - icsm-96
+      - icsm-98
+    limitations:
+      - 仅覆盖 IPv4 TCP 新连接和实际 PF。正式许可、管理路径、排空、IPv6/UDP 与完整拓扑未验证。

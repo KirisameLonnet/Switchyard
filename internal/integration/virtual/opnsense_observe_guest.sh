@@ -105,6 +105,9 @@ fi
 if [ -r /mnt/probe/scoped-rule.sh ]; then
   . /mnt/probe/scoped-rule.sh
 fi
+if [ -r /mnt/probe/scoped-packet-path.sh ]; then
+  . /mnt/probe/scoped-packet-path.sh
+fi
 
 service configd onestop
 observe SWITCHYARD_ABSENT > "$work/unknown.json"

@@ -12095,3 +12095,25 @@ tasks:
       since: 2026-11-25T07:12:41.041Z
       until: 2026-11-25T19:12:41.041Z
       epoch: 1
+  - id: icsm-905
+    title: 用隔离 OPNsense 来宾验证作用域网关切换的真实包路径
+    status: done
+    priority: high
+    intent: build
+    description: 在无宿主网卡的 OPNsense 来宾用独立网络栈建立入口及两个出口，验证向正确下一跳转发的真实报文、独立拒绝在切换前后仍阻断，以及作用域恢复。仅由原生 PF 活动规则证明的历史证据不代替数据面。
+    source:
+      - icsm-96
+      - icsm-98
+      - icsm-101
+    dependsOn:
+      - icsm-882
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:17:48.392Z
+      until: 2026-11-25T19:24:04.474Z
+      epoch: 2
