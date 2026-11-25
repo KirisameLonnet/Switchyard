@@ -12048,6 +12048,25 @@ tasks:
       since: 2026-11-25T06:55:33.270Z
       until: 2026-11-25T19:00:34.737Z
       epoch: 2
+  - id: icsm-900
+    title: 正式按租户和资源下载不可变发布制品
+    status: done
+    priority: high
+    intent: build
+    description: 以独立的制品下载操作授权，复用活动权威栅栏及同事务历史关联。正式 HTTP 和 mTLS gRPC 提供已发布原始字节及摘要，校验旧版本、不同资源或租户、未授权、证据缺失和制品改写，未知时不返回字节。
+    source:
+      - icsm-109
+      - icsm-113
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:09:36.941Z
+      until: 2026-11-25T19:24:01.551Z
+      epoch: 2
   - id: icsm-904
     title: Characterize uncertainty in evidence icsm-903
     status: done

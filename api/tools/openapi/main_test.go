@@ -28,7 +28,7 @@ func TestAugmentWorkQuery(t *testing.T) {
 	if err := requiredQueryParameters(root, "/v1/commit-work", []string{"tenantId", "resourceId", "workId"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := augmentWorkQuery(root); err != nil {
+	if err := augmentWorkQuery(root, "/v1/commit-work"); err != nil {
 		t.Fatal(err)
 	}
 	params := field(field(field(field(root, "paths"), "/v1/commit-work"), "get"), "parameters")
@@ -45,18 +45,18 @@ func TestAugmentWorkQuery(t *testing.T) {
 			t.Fatal("missing work scope maximum")
 		}
 	}
-	if err := augmentWorkQuery(root); err != nil {
+	if err := augmentWorkQuery(root, "/v1/commit-work"); err != nil {
 		t.Fatal("matching preexisting constraints should be accepted")
 	}
 	// A generator change with a contradictory constraint must fail closed.
 	schema := field(params.Content[0], "schema")
 	field(schema, "maxLength").Value = "2048"
-	if err := augmentWorkQuery(root); err == nil {
+	if err := augmentWorkQuery(root, "/v1/commit-work"); err == nil {
 		t.Fatal("incompatible maximum accepted")
 	}
 	field(schema, "maxLength").Value = "1024"
 	field(field(params.Content[2], "schema"), "pattern").Value = ".*"
-	if err := augmentWorkQuery(root); err == nil {
+	if err := augmentWorkQuery(root, "/v1/commit-work"); err == nil {
 		t.Fatal("incompatible work ID pattern accepted")
 	}
 }

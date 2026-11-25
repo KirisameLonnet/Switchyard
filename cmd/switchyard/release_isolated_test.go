@@ -234,6 +234,45 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("could not verify the persisted native block artifact")
 	}
 	assertOfflineRelease(t, ctx, compileArgs, release.Artifact)
+	readArtifact := func(client *http.Client, tenant, resource, id string, expected int) *v1.GetCommitWorkArtifactResponse {
+		t.Helper()
+		path := "/v1/commit-work/artifact?tenantId=" + tenant + "&resourceId=" + resource + "&workId=" + id
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, serveTestOrigin+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+		if err != nil || response.StatusCode != expected || response.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("artifact returned HTTP %d with cache policy %q, wanted %d: %v", response.StatusCode, response.Header.Get("Cache-Control"), expected, err)
+		}
+		if expected != http.StatusOK {
+			if bytes.Contains(raw, []byte(`"artifact":`)) || bytes.Contains(raw, []byte(found.ArtifactDigest)) {
+				t.Fatal("rejected download disclosed release content")
+			}
+			return nil
+		}
+		var result v1.GetCommitWorkArtifactResponse
+		if protojson.Unmarshal(raw, &result) != nil || result.TenantId != tenant || result.ResourceId != resource ||
+			result.WorkId != id || serveTestDigest(result.Artifact) != result.ArtifactDigest {
+			t.Fatal("download did not preserve the exact scope and bytes")
+		}
+		return &result
+	}
+	for _, client := range []*http.Client{first, second} {
+		download := readArtifact(client, "tenant-a", "policy", created.WorkId, http.StatusOK)
+		if download.Revision != 1 || download.PlanHash != hash2 || !bytes.Equal(download.Artifact, release.Artifact) {
+			t.Fatal("download differed from the immutable original artifact")
+		}
+	}
+	readArtifact(first, "tenant-b", "policy", created.WorkId, http.StatusForbidden)
+	readArtifact(second, "tenant-control", "policy", created.WorkId, http.StatusForbidden)
+	readArtifact(second, "tenant-a", "other-policy", created.WorkId, http.StatusServiceUnavailable)
+	readArtifact(second, "tenant-a", "policy", "work-"+strings.Repeat("0", 64), http.StatusServiceUnavailable)
 	readWork(first, "tenant-b", created.WorkId, http.StatusForbidden)
 	t.Log("a lost successful response replayed through the other replica with one revision and verifiable immutable Work")
 
@@ -288,6 +327,12 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("authoritative version not retained through restart")
 	}
 	t.Log("competing real publications created one new version; a fresh serve process read both durable generations")
+	prior := readArtifact(first, "tenant-a", "policy", created.WorkId, http.StatusOK)
+	latest := readArtifact(second, "tenant-a", "policy", winner.WorkId, http.StatusOK)
+	if prior.Revision != 1 || latest.Revision != 2 || prior.PlanHash == latest.PlanHash ||
+		!bytes.Equal(prior.Artifact, release.Artifact) || bytes.Equal(prior.Artifact, latest.Artifact) {
+		t.Fatal("new publication or process restart changed the historical download")
+	}
 
 	next := preview(first, "tenant-a", "2", base, http.StatusOK)
 	tenant := base64.RawURLEncoding.EncodeToString([]byte("tenant-a"))
@@ -307,12 +352,22 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 
 	root := config.ETCD.Root + "/tenants/" + tenant + "/work/"
 	releaseKey := root + base64.RawURLEncoding.EncodeToString([]byte(winner.WorkId)) + "-release"
+	edited := strings.Replace(string(artifact.Kvs[0].Value), base64.StdEncoding.EncodeToString(release.Artifact), base64.StdEncoding.EncodeToString([]byte("modified")), 1)
+	if edited == string(artifact.Kvs[0].Value) {
+		t.Fatal("could not change the frozen artifact bytes")
+	}
+	if _, err := store.Put(ctx, artifactKey, edited); err != nil {
+		t.Fatal(err)
+	}
+	readArtifact(first, "tenant-a", "policy", created.WorkId, http.StatusServiceUnavailable)
 	if _, err := store.Delete(ctx, releaseKey); err != nil {
 		t.Fatal(err)
 	}
+	readArtifact(second, "tenant-a", "policy", winner.WorkId, http.StatusServiceUnavailable)
 	readWork(second, "tenant-a", winner.WorkId, http.StatusServiceUnavailable)
 	submit(second, createRequest, http.StatusServiceUnavailable)
 	t.Log("deletion of the immutable release caused Work and replay verification to report unknown")
+	t.Log("both official HTTPS replicas returned exact historical bytes to their authorized tenant and resource; denied, unknown, rewritten and deleted references returned no artifact")
 }
 
 func assertOfflineRelease(t *testing.T, ctx context.Context, args []string, artifact []byte) {

@@ -516,6 +516,7 @@ options:
     related:
       - icsm-732
       - icsm-741
+      - icsm-900
   - id: icsm-746
     title: PostgreSQL 17 一致快照与 pg_dump/pg_restore
     status: open

@@ -137,7 +137,7 @@ func canonical(snapshot Snapshot) (Snapshot, error) {
 
 func readOperation(operation string) bool {
 	switch operation {
-	case domain.AuthOperationInventoryRead, domain.AuthOperationIntentRead, domain.AuthOperationWorkRead:
+	case domain.AuthOperationInventoryRead, domain.AuthOperationIntentRead, domain.AuthOperationWorkRead, domain.AuthOperationArtifactRead:
 		return true
 	default:
 		return false

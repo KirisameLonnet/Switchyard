@@ -4,6 +4,7 @@ const (
 	AuthOperationInventoryRead = "inventory.get-subject"
 	AuthOperationIntentRead    = "intent.get-current"
 	AuthOperationWorkRead      = "operation.get-commit-work"
+	AuthOperationArtifactRead  = "operation.get-commit-work-artifact"
 )
 
 // AuthFencePhase is the persisted tenant authorization fence phase.

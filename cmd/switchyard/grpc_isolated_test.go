@@ -135,6 +135,16 @@ func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, conf
 	if out, err := work.GetCommitWork(ctx, &v1.GetCommitWorkRequest{TenantId: tenant, ResourceId: resource, WorkId: committed.GetWorkId()}); err != nil || out.GetRevision() != 1 || out.GetWorkId() != committed.GetWorkId() {
 		t.Fatalf("authorized gRPC work lookup failed: %v", err)
 	}
+	legacyWork := &v1.GetCommitWorkRequest{TenantId: tenant, ResourceId: resource, WorkId: committed.WorkId}
+	if out, err := work.GetCommitWorkArtifact(ctx, legacyWork); out != nil || status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("the ordinary Work grant authorized artifact access: %v", err)
+	}
+	change.OperationID, change.ExpectedRevision = "machine-grant-2", 1
+	change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: resource, Operation: controller.WorkArtifactReadOperation})
+	runServeTestAuthorize(t, ctx, dir, operator, change, 2)
+	if out, err := work.GetCommitWorkArtifact(ctx, legacyWork); out != nil || status.Code(err) != codes.NotFound {
+		t.Fatalf("authorized legacy Work did not report the absence of a publication: %v", err)
+	}
 	preview := v1.NewPreviewServiceClient(connect(listeners.Preview, &machines.authorized))
 	if out, err := preview.PreviewIntent(ctx, &v1.PreviewIntentRequest{TenantId: tenant, ResourceId: resource, ExpectedRevision: 1, Candidate: []byte(intent)}); err != nil || out.GetBaselineRevision() != 1 ||
 		out.GetBaselineDigest() != out.GetCandidateDigest() || out.GetDifference().GetPolicyImpact().GetStatus() != "complete" ||
@@ -175,6 +185,13 @@ func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, conf
 		out.GetPlanHash() != compiled.PlanHash || len(out.GetArtifactDigest()) != 64 {
 		t.Fatalf("mTLS Work did not verify the compiled artifact: %v", err)
 	}
+	artifactRequest := &v1.GetCommitWorkRequest{TenantId: tenant, ResourceId: resource, WorkId: published.WorkId}
+	artifact, err := work.GetCommitWorkArtifact(ctx, artifactRequest)
+	if err != nil || artifact.GetTenantId() != tenant || artifact.GetResourceId() != resource || artifact.GetWorkId() != published.WorkId ||
+		artifact.GetRevision() != 2 || artifact.GetPlanHash() != compiled.PlanHash || len(artifact.GetArtifact()) == 0 ||
+		serveTestDigest(artifact.GetArtifact()) != artifact.GetArtifactDigest() {
+		t.Fatalf("mTLS did not return a bound artifact: %v", err)
+	}
 	t.Log("official mTLS RPCs previewed, atomically published and verified a compiled all-block plan")
 
 	foreign := newServeTestMachineCertificates(t)
@@ -192,19 +209,27 @@ func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, conf
 		if out, err := client.GetCurrentIntent(ctx, read); out != nil || status.Code(err) != test.want {
 			t.Errorf("%s returned %v", test.name, err)
 		}
+		download := v1.NewWorkServiceClient(connect(listeners.Work, test.certificate))
+		if out, err := download.GetCommitWorkArtifact(ctx, artifactRequest); out != nil || status.Code(err) != test.want {
+			t.Errorf("%s download returned %v", test.name, err)
+		}
 	}
 	if out, err := current.GetCurrentIntent(ctx, &v1.GetCurrentIntentRequest{TenantId: "tenant-b", ResourceId: resource}); out != nil || status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("cross-tenant certificate request returned %v", err)
 	}
-	change.OperationID, change.ExpectedRevision = "machine-grant-2", 1
+	change.OperationID, change.ExpectedRevision = "machine-grant-3", 2
 	change.Commit, change.Read = []commitpolicy.Grant{}, []policy.Grant{}
-	runServeTestAuthorize(t, ctx, dir, operator, change, 2)
+	runServeTestAuthorize(t, ctx, dir, operator, change, 3)
 	if out, err := current.GetCurrentIntent(ctx, read); out != nil || status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("revocation on an established gRPC channel returned %v", err)
 	}
 	if out, err := release.SubmitIntent(ctx, request); out != nil || status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("idempotent gRPC release after revocation returned %v", err)
 	}
+	if out, err := work.GetCommitWorkArtifact(ctx, artifactRequest); out != nil || status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("revocation did not close artifact reads on the established gRPC channel: %v", err)
+	}
+	t.Log("official mTLS download required an independent grant; known artifact bytes matched the digest, and revocation closed the established channel")
 	t.Log("missing, expired and wrong-CA certificates were rejected, and grant revocation closed established channels and replay")
 }
 

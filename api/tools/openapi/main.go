@@ -38,11 +38,13 @@ func main() {
 	if err := requiredQueryParameters(doc.Content[0], "/v1/ingress-subject", []string{"tenantId", "subjectId"}); err != nil {
 		fail(err)
 	}
-	if err := requiredQueryParameters(doc.Content[0], "/v1/commit-work", []string{"tenantId", "resourceId", "workId"}); err != nil {
-		fail(err)
-	}
-	if err := augmentWorkQuery(doc.Content[0]); err != nil {
-		fail(err)
+	for _, path := range []string{"/v1/commit-work", "/v1/commit-work/artifact"} {
+		if err := requiredQueryParameters(doc.Content[0], path, []string{"tenantId", "resourceId", "workId"}); err != nil {
+			fail(err)
+		}
+		if err := augmentWorkQuery(doc.Content[0], path); err != nil {
+			fail(err)
+		}
 	}
 	if err := requiredQueryParameters(doc.Content[0], "/v1/current-intent", []string{"tenantId", "resourceId"}); err != nil {
 		fail(err)
@@ -138,8 +140,8 @@ func augmentCurrentIntentQuery(root *yaml.Node) error {
 
 // maxLength counts Unicode characters in OpenAPI, while the handler enforces
 // a stricter limit of 1024 UTF-8 bytes. Both constraints apply to a request.
-func augmentWorkQuery(root *yaml.Node) error {
-	params := field(field(field(field(root, "paths"), "/v1/commit-work"), "get"), "parameters")
+func augmentWorkQuery(root *yaml.Node, path string) error {
+	params := field(field(field(field(root, "paths"), path), "get"), "parameters")
 	if params == nil || params.Kind != yaml.SequenceNode {
 		return fmt.Errorf("work query parameters not found")
 	}

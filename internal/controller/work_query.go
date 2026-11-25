@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"unicode/utf8"
@@ -10,8 +12,13 @@ import (
 )
 
 var ErrWorkNotFound = errors.New("work not found")
+var ErrWorkArtifactNotFound = errors.New("work has no published artifact")
 
-const WorkReadOperation = domain.AuthOperationWorkRead
+const (
+	WorkReadOperation         = domain.AuthOperationWorkRead
+	WorkArtifactReadOperation = domain.AuthOperationArtifactRead
+	MaxWorkArtifactBytes      = 256 << 10
+)
 
 // WorkQueryRequest's ActorID must be bound to the authenticated principal by
 // the caller; request strings alone do not establish identity or authority.
@@ -21,10 +28,14 @@ type WorkRecord struct {
 	Revision                     uint64
 	PlanHash, ArtifactDigest     string
 	Installation                 *domain.RoutedWorkStatus
+	Artifact                     *WorkArtifact
 }
+type WorkArtifact struct{ Content []byte }
+
 type AtomicWorkRead struct {
 	TenantID, ResourceID, WorkID string
 	AuthorizationFence           domain.AuthFencePreconditions
+	ReadArtifact                 bool
 }
 
 // WorkReadAuthorizer independently authorizes this actor's read operation on
@@ -32,6 +43,10 @@ type AtomicWorkRead struct {
 // current; it cannot be fabricated from request fields or offline policy alone.
 type WorkReadAuthorizer interface {
 	AuthorizeWorkRead(context.Context, string, string, string) (CommitAuthorization, error)
+}
+
+type WorkArtifactReadAuthorizer interface {
+	AuthorizeWorkArtifactRead(context.Context, string, string, string) (CommitAuthorization, error)
 }
 
 // WorkReadStore must perform a linearizable scoped read and check the active
@@ -65,6 +80,23 @@ func (s *WorkQueryService) Get(ctx context.Context, request WorkQueryRequest) (W
 	if s == nil || isNilCommitDependency(s.store) || isNilCommitDependency(s.authorizer) {
 		return WorkRecord{}, ErrServiceNotConfigured
 	}
+	return s.read(ctx, request, WorkReadOperation, s.authorizer.AuthorizeWorkRead)
+}
+
+func (s *WorkQueryService) GetArtifact(ctx context.Context, request WorkQueryRequest) (WorkRecord, error) {
+	if s == nil || isNilCommitDependency(s.store) {
+		return WorkRecord{}, ErrServiceNotConfigured
+	}
+	authorizer, ok := s.authorizer.(WorkArtifactReadAuthorizer)
+	if !ok || isNilCommitDependency(authorizer) {
+		return WorkRecord{}, ErrServiceNotConfigured
+	}
+	return s.read(ctx, request, WorkArtifactReadOperation, authorizer.AuthorizeWorkArtifactRead)
+}
+
+func (s *WorkQueryService) read(ctx context.Context, request WorkQueryRequest, operation string,
+	authorize func(context.Context, string, string, string) (CommitAuthorization, error),
+) (WorkRecord, error) {
 	if ctx == nil {
 		return WorkRecord{}, ErrInvalidRequest
 	}
@@ -77,7 +109,7 @@ func (s *WorkQueryService) Get(ctx context.Context, request WorkQueryRequest) (W
 		if err := ctx.Err(); err != nil {
 			return WorkRecord{}, err
 		}
-		grant, err := s.authorizer.AuthorizeWorkRead(ctx, request.ActorID, request.TenantID, request.ResourceID)
+		grant, err := authorize(ctx, request.ActorID, request.TenantID, request.ResourceID)
 		if canceled := ctx.Err(); canceled != nil {
 			return WorkRecord{}, canceled
 		}
@@ -90,12 +122,14 @@ func (s *WorkQueryService) Get(ctx context.Context, request WorkQueryRequest) (W
 			}
 			return WorkRecord{}, ErrAuthorizationUnknown
 		}
-		use := domain.AuthUseRequest{TenantID: request.TenantID, ActorID: request.ActorID, ResourceID: request.ResourceID, Operation: WorkReadOperation}
+		use := domain.AuthUseRequest{TenantID: request.TenantID, ActorID: request.ActorID, ResourceID: request.ResourceID, Operation: operation}
 		fence, err := AuthorizeFenceUse(grant.Fence, grant.Epoch, use, grant.Decision)
 		if err != nil {
 			return WorkRecord{}, ErrAuthorizationUnknown
 		}
-		record, found, err := s.store.LookupWork(ctx, AtomicWorkRead{TenantID: request.TenantID, ResourceID: request.ResourceID, WorkID: request.WorkID, AuthorizationFence: fence})
+		readArtifact := operation == WorkArtifactReadOperation
+		record, found, err := s.store.LookupWork(ctx, AtomicWorkRead{TenantID: request.TenantID, ResourceID: request.ResourceID,
+			WorkID: request.WorkID, AuthorizationFence: fence, ReadArtifact: readArtifact})
 		if canceled := ctx.Err(); canceled != nil {
 			return WorkRecord{}, canceled
 		}
@@ -116,6 +150,23 @@ func (s *WorkQueryService) Get(ctx context.Context, request WorkQueryRequest) (W
 		}
 		if record.TenantID != request.TenantID || record.ResourceID != request.ResourceID || record.WorkID != request.WorkID || record.Revision == 0 ||
 			(record.PlanHash != "" || record.ArtifactDigest != "") && (!validSHA256(record.PlanHash) || !validSHA256(record.ArtifactDigest)) {
+			return WorkRecord{}, ErrOutcomeUnknown
+		}
+		if readArtifact {
+			if record.Installation != nil {
+				return WorkRecord{}, ErrOutcomeUnknown
+			}
+			if record.PlanHash == "" && record.Artifact == nil {
+				return WorkRecord{}, ErrWorkArtifactNotFound
+			}
+			if record.Artifact == nil || len(record.Artifact.Content) == 0 || len(record.Artifact.Content) > MaxWorkArtifactBytes {
+				return WorkRecord{}, ErrOutcomeUnknown
+			}
+			digest := sha256.Sum256(record.Artifact.Content)
+			if hex.EncodeToString(digest[:]) != record.ArtifactDigest {
+				return WorkRecord{}, ErrOutcomeUnknown
+			}
+		} else if record.Artifact != nil {
 			return WorkRecord{}, ErrOutcomeUnknown
 		}
 		return record, nil

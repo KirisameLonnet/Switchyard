@@ -201,6 +201,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			if mode == "serve-console" || mode == "serve-release" || routedServeMode(mode) || nativeServeMode(mode) {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
 			}
+			if mode == "serve-release" && tenant == "tenant-a" {
+				for _, resource := range []string{"policy", "other-policy"} {
+					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: resource, Operation: controller.WorkArtifactReadOperation})
+				}
+			}
 		}
 		initial[tenant] = change
 		runServeTestAuthorize(t, ctx, dir, operator, change, 1)

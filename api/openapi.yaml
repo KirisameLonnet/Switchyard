@@ -44,6 +44,42 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetCommitWorkResponse'
+    /v1/commit-work/artifact:
+        get:
+            tags:
+                - WorkService
+            description: Download requires its own grant on the exact tenant and resource.
+            operationId: WorkService_GetCommitWorkArtifact
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                  required: true
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                  required: true
+                - name: workId
+                  in: query
+                  description: The server-issued ID is "work-" followed by 64 lowercase hexadecimal digits.
+                  schema:
+                    type: string
+                    minLength: 1
+                    pattern: ^work-[0-9a-f]{64}$
+                  required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetCommitWorkArtifactResponse'
     /v1/current-intent:
         get:
             tags:
@@ -151,6 +187,25 @@ paths:
                                 $ref: '#/components/schemas/switchyard.v1.SubmitIntentResponse'
 components:
     schemas:
+        switchyard.v1.GetCommitWorkArtifactResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                workId:
+                    type: string
+                revision:
+                    type: string
+                planHash:
+                    type: string
+                artifactDigest:
+                    type: string
+                    description: Lowercase SHA-256 of artifact, computed over exactly the returned bytes.
+                artifact:
+                    type: string
+                    format: bytes
         switchyard.v1.GetCommitWorkResponse:
             type: object
             properties:

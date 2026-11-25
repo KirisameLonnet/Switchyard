@@ -15,6 +15,11 @@ service WorkService {
   rpc GetCommitWork(GetCommitWorkRequest) returns (GetCommitWorkResponse) {
     option (google.api.http) = { get: "/v1/commit-work" };
   }
+
+  // Download requires its own grant on the exact tenant and resource.
+  rpc GetCommitWorkArtifact(GetCommitWorkRequest) returns (GetCommitWorkArtifactResponse) {
+    option (google.api.http) = { get: "/v1/commit-work/artifact" };
+  }
 }
 
 // RoutedReceiptService accepts verified native installation observations from
@@ -58,6 +63,17 @@ message GetCommitWorkResponse {
   string plan_hash = 5;
   string artifact_digest = 6;
   RoutedInstallationStatus routed_installation = 7;
+}
+
+message GetCommitWorkArtifactResponse {
+  string tenant_id = 1;
+  string resource_id = 2;
+  string work_id = 3;
+  uint64 revision = 4;
+  string plan_hash = 5;
+  // Lowercase SHA-256 of artifact, computed over exactly the returned bytes.
+  string artifact_digest = 6;
+  bytes artifact = 7;
 }
 
 enum RoutedInstallationPhase {

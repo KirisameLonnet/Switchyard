@@ -20,16 +20,20 @@ var _ = binding.EncodeURL
 const _ = http.SupportPackageIsVersion1
 
 const OperationWorkServiceGetCommitWork = "/switchyard.v1.WorkService/GetCommitWork"
+const OperationWorkServiceGetCommitWorkArtifact = "/switchyard.v1.WorkService/GetCommitWorkArtifact"
 
 type WorkServiceHTTPServer interface {
 	// GetCommitWork Actor identity is authenticated by the server, not supplied in the
 	// request. Tenant and resource are authorized before any work is returned.
 	GetCommitWork(context.Context, *GetCommitWorkRequest) (*GetCommitWorkResponse, error)
+	// GetCommitWorkArtifact Download requires its own grant on the exact tenant and resource.
+	GetCommitWorkArtifact(context.Context, *GetCommitWorkRequest) (*GetCommitWorkArtifactResponse, error)
 }
 
 func RegisterWorkServiceHTTPServer(s *http.Server, srv WorkServiceHTTPServer) {
 	r := s.Route("/")
 	r.GET("/v1/commit-work", _WorkService_GetCommitWork0_HTTP_Handler(srv))
+	r.GET("/v1/commit-work/artifact", _WorkService_GetCommitWorkArtifact0_HTTP_Handler(srv))
 }
 
 func _WorkService_GetCommitWork0_HTTP_Handler(srv WorkServiceHTTPServer) func(ctx http.Context) error {
@@ -51,10 +55,31 @@ func _WorkService_GetCommitWork0_HTTP_Handler(srv WorkServiceHTTPServer) func(ct
 	}
 }
 
+func _WorkService_GetCommitWorkArtifact0_HTTP_Handler(srv WorkServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetCommitWorkRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationWorkServiceGetCommitWorkArtifact)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetCommitWorkArtifact(ctx, req.(*GetCommitWorkRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*GetCommitWorkArtifactResponse)
+		return ctx.Result(200, reply)
+	}
+}
+
 type WorkServiceHTTPClient interface {
 	// GetCommitWork Actor identity is authenticated by the server, not supplied in the
 	// request. Tenant and resource are authorized before any work is returned.
 	GetCommitWork(ctx context.Context, req *GetCommitWorkRequest, opts ...http.CallOption) (rsp *GetCommitWorkResponse, err error)
+	// GetCommitWorkArtifact Download requires its own grant on the exact tenant and resource.
+	GetCommitWorkArtifact(ctx context.Context, req *GetCommitWorkRequest, opts ...http.CallOption) (rsp *GetCommitWorkArtifactResponse, err error)
 }
 
 type WorkServiceHTTPClientImpl struct {
@@ -72,6 +97,20 @@ func (c *WorkServiceHTTPClientImpl) GetCommitWork(ctx context.Context, in *GetCo
 	pattern := "/v1/commit-work"
 	path := binding.EncodeURL(pattern, in, true)
 	opts = append(opts, http.Operation(OperationWorkServiceGetCommitWork))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetCommitWorkArtifact Download requires its own grant on the exact tenant and resource.
+func (c *WorkServiceHTTPClientImpl) GetCommitWorkArtifact(ctx context.Context, in *GetCommitWorkRequest, opts ...http.CallOption) (*GetCommitWorkArtifactResponse, error) {
+	var out GetCommitWorkArtifactResponse
+	pattern := "/v1/commit-work/artifact"
+	path := binding.EncodeURL(pattern, in, true)
+	opts = append(opts, http.Operation(OperationWorkServiceGetCommitWorkArtifact))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
 	if err != nil {

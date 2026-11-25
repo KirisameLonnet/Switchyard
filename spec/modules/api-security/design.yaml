@@ -35,6 +35,8 @@ designDescriptions:
 
           AgentHello 包含 nodeId、bootId、协议范围、平台/工具版本及 CapabilitySnapshot。PlanEnvelope 包含 authorityEpoch、nodeFence、operationId、targetRevision、expectedCurrentRevision、planHash、artifactDigest、依赖及授权有效期。Receipt 包含步骤、实际摘要、确认版本、诊断与探针结果。未知必需字段/能力拒绝，不以缺省成功兼容。
 
+          正式 HTTP 与 mTLS gRPC 以租户、资源和 Work ID 返回同事务发布的不可变制品。下载使用独立的 operation.get-commit-work-artifact 授权，已有 Work 或意图读取权限不自动授予下载。活动权威和授权栅栏内复核 Work、版本、审计、发布和原始字节 SHA-256。已替换版本仍以历史 ID 读取，旧式只记录意图的 Work 返回制品未发布，未证明的绑定、缺失或改写返回未知。HTTP 下载响应禁止缓存。
+
           错误返回稳定 code、fieldViolations、resourceRefs、operationId 和 retryability；HTTP 409 表示版本/幂等冲突，403 表示越权，能力或语义校验错误给出结构化详情。UI 文案可本地化，自动化不解析人类错误句子。
       - name: dependency
         description: >

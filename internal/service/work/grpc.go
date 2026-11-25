@@ -22,6 +22,10 @@ func (a *grpcAdapter) GetCommitWork(ctx context.Context, request *v1.GetCommitWo
 	return a.service.get(ctx, request)
 }
 
+func (a *grpcAdapter) GetCommitWorkArtifact(ctx context.Context, request *v1.GetCommitWorkRequest) (*v1.GetCommitWorkArtifactResponse, error) {
+	return a.service.getArtifact(ctx, request)
+}
+
 type strictCodec struct{}
 
 func (strictCodec) Name() string { return "proto" }

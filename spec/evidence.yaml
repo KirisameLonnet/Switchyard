@@ -1342,3 +1342,22 @@ evidence:
       - icsm-713
     limitations:
       - 仅覆盖当前组件选用，不代表未实现的全平台编译和规模验收。
+  - id: icsm-907
+    title: 正式 HTTPS 和 mTLS 的租户资源级不可变制品下载
+    kind: test
+    result: supports
+    context: verification/work-artifact-download-2026-11-25.json
+    coverage: partial
+    configuration: 正式双份 serve、真实 Kratos/PostgreSQL、独立 etcd 权威、隔离 rootless Docker
+    scenario: 合法下载、独立授予及撤销、历史版本、错误资源和篡改或缺失
+    version: 383c3cb + icsm-900
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: 正式 HTTPS 与 mTLS 隔离测试
+    covers:
+      - icsm-109
+      - icsm-113
+    limitations:
+      - 未覆盖资源级 Work 枚举及较大制品。

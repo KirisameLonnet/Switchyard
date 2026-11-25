@@ -24,6 +24,10 @@ type Query interface {
 	Get(context.Context, controller.WorkQueryRequest) (controller.WorkRecord, error)
 }
 
+type artifactQuery interface {
+	GetArtifact(context.Context, controller.WorkQueryRequest) (controller.WorkRecord, error)
+}
+
 type Service struct {
 	auth  inventory.Authenticator
 	query Query
@@ -39,37 +43,11 @@ func New(auth inventory.Authenticator, query Query) (*Service, error) {
 }
 
 func (s *Service) get(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.GetCommitWorkResponse, error) {
-	if ctx == nil || in == nil || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) || !validWorkID(in.WorkId) {
-		return nil, invalid()
-	}
-	if s == nil || nilValue(s.auth) || nilValue(s.query) {
-		return nil, unavailable()
-	}
-	if ctx.Err() != nil {
-		return nil, unavailable()
-	}
-	principal, err := s.auth.Authenticate(ctx)
-	if ctx.Err() != nil || (err != nil && principal != (inventory.Principal{})) {
-		return nil, unavailable()
-	}
-	if onlyCause(err, inventory.ErrUnauthenticated) || (err == nil && strings.TrimSpace(principal.ID) == "") {
-		return nil, kerrors.Unauthorized("UNAUTHENTICATED", "Authentication is required")
-	}
-	if err != nil || !validID(principal.ID) {
-		return nil, unavailable()
-	}
-	row, err := s.query.Get(ctx, controller.WorkQueryRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID, WorkID: in.WorkId})
-	if ctx.Err() != nil || (err != nil && row != (controller.WorkRecord{})) {
-		return nil, unavailable()
-	}
-	if onlyCause(err, controller.ErrForbidden) {
-		return nil, kerrors.Forbidden("PERMISSION_DENIED", "Access is denied")
-	}
-	if onlyCause(err, controller.ErrWorkNotFound) {
-		return nil, kerrors.NotFound("WORK_NOT_FOUND", "Work was not found")
-	}
-	if err != nil || row.TenantID != in.TenantId || row.ResourceID != in.ResourceId || row.WorkID != in.WorkId || row.Revision == 0 {
-		return nil, unavailable()
+	row, err := s.read(ctx, in, func(ctx context.Context, request controller.WorkQueryRequest) (controller.WorkRecord, error) {
+		return s.query.Get(ctx, request)
+	})
+	if err != nil {
+		return nil, err
 	}
 	installation, ok := routedWorkResponse(row.Installation)
 	if !ok || installation != nil && row.PlanHash == "" {
@@ -77,6 +55,68 @@ func (s *Service) get(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.Get
 	}
 	return &v1.GetCommitWorkResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID, Revision: row.Revision,
 		PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest, RoutedInstallation: installation}, nil
+}
+
+func (s *Service) getArtifact(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.GetCommitWorkArtifactResponse, error) {
+	if s == nil {
+		return nil, unavailable()
+	}
+	query, ok := s.query.(artifactQuery)
+	if !ok || nilValue(query) {
+		return nil, unavailable()
+	}
+	row, err := s.read(ctx, in, query.GetArtifact)
+	if err != nil {
+		return nil, err
+	}
+	if row.Artifact == nil || len(row.Artifact.Content) == 0 || len(row.Artifact.Content) > controller.MaxWorkArtifactBytes ||
+		len(row.PlanHash) != 64 || len(row.ArtifactDigest) != 64 {
+		return nil, unavailable()
+	}
+	return &v1.GetCommitWorkArtifactResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID,
+		Revision: row.Revision, PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest, Artifact: row.Artifact.Content}, nil
+}
+
+func (s *Service) read(ctx context.Context, in *v1.GetCommitWorkRequest,
+	query func(context.Context, controller.WorkQueryRequest) (controller.WorkRecord, error),
+) (controller.WorkRecord, error) {
+	var empty controller.WorkRecord
+	if ctx == nil || in == nil || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) || !validWorkID(in.WorkId) {
+		return empty, invalid()
+	}
+	if s == nil || nilValue(s.auth) || nilValue(s.query) {
+		return empty, unavailable()
+	}
+	if ctx.Err() != nil {
+		return empty, unavailable()
+	}
+	principal, err := s.auth.Authenticate(ctx)
+	if ctx.Err() != nil || (err != nil && principal != (inventory.Principal{})) {
+		return empty, unavailable()
+	}
+	if onlyCause(err, inventory.ErrUnauthenticated) || (err == nil && strings.TrimSpace(principal.ID) == "") {
+		return empty, kerrors.Unauthorized("UNAUTHENTICATED", "Authentication is required")
+	}
+	if err != nil || !validID(principal.ID) {
+		return empty, unavailable()
+	}
+	row, err := query(ctx, controller.WorkQueryRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID, WorkID: in.WorkId})
+	if ctx.Err() != nil || (err != nil && row != (controller.WorkRecord{})) {
+		return empty, unavailable()
+	}
+	if onlyCause(err, controller.ErrForbidden) {
+		return empty, kerrors.Forbidden("PERMISSION_DENIED", "Access is denied")
+	}
+	if onlyCause(err, controller.ErrWorkNotFound) {
+		return empty, kerrors.NotFound("WORK_NOT_FOUND", "Work was not found")
+	}
+	if onlyCause(err, controller.ErrWorkArtifactNotFound) {
+		return empty, kerrors.NotFound("ARTIFACT_NOT_PUBLISHED", "Work has no published artifact")
+	}
+	if err != nil || row.TenantID != in.TenantId || row.ResourceID != in.ResourceId || row.WorkID != in.WorkId || row.Revision == 0 {
+		return empty, unavailable()
+	}
+	return row, nil
 }
 
 func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallationStatus, bool) {

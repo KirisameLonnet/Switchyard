@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-900"],
+  "requirements": ["icsm-109", "icsm-113"],
+  "workspace": "finicky-vampirebat，基线 383c3cb 加本记录对应实现。在正式重跑过程中另有独立的 OPNsense TCP 测试和编译组件分析。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "runtime": "Docker 29.9.3 rootless, RootlessKit 3.3.0, overlay2, cgroup v2 systemd",
+    "isolation": "私有 Docker 套接字、存储和网络命名空间，无桥接及外网。测试容器经实际隔离夹具共享各自临时 lo 网络，信息由独立意图存储、恢复权威和正式 serve 进程提供。"
+  },
+  "commandEnvironment": "TMPDIR、GOTMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp；SWITCHYARD_ETCD_TEST_BINARY 为该目录下 etcd-3.6.17/etcd。Docker 连接本次新建的私有 unix socket。使用夹具既有 PostgreSQL 和 Kratos 发行镜像摘要，禁止测试容器拉取。",
+  "runs": [
+    {
+      "command": "go test ./api/... ./internal/{auth/authorizer,auth/policy,controller,adapters/etcd,service/work}",
+      "exit": 0,
+      "transcriptSha256": "4984878a734bbf29fc7d8b5326103fcaa05f4e85088adf6676a69a17acad38e0",
+      "outputExcerpt": ["ok  \tswitchyard/internal/controller\t0.030s", "ok  \tswitchyard/internal/service/work\t0.010s"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcriptSha256": "5162c9b9dbd7b82288a27f8c7de01c618ee793123ab6e9188357e343f0ac1415",
+      "outputExcerpt": ["both official HTTPS replicas returned exact historical bytes to their authorized tenant and resource; denied, unknown, rewritten and deleted references returned no artifact", "--- PASS: TestIsolatedServeBrowser (4.57s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-grpc",
+      "exit": 0,
+      "transcriptSha256": "fb7cc63b2fae7278e52b884cb026004773c41af3c130b41d4a6052d58986b737",
+      "outputExcerpt": ["official mTLS download required an independent grant; known artifact bytes matched the digest, and revocation closed the established channel", "--- PASS: TestIsolatedServeBrowser (3.97s)"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "9c9e1797ff5bc8d2898f34dafd6b51005e37da1b288650c8f4c93112fc383b21",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "从两份正式 HTTPS 服务下载精确历史制品，比较实际持久制品和五个离线编译进程的字节。新版发布和服务重启后旧版本内容不变。正式 HTTP 返回 no-store。越权、资源错配、缺失 Work、改写历史及删除制品都没有返回字节。",
+    "普通 Work 权限不足以下载。正式 mTLS 经独立授权后，能区分已知旧 Work 没有制品和真实下载，后者逐字节校验摘要。缺失、过期、未授予权限和错误 CA 的证书被拒；撤权在同一连接生效。",
+    "早期两次原宿主 Docker 尝试都在容器启动前收到 /data 镜像存储 I/O 错误，退出 125。后续使用新建私有存储，按相同摘要重新核对镜像后在无外网环境完成验证。"
+  ],
+  "limitations": ["只覆盖有界已发布制品的精确下载和既有 Work 查询。资源枚举、完整节点隔离矩阵和较大制品存储仍需验收。"]
+}

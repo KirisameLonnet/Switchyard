@@ -19,7 +19,7 @@ import (
 
 const (
 	maxCompilationInputs = 256 << 10
-	maxReleaseArtifact   = 256 << 10
+	maxReleaseArtifact   = controller.MaxWorkArtifactBytes
 )
 
 var ErrCompilationInputsConflict = errors.New("compilation input generation conflict")
