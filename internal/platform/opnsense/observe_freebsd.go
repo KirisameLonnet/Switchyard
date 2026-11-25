@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -269,9 +270,15 @@ func (b *commandOutput) Write(data []byte) (int, error) {
 }
 
 func query(ctx context.Context, path string, args ...string) (string, error) {
+	return queryInput(ctx, nil, path, args...)
+}
+
+func queryInput(ctx context.Context, input io.Reader, path string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, path, args...)
+	command.Dir = "/"
+	command.Stdin = input
 	command.Env = []string{"LC_ALL=C", "PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"}
 	var output commandOutput
 	command.Stdout = &output

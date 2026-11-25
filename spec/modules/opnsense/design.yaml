@@ -69,6 +69,8 @@ designDescriptions:
 
           26.1.11_10 的本机原语在原生 Config 锁内按稳定 UUID 查找已归属规则，核对租约标记、精确源和目的、首条 pass 条件以及唯一网关的接口、地址族和下一跳。冻结摘要覆盖网关引用以外的规则字段。设置和恢复比较相同摘要及预期旧引用，精确重放保持原配置。实现使用防火墙模型校验后只保存该字段，PF 激活、语法检查与活动状态回读由批次另行执行。无网卡来宾的三个 VNET 栈验证 IPv4 TCP 新连接按真实 PF 从 A 切至 B 再恢复 A，独立 deny 持续生效，无关源仍使用 A。协调许可、完整批次恢复、管理路径、IPv6/UDP 和连接排空另行验证。
 
+          只读节点探测可按 UUID、租约与候选网关读取编译证据。固定原生版本在 Config 锁内确认精确 pass 选择器、规则顺序字段及当前和候选网关映射，并独立核对活动 PF 中唯一关联的有序规则。配置或内核采样变化、字段无法归一或活动规则与模型不一致时拒绝证据。证据绑定模型及原生摘要；启用前还需要完整路径、管理探针、权限和安装批次核对。
+
 
           DNS 目的集合优先复用原生 Dnsmasq Firewall Alias IPset 功能。现网 Unbound 没有 dnstap，不能假设可采集 dnstap；平台不支持的精确 TTL 或
           per-client DNS 归因必须返回能力限制。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。

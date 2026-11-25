@@ -1,0 +1,79 @@
+package domain
+
+import (
+	"net/netip"
+	"regexp"
+)
+
+const (
+	OPNsenseRuleEvidenceSchema = "switchyard.opnsense-rule-evidence.v1"
+	OPNsenseScopedRuleVersion  = "26.1.11_10"
+)
+
+var (
+	opnsenseRuleUUID = regexp.MustCompile(`^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
+	opnsenseLease    = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+	opnsenseNativeID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
+)
+
+type OPNsenseGateway struct {
+	Name         string     `json:"name"`
+	InterfaceKey string     `json:"interfaceKey"`
+	Device       string     `json:"device"`
+	NextHop      netip.Addr `json:"nextHop"`
+}
+
+type OPNsenseFilterRule struct {
+	UUID            string          `json:"uuid"`
+	Lease           string          `json:"lease"`
+	ModelDigest     string          `json:"modelDigest"`
+	Family          string          `json:"family"`
+	InterfaceKey    string          `json:"interfaceKey"`
+	Device          string          `json:"device"`
+	Sequence        uint32          `json:"sequence"`
+	Protocol        string          `json:"protocol"`
+	Source          netip.Addr      `json:"source"`
+	Destination     netip.Addr      `json:"destination"`
+	DestinationPort uint16          `json:"destinationPort"`
+	CurrentGateway  OPNsenseGateway `json:"currentGateway"`
+	TargetGateway   OPNsenseGateway `json:"targetGateway"`
+}
+
+type OPNsenseRuleEvidence struct {
+	SchemaVersion  string             `json:"schemaVersion"`
+	SystemVersion  string             `json:"systemVersion"`
+	Rule           OPNsenseFilterRule `json:"rule"`
+	PFRulePosition uint32             `json:"pfRulePosition"`
+	PFRuleDigest   string             `json:"pfRuleSha256"`
+	PFRulesDigest  string             `json:"pfRulesSha256"`
+}
+
+func ValidOPNsenseRuleScope(uuid, lease, target string) bool {
+	return opnsenseRuleUUID.MatchString(uuid) && opnsenseLease.MatchString(lease) && opnsenseNativeID.MatchString(target)
+}
+
+func (e OPNsenseRuleEvidence) Valid() bool {
+	return e.SchemaVersion == OPNsenseRuleEvidenceSchema && e.SystemVersion == OPNsenseScopedRuleVersion &&
+		e.Rule.Valid() && e.PFRulePosition != 0 && proofDigest(e.PFRuleDigest) && proofDigest(e.PFRulesDigest)
+}
+
+func (r OPNsenseFilterRule) Valid() bool {
+	if !ValidOPNsenseRuleScope(r.UUID, r.Lease, r.TargetGateway.Name) || !proofDigest(r.ModelDigest) ||
+		!opnsenseNativeID.MatchString(r.InterfaceKey) || !opnsenseNativeID.MatchString(r.Device) ||
+		r.Sequence == 0 || r.Sequence > 999999 || (r.Protocol != "tcp" && r.Protocol != "udp") || r.DestinationPort == 0 ||
+		!validOPNsenseAddress(r.Source, r.Family) || !validOPNsenseAddress(r.Destination, r.Family) {
+		return false
+	}
+	return r.CurrentGateway.valid(r.Family) && r.TargetGateway.valid(r.Family)
+}
+
+func (g OPNsenseGateway) valid(family string) bool {
+	return opnsenseNativeID.MatchString(g.Name) && opnsenseNativeID.MatchString(g.InterfaceKey) &&
+		opnsenseNativeID.MatchString(g.Device) && validOPNsenseAddress(g.NextHop, family)
+}
+
+func validOPNsenseAddress(address netip.Addr, family string) bool {
+	return address.IsValid() && !address.Is4In6() && address.Zone() == "" &&
+		(address.IsGlobalUnicast() || address.IsLinkLocalUnicast()) &&
+		(family == "inet" && address.Is4() || family == "inet6" && address.Is6())
+}

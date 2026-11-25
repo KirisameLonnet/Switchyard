@@ -12159,3 +12159,110 @@ tasks:
       since: 2026-11-25T07:43:24.152Z
       until: 2026-11-25T19:56:49.019Z
       epoch: 2
+  - id: icsm-913
+    title: 从正式 OPNsense 节点读取可用于编译的精确 PF 规则证据
+    status: done
+    priority: high
+    intent: build
+    description: 在现有 FreeBSD 节点正式只读入口核对所选规则 UUID、租约、不可变规则字段、精确选择器、原生序号、当前和目标网关、活动 PF 规则与配置模型一致性。缺失、外来、漂移和不可解析状态拒绝提供编译证据。在无网卡隔离来宾验证正式程序与真实 PF。
+    source:
+      - icsm-78
+      - icsm-96
+      - icsm-97
+      - icsm-98
+    dependsOn:
+      - icsm-905
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:58:52.060Z
+      until: 2026-11-25T20:17:20.858Z
+      epoch: 2
+  - id: icsm-915
+    title: Elicit six-part quality scenario for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    priority: high
+    question: Elicit six-part quality scenario for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-78:scenario
+  - id: icsm-916
+    title: Quantify response measure in quality scenario for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    question: Quantify response measure in quality scenario for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-78:measure
+    resultSubject: icsm-78
+    originKey: qaw:icsm-78:measure
+    dependsOn:
+      - icsm-915
+  - id: icsm-917
+    title: Rank quality scenario for icsm-78 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-78
+    priority: low
+    question: Rank quality scenario for icsm-78 in a stakeholder workshop
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-78:priority
+    dependsOn:
+      - icsm-916
+  - id: icsm-918
+    title: Close coverage gap for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    inputs:
+      - icsm-916.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-78
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-78
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-78; narrowed to coverage
+    originKey: vv:icsm-78:gap

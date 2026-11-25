@@ -152,6 +152,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 在 OPNsense 26.1.11_10 amd64 上运行 `switchyard node-opnsense-inspect --gateway NAME`，读取 FIB 数量、活动 PF 规则摘要、FRR 版本、DNS 能力、规则视图及原生网关清单。`gatewayListed` 为 `true` 表示清单列出该网关，为 `false` 表示确认缺失；无法读取清单时省略该字段。网关可达性需要独立验证。[OPNsense 隔离验证](verification/opnsense-observation-2026-11-25.json)
 
+追加 `--rule UUID --lease ID` 可读取现有受管规则的精确选择器、当前和候选网关以及活动 PF 摘要。规则归属、模型或实际 PF 核对失败时，命令拒绝输出证据。[受管规则隔离验证](verification/opnsense-scoped-observation-2026-11-25.json)
+
 原生 Automation 回退在隔离来宾中撤销了同一模型的并发独立规则。OPNsense 的产品写入仍待完成按受管对象范围恢复的适配器。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
 
 ## 开发文档

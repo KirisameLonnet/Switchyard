@@ -13,7 +13,8 @@ function scopedFilter(array $arguments): array
     $operation = $arguments[1] ?? '';
     $uuid = $arguments[2] ?? '';
     $lease = $arguments[3] ?? '';
-    if (!(($operation === 'read' && $count === 4) || ($operation === 'set' && $count === 9))
+    if (!(($operation === 'read' && $count === 4) || ($operation === 'set' && $count === 9)
+            || ($operation === 'observe' && $count === 5 && scopedNativeID($arguments[4])))
         || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $uuid)
         || !preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $lease)) {
         return ['status' => 'invalid-request'];
@@ -52,6 +53,9 @@ function scopedFilter(array $arguments): array
         if ($operation === 'read') {
             return ['status' => 'observed', 'rule' => $snapshot];
         }
+        if ($operation === 'observe') {
+            return scopedFilterObservation($root, $row, $snapshot, $arguments[4]);
+        }
 
         [, , , , $expectedDigest, $previous, $next, $outInterface, $nextHop] = $arguments;
         if (!preg_match('/^[a-f0-9]{64}$/D', $expectedDigest)
@@ -89,6 +93,33 @@ function scopedFilter(array $arguments): array
     }
 }
 
+function scopedFilterObservation(SimpleXMLElement $root, SimpleXMLElement $row, array $base, string $target): array
+{
+    $family = (string)$row->ipprotocol;
+    $interface = (string)$row->interface;
+    $device = (string)$root->interfaces->{$interface}->if;
+    $sequence = (string)$row->sequence;
+    $port = (string)$row->destination_port;
+    if (!scopedNativeID($device) || !preg_match('/^[1-9][0-9]{0,5}$/D', $sequence)
+        || !preg_match('/^[1-9][0-9]{0,4}$/D', $port) || (int)$port > 65535
+        || (string)$row->source_port !== '' || (string)$row->statetype !== 'keep'
+        || (string)$row->sched !== '' || (string)$row->{'divert-to'} !== '') {
+        return ['status' => 'unsupported-rule'];
+    }
+    $current = scopedGatewayDetails($root, $base['gateway'], $family);
+    $desired = scopedGatewayDetails($root, $target, $family);
+    if ($current === null || $desired === null) {
+        return ['status' => 'gateway-conflict'];
+    }
+    return ['status' => 'observed', 'observation' => [
+        'uuid' => $base['uuid'], 'lease' => $base['lease'], 'modelDigest' => $base['digest'],
+        'family' => $family, 'interfaceKey' => $interface, 'device' => $device, 'sequence' => (int)$sequence,
+        'protocol' => strtolower((string)$row->protocol), 'source' => (string)$row->source_net,
+        'destination' => (string)$row->destination_net, 'destinationPort' => (int)$port,
+        'currentGateway' => $current, 'targetGateway' => $desired,
+    ]];
+}
+
 function scopedHost(string $value, string $family): bool
 {
     $flag = match ($family) {
@@ -106,14 +137,40 @@ function scopedNativeID(string $value): bool
 
 function scopedGateway(SimpleXMLElement $root, string $name, string $family, string $interface, string $hop): bool
 {
+    $entry = scopedGatewayEntry($root, $name, $family);
+    return $entry !== null && (string)$entry->interface === $interface
+        && inet_pton((string)$entry->gateway) === inet_pton($hop);
+}
+
+function scopedGatewayDetails(SimpleXMLElement $root, string $name, string $family): ?array
+{
+    $row = scopedGatewayEntry($root, $name, $family);
+    if ($row === null) {
+        return null;
+    }
+    $interface = (string)$row->interface;
+    $device = (string)$root->interfaces->{$interface}->if;
+    return scopedNativeID($device) ? ['name' => $name, 'interfaceKey' => $interface, 'device' => $device,
+        'nextHop' => (string)$row->gateway] : null;
+}
+
+function scopedGatewayEntry(SimpleXMLElement $root, string $name, string $family): ?SimpleXMLElement
+{
+    if (!scopedNativeID($name)) {
+        return null;
+    }
     $rows = $root->xpath("./OPNsense/Gateways/gateway_item[name='$name']");
-    if (!is_array($rows) || count($rows) !== 1 || !isset($root->interfaces->{$interface})) {
-        return false;
+    if (!is_array($rows) || count($rows) !== 1) {
+        return null;
     }
     $row = $rows[0];
-    return (string)$row->disabled === '0' && (string)$row->force_down !== '1'
-        && (string)$row->ipprotocol === $family && (string)$row->interface === $interface
-        && inet_pton((string)$row->gateway) === inet_pton($hop);
+    $interface = (string)$row->interface;
+    $hop = (string)$row->gateway;
+    if ((string)$row->disabled !== '0' || (string)$row->force_down === '1' || (string)$row->ipprotocol !== $family
+        || !scopedNativeID($interface) || !isset($root->interfaces->{$interface}) || !scopedHost($hop, $family)) {
+        return null;
+    }
+    return $row;
 }
 
 $privileged = false;
@@ -125,7 +182,7 @@ try {
         || trim((string)shell_exec('/usr/local/sbin/opnsense-version')) !== 'OPNsense 26.1.11_10 (amd64)') {
         $result = ['status' => 'unsupported-platform'];
     } else {
-        require_once('script/load_phalcon.php');
+        require_once('/usr/local/opnsense/mvc/script/load_phalcon.php');
         $result = scopedFilter($argv);
     }
 } catch (Throwable $error) {

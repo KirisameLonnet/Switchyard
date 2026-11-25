@@ -20,6 +20,15 @@ packet_connect() {
   jexec swy-ingress /mnt/probe/pf-traffic connect "$1:$2" "$3"
 }
 
+observe_packet_rule() {
+  /mnt/probe/switchyard node-opnsense-inspect --rule "$1" --lease "$2" --gateway "$3"
+}
+
+reject_packet_observation() {
+  if observe_packet_rule "$@" > "$work/packet-rejected.json"; then return 1; fi
+  test ! -s "$work/packet-rejected.json"
+}
+
 packet_jail swy-ingress epair0b 192.0.2.42/24 192.0.2.1
 jexec swy-ingress ifconfig epair0b inet 192.0.2.43/32 alias
 jexec swy-ingress ifconfig epair0b inet 192.0.2.44/32 alias
@@ -68,22 +77,59 @@ scoped_model_apply
 packet_connect 192.0.2.43 45003 blocked
 packet_connect 192.0.2.44 45004 swy-exit-a
 
+scoped_filter observe "$packet_rule" packet-lease SWY_PACKET_B | jq -e --arg id "$packet_rule" '
+  .status == "observed" and .observation.uuid == $id and .observation.lease == "packet-lease"
+  and .observation.source == "192.0.2.42" and .observation.destination == "203.0.113.70"
+  and .observation.destinationPort == 43202 and .observation.device == "epair0a"
+  and .observation.currentGateway.nextHop == "198.51.100.14"
+  and .observation.targetGateway.nextHop == "198.51.101.15"
+' >/dev/null
+packet_config_digest=$(sha256 -q /conf/config.xml)
+packet_rules_digest=$(pfctl -P -a '*' -s rules | sha256 -q)
+observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_B > "$work/packet-observed-a.json"
+jq -e --arg id "$packet_rule" --arg pf "$packet_rules_digest" '
+  .schemaVersion == "switchyard.opnsense-rule-evidence.v1" and .systemVersion == "26.1.11_10"
+  and .pfRulePosition > 0 and (.pfRuleSha256 | test("^[a-f0-9]{64}$")) and .pfRulesSha256 == $pf
+  and .rule.uuid == $id and .rule.sequence > 0 and .rule.family == "inet" and .rule.protocol == "tcp"
+  and .rule.interfaceKey == "lan" and .rule.device == "epair0a" and .rule.destinationPort == 43202
+  and .rule.currentGateway == {name:"SWY_PACKET_A", interfaceKey:"opt1", device:"epair1a", nextHop:"198.51.100.14"}
+  and .rule.targetGateway == {name:"SWY_PACKET_B", interfaceKey:"opt2", device:"epair2a", nextHop:"198.51.101.15"}
+' "$work/packet-observed-a.json" >/dev/null
+observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_B | cmp - "$work/packet-observed-a.json"
+mkdir -p "$work/observer-cwd/script"
+printf '%s\n' '<?php exit(77);' > "$work/observer-cwd/script/load_phalcon.php"
+(cd "$work/observer-cwd" && observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_B) | cmp - "$work/packet-observed-a.json"
+test "$(sha256 -q /conf/config.xml)" = "$packet_config_digest"
+test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$packet_rules_digest"
+reject_packet_observation "$packet_rule" wrong-lease SWY_PACKET_B
+reject_packet_observation "$packet_rule" packet-lease SWY_UNKNOWN
+reject_packet_observation "$packet_deny" packet-lease SWY_PACKET_B
+
 packet_digest=$(scoped_filter read "$packet_rule" packet-lease | jq -er 'select(.status == "observed" and .rule.gateway == "SWY_PACKET_A") | .rule.digest')
 scoped_filter set "$packet_rule" packet-lease "$packet_digest" SWY_PACKET_A SWY_PACKET_B opt2 198.51.101.15 |
   jq -e '.status == "saved" and .rule.gateway == "SWY_PACKET_B"' >/dev/null
+reject_packet_observation "$packet_rule" packet-lease SWY_PACKET_A
 scoped_model_apply
+observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_A > "$work/packet-observed-b.json"
+jq -es '.[0] as $a | .[1] as $b | $a.rule.modelDigest == $b.rule.modelDigest and $a.pfRulePosition == $b.pfRulePosition
+  and $a.pfRuleSha256 != $b.pfRuleSha256 and $a.pfRulesSha256 != $b.pfRulesSha256
+  and $b.rule.currentGateway == $a.rule.targetGateway and $b.rule.targetGateway == $a.rule.currentGateway' \
+  "$work/packet-observed-a.json" "$work/packet-observed-b.json" >/dev/null
 packet_connect 192.0.2.42 45005 swy-exit-b
 packet_connect 192.0.2.43 45006 blocked
 packet_connect 192.0.2.44 45007 swy-exit-a
 
 scoped_filter set "$packet_rule" packet-lease "$packet_digest" SWY_PACKET_B SWY_PACKET_A opt1 198.51.100.14 |
   jq -e '.status == "saved" and .rule.gateway == "SWY_PACKET_A"' >/dev/null
+reject_packet_observation "$packet_rule" packet-lease SWY_PACKET_B
 scoped_model_apply
+observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_B | cmp - "$work/packet-observed-a.json"
 packet_connect 192.0.2.42 45008 swy-exit-a
 packet_connect 192.0.2.43 45009 blocked
 packet_connect 192.0.2.44 45010 swy-exit-a
 api "get_rule/$packet_deny" | jq -e '.rule.description == "Independent packet denial"' >/dev/null
 echo 'native scoped packets reached A, B and A across the real PF route-to change; the denied source timed out and the unrelated path stayed on A'
+echo 'shipped OPNsense inspection bound the exact leased UUID and ordered live PF rule; it refused foreign, unknown and pending configuration before both reloads'
 jail -r swy-ingress
 jail -r swy-exit-a
 jail -r swy-exit-b

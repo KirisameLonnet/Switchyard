@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-913"],
+  "requirements": ["icsm-78", "icsm-96", "icsm-97", "icsm-98"],
+  "workspace": "finicky-vampirebat，基线 c29594c 加本记录对应的只读入口变更。工作区原有三项变更保留。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, QEMU 11.1.3/KVM",
+    "guest": "OPNsense 26.1.11_10 amd64, FreeBSD 14.3-RELEASE-p16, FRR 10.6.1, os-frr 1.53_3",
+    "isolation": "固定签名 Nano 镜像和离线签名更新材料，QEMU 无网卡，宿主专用 bwrap 命名空间仅有 loopback。来宾三套 VNET 通过私有 epair 与实际 PF 相连。"
+  },
+  "commandEnvironment": "TMPDIR 和 GOTMPDIR 使用项目私有缓存目录。SWITCHYARD_QEMU_ROOT、SWITCHYARD_OPNSENSE_BASE_IMAGE、SWITCHYARD_OPNSENSE_OFFLINE_ISO 指向经过验证的本地工具及镜像。夹具对原镜像与媒体重新核对 SHA-256，来宾使用内置签名校验升级。",
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_opnsense_offline_upgrade.sh scoped-packet-path",
+      "exit": 0,
+      "transcriptSha256": "3677b8356c999070ad1e8b0f90fa53f1f5ecb67576dc5ce7bda5873e90f78420",
+      "guestInspectionSerialSha256": "674a688caf2d5b6b9179c694573d5fa7d66fbc011d24ae8835f45bc8b747fe82",
+      "outputExcerpt": [
+        "native scoped packets reached A, B and A across the real PF route-to change; the denied source timed out and the unrelated path stayed on A",
+        "shipped OPNsense inspection bound the exact leased UUID and ordered live PF rule; it refused foreign, unknown and pending configuration before both reloads"
+      ]
+    },
+    {
+      "command": "go test -count=1 ./internal/platform/opnsense",
+      "exit": 0,
+      "transcriptSha256": "c06a6531d9a45cde1714de8323dcdb876dfcac9ad87f004b9bc99abbe83bcb4f",
+      "outputExcerpt": ["ok  \tswitchyard/internal/platform/opnsense\t0.003s"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "c41a3c00244a371cf439a9467a2e07b914ce27fa8a9c7c6b10ad683ddb0d03b1",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "隔离来宾从正式 node-opnsense-inspect 获取已租用 IPv4 TCP Automation pass 的原生 UUID、序号、精确端口、设备及两套网关映射。读取前后原生配置和活动 PF 摘要一致，重复读取相同。伪造租约、缺失目标网关和外来拒绝规则没有输出证据。工作目录中的同名 PHP 文件没有影响入口。",
+    "两次修改模型后、PF 重新加载前都拒绝出证。加载后同一 UUID 和模型摘要保持，活动规则摘要和当前网关按 A/B/A 切换。独立 VNET 实际 TCP 流量验证了下一跳，外来源的拒绝继续生效。",
+    "一次中间运行在更改宿主夹具日志过滤时受到同一脚本在运行中被修改的影响，以退出 2 结束。以上为随后保持夹具文件不变的完整重跑。"
+  ],
+  "limitations": ["只读取现有精确规则。活动序位按主规则集输出行计数，证据附展开锚点摘要。未覆盖 IPv6/UDP 的来宾流量、表内容与全路径证明、编译降低、管理连通性或正式写入回执。"]
+}
