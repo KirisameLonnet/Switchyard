@@ -1,0 +1,62 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-932"],
+  "requirements": ["icsm-97", "icsm-109"],
+  "workspace": "finicky-vampirebat，基线 a4b6381 加本记录对应的签发和领取实现。",
+  "environment": {
+    "controlPlane": "Linux 7.3.0-2-cachyos-bore-lto、Go go1.27.4-X:nodwarf5、Docker 29.9.3 rootless、独立 etcd 3.6.17 权威、PostgreSQL 17.7 和 Kratos 26.2.0",
+    "observations": "OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16、FRR 10.6.1；分别使用两个已记录的 QEMU 真机内核观察。",
+    "isolation": "两个正式 HTTPS serve、实际 TLS、受限 mTLS 节点身份、独立恢复权威和容器内隔离网络。Linux 回归另有实际 nftables 与 BIRD 3.4.0 环境。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-opnsense-release",
+      "configuration": "SWITCHYARD_PF_TEST_EVIDENCE 指向 verification/opnsense-ipv6-udp-release-2026-11-25.json 对应的真实 OPNsense IPv6 UDP 观察",
+      "exit": 0,
+      "transcriptSha256": "86b73e4de486d563629863f2800ffe4f892e2edac274d4200885f562d70018b8",
+      "outputExcerpt": [
+        "official scoped OPNsense issuance and mTLS claim verified the genuine PF plan, exact replay, competing fences and foreign, expired or mismatched inputs",
+        "advancing frozen inputs revoked the OPNsense claim and reissue while historical Work persisted",
+        "--- PASS: TestIsolatedServeBrowser (4.41s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-opnsense-release",
+      "configuration": "SWITCHYARD_PF_TEST_EVIDENCE 指向 verification/opnsense-scoped-release-2026-11-25.json 对应的真实 OPNsense IPv4 TCP 观察",
+      "exit": 0,
+      "transcriptSha256": "38d8665979dbbd1ba11be32aabc4525e81573a12c93c3e673cad5c39c2a14dc6",
+      "outputExcerpt": [
+        "official scoped OPNsense issuance and mTLS claim verified the genuine PF plan, exact replay, competing fences and foreign, expired or mismatched inputs",
+        "advancing frozen inputs revoked the OPNsense claim and reissue while historical Work persisted",
+        "--- PASS: TestIsolatedServeBrowser (4.49s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-transport",
+      "exit": 0,
+      "transcriptSha256": "e835f54e67572e7bf9b7399cdca2d6e6a386797306acdfe29e40eabdfe6c15ad",
+      "outputExcerpt": [
+        "two official replicas previewed and atomically published the same dual-stack routed artifact, refused missing return evidence, foreign work and stale or different PlanHash, and kept the routed artifact outside the initial block permit",
+        "installed native transport intervals enforced first match, true TCP/UDP ports, dual-stack default block, and return RPDB uncertainty",
+        "--- PASS: TestIsolatedServeBrowser (16.98s)"
+      ]
+    },
+    {
+      "command": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -o <private-artifact> ./cmd/switchyard",
+      "exit": 0
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=VERIFIED_ETCD_3_6_17 make check",
+      "exit": 0,
+      "transcriptSha256": "6c300dcaa009e260ef2c156287681f1861f7a4fb645edac80dff72493f6f3396",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "正式 authorize-opnsense 只对独立权威已登记的作用域和精确 UUID 租约签发。真实节点证书的 etcd ACL 只允许读取指定的许可、操作、意图指针与代次栅栏。node-opnsense-plan 领取后复验真机制品的原生选择器、网关、PlanHash 和 Work。",
+    "同一 fence 的两个实际进程只有一个签发成功。胜者可精确重放，旧 fence、未知、过期及越权请求均被拒绝。推进观察代次使成功许可也失效，历史制品仍可授权读取。"
+  ],
+  "limitations": [
+    "领取命令在无外网容器内运行，输入来自实际 OPNsense 来宾。正式节点在来宾中执行管理验证、原生写入、恢复及回执仍由 icsm-932 跟踪。两个独立单来宾观察不可计入跨平台协调或多节点转发验收。"
+  ]
+}

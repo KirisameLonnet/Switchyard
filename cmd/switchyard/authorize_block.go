@@ -29,12 +29,17 @@ func runAuthorizeNodePlan(command string, args []string) error {
 	var config blockAuthorityConfig
 	var block domain.InitialBlockPermit
 	var routed domain.RoutedPlanPermit
+	var pf domain.OPNsensePlanPermit
 	var permit any = &block
-	if command == "authorize-routed" {
+	var permitLimit int64 = 16 << 10
+	switch command {
+	case "authorize-routed":
 		permit = &routed
+	case "authorize-opnsense":
+		permit, permitLimit = &pf, 256<<10
 	}
 	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil ||
-		readAuthorizeInput(permitFile.value, permit, 16<<10) != nil || config.Intent.Root == "" {
+		readAuthorizeInput(permitFile.value, permit, permitLimit) != nil || config.Intent.Root == "" {
 		return errors.New("invalid private node authorization input")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
@@ -52,8 +57,12 @@ func runAuthorizeNodePlan(command string, args []string) error {
 		defer objects.CloseIdleConnections()
 		store = store.WithReleaseObjects(objects)
 	}
-	if command == "authorize-routed" {
+	switch command {
+	case "authorize-routed":
 		return store.IssueRoutedPlan(ctx, routed)
+	case "authorize-opnsense":
+		return store.IssueOPNsensePlan(ctx, pf)
+	default:
+		return store.IssueInitialBlockPermit(ctx, block)
 	}
-	return store.IssueInitialBlockPermit(ctx, block)
 }

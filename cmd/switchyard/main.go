@@ -137,7 +137,7 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "authorize" {
 		return runAuthorize(args[1:], out)
 	}
-	if len(args) != 0 && (args[0] == "authorize-block" || args[0] == "authorize-routed") {
+	if len(args) != 0 && (args[0] == "authorize-block" || args[0] == "authorize-routed" || args[0] == "authorize-opnsense") {
 		return runAuthorizeNodePlan(args[0], args[1:])
 	}
 	if len(args) != 0 && args[0] == "node-routed-plan" {
@@ -158,6 +158,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-opnsense-inspect" {
 		return runNodeOPNsenseInspect(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-opnsense-plan" {
+		return runNodeOPNsensePlan(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "register-compilation-inputs" {
 		return runRegisterCompilationInputs(args[1:])
 	}
@@ -165,7 +168,7 @@ func run(args []string, out io.Writer) error {
 		return runProvisionAuthority(args[1:])
 	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|node-prepare|node-apply|node-inspect|node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|record-routed-receipt|node-opnsense-inspect|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|node-prepare|node-apply|node-inspect|node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|record-routed-receipt|node-opnsense-inspect|node-opnsense-plan|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|authorize-opnsense|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

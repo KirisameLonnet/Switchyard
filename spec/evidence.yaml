@@ -1566,3 +1566,22 @@ evidence:
       - icsm-122
     limitations:
       - 首次可返回有界 503。覆盖 1 个实际 Linux 节点及其他 19 个编译作用域；跨集群接管和 20 节点吞吐另有任务。
+  - id: icsm-955
+    title: 正式 OPNsense 签发和领取隔离到精确节点、Work 与 UUID 租约
+    kind: test
+    result: supports
+    context: verification/opnsense-scoped-assignment-2026-11-25.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10 真机来宾观察，隔离 etcd 3.6.17 权威，两个正式 serve 和节点 mTLS
+    scenario: IPv4 TCP 和 IPv6 UDP 作用域领取，两个真实签发进程争用相同 fence，冻结输入变更使旧许可失效
+    version: finicky-vampirebat 基线 a4b6381 加 OPNsense 正式领取工作区
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_isolated.sh serve-opnsense-release
+    covers:
+      - icsm-97
+      - icsm-109
+    limitations:
+      - 只覆盖签发和领取，本机 ACL 与管理路径探针、执行、恢复和回执仍待 icsm-932。

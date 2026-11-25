@@ -141,6 +141,17 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
+	if mode == "serve-opnsense-release" {
+		public, private, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		head.RoutedSigners = []domain.NodeRecoverySigner{{
+			Scope:     domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: pfReleaseScope},
+			PublicKey: base64.RawURLEncoding.EncodeToString(public),
+		}}
+		clear(private)
+	}
 	if mode == "serve-routed-upgrade" || mode == "serve-routed-source-upgrade" || mode == "serve-routed-choice" || mode == "serve-routed-import" || mode == "serve-routed-watch" || routedMultiServeMode(mode) {
 		seeds := [][]byte{make([]byte, ed25519.SeedSize), make([]byte, ed25519.SeedSize)}
 		for i, node := range []string{"router", "router-foreign"} {
@@ -359,7 +370,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if mode == "serve-opnsense-release" {
-		serveTestOPNsenseRelease(t, ctx, dir, config, client, peer)
+		serveTestOPNsenseRelease(t, ctx, dir, config, intent, authority, client, peer)
 		return
 	}
 	if routedServeMode(mode) {
@@ -1506,7 +1517,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
-	if nativeServeMode(mode) || mode == "serve-routed-authority" || routedNativeServeMode(mode) {
+	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if routedMultiServeMode(mode) {

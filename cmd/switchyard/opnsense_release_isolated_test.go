@@ -14,10 +14,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
@@ -35,7 +38,7 @@ type pfReleaseTraffic struct {
 	defaultRoute netip.Prefix
 }
 
-func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, config serveConfig, browser, peer *http.Client) {
+func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client, browser, peer *http.Client) {
 	t.Helper()
 	var observed struct {
 		Fixture    string                        `json:"switchyardFixture"`
@@ -185,6 +188,7 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	reproducePFRelease(t, ctx, dir, inputs, valid, artifact.Artifact)
 	t.Logf("both shipped replicas previewed the same signed-guest %s %s PF observations; the formal release and independent CLI reproduced PlanHash %s",
 		traffic.family, protocol, planHash)
+	requireStale := serveTestOPNsenseAssignment(t, ctx, dir, config, intent, authority, &work, b.Rule)
 
 	// Dropping just the alternate path leaves a registered observation set.
 	// Compilation still rejects its use as a fallback, even for an existing Work.
@@ -202,12 +206,140 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	}
 	inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-2", inventory(witnessB))
 	registerServeCompilationInputs(t, ctx, dir, config, inputs)
+	requireStale()
 	preview(peer, pfReleaseTenant, valid, 1, http.StatusPreconditionFailed, "unreachable-path")
 	code, _ = serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
 	if code != http.StatusOK {
 		t.Fatal("changed observation generation affected immutable historical artifact access")
 	}
 	t.Log("formal entry points rejected a widened PF selector, a deny-only change, a foreign tenant, a broken return and a missing alternate while historical bytes stayed available")
+}
+
+func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
+	work *v1.GetCommitWorkResponse, rule domain.OPNsenseFilterRule) func() {
+	t.Helper()
+	const original, renewal, alternate = "pf-initial", "pf-renewal", "pf-concurrent"
+	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	root := config.ETCD.Root
+	tenant := root + "/tenants/" + encode(pfReleaseTenant)
+	resource := tenant + "/resources/" + encode("policy") + "/current"
+	prefix := tenant + "/nodes/" + encode(pfReleaseNode) + "/namespaces/" + encode(pfReleaseScope)
+	operation := func(id string) string { return prefix + "/opnsense-operations/" + encode(id) }
+	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
+	serveTestNodeACL(t, ctx, intent, "intent", root+"/authority/writer-head", resource, resource+"-compilation-inputs-generation",
+		prefix+"/opnsense-current", operation(original), operation(renewal), operation(alternate))
+	writer := blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery}
+	operatorFile := filepath.Join(dir, "pf-authorize.json")
+	writeServeTestJSON(t, operatorFile, writer)
+	issue := func(p domain.OPNsensePlanPermit) *exec.Cmd {
+		t.Helper()
+		file := filepath.Join(dir, "permit-"+p.OperationID+".json")
+		writeServeTestJSON(t, file, p)
+		return exec.CommandContext(ctx, "/tmp/switchyard", "authorize-opnsense", "--config", operatorFile, "--permit", file)
+	}
+	checkIssue := func(p domain.OPNsensePlanPermit, valid bool) {
+		t.Helper()
+		raw, err := issue(p).CombinedOutput()
+		if (err == nil) != valid || !valid && !bytes.Contains(raw, []byte(etcd.ErrOPNsensePermit.Error())) {
+			t.Fatalf("formal OPNsense authorization: %v (%s), expected valid=%v", err, raw, valid)
+		}
+	}
+	reader := nodeOPNsensePlanConfig{Authority: writer}
+	reader.Authority.Intent.CertFile = filepath.Join(dir, "intent-node.pem")
+	reader.Authority.Intent.KeyFile = filepath.Join(dir, "intent-node-key.pem")
+	reader.Authority.Recovery.ETCD.CertFile = filepath.Join(dir, "recovery-node.pem")
+	reader.Authority.Recovery.ETCD.KeyFile = filepath.Join(dir, "recovery-node-key.pem")
+	readerFile := filepath.Join(dir, "pf-node.json")
+	request := func(p domain.OPNsensePlanPermit) etcd.OPNsensePlanRequest {
+		return etcd.OPNsensePlanRequest{NodeRecoveryScope: p.NodeRecoveryScope, OperationID: p.OperationID, NodeFence: p.NodeFence,
+			ExpectedCurrentRevision: p.ExpectedCurrentRevision, Leases: p.Leases}
+	}
+	read := func(req etcd.OPNsensePlanRequest, valid bool) {
+		t.Helper()
+		reader.Request = req
+		writeServeTestJSON(t, readerFile, reader)
+		var stderr bytes.Buffer
+		cmd := exec.CommandContext(ctx, "/tmp/switchyard", "node-opnsense-plan", "--config", readerFile)
+		cmd.Stderr = &stderr
+		raw, err := cmd.Output()
+		if (err == nil) != valid || !valid && (len(raw) != 0 || !strings.Contains(stderr.String(), etcd.ErrOPNsensePermit.Error())) {
+			t.Fatalf("formal OPNsense plan read: %v (%s), expected valid=%v", err, stderr.String(), valid)
+		}
+		if !valid {
+			return
+		}
+		var result etcd.OPNsenseAssignment
+		if json.Unmarshal(raw, &result) != nil || result.Permit.OperationID != req.OperationID || result.Permit.ReleaseWorkID != work.WorkId ||
+			result.Permit.NodeFence != req.NodeFence || result.Permit.PlanHash != work.PlanHash || result.Permit.ArtifactDigest != work.ArtifactDigest ||
+			compiler.VerifyOPNsenseNodeArtifact(result.Artifact, req.TenantID, req.NodeID, req.NamespaceID, work.PlanHash) != nil ||
+			len(result.Artifact.Plan.Routes) != 1 || result.Artifact.Plan.Routes[0].Candidates[0].Evidence.Rule != rule {
+			t.Fatal("scoped assignment did not preserve the exact native program and global proof")
+		}
+	}
+	p := domain.OPNsensePlanPermit{NodeRecoveryScope: domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: pfReleaseScope},
+		OperationID: original, AuthorityEpoch: config.Recovery.Epoch, AuthorityGeneration: 1, NodeFence: 1, ReleaseResourceID: "policy",
+		ReleaseWorkID: work.WorkId, TargetRevision: work.Revision, InputGeneration: 1, PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest,
+		ExpiresAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339), Leases: []domain.OPNsenseRuleLease{{UUID: rule.UUID, Lease: rule.Lease}}}
+	read(request(p), false)
+	bad := p
+	bad.ExpiresAt = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	checkIssue(bad, false)
+	bad = p
+	bad.TenantID = "tenant-b"
+	checkIssue(bad, false)
+	bad = p
+	bad.ArtifactDigest = strings.Repeat("b", 64)
+	checkIssue(bad, false)
+	bad = p
+	bad.Leases = []domain.OPNsenseRuleLease{{UUID: rule.UUID, Lease: "unowned"}}
+	checkIssue(bad, false)
+	checkIssue(p, true)
+	checkIssue(p, true)
+	read(request(bad), false)
+	bad = p
+	bad.NamespaceID = "unowned"
+	read(request(bad), false)
+	read(request(p), true)
+	next, competitor := p, p
+	next.OperationID, next.NodeFence = renewal, 2
+	competitor.OperationID, competitor.NodeFence = alternate, 2
+	type result struct {
+		permit domain.OPNsensePlanPermit
+		output []byte
+		err    error
+	}
+	completed := make(chan result, 2)
+	for _, candidate := range []domain.OPNsensePlanPermit{next, competitor} {
+		cmd := issue(candidate)
+		go func() {
+			out, err := cmd.CombinedOutput()
+			completed <- result{candidate, out, err}
+		}()
+	}
+	var winner domain.OPNsensePlanPermit
+	for range 2 {
+		result := <-completed
+		if result.err == nil {
+			if winner.OperationID != "" {
+				t.Fatal("concurrent issuers committed two operations for one fence")
+			}
+			winner = result.permit
+		} else if !bytes.Contains(result.output, []byte(etcd.ErrOPNsensePermit.Error())) {
+			t.Fatalf("concurrent issuer failed outside the fence: %v (%s)", result.err, result.output)
+		}
+	}
+	if winner.OperationID == "" {
+		t.Fatal("no concurrent issuer won the next fence")
+	}
+	checkIssue(winner, true)
+	read(request(p), false)
+	read(request(winner), true)
+	t.Log("official scoped OPNsense issuance and mTLS claim verified the genuine PF plan, exact replay, competing fences and foreign, expired or mismatched inputs")
+	return func() {
+		read(request(winner), false)
+		checkIssue(winner, false)
+		t.Log("advancing frozen inputs revoked the OPNsense claim and reissue while historical Work persisted")
+	}
 }
 
 func reproducePFRelease(t *testing.T, ctx context.Context, dir string, inputs domain.CompilationInputs, intent, expected []byte) {

@@ -48,6 +48,32 @@ type OPNsenseRuleEvidence struct {
 	PFRulesDigest  string             `json:"pfRulesSha256"`
 }
 
+type OPNsenseRuleLease struct {
+	UUID  string `json:"uuid"`
+	Lease string `json:"lease"`
+}
+
+func (r OPNsenseRuleLease) Valid() bool {
+	return opnsenseRuleUUID.MatchString(r.UUID) && opnsenseLease.MatchString(r.Lease)
+}
+
+type OPNsensePlanPermit struct {
+	NodeRecoveryScope
+	OperationID             string              `json:"operationId"`
+	AuthorityEpoch          string              `json:"authorityEpoch"`
+	AuthorityGeneration     uint64              `json:"authorityGeneration"`
+	NodeFence               uint64              `json:"nodeFence"`
+	ReleaseResourceID       string              `json:"releaseResourceId"`
+	ReleaseWorkID           string              `json:"releaseWorkId"`
+	TargetRevision          uint64              `json:"targetRevision"`
+	ExpectedCurrentRevision uint64              `json:"expectedCurrentRevision"`
+	InputGeneration         uint64              `json:"inputGeneration"`
+	PlanHash                string              `json:"planHash"`
+	ArtifactDigest          string              `json:"artifactDigest"`
+	ExpiresAt               string              `json:"expiresAt"`
+	Leases                  []OPNsenseRuleLease `json:"leases"`
+}
+
 func ValidOPNsenseRuleScope(uuid, lease, target string) bool {
 	return opnsenseRuleUUID.MatchString(uuid) && opnsenseLease.MatchString(lease) && opnsenseNativeID.MatchString(target)
 }

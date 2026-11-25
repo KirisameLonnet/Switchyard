@@ -96,8 +96,16 @@ func publishedRoutedKeys(root string, permit domain.RoutedPlanPermit) commitKeys
 		permit.TargetRevision, permit.ReleaseWorkID)
 }
 
-func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedPlanPermit) (routedRecord, []clientv3.Cmp, error) {
-	keys := publishedRoutedKeys(s.root, permit)
+type pinnedRoutedRelease struct {
+	raw             []byte
+	inputs          domain.CompilationInputs
+	releaseRevision int64
+	inputFence      string
+	conditions      []clientv3.Cmp
+}
+
+func (s *Store) pinRoutedRelease(ctx context.Context, keys commitKeys, targetRevision, inputGeneration uint64, tenant, resource, work, planHash, digest string) (pinnedRoutedRelease, error) {
+	var empty pinnedRoutedRelease
 	inputKey := inputsKey(keys)
 	names := append([]string{keys.current}, historyKeys(keys)...)
 	names = append(names, inputKey, inputFenceKey(inputKey))
@@ -105,56 +113,64 @@ func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedP
 	for _, key := range names {
 		ops = append(ops, clientv3.OpGet(key))
 	}
-	var empty routedRecord
 	reply, err := s.txn(ctx).Then(ops...).Commit()
 	if err != nil || !reply.Succeeded {
-		return empty, nil, ErrRoutedPermit
+		return empty, ErrRoutedPermit
 	}
 	records, err := transactionReads(reply.Responses, len(names))
 	if err != nil {
-		return empty, nil, ErrRoutedPermit
+		return empty, ErrRoutedPermit
 	}
 	pointer, version, artifact := records[0], records[1], records[4]
-	publication, published := readPublication(artifact, permit.TenantID, permit.ReleaseResourceID, permit.ReleaseWorkID,
-		permit.TargetRevision, permit.PlanHash, permit.ArtifactDigest)
-	if !published || publication.InputGeneration != permit.InputGeneration || !durableAuthRecord(pointer, 8<<10) ||
+	publication, published := readPublication(artifact, tenant, resource, work, targetRevision, planHash, digest)
+	if !published || publication.InputGeneration != inputGeneration || !durableAuthRecord(pointer, 8<<10) ||
 		!durableAuthRecord(version, 2*maxIntentBytes) || pointer.ModRevision != artifact.CreateRevision {
-		return empty, nil, ErrRoutedPermit
+		return empty, ErrRoutedPermit
 	}
 	current, err := readCurrent(pointer)
-	if err != nil || current.Revision != permit.TargetRevision || current.WorkID != permit.ReleaseWorkID ||
-		verifyHistory(records[1:5], permit.TenantID, permit.ReleaseResourceID, permit.TargetRevision,
-			permit.ReleaseWorkID, current.Digest, "") != nil {
-		return empty, nil, ErrRoutedPermit
+	if err != nil || current.Revision != targetRevision || current.WorkID != work ||
+		verifyHistory(records[1:5], tenant, resource, targetRevision, work, current.Digest, "") != nil {
+		return empty, ErrRoutedPermit
 	}
-	inputs, err := decodeCompilationInputs(records[5], permit.TenantID, permit.ReleaseResourceID)
-	if err != nil || inputs.Generation != permit.InputGeneration || !durableAuthRecord(records[6], 128) ||
+	inputs, err := decodeCompilationInputs(records[5], tenant, resource)
+	if err != nil || inputs.Generation != inputGeneration || !durableAuthRecord(records[6], 128) ||
 		string(records[6].Value) != inputFenceValue(inputs.Generation, records[5].Value) {
-		return empty, nil, ErrRoutedPermit
+		return empty, ErrRoutedPermit
 	}
 	raw, ok := s.releaseBytes(ctx, publication)
 	if !ok {
-		return empty, nil, ErrRoutedPermit
-	}
-	projected, err := compiler.VerifyLinuxHostArtifact(raw, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.PlanHash)
-	if err != nil || !routedLeasesMatch(permit.Leases, projected.Plan.Program) ||
-		!routedInputManifestMatches(projected.Inputs, inputs) {
-		return empty, nil, ErrRoutedPermit
+		return empty, ErrRoutedPermit
 	}
 	conditions, err := s.pinCompilationInputs(ctx, inputKey, records[5], inputs.Generation, nil)
 	if err != nil {
-		return empty, nil, ErrRoutedPermit
+		return empty, ErrRoutedPermit
 	}
 	for i, key := range names {
 		conditions = append(conditions, recordCondition(key, records[i]))
+	}
+	return pinnedRoutedRelease{raw: raw, inputs: inputs, releaseRevision: pointer.ModRevision,
+		inputFence: string(records[6].Value), conditions: conditions}, nil
+}
+
+func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedPlanPermit) (routedRecord, []clientv3.Cmp, error) {
+	var empty routedRecord
+	publication, err := s.pinRoutedRelease(ctx, publishedRoutedKeys(s.root, permit), permit.TargetRevision, permit.InputGeneration,
+		permit.TenantID, permit.ReleaseResourceID, permit.ReleaseWorkID, permit.PlanHash, permit.ArtifactDigest)
+	if err != nil {
+		return empty, nil, err
+	}
+	projected, err := compiler.VerifyLinuxHostArtifact(publication.raw, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.PlanHash)
+	if err != nil || !routedLeasesMatch(permit.Leases, projected.Plan.Program) ||
+		!routedInputManifestMatches(projected.Inputs, publication.inputs) {
+		return empty, nil, ErrRoutedPermit
 	}
 	dependencies, pinned, err := s.pinRoutedDependencies(ctx, permit, projected.Plan.PrerequisiteScopes)
 	if err != nil {
 		return empty, nil, err
 	}
-	conditions = append(conditions, pinned...)
 	return routedRecord{RoutedAssignment: RoutedAssignment{Permit: permit, Artifact: projected},
-		ReleaseRevision: pointer.ModRevision, InputFence: string(records[6].Value), Dependencies: dependencies}, conditions, nil
+			ReleaseRevision: publication.releaseRevision, InputFence: publication.inputFence, Dependencies: dependencies},
+		append(publication.conditions, pinned...), nil
 }
 
 func routedInputManifestMatches(manifest domain.SnapshotManifest, sources domain.CompilationInputs) bool {
