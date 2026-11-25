@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-909"],
+  "requirements": ["icsm-109", "icsm-113"],
+  "workspace": "finicky-vampirebat，基线 e350953 加本记录对应的列表实现。保留工作区原有未提交的 etcd Close 方法与登录链测试文件。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "runtime": "Docker 29.9.3 rootless, RootlessKit 3.3.0, overlay2, cgroup v2 systemd",
+    "isolation": "私有 Docker 套接字、存储和网络命名空间，使用固定发行镜像摘要，无外网。正式 serve 分别连接隔离的意图 etcd、独立恢复权威和真实身份库。"
+  },
+  "commandEnvironment": "TMPDIR、GOTMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp；SWITCHYARD_ETCD_TEST_BINARY 为该目录下 etcd-3.6.17/etcd。容器使用单独的私有 Docker unix socket。",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcriptSha256": "68bb4c0a36b91aa227ac7913fa06ded35323d8e200285a3dbc037542d54491c9",
+      "outputExcerpt": ["both official HTTPS replicas enumerated only authorized Work; older pages survived publication and MVCC compaction, and missing history or a rewritten index withheld every row", "--- PASS: TestIsolatedServeBrowser (5.34s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-grpc",
+      "exit": 0,
+      "transcriptSha256": "11dc928c42cc59e280eaf845ed278d69548c04e5017bc57363089f01e13af664",
+      "outputExcerpt": ["official mTLS Work pages required separate grants, rejected malformed requests and observed revocation on an established channel", "--- PASS: TestIsolatedServeBrowser (3.89s)"]
+    },
+    {
+      "command": "sh internal/integration/orykratos/test_icsm524_isolated.sh",
+      "exit": 0,
+      "transcriptSha256": "bfddf70cdb01092d5f03f2863d262fa79a2668904348afb9057916be188008db",
+      "outputExcerpt": ["--- PASS: TestIsolatedLocalAccount (7.84s)", "--- PASS: TestIsolatedLocalAccount/fence-race-replay (1.22s)", "--- PASS: TestIsolatedLocalAccount/fence-race-write (1.15s)"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "a6b68812124587717ef69ab212c266f5510cc45c3920b0040c92449008130849",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "两个正式 HTTPS 副本验证精确资源授权、最新及较早页、非法参数和跨租户拒绝。隔离夹具在 etcd 写入三笔旧格式事务后，正式入口继续发布。对同一旧 MVCC 修订的直接读取实际返回 ErrCompacted，较早页仍可核对原 Work。删除中间 Work 或改写索引时不返回任何部分结果。",
+    "新索引与原提交同一 MVCC 修订，版本 JSON 保持旧格式。并发提交验证只有获胜方新增键，索引与其余新记录同修订且指向获胜 Work。栅栏竞态后存储保持一致。",
+    "正式 mTLS 验证独立枚举权限、精确历史、权威数据核对、溢出和重复字段拒绝、同连接撤权。"
+  ],
+  "limitations": ["旧格式事务由夹具写入，未运行旧版控制器二进制。未覆盖浏览器视图、节点观测和跨平台缓存矩阵。旧行回溯可扫描该租户有限数量的 Work 键，超限退为未知。"]
+}

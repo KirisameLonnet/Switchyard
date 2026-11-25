@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -20,13 +21,14 @@ func RegisterHTTP(server *khttp.Server, service *Service) error {
 	if server == nil || service == nil || nilValue(service.auth) || nilValue(service.query) {
 		return fmt.Errorf("configured HTTP server and work service are required")
 	}
-	registerWorkRead(server, "/v1/commit-work", v1.OperationWorkServiceGetCommitWork, service.get)
-	registerWorkRead(server, "/v1/commit-work/artifact", v1.OperationWorkServiceGetCommitWorkArtifact, service.getArtifact)
+	registerWorkRead(server, "/v1/commit-work", v1.OperationWorkServiceGetCommitWork, parseGetWork, service.get)
+	registerWorkRead(server, "/v1/commit-work/artifact", v1.OperationWorkServiceGetCommitWorkArtifact, parseGetWork, service.getArtifact)
+	registerWorkRead(server, "/v1/commit-works", v1.OperationWorkServiceListCommitWork, parseListWork, service.list)
 	return nil
 }
 
-func registerWorkRead[Response proto.Message](server *khttp.Server, path, operation string,
-	read func(context.Context, *v1.GetCommitWorkRequest) (Response, error),
+func registerWorkRead[Request, Response proto.Message](server *khttp.Server, path, operation string,
+	parse func(url.Values) (Request, bool), read func(context.Context, Request) (Response, error),
 ) {
 	server.Route("/").GET(path, func(ctx khttp.Context) error {
 		ctx.Response().Header().Set("Cache-Control", "no-store")
@@ -35,14 +37,18 @@ func registerWorkRead[Response proto.Message](server *khttp.Server, path, operat
 			return invalid()
 		}
 		values, err := url.ParseQuery(r.URL.RawQuery)
-		if err != nil || len(values) != 3 || len(values["tenantId"]) != 1 || len(values["resourceId"]) != 1 || len(values["workId"]) != 1 {
+		if err != nil {
 			return invalid()
 		}
-		in := &v1.GetCommitWorkRequest{TenantId: values.Get("tenantId"), ResourceId: values.Get("resourceId"), WorkId: values.Get("workId")}
+		in, ok := parse(values)
+		if !ok {
+			return invalid()
+		}
+		expected := proto.Clone(in)
 		khttp.SetOperation(ctx, operation)
 		h := ctx.Middleware(func(ctx context.Context, value any) (any, error) {
-			request, ok := value.(*v1.GetCommitWorkRequest)
-			if !ok || request == nil || request.TenantId != values.Get("tenantId") || request.ResourceId != values.Get("resourceId") || request.WorkId != values.Get("workId") {
+			request, ok := value.(Request)
+			if !ok || !proto.Equal(request, expected) {
 				return nil, invalid()
 			}
 			return read(ctx, request)
@@ -57,6 +63,45 @@ func registerWorkRead[Response proto.Message](server *khttp.Server, path, operat
 		}
 		return ctx.Result(http.StatusOK, reply)
 	})
+}
+
+func parseGetWork(values url.Values) (*v1.GetCommitWorkRequest, bool) {
+	if len(values) != 3 || len(values["tenantId"]) != 1 || len(values["resourceId"]) != 1 || len(values["workId"]) != 1 {
+		return nil, false
+	}
+	return &v1.GetCommitWorkRequest{TenantId: values.Get("tenantId"), ResourceId: values.Get("resourceId"), WorkId: values.Get("workId")}, true
+}
+
+func parseListWork(values url.Values) (*v1.ListCommitWorkRequest, bool) {
+	if len(values["tenantId"]) != 1 || len(values["resourceId"]) != 1 {
+		return nil, false
+	}
+	in := &v1.ListCommitWorkRequest{TenantId: values.Get("tenantId"), ResourceId: values.Get("resourceId")}
+	for name, vals := range values {
+		switch name {
+		case "tenantId", "resourceId":
+			continue
+		case "beforeRevision", "pageSize":
+			if len(vals) != 1 {
+				return nil, false
+			}
+			value, err := strconv.ParseUint(vals[0], 10, 64)
+			if err != nil || strconv.FormatUint(value, 10) != vals[0] {
+				return nil, false
+			}
+			if name == "beforeRevision" {
+				in.BeforeRevision = value
+			} else {
+				if value > uint64(^uint32(0)) {
+					return nil, false
+				}
+				in.PageSize = uint32(value)
+			}
+		default:
+			return nil, false
+		}
+	}
+	return in, true
 }
 
 func noBody(writer http.ResponseWriter, request *http.Request) bool {

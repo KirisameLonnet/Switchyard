@@ -116,6 +116,7 @@ type auditRecord struct {
 type commitKeys struct {
 	fence, epoch, idem, current, identity string
 	version, history, work, audit         string
+	workIndex                             string
 }
 
 type observedRecord struct {
@@ -139,12 +140,14 @@ func component(value string) string { return base64.RawURLEncoding.EncodeToStrin
 func keysFor(root string, request controller.AtomicCommit, next uint64, workID string) commitKeys {
 	tenant := root + "/tenants/" + component(request.TenantID)
 	resource := tenant + "/resources/" + component(request.ResourceID)
+	revision := fmt.Sprintf("%020d", next)
 	return commitKeys{
 		fence: tenant + "/auth/fence", epoch: tenant + "/auth/epoch",
 		idem: tenant + "/idempotency/" + component(request.IdempotencyKey), current: resource + "/current",
 		identity: resource + "/identity", history: resource + "/versions/",
-		version: resource + "/versions/" + fmt.Sprintf("%020d", next),
+		version: resource + "/versions/" + revision,
 		work:    tenant + "/work/" + component(workID), audit: tenant + "/audit/" + component(workID),
+		workIndex: resource + "/work-index/" + revision,
 	}
 }
 
@@ -266,6 +269,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	conditions := append(s.authConditions(keys, request.AuthorizationFence),
 		clientv3.Compare(clientv3.Version(keys.idem), "=", 0),
 		clientv3.Compare(clientv3.Version(keys.version), "=", 0),
+		clientv3.Compare(clientv3.Version(keys.workIndex), "=", 0),
 		clientv3.Compare(clientv3.Version(keys.work), "=", 0),
 		clientv3.Compare(clientv3.Version(keys.audit), "=", 0))
 	if state.currentKV == nil {
@@ -279,6 +283,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	puts := []clientv3.Op{
 		clientv3.OpPut(keys.version, encoded[0]), clientv3.OpPut(keys.current, encoded[1]),
 		clientv3.OpPut(keys.idem, encoded[2]), clientv3.OpPut(keys.work, encoded[3]), clientv3.OpPut(keys.audit, encoded[4]),
+		clientv3.OpPut(keys.workIndex, workID),
 	}
 	if s.writer != nil {
 		conditions = append(conditions, release.conditions...)

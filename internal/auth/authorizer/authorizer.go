@@ -96,6 +96,10 @@ func (a *Authorizer) AuthorizeWorkArtifactRead(ctx context.Context, actorID, ten
 	return a.authorizeFencedRead(ctx, actorID, tenantID, resourceID, controller.WorkArtifactReadOperation)
 }
 
+func (a *Authorizer) AuthorizeWorkList(ctx context.Context, actorID, tenantID, resourceID string) (controller.CommitAuthorization, error) {
+	return a.authorizeFencedRead(ctx, actorID, tenantID, resourceID, controller.WorkListOperation)
+}
+
 func (a *Authorizer) authorizeFencedRead(ctx context.Context, actorID, tenantID, resourceID, operation string) (controller.CommitAuthorization, error) {
 	e, err := a.entry(ctx, tenantID)
 	if err != nil {

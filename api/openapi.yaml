@@ -80,6 +80,43 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetCommitWorkArtifactResponse'
+    /v1/commit-works:
+        get:
+            tags:
+                - WorkService
+            description: List requires its own grant on the exact tenant and resource.
+            operationId: WorkService_ListCommitWork
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                  required: true
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                  required: true
+                - name: beforeRevision
+                  in: query
+                  description: Exclusive resource revision, or zero to start at the current revision.
+                  schema:
+                    type: string
+                - name: pageSize
+                  in: query
+                  description: Zero uses the default page size. The maximum is four.
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListCommitWorkResponse'
     /v1/current-intent:
         get:
             tags:
@@ -187,6 +224,17 @@ paths:
                                 $ref: '#/components/schemas/switchyard.v1.SubmitIntentResponse'
 components:
     schemas:
+        switchyard.v1.CommitWorkSummary:
+            type: object
+            properties:
+                workId:
+                    type: string
+                revision:
+                    type: string
+                planHash:
+                    type: string
+                artifactDigest:
+                    type: string
         switchyard.v1.GetCommitWorkArtifactResponse:
             type: object
             properties:
@@ -269,6 +317,20 @@ components:
                     type: string
                     format: enum
             description: IngressSubject is scoped to an ingress point, not a global device identity.
+        switchyard.v1.ListCommitWorkResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.CommitWorkSummary'
+                nextBeforeRevision:
+                    type: string
+                    description: Zero means the page reaches the first resource revision.
         switchyard.v1.PreviewAction:
             type: object
             properties:

@@ -12117,3 +12117,24 @@ tasks:
       since: 2026-11-25T07:17:48.392Z
       until: 2026-11-25T19:24:04.474Z
       epoch: 2
+  - id: icsm-909
+    title: 按精确授权与稳定修订分页列举资源发布 Work
+    status: done
+    priority: high
+    intent: build
+    description: 正式 HTTP 和 mTLS 以独立租户资源枚举授权读取按修订倒序的有界 Work 页。新版本事务内绑定 Work ID，旧记录通过不可变提交的 etcd ModRevision 找到原绑定；压缩后仍要证明。身份、活动授权、历史和页边界必须核对；缺损或错配未知且不返回随后页。
+    source:
+      - icsm-109
+      - icsm-113
+    dependsOn:
+      - icsm-900
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:35:12.290Z
+      until: 2026-11-25T19:42:20.756Z
+      epoch: 2

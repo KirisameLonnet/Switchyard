@@ -41,6 +41,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commit-works": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List requires its own grant on the exact tenant and resource. */
+        get: operations["WorkService_ListCommitWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/current-intent": {
         parameters: {
             query?: never;
@@ -124,6 +141,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        "switchyard.v1.CommitWorkSummary": {
+            workId?: string;
+            revision?: string;
+            planHash?: string;
+            artifactDigest?: string;
+        };
         "switchyard.v1.GetCommitWorkArtifactResponse": {
             tenantId?: string;
             resourceId?: string;
@@ -174,6 +197,13 @@ export interface components {
              * @enum {string}
              */
             managementState?: "MANAGEMENT_STATE_UNSPECIFIED" | "MANAGEMENT_STATE_UNMANAGED" | "MANAGEMENT_STATE_MANAGED";
+        };
+        "switchyard.v1.ListCommitWorkResponse": {
+            tenantId?: string;
+            resourceId?: string;
+            items?: components["schemas"]["switchyard.v1.CommitWorkSummary"][];
+            /** @description Zero means the page reaches the first resource revision. */
+            nextBeforeRevision?: string;
         };
         "switchyard.v1.PreviewAction": {
             kind?: string;
@@ -390,6 +420,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.GetCommitWorkArtifactResponse"];
+                };
+            };
+        };
+    };
+    WorkService_ListCommitWork: {
+        parameters: {
+            query: {
+                tenantId: string;
+                resourceId: string;
+                /** @description Exclusive resource revision, or zero to start at the current revision. */
+                beforeRevision?: string;
+                /** @description Zero uses the default page size. The maximum is four. */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListCommitWorkResponse"];
                 };
             };
         };

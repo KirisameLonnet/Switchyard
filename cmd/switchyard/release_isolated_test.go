@@ -327,6 +327,7 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("authoritative version not retained through restart")
 	}
 	t.Log("competing real publications created one new version; a fresh serve process read both durable generations")
+	assertServeWorkPages(t, ctx, config.ETCD.Root, store, first, second, created.WorkId, winner.WorkId)
 	prior := readArtifact(first, "tenant-a", "policy", created.WorkId, http.StatusOK)
 	latest := readArtifact(second, "tenant-a", "policy", winner.WorkId, http.StatusOK)
 	if prior.Revision != 1 || latest.Revision != 2 || prior.PlanHash == latest.PlanHash ||

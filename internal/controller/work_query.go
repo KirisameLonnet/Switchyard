@@ -109,23 +109,10 @@ func (s *WorkQueryService) read(ctx context.Context, request WorkQueryRequest, o
 		if err := ctx.Err(); err != nil {
 			return WorkRecord{}, err
 		}
-		grant, err := authorize(ctx, request.ActorID, request.TenantID, request.ResourceID)
-		if canceled := ctx.Err(); canceled != nil {
-			return WorkRecord{}, canceled
-		}
-		if err != nil {
-			if grant != (CommitAuthorization{}) {
-				return WorkRecord{}, ErrAuthorizationUnknown
-			}
-			if onlyErrorCause(err, ErrForbidden) {
-				return WorkRecord{}, ErrForbidden
-			}
-			return WorkRecord{}, ErrAuthorizationUnknown
-		}
 		use := domain.AuthUseRequest{TenantID: request.TenantID, ActorID: request.ActorID, ResourceID: request.ResourceID, Operation: operation}
-		fence, err := AuthorizeFenceUse(grant.Fence, grant.Epoch, use, grant.Decision)
+		fence, err := authorizeWorkScope(ctx, use, authorize)
 		if err != nil {
-			return WorkRecord{}, ErrAuthorizationUnknown
+			return WorkRecord{}, err
 		}
 		readArtifact := operation == WorkArtifactReadOperation
 		record, found, err := s.store.LookupWork(ctx, AtomicWorkRead{TenantID: request.TenantID, ResourceID: request.ResourceID,
@@ -172,4 +159,24 @@ func (s *WorkQueryService) read(ctx context.Context, request WorkQueryRequest, o
 		return record, nil
 	}
 	return WorkRecord{}, ErrAuthorizationChanged
+}
+
+func authorizeWorkScope(ctx context.Context, use domain.AuthUseRequest,
+	authorize func(context.Context, string, string, string) (CommitAuthorization, error),
+) (domain.AuthFencePreconditions, error) {
+	grant, err := authorize(ctx, use.ActorID, use.TenantID, use.ResourceID)
+	if canceled := ctx.Err(); canceled != nil {
+		return domain.AuthFencePreconditions{}, canceled
+	}
+	if err != nil {
+		if grant == (CommitAuthorization{}) && onlyErrorCause(err, ErrForbidden) {
+			return domain.AuthFencePreconditions{}, ErrForbidden
+		}
+		return domain.AuthFencePreconditions{}, ErrAuthorizationUnknown
+	}
+	fence, err := AuthorizeFenceUse(grant.Fence, grant.Epoch, use, grant.Decision)
+	if err != nil {
+		return domain.AuthFencePreconditions{}, ErrAuthorizationUnknown
+	}
+	return fence, nil
 }

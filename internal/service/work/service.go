@@ -84,23 +84,11 @@ func (s *Service) read(ctx context.Context, in *v1.GetCommitWorkRequest,
 	if ctx == nil || in == nil || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) || !validWorkID(in.WorkId) {
 		return empty, invalid()
 	}
-	if s == nil || nilValue(s.auth) || nilValue(s.query) {
-		return empty, unavailable()
+	actor, err := s.authenticate(ctx)
+	if err != nil {
+		return empty, err
 	}
-	if ctx.Err() != nil {
-		return empty, unavailable()
-	}
-	principal, err := s.auth.Authenticate(ctx)
-	if ctx.Err() != nil || (err != nil && principal != (inventory.Principal{})) {
-		return empty, unavailable()
-	}
-	if onlyCause(err, inventory.ErrUnauthenticated) || (err == nil && strings.TrimSpace(principal.ID) == "") {
-		return empty, kerrors.Unauthorized("UNAUTHENTICATED", "Authentication is required")
-	}
-	if err != nil || !validID(principal.ID) {
-		return empty, unavailable()
-	}
-	row, err := query(ctx, controller.WorkQueryRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID, WorkID: in.WorkId})
+	row, err := query(ctx, controller.WorkQueryRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: actor, WorkID: in.WorkId})
 	if ctx.Err() != nil || (err != nil && row != (controller.WorkRecord{})) {
 		return empty, unavailable()
 	}
@@ -117,6 +105,23 @@ func (s *Service) read(ctx context.Context, in *v1.GetCommitWorkRequest,
 		return empty, unavailable()
 	}
 	return row, nil
+}
+
+func (s *Service) authenticate(ctx context.Context) (string, error) {
+	if s == nil || nilValue(s.auth) || nilValue(s.query) || ctx.Err() != nil {
+		return "", unavailable()
+	}
+	principal, err := s.auth.Authenticate(ctx)
+	if ctx.Err() != nil || (err != nil && principal != (inventory.Principal{})) {
+		return "", unavailable()
+	}
+	if onlyCause(err, inventory.ErrUnauthenticated) || (err == nil && strings.TrimSpace(principal.ID) == "") {
+		return "", kerrors.Unauthorized("UNAUTHENTICATED", "Authentication is required")
+	}
+	if err != nil || !validID(principal.ID) {
+		return "", unavailable()
+	}
+	return principal.ID, nil
 }
 
 func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallationStatus, bool) {

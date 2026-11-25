@@ -26,6 +26,10 @@ func (a *grpcAdapter) GetCommitWorkArtifact(ctx context.Context, request *v1.Get
 	return a.service.getArtifact(ctx, request)
 }
 
+func (a *grpcAdapter) ListCommitWork(ctx context.Context, request *v1.ListCommitWorkRequest) (*v1.ListCommitWorkResponse, error) {
+	return a.service.list(ctx, request)
+}
+
 type strictCodec struct{}
 
 func (strictCodec) Name() string { return "proto" }
@@ -42,6 +46,10 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 		if len(data) <= MaxGRPCMessage && validWire(data) {
 			return proto.Unmarshal(data, request)
 		}
+	case *v1.ListCommitWorkRequest:
+		if len(data) <= MaxGRPCMessage && validWorkListWire(data) {
+			return proto.Unmarshal(data, request)
+		}
 	case *v1.RecordRoutedReceiptRequest, *v1.RecordRoutedConflictRequest:
 		if validBytesWire(data, 1) {
 			return proto.Unmarshal(data, value.(proto.Message))
@@ -50,6 +58,34 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 	return fmt.Errorf("invalid request")
 }
 func validWire(data []byte) bool { return validBytesWire(data, 3) }
+
+func validWorkListWire(data []byte) bool {
+	seen := [5]bool{}
+	for len(data) != 0 {
+		number, kind, n := protowire.ConsumeTag(data)
+		if n < 0 || number < 1 || number > 4 || seen[number] {
+			return false
+		}
+		seen[number] = true
+		data = data[n:]
+		if number <= 2 && kind == protowire.BytesType {
+			_, n = protowire.ConsumeBytes(data)
+		} else if number >= 3 && kind == protowire.VarintType {
+			var value uint64
+			value, n = protowire.ConsumeVarint(data)
+			if number == 4 && value > uint64(^uint32(0)) {
+				return false
+			}
+		} else {
+			return false
+		}
+		if n < 0 {
+			return false
+		}
+		data = data[n:]
+	}
+	return true
+}
 
 func validBytesWire(data []byte, fields protowire.Number) bool {
 	seen := [4]bool{}

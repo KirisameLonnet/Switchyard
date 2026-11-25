@@ -379,10 +379,10 @@ func (f *Isolated524) VerifyOneUpdate(ctx context.Context, before *Isolated524St
 			return bad
 		}
 	}
-	if len(after.values) != len(before.values)+4 {
+	if len(after.values) != len(before.values)+5 {
 		return bad
 	}
-	seen := [4]bool{}
+	seen := [5]bool{}
 	var requestDigest, auditDigest string
 	for key, value := range after.values {
 		if _, ok := before.values[key]; ok {
@@ -426,6 +426,11 @@ func (f *Isolated524) VerifyOneUpdate(ctx context.Context, before *Isolated524St
 			// Iteration order is unspecified; compare the digest below.
 			auditDigest = v.RequestDigest
 			seen[3] = true
+		case key == resource+"/work-index/00000000000000000002":
+			if value.value != next.WorkID {
+				return bad
+			}
+			seen[4] = true
 		default:
 			return bad
 		}

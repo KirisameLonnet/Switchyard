@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"slices"
 
 	annotations "google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/protobuf/proto"
@@ -45,6 +46,9 @@ func main() {
 		if err := augmentWorkQuery(doc.Content[0], path); err != nil {
 			fail(err)
 		}
+	}
+	if err := requiredQueryParameters(doc.Content[0], "/v1/commit-works", []string{"tenantId", "resourceId"}, "beforeRevision", "pageSize"); err != nil {
+		fail(err)
 	}
 	if err := requiredQueryParameters(doc.Content[0], "/v1/current-intent", []string{"tenantId", "resourceId"}); err != nil {
 		fail(err)
@@ -179,7 +183,7 @@ func augmentWorkQuery(root *yaml.Node, path string) error {
 	return nil
 }
 
-func requiredQueryParameters(root *yaml.Node, path string, names []string) error {
+func requiredQueryParameters(root *yaml.Node, path string, names []string, optional ...string) error {
 	params := field(field(field(field(root, "paths"), path), "get"), "parameters")
 	if params == nil || params.Kind != yaml.SequenceNode {
 		return fmt.Errorf("query parameters not found for %s", path)
@@ -191,10 +195,13 @@ func requiredQueryParameters(root *yaml.Node, path string, names []string) error
 	seen := make(map[string]bool)
 	for _, param := range params.Content {
 		name := field(param, "name")
-		if name == nil || !allowed[name.Value] || seen[name.Value] {
+		if name == nil || seen[name.Value] || !allowed[name.Value] && !slices.Contains(optional, name.Value) {
 			return fmt.Errorf("unexpected or duplicate query parameter for %s", path)
 		}
 		seen[name.Value] = true
+		if !allowed[name.Value] {
+			continue
+		}
 		schema := field(param, "schema")
 		fieldType := field(schema, "type")
 		if fieldType == nil || fieldType.Value != "string" {
@@ -213,8 +220,8 @@ func requiredQueryParameters(root *yaml.Node, path string, names []string) error
 			return fmt.Errorf("query parameter has incompatible required setting for %s", path)
 		}
 	}
-	if len(seen) != len(names) {
-		return fmt.Errorf("missing required query IDs for %s", path)
+	if len(seen) != len(names)+len(optional) {
+		return fmt.Errorf("missing query parameters for %s", path)
 	}
 	return nil
 }

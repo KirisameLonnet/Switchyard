@@ -1380,3 +1380,22 @@ evidence:
       - icsm-98
     limitations:
       - 仅覆盖 IPv4 TCP 新连接和实际 PF。正式许可、管理路径、排空、IPv6/UDP 与完整拓扑未验证。
+  - id: icsm-910
+    title: 正式入口按租户资源枚举可核验发布历史
+    kind: test
+    result: supports
+    context: verification/scoped-work-list-2026-11-25.json
+    coverage: partial
+    configuration: 两正式 HTTPS 副本、正式 mTLS、私有 Docker、etcd 3.6.17、独立恢复权威
+    scenario: 精确页授权、真实压缩后的旧格式回溯、较新提交后稳定分页、索引篡改、撤权和并发事务
+    version: e350953 加 icsm-909
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: 正式 serve-release、serve-grpc、icsm524 隔离夹具和 make check
+    covers:
+      - icsm-109
+      - icsm-113
+    limitations:
+      - 旧格式由隔离夹具写入。范围不含浏览器、平台安装状态及跨平台缓存矩阵。

@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	WorkService_GetCommitWork_FullMethodName         = "/switchyard.v1.WorkService/GetCommitWork"
 	WorkService_GetCommitWorkArtifact_FullMethodName = "/switchyard.v1.WorkService/GetCommitWorkArtifact"
+	WorkService_ListCommitWork_FullMethodName        = "/switchyard.v1.WorkService/ListCommitWork"
 )
 
 // WorkServiceClient is the client API for WorkService service.
@@ -35,6 +36,8 @@ type WorkServiceClient interface {
 	GetCommitWork(ctx context.Context, in *GetCommitWorkRequest, opts ...grpc.CallOption) (*GetCommitWorkResponse, error)
 	// Download requires its own grant on the exact tenant and resource.
 	GetCommitWorkArtifact(ctx context.Context, in *GetCommitWorkRequest, opts ...grpc.CallOption) (*GetCommitWorkArtifactResponse, error)
+	// List requires its own grant on the exact tenant and resource.
+	ListCommitWork(ctx context.Context, in *ListCommitWorkRequest, opts ...grpc.CallOption) (*ListCommitWorkResponse, error)
 }
 
 type workServiceClient struct {
@@ -65,6 +68,16 @@ func (c *workServiceClient) GetCommitWorkArtifact(ctx context.Context, in *GetCo
 	return out, nil
 }
 
+func (c *workServiceClient) ListCommitWork(ctx context.Context, in *ListCommitWorkRequest, opts ...grpc.CallOption) (*ListCommitWorkResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCommitWorkResponse)
+	err := c.cc.Invoke(ctx, WorkService_ListCommitWork_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // WorkServiceServer is the server API for WorkService service.
 // All implementations must embed UnimplementedWorkServiceServer
 // for forward compatibility.
@@ -77,6 +90,8 @@ type WorkServiceServer interface {
 	GetCommitWork(context.Context, *GetCommitWorkRequest) (*GetCommitWorkResponse, error)
 	// Download requires its own grant on the exact tenant and resource.
 	GetCommitWorkArtifact(context.Context, *GetCommitWorkRequest) (*GetCommitWorkArtifactResponse, error)
+	// List requires its own grant on the exact tenant and resource.
+	ListCommitWork(context.Context, *ListCommitWorkRequest) (*ListCommitWorkResponse, error)
 	mustEmbedUnimplementedWorkServiceServer()
 }
 
@@ -92,6 +107,9 @@ func (UnimplementedWorkServiceServer) GetCommitWork(context.Context, *GetCommitW
 }
 func (UnimplementedWorkServiceServer) GetCommitWorkArtifact(context.Context, *GetCommitWorkRequest) (*GetCommitWorkArtifactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetCommitWorkArtifact not implemented")
+}
+func (UnimplementedWorkServiceServer) ListCommitWork(context.Context, *ListCommitWorkRequest) (*ListCommitWorkResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListCommitWork not implemented")
 }
 func (UnimplementedWorkServiceServer) mustEmbedUnimplementedWorkServiceServer() {}
 func (UnimplementedWorkServiceServer) testEmbeddedByValue()                     {}
@@ -150,6 +168,24 @@ func _WorkService_GetCommitWorkArtifact_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _WorkService_ListCommitWork_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCommitWorkRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkServiceServer).ListCommitWork(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WorkService_ListCommitWork_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkServiceServer).ListCommitWork(ctx, req.(*ListCommitWorkRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // WorkService_ServiceDesc is the grpc.ServiceDesc for WorkService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -164,6 +200,10 @@ var WorkService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCommitWorkArtifact",
 			Handler:    _WorkService_GetCommitWorkArtifact_Handler,
+		},
+		{
+			MethodName: "ListCommitWork",
+			Handler:    _WorkService_ListCommitWork_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

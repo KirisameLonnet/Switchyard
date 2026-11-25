@@ -139,8 +139,14 @@ func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, conf
 	if out, err := work.GetCommitWorkArtifact(ctx, legacyWork); out != nil || status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("the ordinary Work grant authorized artifact access: %v", err)
 	}
+	listRequest := &v1.ListCommitWorkRequest{TenantId: tenant, ResourceId: resource, PageSize: 1}
+	if out, err := work.ListCommitWork(ctx, listRequest); out != nil || status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("the ordinary Work grant authorized enumeration: %v", err)
+	}
 	change.OperationID, change.ExpectedRevision = "machine-grant-2", 1
-	change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: resource, Operation: controller.WorkArtifactReadOperation})
+	change.Read = append(change.Read,
+		policy.Grant{Actor: actor, Resource: resource, Operation: controller.WorkArtifactReadOperation},
+		policy.Grant{Actor: actor, Resource: resource, Operation: controller.WorkListOperation})
 	runServeTestAuthorize(t, ctx, dir, operator, change, 2)
 	if out, err := work.GetCommitWorkArtifact(ctx, legacyWork); out != nil || status.Code(err) != codes.NotFound {
 		t.Fatalf("authorized legacy Work did not report the absence of a publication: %v", err)
@@ -193,6 +199,26 @@ func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, conf
 		t.Fatalf("mTLS did not return a bound artifact: %v", err)
 	}
 	t.Log("official mTLS RPCs previewed, atomically published and verified a compiled all-block plan")
+	page, err := work.ListCommitWork(ctx, listRequest)
+	if err != nil || page.GetTenantId() != tenant || page.GetResourceId() != resource ||
+		len(page.GetItems()) != 1 || page.GetItems()[0].GetWorkId() != published.WorkId ||
+		page.GetItems()[0].GetPlanHash() != compiled.PlanHash || page.GetNextBeforeRevision() != 2 {
+		t.Fatalf("mTLS did not enumerate the compiled Work: %v", err)
+	}
+	listRequest.BeforeRevision = page.NextBeforeRevision
+	page, err = work.ListCommitWork(ctx, listRequest)
+	if err != nil || len(page.GetItems()) != 1 || page.GetItems()[0].GetWorkId() != committed.WorkId ||
+		page.GetItems()[0].GetRevision() != 1 || page.GetNextBeforeRevision() != 0 {
+		t.Fatalf("mTLS page boundary did not return the original Work: %v", err)
+	}
+	listWire, err := proto.Marshal(&v1.ListCommitWorkRequest{TenantId: tenant, ResourceId: resource, BeforeRevision: listRequest.BeforeRevision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped := protowire.AppendVarint(protowire.AppendTag(listWire, 4, protowire.VarintType), 1<<32)
+	if out, err := work.ListCommitWork(ctx, listRequest, grpc.ForceCodec(testWire{request: wrapped})); out != nil || status.Code(err) != codes.Internal {
+		t.Fatalf("invalid page-size wire reached the enumerator: %v", err)
+	}
 
 	foreign := newServeTestMachineCertificates(t)
 	for _, test := range []struct {
@@ -229,6 +255,10 @@ func serveTestGRPC(t *testing.T, ctx context.Context, dir, operator string, conf
 	if out, err := work.GetCommitWorkArtifact(ctx, artifactRequest); out != nil || status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("revocation did not close artifact reads on the established gRPC channel: %v", err)
 	}
+	if out, err := work.ListCommitWork(ctx, listRequest); out != nil || status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("revocation did not close Work enumeration on the established gRPC channel: %v", err)
+	}
+	t.Log("official mTLS Work pages required separate grants, rejected malformed requests and observed revocation on an established channel")
 	t.Log("official mTLS download required an independent grant; known artifact bytes matched the digest, and revocation closed the established channel")
 	t.Log("missing, expired and wrong-CA certificates were rejected, and grant revocation closed established channels and replay")
 }

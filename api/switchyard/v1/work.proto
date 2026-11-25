@@ -20,6 +20,11 @@ service WorkService {
   rpc GetCommitWorkArtifact(GetCommitWorkRequest) returns (GetCommitWorkArtifactResponse) {
     option (google.api.http) = { get: "/v1/commit-work/artifact" };
   }
+
+  // List requires its own grant on the exact tenant and resource.
+  rpc ListCommitWork(ListCommitWorkRequest) returns (ListCommitWorkResponse) {
+    option (google.api.http) = { get: "/v1/commit-works" };
+  }
 }
 
 // RoutedReceiptService accepts verified native installation observations from
@@ -74,6 +79,30 @@ message GetCommitWorkArtifactResponse {
   // Lowercase SHA-256 of artifact, computed over exactly the returned bytes.
   string artifact_digest = 6;
   bytes artifact = 7;
+}
+
+message ListCommitWorkRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Exclusive resource revision, or zero to start at the current revision.
+  uint64 before_revision = 3;
+  // Zero uses the default page size. The maximum is four.
+  uint32 page_size = 4;
+}
+
+message CommitWorkSummary {
+  string work_id = 1;
+  uint64 revision = 2;
+  string plan_hash = 3;
+  string artifact_digest = 4;
+}
+
+message ListCommitWorkResponse {
+  string tenant_id = 1;
+  string resource_id = 2;
+  repeated CommitWorkSummary items = 3;
+  // Zero means the page reaches the first resource revision.
+  uint64 next_before_revision = 4;
 }
 
 enum RoutedInstallationPhase {

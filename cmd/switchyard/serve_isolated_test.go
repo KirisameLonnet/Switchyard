@@ -205,6 +205,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				for _, resource := range []string{"policy", "other-policy"} {
 					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: resource, Operation: controller.WorkArtifactReadOperation})
 				}
+				for _, resource := range []string{"policy", "legacy-policy"} {
+					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: resource, Operation: controller.WorkListOperation})
+				}
+				change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "legacy-policy", Operation: commitpolicy.OperationCommitIntent})
 			}
 		}
 		initial[tenant] = change
