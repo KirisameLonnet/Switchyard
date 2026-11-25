@@ -88,12 +88,32 @@ func replaceBlockChain(conn *netlink.Conn, generation uint32, program domain.Lin
 }
 
 func sendBatch(conn *netlink.Conn, messages []netlink.Message) error {
+	return sendNFTRequests(conn, messages, len(messages)-1)
+}
+
+// validateNFTBatch sends the exact rule requests without NFNL_MSG_BATCH_END.
+// Linux validates and aborts a complete datagram without that terminator.
+func validateNFTBatch(conn *netlink.Conn, messages []netlink.Message) error {
+	if len(messages) < 3 || messages[0].Header.Type != unix.NFNL_MSG_BATCH_BEGIN ||
+		messages[len(messages)-1].Header.Type != unix.NFNL_MSG_BATCH_END {
+		return ErrInvalidProgram
+	}
+	pending := messages[:len(messages)-1]
+	for _, message := range pending[1:] {
+		if message.Header.Type == unix.NFNL_MSG_BATCH_BEGIN || message.Header.Type == unix.NFNL_MSG_BATCH_END {
+			return ErrInvalidProgram
+		}
+	}
+	return sendNFTRequests(conn, pending, len(pending))
+}
+
+func sendNFTRequests(conn *netlink.Conn, messages []netlink.Message, ackEnd int) error {
 	request, err := conn.SendMessages(messages)
 	if err != nil {
 		return errors.Join(ErrUnavailable, err)
 	}
-	ack := make(map[uint32]struct{}, len(request)-2)
-	for _, message := range request[1 : len(request)-1] {
+	ack := make(map[uint32]struct{}, ackEnd-1)
+	for _, message := range request[1:ackEnd] {
 		ack[message.Header.Sequence] = struct{}{}
 	}
 	for len(ack) > 0 {

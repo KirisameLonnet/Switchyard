@@ -1952,3 +1952,19 @@ evidence:
       - icsm-132
     limitations:
       - 单节点 IPv4 首次安装；后继版本、Web UI Apply、整机重启和跨平台协调未覆盖
+  - id: icsm-1000
+    title: Linux WireGuard 区间动态下一跳的原生能力与双栈报文
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-interval-probe-2026-11-25.json
+    coverage: partial
+    configuration: 签名 Alpine 3.24.4 amd64、Linux 6.18.60-0-virt、nftables 1.1.6、QEMU 11.1.3 KVM、无来宾网卡
+    scenario: 实际无提交内核校验、未知表达式拒绝、同前缀错误网关下逐包比较双栈转发以及恢复；记录 nft JSON 用户态校验限制
+    version: 5b19192 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-77
+      - icsm-78
+      - icsm-93
+    limitations:
+      - 原生能力和报文隔离实验；编译发布、节点区间 FIB 验收及备用出口仍待实现

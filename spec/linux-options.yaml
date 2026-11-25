@@ -66,7 +66,8 @@ options:
     description: 采用 Linux 内核 nftables 的结构化事务和现有 Go netlink 客户端。批处理读取并比较内核 generation，限制作用域。OpenWrt 安装仍须单独验证。
     kind: cots
     catalog: https://docs.kernel.org/netlink/specs/nftables.html
-    expected: 同一事务应用进接口与来源的阻断规则，比较失败时保留无关配置。verification/linux-block-compile-2026-11-25.json 记录原生阻断语义的隔离验证。
+    expected: 同一事务应用进接口与来源的阻断规则，比较失败时保留无关配置。对 WireGuard 区间使用原生寄存器比较和无提交内核校验；原生阻断和区间能力均有隔离验证。
     cost: 需要 Linux NET_ADMIN 及已确认的链租约，内核要支持批处理 generation ID。
     related:
       - icsm-721
+      - icsm-995

@@ -24,6 +24,10 @@ ip -n sender route add "$remote4/32" dev swy-private table 99 proto static
 ip -n sender -6 route add "$remote6/128" dev swy-private table 99 proto static
 forward4() { ip netns exec ingress /mnt/switchyard/routedprobe roundtrip-pmtu udp4 "$remote4:4443" 96 "$local4"; }
 forward6() { ip netns exec ingress /mnt/switchyard/routedprobe roundtrip-pmtu udp6 "[$remote6]:4443" 96 "$local6"; }
+if [ -r /mnt/switchyard/interval.sh ]; then
+  . /mnt/switchyard/interval.sh
+  return 0
+fi
 if [ -r /mnt/switchyard/program.sh ]; then
   . /mnt/switchyard/program.sh
   return 0

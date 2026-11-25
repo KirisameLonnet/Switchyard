@@ -13322,7 +13322,7 @@ tasks:
     priority: high
     intent: build
     parent: icsm-930
-    notes: icsm-994 已实测精确主机正式 Work、双栈原生故障恢复及确认。起点为 v7 计划、双端允许前缀核对、Linux 原生 nft 防护；区间和不可用直连组合仍拒绝或缺失。
+    notes: icsm-1000 已实测 Linux 内核双栈动态下一跳、同前缀错网关拒绝、无提交校验及 v7 回归。固定 nftables 1.1.6 用户态校验拒绝动态表达式，实际内核校验和 JSON 回读通过；继续接通编译、FIB 区间证明和备用出口。
     description: 补齐直连 WireGuard 可表达的 IPv4/IPv6 源和目的区间及有序备用出口。编译须覆盖双方全部 AllowedIPs、无网关经设备路径、正返 FIB、原生区间 nexthop、防静默回退和明确未知状态。复用已验收精确主机的发布与下发合同，使用正式制品和真实双端转发验证区间边界、前缀撤销、可用性变化和恢复。
     source:
       - icsm-77
@@ -13331,6 +13331,16 @@ tasks:
       - icsm-91
     dependsOn:
       - icsm-958
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T14:28:18.079Z
+      until: 2026-11-26T02:28:18.079Z
+      epoch: 1
   - id: icsm-998
     title: 由真实 OPNsense 节点签名并持久确认已应用 Work
     status: done

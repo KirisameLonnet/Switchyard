@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-995",
+  "checkout": "5b19192 加 Linux Netfilter 区间原生能力探测与隔离夹具工作区变更",
+  "environment": {
+    "guest": "签名 Alpine 3.24.4 amd64，Linux 6.18.60-0-virt，wireguard-tools 1.0.20260223，nftables 1.1.6，QEMU 11.1.3 KVM，无来宾网卡",
+    "network": "三个来宾命名空间，IPv4 /30 和 IPv6 /126 共用实际 WireGuard 对端；每族两个实际接收地址",
+    "source": "Linux v6.18 nf_tables, nfnetlink and bitwise UAPI, https://raw.githubusercontent.com/torvalds/linux/v6.18/include/uapi/linux/netfilter/nf_tables.h"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh interval",
+      "exit": 0,
+      "transcriptSha256": "9882c9f465a040f16086d8d223004db1af5c1d431b2d17c81ab2fd29bbed41c7",
+      "guestSerialSha256": "6fa8a792c50505e6434ea566321a8f3d4f45898f804f1ac1385fed7f0f0bd3e4",
+      "outputExcerpt": [
+        "kernel validation without a commit accepted both dynamic rules, rejected an unknown expression, and preserved the live generation",
+        "nft JSON check refused the kernel's dynamic bitwise readback: exit status 1 (internal:0:0-0: Error: Expression type rt not allowed in context (RHS).",
+        "Native WireGuard interval guard verified real packets and rejected a different in-prefix next hop in both families.",
+        "SWY_WG_RESULT=0"
+      ]
+    },
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh program",
+      "exit": 0,
+      "transcriptSha256": "7b68a9b05f54838c4a4dc85031c910e3ceed781966f5d83088928c9d9f9b8a89",
+      "guestSerialSha256": "063339a00b329b6d54719af2057c80391aac3154d4ff9f2d8704b6da49505bf7",
+      "outputExcerpt": [
+        "Switchyard native WireGuard program read back the real forward guard and classifier, rejected wrong next-hop and missing peer selection, and recovered live forwarding.",
+        "SWY_WG_RESULT=0"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "b0ed5757e5af1a184888c68470ef772b3f62de31754c12dee42a5df8c38c6461",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "向隔离内核发送无提交边界的同一原生批次。合法规则通过、故意未知表达式被拒，均保持相同链内容和 generation。通过内核 generation 栅栏安装，nft JSON 能完整读出两个寄存器的表达式。",
+    "实际查表选用 IPv4 /30 与 IPv6 /126 的无网关设备路由，每族两个目的 UDP 往返成功。依次将网关改成同前缀另一个地址，错误下一跳的报文失败，等于实际下一跳的样本与另一地址族保持通行。撤销错误网关后两族恢复。",
+    "nftables 1.1.6 的 JSON 回读支持动态比较表示，但其 --check 对同一动态表达式拒绝，因此不能用该入口验证这种候选；Linux Netfilter 的无提交内核校验实际通过。"
+  ],
+  "limitations": [
+    "只覆盖原生能力探测及报文效果，编译器生成、正式发布、节点 FIB 区间审计、备用 WireGuard 选择和跨节点协调均需继续验证。该探测不适用于 OpenWrt 原生验收。"
+  ]
+}
