@@ -45,7 +45,7 @@ func routedClassServeMode(mode string) bool {
 }
 
 func routedAddressRangeServeMode(mode string) bool {
-	return mode == "serve-routed-range" || routedSourceRangeServeMode(mode)
+	return mode == "serve-routed-range" || mode == "serve-routed-choice" || routedSourceRangeServeMode(mode)
 }
 
 func routedSourceRangeServeMode(mode string) bool {
@@ -131,6 +131,14 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("failed to construct a destination outside the frozen observations")
 	}
 	preview(first, tenant, unknownDestination, http.StatusPreconditionFailed)
+	if mode == "serve-routed-choice" {
+		unknown := bytes.Replace(policy, []byte(`"backup-exit"`), []byte(`"unknown-backup"`), 1)
+		if bytes.Equal(unknown, policy) {
+			t.Fatal("could not construct a missing backup decision")
+		}
+		preview(first, tenant, unknown, http.StatusPreconditionFailed)
+		t.Log("the official compiler rejected an unknown backup even with a proven primary")
+	}
 	if routedAddressRangeServeMode(mode) {
 		var short map[string]any
 		if json.Unmarshal(inputs.Inventory.Content, &short) != nil {
@@ -270,6 +278,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantSchema = compiler.LinuxSourceRangePlanSchema
 		wantCompiler = "switchyard.linux-host.release.v4"
 	}
+	if mode == "serve-routed-choice" {
+		wantSchema = compiler.LinuxEgressChoicePlanSchema
+		wantCompiler = "switchyard.linux-host.release.v5"
+	}
 	if err := json.Unmarshal(result.Responses[2].GetResponseRange().Kvs[0].Value, &record); err != nil ||
 		record.PlanHash != authorizedHash || serveTestDigest(record.Artifact) != work.ArtifactDigest ||
 		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != wantSchema ||
@@ -286,6 +298,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	if routedSourceRangeServeMode(mode) && (routes[0].SourceLast.String() != "192.0.2.47" || routes[1].SourceLast.String() != "2001:db8:1::2f") {
 		t.Fatal("durable routed output did not contain both inclusive source intervals")
+	}
+	if mode == "serve-routed-choice" && (routes[0].EgressID != "chosen-exit" || routes[1].EgressID != "chosen-exit" ||
+		len(plan.NativePlans[0].EgressAvailability) != 4 || len(plan.NativePlans[0].Program.UnavailableEgresses) != 0) {
+		t.Fatal("the published plan did not choose the first proven egress in both families")
 	}
 	intentVersion := "resource-" + serveTestDigest([]byte(resource)) + ".1.2"
 	offline := exec.CommandContext(ctx, "/tmp/switchyard", "compile", "--tenant", tenant, "--compiler-version", wantCompiler,

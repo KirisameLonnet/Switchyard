@@ -11502,3 +11502,27 @@ tasks:
       since: 2026-11-25T04:28:09.549Z
       until: 2026-11-25T16:29:07.024Z
       epoch: 2
+  - id: icsm-862
+    title: Linux 首次匹配按全量能力证据选择有序可用出口
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 在保持首条规则语义的情况下，编译按目标顺序选定一个已知可用且有完整路径证据的出口。缺失状态拒绝，已知全部不可用则按该规则阻断。同节点平台以原生 RPDB 和已租用 BIRD 表证明选择前的出口确实没有可用路由，验证实际主出口、失败后备选及禁止隐式直连。
+    source:
+      - icsm-69
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    dependsOn:
+      - icsm-854
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T04:37:31.316Z
+      until: 2026-11-25T16:40:37.020Z
+      epoch: 2

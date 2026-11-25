@@ -139,7 +139,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-routed-upgrade" || mode == "serve-routed-source-upgrade" || mode == "serve-routed-watch" || routedMultiServeMode(mode) {
+	if mode == "serve-routed-upgrade" || mode == "serve-routed-source-upgrade" || mode == "serve-routed-choice" || mode == "serve-routed-watch" || routedMultiServeMode(mode) {
 		seeds := [][]byte{make([]byte, ed25519.SeedSize), make([]byte, ed25519.SeedSize)}
 		for i, node := range []string{"router", "router-foreign"} {
 			rand.Read(seeds[i])

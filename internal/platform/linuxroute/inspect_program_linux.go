@@ -21,11 +21,13 @@ import (
 )
 
 type RoutedObservation struct {
-	PairCount int    `json:"pairCount"`
-	Digest    string `json:"observationSha256"`
+	PairCount           int    `json:"pairCount"`
+	UnavailableEgresses int    `json:"verifiedUnavailableEgresses,omitempty"`
+	Digest              string `json:"observationSha256"`
 }
 
 var ErrReturnPath = errors.New("directly attached return path could not be verified")
+var ErrEgressAvailability = errors.New("leased unavailable egress does not have an empty native route table")
 
 type routedPairState struct {
 	Ingress inventory.LocalInterfaceObservation
@@ -46,14 +48,14 @@ func InspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, devi
 	if !routeNamespaceMatches(device, inode) {
 		return empty, ErrScope
 	}
-	ranged := slices.ContainsFunc(program.Routes, routeHasBounds)
+	withRouteDump := len(program.UnavailableEgresses) != 0 || slices.ContainsFunc(program.Routes, routeHasBounds)
 	var result RoutedObservation
 	read := func() error {
 		var err error
-		result, err = inspectStableProgram(ctx, program, returnTable, ranged)
+		result, err = inspectStableProgram(ctx, program, returnTable, withRouteDump)
 		return err
 	}
-	if ranged {
+	if withRouteDump {
 		if err := inventory.ObserveStableLocalRouting(ctx, read); err != nil {
 			if errors.Is(err, inventory.ErrLocalRoutingChanged) {
 				return empty, ErrDrift
@@ -66,28 +68,29 @@ func InspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, devi
 	return result, nil
 }
 
-func inspectStableProgram(ctx context.Context, program domain.LinuxRoutedProgram, returnTable uint32, ranged bool) (RoutedObservation, error) {
+func inspectStableProgram(ctx context.Context, program domain.LinuxRoutedProgram, returnTable uint32, withRouteDump bool) (RoutedObservation, error) {
 	var empty RoutedObservation
-	before, rules, err := inspectProgramSnapshot(ctx, program, returnTable, ranged)
+	before, rules, err := inspectProgramSnapshot(ctx, program, returnTable, withRouteDump)
 	if err != nil {
 		return empty, err
 	}
-	after, fresh, err := inspectProgramSnapshot(ctx, program, returnTable, ranged)
+	after, fresh, err := inspectProgramSnapshot(ctx, program, returnTable, withRouteDump)
 	if err != nil || !reflect.DeepEqual(before, after) || !reflect.DeepEqual(rules, fresh) {
 		return empty, ErrDrift
 	}
 	witness, err := json.Marshal(struct {
-		Pairs []routedPairState
-		Rules []inventory.LinuxRuleObservation
-	}{Pairs: after, Rules: fresh})
+		Pairs       []routedPairState
+		Rules       []inventory.LinuxRuleObservation
+		Unavailable []domain.LinuxUnavailableEgress `json:",omitempty"`
+	}{Pairs: after, Rules: fresh, Unavailable: program.UnavailableEgresses})
 	if err != nil {
 		return empty, ErrDrift
 	}
 	digest := sha256.Sum256(witness)
-	return RoutedObservation{PairCount: len(after), Digest: hex.EncodeToString(digest[:])}, nil
+	return RoutedObservation{PairCount: len(after), UnavailableEgresses: len(program.UnavailableEgresses), Digest: hex.EncodeToString(digest[:])}, nil
 }
 
-func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgram, returnTable uint32, ranged bool,
+func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgram, returnTable uint32, withRouteDump bool,
 ) ([]routedPairState, []inventory.LinuxRuleObservation, error) {
 	interfaces, err := inventory.ObserveLocalInterfaces(ctx)
 	if err != nil {
@@ -102,12 +105,28 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		return nil, nil, ErrGuard
 	}
 	var tables []inventory.LocalRoute
-	if ranged {
+	if withRouteDump {
 		dump, err := inventory.ObserveLocalRoutes(ctx)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%w: %w", ErrPathRange, err)
 		}
 		tables = dump.Routes
+	}
+	for _, blocked := range program.UnavailableEgresses {
+		if byName[blocked.Interface].IfIndex <= 0 {
+			return nil, nil, ErrScope
+		}
+		family := "ipv4"
+		if blocked.Gateway.Is6() {
+			family = "ipv6"
+		}
+		lease := Lease{Mark: blocked.Mark, Mask: blocked.Mask, Table: blocked.Table, LookupPriority: blocked.LookupPriority, TerminalPriority: blocked.TerminalPriority}
+		if !checkRules(rules.Rules, lease, family) {
+			return nil, nil, ErrGuard
+		}
+		if slices.ContainsFunc(tables, func(route inventory.LocalRoute) bool { return route.Family == family && route.Table == blocked.Table }) {
+			return nil, nil, ErrEgressAvailability
+		}
 	}
 	for _, source := range program.ManagedSources {
 		if !byName[source.Interface].AdminUp {

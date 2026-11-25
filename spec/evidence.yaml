@@ -1067,3 +1067,19 @@ evidence:
       - icsm-84
     limitations:
       - 已确认前序的实际串行双节点后续版。未确认被替换、独立权威切换与漂移补偿仍分别验证。
+  - id: icsm-863
+    title: Linux 双栈实际优先主出口、仅启用合格备选并在全部不可用时阻断
+    kind: test
+    result: supports
+    context: verification/linux-routed-egress-choice-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 正式 serve、真实 etcd 和原生 BIRD/nftables 双栈隔离网络
+    covers:
+      - icsm-69
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 覆盖 Linux 的版本编译及原生预检，无新发布的运行时切换及其他平台另行验证

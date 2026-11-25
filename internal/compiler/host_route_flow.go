@@ -13,6 +13,7 @@ type hostRouteFlow struct {
 	subject         string
 	rule            string
 	egress          string
+	alternatives    []string
 	ingress         string
 	source          netip.Addr
 	sourceLast      netip.Addr
@@ -45,7 +46,7 @@ func loadHostRoutePolicy(policy domain.Policy, sourceCount int, planSchema strin
 		return empty, hostRouteUnsupported("intent.defaultAction", "this routed backend requires a blocked default")
 	}
 	destinations := make(map[netip.Prefix]struct{})
-	withRanges := planSchema == LinuxDestinationRangePlanSchema || planSchema == LinuxSourceRangePlanSchema
+	withRanges := planSchema == LinuxDestinationRangePlanSchema || planSchema == LinuxSourceRangePlanSchema || planSchema == LinuxEgressChoicePlanSchema
 	var matchCost int64
 	for _, rule := range rules {
 		field := "intent.rules." + rule.ID
@@ -56,8 +57,8 @@ func loadHostRoutePolicy(policy domain.Policy, sourceCount int, planSchema strin
 		if rule.Action.Kind == domain.ActionBlock {
 			continue
 		}
-		if len(rule.Action.Alternatives) != 0 || rule.Match.NegateDestinations || len(rule.Match.Destinations) == 0 {
-			return empty, hostRouteUnsupported(field, "each routed rule needs an explicit finite set of destinations and one egress")
+		if len(rule.Action.Alternatives) != 0 && planSchema != LinuxEgressChoicePlanSchema || rule.Match.NegateDestinations || len(rule.Match.Destinations) == 0 {
+			return empty, hostRouteUnsupported(field, "each routed rule needs explicit destinations and egress choices supported by its Linux profile")
 		}
 		for _, prefix := range rule.Match.Destinations {
 			if withRanges && !routedUnicastPrefix(prefix) {
@@ -130,7 +131,7 @@ func (policy hostRoutePolicy) transportFlows(sources []domain.LinuxForwardBlock)
 				continue
 			}
 			sourceLast, destinationLast := nonSingleAddressBound(class.Source), nonSingleAddressBound(class.Destination)
-			if class.Ports == nil || sourceLast.IsValid() && policy.schema != LinuxSourceRangePlanSchema ||
+			if class.Ports == nil || sourceLast.IsValid() && !supportsSourceRanges(policy.schema) ||
 				destinationLast.IsValid() && policy.schema == LinuxTransportPlanSchema {
 				return nil, hostRouteUnsupported("intent.rules."+class.RuleID, "this Linux profile requires TCP or UDP and address bounds inside its capabilities")
 			}
@@ -141,7 +142,8 @@ func (policy hostRoutePolicy) transportFlows(sources []domain.LinuxForwardBlock)
 				packet := class.PacketClass
 				packet.Protocols = []uint16{protocol}
 				flows = append(flows, hostRouteFlow{subject: source.SubjectID, rule: class.RuleID, egress: class.Action.Egress,
-					ingress: source.Interface, source: class.Source.First, sourceLast: sourceLast,
+					alternatives: class.Action.Alternatives,
+					ingress:      source.Interface, source: class.Source.First, sourceLast: sourceLast,
 					destination: class.Destination.First, destinationLast: destinationLast,
 					packets: &packet, transport: &domain.LinuxRoutedTransport{Protocol: uint8(protocol), First: class.Ports.First, Last: class.Ports.Last}})
 				if len(flows) > maxHostRoutePairs {

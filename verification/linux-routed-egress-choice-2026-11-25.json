@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-862"],
+  "requirements": ["icsm-69", "icsm-76", "icsm-77", "icsm-78"],
+  "workspace": "finicky-vampirebat，基线 814c0a4 及本提交的 v5 编译、原生检查和正式入口验收。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "一次性控制面、原生路由器及隔离双栈报文端点。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-choice",
+      "exit": 0,
+      "transcriptSha256": "7707be9ab486ff879e4440de19c03028aced1eb9513e1c37c5e85d13fc6fbd55",
+      "outputExcerpt": [
+        "the official compiler rejected an unknown backup even with a proven primary",
+        "native dual-stack routes used the primary while available, the approved alternate only after physical BIRD withdrawal, and explicit blocking after both failed",
+        "official preview, submit and Work confirmed primary, ordered alternate and explicit block with different immutable PlanHash values",
+        "--- PASS: TestIsolatedServeBrowser (14.04s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-source-upgrade",
+      "exit": 0,
+      "transcriptSha256": "ae1899ce4e6f58f558c50f97c381cffb9b86c25a4c8899338bd89f9c854de688",
+      "outputExcerpt": ["three real stage interruptions preserved only the common source, destination and UDP port before final activation; new port traffic worked only after the last native guard write", "--- PASS: TestIsolatedServeBrowser (18.76s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "734c76848d1d0e2221c7beb29f0162cc34ceff7836f816722fde312ddb2c0aa0",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "正式入口拒绝未知备选状态。第一条匹配规则命中时，后续重叠规则不改变结果。双栈原生报文优先走主出口。节点两度拒绝与真实租用 BIRD 表矛盾的不可用声明。",
+    "实际撤下主出口双栈路由后，提交新版本才启用已声明的备选。实际撤下备选后，第三版保留明确阻断，受管报文不能经主路由表回落，无关流量仍可往返。三个版本都取得原生节点签名确认。"
+  ],
+  "limitations": ["出口重选绑定新提交和原生预检。运行中无新发布的健康切换、网关平台及既存连接行为另行验证。"]
+}

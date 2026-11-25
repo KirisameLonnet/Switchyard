@@ -76,6 +76,7 @@ func hostCapabilitiesSchema() *intentJSONSchema {
 		"id": required(text), "leaseId": required(text), "interface": required(text), "routingContextId": required(text),
 		"gateway": required(text), "mark": required(number), "mask": required(number), "table": required(number),
 		"lookupPriority": required(number), "terminalPriority": required(number),
+		"state": optional(text),
 	})
 	node := intentObjectSchema(map[string]intentJSONField{
 		"nodeId": required(text), "namespaceId": required(text), "ownerTenant": required(text), "nftVersion": required(text),

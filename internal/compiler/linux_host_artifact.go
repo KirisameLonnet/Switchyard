@@ -97,7 +97,19 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 			return empty, "", err
 		}
 		flows, err := policy.flows(p.ManagedSources)
-		if err != nil || len(flows) != len(p.Routes) {
+		if err != nil {
+			return empty, "", ErrInvalidPlan
+		}
+		if candidate.SchemaVersion == LinuxEgressChoicePlanSchema {
+			var valid bool
+			flows, valid = verifyHostEgressChoices(row, flows)
+			if !valid {
+				return empty, "", ErrInvalidPlan
+			}
+		} else if len(row.EgressAvailability) != 0 || len(p.UnavailableEgresses) != 0 {
+			return empty, "", ErrInvalidPlan
+		}
+		if len(flows) != len(p.Routes) {
 			return empty, "", ErrInvalidPlan
 		}
 		for i, flow := range flows {

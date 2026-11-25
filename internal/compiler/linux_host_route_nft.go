@@ -18,6 +18,9 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 		len(program.ManagedSources) == 0 || len(program.ManagedSources) > maxHostRoutePairs || len(program.Routes) > maxHostRoutePairs {
 		return nil, nil, CompileDiagnostic{Code: "ownership-conflict", Field: "capabilities.nodes", Details: "two distinct leased chains with base digests are required"}
 	}
+	if !validRoutedUnavailable(program) {
+		return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid unavailable egress proof"}
+	}
 	pre := []any{flushRouteChain(program.Prerouting)}
 	forward := []any{flushRouteChain(program.Forwarding)}
 	managed := make(map[string][]domain.LinuxForwardBlock)
@@ -77,6 +80,30 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 		return nil, nil, err
 	}
 	return forwardBytes, preBytes, nil
+}
+
+func validRoutedUnavailable(program domain.LinuxRoutedProgram) bool {
+	if len(program.UnavailableEgresses) > domain.MaxLinuxRoutedEgresses || len(program.UnavailableEgresses) != 0 && !program.GuardNextHop {
+		return false
+	}
+	for i, egress := range program.UnavailableEgresses {
+		if !validPlanID(egress.EgressID) || !validPlanID(egress.LeaseID) || !validLinuxInterface(egress.Interface) ||
+			!validAddress(egress.Gateway) || !egress.Gateway.IsGlobalUnicast() ||
+			!validHostRouteSlots(egress.Mark, egress.Mask, egress.Table, egress.LookupPriority, egress.TerminalPriority) {
+			return false
+		}
+		for _, previous := range program.UnavailableEgresses[:i] {
+			if egress.Gateway.BitLen() == previous.Gateway.BitLen() && (egress.EgressID == previous.EgressID || egress.Table == previous.Table) {
+				return false
+			}
+		}
+		for _, route := range program.Routes {
+			if egress.Gateway.BitLen() == route.Gateway.BitLen() && (egress.EgressID == route.EgressID || egress.Table == route.Table) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func validRouteChain(chain domain.LinuxRouteChain) bool {

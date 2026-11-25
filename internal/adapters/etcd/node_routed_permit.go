@@ -49,7 +49,7 @@ func routedAssignmentKeys(root string, p domain.RoutedPlanPermit) (string, strin
 
 func validRoutedLeaseIDs(leases domain.RoutedPlanLeases) bool {
 	if !sandboxNodeID(leases.Prerouting) || !sandboxNodeID(leases.Forwarding) || leases.Prerouting == leases.Forwarding ||
-		len(leases.Egresses) > 2 {
+		len(leases.Egresses) > domain.MaxLinuxRoutedEgresses {
 		return false
 	}
 	for i, lease := range leases.Egresses {

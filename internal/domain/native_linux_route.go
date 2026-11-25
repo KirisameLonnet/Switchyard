@@ -2,6 +2,8 @@ package domain
 
 import "net/netip"
 
+const MaxLinuxRoutedEgresses = 8
+
 // LinuxRoutedTransport matches a known transport header and inclusive
 // destination port range.
 type LinuxRoutedTransport struct {
@@ -55,16 +57,31 @@ func (route LinuxRouteSelection) LastDestination() netip.Addr {
 	return route.Destination
 }
 
+// LinuxUnavailableEgress identifies an earlier leased policy choice whose
+// dedicated BIRD routing table must be empty when the plan is installed.
+type LinuxUnavailableEgress struct {
+	EgressID         string     `json:"egressId"`
+	LeaseID          string     `json:"leaseId"`
+	Interface        string     `json:"interface"`
+	Gateway          netip.Addr `json:"gateway"`
+	Mark             uint32     `json:"mark"`
+	Mask             uint32     `json:"mask"`
+	Table            uint32     `json:"table"`
+	LookupPriority   uint32     `json:"lookupPriority"`
+	TerminalPriority uint32     `json:"terminalPriority"`
+}
+
 // LinuxRoutedProgram marks the covered packet pairs in the leased prerouting
 // chain. Its forwarding chain protects the covered egress and blocks other
 // forwarded traffic from the managed role addresses.
 type LinuxRoutedProgram struct {
-	NodeID         string                `json:"nodeId"`
-	NamespaceID    string                `json:"namespaceId"`
-	NFTVersion     string                `json:"nftVersion"`
-	GuardNextHop   bool                  `json:"guardNextHop,omitempty"`
-	Prerouting     LinuxRouteChain       `json:"prerouting"`
-	Forwarding     LinuxRouteChain       `json:"forwarding"`
-	ManagedSources []LinuxForwardBlock   `json:"managedSources"`
-	Routes         []LinuxRouteSelection `json:"routes"`
+	NodeID              string                   `json:"nodeId"`
+	NamespaceID         string                   `json:"namespaceId"`
+	NFTVersion          string                   `json:"nftVersion"`
+	GuardNextHop        bool                     `json:"guardNextHop,omitempty"`
+	Prerouting          LinuxRouteChain          `json:"prerouting"`
+	Forwarding          LinuxRouteChain          `json:"forwarding"`
+	ManagedSources      []LinuxForwardBlock      `json:"managedSources"`
+	Routes              []LinuxRouteSelection    `json:"routes"`
+	UnavailableEgresses []LinuxUnavailableEgress `json:"unavailableEgresses,omitempty"`
 }

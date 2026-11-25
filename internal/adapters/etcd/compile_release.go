@@ -25,6 +25,7 @@ const (
 	transportReleaseCompiler = "switchyard.linux-host.release.v2"
 	rangeReleaseCompiler     = "switchyard.linux-host.release.v3"
 	sourceReleaseCompiler    = "switchyard.linux-host.release.v4"
+	choiceReleaseCompiler    = "switchyard.linux-host.release.v5"
 )
 
 var ErrCompilationInputsConflict = errors.New("compilation input generation conflict")
@@ -211,6 +212,8 @@ func releaseSnapshots(inputs domain.CompilationInputs, nextRevision uint64, cont
 		backend = rangeReleaseCompiler
 	case compiler.LinuxSourceRangeCapabilitiesSchema:
 		backend = sourceReleaseCompiler
+	case compiler.LinuxEgressChoiceCapabilitiesSchema:
+		backend = choiceReleaseCompiler
 	default:
 		return "", nil, compiler.ErrCompile
 	}
