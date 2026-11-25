@@ -59,7 +59,7 @@ SETUP
     -f -s /tmp/bird.ctl -P /tmp/bird.pid -c /tmp/bird.conf
   wait_routed_export -4 yes
   wait_routed_export -6 yes
-  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-source|serve-routed-watch|serve-routed-deps|serve-routed-schedule) prepare_routed_peers ;; esac
+  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-source|serve-routed-source-upgrade|serve-routed-watch|serve-routed-deps|serve-routed-schedule) prepare_routed_peers ;; esac
   docker exec "$node" "$native_nft" -j list ruleset > "$work/routed-baseline"
   class_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
   guard_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
@@ -173,6 +173,10 @@ if IFS= read -r stage < "/tmp/route-stop-$step"; then
       esac ;;
     changed)
       case "$observed" in *2001:db8:80::2*) trigger=true ;; esac ;;
+    source-hold)
+      case "$observed" in *192.0.2.44*8445*) trigger=true ;; esac ;;
+    source-change)
+      case "$observed" in *8445,\ 8446*|*8445,8446*) trigger=true ;; esac ;;
     *)
       case "$observed" in *'"return":'*) trigger=true ;; esac ;;
   esac
@@ -294,7 +298,7 @@ reject_routed_apply() {
 
 pause_routed_apply() {
   docker exec "$node" /bin/sh -ec 'printf "%s\n" "$2" > "/tmp/route-stop-$1"' sh "$1" "${3:-initial}"
-  docker exec -d "$node" /bin/sh -ec '
+  docker exec -d -e GOMAXPROCS=2 "$node" /bin/sh -ec '
     exec /tmp/switchyard node-routed-apply --config "/tmp/switchyard-routed-fixture/$2.json" > "/tmp/route-writer-$1.log" 2>&1
   ' sh "$1" "${2:-node}"
   for attempt in $(seq 1 100); do

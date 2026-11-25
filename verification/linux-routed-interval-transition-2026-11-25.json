@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-858"],
+  "requirements": ["icsm-77", "icsm-78", "icsm-83", "icsm-84"],
+  "workspace": "finicky-vampirebat，基线 b6feb01 及本提交的原生区间防护切换。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "一次性实际控制面、Linux 原生路由器、发送端、选定及备用出口，故障注入只针对隔离容器中实际 Switchyard 进程。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-source-upgrade",
+      "exit": 0,
+      "transcriptSha256": "7d27eb315541935a8bf54b32daa96660ebeb72b31d923e11e125ebc49dc35e68",
+      "outputExcerpt": [
+        "three real stage interruptions preserved only the common source, destination and UDP port before final activation; new port traffic worked only after the last native guard write",
+        "both official replicas published the changed intervals; the signed receipt and Work confirmed revision two",
+        "--- PASS: TestIsolatedServeBrowser (18.85s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-upgrade",
+      "exit": 0,
+      "transcriptSha256": "698ede9a6565b2ffed58fc280b2ff42d52c2adf8d1d87ec1bde31abef8a5bce5",
+      "outputExcerpt": [
+        "the real second route revision preserved common traffic, blocked newly added and retiring sources through the transition, and recovered three native writes after SIGKILL",
+        "rollback restored the prior authorized routes as revision three and rejected the old revision-two writer",
+        "--- PASS: TestIsolatedServeBrowser (21.42s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "d57c7a6e83e8bfde4eec96b762de8ab856fb8eb57ab201184f32e91136d771a2",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "fixtureFailures": [
+    {"exit": 1, "transcriptSha256": "eb15b8eead722d9415b0792b136ff37b81d841d0f86c39ee710262e05cb434c1", "outputExcerpt": "routed writer did not pause after guard"},
+    {"exit": 1, "transcriptSha256": "79248345b932219eb5ed165aed4b63c8a2c64528ea352c97ffce9b8b57a35f76", "outputExcerpt": "routed writer did not pause after guard；已保存的两族实际防护均匹配端口 8445"}
+  ],
+  "scope": [
+    "正式 API 从前次实际链基准发布修订 2。源网段缩小、目的范围缩为主机，UDP 端口区间交替相交于 8445。真实持久过渡防护绑定两族新旧源、目的和端口的公共部分。",
+    "防护、入口分类和最终防护的原生 Netlink 变更后三次 SIGKILL。前两个阶段共同流量真实双栈往返，单边和越界流量被阻断。最终防护写入才放行新端口，实际守护和注册版本可从内核恢复，签名及正式 Work 确认修订 2。",
+    "再次验证旧精确主机制品，真实后续版本与重新发布旧内容的版本 3 均可完成。"
+  ],
+  "limitations": [
+    "覆盖单 Linux 节点中受管区间变化的切换及原生异常恢复。全网多节点后续版自动推进和原生健康故障补偿继续分别验收。"
+  ]
+}

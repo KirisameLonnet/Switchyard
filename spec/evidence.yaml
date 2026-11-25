@@ -1036,3 +1036,19 @@ evidence:
       - icsm-84
     limitations:
       - 实际进程丢失、签名持久化、过期历史读和缺历史失败。权威切换与网络丢包另行测试。
+  - id: icsm-859
+    title: 原生区间切换保留真实共同报文并恢复三个写入中断
+    kind: test
+    result: supports
+    context: verification/linux-routed-interval-transition-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 真实 Linux 区间流量与三阶段 SIGKILL
+    covers:
+      - icsm-77
+      - icsm-78
+      - icsm-83
+      - icsm-84
+    limitations:
+      - 实际单节点源、目的和 UDP 区间后续版。跨节点后续版与持续故障补偿独立验收。

@@ -118,6 +118,10 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	}
 	if routedNativeServeMode(mode) {
 		native := stageServeTestRoutedNode(t, readConfig, initialRead, mode)
+		if mode == "serve-routed-source-upgrade" {
+			serveTestRoutedIntervalUpgrade(t, ctx, dir, operator, config, first, second, inputs, policy, native, p, nextOperation, issue)
+			return
+		}
 		if routedClassServeMode(mode) {
 			waitRoutedPreflight(t, ctx, "transport-done")
 			return

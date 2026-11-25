@@ -58,7 +58,7 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 运维可用 `switchyard authorize-routed --config AUTHORITY_CONFIG --permit PERMIT_FILE` 签发当前路由 Work 的节点授权。授权包含租户、节点和命名空间、目标和期望前置修订、观察代次、PlanHash、制品摘要、原生租约、有效期及独立代次和递增节点 fence。节点以 `switchyard node-routed-plan --config NODE_CONFIG` 通过只读 mTLS 领取本作用域的原生程序与 PlanHash 证明。配置包含 `authority` 及带本地期望的 `request`。冻结观察或目标修订推进会使旧授权失效。领取结果供后续节点协调使用。[路由节点授权隔离验收](verification/routed-node-authorization-2026-11-25.json)
 
-Linux 节点使用 `switchyard node-routed-prepare --config NODE_CONFIG` 检查两条已挂接的 nftables 租用链和实际双栈路径。使用 `switchyard node-routed-apply --config NODE_CONFIG` 安装或更新该节点的固定路由。后续版本须以前一版已确认的链摘要和递增 fence 签发。恢复旧策略时发布一个新版本。配置在领取配置上增加 `nftPath`、`leases.prerouting`、`leases.forwarding` 和 `returnTable`，安装还需要持久、由运行用户拥有且权限为 `0700` 的 `journalDirectory`。响应未知时对同一制品重试，节点按持久日志和内核读回确认。制品须含下一跳防护，已有旧制品的部署需重新预览和发布。[Linux 路由预检](verification/linux-routed-preflight-2026-11-25.json) · [首次双栈安装](verification/linux-routed-install-2026-11-25.json) · [双栈版本切换](verification/linux-routed-transition-2026-11-25.json)
+Linux 节点使用 `switchyard node-routed-prepare --config NODE_CONFIG` 检查两条已挂接的 nftables 租用链和实际双栈路径。使用 `switchyard node-routed-apply --config NODE_CONFIG` 安装或更新该节点的路由。后续版本须以前一版已确认的链摘要和递增 fence 签发。切换期间保留同路径且同时满足旧、新防护的地址和端口。恢复旧策略时发布一个新版本。配置在领取配置上增加 `nftPath`、`leases.prerouting`、`leases.forwarding` 和 `returnTable`，安装还需要持久、由运行用户拥有且权限为 `0700` 的 `journalDirectory`。响应未知时对同一制品重试，节点按持久日志和内核读回确认。制品须含下一跳防护，已有旧制品的部署需重新预览和发布。[Linux 路由预检](verification/linux-routed-preflight-2026-11-25.json) · [首次双栈安装](verification/linux-routed-install-2026-11-25.json) · [双栈版本切换](verification/linux-routed-transition-2026-11-25.json) · [区间变更验收](verification/linux-routed-interval-transition-2026-11-25.json)
 
 ## 本地意图分析
 

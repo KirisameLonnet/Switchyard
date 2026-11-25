@@ -11454,3 +11454,27 @@ tasks:
       since: 2026-11-25T04:11:13.418Z
       until: 2026-11-25T16:13:52.254Z
       epoch: 2
+  - id: icsm-858
+    title: 双栈地址与端口区间变更时保留真实共同流量
+    status: done
+    priority: high
+    intent: build
+    description: 从已确认原生防护和新计划求同路径报文交集，求源、目的地址范围、传输与包长的精确公共匹配。区间变化后的临时防护经真实流量和原生写入中断验证，继续阻断仅旧、仅新及越界报文直至相应部署阶段。
+    source:
+      - icsm-77
+      - icsm-78
+      - icsm-83
+      - icsm-84
+    dependsOn:
+      - icsm-805
+      - icsm-854
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T04:19:39.891Z
+      until: 2026-11-25T16:23:04.784Z
+      epoch: 2

@@ -45,7 +45,11 @@ func routedClassServeMode(mode string) bool {
 }
 
 func routedAddressRangeServeMode(mode string) bool {
-	return mode == "serve-routed-range" || mode == "serve-routed-source"
+	return mode == "serve-routed-range" || routedSourceRangeServeMode(mode)
+}
+
+func routedSourceRangeServeMode(mode string) bool {
+	return mode == "serve-routed-source" || mode == "serve-routed-source-upgrade"
 }
 
 func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
@@ -86,7 +90,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	if err := exec.CommandContext(ctx, "/tmp/switchyard", "register-compilation-inputs", "--config", operator, "--inputs", sourceFile).Run(); err == nil {
 		t.Fatal("official registration accepted an IPv6 path lacking its return observation")
 	}
-	if mode == "serve-routed-source" {
+	if routedSourceRangeServeMode(mode) {
 		var overlaps map[string]any
 		if json.Unmarshal(inputs.Inventory.Content, &overlaps) != nil {
 			t.Fatal("could not read the source prefix fixtures")
@@ -135,7 +139,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		path := short["witnesses"].([]any)[0].(map[string]any)
 		row := path["regions"].(map[string]any)["return"].([]any)[0].(map[string]any)
 		packets := row["packets"].(map[string]any)
-		if mode == "serve-routed-source" {
+		if routedSourceRangeServeMode(mode) {
 			packets["destination"].(map[string]any)["last"] = "192.0.2.46"
 			wider := bytes.Replace(policy, []byte(`"192.0.2.40/29"`), []byte(`"192.0.2.32/27"`), 1)
 			if bytes.Equal(wider, policy) {
@@ -262,7 +266,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantSchema = compiler.LinuxDestinationRangePlanSchema
 		wantCompiler = "switchyard.linux-host.release.v3"
 	}
-	if mode == "serve-routed-source" {
+	if routedSourceRangeServeMode(mode) {
 		wantSchema = compiler.LinuxSourceRangePlanSchema
 		wantCompiler = "switchyard.linux-host.release.v4"
 	}
@@ -280,7 +284,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	if routedAddressRangeServeMode(mode) && (routes[0].DestinationLast.String() != "203.0.113.87" || routes[1].DestinationLast.String() != "2001:db8:80::f") {
 		t.Fatal("durable routed output did not contain both inclusive destination intervals")
 	}
-	if mode == "serve-routed-source" && (routes[0].SourceLast.String() != "192.0.2.47" || routes[1].SourceLast.String() != "2001:db8:1::2f") {
+	if routedSourceRangeServeMode(mode) && (routes[0].SourceLast.String() != "192.0.2.47" || routes[1].SourceLast.String() != "2001:db8:1::2f") {
 		t.Fatal("durable routed output did not contain both inclusive source intervals")
 	}
 	intentVersion := "resource-" + serveTestDigest([]byte(resource)) + ".1.2"

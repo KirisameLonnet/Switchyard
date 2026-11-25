@@ -4,7 +4,6 @@ package linuxnft
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"net/netip"
@@ -69,7 +68,8 @@ func intersectRoutedGuards(target domain.LinuxRoutedProgram, guard routedAttachm
 	for _, src := range program.ManagedSources {
 		managed[nativeSourceKey{src.Interface, src.Source}] = true
 	}
-	previous := make(map[string]uint32, len(old))
+	previous := make(map[string][]routedPass)
+	seen := make(map[string]bool, len(old))
 	protected := 0
 	for _, rule := range old {
 		if rule.Family != "inet" || rule.Table != guard.lease.Table || rule.Chain != guard.lease.Chain || rule.Comment != "" {
@@ -86,23 +86,29 @@ func intersectRoutedGuards(target domain.LinuxRoutedProgram, guard routedAttachm
 			}
 			continue
 		}
-		key, length, ok := routedPassKey(rule.Expr)
-		if !ok || previous[key] != 0 {
+		pass, ok := readRoutedPass(rule.Expr)
+		if !ok || seen[pass.selector] {
 			return empty, ErrDrift
 		}
-		previous[key] = length
+		seen[pass.selector] = true
+		previous[pass.path] = append(previous[pass.path], pass)
 	}
 	if protected == 0 {
 		return empty, ErrDrift
 	}
 	for index, route := range target.Routes {
-		key, length, ok := routedPassKey(desired[index].Expr)
-		if !ok || length != route.MaxPacketBytes {
+		pass, ok := readRoutedPass(desired[index].Expr)
+		if !ok || pass.length != route.MaxPacketBytes {
 			return empty, ErrRoutedProgram
 		}
-		if oldLength := previous[key]; oldLength != 0 {
-			route.MaxPacketBytes = min(length, oldLength)
-			program.Routes = append(program.Routes, route)
+		for _, oldPass := range previous[pass.path] {
+			shared, ok := intersectRoutedPass(route, oldPass)
+			if ok {
+				if len(program.Routes) == maxTransitionPasses {
+					return empty, ErrRoutedProgram
+				}
+				program.Routes = append(program.Routes, shared)
+			}
 		}
 	}
 	return program, nil
@@ -160,25 +166,4 @@ func routedDropPrefix(value any) (netip.Prefix, any) {
 
 func nftEquality(left map[string]any, right any) map[string]any {
 	return map[string]any{"match": map[string]any{"op": "==", "left": left, "right": right}}
-}
-
-func routedPassKey(expr []map[string]any) (string, uint32, bool) {
-	// An installable scoped pass includes both the selected output interface
-	// and gateway. Only the upper length bound may vary for a shared match.
-	if (len(expr) != 8 && len(expr) != 9) || !reflect.DeepEqual(expr[len(expr)-1], map[string]any{"return": nil}) {
-		return "", 0, false
-	}
-	normalizeRouteRule(expr)
-	lengthMatch, _ := expr[3]["match"].(map[string]any)
-	length, numeric := lengthMatch["right"].(float64)
-	if !numeric || length == 0 || length > 65535 || length != math.Trunc(length) ||
-		!reflect.DeepEqual(expr[3], map[string]any{"match": map[string]any{
-			"op": "<=", "left": map[string]any{"meta": map[string]any{"key": "length"}}, "right": length,
-		}}) {
-		return "", 0, false
-	}
-	combined := append([]map[string]any{}, expr[:3]...)
-	combined = append(combined, expr[4:]...)
-	encoded, err := json.Marshal(combined)
-	return string(encoded), uint32(length), err == nil
 }
