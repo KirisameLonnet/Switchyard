@@ -12433,7 +12433,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-929
     title: 编译并发布受管 OPNsense PF 网关计划
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-712
@@ -12446,7 +12446,7 @@ tasks:
       - icsm-97
     dependsOn:
       - icsm-913
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -12454,8 +12454,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T09:18:40.360Z
-      until: 2026-11-25T21:18:40.360Z
-      epoch: 1
+      until: 2026-11-25T21:54:33.716Z
+      epoch: 2
   - id: icsm-930
     title: 补齐端到端路径证明与 Linux 原生计划覆盖
     status: ready
@@ -12500,6 +12500,16 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-905
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T09:54:36.714Z
+      until: 2026-11-25T21:54:36.714Z
+      epoch: 1
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: ready
@@ -12651,7 +12661,7 @@ tasks:
       - icsm-942
   - id: icsm-944
     title: Elicit six-part quality scenario for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     priority: high
@@ -12663,9 +12673,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-78:scenario~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-945
     title: Quantify response measure in quality scenario for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     question: Quantify response measure in quality scenario for icsm-78
@@ -12681,11 +12694,12 @@ tasks:
         - qaw:icsm-78:measure
     resultSubject: icsm-78
     originKey: qaw:icsm-78:measure~2
-    dependsOn:
-      - icsm-944
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-946
     title: Rank quality scenario for icsm-78 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     priority: low
@@ -12698,8 +12712,9 @@ tasks:
       - "scn.utility: direction and at least two ordered points"
     necessity: recommended
     originKey: qaw:icsm-78:priority~2
-    dependsOn:
-      - icsm-945
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-947
     title: Close coverage gap for icsm-76
     status: ready
@@ -12762,11 +12777,9 @@ tasks:
     originKey: vv:icsm-77:gap
   - id: icsm-949
     title: Close coverage gap for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
-    inputs:
-      - icsm-945.outputs
     needsResults:
       - contract: quality-measure
         subject: icsm-78
@@ -12793,3 +12806,6 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-78; narrowed to coverage
     originKey: vv:icsm-78:gap~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

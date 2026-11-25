@@ -158,7 +158,7 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 追加 `--rule UUID --lease ID` 可读取现有受管规则的精确选择器、当前和候选网关以及活动 PF 摘要。规则归属、模型或实际 PF 核对失败时，命令拒绝输出证据。[受管规则隔离验证](verification/opnsense-scoped-observation-2026-11-25.json)
 
-已核对的原生规则可与双向路径见证一起登记，用 `switchyard.opnsense-scoped.release.v1` 编译既有受管 pass 的网关变更。正式预览、提交及制品查询使用同一份 PlanHash。Work 在收到可信原生回执前显示安装未知。[正式 OPNsense 编译发布验收](verification/opnsense-scoped-release-2026-11-25.json)
+已核对的原生规则可与双向路径见证一起登记，用 `switchyard.opnsense-scoped.release.v1` 编译既有受管 pass 的网关变更。正式预览、提交及制品查询使用同一份 PlanHash。Work 在收到可信原生回执前显示安装未知。[IPv4 TCP 编译发布验收](verification/opnsense-scoped-release-2026-11-25.json) · [IPv6 UDP 来宾与发布验收](verification/opnsense-ipv6-udp-release-2026-11-25.json)
 
 原生 Automation 回退在隔离来宾中撤销了同一模型的并发独立规则。OPNsense 的产品写入仍待完成按受管对象范围恢复的适配器。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
 

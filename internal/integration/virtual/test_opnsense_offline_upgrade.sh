@@ -5,7 +5,7 @@ case "${1:-upgrade}" in
   upgrade) stages='sets packages verify' ;;
   inspect) stages='sets packages inspect' ;;
   rollback-scope) stages='sets packages inspect' ;;
-  scoped-rule|scoped-packet-path|scoped-compile) stages='sets packages inspect' ;;
+  scoped-rule|scoped-packet-path|scoped-compile|scoped-compile-v6) stages='sets packages inspect' ;;
   *) exit 2 ;;
 esac
 : "${SWITCHYARD_QEMU_ROOT:?set the private QEMU toolkit prefix}"
@@ -31,16 +31,19 @@ if [ "${1:-upgrade}" != upgrade ]; then
   if [ "$1" = rollback-scope ]; then
     cp "$root/internal/integration/virtual/opnsense_rollback_scope_guest.sh" "$work/observer/rollback-scope.sh"
   fi
-  if [ "$1" = scoped-rule ] || [ "$1" = scoped-packet-path ] || [ "$1" = scoped-compile ]; then
+  if [ "$1" = scoped-rule ] || [ "$1" = scoped-packet-path ] || [ "$1" = scoped-compile ] || [ "$1" = scoped-compile-v6 ]; then
     cp "$root/internal/integration/virtual/opnsense_scoped_rule_guest.sh" "$work/observer/scoped-rule.sh"
     cp "$root/internal/platform/opnsense/native/scoped_filter.php" "$work/observer/scoped-filter.php"
   fi
-  if [ "$1" = scoped-packet-path ] || [ "$1" = scoped-compile ]; then
+  if [ "$1" = scoped-packet-path ] || [ "$1" = scoped-compile ] || [ "$1" = scoped-compile-v6 ]; then
     cp "$root/internal/integration/virtual/opnsense_scoped_packet_path_guest.sh" "$work/observer/scoped-packet-path.sh"
     (cd "$root" && GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -o "$work/observer/pf-traffic" ./internal/integration/virtual/pftraffic)
   fi
   if [ "$1" = scoped-compile ]; then
     touch "$work/observer/emit-compile-evidence"
+  fi
+  if [ "$1" = scoped-compile-v6 ]; then
+    cp "$root/internal/integration/virtual/opnsense_scoped_ipv6_guest.sh" "$work/observer/scoped-packet-ipv6.sh"
   fi
   mkisofs -quiet -R -o "$work/observer.iso" "$work/observer"
   rm -r -- "$work/observer"
@@ -70,11 +73,13 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
       tr "\r" "\n" < "$stage-serial.log" |
         awk "(/^(Fetching (base|kernel)|Installing (base|kernel)|SwitchyardOffline repository update completed|14[.]3-RELEASE-p16|OPNsense 26[.]1[.]11_10 \(amd64\)|opnsense 26[.]1[.]11_10|frr10 10[.]6[.]1|os-frr 1[.]53_3|Status: Enabled|zebra version 10[.]6[.]1|bgpd version 10[.]6[.]1|26[.]1[.]11|SWY_GUEST_STEP_OK)/)"
       if [ "$stage" = inspect ]; then
-        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|shipped OPNsense inspection|native (scoped rule|scoped packets|savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
-        if [ "$mode" = scoped-compile ]; then
-          tr -d "\r" < "$stage-serial.log" | jq -Rse '"'"'
+        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|shipped OPNsense inspection|native (IPv6 UDP|scoped rule|scoped packets|savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
+        if [ "$mode" = scoped-compile ] || [ "$mode" = scoped-compile-v6 ]; then
+          family=inet
+          if [ "$mode" = scoped-compile-v6 ]; then family=inet6; fi
+          tr -d "\r" < "$stage-serial.log" | jq -Rse --arg family "$family" '"'"'
             split("\n") | map(fromjson? | select(.switchyardFixture == "pf-scoped-release")) |
-            length == 1 and (.[0].candidates | length == 2)
+            length == 1 and (.[0].candidates | length == 2 and all(.rule.family == $family))
           '"'"' >/dev/null
         fi
       fi

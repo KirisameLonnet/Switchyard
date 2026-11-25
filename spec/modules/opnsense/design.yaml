@@ -75,6 +75,8 @@ designDescriptions:
 
           正式预览和提交将这份作用域制品、经验证的规范化 IR 以及准备出口、准备回程、保护入口和激活入口步骤绑定到 PlanHash。制品仅指定既有允许规则的网关变更，并保留应核对默认拒绝的接入身份。安装入口在改变运行态前须独立核对权限、租约、管理连通性、现有 ACL、连接状态和原生回读。尚无可信节点回执时，查询返回安装未知。
 
+          固定版本的隔离来宾已分别验证 IPv4 TCP 和 IPv6 UDP 的双网关切换、双向通信及独立 ACL。IPv6 UDP 验收移除并恢复真实出口回程路由，核对目标端收到请求且无法回复的故障，并用该来宾的正式原生观察完成正式控制面的编译发布。正式节点安装与接管仍须独立验证。
+
 
           DNS 目的集合优先复用原生 Dnsmasq Firewall Alias IPset 功能。现网 Unbound 没有 dnstap，不能假设可采集 dnstap；平台不支持的精确 TTL 或
           per-client DNS 归因必须返回能力限制。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。

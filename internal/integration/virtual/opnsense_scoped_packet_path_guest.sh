@@ -128,18 +128,23 @@ packet_connect 192.0.2.42 45008 swy-exit-a
 packet_connect 192.0.2.43 45009 blocked
 packet_connect 192.0.2.44 45010 swy-exit-a
 api "get_rule/$packet_deny" | jq -e '.rule.description == "Independent packet denial"' >/dev/null
-if [ -f /mnt/probe/emit-compile-evidence ]; then
-  # Use both gateway observations from the same restored ruleset and record
-  # the MTU actually used on all six interfaces of the measured VNET paths.
-  observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_A > "$work/packet-candidate-a.json"
+emit_packet_observations() {
   for interface in epair0a epair1a epair2a; do
     ifconfig "$interface" | grep -Eq ' mtu 1500$'
   done
   for peer in 'swy-ingress epair0b' 'swy-exit-a epair1b' 'swy-exit-b epair2b'; do
     jexec ${peer% *} ifconfig "${peer#* }" | grep -Eq ' mtu 1500$'
   done
-  jq -nMc --slurpfile a "$work/packet-candidate-a.json" --slurpfile b "$work/packet-observed-a.json" \
+  jq -nMc --slurpfile a "$1" --slurpfile b "$2" \
     '{switchyardFixture:"pf-scoped-release",candidates:[$a[0],$b[0]],interfaceMtu:1500}'
+}
+
+if [ -f /mnt/probe/emit-compile-evidence ]; then
+  observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_A > "$work/packet-candidate-a.json"
+  emit_packet_observations "$work/packet-candidate-a.json" "$work/packet-observed-a.json"
+fi
+if [ -r /mnt/probe/scoped-packet-ipv6.sh ]; then
+  . /mnt/probe/scoped-packet-ipv6.sh
 fi
 echo 'native scoped packets reached A, B and A across the real PF route-to change; the denied source timed out and the unrelated path stayed on A'
 echo 'shipped OPNsense inspection bound the exact leased UUID and ordered live PF rule; it refused foreign, unknown and pending configuration before both reloads'

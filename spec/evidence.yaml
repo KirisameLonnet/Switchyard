@@ -1523,3 +1523,26 @@ evidence:
       - icsm-97
     limitations:
       - 真实 PF 流量为 IPv4 TCP；IPv6 UDP 为纯编译测试，正式原生执行、管理保护和混合平台协调待验收。
+  - id: icsm-950
+    title: 真实 OPNsense IPv6 UDP 双网关回程及正式编译发布
+    kind: test
+    result: supports
+    context: verification/opnsense-ipv6-udp-release-2026-11-25.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10 签名无网卡 QEMU 来宾、真实 IPv6 UDP、三个 VNET 和两副本正式 HTTPS
+    scenario: 租用 PF pass A/B/A、独立 ACL 和 FIB、真实删除并恢复回程、原生观察、正式发布与精确 PlanHash
+    version: 7722ea1 加 icsm-929 IPv6 UDP 原生验收
+    strength: strong
+    activity: verification
+    method: integration-test
+    provenance:
+      producedBy: scoped-compile-v6 签名来宾、双正式副本和独立 compile
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-96
+      - icsm-97
+      - icsm-132
+    limitations:
+      - 真实 OPNsense IPv6 UDP 与 IPv4 TCP 分别发布。正式节点安装、接管和混合平台拓扑仍在下游任务。

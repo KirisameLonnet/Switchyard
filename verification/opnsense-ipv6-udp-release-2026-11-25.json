@@ -1,0 +1,69 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-929"],
+  "requirements": ["icsm-76", "icsm-77", "icsm-78", "icsm-96", "icsm-97", "icsm-132"],
+  "workspace": "finicky-vampirebat，基线 7722ea1 加本记录中的真实 IPv6 UDP 验收和通用正式发布夹具。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto、Go go1.27.4-X:nodwarf5、QEMU 11.1.3/KVM、Docker 29.9.3 rootless",
+    "guest": "OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16、FRR 10.6.1、os-frr 1.53_3",
+    "controlPlane": "隔离的两个正式 HTTPS serve、独立 etcd 3.6.17 恢复权威、PostgreSQL 17.7 和 Kratos 26.2.0",
+    "isolation": "固定签名 Nano 镜像和离线升级，QEMU 无网卡，宿主 bwrap 网络仅有回环。三个来宾 VNET 经私有 epair 连接。独立控制面使用无外网容器网络。"
+  },
+  "commandEnvironment": "TMPDIR、GOTMPDIR 和所有镜像及工具路径指向项目私有缓存。SWITCHYARD_PF_TEST_EVIDENCE 分别指定 IPv6 来宾运行的唯一脱敏观察和前一轮 IPv4 的真实来宾观察。",
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_opnsense_offline_upgrade.sh scoped-compile-v6",
+      "exit": 0,
+      "transcriptSha256": "c9a233cc1d97f36138a6a8ad24e73638b3688dcf78d37de127994bed0e260f42",
+      "guestSerialSha256": "b7f15242ce45b67d5ccdbfc59e97fca2f557fb8e93a1ab0a5e1f2af657f6679c",
+      "observationsSha256": "ce2fb241dcf8c34076c6b8433c7289ac345bb3529bf8f832076784810119a0c8",
+      "outputExcerpt": [
+        "native IPv6 UDP reached exit B, lost its reply when the return route was removed, and recovered after the route was restored",
+        "native IPv6 UDP completed A/B/A through the exact leased PF pass; the independent deny and unrelated FIB path were preserved",
+        "native scoped packets reached A, B and A across the real PF route-to change; the denied source timed out and the unrelated path stayed on A"
+      ],
+      "observed": {
+        "ipv6RulePosition": 107,
+        "ipv6GatewayA": "2001:db8:201::14",
+        "ipv6GatewayB": "2001:db8:202::15",
+        "ipv6DestinationPort": 43203,
+        "measuredInterfaceMtu": 1500
+      }
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-opnsense-release",
+      "configuration": "新导出的 IPv6 UDP 真实来宾观察",
+      "exit": 0,
+      "transcriptSha256": "9de3d137c04a2dbd1606add5e5fcedefe58bedf3aaecd0b79c0f374108ed5d53",
+      "outputExcerpt": [
+        "both shipped replicas previewed the same signed-guest ipv6 udp PF observations; the formal release and independent CLI reproduced PlanHash e8fbbf39af4345c16b81f706247c9b9e296ffe07d7171d486d43022846376bdb",
+        "formal entry points rejected a widened PF selector, a deny-only change, a foreign tenant, a broken return and a missing alternate while historical bytes stayed available",
+        "--- PASS: TestIsolatedServeBrowser (3.40s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-opnsense-release",
+      "configuration": "基线 7722ea1 记录的 IPv4 TCP 真实来宾观察",
+      "exit": 0,
+      "transcriptSha256": "ff3f25aec5db22df1bab5b5a5c9c292de9147446038816ce52b8b8e8e36dbafc",
+      "outputExcerpt": [
+        "both shipped replicas previewed the same signed-guest ipv4 tcp PF observations; the formal release and independent CLI reproduced PlanHash f755a64889b0375fcc62bf2ba18d3d13c7caf3331c116cff29fef7e299996c16",
+        "--- PASS: TestIsolatedServeBrowser (3.47s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=VERIFIED_ETCD_3_6_17 make check",
+      "exit": 0,
+      "transcriptSha256": "c802cac00ef0defbb7597da3f6b6728dba73ce38c868b468acab83c26ab89578",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "实际 PF 上新 UDP 源端口的请求和回复按作用域走 A/B/A。拒绝规则的来源始终无回复，无关来源继续走 A。B 的真实 IPv6 默认回程被删除，B 接收到数据报但发送回复返回不可达，恢复相同路由后新请求立即成功。",
+    "正式原生观察校验单 FIB 来宾的 UUID、租约、IPv6 UDP 选择器、有序 PF 规则与双网关。同 UUID 的错误租约、跨地址族网关以及已保存但尚未加载的模型均被拒绝。",
+    "冻结输入登记、正式登录和两个控制面副本对同一 IPv6 候选生成相同 PlanHash。独立 CLI 重现字节。负例涵盖跨租户、错误作用域、改写原生网关、扩大端口、阻断现有 pass、缺失回程及备选。观察代次推进后仍能授权读取原制品。"
+  ],
+  "limitations": [
+    "IPv4 和 IPv6 分别发布至独立夹具。实际 PF 切换由来宾中的受控厂商模型原语执行。正式节点安装及崩溃恢复、自动故障切换、连接状态清退、管理连通保护和混合平台计划另行验收。"
+  ]
+}

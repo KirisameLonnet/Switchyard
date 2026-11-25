@@ -27,6 +27,14 @@ const pfReleaseNode = "opnsense-fixture"
 const pfReleaseScope = "router-scope"
 const pfReleaseSubject = "managed"
 
+type pfReleaseTraffic struct {
+	family       domain.PathAddressFamily
+	protocol     uint16
+	lan          netip.Prefix
+	uplinkBits   int
+	defaultRoute netip.Prefix
+}
+
 func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, config serveConfig, browser, peer *http.Client) {
 	t.Helper()
 	var observed struct {
@@ -40,11 +48,25 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 		t.Fatal("an isolated signed guest's exact PF observations are required")
 	}
 	a, b := observed.Candidates[0], observed.Candidates[1]
+	traffic := pfReleaseTraffic{domain.PathIPv4, 6, netip.MustParsePrefix("192.0.2.0/24"), 24, netip.MustParsePrefix("0.0.0.0/0")}
+	source, destination := "192.0.2.42", "203.0.113.70"
+	gatewayA, gatewayB := "198.51.100.14", "198.51.101.15"
+	protocol := "tcp"
+	if a.Rule.Family == "inet6" {
+		traffic = pfReleaseTraffic{domain.PathIPv6, 17, netip.MustParsePrefix("2001:db8:100::/64"), 64, netip.MustParsePrefix("::/0")}
+		source, destination = "2001:db8:100::42", "2001:db8:400::70"
+		gatewayA, gatewayB = "2001:db8:201::14", "2001:db8:202::15"
+		protocol = "udp"
+	}
 	if a.PFRulesDigest != b.PFRulesDigest || a.Rule.CurrentGateway != a.Rule.TargetGateway ||
-		b.Rule.TargetGateway == a.Rule.TargetGateway || a.Rule.Family != "inet" || a.Rule.Protocol != "tcp" ||
-		a.Rule.Device != "epair0a" || a.Rule.Source.String() != "192.0.2.42" || a.Rule.Destination.String() != "203.0.113.70" {
+		a.Rule.Family != b.Rule.Family || a.Rule.Protocol != protocol || a.Rule.Device != "epair0a" ||
+		a.Rule.Source.String() != source || a.Rule.Destination.String() != destination ||
+		a.Rule.TargetGateway.NextHop.String() != gatewayA || b.Rule.TargetGateway.NextHop.String() != gatewayB ||
+		a.Rule.TargetGateway.Device != "epair1a" || b.Rule.TargetGateway.Device != "epair2a" {
 		t.Fatal("observations do not belong to the measured A/B VNET path")
 	}
+	sourcePrefix := netip.PrefixFrom(a.Rule.Source, a.Rule.Source.BitLen())
+	destinationPrefix := netip.PrefixFrom(a.Rule.Destination, a.Rule.Destination.BitLen())
 	snapshot := func(kind domain.SnapshotKind, version string, value any) domain.Snapshot {
 		t.Helper()
 		raw := []byte(testJSON(t, value))
@@ -54,11 +76,11 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	inventory := func(witnesses ...map[string]any) map[string]any {
 		return map[string]any{"schemaVersion": compiler.OPNsenseRouteInventorySchema, "complete": true,
 			"ingress": []map[string]any{{"tenantId": pfReleaseTenant, "subjectId": pfReleaseSubject, "nodeId": pfReleaseNode,
-				"namespaceId": pfReleaseScope, "interface": a.Rule.Device, "sources": []string{a.Rule.Source.String() + "/32"}}},
+				"namespaceId": pfReleaseScope, "interface": a.Rule.Device, "sources": []string{sourcePrefix.String()}}},
 			"witnesses": witnesses}
 	}
-	witnessA := servePFPathWitness(t, "egress-a", a, observed.MTU)
-	witnessB := servePFPathWitness(t, "egress-b", b, observed.MTU)
+	witnessA := servePFPathWitness(t, "egress-a", a, observed.MTU, traffic)
+	witnessB := servePFPathWitness(t, "egress-b", b, observed.MTU, traffic)
 	inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-1", inventory(witnessA, witnessB))
 	inputs.Capabilities = snapshot(domain.SnapshotCapabilities, "pf-native-1", map[string]any{
 		"schemaVersion": compiler.OPNsenseRouteCapabilitiesSchema,
@@ -72,8 +94,8 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 		return []byte(testJSON(t, map[string]any{"schemaVersion": "switchyard.intent.v1", "tenantId": pfReleaseTenant,
 			"defaultAction": map[string]string{"kind": "block"}, "addressGroups": []string{},
 			"rules": []map[string]any{{"id": "pf-select", "order": 10,
-				"match": map[string]any{"sources": []string{a.Rule.Source.String() + "/32"},
-					"destinations": []string{a.Rule.Destination.String() + "/32"}, "protocols": []int{6},
+				"match": map[string]any{"sources": []string{sourcePrefix.String()},
+					"destinations": []string{destinationPrefix.String()}, "protocols": []uint16{traffic.protocol},
 					"destinationPorts": []map[string]uint16{{"first": first, "last": last}}},
 				"action": map[string]any{"kind": "route", "egress": "egress-b", "alternatives": []string{"egress-a"}}}},
 		}))
@@ -145,6 +167,7 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	route := compiled.NativePlans[0].Routes[0]
 	if len(route.Candidates) != 2 || route.Candidates[0].Evidence != b || route.Candidates[1].Evidence != a ||
 		route.Candidates[0].EgressID != "egress-b" || route.Candidates[1].EgressID != "egress-a" ||
+		route.Candidates[0].Path.Family != traffic.family || route.Candidates[1].Path.Family != traffic.family ||
 		route.Candidates[0].Path.Return.Status != domain.PathTraceArrived || route.Candidates[1].Path.Return.Status != domain.PathTraceArrived {
 		t.Fatal("formal artifact changed order, PF observations, or return evidence")
 	}
@@ -160,12 +183,13 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 		t.Fatal("a rewritten native gateway retained the authorized PlanHash")
 	}
 	reproducePFRelease(t, ctx, dir, inputs, valid, artifact.Artifact)
-	t.Logf("both shipped replicas previewed the same signed-guest PF observations; the formal release and independent CLI reproduced PlanHash %s", planHash)
+	t.Logf("both shipped replicas previewed the same signed-guest %s %s PF observations; the formal release and independent CLI reproduced PlanHash %s",
+		traffic.family, protocol, planHash)
 
 	// Dropping just the alternate path leaves a registered observation set.
 	// Compilation still rejects its use as a fallback, even for an existing Work.
 	inputs.Generation = 2
-	missingReturn := servePFPathWitness(t, "egress-a", a, observed.MTU)
+	missingReturn := servePFPathWitness(t, "egress-a", a, observed.MTU, traffic)
 	pathEvidence := missingReturn["path"].(domain.PathWitnessInput)
 	pathEvidence.Trace.Return.Selections = pathEvidence.Trace.Return.Selections[:1]
 	missingReturn["path"] = pathEvidence
@@ -208,20 +232,18 @@ func reproducePFRelease(t *testing.T, ctx context.Context, dir string, inputs do
 	}
 }
 
-// Reflect the VNET wiring and the two real IPv4 TCP paths exercised by
-// opnsense_scoped_packet_path_guest.sh. The control plane still verifies
-// every hop, packet class, gateway binding and reciprocal route.
-func servePFPathWitness(t *testing.T, egress string, evidence domain.OPNsenseRuleEvidence, mtu uint32) map[string]any {
+// Reflect the measured VNET wiring. The control plane still verifies every
+// hop, packet class, gateway binding and reciprocal route.
+func servePFPathWitness(t *testing.T, egress string, evidence domain.OPNsenseRuleEvidence, mtu uint32, traffic pfReleaseTraffic) map[string]any {
 	t.Helper()
 	rule := evidence.Rule
 	gateway := rule.TargetGateway
-	uplink := netip.PrefixFrom(gateway.NextHop, 24).Masked()
-	lan := netip.MustParsePrefix("192.0.2.0/24")
-	defaultRoute := netip.MustParsePrefix("0.0.0.0/0")
+	uplink := netip.PrefixFrom(gateway.NextHop, traffic.uplinkBits).Masked()
+	lan := traffic.lan
 	edge := strings.TrimSuffix(gateway.Device, "a") + "b"
 	packetClass := compiler.PacketClass{
 		Source: compiler.AddressClass{First: rule.Source, Last: rule.Source}, Destination: compiler.AddressClass{First: rule.Destination, Last: rule.Destination},
-		Protocols: []uint16{6}, Ports: &domain.PortRange{First: rule.DestinationPort, Last: rule.DestinationPort},
+		Protocols: []uint16{traffic.protocol}, Ports: &domain.PortRange{First: rule.DestinationPort, Last: rule.DestinationPort},
 	}
 	reverse := packetClass
 	reverse.Source, reverse.Destination = reverse.Destination, reverse.Source
@@ -232,7 +254,7 @@ func servePFPathWitness(t *testing.T, egress string, evidence domain.OPNsenseRul
 		result := domain.DirectionalPathInput{StartStateID: name + "-start", GoalStateID: name + "-goal", Complete: true,
 			Snapshot: domain.PathSnapshotRef{SourceID: egress + "-" + name, Version: "isolated-vnet-1", Digest: evidence.PFRulesDigest}}
 		makeState := func(id, node, incoming, context string) domain.ForwardingState {
-			return domain.ForwardingState{ID: id, TenantID: pfReleaseTenant, Family: domain.PathIPv4,
+			return domain.ForwardingState{ID: id, TenantID: pfReleaseTenant, Family: traffic.family,
 				NodeID: node, PacketContextID: name, IngressInterfaceID: incoming, RoutingContextID: context}
 		}
 		result.States = []domain.ForwardingState{
@@ -258,15 +280,15 @@ func servePFPathWitness(t *testing.T, egress string, evidence domain.OPNsenseRul
 		return result, hops, regions
 	}
 	forward, fHops, fRegions := direction("forward", "source-vnet", "epair0b", rule.Device, egress, edge, "epair0b", gateway.Device,
-		packetClass, [2]netip.Addr{netip.MustParseAddr("192.0.2.1"), gateway.NextHop}, [2]netip.Prefix{lan, uplink},
-		[2]netip.Prefix{defaultRoute, netip.PrefixFrom(rule.Destination, 32)})
+		packetClass, [2]netip.Addr{lan.Addr().Next(), gateway.NextHop}, [2]netip.Prefix{lan, uplink},
+		[2]netip.Prefix{traffic.defaultRoute, netip.PrefixFrom(rule.Destination, rule.Destination.BitLen())})
 	reply, rHops, rRegions := direction("return", egress, edge, gateway.Device, "source-vnet", "epair0b", edge, rule.Device,
-		reverse, [2]netip.Addr{uplink.Addr().Next(), {}}, [2]netip.Prefix{uplink, lan}, [2]netip.Prefix{defaultRoute, lan})
+		reverse, [2]netip.Addr{uplink.Addr().Next(), {}}, [2]netip.Prefix{uplink, lan}, [2]netip.Prefix{traffic.defaultRoute, lan})
 	return map[string]any{"nodeId": pfReleaseNode, "subjectId": pfReleaseSubject, "egressId": egress, "namespaceId": pfReleaseScope,
-		"path": domain.PathWitnessInput{Trace: domain.PathTraceInput{TenantID: pfReleaseTenant, Family: domain.PathIPv4, Forward: forward, Return: reply},
+		"path": domain.PathWitnessInput{Trace: domain.PathTraceInput{TenantID: pfReleaseTenant, Family: traffic.family, Forward: forward, Return: reply},
 			PacketContexts: []domain.PathPacketContext{
 				{ID: "forward", Source: rule.Source, Destination: rule.Destination, Length: mtu},
 				{ID: "return", Source: rule.Destination, Destination: rule.Source, Length: mtu},
-			}, ForwardHops: fHops, ReturnHops: rHops, IngressSourceRange: netip.PrefixFrom(rule.Source, 32)},
+			}, ForwardHops: fHops, ReturnHops: rHops, IngressSourceRange: netip.PrefixFrom(rule.Source, rule.Source.BitLen())},
 		"regions": map[string]any{"forward": fRegions, "return": rRegions}}
 }
