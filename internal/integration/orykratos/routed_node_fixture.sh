@@ -59,7 +59,7 @@ SETUP
     -f -s /tmp/bird.ctl -P /tmp/bird.pid -c /tmp/bird.conf
   wait_routed_export -4 yes
   wait_routed_export -6 yes
-  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-watch|serve-routed-deps|serve-routed-schedule) prepare_routed_peers ;; esac
+  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-source|serve-routed-watch|serve-routed-deps|serve-routed-schedule) prepare_routed_peers ;; esac
   docker exec "$node" "$native_nft" -j list ruleset > "$work/routed-baseline"
   class_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
   guard_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)

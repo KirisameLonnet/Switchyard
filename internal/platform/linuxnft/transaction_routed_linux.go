@@ -67,14 +67,8 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 			family = unix.NFPROTO_IPV4
 		}
 		metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
-		loadIP(list, route.Source, 12, 8)
-		compareRegister(list, route.Source.AsSlice())
-		loadIP(list, route.Destination, 16, 24)
-		if route.DestinationLast.IsValid() {
-			compareRegisterRange(list, route.Destination.AsSlice(), route.DestinationLast.AsSlice())
-		} else {
-			compareRegister(list, route.Destination.AsSlice())
-		}
+		compareRoutedAddress(list, route.Source, route.SourceLast, 12, 8)
+		compareRoutedAddress(list, route.Destination, route.DestinationLast, 16, 24)
 		loadMeta(list, unix.NFT_META_LEN)
 		addExpression(list, "byteorder", func(args *netlink.AttributeEncoder) error {
 			args.Uint32(unix.NFTA_BYTEORDER_SREG, unix.NFT_REG_1)
@@ -151,18 +145,23 @@ func compareNextHop(list *netlink.AttributeEncoder, gateway netip.Addr) {
 	compareRegister(list, gateway.AsSlice())
 }
 
-func loadIP(list *netlink.AttributeEncoder, address netip.Addr, ipv4Offset, ipv6Offset uint32) {
+func compareRoutedAddress(list *netlink.AttributeEncoder, first, last netip.Addr, ipv4Offset, ipv6Offset uint32) {
 	offset := ipv6Offset
-	if address.Is4() {
+	if first.Is4() {
 		offset = ipv4Offset
 	}
 	addExpression(list, "payload", func(args *netlink.AttributeEncoder) error {
 		args.Uint32(unix.NFTA_PAYLOAD_DREG, unix.NFT_REG_1)
 		args.Uint32(unix.NFTA_PAYLOAD_BASE, unix.NFT_PAYLOAD_NETWORK_HEADER)
 		args.Uint32(unix.NFTA_PAYLOAD_OFFSET, offset)
-		args.Uint32(unix.NFTA_PAYLOAD_LEN, uint32(address.BitLen()/8))
+		args.Uint32(unix.NFTA_PAYLOAD_LEN, uint32(first.BitLen()/8))
 		return nil
 	})
+	if last.IsValid() {
+		compareRegisterRange(list, first.AsSlice(), last.AsSlice())
+	} else {
+		compareRegister(list, first.AsSlice())
+	}
 }
 
 func maskRegister(list *netlink.AttributeEncoder, mask, xor uint32) {

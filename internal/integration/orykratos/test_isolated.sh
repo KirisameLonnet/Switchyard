@@ -4,11 +4,11 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-source|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
-case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-watch|serve-routed-deps|serve-routed-schedule) routed_native=1 ;; esac
+case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-source|serve-routed-watch|serve-routed-deps|serve-routed-schedule) routed_native=1 ;; esac
 recovery_mode=0
 case "$mode" in
   serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
@@ -234,15 +234,19 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
     if [ "$mode" = serve-routed-schedule ]; then
       . "$root/internal/integration/orykratos/routed_schedule_fixture.sh"
     fi
-    if [ "$mode" = serve-routed-transport ] || [ "$mode" = serve-routed-range ]; then
+    if [ "$mode" = serve-routed-transport ] || [ "$mode" = serve-routed-range ] || [ "$mode" = serve-routed-source ]; then
       . "$root/internal/integration/orykratos/routed_transport_fixture.sh"
       CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/routedprobe" ./internal/integration/linux/routedprobe
-      if [ "$mode" = serve-routed-range ]; then
-        . "$root/internal/integration/orykratos/routed_range_fixture.sh"
-        prepare_routed_range
-      else
-        prepare_routed_transport
-      fi
+      case "$mode" in
+        serve-routed-transport) prepare_routed_transport ;;
+        serve-routed-range)
+          . "$root/internal/integration/orykratos/routed_range_fixture.sh"
+          prepare_routed_range ;;
+        serve-routed-source)
+          . "$root/internal/integration/orykratos/routed_range_fixture.sh"
+          . "$root/internal/integration/orykratos/routed_source_fixture.sh"
+          prepare_routed_source_range ;;
+      esac
     fi
   else
     write_host_route_compile_inputs "$(printf 'release-test classifier' | sha256sum | cut -d ' ' -f 1)" \
@@ -309,6 +313,7 @@ elif [ "$routed_native" = 1 ]; then
     serve-routed-work) exercise_routed_work ;;
     serve-routed-transport) exercise_routed_transport ;;
     serve-routed-range) exercise_routed_range ;;
+    serve-routed-source) exercise_routed_source_range ;;
     serve-routed-watch) exercise_routed_watch ;;
     serve-routed-deps) exercise_routed_dependencies ;;
     serve-routed-schedule) exercise_routed_schedule ;;

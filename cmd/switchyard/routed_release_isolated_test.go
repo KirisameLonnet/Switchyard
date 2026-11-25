@@ -41,7 +41,11 @@ func routedWriterServeMode(mode string) bool {
 }
 
 func routedClassServeMode(mode string) bool {
-	return mode == "serve-routed-transport" || mode == "serve-routed-range"
+	return mode == "serve-routed-transport" || routedAddressRangeServeMode(mode)
+}
+
+func routedAddressRangeServeMode(mode string) bool {
+	return mode == "serve-routed-range" || mode == "serve-routed-source"
 }
 
 func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
@@ -82,6 +86,21 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	if err := exec.CommandContext(ctx, "/tmp/switchyard", "register-compilation-inputs", "--config", operator, "--inputs", sourceFile).Run(); err == nil {
 		t.Fatal("official registration accepted an IPv6 path lacking its return observation")
 	}
+	if mode == "serve-routed-source" {
+		var overlaps map[string]any
+		if json.Unmarshal(inputs.Inventory.Content, &overlaps) != nil {
+			t.Fatal("could not read the source prefix fixtures")
+		}
+		overlaps["ingress"].([]any)[1].(map[string]any)["sources"] = []string{"192.0.2.43/32"}
+		invalid.Inventory.Content = []byte(testJSON(t, overlaps))
+		invalid.Inventory.Digest = serveTestDigest(invalid.Inventory.Content)
+		writeServeTestJSON(t, sourceFile, invalid)
+		out, err := exec.CommandContext(ctx, "/tmp/switchyard", "register-compilation-inputs", "--config", operator, "--inputs", sourceFile).CombinedOutput()
+		if err == nil || !bytes.Contains(out, []byte("ambiguous-identity")) {
+			t.Fatalf("official registration did not reject overlapping source ownership: %v %s", err, out)
+		}
+		t.Log("official registration refused the other tenant's nested source on the same physical ingress")
+	}
 	registerServeCompilationInputs(t, ctx, dir, config, inputs)
 
 	policy := load("intent")
@@ -101,21 +120,31 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	preview(first, "tenant-b", bytes.ReplaceAll(policy, []byte("tenant-a"), []byte("tenant-b")), http.StatusForbidden)
 	unknownDestination := bytes.ReplaceAll(policy, []byte("203.0.113.80"), []byte("203.0.113.81"))
-	if mode == "serve-routed-range" {
+	if routedAddressRangeServeMode(mode) {
 		unknownDestination = bytes.Replace(policy, []byte(`"203.0.113.80/29"`), []byte(`"203.0.113.80/28"`), 1)
 	}
 	if bytes.Equal(unknownDestination, policy) {
 		t.Fatal("failed to construct a destination outside the frozen observations")
 	}
 	preview(first, tenant, unknownDestination, http.StatusPreconditionFailed)
-	if mode == "serve-routed-range" {
+	if routedAddressRangeServeMode(mode) {
 		var short map[string]any
 		if json.Unmarshal(inputs.Inventory.Content, &short) != nil {
 			t.Fatal("cannot read destination interval fixture")
 		}
 		path := short["witnesses"].([]any)[0].(map[string]any)
 		row := path["regions"].(map[string]any)["return"].([]any)[0].(map[string]any)
-		row["packets"].(map[string]any)["source"].(map[string]any)["last"] = "203.0.113.86"
+		packets := row["packets"].(map[string]any)
+		if mode == "serve-routed-source" {
+			packets["destination"].(map[string]any)["last"] = "192.0.2.46"
+			wider := bytes.Replace(policy, []byte(`"192.0.2.40/29"`), []byte(`"192.0.2.32/27"`), 1)
+			if bytes.Equal(wider, policy) {
+				t.Fatal("failed to construct a source prefix outside the frozen route coverage")
+			}
+			preview(first, tenant, wider, http.StatusPreconditionFailed)
+		} else {
+			packets["source"].(map[string]any)["last"] = "203.0.113.86"
+		}
 		fixture := t.TempDir()
 		shortFile := filepath.Join(fixture, "ranged-return-hole.json")
 		writeServeTestJSON(t, shortFile, short)
@@ -125,7 +154,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		if output, err := offline.CombinedOutput(); err == nil || !bytes.Contains(output, []byte("unreachable-path")) {
 			t.Fatalf("offline compile failed to reject uncovered remote sources in the return class: %v %s", err, output)
 		}
-		t.Log("the official compiler rejected a widened prefix and an unobserved return source inside a declared interval")
+		t.Log("the official compiler rejected widened prefixes and a missing address in the declared return coverage")
 	}
 	if mode == "serve-routed-transport" {
 		hole := bytes.Replace(policy, []byte(`"last": 446`), []byte(`"last": 447`), 1)
@@ -233,6 +262,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantSchema = compiler.LinuxDestinationRangePlanSchema
 		wantCompiler = "switchyard.linux-host.release.v3"
 	}
+	if mode == "serve-routed-source" {
+		wantSchema = compiler.LinuxSourceRangePlanSchema
+		wantCompiler = "switchyard.linux-host.release.v4"
+	}
 	if err := json.Unmarshal(result.Responses[2].GetResponseRange().Kvs[0].Value, &record); err != nil ||
 		record.PlanHash != authorizedHash || serveTestDigest(record.Artifact) != work.ArtifactDigest ||
 		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != wantSchema ||
@@ -244,8 +277,11 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	if !routes[0].Source.Is4() || !routes[0].Destination.Is4() || !routes[len(routes)-1].Source.Is6() || !routes[len(routes)-1].Destination.Is6() {
 		t.Fatal("durable routed output did not contain both address families")
 	}
-	if mode == "serve-routed-range" && (routes[0].DestinationLast.String() != "203.0.113.87" || routes[1].DestinationLast.String() != "2001:db8:80::f") {
+	if routedAddressRangeServeMode(mode) && (routes[0].DestinationLast.String() != "203.0.113.87" || routes[1].DestinationLast.String() != "2001:db8:80::f") {
 		t.Fatal("durable routed output did not contain both inclusive destination intervals")
+	}
+	if mode == "serve-routed-source" && (routes[0].SourceLast.String() != "192.0.2.47" || routes[1].SourceLast.String() != "2001:db8:1::2f") {
+		t.Fatal("durable routed output did not contain both inclusive source intervals")
 	}
 	intentVersion := "resource-" + serveTestDigest([]byte(resource)) + ".1.2"
 	offline := exec.CommandContext(ctx, "/tmp/switchyard", "compile", "--tenant", tenant, "--compiler-version", wantCompiler,

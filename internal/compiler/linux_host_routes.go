@@ -20,13 +20,17 @@ const LinuxTransportPlanSchema = "switchyard.linux-host-plan.v2"
 const LinuxDestinationRangeInventorySchema = "switchyard.compile-host-inventory.v3"
 const LinuxDestinationRangeCapabilitiesSchema = "switchyard.compile-host-capabilities.v3"
 const LinuxDestinationRangePlanSchema = "switchyard.linux-host-plan.v3"
+const LinuxSourceRangeInventorySchema = "switchyard.compile-host-inventory.v4"
+const LinuxSourceRangeCapabilitiesSchema = "switchyard.compile-host-capabilities.v4"
+const LinuxSourceRangePlanSchema = "switchyard.linux-host-plan.v4"
 
 func IsLinuxHostCapabilities(schema string) bool {
-	return schema == LinuxHostCapabilitiesSchema || schema == LinuxTransportCapabilitiesSchema || schema == LinuxDestinationRangeCapabilitiesSchema
+	return schema == LinuxHostCapabilitiesSchema || schema == LinuxTransportCapabilitiesSchema ||
+		schema == LinuxDestinationRangeCapabilitiesSchema || schema == LinuxSourceRangeCapabilitiesSchema
 }
 
 func IsLinuxHostPlan(schema string) bool {
-	return schema == LinuxHostPlanSchema || schema == LinuxTransportPlanSchema || schema == LinuxDestinationRangePlanSchema
+	return schema == LinuxHostPlanSchema || schema == LinuxTransportPlanSchema || schema == LinuxDestinationRangePlanSchema || schema == LinuxSourceRangePlanSchema
 }
 
 type LinuxHostCompilation struct {
@@ -59,6 +63,7 @@ type hostPathWitness struct {
 	NamespaceID  string                  `json:"namespaceId"`
 	Path         domain.PathWitnessInput `json:"path"`
 	Regions      *PathClassObservations  `json:"regions,omitempty"`
+	Sources      *AddressClass           `json:"sources,omitempty"`
 	Destinations *AddressClass           `json:"destinations,omitempty"`
 }
 
@@ -91,10 +96,9 @@ type hostEgressCapability struct {
 }
 
 type hostPathKey struct {
-	scope                compileNodeScope
-	subject, egress, iif string
-	source, destination  netip.Addr
-	destinationLast      netip.Addr
+	scope                                            compileNodeScope
+	subject, egress, iif                             string
+	source, sourceLast, destination, destinationLast netip.Addr
 }
 
 type indexedHostPath struct {
@@ -110,7 +114,7 @@ type hostObservations struct {
 	planSchema string
 }
 
-// CompileLinuxHostRoutes requires exact managed sources and a blocked default.
+// CompileLinuxHostRoutes requires scoped managed sources and a blocked default.
 // Transport-aware inventory supplies regional observations for each class.
 func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot) (LinuxHostCompilation, error) {
 	var empty LinuxHostCompilation
@@ -132,7 +136,7 @@ func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot)
 		scopes = append(scopes, scope)
 		sourceCount += len(entries)
 	}
-	policy, err := loadHostRoutePolicy(analysis.Resolved.Policy, sourceCount, observed.planSchema != LinuxHostPlanSchema, observed.planSchema == LinuxDestinationRangePlanSchema)
+	policy, err := loadHostRoutePolicy(analysis.Resolved.Policy, sourceCount, observed.planSchema)
 	if err != nil {
 		return empty, err
 	}
@@ -205,6 +209,8 @@ func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.S
 		planSchema, capabilitySchema = LinuxTransportPlanSchema, LinuxTransportCapabilitiesSchema
 	case LinuxDestinationRangeInventorySchema:
 		planSchema, capabilitySchema = LinuxDestinationRangePlanSchema, LinuxDestinationRangeCapabilitiesSchema
+	case LinuxSourceRangeInventorySchema:
+		planSchema, capabilitySchema = LinuxSourceRangePlanSchema, LinuxSourceRangeCapabilitiesSchema
 	}
 	if planSchema == "" || !inventory.Complete || len(inventory.Witnesses) > maxHostRoutePairs {
 		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory and scoped path witnesses are required"}
@@ -237,8 +243,8 @@ func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.S
 			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: ingress.NodeID, Field: "capabilities.nodes", Details: "no scoped routing lease"}
 		}
 		for _, prefix := range ingress.Sources {
-			if !routeHost(prefix) {
-				return empty, hostRouteUnsupported("inventory.ingress.sources", "this routed backend needs exact ingress host addresses")
+			if !supportedRoutedSource(prefix, planSchema) {
+				return empty, hostRouteUnsupported("inventory.ingress.sources", "managed ingress addresses are outside the selected Linux capabilities")
 			}
 		}
 	}
@@ -270,7 +276,8 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 	used := make(map[hostPathKey]bool)
 	remote := make(map[LinuxHostScope]bool)
 	for _, flow := range flows {
-		key := hostPathKey{scope, flow.subject, flow.egress, flow.ingress, flow.source, flow.destination, flow.destinationLast}
+		key := hostPathKey{scope: scope, subject: flow.subject, egress: flow.egress, iif: flow.ingress,
+			source: flow.source, sourceLast: flow.sourceLast, destination: flow.destination, destinationLast: flow.destinationLast}
 		witness, exists := witnesses[key]
 		egress, ok := scopedHostEgress(lease.Egresses, flow.egress, flow.source.BitLen())
 		if !ok {
@@ -292,7 +299,7 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 		}
 		program.Routes = append(program.Routes, domain.LinuxRouteSelection{
 			SubjectID: flow.subject, RuleID: flow.rule, EgressID: flow.egress, EgressLeaseID: egress.LeaseID,
-			Source: flow.source, Destination: flow.destination, DestinationLast: flow.destinationLast,
+			Source: flow.source, SourceLast: flow.sourceLast, Destination: flow.destination, DestinationLast: flow.destinationLast,
 			Ingress: flow.ingress, Egress: egress.Interface, Gateway: egress.Gateway,
 			Mark: egress.Mark, Mask: egress.Mask, Table: egress.Table, LookupPriority: egress.LookupPriority, TerminalPriority: egress.TerminalPriority,
 			MaxPacketBytes: witness.length, Transport: flow.transport,
@@ -329,7 +336,7 @@ func indexHostPaths(tenant string, input []hostPathWitness, ingresses map[compil
 		start, found := startPathState(path.Trace.Forward)
 		if !found || path.Trace.TenantID != tenant || !path.Trace.Forward.Complete || !path.Trace.Return.Complete ||
 			!validPlanID(witness.SubjectID) || !validPlanID(witness.EgressID) || !validPlanID(witness.NamespaceID) ||
-			!routeHost(path.IngressSourceRange) || len(path.NATLeases) != 0 || len(path.ForwardHops) == 0 ||
+			!supportedRoutedSource(path.IngressSourceRange, planSchema) || len(path.NATLeases) != 0 || len(path.ForwardHops) == 0 ||
 			len(path.ReturnHops) == 0 || (planSchema != LinuxHostPlanSchema) != (witness.Regions != nil) {
 			return nil, diagnostic
 		}
@@ -340,15 +347,22 @@ func indexHostPaths(tenant string, input []hostPathWitness, ingresses map[compil
 			return nil, diagnostic
 		}
 		packet := path.PacketContexts[packetIndex]
-		if packet.Source != path.IngressSourceRange.Addr() || !packet.Destination.IsGlobalUnicast() {
+		if !path.IngressSourceRange.Contains(packet.Source) || !packet.Destination.IsGlobalUnicast() {
 			return nil, diagnostic
 		}
 		scope := compileNodeScope{start.NodeID, witness.NamespaceID}
 		key := hostPathKey{scope: scope, subject: witness.SubjectID, egress: witness.EgressID, iif: start.IngressInterfaceID,
 			source: packet.Source, destination: packet.Destination}
+		if bounds := witness.Sources; bounds != nil {
+			if planSchema != LinuxSourceRangePlanSchema || bounds.First != packet.Source || bounds.First == bounds.Last ||
+				!domain.ValidLinuxUnicastRange(bounds.First, bounds.Last) || !path.IngressSourceRange.Contains(bounds.Last) {
+				return nil, diagnostic
+			}
+			key.sourceLast = bounds.Last
+		}
 		if bounds := witness.Destinations; bounds != nil {
-			if planSchema != LinuxDestinationRangePlanSchema || bounds.First != packet.Destination || bounds.First == bounds.Last ||
-				!domain.ValidLinuxDestinationRange(bounds.First, bounds.Last) {
+			if (planSchema != LinuxDestinationRangePlanSchema && planSchema != LinuxSourceRangePlanSchema) ||
+				bounds.First != packet.Destination || bounds.First == bounds.Last || !domain.ValidLinuxUnicastRange(bounds.First, bounds.Last) {
 				return nil, diagnostic
 			}
 			key.destinationLast = bounds.Last
@@ -356,7 +370,7 @@ func indexHostPaths(tenant string, input []hostPathWitness, ingresses map[compil
 		_, duplicate := result[key]
 		egress, leased := scopedHostEgress(leases[scope].Egresses, witness.EgressID, packet.Source.BitLen())
 		observed := slices.ContainsFunc(ingresses[scope], func(source domain.LinuxForwardBlock) bool {
-			return source.Interface == key.iif && source.SubjectID == key.subject && source.Source.Addr() == key.source
+			return source.Interface == key.iif && source.SubjectID == key.subject && source.Source == path.IngressSourceRange
 		})
 		if duplicate || !observed || !leased || !hostPathMatchesEgress(path, egress) {
 			return nil, diagnostic
@@ -368,6 +382,10 @@ func indexHostPaths(tenant string, input []hostPathWitness, ingresses map[compil
 		result[key] = indexedHostPath{trace: trace, length: packet.Length, witness: witness}
 	}
 	return result, nil
+}
+
+func supportedRoutedSource(prefix netip.Prefix, planSchema string) bool {
+	return routeHost(prefix) || planSchema == LinuxSourceRangePlanSchema && routedUnicastPrefix(prefix)
 }
 
 func startPathState(path domain.DirectionalPathInput) (domain.ForwardingState, bool) {

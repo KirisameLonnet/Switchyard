@@ -3,6 +3,7 @@ package compiler
 import (
 	"encoding/json"
 	"net/netip"
+	"slices"
 
 	"switchyard/internal/domain"
 )
@@ -19,26 +20,21 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 	}
 	pre := []any{flushRouteChain(program.Prerouting)}
 	forward := []any{flushRouteChain(program.Forwarding)}
-	type sourceKey struct {
-		iif     string
-		address netip.Addr
-	}
-	managed := make(map[sourceKey]string, len(program.ManagedSources))
+	managed := make(map[string][]domain.LinuxForwardBlock)
 	for _, source := range program.ManagedSources {
-		key := sourceKey{source.Interface, source.Source.Addr()}
-		if !validPlanID(source.SubjectID) || !routeHost(source.Source) || !validLinuxInterface(source.Interface) || managed[key] != "" {
-			return nil, nil, CompileDiagnostic{Code: "ambiguous-identity", Field: "inventory.ingress.sources", Details: "invalid or repeated managed host in forward protection"}
+		if !validPlanID(source.SubjectID) || !supportedRoutedSource(source.Source, LinuxSourceRangePlanSchema) || !validLinuxInterface(source.Interface) ||
+			slices.ContainsFunc(managed[source.Interface], func(other domain.LinuxForwardBlock) bool { return other.Source == source.Source }) {
+			return nil, nil, CompileDiagnostic{Code: "ambiguous-identity", Field: "inventory.ingress.sources", Details: "invalid or repeated managed source in forward protection"}
 		}
-		managed[key] = source.SubjectID
+		managed[source.Interface] = append(managed[source.Interface], source)
 	}
-	seen := make(map[sourceKey][]domain.LinuxRouteSelection)
+	seen := make(map[string][]domain.LinuxRouteSelection)
 	for _, route := range program.Routes {
-		key := sourceKey{route.Ingress, route.Source}
-		if !validRouteSelection(route) || managed[key] != route.SubjectID || routeOverlaps(seen[key], route) ||
-			route.DestinationLast.IsValid() && !program.GuardNextHop {
+		if !validRouteSelection(route) || !managedRouteSource(managed[route.Ingress], route) || routeOverlaps(seen[route.Ingress], route) ||
+			(route.SourceLast.IsValid() || route.DestinationLast.IsValid()) && !program.GuardNextHop {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
-		seen[key] = append(seen[key], route)
+		seen[route.Ingress] = append(seen[route.Ingress], route)
 		payload := routePacketMatches(route)
 		mark := routeMeta("mark")
 		masked := routeBinary("&", mark, route.Mask)
@@ -61,9 +57,14 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 		forward = append(forward, addRouteRule(program.Forwarding, append(guard, map[string]any{"return": nil})))
 	}
 	for _, source := range program.ManagedSources {
+		address := source.Source.Addr()
+		var match any = address.String()
+		if source.Source.Bits() != address.BitLen() {
+			match = map[string]any{"prefix": map[string]any{"addr": address.String(), "len": source.Source.Bits()}}
+		}
 		forward = append(forward, addRouteRule(program.Forwarding, []any{
 			routeMatch("==", routeMeta("iifname"), source.Interface),
-			routeMatch("==", routePayload(source.Source.Addr(), "saddr"), source.Source.Addr().String()),
+			routeMatch("==", routePayload(address, "saddr"), match),
 			map[string]any{"drop": nil},
 		}))
 	}
@@ -83,8 +84,12 @@ func validRouteChain(chain domain.LinuxRouteChain) bool {
 }
 
 func validRouteSelection(route domain.LinuxRouteSelection) bool {
+	if last := route.SourceLast; last.IsValid() && (route.Transport == nil || last == route.Source ||
+		!domain.ValidLinuxUnicastRange(route.Source, last)) {
+		return false
+	}
 	if last := route.DestinationLast; last.IsValid() && (route.Transport == nil || last == route.Destination ||
-		!domain.ValidLinuxDestinationRange(route.Destination, last)) {
+		!domain.ValidLinuxUnicastRange(route.Destination, last)) {
 		return false
 	}
 	minimum := uint32(20)
@@ -101,15 +106,25 @@ func validRouteSelection(route domain.LinuxRouteSelection) bool {
 		(route.Transport == nil || linuxTransportProtocolName(route.Transport.Protocol) != "" && route.Transport.First <= route.Transport.Last)
 }
 
-func routePacketMatches(route domain.LinuxRouteSelection) []any {
-	var destinations any = route.Destination.String()
-	if route.DestinationLast.IsValid() {
-		destinations = map[string]any{"range": []string{route.Destination.String(), route.DestinationLast.String()}}
+func managedRouteSource(sources []domain.LinuxForwardBlock, route domain.LinuxRouteSelection) bool {
+	return slices.ContainsFunc(sources, func(source domain.LinuxForwardBlock) bool {
+		return source.SubjectID == route.SubjectID && source.Source.Contains(route.Source) && source.Source.Contains(route.LastSource())
+	})
+}
+
+func routeAddressMatch(first, last netip.Addr, field string) map[string]any {
+	var address any = first.String()
+	if last.IsValid() {
+		address = map[string]any{"range": []string{first.String(), last.String()}}
 	}
+	return routeMatch("==", routePayload(first, field), address)
+}
+
+func routePacketMatches(route domain.LinuxRouteSelection) []any {
 	expressions := []any{
 		routeMatch("==", routeMeta("iifname"), route.Ingress),
-		routeMatch("==", routePayload(route.Source, "saddr"), route.Source.String()),
-		routeMatch("==", routePayload(route.Destination, "daddr"), destinations),
+		routeAddressMatch(route.Source, route.SourceLast, "saddr"),
+		routeAddressMatch(route.Destination, route.DestinationLast, "daddr"),
 		routeMatch("<=", routeMeta("length"), route.MaxPacketBytes),
 	}
 	if route.Transport != nil {
@@ -141,7 +156,9 @@ func linuxTransportProtocolName(protocol uint8) string {
 func routeOverlaps(previous []domain.LinuxRouteSelection, route domain.LinuxRouteSelection) bool {
 	selection := route.Transport
 	for _, other := range previous {
-		if other.Destination.Compare(route.LastDestination()) > 0 || route.Destination.Compare(other.LastDestination()) > 0 {
+		if other.Source.BitLen() != route.Source.BitLen() || other.Source.Compare(route.LastSource()) > 0 ||
+			route.Source.Compare(other.LastSource()) > 0 || other.Destination.Compare(route.LastDestination()) > 0 ||
+			route.Destination.Compare(other.LastDestination()) > 0 {
 			continue
 		}
 		transport := other.Transport

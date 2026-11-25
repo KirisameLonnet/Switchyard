@@ -11408,3 +11408,26 @@ tasks:
       since: 2026-11-25T03:51:44.443Z
       until: 2026-11-25T15:54:02.220Z
       epoch: 2
+  - id: icsm-854
+    title: 验证和安装覆盖完整规则源前缀的 Linux 双栈路由
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 按真实入口、租户和角色划分源前缀。冻结完整双向报文区域，绑定源和目的闭区间、路径、计划哈希和原生筛选。使用真实 Linux 全区间回程证明，验收区间两端、中部、真实越界流量及只影响中部的本机黑洞。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    dependsOn:
+      - icsm-846
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T04:02:19.661Z
+      until: 2026-11-25T16:07:37.678Z
+      epoch: 2

@@ -114,7 +114,7 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 编译只读取指定快照。隔离测试通过 Linux 内核验证了生成事务对 IPv4/IPv6 入口的作用范围。[隔离验证记录](verification/linux-block-compile-2026-11-25.json)
 
-同一命令还接受 Linux 路由的 capabilities 和 inventory 编码。v1 支持精确主机的地址谓词，v2 增加 TCP、UDP 和目的端口闭区间。v3 支持从精确源路由至目的网段，节点核对整个目的闭区间的前向与回程。各版本均要求明确的双向路径和默认阻断，输出防护与入口分类制品及 PlanHash。[固定主机路由编译验收](verification/linux-host-route-compile-2026-11-25.json) · [传输层路由隔离验收](verification/linux-routed-transport-2026-11-25.json) · [目的网段安装验收](verification/linux-routed-destination-range-2026-11-25.json)
+同一命令还接受 Linux 路由的 capabilities 和 inventory 编码。v1 支持精确主机的地址谓词，v2 增加 TCP、UDP 和目的端口闭区间，v3 支持目的网段，v4 支持已归属的源前缀。节点核对完整地址区间的前向与回程。各版本均要求明确的双向路径和默认阻断，输出防护与入口分类制品及 PlanHash。[固定主机路由编译验收](verification/linux-host-route-compile-2026-11-25.json) · [传输层路由隔离验收](verification/linux-routed-transport-2026-11-25.json) · [目的网段安装验收](verification/linux-routed-destination-range-2026-11-25.json) · [源前缀安装验收](verification/linux-routed-source-range-2026-11-25.json)
 
 Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_JSON` 验证编译器的原始输出以及实际 nftables 挂接。私有配置包含 `nftPath`、预期 `planHash` 和 `lease`，租约字段与[本地隔离示例](internal/integration/linux/test_block_isolated.sh)一致。准备操作只检查计划、基础规则集及内核 generation。[节点准备隔离验证](verification/linux-node-preparation-2026-11-25.json)
 

@@ -46,7 +46,7 @@ func InspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, devi
 	if !routeNamespaceMatches(device, inode) {
 		return empty, ErrScope
 	}
-	ranged := slices.ContainsFunc(program.Routes, func(route domain.LinuxRouteSelection) bool { return route.DestinationLast.IsValid() })
+	ranged := slices.ContainsFunc(program.Routes, routeHasBounds)
 	var result RoutedObservation
 	read := func() error {
 		var err error
@@ -138,20 +138,20 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		if !ok {
 			return nil, nil, ErrPath
 		}
-		back, ok := queryDirectReturn(ctx, selection, selection.Destination, ingress, egress, returnTable)
+		back, ok := queryDirectReturn(ctx, selection.Destination, selection.Source, ingress, egress, returnTable)
 		if !ok {
 			return nil, nil, ErrReturnPath
 		}
-		if last := selection.DestinationLast; last.IsValid() {
-			packet.Destination = last
+		if routeHasBounds(selection) {
+			packet.Source, packet.Destination = selection.LastSource(), selection.LastDestination()
 			if end, ok := queryBIRDDefault(ctx, lease, packet, uint32(ingress.IfIndex), uint32(egress.IfIndex)); !ok || !reflect.DeepEqual(end, forward) {
 				return nil, nil, fmt.Errorf("%w: ending %s FIB differs", ErrPathRange, family)
 			}
-			if !stableBIRDRange(tables, selection.Destination, last, forward) {
+			if !stableBIRDRange(tables, selection.Destination, packet.Destination, forward) {
 				return nil, nil, fmt.Errorf("%w: %s table contains an incompatible route", ErrPathRange, family)
 			}
-			if end, ok := queryDirectReturn(ctx, selection, last, ingress, egress, returnTable); !ok ||
-				!reflect.DeepEqual(end, back) || !stableReturnRoute(tables, rules.Rules, selection.Source, back) {
+			if end, ok := queryDirectReturn(ctx, packet.Destination, packet.Source, ingress, egress, returnTable); !ok ||
+				!reflect.DeepEqual(end, back) || !stableReturnRoute(tables, rules.Rules, selection.Source, packet.Source, back) {
 				return nil, nil, ErrReturnPath
 			}
 		}
@@ -160,15 +160,19 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 	return results, rules.Rules, nil
 }
 
-func queryDirectReturn(ctx context.Context, selection domain.LinuxRouteSelection, remote netip.Addr,
+func routeHasBounds(route domain.LinuxRouteSelection) bool {
+	return route.SourceLast.IsValid() || route.DestinationLast.IsValid()
+}
+
+func queryDirectReturn(ctx context.Context, remote, origin netip.Addr,
 	ingress, egress inventory.LocalInterfaceObservation, returnTable uint32,
 ) (inventory.LocalRoute, bool) {
 	back, err := inventory.QueryLocalFIB(ctx, inventory.LocalFIBQuery{
-		Source: remote, Destination: selection.Source, IngressIfIndex: uint32(egress.IfIndex),
+		Source: remote, Destination: origin, IngressIfIndex: uint32(egress.IfIndex),
 		ExpectedIfIndex: uint32(ingress.IfIndex), ExpectedTable: returnTable,
 	})
 	return back.Route, err == nil && back.Status == inventory.LocalFIBMatch && !back.Route.Gateway.IsValid() &&
-		back.Route.Destination.Bits() > 0 && back.Route.Destination.Contains(selection.Source)
+		back.Route.Destination.Bits() > 0 && back.Route.Destination.Contains(origin)
 }
 
 func returnRulesIndependentOfTransport(rules []inventory.LinuxRuleObservation, family string) bool {

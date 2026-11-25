@@ -1,0 +1,69 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-854"],
+  "requirements": ["icsm-76", "icsm-77", "icsm-78"],
+  "workspace": "finicky-vampirebat，基线 48af0e6 加本提交的 Linux v4 编译、预检、原生源范围筛选及配置诊断。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "可丢弃的正式控制面、独立 Linux 发送端、选定出口和备用出口。接口、RPDB、FIB 与 nft 可变更范围限于实验网络命名空间。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-source",
+      "exit": 0,
+      "transcriptSha256": "fb347dffa6951cd408b8726f064b0f4ad6a972001609a5adda2c5e87abb48dea",
+      "outputExcerpt": [
+        "official registration refused the other tenant's nested source on the same physical ingress",
+        "the official compiler rejected widened prefixes and a missing address in the declared return coverage",
+        "both native return tables rejected interior source exceptions while the interval endpoints retained direct return",
+        "native dual-stack classification admitted both source bounds and interior to the chosen destination ranges, blocked the remainder of each managed prefix, and preserved other sources",
+        "--- PASS: TestIsolatedServeBrowser (11.50s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-range",
+      "exit": 0,
+      "transcriptSha256": "c9e204e95eb3f5d8d033857152b0893e06d5fa5dcc20a3a31717556ca18e18ca",
+      "outputExcerpt": [
+        "native installed IPv4 and IPv6 destination intervals admitted both bounds and interior, rejected live outside targets and wrong transport, and left other sources active",
+        "--- PASS: TestIsolatedServeBrowser (19.81s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-upgrade",
+      "exit": 0,
+      "transcriptSha256": "e005e5f741dac21e146d8f1940bb2162a86a96e35ce62fb5f8dfc8fc9c502bcc",
+      "outputExcerpt": [
+        "the real second route revision preserved common traffic, blocked newly added and retiring sources through the transition, and recovered three native writes after SIGKILL",
+        "rollback restored the prior authorized routes as revision three and rejected the old revision-two writer",
+        "--- PASS: TestIsolatedServeBrowser (27.28s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "361577ba2dbd7b1cb957c3717994e35cffcb0f9c17bb17713242a3d4e234445a",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "diagnosticFailure": {
+    "run": "serve-routed-source，在登记命令仍丢弃明确诊断时",
+    "exit": 1,
+    "transcriptSha256": "a0264e2c02e54ba2f777e4953c843583245f9fb7f98ccfa6d7015a59d23a35da",
+    "outputExcerpt": "official registration did not reject overlapping source ownership: exit status 1 invalid commit request"
+  },
+  "scope": [
+    "正式登记拒绝同物理入口的跨租户嵌套源且保留稳定诊断。正式预览拒绝扩大源或目的范围，实际离线编译拒绝缺一个源地址的回程覆盖。同一冻结输入在另一进程生成字节相同的制品。",
+    "真实 IPv4/IPv6 地址、RPDB 及 FIB。给仅影响中部源回程的两族分别加 blackhole/prohibit，实测端点仍直接回程且正式预检拒绝。去除例外后实际内核安装成功。",
+    "真实 UDP 从两端和中部源到允许的目的闭区间往返。受管范围内未获准源或区间外目的保持阻断，其他源继续访问。原生计数器证明受管流量没有转向备用出口。"
+  ],
+  "limitations": [
+    "Linux v4 首装验证为无 NAT、单出口及未标记直连回程。区间变化中的精确共同流量、区域 NAT 和多平台降低继续分别验收。"
+  ]
+}

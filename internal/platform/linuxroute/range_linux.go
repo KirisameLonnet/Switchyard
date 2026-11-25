@@ -59,9 +59,12 @@ func prefixIntersectsRange(prefix netip.Prefix, first, last netip.Addr) bool {
 }
 
 // stableReturnRoute proves that changing the remote source cannot change the
-// return route to the fixed managed address. The caller already established
+// return route across the managed address bounds. The caller already established
 // that this family's RPDB has only unconditional and mark predicates.
-func stableReturnRoute(routes []inventory.LocalRoute, rules []inventory.LinuxRuleObservation, destination netip.Addr, selected inventory.LocalRoute) bool {
+func stableReturnRoute(routes []inventory.LocalRoute, rules []inventory.LinuxRuleObservation, first, last netip.Addr, selected inventory.LocalRoute) bool {
+	if !selected.Destination.Contains(first) || !selected.Destination.Contains(last) {
+		return false
+	}
 	tables := make(map[uint32]bool)
 	for _, rule := range rules {
 		if rule.Family == selected.Family && rule.Action == "lookup" && rule.Table != nil &&
@@ -71,7 +74,7 @@ func stableReturnRoute(routes []inventory.LocalRoute, rules []inventory.LinuxRul
 	}
 	matches := 0
 	for _, route := range routes {
-		if selected.Family != route.Family || !tables[route.Table] || !route.Destination.Contains(destination) {
+		if selected.Family != route.Family || !tables[route.Table] || !prefixIntersectsRange(route.Destination, first, last) {
 			continue
 		}
 		if route.Unsupported || route.Table != selected.Table {

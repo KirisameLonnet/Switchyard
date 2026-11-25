@@ -189,7 +189,7 @@ func validLease(lease Lease) bool {
 				return false
 			}
 		}
-		if packet.DestinationLast.IsValid() && !domain.ValidLinuxDestinationRange(packet.Destination, packet.DestinationLast.Addr) {
+		if packet.DestinationLast.IsValid() && !domain.ValidLinuxUnicastRange(packet.Destination, packet.DestinationLast.Addr) {
 			return false
 		}
 	}

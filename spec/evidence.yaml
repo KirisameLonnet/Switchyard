@@ -1006,3 +1006,18 @@ evidence:
       - icsm-109
     limitations:
       - 正式双副本与实际串行双节点首装。后续自动版本、续期、持续漂移和跨权威接管另行验收。
+  - id: icsm-855
+    title: 正式编译和真实 Linux 安装带完整双栈源前缀
+    kind: test
+    result: supports
+    context: verification/linux-routed-source-range-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 正式登记及发布、真实双栈往返和回程中部故障
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 覆盖正式 v4 源和目的闭区间、跨租户控制、FIB 中部例外及原生首装。NAT、多平台和区间变更时的策略交集分别验收。

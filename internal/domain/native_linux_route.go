@@ -26,6 +26,7 @@ type LinuxRouteSelection struct {
 	EgressID         string                `json:"egressId"`
 	EgressLeaseID    string                `json:"egressLeaseId"`
 	Source           netip.Addr            `json:"source"`
+	SourceLast       netip.Addr            `json:"sourceLast,omitzero"`
 	Destination      netip.Addr            `json:"destination"`
 	DestinationLast  netip.Addr            `json:"destinationLast,omitzero"`
 	Ingress          string                `json:"ingress"`
@@ -38,6 +39,13 @@ type LinuxRouteSelection struct {
 	TerminalPriority uint32                `json:"terminalPriority"`
 	MaxPacketBytes   uint32                `json:"maxPacketBytes"`
 	Transport        *LinuxRoutedTransport `json:"transport,omitempty"`
+}
+
+func (route LinuxRouteSelection) LastSource() netip.Addr {
+	if route.SourceLast.IsValid() {
+		return route.SourceLast
+	}
+	return route.Source
 }
 
 func (route LinuxRouteSelection) LastDestination() netip.Addr {

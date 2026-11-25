@@ -45,8 +45,8 @@ func PrepareRoutedTransition(ctx context.Context, nftPath, tenant string, lease 
 }
 
 type nativeSourceKey struct {
-	iface string
-	addr  netip.Addr
+	iface  string
+	prefix netip.Prefix
 }
 
 func intersectRoutedGuards(target domain.LinuxRoutedProgram, guard routedAttachment, raw []byte) (domain.LinuxRoutedProgram, error) {
@@ -67,7 +67,7 @@ func intersectRoutedGuards(target domain.LinuxRoutedProgram, guard routedAttachm
 	program.ManagedSources = append([]domain.LinuxForwardBlock{}, target.ManagedSources...)
 	managed := make(map[nativeSourceKey]bool, len(program.ManagedSources))
 	for _, src := range program.ManagedSources {
-		managed[nativeSourceKey{src.Interface, src.Source.Addr()}] = true
+		managed[nativeSourceKey{src.Interface, src.Source}] = true
 	}
 	previous := make(map[string]uint32, len(old))
 	protected := 0
@@ -80,7 +80,7 @@ func intersectRoutedGuards(target domain.LinuxRoutedProgram, guard routedAttachm
 			if !managed[source] {
 				program.ManagedSources = append(program.ManagedSources, domain.LinuxForwardBlock{
 					SubjectID: fmt.Sprintf("retiring-%d", len(program.ManagedSources)),
-					Interface: source.iface, Source: netip.PrefixFrom(source.addr, source.addr.BitLen()),
+					Interface: source.iface, Source: source.prefix,
 				})
 				managed[source] = true
 			}
@@ -117,21 +117,45 @@ func managedRoutedDrop(expr []map[string]any) (nativeSourceKey, bool) {
 	interfaceMatch, _ := expr[0]["match"].(map[string]any)
 	iface, _ := interfaceMatch["right"].(string)
 	addressMatch, _ := expr[1]["match"].(map[string]any)
-	address, _ := addressMatch["right"].(string)
-	ip, err := netip.ParseAddr(address)
-	if err != nil || !validInterface(iface) || !ip.IsGlobalUnicast() || ip.Is4In6() || ip.Zone() != "" {
+	destination := addressMatch["right"]
+	prefix, match := routedDropPrefix(destination)
+	if !validInterface(iface) || !prefix.IsValid() {
 		return empty, false
 	}
 	family := "ip"
-	if ip.Is6() {
+	if prefix.Addr().Is6() {
 		family = "ip6"
 	}
 	expected := []map[string]any{
 		nftEquality(map[string]any{"meta": map[string]any{"key": "iifname"}}, iface),
-		nftEquality(map[string]any{"payload": map[string]any{"protocol": family, "field": "saddr"}}, ip.String()),
+		nftEquality(map[string]any{"payload": map[string]any{"protocol": family, "field": "saddr"}}, match),
 		{"drop": nil},
 	}
-	return nativeSourceKey{iface, ip}, reflect.DeepEqual(expr, expected)
+	return nativeSourceKey{iface, prefix}, reflect.DeepEqual(expr, expected)
+}
+
+func routedDropPrefix(value any) (netip.Prefix, any) {
+	if text, single := value.(string); single {
+		addr, err := netip.ParseAddr(text)
+		if err == nil && addr.IsGlobalUnicast() && !addr.Is4In6() && addr.Zone() == "" {
+			return netip.PrefixFrom(addr, addr.BitLen()), addr.String()
+		}
+		return netip.Prefix{}, nil
+	}
+	object, _ := value.(map[string]any)
+	mask, _ := object["prefix"].(map[string]any)
+	text, _ := mask["addr"].(string)
+	bits, _ := mask["len"].(float64)
+	addr, err := netip.ParseAddr(text)
+	if err != nil || bits <= 0 || bits >= float64(addr.BitLen()) || bits != math.Trunc(bits) ||
+		!addr.IsGlobalUnicast() || addr.Is4In6() || addr.Zone() != "" {
+		return netip.Prefix{}, nil
+	}
+	prefix := netip.PrefixFrom(addr, int(bits))
+	if prefix != prefix.Masked() {
+		return netip.Prefix{}, nil
+	}
+	return prefix, map[string]any{"prefix": map[string]any{"addr": addr.String(), "len": bits}}
 }
 
 func nftEquality(left map[string]any, right any) map[string]any {

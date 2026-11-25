@@ -60,6 +60,7 @@ start_transport_echo() {
 
 probe_transport() {
   case "$2" in *4) probe_source=192.0.2.2 ;; *6) probe_source=2001:db8:1::2 ;; esac
+  probe_source=${5:-$probe_source}
   probe_code=0
   docker exec "$sender" /tmp/routedprobe roundtrip "$2" "$3" "$4" "$probe_source" > "$work/transport-probe.log" 2>&1 || probe_code=$?
   if [ "$1" -ne "$probe_code" ]; then

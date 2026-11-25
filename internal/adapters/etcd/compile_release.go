@@ -24,6 +24,7 @@ const (
 	hostReleaseCompiler      = "switchyard.linux-host.release.v1"
 	transportReleaseCompiler = "switchyard.linux-host.release.v2"
 	rangeReleaseCompiler     = "switchyard.linux-host.release.v3"
+	sourceReleaseCompiler    = "switchyard.linux-host.release.v4"
 )
 
 var ErrCompilationInputsConflict = errors.New("compilation input generation conflict")
@@ -94,7 +95,7 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 		_, err = compiler.CompileLinuxBlocks(inputs.TenantID, version, snapshots)
 	}
 	if err != nil {
-		return controller.ErrInvalidRequest
+		return errors.Join(controller.ErrInvalidRequest, err)
 	}
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: inputs.TenantID, ResourceID: inputs.ResourceID}, 0, "")
 	key := inputsKey(keys)
@@ -208,6 +209,8 @@ func releaseSnapshots(inputs domain.CompilationInputs, nextRevision uint64, cont
 		backend = transportReleaseCompiler
 	case compiler.LinuxDestinationRangeCapabilitiesSchema:
 		backend = rangeReleaseCompiler
+	case compiler.LinuxSourceRangeCapabilitiesSchema:
+		backend = sourceReleaseCompiler
 	default:
 		return "", nil, compiler.ErrCompile
 	}

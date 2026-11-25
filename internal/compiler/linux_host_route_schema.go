@@ -45,6 +45,7 @@ func hostInventorySchema() *intentJSONSchema {
 		"natLeases": optional(arrayOf(intentObjectSchema(strings("id", "tenantId", "nodeId")))),
 	}))
 	addressClass := intentObjectSchema(strings("first", "last"))
+	witnessFields["sources"] = optional(addressClass)
 	witnessFields["destinations"] = optional(addressClass)
 	portClass := intentObjectSchema(map[string]intentJSONField{"first": required(number), "last": required(number)})
 	packetClass := intentObjectSchema(map[string]intentJSONField{
