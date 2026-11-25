@@ -2,7 +2,6 @@ package compiler
 
 import (
 	"net/netip"
-	"slices"
 
 	"switchyard/internal/domain"
 )
@@ -116,7 +115,7 @@ func verifyClassDirection(direction string, family domain.PathAddressFamily, cla
 			return empty, &PathValidationError{direction, edge.StateID, "address translation is unproven for the full class"}
 		}
 		class.Source, class.Destination = source, destination
-		if !hopCoversClass(hop, family, class) {
+		if !hopCoversClass(hop, class) {
 			return empty, &PathValidationError{direction, edge.StateID, "route prefix, adjacency or AllowedIPs do not cover the full class"}
 		}
 	}
@@ -174,36 +173,13 @@ func regionsSelectClass(regions []PathSelectionRegion, class PacketClass, select
 	return coveredByRegions(class, covering)
 }
 
-func hopCoversClass(hop domain.PathHopObservation, family domain.PathAddressFamily, class PacketClass) bool {
+func hopCoversClass(hop domain.PathHopObservation, class PacketClass) bool {
 	if !prefixCovers(hop.SelectedPrefix, class.Destination) {
 		return false
 	}
 	if hop.Link == domain.PathLinkWireGuard {
-		return allowedPrefixesCover(hop.PeerOutboundAllowed, family, class.Destination) &&
-			allowedPrefixesCover(hop.PeerInboundAllowed, family, class.Source)
+		return domain.PrefixesCoverAddressRange(hop.PeerOutboundAllowed, class.Destination.First, class.Destination.Last) &&
+			domain.PrefixesCoverAddressRange(hop.PeerInboundAllowed, class.Source.First, class.Source.Last)
 	}
 	return hop.Gateway.IsValid() || prefixCovers(hop.ConnectedPrefix, class.Destination)
-}
-
-func allowedPrefixesCover(prefixes []netip.Prefix, family domain.PathAddressFamily, bounds AddressClass) bool {
-	var ranges []AddressClass
-	for _, prefix := range prefixes {
-		if pathFamilyPrefix(prefix, family) {
-			ranges = append(ranges, AddressClass{First: prefix.Addr(), Last: finalPrefixAddress(prefix)})
-		}
-	}
-	slices.SortFunc(ranges, func(a, b AddressClass) int { return a.First.Compare(b.First) })
-	cursor := bounds.First
-	for _, interval := range ranges {
-		if interval.First.Compare(cursor) > 0 {
-			break
-		}
-		if interval.Last.Compare(bounds.Last) >= 0 {
-			return true
-		}
-		if interval.Last.Compare(cursor) >= 0 {
-			cursor = interval.Last.Next()
-		}
-	}
-	return false
 }

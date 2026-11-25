@@ -27,10 +27,15 @@ import (
 )
 
 const wireGuardLiveServeMode = "serve-wireguard-node"
+const wireGuardIntervalServeMode = "serve-wireguard-interval-node"
 const wireGuardGuestCredentials = "/tmp/wg-node-client"
 
 func wireGuardServeMode(mode string) bool {
-	return mode == "serve-wireguard-release" || mode == wireGuardLiveServeMode
+	return mode == "serve-wireguard-release" || wireGuardLiveMode(mode)
+}
+
+func wireGuardLiveMode(mode string) bool {
+	return mode == wireGuardLiveServeMode || mode == wireGuardIntervalServeMode
 }
 
 func stageWireGuardGuest(t *testing.T, ctx context.Context, dir string, seed []byte) {

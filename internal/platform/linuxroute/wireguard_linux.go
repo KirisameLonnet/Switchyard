@@ -36,7 +36,10 @@ type WireGuardProbe struct {
 	Interface    string         `json:"interface"`
 	PeerDigest   string         `json:"peerPublicKeySha256"`
 	Destinations []netip.Prefix `json:"destinations"`
+	ranges       []wireGuardAddressRange
 }
+
+type wireGuardAddressRange struct{ first, last netip.Addr }
 
 type WireGuardObservation struct {
 	Interface   string         `json:"interface"`
@@ -54,6 +57,7 @@ func observeProgramWireGuard(ctx context.Context, routes []domain.LinuxRouteSele
 	type requested struct {
 		local        domain.LinuxWireGuardPeer
 		destinations map[netip.Prefix]bool
+		ranges       map[wireGuardAddressRange]bool
 	}
 	peers := make(map[wireGuardObservationKey]requested)
 	for _, route := range routes {
@@ -62,24 +66,32 @@ func observeProgramWireGuard(ctx context.Context, routes []domain.LinuxRouteSele
 			continue
 		}
 		if !tunnel.Valid() || tunnel.Local.Interface != route.Egress || route.Gateway.IsValid() ||
-			routeHasBounds(route) || !route.Destination.IsGlobalUnicast() || route.Destination.Is4In6() || route.Destination.Zone() != "" {
+			!domain.ValidLinuxUnicastRange(route.Destination, route.LastDestination()) ||
+			routeHasBounds(route) && !route.WireGuardPrefix.IsValid() {
 			return nil, ErrWireGuardPeer
 		}
 		key := wireGuardObservationKey{route.Egress, tunnel.Local.PeerKeyDigest}
 		p, exists := peers[key]
 		if !exists {
-			p = requested{local: tunnel.Local, destinations: make(map[netip.Prefix]bool)}
+			p = requested{local: tunnel.Local, destinations: make(map[netip.Prefix]bool), ranges: make(map[wireGuardAddressRange]bool)}
 			peers[key] = p
 		} else if !reflect.DeepEqual(p.local, tunnel.Local) {
 			return nil, ErrWireGuardPeer
 		}
-		p.destinations[netip.PrefixFrom(route.Destination, route.Destination.BitLen())] = true
+		if route.UsesDynamicNextHop() {
+			p.ranges[wireGuardAddressRange{route.Destination, route.DestinationLast}] = true
+		} else {
+			p.destinations[netip.PrefixFrom(route.Destination, route.Destination.BitLen())] = true
+		}
 	}
 	observed := make(map[wireGuardObservationKey]WireGuardObservation, len(peers))
 	for key, p := range peers {
 		probe := WireGuardProbe{Interface: key.device, PeerDigest: key.peer}
 		for dst := range p.destinations {
 			probe.Destinations = append(probe.Destinations, dst)
+		}
+		for bounds := range p.ranges {
+			probe.ranges = append(probe.ranges, bounds)
 		}
 		actual, err := readWireGuard(ctx, probe)
 		if err != nil {
@@ -216,7 +228,10 @@ func selectWireGuardPeer(raw string, probe WireGuardProbe) ([]netip.Prefix, erro
 			}
 			if key == probe.PeerDigest {
 				allowed = append(allowed, prefix)
-			} else if slices.ContainsFunc(probe.Destinations, prefix.Overlaps) {
+			} else if slices.ContainsFunc(probe.Destinations, prefix.Overlaps) ||
+				slices.ContainsFunc(probe.ranges, func(bounds wireGuardAddressRange) bool {
+					return prefix.Addr().BitLen() == bounds.first.BitLen() && prefixIntersectsRange(prefix, bounds.first, bounds.last)
+				}) {
 				return nil, ErrWireGuardPeerOverlap
 			}
 		}
@@ -225,6 +240,11 @@ func selectWireGuardPeer(raw string, probe WireGuardProbe) ([]netip.Prefix, erro
 		if !slices.ContainsFunc(allowed, func(prefix netip.Prefix) bool {
 			return prefix.Bits() <= selected.Bits() && prefix.Contains(selected.Addr())
 		}) {
+			return nil, ErrWireGuardPeer
+		}
+	}
+	for _, bounds := range probe.ranges {
+		if !domain.PrefixesCoverAddressRange(allowed, bounds.first, bounds.last) {
 			return nil, ErrWireGuardPeer
 		}
 	}

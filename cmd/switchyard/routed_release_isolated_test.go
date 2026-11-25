@@ -149,6 +149,9 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	preview(first, "tenant-b", bytes.ReplaceAll(policy, []byte("tenant-a"), []byte("tenant-b")), http.StatusForbidden)
 	unknownDestination := bytes.ReplaceAll(policy, []byte("203.0.113.80"), []byte("203.0.113.81"))
+	if mode == wireGuardIntervalServeMode {
+		unknownDestination = bytes.Replace(policy, []byte(`"203.0.113.80/30"`), []byte(`"203.0.113.80/29"`), 1)
+	}
 	if routedAddressRangeServeMode(mode) {
 		unknownDestination = bytes.Replace(policy, []byte(`"203.0.113.80/29"`), []byte(`"203.0.113.80/28"`), 1)
 	}
@@ -327,6 +330,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantSchema = compiler.LinuxWireGuardPlanSchema
 		wantCompiler = compiler.LinuxWireGuardReleaseCompiler
 	}
+	if mode == wireGuardIntervalServeMode {
+		wantSchema = compiler.LinuxWireGuardRangePlanSchema
+		wantCompiler = compiler.LinuxWireGuardRangeReleaseCompiler
+	}
 	if err := json.Unmarshal(result.Responses[2].GetResponseRange().Kvs[0].Value, &record); err != nil ||
 		record.PlanHash != authorizedHash || serveTestDigest(record.Artifact) != work.ArtifactDigest ||
 		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != wantSchema ||
@@ -339,6 +346,9 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		for _, route := range routes {
 			if route.Gateway.IsValid() || route.WireGuard == nil || route.NativeNextHop() != route.Destination || !route.WireGuard.Valid() {
 				t.Fatal("the official release did not preserve the reciprocal native WireGuard binding")
+			}
+			if mode == wireGuardIntervalServeMode && (!route.SourceLast.IsValid() || !route.WireGuardPrefix.IsValid() || !route.UsesDynamicNextHop()) {
+				t.Fatal("the official release did not preserve the source range and dynamic next-hop guard")
 			}
 		}
 	}

@@ -56,7 +56,16 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 			if nextHop.Is6() {
 				family = "ip6"
 			}
-			guard = append(guard, routeMatch("==", map[string]any{"rt": map[string]string{"key": "nexthop", "family": family}}, nextHop.String()))
+			var left any = map[string]any{"rt": map[string]string{"key": "nexthop", "family": family}}
+			right := nextHop.String()
+			if route.UsesDynamicNextHop() {
+				left = routeBinary("^", routePayload(route.Destination, "daddr"), left)
+				right = "0.0.0.0"
+				if nextHop.Is6() {
+					right = "::"
+				}
+			}
+			guard = append(guard, routeMatch("==", left, right))
 		}
 		forward = append(forward, addRouteRule(program.Forwarding, append(guard, map[string]any{"return": nil})))
 	}
@@ -136,17 +145,17 @@ func validRouteSelection(route domain.LinuxRouteSelection) bool {
 
 func validRouteNextHop(route domain.LinuxRouteSelection) bool {
 	if route.WireGuard == nil {
-		return validAddress(route.Gateway) && route.Gateway.IsGlobalUnicast() && route.Gateway.BitLen() == route.Source.BitLen()
+		return !route.WireGuardPrefix.IsValid() && validAddress(route.Gateway) && route.Gateway.IsGlobalUnicast() && route.Gateway.BitLen() == route.Source.BitLen()
 	}
 	t := route.WireGuard
-	return !route.Gateway.IsValid() && !route.SourceLast.IsValid() && !route.DestinationLast.IsValid() &&
+	bounded := route.SourceLast.IsValid() || route.DestinationLast.IsValid()
+	prefix := route.WireGuardPrefix
+	return !route.Gateway.IsValid() && bounded == prefix.IsValid() &&
+		(!bounded || prefix == prefix.Masked() && prefix.Contains(route.Destination) && prefix.Contains(route.LastDestination())) &&
 		t.Valid() && t.Local.Interface == route.Egress && validLinuxInterface(t.Remote.Interface) &&
 		route.MaxPacketBytes <= min(t.Local.MTU, t.Remote.MTU) &&
-		peerAllowsRoute(t.Local, route.Destination) && peerAllowsRoute(t.Remote, route.Source)
-}
-
-func peerAllowsRoute(peer domain.LinuxWireGuardPeer, address netip.Addr) bool {
-	return slices.ContainsFunc(peer.AllowedIPs, func(p netip.Prefix) bool { return p.Contains(address) })
+		domain.PrefixesCoverAddressRange(t.Local.AllowedIPs, route.Destination, route.LastDestination()) &&
+		domain.PrefixesCoverAddressRange(t.Remote.AllowedIPs, route.Source, route.LastSource())
 }
 
 func managedRouteSource(sources []domain.LinuxForwardBlock, route domain.LinuxRouteSelection) bool {

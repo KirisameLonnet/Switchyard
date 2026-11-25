@@ -52,39 +52,12 @@ add chain inet wg_interval_probe guard { type filter hook forward priority 0; po
 		t.Fatal(err)
 	}
 	batch := []netlink.Message{start, flush}
-	for _, family := range []struct {
-		proto         byte
-		offset, width uint32
-		routeKey      uint32
-	}{{unix.NFPROTO_IPV4, 16, 4, unix.NFT_RT_NEXTHOP4}, {unix.NFPROTO_IPV6, 24, 16, unix.NFT_RT_NEXTHOP6}} {
+	for _, family := range []byte{unix.NFPROTO_IPV4, unix.NFPROTO_IPV6} {
 		rule, err := encodeRule(table, chain, func(list *netlink.AttributeEncoder) error {
 			metaCompare(list, unix.NFT_META_IIFNAME, []byte("edge-in\x00"))
 			metaCompare(list, unix.NFT_META_OIFNAME, []byte("swy-private\x00"))
-			metaCompare(list, unix.NFT_META_NFPROTO, []byte{family.proto})
-			addExpression(list, "payload", func(args *netlink.AttributeEncoder) error {
-				args.Uint32(unix.NFTA_PAYLOAD_DREG, unix.NFT_REG_1)
-				args.Uint32(unix.NFTA_PAYLOAD_BASE, unix.NFT_PAYLOAD_NETWORK_HEADER)
-				args.Uint32(unix.NFTA_PAYLOAD_OFFSET, family.offset)
-				args.Uint32(unix.NFTA_PAYLOAD_LEN, family.width)
-				return nil
-			})
-			addExpression(list, "rt", func(args *netlink.AttributeEncoder) error {
-				args.Uint32(unix.NFTA_RT_DREG, unix.NFT_REG_2)
-				args.Uint32(unix.NFTA_RT_KEY, family.routeKey)
-				return nil
-			})
-			addExpression(list, "bitwise", func(args *netlink.AttributeEncoder) error {
-				// Linux v6.18 nf_tables.h. The pinned x/sys has no names for the
-				// two-register operation, so this probe uses the UAPI values.
-				const nftBitwiseXOR, nftaBitwiseOp, nftaBitwiseSreg2 = 5, 6, 8
-				args.Uint32(unix.NFTA_BITWISE_SREG, unix.NFT_REG_1)
-				args.Uint32(nftaBitwiseSreg2, unix.NFT_REG_2)
-				args.Uint32(unix.NFTA_BITWISE_DREG, unix.NFT_REG_1)
-				args.Uint32(unix.NFTA_BITWISE_LEN, family.width)
-				args.Uint32(nftaBitwiseOp, nftBitwiseXOR)
-				return nil
-			})
-			compareRegister(list, make([]byte, family.width))
+			metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
+			compareDynamicNextHop(list, family == unix.NFPROTO_IPV4)
 			const acceptVerdict = 1 // NF_ACCEPT from Linux UAPI linux/netfilter.h.
 			appendVerdict(list, acceptVerdict)
 			return nil

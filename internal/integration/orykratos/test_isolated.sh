@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-routed-nat|serve-wireguard-release|serve-wireguard-node) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
@@ -252,7 +252,7 @@ if [ "$mode" = serve-opnsense-node ]; then
   . "$root/internal/integration/orykratos/opnsense_node_fixture.sh"
   prepare_formal_opnsense_node
 fi
-if [ "$mode" = serve-wireguard-node ]; then
+if [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-node ]; then
   . "$root/internal/integration/orykratos/wireguard_node_fixture.sh"
   prepare_formal_wireguard_node
 fi
@@ -426,7 +426,7 @@ if [ "$mode" = serve-opnsense-node ]; then
   exercise_formal_opnsense_node
   wait "$control_test"
   control_test=''
-elif [ "$mode" = serve-wireguard-node ]; then
+elif [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-node ]; then
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 200s &
   control_test=$!

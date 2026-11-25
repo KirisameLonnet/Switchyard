@@ -7,20 +7,37 @@ import (
 	"switchyard/internal/domain"
 )
 
-func directWireGuardPathMatches(tunnel domain.LinuxWireGuardPath, path domain.PathWitnessInput, forward domain.PathHopObservation, key hostPathKey) bool {
-	if key.sourceLast.IsValid() || key.destinationLast.IsValid() || forward.Selection.LinkID == "" ||
-		!directWireGuardHopMatches(tunnel.Local, tunnel.Remote, forward, key.destination) {
-		return false
+func directWireGuardPathMatches(tunnel domain.LinuxWireGuardPath, path domain.PathWitnessInput, forward domain.PathHopObservation,
+	key hostPathKey, allowRange bool,
+) (netip.Prefix, bool) {
+	bounded := key.sourceLast.IsValid() || key.destinationLast.IsValid()
+	if bounded && !allowRange || forward.Selection.LinkID == "" ||
+		!directWireGuardHopMatches(tunnel.Local, tunnel.Remote, forward, key.destination, key.destinationLast, bounded) {
+		return netip.Prefix{}, false
 	}
-	return slices.ContainsFunc(path.ReturnHops, func(hop domain.PathHopObservation) bool {
+	matched := slices.ContainsFunc(path.ReturnHops, func(hop domain.PathHopObservation) bool {
 		return hop.Selection.LinkID == forward.Selection.LinkID &&
-			directWireGuardHopMatches(tunnel.Remote, tunnel.Local, hop, key.source)
+			directWireGuardHopMatches(tunnel.Remote, tunnel.Local, hop, key.source, key.sourceLast, bounded)
 	})
+	if matched && bounded {
+		return forward.SelectedPrefix, true
+	}
+	return netip.Prefix{}, matched
 }
 
-func directWireGuardHopMatches(local, remote domain.LinuxWireGuardPeer, hop domain.PathHopObservation, destination netip.Addr) bool {
+func directWireGuardHopMatches(local, remote domain.LinuxWireGuardPeer, hop domain.PathHopObservation, first, last netip.Addr, bounded bool) bool {
+	if !last.IsValid() {
+		last = first
+	}
+	selection := hop.SelectedPrefix
+	if bounded {
+		if !selection.Contains(first) || !selection.Contains(last) {
+			return false
+		}
+	} else if selection != netip.PrefixFrom(first, first.BitLen()) {
+		return false
+	}
 	return hop.Link == domain.PathLinkWireGuard && !hop.Gateway.IsValid() && !hop.ConnectedPrefix.IsValid() &&
-		hop.SelectedPrefix == netip.PrefixFrom(destination, destination.BitLen()) &&
 		hop.Selection.OutgoingInterfaceID == local.Interface && hop.ReceivingInterfaceID == remote.Interface &&
 		hop.OutgoingMTU == local.MTU && hop.IncomingMTU == remote.MTU &&
 		slices.Equal(hop.PeerOutboundAllowed, local.AllowedIPs) && slices.Equal(hop.PeerInboundAllowed, remote.AllowedIPs)

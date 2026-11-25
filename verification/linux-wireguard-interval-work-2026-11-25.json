@@ -1,0 +1,84 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-995",
+  "checkout": "30b2a18 加 v8 双栈区间编译、正式节点和控制面联测工作区变更",
+  "environment": {
+    "guest": "签名 Alpine 3.24.4 amd64，Linux 6.18.60-0-virt，wireguard-tools 1.0.20260223，nftables 1.1.6，QEMU 11.1.3 KVM",
+    "topology": "单个来宾内真实入口、发送和接收网络命名空间。IPv4 /31 源、/30 目的，IPv6 /127 源、/126 目的",
+    "control": "隔离 rootless Docker 内两个正式 serve、Ory Kratos、PostgreSQL 和两个独立 mTLS etcd 3.6.17",
+    "toolchain": "go1.27.4-X:nodwarf5 Linux amd64，无 CGO"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/compiler -run 'TestCompileDirectWireGuard' -count=1 -v",
+      "exit": 0,
+      "outputExcerpt": [
+        "--- PASS: TestCompileDirectWireGuardIntervals",
+        "--- PASS: TestCompileDirectWireGuardIntervalsRejectMissingCapabilityAndPeerHoles"
+      ]
+    },
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh interval-program",
+      "exit": 0,
+      "transcriptSha256": "2c26fa005d65254540b944f67a25ac0176cd485626ee015ac506d9053e0c7982",
+      "guestSerialSha256": "88f85ff55527fe1dbb4779b47a855011b247ed51162a8f0be18e705fc847cb6d",
+      "planHash": "d20f75bb804e62200338b34b9b5b6a1e0d18d55ed7c0dcd79264b8a261a331da",
+      "outputExcerpt": [
+        "Compiled WireGuard v8 used the scoped kernel preflight and native install, rejected an interior FIB route and peer hole, and recovered all live traffic.",
+        "SWY_WG_RESULT=0"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-wireguard-interval-node",
+      "exit": 0,
+      "transcriptSha256": "dc6a0184898478d82ca5a0eba78773e78ed115f6a3112428e2e58ea8e48b4279",
+      "guestSerialSha256": "d902011540f9f01a3b4c8399d133c937e05e0198865796a4115de21ddac91f93",
+      "planHash": "67f01a9851487afb94247d952f19209466ef81549fa83f001300f37485e1cc48",
+      "workId": "work-1b729e8ebf36b6d91b8e14bd80d5756ec751cd2ffd3c9f508184ae28eee0bf23",
+      "outputExcerpt": [
+        "five independent offline compilation processes reproduced the exact durable release JSON and PlanHash",
+        "The same signed guest staged and applied the formally released Work. Real dual-stack probes and both native faults passed.",
+        "both served replicas confirmed Work work-1b729e8ebf36b6d91b8e14bd80d5756ec751cd2ffd3c9f508184ae28eee0bf23 for the live signed guest with exact PlanHash 67f01a9851487afb94247d952f19209466ef81549fa83f001300f37485e1cc48; replay kept the original watermark",
+        "--- PASS: TestIsolatedServeBrowser (21.77s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-wireguard-node",
+      "exit": 0,
+      "transcriptSha256": "526131acd3e9bcc5c61c64956098217868fb1bdd98bd19a44d6588dca4c70395",
+      "guestSerialSha256": "1ba8536c2b670de2d50dfb1fee7a1fb86bd368de1c77a53cb6302303a56d38b3",
+      "planHash": "df2d005c14a63b7a0d04011996821947b7899cd36b6d2ce0047c2357e45c2c80",
+      "outputExcerpt": [
+        "The same signed guest staged and applied the formally released Work. Real dual-stack probes and both native faults passed.",
+        "--- PASS: TestIsolatedServeBrowser (20.74s)"
+      ]
+    },
+    {
+      "command": "分别构建 30b2a18 和当前工作区，向两版 switchyard compile 提交同一组真实来宾冻结 v7 输入。cmp 两份制品，使用当前 switchyard explain-plan 读取旧版本制品。",
+      "exit": 0,
+      "transcriptSha256": "1428fad6c36c66ae26f2ffdf606e9b548759b2b18209ccb6e841076167d2f214",
+      "artifactSha256": "3f1c82d63845a520458568dff982481d8ee5d8033efffe1220d2b2a51c5daabd",
+      "planHash": "2f066e2709dc6852700079b125ad93ef7aec053c65a52e92c9cc949785bc255b",
+      "outputExcerpt": [
+        "{\"planHash\":\"2f066e2709dc6852700079b125ad93ef7aec053c65a52e92c9cc949785bc255b\",\"disposition\":\"route\",\"ruleId\":\"udp-route\"}"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "dd05d20ae11fcad7152d0885fd03d828df070160bc61cac6add54f6636d36550",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "scope": [
+    "在既有真实 WireGuard 对端上冻结前缀和回程，从同一在线来宾导出输入，经正式 serve 预览和提交，在该来宾使用 node-routed-prepare、node-routed-apply、活动规则读回及作用域签名。正式发布拒绝没有证明的目的扩大。",
+    "实际使用不同源和目的做双栈 UDP 往返。区间错误网关、仅区间内部被覆盖的路由及撤销的 IPv6 peer 前缀均实测拒绝，受影响流量确实失败。链锁、permit、回执签名及两副本确认使用生产入口。原生丢失响应重放和恢复后的回执字节保持稳定。",
+    "来宾为测试中的第二个 IPv6 源固定了入口 veth 的实际 MAC。测试记录先确认回程通过 WireGuard 和路由器，但尚未完成邻居发现，故显式提供已有邻居条件。"
+  ],
+  "limitations": [
+    "实际执行节点为单个来宾，邻居发现未验收。不可用直连主出口的备用选择、后继版本故障和跨节点平台协调仍待交付，OpenWrt 原生配置验收独立进行。"
+  ]
+}

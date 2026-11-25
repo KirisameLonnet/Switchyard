@@ -33,6 +33,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return LinuxExistingNATReleaseCompiler, nil
 		case LinuxWireGuardCapabilitiesSchema:
 			return LinuxWireGuardReleaseCompiler, nil
+		case LinuxWireGuardRangeCapabilitiesSchema:
+			return LinuxWireGuardRangeReleaseCompiler, nil
 		case OPNsenseRouteCapabilitiesSchema:
 			return OPNsenseRouteReleaseCompiler, nil
 		}
@@ -65,8 +67,8 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	if backend == LinuxExistingNATReleaseCompiler && version != backend {
 		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "existing NAT requires the v6 Linux release compiler"}
 	}
-	if backend == LinuxWireGuardReleaseCompiler && version != backend {
-		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "direct WireGuard requires the v7 Linux release compiler"}
+	if isWireGuardCompiler(backend) && version != backend {
+		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "direct WireGuard requires its bound Linux release compiler"}
 	}
 	var compilation any
 	var hash string

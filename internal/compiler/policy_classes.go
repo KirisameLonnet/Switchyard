@@ -91,7 +91,7 @@ func ClassifyPolicyTraffic(policy domain.Policy, source netip.Prefix) ([]PolicyT
 
 func addressClassesWithin(prefixes []netip.Prefix, bounds netip.Prefix, minimum netip.Addr) []AddressClass {
 	cuts := addressCutPoints(prefixes, minimum)
-	start, end := bounds.Addr(), finalPrefixAddress(bounds)
+	start, end := bounds.Addr(), domain.LastPrefixAddress(bounds)
 	cuts = slices.DeleteFunc(cuts, func(address netip.Addr) bool {
 		return address.Compare(start) <= 0 || address.Compare(end) > 0
 	})

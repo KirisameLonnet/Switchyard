@@ -190,13 +190,17 @@ func queryLeasedPath(ctx context.Context, lease Lease, packet Packet, ingress, e
 	if lease.WireGuard == nil {
 		return queryBIRDDefault(ctx, lease, packet, ingress, egress)
 	}
+	return queryDirectWireGuardPrefix(ctx, lease, packet, ingress, egress, netip.PrefixFrom(packet.Destination, packet.Destination.BitLen()))
+}
+
+func queryDirectWireGuardPrefix(ctx context.Context, lease Lease, packet Packet, ingress, egress uint32, prefix netip.Prefix) (inventory.LocalRoute, bool) {
 	query := inventory.LocalFIBQuery{Source: packet.Source, Destination: packet.Destination, Mark: lease.Mark,
 		IngressIfIndex: ingress, ExpectedTable: lease.Table, ExpectedIfIndex: egress}
 	result, err := inventory.QueryLocalFIB(ctx, query)
 	protocol := wireGuardRouteProtocol(lease.WireGuard.Protocol)
 	route := result.Route
 	return route, err == nil && result.Status == inventory.LocalFIBMatch && protocol != 0 && route.Protocol == protocol &&
-		route.Destination == netip.PrefixFrom(packet.Destination, packet.Destination.BitLen()) && !route.Gateway.IsValid()
+		route.Destination == prefix && prefix.Contains(packet.Destination) && !route.Gateway.IsValid()
 }
 
 func wireGuardRouteProtocol(name string) uint8 {

@@ -13322,7 +13322,7 @@ tasks:
     priority: high
     intent: build
     parent: icsm-930
-    notes: icsm-1000 已实测 Linux 内核双栈动态下一跳、同前缀错网关拒绝、无提交校验及 v7 回归。固定 nftables 1.1.6 用户态校验拒绝动态表达式，实际内核校验和 JSON 回读通过；继续接通编译、FIB 区间证明和备用出口。
+    notes: v8 正式预览发布、同一签名 Linux 来宾真实双栈区间转发、内部更具体坏路由与 IPv6 peer 前缀撤销均已验证；两个正式副本确认原生签名，v7 制品逐字节回归通过。继续补齐显式不可用主出口、有序备用路径、未知状态拒绝与真实恢复；见 verification/linux-wireguard-interval-work-2026-11-25.json。
     description: 补齐直连 WireGuard 可表达的 IPv4/IPv6 源和目的区间及有序备用出口。编译须覆盖双方全部 AllowedIPs、无网关经设备路径、正返 FIB、原生区间 nexthop、防静默回退和明确未知状态。复用已验收精确主机的发布与下发合同，使用正式制品和真实双端转发验证区间边界、前缀撤销、可用性变化和恢复。
     source:
       - icsm-77

@@ -1968,3 +1968,21 @@ evidence:
       - icsm-93
     limitations:
       - 原生能力和报文隔离实验；编译发布、节点区间 FIB 验收及备用出口仍待实现
+  - id: icsm-1001
+    title: 真实 Linux WireGuard v8 双栈区间发布、应用与签名确认
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-interval-work-2026-11-25.json
+    coverage: partial
+    configuration: Alpine 3.24.4 / Linux 6.18.60-0-virt，QEMU 11.1.3 KVM；双隔离正式 serve、etcd 3.6.17、Ory Kratos 和 PostgreSQL
+    scenario: 同一在线来宾冻结输入并执行正式分配，双栈真实转发及三项原生故障，验证 v7 历史制品逐字节兼容
+    version: 30b2a18 加本提交
+    strength: strong
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-93
+      - icsm-109
+    limitations:
+      - 单个 Linux 转发来宾。备用出口、版本切换、跨节点和 OpenWrt 原生验收仍需各自验证。

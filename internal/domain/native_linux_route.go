@@ -35,6 +35,7 @@ type LinuxRouteSelection struct {
 	Egress           string                `json:"egress"`
 	Gateway          netip.Addr            `json:"gateway"`
 	WireGuard        *LinuxWireGuardPath   `json:"wireGuard,omitempty"`
+	WireGuardPrefix  netip.Prefix          `json:"wireGuardPrefix,omitzero"`
 	Mark             uint32                `json:"mark"`
 	Mask             uint32                `json:"mask"`
 	Table            uint32                `json:"table"`
@@ -51,6 +52,10 @@ func (route LinuxRouteSelection) NativeNextHop() netip.Addr {
 		return route.Destination
 	}
 	return route.Gateway
+}
+
+func (route LinuxRouteSelection) UsesDynamicNextHop() bool {
+	return route.WireGuard != nil && route.DestinationLast.IsValid()
 }
 
 func (route LinuxRouteSelection) LastSource() netip.Addr {

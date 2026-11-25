@@ -168,7 +168,14 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 			lease.WireGuard = &DirectWireGuard{PeerDigest: tunnel.Local.PeerKeyDigest, Endpoint: tunnel.Local.Endpoint,
 				MTU: tunnel.Local.MTU, Protocol: tunnel.RouteProtocol}
 		}
-		forward, ok := queryLeasedPath(ctx, lease, packet, uint32(ingress.IfIndex), uint32(egress.IfIndex))
+		readForward := func(packet Packet) (inventory.LocalRoute, bool) {
+			in, out := uint32(ingress.IfIndex), uint32(egress.IfIndex)
+			if lease.WireGuard != nil && selection.WireGuardPrefix.IsValid() {
+				return queryDirectWireGuardPrefix(ctx, lease, packet, in, out, selection.WireGuardPrefix)
+			}
+			return queryLeasedPath(ctx, lease, packet, in, out)
+		}
+		forward, ok := readForward(packet)
 		if !ok {
 			if nativeWireGuard != nil {
 				return nil, nil, ErrDirectWireGuardPath
@@ -181,15 +188,23 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		}
 		if routeHasBounds(selection) {
 			packet.Source, packet.Destination = selection.LastSource(), selection.LastDestination()
-			if end, ok := queryBIRDDefault(ctx, lease, packet, uint32(ingress.IfIndex), uint32(egress.IfIndex)); !ok || !reflect.DeepEqual(end, forward) {
-				return nil, nil, fmt.Errorf("%w: ending %s FIB differs", ErrPathRange, family)
+			rangeErr := ErrPathRange
+			stableRange := stableBIRDRange
+			if lease.WireGuard != nil {
+				rangeErr, stableRange = ErrWireGuardRange, stableWireGuardRange
 			}
-			if !stableBIRDRange(tables, selection.Destination, packet.Destination, forward) {
-				return nil, nil, fmt.Errorf("%w: %s table contains an incompatible route", ErrPathRange, family)
+			if end, ok := readForward(packet); !ok || !reflect.DeepEqual(end, forward) {
+				return nil, nil, fmt.Errorf("%w: ending %s FIB differs", rangeErr, family)
+			}
+			if !stableRange(tables, selection.Destination, packet.Destination, forward) {
+				return nil, nil, fmt.Errorf("%w: %s table contains an incompatible route", rangeErr, family)
 			}
 			if end, ok := queryDirectReturn(ctx, packet.Destination, packet.Source, ingress, egress, returnTable); !ok ||
-				!reflect.DeepEqual(end, back) || !stableReturnRoute(tables, rules.Rules, selection.Source, packet.Source, back) {
-				return nil, nil, ErrReturnPath
+				!reflect.DeepEqual(end, back) {
+				return nil, nil, fmt.Errorf("%w: ending %s return FIB differs", ErrReturnPath, family)
+			}
+			if !stableReturnRoute(tables, rules.Rules, selection.Source, packet.Source, back) {
+				return nil, nil, fmt.Errorf("%w: %s return table contains an incompatible route", ErrReturnPath, family)
 			}
 		}
 		results = append(results, routedPairState{Ingress: ingress, Egress: egress, Forward: forward, Return: back, WireGuard: nativeWireGuard})

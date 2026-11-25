@@ -170,6 +170,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 `switchyard.linux-host.release.v7` 将已有直连 WireGuard 的精确主机路由、双端路径见证及本地节点防护纳入同一 PlanHash。真实签名来宾导出冻结输入，两个正式 `serve` 副本发布 Work。同一在线来宾通过双 mTLS 权威领用，以 `node-routed-apply` 激活并签名。中心确认后两个副本均报告已确认修订。验收覆盖实际双栈报文、错误下一跳、前缀撤销及响应丢失后的重试。跨节点故障联测仍待完成。[WireGuard 原生编译](verification/linux-wireguard-compiled-program-2026-11-25.json) · [正式发布与下发](verification/linux-wireguard-live-work-2026-11-25.json)
 
+`switchyard.linux-host.release.v8` 增加直连 WireGuard 的双栈源和目的闭区间。节点快照须明确声明 `wireGuardIntervals`，并提供双端 AllowedIPs、所选无网关前缀和完整回程。正式节点逐包比较实际目的与下一跳，拒绝区间内不一致的 FIB 或 peer 选择。该能力已在 Linux 6.18 签名来宾通过正式 Work 下发及回执验证。[v8 区间验收](verification/linux-wireguard-interval-work-2026-11-25.json)
+
 在 OPNsense 26.1.11_10 amd64 上运行 `switchyard node-opnsense-inspect --gateway NAME`，读取 FIB 数量、活动 PF 规则摘要、FRR 版本、DNS 能力、规则视图及原生网关清单。`gatewayListed` 为 `true` 表示清单列出该网关，为 `false` 表示确认缺失；无法读取清单时省略该字段。网关可达性需要独立验证。[OPNsense 隔离验证](verification/opnsense-observation-2026-11-25.json)
 
 追加 `--rule UUID --lease ID` 可读取现有受管规则的精确选择器、当前和候选网关以及活动 PF 摘要。规则归属、模型或实际 PF 核对失败时，命令拒绝输出证据。[受管规则隔离验证](verification/opnsense-scoped-observation-2026-11-25.json)

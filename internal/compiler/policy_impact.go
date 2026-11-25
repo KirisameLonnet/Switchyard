@@ -163,7 +163,7 @@ func addressCutPoints(prefixes []netip.Prefix, minimum netip.Addr) []netip.Addr 
 	appendCuts := func(prefix netip.Prefix) {
 		prefix = prefix.Masked()
 		cuts = append(cuts, prefix.Addr())
-		if next := finalPrefixAddress(prefix).Next(); next.IsValid() {
+		if next := domain.LastPrefixAddress(prefix).Next(); next.IsValid() {
 			cuts = append(cuts, next)
 		}
 	}
@@ -179,16 +179,6 @@ func addressCutPoints(prefixes []netip.Prefix, minimum netip.Addr) []netip.Addr 
 	}
 	slices.SortFunc(cuts, netip.Addr.Compare)
 	return slices.Compact(cuts)
-}
-
-func finalPrefixAddress(prefix netip.Prefix) netip.Addr {
-	address := prefix.Addr()
-	bits := address.AsSlice()
-	for bit := prefix.Bits(); bit < address.BitLen(); bit++ {
-		bits[bit/8] |= 1 << (7 - bit%8)
-	}
-	last, _ := netip.AddrFromSlice(bits)
-	return last
 }
 
 func compareFlowImpact(result *PolicyImpact, baseline, candidate domain.Action, before, after []domain.Rule, flow domain.Flow) {

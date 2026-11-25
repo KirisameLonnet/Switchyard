@@ -70,6 +70,10 @@ native_apply /run/wg-formal.json > /dev/null
 native_apply /run/wg-formal.json > /run/wg-confirmed.json
 forward4
 forward6
+if [ "${SWY_WG_COMPILE_INTERVAL:-0}" = 1 ]; then
+  alternate_sources4
+  alternate_sources6
+fi
 reject 'i/o timeout' extra4
 reject 'i/o timeout' extra6
 echo 'The live signed guest recovered a discarded native apply reply. Both previously reachable out-of-policy ports are now denied.'
@@ -81,12 +85,22 @@ reject_apply() {
     return 1
   fi
 }
-ip -n sender route replace "$remote4/32" via 198.19.0.9 dev swy-private onlink table 99 proto static
+leased_destination4=${wg_destination4:-$remote4/32}
+bad_gateway4=${remote4_second:-198.19.0.9}
+ip -n sender route replace "$leased_destination4" via "$bad_gateway4" dev swy-private onlink table 99 proto static
 reject_apply 'leased direct WireGuard path could not be verified'
 reject 'i/o timeout' forward4
 forward6
-ip -n sender route replace "$remote4/32" dev swy-private table 99 proto static
-ip netns exec sender wg set swy-private peer "$receiver_key" allowed-ips "$remote4/32"
+ip -n sender route replace "$leased_destination4" dev swy-private table 99 proto static
+if [ "${SWY_WG_COMPILE_INTERVAL:-0}" = 1 ]; then
+  ip -n sender route add "$remote4_second/32" via "$remote4" dev swy-private onlink table 99 proto static
+  reject_apply 'leased WireGuard path does not cover the destination range'
+  reject 'i/o timeout' alternate_sources4
+  forward4
+  ip -n sender route del "$remote4_second/32" via "$remote4" dev swy-private table 99
+  echo 'The shipped v8 node rejected a real route inside the destination interval while both endpoints retained their expected routes.'
+fi
+ip netns exec sender wg set swy-private peer "$receiver_key" allowed-ips "$leased_destination4"
 reject_apply 'WireGuard native peer or allowed destinations could not be verified'
 reject 'i/o timeout' forward6
 forward4
@@ -94,5 +108,9 @@ ip netns exec sender wg set swy-private peer "$receiver_key" allowed-ips "$remot
 native_apply /run/wg-formal.json | cmp - /run/wg-confirmed.json
 forward4
 forward6
+if [ "${SWY_WG_COMPILE_INTERVAL:-0}" = 1 ]; then
+  alternate_sources4
+  alternate_sources6
+fi
 echo 'Wrong kernel next hop and missing peer prefix denied affected traffic and produced no signed receipt. Recovery reproduced the exact original receipt.'
 printf 'SWY_WG_SIGNED_RECEIPT=%s\n' "$(cat /run/wg-confirmed.json)"

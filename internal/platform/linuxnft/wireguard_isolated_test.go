@@ -102,7 +102,7 @@ add rule inet wg_routed guard jump managed_guard
 		if err != nil || os.WriteFile(file, raw, 0600) != nil {
 			t.Fatal("persist fixture program")
 		}
-	case "gateway", "peer", "verify":
+	case "gateway", "peer", "interior", "verify":
 		data, err := os.ReadFile(file)
 		if err != nil || json.Unmarshal(data, &program) != nil {
 			t.Fatalf("read installed native test program: %v", err)
@@ -112,7 +112,7 @@ add rule inet wg_routed guard jump managed_guard
 			t.Fatalf("external route or peer change overwrote product rules: %+v (%v)", native, err)
 		}
 		obs, err := linuxroute.InspectProgram(ctx, program, uint64(ns.Dev), ns.Ino, unix.RT_TABLE_MAIN)
-		expected := map[string]error{"gateway": linuxroute.ErrDirectWireGuardPath, "peer": linuxroute.ErrWireGuardPeer}[mode]
+		expected := map[string]error{"gateway": linuxroute.ErrDirectWireGuardPath, "peer": linuxroute.ErrWireGuardPeer, "interior": linuxroute.ErrWireGuardRange}[mode]
 		if !errors.Is(err, expected) || expected == nil && obs.PairCount != 2 {
 			t.Fatalf("unexpected %s native path: %+v (%v)", mode, obs, err)
 		}
@@ -135,9 +135,14 @@ func nativeWireGuardFixtureProgram(t *testing.T, nft string, leases RoutedLease)
 		}
 		return domain.LinuxRouteChain{Table: lease.Table, Chain: lease.Chain, LeaseID: lease.LeaseID, BaseDigest: routedChainDigest(raw)}
 	}
+	bounded := os.Getenv("SWY_WG_COMPILE_INTERVAL") == "1"
+	destinations := []netip.Prefix{netip.MustParsePrefix("203.0.113.80/32"), netip.MustParsePrefix("2001:db8:80::1/128")}
+	if bounded {
+		destinations = []netip.Prefix{netip.MustParsePrefix("203.0.113.80/30"), netip.MustParsePrefix("2001:db8:80::/126")}
+	}
 	local, err := linuxroute.ObserveWireGuard(ctx, linuxroute.WireGuardProbe{
 		Device: leases.Prerouting.Device, Inode: leases.Prerouting.Inode, Interface: "swy-private", PeerDigest: os.Getenv("SWY_WG_PEER_DIGEST"),
-		Destinations: []netip.Prefix{netip.MustParsePrefix("203.0.113.80/32"), netip.MustParsePrefix("2001:db8:80::1/128")},
+		Destinations: destinations,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -154,13 +159,21 @@ func nativeWireGuardFixtureProgram(t *testing.T, nft string, leases RoutedLease)
 	tunnel := &domain.LinuxWireGuardPath{Local: peer(local), Remote: peer(remote), RouteProtocol: "static"}
 	p := domain.LinuxRoutedProgram{NodeID: leases.Prerouting.NodeID, NamespaceID: leases.Prerouting.Namespace,
 		NFTVersion: strings.Fields(string(version))[1], GuardNextHop: true, Prerouting: chain(leases.Prerouting), Forwarding: chain(leases.Forwarding)}
-	for _, row := range [][3]string{{"role-four", "192.0.2.42/32", "203.0.113.80"}, {"role-six", "2001:db8:1::42/128", "2001:db8:80::1"}} {
-		source := netip.MustParsePrefix(row[1])
+	for i, row := range [][2]string{{"role-four", "192.0.2.42/32"}, {"role-six", "2001:db8:1::42/128"}} {
+		source, destination := netip.MustParsePrefix(row[1]), destinations[i]
+		if bounded {
+			source = netip.PrefixFrom(source.Addr(), source.Bits()-1)
+		}
 		p.ManagedSources = append(p.ManagedSources, domain.LinuxForwardBlock{SubjectID: row[0], Interface: "edge-in", Source: source})
-		p.Routes = append(p.Routes, domain.LinuxRouteSelection{SubjectID: row[0], RuleID: "udp-route", EgressID: "wireguard",
-			EgressLeaseID: "wg-egress", Source: source.Addr(), Destination: netip.MustParseAddr(row[2]), Ingress: "edge-in",
+		route := domain.LinuxRouteSelection{SubjectID: row[0], RuleID: "udp-route", EgressID: "wireguard",
+			EgressLeaseID: "wg-egress", Source: source.Addr(), Destination: destination.Addr(), Ingress: "edge-in",
 			Egress: tunnel.Local.Interface, WireGuard: tunnel, Mark: 82, Mask: 255, Table: 99, LookupPriority: 1100, TerminalPriority: 1101,
-			MaxPacketBytes: 1420, Transport: &domain.LinuxRoutedTransport{Protocol: 17, First: 4443, Last: 4443}})
+			MaxPacketBytes: 1420, Transport: &domain.LinuxRoutedTransport{Protocol: 17, First: 4443, Last: 4443}}
+		if bounded {
+			route.SourceLast, route.DestinationLast = domain.LastPrefixAddress(source), domain.LastPrefixAddress(destination)
+			route.WireGuardPrefix = destination
+		}
+		p.Routes = append(p.Routes, route)
 	}
 	return p
 }

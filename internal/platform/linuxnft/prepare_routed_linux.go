@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"runtime"
+	"slices"
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
@@ -91,7 +93,15 @@ func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 		if routedChainDigest(raw) != a.chain.BaseDigest {
 			return empty, ErrDrift
 		}
-		if _, err := runNFT(ctx, nftPath, a.batch, "-j", "--check", "-f", "-"); err != nil {
+		if a.hook == "forward" && slices.ContainsFunc(program.Routes, domain.LinuxRouteSelection.UsesDynamicNextHop) {
+			candidate, err := routedBatch(generation, program, installForwarding)
+			if err != nil {
+				return empty, err
+			}
+			if err := validateNFTBatch(conn, candidate); err != nil {
+				return empty, errors.Join(ErrCapability, err)
+			}
+		} else if _, err := runNFT(ctx, nftPath, a.batch, "-j", "--check", "-f", "-"); err != nil {
 			return empty, ErrCapability
 		}
 	}

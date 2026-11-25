@@ -13,6 +13,7 @@ import (
 )
 
 var ErrPathRange = errors.New("leased BIRD path does not cover the destination range")
+var ErrWireGuardRange = errors.New("leased WireGuard path does not cover the destination range")
 
 // DestinationBound distinguishes an omitted bound from malformed JSON.
 type DestinationBound struct{ netip.Addr }
@@ -49,6 +50,39 @@ func stableBIRDRange(routes []inventory.LocalRoute, from, through netip.Addr, le
 		defaults++
 	}
 	return defaults == 1
+}
+
+// stableWireGuardRange permits a single frozen direct route over the entire
+// class. More-specific routes and local destinations cannot share its proof.
+func stableWireGuardRange(routes []inventory.LocalRoute, first, last netip.Addr, selected inventory.LocalRoute) bool {
+	if !selected.Destination.Contains(first) || !selected.Destination.Contains(last) || selected.Gateway.IsValid() {
+		return false
+	}
+	matches := 0
+	for _, route := range routes {
+		if route.Family != selected.Family || route.Table != selected.Table && route.Table != unix.RT_TABLE_LOCAL {
+			continue
+		}
+		if !route.Destination.IsValid() || route.Destination.Addr().BitLen() != first.BitLen() {
+			return false
+		}
+		if !prefixIntersectsRange(route.Destination, first, last) {
+			continue
+		}
+		if route.Table == unix.RT_TABLE_LOCAL {
+			return false
+		}
+		if route.Destination.Bits() < selected.Destination.Bits() {
+			continue
+		}
+		if route.Destination != selected.Destination || route.Unsupported || route.Type != unix.RTN_UNICAST ||
+			route.Protocol != selected.Protocol || route.OutputIfIndex != selected.OutputIfIndex ||
+			route.Scope != selected.Scope || route.Gateway.IsValid() {
+			return false
+		}
+		matches++
+	}
+	return matches == 1
 }
 
 func prefixIntersectsRange(prefix netip.Prefix, first, last netip.Addr) bool {

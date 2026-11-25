@@ -86,6 +86,92 @@ func TestCompileDirectWireGuardRejectsMissingOrChangedPath(t *testing.T) {
 	}
 }
 
+func TestCompileDirectWireGuardIntervals(t *testing.T) {
+	for _, family := range []domain.PathAddressFamily{domain.PathIPv4, domain.PathIPv6} {
+		t.Run(string(family), func(t *testing.T) {
+			caps, inv, intent := directWireGuardRangeFixture(family)
+			snapshots := wireGuardSnapshots(t, caps, inv, intent)
+			raw, hash, err := CompileArtifact("tenant", LinuxWireGuardRangeReleaseCompiler, snapshots)
+			if err != nil {
+				t.Fatal(err)
+			}
+			artifact, err := VerifyLinuxHostArtifact(raw, "tenant", "n1", "ns", hash)
+			if err != nil || VerifyLinuxHostNodeArtifact(artifact, "tenant", "n1", "ns", hash) != nil || len(artifact.Plan.Program.Routes) != 1 {
+				t.Fatalf("range proof was rejected: %v", err)
+			}
+			route := artifact.Plan.Program.Routes[0]
+			witness := inv.Witnesses[0]
+			if route.WireGuardPrefix != witness.Path.ForwardHops[0].SelectedPrefix ||
+				route.SourceLast != witness.Sources.Last || route.DestinationLast != witness.Destinations.Last ||
+				!route.UsesDynamicNextHop() || !bytes.Contains(artifact.Plan.ForwardingNFT, []byte(`"^"`)) {
+				t.Fatal("the bounded route lost its no-gateway prefix or dynamic guard")
+			}
+			if _, _, err := CompileArtifact("tenant", LinuxWireGuardReleaseCompiler, snapshots); err == nil {
+				t.Fatal("v7 did not reject the v8 profile")
+			}
+		})
+	}
+}
+
+func TestCompileDirectWireGuardIntervalsRejectMissingCapabilityAndPeerHoles(t *testing.T) {
+	for _, scenario := range []struct {
+		name, code string
+		edit       func(*hostCapabilities, *hostInventory)
+	}{
+		{"unknown native feature", "unsupported-capability", func(cap *hostCapabilities, _ *hostInventory) {
+			cap.Nodes[0].WireGuardIntervals = false
+		}},
+		{"gap between allowed endpoints", "unreachable-path", func(cap *hostCapabilities, inv *hostInventory) {
+			bounds := inv.Witnesses[0].Destinations
+			allowed := []netip.Prefix{netip.PrefixFrom(bounds.First, 32), netip.PrefixFrom(bounds.Last, 32)}
+			cap.Nodes[0].Egresses[0].WireGuard.Local.AllowedIPs = allowed
+			inv.Witnesses[0].Path.ForwardHops[0].PeerOutboundAllowed = allowed
+			inv.Witnesses[0].Path.ReturnHops[0].PeerInboundAllowed = allowed
+		}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			caps, inv, intent := directWireGuardRangeFixture(domain.PathIPv4)
+			scenario.edit(&caps, &inv)
+			raw, hash, err := CompileArtifact("tenant", LinuxWireGuardRangeReleaseCompiler, wireGuardSnapshots(t, caps, inv, intent))
+			var diagnostic CompileDiagnostic
+			if len(raw) != 0 || hash != "" || !errors.As(err, &diagnostic) || diagnostic.Code != scenario.code {
+				t.Fatalf("invalid interval produced an artifact or wrong diagnostic: %v", err)
+			}
+		})
+	}
+}
+
+func directWireGuardRangeFixture(family domain.PathAddressFamily) (hostCapabilities, hostInventory, string) {
+	caps, inv, _ := directWireGuardCompileFixture(family)
+	caps.SchemaVersion, inv.SchemaVersion = LinuxWireGuardRangeCapabilitiesSchema, LinuxWireGuardRangeInventorySchema
+	caps.Nodes[0].WireGuardIntervals = true
+	witness := &inv.Witnesses[0]
+	source, destination := witness.Path.PacketContexts[0].Source, witness.Path.PacketContexts[0].Destination
+	// IPv6's existing fixture starts at ::1. Move it to the beginning of
+	// the /126 so the existing packet remains the low endpoint of the class.
+	if family == domain.PathIPv6 {
+		destination = netip.MustParseAddr("2001:db8:80::8")
+		witness.Path.PacketContexts[0].Destination = destination
+		witness.Path.PacketContexts[1].Source = destination
+	}
+	sourcePrefix := netip.PrefixFrom(source, source.BitLen()-1)
+	destPrefix := netip.PrefixFrom(destination, destination.BitLen()-2)
+	inv.Ingress[0].Sources[0], witness.Path.IngressSourceRange = sourcePrefix, sourcePrefix
+	tunnel := caps.Nodes[0].Egresses[0].WireGuard
+	tunnel.Local.AllowedIPs, tunnel.Remote.AllowedIPs = []netip.Prefix{destPrefix}, []netip.Prefix{sourcePrefix}
+	forward, back := &witness.Path.ForwardHops[0], &witness.Path.ReturnHops[0]
+	forward.SelectedPrefix, back.SelectedPrefix = destPrefix, sourcePrefix
+	forward.PeerOutboundAllowed, forward.PeerInboundAllowed = tunnel.Local.AllowedIPs, tunnel.Remote.AllowedIPs
+	back.PeerOutboundAllowed, back.PeerInboundAllowed = tunnel.Remote.AllowedIPs, tunnel.Local.AllowedIPs
+	witness.Sources = &AddressClass{source, domain.LastPrefixAddress(sourcePrefix)}
+	witness.Destinations = &AddressClass{destination, domain.LastPrefixAddress(destPrefix)}
+	packets := &witness.Regions.Forward[0].Packets
+	packets.Source, packets.Destination = *witness.Sources, *witness.Destinations
+	witness.Regions.Return[0].Packets = reverseClass(*packets)
+	intent := fmt.Sprintf(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"direct-tunnel","order":10,"match":{"sources":["%s"],"destinations":["%s"],"protocols":[17],"destinationPorts":[{"first":4443,"last":4443}]},"action":{"kind":"route","egress":"tunnel"}}]}`, sourcePrefix, destPrefix)
+	return caps, inv, intent
+}
+
 func directWireGuardCompileFixture(family domain.PathAddressFamily) (hostCapabilities, hostInventory, string) {
 	source, destination := netip.MustParseAddr("192.0.2.42"), netip.MustParseAddr("203.0.113.80")
 	if family == domain.PathIPv6 {

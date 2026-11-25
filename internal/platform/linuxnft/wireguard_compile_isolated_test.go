@@ -22,6 +22,7 @@ func compileNativeWireGuardFixture(t *testing.T, observed domain.LinuxRoutedProg
 		"nftVersion": observed.NFTVersion, "prerouting": observed.Prerouting, "forwarding": observed.Forwarding}
 	var ingresses, egresses, witnesses []map[string]any
 	var destinations []string
+	inventorySchema, capabilitySchema, version := compiler.LinuxWireGuardInventorySchema, compiler.LinuxWireGuardCapabilitiesSchema, compiler.LinuxWireGuardReleaseCompiler
 	for _, selection := range observed.Routes {
 		tunnel := selection.WireGuard
 		family := domain.PathIPv4
@@ -30,6 +31,17 @@ func compileNativeWireGuardFixture(t *testing.T, observed domain.LinuxRoutedProg
 		}
 		source := netip.PrefixFrom(selection.Source, selection.Source.BitLen())
 		dest := netip.PrefixFrom(selection.Destination, selection.Destination.BitLen())
+		if selection.WireGuardPrefix.IsValid() {
+			inventorySchema, capabilitySchema, version = compiler.LinuxWireGuardRangeInventorySchema, compiler.LinuxWireGuardRangeCapabilitiesSchema, compiler.LinuxWireGuardRangeReleaseCompiler
+			scope["wireGuardIntervals"] = true
+			for _, managed := range observed.ManagedSources {
+				if managed.SubjectID == selection.SubjectID && managed.Interface == selection.Ingress && managed.Source.Contains(selection.Source) {
+					source = managed.Source
+					break
+				}
+			}
+			dest = selection.WireGuardPrefix
+		}
 		ingresses = append(ingresses, map[string]any{"tenantId": tenant, "subjectId": selection.SubjectID,
 			"nodeId": observed.NodeID, "namespaceId": observed.NamespaceID, "interface": selection.Ingress, "sources": []netip.Prefix{source}})
 		egresses = append(egresses, map[string]any{"id": selection.EgressID, "leaseId": selection.EgressLeaseID,
@@ -37,7 +49,11 @@ func compileNativeWireGuardFixture(t *testing.T, observed domain.LinuxRoutedProg
 			"mark": selection.Mark, "mask": selection.Mask, "table": selection.Table,
 			"lookupPriority": selection.LookupPriority, "terminalPriority": selection.TerminalPriority})
 		witnesses = append(witnesses, nativeWireGuardWitness(tenant, nativeDigest, observed, selection, family, source, dest))
-		destinations = append(destinations, selection.Destination.String())
+		value := selection.Destination.String()
+		if selection.DestinationLast.IsValid() {
+			value = dest.String()
+		}
+		destinations = append(destinations, value)
 	}
 	scope["egresses"] = egresses
 	inputs := []struct {
@@ -52,11 +68,11 @@ func compileNativeWireGuardFixture(t *testing.T, observed domain.LinuxRoutedProg
 				"action": map[string]string{"kind": "route", "egress": "wireguard"},
 			}},
 		}},
-		{"inventory", map[string]any{"schemaVersion": compiler.LinuxWireGuardInventorySchema, "complete": true, "ingress": ingresses, "witnesses": witnesses}},
-		{"capabilities", map[string]any{"schemaVersion": compiler.LinuxWireGuardCapabilitiesSchema, "nodes": []map[string]any{scope}}},
+		{"inventory", map[string]any{"schemaVersion": inventorySchema, "complete": true, "ingress": ingresses, "witnesses": witnesses}},
+		{"capabilities", map[string]any{"schemaVersion": capabilitySchema, "nodes": []map[string]any{scope}}},
 		{"rule-sources", map[string]any{"schemaVersion": "switchyard.compile-rule-sources.v1", "tenantId": tenant, "sources": []string{}}},
 	}
-	args := []string{"compile", "--tenant", tenant, "--compiler-version", compiler.LinuxWireGuardReleaseCompiler}
+	args := []string{"compile", "--tenant", tenant, "--compiler-version", version}
 	dir := t.TempDir()
 	frozen := make(map[string][]byte, len(inputs))
 	for _, input := range inputs {
@@ -110,8 +126,8 @@ func nativeWireGuardWitness(tenant, nativeDigest string, p domain.LinuxRoutedPro
 		hops := []domain.PathHopObservation{{Selection: selected, Link: domain.PathLinkWireGuard,
 			ReceivingInterfaceID: remote.Interface, SelectedPrefix: dst, OutgoingMTU: local.MTU, IncomingMTU: remote.MTU,
 			PeerOutboundAllowed: local.AllowedIPs, PeerInboundAllowed: remote.AllowedIPs}}
-		packets := map[string]any{"source": map[string]netip.Addr{"first": src.Addr(), "last": src.Addr()},
-			"destination": map[string]netip.Addr{"first": dst.Addr(), "last": dst.Addr()}, "protocols": []int{17}}
+		packets := map[string]any{"source": map[string]netip.Addr{"first": src.Addr(), "last": domain.LastPrefixAddress(src)},
+			"destination": map[string]netip.Addr{"first": dst.Addr(), "last": domain.LastPrefixAddress(dst)}, "protocols": []int{17}}
 		if forward {
 			packets["destinationPorts"] = map[string]int{"first": 4443, "last": 4443}
 		} else {
@@ -128,6 +144,13 @@ func nativeWireGuardWitness(tenant, nativeDigest string, p domain.LinuxRoutedPro
 			{ID: "out", Source: source.Addr(), Destination: destination.Addr(), Length: route.MaxPacketBytes},
 			{ID: "reply", Source: destination.Addr(), Destination: source.Addr(), Length: route.MaxPacketBytes},
 		}}
-	return map[string]any{"subjectId": route.SubjectID, "egressId": route.EgressID, "namespaceId": p.NamespaceID,
+	record := map[string]any{"subjectId": route.SubjectID, "egressId": route.EgressID, "namespaceId": p.NamespaceID,
 		"path": path, "regions": map[string]any{"forward": fRegions, "return": rRegions}}
+	if route.SourceLast.IsValid() {
+		record["sources"] = map[string]netip.Addr{"first": route.Source, "last": route.SourceLast}
+	}
+	if route.DestinationLast.IsValid() {
+		record["destinations"] = map[string]netip.Addr{"first": route.Destination, "last": route.DestinationLast}
+	}
+	return record
 }

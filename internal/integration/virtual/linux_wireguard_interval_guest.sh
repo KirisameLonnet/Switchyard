@@ -16,6 +16,10 @@ for attempt in $(seq 1 20); do
   sleep .1
 done
 grep -qx ready /run/wg-interval-echo.log
+if [ -r /mnt/switchyard/interval-program.sh ]; then
+  . /mnt/switchyard/interval-program.sh
+  return 0
+fi
 ip netns exec sender nft 'add table inet wg_interval_classify; add chain inet wg_interval_classify pre { type filter hook prerouting priority mangle; policy accept; }; add rule inet wg_interval_classify pre iifname "edge-in" meta mark set 0x52'
 ip netns exec sender env SWY_WG_INTERVAL_NATIVE=1 /mnt/switchyard/wireguard-program.test \
   -test.run '^TestIsolatedWireGuardIntervalGuard$' -test.v -test.timeout 10s

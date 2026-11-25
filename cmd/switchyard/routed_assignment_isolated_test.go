@@ -122,7 +122,7 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 		len(initialRead.Artifact.Steps) != 4 {
 		t.Fatal("the official node read did not carry the independently pinned plan identity")
 	}
-	if mode == wireGuardLiveServeMode {
+	if wireGuardLiveMode(mode) {
 		verifyWireGuardGuestInstallation(t, ctx, dir, operator, config, intent, first, second, initialRead, requestFor(p))
 		return
 	}

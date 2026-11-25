@@ -88,7 +88,11 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 			maskRegister(list, route.Mask, 0)
 			compareRegister(list, binary.NativeEndian.AppendUint32(nil, route.Mark))
 			if guardNextHop {
-				compareNextHop(list, route.NativeNextHop())
+				if route.UsesDynamicNextHop() {
+					compareDynamicNextHop(list, route.Destination.Is4())
+				} else {
+					compareNextHop(list, route.NativeNextHop())
+				}
 			}
 		} else {
 			loadMeta(list, unix.NFT_META_MARK)
@@ -143,6 +147,37 @@ func compareNextHop(list *netlink.AttributeEncoder, gateway netip.Addr) {
 		return nil
 	})
 	compareRegister(list, gateway.AsSlice())
+}
+
+func compareDynamicNextHop(list *netlink.AttributeEncoder, ipv4 bool) {
+	width, offset, key := uint32(16), uint32(24), uint32(unix.NFT_RT_NEXTHOP6)
+	if ipv4 {
+		width, offset, key = 4, 16, unix.NFT_RT_NEXTHOP4
+	}
+	addExpression(list, "payload", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_PAYLOAD_DREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_PAYLOAD_BASE, unix.NFT_PAYLOAD_NETWORK_HEADER)
+		args.Uint32(unix.NFTA_PAYLOAD_OFFSET, offset)
+		args.Uint32(unix.NFTA_PAYLOAD_LEN, width)
+		return nil
+	})
+	addExpression(list, "rt", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_RT_DREG, unix.NFT_REG_2)
+		args.Uint32(unix.NFTA_RT_KEY, key)
+		return nil
+	})
+	addExpression(list, "bitwise", func(args *netlink.AttributeEncoder) error {
+		// Linux v6.18 nf_tables.h. The pinned x/sys does not expose the
+		// two-register XOR operation and its attributes.
+		const nftBitwiseXOR, nftaBitwiseOp, nftaBitwiseSreg2 = 5, 6, 8
+		args.Uint32(unix.NFTA_BITWISE_SREG, unix.NFT_REG_1)
+		args.Uint32(nftaBitwiseSreg2, unix.NFT_REG_2)
+		args.Uint32(unix.NFTA_BITWISE_DREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_BITWISE_LEN, width)
+		args.Uint32(nftaBitwiseOp, nftBitwiseXOR)
+		return nil
+	})
+	compareRegister(list, make([]byte, width))
 }
 
 func compareRoutedAddress(list *netlink.AttributeEncoder, first, last netip.Addr, ipv4Offset, ipv6Offset uint32) {

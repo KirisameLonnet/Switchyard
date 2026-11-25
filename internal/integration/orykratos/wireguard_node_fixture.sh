@@ -16,6 +16,10 @@ prepare_formal_wireguard_node() {
   for part in direct program formal; do
     cp "$virtual/linux_wireguard_${part}_guest.sh" "$work/wg-iso/$part.sh"
   done
+  if [ "$mode" = serve-wireguard-interval-node ]; then
+    cp "$virtual/linux_wireguard_interval_guest.sh" "$work/wg-iso/interval.sh"
+    cp "$virtual/linux_wireguard_interval_program_guest.sh" "$work/wg-iso/interval-program.sh"
+  fi
   cp "$virtual/linux_wireguard_guest.sh" "$work/wg-iso/fixture.sh"
   cp "$work/switchyard" "$work/wg-iso/switchyard"
   touch "$work/wg-iso/export-inputs"

@@ -163,7 +163,7 @@ func nonSingleAddressBound(class AddressClass) netip.Addr {
 }
 
 func routedUnicastPrefix(prefix netip.Prefix) bool {
-	return prefix.IsValid() && prefix == prefix.Masked() && domain.ValidLinuxUnicastRange(prefix.Addr(), finalPrefixAddress(prefix))
+	return prefix.IsValid() && prefix == prefix.Masked() && domain.ValidLinuxUnicastRange(prefix.Addr(), domain.LastPrefixAddress(prefix))
 }
 
 func routeHost(prefix netip.Prefix) bool {
