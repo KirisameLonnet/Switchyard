@@ -37,6 +37,10 @@ const (
 // does not mean that there are no semantic conflicts. Other snapshot types,
 // network paths, capabilities and installation safety are not validated here.
 func AnalyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot) (domain.IntentAnalysis, error) {
+	return analyzeIntentSnapshot(expectedTenant, snapshot, nil)
+}
+
+func analyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot, pins []domain.IPRuleSourceVersion) (domain.IntentAnalysis, error) {
 	if strings.TrimSpace(expectedTenant) == "" {
 		return domain.IntentAnalysis{}, fmt.Errorf("expected tenant ID is required")
 	}
@@ -69,6 +73,9 @@ func AnalyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot) (dom
 	}
 	policy, groups, err := doc.domainValues()
 	if err != nil {
+		return domain.IntentAnalysis{}, err
+	}
+	if err := checkIntentSourcePins(groups, pins); err != nil {
 		return domain.IntentAnalysis{}, err
 	}
 	// The internal document is single-tenant and must not hide an invalid

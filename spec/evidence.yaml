@@ -1097,3 +1097,18 @@ evidence:
       - icsm-115
     limitations:
       - 覆盖工作 ID 精确查询和签名观测，历史枚举、实际故障步骤和实时健康未纳入此证据
+  - id: icsm-867
+    title: 本地完整 IP 规则源在正式发布和双栈原生转发中可复现
+    kind: test
+    result: supports
+    context: verification/linux-routed-ip-source-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 真实 CLI、正式 serve、独立权威及 BIRD/nftables 双栈隔离环境
+    covers:
+      - icsm-102
+      - icsm-104
+      - icsm-76
+    limitations:
+      - 只覆盖授权目录内的有界普通文件及其编译绑定，远程获取及 DNS 另行验证

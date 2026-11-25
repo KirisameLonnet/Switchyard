@@ -118,6 +118,14 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	}
 	if routedNativeServeMode(mode) {
 		native := stageServeTestRoutedNode(t, readConfig, initialRead, mode)
+		if mode == "serve-routed-import" {
+			waitRoutedPreflight(t, ctx, "ip-source-installed")
+			proof := readServeTestRoutedReceipt(t, "/tmp/routed-import-receipt.json", 1)
+			checkRecordedRoutedReceipt(t, ctx, dir, operator, proof, true)
+			checkRoutedReceiptWatermark(t, ctx, config, intent, proof, true)
+			t.Log("the frozen IP group produced a signed native confirmation for the real dual-stack installation")
+			return
+		}
 		if mode == "serve-routed-choice" {
 			serveTestRoutedChoice(t, ctx, dir, operator, config, first, second, inputs, policy, native, p, nextOperation, rollbackOperation, issue)
 			return

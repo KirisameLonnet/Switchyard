@@ -85,6 +85,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "compile" {
 		return runCompile(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "import-rule-sources" {
+		return runImportRuleSources(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "node-prepare" {
 		return runNodePrepare(args[1:], out)
 	}

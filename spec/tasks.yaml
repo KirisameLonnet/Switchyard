@@ -11548,3 +11548,25 @@ tasks:
       since: 2026-11-25T04:43:39.508Z
       until: 2026-11-25T16:56:14.041Z
       epoch: 2
+  - id: icsm-866
+    title: 导入并冻结租户 IP 规则源及编译绑定
+    status: done
+    priority: high
+    intent: build
+    description: 从租户限定目录导入有界 IP/CIDR 文件，核对原始摘要和可选签名，生成完整规范化版本及可审阅意图组。正式登记和编译核对版本、租户与成员，失败输入保留原有效代次。用真实正式入口、etcd 及双栈原生报文验证；远程 HTTPS 与域名源另外验收。
+    source:
+      - icsm-102
+      - icsm-104
+      - icsm-76
+    dependsOn:
+      - icsm-854
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T05:00:44.073Z
+      until: 2026-11-25T17:03:14.830Z
+      epoch: 2

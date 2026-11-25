@@ -11,3 +11,7 @@ import (
 func openIntentFile(string) (*os.File, error) {
 	return nil, errors.New("unsupported platform")
 }
+
+func openLocalRuleSource(*os.Root, string) (*os.File, error) {
+	return nil, errors.New("unsupported platform")
+}

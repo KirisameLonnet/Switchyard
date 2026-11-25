@@ -17,3 +17,7 @@ func openIntentFile(path string) (*os.File, error) {
 	}
 	return os.NewFile(uintptr(fd), path), nil
 }
+
+func openLocalRuleSource(root *os.Root, path string) (*os.File, error) {
+	return root.OpenFile(path, unix.O_RDONLY|unix.O_NONBLOCK, 0)
+}

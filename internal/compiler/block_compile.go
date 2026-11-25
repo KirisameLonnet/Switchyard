@@ -140,7 +140,7 @@ type compileNFTAttachment struct {
 	BaseDigest  string `json:"baseDigest"`
 }
 
-type compileRuleSources struct {
+type legacyRuleSources struct {
 	SchemaVersion string   `json:"schemaVersion"`
 	TenantID      string   `json:"tenantId"`
 	Sources       []string `json:"sources"`
@@ -173,7 +173,6 @@ func CompileLinuxBlocks(tenant, version string, snapshots []domain.Snapshot) (Li
 
 	var inventory compileInventory
 	var capabilities compileCapabilities
-	var sources compileRuleSources
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], blockInventorySchema(), &inventory); err != nil ||
 		inventory.SchemaVersion != InventoryCompileSchema || !inventory.Complete {
 		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory is required"}
@@ -181,10 +180,6 @@ func CompileLinuxBlocks(tenant, version string, snapshots []domain.Snapshot) (Li
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], blockCapabilitiesSchema(), &capabilities); err != nil ||
 		capabilities.SchemaVersion != CapabilitiesCompileSchema {
 		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities", Details: "unknown capability snapshot"}
-	}
-	if err := decodeBlockSnapshot(byKind[domain.SnapshotSources], blockSourcesSchema(), &sources); err != nil ||
-		sources.SchemaVersion != RuleSourcesCompileSchema || sources.TenantID != tenant || len(sources.Sources) != 0 {
-		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "sources", Details: "this backend supports an empty local rule-source snapshot"}
 	}
 	blocks, err := blockClassifications(tenant, inventory.Ingress)
 	if err != nil {
@@ -222,7 +217,11 @@ func freezeCompileInputs(tenant, version string, snapshots []domain.Snapshot) (d
 	for _, snapshot := range frozen {
 		byKind[snapshot.Kind] = snapshot
 	}
-	analysis, err := AnalyzeIntentSnapshot(tenant, byKind[domain.SnapshotIntent])
+	pins, err := readCompileRuleSources(tenant, byKind[domain.SnapshotSources])
+	if err != nil {
+		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, err
+	}
+	analysis, err := analyzeIntentSnapshot(tenant, byKind[domain.SnapshotIntent], pins)
 	if err != nil {
 		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, CompileDiagnostic{Code: "invalid-intent", Field: "intent", Details: err.Error()}
 	}

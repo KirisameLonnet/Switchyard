@@ -230,11 +230,6 @@ func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.S
 	if capabilities.SchemaVersion != capabilitySchema || len(capabilities.Nodes) > 1024 {
 		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities", Details: "unknown Linux host capability snapshot"}
 	}
-	var sources compileRuleSources
-	if decodeBlockSnapshot(byKind[domain.SnapshotSources], blockSourcesSchema(), &sources) != nil ||
-		sources.SchemaVersion != RuleSourcesCompileSchema || sources.TenantID != tenant || len(sources.Sources) != 0 {
-		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "sources", Details: "this backend supports an empty local rule-source snapshot"}
-	}
 	ingresses, err := blockClassifications(tenant, inventory.Ingress)
 	if err != nil {
 		return empty, err

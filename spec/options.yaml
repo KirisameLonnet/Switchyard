@@ -468,6 +468,7 @@ options:
     catalog: https://pkg.go.dev/encoding/json
     related:
       - icsm-712
+      - icsm-866
   - id: icsm-725
     title: Ant Design 5、ProComponents 和 OpenAPI TypeScript 客户端
     status: open

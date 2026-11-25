@@ -59,7 +59,7 @@ SETUP
     -f -s /tmp/bird.ctl -P /tmp/bird.pid -c /tmp/bird.conf
   wait_routed_export -4 yes
   wait_routed_export -6 yes
-  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-watch|serve-routed-deps|serve-routed-schedule) prepare_routed_peers ;; esac
+  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule) prepare_routed_peers ;; esac
   docker exec "$node" "$native_nft" -j list ruleset > "$work/routed-baseline"
   class_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
   guard_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
@@ -463,6 +463,22 @@ stage_routed_signing_keys() {
 transfer_routed_receipt() {
   chmod 0600 "$work/$1.json"
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - "$1.json" | docker cp - "$ory:/tmp"
+}
+
+exercise_routed_ip_source() {
+  copy_routed_node_config
+  stage_routed_signing_keys
+  run_routed_apply node --sign-key /tmp/routed-signing.seed > "$work/routed-import-receipt.json"
+  routed_ping imported-source-v4 192.0.2.2 203.0.113.80 0
+  routed_ping imported-source-v6 2001:db8:1::2 2001:db8:80::1 0
+  routed_ping unrelated-source-v4 192.0.2.3 203.0.113.80 0
+  routed_ping unrelated-source-v6 2001:db8:1::3 2001:db8:80::1 0
+  test "$(routed_counter via_chosen)" -ge 2
+  test "$(routed_counter managed_leaks)" -eq 0
+  test "$(routed_counter via_fallback)" -ge 2
+  transfer_routed_receipt routed-import-receipt
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-ip-source-installed
+  echo 'native dual-stack traffic matched the imported IP object and preserved the unrelated fallback traffic'
 }
 
 exercise_routed_upgrade() {

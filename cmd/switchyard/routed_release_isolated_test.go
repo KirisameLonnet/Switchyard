@@ -37,7 +37,7 @@ func routedMultiServeMode(mode string) bool {
 }
 
 func routedWriterServeMode(mode string) bool {
-	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade" || mode == "serve-routed-watch" || routedClassServeMode(mode)
+	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade" || mode == "serve-routed-watch" || mode == "serve-routed-import" || routedClassServeMode(mode)
 }
 
 func routedClassServeMode(mode string) bool {
@@ -105,9 +105,14 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		}
 		t.Log("official registration refused the other tenant's nested source on the same physical ingress")
 	}
-	registerServeCompilationInputs(t, ctx, dir, config, inputs)
-
 	policy := load("intent")
+	policyFile, sourcesFile := "/tmp/route-intent.json", "/tmp/route-sources.json"
+	if mode == "serve-routed-import" {
+		fixture := prepareRoutedIPSource(t, ctx, dir, config, store, inputs, policy)
+		inputs, policy, policyFile, sourcesFile = fixture.inputs, fixture.policy, fixture.policyFile, fixture.sourcesFile
+	} else {
+		registerServeCompilationInputs(t, ctx, dir, config, inputs)
+	}
 	preview := func(client *http.Client, tenant string, candidate []byte, expected int) string {
 		t.Helper()
 		request := map[string]any{"tenantId": tenant, "resourceId": resource, "createIfAbsent": true, "candidate": candidate}
@@ -131,6 +136,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("failed to construct a destination outside the frozen observations")
 	}
 	preview(first, tenant, unknownDestination, http.StatusPreconditionFailed)
+	if mode == "serve-routed-import" {
+		preview(first, tenant, equivalentUnpinnedIPSource(t, policy), http.StatusPreconditionFailed)
+		t.Log("official preview refused a semantically equivalent substituted group instead of accepting it as the frozen rule-source version")
+	}
 	if mode == "serve-routed-choice" {
 		unknown := bytes.Replace(policy, []byte(`"backup-exit"`), []byte(`"unknown-backup"`), 1)
 		if bytes.Equal(unknown, policy) {
@@ -305,10 +314,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	intentVersion := "resource-" + serveTestDigest([]byte(resource)) + ".1.2"
 	offline := exec.CommandContext(ctx, "/tmp/switchyard", "compile", "--tenant", tenant, "--compiler-version", wantCompiler,
-		"--intent", "/tmp/route-intent.json", "--intent-version", intentVersion,
+		"--intent", policyFile, "--intent-version", intentVersion,
 		"--inventory", "/tmp/route-inventory.json", "--inventory-version", "fixture-v1",
 		"--capabilities", "/tmp/route-capabilities.json", "--capabilities-version", "fixture-v1",
-		"--rule-sources", "/tmp/route-sources.json", "--rule-sources-version", "fixture-v1")
+		"--rule-sources", sourcesFile, "--rule-sources-version", inputs.Sources.Version)
 	frozen, err := offline.Output()
 	if err != nil || !bytes.Equal(bytes.TrimSpace(frozen), record.Artifact) {
 		t.Fatal("separate process did not reproduce the exact routed release with the same frozen inputs")

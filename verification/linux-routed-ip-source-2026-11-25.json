@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-866"],
+  "requirements": ["icsm-102", "icsm-104", "icsm-76"],
+  "workspace": "finicky-vampirebat，基线 e5d5c5f 及本提交的导入、编译和原生联测变更。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "一次性控制面与双栈路由命名空间。临时文件、外部文件哨兵、签名密钥和持久库均为独立测试实例。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-import",
+      "exit": 0,
+      "transcriptSha256": "750af7be7a823e6eecaedae2d6f50f5270017369ed781a3d83cda9256550614a",
+      "outputExcerpt": [
+        "real import and fenced registration rejected empty, corrupt, oversized, wrong format, bad signature, path traversal, symlink escape, FIFO and foreign or modified signed sources; the old etcd version held",
+        "official preview refused a semantically equivalent substituted group instead of accepting it as the frozen rule-source version",
+        "native dual-stack traffic matched the imported IP object and preserved the unrelated fallback traffic",
+        "the frozen IP group produced a signed native confirmation for the real dual-stack installation",
+        "--- PASS: TestIsolatedServeBrowser (10.60s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcriptSha256": "775ffe18f7cc4da8ccd4c0f1ae161ff120b1e8eaaf8e825fdaa5de8c7cfb91f1",
+      "outputExcerpt": ["competing real publications created one new version; a fresh serve process read both durable generations", "--- PASS: TestIsolatedServeBrowser (6.88s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "94550d150c007ba4381ca43dcc478dfe856981364450b58c28b59cac8785cf0a",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "正式导入命令规范化混合 IPv4、IPv6、重复项、大小写和注释，并实际验证签名。错误导入没有产生部分输出或泄漏文件哨兵。受保护登记拒绝外租户快照和改写过的已签名规范化前缀，真实 etcd 原指针的字节和更新修订均不变。",
+    "正式预览接受匹配冻结源的直接组，拒绝产生同一地址集合的替代嵌套组。两副本发布与离线命令重算得到相同原生制品。目标报文实际经 BIRD 指定出口，非受管双栈报文仍经隔离备用出口，受管流量未泄漏。"
+  ],
+  "limitations": ["覆盖受保护租户目录的普通 IP/CIDR 文件。远程网络获取、压缩源、域名解析和大对象存储另行验证。"]
+}
