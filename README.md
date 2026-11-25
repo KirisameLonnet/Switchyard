@@ -128,6 +128,8 @@ OpenWrt 原生安装能力仍待交付。携带旧版 OpenWrt 能力编码的新
 
 在 OpenWrt 25.12.6 x86/64 上运行 `switchyard node-openwrt-inspect`，可独立读取 UCI 已提交声明、netifd 接口状态、fw4 渲染结果及活动 nftables 表摘要。共享 UCI 待提交修改或两次采样不一致时返回失败，声明和活动摘要可用于判断原生 reload 前后的变化。[OpenWrt 原生观察验收](verification/openwrt-native-observation-2026-11-25.json)
 
+使用 `node-openwrt-inspect --fw4-lease FILE` 核对已登记的转发租约。私有 JSON 提供 `leaseId` 和 `networkInterface`。节点核对 netifd 接口、UCI 命名 include、受保护片段和活动 forward 链首条跳转，分别报告声明和活动链摘要。正式写入与恢复流程仍在实现。[OpenWrt fw4 租约验收](verification/openwrt-native-fw4-lease-2026-11-25.json)
+
 同一命令还接受 Linux 路由的 capabilities 和 inventory 编码。v1 支持精确主机地址，v2 增加 TCP、UDP 和目的端口闭区间，v3 支持目的网段，v4 支持已归属的源前缀，v5 根据明确的冻结状态按顺序选择出口，v6 支持冻结路径中的既有下游一对一 SNAT 和精确逆向还原。节点核对完整地址区间的前向与回程，并检查已跳过出口的原生专用路由表。各版本输出防护与入口分类制品及 PlanHash。[固定主机路由编译验收](verification/linux-host-route-compile-2026-11-25.json) · [传输层路由隔离验收](verification/linux-routed-transport-2026-11-25.json) · [目的网段安装验收](verification/linux-routed-destination-range-2026-11-25.json) · [源前缀安装验收](verification/linux-routed-source-range-2026-11-25.json) · [有序出口验收](verification/linux-routed-egress-choice-2026-11-25.json) · [既有下游 SNAT 验收](verification/linux-existing-snat-2026-11-25.json)
 
 Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_JSON` 验证编译器的原始输出以及实际 nftables 挂接。私有配置包含 `nftPath`、预期 `planHash` 和 `lease`，租约字段与[本地隔离示例](internal/integration/linux/test_block_isolated.sh)一致。准备操作只检查计划、基础规则集及内核 generation。[节点准备隔离验证](verification/linux-node-preparation-2026-11-25.json)

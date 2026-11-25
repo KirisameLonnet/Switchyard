@@ -2020,3 +2020,18 @@ evidence:
       - icsm-132
     limitations:
       - 许可到期、水位损坏、浏览器 Apply 和混合平台就绪仍待整轮实测。
+  - id: icsm-1004
+    title: 签名 OpenWrt 原生 fw4 租约、文件所有权及活动顺序读回
+    kind: test
+    result: supports
+    context: verification/openwrt-native-fw4-lease-2026-11-25.json
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64、Linux 6.12.112、QEMU 11.1.3 KVM，来宾无外接网卡，实际 netifd 软件桥
+    scenario: 用正式节点 CLI 识别预登记 UCI/ubus、fw4 原生生成和活动表，拒绝待提交、重复、符号链接和前置规则
+    version: 863c527 加本提交
+    strength: strong
+    covers:
+      - icsm-90
+      - icsm-92
+    limitations:
+      - 只读范围。夹具执行原生片段替换和恢复。正式写入、LuCI、重启与转发待产品验证。

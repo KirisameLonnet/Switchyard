@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-973",
+  "checkout": "863c527 加原生 fw4 租约读回与签名镜像验证",
+  "environment": {
+    "platform": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64 ext4，Linux 6.12.112，QEMU 11.1.3 KVM",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "nativeVersions": "uci 66127cd7、rpcd d99f703e、netifd cbb83a18、firewall4 b6e51575",
+    "scope": "一个无外接网卡的来宾，netifd 创建实际软件桥和静态接口；只读签名基础镜像，每次使用独立 qcow2 写层"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh include",
+      "exit": 0,
+      "transcriptSha256": "4e53aa31c44e6022a1e6969991e097ffe7f7ac6dd20b8528a3a678bcac1a894a",
+      "guestSerialSha256": "cfb6ea09b79e54acdb05fe30580a3998ad019ec2c3bfe0f4592e55cd20aeb4bc",
+      "outputExcerpt": [
+        "Ruleset passes nftables check.",
+        "fw4 placed registered includes in native order and restored the dedicated fragment while preserving the independent UCI declaration and live chain."
+      ]
+    },
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh lease",
+      "exit": 0,
+      "transcriptSha256": "b66ace34d6f877fc717456eb9cf78e5d342caab4b843cf0e6f937889846f80e1",
+      "guestSerialSha256": "af0a64f723cbf4e8b599be6245f5c7c3067e42ab4459747500d5565a317be7b5",
+      "outputExcerpt": [
+        "Shipped lease observation refused staged edits, a symlink with identical bytes and a duplicate native registration.",
+        "Shipped lease observation rejected a real independent include ahead of the managed jump.",
+        "fw4 placed registered includes in native order and restored the dedicated fragment while preserving the independent UCI declaration and live chain."
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "ca8b3cd664644cd42fa5f4f88916fac014a628406fc108aabd6f2bc9b550c525",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "nativeContract": "https://raw.githubusercontent.com/openwrt/firewall4/b6e5157527d361f99ad52eaa6da273cb0f2dfd59/root/usr/share/ucode/fw4.uc",
+  "scope": [
+    "交付命令从实际 ubus、netifd、fw4 和 nft 读回冻结的租约。有效命名节、真实静态 L3 接口、唯一原生挂接及 root 所有的文件全部成立时返回摘要。实际候选 reload 前后读取不同的声明和活动链摘要。",
+    "原生 UCI 待提交、双声明引用、权限隔离的路径替换，以及独立本地规则早于受管跳转时分别拒绝。隔离夹具只更新专属片段并执行 fw4 reload，独立 UCI 和活动链保持。"
+  ],
+  "limitations": [
+    "证据覆盖 OpenWrt 租约和原生顺序的只读边界。专属片段变更与恢复由夹具执行。正式 Work、受管写入、procd 超时、LuCI Apply、设备重启及真实转发仍待交付。"
+  ],
+  "diagnostics": [
+    {
+      "transcriptSha256": "1346f779405e0955335a187471ac0e4a6dfeb155025b6b1919548ceac40d063e",
+      "result": "首轮原生 include 夹具在已签名的 BusyBox 中缺少 paste。调整为核对隔离接口，再等待实际 fw4 forward 链，重新运行通过。"
+    }
+  ]
+}
