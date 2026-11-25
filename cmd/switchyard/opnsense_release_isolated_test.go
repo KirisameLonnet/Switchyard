@@ -151,9 +151,15 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	workPath := "/v1/commit-work?tenantId=" + pfReleaseTenant + "&resourceId=policy&workId=" + release.WorkId
 	code, data = serveTestRequest(t, ctx, browser, http.MethodGet, workPath, nil, false)
 	var work v1.GetCommitWorkResponse
-	if code != http.StatusOK || protojson.Unmarshal(data, &work) != nil || work.GetRoutedInstallation().GetPhase() !=
-		v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNKNOWN {
-		t.Fatal("a compiled PF release without native readback must report unknown installation")
+	if code != http.StatusOK || protojson.Unmarshal(data, &work) != nil {
+		t.Fatalf("could not read the scoped PF Work: HTTP %d (%s)", code, data)
+	}
+	status := work.GetRoutedInstallation()
+	if status.GetPhase() != v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION ||
+		status.GetDesiredRevision() != release.Revision || len(status.GetNodes()) != 1 ||
+		status.Nodes[0].NodeId != pfReleaseNode || status.Nodes[0].NamespaceId != pfReleaseScope ||
+		status.Nodes[0].ConfirmedRevision != 0 || status.Nodes[0].ObservedDigest != "" {
+		t.Fatal("a known PF scope must await confirmation without claiming a native readback")
 	}
 	path := "/v1/commit-work/artifact?tenantId=" + pfReleaseTenant + "&resourceId=policy&workId=" + release.WorkId
 	code, data = serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
@@ -189,7 +195,7 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	reproducePFRelease(t, ctx, dir, inputs, valid, artifact.Artifact)
 	t.Logf("both shipped replicas previewed the same signed-guest %s %s PF observations; the formal release and independent CLI reproduced PlanHash %s",
 		traffic.family, protocol, planHash)
-	requireStale := serveTestOPNsenseAssignment(t, ctx, dir, config, intent, authority, &work, b.Rule)
+	requireStale := serveTestOPNsenseAssignment(t, ctx, dir, config, intent, authority, browser, peer, &work, b.Rule)
 
 	// Dropping just the alternate path leaves a registered observation set.
 	// Compilation still rejects its use as a fallback, even for an existing Work.
@@ -217,7 +223,7 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 }
 
 func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
-	work *v1.GetCommitWorkResponse, rule domain.OPNsenseFilterRule) func() {
+	browser, peer *http.Client, work *v1.GetCommitWorkResponse, rule domain.OPNsenseFilterRule) func() {
 	t.Helper()
 	const original, renewal, alternate = "pf-initial", "pf-renewal", "pf-concurrent"
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
@@ -306,6 +312,9 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	read(request(p), true)
 	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == pfLiveServeMode {
 		verifyOPNsenseGuestPreparation(t, ctx, request(p), work.PlanHash)
+		if opnsenseSignedReceiptFixture() {
+			verifyOPNsenseGuestReceipt(t, ctx, dir, operatorFile, prefix, intent, browser, peer, p)
+		}
 	}
 	next, competitor := p, p
 	next.OperationID, next.NodeFence = renewal, 2

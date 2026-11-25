@@ -545,14 +545,16 @@ options:
     description: 采用 Go 标准 Ed25519 做逐节点回执签验，复用独立 etcd Txn、不可变登记和逐键 RBAC 保存有效挑战及回执。节点签名用途与现有 mTLS 传输分离。
     kind: cots
     catalog: https://pkg.go.dev/crypto/ed25519
-    expected: 独立核对一个明确恢复轮次、租用作用域、原生观察摘要和封存检查点。
+    expected: 独立核对恢复轮次、租用作用域、原生观察摘要和封存检查点；同一签名与事务能力可记录 OPNsense Work 原生安装、管理读回和作用域水位。
     cost: 复用已锁定 Go 和 etcd。新增范围是每节点签名密钥保管，以及独立权威的轮次记录和运维权限。
     evidence:
       - icsm-752
+      - icsm-999
     related:
       - icsm-750
       - icsm-832
       - icsm-899
+      - icsm-998
   - id: icsm-779
     title: Ory Kratos 原生管理恢复码与原生密码设置
     status: open

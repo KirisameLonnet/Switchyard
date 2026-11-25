@@ -188,7 +188,9 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 首次激活要求本地恢复服务持有执行租约。将交付二进制置于 `/usr/local/sbin/switchyard`，安装 [rc 服务](internal/platform/opnsense/native/switchyard_gateway)至 `/usr/local/etc/rc.d/switchyard_gateway`，安装[服务配置](internal/platform/opnsense/native/switchyard_gateway.rc.conf)至 `/etc/rc.conf.d/switchyard_gateway`，用 `service switchyard_gateway start` 启动。节点在写入前记录本批对象的精确前后态和确认期限。服务可在管理接口失联时从持久记录恢复本批原网关，并保留独立原生编辑。对同一受管对象的冲突修改会保留现场并记录 `conflict`。[离线恢复与原生并发修改验收](verification/opnsense-offline-recovery-2026-11-25.json)
 
-Web UI Apply、完整设备重启后的协调和中心签名回执仍待验收。原生 Automation 保存点在隔离来宾中曾撤销同一模型的并发独立规则。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
+节点在 `node-opnsense-apply` 追加 `--sign-key FILE` 可签名已核对的 PF 与管理路径，FILE 为本节点独占的 32 字节 Ed25519 seed，公钥登记在独立权威的 `routedSigners`。运维用 `switchyard record-opnsense-receipt --config OPERATOR_CONFIG --receipt FILE` 持久录入回执。中心核对当前授权、制品与输入代次，同一操作的响应未知时重试原回执。Work 按作用域显示等待、确认或未知。[原生签名确认验收](verification/opnsense-signed-receipt-2026-11-25.json)
+
+Web UI Apply、后继版本和完整设备重启后的协调仍待验收。原生 Automation 保存点在隔离来宾中曾撤销同一模型的并发独立规则。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
 
 ## 开发文档
 

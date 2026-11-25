@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -113,24 +112,6 @@ func runNodeRoutedOperation(command string, args []string, out io.Writer) error 
 	}
 	return json.NewEncoder(out).Encode(nodeRoutedPreparation{PlanHash: assignment.Permit.PlanHash,
 		NodeFence: assignment.Permit.NodeFence, Revision: assignment.Permit.TargetRevision, NFT: nft, Routes: routes})
-}
-
-func readRoutedSigningKey(ctx context.Context, authority *etcd.NodeBlockAuthority, scope domain.NodeRecoveryScope, path string) (ed25519.PrivateKey, error) {
-	signer, err := authority.RoutedReceiptSigner(ctx, scope)
-	if err != nil {
-		return nil, err
-	}
-	seed, err := readPrivateBootstrapFile(path, ed25519.SeedSize)
-	defer clear(seed)
-	if err != nil || len(seed) != ed25519.SeedSize {
-		return nil, domain.ErrRoutedReceipt
-	}
-	key := ed25519.NewKeyFromSeed(seed)
-	if base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)) != signer.PublicKey {
-		clear(key)
-		return nil, domain.ErrRoutedReceipt
-	}
-	return key, nil
 }
 
 func signRoutedReceipt(authority string, result agent.RoutedReceipt, key ed25519.PrivateKey) (domain.SignedRoutedInstallation, error) {

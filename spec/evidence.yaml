@@ -1935,3 +1935,20 @@ evidence:
       - icsm-109
     limitations:
       - 混合输入为纯计算测试；正式发布和跨平台运行时依赖仍需完成
+  - id: icsm-999
+    title: 真实 OPNsense 安装的签名回执、水位与双副本确认
+    kind: test
+    result: supports
+    context: verification/opnsense-signed-receipt-2026-11-25.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10 KVM，configd、PF、独立管理探针、双真实 serve 和两个隔离 mTLS etcd 3.6.17
+    scenario: 实际网关切换，错误节点密钥无写入，丢弃原生响应后签名重放，两个中心进程并发记录和确认丢失，拒绝外签、篡改及无同事务历史的水位
+    version: cb1cfd7 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-96
+      - icsm-98
+      - icsm-109
+      - icsm-132
+    limitations:
+      - 单节点 IPv4 首次安装；后继版本、Web UI Apply、整机重启和跨平台协调未覆盖

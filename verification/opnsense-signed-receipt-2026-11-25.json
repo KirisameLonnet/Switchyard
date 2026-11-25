@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-998",
+  "checkout": "cb1cfd7 加 OPNsense 原生签名、持久回执及正式 Work 读回工作区变更",
+  "environment": {
+    "node": "QEMU 11.1.3 KVM，签名离线更新的 OPNsense 26.1.11_10 amd64，FreeBSD 14.3-RELEASE-p16；实际 PF、configd、UFS、独立管理接口",
+    "control": "rootless Docker 网络隔离，两个交付 serve、真实 Ory Kratos、PostgreSQL 与两个独立 mTLS etcd 3.6.17",
+    "toolchain": "go1.27.4-X:nodwarf5 Linux amd64，交叉构建 FreeBSD 节点",
+    "labDiskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=sign-receipt internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "7128124f197c316b95441e487b59043307fe932c9a3cf8d9aed8a37cdb674b69",
+      "guestSerialSha256": "ba50a3aa48af629b55007e7ac02a36a6278603faa470289f97c07701d833cdd9",
+      "planHash": "0e752b2d11f0a700023fe3d185b5c2eb33282b235479f5db3a0a62ac103c11ba",
+      "workId": "work-e2682af3b0c52b7b2d88ceba2b164fdf161322327a6962bab24c875c6f47b303",
+      "outputExcerpt": [
+        "The formal OPNsense agent installed a new PF egress and replayed the native result.",
+        "The live OPNsense agent rejected a wrong key before writing and reproduced the signed readback after losing the initial reply.",
+        "both shipped replicas confirmed the signed native OPNsense Work work-e2682af3b0c52b7b2d88ceba2b164fdf161322327a6962bab24c875c6f47b303 at PlanHash 0e752b2d11f0a700023fe3d185b5c2eb33282b235479f5db3a0a62ac103c11ba; two writer processes and retry shared one receipt revision",
+        "Work refused an isolated storage rewrite of a genuine proof without the matching atomic history",
+        "--- PASS: TestIsolatedServeBrowser (86.63s)"
+      ]
+    },
+    {
+      "command": "go test ./internal/adapters/etcd -run '^TestOPNsenseReceiptDecodesCanonicalEmbeddedScope$' -count=1 -v",
+      "exit": 0,
+      "outputExcerpt": ["--- PASS: TestOPNsenseReceiptDecodesCanonicalEmbeddedScope (0.00s)"]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_EVIDENCE=EXPORTED_IPV6_OBSERVATION internal/integration/orykratos/test_isolated.sh serve-opnsense-release",
+      "exit": 0,
+      "transcriptSha256": "54509ce40b6d3a9ea3c62df93bebf0871c1470f9fd21e057cf0f012581238b26",
+      "outputExcerpt": [
+        "official scoped OPNsense issuance and mTLS claim verified the genuine PF plan, exact replay, competing fences and foreign, expired or mismatched inputs",
+        "--- PASS: TestIsolatedServeBrowser (4.79s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "cb5a2638a266227895d8a6a01dd037f7fea44d4bddd995eb2063abbd26617aa3",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "repairedFailure": {
+    "transcriptSha256": "cef5faf2f1a9f42a43b11d395c873259c69abf393b40b33215bd76ac16f96fc4",
+    "observation": "签名、原子历史和水位均已存在，但旧通用形状解码拒绝 OPNsense 许可的内嵌作用域，Work 仍返回未知。针对该记录使用规范编码复核，并验证重复字段被拒绝。"
+  },
+  "scope": [
+    "合法 Work 通过现场原生配置和 PF 流程切换 IPv4 TCP 网关。用户的无关路径和拒绝边界仍通过真实报文验证。",
+    "错误节点密钥在写入前拒绝。丢弃第一次原生安装和签名响应后重新读回相同签名，原生配置与 PF 摘要保持不变。",
+    "中心拒绝其他密钥及篡改作用域。两个独立运维进程并发记录，丢弃一个响应，再重试获取同一不可变回执和同一 etcd 水位。两个正式副本均从等待变为确认；回写单条水位以模拟失去同事务历史时，Work 变为未知。"
+  ],
+  "limitations": [
+    "正向签名在一个实际 OPNsense 来宾的 IPv4 首次安装执行，IPv6 回归仅覆盖冻结观测到正式发布和领用。后续版本切换、跨权威代次、跨平台运行时依赖、浏览器 Web UI Apply 和整机重启仍需验证。"
+  ]
+}

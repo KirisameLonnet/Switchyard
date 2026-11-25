@@ -30,8 +30,13 @@ const pfGuestManagementDown = "/tmp/pf-management-down"
 const pfGuestManagementDenied = "/tmp/pf-management-denied"
 const pfGuestManagementUp = "/tmp/pf-management-up"
 const pfGuestManagementRecovered = "/tmp/pf-management-recovered.json"
+const pfGuestSignedReceipt = "/tmp/pf-gateway-signed.json"
 
-func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config serveConfig) {
+func opnsenseSignedReceiptFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "sign-receipt"
+}
+
+func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config serveConfig, signingSeed []byte) {
 	t.Helper()
 	if err := os.Mkdir(pfGuestClientDirectory, 0700); err != nil {
 		t.Fatal(err)
@@ -60,6 +65,12 @@ func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config se
 	}
 	writeServeTestJSON(t, filepath.Join(pfGuestClientDirectory, "node.json"), reader)
 	writeServeTestJSON(t, filepath.Join(pfGuestClientDirectory, "management.json"), startOPNsenseManagementProbe(t, dir))
+	if opnsenseSignedReceiptFixture() {
+		if len(signingSeed) != 32 {
+			t.Fatal("OPNsense guest signing seed was not registered")
+		}
+		writeServeTestFile(t, filepath.Join(pfGuestClientDirectory, "routed-signing.seed"), signingSeed)
+	}
 	writeServeTestFile(t, filepath.Join(pfGuestClientDirectory, "ready"), []byte("ready\n"))
 	waitServeTestWithin(t, ctx, nil, 125*time.Second, "live OPNsense rules observation", func() bool {
 		_, err := os.Stat(pfGuestObservation)
@@ -186,7 +197,7 @@ func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request e
 			t.Fatal("OPNsense recovery did not report both the restored Work and preserved independent rule")
 		}
 	}
-	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "1" || mode == "crash-reload" {
+	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "1" || mode == "crash-reload" || mode == "sign-receipt" {
 		const resultFile = "/tmp/pf-gateway-applied.json"
 		waitServeTestWithin(t, ctx, nil, 55*time.Second, "formal OPNsense native applied and replayed", func() bool {
 			_, err := os.Stat(resultFile)

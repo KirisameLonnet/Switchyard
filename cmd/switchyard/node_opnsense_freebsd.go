@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,6 +18,7 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/agent"
+	"switchyard/internal/domain"
 	"switchyard/internal/platform/opnsense"
 )
 
@@ -125,16 +127,40 @@ func runNodeOPNsenseApply(args []string, out io.Writer) error {
 		return err
 	}
 	defer closeAuthority()
+	var signingKey ed25519.PrivateKey
+	if options.signingKey.set {
+		signingKey, err = readRoutedSigningKey(ctx, authority, config.Request.NodeRecoveryScope, options.signingKey.value)
+		if err != nil {
+			return err
+		}
+		defer clear(signingKey)
+	}
+	var permit domain.OPNsensePlanPermit
 	read := func(ctx context.Context) (agent.OPNsenseAssignment, error) {
 		assignment, err := authority.ReadOPNsensePlan(ctx, intent, config.Authority.Intent.Root, config.Request)
 		if err != nil {
 			return agent.OPNsenseAssignment{}, err
 		}
+		permit = assignment.Permit
 		return scopedOPNsenseAssignment(assignment)
 	}
 	result, err := agent.ApplyOPNsenseGateway(ctx, management, read)
 	if err != nil {
 		return err
+	}
+	if signingKey != nil {
+		if result.PlanHash != permit.PlanHash || result.OperationID != permit.OperationID ||
+			result.TargetRevision != permit.TargetRevision || result.NodeFence != permit.NodeFence {
+			return domain.ErrOPNsenseReceipt
+		}
+		receipt, err := domain.SignOPNsenseInstallation(domain.OPNsenseInstallation{
+			SchemaVersion: domain.OPNsenseReceiptVersion, AuthorityID: config.Authority.Recovery.AuthorityID, Permit: permit,
+			RulesDigest: result.RulesDigest, ManagementDigest: result.Management,
+		}, signingKey)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(receipt)
 	}
 	return json.NewEncoder(out).Encode(result)
 }

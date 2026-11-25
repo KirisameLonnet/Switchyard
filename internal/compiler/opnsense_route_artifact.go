@@ -42,42 +42,64 @@ func ProjectOPNsenseRouteArtifact(raw []byte, tenant, node, namespace, authorize
 		}
 		return empty, ErrInvalidPlan
 	}
+	release, irDigest, err := verifyOPNsenseRouteRelease(raw, tenant, authorizedHash)
+	if err != nil {
+		return empty, err
+	}
+	for _, plan := range release.NativePlans {
+		if plan.NodeID == node && plan.NamespaceID == namespace {
+			return OPNsenseNodeArtifact{Inputs: release.Inputs, IRDigest: irDigest, Steps: release.Steps, Plan: plan}, nil
+		}
+	}
+	return empty, ErrInvalidPlan
+}
+
+func OPNsenseRouteReleaseScopes(raw []byte, tenant, authorizedHash string) ([]domain.NodeRecoveryScope, error) {
+	release, _, err := verifyOPNsenseRouteRelease(raw, tenant, authorizedHash)
+	if err != nil {
+		return nil, err
+	}
+	scopes := make([]domain.NodeRecoveryScope, 0, len(release.NativePlans))
+	for _, plan := range release.NativePlans {
+		scopes = append(scopes, domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.NodeID, NamespaceID: plan.NamespaceID})
+	}
+	return scopes, nil
+}
+
+func verifyOPNsenseRouteRelease(raw []byte, tenant, authorizedHash string) (OPNsenseRouteCompilation, string, error) {
+	var empty OPNsenseRouteCompilation
 	var release OPNsenseRouteCompilation
 	if len(raw) == 0 || len(raw) > maxPlanIRBytes || !validPathDigest(authorizedHash) ||
 		!decodeCanonicalArtifact(raw, &release) ||
 		release.SchemaVersion != OPNsenseRoutePlanSchema || release.Inputs.CompilerVersion != OPNsenseRouteReleaseCompiler ||
 		release.IR.TenantID != tenant || release.IR.Policy.Default == nil || release.IR.Policy.Default.Kind != domain.ActionBlock ||
 		release.PlanHash != authorizedHash || len(release.NativePlans) == 0 || len(release.NativePlans) > maxPlanSteps/4 {
-		return empty, ErrInvalidPlan
+		return empty, "", ErrInvalidPlan
 	}
 	steps := make([]domain.NativePlanStep, 0, len(release.NativePlans)*4)
-	selected := -1
 	for i, plan := range release.NativePlans {
 		if !validPlanID(plan.NodeID) || !validPlanID(plan.NamespaceID) ||
 			i > 0 && release.NativePlans[i-1].NodeID >= plan.NodeID || len(plan.ManagedIngress) == 0 || len(plan.Routes) == 0 ||
 			len(plan.PrerequisiteScopes) != 0 {
-			return empty, ErrInvalidPlan
+			return empty, "", ErrInvalidPlan
 		}
 		proof, err := bindOPNsensePlan(plan)
 		if err != nil {
-			return empty, ErrInvalidPlan
+			return empty, "", ErrInvalidPlan
 		}
 		steps = append(steps, proof...)
-		if plan.NodeID == node && plan.NamespaceID == namespace {
-			selected = i
-		}
 	}
 	ir, err := json.Marshal(release.IR)
-	if err != nil || selected < 0 {
-		return empty, ErrInvalidPlan
+	if err != nil {
+		return empty, "", ErrInvalidPlan
 	}
 	sum := sha256.Sum256(ir)
 	irDigest := hex.EncodeToString(sum[:])
 	identity, err := bindNativePlanDigest(tenant, release.Inputs, irDigest, steps)
 	if err != nil || identity.Hash != authorizedHash || !sameNativeSteps(identity.Steps, release.Steps) {
-		return empty, ErrInvalidPlan
+		return empty, "", ErrInvalidPlan
 	}
-	return OPNsenseNodeArtifact{Inputs: release.Inputs, IRDigest: irDigest, Steps: release.Steps, Plan: release.NativePlans[selected]}, nil
+	return release, irDigest, nil
 }
 
 func VerifyOPNsenseNodeArtifact(candidate OPNsenseNodeArtifact, tenant, node, namespace, authorizedHash string) error {

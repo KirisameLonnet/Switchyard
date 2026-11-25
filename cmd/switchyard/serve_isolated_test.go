@@ -146,6 +146,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		clear(signingKey)
 	}
 	var wireGuardSigningSeed []byte
+	var opnsenseSigningSeed []byte
 	if mode == "serve-opnsense-release" || mode == pfLiveServeMode || wireGuardServeMode(mode) {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
@@ -158,6 +159,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if mode == wireGuardLiveServeMode {
 			wireGuardSigningSeed = private.Seed()
 			defer clear(wireGuardSigningSeed)
+		}
+		if mode == pfLiveServeMode && opnsenseSignedReceiptFixture() {
+			opnsenseSigningSeed = private.Seed()
+			defer clear(opnsenseSigningSeed)
 		}
 		head.RoutedSigners = []domain.NodeRecoverySigner{{
 			Scope:     releaseScope,
@@ -387,7 +392,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == "serve-opnsense-release" || mode == pfLiveServeMode {
 		if mode == pfLiveServeMode {
-			stageOPNsenseGuest(t, ctx, dir, config)
+			stageOPNsenseGuest(t, ctx, dir, config, opnsenseSigningSeed)
 		}
 		serveTestOPNsenseRelease(t, ctx, dir, config, intent, authority, client, peer)
 		return

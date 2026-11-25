@@ -12497,7 +12497,7 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-958
-    notes: icsm-996 已验证混合离线 PlanHash；两平台的作用域证明与解释已实现并实测独立 CLI、历史 Linux 和 OPNsense 发布回归。待接入 OPNsense 签名水位及两种运行时依赖，再开放混合正式发布。
+    notes: icsm-996 与 icsm-997 验证统一离线 PlanHash、作用域证明及解释；icsm-999 已提供实际 OPNsense 签名水位。待把两种运行时依赖、失效和作用域领用接入统一正式发布。
     lifecycle: active
     readiness: ready
     claim:
@@ -12533,7 +12533,7 @@ tasks:
       since: 2026-11-25T09:54:36.714Z
       until: 2026-11-25T21:54:36.714Z
       epoch: 1
-    notes: 正式 Work、双权威与 UUID/租约已接到实际 OPNsense 原生安装。节点本地服务已覆盖 SIGKILL、离线超时、并发本地改动的恢复或冲突（icsm-989）。后续修订、中心签名回执及其丢失、跨代次接管和全设备重启仍需交付，继续依赖 icsm-974 平台生命周期。
+    notes: 真实 OPNsense 已验证正式 Work、双权威和原生网关安装，且已在 icsm-989 验证 SIGKILL、离线超时和独立编辑的恢复，在 icsm-999 验证原生签名、中心水位、两副本及 ACK 丢失。后继修订、跨代次接管、原生 Web UI Apply 与整机重启仍待交付和验证。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done
@@ -13333,7 +13333,7 @@ tasks:
       - icsm-958
   - id: icsm-998
     title: 由真实 OPNsense 节点签名并持久确认已应用 Work
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-932
@@ -13346,3 +13346,6 @@ tasks:
       - icsm-132
     dependsOn:
       - icsm-929
+    lifecycle: accepted
+    readiness: ready
+    notes: icsm-999 在实际 OPNsense 上验证首个原生网关切换的签名、错误密钥无写入、节点和中心响应丢失重试、并发录入只产生一个水位及双副本确认。单个水位与原历史不符时为未知。

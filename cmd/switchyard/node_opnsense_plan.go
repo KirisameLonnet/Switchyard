@@ -18,6 +18,7 @@ type nodeOPNsensePlanConfig struct {
 
 type nodeOPNsensePrepareOptions struct {
 	managementFile singleArgument
+	signingKey     singleArgument
 	verifyIngress  bool
 }
 
@@ -53,7 +54,8 @@ func readNodeOPNsensePlanConfig(command string, args []string, options *nodeOPNs
 			flags.BoolVar(&options.verifyIngress, "verify-ingress-rules", false, "")
 			usage += " [--management FILE] [--verify-ingress-rules]"
 		} else {
-			usage += " --management FILE"
+			flags.Var(&options.signingKey, "sign-key", "")
+			usage += " --management FILE [--sign-key FILE]"
 		}
 	}
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !file.set ||

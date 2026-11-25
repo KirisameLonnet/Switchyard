@@ -4,6 +4,9 @@ install -d -m 0700 "$client_dir"
 for leaf in node.json intent-node.pem intent-node-key.pem recovery-node.pem recovery-node-key.pem management.json; do
   install -m 0600 "/mnt/probe/pf-node-client/$leaf" "$client_dir/$leaf"
 done
+if [ -f /mnt/probe/sign-gateway-receipt ]; then
+  install -m 0600 /mnt/probe/pf-node-client/routed-signing.seed "$client_dir/routed-signing.seed"
+fi
 echo 'SWY_PF_AWAIT_REQUEST'
 IFS= read -r request64
 case "$request64" in *[!a-zA-Z0-9+/=]*|'') exit 1 ;; esac
@@ -86,6 +89,10 @@ jq -ncM --slurpfile result "$work/pf-management-recovered.json" '{switchyardFixt
 if [ -f /mnt/probe/apply-gateway ]; then
   apply_pf_node() {
     /mnt/probe/switchyard node-opnsense-apply --config "$1" --management "$client_dir/management.json"
+  }
+  sign_pf_node() {
+    /mnt/probe/switchyard node-opnsense-apply --config "$work/pf-node.json" \
+      --management "$client_dir/management.json" --sign-key "$1"
   }
   if apply_pf_node "$work/pf-node-foreign.json" > "$work/pf-apply-denied.json" 2> "$work/pf-apply-denied.err"; then exit 1; fi
   test ! -s "$work/pf-apply-denied.json"
@@ -260,6 +267,17 @@ SH
     done
     test -s "$work/pf-first-apply.json"
     echo 'formal OPNsense apply was killed between the saved model and PF reload; inherited lock serialized the next process, and the official retry read back the real active result'
+  elif [ -f /mnt/probe/sign-gateway-receipt ]; then
+    openssl rand -out "$client_dir/foreign-signing.seed" 32
+    chmod 0600 "$client_dir/foreign-signing.seed"
+    if sign_pf_node "$client_dir/foreign-signing.seed" > "$work/pf-wrong-signature.json" 2> "$work/pf-wrong-signature.err"; then exit 1; fi
+    test ! -s "$work/pf-wrong-signature.json"
+    grep -q 'routed installation receipt is invalid or stale' "$work/pf-wrong-signature.err"
+    test ! -e /conf/switchyard/opnsense-gateway.json
+    test "$config_before" = "$(sha256 -q /conf/config.xml)"
+    test "$pf_before" = "$(pfctl -P -a '*' -s rules | sha256 -q)"
+    sign_pf_node "$client_dir/routed-signing.seed" > /dev/null
+    apply_pf_node "$work/pf-node.json" > "$work/pf-first-apply.json"
   elif ! apply_pf_node "$work/pf-node.json" > "$work/pf-first-apply.json"; then
     pfctl -P -vv -s states | awk '/192[.]0[.]2[.]42/ { show=5 } show>0 { print; show-- }'
     if [ -f /conf/switchyard/opnsense-gateway.json ]; then jq '{phase}' /conf/switchyard/opnsense-gateway.json; fi
@@ -282,4 +300,12 @@ SH
   jq -e --arg pf "$pf_after" '.phase == "verified" and .result.activeRulesSha256 == $pf' /conf/switchyard/opnsense-gateway.json >/dev/null
   echo 'shipped node-opnsense-apply refused a pre-existing unapproved PF state, then installed a real new egress and replayed the local record without rewriting PF'
   jq -ncM --slurpfile result "$work/pf-replayed-apply.json" '{switchyardFixture:"pf-gateway-applied",result:$result[0]}'
+  if [ -f /mnt/probe/sign-gateway-receipt ]; then
+    sign_pf_node "$client_dir/routed-signing.seed" > "$work/pf-signed.json"
+    sign_pf_node "$client_dir/routed-signing.seed" | cmp - "$work/pf-signed.json"
+    test "$config_after" = "$(sha256 -q /conf/config.xml)"
+    test "$pf_after" = "$(pfctl -P -a '*' -s rules | sha256 -q)"
+    jq -e --arg pf "$pf_after" '.installation.activeRulesSha256 == $pf and (.signature | length == 86)' "$work/pf-signed.json" >/dev/null
+    printf 'SWY_PF_SIGNED_RECEIPT=%s\n' "$(cat "$work/pf-signed.json")"
+  fi
 fi

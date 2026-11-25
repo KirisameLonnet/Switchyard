@@ -29,7 +29,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
 	if format.SchemaVersion == compiler.OPNsenseRoutePlanSchema {
-		return unknown, nil
+		return s.lookupOPNsenseWork(ctx, request, keys, authScope, work, publicationKV, artifact)
 	}
 	if !compiler.IsLinuxHostPlan(format.SchemaVersion) {
 		return nil, nil
