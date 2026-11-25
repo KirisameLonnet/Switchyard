@@ -260,3 +260,10 @@ gates:
     scope:
       - icsm-839
     contract: reuse-survey
+  - id: icsm-885
+    title: Evidence follow-up for icsm-880 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-880
+    contract: evidence-followup

@@ -1272,3 +1272,48 @@ evidence:
       - icsm-86
     limitations:
       - 覆盖同一活动恢复代次、原许可有效且原安装可重读；不覆盖首次回执未持久或已过期、跨代次和完整平台验收。
+  - id: icsm-902
+    title: OPNsense 真实来宾固定 UUID 的作用域原语及组件比较
+    kind: test
+    result: supports
+    context: verification/opnsense-scoped-rule-2026-11-25.json
+    coverage: partial
+    configuration: 签名 OPNsense 26.1.11_10 / FreeBSD 14.3-p16，QEMU/KVM 无网卡及真实 PF
+    scenario: 独立进程竞争既有规则网关、精确重放、外部匹配字段改动与作用域恢复
+    version: 7eb3d38 + icsm-882
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: 签名来宾串行转录与 COTS 官方来源核对
+    covers:
+      - icsm-96
+      - icsm-98
+      - icsm-883
+    limitations:
+      - 只覆盖原生模型与 IPv4 TCP 活动 PF；正式节点批次、独立管理探针、数据面和完整回退调度待验收。
+  - id: icsm-903
+    title: OPNsense 受管规则的原生模型、HTTPS 与 PF 组件评估
+    kind: analysis
+    result: supports
+    context: verification/opnsense-scoped-rule-2026-11-25.json
+    coverage: applicable
+    configuration: Deciso OPNsense Core 26.1.11_10 与 FreeBSD 14.3-p16
+    scenario: 比较作用域前置条件、独立规则保留、许可证、版本锁定和维护成本
+    version: 26.1.11_10
+    strength: strong
+    activity: verification
+    method: analysis
+    provenance:
+      producedBy: 供应商正式许可证、模型源码、原生文档与实际隔离来宾
+    uncertainty:
+      type: epistemic
+      sources:
+        - 未验证其他发行版的配置锁、字段模型和保存行为
+        - 单来宾的 IPv4 TCP 模型和活动 PF 无法推断管理路径、IPv6 或数据面效果
+      method: 核对官方固定版本源码与实际来宾的并发、重放及恢复结果；仅记录可观察的组件适配范围。
+      quantified: false
+    covers:
+      - icsm-883
+    limitations:
+      - 组件评估收敛到作用域原语。其它版本、正式批次和管理路径继续验证。

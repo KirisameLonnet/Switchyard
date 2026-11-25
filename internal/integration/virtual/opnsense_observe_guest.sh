@@ -28,6 +28,10 @@ $root->system->webgui->interfaces = 'lan';
 if (is_readable('/mnt/probe/rollback-scope.sh')) {
     $root->system->backupcount = '20';
 }
+if (is_readable('/mnt/probe/scoped-rule.sh')) {
+    $root->interfaces->lan->ipaddr = '192.0.2.1';
+    $root->interfaces->lan->subnet = '24';
+}
 $config->save();
 $auth = new \OPNsense\Auth\API();
 $key = $auth->createKey('root');
@@ -70,11 +74,16 @@ if observe '../invalid' > "$work/invalid"; then exit 1; fi
 # used to verify the local HTTPS peer.
 /usr/local/etc/rc.restart_webgui
 api() {
+  path=$1
+  shift
+  native_api "firewall/filter/$path" "$@"
+}
+native_api() {
   endpoint=$1
   shift
   curl --silent --show-error --fail --max-time 8 "$@" \
     --config "$work/curl.conf" --cacert /usr/local/etc/lighttpd_webgui/cert.pem \
-    --resolve OPNsense.internal:443:127.0.0.1 "https://OPNsense.internal/api/firewall/filter/$endpoint"
+    --resolve OPNsense.internal:443:127.0.0.1 "https://OPNsense.internal/api/$endpoint"
 }
 api 'search_rule?rowCount=1000' --retry 6 --retry-connrefused --retry-delay 1 > "$work/search.json"
 legacy=$(jq -er '[.rows[] | select(.legacy == true and .description == "Default allow LAN to any rule") |
@@ -92,6 +101,9 @@ echo 'native authenticated Automation search returned a legacy rule that is abse
 
 if [ -r /mnt/probe/rollback-scope.sh ]; then
   . /mnt/probe/rollback-scope.sh
+fi
+if [ -r /mnt/probe/scoped-rule.sh ]; then
+  . /mnt/probe/scoped-rule.sh
 fi
 
 service configd onestop

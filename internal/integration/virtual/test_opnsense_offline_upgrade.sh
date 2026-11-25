@@ -5,6 +5,7 @@ case "${1:-upgrade}" in
   upgrade) stages='sets packages verify' ;;
   inspect) stages='sets packages inspect' ;;
   rollback-scope) stages='sets packages inspect' ;;
+  scoped-rule) stages='sets packages inspect' ;;
   *) exit 2 ;;
 esac
 : "${SWITCHYARD_QEMU_ROOT:?set the private QEMU toolkit prefix}"
@@ -29,6 +30,10 @@ if [ "${1:-upgrade}" != upgrade ]; then
   cp "$root/internal/integration/virtual/opnsense_observe_guest.sh" "$work/observer/observe.sh"
   if [ "$1" = rollback-scope ]; then
     cp "$root/internal/integration/virtual/opnsense_rollback_scope_guest.sh" "$work/observer/rollback-scope.sh"
+  fi
+  if [ "$1" = scoped-rule ]; then
+    cp "$root/internal/integration/virtual/opnsense_scoped_rule_guest.sh" "$work/observer/scoped-rule.sh"
+    cp "$root/internal/platform/opnsense/native/scoped_filter.php" "$work/observer/scoped-filter.php"
   fi
   mkisofs -quiet -R -o "$work/observer.iso" "$work/observer"
   rm -r -- "$work/observer"
@@ -56,7 +61,7 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
       tr "\r" "\n" < "$stage-serial.log" |
         awk "(/^(Fetching (base|kernel)|Installing (base|kernel)|SwitchyardOffline repository update completed|14[.]3-RELEASE-p16|OPNsense 26[.]1[.]11_10 \(amd64\)|opnsense 26[.]1[.]11_10|frr10 10[.]6[.]1|os-frr 1[.]53_3|Status: Enabled|zebra version 10[.]6[.]1|bgpd version 10[.]6[.]1|26[.]1[.]11|SWY_GUEST_STEP_OK)/)"
       if [ "$stage" = inspect ]; then
-        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|native (savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
+        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|native (scoped rule|savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
       fi
     done
   ' sh $stages

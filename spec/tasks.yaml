@@ -11726,6 +11726,148 @@ tasks:
       since: 2026-11-25T06:05:06.953Z
       until: 2026-11-25T18:10:37.280Z
       epoch: 2
+  - id: icsm-882
+    title: 实现 OPNsense 受管规则按 UUID 核对并恢复的原生原语
+    status: done
+    priority: high
+    intent: build
+    description: 复用固定发行版的原生 Config 锁和 Firewall 模型，仅对预先归属的明确 quick pass 规则按 UUID 和冻结匹配字段摘要比较并更换一个网关引用。原生恢复使用同一前置状态校验，外部改写拒绝，无关规则保留。隔离来宾证明正常、重放、拒绝与真实回读；协调许可、持久批次、独立管理探针及全链路验收单独完成。
+    source:
+      - icsm-96
+      - icsm-98
+      - icsm-101
+    dependsOn:
+      - icsm-876
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T06:21:42.270Z
+      until: 2026-11-25T19:08:55.741Z
+      epoch: 2
+  - id: icsm-884
+    title: Investigate refutation by evidence icsm-880
+    status: done
+    source:
+      - icsm-880
+      - icsm-98
+    priority: high
+    question: Investigate refutation by evidence icsm-880
+    subject: icsm-880
+    scope:
+      - icsm-880
+      - icsm-98
+    expects:
+      - refuted or inconclusive result, affected objects and likely cause
+    necessity: required
+    originKey: vv-followup:icsm-880:investigate
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:08:58.575Z
+      until: 2026-11-25T19:08:58.575Z
+      epoch: 1
+  - id: icsm-886
+    title: Record follow-up outcome for evidence icsm-880
+    status: done
+    source:
+      - icsm-880
+      - icsm-98
+    question: Record follow-up outcome for evidence icsm-880
+    subject: icsm-880
+    scope:
+      - icsm-880
+      - icsm-98
+    expects:
+      - follow-up evidence or accepted disposition for the original result
+    acceptance:
+      - icsm-885
+    necessity: recommended
+    resultContract:
+      kind: evidence-followup
+    resultSubject: icsm-880
+    admission:
+      kind: keep
+      rationale: informs icsm-880, icsm-98
+    originKey: vv-followup:icsm-880:close
+    dependsOn:
+      - icsm-884
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:09:33.985Z
+      until: 2026-11-25T19:09:33.985Z
+      epoch: 1
+  - id: icsm-887
+    title: Reflect on evidence icsm-880 returned refutes
+    status: done
+    source:
+      - icsm-880
+    priority: high
+    intent: reflect
+    reflection:
+      observed: evidence icsm-880 recorded result refutes
+      expected: covering evidence for icsm-98 supports the expectation
+      delta: the result does not support icsm-98
+      hypothesis: 供应商超时执行完整 Filter 模型恢复，与原保存点同模型中的独立编辑会一起被覆盖。
+      action: 采用经 I/O 和并发原生验证的作用域前置比较，仅恢复既有规则的网关。受控批次另行核对管理可达和活动 PF。
+      target: icsm-883
+      targetBefore: icsm-883#open
+    question: Reflect on evidence icsm-880 returned refutes
+    subject: icsm-880
+    scope:
+      - icsm-880
+    expects:
+      - "reflection: observed, expected, delta, hypothesis, action and target"
+      - a decision, option, gate or policy changed by the recorded action
+    necessity: required
+    resultContract:
+      kind: reflection-record
+      provides:
+        - reflection:icsm-880:record
+    resultSubject: icsm-880
+    originKey: reflection:icsm-880:record
+    lifecycle: accepted
+    readiness: ready
+  - id: icsm-888
+    title: Research mature COTS for icsm-883
+    status: done
+    source:
+      - icsm-883
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-883, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-883
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-883
+    originKey: issue:icsm-7:icsm-883
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:09:06.766Z
+      until: 2026-11-25T19:09:06.766Z
+      epoch: 1
   - id: icsm-889
     title: 在旧路由恢复已写入但未确认时完成新版切换
     status: done
@@ -11896,3 +12038,31 @@ tasks:
       since: 2026-11-25T06:55:33.270Z
       until: 2026-11-25T19:00:34.737Z
       epoch: 2
+  - id: icsm-904
+    title: Characterize uncertainty in evidence icsm-903
+    status: done
+    source:
+      - icsm-903
+    priority: medium
+    question: Characterize uncertainty in evidence icsm-903
+    subject: icsm-903
+    scope:
+      - icsm-903
+    expects:
+      - uncertainty type (aleatory, epistemic or both), sources, quantification and bounds
+      - which result claims remain unsupported by the current uncertainty record
+    necessity: required
+    resultContract:
+      kind: uncertainty-record
+    resultSubject: icsm-903
+    originKey: uq:icsm-903:uncertainty
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:12:41.041Z
+      until: 2026-11-25T19:12:41.041Z
+      epoch: 1

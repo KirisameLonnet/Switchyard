@@ -1,0 +1,55 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-882", "icsm-884", "icsm-888"],
+  "requirements": ["icsm-96", "icsm-98", "icsm-101"],
+  "workspace": "finicky-vampirebat，基线 7eb3d38 加本记录所在提交。测试时另有独立 Linux 协调改动，随后提交为 5a2c700。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, QEMU 11.1.3, KVM",
+    "guest": "FreeBSD 14.3-RELEASE-p16, OPNsense 26.1.11_10 amd64, FRR 10.6.1, os-frr 1.53_3, 原生 PF",
+    "isolation": "bwrap 独立网络命名空间仅有 lo，无 Docker socket；QEMU 无网卡，来宾 epair 和 HTTPS 服务仅在该来宾内。"
+  },
+  "inputs": {
+    "baseImageSha256": "0ca821a4d785be4180b7509a231a118225234fe437e8ccb60a560b7997b5bbb4",
+    "offlineIsoSha256": "93c90f1392a7161f2b6091846eaa02443d0fb309590f77c34c5fa6b6b6bb9da7",
+    "signatureChain": "沿用 verification/opnsense-2611-offline-2026-11-25.json 的已验证签名输入及包仓闭包。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_opnsense_offline_upgrade.sh scoped-rule",
+      "environment": "TMPDIR、GOTMPDIR 指向私有临时目录；SWITCHYARD_QEMU_ROOT 为私有原生工具前缀；SWITCHYARD_OPNSENSE_BASE_IMAGE 与 SWITCHYARD_OPNSENSE_OFFLINE_ISO 指向上述固定摘要输入。",
+      "exit": 0,
+      "transcriptSha256": "696392d7d2ca468d6499a46bd0d3cb465783392b57a12f00b7a2fa4249bfa4fa",
+      "serialSha256": {
+        "sets": "f84754ea8c108cce9428a62419ef3e451d0b16605bb5d198a5b9d34ada8af032",
+        "packages": "e14f0bdf621cdf0baafae47e00bf12d99f36117046023b34f59823481edbc8a4",
+        "inspect": "6a3e571e0a62b86abc1b1a178094bbfd9b51674b42162c9a848fea246dbdb403"
+      },
+      "outputExcerpt": [
+        "native scoped rule selected exactly one concurrent gateway write; only the intended route-to changed in PF",
+        "native scoped rule rejected external changes to the owned predicate, then restored only its gateway with both independent denials preserved",
+        "official observer distinguished a listed gateway, an absent gateway and unavailable native inventory"
+      ]
+    }
+  ],
+  "scope": [
+    "在真实原生 HTTPS API 创建静态网关及带固定租约的 IPv4 TCP 自动化规则。原语拒绝错误租约、缺失 UUID、非自有规则及与冻结下一跳不同的网关。",
+    "两个独立 PHP 进程针对同一 UUID 从同一旧网关竞争切换到不同网关，只有一个保存成功。精确重放未更改 config.xml 摘要。模型写入与 PF 激活分开，原生应用和 pfctl -nf 后整个活动 PF 规则序列只有预期 route-to 下一跳变化。",
+    "对受管匹配端口的外部变化导致恢复拒绝。恢复已核对的原字段后可以只恢复网关，两个独立拒绝在原生模型和活动 PF 中保留。"
+  ],
+  "analysis": {
+    "vendorLockAndModel": "复用 Deciso OPNsense Core 固定版本的 BSD-2-Clause Config 与 Firewall Filter 代码。它提供同一原生配置锁和网关字段校验，无需第三方服务或额外许可证。维护成本是固定版本、少量 PHP 接口和每次平台升级的真实来宾回归。接口为本机原生模型，受 OPNsense 发行版约束。",
+    "nativeFirewallAPI": "供应商公开的 HTTPS API 方便集成，但保存操作没有冻结旧字段的原子比较。原生超时回退覆盖完整 Filter 模型，已经在单独真实来宾中撤销无关规则。保留 API 用于隔离测试增加独立规则及执行原生激活；作用域内前置条件及恢复使用 Config 锁。",
+    "directPF": "FreeBSD 自带 pfctl 可校验并读取活动 PF。单独使用它绕过持久原生模型，无法保留 GUI 配置修订或下一次原生生成所需的状态。它仅用于活动状态和语法检查。",
+    "sources": [
+      "https://github.com/opnsense/core/blob/26.1.11/LICENSE",
+      "https://github.com/opnsense/core/blob/26.1.11/src/opnsense/mvc/app/library/OPNsense/Core/Config.php",
+      "https://github.com/opnsense/core/blob/26.1.11/src/opnsense/mvc/app/controllers/OPNsense/Firewall/Api/FilterController.php",
+      "https://docs.opnsense.org/development/api/core/firewall.html",
+      "https://man.freebsd.org/cgi/man.cgi?query=pfctl&sektion=8"
+    ]
+  },
+  "limitations": [
+    "验证范围是本机 IPv4 TCP 规则、模型和活动 PF 回读。独立拒绝仍在活动 PF 规则集中；未发送对应的数据面报文。IPv6、UDP、正式节点许可、管理路径、持久恢复及完整网络拓扑仍需相应验收。",
+    "早期运行先后在网关选项缓存、configctl 参数解析及来宾缺少 PHP POSIX 扩展处停住；最终使用 Firewall 模型相同的原生 Backend 查询及 FreeBSD id 确认权限。最终运行从原签名镜像重新安装。"
+  ]
+}

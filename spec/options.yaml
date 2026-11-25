@@ -611,6 +611,19 @@ options:
       - icsm-819
     related:
       - icsm-806
+  - id: icsm-883
+    title: 复用固定版本 OPNsense Config 锁与 Firewall 模型
+    status: selected
+    description: 使用固定原生版本的 Config 加锁和 Firewall 模型校验，只提交既有受管规则的网关字段。已用实际来宾证据排除按完整模型超时回退。
+    kind: cots
+    catalog: https://github.com/opnsense/core/tree/26.1.11
+    expected: 相同 UUID 的比较和修改在同一原生配置锁内完成，备份和活动 PF 分别回读。
+    cost: 复用 Deciso 固定发行版的 BSD-2-Clause 原生组件。维护薄 PHP 接口和来宾回归。公开 HTTPS 写入缺少旧值比较且整模型回退会撤销独立规则；直接 pfctl 缺少持久模型。保留原生 API 用于加载，pfctl 用于语法和活动回读。
+    evidence:
+      - icsm-902
+      - icsm-903
+    related:
+      - icsm-882
   - id: icsm-890
     title: 在各服务副本上读取独立授权副本
     status: rejected
