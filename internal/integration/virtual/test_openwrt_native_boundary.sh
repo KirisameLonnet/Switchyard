@@ -4,6 +4,11 @@ set -eu
 : "${SWITCHYARD_OPENWRT_BASE_IMAGE:?signed OpenWrt x86/64 ext4 raw image required}"
 : "${SWITCHYARD_OPENWRT_BASE_SHA256:?verified raw image checksum required}"
 : "${SWITCHYARD_QEMU_ROOT:?isolated QEMU toolkit required}"
+mode=${1:-boundary}
+case "$#:$mode" in
+  0:boundary|1:boundary|1:observation) ;;
+  *) echo 'usage: test_openwrt_native_boundary.sh [boundary|observation]' >&2; exit 2 ;;
+esac
 test -r /dev/kvm && test -w /dev/kvm
 test "$(sha256sum "$SWITCHYARD_OPENWRT_BASE_IMAGE" | cut -d ' ' -f1)" = "$SWITCHYARD_OPENWRT_BASE_SHA256"
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
@@ -12,6 +17,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/payload"
 (cd "$root" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o "$work/payload/switchyard" ./cmd/switchyard)
 install -m 0500 "$root/internal/integration/virtual/openwrt_native_boundary_guest.sh" "$work/payload/verify.sh"
+if [ "$mode" = observation ]; then touch "$work/payload/inspect-only"; fi
 mkfs.ext4 -q -d "$work/payload" "$work/payload.img" 128M
 rm -r -- "$work/payload"
 

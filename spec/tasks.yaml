@@ -13087,7 +13087,7 @@ tasks:
       since: 2026-11-25T12:43:54.201Z
       until: 2026-11-26T00:43:54.201Z
       epoch: 1
-    notes: 已实测官方签名 OpenWrt 25.12.6，禁止旧能力生成或从 Linux 正式入口安装新制品；历史可复核。原生 rpcd 超时会移除同包独立已提交规则（icsm-987）。下一步是目标原生命名对象、fw4 挂接与运行态顺序核对、netifd 和 procd 生命周期及真实按批次恢复。
+    notes: 已实测 OpenWrt 25.12.6 拒绝旧式新安装及 rpcd 同包回退边界（icsm-987）。交付 node-openwrt-inspect 实测共享 UCI 暂存、已提交声明、netifd 接口和 fw4 生成/内核活动前后（icsm-988）。余项为 UCI 自有写入与登记挂接顺序、LuCI Apply、netifd 接口重建、procd 持久恢复、真实转发。
   - id: icsm-974
     title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
     status: ready

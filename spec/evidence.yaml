@@ -1791,3 +1791,19 @@ evidence:
       - icsm-132
     limitations:
       - 只覆盖实机准入和厂商回退边界；UCI 按对象写入、LuCI Apply、原生重载恢复和实际转发仍未交付
+  - id: icsm-988
+    title: OpenWrt 25.12.6 实机核对 UCI、netifd、fw4 生成及活动 nftables
+    kind: test
+    result: supports
+    context: verification/openwrt-native-observation-2026-11-25.json
+    coverage: partial
+    configuration: 官方签名 OpenWrt x86/64，QEMU KVM 隔离无网卡
+    scenario: 交付只读命令拒绝待提交 UCI，冻结已提交声明和 netifd 状态，区分原生 fw4 reload 前后活动与生成摘要
+    version: c6a8f24 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-90
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 只读边界，未覆盖产品写入、管理失联回退、重启或真实转发

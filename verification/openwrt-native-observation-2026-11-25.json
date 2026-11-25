@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-973",
+  "checkout": "c6a8f24 加本记录的 OpenWrt 只读节点观察及隔离夹具工作区变更",
+  "environment": {
+    "platform": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64 ext4，Linux 6.12.112，QEMU 11.1.3 KVM，隔离来宾无网卡，镜像只读且使用新 qcow2 写层",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64，无 CGO",
+    "nativeVersions": "uci 66127cd7、rpcd d99f703e、netifd cbb83a18、firewall4 b6e51575，发行版本详见同镜像准入记录"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/platform/openwrt -count=1",
+      "exit": 0,
+      "outputExcerpt": ["ok  switchyard/internal/platform/openwrt"],
+      "configuration": "验证 netifd 明确的 true/false、过渡状态及接口映射，拒绝缺失状态和重复接口"
+    },
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh observation",
+      "exit": 0,
+      "transcriptSha256": "96d95a2526b528b469fe0f7a9e4abedd5e72b48a61d8cf53cca76392af9aa5df",
+      "guestSerialSha256": "ba70e884edb80c8b1f5cd9c52d247b3e5c870a91ed232a44a4d1cd801e9b4f48",
+      "outputExcerpt": [
+        "OpenWrt 25.12.6 r33311-981c978eff",
+        "Ruleset passes nftables check.",
+        "The shipped OpenWrt node observer distinguished staged UCI edits, committed definitions, generated fw4 and active nftables before and after native reload"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "configuration": "包含两平台正在验证的节点变更",
+      "transcriptSha256": "be7c190926a95b9c6b58d185320eef55d474857e4190fbaa8707848b992afdc3",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "实际运行交付节点观察命令，比较返回的 UCI 和活动 nftables SHA256 与原始厂商命令；netifd 对应 lan/br-lan。",
+    "本地 UCI 进入待提交状态时交付命令拒绝且无输出。提交后 UCI 和 fw4 编译视图改变，活动规则摘要保持。实际 fw4 reload 后声明与生成摘要保持，活动摘要改变，并由实际表规则检查确认存在本地新增条目。"
+  ],
+  "limitations": [
+    "只读观察及原生 reload 边界。Switchyard 的原生写入、可信计划绑定和按批次恢复、netifd 物理接口重建、LuCI Apply、设备重启和实际转发仍待完成。"
+  ]
+}

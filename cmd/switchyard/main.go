@@ -160,6 +160,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && (args[0] == "node-routed-prepare" || args[0] == "node-routed-apply") {
 		return runNodeRoutedOperation(args[0], args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-openwrt-inspect" {
+		return runNodeOpenWrtInspect(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "node-opnsense-inspect" {
 		return runNodeOPNsenseInspect(args[1:], out)
 	}
