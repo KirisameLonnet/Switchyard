@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-958",
+  "checkout": "ca55c30 加本记录的 v7 编译、制品校验、原生读回与防护写入工作区变更",
+  "environment": {
+    "wireGuard": "签名 Alpine 3.24.4 amd64，Linux 6.18.60-0-virt，wireguard-tools 1.0.20260223，nftables 1.1.6，QEMU 11.1.3 KVM。实际三个来宾网络命名空间，来宾无网卡。",
+    "legacy": "隔离 Linux 原生链路、BIRD 3.4.0、两个交付 serve、真实 Ory Kratos、PostgreSQL 和独立 mTLS etcd 3.6.17",
+    "go": "go1.27.4-X:nodwarf5 Linux amd64，无 CGO"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/compiler -run '^TestCompileDirectWireGuard' -count=1 -v",
+      "exit": 0,
+      "outputExcerpt": ["--- PASS: TestCompileDirectWireGuardBindsReciprocalPeers", "--- PASS: TestCompileDirectWireGuardRejectsMissingOrChangedPath"]
+    },
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh program",
+      "exit": 0,
+      "configuration": "先验证产品原生节点读回和权限前置链，使用实物双端观察组装节点程序，执行 nft 写入与实际流量",
+      "transcriptSha256": "d408d983746b3819a7b8655b9e4675be5bdfb5b96950618416ffc320c04eb9bc",
+      "guestSerialSha256": "f825ac1c315ed269d02dcfa28964815aba6a4cff77bb78edc1bb0ab921784d8b",
+      "outputExcerpt": ["Switchyard native WireGuard program read back the real forward guard and classifier, rejected wrong next-hop and missing peer selection, and recovered live forwarding."]
+    },
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh program",
+      "exit": 1,
+      "configuration": "加入交付编译入口的首次尝试，夹具遗漏回程目的端口全范围，编译按合同拒绝。",
+      "transcriptSha256": "957abe1e675af98c3b3a3aac3cab706302c32c1ac5e506e1660bb186d8eb42d5",
+      "outputExcerpt": ["cannot compile intent: unreachable-path inventory.witnesses.regions", "return state "peer-out": invalid regional selection observation"]
+    },
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh program",
+      "exit": 0,
+      "configuration": "输出正式 compile 生成的 PlanHash，并核对作用域制品精确重建和原生执行。实际回程查找覆盖 UDP 源端口变化对应的所有回程目的端口。",
+      "transcriptSha256": "a68947d947ed24af487edda459018c79a90d7d07679902e045fd335e739e52e2",
+      "guestSerialSha256": "9eb65f02fd863e33aaef50ac668a4c663e835e305d8516f4c84fe662aaf58166",
+      "planHash": "038ebdcc21da6913c7b91b0c34e1d77db4408c4c6d1ac158cfb5ab7d81f3da08",
+      "outputExcerpt": ["shipped compile and node scope verification reproduced the actual WireGuard program", "SWY_WG_RESULT=0"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-transport",
+      "exit": 0,
+      "transcriptSha256": "b946991dc46b2369daf90e89cdcc89a460304ca9ec6b2ef0acc64feedb6d65fc",
+      "outputExcerpt": ["five independent offline compilation processes reproduced the exact durable release JSON and PlanHash", "installed native transport intervals enforced first match, true TCP/UDP ports, dual-stack default block, and return RPDB uncertainty", "--- PASS: TestIsolatedServeBrowser (23.31s)"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "4d00e82c7f4a8970d3590aa44089e9f615b08adfed88d591a396bef272587e14",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "v7 编译把相反方向的已有 peer、路由、允许前缀、接口及 MTU 绑定到 PlanHash，忽略快照集合枚举顺序。篡改节点制品的端点导致验证失败。不同 peer、同域网关、非匹配回程及旧版能力均拒绝。",
+    "实机通过正式编译入口和作用域制品校验，使用产品 nftables 事务写入防护和分类链。随后注入同设备错误下一跳和 peer 允许项撤销，内核真实报文失败且对侧地址族仍通。恢复后重新读回并同时恢复 IPv4 和 IPv6 转发。",
+    "旧 Linux 路由运输能力经正式授权的双 serve 入口及原生节点安装通过，历史降低在相同输入下可复现。"
+  ],
+  "limitations": [
+    "直连 WireGuard 用例使用真实设备及原生事务，静态精确主机路径由隔离夹具配置。仍需正式 Work 签发、节点可信领用、双端在同一正式执行中的授权与签名回执，及跨节点故障回退。旧 BIRD 正式联测不替代直连 WireGuard 的正式安装。本轮未验证地址范围和直连出口不可用备选。"
+  ]
+}

@@ -1854,3 +1854,19 @@ evidence:
       - icsm-93
     limitations:
       - 只读节点的静态主机路由，未覆盖 PlanHash、正式 Work 和产品安装
+  - id: icsm-992
+    title: 真实直连 WireGuard 通过 v7 正式编译与原生节点规则链
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-compiled-program-2026-11-25.json
+    coverage: partial
+    configuration: 签名 Alpine 3.24.4 QEMU KVM，三个网络命名空间；同一实测 peer/FIB 经正式 compile 和真实 nftables 事务
+    scenario: v7 双栈 PlanHash、篡改拒绝、双向观察和受控原生首装；错误下一跳与撤销后按族阻断、恢复后均转发；旧 BIRD 正式发布回归
+    version: ca55c30 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-93
+    limitations:
+      - 直连 v7 未完成正式 Work 节点领用、中心签名回执和协调故障矩阵

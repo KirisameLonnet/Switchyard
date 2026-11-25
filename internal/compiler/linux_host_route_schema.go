@@ -72,9 +72,17 @@ func hostCapabilitiesSchema() *intentJSONSchema {
 	chain := intentObjectSchema(map[string]intentJSONField{
 		"table": required(text), "chain": required(text), "leaseId": required(text), "baseDigest": required(text),
 	})
+	peer := intentObjectSchema(map[string]intentJSONField{
+		"interface": required(text), "localPublicKeySha256": required(text), "peerPublicKeySha256": required(text),
+		"endpoint": required(text), "mtu": required(number), "allowedIps": required(arrayOf(text)),
+	})
+	tunnel := intentObjectSchema(map[string]intentJSONField{
+		"local": required(peer), "remote": required(peer), "routeProtocol": required(text),
+	})
 	egress := intentObjectSchema(map[string]intentJSONField{
 		"id": required(text), "leaseId": required(text), "interface": required(text), "routingContextId": required(text),
-		"gateway": required(text), "mark": required(number), "mask": required(number), "table": required(number),
+		"gateway": optional(text), "family": optional(text), "wireGuard": optional(tunnel),
+		"mark": required(number), "mask": required(number), "table": required(number),
 		"lookupPriority": required(number), "terminalPriority": required(number),
 		"state": optional(text),
 	})

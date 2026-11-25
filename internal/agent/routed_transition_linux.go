@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"time"
 
 	"switchyard/internal/domain"
@@ -112,6 +113,7 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *nodeJournal, curre
 			return empty, errors.Join(ErrRoutedState, err)
 		}
 		preparation := program
+		preparation.Routes = routedTransitionPaths(current.Program, program.Routes)
 		forwardingBase := current.GuardDigest
 		if hold := current.DependencyHold; hold != nil {
 			forwardingBase, err = e.heldTransitionBase(ctx, current, before)
@@ -167,6 +169,23 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *nodeJournal, curre
 		return empty, err
 	}
 	return confirmed.receipt(found), nil
+}
+
+func routedTransitionPaths(previous *domain.LinuxRoutedProgram, next []domain.LinuxRouteSelection) []domain.LinuxRouteSelection {
+	var tunnelDevices map[string]bool
+	if previous != nil {
+		tunnelDevices = make(map[string]bool)
+		for _, route := range previous.Routes {
+			if route.WireGuard != nil {
+				tunnelDevices[route.Egress] = true
+			}
+		}
+	}
+	// A common nftables selector does not prove a common WireGuard peer.
+	// Hold these paths until the target classifier and live peer are verified.
+	return slices.DeleteFunc(slices.Clone(next), func(route domain.LinuxRouteSelection) bool {
+		return route.WireGuard != nil || tunnelDevices[route.Egress]
+	})
 }
 
 func (e RoutedExecutor) advanceStep(ctx context.Context, journal *nodeJournal, current routedJournalRecord, target RoutedAssignment,

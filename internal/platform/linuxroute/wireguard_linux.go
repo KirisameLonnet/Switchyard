@@ -20,6 +20,7 @@ import (
 	"github.com/jsimonetti/rtnetlink"
 	"golang.org/x/sys/unix"
 
+	"switchyard/internal/domain"
 	"switchyard/internal/inventory"
 )
 
@@ -45,6 +46,52 @@ type WireGuardObservation struct {
 	PeerDigest  string         `json:"peerPublicKeySha256"`
 	Endpoint    netip.AddrPort `json:"endpoint"`
 	Allowed     []netip.Prefix `json:"allowedIps"`
+}
+
+type wireGuardObservationKey struct{ device, peer string }
+
+func observeProgramWireGuard(ctx context.Context, routes []domain.LinuxRouteSelection) (map[wireGuardObservationKey]WireGuardObservation, error) {
+	type requested struct {
+		local        domain.LinuxWireGuardPeer
+		destinations map[netip.Prefix]bool
+	}
+	peers := make(map[wireGuardObservationKey]requested)
+	for _, route := range routes {
+		tunnel := route.WireGuard
+		if tunnel == nil {
+			continue
+		}
+		if !tunnel.Valid() || tunnel.Local.Interface != route.Egress || route.Gateway.IsValid() ||
+			routeHasBounds(route) || !route.Destination.IsGlobalUnicast() || route.Destination.Is4In6() || route.Destination.Zone() != "" {
+			return nil, ErrWireGuardPeer
+		}
+		key := wireGuardObservationKey{route.Egress, tunnel.Local.PeerKeyDigest}
+		p, exists := peers[key]
+		if !exists {
+			p = requested{local: tunnel.Local, destinations: make(map[netip.Prefix]bool)}
+			peers[key] = p
+		} else if !reflect.DeepEqual(p.local, tunnel.Local) {
+			return nil, ErrWireGuardPeer
+		}
+		p.destinations[netip.PrefixFrom(route.Destination, route.Destination.BitLen())] = true
+	}
+	observed := make(map[wireGuardObservationKey]WireGuardObservation, len(peers))
+	for key, p := range peers {
+		probe := WireGuardProbe{Interface: key.device, PeerDigest: key.peer}
+		for dst := range p.destinations {
+			probe.Destinations = append(probe.Destinations, dst)
+		}
+		actual, err := readWireGuard(ctx, probe)
+		if err != nil {
+			return nil, err
+		}
+		if actual.LocalDigest != p.local.LocalKeyDigest || actual.Endpoint != p.local.Endpoint || actual.MTU != p.local.MTU ||
+			!slices.Equal(actual.Allowed, p.local.AllowedIPs) {
+			return nil, ErrWireGuardPeer
+		}
+		observed[key] = actual
+	}
+	return observed, nil
 }
 
 // ObserveWireGuard reads a leased interface and the selected existing peer.

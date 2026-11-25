@@ -1,0 +1,161 @@
+//go:build linux && switchyard_isolated_test
+
+package linuxnft
+
+import (
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"os"
+	"os/exec"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/linuxroute"
+)
+
+func TestIsolatedDirectWireGuardProgram(t *testing.T) {
+	mode := os.Getenv("SWY_WG_NATIVE")
+	if mode == "" {
+		t.Skip("requires the isolated no-NIC Alpine WireGuard fixture")
+	}
+	if os.Geteuid() != 0 {
+		t.Fatal("wrong guest identity")
+	}
+	links, err := os.ReadDir("/sys/class/net")
+	names := make([]string, 0, len(links))
+	for _, link := range links {
+		names = append(names, link.Name())
+	}
+	if err != nil || !reflect.DeepEqual(names, []string{"edge-in", "lo", "swy-private", "transit-a"}) {
+		t.Fatalf("wrong isolated forwarding namespace: %v, %v", names, err)
+	}
+	var ns unix.Stat_t
+	if err := unix.Stat("/proc/self/ns/net", &ns); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	nft, err := exec.LookPath("nft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tenant = "tenant-a"
+	const node = "wg-node"
+	const namespace = "wg-data"
+	const table = "wg_routed"
+	lease := func(chain, hook, id string, priority int) BlockLease {
+		return BlockLease{TenantID: tenant, NodeID: node, Namespace: namespace, Device: uint64(ns.Dev), Inode: ns.Ino,
+			Table: table, Chain: chain, HookChain: hook, LeaseID: id, Priority: priority}
+	}
+	leases := RoutedLease{Prerouting: lease("managed_pre", "pre", "classifier", -150), Forwarding: lease("managed_guard", "guard", "forwarding", 0)}
+	const file = "/run/wg-installed-program.json"
+	var program domain.LinuxRoutedProgram
+	if mode != "install" {
+		data, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(data, &program) != nil {
+			t.Fatalf("read installed native test program: %v", err)
+		}
+	}
+
+	switch mode {
+	case "install":
+		base := []byte(`add table inet wg_routed
+add chain inet wg_routed pre { type filter hook prerouting priority mangle; policy accept; }
+add chain inet wg_routed guard { type filter hook forward priority 0; policy accept; }
+add chain inet wg_routed managed_pre { comment "switchyard:classifier"; }
+add chain inet wg_routed managed_guard { comment "switchyard:forwarding"; }
+add rule inet wg_routed pre jump managed_pre
+add rule inet wg_routed guard jump managed_guard
+`)
+		if _, err := runNFT(ctx, nft, base, "-f", "-"); err != nil {
+			t.Fatal(err)
+		}
+		program = nativeWireGuardFixtureProgram(t, nft, leases)
+		paths, err := linuxroute.InspectProgram(ctx, program, uint64(ns.Dev), ns.Ino, unix.RT_TABLE_MAIN)
+		if err != nil {
+			t.Fatalf("inspect actual node program: %v", err)
+		}
+		program = compileNativeWireGuardFixture(t, program, tenant, paths.Digest)
+		if _, err := PrepareRouted(ctx, nft, tenant, leases, program); err != nil {
+			t.Fatalf("prepare actual WireGuard chains: %v", err)
+		}
+		before, err := ObserveRouted(ctx, nft, tenant, leases, program)
+		if err != nil || before.Forwarding.Installed || before.Prerouting.Installed {
+			t.Fatalf("unexpected leased chain baseline: %+v (%v)", before, err)
+		}
+		expires := time.Now().Add(time.Minute)
+		guard, err := ActivateRoutedForwarding(ctx, nft, tenant, leases, program, before, expires)
+		if err != nil || !guard.Forwarding.Installed || guard.Prerouting.Installed {
+			t.Fatalf("native nft did not install the forward guard first: %+v (%v)", guard, err)
+		}
+		active, err := ActivateRoutedPrerouting(ctx, nft, tenant, leases, program, guard, guard.Forwarding.Digest, expires)
+		if err != nil || !active.Prerouting.Installed || active.Forwarding != guard.Forwarding {
+			t.Fatalf("native nft did not install the matching classifier: %+v (%v)", active, err)
+		}
+		raw, err := json.Marshal(program)
+		if err != nil || os.WriteFile(file, raw, 0600) != nil {
+			t.Fatal("persist fixture program")
+		}
+	case "gateway", "peer", "verify":
+		native, err := ObserveRouted(ctx, nft, tenant, leases, program)
+		if err != nil || !native.Prerouting.Installed || !native.Forwarding.Installed {
+			t.Fatalf("external route or peer change overwrote product rules: %+v (%v)", native, err)
+		}
+		obs, err := linuxroute.InspectProgram(ctx, program, uint64(ns.Dev), ns.Ino, unix.RT_TABLE_MAIN)
+		expected := map[string]error{"gateway": linuxroute.ErrDirectWireGuardPath, "peer": linuxroute.ErrWireGuardPeer}[mode]
+		if !errors.Is(err, expected) || expected == nil && obs.PairCount != 2 {
+			t.Fatalf("unexpected %s native path: %+v (%v)", mode, obs, err)
+		}
+	default:
+		t.Fatalf("unknown native test mode %s", mode)
+	}
+}
+
+func nativeWireGuardFixtureProgram(t *testing.T, nft string, leases RoutedLease) domain.LinuxRoutedProgram {
+	t.Helper()
+	ctx := t.Context()
+	version, err := runNFT(ctx, nft, nil, "--version")
+	if err != nil || len(strings.Fields(string(version))) < 2 {
+		t.Fatal("read native nft version")
+	}
+	chain := func(lease BlockLease) domain.LinuxRouteChain {
+		raw, err := listRoutedChain(ctx, nft, lease)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return domain.LinuxRouteChain{Table: lease.Table, Chain: lease.Chain, LeaseID: lease.LeaseID, BaseDigest: routedChainDigest(raw)}
+	}
+	local, err := linuxroute.ObserveWireGuard(ctx, linuxroute.WireGuardProbe{
+		Device: leases.Prerouting.Device, Inode: leases.Prerouting.Inode, Interface: "swy-private", PeerDigest: os.Getenv("SWY_WG_PEER_DIGEST"),
+		Destinations: []netip.Prefix{netip.MustParsePrefix("203.0.113.80/32"), netip.MustParsePrefix("2001:db8:80::1/128")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var remote linuxroute.WireGuardObservation
+	raw, err := os.ReadFile("/run/wg-remote-live.json")
+	if err != nil || json.Unmarshal(raw, &remote) != nil {
+		t.Fatalf("read actual peer observation: %v", err)
+	}
+	peer := func(actual linuxroute.WireGuardObservation) domain.LinuxWireGuardPeer {
+		return domain.LinuxWireGuardPeer{Interface: actual.Interface, LocalKeyDigest: actual.LocalDigest, PeerKeyDigest: actual.PeerDigest,
+			Endpoint: actual.Endpoint, MTU: actual.MTU, AllowedIPs: actual.Allowed}
+	}
+	tunnel := &domain.LinuxWireGuardPath{Local: peer(local), Remote: peer(remote), RouteProtocol: "static"}
+	p := domain.LinuxRoutedProgram{NodeID: leases.Prerouting.NodeID, NamespaceID: leases.Prerouting.Namespace,
+		NFTVersion: strings.Fields(string(version))[1], GuardNextHop: true, Prerouting: chain(leases.Prerouting), Forwarding: chain(leases.Forwarding)}
+	for _, row := range [][3]string{{"role-four", "192.0.2.42/32", "203.0.113.80"}, {"role-six", "2001:db8:1::42/128", "2001:db8:80::1"}} {
+		source := netip.MustParsePrefix(row[1])
+		p.ManagedSources = append(p.ManagedSources, domain.LinuxForwardBlock{SubjectID: row[0], Interface: "edge-in", Source: source})
+		p.Routes = append(p.Routes, domain.LinuxRouteSelection{SubjectID: row[0], RuleID: "udp-route", EgressID: "wireguard",
+			EgressLeaseID: "wg-egress", Source: source.Addr(), Destination: netip.MustParseAddr(row[2]), Ingress: "edge-in",
+			Egress: tunnel.Local.Interface, WireGuard: tunnel, Mark: 82, Mask: 255, Table: 99, LookupPriority: 1100, TerminalPriority: 1101,
+			MaxPacketBytes: 1420, Transport: &domain.LinuxRoutedTransport{Protocol: 17, First: 4443, Last: 4443}})
+	}
+	return p
+}

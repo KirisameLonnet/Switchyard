@@ -34,7 +34,7 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 	seen := make(map[string][]domain.LinuxRouteSelection)
 	for _, route := range program.Routes {
 		if !validRouteSelection(route) || !managedRouteSource(managed[route.Ingress], route) || routeOverlaps(seen[route.Ingress], route) ||
-			(route.SourceLast.IsValid() || route.DestinationLast.IsValid()) && !program.GuardNextHop {
+			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.WireGuard != nil) && !program.GuardNextHop {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
 		seen[route.Ingress] = append(seen[route.Ingress], route)
@@ -51,11 +51,12 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 			routeMatch("==", masked, route.Mark),
 		)
 		if program.GuardNextHop {
+			nextHop := route.NativeNextHop()
 			family := "ip"
-			if route.Gateway.Is6() {
+			if nextHop.Is6() {
 				family = "ip6"
 			}
-			guard = append(guard, routeMatch("==", map[string]any{"rt": map[string]string{"key": "nexthop", "family": family}}, route.Gateway.String()))
+			guard = append(guard, routeMatch("==", map[string]any{"rt": map[string]string{"key": "nexthop", "family": family}}, nextHop.String()))
 		}
 		forward = append(forward, addRouteRule(program.Forwarding, append(guard, map[string]any{"return": nil})))
 	}
@@ -98,7 +99,7 @@ func validRoutedUnavailable(program domain.LinuxRoutedProgram) bool {
 			}
 		}
 		for _, route := range program.Routes {
-			if egress.Gateway.BitLen() == route.Gateway.BitLen() && (egress.EgressID == route.EgressID || egress.Table == route.Table) {
+			if egress.Gateway.BitLen() == route.Source.BitLen() && (egress.EgressID == route.EgressID || egress.Table == route.Table) {
 				return false
 			}
 		}
@@ -127,10 +128,25 @@ func validRouteSelection(route domain.LinuxRouteSelection) bool {
 		validLinuxInterface(route.Ingress) && validLinuxInterface(route.Egress) && route.Ingress != route.Egress &&
 		validAddress(route.Source) && route.Source.IsGlobalUnicast() &&
 		validAddress(route.Destination) && route.Destination.IsGlobalUnicast() && route.Destination.BitLen() == route.Source.BitLen() &&
-		validAddress(route.Gateway) && route.Gateway.IsGlobalUnicast() && route.Gateway.BitLen() == route.Source.BitLen() &&
+		validRouteNextHop(route) &&
 		validHostRouteSlots(route.Mark, route.Mask, route.Table, route.LookupPriority, route.TerminalPriority) &&
 		route.MaxPacketBytes >= minimum && route.MaxPacketBytes <= 65535 &&
 		(route.Transport == nil || linuxTransportProtocolName(route.Transport.Protocol) != "" && route.Transport.First <= route.Transport.Last)
+}
+
+func validRouteNextHop(route domain.LinuxRouteSelection) bool {
+	if route.WireGuard == nil {
+		return validAddress(route.Gateway) && route.Gateway.IsGlobalUnicast() && route.Gateway.BitLen() == route.Source.BitLen()
+	}
+	t := route.WireGuard
+	return !route.Gateway.IsValid() && !route.SourceLast.IsValid() && !route.DestinationLast.IsValid() &&
+		t.Valid() && t.Local.Interface == route.Egress && validLinuxInterface(t.Remote.Interface) &&
+		route.MaxPacketBytes <= min(t.Local.MTU, t.Remote.MTU) &&
+		peerAllowsRoute(t.Local, route.Destination) && peerAllowsRoute(t.Remote, route.Source)
+}
+
+func peerAllowsRoute(peer domain.LinuxWireGuardPeer, address netip.Addr) bool {
+	return slices.ContainsFunc(peer.AllowedIPs, func(p netip.Prefix) bool { return p.Contains(address) })
 }
 
 func managedRouteSource(sources []domain.LinuxForwardBlock, route domain.LinuxRouteSelection) bool {

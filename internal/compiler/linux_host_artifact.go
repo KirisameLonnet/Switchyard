@@ -68,6 +68,7 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 		!decodeCanonicalArtifact(raw, &candidate) || !IsLinuxHostPlan(candidate.SchemaVersion) || candidate.PlanHash != authorizedHash ||
 		candidate.IR.TenantID != tenant || len(candidate.NativePlans) == 0 || len(candidate.NativePlans) > maxPlanSteps/4 ||
 		(candidate.SchemaVersion == LinuxExistingNATPlanSchema) != (candidate.Inputs.CompilerVersion == LinuxExistingNATReleaseCompiler) ||
+		(candidate.SchemaVersion == LinuxWireGuardPlanSchema) != (candidate.Inputs.CompilerVersion == LinuxWireGuardReleaseCompiler) ||
 		candidate.IR.Policy.Default == nil {
 		return empty, "", ErrInvalidPlan
 	}
@@ -107,7 +108,7 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 		}
 		if supportsHostEgressChoices(candidate.SchemaVersion) {
 			var valid bool
-			flows, valid = verifyHostEgressChoices(row, flows)
+			flows, valid = verifyHostEgressChoices(row, flows, candidate.SchemaVersion == LinuxWireGuardPlanSchema)
 			if !valid {
 				return empty, "", ErrInvalidPlan
 			}
@@ -126,7 +127,8 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 				return empty, "", ErrInvalidPlan
 			}
 		}
-		if len(row.ExistingSNAT) != 0 && candidate.SchemaVersion != LinuxExistingNATPlanSchema {
+		if len(row.ExistingSNAT) != 0 && !supportsExistingNAT(candidate.SchemaVersion) ||
+			hostPlanHasWireGuard(row) && candidate.SchemaVersion != LinuxWireGuardPlanSchema {
 			return empty, "", ErrInvalidPlan
 		}
 		for _, snat := range row.ExistingSNAT {
@@ -154,7 +156,9 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 func VerifyLinuxHostNodeArtifact(candidate LinuxHostNodeArtifact, tenant, node, namespace, authorizedHash string) error {
 	p := candidate.Plan.Program
 	if p.NodeID != node || p.NamespaceID != namespace || !validPathDigest(authorizedHash) ||
-		len(candidate.Plan.ExistingSNAT) != 0 && candidate.Inputs.CompilerVersion != LinuxExistingNATReleaseCompiler {
+		len(candidate.Plan.ExistingSNAT) != 0 && candidate.Inputs.CompilerVersion != LinuxExistingNATReleaseCompiler &&
+			candidate.Inputs.CompilerVersion != LinuxWireGuardReleaseCompiler ||
+		hostPlanHasWireGuard(candidate.Plan) && candidate.Inputs.CompilerVersion != LinuxWireGuardReleaseCompiler {
 		return ErrInvalidPlan
 	}
 	identity, err := bindNativePlanDigest(tenant, candidate.Inputs, candidate.IRDigest, candidate.Steps)
@@ -173,6 +177,11 @@ func VerifyLinuxHostNodeArtifact(candidate LinuxHostNodeArtifact, tenant, node, 
 		}
 	}
 	return nil
+}
+
+func hostPlanHasWireGuard(plan LinuxHostNativePlan) bool {
+	return slices.ContainsFunc(plan.Program.Routes, func(r domain.LinuxRouteSelection) bool { return r.WireGuard != nil }) ||
+		slices.ContainsFunc(plan.EgressAvailability, func(e hostEgressCapability) bool { return e.WireGuard != nil })
 }
 
 func checkedHostNodeProgram(row LinuxHostNativePlan, tenant string) ([]domain.NativePlanStep, error) {

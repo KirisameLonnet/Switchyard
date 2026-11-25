@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"cmp"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -18,16 +19,38 @@ func compareHostEgress(a, b hostEgressCapability) int {
 	if order := strings.Compare(a.ID, b.ID); order != 0 {
 		return order
 	}
-	return cmp.Compare(a.Gateway.BitLen(), b.Gateway.BitLen())
+	return cmp.Compare(a.familyBits(), b.familyBits())
 }
 
-func validHostEgressCapabilities(egresses []hostEgressCapability, withChoices bool) bool {
+func (cap hostEgressCapability) familyBits() int {
+	if cap.WireGuard == nil {
+		return cap.Gateway.BitLen()
+	}
+	switch cap.Family {
+	case domain.PathIPv4:
+		return 32
+	case domain.PathIPv6:
+		return 128
+	}
+	return 0
+}
+
+func (cap hostEgressCapability) validNextHop(withWireGuard bool) bool {
+	if cap.WireGuard == nil {
+		return cap.Family == "" && validAddress(cap.Gateway) && cap.Gateway.IsGlobalUnicast()
+	}
+	tunnel := cap.WireGuard
+	return withWireGuard && !cap.Gateway.IsValid() && cap.familyBits() != 0 && cap.State == hostEgressAvailable &&
+		tunnel.Valid() && tunnel.Local.Interface == cap.Interface && validLinuxInterface(tunnel.Remote.Interface)
+}
+
+func validHostEgressCapabilities(egresses []hostEgressCapability, withChoices, withWireGuard bool) bool {
 	if len(egresses) > domain.MaxLinuxRoutedEgresses || !withChoices && len(egresses) > 2 {
 		return false
 	}
 	for i, path := range egresses {
 		if !validPlanID(path.ID) || !validPlanID(path.LeaseID) || !validPlanID(path.RoutingContextID) ||
-			!validLinuxInterface(path.Interface) || !validAddress(path.Gateway) || !path.Gateway.IsGlobalUnicast() ||
+			!validLinuxInterface(path.Interface) || !path.validNextHop(withWireGuard) ||
 			!validHostRouteSlots(path.Mark, path.Mask, path.Table, path.LookupPriority, path.TerminalPriority) {
 			return false
 		}
@@ -39,7 +62,7 @@ func validHostEgressCapabilities(egresses []hostEgressCapability, withChoices bo
 			return false
 		}
 		for _, other := range egresses[:i] {
-			if path.Gateway.BitLen() != other.Gateway.BitLen() {
+			if path.familyBits() != other.familyBits() {
 				continue
 			}
 			if !withChoices || path.ID == other.ID || path.LeaseID == other.LeaseID || path.Table == other.Table ||
@@ -57,7 +80,7 @@ func resolveHostEgressChoices(flows []hostRouteFlow, egresses []hostEgressCapabi
 	availableByFamily := map[int]map[string]bool{32: {}, 128: {}}
 	for _, cap := range egresses {
 		if cap.State != hostEgressUnknown {
-			availableByFamily[cap.Gateway.BitLen()][cap.ID] = cap.State == hostEgressAvailable
+			availableByFamily[cap.familyBits()][cap.ID] = cap.State == hostEgressAvailable
 		}
 	}
 	selected := make([]hostRouteFlow, 0, len(flows))
@@ -93,7 +116,7 @@ func resolveHostEgressChoices(flows []hostRouteFlow, egresses []hostEgressCapabi
 	}
 	var blocked []domain.LinuxUnavailableEgress
 	for _, egress := range egresses {
-		if probe, ok := unavailable[egressKey{egress.ID, egress.Gateway.BitLen()}]; ok {
+		if probe, ok := unavailable[egressKey{egress.ID, egress.familyBits()}]; ok {
 			blocked = append(blocked, probe)
 		}
 	}
@@ -105,8 +128,8 @@ func (cap hostEgressCapability) unavailable() domain.LinuxUnavailableEgress {
 		Mark: cap.Mark, Mask: cap.Mask, Table: cap.Table, LookupPriority: cap.LookupPriority, TerminalPriority: cap.TerminalPriority}
 }
 
-func verifyHostEgressChoices(row LinuxHostNativePlan, flows []hostRouteFlow) ([]hostRouteFlow, bool) {
-	if !validHostEgressCapabilities(row.EgressAvailability, true) || !slices.IsSortedFunc(row.EgressAvailability, compareHostEgress) {
+func verifyHostEgressChoices(row LinuxHostNativePlan, flows []hostRouteFlow, withWireGuard bool) ([]hostRouteFlow, bool) {
+	if !validHostEgressCapabilities(row.EgressAvailability, true, withWireGuard) || !slices.IsSortedFunc(row.EgressAvailability, compareHostEgress) {
 		return nil, false
 	}
 	selected, blocked, err := resolveHostEgressChoices(flows, row.EgressAvailability)
@@ -116,6 +139,7 @@ func verifyHostEgressChoices(row LinuxHostNativePlan, flows []hostRouteFlow) ([]
 	for _, route := range row.Program.Routes {
 		cap, ok := scopedHostEgress(row.EgressAvailability, route.EgressID, route.Source.BitLen())
 		if !ok || cap.State != hostEgressAvailable || cap.LeaseID != route.EgressLeaseID || cap.Interface != route.Egress || cap.Gateway != route.Gateway ||
+			!reflect.DeepEqual(cap.WireGuard, route.WireGuard) ||
 			cap.Mark != route.Mark || cap.Mask != route.Mask || cap.Table != route.Table ||
 			cap.LookupPriority != route.LookupPriority || cap.TerminalPriority != route.TerminalPriority {
 			return nil, false

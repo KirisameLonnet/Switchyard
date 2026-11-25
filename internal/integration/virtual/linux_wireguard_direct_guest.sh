@@ -22,6 +22,12 @@ for family in 4 6; do
 done
 ip -n sender route add "$remote4/32" dev swy-private table 99 proto static
 ip -n sender -6 route add "$remote6/128" dev swy-private table 99 proto static
+forward4() { ip netns exec ingress /mnt/switchyard/routedprobe roundtrip-pmtu udp4 "$remote4:4443" 96 "$local4"; }
+forward6() { ip netns exec ingress /mnt/switchyard/routedprobe roundtrip-pmtu udp6 "[$remote6]:4443" 96 "$local6"; }
+if [ -r /mnt/switchyard/program.sh ]; then
+  . /mnt/switchyard/program.sh
+  return 0
+fi
 ip netns exec sender nft -f - <<EOF
 table inet swy_direct_fixture {
   chain classify {
@@ -44,8 +50,6 @@ printf '{"namespaceDevice":%s,"namespaceInode":%s,"ingress":"edge-in","egress":"
 inspect_direct() {
   ip netns exec sender /mnt/switchyard/switchyard node-route-inspect --config /run/lease-wg-direct.json
 }
-forward4() { ip netns exec ingress /mnt/switchyard/routedprobe roundtrip-pmtu udp4 "$remote4:4443" 96 "$local4"; }
-forward6() { ip netns exec ingress /mnt/switchyard/routedprobe roundtrip-pmtu udp6 "[$remote6]:4443" 96 "$local6"; }
 inspect_direct > /run/direct-wg-proven.json
 grep -Fq '"table":99,"families":["ipv4","ipv6"],"wireGuard":' /run/direct-wg-proven.json
 grep -Fq "\"peerPublicKeySha256\":\"$receiver_digest\",\"endpoint\":\"198.18.1.2:51822\"" /run/direct-wg-proven.json

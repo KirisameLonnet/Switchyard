@@ -34,6 +34,7 @@ type LinuxRouteSelection struct {
 	Ingress          string                `json:"ingress"`
 	Egress           string                `json:"egress"`
 	Gateway          netip.Addr            `json:"gateway"`
+	WireGuard        *LinuxWireGuardPath   `json:"wireGuard,omitempty"`
 	Mark             uint32                `json:"mark"`
 	Mask             uint32                `json:"mask"`
 	Table            uint32                `json:"table"`
@@ -41,6 +42,15 @@ type LinuxRouteSelection struct {
 	TerminalPriority uint32                `json:"terminalPriority"`
 	MaxPacketBytes   uint32                `json:"maxPacketBytes"`
 	Transport        *LinuxRoutedTransport `json:"transport,omitempty"`
+}
+
+func (route LinuxRouteSelection) NativeNextHop() netip.Addr {
+	if route.WireGuard != nil {
+		// Linux reports the packet's destination for the nftables next-hop
+		// expression when the selected host route is directly attached.
+		return route.Destination
+	}
+	return route.Gateway
 }
 
 func (route LinuxRouteSelection) LastSource() netip.Addr {

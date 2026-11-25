@@ -30,10 +30,11 @@ var ErrReturnPath = errors.New("directly attached return path could not be verif
 var ErrEgressAvailability = errors.New("leased unavailable egress does not have an empty native route table")
 
 type routedPairState struct {
-	Ingress inventory.LocalInterfaceObservation
-	Egress  inventory.LocalInterfaceObservation
-	Forward inventory.LocalRoute
-	Return  inventory.LocalRoute
+	Ingress   inventory.LocalInterfaceObservation
+	Egress    inventory.LocalInterfaceObservation
+	Forward   inventory.LocalRoute
+	Return    inventory.LocalRoute
+	WireGuard *WireGuardObservation `json:",omitempty"`
 }
 
 // InspectProgram measures each admitted packet pair. The supported return
@@ -104,6 +105,10 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 	if err != nil {
 		return nil, nil, ErrGuard
 	}
+	wireGuard, err := observeProgramWireGuard(ctx, program.Routes)
+	if err != nil {
+		return nil, nil, err
+	}
 	var tables []inventory.LocalRoute
 	if withRouteDump {
 		dump, err := inventory.ObserveLocalRoutes(ctx)
@@ -153,8 +158,21 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 			return nil, nil, ErrReturnPath
 		}
 		packet := Packet{Source: selection.Source, Destination: selection.Destination, Gateway: selection.Gateway}
-		forward, ok := queryBIRDDefault(ctx, lease, packet, uint32(ingress.IfIndex), uint32(egress.IfIndex))
+		var nativeWireGuard *WireGuardObservation
+		if tunnel := selection.WireGuard; tunnel != nil {
+			actual := wireGuard[wireGuardObservationKey{selection.Egress, tunnel.Local.PeerKeyDigest}]
+			if actual.InterfaceID != uint32(egress.IfIndex) || actual.MTU != uint32(egress.MTU) {
+				return nil, nil, ErrWireGuardPeer
+			}
+			nativeWireGuard = &actual
+			lease.WireGuard = &DirectWireGuard{PeerDigest: tunnel.Local.PeerKeyDigest, Endpoint: tunnel.Local.Endpoint,
+				MTU: tunnel.Local.MTU, Protocol: tunnel.RouteProtocol}
+		}
+		forward, ok := queryLeasedPath(ctx, lease, packet, uint32(ingress.IfIndex), uint32(egress.IfIndex))
 		if !ok {
+			if nativeWireGuard != nil {
+				return nil, nil, ErrDirectWireGuardPath
+			}
 			return nil, nil, ErrPath
 		}
 		back, ok := queryDirectReturn(ctx, selection.Destination, selection.Source, ingress, egress, returnTable)
@@ -174,7 +192,7 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 				return nil, nil, ErrReturnPath
 			}
 		}
-		results = append(results, routedPairState{Ingress: ingress, Egress: egress, Forward: forward, Return: back})
+		results = append(results, routedPairState{Ingress: ingress, Egress: egress, Forward: forward, Return: back, WireGuard: nativeWireGuard})
 	}
 	return results, rules.Rules, nil
 }

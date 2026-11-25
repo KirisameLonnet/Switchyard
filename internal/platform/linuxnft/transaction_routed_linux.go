@@ -88,7 +88,7 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 			maskRegister(list, route.Mask, 0)
 			compareRegister(list, binary.NativeEndian.AppendUint32(nil, route.Mark))
 			if guardNextHop {
-				compareNextHop(list, route.Gateway)
+				compareNextHop(list, route.NativeNextHop())
 			}
 		} else {
 			loadMeta(list, unix.NFT_META_MARK)
