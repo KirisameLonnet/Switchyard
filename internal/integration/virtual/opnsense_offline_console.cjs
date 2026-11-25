@@ -26,6 +26,10 @@ const phases = {
     'zebra --version | grep -x "zebra version 10.6.1"',
     'bgpd --version | grep -x "bgpd version 10.6.1"',
   ],
+  inspect: [
+    'mkdir -p /mnt/probe && mount -t cd9660 -o ro /dev/vtbd2 /mnt/probe',
+    '/bin/sh /mnt/probe/observe.sh',
+  ],
 };
 const phase = process.argv[2];
 if (!Object.hasOwn(phases, phase)) process.exit(2);
@@ -41,6 +45,7 @@ const vm = spawn('/toolkit/usr/bin/qemu-system-x86_64', [
   '-L', '/toolkit/usr/share/qemu',
   '-drive', 'if=virtio,format=qcow2,file=/work/os.qcow2',
   '-drive', 'if=virtio,format=raw,readonly=on,file=/media/offline.iso',
+  ...(phase === 'inspect' ? ['-drive', 'if=virtio,format=raw,readonly=on,file=/work/observer.iso'] : []),
 ], { stdio: ['pipe', 'pipe', 'pipe'] });
 vm.stdout.pipe(createWriteStream(`${phase}-serial.log`, { mode: 0o600 }));
 vm.stderr.pipe(createWriteStream(`${phase}-qemu.log`, { mode: 0o600 }));

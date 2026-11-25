@@ -41,8 +41,7 @@ designDescriptions:
           集成。不得直接重写整份 config.xml 或全局 rules.debug；自有对象必须有稳定 UUID、前缀/分类及安装批次关联。
 
 
-          OPNsense Firewall Automation API 不等于全部传统规则的统一 API。适配器必须区分能够读写的规则模型及未受管规则，不能把 API
-          未返回认作不存在。参考：https://docs.opnsense.org/development/api/core/firewall.html 。
+          适配器分别观测 PF 内核、传统规则和 Automation 可写模型。26.1.11_10 的 Automation 搜索可合并部分传统和自动规则，单条可写模型查询仍不包含这些传统规则。搜索结果中的传统规则保持只读，API 未返回的规则未知。未经验证的版本报告搜索与写入范围未知。厂商公开文档描述较旧的搜索范围，实际版本须用固定发行的原生端点核对。
 
 
           route-to/reply-to 与 PF 状态、规则顺序关联。目标环境实测 route-to 不能附在 match 规则上，因此不能设计成“无条件 match
@@ -89,7 +88,7 @@ requirements:
     priority: high
     characteristic: functional-suitability
     verificationMethod: test
-    acceptance: 单 FIB、缺 dnstap、传统规则 API 不可见、网关不存在分别得到明确诊断。
+    acceptance: 单 FIB、缺 dnstap、传统规则在 Automation 搜索与可写模型之间的可见范围、网关列出、确认缺失与无法读取分别得到明确结果。未知规则视图不得授权写入。
     source:
       - icsm-101
       - icsm-62

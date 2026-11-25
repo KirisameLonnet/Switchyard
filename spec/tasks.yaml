@@ -10755,7 +10755,7 @@ tasks:
       epoch: 2
   - id: icsm-806
     title: 从真实 OPNsense 读取平台能力、网关和可见规则边界
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 复用运行中的 OPNsense 和 FreeBSD 原生只读接口，核对系统版本、单 FIB、PF、FRR、DNS 目标集合能力、指定原生网关和 Automation API 的规则可见范围。在准确的隔离来宾上验证缺失网关、传统规则和不具备的能力返回明确诊断。
@@ -10764,7 +10764,7 @@ tasks:
       - icsm-101
     dependsOn:
       - icsm-799
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -10772,8 +10772,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T00:03:37.934Z
-      until: 2026-11-25T12:03:37.934Z
-      epoch: 1
+      until: 2026-11-25T13:49:51.270Z
+      epoch: 2
   - id: icsm-807
     title: Elicit six-part quality scenario for icsm-83
     status: withdrawn
@@ -10987,7 +10987,7 @@ tasks:
       epoch: 1
   - id: icsm-821
     title: Elicit six-part quality scenario for icsm-83
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     priority: high
@@ -10999,9 +10999,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-83:scenario~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-822
     title: Quantify response measure in quality scenario for icsm-83
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     question: Quantify response measure in quality scenario for icsm-83
@@ -11019,9 +11022,12 @@ tasks:
     originKey: qaw:icsm-83:measure~3
     dependsOn:
       - icsm-821
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-823
     title: Rank quality scenario for icsm-83 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     priority: low
@@ -11036,9 +11042,12 @@ tasks:
     originKey: qaw:icsm-83:priority~3
     dependsOn:
       - icsm-822
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-824
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -11050,9 +11059,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-825
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -11070,9 +11082,12 @@ tasks:
     originKey: qaw:icsm-84:measure~3
     dependsOn:
       - icsm-824
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-826
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -11087,3 +11102,6 @@ tasks:
     originKey: qaw:icsm-84:priority~3
     dependsOn:
       - icsm-825
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

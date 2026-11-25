@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+case "${1:-upgrade}" in
+  upgrade) stages='sets packages verify' ;;
+  inspect) stages='sets packages inspect' ;;
+  *) exit 2 ;;
+esac
 : "${SWITCHYARD_QEMU_ROOT:?set the private QEMU toolkit prefix}"
 : "${SWITCHYARD_OPNSENSE_BASE_IMAGE:?set the signed OPNsense 26.1.6 Nano raw image}"
 : "${SWITCHYARD_OPNSENSE_OFFLINE_ISO:?set the 26.1.11 signed sets and packages media}"
@@ -17,6 +22,13 @@ printf '%s  %s\n' 93c90f1392a7161f2b6091846eaa02443d0fb309590f77c34c5fa6b6b6bb9d
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/switchyard-opnsense-upgrade.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
+if [ "${1:-upgrade}" = inspect ]; then
+  mkdir "$work/observer"
+  (cd "$root" && GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -o "$work/observer/switchyard" ./cmd/switchyard)
+  cp "$root/internal/integration/virtual/opnsense_observe_guest.sh" "$work/observer/observe.sh"
+  mkisofs -quiet -R -o "$work/observer.iso" "$work/observer"
+  rm -r -- "$work/observer"
+fi
 bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
   --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
   --dev /dev --dev-bind /dev/kvm /dev/kvm --proc /proc --tmpfs /run --tmpfs /tmp --tmpfs /etc \
@@ -30,7 +42,7 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
     export LD_LIBRARY_PATH=/toolkit/usr/lib
     /toolkit/usr/bin/qemu-system-x86_64 --version | head -n 1
     qemu-img create -f qcow2 -F raw -b /media/base.img os.qcow2
-    for stage in sets packages verify; do
+    for stage do
       if ! node console.cjs "$stage"; then
         tr "\r" "\n" < "/work/$stage-serial.log" | tail -45 >&2
         cat "/work/$stage-qemu.log" >&2
@@ -39,5 +51,8 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
       sha256sum "$stage-serial.log"
       tr "\r" "\n" < "$stage-serial.log" |
         awk "(/^(Fetching (base|kernel)|Installing (base|kernel)|SwitchyardOffline repository update completed|14[.]3-RELEASE-p16|OPNsense 26[.]1[.]11_10 \(amd64\)|opnsense 26[.]1[.]11_10|frr10 10[.]6[.]1|os-frr 1[.]53_3|Status: Enabled|zebra version 10[.]6[.]1|bgpd version 10[.]6[.]1|26[.]1[.]11|SWY_GUEST_STEP_OK)/)"
+      if [ "$stage" = inspect ]; then
+        tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|[{])" || :
+      fi
     done
-  '
+  ' sh $stages

@@ -791,3 +791,17 @@ evidence:
       - icsm-91
     limitations:
       - 覆盖单节点双栈路由的后续版本、三次内核写后的进程故障及新版本撤回。跨节点和独立权威换代另行验证。
+  - id: icsm-828
+    title: 真实 OPNsense 26.1.11_10 原生能力、网关与规则模型边界
+    kind: test
+    result: supports
+    context: verification/opnsense-observation-2026-11-25.json，含命令、退出码、原始输出摘要和三段来宾串口摘要。
+    coverage: applicable
+    configuration: KVM 11.1.3 无外部网卡来宾，FreeBSD 14.3-p16/OPNsense 26.1.11_10/FRR 10.6.1
+    scenario: 正式节点命令的能力和清单读取，真实 Automation HTTPS 搜索及单条查询，停止 configd 验证未知
+    version: 65fe37b 加所在提交的观察实现
+    strength: strong
+    covers:
+      - icsm-97
+    limitations:
+      - 覆盖只读能力输入和精确版本范围。PF 路由安装、FRR 收敛、DNS 填充和真实跨节点流量另行验收。

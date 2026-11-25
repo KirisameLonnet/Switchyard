@@ -1,0 +1,94 @@
+#!/bin/sh
+# Runs from the read-only fixture ISO inside the dedicated no-NIC QEMU guest.
+set -eu
+umask 077
+ifconfig -l | tr ' ' '\n' | awk '
+  !/^(lo0|enc0|pflog0|pfsync0)$/ { exit 1 }
+  $0 == "lo0" { seen = 1 }
+  END { if (!seen) exit 1 }'
+work=$(mktemp -d /tmp/switchyard-observe.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT HUP INT TERM
+
+test -f /conf/config.xml || install -m 0600 /usr/local/etc/config.xml.sample /conf/config.xml
+/usr/local/opnsense/service/template_ctl.py OPNsense/WebGui
+/usr/local/etc/rc.subr.d/php
+ifconfig lo0 inet 127.0.0.1/8 up
+lan=$(ifconfig epair create)
+test "$lan" = epair0a
+ifconfig "$lan" inet 192.0.2.1/24 up
+mkdir -p /usr/local/etc/lighttpd_webgui
+cat > "$work/prepare.php" <<'PHP'
+<?php
+require_once('script/load_phalcon.php');
+$config = \OPNsense\Core\Config::getInstance();
+$config->lock();
+$root = $config->object();
+$root->interfaces->lan->if = 'epair0a';
+$root->system->webgui->interfaces = 'lan';
+$config->save();
+$auth = new \OPNsense\Auth\API();
+$key = $auth->createKey('root');
+if (!is_array($key) || !isset($key['key'], $key['secret'])) {
+    exit(1);
+}
+file_put_contents($argv[1], 'user = "' . $key['key'] . ':' . $key['secret'] . '"' . PHP_EOL);
+PHP
+php "$work/prepare.php" "$work/curl.conf"
+service configd onestart
+kldstat -n pf.ko >/dev/null || kldload pf
+printf 'set skip on lo0\nblock in on epair0a all\n' > "$work/pf.conf"
+pfctl -nf "$work/pf.conf"
+pfctl -f "$work/pf.conf"
+pfctl -e
+if ! configctl filter list non_mvc_rules > "$work/catalog.json" ||
+   ! jq -e 'type == "array" and length >= 2' "$work/catalog.json" >/dev/null; then
+  /usr/local/opnsense/scripts/filter/list_non_mvc_rules.php > /dev/null
+  exit 1
+fi
+
+observe() { /mnt/probe/switchyard node-opnsense-inspect --gateway "$1"; }
+observe WAN_DHCP6 > "$work/present.json"
+observe SWITCHYARD_ABSENT > "$work/absent.json"
+expected_rules=$(pfctl -a '*' -s rules | sha256 -q)
+jq -e --arg digest "$expected_rules" '
+  .systemVersion == "26.1.11_10" and .kernelVersion == "14.3-RELEASE-p16" and .fibCount == 1 and
+  .pfEnabled and .pfRulesSha256 == $digest and .frrVersion == "10.6.1" and .frrPluginVersion == "1.53_3" and
+  .unboundDnstap == "unavailable" and .dnsmasqFirewallAliasIpset == "available" and
+  .automationSearchScope == "mixed-rule-catalog" and .automationWriteScope == "automation-model" and
+  .legacyRuleCount == 2 and .nonAutomationRuleCount >= 2 and .gatewayListed and
+  (.diagnostics | index("unbound-dnstap-unavailable") != null)
+' "$work/present.json" >/dev/null || { cat "$work/present.json"; exit 1; }
+jq -e 'has("gatewayListed") and (.gatewayListed | not) and
+  (.diagnostics | index("gateway-not-found") != null)' "$work/absent.json" >/dev/null
+if observe '../invalid' > "$work/invalid"; then exit 1; fi
+
+# The native web application binds only to this guest. The throwaway API key
+# stays in a private curl config, and the exact generated TLS certificate is
+# used to verify the local HTTPS peer.
+/usr/local/etc/rc.restart_webgui
+api() {
+  curl --silent --show-error --fail --retry 6 --retry-connrefused --retry-delay 1 --max-time 3 \
+    --config "$work/curl.conf" --cacert /usr/local/etc/lighttpd_webgui/cert.pem \
+    --resolve OPNsense.internal:443:127.0.0.1 "https://OPNsense.internal/api/firewall/filter/$1"
+}
+api 'search_rule?rowCount=1000' > "$work/search.json"
+legacy=$(jq -er '[.rows[] | select(.legacy == true and .description == "Default allow LAN to any rule") |
+  .uuid | select(type == "string" and length > 0)][0]' "$work/search.json") || {
+  jq '{total, legacy: [.rows[]? | select(.legacy == true) | {description, uuid, is_automatic}]}' "$work/search.json"
+  exit 1
+}
+case "$legacy" in *[!a-zA-Z0-9_-]*|'') printf 'unexpected legacy rule identifier shape\n' >&2; exit 1;; esac
+api "get_rule/$legacy" > "$work/automation-row.json"
+jq -e 'if type == "array" then length == 0 else (.rule // {}) == {} end' "$work/automation-row.json" >/dev/null || {
+  jq 'type' "$work/automation-row.json"
+  exit 1
+}
+echo 'native authenticated Automation search returned a legacy rule that is absent from the writable model'
+
+service configd onestop
+observe SWITCHYARD_ABSENT > "$work/unknown.json"
+jq -e 'has("gatewayListed") | not' "$work/unknown.json" >/dev/null
+jq -e '(.diagnostics | index("gateway-inventory-unknown") != null) and
+  (has("legacyRuleCount") | not) and (has("nonAutomationRuleCount") | not)' "$work/unknown.json" >/dev/null
+echo 'official observer distinguished a listed gateway, an absent gateway and unavailable native inventory'
+cat "$work/present.json"

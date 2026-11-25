@@ -1,0 +1,55 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-806"
+  ],
+  "requirements": [
+    "icsm-97"
+  ],
+  "workspace": "finicky-vampirebat，基线 65fe37b 加本记录所在提交的 FreeBSD 命令、来宾验收和规范差异。其他未提交身份与编译改动不属于测试范围。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto x86_64, Go go1.27.4-X:nodwarf5, Node 24.22.3, bubblewrap 0.13.1",
+    "hypervisor": "QEMU 11.1.3 / KVM, 2 vCPU, 2048 MiB, -nic none",
+    "guest": "OPNsense 26.1.11_10 amd64, FreeBSD 14.3-RELEASE-p16, FRR 10.6.1 / os-frr 1.53_3",
+    "isolation": "bubblewrap 私有网络命名空间，无物理网卡或宿主 Docker socket。来宾使用一次性 QCOW2、内部 epair 和回环，三个输入介质只读。",
+    "pinnedMedia": "verification/opnsense-2611-offline-2026-11-25.json"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_QEMU_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root SWITCHYARD_OPNSENSE_BASE_IMAGE=/home/KirisameLonnet/.cache/switchyard/native-toolkit/opnsense/26.1.11/OPNsense-26.1.6-nano-amd64.img SWITCHYARD_OPNSENSE_OFFLINE_ISO=/home/KirisameLonnet/.cache/switchyard/native-toolkit/opnsense/26.1.11/opnsense-26.1.11-offline.iso internal/integration/virtual/test_opnsense_offline_upgrade.sh inspect",
+      "exit": 0,
+      "transcriptSha256": "8e7aed88baf7b809ae347a274aa727cfcc3a3d45d4cf6ea04b989c8bdd1c8151",
+      "serialSha256": {
+        "sets-serial.log": "296c271dac2e07764da3c046b595a0b920e80039cff0d2042aca4076a9e3e822",
+        "packages-serial.log": "62575558b98face286c810cfa1117b42c2258f7d8847ac39446811381ce26fbd",
+        "inspect-serial.log": "a44c85c4e8a6c7225db8cc4aa2e915cf832e5a5a6b695bc4743181d1d6714cdc"
+      },
+      "outputExcerpt": [
+        "QEMU emulator version 11.1.3",
+        "Installing kernel-26.1.11-amd64.txz... done",
+        "Installing base-26.1.11-amd64.txz... done",
+        "native authenticated Automation search returned a legacy rule that is absent from the writable model",
+        "official observer distinguished a listed gateway, an absent gateway and unavailable native inventory",
+        "{\"systemVersion\":\"26.1.11_10\",\"kernelVersion\":\"14.3-RELEASE-p16\",\"fibCount\":1,\"pfEnabled\":true,\"pfRulesSha256\":\"899ee3a83006f1fe85313f57459401583560459e6a954203033b5ebae5f11813\",\"frrVersion\":\"10.6.1\",\"frrPluginVersion\":\"1.53_3\",\"unboundDnstap\":\"unavailable\",\"dnsmasqFirewallAliasIpset\":\"available\",\"automationSearchScope\":\"mixed-rule-catalog\",\"automationWriteScope\":\"automation-model\",\"legacyRuleCount\":2,\"nonAutomationRuleCount\":37,\"gatewayName\":\"WAN_DHCP6\",\"gatewayListed\":true,\"diagnostics\":[\"single-fib\",\"unbound-dnstap-unavailable\",\"automation-legacy-readonly\"]}"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "4e798a2392f56ea6a904b139c56f92fd95ff177a9c165a2cb7c4a7a9674c8ddc",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "scope": [
+    "从签名验证过的厂商介质安装，交叉构建正式 FreeBSD 产品二进制，通过只读 ISO 在真实来宾启动。正式命令实际调用原生 sysctl、PF、Zebra、软件包查询、Unbound、dnsmasq 和 configd。活动 PF 规则摘要与独立 pfctl 原始输出一致。",
+    "以验证来宾自身证书的 HTTPS 和来宾内创建的临时 API 凭据，实际执行 Automation search_rule 与 get_rule。传统规则在搜索明确标记 legacy，精确 ID 在单条 Automation 模型查询返回空数组。",
+    "使用投产命令检查已列出的 WAN_DHCP6、确认缺失的 SWITCHYARD_ABSENT、非法网关标识，并实际停止 configd 复查不可读取时省略存在字段且报告未知。"
+  ],
+  "limitations": [
+    "网关结果覆盖原生清单可读性与存在性。真实下一跳、PF 路由规则安装与回退、FRR 收敛、DNS 响应填充集合、GNS3 多节点包路径仍需独立验收。",
+    "Automation 搜索与写入模型范围的版本结论绑定 26.1.11_10。"
+  ]
+}
