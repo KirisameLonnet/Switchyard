@@ -54,7 +54,7 @@ func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
 		names = append(names, iface.Name)
 	}
 	slices.Sort(names)
-	if mode == "serve-routed-apply" {
+	if routedWriterServeMode(mode) {
 		return slices.Equal(names, []string{"chosen", "fallback", "lan", "lo"})
 	}
 	if mode == "serve-routed-prepare" {

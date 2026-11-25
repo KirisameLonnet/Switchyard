@@ -55,7 +55,7 @@ SETUP
     -f -s /tmp/bird.ctl -P /tmp/bird.pid -c /tmp/bird.conf
   wait_routed_export -4 yes
   wait_routed_export -6 yes
-  if [ "$mode" = serve-routed-apply ]; then prepare_routed_peers; fi
+  if [ "$mode" = serve-routed-apply ] || [ "$mode" = serve-routed-upgrade ]; then prepare_routed_peers; fi
   docker exec "$node" "$native_nft" -j list ruleset > "$work/routed-baseline"
   class_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
   guard_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
@@ -116,6 +116,9 @@ prepare_routed_peers() {
   docker exec "$sender" "$native_ip" addr add 192.0.2.3/24 dev lan-peer
   docker exec "$sender" "$native_ip" -6 addr add 2001:db8:1::2/64 dev lan-peer nodad
   docker exec "$sender" "$native_ip" -6 addr add 2001:db8:1::3/64 dev lan-peer nodad
+  if [ "$mode" = serve-routed-upgrade ]; then
+    docker exec "$sender" "$native_ip" -6 addr add 2001:db8:1::4/64 dev lan-peer nodad
+  fi
   docker exec "$sender" "$native_ip" -4 route add default via 192.0.2.1
   docker exec "$sender" "$native_ip" -6 route add default via 2001:db8:1::1
   docker exec "$node" "$native_ip" -4 addr add 198.51.100.5/30 dev chosen
@@ -154,12 +157,24 @@ if [ "$*" != "-j -- list chain inet route_fixture $7" ] || [ ! -f "/tmp/route-st
   exec /tmp/native-toolkit/nft "$@"
 fi
 observed=$(/tmp/native-toolkit/nft "$@")
-case "$observed" in
-  *'"return":'*)
+if IFS= read -r stage < "/tmp/route-stop-$step"; then
+  trigger=false
+  case "$stage" in
+    hold)
+      case "$observed" in
+        *2001:db8:80::1*|*2001:db8:80::2*) ;;
+        *'"return":'*) trigger=true ;;
+      esac ;;
+    changed)
+      case "$observed" in *2001:db8:80::2*) trigger=true ;; esac ;;
+    *)
+      case "$observed" in *'"return":'*) trigger=true ;; esac ;;
+  esac
+  if [ "$trigger" = true ]; then
     kill -STOP "$PPID"
     printf '%s\n' "$PPID" > "/tmp/route-paused-$step"
-    ;;
-esac
+  fi
+fi
 printf '%s\n' "$observed"
 WRAPPER
 chmod 0700 /tmp/routed-nft-readback
@@ -270,14 +285,7 @@ reject_routed_apply() {
 }
 
 pause_routed_apply() {
-  docker exec "$node" touch "/tmp/route-stop-$1"
-  case "$1" in
-    guard) chain=managed_forwarding ;;
-    classifier) chain=managed_classification ;;
-    *) return 1 ;;
-  esac
-  docker exec "$node" env -i LC_ALL=C PATH=/usr/bin:/usr/sbin \
-    /tmp/routed-nft-readback -j -- list chain inet route_fixture "$chain" > /dev/null
+  docker exec "$node" /bin/sh -ec 'printf "%s\n" "$2" > "/tmp/route-stop-$1"' sh "$1" "${3:-initial}"
   docker exec -d "$node" /bin/sh -ec '
     exec /tmp/switchyard node-routed-apply --config "/tmp/switchyard-routed-fixture/$2.json" > "/tmp/route-writer-$1.log" 2>&1
   ' sh "$1" "${2:-node}"
@@ -298,7 +306,7 @@ pause_routed_apply() {
 }
 
 kill_routed_apply() {
-  docker exec "$node" rm "/tmp/route-stop-$1"
+  docker exec "$node" rm "/tmp/route-stop-$1" "/tmp/route-paused-$1"
   docker exec "$node" /bin/sh -ec 'test "$(cat "/proc/$1/comm")" = switchyard; kill -KILL "$1"' sh "$writer_pid"
 }
 
@@ -345,8 +353,7 @@ exercise_routed_apply() {
   kill_routed_apply guard
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-guard-killed
   wait_published_node_marker routed-preflight-renewed
-  docker cp "$ory:/tmp/switchyard-routed-fixture/renewal.json" "$work/renewal.json"
-  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - renewal.json | docker cp - "$node:/tmp/switchyard-routed-fixture"
+  copy_routed_operation renewal
   reject_routed_apply node 'routed assignment is stale or not authorized'
 
   pause_routed_apply classifier renewal
@@ -411,11 +418,94 @@ exercise_routed_apply() {
   docker exec "$node" cat "$journal" > "$work/routed-journal-before-forged"
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-done
   wait_published_node_marker routed-preflight-forged
-  docker cp "$ory:/tmp/switchyard-routed-fixture/forged.json" "$work/forged.json"
-  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - forged.json | docker cp - "$node:/tmp/switchyard-routed-fixture"
+  copy_routed_operation forged
   reject_routed_apply forged 'routed assignment is stale or not authorized'
   docker exec "$node" "$native_nft" -j list ruleset | cmp - "$work/routed-before-forged"
   docker exec "$node" cat "$journal" | cmp - "$work/routed-journal-before-forged"
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-forged-denied
   echo 'the formal Linux installer rejected an injected path in the structured plan before writing its journal or touching nftables'
+}
+
+copy_routed_operation() {
+  docker cp "$ory:/tmp/switchyard-routed-fixture/$1.json" "$work/$1.json"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - "$1.json" | docker cp - "$node:/tmp/switchyard-routed-fixture"
+}
+
+publish_routed_native_bases() {
+  pre_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
+  guard_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
+  jq -cn --arg prerouting "$pre_base" --arg forwarding "$guard_base" '$ARGS.named' > "$work/routed-upgrade-bases.json"
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - routed-upgrade-bases.json | docker cp - "$ory:/tmp"
+  docker exec --user 10000 "$ory" touch "/tmp/routed-preflight-$1-bases"
+  wait_published_node_marker "routed-preflight-$1-ready"
+  copy_routed_operation "$1"
+}
+
+exercise_routed_upgrade() {
+  copy_routed_node_config
+  journal=/tmp/native-routed-journal/routed.json
+  transition=/tmp/native-routed-journal/routed-transition.json
+  run_routed_apply node > "$work/upgrade-first-receipt.json"
+  jq -e '.targetRevision == 1 and .nodeFence == 1 and .reconciled == false' "$work/upgrade-first-receipt.json" >/dev/null
+  docker exec "$node" cat "$journal" > "$work/upgrade-first-journal"
+  routed_ping old-v4 192.0.2.2 203.0.113.80 0
+  routed_ping old-v6 2001:db8:1::2 2001:db8:80::1 0
+  publish_routed_native_bases upgrade
+  reject_routed_apply node 'routed assignment is stale or not authorized'
+  docker exec "$node" mkdir -m 0700 /tmp/empty-routed-journal
+  copy_routed_operation missing-watermark
+  reject_routed_apply missing-watermark 'node routed state requires reconciliation'
+  run_routed_preflight upgrade > "$work/upgrade-prepare.json"
+  jq -e '.revision == 2 and .nodeFence == 2 and .routes.pairCount == 2' "$work/upgrade-prepare.json" >/dev/null
+
+  pause_routed_apply guard upgrade hold
+  docker exec "$node" cat "$transition" | jq -e '.steps[0].attemptGeneration > 0 and
+    (.steps[0] | has("observedDigest") | not) and .steps[1] == {} and .steps[2] == {}' >/dev/null
+  docker exec "$node" cat "$journal" | cmp - "$work/upgrade-first-journal"
+  routed_ping hold-common 192.0.2.2 203.0.113.80 0
+  routed_ping hold-retiring 2001:db8:1::2 2001:db8:80::1 1
+  routed_ping hold-new 2001:db8:1::4 2001:db8:80::2 1
+  routed_ping hold-unrelated 2001:db8:1::3 2001:db8:80::1 0
+  kill_routed_apply guard
+
+  pause_routed_apply classifier upgrade changed
+  docker exec "$node" cat "$transition" | jq -e '(.steps[0].observedDigest | length) == 64 and
+    .steps[1].attemptGeneration > 0 and (.steps[1] | has("observedDigest") | not) and .steps[2] == {}' >/dev/null
+  docker exec "$node" cat "$journal" | cmp - "$work/upgrade-first-journal"
+  routed_ping changed-common 192.0.2.2 203.0.113.80 0
+  routed_ping changed-retiring 2001:db8:1::2 2001:db8:80::1 1
+  routed_ping changed-new 2001:db8:1::4 2001:db8:80::2 1
+  kill_routed_apply classifier
+
+  pause_routed_apply guard upgrade changed
+  docker exec "$node" cat "$transition" | jq -e '(.steps[1].observedDigest | length) == 64 and
+    .steps[2].attemptGeneration > 0 and (.steps[2] | has("observedDigest") | not)' >/dev/null
+  docker exec "$node" cat "$journal" | cmp - "$work/upgrade-first-journal"
+  routed_ping final-common 192.0.2.2 203.0.113.80 0
+  routed_ping final-new 2001:db8:1::4 2001:db8:80::2 0
+  routed_ping final-new-unmatched 2001:db8:1::4 2001:db8:80::1 1
+  kill_routed_apply guard
+
+  run_routed_apply upgrade > "$work/upgrade-receipt.json"
+  jq -e --slurpfile pre "$work/upgrade-prepare.json" '
+    .targetRevision == 2 and .nodeFence == 2 and .reconciled == true and .planHash == $pre[0].planHash' \
+    "$work/upgrade-receipt.json" >/dev/null
+  run_routed_apply upgrade | cmp - "$work/upgrade-receipt.json"
+  docker exec "$node" cat "$transition" | jq -e 'all(.steps[]; .observedGeneration > 0 and (.observedDigest | length) == 64)' >/dev/null
+  [ "$(routed_counter managed_leaks)" -eq 0 ]
+  echo 'the real second route revision preserved common traffic, blocked newly added and retiring sources through the transition, and recovered three native writes after SIGKILL'
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-upgrade-done
+
+  publish_routed_native_bases rollback
+  reject_routed_apply upgrade 'routed assignment is stale or not authorized'
+  run_routed_apply rollback > "$work/rollback-receipt.json"
+  jq -e --slurpfile original "$work/upgrade-first-receipt.json" '
+    .targetRevision == 3 and .nodeFence == 3 and .reconciled == false and .planHash != $original[0].planHash' \
+    "$work/rollback-receipt.json" >/dev/null
+  routed_ping rollback-common 192.0.2.2 203.0.113.80 0
+  routed_ping rollback-restored 2001:db8:1::2 2001:db8:80::1 0
+  routed_ping rollback-unmatched 2001:db8:1::2 2001:db8:80::2 1
+  run_routed_apply rollback | jq -e '.targetRevision == 3 and .nodeFence == 3 and .reconciled == true' >/dev/null
+  echo 'rollback restored the prior authorized routes as revision three and rejected the old revision-two writer'
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-rollback-done
 }

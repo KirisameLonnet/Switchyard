@@ -58,7 +58,7 @@ func runNodeRoutedOperation(command string, args []string, out io.Writer) error 
 		return authority.ReadRoutedPlan(ctx, client, config.Authority.Intent.Root, config.Request)
 	}
 	if command == "node-routed-apply" {
-		result, err := config.ApplyInitialRouted(ctx, func(ctx context.Context) (agent.RoutedAssignment, error) {
+		result, err := config.ApplyRouted(ctx, func(ctx context.Context) (agent.RoutedAssignment, error) {
 			assignment, err := read(ctx)
 			return agent.RoutedAssignment{Permit: assignment.Permit, Program: assignment.Artifact.Plan.Program}, err
 		})

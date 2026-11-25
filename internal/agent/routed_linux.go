@@ -4,9 +4,6 @@ package agent
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"reflect"
 	"time"
@@ -86,12 +83,12 @@ func (r routedJournalRecord) save(journal *blockJournal) error {
 	if !r.valid() {
 		return ErrRoutedState
 	}
-	return journal.writeRecord(routedJournalFile, r)
+	return journal.writeRecord(routedJournalFile, maxJournalBytes, r)
 }
 
-// ApplyInitialRouted changes the protecting forward chain before enabling
-// ingress. The exact same release can be retried after interruption.
-func (e RoutedExecutor) ApplyInitialRouted(ctx context.Context, authorize RoutedAuthorizer) (RoutedReceipt, error) {
+// ApplyRouted changes the protecting forward chain before enabling ingress.
+// An interrupted installation can be reconciled against the journal.
+func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthorizer) (RoutedReceipt, error) {
 	var empty RoutedReceipt
 	if ctx == nil || authorize == nil {
 		return empty, ErrRoutedAuthorization
@@ -107,7 +104,7 @@ func (e RoutedExecutor) ApplyInitialRouted(ctx context.Context, authorize Routed
 	}
 	p, program := assignment.Permit, assignment.Program
 	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
-	if err != nil || !time.Now().Before(expiry) || p.ExpectedCurrentRevision != 0 || p.TargetRevision == 0 ||
+	if err != nil || !time.Now().Before(expiry) || p.TargetRevision <= p.ExpectedCurrentRevision ||
 		!program.GuardNextHop || p.TenantID != e.Leases.Prerouting.TenantID || p.NodeID != program.NodeID || p.NamespaceID != program.NamespaceID {
 		return empty, ErrRoutedAuthorization
 	}
@@ -119,13 +116,17 @@ func (e RoutedExecutor) ApplyInitialRouted(ctx context.Context, authorize Routed
 		return nil
 	}
 	var record routedJournalRecord
-	found, err := journal.readRecord(routedJournalFile, &record)
-	binding, bindingErr := json.Marshal(e)
+	found, err := journal.readRecord(routedJournalFile, maxJournalBytes, &record)
+	bindingDigest, bindingErr := routedDigest(e)
 	if err != nil || bindingErr != nil {
 		return empty, ErrRoutedState
 	}
-	sum := sha256.Sum256(binding)
-	bindingDigest := hex.EncodeToString(sum[:])
+	if p.ExpectedCurrentRevision != 0 {
+		if !found || !record.valid() || record.ClassifierDigest == "" || record.BindingDigest != bindingDigest {
+			return empty, ErrRoutedState
+		}
+		return e.advance(ctx, journal, record, assignment, verify, expiry)
+	}
 	if found && (!record.valid() || record.BindingDigest != bindingDigest || !sameRoutedOperation(record.Permit, p) ||
 		record.PreroutingBase != program.Prerouting.BaseDigest || record.ForwardingBase != program.Forwarding.BaseDigest) {
 		return empty, ErrRoutedState
@@ -232,9 +233,14 @@ func (e RoutedExecutor) ApplyInitialRouted(ctx context.Context, authorize Routed
 			return empty, err
 		}
 	}
+	return record.receipt(found), nil
+}
+
+func (r routedJournalRecord) receipt(reconciled bool) RoutedReceipt {
+	p := r.Permit
 	return RoutedReceipt{OperationID: p.OperationID, PlanHash: p.PlanHash, NodeFence: p.NodeFence, WorkID: p.ReleaseWorkID,
-		TargetRevision: p.TargetRevision, GuardDigest: record.GuardDigest, ClassifierDigest: record.ClassifierDigest,
-		RouteDigest: record.RouteDigest, Reconciled: found}, nil
+		TargetRevision: p.TargetRevision, GuardDigest: r.GuardDigest, ClassifierDigest: r.ClassifierDigest,
+		RouteDigest: r.RouteDigest, Reconciled: reconciled}
 }
 
 func (e RoutedExecutor) observe(ctx context.Context, a RoutedAssignment) (linuxnft.RoutedNFTObservation, string, error) {

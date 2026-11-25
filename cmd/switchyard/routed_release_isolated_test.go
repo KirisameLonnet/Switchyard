@@ -29,7 +29,11 @@ func routedServeMode(mode string) bool {
 }
 
 func routedNativeServeMode(mode string) bool {
-	return mode == "serve-routed-prepare" || mode == "serve-routed-apply"
+	return mode == "serve-routed-prepare" || routedWriterServeMode(mode)
+}
+
+func routedWriterServeMode(mode string) bool {
+	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade"
 }
 
 func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,

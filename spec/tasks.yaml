@@ -10732,7 +10732,7 @@ tasks:
       epoch: 1
   - id: icsm-805
     title: 持久协调 Linux 双栈路由的后续版本与撤回
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 用已确认的确切内核程序和摘要作为前置水位。准备相邻版本时对旧新受管身份合范围安全过渡，保留已共同证明的路径，防止旧来源、新出口或较旧 fence 绕过；确认真实链后再发布本地水位。用实际隔离流量和进程中断验证版本变化、重复及故障恢复。
@@ -10743,6 +10743,16 @@ tasks:
       - icsm-91
     dependsOn:
       - icsm-798
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T00:00:36.376Z
+      until: 2026-11-25T13:34:09.824Z
+      epoch: 2
   - id: icsm-806
     title: 从真实 OPNsense 读取平台能力、网关和可见规则边界
     status: ready
@@ -10754,6 +10764,16 @@ tasks:
       - icsm-101
     dependsOn:
       - icsm-799
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T00:03:37.934Z
+      until: 2026-11-25T12:03:37.934Z
+      epoch: 1
   - id: icsm-807
     title: Elicit six-part quality scenario for icsm-83
     status: withdrawn
@@ -10965,3 +10985,105 @@ tasks:
       since: 2026-11-24T23:56:39.633Z
       until: 2026-11-25T11:56:39.633Z
       epoch: 1
+  - id: icsm-821
+    title: Elicit six-part quality scenario for icsm-83
+    status: ready
+    source:
+      - icsm-83
+    priority: high
+    question: Elicit six-part quality scenario for icsm-83
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-83:scenario~3
+  - id: icsm-822
+    title: Quantify response measure in quality scenario for icsm-83
+    status: ready
+    source:
+      - icsm-83
+    question: Quantify response measure in quality scenario for icsm-83
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-83:measure
+    resultSubject: icsm-83
+    originKey: qaw:icsm-83:measure~3
+    dependsOn:
+      - icsm-821
+  - id: icsm-823
+    title: Rank quality scenario for icsm-83 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-83
+    priority: low
+    question: Rank quality scenario for icsm-83 in a stakeholder workshop
+    subject: icsm-83
+    scope:
+      - icsm-83
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-83:priority~3
+    dependsOn:
+      - icsm-822
+  - id: icsm-824
+    title: Elicit six-part quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    priority: high
+    question: Elicit six-part quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-84:scenario~3
+  - id: icsm-825
+    title: Quantify response measure in quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    question: Quantify response measure in quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-84:measure
+    resultSubject: icsm-84
+    originKey: qaw:icsm-84:measure~3
+    dependsOn:
+      - icsm-824
+  - id: icsm-826
+    title: Rank quality scenario for icsm-84 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-84
+    priority: low
+    question: Rank quality scenario for icsm-84 in a stakeholder workshop
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-84:priority~3
+    dependsOn:
+      - icsm-825

@@ -87,14 +87,14 @@ func (j *blockJournal) close() {
 
 func (j *blockJournal) read() (blockJournalRecord, bool, error) {
 	var out blockJournalRecord
-	found, err := j.readRecord(blockJournalName, &out)
+	found, err := j.readRecord(blockJournalName, maxJournalBytes, &out)
 	if err == nil && found && !out.valid() {
 		return blockJournalRecord{}, false, ErrJournal
 	}
 	return out, found, err
 }
 
-func (j *blockJournal) readRecord(name string, out any) (bool, error) {
+func (j *blockJournal) readRecord(name string, limit int64, out any) (bool, error) {
 	file, err := openPrivateFile(j.dir, name, unix.O_RDONLY)
 	if errors.Is(err, unix.ENOENT) {
 		return false, nil
@@ -103,8 +103,8 @@ func (j *blockJournal) readRecord(name string, out any) (bool, error) {
 		return false, ErrJournal
 	}
 	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, maxJournalBytes+1))
-	if err != nil || len(raw) == 0 || len(raw) > maxJournalBytes {
+	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || len(raw) == 0 || int64(len(raw)) > limit {
 		return false, ErrJournal
 	}
 	if json.Unmarshal(raw, out) != nil {
@@ -121,12 +121,12 @@ func (j *blockJournal) write(record blockJournalRecord) error {
 	if !record.valid() {
 		return ErrJournal
 	}
-	return j.writeRecord(blockJournalName, record)
+	return j.writeRecord(blockJournalName, maxJournalBytes, record)
 }
 
-func (j *blockJournal) writeRecord(target string, record any) error {
+func (j *blockJournal) writeRecord(target string, limit int, record any) error {
 	raw, err := json.Marshal(record)
-	if err != nil || len(raw) > maxJournalBytes {
+	if err != nil || len(raw) > limit {
 		return ErrJournal
 	}
 	name := "." + target + "-" + uuid.NewString()

@@ -775,3 +775,19 @@ evidence:
       - icsm-818
     limitations:
       - 这里只记录构件选型依据。后继版本执行与 OPNsense 能力的验收使用各自的运行证据。
+  - id: icsm-820
+    title: Linux 路由版本切换的实物崩溃恢复与三版撤回
+    kind: test
+    result: supports
+    context: verification/linux-routed-transition-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: integration-test
+    covers:
+      - icsm-83
+      - icsm-84
+      - icsm-86
+      - icsm-91
+    limitations:
+      - 覆盖单节点双栈路由的后续版本、三次内核写后的进程故障及新版本撤回。跨节点和独立权威换代另行验证。

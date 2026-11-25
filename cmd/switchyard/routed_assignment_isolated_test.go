@@ -30,6 +30,7 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	t.Helper()
 	const tenant, node, namespace = "tenant-a", "router", "test-router"
 	const initialOperation, shortOperation, renewal, nextOperation, alteredOperation = "initial-routed", "short-routed", "renew-routed", "next-routed", "altered-routed"
+	const rollbackOperation = "rollback-routed"
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	scope := config.ETCD.Root + "/tenants/" + encode(tenant)
 	current := scope + "/resources/" + encode(inputs.ResourceID) + "/current"
@@ -38,7 +39,8 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	rawInputs := current + "-compilation-inputs"
 	inputFence := rawInputs + "-generation"
 	readKeys := []string{config.ETCD.Root + "/authority/writer-head", current, assignmentKey, inputFence,
-		operationKey(initialOperation), operationKey(shortOperation), operationKey(renewal), operationKey(nextOperation), operationKey(alteredOperation)}
+		operationKey(initialOperation), operationKey(shortOperation), operationKey(renewal), operationKey(nextOperation), operationKey(alteredOperation),
+		operationKey(rollbackOperation)}
 	serveTestNodeACL(t, ctx, intent, "intent", readKeys...)
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey,
 		config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
@@ -112,6 +114,10 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	}
 	if routedNativeServeMode(mode) {
 		native := stageServeTestRoutedNode(t, readConfig, initialRead, mode)
+		if mode == "serve-routed-upgrade" {
+			serveTestRoutedUpgrade(t, ctx, dir, config, first, second, inputs, policy, native, p, nextOperation, rollbackOperation, issue)
+			return
+		}
 		if mode == "serve-routed-apply" {
 			waitRoutedPreflight(t, ctx, "guard-killed")
 			newPermit := p
@@ -287,7 +293,7 @@ func stageServeTestRoutedNode(t *testing.T, readConfig nodeRoutedPlanConfig, ass
 		NFTPath: "/tmp/native-toolkit/nft", ReturnTable: 254, JournalDirectory: "/tmp/native-routed-journal",
 		Leases: linuxnft.RoutedLease{Prerouting: lease(program.Prerouting, "pre", -150), Forwarding: lease(program.Forwarding, "forward_guard", 0)},
 	}}
-	if mode == "serve-routed-apply" {
+	if routedWriterServeMode(mode) {
 		config.NFTPath = "/tmp/routed-nft-readback"
 	}
 	writeServeTestJSON(t, filepath.Join(dir, "node.json"), config)

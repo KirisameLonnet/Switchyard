@@ -138,8 +138,8 @@ func activateRoutedChain(ctx context.Context, nftPath, tenant string, lease Rout
 	if err != nil {
 		return empty, err
 	}
-	if stage == installForwarding && (!state.Forwarding.Installed || state.Prerouting != observed.Prerouting) ||
-		stage == installPrerouting && (!state.Prerouting.Installed || state.Forwarding != observed.Forwarding) {
+	if stage == installForwarding && (!state.Forwarding.Installed || state.Prerouting.Digest != observed.Prerouting.Digest) ||
+		stage == installPrerouting && (!state.Prerouting.Installed || state.Forwarding.Digest != observed.Forwarding.Digest) {
 		return empty, ErrDrift
 	}
 	return state, nil
@@ -154,6 +154,26 @@ type observedRoutedRule struct {
 }
 
 func matchesRoutedRules(a routedAttachment, raw []byte) (bool, error) {
+	expected, err := renderedRoutedRules(a.batch)
+	if err != nil {
+		return false, err
+	}
+	live, err := readRoutedRules(raw)
+	if err != nil || len(expected) != len(live) {
+		return false, err
+	}
+	for index, rule := range live {
+		wanted := expected[index]
+		normalizeRouteRule(wanted.Expr)
+		normalizeRouteRule(rule.Expr)
+		if !reflect.DeepEqual(rule, wanted) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func renderedRoutedRules(batch []byte) ([]observedRoutedRule, error) {
 	var expected struct {
 		Nftables []struct {
 			Add struct {
@@ -161,31 +181,32 @@ func matchesRoutedRules(a routedAttachment, raw []byte) (bool, error) {
 			} `json:"add"`
 		} `json:"nftables"`
 	}
+	if json.Unmarshal(batch, &expected) != nil || len(expected.Nftables) == 0 {
+		return nil, ErrCapability
+	}
+	rules := make([]observedRoutedRule, 0, len(expected.Nftables)-1)
+	for _, entry := range expected.Nftables[1:] {
+		rules = append(rules, entry.Add.Rule)
+	}
+	return rules, nil
+}
+
+func readRoutedRules(raw []byte) ([]observedRoutedRule, error) {
 	var live struct {
 		Nftables []struct {
 			Rule *observedRoutedRule `json:"rule"`
 		} `json:"nftables"`
 	}
-	if json.Unmarshal(a.batch, &expected) != nil || len(expected.Nftables) == 0 || json.Unmarshal(raw, &live) != nil {
-		return false, ErrCapability
+	if json.Unmarshal(raw, &live) != nil {
+		return nil, ErrCapability
 	}
-	index := 1
+	rules := make([]observedRoutedRule, 0, len(live.Nftables))
 	for _, entry := range live.Nftables {
-		if entry.Rule == nil {
-			continue
+		if entry.Rule != nil {
+			rules = append(rules, *entry.Rule)
 		}
-		if index >= len(expected.Nftables) {
-			return false, nil
-		}
-		wanted := expected.Nftables[index].Add.Rule
-		normalizeRouteRule(wanted.Expr)
-		normalizeRouteRule(entry.Rule.Expr)
-		if !reflect.DeepEqual(*entry.Rule, wanted) {
-			return false, nil
-		}
-		index++
 	}
-	return index == len(expected.Nftables), nil
+	return rules, nil
 }
 
 func normalizeRouteRule(expr []map[string]any) {

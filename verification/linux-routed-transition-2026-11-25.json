@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-805",
+  "workspace": "finicky-vampirebat, base 7bb5ad5. The Linux implementation and fixture are in the commit containing this record. The workspace also contained the separate OPNsense inspection work in progress.",
+  "environment": {
+    "kernel": "Linux 7.3.0-2-cachyos-bore-lto x86_64",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "etcd": "3.6.17 with native mTLS RBAC and separate recovery authority",
+    "identity": "Ory Kratos 26.2.0 and PostgreSQL 17.7",
+    "nftables": "1.1.7",
+    "iproute2": "7.3.0",
+    "bird": "3.4.0",
+    "isolation": "Dedicated Docker network-none namespace for the controller and Linux node, and three private veth peer namespaces. No host binds or published ports."
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-upgrade",
+      "exit": 0,
+      "transcript_sha256": "2031d494160ab0c5635d137891a9cdc35ad4e94c5f274e1ce12858e24a9b1a46",
+      "output_excerpt": [
+        "the real second route revision preserved common traffic, blocked newly added and retiring sources through the transition, and recovered three native writes after SIGKILL",
+        "rollback restored the prior authorized routes as revision three and rejected the old revision-two writer",
+        "official replicas published two versions using the previous installed Linux digests and assigned them with higher node fences",
+        "--- PASS: TestIsolatedServeBrowser (19.27s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-apply",
+      "exit": 0,
+      "transcript_sha256": "d7af867663ea6a9f9fbf7afb815fb970fbc23e12443af7a3b5cd5507a785f6af",
+      "output_excerpt": ["formal routed apply recovered actual SIGKILL after both kernel steps, fenced the old permit, and serialized concurrent execution", "--- PASS: TestIsolatedServeBrowser (23.48s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcript_sha256": "6978f184d954deeb610e82fe942eff735dbe10fbbc2cd0495f2488d8b1024dd9",
+      "output_excerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "正式命令安装第一版并保留其盘上已确认水位。实际读取内核两条链，先登记冻结观察，再在两个真实控制面副本用合法凭据预览并提交第二版。第二版将 IPv6 受管源及目标同时更改。即使持有合法许可，缺失同一持久水位的进程也被拒绝，旧许可同样被拒绝。",
+    "对临时防护、入口分类及最终防护三次实际内核写入分别暂停并 SIGKILL 正式命令。每次验证真实水位仍为上一版，各后继进程从原生结构和持久日志重建本步骤。共同允许的 IPv4 和无关 IPv6 保持可用。到最终防护启用前，被移除和新增的两个 IPv6 受管源都无法发往各自原先或新授权的目标。",
+    "第三次预览核对第二版两个实际内核摘要，重新发布第一版意图成为第三版，使用升高的 fence 恢复原 IPv6 流量并阻断不匹配的目标。接受相同第三版重放，拒绝第二版节点写入。"
+  ],
+  "limitations": [
+    "此联测覆盖一个节点、两条挂接的 nftables 链和固定双栈主机路由。集中式回执、跨节点协调、独立权威换代及全量拓扑另行验收。"
+  ]
+}
