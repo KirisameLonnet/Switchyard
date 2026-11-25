@@ -37,7 +37,7 @@ func routedMultiServeMode(mode string) bool {
 }
 
 func routedWriterServeMode(mode string) bool {
-	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade" || routedClassServeMode(mode)
+	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade" || mode == "serve-routed-watch" || routedClassServeMode(mode)
 }
 
 func routedClassServeMode(mode string) bool {
@@ -273,6 +273,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	if mode == "serve-routed-work" {
 		serveTestRoutedWork(t, ctx, dir, config, store, authority, first, second, &work, serverPEM, machines)
+		return
+	}
+	if mode == "serve-routed-watch" {
+		serveTestRoutedWatch(t, ctx, dir, config, store, authority, first, &work, plan.NativePlans[0], serverPEM, machines.authorized)
 		return
 	}
 	if mode != "serve-routed-release" {

@@ -68,21 +68,11 @@ func runNodeRoutedOperation(command string, args []string, out io.Writer) error 
 		var privateKey ed25519.PrivateKey
 		if signKey.set {
 			scope := domain.NodeRecoveryScope{TenantID: config.Request.TenantID, NodeID: config.Request.NodeID, NamespaceID: config.Request.NamespaceID}
-			signer, err := authority.RoutedReceiptSigner(ctx, scope)
+			privateKey, err = readRoutedSigningKey(ctx, authority, scope, signKey.value)
 			if err != nil {
 				return err
 			}
-			seed, err := readPrivateBootstrapFile(signKey.value, ed25519.SeedSize)
-			if err != nil || len(seed) != ed25519.SeedSize {
-				clear(seed)
-				return domain.ErrRoutedReceipt
-			}
-			privateKey = ed25519.NewKeyFromSeed(seed)
-			clear(seed)
 			defer clear(privateKey)
-			if base64.RawURLEncoding.EncodeToString(privateKey.Public().(ed25519.PublicKey)) != signer.PublicKey {
-				return domain.ErrRoutedReceipt
-			}
 		}
 		result, err := config.ApplyRouted(ctx, func(ctx context.Context) (agent.RoutedAssignment, error) {
 			assignment, err := read(ctx)
@@ -92,11 +82,7 @@ func runNodeRoutedOperation(command string, args []string, out io.Writer) error 
 			return err
 		}
 		if signKey.set {
-			receipt, err := domain.SignRoutedInstallation(domain.RoutedInstallation{
-				SchemaVersion: domain.RoutedReceiptVersion, AuthorityID: config.Authority.Recovery.AuthorityID,
-				Permit: result.Permit, GuardDigest: result.GuardDigest, ClassifierDigest: result.ClassifierDigest,
-				RouteDigest: result.RouteDigest,
-			}, privateKey)
+			receipt, err := signRoutedReceipt(config.Authority.Recovery.AuthorityID, result, privateKey)
 			if err != nil {
 				return err
 			}
@@ -129,7 +115,32 @@ func runNodeRoutedOperation(command string, args []string, out io.Writer) error 
 		NodeFence: assignment.Permit.NodeFence, Revision: assignment.Permit.TargetRevision, NFT: nft, Routes: routes})
 }
 
-func readRoutedNodeConfig(path string, config *nodeRoutedPreparationConfig) bool {
+func readRoutedSigningKey(ctx context.Context, authority *etcd.NodeBlockAuthority, scope domain.NodeRecoveryScope, path string) (ed25519.PrivateKey, error) {
+	signer, err := authority.RoutedReceiptSigner(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	seed, err := readPrivateBootstrapFile(path, ed25519.SeedSize)
+	defer clear(seed)
+	if err != nil || len(seed) != ed25519.SeedSize {
+		return nil, domain.ErrRoutedReceipt
+	}
+	key := ed25519.NewKeyFromSeed(seed)
+	if base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)) != signer.PublicKey {
+		clear(key)
+		return nil, domain.ErrRoutedReceipt
+	}
+	return key, nil
+}
+
+func signRoutedReceipt(authority string, result agent.RoutedReceipt, key ed25519.PrivateKey) (domain.SignedRoutedInstallation, error) {
+	return domain.SignRoutedInstallation(domain.RoutedInstallation{
+		SchemaVersion: domain.RoutedReceiptVersion, AuthorityID: authority, Permit: result.Permit,
+		GuardDigest: result.GuardDigest, ClassifierDigest: result.ClassifierDigest, RouteDigest: result.RouteDigest,
+	}, key)
+}
+
+func readRoutedNodeConfig(path string, config any) bool {
 	var info unix.Stat_t
 	file, err := openIntentFile(path)
 	if err != nil {

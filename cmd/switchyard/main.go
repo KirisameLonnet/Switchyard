@@ -137,6 +137,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-routed-plan" {
 		return runNodeRoutedPlan(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-routed-watch" {
+		return runNodeRoutedWatch(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "record-routed-receipt" {
 		return runRecordRoutedReceipt(args[1:], out)
 	}

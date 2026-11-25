@@ -975,3 +975,18 @@ evidence:
       - icsm-109
     limitations:
       - 覆盖原生签名、作用域隔离、正式 mTLS、精确重试及 Work。常驻节点、调度与其它执行接口继续验证。
+  - id: icsm-851
+    title: 常驻 Linux 节点从原生写入中断和真实 Watch 压缩中对账
+    kind: test
+    result: supports
+    context: verification/routed-node-watch-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 正式常驻节点、真实 Linux SIGKILL、etcd 压缩与正式 serve
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    limitations:
+      - 覆盖现行许可的实际发现、原生恢复、自动 mTLS 回执和当前许可内精确重启重放。中央自动签发及已过期签名的跨进程重放另行实现。

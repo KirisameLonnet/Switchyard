@@ -1,0 +1,65 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-850"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-84"],
+  "workspace": "finicky-vampirebat，基线 b086d42 与本提交的 Linux 常驻节点和仅限隔离环境的测试。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "一次性容器共享隔离控制面 loopback 通道，实际路由器与发送端、选定出口和备用出口分别使用专用原生网络对象。运维凭据仅供签发夹具，常驻节点使用独立只读存储凭据和只限本作用域的报告证书。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-watch",
+      "exit": 0,
+      "transcriptSha256": "959bb8aadf0666d13056a264bb6869d040667641e6e8e8ffdbdc355dbc5e4fd7",
+      "outputExcerpt": [
+        "the actual assignment watch woke a Linux node from an empty queue; SIGKILL after real guard activation left both families blocked",
+        "real etcd rejected the compacted watch cursor and a new linearizable snapshot still contained the pending operation",
+        "the restarted actual node watcher recovered forwarding, sent its own signed receipt to serve, and repeated the exact acknowledgement after a second restart",
+        "the restarted node recovered the actual native guard, reported through serve, and replayed the confirmed receipt without changing its etcd revision",
+        "--- PASS: TestIsolatedServeBrowser (11.17s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "415c13fa45a1019543be8a562a0cf2c24988336a5c396bfe04df3c68601e43df",
+      "outputExcerpt": [
+        "two native node receipts reached official mTLS serve listeners and replayed across replicas; wrong scopes, unassigned certificates, forged signatures and malformed envelopes were rejected",
+        "each isolated router installed and forwarded real IPv4 and IPv6 with separate native state and keys",
+        "--- PASS: TestIsolatedServeBrowser (9.22s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -o /home/KirisameLonnet/.cache/switchyard/bin/switchyard-watch-check-freebsd ./cmd/switchyard",
+      "exit": 0,
+      "artifactSha256": "321fed786b826fba067bca138da5e849f868669593602b8defb95d19b0e380ad",
+      "outputExcerpt": ["file identified a statically linked FreeBSD amd64 ELF"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "4f490c8c88a32fd1fe869ba75a7d9d37681eedbea379cca2fd020b001500b0df",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "initialFailure": {
+    "run": "serve-routed-watch，修正新测试模式的专用接口白名单归类前",
+    "exit": 1,
+    "transcriptSha256": "2e2f1deaa928168417170d5c576b877bf2c021bad6cbaa7a8d09dfd3217785d9",
+    "outputExcerpt": "unexpected isolation"
+  },
+  "scope": [
+    "常驻真实进程先观察空队列，无安装日志。正式授权入口签发许可后，Watch 在正常重新读取周期前唤醒。真实内核防护写入后故意 SIGKILL，双栈流量保持阻断且正式 Work 保持待确认。",
+    "实际 etcd 压缩拒绝原游标，照常驻程序使用的读路径重新线性获得同一当前许可。进程从实际持久日志继续，恢复真实 IPv4 和 IPv6 到选定出口，再自行通过正式 mTLS RPC 上报签名。再次重启可从仍有效的许可重放回执，回执存储 ModRevision 和正式确认状态保持稳定。"
+  ],
+  "limitations": [
+    "许可由正式运维入口签发。本单元覆盖消费和原生进程恢复。集中自动签发、许可过期且进程重启后的签名持久重试、已确认数据面持续漂移修复及 OPNsense 执行继续分别验收。"
+  ]
+}

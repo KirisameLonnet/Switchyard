@@ -11361,3 +11361,26 @@ tasks:
       since: 2026-11-25T03:29:36.560Z
       until: 2026-11-25T15:33:28.380Z
       epoch: 2
+  - id: icsm-850
+    title: 常驻 Linux 节点以线性对账恢复授权安装并自动上报
+    status: done
+    priority: high
+    intent: build
+    description: 正式 Linux 命令仅订阅自己的当前许可，将 Watch 作为唤醒并在线性读后复核完整授权。复用原生串行锁和日志恢复，自动向正式 mTLS 入口报告签名。真实验证空队列唤醒、原生写后进程中断、压缩游标、重新启动和收录回执的重复恢复。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    dependsOn:
+      - icsm-848
+      - icsm-839
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T03:38:44.732Z
+      until: 2026-11-25T15:43:37.788Z
+      epoch: 2

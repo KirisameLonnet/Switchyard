@@ -139,7 +139,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-routed-upgrade" || routedMultiServeMode(mode) {
+	if mode == "serve-routed-upgrade" || mode == "serve-routed-watch" || routedMultiServeMode(mode) {
 		seeds := [][]byte{make([]byte, ed25519.SeedSize), make([]byte, ed25519.SeedSize)}
 		for i, node := range []string{"router", "router-foreign"} {
 			rand.Read(seeds[i])
@@ -242,7 +242,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestGRPC(t, ctx, dir, operator, config, pem, machines)
 		return
 	}
-	if mode == "serve-routed-work" {
+	if mode == "serve-routed-work" || mode == "serve-routed-watch" {
 		next := initial["tenant-a"]
 		next.OperationID, next.ExpectedRevision = "grant-2-routed-work-machine", 1
 		machine := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
@@ -254,7 +254,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
-	if mode == "serve-routed-work" {
+	if mode == "serve-routed-work" || mode == "serve-routed-watch" {
 		peerConfig.GRPC.Work = routedWorkReceiptPeer
 	}
 	startServeTestReplica(t, ctx, dir, peerConfig, replicaTwo)
