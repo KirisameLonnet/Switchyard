@@ -17,8 +17,8 @@ import (
 var ErrIngressBoundary = errors.New("OPNsense managed ingress default deny could not be verified")
 
 type IngressIdentity struct {
-	Device string
-	Source netip.Addr
+	Device string     `json:"device"`
+	Source netip.Addr `json:"source"`
 }
 
 var explicitTranslation = regexp.MustCompile(`^(?:nat|rdr|binat) on ([a-zA-Z0-9_-]+) `)

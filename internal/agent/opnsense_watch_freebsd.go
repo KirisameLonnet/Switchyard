@@ -1,0 +1,183 @@
+//go:build freebsd
+
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"golang.org/x/sys/unix"
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/opnsense"
+)
+
+const opnsenseWatchLock = ".gateway-watch"
+const opnsenseConfirmationWindow = 35 * time.Second
+
+var ErrOPNsenseWatch = errors.New("OPNsense local gateway recovery service is unavailable")
+var ErrOPNsenseDeadline = errors.New("OPNsense local gateway confirmation deadline expired")
+
+type opnsenseRecovery struct {
+	PreparedAt time.Time                     `json:"preparedAt"`
+	Deadline   time.Time                     `json:"deadline"`
+	Rules      []domain.OPNsenseRuleEvidence `json:"rules"`
+	Ingress    []opnsense.IngressIdentity    `json:"ingress"`
+}
+
+func newOPNsenseRecovery(a OPNsenseAssignment, now, expiry time.Time) *opnsenseRecovery {
+	deadline := now.Add(opnsenseConfirmationWindow)
+	if expiry.Before(deadline) {
+		deadline = expiry
+	}
+	return &opnsenseRecovery{PreparedAt: now, Deadline: deadline, Rules: a.Rules, Ingress: a.Ingress}
+}
+
+func (r *opnsenseRecovery) valid(p domain.OPNsensePlanPermit) bool {
+	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
+	if err != nil || r.PreparedAt.IsZero() || !r.Deadline.After(r.PreparedAt) ||
+		r.Deadline.Sub(r.PreparedAt) > opnsenseConfirmationWindow || r.Deadline.After(expiry) ||
+		len(r.Rules) == 0 || len(r.Rules) != len(p.Leases) || len(r.Ingress) == 0 {
+		return false
+	}
+	owners := make(map[domain.OPNsenseRuleLease]bool, len(p.Leases))
+	for _, lease := range p.Leases {
+		if !lease.Valid() || owners[lease] {
+			return false
+		}
+		owners[lease] = true
+	}
+	for _, proof := range r.Rules {
+		lease := domain.OPNsenseRuleLease{UUID: proof.Rule.UUID, Lease: proof.Rule.Lease}
+		if !proof.Valid() || !owners[lease] {
+			return false
+		}
+		delete(owners, lease)
+	}
+	for _, ingress := range r.Ingress {
+		if ingress.Device == "" || !ingress.Source.IsValid() {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *opnsenseRecovery) due(now time.Time) bool {
+	// After reboot the RTC may be behind the time of the durable write.
+	// Treat a regressed local clock as an unconfirmed installation.
+	return now.Before(r.PreparedAt) || !now.Before(r.Deadline)
+}
+
+func ensureOPNsenseJournalDirectory() error {
+	path := opnsense.GatewayJournalDirectory
+	if err := os.Mkdir(path, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return ErrJournal
+	}
+	parent, err := os.Open(filepath.Dir(path))
+	if err != nil || errors.Join(parent.Sync(), parent.Close()) != nil {
+		return ErrJournal
+	}
+	return nil
+}
+
+func requireOPNsenseWatch(journal *nodeJournal) error {
+	lock, err := openPrivateFile(journal.dir, opnsenseWatchLock, unix.O_RDWR)
+	if err != nil {
+		return ErrOPNsenseWatch
+	}
+	defer lock.Close()
+	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); !errors.Is(err, unix.EWOULDBLOCK) {
+		return ErrOPNsenseWatch
+	}
+	return nil
+}
+
+// WatchOPNsenseGateway owns the local recovery lease. It uses the exact inverse
+// captured before mutation, even when the management link and authorities are
+// unavailable. The native service brings it back after a process or node restart.
+func WatchOPNsenseGateway(ctx context.Context, report func(string)) error {
+	if ctx == nil || report == nil || os.Geteuid() != 0 {
+		return ErrOPNsenseWatch
+	}
+	if err := ensureOPNsenseJournalDirectory(); err != nil {
+		return err
+	}
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return err
+	}
+	lease, err := openPrivateFile(journal.dir, opnsenseWatchLock, unix.O_RDWR|unix.O_CREAT)
+	journal.close()
+	if err != nil {
+		return ErrOPNsenseWatch
+	}
+	defer lease.Close()
+	if err := unix.Flock(int(lease.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return ErrOPNsenseWatch
+	}
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	var last string
+	for ctx.Err() == nil {
+		plan, err := recoverExpiredOPNsenseGateway(ctx, time.Now())
+		switch {
+		case err == nil:
+			last = ""
+			if plan != "" {
+				report("restored unconfirmed OPNsense gateway batch " + plan)
+			}
+		case !errors.Is(err, ErrJournalBusy):
+			if message := err.Error(); message != last {
+				last = message
+				report(message)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+	return nil
+}
+
+func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, error) {
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return "", err
+	}
+	defer journal.close()
+	var record opnsenseJournalRecord
+	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &record)
+	if err != nil || found && !record.valid() {
+		return "", ErrJournal
+	}
+	if !found || record.Phase == "verified" || record.Phase == "restored" || record.Phase == "conflict" {
+		return "", nil
+	}
+	recovery := record.Recovery
+	if recovery == nil {
+		return "", errors.New("OPNsense gateway journal has no durable inverse; activation is uncertain")
+	}
+	if record.Phase != "restoring" && !recovery.due(now) {
+		return "", nil
+	}
+	if record.Phase == "prepared" {
+		record.Phase = "restored"
+		return record.Permit.PlanHash, record.save(journal)
+	}
+	probe, cancel := context.WithTimeout(ctx, 5*time.Second)
+	err = opnsense.CheckGatewayMutationSupport(probe)
+	cancel()
+	if err != nil {
+		return "", err
+	}
+	err = restoreOPNsenseGateway(ctx, journal, record, OPNsenseAssignment{Permit: record.Permit, Rules: recovery.Rules, Ingress: recovery.Ingress})
+	if err != nil {
+		return "", fmt.Errorf("unconfirmed OPNsense gateway batch %s: %w", record.Permit.PlanHash, err)
+	}
+	return record.Permit.PlanHash, nil
+}

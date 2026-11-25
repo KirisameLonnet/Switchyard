@@ -1807,3 +1807,21 @@ evidence:
       - icsm-132
     limitations:
       - 只读边界，未覆盖产品写入、管理失联回退、重启或真实转发
+  - id: icsm-989
+    title: OPNsense 本地守护服务离线超时恢复和原生所有权冲突实物验收
+    kind: test
+    result: supports
+    context: verification/opnsense-offline-recovery-2026-11-25.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10 FreeBSD amd64/UFS QEMU KVM，实际双 mTLS etcd 和 serve，注册 configd 与 rc 服务
+    scenario: 缺失本地服务拒绝、管理物理接口断开及 SIGKILL、重启本地服务、真实 PF/B 到 A 、同批 UUID 的本地冲突保留以及另一个 UUID 的真实规则与流量不变
+    version: c6a8f24 至 547fc6a 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-84
+      - icsm-96
+      - icsm-97
+      - icsm-98
+      - icsm-132
+    limitations:
+      - 首次 IPv4 TCP。设备重启、真实 Web UI Apply、中心签名回执与丢失、后续版本和跨代次接管仍待验收

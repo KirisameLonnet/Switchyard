@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/domain"
 	"switchyard/internal/platform/opnsense"
 )
 
@@ -159,6 +160,30 @@ func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request e
 		if err != nil || json.Unmarshal(data, &restored) != nil || restored.Phase != "restored" || restored.PlanHash != planHash ||
 			restored.NodeFence != request.NodeFence || restored.RulesDigest != receipt.Gateway.ActiveRulesDigest {
 			t.Fatal("formal OPNsense installer did not restore the exact pre-activation PF")
+		}
+	}
+	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "timeout-reload" || mode == "conflict-reload" {
+		const resultFile = "/tmp/pf-gateway-timeout.json"
+		waitServeTestWithin(t, ctx, nil, 65*time.Second, "offline OPNsense native timeout with independent rule", func() bool {
+			_, err := os.Stat(resultFile)
+			return err == nil
+		})
+		var restored struct {
+			Phase       string `json:"phase"`
+			PlanHash    string `json:"planHash"`
+			NodeFence   uint64 `json:"nodeFence"`
+			RulesDigest string `json:"activeRulesSha256"`
+			LocalRule   string `json:"preservedRuleUUID"`
+		}
+		phase := "restored"
+		if mode == "conflict-reload" {
+			phase = "conflict"
+		}
+		data, err := os.ReadFile(resultFile)
+		if err != nil || json.Unmarshal(data, &restored) != nil || restored.Phase != phase || restored.PlanHash != planHash ||
+			restored.NodeFence != request.NodeFence || len(restored.RulesDigest) != 64 || restored.RulesDigest == receipt.Gateway.ActiveRulesDigest ||
+			!domain.ValidOPNsenseRuleScope(restored.LocalRule, "fixture", "SWY_PACKET_A") {
+			t.Fatal("OPNsense recovery did not report both the restored Work and preserved independent rule")
 		}
 	}
 	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "1" || mode == "crash-reload" {

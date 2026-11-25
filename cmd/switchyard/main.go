@@ -175,6 +175,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-opnsense-apply" {
 		return runNodeOPNsenseApply(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-opnsense-watch" {
+		return runNodeOPNsenseWatch(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "register-compilation-inputs" {
 		return runRegisterCompilationInputs(args[1:])
 	}

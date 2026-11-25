@@ -18,3 +18,7 @@ func runNodeOPNsensePrepare(_ []string, _ io.Writer) error {
 func runNodeOPNsenseApply(_ []string, _ io.Writer) error {
 	return errors.New("node-opnsense-apply requires FreeBSD on OPNsense")
 }
+
+func runNodeOPNsenseWatch(_ []string, _ io.Writer) error {
+	return errors.New("node-opnsense-watch requires FreeBSD on OPNsense")
+}

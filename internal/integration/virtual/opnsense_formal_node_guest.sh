@@ -90,6 +90,15 @@ if [ -f /mnt/probe/apply-gateway ]; then
   if apply_pf_node "$work/pf-node-foreign.json" > "$work/pf-apply-denied.json" 2> "$work/pf-apply-denied.err"; then exit 1; fi
   test ! -s "$work/pf-apply-denied.json"
   grep -q 'OPNsense assignment is stale or not authorized for this node scope' "$work/pf-apply-denied.err"
+  if apply_pf_node "$work/pf-node.json" > "$work/pf-apply-denied.json" 2> "$work/pf-apply-denied.err"; then exit 1; fi
+  test ! -s "$work/pf-apply-denied.json"
+  grep -q 'OPNsense local gateway recovery service is unavailable' "$work/pf-apply-denied.err"
+  service switchyard_gateway start
+  for attempt in $(seq 1 50); do
+    if [ -f /conf/switchyard/.gateway-watch ] &&
+       ! /usr/bin/lockf -t 0 -k /conf/switchyard/.gateway-watch /usr/bin/true 2>/dev/null; then break; fi
+    sleep .1
+  done
   if apply_pf_node "$work/pf-node.json" > "$work/pf-apply-denied.json" 2> "$work/pf-apply-denied.err"; then
     echo 'formal gateway install accepted a still-active state from the broader earlier ACL'
     exit 1
@@ -171,6 +180,30 @@ SH
     if apply_pf_node "$work/pf-node.json" > "$work/pf-install-busy.json" 2> "$work/pf-install-busy.err"; then exit 1; fi
     test ! -s "$work/pf-install-busy.json"
     grep -q 'node block journal is locked by another operation' "$work/pf-install-busy.err"
+    if [ -f /mnt/probe/timeout-reload ]; then
+      service switchyard_gateway stop
+      local_rule=$(add_scoped_rule_request "$(jq -nc '{
+        rule:{description:"Concurrent native rule during gateway confirmation",action:"block",enabled:"1",quick:"1",
+          interface:"opt3",direction:"in",ipprotocol:"inet",protocol:"TCP",source_net:"192.0.2.44",
+          destination_net:"203.0.113.70",destination_port:"43204",sequence:"35"}
+      }')")
+      api get_rule/"$local_rule" > "$work/opnsense-local-before.json"
+      jq -e '.rule.description == "Concurrent native rule during gateway confirmation"' "$work/opnsense-local-before.json" >/dev/null
+      if [ -f /mnt/probe/conflict-reload ]; then
+        api set_rule/"$packet_rule" --json '{"rule":{"sequence":"399"}}' > "$work/opnsense-conflicting-save.json"
+        jq -e '.result == "saved"' "$work/opnsense-conflicting-save.json" >/dev/null
+        scoped_filter read "$packet_rule" packet-lease > "$work/opnsense-conflicting-model.json"
+        jq -e '.rule.gateway == "SWY_PACKET_B"' "$work/opnsense-conflicting-model.json" >/dev/null
+        jq -e --arg native "$(jq -r '.rule.digest' "$work/opnsense-conflicting-model.json")" \
+          '.recovery.rules[0].rule.modelDigest != $native' /conf/switchyard/opnsense-gateway.json >/dev/null
+      fi
+      ifconfig vtnet0 down
+      if /mnt/probe/switchyard node-opnsense-plan --config "$work/pf-node.json" > "$work/pf-offline.json" 2> "$work/pf-offline.err"; then
+        echo 'controller remained reachable after isolated management link was disconnected'
+        exit 1
+      fi
+      test ! -s "$work/pf-offline.json"
+    fi
     printf '%s\n' reload > /tmp/switchyard-reload-fault/release
     for attempt in $(seq 1 150); do
       if pfctl -P -s rules | grep -F "$packet_rule" | grep -Fq '198.51.101.15'; then break; fi
@@ -178,6 +211,47 @@ SH
     done
     pfctl -P -s rules | grep -F "$packet_rule" | grep -Fq '198.51.101.15'
     mv -f "$reload_script.switchyard-fixture" "$reload_script"
+    if [ -f /mnt/probe/timeout-reload ]; then
+      packet_connect 192.0.2.42 45042 swy-exit-b
+      pfctl -P -s rules | grep -Fq "$local_rule"
+      expected_phase=restored
+      if [ -f /mnt/probe/conflict-reload ]; then expected_phase=conflict; fi
+      rules_before_recovery=$(pfctl -P -a '*' -s rules | sha256 -q)
+      service switchyard_gateway start
+      for attempt in $(seq 1 50); do
+        phase=$(jq -er '.phase' /conf/switchyard/opnsense-gateway.json)
+        if [ "$phase" = "$expected_phase" ]; then break; fi
+        sleep 1
+      done
+      if [ "$phase" != "$expected_phase" ]; then
+        printf 'native recovery phase was %s, expected %s\n' "$phase" "$expected_phase" >&2
+        exit 1
+      fi
+      jq -e '(.result | not) and (.recovery.rules | length == 1)' /conf/switchyard/opnsense-gateway.json >/dev/null
+      api get_rule/"$local_rule" > "$work/opnsense-local-after.json"
+      cmp "$work/opnsense-local-before.json" "$work/opnsense-local-after.json"
+      pfctl -P -s rules | grep -Fq "$local_rule"
+      if [ "$phase" = conflict ]; then
+        scoped_filter read "$packet_rule" packet-lease | cmp - "$work/opnsense-conflicting-model.json"
+        test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$rules_before_recovery"
+        packet_connect 192.0.2.42 45043 swy-exit-b
+        echo 'native recovery marked inconsistent scope as conflict and preserved the local edit, active PF and existing native forwarding'
+      else
+        scoped_filter read "$packet_rule" packet-lease | jq -e '.rule.gateway == "SWY_PACKET_A"' >/dev/null
+        pfctl -P -s rules | grep -F "$packet_rule" | grep -Fq '198.51.100.14'
+        packet_connect 192.0.2.42 45043 swy-exit-a
+        echo 'native recovery service restarted with unavailable authorities, restored only the timed-out gateway and preserved a concurrent native API rule and its traffic effect'
+      fi
+      packet_connect 192.0.2.43 45044 blocked
+      acl_probe 192.0.2.42 45045 blocked
+      acl_probe 192.0.2.44 45046 blocked
+      packet_connect 192.0.2.44 45047 swy-exit-a
+      jq -ncM --arg active "$(pfctl -P -a '*' -s rules | sha256 -q)" --arg local "$local_rule" \
+        --slurpfile journal /conf/switchyard/opnsense-gateway.json '{switchyardFixture:"pf-gateway-timeout",result:{
+          phase:$journal[0].phase,planHash:$journal[0].permit.planHash,nodeFence:$journal[0].permit.nodeFence,
+          activeRulesSha256:$active,preservedRuleUUID:$local}}'
+      return 0
+    fi
     for attempt in $(seq 1 30); do
       if apply_pf_node "$work/pf-node.json" > "$work/pf-first-apply.json" 2> "$work/pf-install-busy.err"; then break; fi
       grep -q 'node block journal is locked by another operation' "$work/pf-install-busy.err" || {

@@ -1,0 +1,18 @@
+#!/bin/sh
+
+# PROVIDE: switchyard_gateway
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name=switchyard_gateway
+rcvar=switchyard_gateway_enable
+load_rc_config "$name"
+: "${switchyard_gateway_enable:=NO}"
+
+pidfile=/var/run/switchyard_gateway.pid
+command=/usr/sbin/daemon
+command_args="-r -R 1 -P $pidfile -S -T switchyard-gateway /usr/local/sbin/switchyard node-opnsense-watch"
+required_files=/usr/local/sbin/switchyard
+run_rc_command "$1"

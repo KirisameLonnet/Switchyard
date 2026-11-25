@@ -5,8 +5,6 @@ package agent
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
 	"time"
 
@@ -18,7 +16,7 @@ var ErrOPNsenseNode = errors.New("OPNsense node installation requires current au
 
 const opnsenseJournalName = "opnsense-gateway.json"
 const opnsenseJournalSchema = "switchyard.node-opnsense-gateway.v1"
-const opnsenseJournalLimit = 96 << 10
+const opnsenseJournalLimit = 384 << 10
 
 type OPNsenseAssignment struct {
 	Permit      domain.OPNsensePlanPermit
@@ -43,15 +41,17 @@ type opnsenseJournalRecord struct {
 	Candidate string                    `json:"candidateRulesSha256"`
 	Path      string                    `json:"managementPathSha256"`
 	Result    *OPNsenseInstallResult    `json:"result,omitempty"`
+	Recovery  *opnsenseRecovery         `json:"recovery,omitempty"`
 }
 
 func (r opnsenseJournalRecord) valid() bool {
 	if r.Schema != opnsenseJournalSchema || r.Permit.NodeFence == 0 || r.Permit.OperationID == "" ||
-		!validJournalDigest(r.Permit.PlanHash) || !validJournalDigest(r.Candidate) || !validJournalDigest(r.Path) {
+		!validJournalDigest(r.Permit.PlanHash) || !validJournalDigest(r.Candidate) || !validJournalDigest(r.Path) ||
+		r.Recovery != nil && !r.Recovery.valid(r.Permit) {
 		return false
 	}
 	switch r.Phase {
-	case "prepared", "activating", "restoring", "restored":
+	case "prepared", "activating", "restoring", "restored", "conflict":
 		return r.Result == nil
 	case "verified":
 		return r.Result != nil && r.Result.PlanHash == r.Permit.PlanHash && r.Result.TargetRevision == r.Permit.TargetRevision &&
@@ -88,23 +88,15 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 	if err := opnsense.CheckGatewayMutationSupport(ctx); err != nil {
 		return empty, err
 	}
-	directory := opnsense.GatewayJournalDirectory
-	if err = os.Mkdir(directory, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-		return empty, ErrJournal
+	if err := ensureOPNsenseJournalDirectory(); err != nil {
+		return empty, err
 	}
-	parent, err := os.Open(filepath.Dir(directory))
-	if err != nil {
-		return empty, ErrJournal
-	}
-	if err := errors.Join(parent.Sync(), parent.Close()); err != nil {
-		return empty, ErrJournal
-	}
-	journal, err := openNodeJournal(directory)
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
 	if err != nil {
 		return empty, err
 	}
 	defer journal.close()
-	verify := func() error {
+	verifyAssignment := func() error {
 		current, err := authorize(ctx)
 		if err != nil || !time.Now().Before(expiry) || !reflect.DeepEqual(current, assignment) {
 			return errors.Join(ErrOPNsenseNode, err)
@@ -116,16 +108,30 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 	if err != nil || found && !record.valid() || !found && p.NodeFence != 1 {
 		return empty, ErrOPNsenseNode
 	}
+	if record.Phase == "conflict" {
+		return empty, opnsense.ErrGatewayConflict
+	}
+	if record.Phase != "verified" {
+		if err := requireOPNsenseWatch(journal); err != nil {
+			return empty, err
+		}
+	}
 	if found && !reflect.DeepEqual(record.Permit, p) {
-		if record.Phase == "verified" || !opnsensePermitRenewed(record.Permit, p) {
+		if record.Phase == "verified" || record.Phase == "restoring" || !opnsensePermitRenewed(record.Permit, p) {
 			return empty, ErrOPNsenseNode
 		}
-		if err := verify(); err != nil {
+		if err := verifyAssignment(); err != nil {
 			return empty, err
 		}
 		record.Permit = p
-		if record.Phase == "restored" {
+		switch record.Phase {
+		case "prepared", "restored":
 			record.Phase = "prepared"
+			record.Recovery = newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)
+		case "activating":
+			if record.Recovery != nil && expiry.Before(record.Recovery.Deadline) {
+				record.Recovery.Deadline = expiry
+			}
 		}
 		if err := record.save(journal); err != nil {
 			return empty, err
@@ -146,14 +152,29 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 		if err != nil {
 			return empty, err
 		}
-		if err := verify(); err != nil {
+		if err := verifyAssignment(); err != nil {
 			return empty, err
 		}
 		record = opnsenseJournalRecord{Schema: opnsenseJournalSchema, Phase: "prepared", Permit: p,
-			Candidate: prepared.CandidateDigest, Path: path}
+			Candidate: prepared.CandidateDigest, Path: path, Recovery: newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)}
 		if err := record.save(journal); err != nil {
 			return empty, err
 		}
+	}
+	if found && record.Recovery == nil && record.Phase != "verified" && record.Phase != "restored" {
+		if err := verifyAssignment(); err != nil {
+			return empty, err
+		}
+		record.Recovery = newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)
+		if err := record.save(journal); err != nil {
+			return empty, err
+		}
+	}
+	verify := func() error {
+		if record.Phase != "verified" && record.Recovery != nil && record.Recovery.due(time.Now()) {
+			return ErrOPNsenseDeadline
+		}
+		return verifyAssignment()
 	}
 	return runOPNsenseGateway(ctx, journal, record, assignment, management, verify)
 }
@@ -195,7 +216,7 @@ func runOPNsenseGateway(ctx context.Context, journal *nodeJournal, record opnsen
 	if _, err := opnsense.CheckGatewayStates(ctx, assignment.Rules); err != nil {
 		return empty, err
 	}
-	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules); err != nil {
+	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules, true); err != nil {
 		return empty, err
 	}
 	path, err := opnsense.ObserveManagementPath(ctx, management, assignment.DataDevices)
@@ -211,6 +232,9 @@ func runOPNsenseGateway(ctx context.Context, journal *nodeJournal, record opnsen
 	}
 	if err := opnsense.SetGatewayBatch(ctx, journal.lock, assignment.Rules, false); err != nil {
 		record.Phase = "restoring"
+		if errors.Is(err, opnsense.ErrGatewayConflict) {
+			record.Phase = "conflict"
+		}
 		return empty, errors.Join(err, record.save(journal))
 	}
 	if err := verify(); err != nil {
@@ -245,7 +269,7 @@ func verifyOPNsenseActivation(ctx context.Context, journal *nodeJournal, record 
 	if _, err := opnsense.CheckGatewayStates(ctx, assignment.Rules); err != nil {
 		return fail(err)
 	}
-	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules); err != nil {
+	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules, true); err != nil {
 		return fail(err)
 	}
 	path, err := opnsense.ObserveManagementPath(ctx, management, assignment.DataDevices)
@@ -279,6 +303,10 @@ func restoreOPNsenseGateway(ctx context.Context, journal *nodeJournal, record op
 	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 22*time.Second)
 	defer cancel()
 	if err := opnsense.SetGatewayBatch(recovery, journal.lock, assignment.Rules, true); err != nil {
+		if errors.Is(err, opnsense.ErrGatewayConflict) {
+			record.Phase = "conflict"
+			err = errors.Join(err, record.save(journal))
+		}
 		return err
 	}
 	if err := opnsense.ReloadGatewayPF(recovery, journal.lock); err != nil {
@@ -289,6 +317,12 @@ func restoreOPNsenseGateway(ctx context.Context, journal *nodeJournal, record op
 		return err
 	}
 	if err := opnsense.VerifyIngressBoundary(recovery, assignment.Ingress, active); err != nil {
+		return err
+	}
+	if _, err := opnsense.CheckGatewayStates(recovery, assignment.Rules); err != nil {
+		return err
+	}
+	if err := opnsense.CheckGatewayPaths(recovery, active, false); err != nil {
 		return err
 	}
 	record.Phase = "restored"

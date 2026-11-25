@@ -178,7 +178,9 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 受控首次安装使用 `switchyard node-opnsense-apply --config NODE_CONFIG --management MANAGEMENT_FILE`。目标来宾需要注册 [Switchyard configd 动作](internal/platform/opnsense/native/actions_switchyard.conf)及[固定脚本](internal/platform/opnsense/native/scoped_filter.php)。节点核对正式 Work、网关租约、PF 活动顺序、现存状态和独立管理路径，由 configd 保存本批网关字段，调用 OPNsense 的 `filter reload` 并回读。隔离验证覆盖首次 IPv4 TCP 安装、相同操作重放、重载空操作后的本批恢复，以及原生重载期间杀死节点进程后的串行恢复。[原生安装验证](verification/opnsense-configd-apply-2026-11-25.json)
 
-Web UI Apply、设备重启后的协调、管理失联后的离线超时恢复和中心签名回执仍待验收。原生 Automation 保存点在隔离来宾中曾撤销同一模型的并发独立规则。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
+首次激活要求本地恢复服务持有执行租约。将交付二进制置于 `/usr/local/sbin/switchyard`，安装 [rc 服务](internal/platform/opnsense/native/switchyard_gateway)至 `/usr/local/etc/rc.d/switchyard_gateway`，安装[服务配置](internal/platform/opnsense/native/switchyard_gateway.rc.conf)至 `/etc/rc.conf.d/switchyard_gateway`，用 `service switchyard_gateway start` 启动。节点在写入前记录本批对象的精确前后态和确认期限。服务可在管理接口失联时从持久记录恢复本批原网关，并保留独立原生编辑。对同一受管对象的冲突修改会保留现场并记录 `conflict`。[离线恢复与原生并发修改验收](verification/opnsense-offline-recovery-2026-11-25.json)
+
+Web UI Apply、完整设备重启后的协调和中心签名回执仍待验收。原生 Automation 保存点在隔离来宾中曾撤销同一模型的并发独立规则。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
 
 ## 开发文档
 

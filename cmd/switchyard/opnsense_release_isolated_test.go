@@ -281,6 +281,9 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 		OperationID: original, AuthorityEpoch: config.Recovery.Epoch, AuthorityGeneration: 1, NodeFence: 1, ReleaseResourceID: "policy",
 		ReleaseWorkID: work.WorkId, TargetRevision: work.Revision, InputGeneration: 1, PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest,
 		ExpiresAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339), Leases: []domain.OPNsenseRuleLease{{UUID: rule.UUID, Lease: rule.Lease}}}
+	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "timeout-reload" || mode == "conflict-reload" {
+		p.ExpiresAt = time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339)
+	}
 	read(request(p), false)
 	bad := p
 	bad.ExpiresAt = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)

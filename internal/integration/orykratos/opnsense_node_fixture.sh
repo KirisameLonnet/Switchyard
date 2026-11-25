@@ -15,6 +15,8 @@ prepare_formal_opnsense_node() {
   cp "$pf_fixture/opnsense_formal_node_guest.sh" "$work/pf-iso/formal-node.sh"
   cp "$root/internal/platform/opnsense/native/scoped_filter.php" "$work/pf-iso/scoped-filter.php"
   cp "$root/internal/platform/opnsense/native/actions_switchyard.conf" "$work/pf-iso/actions_switchyard.conf"
+  cp "$root/internal/platform/opnsense/native/switchyard_gateway" "$work/pf-iso/switchyard_gateway"
+  cp "$root/internal/platform/opnsense/native/switchyard_gateway.rc.conf" "$work/pf-iso/switchyard_gateway.rc.conf"
   case "${SWITCHYARD_PF_TEST_FAMILY:-inet}" in
     inet) touch "$work/pf-iso/emit-compile-evidence" ;;
     inet6) cp "$pf_fixture/opnsense_scoped_ipv6_guest.sh" "$work/pf-iso/scoped-packet-ipv6.sh" ;;
@@ -33,6 +35,8 @@ prepare_formal_opnsense_node() {
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     fail-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/reload-noop" ;;
     crash-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/crash-reload" ;;
+    timeout-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/crash-reload" "$work/pf-iso/timeout-reload" ;;
+    conflict-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/crash-reload" "$work/pf-iso/timeout-reload" "$work/pf-iso/conflict-reload" ;;
     *) echo 'gateway application fixture requires the guarded ingress' >&2; return 1 ;;
   esac
   GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/pf-iso/switchyard" ./cmd/switchyard
@@ -50,7 +54,7 @@ exercise_formal_opnsense_node() {
   mkisofs -quiet -R -o "$work/pf-exchange/observer.iso" "$work/pf-iso"
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
   opnsense=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
-    --security-opt no-new-privileges --pids-limit 48 --memory 3g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
+    --security-opt no-new-privileges --pids-limit 96 --memory 3g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
     --mount "type=bind,source=$SWITCHYARD_QEMU_ROOT,target=/toolkit,readonly" \
     --mount "type=bind,source=/usr/lib,target=/isolated-host-libs,readonly" \
     --mount "type=bind,source=$work/pf-exchange,target=/exchange" \

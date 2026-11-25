@@ -12521,7 +12521,7 @@ tasks:
       since: 2026-11-25T09:54:36.714Z
       until: 2026-11-25T21:54:36.714Z
       epoch: 1
-    notes: 独立正式 Work、mTLS、已允许 PF 连接及管理路径预检已接入；注册 configd 初次安装与进程重入已有实测（icsm-983）。后续修订、中心签名回执、重启与离线超时仍依赖 icsm-974 后续验收与节点协调。
+    notes: 正式 Work、双权威与 UUID/租约已接到实际 OPNsense 原生安装。节点本地服务已覆盖 SIGKILL、离线超时、并发本地改动的恢复或冲突（icsm-989）。后续修订、中心签名回执及其丢失、跨代次接管和全设备重启仍需交付，继续依赖 icsm-974 平台生命周期。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done
@@ -13110,7 +13110,7 @@ tasks:
       since: 2026-11-25T12:24:57.981Z
       until: 2026-11-26T00:24:57.981Z
       epoch: 1
-    notes: 正式 node-opnsense-apply 经注册 Switchyard configd 动作和原生 filter reload 首次安装，已实测活动 IPv4 TCP 出口更换、拒绝旧宽泛连接、同一操作重放、原生重载空操作按 UUID/租约恢复和 SIGKILL 串行进入（icsm-983）。继续以真实原生 Web UI Apply、重载与重启、并发独立本地编辑、管理失联超时精确回退验证本任务。
+    notes: 注册 configd 首次下发已实测（icsm-983）。交付 rc 服务在 SIGKILL 重启和管理失联下按持久批次恢复，在原生 API 并发改同一 UUID 时保持冲突和实际流量，独立新规则完整保留（icsm-989）。继续原生 Web UI Apply 和设备启动复核，验证活动旧连接及完整变更语义。
   - id: icsm-975
     title: Elicit six-part quality scenario for icsm-78
     status: withdrawn

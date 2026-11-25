@@ -98,6 +98,14 @@ async function run() {
       await publish('/tmp/pf-gateway-restored.json', JSON.parse(restored).result);
       process.stdout.write('The formal OPNsense agent restored only the leased gateway after native reload did not activate it.\n');
     }
+    if (applyGateway === 'timeout-reload' || applyGateway === 'conflict-reload') {
+      const [restored] = await read(/^(?:\{"switchyardFixture":"pf-gateway-timeout",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 65000);
+      if (!restored.startsWith('{')) throw new Error(`OPNsense offline timeout recovery failed: ${restored}`);
+      await publish('/tmp/pf-gateway-timeout.json', JSON.parse(restored).result);
+      process.stdout.write(applyGateway === 'timeout-reload'
+        ? 'The shipped OPNsense service restored the timed-out batch offline and preserved the concurrent native rule and its traffic effect.\n'
+        : 'The shipped OPNsense service detected the local edit to a leased rule and preserved the native model, active PF and traffic.\n');
+    }
   } finally {
     console.destroy();
     transcript.end();

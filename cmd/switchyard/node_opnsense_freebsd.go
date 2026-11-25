@@ -7,8 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"reflect"
+	"syscall"
 	"time"
 
 	"switchyard/internal/adapters/etcd"
@@ -133,6 +137,15 @@ func runNodeOPNsenseApply(args []string, out io.Writer) error {
 		return err
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+func runNodeOPNsenseWatch(args []string, out io.Writer) error {
+	if len(args) != 0 {
+		return errors.New("usage: switchyard node-opnsense-watch")
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	return agent.WatchOPNsenseGateway(ctx, func(message string) { fmt.Fprintln(out, message) })
 }
 
 func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsenseAssignment, error) {

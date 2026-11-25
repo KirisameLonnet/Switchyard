@@ -22,6 +22,7 @@ import (
 )
 
 var ErrGatewayMutation = errors.New("OPNsense scoped native gateway write was not verified")
+var ErrGatewayConflict = errors.New("OPNsense native gateway or ownership changed")
 
 const configdCTL = "/usr/local/sbin/configctl"
 const GatewayJournalDirectory = "/conf/switchyard"
@@ -99,6 +100,10 @@ func SetGatewayBatch(ctx context.Context, lock *os.File, rules []domain.OPNsense
 	if err != nil || !validMutationReply(raw, changes) {
 		var reply struct{ Status string }
 		if json.Unmarshal([]byte(raw), &reply) == nil && validGateway(reply.Status) {
+			switch reply.Status {
+			case "rule-conflict", "ownership-conflict", "gateway-conflict", "unknown-rule", "unsupported-rule":
+				return fmt.Errorf("%w: native model response %s", ErrGatewayConflict, reply.Status)
+			}
 			return fmt.Errorf("%w: native model response %s", ErrGatewayMutation, reply.Status)
 		}
 		return fmt.Errorf("%w: native model process: %v", ErrGatewayMutation, err)
@@ -238,7 +243,7 @@ func ObserveGatewayBatch(ctx context.Context, rules []domain.OPNsenseRuleEvidenc
 // CheckGatewayPaths confirms that each leased first hop and directly attached
 // return still resolve to the frozen native device. Remote path evidence is
 // checked separately by the coordinator.
-func CheckGatewayPaths(ctx context.Context, rules []domain.OPNsenseRuleEvidence) error {
+func CheckGatewayPaths(ctx context.Context, rules []domain.OPNsenseRuleEvidence, candidate bool) error {
 	if ctx == nil || len(rules) == 0 || len(rules) > maxScopedGateways {
 		return ErrGatewayMutation
 	}
@@ -247,7 +252,11 @@ func CheckGatewayPaths(ctx context.Context, rules []domain.OPNsenseRuleEvidence)
 			return ErrGatewayMutation
 		}
 		rule := proof.Rule
-		for _, gateway := range []domain.OPNsenseGateway{rule.CurrentGateway, rule.TargetGateway} {
+		gateways := []domain.OPNsenseGateway{rule.CurrentGateway}
+		if candidate && rule.CurrentGateway != rule.TargetGateway {
+			gateways = append(gateways, rule.TargetGateway)
+		}
+		for _, gateway := range gateways {
 			address := gateway.NextHop
 			if address.IsLinkLocalUnicast() {
 				address = address.WithZone(gateway.Device)
