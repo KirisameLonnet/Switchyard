@@ -11232,3 +11232,60 @@ tasks:
       since: 2026-11-25T02:49:19.951Z
       until: 2026-11-25T14:49:24.638Z
       epoch: 2
+  - id: icsm-839
+    title: 以当前原生签名回执封闭跨节点入口依赖
+    status: done
+    priority: high
+    intent: build
+    description: 从冻结路径与受管节点生成可验证的跨作用域依赖，绑定 PlanHash 并拒绝环及无法映射的依赖。签发和节点激活必须在线核对同版本的远端持久原生确认；更高 fence 或未知确认撤去准入。真实双节点隔离测试验证未准备拒绝、远端确认后允许、失效紧缩与新确认恢复。持续 worker、逐阶段重派和完整拓扑另行验证。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    dependsOn:
+      - icsm-832
+      - icsm-835
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T02:59:14.383Z
+      until: 2026-11-25T15:02:31.316Z
+      epoch: 2
+  - id: icsm-841
+    title: Survey mature/COTS alternatives before building 以当前原生签名回执封闭跨节点入口依赖
+    status: done
+    source:
+      - icsm-839
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 以当前原生签名回执封闭跨节点入口依赖
+    subject: icsm-839
+    scope:
+      - icsm-839
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-840
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-839
+    originKey: reuse:task:icsm-839:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T02:58:44.113Z
+      until: 2026-11-25T14:59:09.243Z
+      epoch: 2

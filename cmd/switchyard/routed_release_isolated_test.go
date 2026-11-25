@@ -29,7 +29,11 @@ func routedServeMode(mode string) bool {
 }
 
 func routedNativeServeMode(mode string) bool {
-	return mode == "serve-routed-prepare" || mode == "serve-routed-work" || routedWriterServeMode(mode)
+	return mode == "serve-routed-prepare" || routedMultiServeMode(mode) || routedWriterServeMode(mode)
+}
+
+func routedMultiServeMode(mode string) bool {
+	return mode == "serve-routed-work" || mode == "serve-routed-deps"
 }
 
 func routedWriterServeMode(mode string) bool {
@@ -187,7 +191,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	wantScopes := 1
 	wantRoutes, wantSchema := 2, compiler.LinuxHostPlanSchema
 	wantCompiler := "switchyard.linux-host.release.v1"
-	if mode == "serve-routed-work" {
+	if routedMultiServeMode(mode) {
 		wantScopes = 2
 	}
 	if mode == "serve-routed-transport" {
@@ -226,6 +230,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("initial-block authority accepted an official routed artifact")
 	}
 	t.Log("two official replicas previewed and atomically published the same dual-stack routed artifact, refused missing return evidence, foreign work and stale or different PlanHash, and kept the routed artifact outside the initial block permit")
+	if mode == "serve-routed-deps" {
+		serveTestRoutedDependencies(t, ctx, dir, config, store, authority, second, &work, plan)
+		return
+	}
 	if mode == "serve-routed-work" {
 		serveTestRoutedWork(t, ctx, dir, config, store, authority, first, second, &work, serverPEM, machines)
 		return

@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-839"
+  ],
+  "requirements": [
+    "icsm-76",
+    "icsm-77",
+    "icsm-82",
+    "icsm-83",
+    "icsm-84"
+  ],
+  "workspace": "finicky-vampirebat，基线 a5f5593 加本提交的依赖编译、原生门与隔离测试；其他已有未提交身份改动不属于验收。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Docker 29.9.3, Go go1.27.4-X:nodwarf5",
+    "native": "nftables 1.1.7, iproute2 7.3.0, BIRD 3.4.0",
+    "services": "正式双副本、Kratos 26.2.0、PostgreSQL 17.7、意图和独立恢复权威 etcd 3.6.17",
+    "isolation": "两个离散 Linux 命名空间、一条独立控制 VETH 和实转发 VETH，独立节点密钥、日志和作用域 RBAC。无外连、无绑定宿主路径。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-deps",
+      "exit": 0,
+      "transcriptSha256": "632400af27581bfd06f50db4bcc867914e3fecf0c573043969e0f27306d0432e",
+      "outputExcerpt": [
+        "real IPv4 and IPv6 traversed both authorized routers in serial; unavailable prerequisite blocked the old upstream permit",
+        "serve_isolated_test.go:311: the real issuer and agent fenced missing or superseded dependency proofs; only a fresh signed receipt enabled a new upstream fence",
+        "--- PASS: TestIsolatedServeBrowser (30.86s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "41eed5146b8ca22b43fac639689c20777371779ce170a07b5baa2548a1a53876",
+      "outputExcerpt": [
+        "serve_isolated_test.go:311: both official Work transports reported waiting, partial and confirmed for two real isolated routers, with per-scope revision and readback digests",
+        "serve_isolated_test.go:311: actual immutable receipt deletion produced unknown on the affected node while retaining the other node's valid observation",
+        "--- PASS: TestIsolatedServeBrowser (10.06s)",
+        "each isolated router installed and forwarded real IPv4 and IPv6 with separate native state and keys"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "0de870856f65dd75be29dfade0de86b1d6b4dcd18725ba2dfcaa7bf88b5bb5ad",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "冻结真实串行拓扑为同一发布，预览、提交和离线编译重算 PlanHash。断言图中只有上游依赖下游。用有反向依赖的冻结输入实际运行正式编译并拒绝激活环。",
+    "没有下游签名或只有已签发尚未执行的许可时，上游签发拒绝。真实下游安装、双栈原生回读和签验后，上游有权领取。",
+    "下游发出更高 fence 后，旧上游领取及实际执行均拒绝，无上游安装日志，IPv4/IPv6 真实发包继续阻断。精确重放下游旧回执没有恢复准入。下游重新回读后仍拒绝旧上游许可，递增后实际安装，上游和下游两处原生计数器证明串行正返流量无 fallback；正式 Work 最终报告两个节点已确认。"
+  ],
+  "limitations": [
+    "当前编排由正式运维签发、节点执行和签验入口驱动。连续 worker、原生漂移侦测、既有安装补偿、跨阶段依赖及多平台拓扑另外验收。"
+  ]
+}

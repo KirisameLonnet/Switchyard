@@ -253,3 +253,10 @@ gates:
     scope:
       - icsm-806
     contract: reuse-survey
+  - id: icsm-840
+    title: Reuse and COTS survey for icsm-839 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-839
+    contract: reuse-survey

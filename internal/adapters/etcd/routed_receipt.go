@@ -102,7 +102,7 @@ func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPla
 		return false, domain.ErrRoutedReceipt
 	}
 	if known != nil {
-		if !immutableKV(known) || known.ModRevision <= assigned.ModRevision || !bytes.Equal(known.Value, raw) {
+		if !durableAuthRecord(known, maxRoutedReceipt) || !immutableKV(known) || known.ModRevision <= assigned.ModRevision || !bytes.Equal(known.Value, raw) {
 			return false, domain.ErrRoutedReceipt
 		}
 		return false, nil
@@ -126,10 +126,13 @@ func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPla
 	conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(keys.current), "=", r.ReleaseRevision),
 		clientv3.Compare(clientv3.LeaseValue(keys.current), "=", 0), clientv3.Compare(clientv3.Value(inputFence), "=", r.InputFence),
 		clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0))
+	conditions = append(conditions, routedDependencyConditions(s.root, p.TenantID, r.Dependencies)...)
 	if !currentRoutedPermit(p, s.writer.head, time.Now()) {
 		return false, domain.ErrRoutedReceipt
 	}
-	committed, err := s.txn(ctx).If(conditions...).Then(clientv3.OpPut(receipt, string(raw)), clientv3.OpPut(watermark, string(raw))).Commit()
+	ready := routedReadyKey(s.root, p.TenantID, p.NodeID, p.NamespaceID)
+	committed, err := s.txn(ctx).If(conditions...).Then(clientv3.OpPut(receipt, string(raw)), clientv3.OpPut(watermark, string(raw)),
+		clientv3.OpPut(ready, digestBytes(raw))).Commit()
 	return err == nil && !committed.Succeeded, err
 }
 
@@ -155,7 +158,7 @@ func (s *Store) verifyRoutedWatermark(ctx context.Context, next domain.RoutedPla
 		return empty, err
 	}
 	rows, err := transactionReads(reply.Responses, 1)
-	if err != nil || !sameDurableAssignment(watermark, rows[0]) {
+	if err != nil || !durableAuthRecord(rows[0], maxRoutedReceipt) || !sameDurableAssignment(watermark, rows[0]) {
 		return empty, domain.ErrRoutedReceipt
 	}
 	return recordCondition(receipt, rows[0]), nil

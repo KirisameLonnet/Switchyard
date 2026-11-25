@@ -130,6 +130,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 首次签发可在 `initialHead.routedSigners` 按编码后的租户、节点和命名空间登记独立 Ed25519 公钥，字段与 `recoverySigners` 一致。Linux 节点用 `switchyard node-routed-apply --config NODE_CONFIG --sign-key SEED_FILE` 安装或复核本地结果并输出签名回执。运维用 `switchyard record-routed-receipt --config OPERATOR_CONFIG --receipt RECEIPT_FILE` 收录回执和递增节点水位。响应丢失后可重试同一份回执。当前入口由运维触发。[隔离签名与收录验收](verification/routed-installation-receipts-2026-11-25.json)
 
+同一发布的上游入口须等下游原生回执收录后才可获取有效许可。上游证书按计划增加对应依赖作用域的 `routed-ready` 小摘要键只读权限。下游重新分派会使现有上游许可失效。收到新下游确认后，通过递增上游 fence 重新签发许可。[两节点串行双栈验收](verification/routed-cross-node-dependencies-2026-11-25.json)
+
 `switchyard node-route-inspect --config ROUTE_CONFIG` 只读核对 Linux 节点的可信命名空间、已租用的 RPDB 选表与终止规则以及指定报文的 BIRD 默认下一跳。配置格式见[真实双栈样例](internal/integration/linux/test_bird_route_isolated.sh)。隔离验收包含默认路由撤回、接口失效、BIRD 重启及 fallback 抓包。[BIRD 原生验证](verification/linux-bird-route-2026-11-25.json)
 
 在 OPNsense 26.1.11_10 amd64 上运行 `switchyard node-opnsense-inspect --gateway NAME`，读取 FIB 数量、活动 PF 规则摘要、FRR 版本、DNS 能力、规则视图及原生网关清单。`gatewayListed` 为 `true` 表示清单列出该网关，为 `false` 表示确认缺失；无法读取清单时省略该字段。网关可达性需要独立验证。[OPNsense 隔离验证](verification/opnsense-observation-2026-11-25.json)

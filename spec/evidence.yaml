@@ -911,3 +911,21 @@ evidence:
       - icsm-78
     limitations:
       - 精确主机、单目标、TCP/UDP、首次安装。
+  - id: icsm-843
+    title: 同一双栈报文路径上的真实节点依赖撤销和重新签发
+    kind: test
+    result: supports
+    context: verification/routed-cross-node-dependencies-2026-11-25.json
+    coverage: partial
+    configuration: 两个 Linux 路由及真实串行链路，双副本正式控制面及独立意图/恢复权威 etcd
+    scenario: PlanHash 路径及环拒绝、无依赖回执时阻断许可、远端高 fence 失效、阻断真包、新回执成功、真包串行转发。
+    version: a5f5593 加所在提交的跨节点依赖
+    strength: strong
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    limitations:
+      - 受控入口协调，后台连续调度和已有安装补偿另验。

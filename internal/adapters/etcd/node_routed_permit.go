@@ -28,8 +28,9 @@ type RoutedAssignment struct {
 
 type routedRecord struct {
 	RoutedAssignment
-	ReleaseRevision int64  `json:"releaseModRevision"`
-	InputFence      string `json:"inputFence"`
+	ReleaseRevision int64              `json:"releaseModRevision"`
+	InputFence      string             `json:"inputFence"`
+	Dependencies    []routedDependency `json:"dependencies,omitempty"`
 }
 
 func routedKeys(root, tenant, node, namespace, operation string) (string, string) {
@@ -131,8 +132,13 @@ func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedP
 	for i, key := range names {
 		conditions = append(conditions, recordCondition(key, records[i]))
 	}
+	dependencies, pinned, err := s.pinRoutedDependencies(ctx, permit, projected.Plan.PrerequisiteScopes)
+	if err != nil {
+		return empty, nil, err
+	}
+	conditions = append(conditions, pinned...)
 	return routedRecord{RoutedAssignment: RoutedAssignment{Permit: permit, Artifact: projected},
-		ReleaseRevision: pointer.ModRevision, InputFence: string(records[6].Value)}, conditions, nil
+		ReleaseRevision: pointer.ModRevision, InputFence: string(records[6].Value), Dependencies: dependencies}, conditions, nil
 }
 
 func routedInputManifestMatches(manifest domain.SnapshotManifest, sources domain.CompilationInputs) bool {
@@ -160,6 +166,7 @@ func decodeRoutedRecord(kv *mvccpb.KeyValue, tenant, node, namespace string) (ro
 	_, valid := routedPermitExpiry(p)
 	generation, digest, separated := strings.Cut(r.InputFence, ":")
 	return r, valid && separated && generation == strconv.FormatUint(p.InputGeneration, 10) && validDigest(digest) &&
+		validRoutedDependencies(r.Artifact.Plan.PrerequisiteScopes, r.Dependencies) &&
 		p.TenantID == tenant && p.NodeID == node && p.NamespaceID == namespace
 }
 
@@ -235,7 +242,8 @@ func (s *Store) IssueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 	conditions = append(conditions, recordCondition(key, current), recordCondition(operation, known))
 	txn := s.txn(ctx).If(conditions...)
 	if known == nil {
-		txn = txn.Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)))
+		txn = txn.Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)),
+			clientv3.OpDelete(routedReadyKey(s.root, permit.TenantID, permit.NodeID, permit.NamespaceID)))
 	} else {
 		txn = txn.Then(clientv3.OpGet(key))
 	}
@@ -283,10 +291,12 @@ func (a *NodeBlockAuthority) ReadRoutedPlan(ctx context.Context, intent *clientv
 	}
 	keys := publishedRoutedKeys(root, p)
 	inputFence := inputFenceKey(inputsKey(keys))
-	latest, err := s.txn(ctx).If(recordCondition(key, records[0]), recordCondition(operation, records[1]),
+	conditions := []clientv3.Cmp{recordCondition(key, records[0]), recordCondition(operation, records[1]),
 		clientv3.Compare(clientv3.ModRevision(keys.current), "=", assignment.ReleaseRevision),
 		clientv3.Compare(clientv3.Value(inputFence), "=", assignment.InputFence),
-		clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)).
+		clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)}
+	conditions = append(conditions, routedDependencyConditions(root, p.TenantID, assignment.Dependencies)...)
+	latest, err := s.txn(ctx).If(conditions...).
 		Then(clientv3.OpGet(keys.current)).Commit()
 	if err != nil || !latest.Succeeded || !currentRoutedPermit(p, a.fence.head, time.Now()) {
 		return empty, ErrRoutedPermit

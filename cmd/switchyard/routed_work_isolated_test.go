@@ -37,7 +37,7 @@ func secondRouterEndpoint(endpoint string) string {
 }
 
 func routedTestNamespace(mode string, index int) string {
-	if mode == "serve-routed-work" && index == 1 {
+	if routedMultiServeMode(mode) && index == 1 {
 		return "test-router-second"
 	}
 	return "test-router"

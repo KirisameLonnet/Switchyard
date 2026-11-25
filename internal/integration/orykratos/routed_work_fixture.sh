@@ -5,6 +5,7 @@
 prepare_routed_work() {
   first_node=$node
   first_sender=$sender
+  first_exit=$chosen
   mv "$work/route-inventory.json" "$work/route-first-inventory.json"
   mv "$work/route-capabilities.json" "$work/route-first-capabilities.json"
   docker exec "$first_node" "$native_ip" link add work-control type veth peer name control
@@ -19,6 +20,7 @@ prepare_routed_work() {
   node=$second_node
   configure_routed_node 'control lo' routed-second-scope
   second_sender=$sender
+  second_exit=$chosen
   node=$first_node
   sender=$first_sender
   jq -cn --slurpfile primary "$work/route-first-inventory.json" --slurpfile other "$work/route-inventory.json" '

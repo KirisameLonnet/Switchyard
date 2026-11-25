@@ -4,11 +4,11 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-deps|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
-case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport) routed_native=1 ;; esac
+case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-deps) routed_native=1 ;; esac
 recovery_mode=0
 case "$mode" in
   serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
@@ -22,6 +22,7 @@ cleanup() {
   if [ -n "$bridge" ]; then docker rm -fv "$bridge" >/dev/null 2>&1 || :; fi
   for peer in $route_peers; do docker rm -fv "$peer" >/dev/null 2>&1 || :; done
   if [ -n "$node" ]; then docker rm -fv "$node" >/dev/null 2>&1 || :; fi
+  if [ -n "${first_node:-}" ] && [ "$first_node" != "$node" ]; then docker rm -fv "$first_node" >/dev/null 2>&1 || :; fi
   if [ -n "$restore_pg" ]; then docker rm -fv "$restore_pg" >/dev/null 2>&1 || :; fi
   if [ -n "$migration" ]; then docker rm -fv "$migration" >/dev/null 2>&1 || :; fi
   if [ -n "$ory" ]; then docker rm -fv "$ory" >/dev/null 2>&1 || :; fi
@@ -217,9 +218,13 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
     . "$root/internal/integration/orykratos/published_node_fixture.sh"
     . "$root/internal/integration/orykratos/routed_node_fixture.sh"
     prepare_routed_node
-    if [ "$mode" = serve-routed-work ]; then
+    if [ "$mode" = serve-routed-work ] || [ "$mode" = serve-routed-deps ]; then
       . "$root/internal/integration/orykratos/routed_work_fixture.sh"
       prepare_routed_work
+    fi
+    if [ "$mode" = serve-routed-deps ]; then
+      . "$root/internal/integration/orykratos/routed_dependencies_fixture.sh"
+      prepare_routed_dependencies
     fi
     if [ "$mode" = serve-routed-transport ]; then
       . "$root/internal/integration/orykratos/routed_transport_fixture.sh"
@@ -290,6 +295,7 @@ elif [ "$routed_native" = 1 ]; then
     serve-routed-upgrade) exercise_routed_upgrade ;;
     serve-routed-work) exercise_routed_work ;;
     serve-routed-transport) exercise_routed_transport ;;
+    serve-routed-deps) exercise_routed_dependencies ;;
     *) exercise_routed_preflight ;;
   esac
   wait "$control_test"

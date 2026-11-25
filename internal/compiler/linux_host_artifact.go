@@ -72,7 +72,14 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 		return empty, "", ErrInvalidPlan
 	}
 	steps := make([]domain.NativePlanStep, 0, len(candidate.NativePlans)*4)
-	for _, row := range candidate.NativePlans {
+	closed := slices.Clone(candidate.NativePlans)
+	if err := closeHostDependencies(closed); err != nil {
+		return empty, "", ErrInvalidPlan
+	}
+	for i, row := range candidate.NativePlans {
+		if !slices.Equal(row.PrerequisiteScopes, closed[i].PrerequisiteScopes) {
+			return empty, "", ErrInvalidPlan
+		}
 		p := row.Program
 		scoped, err := checkedHostNodeProgram(row, tenant)
 		if err != nil {
@@ -118,11 +125,8 @@ func VerifyLinuxHostNodeArtifact(candidate LinuxHostNodeArtifact, tenant, node, 
 	if err != nil {
 		return err
 	}
-	scoped, err := orderNativeSteps(steps)
-	if err != nil {
-		return err
-	}
-	for _, step := range scoped {
+	for _, step := range steps {
+		slices.Sort(step.Prerequisites)
 		index := slices.IndexFunc(identity.Steps, func(full domain.NativePlanStep) bool { return full.ID == step.ID })
 		if index < 0 || !sameNativeStep(identity.Steps[index], step) {
 			return ErrInvalidPlan

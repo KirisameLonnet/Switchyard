@@ -361,6 +361,7 @@ options:
       - icsm-501
       - icsm-832
       - icsm-835
+      - icsm-839
   - id: icsm-504
     title: Go flag 与现有策略计算模块
     status: selected
