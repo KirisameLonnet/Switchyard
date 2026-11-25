@@ -641,3 +641,16 @@ options:
     cost: 撤销和回滚必须跨所有副本同步；异步时无法用一次资源 CAS 同时证实权限当前且与请求匹配。
     related:
       - icsm-669
+  - id: icsm-921
+    title: 采用标准 S3 条件写及 AWS Go SigV4 签名
+    status: open
+    description: 复用 AWS SDK for Go v2 的 SigV4 签名和 S3 条件创建协议。隔离验收使用 SeaweedFS 4.55 社区版；其固定二进制上的 TLS 并发条件写已观测到一方 200 和一方 412。
+    kind: cots
+    catalog: https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html
+    expected: 精确的不可变内容寻址、模糊结果原字节重试及独立读回。etcd 仅保存有作用域的清单且继续作为意图权威。
+    cost: Go 签名组件用 Apache-2.0。生产 S3 需单独配置 TLS、权限与保留；无需购置云服务即可在隔离环境运行社区版验证。
+    evidence:
+      - icsm-923
+    related:
+      - icsm-919
+      - icsm-920

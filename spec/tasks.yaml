@@ -12184,7 +12184,7 @@ tasks:
       epoch: 2
   - id: icsm-915
     title: Elicit six-part quality scenario for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     priority: high
@@ -12196,9 +12196,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-78:scenario
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-916
     title: Quantify response measure in quality scenario for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     question: Quantify response measure in quality scenario for icsm-78
@@ -12216,9 +12219,12 @@ tasks:
     originKey: qaw:icsm-78:measure
     dependsOn:
       - icsm-915
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-917
     title: Rank quality scenario for icsm-78 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     priority: low
@@ -12233,9 +12239,12 @@ tasks:
     originKey: qaw:icsm-78:priority
     dependsOn:
       - icsm-916
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-918
     title: Close coverage gap for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     inputs:
@@ -12266,3 +12275,57 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-78; narrowed to coverage
     originKey: vv:icsm-78:gap
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-919
+    title: 实现精确作用域的大制品 S3 条件写和校验读取
+    status: done
+    priority: high
+    intent: build
+    description: 正式大制品后端使用 TLS 与 SigV4，按租户资源和内容摘要寻址，If-None-Match 条件写并核对精确字节。验证本地真实 S3 的并发、未知响应、损坏与越界。
+    source:
+      - icsm-109
+      - icsm-113
+      - icsm-120
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T08:19:14.529Z
+      until: 2026-11-25T20:25:50.822Z
+      epoch: 2
+  - id: icsm-920
+    title: 以不可变 S3 制品完成大计划正式发布与节点领用
+    status: ready
+    priority: high
+    intent: build
+    description: 保留原小制品同事务路径。较大发布先校验 S3 不可变对象，在同一 etcd 事务持久清单、意图、Work、审计和幂等结果；各路读取复核作用域摘要、恢复与节点授权。使用 20 节点、1000 双栈角色的真实编译制品验证发布和历史。
+    source:
+      - icsm-109
+      - icsm-113
+      - icsm-120
+      - icsm-84
+    dependsOn:
+      - icsm-919
+  - id: icsm-922
+    title: Research mature COTS for icsm-921
+    status: ready
+    source:
+      - icsm-921
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-921, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-921
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-921
+    originKey: issue:icsm-7:icsm-921

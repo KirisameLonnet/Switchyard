@@ -1439,3 +1439,23 @@ evidence:
       - icsm-98
     limitations:
       - IPv4 TCP 已验。范围仅既有精确规则；完整编译、IPv6/UDP、管理路径及激活恢复另验。
+  - id: icsm-923
+    title: 受限 S3 大制品条件写与内容核对
+    kind: test
+    result: supports
+    context: verification/s3-release-storage-2026-11-25.json
+    coverage: partial
+    configuration: 隔离 SeaweedFS 4.55 社区版、真实 HTTPS SigV4、正式 Go 适配器
+    scenario: 并发条件写、成功响应丢失、越租户资源键、错误长度和内容、证书和凭据拒绝；独立离线容量探针
+    version: 84640c0 加 icsm-919
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: 固定发行 SeaweedFS、隔离 Go 测试及实际离线编译器
+    covers:
+      - icsm-109
+      - icsm-113
+      - icsm-120
+    limitations:
+      - 未接入 serve 正式发布，尚未验证整套节点或吞吐目标。
