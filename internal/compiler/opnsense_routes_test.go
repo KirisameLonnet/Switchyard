@@ -9,6 +9,45 @@ import (
 )
 
 func TestOPNsenseIPv6UDPRequiresBoundIngressAndReturn(t *testing.T) {
+	inventory, capabilities, policy := opnsenseIPv6UDPFixture()
+	given := inventory.Witnesses[0]
+	ingress, err := blockClassifications("tenant", inventory.Ingress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := compileNodeScope{"n2", "pf"}
+	rules, err := indexOPNsenseRules(capabilities.Nodes[0], ingress[scope])
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed := opnsenseObservations{ingresses: ingress,
+		rules: map[compileNodeScope]map[opnsenseSelector]opnsenseRuleBinding{scope: rules}, paths: make(map[opnsensePathKey]opnsenseObservedPath)}
+	if err := observed.recordPath("tenant", given); err != nil {
+		t.Fatal(err)
+	}
+	classes := 0
+	plan, err := observed.lower(scope, policy, &classes, nil)
+	if err != nil || len(plan.Routes) != 1 || len(plan.Routes[0].Candidates) != 1 ||
+		plan.Routes[0].Candidates[0].Path.Family != domain.PathIPv6 {
+		t.Fatalf("exact IPv6 UDP policy did not produce a plan: %v", err)
+	}
+
+	for _, change := range []func(*opnsensePathWitness){
+		func(w *opnsensePathWitness) { w.Path.Trace.Return.States[1].RoutingContextID = "foreign-fib" },
+		func(w *opnsensePathWitness) { w.Path.ReturnHops[0].IncomingMTU = 1279 },
+	} {
+		broken := given
+		broken.Path.Trace.Return.States = append([]domain.ForwardingState{}, given.Path.Trace.Return.States...)
+		broken.Path.ReturnHops = append([]domain.PathHopObservation{}, given.Path.ReturnHops...)
+		observed.paths = make(map[opnsensePathKey]opnsenseObservedPath)
+		change(&broken)
+		if err := observed.recordPath("tenant", broken); err == nil {
+			t.Fatal("OPNsense accepted an unproven IPv6 return")
+		}
+	}
+}
+
+func opnsenseIPv6UDPFixture() (opnsenseInventory, opnsenseCapabilitySnapshot, domain.Policy) {
 	path := pathWitnessFixture()
 	source := netip.MustParseAddr("2001:db8:10::2")
 	dest := netip.MustParseAddr("2001:db8:20::3")
@@ -47,43 +86,16 @@ func TestOPNsenseIPv6UDPRequiresBoundIngressAndReturn(t *testing.T) {
 		DestinationPort: 41721, CurrentGateway: current, TargetGateway: current}
 	evidence := domain.OPNsenseRuleEvidence{SchemaVersion: domain.OPNsenseRuleEvidenceSchema, SystemVersion: domain.OPNsenseScopedRuleVersion,
 		Rule: slot, PFRulePosition: 4, PFRuleDigest: digest, PFRulesDigest: digest}
-	ingress := []domain.LinuxForwardBlock{{SubjectID: "role", Interface: "if-b", Source: prefix}}
-	scope := compileNodeScope{"n2", "pf"}
-	rules, err := indexOPNsenseRules(opnsenseNodeCapability{NodeID: "n2", NamespaceID: "pf", OwnerTenant: "tenant",
-		Rules: []opnsenseRuleBinding{{SubjectID: "role", Candidates: []opnsenseGatewayCandidate{{"exit", evidence}}}}}, ingress)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ingress := compileIngress{TenantID: "tenant", SubjectID: "pf-role", NodeID: "n2", NamespaceID: "pf", Interface: "if-b", Sources: []netip.Prefix{prefix}}
+	node := opnsenseNodeCapability{NodeID: ingress.NodeID, NamespaceID: ingress.NamespaceID, OwnerTenant: ingress.TenantID,
+		Rules: []opnsenseRuleBinding{{SubjectID: ingress.SubjectID, Candidates: []opnsenseGatewayCandidate{{"exit", evidence}}}}}
 	given := opnsensePathWitness{NodeID: "n2", hostPathWitness: hostPathWitness{
-		SubjectID: "role", EgressID: "exit", NamespaceID: "pf", Path: path, Regions: &regions,
+		SubjectID: ingress.SubjectID, EgressID: "exit", NamespaceID: "pf", Path: path, Regions: &regions,
 	}}
-	observed := opnsenseObservations{ingresses: map[compileNodeScope][]domain.LinuxForwardBlock{scope: ingress},
-		rules: map[compileNodeScope]map[opnsenseSelector]opnsenseRuleBinding{scope: rules}, paths: make(map[opnsensePathKey]opnsenseObservedPath)}
-	if err := observed.recordPath("tenant", given); err != nil {
-		t.Fatal(err)
-	}
 	policy := domain.Policy{Default: &domain.Action{Kind: domain.ActionBlock}, Rules: []domain.Rule{{ID: "udp", Order: 10,
 		Action: domain.Action{Kind: domain.ActionRoute, Egress: "exit"},
 		Match: domain.Match{Sources: []netip.Prefix{prefix}, Destinations: []netip.Prefix{netip.PrefixFrom(dest, 128)},
 			Protocols: []uint8{17}, DestinationPorts: []domain.PortRange{{First: 41721, Last: 41721}}}}}}
-	classes := 0
-	plan, err := observed.lower(scope, policy, &classes)
-	if err != nil || len(plan.Routes) != 1 || len(plan.Routes[0].Candidates) != 1 ||
-		plan.Routes[0].Candidates[0].Path.Family != domain.PathIPv6 {
-		t.Fatalf("exact IPv6 UDP policy did not produce a plan: %v", err)
-	}
-
-	for _, change := range []func(*opnsensePathWitness){
-		func(w *opnsensePathWitness) { w.Path.Trace.Return.States[1].RoutingContextID = "foreign-fib" },
-		func(w *opnsensePathWitness) { w.Path.ReturnHops[0].IncomingMTU = 1279 },
-	} {
-		broken := given
-		broken.Path.Trace.Return.States = append([]domain.ForwardingState{}, given.Path.Trace.Return.States...)
-		broken.Path.ReturnHops = append([]domain.PathHopObservation{}, given.Path.ReturnHops...)
-		observed.paths = make(map[opnsensePathKey]opnsenseObservedPath)
-		change(&broken)
-		if err := observed.recordPath("tenant", broken); err == nil {
-			t.Fatal("OPNsense accepted an unproven IPv6 return")
-		}
-	}
+	return opnsenseInventory{SchemaVersion: OPNsenseRouteInventorySchema, Complete: true, Ingress: []compileIngress{ingress}, Witnesses: []opnsensePathWitness{given}},
+		opnsenseCapabilitySnapshot{SchemaVersion: OPNsenseRouteCapabilitiesSchema, Nodes: []opnsenseNodeCapability{node}}, policy
 }

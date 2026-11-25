@@ -40,7 +40,8 @@ func ProjectOPNsenseRouteArtifact(raw []byte, tenant, node, namespace, authorize
 	selected := -1
 	for i, plan := range release.NativePlans {
 		if !validPlanID(plan.NodeID) || !validPlanID(plan.NamespaceID) ||
-			i > 0 && release.NativePlans[i-1].NodeID >= plan.NodeID || len(plan.ManagedIngress) == 0 || len(plan.Routes) == 0 {
+			i > 0 && release.NativePlans[i-1].NodeID >= plan.NodeID || len(plan.ManagedIngress) == 0 || len(plan.Routes) == 0 ||
+			len(plan.PrerequisiteScopes) != 0 {
 			return empty, ErrInvalidPlan
 		}
 		proof, err := bindOPNsensePlan(plan)
@@ -68,7 +69,8 @@ func ProjectOPNsenseRouteArtifact(raw []byte, tenant, node, namespace, authorize
 func VerifyOPNsenseNodeArtifact(candidate OPNsenseNodeArtifact, tenant, node, namespace, authorizedHash string) error {
 	plan := candidate.Plan
 	if !validPlanID(node) || !validPlanID(namespace) || plan.NodeID != node || plan.NamespaceID != namespace ||
-		candidate.Inputs.CompilerVersion != OPNsenseRouteReleaseCompiler || len(plan.ManagedIngress) == 0 || len(plan.Routes) == 0 {
+		candidate.Inputs.CompilerVersion != OPNsenseRouteReleaseCompiler || len(plan.ManagedIngress) == 0 || len(plan.Routes) == 0 ||
+		len(plan.PrerequisiteScopes) != 0 {
 		return ErrInvalidPlan
 	}
 	identity, err := bindNativePlanDigest(tenant, candidate.Inputs, candidate.IRDigest, candidate.Steps)

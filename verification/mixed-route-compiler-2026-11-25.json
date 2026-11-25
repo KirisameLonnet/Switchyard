@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-931",
+  "checkout": "a0d0125 加混合离线编译与依赖图工作区变更",
+  "environment": {
+    "toolchain": "go1.27.4-X:nodwarf5 Linux amd64",
+    "inputs": "隔离纯计算测试构造的四类固定快照。Linux 为 IPv4 原生直连 WireGuard，OPNsense 为已有 IPv6 UDP PF 规则。Linux 路径依赖 OPNsense 的受管作用域。"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/compiler -run 'Test(MixedRoutes|HostDependencies|OPNsenseIPv6|CompileDirectWireGuard)' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "e4356cff7e42f13344436532a4dc0682a77df72b00948b23827479092ace3366",
+      "outputExcerpt": [
+        "--- PASS: TestMixedRoutesBindOneActivationGraph",
+        "--- PASS: TestMixedRoutesAcrossProcesses",
+        "--- PASS: TestMixedRoutesRejectConflictingOwnershipAndCycle",
+        "--- PASS: TestOPNsenseIPv6UDPRequiresBoundIngressAndReturn"
+      ]
+    },
+    {
+      "command": "go build -o TEST_DIRECTORY/switchyard ./cmd/switchyard; SWITCHYARD_MIXED_TEST_CLI=TEST_DIRECTORY/switchyard go test ./internal/compiler -run '^TestMixedRoutesAcrossProcesses$' -count=1 -v",
+      "exit": 0,
+      "planHash": "8b00c9052ca6a5b51e29fbeba47741cf2530a1e8461065249c0492eae1f502a8",
+      "transcriptSha256": "2e749730e18bdd2996d35caf639a270f6a878d5805f247c7f7f32faa662d34e6",
+      "outputExcerpt": [
+        "four shipped compile processes reproduced the mixed artifact with PlanHash 8b00c9052ca6a5b51e29fbeba47741cf2530a1e8461065249c0492eae1f502a8",
+        "--- PASS: TestMixedRoutesAcrossProcesses (0.13s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "a38af5c5ee289a6a09e57d57c26d4857b13d1ecb0d9cda1849b3302235357bb6",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "使用同一份规范化策略及规则源，执行两个平台的原生 lowering。核对八个原生步骤、OPNsense 激活先行及两个平台实际生成的制品字段。",
+    "同一输入集合逆序和独立进程均复现制品原字节。混合节点重复归属和跨平台激活环返回稳定诊断并拒绝输出。"
+  ],
+  "limitations": [
+    "构造的冻结观测只验证纯计算。正式控制面登记及发布、作用域领用、真实原生混合路径应用和跨平台故障验证仍待接通。"
+  ]
+}

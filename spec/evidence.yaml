@@ -1902,3 +1902,19 @@ evidence:
       - icsm-109
     limitations:
       - 单来宾内真实双端和入口；跨节点切换、接管和直连区间及备选仍待验证
+  - id: icsm-996
+    title: Linux 与 OPNsense 混合离线编译和激活图
+    kind: test
+    result: supports
+    context: verification/mixed-route-compiler-2026-11-25.json
+    coverage: partial
+    configuration: go1.27.4-X:nodwarf5 Linux amd64，固定四类混合测试快照
+    scenario: 四个交付 compile 进程与纯编译返回同一制品和 PlanHash；跨平台激活先后、依赖环和平台归属冲突
+    version: a0d0125 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 纯编译构造观测；正式发布、作用域领用和原生执行未验收

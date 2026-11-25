@@ -47,6 +47,17 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	if err != nil {
 		return nil, "", err
 	}
+	if version == MixedRouteReleaseCompiler {
+		plan, err := compileMixedRoutes(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		data, err := json.Marshal(plan)
+		if err != nil || len(data) > maxPlanIRBytes {
+			return nil, "", ErrInvalidPlan
+		}
+		return data, plan.PlanHash, nil
+	}
 	backend, err := ReleaseCompilerVersion(byKind[domain.SnapshotCapabilities])
 	if err != nil {
 		return nil, "", err

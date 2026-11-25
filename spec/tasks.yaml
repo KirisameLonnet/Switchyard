@@ -12497,7 +12497,17 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-958
-    notes: 已可用 icsm-929 的独立 OPNsense 编译和 icsm-958 的正式精确主机路径作为混合计划的可验证输入。完整 Linux 路径矩阵仍由 icsm-930 约束父任务 icsm-712 和最终确定性验收；混合图和范围证明可以先实现。
+    notes: 离线入口生成单一混合制品、PlanHash 和跨平台激活图。已用四个正式 compile 进程复现全部字节，拒绝平台归属冲突及跨平台激活环。下一步接入两种作用域证明与正式控制面，并验证实际节点阶段。
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T13:50:44.067Z
+      until: 2026-11-26T01:50:44.067Z
+      epoch: 1
   - id: icsm-932
     title: 通过正式 OPNsense 节点入口执行和恢复受管批次
     status: ready

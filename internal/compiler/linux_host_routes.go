@@ -125,6 +125,7 @@ type hostObservations struct {
 	leases     map[compileNodeScope]hostNodeCapability
 	witnesses  map[hostPathKey]indexedHostPath
 	planSchema string
+	nodeIDs    map[string]bool
 }
 
 // compileLinuxHostRoutes requires scoped managed sources and a blocked default.
@@ -135,45 +136,18 @@ func compileLinuxHostRoutes(tenant string, manifest domain.SnapshotManifest, byK
 	if err != nil {
 		return empty, err
 	}
-	scopes := make([]compileNodeScope, 0, len(observed.ingresses))
 	managedNodes := make(map[string][]LinuxHostScope)
 	for scope := range observed.leases {
 		managedNodes[scope.node] = append(managedNodes[scope.node], LinuxHostScope{NodeID: scope.node, NamespaceID: scope.namespace})
 	}
-	sourceCount := 0
-	for scope, entries := range observed.ingresses {
-		scopes = append(scopes, scope)
-		sourceCount += len(entries)
-	}
-	policy, err := loadHostRoutePolicy(resolved.Policy, sourceCount, observed.planSchema)
+	plans, err := lowerHostPlans(observed, resolved.Policy, managedNodes)
 	if err != nil {
 		return empty, err
 	}
-	sort.Slice(scopes, func(i, j int) bool {
-		if scopes[i].node != scopes[j].node {
-			return scopes[i].node < scopes[j].node
-		}
-		return scopes[i].namespace < scopes[j].namespace
-	})
-	result := LinuxHostCompilation{SchemaVersion: observed.planSchema, Inputs: manifest, IR: resolved}
-	var routeCount int
-	for _, scope := range scopes {
-		plan, err := lowerHostRoutes(scope, observed.leases[scope], observed.ingresses[scope], observed.witnesses, policy, managedNodes)
-		if err != nil {
-			return empty, err
-		}
-		routeCount += len(plan.Program.Routes)
-		if routeCount > maxHostRoutePairs {
-			return empty, ErrPolicyClassLimit
-		}
-		result.NativePlans = append(result.NativePlans, plan)
-	}
-	if len(observed.witnesses) != 0 {
-		return empty, CompileDiagnostic{Code: "unreachable-path", Field: "inventory.witnesses", Details: "path witness does not correspond to a routed host pair"}
-	}
-	if err := closeHostDependencies(result.NativePlans); err != nil {
+	if err := closeHostDependencies(plans); err != nil {
 		return empty, err
 	}
+	result := LinuxHostCompilation{SchemaVersion: observed.planSchema, Inputs: manifest, IR: resolved, NativePlans: plans}
 	for _, plan := range result.NativePlans {
 		steps, err := bindHostPlan(plan)
 		if err != nil {
@@ -191,6 +165,42 @@ func compileLinuxHostRoutes(tenant string, manifest domain.SnapshotManifest, byK
 	}
 	result.PlanHash, result.Steps = identity.Hash, identity.Steps
 	return result, nil
+}
+
+func lowerHostPlans(observed hostObservations, resolved domain.Policy, managedNodes map[string][]LinuxHostScope) ([]LinuxHostNativePlan, error) {
+	scopes := make([]compileNodeScope, 0, len(observed.ingresses))
+	sourceCount := 0
+	for scope, entries := range observed.ingresses {
+		scopes = append(scopes, scope)
+		sourceCount += len(entries)
+	}
+	policy, err := loadHostRoutePolicy(resolved, sourceCount, observed.planSchema)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(scopes, func(i, j int) bool {
+		if scopes[i].node != scopes[j].node {
+			return scopes[i].node < scopes[j].node
+		}
+		return scopes[i].namespace < scopes[j].namespace
+	})
+	plans := make([]LinuxHostNativePlan, 0, len(scopes))
+	var routeCount int
+	for _, scope := range scopes {
+		plan, err := lowerHostRoutes(scope, observed.leases[scope], observed.ingresses[scope], observed.witnesses, policy, managedNodes)
+		if err != nil {
+			return nil, err
+		}
+		routeCount += len(plan.Program.Routes)
+		if routeCount > maxHostRoutePairs {
+			return nil, ErrPolicyClassLimit
+		}
+		plans = append(plans, plan)
+	}
+	if len(observed.witnesses) != 0 {
+		return nil, CompileDiagnostic{Code: "unreachable-path", Field: "inventory.witnesses", Details: "path witness does not correspond to a routed host pair"}
+	}
+	return plans, nil
 }
 
 func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (hostObservations, error) {
@@ -251,7 +261,11 @@ func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.S
 	if err != nil {
 		return empty, err
 	}
-	return hostObservations{ingresses: ingresses, leases: leases, witnesses: witnesses, planSchema: planSchema}, nil
+	nodeIDs := make(map[string]bool, len(capabilities.Nodes))
+	for _, node := range capabilities.Nodes {
+		nodeIDs[node.NodeID] = true
+	}
+	return hostObservations{ingresses: ingresses, leases: leases, witnesses: witnesses, planSchema: planSchema, nodeIDs: nodeIDs}, nil
 }
 
 func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources []domain.LinuxForwardBlock,
@@ -448,6 +462,10 @@ func scopedHostEgress(egresses []hostEgressCapability, id string, bits int) (hos
 }
 
 func bindHostPlan(plan LinuxHostNativePlan) ([]domain.NativePlanStep, error) {
+	return bindHostPlanWithPrerequisites(plan, func(remote LinuxHostScope) string { return hostStepID(remote, domain.ActivateIngress) })
+}
+
+func bindHostPlanWithPrerequisites(plan LinuxHostNativePlan, activationID func(LinuxHostScope) string) ([]domain.NativePlanStep, error) {
 	p := plan.Program
 	data := []struct {
 		stage    domain.NativeStage
@@ -476,7 +494,7 @@ func bindHostPlan(plan LinuxHostNativePlan) ([]domain.NativePlanStep, error) {
 			i > 0 && compareHostScopes(plan.PrerequisiteScopes[i-1], remote) >= 0 {
 			return nil, ErrInvalidPlan
 		}
-		steps[3].Prerequisites = append(steps[3].Prerequisites, hostStepID(remote, domain.ActivateIngress))
+		steps[3].Prerequisites = append(steps[3].Prerequisites, activationID(remote))
 	}
 	return steps, nil
 }

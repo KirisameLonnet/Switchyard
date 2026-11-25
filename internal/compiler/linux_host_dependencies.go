@@ -11,10 +11,12 @@ import (
 
 const maxHostDependencies = 16
 
-type LinuxHostScope struct {
+type RouteScope struct {
 	NodeID      string `json:"nodeId"`
 	NamespaceID string `json:"namespaceId"`
 }
+
+type LinuxHostScope = RouteScope
 
 func (p LinuxHostNativePlan) scope() LinuxHostScope {
 	return LinuxHostScope{NodeID: p.Program.NodeID, NamespaceID: p.Program.NamespaceID}
@@ -74,53 +76,69 @@ func collectHostDependencies(local compileNodeScope, input domain.PathTraceInput
 // node can then compare every required remote fence without reading another
 // node's artifact. Cycles and prerequisites with no native plan fail closed.
 func closeHostDependencies(plans []LinuxHostNativePlan) error {
-	indices := make(map[LinuxHostScope]int, len(plans))
-	for i, plan := range plans {
+	direct := make(map[LinuxHostScope][]LinuxHostScope, len(plans))
+	for _, plan := range plans {
 		scope := plan.scope()
-		if _, exists := indices[scope]; exists {
+		if _, exists := direct[scope]; exists {
 			return ErrInvalidPlan
 		}
-		indices[scope] = i
+		direct[scope] = plan.PrerequisiteScopes
 	}
-	states := make([]uint8, len(plans))
-	var visit func(int) error
-	visit = func(i int) error {
-		const visiting, closed = 1, 2
-		switch states[i] {
-		case visiting:
-			return CompileDiagnostic{Code: "unreachable-path", NodeID: plans[i].Program.NodeID,
+	closed, err := closeRouteDependencies(direct)
+	if err != nil {
+		return err
+	}
+	for i := range plans {
+		plans[i].PrerequisiteScopes = closed[plans[i].scope()]
+	}
+	return nil
+}
+
+func closeRouteDependencies(direct map[LinuxHostScope][]LinuxHostScope) (map[LinuxHostScope][]LinuxHostScope, error) {
+	closed := make(map[LinuxHostScope][]LinuxHostScope, len(direct))
+	visiting := make(map[LinuxHostScope]bool, len(direct))
+	var visit func(LinuxHostScope) error
+	visit = func(scope LinuxHostScope) error {
+		if visiting[scope] {
+			return CompileDiagnostic{Code: "unreachable-path", NodeID: scope.NodeID,
 				Field: "dependencies", Details: "cyclic managed node activation"}
-		case closed:
+		}
+		if _, done := closed[scope]; done {
 			return nil
 		}
-		states[i] = visiting
+		prerequisites, exists := direct[scope]
+		if !exists {
+			return CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.NodeID,
+				Field: "dependencies", Details: "managed prerequisite has no native plan"}
+		}
+		visiting[scope] = true
 		result := make(map[LinuxHostScope]bool)
-		for _, remote := range plans[i].PrerequisiteScopes {
-			index, exists := indices[remote]
-			if !exists {
-				return CompileDiagnostic{Code: "unsupported-capability", NodeID: remote.NodeID,
-					Field: "dependencies", Details: "managed prerequisite has no native plan"}
-			}
-			if err := visit(index); err != nil {
+		for _, remote := range prerequisites {
+			if err := visit(remote); err != nil {
 				return err
 			}
 			result[remote] = true
-			for _, transitive := range plans[index].PrerequisiteScopes {
+			for _, transitive := range closed[remote] {
 				result[transitive] = true
 			}
 			if len(result) > maxHostDependencies {
-				return CompileDiagnostic{Code: "unsupported-capability", NodeID: plans[i].Program.NodeID,
+				return CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.NodeID,
 					Field: "dependencies", Details: "managed prerequisite count exceeds the supported bound"}
 			}
 		}
-		plans[i].PrerequisiteScopes = sortedHostScopes(result)
-		states[i] = closed
+		closed[scope] = sortedHostScopes(result)
+		delete(visiting, scope)
 		return nil
 	}
-	for i := range plans {
-		if err := visit(i); err != nil {
-			return err
+	scopes := make([]LinuxHostScope, 0, len(direct))
+	for scope := range direct {
+		scopes = append(scopes, scope)
+	}
+	slices.SortFunc(scopes, compareHostScopes)
+	for _, scope := range scopes {
+		if err := visit(scope); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return closed, nil
 }

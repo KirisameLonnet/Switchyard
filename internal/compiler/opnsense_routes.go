@@ -29,10 +29,15 @@ type OPNsenseRouteCompilation struct {
 }
 
 type OPNsenseNativePlan struct {
-	NodeID         string                   `json:"nodeId"`
-	NamespaceID    string                   `json:"namespaceId"`
-	ManagedIngress []OPNsenseManagedIngress `json:"managedIngress"`
-	Routes         []OPNsensePlannedRoute   `json:"routes"`
+	NodeID             string                   `json:"nodeId"`
+	NamespaceID        string                   `json:"namespaceId"`
+	ManagedIngress     []OPNsenseManagedIngress `json:"managedIngress"`
+	Routes             []OPNsensePlannedRoute   `json:"routes"`
+	PrerequisiteScopes []RouteScope             `json:"prerequisiteScopes,omitempty"`
+}
+
+func (p OPNsenseNativePlan) scope() RouteScope {
+	return RouteScope{NodeID: p.NodeID, NamespaceID: p.NamespaceID}
 }
 
 // Installation must validate the default-deny boundary for these ingress
@@ -292,7 +297,7 @@ func compileOPNsenseRoutes(tenant string, manifest domain.SnapshotManifest, byKi
 	var steps []domain.NativePlanStep
 	classCount := 0
 	for _, scope := range scopes {
-		plan, err := observed.lower(scope, resolved.Policy, &classCount)
+		plan, err := observed.lower(scope, resolved.Policy, &classCount, nil)
 		if err != nil {
 			return empty, err
 		}
@@ -315,7 +320,9 @@ func compileOPNsenseRoutes(tenant string, manifest domain.SnapshotManifest, byKi
 	return result, nil
 }
 
-func (o opnsenseObservations) lower(scope compileNodeScope, policy domain.Policy, classCount *int) (OPNsenseNativePlan, error) {
+func (o opnsenseObservations) lower(scope compileNodeScope, policy domain.Policy, classCount *int,
+	selected func(domain.PathTraceInput, domain.PathTraceResult) error,
+) (OPNsenseNativePlan, error) {
 	var empty OPNsenseNativePlan
 	plan := OPNsenseNativePlan{NodeID: scope.node, NamespaceID: scope.namespace}
 	rules := o.rules[scope]
@@ -340,7 +347,7 @@ func (o opnsenseObservations) lower(scope compileNodeScope, policy domain.Policy
 			if class.Action.Kind == domain.ActionBlock {
 				continue
 			}
-			rule, selector, err := o.lowerClass(scope, ingress, class)
+			rule, selector, err := o.lowerClass(scope, ingress, class, selected)
 			if err != nil {
 				return empty, err
 			}
@@ -368,6 +375,7 @@ func (o opnsenseObservations) lower(scope compileNodeScope, policy domain.Policy
 }
 
 func (o opnsenseObservations) lowerClass(scope compileNodeScope, ingress domain.LinuxForwardBlock, class PolicyTrafficClass,
+	selected func(domain.PathTraceInput, domain.PathTraceResult) error,
 ) (OPNsensePlannedRoute, opnsenseSelector, error) {
 	var empty OPNsensePlannedRoute
 	protocol := ""
@@ -406,6 +414,11 @@ func (o opnsenseObservations) lowerClass(scope compileNodeScope, ingress domain.
 			diagnostic.Details = err.Error()
 			return empty, selector, diagnostic
 		}
+		if selected != nil {
+			if err := selected(path.witness.Path.Trace, trace); err != nil {
+				return empty, selector, err
+			}
+		}
 		result.Candidates = append(result.Candidates, OPNsensePlannedGateway{
 			EgressID: egress, Evidence: candidate.Evidence, Path: trace, MaxPacketBytes: path.packet.Length,
 		})
@@ -423,8 +436,7 @@ func bindOPNsensePlan(plan OPNsenseNativePlan) ([]domain.NativePlanStep, error) 
 	steps := make([]domain.NativePlanStep, 0, len(stages))
 	var prepare []string
 	for _, stage := range stages {
-		sum := sha256.Sum256([]byte(OPNsenseRoutePlanSchema + "\x00" + plan.NodeID + "\x00" + plan.NamespaceID + "\x00" + string(stage)))
-		id := hex.EncodeToString(sum[:])
+		id := opnsenseStepID(plan.scope(), stage)
 		step := domain.NativePlanStep{ID: id, NodeID: plan.NodeID, Stage: stage, ArtifactDigest: hex.EncodeToString(artifact[:])}
 		if stage == domain.ActivateIngress {
 			step.Prerequisites = prepare
@@ -434,4 +446,9 @@ func bindOPNsensePlan(plan OPNsenseNativePlan) ([]domain.NativePlanStep, error) 
 		steps = append(steps, step)
 	}
 	return steps, nil
+}
+
+func opnsenseStepID(scope RouteScope, stage domain.NativeStage) string {
+	sum := sha256.Sum256([]byte(OPNsenseRoutePlanSchema + "\x00" + scope.NodeID + "\x00" + scope.NamespaceID + "\x00" + string(stage)))
+	return hex.EncodeToString(sum[:])
 }
