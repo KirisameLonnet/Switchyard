@@ -137,6 +137,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-routed-plan" {
 		return runNodeRoutedPlan(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "record-routed-receipt" {
+		return runRecordRoutedReceipt(args[1:], out)
+	}
 	if len(args) != 0 && (args[0] == "node-routed-prepare" || args[0] == "node-routed-apply") {
 		return runNodeRoutedOperation(args[0], args[1:], out)
 	}
@@ -150,7 +153,7 @@ func run(args []string, out io.Writer) error {
 		return runProvisionAuthority(args[1:])
 	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|node-apply|node-inspect|node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|node-opnsense-inspect|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|serve} [options]")
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|node-prepare|node-apply|node-inspect|node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|record-routed-receipt|node-opnsense-inspect|init-admin|disable-account|reset-account-password|provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

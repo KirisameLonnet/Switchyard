@@ -72,7 +72,8 @@ func (m *WriterMaintenance) verifySuccessor(ctx context.Context, restored *clien
 	next := WriterHead{AuthorityID: m.head.AuthorityID, Epoch: target.Epoch, Generation: m.head.Generation + 1,
 		State: "maintenance", IntentClusterID: target.IntentClusterID, IntentRoot: target.IntentRoot,
 		IntentServerKeys: slices.Clone(target.IntentServerKeys), WriterCertificates: []string{target.WriterCertificateDigest},
-		IdentityOrigin: &origin, KratosServerKeys: slices.Clone(target.KratosServerKeys), RecoverySigners: slices.Clone(m.head.RecoverySigners)}
+		IdentityOrigin: &origin, KratosServerKeys: slices.Clone(target.KratosServerKeys), RecoverySigners: slices.Clone(m.head.RecoverySigners),
+		RoutedSigners: slices.Clone(m.head.RoutedSigners)}
 	if !validWriterHead(next, m.authority.clusterID) {
 		return empty, ErrRecoveryReservation
 	}

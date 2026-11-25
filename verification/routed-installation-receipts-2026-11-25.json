@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-832"
+  ],
+  "requirements": [
+    "icsm-82",
+    "icsm-83",
+    "icsm-84",
+    "icsm-109"
+  ],
+  "workspace": "finicky-vampirebat，基线 0d9ec9a 加本提交的正式节点和运维命令、证书及测试改动。现存其它未提交文件与验收无关。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Docker 29.9.3, Go go1.27.4-X:nodwarf5",
+    "services": "双副本正式 serve、实际 PostgreSQL 17.7 / Kratos 26.2.0，两份独立 etcd 3.6.17 mTLS 集群",
+    "network": "一次性无外网容器；节点和路由端各在对应网络命名空间，VETH 仅接入隔离环境。nftables 1.1.7, iproute2 7.3.0, BIRD 3.4.0"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-upgrade",
+      "exit": 0,
+      "transcriptSha256": "f86667eb2192be0aa8bf8b6048dd641acbbba2d998562931e2530fad8e61295d",
+      "outputExcerpt": [
+        "serve_isolated_test.go:299: real node signed an exact native readback; two operator processes confirmed it once, and exact retry recovered a discarded response",
+        "the real second route revision preserved common traffic, blocked newly added and retiring sources through the transition, and recovered three native writes after SIGKILL",
+        "rollback restored the prior authorized routes as revision three and rejected the old revision-two writer",
+        "serve_isolated_test.go:299: central watermark advanced to the new installed revision, rejected a genuine but superseded unrecorded receipt, and kept exact historical replay read-only",
+        "--- PASS: TestIsolatedServeBrowser (19.82s)",
+        "PASS"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "df1beb6ad9fd2240d3ec516be046a756a05c3bce3e916845f6be4e1f87ed3f6c",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "正式 Linux 二进制在受管双栈内核原生安装和回读之后出具签名回执。另一登记节点的私钥被本地拒绝且不发生日志写入。真实节点精确重试产生相同签名和内容。",
+    "另一个作用域私钥的签名和改变租户的现成签名由正式运维入口拒绝。两个进程同时收录合法回执，丢弃一个成功输出，重试返回同一记录。原生 etcd 核对不可变键和水位在同一 revision 写入且没有 lease。",
+    "随后执行真实后续版本和撤回。在 3 次原生中断后的恢复中保留原水位。中央初次收录第 3 版，拒绝另一份真实但已替换的第 2 版，第 1 版历史重放不改写目前水位。"
+  ],
+  "limitations": [
+    "正式操作覆盖一个执行节点，另一个签名身份属于独立测试作用域。跨节点依赖、连续协调、公开 Work 安装状态和路由接管另行验收。"
+  ]
+}

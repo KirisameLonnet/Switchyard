@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,6 +19,7 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/agent"
+	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
 	"switchyard/internal/platform/linuxroute"
 )
@@ -35,13 +38,17 @@ type nodeRoutedPreparation struct {
 }
 
 func runNodeRoutedOperation(command string, args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard " + command + " --config FILE")
+	usage := "usage: switchyard " + command + " --config FILE"
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var configFile singleArgument
+	var configFile, signKey singleArgument
 	flags.Var(&configFile, "config", "")
+	if command == "node-routed-apply" {
+		flags.Var(&signKey, "sign-key", "")
+		usage += " [--sign-key FILE]"
+	}
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set {
-		return usage
+		return errors.New(usage)
 	}
 	var config nodeRoutedPreparationConfig
 	if !readRoutedNodeConfig(configFile.value, &config) || config.Authority.Intent.Root == "" {
@@ -58,12 +65,42 @@ func runNodeRoutedOperation(command string, args []string, out io.Writer) error 
 		return authority.ReadRoutedPlan(ctx, client, config.Authority.Intent.Root, config.Request)
 	}
 	if command == "node-routed-apply" {
+		var privateKey ed25519.PrivateKey
+		if signKey.set {
+			scope := domain.NodeRecoveryScope{TenantID: config.Request.TenantID, NodeID: config.Request.NodeID, NamespaceID: config.Request.NamespaceID}
+			signer, err := authority.RoutedReceiptSigner(ctx, scope)
+			if err != nil {
+				return err
+			}
+			seed, err := readPrivateBootstrapFile(signKey.value, ed25519.SeedSize)
+			if err != nil || len(seed) != ed25519.SeedSize {
+				clear(seed)
+				return domain.ErrRoutedReceipt
+			}
+			privateKey = ed25519.NewKeyFromSeed(seed)
+			clear(seed)
+			defer clear(privateKey)
+			if base64.RawURLEncoding.EncodeToString(privateKey.Public().(ed25519.PublicKey)) != signer.PublicKey {
+				return domain.ErrRoutedReceipt
+			}
+		}
 		result, err := config.ApplyRouted(ctx, func(ctx context.Context) (agent.RoutedAssignment, error) {
 			assignment, err := read(ctx)
 			return agent.RoutedAssignment{Permit: assignment.Permit, Program: assignment.Artifact.Plan.Program}, err
 		})
 		if err != nil {
 			return err
+		}
+		if signKey.set {
+			receipt, err := domain.SignRoutedInstallation(domain.RoutedInstallation{
+				SchemaVersion: domain.RoutedReceiptVersion, AuthorityID: config.Authority.Recovery.AuthorityID,
+				Permit: result.Permit, GuardDigest: result.GuardDigest, ClassifierDigest: result.ClassifierDigest,
+				RouteDigest: result.RouteDigest,
+			}, privateKey)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(out).Encode(receipt)
 		}
 		return json.NewEncoder(out).Encode(result)
 	}

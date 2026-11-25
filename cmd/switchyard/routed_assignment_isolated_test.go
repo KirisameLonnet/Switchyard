@@ -115,7 +115,7 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	if routedNativeServeMode(mode) {
 		native := stageServeTestRoutedNode(t, readConfig, initialRead, mode)
 		if mode == "serve-routed-upgrade" {
-			serveTestRoutedUpgrade(t, ctx, dir, config, first, second, inputs, policy, native, p, nextOperation, rollbackOperation, issue)
+			serveTestRoutedUpgrade(t, ctx, dir, operator, config, intent, first, second, inputs, policy, native, p, nextOperation, rollbackOperation, issue)
 			return
 		}
 		if mode == "serve-routed-apply" {

@@ -11149,3 +11149,26 @@ tasks:
       since: 2026-11-25T01:56:51.438Z
       until: 2026-11-25T13:56:56.107Z
       epoch: 2
+  - id: icsm-832
+    title: 收录经原生回读及节点签名的路由安装回执
+    status: done
+    priority: high
+    intent: build
+    description: 使用独立权威固定作用域签名身份。正式 Linux 节点在真实回读和持久确认后签名绑定代次、租户、节点、命名空间、发布、操作和 fence 的证明。中央用当前授权、不可变制品、独立权威和持久 CAS 验签、写入不可变回执及递增节点水位，检验合法路径、伪造与旧操作拒绝、并发精确重试。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-109
+    dependsOn:
+      - icsm-805
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T02:09:53.995Z
+      until: 2026-11-25T14:12:28.442Z
+      epoch: 2

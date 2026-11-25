@@ -30,6 +30,7 @@ type WriterHead struct {
 	IdentityOrigin     *domain.IdentityOrigin      `json:"identityOrigin,omitempty"`
 	KratosServerKeys   []string                    `json:"kratosServerKeySha256,omitempty"`
 	RecoverySigners    []domain.NodeRecoverySigner `json:"recoverySigners,omitempty"`
+	RoutedSigners      []domain.NodeRecoverySigner `json:"routedSigners,omitempty"`
 }
 
 var ErrWriterClosed = errors.New("authority is unavailable or this writer is fenced")
@@ -119,7 +120,7 @@ func validWriterHead(head WriterHead, authorityClusterID uint64) bool {
 		(head.IdentityOrigin == nil || validIdentityOrigin(*head.IdentityOrigin)) &&
 		(len(head.KratosServerKeys) == 0 || head.IdentityOrigin != nil && validDigests(head.KratosServerKeys)) &&
 		(head.State != "active" || head.Generation == 1 || len(head.KratosServerKeys) != 0) &&
-		validRecoverySigners(head.RecoverySigners) &&
+		validRecoverySigners(head.RecoverySigners) && validRoutedSigners(head.RoutedSigners) &&
 		validDigests(head.IntentServerKeys) && validDigests(head.WriterCertificates)
 }
 

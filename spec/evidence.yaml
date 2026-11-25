@@ -837,3 +837,20 @@ evidence:
       - icsm-78
     limitations:
       - 测试直接输入冻结观察。原生观察及安装需要独立验证。
+  - id: icsm-833
+    title: 真实路由原生回读的节点签名与中央水位
+    kind: test
+    result: supports
+    context: verification/routed-installation-receipts-2026-11-25.json
+    coverage: partial
+    configuration: 双副本正式 serve，两份真实 mTLS etcd，Linux 双栈、nftables 与 BIRD 一次性隔离环境
+    scenario: 真实回读签名、跨作用域拒绝、并发和响应丢失、已替换的合法签名、不可变历史和新水位。
+    version: 0d9ec9a 加所在提交
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-109
+    limitations:
+      - 覆盖一个真实节点的确认链。跨节点协调和其它租户 API 覆盖另行验收。

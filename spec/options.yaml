@@ -358,6 +358,7 @@ options:
     cost: 不能单凭 etcd 检测整库回滚、证明回执真实性或提供生产恢复安全。
     related:
       - icsm-501
+      - icsm-832
   - id: icsm-504
     title: Go flag 与现有策略计算模块
     status: selected
@@ -520,6 +521,7 @@ options:
       - icsm-752
     related:
       - icsm-750
+      - icsm-832
   - id: icsm-779
     title: Ory Kratos 原生管理恢复码与原生密码设置
     status: open

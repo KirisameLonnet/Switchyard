@@ -139,6 +139,22 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
+	if mode == "serve-routed-upgrade" {
+		seeds := [][]byte{make([]byte, ed25519.SeedSize), make([]byte, ed25519.SeedSize)}
+		for i, node := range []string{"router", "router-foreign"} {
+			rand.Read(seeds[i])
+			key := ed25519.NewKeyFromSeed(seeds[i])
+			head.RoutedSigners = append(head.RoutedSigners, domain.NodeRecoverySigner{
+				Scope:     domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: node, NamespaceID: "test-router"},
+				PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)),
+			})
+			clear(key)
+		}
+		writeServeTestFile(t, "/tmp/routed-signing.seed", seeds[0])
+		writeServeTestFile(t, "/tmp/routed-foreign.seed", seeds[1])
+		clear(seeds[0])
+		clear(seeds[1])
+	}
 	if mode == "serve-identity-restore" || mode == "serve-reset-account" || successorServeMode(mode) {
 		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
 		if err != nil {

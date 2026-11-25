@@ -12,17 +12,19 @@ import (
 	"testing"
 	"time"
 
+	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/domain"
 )
 
-func serveTestRoutedUpgrade(t *testing.T, ctx context.Context, dir string, config serveConfig, first, second *http.Client,
+func serveTestRoutedUpgrade(t *testing.T, ctx context.Context, dir, operator string, config serveConfig, intent *clientv3.Client, first, second *http.Client,
 	inputs domain.CompilationInputs, policy []byte, native nodeRoutedPreparationConfig, previous domain.RoutedPlanPermit,
 	operationID, rollbackID string, issue func(domain.RoutedPlanPermit, bool),
 ) {
 	t.Helper()
+	firstReceipt := firstServeTestRoutedReceipt(t, ctx, dir, operator, config, intent)
 	initialInputs := inputs
 	replace := func(raw []byte) []byte {
 		changed := bytes.ReplaceAll(raw, []byte("2001:db8:80::1"), []byte("2001:db8:80::2"))
@@ -54,6 +56,7 @@ func serveTestRoutedUpgrade(t *testing.T, ctx context.Context, dir string, confi
 	publish("upgrade", operationID, replace(policy))
 	inputs.Inventory = initialInputs.Inventory
 	publish("rollback", rollbackID, policy)
+	verifyServeTestRoutedReceipts(t, ctx, dir, operator, config, intent, firstReceipt)
 	t.Log("official replicas published two versions using the previous installed Linux digests and assigned them with higher node fences")
 }
 

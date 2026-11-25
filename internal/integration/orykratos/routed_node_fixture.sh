@@ -273,7 +273,9 @@ copy_routed_node_config() {
 }
 
 run_routed_apply() {
-  docker exec "$node" /tmp/switchyard node-routed-apply --config "/tmp/switchyard-routed-fixture/$1.json"
+  routed_apply_config=$1
+  shift
+  docker exec "$node" /tmp/switchyard node-routed-apply --config "/tmp/switchyard-routed-fixture/$routed_apply_config.json" "$@"
 }
 
 reject_routed_apply() {
@@ -441,15 +443,38 @@ publish_routed_native_bases() {
   copy_routed_operation "$1"
 }
 
+stage_routed_signing_keys() {
+  for key in routed-signing.seed routed-foreign.seed; do
+    docker cp "$ory:/tmp/$key" "$work/$key"
+    tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - "$key" | docker cp - "$node:/tmp"
+  done
+}
+
+transfer_routed_receipt() {
+  chmod 0600 "$work/$1.json"
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - "$1.json" | docker cp - "$ory:/tmp"
+}
+
 exercise_routed_upgrade() {
   copy_routed_node_config
+  stage_routed_signing_keys
   journal=/tmp/native-routed-journal/routed.json
   transition=/tmp/native-routed-journal/routed-transition.json
+  if run_routed_apply node --sign-key /tmp/routed-foreign.seed > "$work/routed-wrong-key.log" 2>&1; then
+    echo 'the routed node accepted the other scope signing key' >&2
+    return 1
+  fi
+  grep -q 'routed installation receipt is invalid or stale' "$work/routed-wrong-key.log"
+  docker exec "$node" test ! -e "$journal"
   run_routed_apply node > "$work/upgrade-first-receipt.json"
   jq -e '.targetRevision == 1 and .nodeFence == 1 and .reconciled == false' "$work/upgrade-first-receipt.json" >/dev/null
   docker exec "$node" cat "$journal" > "$work/upgrade-first-journal"
   routed_ping old-v4 192.0.2.2 203.0.113.80 0
   routed_ping old-v6 2001:db8:1::2 2001:db8:80::1 0
+  run_routed_apply node --sign-key /tmp/routed-signing.seed > "$work/routed-signed-first.json"
+  run_routed_apply node --sign-key /tmp/routed-signing.seed | cmp - "$work/routed-signed-first.json"
+  transfer_routed_receipt routed-signed-first
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-signed-first
   publish_routed_native_bases upgrade
   reject_routed_apply node 'routed assignment is stale or not authorized'
   docker exec "$node" mkdir -m 0700 /tmp/empty-routed-journal
@@ -491,6 +516,8 @@ exercise_routed_upgrade() {
     .targetRevision == 2 and .nodeFence == 2 and .reconciled == true and .planHash == $pre[0].planHash' \
     "$work/upgrade-receipt.json" >/dev/null
   run_routed_apply upgrade | cmp - "$work/upgrade-receipt.json"
+  run_routed_apply upgrade --sign-key /tmp/routed-signing.seed > "$work/routed-signed-second.json"
+  transfer_routed_receipt routed-signed-second
   docker exec "$node" cat "$transition" | jq -e 'all(.steps[]; .observedGeneration > 0 and (.observedDigest | length) == 64)' >/dev/null
   [ "$(routed_counter managed_leaks)" -eq 0 ]
   echo 'the real second route revision preserved common traffic, blocked newly added and retiring sources through the transition, and recovered three native writes after SIGKILL'
@@ -506,6 +533,8 @@ exercise_routed_upgrade() {
   routed_ping rollback-restored 2001:db8:1::2 2001:db8:80::1 0
   routed_ping rollback-unmatched 2001:db8:1::2 2001:db8:80::2 1
   run_routed_apply rollback | jq -e '.targetRevision == 3 and .nodeFence == 3 and .reconciled == true' >/dev/null
+  run_routed_apply rollback --sign-key /tmp/routed-signing.seed > "$work/routed-signed-third.json"
+  transfer_routed_receipt routed-signed-third
   echo 'rollback restored the prior authorized routes as revision three and rejected the old revision-two writer'
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-rollback-done
 }

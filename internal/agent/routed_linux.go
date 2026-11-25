@@ -34,15 +34,16 @@ type RoutedAssignment struct {
 type RoutedAuthorizer func(context.Context) (RoutedAssignment, error)
 
 type RoutedReceipt struct {
-	OperationID      string `json:"operationId"`
-	WorkID           string `json:"workId"`
-	PlanHash         string `json:"planHash"`
-	NodeFence        uint64 `json:"nodeFence"`
-	TargetRevision   uint64 `json:"targetRevision"`
-	GuardDigest      string `json:"guardDigest"`
-	ClassifierDigest string `json:"classifierDigest"`
-	RouteDigest      string `json:"routeObservationSha256"`
-	Reconciled       bool   `json:"reconciled"`
+	Permit           domain.RoutedPlanPermit `json:"-"`
+	OperationID      string                  `json:"operationId"`
+	WorkID           string                  `json:"workId"`
+	PlanHash         string                  `json:"planHash"`
+	NodeFence        uint64                  `json:"nodeFence"`
+	TargetRevision   uint64                  `json:"targetRevision"`
+	GuardDigest      string                  `json:"guardDigest"`
+	ClassifierDigest string                  `json:"classifierDigest"`
+	RouteDigest      string                  `json:"routeObservationSha256"`
+	Reconciled       bool                    `json:"reconciled"`
 }
 
 type routedJournalRecord struct {
@@ -238,7 +239,7 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 
 func (r routedJournalRecord) receipt(reconciled bool) RoutedReceipt {
 	p := r.Permit
-	return RoutedReceipt{OperationID: p.OperationID, PlanHash: p.PlanHash, NodeFence: p.NodeFence, WorkID: p.ReleaseWorkID,
+	return RoutedReceipt{Permit: p, OperationID: p.OperationID, PlanHash: p.PlanHash, NodeFence: p.NodeFence, WorkID: p.ReleaseWorkID,
 		TargetRevision: p.TargetRevision, GuardDigest: r.GuardDigest, ClassifierDigest: r.ClassifierDigest,
 		RouteDigest: r.RouteDigest, Reconciled: reconciled}
 }
