@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-930"],
+  "requirements": ["icsm-77"],
+  "workspace": "finicky-vampirebat，基线 7b71e9f 加本记录对应的隔离来宾夹具和 PMTU 探针。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto、Go go1.27.4-X:nodwarf5、QEMU 11.1.3/KVM",
+    "guest": "Alpine Linux 3.24.4 amd64、Linux 6.18.60-0-virt、wireguard-tools 1.0.20260223、iproute2 7.0.0、nftables 1.1.6",
+    "media": "官方 Alpine virt ISO SHA-256 157d353f8e54252cad2d9812a0d56bb7fa2231fc154a110e1d180d7480ef8b4f，验证官网指纹 0482 D840 22F5 2DF1 C4E7 CD43 293A CD09 07D9 495A 的签名。包清单 SHA-256 61050e2d9411dea7408f443168822f50fae6e2de51056c8e2edc89ce6fc6df9b，来宾使用 ISO 内可信密钥执行 apk verify 后离线安装。",
+    "isolation": "QEMU 无网卡、宿主 bwrap 网络只有回环。真实 WireGuard 模块、双端 veth 和两组临时密钥均在来宾内部，宿主已有隧道和规则未参与。"
+  },
+  "commandEnvironment": "SWITCHYARD_QEMU_ROOT、SWITCHYARD_ALPINE_VIRT_IMAGE 和 SWITCHYARD_ALPINE_OFFLINE_PACKAGES 指向签名校验后的私有缓存。",
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh",
+      "configuration": "首次离线安装探针",
+      "exit": 1,
+      "transcriptSha256": "12cbfc1b6709c62efd9ec802f552d36fa149b4ae75432bd5f5a36e91fbf6ce30",
+      "outputExcerpt": ["ERROR: You tried to add a non-repository package to system, but it would be lost on next reboot.", "SWY_WG_RESULT=99"],
+      "finding": "磁盘无持久层的来宾需要显式允许已验证的本地包仅在本次启动中安装。离线安装保留 apk 校验。"
+    },
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh",
+      "exit": 0,
+      "transcriptSha256": "49473f437b30a614be5a8ed9e740fd15d73b675f605814214279180a22708cf4",
+      "guestSerialSha256": "7ffcc3b8f4870ee2bc870a81945194f5297139ad71135bc6fea1c372aa29e3ea",
+      "outputExcerpt": [
+        "WireGuard native receiver counts for allowed=7 excluded=0",
+        "Native WireGuard rejected an excluded source, lost receiver AllowedIPs and a removed sender destination. Restoring both peer selectors recovered dual-stack UDP.",
+        "Native dual-stack PMTU probes passed at 1420 and 1280 bytes, rejected one excess byte, and preserved small UDP in both families.",
+        "SWY_WG_RESULT=0"
+      ],
+      "observation": {
+        "switchyardFixture": "wireguard-native",
+        "tunnelMtu": 1420,
+        "underlayMtu": 1500,
+        "device": "swy-private",
+        "senderAllowed": ["203.0.113.80/32", "2001:db8:80::1/128"],
+        "receiverAllowed": ["192.0.2.42/32", "2001:db8:1::42/128"]
+      }
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=VERIFIED_ETCD_3_6_17 make check",
+      "exit": 0,
+      "transcriptSha256": "3e2041fc5540c11c6bfd5f6de4209e57837f1347c5cfe864e6014d1e8a7cd6ce",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "实际 WireGuard 完成双栈握手和 UDP 往返。接收端解除允许后原已通过的 IPv4 帧不进入原生 nft 计数，IPv6 继续通。发送端移除 IPv6 目标后的新请求遇到缺少 peer key，恢复允许前缀后恢复通信。",
+    "UDP 探针开启禁止源分片的 PMTU 模式。对两族实测 1420 和 1280 字节边界，含头部恰好达到边界时成功，多一个字节被拒绝，复原后再次通过。导出的前缀和接口来源于内核与 WireGuard 实际读回。"
+  ],
+  "limitations": [
+    "该记录覆盖原生 WireGuard 和 PMTU 基线。两个网络命名空间位于同一来宾，尚未经过正式 Switchyard 意图提交、BIRD 选表、节点安装或 GNS3 跨设备拓扑。受管入口精确接入这个直连设备的产品合同仍由 icsm-930 跟踪。"
+  ]
+}

@@ -1603,3 +1603,21 @@ evidence:
       - icsm-77
     limitations:
       - 覆盖既有外部精确 SNAT 和一个产品节点；受管 NAT、WireGuard 原生路径、完整 MTU 矩阵和跨平台仍由独立工作处理。
+  - id: icsm-957
+    title: 真实 WireGuard 双向 AllowedIPs 和 PMTU 基线
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-native-2026-11-25.json
+    coverage: partial
+    configuration: 已验签 Alpine 3.24.4、Linux 6.18.60-0-virt、QEMU 11.1.3/KVM 无网卡、真实 WireGuard 双端
+    scenario: 撤销接收源、撤销发送目的、恢复双栈路径、两种 PMTU 边界和一个额外字节
+    version: finicky-vampirebat 基线 7b71e9f 加本次来宾验证
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_linux_wireguard.sh
+    covers:
+      - icsm-77
+    limitations:
+      - 仅原生 WG 基线。未执行由 Switchyard 安装的直连 WG 入口、GNS3 跨节点或吞吐验收。

@@ -28,7 +28,7 @@ func main() {
 			os.Exit(2)
 		}
 		err = echoAll(args[1:])
-	case "roundtrip":
+	case "roundtrip", "roundtrip-pmtu":
 		if len(args) != 5 {
 			os.Exit(2)
 		}
@@ -36,7 +36,7 @@ func main() {
 		if e != nil || count < 1 || count > 4096 {
 			os.Exit(2)
 		}
-		err = roundtrip(args[1], args[2], net.ParseIP(args[4]), count)
+		err = roundtrip(args[1], args[2], net.ParseIP(args[4]), count, args[0] == "roundtrip-pmtu")
 	default:
 		os.Exit(2)
 	}
@@ -101,7 +101,7 @@ func echo(network, address string, ready func()) error {
 	}
 }
 
-func roundtrip(network, address string, source net.IP, size int) error {
+func roundtrip(network, address string, source net.IP, size int, strictMTU bool) error {
 	if source == nil {
 		return fmt.Errorf("invalid fixture source")
 	}
@@ -119,8 +119,12 @@ func roundtrip(network, address string, source net.IP, size int) error {
 		return err
 	}
 	defer conn.Close()
-	if udp, ok := conn.(*net.UDPConn); ok && size > 1280 {
-		if err := allowSourceFragmentation(udp, network); err != nil {
+	if udp, ok := conn.(*net.UDPConn); ok && (strictMTU || size > 1280) {
+		discovery := unix.IP_PMTUDISC_DONT
+		if strictMTU {
+			discovery = unix.IP_PMTUDISC_DO
+		}
+		if err := setPathMTUDiscovery(udp, network, discovery); err != nil {
 			return err
 		}
 	}
@@ -141,7 +145,7 @@ func roundtrip(network, address string, source net.IP, size int) error {
 	return nil
 }
 
-func allowSourceFragmentation(conn *net.UDPConn, network string) error {
+func setPathMTUDiscovery(conn *net.UDPConn, network string, discovery int) error {
 	raw, err := conn.SyscallConn()
 	if err != nil {
 		return err
@@ -152,7 +156,7 @@ func allowSourceFragmentation(conn *net.UDPConn, network string) error {
 	}
 	var socketErr error
 	if err := raw.Control(func(fd uintptr) {
-		socketErr = unix.SetsockoptInt(int(fd), level, option, unix.IP_PMTUDISC_DONT)
+		socketErr = unix.SetsockoptInt(int(fd), level, option, discovery)
 	}); err != nil {
 		return err
 	}

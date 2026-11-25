@@ -12889,3 +12889,18 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-958
+    title: 交付双栈直连 WireGuard 的路径合同和 Linux 节点防护
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-930
+    notes: icsm-957 已实测原生白名单和 1420/1280 双栈 PMTU。剩余是产品的直连设备能力模型、可信双方观测与正式安装闭环。
+    description: 基于已验签来宾的直连 WireGuard 观测，识别经设备无网关的真实选路。用冻结双向 AllowedIPs、租用的接口与选表、MTU 和端点证明编译完整路径并约束原生节点安装。实测正式发布、首跳和回程、peer 前缀撤销与恢复、拒绝扩大访问和无静默回退。产品保持读取既有 WireGuard 配置。
+    source:
+      - icsm-77
+      - icsm-81
+      - icsm-90
+      - icsm-91
+    dependsOn:
+      - icsm-860
