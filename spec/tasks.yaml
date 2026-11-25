@@ -12530,10 +12530,10 @@ tasks:
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-25T09:54:36.714Z
-      until: 2026-11-25T21:54:36.714Z
-      epoch: 1
-    notes: 正式初次 OPNsense 安装、中心签名确认、configd 重载、进程崩溃和隔离管理失联已实测。当前读回已在真实来宾验证无关规则兼容与同对象漂移，过期与水位破坏尚待整轮通过。仍须交付后继版本与权威接管、Web UI Apply 和真实重启。
+      since: 2026-11-25T17:58:28.784Z
+      until: 2026-11-26T05:58:28.784Z
+      epoch: 2
+    notes: 正式初次 OPNsense 安装、中心签名确认、configd 重载、进程崩溃和隔离管理失联已实测。当前读回已在真实来宾验证无关规则兼容与同对象漂移，过期与水位破坏已在本轮整轮通过；原生 Web UI Apply 已实测（icsm-1006）。后继修订的接受与拒绝判据已在来宾内 root 运行通过（icsm-1007），但真实第二次发布驱动的完整后继批次、权威接管和真实重启仍待验收。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done

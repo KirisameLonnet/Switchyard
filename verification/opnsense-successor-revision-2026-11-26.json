@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932"],
+  "checkout": "4a8e7e5 加本记录的后继修订事务工作区变更",
+  "environment": {
+    "opnsense": "签名介质升级至 OPNsense 26.1.11_10，FreeBSD 14.3-RELEASE-p16 amd64 / UFS，QEMU 11.1.3 KVM",
+    "guestDiskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "rootless Docker 29.9.3、两个实际 etcd 3.6.17 mTLS 权威及两个正式 serve 入口、Ory Kratos、PostgreSQL；只在隔离网络",
+    "guestAgentTest": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go test -c ./internal/agent，在来宾内以 root 运行",
+    "go": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-readiness SWITCHYARD_PF_TEST_FAMILY=inet SWITCHYARD_PF_TEST_SERIAL_COPY=<path> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "f4105abd4151a70f0d1bf1f5c9056fde5f2639815c36e6be4d5d739b273a6c9a",
+      "guestSerialSha256": "7f27fdbf888b20dc413c284280d633e3efcd72c9145b74aac2dfbfa5d29771bb",
+      "planHash": "9322d9497e221b6c2b8dbebb42a87ef29b9b8833e0bb01d33a1807ee1226fd2a",
+      "outputExcerpt": [
+        "--- PASS: TestAdvancingOPNsenseRevision (0.03s)",
+        "--- PASS: TestAdvancingOPNsenseRevision/drifted_pre-state (0.00s)",
+        "--- PASS: TestIsolatedServeBrowser"
+      ]
+    }
+  ],
+  "scope": [
+    "在真实 FreeBSD/OPNsense 来宾内运行交付的 agent 测试二进制，13 个子用例全部通过：仅当记录已持久 verified、携带反演且后继为紧邻的下一修订、许可栅栏恰好递增一、发布与权威身份不变、PlanHash 改变、且每条租约规则的当前网关等于上一修订的目标网关时，才接受后继修订；未验证记录、缺反演、跳修订、错误 expected 修订、重放操作、未变/跳过栅栏、同 PlanHash、异发布、异权威代、前态漂移、租约改名、多余规则共 12 类均被拒绝。",
+    "同轮真实来宾链路仍覆盖两 mTLS 权威准备、管理路径失联与恢复、首次真实安装、签名回执与 readiness，未放宽既有断言。",
+    "os 侧受管写入仍只经注册 configd 动作与厂商 Config 锁，未新增裸内核或内部脚本调用。"
+  ],
+  "limitations": [
+    "该记录证明后继修订的接受与拒绝判据在原生平台成立；尚未在来宾内以真实第二次发布驱动完整后继批次（准备、写入、活动 PF 读回与失败恢复）。",
+    "权威接管与设备重启后的一致性仍待单独验收。"
+  ]
+}

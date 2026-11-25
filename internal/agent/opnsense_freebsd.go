@@ -68,8 +68,9 @@ func (r opnsenseJournalRecord) save(journal *nodeJournal) error {
 	return journal.writeRecord(opnsenseJournalName, opnsenseJournalLimit, r)
 }
 
-// ApplyOPNsenseGateway installs the first, scoped gateway-only transaction.
-// Further target revisions and authority takeover use a separate handshake.
+// ApplyOPNsenseGateway installs or advances the scoped gateway-only transaction.
+// A successor revision requires the durable verified record of the exact prior
+// target revision; authority takeover uses a separate handshake.
 func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPath,
 	authorize func(context.Context) (OPNsenseAssignment, error)) (OPNsenseInstallResult, error) {
 	var empty OPNsenseInstallResult
@@ -82,7 +83,8 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 	}
 	p := assignment.Permit
 	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
-	if err != nil || !time.Now().Before(expiry) || p.ExpectedCurrentRevision != 0 || p.TargetRevision == 0 || len(assignment.Rules) == 0 {
+	if err != nil || !time.Now().Before(expiry) || p.TargetRevision == 0 || p.TargetRevision <= p.ExpectedCurrentRevision ||
+		len(assignment.Rules) == 0 {
 		return empty, ErrOPNsenseNode
 	}
 	if err := opnsense.CheckGatewayMutationSupport(ctx); err != nil {
@@ -105,7 +107,7 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 	}
 	var record opnsenseJournalRecord
 	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &record)
-	if err != nil || found && !record.valid() || !found && p.NodeFence != 1 {
+	if err != nil || found && !record.valid() || !found && (p.NodeFence != 1 || p.ExpectedCurrentRevision != 0) {
 		return empty, ErrOPNsenseNode
 	}
 	if record.Phase == "conflict" {
@@ -116,28 +118,39 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 			return empty, err
 		}
 	}
+	advancing := false
 	if found && !reflect.DeepEqual(record.Permit, p) {
-		if record.Phase == "verified" || record.Phase == "restoring" || !opnsensePermitRenewed(record.Permit, p) {
+		switch {
+		case record.Phase == "verified" && advancingOPNsenseRevision(record, assignment):
+			// A successor revision mutates native state again, so it needs the
+			// same local recovery service as a first installation. The prior
+			// verified gateways are the pre-state this batch restores.
+			if err := requireOPNsenseWatch(journal); err != nil {
+				return empty, err
+			}
+			advancing = true
+		case record.Phase == "verified" || record.Phase == "restoring" || !opnsensePermitRenewed(record.Permit, p):
 			return empty, ErrOPNsenseNode
-		}
-		if err := verifyAssignment(); err != nil {
-			return empty, err
-		}
-		record.Permit = p
-		switch record.Phase {
-		case "prepared", "restored":
-			record.Phase = "prepared"
-			record.Recovery = newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)
-		case "activating":
-			if record.Recovery != nil && expiry.Before(record.Recovery.Deadline) {
-				record.Recovery.Deadline = expiry
+		default:
+			if err := verifyAssignment(); err != nil {
+				return empty, err
+			}
+			record.Permit = p
+			switch record.Phase {
+			case "prepared", "restored":
+				record.Phase = "prepared"
+				record.Recovery = newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)
+			case "activating":
+				if record.Recovery != nil && expiry.Before(record.Recovery.Deadline) {
+					record.Recovery.Deadline = expiry
+				}
+			}
+			if err := record.save(journal); err != nil {
+				return empty, err
 			}
 		}
-		if err := record.save(journal); err != nil {
-			return empty, err
-		}
 	}
-	if !found {
+	if !found || advancing {
 		prepared, err := opnsense.PrepareGatewayBatch(ctx, assignment.Rules)
 		if err != nil {
 			return empty, err
@@ -185,6 +198,29 @@ func opnsensePermitRenewed(previous, current domain.OPNsensePlanPermit) bool {
 	}
 	previous.NodeFence, previous.OperationID, previous.ExpiresAt = current.NodeFence, current.OperationID, current.ExpiresAt
 	return reflect.DeepEqual(previous, current)
+}
+
+// advancingOPNsenseRevision accepts exactly one successor target revision over
+// a durably verified prior one, under the same immutable release identity and
+// with the prior revision's exact applied gateways as the new pre-state.
+func advancingOPNsenseRevision(record opnsenseJournalRecord, next OPNsenseAssignment) bool {
+	verified, p := record.Permit, next.Permit
+	if record.Result == nil || record.Recovery == nil || verified.TargetRevision == 0 ||
+		p.TargetRevision != verified.TargetRevision+1 || p.ExpectedCurrentRevision != verified.TargetRevision ||
+		p.OperationID == verified.OperationID || p.NodeFence != verified.NodeFence+1 ||
+		p.ReleaseResourceID != verified.ReleaseResourceID || p.AuthorityEpoch != verified.AuthorityEpoch ||
+		p.AuthorityGeneration != verified.AuthorityGeneration || p.PlanHash == verified.PlanHash ||
+		len(record.Recovery.Rules) != len(next.Rules) {
+		return false
+	}
+	// Every leased rule must start exactly where the verified revision left it.
+	for i, rule := range next.Rules {
+		if rule.Rule.UUID != record.Recovery.Rules[i].Rule.UUID || rule.Rule.Lease != record.Recovery.Rules[i].Rule.Lease ||
+			rule.Rule.CurrentGateway != record.Recovery.Rules[i].Rule.TargetGateway {
+			return false
+		}
+	}
+	return true
 }
 
 func runOPNsenseGateway(ctx context.Context, journal *nodeJournal, record opnsenseJournalRecord, assignment OPNsenseAssignment,

@@ -16,9 +16,15 @@ ifconfig -l | tr ' ' '\n' | awk -v formal="$formal" '
   END { if (!seen) exit 1 }'
 work=$(mktemp -d /tmp/switchyard-observe.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
-if [ -x /mnt/probe/agent.test ] && [ ! -r /mnt/probe/confirm-readback.sh ]; then
+if [ -x /mnt/probe/agent.test ]; then
   df -T /tmp
-  /mnt/probe/agent.test -test.run '^TestNodeJournalSurvivesOwnerCrash$' -test.v -test.timeout 18s
+  if [ -r /mnt/probe/confirm-readback.sh ]; then
+    # The current-observation fixture still needs the node's own journal and
+    # successor-revision rules to hold on the real native platform.
+    /mnt/probe/agent.test -test.run '^TestAdvancingOPNsenseRevision$' -test.v -test.timeout 18s
+  else
+    /mnt/probe/agent.test -test.run '^TestNodeJournalSurvivesOwnerCrash$' -test.v -test.timeout 18s
+  fi
 fi
 
 test -f /conf/config.xml || install -m 0600 /usr/local/etc/config.xml.sample /conf/config.xml

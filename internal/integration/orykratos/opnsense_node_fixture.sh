@@ -94,4 +94,8 @@ exercise_formal_opnsense_node() {
     return 1
   fi
   sha256sum "$work/pf-exchange/native.serial"
+  if [ -n "${SWITCHYARD_PF_TEST_SERIAL_COPY:-}" ]; then
+    install -m 0600 "$work/pf-exchange/native.serial" "$SWITCHYARD_PF_TEST_SERIAL_COPY"
+    grep -q '^--- PASS: TestAdvancingOPNsenseRevision' "$SWITCHYARD_PF_TEST_SERIAL_COPY"
+  fi
 }
