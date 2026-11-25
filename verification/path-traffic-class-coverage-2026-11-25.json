@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-830"
+  ],
+  "requirements": [
+    "icsm-76",
+    "icsm-77",
+    "icsm-78"
+  ],
+  "workspace": "finicky-vampirebat，基线 52cbb5e 加本提交证明实现。与现存未提交身份文件无关。",
+  "environment": "Go go1.27.4-X:nodwarf5 linux/amd64，Linux 7.3.0-2-cachyos-bore-lto",
+  "runs": [
+    {
+      "command": "go test -count=1 -run 'TestClassPath|TestIPv6ClassPath|TestPolicyTrafficClasses|TestPathWitness' -v ./internal/compiler",
+      "exit": 0,
+      "transcriptSha256": "002dd91d9e4037192a9f6e8d2f9f714c0a0cdef24c3bd20d608e2ee95ae00552",
+      "outputExcerpt": [
+        "--- PASS: TestClassPathChecksEverySelectionAndAllowedIPRange (0.00s)",
+        "--- PASS: TestClassPathRejectsMissingOrConflictingRegions (0.00s)",
+        "--- PASS: TestClassPathCombinesPartialRegionsWithoutLosingCrossProductHoles (0.00s)",
+        "--- PASS: TestIPv6ClassPathRequiresFullReturnAndMinimumMTU (0.00s)",
+        "--- PASS: TestClassPathRequiresReciprocalAddressOnlyNAT (0.00s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "633ad2ca71d13b940ca864e787d2fc9a90091e552c660f03ff08dfcc88f5a33e",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "对冻结多跳纯输入执行完整区域证明，同时运行已有的单报文路径验收；用可通过单报文验证的 WireGuard 与路由前缀反例证明整类验证会拒绝。",
+    "16 个地址、协议和端口维度组合覆盖整类；删掉一个组合后失败。验证相交路由/地址转换冲突、回程一端口缺口、缺失第二跳、IPv6 MTU 和回程缺失，以及可逆精确地址 NAT。"
+  ],
+  "limitations": [
+    "范围为纯计算。所用选路观察是冻结测试输入；生产原生观察、出口终点证明、多角色源合并和平台降低仍须独立验证。"
+  ]
+}

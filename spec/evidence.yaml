@@ -821,3 +821,19 @@ evidence:
       - icsm-78
     limitations:
       - 分区证据。尚未覆盖整类原生路径、降低及发布。
+  - id: icsm-831
+    title: 整流量类的双向路径观察覆盖与冲突拒绝
+    kind: test
+    result: supports
+    context: verification/path-traffic-class-coverage-2026-11-25.json
+    coverage: partial
+    configuration: Go go1.27.4-X:nodwarf5 Linux amd64 纯计算
+    scenario: 区域并集、相交冲突、AllowedIPs、回程端口、IPv6 MTU 及成对精确 NAT。
+    version: 52cbb5e 加所在提交的区域证明
+    strength: moderate
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 测试直接输入冻结观察。原生观察及安装需要独立验证。

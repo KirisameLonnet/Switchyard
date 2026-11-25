@@ -138,7 +138,3 @@ func assertTrafficClass(t *testing.T, classes []PolicyTrafficClass, rules []doma
 		t.Fatalf("expected one class, found %d for %s -> %s protocol %d", count, source, dest, protocol)
 	}
 }
-
-func withinClass(class AddressClass, address netip.Addr) bool {
-	return class.First.Compare(address) <= 0 && class.Last.Compare(address) >= 0
-}

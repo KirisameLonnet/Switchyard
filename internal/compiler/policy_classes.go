@@ -15,14 +15,18 @@ type AddressClass struct {
 	Last  netip.Addr `json:"last"`
 }
 
-type PolicyTrafficClass struct {
+type PacketClass struct {
 	Source      AddressClass      `json:"source"`
 	Destination AddressClass      `json:"destination"`
 	Protocols   []uint16          `json:"protocols"`
 	Ports       *domain.PortRange `json:"destinationPorts,omitempty"`
-	RuleID      string            `json:"ruleId,omitempty"`
-	Action      *domain.Action    `json:"action,omitempty"`
-	Diagnostic  string            `json:"diagnostic,omitempty"`
+}
+
+type PolicyTrafficClass struct {
+	PacketClass
+	RuleID     string         `json:"ruleId,omitempty"`
+	Action     *domain.Action `json:"action,omitempty"`
+	Diagnostic string         `json:"diagnostic,omitempty"`
 }
 
 // ClassifyPolicyTraffic partitions all concrete packets from an authorized
@@ -64,7 +68,7 @@ func ClassifyPolicyTraffic(policy domain.Policy, source netip.Prefix) ([]PolicyT
 		for _, destination := range destinations {
 			for _, group := range protocols {
 				protocol := uint8(group[0])
-				base := PolicyTrafficClass{Source: source, Destination: destination, Protocols: group}
+				base := PolicyTrafficClass{PacketClass: PacketClass{Source: source, Destination: destination, Protocols: group}}
 				flow := domain.Flow{Source: source.First, Destination: destination.First, Protocol: &protocol}
 				if !hasPorts(protocol) {
 					classes = append(classes, evaluateTrafficClass(base, flow, *policy.Default, rules))

@@ -175,7 +175,7 @@ func addressCutPoints(prefixes []netip.Prefix, minimum netip.Addr) []netip.Addr 
 	if minimum.Is6() {
 		// The IPv4-mapped IPv6 interval is outside the accepted Flow domain.
 		// Splitting around it also preserves the following valid region.
-		appendCuts(netip.MustParsePrefix("::ffff:0:0/96"))
+		appendCuts(mappedIPv6)
 	}
 	slices.SortFunc(cuts, netip.Addr.Compare)
 	return slices.Compact(cuts)

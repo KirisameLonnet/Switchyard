@@ -11126,3 +11126,26 @@ tasks:
       since: 2026-11-25T01:50:15.315Z
       until: 2026-11-25T13:51:21.917Z
       epoch: 2
+  - id: icsm-830
+    title: 验证整类流量的双向选路观察与链路约束
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 将每个包类绑定至冻结的双向原生选路覆盖，核对每一跳对完整地址区间、协议和目的端口的选择，并验证真实路径前缀、邻接、AllowedIPs、MTU 与可逆 NAT。缺少覆盖、同时匹配的冲突选择、缺失回程及不能证明的地址转换须拒绝。该任务为完整编译及平台降低提供纯计算证明。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    dependsOn:
+      - icsm-827
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T01:56:51.438Z
+      until: 2026-11-25T13:56:56.107Z
+      epoch: 2

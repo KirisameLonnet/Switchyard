@@ -56,6 +56,7 @@ options:
     related:
       - icsm-377
       - icsm-827
+      - icsm-830
   - id: icsm-380
     title: Go 标准库 crypto/sha256
     status: selected
