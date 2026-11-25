@@ -854,3 +854,15 @@ evidence:
       - icsm-109
     limitations:
       - 覆盖一个真实节点的确认链。跨节点协调和其它租户 API 覆盖另行验收。
+  - id: icsm-834
+    title: 正式写 API 的有效新内容幂等冲突与双副本 CAS
+    kind: test
+    result: supports
+    context: verification/release-idempotency-contract-2026-11-25.json
+    coverage: applicable
+    configuration: 双副本正式 serve，两个隔离的 mTLS etcd，原生 PostgreSQL 17.7/Kratos 26.2.0
+    scenario: 真实已提交响应丢失、跨副本精确重试、相同键合法新内容冲突不推进版本、并发 CAS 仅一方成功、重启后读回。
+    version: d68f6c6 加所在提交的响应断言
+    strength: strong
+    covers:
+      - icsm-108

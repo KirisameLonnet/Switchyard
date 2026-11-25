@@ -177,6 +177,18 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("retry did not return the initial version")
 	}
 	submit(second, submission("", "discarded-reply", base, hash1), http.StatusConflict)
+	changed := strings.Replace(base, `"rules":[]`, `"rules":[{"id":"different","order":1,"match":{},"action":{"kind":"block"}}]`, 1)
+	freshHash := preview(second, "tenant-a", "1", changed, http.StatusOK)
+	code, conflict := serveTestRequest(t, ctx, second, http.MethodPost, submitPath,
+		submission("1", "discarded-reply", changed, freshHash), true)
+	if code != http.StatusConflict || !bytes.Contains(conflict, []byte(`"reason":"IDEMPOTENCY_CONFLICT"`)) {
+		t.Fatalf("changed payload with current preview and CAS wanted IDEMPOTENCY_CONFLICT, got %d %s", code, conflict)
+	}
+	if code, reply := serveTestRequest(t, ctx, first, http.MethodGet, readPath, nil, false); code != http.StatusOK ||
+		!bytes.Contains(reply, []byte(`"revision":"1"`)) {
+		t.Fatal("changed payload for the same key advanced the authoritative revision")
+	}
+	t.Log("a different candidate with a current PlanHash and valid CAS returned IDEMPOTENCY_CONFLICT without a new revision")
 	found := readWork(second, "tenant-a", created.WorkId, http.StatusOK)
 	if found.Revision != 1 || found.PlanHash != hash2 || len(found.ArtifactDigest) != 64 {
 		t.Fatal("durable Work did not verify the published artifact")

@@ -2343,7 +2343,7 @@ tasks:
     readiness: ready
   - id: icsm-327
     title: Close coverage gap for icsm-108
-    status: blocked
+    status: done
     source:
       - icsm-108
     priority: medium
@@ -2368,17 +2368,17 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-108; narrowed to coverage
     originKey: vv:icsm-108:gap
-    lifecycle: active
-    readiness: blocked
+    lifecycle: accepted
+    readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:38.054Z
-      until: 2026-11-24T02:45:51.671Z
-      epoch: 9
-    manualBlock: true
+      until: 2026-11-25T14:13:16.401Z
+      epoch: 11
+    manualBlock: false
     notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-328
     title: Close coverage gap for icsm-109
@@ -4862,7 +4862,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-487
     title: Close coverage gap for icsm-445
-    status: blocked
+    status: done
     source:
       - icsm-445
     inputs:
@@ -4893,17 +4893,17 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-445; narrowed to coverage
     originKey: vv:icsm-445:gap
-    lifecycle: active
-    readiness: blocked
+    lifecycle: accepted
+    readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-23T14:08:22.705Z
-      until: 2026-11-24T02:45:57.498Z
-      epoch: 5
-    manualBlock: true
+      since: 2026-11-25T02:12:04.097Z
+      until: 2026-11-25T14:12:06.893Z
+      epoch: 8
+    manualBlock: false
     notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-488
     title: Close coverage gap for icsm-446

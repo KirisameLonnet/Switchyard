@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-327",
+    "icsm-487"
+  ],
+  "requirements": [
+    "icsm-108",
+    "icsm-445"
+  ],
+  "workspace": "finicky-vampirebat, d68f6c6 加本提交的独立冲突验收用例。",
+  "environment": {
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "services": "双副本正式 serve；PostgreSQL 17.7、Kratos 26.2.0、两份独立 mTLS etcd 3.6.17",
+    "isolation": "一次性容器，网络无外连，使用真实 TLS 和实际授权。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcriptSha256": "b8c3b9c2e25088bd760f6b3fd2a55ca059ad3b15f745fb982bb5ee56fdf01dac",
+      "outputExcerpt": [
+        "serve_isolated_test.go:295: a different candidate with a current PlanHash and valid CAS returned IDEMPOTENCY_CONFLICT without a new revision",
+        "serve_isolated_test.go:295: a lost successful response replayed through the other replica with one revision and verifiable immutable Work",
+        "serve_isolated_test.go:295: competing real publications created one new version; a fresh serve process read both durable generations",
+        "--- PASS: TestIsolatedServeBrowser (4.09s)"
+      ]
+    }
+  ],
+  "scope": [
+    "精确识别 IDEMPOTENCY_CONFLICT。改过的策略已有合法实时 PlanHash 且基于当前修订，复用旧幂等键后明确拒绝，并再次读取修订确认没发生写入。该运行也验证实际成功回复丢失、跨副本重放、并发 CAS 仅一个成功及重启后的 Work。",
+    "登录条目引用既有 production-identity-acceptance-2026-11-25.json 和 admin-bootstrap-2026-11-25.json。原始运行在无外网环境首次初始化、封闭入口、正式本地登录、会话验证、合法访问及无权租户拒绝。"
+  ],
+  "limitations": [
+    "本次新增的是 API 合同及既有本地登录证据的复核。所有者生命周期、跨节点数据面和恢复故障另外记录。"
+  ]
+}
