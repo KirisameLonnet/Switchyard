@@ -162,6 +162,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 `switchyard node-route-inspect --config ROUTE_CONFIG` 只读核对 Linux 节点的可信命名空间、已租用的 RPDB 选表与终止规则以及指定报文的 BIRD 默认下一跳。报文可加 `destinationLast`，令检查覆盖从 `destination` 到该地址的闭区间。区间内更具体的路由、本机目的、多下一跳或读取期间变化会使核验失败。配置格式见[真实双栈样例](internal/integration/linux/test_bird_route_isolated.sh)。[BIRD 原生验证](verification/linux-bird-route-2026-11-25.json) · [目的地址范围验收](verification/linux-native-route-range-2026-11-25.json)
 
+`switchyard node-wireguard-inspect --config FILE` 只读核对指定命名空间的内核 WireGuard 接口、MTU、双方公开密钥摘要、本侧观察到的对端 UDP 端点及 AllowedIPs。私有配置提供 `namespaceDevice`、`namespaceInode`、`interface`、`peerPublicKeySha256` 和 `destinations`。指定前缀须完整被该 peer 覆盖，且与其他 peer 不相交。直连选路及正式安装仍待接入。[真实 WireGuard 双端观察](verification/linux-wireguard-observation-2026-11-25.json)
+
 在 OPNsense 26.1.11_10 amd64 上运行 `switchyard node-opnsense-inspect --gateway NAME`，读取 FIB 数量、活动 PF 规则摘要、FRR 版本、DNS 能力、规则视图及原生网关清单。`gatewayListed` 为 `true` 表示清单列出该网关，为 `false` 表示确认缺失；无法读取清单时省略该字段。网关可达性需要独立验证。[OPNsense 隔离验证](verification/opnsense-observation-2026-11-25.json)
 
 追加 `--rule UUID --lease ID` 可读取现有受管规则的精确选择器、当前和候选网关以及活动 PF 摘要。规则归属、模型或实际 PF 核对失败时，命令拒绝输出证据。[受管规则隔离验证](verification/opnsense-scoped-observation-2026-11-25.json)

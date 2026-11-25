@@ -6,6 +6,11 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 : "${SWITCHYARD_ALPINE_VIRT_IMAGE:?set the verified Alpine virt 3.24.4 amd64 ISO}"
 : "${SWITCHYARD_ALPINE_OFFLINE_PACKAGES:?set the private directory of verified Alpine packages}"
 test "$(id -u)" -ne 0
+mode=${1:-native}
+case "$#:$mode" in
+  0:native|1:native|1:observation) ;;
+  *) echo 'usage: test_linux_wireguard.sh [native|observation]' >&2; exit 2 ;;
+esac
 test -r /dev/kvm && test -w /dev/kvm
 test -x "$SWITCHYARD_QEMU_ROOT/usr/bin/qemu-system-x86_64"
 printf '%s  %s\n' 157d353f8e54252cad2d9812a0d56bb7fa2231fc154a110e1d180d7480ef8b4f "$SWITCHYARD_ALPINE_VIRT_IMAGE" | sha256sum -c -
@@ -20,9 +25,13 @@ bsdtar -xf "$SWITCHYARD_ALPINE_VIRT_IMAGE" -C "$work" boot/vmlinuz-virt boot/ini
 while read -r digest package; do cp "$packages/$package" "$work/media/"; done < "$packages/manifest.sha256"
 cp "$root/internal/integration/virtual/linux_wireguard_guest.sh" "$work/media/fixture.sh"
 (cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOPROXY=off GOSUMDB=off go build -o "$work/media/routedprobe" ./internal/integration/linux/routedprobe)
+if [ "$mode" = observation ]; then
+  (cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOPROXY=off GOSUMDB=off go build -o "$work/media/switchyard" ./cmd/switchyard)
+fi
 mkisofs -quiet -R -o "$work/fixture.iso" "$work/media"
 
 bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
+  --setenv SWITCHYARD_WG_MODE "$mode" \
   --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
   --dev /dev --dev-bind /dev/kvm /dev/kvm --proc /proc --tmpfs /run --tmpfs /tmp --tmpfs /etc \
   --ro-bind "$SWITCHYARD_QEMU_ROOT" /toolkit --bind "$work" /work \
@@ -37,6 +46,11 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
       exit 1
     fi
     sha256sum /work/wireguard-serial.log
+    if [ "$SWITCHYARD_WG_MODE" = observation ]; then
+      tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|Switchyard observed|SWY_WG_RESULT=0)"
+      tr -d "\r" < /work/wireguard-serial.log | grep -q "^Switchyard observed both real WireGuard peers"
+      exit 0
+    fi
     tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|nftables|WireGuard native|Native WireGuard|Native dual-stack|SWY_WG_RESULT=0|[{])"
     tr -d "\r" < /work/wireguard-serial.log | jq -Rse '\''
       split("\n") | map(fromjson? | select(.switchyardFixture == "wireguard-native")) |

@@ -1825,3 +1825,17 @@ evidence:
       - icsm-132
     limitations:
       - 首次 IPv4 TCP。设备重启、真实 Web UI Apply、中心签名回执与丢失、后续版本和跨代次接管仍待验收
+  - id: icsm-990
+    title: 真实直连 WireGuard 的交付双端观察、互相绑定与前缀撤销
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-observation-2026-11-25.json
+    coverage: partial
+    configuration: 签名 Alpine 3.24.4 QEMU KVM，无来宾网卡；来宾内两个真实 WireGuard peer 与原生 UDP
+    scenario: 交付 observer 验证作用域、双方外部公开密钥摘要、MTU、端点与 AllowedIPs；撤销和引入重叠后拒绝，恢复后同证据和报文重新通过
+    version: daee539 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-77
+    limitations:
+      - 只读两端观察，尚未接入可信快照、原生 FIB、PlanHash 与正式安装

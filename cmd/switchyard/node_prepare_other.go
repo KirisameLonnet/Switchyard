@@ -19,6 +19,10 @@ func runNodeRouteInspect(_ []string, _ io.Writer) error {
 	return errors.New("node-route-inspect requires Linux")
 }
 
+func runNodeWireGuardInspect(_ []string, _ io.Writer) error {
+	return errors.New("node-wireguard-inspect requires Linux")
+}
+
 func runNodeRoutedOperation(command string, _ []string, _ io.Writer) error {
 	return errors.New(command + " requires Linux")
 }

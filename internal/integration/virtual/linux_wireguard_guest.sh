@@ -80,6 +80,48 @@ count_wireguard_input() {
 
 send4 96 "$local4"
 send6 96
+if [ -x /mnt/switchyard/switchyard ]; then
+  digest_peer() { printf '%s' "$1" | base64 -d | sha256sum | cut -d ' ' -f1; }
+  sender_digest=$(digest_peer "$sender_key")
+  receiver_digest=$(digest_peer "$receiver_key")
+  wireguard_probe_file() {
+    scope=$(ip netns exec "$1" stat -L -c '%d %i' /proc/thread-self/ns/net)
+    printf '{"namespaceDevice":%s,"namespaceInode":%s,"interface":"swy-private","peerPublicKeySha256":"%s","destinations":["%s","%s"]}\n' \
+      "${scope% *}" "${scope#* }" "$2" "$3" "$4" > "/run/$1-wg-observe.json"
+  }
+  wireguard_observe() {
+    ip netns exec "$1" /mnt/switchyard/switchyard node-wireguard-inspect --config "/run/$2-wg-observe.json"
+  }
+  wireguard_probe_file sender "$receiver_digest" "$remote4/32" "$remote6/128"
+  wireguard_probe_file receiver "$sender_digest" "$local4/32" "$local6/128"
+  wireguard_observe sender sender > /run/sender-wg-live.json
+  wireguard_observe receiver receiver > /run/receiver-wg-live.json
+  grep -Fq "\"localPublicKeySha256\":\"$sender_digest\",\"peerPublicKeySha256\":\"$receiver_digest\"" /run/sender-wg-live.json
+  grep -Fq "\"localPublicKeySha256\":\"$receiver_digest\",\"peerPublicKeySha256\":\"$sender_digest\"" /run/receiver-wg-live.json
+  grep -Fq "\"mtu\":1420,\"" /run/sender-wg-live.json
+  grep -Fq "\"endpoint\":\"198.18.1.2:51822\",\"allowedIps\":[\"$remote4/32\",\"$remote6/128\"]" /run/sender-wg-live.json
+  grep -Fq "\"endpoint\":\"198.18.1.1:51821\",\"allowedIps\":[\"$local4/32\",\"$local6/128\"]" /run/receiver-wg-live.json
+  reject 'namespace or interface does not match' wireguard_observe receiver sender
+  ip netns exec sender wg set swy-private peer "$receiver_key" allowed-ips "$remote4/32"
+  reject 'native peer or allowed destinations could not be verified' wireguard_observe sender sender
+  reject 'required key not available' send6 96
+  ip netns exec sender wg set swy-private peer "$receiver_key" allowed-ips "$remote_allowed"
+  wireguard_observe sender sender | cmp - /run/sender-wg-live.json
+  send6 96
+  ip netns exec receiver wg set swy-private peer "$sender_key" allowed-ips "$local6/128"
+  reject 'native peer or allowed destinations could not be verified' wireguard_observe receiver receiver
+  reject 'i/o timeout' send4 96 "$local4"
+  ip netns exec receiver wg set swy-private peer "$sender_key" allowed-ips "$local_allowed"
+  wireguard_observe receiver receiver | cmp - /run/receiver-wg-live.json
+  send4 96 "$local4"
+  other_key=$(wg genkey | wg pubkey)
+  ip netns exec sender wg set swy-private peer "$other_key" allowed-ips 203.0.113.0/24
+  reject 'overlaps another native peer' wireguard_observe sender sender
+  ip netns exec sender wg set swy-private peer "$other_key" remove
+  wireguard_observe sender sender | cmp - /run/sender-wg-live.json
+  printf '%s\n' 'Switchyard observed both real WireGuard peers, rejected a foreign namespace, revoked prefixes and an overlapping peer, then reproduced the same observations after recovery.'
+  exit 0
+fi
 ip netns exec receiver wg show swy-private latest-handshakes | awk 'NF != 2 || $2 == 0 {exit 1} END {if (NR != 1) exit 1}'
 reject 'i/o timeout' send4 96 "$foreign4"
 test "$(count_wireguard_input excluded_ipv4)" -eq 0

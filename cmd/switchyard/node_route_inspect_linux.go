@@ -33,3 +33,24 @@ func runNodeRouteInspect(args []string, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(observation)
 }
+
+func runNodeWireGuardInspect(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("node-wireguard-inspect", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var file singleArgument
+	flags.Var(&file, "config", "")
+	if err := flags.Parse(args); err != nil || !file.set || flags.NArg() != 0 {
+		return errors.New("usage: switchyard node-wireguard-inspect --config FILE")
+	}
+	var probe linuxroute.WireGuardProbe
+	if readAuthorizeInput(file.value, &probe, 128<<10) != nil {
+		return errors.New("invalid private WireGuard observation configuration")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	observation, err := linuxroute.ObserveWireGuard(ctx, probe)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(observation)
+}
