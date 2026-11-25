@@ -26,10 +26,14 @@ const LinuxSourceRangePlanSchema = "switchyard.linux-host-plan.v4"
 const LinuxEgressChoiceInventorySchema = "switchyard.compile-host-inventory.v5"
 const LinuxEgressChoiceCapabilitiesSchema = "switchyard.compile-host-capabilities.v5"
 const LinuxEgressChoicePlanSchema = "switchyard.linux-host-plan.v5"
+const LinuxExistingNATInventorySchema = "switchyard.compile-host-inventory.v6"
+const LinuxExistingNATCapabilitiesSchema = "switchyard.compile-host-capabilities.v6"
+const LinuxExistingNATPlanSchema = "switchyard.linux-host-plan.v6"
+const LinuxExistingNATReleaseCompiler = "switchyard.linux-host.release.v6"
 
 func IsLinuxHostPlan(schema string) bool {
 	return schema == LinuxHostPlanSchema || schema == LinuxTransportPlanSchema || schema == LinuxDestinationRangePlanSchema ||
-		schema == LinuxSourceRangePlanSchema || schema == LinuxEgressChoicePlanSchema
+		supportsSourceRanges(schema)
 }
 
 type LinuxHostCompilation struct {
@@ -48,6 +52,7 @@ type LinuxHostNativePlan struct {
 	Paths              []domain.PathTraceResult  `json:"paths"`
 	PrerequisiteScopes []LinuxHostScope          `json:"prerequisiteScopes,omitempty"`
 	EgressAvailability []hostEgressCapability    `json:"egressAvailability,omitempty"`
+	ExistingSNAT       []linuxHostSNAT           `json:"existingSnat,omitempty"`
 }
 
 type hostInventory struct {
@@ -106,6 +111,7 @@ type indexedHostPath struct {
 	trace   domain.PathTraceResult
 	length  uint32
 	witness hostPathWitness
+	snat    *linuxHostSNAT
 }
 
 type hostObservations struct {
@@ -199,6 +205,8 @@ func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.S
 		planSchema, capabilitySchema = LinuxSourceRangePlanSchema, LinuxSourceRangeCapabilitiesSchema
 	case LinuxEgressChoiceInventorySchema:
 		planSchema, capabilitySchema = LinuxEgressChoicePlanSchema, LinuxEgressChoiceCapabilitiesSchema
+	case LinuxExistingNATInventorySchema:
+		planSchema, capabilitySchema = LinuxExistingNATPlanSchema, LinuxExistingNATCapabilitiesSchema
 	}
 	if planSchema == "" || !inventory.Complete || len(inventory.Witnesses) > maxHostRoutePairs {
 		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory and scoped path witnesses are required"}
@@ -214,7 +222,7 @@ func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.S
 	if err != nil {
 		return empty, err
 	}
-	leases, err := hostNodeLeases(tenant, capabilities.Nodes, planSchema == LinuxEgressChoicePlanSchema)
+	leases, err := hostNodeLeases(tenant, capabilities.Nodes, supportsHostEgressChoices(planSchema))
 	if err != nil {
 		return empty, err
 	}
@@ -256,7 +264,7 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 		Prerouting: lease.Prerouting, Forwarding: lease.Forwarding, ManagedSources: sources,
 		Routes: make([]domain.LinuxRouteSelection, 0, len(flows))}
 	result := LinuxHostNativePlan{Paths: make([]domain.PathTraceResult, 0, len(flows))}
-	if policy.schema == LinuxEgressChoicePlanSchema {
+	if supportsHostEgressChoices(policy.schema) {
 		result.EgressAvailability = slices.Clone(lease.Egresses)
 		slices.SortFunc(result.EgressAvailability, compareHostEgress)
 		flows, program.UnavailableEgresses, err = resolveHostEgressChoices(flows, result.EgressAvailability)
@@ -287,6 +295,11 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 		used[key] = true
 		if err := collectHostDependencies(scope, witness.witness.Path.Trace, witness.trace, nodes, remote); err != nil {
 			return empty, err
+		}
+		if witness.snat != nil {
+			snat := *witness.snat
+			snat.RouteIndex = len(program.Routes)
+			result.ExistingSNAT = append(result.ExistingSNAT, snat)
 		}
 		program.Routes = append(program.Routes, domain.LinuxRouteSelection{
 			SubjectID: flow.subject, RuleID: flow.rule, EgressID: flow.egress, EgressLeaseID: egress.LeaseID,
@@ -322,12 +335,17 @@ func indexHostPaths(tenant string, input []hostPathWitness, ingresses map[compil
 	leases map[compileNodeScope]hostNodeCapability, planSchema string) (map[hostPathKey]indexedHostPath, error) {
 	diagnostic := CompileDiagnostic{Code: "unreachable-path", Field: "inventory.witnesses", Details: "invalid, duplicate or out-of-scope path witness"}
 	result := make(map[hostPathKey]indexedHostPath, len(input))
+	translations := make(map[netip.Addr]hostNATSource)
+	managed := make(map[string]bool, len(leases))
+	for scope := range leases {
+		managed[scope.node] = true
+	}
 	for _, witness := range input {
 		path := witness.Path
 		start, found := startPathState(path.Trace.Forward)
 		if !found || path.Trace.TenantID != tenant || !path.Trace.Forward.Complete || !path.Trace.Return.Complete ||
 			!validPlanID(witness.SubjectID) || !validPlanID(witness.EgressID) || !validPlanID(witness.NamespaceID) ||
-			!supportedRoutedSource(path.IngressSourceRange, planSchema) || len(path.NATLeases) != 0 || len(path.ForwardHops) == 0 ||
+			!supportedRoutedSource(path.IngressSourceRange, planSchema) || len(path.NATLeases) != 0 && planSchema != LinuxExistingNATPlanSchema || len(path.ForwardHops) == 0 ||
 			len(path.ReturnHops) == 0 || (planSchema != LinuxHostPlanSchema) != (witness.Regions != nil) {
 			return nil, diagnostic
 		}
@@ -370,7 +388,11 @@ func indexHostPaths(tenant string, input []hostPathWitness, ingresses map[compil
 		if err != nil {
 			return nil, CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses", Details: err.Error()}
 		}
-		result[key] = indexedHostPath{trace: trace, length: packet.Length, witness: witness}
+		snat, err := existingHostSNAT(path, key, managed, translations)
+		if err != nil {
+			return nil, err
+		}
+		result[key] = indexedHostPath{trace: trace, length: packet.Length, witness: witness, snat: snat}
 	}
 	return result, nil
 }
@@ -380,7 +402,11 @@ func supportedRoutedSource(prefix netip.Prefix, planSchema string) bool {
 }
 
 func supportsSourceRanges(planSchema string) bool {
-	return planSchema == LinuxSourceRangePlanSchema || planSchema == LinuxEgressChoicePlanSchema
+	return planSchema == LinuxSourceRangePlanSchema || supportsHostEgressChoices(planSchema)
+}
+
+func supportsHostEgressChoices(planSchema string) bool {
+	return planSchema == LinuxEgressChoicePlanSchema || planSchema == LinuxExistingNATPlanSchema
 }
 
 func startPathState(path domain.DirectionalPathInput) (domain.ForwardingState, bool) {

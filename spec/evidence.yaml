@@ -1585,3 +1585,21 @@ evidence:
       - icsm-109
     limitations:
       - 只覆盖签发和领取，本机 ACL 与管理路径探针、执行、恢复和回执仍待 icsm-932。
+  - id: icsm-956
+    title: 正式 Linux 发布和安装证明既有下游 SNAT 的双向路径
+    kind: test
+    result: supports
+    context: verification/linux-existing-snat-2026-11-25.json
+    coverage: partial
+    configuration: BIRD 3.4.0、nftables 1.1.7、iptables-nft 1.8.13、两个正式 serve 及实际隔离 Linux 网关、下游 NAT 和终点
+    scenario: 精确一对一 SNAT、真实规则移除与恢复、IPv6 UDP 对照、错误租约、回程还原缺失及源身份合并
+    version: finicky-vampirebat 基线 e75d16c 加 v6 编译和正式隔离联测
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_isolated.sh serve-routed-nat
+    covers:
+      - icsm-77
+    limitations:
+      - 覆盖既有外部精确 SNAT 和一个产品节点；受管 NAT、WireGuard 原生路径、完整 MTU 矩阵和跨平台仍由独立工作处理。

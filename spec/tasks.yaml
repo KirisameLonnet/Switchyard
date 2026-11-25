@@ -12470,6 +12470,16 @@ tasks:
       - icsm-81
     dependsOn:
       - icsm-860
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T10:16:55.667Z
+      until: 2026-11-25T22:16:55.667Z
+      epoch: 1
   - id: icsm-931
     title: 统一 Linux 与 OPNsense 的发布计划和 PlanHash
     status: ready
@@ -12821,7 +12831,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-952
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -12833,9 +12843,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario~5
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-953
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -12853,9 +12866,12 @@ tasks:
     originKey: qaw:icsm-84:measure~5
     dependsOn:
       - icsm-952
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-954
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -12870,3 +12886,6 @@ tasks:
     originKey: qaw:icsm-84:priority~5
     dependsOn:
       - icsm-953
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

@@ -4,14 +4,14 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release|serve-large-node|serve-large-node-crash|serve-opnsense-release) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash|serve-opnsense-release|serve-routed-nat) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
 large_node=0
 case "$mode" in serve-large-node|serve-large-node-crash) large_node=1 ;; esac
-case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade) routed_native=1 ;; esac
+case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-routed-nat) routed_native=1 ;; esac
 routed_schedule=0
 case "$mode" in serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade) routed_schedule=1 ;; esac
 routed_console=0
@@ -265,11 +265,14 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
       if [ "$mode" = serve-routed-conflict ]; then . "$root/internal/integration/orykratos/routed_conflict_fixture.sh"; fi
       if [ "$mode" = serve-routed-hold ] || [ "$mode" = serve-routed-held-upgrade ] || [ "$mode" = serve-routed-held-restore-upgrade ]; then . "$root/internal/integration/orykratos/routed_hold_fixture.sh"; fi
     fi
-    if [ "$mode" = serve-routed-transport ] || [ "$mode" = serve-routed-range ] || [ "$mode" = serve-routed-source ] || [ "$mode" = serve-routed-source-upgrade ] || [ "$mode" = serve-routed-choice ]; then
+    if [ "$mode" = serve-routed-transport ] || [ "$mode" = serve-routed-range ] || [ "$mode" = serve-routed-source ] || [ "$mode" = serve-routed-source-upgrade ] || [ "$mode" = serve-routed-choice ] || [ "$mode" = serve-routed-nat ]; then
       . "$root/internal/integration/orykratos/routed_transport_fixture.sh"
       CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/routedprobe" ./internal/integration/linux/routedprobe
       case "$mode" in
         serve-routed-transport) prepare_routed_transport ;;
+        serve-routed-nat)
+          . "$root/internal/integration/orykratos/routed_existing_nat_fixture.sh"
+          prepare_routed_existing_nat ;;
         serve-routed-range)
           . "$root/internal/integration/orykratos/routed_range_fixture.sh"
           prepare_routed_range ;;
@@ -424,6 +427,7 @@ elif [ "$routed_native" = 1 ]; then
         exercise_routed_work
       fi ;;
     serve-routed-transport) exercise_routed_transport ;;
+    serve-routed-nat) exercise_routed_existing_nat ;;
     serve-routed-range) exercise_routed_range ;;
     serve-routed-choice) exercise_routed_choice ;;
     serve-routed-source) exercise_routed_source_range ;;

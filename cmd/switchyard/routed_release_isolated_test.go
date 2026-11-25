@@ -50,7 +50,7 @@ func routedWriterServeMode(mode string) bool {
 }
 
 func routedClassServeMode(mode string) bool {
-	return mode == "serve-routed-transport" || routedAddressRangeServeMode(mode)
+	return mode == "serve-routed-transport" || mode == "serve-routed-nat" || routedAddressRangeServeMode(mode)
 }
 
 func routedAddressRangeServeMode(mode string) bool {
@@ -98,6 +98,9 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	writeServeTestJSON(t, sourceFile, invalid)
 	if err := exec.CommandContext(ctx, "/tmp/switchyard", "register-compilation-inputs", "--config", operator, "--inputs", sourceFile).Run(); err == nil {
 		t.Fatal("official registration accepted an IPv6 path lacking its return observation")
+	}
+	if mode == "serve-routed-nat" {
+		verifyRoutedSNATRejections(t, ctx, dir, operator, inputs)
 	}
 	if routedSourceRangeServeMode(mode) {
 		var overlaps map[string]any
@@ -312,6 +315,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantSchema = compiler.LinuxEgressChoicePlanSchema
 		wantCompiler = "switchyard.linux-host.release.v5"
 	}
+	if mode == "serve-routed-nat" {
+		wantSchema = compiler.LinuxExistingNATPlanSchema
+		wantCompiler = compiler.LinuxExistingNATReleaseCompiler
+	}
 	if err := json.Unmarshal(result.Responses[2].GetResponseRange().Kvs[0].Value, &record); err != nil ||
 		record.PlanHash != authorizedHash || serveTestDigest(record.Artifact) != work.ArtifactDigest ||
 		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != wantSchema ||
@@ -320,6 +327,13 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("durable routed output did not contain both exact paths and the verified artifact")
 	}
 	routes := plan.NativePlans[0].Program.Routes
+	if mode == "serve-routed-nat" {
+		snat := plan.NativePlans[0].ExistingSNAT
+		if len(snat) != 1 || snat[0].RouteIndex != 0 || snat[0].NodeID != "egress-host" || snat[0].LeaseID != "nat-existing-lease" ||
+			snat[0].Translated.String() != "198.19.0.1" || routes[0].Source.String() != "192.0.2.2" {
+			t.Fatal("the release lost the existing translation or classified the downstream address at ingress")
+		}
+	}
 	if !routes[0].Source.Is4() || !routes[0].Destination.Is4() || !routes[len(routes)-1].Source.Is6() || !routes[len(routes)-1].Destination.Is6() {
 		t.Fatal("durable routed output did not contain both address families")
 	}

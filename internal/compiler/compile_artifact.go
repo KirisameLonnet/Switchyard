@@ -29,6 +29,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return "switchyard.linux-host.release.v4", nil
 		case LinuxEgressChoiceCapabilitiesSchema:
 			return "switchyard.linux-host.release.v5", nil
+		case LinuxExistingNATCapabilitiesSchema:
+			return LinuxExistingNATReleaseCompiler, nil
 		case OPNsenseRouteCapabilitiesSchema:
 			return OPNsenseRouteReleaseCompiler, nil
 		}
@@ -46,6 +48,9 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	backend, err := ReleaseCompilerVersion(byKind[domain.SnapshotCapabilities])
 	if err != nil {
 		return nil, "", err
+	}
+	if backend == LinuxExistingNATReleaseCompiler && version != backend {
+		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "existing NAT requires the v6 Linux release compiler"}
 	}
 	var compilation any
 	var hash string

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/netip"
 	"reflect"
 	"slices"
 
@@ -66,11 +67,14 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 	if len(raw) > maxPlanIRBytes || !validPathDigest(authorizedHash) ||
 		!decodeCanonicalArtifact(raw, &candidate) || !IsLinuxHostPlan(candidate.SchemaVersion) || candidate.PlanHash != authorizedHash ||
 		candidate.IR.TenantID != tenant || len(candidate.NativePlans) == 0 || len(candidate.NativePlans) > maxPlanSteps/4 ||
+		(candidate.SchemaVersion == LinuxExistingNATPlanSchema) != (candidate.Inputs.CompilerVersion == LinuxExistingNATReleaseCompiler) ||
 		candidate.IR.Policy.Default == nil {
 		return empty, "", ErrInvalidPlan
 	}
 	sourceCount := 0
+	managed := make(map[string]bool, len(candidate.NativePlans))
 	for _, row := range candidate.NativePlans {
+		managed[row.Program.NodeID] = true
 		sourceCount += len(row.Program.ManagedSources)
 		for _, source := range row.Program.ManagedSources {
 			if !supportedRoutedSource(source.Source, candidate.SchemaVersion) {
@@ -87,6 +91,7 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 	if err := closeHostDependencies(closed); err != nil {
 		return empty, "", ErrInvalidPlan
 	}
+	translations := make(map[netip.Addr]hostNATSource)
 	for i, row := range candidate.NativePlans {
 		if !slices.Equal(row.PrerequisiteScopes, closed[i].PrerequisiteScopes) {
 			return empty, "", ErrInvalidPlan
@@ -100,7 +105,7 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 		if err != nil {
 			return empty, "", ErrInvalidPlan
 		}
-		if candidate.SchemaVersion == LinuxEgressChoicePlanSchema {
+		if supportsHostEgressChoices(candidate.SchemaVersion) {
 			var valid bool
 			flows, valid = verifyHostEgressChoices(row, flows)
 			if !valid {
@@ -121,6 +126,16 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 				return empty, "", ErrInvalidPlan
 			}
 		}
+		if len(row.ExistingSNAT) != 0 && candidate.SchemaVersion != LinuxExistingNATPlanSchema {
+			return empty, "", ErrInvalidPlan
+		}
+		for _, snat := range row.ExistingSNAT {
+			route := p.Routes[snat.RouteIndex]
+			source := hostNATSource{compileNodeScope{p.NodeID, p.NamespaceID}, route.SubjectID, route.Ingress, route.Source}
+			if managed[snat.NodeID] || !pinHostSNATSource(translations, snat.Translated, source) {
+				return empty, "", ErrInvalidPlan
+			}
+		}
 		steps = append(steps, scoped...)
 	}
 	ir, err := json.Marshal(candidate.IR)
@@ -138,7 +153,8 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 
 func VerifyLinuxHostNodeArtifact(candidate LinuxHostNodeArtifact, tenant, node, namespace, authorizedHash string) error {
 	p := candidate.Plan.Program
-	if p.NodeID != node || p.NamespaceID != namespace || !validPathDigest(authorizedHash) {
+	if p.NodeID != node || p.NamespaceID != namespace || !validPathDigest(authorizedHash) ||
+		len(candidate.Plan.ExistingSNAT) != 0 && candidate.Inputs.CompilerVersion != LinuxExistingNATReleaseCompiler {
 		return ErrInvalidPlan
 	}
 	identity, err := bindNativePlanDigest(tenant, candidate.Inputs, candidate.IRDigest, candidate.Steps)
@@ -161,7 +177,7 @@ func VerifyLinuxHostNodeArtifact(candidate LinuxHostNodeArtifact, tenant, node, 
 
 func checkedHostNodeProgram(row LinuxHostNativePlan, tenant string) ([]domain.NativePlanStep, error) {
 	p := row.Program
-	if !validPlanID(p.NodeID) || !validPlanID(p.NamespaceID) || !validPlanID(p.NFTVersion) || len(row.Paths) != len(p.Routes) {
+	if !validPlanID(p.NodeID) || !validPlanID(p.NamespaceID) || !validPlanID(p.NFTVersion) || len(row.Paths) != len(p.Routes) || !validHostSNATs(row) {
 		return nil, ErrInvalidPlan
 	}
 	forwarding, prerouting, err := RenderLinuxHostRouteNFT(p)

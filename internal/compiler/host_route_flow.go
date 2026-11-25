@@ -46,7 +46,7 @@ func loadHostRoutePolicy(policy domain.Policy, sourceCount int, planSchema strin
 		return empty, hostRouteUnsupported("intent.defaultAction", "this routed backend requires a blocked default")
 	}
 	destinations := make(map[netip.Prefix]struct{})
-	withRanges := planSchema == LinuxDestinationRangePlanSchema || planSchema == LinuxSourceRangePlanSchema || planSchema == LinuxEgressChoicePlanSchema
+	withRanges := planSchema == LinuxDestinationRangePlanSchema || supportsSourceRanges(planSchema)
 	var matchCost int64
 	for _, rule := range rules {
 		field := "intent.rules." + rule.ID
@@ -57,7 +57,7 @@ func loadHostRoutePolicy(policy domain.Policy, sourceCount int, planSchema strin
 		if rule.Action.Kind == domain.ActionBlock {
 			continue
 		}
-		if len(rule.Action.Alternatives) != 0 && planSchema != LinuxEgressChoicePlanSchema || rule.Match.NegateDestinations || len(rule.Match.Destinations) == 0 {
+		if len(rule.Action.Alternatives) != 0 && !supportsHostEgressChoices(planSchema) || rule.Match.NegateDestinations || len(rule.Match.Destinations) == 0 {
 			return empty, hostRouteUnsupported(field, "each routed rule needs explicit destinations and egress choices supported by its Linux profile")
 		}
 		for _, prefix := range rule.Match.Destinations {

@@ -59,7 +59,7 @@ SETUP
     -f -s /tmp/bird.ctl -P /tmp/bird.pid -c /tmp/bird.conf
   wait_routed_export -4 yes
   wait_routed_export -6 yes
-  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade) prepare_routed_peers ;; esac
+  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-routed-nat) prepare_routed_peers ;; esac
   docker exec "$node" "$native_nft" -j list ruleset > "$work/routed-baseline"
   class_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
   guard_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
@@ -114,7 +114,11 @@ prepare_routed_peers() {
   docker exec "$node" "$native_ip" link set lan mtu 2000
   start_routed_peer lan-peer
   sender=$peer_container
-  start_routed_peer peer_chosen
+  if [ "$mode" = serve-routed-nat ]; then
+    start_routed_peer peer_chosen --sysctl net.ipv4.ip_forward=1
+  else
+    start_routed_peer peer_chosen
+  fi
   chosen=$peer_container
   start_routed_peer peer_fallback
   fallback=$peer_container

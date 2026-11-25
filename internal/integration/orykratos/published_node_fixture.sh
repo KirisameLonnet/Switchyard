@@ -9,6 +9,7 @@ start_native_node() {
   # and libraries inside the disposable test container.
   native_tools='nft ip'
   if [ "$native_commands" = routed ]; then native_tools="$native_tools ping"; fi
+  if [ "$mode" = serve-routed-nat ]; then native_tools="$native_tools iptables-nft"; fi
   for tool in $native_tools; do
     executable=$(command -v "$tool")
     cp -L "$executable" "$work/native-toolkit/$tool.bin"
@@ -24,12 +25,21 @@ case "$0" in
   /tmp/native-toolkit/nft) program=nft ;;
   /tmp/native-toolkit/ip) program=ip ;;
   /tmp/native-toolkit/ping) program=ping ;;
+  /tmp/native-toolkit/iptables-nft)
+    export XTABLES_LIBDIR=/tmp/native-toolkit/xtables
+    exec /tmp/native-toolkit/ld-linux-x86-64.so.2 --library-path /tmp/native-toolkit --argv0 iptables-nft /tmp/native-toolkit/iptables-nft.bin "$@" ;;
   *) exit 2 ;;
 esac
 exec /tmp/native-toolkit/ld-linux-x86-64.so.2 --library-path /tmp/native-toolkit "/tmp/native-toolkit/$program.bin" "$@"
 WRAPPER
     chmod 0755 "$work/native-toolkit/$tool"
   done
+  if [ "$mode" = serve-routed-nat ]; then
+    xtables_path=$(pkg-config --variable=xtlibdir xtables 2>/dev/null || :)
+    xtables_path=${xtables_path:-/usr/lib/xtables}
+    mkdir "$work/native-toolkit/xtables"
+    cp -L "$xtables_path/libxt_SNAT.so" "$xtables_path/libxt_standard.so" "$work/native-toolkit/xtables/"
+  fi
   if [ "$native_commands" = routed ]; then
     : "${SWITCHYARD_BIRD_ROOT:?set SWITCHYARD_BIRD_ROOT to the verified BIRD toolkit prefix}"
     for tool in bird birdc; do
