@@ -2382,7 +2382,7 @@ tasks:
     notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-328
     title: Close coverage gap for icsm-109
-    status: blocked
+    status: ready
     source:
       - icsm-109
     priority: medium
@@ -2408,17 +2408,20 @@ tasks:
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-109; narrowed to coverage
     originKey: vv:icsm-109:gap
     lifecycle: active
-    readiness: blocked
+    readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:43.544Z
-      until: 2026-11-25T19:49:35.786Z
-      epoch: 8
-    manualBlock: true
+      until: 2026-11-25T21:15:46.216Z
+      epoch: 9
+    manualBlock: false
     notes: 正式 HTTPS 与 mTLS 的精确查询、分页枚举、制品下载、撤权和旧恢复代次已有隔离证据（icsm-910 及其关联验收）。本项仍需按 icsm-109 汇总并运行跨平台节点执行、后台工作和缓存的租户隔离矩阵。
+    dependsOn:
+      - icsm-935
+      - icsm-936
   - id: icsm-329
     title: Close coverage gap for icsm-110
     status: withdrawn
@@ -3712,16 +3715,27 @@ tasks:
       epoch: 2
   - id: icsm-402
     title: 验证完整编译器跨进程确定性
-    status: blocked
+    status: ready
     priority: high
     intent: verify
-    notes: 等待完整编译结果与 PlanHash 实现；保留现有 inconclusive 证据。
+    notes: 已验证 Linux 正式发布能由独立进程复现小型及大型制品。剩余 icsm-76 和 icsm-262 的全输入与平台矩阵，依赖 icsm-712 的混合平台编译。
     description: 完整编译器和 PlanHash 尚未实现；实现后对固定快照、扰动 map 顺序和不同进程比较序列化与哈希，并核查纯核心依赖。当前快照引用单测不能作为该验收证据。
     source:
       - icsm-76
       - icsm-262
     dependsOn:
       - icsm-712
+    lifecycle: open
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T09:15:40.230Z
+      until: 2026-11-25T21:17:42.673Z
+      epoch: 3
+    manualBlock: false
   - id: icsm-403
     title: 将结构化授权栅栏绑定到意图提交
     status: done
@@ -5314,13 +5328,31 @@ tasks:
       epoch: 2
   - id: icsm-512
     title: 开发完成后用 GNS3 和 QEMU 复原拓扑并端到端测试
-    status: blocked
+    status: ready
     intent: verify
     description: 按用户要求，在系统开发完成后用隔离的 GNS3 与 QEMU 虚拟网络复原目标拓扑，部署完整产品和目标平台节点，执行流量、租户隔离、策略变更、故障及恢复验证并记录环境和原始结果。当前产品尚未完成，不得将单元测试或模拟截图当作该任务通过。
     source:
       - icsm-511
       - icsm-132
       - icsm-136
+    dependsOn:
+      - icsm-402
+      - icsm-328
+      - icsm-920
+      - icsm-937
+      - icsm-935
+      - icsm-938
+    lifecycle: open
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T09:15:43.237Z
+      until: 2026-11-25T21:15:43.237Z
+      epoch: 1
+    manualBlock: false
   - id: icsm-513
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn
@@ -5588,7 +5620,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-531
     title: Close coverage gap for icsm-393
-    status: blocked
+    status: done
     source:
       - icsm-393
     inputs:
@@ -5619,17 +5651,17 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-393; narrowed to coverage
     originKey: vv:icsm-393:gap
-    lifecycle: active
-    readiness: blocked
+    lifecycle: accepted
+    readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:49.113Z
-      until: 2026-11-24T02:46:00.035Z
-      epoch: 6
-    manualBlock: true
+      until: 2026-11-25T21:15:55.325Z
+      epoch: 8
+    manualBlock: false
     notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-532
     title: Decide whether to repeat or replace inconclusive evidence icsm-530
@@ -8674,7 +8706,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-664
     title: Close coverage gap for icsm-446
-    status: blocked
+    status: ready
     source:
       - icsm-446
     priority: medium
@@ -8700,17 +8732,17 @@ tasks:
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446; narrowed to coverage
     originKey: vv:icsm-446:gap~2
     lifecycle: active
-    readiness: blocked
+    readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:54.499Z
-      until: 2026-11-24T02:46:02.924Z
-      epoch: 6
-    manualBlock: true
-    notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
+      until: 2026-11-25T21:17:36.840Z
+      epoch: 9
+    manualBlock: false
+    notes: 现有正式本地凭据、双副本会话、断线恢复和节流通过 icsm-791/792。余项是在真实 Kratos 26.2 中核对 Argon2id 版本、参数边界、独立随机盐，以及并发验证的资源上限。
   - id: icsm-666
     title: Reflect on evidence icsm-614 returned inconclusive
     status: withdrawn
@@ -9589,6 +9621,8 @@ tasks:
       since: 2026-11-24T16:55:18.313Z
       until: 2026-11-25T04:55:18.313Z
       epoch: 1
+    dependsOn:
+      - icsm-931
   - id: icsm-714
     title: Research mature COTS for icsm-707
     status: ready
@@ -12311,6 +12345,8 @@ tasks:
       - icsm-84
     dependsOn:
       - icsm-919
+      - icsm-933
+      - icsm-934
     lifecycle: active
     readiness: ready
     claim:
@@ -12341,7 +12377,7 @@ tasks:
     originKey: issue:icsm-7:icsm-921
   - id: icsm-925
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -12353,9 +12389,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-926
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -12371,11 +12410,12 @@ tasks:
         - qaw:icsm-84:measure
     resultSubject: icsm-84
     originKey: qaw:icsm-84:measure~4
-    dependsOn:
-      - icsm-925
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-927
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -12388,5 +12428,173 @@ tasks:
       - "scn.utility: direction and at least two ordered points"
     necessity: recommended
     originKey: qaw:icsm-84:priority~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-929
+    title: 编译并发布受管 OPNsense PF 网关计划
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 复用已核对的原生网关、稳定 UUID 和精确 pass 观察。冻结输入后生成受管 PF 原生程序及 PlanHash，通过正式预览和提交交付。验证 IPv4/IPv6、地址族与回程、选定及备选网关、租约、规则顺序及 ACL；描述无法证明的能力并拒绝发布。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-96
+      - icsm-97
     dependsOn:
-      - icsm-926
+      - icsm-913
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T09:18:40.360Z
+      until: 2026-11-25T21:18:40.360Z
+      epoch: 1
+  - id: icsm-930
+    title: 补齐端到端路径证明与 Linux 原生计划覆盖
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 逐类核对现有 Linux 发布支持，补齐规范中的远端出口、可验证回程、NAT、AllowedIPs、MTU 和混合地址族。使用固定输入生成原生程序、路径依赖和稳定诊断，验证可达成功与不确定输入拒绝。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-81
+    dependsOn:
+      - icsm-860
+  - id: icsm-931
+    title: 统一 Linux 与 OPNsense 的发布计划和 PlanHash
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 从一套已授权的冻结输入导出规范化 IR、跨节点依赖与按平台分配的原生计划。预览、提交、下载和协调使用同一个版本化 PlanHash 合同。保留已经发布制品的读取与恢复，混合平台验收覆盖确定性和拒绝路径。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-81
+    dependsOn:
+      - icsm-929
+      - icsm-930
+  - id: icsm-932
+    title: 通过正式 OPNsense 节点入口执行和恢复受管批次
+    status: ready
+    priority: high
+    intent: build
+    description: 从已授权 Work 领取精确作用域计划，持久化安装日志及防重放水位。在真实 OPNsense 执行语法、MAC/管理连通验证、局部原生批次与读回。实际注入 reload 失败、崩溃、ACK 丢失与并发无关编辑，证明不会扩大 ACL 或回退其他规则。
+    source:
+      - icsm-96
+      - icsm-97
+      - icsm-98
+      - icsm-84
+      - icsm-132
+    dependsOn:
+      - icsm-929
+      - icsm-905
+  - id: icsm-933
+    title: 封存和恢复跨 etcd 与 S3 的发布历史
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-920
+    description: 让正式封存、恢复审核、候选与签发在固定清单下核对全部外部对象的精确字节；使用独立存储、旧意图库真实终止、新集群、正式后继及外置节点接管。实测缺失、改写与中断期间拒绝并可恢复。
+    source:
+      - icsm-84
+      - icsm-109
+      - icsm-122
+    dependsOn:
+      - icsm-919
+  - id: icsm-934
+    title: 恢复 S3 进程崩溃后的正式大制品续发
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-920
+    description: 使用正式 serve-large-node-crash 复现 SeaweedFS 进程 SIGKILL 后可读历史但新大制品 PUT 等待响应超时、正式提交及同键重试返回 503。独立签名探针同一作用域可写；需定位正式联测差异，验证后续发布且无重复 Work。
+    source:
+      - icsm-84
+      - icsm-109
+      - icsm-122
+    dependsOn:
+      - icsm-919
+  - id: icsm-935
+    title: 在正式协调器验证跨平台版本与恢复顺序
+    status: ready
+    priority: high
+    intent: build
+    description: 复用正式 Linux 协调和工作观察，接入真实 OPNsense 节点、当前依赖证明、持久确认与故障状态。两平台的旧实例隔离、首回执缺失、跨代次接管、目标推进、补偿与失败后重试须实测。
+    source:
+      - icsm-82
+      - icsm-84
+      - icsm-85
+      - icsm-98
+      - icsm-122
+      - icsm-132
+    dependsOn:
+      - icsm-931
+      - icsm-932
+      - icsm-860
+      - icsm-870
+  - id: icsm-936
+    title: 为角色绑定、原生清单与对象操作交付正式 API
+    status: ready
+    priority: high
+    intent: build
+    description: 经正式身份与租户资源授权提供角色、节点/接口、出口、对象和审计的实际读取及控制面修订写入。验证不同原生命名、过期能力、幂等、并发与越权。契约由 Protobuf 生成。
+    source:
+      - icsm-63
+      - icsm-64
+      - icsm-65
+      - icsm-108
+      - icsm-109
+      - icsm-114
+      - icsm-116
+    dependsOn:
+      - icsm-909
+  - id: icsm-937
+    title: 完成业务控制台角色绑定至故障定位的浏览器主流程
+    status: ready
+    priority: high
+    intent: build
+    description: 以真实角色列表为入口，完成节点与接口、对象库、策略排序与语义预览、安装结果和审计/租户设置。用两个隔离授权上下文和不同命名数据集操作正式服务，验证失权、断线、部分失败及旧回执。
+    source:
+      - icsm-114
+      - icsm-115
+      - icsm-116
+    dependsOn:
+      - icsm-936
+      - icsm-911
+  - id: icsm-938
+    title: 准备可重建的隔离 GNS3 与 QEMU 多平台拓扑
+    status: ready
+    priority: high
+    intent: verify
+    description: 扩展已验证的 GNS3/KVM 串口启动，建立仅在独立网络中的多接入点、备选出口、Linux 和 OPNsense 客体与流量发生器。核对签名镜像、版本、链路与未部署产品时的原生包基线。
+    source:
+      - icsm-511
+      - icsm-132
+      - icsm-133
+    dependsOn:
+      - icsm-799
+  - id: icsm-939
+    title: 在 20 个真实转发节点与 1000 角色上测量原生等价基线
+    status: ready
+    priority: high
+    intent: verify
+    description: 在隔离验收环境让 20 个独立原生节点实际转发 1000 角色的受管流量。记录部署提交、规则规模、同拓扑原生基线、重复吞吐、延迟和 CPU/内存，按至少 95% 判定。编译规模结果仅用于制品容量。
+    source:
+      - icsm-120
+      - icsm-132
+      - icsm-133
+    dependsOn:
+      - icsm-935
+      - icsm-938

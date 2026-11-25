@@ -128,6 +128,7 @@ options:
     related:
       - icsm-391
       - icsm-835
+      - icsm-936
   - id: icsm-401
     title: etcd 事务与 PostgreSQL 原子提交
     status: selected
@@ -182,6 +183,8 @@ options:
       - icsm-850
       - icsm-852
       - icsm-856
+      - icsm-933
+      - icsm-935
   - id: icsm-412
     title: Go 标准库 encoding/json 与 crypto/sha256
     status: selected
@@ -480,6 +483,9 @@ options:
       - icsm-879
       - icsm-889
       - icsm-896
+      - icsm-929
+      - icsm-930
+      - icsm-931
   - id: icsm-725
     title: Ant Design 5、ProComponents 和 OpenAPI TypeScript 客户端
     status: open
@@ -494,6 +500,7 @@ options:
       - icsm-724
       - icsm-864
       - icsm-911
+      - icsm-937
   - id: icsm-730
     title: 复用 BIRD Kernel 协议和 Linux rtnetlink 观测
     status: open
@@ -605,6 +612,8 @@ options:
       - icsm-854
       - icsm-858
       - icsm-862
+      - icsm-930
+      - icsm-935
   - id: icsm-818
     title: 复用 OPNsense configd 与 FreeBSD 只读观察
     status: selected
@@ -632,6 +641,9 @@ options:
       - icsm-882
       - icsm-905
       - icsm-913
+      - icsm-929
+      - icsm-932
+      - icsm-935
   - id: icsm-890
     title: 在各服务副本上读取独立授权副本
     status: rejected
@@ -654,3 +666,5 @@ options:
     related:
       - icsm-919
       - icsm-920
+      - icsm-933
+      - icsm-934

@@ -26,10 +26,10 @@ architectureEvaluations:
         weight: 3
         result: partial
     plan:
-      method: 按五项加权标准评估当前架构；先以既有实现与隔离测试给出临时结果，生产接线完成后按同一标准在 GNS3+QEMU 环境复测吞吐与隔离指标
+      method: 按五项加权标准评估当前架构。使用已交付入口的隔离结果评估局部能力，正式产品入口与拓扑齐备后在 GNS3 和 QEMU 隔离环境实测吞吐及故障隔离。
       participants:
         - switchyard-dev
-      schedule: 生产接线完成后立即执行
+      schedule: 按 ICSM 中各项实现和验收依赖执行
       artifacts:
         - icsm-623
     findings:
@@ -41,10 +41,11 @@ architectureEvaluations:
           - icsm-838
       - criterion: 逐接入角色路由路径可验证性
         severity: major
-        statement: 两个 Linux 节点已完成串行双栈转发和签名回读；更大拓扑、其它平台与尚未实现的流量类别仍缺端到端证据。
+        statement: 两个 Linux 节点已完成串行双栈转发和签名回读。独立 OPNsense 来宾已验证受管 IPv4 TCP 规则经原生网关切换后保持 ACL。混合平台正式发布、协调及更大拓扑仍待验收。
         evidence:
           - icsm-853
           - icsm-875
+          - icsm-906
       - criterion: 故障隔离与恢复可验证性
         severity: major
         statement: 独立三成员权威已在真实备份恢复和新旧实例隔离场景验证；路由依赖中断和续签已有真实 Linux 恢复证据。路由跨权威接管、其它平台及未覆盖故障阶段仍待验证。
@@ -53,13 +54,17 @@ architectureEvaluations:
           - icsm-875
       - criterion: 原生性能与资源开销
         severity: minor
-        statement: 吞吐与延迟基线需在 GNS3+QEMU 环境测量，当前无有效数据。
+        statement: 20 个节点作用域和 1000 个角色已用于编译和发布容量验证。真实转发节点的吞吐、延迟、CPU 和内存与等价原生基线的比较仍待执行。
+        evidence:
+          - icsm-924
       - criterion: 管理体验与工程一致性
         severity: minor
-        statement: 接口显示名不进入身份判断已在协调层验证，正式控制台能查询准确的工作与节点签名状态。工作枚举、稳定制品下载与更多管理流程仍待实现。
+        statement: 正式控制台已核对授权发布枚举、精确工作详情和节点签名状态。正式 API 已隔离验证资源级制品查询。角色绑定、节点与接口、对象、审计及租户管理流程仍待完成。
         evidence:
           - icsm-480
           - icsm-865
+          - icsm-910
+          - icsm-912
     conclusion:
       verdict: conditional
       rationale: >-
@@ -67,5 +72,5 @@ architectureEvaluations:
       conditions:
         - 在完整验收拓扑复测真实逐资源授权、撤销和独立权威隔离旧实例
         - 验证路由跨权威接管、尚未覆盖的协调故障阶段和其它平台的明确冲突报告
-        - 验证可信资源级工作和制品索引及对应管理流程，缺失记录保守返回无法确认
-        - GNS3+QEMU 环境完成端到端与吞吐基线（不低于等价原生基线 95%）
+        - 在真实控制面完成角色绑定、策略规则变更和安装故障定位的业务流程
+        - 在 GNS3 和 QEMU 环境完成跨平台端到端验收，用 20 个真实转发节点和 1000 个角色实测吞吐及资源开销，稳态吞吐至少达到等价原生基线的 95%
