@@ -1,0 +1,33 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-932"],
+  "requirements": ["icsm-96", "icsm-98"],
+  "workspace": "finicky-vampirebat，基线 e7c10fe 加本记录对应的原生批次原语与来宾夹具。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto、Go go1.27.4-X:nodwarf5、QEMU 11.1.3/KVM",
+    "guest": "OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16、FRR 10.6.1、os-frr 1.53_3",
+    "isolation": "固定签名 Nano 镜像经签名离线升级，QEMU 无网卡，宿主 bwrap 网络只有回环。真实 Automation HTTPS、Config 锁和 PF 均在来宾。"
+  },
+  "commandEnvironment": "SWITCHYARD_QEMU_ROOT、SWITCHYARD_OPNSENSE_BASE_IMAGE、SWITCHYARD_OPNSENSE_OFFLINE_ISO 指向项目私有缓存。",
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_opnsense_offline_upgrade.sh scoped-batch",
+      "exit": 0,
+      "transcriptSha256": "915983313ffb0f9fb73691bb37865fc2c707df04edc964ceed12084d7f207009",
+      "guestSerialSha256": "5199eeafc60fca8bac58c08e37814654b26480d44947b58cf83eb737f0c1ddf0",
+      "outputExcerpt": [
+        "native scoped rule selected exactly one concurrent gateway write; only the intended route-to changed in PF",
+        "native scoped batch rejected a late rule conflict without any writes, committed exactly one competing multi-rule update, and replayed its result",
+        "native scoped batch restored exactly two gateways, preserved the concurrent independent deny, and passed native PF syntax and readback"
+      ]
+    }
+  ],
+  "scope": [
+    "第二条规则摘要错误、网关不一致、同一 UUID 重复和已有混合前后状态都使批次失败，既有持久配置和活动 PF 经原生读回复核。",
+    "在本机锁争用中，两条规则只被一个批次一起修改。精确重放保持配置摘要。激活后核对实际规则次序及内容，只有两个受管 route-to 的网关发生变化。",
+    "恢复时拒绝后改过谓词的批次。恢复原谓词后只恢复两个引用。并发增加的独立 deny 保留在活动 PF，语法检查通过。"
+  ],
+  "limitations": [
+    "来宾夹具直接运行受控本机原语及厂商激活。产品节点领取、管理探针、持久安装日志、强杀重启、reload 失败及签名回执的同一入口闭环仍由 icsm-932 跟踪。"
+  ]
+}

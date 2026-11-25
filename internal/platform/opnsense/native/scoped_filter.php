@@ -13,84 +13,173 @@ function scopedFilter(array $arguments): array
     $operation = $arguments[1] ?? '';
     $uuid = $arguments[2] ?? '';
     $lease = $arguments[3] ?? '';
-    if (!(($operation === 'read' && $count === 4) || ($operation === 'set' && $count === 9)
-            || ($operation === 'observe' && $count === 5 && scopedNativeID($arguments[4])))
-        || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $uuid)
-        || !preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $lease)) {
+    if ((!scopedRuleIdentity($uuid, $lease) || !(($operation === 'read' && $count === 4) || ($operation === 'set' && $count === 9)
+            || ($operation === 'observe' && $count === 5 && scopedNativeID($arguments[4]))))
+        && !($operation === 'set-batch' && $count === 3)) {
         return ['status' => 'invalid-request'];
     }
     $config = Config::getInstance();
     $config->lock();
     try {
         $root = $config->object();
-        $rows = $root->xpath("./OPNsense/Firewall/Filter/rules/rule[@uuid='$uuid']");
-        if (!is_array($rows) || count($rows) !== 1) {
-            return ['status' => 'unknown-rule'];
+        if ($operation === 'set-batch') {
+            $changes = scopedBatchInput($arguments[2]);
+            return $changes === null ? ['status' => 'invalid-request'] : scopedFilterBatch($config, $root, $changes);
         }
-        $row = $rows[0];
-        if ((string)$row->description !== 'switchyard:' . $lease) {
-            return ['status' => 'ownership-conflict'];
+        if ($operation === 'set') {
+            [, , , , $digest, $previous, $next, $outInterface, $nextHop] = $arguments;
+            $result = scopedFilterBatch($config, $root, [compact('uuid', 'lease', 'digest', 'previous', 'next', 'outInterface', 'nextHop')]);
+            if (isset($result['rules'])) {
+                return ['status' => $result['status'], 'rule' => $result['rules'][0]];
+            }
+            return $result;
         }
-        $interface = (string)$row->interface;
-        $family = (string)$row->ipprotocol;
-        if (count($row->gateway) !== 1 || (string)$row->action !== 'pass'
-            || (string)$row->enabled !== '1' || (string)$row->quick !== '1' || (string)$row->direction !== 'in'
-            || (string)$row->interfacenot !== '0' || (string)$row->source_not !== '0' || (string)$row->destination_not !== '0'
-            || !preg_match('/^[a-zA-Z0-9_-]{1,32}$/D', $interface) || !isset($root->interfaces->{$interface})
-            || !in_array((string)$row->protocol, ['TCP', 'UDP'], true)
-            || !scopedHost((string)$row->source_net, $family) || !scopedHost((string)$row->destination_net, $family)) {
-            return ['status' => 'unsupported-rule'];
+        $observed = scopedReadOwnedRule($root, $uuid, $lease);
+        if ($observed['status'] !== 'observed') {
+            return $observed;
         }
-        $gateway = (string)$row->gateway;
-        $unchanged = clone $row;
-        unset($unchanged->gateway);
-        $xml = $unchanged->asXML();
-        if (!is_string($xml)) {
-            return ['status' => 'unavailable'];
-        }
-        $digest = hash('sha256', $xml);
-        $snapshot = ['uuid' => $uuid, 'lease' => $lease, 'digest' => $digest, 'gateway' => $gateway];
         if ($operation === 'read') {
-            return ['status' => 'observed', 'rule' => $snapshot];
+            return ['status' => 'observed', 'rule' => $observed['rule']];
         }
-        if ($operation === 'observe') {
-            return scopedFilterObservation($root, $row, $snapshot, $arguments[4]);
-        }
+        return scopedFilterObservation($root, $observed['row'], $observed['rule'], $arguments[4]);
+    } finally {
+        $config->unlock();
+    }
+}
 
-        [, , , , $expectedDigest, $previous, $next, $outInterface, $nextHop] = $arguments;
-        if (!preg_match('/^[a-f0-9]{64}$/D', $expectedDigest)
+function scopedRuleIdentity(string $uuid, string $lease): bool
+{
+    return preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $uuid) === 1
+        && preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $lease) === 1;
+}
+
+function scopedReadOwnedRule(SimpleXMLElement $root, string $uuid, string $lease): array
+{
+    $rows = $root->xpath("./OPNsense/Firewall/Filter/rules/rule[@uuid='$uuid']");
+    if (!is_array($rows) || count($rows) !== 1) {
+        return ['status' => 'unknown-rule'];
+    }
+    $row = $rows[0];
+    if ((string)$row->description !== 'switchyard:' . $lease) {
+        return ['status' => 'ownership-conflict'];
+    }
+    $interface = (string)$row->interface;
+    $family = (string)$row->ipprotocol;
+    if (count($row->gateway) !== 1 || (string)$row->action !== 'pass'
+        || (string)$row->enabled !== '1' || (string)$row->quick !== '1' || (string)$row->direction !== 'in'
+        || (string)$row->interfacenot !== '0' || (string)$row->source_not !== '0' || (string)$row->destination_not !== '0'
+        || !scopedNativeID($interface) || !isset($root->interfaces->{$interface})
+        || !in_array((string)$row->protocol, ['TCP', 'UDP'], true)
+        || !scopedHost((string)$row->source_net, $family) || !scopedHost((string)$row->destination_net, $family)) {
+        return ['status' => 'unsupported-rule'];
+    }
+    $unchanged = clone $row;
+    unset($unchanged->gateway);
+    $xml = $unchanged->asXML();
+    if (!is_string($xml)) {
+        return ['status' => 'unavailable'];
+    }
+    return ['status' => 'observed', 'row' => $row, 'rule' => [
+        'uuid' => $uuid, 'lease' => $lease, 'digest' => hash('sha256', $xml), 'gateway' => (string)$row->gateway,
+    ]];
+}
+
+function scopedBatchInput(string $raw): ?array
+{
+    if (strlen($raw) > 64 * 1024) {
+        return null;
+    }
+    try {
+        $changes = json_decode($raw, true, 4, JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        return null;
+    }
+    if (!is_array($changes) || !array_is_list($changes) || count($changes) < 1 || count($changes) > 128) {
+        return null;
+    }
+    $fields = ['uuid', 'lease', 'digest', 'previous', 'next', 'outInterface', 'nextHop'];
+    $seen = [];
+    foreach ($changes as $change) {
+        if (!is_array($change) || count($change) !== count($fields)) {
+            return null;
+        }
+        foreach ($fields as $field) {
+            if (!isset($change[$field]) || !is_string($change[$field])) {
+                return null;
+            }
+        }
+        if (!scopedRuleIdentity($change['uuid'], $change['lease']) || isset($seen[$change['uuid']])) {
+            return null;
+        }
+        $seen[$change['uuid']] = true;
+    }
+    return $changes;
+}
+
+function scopedFilterBatch(Config $config, SimpleXMLElement $root, array $changes): array
+{
+    $updates = [];
+    $snapshots = [];
+    $alreadyCurrent = 0;
+    foreach ($changes as $change) {
+        $uuid = $change['uuid'];
+        $previous = $change['previous'];
+        $next = $change['next'];
+        $outInterface = $change['outInterface'];
+        $nextHop = $change['nextHop'];
+        $observed = scopedReadOwnedRule($root, $uuid, $change['lease']);
+        if ($observed['status'] !== 'observed') {
+            return $observed;
+        }
+        $row = $observed['row'];
+        $snapshot = $observed['rule'];
+        $gateway = $snapshot['gateway'];
+        $family = (string)$row->ipprotocol;
+        if (!preg_match('/^[a-f0-9]{64}$/D', $change['digest'])
             || !scopedNativeID($previous) || !scopedNativeID($next) || !scopedNativeID($outInterface)
             || !scopedHost($nextHop, $family)) {
             return ['status' => 'invalid-request'];
         }
-        if (!hash_equals($digest, $expectedDigest) || ($gateway !== $previous && $gateway !== $next)) {
+        if (!hash_equals($snapshot['digest'], $change['digest']) || ($gateway !== $previous && $gateway !== $next)) {
             return ['status' => 'rule-conflict'];
         }
         if (!scopedGateway($root, $next, $family, $outInterface, $nextHop)) {
             return ['status' => 'gateway-conflict'];
         }
-        if ($gateway === $next) {
-            return ['status' => 'already-current', 'rule' => $snapshot];
+        $snapshot['gateway'] = $next;
+        $snapshots[] = $snapshot;
+        if ($gateway !== $next) {
+            $updates[] = [$row, "rules.rule.$uuid.gateway", $gateway, $next];
+        } elseif ($previous !== $next) {
+            $alreadyCurrent++;
         }
-
-        // Use the vendor model to validate the field, then commit only that
-        // leaf through Config. Saving the whole Filter model also synchronizes
-        // legacy NAT settings, which are outside this operation's scope.
-        $model = new Filter();
-        $reference = "rules.rule.$uuid.gateway";
+    }
+    if ($updates === []) {
+        return ['status' => 'already-current', 'rules' => $snapshots];
+    }
+    // A partial after-state is external drift, since the model saves the
+    // complete batch under one native lock.
+    if ($alreadyCurrent !== 0) {
+        return ['status' => 'rule-conflict'];
+    }
+    $model = new Filter();
+    foreach ($updates as [, $reference, $gateway, $next]) {
         $field = $model->getNodeByReference($reference);
         if ($field === null || $field->getValue() !== $gateway
-            || !$model->setNodeByReference($reference, $next) || $field->getValue() !== $next
-            || count($model->performValidation()) !== 0) {
+            || !$model->setNodeByReference($reference, $next) || $field->getValue() !== $next) {
             return ['status' => 'unsupported-gateway'];
         }
-        $row->gateway = $next;
-        $config->save();
-        $snapshot['gateway'] = $next;
-        return ['status' => 'saved', 'rule' => $snapshot];
-    } finally {
-        $config->unlock();
     }
+    if (count($model->performValidation()) !== 0) {
+        return ['status' => 'unsupported-gateway'];
+    }
+    // Copy only the validated gateway leaves. Saving the whole Filter model
+    // would synchronize unrelated legacy NAT configuration.
+    foreach ($updates as [$row, , , $next]) {
+        $row->gateway = $next;
+    }
+    $config->save();
+    return ['status' => 'saved', 'rules' => $snapshots];
 }
 
 function scopedFilterObservation(SimpleXMLElement $root, SimpleXMLElement $row, array $base, string $target): array

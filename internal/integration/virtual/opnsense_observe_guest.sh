@@ -105,6 +105,9 @@ fi
 if [ -r /mnt/probe/scoped-rule.sh ]; then
   . /mnt/probe/scoped-rule.sh
 fi
+if [ -r /mnt/probe/scoped-batch.sh ]; then
+  . /mnt/probe/scoped-batch.sh
+fi
 if [ -r /mnt/probe/scoped-packet-path.sh ]; then
   . /mnt/probe/scoped-packet-path.sh
 fi

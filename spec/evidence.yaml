@@ -1621,3 +1621,22 @@ evidence:
       - icsm-77
     limitations:
       - 仅原生 WG 基线。未执行由 Switchyard 安装的直连 WG 入口、GNS3 跨节点或吞吐验收。
+  - id: icsm-959
+    title: 实际 PF 原生批次只修改并恢复已归属网关
+    kind: test
+    result: supports
+    context: verification/opnsense-scoped-batch-2026-11-25.json
+    coverage: partial
+    configuration: 已签名 OPNsense 26.1.11_10、FreeBSD 14.3-p16、QEMU 11.1.3/KVM、Automation 与活动 PF
+    scenario: 两规则争用、后序谓词冲突、精确重放和独立 deny 并发增加后的作用域回退
+    version: finicky-vampirebat 基线 e7c10fe 加作用域批次原语
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_opnsense_offline_upgrade.sh scoped-batch
+    covers:
+      - icsm-96
+      - icsm-98
+    limitations:
+      - 验证原生批次原语与厂商激活；正式节点管理探针、安装日志、崩溃和回执闭环仍待 icsm-932。
