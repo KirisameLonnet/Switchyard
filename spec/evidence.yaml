@@ -1870,3 +1870,19 @@ evidence:
       - icsm-93
     limitations:
       - 直连 v7 未完成正式 Work 节点领用、中心签名回执和协调故障矩阵
+  - id: icsm-993
+    title: 签名来宾直连 WireGuard 冻结输入的正式 v7 发布和双 mTLS 领用
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-formal-release-2026-11-25.json
+    coverage: partial
+    configuration: Alpine 3.24.4 QEMU KVM 真实 WireGuard，隔离双 serve、Kratos、PostgreSQL 和 mTLS etcd 双权威
+    scenario: 实际冻结字节经两副本正式预览和提交，使用五进程复算 PlanHash；合法投影成功，拒绝越权、过期、旧代次和篡改
+    version: 7af4ed2 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-109
+    limitations:
+      - 在线来宾领用后执行同一 Work、签名确认及故障矩阵仍待验证

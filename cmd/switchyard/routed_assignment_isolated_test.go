@@ -28,7 +28,13 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	first, second *http.Client, inputs domain.CompilationInputs, policy []byte, initial *v1.GetCommitWorkResponse, mode string,
 ) {
 	t.Helper()
-	const tenant, node, namespace = "tenant-a", "router", "test-router"
+	const tenant = "tenant-a"
+	node, namespace := "router", "test-router"
+	leases := domain.RoutedPlanLeases{Prerouting: "classified", Forwarding: "guarded", Egresses: []string{"routed-v4", "routed-v6"}}
+	if mode == "serve-wireguard-release" {
+		node, namespace = "wg-node", "wg-data"
+		leases = domain.RoutedPlanLeases{Prerouting: "classifier", Forwarding: "forwarding", Egresses: []string{"wg-egress"}}
+	}
 	const initialOperation, shortOperation, renewal, nextOperation, alteredOperation = "initial-routed", "short-routed", "renew-routed", "next-routed", "altered-routed"
 	const rollbackOperation = "rollback-routed"
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
@@ -92,7 +98,7 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 		ReleaseResourceID: inputs.ResourceID, ReleaseWorkID: initial.WorkId, TargetRevision: initial.Revision,
 		InputGeneration: inputs.Generation, PlanHash: initial.PlanHash, ArtifactDigest: initial.ArtifactDigest,
 		ExpiresAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339),
-		Leases:    domain.RoutedPlanLeases{Prerouting: "classified", Forwarding: "guarded", Egresses: []string{"routed-v4", "routed-v6"}}}
+		Leases:    leases}
 	bad := p
 	bad.Leases.Forwarding = "other-chain"
 	issue(bad, false)

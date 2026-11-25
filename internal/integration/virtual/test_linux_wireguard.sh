@@ -8,8 +8,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 test "$(id -u)" -ne 0
 mode=${1:-native}
 case "$#:$mode" in
-  0:native|1:native|1:observation|1:direct|1:program) ;;
-  *) echo 'usage: test_linux_wireguard.sh [native|observation|direct|program]' >&2; exit 2 ;;
+  0:native|1:native|1:observation|1:direct|1:program|1:release-inputs) ;;
+  *) echo 'usage: test_linux_wireguard.sh [native|observation|direct|program|release-inputs]' >&2; exit 2 ;;
 esac
 test -r /dev/kvm && test -w /dev/kvm
 test -x "$SWITCHYARD_QEMU_ROOT/usr/bin/qemu-system-x86_64"
@@ -28,14 +28,15 @@ cp "$root/internal/integration/virtual/linux_wireguard_guest.sh" "$work/media/fi
 if [ "$mode" != native ]; then
   (cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOPROXY=off GOSUMDB=off go build -o "$work/media/switchyard" ./cmd/switchyard)
 fi
-if [ "$mode" = direct ] || [ "$mode" = program ]; then
+if [ "$mode" = direct ] || [ "$mode" = program ] || [ "$mode" = release-inputs ]; then
   cp "$root/internal/integration/virtual/linux_wireguard_direct_guest.sh" "$work/media/direct.sh"
 fi
-if [ "$mode" = program ]; then
+if [ "$mode" = program ] || [ "$mode" = release-inputs ]; then
   cp "$root/internal/integration/virtual/linux_wireguard_program_guest.sh" "$work/media/program.sh"
   (cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOPROXY=off GOSUMDB=off go test -tags switchyard_isolated_test -c \
     -o "$work/media/wireguard-program.test" ./internal/platform/linuxnft)
 fi
+if [ "$mode" = release-inputs ]; then touch "$work/media/export-inputs"; fi
 mkisofs -quiet -R -o "$work/fixture.iso" "$work/media"
 
 bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
@@ -64,9 +65,13 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
       tr -d "\r" < /work/wireguard-serial.log | grep -q "^Switchyard verified the direct WireGuard FIB"
       exit 0
     fi
-    if [ "$SWITCHYARD_WG_MODE" = program ]; then
+    if [ "$SWITCHYARD_WG_MODE" = program ] || [ "$SWITCHYARD_WG_MODE" = release-inputs ]; then
       tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|Switchyard native WireGuard program|SWY_WG_RESULT=0|--- PASS:)|shipped compile and node scope verification"
       tr -d "\r" < /work/wireguard-serial.log | grep -q "^Switchyard native WireGuard program"
+      if [ "$SWITCHYARD_WG_MODE" = release-inputs ]; then
+        tr -d "\r" < /work/wireguard-serial.log | sed -n "s/^SWY_WG_FROZEN_INPUTS=//p" |
+          jq -ce -s "select(length == 1) | .[0] | select(keys == [\"capabilities\",\"intent\",\"inventory\",\"rule-sources\"])"
+      fi
       exit 0
     fi
     tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|nftables|WireGuard native|Native WireGuard|Native dual-stack|SWY_WG_RESULT=0|[{])"

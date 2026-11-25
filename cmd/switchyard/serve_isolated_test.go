@@ -145,13 +145,17 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-opnsense-release" || mode == pfLiveServeMode {
+	if mode == "serve-opnsense-release" || mode == pfLiveServeMode || mode == "serve-wireguard-release" {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
 		}
+		releaseScope := domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: pfReleaseScope}
+		if mode == "serve-wireguard-release" {
+			releaseScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "wg-node", NamespaceID: "wg-data"}
+		}
 		head.RoutedSigners = []domain.NodeRecoverySigner{{
-			Scope:     domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: pfReleaseScope},
+			Scope:     releaseScope,
 			PublicKey: base64.RawURLEncoding.EncodeToString(public),
 		}}
 		clear(private)
@@ -1530,7 +1534,8 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
-	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || routedNativeServeMode(mode) {
+	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode ||
+		mode == "serve-wireguard-release" || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if routedMultiServeMode(mode) {

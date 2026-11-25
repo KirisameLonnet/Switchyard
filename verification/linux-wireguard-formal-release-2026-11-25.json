@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-958",
+  "checkout": "7af4ed2 加本记录的签名来宾冻结输入导出和正式控制面联测工作区变更",
+  "environment": {
+    "guest": "签名 Alpine 3.24.4 amd64，Linux 6.18.60-0-virt，wireguard-tools 1.0.20260223，QEMU 11.1.3 KVM，无来宾网卡",
+    "control": "隔离 rootless Docker、两个真实交付 serve 副本、Ory Kratos、PostgreSQL、两个实际 etcd 3.6.17 mTLS 权威",
+    "toolchain": "go1.27.4-X:nodwarf5 Linux amd64，无 CGO"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh release-inputs",
+      "exit": 0,
+      "transcriptSha256": "7a445e86a407346b9b05c5ffc9f7bdcac1e70bada72d9d8bcdf1175b65f8f110",
+      "guestSerialSha256": "6d96b42c5647e403a78382f1efe279c189d005bc202445cba4ec52fc19fe722c",
+      "exportedInputEnvelopeSha256": "f39238de0121d529df40f545ea3a68f53ad7caf95fc841de181a04b74dae82af",
+      "localPlanHash": "1eccc575637845c23987745542e8a741cdd25f369a8485e1108f7798689fd357",
+      "outputExcerpt": ["shipped compile and node scope verification reproduced the actual WireGuard program", "SWY_WG_RESULT=0"]
+    },
+    {
+      "command": "SWITCHYARD_WG_TEST_INPUTS=EXPORTED_NATIVE_ENVELOPE internal/integration/orykratos/test_isolated.sh serve-wireguard-release",
+      "exit": 0,
+      "transcriptSha256": "b848b120baf5831bb4c4291534c04795feff8e7ecc60c3243c9a7df1c477b74d",
+      "outputExcerpt": [
+        "real Ory login on one origin succeeded across both serve replicas",
+        "five independent offline compilation processes reproduced the exact durable release JSON and PlanHash",
+        "the actual read-only node was limited to its projected route plan, required its fence and previous revision, and rejected an expired or superseded permit and an obsolete observation generation",
+        "the shipped node's PlanHash and native renderer refused altered structured data even with matching etcd records",
+        "--- PASS: TestIsolatedServeBrowser (8.94s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "792c293800af57c8423c911545981eccff2841e318803c523f0a93a6b25da71e",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "同一签名来宾执行双端观测、直连编译和产品原生链写入后，按二进制原样导出四份冻结输入。导出只包含实验不可路由地址和公开密钥摘要。",
+    "正式 serve 以真实登录及权限边界接受相同输入，两个副本预览同一内容并原子提交。故意扩大的目标和缺失的回程证据拒绝，较旧输入代次及其他 PlanHash 无提交写入。",
+    "正式节点经双 mTLS 权威领取作用域制品。空或错误链租约、其他作用域、过期、旧 fence、旧代次及故意篡改的原生制品拒绝。相同发布可用独立正式 compile 重建全部制品字节。"
+  ],
+  "limitations": [
+    "来宾原生执行与正式控制面通过导出的同一输入分别验证。正式领用进程仍未在该在线来宾激活同一 Work，中心签名回执、确认丢失和跨节点协调继续验证。"
+  ]
+}

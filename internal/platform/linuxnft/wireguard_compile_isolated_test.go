@@ -4,6 +4,7 @@ package linuxnft
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -57,12 +58,14 @@ func compileNativeWireGuardFixture(t *testing.T, observed domain.LinuxRoutedProg
 	}
 	args := []string{"compile", "--tenant", tenant, "--compiler-version", compiler.LinuxWireGuardReleaseCompiler}
 	dir := t.TempDir()
+	frozen := make(map[string][]byte, len(inputs))
 	for _, input := range inputs {
 		name := filepath.Join(dir, input.name+".json")
 		raw, err := json.Marshal(input.body)
 		if err != nil || os.WriteFile(name, raw, 0600) != nil {
 			t.Fatalf("write native compiler input %s: %v", input.name, err)
 		}
+		frozen[input.name] = raw
 		args = append(args, "--"+input.name, name, "--"+input.name+"-version", "native-wireguard")
 	}
 	raw, err := exec.CommandContext(t.Context(), "/mnt/switchyard/switchyard", args...).CombinedOutput()
@@ -80,6 +83,13 @@ func compileNativeWireGuardFixture(t *testing.T, observed domain.LinuxRoutedProg
 		t.Fatalf("compiled and verified plan did not preserve the native route binding: %v", err)
 	}
 	t.Logf("shipped compile and node scope verification reproduced the actual WireGuard program at PlanHash %s", release.PlanHash)
+	if _, err := os.Stat("/mnt/switchyard/export-inputs"); err == nil {
+		raw, err := json.Marshal(frozen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Printf("SWY_WG_FROZEN_INPUTS=%s\n", raw)
+	}
 	return plan.Plan.Program
 }
 

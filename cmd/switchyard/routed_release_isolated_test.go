@@ -25,7 +25,7 @@ import (
 )
 
 func routedServeMode(mode string) bool {
-	return mode == "serve-routed-release" || mode == "serve-routed-authority" || routedNativeServeMode(mode)
+	return mode == "serve-routed-release" || mode == "serve-routed-authority" || mode == "serve-wireguard-release" || routedNativeServeMode(mode)
 }
 
 func routedNativeServeMode(mode string) bool {
@@ -162,7 +162,11 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 			"invalid-intent", "intent", "")
 		t.Log("official preview refused a semantically equivalent substituted group instead of accepting it as the frozen rule-source version")
 	} else {
-		assertCompileDiagnostic(t, rejected, "unreachable-path", "inventory.witnesses", "router")
+		node := "router"
+		if mode == "serve-wireguard-release" {
+			node = "wg-node"
+		}
+		assertCompileDiagnostic(t, rejected, "unreachable-path", "inventory.witnesses", node)
 	}
 	if mode == "serve-routed-choice" {
 		unknown := bytes.Replace(policy, []byte(`"backup-exit"`), []byte(`"unknown-backup"`), 1)
@@ -319,6 +323,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantSchema = compiler.LinuxExistingNATPlanSchema
 		wantCompiler = compiler.LinuxExistingNATReleaseCompiler
 	}
+	if mode == "serve-wireguard-release" {
+		wantSchema = compiler.LinuxWireGuardPlanSchema
+		wantCompiler = compiler.LinuxWireGuardReleaseCompiler
+	}
 	if err := json.Unmarshal(result.Responses[2].GetResponseRange().Kvs[0].Value, &record); err != nil ||
 		record.PlanHash != authorizedHash || serveTestDigest(record.Artifact) != work.ArtifactDigest ||
 		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != wantSchema ||
@@ -327,6 +335,13 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("durable routed output did not contain both exact paths and the verified artifact")
 	}
 	routes := plan.NativePlans[0].Program.Routes
+	if mode == "serve-wireguard-release" {
+		for _, route := range routes {
+			if route.Gateway.IsValid() || route.WireGuard == nil || route.NativeNextHop() != route.Destination || !route.WireGuard.Valid() {
+				t.Fatal("the official release did not preserve the reciprocal native WireGuard binding")
+			}
+		}
+	}
 	if mode == "serve-routed-nat" {
 		snat := plan.NativePlans[0].ExistingSNAT
 		if len(snat) != 1 || snat[0].RouteIndex != 0 || snat[0].NodeID != "egress-host" || snat[0].LeaseID != "nat-existing-lease" ||
