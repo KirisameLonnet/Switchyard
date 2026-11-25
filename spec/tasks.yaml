@@ -12615,7 +12615,7 @@ tasks:
       - icsm-911
   - id: icsm-938
     title: 准备可重建的隔离 GNS3 与 QEMU 多平台拓扑
-    status: ready
+    status: done
     priority: high
     intent: verify
     description: 扩展已验证的 GNS3/KVM 串口启动，建立仅在独立网络中的多接入点、备选出口、Linux 和 OPNsense 客体与流量发生器。核对签名镜像、版本、链路与未部署产品时的原生包基线。
@@ -12625,6 +12625,16 @@ tasks:
       - icsm-133
     dependsOn:
       - icsm-799
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T10:52:45.394Z
+      until: 2026-11-25T23:08:26.140Z
+      epoch: 2
   - id: icsm-939
     title: 在 20 个真实转发节点与 1000 角色上测量原生等价基线
     status: ready
@@ -12916,7 +12926,7 @@ tasks:
       - icsm-860
   - id: icsm-961
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -12928,9 +12938,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario~6
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-962
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -12948,9 +12961,12 @@ tasks:
     originKey: qaw:icsm-84:measure~6
     dependsOn:
       - icsm-961
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-963
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -12965,3 +12981,6 @@ tasks:
     originKey: qaw:icsm-84:priority~6
     dependsOn:
       - icsm-962
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

@@ -1,13 +1,20 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-case "${1:-upgrade}" in
-  upgrade) stages='sets packages verify' ;;
+mode=${1:-upgrade}
+case "$mode" in
+  upgrade|export-lab) stages='sets packages verify' ;;
   inspect) stages='sets packages inspect' ;;
   rollback-scope) stages='sets packages inspect' ;;
   scoped-rule|scoped-batch|scoped-packet-path|scoped-compile|scoped-compile-v6) stages='sets packages inspect' ;;
   *) exit 2 ;;
 esac
+if [ "$mode" = export-lab ]; then
+  : "${SWITCHYARD_OPNSENSE_LAB_DISK:?set a new absolute path for the verified private lab disk}"
+  case "$SWITCHYARD_OPNSENSE_LAB_DISK" in /*.qcow2) ;; *) exit 2 ;; esac
+  test ! -e "$SWITCHYARD_OPNSENSE_LAB_DISK"
+  test -d "$(dirname -- "$SWITCHYARD_OPNSENSE_LAB_DISK")"
+fi
 : "${SWITCHYARD_QEMU_ROOT:?set the private QEMU toolkit prefix}"
 : "${SWITCHYARD_OPNSENSE_BASE_IMAGE:?set the signed OPNsense 26.1.6 Nano raw image}"
 : "${SWITCHYARD_OPNSENSE_OFFLINE_ISO:?set the 26.1.11 signed sets and packages media}"
@@ -24,7 +31,7 @@ printf '%s  %s\n' 93c90f1392a7161f2b6091846eaa02443d0fb309590f77c34c5fa6b6b6bb9d
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/switchyard-opnsense-upgrade.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
-if [ "${1:-upgrade}" != upgrade ]; then
+if [ "$mode" != upgrade ] && [ "$mode" != export-lab ]; then
   mkdir "$work/observer"
   (cd "$root" && GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -o "$work/observer/switchyard" ./cmd/switchyard)
   cp "$root/internal/integration/virtual/opnsense_observe_guest.sh" "$work/observer/observe.sh"
@@ -87,4 +94,19 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
         fi
       fi
     done
-  ' sh "${1:-upgrade}" $stages
+    if [ "$mode" = export-lab ]; then
+      qemu-img convert -f qcow2 -O qcow2 /work/os.qcow2 /work/lab.qcow2
+      qemu-img check /work/lab.qcow2
+    fi
+  ' sh "$mode" $stages
+if [ "$mode" = export-lab ]; then
+  target_dir=$(dirname -- "$SWITCHYARD_OPNSENSE_LAB_DISK")
+  staging=$(mktemp "$target_dir/.switchyard-opnsense-lab.XXXXXX")
+  if cp --sparse=always "$work/lab.qcow2" "$staging" && ln -T -- "$staging" "$SWITCHYARD_OPNSENSE_LAB_DISK"; then
+    unlink -- "$staging"
+    sha256sum "$SWITCHYARD_OPNSENSE_LAB_DISK"
+  else
+    unlink -- "$staging"
+    exit 1
+  fi
+fi

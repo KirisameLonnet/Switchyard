@@ -1660,3 +1660,22 @@ evidence:
       - icsm-122
     limitations:
       - 覆盖签名外置历史和一个原生阻断节点；跨平台、完整拓扑和吞吐另有任务。
+  - id: icsm-964
+    title: GNS3 五台实际 KVM 来宾验证双接入与双出口原生基线
+    kind: test
+    result: supports
+    context: verification/gns3-routed-native-baseline-2026-11-25.json
+    coverage: partial
+    configuration: GNS3 2.2.61、QEMU 11.1.3/KVM、签名 OPNsense 26.1.11_10 与 4 台 Alpine 3.24.4 来宾，私有四条链路
+    scenario: 两个接入点双栈到同一目标，真实主链路故障、备用出口和主链路恢复
+    version: 基线 a8b50c9 加原生 GNS3 可重建夹具
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_gns3_routed_lab.sh
+    covers:
+      - icsm-132
+      - icsm-133
+    limitations:
+      - 1 台实际转发来宾与 4 台真实端点；此为原生连通基线，无产品协调或吞吐结论。

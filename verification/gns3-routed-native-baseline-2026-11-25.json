@@ -1,0 +1,73 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-938"],
+  "requirements": ["icsm-132", "icsm-133"],
+  "workspace": "finicky-vampirebat，基线 a8b50c9 加私有镜像导出及 GNS3 多来宾基线夹具。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto、Bubblewrap 0.13.1、GNS3 2.2.61、QEMU 11.1.3/KVM、uBridge 1.3.2 at ac30bae2d67720debadea08dca7baf9509568bef",
+    "router": "OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16、FRR 10.6.1、os-frr 1.53_3、1 vCPU、2048 MiB、4 VirtIO NIC",
+    "endpoints": "4 台独立 Alpine 3.24.4 amd64、Linux 6.18.60-0-virt、每台 1 vCPU、768 MiB、1 VirtIO NIC",
+    "isolation": "私有用户、挂载、PID、网络命名空间。宿主网络内仅回环，无 Docker 或外部设备。GNS3/uBridge 通过回环上的本地 UDP 构造四条独立链路。镜像只读，多来宾使用各自的虚拟内核。"
+  },
+  "artifacts": {
+    "opnsenseImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "opnsenseBaseSha256": "0ca821a4d785be4180b7509a231a118225234fe437e8ccb60a560b7997b5bbb4",
+    "opnsenseSignedOfflineMediaSha256": "93c90f1392a7161f2b6091846eaa02443d0fb309590f77c34c5fa6b6b6bb9da7",
+    "alpineSignedVirtIsoSha256": "157d353f8e54252cad2d9812a0d56bb7fa2231fc154a110e1d180d7480ef8b4f"
+  },
+  "configuration": "使用 test_opnsense_offline_upgrade.sh export-lab 从固定签名介质创建无 backing file 的私有 qcow2。以其 SHA-256、已验签 Alpine ISO 和固定工具运行 test_gns3_routed_lab.sh。用一次性项目创建两个独立接入点、两个出口和共用的双栈目的地址。",
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_opnsense_offline_upgrade.sh export-lab",
+      "exit": 0,
+      "transcriptSha256": "14756cd79ffc81419bdae4b3668492d394112e356ef020353d6ea33783a4249d",
+      "outputExcerpt": ["OPNsense 26.1.11_10 (amd64)", "frr10 10.6.1", "No errors were found on the image."]
+    },
+    {
+      "command": "internal/integration/virtual/test_gns3_routed_lab.sh",
+      "configuration": "三来宾原型，一个接入点和一个出口",
+      "exit": 0,
+      "transcriptSha256": "505db9285be6861579a123c1fe97f220c31ac184fd176edac6bf1145b5109fdb",
+      "outputExcerpt": ["Suspending the real uplink removed both forwarding paths without losing the ingress router; resuming the same GNS3 link restored replies."]
+    },
+    {
+      "command": "internal/integration/virtual/test_gns3_routed_lab.sh",
+      "configuration": "五来宾，初次使用长串口命令",
+      "exit": 1,
+      "transcriptSha256": "05cbca358400bec678618a5e96f3e9a4804c3dd4435d5a2894d85dd74125b228",
+      "outputExcerpt": ["Error: timed out waiting for opnsense console"],
+      "finding": "单次四接口长命令在 FreeBSD 单用户串口处未完整接收。修复后按接口发短命令，分别等待状态回执。"
+    },
+    {
+      "command": "internal/integration/virtual/test_gns3_routed_lab.sh",
+      "configuration": "最终五来宾与四条 GNS3 链路",
+      "exit": 0,
+      "transcriptSha256": "6c1eee44b62e4b2e588c4b946e368bfe76f2c34c6a9d325d72dbd816a129f26c",
+      "serverLogSha256": "db9338b201315819d4f84d322131ab58b06e70f628447f666e24262183a4dff5",
+      "guestSerialSha256": {
+        "opnsense": "5d794351468d01280b412ad80e0fb11b264fa407249551ee56acfc2e3b1fcdd6",
+        "ingress-a": "b51780c63fd0b26f326ccb2fe23865d23d21e61b71d432778bc0f4a97c9286ee",
+        "ingress-b": "a3d93feb86bd61bbf27011f03867caa461976f67c1740e7d7a8cd06dc772794d",
+        "egress-a": "0671c1e6877ec2a47297e7830deb3b507526cbdc76b0816dc2267f0c9cd6a487",
+        "egress-b": "1c3d933c3098448809f78f5b1201ebed1ee24f67290310732eaa76be1f9eb344"
+      },
+      "outputExcerpt": [
+        "GNS3 2.2.61: OPNsense 26.1.11_10 forwarded both native address families from two independent Alpine 3.24.4 ingress guests via two real uplinks.",
+        "Suspending the real primary uplink broke only the selected path. Both ingresses reached the same dual-stack target via the alternate, then the restored primary."
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "862deec30834e66ac9d946f3a2710156fa31241e851b93d0bc2645ca34bb9e5f",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "两台接入来宾分别对同一 IPv4/IPv6 目的发真实 ICMP 请求，实际回程通过 OPNsense。暂停主出口链路后两边原目标均不可达，独立备用链路仍通。原生选路转至备用，两边同一目标均恢复。恢复主链路和原选路后再次通过。",
+    "原生基线有五台实际 KVM 来宾，其中一台实际转发，另外四台发流量或接收。"
+  ],
+  "limitations": [
+    "测试运行原生网卡、原生路由和 GNS3 链路故障。产品协调器和节点安装未部署在此拓扑。没有测量稳态吞吐，不能用于 20 个真实转发节点和 95% 门槛。"
+  ]
+}
