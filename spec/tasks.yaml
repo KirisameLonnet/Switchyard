@@ -11431,3 +11431,26 @@ tasks:
       since: 2026-11-25T04:02:19.661Z
       until: 2026-11-25T16:07:37.678Z
       epoch: 2
+  - id: icsm-856
+    title: 节点持久发送原生回执并在许可过期后核实历史确认
+    status: done
+    priority: high
+    intent: build
+    description: 在已有原生执行锁内核对已确认日志并原子写入签名，任何发送前持久保存。现行许可重启仍核对实际数据面；过期后仅重试已签署同一历史证明，接收端只确认原已收录结果。隔离验证实际进程中断、过期后精确读取、历史缺失拒绝和原生代次不被改写。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    dependsOn:
+      - icsm-850
+      - icsm-852
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T04:11:13.418Z
+      until: 2026-11-25T16:13:52.254Z
+      epoch: 2

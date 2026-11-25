@@ -1021,3 +1021,18 @@ evidence:
       - icsm-78
     limitations:
       - 覆盖正式 v4 源和目的闭区间、跨租户控制、FIB 中部例外及原生首装。NAT、多平台和区间变更时的策略交集分别验收。
+  - id: icsm-857
+    title: 真实节点签名跨重启及过期查询保持历史与原生一致
+    kind: test
+    result: supports
+    context: verification/routed-durable-receipt-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 真实 SIGKILL、过期、正式 mTLS 与原生链逐字节比较
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+    limitations:
+      - 实际进程丢失、签名持久化、过期历史读和缺历史失败。权威切换与网络丢包另行测试。

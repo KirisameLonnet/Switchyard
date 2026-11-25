@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-856"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-84"],
+  "workspace": "finicky-vampirebat，基线 051d492 与本提交的节点回执持久发送路径。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "一次性正式控制面和 Linux 节点，正式 mTLS 回执接收，独立命名空间内的真实双栈报文、专用密钥与日志。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-watch",
+      "exit": 0,
+      "transcriptSha256": "a6eddb31003a72281dbf88d51cda6d4276c8887a2bc7d34b314384f6412f115d",
+      "outputExcerpt": [
+        "the restarted node replayed the durable receipt with an expired, non-executable permit; the immutable etcd revision stayed the same",
+        "expired receipt replay from the node journal preserved both native chains and the sealed bytes; missing server history was rejected",
+        "the same authentic expired receipt could not create a new confirmation after its immutable history was removed",
+        "--- PASS: TestIsolatedServeBrowser (21.49s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-schedule",
+      "exit": 0,
+      "transcriptSha256": "b85b2e8affc4a7578c8fdc35c39c4006622857b9caa1d0fcf83e9d0af57f7eb1",
+      "outputExcerpt": [
+        "actual serial IPv4 and IPv6 stayed blocked before the downstream receipt and crossed both native routers after automatic scheduling and reports",
+        "--- PASS: TestIsolatedServeBrowser (10.88s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "08fbd392eaf5fa2479b17dbf284dbb8a3b9f5c95c56e438f668eb29ff3d5aeba",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "scope": [
+    "真实节点中断后从原生日志恢复并持久签名，由正式接收端确认。再次 SIGKILL 节点以丢弃进程状态，实际等待到许可过期，验证正式执行授权拒绝。随后常驻进程从持久签名取回原确认，原生链逐字节回读与记录修订保持稳定。",
+    "移除真实不可变收录历史后再重启。正式接收端拒绝仍具有效签名的过期回执，Work 进入未知，没有重新创建历史。受管原生链和签名文件未改写。"
+  ],
+  "limitations": [
+    "覆盖许可过期和实际进程丢失后查询已收录历史，以及缺失历史的拒绝。独立集群切换、多目标操作交错和用于回执发送通道的网络丢包故障另行验收。"
+  ]
+}

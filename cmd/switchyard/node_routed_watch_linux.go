@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -12,13 +13,16 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"reflect"
 	"strconv"
 	"syscall"
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
@@ -88,7 +92,8 @@ func runNodeRoutedWatch(args []string, out io.Writer) error {
 	defer clear(key)
 	cancel()
 	watch := nodeRoutedWatch{config: config, authority: authority, client: client, feed: feed,
-		receiver: v1.NewRoutedReceiptServiceClient(receiver), key: key, output: json.NewEncoder(out)}
+		receiver: v1.NewRoutedReceiptServiceClient(receiver), key: key, output: json.NewEncoder(out),
+		signer: domain.NodeRecoverySigner{Scope: config.Scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}}
 	return watch.run(ctx)
 }
 
@@ -112,9 +117,10 @@ type nodeRoutedWatch struct {
 	feed      *etcd.RoutedNodeFeed
 	receiver  v1.RoutedReceiptServiceClient
 	key       ed25519.PrivateKey
+	signer    domain.NodeRecoverySigner
 	output    *json.Encoder
 	lastEvent nodeRoutedWatchEvent
-	confirmed string
+	confirmed *etcd.RoutedPlanRequest
 	pending   *domain.SignedRoutedInstallation
 }
 
@@ -153,13 +159,13 @@ func (w *nodeRoutedWatch) reconcile(ctx context.Context, request *etcd.RoutedPla
 		return poll, w.emit(nodeRoutedWatchEvent{State: "waiting"})
 	}
 	id := request.OperationID
-	if id == w.confirmed {
+	if w.confirmed != nil && reflect.DeepEqual(*w.confirmed, *request) {
 		return poll, nil
 	}
-	if w.pending == nil || w.pending.Installation.Permit.OperationID != id {
+	if w.pending == nil || !receiptMatchesRequest(w.pending.Installation.Permit, *request) {
 		w.pending = nil
 		apply, cancel := context.WithTimeout(ctx, 18*time.Second)
-		receipt, err := w.apply(apply, *request)
+		receipt, err := w.localReceipt(apply, *request)
 		cancel()
 		if err != nil {
 			return retry, w.emit(nodeRoutedWatchEvent{State: "installation-unconfirmed", OperationID: id})
@@ -175,10 +181,46 @@ func (w *nodeRoutedWatch) reconcile(ctx context.Context, request *etcd.RoutedPla
 	_, err = w.receiver.RecordRoutedReceipt(report, &v1.RecordRoutedReceiptRequest{SignedReceipt: raw})
 	cancel()
 	if err != nil {
+		if status.Code(err) == codes.FailedPrecondition {
+			return poll, w.emit(nodeRoutedWatchEvent{State: "receipt-rejected", OperationID: id, TargetRevision: p.TargetRevision})
+		}
 		return retry, w.emit(nodeRoutedWatchEvent{State: "receipt-unconfirmed", OperationID: id, TargetRevision: p.TargetRevision})
 	}
-	w.pending, w.confirmed = nil, id
+	w.pending, w.confirmed = nil, request
 	return poll, w.emit(nodeRoutedWatchEvent{State: "confirmed", OperationID: id, TargetRevision: p.TargetRevision})
+}
+
+func receiptMatchesRequest(permit domain.RoutedPlanPermit, request etcd.RoutedPlanRequest) bool {
+	return permit.TenantID == request.TenantID && permit.NodeID == request.NodeID && permit.NamespaceID == request.NamespaceID &&
+		permit.OperationID == request.OperationID && permit.ScopedOperation == request.ScopedOperation && permit.NodeFence == request.NodeFence &&
+		permit.ExpectedCurrentRevision == request.ExpectedCurrentRevision && reflect.DeepEqual(permit.Leases, request.Leases)
+}
+
+func (w *nodeRoutedWatch) localReceipt(ctx context.Context, request etcd.RoutedPlanRequest) (domain.SignedRoutedInstallation, error) {
+	stored, found, err := w.config.ReadRoutedReceipt()
+	if err != nil {
+		return domain.SignedRoutedInstallation{}, err
+	}
+	if found && receiptMatchesRequest(stored.Installation.Permit, request) {
+		if err := stored.Verify(w.config.Authority.Recovery.AuthorityID, w.signer); err != nil {
+			return domain.SignedRoutedInstallation{}, err
+		}
+		expires, err := time.Parse(time.RFC3339, stored.Installation.Permit.ExpiresAt)
+		if err != nil {
+			return domain.SignedRoutedInstallation{}, domain.ErrRoutedReceipt
+		}
+		if !time.Now().Before(expires) {
+			return stored, nil
+		}
+	}
+	receipt, err := w.apply(ctx, request)
+	if err != nil {
+		return domain.SignedRoutedInstallation{}, err
+	}
+	if err := w.config.PersistRoutedReceipt(receipt); err != nil {
+		return domain.SignedRoutedInstallation{}, err
+	}
+	return receipt, nil
 }
 
 func (w *nodeRoutedWatch) apply(ctx context.Context, request etcd.RoutedPlanRequest) (domain.SignedRoutedInstallation, error) {

@@ -23,8 +23,8 @@ stop_routed_watch() {
   docker exec "$node" /bin/sh -ec '
     IFS= read -r pid < "/tmp/watch-$1.pid"
     test "$(cat "/proc/$pid/comm")" = switchyard
-    kill -TERM "$pid"
-  ' watch "$1"
+    kill "-$2" "$pid"
+  ' watch "$1" "${2:-TERM}"
 }
 
 exercise_routed_watch() {
@@ -59,13 +59,27 @@ exercise_routed_watch() {
   routed_ping watch-confirmed-v4 192.0.2.2 203.0.113.80 0
   routed_ping watch-confirmed-v6 2001:db8:1::2 2001:db8:80::1 0
   [ "$(routed_counter managed_leaks)" -eq 0 ]
+  docker exec "$node" cat /tmp/native-routed-journal/routed-receipt.json > "$work/watch-sealed.json"
+  jq -e '.installation.permit.operationId == "watch-routed" and (.signature | length) == 86' "$work/watch-sealed.json" >/dev/null
+  for chain in managed_forwarding managed_classification; do
+    docker exec "$node" "$native_nft" -a -j list chain inet route_fixture "$chain" > "$work/watch-previous-$chain.json"
+  done
+  stop_routed_watch recovery KILL
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-watch-confirmed
 
   wait_published_node_marker routed-preflight-watch-replay
-  stop_routed_watch recovery
   start_routed_watch replay
   wait_routed_watch_line replay "$confirm"
   stop_routed_watch replay
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-watch-replayed
-  echo 'the restarted actual node watcher recovered forwarding, sent its own signed receipt to serve, and repeated the exact acknowledgement after a second restart'
+  wait_published_node_marker routed-preflight-watch-missing-history
+  start_routed_watch stale
+  wait_routed_watch_line stale '{"state":"receipt-rejected","operationId":"watch-routed","targetRevision":1}'
+  stop_routed_watch stale
+  for chain in managed_forwarding managed_classification; do
+    docker exec "$node" "$native_nft" -a -j list chain inet route_fixture "$chain" | cmp - "$work/watch-previous-$chain.json"
+  done
+  docker exec "$node" cat /tmp/native-routed-journal/routed-receipt.json | cmp - "$work/watch-sealed.json"
+  echo 'expired receipt replay from the node journal preserved both native chains and the sealed bytes; missing server history was rejected'
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-watch-rejected
 }

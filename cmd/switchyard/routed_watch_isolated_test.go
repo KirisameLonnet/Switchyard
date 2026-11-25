@@ -43,8 +43,8 @@ func serveTestRoutedWatch(t *testing.T, ctx context.Context, dir string, config 
 	p := domain.RoutedPlanPermit{TenantID: work.TenantId, NodeID: node, NamespaceID: namespace, OperationID: operation,
 		AuthorityEpoch: config.Recovery.Epoch, AuthorityGeneration: 1, NodeFence: 1, TargetRevision: work.Revision,
 		ReleaseResourceID: work.ResourceId, ReleaseWorkID: work.WorkId, InputGeneration: 2, PlanHash: work.PlanHash,
-		ArtifactDigest: work.ArtifactDigest, ExpiresAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339),
-		Leases: domain.RoutedPlanLeases{Prerouting: "classified", Forwarding: "guarded", Egresses: []string{"routed-v4", "routed-v6"}}}
+		ArtifactDigest: work.ArtifactDigest,
+		Leases:         domain.RoutedPlanLeases{Prerouting: "classified", Forwarding: "guarded", Egresses: []string{"routed-v4", "routed-v6"}}}
 	writer := blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery}
 	reader := nodeRoutedPlanConfig{Authority: writer}
 	reader.Authority.Intent.CertFile = filepath.Join(dir, "intent-node.pem")
@@ -69,6 +69,8 @@ func serveTestRoutedWatch(t *testing.T, ctx context.Context, dir string, config 
 	}
 	writeServeTestFile(t, "/tmp/routed-preflight-ready", []byte("ready\n"))
 	waitRoutedPreflight(t, ctx, "watch-waiting")
+	expires := time.Now().Add(15 * time.Second).UTC().Truncate(time.Second)
+	p.ExpiresAt = expires.Format(time.RFC3339)
 	operator, permitFile := filepath.Join(dir, "watch-writer.json"), filepath.Join(dir, "watch-permit.json")
 	writeServeTestJSON(t, operator, writer)
 	writeServeTestJSON(t, permitFile, p)
@@ -112,6 +114,12 @@ func serveTestRoutedWatch(t *testing.T, ctx context.Context, dir string, config 
 	if err != nil || len(first.Kvs) != 1 {
 		t.Fatal("the actual watching node did not send its receipt to serve")
 	}
+	waitServeTestWithin(t, ctx, nil, 20*time.Second, "the actual operation permit to expire", func() bool {
+		return !time.Now().Before(expires)
+	})
+	if _, err := readerAuthority.ReadRoutedPlan(ctx, nodeClient, config.ETCD.Root, *fresh.Pending); !errors.Is(err, etcd.ErrRoutedPermit) {
+		t.Fatalf("the expired permit remained executable: %v", err)
+	}
 	writeServeTestFile(t, "/tmp/routed-preflight-watch-replay", []byte("ready\n"))
 	waitRoutedPreflight(t, ctx, "watch-replayed")
 	after, err := intent.Get(ctx, receiptKey)
@@ -119,7 +127,18 @@ func serveTestRoutedWatch(t *testing.T, ctx context.Context, dir string, config 
 		t.Fatal("restart after acknowledgement did not replay the exact durable receipt")
 	}
 	check(v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED)
-	t.Log("the restarted node recovered the actual native guard, reported through serve, and replayed the confirmed receipt without changing its etcd revision")
+	t.Log("the restarted node replayed the durable receipt with an expired, non-executable permit; the immutable etcd revision stayed the same")
+	if _, err := intent.Delete(ctx, receiptKey); err != nil {
+		t.Fatal(err)
+	}
+	writeServeTestFile(t, "/tmp/routed-preflight-watch-missing-history", []byte("ready\n"))
+	waitRoutedPreflight(t, ctx, "watch-rejected")
+	missing, err := intent.Get(ctx, receiptKey)
+	if err != nil || len(missing.Kvs) != 0 {
+		t.Fatal("the expired receipt recreated missing history")
+	}
+	check(v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNKNOWN)
+	t.Log("the same authentic expired receipt could not create a new confirmation after its immutable history was removed")
 }
 
 func writeServeRoutedWatchConfig(t *testing.T, nodeDir, seedSource, receiver string, certificate tls.Certificate, serverPEM []byte,
