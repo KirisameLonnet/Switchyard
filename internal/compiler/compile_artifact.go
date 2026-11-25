@@ -29,6 +29,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return "switchyard.linux-host.release.v4", nil
 		case LinuxEgressChoiceCapabilitiesSchema:
 			return "switchyard.linux-host.release.v5", nil
+		case OPNsenseRouteCapabilitiesSchema:
+			return OPNsenseRouteReleaseCompiler, nil
 		}
 	}
 	return "", CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.schemaVersion", Details: "unknown capability snapshot"}
@@ -47,13 +49,20 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	}
 	var compilation any
 	var hash string
-	if backend == LinuxBlockReleaseCompiler {
+	switch backend {
+	case LinuxBlockReleaseCompiler:
 		plan, err := compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
 			return nil, "", err
 		}
 		compilation, hash = plan, plan.PlanHash
-	} else {
+	case OPNsenseRouteReleaseCompiler:
+		plan, err := compileOPNsenseRoutes(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		compilation, hash = plan, plan.PlanHash
+	default:
 		plan, err := compileLinuxHostRoutes(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
 			return nil, "", err
@@ -78,9 +87,12 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 	if err != nil {
 		return err
 	}
-	if backend == LinuxBlockReleaseCompiler {
+	switch backend {
+	case LinuxBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
-	} else {
+	case OPNsenseRouteReleaseCompiler:
+		_, err = readOPNsenseObservations(tenant, byKind)
+	default:
 		_, err = readHostObservations(tenant, byKind)
 	}
 	return err

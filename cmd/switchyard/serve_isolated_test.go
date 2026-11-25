@@ -215,7 +215,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				}
 				change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "legacy-policy", Operation: commitpolicy.OperationCommitIntent})
 			}
-			if mode == "serve-large-release" && tenant == "tenant-a" {
+			if (mode == "serve-large-release" || mode == "serve-opnsense-release") && tenant == "tenant-a" {
 				for _, operation := range []string{controller.WorkReadOperation, controller.WorkArtifactReadOperation, controller.WorkListOperation} {
 					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
 				}
@@ -356,6 +356,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == "serve-large-release" {
 		serveTestLargeRelease(t, ctx, dir, config, intent, client, peer, largeStorage, machines.authorized)
+		return
+	}
+	if mode == "serve-opnsense-release" {
+		serveTestOPNsenseRelease(t, ctx, dir, config, client, peer)
 		return
 	}
 	if routedServeMode(mode) {

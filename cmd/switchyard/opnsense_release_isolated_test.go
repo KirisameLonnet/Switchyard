@@ -1,0 +1,272 @@
+//go:build switchyard_isolated_test && linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+const pfReleaseTenant = "tenant-a"
+const pfReleaseNode = "opnsense-fixture"
+const pfReleaseScope = "router-scope"
+const pfReleaseSubject = "managed"
+
+func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, config serveConfig, browser, peer *http.Client) {
+	t.Helper()
+	var observed struct {
+		Fixture    string                        `json:"switchyardFixture"`
+		Candidates []domain.OPNsenseRuleEvidence `json:"candidates"`
+		MTU        uint32                        `json:"interfaceMtu"`
+	}
+	if readAuthorizeInput("/tmp/pf-release-observation.json", &observed, 32<<10) != nil ||
+		observed.Fixture != "pf-scoped-release" || observed.MTU != 1500 || len(observed.Candidates) != 2 ||
+		!observed.Candidates[0].Valid() || !observed.Candidates[1].Valid() {
+		t.Fatal("an isolated signed guest's exact PF observations are required")
+	}
+	a, b := observed.Candidates[0], observed.Candidates[1]
+	if a.PFRulesDigest != b.PFRulesDigest || a.Rule.CurrentGateway != a.Rule.TargetGateway ||
+		b.Rule.TargetGateway == a.Rule.TargetGateway || a.Rule.Family != "inet" || a.Rule.Protocol != "tcp" ||
+		a.Rule.Device != "epair0a" || a.Rule.Source.String() != "192.0.2.42" || a.Rule.Destination.String() != "203.0.113.70" {
+		t.Fatal("observations do not belong to the measured A/B VNET path")
+	}
+	snapshot := func(kind domain.SnapshotKind, version string, value any) domain.Snapshot {
+		t.Helper()
+		raw := []byte(testJSON(t, value))
+		return domain.Snapshot{Kind: kind, Version: version, Content: raw, Digest: serveTestDigest(raw)}
+	}
+	inputs := serveCompilationInputs(pfReleaseTenant, 1, "", "")
+	inventory := func(witnesses ...map[string]any) map[string]any {
+		return map[string]any{"schemaVersion": compiler.OPNsenseRouteInventorySchema, "complete": true,
+			"ingress": []map[string]any{{"tenantId": pfReleaseTenant, "subjectId": pfReleaseSubject, "nodeId": pfReleaseNode,
+				"namespaceId": pfReleaseScope, "interface": a.Rule.Device, "sources": []string{a.Rule.Source.String() + "/32"}}},
+			"witnesses": witnesses}
+	}
+	witnessA := servePFPathWitness(t, "egress-a", a, observed.MTU)
+	witnessB := servePFPathWitness(t, "egress-b", b, observed.MTU)
+	inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-1", inventory(witnessA, witnessB))
+	inputs.Capabilities = snapshot(domain.SnapshotCapabilities, "pf-native-1", map[string]any{
+		"schemaVersion": compiler.OPNsenseRouteCapabilitiesSchema,
+		"nodes": []map[string]any{{"nodeId": pfReleaseNode, "namespaceId": pfReleaseScope, "ownerTenant": pfReleaseTenant,
+			"rules": []map[string]any{{"subjectId": pfReleaseSubject, "candidates": []map[string]any{
+				{"egressId": "egress-a", "evidence": a}, {"egressId": "egress-b", "evidence": b},
+			}}}}},
+	})
+	registerServeCompilationInputs(t, ctx, dir, config, inputs)
+	candidate := func(first, last uint16) []byte {
+		return []byte(testJSON(t, map[string]any{"schemaVersion": "switchyard.intent.v1", "tenantId": pfReleaseTenant,
+			"defaultAction": map[string]string{"kind": "block"}, "addressGroups": []string{},
+			"rules": []map[string]any{{"id": "pf-select", "order": 10,
+				"match": map[string]any{"sources": []string{a.Rule.Source.String() + "/32"},
+					"destinations": []string{a.Rule.Destination.String() + "/32"}, "protocols": []int{6},
+					"destinationPorts": []map[string]uint16{{"first": first, "last": last}}},
+				"action": map[string]any{"kind": "route", "egress": "egress-b", "alternatives": []string{"egress-a"}}}},
+		}))
+	}
+	preview := func(client *http.Client, tenant string, candidate []byte, revision uint64, expected int, diagnostic string) string {
+		t.Helper()
+		body := map[string]any{"tenantId": tenant, "resourceId": "policy", "candidate": base64.StdEncoding.EncodeToString(candidate)}
+		if revision == 0 {
+			body["createIfAbsent"] = true
+		} else {
+			body["expectedRevision"] = fmt.Sprint(revision)
+		}
+		code, result := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:preview", []byte(testJSON(t, body)), true)
+		if code != expected {
+			t.Fatalf("OPNsense preview returned %d instead of %d: %s", code, expected, result)
+		}
+		if diagnostic != "" {
+			field := "capabilities.nodes.rules"
+			if diagnostic == "unreachable-path" {
+				field = "inventory.witnesses"
+			}
+			assertCompileDiagnostic(t, result, diagnostic, field, pfReleaseNode)
+		}
+		if code != http.StatusOK {
+			return ""
+		}
+		var parsed v1.PreviewIntentResponse
+		if protojson.Unmarshal(result, &parsed) != nil || parsed.CandidateDigest != serveTestDigest(candidate) || len(parsed.PlanHash) != 64 {
+			t.Fatal("invalid authorized OPNsense preview")
+		}
+		return parsed.PlanHash
+	}
+	valid := candidate(a.Rule.DestinationPort, a.Rule.DestinationPort)
+	preview(peer, "tenant-b", valid, 0, http.StatusForbidden, "")
+	preview(browser, pfReleaseTenant, candidate(a.Rule.DestinationPort, a.Rule.DestinationPort+1), 0, http.StatusPreconditionFailed, "unsupported-capability")
+	preview(browser, pfReleaseTenant, []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}`),
+		0, http.StatusPreconditionFailed, "unsupported-capability")
+	planHash := preview(browser, pfReleaseTenant, valid, 0, http.StatusOK, "")
+	if planHash != preview(peer, pfReleaseTenant, valid, 0, http.StatusOK, "") {
+		t.Fatal("official replicas produced different OPNsense PlanHash values")
+	}
+	submit := []byte(testJSON(t, map[string]any{"tenantId": pfReleaseTenant, "resourceId": "policy", "createIfAbsent": true,
+		"requestId": "pf-request", "idempotencyKey": "pf-once", "intentJson": base64.StdEncoding.EncodeToString(valid), "planHash": planHash}))
+	code, data := serveTestRequest(t, ctx, peer, http.MethodPost, "/v1/intent:submit", submit, true)
+	var release v1.SubmitIntentResponse
+	if code != http.StatusOK || protojson.Unmarshal(data, &release) != nil || release.Revision != 1 || release.WorkId == "" {
+		t.Fatalf("formal OPNsense publication failed: %d (%s)", code, data)
+	}
+	workPath := "/v1/commit-work?tenantId=" + pfReleaseTenant + "&resourceId=policy&workId=" + release.WorkId
+	code, data = serveTestRequest(t, ctx, browser, http.MethodGet, workPath, nil, false)
+	var work v1.GetCommitWorkResponse
+	if code != http.StatusOK || protojson.Unmarshal(data, &work) != nil || work.GetRoutedInstallation().GetPhase() !=
+		v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNKNOWN {
+		t.Fatal("a compiled PF release without native readback must report unknown installation")
+	}
+	path := "/v1/commit-work/artifact?tenantId=" + pfReleaseTenant + "&resourceId=policy&workId=" + release.WorkId
+	code, data = serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
+	var artifact v1.GetCommitWorkArtifactResponse
+	if code != http.StatusOK || protojson.Unmarshal(data, &artifact) != nil || artifact.PlanHash != planHash ||
+		artifact.ArtifactDigest != serveTestDigest(artifact.Artifact) {
+		t.Fatalf("formal OPNsense artifact download failed: %d", code)
+	}
+	var compiled compiler.OPNsenseRouteCompilation
+	if json.Unmarshal(artifact.Artifact, &compiled) != nil || compiled.SchemaVersion != compiler.OPNsenseRoutePlanSchema ||
+		len(compiled.NativePlans) != 1 || len(compiled.NativePlans[0].Routes) != 1 ||
+		len(compiled.NativePlans[0].ManagedIngress) != 1 || len(compiled.Steps) != 4 {
+		t.Fatal("formal artifact did not contain the exact scoped native route")
+	}
+	route := compiled.NativePlans[0].Routes[0]
+	if len(route.Candidates) != 2 || route.Candidates[0].Evidence != b || route.Candidates[1].Evidence != a ||
+		route.Candidates[0].EgressID != "egress-b" || route.Candidates[1].EgressID != "egress-a" ||
+		route.Candidates[0].Path.Return.Status != domain.PathTraceArrived || route.Candidates[1].Path.Return.Status != domain.PathTraceArrived {
+		t.Fatal("formal artifact changed order, PF observations, or return evidence")
+	}
+	scoped, err := compiler.VerifyOPNsenseRouteArtifact(artifact.Artifact, pfReleaseTenant, pfReleaseNode, pfReleaseScope, planHash)
+	if err != nil || len(scoped.Routes) != 1 || scoped.Routes[0].Candidates[0].Evidence != b {
+		t.Fatalf("node scope could not verify the authorized PF plan: %v", err)
+	}
+	if _, err := compiler.VerifyOPNsenseRouteArtifact(artifact.Artifact, pfReleaseTenant, pfReleaseNode, "other-scope", planHash); err == nil {
+		t.Fatal("another node scope accepted the authorized PF plan")
+	}
+	compiled.NativePlans[0].Routes[0].Candidates[0].Evidence.Rule.TargetGateway = a.Rule.TargetGateway
+	if _, err := compiler.VerifyOPNsenseRouteArtifact([]byte(testJSON(t, compiled)), pfReleaseTenant, pfReleaseNode, pfReleaseScope, planHash); err == nil {
+		t.Fatal("a rewritten native gateway retained the authorized PlanHash")
+	}
+	reproducePFRelease(t, ctx, dir, inputs, valid, artifact.Artifact)
+	t.Logf("both shipped replicas previewed the same signed-guest PF observations; the formal release and independent CLI reproduced PlanHash %s", planHash)
+
+	// Dropping just the alternate path leaves a registered observation set.
+	// Compilation still rejects its use as a fallback, even for an existing Work.
+	inputs.Generation = 2
+	missingReturn := servePFPathWitness(t, "egress-a", a, observed.MTU)
+	pathEvidence := missingReturn["path"].(domain.PathWitnessInput)
+	pathEvidence.Trace.Return.Selections = pathEvidence.Trace.Return.Selections[:1]
+	missingReturn["path"] = pathEvidence
+	inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-invalid-2", inventory(missingReturn, witnessB))
+	badInputs := filepath.Join(dir, "broken-pf-observation.json")
+	writeServeTestJSON(t, badInputs, inputs)
+	if reply, err := exec.CommandContext(ctx, "/tmp/switchyard", "register-compilation-inputs", "--config",
+		filepath.Join(dir, "compilation-operator.json"), "--inputs", badInputs).CombinedOutput(); err == nil || !bytes.Contains(reply, []byte("no-next-hop")) {
+		t.Fatalf("formal registration accepted the broken return path or returned an unrelated error: %v (%s)", err, reply)
+	}
+	inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-2", inventory(witnessB))
+	registerServeCompilationInputs(t, ctx, dir, config, inputs)
+	preview(peer, pfReleaseTenant, valid, 1, http.StatusPreconditionFailed, "unreachable-path")
+	code, _ = serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
+	if code != http.StatusOK {
+		t.Fatal("changed observation generation affected immutable historical artifact access")
+	}
+	t.Log("formal entry points rejected a widened PF selector, a deny-only change, a foreign tenant, a broken return and a missing alternate while historical bytes stayed available")
+}
+
+func reproducePFRelease(t *testing.T, ctx context.Context, dir string, inputs domain.CompilationInputs, intent, expected []byte) {
+	t.Helper()
+	args := []string{"compile", "--tenant", pfReleaseTenant, "--compiler-version", compiler.OPNsenseRouteReleaseCompiler}
+	for _, input := range []struct {
+		kind, version string
+		content       []byte
+	}{
+		{"intent", "resource-" + serveTestDigest([]byte("policy")) + ".1.1", intent},
+		{"inventory", inputs.Inventory.Version, inputs.Inventory.Content},
+		{"capabilities", inputs.Capabilities.Version, inputs.Capabilities.Content},
+		{"rule-sources", inputs.Sources.Version, inputs.Sources.Content},
+	} {
+		path := filepath.Join(dir, "compile-pf-"+input.kind+".json")
+		writeServeTestFile(t, path, input.content)
+		args = append(args, "--"+input.kind, path, "--"+input.kind+"-version", input.version)
+	}
+	result, err := exec.CommandContext(ctx, "/tmp/switchyard", args...).Output()
+	if err != nil || !bytes.Equal(bytes.TrimSuffix(result, []byte{'\n'}), expected) {
+		t.Fatalf("independent CLI compilation did not reproduce formal OPNsense bytes: %v", err)
+	}
+}
+
+// Reflect the VNET wiring and the two real IPv4 TCP paths exercised by
+// opnsense_scoped_packet_path_guest.sh. The control plane still verifies
+// every hop, packet class, gateway binding and reciprocal route.
+func servePFPathWitness(t *testing.T, egress string, evidence domain.OPNsenseRuleEvidence, mtu uint32) map[string]any {
+	t.Helper()
+	rule := evidence.Rule
+	gateway := rule.TargetGateway
+	uplink := netip.PrefixFrom(gateway.NextHop, 24).Masked()
+	lan := netip.MustParsePrefix("192.0.2.0/24")
+	defaultRoute := netip.MustParsePrefix("0.0.0.0/0")
+	edge := strings.TrimSuffix(gateway.Device, "a") + "b"
+	packetClass := compiler.PacketClass{
+		Source: compiler.AddressClass{First: rule.Source, Last: rule.Source}, Destination: compiler.AddressClass{First: rule.Destination, Last: rule.Destination},
+		Protocols: []uint16{6}, Ports: &domain.PortRange{First: rule.DestinationPort, Last: rule.DestinationPort},
+	}
+	reverse := packetClass
+	reverse.Source, reverse.Destination = reverse.Destination, reverse.Source
+	reverse.Ports = &domain.PortRange{First: 0, Last: 65535}
+	direction := func(name, firstNode, firstInterface, middleInterface, lastNode, lastInterface, outOne, outTwo string,
+		class compiler.PacketClass, gateways [2]netip.Addr, connected, selected [2]netip.Prefix,
+	) (domain.DirectionalPathInput, []domain.PathHopObservation, []map[string]any) {
+		result := domain.DirectionalPathInput{StartStateID: name + "-start", GoalStateID: name + "-goal", Complete: true,
+			Snapshot: domain.PathSnapshotRef{SourceID: egress + "-" + name, Version: "isolated-vnet-1", Digest: evidence.PFRulesDigest}}
+		makeState := func(id, node, incoming, context string) domain.ForwardingState {
+			return domain.ForwardingState{ID: id, TenantID: pfReleaseTenant, Family: domain.PathIPv4,
+				NodeID: node, PacketContextID: name, IngressInterfaceID: incoming, RoutingContextID: context}
+		}
+		result.States = []domain.ForwardingState{
+			makeState(result.StartStateID, firstNode, firstInterface, "vnet"),
+			makeState(name+"-router", pfReleaseNode, middleInterface, "fib-0"),
+			makeState(result.GoalStateID, lastNode, lastInterface, "vnet"),
+		}
+		var hops []domain.PathHopObservation
+		var regions []map[string]any
+		for i, out := range []string{outOne, outTwo} {
+			selection := domain.ForwardingSelection{StateID: result.States[i].ID, Kind: domain.ForwardSelected,
+				NextStateID: result.States[i+1].ID, RouteID: name + "-" + out, NextHopID: out + "-neighbor",
+				OutgoingInterfaceID: out, LinkID: strings.TrimRight(out, "ab") + "-link"}
+			result.Selections = append(result.Selections, selection)
+			hops = append(hops, domain.PathHopObservation{Selection: selection, ReceivingInterfaceID: result.States[i+1].IngressInterfaceID,
+				Link: domain.PathLinkIP, SelectedPrefix: selected[i], Gateway: gateways[i],
+				ConnectedPrefix: connected[i], OutgoingMTU: mtu, IncomingMTU: mtu})
+			regions = append(regions, map[string]any{"selection": selection, "packets": map[string]any{
+				"source": class.Source, "destination": class.Destination, "protocols": class.Protocols,
+				"destinationPorts": map[string]uint16{"first": class.Ports.First, "last": class.Ports.Last},
+			}})
+		}
+		return result, hops, regions
+	}
+	forward, fHops, fRegions := direction("forward", "source-vnet", "epair0b", rule.Device, egress, edge, "epair0b", gateway.Device,
+		packetClass, [2]netip.Addr{netip.MustParseAddr("192.0.2.1"), gateway.NextHop}, [2]netip.Prefix{lan, uplink},
+		[2]netip.Prefix{defaultRoute, netip.PrefixFrom(rule.Destination, 32)})
+	reply, rHops, rRegions := direction("return", egress, edge, gateway.Device, "source-vnet", "epair0b", edge, rule.Device,
+		reverse, [2]netip.Addr{uplink.Addr().Next(), {}}, [2]netip.Prefix{uplink, lan}, [2]netip.Prefix{defaultRoute, lan})
+	return map[string]any{"nodeId": pfReleaseNode, "subjectId": pfReleaseSubject, "egressId": egress, "namespaceId": pfReleaseScope,
+		"path": domain.PathWitnessInput{Trace: domain.PathTraceInput{TenantID: pfReleaseTenant, Family: domain.PathIPv4, Forward: forward, Return: reply},
+			PacketContexts: []domain.PathPacketContext{
+				{ID: "forward", Source: rule.Source, Destination: rule.Destination, Length: mtu},
+				{ID: "return", Source: rule.Destination, Destination: rule.Source, Length: mtu},
+			}, ForwardHops: fHops, ReturnHops: rHops, IngressSourceRange: netip.PrefixFrom(rule.Source, 32)},
+		"regions": map[string]any{"forward": fRegions, "return": rRegions}}
+}

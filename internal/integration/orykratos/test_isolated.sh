@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release|serve-large-node|serve-large-node-crash) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash|serve-opnsense-release) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
@@ -224,6 +224,12 @@ if [ "$mode" = serve-large-release ] || [ "$large_node" = 1 ]; then
   printf '%s  %s\n' b0e48a0d0bd26d206cc4e96b3edcfebded8086b47d77f619b9a676f4f51abd36 "$work/seaweed" | sha256sum -c -
   chmod 0700 "$work/seaweed"
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - seaweed | docker cp - "$ory:/tmp"
+fi
+if [ "$mode" = serve-opnsense-release ]; then
+  : "${SWITCHYARD_PF_TEST_EVIDENCE:?set the isolated signed guest's scoped-compile observation}"
+  test -f "$SWITCHYARD_PF_TEST_EVIDENCE"
+  cp -- "$SWITCHYARD_PF_TEST_EVIDENCE" "$work/pf-release-observation.json"
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - pf-release-observation.json | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-restore ] || [ "$recovery_mode" = 1 ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"

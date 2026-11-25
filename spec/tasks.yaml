@@ -12598,3 +12598,198 @@ tasks:
     dependsOn:
       - icsm-935
       - icsm-938
+  - id: icsm-941
+    title: Elicit six-part quality scenario for icsm-77
+    status: ready
+    source:
+      - icsm-77
+    priority: high
+    question: Elicit six-part quality scenario for icsm-77
+    subject: icsm-77
+    scope:
+      - icsm-77
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-77:scenario
+  - id: icsm-942
+    title: Quantify response measure in quality scenario for icsm-77
+    status: ready
+    source:
+      - icsm-77
+    question: Quantify response measure in quality scenario for icsm-77
+    subject: icsm-77
+    scope:
+      - icsm-77
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-77:measure
+    resultSubject: icsm-77
+    originKey: qaw:icsm-77:measure
+    dependsOn:
+      - icsm-941
+  - id: icsm-943
+    title: Rank quality scenario for icsm-77 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-77
+    priority: low
+    question: Rank quality scenario for icsm-77 in a stakeholder workshop
+    subject: icsm-77
+    scope:
+      - icsm-77
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-77:priority
+    dependsOn:
+      - icsm-942
+  - id: icsm-944
+    title: Elicit six-part quality scenario for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    priority: high
+    question: Elicit six-part quality scenario for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-78:scenario~2
+  - id: icsm-945
+    title: Quantify response measure in quality scenario for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    question: Quantify response measure in quality scenario for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-78:measure
+    resultSubject: icsm-78
+    originKey: qaw:icsm-78:measure~2
+    dependsOn:
+      - icsm-944
+  - id: icsm-946
+    title: Rank quality scenario for icsm-78 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-78
+    priority: low
+    question: Rank quality scenario for icsm-78 in a stakeholder workshop
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-78:priority~2
+    dependsOn:
+      - icsm-945
+  - id: icsm-947
+    title: Close coverage gap for icsm-76
+    status: ready
+    source:
+      - icsm-76
+    priority: medium
+    question: Close coverage gap for icsm-76
+    subject: icsm-76
+    scope:
+      - icsm-76
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-76
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-76; narrowed to coverage
+    originKey: vv:icsm-76:gap~2
+  - id: icsm-948
+    title: Close coverage gap for icsm-77
+    status: ready
+    source:
+      - icsm-77
+    inputs:
+      - icsm-942.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-77
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-77
+    subject: icsm-77
+    scope:
+      - icsm-77
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-77
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-77; narrowed to coverage
+    originKey: vv:icsm-77:gap
+  - id: icsm-949
+    title: Close coverage gap for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    inputs:
+      - icsm-945.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-78
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-78
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-78; narrowed to coverage
+    originKey: vv:icsm-78:gap~2

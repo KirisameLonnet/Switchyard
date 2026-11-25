@@ -71,6 +71,10 @@ designDescriptions:
 
           只读节点探测可按 UUID、租约与候选网关读取编译证据。固定原生版本在 Config 锁内确认精确 pass 选择器、规则顺序字段及当前和候选网关映射，并独立核对活动 PF 中唯一关联的有序规则。配置或内核采样变化、字段无法归一或活动规则与模型不一致时拒绝证据。证据绑定模型及原生摘要；启用前还需要完整路径、管理探针、权限和安装批次核对。
 
+          受管网关编译使用 switchyard.compile-opnsense-inventory.v1 与 switchyard.compile-opnsense-capabilities.v1。前者冻结接入角色及绑定节点、命名空间和出口的双向报文类见证，后者冻结同一 PF 规则集上按角色分组的原生规则观察。固定版本以有序策略中的精确 TCP 或 UDP 主机和端口类选中现有受管 pass，要求租户、设备、UUID、租约、顺序与规则集一致。所有首选和备选网关均须有完整转发及回程证据，包括实际经过第一 FIB 的目标设备、下一跳和返回接入设备。未覆盖的路由类、受管允许与阻断意图的冲突和未知能力拒绝发布。
+
+          正式预览和提交将这份作用域制品、经验证的规范化 IR 以及准备出口、准备回程、保护入口和激活入口步骤绑定到 PlanHash。制品仅指定既有允许规则的网关变更，并保留应核对默认拒绝的接入身份。安装入口在改变运行态前须独立核对权限、租约、管理连通性、现有 ACL、连接状态和原生回读。尚无可信节点回执时，查询返回安装未知。
+
 
           DNS 目的集合优先复用原生 Dnsmasq Firewall Alias IPset 功能。现网 Unbound 没有 dnstap，不能假设可采集 dnstap；平台不支持的精确 TTL 或
           per-client DNS 归因必须返回能力限制。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。

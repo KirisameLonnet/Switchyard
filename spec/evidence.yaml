@@ -1501,3 +1501,25 @@ evidence:
       - icsm-120
     limitations:
       - 覆盖 1 个真实安装节点和 19 个编译作用域。外置跨集群接管及吞吐仍待验收。
+  - id: icsm-940
+    title: 真实 OPNsense PF 观察经正式入口编译和发布
+    kind: test
+    result: supports
+    context: verification/opnsense-scoped-release-2026-11-25.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10 无网卡 QEMU 三套 VNET、真实 PF 及两副本正式 serve
+    scenario: TCP 双网关路径和现存 ACL、确切原生观察、正式预览和发布、PlanHash 复现、错误授权与缺失回程拒绝
+    version: 55e8a5b 加 icsm-929 作用域编译发布切片
+    strength: strong
+    activity: verification
+    method: integration-test
+    provenance:
+      producedBy: 签名 QEMU 来宾、正式 serve-opnsense-release、独立 compile 和双真实 Linux 节点回归
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-96
+      - icsm-97
+    limitations:
+      - 真实 PF 流量为 IPv4 TCP；IPv6 UDP 为纯编译测试，正式原生执行、管理保护和混合平台协调待验收。

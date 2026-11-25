@@ -24,10 +24,16 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	var format struct {
 		SchemaVersion string `json:"schemaVersion"`
 	}
-	if json.Unmarshal(artifact, &format) != nil || !compiler.IsLinuxHostPlan(format.SchemaVersion) {
+	if json.Unmarshal(artifact, &format) != nil {
 		return nil, nil
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
+	if format.SchemaVersion == compiler.OPNsenseRoutePlanSchema {
+		return unknown, nil
+	}
+	if !compiler.IsLinuxHostPlan(format.SchemaVersion) {
+		return nil, nil
+	}
 	scopes, err := compiler.LinuxHostReleaseScopes(artifact, work.TenantID, work.PlanHash)
 	if err != nil || s.writer == nil || len(scopes) == 0 || len(scopes) > maxRecoveryScopes {
 		return unknown, nil

@@ -5,7 +5,7 @@ case "${1:-upgrade}" in
   upgrade) stages='sets packages verify' ;;
   inspect) stages='sets packages inspect' ;;
   rollback-scope) stages='sets packages inspect' ;;
-  scoped-rule|scoped-packet-path) stages='sets packages inspect' ;;
+  scoped-rule|scoped-packet-path|scoped-compile) stages='sets packages inspect' ;;
   *) exit 2 ;;
 esac
 : "${SWITCHYARD_QEMU_ROOT:?set the private QEMU toolkit prefix}"
@@ -31,13 +31,16 @@ if [ "${1:-upgrade}" != upgrade ]; then
   if [ "$1" = rollback-scope ]; then
     cp "$root/internal/integration/virtual/opnsense_rollback_scope_guest.sh" "$work/observer/rollback-scope.sh"
   fi
-  if [ "$1" = scoped-rule ] || [ "$1" = scoped-packet-path ]; then
+  if [ "$1" = scoped-rule ] || [ "$1" = scoped-packet-path ] || [ "$1" = scoped-compile ]; then
     cp "$root/internal/integration/virtual/opnsense_scoped_rule_guest.sh" "$work/observer/scoped-rule.sh"
     cp "$root/internal/platform/opnsense/native/scoped_filter.php" "$work/observer/scoped-filter.php"
   fi
-  if [ "$1" = scoped-packet-path ]; then
+  if [ "$1" = scoped-packet-path ] || [ "$1" = scoped-compile ]; then
     cp "$root/internal/integration/virtual/opnsense_scoped_packet_path_guest.sh" "$work/observer/scoped-packet-path.sh"
     (cd "$root" && GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -o "$work/observer/pf-traffic" ./internal/integration/virtual/pftraffic)
+  fi
+  if [ "$1" = scoped-compile ]; then
+    touch "$work/observer/emit-compile-evidence"
   fi
   mkisofs -quiet -R -o "$work/observer.iso" "$work/observer"
   rm -r -- "$work/observer"
@@ -55,6 +58,8 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
     export LD_LIBRARY_PATH=/toolkit/usr/lib
     /toolkit/usr/bin/qemu-system-x86_64 --version | head -n 1
     qemu-img create -f qcow2 -F raw -b /media/base.img os.qcow2
+    mode=$1
+    shift
     for stage do
       if ! node console.cjs "$stage"; then
         tr "\r" "\n" < "/work/$stage-serial.log" | tail -45 >&2
@@ -66,6 +71,12 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
         awk "(/^(Fetching (base|kernel)|Installing (base|kernel)|SwitchyardOffline repository update completed|14[.]3-RELEASE-p16|OPNsense 26[.]1[.]11_10 \(amd64\)|opnsense 26[.]1[.]11_10|frr10 10[.]6[.]1|os-frr 1[.]53_3|Status: Enabled|zebra version 10[.]6[.]1|bgpd version 10[.]6[.]1|26[.]1[.]11|SWY_GUEST_STEP_OK)/)"
       if [ "$stage" = inspect ]; then
         tr -d "\r" < "$stage-serial.log" | grep -E "^(native authenticated Automation|official observer|shipped OPNsense inspection|native (scoped rule|scoped packets|savepoint response|unacknowledged rollback|explicit revert|rollback removed)|[{])" || :
+        if [ "$mode" = scoped-compile ]; then
+          tr -d "\r" < "$stage-serial.log" | jq -Rse '"'"'
+            split("\n") | map(fromjson? | select(.switchyardFixture == "pf-scoped-release")) |
+            length == 1 and (.[0].candidates | length == 2)
+          '"'"' >/dev/null
+        fi
       fi
     done
-  ' sh $stages
+  ' sh "${1:-upgrade}" $stages
