@@ -13104,7 +13104,7 @@ tasks:
     notes: 签名 OpenWrt 已实测原生 UCI/netifd/fw4 观察和命名 include 租约读回，拒绝重复、路径所有权及活动顺序冲突。夹具证明专属片段恢复不改写独立 UCI 声明。待接入正式 Work、原生写入、procd 超时、LuCI Apply、接口重建、重启和端到端转发。
   - id: icsm-974
     title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-932
@@ -13114,16 +13114,8 @@ tasks:
       - icsm-97
       - icsm-98
       - icsm-132
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-25T17:40:23.074Z
-      until: 2026-11-26T05:40:23.074Z
-      epoch: 2
     notes: 注册 configd 首次下发已实测（icsm-983）。交付 rc 服务在 SIGKILL 重启和管理失联下按持久批次恢复，在原生 API 并发改同一 UUID 时保持冲突和实际流量，独立新规则完整保留（icsm-989）。继续原生 Web UI Apply 和设备启动复核，验证活动旧连接及完整变更语义。
   - id: icsm-975
     title: Elicit six-part quality scenario for icsm-78

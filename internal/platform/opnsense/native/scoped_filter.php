@@ -310,17 +310,25 @@ function scopedApplyRequest(string $nonce): array
     return scopedFilter(['scoped_filter', 'set-guarded-batch', $raw]);
 }
 
+$probe = count($argv) === 2 && $argv[1] === 'probe';
 $privileged = false;
 try {
     // The supported image does not ship the PHP POSIX extension.
     $privileged = PHP_SAPI === 'cli' && PHP_OS_FAMILY === 'BSD'
         && trim((string)shell_exec('/usr/bin/id -u')) === '0';
-    if (!$privileged
-        || trim((string)shell_exec('/usr/local/sbin/opnsense-version')) !== 'OPNsense 26.1.11_10 (amd64)') {
+    $version = trim((string)shell_exec('/usr/local/sbin/opnsense-version'));
+    if (!$privileged || $version !== 'OPNsense 26.1.11_10 (amd64)') {
         $result = ['status' => 'unsupported-platform'];
+        // Only the read-only probe explains itself; the mutation paths keep
+        // their exact reply shape.
+        if ($probe) {
+            $result['reason'] = !$privileged
+                ? 'cli=' . PHP_SAPI . ' family=' . PHP_OS_FAMILY
+                : 'version=' . $version;
+        }
     } else {
         require_once('/usr/local/opnsense/mvc/script/load_phalcon.php');
-        if (count($argv) === 2 && $argv[1] === 'probe') {
+        if ($probe) {
             $result = ['status' => 'supported', 'schema' => 'switchyard.opnsense-configd-gateway.v1'];
         } elseif (count($argv) === 3 && $argv[1] === 'apply-request') {
             $result = scopedApplyRequest($argv[2]);
@@ -333,6 +341,9 @@ try {
         fwrite(STDERR, $error::class . ' at ' . basename($error->getFile()) . ':' . $error->getLine() . PHP_EOL);
     }
     $result = ['status' => 'unavailable'];
+    if ($probe) {
+        $result['reason'] = $error::class . ' at ' . basename($error->getFile()) . ':' . $error->getLine();
+    }
 }
 echo json_encode($result, JSON_THROW_ON_ERROR) . PHP_EOL;
 exit(in_array($result['status'], ['observed', 'prepared', 'saved', 'already-current', 'supported'], true) ? 0 : 1);

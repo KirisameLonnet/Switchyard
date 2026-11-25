@@ -30,32 +30,68 @@ const GatewayJournalDirectory = "/conf/switchyard"
 //go:embed native/actions_switchyard.conf
 var scopedGatewayActions []byte
 
+const supportedGatewayProbe = `{"status":"supported","schema":"switchyard.opnsense-configd-gateway.v1"}`
+
 func CheckGatewayMutationSupport(ctx context.Context) error {
-	if !sameNativeAsset("/usr/local/opnsense/scripts/Switchyard/scoped_filter.php", scopedFilterScript) ||
-		!sameNativeAsset("/usr/local/opnsense/service/conf/actions.d/actions_switchyard.conf", scopedGatewayActions) {
-		return fmt.Errorf("%w: registered Switchyard configd plugin is unavailable", ErrGatewayMutation)
+	if ctx == nil {
+		return ErrGatewayMutation
 	}
-	result, err := query(ctx, configdCTL, "switchyard", "gateway-probe")
-	if err != nil || strings.TrimSpace(result) != `{"status":"supported","schema":"switchyard.opnsense-configd-gateway.v1"}` {
-		return fmt.Errorf("%w: native gateway capability probe failed", ErrGatewayMutation)
+	for _, asset := range []struct {
+		path     string
+		expected []byte
+	}{
+		{"/usr/local/opnsense/scripts/Switchyard/scoped_filter.php", scopedFilterScript},
+		{"/usr/local/opnsense/service/conf/actions.d/actions_switchyard.conf", scopedGatewayActions},
+	} {
+		if detail := nativeAssetMismatch(asset.path, asset.expected); detail != "" {
+			return fmt.Errorf("%w: registered Switchyard configd plugin is unavailable: %s", ErrGatewayMutation, detail)
+		}
+	}
+	// The probe runs a configd worker that has to load the vendor framework
+	// before it answers, like the registered reload action, so it gets that
+	// action's budget instead of the short read-only observation timeout.
+	result, err := runManagedConfigd(ctx, 15*time.Second, nil, "switchyard", "gateway-probe")
+	if err != nil {
+		return fmt.Errorf("%w: native gateway capability probe failed: %v", ErrGatewayMutation, err)
+	}
+	if trimmed := strings.TrimSpace(result); trimmed != supportedGatewayProbe {
+		return fmt.Errorf("%w: native gateway capability probe reported %s", ErrGatewayMutation, trimmed)
 	}
 	return nil
 }
 
-func sameNativeAsset(path string, expected []byte) bool {
+// nativeAssetMismatch returns an empty string when the installed asset is the
+// exact embedded file. Otherwise it reports the first difference so an
+// installation fault stays distinguishable from a capability fault.
+func nativeAssetMismatch(path string, expected []byte) string {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
-		return false
+		return "asset " + path + ": " + err.Error()
 	}
 	file := os.NewFile(uintptr(fd), path)
 	defer file.Close()
 	var info unix.Stat_t
-	if unix.Fstat(fd, &info) != nil || info.Mode&unix.S_IFMT != unix.S_IFREG || info.Uid != 0 || info.Mode&0022 != 0 ||
-		info.Nlink != 1 || info.Size != int64(len(expected)) {
-		return false
+	if err := unix.Fstat(fd, &info); err != nil {
+		return "asset " + path + ": " + err.Error()
+	}
+	if info.Mode&unix.S_IFMT != unix.S_IFREG || info.Uid != 0 || info.Mode&0022 != 0 || info.Nlink != 1 {
+		return fmt.Sprintf("asset %s: type=%#o uid=%d mode=%#o nlink=%d", path, info.Mode&unix.S_IFMT, info.Uid, info.Mode&07777, info.Nlink)
+	}
+	if info.Size != int64(len(expected)) {
+		return fmt.Sprintf("asset %s: size %d, expected %d", path, info.Size, len(expected))
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, int64(len(expected))+1))
-	return err == nil && bytes.Equal(raw, expected)
+	if err != nil {
+		return "asset " + path + ": " + err.Error()
+	}
+	if bytes.Equal(raw, expected) {
+		return ""
+	}
+	offset := 0
+	for offset < len(raw) && offset < len(expected) && raw[offset] == expected[offset] {
+		offset++
+	}
+	return fmt.Sprintf("asset %s: content differs at byte %d", path, offset)
 }
 
 type guardedGatewayChange struct {
@@ -199,18 +235,28 @@ func runManagedConfigd(ctx context.Context, timeout time.Duration, lock *os.File
 	worker.Dir = "/"
 	worker.Env = []string{"LC_ALL=C", "PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"}
 	// The configd caller retains the node lock until the registered action
-	// returns, even if the agent has timed out or been killed.
-	worker.ExtraFiles = []*os.File{lock}
-	var output commandOutput
+	// returns, even if the agent has timed out or been killed. A read-only
+	// probe passes no lock and only needs the action's own serialization.
+	if lock != nil {
+		worker.ExtraFiles = []*os.File{lock}
+	}
+	var output, diagnostic commandOutput
 	worker.Stdout = &output
+	worker.Stderr = &diagnostic
 	if err := worker.Start(); err != nil {
 		return "", err
 	}
 	done := make(chan error, 1)
 	go func() { done <- worker.Wait() }()
+	finish := func(err error) (string, error) {
+		if message := strings.TrimSpace(diagnostic.buffer.String()); err != nil && message != "" {
+			return output.buffer.String(), fmt.Errorf("%w: %s", err, message)
+		}
+		return output.buffer.String(), err
+	}
 	select {
 	case err := <-done:
-		return output.buffer.String(), err
+		return finish(err)
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}

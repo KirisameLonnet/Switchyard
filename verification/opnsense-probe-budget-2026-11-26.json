@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-974"],
+  "checkout": "5f37776 加本记录的能力探测预算与诊断工作区变更",
+  "environment": {
+    "opnsense": "签名介质升级至 OPNsense 26.1.11_10，FreeBSD 14.3-RELEASE-p16 amd64 / UFS，QEMU 11.1.3 KVM",
+    "guestDiskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "rootless Docker 29.9.3、两个实际 etcd 3.6.17 mTLS 权威及两个正式 serve 入口、Ory Kratos、PostgreSQL；只在隔离网络",
+    "qemuRoot": "~/.cache/switchyard/native-toolkit/root（提供 usr/bin/qemu-system-x86_64）",
+    "go": "go1.27.4-X:nodwarf5，FreeBSD amd64 CGO_ENABLED=0"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-readiness SWITCHYARD_PF_TEST_FAMILY=inet internal/integration/orykratos/test_isolated.sh serve-opnsense-node（能力探测 3 秒预算）",
+      "exit": 1,
+      "transcriptSha256": "451e2412acfcb3422b54e250526e3af91ca551698536de683a345821c662a888",
+      "configuration": "复现失败态：探测沿用只读观察的 3 秒上限",
+      "outputExcerpt": [
+        "OPNsense scoped native gateway write was not verified: native gateway capability probe failed: context deadline exceeded",
+        "SWY_PF_SHELL_EXIT=1"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-readiness SWITCHYARD_PF_TEST_FAMILY=inet internal/integration/orykratos/test_isolated.sh serve-opnsense-node（能力探测 15 秒预算）",
+      "exit": 0,
+      "transcriptSha256": "0f31cfa4e2214bc93922176faaa41dd7d3645c0192b09cd012f063c7154dd9ae",
+      "guestSerialSha256": "bd81fdadf918c8b521b6bb0646f758278cabcff757fdb99176faf8561e14d279",
+      "planHash": "08a8d102a329c172121eae6a0df5f83889de009a4204d4f48ddab54d130a8363",
+      "outputExcerpt": [
+        "The formal OPNsense agent installed a new PF egress and verified the active native result.",
+        "the formal OPNsense node signed fresh native and management observation",
+        "--- PASS: TestIsolatedServeBrowser (102.41s)"
+      ]
+    }
+  ],
+  "scope": [
+    "同一夹具、同一条命令、同一来宾镜像下只改能力探测预算，得到仅由该变量区分的失败与通过。失败串带 context deadline exceeded，证明注册动作本身可用而调用方提前取消，而非平台不匹配、资产不符或 configd 拒绝。",
+    "通过运行覆盖正式节点入口的完整 readiness 链路：两权威准备、管理路径失联与恢复、仍活动状态拒绝、原生状态清理后的真实安装、签名回执与签名 readiness。"
+  ],
+  "limitations": [
+    "预算取值为注册 reload 动作同级的 15 秒，覆盖观测到的框架加载开销；未逐项测量 configd 各阶段耗时分布。",
+    "该记录只确立探测预算缺陷与其修复，不改变受管写入、恢复或冲突语义。"
+  ]
+}
