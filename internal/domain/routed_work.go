@@ -10,6 +10,7 @@ const (
 	RoutedInstallPartial
 	RoutedInstallConfirmed
 	RoutedInstallSuperseded
+	RoutedInstallConflicted
 )
 
 type RoutedNodeStatus struct {
@@ -18,6 +19,7 @@ type RoutedNodeStatus struct {
 	Phase             RoutedInstallPhase
 	ConfirmedRevision uint64
 	ObservedDigest    string
+	ConflictReason    string
 }
 
 type RoutedWorkStatus struct {

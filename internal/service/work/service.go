@@ -93,11 +93,13 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 		nodePhase := routedWorkPhase(node.Phase)
 		if !validID(node.NodeID) || !validID(node.NamespaceID) ||
 			nodePhase == v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED || node.Phase == domain.RoutedInstallPartial ||
-			(node.ConfirmedRevision == 0) != (node.ObservedDigest == "") || node.ConfirmedRevision > status.DesiredRevision {
+			(node.ConfirmedRevision == 0) != (node.ObservedDigest == "") || node.ConfirmedRevision > status.DesiredRevision ||
+			(node.Phase == domain.RoutedInstallConflicted && (!domain.ValidRoutedConflictReason(node.ConflictReason) || node.ConfirmedRevision == 0)) ||
+			(node.Phase != domain.RoutedInstallConflicted && node.ConflictReason != "") {
 			return nil, false
 		}
 		out.Nodes = append(out.Nodes, &v1.RoutedNodeInstallation{NodeId: node.NodeID, NamespaceId: node.NamespaceID,
-			Phase: nodePhase, ConfirmedRevision: node.ConfirmedRevision, ObservedDigest: node.ObservedDigest})
+			Phase: nodePhase, ConfirmedRevision: node.ConfirmedRevision, ObservedDigest: node.ObservedDigest, ConflictReason: node.ConflictReason})
 	}
 	return out, true
 }
@@ -114,6 +116,8 @@ func routedWorkPhase(phase domain.RoutedInstallPhase) v1.RoutedInstallationPhase
 		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED
 	case domain.RoutedInstallSuperseded:
 		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_SUPERSEDED
+	case domain.RoutedInstallConflicted:
+		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFLICTED
 	default:
 		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED
 	}

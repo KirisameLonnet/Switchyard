@@ -38,9 +38,9 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 		if len(data) <= MaxGRPCMessage && validWire(data) {
 			return proto.Unmarshal(data, request)
 		}
-	case *v1.RecordRoutedReceiptRequest:
+	case *v1.RecordRoutedReceiptRequest, *v1.RecordRoutedConflictRequest:
 		if validBytesWire(data, 1) {
-			return proto.Unmarshal(data, request)
+			return proto.Unmarshal(data, value.(proto.Message))
 		}
 	}
 	return fmt.Errorf("invalid request")

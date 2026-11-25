@@ -268,7 +268,7 @@ export interface components {
              * Format: enum
              * @enum {string}
              */
-            phase?: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED" | "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROUTED_INSTALLATION_PHASE_PARTIAL" | "ROUTED_INSTALLATION_PHASE_CONFIRMED" | "ROUTED_INSTALLATION_PHASE_SUPERSEDED" | "ROUTED_INSTALLATION_PHASE_UNKNOWN";
+            phase?: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED" | "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROUTED_INSTALLATION_PHASE_PARTIAL" | "ROUTED_INSTALLATION_PHASE_CONFIRMED" | "ROUTED_INSTALLATION_PHASE_SUPERSEDED" | "ROUTED_INSTALLATION_PHASE_UNKNOWN" | "ROUTED_INSTALLATION_PHASE_CONFLICTED";
             /** @description Current authoritative target for this resource. */
             desiredRevision?: string;
             nodes?: components["schemas"]["switchyard.v1.RoutedNodeInstallation"][];
@@ -280,10 +280,12 @@ export interface components {
              * Format: enum
              * @enum {string}
              */
-            phase?: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED" | "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROUTED_INSTALLATION_PHASE_PARTIAL" | "ROUTED_INSTALLATION_PHASE_CONFIRMED" | "ROUTED_INSTALLATION_PHASE_SUPERSEDED" | "ROUTED_INSTALLATION_PHASE_UNKNOWN";
+            phase?: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED" | "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROUTED_INSTALLATION_PHASE_PARTIAL" | "ROUTED_INSTALLATION_PHASE_CONFIRMED" | "ROUTED_INSTALLATION_PHASE_SUPERSEDED" | "ROUTED_INSTALLATION_PHASE_UNKNOWN" | "ROUTED_INSTALLATION_PHASE_CONFLICTED";
             /** @description Omitted when no validated current-epoch measurement is available. */
             confirmedRevision?: string;
             observedDigest?: string;
+            /** @description Present for a conflict backed by the node's signed observation. */
+            conflictReason?: string;
         };
         "switchyard.v1.SubmitIntentRequest": {
             tenantId: string;

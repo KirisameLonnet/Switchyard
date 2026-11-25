@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-870"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-86", "icsm-115"],
+  "workspace": "finicky-vampirebat，基线 1d5b509 与本提交。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3, Node.js v24.22.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0, Chrome for Testing 145.0.7632.6"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell SWITCHYARD_ROUTED_WORK_BROWSER=1 internal/integration/orykratos/test_isolated.sh serve-routed-conflict",
+      "exit": 0,
+      "transcriptSha256": "e68ca7362008271a621c9fcb3778e3a9ee0b6a972e731c52f11cbe4ad661eab0",
+      "outputExcerpt": ["an actual downstream native edit reached the mTLS conflict service; after exact repair both scoped agents forwarded dual-stack at the same target with fresh fences", "Real browser: signed downstream conflict, preserved prior revision, and fresh confirmations after exact repair passed.", "the actual downstream signed conflict withdrew its gate on both replicas; the renewed downstream fence enabled the upstream permit, and the old signed conflict could not withdraw the new gate", "--- PASS: TestIsolatedServeBrowser (57.25s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-drift",
+      "exit": 0,
+      "transcriptSha256": "c473726b517cd85b562379f1772631767cc54ef64070fed344790ede598502f1",
+      "outputExcerpt": ["the local watcher detected external conflict with actual etcd suspended; the healthy downstream scope confirmed the next version while the conflicted upstream remained held until an exact repair", "--- PASS: TestIsolatedServeBrowser (35.47s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell SWITCHYARD_ROUTED_WORK_BROWSER=1 internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "0ebc05a99a31b456d90a983a64a7f34fac3a002c79eab843f08500b34704fc18",
+      "outputExcerpt": ["Real browser: awaiting, partial, two confirmations, offline stale and recovery, old receipt after publication, missing proof, foreign tenant and expired session passed.", "--- PASS: TestIsolatedServeBrowser (18.66s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "48e1175afff29b03611ca557e300466971c5b3213687d9aadb09a0640859cd2e",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    },
+    {
+      "command": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go build -o /home/KirisameLonnet/.cache/switchyard/isolated-tmp/switchyard-conflict-freebsd ./cmd/switchyard",
+      "exit": 0,
+      "transcriptSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "scope": [
+    "隔离的双节点实际安装后，下游受管链被原生 nftables 改写。节点的签名报告经正式 mTLS 接收，真实 etcd 同事务撤销下游就绪并保留安装水位和独立冲突历史。另一副本接受原报告的精确重放，并拒绝错作用域证书、非规范编码和签名被修改的报告。原安装回执的重放未恢复准入。",
+    "在冲突期间，真实上游只读节点无法领取该旧许可，正式签发命令也因下游冲突拒绝同一目标的新许可。HTTP、mTLS Work 和 Chromium 均显示下游及最后确认版本。原生精确恢复后，下游经新 fence 取得确认，上游许可随之签发并成功安装。旧签名冲突无法撤销新的水位。实际双栈报文恢复通过，受管流量未走备用出口。"
+  ],
+  "limitations": ["覆盖新许可和未完成领取的准入约束。已经激活的上游入口补偿由后续工作验证。FreeBSD 仅交叉编译。"]
+}

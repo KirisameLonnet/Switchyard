@@ -24,6 +24,7 @@ type RoutedReceiptPrincipal struct {
 
 type RoutedReceiptWriter interface {
 	RecordRoutedInstallation(context.Context, domain.SignedRoutedInstallation) error
+	RecordRoutedConflict(context.Context, domain.SignedRoutedConflict) error
 }
 
 type RoutedReceiptService struct {
@@ -55,21 +56,12 @@ func NewRoutedReceiptService(auth inventory.Authenticator, writer RoutedReceiptW
 }
 
 func (s *RoutedReceiptService) RecordRoutedReceipt(ctx context.Context, request *v1.RecordRoutedReceiptRequest) (*v1.RecordRoutedReceiptResponse, error) {
-	principal, err := s.auth.Authenticate(ctx)
+	scope, err := s.nodeScope(ctx)
 	if err != nil {
-		return nil, status.Error(codes.Unauthenticated, "node certificate required")
-	}
-	scope, permitted := s.principals[principal.ID]
-	if !permitted {
-		return nil, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+		return nil, err
 	}
 	var receipt domain.SignedRoutedInstallation
-	raw := request.GetSignedReceipt()
-	if len(raw) == 0 || len(raw) > routedReceiptMessageLimit || json.Unmarshal(raw, &receipt) != nil {
-		return nil, status.Error(codes.InvalidArgument, "invalid signed routed receipt")
-	}
-	canonical, err := json.Marshal(receipt)
-	if err != nil || !bytes.Equal(canonical, raw) {
+	if !decodeRoutedObservation(request.GetSignedReceipt(), &receipt) {
 		return nil, status.Error(codes.InvalidArgument, "invalid signed routed receipt")
 	}
 	if receipt.Installation.Permit.RecoveryScope() != scope {
@@ -82,4 +74,45 @@ func (s *RoutedReceiptService) RecordRoutedReceipt(ctx context.Context, request 
 		return nil, status.Error(codes.Unavailable, "node receipt authority is unavailable")
 	}
 	return &v1.RecordRoutedReceiptResponse{}, nil
+}
+
+func (s *RoutedReceiptService) RecordRoutedConflict(ctx context.Context, request *v1.RecordRoutedConflictRequest) (*v1.RecordRoutedConflictResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var conflict domain.SignedRoutedConflict
+	if !decodeRoutedObservation(request.GetSignedConflict(), &conflict) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed routed conflict")
+	}
+	if conflict.Observation.Permit.RecoveryScope() != scope {
+		return nil, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	}
+	if err := s.writer.RecordRoutedConflict(ctx, conflict); err != nil {
+		if errors.Is(err, domain.ErrRoutedConflictProof) {
+			return nil, status.Error(codes.FailedPrecondition, "node conflict verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "node conflict authority is unavailable")
+	}
+	return &v1.RecordRoutedConflictResponse{}, nil
+}
+
+func (s *RoutedReceiptService) nodeScope(ctx context.Context) (domain.NodeRecoveryScope, error) {
+	principal, err := s.auth.Authenticate(ctx)
+	if err != nil {
+		return domain.NodeRecoveryScope{}, status.Error(codes.Unauthenticated, "node certificate required")
+	}
+	scope, permitted := s.principals[principal.ID]
+	if !permitted {
+		return scope, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	}
+	return scope, nil
+}
+
+func decodeRoutedObservation(raw []byte, out any) bool {
+	if len(raw) == 0 || len(raw) > routedReceiptMessageLimit || json.Unmarshal(raw, out) != nil {
+		return false
+	}
+	canonical, err := json.Marshal(out)
+	return err == nil && bytes.Equal(canonical, raw)
 }

@@ -54,8 +54,8 @@ func serveTestAutomaticRoutedDrift(t *testing.T, ctx context.Context, dir string
 	path := "/v1/commit-work?tenantId=" + next.TenantID + "&resourceId=" + next.ReleaseResourceID + "&workId=" + next.ReleaseWorkID
 	code, raw := serveTestRequest(t, ctx, second, http.MethodGet, path, nil, false)
 	var work v1.GetCommitWorkResponse
-	partial := v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_PARTIAL
-	if code != http.StatusOK || protojson.Unmarshal(raw, &work) != nil || work.GetRoutedInstallation().GetPhase() != partial ||
+	conflicted := v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFLICTED
+	if code != http.StatusOK || protojson.Unmarshal(raw, &work) != nil || work.GetRoutedInstallation().GetPhase() != conflicted ||
 		len(work.GetRoutedInstallation().GetNodes()) != 2 || work.RoutedInstallation.Nodes[0].ConfirmedRevision != 1 ||
 		work.RoutedInstallation.Nodes[1].ConfirmedRevision != 2 {
 		t.Fatalf("the upstream conflict blocked the healthy scope or falsely confirmed the new version: %d %s", code, raw)

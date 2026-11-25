@@ -11592,3 +11592,26 @@ tasks:
       since: 2026-11-25T05:07:31.746Z
       until: 2026-11-25T17:14:21.164Z
       epoch: 2
+  - id: icsm-870
+    title: 签名节点冲突撤销下游就绪并显示跨节点影响
+    status: done
+    priority: high
+    intent: build
+    description: 将 Linux 节点的持久冲突作为绑定现行安装回执的签名观察，通过正式 mTLS Work 接收。原子撤销原下游准入并保留历史确认。协调器为恢复同一目标发放新 fence，旧观察不能撤销新准入。实际双节点验证跨作用域拒绝、上游许可在冲突期间被拒、显式恢复与 Work 可见。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-86
+      - icsm-115
+    dependsOn:
+      - icsm-868
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T05:21:49.493Z
+      until: 2026-11-25T17:28:15.225Z
+      epoch: 2

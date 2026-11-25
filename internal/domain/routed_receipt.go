@@ -54,17 +54,16 @@ func (s SignedRoutedInstallation) Verify(authority string, signer NodeRecoverySi
 	if s.Installation.AuthorityID != authority || s.Installation.Permit.RecoveryScope() != signer.Scope {
 		return ErrRoutedReceipt
 	}
-	key, _, err := NodeRecoveryPublicKey(signer.PublicKey)
-	if err != nil {
-		return ErrRoutedReceipt
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(s.Signature)
-	if err != nil || len(signature) != ed25519.SignatureSize || base64.RawURLEncoding.EncodeToString(signature) != s.Signature {
-		return ErrRoutedReceipt
-	}
 	raw, err := s.Installation.signable()
-	if err != nil || !ed25519.Verify(key, raw, signature) {
+	if err != nil || !verifyRoutedObservationSignature(raw, s.Signature, signer.PublicKey) {
 		return ErrRoutedReceipt
 	}
 	return nil
+}
+
+func verifyRoutedObservationSignature(raw []byte, encodedSignature, encodedKey string) bool {
+	key, _, keyErr := NodeRecoveryPublicKey(encodedKey)
+	signature, sigErr := base64.RawURLEncoding.DecodeString(encodedSignature)
+	return keyErr == nil && sigErr == nil && len(signature) == ed25519.SignatureSize &&
+		base64.RawURLEncoding.EncodeToString(signature) == encodedSignature && ed25519.Verify(key, raw, signature)
 }

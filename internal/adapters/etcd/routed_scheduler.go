@@ -141,17 +141,18 @@ func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymen
 	}
 	key, _ := routedKeys(s.root, p.TenantID, p.NodeID, p.NamespaceID, "")
 	_, watermarkKey := routedReceiptKeys(s.root, p)
-	snapshot, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(watermarkKey)).Commit()
+	conflictKey := routedConflictKey(s.root, p.RecoveryScope())
+	snapshot, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(watermarkKey), clientv3.OpGet(conflictKey)).Commit()
 	if err != nil {
 		return false, err
 	}
-	rows, err := transactionReads(snapshot.Responses, 2)
+	rows, err := transactionReads(snapshot.Responses, 3)
 	if err != nil {
 		return false, ErrRoutedSchedule
 	}
-	current, watermark := rows[0], rows[1]
-	guards := []clientv3.Cmp{recordCondition(key, current), recordCondition(watermarkKey, watermark)}
-	if current == nil && watermark != nil {
+	current, watermark, conflict := rows[0], rows[1], rows[2]
+	guards := []clientv3.Cmp{recordCondition(key, current), recordCondition(watermarkKey, watermark), recordCondition(conflictKey, conflict)}
+	if current == nil && watermark != nil || watermark == nil && conflict != nil {
 		return false, ErrRoutedSchedule
 	}
 	now := time.Now()
@@ -173,6 +174,11 @@ func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymen
 			if installed.AuthorityEpoch != old.AuthorityEpoch || installed.AuthorityGeneration != old.AuthorityGeneration ||
 				installed.ReleaseResourceID != old.ReleaseResourceID || installed.TargetRevision > old.TargetRevision || installed.NodeFence > old.NodeFence {
 				return false, ErrRoutedSchedule
+			}
+			if conflict != nil {
+				if _, valid := s.routedConflictForWatermark(conflict, watermark, observed); !valid {
+					return false, ErrRoutedSchedule
+				}
 			}
 			if installed.NodeFence == old.NodeFence {
 				if !reflect.DeepEqual(installed, old) || watermark.ModRevision <= current.ModRevision {
@@ -196,8 +202,11 @@ func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymen
 			if old.ReleaseWorkID != p.ReleaseWorkID || old.PlanHash != p.PlanHash || old.ArtifactDigest != p.ArtifactDigest || old.InputGeneration != p.InputGeneration {
 				return false, ErrRoutedSchedule
 			}
-			if confirmed || currentRoutedPermit(old, head, now) {
-				return confirmed, nil
+			if confirmed && conflict == nil {
+				return true, nil
+			}
+			if !confirmed && currentRoutedPermit(old, head, now) {
+				return false, nil
 			}
 			p.ExpectedCurrentRevision = old.ExpectedCurrentRevision
 		} else if confirmed {

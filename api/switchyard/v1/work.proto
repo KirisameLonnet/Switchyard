@@ -21,6 +21,7 @@ service WorkService {
 // provisioned nodes on the mutually authenticated control-plane listener.
 service RoutedReceiptService {
   rpc RecordRoutedReceipt(RecordRoutedReceiptRequest) returns (RecordRoutedReceiptResponse);
+  rpc RecordRoutedConflict(RecordRoutedConflictRequest) returns (RecordRoutedConflictResponse);
 }
 
 message RecordRoutedReceiptRequest {
@@ -30,6 +31,14 @@ message RecordRoutedReceiptRequest {
 
 // An empty success acknowledges the durable exact receipt or its exact replay.
 message RecordRoutedReceiptResponse {}
+
+message RecordRoutedConflictRequest {
+  // Canonical switchyard.routed-conflict-observation.v1 signed envelope.
+  bytes signed_conflict = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Success acknowledges the durable withdrawal for the referenced observation.
+message RecordRoutedConflictResponse {}
 
 message GetCommitWorkRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
@@ -58,6 +67,7 @@ enum RoutedInstallationPhase {
   ROUTED_INSTALLATION_PHASE_CONFIRMED = 3;
   ROUTED_INSTALLATION_PHASE_SUPERSEDED = 4;
   ROUTED_INSTALLATION_PHASE_UNKNOWN = 5;
+  ROUTED_INSTALLATION_PHASE_CONFLICTED = 6;
 }
 
 message RoutedInstallationStatus {
@@ -74,4 +84,6 @@ message RoutedNodeInstallation {
   // Omitted when no validated current-epoch measurement is available.
   uint64 confirmed_revision = 4;
   string observed_digest = 5;
+  // Present for a conflict backed by the node's signed observation.
+  string conflict_reason = 6;
 }

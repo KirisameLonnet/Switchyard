@@ -5,7 +5,9 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -120,18 +122,19 @@ func openNodeReceiptConnection(config nodeReceiptEndpoint) (*grpc.ClientConn, er
 }
 
 type nodeRoutedWatch struct {
-	config    nodeRoutedWatchConfig
-	authority *etcd.NodeBlockAuthority
-	client    *clientv3.Client
-	feed      *etcd.RoutedNodeFeed
-	receiver  v1.RoutedReceiptServiceClient
-	key       ed25519.PrivateKey
-	signer    domain.NodeRecoverySigner
-	output    *json.Encoder
-	lastEvent nodeRoutedWatchEvent
-	lastAudit agent.RoutedLocalObservation
-	confirmed *etcd.RoutedPlanRequest
-	pending   *domain.SignedRoutedInstallation
+	config           nodeRoutedWatchConfig
+	authority        *etcd.NodeBlockAuthority
+	client           *clientv3.Client
+	feed             *etcd.RoutedNodeFeed
+	receiver         v1.RoutedReceiptServiceClient
+	key              ed25519.PrivateKey
+	signer           domain.NodeRecoverySigner
+	output           *json.Encoder
+	lastEvent        nodeRoutedWatchEvent
+	lastAudit        agent.RoutedLocalObservation
+	reportedConflict string
+	confirmed        *etcd.RoutedPlanRequest
+	pending          *domain.SignedRoutedInstallation
 }
 
 func (w *nodeRoutedWatch) run(ctx context.Context) error {
@@ -141,6 +144,9 @@ func (w *nodeRoutedWatch) run(ctx context.Context) error {
 			return err
 		}
 		if paused {
+			if err := w.reportConflict(ctx); err != nil {
+				return err
+			}
 			waitRoutedRetry(ctx, 2*time.Second)
 			continue
 		}
@@ -170,6 +176,42 @@ func (w *nodeRoutedWatch) run(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (w *nodeRoutedWatch) reportConflict(ctx context.Context) error {
+	audit := w.lastAudit
+	if audit.State != agent.RoutedOwnershipConflicted || audit.ConflictDigest == "" || audit.ConflictDigest == w.reportedConflict {
+		return nil
+	}
+	authority := w.config.Authority.Recovery.AuthorityID
+	history, found, err := w.config.ReadRoutedReceipt()
+	p := history.Installation.Permit
+	if err != nil || !found || history.Verify(authority, w.signer) != nil ||
+		p.OperationID != audit.OperationID || p.TargetRevision != audit.TargetRevision {
+		return nil
+	}
+	receipt, err := json.Marshal(history)
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256(receipt)
+	signed, err := domain.SignRoutedConflict(domain.RoutedConflictObservation{SchemaVersion: domain.RoutedConflictVersion,
+		AuthorityID: authority, Permit: p, ReceiptDigest: hex.EncodeToString(digest[:]), NativeDigest: audit.ConflictDigest, Reason: audit.Reason}, w.key)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(signed)
+	if err != nil {
+		return err
+	}
+	report, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if _, err := w.receiver.RecordRoutedConflict(report, &v1.RecordRoutedConflictRequest{SignedConflict: raw}); err != nil {
+		return w.emit(nodeRoutedWatchEvent{State: "conflict-report-unconfirmed", OperationID: p.OperationID,
+			TargetRevision: p.TargetRevision, Reason: status.Code(err).String()})
+	}
+	w.reportedConflict = audit.ConflictDigest
+	return w.emit(nodeRoutedWatchEvent{State: "conflict-reported", OperationID: p.OperationID, TargetRevision: p.TargetRevision})
 }
 
 func (w *nodeRoutedWatch) observe(ctx context.Context) (bool, error) {

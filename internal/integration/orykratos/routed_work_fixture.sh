@@ -60,8 +60,8 @@ exercise_routed_work() {
 }
 
 sync_routed_console() {
-  for browser_stage in awaiting partial confirmed superseded unknown; do
-    wait_published_node_marker "console-entries-$browser_stage.json"
+  for browser_stage do
+    wait_published_node_marker "console-entries-$browser_stage.json" 380
     docker exec --user 10000 "$ory" cat "/tmp/console-entries-$browser_stage.json" > "$work/bridge/.entries-$browser_stage.json"
     mv "$work/bridge/.entries-$browser_stage.json" "$work/bridge/entries-$browser_stage.json"
     for attempt in $(seq 1 180); do

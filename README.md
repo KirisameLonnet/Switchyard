@@ -136,6 +136,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 节点持续回读已确认的本地程序。受管链或挂接出现稳定差异时，输出 `conflicted` 并暂停该作用域执行。使用同一私有配置运行 `switchyard node-routed-observe --config FILE` 可立即核对本机。停止外部写入并恢复原生状态后，运行 `switchyard node-routed-resume --config FILE`，由节点核对原规则、挂接和路径后解除本地暂停。[本地冲突与恢复验收](verification/linux-routed-local-conflict-2026-11-25.json)
 
+常驻节点通过原有 mTLS 回执连接报告签名冲突。控制面撤销受影响节点的就绪证明，拒绝依赖它的新上游许可，并在安装记录中显示冲突原因和最后确认版本。显式恢复后，同一目标也需要新 fence 和原生确认，才恢复准入。[签名冲突与跨节点准入验收](verification/routed-central-conflict-2026-11-25.json)
+
 正式 `serve` 可在 `routedCoordinator` 列出自动协调的 `tenantId` 和 `resourceId`。它从已发布 Work 恢复目标，按实际签名依赖签发许可。自动操作的只读权限授予各节点自身的 `routed-current` 键和 `routed-operations/` 前缀，并按已授权拓扑授予所需 `routed-ready` 依赖键和资源当前指针。节点回执由 `routedReceiptNodes` 配置的正式接收端收录。[双副本与串行双节点验收](verification/routed-automatic-coordination-2026-11-25.json) · [自动后续版本与回滚验收](verification/routed-automatic-versions-2026-11-25.json)
 
 同一发布的上游入口须等下游原生回执收录后才可获取有效许可。上游证书按计划增加对应依赖作用域的 `routed-ready` 小摘要键只读权限。下游重新分派会使现有上游许可失效。收到新下游确认后，通过递增上游 fence 重新签发许可。[两节点串行双栈验收](verification/routed-cross-node-dependencies-2026-11-25.json)

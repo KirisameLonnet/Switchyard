@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
 )
 
@@ -31,6 +32,7 @@ type RoutedLocalObservation struct {
 	OperationID    string                 `json:"operationId,omitempty"`
 	TargetRevision uint64                 `json:"targetRevision,omitempty"`
 	Reason         string                 `json:"reason,omitempty"`
+	ConflictDigest string                 `json:"-"`
 }
 
 type routedConflictRecord struct {
@@ -47,7 +49,8 @@ func readRoutedConflict(journal *blockJournal) (*routedConflictRecord, error) {
 		return nil, err
 	}
 	if conflict.Schema != routedConflictSchema || !validJournalDigest(conflict.Checkpoint) || conflict.Result.State != RoutedOwnershipConflicted ||
-		conflict.Result.OperationID == "" || conflict.Result.TargetRevision == 0 || conflict.Result.Reason == "" || conflict.Observed.Generation == 0 {
+		conflict.Result.OperationID == "" || conflict.Result.TargetRevision == 0 || !domain.ValidRoutedConflictReason(conflict.Result.Reason) ||
+		conflict.Observed.Generation == 0 {
 		return nil, ErrRoutedState
 	}
 	return &conflict, nil
@@ -83,7 +86,7 @@ func (e RoutedExecutor) ObserveRouted(ctx context.Context) (RoutedLocalObservati
 		if !conflict.matches(current) {
 			return RoutedLocalObservation{}, ErrRoutedState
 		}
-		return conflict.Result, nil
+		return conflict.report()
 	}
 	result, native := e.observeConfirmedRouted(ctx, current)
 	if result.State == RoutedOwnershipConflicted {
@@ -95,8 +98,16 @@ func (e RoutedExecutor) ObserveRouted(ctx context.Context) (RoutedLocalObservati
 		if err := journal.writeRecord(routedConflictFile, maxJournalBytes, conflict); err != nil {
 			return RoutedLocalObservation{}, err
 		}
+		return conflict.report()
 	}
 	return result, nil
+}
+
+func (r routedConflictRecord) report() (RoutedLocalObservation, error) {
+	result := r.Result
+	digest, err := routedDigest(r)
+	result.ConflictDigest = digest
+	return result, err
 }
 
 // ResumeRouted removes a durable conflict only after readback proves that
@@ -164,12 +175,12 @@ func (e RoutedExecutor) observeConfirmedRouted(ctx context.Context, current rout
 	native, err := linuxnft.ObserveRouted(ctx, e.NFTPath, current.Permit.TenantID, e.Leases, *current.Program)
 	switch {
 	case native.AttachmentConflict != "":
-		result.State, result.Reason = RoutedOwnershipConflicted, "nftables-attachment-changed"
+		result.State, result.Reason = RoutedOwnershipConflicted, domain.RoutedConflictAttachment
 	case err != nil:
 		result.Reason = "nftables-readback-unavailable"
 	case !native.Prerouting.Installed || !native.Forwarding.Installed ||
 		native.Prerouting.Digest != current.ClassifierDigest || native.Forwarding.Digest != current.GuardDigest:
-		result.State, result.Reason = RoutedOwnershipConflicted, "nftables-owned-chain-changed"
+		result.State, result.Reason = RoutedOwnershipConflicted, domain.RoutedConflictOwnedChain
 	default:
 		digest, err := e.observeRoutedPaths(ctx, *current.Program, native.Generation)
 		switch {

@@ -232,7 +232,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
-	if mode == "serve-console" || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" {
+	conflictBrowser := mode == "serve-routed-conflict" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "2"
+	if mode == "serve-console" || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" || conflictBrowser {
 		config.WebRoot = "/tmp/web-dist"
 	}
 	if mode == "serve-grpc" {
@@ -264,6 +265,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		peerConfig.GRPC.Work = net.JoinHostPort(routedWorkControlAddress, "8555")
 	}
 	secondReplica := startServeTestReplica(t, ctx, dir, peerConfig, replicaTwo)
+	if conflictBrowser {
+		writeServeTestFile(t, "/tmp/console-ready", []byte("ready\n"))
+	}
 
 	jar, err := cookiejar.New(nil)
 	if err != nil {

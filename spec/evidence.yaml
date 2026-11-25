@@ -1127,3 +1127,19 @@ evidence:
       - icsm-86
     limitations:
       - 仅覆盖 Linux 本地冲突隔离，跨节点准入撤销及已激活入口补偿另行验证
+  - id: icsm-871
+    title: 签名的真实下游冲突撤销对应准入并在正式控制台呈现
+    kind: test
+    result: supports
+    context: verification/routed-central-conflict-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 正式双副本 mTLS/HTTP、etcd、双节点 Linux BIRD/nftables 与 Chromium
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-86
+      - icsm-115
+    limitations:
+      - 覆盖冲突后的新许可和执行领取约束，已激活上游入口的数据面补偿待验收

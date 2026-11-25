@@ -33,6 +33,7 @@ NFT
   grep -q 'node routed ownership conflict requires exact reconciliation' "$work/resume-drift.log"
   start_routed_watch drift-first switchyard-auto-first
   wait_routed_watch_line drift-first "$conflict_event"
+  wait_routed_watch_line drift-first "$(jq -cn --arg id "$work_operation" '{state:"conflict-reported",operationId:$id,targetRevision:1}')"
   docker exec "$node" cat "$conflict_file" | cmp - "$work/routed-conflict.json"
   node=$second_node
   wait_auto_routed_confirmation auto-second 2

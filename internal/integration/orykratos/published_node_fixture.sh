@@ -89,7 +89,7 @@ SETUP
 
 wait_published_node_marker() {
   marker=$1
-  for attempt in $(seq 1 180); do
+  for attempt in $(seq 1 "${2:-180}"); do
     if docker exec --user 10000 "$ory" test -f "/tmp/$marker"; then return 0; fi
     if ! kill -0 "$control_test" 2>/dev/null; then break; fi
     sleep .1

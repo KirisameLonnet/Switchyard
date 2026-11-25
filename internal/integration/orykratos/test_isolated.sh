@@ -4,15 +4,17 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-drift|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-drift|serve-routed-conflict|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
-case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-drift) routed_native=1 ;; esac
+case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-drift|serve-routed-conflict) routed_native=1 ;; esac
 routed_schedule=0
-case "$mode" in serve-routed-schedule|serve-routed-drift) routed_schedule=1 ;; esac
+case "$mode" in serve-routed-schedule|serve-routed-drift|serve-routed-conflict) routed_schedule=1 ;; esac
 routed_console=0
-if [ "$mode" = serve-routed-work ] && [ "${SWITCHYARD_ROUTED_WORK_BROWSER:-0}" = 1 ]; then routed_console=1; fi
+if [ "${SWITCHYARD_ROUTED_WORK_BROWSER:-0}" = 1 ]; then
+  case "$mode" in serve-routed-work) routed_console=1 ;; serve-routed-conflict) routed_console=2 ;; esac
+fi
 recovery_mode=0
 case "$mode" in
   serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
@@ -212,7 +214,7 @@ fi
 if [ "$mode" = serve-restore ] || [ "$recovery_mode" = 1 ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-console ] || [ "$routed_console" = 1 ]; then
+if [ "$mode" = serve-console ] || [ "$routed_console" != 0 ]; then
   [ "$(id -u)" -ne 0 ] && [ -x "${SWITCHYARD_CHROMIUM:-}" ] && [ -r "$root/web/dist/index.html" ] || {
     echo 'requires non-root host user, SWITCHYARD_CHROMIUM and a built console' >&2
     exit 1
@@ -240,6 +242,7 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
     if [ "$routed_schedule" = 1 ]; then
       . "$root/internal/integration/orykratos/routed_schedule_fixture.sh"
       if [ "$mode" = serve-routed-drift ]; then . "$root/internal/integration/orykratos/routed_drift_fixture.sh"; fi
+      if [ "$mode" = serve-routed-conflict ]; then . "$root/internal/integration/orykratos/routed_conflict_fixture.sh"; fi
     fi
     if [ "$mode" = serve-routed-transport ] || [ "$mode" = serve-routed-range ] || [ "$mode" = serve-routed-source ] || [ "$mode" = serve-routed-source-upgrade ] || [ "$mode" = serve-routed-choice ]; then
       . "$root/internal/integration/orykratos/routed_transport_fixture.sh"
@@ -281,7 +284,7 @@ docker start "$ory" >/dev/null
 start_control_bridge() {
   mkdir -m 0700 "$work/bridge"
   bridge_command=bridge-control
-  if [ "$routed_console" = 1 ]; then
+  if [ "$routed_console" != 0 ]; then
     for family in -4 -6; do
       case "$family" in -4) fallback_gateway=198.51.100.10 ;; -6) fallback_gateway=2001:db8:3::2 ;; esac
       docker exec "$first_node" "$native_ip" -j "$family" route show table main default | jq -e --arg gateway "$fallback_gateway" \
@@ -344,7 +347,7 @@ if [ "$mode" = serve-console ]; then
   wait "$control_test"
   control_test=''
 elif [ "$routed_native" = 1 ]; then
-  if [ "$routed_console" = 1 ]; then start_control_bridge; fi
+  if [ "$routed_console" != 0 ]; then start_control_bridge; fi
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_ROUTED_WORK_BROWSER="$routed_console" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
@@ -355,7 +358,7 @@ elif [ "$routed_native" = 1 ]; then
       if [ "$routed_console" = 1 ]; then
         exercise_routed_work &
         native_work=$!
-        sync_routed_console &
+        sync_routed_console awaiting partial confirmed superseded unknown &
         browser_sync=$!
         run_control_browser
         wait "$browser_sync"
@@ -374,6 +377,20 @@ elif [ "$routed_native" = 1 ]; then
     serve-routed-watch) exercise_routed_watch ;;
     serve-routed-deps) exercise_routed_dependencies ;;
     serve-routed-schedule|serve-routed-drift) exercise_routed_schedule ;;
+    serve-routed-conflict)
+      if [ "$routed_console" = 2 ]; then
+        exercise_routed_schedule &
+        native_work=$!
+        sync_routed_console conflicted recovered &
+        browser_sync=$!
+        run_control_browser
+        wait "$browser_sync"
+        browser_sync=''
+        wait "$native_work"
+        native_work=''
+      else
+        exercise_routed_schedule
+      fi ;;
     *) exercise_routed_preflight ;;
   esac
   wait "$control_test"

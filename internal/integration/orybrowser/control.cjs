@@ -71,9 +71,10 @@ async function main() {
       return preview;
     }
 
-    if (process.env.TEST_ROUTED_CONSOLE === '1') {
+    if (process.env.TEST_ROUTED_CONSOLE === '1' || process.env.TEST_ROUTED_CONSOLE === '2') {
       stage = 'login for routed installation lookup';
-      await verifyInstallations(await login(), name => { stage = name; });
+      const verify = process.env.TEST_ROUTED_CONSOLE === '2' ? verifyInstallations.verifyConflict : verifyInstallations;
+      await verify(await login(), name => { stage = name; });
       assert.deepEqual(pageErrors, []);
       assert.deepEqual(external, []);
       return;

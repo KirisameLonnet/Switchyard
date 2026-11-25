@@ -31,13 +31,15 @@ export type CurrentIntent = Scope & {
 };
 export type Preview = components['schemas']['switchyard.v1.PreviewIntentResponse'];
 export type Work = { revision: string; workId: string; planHash?: string };
-export type NodeInstallationPhase = 'awaiting' | 'confirmed' | 'superseded' | 'unknown';
+export type NodeInstallationPhase = 'awaiting' | 'confirmed' | 'superseded' | 'unknown' | 'conflicted';
+export type NodeConflictReason = 'nftables-attachment-changed' | 'nftables-owned-chain-changed';
 export type NodeInstallation = {
   nodeId: string;
   namespaceId: string;
   phase: NodeInstallationPhase;
   confirmedRevision?: string;
   observedDigest?: string;
+  conflictReason?: NodeConflictReason;
 };
 export type Installation = {
   phase: NodeInstallationPhase | 'partial';
@@ -205,6 +207,7 @@ function installationPhase(phase: WireInstallation['phase']): Installation['phas
     case 'ROUTED_INSTALLATION_PHASE_PARTIAL': return 'partial';
     case 'ROUTED_INSTALLATION_PHASE_CONFIRMED': return 'confirmed';
     case 'ROUTED_INSTALLATION_PHASE_SUPERSEDED': return 'superseded';
+    case 'ROUTED_INSTALLATION_PHASE_CONFLICTED': return 'conflicted';
     default: return 'unknown';
   }
 }
@@ -227,20 +230,24 @@ function readInstallation(value: WireInstallation, submitted: string): Installat
     const scope = { nodeId: node.nodeId, namespaceId: node.namespaceId };
     const observed = node.confirmedRevision === '0' ? undefined : node.confirmedRevision;
     const observedDigest = node.observedDigest === '' ? undefined : node.observedDigest;
+    const reason = node.conflictReason === '' ? undefined : node.conflictReason;
     const hasObservation = typeof observed === 'string' && revision.test(observed) &&
       BigInt(observed) <= BigInt(desired) && typeof observedDigest === 'string' && digest.test(observedDigest);
-    if (hasObservation && (
+    if (hasObservation && phase === 'conflicted' && (reason === 'nftables-attachment-changed' || reason === 'nftables-owned-chain-changed')) {
+      nodes.push({ ...scope, phase, confirmedRevision: observed, observedDigest, conflictReason: reason });
+    } else if (hasObservation && reason === undefined && (
       phase === 'confirmed' && observed === submitted ||
       phase === 'superseded' && BigInt(observed) > BigInt(submitted) ||
       phase === 'awaiting' && BigInt(observed) < BigInt(submitted)
     )) {
       nodes.push({ ...scope, phase, confirmedRevision: observed, observedDigest });
     } else {
-      nodes.push({ ...scope, phase: phase === 'awaiting' && observed === undefined && observedDigest === undefined ? 'awaiting' : 'unknown' });
+      nodes.push({ ...scope, phase: phase === 'awaiting' && observed === undefined && observedDigest === undefined && reason === undefined ? 'awaiting' : 'unknown' });
     }
   }
   const confirmed = nodes.filter(node => node.phase === 'confirmed').length;
-  const aggregate = desired !== submitted ? 'superseded' : nodes.some(node => node.phase === 'unknown') ? 'unknown' :
+  const aggregate = desired !== submitted ? 'superseded' : nodes.some(node => node.phase === 'conflicted') ? 'conflicted' :
+    nodes.some(node => node.phase === 'unknown') ? 'unknown' :
     confirmed === nodes.length ? 'confirmed' : confirmed > 0 ? 'partial' : 'awaiting';
   return { phase: installationPhase(value.phase) === aggregate ? aggregate : 'unknown', desiredRevision: desired, nodes };
 }

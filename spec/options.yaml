@@ -470,6 +470,7 @@ options:
       - icsm-712
       - icsm-866
       - icsm-868
+      - icsm-870
   - id: icsm-725
     title: Ant Design 5、ProComponents 和 OpenAPI TypeScript 客户端
     status: open

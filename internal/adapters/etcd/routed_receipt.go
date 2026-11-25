@@ -92,11 +92,12 @@ func (s *Store) RecordRoutedInstallation(ctx context.Context, receipt domain.Sig
 func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPlanPermit, signer domain.NodeRecoverySigner, raw []byte) (retry bool, err error) {
 	key, operation := routedAssignmentKeys(s.root, p)
 	receipt, watermark := routedReceiptKeys(s.root, p)
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation), clientv3.OpGet(receipt), clientv3.OpGet(watermark)).Commit()
+	conflict := routedConflictKey(s.root, p.RecoveryScope())
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation), clientv3.OpGet(receipt), clientv3.OpGet(watermark), clientv3.OpGet(conflict)).Commit()
 	if err != nil {
 		return false, err
 	}
-	records, err := transactionReads(reply.Responses, 4)
+	records, err := transactionReads(reply.Responses, 5)
 	if err != nil {
 		return false, domain.ErrRoutedReceipt
 	}
@@ -117,13 +118,15 @@ func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPla
 		return false, domain.ErrRoutedReceipt
 	}
 	conditions := []clientv3.Cmp{recordCondition(key, current), recordCondition(operation, assigned),
-		recordCondition(receipt, nil), recordCondition(watermark, installed)}
+		recordCondition(receipt, nil), recordCondition(watermark, installed), recordCondition(conflict, records[4])}
 	if installed != nil {
-		previousKey, err := s.verifyRoutedWatermark(ctx, p, signer, installed)
+		previousKey, err := s.verifyRoutedWatermark(ctx, p, signer, installed, records[4])
 		if err != nil {
 			return false, err
 		}
 		conditions = append(conditions, previousKey)
+	} else if records[4] != nil {
+		return false, domain.ErrRoutedReceipt
 	}
 	keys := publishedRoutedKeys(s.root, p)
 	inputFence := inputFenceKey(inputsKey(keys))
@@ -135,19 +138,27 @@ func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPla
 		return false, domain.ErrRoutedReceipt
 	}
 	ready := routedReadyKey(s.root, p.TenantID, p.NodeID, p.NamespaceID)
-	committed, err := s.txn(ctx).If(conditions...).Then(clientv3.OpPut(receipt, string(raw)), clientv3.OpPut(watermark, string(raw)),
-		clientv3.OpPut(ready, digestBytes(raw))).Commit()
+	writes := []clientv3.Op{clientv3.OpPut(receipt, string(raw)), clientv3.OpPut(watermark, string(raw)), clientv3.OpPut(ready, digestBytes(raw))}
+	if records[4] != nil {
+		writes = append(writes, clientv3.OpDelete(conflict))
+	}
+	committed, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	return err == nil && !committed.Succeeded, err
 }
 
 func (s *Store) verifyRoutedWatermark(ctx context.Context, next domain.RoutedPlanPermit, signer domain.NodeRecoverySigner,
-	watermark *mvccpb.KeyValue,
+	watermark, conflict *mvccpb.KeyValue,
 ) (clientv3.Cmp, error) {
 	var empty clientv3.Cmp
 	var previous domain.SignedRoutedInstallation
 	if !durableAuthRecord(watermark, maxRoutedReceipt) || decode(watermark.Value, &previous) != nil ||
 		previous.Verify(s.writer.head.AuthorityID, signer) != nil {
 		return empty, domain.ErrRoutedReceipt
+	}
+	if conflict != nil {
+		if _, valid := s.routedConflictForWatermark(conflict, watermark, previous); !valid {
+			return empty, domain.ErrRoutedReceipt
+		}
 	}
 	p := previous.Installation.Permit
 	if _, valid := routedPermitExpiry(p); !valid || p.ReleaseResourceID != next.ReleaseResourceID ||

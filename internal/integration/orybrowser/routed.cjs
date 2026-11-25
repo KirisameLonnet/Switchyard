@@ -3,9 +3,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout } = require('node:timers/promises');
 
-async function readWorkIDs(stage) {
+async function readWorkIDs(stage, timeout = 18000) {
   const source = path.join(process.env.TEST_STAGE_DIRECTORY, `entries-${stage}.json`);
-  const deadline = Date.now() + 18000;
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     try {
       const ids = JSON.parse(await fs.readFile(source, 'utf8'));
@@ -119,3 +119,31 @@ async function verifyInstallations(page, setStage) {
 }
 
 module.exports = verifyInstallations;
+
+module.exports.verifyConflict = async function verifyConflict(page, setStage) {
+  setStage('signed downstream conflict and unaffected upper node');
+  const [work] = await readWorkIDs('conflicted', 32000);
+  await page.getByRole('link', { name: '安装记录', exact: true }).click();
+  await page.getByLabel('租户 ID', { exact: true }).fill('tenant-a');
+  await page.getByLabel('策略资源 ID', { exact: true }).fill('policy');
+  await page.getByLabel('工作 ID', { exact: true }).fill(work);
+  await page.getByRole('button', { name: '查询工作记录' }).click();
+  const status = page.getByText('受管资源冲突', { exact: true });
+  await status.first().waitFor();
+  const downstream = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'test-router-second', exact: true }) });
+  await downstream.getByText('nftables 受管链已变化', { exact: true }).waitFor();
+  assert.equal(await status.count(), 2);
+  assert.equal((await downstream.getByRole('cell').nth(3).textContent()).trim(), '1');
+  assert.equal(await page.getByText('已确认', { exact: true }).count(), 1);
+  await acknowledge('conflicted');
+
+  setStage('fresh downstream and upstream confirmations after repair');
+  const [recovered] = await readWorkIDs('recovered', 38000);
+  assert.equal(recovered, work);
+  await page.getByRole('button', { name: '刷新状态' }).click();
+  await downstream.getByText('已确认', { exact: true }).waitFor();
+  assert.equal(await status.count(), 0);
+  assert.equal(await page.getByText('已确认', { exact: true }).count(), 3);
+  await acknowledge('recovered');
+  console.log('Real browser: signed downstream conflict, preserved prior revision, and fresh confirmations after exact repair passed.');
+};

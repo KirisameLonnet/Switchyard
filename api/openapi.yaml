@@ -459,6 +459,7 @@ components:
                         - ROUTED_INSTALLATION_PHASE_CONFIRMED
                         - ROUTED_INSTALLATION_PHASE_SUPERSEDED
                         - ROUTED_INSTALLATION_PHASE_UNKNOWN
+                        - ROUTED_INSTALLATION_PHASE_CONFLICTED
                     type: string
                     format: enum
                 desiredRevision:
@@ -483,6 +484,7 @@ components:
                         - ROUTED_INSTALLATION_PHASE_CONFIRMED
                         - ROUTED_INSTALLATION_PHASE_SUPERSEDED
                         - ROUTED_INSTALLATION_PHASE_UNKNOWN
+                        - ROUTED_INSTALLATION_PHASE_CONFLICTED
                     type: string
                     format: enum
                 confirmedRevision:
@@ -490,6 +492,9 @@ components:
                     description: Omitted when no validated current-epoch measurement is available.
                 observedDigest:
                     type: string
+                conflictReason:
+                    type: string
+                    description: Present for a conflict backed by the node's signed observation.
         switchyard.v1.SubmitIntentRequest:
             required:
                 - tenantId

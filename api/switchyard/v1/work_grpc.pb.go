@@ -131,7 +131,8 @@ var WorkService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	RoutedReceiptService_RecordRoutedReceipt_FullMethodName = "/switchyard.v1.RoutedReceiptService/RecordRoutedReceipt"
+	RoutedReceiptService_RecordRoutedReceipt_FullMethodName  = "/switchyard.v1.RoutedReceiptService/RecordRoutedReceipt"
+	RoutedReceiptService_RecordRoutedConflict_FullMethodName = "/switchyard.v1.RoutedReceiptService/RecordRoutedConflict"
 )
 
 // RoutedReceiptServiceClient is the client API for RoutedReceiptService service.
@@ -142,6 +143,7 @@ const (
 // provisioned nodes on the mutually authenticated control-plane listener.
 type RoutedReceiptServiceClient interface {
 	RecordRoutedReceipt(ctx context.Context, in *RecordRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordRoutedReceiptResponse, error)
+	RecordRoutedConflict(ctx context.Context, in *RecordRoutedConflictRequest, opts ...grpc.CallOption) (*RecordRoutedConflictResponse, error)
 }
 
 type routedReceiptServiceClient struct {
@@ -162,6 +164,16 @@ func (c *routedReceiptServiceClient) RecordRoutedReceipt(ctx context.Context, in
 	return out, nil
 }
 
+func (c *routedReceiptServiceClient) RecordRoutedConflict(ctx context.Context, in *RecordRoutedConflictRequest, opts ...grpc.CallOption) (*RecordRoutedConflictResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordRoutedConflictResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordRoutedConflict_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RoutedReceiptServiceServer is the server API for RoutedReceiptService service.
 // All implementations must embed UnimplementedRoutedReceiptServiceServer
 // for forward compatibility.
@@ -170,6 +182,7 @@ func (c *routedReceiptServiceClient) RecordRoutedReceipt(ctx context.Context, in
 // provisioned nodes on the mutually authenticated control-plane listener.
 type RoutedReceiptServiceServer interface {
 	RecordRoutedReceipt(context.Context, *RecordRoutedReceiptRequest) (*RecordRoutedReceiptResponse, error)
+	RecordRoutedConflict(context.Context, *RecordRoutedConflictRequest) (*RecordRoutedConflictResponse, error)
 	mustEmbedUnimplementedRoutedReceiptServiceServer()
 }
 
@@ -182,6 +195,9 @@ type UnimplementedRoutedReceiptServiceServer struct{}
 
 func (UnimplementedRoutedReceiptServiceServer) RecordRoutedReceipt(context.Context, *RecordRoutedReceiptRequest) (*RecordRoutedReceiptResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordRoutedReceipt not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordRoutedConflict(context.Context, *RecordRoutedConflictRequest) (*RecordRoutedConflictResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordRoutedConflict not implemented")
 }
 func (UnimplementedRoutedReceiptServiceServer) mustEmbedUnimplementedRoutedReceiptServiceServer() {}
 func (UnimplementedRoutedReceiptServiceServer) testEmbeddedByValue()                              {}
@@ -222,6 +238,24 @@ func _RoutedReceiptService_RecordRoutedReceipt_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoutedReceiptService_RecordRoutedConflict_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordRoutedConflictRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordRoutedConflict(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordRoutedConflict_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordRoutedConflict(ctx, req.(*RecordRoutedConflictRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RoutedReceiptService_ServiceDesc is the grpc.ServiceDesc for RoutedReceiptService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -232,6 +266,10 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordRoutedReceipt",
 			Handler:    _RoutedReceiptService_RecordRoutedReceipt_Handler,
+		},
+		{
+			MethodName: "RecordRoutedConflict",
+			Handler:    _RoutedReceiptService_RecordRoutedConflict_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

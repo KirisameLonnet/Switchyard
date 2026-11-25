@@ -147,6 +147,10 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 		serveTestAutomaticRoutedDrift(t, ctx, dir, config, intent, browser, peerBrowser, inputs, policy, nodeKeys, replicas.intent)
 		return
 	}
+	if mode == "serve-routed-conflict" {
+		serveTestRoutedConflict(t, ctx, dir, config, intent, browser, peerBrowser, work, serverPEM, machines, replicas, nodeKeys, readers[0])
+		return
+	}
 	serveTestAutomaticRoutedVersions(t, ctx, dir, config, intent, browser, peerBrowser, inputs, policy, nodeKeys, readers)
 }
 

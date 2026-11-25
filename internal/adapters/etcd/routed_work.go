@@ -37,9 +37,11 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	conditions := append(s.authConditions(keys, request.AuthorizationFence), recordCondition(releaseKey(keys), publicationKV))
 	ops := []clientv3.Op{clientv3.OpGet(keys.current)}
 	watermarks := make([]string, len(scopes))
+	conflicts := make([]string, len(scopes))
 	for i, scope := range scopes {
 		_, watermarks[i] = routedReceiptKeys(s.root, domain.RoutedPlanPermit{TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID})
-		ops = append(ops, clientv3.OpGet(watermarks[i]))
+		conflicts[i] = routedConflictKey(s.root, scope)
+		ops = append(ops, clientv3.OpGet(watermarks[i]), clientv3.OpGet(conflicts[i]))
 	}
 	rows, err := s.readRoutedWorkState(ctx, keys, authScope, conditions, ops)
 	if err != nil {
@@ -57,19 +59,26 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		Nodes: make([]domain.RoutedNodeStatus, len(scopes))}
 	conditions = append(conditions, recordCondition(keys.current, rows[0]))
 	var confirm []clientv3.Op
-	var candidateIndices []int
+	type candidate struct{ node, receipt, conflict int }
+	var candidates []candidate
 	for i, scope := range scopes {
 		node := domain.RoutedNodeStatus{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Phase: domain.RoutedInstallAwaiting}
-		watermark := rows[i+1]
-		if watermark != nil {
+		watermark, conflict := rows[i*2+1], rows[i*2+2]
+		if watermark != nil || conflict != nil {
 			proof, valid := s.routedWorkReadback(work, current.Revision, scope, watermark)
 			node.Phase = domain.RoutedInstallUnknown
+			var reason string
+			if valid && conflict != nil {
+				reason, valid = s.routedConflictForWatermark(conflict, watermark, proof)
+			}
 			if valid {
 				p := proof.Installation.Permit
 				node.ConfirmedRevision = p.TargetRevision
 				node.ObservedDigest = digestBytes([]byte("switchyard.routed-readback.v1\x00" +
 					proof.Installation.GuardDigest + proof.Installation.ClassifierDigest + proof.Installation.RouteDigest))
 				switch {
+				case reason != "":
+					node.Phase, node.ConflictReason = domain.RoutedInstallConflicted, reason
 				case p.TargetRevision == work.Revision:
 					node.Phase = domain.RoutedInstallConfirmed
 				case p.TargetRevision > work.Revision:
@@ -78,22 +87,28 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 					node.Phase = domain.RoutedInstallAwaiting
 				}
 				receipt, _ := routedReceiptKeys(s.root, p)
+				check := candidate{node: i, receipt: len(confirm), conflict: -1}
 				confirm = append(confirm, clientv3.OpGet(receipt))
-				candidateIndices = append(candidateIndices, i)
+				if conflict != nil {
+					check.conflict = len(confirm)
+					confirm = append(confirm, clientv3.OpGet(routedConflictHistoryKey(conflicts[i], p.OperationID)))
+				}
+				candidates = append(candidates, check)
 			}
 		}
 		result.Nodes[i] = node
-		conditions = append(conditions, recordCondition(watermarks[i], watermark))
+		conditions = append(conditions, recordCondition(watermarks[i], watermark), recordCondition(conflicts[i], conflict))
 	}
 	if len(confirm) != 0 {
 		receiptRows, err := s.readRoutedWorkState(ctx, keys, authScope, conditions, confirm)
 		if err != nil {
 			return nil, err
 		}
-		for i, index := range candidateIndices {
-			if !sameDurableAssignment(rows[index+1], receiptRows[i]) {
-				node := &result.Nodes[index]
-				node.Phase, node.ConfirmedRevision, node.ObservedDigest = domain.RoutedInstallUnknown, 0, ""
+		for _, check := range candidates {
+			if !sameDurableAssignment(rows[check.node*2+1], receiptRows[check.receipt]) ||
+				check.conflict >= 0 && !sameDurableAssignment(rows[check.node*2+2], receiptRows[check.conflict]) {
+				node := &result.Nodes[check.node]
+				node.Phase, node.ConfirmedRevision, node.ObservedDigest, node.ConflictReason = domain.RoutedInstallUnknown, 0, "", ""
 			}
 		}
 	}
@@ -142,16 +157,20 @@ func routedOverallPhase(status *domain.RoutedWorkStatus, revision uint64) domain
 	if revision < status.DesiredRevision {
 		return domain.RoutedInstallSuperseded
 	}
-	confirmed := 0
+	confirmed, unknown := 0, false
 	for _, node := range status.Nodes {
 		switch node.Phase {
 		case domain.RoutedInstallUnknown:
-			return domain.RoutedInstallUnknown
+			unknown = true
+		case domain.RoutedInstallConflicted:
+			return domain.RoutedInstallConflicted
 		case domain.RoutedInstallConfirmed:
 			confirmed++
 		}
 	}
 	switch {
+	case unknown:
+		return domain.RoutedInstallUnknown
 	case confirmed == len(status.Nodes):
 		return domain.RoutedInstallConfirmed
 	case confirmed != 0:
