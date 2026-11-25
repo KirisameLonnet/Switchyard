@@ -164,7 +164,7 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 运维使用 `switchyard authorize-opnsense --config FILE --permit FILE` 将精确 UUID 租约和当前发布绑定到已登记的节点作用域。节点使用 `switchyard node-opnsense-plan --config FILE` 经作用域 mTLS 权限领取制品并核对全局 PlanHash。领取为只读操作，当前安装结果仍为未知。[正式签发与领取验收](verification/opnsense-scoped-assignment-2026-11-25.json)
 
-`switchyard node-opnsense-prepare --config FILE` 使用同一节点配置，比对冻结的原生规则和当前 PF，在原生模型锁中核对本批网关，并以 `pfctl -nf` 检查内存中的候选配置。命令返回绑定发布的预检摘要。安装状态仍取决于实际激活和回执。[原生候选规则预检](verification/opnsense-gateway-preflight-2026-11-25.json)
+`switchyard node-opnsense-prepare --config FILE` 使用同一节点配置，比对冻结的原生规则和当前 PF，在原生模型锁中核对本批网关，并以 `pfctl -nf` 检查内存中的候选配置。命令返回绑定发布的预检摘要。安装状态仍取决于实际激活和回执。[原生候选规则预检](verification/opnsense-gateway-preflight-2026-11-25.json) · [正式节点双栈联测](verification/opnsense-formal-node-2026-11-25.json)
 
 原生 Automation 回退在隔离来宾中撤销了同一模型的并发独立规则。OPNsense 的产品写入仍待完成按受管对象范围恢复的适配器。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
 

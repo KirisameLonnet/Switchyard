@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -45,7 +46,7 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 		Candidates []domain.OPNsenseRuleEvidence `json:"candidates"`
 		MTU        uint32                        `json:"interfaceMtu"`
 	}
-	if readAuthorizeInput("/tmp/pf-release-observation.json", &observed, 32<<10) != nil ||
+	if readAuthorizeInput(pfGuestObservation, &observed, 32<<10) != nil ||
 		observed.Fixture != "pf-scoped-release" || observed.MTU != 1500 || len(observed.Candidates) != 2 ||
 		!observed.Candidates[0].Valid() || !observed.Candidates[1].Valid() {
 		t.Fatal("an isolated signed guest's exact PF observations are required")
@@ -300,6 +301,9 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	bad.NamespaceID = "unowned"
 	read(request(bad), false)
 	read(request(p), true)
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == pfLiveServeMode {
+		verifyOPNsenseGuestPreparation(t, ctx, request(p), work.PlanHash)
+	}
 	next, competitor := p, p
 	next.OperationID, next.NodeFence = renewal, 2
 	competitor.OperationID, competitor.NodeFence = alternate, 2

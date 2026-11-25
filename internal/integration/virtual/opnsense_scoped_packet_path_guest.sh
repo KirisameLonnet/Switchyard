@@ -148,6 +148,9 @@ if [ -r /mnt/probe/scoped-packet-ipv6.sh ]; then
 fi
 echo 'native scoped packets reached A, B and A across the real PF route-to change; the denied source timed out and the unrelated path stayed on A'
 echo 'shipped OPNsense inspection bound the exact leased UUID and ordered live PF rule; it refused foreign, unknown and pending configuration before both reloads'
+if [ -r /mnt/probe/formal-node.sh ]; then
+  . /mnt/probe/formal-node.sh
+fi
 jail -r swy-ingress
 jail -r swy-exit-a
 jail -r swy-exit-b

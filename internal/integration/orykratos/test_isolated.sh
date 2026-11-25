@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-routed-nat) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-routed-nat) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
@@ -25,11 +25,12 @@ esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; browser_sync=''; native_work=''; node=''; restore_pg=''; route_peers=''
+work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; browser_sync=''; native_work=''; node=''; restore_pg=''; route_peers=''; opnsense=''
 cleanup() {
   if [ -n "$browser_sync" ]; then kill "$browser_sync" 2>/dev/null || :; fi
   if [ -n "$native_work" ]; then kill "$native_work" 2>/dev/null || :; fi
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
+  if [ -n "$opnsense" ]; then docker rm -fv "$opnsense" >/dev/null 2>&1 || :; fi
   if [ -n "$bridge" ]; then docker rm -fv "$bridge" >/dev/null 2>&1 || :; fi
   for peer in $route_peers; do docker rm -fv "$peer" >/dev/null 2>&1 || :; done
   if [ -n "$node" ]; then docker rm -fv "$node" >/dev/null 2>&1 || :; fi
@@ -231,6 +232,10 @@ if [ "$mode" = serve-opnsense-release ]; then
   cp -- "$SWITCHYARD_PF_TEST_EVIDENCE" "$work/pf-release-observation.json"
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - pf-release-observation.json | docker cp - "$ory:/tmp"
 fi
+if [ "$mode" = serve-opnsense-node ]; then
+  . "$root/internal/integration/orykratos/opnsense_node_fixture.sh"
+  prepare_formal_opnsense_node
+fi
 if [ "$mode" = serve-restore ] || [ "$recovery_mode" = 1 ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
@@ -392,7 +397,14 @@ sync_console_history_revocation() {
   return 1
 }
 
-if [ "$mode" = serve-console ]; then
+if [ "$mode" = serve-opnsense-node ]; then
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
+    "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 200s &
+  control_test=$!
+  exercise_formal_opnsense_node
+  wait "$control_test"
+  control_test=''
+elif [ "$mode" = serve-console ]; then
   start_control_bridge
   docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!

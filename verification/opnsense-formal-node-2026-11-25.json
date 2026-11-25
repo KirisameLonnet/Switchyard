@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-932",
+  "checkout": "2e2eac1 加本记录对应的正式节点联测工作区变更",
+  "environment": {
+    "guest": "签名升级 OPNsense 26.1.11_10 amd64 / FreeBSD 14.3-RELEASE-p16；私有衍生 qcow2 bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "runtime": "QEMU 11.1.3 / KVM，rootless Docker 29.9.3，两个 etcd 3.6.17 进程，锁定的 Ory Kratos 与 PostgreSQL 镜像",
+    "isolation": "两个 serve 副本及两套权威共用仅有回环接口的私有容器网络。来宾使用一个管理网卡，无默认路由，QEMU 管理网把 10.0.2.2 限定到该命名空间回环。转发验证在来宾内三个真实 VNET 栈运行。",
+    "go": "go1.27.4-X:nodwarf5；Cgo 关闭，Linux 控制面及 FreeBSD 节点分别构建"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 1,
+      "transcriptSha256": "bff8da597e0e3255c0cc47ed2f3c5db65485b9dd005c65ed7453d07749591c00",
+      "outputExcerpt": ["vtnet0: link state changed to UP", "Error: timed out waiting for"],
+      "finding": "来宾管理接口起来后默认路由前置检查退出，未到正式命令。用原生路由表的显式 default 条目作判定，并将来宾脚本退出状态传回串口。"
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "configuration": "IPv4 TCP，交付节点读取并预检同一正在运行来宾的 PF 观察",
+      "exit": 0,
+      "transcriptSha256": "00217d216a69ce837dee5fcf7e83041807cc89c7e6b2000b1c557bcae6f0b626",
+      "guestSerialSha256": "0ad95cdbae11d8cc5caa7298307f3eb986ad52c4ac975991f5b3df8b9ee8e623",
+      "planHash": "26ff06833cdd6a2e6f29b52932f64825a5a925be437a6ca59be71e786b8f5179",
+      "outputExcerpt": [
+        "Live OPNsense used the shipped node-opnsense-prepare entry point with both actual mTLS authorities.",
+        "The guest rejected a foreign lease; its native configuration, active PF, allowed packet and denied packet stayed the same.",
+        "--- PASS: TestIsolatedServeBrowser (73.61s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_FAMILY=inet6 internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "configuration": "IPv6 UDP，现存真实 PF A/B/A 及回程故障夹具中运行同一正式节点入口",
+      "exit": 0,
+      "transcriptSha256": "b16f94f3aeecc3129477a50078e6114a61e090d46b0da8cd8b5a226a41659385",
+      "guestSerialSha256": "b3615885658e2351868c2649eb0c1ce8602737dddb17939907e4a1c3dff30ccf",
+      "planHash": "5fd1e850a7667a446cccf2ca5ed3b3118e8e426ff14ec52d19bfee27d2ec2b25",
+      "outputExcerpt": [
+        "Live OPNsense used the shipped node-opnsense-prepare entry point with both actual mTLS authorities.",
+        "The guest rejected a foreign lease; its native configuration, active PF, allowed packet and denied packet stayed the same.",
+        "--- PASS: TestIsolatedServeBrowser (84.55s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "262bdcd0abbb8d36f01a776b5460047ba13f940f3c0b0a1a751c9f451e540aff",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "真实 Kratos 登录，两个交付 serve 在同一来宾活体观测上预览、提交并下载同一制品，独立 CLI 复现相同 PlanHash。运维在实际 etcd 权威签发，来宾通过两套 mTLS 与作用域凭据运行交付 node-opnsense-prepare，核对返回的原生摘要、fence、revision 和 PlanHash。",
+    "来宾正式命令拒绝错误 UUID 租约并无成功输出。合法预检前后原生配置和活动 PF 摘要不变，本机 VNET 合法报文仍达 A，独立 deny 仍然超时。控制面在观察代次推进后拒绝旧许可，保留历史制品。"
+  ],
+  "limitations": [
+    "这是产品授权 Work 至原生预检的闭环。管理网卡用于真实权威读取。没有激活有变更的候选，未完成独立管理失联、默认拒绝边界、持久节点安装、ACK 丢失、崩溃恢复或混合平台协调。"
+  ]
+}

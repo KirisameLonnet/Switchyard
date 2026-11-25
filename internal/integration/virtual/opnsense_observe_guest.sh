@@ -1,9 +1,17 @@
 #!/bin/sh
-# Runs from the read-only fixture ISO inside the dedicated no-NIC QEMU guest.
+# Runs from the read-only fixture disk inside the isolated QEMU guest.
 set -eu
 umask 077
-ifconfig -l | tr ' ' '\n' | awk '
-  !/^(lo0|enc0|pflog0|pfsync0)$/ { exit 1 }
+formal=0
+if [ -r /mnt/probe/formal-node.sh ]; then
+  formal=1
+  ifconfig -l | grep -wq vtnet0
+  ifconfig vtnet0 inet 10.0.2.15/24 up
+  netstat -rn -f inet | awk '$1 == "default" { print "unexpected guest default route"; exit 1 }'
+fi
+ifconfig -l | tr ' ' '\n' | awk -v formal="$formal" '
+  $0 == "vtnet0" && formal { next }
+  !/^(lo0|enc0|pflog0|pfsync0)$/ { print "unexpected guest interface: " $0; exit 1 }
   $0 == "lo0" { seen = 1 }
   END { if (!seen) exit 1 }'
 work=$(mktemp -d /tmp/switchyard-observe.XXXXXX)

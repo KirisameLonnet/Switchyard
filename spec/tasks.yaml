@@ -12520,6 +12520,7 @@ tasks:
       since: 2026-11-25T09:54:36.714Z
       until: 2026-11-25T21:54:36.714Z
       epoch: 1
+    notes: 正式节点已在同一 OPNsense 来宾验证 IPv4 TCP、IPv6 UDP 的真实双 mTLS 领取和原生语法预检，错误租约拒绝。余项为独立管理探针、接入默认拒绝及状态处理、持久栅栏与受管激活、回执及中断恢复。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done

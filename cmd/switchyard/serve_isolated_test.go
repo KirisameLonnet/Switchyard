@@ -61,7 +61,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		pidErr != nil || strings.TrimSpace(string(pid)) != "kratos" || os.Geteuid() != 10000 {
 		t.Fatal("unexpected isolation")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 85*time.Second)
+	deadline := 85 * time.Second
+	if mode == pfLiveServeMode {
+		deadline = 180 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), deadline)
 	defer cancel()
 	waitForBootstrapSocket(t, ctx)
 	dir := t.TempDir()
@@ -141,7 +145,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-opnsense-release" {
+	if mode == "serve-opnsense-release" || mode == pfLiveServeMode {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -226,7 +230,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				}
 				change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "legacy-policy", Operation: commitpolicy.OperationCommitIntent})
 			}
-			if (mode == "serve-large-release" || mode == "serve-opnsense-release") && tenant == "tenant-a" {
+			if (mode == "serve-large-release" || mode == "serve-opnsense-release" || mode == pfLiveServeMode) && tenant == "tenant-a" {
 				for _, operation := range []string{controller.WorkReadOperation, controller.WorkArtifactReadOperation, controller.WorkListOperation} {
 					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
 				}
@@ -372,7 +376,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestLargeRelease(t, ctx, dir, config, intent, client, peer, largeStorage, machines.authorized)
 		return
 	}
-	if mode == "serve-opnsense-release" {
+	if mode == "serve-opnsense-release" || mode == pfLiveServeMode {
+		if mode == pfLiveServeMode {
+			stageOPNsenseGuest(t, ctx, dir, config)
+		}
 		serveTestOPNsenseRelease(t, ctx, dir, config, intent, authority, client, peer)
 		return
 	}
@@ -1501,6 +1508,9 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 		if role == "server" && routedMultiServeMode(mode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.ParseIP(routedWorkControlAddress))
 		}
+		if role == "server" && mode == pfLiveServeMode {
+			subject.IPAddresses = append(subject.IPAddresses, net.IPv4(10, 0, 2, 2))
+		}
 		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)
 		if err != nil {
 			t.Fatal(err)
@@ -1520,7 +1530,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
-	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || routedNativeServeMode(mode) {
+	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if routedMultiServeMode(mode) {
