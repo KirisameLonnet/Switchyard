@@ -4,6 +4,8 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 当前仓库包含策略求值、部分离线编译、受授权的当前意图读取和提交、策略包控制台、首次 Linux 阻断与固定双栈路由安装，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、跨节点持续协调和其他控制台流程仍在实现中。
 
+普通 Linux 的原生内核验收不等于 OpenWrt 支持。OpenWrt 的 UCI/netifd/fw4 配置接入、LuCI 应用共存、重载与重启恢复尚未完成平台验收；OPNsense 的原生原语和正式预检也不等于完整安装恢复已交付。原生声明配置、受管对象所有权和仅回退本批对象的约束分别见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
+
 本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。下文列出账户禁用、改密、重置和独立权威恢复的运维入口。Cloudflare 不属于系统运行的必需依赖。
 
 初始化前将 [bootstrap 迁移](internal/adapters/postgres/migrations/001_bootstrap.sql) 应用到独立的产品身份存储，并将 Kratos admin 监听配置为 `unix:/绝对路径/admin.sock`。该目录权限为 `0700`，Kratos 的 `serve.admin.socket.mode` 为十进制 `384`（`0600`）。各初始化进程使用同一产品身份存储和 Kratos 身份库。初始化配置是私有 JSON 文件，包含 `adminSocket`、`postgresDSN` 和 `requestKeyFile`。密钥文件包含随机生成的 32 字节，密码通过私有文件或管道交给标准输入。

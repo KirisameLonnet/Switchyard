@@ -267,3 +267,10 @@ gates:
     scope:
       - icsm-880
     contract: evidence-followup
+  - id: icsm-979
+    title: Reuse and COTS survey for icsm-973 recorded
+    kind: outcome
+    status: open
+    scope:
+      - icsm-973
+    contract: reuse-survey

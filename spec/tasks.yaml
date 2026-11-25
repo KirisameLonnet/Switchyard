@@ -5342,6 +5342,7 @@ tasks:
       - icsm-937
       - icsm-935
       - icsm-938
+      - icsm-973
     lifecycle: open
     readiness: ready
     claim:
@@ -12987,7 +12988,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-969
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -12999,9 +13000,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario~7
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-970
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -13019,9 +13023,12 @@ tasks:
     originKey: qaw:icsm-84:measure~7
     dependsOn:
       - icsm-969
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-971
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -13036,3 +13043,161 @@ tasks:
     originKey: qaw:icsm-84:priority~7
     dependsOn:
       - icsm-970
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-972
+    title: 明确原生声明配置边界与平台验收说明
+    status: done
+    priority: high
+    description: 按用户要求更新规范与 README：区分普通 Linux 和 OpenWrt，固定原生声明配置写入入口、所有权与规则顺序、求解前观察与执行前冲突检查、按批次恢复及平台验收。仅交付规范和说明，不将已有内核实验标记为 OpenWrt 或完整 OPNsense 支持。
+    source:
+      - icsm-90
+      - icsm-92
+      - icsm-97
+      - icsm-98
+      - icsm-132
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: native-config-spec-review@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T12:19:53.294Z
+      until: 2026-11-26T00:23:13.926Z
+      epoch: 2
+  - id: icsm-973
+    title: 接入 OpenWrt 原生声明配置与重载恢复
+    status: ready
+    priority: high
+    intent: build
+    description: 将普通 Linux 执行与 OpenWrt 原生配置合同分离。通过 UCI/ubus、netifd、fw4 include 和 procd 登记并激活自有配置，绑定对象租约、原生声明摘要及顺序前置条件；禁止裸内核写入或轮询覆盖充当持久配置。以真实 OpenWrt 镜像验证 LuCI Apply、fw4 reload、接口重建、重启、并发本地编辑及管理失联按批次恢复。现有 Linux namespace 验收不满足本项。
+    source:
+      - icsm-90
+      - icsm-92
+      - icsm-132
+  - id: icsm-974
+    title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-932
+    description: 落实修订后的 OPNsense 声明配置合同：官方 API 或注册插件/model/configd action，复用 Config 锁和校验，禁止直接调用厂商内部重载脚本作为未定义的交付接口。验证 UUID、租约及允许字段，不凭标签取得所有权。实际验证 Web UI Apply、原生 reload/重启及本地并发编辑，按批次超时恢复保留无关配置；固定版本原语及预检通过不能替代此验收。
+    source:
+      - icsm-96
+      - icsm-97
+      - icsm-98
+      - icsm-132
+  - id: icsm-975
+    title: Elicit six-part quality scenario for icsm-78
+    status: withdrawn
+    source:
+      - icsm-78
+    priority: high
+    question: Elicit six-part quality scenario for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-78:scenario~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-976
+    title: Quantify response measure in quality scenario for icsm-78
+    status: withdrawn
+    source:
+      - icsm-78
+    question: Quantify response measure in quality scenario for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-78:measure
+    resultSubject: icsm-78
+    originKey: qaw:icsm-78:measure~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-977
+    title: Rank quality scenario for icsm-78 in a stakeholder workshop
+    status: withdrawn
+    source:
+      - icsm-78
+    priority: low
+    question: Rank quality scenario for icsm-78 in a stakeholder workshop
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-78:priority~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-978
+    title: Close coverage gap for icsm-78
+    status: withdrawn
+    source:
+      - icsm-78
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-78
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-78
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-78; narrowed to coverage
+    originKey: vv:icsm-78:gap~3
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-980
+    title: Survey mature/COTS alternatives before building 接入 OpenWrt 原生声明配置与重载恢复
+    status: ready
+    source:
+      - icsm-973
+    priority: high
+    intent: explore
+    question: Survey mature/COTS alternatives before building 接入 OpenWrt 原生声明配置与重载恢复
+    subject: icsm-973
+    scope:
+      - icsm-973
+    expects:
+      - at least one opt with kind cots linked to the decision or build task
+      - a description plus catalog, cost, expected effect or supporting evidence
+      - an explicit adopt, adapt or reject outcome with the reason
+    acceptance:
+      - icsm-979
+    necessity: required
+    resultContract:
+      kind: reuse-survey
+    resultSubject: icsm-973
+    originKey: reuse:task:icsm-973:survey

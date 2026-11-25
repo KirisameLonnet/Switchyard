@@ -24,6 +24,10 @@ designDescriptions:
           Linux 合同测试在 network namespaces/veth 与真实 nft/RPDB/BIRD 环境执行，验证转发/回程/连接状态、表落空拒绝和原生 reload。OPNsense
           必须在对应版本的虚拟机中运行 PF/原生配置测试，Linux 容器不能证明 FreeBSD 兼容性。公共 IR 同一场景在两后端比较语义，不要求配置文本相同。
 
+          普通 Linux、OpenWrt 和 OPNsense 分别验收。OpenWrt 必须使用含 UCI/rpcd、netifd、fw4 与 procd 的真实目标镜像，验证从声明写入到内核生效、LuCI 保存应用、防火墙重载、接口重建和设备重启。OPNsense 验证正式 API 或注册插件/configd 的模型保存与激活，以及 Web UI Apply、原生 reload 和重启。测试需从已有用户规则、路由和对象引用开始，检查声明与实际流量同时正确，不能靠测试夹具手工创建内核链冒充平台集成。
+
+          原生配置并发测试覆盖快照之后本地改动、安装时独立对象变更、同一受管对象被改动、管理链路失联和确认超时。检查无关对象保持其最新声明、冲突对象不被强制覆盖、托管规则在原生顺序中不绕过 ACL，回退仅恢复本批仍可核对的字段。测试通过范围须区分原生原语、正式节点预检与完整安装恢复；不将前两者合并为第三者的支持声明。
+
 
           协调器故障注入覆盖：两个 API 并发提交；消息重复/乱序/丢失；Watch 压缩；worker/agent 任意步骤崩溃；旧 leader 长暂停后复活；etcd
           分区及恢复；磁盘满；旧快照恢复；节点时钟跳变；原生自动回退；管理链路失联。每项都检查目标版本、确认水位、实际规则、操作日志和无未授权直连。
@@ -59,18 +63,18 @@ requirements:
     priority: high
     characteristic: functional-suitability
     verificationMethod: test
-    acceptance: 记录所测提交、GNS3/QEMU 与虚拟机镜像版本、脱敏拓扑及配置、部署步骤、流量路径、故障注入和原始结果；覆盖 Linux 与 OPNsense 目标节点、多个接入点及出口、策略变更、隔离、回退和恢复，未实际执行的场景明确标记未验证。
+    acceptance: 记录所测提交、GNS3/QEMU 与虚拟机镜像版本、脱敏拓扑及配置、部署步骤、流量路径、故障注入和原始结果；覆盖普通 Linux、OpenWrt 与 OPNsense 目标节点、多个接入点及出口、原生配置共存、策略变更、隔离、回退和恢复，未实际执行的场景明确标记未验证。
     source:
       - icsm-136
       - icsm-62
   - id: icsm-132
     title: 平台兼容性由真实执行验证
     statement: |
-      Linux 与 FreeBSD/OPNsense 分别执行原生合同和流量测试，不以文本生成或单一平台代替。
+      普通 Linux、OpenWrt 与 FreeBSD/OPNsense 分别执行原生声明配置生命周期和流量测试，不以文本生成、裸内核实验或单一平台代替。
     priority: high
     characteristic: compatibility
     verificationMethod: test
-    acceptance: 报告含平台版本、原生规则、流量结果及失败注入，缺失的平台不标支持。
+    acceptance: 报告含平台及原生配置组件版本、声明变更、生成规则、真实流量、重载/重启、并发本地编辑与失联回退结果；只有 Linux namespace 或 OPNsense 原语/预检证据时不标为完整平台安装支持。
     source:
       - icsm-136
       - icsm-62

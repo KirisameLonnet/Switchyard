@@ -40,12 +40,18 @@ designDescriptions:
           agent 的 Go 核心复用协议、日志和执行框架；原生配置衔接通过受支持的 API、configd action 或独立插件完成，必要的薄 PHP glue 只做 OPNsense
           集成。不得直接重写整份 config.xml 或全局 rules.debug；自有对象必须有稳定 UUID、前缀/分类及安装批次关联。
 
+          持久声明由原生 config.xml 模型管理。远程管理优先使用目标版本的官方 REST API；需要原子比较多个对象或按批次恢复而公开 API 无法满足时，采用明确注册的本地插件/model 与 configd action，复用原生 Config 锁、字段校验、保存及激活流程。插件不是绕过声明的例外。禁止手工拼写或替换 config.xml、改写生成的 rules.debug，以及直接用 pfctl/ifconfig/route 改写受原生配置管理的运行态。pfctl 的只读查询和 -nf 候选语法检查允许使用。直接调用 rc.filter_configure 等厂商内部脚本不能仅凭实验成功成为交付接口，须收敛到受支持、版本可探测的激活入口。
+
+          所有权登记绑定节点、租户、原生 UUID、租约、允许写入字段及安装批次；Category 或 description 前缀仅是辅助标记，不能单凭标签接管或清理对象。传统规则、无归属规则和本地创建的 gateway/alias 默认只读；引用不等于拥有。用户改变受管对象的选择器、顺序、网关或引用时，旧计划必须拒绝写入；不得持续恢复控制器旧值覆盖本地编辑。
+
 
           适配器分别观测 PF 内核、传统规则和 Automation 可写模型。26.1.11_10 的 Automation 搜索可合并部分传统和自动规则，单条可写模型查询仍不包含这些传统规则。搜索结果中的传统规则保持只读，API 未返回的规则未知。未经验证的版本报告搜索与写入范围未知。厂商公开文档描述较旧的搜索范围，实际版本须用固定发行的原生端点核对。
 
 
           route-to/reply-to 与 PF 状态、规则顺序关联。目标环境实测 route-to 不能附在 match 规则上，因此不能设计成“无条件 match
           标记路由”。路由属性必须附着在保持原有允许范围、匹配条件和顺序的 pass 上；不得插入宽泛 pass 导致原 ACL 被绕过。不能完整表达访问边界的接口拒绝启用托管。
+
+          sequence 只在目标版本对应的规则层级内表达顺序，不是全局优先级或资源所有权。求解和执行必须核对系统规则、floating、接口组、接口规则、传统/MVC 规则、quick/非 quick、NAT 与状态表的实际关系。预留 sequence 区间不能代替整条匹配路径的证明；重号、未知 anchor 或本地规则可能提前放行时拒绝安装，不能移动非受管规则或扩大 pass 来使新出口生效。
       - name: algorithm
         description: >
           为每个经验证的策略等价类生成 alias 和网关引用，在原生规则生成流程中形成受管规则集。gateway 必须对应本机可路由的
@@ -56,7 +62,7 @@ designDescriptions:
           的路由黏性与 Linux conntrack 不同，编译器必须通过连接状态策略显式映射，不能直接翻译 fwmark。
 
 
-          提交前检查原生配置模型、pfctl -nf 语法及规则顺序，使用该版本支持的保存点/回退机制与独立管理连通性探针。激活后回读规则、alias、网关和受影响状态；取消原生回退必须等确认通过。API
+          提交前检查原生配置模型、pfctl -nf 语法及规则顺序，使用经实测满足受管范围约束的保存点/回退机制与独立管理连通性探针。原生回退若覆盖整个共享模型，不得直接作为本批事务的超时补偿。激活后回读规则、alias、网关和受影响状态；取消适用的回退必须等确认通过。API
           或插件接口升级改变语义时 capability probe 失败，暂停下发。
 
 
@@ -66,6 +72,8 @@ designDescriptions:
           固定版本的 Firewall Automation 保存点报告原生配置修订。26.1.11_10 实测响应中的修订可能没有对应文件。向原生计时器传入独立核实存在的基线时，省略确认后
           回退完整 Firewall Filter 模型，删除同一模型中的并发独立规则并更新 PF。受管批次采用按稳定 UUID 保存的前后内容及作用域栅栏。在更新和恢复时只处理可核对
           的自有对象，保留并发无关规则。恢复后分别核对原生模型与活动 PF 状态。
+
+          防失联保护须由节点本地可恢复的超时机制执行，不能依赖已失联控制器发来恢复指令。按批次持久记录前后字段、配置版本、确认期限与操作身份；只在当前对象仍匹配本批预期后态时恢复前态。本地改动、进程崩溃、确认丢失和原生重载失败均须区分，恢复条件不成立时报告 conflict/uncertain，不能全模型回滚或误报已确认。仅有 Config 锁和管理预检不等于已具备此闭环。
 
           26.1.11_10 的本机原语在原生 Config 锁内按稳定 UUID 查找已归属规则，核对租约标记、精确源和目的、首条 pass 条件以及唯一网关的接口、地址族和下一跳。冻结摘要覆盖网关引用以外的规则字段。设置和恢复比较相同摘要及预期旧引用，精确重放保持原配置。实现使用防火墙模型校验后只保存该字段，PF 激活、语法检查与活动状态回读由批次另行执行。无网卡来宾的三个 VNET 栈验证 IPv4 TCP 新连接按真实 PF 从 A 切至 B 再恢复 A，独立 deny 持续生效，无关源仍使用 A。协调许可、完整批次恢复、管理路径、IPv6/UDP 和连接排空另行验证。
 
@@ -92,6 +100,8 @@ designDescriptions:
 
           DNS 目的集合优先复用原生 Dnsmasq Firewall Alias IPset 功能。现网 Unbound 没有 dnstap，不能假设可采集 dnstap；平台不支持的精确 TTL 或
           per-client DNS 归因必须返回能力限制。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。
+
+          原生集成契约参考 https://docs.opnsense.org/development/api/core/firewall.html 、https://docs.opnsense.org/development/backend/configd.html 和 https://docs.opnsense.org/manual/firewall.html 。在线文档可能描述其他发行版本，端点、模型和执行顺序必须在声明支持的固定镜像验证，不能把文档列举或底层原语实验直接标为产品支持。
     requiredViews:
       - composition
       - algorithm
@@ -99,33 +109,33 @@ requirements:
   - id: icsm-96
     title: PF 路由规则保留访问边界
     statement: |
-      route-to 仅在合法且不扩大访问范围的原生 pass 中使用；无法保留 ACL 顺序时拒绝计划。
+      route-to 仅在合法且不扩大访问范围的原生 pass 中使用；必须验证各规则层级、NAT 与连接状态，不能仅靠 sequence 区间宣称保留 ACL 顺序。
     priority: high
     characteristic: security
     verificationMethod: test
-    acceptance: pfctl -nf 通过且现有 deny 场景保持阻断；不得生成 match route-to 或任意 pass。
+    acceptance: pfctl -nf 通过且现有 deny 场景保持阻断；混入 floating、接口组、传统规则和已有状态验证真实顺序及连接行为，未知或冲突时拒绝；不得生成 match route-to、任意 pass 或重排非受管对象。
     source:
       - icsm-101
       - icsm-62
   - id: icsm-97
     title: OPNsense 按能力适配
     statement: |
-      报告系统、PF、FRR、API、DNS 集合能力，缺失能力不得被 Linux 后端假定补齐。
+      报告系统、PF、FRR、API、DNS 集合及原生声明配置集成能力，写入仅通过受支持 API 或注册插件/configd 完成；缺失能力不得被 Linux 后端或裸内核命令补齐。
     priority: high
     characteristic: functional-suitability
     verificationMethod: test
-    acceptance: 单 FIB、缺 dnstap、传统规则在 Automation 搜索与可写模型之间的可见范围、网关列出、确认缺失与无法读取分别得到明确结果。未知规则视图不得授权写入。
+    acceptance: 单 FIB、缺 dnstap、传统规则的搜索/可写范围、网关列出/缺失/无法读取分别得到明确结果；未知规则视图不得授权写入。固定版本核对注册的写入和激活入口、模型校验与 Config 锁，实际执行 Web UI Apply、原生 reload 和重启后声明与 PF 一致，非受管对象不变。
     source:
       - icsm-101
       - icsm-62
   - id: icsm-98
     title: 原生保存点及回读闭环
     statement: |
-      原生回退取消前必须验证管理路径和受管配置；部分失败保持实际版本可见。
+      确认安装或取消回退前必须验证管理路径和受管配置；节点失联、崩溃及确认丢失的补偿仅限本批仍可核对的自有对象，不能全模型回滚覆盖并发独立配置，部分失败保持实际版本可见。
     priority: high
     characteristic: reliability
     verificationMethod: test
-    acceptance: 注入 firewall reload 失败及 ACK 丢失，确认保存点行为、受管范围和协调记录一致。
+    acceptance: 注入 firewall reload 失败、管理链路失联、节点崩溃及 ACK 丢失，并在等待确认期间通过原生接口修改无关规则和受管规则；前者补偿后保留，后者冲突时不强制覆盖。核对模型、活动 PF、真实 ACL 流量、超时执行和持久协调记录；仅预检或原生保存点成功不足以通过。
     source:
       - icsm-101
       - icsm-62

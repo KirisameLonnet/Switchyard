@@ -33,8 +33,11 @@ designDescriptions:
     views:
       - name: composition
         description: >
-          WRT/Linux 数据面由 nftables 集合/映射、连接跟踪、RPDB、独立路由表及 BIRD 构成。Go agent 通过 ubus/UCI、netlink
-          和有界原生程序调用操作，受管服务由 procd 或 systemd 托管。原生工具是最终执行器，agent 不在每包路径上。
+          普通 Linux 与 OpenWrt 共用 nftables、连接跟踪、RPDB 和 BIRD 等执行机制，但必须使用不同的平台配置适配合同。普通 Linux 仅在已租用资源和受控执行器内使用 netlink/原生工具；OpenWrt 的持久配置必须接入 UCI、ubus/rpcd、netifd、fw4 和 procd 的原生生命周期。LuCI 是配置界面而非唯一调用入口；允许程序化操作受支持的声明接口，不允许绕过声明只修改临时内核状态。
+
+          OpenWrt 优先通过 UCI/ubus 维护自有 network/firewall 命名节，按目标版本支持的 apply/confirm 或提交与服务 reload 流程激活。UCI 无法直接表达的功能只能通过显式登记的 fw4 include、netifd 事件及受管服务扩展实现，并验证启动、重载和重建语义。include 可承载 nftables 片段；不能把裸 nft/netlink/ip 写入当作独立持久配置源，也不能以轮询反复添加规则对抗 fw4/netifd。未完成这些集成的版本报告 unsupported-capability。
+
+          自有命名节、include、链和路由资源使用稳定对象 ID、租约及批次关联登记。前缀或显示名称仅用于识别，不能单独证明所有权；用户匿名节及其他命名节默认只读。引用现有 zone、接口或集合须冻结稳定身份和内容，删除自有资源前核对外部引用。不得重排用户规则来腾出位置；托管挂接位置及先后关系必须显式约定并核对 fw4 实际生成结果，无法保持原生 ACL 时拒绝下发。
 
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
@@ -57,6 +60,8 @@ designDescriptions:
 
           fw4 reload 和 netifd 接口重建会影响原生状态。适配器通过受支持的 include/事件机制保留或恢复受管链，验证挂载位置与访问控制顺序。不要为抢占优先级清空整个
           ruleset，也不要用无限循环重复添加 ip rule。
+
+          OpenWrt 安装同时保存原生声明前态、拟写字段和已确认运行态，写前重检配置版本与语义摘要并与原生配置流程协调并发。原生 apply/confirm 的会话、超时和回退范围按固定版本实测；uci commit 本身不是防失联事务。管理探针须经变更后验证的管理路径发起新连接。超时补偿只能恢复本批仍满足前置条件的自有对象，不能覆盖期间的独立本地编辑；无法证明此范围时停止安装并显式报告能力不足。
 
 
           配置文件采用同目录临时文件、权限控制、fsync 与原子替换；进程调用使用 argv、不拼接 shell。执行前检查 expected base digest，发生外部变更即停止。回读包括 nft
@@ -89,6 +94,8 @@ designDescriptions:
           参考 BIRD 原生表/协议和 nft 原子批次语义：https://bird.nic.cz/doc/bird-2.19.3.html
           ；https://wiki.nftables.org/wiki-nftables/index.php/Atomic_rule_replacement
           。本项目对实际设备版本另做能力探测，不把参考版本当作部署要求。
+
+          OpenWrt 原生声明及扩展边界参考 https://openwrt.org/docs/guide-user/firewall/firewall_configuration 和 https://github.com/openwrt/firewall4/blob/master/root/usr/share/nftables.d/README 。include 的实际位置、重载行为及配置事务能力按目标发行验证；在线文档不是该版本已通过验收的证据。
     requiredViews:
       - composition
       - state
@@ -96,11 +103,11 @@ requirements:
   - id: icsm-90
     title: Linux 资源范围可审计
     statement: |
-      mark mask、路由表、RPDB 优先级、nft 对象和 BIRD include 必须登记所有权并与既有应用无冲突。
+      mark mask、路由表、RPDB 优先级、nft 对象和 BIRD include 必须登记所有权并与既有应用无冲突；OpenWrt 的 UCI 节、fw4 include 与原生服务声明同样受所有权和变更字段约束。
     priority: high
     characteristic: functional-suitability
     verificationMethod: test
-    acceptance: 混入现有 fw4 与第三方 mark 后只修改受管范围；碰撞返回 ownership-conflict。
+    acceptance: 普通 Linux 验证已有原生规则和第三方 mark 的共存；真实 OpenWrt 另混入用户匿名节、其他命名节和 fw4 规则，核对托管更新、删除和补偿只修改授权对象。碰撞、未知挂接顺序或语义相关的本地并发编辑返回冲突，不重排用户规则或清空非受管配置。
     source:
       - icsm-95
       - icsm-62
@@ -118,11 +125,11 @@ requirements:
   - id: icsm-92
     title: 原生重载与中断可恢复
     statement: |
-      fw4/netifd 重载及 BIRD 配置失败后应恢复或显式报告冲突，不清空非受管配置。
+      普通 Linux 的原生重载及 BIRD 配置失败后应恢复或显式报告冲突。OpenWrt 的策略必须通过原生声明及受支持的扩展接入 fw4/netifd 生命周期，额外验证接口重建和设备重启；两者均不清空非受管配置，不靠持续覆盖内核维持策略。
     priority: high
     characteristic: reliability
     verificationMethod: test
-    acceptance: 重载和各步骤崩溃期间检查规则存在性、原生 ACL、已有连接和补偿日志。
+    acceptance: 普通 Linux 核对重载及各步骤崩溃时的规则、ACL、已有连接和补偿日志；固定版本 OpenWrt 另实际执行 LuCI 保存应用、UCI/ubus 更新、fw4 reload、netifd 接口重建、设备重启及安装中断，核对声明与内核一致、原生 ACL 和未授权流量持续受控、已有连接符合约定。注入管理失联及并发独立编辑，核对超时回退范围和持久日志；普通 Linux namespace 测试不能替代 OpenWrt 验收。
     source:
       - icsm-95
       - icsm-62
