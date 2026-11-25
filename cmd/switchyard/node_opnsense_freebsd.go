@@ -44,9 +44,14 @@ func runNodeOPNsenseInspect(args []string, out io.Writer) error {
 }
 
 func runNodeOPNsensePrepare(args []string, out io.Writer) error {
-	config, err := readNodeOPNsensePlanConfig("node-opnsense-prepare", args)
+	var managementFile singleArgument
+	config, err := readNodeOPNsensePlanConfig("node-opnsense-prepare", args, &managementFile)
 	if err != nil {
 		return err
+	}
+	var management opnsense.ManagementPath
+	if managementFile.set && readAuthorizeInput(managementFile.value, &management, 128<<10) != nil {
+		return opnsense.ErrManagementPath
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
 	defer cancel()
@@ -59,26 +64,50 @@ func runNodeOPNsensePrepare(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	routes := assignment.Artifact.Plan.Routes
+	plan := assignment.Artifact.Plan
+	routes := plan.Routes
 	proofs := make([]domain.OPNsenseRuleEvidence, 0, len(routes))
+	dataDevices := make(map[string]bool)
+	for _, ingress := range plan.ManagedIngress {
+		dataDevices[ingress.Device] = true
+	}
 	for _, route := range routes {
 		if len(route.Candidates) == 0 {
 			return etcd.ErrOPNsensePermit
 		}
 		proofs = append(proofs, route.Candidates[0].Evidence)
+		for _, choice := range route.Candidates {
+			rule := choice.Evidence.Rule
+			dataDevices[rule.CurrentGateway.Device] = true
+			dataDevices[rule.TargetGateway.Device] = true
+		}
+	}
+	var managementDigest string
+	if managementFile.set {
+		managementDigest, err = opnsense.ObserveManagementPath(ctx, management, dataDevices)
+		if err != nil {
+			return err
+		}
 	}
 	prepared, err := opnsense.PrepareGatewayBatch(ctx, proofs)
 	if err != nil {
 		return err
+	}
+	if managementFile.set {
+		after, err := opnsense.ObserveManagementPath(ctx, management, dataDevices)
+		if err != nil || after != managementDigest {
+			return opnsense.ErrManagementPath
+		}
 	}
 	current, err := authority.ReadOPNsensePlan(ctx, intent, config.Authority.Intent.Root, config.Request)
 	if err != nil || !reflect.DeepEqual(current, assignment) {
 		return etcd.ErrOPNsensePermit
 	}
 	return json.NewEncoder(out).Encode(struct {
-		PlanHash  string                      `json:"planHash"`
-		NodeFence uint64                      `json:"nodeFence"`
-		Revision  uint64                      `json:"revision"`
-		Gateway   opnsense.GatewayPreparation `json:"gatewayPreparation"`
-	}{assignment.Permit.PlanHash, assignment.Permit.NodeFence, assignment.Permit.TargetRevision, prepared})
+		PlanHash         string                      `json:"planHash"`
+		NodeFence        uint64                      `json:"nodeFence"`
+		Revision         uint64                      `json:"revision"`
+		Gateway          opnsense.GatewayPreparation `json:"gatewayPreparation"`
+		ManagementDigest string                      `json:"managementPathSha256,omitempty"`
+	}{assignment.Permit.PlanHash, assignment.Permit.NodeFence, assignment.Permit.TargetRevision, prepared, managementDigest})
 }

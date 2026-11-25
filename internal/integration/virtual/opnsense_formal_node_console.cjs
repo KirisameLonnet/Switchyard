@@ -26,6 +26,15 @@ async function publish(file, value) {
   if (status !== 0) throw new Error(`could not publish ${file}`);
 }
 
+async function readControlFile(path) {
+  try {
+    const reply = await docker('docker', ['exec', '--user', '10000', container, 'cat', path], { timeout: 2000 });
+    return reply.stdout;
+  } catch (err) {
+    if (err.code !== 1) throw err;
+  }
+}
+
 async function run() {
   const path = join(exchange, 'console.sock');
   await until(() => existsSync(path), 8000, 'isolated KVM console socket');
@@ -60,20 +69,23 @@ async function run() {
     if (!observation.startsWith('{')) throw new Error(`OPNsense observation failed: ${observation}`);
     await read(/^SWY_PF_AWAIT_REQUEST\r?\n/m, 8000);
     await publish('/tmp/pf-release-observation.json', JSON.parse(observation));
-    const request = await until(async () => {
-      try {
-        const reply = await docker('docker', ['exec', '--user', '10000', container, 'cat', '/tmp/pf-node-request.json'], { timeout: 2000 });
-        return JSON.stringify(JSON.parse(reply.stdout));
-      } catch (err) {
-        if (err.code !== 1) throw err;
-      }
-    }, 45000, 'current scoped permit request');
-    send(Buffer.from(request).toString('base64'));
+    const request = await until(() => readControlFile('/tmp/pf-node-request.json'), 45000, 'current scoped permit request');
+    send(Buffer.from(JSON.stringify(JSON.parse(request))).toString('base64'));
     const [reply] = await read(/^(?:\{"switchyardFixture":"pf-live-node-prepared",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 27000);
     if (!reply.startsWith('{')) throw new Error(`OPNsense node command failed: ${reply}`);
     await publish('/tmp/pf-node-result.json', JSON.parse(reply).result);
     process.stdout.write('Live OPNsense used the shipped node-opnsense-prepare entry point with both actual mTLS authorities.\n');
     process.stdout.write('The guest rejected a foreign lease; its native configuration, active PF, allowed packet and denied packet stayed the same.\n');
+    await until(() => readControlFile('/tmp/pf-management-down'), 10000, 'disabled management TLS endpoint');
+    send('SWY_PF_MANAGEMENT_DOWN');
+    const [denied] = await read(/^(?:SWY_PF_MANAGEMENT_DENIED|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 12000);
+    if (!denied.startsWith('SWY_PF_MANAGEMENT_DENIED')) throw new Error(`OPNsense did not refuse management path: ${denied}`);
+    await publish('/tmp/pf-management-denied', true);
+    await until(() => readControlFile('/tmp/pf-management-up'), 10000, 'restored management TLS endpoint');
+    send('SWY_PF_MANAGEMENT_UP');
+    const [recovered] = await read(/^(?:\{"switchyardFixture":"pf-management-recovered",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 15000);
+    if (!recovered.startsWith('{')) throw new Error(`OPNsense management path did not recover: ${recovered}`);
+    await publish('/tmp/pf-management-recovered.json', JSON.parse(recovered).result);
   } finally {
     console.destroy();
     transcript.end();

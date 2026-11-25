@@ -166,6 +166,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 `switchyard node-opnsense-prepare --config FILE` 使用同一节点配置，比对冻结的原生规则和当前 PF，在原生模型锁中核对本批网关，并以 `pfctl -nf` 检查内存中的候选配置。命令返回绑定发布的预检摘要。安装状态仍取决于实际激活和回执。[原生候选规则预检](verification/opnsense-gateway-preflight-2026-11-25.json) · [正式节点双栈联测](verification/opnsense-formal-node-2026-11-25.json)
 
+追加 `--management FILE` 可核对独立管理路径。私有 JSON 指定 `device`、`source`、`endpoint`、`tlsName`、`caPem` 和 `peerKeySha256`。提供有效配置时，预检前后从指定源地址实测 TLS 连接，并要求原生路径和对端摘要一致。[管理路径故障与恢复联测](verification/opnsense-management-path-2026-11-25.json)
+
 原生 Automation 回退在隔离来宾中撤销了同一模型的并发独立规则。OPNsense 的产品写入仍待完成按受管对象范围恢复的适配器。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
 
 ## 开发文档

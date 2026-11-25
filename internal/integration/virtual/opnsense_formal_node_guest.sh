@@ -1,7 +1,7 @@
 # Sourced while the actual native path and observations are still live.
 client_dir=/tmp/pf-node-client
 install -d -m 0700 "$client_dir"
-for leaf in node.json intent-node.pem intent-node-key.pem recovery-node.pem recovery-node-key.pem; do
+for leaf in node.json intent-node.pem intent-node-key.pem recovery-node.pem recovery-node-key.pem management.json; do
   install -m 0600 "/mnt/probe/pf-node-client/$leaf" "$client_dir/$leaf"
 done
 echo 'SWY_PF_AWAIT_REQUEST'
@@ -12,16 +12,31 @@ jq --slurpfile request "$work/pf-node-request.json" '.request = $request[0]' "$c
 jq '.request.leases[0].lease = "wrong-lease"' "$work/pf-node.json" > "$work/pf-node-foreign.json"
 config_before=$(sha256 -q /conf/config.xml)
 pf_before=$(pfctl -P -a '*' -s rules | sha256 -q)
-if /mnt/probe/switchyard node-opnsense-prepare --config "$work/pf-node-foreign.json" > "$work/pf-node-denied.json" 2> "$work/pf-node-denied.err"; then
+prepare_pf_node() {
+  /mnt/probe/switchyard node-opnsense-prepare --config "$1" --management "$2"
+}
+reject_management_path() {
+  if prepare_pf_node "$work/pf-node.json" "$1" > "$work/pf-node-denied.json" 2> "$work/pf-node-denied.err"; then
+    echo 'shipped node-opnsense-prepare accepted an unverified management path'
+    return 1
+  fi
+  test ! -s "$work/pf-node-denied.json"
+  grep -q 'OPNsense management path could not be verified' "$work/pf-node-denied.err"
+}
+if prepare_pf_node "$work/pf-node-foreign.json" "$client_dir/management.json" > "$work/pf-node-denied.json" 2> "$work/pf-node-denied.err"; then
   echo 'shipped node-opnsense-prepare accepted a mismatched authorization'
   exit 1
 fi
 test ! -s "$work/pf-node-denied.json"
 grep -q 'OPNsense assignment is stale or not authorized for this node scope' "$work/pf-node-denied.err"
-/mnt/probe/switchyard node-opnsense-prepare --config "$work/pf-node.json" > "$work/pf-prepared.json"
+jq '.device = "epair0a"' "$client_dir/management.json" > "$work/pf-managed-device.json"
+jq '.peerKeySha256 = ("0" * 64)' "$client_dir/management.json" > "$work/pf-wrong-peer.json"
+reject_management_path "$work/pf-managed-device.json"
+reject_management_path "$work/pf-wrong-peer.json"
+prepare_pf_node "$work/pf-node.json" "$client_dir/management.json" > "$work/pf-prepared.json"
 test "$(sha256 -q /conf/config.xml)" = "$config_before"
 test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
-jq -e --arg pf "$pf_before" '.gatewayPreparation.activeRulesSha256 == $pf' "$work/pf-prepared.json" >/dev/null
+jq -e --arg pf "$pf_before" '.gatewayPreparation.activeRulesSha256 == $pf and (.managementPathSha256 | test("^[0-9a-f]{64}$"))' "$work/pf-prepared.json" >/dev/null
 if [ -r /mnt/probe/scoped-packet-ipv6.sh ]; then
   packet_udp6_connect 2001:db8:100::42 45112 swy-exit-a
   packet_udp6_connect 2001:db8:100::43 45113 blocked
@@ -31,3 +46,16 @@ else
 fi
 echo 'shipped node-opnsense-prepare rejected the foreign lease, checked the active Work and preserved real forwarding and the native deny'
 jq -ncM --slurpfile result "$work/pf-prepared.json" '{switchyardFixture:"pf-live-node-prepared",result:$result[0]}'
+IFS= read -r management_action
+test "$management_action" = 'SWY_PF_MANAGEMENT_DOWN'
+reject_management_path "$client_dir/management.json"
+/mnt/probe/switchyard node-opnsense-plan --config "$work/pf-node.json" > "$work/pf-available-authority.json"
+jq -e --slurpfile result "$work/pf-prepared.json" '.permit.planHash == $result[0].planHash' "$work/pf-available-authority.json" >/dev/null
+echo 'SWY_PF_MANAGEMENT_DENIED'
+IFS= read -r management_action
+test "$management_action" = 'SWY_PF_MANAGEMENT_UP'
+prepare_pf_node "$work/pf-node.json" "$client_dir/management.json" > "$work/pf-management-recovered.json"
+cmp "$work/pf-prepared.json" "$work/pf-management-recovered.json"
+test "$(sha256 -q /conf/config.xml)" = "$config_before"
+test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
+jq -ncM --slurpfile result "$work/pf-management-recovered.json" '{switchyardFixture:"pf-management-recovered",result:$result[0]}'

@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-932",
+  "checkout": "3e6990a 加本记录对应的独立管理探针工作区变更",
+  "environment": {
+    "guest": "OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16，签名升级衍生 qcow2",
+    "runtime": "QEMU 11.1.3 KVM、rootless Docker 29.9.3，两个 etcd 3.6.17 权威，正式 serve 副本、Kratos 与 PostgreSQL",
+    "network": "控制面容器网络只含回环；来宾 vtnet0 连接到独立 TLS 管理服务，epair VNET 用作受管转发。管理地址为夹具专用 IPv4，无宿主网络变更。",
+    "go": "go1.27.4-X:nodwarf5，FreeBSD amd64 CGO_ENABLED=0"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 1,
+      "transcriptSha256": "48116564547124bc4342e2494ff27189818f76d528a0b38fda457d1934a9e21b",
+      "outputExcerpt": ["compilation registration attempt 2: exit status 1", "recovery authority: authority is unavailable or this writer is fenced"],
+      "finding": "实际来宾观测后在正式编译输入注册阶段遇到权威超时，尚未执行探针。复跑采用现有重型隔离模式的容器资源档，未调整产品时限。"
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "configuration": "IPv4 TCP 数据面，独立 IPv4 管理 TLS；错误数据设备和公钥、TLS 拒绝与恢复",
+      "exit": 0,
+      "transcriptSha256": "7cf2b32a4c5630b3ef66e2f8ca3c1025ed3a69312693054ebb5e866c173ecd87",
+      "guestSerialSha256": "0532b6627ab194d975351b787acf016867002e9c10334cbb6e87f399c0d202aa",
+      "planHash": "a0971a6ccde700543ed62bfb4ad30837657358bed23a03e23ec37a2ec0e50419",
+      "outputExcerpt": [
+        "isolated management endpoint stopped presenting TLS",
+        "independent management TLS failed on the real endpoint while etcd still authorized Work, then recovered to the same observed path",
+        "--- PASS: TestIsolatedServeBrowser (67.89s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_FAMILY=inet6 internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "configuration": "IPv6 UDP 数据面，独立 IPv4 管理 TLS；错误数据设备和公钥、TLS 拒绝与恢复",
+      "exit": 0,
+      "transcriptSha256": "b72de29b6cfb7eae32813746643c8c79ff98d3a96d99e82d6d62064aabc2e8de",
+      "guestSerialSha256": "2bd4933cf31e88a5837d3835334037a821c6c43af78654dcf033e8332e1a2804",
+      "planHash": "9d9ef8b7a74cf929d1b87488db0a0da75d4a6849fd2521123013bfa37798ac14",
+      "outputExcerpt": [
+        "isolated management endpoint stopped presenting TLS",
+        "independent management TLS failed on the real endpoint while etcd still authorized Work, then recovered to the same observed path",
+        "--- PASS: TestIsolatedServeBrowser (83.50s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "d252773b499e4c8e3195fd8b7f5a1e72b7fb0b29ee0e250ef7af8cb8b9a79c8b",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "真实 FreeBSD 来宾使用指定管理源地址和路由，核对网卡身份及等价路径，并连接独立 TLS 对端。将设备替换为受管入口、将对端公钥摘要替换为零均拒绝预检。",
+    "真实管理服务在同一地址上拒绝呈现 TLS 证书。节点的实际 Work 领取仍然成功，正式管理预检失败且无成功输出。重新呈现同一证书后，从同一已授权 Work 复现原管理和 PF 摘要，原生模型和活动 PF 保持一致。"
+  ],
+  "limitations": [
+    "管理传输为 IPv4，故障范围为独立 TLS 对端。未激活候选，因此没有验证运行态后的管理回读、原生回退、物理管理链路故障、IPv6 管理传输或带共享底层链路的逻辑接口。"
+  ]
+}

@@ -4,8 +4,12 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"net"
+	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -13,6 +17,7 @@ import (
 	"time"
 
 	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/platform/opnsense"
 )
 
 const pfLiveServeMode = "serve-opnsense-node"
@@ -20,6 +25,10 @@ const pfGuestClientDirectory = "/tmp/pf-node-client"
 const pfGuestObservation = "/tmp/pf-release-observation.json"
 const pfGuestRequest = "/tmp/pf-node-request.json"
 const pfGuestResult = "/tmp/pf-node-result.json"
+const pfGuestManagementDown = "/tmp/pf-management-down"
+const pfGuestManagementDenied = "/tmp/pf-management-denied"
+const pfGuestManagementUp = "/tmp/pf-management-up"
+const pfGuestManagementRecovered = "/tmp/pf-management-recovered.json"
 
 func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config serveConfig) {
 	t.Helper()
@@ -49,11 +58,41 @@ func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config se
 		authority.KeyFile = filepath.Join(pfGuestClientDirectory, label+"-node-key.pem")
 	}
 	writeServeTestJSON(t, filepath.Join(pfGuestClientDirectory, "node.json"), reader)
+	writeServeTestJSON(t, filepath.Join(pfGuestClientDirectory, "management.json"), startOPNsenseManagementProbe(t, dir))
 	writeServeTestFile(t, filepath.Join(pfGuestClientDirectory, "ready"), []byte("ready\n"))
 	waitServeTestWithin(t, ctx, nil, 125*time.Second, "live OPNsense rules observation", func() bool {
 		_, err := os.Stat(pfGuestObservation)
 		return err == nil
 	})
+}
+
+func startOPNsenseManagementProbe(t *testing.T, dir string) opnsense.ManagementPath {
+	t.Helper()
+	caPath, certPath, keyPath, pin, _, _ := serveTestTLS(t, dir, "pf-management")
+	certificate, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := os.ReadFile(caPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{ReadHeaderTimeout: 4 * time.Second, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12,
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if _, err := os.Stat(pfGuestManagementDown); !errors.Is(err, os.ErrNotExist) {
+				return nil, errors.New("isolated management endpoint stopped presenting TLS")
+			}
+			return &certificate, nil
+		}}}
+	go func() { _ = server.ServeTLS(listener, "", "") }()
+	t.Cleanup(func() { _ = server.Close() })
+	return opnsense.ManagementPath{Device: "vtnet0", Source: netip.MustParseAddr("10.0.2.15"),
+		Endpoint: netip.AddrPortFrom(netip.MustParseAddr("10.0.2.2"), uint16(listener.Addr().(*net.TCPAddr).Port)),
+		TLSName:  "10.0.2.2", CAPEM: string(ca), PeerKeyDigest: pin}
 }
 
 func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request etcd.OPNsensePlanRequest, planHash string) {
@@ -67,10 +106,11 @@ func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request e
 		return err == nil
 	})
 	var receipt struct {
-		PlanHash  string `json:"planHash"`
-		NodeFence uint64 `json:"nodeFence"`
-		Revision  uint64 `json:"revision"`
-		Gateway   struct {
+		PlanHash         string `json:"planHash"`
+		NodeFence        uint64 `json:"nodeFence"`
+		Revision         uint64 `json:"revision"`
+		ManagementDigest string `json:"managementPathSha256"`
+		Gateway          struct {
 			ActiveRulesDigest string `json:"activeRulesSha256"`
 			OriginalDigest    string `json:"originalRulesSha256"`
 			CandidateDigest   string `json:"candidateRulesSha256"`
@@ -78,9 +118,27 @@ func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request e
 	}
 	raw, err := os.ReadFile(pfGuestResult)
 	if err != nil || json.Unmarshal(raw, &receipt) != nil || receipt.PlanHash != planHash || receipt.NodeFence != request.NodeFence ||
-		receipt.Revision != 1 || len(receipt.Gateway.ActiveRulesDigest) != 64 || len(receipt.Gateway.OriginalDigest) != 64 ||
+		receipt.Revision != 1 || len(receipt.ManagementDigest) != 64 || len(receipt.Gateway.ActiveRulesDigest) != 64 || len(receipt.Gateway.OriginalDigest) != 64 ||
 		len(receipt.Gateway.CandidateDigest) != 64 || receipt.Gateway.OriginalDigest == receipt.Gateway.CandidateDigest {
 		t.Fatalf("formal OPNsense node did not report the current native plan preflight: %v", err)
 	}
 	t.Logf("shipped node-opnsense-prepare on live OPNsense verified current Work %s through both mTLS authorities", planHash)
+	writeServeTestFile(t, pfGuestManagementDown, []byte("down\n"))
+	waitServeTestWithin(t, ctx, nil, 12*time.Second, "management failure with functioning authority", func() bool {
+		_, err := os.Stat(pfGuestManagementDenied)
+		return err == nil
+	})
+	if err := os.Remove(pfGuestManagementDown); err != nil {
+		t.Fatal(err)
+	}
+	writeServeTestFile(t, pfGuestManagementUp, []byte("up\n"))
+	waitServeTestWithin(t, ctx, nil, 15*time.Second, "fresh management proof after restoration", func() bool {
+		_, err := os.Stat(pfGuestManagementRecovered)
+		return err == nil
+	})
+	recovered, err := os.ReadFile(pfGuestManagementRecovered)
+	if err != nil || string(recovered) != string(raw) {
+		t.Fatal("restored endpoint did not reproduce the same native and management proof")
+	}
+	t.Log("independent management TLS failed on the real endpoint while etcd still authorized Work, then recovered to the same observed path")
 }

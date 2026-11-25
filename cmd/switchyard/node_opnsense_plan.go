@@ -17,7 +17,7 @@ type nodeOPNsensePlanConfig struct {
 }
 
 func runNodeOPNsensePlan(args []string, out io.Writer) error {
-	config, err := readNodeOPNsensePlanConfig("node-opnsense-plan", args)
+	config, err := readNodeOPNsensePlanConfig("node-opnsense-plan", args, nil)
 	if err != nil {
 		return err
 	}
@@ -35,14 +35,19 @@ func runNodeOPNsensePlan(args []string, out io.Writer) error {
 	return json.NewEncoder(out).Encode(result)
 }
 
-func readNodeOPNsensePlanConfig(command string, args []string) (nodeOPNsensePlanConfig, error) {
+func readNodeOPNsensePlanConfig(command string, args []string, managementFile *singleArgument) (nodeOPNsensePlanConfig, error) {
 	var config nodeOPNsensePlanConfig
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var file singleArgument
 	flags.Var(&file, "config", "")
+	usage := "usage: switchyard " + command + " --config FILE"
+	if managementFile != nil {
+		flags.Var(managementFile, "management", "")
+		usage += " [--management FILE]"
+	}
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !file.set {
-		return config, errors.New("usage: switchyard " + command + " --config FILE")
+		return config, errors.New(usage)
 	}
 	if readAuthorizeInput(file.value, &config, 256<<10) != nil || config.Authority.Intent.Root == "" {
 		return config, errors.New("invalid private OPNsense plan configuration")

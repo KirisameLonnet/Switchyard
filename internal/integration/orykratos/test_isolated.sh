@@ -195,7 +195,8 @@ ory_memory=536870912
 ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
-if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$large_node" = 1 ] || [ "$routed_native" = 1 ]; then
+if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] ||
+   [ "$mode" = serve-opnsense-node ] || [ "$large_node" = 1 ] || [ "$routed_native" = 1 ]; then
   ory_memory=939524096
   ory_cpus=4
   ory_nano_cpus=4000000000

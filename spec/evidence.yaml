@@ -1718,3 +1718,22 @@ evidence:
       - icsm-110
     limitations:
       - 实际发布到授权预检。管理健康确认、受管写入、回执和崩溃恢复仍有产品缺口。
+  - id: icsm-967
+    title: 真实 OPNsense 管理探针拒绝共享数据设备及失去 TLS 的独立对端
+    kind: test
+    result: supports
+    context: verification/opnsense-management-path-2026-11-25.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10，来宾独立管理网卡及同隔离拓扑中独立 TLS 对端
+    scenario: 错误设备和公钥拒绝；同一管理对端撤销 TLS 时正式 Work 仍可领取，预检拒绝；对端恢复后摘要一致
+    version: 3e6990a 加独立管理探针
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_isolated.sh serve-opnsense-node
+    covers:
+      - icsm-96
+      - icsm-98
+    limitations:
+      - 候选未生效。此证据覆盖管理探针和对端故障恢复，未涵盖激活后的回退或物理管理链路故障。
