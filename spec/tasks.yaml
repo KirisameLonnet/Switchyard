@@ -11638,3 +11638,26 @@ tasks:
       since: 2026-11-25T05:35:14.042Z
       until: 2026-11-25T17:39:58.387Z
       epoch: 2
+  - id: icsm-874
+    title: 在实际依赖暂停中跳过未确认的旧续签并发布新版
+    status: done
+    priority: high
+    intent: build
+    description: 用最近有效签名水位固定前一目标，允许新版替换该目标尚无回执的续签。节点仍核对已持久的依赖防护和实际原生基准，转到新版前保持阻断。实测已入队旧续签的失效、依赖顺序、实际新旧双栈报文以及阶段中断恢复。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    dependsOn:
+      - icsm-872
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T05:43:26.379Z
+      until: 2026-11-25T17:48:39.562Z
+      epoch: 2

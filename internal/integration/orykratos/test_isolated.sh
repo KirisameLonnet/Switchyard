@@ -4,13 +4,13 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
-case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-drift|serve-routed-conflict|serve-routed-hold) routed_native=1 ;; esac
+case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade) routed_native=1 ;; esac
 routed_schedule=0
-case "$mode" in serve-routed-schedule|serve-routed-drift|serve-routed-conflict|serve-routed-hold) routed_schedule=1 ;; esac
+case "$mode" in serve-routed-schedule|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade) routed_schedule=1 ;; esac
 routed_console=0
 if [ "${SWITCHYARD_ROUTED_WORK_BROWSER:-0}" = 1 ]; then
   case "$mode" in serve-routed-work) routed_console=1 ;; serve-routed-conflict) routed_console=2 ;; esac
@@ -243,7 +243,7 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
       . "$root/internal/integration/orykratos/routed_schedule_fixture.sh"
       if [ "$mode" = serve-routed-drift ]; then . "$root/internal/integration/orykratos/routed_drift_fixture.sh"; fi
       if [ "$mode" = serve-routed-conflict ]; then . "$root/internal/integration/orykratos/routed_conflict_fixture.sh"; fi
-      if [ "$mode" = serve-routed-hold ]; then . "$root/internal/integration/orykratos/routed_hold_fixture.sh"; fi
+      if [ "$mode" = serve-routed-hold ] || [ "$mode" = serve-routed-held-upgrade ]; then . "$root/internal/integration/orykratos/routed_hold_fixture.sh"; fi
     fi
     if [ "$mode" = serve-routed-transport ] || [ "$mode" = serve-routed-range ] || [ "$mode" = serve-routed-source ] || [ "$mode" = serve-routed-source-upgrade ] || [ "$mode" = serve-routed-choice ]; then
       . "$root/internal/integration/orykratos/routed_transport_fixture.sh"
@@ -377,7 +377,7 @@ elif [ "$routed_native" = 1 ]; then
     serve-routed-import) exercise_routed_ip_source ;;
     serve-routed-watch) exercise_routed_watch ;;
     serve-routed-deps) exercise_routed_dependencies ;;
-    serve-routed-schedule|serve-routed-drift|serve-routed-hold) exercise_routed_schedule ;;
+    serve-routed-schedule|serve-routed-drift|serve-routed-hold|serve-routed-held-upgrade) exercise_routed_schedule ;;
     serve-routed-conflict)
       if [ "$routed_console" = 2 ]; then
         exercise_routed_schedule &

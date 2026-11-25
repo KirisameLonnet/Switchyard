@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -163,7 +162,7 @@ func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymen
 			old.ReleaseResourceID != p.ReleaseResourceID || old.TargetRevision > p.TargetRevision || old.NodeFence == math.MaxUint64 {
 			return false, ErrRoutedSchedule
 		}
-		confirmed := false
+		confirmed, priorTargetConfirmed := false, false
 		if watermark != nil {
 			var observed domain.SignedRoutedInstallation
 			if !durableAuthRecord(watermark, maxRoutedReceipt) || decode(watermark.Value, &observed) != nil ||
@@ -180,11 +179,13 @@ func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymen
 					return false, ErrRoutedSchedule
 				}
 			}
-			if installed.NodeFence == old.NodeFence {
-				if !reflect.DeepEqual(installed, old) || watermark.ModRevision <= current.ModRevision {
+			sameFence := installed.NodeFence == old.NodeFence
+			if sameFence || old.TargetRevision < p.TargetRevision && installed.TargetRevision == old.TargetRevision {
+				if !installed.MatchesRenewal(old) || sameFence && watermark.ModRevision <= current.ModRevision ||
+					!sameFence && watermark.ModRevision >= current.ModRevision {
 					return false, ErrRoutedSchedule
 				}
-				proofKey, _ := routedReceiptKeys(s.root, old)
+				proofKey, _ := routedReceiptKeys(s.root, installed)
 				proof, err := s.txn(ctx).If(guards...).Then(clientv3.OpGet(proofKey)).Commit()
 				if err != nil || !proof.Succeeded {
 					return false, ErrRoutedSchedule
@@ -194,7 +195,7 @@ func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymen
 					return false, ErrRoutedSchedule
 				}
 				guards = append(guards, recordCondition(proofKey, read[0]))
-				confirmed = true
+				confirmed, priorTargetConfirmed = sameFence, true
 			}
 		}
 		p.NodeFence = old.NodeFence + 1
@@ -209,7 +210,7 @@ func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymen
 				return false, nil
 			}
 			p.ExpectedCurrentRevision = old.ExpectedCurrentRevision
-		} else if confirmed {
+		} else if priorTargetConfirmed {
 			p.ExpectedCurrentRevision = old.TargetRevision
 		} else {
 			return false, ErrRoutedSchedule

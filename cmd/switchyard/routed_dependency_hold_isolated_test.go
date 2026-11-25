@@ -18,7 +18,7 @@ import (
 )
 
 func serveTestRoutedDependencyHold(t *testing.T, ctx context.Context, store *clientv3.Client, browser *http.Client,
-	work *v1.GetCommitWorkResponse, keys [2]string, intent *os.Process,
+	work *v1.GetCommitWorkResponse, keys [2]string, intent *os.Process, afterHold func(),
 ) {
 	t.Helper()
 	original := latestAutomaticRoutedReceipts(t, ctx, store, keys, 1)
@@ -63,6 +63,10 @@ func serveTestRoutedDependencyHold(t *testing.T, ctx context.Context, store *cli
 	if held[0].ConflictReason != domain.RoutedConflictDependency || held[1].ConflictReason != domain.RoutedConflictOwnedChain ||
 		held[0].ConfirmedRevision != 1 || held[1].ConfirmedRevision != 1 {
 		t.Fatal("Work did not preserve the prior installation and distinguish the cause from the upstream protection")
+	}
+	if afterHold != nil {
+		afterHold()
+		return
 	}
 	writeServeTestFile(t, "/tmp/routed-preflight-hold-repair", []byte("ready\n"))
 	waitServeTestWithin(t, ctx, nil, 44*time.Second, "the real restored guard crash marker", func() bool {

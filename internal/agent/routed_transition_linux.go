@@ -86,6 +86,13 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, curr
 		current.ClassifierDigest != program.Prerouting.BaseDigest {
 		return empty, ErrRoutedState
 	}
+	forwardingBase := current.GuardDigest
+	if hold := current.DependencyHold; hold != nil {
+		if hold.GuardDigest == "" || hold.RestoreAttempt != 0 {
+			return empty, ErrRoutedState
+		}
+		forwardingBase = hold.GuardDigest
+	}
 	checkpoint, err := routedDigest(current)
 	if err != nil {
 		return empty, ErrRoutedState
@@ -103,15 +110,17 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, curr
 		found = false
 	}
 	if found {
-		if record.Prior != checkpoint || record.Target != targetDigest || !sameRoutedOperation(record.Permit, p) {
+		if record.Prior != checkpoint || record.Target != targetDigest || !record.Permit.MatchesRenewal(p) {
 			return empty, ErrRoutedState
 		}
 	} else {
 		before, route, err := e.observe(ctx, target)
-		if err != nil || before.Prerouting.Digest != current.ClassifierDigest || before.Forwarding.Digest != current.GuardDigest {
+		if err != nil || before.Prerouting.Digest != current.ClassifierDigest || before.Forwarding.Digest != forwardingBase {
 			return empty, errors.Join(ErrRoutedState, err)
 		}
-		guard, err := linuxnft.PrepareRoutedTransition(ctx, e.NFTPath, p.TenantID, e.Leases, program)
+		preparation := program
+		preparation.Forwarding.BaseDigest = forwardingBase
+		guard, err := linuxnft.PrepareRoutedTransition(ctx, e.NFTPath, p.TenantID, e.Leases, preparation)
 		if err != nil {
 			return empty, errors.Join(ErrRoutedState, err)
 		}
@@ -174,7 +183,7 @@ func (e RoutedExecutor) advanceStep(ctx context.Context, journal *blockJournal, 
 		if native.Prerouting.Digest != current.ClassifierDigest {
 			return ErrRoutedState
 		}
-		live, base = holding.Forwarding, current.GuardDigest
+		live, base = holding.Forwarding, record.Guard.Forwarding.BaseDigest
 	case transitionClassify:
 		if !holding.Forwarding.Installed || holding.Forwarding.Digest != record.Steps[transitionForward].Digest {
 			return ErrRoutedState
@@ -224,7 +233,7 @@ func (e RoutedExecutor) repeatConfirmed(ctx context.Context, journal *blockJourn
 	target RoutedAssignment, verify func() error,
 ) (RoutedReceipt, error) {
 	var empty RoutedReceipt
-	if !sameRoutedOperation(current.Permit, target.Permit) {
+	if !current.Permit.MatchesRenewal(target.Permit) {
 		return empty, ErrRoutedAuthorization
 	}
 	native, route, err := e.observe(ctx, target)

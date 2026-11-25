@@ -30,7 +30,7 @@ func (h routedDependencyHold) valid(installed domain.RoutedPlanPermit) bool {
 		return h.RestoreAttempt == 0
 	}
 	return h.GuardDigest != "" && h.RestoreAttempt != 0 && h.RestorePermit.NodeFence > installed.NodeFence &&
-		sameRoutedOperation(installed, *h.RestorePermit)
+		installed.MatchesRenewal(*h.RestorePermit)
 }
 
 // HoldRoutedDependency replaces only the owned forwarding guard with the
@@ -153,8 +153,8 @@ func (e RoutedExecutor) restoreRoutedDependency(ctx context.Context, journal *bl
 ) (RoutedReceipt, error) {
 	var empty RoutedReceipt
 	hold, permit := record.DependencyHold, target.Permit
-	if hold.GuardDigest == "" || permit.NodeFence <= record.Permit.NodeFence || !sameRoutedOperation(record.Permit, permit) ||
-		!reflect.DeepEqual(*record.Program, target.Program) || hold.RestorePermit != nil && !sameRoutedOperation(*hold.RestorePermit, permit) {
+	if hold.GuardDigest == "" || permit.NodeFence <= record.Permit.NodeFence || !record.Permit.MatchesRenewal(permit) ||
+		!reflect.DeepEqual(*record.Program, target.Program) || hold.RestorePermit != nil && !hold.RestorePermit.MatchesRenewal(permit) {
 		return empty, ErrRoutedAuthorization
 	}
 	native, routes, err := e.observe(ctx, target)

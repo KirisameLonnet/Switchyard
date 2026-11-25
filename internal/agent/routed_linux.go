@@ -134,7 +134,7 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 	if err != nil || bindingErr != nil {
 		return empty, ErrRoutedState
 	}
-	if found && record.DependencyHold != nil {
+	if found && record.DependencyHold != nil && record.Permit.TargetRevision == p.TargetRevision {
 		if !record.valid() || record.BindingDigest != bindingDigest {
 			return empty, ErrRoutedState
 		}
@@ -146,7 +146,7 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 		}
 		return e.advance(ctx, journal, record, assignment, verify, expiry)
 	}
-	if found && (!record.valid() || record.BindingDigest != bindingDigest || !sameRoutedOperation(record.Permit, p) ||
+	if found && (!record.valid() || record.BindingDigest != bindingDigest || !record.Permit.MatchesRenewal(p) ||
 		record.PreroutingBase != program.Prerouting.BaseDigest || record.ForwardingBase != program.Forwarding.BaseDigest) {
 		return empty, ErrRoutedState
 	}
@@ -282,17 +282,4 @@ func (e RoutedExecutor) observeRoutedPaths(ctx context.Context, program domain.L
 		return "", err
 	}
 	return routes.Digest, nil
-}
-
-func sameRoutedOperation(stored, current domain.RoutedPlanPermit) bool {
-	if current.NodeFence < stored.NodeFence {
-		return false
-	}
-	if current.NodeFence > stored.NodeFence {
-		stored.NodeFence = current.NodeFence
-		stored.OperationID = current.OperationID
-		stored.ScopedOperation = current.ScopedOperation
-		stored.ExpiresAt = current.ExpiresAt
-	}
-	return reflect.DeepEqual(stored, current)
 }

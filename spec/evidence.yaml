@@ -1159,3 +1159,19 @@ evidence:
       - icsm-86
     limitations:
       - 覆盖已确认 Linux 目标与同目标恢复；暂停期间换版及首次确认前中断待验证
+  - id: icsm-875
+    title: 真实双节点防护中跳过旧续签并切换新版
+    kind: test
+    result: supports
+    context: verification/linux-routed-held-upgrade-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 真实两副本、隔离双节点、内核分类写后 SIGKILL 及双栈报文
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    limitations:
+      - 仅覆盖已进入稳定防护且旧续签尚未确认的 Linux 目标。

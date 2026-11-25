@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-874"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-84", "icsm-86"],
+  "workspace": "finicky-vampirebat，基线 76103ca 与本提交。原工作区诊断和身份探针不在验证范围。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "独立私有控制面、两个正式 serve 副本、两个真实路由命名空间和受管及无关源，使用独立身份和精确 mTLS 作用域。"
+  },
+  "isolationCommandEnvironment": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-held-upgrade",
+      "exit": 0,
+      "transcriptSha256": "16d812afcfca0026870150159917681d07c6c513afe9692e77bf6424f86a4459",
+      "outputExcerpt": ["the newer Linux target stayed blocked through physical classifier interruption and forwarded only its approved destinations after fresh native confirmation", "a new release superseded a genuine unconfirmed same-target renewal; the original held upper scope stayed closed across SIGKILL until downstream-first native confirmation of the newer route", "--- PASS: TestIsolatedServeBrowser (54.25s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-schedule",
+      "exit": 0,
+      "transcriptSha256": "f4e767ba5e366ffc4117e16a7ef2bdaf68c2a4d7cacd2d87bce1d4e57064028f",
+      "outputExcerpt": ["the same long-running native nodes served the new IPv6 target in revision two and restored the prior policy in revision three while IPv4 stayed available", "--- PASS: TestIsolatedServeBrowser (18.85s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-hold",
+      "exit": 0,
+      "transcriptSha256": "b0519befa39432d50ae4204325df1507057d951333a6658ba6da1a43dde4ae03",
+      "outputExcerpt": ["real managed traffic stopped at the original upstream while unrelated traffic survived; SIGKILL at both guard writes preserved recoverable state", "--- PASS: TestIsolatedServeBrowser (42.63s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "20a7bc396ff531dea6be9b124f0ea19b407da5db1db87b76f7c1d5dd695c934c",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "受管双栈从 r1 正常转发后，真实下游改写撤销其签名确认。等上游实际阻断并持久保存，再让下游获得 r1 fence 2 且持续本地冲突，确认它没有写出该许可的原生回执。",
+    "正式预览并发布 r2。对下游签发从已确认 r1 开始的 fence 3，拒绝旧许可，保留 r1 签名水位，在下游原生确认前拒绝新版上游。待真实下游恢复，实际等上游安装 r2 分类链后杀死进程且未回读，检查受管 IPv4、新 IPv6、旧 IPv6 仍全部阻断，无关包继续通过。",
+    "重启正式节点进程，使用原日志完成直接前滚。控制面显示新 Work 已确认和旧 Work 被替换。实际 IPv4 与新 IPv6 到达，旧 IPv6 无法通过。"
+  ],
+  "limitations": ["覆盖由稳定持久防护切换到新目标。旧版本解除防护已经启动、首份确认从未入库、非 Linux 和完整 GNS3/QEMU 拓扑需要独立验收。"]
+}
