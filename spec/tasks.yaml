@@ -13117,13 +13117,13 @@ tasks:
     lifecycle: active
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-25T12:24:57.981Z
-      until: 2026-11-26T00:24:57.981Z
-      epoch: 1
+      since: 2026-11-25T17:40:23.074Z
+      until: 2026-11-26T05:40:23.074Z
+      epoch: 2
     notes: 注册 configd 首次下发已实测（icsm-983）。交付 rc 服务在 SIGKILL 重启和管理失联下按持久批次恢复，在原生 API 并发改同一 UUID 时保持冲突和实际流量，独立新规则完整保留（icsm-989）。继续原生 Web UI Apply 和设备启动复核，验证活动旧连接及完整变更语义。
   - id: icsm-975
     title: Elicit six-part quality scenario for icsm-78
