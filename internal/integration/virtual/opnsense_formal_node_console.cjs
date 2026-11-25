@@ -53,6 +53,8 @@ async function run() {
       buffer = buffer.slice(match.index + match[0].length);
       return match;
     }
+    const exit = /^SWY_PF_SHELL_EXIT=([1-9]\d*)\r?\n/m.exec(buffer);
+    if (exit) throw new Error(`OPNsense fixture exited with status ${exit[1]}`);
     if (error) throw error;
   }, deadline, pattern);
   const send = value => console.write(`${value}\r`);
@@ -86,16 +88,31 @@ async function run() {
     const [recovered] = await read(/^(?:\{"switchyardFixture":"pf-management-recovered",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 15000);
     if (!recovered.startsWith('{')) throw new Error(`OPNsense management path did not recover: ${recovered}`);
     await publish('/tmp/pf-management-recovered.json', JSON.parse(recovered).result);
-    if (applyGateway === '1' || applyGateway === 'crash-reload' || applyGateway === 'sign-receipt') {
+    if (['1', 'crash-reload', 'sign-receipt', 'observe-receipt'].includes(applyGateway)) {
       const [applied] = await read(/^(?:\{"switchyardFixture":"pf-gateway-applied",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 55000);
       if (!applied.startsWith('{')) throw new Error(`OPNsense gateway application failed: ${applied}`);
       await publish('/tmp/pf-gateway-applied.json', JSON.parse(applied).result);
-      process.stdout.write('The formal OPNsense agent installed a new PF egress and replayed the native result.\n');
+      process.stdout.write('The formal OPNsense agent installed a new PF egress and verified the active native result.\n');
     }
-    if (applyGateway === 'sign-receipt') {
+    if (applyGateway === 'sign-receipt' || applyGateway === 'observe-receipt') {
       const [, proof] = await read(/^SWY_PF_SIGNED_RECEIPT=(\{[^\r\n]+\})\r?\n/m, 20000);
       await publish('/tmp/pf-gateway-signed.json', JSON.parse(proof));
-      process.stdout.write('The live OPNsense agent rejected a wrong key before writing and reproduced the signed readback after losing the initial reply.\n');
+      process.stdout.write(applyGateway === 'observe-receipt'
+        ? 'The live OPNsense agent rejected a wrong key and signed the native installation.\n'
+        : 'The live OPNsense agent rejected a wrong key before writing and reproduced the signed readback after losing the initial reply.\n');
+    }
+    if (applyGateway === 'observe-receipt') {
+      await until(() => readControlFile('/tmp/pf-gateway-receipt-recorded'), 12000, 'durable scoped receipt');
+      send('SWY_PF_RECEIPT_RECORDED');
+      await until(() => readControlFile('/tmp/pf-gateway-permit-expired'), 53000, 'expiry of the actual activation permit');
+      send('SWY_PF_PERMIT_EXPIRED');
+      const [, observed] = await read(/^SWY_PF_CONFIRMED_OBSERVATION=(\{[^\r\n]+\})\r?\n/m, 18000);
+      await publish('/tmp/pf-gateway-current-observation.json', JSON.parse(observed));
+      await until(() => readControlFile('/tmp/pf-gateway-watermark-changed'), 9000, 'invalidated confirmation watermark');
+      send('SWY_PF_WATERMARK_CHANGED');
+      await read(/^SWY_PF_WATERMARK_REFUSED\r?\n/m, 10000);
+      await publish('/tmp/pf-gateway-watermark-refused', true);
+      process.stdout.write('Current OPNsense readback verified a native independent rule and expiry, refused same-object drift and an invalid watermark, and left native and journal state unchanged.\n');
     }
     if (applyGateway === 'fail-reload') {
       const [restored] = await read(/^(?:\{"switchyardFixture":"pf-gateway-restored",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 55000);

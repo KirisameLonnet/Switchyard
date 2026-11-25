@@ -1,0 +1,78 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-931",
+    "icsm-932",
+    "icsm-935"
+  ],
+  "checkout": "33a1bf7 加 OPNsense 当前安装状态的只读查询与隔离实测",
+  "environment": {
+    "guest": "签名更新的 OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 amd64，UFS，QEMU 11.1.3 KVM",
+    "labImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "data": "来宾内一个 PF 转发实例、真实 vnet 入口和两个网关。独立管理网卡由来宾访问隔离 TLS 对端。",
+    "authority": "rootless Docker 私有网络两个正式 serve、Ory Kratos、PostgreSQL 和双 mTLS etcd 3.6.17",
+    "toolchain": "Go 1.27.4-X:nodwarf5，CGO_ENABLED=0，FreeBSD amd64"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/adapters/etcd ./cmd/switchyard",
+      "exit": 0,
+      "outputExcerpt": [
+        "ok switchyard/internal/adapters/etcd",
+        "ok switchyard/cmd/switchyard"
+      ]
+    },
+    {
+      "command": "CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 go vet ./cmd/switchyard ./internal/agent ./internal/platform/opnsense",
+      "exit": 0
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "6b6da501422dc79fbb40692697e678e8f7997d30a24f089e0e17a1edaf0a55e7",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "transcriptSha256": "8a3aaa9b33ee5ef1fecead9b4e32d7357ee088848fdd3b2ebf0a4ed057ca05fc",
+      "result": "正式安装和原生激活已通过。重复取同一安装签名时，来宾到独立权威连接超时。新读回用例保留签名安装和中心重放，移除本用例重复的第二次来宾签名读回。"
+    },
+    {
+      "transcriptSha256": "1aa598b2a8f7914d6b39f0e48d081245eaf7b4e6d1c27c0910626294216d6b11",
+      "result": "在导出新产品的原生证明前，冷来宾返回 gateway-inventory-unknown。"
+    },
+    {
+      "transcriptSha256": "464d715dc25a57a8390b390b630c1c0df8a30d43ebcb8796547174fd8a05c8df",
+      "result": "原生 API 的前置实验在 configd 重启后超时。专用模式减少此前已验收的无关 capability 和并发实验，保留受管规则、真实双网关、原生配置和正式下发条件。"
+    },
+    {
+      "transcriptSha256": "ca605d8ef2d4825fcc781599d12c335f02338277ae721776786855333a227259",
+      "result": "实际双副本签名确认、原生无关规则后读回以及受管对象漂移拒绝已执行。许可边界检查失败且原用例未输出具体差异，随后增加来宾独立到期条件和失败诊断。"
+    },
+    {
+      "transcriptSha256": "f7c72aba086b0ecf927dee21860a986dbf1914e737af14ff79e9706498d06531",
+      "result": "实际安装已通过；多次启动节点命令时，到权威的已建立 TLS 事务超过单次截止时间。现以一次带签名的正式安装生成回执，从而聚焦当前读回；新用例只在明确的读取 deadline 时做一次有界重试。"
+    },
+    {
+      "transcriptSha256": "294fad4008ad4c1903688fe8d0d85bb77310302ae9525e2889dacfdac0c0870c",
+      "result": "来宾导出了真实 PF 作用域，正式发布之后读取 Work 返回 HTTP 503 WORK_UNAVAILABLE；本轮没有到达节点读回。"
+    },
+    {
+      "transcriptSha256": "83e8a5dd6fdbb5899c02c3f26d6d4c12d9e507b9e0294f1371d101ebac3efdb2",
+      "result": "独立 Unix GUI 转发的测试在原生 PF 编译观察阶段失败，浏览器动作未执行。GUI 接线另行验收。"
+    }
+  ],
+  "scope": [
+    "可读取仍是当前 Work 的真实已确认作用域。请求、不可变原签名、同事务水位、本地已验证日志、活动 PF 和独立 TLS 管理路径都参与核对。",
+    "历史安装回执保留原有摘要。当前读回可核对应用第三方规则后的最新原生摘要，并检查实际入口 ACL、转发第一跳、回程和状态，不改写宣告、PF 或日志。"
+  ],
+  "limitations": [
+    "覆盖隔离 OPNsense 的 IPv4 TCP 和当前读回。混合平台的持续就绪凭据、后继修订接管、真实设备重启和规模验收独立完成。",
+    "许可到期与非原子水位的同一活体来宾联测尚未全程通过。本记录只将实际执行的正常读回和无关规则／同对象冲突作为支持证据。",
+    "当前只读核对尚未形成跨平台协调器可用的持续就绪契约。"
+  ]
+}

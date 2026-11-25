@@ -12497,7 +12497,7 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-958
-    notes: icsm-996 与 icsm-997 验证统一离线 PlanHash、作用域证明及解释；icsm-999 已提供实际 OPNsense 签名水位。待把两种运行时依赖、失效和作用域领用接入统一正式发布。
+    notes: icsm-996/997 已验证统一离线 PlanHash、作用域证明和解释；icsm-999 已验证正式 OPNsense 签名水位。现已接入只读当前核对，真实来宾通过正常读回、无关规则兼容与同对象漂移拒绝。到期和水位损坏完整联测未通过。待接入两平台的持续就绪、失效及正式发布。
     lifecycle: active
     readiness: ready
     claim:
@@ -12533,7 +12533,7 @@ tasks:
       since: 2026-11-25T09:54:36.714Z
       until: 2026-11-25T21:54:36.714Z
       epoch: 1
-    notes: 真实 OPNsense 已验证正式 Work、双权威和原生网关安装，且已在 icsm-989 验证 SIGKILL、离线超时和独立编辑的恢复，在 icsm-999 验证原生签名、中心水位、两副本及 ACK 丢失。后继修订、跨代次接管、原生 Web UI Apply 与整机重启仍待交付和验证。
+    notes: 正式初次 OPNsense 安装、中心签名确认、configd 重载、进程崩溃和隔离管理失联已实测。当前读回已在真实来宾验证无关规则兼容与同对象漂移，过期与水位破坏尚待整轮通过。仍须交付后继版本与权威接管、Web UI Apply 和真实重启。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done

@@ -276,8 +276,17 @@ SH
     test ! -e /conf/switchyard/opnsense-gateway.json
     test "$config_before" = "$(sha256 -q /conf/config.xml)"
     test "$pf_before" = "$(pfctl -P -a '*' -s rules | sha256 -q)"
-    sign_pf_node "$client_dir/routed-signing.seed" > /dev/null
-    apply_pf_node "$work/pf-node.json" > "$work/pf-first-apply.json"
+    if [ -r /mnt/probe/confirm-readback.sh ]; then
+      sign_pf_node "$client_dir/routed-signing.seed" > "$work/pf-signed.json"
+      jq -cM '.installation as $proof | {
+        planHash:$proof.permit.planHash,targetRevision:$proof.permit.targetRevision,
+        operationId:$proof.permit.operationId,nodeFence:$proof.permit.nodeFence,
+        activeRulesSha256:$proof.activeRulesSha256,managementPathSha256:$proof.managementPathSha256
+      }' "$work/pf-signed.json" > "$work/pf-first-apply.json"
+    else
+      sign_pf_node "$client_dir/routed-signing.seed" > /dev/null
+      apply_pf_node "$work/pf-node.json" > "$work/pf-first-apply.json"
+    fi
   elif ! apply_pf_node "$work/pf-node.json" > "$work/pf-first-apply.json"; then
     pfctl -P -vv -s states | awk '/192[.]0[.]2[.]42/ { show=5 } show>0 { print; show-- }'
     if [ -f /conf/switchyard/opnsense-gateway.json ]; then jq '{phase}' /conf/switchyard/opnsense-gateway.json; fi
@@ -293,19 +302,30 @@ SH
   pf_after=$(pfctl -P -a '*' -s rules | sha256 -q)
   test "$config_after" != "$config_before"
   test "$pf_after" != "$pf_before"
-  apply_pf_node "$work/pf-node.json" > "$work/pf-replayed-apply.json"
-  cmp "$work/pf-first-apply.json" "$work/pf-replayed-apply.json"
+  if [ -r /mnt/probe/confirm-readback.sh ]; then
+    echo 'shipped node-opnsense-apply installed and signed a real new egress for the current-observation fixture'
+  else
+    apply_pf_node "$work/pf-node.json" > "$work/pf-replayed-apply.json"
+    cmp "$work/pf-first-apply.json" "$work/pf-replayed-apply.json"
+    echo 'shipped node-opnsense-apply refused a pre-existing unapproved PF state, then installed a real new egress and replayed the local record without rewriting PF'
+  fi
   test "$config_after" = "$(sha256 -q /conf/config.xml)"
   test "$pf_after" = "$(pfctl -P -a '*' -s rules | sha256 -q)"
   jq -e --arg pf "$pf_after" '.phase == "verified" and .result.activeRulesSha256 == $pf' /conf/switchyard/opnsense-gateway.json >/dev/null
-  echo 'shipped node-opnsense-apply refused a pre-existing unapproved PF state, then installed a real new egress and replayed the local record without rewriting PF'
-  jq -ncM --slurpfile result "$work/pf-replayed-apply.json" '{switchyardFixture:"pf-gateway-applied",result:$result[0]}'
+  jq -ncM --slurpfile result "$work/pf-first-apply.json" '{switchyardFixture:"pf-gateway-applied",result:$result[0]}'
   if [ -f /mnt/probe/sign-gateway-receipt ]; then
-    sign_pf_node "$client_dir/routed-signing.seed" > "$work/pf-signed.json"
-    sign_pf_node "$client_dir/routed-signing.seed" | cmp - "$work/pf-signed.json"
+    if [ ! -f /mnt/probe/confirm-readback.sh ]; then
+      sign_pf_node "$client_dir/routed-signing.seed" > "$work/pf-signed.json"
+      sign_pf_node "$client_dir/routed-signing.seed" | cmp - "$work/pf-signed.json"
+    fi
     test "$config_after" = "$(sha256 -q /conf/config.xml)"
     test "$pf_after" = "$(pfctl -P -a '*' -s rules | sha256 -q)"
     jq -e --arg pf "$pf_after" '.installation.activeRulesSha256 == $pf and (.signature | length == 86)' "$work/pf-signed.json" >/dev/null
+    if [ -f /mnt/probe/confirm-readback.sh ]; then
+      . /mnt/probe/confirm-readback.sh
+      reject_observe 'OPNsense assignment is stale or not authorized' "$work/pf-node.json"
+    fi
     printf 'SWY_PF_SIGNED_RECEIPT=%s\n' "$(cat "$work/pf-signed.json")"
+    if [ -f /mnt/probe/confirm-readback.sh ]; then exercise_confirmed_observation; fi
   fi
 fi

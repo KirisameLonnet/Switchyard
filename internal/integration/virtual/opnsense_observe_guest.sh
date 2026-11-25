@@ -16,7 +16,7 @@ ifconfig -l | tr ' ' '\n' | awk -v formal="$formal" '
   END { if (!seen) exit 1 }'
 work=$(mktemp -d /tmp/switchyard-observe.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
-if [ -x /mnt/probe/agent.test ]; then
+if [ -x /mnt/probe/agent.test ] && [ ! -r /mnt/probe/confirm-readback.sh ]; then
   df -T /tmp
   /mnt/probe/agent.test -test.run '^TestNodeJournalSurvivesOwnerCrash$' -test.v -test.timeout 18s
 fi
@@ -75,20 +75,22 @@ if ! configctl filter list non_mvc_rules > "$work/catalog.json" ||
 fi
 
 observe() { /mnt/probe/switchyard node-opnsense-inspect --gateway "$1"; }
-observe WAN_DHCP6 > "$work/present.json"
-observe SWITCHYARD_ABSENT > "$work/absent.json"
-expected_rules=$(pfctl -a '*' -s rules | sha256 -q)
-jq -e --arg digest "$expected_rules" '
-  .systemVersion == "26.1.11_10" and .kernelVersion == "14.3-RELEASE-p16" and .fibCount == 1 and
-  .pfEnabled and .pfRulesSha256 == $digest and .frrVersion == "10.6.1" and .frrPluginVersion == "1.53_3" and
-  .unboundDnstap == "unavailable" and .dnsmasqFirewallAliasIpset == "available" and
-  .automationSearchScope == "mixed-rule-catalog" and .automationWriteScope == "automation-model" and
-  .legacyRuleCount == 2 and .nonAutomationRuleCount >= 2 and .gatewayListed and
-  (.diagnostics | index("unbound-dnstap-unavailable") != null)
-' "$work/present.json" >/dev/null || { cat "$work/present.json"; exit 1; }
-jq -e 'has("gatewayListed") and (.gatewayListed | not) and
-  (.diagnostics | index("gateway-not-found") != null)' "$work/absent.json" >/dev/null
-if observe '../invalid' > "$work/invalid"; then exit 1; fi
+if [ ! -r /mnt/probe/confirm-readback.sh ]; then
+  observe WAN_DHCP6 > "$work/present.json"
+  observe SWITCHYARD_ABSENT > "$work/absent.json"
+  expected_rules=$(pfctl -a '*' -s rules | sha256 -q)
+  jq -e --arg digest "$expected_rules" '
+    .systemVersion == "26.1.11_10" and .kernelVersion == "14.3-RELEASE-p16" and .fibCount == 1 and
+    .pfEnabled and .pfRulesSha256 == $digest and .frrVersion == "10.6.1" and .frrPluginVersion == "1.53_3" and
+    .unboundDnstap == "unavailable" and .dnsmasqFirewallAliasIpset == "available" and
+    .automationSearchScope == "mixed-rule-catalog" and .automationWriteScope == "automation-model" and
+    .legacyRuleCount == 2 and .nonAutomationRuleCount >= 2 and .gatewayListed and
+    (.diagnostics | index("unbound-dnstap-unavailable") != null)
+  ' "$work/present.json" >/dev/null || { cat "$work/present.json"; exit 1; }
+  jq -e 'has("gatewayListed") and (.gatewayListed | not) and
+    (.diagnostics | index("gateway-not-found") != null)' "$work/absent.json" >/dev/null
+  if observe '../invalid' > "$work/invalid"; then exit 1; fi
+fi
 
 # The native web application binds only to this guest. The throwaway API key
 # stays in a private curl config, and the exact generated TLS certificate is
@@ -102,23 +104,27 @@ api() {
 native_api() {
   endpoint=$1
   shift
-  curl --silent --show-error --fail --max-time 8 "$@" \
+  timeout=8
+  if [ -r /mnt/probe/confirm-readback.sh ]; then timeout=14; fi
+  curl --silent --show-error --fail --max-time "$timeout" "$@" \
     --config "$work/curl.conf" --cacert /usr/local/etc/lighttpd_webgui/cert.pem \
     --resolve OPNsense.internal:443:127.0.0.1 "https://OPNsense.internal/api/$endpoint"
 }
 api 'search_rule?rowCount=1000' --retry 6 --retry-connrefused --retry-delay 1 > "$work/search.json"
-legacy=$(jq -er '[.rows[] | select(.legacy == true and .description == "Default allow LAN to any rule") |
-  .uuid | select(type == "string" and length > 0)][0]' "$work/search.json") || {
-  jq '{total, legacy: [.rows[]? | select(.legacy == true) | {description, uuid, is_automatic}]}' "$work/search.json"
-  exit 1
-}
-case "$legacy" in *[!a-zA-Z0-9_-]*|'') printf 'unexpected legacy rule identifier shape\n' >&2; exit 1;; esac
-api "get_rule/$legacy" > "$work/automation-row.json"
-jq -e 'if type == "array" then length == 0 else (.rule // {}) == {} end' "$work/automation-row.json" >/dev/null || {
-  jq 'type' "$work/automation-row.json"
-  exit 1
-}
-echo 'native authenticated Automation search returned a legacy rule that is absent from the writable model'
+if [ ! -r /mnt/probe/confirm-readback.sh ]; then
+  legacy=$(jq -er '[.rows[] | select(.legacy == true and .description == "Default allow LAN to any rule") |
+    .uuid | select(type == "string" and length > 0)][0]' "$work/search.json") || {
+    jq '{total, legacy: [.rows[]? | select(.legacy == true) | {description, uuid, is_automatic}]}' "$work/search.json"
+    exit 1
+  }
+  case "$legacy" in *[!a-zA-Z0-9_-]*|'') printf 'unexpected legacy rule identifier shape\n' >&2; exit 1;; esac
+  api "get_rule/$legacy" > "$work/automation-row.json"
+  jq -e 'if type == "array" then length == 0 else (.rule // {}) == {} end' "$work/automation-row.json" >/dev/null || {
+    jq 'type' "$work/automation-row.json"
+    exit 1
+  }
+  echo 'native authenticated Automation search returned a legacy rule that is absent from the writable model'
+fi
 
 if [ -r /mnt/probe/rollback-scope.sh ]; then
   . /mnt/probe/rollback-scope.sh
@@ -134,6 +140,7 @@ if [ -r /mnt/probe/scoped-packet-path.sh ]; then
 fi
 
 service configd onestop
+if [ -r /mnt/probe/confirm-readback.sh ]; then exit 0; fi
 observe SWITCHYARD_ABSENT > "$work/unknown.json"
 jq -e 'has("gatewayListed") | not' "$work/unknown.json" >/dev/null
 jq -e '(.diagnostics | index("gateway-inventory-unknown") != null) and

@@ -150,6 +150,10 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	}
 	workPath := "/v1/commit-work?tenantId=" + pfReleaseTenant + "&resourceId=policy&workId=" + release.WorkId
 	code, data = serveTestRequest(t, ctx, browser, http.MethodGet, workPath, nil, false)
+	if opnsenseCurrentObservationFixture() && code == http.StatusServiceUnavailable && bytes.Contains(data, []byte(`"WORK_UNAVAILABLE"`)) {
+		t.Log("the initial Work query was unavailable; retrying the same read once before staging the native observation")
+		code, data = serveTestRequest(t, ctx, browser, http.MethodGet, workPath, nil, false)
+	}
 	var work v1.GetCommitWorkResponse
 	if code != http.StatusOK || protojson.Unmarshal(data, &work) != nil {
 		t.Fatalf("could not read the scoped PF Work: HTTP %d (%s)", code, data)
@@ -233,8 +237,12 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	prefix := tenant + "/nodes/" + encode(pfReleaseNode) + "/namespaces/" + encode(pfReleaseScope)
 	operation := func(id string) string { return prefix + "/opnsense-operations/" + encode(id) }
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
-	serveTestNodeACL(t, ctx, intent, "intent", root+"/authority/writer-head", resource, resource+"-compilation-inputs-generation",
-		prefix+"/opnsense-current", operation(original), operation(renewal), operation(alternate))
+	readKeys := []string{root + "/authority/writer-head", resource, resource + "-compilation-inputs-generation",
+		prefix + "/opnsense-current", operation(original), operation(renewal), operation(alternate)}
+	if opnsenseCurrentObservationFixture() {
+		readKeys = append(readKeys, prefix+"/opnsense-confirmed", prefix+"/opnsense-receipts/"+encode(original))
+	}
+	serveTestNodeACL(t, ctx, intent, "intent", readKeys...)
 	writer := blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery}
 	operatorFile := filepath.Join(dir, "pf-authorize.json")
 	writeServeTestJSON(t, operatorFile, writer)
@@ -290,6 +298,9 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "timeout-reload" || mode == "conflict-reload" {
 		p.ExpiresAt = time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339)
 	}
+	if opnsenseCurrentObservationFixture() {
+		p.ExpiresAt = time.Now().Add(48 * time.Second).UTC().Format(time.RFC3339)
+	}
 	read(request(p), false)
 	bad := p
 	bad.ExpiresAt = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
@@ -319,6 +330,10 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	next, competitor := p, p
 	next.OperationID, next.NodeFence = renewal, 2
 	competitor.OperationID, competitor.NodeFence = alternate, 2
+	if opnsenseCurrentObservationFixture() {
+		next.ExpiresAt = time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+		competitor.ExpiresAt = next.ExpiresAt
+	}
 	type result struct {
 		permit domain.OPNsensePlanPermit
 		output []byte

@@ -123,6 +123,12 @@ func verifyOPNsenseGuestReceipt(t *testing.T, ctx context.Context, dir, operator
 	checkWork(first, confirmed, permit.TargetRevision)
 	checkWork(second, confirmed, permit.TargetRevision)
 	t.Logf("both shipped replicas confirmed the signed native OPNsense Work %s at PlanHash %s; two writer processes and retry shared one receipt revision", permit.ReleaseWorkID, permit.PlanHash)
+	if opnsenseCurrentObservationFixture() {
+		verifyLiveOPNsenseObservation(t, ctx, proof)
+		if checkWatermark() != version {
+			t.Fatal("live OPNsense observation rewrote the original receipt")
+		}
+	}
 
 	// A storage-level write that copies the right signed proof without the
 	// same immutable history must not count as a successful native readback.
@@ -131,4 +137,45 @@ func verifyOPNsenseGuestReceipt(t *testing.T, ctx context.Context, dir, operator
 	}
 	checkWork(second, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNKNOWN, 0)
 	t.Log("Work refused an isolated storage rewrite of a genuine proof without the matching atomic history")
+	if opnsenseCurrentObservationFixture() {
+		writeServeTestFile(t, "/tmp/pf-gateway-watermark-changed", []byte("changed\n"))
+		waitServeTestWithin(t, ctx, nil, 10*time.Second, "real node refusal of non-atomic watermark", func() bool {
+			_, err := os.Stat("/tmp/pf-gateway-watermark-refused")
+			return err == nil
+		})
+	}
+}
+
+func verifyLiveOPNsenseObservation(t *testing.T, ctx context.Context, proof domain.SignedOPNsenseInstallation) {
+	t.Helper()
+	permit := proof.Installation.Permit
+	expiry, err := time.Parse(time.RFC3339, permit.ExpiresAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeServeTestFile(t, "/tmp/pf-gateway-receipt-recorded", []byte("recorded\n"))
+	waitServeTestWithin(t, ctx, nil, 50*time.Second, "actual OPNsense activation expiry", func() bool {
+		return !time.Now().Before(expiry)
+	})
+	writeServeTestFile(t, "/tmp/pf-gateway-permit-expired", []byte("expired\n"))
+	const resultPath = "/tmp/pf-gateway-current-observation.json"
+	waitServeTestWithin(t, ctx, nil, 20*time.Second, "fresh native PF and management readback after expiry", func() bool {
+		_, err := os.Stat(resultPath)
+		return err == nil
+	})
+	var result struct {
+		PlanHash       string `json:"planHash"`
+		TargetRevision uint64 `json:"targetRevision"`
+		OperationID    string `json:"operationId"`
+		NodeFence      uint64 `json:"nodeFence"`
+		RulesDigest    string `json:"activeRulesSha256"`
+		Management     string `json:"managementPathSha256"`
+	}
+	if readAuthorizeInput(resultPath, &result, 16<<10) != nil ||
+		result.PlanHash != permit.PlanHash || result.TargetRevision != permit.TargetRevision || result.OperationID != permit.OperationID ||
+		result.NodeFence != permit.NodeFence || result.Management != proof.Installation.ManagementDigest ||
+		len(result.RulesDigest) != 64 || result.RulesDigest == proof.Installation.RulesDigest {
+		t.Fatal("live OPNsense readback did not bind the durable installation and the newly observed PF digest")
+	}
+	t.Logf("actual OPNsense readback after activation expiry verified native PF %s and management without modifying either authority or local configuration", result.RulesDigest)
 }

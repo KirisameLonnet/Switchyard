@@ -174,6 +174,37 @@ func runNodeOPNsenseWatch(args []string, out io.Writer) error {
 	return agent.WatchOPNsenseGateway(ctx, func(message string) { fmt.Fprintln(out, message) })
 }
 
+func runNodeOPNsenseObserve(args []string, out io.Writer) error {
+	var options nodeOPNsensePrepareOptions
+	config, err := readNodeOPNsensePlanConfig("node-opnsense-observe", args, &options)
+	if err != nil {
+		return err
+	}
+	var management opnsense.ManagementPath
+	if readAuthorizeInput(options.managementFile.value, &management, 128<<10) != nil {
+		return opnsense.ErrManagementPath
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	authority, intent, closeAuthority, err := openActiveNodeAuthority(ctx, config.Authority)
+	if err != nil {
+		return err
+	}
+	defer closeAuthority()
+	result, err := agent.ObserveConfirmedOPNsenseGateway(ctx, management, func(ctx context.Context) (agent.OPNsenseConfirmation, error) {
+		confirmed, err := authority.ReadConfirmedOPNsensePlan(ctx, intent, config.Authority.Intent.Root, config.Request)
+		if err != nil {
+			return agent.OPNsenseConfirmation{}, err
+		}
+		scoped, err := scopedOPNsenseAssignment(confirmed.OPNsenseAssignment)
+		return agent.OPNsenseConfirmation{Assignment: scoped, Receipt: confirmed.Receipt}, err
+	})
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(result)
+}
+
 func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsenseAssignment, error) {
 	plan := assignment.Artifact.Plan
 	result := agent.OPNsenseAssignment{Permit: assignment.Permit, DataDevices: make(map[string]bool)}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,9 +73,12 @@ func opnsensePermitExpiry(p domain.OPNsensePlanPermit) (time.Time, bool) {
 
 func currentOPNsensePermit(p domain.OPNsensePlanPermit, head WriterHead, now time.Time) bool {
 	expiry, valid := opnsensePermitExpiry(p)
+	return valid && activeOPNsensePermitScope(p, head) && expiry.After(now) && expiry.Sub(now) <= maxBlockPermitLife
+}
+
+func activeOPNsensePermitScope(p domain.OPNsensePlanPermit, head WriterHead) bool {
 	_, registered := head.routedSigner(p.NodeRecoveryScope)
-	return valid && registered && head.State == "active" && p.AuthorityEpoch == head.Epoch && p.AuthorityGeneration == head.Generation &&
-		expiry.After(now) && expiry.Sub(now) <= maxBlockPermitLife
+	return registered && head.State == "active" && p.AuthorityEpoch == head.Epoch && p.AuthorityGeneration == head.Generation
 }
 
 func opnsenseLeasesMatch(leases []domain.OPNsenseRuleLease, plan compiler.OPNsenseNativePlan) bool {
@@ -202,7 +206,23 @@ func (s *Store) IssueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPerm
 // ReadOPNsensePlan requires only the scope's two assignments, the release
 // pointer and the input fence. The node does not need the unprojected artifact.
 func (a *NodeBlockAuthority) ReadOPNsensePlan(ctx context.Context, intent *clientv3.Client, root string, req OPNsensePlanRequest) (OPNsenseAssignment, error) {
-	var empty OPNsenseAssignment
+	result, err := a.readOPNsensePlan(ctx, intent, root, req, false)
+	return result.OPNsenseAssignment, err
+}
+
+type ConfirmedOPNsenseAssignment struct {
+	OPNsenseAssignment
+	Receipt domain.SignedOPNsenseInstallation
+}
+
+// ReadConfirmedOPNsensePlan authorizes current native readback against the
+// durable confirmation, independently of the expired activation window.
+func (a *NodeBlockAuthority) ReadConfirmedOPNsensePlan(ctx context.Context, intent *clientv3.Client, root string, req OPNsensePlanRequest) (ConfirmedOPNsenseAssignment, error) {
+	return a.readOPNsensePlan(ctx, intent, root, req, true)
+}
+
+func (a *NodeBlockAuthority) readOPNsensePlan(ctx context.Context, intent *clientv3.Client, root string, req OPNsensePlanRequest, confirmed bool) (ConfirmedOPNsenseAssignment, error) {
+	var empty ConfirmedOPNsenseAssignment
 	if a == nil || a.fence == nil || ctx == nil || intent == nil || !validAuthorityPath(root) || !validOPNsenseRequest(req) {
 		return empty, ErrOPNsensePermit
 	}
@@ -218,20 +238,31 @@ func (a *NodeBlockAuthority) ReadOPNsensePlan(ctx context.Context, intent *clien
 	}
 	assignment, valid := decodeOPNsenseRecord(rows[1], req.NodeRecoveryScope)
 	p := assignment.Permit
+	authorized := func() bool {
+		if confirmed {
+			return activeOPNsensePermitScope(p, a.fence.head)
+		}
+		return currentOPNsensePermit(p, a.fence.head, time.Now())
+	}
 	if !valid || p.OperationID != req.OperationID || p.NodeFence != req.NodeFence || p.ExpectedCurrentRevision != req.ExpectedCurrentRevision ||
-		!slices.Equal(p.Leases, req.Leases) || !currentOPNsensePermit(p, a.fence.head, time.Now()) {
+		!slices.Equal(p.Leases, req.Leases) || !authorized() {
 		return empty, ErrOPNsensePermit
 	}
 	keys := opnsensePublicationKeys(root, p)
 	inputFence := inputFenceKey(inputsKey(keys))
+	names := []string{keys.current}
+	if confirmed {
+		history, watermark := opnsenseReceiptKeys(root, p.NodeRecoveryScope, p.OperationID)
+		names = append(names, history, watermark)
+	}
 	latest, err := s.txn(ctx).If(recordCondition(key, rows[0]), recordCondition(operation, rows[1]),
 		clientv3.Compare(clientv3.ModRevision(keys.current), "=", assignment.ReleaseRevision),
 		clientv3.Compare(clientv3.Value(inputFence), "=", assignment.InputFence), clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)).
-		Then(clientv3.OpGet(keys.current)).Commit()
-	if err != nil || !latest.Succeeded || !currentOPNsensePermit(p, a.fence.head, time.Now()) {
+		Then(routedDependencyReads(names)...).Commit()
+	if err != nil || !latest.Succeeded || !authorized() {
 		return empty, ErrOPNsensePermit
 	}
-	pointer, err := transactionReads(latest.Responses, 1)
+	pointer, err := transactionReads(latest.Responses, len(names))
 	if err != nil || !durableAuthRecord(pointer[0], 8<<10) {
 		return empty, ErrOPNsensePermit
 	}
@@ -239,5 +270,15 @@ func (a *NodeBlockAuthority) ReadOPNsensePlan(ctx context.Context, intent *clien
 	if err != nil || current.Revision != p.TargetRevision || current.WorkID != p.ReleaseWorkID {
 		return empty, ErrOPNsensePermit
 	}
-	return assignment.OPNsenseAssignment, nil
+	result := ConfirmedOPNsenseAssignment{OPNsenseAssignment: assignment.OPNsenseAssignment}
+	if confirmed {
+		history, watermark := pointer[1], pointer[2]
+		receipt, valid := decodeOPNsenseReceipt(history, a.fence.head, req.NodeRecoveryScope)
+		if !valid || !sameDurableAssignment(watermark, history) || history.CreateRevision <= rows[1].CreateRevision ||
+			!reflect.DeepEqual(receipt.Installation.Permit, p) {
+			return empty, ErrOPNsensePermit
+		}
+		result.Receipt = receipt
+	}
+	return result, nil
 }

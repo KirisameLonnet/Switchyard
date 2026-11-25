@@ -33,7 +33,11 @@ const pfGuestManagementRecovered = "/tmp/pf-management-recovered.json"
 const pfGuestSignedReceipt = "/tmp/pf-gateway-signed.json"
 
 func opnsenseSignedReceiptFixture() bool {
-	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "sign-receipt"
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "sign-receipt" || opnsenseCurrentObservationFixture()
+}
+
+func opnsenseCurrentObservationFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-receipt"
 }
 
 func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config serveConfig, signingSeed []byte) {
@@ -197,7 +201,7 @@ func verifyOPNsenseGuestPreparation(t *testing.T, ctx context.Context, request e
 			t.Fatal("OPNsense recovery did not report both the restored Work and preserved independent rule")
 		}
 	}
-	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "1" || mode == "crash-reload" || mode == "sign-receipt" {
+	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "1" || mode == "crash-reload" || opnsenseSignedReceiptFixture() {
 		const resultFile = "/tmp/pf-gateway-applied.json"
 		waitServeTestWithin(t, ctx, nil, 55*time.Second, "formal OPNsense native applied and replayed", func() bool {
 			_, err := os.Stat(resultFile)

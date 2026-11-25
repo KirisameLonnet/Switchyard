@@ -22,3 +22,7 @@ func runNodeOPNsenseApply(_ []string, _ io.Writer) error {
 func runNodeOPNsenseWatch(_ []string, _ io.Writer) error {
 	return errors.New("node-opnsense-watch requires FreeBSD on OPNsense")
 }
+
+func runNodeOPNsenseObserve(_ []string, _ io.Writer) error {
+	return errors.New("node-opnsense-observe requires FreeBSD on OPNsense")
+}

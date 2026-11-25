@@ -53,13 +53,15 @@ func readNodeOPNsensePlanConfig(command string, args []string, options *nodeOPNs
 		if command == "node-opnsense-prepare" {
 			flags.BoolVar(&options.verifyIngress, "verify-ingress-rules", false, "")
 			usage += " [--management FILE] [--verify-ingress-rules]"
-		} else {
+		} else if command == "node-opnsense-apply" {
 			flags.Var(&options.signingKey, "sign-key", "")
 			usage += " --management FILE [--sign-key FILE]"
+		} else {
+			usage += " --management FILE"
 		}
 	}
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !file.set ||
-		command == "node-opnsense-apply" && (options == nil || !options.managementFile.set) {
+		(command == "node-opnsense-apply" || command == "node-opnsense-observe") && (options == nil || !options.managementFile.set) {
 		return config, errors.New(usage)
 	}
 	if readAuthorizeInput(file.value, &config, 256<<10) != nil || config.Authority.Intent.Root == "" {
