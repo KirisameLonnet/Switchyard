@@ -11337,3 +11337,27 @@ tasks:
       since: 2026-11-25T03:22:45.981Z
       until: 2026-11-25T15:25:15.412Z
       epoch: 2
+  - id: icsm-848
+    title: 让正式 mTLS 控制面接收原生节点的签名安装回执
+    status: done
+    priority: high
+    intent: build
+    description: 正式 Work gRPC 监听经部署配置绑定证书到精确租户、节点和命名空间。对规范编码的原生安装签名复用当前权威及节点回执 CAS。隔离验证允许两真实节点、旁路证书和跨节点拒绝、伪造签名、精确重放与 Work 确认。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-109
+    dependsOn:
+      - icsm-832
+      - icsm-835
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T03:29:36.560Z
+      until: 2026-11-25T15:33:28.380Z
+      epoch: 2

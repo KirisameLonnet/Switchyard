@@ -34,6 +34,7 @@ type serveTestMachineCertificates struct {
 	authorized tls.Certificate
 	unassigned tls.Certificate
 	expired    tls.Certificate
+	bystander  tls.Certificate
 }
 
 func newServeTestMachineCertificates(t *testing.T) serveTestMachineCertificates {
@@ -71,6 +72,7 @@ func newServeTestMachineCertificates(t *testing.T) serveTestMachineCertificates 
 	return serveTestMachineCertificates{
 		caPEM:      string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})),
 		authorized: issue(2, now.Add(time.Minute)), unassigned: issue(3, now.Add(time.Minute)), expired: issue(4, now.Add(-time.Minute)),
+		bystander: issue(5, now.Add(time.Minute)),
 	}
 }
 

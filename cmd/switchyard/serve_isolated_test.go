@@ -249,12 +249,13 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		next.Read = append(next.Read, policy.Grant{Actor: machine, Resource: "policy", Operation: controller.WorkReadOperation})
 		runServeTestAuthorize(t, ctx, dir, operator, next, 2)
 		config.GRPC.Work = "127.0.0.1:8555"
+		config.RoutedReceiptNodes = routedReceiptTestPrincipals(machines)
 	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
 	if mode == "serve-routed-work" {
-		peerConfig.GRPC.Work = "127.0.0.1:0"
+		peerConfig.GRPC.Work = routedWorkReceiptPeer
 	}
 	startServeTestReplica(t, ctx, dir, peerConfig, replicaTwo)
 

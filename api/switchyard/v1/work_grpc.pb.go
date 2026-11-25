@@ -129,3 +129,111 @@ var WorkService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "switchyard/v1/work.proto",
 }
+
+const (
+	RoutedReceiptService_RecordRoutedReceipt_FullMethodName = "/switchyard.v1.RoutedReceiptService/RecordRoutedReceipt"
+)
+
+// RoutedReceiptServiceClient is the client API for RoutedReceiptService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// RoutedReceiptService accepts verified native installation observations from
+// provisioned nodes on the mutually authenticated control-plane listener.
+type RoutedReceiptServiceClient interface {
+	RecordRoutedReceipt(ctx context.Context, in *RecordRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordRoutedReceiptResponse, error)
+}
+
+type routedReceiptServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewRoutedReceiptServiceClient(cc grpc.ClientConnInterface) RoutedReceiptServiceClient {
+	return &routedReceiptServiceClient{cc}
+}
+
+func (c *routedReceiptServiceClient) RecordRoutedReceipt(ctx context.Context, in *RecordRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordRoutedReceiptResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordRoutedReceiptResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordRoutedReceipt_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RoutedReceiptServiceServer is the server API for RoutedReceiptService service.
+// All implementations must embed UnimplementedRoutedReceiptServiceServer
+// for forward compatibility.
+//
+// RoutedReceiptService accepts verified native installation observations from
+// provisioned nodes on the mutually authenticated control-plane listener.
+type RoutedReceiptServiceServer interface {
+	RecordRoutedReceipt(context.Context, *RecordRoutedReceiptRequest) (*RecordRoutedReceiptResponse, error)
+	mustEmbedUnimplementedRoutedReceiptServiceServer()
+}
+
+// UnimplementedRoutedReceiptServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedRoutedReceiptServiceServer struct{}
+
+func (UnimplementedRoutedReceiptServiceServer) RecordRoutedReceipt(context.Context, *RecordRoutedReceiptRequest) (*RecordRoutedReceiptResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordRoutedReceipt not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) mustEmbedUnimplementedRoutedReceiptServiceServer() {}
+func (UnimplementedRoutedReceiptServiceServer) testEmbeddedByValue()                              {}
+
+// UnsafeRoutedReceiptServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to RoutedReceiptServiceServer will
+// result in compilation errors.
+type UnsafeRoutedReceiptServiceServer interface {
+	mustEmbedUnimplementedRoutedReceiptServiceServer()
+}
+
+func RegisterRoutedReceiptServiceServer(s grpc.ServiceRegistrar, srv RoutedReceiptServiceServer) {
+	// If the following call pancis, it indicates UnimplementedRoutedReceiptServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&RoutedReceiptService_ServiceDesc, srv)
+}
+
+func _RoutedReceiptService_RecordRoutedReceipt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordRoutedReceiptRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordRoutedReceipt(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordRoutedReceipt_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordRoutedReceipt(ctx, req.(*RecordRoutedReceiptRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// RoutedReceiptService_ServiceDesc is the grpc.ServiceDesc for RoutedReceiptService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "switchyard.v1.RoutedReceiptService",
+	HandlerType: (*RoutedReceiptServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "RecordRoutedReceipt",
+			Handler:    _RoutedReceiptService_RecordRoutedReceipt_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "switchyard/v1/work.proto",
+}

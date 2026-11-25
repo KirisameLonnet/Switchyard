@@ -151,13 +151,14 @@ options:
   - id: icsm-406
     title: Kratos HTTP 与 gRPC 服务绑定
     status: selected
-    description: 复用既定 Kratos 生成绑定及错误映射，处理器注入可信认证、授权与只读数据边界；目前无生产适配器。
+    description: 复用既定生成绑定和有界 gRPC 编解码，处理器注入可信认证与持久授权边界。正式 Work 监听复用专用客户端 CA 和节点作用域绑定。
     kind: cots
     catalog: https://go-kratos.dev/docs/component/transport/http/
     expected: 单一处理器服务 HTTP/gRPC 并保持稳定错误语义。
     cost: 需要在实际本地认证、OPA 和存储接线后开展系统隔离验证。
     related:
       - icsm-405
+      - icsm-848
   - id: icsm-408
     title: Gonum 图路径算法
     status: rejected

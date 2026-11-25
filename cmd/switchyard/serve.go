@@ -42,17 +42,18 @@ import (
 // serveConfig is the control-plane assembly configuration. Deployment
 // supplies every field; this service adds no defaults it cannot verify.
 type serveConfig struct {
-	HTTPListen      string        `json:"httpListen"`
-	BrowserOrigin   string        `json:"browserOrigin"`
-	GRPC            serveGRPC     `json:"grpc"`
-	TLSCertFile     string        `json:"tlsCertFile"`
-	TLSKeyFile      string        `json:"tlsKeyFile"`
-	BootstrapSocket string        `json:"bootstrapSocket"`
-	WebRoot         string        `json:"webRoot,omitempty"`
-	ETCD            serveETCD     `json:"etcd"`
-	Recovery        serveRecovery `json:"recoveryAuthority"`
-	Ory             serveOry      `json:"ory"`
-	Postgres        servePG       `json:"postgres"`
+	HTTPListen         string                        `json:"httpListen"`
+	BrowserOrigin      string                        `json:"browserOrigin"`
+	GRPC               serveGRPC                     `json:"grpc"`
+	TLSCertFile        string                        `json:"tlsCertFile"`
+	TLSKeyFile         string                        `json:"tlsKeyFile"`
+	BootstrapSocket    string                        `json:"bootstrapSocket"`
+	WebRoot            string                        `json:"webRoot,omitempty"`
+	ETCD               serveETCD                     `json:"etcd"`
+	Recovery           serveRecovery                 `json:"recoveryAuthority"`
+	Ory                serveOry                      `json:"ory"`
+	Postgres           servePG                       `json:"postgres"`
+	RoutedReceiptNodes []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -270,7 +271,16 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("current intent gRPC server: %w", err)
 	}
-	workGRPC, err := work.NewGRPCServer(workService, serverCreds)
+	var workGRPC grpcServer
+	if len(c.RoutedReceiptNodes) == 0 {
+		workGRPC, err = work.NewGRPCServer(workService, serverCreds)
+	} else {
+		receipts, receiptErr := work.NewRoutedReceiptService(clientmtls.Authenticator{}, store, c.RoutedReceiptNodes)
+		if receiptErr != nil {
+			return fmt.Errorf("routed receipt service: %w", receiptErr)
+		}
+		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts, serverCreds)
+	}
 	if err != nil {
 		return fmt.Errorf("work gRPC server: %w", err)
 	}

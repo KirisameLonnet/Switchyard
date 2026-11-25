@@ -17,6 +17,20 @@ service WorkService {
   }
 }
 
+// RoutedReceiptService accepts verified native installation observations from
+// provisioned nodes on the mutually authenticated control-plane listener.
+service RoutedReceiptService {
+  rpc RecordRoutedReceipt(RecordRoutedReceiptRequest) returns (RecordRoutedReceiptResponse);
+}
+
+message RecordRoutedReceiptRequest {
+  // Canonical switchyard.routed-installation-receipt.v1 signed envelope.
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// An empty success acknowledges the durable exact receipt or its exact replay.
+message RecordRoutedReceiptResponse {}
+
 message GetCommitWorkRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
   string resource_id = 2 [(google.api.field_behavior) = REQUIRED];

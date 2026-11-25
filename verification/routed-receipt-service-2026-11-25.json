@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-848"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-84", "icsm-109"],
+  "workspace": "finicky-vampirebat，基线 159470c 加本提交的正式接收服务和双节点验收。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Ory Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "一次性独立控制面、两个原生路由器和独立测试对端。证书及签名私钥均临时生成。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "43ba873b724e7a1a2452a621f7caf43a30ea8ab0522ce94ff3010e6264defa6a",
+      "outputExcerpt": [
+        "two native node receipts reached official mTLS serve listeners and replayed across replicas; wrong scopes, unassigned certificates, forged signatures and malformed envelopes were rejected",
+        "both official Work transports reported waiting, partial and confirmed for two real isolated routers, with per-scope revision and readback digests",
+        "each isolated router installed and forwarded real IPv4 and IPv6 with separate native state and keys",
+        "actual immutable receipt deletion produced unknown on the affected node while retaining the other node's valid observation",
+        "--- PASS: TestIsolatedServeBrowser (8.05s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd internal/integration/orykratos/test_isolated.sh serve-grpc",
+      "exit": 0,
+      "transcriptSha256": "bb9d4b8a6f99a59baf1e22b1644b270a3ce43ea1bdc78a10019d16626dc1aced",
+      "outputExcerpt": [
+        "the four shipped gRPC listeners honored exact grants and round-tripped real intent, preview and commit work",
+        "missing, expired and wrong-CA certificates were rejected, and grant revocation closed established channels and replay",
+        "--- PASS: TestIsolatedServeBrowser (3.11s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "e494fb057efb90dd19809e18dccb97d832f2d19f26aad395970ed9fab93d5e6e",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "scope": [
+    "两台真实路由器各用独立签名密钥安装并回读原生规则。正式 Work 监听以独立证书授权各自作用域并核对实际有签名回执。另一运行副本精确重放后，不可变回执的原生 etcd ModRevision 保持不变。",
+    "使用不相关可信证书、另一节点证书、伪造签名及非规范编码对正式服务提交，均得到对应拒绝。HTTP 与 Work gRPC 对同一实际回执显示一致的逐节点确认证据。"
+  ],
+  "limitations": [
+    "验证正式控制面收录、签名授权及持久化重放。执行测试夹具将真实节点生成的签名送到正式 gRPC；节点常驻发现、自动上报及协调器签发另行验证。"
+  ]
+}

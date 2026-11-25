@@ -959,3 +959,19 @@ evidence:
       - icsm-78
     limitations:
       - 精确源、目的网段、双栈 UDP/TCP profile 和真实首装。后续版本、源前缀、NAT 及其它平台分别验收。
+  - id: icsm-849
+    title: 正式控制面按证书作用域原子收录真实节点回执
+    kind: test
+    result: supports
+    context: verification/routed-receipt-service-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 两原生 Linux 节点与两正式 mTLS 副本
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-109
+    limitations:
+      - 覆盖原生签名、作用域隔离、正式 mTLS、精确重试及 Work。常驻节点、调度与其它执行接口继续验证。

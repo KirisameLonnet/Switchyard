@@ -128,7 +128,7 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 在同一隔离拓扑中，分别失去意图集群和独立恢复集群的多数派时，新许可和操作重放拒绝执行，已安装阻断与其他租户转发持续。多数派恢复后复用原许可操作键核对结果。[双集群与双栈联测](verification/linux-native-quorum-2026-11-25.json)
 
-首次签发可在 `initialHead.routedSigners` 按编码后的租户、节点和命名空间登记独立 Ed25519 公钥，字段与 `recoverySigners` 一致。Linux 节点用 `switchyard node-routed-apply --config NODE_CONFIG --sign-key SEED_FILE` 安装或复核本地结果并输出签名回执。运维用 `switchyard record-routed-receipt --config OPERATOR_CONFIG --receipt RECEIPT_FILE` 收录回执和递增节点水位。响应丢失后可重试同一份回执。当前入口由运维触发。[隔离签名与收录验收](verification/routed-installation-receipts-2026-11-25.json)
+首次签发可在 `initialHead.routedSigners` 按编码后的租户、节点和命名空间登记独立 Ed25519 公钥，字段与 `recoverySigners` 一致。Linux 节点用 `switchyard node-routed-apply --config NODE_CONFIG --sign-key SEED_FILE` 安装或复核本地结果并输出签名回执。正式 `serve` 可在 `routedReceiptNodes` 配置 `certificateSha256` 和 `scope`（`tenantId`、`nodeId`、`namespaceId`），通过 Work mTLS gRPC 的 `RoutedReceiptService` 收录。运维也可用 `switchyard record-routed-receipt --config OPERATOR_CONFIG --receipt RECEIPT_FILE`。响应丢失后可精确重试。[隔离签名与收录验收](verification/routed-installation-receipts-2026-11-25.json) · [正式 mTLS 收录验收](verification/routed-receipt-service-2026-11-25.json)
 
 同一发布的上游入口须等下游原生回执收录后才可获取有效许可。上游证书按计划增加对应依赖作用域的 `routed-ready` 小摘要键只读权限。下游重新分派会使现有上游许可失效。收到新下游确认后，通过递增上游 fence 重新签发许可。[两节点串行双栈验收](verification/routed-cross-node-dependencies-2026-11-25.json)
 

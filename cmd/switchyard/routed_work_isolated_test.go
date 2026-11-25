@@ -27,9 +27,20 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/domain"
+	workservice "switchyard/internal/service/work"
 )
 
 const routedWorkControlAddress = "198.18.254.1"
+const routedWorkReceiptPeer = "127.0.0.1:8557"
+
+func routedReceiptTestPrincipals(machines serveTestMachineCertificates) []workservice.RoutedReceiptPrincipal {
+	return []workservice.RoutedReceiptPrincipal{
+		{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: domain.NodeRecoveryScope{
+			TenantID: "tenant-a", NodeID: "router", NamespaceID: "test-router"}},
+		{CertificateSHA256: serveTestDigest(machines.unassigned.Certificate[0]), Scope: domain.NodeRecoveryScope{
+			TenantID: "tenant-a", NodeID: "router-foreign", NamespaceID: "test-router-second"}},
+	}
+}
 
 func secondRouterEndpoint(endpoint string) string {
 	_, port, _ := net.SplitHostPort(strings.TrimPrefix(endpoint, "https://"))
@@ -115,9 +126,9 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 	if !roots.AppendCertsFromPEM(serverPEM) {
 		t.Fatal("could not load real Work TLS root")
 	}
-	connect := func(certificate tls.Certificate) v1.WorkServiceClient {
+	connect := func(endpoint string, certificate tls.Certificate) *grpc.ClientConn {
 		t.Helper()
-		conn, err := grpc.NewClient("passthrough:///"+config.GRPC.Work,
+		conn, err := grpc.NewClient("passthrough:///"+endpoint,
 			grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
 				MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{certificate},
 			})))
@@ -125,11 +136,16 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = conn.Close() })
-		return v1.NewWorkServiceClient(conn)
+		return conn
 	}
-	machine := connect(machines.authorized)
+	firstNode := connect(config.GRPC.Work, machines.authorized)
+	secondNode := connect(config.GRPC.Work, machines.unassigned)
+	machine := v1.NewWorkServiceClient(firstNode)
+	nodeCerts := []tls.Certificate{machines.authorized, machines.unassigned}
+	nodeIngress := []v1.RoutedReceiptServiceClient{v1.NewRoutedReceiptServiceClient(firstNode), v1.NewRoutedReceiptServiceClient(secondNode)}
+	foreign := v1.NewRoutedReceiptServiceClient(connect(config.GRPC.Work, machines.bystander))
 	request := &v1.GetCommitWorkRequest{TenantId: tenant, ResourceId: resource, WorkId: work.WorkId}
-	if out, err := connect(machines.unassigned).GetCommitWork(ctx, request); status.Code(err) != codes.PermissionDenied || out != nil {
+	if out, err := v1.NewWorkServiceClient(secondNode).GetCommitWork(ctx, request); status.Code(err) != codes.PermissionDenied || out != nil {
 		t.Fatalf("unassigned machine received installed scope evidence: %v", err)
 	}
 	path := "/v1/commit-work?tenantId=" + tenant + "&resourceId=" + resource + "&workId=" + work.WorkId
@@ -166,7 +182,32 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 	for i, stage := range []string{"first", "second"} {
 		waitRoutedPreflight(t, ctx, "work-"+stage)
 		receipt := readServeTestRoutedReceipt(t, "/tmp/routed-work-"+stage+".json", 1)
-		checkRecordedRoutedReceipt(t, ctx, dir, operator, receipt, true)
+		send := func(client v1.RoutedReceiptServiceClient, raw []byte, want codes.Code) {
+			t.Helper()
+			out, err := client.RecordRoutedReceipt(ctx, &v1.RecordRoutedReceiptRequest{SignedReceipt: raw})
+			if status.Code(err) != want || (out != nil) != (want == codes.OK) {
+				t.Fatalf("receipt on actual serve listener returned %v, want %s", err, want)
+			}
+		}
+		raw := []byte(testJSON(t, receipt))
+		send(nodeIngress[1-i], raw, codes.PermissionDenied)
+		send(foreign, raw, codes.PermissionDenied)
+		forged := receipt
+		forged.Installation.RouteDigest = strings.Repeat("a", 64)
+		send(nodeIngress[i], []byte(testJSON(t, forged)), codes.FailedPrecondition)
+		send(nodeIngress[i], append([]byte(" "), raw...), codes.InvalidArgument)
+		send(nodeIngress[i], raw, codes.OK)
+		key := scope + "/routed-receipts/" + encode(permits[i].OperationID)
+		before, err := intent.Get(ctx, key)
+		if err != nil || len(before.Kvs) != 1 {
+			t.Fatal("receipt acknowledgement did not follow the durable write")
+		}
+		otherReplica := v1.NewRoutedReceiptServiceClient(connect(routedWorkReceiptPeer, nodeCerts[i]))
+		send(otherReplica, raw, codes.OK)
+		after, err := intent.Get(ctx, key)
+		if err != nil || len(after.Kvs) != 1 || before.Kvs[0].ModRevision != after.Kvs[0].ModRevision {
+			t.Fatal("exact receipt replay on the other replica rewrote durable history")
+		}
 		phase := v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_PARTIAL
 		if i == 1 {
 			phase = v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED
@@ -174,6 +215,7 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 		check(phase, i+1)
 		writeServeTestFile(t, "/tmp/routed-work-verified-"+stage, []byte("ready\n"))
 	}
+	t.Log("two native node receipts reached official mTLS serve listeners and replayed across replicas; wrong scopes, unassigned certificates, forged signatures and malformed envelopes were rejected")
 	if code, _ := serveTestRequest(t, ctx, first, http.MethodGet, strings.Replace(path, "tenant-a", "tenant-b", 1), nil, false); code != http.StatusForbidden {
 		t.Fatalf("another tenant obtained installation status: HTTP %d", code)
 	}

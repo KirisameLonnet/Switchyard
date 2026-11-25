@@ -33,17 +33,25 @@ func (strictCodec) Marshal(value any) ([]byte, error) {
 	return proto.Marshal(message)
 }
 func (strictCodec) Unmarshal(data []byte, value any) error {
-	request, ok := value.(*v1.GetCommitWorkRequest)
-	if !ok || !validWire(data) {
-		return fmt.Errorf("invalid request")
+	switch request := value.(type) {
+	case *v1.GetCommitWorkRequest:
+		if len(data) <= MaxGRPCMessage && validWire(data) {
+			return proto.Unmarshal(data, request)
+		}
+	case *v1.RecordRoutedReceiptRequest:
+		if validBytesWire(data, 1) {
+			return proto.Unmarshal(data, request)
+		}
 	}
-	return proto.Unmarshal(data, request)
+	return fmt.Errorf("invalid request")
 }
-func validWire(data []byte) bool {
+func validWire(data []byte) bool { return validBytesWire(data, 3) }
+
+func validBytesWire(data []byte, fields protowire.Number) bool {
 	seen := [4]bool{}
 	for len(data) != 0 {
 		number, kind, n := protowire.ConsumeTag(data)
-		if n < 0 || number < 1 || number > 3 || kind != protowire.BytesType || seen[number] {
+		if n < 0 || number < 1 || number > fields || kind != protowire.BytesType || seen[number] {
 			return false
 		}
 		seen[number] = true
@@ -61,6 +69,17 @@ func validWire(data []byte) bool {
 // decoding. The trusted caller must configure credentials and interceptors;
 // this function does not supply production authentication or authorization.
 func NewGRPCServer(service *Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
+	return newGRPCServer(service, nil, creds, interceptors...)
+}
+
+func NewGRPCServerWithReceipts(service *Service, receipts *RoutedReceiptService, creds credentials.TransportCredentials) (*grpc.Server, error) {
+	if receipts == nil {
+		return nil, fmt.Errorf("configured routed receipt service is required")
+	}
+	return newGRPCServer(service, receipts, creds)
+}
+
+func newGRPCServer(service *Service, receipts *RoutedReceiptService, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
 	if service == nil || nilValue(service.auth) || nilValue(service.query) || nilValue(creds) {
 		return nil, fmt.Errorf("configured work service and credentials are required")
 	}
@@ -69,7 +88,14 @@ func NewGRPCServer(service *Service, creds credentials.TransportCredentials, int
 			return nil, fmt.Errorf("nil interceptor")
 		}
 	}
-	server := grpc.NewServer(grpc.MaxRecvMsgSize(MaxGRPCMessage), grpc.Creds(creds), grpc.ForceServerCodec(strictCodec{}), grpc.ChainUnaryInterceptor(interceptors...))
+	limit := MaxGRPCMessage
+	if receipts != nil {
+		limit = routedReceiptMessageLimit + 8
+	}
+	server := grpc.NewServer(grpc.MaxRecvMsgSize(limit), grpc.Creds(creds), grpc.ForceServerCodec(strictCodec{}), grpc.ChainUnaryInterceptor(interceptors...))
 	v1.RegisterWorkServiceServer(server, &grpcAdapter{service: service})
+	if receipts != nil {
+		v1.RegisterRoutedReceiptServiceServer(server, receipts)
+	}
 	return server, nil
 }
