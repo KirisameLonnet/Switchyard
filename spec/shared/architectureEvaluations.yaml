@@ -35,33 +35,37 @@ architectureEvaluations:
     findings:
       - criterion: 单一意图权威与版本一致性
         severity: major
-        statement: etcd 事务单点写入与版本检查已实现并隔离验证；生产授权数据接入与防回退恢复尚未完成。
+        statement: 双副本正式服务已用实际 PostgreSQL、Kratos 和 etcd 验证提交 CAS、幂等重放、授权撤销及旧快照拒绝；仍须在等价验收拓扑验证全流程。
         evidence:
-          - icsm-568
+          - icsm-834
+          - icsm-838
       - criterion: 逐接入角色路由路径可验证性
         severity: major
-        statement: 计划生成与安装回执已有隔离测试；逐角色端到端回读验证待生产接线后执行。
+        statement: 两个 Linux 节点已完成串行双栈转发和签名回读；更大拓扑、其它平台与尚未实现的流量类别仍缺端到端证据。
         evidence:
-          - icsm-602
+          - icsm-853
+          - icsm-875
       - criterion: 故障隔离与恢复可验证性
         severity: major
-        statement: 隔离测试显示失败关闭与显式报告；防回退恢复权威待接入。
+        statement: 独立三成员权威已在真实备份恢复和新旧实例隔离场景验证；路由依赖中断和续签已有真实 Linux 恢复证据。路由跨权威接管、其它平台及未覆盖故障阶段仍待验证。
         evidence:
-          - icsm-530
+          - icsm-778
+          - icsm-875
       - criterion: 原生性能与资源开销
         severity: minor
         statement: 吞吐与延迟基线需在 GNS3+QEMU 环境测量，当前无有效数据。
       - criterion: 管理体验与工程一致性
         severity: minor
-        statement: 接口显示名不进入身份判断已在协调层验证；模块边界与公开合同一致。
+        statement: 接口显示名不进入身份判断已在协调层验证，正式控制台能查询准确的工作与节点签名状态。工作枚举、稳定制品下载与更多管理流程仍待实现。
         evidence:
           - icsm-480
+          - icsm-865
     conclusion:
       verdict: conditional
       rationale: >-
-        架构候选的裁决保持 conditional：设计边界与合同一致，但生产授权、恢复权威与资源级索引接入未完成，吞吐与隔离指标未在等价生产环境复测，不满足判定条件。
+        架构裁决保持 conditional。正式入口及部分 Linux 原生路径已有隔离证据，完整平台与流量支持、全拓扑恢复、管理流程及等价规模的性能数据仍缺。
       conditions:
-        - 生产授权数据接入并完成逐资源授权验证
-        - 防回退恢复权威接入并验证冲突显式报告
-        - 可信资源级记录索引接入，缺失记录保守返回无法确认
+        - 在完整验收拓扑复测真实逐资源授权、撤销和独立权威隔离旧实例
+        - 验证路由跨权威接管、尚未覆盖的协调故障阶段和其它平台的明确冲突报告
+        - 验证可信资源级工作和制品索引及对应管理流程，缺失记录保守返回无法确认
         - GNS3+QEMU 环境完成端到端与吞吐基线（不低于等价原生基线 95%）

@@ -11726,3 +11726,105 @@ tasks:
       since: 2026-11-25T06:05:06.953Z
       until: 2026-11-25T18:10:37.280Z
       epoch: 2
+  - id: icsm-891
+    title: Survey marketplace and vendors for icsm-667
+    status: ready
+    source:
+      - icsm-667
+    priority: high
+    question: Survey marketplace and vendors for icsm-667
+    subject: icsm-667
+    scope:
+      - icsm-667
+    expects:
+      - marketplace segment, vendor viability and component availability
+    necessity: required
+    voi:
+      flipLikelihood: 3
+      lossTier: 10
+      costTier: 3
+    admission:
+      kind: keep
+      mev: 7
+      rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-667
+    originKey: epic:icsm-667:market
+  - id: icsm-892
+    title: Evaluate component dossiers for icsm-667
+    status: ready
+    source:
+      - icsm-667
+    question: Evaluate component dossiers for icsm-667
+    subject: icsm-667
+    scope:
+      - icsm-667
+    expects:
+      - "component dossier: maturity, licensing, cost and support"
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-667
+    originKey: epic:icsm-667:dossier
+    dependsOn:
+      - icsm-891
+  - id: icsm-893
+    title: Assess business process change for icsm-667
+    status: ready
+    source:
+      - icsm-667
+    question: Assess business process change for icsm-667
+    subject: icsm-667
+    scope:
+      - icsm-667
+    expects:
+      - business process change and end-user impact
+    necessity: recommended
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-667
+    originKey: epic:icsm-667:process
+    dependsOn:
+      - icsm-892
+  - id: icsm-894
+    title: Assemble executable representation for icsm-667
+    status: ready
+    source:
+      - icsm-667
+    question: Assemble executable representation for icsm-667
+    subject: icsm-667
+    scope:
+      - icsm-667
+    expects:
+      - an executable representation of the integration boundary
+    necessity: recommended
+    originKey: epic:icsm-667:prototype
+    dependsOn:
+      - icsm-893
+  - id: icsm-895
+    title: Update COTS risk and iteration exit criteria for icsm-667
+    status: ready
+    source:
+      - icsm-667
+    priority: low
+    question: Update COTS risk and iteration exit criteria for icsm-667
+    subject: icsm-667
+    scope:
+      - icsm-667
+    expects:
+      - residual COTS risk, obsolescence and iteration exit criteria
+    necessity: recommended
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-667
+    originKey: epic:icsm-667:risk
+    dependsOn:
+      - icsm-894
