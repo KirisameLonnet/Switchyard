@@ -1317,3 +1317,28 @@ evidence:
       - icsm-883
     limitations:
       - 组件评估收敛到作用域原语。其它版本、正式批次和管理路径继续验证。
+  - id: icsm-906
+    title: 编译制品的 Go JSON 与 Protobuf 组件比较
+    kind: analysis
+    result: supports
+    context: verification/compiler-artifact-cots-2026-11-25.json
+    coverage: applicable
+    configuration: Go go1.27.4-X:nodwarf5，现行 JSON PlanHash 版本和正式生成 Protobuf API
+    scenario: 比较字节稳定性、许可证、工具升级风险和既有制品迁移成本
+    version: 383c3cb
+    strength: strong
+    activity: verification
+    method: analysis
+    provenance:
+      producedBy: Go 及 Protobuf 官方文档与实际跨进程制品验收记录
+    uncertainty:
+      type: epistemic
+      sources:
+        - 其他工具链版本、硬件架构、未来编译后端的制品未比较
+        - 无 20 节点及 1000 接入角色的直接性能观测
+      method: 按固定版本的源文档与当前 Linux 跨进程结果限制结论范围。
+      quantified: false
+    covers:
+      - icsm-713
+    limitations:
+      - 仅覆盖当前组件选用，不代表未实现的全平台编译和规模验收。

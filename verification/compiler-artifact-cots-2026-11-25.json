@@ -1,0 +1,25 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-717",
+  "component": "icsm-713",
+  "workspace": "finicky-vampirebat, 383c3cb",
+  "comparison": [
+    {
+      "name": "Go encoding/json 和 crypto/sha256",
+      "licensing": "Go 标准库的 BSD-3-Clause 许可证。",
+      "fit": "固定编译器版本、严格解码和显式规范化下，标准库对 JSON 对象映射键排序。现有分版本结构能够保持原生事务和已发布字节，核心无需新增运行时。",
+      "cost": "版本更新时需要重放既有制品并核对字节和摘要。Go 的 JSON 语义有实现边界，必须维持类型、数字、字符串与集合的严格约束。",
+      "sources": ["https://pkg.go.dev/encoding/json", "https://pkg.go.dev/crypto/sha256", "https://go.dev/LICENSE"]
+    },
+    {
+      "name": "Protocol Buffers 确定性序列化",
+      "licensing": "Go 运行时为 BSD-3-Clause，项目现有公共协议已经使用。",
+      "fit": "固定版本和 Schema 可提供生成类型。官方明确指出确定性序列化缺少跨实现、构建或协议变更的规范化字节合同。",
+      "cost": "引入新 PlanHash 版本、现存 JSON 制品迁移与双格式复核。仍需自定义规范化规则处理映射、未知字段和新旧生成器。",
+      "sources": ["https://protobuf.dev/programming-guides/serialization-not-canonical/", "https://github.com/protocolbuffers/protobuf-go/blob/master/LICENSE"]
+    }
+  ],
+  "decision": "保留当前版本化 Go JSON 制品与 SHA-256，公共服务接口继续使用生成 Protobuf。仅在新制品编码有可靠迁移和同等字节证据时另行选择。",
+  "observed": "verification/compiler-release-reproducibility-2026-11-25.json 记录已发布 Linux 后端多次跨进程和不同映射顺序的字节及 PlanHash 比较。",
+  "limitations": "组件评估覆盖当前固定版本与已实现的 Linux 制品范围。其它架构、工具链版本、未实现的后端和 20 节点规模性能仍缺直接证据。"
+}

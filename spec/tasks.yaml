@@ -9645,7 +9645,7 @@ tasks:
     originKey: issue:icsm-7:icsm-711
   - id: icsm-717
     title: Research mature COTS for icsm-713
-    status: ready
+    status: done
     source:
       - icsm-713
     priority: high
@@ -9661,6 +9661,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-713
     originKey: issue:icsm-7:icsm-713
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:21:08.723Z
+      until: 2026-11-25T19:21:08.723Z
+      epoch: 1
   - id: icsm-718
     title: 完成本地密码重置和无成功记录的凭据恢复
     status: done

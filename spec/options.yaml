@@ -466,6 +466,9 @@ options:
     description: 复用已实现的规则解析、路径追踪和 Linux 原生资源诊断，使用 Go JSON 及 SHA-256 做确定性计划编码和绑定。
     kind: cots
     catalog: https://pkg.go.dev/encoding/json
+    cost: 复用固定 Go 的 BSD-3-Clause 标准库，无新增运行时。更新工具链和编码版本需重放现有制品。Protobuf 确定性模式不保证跨构建的规范字节，切换还需要新 PlanHash 版本及历史双格式验证。
+    evidence:
+      - icsm-906
     related:
       - icsm-712
       - icsm-866
