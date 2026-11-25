@@ -400,6 +400,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	serveTestRevokeGrants(t, ctx, dir, operator, initial["tenant-a"], intent, root, recoveryProcess, client, peer, submission)
 	if earlierSnapshot != "" {
 		serveTestRestoredAuthority(t, ctx, dir, config, intent, earlierSnapshot, client, readPath)
+		if code, _ := serveTestRequest(t, ctx, peer, http.MethodPost, "/v1/intent:submit", submission, true); code != http.StatusServiceUnavailable {
+			t.Fatalf("restoring a pre-revocation snapshot enabled old authorized replay: %d", code)
+		}
 		if code, _ := serveTestRequest(t, ctx, peer, http.MethodGet, "/self-service/login/browser", nil, true); code != http.StatusServiceUnavailable {
 			t.Fatalf("restoring or comparing an intent snapshot reopened identity admission: %d", code)
 		}
@@ -951,6 +954,14 @@ func serveTestRevokeGrants(t *testing.T, ctx context.Context, dir, config string
 	if code, _ := serveTestRequest(t, ctx, second, http.MethodGet, controlPath, nil, false); code != http.StatusOK {
 		t.Fatalf("authorization transition interfered with an unrelated tenant: %d", code)
 	}
+	controlIntent := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-control","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[]}`
+	controlUpdate := []byte(testJSON(t, map[string]any{"tenantId": "tenant-control", "resourceId": "policy",
+		"expectedRevision": "1", "idempotencyKey": "independent-control-update", "requestId": "independent-control-update",
+		"intentJson": base64.StdEncoding.EncodeToString([]byte(controlIntent))}))
+	if code, body := serveTestRequest(t, ctx, second, http.MethodPost, "/v1/intent:submit", controlUpdate, true); code != http.StatusOK ||
+		!bytes.Contains(body, []byte(`"revision":"2"`)) {
+		t.Fatalf("authorization transition interfered with another tenant's write: %d", code)
+	}
 	if err := cmd.Process.Kill(); err != nil {
 		unlock()
 		t.Fatal(err)
@@ -1001,6 +1012,13 @@ func serveTestRevokeGrants(t *testing.T, ctx context.Context, dir, config string
 	if code, _ := serveTestRequest(t, ctx, first, http.MethodGet, readPath, nil, false); code != http.StatusServiceUnavailable {
 		t.Fatalf("restoring authority without finishing publication returned %d", code)
 	}
+	// The real operator can lose a successful final response. A fresh process
+	// resolving that operation must return the same revocation and stay closed.
+	cmd = serveTestAuthorize(t, ctx, dir, config, revoke)
+	cmd.Stdout = io.Discard
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("settling the original revocation failed before discarding its output: %v", err)
+	}
 	runServeTestAuthorize(t, ctx, dir, config, revoke, 2)
 	if code, _ := serveTestRequest(t, ctx, first, http.MethodPost, "/v1/intent:submit", replay, true); code != http.StatusForbidden {
 		t.Fatalf("replay under revoked grants returned %d", code)
@@ -1016,7 +1034,7 @@ func serveTestRevokeGrants(t *testing.T, ctx context.Context, dir, config string
 	if code, _ := serveTestRequest(t, ctx, second, http.MethodGet, readPath, nil, false); code != http.StatusOK {
 		t.Fatalf("read after explicitly restoring the grant returned %d", code)
 	}
-	t.Log("revocation closed reads and replay, survived a killed publisher and authority loss after PostgreSQL apply, and left another tenant available")
+	t.Log("revocation closed reads and replay after a killed publisher, authority loss and a discarded success response, while another tenant could read and commit")
 }
 
 func serveTestRequest(t *testing.T, ctx context.Context, client *http.Client, method, path string, body []byte, sameOrigin bool) (int, []byte) {

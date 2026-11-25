@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-536"
+  ],
+  "requirements": [
+    "icsm-393"
+  ],
+  "workspace": "finicky-vampirebat，基线 e79352b 加本提交新增正式撤权验收；编译器和平台的并行未提交工作不在适用范围内。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "双副本正式 serve、PostgreSQL 17.7、Kratos 26.2.0、两个独立 mTLS etcd 3.6.17 及还原目标",
+    "isolation": "一次性无外网容器和封存快照；etcdctl / etcdutl 来自固定官方 v3.6.17 分发。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_ETCD_TEST_ARCHIVE=/tmp/switchyard-etcd-3.6.17/etcd.tar.gz internal/integration/orykratos/test_isolated.sh serve-restore",
+      "exit": 0,
+      "transcriptSha256": "db5335b6d73a8398de13711b1ac0f2500a2ce825877634a27365ff1d614da534",
+      "outputExcerpt": [
+        "serve_isolated_test.go:400: revocation closed reads and replay after a killed publisher, authority loss and a discarded success response, while another tenant could read and commit",
+        "serve_isolated_test.go:402: concurrent checkpoint commands recorded one sealed digest; audit accepted exact restored bytes and rejected old and changed snapshots",
+        "serve_isolated_test.go:402: etcdutl restored older intent bytes into a new cluster; old credentials and the retired controller epoch stayed blocked",
+        "--- PASS: TestIsolatedServeBrowser (18.81s)"
+      ]
+    }
+  ],
+  "scope": [
+    "发布进程持有过渡栅栏时，跨副本提交、读取和重放被实际拒绝。一位有权用户在另一租户读取并成功提交下一版本。暂停 PostgreSQL 持久步骤并杀发布进程，恢复前继续拒绝。",
+    "真实 PostgreSQL 应用成功后暂停独立权威并验证结果未知。恢复并完成真实撤销后丢弃成功输出，新进程以原操作键读取相同撤销，旧授权新提交、读取和重放失败。",
+    "把撤销前的真实意图快照恢复至另一 etcd；在未有后继授权前，旧控制面读、提交重放、身份入口和旧凭据继续被拒绝。恢复的版本和集群 ID 由实测读取核验。",
+    "参考 recovery-quorum-activation-2026-11-25.json 的真实三成员联合恢复、旧代次与后继授权复核。"
+  ],
+  "limitations": [
+    "本次撤销竞态与回复丢失在独立的单成员集群复现；三成员联合切换另有证据。未把两次运行合并成一次故障注入。"
+  ]
+}

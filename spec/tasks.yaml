@@ -5729,13 +5729,24 @@ tasks:
     notes: no longer triggered
   - id: icsm-536
     title: 验证授权撤销与意图提交共享栅栏
-    status: blocked
+    status: done
     intent: verify
     description: 隔离联测仅使用合成授权和 epoch，不证明真实授权撤销与提交原子性；待生产授权、恢复权威和持久栅栏接线后进行跨副本竞态、故障与回退验证。自动撤回的任务 icsm-398/399 不代表验证通过。
     source:
       - icsm-393
     dependsOn:
       - icsm-701
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T02:44:39.663Z
+      until: 2026-11-25T14:44:42.486Z
+      epoch: 2
+    manualBlock: false
   - id: icsm-537
     title: 实现提交操作的离线精确授权策略并验证栅栏绑定
     status: done

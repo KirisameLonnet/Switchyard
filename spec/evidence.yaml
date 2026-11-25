@@ -883,3 +883,15 @@ evidence:
       - icsm-115
     limitations:
       - 跨节点顺序、活性和浏览器展示另验。
+  - id: icsm-838
+    title: 正式授权撤销与双副本提交栅栏的崩溃、重试及旧快照
+    kind: test
+    result: supports
+    context: verification/authorization-revocation-contract-2026-11-25.json
+    coverage: applicable
+    configuration: 双副本正式 serve 及真实 PostgreSQL/Kratos，在独立 mTLS etcd 上实际恢复旧备份
+    scenario: 过渡期撤销与请求交错、发布进程杀死，PG 应用后失去权威、最终成功回复丢失、旧备份前置拒绝及另一租户连续。
+    version: e79352b 加所在提交的验收断言
+    strength: strong
+    covers:
+      - icsm-393
