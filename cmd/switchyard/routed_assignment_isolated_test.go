@@ -47,6 +47,11 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	readKeys := []string{config.ETCD.Root + "/authority/writer-head", current, assignmentKey, inputFence,
 		operationKey(initialOperation), operationKey(shortOperation), operationKey(renewal), operationKey(nextOperation), operationKey(alteredOperation),
 		operationKey(rollbackOperation)}
+	if mode == wireGuardChoiceServeMode {
+		for _, stage := range wireGuardChoiceStages {
+			readKeys = append(readKeys, operationKey(stage.operation))
+		}
+	}
 	serveTestNodeACL(t, ctx, intent, "intent", readKeys...)
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey,
 		config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
@@ -123,7 +128,7 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 		t.Fatal("the official node read did not carry the independently pinned plan identity")
 	}
 	if wireGuardLiveMode(mode) {
-		verifyWireGuardGuestInstallation(t, ctx, dir, operator, config, intent, first, second, initialRead, requestFor(p))
+		verifyWireGuardGuestInstallation(t, ctx, dir, operator, config, intent, first, second, initialRead, requestFor(p), inputs, policy, mode, issue)
 		return
 	}
 	if routedNativeServeMode(mode) {

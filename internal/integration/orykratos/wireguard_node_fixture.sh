@@ -16,9 +16,12 @@ prepare_formal_wireguard_node() {
   for part in direct program formal; do
     cp "$virtual/linux_wireguard_${part}_guest.sh" "$work/wg-iso/$part.sh"
   done
-  if [ "$mode" = serve-wireguard-interval-node ]; then
+  if [ "$mode" != serve-wireguard-node ]; then
     cp "$virtual/linux_wireguard_interval_guest.sh" "$work/wg-iso/interval.sh"
     cp "$virtual/linux_wireguard_interval_program_guest.sh" "$work/wg-iso/interval-program.sh"
+  fi
+  if [ "$mode" = serve-wireguard-choice-node ]; then
+    cp "$virtual/linux_wireguard_choice_guest.sh" "$work/wg-iso/choice.sh"
   fi
   cp "$virtual/linux_wireguard_guest.sh" "$work/wg-iso/fixture.sh"
   cp "$work/switchyard" "$work/wg-iso/switchyard"
@@ -56,7 +59,7 @@ exercise_formal_wireguard_node() {
   state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$wireguard")
   test "$state" = "container:$pg|false|0"
   docker start "$wireguard" >/dev/null
-  if ! node "$virtual/linux_wireguard_formal_console.cjs" "$work/wg-exchange" "$ory"; then
+  if ! node "$virtual/linux_wireguard_formal_console.cjs" "$work/wg-exchange" "$ory" "$mode"; then
     docker logs --tail 20 "$wireguard" >&2
     if [ -f "$work/wg-exchange/native.serial" ]; then
       tail -35 "$work/wg-exchange/native.serial" | sed '/^[A-Za-z0-9+/=]\{100,\}/d; /^SWY_WG_FROZEN_INPUTS=/d' >&2

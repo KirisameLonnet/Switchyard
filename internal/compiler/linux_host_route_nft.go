@@ -98,22 +98,30 @@ func validRoutedUnavailable(program domain.LinuxRoutedProgram) bool {
 	}
 	for i, egress := range program.UnavailableEgresses {
 		if !validPlanID(egress.EgressID) || !validPlanID(egress.LeaseID) || !validLinuxInterface(egress.Interface) ||
-			!validAddress(egress.Gateway) || !egress.Gateway.IsGlobalUnicast() ||
+			!validUnavailableNextHop(egress) ||
 			!validHostRouteSlots(egress.Mark, egress.Mask, egress.Table, egress.LookupPriority, egress.TerminalPriority) {
 			return false
 		}
 		for _, previous := range program.UnavailableEgresses[:i] {
-			if egress.Gateway.BitLen() == previous.Gateway.BitLen() && (egress.EgressID == previous.EgressID || egress.Table == previous.Table) {
+			if egress.FamilyBits() == previous.FamilyBits() && (egress.EgressID == previous.EgressID || egress.Table == previous.Table) {
 				return false
 			}
 		}
 		for _, route := range program.Routes {
-			if egress.Gateway.BitLen() == route.Source.BitLen() && (egress.EgressID == route.EgressID || egress.Table == route.Table) {
+			if egress.FamilyBits() == route.Source.BitLen() && (egress.EgressID == route.EgressID || egress.Table == route.Table) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+func validUnavailableNextHop(egress domain.LinuxUnavailableEgress) bool {
+	if egress.WireGuard == nil {
+		return egress.Family == "" && validAddress(egress.Gateway) && egress.Gateway.IsGlobalUnicast()
+	}
+	return !egress.Gateway.IsValid() && egress.FamilyBits() != 0 &&
+		egress.WireGuard.Interface == egress.Interface && egress.WireGuard.Valid()
 }
 
 func validRouteChain(chain domain.LinuxRouteChain) bool {

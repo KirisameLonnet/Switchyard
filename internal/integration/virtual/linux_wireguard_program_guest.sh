@@ -18,8 +18,14 @@ if [ "${SWY_WG_COMPILE_INTERVAL:-0}" = 1 ]; then
 fi
 export SWY_WG_PEER_DIGEST="$receiver_digest"
 run_wireguard_native() {
+  rm -f /run/wg-frozen-inputs.json
   ip netns exec sender env SWY_WG_NATIVE="$1" /mnt/switchyard/wireguard-program.test \
     -test.run '^TestIsolatedDirectWireGuardProgram$' -test.v -test.timeout 10s
+  if [ -s /run/wg-frozen-inputs.json ]; then
+    printf 'SWY_WG_FROZEN_INPUTS='
+    cat /run/wg-frozen-inputs.json
+    printf '\n'
+  fi
 }
 if [ -r /mnt/switchyard/formal.sh ]; then
   . /mnt/switchyard/formal.sh

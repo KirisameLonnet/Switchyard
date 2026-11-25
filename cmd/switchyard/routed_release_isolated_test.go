@@ -149,7 +149,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	preview(first, "tenant-b", bytes.ReplaceAll(policy, []byte("tenant-a"), []byte("tenant-b")), http.StatusForbidden)
 	unknownDestination := bytes.ReplaceAll(policy, []byte("203.0.113.80"), []byte("203.0.113.81"))
-	if mode == wireGuardIntervalServeMode {
+	if wireGuardRangeMode(mode) {
 		unknownDestination = bytes.Replace(policy, []byte(`"203.0.113.80/30"`), []byte(`"203.0.113.80/29"`), 1)
 	}
 	if routedAddressRangeServeMode(mode) {
@@ -178,6 +178,13 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		}
 		preview(first, tenant, unknown, http.StatusPreconditionFailed)
 		t.Log("the official compiler rejected an unknown backup even with a proven primary")
+	}
+	if mode == wireGuardChoiceServeMode {
+		unknown := bytes.Replace(policy, []byte(`"standby"`), []byte(`"unknown-standby"`), 1)
+		if bytes.Equal(unknown, policy) {
+			t.Fatal("could not construct an undeclared WireGuard standby")
+		}
+		assertCompileDiagnostic(t, previewResponse(first, tenant, unknown, http.StatusPreconditionFailed), "unknown-egress", "intent.rules.udp-route", "")
 	}
 	if routedAddressRangeServeMode(mode) {
 		var short map[string]any
@@ -330,7 +337,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantSchema = compiler.LinuxWireGuardPlanSchema
 		wantCompiler = compiler.LinuxWireGuardReleaseCompiler
 	}
-	if mode == wireGuardIntervalServeMode {
+	if wireGuardRangeMode(mode) {
 		wantSchema = compiler.LinuxWireGuardRangePlanSchema
 		wantCompiler = compiler.LinuxWireGuardRangeReleaseCompiler
 	}
@@ -347,7 +354,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 			if route.Gateway.IsValid() || route.WireGuard == nil || route.NativeNextHop() != route.Destination || !route.WireGuard.Valid() {
 				t.Fatal("the official release did not preserve the reciprocal native WireGuard binding")
 			}
-			if mode == wireGuardIntervalServeMode && (!route.SourceLast.IsValid() || !route.WireGuardPrefix.IsValid() || !route.UsesDynamicNextHop()) {
+			if wireGuardRangeMode(mode) && (!route.SourceLast.IsValid() || !route.WireGuardPrefix.IsValid() || !route.UsesDynamicNextHop()) {
 				t.Fatal("the official release did not preserve the source range and dynamic next-hop guard")
 			}
 		}

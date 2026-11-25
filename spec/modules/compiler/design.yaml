@@ -86,7 +86,9 @@ designDescriptions:
 
           switchyard.compile-host-capabilities.v7 与 switchyard.compile-host-inventory.v7 配对，为精确主机类增加直连 WireGuard。出口记录为该地址族绑定双端原生接口、互为对端的公开密钥摘要、端点、AllowedIPs、MTU 和路由协议。正返见证必须沿同一个已观察链路，以相反的接口方向覆盖实际报文，且直接选路不包含网关。入口防护以现有内核的无网关 nexthop 语义核对精确目标和出口接口。节点在前后两轮读回中核对现有本地 peer、无重叠的允许前缀、专用 RPDB 表、无网关主机路由和直接回程。切换时对应隧道的流量等待新分类和原生路径读回。单节点使用正式 Work 完成安装、路由和 peer 失效恢复、签名确认及响应丢失重试。该版本处理精确主机。多节点版本切换及接管故障仍待独立验收。
 
-          switchyard.compile-host-capabilities.v8 和 switchyard.compile-host-inventory.v8 扩展直连源和目的区间。节点须明确声明 wireGuardIntervals；编译把实际选中的无网关前缀、双端 AllowedIPs 对整个区间的覆盖、原生接口和回程绑定到计划。运行时核对区间端点、整个选表和无标记回程，实际检测到更具体条目、错误网关或 peer 空洞时拒绝确认。防护逐包比较实际目的和路由下一跳地址。Linux 6.18 的 nftables 内核支持两个运行时寄存器的按位比较；实测 nftables 1.1.6 可读回该表达式，其用户态语法校验拒绝动态右操作数。使用缺少提交边界且带 generation 的原生校验事务检查精确候选，内核接受后才启用独立激活。正式 Work、在线节点安装及双副本签名确认已在隔离 Linux 来宾实测。不可用直连主出口及备用选择继续交付。
+          switchyard.compile-host-capabilities.v8 和 switchyard.compile-host-inventory.v8 扩展直连源和目的区间。节点须明确声明 wireGuardIntervals；编译把实际选中的无网关前缀、双端 AllowedIPs 对整个区间的覆盖、原生接口和回程绑定到计划。运行时核对区间端点、整个选表和无标记回程，实际检测到更具体条目、错误网关或 peer 空洞时拒绝确认。防护逐包比较实际目的和路由下一跳地址。Linux 6.18 的 nftables 内核支持两个运行时寄存器的按位比较；实测 nftables 1.1.6 可读回该表达式，其用户态语法校验拒绝动态右操作数。使用缺少提交边界且带 generation 的原生校验事务检查精确候选，内核接受后才启用独立激活。正式 Work、在线节点安装及双副本签名确认已在隔离 Linux 来宾实测。
+
+          v8 允许直连 WireGuard 出口按族明确登记 unavailable 或 unknown。跳过前序不可用出口时，将租约、地址族、RPDB 规则及本侧已知 peer 绑定到 PlanHash 和领用授权。节点在稳定路由读回中核对保留的接口及 peer 身份、终止规则与空选表；路由重新出现、peer 身份丢失和未知状态阻止确认。可用备用须独立具备完整正返证明。全部已知不可用时原生链阻断匹配流量。真实双栈路径以四次正式修订验证切换及恢复，切换由已发布 Work 驱动。
 
           固定主机路由的能力记录绑定每作用域的 prerouting、forwarding 两个有基础摘要的链租约及各族 egress 记录。egress 绑定原生 interface、routingContextId、gateway、mark、mask、table 和查找/终止优先级。编译器输出独立的转发防护与入口标记 nftables 事务。转发防护只对路径、mark 和已验证包长一致的流量返回调用链，继续执行原 ACL，对剩余受管源阻断。入口标记只更新租用位。计划哈希携带出口、回程和防护依赖，入口激活排在三项准备之后。
 

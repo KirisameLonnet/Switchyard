@@ -38,7 +38,13 @@ extra4() { ip netns exec ingress /mnt/switchyard/routedprobe roundtrip-pmtu udp4
 extra6() { ip netns exec ingress /mnt/switchyard/routedprobe roundtrip-pmtu udp6 "[$remote6]:4444" 96 "$local6"; }
 extra4
 extra6
-run_wireguard_native stage
+if [ -r /mnt/switchyard/choice.sh ]; then
+  . /mnt/switchyard/choice.sh
+  prepare_wireguard_choice
+  run_wireguard_native choice-primary
+else
+  run_wireguard_native stage
+fi
 scope=$(ip netns exec sender stat -L -c '%d %i' /proc/thread-self/ns/net)
 printf 'SWY_WG_LIVE_SCOPE={"device":%s,"inode":%s,"nftPath":"%s"}\n' "${scope% *}" "${scope#* }" "$(command -v nft)"
 
@@ -68,6 +74,10 @@ native_prepare /run/wg-formal.json > /run/wg-prepared.json
 grep -Fq '"nodeFence":1,"revision":1' /run/wg-prepared.json
 native_apply /run/wg-formal.json > /dev/null
 native_apply /run/wg-formal.json > /run/wg-confirmed.json
+if [ -r /mnt/switchyard/choice.sh ]; then
+  exercise_wireguard_choice
+  return 0
+fi
 forward4
 forward6
 if [ "${SWY_WG_COMPILE_INTERVAL:-0}" = 1 ]; then

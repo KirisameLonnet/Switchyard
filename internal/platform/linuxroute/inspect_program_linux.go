@@ -118,11 +118,12 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		tables = dump.Routes
 	}
 	for _, blocked := range program.UnavailableEgresses {
-		if byName[blocked.Interface].IfIndex <= 0 {
+		iface := byName[blocked.Interface]
+		if iface.IfIndex <= 0 {
 			return nil, nil, ErrScope
 		}
 		family := "ipv4"
-		if blocked.Gateway.Is6() {
+		if blocked.FamilyBits() == 128 {
 			family = "ipv6"
 		}
 		lease := Lease{Mark: blocked.Mark, Mask: blocked.Mask, Table: blocked.Table, LookupPriority: blocked.LookupPriority, TerminalPriority: blocked.TerminalPriority}
@@ -131,6 +132,16 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		}
 		if slices.ContainsFunc(tables, func(route inventory.LocalRoute) bool { return route.Family == family && route.Table == blocked.Table }) {
 			return nil, nil, ErrEgressAvailability
+		}
+		if peer := blocked.WireGuard; peer != nil {
+			probe := WireGuardProbe{Interface: blocked.Interface, PeerDigest: peer.PeerKeyDigest}
+			actual, err := readExpectedWireGuard(ctx, probe, *peer)
+			if err != nil {
+				return nil, nil, err
+			}
+			if actual.InterfaceID != uint32(iface.IfIndex) || actual.MTU != uint32(iface.MTU) {
+				return nil, nil, ErrWireGuardPeer
+			}
 		}
 	}
 	for _, source := range program.ManagedSources {

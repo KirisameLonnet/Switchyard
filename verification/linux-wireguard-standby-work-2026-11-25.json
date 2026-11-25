@@ -1,0 +1,101 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-995",
+  "checkout": "36be57d 加 v8 WireGuard 备用出口、授权与原生节点实验工作区变更",
+  "environment": {
+    "guest": "签名 Alpine 3.24.4 amd64，Linux 6.18.60-0-virt，wireguard-tools 1.0.20260223，nftables 1.1.6，QEMU 11.1.3 KVM",
+    "topology": "一台隔离来宾内一个受控转发命名空间、一个报文入口及两个具有独立 underlay、WireGuard 密钥与入口计数器的接收命名空间，实际 IPv4 /31→/30 与 IPv6 /127→/126",
+    "control": "隔离 rootless Docker 内两个正式 serve、Ory Kratos、PostgreSQL、意图和恢复两个独立 mTLS etcd 3.6.17",
+    "toolchain": "go1.27.4-X:nodwarf5 Linux amd64，无 CGO"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/compiler -run 'TestCompileDirectWireGuard' -count=1 -v",
+      "exit": 0,
+      "outputExcerpt": [
+        "--- PASS: TestCompileDirectWireGuardOrderedStandby",
+        "--- PASS: TestCompileDirectWireGuardIntervals",
+        "--- PASS: TestCompileDirectWireGuardBindsReciprocalPeers"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-wireguard-choice-node",
+      "exit": 0,
+      "transcriptSha256": "5331dcdebab6a4d1712014090323011478062c88dc8f72d543f986efa54c834e",
+      "guestSerialSha256": "a7c161376117d9441b1700b82c9a86787029cf291c12689a64cf28f86fa655f0",
+      "outputExcerpt": [
+        "Real dual-stack counters confirmed primary, independent standby, explicit block, and coordinated recovery to primary.",
+        "--- PASS: TestIsolatedServeBrowser (40.33s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-wireguard-choice-node",
+      "exit": 0,
+      "transcriptSha256": "61a12e4decdb28fddad970df1d1f11028c27a430e12d28bcf4671e3e51d0aa43",
+      "guestSerialSha256": "bfe9f7e29086c2222ac44724b471f53f86871382cf2739c819b38ded4136fb20",
+      "planHashes": {
+        "primary": "f3027eb9710a5181353c4ea4fdc9219ded9e1715ba0eb1f19027dfa234c1756c",
+        "standby": "9eb8c32359a5e55ccbbc58105280a8420833be424398fe87bba619bca5077308",
+        "blocked": "6f9ad57fca80f381da3c0446c1d58132e8595fa2c05c5d7d6f4d3f90b3adbd7a",
+        "return": "a263c2b1b74ef0dbf5b1b4140f4468e257577fadeffd4d041c17e7a2ffccba1a"
+      },
+      "outputExcerpt": [
+        "both replicas confirmed native WireGuard standby revision 2",
+        "both replicas confirmed native WireGuard blocked revision 3",
+        "Real dual-stack counters confirmed primary, independent standby, explicit block, and coordinated recovery to primary.",
+        "both replicas confirmed native WireGuard return revision 4",
+        "--- PASS: TestIsolatedServeBrowser (38.98s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-choice",
+      "exit": 0,
+      "transcriptSha256": "85094dcc4b42f89ad865562ab99427e0cc706dbad918386ee7da8595b7d4ea94",
+      "outputExcerpt": [
+        "native dual-stack routes used the primary while available, the approved alternate only after physical BIRD withdrawal, and explicit blocking after both failed",
+        "--- PASS: TestIsolatedServeBrowser (24.27s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-wireguard-node",
+      "exit": 0,
+      "transcriptSha256": "996ab494566a7c3eae096e4b605395ecf8bd400645a144459bb54691130d915b",
+      "guestSerialSha256": "570e6c4c8ec755249e9af25548837798b56c1d0a9c83e31d18137985f6879ef4",
+      "outputExcerpt": [
+        "The same signed guest staged and applied the formally released Work. Real dual-stack probes and both native faults passed.",
+        "--- PASS: TestIsolatedServeBrowser (21.97s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "4576e3bda2f6edc234fa2c6c7946667ab0f1c6abb1a79c1cc4673c8ce1fc9e25",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "transcriptSha256": "5c35143750329af9eb620427e051579bdb75c94418bc29bb8f96e89324d3e31a",
+      "result": "首次备用路径预检按合约拒绝。查明来宾未标记的回程源验证仍指向主隧道，测试在切换场景同步设置当前实际接收方的原生源验证路由。"
+    },
+    {
+      "transcriptSha256": "293d849f2e3082273967697934345508ca0bf1c68376d4dfb5a980f9af230566",
+      "result": "增加阻断时零报文断言后的首次运行确认两个修订，来宾测试在向串口写大制品时触发 Go 测试超时。改为进程内写本地文件，测试完成后由串口脚本传送。"
+    },
+    {
+      "transcriptSha256": "f92e2dc4dfe137c8cb6c4a783471907769e4055b13c5fb5ae2041e900744d7f3",
+      "result": "并行启动 BIRD 集成时，v7 来宾在恢复末段访问独立权威超时并正常拒绝，单独重跑 v7 通过。该结果无法区分短时环境延迟与连接初始化抖动。"
+    }
+  ],
+  "scope": [
+    "控制面从同一活体转发来宾冻结四版配置并正式发布。两个副本验证相同 Work 和 PlanHash，经过精确租约领用、节点原生校验、两条链的切换、作用域签名和持久回执。拒绝未知备用及从许可省略前序不可用租约。",
+    "切换前恢复主表条目时拒绝原生签名。仅撤掉主表并移除其 peer 同样拒绝签名。重新证明空表、RPDB 和冻结 peer 后，独立备用原生路径经实际双栈 UDP 和接收计数器验证。所有专用表均为空时，已验证的原生角色流量阻断，随后恢复主路径。 主表撤销后及正式阻断阶段均确认两个真实接收点未收到匹配报文，即使 main 保有可达路由。",
+    "主/备 WireGuard 接口、回程、对端和故障变更为隔离测试先决条件。Switchyard 依据正式 Work 安装受控分类与防护，不管理现有 WireGuard 生命周期。"
+  ],
+  "limitations": [
+    "一个实际受控转发节点。证据覆盖正式修订驱动的切换，后续仍须验收跨节点健康协调、OpenWrt 原生配置、混合平台与规模性能。"
+  ]
+}

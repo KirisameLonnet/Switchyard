@@ -22,12 +22,12 @@ type LinuxWireGuardPath struct {
 }
 
 func (p LinuxWireGuardPath) Valid() bool {
-	return validLinuxWireGuardPeer(p.Local) && validLinuxWireGuardPeer(p.Remote) &&
+	return p.Local.Valid() && p.Remote.Valid() &&
 		p.Local.LocalKeyDigest == p.Remote.PeerKeyDigest && p.Local.PeerKeyDigest == p.Remote.LocalKeyDigest &&
 		(p.RouteProtocol == "bird" || p.RouteProtocol == "static")
 }
 
-func validLinuxWireGuardPeer(p LinuxWireGuardPeer) bool {
+func (p LinuxWireGuardPeer) Valid() bool {
 	if p.Interface == "" || !proofDigest(p.LocalKeyDigest) || !proofDigest(p.PeerKeyDigest) || p.LocalKeyDigest == p.PeerKeyDigest ||
 		!p.Endpoint.Addr().IsGlobalUnicast() || p.Endpoint.Addr().Is4In6() || p.Endpoint.Addr().Zone() != "" ||
 		p.Endpoint.Port() == 0 || p.MTU < 1280 || p.MTU > 65535 || len(p.AllowedIPs) == 0 || len(p.AllowedIPs) > 4096 {

@@ -148,7 +148,7 @@ func verifyHostNodeFlows(policy hostRoutePolicy, row LinuxHostNativePlan) bool {
 	}
 	if supportsHostEgressChoices(policy.schema) {
 		var valid bool
-		flows, valid = verifyHostEgressChoices(row, flows, supportsWireGuard(policy.schema))
+		flows, valid = verifyHostEgressChoices(row, flows, policy.schema)
 		if !valid {
 			return false
 		}

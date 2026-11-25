@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,14 +28,19 @@ func TestIsolatedDirectWireGuardProgram(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Fatal("wrong guest identity")
 	}
+	choice := strings.HasPrefix(mode, "choice-")
 	links, err := os.ReadDir("/sys/class/net")
 	names := make([]string, 0, len(links))
 	for _, link := range links {
 		names = append(names, link.Name())
 	}
 	expectedLinks := []string{"edge-in", "lo", "swy-private", "transit-a"}
-	if mode == "stage" {
+	if mode == "stage" || choice {
 		expectedLinks = append([]string{"control-node"}, expectedLinks...)
+	}
+	if choice {
+		expectedLinks = append(expectedLinks, "swy-standby", "transit-c")
+		slices.Sort(expectedLinks)
 	}
 	if err != nil || !reflect.DeepEqual(names, expectedLinks) {
 		t.Fatalf("wrong isolated forwarding namespace: %v, %v", names, err)
@@ -60,8 +66,7 @@ func TestIsolatedDirectWireGuardProgram(t *testing.T) {
 	const file = "/run/wg-installed-program.json"
 	var program domain.LinuxRoutedProgram
 
-	switch mode {
-	case "install", "stage":
+	if mode == "install" || mode == "stage" || mode == "choice-primary" {
 		base := []byte(`add table inet wg_routed
 add chain inet wg_routed pre { type filter hook prerouting priority mangle; policy accept; }
 add chain inet wg_routed guard { type filter hook forward priority 0; policy accept; }
@@ -73,14 +78,24 @@ add rule inet wg_routed guard jump managed_guard
 		if _, err := runNFT(ctx, nft, base, "-f", "-"); err != nil {
 			t.Fatal(err)
 		}
+	}
+	switch mode {
+	case "install", "stage", "choice-primary", "choice-standby", "choice-blocked", "choice-return":
 		program = nativeWireGuardFixtureProgram(t, nft, leases)
+		var candidates []domain.LinuxRouteSelection
+		if choice {
+			candidates = arrangeNativeWireGuardChoice(t, &program, leases, mode)
+		}
 		paths, err := linuxroute.InspectProgram(ctx, program, uint64(ns.Dev), ns.Ino, unix.RT_TABLE_MAIN)
 		if err != nil {
 			t.Fatalf("inspect actual node program: %v", err)
 		}
-		program = compileNativeWireGuardFixture(t, program, tenant, paths.Digest)
+		program = compileNativeWireGuardFixture(t, program, tenant, paths.Digest, candidates)
 		if _, err := PrepareRouted(ctx, nft, tenant, leases, program); err != nil {
 			t.Fatalf("prepare actual WireGuard chains: %v", err)
+		}
+		if choice {
+			return
 		}
 		before, err := ObserveRouted(ctx, nft, tenant, leases, program)
 		if err != nil || before.Forwarding.Installed || before.Prerouting.Installed {
@@ -140,23 +155,7 @@ func nativeWireGuardFixtureProgram(t *testing.T, nft string, leases RoutedLease)
 	if bounded {
 		destinations = []netip.Prefix{netip.MustParsePrefix("203.0.113.80/30"), netip.MustParsePrefix("2001:db8:80::/126")}
 	}
-	local, err := linuxroute.ObserveWireGuard(ctx, linuxroute.WireGuardProbe{
-		Device: leases.Prerouting.Device, Inode: leases.Prerouting.Inode, Interface: "swy-private", PeerDigest: os.Getenv("SWY_WG_PEER_DIGEST"),
-		Destinations: destinations,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var remote linuxroute.WireGuardObservation
-	raw, err := os.ReadFile("/run/wg-remote-live.json")
-	if err != nil || json.Unmarshal(raw, &remote) != nil {
-		t.Fatalf("read actual peer observation: %v", err)
-	}
-	peer := func(actual linuxroute.WireGuardObservation) domain.LinuxWireGuardPeer {
-		return domain.LinuxWireGuardPeer{Interface: actual.Interface, LocalKeyDigest: actual.LocalDigest, PeerKeyDigest: actual.PeerDigest,
-			Endpoint: actual.Endpoint, MTU: actual.MTU, AllowedIPs: actual.Allowed}
-	}
-	tunnel := &domain.LinuxWireGuardPath{Local: peer(local), Remote: peer(remote), RouteProtocol: "static"}
+	tunnel := readNativeWireGuardFixturePeer(t, leases, "swy-private", os.Getenv("SWY_WG_PEER_DIGEST"), "/run/wg-remote-live.json", destinations)
 	p := domain.LinuxRoutedProgram{NodeID: leases.Prerouting.NodeID, NamespaceID: leases.Prerouting.Namespace,
 		NFTVersion: strings.Fields(string(version))[1], GuardNextHop: true, Prerouting: chain(leases.Prerouting), Forwarding: chain(leases.Forwarding)}
 	for i, row := range [][2]string{{"role-four", "192.0.2.42/32"}, {"role-six", "2001:db8:1::42/128"}} {
@@ -176,4 +175,58 @@ func nativeWireGuardFixtureProgram(t *testing.T, nft string, leases RoutedLease)
 		p.Routes = append(p.Routes, route)
 	}
 	return p
+}
+
+func readNativeWireGuardFixturePeer(t *testing.T, leases RoutedLease, name, peerDigest, remoteFile string, destinations []netip.Prefix) *domain.LinuxWireGuardPath {
+	t.Helper()
+	local, err := linuxroute.ObserveWireGuard(t.Context(), linuxroute.WireGuardProbe{
+		Device: leases.Prerouting.Device, Inode: leases.Prerouting.Inode, Interface: name, PeerDigest: peerDigest, Destinations: destinations,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var remote linuxroute.WireGuardObservation
+	raw, err := os.ReadFile(remoteFile)
+	if err != nil || json.Unmarshal(raw, &remote) != nil {
+		t.Fatalf("read actual peer observation: %v", err)
+	}
+	peer := func(actual linuxroute.WireGuardObservation) domain.LinuxWireGuardPeer {
+		return domain.LinuxWireGuardPeer{Interface: actual.Interface, LocalKeyDigest: actual.LocalDigest, PeerKeyDigest: actual.PeerDigest,
+			Endpoint: actual.Endpoint, MTU: actual.MTU, AllowedIPs: actual.Allowed}
+	}
+	return &domain.LinuxWireGuardPath{Local: peer(local), Remote: peer(remote), RouteProtocol: "static"}
+}
+
+func arrangeNativeWireGuardChoice(t *testing.T, program *domain.LinuxRoutedProgram, leases RoutedLease, mode string) []domain.LinuxRouteSelection {
+	t.Helper()
+	primary := program.Routes
+	standby := slices.Clone(primary)
+	tunnel := readNativeWireGuardFixturePeer(t, leases, "swy-standby", os.Getenv("SWY_WG_STANDBY_DIGEST"), "/run/wg-standby-remote.json",
+		[]netip.Prefix{primary[0].WireGuardPrefix, primary[1].WireGuardPrefix})
+	for i := range standby {
+		route := &standby[i]
+		route.EgressID, route.EgressLeaseID, route.Egress, route.WireGuard = "standby", "wg-standby", tunnel.Local.Interface, tunnel
+		route.Mark, route.Table, route.LookupPriority, route.TerminalPriority = 83, 100, 1200, 1201
+	}
+	skip := func(routes []domain.LinuxRouteSelection) {
+		for _, route := range routes {
+			family := domain.PathIPv4
+			if route.Source.Is6() {
+				family = domain.PathIPv6
+			}
+			program.UnavailableEgresses = append(program.UnavailableEgresses, domain.LinuxUnavailableEgress{EgressID: route.EgressID,
+				LeaseID: route.EgressLeaseID, Interface: route.Egress, Mark: route.Mark, Mask: route.Mask, Table: route.Table,
+				LookupPriority: route.LookupPriority, TerminalPriority: route.TerminalPriority, Family: family, WireGuard: &route.WireGuard.Local})
+		}
+	}
+	switch mode {
+	case "choice-standby":
+		skip(primary)
+		program.Routes = standby
+	case "choice-blocked":
+		skip(standby)
+		skip(primary)
+		program.Routes = []domain.LinuxRouteSelection{}
+	}
+	return append(slices.Clone(primary), standby...)
 }

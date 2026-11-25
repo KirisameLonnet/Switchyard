@@ -1986,3 +1986,20 @@ evidence:
       - icsm-109
     limitations:
       - 单个 Linux 转发来宾。备用出口、版本切换、跨节点和 OpenWrt 原生验收仍需各自验证。
+  - id: icsm-1002
+    title: 真实 Linux WireGuard 双栈主备四次正式修订与无泄漏恢复
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-standby-work-2026-11-25.json
+    coverage: partial
+    configuration: 签名 Alpine 3.24.4 / Linux 6.18.60-0-virt，QEMU 11.1.3 KVM，独立 underlay 和 WireGuard 接收端，两个正式 serve 与两个 mTLS etcd 3.6.17
+    scenario: 主出口后继修订到备用、明确阻断、回主；真实空表、重新出现与 peer 身份未知，实际报文及双接收端计数，双副本持久签名
+    version: 36be57d 加本提交
+    strength: strong
+    covers:
+      - icsm-77
+      - icsm-78
+      - icsm-90
+      - icsm-91
+    limitations:
+      - 正式 Work 驱动，一个转发节点。跨节点健康协调、OpenWrt 原生和规模各自验证。

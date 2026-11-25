@@ -93,17 +93,25 @@ func observeProgramWireGuard(ctx context.Context, routes []domain.LinuxRouteSele
 		for bounds := range p.ranges {
 			probe.ranges = append(probe.ranges, bounds)
 		}
-		actual, err := readWireGuard(ctx, probe)
+		actual, err := readExpectedWireGuard(ctx, probe, p.local)
 		if err != nil {
 			return nil, err
-		}
-		if actual.LocalDigest != p.local.LocalKeyDigest || actual.Endpoint != p.local.Endpoint || actual.MTU != p.local.MTU ||
-			!slices.Equal(actual.Allowed, p.local.AllowedIPs) {
-			return nil, ErrWireGuardPeer
 		}
 		observed[key] = actual
 	}
 	return observed, nil
+}
+
+func readExpectedWireGuard(ctx context.Context, probe WireGuardProbe, peer domain.LinuxWireGuardPeer) (WireGuardObservation, error) {
+	actual, err := readWireGuard(ctx, probe)
+	if err != nil {
+		return WireGuardObservation{}, err
+	}
+	if actual.LocalDigest != peer.LocalKeyDigest || actual.Endpoint != peer.Endpoint || actual.MTU != peer.MTU ||
+		!slices.Equal(actual.Allowed, peer.AllowedIPs) {
+		return WireGuardObservation{}, ErrWireGuardPeer
+	}
+	return actual, nil
 }
 
 // ObserveWireGuard reads a leased interface and the selected existing peer.

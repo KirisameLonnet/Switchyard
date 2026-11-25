@@ -73,17 +73,32 @@ func (route LinuxRouteSelection) LastDestination() netip.Addr {
 }
 
 // LinuxUnavailableEgress identifies an earlier leased policy choice whose
-// dedicated BIRD routing table must be empty when the plan is installed.
+// dedicated routing table must be empty when the plan is installed.
 type LinuxUnavailableEgress struct {
-	EgressID         string     `json:"egressId"`
-	LeaseID          string     `json:"leaseId"`
-	Interface        string     `json:"interface"`
-	Gateway          netip.Addr `json:"gateway"`
-	Mark             uint32     `json:"mark"`
-	Mask             uint32     `json:"mask"`
-	Table            uint32     `json:"table"`
-	LookupPriority   uint32     `json:"lookupPriority"`
-	TerminalPriority uint32     `json:"terminalPriority"`
+	EgressID         string              `json:"egressId"`
+	LeaseID          string              `json:"leaseId"`
+	Interface        string              `json:"interface"`
+	Gateway          netip.Addr          `json:"gateway"`
+	Mark             uint32              `json:"mark"`
+	Mask             uint32              `json:"mask"`
+	Table            uint32              `json:"table"`
+	LookupPriority   uint32              `json:"lookupPriority"`
+	TerminalPriority uint32              `json:"terminalPriority"`
+	Family           PathAddressFamily   `json:"family,omitempty"`
+	WireGuard        *LinuxWireGuardPeer `json:"wireGuard,omitempty"`
+}
+
+func (egress LinuxUnavailableEgress) FamilyBits() int {
+	if egress.WireGuard == nil {
+		return egress.Gateway.BitLen()
+	}
+	switch egress.Family {
+	case PathIPv4:
+		return 32
+	case PathIPv6:
+		return 128
+	}
+	return 0
 }
 
 // LinuxRoutedProgram marks the covered packet pairs in the leased prerouting

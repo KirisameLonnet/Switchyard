@@ -141,6 +141,66 @@ func TestCompileDirectWireGuardIntervalsRejectMissingCapabilityAndPeerHoles(t *t
 	}
 }
 
+func TestCompileDirectWireGuardOrderedStandby(t *testing.T) {
+	for _, family := range []domain.PathAddressFamily{domain.PathIPv4, domain.PathIPv6} {
+		for _, scenario := range []struct {
+			primary, standby string
+			routes, skipped  int
+			code             string
+		}{
+			{hostEgressUnavailable, hostEgressAvailable, 1, 1, ""},
+			{hostEgressUnavailable, hostEgressUnavailable, 0, 2, ""},
+			{hostEgressUnknown, hostEgressAvailable, 0, 0, "unknown-egress"},
+			{hostEgressAvailable, hostEgressUnknown, 0, 0, "unknown-egress"},
+		} {
+			t.Run(string(family)+"/"+scenario.primary+"/"+scenario.standby, func(t *testing.T) {
+				caps, inv, intent := directWireGuardRangeFixture(family)
+				standby := caps.Nodes[0].Egresses[0]
+				standby.ID, standby.LeaseID, standby.Mark, standby.Table = "standby", "standby-lease", 83, 100
+				standby.LookupPriority, standby.TerminalPriority, standby.State = 1200, 1201, scenario.standby
+				primary := &caps.Nodes[0].Egresses[0]
+				primary.State = scenario.primary
+				caps.Nodes[0].Egresses = append(caps.Nodes[0].Egresses, standby)
+				if scenario.primary != hostEgressAvailable {
+					inv.Witnesses[0].EgressID = standby.ID
+				}
+				if scenario.standby == hostEgressUnavailable {
+					inv.Witnesses = []hostPathWitness{}
+				}
+				intent = strings.Replace(intent, `"egress":"tunnel"`, `"egress":"tunnel","alternatives":["standby"]`, 1)
+				raw, hash, err := CompileArtifact("tenant", LinuxWireGuardRangeReleaseCompiler, wireGuardSnapshots(t, caps, inv, intent))
+				if scenario.code != "" {
+					var diagnostic CompileDiagnostic
+					if len(raw) != 0 || hash != "" || !errors.As(err, &diagnostic) || diagnostic.Code != scenario.code {
+						t.Fatalf("unexpected availability outcome: %v", err)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				artifact, err := VerifyLinuxHostArtifact(raw, "tenant", "n1", "ns", hash)
+				program := artifact.Plan.Program
+				if err != nil || len(program.Routes) != scenario.routes || len(program.UnavailableEgresses) != scenario.skipped {
+					t.Fatalf("unexpected standby artifact: %v", err)
+				}
+				if len(program.Routes) != 0 && program.Routes[0].EgressLeaseID != standby.LeaseID {
+					t.Fatal("the primary was used despite an unavailable state")
+				}
+				for _, proof := range program.UnavailableEgresses {
+					if proof.Family != family || proof.WireGuard == nil || proof.Gateway.IsValid() {
+						t.Fatal("skipped WireGuard path lost its family and peer identity")
+					}
+				}
+				artifact.Plan.Program.UnavailableEgresses[0].WireGuard.MTU++
+				if VerifyLinuxHostNodeArtifact(artifact, "tenant", "n1", "ns", hash) == nil {
+					t.Fatal("node verifier accepted an altered skipped peer")
+				}
+			})
+		}
+	}
+}
+
 func directWireGuardRangeFixture(family domain.PathAddressFamily) (hostCapabilities, hostInventory, string) {
 	caps, inv, _ := directWireGuardCompileFixture(family)
 	caps.SchemaVersion, inv.SchemaVersion = LinuxWireGuardRangeCapabilitiesSchema, LinuxWireGuardRangeInventorySchema

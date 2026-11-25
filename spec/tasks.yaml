@@ -12481,7 +12481,7 @@ tasks:
       since: 2026-11-25T10:16:55.667Z
       until: 2026-11-25T22:16:55.667Z
       epoch: 1
-    notes: 既有 NAT、双栈回程、Linux 原生协调和 WireGuard 精确主机已有实测，后者见 icsm-994；直连区间和备用留在子任务 icsm-995。仍需逐类核实路径和能力矩阵。
+    notes: 既有 NAT、双栈回程、Linux 原生协调和 WireGuard 精确主机已有实测（icsm-994）；v8 区间及正式主备切换证据见 icsm-995。仍须逐类覆盖其余 Linux 原生能力、路径和平台故障矩阵。
   - id: icsm-931
     title: 统一 Linux 与 OPNsense 的发布计划和 PlanHash
     status: ready
@@ -13318,11 +13318,11 @@ tasks:
       - icsm-985
   - id: icsm-995
     title: 覆盖 WireGuard 直连地址区间和备用出口选择
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-930
-    notes: v8 正式预览发布、同一签名 Linux 来宾真实双栈区间转发、内部更具体坏路由与 IPv6 peer 前缀撤销均已验证；两个正式副本确认原生签名，v7 制品逐字节回归通过。继续补齐显式不可用主出口、有序备用路径、未知状态拒绝与真实恢复；见 verification/linux-wireguard-interval-work-2026-11-25.json。
+    notes: v8 双栈区间、主备租约和 peer 身份、未知拒绝、四版正式 Work、Packet 计数无泄漏和回主均已在同一签名 Linux 来宾实测。见 verification/linux-wireguard-interval-work-2026-11-25.json、verification/linux-wireguard-standby-work-2026-11-25.json。
     description: 补齐直连 WireGuard 可表达的 IPv4/IPv6 源和目的区间及有序备用出口。编译须覆盖双方全部 AllowedIPs、无网关经设备路径、正返 FIB、原生区间 nexthop、防静默回退和明确未知状态。复用已验收精确主机的发布与下发合同，使用正式制品和真实双端转发验证区间边界、前缀撤销、可用性变化和恢复。
     source:
       - icsm-77
@@ -13331,7 +13331,7 @@ tasks:
       - icsm-91
     dependsOn:
       - icsm-958
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -13339,8 +13339,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T14:28:18.079Z
-      until: 2026-11-26T02:28:18.079Z
-      epoch: 1
+      until: 2026-11-26T03:09:52.943Z
+      epoch: 2
   - id: icsm-998
     title: 由真实 OPNsense 节点签名并持久确认已应用 Work
     status: done

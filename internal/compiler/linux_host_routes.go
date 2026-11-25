@@ -524,7 +524,7 @@ func hostNodeLeases(tenant string, nodes []hostNodeCapability, planSchema string
 			!validPlanID(node.NFTVersion) || !validRouteChain(node.Prerouting) || !validRouteChain(node.Forwarding) ||
 			(node.Prerouting.Table == node.Forwarding.Table && node.Prerouting.Chain == node.Forwarding.Chain) ||
 			node.WireGuardIntervals && planSchema != LinuxWireGuardRangePlanSchema ||
-			!validHostEgressCapabilities(node.Egresses, supportsHostEgressChoices(planSchema), supportsWireGuard(planSchema)) {
+			!validHostEgressCapabilities(node.Egresses, planSchema) {
 			return nil, routeOwnershipError(scope.node, "ambiguous or incomplete scoped capability")
 		}
 		if node.OwnerTenant == tenant {

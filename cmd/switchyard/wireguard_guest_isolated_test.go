@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -28,14 +29,28 @@ import (
 
 const wireGuardLiveServeMode = "serve-wireguard-node"
 const wireGuardIntervalServeMode = "serve-wireguard-interval-node"
+const wireGuardChoiceServeMode = "serve-wireguard-choice-node"
 const wireGuardGuestCredentials = "/tmp/wg-node-client"
+
+var wireGuardChoiceStages = [...]struct {
+	name, operation string
+	leases          []string
+}{
+	{"standby", "wireguard-standby", []string{"wg-egress", "wg-standby"}},
+	{"blocked", "wireguard-blocked", []string{"wg-egress", "wg-standby"}},
+	{"return", "wireguard-return", []string{"wg-egress"}},
+}
 
 func wireGuardServeMode(mode string) bool {
 	return mode == "serve-wireguard-release" || wireGuardLiveMode(mode)
 }
 
 func wireGuardLiveMode(mode string) bool {
-	return mode == wireGuardLiveServeMode || mode == wireGuardIntervalServeMode
+	return mode == wireGuardLiveServeMode || wireGuardRangeMode(mode)
+}
+
+func wireGuardRangeMode(mode string) bool {
+	return mode == wireGuardIntervalServeMode || mode == wireGuardChoiceServeMode
 }
 
 func stageWireGuardGuest(t *testing.T, ctx context.Context, dir string, seed []byte) {
@@ -53,7 +68,14 @@ func stageWireGuardGuest(t *testing.T, ctx context.Context, dir string, seed []b
 	}
 	writeServeTestFile(t, filepath.Join(wireGuardGuestCredentials, "routed-signing.seed"), seed)
 	writeServeTestFile(t, "/tmp/wg-client-ready", []byte("ready\n"))
-	const envelopePath = "/tmp/wg-native-inputs.json"
+	inputs := readFrozenWireGuardInputs(t, ctx, "/tmp/wg-native-inputs.json")
+	for source, destination := range map[string]string{"intent": "intent", "inventory": "inventory", "capabilities": "capabilities", "rule-sources": "sources"} {
+		writeServeTestFile(t, "/tmp/route-"+destination+".json", inputs[source])
+	}
+}
+
+func readFrozenWireGuardInputs(t *testing.T, ctx context.Context, envelopePath string) map[string][]byte {
+	t.Helper()
 	waitServeTestWithin(t, ctx, nil, 110*time.Second, "signed guest frozen WireGuard observations", func() bool {
 		_, err := os.Stat(envelopePath)
 		return err == nil
@@ -63,16 +85,17 @@ func stageWireGuardGuest(t *testing.T, ctx context.Context, dir string, seed []b
 	if err != nil || json.Unmarshal(raw, &inputs) != nil || len(inputs) != 4 {
 		t.Fatal("the signed guest did not export its four frozen inputs")
 	}
-	for source, destination := range map[string]string{"intent": "intent", "inventory": "inventory", "capabilities": "capabilities", "rule-sources": "sources"} {
+	for _, source := range []string{"intent", "inventory", "capabilities", "rule-sources"} {
 		if !json.Valid(inputs[source]) {
 			t.Fatalf("guest input %s is missing or invalid", source)
 		}
-		writeServeTestFile(t, "/tmp/route-"+destination+".json", inputs[source])
 	}
+	return inputs
 }
 
 func verifyWireGuardGuestInstallation(t *testing.T, ctx context.Context, dir, operator string, config serveConfig,
 	intent *clientv3.Client, first, second *http.Client, assigned etcd.RoutedAssignment, request etcd.RoutedPlanRequest,
+	inputs domain.CompilationInputs, policy []byte, mode string, issue func(domain.RoutedPlanPermit, bool),
 ) {
 	t.Helper()
 	var scope struct {
@@ -109,9 +132,8 @@ func verifyWireGuardGuestInstallation(t *testing.T, ctx context.Context, dir, op
 		RoutedExecutor: agent.RoutedExecutor{NFTPath: scope.NFTPath, ReturnTable: 254, JournalDirectory: "/run/wg-journal",
 			Leases: linuxnft.RoutedLease{Prerouting: lease(program.Prerouting, "pre", -150), Forwarding: lease(program.Forwarding, "guard", 0)}},
 	}
-	checkWork := func(client *http.Client, phase v1.RoutedInstallationPhase, confirmed uint64) {
+	checkWork := func(client *http.Client, p domain.RoutedPlanPermit, phase v1.RoutedInstallationPhase, confirmed uint64) {
 		t.Helper()
-		p := assigned.Permit
 		path := "/v1/commit-work?tenantId=" + p.TenantID + "&resourceId=" + p.ReleaseResourceID + "&workId=" + p.ReleaseWorkID
 		code, raw := serveTestRequest(t, ctx, client, http.MethodGet, path, nil, false)
 		var work v1.GetCommitWorkResponse
@@ -130,7 +152,7 @@ func verifyWireGuardGuestInstallation(t *testing.T, ctx context.Context, dir, op
 			t.Fatalf("unexpected live WireGuard scope status: %s", result)
 		}
 	}
-	checkWork(first, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION, 0)
+	checkWork(first, assigned.Permit, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION, 0)
 	foreign := node
 	foreign.Request.NamespaceID = "foreign-wireguard"
 	writeServeTestJSON(t, "/tmp/wg-native-wrong-scope.json", foreign)
@@ -147,7 +169,7 @@ func verifyWireGuardGuestInstallation(t *testing.T, ctx context.Context, dir, op
 	tampered := proof
 	tampered.Installation.Permit.TenantID = "tenant-b"
 	checkRecordedRoutedReceipt(t, ctx, dir, operator, tampered, false)
-	checkWork(second, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION, 0)
+	checkWork(second, assigned.Permit, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION, 0)
 	discarded := exec.CommandContext(ctx, "/tmp/switchyard", "record-routed-receipt", "--config", operator, "--receipt", receiptPath)
 	discarded.Stdout, discarded.Stderr = io.Discard, os.Stderr
 	if err := discarded.Run(); err != nil {
@@ -159,7 +181,51 @@ func verifyWireGuardGuestInstallation(t *testing.T, ctx context.Context, dir, op
 		t.Fatal("retry after the lost center response rewrote the receipt")
 	}
 	for _, replica := range []*http.Client{first, second} {
-		checkWork(replica, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED, 1)
+		checkWork(replica, assigned.Permit, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED, 1)
 	}
 	t.Logf("both served replicas confirmed Work %s for the live signed guest with exact PlanHash %s; replay kept the original watermark", assigned.Permit.ReleaseWorkID, assigned.Permit.PlanHash)
+	if mode != wireGuardChoiceServeMode {
+		return
+	}
+	previous := assigned.Permit
+	for _, stage := range wireGuardChoiceStages {
+		prefix := "/tmp/wg-choose-" + stage.name
+		input := readFrozenWireGuardInputs(t, ctx, prefix+"-inputs.json")
+		if !bytes.Equal(input["intent"], policy) || !bytes.Equal(input["rule-sources"], inputs.Sources.Content) {
+			t.Fatal("the guest changed the frozen intent or rule sources during the native transition")
+		}
+		inputs.Generation++
+		for name, snapshot := range map[string]*domain.Snapshot{"inventory": &inputs.Inventory, "capabilities": &inputs.Capabilities} {
+			snapshot.Content = input[name]
+			snapshot.Digest = serveTestDigest(snapshot.Content)
+		}
+		registerServeCompilationInputs(t, ctx, dir, config, inputs)
+		next := publishRoutedVersion(t, ctx, first, second, inputs, policy, previous, stage.operation)
+		next.Leases.Egresses = stage.leases
+		if stage.name == "standby" {
+			missing := next
+			missing.Leases.Egresses = []string{"wg-standby"}
+			issue(missing, false)
+		}
+		issue(next, true)
+		node.Request.OperationID, node.Request.NodeFence = next.OperationID, next.NodeFence
+		node.Request.ExpectedCurrentRevision, node.Request.Leases = next.ExpectedCurrentRevision, next.Leases
+		writeServeTestJSON(t, prefix+"-config.json", node)
+		path := prefix + "-receipt.json"
+		waitServeTestWithin(t, ctx, nil, 35*time.Second, "native WireGuard choice "+stage.name, func() bool {
+			_, err := os.Stat(path)
+			return err == nil
+		})
+		proof := readServeTestRoutedReceipt(t, path, next.TargetRevision)
+		if !reflect.DeepEqual(proof.Installation.Permit, next) {
+			t.Fatal("the native revision signed a different WireGuard standby permit")
+		}
+		checkRecordedRoutedReceipt(t, ctx, dir, operator, proof, true)
+		checkRoutedReceiptWatermark(t, ctx, config, intent, proof, true)
+		for _, replica := range []*http.Client{first, second} {
+			checkWork(replica, next, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED, next.TargetRevision)
+		}
+		t.Logf("both replicas confirmed native WireGuard %s revision %d with PlanHash %s", stage.name, next.TargetRevision, next.PlanHash)
+		previous = next
+	}
 }

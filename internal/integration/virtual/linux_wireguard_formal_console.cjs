@@ -8,7 +8,7 @@ const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
-const [exchange, container] = process.argv.slice(2);
+const [exchange, container, mode] = process.argv.slice(2);
 const docker = promisify(execFile);
 
 async function until(read, deadline, what) {
@@ -59,6 +59,18 @@ async function run() {
     if (error) throw error;
   }, deadline, label);
   const send = value => serial.write(`${value}\n`);
+  async function sendConfig(path) {
+    const config = await until(() => readControlFile(path), 45000, path);
+    const lines = Buffer.from(config).toString('base64').match(/.{1,256}/g);
+    for (const line of lines) {
+      send(line);
+      await read(/^SWY_WG_CHUNK_READ\r?\n/m, 2500, 'guest config chunk acknowledgement');
+    }
+    send('');
+  }
+  async function readReceipt() {
+    return (await read(/^SWY_WG_SIGNED_RECEIPT=(\{[^\r\n]+\})\r?\n/m, 45000, 'signed native result'))[1];
+  }
   try {
     await read(/localhost login: */, 42000, 'signed Alpine boot');
     send('root');
@@ -70,15 +82,22 @@ async function run() {
     await publish('/tmp/wg-native-scope.json', scope);
     await publish('/tmp/wg-native-inputs.json', inputs);
     for (const path of ['/tmp/wg-native-wrong-scope.json', '/tmp/wg-native-config.json']) {
-      const config = await until(() => readControlFile(path), 45000, path);
-      const lines = Buffer.from(config).toString('base64').match(/.{1,256}/g);
-      for (const line of lines) {
-        send(line);
-        await read(/^SWY_WG_CHUNK_READ\r?\n/m, 2500, 'guest config chunk acknowledgement');
-      }
-      send('');
+      await sendConfig(path);
     }
-    const [, receipt] = await read(/^SWY_WG_SIGNED_RECEIPT=(\{[^\r\n]+\})\r?\n/m, 45000, 'signed result after native faults');
+    const receipt = await readReceipt();
+    if (mode === 'serve-wireguard-choice-node') {
+      await publish('/tmp/wg-native-receipt.json', receipt);
+      for (const stage of ['standby', 'blocked', 'return']) {
+        const [, frozen] = await read(/^SWY_WG_FROZEN_INPUTS=(\{[^\r\n]+\})\r?\n/m, 35000, `${stage} frozen observations`);
+        await read(new RegExp(`^SWY_WG_AWAIT_CONFIG=${stage}\\r?\\n`, 'm'), 8000, `${stage} stage`);
+        await publish(`/tmp/wg-choose-${stage}-inputs.json`, frozen);
+        await sendConfig(`/tmp/wg-choose-${stage}-config.json`);
+        await publish(`/tmp/wg-choose-${stage}-receipt.json`, await readReceipt());
+      }
+      await read(/^SWY_WG_LIVE_RESULT=0\r?\n/m, 8000, 'guest completion');
+      process.stdout.write('Real dual-stack counters confirmed primary, independent standby, explicit block, and coordinated recovery to primary.\n');
+      return;
+    }
     await read(/^SWY_WG_LIVE_RESULT=0\r?\n/m, 8000, 'guest completion');
     await publish('/tmp/wg-native-receipt.json', receipt);
     process.stdout.write('The same signed guest staged and applied the formally released Work. Real dual-stack probes and both native faults passed.\n');

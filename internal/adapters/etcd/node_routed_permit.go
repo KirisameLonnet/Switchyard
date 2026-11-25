@@ -72,6 +72,11 @@ func programRoutedLeases(program domain.LinuxRoutedProgram) domain.RoutedPlanLea
 			egresses = append(egresses, selection.EgressLeaseID)
 		}
 	}
+	for _, skipped := range program.UnavailableEgresses {
+		if skipped.WireGuard != nil && !slices.Contains(egresses, skipped.LeaseID) {
+			egresses = append(egresses, skipped.LeaseID)
+		}
+	}
 	slices.Sort(egresses)
 	return domain.RoutedPlanLeases{Prerouting: program.Prerouting.LeaseID, Forwarding: program.Forwarding.LeaseID, Egresses: egresses}
 }
