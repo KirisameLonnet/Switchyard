@@ -145,15 +145,6 @@ func (w *nodeRoutedWatch) run(ctx context.Context) error {
 	return nil
 }
 
-func waitRoutedRetry(ctx context.Context, delay time.Duration) {
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-	case <-timer.C:
-	}
-}
-
 func (w *nodeRoutedWatch) reconcile(ctx context.Context, request *etcd.RoutedPlanRequest) (time.Duration, error) {
 	const poll = 20 * time.Second
 	const retry = 2 * time.Second

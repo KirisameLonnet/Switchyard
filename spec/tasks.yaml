@@ -11384,3 +11384,27 @@ tasks:
       since: 2026-11-25T03:38:44.732Z
       until: 2026-11-25T15:43:37.788Z
       epoch: 2
+  - id: icsm-852
+    title: 正式控制面持续协调已发布的跨节点路由 Work
+    status: done
+    priority: high
+    intent: build
+    description: 正式 serve 对配置作用域的持久 Work 持续对账，按签名原生依赖签发逐节点许可。自动操作持久键按节点作用域隔离，常驻节点可读取后续未知操作 ID。签发与前态签名和版本使用 CAS。两个正式副本和实际串行双节点测试证明并发不会重复分配，下游确认前上游阻断，重启后补齐。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-109
+    dependsOn:
+      - icsm-839
+      - icsm-850
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T03:51:44.443Z
+      until: 2026-11-25T15:54:02.220Z
+      epoch: 2

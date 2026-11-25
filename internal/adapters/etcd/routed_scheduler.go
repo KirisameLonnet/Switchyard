@@ -1,0 +1,218 @@
+package etcd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"reflect"
+	"strconv"
+	"strings"
+	"time"
+
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+type RoutedResourceScope struct {
+	TenantID   string `json:"tenantId"`
+	ResourceID string `json:"resourceId"`
+}
+
+func (scope RoutedResourceScope) Valid() bool {
+	return sandboxNodeID(scope.TenantID) && sandboxNodeID(scope.ResourceID)
+}
+
+type RoutedScheduleObservation struct {
+	StoreRevision int64
+	Unfinished    int
+	Blocked       int
+}
+
+var ErrRoutedSchedule = errors.New("published routed work could not be reconciled")
+
+type routedDeploymentTarget struct {
+	work            workRecord
+	inputGeneration uint64
+	plans           []compiler.LinuxHostNativePlan
+}
+
+func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourceScope) (RoutedScheduleObservation, error) {
+	if s == nil || s.writer == nil || ctx == nil || !scope.Valid() {
+		return RoutedScheduleObservation{}, ErrRoutedSchedule
+	}
+	target, at, err := s.readRoutedDeploymentTarget(ctx, scope)
+	result := RoutedScheduleObservation{StoreRevision: at}
+	if err != nil {
+		return result, err
+	}
+	for _, plan := range target.plans {
+		confirmed, err := s.reconcileRoutedScope(ctx, target, plan.Program)
+		if !confirmed {
+			result.Unfinished++
+		}
+		if err != nil {
+			result.Blocked++
+		}
+	}
+	return result, nil
+}
+
+func (s *Store) WaitRoutedResource(ctx context.Context, scope RoutedResourceScope, after int64) error {
+	if s == nil || s.writer == nil || !scope.Valid() {
+		return ErrRoutedSchedule
+	}
+	keys := keysFor(s.root, controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: scope.ResourceID}, 0, "")
+	return waitExactRoutedKey(ctx, s.client, keys.current, after)
+}
+
+func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedResourceScope) (routedDeploymentTarget, int64, error) {
+	var empty routedDeploymentTarget
+	request := controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: scope.ResourceID}
+	key := keysFor(s.root, request, 0, "").current
+	snapshot, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+	if err != nil {
+		return empty, 0, err
+	}
+	at := snapshot.Header.Revision
+	rows, err := transactionReads(snapshot.Responses, 1)
+	if err != nil {
+		return empty, at, ErrRoutedSchedule
+	}
+	pointer := rows[0]
+	if pointer == nil {
+		return empty, at, nil
+	}
+	current, err := readCurrent(pointer)
+	if err != nil || !durableAuthRecord(pointer, 8<<10) {
+		return empty, at, ErrRoutedSchedule
+	}
+	keys := keysFor(s.root, request, current.Revision, current.WorkID)
+	names := historyKeys(keys)
+	proof, err := s.txn(ctx).If(recordCondition(key, pointer)).Then(routedDependencyReads(names)...).Commit()
+	if err != nil || !proof.Succeeded {
+		return empty, at, ErrRoutedSchedule
+	}
+	history, err := transactionReads(proof.Responses, len(names))
+	if err != nil || verifyHistory(history, scope.TenantID, scope.ResourceID, current.Revision, current.WorkID, current.Digest, "") != nil ||
+		history[1].CreateRevision != pointer.ModRevision {
+		return empty, at, ErrRoutedSchedule
+	}
+	var work workRecord
+	if decode(history[1].Value, &work) != nil {
+		return empty, at, ErrRoutedSchedule
+	}
+	if work.PlanHash == "" {
+		return empty, at, nil
+	}
+	release, valid := readPublication(history[3], work.TenantID, work.ResourceID, work.WorkID, work.Revision, work.PlanHash, work.ArtifactDigest)
+	var format struct {
+		SchemaVersion string                  `json:"schemaVersion"`
+		Inputs        domain.SnapshotManifest `json:"inputs"`
+	}
+	if !valid || json.Unmarshal(release.Artifact, &format) != nil {
+		return empty, at, ErrRoutedSchedule
+	}
+	if !compiler.IsLinuxHostPlan(format.SchemaVersion) {
+		if format.SchemaVersion == "" && format.Inputs.CompilerVersion == releaseCompiler {
+			return empty, at, nil
+		}
+		return empty, at, ErrRoutedSchedule
+	}
+	plans, err := compiler.LinuxHostReleasePlans(release.Artifact, work.TenantID, work.PlanHash)
+	if err != nil || len(plans) > maxRecoveryScopes {
+		return empty, at, ErrRoutedSchedule
+	}
+	return routedDeploymentTarget{work: work, inputGeneration: release.InputGeneration, plans: plans}, at, nil
+}
+
+func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymentTarget, program domain.LinuxRoutedProgram) (bool, error) {
+	work, head := target.work, s.writer.head
+	p := domain.RoutedPlanPermit{TenantID: work.TenantID, NodeID: program.NodeID, NamespaceID: program.NamespaceID,
+		ScopedOperation: true, AuthorityEpoch: head.Epoch, AuthorityGeneration: head.Generation, NodeFence: 1, ReleaseResourceID: work.ResourceID,
+		ReleaseWorkID: work.WorkID, TargetRevision: work.Revision, InputGeneration: target.inputGeneration, PlanHash: work.PlanHash,
+		ArtifactDigest: work.ArtifactDigest, Leases: programRoutedLeases(program)}
+	signer, allowed := head.routedSigner(p.RecoveryScope())
+	if !allowed {
+		return false, ErrRoutedSchedule
+	}
+	key, _ := routedKeys(s.root, p.TenantID, p.NodeID, p.NamespaceID, "")
+	_, watermarkKey := routedReceiptKeys(s.root, p)
+	snapshot, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(watermarkKey)).Commit()
+	if err != nil {
+		return false, err
+	}
+	rows, err := transactionReads(snapshot.Responses, 2)
+	if err != nil {
+		return false, ErrRoutedSchedule
+	}
+	current, watermark := rows[0], rows[1]
+	guards := []clientv3.Cmp{recordCondition(key, current), recordCondition(watermarkKey, watermark)}
+	if current == nil && watermark != nil {
+		return false, ErrRoutedSchedule
+	}
+	now := time.Now()
+	if current != nil {
+		previous, valid := decodeRoutedRecord(current, p.TenantID, p.NodeID, p.NamespaceID)
+		old := previous.Permit
+		if !valid || old.AuthorityEpoch != p.AuthorityEpoch || old.AuthorityGeneration != p.AuthorityGeneration ||
+			old.ReleaseResourceID != p.ReleaseResourceID || old.TargetRevision > p.TargetRevision || old.NodeFence == math.MaxUint64 {
+			return false, ErrRoutedSchedule
+		}
+		confirmed := false
+		if watermark != nil {
+			var observed domain.SignedRoutedInstallation
+			if !durableAuthRecord(watermark, maxRoutedReceipt) || decode(watermark.Value, &observed) != nil ||
+				observed.Verify(head.AuthorityID, signer) != nil {
+				return false, ErrRoutedSchedule
+			}
+			installed := observed.Installation.Permit
+			if installed.AuthorityEpoch != old.AuthorityEpoch || installed.AuthorityGeneration != old.AuthorityGeneration ||
+				installed.ReleaseResourceID != old.ReleaseResourceID || installed.TargetRevision > old.TargetRevision || installed.NodeFence > old.NodeFence {
+				return false, ErrRoutedSchedule
+			}
+			if installed.NodeFence == old.NodeFence {
+				if !reflect.DeepEqual(installed, old) || watermark.ModRevision <= current.ModRevision {
+					return false, ErrRoutedSchedule
+				}
+				proofKey, _ := routedReceiptKeys(s.root, old)
+				proof, err := s.txn(ctx).If(guards...).Then(clientv3.OpGet(proofKey)).Commit()
+				if err != nil || !proof.Succeeded {
+					return false, ErrRoutedSchedule
+				}
+				read, err := transactionReads(proof.Responses, 1)
+				if err != nil || !sameDurableAssignment(watermark, read[0]) {
+					return false, ErrRoutedSchedule
+				}
+				guards = append(guards, recordCondition(proofKey, read[0]))
+				confirmed = true
+			}
+		}
+		p.NodeFence = old.NodeFence + 1
+		if old.TargetRevision == p.TargetRevision {
+			if old.ReleaseWorkID != p.ReleaseWorkID || old.PlanHash != p.PlanHash || old.ArtifactDigest != p.ArtifactDigest || old.InputGeneration != p.InputGeneration {
+				return false, ErrRoutedSchedule
+			}
+			if confirmed || currentRoutedPermit(old, head, now) {
+				return confirmed, nil
+			}
+			p.ExpectedCurrentRevision = old.ExpectedCurrentRevision
+		} else if confirmed {
+			p.ExpectedCurrentRevision = old.TargetRevision
+		} else {
+			return false, ErrRoutedSchedule
+		}
+	}
+	p.ExpiresAt = now.Add(90 * time.Second).UTC().Format(time.RFC3339)
+	p.OperationID = "routed-auto-" + digestBytes([]byte(strings.Join([]string{
+		p.AuthorityEpoch, key, p.ReleaseWorkID, strconv.FormatUint(p.NodeFence, 10),
+	}, "\x00")))
+	err = s.issueRoutedPlan(ctx, p, guards)
+	if errors.Is(err, ErrRoutedDependency) {
+		return false, nil
+	}
+	return false, err
+}

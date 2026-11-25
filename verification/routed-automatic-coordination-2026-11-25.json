@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-852"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-84", "icsm-109"],
+  "workspace": "finicky-vampirebat，基线 7fc11e1 加本提交的正式控制面调度和节点作用域操作键。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "两个正式控制面进程和两台实际隔离路由器。独立节点网络命名空间、真实串行 veth、BIRD 双栈默认路由和单独 mTLS/签名密钥；节点进程运行于限额容器。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-schedule",
+      "exit": 0,
+      "transcriptSha256": "1931b7f9bf3462efc86b2aab7ecaa21524d940efa23a83bd3847f2fbb9beda09",
+      "outputExcerpt": [
+        "etcdserver: permission denied",
+        "actual serial IPv4 and IPv6 stayed blocked before the downstream receipt and crossed both native routers after automatic scheduling and reports",
+        "two automatic serve coordinators were killed and restarted with a pending serial release; etcd revisions prove one downstream assignment and receipt followed by one upstream assignment and receipt",
+        "--- PASS: TestIsolatedServeBrowser (12.55s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-deps",
+      "exit": 0,
+      "transcriptSha256": "8fe27884d89350315a97570b76692af728cea2057a2df0aa0343d3152148ef19",
+      "outputExcerpt": [
+        "real IPv4 and IPv6 traversed both authorized routers in serial; unavailable prerequisite blocked the old upstream permit",
+        "the real issuer and agent fenced missing or superseded dependency proofs; only a fresh signed receipt enabled a new upstream fence",
+        "--- PASS: TestIsolatedServeBrowser (17.74s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "11113cdce3830d3308d7552f910ee0b6212ea4727ac1064bff34540a1e23c7a8",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "initialFailure": {
+    "run": "serve-routed-schedule，限制测试节点容器中的 Go 并行度前",
+    "exit": 1,
+    "transcriptSha256": "51884004fea763ff3758eedd6a7e08a7672483230540ccb852307c592741853d",
+    "outputExcerpt": "unable to spawn stage-2: Resource temporarily unavailable"
+  },
+  "scope": [
+    "两个正式 serve 对同一实际 API 发布持续对账。下游许可产生、上游许可仍缺失时，两个正式进程均被 SIGKILL。重启复用同一持久目标和下游操作记录。",
+    "真实节点凭据不能枚举另一节点操作前缀。两实际常驻节点从自己的前缀消费许可，通过各自真实 mTLS 连接签名收录。控制层原生修订依次为下游指派、下游回执、上游指派、上游回执，每范围仅有一个操作。",
+    "下游回执前双栈实际报文保持阻断。确认后两个原生路由器均观测到选定路径双栈实流量，备用出口计数未出现泄漏，正式 Work 显示两节点确认。"
+  ],
+  "limitations": [
+    "覆盖已配置资源的序列首装及控制面重启，中途切换不同目标、自动续期、过期跨进程回执、运行中依赖失效后的平台补偿和路由节点跨权威接管需要额外验收。"
+  ]
+}

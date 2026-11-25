@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 
+	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
 	"switchyard/internal/auth/admininit"
 	"switchyard/internal/auth/authorizer"
@@ -54,6 +55,7 @@ type serveConfig struct {
 	Ory                serveOry                      `json:"ory"`
 	Postgres           servePG                       `json:"postgres"`
 	RoutedReceiptNodes []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
+	RoutedCoordinator  []etcd.RoutedResourceScope    `json:"routedCoordinator,omitempty"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -291,6 +293,7 @@ func runServe(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator)
 
 	grpcServers := []grpcServer{currentIntentGRPC, releaseGRPC, workGRPC, previewGRPC}
 	serveErrors := make(chan error, 1+len(grpcServers))
@@ -305,6 +308,8 @@ func runServe(args []string) error {
 			err = errors.New("control plane listener stopped unexpectedly")
 		}
 	}
+	stop()
+	coordinator.Wait()
 	for _, server := range grpcServers {
 		server.Stop()
 	}
@@ -374,6 +379,9 @@ func readServeConfig(path string) (serveConfig, error) {
 		c.Recovery.HeadKey == "" || c.Recovery.ClusterID == 0 || c.Recovery.AuthorityID == "" || c.Recovery.Epoch == "" ||
 		c.Postgres.DSN == "" || c.Postgres.Key == "" {
 		return serveConfig{}, errors.New("serve config incomplete")
+	}
+	if err := validateRoutedCoordinator(c.RoutedCoordinator); err != nil {
+		return serveConfig{}, err
 	}
 	return c, nil
 }

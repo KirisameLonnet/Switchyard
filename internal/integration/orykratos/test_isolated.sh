@@ -4,11 +4,11 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-watch|serve-routed-deps|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
-case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-watch|serve-routed-deps) routed_native=1 ;; esac
+case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-watch|serve-routed-deps|serve-routed-schedule) routed_native=1 ;; esac
 recovery_mode=0
 case "$mode" in
   serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
@@ -66,7 +66,9 @@ if [ "$mode" = serve-restore ] || [ "$recovery_mode" = 1 ]; then
   tar -xOzf "$SWITCHYARD_ETCD_TEST_ARCHIVE" etcd-v3.6.17-linux-amd64/etcdutl > "$work/etcdutl"
   chmod 0755 "$work/etcdutl"
 fi
-openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' >/dev/null 2>&1
+fixture_alt_names='subjectAltName=IP:127.0.0.1'
+if [ "$mode" = serve-routed-schedule ]; then fixture_alt_names="$fixture_alt_names,IP:198.18.254.1"; fi
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 -subj '/CN=127.0.0.1' -addext "$fixture_alt_names" >/dev/null 2>&1
 printf %s "$TEST_PASSWORD" > "$work/password"
 settings_lifespan=1h
 if [ "$mode" = serve-recovery-password ]; then settings_lifespan=4s; fi
@@ -218,16 +220,19 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
     . "$root/internal/integration/orykratos/published_node_fixture.sh"
     . "$root/internal/integration/orykratos/routed_node_fixture.sh"
     prepare_routed_node
-    if [ "$mode" = serve-routed-work ] || [ "$mode" = serve-routed-deps ]; then
+    if [ "$mode" = serve-routed-work ] || [ "$mode" = serve-routed-deps ] || [ "$mode" = serve-routed-schedule ]; then
       . "$root/internal/integration/orykratos/routed_work_fixture.sh"
       prepare_routed_work
     fi
-    if [ "$mode" = serve-routed-deps ]; then
+    if [ "$mode" = serve-routed-deps ] || [ "$mode" = serve-routed-schedule ]; then
       . "$root/internal/integration/orykratos/routed_dependencies_fixture.sh"
       prepare_routed_dependencies
     fi
-    if [ "$mode" = serve-routed-watch ]; then
+    if [ "$mode" = serve-routed-watch ] || [ "$mode" = serve-routed-schedule ]; then
       . "$root/internal/integration/orykratos/routed_watch_fixture.sh"
+    fi
+    if [ "$mode" = serve-routed-schedule ]; then
+      . "$root/internal/integration/orykratos/routed_schedule_fixture.sh"
     fi
     if [ "$mode" = serve-routed-transport ] || [ "$mode" = serve-routed-range ]; then
       . "$root/internal/integration/orykratos/routed_transport_fixture.sh"
@@ -306,6 +311,7 @@ elif [ "$routed_native" = 1 ]; then
     serve-routed-range) exercise_routed_range ;;
     serve-routed-watch) exercise_routed_watch ;;
     serve-routed-deps) exercise_routed_dependencies ;;
+    serve-routed-schedule) exercise_routed_schedule ;;
     *) exercise_routed_preflight ;;
   esac
   wait "$control_test"

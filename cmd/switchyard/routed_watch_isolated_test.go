@@ -53,25 +53,7 @@ func serveTestRoutedWatch(t *testing.T, ctx context.Context, dir string, config 
 	reader.Authority.Recovery.ETCD.KeyFile = filepath.Join(dir, "recovery-node-key.pem")
 	native := writeServeRoutedNodeConfig(t, reader, etcd.RoutedAssignment{Permit: p, Artifact: compiler.LinuxHostNodeArtifact{Plan: plan}},
 		nodeDir, "/tmp/routed-native-scope.json", true)
-	seed, err := os.ReadFile("/tmp/routed-signing.seed")
-	if err != nil {
-		t.Fatal(err)
-	}
-	seedPath := filepath.Join(nodeDir, "receipt.seed")
-	writeServeTestFile(t, seedPath, seed)
-	clear(seed)
-	keyDER, err := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	certPath, keyPath := filepath.Join(nodeDir, "receipt.pem"), filepath.Join(nodeDir, "receipt-key.pem")
-	writeServeTestFile(t, certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Certificate[0]}))
-	writeServeTestFile(t, keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
-	clear(keyDER)
-	watch := nodeRoutedWatchConfig{Authority: native.Authority, Scope: p.RecoveryScope(), EgressLeases: p.Leases.Egresses,
-		SigningKey: seedPath, RoutedExecutor: native.RoutedExecutor, Receipt: nodeReceiptEndpoint{
-			Address: config.GRPC.Work, CAPEM: string(serverPEM), CertFile: certPath, KeyFile: keyPath}}
-	writeServeTestJSON(t, filepath.Join(nodeDir, "watch.json"), watch)
+	watch := writeServeRoutedWatchConfig(t, nodeDir, "/tmp/routed-signing.seed", config.GRPC.Work, certificate, serverPEM, native, p)
 	readerAuthority, nodeClient, closeReader, err := openActiveNodeAuthority(ctx, reader.Authority)
 	if err != nil {
 		t.Fatal(err)
@@ -138,4 +120,30 @@ func serveTestRoutedWatch(t *testing.T, ctx context.Context, dir string, config 
 	}
 	check(v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED)
 	t.Log("the restarted node recovered the actual native guard, reported through serve, and replayed the confirmed receipt without changing its etcd revision")
+}
+
+func writeServeRoutedWatchConfig(t *testing.T, nodeDir, seedSource, receiver string, certificate tls.Certificate, serverPEM []byte,
+	native nodeRoutedPreparationConfig, permit domain.RoutedPlanPermit,
+) nodeRoutedWatchConfig {
+	t.Helper()
+	seed, err := os.ReadFile(seedSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedPath := filepath.Join(nodeDir, "receipt.seed")
+	writeServeTestFile(t, seedPath, seed)
+	clear(seed)
+	keyDER, err := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath, keyPath := filepath.Join(nodeDir, "receipt.pem"), filepath.Join(nodeDir, "receipt-key.pem")
+	writeServeTestFile(t, certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Certificate[0]}))
+	writeServeTestFile(t, keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
+	clear(keyDER)
+	watch := nodeRoutedWatchConfig{Authority: native.Authority, Scope: permit.RecoveryScope(), EgressLeases: permit.Leases.Egresses,
+		SigningKey: seedPath, RoutedExecutor: native.RoutedExecutor, Receipt: nodeReceiptEndpoint{
+			Address: receiver, CAPEM: string(serverPEM), CertFile: certPath, KeyFile: keyPath}}
+	writeServeTestJSON(t, filepath.Join(nodeDir, "watch.json"), watch)
+	return watch
 }

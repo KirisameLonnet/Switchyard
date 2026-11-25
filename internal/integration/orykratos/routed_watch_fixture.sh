@@ -2,15 +2,16 @@
 # Sourced only from the disposable routed Linux fixture.
 
 start_routed_watch() {
-  docker exec -d "$node" /bin/sh -ec '
+  docker exec -d -e GOMAXPROCS=2 "$node" /bin/sh -ec '
     printf "%s\n" "$$" > "/tmp/watch-$1.pid"
-    exec /tmp/switchyard node-routed-watch --config /tmp/switchyard-routed-fixture/watch.json > "/tmp/watch-$1.log" 2>&1
-  ' watch "$1"
+    exec /tmp/switchyard node-routed-watch --config "/tmp/$2/watch.json" > "/tmp/watch-$1.log" 2>&1
+  ' watch "$1" "${2:-switchyard-routed-fixture}"
 }
 
 wait_routed_watch_line() {
   for attempt in $(seq 1 120); do
     if docker exec "$node" grep -Fqx "$2" "/tmp/watch-$1.log" 2>/dev/null; then return 0; fi
+    if ! kill -0 "$control_test" 2>/dev/null; then break; fi
     sleep .1
   done
   docker exec "$node" cat "/tmp/watch-$1.log" >&2 || :

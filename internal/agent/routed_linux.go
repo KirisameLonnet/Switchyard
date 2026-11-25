@@ -267,6 +267,7 @@ func sameRoutedOperation(stored, current domain.RoutedPlanPermit) bool {
 	if current.NodeFence > stored.NodeFence {
 		stored.NodeFence = current.NodeFence
 		stored.OperationID = current.OperationID
+		stored.ScopedOperation = current.ScopedOperation
 		stored.ExpiresAt = current.ExpiresAt
 	}
 	return reflect.DeepEqual(stored, current)

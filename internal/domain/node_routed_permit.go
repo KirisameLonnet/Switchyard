@@ -12,6 +12,7 @@ type RoutedPlanPermit struct {
 	NodeID                  string           `json:"nodeId"`
 	NamespaceID             string           `json:"namespaceId"`
 	OperationID             string           `json:"operationId"`
+	ScopedOperation         bool             `json:"scopedOperation,omitempty"`
 	AuthorityEpoch          string           `json:"authorityEpoch"`
 	AuthorityGeneration     uint64           `json:"authorityGeneration"`
 	NodeFence               uint64           `json:"nodeFence"`

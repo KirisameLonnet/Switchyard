@@ -68,7 +68,8 @@ func (f *RoutedNodeFeed) Read(ctx context.Context) (RoutedNodeCursor, error) {
 		}
 	}
 	cursor.Pending = &RoutedPlanRequest{TenantID: s.TenantID, NodeID: s.NodeID, NamespaceID: s.NamespaceID,
-		OperationID: p.OperationID, NodeFence: p.NodeFence, ExpectedCurrentRevision: p.ExpectedCurrentRevision, Leases: p.Leases}
+		OperationID: p.OperationID, ScopedOperation: p.ScopedOperation, NodeFence: p.NodeFence,
+		ExpectedCurrentRevision: p.ExpectedCurrentRevision, Leases: p.Leases}
 	return cursor, nil
 }
 

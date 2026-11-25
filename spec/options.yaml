@@ -180,6 +180,7 @@ options:
     related:
       - icsm-409
       - icsm-850
+      - icsm-852
   - id: icsm-412
     title: Go 标准库 encoding/json 与 crypto/sha256
     status: selected

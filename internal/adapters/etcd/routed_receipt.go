@@ -53,7 +53,11 @@ func (a *NodeBlockAuthority) RoutedReceiptSigner(ctx context.Context, scope doma
 func routedReceiptKeys(root string, p domain.RoutedPlanPermit) (receipt, watermark string) {
 	tenant := root + "/tenants/" + component(p.TenantID)
 	scope := tenant + "/nodes/" + component(p.NodeID) + "/namespaces/" + component(p.NamespaceID)
-	return tenant + "/routed-receipts/" + component(p.OperationID), scope + "/routed-confirmed"
+	receiptScope := tenant
+	if p.ScopedOperation {
+		receiptScope = scope
+	}
+	return receiptScope + "/routed-receipts/" + component(p.OperationID), scope + "/routed-confirmed"
 }
 
 // RecordRoutedInstallation publishes the signed observation and the current
@@ -86,7 +90,7 @@ func (s *Store) RecordRoutedInstallation(ctx context.Context, receipt domain.Sig
 }
 
 func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPlanPermit, signer domain.NodeRecoverySigner, raw []byte) (retry bool, err error) {
-	key, operation := routedKeys(s.root, p.TenantID, p.NodeID, p.NamespaceID, p.OperationID)
+	key, operation := routedAssignmentKeys(s.root, p)
 	receipt, watermark := routedReceiptKeys(s.root, p)
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation), clientv3.OpGet(receipt), clientv3.OpGet(watermark)).Commit()
 	if err != nil {

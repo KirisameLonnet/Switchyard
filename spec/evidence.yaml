@@ -990,3 +990,19 @@ evidence:
       - icsm-84
     limitations:
       - 覆盖现行许可的实际发现、原生恢复、自动 mTLS 回执和当前许可内精确重启重放。中央自动签发及已过期签名的跨进程重放另行实现。
+  - id: icsm-853
+    title: 双副本正式协调按真实签名依赖自动完成串行路由
+    kind: test
+    result: supports
+    context: verification/routed-automatic-coordination-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 正式服务 SIGKILL 恢复、真实串行双栈与节点 mTLS
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-109
+    limitations:
+      - 正式双副本与实际串行双节点首装。后续自动版本、续期、持续漂移和跨权威接管另行验收。

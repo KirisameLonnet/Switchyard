@@ -39,6 +39,14 @@ func routedKeys(root, tenant, node, namespace, operation string) (string, string
 	return n + "/routed-current", t + "/routed-operations/" + component(operation)
 }
 
+func routedAssignmentKeys(root string, p domain.RoutedPlanPermit) (string, string) {
+	current, operation := routedKeys(root, p.TenantID, p.NodeID, p.NamespaceID, p.OperationID)
+	if p.ScopedOperation {
+		operation = strings.TrimSuffix(current, "/routed-current") + "/routed-operations/" + component(p.OperationID)
+	}
+	return current, operation
+}
+
 func validRoutedLeaseIDs(leases domain.RoutedPlanLeases) bool {
 	if !sandboxNodeID(leases.Prerouting) || !sandboxNodeID(leases.Forwarding) || leases.Prerouting == leases.Forwarding ||
 		len(leases.Egresses) > 2 {
@@ -53,6 +61,11 @@ func validRoutedLeaseIDs(leases domain.RoutedPlanLeases) bool {
 }
 
 func routedLeasesMatch(expected domain.RoutedPlanLeases, program domain.LinuxRoutedProgram) bool {
+	actual := programRoutedLeases(program)
+	return expected.Prerouting == actual.Prerouting && expected.Forwarding == actual.Forwarding && slices.Equal(expected.Egresses, actual.Egresses)
+}
+
+func programRoutedLeases(program domain.LinuxRoutedProgram) domain.RoutedPlanLeases {
 	egresses := make([]string, 0, 2)
 	for _, selection := range program.Routes {
 		if !slices.Contains(egresses, selection.EgressLeaseID) {
@@ -60,8 +73,7 @@ func routedLeasesMatch(expected domain.RoutedPlanLeases, program domain.LinuxRou
 		}
 	}
 	slices.Sort(egresses)
-	return expected.Prerouting == program.Prerouting.LeaseID && expected.Forwarding == program.Forwarding.LeaseID &&
-		slices.Equal(expected.Egresses, egresses)
+	return domain.RoutedPlanLeases{Prerouting: program.Prerouting.LeaseID, Forwarding: program.Forwarding.LeaseID, Egresses: egresses}
 }
 
 func routedPermitExpiry(p domain.RoutedPlanPermit) (time.Time, bool) {
@@ -186,9 +198,13 @@ func allowedRoutedUpdate(previous, next domain.RoutedPlanPermit) bool {
 	return next.TargetRevision > previous.TargetRevision && next.ExpectedCurrentRevision == previous.TargetRevision
 }
 
-// IssueRoutedPlan publishes one scoped program with its PlanHash proof. Only
-// the operator reads the unprojected release and frozen inputs.
+// IssueRoutedPlan publishes one scoped program with its PlanHash proof. The
+// fenced writer reads the unprojected release and frozen inputs.
 func (s *Store) IssueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPermit) error {
+	return s.issueRoutedPlan(ctx, permit, nil)
+}
+
+func (s *Store) issueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPermit, schedulerConditions []clientv3.Cmp) error {
 	if s == nil || s.writer == nil || ctx == nil || !currentRoutedPermit(permit, s.writer.head, time.Now()) {
 		return ErrRoutedPermit
 	}
@@ -200,7 +216,7 @@ func (s *Store) IssueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 	if err != nil || len(data) > maxReleaseArtifact {
 		return ErrRoutedPermit
 	}
-	key, operation := routedKeys(s.root, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.OperationID)
+	key, operation := routedAssignmentKeys(s.root, permit)
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
 	if err != nil {
 		return ErrRoutedPermit
@@ -225,7 +241,7 @@ func (s *Store) IssueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 			compiler.VerifyLinuxHostNodeArtifact(previous.Artifact, permit.TenantID, permit.NodeID, permit.NamespaceID, previous.Permit.PlanHash) != nil {
 			return ErrRoutedPermit
 		}
-		_, priorOperation := routedKeys(s.root, permit.TenantID, permit.NodeID, permit.NamespaceID, previous.Permit.OperationID)
+		_, priorOperation := routedAssignmentKeys(s.root, previous.Permit)
 		proof, err := s.txn(ctx).If(recordCondition(key, current)).Then(clientv3.OpGet(priorOperation)).Commit()
 		if err != nil || !proof.Succeeded {
 			return ErrRoutedPermit
@@ -240,6 +256,7 @@ func (s *Store) IssueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 		return ErrRoutedPermit
 	}
 	conditions = append(conditions, recordCondition(key, current), recordCondition(operation, known))
+	conditions = append(conditions, schedulerConditions...)
 	txn := s.txn(ctx).If(conditions...)
 	if known == nil {
 		txn = txn.Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)),
@@ -259,6 +276,7 @@ type RoutedPlanRequest struct {
 	NodeID                  string                  `json:"nodeId"`
 	NamespaceID             string                  `json:"namespaceId"`
 	OperationID             string                  `json:"operationId"`
+	ScopedOperation         bool                    `json:"scopedOperation,omitempty"`
 	NodeFence               uint64                  `json:"nodeFence"`
 	ExpectedCurrentRevision uint64                  `json:"expectedCurrentRevision"`
 	Leases                  domain.RoutedPlanLeases `json:"leases"`
@@ -272,7 +290,8 @@ func (a *NodeBlockAuthority) ReadRoutedPlan(ctx context.Context, intent *clientv
 		return empty, ErrRoutedPermit
 	}
 	s := Store{client: intent, root: root, writer: a.fence}
-	key, operation := routedKeys(root, req.TenantID, req.NodeID, req.NamespaceID, req.OperationID)
+	key, operation := routedAssignmentKeys(root, domain.RoutedPlanPermit{TenantID: req.TenantID, NodeID: req.NodeID,
+		NamespaceID: req.NamespaceID, OperationID: req.OperationID, ScopedOperation: req.ScopedOperation})
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
 	if err != nil {
 		return empty, ErrRoutedPermit
@@ -283,7 +302,8 @@ func (a *NodeBlockAuthority) ReadRoutedPlan(ctx context.Context, intent *clientv
 	}
 	assignment, ok := decodeRoutedRecord(records[1], req.TenantID, req.NodeID, req.NamespaceID)
 	p := assignment.Permit
-	if !ok || p.OperationID != req.OperationID || p.NodeFence != req.NodeFence || p.ExpectedCurrentRevision != req.ExpectedCurrentRevision ||
+	if !ok || p.OperationID != req.OperationID || p.ScopedOperation != req.ScopedOperation ||
+		p.NodeFence != req.NodeFence || p.ExpectedCurrentRevision != req.ExpectedCurrentRevision ||
 		!currentRoutedPermit(p, a.fence.head, time.Now()) || !routedLeasesMatch(req.Leases, assignment.Artifact.Plan.Program) ||
 		!routedLeasesMatch(p.Leases, assignment.Artifact.Plan.Program) ||
 		compiler.VerifyLinuxHostNodeArtifact(assignment.Artifact, req.TenantID, req.NodeID, req.NamespaceID, p.PlanHash) != nil {

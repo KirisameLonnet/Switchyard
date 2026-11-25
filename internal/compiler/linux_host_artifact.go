@@ -43,15 +43,21 @@ func VerifyLinuxHostArtifact(raw []byte, tenant, node, namespace, authorizedHash
 // independently authorized release. It reconstructs and checks PlanHash before
 // returning any scope.
 func LinuxHostReleaseScopes(raw []byte, tenant, authorizedHash string) ([]domain.NodeRecoveryScope, error) {
-	candidate, _, err := verifyLinuxHostRelease(raw, tenant, authorizedHash)
+	plans, err := LinuxHostReleasePlans(raw, tenant, authorizedHash)
 	if err != nil {
 		return nil, err
 	}
-	scopes := make([]domain.NodeRecoveryScope, 0, len(candidate.NativePlans))
-	for _, plan := range candidate.NativePlans {
+	scopes := make([]domain.NodeRecoveryScope, 0, len(plans))
+	for _, plan := range plans {
 		scopes = append(scopes, domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.Program.NodeID, NamespaceID: plan.Program.NamespaceID})
 	}
 	return scopes, nil
+}
+
+// LinuxHostReleasePlans returns the scoped programs of a verified release.
+func LinuxHostReleasePlans(raw []byte, tenant, authorizedHash string) ([]LinuxHostNativePlan, error) {
+	candidate, _, err := verifyLinuxHostRelease(raw, tenant, authorizedHash)
+	return candidate.NativePlans, err
 }
 
 func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHostCompilation, string, error) {
