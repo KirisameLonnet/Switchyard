@@ -11,11 +11,14 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -28,6 +31,7 @@ import (
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/s3release"
+	"switchyard/internal/domain"
 )
 
 type serveTestReleaseStorage struct {
@@ -35,6 +39,14 @@ type serveTestReleaseStorage struct {
 	credentials releaseObjectCredentials
 	dir         string
 	process     *exec.Cmd
+	seeded      bool
+}
+
+const serveStorageProbe = "startup check"
+
+func serveStorageProbeReference() s3release.Reference {
+	return s3release.Reference{TenantID: "fixture", ResourceID: "startup",
+		SHA256: serveTestDigest([]byte(serveStorageProbe)), Size: len(serveStorageProbe)}
 }
 
 func startServeTestReleaseStorage(t *testing.T, ctx context.Context, ca []byte) *serveTestReleaseStorage {
@@ -56,10 +68,8 @@ func startServeTestReleaseStorage(t *testing.T, ctx context.Context, ca []byte) 
 	storage.config = &releaseObjectsConfig{Endpoint: "https://127.0.0.1:9443", Region: "us-east-1", Bucket: "switchyard-large-fixture",
 		CAPEM: string(ca), CredentialsFile: filepath.Join(dir, "credentials.json")}
 	writeServeTestJSON(t, storage.config.CredentialsFile, storage.credentials)
-	for _, name := range []string{"data", "sockets"} {
-		if err := os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Mkdir(filepath.Join(dir, "data"), 0700); err != nil {
+		t.Fatal(err)
 	}
 	storage.start(t, ctx)
 	return storage
@@ -67,13 +77,19 @@ func startServeTestReleaseStorage(t *testing.T, ctx context.Context, ca []byte) 
 
 func (s *serveTestReleaseStorage) start(t *testing.T, ctx context.Context) {
 	t.Helper()
+	sockets, err := os.MkdirTemp(s.dir, "sockets-")
+	if err != nil {
+		t.Fatal(err)
+	}
 	command := exec.CommandContext(ctx, "/tmp/seaweed", "mini", "-dir="+filepath.Join(s.dir, "data"),
-		"-ip=127.0.0.1", "-ip.bind=127.0.0.1", "-grpc.localSocketDir="+filepath.Join(s.dir, "sockets"),
+		"-ip=127.0.0.1", "-ip.bind=127.0.0.1", "-grpc.localSocketDir="+sockets,
+		"-master.volumeSizeLimitMB=128",
 		"-bucket="+s.config.Bucket, "-s3.port.https=9443", "-s3.cert.file=/tmp/cert.pem", "-s3.key.file=/tmp/key.pem")
 	command.Dir = s.dir
-	command.Env = []string{"PATH=/bin:/usr/bin", "TMPDIR=" + filepath.Join(s.dir, "sockets"),
+	command.Env = []string{"PATH=/bin:/usr/bin", "TMPDIR=" + sockets,
 		"AWS_ACCESS_KEY_ID=" + s.credentials.AccessKeyID, "AWS_SECRET_ACCESS_KEY=" + s.credentials.SecretAccessKey}
-	log, err := os.OpenFile(filepath.Join(s.dir, "seaweed.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	logPath := filepath.Join(sockets, "seaweed.log")
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,24 +104,64 @@ func (s *serveTestReleaseStorage) start(t *testing.T, ctx context.Context) {
 		t.Fatal(err)
 	}
 	defer probe.CloseIdleConnections()
-	payload := []byte("startup check")
-	ref := s3release.Reference{TenantID: "fixture", ResourceID: "startup", SHA256: serveTestDigest(payload), Size: len(payload)}
 	deadline := time.NewTimer(12 * time.Second)
 	defer deadline.Stop()
 	for {
 		testCtx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
-		err := probe.Stage(testCtx, ref, payload)
+		var err error
+		if s.seeded {
+			_, err = probe.Read(testCtx, serveStorageProbeReference())
+		} else {
+			err = probe.Stage(testCtx, serveStorageProbeReference(), []byte(serveStorageProbe))
+		}
 		cancel()
 		if err == nil {
+			s.seeded = true
 			return
 		}
 		select {
 		case <-ctx.Done():
 			t.Fatal("isolated S3 startup was canceled")
 		case <-deadline.C:
+			if raw, err := os.ReadFile(logPath); err == nil {
+				if len(raw) > 4096 {
+					raw = raw[len(raw)-4096:]
+				}
+				filtered := strings.NewReplacer(s.credentials.AccessKeyID, "[redacted]", s.credentials.SecretAccessKey, "[redacted]").Replace(string(raw))
+				t.Log(filtered)
+			}
 			t.Fatal("signed TLS S3 did not become ready")
 		case <-time.After(100 * time.Millisecond):
 		}
+	}
+}
+
+func (s *serveTestReleaseStorage) pause(t *testing.T) {
+	t.Helper()
+	if err := s.process.Process.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatal("could not pause the isolated S3 provider")
+	}
+}
+
+func (s *serveTestReleaseStorage) resume(t *testing.T) {
+	t.Helper()
+	if err := s.process.Process.Signal(syscall.SIGCONT); err != nil {
+		t.Fatal("could not resume the isolated S3 provider")
+	}
+}
+
+func (s *serveTestReleaseStorage) requireUnavailable(t *testing.T, ctx context.Context, paused bool) {
+	t.Helper()
+	probe, err := openReleaseObjects(s.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.CloseIdleConnections()
+	testCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	if raw, err := probe.Read(testCtx, serveStorageProbeReference()); raw != nil || !errors.Is(err, s3release.ErrUnavailable) ||
+		paused && testCtx.Err() != context.DeadlineExceeded {
+		t.Fatalf("the S3 provider did not manifest the requested outage: %v", err)
 	}
 }
 
@@ -118,22 +174,30 @@ func (s *serveTestReleaseStorage) stop() {
 	s.process = nil
 }
 
-func serveTestLargeRelease(t *testing.T, ctx context.Context, dir string, config serveConfig, store *clientv3.Client,
-	first, second *http.Client, storage *serveTestReleaseStorage, machineCertificate tls.Certificate,
-) {
+func serveScaleBlockInputs(t *testing.T, inputs domain.CompilationInputs, keepNative bool) domain.CompilationInputs {
 	t.Helper()
-	const tenant = "tenant-a"
-	const resource = "policy"
-	const input = `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}`
-	inputs := serveCompilationInputs(tenant, 1, "v1.1.7", "")
 	var ingress, nodes []map[string]any
-	for node := range 20 {
+	if keepNative {
+		var inventory struct {
+			Ingress []map[string]any `json:"ingress"`
+		}
+		var capabilities struct {
+			Nodes []map[string]any `json:"nodes"`
+		}
+		if json.Unmarshal(inputs.Inventory.Content, &inventory) != nil || json.Unmarshal(inputs.Capabilities.Content, &capabilities) != nil ||
+			len(inventory.Ingress) != 1 || len(capabilities.Nodes) != 1 {
+			t.Fatal("expected one genuine native scope to retain in the large fixture")
+		}
+		ingress, nodes = inventory.Ingress, capabilities.Nodes
+	}
+	for node := len(nodes); node < 20; node++ {
 		nodeID, namespace := fmt.Sprintf("router-%d", node), fmt.Sprintf("ns-%d", node)
 		nodes = append(nodes, map[string]any{"nodeId": nodeID, "namespaceId": namespace, "platform": "linux", "nftVersion": "v1.1.7",
-			"inetForward": true, "ownerTenant": tenant, "leaseId": fmt.Sprintf("lease-%d", node), "table": "forward", "chain": "owned",
+			"inetForward": true, "ownerTenant": inputs.TenantID, "leaseId": fmt.Sprintf("lease-%d", node), "table": "forward", "chain": "owned",
 			"baseDigest": serveTestDigest([]byte(namespace))})
-		for role := 1; role <= 50; role++ {
-			ingress = append(ingress, map[string]any{"tenantId": tenant, "subjectId": fmt.Sprintf("role-%d-%d", node, role),
+		count := (1000 - len(ingress)) / (20 - node)
+		for role := 1; role <= count; role++ {
+			ingress = append(ingress, map[string]any{"tenantId": inputs.TenantID, "subjectId": fmt.Sprintf("role-%d-%d", node, role),
 				"nodeId": nodeID, "namespaceId": namespace, "interface": "lan", "sources": []string{
 					fmt.Sprintf("198.18.%d.%d/32", node, role), fmt.Sprintf("2001:db8:%x::%x/128", node, role),
 				}})
@@ -143,6 +207,17 @@ func serveTestLargeRelease(t *testing.T, ctx context.Context, dir string, config
 	inputs.Inventory.Digest = serveTestDigest(inputs.Inventory.Content)
 	inputs.Capabilities.Content = []byte(testJSON(t, map[string]any{"schemaVersion": "switchyard.compile-capabilities.v1", "nodes": nodes}))
 	inputs.Capabilities.Digest = serveTestDigest(inputs.Capabilities.Content)
+	return inputs
+}
+
+func serveTestLargeRelease(t *testing.T, ctx context.Context, dir string, config serveConfig, store *clientv3.Client,
+	first, second *http.Client, storage *serveTestReleaseStorage, machineCertificate tls.Certificate,
+) {
+	t.Helper()
+	const tenant = "tenant-a"
+	const resource = "policy"
+	const input = `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}`
+	inputs := serveScaleBlockInputs(t, serveCompilationInputs(tenant, 1, "v1.1.7", ""), false)
 	registerServeCompilationInputs(t, ctx, dir, config, inputs)
 	previewBody := []byte(testJSON(t, map[string]any{"tenantId": tenant, "resourceId": resource, "createIfAbsent": true,
 		"candidate": base64.StdEncoding.EncodeToString([]byte(input))}))

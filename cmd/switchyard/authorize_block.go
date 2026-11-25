@@ -11,8 +11,9 @@ import (
 )
 
 type blockAuthorityConfig struct {
-	Intent   serveETCD     `json:"etcd"`
-	Recovery serveRecovery `json:"recoveryAuthority"`
+	Intent         serveETCD             `json:"etcd"`
+	Recovery       serveRecovery         `json:"recoveryAuthority"`
+	ReleaseObjects *releaseObjectsConfig `json:"releaseObjects,omitempty"`
 }
 
 func runAuthorizeNodePlan(command string, args []string) error {
@@ -43,6 +44,14 @@ func runAuthorizeNodePlan(command string, args []string) error {
 		return err
 	}
 	defer closeStore()
+	objects, err := openReleaseObjects(config.ReleaseObjects)
+	if err != nil {
+		return err
+	}
+	if objects != nil {
+		defer objects.CloseIdleConnections()
+		store = store.WithReleaseObjects(objects)
+	}
 	if command == "authorize-routed" {
 		return store.IssueRoutedPlan(ctx, routed)
 	}

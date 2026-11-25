@@ -71,22 +71,7 @@ func VerifyLinuxBlockProgram(tenant, node, namespace, authorizedHash string, can
 	selected := empty
 	for _, plan := range candidate.NativePlans {
 		p := plan.Program
-		if !validPlanID(p.NodeID) || !validPlanID(p.NetworkNamespaceID) || !validPlanID(p.NFTVersion) ||
-			!validPlanID(p.LeaseID) || !validPathDigest(p.ExpectedBaseDigest) || len(p.Drop) == 0 || len(p.Drop) > 4096 {
-			return empty, ErrInvalidPlan
-		}
-		for _, rule := range p.Drop {
-			if !validPlanID(rule.SubjectID) || !validLinuxInterface(rule.Interface) ||
-				!rule.Source.IsValid() || rule.Source != rule.Source.Masked() || !validAddress(rule.Source.Addr()) {
-				return empty, ErrInvalidPlan
-			}
-		}
-		canonical, err := RenderLinuxBlockNFT(p)
-		var actual bytes.Buffer
-		if err != nil || json.Compact(&actual, plan.NFTBatch) != nil || !bytes.Equal(canonical, actual.Bytes()) {
-			return empty, ErrInvalidPlan
-		}
-		step, err := bindLinuxBlockArtifact(LinuxBlockNativePlan{Program: p, NFTBatch: canonical})
+		step, err := checkedLinuxBlockStep(plan)
 		if err != nil {
 			return empty, ErrInvalidPlan
 		}
@@ -105,6 +90,27 @@ func VerifyLinuxBlockProgram(tenant, node, namespace, authorizedHash string, can
 		return empty, ErrInvalidPlan
 	}
 	return selected, nil
+}
+
+func checkedLinuxBlockStep(plan LinuxBlockNativePlan) (domain.NativePlanStep, error) {
+	empty := domain.NativePlanStep{}
+	p := plan.Program
+	if !validPlanID(p.NodeID) || !validPlanID(p.NetworkNamespaceID) || !validPlanID(p.NFTVersion) ||
+		!validPlanID(p.LeaseID) || !validPathDigest(p.ExpectedBaseDigest) || len(p.Drop) == 0 || len(p.Drop) > 4096 {
+		return empty, ErrInvalidPlan
+	}
+	for _, rule := range p.Drop {
+		if !validPlanID(rule.SubjectID) || !validLinuxInterface(rule.Interface) ||
+			!rule.Source.IsValid() || rule.Source != rule.Source.Masked() || !validAddress(rule.Source.Addr()) {
+			return empty, ErrInvalidPlan
+		}
+	}
+	canonical, err := RenderLinuxBlockNFT(p)
+	var actual bytes.Buffer
+	if err != nil || json.Compact(&actual, plan.NFTBatch) != nil || !bytes.Equal(canonical, actual.Bytes()) {
+		return empty, ErrInvalidPlan
+	}
+	return bindLinuxBlockArtifact(LinuxBlockNativePlan{Program: p, NFTBatch: canonical})
 }
 
 type compileInventory struct {

@@ -97,11 +97,27 @@ func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, 
 	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
 		return empty, ErrBlockRelease
 	}
-	artifact, err := readCurrentBlockArtifact(permit, records[0], records[1])
+	publication, err := readCurrentBlockPublication(permit, records[0], records[1])
 	if err != nil {
 		return empty, err
 	}
-	assignment.Artifact = artifact
+	assignment.Artifact = publication.Artifact
+	if publication.hasObject() {
+		projected, err := store.txn(ctx).If(recordCondition(key, proof[0]), recordCondition(operation, proof[1]),
+			recordCondition(keys.current, records[0]), recordCondition(releaseKey(keys), records[1])).
+			Then(clientv3.OpGet(scopedBlockArtifactKey(key))).Commit()
+		if err != nil || !projected.Succeeded || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
+			return empty, ErrBlockRelease
+		}
+		rows, err := transactionReads(projected.Responses, 1)
+		if err != nil {
+			return empty, ErrBlockRelease
+		}
+		assignment.Artifact, err = readScopedBlockArtifact(permit, rows[0], proof[0])
+		if err != nil {
+			return empty, err
+		}
+	}
 	return assignment, nil
 }
 
@@ -153,9 +169,28 @@ func (m *WriterMaintenance) ReadSealedInitialBlock(ctx context.Context, intent *
 		if err != nil {
 			return empty, ErrCheckpoint
 		}
-		assignment.Artifact, err = readBlockArtifact(permit, records[0])
+		publication, err := readBlockPublication(permit, records[0])
 		if err != nil {
 			return empty, err
+		}
+		assignment.Artifact = publication.Artifact
+		if publication.hasObject() {
+			proof, err := transactionReads(reply.Responses, 2)
+			if err != nil {
+				return empty, ErrCheckpoint
+			}
+			projected, err := read(clientv3.OpGet(scopedBlockArtifactKey(key)))
+			if err != nil {
+				return empty, err
+			}
+			rows, err := transactionReads(projected.Responses, 1)
+			if err != nil {
+				return empty, ErrCheckpoint
+			}
+			assignment.Artifact, err = readScopedBlockArtifact(permit, rows[0], proof[0])
+			if err != nil {
+				return empty, err
+			}
 		}
 	}
 	fresh, exists, err := m.loadCheckpoint(ctx)
@@ -201,25 +236,39 @@ func (s *Store) IssueInitialBlockPermit(ctx context.Context, permit domain.Initi
 		clientv3.Compare(clientv3.Version(key), "=", 0),
 		clientv3.Compare(clientv3.Version(operation), "=", 0),
 	}
+	writes := []clientv3.Op{clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, key)}
+	reads := []clientv3.Op{clientv3.OpGet(key), clientv3.OpGet(operation)}
+	var projection []byte
 	if permit.ReleaseWorkID != "" {
-		proof, err := s.pinInitialBlockRelease(ctx, permit)
+		proof, scoped, err := s.pinInitialBlockRelease(ctx, permit)
 		if err != nil {
 			return err
 		}
 		conditions = append(conditions, proof...)
+		projection = scoped
+		if len(projection) != 0 {
+			artifactKey := scopedBlockArtifactKey(key)
+			conditions = append(conditions, clientv3.Compare(clientv3.Version(artifactKey), "=", 0))
+			writes = append(writes, clientv3.OpPut(artifactKey, string(projection)))
+			reads = append(reads, clientv3.OpGet(artifactKey))
+		}
 	}
-	resp, err := s.txn(ctx).If(conditions...).
-		Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, key)).
-		Else(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
+	if !validBlockPermit(permit, s.writer.epoch, time.Now()) {
+		return ErrBlockPermit
+	}
+	resp, err := s.txn(ctx).If(conditions...).Then(writes...).Else(reads...).Commit()
 	if err != nil || resp == nil {
 		return ErrBlockPermit
 	}
 	if resp.Succeeded {
 		return nil
 	}
-	records, err := transactionReads(resp.Responses, 2)
+	records, err := transactionReads(resp.Responses, len(reads))
 	if err == nil && immutableKV(records[0]) && immutableKV(records[1]) && records[0].CreateRevision == records[1].CreateRevision &&
 		string(records[0].Value) == string(data) && string(records[1].Value) == key {
+		if len(projection) != 0 && (!immutableKV(records[2]) || records[2].CreateRevision != records[0].CreateRevision || string(records[2].Value) != string(projection)) {
+			return ErrBlockPermitConflict
+		}
 		return nil
 	}
 	return ErrBlockPermitConflict

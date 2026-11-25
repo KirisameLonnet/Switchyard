@@ -1,0 +1,85 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-920", "icsm-934"],
+  "requirements": ["icsm-84", "icsm-109", "icsm-113", "icsm-120"],
+  "workspace": "finicky-vampirebat，基线 74c69da 加本记录对应的节点领用。内联接管在 287eaf0 加相同节点业务实现的工作区执行，最终 make check 包含任务图提交 6bd9177。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto、Go go1.27.4-X:nodwarf5、Docker 29.9.3 rootless、RootlessKit 3.3.0",
+    "dependencies": "nftables 1.1.7、etcd 3.6.17、PostgreSQL 17.7、Kratos 26.2.0、SeaweedFS 4.55 社区版",
+    "isolation": "每次联测使用独立的无外网容器网络、真实 TLS、独立恢复权威和私有 Linux 用户及网络命名空间。固定摘要的二进制与镜像由测试夹具核对。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-node",
+      "exit": 0,
+      "transcriptSha256": "d3253ef822dc31a367021c8f729ceb0593bd2d6190a021ca881b760101c36957",
+      "outputExcerpt": [
+        "the S3 process was paused after a single scoped artifact was committed with the node permit",
+        "official node-apply fetched the publication, changed only the leased kernel chain and reconciled the lost receipt",
+        "the shipped Linux agent installed the projected artifact while S3 was unavailable",
+        "independent recovery refused missing and altered proofs, accepted the actual kernel watermark, and recovered exact duplicates",
+        "--- PASS: TestIsolatedServeBrowser (13.81s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-release",
+      "exit": 0,
+      "transcriptSha256": "f5892c00d82db4ddfdd48ad652a4287173dae5ce3a7e797026cfba4dec8fee33",
+      "outputExcerpt": [
+        "both shipped HTTPS replicas published/replayed one release with 737879 exact S3 bytes, 20 native programs and 1000 roles",
+        "real S3 process loss withheld artifact, work, list and replay; stored artifact and Work recovered unchanged after provider restart",
+        "--- PASS: TestIsolatedServeBrowser (13.19s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-node-crash",
+      "exit": 1,
+      "transcriptSha256": "e83741a6e22a5b13b84dc53fa01f2a87afe9a981a8b40f0ccbd055e1674adc18",
+      "outputExcerpt": [
+        "the S3 process was killed after a single scoped artifact was committed with the node permit",
+        "the shipped Linux agent installed the projected artifact while S3 was unavailable",
+        "the first post-crash publication returned unavailable; repeating the exact request and idempotency key",
+        "shipped serve did not publish revision 3: status 503",
+        "--- FAIL: TestIsolatedServeBrowser (23.21s)"
+      ]
+    },
+    {
+      "command": "unshare -Urn bash switchyard-s3-crash-fixed-scope-probe.sh SEAWEEDFS_4_55_BINARY",
+      "exit": 0,
+      "transcriptSha256": "4092cf66b218ed4a7df9cae700f8e206a46b983d094f28d356cb692d9c56b1a9",
+      "outputExcerpt": [
+        "read-exact-old-after-SIGKILL",
+        "status=200 size=737280",
+        "post-crash-large-conditional-create",
+        "status=200 size=0",
+        "post-crash-large-verified-read",
+        "status=200 size=737280"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-recovery-activate",
+      "exit": 0,
+      "transcriptSha256": "d50830003e1ddd75aad1cc7e11cdc3a5af9483c9c8845db264217fd0010310e8",
+      "outputExcerpt": [
+        "official node-stage-takeover fenced the native node, rejected drift and recovered a lost receipt without changing the kernel",
+        "two official recovered serve replicas accepted a new password login, rejected the old cookie and foreign tenant, read revision 3 and atomically published revision 4",
+        "--- PASS: TestIsolatedServeBrowser (18.50s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=VERIFIED_ETCD_3_6_17 make check",
+      "exit": 0,
+      "transcriptSha256": "f2e29a7c7c16e91941c47d2edce00e2a89d4121f90b401ebe12212eb942124c9",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "用一个真实 Linux 节点和 19 个冻结输入中的其他编译作用域发布 1000 个双栈角色。核对作用域记录与许可的同一个 etcd revision、全局 PlanHash、真实租约以及选中的两个原生选择器。节点配置仅有作用域 etcd 读取权限，无 S3 凭据。",
+    "许可写入后停止 S3 进程调度并实测签名请求超时。在故障持续期间，正式节点入口拒绝错误身份，安装授权的 IPv4 和 IPv6 选择器，逐字节保留另一租约链，并从已安装内核状态恢复遗失的回执。S3 恢复调度后，正式接口读回两个既有 Work，并发布新目标；旧许可随即被拒绝。",
+    "维护后以封存检查点执行实际节点读回和签名。独立权威拒绝缺失及修改过的证据、跨轮次重放及相同值重写，接受精确回执和重试。内联发布的节点接管和正式后继启用通过独立回归。"
+  ],
+  "limitations": [
+    "S3 真正被杀死时完成了节点原生安装，复现模式保留了其后正式续发要求。进程重启后正式入口能读回历史，但新制品条件 PUT 等待响应超时，正式提交和同键重试均 503。独立同作用域探针使用真实签名创建和读取新内容成功。差异由 icsm-934 继续处理。",
+    "未执行外置制品从独立恢复集群接管、跨存储检查点一致性、20 个实际节点转发及 95% 吞吐验收。"
+  ]
+}

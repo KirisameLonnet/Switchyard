@@ -1480,3 +1480,24 @@ evidence:
       - icsm-84
     limitations:
       - 本证据范围是正式发布及读取，未覆盖大制品原生安装、跨存储封存恢复及 95% 性能。
+  - id: icsm-928
+    title: 正式 Linux 节点在 S3 不可用时领用外置阻断计划
+    kind: test
+    result: supports
+    context: verification/scoped-s3-block-2026-11-25.json
+    coverage: partial
+    configuration: 正式 serve 与 node-apply、独立 etcd 恢复权威和私有 nftables，S3 4.55 TLS 签名
+    scenario: 1000 双栈角色发布、单节点原子授权及精确校验、S3 请求超时、实际节点内核安装、恢复遗失回执与签名水位
+    version: 287eaf0 加 icsm-920 节点领用切片
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: 正式 serve-large-node、serve-large-release 和内联恢复启用回归
+    covers:
+      - icsm-84
+      - icsm-109
+      - icsm-113
+      - icsm-120
+    limitations:
+      - 覆盖 1 个真实安装节点和 19 个编译作用域。外置跨集群接管及吞吐仍待验收。

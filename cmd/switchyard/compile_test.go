@@ -79,6 +79,37 @@ func TestCompileLinuxBlocksEntryPoint(t *testing.T) {
 	}
 }
 
+func TestScopedLinuxBlockArtifactBindsProgramToPlanHash(t *testing.T) {
+	raw, err := runCompileFixture(t, compileFixtureFiles())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan compiler.LinuxBlockCompilation
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		t.Fatal(err)
+	}
+	scoped, err := compiler.ProjectLinuxBlockArtifact(raw, "tenant-a", "node-1", "namespace-1", plan.PlanHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if program, err := compiler.VerifyScopedLinuxBlockArtifact(scoped, "tenant-a", "node-1", "namespace-1", plan.PlanHash); err != nil || len(program.Drop) != 2 {
+		t.Fatalf("authorized projection could not be used: %v", err)
+	}
+	if _, err := compiler.VerifyScopedLinuxBlockArtifact(scoped, "tenant-a", "node-1", "other-namespace", plan.PlanHash); err == nil {
+		t.Fatal("a projection crossed its namespace")
+	}
+	if _, err := compiler.VerifyScopedLinuxBlockArtifact(raw, "tenant-a", "node-1", "namespace-1", plan.PlanHash); err == nil {
+		t.Fatal("expected a scoped projection, accepted an unprojected release")
+	}
+	changed := bytes.ReplaceAll(scoped, []byte(`"role-a"`), []byte(`"role-z"`))
+	if bytes.Equal(scoped, changed) {
+		t.Fatal("fixture did not change the program")
+	}
+	if _, err := compiler.VerifyScopedLinuxBlockArtifact(changed, "tenant-a", "node-1", "namespace-1", plan.PlanHash); err == nil {
+		t.Fatal("changing a role did not invalidate its artifact step")
+	}
+}
+
 func TestCompileLinuxBlocksFailsClosed(t *testing.T) {
 	cases := []struct {
 		name string

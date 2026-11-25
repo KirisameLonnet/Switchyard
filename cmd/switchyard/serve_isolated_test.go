@@ -249,7 +249,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		Postgres: servePG{DSN: isolatedBootstrapDSN, Key: base64.StdEncoding.EncodeToString(rateKey[:])},
 	}
 	var largeStorage *serveTestReleaseStorage
-	if mode == "serve-large-release" {
+	if mode == "serve-large-release" || mode == "serve-large-node" || mode == "serve-large-node-crash" {
 		largeStorage = startServeTestReleaseStorage(t, ctx, pem)
 		config.ReleaseObjects = largeStorage.config
 	}
@@ -373,7 +373,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			}
 		}
 		serveTestPublishedNode(t, ctx, dir, config, authority, intent, client, recoverySigningSeed,
-			nativeRecoveryFixture{oldIntent: oldSource, authority: authorityMembers, oldController: firstReplica.Process, passwordRelay: relay})
+			nativeRecoveryFixture{oldIntent: oldSource, authority: authorityMembers, oldController: firstReplica.Process, passwordRelay: relay}, largeStorage)
 		return
 	}
 	intentJSON := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","rules":[],"addressGroups":[],"defaultAction":{"kind":"block"}}`

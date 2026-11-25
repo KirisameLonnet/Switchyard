@@ -279,5 +279,22 @@ func ReadTakeoverBlockArtifact(ctx context.Context, restored *clientv3.Client, c
 	if err != nil {
 		return nil, domain.ErrNodeRecoveryProof
 	}
-	return readBlockArtifact(permit, entries[0])
+	publication, err := readBlockPublication(permit, entries[0])
+	if err != nil || !publication.hasObject() {
+		return publication.Artifact, err
+	}
+	permitKey := blockPermitKey(challenge.IntentRoot, permit.TenantID, permit.NodeID, permit.NamespaceID)
+	projected, err := restored.Txn(ctx).If(clientv3.Compare(clientv3.Value(mirror), "=", "maintenance:"+challenge.PreviousHeadDigest),
+		clientv3.Compare(clientv3.LeaseValue(mirror), "=", 0), recordCondition(artifactKey, entries[0])).
+		Then(clientv3.OpGet(permitKey), clientv3.OpGet(scopedBlockArtifactKey(permitKey))).Commit()
+	if err != nil || projected == nil || projected.Header == nil || projected.Header.ClusterId != challenge.IntentClusterID ||
+		projected.Header.Revision != response.Header.Revision || !projected.Succeeded {
+		return nil, domain.ErrNodeRecoveryProof
+	}
+	rows, err := transactionReads(projected.Responses, 2)
+	var historic domain.InitialBlockPermit
+	if err != nil || !durableAuthRecord(rows[0], 8<<10) || !immutableKV(rows[0]) || decode(rows[0].Value, &historic) != nil || historic != permit {
+		return nil, domain.ErrNodeRecoveryProof
+	}
+	return readScopedBlockArtifact(permit, rows[1], rows[0])
 }

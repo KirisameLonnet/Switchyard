@@ -4,11 +4,13 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
+large_node=0
+case "$mode" in serve-large-node|serve-large-node-crash) large_node=1 ;; esac
 case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade) routed_native=1 ;; esac
 routed_schedule=0
 case "$mode" in serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade) routed_schedule=1 ;; esac
@@ -192,7 +194,7 @@ ory_memory=536870912
 ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
-if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$routed_native" = 1 ]; then
+if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$large_node" = 1 ] || [ "$routed_native" = 1 ]; then
   ory_memory=939524096
   ory_cpus=4
   ory_nano_cpus=4000000000
@@ -216,7 +218,7 @@ if [ "$serve_mode" = 1 ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/007_retired_password_operations.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-large-release ]; then
+if [ "$mode" = serve-large-release ] || [ "$large_node" = 1 ]; then
   : "${SWITCHYARD_S3_TEST_BINARY:?set the verified SeaweedFS 4.55 linux/amd64 binary}"
   cp -- "$SWITCHYARD_S3_TEST_BINARY" "$work/seaweed"
   printf '%s  %s\n' b0e48a0d0bd26d206cc4e96b3edcfebded8086b47d77f619b9a676f4f51abd36 "$work/seaweed" | sha256sum -c -
@@ -285,7 +287,7 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - \
     route-inventory.json route-capabilities.json route-sources.json route-intent.json | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-node ] || [ "$recovery_mode" = 1 ]; then
+if [ "$mode" = serve-node ] || [ "$large_node" = 1 ] || [ "$recovery_mode" = 1 ]; then
   . "$root/internal/integration/orykratos/published_node_fixture.sh"
   prepare_published_node
 fi
@@ -442,7 +444,7 @@ elif [ "$routed_native" = 1 ]; then
   esac
   wait "$control_test"
   control_test=''
-elif [ "$mode" = serve-node ] || [ "$recovery_mode" = 1 ]; then
+elif [ "$mode" = serve-node ] || [ "$large_node" = 1 ] || [ "$recovery_mode" = 1 ]; then
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
   exercise_published_node

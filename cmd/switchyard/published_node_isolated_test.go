@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/auth/grantadmin"
 	"switchyard/internal/auth/policy"
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
 )
@@ -37,7 +39,7 @@ type nativeRecoveryFixture struct {
 }
 
 func nativeServeMode(mode string) bool {
-	return mode == "serve-node" || successorServeMode(mode)
+	return mode == "serve-node" || mode == "serve-large-node" || mode == "serve-large-node-crash" || successorServeMode(mode)
 }
 
 func successorServeMode(mode string) bool {
@@ -95,9 +97,10 @@ func serveTestNodeACL(t *testing.T, ctx context.Context, store *clientv3.Client,
 }
 
 func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, config serveConfig, authority, intent *clientv3.Client,
-	browser *http.Client, signingSeed []byte, recovery nativeRecoveryFixture) {
+	browser *http.Client, signingSeed []byte, recovery nativeRecoveryFixture, storage *serveTestReleaseStorage) {
 	t.Helper()
 	const tenant, resource = "tenant-a", "policy"
+	s3Crash := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-large-node-crash"
 	oldSnapshot := filepath.Join(dir, "old-node-intent.db")
 	if len(recovery.oldIntent) != 0 {
 		saveServeTestIntentSnapshot(t, ctx, config.ETCD, intent, oldSnapshot)
@@ -110,7 +113,11 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 		native.Device == 0 || native.Inode == 0 || native.NFTVersion == "" {
 		t.Fatal("invalid observation from disposable native node")
 	}
-	registerServeCompilationInputs(t, ctx, dir, config, serveCompilationInputs(tenant, 1, native.NFTVersion, native.BaseDigest))
+	inputs := serveCompilationInputs(tenant, 1, native.NFTVersion, native.BaseDigest)
+	if storage != nil {
+		inputs = serveScaleBlockInputs(t, inputs, true)
+	}
+	registerServeCompilationInputs(t, ctx, dir, config, inputs)
 	content := `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"verified-block","order":10,"match":{},"action":{"kind":"block"}}]}`
 	publish := func(expected uint64) *v1.GetCommitWorkResponse {
 		t.Helper()
@@ -129,10 +136,15 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 		delete(pre, "candidate")
 		id := fmt.Sprintf("publish-native-%d", expected+1)
 		pre["idempotencyKey"], pre["requestId"], pre["intentJson"], pre["planHash"] = id, id, candidate, preview.PlanHash
-		code, data = serveTestRequest(t, ctx, browser, http.MethodPost, "/v1/intent:submit", []byte(testJSON(t, pre)), true)
+		submit := []byte(testJSON(t, pre))
+		code, data = serveTestRequest(t, ctx, browser, http.MethodPost, "/v1/intent:submit", submit, true)
+		if s3Crash && expected == 2 && code == http.StatusServiceUnavailable {
+			t.Log("the first post-crash publication returned unavailable; repeating the exact request and idempotency key")
+			code, data = serveTestRequest(t, ctx, browser, http.MethodPost, "/v1/intent:submit", submit, true)
+		}
 		var release v1.SubmitIntentResponse
 		if code != http.StatusOK || protojson.Unmarshal(data, &release) != nil || release.Revision != expected+1 {
-			t.Fatalf("shipped serve did not publish revision %d: status %d", expected+1, code)
+			t.Fatalf("shipped serve did not publish revision %d: status %d (%s)", expected+1, code, data)
 		}
 		path := "/v1/commit-work?tenantId=" + tenant + "&resourceId=" + resource + "&workId=" + release.WorkId
 		code, data = serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
@@ -153,10 +165,15 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 	oper := filepath.Join(dir, "publish-node-authority.json")
 	input := filepath.Join(dir, "publish-node-permit.json")
 	writeServeTestJSON(t, oper, blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery})
+	issuance := oper
+	if storage != nil {
+		issuance = filepath.Join(dir, "node-object-authority.json")
+		writeServeTestJSON(t, issuance, blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery, ReleaseObjects: storage.config})
+	}
 	issue := func(permit domain.InitialBlockPermit, valid bool) {
 		t.Helper()
 		writeServeTestJSON(t, input, permit)
-		result, err := exec.CommandContext(ctx, "/tmp/switchyard", "authorize-block", "--config", oper, "--permit", input).CombinedOutput()
+		result, err := exec.CommandContext(ctx, "/tmp/switchyard", "authorize-block", "--config", issuance, "--permit", input).CombinedOutput()
 		if (err == nil) != valid || !valid && !strings.Contains(string(result), "initial block publication") {
 			t.Fatalf("operator issuance returned %v (%s), wanted valid=%v", err, result, valid)
 		}
@@ -192,7 +209,33 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 		recoveryPrefix+"/current", challenge("native-recovery-1"), challenge("native-recovery-2"),
 		config.Recovery.HeadKey+"/successors/"+encoded([]byte(permit.Epoch))+"/node-takeover/challenge/"+
 			encoded([]byte(tenant))+"/"+encoded([]byte(permit.NodeID))+"/"+encoded([]byte(permit.NamespaceID)))
-	serveTestNodeACL(t, ctx, intent, "intent", root+"/authority/writer-head", assignment, operation, target, artifact)
+	readKeys := []string{root + "/authority/writer-head", assignment, operation, target, artifact}
+	if storage != nil {
+		artifactProof := assignment + "-artifact"
+		readKeys = append(readKeys, artifactProof)
+		proof, err := intent.Txn(ctx).Then(clientv3.OpGet(assignment), clientv3.OpGet(artifactProof)).Commit()
+		if err != nil || len(proof.Responses) != 2 {
+			t.Fatal("could not verify the scoped artifact transaction")
+		}
+		permitRows, projectionRows := proof.Responses[0].GetResponseRange().Kvs, proof.Responses[1].GetResponseRange().Kvs
+		if len(permitRows) != 1 || len(projectionRows) != 1 || permitRows[0].ModRevision != projectionRows[0].ModRevision ||
+			len(projectionRows[0].Value) >= 256<<10 || bytes.Contains(projectionRows[0].Value, []byte("198.18.1.1")) {
+			t.Fatal("the node projection was not small, scoped and atomic with its permit")
+		}
+		program, err := compiler.VerifyScopedLinuxBlockArtifact(projectionRows[0].Value, tenant, permit.NodeID, permit.NamespaceID, permit.PlanHash)
+		if err != nil || len(program.Drop) != 2 || program.LeaseID != permit.LeaseID {
+			t.Fatal("the projected program did not reconstruct the authorized global hash")
+		}
+		if s3Crash {
+			storage.stop()
+			t.Log("the S3 process was killed after a single scoped artifact was committed with the node permit")
+		} else {
+			storage.pause(t)
+			t.Log("the S3 process was paused after a single scoped artifact was committed with the node permit")
+		}
+		storage.requireUnavailable(t, ctx, !s3Crash)
+	}
+	serveTestNodeACL(t, ctx, intent, "intent", readKeys...)
 
 	if err := os.Mkdir(nativeTestDir, 0700); err != nil {
 		t.Fatal(err)
@@ -227,7 +270,25 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 	writeServeTestFile(t, "/tmp/native-ready", []byte("ready\n"))
 	t.Log("real serve issued a current exact release; older, foreign, wrong-lease and wrong-artifact reservations were refused")
 	waitServeTest(t, ctx, nil, func() bool { _, err := os.Stat("/tmp/native-applied"); return err == nil })
+	if storage != nil {
+		if s3Crash {
+			storage.start(t, ctx)
+		} else {
+			storage.resume(t)
+		}
+		t.Log("the shipped Linux agent installed the projected artifact while S3 was unavailable")
+		for _, published := range []*v1.GetCommitWorkResponse{old, current} {
+			path := "/v1/commit-work?tenantId=" + tenant + "&resourceId=" + resource + "&workId=" + published.WorkId
+			code, _ := serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
+			if code != http.StatusOK {
+				t.Fatalf("real S3 recovery did not recover revision %d: %d", published.Revision, code)
+			}
+		}
+	}
 	publish(2)
+	if s3Crash {
+		t.Log("after SIGKILL and restart, S3 served the exact historical objects and accepted a new formal release")
+	}
 	writeServeTestFile(t, "/tmp/native-obsolete", []byte("ready\n"))
 	waitServeTest(t, ctx, nil, func() bool { _, err := os.Stat("/tmp/native-stale"); return err == nil })
 	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-recovery-password" {
