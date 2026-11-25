@@ -14,6 +14,7 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/controller"
+	"switchyard/internal/domain"
 )
 
 func TestWriterFenceUsesIndependentAuthority(t *testing.T) {
@@ -146,8 +147,19 @@ func TestWriterFenceUsesIndependentAuthority(t *testing.T) {
 		t.Fatalf("a restarted writer accepted a retired epoch: %v", err)
 	}
 
+	unbound := head
+	unbound.Epoch, unbound.Generation = "epoch-missing-kratos", 2
+	unbound.WriterCertificates = []string{digest(stale.Certificate[0])}
+	put(primary, writerHeadKey(root), publish(unbound, true))
+	if _, err := open(unbound.Epoch, stale); !errors.Is(err, ErrWriterClosed) {
+		t.Fatalf("successor without a bound Kratos peer opened: %v", err)
+	}
 	head.Epoch, head.Generation = "epoch-2", 2
 	head.WriterCertificates = []string{digest(stale.Certificate[0])}
+	head.KratosServerKeys = []string{strings.Repeat("b", 64)}
+	head.IdentityOrigin = &domain.IdentityOrigin{PrincipalBinding: "fixture",
+		Product: domain.IdentityDatabase{ClusterID: "10", Database: "product", Schema: "switchyard_identity"},
+		Kratos:  domain.IdentityDatabase{ClusterID: "11", Database: "kratos", Schema: "public"}}
 	put(primary, writerHeadKey(root), publish(head, true))
 	if _, err := open("epoch-1", writer); !errors.Is(err, ErrWriterClosed) {
 		t.Fatalf("old writer config accepted a new epoch: %v", err)

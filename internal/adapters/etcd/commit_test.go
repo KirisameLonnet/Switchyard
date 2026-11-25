@@ -978,6 +978,9 @@ func TestIsolatedEtcdConcurrentCASAndRevocation(t *testing.T) {
 }
 
 func TestIsolatedEtcdLostCommitResponseDoesNotDuplicate(t *testing.T) {
+	const root = "/switchyard-test-v1"
+	request := commitRequest("a", "policy", "retry", "intent")
+	keys := keysFor(root, atomicRequest(request, controller.CommitAuthorization{}), 1, makeWorkID("a", "retry"))
 	var drop atomic.Bool
 	intercept := func(ctx context.Context, method string, request, reply any, connection *grpc.ClientConn, invoke grpc.UnaryInvoker, options ...grpc.CallOption) error {
 		err := invoke(ctx, method, request, reply, connection, options...)
@@ -986,17 +989,19 @@ func TestIsolatedEtcdLostCommitResponseDoesNotDuplicate(t *testing.T) {
 		}
 		txnRequest, requestOK := request.(*etcdserverpb.TxnRequest)
 		txnResponse, responseOK := reply.(*etcdserverpb.TxnResponse)
-		if requestOK && responseOK && len(txnRequest.Success) == 6 && txnRequest.Success[0].GetRequestPut() != nil && txnResponse.Succeeded && drop.CompareAndSwap(true, false) {
-			return status.Error(codes.Unavailable, "test dropped committed response")
+		if requestOK && responseOK && txnResponse.Succeeded {
+			for _, op := range txnRequest.Success {
+				if put := op.GetRequestPut(); put != nil && string(put.Key) == keys.idem && drop.CompareAndSwap(true, false) {
+					return status.Error(codes.Unavailable, "test dropped committed response")
+				}
+			}
 		}
 		return nil
 	}
 	client := sandboxEtcd(t, intercept)
-	root := "/switchyard-test-v1"
 	store := &Store{client: client, root: root}
 	grant := seedGrant(t, client, root, "a")
 	s := serviceFor(t, store, map[string]controller.CommitAuthorization{"a": grant})
-	request := commitRequest("a", "policy", "retry", "intent")
 	drop.Store(true)
 	got, err := submitBounded(s, request)
 	if !errors.Is(err, controller.ErrOutcomeUnknown) || got != (controller.CommitResult{}) || drop.Load() {
