@@ -895,3 +895,19 @@ evidence:
     strength: strong
     covers:
       - icsm-393
+  - id: icsm-842
+    title: 正式双栈 TCP 与 UDP 端口编译、原生安装和实际分片防护
+    kind: test
+    result: supports
+    context: verification/linux-routed-transport-2026-11-25.json
+    coverage: partial
+    configuration: 实际 Linux rtnetlink/nftables/BIRD 隔离及两个正式控制器
+    scenario: 首条规则端口空洞、双栈真实 TCP/UDP、错误端口协议、回程 RPDB 和非首分片。
+    version: bf1f51f 加所在提交的 v2 输入、编译和安装
+    strength: strong
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 精确主机、单目标、TCP/UDP、首次安装。

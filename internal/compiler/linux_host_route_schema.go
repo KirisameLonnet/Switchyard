@@ -44,6 +44,21 @@ func hostInventorySchema() *intentJSONSchema {
 		"forwardHops": required(hop), "returnHops": required(hop), "ingressSourceRange": required(text),
 		"natLeases": optional(arrayOf(intentObjectSchema(strings("id", "tenantId", "nodeId")))),
 	}))
+	addressClass := intentObjectSchema(strings("first", "last"))
+	portClass := intentObjectSchema(map[string]intentJSONField{"first": required(number), "last": required(number)})
+	packetClass := intentObjectSchema(map[string]intentJSONField{
+		"source": required(addressClass), "destination": required(addressClass),
+		"protocols": required(arrayOf(number)), "destinationPorts": optional(portClass),
+	})
+	translation := intentObjectSchema(map[string]intentJSONField{
+		"leaseId": required(text), "source": optional(text), "destination": optional(text),
+	})
+	regions := arrayOf(intentObjectSchema(map[string]intentJSONField{
+		"packets": required(packetClass), "selection": required(selection), "translation": optional(translation),
+	}))
+	witnessFields["regions"] = optional(intentObjectSchema(map[string]intentJSONField{
+		"forward": required(regions), "return": required(regions),
+	}))
 	inventory := blockInventorySchema()
 	inventory.fields["witnesses"] = required(arrayOf(intentObjectSchema(witnessFields)))
 	return inventory

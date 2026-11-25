@@ -33,7 +33,7 @@ func routedNativeServeMode(mode string) bool {
 }
 
 func routedWriterServeMode(mode string) bool {
-	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade"
+	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade" || mode == "serve-routed-transport"
 }
 
 func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
@@ -92,6 +92,19 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	preview(first, "tenant-b", bytes.ReplaceAll(policy, []byte("tenant-a"), []byte("tenant-b")), http.StatusForbidden)
 	preview(first, tenant, bytes.ReplaceAll(policy, []byte("203.0.113.80"), []byte("203.0.113.81")), http.StatusPreconditionFailed)
+	if mode == "serve-routed-transport" {
+		hole := bytes.Replace(policy, []byte(`"last": 446`), []byte(`"last": 447`), 1)
+		if bytes.Equal(hole, policy) {
+			t.Fatal("failed to construct a transport class outside the frozen coverage")
+		}
+		preview(first, tenant, hole, http.StatusPreconditionFailed)
+		unverified := bytes.ReplaceAll(policy, []byte(`          6`), []byte(`          132`))
+		if bytes.Equal(unverified, policy) {
+			t.Fatal("failed to construct a transport rule with a different protocol")
+		}
+		preview(first, tenant, unverified, http.StatusPreconditionFailed)
+		t.Log("the official compiler rejected one unobserved destination port within an otherwise valid exact host route")
+	}
 	previousHash := preview(first, tenant, policy, http.StatusOK)
 	if previousHash != preview(second, tenant, policy, http.StatusOK) {
 		t.Fatal("publisher replicas disagreed with identical routed snapshots")
@@ -172,21 +185,28 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	}
 	var plan compiler.LinuxHostCompilation
 	wantScopes := 1
+	wantRoutes, wantSchema := 2, compiler.LinuxHostPlanSchema
+	wantCompiler := "switchyard.linux-host.release.v1"
 	if mode == "serve-routed-work" {
 		wantScopes = 2
 	}
+	if mode == "serve-routed-transport" {
+		wantRoutes, wantSchema = 4, compiler.LinuxTransportPlanSchema
+		wantCompiler = "switchyard.linux-host.release.v2"
+	}
 	if err := json.Unmarshal(result.Responses[2].GetResponseRange().Kvs[0].Value, &record); err != nil ||
 		record.PlanHash != authorizedHash || serveTestDigest(record.Artifact) != work.ArtifactDigest ||
-		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != compiler.LinuxHostPlanSchema ||
-		len(plan.NativePlans) != wantScopes || len(plan.NativePlans[0].Program.Routes) != 2 || len(plan.NativePlans[0].Paths) != 2 {
+		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != wantSchema ||
+		plan.Inputs.CompilerVersion != wantCompiler || len(plan.NativePlans) != wantScopes ||
+		len(plan.NativePlans[0].Program.Routes) != wantRoutes || len(plan.NativePlans[0].Paths) != wantRoutes {
 		t.Fatal("durable routed output did not contain both exact paths and the verified artifact")
 	}
 	routes := plan.NativePlans[0].Program.Routes
-	if !routes[0].Source.Is4() || !routes[0].Destination.Is4() || !routes[1].Source.Is6() || !routes[1].Destination.Is6() {
+	if !routes[0].Source.Is4() || !routes[0].Destination.Is4() || !routes[len(routes)-1].Source.Is6() || !routes[len(routes)-1].Destination.Is6() {
 		t.Fatal("durable routed output did not contain both address families")
 	}
 	intentVersion := "resource-" + serveTestDigest([]byte(resource)) + ".1.2"
-	offline := exec.CommandContext(ctx, "/tmp/switchyard", "compile", "--tenant", tenant, "--compiler-version", "switchyard.linux-host.release.v1",
+	offline := exec.CommandContext(ctx, "/tmp/switchyard", "compile", "--tenant", tenant, "--compiler-version", wantCompiler,
 		"--intent", "/tmp/route-intent.json", "--intent-version", intentVersion,
 		"--inventory", "/tmp/route-inventory.json", "--inventory-version", "fixture-v1",
 		"--capabilities", "/tmp/route-capabilities.json", "--capabilities-version", "fixture-v1",

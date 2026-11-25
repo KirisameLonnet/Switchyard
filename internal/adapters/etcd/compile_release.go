@@ -18,10 +18,11 @@ import (
 )
 
 const (
-	maxCompilationInputs = 256 << 10
-	maxReleaseArtifact   = 256 << 10
-	releaseCompiler      = "switchyard.linux-block.release.v1"
-	hostReleaseCompiler  = "switchyard.linux-host.release.v1"
+	maxCompilationInputs     = 256 << 10
+	maxReleaseArtifact       = 256 << 10
+	releaseCompiler          = "switchyard.linux-block.release.v1"
+	hostReleaseCompiler      = "switchyard.linux-host.release.v1"
+	transportReleaseCompiler = "switchyard.linux-host.release.v2"
 )
 
 var ErrCompilationInputsConflict = errors.New("compilation input generation conflict")
@@ -86,7 +87,7 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 	if err != nil {
 		return controller.ErrInvalidRequest
 	}
-	if version == hostReleaseCompiler {
+	if version == hostReleaseCompiler || version == transportReleaseCompiler {
 		err = compiler.ValidateLinuxHostObservations(inputs.TenantID, version, snapshots)
 	} else {
 		_, err = compiler.CompileLinuxBlocks(inputs.TenantID, version, snapshots)
@@ -202,6 +203,8 @@ func releaseSnapshots(inputs domain.CompilationInputs, nextRevision uint64, cont
 		backend = releaseCompiler
 	case compiler.LinuxHostCapabilitiesSchema:
 		backend = hostReleaseCompiler
+	case compiler.LinuxTransportCapabilitiesSchema:
+		backend = transportReleaseCompiler
 	default:
 		return "", nil, compiler.ErrCompile
 	}
@@ -222,7 +225,7 @@ func compileRelease(inputs domain.CompilationInputs, nextRevision uint64, conten
 	}
 	var artifact any
 	var hash string
-	if version == hostReleaseCompiler {
+	if version == hostReleaseCompiler || version == transportReleaseCompiler {
 		plan, err := compiler.CompileLinuxHostRoutes(inputs.TenantID, version, snapshots)
 		if err != nil {
 			return nil, "", err

@@ -11206,3 +11206,29 @@ tasks:
       since: 2026-11-25T02:32:30.515Z
       until: 2026-11-25T14:32:35.610Z
       epoch: 2
+  - id: icsm-836
+    title: 将已证明的双栈主机流量协议和端口降低到 Linux 原生执行
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 在正式冻结快照和发布路径中，用全类正返观察验证协议号和目的端口范围。Linux nft JSON 与 netlink 低层匹配保持首条规则和默认阻断，仅由确切双向租约准入。单报文 FIB 不能替代协议/端口条件的确定性，真实双栈报文测试覆盖合法端口、同地址错协议/端口、未知及分片，空洞拒绝编译。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-94
+    dependsOn:
+      - icsm-827
+      - icsm-830
+      - icsm-805
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T02:49:19.951Z
+      until: 2026-11-25T14:49:24.638Z
+      epoch: 2

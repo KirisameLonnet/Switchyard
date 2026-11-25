@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-836"
+  ],
+  "requirements": [
+    "icsm-76",
+    "icsm-77",
+    "icsm-78"
+  ],
+  "workspace": "finicky-vampirebat，基线 bf1f51f 加所在提交的编译、原生安装和隔离验收。其他未提交身份工作与测试无关。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Docker 29.9.3, Go go1.27.4-X:nodwarf5",
+    "native": "nftables 1.1.7, iproute2 7.3.0, BIRD 3.4.0",
+    "services": "正式双副本、Ory Kratos 26.2.0、PostgreSQL 17.7、两份独立 mTLS etcd 3.6.17",
+    "isolation": "一次性 Linux 网络命名空间、无外联、真实内核、同地址可达的选定和备用对端。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-transport",
+      "exit": 0,
+      "transcriptSha256": "6c40011d3c074c37e99ce065c7a9f3e28d4a8dbf49bf0bec19a0d7acf9857a1c",
+      "outputExcerpt": [
+        "serve_isolated_test.go:311: the official compiler rejected one unobserved destination port within an otherwise valid exact host route",
+        "installed native transport intervals enforced first match, true TCP/UDP ports, dual-stack default block, and return RPDB uncertainty",
+        "actual IPv4 and IPv6 fragmentation reached native prerouting and non-initial fragments did not reach the egress",
+        "--- PASS: TestIsolatedServeBrowser (17.21s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "1804a16b97fca62071748645be4dc2b4b58c2d0d535d7c3fa3fcef3a2a19d24d",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "实际发布带首条规则、协议号及端口区间的 v2 路由。正向整类覆盖之外的端口和未支持的 SCTP 走正式预览拒绝。分离进程按相同冻结项重编译，与正式发布制品逐字节相同。",
+    "真实 BIRD、Linux RPDB、nftables JSON 预检及 Netlink 实际安装。添加真实传输相关回程规则使预检拒绝，删除后允许。TCP 443/445/446、UDP IPv4/IPv6 允许区间实际往返，前序阻断 444、范围外的端口、错协议和 ICMP 被拒绝，无备用流量泄漏。",
+    "IPv4、IPv6 UDP 源端以 1280 MTU 发送 1600 字节，原生计数器确证收到非首分片且其未通过转发防护。随后同地址端口的小报文恢复成功。"
+  ],
+  "limitations": [
+    "范围为精确主机、单目标、TCP/UDP、首次安装。Linux 其他流量类、端口或地址翻译、已安装 v2 的版本切换和跨节点端到端另外验证。",
+    "原生 JSON 对命名传输载荷自动补充协议依赖并在回读省略冗余表达式；隔离探测后使渲染与实际回读一致。"
+  ]
+}

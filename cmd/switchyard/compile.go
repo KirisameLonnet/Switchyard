@@ -55,7 +55,7 @@ func runCompile(args []string, out io.Writer) error {
 		}
 		snapshots = append(snapshots, snapshot)
 	}
-	if capabilitySchema.Version == compiler.LinuxHostCapabilitiesSchema {
+	if compiler.IsLinuxHostCapabilities(capabilitySchema.Version) {
 		plan, err := compiler.CompileLinuxHostRoutes(tenant.value, compilerVersion.value, snapshots)
 		if err != nil {
 			return err

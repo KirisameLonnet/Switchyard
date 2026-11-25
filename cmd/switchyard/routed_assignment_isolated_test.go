@@ -63,6 +63,10 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	readConfig.Authority.Recovery.ETCD.CertFile = filepath.Join(dir, "recovery-node.pem")
 	readConfig.Authority.Recovery.ETCD.KeyFile = filepath.Join(dir, "recovery-node-key.pem")
 	readFile := filepath.Join(dir, "routed-node.json")
+	wantRoutes := 2
+	if mode == "serve-routed-transport" {
+		wantRoutes = 4
+	}
 	requestFor := func(p domain.RoutedPlanPermit) etcd.RoutedPlanRequest {
 		return etcd.RoutedPlanRequest{TenantID: p.TenantID, NodeID: p.NodeID, NamespaceID: p.NamespaceID, OperationID: p.OperationID,
 			NodeFence: p.NodeFence, ExpectedCurrentRevision: p.ExpectedCurrentRevision, Leases: p.Leases}
@@ -78,7 +82,7 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 		var result etcd.RoutedAssignment
 		if accept && (json.Unmarshal(output, &result) != nil || result.Permit.OperationID != request.OperationID ||
 			result.Artifact.Plan.Program.NodeID != request.NodeID || result.Artifact.Plan.Program.NamespaceID != request.NamespaceID ||
-			len(result.Artifact.Plan.Program.Routes) != 2) {
+			len(result.Artifact.Plan.Program.Routes) != wantRoutes) {
 			t.Fatal("the reader did not return the selected native program with both exact route families")
 		}
 		return result
@@ -114,6 +118,10 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 	}
 	if routedNativeServeMode(mode) {
 		native := stageServeTestRoutedNode(t, readConfig, initialRead, mode)
+		if mode == "serve-routed-transport" {
+			waitRoutedPreflight(t, ctx, "transport-done")
+			return
+		}
 		if mode == "serve-routed-upgrade" {
 			serveTestRoutedUpgrade(t, ctx, dir, operator, config, intent, first, second, inputs, policy, native, p, nextOperation, rollbackOperation, issue)
 			return

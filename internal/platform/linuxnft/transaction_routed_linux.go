@@ -79,6 +79,9 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 			return nil
 		})
 		compareRegisterOp(list, unix.NFT_CMP_LTE, binary.BigEndian.AppendUint32(nil, route.MaxPacketBytes))
+		if route.Transport != nil {
+			compareTransport(list, *route.Transport)
+		}
 		if stage == installForwarding {
 			metaCompare(list, unix.NFT_META_OIFNAME, append([]byte(route.Egress), 0))
 			loadMeta(list, unix.NFT_META_MARK)
@@ -98,6 +101,29 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 			})
 		}
 		appendVerdict(list, unix.NFT_RETURN)
+		return nil
+	})
+}
+
+func compareTransport(list *netlink.AttributeEncoder, transport domain.LinuxRoutedTransport) {
+	metaCompare(list, unix.NFT_META_L4PROTO, []byte{transport.Protocol})
+	addExpression(list, "payload", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_PAYLOAD_DREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_PAYLOAD_BASE, unix.NFT_PAYLOAD_TRANSPORT_HEADER)
+		args.Uint32(unix.NFTA_PAYLOAD_OFFSET, 2)
+		args.Uint32(unix.NFTA_PAYLOAD_LEN, 2)
+		return nil
+	})
+	first := binary.BigEndian.AppendUint16(nil, transport.First)
+	if transport.First == transport.Last {
+		compareRegister(list, first)
+		return
+	}
+	addExpression(list, "range", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_RANGE_SREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_RANGE_OP, unix.NFT_RANGE_EQ)
+		setValue(args, unix.NFTA_RANGE_FROM_DATA, first)
+		setValue(args, unix.NFTA_RANGE_TO_DATA, binary.BigEndian.AppendUint16(nil, transport.Last))
 		return nil
 	})
 }

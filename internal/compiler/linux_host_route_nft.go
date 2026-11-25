@@ -35,13 +35,13 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 		source      sourceKey
 		destination netip.Addr
 	}
-	seen := make(map[routeKey]bool, len(program.Routes))
+	seen := make(map[routeKey][]*domain.LinuxRoutedTransport, len(program.Routes))
 	for _, route := range program.Routes {
 		key := routeKey{sourceKey{route.Ingress, route.Source}, route.Destination}
-		if !validRouteSelection(route) || managed[key.source] != route.SubjectID || seen[key] {
+		if !validRouteSelection(route) || managed[key.source] != route.SubjectID || transportOverlaps(seen[key], route.Transport) {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
-		seen[key] = true
+		seen[key] = append(seen[key], route.Transport)
 		payload := routePacketMatches(route)
 		mark := routeMeta("mark")
 		masked := routeBinary("&", mark, route.Mask)
@@ -96,16 +96,51 @@ func validRouteSelection(route domain.LinuxRouteSelection) bool {
 		validAddress(route.Destination) && route.Destination.IsGlobalUnicast() && route.Destination.BitLen() == route.Source.BitLen() &&
 		validAddress(route.Gateway) && route.Gateway.IsGlobalUnicast() && route.Gateway.BitLen() == route.Source.BitLen() &&
 		validHostRouteSlots(route.Mark, route.Mask, route.Table, route.LookupPriority, route.TerminalPriority) &&
-		route.MaxPacketBytes >= minimum && route.MaxPacketBytes <= 65535
+		route.MaxPacketBytes >= minimum && route.MaxPacketBytes <= 65535 &&
+		(route.Transport == nil || linuxTransportProtocolName(route.Transport.Protocol) != "" && route.Transport.First <= route.Transport.Last)
 }
 
 func routePacketMatches(route domain.LinuxRouteSelection) []any {
-	return []any{
+	expressions := []any{
 		routeMatch("==", routeMeta("iifname"), route.Ingress),
 		routeMatch("==", routePayload(route.Source, "saddr"), route.Source.String()),
 		routeMatch("==", routePayload(route.Destination, "daddr"), route.Destination.String()),
 		routeMatch("<=", routeMeta("length"), route.MaxPacketBytes),
 	}
+	if route.Transport != nil {
+		transport := route.Transport
+		protocol := linuxTransportProtocolName(transport.Protocol)
+		// libnftables binds a named transport payload to its protocol and
+		// elides the resulting dependency from native JSON readback.
+		payload := map[string]any{"payload": map[string]string{"protocol": protocol, "field": "dport"}}
+		if transport.First == transport.Last {
+			expressions = append(expressions, routeMatch("==", payload, transport.First))
+		} else {
+			expressions = append(expressions, routeMatch("==", payload, map[string]any{"range": []uint16{transport.First, transport.Last}}))
+		}
+	}
+	return expressions
+}
+
+func linuxTransportProtocolName(protocol uint8) string {
+	switch protocol {
+	case 6:
+		return "tcp"
+	case 17:
+		return "udp"
+	default:
+		return ""
+	}
+}
+
+func transportOverlaps(previous []*domain.LinuxRoutedTransport, selection *domain.LinuxRoutedTransport) bool {
+	for _, other := range previous {
+		if other == nil || selection == nil || other.Protocol == selection.Protocol &&
+			other.First <= selection.Last && selection.First <= other.Last {
+			return true
+		}
+	}
+	return false
 }
 
 func routeMeta(key string) map[string]any {

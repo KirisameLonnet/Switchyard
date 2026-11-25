@@ -10,6 +10,7 @@ import (
 	"errors"
 	"reflect"
 	"runtime"
+	"slices"
 
 	"golang.org/x/sys/unix"
 
@@ -97,6 +98,9 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		if !checkRules(rules.Rules, lease, family) {
 			return nil, nil, ErrGuard
 		}
+		if selection.Transport != nil && !returnRulesIndependentOfTransport(rules.Rules, family) {
+			return nil, nil, ErrReturnPath
+		}
 		packet := Packet{Source: selection.Source, Destination: selection.Destination, Gateway: selection.Gateway}
 		forward, ok := queryBIRDDefault(ctx, lease, packet, uint32(ingress.IfIndex), uint32(egress.IfIndex))
 		if !ok {
@@ -113,4 +117,20 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		results = append(results, routedPairState{Ingress: ingress, Egress: egress, Forward: forward, Return: back.Route})
 	}
 	return results, rules.Rules, nil
+}
+
+func returnRulesIndependentOfTransport(rules []inventory.LinuxRuleObservation, family string) bool {
+	for _, rule := range rules {
+		if rule.Family != family {
+			continue
+		}
+		if rule.Selector == "any" && rule.Action == "lookup" && rule.Table != nil && *rule.Table == unix.RT_TABLE_LOCAL &&
+			rule.Priority == nil && slices.Equal(rule.Diagnostics, []string{"missing-priority"}) {
+			continue
+		}
+		if rule.Unsupported || rule.Selector != "any" && rule.Selector != "mark" {
+			return false
+		}
+	}
+	return true
 }

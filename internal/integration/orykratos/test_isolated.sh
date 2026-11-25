@@ -4,11 +4,11 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
-case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work) routed_native=1 ;; esac
+case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport) routed_native=1 ;; esac
 recovery_mode=0
 case "$mode" in
   serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
@@ -221,6 +221,11 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
       . "$root/internal/integration/orykratos/routed_work_fixture.sh"
       prepare_routed_work
     fi
+    if [ "$mode" = serve-routed-transport ]; then
+      . "$root/internal/integration/orykratos/routed_transport_fixture.sh"
+      CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/routedprobe" ./internal/integration/linux/routedprobe
+      prepare_routed_transport
+    fi
   else
     write_host_route_compile_inputs "$(printf 'release-test classifier' | sha256sum | cut -d ' ' -f 1)" \
       "$(printf 'release-test forward guard' | sha256sum | cut -d ' ' -f 1)" v1.1.7
@@ -284,6 +289,7 @@ elif [ "$routed_native" = 1 ]; then
     serve-routed-apply) exercise_routed_apply ;;
     serve-routed-upgrade) exercise_routed_upgrade ;;
     serve-routed-work) exercise_routed_work ;;
+    serve-routed-transport) exercise_routed_transport ;;
     *) exercise_routed_preflight ;;
   esac
   wait "$control_test"

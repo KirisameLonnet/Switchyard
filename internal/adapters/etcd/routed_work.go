@@ -25,7 +25,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	var format struct {
 		SchemaVersion string `json:"schemaVersion"`
 	}
-	if json.Unmarshal(publication.Artifact, &format) != nil || format.SchemaVersion != compiler.LinuxHostPlanSchema {
+	if json.Unmarshal(publication.Artifact, &format) != nil || !compiler.IsLinuxHostPlan(format.SchemaVersion) {
 		return nil, nil
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}

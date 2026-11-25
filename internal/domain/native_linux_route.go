@@ -2,6 +2,14 @@ package domain
 
 import "net/netip"
 
+// LinuxRoutedTransport matches a known transport header and inclusive
+// destination port range.
+type LinuxRoutedTransport struct {
+	Protocol uint8  `json:"protocol"`
+	First    uint16 `json:"first"`
+	Last     uint16 `json:"last"`
+}
+
 // LinuxRouteChain binds an existing chain owned by the tenant.
 type LinuxRouteChain struct {
 	Table      string `json:"table"`
@@ -13,21 +21,22 @@ type LinuxRouteChain struct {
 // LinuxRouteSelection describes one proven source and destination pair using
 // an existing Linux next hop and dedicated RPDB table.
 type LinuxRouteSelection struct {
-	SubjectID        string     `json:"subjectId"`
-	RuleID           string     `json:"ruleId"`
-	EgressID         string     `json:"egressId"`
-	EgressLeaseID    string     `json:"egressLeaseId"`
-	Source           netip.Addr `json:"source"`
-	Destination      netip.Addr `json:"destination"`
-	Ingress          string     `json:"ingress"`
-	Egress           string     `json:"egress"`
-	Gateway          netip.Addr `json:"gateway"`
-	Mark             uint32     `json:"mark"`
-	Mask             uint32     `json:"mask"`
-	Table            uint32     `json:"table"`
-	LookupPriority   uint32     `json:"lookupPriority"`
-	TerminalPriority uint32     `json:"terminalPriority"`
-	MaxPacketBytes   uint32     `json:"maxPacketBytes"`
+	SubjectID        string                `json:"subjectId"`
+	RuleID           string                `json:"ruleId"`
+	EgressID         string                `json:"egressId"`
+	EgressLeaseID    string                `json:"egressLeaseId"`
+	Source           netip.Addr            `json:"source"`
+	Destination      netip.Addr            `json:"destination"`
+	Ingress          string                `json:"ingress"`
+	Egress           string                `json:"egress"`
+	Gateway          netip.Addr            `json:"gateway"`
+	Mark             uint32                `json:"mark"`
+	Mask             uint32                `json:"mask"`
+	Table            uint32                `json:"table"`
+	LookupPriority   uint32                `json:"lookupPriority"`
+	TerminalPriority uint32                `json:"terminalPriority"`
+	MaxPacketBytes   uint32                `json:"maxPacketBytes"`
+	Transport        *LinuxRoutedTransport `json:"transport,omitempty"`
 }
 
 // LinuxRoutedProgram marks the covered packet pairs in the leased prerouting
