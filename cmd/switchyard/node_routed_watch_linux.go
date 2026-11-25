@@ -40,11 +40,12 @@ type nodeReceiptEndpoint struct {
 }
 
 type nodeRoutedWatchConfig struct {
-	Authority    blockAuthorityConfig     `json:"authority"`
-	Scope        domain.NodeRecoveryScope `json:"scope"`
-	EgressLeases []string                 `json:"egressLeases"`
-	SigningKey   string                   `json:"signingKey"`
-	Receipt      nodeReceiptEndpoint      `json:"receipt"`
+	Authority              blockAuthorityConfig     `json:"authority"`
+	Scope                  domain.NodeRecoveryScope `json:"scope"`
+	EgressLeases           []string                 `json:"egressLeases"`
+	SigningKey             string                   `json:"signingKey"`
+	Receipt                nodeReceiptEndpoint      `json:"receipt"`
+	DependencyConflictHold bool                     `json:"dependencyConflictHold,omitempty"`
 	agent.RoutedExecutor
 }
 
@@ -143,10 +144,10 @@ func (w *nodeRoutedWatch) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if err := w.reportConflict(ctx); err != nil {
+			return err
+		}
 		if paused {
-			if err := w.reportConflict(ctx); err != nil {
-				return err
-			}
 			waitRoutedRetry(ctx, 2*time.Second)
 			continue
 		}
@@ -180,7 +181,8 @@ func (w *nodeRoutedWatch) run(ctx context.Context) error {
 
 func (w *nodeRoutedWatch) reportConflict(ctx context.Context) error {
 	audit := w.lastAudit
-	if audit.State != agent.RoutedOwnershipConflicted || audit.ConflictDigest == "" || audit.ConflictDigest == w.reportedConflict {
+	if (audit.State != agent.RoutedOwnershipConflicted && audit.State != agent.RoutedDependencyHeld) ||
+		audit.ConflictDigest == "" || audit.ConflictDigest == w.reportedConflict {
 		return nil
 	}
 	authority := w.config.Authority.Recovery.AuthorityID
@@ -215,12 +217,22 @@ func (w *nodeRoutedWatch) reportConflict(ctx context.Context) error {
 }
 
 func (w *nodeRoutedWatch) observe(ctx context.Context) (bool, error) {
+	var holdErr error
+	if w.config.DependencyConflictHold {
+		verify, cancel := context.WithTimeout(ctx, 8*time.Second)
+		// An unavailable authority cannot substantiate a dependency conflict.
+		// The following readback still evaluates the durable local checkpoint.
+		holdErr = w.config.HoldRoutedDependency(verify, w.feed.ReadDependencyConflict)
+		cancel()
+	}
 	read, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	audit, err := w.config.ObserveRouted(read)
 	paused := err != nil || audit.State == agent.RoutedOwnershipConflicted
 	if err != nil {
 		audit = agent.RoutedLocalObservation{State: agent.RoutedObservationUnknown, Reason: "local-journal-unavailable"}
+	} else if holdErr != nil && audit.State == agent.RoutedObserved {
+		audit.State, audit.Reason = agent.RoutedObservationUnknown, "dependency-hold-unverified"
 	}
 	if audit == w.lastAudit {
 		return paused, nil
@@ -232,7 +244,8 @@ func (w *nodeRoutedWatch) observe(ctx context.Context) (bool, error) {
 	case agent.RoutedNotObserved:
 		return paused, nil
 	case agent.RoutedObserved:
-		if previous != agent.RoutedObservationUnknown && previous != agent.RoutedOwnershipConflicted && previous != agent.RoutedPathChanged {
+		if previous != agent.RoutedObservationUnknown && previous != agent.RoutedOwnershipConflicted && previous != agent.RoutedPathChanged &&
+			previous != agent.RoutedDependencyHeld {
 			return paused, nil
 		}
 		state = "observation-restored"

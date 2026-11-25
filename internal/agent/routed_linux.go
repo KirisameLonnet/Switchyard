@@ -60,6 +60,7 @@ type routedJournalRecord struct {
 	ClassifierDigest    string                     `json:"classifierDigest,omitempty"`
 	ConfirmedGeneration uint32                     `json:"confirmedGeneration,omitempty"`
 	Program             *domain.LinuxRoutedProgram `json:"confirmedProgram,omitempty"`
+	DependencyHold      *routedDependencyHold      `json:"dependencyHold,omitempty"`
 }
 
 func (r routedJournalRecord) valid() bool {
@@ -71,6 +72,9 @@ func (r routedJournalRecord) valid() bool {
 	}
 	if r.Program != nil && (r.ClassifierDigest == "" || r.Program.NodeID != r.Permit.NodeID ||
 		r.Program.NamespaceID != r.Permit.NamespaceID || !r.Program.GuardNextHop) {
+		return false
+	}
+	if hold := r.DependencyHold; hold != nil && (r.Program == nil || !hold.valid(r.Permit)) {
 		return false
 	}
 	if r.GuardDigest == "" {
@@ -129,6 +133,12 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 	bindingDigest, bindingErr := routedDigest(e)
 	if err != nil || bindingErr != nil {
 		return empty, ErrRoutedState
+	}
+	if found && record.DependencyHold != nil {
+		if !record.valid() || record.BindingDigest != bindingDigest {
+			return empty, ErrRoutedState
+		}
+		return e.restoreRoutedDependency(ctx, journal, record, assignment, verify, expiry)
 	}
 	if p.ExpectedCurrentRevision != 0 {
 		if !found || !record.valid() || record.ClassifierDigest == "" || record.BindingDigest != bindingDigest {

@@ -37,7 +37,7 @@ func routedMultiServeMode(mode string) bool {
 }
 
 func routedScheduleServeMode(mode string) bool {
-	return mode == "serve-routed-schedule" || mode == "serve-routed-drift" || mode == "serve-routed-conflict"
+	return mode == "serve-routed-schedule" || mode == "serve-routed-drift" || mode == "serve-routed-conflict" || mode == "serve-routed-hold"
 }
 
 func routedWriterServeMode(mode string) bool {

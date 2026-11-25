@@ -55,6 +55,11 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 			t.Fatal(err)
 		}
 	}
+	if mode == "serve-routed-hold" {
+		if _, err := intent.RoleGrantPermission(ctx, "fixture-node", nodeKeys[1]+"/routed-conflict", "", clientv3.PermissionType(clientv3.PermRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	rootKeys := []string{config.Recovery.HeadKey, config.Recovery.HeadKey + "/epochs/" + encode(config.Recovery.Epoch)}
 	serveTestNodeACL(t, ctx, authority, "recovery", rootKeys...)
 	addServeTestRoutedNodeReader(t, ctx, authority, "recovery", rootKeys...)
@@ -77,9 +82,14 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 		}
 		p := domain.RoutedPlanPermit{TenantID: work.TenantId, NodeID: plan.Program.NodeID, NamespaceID: plan.Program.NamespaceID,
 			Leases: domain.RoutedPlanLeases{Prerouting: "classified", Forwarding: "guarded", Egresses: []string{"routed-v4", "routed-v6"}}}
+		hold := mode == "serve-routed-hold" && i == 0
 		native := writeServeRoutedNodeConfig(t, reader, etcd.RoutedAssignment{Permit: p, Artifact: compiler.LinuxHostNodeArtifact{Plan: plan}},
-			nodeDir, scopePath, false)
-		writeServeRoutedWatchConfig(t, nodeDir, seed, replicas.configs[i].GRPC.Work, certs[i], serverPEM, native, p)
+			nodeDir, scopePath, hold)
+		watch := writeServeRoutedWatchConfig(t, nodeDir, seed, replicas.configs[i].GRPC.Work, certs[i], serverPEM, native, p)
+		if hold {
+			watch.DependencyConflictHold = true
+			writeServeTestJSON(t, nodeDir+"/watch.json", watch)
+		}
 	}
 
 	readOperations := func(i int) *clientv3.GetResponse {
@@ -149,6 +159,10 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 	}
 	if mode == "serve-routed-conflict" {
 		serveTestRoutedConflict(t, ctx, dir, config, intent, browser, peerBrowser, work, serverPEM, machines, replicas, nodeKeys, readers[0])
+		return
+	}
+	if mode == "serve-routed-hold" {
+		serveTestRoutedDependencyHold(t, ctx, intent, browser, work, nodeKeys, replicas.intent)
 		return
 	}
 	serveTestAutomaticRoutedVersions(t, ctx, dir, config, intent, browser, peerBrowser, inputs, policy, nodeKeys, readers)

@@ -47,6 +47,7 @@ exercise_routed_schedule() {
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-auto-forwarded
   if [ "$mode" = serve-routed-drift ]; then exercise_routed_drift; return; fi
   if [ "$mode" = serve-routed-conflict ]; then exercise_routed_conflict; return; fi
+  if [ "$mode" = serve-routed-hold ]; then exercise_routed_hold; return; fi
 
   node=$second_node
   wait_auto_routed_confirmation auto-second 2

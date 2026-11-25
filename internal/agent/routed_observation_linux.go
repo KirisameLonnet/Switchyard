@@ -25,6 +25,7 @@ const (
 	RoutedObservationUnknown  RoutedObservationState = "observation-unavailable"
 	RoutedPathChanged         RoutedObservationState = "path-changed"
 	RoutedOwnershipConflicted RoutedObservationState = "conflicted"
+	RoutedDependencyHeld      RoutedObservationState = "dependency-held"
 )
 
 type RoutedLocalObservation struct {
@@ -88,6 +89,9 @@ func (e RoutedExecutor) ObserveRouted(ctx context.Context) (RoutedLocalObservati
 		}
 		return conflict.report()
 	}
+	if current.DependencyHold != nil {
+		return e.observeRoutedDependencyHold(ctx, current)
+	}
 	result, native := e.observeConfirmedRouted(ctx, current)
 	if result.State == RoutedOwnershipConflicted {
 		digest, err := routedDigest(current)
@@ -122,7 +126,7 @@ func (e RoutedExecutor) ResumeRouted(ctx context.Context) (RoutedLocalObservatio
 	}
 	defer journal.close()
 	current, complete, err := e.routedObservationCheckpoint(journal)
-	if err != nil || !complete {
+	if err != nil || !complete || current.DependencyHold != nil {
 		return RoutedLocalObservation{}, ErrRoutedState
 	}
 	conflict, err := readRoutedConflict(journal)

@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-872"],
+  "requirements": ["icsm-83", "icsm-84", "icsm-85", "icsm-86"],
+  "workspace": "finicky-vampirebat，基线 052a664 与本提交。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "真实隔离控制面与两个串联双栈节点，独立密钥、日志目录及作用域限定的 mTLS 读取权限。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-hold",
+      "exit": 0,
+      "transcriptSha256": "cc53fa70cb88ff914f1b74728658fd0f7338958f8bfea3670c0a80f6a0d6139a",
+      "outputExcerpt": ["real managed traffic stopped at the original upstream while unrelated traffic survived; SIGKILL at both guard writes preserved recoverable state", "actual etcd loss preserved the last confirmed traffic; a signed downstream conflict blocked already-active upstream traffic, and crashes after both native guard writes recovered to fresh exact receipts", "--- PASS: TestIsolatedServeBrowser (44.53s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-conflict",
+      "exit": 0,
+      "transcriptSha256": "5c259f454384aa1e54c0ada8d28eaa75400c3120810ed21952d02834afba0a71",
+      "outputExcerpt": ["the actual downstream signed conflict withdrew its gate on both replicas; the renewed downstream fence enabled the upstream permit, and the old signed conflict could not withdraw the new gate", "--- PASS: TestIsolatedServeBrowser (38.94s)"]
+    },
+    {
+      "command": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go build -o /home/KirisameLonnet/.cache/switchyard/isolated-tmp/switchyard-hold-freebsd ./cmd/switchyard",
+      "exit": 0,
+      "transcriptSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "9862e3b5cc4d6ae9a91ce88b0322d7b0ebb735879d453a469ce79b5fd3960c1c",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "在真实 etcd 单成员 SIGSTOP 且节点已经报告权威不可达时，当前已确认的双栈路径继续工作。恢复控制面后，实际下游链外部改写产生已签名冲突。上游随后在其原租约防护链阻断受管双栈报文，其它源仍经原生备用路径工作。",
+    "在上游阻断和恢复写入实际生效、但各自回读尚未持久前杀死节点进程。首次重启以原日志对账阻断并报告上游暂停，控制面保留两份历史版本且分别显示真正原因。下游精确恢复后，上游再次崩溃恢复并以新 fence 报告同一不可变计划。实际双栈流量恢复，受管流量未误用备用出口。"
+  ],
+  "limitations": ["覆盖已确认目标的 Linux 补偿和同一目标恢复。防护期间切换至新的目标、路由进程在上游首次水位入库前中断后的重调和另行验收。故障验证暂停单成员隔离 etcd。FreeBSD 仅交叉编译。"]
+}

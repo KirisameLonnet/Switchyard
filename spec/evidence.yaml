@@ -1143,3 +1143,19 @@ evidence:
       - icsm-115
     limitations:
       - 覆盖冲突后的新许可和执行领取约束，已激活上游入口的数据面补偿待验收
+  - id: icsm-873
+    title: 已激活 Linux 上游对真实下游冲突持久防护并恢复原目标
+    kind: test
+    result: supports
+    context: verification/linux-routed-dependency-hold-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 真实 etcd 暂停、双节点 Linux、两次原生规则调用后 SIGKILL 和实际双栈报文
+    covers:
+      - icsm-83
+      - icsm-84
+      - icsm-85
+      - icsm-86
+    limitations:
+      - 覆盖已确认 Linux 目标与同目标恢复；暂停期间换版及首次确认前中断待验证

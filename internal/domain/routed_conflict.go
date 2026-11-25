@@ -12,12 +12,13 @@ const RoutedConflictVersion = "switchyard.routed-conflict-observation.v1"
 const (
 	RoutedConflictOwnedChain = "nftables-owned-chain-changed"
 	RoutedConflictAttachment = "nftables-attachment-changed"
+	RoutedConflictDependency = "routed-dependency-held"
 )
 
 var ErrRoutedConflictProof = errors.New("routed conflict observation is invalid or stale")
 
 func ValidRoutedConflictReason(reason string) bool {
-	return reason == RoutedConflictOwnedChain || reason == RoutedConflictAttachment
+	return reason == RoutedConflictOwnedChain || reason == RoutedConflictAttachment || reason == RoutedConflictDependency
 }
 
 // RoutedConflictObservation withdraws readiness for precisely one signed

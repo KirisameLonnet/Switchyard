@@ -32,7 +32,7 @@ export type CurrentIntent = Scope & {
 export type Preview = components['schemas']['switchyard.v1.PreviewIntentResponse'];
 export type Work = { revision: string; workId: string; planHash?: string };
 export type NodeInstallationPhase = 'awaiting' | 'confirmed' | 'superseded' | 'unknown' | 'conflicted';
-export type NodeConflictReason = 'nftables-attachment-changed' | 'nftables-owned-chain-changed';
+export type NodeConflictReason = 'nftables-attachment-changed' | 'nftables-owned-chain-changed' | 'routed-dependency-held';
 export type NodeInstallation = {
   nodeId: string;
   namespaceId: string;
@@ -233,7 +233,8 @@ function readInstallation(value: WireInstallation, submitted: string): Installat
     const reason = node.conflictReason === '' ? undefined : node.conflictReason;
     const hasObservation = typeof observed === 'string' && revision.test(observed) &&
       BigInt(observed) <= BigInt(desired) && typeof observedDigest === 'string' && digest.test(observedDigest);
-    if (hasObservation && phase === 'conflicted' && (reason === 'nftables-attachment-changed' || reason === 'nftables-owned-chain-changed')) {
+    if (hasObservation && phase === 'conflicted' && (reason === 'nftables-attachment-changed' ||
+      reason === 'nftables-owned-chain-changed' || reason === 'routed-dependency-held')) {
       nodes.push({ ...scope, phase, confirmedRevision: observed, observedDigest, conflictReason: reason });
     } else if (hasObservation && reason === undefined && (
       phase === 'confirmed' && observed === submitted ||

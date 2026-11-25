@@ -11615,3 +11615,26 @@ tasks:
       since: 2026-11-25T05:21:49.493Z
       until: 2026-11-25T17:28:15.225Z
       epoch: 2
+  - id: icsm-872
+    title: 已激活 Linux 上游按签名下游冲突暂停并重新确认同一目标
+    status: done
+    priority: high
+    intent: build
+    description: 上游仅以活动权威下验证的显式签名下游冲突进入本地防护，持久记录原始检查点、原生暂停及恢复步骤，不因授权网络不可达改变最后确认的转发。受影响入口阻断，其他范围保留。控制面撤销该上游就绪，新 fence 和实际回读恢复同一已发布目标。使用双栈隔离拓扑执行冲突、断线及崩溃恢复验收。
+    source:
+      - icsm-83
+      - icsm-84
+      - icsm-85
+      - icsm-86
+    dependsOn:
+      - icsm-870
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T05:35:14.042Z
+      until: 2026-11-25T17:39:58.387Z
+      epoch: 2
