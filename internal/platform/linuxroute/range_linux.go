@@ -58,26 +58,33 @@ func prefixIntersectsRange(prefix netip.Prefix, first, last netip.Addr) bool {
 	return prefix.Contains(first) || start.Compare(first) >= 0 && start.Compare(last) <= 0
 }
 
-var specialDestinationRanges = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),
-	netip.MustParsePrefix("127.0.0.0/8"),
-	netip.MustParsePrefix("169.254.0.0/16"),
-	netip.MustParsePrefix("224.0.0.0/3"),
-	netip.MustParsePrefix("::/128"),
-	netip.MustParsePrefix("::1/128"),
-	netip.MustParsePrefix("::ffff:0:0/96"),
-	netip.MustParsePrefix("fe80::/10"),
-	netip.MustParsePrefix("ff00::/8"),
-}
-
-func validDestinationRange(first, last netip.Addr) bool {
-	if !last.IsGlobalUnicast() || last.Is4In6() || last.Zone() != "" || last.BitLen() != first.BitLen() || last.Compare(first) < 0 {
-		return false
-	}
-	for _, prefix := range specialDestinationRanges {
-		if prefix.Addr().BitLen() == first.BitLen() && prefixIntersectsRange(prefix, first, last) {
-			return false
+// stableReturnRoute proves that changing the remote source cannot change the
+// return route to the fixed managed address. The caller already established
+// that this family's RPDB has only unconditional and mark predicates.
+func stableReturnRoute(routes []inventory.LocalRoute, rules []inventory.LinuxRuleObservation, destination netip.Addr, selected inventory.LocalRoute) bool {
+	tables := make(map[uint32]bool)
+	for _, rule := range rules {
+		if rule.Family == selected.Family && rule.Action == "lookup" && rule.Table != nil &&
+			(rule.Selector == "any" || rule.MarkValue != nil && rule.MarkMask != nil && *rule.MarkValue&*rule.MarkMask == 0) {
+			tables[*rule.Table] = true
 		}
 	}
-	return true
+	matches := 0
+	for _, route := range routes {
+		if selected.Family != route.Family || !tables[route.Table] || !route.Destination.Contains(destination) {
+			continue
+		}
+		if route.Unsupported || route.Table != selected.Table {
+			return false
+		}
+		if route.Destination.Bits() < selected.Destination.Bits() {
+			continue
+		}
+		if route.Destination != selected.Destination || route.Type != unix.RTN_UNICAST || route.Gateway.IsValid() ||
+			route.OutputIfIndex != selected.OutputIfIndex || route.Protocol != selected.Protocol || route.Scope != selected.Scope {
+			return false
+		}
+		matches++
+	}
+	return matches == 1
 }

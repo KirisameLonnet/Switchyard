@@ -31,17 +31,14 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 		}
 		managed[key] = source.SubjectID
 	}
-	type routeKey struct {
-		source      sourceKey
-		destination netip.Addr
-	}
-	seen := make(map[routeKey][]*domain.LinuxRoutedTransport, len(program.Routes))
+	seen := make(map[sourceKey][]domain.LinuxRouteSelection)
 	for _, route := range program.Routes {
-		key := routeKey{sourceKey{route.Ingress, route.Source}, route.Destination}
-		if !validRouteSelection(route) || managed[key.source] != route.SubjectID || transportOverlaps(seen[key], route.Transport) {
+		key := sourceKey{route.Ingress, route.Source}
+		if !validRouteSelection(route) || managed[key] != route.SubjectID || routeOverlaps(seen[key], route) ||
+			route.DestinationLast.IsValid() && !program.GuardNextHop {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
-		seen[key] = append(seen[key], route.Transport)
+		seen[key] = append(seen[key], route)
 		payload := routePacketMatches(route)
 		mark := routeMeta("mark")
 		masked := routeBinary("&", mark, route.Mask)
@@ -86,6 +83,10 @@ func validRouteChain(chain domain.LinuxRouteChain) bool {
 }
 
 func validRouteSelection(route domain.LinuxRouteSelection) bool {
+	if last := route.DestinationLast; last.IsValid() && (route.Transport == nil || last == route.Destination ||
+		!domain.ValidLinuxDestinationRange(route.Destination, last)) {
+		return false
+	}
 	minimum := uint32(20)
 	if route.Source.Is6() {
 		minimum = 1280
@@ -101,10 +102,14 @@ func validRouteSelection(route domain.LinuxRouteSelection) bool {
 }
 
 func routePacketMatches(route domain.LinuxRouteSelection) []any {
+	var destinations any = route.Destination.String()
+	if route.DestinationLast.IsValid() {
+		destinations = map[string]any{"range": []string{route.Destination.String(), route.DestinationLast.String()}}
+	}
 	expressions := []any{
 		routeMatch("==", routeMeta("iifname"), route.Ingress),
 		routeMatch("==", routePayload(route.Source, "saddr"), route.Source.String()),
-		routeMatch("==", routePayload(route.Destination, "daddr"), route.Destination.String()),
+		routeMatch("==", routePayload(route.Destination, "daddr"), destinations),
 		routeMatch("<=", routeMeta("length"), route.MaxPacketBytes),
 	}
 	if route.Transport != nil {
@@ -133,10 +138,15 @@ func linuxTransportProtocolName(protocol uint8) string {
 	}
 }
 
-func transportOverlaps(previous []*domain.LinuxRoutedTransport, selection *domain.LinuxRoutedTransport) bool {
+func routeOverlaps(previous []domain.LinuxRouteSelection, route domain.LinuxRouteSelection) bool {
+	selection := route.Transport
 	for _, other := range previous {
-		if other == nil || selection == nil || other.Protocol == selection.Protocol &&
-			other.First <= selection.Last && selection.First <= other.Last {
+		if other.Destination.Compare(route.LastDestination()) > 0 || route.Destination.Compare(other.LastDestination()) > 0 {
+			continue
+		}
+		transport := other.Transport
+		if transport == nil || selection == nil || transport.Protocol == selection.Protocol &&
+			transport.First <= selection.Last && selection.First <= transport.Last {
 			return true
 		}
 	}

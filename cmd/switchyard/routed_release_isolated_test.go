@@ -37,7 +37,11 @@ func routedMultiServeMode(mode string) bool {
 }
 
 func routedWriterServeMode(mode string) bool {
-	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade" || mode == "serve-routed-transport"
+	return mode == "serve-routed-apply" || mode == "serve-routed-upgrade" || routedClassServeMode(mode)
+}
+
+func routedClassServeMode(mode string) bool {
+	return mode == "serve-routed-transport" || mode == "serve-routed-range"
 }
 
 func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
@@ -95,7 +99,33 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		return result.PlanHash
 	}
 	preview(first, "tenant-b", bytes.ReplaceAll(policy, []byte("tenant-a"), []byte("tenant-b")), http.StatusForbidden)
-	preview(first, tenant, bytes.ReplaceAll(policy, []byte("203.0.113.80"), []byte("203.0.113.81")), http.StatusPreconditionFailed)
+	unknownDestination := bytes.ReplaceAll(policy, []byte("203.0.113.80"), []byte("203.0.113.81"))
+	if mode == "serve-routed-range" {
+		unknownDestination = bytes.Replace(policy, []byte(`"203.0.113.80/29"`), []byte(`"203.0.113.80/28"`), 1)
+	}
+	if bytes.Equal(unknownDestination, policy) {
+		t.Fatal("failed to construct a destination outside the frozen observations")
+	}
+	preview(first, tenant, unknownDestination, http.StatusPreconditionFailed)
+	if mode == "serve-routed-range" {
+		var short map[string]any
+		if json.Unmarshal(inputs.Inventory.Content, &short) != nil {
+			t.Fatal("cannot read destination interval fixture")
+		}
+		path := short["witnesses"].([]any)[0].(map[string]any)
+		row := path["regions"].(map[string]any)["return"].([]any)[0].(map[string]any)
+		row["packets"].(map[string]any)["source"].(map[string]any)["last"] = "203.0.113.86"
+		fixture := t.TempDir()
+		shortFile := filepath.Join(fixture, "ranged-return-hole.json")
+		writeServeTestJSON(t, shortFile, short)
+		offline := exec.CommandContext(ctx, "/tmp/switchyard", "compile", "--tenant", tenant, "--compiler-version", "isolated",
+			"--intent", "/tmp/route-intent.json", "--intent-version", "v1", "--inventory", shortFile, "--inventory-version", "v1",
+			"--capabilities", "/tmp/route-capabilities.json", "--capabilities-version", "v1", "--rule-sources", "/tmp/route-sources.json", "--rule-sources-version", "v1")
+		if output, err := offline.CombinedOutput(); err == nil || !bytes.Contains(output, []byte("unreachable-path")) {
+			t.Fatalf("offline compile failed to reject uncovered remote sources in the return class: %v %s", err, output)
+		}
+		t.Log("the official compiler rejected a widened prefix and an unobserved return source inside a declared interval")
+	}
 	if mode == "serve-routed-transport" {
 		hole := bytes.Replace(policy, []byte(`"last": 446`), []byte(`"last": 447`), 1)
 		if bytes.Equal(hole, policy) {
@@ -198,6 +228,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		wantRoutes, wantSchema = 4, compiler.LinuxTransportPlanSchema
 		wantCompiler = "switchyard.linux-host.release.v2"
 	}
+	if mode == "serve-routed-range" {
+		wantSchema = compiler.LinuxDestinationRangePlanSchema
+		wantCompiler = "switchyard.linux-host.release.v3"
+	}
 	if err := json.Unmarshal(result.Responses[2].GetResponseRange().Kvs[0].Value, &record); err != nil ||
 		record.PlanHash != authorizedHash || serveTestDigest(record.Artifact) != work.ArtifactDigest ||
 		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != wantSchema ||
@@ -208,6 +242,9 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 	routes := plan.NativePlans[0].Program.Routes
 	if !routes[0].Source.Is4() || !routes[0].Destination.Is4() || !routes[len(routes)-1].Source.Is6() || !routes[len(routes)-1].Destination.Is6() {
 		t.Fatal("durable routed output did not contain both address families")
+	}
+	if mode == "serve-routed-range" && (routes[0].DestinationLast.String() != "203.0.113.87" || routes[1].DestinationLast.String() != "2001:db8:80::f") {
+		t.Fatal("durable routed output did not contain both inclusive destination intervals")
 	}
 	intentVersion := "resource-" + serveTestDigest([]byte(resource)) + ".1.2"
 	offline := exec.CommandContext(ctx, "/tmp/switchyard", "compile", "--tenant", tenant, "--compiler-version", wantCompiler,

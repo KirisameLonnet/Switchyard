@@ -141,7 +141,7 @@ func nftEquality(left map[string]any, right any) map[string]any {
 func routedPassKey(expr []map[string]any) (string, uint32, bool) {
 	// An installable scoped pass includes both the selected output interface
 	// and gateway. Only the upper length bound may vary for a shared match.
-	if len(expr) != 8 || !reflect.DeepEqual(expr[7], map[string]any{"return": nil}) {
+	if (len(expr) != 8 && len(expr) != 9) || !reflect.DeepEqual(expr[len(expr)-1], map[string]any{"return": nil}) {
 		return "", 0, false
 	}
 	normalizeRouteRule(expr)

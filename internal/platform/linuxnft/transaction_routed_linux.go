@@ -67,8 +67,14 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 			family = unix.NFPROTO_IPV4
 		}
 		metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
-		compareIP(list, route.Source, 12, 8)
-		compareIP(list, route.Destination, 16, 24)
+		loadIP(list, route.Source, 12, 8)
+		compareRegister(list, route.Source.AsSlice())
+		loadIP(list, route.Destination, 16, 24)
+		if route.DestinationLast.IsValid() {
+			compareRegisterRange(list, route.Destination.AsSlice(), route.DestinationLast.AsSlice())
+		} else {
+			compareRegister(list, route.Destination.AsSlice())
+		}
 		loadMeta(list, unix.NFT_META_LEN)
 		addExpression(list, "byteorder", func(args *netlink.AttributeEncoder) error {
 			args.Uint32(unix.NFTA_BYTEORDER_SREG, unix.NFT_REG_1)
@@ -119,11 +125,15 @@ func compareTransport(list *netlink.AttributeEncoder, transport domain.LinuxRout
 		compareRegister(list, first)
 		return
 	}
+	compareRegisterRange(list, first, binary.BigEndian.AppendUint16(nil, transport.Last))
+}
+
+func compareRegisterRange(list *netlink.AttributeEncoder, first, last []byte) {
 	addExpression(list, "range", func(args *netlink.AttributeEncoder) error {
 		args.Uint32(unix.NFTA_RANGE_SREG, unix.NFT_REG_1)
 		args.Uint32(unix.NFTA_RANGE_OP, unix.NFT_RANGE_EQ)
 		setValue(args, unix.NFTA_RANGE_FROM_DATA, first)
-		setValue(args, unix.NFTA_RANGE_TO_DATA, binary.BigEndian.AppendUint16(nil, transport.Last))
+		setValue(args, unix.NFTA_RANGE_TO_DATA, last)
 		return nil
 	})
 }
@@ -141,7 +151,7 @@ func compareNextHop(list *netlink.AttributeEncoder, gateway netip.Addr) {
 	compareRegister(list, gateway.AsSlice())
 }
 
-func compareIP(list *netlink.AttributeEncoder, address netip.Addr, ipv4Offset, ipv6Offset uint32) {
+func loadIP(list *netlink.AttributeEncoder, address netip.Addr, ipv4Offset, ipv6Offset uint32) {
 	offset := ipv6Offset
 	if address.Is4() {
 		offset = ipv4Offset
@@ -153,7 +163,6 @@ func compareIP(list *netlink.AttributeEncoder, address netip.Addr, ipv4Offset, i
 		args.Uint32(unix.NFTA_PAYLOAD_LEN, uint32(address.BitLen()/8))
 		return nil
 	})
-	compareRegister(list, address.AsSlice())
 }
 
 func maskRegister(list *netlink.AttributeEncoder, mask, xor uint32) {

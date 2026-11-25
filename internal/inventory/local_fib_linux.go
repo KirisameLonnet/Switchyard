@@ -242,10 +242,7 @@ func decodeFIBRoute(data []byte, ingress uint32) (LocalRoute, error) {
 				return LocalRoute{}, ErrLocalRoutesUnknown
 			}
 		case unix.RTA_PREFSRC:
-			addr, ok := netip.AddrFromSlice(attr.Data)
-			family := data[0]
-			if attr.Type != typ || !ok || !addr.IsGlobalUnicast() || addr.Is4In6() ||
-				(family == unix.AF_INET && !addr.Is4()) || (family == unix.AF_INET6 && !addr.Is6()) {
+			if addr := preferredSource(data[0], attr); !addr.IsGlobalUnicast() {
 				return LocalRoute{}, ErrLocalRoutesUnknown
 			}
 		default:
@@ -262,4 +259,13 @@ func decodeFIBRoute(data []byte, ingress uint32) (LocalRoute, error) {
 
 func validRouterPreference(attr netlink.Attribute) bool {
 	return attr.Type == unix.RTA_PREF && len(attr.Data) == 1 && (attr.Data[0] == 0 || attr.Data[0] == 1 || attr.Data[0] == 3)
+}
+
+func preferredSource(family uint8, attr netlink.Attribute) netip.Addr {
+	addr, ok := netip.AddrFromSlice(attr.Data)
+	if attr.Type != unix.RTA_PREFSRC || !ok || addr.Is4In6() || addr.IsUnspecified() || addr.IsMulticast() ||
+		!(family == unix.AF_INET && addr.Is4() || family == unix.AF_INET6 && addr.Is6()) {
+		return netip.Addr{}
+	}
+	return addr
 }

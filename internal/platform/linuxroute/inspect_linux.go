@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"switchyard/internal/domain"
 	"switchyard/internal/inventory"
 )
 
@@ -188,7 +189,7 @@ func validLease(lease Lease) bool {
 				return false
 			}
 		}
-		if packet.DestinationLast.IsValid() && !validDestinationRange(packet.Destination, packet.DestinationLast.Addr) {
+		if packet.DestinationLast.IsValid() && !domain.ValidLinuxDestinationRange(packet.Destination, packet.DestinationLast.Addr) {
 			return false
 		}
 	}

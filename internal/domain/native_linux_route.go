@@ -18,8 +18,8 @@ type LinuxRouteChain struct {
 	BaseDigest string `json:"baseDigest"`
 }
 
-// LinuxRouteSelection describes one proven source and destination pair using
-// an existing Linux next hop and dedicated RPDB table.
+// LinuxRouteSelection describes one proven source and destination interval
+// using an existing Linux next hop and dedicated RPDB table.
 type LinuxRouteSelection struct {
 	SubjectID        string                `json:"subjectId"`
 	RuleID           string                `json:"ruleId"`
@@ -27,6 +27,7 @@ type LinuxRouteSelection struct {
 	EgressLeaseID    string                `json:"egressLeaseId"`
 	Source           netip.Addr            `json:"source"`
 	Destination      netip.Addr            `json:"destination"`
+	DestinationLast  netip.Addr            `json:"destinationLast,omitzero"`
 	Ingress          string                `json:"ingress"`
 	Egress           string                `json:"egress"`
 	Gateway          netip.Addr            `json:"gateway"`
@@ -37,6 +38,13 @@ type LinuxRouteSelection struct {
 	TerminalPriority uint32                `json:"terminalPriority"`
 	MaxPacketBytes   uint32                `json:"maxPacketBytes"`
 	Transport        *LinuxRoutedTransport `json:"transport,omitempty"`
+}
+
+func (route LinuxRouteSelection) LastDestination() netip.Addr {
+	if route.DestinationLast.IsValid() {
+		return route.DestinationLast
+	}
+	return route.Destination
 }
 
 // LinuxRoutedProgram marks the covered packet pairs in the leased prerouting

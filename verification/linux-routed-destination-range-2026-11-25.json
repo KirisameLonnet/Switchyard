@@ -1,0 +1,68 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-846"],
+  "requirements": ["icsm-76", "icsm-77", "icsm-78"],
+  "workspace": "finicky-vampirebat，基线 98e398f 及本提交的 Linux v3 编译、正式发布与节点执行。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Ory Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "一次性的控制面、路由节点、独立实际发送端以及两处实际收发出口。路由与防火墙变更均在这些网络命名空间内。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-range",
+      "exit": 0,
+      "transcriptSha256": "7b5ae336f050e634276a2515372c8afb21450292fbc190e730c634c7d5186ec6",
+      "outputExcerpt": [
+        "the official compiler rejected a widened prefix and an unobserved return source inside a declared interval",
+        "ranged preflight rejected interior native IPv4 and IPv6 forward exceptions and source-dependent return paths",
+        "native installed IPv4 and IPv6 destination intervals admitted both bounds and interior, rejected live outside targets and wrong transport, and left other sources active",
+        "--- PASS: TestIsolatedServeBrowser (16.92s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/linux/test_bird_route_isolated.sh range",
+      "exit": 0,
+      "transcriptSha256": "78ff9706b04be5ce972d5c25e3c401b226bd55bcbba8fb6b3c69539e77a70883",
+      "outputExcerpt": [
+        "native rtnetlink detected a route added and removed between identical FIB dumps",
+        "official inspector proved both ranges and rejected interior IPv4/IPv6 exceptions, a local address and ECMP"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-transport",
+      "exit": 0,
+      "transcriptSha256": "8e8aa2781c99a65289cb12986d4877066c2e0618b86c5e48c189343501db2d7f",
+      "outputExcerpt": [
+        "installed native transport intervals enforced first match, true TCP/UDP ports, dual-stack default block, and return RPDB uncertainty",
+        "actual IPv4 and IPv6 fragmentation reached native prerouting and non-initial fragments did not reach the egress",
+        "--- PASS: TestIsolatedServeBrowser (27.09s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "6649ebeba8dde86b1bac1ceca95551c8352e1391fb7b975c1751057269e538cb",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.",
+        "git diff --check",
+        "git diff --cached --check"
+      ]
+    }
+  ],
+  "initialFailure": {
+    "run": "serve-routed-range，在修正原生转储的 loopback 首选源解析前",
+    "exit": 1,
+    "transcriptSha256": "790ecbfd2599c2455ffdbdcbfda712f3663d4a1ae599186c2cdb0a64e7b1e045",
+    "outputExcerpt": "leased BIRD path does not cover the destination range"
+  },
+  "scope": [
+    "实际控制面提交两个闭区间、锁定 Work 与 PlanHash。独立进程使用四份相同输入生成字节相同的制品。扩大的前向策略及缺少一个地址的回程证明均失败。",
+    "正式预检拒绝区间中部实际 IPv4 blackhole、IPv6 prohibit、IPv4 源地址 RPDB 以及 IPv6 源特定 FIB 例外。移除例外后原生规则安装成功。",
+    "双栈区间两端与中间地址真实 UDP 往返。其他源可访问在两出口都实际监听的区间外目标，受管源访问同一目标、错误协议或越界端口均失败。原生计数器确认选定出口有流量，外部合法源保留可用，受管流量未泄漏到备用出口。"
+  ],
+  "limitations": [
+    "原生首装的路径为精确接入源、单个 BIRD 默认下一跳、未标记回程与直接接入源。Linux v3 后续版本、源前缀、NAT、多平台及持续对账需要单独验收。"
+  ]
+}

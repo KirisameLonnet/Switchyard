@@ -271,6 +271,12 @@ func decodeLocalRoute(data []byte) (LocalRoute, error) {
 			if data[0] != unix.AF_INET6 || !validRouterPreference(attr) {
 				return LocalRoute{}, ErrLocalRoutesUnknown
 			}
+		case unix.RTA_PREFSRC:
+			// Preferred source affects locally originated traffic. RTA_SRC
+			// and a nonzero source prefix are still unsupported selectors.
+			if !preferredSource(data[0], attr).IsValid() {
+				return LocalRoute{}, ErrLocalRoutesUnknown
+			}
 		case unix.RTA_CACHEINFO:
 			if attr.Type != typ || len(attr.Data) != 32 {
 				return LocalRoute{}, ErrLocalRoutesUnknown

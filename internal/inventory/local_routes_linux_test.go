@@ -60,9 +60,18 @@ func TestDecodeLocalRouteAttributes(t *testing.T) {
 			t.Fatalf("unsupported semantic not marked: %v", err)
 		}
 	}
+	for _, source := range [][]byte{{192, 0, 2, 2}, {127, 0, 0, 1}, {169, 254, 1, 2}} {
+		body := routeFixture(t, netlink.Attribute{Type: unix.RTA_DST, Data: []byte{198, 51, 100, 0}},
+			integerAttr(unix.RTA_OIF, 4), netlink.Attribute{Type: unix.RTA_PREFSRC, Data: source})
+		route, err := decodeLocalRoute(body)
+		if err != nil || route.Unsupported {
+			t.Fatalf("valid preferred source prevented route observation: %v %v", route, err)
+		}
+	}
 	for _, bad := range [][]byte{
 		routeFixture(t, netlink.Attribute{Type: unix.RTA_DST, Data: []byte{1, 2, 3, 4}}, netlink.Attribute{Type: unix.RTA_DST, Data: []byte{1, 2, 3, 4}}),
 		routeFixture(t, netlink.Attribute{Type: unix.RTA_DST, Data: []byte{1, 2, 3}}),
+		routeFixture(t, netlink.Attribute{Type: unix.RTA_PREFSRC, Data: []byte{0, 0, 0, 0}}),
 		routeFixture(t, integerAttr(unix.RTA_OIF, 4)),
 		make([]byte, unix.SizeofRtMsg-1),
 	} {

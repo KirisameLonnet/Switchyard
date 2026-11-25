@@ -66,6 +66,8 @@ designDescriptions:
 
           编码 switchyard.compile-host-capabilities.v2 和 switchyard.compile-host-inventory.v2 在相同双栈精确主机范围支持 TCP、UDP 的协议和目的端口匹配。整类分析保留首条规则，阻断或被较前阻断规则遮盖的类只走原生默认保护。候选路由类须由同一主机对和冻结双向 regions 覆盖所有成员，包含回程全部传输目的端口。v2 的协议和端口区间同时进入入口分类、转发保护和规范化 PlanHash。SCTP、其他协议路由、非单目标动作、非主机范围和不能证明的字段返回编译诊断。
 
+          switchyard.compile-host-capabilities.v3 与 switchyard.compile-host-inventory.v3 配对，允许精确源的 TCP、UDP 规则使用普通单播目的 CIDR。为每个参与路由的非单点目的类登记 destinations.first 和 destinations.last，正向路径代表报文的目的为 first；双向 regions 覆盖整个闭区间及各自协议、端口空间。无完整证明或超限时拒绝。离线与正式发布使用同一降低和制品检查，目的上界进入原生两条链及 PlanHash。源前缀、NAT、外部规则源和动作备选由相应能力处理。
+
           固定主机路由的能力记录绑定每作用域的 prerouting、forwarding 两个有基础摘要的链租约及各族 egress 记录。egress 绑定原生 interface、routingContextId、gateway、mark、mask、table 和查找/终止优先级。编译器输出独立的转发防护与入口标记 nftables 事务。转发防护只对路径、mark 和已验证包长一致的流量返回调用链，继续执行原 ACL，对剩余受管源阻断。入口标记只更新租用位。计划哈希携带出口、回程和防护依赖，入口激活排在三项准备之后。
 
           受保护的登记命令核对冻结的主机入口、租约和每个正返路径证明。正式预览和提交按能力编码选择纯阻断或固定主机路由分支。固定主机路由的发布哈希绑定资源、目标修订和观察代次。授权提交以同一事务持久化意图、计划制品及 Work，Work 返回制品摘要。路由制品需要对应的路由节点协调流程，初次阻断授权仅接受纯阻断制品。

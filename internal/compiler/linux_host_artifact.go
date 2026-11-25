@@ -67,7 +67,7 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 	for _, row := range candidate.NativePlans {
 		sourceCount += len(row.Program.ManagedSources)
 	}
-	policy, err := loadHostRoutePolicy(candidate.IR.Policy, sourceCount, candidate.SchemaVersion == LinuxTransportPlanSchema)
+	policy, err := loadHostRoutePolicy(candidate.IR.Policy, sourceCount, candidate.SchemaVersion != LinuxHostPlanSchema, candidate.SchemaVersion == LinuxDestinationRangePlanSchema)
 	if err != nil {
 		return empty, "", ErrInvalidPlan
 	}
@@ -92,7 +92,7 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 		for i, flow := range flows {
 			route := p.Routes[i]
 			if route.SubjectID != flow.subject || route.RuleID != flow.rule || route.EgressID != flow.egress ||
-				route.Ingress != flow.ingress || route.Source != flow.source || route.Destination != flow.destination ||
+				route.Ingress != flow.ingress || route.Source != flow.source || route.Destination != flow.destination || route.DestinationLast != flow.destinationLast ||
 				!reflect.DeepEqual(route.Transport, flow.transport) {
 				return empty, "", ErrInvalidPlan
 			}

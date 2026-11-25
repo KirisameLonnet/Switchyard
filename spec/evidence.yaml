@@ -944,3 +944,18 @@ evidence:
       - icsm-78
     limitations:
       - 精确源与默认 BIRD 下一跳的只读证明。源范围、回程及多平台下一步分别验证。
+  - id: icsm-847
+    title: 正式控制面在真实 Linux 原生安装双栈目的网段
+    kind: test
+    result: supports
+    context: verification/linux-routed-destination-range-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 正式控制面与隔离 Linux 原生双栈转发
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 精确源、目的网段、双栈 UDP/TCP profile 和真实首装。后续版本、源前缀、NAT 及其它平台分别验收。

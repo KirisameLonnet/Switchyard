@@ -11313,3 +11313,27 @@ tasks:
       since: 2026-11-25T03:11:23.123Z
       until: 2026-11-25T15:11:29.610Z
       epoch: 2
+  - id: icsm-846
+    title: 编译和安装具有完整原生回程证明的双栈目的网段
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 将目的地址范围接入正式 PlanHash、提交、节点预检、安装和验证。精确源与 TCP/UDP 规则需要完整观测范围；原生查找拒绝范围中间绕路和与远端源相关的回程选择。在隔离控制面和 Linux 节点验证区间端点、中部、越界和故障。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    dependsOn:
+      - icsm-844
+      - icsm-836
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T03:22:45.981Z
+      until: 2026-11-25T15:25:15.412Z
+      epoch: 2
