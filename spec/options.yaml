@@ -559,12 +559,27 @@ options:
       - icsm-720
   - id: icsm-801
     title: 复用 Linux Netlink、nftables 和 BIRD 原生状态与规则代次
-    status: open
+    status: selected
     description: 复用现有 nftables 链检验、Netlink Netfilter 原生代次与 CAS，以及 BIRD Kernel 导出和 Linux rtnetlink 的双栈查询。租约范围内验证并提交确定结构，不引入另一套路由管理器。
     kind: cots
     catalog: https://netfilter.org/projects/nftables/
     expected: 正式预检核对两条租用链、查找及回程。安装复用原生代次保护防护链与入口分类。
     cost: 保留原生版本与能力矩阵，利用现有 Linux 隔离容器验证变更与恢复。
+    evidence:
+      - icsm-819
     related:
       - icsm-797
       - icsm-798
+      - icsm-805
+  - id: icsm-818
+    title: 复用 OPNsense configd 与 FreeBSD 只读观察
+    status: selected
+    description: 组合 FreeBSD 与 OPNsense 固定原生命令、厂商只读模型及有限 Firewall Automation 接口。独立报告原生与模型的可见范围。
+    kind: cots
+    catalog: https://docs.opnsense.org/development/backend/configd.html
+    expected: 读取确切运行版本、PF 与 FRR、单 FIB、DNS 能力及指定网关，并明确缺失来源。
+    cost: 复用系统组件，维护厂商版本矩阵、只读权限边界和独立管理通道。
+    evidence:
+      - icsm-819
+    related:
+      - icsm-806

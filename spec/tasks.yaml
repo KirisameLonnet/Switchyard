@@ -10704,7 +10704,7 @@ tasks:
       epoch: 2
   - id: icsm-802
     title: Research mature COTS for icsm-801
-    status: ready
+    status: done
     source:
       - icsm-801
     priority: high
@@ -10720,6 +10720,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-801
     originKey: issue:icsm-7:icsm-801
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T23:56:34.106Z
+      until: 2026-11-25T11:56:34.106Z
+      epoch: 1
   - id: icsm-805
     title: 持久协调 Linux 双栈路由的后续版本与撤回
     status: ready
@@ -10746,7 +10756,7 @@ tasks:
       - icsm-799
   - id: icsm-807
     title: Elicit six-part quality scenario for icsm-83
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     priority: high
@@ -10758,9 +10768,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-83:scenario~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-808
     title: Quantify response measure in quality scenario for icsm-83
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     question: Quantify response measure in quality scenario for icsm-83
@@ -10778,9 +10791,12 @@ tasks:
     originKey: qaw:icsm-83:measure~2
     dependsOn:
       - icsm-807
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-809
     title: Rank quality scenario for icsm-83 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-83
     priority: low
@@ -10795,9 +10811,12 @@ tasks:
     originKey: qaw:icsm-83:priority~2
     dependsOn:
       - icsm-808
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-810
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -10809,9 +10828,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario~2
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-811
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -10829,9 +10851,12 @@ tasks:
     originKey: qaw:icsm-84:measure~2
     dependsOn:
       - icsm-810
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-812
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -10846,6 +10871,9 @@ tasks:
     originKey: qaw:icsm-84:priority~2
     dependsOn:
       - icsm-811
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-813
     title: Close coverage gap for icsm-110
     status: ready
@@ -10875,7 +10903,7 @@ tasks:
     originKey: vv:icsm-110:gap~2
   - id: icsm-815
     title: Survey mature/COTS alternatives before building 持久协调 Linux 双栈路由的后续版本与撤回
-    status: ready
+    status: done
     source:
       - icsm-805
     priority: high
@@ -10895,9 +10923,19 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-805
     originKey: reuse:task:icsm-805:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T23:56:36.853Z
+      until: 2026-11-25T11:56:36.853Z
+      epoch: 1
   - id: icsm-817
     title: Survey mature/COTS alternatives before building 从真实 OPNsense 读取平台能力、网关和可见规则边界
-    status: ready
+    status: done
     source:
       - icsm-806
     priority: high
@@ -10917,3 +10955,13 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-806
     originKey: reuse:task:icsm-806:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-24T23:56:39.633Z
+      until: 2026-11-25T11:56:39.633Z
+      epoch: 1

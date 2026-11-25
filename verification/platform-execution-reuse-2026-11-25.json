@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-25",
+  "workspace": "finicky-vampirebat at 9570c16",
+  "scope": ["icsm-801", "icsm-805", "icsm-806"],
+  "linuxCandidates": [
+    {
+      "component": "Linux Netlink Netfilter CAS through mdlayher/netlink, nftables readback, BIRD Kernel export",
+      "adoption": "reuse",
+      "licensing": "The pinned Go Netlink package uses MIT. The Netfilter project distributes nftables under the GPL. BIRD is GPL and runs as the native daemon.",
+      "cost": "已有依赖和平台进程。维护受限的原生表达式及可回归的系统端读回。新增后续版本协调时保留同一个内核快照 generation、写锁和权限凭据。",
+      "tradeoff": "Linux UAPI 与具体 nft JSON 仍需版本矩阵。实际内核已经验证旧代次失败、两阶段真发包与 SIGKILL 回读。",
+      "sources": [
+        "https://raw.githubusercontent.com/mdlayher/netlink/v1.7.2/LICENSE.md",
+        "https://netfilter.org/projects/nftables/index.html",
+        "https://bird.nic.cz/doc/bird-3.4.0.html",
+        "verification/linux-routed-install-2026-11-25.json"
+      ]
+    },
+    {
+      "component": "google/nftables v0.3.0 typed Go writer",
+      "adoption": "defer",
+      "licensing": "Apache-2.0",
+      "cost": "会引入另一套规则表达和回执接口。固定版本的公开 Flush API 缓冲并一次发送批次，没有携带调用者已验证内核 generation 的参数。",
+      "tradeoff": "如改用它，仍需改造其批次接口或自行复用底层传输来保留调用前审批的 CAS 水位。",
+      "sources": ["https://raw.githubusercontent.com/google/nftables/v0.3.0/LICENSE", "https://raw.githubusercontent.com/google/nftables/v0.3.0/conn.go"]
+    }
+  ],
+  "opnsenseCandidates": [
+    {
+      "component": "FreeBSD native tools and OPNsense configd plus scoped core APIs",
+      "adoption": "reuse",
+      "licensing": "FreeBSD base components use permissive project licensing. OPNsense core is openly licensed. The exact FRR package and its licensing remain vendor managed.",
+      "cost": "复用已安装的版本、单 FIB 与 PF 查询，按需通过现有 configd 受支持的模型获取数据。读取模式、权限及不可见字段需要在固定来宾实测。无需新增运行守护进程或在线账户。",
+      "tradeoff": "厂商明确将 Automation 的规则视图限制在它自己的模型。原生 PF 中范围更广的规则只能用独立的观察核对。在实际规则未知时停止给出安装结论。",
+      "sources": [
+        "https://docs.opnsense.org/development/api/core/firewall.html",
+        "https://docs.opnsense.org/development/backend/configd.html",
+        "https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset",
+        "https://man.freebsd.org/cgi/man.cgi?query=pfctl&sektion=8&manpath=FreeBSD+14.3-RELEASE",
+        "verification/opnsense-2611-offline-2026-11-25.json"
+      ]
+    },
+    {
+      "component": "Only the OPNsense Firewall Automation API",
+      "adoption": "use for automation-owned objects",
+      "cost": "接线较薄，现有平台维护接口。单独使用会丢失传统规则和实际 PF 状态的证据，因此能力报告需组合只读原生来源。",
+      "sources": ["https://docs.opnsense.org/development/api/core/firewall.html"]
+    }
+  ],
+  "limitations": ["评估采用固定版本的公开资料和原生试跑。后续版本安装和 OPNsense 能力适配仍分别验证。"]
+}

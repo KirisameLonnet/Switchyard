@@ -762,3 +762,16 @@ evidence:
       - icsm-110
     limitations:
       - 覆盖正负发布授权与首次固定双栈路由的原生安装、故障恢复和真发包。多代多节点协调与完整数据面验收另行执行。
+  - id: icsm-819
+    title: Linux 内核事务与 OPNsense 原生观察的成熟构件评估
+    kind: review
+    result: supports
+    context: verification/platform-execution-reuse-2026-11-25.json
+    coverage: applicable
+    strength: moderate
+    method: 固定版本的公开 API、源码许可及实物验收核对
+    covers:
+      - icsm-801
+      - icsm-818
+    limitations:
+      - 这里只记录构件选型依据。后继版本执行与 OPNsense 能力的验收使用各自的运行证据。
