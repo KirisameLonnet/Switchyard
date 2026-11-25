@@ -73,6 +73,11 @@ func main() {
 }
 
 func run(args []string, out io.Writer) error {
+	if len(args) != 0 {
+		if err := checkNodePlatform(args[0]); err != nil {
+			return err
+		}
+	}
 	if len(args) != 0 && args[0] == "evaluate" {
 		return runEvaluate(args[1:], out)
 	}

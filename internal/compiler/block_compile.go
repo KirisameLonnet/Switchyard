@@ -315,7 +315,10 @@ func lowerLinuxBlocks(tenant string, blocks map[compileNodeScope][]domain.LinuxF
 	steps := make([]domain.NativePlanStep, 0, len(ordered))
 	for _, scope := range ordered {
 		capability, exists := byScope[scope]
-		if !exists || (capability.Platform != "linux" && capability.Platform != "openwrt") || !capability.InetForward || !validPlanID(capability.NFTVersion) {
+		if capability.Platform == "openwrt" {
+			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.node, Field: "capabilities.nodes.platform", Details: "OpenWrt requires a native UCI, netifd and fw4 installation plan"}
+		}
+		if !exists || capability.Platform != "linux" || !capability.InetForward || !validPlanID(capability.NFTVersion) {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", NodeID: scope.node, Field: "capabilities.nodes.inetForward", Details: "verified nftables inet forwarding attachment is required"}
 		}
 		if !validPlanID(capability.LeaseID) || !validPlanID(capability.Table) || !validPlanID(capability.Chain) || !validPathDigest(capability.BaseDigest) {

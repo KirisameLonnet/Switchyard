@@ -1775,3 +1775,19 @@ evidence:
       - icsm-132
     limitations:
       - 首次 IPv4 TCP；Web UI Apply、设备重启、并发独立编辑、离线超时和中心签名回执仍需实测
+  - id: icsm-987
+    title: OpenWrt 25.12.6 原生准入拒绝及 rpcd 同包超时影响
+    kind: test
+    result: supports
+    context: verification/openwrt-native-boundary-2026-11-25.json
+    coverage: partial
+    configuration: 官方签名 OpenWrt 25.12.6 x86/64 ext4，离线 QEMU KVM，无网卡
+    scenario: 旧式 OpenWrt 能力拒绝生成新计划；历史制品可复核；七个交付 Linux 命令拒绝在目标来宾准备或写入；真实 rpcd 超时撤销同包并发编辑
+    version: b8e058f 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-90
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 只覆盖实机准入和厂商回退边界；UCI 按对象写入、LuCI Apply、原生重载恢复和实际转发仍未交付

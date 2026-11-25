@@ -1,0 +1,74 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-973",
+  "checkout": "b8e058f 加本记录的 OpenWrt 准入阻断及隔离夹具工作区变更",
+  "environment": {
+    "platform": "OpenWrt 25.12.6 r33311-981c978eff x86/64 ext4，Linux 6.12.112，QEMU 11.1.3 KVM。bwrap 只有回环，来宾无网卡；厂商镜像只读，每次测试使用新 qcow2 写层。",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64，无 CGO",
+    "download": "https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/",
+    "gpgKeyring": "https://git.openwrt.org/?p=keyring.git;a=commit;h=fbae29d730f81c892f52e0ff00fe867444aeeae6",
+    "verifiedSigningSubkey": "92C561DE55AE6552F3C736B82B0151090606D1D9",
+    "verifiedKeyFingerprint": "8A8BC12F46B836C0F9CDB36F1D53D1877742E911",
+    "signedCompressedImageSha256": "f8538784d0288b4133a99ac2a68443e4922ffde6343e80df56a5882364b9d499",
+    "signedManifestSha256": "c9134de86be04c546a196190f463720300bd8f47859a55d8b21f42277ee5b9c8",
+    "verifiedRawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "nativePackages": [
+      "firewall4-2025.03.17~b6e51575-r2",
+      "netifd-2026.02.26~cbb83a18-r2",
+      "procd-2026.03.13~58eb263d-r1",
+      "rpcd-2026.10.04~d99f703e-r1",
+      "ubus-2026.06.28~24864e78-r2",
+      "uci-2025.12.02~66127cd7-r1"
+    ]
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh",
+      "configuration": "首次测试串口等待固定主机名，登录提示在主机名初始化前显示，夹具超时",
+      "exit": 1,
+      "transcriptSha256": "aa02bc9ad624d6138e6a1c6174e3140f3b527965e2554e57cbf8d34779c80af7",
+      "outputExcerpt": ["Error: OpenWrt verification timed out", "root@(none):~#"]
+    },
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh",
+      "configuration": "串口按实际登录提示输入，在来宾等待原生 ubus 服务和 fw4 活动表后执行",
+      "exit": 0,
+      "transcriptSha256": "0c24e3ab89eb6d3084051d0eb7c344a5101c748b7869b6e8a61063fdc8acfea3",
+      "guestSerialSha256": "c8fe95bb5dbea68f92395b90622bfc4aa828517c9331423754a85ee151133f40",
+      "outputExcerpt": [
+        "OpenWrt 25.12.6 r33311-981c978eff",
+        "Ruleset passes nftables check.",
+        "All seven shipped Linux preparation or mutation commands rejected OpenWrt with native configuration and active fw4 unchanged",
+        "Both native sections observed after independent commits and before rpcd timeout",
+        "Native rpcd timeout removed both scoped and independent sections and restored the original firewall file"
+      ]
+    },
+    {
+      "command": "go test ./cmd/switchyard ./internal/compiler -run 'TestCompileLinuxBlocks|TestScopedLinuxBlockArtifact|TestCompileArtifact' -count=1",
+      "exit": 0,
+      "outputExcerpt": ["ok  switchyard/cmd/switchyard", "ok  switchyard/internal/compiler [no tests to run]"]
+    },
+    {
+      "command": "从 git archive b8e058f 构建原版 switchyard compile；当前构建读取同一输入执行 compile 和 explain-plan，检查退出状态和结构化输出",
+      "exit": 0,
+      "planHash": "3fb03417075db1dcefd4b658d7533a590db99d93bdeeb46642521ba4d2811f10",
+      "historicalArtifactSha256": "16fdbb23c8d5ad5cfc599b463ee1c226a47ed874e63b7d930cd3dda5a2c3cc3e",
+      "currentExplanationSha256": "e55e2bef4c9477d55abeb4e033d0e565aa3440257a081c5841aaf656ba12a2d9",
+      "outputExcerpt": ["cannot compile intent: unsupported-capability capabilities.nodes.platform: OpenWrt requires a native UCI, netifd and fw4 installation plan", "disposition=block, nativeRules[0].hook=forward"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "c74e4ef8a33a20fa2f23b3340acd2db523e0c029cc6d36fbfd62336727439e16",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "新纯阻断计划要求真实 Linux 能力；旧 OpenWrt 能力编码被明确拒绝且无计划输出。历史摘要及解释保持可读。",
+    "交付二进制在实际 OpenWrt 拒绝七个普通 Linux 执行与准备入口；防火墙声明和活动 fw4 规则摘要保持相同。",
+    "两个独立原生配置入口在同一 firewall 包中先后提交不同的禁用规则。使用独立 ubus session 实际触发 rpcd 超时。超时前两条已持久规则均存在，超时后两条均消失，声明文件恢复原 SHA256。"
+  ],
+  "limitations": [
+    "无真实转发，目前覆盖准入与厂商回退边界。OpenWrt 按对象写入、已登记 fw4 扩展、netifd 接口重建、LuCI Apply、procd 恢复、重启和数据面验收仍待实现及验证。"
+  ]
+}

@@ -110,7 +110,7 @@ go run ./cmd/switchyard diff --tenant TENANT \
 
 输出包含规则增删、顺序与字段变化、默认动作及相关地址来源。流量比较覆盖双方规则诱导的 IPv4、IPv6、协议与传输目的端口类别。正式预览可展示受影响示例以及无法判定或超过计算上限的状态。实际路径安全和安装状态需另行验证。[流量比较验收记录](verification/policy-impact-2026-11-25.json)
 
-使用四类本地冻结快照编译纯阻断策略，输出租户的 Linux/OpenWrt nftables 计划及其摘要。入口和能力快照格式见[核心计算器](spec/modules/compiler/design.yaml)。
+使用四类本地冻结快照编译纯阻断策略，输出租户的 Linux nftables 计划及其摘要。入口和能力快照格式见[核心计算器](spec/modules/compiler/design.yaml)。
 
 ```sh
 go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERSION \
@@ -121,6 +121,8 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 ```
 
 编译只读取指定快照。隔离测试通过 Linux 内核验证了生成事务对 IPv4/IPv6 入口的作用范围。[隔离验证记录](verification/linux-block-compile-2026-11-25.json)
+
+OpenWrt 原生安装能力仍待交付。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 
 同一命令还接受 Linux 路由的 capabilities 和 inventory 编码。v1 支持精确主机地址，v2 增加 TCP、UDP 和目的端口闭区间，v3 支持目的网段，v4 支持已归属的源前缀，v5 根据明确的冻结状态按顺序选择出口，v6 支持冻结路径中的既有下游一对一 SNAT 和精确逆向还原。节点核对完整地址区间的前向与回程，并检查已跳过出口的原生专用路由表。各版本输出防护与入口分类制品及 PlanHash。[固定主机路由编译验收](verification/linux-host-route-compile-2026-11-25.json) · [传输层路由隔离验收](verification/linux-routed-transport-2026-11-25.json) · [目的网段安装验收](verification/linux-routed-destination-range-2026-11-25.json) · [源前缀安装验收](verification/linux-routed-source-range-2026-11-25.json) · [有序出口验收](verification/linux-routed-egress-choice-2026-11-25.json) · [既有下游 SNAT 验收](verification/linux-existing-snat-2026-11-25.json)
 

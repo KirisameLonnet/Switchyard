@@ -120,6 +120,7 @@ func TestCompileLinuxBlocksFailsClosed(t *testing.T) {
 	}{
 		{"route", "intent", `"kind":"block"`, `"kind":"route","egress":"exit-a"`, "unsupported-capability"},
 		{"unknown feature", "capabilities", `"inetForward":true`, `"inetForward":false`, "unsupported-capability"},
+		{"OpenWrt native capability required", "capabilities", `"platform":"linux"`, `"platform":"openwrt"`, "unsupported-capability"},
 		{"foreign source overlap", "inventory", "10.1.0.0/24", "10.0.0.128/25", "ambiguous-identity"},
 		{"wildcard interface", "inventory", `"interface":"eth0"`, `"interface":"eth*"`, "stale-input"},
 		{"different owner", "capabilities", `"ownerTenant":"tenant-a"`, `"ownerTenant":"tenant-b"`, "unsupported-capability"},
