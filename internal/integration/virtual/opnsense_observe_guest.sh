@@ -25,6 +25,9 @@ $config->lock();
 $root = $config->object();
 $root->interfaces->lan->if = 'epair0a';
 $root->system->webgui->interfaces = 'lan';
+if (is_readable('/mnt/probe/rollback-scope.sh')) {
+    $root->system->backupcount = '20';
+}
 $config->save();
 $auth = new \OPNsense\Auth\API();
 $key = $auth->createKey('root');
@@ -67,11 +70,13 @@ if observe '../invalid' > "$work/invalid"; then exit 1; fi
 # used to verify the local HTTPS peer.
 /usr/local/etc/rc.restart_webgui
 api() {
-  curl --silent --show-error --fail --retry 6 --retry-connrefused --retry-delay 1 --max-time 3 \
+  endpoint=$1
+  shift
+  curl --silent --show-error --fail --max-time 8 "$@" \
     --config "$work/curl.conf" --cacert /usr/local/etc/lighttpd_webgui/cert.pem \
-    --resolve OPNsense.internal:443:127.0.0.1 "https://OPNsense.internal/api/firewall/filter/$1"
+    --resolve OPNsense.internal:443:127.0.0.1 "https://OPNsense.internal/api/firewall/filter/$endpoint"
 }
-api 'search_rule?rowCount=1000' > "$work/search.json"
+api 'search_rule?rowCount=1000' --retry 6 --retry-connrefused --retry-delay 1 > "$work/search.json"
 legacy=$(jq -er '[.rows[] | select(.legacy == true and .description == "Default allow LAN to any rule") |
   .uuid | select(type == "string" and length > 0)][0]' "$work/search.json") || {
   jq '{total, legacy: [.rows[]? | select(.legacy == true) | {description, uuid, is_automatic}]}' "$work/search.json"
@@ -84,6 +89,10 @@ jq -e 'if type == "array" then length == 0 else (.rule // {}) == {} end' "$work/
   exit 1
 }
 echo 'native authenticated Automation search returned a legacy rule that is absent from the writable model'
+
+if [ -r /mnt/probe/rollback-scope.sh ]; then
+  . /mnt/probe/rollback-scope.sh
+fi
 
 service configd onestop
 observe SWITCHYARD_ABSENT > "$work/unknown.json"

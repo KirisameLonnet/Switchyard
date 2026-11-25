@@ -11661,6 +11661,27 @@ tasks:
       since: 2026-11-25T05:43:26.379Z
       until: 2026-11-25T17:48:39.562Z
       epoch: 2
+  - id: icsm-876
+    title: 在原生 OPNsense 测量未确认防火墙回退的影响范围
+    status: done
+    priority: high
+    intent: explore
+    description: 在签名固定来宾中以实际 HTTPS 操作创建保存点和受管批次，应用后再加入独立规则。省略回退确认，核对超时后 Automation 模型和 PF 内核，并据实选择满足所有权的恢复机制。
+    source:
+      - icsm-98
+      - icsm-101
+    dependsOn:
+      - icsm-806
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T05:52:06.195Z
+      until: 2026-11-25T18:09:28.570Z
+      epoch: 2
   - id: icsm-877
     title: 统一正式与离线冻结编译并比较独立进程的制品
     status: done

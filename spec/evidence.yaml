@@ -1190,3 +1190,16 @@ evidence:
       - icsm-262
     limitations:
       - 覆盖现有 Linux 纯阻断、有序路由和冻结规则源路径及快照容器顺序；全平台和全部能力仍待验收。
+  - id: icsm-880
+    title: 真实 OPNsense 原生超时回退越过批次作用域
+    kind: test
+    result: refutes
+    context: verification/opnsense-native-rollback-scope-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 签名 OPNsense 的原生 HTTPS 保存点、真实计时器超时、原生模型与 PF 状态对照
+    covers:
+      - icsm-98
+    limitations:
+      - 只否定该版本原生整模型回退满足区分并发无关对象的能力；产品作用域回退仍待实现。

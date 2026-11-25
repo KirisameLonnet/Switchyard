@@ -63,6 +63,10 @@ designDescriptions:
           管理面必须维持独立的已验证管理路径。失联保护仅回退本批受管资源；不得假设一次 firewall reload 原子更新了所有路由/NAT/DNS 依赖。整个节点安装按协调器的
           prepared/activating/verifying 合同运行。
 
+          固定版本的 Firewall Automation 保存点报告原生配置修订。26.1.11_10 实测响应中的修订可能没有对应文件。向原生计时器传入独立核实存在的基线时，省略确认后
+          回退完整 Firewall Filter 模型，删除同一模型中的并发独立规则并更新 PF。受管批次采用按稳定 UUID 保存的前后内容及作用域栅栏。在更新和恢复时只处理可核对
+          的自有对象，保留并发无关规则。恢复后分别核对原生模型与活动 PF 状态。
+
 
           DNS 目的集合优先复用原生 Dnsmasq Firewall Alias IPset 功能。现网 Unbound 没有 dnstap，不能假设可采集 dnstap；平台不支持的精确 TTL 或
           per-client DNS 归因必须返回能力限制。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。
