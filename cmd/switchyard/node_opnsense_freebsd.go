@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -191,16 +193,40 @@ func runNodeOPNsenseObserve(args []string, out io.Writer) error {
 		return err
 	}
 	defer closeAuthority()
+	var key ed25519.PrivateKey
+	if options.signingKey.set {
+		key, err = readRoutedSigningKey(ctx, authority, config.Request.NodeRecoveryScope, options.signingKey.value)
+		if err != nil {
+			return err
+		}
+		defer clear(key)
+	}
+	var installed domain.SignedOPNsenseInstallation
 	result, err := agent.ObserveConfirmedOPNsenseGateway(ctx, management, func(ctx context.Context) (agent.OPNsenseConfirmation, error) {
 		confirmed, err := authority.ReadConfirmedOPNsensePlan(ctx, intent, config.Authority.Intent.Root, config.Request)
 		if err != nil {
 			return agent.OPNsenseConfirmation{}, err
 		}
 		scoped, err := scopedOPNsenseAssignment(confirmed.OPNsenseAssignment)
+		installed = confirmed.Receipt
 		return agent.OPNsenseConfirmation{Assignment: scoped, Receipt: confirmed.Receipt}, err
 	})
 	if err != nil {
 		return err
+	}
+	if key != nil {
+		observed, err := json.Marshal(installed)
+		if err != nil {
+			return err
+		}
+		digest := sha256.Sum256(observed)
+		value, err := domain.SignOPNsenseReadiness(domain.OPNsenseReadiness{SchemaVersion: domain.OPNsenseReadinessVersion,
+			AuthorityID: config.Authority.Recovery.AuthorityID, Permit: installed.Installation.Permit, ReceiptDigest: hex.EncodeToString(digest[:]),
+			RulesDigest: result.RulesDigest, ManagementDigest: result.Management, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}, key)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(value)
 	}
 	return json.NewEncoder(out).Encode(result)
 }

@@ -37,7 +37,11 @@ func opnsenseSignedReceiptFixture() bool {
 }
 
 func opnsenseCurrentObservationFixture() bool {
-	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-receipt"
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-receipt" || opnsenseReadinessFixture()
+}
+
+func opnsenseReadinessFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-readiness"
 }
 
 func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config serveConfig, signingSeed []byte) {

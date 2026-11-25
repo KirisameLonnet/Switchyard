@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
 const [exchange, container, applyGateway] = process.argv.slice(2);
+const currentObservation = ['observe-receipt', 'observe-readiness'].includes(applyGateway);
 const docker = promisify(execFile);
 
 async function until(read, deadline, what) {
@@ -33,6 +34,17 @@ async function readControlFile(path) {
   } catch (err) {
     if (err.code !== 1) throw err;
   }
+}
+
+async function clickNativeApply(exchange, pin) {
+  const chromium = process.env.SWITCHYARD_CHROMIUM;
+  if (!chromium) throw new Error('native Web UI fixture requires Chromium');
+  const command = spawn('timeout', ['--signal=TERM', '--kill-after=3s', '45s', 'unshare', '-Urn', 'sh', '-ec',
+    'ip link set lo up; exec node "$@"', 'sh', join(__dirname, 'opnsense_apply_browser.cjs'),
+    join(exchange, 'native-gui.sock'), join(exchange, 'browser-password'), chromium, pin],
+  { stdio: ['ignore', 'inherit', 'inherit'] });
+  const [exit] = await once(command, 'close');
+  if (exit !== 0) throw new Error('the native firewall browser did not complete Apply');
 }
 
 async function run() {
@@ -88,22 +100,32 @@ async function run() {
     const [recovered] = await read(/^(?:\{"switchyardFixture":"pf-management-recovered",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 15000);
     if (!recovered.startsWith('{')) throw new Error(`OPNsense management path did not recover: ${recovered}`);
     await publish('/tmp/pf-management-recovered.json', JSON.parse(recovered).result);
-    if (['1', 'crash-reload', 'sign-receipt', 'observe-receipt'].includes(applyGateway)) {
+    if (currentObservation || ['1', 'crash-reload', 'sign-receipt'].includes(applyGateway)) {
       const [applied] = await read(/^(?:\{"switchyardFixture":"pf-gateway-applied",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 55000);
       if (!applied.startsWith('{')) throw new Error(`OPNsense gateway application failed: ${applied}`);
       await publish('/tmp/pf-gateway-applied.json', JSON.parse(applied).result);
       process.stdout.write('The formal OPNsense agent installed a new PF egress and verified the active native result.\n');
     }
-    if (applyGateway === 'sign-receipt' || applyGateway === 'observe-receipt') {
+    if (applyGateway === 'sign-receipt' || currentObservation) {
       const [, proof] = await read(/^SWY_PF_SIGNED_RECEIPT=(\{[^\r\n]+\})\r?\n/m, 20000);
       await publish('/tmp/pf-gateway-signed.json', JSON.parse(proof));
-      process.stdout.write(applyGateway === 'observe-receipt'
+      process.stdout.write(currentObservation
         ? 'The live OPNsense agent rejected a wrong key and signed the native installation.\n'
         : 'The live OPNsense agent rejected a wrong key before writing and reproduced the signed readback after losing the initial reply.\n');
     }
-    if (applyGateway === 'observe-receipt') {
+    if (currentObservation) {
       await until(() => readControlFile('/tmp/pf-gateway-receipt-recorded'), 12000, 'durable scoped receipt');
       send('SWY_PF_RECEIPT_RECORDED');
+      if (applyGateway === 'observe-readiness') {
+        const [, readiness] = await read(/^SWY_PF_SIGNED_READINESS=(\{[^\r\n]+\})\r?\n/m, 24000);
+        await publish('/tmp/pf-gateway-signed-readiness.json', JSON.parse(readiness));
+        return;
+      }
+      if (existsSync(join(exchange, 'browser-password'))) {
+        const [, pin] = await read(/^SWY_PF_GUI_APPLY=([A-Za-z0-9+/]{43}=)\r?\n/m, 24000);
+        await clickNativeApply(exchange, pin);
+        send('SWY_PF_GUI_APPLIED');
+      }
       await until(() => readControlFile('/tmp/pf-gateway-permit-expired'), 53000, 'expiry of the actual activation permit');
       send('SWY_PF_PERMIT_EXPIRED');
       const [, observed] = await read(/^SWY_PF_CONFIRMED_OBSERVATION=(\{[^\r\n]+\})\r?\n/m, 18000);

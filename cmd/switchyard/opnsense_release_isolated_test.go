@@ -298,7 +298,7 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "timeout-reload" || mode == "conflict-reload" {
 		p.ExpiresAt = time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339)
 	}
-	if opnsenseCurrentObservationFixture() {
+	if opnsenseCurrentObservationFixture() && !opnsenseReadinessFixture() {
 		p.ExpiresAt = time.Now().Add(48 * time.Second).UTC().Format(time.RFC3339)
 	}
 	read(request(p), false)

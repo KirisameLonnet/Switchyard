@@ -108,7 +108,11 @@ native_api() {
   if [ -r /mnt/probe/confirm-readback.sh ]; then timeout=14; fi
   curl --silent --show-error --fail --max-time "$timeout" "$@" \
     --config "$work/curl.conf" --cacert /usr/local/etc/lighttpd_webgui/cert.pem \
-    --resolve OPNsense.internal:443:127.0.0.1 "https://OPNsense.internal/api/$endpoint"
+    --resolve OPNsense.internal:443:127.0.0.1 "https://OPNsense.internal/api/$endpoint" || {
+      status=$?
+      printf 'native API request failed at %s (curl status %s)\n' "$endpoint" "$status" >&2
+      return "$status"
+    }
 }
 api 'search_rule?rowCount=1000' --retry 6 --retry-connrefused --retry-delay 1 > "$work/search.json"
 if [ ! -r /mnt/probe/confirm-readback.sh ]; then

@@ -57,6 +57,12 @@ func NewCommitStore(client *clientv3.Client, root string) (*Store, error) {
 	return &Store{client: client, root: root}, nil
 }
 
+// Close closes the underlying client connection. Subsequent operations
+// fail fast; the store does not reconnect after this call.
+func (s *Store) Close() error {
+	return s.client.Close()
+}
+
 type currentRecord struct {
 	Revision uint64 `json:"revision"`
 	Digest   string `json:"content_digest"`

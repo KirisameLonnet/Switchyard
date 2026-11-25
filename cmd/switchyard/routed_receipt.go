@@ -87,3 +87,31 @@ func runRecordOPNsenseReceipt(args []string, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(receipt)
 }
+
+func runRecordOPNsenseReadiness(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("record-opnsense-readiness", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var configFile, observationFile singleArgument
+	flags.Var(&configFile, "config", "")
+	flags.Var(&observationFile, "observation", "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set || !observationFile.set {
+		return errors.New("usage: switchyard record-opnsense-readiness --config FILE --observation FILE")
+	}
+	var config blockAuthorityConfig
+	var value domain.SignedOPNsenseReadiness
+	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil ||
+		readAuthorizeInput(observationFile.value, &value, 16<<10) != nil || config.Intent.Root == "" {
+		return errors.New("invalid private OPNsense readiness input")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	store, closeStore, err := openFencedStore(ctx, config.Intent, config.Recovery)
+	if err != nil {
+		return err
+	}
+	defer closeStore()
+	if err := store.RecordOPNsenseReadiness(ctx, value); err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(value)
+}

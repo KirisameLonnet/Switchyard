@@ -33,6 +33,19 @@ observe_without_writing() {
 exercise_confirmed_observation() {
   IFS= read -r receipt_action
   test "$receipt_action" = 'SWY_PF_RECEIPT_RECORDED'
+  if [ -f /mnt/probe/observe-readiness ]; then
+    for attempt in 1 2; do
+      if /mnt/probe/switchyard node-opnsense-observe --config "$work/pf-node.json" --management "$client_dir/management.json" \
+        --sign-key "$client_dir/routed-signing.seed" > "$work/pf-ready.json" 2> "$work/pf-ready.err"; then break; fi
+      cat "$work/pf-ready.err" >&2
+      if [ "$attempt" = 2 ] || ! grep -Fq 'code = DeadlineExceeded' "$work/pf-ready.err"; then return 1; fi
+    done
+    test "$(sha256 -q /conf/config.xml)" = "$config_after"
+    test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_after"
+    jq -e --arg pf "$pf_after" '.observation.activeRulesSha256 == $pf and (.signature | length == 86)' "$work/pf-ready.json" >/dev/null
+    printf 'SWY_PF_SIGNED_READINESS=%s\n' "$(cat "$work/pf-ready.json")"
+    return 0
+  fi
   reject_observe 'OPNsense assignment is stale or not authorized' "$work/pf-node-foreign.json"
   observe_without_writing
   cmp "$work/pf-current-observation.json" "$work/pf-first-apply.json"
@@ -42,7 +55,12 @@ exercise_confirmed_observation() {
       interface:"opt3",direction:"in",ipprotocol:"inet",protocol:"TCP",source_net:"192.0.2.44",
       destination_net:"203.0.113.70",destination_port:"43204",sequence:"35"}
   }')")
-  scoped_model_apply
+  if [ -r /mnt/probe/browser-apply.sh ]; then
+    . /mnt/probe/browser-apply.sh
+    native_gui_apply "$rule"
+  else
+    scoped_model_apply
+  fi
   pfctl -P -s rules | grep -Fq "$rule"
   observe_without_writing
   test "$active" != "$pf_after"

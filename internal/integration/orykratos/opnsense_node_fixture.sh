@@ -22,6 +22,17 @@ prepare_formal_opnsense_node() {
     inet6) cp "$pf_fixture/opnsense_scoped_ipv6_guest.sh" "$work/pf-iso/scoped-packet-ipv6.sh" ;;
     *) echo 'expected SWITCHYARD_PF_TEST_FAMILY to be inet or inet6' >&2; return 1 ;;
   esac
+  case "${SWITCHYARD_PF_TEST_WEBUI:-0}:${SWITCHYARD_PF_TEST_APPLY:-0}" in
+    0:*) ;;
+    1:observe-receipt)
+      : "${SWITCHYARD_CHROMIUM:?set the Chromium binary for the native Web UI fixture}"
+      test -x "$SWITCHYARD_CHROMIUM"
+      openssl rand -hex 24 > "$work/pf-exchange/browser-password"
+      install -m 0400 "$work/pf-exchange/browser-password" "$work/pf-iso/browser-password"
+      cp "$pf_fixture/opnsense_apply_gui_guest.sh" "$work/pf-iso/browser-apply.sh"
+      ;;
+    *) echo 'the Web UI fixture requires observe-receipt mode' >&2; return 1 ;;
+  esac
   case "${SWITCHYARD_PF_TEST_GUARDED:-0}:${SWITCHYARD_PF_TEST_FAMILY:-inet}" in
     0:*) ;;
     1:inet)
@@ -34,7 +45,8 @@ prepare_formal_opnsense_node() {
     0:*) ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;
-    observe-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
+    observe-receipt:1|observe-readiness:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
+      if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-readiness ]; then touch "$work/pf-iso/observe-readiness"; fi
       cp "$pf_fixture/opnsense_confirmation_guest.sh" "$work/pf-iso/confirm-readback.sh" ;;
     fail-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/reload-noop" ;;
     crash-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/crash-reload" ;;
@@ -56,6 +68,10 @@ exercise_formal_opnsense_node() {
   docker cp "$ory:/tmp/pf-node-client" "$work/pf-iso/pf-node-client"
   mkisofs -quiet -R -o "$work/pf-exchange/observer.iso" "$work/pf-iso"
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
+  pf_management=user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2
+  if [ -f "$work/pf-exchange/browser-password" ]; then
+    pf_management="$pf_management,hostfwd=unix:/exchange/native-gui.sock-10.0.2.15:443"
+  fi
   opnsense=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 96 --memory 3g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
     --mount "type=bind,source=$SWITCHYARD_QEMU_ROOT,target=/toolkit,readonly" \
@@ -67,7 +83,7 @@ exercise_formal_opnsense_node() {
     -machine q35,accel=kvm -cpu host -m 2048 -smp 2 -nodefaults -display none -no-reboot \
     -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
     -snapshot -drive if=virtio,format=qcow2,file=/lab.qcow2 -drive if=virtio,format=raw,readonly=on,file=/exchange/observer.iso \
-    -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management)
+    -netdev "$pf_management" -device virtio-net-pci,netdev=management)
   case "$opnsense" in *[!0-9a-f]*|'') opnsense=''; return 1 ;; esac
   state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$opnsense")
   test "$state" = "container:$pg|false|0"

@@ -51,6 +51,8 @@ expect_scoped_rejection() {
   }
 }
 
+if [ -r /mnt/probe/confirm-readback.sh ]; then return 0; fi
+
 add_scoped_gateway SWY_A 192.0.2.14
 add_scoped_gateway SWY_B 192.0.2.15
 add_scoped_gateway SWY_C 192.0.2.16
@@ -69,7 +71,6 @@ fi
 id=$(add_scoped_rule 'switchyard:guest-lease' pass 192.0.2.42 SWY_A)
 denied=$(add_scoped_rule 'Independent deny before change' block 192.0.2.43)
 scoped_model_apply
-if [ -r /mnt/probe/confirm-readback.sh ]; then return 0; fi
 original=$(scoped_route_line)
 if ! printf '%s\n' "$original" | grep -Eq '^pass in quick .*route-to.*192[.]0[.]2[.]14'; then
   echo "native scoped rule precondition missing in PF: $original" >&2
