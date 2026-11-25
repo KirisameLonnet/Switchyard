@@ -5,6 +5,7 @@ export default defineConfig({
     { path: '/', redirect: '/login' },
     { path: '/login', component: 'login' },
     { path: '/policies', component: 'policies' },
+    { path: '/installations', component: 'installations' },
   ],
   npmClient: 'npm',
   metas: [

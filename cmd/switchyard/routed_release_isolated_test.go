@@ -333,7 +333,7 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		return
 	}
 	if mode == "serve-routed-work" {
-		serveTestRoutedWork(t, ctx, dir, config, store, authority, first, second, &work, serverPEM, machines)
+		serveTestRoutedWork(t, ctx, dir, config, store, authority, first, second, &work, serverPEM, machines, inputs, policy)
 		return
 	}
 	if mode == "serve-routed-watch" {

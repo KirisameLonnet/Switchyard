@@ -9,6 +9,8 @@ case "$mode" in
 esac
 routed_native=0
 case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-watch|serve-routed-deps|serve-routed-schedule) routed_native=1 ;; esac
+routed_console=0
+if [ "$mode" = serve-routed-work ] && [ "${SWITCHYARD_ROUTED_WORK_BROWSER:-0}" = 1 ]; then routed_console=1; fi
 recovery_mode=0
 case "$mode" in
   serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
@@ -16,8 +18,10 @@ esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; node=''; restore_pg=''; route_peers=''
+work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; browser_sync=''; native_work=''; node=''; restore_pg=''; route_peers=''
 cleanup() {
+  if [ -n "$browser_sync" ]; then kill "$browser_sync" 2>/dev/null || :; fi
+  if [ -n "$native_work" ]; then kill "$native_work" 2>/dev/null || :; fi
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
   if [ -n "$bridge" ]; then docker rm -fv "$bridge" >/dev/null 2>&1 || :; fi
   for peer in $route_peers; do docker rm -fv "$peer" >/dev/null 2>&1 || :; done
@@ -206,7 +210,7 @@ fi
 if [ "$mode" = serve-restore ] || [ "$recovery_mode" = 1 ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-console ]; then
+if [ "$mode" = serve-console ] || [ "$routed_console" = 1 ]; then
   [ "$(id -u)" -ne 0 ] && [ -x "${SWITCHYARD_CHROMIUM:-}" ] && [ -r "$root/web/dist/index.html" ] || {
     echo 'requires non-root host user, SWITCHYARD_CHROMIUM and a built console' >&2
     exit 1
@@ -271,28 +275,46 @@ if [ "$mode" = serve-identity-restore ] || [ "$recovery_mode" = 1 ]; then
   prepare_identity_restore
 fi
 docker start "$ory" >/dev/null
-if [ "$mode" = serve-console ]; then
+start_control_bridge() {
   mkdir -m 0700 "$work/bridge"
+  bridge_command=bridge-control
+  if [ "$routed_console" = 1 ]; then
+    for family in -4 -6; do
+      case "$family" in -4) fallback_gateway=198.51.100.10 ;; -6) fallback_gateway=2001:db8:3::2 ;; esac
+      docker exec "$first_node" "$native_ip" -j "$family" route show table main default | jq -e --arg gateway "$fallback_gateway" \
+        'length == 1 and .[0].gateway == $gateway and .[0].dev == "fallback"' >/dev/null || {
+          echo 'routed browser main-table default must end in the isolated fallback peer' >&2; exit 1;
+        }
+    done
+    bridge_command=bridge-routed-control
+  fi
   bridge=$(docker create --pull=never --network "container:$pg" --user "$(id -u):$(id -g)" --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 32 --memory 64m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
-    --mount "type=bind,src=$work/bridge,dst=/bridge" --entrypoint /tmp/helper "$pgimage" bridge-control)
+    --mount "type=bind,src=$work/bridge,dst=/bridge" --entrypoint /tmp/helper "$pgimage" "$bridge_command")
   case "$bridge" in *[!0-9a-f]*|'') bridge=''; echo 'invalid control bridge container' >&2; exit 1;; esac
   state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{len .Mounts}}|{{(index .Mounts 0).Source}}|{{(index .Mounts 0).Destination}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$bridge")
   [ "$state" = "container:$pg|1|$work/bridge|/bridge|false|0" ] || { echo 'control bridge isolation failed' >&2; exit 1; }
   docker cp "$work/browser-helper" "$bridge:/tmp/helper"
   docker start "$bridge" >/dev/null
-  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
-  control_test=$!
+}
+
+run_control_browser() {
   ready=0
   for attempt in $(seq 1 100); do
     if [ -S "$work/bridge/control.sock" ] && docker exec --user 10000 "$ory" test -f /tmp/console-ready; then ready=1; break; fi
     if ! kill -0 "$control_test" 2>/dev/null; then break; fi
     sleep .1
   done
-  [ "$ready" = 1 ] || { echo 'the actual control plane was not ready for the browser' >&2; exit 1; }
+  if [ "$ready" != 1 ]; then
+    docker inspect --format 'browser bridge status={{.State.Status}} exit={{.State.ExitCode}}' "$bridge" >&2
+    docker logs "$bridge" >&2
+    echo 'the actual control plane was not ready for the browser' >&2
+    exit 1
+  fi
   spki=$(openssl x509 -in "$work/cert.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)
   TEST_BRIDGE_SOCKET="$work/bridge/control.sock" TEST_CERT="$work/cert.pem" TEST_CERT_SPKI="$spki" \
     TEST_CHROMIUM="$SWITCHYARD_CHROMIUM" TEST_PASSWORD_FILE="$work/password" TEST_HELPER="$work/browser-helper" \
+    TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" \
     TEST_RUNNER="$root/internal/integration/orybrowser/control.cjs" timeout --signal=TERM --kill-after=5s 65s unshare -Urn sh -c '
       set -eu
       ip link set lo up
@@ -308,16 +330,38 @@ if [ "$mode" = serve-console ]; then
       [ "$reachable" = 1 ]
       node "$TEST_RUNNER"
     '
+}
+
+if [ "$mode" = serve-console ]; then
+  start_control_bridge
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  control_test=$!
+  run_control_browser
   docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
   wait "$control_test"
   control_test=''
 elif [ "$routed_native" = 1 ]; then
-  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  if [ "$routed_console" = 1 ]; then start_control_bridge; fi
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
+    -e SWITCHYARD_ROUTED_WORK_BROWSER="$routed_console" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
   case "$mode" in
     serve-routed-apply) exercise_routed_apply ;;
     serve-routed-upgrade) exercise_routed_upgrade ;;
-    serve-routed-work) exercise_routed_work ;;
+    serve-routed-work)
+      if [ "$routed_console" = 1 ]; then
+        exercise_routed_work &
+        native_work=$!
+        sync_routed_console &
+        browser_sync=$!
+        run_control_browser
+        wait "$browser_sync"
+        browser_sync=''
+        wait "$native_work"
+        native_work=''
+      else
+        exercise_routed_work
+      fi ;;
     serve-routed-transport) exercise_routed_transport ;;
     serve-routed-range) exercise_routed_range ;;
     serve-routed-choice) exercise_routed_choice ;;

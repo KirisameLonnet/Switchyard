@@ -1083,3 +1083,17 @@ evidence:
       - icsm-78
     limitations:
       - 覆盖 Linux 的版本编译及原生预检，无新发布的运行时切换及其他平台另行验证
+  - id: icsm-865
+    title: 正式控制台查询两个实际路由节点的版本和签名水位
+    kind: test
+    result: supports
+    context: verification/routed-console-installations-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 同源正式 serve、真实 Kratos 和 etcd、两台 Linux BIRD/nftables、隔离 Chromium
+    covers:
+      - icsm-114
+      - icsm-115
+    limitations:
+      - 覆盖工作 ID 精确查询和签名观测，历史枚举、实际故障步骤和实时健康未纳入此证据

@@ -36,9 +36,11 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "bridge":
-		err = bridge("/bridge/ory.sock", "127.0.0.1:4433")
+		err = bridge("/bridge/ory.sock", "127.0.0.1:4433", isolated())
 	case "bridge-control":
-		err = bridge("/bridge/control.sock", "127.0.0.1:8443")
+		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolated())
+	case "bridge-routed-control":
+		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolatedRoutedWork())
 	case "relay-control":
 		err = relayControl()
 	case "proxy":
@@ -62,8 +64,23 @@ func isolated() bool {
 	}
 	return true
 }
-func bridge(socket, target string) error {
-	if !isolated() {
+func isolatedRoutedWork() bool {
+	interfaces, err := net.Interfaces()
+	if err != nil || len(interfaces) != 5 {
+		return false
+	}
+	remaining := map[string]bool{"lo": true, "lan": true, "chosen": true, "fallback": true, "work-control": true}
+	for _, link := range interfaces {
+		if !remaining[link.Name] || (link.Flags&net.FlagLoopback != 0) != (link.Name == "lo") {
+			return false
+		}
+		delete(remaining, link.Name)
+	}
+	return true
+}
+
+func bridge(socket, target string, isolated bool) error {
+	if !isolated {
 		return errors.New("network")
 	}
 	if os.Getuid() == 0 {

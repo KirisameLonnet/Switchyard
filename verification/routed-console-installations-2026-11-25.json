@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-864"],
+  "requirements": ["icsm-114", "icsm-115"],
+  "workspace": "finicky-vampirebat，基线 f63b1ea 及本提交的控制台、正式入口与浏览器验收变更。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Node.js v24.22.3, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "browserAndNative": "Chrome for Testing 145.0.7632.6, BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "浏览器独立回环命名空间经 Unix socket 连接正式 HTTPS 端口。两台路由器与真实双栈端点均在一次性命名空间，原系统默认路由的下一跳也在隔离拓扑内。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp npm --prefix web run build",
+      "exit": 0,
+      "transcriptSha256": "da9b9c8801876cf211be786087326e93e427d1b45347822d5c5f92e024e530e2",
+      "outputExcerpt": ["Umi v4.7.37", "event - Build index.html"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell internal/integration/orykratos/test_isolated.sh serve-console",
+      "exit": 0,
+      "transcriptSha256": "02ee5dd85db8153a36ad49bf11e864ec8404a0308b67093804dd926ecb8548d9",
+      "outputExcerpt": ["Real browser: login, scoped read, semantic preview and PlanHash, CAS publication, verified Work, mobile containment, stale conflict, tenant denial and logout passed.", "--- PASS: TestIsolatedServeBrowser (11.41s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell SWITCHYARD_ROUTED_WORK_BROWSER=1 internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "8d6e064e90c0336bf398102731a1049bb4bc116a4ee1754508c9c6a39b3c073a",
+      "outputExcerpt": [
+        "each isolated router installed and forwarded real IPv4 and IPv6 with separate native state and keys",
+        "Real browser: awaiting, partial, two confirmations, offline stale and recovery, old receipt after publication, missing proof, foreign tenant and expired session passed.",
+        "--- PASS: TestIsolatedServeBrowser (11.98s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "0f83e4c1f88d1f0f7b1f4decdbc2fc680110ed95c5c558bc2006a930666a5f7d",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "策略提交跳转到同一确切 Work。两台节点先后实际安装并签名，页面核对每个作用域的状态、确认版本及摘要，未提交回执的节点保持待确认。",
+    "Chromium 离线时刷新失败，已有观察明确标记为上次查询，恢复连接后真实刷新。正式入口发布修订 2 后重放原签名，只将修订 1 显示为历史确认。实际删除一个回执使修订 2 的相应节点未知，另一节点保留可核对的历史签名。越权和实际会话撤销都清除先前结果。"
+  ],
+  "limitations": [
+    "按工作 ID 查询。历史枚举、节点失败步骤与实时健康分别由对应接口提供后验收。修订 2 用于比较旧回执，受控拓扑在此测试中只实际安装修订 1。"
+  ]
+}

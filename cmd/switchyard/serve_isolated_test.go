@@ -232,7 +232,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
-	if mode == "serve-console" {
+	if mode == "serve-console" || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" {
 		config.WebRoot = "/tmp/web-dist"
 	}
 	if mode == "serve-grpc" {

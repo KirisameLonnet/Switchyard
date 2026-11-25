@@ -11526,3 +11526,25 @@ tasks:
       since: 2026-11-25T04:37:31.316Z
       until: 2026-11-25T16:40:37.020Z
       epoch: 2
+  - id: icsm-864
+    title: 控制台查询正式安装记录与逐节点签名观察
+    status: done
+    priority: high
+    intent: build
+    description: 使用正式 HTTPS 控制面按租户、资源和工作 ID 查询记录，分别展示提交、当前目标及节点确认与实际观察摘要。用正式 serve 与两个真实隔离节点在 Chromium 验收等待、部分、未知、已替换、断线恢复与无权限显示。
+    source:
+      - icsm-114
+      - icsm-115
+    dependsOn:
+      - icsm-724
+      - icsm-835
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T04:43:39.508Z
+      until: 2026-11-25T16:56:14.041Z
+      epoch: 2

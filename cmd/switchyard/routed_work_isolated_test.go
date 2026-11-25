@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -56,6 +57,7 @@ func routedTestNamespace(mode string, index int) string {
 
 func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
 	first, second *http.Client, work *v1.GetCommitWorkResponse, serverPEM []byte, machines serveTestMachineCertificates,
+	inputs domain.CompilationInputs, policy []byte,
 ) {
 	t.Helper()
 	tenant, resource := work.TenantId, work.ResourceId
@@ -178,10 +180,17 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 		}
 	}
 	check(v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION, 0)
+	browser := os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1"
+	if browser {
+		writeServeTestFile(t, "/tmp/console-ready", []byte("ready\n"))
+		serveRoutedBrowserStage(t, ctx, "awaiting", work.WorkId)
+	}
 	writeServeTestFile(t, "/tmp/routed-work-configured", []byte("ready\n"))
+	var receipts [2]domain.SignedRoutedInstallation
 	for i, stage := range []string{"first", "second"} {
 		waitRoutedPreflight(t, ctx, "work-"+stage)
 		receipt := readServeTestRoutedReceipt(t, "/tmp/routed-work-"+stage+".json", 1)
+		receipts[i] = receipt
 		send := func(client v1.RoutedReceiptServiceClient, raw []byte, want codes.Code) {
 			t.Helper()
 			out, err := client.RecordRoutedReceipt(ctx, &v1.RecordRoutedReceiptRequest{SignedReceipt: raw})
@@ -214,6 +223,9 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 		}
 		check(phase, i+1)
 		writeServeTestFile(t, "/tmp/routed-work-verified-"+stage, []byte("ready\n"))
+		if browser {
+			serveRoutedBrowserStage(t, ctx, []string{"partial", "confirmed"}[i], work.WorkId)
+		}
 	}
 	t.Log("two native node receipts reached official mTLS serve listeners and replayed across replicas; wrong scopes, unassigned certificates, forged signatures and malformed envelopes were rejected")
 	if code, _ := serveTestRequest(t, ctx, first, http.MethodGet, strings.Replace(path, "tenant-a", "tenant-b", 1), nil, false); code != http.StatusForbidden {
@@ -223,6 +235,23 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 	// A valid-looking watermark is insufficient when its paired immutable
 	// receipt is unavailable. Keep the unaffected node's proven status.
 	receipt := scope + "/routed-receipts/" + encode(permits[1].OperationID)
+	if browser {
+		inputs = prepareAutomaticRoutedInputs(t, inputs, receipts)
+		registerServeCompilationInputs(t, ctx, dir, config, inputs)
+		next := publishRoutedVersion(t, ctx, first, second, inputs, policy, permits[0], "console-routed-version-two")
+		if _, err := nodeIngress[0].RecordRoutedReceipt(ctx, &v1.RecordRoutedReceiptRequest{
+			SignedReceipt: []byte(testJSON(t, receipts[0])),
+		}); err != nil {
+			t.Fatalf("could not replay actual historical receipt after a new publication: %v", err)
+		}
+		serveRoutedBrowserStage(t, ctx, "superseded", work.WorkId, next.ReleaseWorkID)
+		if _, err := intent.Delete(ctx, receipt); err != nil {
+			t.Fatal(err)
+		}
+		serveRoutedBrowserStage(t, ctx, "unknown", next.ReleaseWorkID)
+		t.Log("Chromium checked actual signed receipts, network loss and recovery, an old receipt after a new publication, missing receipt and access denial on the delivered Work page")
+		return
+	}
 	if _, err := intent.Delete(ctx, receipt); err != nil {
 		t.Fatal(err)
 	}
@@ -233,6 +262,12 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 		t.Fatalf("removed proof was treated as a confirmed installation: %v %s", err, state)
 	}
 	t.Log("actual immutable receipt deletion produced unknown on the affected node while retaining the other node's valid observation")
+}
+
+func serveRoutedBrowserStage(t *testing.T, ctx context.Context, stage string, workIDs ...string) {
+	t.Helper()
+	writeServeTestFile(t, "/tmp/console-entries-"+stage+".json", []byte(testJSON(t, workIDs)))
+	waitRoutedPreflight(t, ctx, "console-"+stage)
 }
 
 func addServeTestRoutedNodeReader(t *testing.T, ctx context.Context, store *clientv3.Client, label string, keys ...string) {

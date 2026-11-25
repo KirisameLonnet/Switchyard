@@ -58,3 +58,18 @@ exercise_routed_work() {
   sender=$first_sender
   echo 'each isolated router installed and forwarded real IPv4 and IPv6 with separate native state and keys'
 }
+
+sync_routed_console() {
+  for browser_stage in awaiting partial confirmed superseded unknown; do
+    wait_published_node_marker "console-entries-$browser_stage.json"
+    docker exec --user 10000 "$ory" cat "/tmp/console-entries-$browser_stage.json" > "$work/bridge/.entries-$browser_stage.json"
+    mv "$work/bridge/.entries-$browser_stage.json" "$work/bridge/entries-$browser_stage.json"
+    for attempt in $(seq 1 180); do
+      if [ -f "$work/bridge/verified-$browser_stage" ]; then break; fi
+      if ! kill -0 "$control_test" 2>/dev/null; then break; fi
+      sleep .1
+    done
+    [ -f "$work/bridge/verified-$browser_stage" ] || { echo "browser did not verify $browser_stage" >&2; return 1; }
+    docker exec --user 10000 "$ory" touch "/tmp/routed-preflight-console-$browser_stage"
+  done
+}

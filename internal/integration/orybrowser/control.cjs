@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { chromium } = require('../../../web/node_modules/playwright-core');
+const verifyInstallations = require('./routed.cjs');
 
 const origin = 'https://127.0.0.1:8443';
 const password = fs.readFileSync(process.env.TEST_PASSWORD_FILE, 'utf8');
@@ -32,6 +33,7 @@ async function main() {
         return route.continue();
       });
       const page = await isolated.newPage();
+      page.setDefaultTimeout(10000);
       page.on('pageerror', error => pageErrors.push(error.name));
       page.on('response', response => {
         const url = new URL(response.url());
@@ -69,6 +71,14 @@ async function main() {
       return preview;
     }
 
+    if (process.env.TEST_ROUTED_CONSOLE === '1') {
+      stage = 'login for routed installation lookup';
+      await verifyInstallations(await login(), name => { stage = name; });
+      assert.deepEqual(pageErrors, []);
+      assert.deepEqual(external, []);
+      return;
+    }
+
     stage = 'login and scoped read';
     const first = await login();
     const second = await login();
@@ -95,6 +105,12 @@ async function main() {
     await first.setViewportSize({ width: 390, height: 820 });
     await first.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, undefined, { timeout: 4000 });
     await first.setViewportSize({ width: 1280, height: 800 });
+    stage = 'policy Work link opens the same exact record';
+    await first.getByRole('link', { name: '查看安装记录' }).click();
+    await first.getByRole('heading', { name: '安装记录' }).waitFor();
+    assert.match(await first.getByLabel('工作 ID', { exact: true }).inputValue(), /^work-[a-f0-9]{64}$/);
+    await first.getByRole('button', { name: '查询工作记录' }).click();
+    await first.getByText('意图提交已核对', { exact: true }).waitFor();
 
     stage = 'stale preview conflict';
     await stale.getByRole('button', { name: '提交意图' }).click();
@@ -131,5 +147,6 @@ async function main() {
 
 main().catch(error => {
   console.error(`isolated control browser failed at ${stage} (${error.name}); responses: ${JSON.stringify(responses)}`);
+  if (error.name === 'TimeoutError') console.error(error.message.split('\n').slice(0, 4).join('\n'));
   process.exitCode = 1;
 });

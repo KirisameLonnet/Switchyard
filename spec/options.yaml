@@ -480,6 +480,7 @@ options:
       - icsm-728
     related:
       - icsm-724
+      - icsm-864
   - id: icsm-730
     title: 复用 BIRD Kernel 协议和 Linux rtnetlink 观测
     status: open

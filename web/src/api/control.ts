@@ -31,6 +31,20 @@ export type CurrentIntent = Scope & {
 };
 export type Preview = components['schemas']['switchyard.v1.PreviewIntentResponse'];
 export type Work = { revision: string; workId: string; planHash?: string };
+export type NodeInstallationPhase = 'awaiting' | 'confirmed' | 'superseded' | 'unknown';
+export type NodeInstallation = {
+  nodeId: string;
+  namespaceId: string;
+  phase: NodeInstallationPhase;
+  confirmedRevision?: string;
+  observedDigest?: string;
+};
+export type Installation = {
+  phase: NodeInstallationPhase | 'partial';
+  desiredRevision?: string;
+  nodes: NodeInstallation[];
+};
+export type VerifiedWork = Work & { artifactDigest?: string; installation?: Installation };
 export type Candidate = { encoded: string; digest: string };
 const maxIntentBytes = 512 * 1024;
 const workID = /^work-[a-f0-9]{64}$/;
@@ -162,15 +176,73 @@ export async function submitIntent(current: CurrentIntent, candidate: Candidate,
   return { revision: data.revision, workId: data.workId, planHash };
 }
 
-export async function getWork(scope: Scope, work: Work): Promise<Work> {
+export async function getWork(scope: Scope, workId: string, expected?: Work): Promise<VerifiedWork> {
+  if (!workID.test(workId)) throw new ControlError(400);
   const { data, response } = await client.GET('/v1/commit-work', {
-    params: { query: { tenantId: scope.tenantId, resourceId: scope.resourceId, workId: work.workId } },
+    params: { query: { tenantId: scope.tenantId, resourceId: scope.resourceId, workId } },
   });
   requireSuccess(response);
-  if (data?.workId !== work.workId || data.revision !== work.revision ||
-      data.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId || (data.planHash || '') !== (work.planHash || '') ||
-      (work.planHash ? !data.artifactDigest || !digest.test(data.artifactDigest) : !!data.artifactDigest)) invalidResult();
-  return work;
+  if (data?.workId !== workId || typeof data.revision !== 'string' || !revision.test(data.revision) ||
+      data.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
+  const planHash = data.planHash === '' ? undefined : data.planHash;
+  const artifactDigest = data.artifactDigest === '' ? undefined : data.artifactDigest;
+  const observation = data.routedInstallation ?? undefined;
+  if ((expected && (workId !== expected.workId || data.revision !== expected.revision || planHash !== expected.planHash)) ||
+      (planHash === undefined ? artifactDigest !== undefined || observation !== undefined :
+        typeof planHash !== 'string' || !digest.test(planHash) ||
+        typeof artifactDigest !== 'string' || !digest.test(artifactDigest))) invalidResult();
+  return {
+    workId, revision: data.revision, planHash, artifactDigest,
+    installation: observation === undefined ? undefined : readInstallation(observation, data.revision),
+  };
+}
+
+type WireInstallation = components['schemas']['switchyard.v1.RoutedInstallationStatus'];
+
+function installationPhase(phase: WireInstallation['phase']): Installation['phase'] {
+  switch (phase) {
+    case 'ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION': return 'awaiting';
+    case 'ROUTED_INSTALLATION_PHASE_PARTIAL': return 'partial';
+    case 'ROUTED_INSTALLATION_PHASE_CONFIRMED': return 'confirmed';
+    case 'ROUTED_INSTALLATION_PHASE_SUPERSEDED': return 'superseded';
+    default: return 'unknown';
+  }
+}
+
+function readInstallation(value: WireInstallation, submitted: string): Installation {
+  const unknown: Installation = { phase: 'unknown', nodes: [] };
+  if (!record(value) || typeof value.desiredRevision !== 'string' || !revision.test(value.desiredRevision) ||
+      BigInt(value.desiredRevision) < BigInt(submitted) || !Array.isArray(value.nodes) ||
+      value.nodes.length === 0 || value.nodes.length > 32) return unknown;
+  const desired = value.desiredRevision;
+  const nodes: NodeInstallation[] = [];
+  const seen = new Set<string>();
+  for (const node of value.nodes) {
+    if (!record(node) || typeof node.nodeId !== 'string' || !node.nodeId || typeof node.namespaceId !== 'string' ||
+        !node.namespaceId) return { ...unknown, desiredRevision: desired };
+    const key = JSON.stringify([node.nodeId, node.namespaceId]);
+    if (seen.has(key)) return { ...unknown, desiredRevision: desired };
+    seen.add(key);
+    const phase = installationPhase(node.phase);
+    const scope = { nodeId: node.nodeId, namespaceId: node.namespaceId };
+    const observed = node.confirmedRevision === '0' ? undefined : node.confirmedRevision;
+    const observedDigest = node.observedDigest === '' ? undefined : node.observedDigest;
+    const hasObservation = typeof observed === 'string' && revision.test(observed) &&
+      BigInt(observed) <= BigInt(desired) && typeof observedDigest === 'string' && digest.test(observedDigest);
+    if (hasObservation && (
+      phase === 'confirmed' && observed === submitted ||
+      phase === 'superseded' && BigInt(observed) > BigInt(submitted) ||
+      phase === 'awaiting' && BigInt(observed) < BigInt(submitted)
+    )) {
+      nodes.push({ ...scope, phase, confirmedRevision: observed, observedDigest });
+    } else {
+      nodes.push({ ...scope, phase: phase === 'awaiting' && observed === undefined && observedDigest === undefined ? 'awaiting' : 'unknown' });
+    }
+  }
+  const confirmed = nodes.filter(node => node.phase === 'confirmed').length;
+  const aggregate = desired !== submitted ? 'superseded' : nodes.some(node => node.phase === 'unknown') ? 'unknown' :
+    confirmed === nodes.length ? 'confirmed' : confirmed > 0 ? 'partial' : 'awaiting';
+  return { phase: installationPhase(value.phase) === aggregate ? aggregate : 'unknown', desiredRevision: desired, nodes };
 }
 
 export async function logout(): Promise<void> {

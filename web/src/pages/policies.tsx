@@ -1,17 +1,17 @@
 import { useState } from 'react';
-import { Alert, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Layout, Menu, Modal, Space, Tag, Typography } from 'antd';
-import zhCN from 'antd/locale/zh_CN';
+import { Alert, Button, Card, Descriptions, Modal, Space, Tag, Typography } from 'antd';
 import ProForm, { ModalForm, ProFormText, ProFormTextArea } from '@ant-design/pro-form';
 import ProTable from '@ant-design/pro-table';
 import type { ProColumns } from '@ant-design/pro-table';
 import {
   ControlError, controlMessage, encodeCandidate, getIntent, getWork, logout, previewIntent, submitIntent,
 } from '../api/control';
-import type { Candidate, CurrentIntent, Intent, Preview, Rule, Scope, Work } from '../api/control';
-import './policies.css';
+import type { Candidate, CurrentIntent, Intent, Preview, Rule, Scope, VerifiedWork, Work } from '../api/control';
+import { ConsoleLayout } from '../components/console-layout';
+import { WorkRecord } from '../components/work-record';
 
 type Reviewed = { preview: Preview; candidate: Candidate; requestId: string };
-type Submission = { work: Work; verified: boolean };
+type Submission = { work: Work; verified?: VerifiedWork; stale?: boolean };
 type RuleFields = { sources?: string; destinations?: string };
 type Busy = 'load' | 'preview' | 'submit' | 'work' | 'logout';
 
@@ -126,9 +126,9 @@ export default function PoliciesPage() {
       setCurrent({ ...current, intent: draft, revision: work.revision, sha256: candidate.digest });
       setReviewed(undefined);
       setReviewOpen(false);
-      setSubmission({ work, verified: false });
-      const verified = await getWork(current, work);
-      setSubmission({ work: verified, verified: true });
+      setSubmission({ work });
+      const verified = await getWork(current, work.workId, work);
+      setSubmission({ work, verified });
     } catch (error) {
       showProblem(error);
     } finally {
@@ -141,8 +141,14 @@ export default function PoliciesPage() {
     setProblem(undefined);
     setBusy('work');
     try {
-      setSubmission({ work: await getWork(current, submission.work), verified: true });
+      const verified = await getWork(current, submission.work.workId, submission.work);
+      setSubmission({ work: submission.work, verified });
     } catch (error) {
+      if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
+        setSubmission({ work: submission.work });
+      } else if (submission.verified) {
+        setSubmission({ ...submission, stale: true });
+      }
       showProblem(error);
     } finally {
       setBusy(undefined);
@@ -180,57 +186,42 @@ export default function PoliciesPage() {
   ];
 
   return (
-    <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#1558a3', borderRadius: 8 } }}>
-      <Layout className="policy-shell">
-        <Layout.Sider theme="light" width={204} breakpoint="lg" collapsedWidth={0} className="policy-sider">
-          <strong className="policy-brand">Switchyard</strong>
-          <nav aria-label="管理导航">
-            <Menu mode="inline" selectedKeys={['policies']} items={[{ key: 'policies', label: <a href="/policies">策略包</a> }]} />
-          </nav>
-        </Layout.Sider>
-        <Layout>
-          <Layout.Header className="policy-header">
-            {current ? <Breadcrumb items={[{ title: current.tenantId }, { title: current.resourceId }]} /> : <span />}
-            <Button type="text" onClick={exitSession} loading={busy === 'logout'} disabled={!!busy && busy !== 'logout'}>退出登录</Button>
-          </Layout.Header>
-          <Layout.Content className="policy-content">
-            <h1>策略包</h1>
-            {problem && <Alert className="policy-alert" showIcon type="warning" message={problem} action={relogin ? <Button type="link" href="/login">重新登录</Button> : undefined} />}
-            <Card className="policy-scope">
-              <ProForm<Scope> layout="inline" onFinish={load} disabled={!!busy}
-                submitter={{ searchConfig: { submitText: '读取策略' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'load' } }}>
-                <ProFormText name="tenantId" label="租户 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
-                <ProFormText name="resourceId" label="策略资源 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
-              </ProForm>
-            </Card>
-            {current && draft && (
-              <>
-                <Descriptions className="policy-summary" items={[
-                  { key: 'revision', label: '当前版本', children: <span data-testid="intent-revision">{current.revision}</span> },
-                  { key: 'default', label: '默认动作', children: actionText(draft.defaultAction) },
-                  { key: 'draft', label: '候选状态', children: dirty ? <Tag color="gold">有变更</Tag> : '无变更' },
-                ]} />
-                <ProTable<Rule> rowKey="id" columns={columns} dataSource={rules} search={false} options={false}
-                  pagination={false} scroll={{ x: 940 }} locale={{ emptyText: '尚无规则' }}
-                  headerTitle="规则" toolBarRender={() => [
-                    <Button key="add" disabled={!!busy} onClick={() => setEditor({})}>添加阻断规则</Button>,
-                    <Button key="preview" type="primary" disabled={!dirty || !!busy} loading={busy === 'preview'} onClick={inspectDraft}>预览差异</Button>,
-                  ]} />
-              </>
-            )}
-            {submission && (
-              <Card className="policy-work" title="工作记录" extra={!submission.verified && <Button loading={busy === 'work'} disabled={!!busy} onClick={checkWork}>核对记录</Button>}>
-                <Descriptions column={1} items={[
-                  { key: 'id', label: '工作 ID', children: <Typography.Text copyable>{submission.work.workId}</Typography.Text> },
-                  { key: 'revision', label: '提交版本', children: submission.work.revision },
-                  { key: 'result', label: '工作状态', children: submission.verified ? '意图提交已核对' : '工作记录待核对' },
-                  { key: 'install', label: '节点状态', children: '安装未确认' },
-                ]} />
-              </Card>
-            )}
-          </Layout.Content>
-        </Layout>
-      </Layout>
+    <ConsoleLayout page="policies" context={current && [current.tenantId, current.resourceId]}
+      busy={!!busy} loggingOut={busy === 'logout'} onLogout={exitSession}>
+      <h1>策略包</h1>
+      {problem && <Alert className="policy-alert" showIcon type="warning" message={problem} action={relogin ? <Button type="link" href="/login">重新登录</Button> : undefined} />}
+      <Card className="policy-scope">
+        <ProForm<Scope> layout="inline" onFinish={load} disabled={!!busy}
+          submitter={{ searchConfig: { submitText: '读取策略' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'load' } }}>
+          <ProFormText name="tenantId" label="租户 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
+          <ProFormText name="resourceId" label="策略资源 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
+        </ProForm>
+      </Card>
+      {current && draft && (
+        <>
+          <Descriptions className="policy-summary" items={[
+            { key: 'revision', label: '当前版本', children: <span data-testid="intent-revision">{current.revision}</span> },
+            { key: 'default', label: '默认动作', children: actionText(draft.defaultAction) },
+            { key: 'draft', label: '候选状态', children: dirty ? <Tag color="gold">有变更</Tag> : '无变更' },
+          ]} />
+          <ProTable<Rule> rowKey="id" columns={columns} dataSource={rules} search={false} options={false}
+            pagination={false} scroll={{ x: 940 }} locale={{ emptyText: '尚无规则' }}
+            headerTitle="规则" toolBarRender={() => [
+              <Button key="add" disabled={!!busy} onClick={() => setEditor({})}>添加阻断规则</Button>,
+              <Button key="preview" type="primary" disabled={!dirty || !!busy} loading={busy === 'preview'} onClick={inspectDraft}>预览差异</Button>,
+            ]} />
+        </>
+      )}
+      {current && submission && (
+        <Card className="policy-work" title="工作记录" extra={
+          <Button loading={busy === 'work'} disabled={!!busy} onClick={checkWork}>{submission.verified ? '刷新状态' : '核对记录'}</Button>
+        }>
+          <WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} />
+          <Button type="link" href={`/installations?${new URLSearchParams({
+            tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId,
+          })}`}>查看安装记录</Button>
+        </Card>
+      )}
       {editor && (
         <ModalForm<RuleFields> key={editor.rule?.id ?? 'new'} open title={editor.rule ? '编辑阻断规则' : '添加阻断规则'}
           initialValues={{ sources: editor.rule?.match.sources?.join('\n'), destinations: editor.rule?.match.destinations?.join('\n') }}
@@ -254,7 +245,7 @@ export default function PoliciesPage() {
           </>
         )}
       </Modal>
-    </ConfigProvider>
+    </ConsoleLayout>
   );
 }
 
