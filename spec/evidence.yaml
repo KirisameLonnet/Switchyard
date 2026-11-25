@@ -1112,3 +1112,18 @@ evidence:
       - icsm-76
     limitations:
       - 只覆盖授权目录内的有界普通文件及其编译绑定，远程获取及 DNS 另行验证
+  - id: icsm-869
+    title: Linux 节点在实际断线与重启中持久隔离受管链冲突
+    kind: test
+    result: supports
+    context: verification/linux-routed-local-conflict-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 正式 serve、真实 etcd SIGSTOP、双节点 Linux BIRD/nftables 和 SIGKILL
+    covers:
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    limitations:
+      - 仅覆盖 Linux 本地冲突隔离，跨节点准入撤销及已激活入口补偿另行验证

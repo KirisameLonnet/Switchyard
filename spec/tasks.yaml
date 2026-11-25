@@ -11570,3 +11570,25 @@ tasks:
       since: 2026-11-25T05:00:44.073Z
       until: 2026-11-25T17:03:14.830Z
       epoch: 2
+  - id: icsm-868
+    title: 节点持续回读隔离受管链冲突并允许精确恢复
+    status: done
+    priority: high
+    intent: build
+    description: 将已确认原生程序与节点检查点同原子写持久化。常驻节点在无授权连接时也会复核已安装程序。稳定受管链差异持久锁定该命名空间的写入口，记录明确原因；只有受保护命令确认原生状态精确恢复才解锁。双节点实测冲突、重启、无关流量及下游推进。
+    source:
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    dependsOn:
+      - icsm-860
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T05:07:31.746Z
+      until: 2026-11-25T17:14:21.164Z
+      epoch: 2

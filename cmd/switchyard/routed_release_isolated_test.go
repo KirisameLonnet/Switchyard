@@ -33,7 +33,11 @@ func routedNativeServeMode(mode string) bool {
 }
 
 func routedMultiServeMode(mode string) bool {
-	return mode == "serve-routed-work" || mode == "serve-routed-deps" || mode == "serve-routed-schedule"
+	return mode == "serve-routed-work" || mode == "serve-routed-deps" || routedScheduleServeMode(mode)
+}
+
+func routedScheduleServeMode(mode string) bool {
+	return mode == "serve-routed-schedule" || mode == "serve-routed-drift"
 }
 
 func routedWriterServeMode(mode string) bool {
@@ -333,8 +337,8 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("initial-block authority accepted an official routed artifact")
 	}
 	t.Log("two official replicas previewed and atomically published the same dual-stack routed artifact, refused missing return evidence, foreign work and stale or different PlanHash, and kept the routed artifact outside the initial block permit")
-	if mode == "serve-routed-schedule" {
-		serveTestRoutedSchedule(t, ctx, dir, config, store, authority, first, second, &work, plan.NativePlans, serverPEM, machines, scheduling, inputs, policy)
+	if routedScheduleServeMode(mode) {
+		serveTestRoutedSchedule(t, ctx, dir, config, store, authority, first, second, &work, plan.NativePlans, serverPEM, machines, scheduling, inputs, policy, mode)
 		return
 	}
 	if mode == "serve-routed-deps" {

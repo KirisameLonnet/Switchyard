@@ -45,6 +45,7 @@ exercise_routed_schedule() {
   node=$first_node
   echo 'actual serial IPv4 and IPv6 stayed blocked before the downstream receipt and crossed both native routers after automatic scheduling and reports'
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-auto-forwarded
+  if [ "$mode" = serve-routed-drift ]; then exercise_routed_drift; return; fi
 
   node=$second_node
   wait_auto_routed_confirmation auto-second 2

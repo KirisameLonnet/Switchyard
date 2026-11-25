@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,11 +27,12 @@ type routedSchedulingReplicas struct {
 	processes [2]serveTestReplica
 	configs   [2]serveConfig
 	addresses [2]string
+	intent    *os.Process
 }
 
 func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
 	browser, peerBrowser *http.Client, work *v1.GetCommitWorkResponse, plans []compiler.LinuxHostNativePlan, serverPEM []byte, machines serveTestMachineCertificates,
-	replicas routedSchedulingReplicas, inputs domain.CompilationInputs, policy []byte,
+	replicas routedSchedulingReplicas, inputs domain.CompilationInputs, policy []byte, mode string,
 ) {
 	t.Helper()
 	if len(plans) != 2 || len(plans[0].PrerequisiteScopes) != 1 || len(plans[1].PrerequisiteScopes) != 0 {
@@ -141,6 +143,10 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 		t.Fatalf("published work did not complete through the automatic path: %d %s", code, raw)
 	}
 	t.Log("two automatic serve coordinators were killed and restarted with a pending serial release; etcd revisions prove one downstream assignment and receipt followed by one upstream assignment and receipt")
+	if mode == "serve-routed-drift" {
+		serveTestAutomaticRoutedDrift(t, ctx, dir, config, intent, browser, peerBrowser, inputs, policy, nodeKeys, replicas.intent)
+		return
+	}
 	serveTestAutomaticRoutedVersions(t, ctx, dir, config, intent, browser, peerBrowser, inputs, policy, nodeKeys, readers)
 }
 

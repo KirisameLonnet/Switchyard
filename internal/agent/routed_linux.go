@@ -47,18 +47,19 @@ type RoutedReceipt struct {
 }
 
 type routedJournalRecord struct {
-	Schema              string                  `json:"schemaVersion"`
-	Permit              domain.RoutedPlanPermit `json:"permit"`
-	BindingDigest       string                  `json:"bindingSha256"`
-	PreroutingBase      string                  `json:"preroutingBaseDigest"`
-	ForwardingBase      string                  `json:"forwardingBaseDigest"`
-	RouteDigest         string                  `json:"routeObservationSha256"`
-	GuardAttempt        uint32                  `json:"guardAttemptGeneration"`
-	GuardDigest         string                  `json:"guardDigest,omitempty"`
-	GuardGeneration     uint32                  `json:"guardGeneration,omitempty"`
-	ClassifierAttempt   uint32                  `json:"classifierAttemptGeneration,omitempty"`
-	ClassifierDigest    string                  `json:"classifierDigest,omitempty"`
-	ConfirmedGeneration uint32                  `json:"confirmedGeneration,omitempty"`
+	Schema              string                     `json:"schemaVersion"`
+	Permit              domain.RoutedPlanPermit    `json:"permit"`
+	BindingDigest       string                     `json:"bindingSha256"`
+	PreroutingBase      string                     `json:"preroutingBaseDigest"`
+	ForwardingBase      string                     `json:"forwardingBaseDigest"`
+	RouteDigest         string                     `json:"routeObservationSha256"`
+	GuardAttempt        uint32                     `json:"guardAttemptGeneration"`
+	GuardDigest         string                     `json:"guardDigest,omitempty"`
+	GuardGeneration     uint32                     `json:"guardGeneration,omitempty"`
+	ClassifierAttempt   uint32                     `json:"classifierAttemptGeneration,omitempty"`
+	ClassifierDigest    string                     `json:"classifierDigest,omitempty"`
+	ConfirmedGeneration uint32                     `json:"confirmedGeneration,omitempty"`
+	Program             *domain.LinuxRoutedProgram `json:"confirmedProgram,omitempty"`
 }
 
 func (r routedJournalRecord) valid() bool {
@@ -66,6 +67,10 @@ func (r routedJournalRecord) valid() bool {
 		!validJournalDigest(r.ForwardingBase) || !validJournalDigest(r.RouteDigest) || r.GuardAttempt == 0 ||
 		r.Permit.OperationID == "" || r.Permit.NodeFence == 0 || r.Permit.ReleaseWorkID == "" ||
 		!validJournalDigest(r.Permit.PlanHash) || !validJournalDigest(r.Permit.ArtifactDigest) {
+		return false
+	}
+	if r.Program != nil && (r.ClassifierDigest == "" || r.Program.NodeID != r.Permit.NodeID ||
+		r.Program.NamespaceID != r.Permit.NamespaceID || !r.Program.GuardNextHop) {
 		return false
 	}
 	if r.GuardDigest == "" {
@@ -84,7 +89,7 @@ func (r routedJournalRecord) save(journal *blockJournal) error {
 	if !r.valid() {
 		return ErrRoutedState
 	}
-	return journal.writeRecord(routedJournalFile, maxJournalBytes, r)
+	return journal.writeRecord(routedJournalFile, maxRoutedJournalBytes, r)
 }
 
 // ApplyRouted changes the protecting forward chain before enabling ingress.
@@ -99,6 +104,9 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 		return empty, err
 	}
 	defer journal.close()
+	if locked, err := readRoutedConflict(journal); err != nil || locked != nil {
+		return empty, errors.Join(ErrRoutedConflict, err)
+	}
 	assignment, err := authorize(ctx)
 	if err != nil {
 		return empty, errors.Join(ErrRoutedAuthorization, err)
@@ -117,7 +125,7 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 		return nil
 	}
 	var record routedJournalRecord
-	found, err := journal.readRecord(routedJournalFile, maxJournalBytes, &record)
+	found, err := journal.readRecord(routedJournalFile, maxRoutedJournalBytes, &record)
 	bindingDigest, bindingErr := routedDigest(e)
 	if err != nil || bindingErr != nil {
 		return empty, ErrRoutedState
@@ -229,7 +237,8 @@ func (e RoutedExecutor) ApplyRouted(ctx context.Context, authorize RoutedAuthori
 	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, native.Generation); err != nil {
 		return empty, err
 	}
-	if needConfirm {
+	if needConfirm || record.Program == nil {
+		record.Program = &program
 		if err := record.save(journal); err != nil {
 			return empty, err
 		}
@@ -249,15 +258,20 @@ func (e RoutedExecutor) observe(ctx context.Context, a RoutedAssignment) (linuxn
 	if err != nil {
 		return native, "", err
 	}
+	digest, err := e.observeRoutedPaths(ctx, a.Program, native.Generation)
+	return native, digest, err
+}
+
+func (e RoutedExecutor) observeRoutedPaths(ctx context.Context, program domain.LinuxRoutedProgram, nativeGeneration uint32) (string, error) {
 	lease := e.Leases.Prerouting
-	routes, err := linuxroute.InspectProgram(ctx, a.Program, lease.Device, lease.Inode, e.ReturnTable)
+	routes, err := linuxroute.InspectProgram(ctx, program, lease.Device, lease.Inode, e.ReturnTable)
 	if err != nil {
-		return native, "", err
+		return "", err
 	}
-	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, native.Generation); err != nil {
-		return native, "", err
+	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, nativeGeneration); err != nil {
+		return "", err
 	}
-	return native, routes.Digest, nil
+	return routes.Digest, nil
 }
 
 func sameRoutedOperation(stored, current domain.RoutedPlanPermit) bool {

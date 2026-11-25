@@ -17,7 +17,7 @@ import (
 
 const routedTransitionFile = "routed-transition.json"
 const routedTransitionSchema = "switchyard.node-routed-transition.v1"
-const maxRoutedTransitionBytes = 512 << 10
+const maxRoutedJournalBytes = 512 << 10
 
 const (
 	transitionForward = iota
@@ -69,7 +69,7 @@ func (r routedTransitionRecord) save(journal *blockJournal) error {
 	if !r.valid() {
 		return ErrRoutedState
 	}
-	return journal.writeRecord(routedTransitionFile, maxRoutedTransitionBytes, r)
+	return journal.writeRecord(routedTransitionFile, maxRoutedJournalBytes, r)
 }
 
 func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, current routedJournalRecord, target RoutedAssignment,
@@ -95,12 +95,11 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, curr
 		return empty, ErrRoutedState
 	}
 	var record routedTransitionRecord
-	found, err := journal.readRecord(routedTransitionFile, maxRoutedTransitionBytes, &record)
+	found, err := journal.readRecord(routedTransitionFile, maxRoutedJournalBytes, &record)
 	if err != nil || found && !record.valid() {
 		return empty, ErrRoutedState
 	}
-	if found && record.Permit.TargetRevision == current.Permit.TargetRevision &&
-		record.Steps[transitionFinal].Digest == current.GuardDigest && record.Steps[transitionClassify].Digest == current.ClassifierDigest {
+	if found && finishedRoutedTransition(record, current) {
 		found = false
 	}
 	if found {
@@ -147,7 +146,7 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, curr
 	confirmed := routedJournalRecord{Schema: routedJournalSchema, Permit: p, BindingDigest: current.BindingDigest,
 		PreroutingBase: program.Prerouting.BaseDigest, ForwardingBase: program.Forwarding.BaseDigest, RouteDigest: routes,
 		GuardAttempt: guard.Attempt, GuardDigest: guard.Digest, GuardGeneration: guard.Generation,
-		ClassifierAttempt: classifier.Attempt, ClassifierDigest: classifier.Digest, ConfirmedGeneration: fresh.Generation}
+		ClassifierAttempt: classifier.Attempt, ClassifierDigest: classifier.Digest, ConfirmedGeneration: fresh.Generation, Program: &program}
 	if err := confirmed.save(journal); err != nil {
 		return empty, err
 	}
@@ -239,13 +238,20 @@ func (e RoutedExecutor) repeatConfirmed(ctx context.Context, journal *blockJourn
 	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, native.Generation); err != nil {
 		return empty, err
 	}
-	if !reflect.DeepEqual(current.Permit, target.Permit) {
+	if !reflect.DeepEqual(current.Permit, target.Permit) || current.Program == nil {
 		current.Permit = target.Permit
+		current.Program = &target.Program
 		if err := current.save(journal); err != nil {
 			return empty, err
 		}
 	}
 	return current.receipt(true), nil
+}
+
+func finishedRoutedTransition(transition routedTransitionRecord, current routedJournalRecord) bool {
+	return transition.Permit.TargetRevision == current.Permit.TargetRevision &&
+		transition.Steps[transitionFinal].Digest == current.GuardDigest &&
+		transition.Steps[transitionClassify].Digest == current.ClassifierDigest
 }
 
 func routedDigest(value any) (string, error) {

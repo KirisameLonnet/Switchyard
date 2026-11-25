@@ -69,7 +69,7 @@ func (e RoutedExecutor) ReadRoutedReceipt() (domain.SignedRoutedInstallation, bo
 
 func (e RoutedExecutor) routedJournalForReceipt(journal *blockJournal) (routedJournalRecord, error) {
 	var record routedJournalRecord
-	found, err := journal.readRecord(routedJournalFile, maxJournalBytes, &record)
+	found, err := journal.readRecord(routedJournalFile, maxRoutedJournalBytes, &record)
 	binding, bindingErr := routedDigest(e)
 	if err != nil || !found || bindingErr != nil || !record.valid() || record.BindingDigest != binding {
 		return routedJournalRecord{}, ErrRoutedState

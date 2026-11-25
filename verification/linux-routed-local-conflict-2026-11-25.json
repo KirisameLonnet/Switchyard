@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-868"],
+  "requirements": ["icsm-83", "icsm-84", "icsm-86"],
+  "workspace": "finicky-vampirebat，基线 ad86efb 与本提交。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-drift",
+      "exit": 0,
+      "transcriptSha256": "c8c97d91eaf1fe75fa57159b6e65a8d043662dc5df88bd91af17247450c0ff13",
+      "outputExcerpt": ["two external nftables edits were retained across SIGKILL and scope restart; only exact operator reconciliation released a real queued permit", "the local watcher detected external conflict with actual etcd suspended; the healthy downstream scope confirmed the next version while the conflicted upstream remained held until an exact repair", "--- PASS: TestIsolatedServeBrowser (32.60s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-schedule",
+      "exit": 0,
+      "transcriptSha256": "6a2263cf3708bb925bc2dfcef554747769f356d18242437c702043e1ae2bd207",
+      "outputExcerpt": ["the same long-running native nodes served the new IPv6 target in revision two and restored the prior policy in revision three while IPv4 stayed available", "--- PASS: TestIsolatedServeBrowser (22.40s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-watch",
+      "exit": 0,
+      "transcriptSha256": "d3e2f01fa31e78aa90ec5abf3556c0978bd78327fb7e7f31e2e2d9f9acb56f8c",
+      "outputExcerpt": ["expired receipt replay from the node journal preserved both native chains and the sealed bytes; missing server history was rejected", "--- PASS: TestIsolatedServeBrowser (25.01s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "00a87db9f5033841ed86bf786001fe3a4a566c8ad9b8e3eb9911802a52503c0d",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    },
+    {
+      "command": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go build -o /home/KirisameLonnet/.cache/switchyard/isolated-tmp/switchyard-drift-freebsd ./cmd/switchyard",
+      "exit": 0,
+      "transcriptSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "scope": [
+    "在双节点隔离命名空间暂停实际意图 etcd，节点仍检测到受管链外部修改，持久记录原检查点和原因。节点重启及第二次外部改写均未解除暂停，也未覆盖外部修改。",
+    "旧版真实双栈报文在隔离期间继续往返。控制面恢复后，下游独立确认新版，上游保留旧版。恢复两条原生链后，普通安装入口仍拒绝有效新许可。显式恢复核对原生规则、挂接和路径后才重新安装，新版两节点实际确认并转发。"
+  ],
+  "limitations": ["覆盖 Linux 本地隔离与显式解锁。中心冲突报告、下游准入撤销及已经激活的上游补偿另行验证。FreeBSD 仅交叉编译。"]
+}

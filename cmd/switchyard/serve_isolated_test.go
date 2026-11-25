@@ -242,7 +242,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestGRPC(t, ctx, dir, operator, config, pem, machines)
 		return
 	}
-	if mode == "serve-routed-work" || mode == "serve-routed-watch" || mode == "serve-routed-schedule" {
+	if mode == "serve-routed-work" || mode == "serve-routed-watch" || routedScheduleServeMode(mode) {
 		next := initial["tenant-a"]
 		next.OperationID, next.ExpectedRevision = "grant-2-routed-work-machine", 1
 		machine := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
@@ -251,7 +251,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		config.GRPC.Work = "127.0.0.1:8555"
 		config.RoutedReceiptNodes = routedReceiptTestPrincipals(machines)
 	}
-	if mode == "serve-routed-schedule" {
+	if routedScheduleServeMode(mode) {
 		config.RoutedCoordinator = []etcd.RoutedResourceScope{{TenantID: "tenant-a", ResourceID: "policy"}}
 	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
@@ -260,7 +260,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == "serve-routed-work" || mode == "serve-routed-watch" {
 		peerConfig.GRPC.Work = routedWorkReceiptPeer
 	}
-	if mode == "serve-routed-schedule" {
+	if routedScheduleServeMode(mode) {
 		peerConfig.GRPC.Work = net.JoinHostPort(routedWorkControlAddress, "8555")
 	}
 	secondReplica := startServeTestReplica(t, ctx, dir, peerConfig, replicaTwo)
@@ -317,7 +317,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if routedServeMode(mode) {
 		serveTestRoutedRelease(t, ctx, dir, config, intent, authority, client, peer, mode, pem, machines,
 			routedSchedulingReplicas{processes: [2]serveTestReplica{firstReplica, secondReplica},
-				configs: [2]serveConfig{config, peerConfig}, addresses: [2]string{replicaOne, replicaTwo}})
+				configs: [2]serveConfig{config, peerConfig}, addresses: [2]string{replicaOne, replicaTwo}, intent: intentProcess})
 		return
 	}
 	if nativeServeMode(mode) {

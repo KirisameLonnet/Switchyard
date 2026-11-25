@@ -5,6 +5,7 @@ package linuxnft
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/netip"
 	"reflect"
@@ -22,9 +23,10 @@ type RoutedChainObservation struct {
 }
 
 type RoutedNFTObservation struct {
-	Generation uint32                 `json:"generation"`
-	Prerouting RoutedChainObservation `json:"prerouting"`
-	Forwarding RoutedChainObservation `json:"forwarding"`
+	Generation         uint32                 `json:"generation"`
+	Prerouting         RoutedChainObservation `json:"prerouting"`
+	Forwarding         RoutedChainObservation `json:"forwarding"`
+	AttachmentConflict string                 `json:"attachmentConflict,omitempty"`
 }
 
 func ObserveRouted(ctx context.Context, nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) (RoutedNFTObservation, error) {
@@ -59,6 +61,13 @@ func observeRouted(ctx context.Context, conn *netlink.Conn, nftPath, version str
 	var state [2]RoutedChainObservation
 	for index, a := range attachments {
 		if err := checkChainAttachment(rules, a.lease, version, a.hook); err != nil {
+			if errors.Is(err, ErrLease) {
+				after, readErr := readGeneration(conn)
+				if readErr != nil || after != generation {
+					return empty, ErrDrift
+				}
+				return RoutedNFTObservation{Generation: generation, AttachmentConflict: a.hook}, err
+			}
 			return empty, err
 		}
 		raw, err := listRoutedChain(ctx, nftPath, a.lease)

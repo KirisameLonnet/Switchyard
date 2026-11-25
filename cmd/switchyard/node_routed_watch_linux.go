@@ -50,6 +50,7 @@ type nodeRoutedWatchEvent struct {
 	State          string `json:"state"`
 	OperationID    string `json:"operationId,omitempty"`
 	TargetRevision uint64 `json:"targetRevision,omitempty"`
+	Reason         string `json:"reason,omitempty"`
 }
 
 func runNodeRoutedWatch(args []string, out io.Writer) error {
@@ -61,8 +62,7 @@ func runNodeRoutedWatch(args []string, out io.Writer) error {
 		return errors.New("usage: switchyard node-routed-watch --config FILE")
 	}
 	var config nodeRoutedWatchConfig
-	if !readRoutedNodeConfig(configFile.value, &config) || config.Authority.Intent.Root == "" || config.SigningKey == "" ||
-		config.Leases.Prerouting.TenantID != config.Scope.TenantID || config.Leases.Forwarding.TenantID != config.Scope.TenantID {
+	if !readRoutedWatchConfig(configFile.value, &config) || config.Authority.Intent.Root == "" || config.SigningKey == "" {
 		return errors.New("invalid private routed watch configuration")
 	}
 	receiver, err := openNodeReceiptConnection(config.Receipt)
@@ -97,6 +97,15 @@ func runNodeRoutedWatch(args []string, out io.Writer) error {
 	return watch.run(ctx)
 }
 
+func readRoutedWatchConfig(path string, config *nodeRoutedWatchConfig) bool {
+	if !readRoutedNodeConfig(path, config) {
+		return false
+	}
+	p, f, scope := config.Leases.Prerouting, config.Leases.Forwarding, config.Scope
+	return p.TenantID == scope.TenantID && p.NodeID == scope.NodeID && p.Namespace == scope.NamespaceID &&
+		f.TenantID == scope.TenantID && f.NodeID == scope.NodeID && f.Namespace == scope.NamespaceID
+}
+
 func openNodeReceiptConnection(config nodeReceiptEndpoint) (*grpc.ClientConn, error) {
 	host, port, addressErr := net.SplitHostPort(config.Address)
 	number, portErr := strconv.ParseUint(port, 10, 16)
@@ -120,12 +129,21 @@ type nodeRoutedWatch struct {
 	signer    domain.NodeRecoverySigner
 	output    *json.Encoder
 	lastEvent nodeRoutedWatchEvent
+	lastAudit agent.RoutedLocalObservation
 	confirmed *etcd.RoutedPlanRequest
 	pending   *domain.SignedRoutedInstallation
 }
 
 func (w *nodeRoutedWatch) run(ctx context.Context) error {
 	for ctx.Err() == nil {
+		paused, err := w.observe(ctx)
+		if err != nil {
+			return err
+		}
+		if paused {
+			waitRoutedRetry(ctx, 2*time.Second)
+			continue
+		}
 		read, cancel := context.WithTimeout(ctx, 10*time.Second)
 		cursor, err := w.feed.Read(read)
 		cancel()
@@ -140,6 +158,9 @@ func (w *nodeRoutedWatch) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if w.lastAudit.TargetRevision != 0 || w.confirmed != nil {
+			delay = min(delay, 4*time.Second)
+		}
 		wake, stop := context.WithTimeout(ctx, delay)
 		err = w.feed.Wait(wake, cursor.Revision)
 		interrupted := err != nil && wake.Err() == nil
@@ -149,6 +170,33 @@ func (w *nodeRoutedWatch) run(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (w *nodeRoutedWatch) observe(ctx context.Context) (bool, error) {
+	read, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	audit, err := w.config.ObserveRouted(read)
+	paused := err != nil || audit.State == agent.RoutedOwnershipConflicted
+	if err != nil {
+		audit = agent.RoutedLocalObservation{State: agent.RoutedObservationUnknown, Reason: "local-journal-unavailable"}
+	}
+	if audit == w.lastAudit {
+		return paused, nil
+	}
+	previous := w.lastAudit.State
+	w.lastAudit = audit
+	state := string(audit.State)
+	switch audit.State {
+	case agent.RoutedNotObserved:
+		return paused, nil
+	case agent.RoutedObserved:
+		if previous != agent.RoutedObservationUnknown && previous != agent.RoutedOwnershipConflicted && previous != agent.RoutedPathChanged {
+			return paused, nil
+		}
+		state = "observation-restored"
+	}
+	return paused, w.output.Encode(nodeRoutedWatchEvent{State: state, OperationID: audit.OperationID,
+		TargetRevision: audit.TargetRevision, Reason: audit.Reason})
 }
 
 func (w *nodeRoutedWatch) reconcile(ctx context.Context, request *etcd.RoutedPlanRequest) (time.Duration, error) {
