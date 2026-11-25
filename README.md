@@ -56,7 +56,7 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断或固定双栈主机路由发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。[纯阻断发布隔离验收](verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](verification/routed-host-publication-2026-11-25.json)
 
-大制品发布使用 `serve` 的可选 `releaseObjects`。在全部控制面副本升级后配置同一个 S3 `endpoint`、`region`、`bucket` 和 `caPem`，并用 `credentialsFile` 指向私有绝对路径。凭据 JSON 包含 `accessKeyId` 和 `secretAccessKey`。临时凭据还需提供 `sessionToken` 和 `expiresAt`。存储角色需要条件创建和读取权限，删除由独立的回收角色管理。对象不可验证时，Work 查询和幂等重放返回不可用。
+大制品发布使用 `serve` 的可选 `releaseObjects`。在全部控制面副本升级后配置同一个 S3 `endpoint`、`region`、`bucket` 和 `caPem`，并用 `credentialsFile` 指向私有绝对路径。凭据 JSON 包含 `accessKeyId` 和 `secretAccessKey`。临时凭据还需提供 `sessionToken` 和 `expiresAt`。存储角色需要条件创建和读取权限，删除由独立的回收角色管理。对象不可验证时，Work 查询和幂等重放返回不可用。S3 进程恢复后可以用原提交内容和幂等键续发。[S3 崩溃续发验收](verification/s3-crash-resume-2026-11-25.json)
 
 `switchyard import-rule-sources --config PRIVATE_FILE` 从配置的租户目录导入 `cidr-list.v1` 普通文件。私有 JSON 包含 `tenantId`、`version`、绝对目录 `root` 及 `sources` 列表。每个来源填写 `sourceId`、`groupId`、`format`、`upstreamVersion`、`upstreamSha256`、目录内的相对 `file` 与 `maximumBytes`，可同时填写 Base64URL 无填充的 Ed25519 `signer`、`signature`。输出的 `snapshot` 用于登记的 `sources`，`addressGroups` 用于候选意图。编译时使用这些组须保留完整成员。任何一项导入失败均返回错误，原登记代次可继续使用。[本地规则源和实际路由验收](verification/linux-routed-ip-source-2026-11-25.json)
 

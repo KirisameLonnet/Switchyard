@@ -46,7 +46,7 @@ func TestIsolatedReleaseObjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(store.client.CloseIdleConnections)
+	t.Cleanup(store.CloseIdleConnections)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	content := bytes.Repeat([]byte{'w'}, 737886)
@@ -107,7 +107,7 @@ func TestIsolatedReleaseObjects(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(untrusted.client.CloseIdleConnections)
+		t.Cleanup(untrusted.CloseIdleConnections)
 		if raw, err := untrusted.Read(ctx, ref); raw != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("untrusted certificate or signing credential released bytes")
 		}
@@ -162,10 +162,10 @@ func (f fixtureRoundTrip) RoundTrip(request *http.Request) (*http.Response, erro
 
 func withFixtureTransport(store *Store, wrap func(*http.Request, http.RoundTripper) (*http.Response, error)) *Store {
 	copy := *store
-	client := *store.client
+	client := *store.writeClient
 	base := client.Transport
 	client.Transport = fixtureRoundTrip(func(request *http.Request) (*http.Response, error) { return wrap(request, base) })
-	copy.client = &client
+	copy.writeClient = &client
 	return &copy
 }
 
@@ -182,7 +182,7 @@ func fixturePutAtKey(ctx context.Context, store *Store, ref Reference, data []by
 	if err := store.signer.SignHTTP(ctx, store.credentials, request, digest, "s3", store.region, time.Now()); err != nil {
 		return err
 	}
-	response, err := store.client.Do(request)
+	response, err := store.writeClient.Do(request)
 	if err != nil {
 		return err
 	}

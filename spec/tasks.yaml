@@ -12525,7 +12525,7 @@ tasks:
       - icsm-919
   - id: icsm-934
     title: 恢复 S3 进程崩溃后的正式大制品续发
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-920
@@ -12536,6 +12536,16 @@ tasks:
       - icsm-122
     dependsOn:
       - icsm-919
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T09:56:05.269Z
+      until: 2026-11-25T22:04:11.097Z
+      epoch: 2
   - id: icsm-935
     title: 在正式协调器验证跨平台版本与恢复顺序
     status: ready
@@ -12809,3 +12819,54 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-952
+    title: Elicit six-part quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    priority: high
+    question: Elicit six-part quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-84:scenario~5
+  - id: icsm-953
+    title: Quantify response measure in quality scenario for icsm-84
+    status: ready
+    source:
+      - icsm-84
+    question: Quantify response measure in quality scenario for icsm-84
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-84:measure
+    resultSubject: icsm-84
+    originKey: qaw:icsm-84:measure~5
+    dependsOn:
+      - icsm-952
+  - id: icsm-954
+    title: Rank quality scenario for icsm-84 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-84
+    priority: low
+    question: Rank quality scenario for icsm-84 in a stakeholder workshop
+    subject: icsm-84
+    scope:
+      - icsm-84
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-84:priority~5
+    dependsOn:
+      - icsm-953

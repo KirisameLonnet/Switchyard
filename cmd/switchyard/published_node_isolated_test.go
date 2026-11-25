@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/auth/grantadmin"
@@ -137,14 +139,33 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 		id := fmt.Sprintf("publish-native-%d", expected+1)
 		pre["idempotencyKey"], pre["requestId"], pre["intentJson"], pre["planHash"] = id, id, candidate, preview.PlanHash
 		submit := []byte(testJSON(t, pre))
-		code, data = serveTestRequest(t, ctx, browser, http.MethodPost, "/v1/intent:submit", submit, true)
-		if s3Crash && expected == 2 && code == http.StatusServiceUnavailable {
-			t.Log("the first post-crash publication returned unavailable; repeating the exact request and idempotency key")
-			code, data = serveTestRequest(t, ctx, browser, http.MethodPost, "/v1/intent:submit", submit, true)
+		publisher := *browser
+		resuming := s3Crash && expected == 2
+		if resuming {
+			// The shipped console allows twelve seconds per control API request.
+			publisher.Timeout = 12 * time.Second
+		}
+		const submitPath = "/v1/intent:submit"
+		started := time.Now()
+		code, data, err := serveTestExchange(ctx, &publisher, http.MethodPost, submitPath, submit, true)
+		if resuming && (code == http.StatusServiceUnavailable || errors.Is(err, context.DeadlineExceeded)) {
+			t.Logf("first post-crash publication returned status %d and error %v after %s; retrying the exact request", code, err, time.Since(started))
+			code, data, err = serveTestExchange(ctx, &publisher, http.MethodPost, submitPath, submit, true)
+		}
+		if err != nil {
+			t.Fatalf("publication transport failed for revision %d: %v", expected+1, err)
 		}
 		var release v1.SubmitIntentResponse
 		if code != http.StatusOK || protojson.Unmarshal(data, &release) != nil || release.Revision != expected+1 {
 			t.Fatalf("shipped serve did not publish revision %d: status %d (%s)", expected+1, code, data)
+		}
+		if resuming {
+			code, data = serveTestRequest(t, ctx, &publisher, http.MethodPost, submitPath, submit, true)
+			var replay v1.SubmitIntentResponse
+			if code != http.StatusOK || protojson.Unmarshal(data, &replay) != nil || !proto.Equal(&replay, &release) {
+				t.Fatalf("post-crash retry changed the committed result: status %d (%s)", code, data)
+			}
+			t.Logf("post-crash revision %d and exact idempotent replay succeeded in %s", release.Revision, time.Since(started))
 		}
 		path := "/v1/commit-work?tenantId=" + tenant + "&resourceId=" + resource + "&workId=" + release.WorkId
 		code, data = serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
@@ -285,8 +306,21 @@ func serveTestPublishedNode(t *testing.T, ctx context.Context, dir string, confi
 			}
 		}
 	}
-	publish(2)
+	latest := publish(2)
 	if s3Crash {
+		path := "/v1/commit-works?tenantId=" + tenant + "&resourceId=" + resource + "&pageSize=4"
+		code, data := serveTestRequest(t, ctx, browser, http.MethodGet, path, nil, false)
+		var list v1.ListCommitWorkResponse
+		if code != http.StatusOK || protojson.Unmarshal(data, &list) != nil || len(list.Items) != 3 || list.NextBeforeRevision != 0 {
+			t.Fatalf("post-crash history did not contain exactly three releases: status %d (%s)", code, data)
+		}
+		for i, work := range []*v1.GetCommitWorkResponse{latest, current, old} {
+			entry := list.Items[i]
+			if entry == nil || entry.WorkId != work.WorkId || entry.Revision != work.Revision || entry.ArtifactDigest != work.ArtifactDigest {
+				t.Fatalf("post-crash history changed Work at revision %d", work.Revision)
+			}
+		}
+		t.Log("the formal Work list contained exactly the three original revision identities after the retry")
 		t.Log("after SIGKILL and restart, S3 served the exact historical objects and accepted a new formal release")
 	}
 	writeServeTestFile(t, "/tmp/native-obsolete", []byte("ready\n"))

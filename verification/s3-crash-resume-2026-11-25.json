@@ -1,0 +1,78 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-934"],
+  "requirements": ["icsm-84", "icsm-109", "icsm-122"],
+  "workspace": "finicky-vampirebat，基线 78a8c6c 加本记录中的 S3 时限和正式联测改动。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto、Go go1.27.4-X:nodwarf5、Docker 29.9.3 rootless、RootlessKit 3.3.0",
+    "dependencies": "SeaweedFS 4.55 社区版、etcd 3.6.17、PostgreSQL 17.7、Kratos 26.2.0、nftables 1.1.7",
+    "isolation": "签名 HTTPS S3 在私有目录持久化。在隔离网络启动两个正式 HTTPS serve、独立恢复权威和实际 Linux 节点。固定摘要的二进制和镜像由夹具核对。"
+  },
+  "commandEnvironment": "TMPDIR、GOTMPDIR、SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_ETCD_TEST_ARCHIVE 和 SWITCHYARD_S3_TEST_BINARY 指向项目私有缓存，DOCKER_HOST 指向独立的 rootless daemon。",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-node-crash",
+      "configuration": "修复前，保留 55e8a5b 工作区记录中的复现结果",
+      "exit": 1,
+      "transcriptSha256": "e83741a6e22a5b13b84dc53fa01f2a87afe9a981a8b40f0ccbd055e1674adc18",
+      "outputExcerpt": ["shipped serve did not publish revision 3: status 503", "--- FAIL: TestIsolatedServeBrowser (23.21s)"]
+    },
+    {
+      "command": "unshare -Urn bash <temporary-probe-runner>，用基线 Go 适配器和 curl SigV4 在同一恢复进程及作用域创建各自的新对象",
+      "exit": 0,
+      "transcriptSha256": "4bcd34240a163edaa9d0e5fbc67a1a19a3b05ec28dc355337ac068db4ea62591",
+      "outputExcerpt": [
+        "historical read succeeded through the original Go HTTP client after SIGKILL",
+        "Go Stage after 4.014s: release object could not be verified",
+        "curl fresh write after the Go attempt: status=200 time=7.341209 http=2",
+        "same Go client verified the new curl object"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-node-crash",
+      "exit": 0,
+      "transcriptSha256": "c64fbfaefdaeec7090bd825c2d05905ddf22af685ff95170a905aa128785caa7",
+      "outputExcerpt": [
+        "official node-apply fetched the publication, changed only the leased kernel chain and reconciled the lost receipt",
+        "first post-crash publication returned status 503 and error <nil> after 10.114878676s; retrying the exact request",
+        "post-crash revision 3 and exact idempotent replay succeeded in 11.299483339s",
+        "the formal Work list contained exactly the three original revision identities after the retry",
+        "independent recovery refused missing and altered proofs, accepted the actual kernel watermark, and recovered exact duplicates",
+        "--- PASS: TestIsolatedServeBrowser (26.93s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-release",
+      "exit": 0,
+      "transcriptSha256": "8b8ab7d4479e4e2b3d93b7b9537f9ae83099c6ed2f7e8d53fc4fc978ad0e6d6f",
+      "outputExcerpt": [
+        "both shipped HTTPS replicas published/replayed one release with 737879 exact S3 bytes, 20 native programs and 1000 roles",
+        "real S3 process loss withheld artifact, work, list and replay; stored artifact and Work recovered unchanged after provider restart",
+        "--- PASS: TestIsolatedServeBrowser (12.67s)"
+      ]
+    },
+    {
+      "command": "internal/integration/s3release/test_isolated.sh",
+      "exit": 0,
+      "transcriptSha256": "5f3fdb0fdd52fab764a824566cb2d8ed972326a7454e9491b448b72cf4ee0b2a",
+      "outputExcerpt": [
+        "actual HTTPS S3 returned one 200 and one 412; both calls verified 737886 exact bytes",
+        "real S3 response loss recovered from stored bytes; other scope, bad credentials, untrusted TLS, size and digest mismatches withheld bytes",
+        "--- PASS: TestIsolatedReleaseObjects (1.11s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=VERIFIED_ETCD_3_6_17 make check",
+      "exit": 0,
+      "transcriptSha256": "53e8e0f2c8c2e3c277190788b343ec1e651f83a13e18e39a1487191948b50bc6",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "SIGKILL 后新发布可经同一幂等键续发。正式授权查询核对三条 Work 的原标识、版本和制品摘要，旧许可随新目标被拒绝。测试客户端采用正式控制台的 12 秒单请求时限。",
+    "故障期间一个实际 Linux 节点在原生内核安装已领取的作用域制品，随后从实际规则恢复回执。容量夹具还包含 19 个其他编译作用域。"
+  ],
+  "limitations": [
+    "首次续发仍可能返回有界 503，客户端重试需保留同一提交内容及幂等键。外置历史从新 etcd 集群的完整接管、20 个真实节点转发和吞吐验收分别由 icsm-933 与 icsm-939 跟踪。"
+  ]
+}

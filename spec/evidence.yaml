@@ -1546,3 +1546,23 @@ evidence:
       - icsm-132
     limitations:
       - 真实 OPNsense IPv6 UDP 与 IPv4 TCP 分别发布。正式节点安装、接管和混合平台拓扑仍在下游任务。
+  - id: icsm-951
+    title: 正式发布在 S3 崩溃后恢复续发并保持唯一 Work
+    kind: test
+    result: supports
+    context: verification/s3-crash-resume-2026-11-25.json
+    coverage: partial
+    configuration: SeaweedFS 4.55、etcd 3.6.17、Kratos 26.2.0、PostgreSQL 17.7、rootless Docker 和一个实际 Linux 节点
+    scenario: 真实 SIGKILL、相同数据目录重启、历史查询、原键重试、正式 Work 列表及实际节点回执恢复
+    version: finicky-vampirebat 基线 78a8c6c 加故障修复工作区
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: test_isolated.sh serve-large-node-crash
+    covers:
+      - icsm-84
+      - icsm-109
+      - icsm-122
+    limitations:
+      - 首次可返回有界 503。覆盖 1 个实际 Linux 节点及其他 19 个编译作用域；跨集群接管和 20 节点吞吐另有任务。

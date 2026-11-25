@@ -202,7 +202,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			if mode == "serve-console" || mode == "serve-release" || routedServeMode(mode) || nativeServeMode(mode) {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
 			}
-			if tenant == "tenant-a" && (mode == "serve-console" ||
+			if tenant == "tenant-a" && (mode == "serve-console" || mode == "serve-large-node-crash" ||
 				mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1") {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkListOperation})
 			}

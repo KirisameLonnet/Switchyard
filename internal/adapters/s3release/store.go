@@ -56,7 +56,8 @@ type Store struct {
 	bucket      string
 	credentials aws.Credentials
 	signer      *v4.Signer
-	client      *http.Client
+	readClient  *http.Client
+	writeClient *http.Client
 }
 
 func New(endpoint, region, bucket string, credentials aws.Credentials, roots *x509.CertPool) (*Store, error) {
@@ -78,19 +79,27 @@ func New(endpoint, region, bucket string, credentials aws.Credentials, roots *x5
 		MaxIdleConnsPerHost:   4,
 		DisableCompression:    true,
 	}
+	reader := &http.Client{Transport: transport, Timeout: 6 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// Conditional creation can wait for storage allocation after a restart.
+	// Keep verified reads on their existing shorter transport deadline.
+	writeTransport := transport.Clone()
+	writeTransport.ResponseHeaderTimeout = 10 * time.Second
+	writer := &http.Client{Transport: writeTransport, Timeout: 12 * time.Second, CheckRedirect: reader.CheckRedirect}
 	return &Store{endpoint: *parsed, region: region, bucket: bucket, credentials: credentials,
-		signer: v4.NewSigner(func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true }),
-		client: &http.Client{Transport: transport, Timeout: 6 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-	}, nil
+		signer:     v4.NewSigner(func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true }),
+		readClient: reader, writeClient: writer}, nil
 }
 
-func (s *Store) CloseIdleConnections() { s.client.CloseIdleConnections() }
+func (s *Store) CloseIdleConnections() {
+	s.readClient.CloseIdleConnections()
+	s.writeClient.CloseIdleConnections()
+}
 
 // Stage creates a scoped object once and then independently verifies its
 // bytes. A concurrent write or a lost response must prove the same result.
 func (s *Store) Stage(ctx context.Context, ref Reference, content []byte) error {
-	if s == nil || s.client == nil || ctx == nil || !ref.Valid() || len(content) != ref.Size || digest(content) != ref.SHA256 {
+	if s == nil || s.writeClient == nil || ctx == nil || !ref.Valid() || len(content) != ref.Size || digest(content) != ref.SHA256 {
 		return ErrInvalid
 	}
 	response, err := s.request(ctx, http.MethodPut, ref, content)
@@ -108,7 +117,7 @@ func (s *Store) Stage(ctx context.Context, ref Reference, content []byte) error 
 
 // Read checks the exact published length and SHA-256 before returning bytes.
 func (s *Store) Read(ctx context.Context, ref Reference) ([]byte, error) {
-	if s == nil || s.client == nil || ctx == nil || !ref.Valid() {
+	if s == nil || s.readClient == nil || ctx == nil || !ref.Valid() {
 		return nil, ErrInvalid
 	}
 	response, err := s.request(ctx, http.MethodGet, ref, nil)
@@ -139,16 +148,18 @@ func (s *Store) request(ctx context.Context, method string, ref Reference, conte
 		return nil, ErrUnavailable
 	}
 	payloadDigest := digest(nil)
+	client := s.readClient
 	if method == http.MethodPut {
 		request.Header.Set("If-None-Match", "*")
 		request.Header.Set("Content-Type", "application/octet-stream")
 		payloadDigest = ref.SHA256
+		client = s.writeClient
 	}
 	request.Header.Set("X-Amz-Content-Sha256", payloadDigest)
 	if err := s.signer.SignHTTP(ctx, s.credentials, request, payloadDigest, "s3", s.region, time.Now()); err != nil {
 		return nil, ErrUnavailable
 	}
-	return s.client.Do(request)
+	return client.Do(request)
 }
 
 func validScope(value string) bool {
