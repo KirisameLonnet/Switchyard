@@ -539,6 +539,7 @@ options:
     related:
       - icsm-750
       - icsm-832
+      - icsm-899
   - id: icsm-779
     title: Ory Kratos 原生管理恢复码与原生密码设置
     status: open

@@ -132,6 +132,11 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 		t.Fatal("official restart lost or duplicated the still pending downstream operation")
 	}
 	writeServeTestFile(t, "/tmp/routed-auto-configured", []byte("ready\n"))
+	if mode == "serve-routed-late-receipt" {
+		serveTestRoutedLateReceipt(t, ctx, dir, config, intent, browser, peerBrowser, inputs, policy,
+			nodeKeys, readers[1], downstreamAssignment.Permit)
+		return
+	}
 	waitRoutedPreflight(t, ctx, "auto-forwarded")
 	upstream := readOperations(0)
 	redown := readOperations(1)

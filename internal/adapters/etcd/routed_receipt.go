@@ -93,11 +93,14 @@ func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPla
 	key, operation := routedAssignmentKeys(s.root, p)
 	receipt, watermark := routedReceiptKeys(s.root, p)
 	conflict := routedConflictKey(s.root, p.RecoveryScope())
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation), clientv3.OpGet(receipt), clientv3.OpGet(watermark), clientv3.OpGet(conflict)).Commit()
+	keys := publishedRoutedKeys(s.root, p)
+	ready := routedReadyKey(s.root, p.TenantID, p.NodeID, p.NamespaceID)
+	names := []string{key, operation, receipt, watermark, conflict, keys.current, ready}
+	reply, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return false, err
 	}
-	records, err := transactionReads(reply.Responses, 5)
+	records, err := transactionReads(reply.Responses, len(names))
 	if err != nil {
 		return false, domain.ErrRoutedReceipt
 	}
@@ -119,6 +122,19 @@ func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPla
 	}
 	conditions := []clientv3.Cmp{recordCondition(key, current), recordCondition(operation, assigned),
 		recordCondition(receipt, nil), recordCondition(watermark, installed), recordCondition(conflict, records[4])}
+	pointer := records[5]
+	if !durableAuthRecord(pointer, 8<<10) {
+		return false, domain.ErrRoutedReceipt
+	}
+	conditions = append(conditions, recordCondition(keys.current, pointer))
+	writes := []clientv3.Op{clientv3.OpPut(receipt, string(raw)), clientv3.OpPut(watermark, string(raw))}
+	if pointer.ModRevision != r.ReleaseRevision {
+		if !p.ScopedOperation || p.ExpectedCurrentRevision != 0 || installed != nil || records[4] != nil || records[6] != nil {
+			return false, domain.ErrRoutedReceipt
+		}
+		conditions = append(conditions, recordCondition(ready, nil))
+		return s.recordLateFirstRoutedReceipt(ctx, p, pointer, r.ReleaseRevision, conditions, writes)
+	}
 	if installed != nil {
 		previousKey, err := s.verifyRoutedWatermark(ctx, p, signer, installed, records[4])
 		if err != nil {
@@ -128,19 +144,44 @@ func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPla
 	} else if records[4] != nil {
 		return false, domain.ErrRoutedReceipt
 	}
-	keys := publishedRoutedKeys(s.root, p)
 	inputFence := inputFenceKey(inputsKey(keys))
-	conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(keys.current), "=", r.ReleaseRevision),
-		clientv3.Compare(clientv3.LeaseValue(keys.current), "=", 0), clientv3.Compare(clientv3.Value(inputFence), "=", r.InputFence),
+	conditions = append(conditions, clientv3.Compare(clientv3.Value(inputFence), "=", r.InputFence),
 		clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0))
 	conditions = append(conditions, routedDependencyConditions(s.root, p.TenantID, r.Dependencies)...)
 	if !currentRoutedPermit(p, s.writer.head, time.Now()) {
 		return false, domain.ErrRoutedReceipt
 	}
-	ready := routedReadyKey(s.root, p.TenantID, p.NodeID, p.NamespaceID)
-	writes := []clientv3.Op{clientv3.OpPut(receipt, string(raw)), clientv3.OpPut(watermark, string(raw)), clientv3.OpPut(ready, digestBytes(raw))}
+	writes = append(writes, clientv3.OpPut(ready, digestBytes(raw)))
 	if records[4] != nil {
 		writes = append(writes, clientv3.OpDelete(conflict))
+	}
+	committed, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
+	return err == nil && !committed.Succeeded, err
+}
+
+// A superseded first installation establishes the native predecessor of a
+// new operation without advertising dependency readiness for either target.
+func (s *Store) recordLateFirstRoutedReceipt(ctx context.Context, p domain.RoutedPlanPermit, pointer *mvccpb.KeyValue,
+	previousRelease int64, conditions []clientv3.Cmp, writes []clientv3.Op,
+) (bool, error) {
+	current, err := readCurrent(pointer)
+	if err != nil || current.Revision <= p.TargetRevision || pointer.ModRevision <= previousRelease {
+		return false, domain.ErrRoutedReceipt
+	}
+	next := p
+	next.TargetRevision, next.ReleaseWorkID = current.Revision, current.WorkID
+	names := historyKeys(publishedRoutedKeys(s.root, next))
+	snapshot, err := s.txn(ctx).If(conditions...).Then(routedDependencyReads(names)...).Commit()
+	if err != nil || !snapshot.Succeeded {
+		return err == nil, err
+	}
+	history, err := transactionReads(snapshot.Responses, len(names))
+	if err != nil || verifyHistory(history, p.TenantID, p.ReleaseResourceID, current.Revision, current.WorkID, current.Digest, "") != nil ||
+		history[1].CreateRevision != pointer.ModRevision || !currentRoutedPermit(p, s.writer.head, time.Now()) {
+		return false, domain.ErrRoutedReceipt
+	}
+	for i, name := range names {
+		conditions = append(conditions, recordCondition(name, history[i]))
 	}
 	committed, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	return err == nil && !committed.Succeeded, err

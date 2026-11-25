@@ -30,6 +30,8 @@ exercise_routed_schedule() {
   routed_ping auto-before-receipt-v4 192.0.2.2 203.0.113.80 1
   routed_ping auto-before-receipt-v6 2001:db8:1::2 2001:db8:80::1 1
 
+  if [ "$mode" = serve-routed-late-receipt ]; then exercise_routed_late_receipt; return; fi
+
   node=$second_node
   start_routed_watch auto-second switchyard-auto-second
   wait_auto_routed_confirmation auto-second
@@ -70,4 +72,49 @@ exercise_routed_schedule() {
   stop_routed_watch auto-first
   echo 'the same long-running native nodes served the new IPv6 target in revision two and restored the prior policy in revision three while IPv4 stayed available'
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-auto-version-three
+}
+
+exercise_routed_late_receipt() {
+  node=$second_node
+  docker exec "$node" mv /tmp/switchyard-auto-second/watch.json /tmp/switchyard-auto-second/original-watch.json
+  docker exec "$node" cat /tmp/switchyard-auto-second/original-watch.json |
+    jq '.receipt.address = "127.0.0.1:1"' |
+    docker exec -i "$node" /bin/sh -ec '
+    cd /tmp/switchyard-auto-second
+    umask 077
+    cat > watch.json
+  '
+  start_routed_watch late-disconnected switchyard-auto-second
+  for attempt in $(seq 1 120); do
+    if docker exec "$node" grep -q '"state":"receipt-unconfirmed"' /tmp/watch-late-disconnected.log; then break; fi
+    if ! kill -0 "$control_test" 2>/dev/null; then return 1; fi
+    sleep .1
+  done
+  docker exec "$node" grep -q '"state":"receipt-unconfirmed"' /tmp/watch-late-disconnected.log
+  stop_routed_watch late-disconnected KILL
+  docker exec "$node" cat /tmp/native-routed-journal/routed-receipt.json > "$work/routed-late-first.json"
+  transfer_routed_receipt routed-late-first
+  for chain in managed_classification managed_forwarding; do
+    docker exec "$node" "$native_nft" -j list chain inet route_fixture "$chain" > "$work/late-native-$chain.json"
+    grep -Fq '203.0.113.80' "$work/late-native-$chain.json"
+    grep -Fq '2001:db8:80::1' "$work/late-native-$chain.json"
+  done
+  node=$first_node
+  sender=$first_sender
+  routed_ping late-serial-closed 2001:db8:1::2 2001:db8:80::1 1
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-late-disconnected
+
+  wait_published_node_marker routed-late-replay
+  node=$second_node
+  docker exec "$node" mv /tmp/switchyard-auto-second/original-watch.json /tmp/switchyard-auto-second/watch.json
+  start_routed_watch late-recovered switchyard-auto-second
+  wait_auto_routed_confirmation late-recovered 2
+  node=$first_node
+  wait_auto_routed_confirmation auto-first 2
+  routed_ping late-recovered-v4 192.0.2.2 203.0.113.80 0
+  routed_ping late-recovered-v6 2001:db8:1::2 2001:db8:80::2 0
+  routed_ping late-retired-v6 2001:db8:1::2 2001:db8:80::1 1
+  [ "$(routed_counter managed_leaks)" -eq 0 ]
+  echo 'the old downstream rules remained installed during receipt outage; the superseding release crossed both native routers'
+  docker exec --user 10000 "$ory" touch /tmp/routed-preflight-late-forwarded
 }

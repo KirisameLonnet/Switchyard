@@ -1251,3 +1251,24 @@ evidence:
       - icsm-81
     limitations:
       - 当前仅解释已编译 Linux 范围；无受权在线查询、活动回读或 DNS 归因。此证据不能关闭完整路径与平台验收。
+  - id: icsm-901
+    title: 首份路由回执晚到时新版保持下游优先
+    kind: test
+    result: supports
+    context: verification/linux-routed-late-first-receipt-2026-11-25.json
+    coverage: partial
+    configuration: 双份正式 serve、隔离串联双栈 Linux 原生路由、独立权威、节点 mTLS 和签名
+    scenario: 已有原生写入但传输失败，SIGKILL 后由正式 Watch 补报已替换首份回执，新版先完成下游回读
+    version: 7eb3d38 + icsm-899
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: Go 主进程与真实 Linux 路由命名空间
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    limitations:
+      - 覆盖同一活动恢复代次、原许可有效且原安装可重读；不覆盖首次回执未持久或已过期、跨代次和完整平台验收。

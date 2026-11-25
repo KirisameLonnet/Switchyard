@@ -11873,3 +11873,26 @@ tasks:
       since: 2026-11-25T06:45:33.190Z
       until: 2026-11-25T18:48:03.068Z
       epoch: 2
+  - id: icsm-899
+    title: 从晚到的首份原生回执接续已替换路由发布
+    status: done
+    priority: high
+    intent: build
+    description: 在同一活动恢复权威内，从确实写入并持久签名、但未先送达控制面的旧计划读回接续。更新历史水位且不能发布依赖准入，旧许可不可再领取，直到新版正式核对两节点并各自产生新回执。无完整回执和不明状态保持等待。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    dependsOn:
+      - icsm-889
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T06:55:33.270Z
+      until: 2026-11-25T19:00:34.737Z
+      epoch: 2

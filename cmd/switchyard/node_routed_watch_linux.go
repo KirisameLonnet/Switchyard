@@ -304,7 +304,8 @@ func (w *nodeRoutedWatch) localReceipt(ctx context.Context, request etcd.RoutedP
 	if err != nil {
 		return domain.SignedRoutedInstallation{}, err
 	}
-	if found && receiptMatchesRequest(stored.Installation.Permit, request) {
+	exact := found && receiptMatchesRequest(stored.Installation.Permit, request)
+	if exact {
 		if err := stored.Verify(w.config.Authority.Recovery.AuthorityID, w.signer); err != nil {
 			return domain.SignedRoutedInstallation{}, err
 		}
@@ -318,6 +319,14 @@ func (w *nodeRoutedWatch) localReceipt(ctx context.Context, request etcd.RoutedP
 	}
 	receipt, err := w.apply(ctx, request)
 	if err != nil {
+		p := stored.Installation.Permit
+		if exact && p.ScopedOperation && p.ExpectedCurrentRevision == 0 && errors.Is(err, etcd.ErrRoutedPermit) {
+			observed, observeErr := w.config.ObserveRouted(ctx)
+			if observeErr == nil && observed.State == agent.RoutedObserved &&
+				observed.OperationID == p.OperationID && observed.TargetRevision == p.TargetRevision {
+				return stored, nil
+			}
+		}
 		return domain.SignedRoutedInstallation{}, err
 	}
 	if err := w.config.PersistRoutedReceipt(receipt); err != nil {

@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-899"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-84", "icsm-86"],
+  "workspace": "finicky-vampirebat，基线 7eb3d38 与本记录所在提交。仍有独立的来宾验证和用户原有工作区改动。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "隔离实体双栈串联网络命名空间、两份正式 serve、独立意图与恢复权威、节点 mTLS 及独立签名"
+  },
+  "isolationCommandEnvironment": "TMPDIR、GOTMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp；SWITCHYARD_ETCD_TEST_BINARY 同目录下 etcd-3.6.17/etcd；SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-late-receipt",
+      "exit": 0,
+      "transcriptSha256": "27229c9bef88c1aa76c1a82e19afe45e67fee246e86c90ccab5d3cbc3c541d78",
+      "outputExcerpt": [
+        "the old downstream rules remained installed during receipt outage; the superseding release crossed both native routers",
+        "after SIGKILL and publication of a newer target, the official watch recovered its exact first native receipt without offering dependency readiness; both nodes then confirmed the new plan",
+        "--- PASS: TestIsolatedServeBrowser (16.52s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-schedule",
+      "exit": 0,
+      "transcriptSha256": "2df4618484d560845033b4c8a1515685d402534f5e49d3cd77889a7405c3b0ac",
+      "outputExcerpt": ["the same long-running native nodes served the new IPv6 target in revision two and restored the prior policy in revision three while IPv4 stayed available", "--- PASS: TestIsolatedServeBrowser (34.30s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "bdf30a1aa712960dc213d65bfeec871a9de83447c294d1a266c5cf46e37b88b9",
+      "outputExcerpt": ["actual immutable receipt deletion produced unknown on the affected node while retaining the other node's valid observation", "--- PASS: TestIsolatedServeBrowser (12.67s)"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "5ff49f43d8fade8a077381d0fb3c6ac4361d95dc81d2cb401f390c9d969efe86",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "通过隔离命名空间内无法连接的回执端口触发正式节点的实际传输错误。核对首份持久签名、本机 nftables 双栈条目、上游仍拒绝，以及控制面的回执、水位和准入都缺失。",
+    "杀死下游进程后，实际双副本提交新版并拒绝领取原许可。重启下游使用正式 mTLS 入口补报。核对旧回执的 etcd 提交修订只出现同事务水位，无依赖准入或上游操作。",
+    "实际下游以 fence 2、前置修订 1 确认新版，未执行旧版的上游以 fence 1、前置修订 0 确认。已发布 Work 返回确认，真实流量穿过两节点，旧 IPv6 目标阻断，无意外出口。"
+  ],
+  "limitations": ["覆盖同一活动权威内仍有效的旧许可。原回执从未持久、原许可已过期、跨恢复代次及其它平台另行验收。"]
+}

@@ -37,7 +37,8 @@ func routedMultiServeMode(mode string) bool {
 }
 
 func routedScheduleServeMode(mode string) bool {
-	return mode == "serve-routed-schedule" || mode == "serve-routed-drift" || mode == "serve-routed-conflict" || routedDependencyHoldServeMode(mode)
+	return mode == "serve-routed-schedule" || mode == "serve-routed-drift" || mode == "serve-routed-conflict" ||
+		mode == "serve-routed-late-receipt" || routedDependencyHoldServeMode(mode)
 }
 
 func routedDependencyHoldServeMode(mode string) bool {
