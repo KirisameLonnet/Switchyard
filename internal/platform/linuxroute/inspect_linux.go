@@ -20,10 +20,11 @@ import (
 )
 
 var (
-	ErrScope = errors.New("route inspection namespace or interface does not match")
-	ErrGuard = errors.New("leased RPDB lookup and terminal rule could not be verified")
-	ErrPath  = errors.New("leased BIRD path could not be verified")
-	ErrDrift = errors.New("Linux policy routing changed during inspection")
+	ErrScope               = errors.New("route inspection namespace or interface does not match")
+	ErrGuard               = errors.New("leased RPDB lookup and terminal rule could not be verified")
+	ErrPath                = errors.New("leased BIRD path could not be verified")
+	ErrDrift               = errors.New("Linux policy routing changed during inspection")
+	ErrDirectWireGuardPath = errors.New("leased direct WireGuard path could not be verified")
 )
 
 type Packet struct {
@@ -36,29 +37,39 @@ type Packet struct {
 // Lease is loaded from trusted node configuration. One sample from each
 // represented address family is checked against the same logical egress.
 type Lease struct {
-	Device           uint64   `json:"namespaceDevice"`
-	Inode            uint64   `json:"namespaceInode"`
-	Ingress          string   `json:"ingress"`
-	Egress           string   `json:"egress"`
-	Mark             uint32   `json:"mark"`
-	Mask             uint32   `json:"mask"`
-	Table            uint32   `json:"table"`
-	LookupPriority   uint32   `json:"lookupPriority"`
-	TerminalPriority uint32   `json:"terminalPriority"`
-	Packets          []Packet `json:"packets"`
+	Device           uint64           `json:"namespaceDevice"`
+	Inode            uint64           `json:"namespaceInode"`
+	Ingress          string           `json:"ingress"`
+	Egress           string           `json:"egress"`
+	Mark             uint32           `json:"mark"`
+	Mask             uint32           `json:"mask"`
+	Table            uint32           `json:"table"`
+	LookupPriority   uint32           `json:"lookupPriority"`
+	TerminalPriority uint32           `json:"terminalPriority"`
+	Packets          []Packet         `json:"packets"`
+	WireGuard        *DirectWireGuard `json:"wireGuard,omitempty"`
+}
+
+// DirectWireGuard pins the existing tunnel used by a device route.
+type DirectWireGuard struct {
+	PeerDigest string         `json:"peerPublicKeySha256"`
+	Endpoint   netip.AddrPort `json:"endpoint"`
+	MTU        uint32         `json:"mtu"`
+	Protocol   string         `json:"routeProtocol"`
 }
 
 type Observation struct {
-	IngressIndex      uint32   `json:"ingressIfIndex"`
-	EgressIndex       uint32   `json:"egressIfIndex"`
-	Table             uint32   `json:"table"`
-	Families          []string `json:"families"`
-	DestinationRanges int      `json:"verifiedDestinationRanges,omitempty"`
+	IngressIndex      uint32                `json:"ingressIfIndex"`
+	EgressIndex       uint32                `json:"egressIfIndex"`
+	Table             uint32                `json:"table"`
+	Families          []string              `json:"families"`
+	DestinationRanges int                   `json:"verifiedDestinationRanges,omitempty"`
+	WireGuard         *WireGuardObservation `json:"wireGuard,omitempty"`
 }
 
-// Inspect checks the live rules and selected native default routes for the
-// exact supplied packets. The result is a bounded observation of the current
-// namespace. Proof of packet classification and native coordination is separate.
+// Inspect checks the live selector and terminal rule for each supplied packet,
+// then verifies the selected BIRD default or exact direct WireGuard route.
+// The bounded observation covers the current namespace.
 func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 	var empty Observation
 	if ctx == nil || !validLease(lease) {
@@ -68,6 +79,9 @@ func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 	defer runtime.UnlockOSThread()
 	if !routeNamespaceMatches(lease.Device, lease.Inode) {
 		return empty, ErrScope
+	}
+	if lease.WireGuard != nil {
+		return inspectDirectWireGuard(ctx, lease)
 	}
 	if !slices.ContainsFunc(lease.Packets, func(p Packet) bool { return p.DestinationLast.IsValid() }) {
 		return inspectRoutedPackets(ctx, lease, false)
@@ -120,8 +134,11 @@ func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool) (Ob
 		if !checkRules(before.Rules, lease, family) {
 			return empty, ErrGuard
 		}
-		route, ok := queryBIRDDefault(ctx, lease, packet, ingress, egress)
+		route, ok := queryLeasedPath(ctx, lease, packet, ingress, egress)
 		if !ok {
+			if lease.WireGuard != nil {
+				return empty, ErrDirectWireGuardPath
+			}
 			return empty, ErrPath
 		}
 		if packet.DestinationLast.IsValid() {
@@ -130,7 +147,7 @@ func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool) (Ob
 			}
 			end := packet
 			end.Destination = end.DestinationLast.Addr
-			if final, ok := queryBIRDDefault(ctx, lease, end, ingress, egress); !ok || !reflect.DeepEqual(final, route) {
+			if final, ok := queryLeasedPath(ctx, lease, end, ingress, egress); !ok || !reflect.DeepEqual(final, route) {
 				return empty, ErrPathRange
 			}
 			result.DestinationRanges++
@@ -139,7 +156,7 @@ func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool) (Ob
 		result.Families = append(result.Families, family)
 	}
 	for index, packet := range lease.Packets {
-		route, ok := queryBIRDDefault(ctx, lease, packet, ingress, egress)
+		route, ok := queryLeasedPath(ctx, lease, packet, ingress, egress)
 		if !ok || !reflect.DeepEqual(route, routes[index]) {
 			return empty, ErrDrift
 		}
@@ -169,6 +186,61 @@ func queryBIRDDefault(ctx context.Context, lease Lease, packet Packet, ingress, 
 		path.Route.Destination.Bits() == 0 && path.Route.Gateway == packet.Gateway
 }
 
+func queryLeasedPath(ctx context.Context, lease Lease, packet Packet, ingress, egress uint32) (inventory.LocalRoute, bool) {
+	if lease.WireGuard == nil {
+		return queryBIRDDefault(ctx, lease, packet, ingress, egress)
+	}
+	query := inventory.LocalFIBQuery{Source: packet.Source, Destination: packet.Destination, Mark: lease.Mark,
+		IngressIfIndex: ingress, ExpectedTable: lease.Table, ExpectedIfIndex: egress}
+	result, err := inventory.QueryLocalFIB(ctx, query)
+	protocol := wireGuardRouteProtocol(lease.WireGuard.Protocol)
+	route := result.Route
+	return route, err == nil && result.Status == inventory.LocalFIBMatch && protocol != 0 && route.Protocol == protocol &&
+		route.Destination == netip.PrefixFrom(packet.Destination, packet.Destination.BitLen()) && !route.Gateway.IsValid()
+}
+
+func wireGuardRouteProtocol(name string) uint8 {
+	switch name {
+	case "bird":
+		return unix.RTPROT_BIRD
+	case "static":
+		return unix.RTPROT_STATIC
+	default:
+		return 0
+	}
+}
+
+func inspectDirectWireGuard(ctx context.Context, lease Lease) (Observation, error) {
+	var empty Observation
+	probe := wireGuardProbeForLease(lease)
+	tunnel := lease.WireGuard
+	before, err := ObserveWireGuard(ctx, probe)
+	if err != nil {
+		return empty, err
+	}
+	if before.Endpoint != tunnel.Endpoint || before.MTU != tunnel.MTU {
+		return empty, ErrWireGuardPeer
+	}
+	result, err := inspectRoutedPackets(ctx, lease, false)
+	if err != nil {
+		return empty, err
+	}
+	after, err := ObserveWireGuard(ctx, probe)
+	if err != nil || !reflect.DeepEqual(before, after) || after.InterfaceID != result.EgressIndex {
+		return empty, errors.Join(ErrDrift, err)
+	}
+	result.WireGuard = &after
+	return result, nil
+}
+
+func wireGuardProbeForLease(lease Lease) WireGuardProbe {
+	probe := WireGuardProbe{Device: lease.Device, Inode: lease.Inode, Interface: lease.Egress, PeerDigest: lease.WireGuard.PeerDigest}
+	for _, packet := range lease.Packets {
+		probe.Destinations = append(probe.Destinations, netip.PrefixFrom(packet.Destination, packet.Destination.BitLen()))
+	}
+	return probe
+}
+
 func validLease(lease Lease) bool {
 	if lease.Device == 0 || lease.Inode == 0 || !validInterfaceName(lease.Ingress) || !validInterfaceName(lease.Egress) ||
 		lease.Ingress == lease.Egress || lease.Mark == 0 || lease.Mask == 0 || lease.Mark & ^lease.Mask != 0 ||
@@ -184,7 +256,13 @@ func validLease(lease Lease) bool {
 			return false
 		}
 		seen[size] = true
-		for _, addr := range []netip.Addr{packet.Source, packet.Destination, packet.Gateway} {
+		addresses := []netip.Addr{packet.Source, packet.Destination}
+		if lease.WireGuard == nil {
+			addresses = append(addresses, packet.Gateway)
+		} else if packet.Gateway.IsValid() || packet.DestinationLast.IsValid() {
+			return false
+		}
+		for _, addr := range addresses {
 			if addr.BitLen() != size || !addr.IsGlobalUnicast() || addr.Is4In6() || addr.Zone() != "" {
 				return false
 			}
@@ -192,6 +270,10 @@ func validLease(lease Lease) bool {
 		if packet.DestinationLast.IsValid() && !domain.ValidLinuxUnicastRange(packet.Destination, packet.DestinationLast.Addr) {
 			return false
 		}
+	}
+	if tunnel := lease.WireGuard; tunnel != nil {
+		return tunnel.MTU >= 1280 && validWireGuardProbe(wireGuardProbeForLease(lease)) &&
+			validWireGuardEndpoint(tunnel.Endpoint) && wireGuardRouteProtocol(tunnel.Protocol) != 0
 	}
 	return true
 }

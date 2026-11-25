@@ -8,8 +8,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 test "$(id -u)" -ne 0
 mode=${1:-native}
 case "$#:$mode" in
-  0:native|1:native|1:observation) ;;
-  *) echo 'usage: test_linux_wireguard.sh [native|observation]' >&2; exit 2 ;;
+  0:native|1:native|1:observation|1:direct) ;;
+  *) echo 'usage: test_linux_wireguard.sh [native|observation|direct]' >&2; exit 2 ;;
 esac
 test -r /dev/kvm && test -w /dev/kvm
 test -x "$SWITCHYARD_QEMU_ROOT/usr/bin/qemu-system-x86_64"
@@ -25,8 +25,11 @@ bsdtar -xf "$SWITCHYARD_ALPINE_VIRT_IMAGE" -C "$work" boot/vmlinuz-virt boot/ini
 while read -r digest package; do cp "$packages/$package" "$work/media/"; done < "$packages/manifest.sha256"
 cp "$root/internal/integration/virtual/linux_wireguard_guest.sh" "$work/media/fixture.sh"
 (cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOPROXY=off GOSUMDB=off go build -o "$work/media/routedprobe" ./internal/integration/linux/routedprobe)
-if [ "$mode" = observation ]; then
+if [ "$mode" != native ]; then
   (cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOPROXY=off GOSUMDB=off go build -o "$work/media/switchyard" ./cmd/switchyard)
+fi
+if [ "$mode" = direct ]; then
+  cp "$root/internal/integration/virtual/linux_wireguard_direct_guest.sh" "$work/media/direct.sh"
 fi
 mkisofs -quiet -R -o "$work/fixture.iso" "$work/media"
 
@@ -49,6 +52,11 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
     if [ "$SWITCHYARD_WG_MODE" = observation ]; then
       tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|Switchyard observed|SWY_WG_RESULT=0)"
       tr -d "\r" < /work/wireguard-serial.log | grep -q "^Switchyard observed both real WireGuard peers"
+      exit 0
+    fi
+    if [ "$SWITCHYARD_WG_MODE" = direct ]; then
+      tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|Switchyard verified the direct|SWY_WG_RESULT=0)"
+      tr -d "\r" < /work/wireguard-serial.log | grep -q "^Switchyard verified the direct WireGuard FIB"
       exit 0
     fi
     tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|nftables|WireGuard native|Native WireGuard|Native dual-stack|SWY_WG_RESULT=0|[{])"

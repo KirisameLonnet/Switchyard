@@ -1839,3 +1839,18 @@ evidence:
       - icsm-77
     limitations:
       - 只读两端观察，尚未接入可信快照、原生 FIB、PlanHash 与正式安装
+  - id: icsm-991
+    title: 真实双栈 WireGuard 无网关 RPDB 选路与恢复
+    kind: test
+    result: supports
+    context: verification/linux-wireguard-direct-fib-2026-11-25.json
+    coverage: partial
+    configuration: 签名 Alpine 3.24.4 KVM 来宾内三个网络命名空间，真实 WireGuard、nftables、静态路由和 IPv4/IPv6 UDP
+    scenario: 交付 node-route-inspect 核对精确 direct FIB 与同一 peer，拒绝同隧道的错误网关、被撤销路由及回退，恢复后真实转发；常规 BIRD 入口回归
+    version: eaeab52 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-77
+      - icsm-93
+    limitations:
+      - 只读节点的静态主机路由，未覆盖 PlanHash、正式 Work 和产品安装

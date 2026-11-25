@@ -12917,7 +12917,7 @@ tasks:
     priority: high
     intent: build
     parent: icsm-930
-    notes: 已实测内核直连 WireGuard 的原生白名单和 PMTU（icsm-957），交付 node-wireguard-inspect 在两个真实命名空间核对双端标识和前缀并拒绝撤销、重叠和错作用域（icsm-990）。正在接入无网关 FIB、可信双端冻结编译和正式节点防护。
+    notes: 原生白名单与 PMTU（icsm-957），交付双端只读观察（icsm-990），以及静态无网关双栈专用表、同隧道错误网关与实际转发恢复（icsm-991）已验证。继续版本化可信绑定、PlanHash 与正式、可回退的节点安装。
     description: 基于已验签来宾的直连 WireGuard 观测，识别经设备无网关的真实选路。用冻结双向 AllowedIPs、租用的接口与选表、MTU 和端点证明编译完整路径并约束原生节点安装。实测正式发布、首跳和回程、peer 前缀撤销与恢复、拒绝扩大访问和无静默回退。产品保持读取既有 WireGuard 配置。
     source:
       - icsm-77

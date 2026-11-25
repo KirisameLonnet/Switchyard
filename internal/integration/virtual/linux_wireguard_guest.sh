@@ -78,6 +78,11 @@ count_wireguard_input() {
   ip netns exec receiver nft list counter inet fixture_transport "$1" | awk '/packets/ {print $2}'
 }
 
+if [ -r /mnt/switchyard/direct.sh ]; then
+  . /mnt/switchyard/direct.sh
+  exit 0
+fi
+
 send4 96 "$local4"
 send6 96
 if [ -x /mnt/switchyard/switchyard ]; then

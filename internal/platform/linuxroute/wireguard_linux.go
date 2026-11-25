@@ -196,10 +196,14 @@ func wireGuardEndpoint(raw, peer string) (netip.AddrPort, error) {
 		return netip.AddrPort{}, err
 	}
 	endpoint, err := netip.ParseAddrPort(rows[peer])
-	if err != nil || endpoint.Port() == 0 || !endpoint.Addr().IsGlobalUnicast() || endpoint.Addr().Is4In6() || endpoint.Addr().Zone() != "" {
+	if err != nil || !validWireGuardEndpoint(endpoint) {
 		return netip.AddrPort{}, ErrWireGuardPeer
 	}
 	return endpoint, nil
+}
+
+func validWireGuardEndpoint(endpoint netip.AddrPort) bool {
+	return endpoint.Port() != 0 && endpoint.Addr().IsGlobalUnicast() && !endpoint.Addr().Is4In6() && endpoint.Addr().Zone() == ""
 }
 
 func wireGuardRows(raw string) (map[string]string, error) {
