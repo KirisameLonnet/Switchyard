@@ -176,54 +176,28 @@ func verifyMixedPFFlows(policy domain.Policy, plan OPNsenseNativePlan, classCoun
 	return len(bindings) == 0
 }
 
-type RoutePlatform string
-
-const (
-	RouteLinux    RoutePlatform = "linux"
-	RouteOPNsense RoutePlatform = "opnsense"
-)
-
-// MixedPrerequisitePlatforms identifies how each verified prerequisite is
-// executed from its bound activation step, including the namespace.
-func MixedPrerequisitePlatforms(scopes []RouteScope, steps []domain.NativePlanStep) ([]RoutePlatform, error) {
-	find := mixedRouteStepFromScopes(steps)
-	result := make([]RoutePlatform, len(scopes))
-	for i, scope := range scopes {
-		_, result[i] = find(scope)
-		if result[i] == "" {
-			return nil, ErrInvalidPlan
-		}
-	}
-	return result, nil
-}
-
-func mixedRouteStepFromScopes(steps []domain.NativePlanStep) func(RouteScope) (string, RoutePlatform) {
+// mixedRouteActivationFromSteps binds each prerequisite scope to the single
+// activation step that runs it, so a plan cannot claim one step for two
+// platforms.
+func mixedRouteActivationFromSteps(steps []domain.NativePlanStep) func(RouteScope) string {
 	activations := make(map[string]string)
 	for _, step := range steps {
 		if step.Stage == domain.ActivateIngress {
 			activations[step.ID] = step.NodeID
 		}
 	}
-	return func(scope RouteScope) (string, RoutePlatform) {
+	return func(scope RouteScope) string {
 		linux := hostStepID(scope, domain.ActivateIngress)
 		pf := opnsenseStepID(scope, domain.ActivateIngress)
 		hasLinux := activations[linux] == scope.NodeID
 		hasPF := activations[pf] == scope.NodeID
 		if hasLinux == hasPF {
-			return "", ""
+			return ""
 		}
 		if hasLinux {
-			return linux, RouteLinux
+			return linux
 		}
-		return pf, RouteOPNsense
-	}
-}
-
-func mixedRouteActivationFromSteps(steps []domain.NativePlanStep) func(RouteScope) string {
-	find := mixedRouteStepFromScopes(steps)
-	return func(scope RouteScope) string {
-		id, _ := find(scope)
-		return id
+		return pf
 	}
 }
 
