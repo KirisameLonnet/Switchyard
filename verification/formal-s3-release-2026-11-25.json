@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-920"],
+  "requirements": ["icsm-109", "icsm-113", "icsm-120", "icsm-84"],
+  "workspace": "finicky-vampirebat，基线 c5553b2 加本记录对应的正式控制面发布、读取和隔离夹具。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3 rootless, RootlessKit 3.3.0",
+    "dependencies": "etcd 3.6.17、PostgreSQL 17.7、Kratos 26.2.0、SeaweedFS 4.55 社区版、AWS Go SigV4 1.48.0",
+    "isolation": "两个正式 HTTPS 副本、正式 Work mTLS、独立恢复权威和真实 S3 均使用私有 Docker 与隔离 loopback；没有外部云端点或宿主网络转发。"
+  },
+  "commandEnvironment": "TMPDIR、GOTMPDIR 指向用户缓存中的隔离临时路径。使用私有 Docker 套接字、固定摘要二进制 SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_S3_TEST_BINARY 和固定 PostgreSQL/Kratos 镜像。",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-large-release",
+      "exit": 0,
+      "transcriptSha256": "6725dd698a304dce417e2a57f822d2d1d67c54ed9310894eec9e0e056efc2fb5",
+      "outputExcerpt": [
+        "both shipped HTTPS replicas published/replayed one release with 737879 exact S3 bytes, 20 native programs and 1000 roles",
+        "real S3 process loss withheld artifact, work, list and replay; stored artifact and Work recovered unchanged after provider restart",
+        "--- PASS: TestIsolatedServeBrowser (12.57s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcriptSha256": "c209fadf857fcc2b2765827ca3a591e2b47fa50a06af9bac4a490d052897c719",
+      "outputExcerpt": ["five independent offline compilation processes reproduced the exact durable release JSON and PlanHash", "both official HTTPS replicas returned exact historical bytes to their authorized tenant and resource; denied, unknown, rewritten and deleted references returned no artifact", "--- PASS: TestIsolatedServeBrowser (4.86s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "2d99b19abd0dc5e517103724e7c459a9332f2d80b81d38fb8138dd07236367f6",
+      "outputExcerpt": ["both official Work transports reported waiting, partial and confirmed for two real isolated routers, with per-scope revision and readback digests", "each isolated router installed and forwarded real IPv4 and IPv6 with separate native state and keys", "--- PASS: TestIsolatedServeBrowser (8.91s)"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "5d5f73907d260679b0683d8bd168b6d71d2e71cbf968b51c316138db9bb18d42",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "由正式就绪、预览和发布入口处理同一千个双栈角色的 20 节点冻结输入。丢弃首个真实成功响应后，第二副本 exact replay 返回同一 Work。检查 etcd 清单与 Work 的原子 revision，清单小于 2 KiB 且只引用外部摘要和长度。独立 CLI 进程复现正式制品的全部 737879 字节。",
+    "正式 HTTPS 两副本和独立授权的 mTLS 客户端下载同一原制品；租户越权及只有制品权限的机器查询普通记录均拒绝。真实 S3 进程退出后，正式 Work、列表、下载和幂等重放不可用，意图仍可读。恢复同一 S3 存储后在既有 HTTPS/mTLS 连接读取原字节。",
+    "首轮发布的旧式结构化解码拒绝 `artifact:null`，造成幂等重放返回 503。将大制品引用改为显式可选标量，并保持小制品 JSON 字段及语义，重跑后通过。真实的内联发布和双 Linux 节点 Work 观察也通过回归。"
+  ],
+  "limitations": ["20 个节点和 1000 角色是正式发布的编译规模。未让 20 个真实转发节点处理包，也未测 95% 吞吐目标。大制品纯阻断节点领用、封存恢复及孤儿处理仍待完成。"]
+}

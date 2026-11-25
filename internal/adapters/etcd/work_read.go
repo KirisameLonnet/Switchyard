@@ -121,16 +121,30 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	}
 	result := controller.WorkRecord{TenantID: work.TenantID, ResourceID: work.ResourceID, WorkID: work.WorkID, Revision: work.Revision,
 		PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest}
-	if request.ReadArtifact {
-		if work.PlanHash != "" {
-			publication, ok := readPublication(records[5], work.TenantID, work.ResourceID, work.WorkID, work.Revision, work.PlanHash, work.ArtifactDigest)
-			if !ok {
-				return empty, false, controller.ErrOutcomeUnknown
+	var raw []byte
+	if work.PlanHash != "" {
+		publication, ok := readPublication(records[5], work.TenantID, work.ResourceID, work.WorkID, work.Revision, work.PlanHash, work.ArtifactDigest)
+		if !ok {
+			return empty, false, controller.ErrOutcomeUnknown
+		}
+		raw, ok = s.releaseBytes(ctx, publication)
+		if !ok {
+			return empty, false, controller.ErrOutcomeUnknown
+		}
+		if publication.hasObject() {
+			conditions = append(conditions, recordCondition(history.version, records[2]),
+				recordCondition(keys.audit, records[4]), recordCondition(releaseKey(keys), records[5]))
+			if _, err := s.readAuthorizedWorkRanges(ctx, scope, keys, conditions, nil); err != nil {
+				return empty, false, err
 			}
-			result.Artifact = &controller.WorkArtifact{Content: publication.Artifact}
+		}
+	}
+	if request.ReadArtifact {
+		if raw != nil {
+			result.Artifact = &controller.WorkArtifact{Content: raw}
 		}
 	} else {
-		result.Installation, err = s.lookupRoutedWork(ctx, request, history, scope, work, records[5])
+		result.Installation, err = s.lookupRoutedWork(ctx, request, history, scope, work, records[5], raw)
 	}
 	if err != nil {
 		return empty, false, err

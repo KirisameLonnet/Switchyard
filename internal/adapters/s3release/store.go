@@ -85,6 +85,8 @@ func New(endpoint, region, bucket string, credentials aws.Credentials, roots *x5
 	}, nil
 }
 
+func (s *Store) CloseIdleConnections() { s.client.CloseIdleConnections() }
+
 // Stage creates a scoped object once and then independently verifies its
 // bytes. A concurrent write or a lost response must prove the same result.
 func (s *Store) Stage(ctx context.Context, ref Reference, content []byte) error {

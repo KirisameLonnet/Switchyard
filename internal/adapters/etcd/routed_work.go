@@ -13,23 +13,22 @@ import (
 )
 
 func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicWorkRead, keys commitKeys, authScope controller.AtomicCommit,
-	work workRecord, publicationKV *mvccpb.KeyValue,
+	work workRecord, publicationKV *mvccpb.KeyValue, artifact []byte,
 ) (*domain.RoutedWorkStatus, error) {
 	if publicationKV == nil {
 		return nil, nil
 	}
-	publication, valid := readPublication(publicationKV, work.TenantID, work.ResourceID, work.WorkID, work.Revision, work.PlanHash, work.ArtifactDigest)
-	if !valid {
+	if len(artifact) == 0 {
 		return nil, controller.ErrOutcomeUnknown
 	}
 	var format struct {
 		SchemaVersion string `json:"schemaVersion"`
 	}
-	if json.Unmarshal(publication.Artifact, &format) != nil || !compiler.IsLinuxHostPlan(format.SchemaVersion) {
+	if json.Unmarshal(artifact, &format) != nil || !compiler.IsLinuxHostPlan(format.SchemaVersion) {
 		return nil, nil
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
-	scopes, err := compiler.LinuxHostReleaseScopes(publication.Artifact, work.TenantID, work.PlanHash)
+	scopes, err := compiler.LinuxHostReleaseScopes(artifact, work.TenantID, work.PlanHash)
 	if err != nil || s.writer == nil || len(scopes) == 0 || len(scopes) > maxRecoveryScopes {
 		return unknown, nil
 	}

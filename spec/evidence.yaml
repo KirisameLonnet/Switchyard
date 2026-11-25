@@ -1459,3 +1459,24 @@ evidence:
       - icsm-120
     limitations:
       - 未接入 serve 正式发布，尚未验证整套节点或吞吐目标。
+  - id: icsm-924
+    title: 正式 HTTPS 与 mTLS 发布和核对 20 节点大制品
+    kind: test
+    result: supports
+    context: verification/formal-s3-release-2026-11-25.json
+    coverage: partial
+    configuration: 两份正式 serve、实际 TLS SeaweedFS 4.55、etcd 3.6.17 及独立恢复权威
+    scenario: 冻结 20 节点 1000 角色、编译复现、丢失发布响应、幂等、S3 崩溃恢复和精确制品访问
+    version: c5553b2 加 icsm-920 发布读取切片
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: 正式 serve-large-release、内联发布及原生路由回归
+    covers:
+      - icsm-109
+      - icsm-113
+      - icsm-120
+      - icsm-84
+    limitations:
+      - 本证据范围是正式发布及读取，未覆盖大制品原生安装、跨存储封存恢复及 95% 性能。

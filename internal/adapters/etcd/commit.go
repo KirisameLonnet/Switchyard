@@ -40,9 +40,10 @@ const maxIntentBytes = 512 * 1024
 // Store implements the transaction protocol. Its fields are intentionally
 // private: the service assembly supplies the connected client and root prefix.
 type Store struct {
-	client *clientv3.Client
-	root   string
-	writer *WriterFence
+	client         *clientv3.Client
+	root           string
+	writer         *WriterFence
+	releaseObjects releaseObjectStore
 }
 
 var _ controller.CommitStore = (*Store)(nil)
@@ -248,7 +249,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	work := workRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, WorkID: workID}
 	if release.encoded != "" {
 		work.PlanHash = release.record.PlanHash
-		work.ArtifactDigest = digestBytes(release.record.Artifact)
+		work.ArtifactDigest = release.artifactDigest
 	}
 	values := []any{
 		versionRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, Content: request.Content, Digest: hex.EncodeToString(contentDigest[:])},
@@ -486,8 +487,24 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 				return authoritySnapshot{}, controller.ErrOutcomeUnknown
 			}
 		}
+		var external bool
 		for i := range records {
 			state.references = append(state.references, observedRecord{key: referenceKeys[i], kv: records[i]})
+			if i%4 == 3 && resource == request.ResourceID {
+				fromObject, valid := s.verifyReleaseObject(ctx, records[i])
+				if !valid {
+					return authoritySnapshot{}, controller.ErrOutcomeUnknown
+				}
+				external = external || fromObject
+			}
+		}
+		if external {
+			for _, record := range state.references {
+				conditions = append(conditions, recordCondition(record.key, record.kv))
+			}
+			if _, err := s.readAuthorizedWorkRanges(ctx, request, keys, conditions, nil); err != nil {
+				return authoritySnapshot{}, err
+			}
 		}
 		return state, nil
 	}

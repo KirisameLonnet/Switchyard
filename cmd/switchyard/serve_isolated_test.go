@@ -215,6 +215,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				}
 				change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "legacy-policy", Operation: commitpolicy.OperationCommitIntent})
 			}
+			if mode == "serve-large-release" && tenant == "tenant-a" {
+				for _, operation := range []string{controller.WorkReadOperation, controller.WorkArtifactReadOperation, controller.WorkListOperation} {
+					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
+				}
+			}
 		}
 		initial[tenant] = change
 		runServeTestAuthorize(t, ctx, dir, operator, change, 1)
@@ -243,9 +248,22 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		Ory:      serveOry{Whoami: "https://" + relay.listener.Addr().String(), CookieName: "ory_kratos_session", PrincipalBinding: principalNamespace, CAPEM: string(pem)},
 		Postgres: servePG{DSN: isolatedBootstrapDSN, Key: base64.StdEncoding.EncodeToString(rateKey[:])},
 	}
+	var largeStorage *serveTestReleaseStorage
+	if mode == "serve-large-release" {
+		largeStorage = startServeTestReleaseStorage(t, ctx, pem)
+		config.ReleaseObjects = largeStorage.config
+	}
 	config.GRPC = serveGRPC{
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
+	}
+	if mode == "serve-large-release" {
+		next := initial["tenant-a"]
+		next.OperationID, next.ExpectedRevision = "grant-large-work-machine", 1
+		machine := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
+		next.Read = append(next.Read, policy.Grant{Actor: machine, Resource: "policy", Operation: controller.WorkArtifactReadOperation})
+		runServeTestAuthorize(t, ctx, dir, operator, next, 2)
+		config.GRPC.Work = "127.0.0.1:8555"
 	}
 	conflictBrowser := mode == "serve-routed-conflict" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "2"
 	if mode == "serve-console" || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" || conflictBrowser {
@@ -273,6 +291,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
+	if mode == "serve-large-release" {
+		peerConfig.GRPC.Work = "127.0.0.1:0"
+	}
 	if mode == "serve-routed-work" || mode == "serve-routed-watch" {
 		peerConfig.GRPC.Work = routedWorkReceiptPeer
 	}
@@ -331,6 +352,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == "serve-release" {
 		serveTestAtomicRelease(t, ctx, dir, config, intent, client, peer, firstReplica)
+		return
+	}
+	if mode == "serve-large-release" {
+		serveTestLargeRelease(t, ctx, dir, config, intent, client, peer, largeStorage, machines.authorized)
 		return
 	}
 	if routedServeMode(mode) {

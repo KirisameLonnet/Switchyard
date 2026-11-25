@@ -132,7 +132,11 @@ func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedP
 		string(records[6].Value) != inputFenceValue(inputs.Generation, records[5].Value) {
 		return empty, nil, ErrRoutedPermit
 	}
-	projected, err := compiler.VerifyLinuxHostArtifact(publication.Artifact, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.PlanHash)
+	raw, ok := s.releaseBytes(ctx, publication)
+	if !ok {
+		return empty, nil, ErrRoutedPermit
+	}
+	projected, err := compiler.VerifyLinuxHostArtifact(raw, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.PlanHash)
 	if err != nil || !routedLeasesMatch(permit.Leases, projected.Plan.Program) ||
 		!routedInputManifestMatches(projected.Inputs, inputs) {
 		return empty, nil, ErrRoutedPermit

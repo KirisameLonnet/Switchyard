@@ -17,7 +17,7 @@ var ErrWorkArtifactNotFound = errors.New("work has no published artifact")
 const (
 	WorkReadOperation         = domain.AuthOperationWorkRead
 	WorkArtifactReadOperation = domain.AuthOperationArtifactRead
-	MaxWorkArtifactBytes      = 256 << 10
+	MaxWorkArtifactBytes      = 4 << 20
 )
 
 // WorkQueryRequest's ActorID must be bound to the authenticated principal by

@@ -56,6 +56,7 @@ type serveConfig struct {
 	Postgres           servePG                       `json:"postgres"`
 	RoutedReceiptNodes []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
 	RoutedCoordinator  []etcd.RoutedResourceScope    `json:"routedCoordinator,omitempty"`
+	ReleaseObjects     *releaseObjectsConfig         `json:"releaseObjects,omitempty"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -129,6 +130,14 @@ func runServe(args []string) error {
 		return err
 	}
 	defer closeStore()
+	objects, err := openReleaseObjects(c.ReleaseObjects)
+	if err != nil {
+		return err
+	}
+	if objects != nil {
+		defer objects.CloseIdleConnections()
+		store = store.WithReleaseObjects(objects)
+	}
 	pool, err := pgxpool.New(context.Background(), c.Postgres.DSN)
 	if err != nil {
 		return errors.New("cannot configure control plane identity database")

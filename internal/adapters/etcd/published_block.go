@@ -41,7 +41,7 @@ func readCurrentBlockArtifact(permit domain.InitialBlockPermit, pointer, kv *mvc
 func readBlockArtifact(permit domain.InitialBlockPermit, kv *mvccpb.KeyValue) ([]byte, error) {
 	publication, ok := readPublication(kv, permit.TenantID, permit.ReleaseResourceID, permit.ReleaseWorkID,
 		permit.TargetRevision, permit.PlanHash, permit.ArtifactDigest)
-	if !ok {
+	if !ok || publication.hasObject() {
 		return nil, ErrBlockRelease
 	}
 	return publication.Artifact, nil
@@ -52,9 +52,14 @@ func readPublication(kv *mvccpb.KeyValue, tenant, resource, work string, revisio
 	if !durableAuthRecord(kv, 2*maxReleaseArtifact) || !immutableKV(kv) || decode(kv.Value, &publication) != nil ||
 		publication.TenantID != tenant || publication.ResourceID != resource ||
 		publication.WorkID != work || publication.Revision != revision ||
-		publication.PlanHash != planHash || publication.InputGeneration == 0 ||
-		len(publication.Artifact) == 0 || len(publication.Artifact) > maxReleaseArtifact ||
-		digestBytes(publication.Artifact) != digest {
+		publication.PlanHash != planHash || publication.InputGeneration == 0 {
+		return releaseRecord{}, false
+	}
+	if publication.hasObject() {
+		if publication.Artifact != nil || publication.ObjectSize <= maxReleaseArtifact || !publication.objectReference().Valid() || publication.ObjectDigest != digest {
+			return releaseRecord{}, false
+		}
+	} else if len(publication.Artifact) == 0 || len(publication.Artifact) > maxReleaseArtifact || digestBytes(publication.Artifact) != digest {
 		return releaseRecord{}, false
 	}
 	return publication, true

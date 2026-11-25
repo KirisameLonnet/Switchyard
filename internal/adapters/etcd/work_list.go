@@ -40,7 +40,7 @@ func (s *Store) ListWork(ctx context.Context, request controller.AtomicWorkList)
 	}
 	scope := controller.AtomicCommit{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: "work-list", AuthorizationFence: fence}
 	keys := keysFor(s.root, scope, 0, "")
-	head, err := s.workListRanges(ctx, scope, keys, nil, []clientv3.Op{clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity)})
+	head, err := s.readAuthorizedWorkRanges(ctx, scope, keys, nil, []clientv3.Op{clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity)})
 	if err != nil {
 		return controller.WorkPage{}, err
 	}
@@ -101,7 +101,7 @@ func (s *Store) resolveWorkListVersions(ctx context.Context, scope controller.At
 		k := keysFor(s.root, scope, item.revision, "")
 		ops = append(ops, clientv3.OpGet(k.version), clientv3.OpGet(k.workIndex))
 	}
-	rows, err := s.workListRanges(ctx, scope, keys, conditions, ops)
+	rows, err := s.readAuthorizedWorkRanges(ctx, scope, keys, conditions, ops)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func (s *Store) resolveWorkListVersions(ctx context.Context, scope controller.At
 	if len(lookups) == 0 {
 		return conditions, nil
 	}
-	matches, err := s.workListRanges(ctx, scope, keys, conditions, lookups)
+	matches, err := s.readAuthorizedWorkRanges(ctx, scope, keys, conditions, lookups)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +198,7 @@ func (s *Store) verifyWorkListPage(ctx context.Context, scope controller.AtomicC
 		histories[i] = keysFor(s.root, scope, item.revision, item.workID)
 		workOps = append(workOps, clientv3.OpGet(histories[i].work))
 	}
-	works, err := s.workListRanges(ctx, scope, keys, conditions, workOps)
+	works, err := s.readAuthorizedWorkRanges(ctx, scope, keys, conditions, workOps)
 	if err != nil {
 		return nil, err
 	}
@@ -222,10 +222,11 @@ func (s *Store) verifyWorkListPage(ctx context.Context, scope controller.AtomicC
 				Revision: row.Revision, PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest})
 		}
 	}
-	rows, err := s.workListRanges(ctx, scope, keys, conditions, ops)
+	rows, err := s.readAuthorizedWorkRanges(ctx, scope, keys, conditions, ops)
 	if err != nil {
 		return nil, err
 	}
+	var external bool
 	for i, item := range versions {
 		work, audit, release := oneWorkListRow(works[i]), oneWorkListRow(rows[2*i]), oneWorkListRow(rows[2*i+1])
 		if !durableAuthRecord(audit, 64<<10) ||
@@ -233,11 +234,22 @@ func (s *Store) verifyWorkListPage(ctx context.Context, scope controller.AtomicC
 				item.revision, item.workID, item.digest, "") != nil {
 			return nil, controller.ErrOutcomeUnknown
 		}
+		fromObject, valid := s.verifyReleaseObject(ctx, release)
+		if !valid {
+			return nil, controller.ErrOutcomeUnknown
+		}
+		external = external || fromObject
+		conditions = append(conditions, recordCondition(histories[i].audit, audit), recordCondition(releaseKey(histories[i]), release))
+	}
+	if external {
+		if _, err := s.readAuthorizedWorkRanges(ctx, scope, keys, conditions, nil); err != nil {
+			return nil, err
+		}
 	}
 	return result, nil
 }
 
-func (s *Store) workListRanges(ctx context.Context, scope controller.AtomicCommit, keys commitKeys,
+func (s *Store) readAuthorizedWorkRanges(ctx context.Context, scope controller.AtomicCommit, keys commitKeys,
 	conditions []clientv3.Cmp, reads []clientv3.Op,
 ) ([]*etcdserverpb.RangeResponse, error) {
 	auth := []clientv3.Op{clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)}

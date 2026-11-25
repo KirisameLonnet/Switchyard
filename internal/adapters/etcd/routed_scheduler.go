@@ -108,11 +108,15 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 		return empty, at, nil
 	}
 	release, valid := readPublication(history[3], work.TenantID, work.ResourceID, work.WorkID, work.Revision, work.PlanHash, work.ArtifactDigest)
+	if !valid {
+		return empty, at, ErrRoutedSchedule
+	}
+	artifact, valid := s.releaseBytes(ctx, release)
 	var format struct {
 		SchemaVersion string                  `json:"schemaVersion"`
 		Inputs        domain.SnapshotManifest `json:"inputs"`
 	}
-	if !valid || json.Unmarshal(release.Artifact, &format) != nil {
+	if !valid || json.Unmarshal(artifact, &format) != nil {
 		return empty, at, ErrRoutedSchedule
 	}
 	if !compiler.IsLinuxHostPlan(format.SchemaVersion) {
@@ -121,7 +125,7 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 		}
 		return empty, at, ErrRoutedSchedule
 	}
-	plans, err := compiler.LinuxHostReleasePlans(release.Artifact, work.TenantID, work.PlanHash)
+	plans, err := compiler.LinuxHostReleasePlans(artifact, work.TenantID, work.PlanHash)
 	if err != nil || len(plans) > maxRecoveryScopes {
 		return empty, at, ErrRoutedSchedule
 	}

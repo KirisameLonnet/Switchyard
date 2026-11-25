@@ -19,7 +19,7 @@ import (
 
 const (
 	maxCompilationInputs = 256 << 10
-	maxReleaseArtifact   = controller.MaxWorkArtifactBytes
+	maxReleaseArtifact   = 256 << 10
 )
 
 var ErrCompilationInputsConflict = errors.New("compilation input generation conflict")
@@ -31,13 +31,16 @@ type releaseRecord struct {
 	Revision        uint64 `json:"revision"`
 	InputGeneration uint64 `json:"input_generation"`
 	PlanHash        string `json:"plan_hash"`
-	Artifact        []byte `json:"artifact"`
+	Artifact        []byte `json:"artifact,omitempty"`
+	ObjectDigest    string `json:"object_digest,omitempty"`
+	ObjectSize      int    `json:"object_size,omitempty"`
 }
 
 type preparedRelease struct {
-	conditions []clientv3.Cmp
-	record     releaseRecord
-	encoded    string
+	conditions     []clientv3.Cmp
+	record         releaseRecord
+	encoded        string
+	artifactDigest string
 }
 
 func inputsKey(keys commitKeys) string  { return keys.current + "-compilation-inputs" }
@@ -206,7 +209,7 @@ func compileRelease(inputs domain.CompilationInputs, nextRevision uint64, conten
 	if err != nil {
 		return nil, "", err
 	}
-	if len(artifact) > maxReleaseArtifact {
+	if len(artifact) > controller.MaxWorkArtifactBytes {
 		return nil, "", compiler.ErrCompile
 	}
 	return artifact, hash, nil
@@ -226,13 +229,11 @@ func verifyWorkRelease(work workRecord, workKV, releaseKV *mvccpb.KeyValue) bool
 	if work.PlanHash == "" {
 		return releaseKV == nil
 	}
-	var release releaseRecord
-	return durableAuthRecord(releaseKV, 2*maxReleaseArtifact) && immutableKV(releaseKV) &&
-		workKV.CreateRevision == releaseKV.CreateRevision && decode(releaseKV.Value, &release) == nil &&
-		release.TenantID == work.TenantID && release.ResourceID == work.ResourceID &&
-		release.WorkID == work.WorkID && release.Revision == work.Revision && release.InputGeneration != 0 &&
-		release.PlanHash == work.PlanHash && len(release.Artifact) != 0 && len(release.Artifact) <= maxReleaseArtifact &&
-		digestBytes(release.Artifact) == work.ArtifactDigest
+	if releaseKV == nil || workKV.CreateRevision != releaseKV.CreateRevision {
+		return false
+	}
+	_, valid := readPublication(releaseKV, work.TenantID, work.ResourceID, work.WorkID, work.Revision, work.PlanHash, work.ArtifactDigest)
+	return valid
 }
 
 // readCompilationScope reads the registration and current intent under
@@ -286,9 +287,12 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if err != nil || inputs.Generation == 0 {
 		return "", err
 	}
-	_, hash, err := compileRelease(inputs, request.ExpectedRevision+1, request.Content)
+	artifact, hash, err := compileRelease(inputs, request.ExpectedRevision+1, request.Content)
 	if err != nil {
 		return "", controller.RejectCompilation(err)
+	}
+	if len(artifact) > maxReleaseArtifact && s.releaseObjects == nil {
+		return "", controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Field: "storage.releaseObjects", Details: "large publication storage is unavailable"})
 	}
 	return hash, nil
 }
@@ -324,6 +328,14 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	}
 	result.record = releaseRecord{TenantID: request.TenantID, ResourceID: request.ResourceID,
 		WorkID: workID, Revision: next, InputGeneration: inputs.Generation, PlanHash: hash, Artifact: artifact}
+	result.artifactDigest = digestBytes(artifact)
+	if len(artifact) > maxReleaseArtifact {
+		result.record.ObjectDigest, result.record.ObjectSize = result.artifactDigest, len(artifact)
+		result.record.Artifact = nil
+		if s.releaseObjects == nil || s.releaseObjects.Stage(ctx, result.record.objectReference(), artifact) != nil {
+			return preparedRelease{}, controller.ErrOutcomeUnknown
+		}
+	}
 	record, err := json.Marshal(result.record)
 	if err != nil {
 		return result, controller.ErrPlanRejected
