@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-827"
+  ],
+  "requirements": [
+    "icsm-76",
+    "icsm-77",
+    "icsm-78"
+  ],
+  "workspace": "finicky-vampirebat，基线 63f91cd 加本提交的纯计算实现，其他未提交身份文件与本验证无关。",
+  "environment": "Go go1.27.4-X:nodwarf5 linux/amd64，Linux 7.3.0-2-cachyos-bore-lto",
+  "runs": [
+    {
+      "command": "go test -count=1 -run 'TestPolicyTrafficClasses|TestPolicyImpact' -v ./internal/compiler",
+      "exit": 0,
+      "transcriptSha256": "d3b2c495f0037af1edc4be8f7b4a8a88ce9b443dfc1c9cfc94b023cb33e0e53d",
+      "outputExcerpt": [
+        "--- PASS: TestPolicyTrafficClassesRejectUnboundedOrInvalidInput (0.00s)",
+        "--- PASS: TestPolicyTrafficClassesCoverSelectorsAndFallback (0.08s)",
+        "--- PASS: TestPolicyTrafficClassesDoNotCoverMappedIPv6OrGuessUnknown (0.00s)",
+        "--- PASS: TestPolicyImpactComparesActiveOrderAndFallbacks (0.00s)",
+        "--- PASS: TestPolicyImpactUnionsNegationsAndUnknowns (0.00s)",
+        "--- PASS: TestPolicyImpactDoesNotReturnPartialResultAtWorkLimit (0.00s)"
+      ]
+    }
+  ],
+  "scope": [
+    "两个地址族各从一个已授权源前缀展开。测试遍历每个源地址、被规则分割的目的边界、所有 256 个协议号和传输端口范围边界，每个报文必须只落入一个类且保留原首条规则和完整动作。",
+    "输入规则存储顺序独立于规则顺序，重排时结果序列化字节相同。未知字段不产生动作，IPv4-mapped IPv6 被排除；错误输入和超出预算无部分输出。"
+  ],
+  "limitations": [
+    "纯函数阶段的证据。全类正返路径、原生降低、正式发布及跨节点运行仍须另验。"
+  ]
+}

@@ -11105,3 +11105,24 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-827
+    title: 生成完整有序流量等价类供路径验证和平台降低
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 从既有的固定规则与受管源分区，生成无重叠且覆盖受管空间的双栈地址、协议和目的端口类。保留首条匹配、默认动作、有序备选和未知条件，明确预算超出和非法前缀，不把一条代表报文当作全类路径。使用稳定顺序和可失败的测试供完整计划编译与原生降低复用。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T01:50:15.315Z
+      until: 2026-11-25T13:51:21.917Z
+      epoch: 2

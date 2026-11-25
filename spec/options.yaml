@@ -55,6 +55,7 @@ options:
     cost: Go BSD-3-Clause 标准库；对象组语义仍需本项目验证。
     related:
       - icsm-377
+      - icsm-827
   - id: icsm-380
     title: Go 标准库 crypto/sha256
     status: selected

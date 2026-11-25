@@ -154,6 +154,11 @@ func protocolRepresentatives(listed [256]bool) []uint8 {
 }
 
 func addressRepresentatives(prefixes []netip.Prefix, minimum netip.Addr) []netip.Addr {
+	cuts := addressCutPoints(prefixes, minimum)
+	return slices.DeleteFunc(cuts, func(addr netip.Addr) bool { return !validAddress(addr) })
+}
+
+func addressCutPoints(prefixes []netip.Prefix, minimum netip.Addr) []netip.Addr {
 	cuts := []netip.Addr{minimum}
 	appendCuts := func(prefix netip.Prefix) {
 		prefix = prefix.Masked()
@@ -173,7 +178,7 @@ func addressRepresentatives(prefixes []netip.Prefix, minimum netip.Addr) []netip
 		appendCuts(netip.MustParsePrefix("::ffff:0:0/96"))
 	}
 	slices.SortFunc(cuts, netip.Addr.Compare)
-	return slices.DeleteFunc(slices.Compact(cuts), func(addr netip.Addr) bool { return !validAddress(addr) })
+	return slices.Compact(cuts)
 }
 
 func finalPrefixAddress(prefix netip.Prefix) netip.Addr {

@@ -805,3 +805,19 @@ evidence:
       - icsm-97
     limitations:
       - 覆盖只读能力输入和精确版本范围。PF 路由安装、FRR 收敛、DNS 填充和真实跨节点流量另行验收。
+  - id: icsm-829
+    title: 固定有序策略的双栈流量等价类
+    kind: test
+    result: supports
+    context: verification/policy-traffic-classes-2026-11-25.json
+    coverage: partial
+    configuration: Go go1.27.4-X:nodwarf5 Linux amd64 纯计算
+    scenario: 真实 Go 首条求值对照双栈边界、全协议及端口，检查重排、未知与超预算。
+    version: 63f91cd 加所在提交的分区实现
+    strength: moderate
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 分区证据。尚未覆盖整类原生路径、降低及发布。

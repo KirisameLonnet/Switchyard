@@ -56,6 +56,8 @@ designDescriptions:
 
           固定基线和候选的策略预览对 IPv4、IPv6、协议号和传输目的端口按双方谓词边界分区。每类复用首条匹配规则的语义，比较默认动作、主出口和有序备选，包含规则重排后的实际动作变化。预览报告 changed 与 indeterminate 类数和首个例子。未知条件保留未知；超出工作上限时返回 limit-exceeded 且不返回部分结果。类数只说明谓词覆盖，实际可达性、角色和安装由完整编译及平台验证确定。
 
+          路径编译从已授权源前缀产生完整且互不相交的包类。类记录同族源和目的地址闭区间、完整协议号子集以及传输目的端口闭区间。谓词边界内共用首条规则、默认动作或未知条件，出口备选保持顺序。IPv4-mapped IPv6 不属于可编译地址空间。超出预算拒绝整份分区。每个路线候选仍须证明整类成员的正返路径及平台能力。
+
           受限的离线编译入口接受四类快照和各自版本。当前 Linux/OpenWrt 后端处理规则和默认动作均为 block 的租户意图。完整的入口观察必须提供物理节点、网络命名空间、接口和源地址前缀。相同入口上与其他角色或租户相交的源身份会拒绝编译。原生输出包含完整规范化 IR、每个作用域的链前置摘要和 nftables JSON 事务、依赖步骤，以及 PlanHash。
 
           纯阻断分支的 inventory 编码为 switchyard.compile-inventory.v1，根对象的 complete 必须为 true，ingress 按 tenantId、subjectId、nodeId、namespaceId、interface 和 sources 记录入口。capabilities 编码为 switchyard.compile-capabilities.v1，nodes 以 nodeId、namespaceId、platform、nftVersion、inetForward、ownerTenant、leaseId、table、chain 和 baseDigest 描述已租用的 inet 转发链。rule-sources 编码为 switchyard.compile-rule-sources.v1，包含 tenantId 和空的 sources。各根对象均包含 schemaVersion。链租约约束事务目标，节点仍需检查实际挂接、归属和前置状态。纯阻断分支遇到路由动作、非空外部规则源或未知平台能力时返回诊断。
