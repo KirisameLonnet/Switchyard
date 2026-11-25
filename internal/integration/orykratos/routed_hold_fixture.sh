@@ -59,6 +59,7 @@ NFT
   routed_ping hold-restored-v6 2001:db8:1::2 2001:db8:80::1 0
   kill_routed_apply guard
   docker exec --user 10000 "$ory" touch /tmp/routed-preflight-hold-restore-disrupted
+  if [ "$mode" = serve-routed-held-restore-upgrade ]; then exercise_held_upgrade; return; fi
   wait_published_node_marker routed-preflight-hold-restore-resume
   start_routed_watch fresh-first switchyard-auto-first
   wait_auto_routed_confirmation fresh-first
@@ -89,9 +90,15 @@ exercise_held_upgrade() {
   wait_published_node_marker routed-preflight-held-upgrade-repair 330
   node=$first_node
   docker exec "$node" /bin/sh -ec 'printf "changed\n" > /tmp/route-stop-classifier'
-  repair_routed_hold_downstream
+  watcher=held-first
+  if [ "$mode" = serve-routed-held-restore-upgrade ]; then
+    start_routed_watch replacing-first switchyard-auto-first
+    watcher=replacing-first
+  else
+    repair_routed_hold_downstream
+  fi
   node=$first_node
-  wait_routed_hold_stop held-first 170 classifier
+  wait_routed_hold_stop "$watcher" 170 classifier
   docker exec "$node" cat /tmp/native-routed-journal/routed-transition.json | jq -e '
     .permit.targetRevision == 2 and (.steps[0].observedDigest | length) == 64 and
     .steps[1].attemptGeneration > 0 and .steps[1].observedDigest == null and .steps[2].observedDigest == null' >/dev/null

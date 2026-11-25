@@ -117,6 +117,29 @@ func dependencyHoldProgram(record routedJournalRecord) domain.LinuxRoutedProgram
 	return program
 }
 
+// heldTransitionBase establishes the physical starting point independently
+// of the signed receipt baseline. After a saved restore attempt, the native
+// chain may contain either the exact held rules or the prior program.
+func (e RoutedExecutor) heldTransitionBase(ctx context.Context, record routedJournalRecord, before linuxnft.RoutedNFTObservation) (string, error) {
+	hold := record.DependencyHold
+	if hold.GuardDigest == "" {
+		return "", ErrRoutedState
+	}
+	if hold.GuardDigest == before.Forwarding.Digest {
+		return hold.GuardDigest, nil
+	}
+	if hold.RestoreAttempt == 0 {
+		return "", ErrRoutedState
+	}
+	previous, err := linuxnft.ObserveRouted(ctx, e.NFTPath, record.Permit.TenantID, e.Leases, *record.Program)
+	if err != nil || !previous.Prerouting.Installed || !previous.Forwarding.Installed ||
+		previous.Generation != before.Generation || previous.Prerouting.Digest != before.Prerouting.Digest ||
+		previous.Forwarding.Digest != before.Forwarding.Digest {
+		return "", errors.Join(ErrRoutedState, err)
+	}
+	return previous.Forwarding.Digest, nil
+}
+
 func (e RoutedExecutor) observeRoutedDependencyHold(ctx context.Context, record routedJournalRecord) (RoutedLocalObservation, error) {
 	result := RoutedLocalObservation{State: RoutedObservationUnknown, OperationID: record.Permit.OperationID,
 		TargetRevision: record.Permit.TargetRevision, Reason: "dependency-guard-readback-unavailable"}

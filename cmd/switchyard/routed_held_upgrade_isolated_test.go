@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
@@ -20,7 +21,8 @@ import (
 )
 
 func serveTestRoutedHeldUpgrade(t *testing.T, ctx context.Context, dir string, config serveConfig, store *clientv3.Client,
-	first, second *http.Client, inputs domain.CompilationInputs, policy []byte, keys [2]string, downstreamReader blockAuthorityConfig,
+	first, second *http.Client, inputs domain.CompilationInputs, policy []byte, keys [2]string, readers [2]blockAuthorityConfig,
+	duringRestore bool,
 ) {
 	t.Helper()
 	initial := latestAutomaticRoutedReceipts(t, ctx, store, keys, 1)
@@ -33,13 +35,24 @@ func serveTestRoutedHeldUpgrade(t *testing.T, ctx context.Context, dir string, c
 		}
 		return assignment.Permit, raw.Kvs[0].ModRevision
 	}
+	pendingScope := 1
+	wantUpperFence := uint64(2)
+	if duringRestore {
+		pendingScope = 0
+		wantUpperFence = 3
+		writeServeTestFile(t, "/tmp/routed-preflight-hold-repair", []byte("ready\n"))
+		waitServeTestWithin(t, ctx, nil, 42*time.Second, "physically reopened upstream guard with no durable confirmation", func() bool {
+			_, err := os.Stat("/tmp/routed-preflight-hold-restore-disrupted")
+			return err == nil
+		})
+	}
 	var waiting domain.RoutedPlanPermit
-	waitServeTestWithin(t, ctx, nil, 26*time.Second, "old unconfirmed downstream renewal", func() bool {
-		waiting, _ = read(1)
+	waitServeTestWithin(t, ctx, nil, 26*time.Second, "old unconfirmed renewal", func() bool {
+		waiting, _ = read(pendingScope)
 		return waiting.TargetRevision == 1 && waiting.NodeFence == 2
 	})
 	still := latestAutomaticRoutedReceipts(t, ctx, store, keys, 1)
-	if still[1].Installation.Permit.NodeFence != 1 || !initial[1].Installation.Permit.MatchesRenewal(waiting) {
+	if still[pendingScope].Installation.Permit.NodeFence != 1 || !initial[pendingScope].Installation.Permit.MatchesRenewal(waiting) {
 		t.Fatal("the pending renewal was counted as a real installation or changed the target")
 	}
 	edit := func(raw []byte) []byte {
@@ -62,18 +75,17 @@ func serveTestRoutedHeldUpgrade(t *testing.T, ctx context.Context, dir string, c
 		issuedDown = rev
 		return true
 	})
-	assertOldAutomaticRoutedPermit(t, ctx, config.ETCD.Root, downstreamReader, waiting)
-	old := keys[1] + "/routed-receipts/" + base64.RawURLEncoding.EncodeToString([]byte(waiting.OperationID))
+	old := keys[pendingScope] + "/routed-receipts/" + base64.RawURLEncoding.EncodeToString([]byte(waiting.OperationID))
 	if out, err := store.Get(ctx, old); err != nil || len(out.Kvs) != 0 {
 		t.Fatal("the replaced old renewal acquired a confirmation")
 	}
-	if permit, _ := read(0); permit.TargetRevision != 1 {
+	if permit, _ := read(0); !duringRestore && permit.TargetRevision != 1 {
 		t.Fatal("the upstream permit was issued ahead of the new downstream confirmation")
 	}
 	writeServeTestFile(t, "/tmp/routed-preflight-held-upgrade-repair", []byte("ready\n"))
 	waitRoutedPreflight(t, ctx, "held-upgrade-disrupted")
 	upper, issuedUp := read(0)
-	if upper.TargetRevision != 2 || upper.NodeFence != 2 || upper.ExpectedCurrentRevision != 1 {
+	if upper.TargetRevision != 2 || upper.NodeFence != wantUpperFence || upper.ExpectedCurrentRevision != 1 {
 		t.Fatal("the upstream did not retain its verified original baseline")
 	}
 	gates, err := store.Txn(ctx).Then(clientv3.OpGet(keys[0]+"/routed-ready"), clientv3.OpGet(keys[1]+"/routed-ready")).Commit()
@@ -84,12 +96,14 @@ func serveTestRoutedHeldUpgrade(t *testing.T, ctx context.Context, dir string, c
 	if !(issuedDown < readyDown && readyDown < issuedUp) {
 		t.Fatal("actual conflict-upgrade operations did not execute downstream first")
 	}
+	assertOldAutomaticRoutedPermit(t, ctx, config.ETCD.Root, readers[pendingScope], waiting)
 	writeServeTestFile(t, "/tmp/routed-preflight-held-upgrade-resume", []byte("ready\n"))
 	waitRoutedPreflight(t, ctx, "held-upgrade-installed")
 	updated := latestAutomaticRoutedReceipts(t, ctx, store, keys, 2)
 	for i, receipt := range updated {
 		p := receipt.Installation.Permit
-		if p.ReleaseWorkID != next.ReleaseWorkID || p.PlanHash != next.PlanHash || p.ExpectedCurrentRevision != 1 || p.NodeFence != uint64(i+2) {
+		wantFence := [2]uint64{wantUpperFence, 3}[i]
+		if p.ReleaseWorkID != next.ReleaseWorkID || p.PlanHash != next.PlanHash || p.ExpectedCurrentRevision != 1 || p.NodeFence != wantFence {
 			t.Fatal("a fresh native receipt did not match the new target and original baseline")
 		}
 	}
@@ -104,5 +118,9 @@ func serveTestRoutedHeldUpgrade(t *testing.T, ctx context.Context, dir string, c
 			t.Fatalf("the formal Work history did not distinguish current and superseded releases: %d %s", code, raw)
 		}
 	}
-	t.Log("a new release superseded a genuine unconfirmed same-target renewal; the original held upper scope stayed closed across SIGKILL until downstream-first native confirmation of the newer route")
+	if duringRestore {
+		t.Log("a newer release superseded an upstream restore killed after the real guard reopened; recovery closed it again before switching the classifier and issuing fresh signed proof")
+	} else {
+		t.Log("a new release superseded a genuine unconfirmed same-target renewal; the original held upper scope stayed closed across SIGKILL until downstream-first native confirmation of the newer route")
+	}
 }

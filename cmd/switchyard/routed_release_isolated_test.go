@@ -41,7 +41,7 @@ func routedScheduleServeMode(mode string) bool {
 }
 
 func routedDependencyHoldServeMode(mode string) bool {
-	return mode == "serve-routed-hold" || mode == "serve-routed-held-upgrade"
+	return mode == "serve-routed-hold" || mode == "serve-routed-held-upgrade" || mode == "serve-routed-held-restore-upgrade"
 }
 
 func routedWriterServeMode(mode string) bool {

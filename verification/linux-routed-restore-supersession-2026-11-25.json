@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-889"],
+  "requirements": ["icsm-82", "icsm-83", "icsm-84", "icsm-86"],
+  "workspace": "finicky-vampirebat，基线 d3a5301 加本记录所在提交。运行时同时存在独立的规范补齐和 OPNsense 原语开发，规范补齐已提交为 69be6f0。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0",
+    "isolation": "两个真实串联 Linux 路由命名空间、独立意图及恢复权威、两份正式 serve，临时租户和各节点独立签名。"
+  },
+  "isolationCommandEnvironment": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp GOTMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-held-restore-upgrade",
+      "exit": 0,
+      "transcriptSha256": "bfc7808a572ce0c0c58dae26ac017dae5fa9a320287818b696f4150585794356",
+      "outputExcerpt": [
+        "the newer Linux target stayed blocked through physical classifier interruption and forwarded only its approved destinations after fresh native confirmation",
+        "a newer release superseded an upstream restore killed after the real guard reopened; recovery closed it again before switching the classifier and issuing fresh signed proof",
+        "--- PASS: TestIsolatedServeBrowser (52.56s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-held-upgrade && internal/integration/orykratos/test_isolated.sh serve-routed-hold",
+      "exit": 0,
+      "transcriptSha256": "e3b6991701d4960c443403f2e4a7b2c633c6d5803f70d39e97231c089a08be48",
+      "outputExcerpt": [
+        "a new release superseded a genuine unconfirmed same-target renewal; the original held upper scope stayed closed across SIGKILL until downstream-first native confirmation of the newer route",
+        "--- PASS: TestIsolatedServeBrowser (44.80s)",
+        "real managed traffic stopped at the original upstream while unrelated traffic survived; SIGKILL at both guard writes preserved recoverable state",
+        "--- PASS: TestIsolatedServeBrowser (44.05s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp GOTMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "a0a4c743a19696fbe8796c6a69e3796e5a629e56d29b5ebf08e9ab4ca30aa412",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    }
+  ],
+  "scope": [
+    "真实下游冲突让上游停止受管双栈。下游同版本恢复后，上游 fence 2 的恢复写入实际生效，双栈重新通过；在原生防护回读前杀死上游进程。签名水位仍是 fence 1，fence 2 回执不存在。",
+    "发布新的 IPv6 目标后，协调器先证明新下游并再签发上游。在上游真实分类器已切换但未持久时再次杀死进程，验证旧、新受管 IPv6 和受管 IPv4 均阻断，无关源持续可用。旧恢复许可不再可领取。",
+    "重启正式 Watch 入口后两个节点以 fence 3 确认新版。实际新 IPv6 和现有 IPv4 都可达，已删除的旧 IPv6 被阻断，控制面 Work 显示新版确认、旧版被替换。"
+  ],
+  "limitations": [
+    "覆盖真实物理恢复后和新版分类后两次故障。首份签名水位从未产生、换权威后继续安装、完整拓扑及其它平台另行验证。",
+    "早期运行因宿主临时空间耗尽或 PostgreSQL 未进入 ready 未形成数据面结果。一次回归在节点回执尚未确认时耗尽整体截止时间，之后两个回归场景实际完成。后续测试输入、编译临时文件和转录均写入私有临时目录。"
+  ]
+}

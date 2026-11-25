@@ -1216,3 +1216,19 @@ evidence:
       - icsm-78
     limitations:
       - 验证现有 Linux 后端错误类别、授权边界及页面显示；非 Linux 后端和具体能力版本另行验收。
+  - id: icsm-897
+    title: 真实 Linux 旧恢复写后中断与新版替换
+    kind: test
+    result: supports
+    context: verification/linux-routed-restore-supersession-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 双副本正式服务、实际双节点真实双栈、物理防护及分类器写后 SIGKILL
+    covers:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    limitations:
+      - 覆盖同代串行双节点先后两次内核写后中断和恢复；首份回执缺失及换权威独立验收。

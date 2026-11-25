@@ -163,9 +163,10 @@ func serveTestRoutedSchedule(t *testing.T, ctx context.Context, dir string, conf
 	}
 	if routedDependencyHoldServeMode(mode) {
 		var afterHold func()
-		if mode == "serve-routed-held-upgrade" {
+		if mode != "serve-routed-hold" {
 			afterHold = func() {
-				serveTestRoutedHeldUpgrade(t, ctx, dir, config, intent, browser, peerBrowser, inputs, policy, nodeKeys, readers[1])
+				serveTestRoutedHeldUpgrade(t, ctx, dir, config, intent, browser, peerBrowser,
+					inputs, policy, nodeKeys, readers, mode == "serve-routed-held-restore-upgrade")
 			}
 		}
 		serveTestRoutedDependencyHold(t, ctx, intent, browser, work, nodeKeys, replicas.intent, afterHold)

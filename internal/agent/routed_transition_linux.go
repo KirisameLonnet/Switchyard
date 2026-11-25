@@ -86,13 +86,6 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, curr
 		current.ClassifierDigest != program.Prerouting.BaseDigest {
 		return empty, ErrRoutedState
 	}
-	forwardingBase := current.GuardDigest
-	if hold := current.DependencyHold; hold != nil {
-		if hold.GuardDigest == "" || hold.RestoreAttempt != 0 {
-			return empty, ErrRoutedState
-		}
-		forwardingBase = hold.GuardDigest
-	}
 	checkpoint, err := routedDigest(current)
 	if err != nil {
 		return empty, ErrRoutedState
@@ -115,10 +108,24 @@ func (e RoutedExecutor) advance(ctx context.Context, journal *blockJournal, curr
 		}
 	} else {
 		before, route, err := e.observe(ctx, target)
-		if err != nil || before.Prerouting.Digest != current.ClassifierDigest || before.Forwarding.Digest != forwardingBase {
+		if err != nil || before.Prerouting.Digest != current.ClassifierDigest {
 			return empty, errors.Join(ErrRoutedState, err)
 		}
 		preparation := program
+		forwardingBase := current.GuardDigest
+		if hold := current.DependencyHold; hold != nil {
+			forwardingBase, err = e.heldTransitionBase(ctx, current, before)
+			if err != nil {
+				return empty, err
+			}
+			// An unconfirmed restore may already have reopened the old
+			// paths. Keep the union of managed sources closed while the
+			// replacement classifier is selected and proved.
+			preparation.Routes = nil
+		}
+		if before.Forwarding.Digest != forwardingBase {
+			return empty, ErrRoutedState
+		}
 		preparation.Forwarding.BaseDigest = forwardingBase
 		guard, err := linuxnft.PrepareRoutedTransition(ctx, e.NFTPath, p.TenantID, e.Leases, preparation)
 		if err != nil {

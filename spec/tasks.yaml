@@ -11726,6 +11726,29 @@ tasks:
       since: 2026-11-25T06:05:06.953Z
       until: 2026-11-25T18:10:37.280Z
       epoch: 2
+  - id: icsm-889
+    title: 在旧路由恢复已写入但未确认时完成新版切换
+    status: done
+    priority: high
+    intent: build
+    description: 当上游持久记录旧恢复尝试但未签名确认时，分别核对可信旧基线和实际内核状态。新版只允许从准确阻断或准确旧程序开始，阻断所有新旧受管源后切分类并回读。在真实上下游复现旧恢复写后进程死亡、旧授权替换、新分类写后再次死亡及最终新版签名确认。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    dependsOn:
+      - icsm-874
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T06:29:03.325Z
+      until: 2026-11-25T18:40:35.227Z
+      epoch: 2
   - id: icsm-891
     title: Survey marketplace and vendors for icsm-667
     status: ready

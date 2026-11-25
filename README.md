@@ -142,6 +142,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 处于稳定防护的 Linux 节点可直接安装新发布。协调器以最近确认的原始版本为基线，替换该目标未确认的续签。上游在新版下游签名确认及本机切换完成前保持受管源阻断。[防护中切换新版验收](verification/linux-routed-held-upgrade-2026-11-25.json)
 
+如果旧恢复写入后尚未来得及确认，节点会先核对当前原生规则确属旧版本，再重新阻断受管源并切换新版。[恢复写后中断与新版切换验收](verification/linux-routed-restore-supersession-2026-11-25.json)
+
 正式 `serve` 可在 `routedCoordinator` 列出自动协调的 `tenantId` 和 `resourceId`。它从已发布 Work 恢复目标，按实际签名依赖签发许可。自动操作的只读权限授予各节点自身的 `routed-current` 键和 `routed-operations/` 前缀，并按已授权拓扑授予所需 `routed-ready` 依赖键和资源当前指针。节点回执由 `routedReceiptNodes` 配置的正式接收端收录。[双副本与串行双节点验收](verification/routed-automatic-coordination-2026-11-25.json) · [自动后续版本与回滚验收](verification/routed-automatic-versions-2026-11-25.json)
 
 同一发布的上游入口须等下游原生回执收录后才可获取有效许可。上游证书按计划增加对应依赖作用域的 `routed-ready` 小摘要键只读权限。下游重新分派会使现有上游许可失效。收到新下游确认后，通过递增上游 fence 重新签发许可。[两节点串行双栈验收](verification/routed-cross-node-dependencies-2026-11-25.json)
