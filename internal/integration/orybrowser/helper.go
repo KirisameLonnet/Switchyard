@@ -36,11 +36,11 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "bridge":
-		err = bridge("/bridge/ory.sock", "127.0.0.1:4433", isolated())
+		err = bridge("/bridge/ory.sock", "127.0.0.1:4433", isolated(), 0600)
 	case "bridge-control":
-		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolated())
+		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolated(), controlSocketMode())
 	case "bridge-routed-control":
-		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolatedRoutedWork())
+		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolatedRoutedWork(), controlSocketMode())
 	case "relay-control":
 		err = relayControl()
 	case "proxy":
@@ -79,7 +79,14 @@ func isolatedRoutedWork() bool {
 	return true
 }
 
-func bridge(socket, target string, isolated bool) error {
+func controlSocketMode() os.FileMode {
+	if os.Getenv("TEST_BRIDGE_GROUP") == "1" {
+		return 0660
+	}
+	return 0600
+}
+
+func bridge(socket, target string, isolated bool, mode os.FileMode) error {
 	if !isolated {
 		return errors.New("network")
 	}
@@ -91,7 +98,7 @@ func bridge(socket, target string, isolated bool) error {
 		return err
 	}
 	defer l.Close()
-	if err = os.Chmod(socket, 0600); err != nil {
+	if err = os.Chmod(socket, mode); err != nil {
 		return err
 	}
 	return relay(l, "tcp", target)
@@ -103,7 +110,7 @@ func relayControl() error {
 	}
 	socket := os.Getenv("TEST_BRIDGE_SOCKET")
 	info, err := os.Lstat(socket)
-	if err != nil || info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != 0600 {
+	if err != nil || info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != controlSocketMode() {
 		return errors.New("isolated control socket")
 	}
 	l, err := net.Listen("tcp", "127.0.0.1:8443")

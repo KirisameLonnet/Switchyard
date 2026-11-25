@@ -288,6 +288,16 @@ fi
 docker start "$ory" >/dev/null
 start_control_bridge() {
   mkdir -m 0700 "$work/bridge"
+  bridge_user="$(id -u):$(id -g)"
+  bridge_group=0
+  case "$(docker info --format '{{json .SecurityOptions}}')" in
+    *'"name=rootless"'*)
+      # GID 0 maps to the host user's primary GID. The containing work directory is mode 0700.
+      bridge_user="$(id -u):0"
+      bridge_group=1
+      chmod 0770 "$work/bridge"
+      ;;
+  esac
   bridge_command=bridge-control
   if [ "$routed_console" != 0 ]; then
     for family in -4 -6; do
@@ -299,13 +309,14 @@ start_control_bridge() {
     done
     bridge_command=bridge-routed-control
   fi
-  bridge=$(docker create --pull=never --network "container:$pg" --user "$(id -u):$(id -g)" --cap-drop ALL \
+  bridge=$(docker create --pull=never --network "container:$pg" --user "$bridge_user" -e TEST_BRIDGE_GROUP="$bridge_group" --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 32 --memory 64m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
     --mount "type=bind,src=$work/bridge,dst=/bridge" --entrypoint /tmp/helper "$pgimage" "$bridge_command")
   case "$bridge" in *[!0-9a-f]*|'') bridge=''; echo 'invalid control bridge container' >&2; exit 1;; esac
   state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{len .Mounts}}|{{(index .Mounts 0).Source}}|{{(index .Mounts 0).Destination}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$bridge")
   [ "$state" = "container:$pg|1|$work/bridge|/bridge|false|0" ] || { echo 'control bridge isolation failed' >&2; exit 1; }
-  docker cp "$work/browser-helper" "$bridge:/tmp/helper"
+  tar -C "$work" --owner="${bridge_user%%:*}" --group="${bridge_user#*:}" --numeric-owner \
+    --transform='s,^browser-helper$,helper,' -cf - browser-helper | docker cp - "$bridge:/tmp"
   docker start "$bridge" >/dev/null
 }
 
@@ -325,7 +336,7 @@ run_control_browser() {
   spki=$(openssl x509 -in "$work/cert.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)
   TEST_BRIDGE_SOCKET="$work/bridge/control.sock" TEST_CERT="$work/cert.pem" TEST_CERT_SPKI="$spki" \
     TEST_CHROMIUM="$SWITCHYARD_CHROMIUM" TEST_PASSWORD_FILE="$work/password" TEST_HELPER="$work/browser-helper" \
-    TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" \
+    TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" TEST_BRIDGE_GROUP="$bridge_group" \
     TEST_RUNNER="$root/internal/integration/orybrowser/control.cjs" timeout --signal=TERM --kill-after=5s 65s unshare -Urn sh -c '
       set -eu
       ip link set lo up
@@ -343,11 +354,34 @@ run_control_browser() {
     '
 }
 
+sync_console_history_revocation() {
+  for attempt in $(seq 1 600); do
+    if [ -f "$work/bridge/request-history-revoke" ]; then break; fi
+    if ! kill -0 "$control_test" 2>/dev/null; then return 1; fi
+    sleep .1
+  done
+  [ -f "$work/bridge/request-history-revoke" ] || return 1
+  docker exec --user 10000 "$ory" sh -c 'printf "requested\n" > /tmp/console-revoke-history'
+  for attempt in $(seq 1 140); do
+    if docker exec --user 10000 "$ory" test -f /tmp/console-history-revoked; then
+      touch "$work/bridge/history-revoked"
+      return 0
+    fi
+    if ! kill -0 "$control_test" 2>/dev/null; then return 1; fi
+    sleep .1
+  done
+  return 1
+}
+
 if [ "$mode" = serve-console ]; then
   start_control_bridge
   docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
+  sync_console_history_revocation &
+  browser_sync=$!
   run_control_browser
+  wait "$browser_sync"
+  browser_sync=''
   docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
   wait "$control_test"
   control_test=''

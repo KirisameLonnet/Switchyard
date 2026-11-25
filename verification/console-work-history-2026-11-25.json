@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-911"],
+  "requirements": ["icsm-114", "icsm-115"],
+  "workspace": "finicky-vampirebat，基线 da56e77 加本记录对应的控制台、浏览器和隔离夹具变更。原有三项未提交内容保留在工作区。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Node v24.22.3",
+    "browser": "Playwright Core 1.55.0, Chrome for Testing 145.0.7632.6, Umi 4.7.37, Ant Design 5.29.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "routing": "独立 Linux 路由节点与网络命名空间，BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0，真实 IPv4/IPv6 数据面",
+    "isolation": "Docker 29.9.3 rootless、RootlessKit 3.3.0，专用存储和套接字，宿主可写路径限于私有临时目录。真实浏览器仅有 loopback，由私有 Unix socket 转到实际 HTTPS 监听。桥进程使用非零 UID 且无 Linux capabilities。"
+  },
+  "commandEnvironment": "TMPDIR、GOTMPDIR 指向用户缓存中的隔离临时目录。SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_ETCD_TEST_ARCHIVE 与 SWITCHYARD_CHROMIUM 指向已核对的本地发行材料。夹具使用锁定的 PostgreSQL 和 Kratos 镜像，不在线拉取。",
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-console",
+      "exit": 0,
+      "transcriptSha256": "0c009aff52c1f4e4d8f60cbc38bc997f8edcd805978de5219755d26cc707b780",
+      "outputExcerpt": [
+        "Real browser: exact Work remained readable after the independent history grant was revoked; offline and denied pages were cleared.",
+        "Real browser: login, scoped read, semantic preview and PlanHash, CAS publication, both history pages, verified Work, mobile containment, stale conflict, tenant denial and logout passed.",
+        "the actual served console published four intent revisions, while a real authorization update revoked enumeration only",
+        "--- PASS: TestIsolatedServeBrowser (20.68s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_ROUTED_WORK_BROWSER=1 internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "eaa932ab50c3cc1f119d314df2c6513f8259d9062a8d4d3338f4f9f923b5c22e",
+      "outputExcerpt": ["each isolated router installed and forwarded real IPv4 and IPv6 with separate native state and keys", "Real browser: awaiting, partial, two confirmations, offline stale and recovery, old receipt after publication, missing proof, foreign tenant and expired session passed.", "--- PASS: TestIsolatedServeBrowser (14.08s)"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "285526d2656d8139702f44c5e4c1bfa60768039526eaa93a00a310e5387fdfcf",
+      "outputExcerpt": ["Webpack: Compiled successfully in 12.59s", "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-restore",
+      "exit": 0,
+      "transcriptSha256": "16c897aeb6e721c0910d148e40011d536ad0c4328e7fd9d663b639e1cabf39b1",
+      "outputExcerpt": ["concurrent checkpoint commands recorded one sealed digest; audit accepted exact restored bytes and rejected old and changed snapshots", "etcdutl restored older intent bytes into a new cluster; old credentials and the retired controller epoch stayed blocked", "--- PASS: TestIsolatedServeBrowser (13.13s)"]
+    }
+  ],
+  "scope": [
+    "两个现实独立会话完成正式 serve 的策略读取、预览、发布、旧基线冲突和退出。在同一安装页无需输入 Work ID 读取四行最新历史和一行旧历史；选择编译制品和旧格式的记录时，正式 API 分别返回确切详情，页面保持原安装状态。",
+    "浏览器真实离线时，较早页读取失败且隐藏之前结果。恢复网络后可以重读。切换到具备普通工作权限但缺少枚举授权的作用域时清除旧页，并显示禁止。操作者运行正式 authorize 更新同一会话所在租户的真实权限后，较早页返回禁止，已知 Work ID 仍可直接查询。390 像素视口没有水平溢出。",
+    "在两个实际 Linux 路由节点的环境，安装详情从历史行打开并核对确切 Work ID；正式入口收取真实节点签名回执，刷新的同一页面显示等待、部分、双节点确认、离线过期、恢复、旧回执、缺失回执和权限变化。两个节点实际转发 IPv4 和 IPv6。",
+    "前序验证定位 rootless 目录映射和程序属主、离线后按钮的可访问名称、以及授权 CAS 的测试前置。修正后重跑实际浏览器。作为历史侧索引的附加回归，正式恢复夹具还执行了旧快照及精确封存快照。"
+  ],
+  "limitations": ["只覆盖安装历史和精确工作读取。角色绑定、完整控制台和跨平台安装观察矩阵尚待完整验收。"]
+}

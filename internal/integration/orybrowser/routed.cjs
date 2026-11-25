@@ -70,8 +70,12 @@ async function verifyInstallations(page, setStage) {
   }
 
   setStage('routed Work awaiting confirmation');
-  await lookup(initialID);
+  await page.getByLabel('租户 ID', { exact: true }).fill('tenant-a');
+  await page.getByLabel('策略资源 ID', { exact: true }).fill('policy');
+  await page.getByRole('button', { name: '查看历史', exact: true }).click();
+  await page.getByRole('button', { name: '查看版本 1 的安装记录' }).click();
   await exact('意图提交已核对').waitFor();
+  assert.equal(await page.getByLabel('工作 ID', { exact: true }).inputValue(), initialID);
   await assertNode(first, '待节点确认');
   await assertNode(second, '待节点确认');
   assert.equal(await exact('已确认').count(), 0);

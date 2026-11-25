@@ -1399,3 +1399,22 @@ evidence:
       - icsm-113
     limitations:
       - 旧格式由隔离夹具写入。范围不含浏览器、平台安装状态及跨平台缓存矩阵。
+  - id: icsm-912
+    title: 正式控制台提交历史及独立安装查询浏览器验收
+    kind: test
+    result: supports
+    context: verification/console-work-history-2026-11-25.json
+    coverage: partial
+    configuration: 正式同源 HTTPS、Chrome 145、真实 Kratos/PG/etcd、两原生 Linux 路由节点
+    scenario: 在真实提交间翻页、历史跳转、移动视口、断线清除及恢复、实际撤权、部分及已确认签名观察
+    version: da56e77 加 icsm-911
+    strength: strong
+    activity: verification
+    method: test
+    provenance:
+      producedBy: 正式 serve-console、原生 serve-routed-work 浏览器及 make check
+    covers:
+      - icsm-114
+      - icsm-115
+    limitations:
+      - 只覆盖历史和安装记录。其他控制台页面及 OPNsense 观察另行验收。

@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -200,6 +201,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.IntentReadOperation})
 			if mode == "serve-console" || mode == "serve-release" || routedServeMode(mode) || nativeServeMode(mode) {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkReadOperation})
+			}
+			if tenant == "tenant-a" && (mode == "serve-console" ||
+				mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1") {
+				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkListOperation})
 			}
 			if mode == "serve-release" && tenant == "tenant-a" {
 				for _, resource := range []string{"policy", "other-policy"} {
@@ -384,7 +389,14 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == "serve-console" {
 		registerServeCompilation(t, ctx, dir, config, "tenant-a", 1)
-		serveTestConsole(t, ctx, client, readPath)
+		serveTestConsole(t, ctx, client, readPath, func() {
+			change := initial["tenant-a"]
+			change.OperationID, change.ExpectedRevision = "console-revoke-work-list", 1
+			change.Read = slices.DeleteFunc(append([]policy.Grant(nil), change.Read...), func(grant policy.Grant) bool {
+				return grant.Operation == controller.WorkListOperation
+			})
+			runServeTestAuthorize(t, ctx, dir, operator, change, 2)
+		})
 		return
 	}
 	var earlierSnapshot string
@@ -474,14 +486,20 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	serveTestSharedSourceAndGlobalQuota(t, ctx, rateKey[:])
 }
 
-func serveTestConsole(t *testing.T, ctx context.Context, client *http.Client, readPath string) {
+func serveTestConsole(t *testing.T, ctx context.Context, client *http.Client, readPath string, revokeHistory func()) {
 	t.Helper()
 	if err := os.WriteFile("/tmp/console-ready", []byte("ready\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
+	revoked := false
 	for {
+		if request, _ := os.ReadFile("/tmp/console-revoke-history"); !revoked && string(request) == "requested\n" {
+			revokeHistory()
+			writeServeTestFile(t, "/tmp/console-history-revoked", []byte("revoked\n"))
+			revoked = true
+		}
 		if ready, _ := os.ReadFile("/tmp/console-done"); string(ready) == "verified\n" {
 			break
 		}
@@ -496,14 +514,19 @@ func serveTestConsole(t *testing.T, ctx context.Context, client *http.Client, re
 		Revision string `json:"revision"`
 		Intent   string `json:"intentJson"`
 	}
-	if code != http.StatusOK || json.Unmarshal(content, &result) != nil || result.Revision != "2" {
-		t.Fatalf("browser did not commit exactly one real revision: %d %s", code, result.Revision)
+	if code != http.StatusOK || json.Unmarshal(content, &result) != nil || result.Revision != "5" || !revoked {
+		t.Fatalf("authoritative revision or Work list revocation did not match the browser run: %d %s %t", code, result.Revision, revoked)
 	}
 	raw, err := base64.StdEncoding.DecodeString(result.Intent)
-	if err != nil || !bytes.Contains(raw, []byte("192.0.2.0/24")) || bytes.Contains(raw, []byte("203.0.113.0/24")) {
-		t.Fatal("browser's accepted rule or stale conflicting rule did not match stored intent")
+	if err != nil || bytes.Contains(raw, []byte("203.0.113.0/24")) {
+		t.Fatal("browser admitted the stale draft or returned invalid committed intent")
 	}
-	t.Log("the actual served console changed the authoritative intent exactly once")
+	for _, source := range []string{"192.0.2.0/24", "198.18.0.0/24", "198.18.1.0/24", "198.18.2.0/24"} {
+		if !bytes.Contains(raw, []byte(source)) {
+			t.Fatalf("expected browser rule %s is missing from committed intent", source)
+		}
+	}
+	t.Log("the actual served console published four intent revisions, while a real authorization update revoked enumeration only")
 }
 
 func serveTestAccountDisable(t *testing.T, ctx context.Context, dir string, config serveConfig, pem []byte, identity string, password []byte, readPath string, intent *os.Process) {

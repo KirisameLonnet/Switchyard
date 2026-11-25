@@ -2415,10 +2415,10 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:43.544Z
-      until: 2026-11-24T02:45:54.778Z
-      epoch: 7
+      until: 2026-11-25T19:49:35.786Z
+      epoch: 8
     manualBlock: true
-    notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
+    notes: 正式 HTTPS 与 mTLS 的精确查询、分页枚举、制品下载、撤权和旧恢复代次已有隔离证据（icsm-910 及其关联验收）。本项仍需按 icsm-109 汇总并运行跨平台节点执行、后台工作和缓存的租户隔离矩阵。
   - id: icsm-329
     title: Close coverage gap for icsm-110
     status: withdrawn
@@ -12137,4 +12137,25 @@ tasks:
       branch: finicky-vampirebat
       since: 2026-11-25T07:35:12.290Z
       until: 2026-11-25T19:42:20.756Z
+      epoch: 2
+  - id: icsm-911
+    title: 在正式控制台按作用域查看历史与节点安装记录
+    status: done
+    priority: high
+    intent: build
+    description: 安装记录通过生成客户端按授权资源读取稳定历史页，允许从列表转入经同一 Work 标识和内容摘要复核的独立安装查询。保留工作 ID 直达入口。浏览器使用正式 serve 验证分页、隔离、权限变化与真实状态。
+    source:
+      - icsm-114
+      - icsm-115
+    dependsOn:
+      - icsm-909
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T07:43:24.152Z
+      until: 2026-11-25T19:56:49.019Z
       epoch: 2

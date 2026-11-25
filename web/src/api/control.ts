@@ -31,6 +31,8 @@ export type CurrentIntent = Scope & {
 };
 export type Preview = components['schemas']['switchyard.v1.PreviewIntentResponse'];
 export type Work = { revision: string; workId: string; planHash?: string };
+export type WorkSummary = Work & { artifactDigest?: string };
+export type WorkHistoryPage = { items: WorkSummary[]; nextBeforeRevision?: string };
 export type NodeInstallationPhase = 'awaiting' | 'confirmed' | 'superseded' | 'unknown' | 'conflicted';
 export type NodeConflictReason = 'nftables-attachment-changed' | 'nftables-owned-chain-changed' | 'routed-dependency-held';
 export type NodeInstallation = {
@@ -46,13 +48,15 @@ export type Installation = {
   desiredRevision?: string;
   nodes: NodeInstallation[];
 };
-export type VerifiedWork = Work & { artifactDigest?: string; installation?: Installation };
+export type VerifiedWork = WorkSummary & { installation?: Installation };
 export type Candidate = { encoded: string; digest: string };
 type CompilationFailure = { code: string; field?: string; nodeId?: string };
 const maxIntentBytes = 512 * 1024;
 const workID = /^work-[a-f0-9]{64}$/;
 const digest = /^[a-f0-9]{64}$/;
 const revision = /^[1-9][0-9]{0,19}$/;
+const maxRevision = (1n << 64n) - 1n;
+const workPageSize = 4;
 const compileMessages = new Map([
   ['invalid-intent', '候选规则无法编译。'],
   ['unsupported-capability', '节点缺少这条策略所需的能力。'],
@@ -204,24 +208,55 @@ export async function submitIntent(current: CurrentIntent, candidate: Candidate,
   return { revision: data.revision, workId: data.workId, planHash };
 }
 
-export async function getWork(scope: Scope, workId: string, expected?: Work): Promise<VerifiedWork> {
+function isRevision(value: unknown): value is string {
+  return typeof value === 'string' && revision.test(value) && BigInt(value) <= maxRevision;
+}
+
+function readWorkSummary(value: unknown): WorkSummary {
+  if (!record(value) || typeof value.workId !== 'string' || !workID.test(value.workId) || !isRevision(value.revision)) invalidResult();
+  const planHash = value.planHash === '' ? undefined : value.planHash;
+  const artifactDigest = value.artifactDigest === '' ? undefined : value.artifactDigest;
+  if (planHash === undefined && artifactDigest === undefined) return { workId: value.workId, revision: value.revision };
+  if (typeof planHash !== 'string' || !digest.test(planHash) || typeof artifactDigest !== 'string' || !digest.test(artifactDigest)) invalidResult();
+  return { workId: value.workId, revision: value.revision, planHash, artifactDigest };
+}
+
+export async function listWork(scope: Scope, beforeRevision?: string): Promise<WorkHistoryPage> {
+  if (beforeRevision !== undefined && !isRevision(beforeRevision)) throw new ControlError(400);
+  const { data, response } = await client.GET('/v1/commit-works', {
+    params: { query: { tenantId: scope.tenantId, resourceId: scope.resourceId, beforeRevision, pageSize: workPageSize } },
+  });
+  requireSuccess(response);
+  if (data?.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
+  const rows = data.items === undefined ? [] : data.items;
+  if (!Array.isArray(rows) || rows.length > workPageSize) invalidResult();
+  const items = rows.map(readWorkSummary);
+  const top = beforeRevision === undefined ? BigInt(items[0]?.revision ?? '0') : BigInt(beforeRevision) - 1n;
+  const nextBeforeRevision = data.nextBeforeRevision === '0' ? undefined : data.nextBeforeRevision;
+  const last = items.at(-1)?.revision;
+  const expectedNext = last && BigInt(last) > 1n ? last : undefined;
+  if (beforeRevision === undefined && top === 0n ||
+      items.length !== Number(top < BigInt(workPageSize) ? top : BigInt(workPageSize)) ||
+      items.some((row, index) => BigInt(row.revision) !== top - BigInt(index)) ||
+      new Set(items.map(row => row.workId)).size !== items.length || nextBeforeRevision !== expectedNext) invalidResult();
+  return { items, nextBeforeRevision };
+}
+
+export async function getWork(scope: Scope, workId: string, expected?: WorkSummary): Promise<VerifiedWork> {
   if (!workID.test(workId)) throw new ControlError(400);
   const { data, response } = await client.GET('/v1/commit-work', {
     params: { query: { tenantId: scope.tenantId, resourceId: scope.resourceId, workId } },
   });
   requireSuccess(response);
-  if (data?.workId !== workId || typeof data.revision !== 'string' || !revision.test(data.revision) ||
-      data.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
-  const planHash = data.planHash === '' ? undefined : data.planHash;
-  const artifactDigest = data.artifactDigest === '' ? undefined : data.artifactDigest;
+  if (data?.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
+  const summary = readWorkSummary(data);
   const observation = data.routedInstallation ?? undefined;
-  if ((expected && (workId !== expected.workId || data.revision !== expected.revision || planHash !== expected.planHash)) ||
-      (planHash === undefined ? artifactDigest !== undefined || observation !== undefined :
-        typeof planHash !== 'string' || !digest.test(planHash) ||
-        typeof artifactDigest !== 'string' || !digest.test(artifactDigest))) invalidResult();
+  if (summary.workId !== workId || summary.planHash === undefined && observation !== undefined ||
+      expected && (summary.workId !== expected.workId || summary.revision !== expected.revision ||
+        summary.planHash !== expected.planHash || expected.artifactDigest !== undefined && summary.artifactDigest !== expected.artifactDigest)) invalidResult();
   return {
-    workId, revision: data.revision, planHash, artifactDigest,
-    installation: observation === undefined ? undefined : readInstallation(observation, data.revision),
+    ...summary,
+    installation: observation === undefined ? undefined : readInstallation(observation, summary.revision),
   };
 }
 

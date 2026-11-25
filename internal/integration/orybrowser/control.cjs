@@ -1,7 +1,10 @@
 // Browser acceptance against the delivered HTTPS server with real identity
 // and intent stores. The network namespace only reaches the fixture bridge.
 const fs = require('node:fs');
+const fsAsync = require('node:fs/promises');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { setTimeout } = require('node:timers/promises');
 const { chromium } = require('../../../web/node_modules/playwright-core');
 const verifyInstallations = require('./routed.cjs');
 
@@ -118,6 +121,83 @@ async function main() {
     await second.getByText('当前版本已变化。请重新读取策略后再预览。').waitFor();
     assert.equal(await second.getByText('意图提交已核对', { exact: true }).count(), 0);
 
+    stage = 'publish enough revisions for two history pages';
+    await first.getByRole('link', { name: '策略包', exact: true }).click();
+    await read(first, 'tenant-a');
+    await first.getByTestId('intent-revision').waitFor();
+    for (let index = 0; index < 3; index++) {
+      const preview = await draft(first, `198.18.${index}.0/24`);
+      await preview.getByRole('button', { name: '提交意图' }).click();
+      await preview.waitFor({ state: 'hidden' });
+      assert.equal((await first.getByTestId('intent-revision').textContent()).trim(), String(3 + index));
+    }
+
+    stage = 'authorized history pagination and detail binding';
+    await first.getByRole('link', { name: '查看安装记录' }).click();
+    const workField = first.getByLabel('工作 ID', { exact: true });
+    const latestWork = await workField.inputValue();
+    await workField.fill('');
+    const openHistory = first.getByRole('button', { name: '查看历史', exact: true });
+    const details = version => first.getByRole('button', { name: `查看版本 ${version} 的安装记录` });
+    const rows = first.getByRole('button', { name: /^查看版本/ });
+    await openHistory.click();
+    await details(5).waitFor();
+    assert.deepEqual(await rows.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
+      [5, 4, 3, 2].map(version => `查看版本 ${version} 的安装记录`));
+    await details(5).click();
+    await first.getByText('计划摘要', { exact: true }).waitFor();
+    assert.equal(await workField.inputValue(), latestWork);
+    assert.equal(await first.getByText('安装未确认', { exact: true }).count(), 1);
+    await first.setViewportSize({ width: 390, height: 820 });
+    await first.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, undefined, { timeout: 4000 });
+    await first.setViewportSize({ width: 1280, height: 800 });
+    await first.getByRole('button', { name: '查看更早' }).click();
+    await details(1).waitFor();
+    assert.equal(await rows.count(), 1);
+    assert.equal(await first.getByRole('button', { name: '查看更早' }).count(), 0);
+    await details(1).click();
+    await first.getByText('意图提交已核对', { exact: true }).waitFor();
+    assert.equal(await first.getByText('计划摘要', { exact: true }).count(), 0);
+    await first.getByRole('button', { name: '查看最新' }).click();
+    await details(5).waitFor();
+
+    stage = 'history offline failure clears old rows';
+    await first.context().setOffline(true);
+    await first.getByRole('button', { name: '查看更早' }).click();
+    await first.getByText('结果暂时无法确认，请稍后重试。').waitFor();
+    assert.equal(await rows.count(), 0);
+    stage = 'history online retry';
+    await first.context().setOffline(false);
+    await openHistory.click();
+    await details(5).waitFor();
+    stage = 'other granted resource lacks independent history access';
+    const tenant = first.getByLabel('租户 ID', { exact: true });
+    await tenant.fill('tenant-control');
+    assert.equal(await rows.count(), 0);
+    await openHistory.click();
+    await first.getByText('当前账户没有访问此资源的权限。').waitFor();
+    assert.equal(await rows.count(), 0);
+    stage = 'history returns after restoring original scope';
+    await tenant.fill('tenant-a');
+    await openHistory.click();
+    await details(5).waitFor();
+
+    stage = 'real Work list revocation leaves exact Work permission';
+    const bridge = process.env.TEST_STAGE_DIRECTORY;
+    await fsAsync.writeFile(path.join(bridge, 'request-history-revoke'), 'requested\n');
+    const deadline = Date.now() + 12000;
+    while (!fs.existsSync(path.join(bridge, 'history-revoked'))) {
+      if (Date.now() >= deadline) throw new Error('authorization update was not observed');
+      await setTimeout(80);
+    }
+    await first.getByRole('button', { name: '查看更早' }).click();
+    await first.getByText('当前账户没有访问此资源的权限。').waitFor();
+    assert.equal(await rows.count(), 0);
+    await workField.fill(latestWork);
+    await first.getByRole('button', { name: '查询工作记录' }).click();
+    await first.getByText('意图提交已核对', { exact: true }).waitFor();
+    console.log('Real browser: exact Work remained readable after the independent history grant was revoked; offline and denied pages were cleared.');
+
     stage = 'traffic change witness';
     await read(second, 'tenant-control');
     await second.getByText('路由至 baseline-egress', { exact: true }).waitFor();
@@ -140,7 +220,7 @@ async function main() {
     assert.equal(status, 401);
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(external, []);
-    console.log('Real browser: login, scoped read, semantic preview and PlanHash, CAS publication, verified Work, mobile containment, stale conflict, tenant denial and logout passed.');
+    console.log('Real browser: login, scoped read, semantic preview and PlanHash, CAS publication, both history pages, verified Work, mobile containment, stale conflict, tenant denial and logout passed.');
   } finally {
     await browser.close();
   }
@@ -148,6 +228,6 @@ async function main() {
 
 main().catch(error => {
   console.error(`isolated control browser failed at ${stage} (${error.name}); responses: ${JSON.stringify(responses)}`);
-  if (error.name === 'TimeoutError') console.error(error.message.split('\n').slice(0, 4).join('\n'));
+  if (error.name === 'TimeoutError') console.error(error.message.split('\n').slice(0, 14).join('\n'));
   process.exitCode = 1;
 });
