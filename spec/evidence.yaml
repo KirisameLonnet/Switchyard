@@ -866,3 +866,20 @@ evidence:
     strength: strong
     covers:
       - icsm-108
+  - id: icsm-837
+    title: 正式 HTTP 和 mTLS Work 对账真实双节点签名水位
+    kind: test
+    result: supports
+    context: verification/routed-work-status-2026-11-25.json
+    coverage: partial
+    configuration: 两个真实 Linux 隔离路由节点、各自 mTLS 和 Ed25519、两副本及两份 etcd
+    scenario: 真实双栈、等待、部分确认、全确认、被替换、缺失证明、未授权机器与外租户。
+    version: 26e5495 加所在提交
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-84
+      - icsm-109
+      - icsm-115
+    limitations:
+      - 跨节点顺序、活性和浏览器展示另验。

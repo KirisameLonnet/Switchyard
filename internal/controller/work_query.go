@@ -20,6 +20,7 @@ type WorkRecord struct {
 	TenantID, ResourceID, WorkID string
 	Revision                     uint64
 	PlanHash, ArtifactDigest     string
+	Installation                 *domain.RoutedWorkStatus
 }
 type AtomicWorkRead struct {
 	TenantID, ResourceID, WorkID string

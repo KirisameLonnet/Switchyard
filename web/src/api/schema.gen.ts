@@ -107,7 +107,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description A successful response means only that a scoped commit record was found. */
+        /**
+         * @description A successful response identifies a scoped commit. Installation observations
+         *      have an independent state and do not establish current node health.
+         */
         "switchyard.v1.GetCommitWorkResponse": {
             tenantId?: string;
             resourceId?: string;
@@ -116,6 +119,7 @@ export interface components {
             /** @description Present together only when a compilation was published with the intent. */
             planHash?: string;
             artifactDigest?: string;
+            routedInstallation?: components["schemas"]["switchyard.v1.RoutedInstallationStatus"];
         };
         /** @description sha256 is the lowercase digest of the exact intent_json bytes returned. */
         "switchyard.v1.GetCurrentIntentResponse": {
@@ -258,6 +262,28 @@ export interface components {
             action?: components["schemas"]["switchyard.v1.PreviewAction"];
             sourceProvenance?: components["schemas"]["switchyard.v1.PreviewAddressSource"][];
             destinationProvenance?: components["schemas"]["switchyard.v1.PreviewAddressSource"][];
+        };
+        "switchyard.v1.RoutedInstallationStatus": {
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            phase?: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED" | "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROUTED_INSTALLATION_PHASE_PARTIAL" | "ROUTED_INSTALLATION_PHASE_CONFIRMED" | "ROUTED_INSTALLATION_PHASE_SUPERSEDED" | "ROUTED_INSTALLATION_PHASE_UNKNOWN";
+            /** @description Current authoritative target for this resource. */
+            desiredRevision?: string;
+            nodes?: components["schemas"]["switchyard.v1.RoutedNodeInstallation"][];
+        };
+        "switchyard.v1.RoutedNodeInstallation": {
+            nodeId?: string;
+            namespaceId?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            phase?: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED" | "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROUTED_INSTALLATION_PHASE_PARTIAL" | "ROUTED_INSTALLATION_PHASE_CONFIRMED" | "ROUTED_INSTALLATION_PHASE_SUPERSEDED" | "ROUTED_INSTALLATION_PHASE_UNKNOWN";
+            /** @description Omitted when no validated current-epoch measurement is available. */
+            confirmedRevision?: string;
+            observedDigest?: string;
         };
         "switchyard.v1.SubmitIntentRequest": {
             tenantId: string;

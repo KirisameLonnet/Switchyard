@@ -119,9 +119,13 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	if verifyHistory(records[2:6], request.TenantID, work.ResourceID, work.Revision, request.WorkID, "", "") != nil {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
+	installation, err := s.lookupRoutedWork(ctx, request, history, scope, work, records[5])
+	if err != nil {
+		return empty, false, err
+	}
 	if ctx.Err() != nil {
 		return empty, false, ctx.Err()
 	}
 	return controller.WorkRecord{TenantID: work.TenantID, ResourceID: work.ResourceID, WorkID: work.WorkID, Revision: work.Revision,
-		PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest}, true, nil
+		PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest, Installation: installation}, true, nil
 }

@@ -4,11 +4,11 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 routed_native=0
-case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade) routed_native=1 ;; esac
+case "$mode" in serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work) routed_native=1 ;; esac
 recovery_mode=0
 case "$mode" in
   serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) recovery_mode=1 ;;
@@ -217,6 +217,10 @@ if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] ||
     . "$root/internal/integration/orykratos/published_node_fixture.sh"
     . "$root/internal/integration/orykratos/routed_node_fixture.sh"
     prepare_routed_node
+    if [ "$mode" = serve-routed-work ]; then
+      . "$root/internal/integration/orykratos/routed_work_fixture.sh"
+      prepare_routed_work
+    fi
   else
     write_host_route_compile_inputs "$(printf 'release-test classifier' | sha256sum | cut -d ' ' -f 1)" \
       "$(printf 'release-test forward guard' | sha256sum | cut -d ' ' -f 1)" v1.1.7
@@ -279,6 +283,7 @@ elif [ "$routed_native" = 1 ]; then
   case "$mode" in
     serve-routed-apply) exercise_routed_apply ;;
     serve-routed-upgrade) exercise_routed_upgrade ;;
+    serve-routed-work) exercise_routed_work ;;
     *) exercise_routed_preflight ;;
   esac
   wait "$control_test"

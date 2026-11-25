@@ -22,6 +22,64 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type RoutedInstallationPhase int32
+
+const (
+	RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED           RoutedInstallationPhase = 0
+	RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION RoutedInstallationPhase = 1
+	RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_PARTIAL               RoutedInstallationPhase = 2
+	RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED             RoutedInstallationPhase = 3
+	RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_SUPERSEDED            RoutedInstallationPhase = 4
+	RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNKNOWN               RoutedInstallationPhase = 5
+)
+
+// Enum value maps for RoutedInstallationPhase.
+var (
+	RoutedInstallationPhase_name = map[int32]string{
+		0: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED",
+		1: "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION",
+		2: "ROUTED_INSTALLATION_PHASE_PARTIAL",
+		3: "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+		4: "ROUTED_INSTALLATION_PHASE_SUPERSEDED",
+		5: "ROUTED_INSTALLATION_PHASE_UNKNOWN",
+	}
+	RoutedInstallationPhase_value = map[string]int32{
+		"ROUTED_INSTALLATION_PHASE_UNSPECIFIED":           0,
+		"ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION": 1,
+		"ROUTED_INSTALLATION_PHASE_PARTIAL":               2,
+		"ROUTED_INSTALLATION_PHASE_CONFIRMED":             3,
+		"ROUTED_INSTALLATION_PHASE_SUPERSEDED":            4,
+		"ROUTED_INSTALLATION_PHASE_UNKNOWN":               5,
+	}
+)
+
+func (x RoutedInstallationPhase) Enum() *RoutedInstallationPhase {
+	p := new(RoutedInstallationPhase)
+	*p = x
+	return p
+}
+
+func (x RoutedInstallationPhase) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RoutedInstallationPhase) Descriptor() protoreflect.EnumDescriptor {
+	return file_switchyard_v1_work_proto_enumTypes[0].Descriptor()
+}
+
+func (RoutedInstallationPhase) Type() protoreflect.EnumType {
+	return &file_switchyard_v1_work_proto_enumTypes[0]
+}
+
+func (x RoutedInstallationPhase) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RoutedInstallationPhase.Descriptor instead.
+func (RoutedInstallationPhase) EnumDescriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{0}
+}
+
 type GetCommitWorkRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	TenantId   string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -83,7 +141,8 @@ func (x *GetCommitWorkRequest) GetWorkId() string {
 	return ""
 }
 
-// A successful response means only that a scoped commit record was found.
+// A successful response identifies a scoped commit. Installation observations
+// have an independent state and do not establish current node health.
 type GetCommitWorkResponse struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	TenantId   string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -91,10 +150,11 @@ type GetCommitWorkResponse struct {
 	WorkId     string                 `protobuf:"bytes,3,opt,name=work_id,json=workId,proto3" json:"work_id,omitempty"`
 	Revision   uint64                 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	// Present together only when a compilation was published with the intent.
-	PlanHash       string `protobuf:"bytes,5,opt,name=plan_hash,json=planHash,proto3" json:"plan_hash,omitempty"`
-	ArtifactDigest string `protobuf:"bytes,6,opt,name=artifact_digest,json=artifactDigest,proto3" json:"artifact_digest,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	PlanHash           string                    `protobuf:"bytes,5,opt,name=plan_hash,json=planHash,proto3" json:"plan_hash,omitempty"`
+	ArtifactDigest     string                    `protobuf:"bytes,6,opt,name=artifact_digest,json=artifactDigest,proto3" json:"artifact_digest,omitempty"`
+	RoutedInstallation *RoutedInstallationStatus `protobuf:"bytes,7,opt,name=routed_installation,json=routedInstallation,proto3" json:"routed_installation,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetCommitWorkResponse) Reset() {
@@ -169,6 +229,151 @@ func (x *GetCommitWorkResponse) GetArtifactDigest() string {
 	return ""
 }
 
+func (x *GetCommitWorkResponse) GetRoutedInstallation() *RoutedInstallationStatus {
+	if x != nil {
+		return x.RoutedInstallation
+	}
+	return nil
+}
+
+type RoutedInstallationStatus struct {
+	state protoimpl.MessageState  `protogen:"open.v1"`
+	Phase RoutedInstallationPhase `protobuf:"varint,1,opt,name=phase,proto3,enum=switchyard.v1.RoutedInstallationPhase" json:"phase,omitempty"`
+	// Current authoritative target for this resource.
+	DesiredRevision uint64                    `protobuf:"varint,2,opt,name=desired_revision,json=desiredRevision,proto3" json:"desired_revision,omitempty"`
+	Nodes           []*RoutedNodeInstallation `protobuf:"bytes,3,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RoutedInstallationStatus) Reset() {
+	*x = RoutedInstallationStatus{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoutedInstallationStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoutedInstallationStatus) ProtoMessage() {}
+
+func (x *RoutedInstallationStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoutedInstallationStatus.ProtoReflect.Descriptor instead.
+func (*RoutedInstallationStatus) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *RoutedInstallationStatus) GetPhase() RoutedInstallationPhase {
+	if x != nil {
+		return x.Phase
+	}
+	return RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED
+}
+
+func (x *RoutedInstallationStatus) GetDesiredRevision() uint64 {
+	if x != nil {
+		return x.DesiredRevision
+	}
+	return 0
+}
+
+func (x *RoutedInstallationStatus) GetNodes() []*RoutedNodeInstallation {
+	if x != nil {
+		return x.Nodes
+	}
+	return nil
+}
+
+type RoutedNodeInstallation struct {
+	state       protoimpl.MessageState  `protogen:"open.v1"`
+	NodeId      string                  `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NamespaceId string                  `protobuf:"bytes,2,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	Phase       RoutedInstallationPhase `protobuf:"varint,3,opt,name=phase,proto3,enum=switchyard.v1.RoutedInstallationPhase" json:"phase,omitempty"`
+	// Omitted when no validated current-epoch measurement is available.
+	ConfirmedRevision uint64 `protobuf:"varint,4,opt,name=confirmed_revision,json=confirmedRevision,proto3" json:"confirmed_revision,omitempty"`
+	ObservedDigest    string `protobuf:"bytes,5,opt,name=observed_digest,json=observedDigest,proto3" json:"observed_digest,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *RoutedNodeInstallation) Reset() {
+	*x = RoutedNodeInstallation{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoutedNodeInstallation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoutedNodeInstallation) ProtoMessage() {}
+
+func (x *RoutedNodeInstallation) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoutedNodeInstallation.ProtoReflect.Descriptor instead.
+func (*RoutedNodeInstallation) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RoutedNodeInstallation) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *RoutedNodeInstallation) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *RoutedNodeInstallation) GetPhase() RoutedInstallationPhase {
+	if x != nil {
+		return x.Phase
+	}
+	return RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED
+}
+
+func (x *RoutedNodeInstallation) GetConfirmedRevision() uint64 {
+	if x != nil {
+		return x.ConfirmedRevision
+	}
+	return 0
+}
+
+func (x *RoutedNodeInstallation) GetObservedDigest() string {
+	if x != nil {
+		return x.ObservedDigest
+	}
+	return ""
+}
+
 var File_switchyard_v1_work_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_work_proto_rawDesc = "" +
@@ -178,7 +383,7 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"resourceId\x12\x1d\n" +
-	"\awork_id\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x06workId\"\xd0\x01\n" +
+	"\awork_id\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x06workId\"\xaa\x02\n" +
 	"\x15GetCommitWorkResponse\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -186,7 +391,25 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\awork_id\x18\x03 \x01(\tR\x06workId\x12\x1a\n" +
 	"\brevision\x18\x04 \x01(\x04R\brevision\x12\x1b\n" +
 	"\tplan_hash\x18\x05 \x01(\tR\bplanHash\x12'\n" +
-	"\x0fartifact_digest\x18\x06 \x01(\tR\x0eartifactDigest2\x82\x01\n" +
+	"\x0fartifact_digest\x18\x06 \x01(\tR\x0eartifactDigest\x12X\n" +
+	"\x13routed_installation\x18\a \x01(\v2'.switchyard.v1.RoutedInstallationStatusR\x12routedInstallation\"\xc0\x01\n" +
+	"\x18RoutedInstallationStatus\x12<\n" +
+	"\x05phase\x18\x01 \x01(\x0e2&.switchyard.v1.RoutedInstallationPhaseR\x05phase\x12)\n" +
+	"\x10desired_revision\x18\x02 \x01(\x04R\x0fdesiredRevision\x12;\n" +
+	"\x05nodes\x18\x03 \x03(\v2%.switchyard.v1.RoutedNodeInstallationR\x05nodes\"\xea\x01\n" +
+	"\x16RoutedNodeInstallation\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
+	"\fnamespace_id\x18\x02 \x01(\tR\vnamespaceId\x12<\n" +
+	"\x05phase\x18\x03 \x01(\x0e2&.switchyard.v1.RoutedInstallationPhaseR\x05phase\x12-\n" +
+	"\x12confirmed_revision\x18\x04 \x01(\x04R\x11confirmedRevision\x12'\n" +
+	"\x0fobserved_digest\x18\x05 \x01(\tR\x0eobservedDigest*\x9a\x02\n" +
+	"\x17RoutedInstallationPhase\x12)\n" +
+	"%ROUTED_INSTALLATION_PHASE_UNSPECIFIED\x10\x00\x123\n" +
+	"/ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION\x10\x01\x12%\n" +
+	"!ROUTED_INSTALLATION_PHASE_PARTIAL\x10\x02\x12'\n" +
+	"#ROUTED_INSTALLATION_PHASE_CONFIRMED\x10\x03\x12(\n" +
+	"$ROUTED_INSTALLATION_PHASE_SUPERSEDED\x10\x04\x12%\n" +
+	"!ROUTED_INSTALLATION_PHASE_UNKNOWN\x10\x052\x82\x01\n" +
 	"\vWorkService\x12s\n" +
 	"\rGetCommitWork\x12#.switchyard.v1.GetCommitWorkRequest\x1a$.switchyard.v1.GetCommitWorkResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/commit-workB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
 
@@ -202,19 +425,27 @@ func file_switchyard_v1_work_proto_rawDescGZIP() []byte {
 	return file_switchyard_v1_work_proto_rawDescData
 }
 
-var file_switchyard_v1_work_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_switchyard_v1_work_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_switchyard_v1_work_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_switchyard_v1_work_proto_goTypes = []any{
-	(*GetCommitWorkRequest)(nil),  // 0: switchyard.v1.GetCommitWorkRequest
-	(*GetCommitWorkResponse)(nil), // 1: switchyard.v1.GetCommitWorkResponse
+	(RoutedInstallationPhase)(0),     // 0: switchyard.v1.RoutedInstallationPhase
+	(*GetCommitWorkRequest)(nil),     // 1: switchyard.v1.GetCommitWorkRequest
+	(*GetCommitWorkResponse)(nil),    // 2: switchyard.v1.GetCommitWorkResponse
+	(*RoutedInstallationStatus)(nil), // 3: switchyard.v1.RoutedInstallationStatus
+	(*RoutedNodeInstallation)(nil),   // 4: switchyard.v1.RoutedNodeInstallation
 }
 var file_switchyard_v1_work_proto_depIdxs = []int32{
-	0, // 0: switchyard.v1.WorkService.GetCommitWork:input_type -> switchyard.v1.GetCommitWorkRequest
-	1, // 1: switchyard.v1.WorkService.GetCommitWork:output_type -> switchyard.v1.GetCommitWorkResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: switchyard.v1.GetCommitWorkResponse.routed_installation:type_name -> switchyard.v1.RoutedInstallationStatus
+	0, // 1: switchyard.v1.RoutedInstallationStatus.phase:type_name -> switchyard.v1.RoutedInstallationPhase
+	4, // 2: switchyard.v1.RoutedInstallationStatus.nodes:type_name -> switchyard.v1.RoutedNodeInstallation
+	0, // 3: switchyard.v1.RoutedNodeInstallation.phase:type_name -> switchyard.v1.RoutedInstallationPhase
+	1, // 4: switchyard.v1.WorkService.GetCommitWork:input_type -> switchyard.v1.GetCommitWorkRequest
+	2, // 5: switchyard.v1.WorkService.GetCommitWork:output_type -> switchyard.v1.GetCommitWorkResponse
+	5, // [5:6] is the sub-list for method output_type
+	4, // [4:5] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_work_proto_init() }
@@ -227,13 +458,14 @@ func file_switchyard_v1_work_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_work_proto_rawDesc), len(file_switchyard_v1_work_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   2,
+			NumEnums:      1,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_switchyard_v1_work_proto_goTypes,
 		DependencyIndexes: file_switchyard_v1_work_proto_depIdxs,
+		EnumInfos:         file_switchyard_v1_work_proto_enumTypes,
 		MessageInfos:      file_switchyard_v1_work_proto_msgTypes,
 	}.Build()
 	File_switchyard_v1_work_proto = out.File

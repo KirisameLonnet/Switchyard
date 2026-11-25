@@ -26,8 +26,8 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// WorkService reads an authorized intent commit record. It does not report
-// node execution, installation status, or successful network operation.
+// WorkService reads an authorized intent commit and available durable
+// installation observations for its immutable plan.
 type WorkServiceClient interface {
 	// Actor identity is authenticated by the server, not supplied in the
 	// request. Tenant and resource are authorized before any work is returned.
@@ -56,8 +56,8 @@ func (c *workServiceClient) GetCommitWork(ctx context.Context, in *GetCommitWork
 // All implementations must embed UnimplementedWorkServiceServer
 // for forward compatibility.
 //
-// WorkService reads an authorized intent commit record. It does not report
-// node execution, installation status, or successful network operation.
+// WorkService reads an authorized intent commit and available durable
+// installation observations for its immutable plan.
 type WorkServiceServer interface {
 	// Actor identity is authenticated by the server, not supplied in the
 	// request. Tenant and resource are authorized before any work is returned.

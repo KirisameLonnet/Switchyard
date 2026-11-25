@@ -57,6 +57,20 @@ func serveTestRoutedUpgrade(t *testing.T, ctx context.Context, dir, operator str
 	inputs.Inventory = initialInputs.Inventory
 	publish("rollback", rollbackID, policy)
 	verifyServeTestRoutedReceipts(t, ctx, dir, operator, config, intent, firstReceipt)
+	workPath := "/v1/commit-work?tenantId=" + previous.TenantID + "&resourceId=" + previous.ReleaseResourceID + "&workId="
+	checkWork := func(id string, phase v1.RoutedInstallationPhase) {
+		t.Helper()
+		code, raw := serveTestRequest(t, ctx, first, http.MethodGet, workPath+id, nil, false)
+		var work v1.GetCommitWorkResponse
+		if code != http.StatusOK || protojson.Unmarshal(raw, &work) != nil || work.GetRoutedInstallation().GetPhase() != phase ||
+			work.GetRoutedInstallation().GetDesiredRevision() != 3 || len(work.GetRoutedInstallation().GetNodes()) != 1 ||
+			work.GetRoutedInstallation().Nodes[0].GetConfirmedRevision() != 3 {
+			t.Fatalf("Work did not reflect the superseded release or current installation: HTTP %d (%s)", code, raw)
+		}
+	}
+	checkWork(firstReceipt.Installation.Permit.ReleaseWorkID, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_SUPERSEDED)
+	checkWork(previous.ReleaseWorkID, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED)
+	t.Log("official Work reported the old release as superseded and the current desired and observed node revision as three")
 	t.Log("official replicas published two versions using the previous installed Linux digests and assigned them with higher node fences")
 }
 

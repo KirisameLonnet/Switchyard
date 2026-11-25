@@ -193,7 +193,7 @@ git diff
 
 `make check` 验证 Go 格式、静态检查与单元测试、登录界面的单元测试、类型检查和构建、API 生成物一致性，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
 
-`make api-generate` 从[接入角色](api/switchyard/v1/inventory.proto)、[当前意图](api/switchyard/v1/current_intent.proto)、[意图提交](api/switchyard/v1/release.proto)、[预览](api/switchyard/v1/preview.proto)和[工作记录查询](api/switchyard/v1/work.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器下载到用户缓存，不更改系统工具。正式 `serve` 已通过真实依赖验证同源 HTTP 和 mTLS gRPC，提交工作记录当前报告意图提交版本。节点安装、执行状态和完整 OpenAPI 安全方案仍在实现中。查询参数只承载资源 ID，不得放入令牌或原始身份凭据。
+`make api-generate` 从[接入角色](api/switchyard/v1/inventory.proto)、[当前意图](api/switchyard/v1/current_intent.proto)、[意图提交](api/switchyard/v1/release.proto)、[预览](api/switchyard/v1/preview.proto)和[工作记录查询](api/switchyard/v1/work.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器在用户缓存准备工具。正式 `serve` 已通过真实依赖验证同源 HTTP 和 mTLS gRPC。路由发布的 Work 还提供 `routedInstallation`、当前期望修订及各节点的签名确认和原生回读摘要。查询参数只承载资源 ID。[多节点 Work 隔离验收](verification/routed-work-status-2026-11-25.json)
 
 受限 gRPC 提交入口在业务处理前拒绝重复或不合法的 wire 字段；grpc-go 当前将这类解码错误返回为 `Internal`，并不会调用提交服务。
 

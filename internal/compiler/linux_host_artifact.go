@@ -22,13 +22,45 @@ type LinuxHostNodeArtifact struct {
 // VerifyLinuxHostArtifact reconstructs the complete publication and selects
 // one namespace. The caller supplies the independently authorized hash.
 func VerifyLinuxHostArtifact(raw []byte, tenant, node, namespace, authorizedHash string) (LinuxHostNodeArtifact, error) {
-	var candidate LinuxHostCompilation
 	var empty LinuxHostNodeArtifact
-	if len(raw) > maxPlanIRBytes || !validPlanID(node) || !validPlanID(namespace) || !validPathDigest(authorizedHash) ||
+	if !validPlanID(node) || !validPlanID(namespace) {
+		return empty, ErrInvalidPlan
+	}
+	candidate, irDigest, err := verifyLinuxHostRelease(raw, tenant, authorizedHash)
+	if err != nil {
+		return empty, err
+	}
+	for _, plan := range candidate.NativePlans {
+		if plan.Program.NodeID == node && plan.Program.NamespaceID == namespace {
+			return LinuxHostNodeArtifact{Inputs: candidate.Inputs, IRDigest: irDigest, Steps: candidate.Steps, Plan: plan}, nil
+		}
+	}
+	return empty, ErrInvalidPlan
+}
+
+// LinuxHostReleaseScopes identifies the expected installation scopes of an
+// independently authorized release. It reconstructs and checks PlanHash before
+// returning any scope.
+func LinuxHostReleaseScopes(raw []byte, tenant, authorizedHash string) ([]domain.NodeRecoveryScope, error) {
+	candidate, _, err := verifyLinuxHostRelease(raw, tenant, authorizedHash)
+	if err != nil {
+		return nil, err
+	}
+	scopes := make([]domain.NodeRecoveryScope, 0, len(candidate.NativePlans))
+	for _, plan := range candidate.NativePlans {
+		scopes = append(scopes, domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.Program.NodeID, NamespaceID: plan.Program.NamespaceID})
+	}
+	return scopes, nil
+}
+
+func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHostCompilation, string, error) {
+	var candidate LinuxHostCompilation
+	var empty LinuxHostCompilation
+	if len(raw) > maxPlanIRBytes || !validPathDigest(authorizedHash) ||
 		!decodeCanonicalArtifact(raw, &candidate) || candidate.SchemaVersion != LinuxHostPlanSchema || candidate.PlanHash != authorizedHash ||
 		candidate.IR.TenantID != tenant || len(candidate.NativePlans) == 0 || len(candidate.NativePlans) > maxPlanSteps/4 ||
 		candidate.IR.Policy.Default == nil {
-		return empty, ErrInvalidPlan
+		return empty, "", ErrInvalidPlan
 	}
 	sourceCount := 0
 	for _, row := range candidate.NativePlans {
@@ -36,43 +68,39 @@ func VerifyLinuxHostArtifact(raw []byte, tenant, node, namespace, authorizedHash
 	}
 	policy, err := loadHostRoutePolicy(candidate.IR.Policy, sourceCount)
 	if err != nil {
-		return empty, ErrInvalidPlan
+		return empty, "", ErrInvalidPlan
 	}
 	steps := make([]domain.NativePlanStep, 0, len(candidate.NativePlans)*4)
-	var selected LinuxHostNativePlan
 	for _, row := range candidate.NativePlans {
 		p := row.Program
 		scoped, err := checkedHostNodeProgram(row, tenant)
 		if err != nil {
-			return empty, err
+			return empty, "", err
 		}
 		flows, err := policy.flows(p.ManagedSources)
 		if err != nil || len(flows) != len(p.Routes) {
-			return empty, ErrInvalidPlan
+			return empty, "", ErrInvalidPlan
 		}
 		for i, flow := range flows {
 			route := p.Routes[i]
 			if route.SubjectID != flow.subject || route.RuleID != flow.rule || route.EgressID != flow.egress ||
 				route.Ingress != flow.ingress || route.Source != flow.source || route.Destination != flow.destination {
-				return empty, ErrInvalidPlan
+				return empty, "", ErrInvalidPlan
 			}
 		}
 		steps = append(steps, scoped...)
-		if p.NodeID == node && p.NamespaceID == namespace {
-			selected = row
-		}
 	}
 	ir, err := json.Marshal(candidate.IR)
-	if err != nil || selected.Program.NodeID == "" {
-		return empty, ErrInvalidPlan
+	if err != nil {
+		return empty, "", ErrInvalidPlan
 	}
 	digest := sha256.Sum256(ir)
 	irDigest := hex.EncodeToString(digest[:])
 	identity, err := bindNativePlanDigest(tenant, candidate.Inputs, irDigest, steps)
 	if err != nil || identity.Hash != authorizedHash || !sameNativeSteps(identity.Steps, candidate.Steps) {
-		return empty, ErrInvalidPlan
+		return empty, "", ErrInvalidPlan
 	}
-	return LinuxHostNodeArtifact{Inputs: candidate.Inputs, IRDigest: irDigest, Steps: identity.Steps, Plan: selected}, nil
+	return candidate, irDigest, nil
 }
 
 func VerifyLinuxHostNodeArtifact(candidate LinuxHostNodeArtifact, tenant, node, namespace, authorizedHash string) error {

@@ -261,12 +261,28 @@ func serveTestRoutedAssignment(t *testing.T, ctx context.Context, dir string, co
 
 func stageServeTestRoutedNode(t *testing.T, readConfig nodeRoutedPlanConfig, assignment etcd.RoutedAssignment, mode string) nodeRoutedPreparationConfig {
 	t.Helper()
+	const dir = "/tmp/switchyard-routed-fixture"
+	config := writeServeRoutedNodeConfig(t, readConfig, assignment, dir, "/tmp/routed-native-scope.json", routedWriterServeMode(mode))
+	foreign := config
+	foreign.Request.NamespaceID = "different-namespace"
+	writeServeTestJSON(t, filepath.Join(dir, "wrong-scope.json"), foreign)
+	foreign = config
+	foreign.Leases.Prerouting.Inode++
+	foreign.Leases.Forwarding.Inode++
+	writeServeTestJSON(t, filepath.Join(dir, "wrong-inode.json"), foreign)
+	writeServeTestFile(t, "/tmp/routed-preflight-ready", []byte("ready\n"))
+	return config
+}
+
+func writeServeRoutedNodeConfig(t *testing.T, readConfig nodeRoutedPlanConfig, assignment etcd.RoutedAssignment,
+	dir, scopePath string, pauseAtReadback bool,
+) nodeRoutedPreparationConfig {
+	t.Helper()
 	var scope struct{ Device, Inode uint64 }
-	raw, err := os.ReadFile("/tmp/routed-native-scope.json")
+	raw, err := os.ReadFile(scopePath)
 	if err != nil || json.Unmarshal(raw, &scope) != nil || scope.Device == 0 || scope.Inode == 0 {
 		t.Fatal("missing isolated Linux network namespace identity")
 	}
-	const dir = "/tmp/switchyard-routed-fixture"
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -293,18 +309,10 @@ func stageServeTestRoutedNode(t *testing.T, readConfig nodeRoutedPlanConfig, ass
 		NFTPath: "/tmp/native-toolkit/nft", ReturnTable: 254, JournalDirectory: "/tmp/native-routed-journal",
 		Leases: linuxnft.RoutedLease{Prerouting: lease(program.Prerouting, "pre", -150), Forwarding: lease(program.Forwarding, "forward_guard", 0)},
 	}}
-	if routedWriterServeMode(mode) {
+	if pauseAtReadback {
 		config.NFTPath = "/tmp/routed-nft-readback"
 	}
 	writeServeTestJSON(t, filepath.Join(dir, "node.json"), config)
-	foreign := config
-	foreign.Request.NamespaceID = "different-namespace"
-	writeServeTestJSON(t, filepath.Join(dir, "wrong-scope.json"), foreign)
-	foreign = config
-	foreign.Leases.Prerouting.Inode++
-	foreign.Leases.Forwarding.Inode++
-	writeServeTestJSON(t, filepath.Join(dir, "wrong-inode.json"), foreign)
-	writeServeTestFile(t, "/tmp/routed-preflight-ready", []byte("ready\n"))
 	return config
 }
 

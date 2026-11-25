@@ -139,13 +139,13 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}}
 		clear(signingKey)
 	}
-	if mode == "serve-routed-upgrade" {
+	if mode == "serve-routed-upgrade" || mode == "serve-routed-work" {
 		seeds := [][]byte{make([]byte, ed25519.SeedSize), make([]byte, ed25519.SeedSize)}
 		for i, node := range []string{"router", "router-foreign"} {
 			rand.Read(seeds[i])
 			key := ed25519.NewKeyFromSeed(seeds[i])
 			head.RoutedSigners = append(head.RoutedSigners, domain.NodeRecoverySigner{
-				Scope:     domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: node, NamespaceID: "test-router"},
+				Scope:     domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: node, NamespaceID: routedTestNamespace(mode, i)},
 				PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)),
 			})
 			clear(key)
@@ -242,9 +242,21 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestGRPC(t, ctx, dir, operator, config, pem, machines)
 		return
 	}
+	if mode == "serve-routed-work" {
+		next := initial["tenant-a"]
+		next.OperationID, next.ExpectedRevision = "grant-2-routed-work-machine", 1
+		machine := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
+		next.Read = append(next.Read, policy.Grant{Actor: machine, Resource: "policy", Operation: controller.WorkReadOperation})
+		runServeTestAuthorize(t, ctx, dir, operator, next, 2)
+		config.GRPC.Work = "127.0.0.1:8555"
+	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
-	startServeTestReplica(t, ctx, dir, config, replicaTwo)
+	peerConfig := config
+	if mode == "serve-routed-work" {
+		peerConfig.GRPC.Work = "127.0.0.1:0"
+	}
+	startServeTestReplica(t, ctx, dir, peerConfig, replicaTwo)
 
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -296,7 +308,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if routedServeMode(mode) {
-		serveTestRoutedRelease(t, ctx, dir, config, intent, authority, client, peer, mode)
+		serveTestRoutedRelease(t, ctx, dir, config, intent, authority, client, peer, mode, pem, machines)
 		return
 	}
 	if nativeServeMode(mode) {
@@ -1269,6 +1281,10 @@ func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapsho
 		return result
 	}
 	endpoint, peer := "https://"+address(), "http://"+address()
+	listeners := endpoint
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-routed-work" {
+		listeners += "," + secondRouterEndpoint(endpoint)
+	}
 	dataDir := filepath.Join(dir, label+"-data")
 	if snapshotPath != "" {
 		restore := exec.CommandContext(ctx, "/tmp/etcdutl", "snapshot", "restore", snapshotPath, "--name="+label,
@@ -1279,7 +1295,7 @@ func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapsho
 		}
 	}
 	cmd := exec.CommandContext(ctx, "/tmp/etcd", "--name="+label, "--data-dir="+dataDir,
-		"--listen-client-urls="+endpoint, "--advertise-client-urls="+endpoint,
+		"--listen-client-urls="+listeners, "--advertise-client-urls="+endpoint,
 		"--listen-peer-urls="+peer, "--initial-advertise-peer-urls="+peer,
 		"--initial-cluster="+label+"="+peer, "--initial-cluster-token="+label,
 		"--trusted-ca-file="+ca, "--client-cert-auth=true", "--cert-file="+serverCert, "--key-file="+serverKey, "--log-level=error")
@@ -1360,6 +1376,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	caPath = filepath.Join(dir, label+"-ca.pem")
 	writeServeTestFile(t, caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
 	issue := func(role, commonName string, serial int64, usage ...x509.ExtKeyUsage) (string, string, string) {
 		t.Helper()
 		public, private, err := ed25519.GenerateKey(rand.Reader)
@@ -1369,6 +1386,9 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 		subject := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: commonName},
 			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: usage,
 			IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
+		if role == "server" && mode == "serve-routed-work" {
+			subject.IPAddresses = append(subject.IPAddresses, net.ParseIP(routedWorkControlAddress))
+		}
 		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)
 		if err != nil {
 			t.Fatal(err)
@@ -1388,9 +1408,11 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
-	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
 	if nativeServeMode(mode) || mode == "serve-routed-authority" || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
+	}
+	if mode == "serve-routed-work" {
+		issue("node-second", label+"-node-second", 6, x509.ExtKeyUsageClientAuth)
 	}
 	if nativeServeMode(mode) {
 		issue("runtime", label+"-runtime", 5, x509.ExtKeyUsageClientAuth)

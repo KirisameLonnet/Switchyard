@@ -4,8 +4,12 @@
 
 prepare_routed_node() {
   start_native_node routed
-  docker exec -i "$node" /bin/sh -se <<'SETUP'
-test "$(ls -1 /sys/class/net)" = lo
+  configure_routed_node lo routed-native-scope
+}
+
+configure_routed_node() {
+  docker exec -i "$node" /bin/sh -se -- "$1" <<'SETUP'
+test "$(ls -1 /sys/class/net | tr '\n' ' ')" = "$1 "
 nft=/tmp/native-toolkit/nft
 ip=/tmp/native-toolkit/ip
 test -z "$("$nft" list ruleset)"
@@ -55,20 +59,22 @@ SETUP
     -f -s /tmp/bird.ctl -P /tmp/bird.pid -c /tmp/bird.conf
   wait_routed_export -4 yes
   wait_routed_export -6 yes
-  if [ "$mode" = serve-routed-apply ] || [ "$mode" = serve-routed-upgrade ]; then prepare_routed_peers; fi
+  case "$mode" in serve-routed-apply|serve-routed-upgrade|serve-routed-work) prepare_routed_peers ;; esac
   docker exec "$node" "$native_nft" -j list ruleset > "$work/routed-baseline"
   class_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | sha256sum | cut -d ' ' -f 1)
   guard_base=$(docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | sha256sum | cut -d ' ' -f 1)
   write_host_route_compile_inputs "$class_base" "$guard_base" "$(docker exec "$node" "$native_nft" --version | awk '{print $2}')"
-  docker exec "$node" stat -Lc '{"device":%d,"inode":%i}' /proc/self/ns/net > "$work/routed-native-scope.json"
-  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - routed-native-scope.json | docker cp - "$ory:/tmp"
+  docker exec "$node" stat -Lc '{"device":%d,"inode":%i}' /proc/self/ns/net > "$work/$2.json"
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - "$2.json" | docker cp - "$ory:/tmp"
 }
 
 start_routed_peer() {
+  peer_link=$1
+  shift
   peer_container=$(docker create --pull=never --network none --pid "container:$node" --user 0 \
     --cap-drop ALL --cap-add NET_ADMIN --security-opt no-new-privileges --sysctl 'net.ipv4.ping_group_range=0 0' \
     --pids-limit 24 --memory 64m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
-    --entrypoint /usr/bin/tail "$pgimage" -f /dev/null)
+    "$@" --entrypoint /usr/bin/tail "$pgimage" -f /dev/null)
   case "$peer_container" in *[!0-9a-f]*|'') echo 'invalid routed peer container id' >&2; return 1 ;; esac
   route_peers="$route_peers $peer_container"
   docker inspect "$peer_container" | jq -e --arg pid "container:$node" '
@@ -97,8 +103,8 @@ start_routed_peer() {
     echo 'routed peer network identity could not be resolved in the private PID namespace' >&2
     return 1
   fi
-  docker exec "$node" "$native_ip" link set "$1" netns "$peer_pid"
-  docker exec "$peer_container" "$native_ip" link set "$1" mtu 2000 up
+  docker exec "$node" "$native_ip" link set "$peer_link" netns "$peer_pid"
+  docker exec "$peer_container" "$native_ip" link set "$peer_link" mtu 2000 up
 }
 
 prepare_routed_peers() {

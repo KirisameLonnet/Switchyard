@@ -167,7 +167,11 @@ components:
                     description: Present together only when a compilation was published with the intent.
                 artifactDigest:
                     type: string
-            description: A successful response means only that a scoped commit record was found.
+                routedInstallation:
+                    $ref: '#/components/schemas/switchyard.v1.RoutedInstallationStatus'
+            description: |-
+                A successful response identifies a scoped commit. Installation observations
+                 have an independent state and do not establish current node health.
         switchyard.v1.GetCurrentIntentResponse:
             type: object
             properties:
@@ -444,6 +448,48 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.PreviewAddressSource'
+        switchyard.v1.RoutedInstallationStatus:
+            type: object
+            properties:
+                phase:
+                    enum:
+                        - ROUTED_INSTALLATION_PHASE_UNSPECIFIED
+                        - ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION
+                        - ROUTED_INSTALLATION_PHASE_PARTIAL
+                        - ROUTED_INSTALLATION_PHASE_CONFIRMED
+                        - ROUTED_INSTALLATION_PHASE_SUPERSEDED
+                        - ROUTED_INSTALLATION_PHASE_UNKNOWN
+                    type: string
+                    format: enum
+                desiredRevision:
+                    type: string
+                    description: Current authoritative target for this resource.
+                nodes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.RoutedNodeInstallation'
+        switchyard.v1.RoutedNodeInstallation:
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                phase:
+                    enum:
+                        - ROUTED_INSTALLATION_PHASE_UNSPECIFIED
+                        - ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION
+                        - ROUTED_INSTALLATION_PHASE_PARTIAL
+                        - ROUTED_INSTALLATION_PHASE_CONFIRMED
+                        - ROUTED_INSTALLATION_PHASE_SUPERSEDED
+                        - ROUTED_INSTALLATION_PHASE_UNKNOWN
+                    type: string
+                    format: enum
+                confirmedRevision:
+                    type: string
+                    description: Omitted when no validated current-epoch measurement is available.
+                observedDigest:
+                    type: string
         switchyard.v1.SubmitIntentRequest:
             required:
                 - tenantId
@@ -510,5 +556,5 @@ tags:
          scopes, a matching plan and durable work. It does not install the plan.
     - name: WorkService
       description: |-
-        WorkService reads an authorized intent commit record. It does not report
-         node execution, installation status, or successful network operation.
+        WorkService reads an authorized intent commit and available durable
+         installation observations for its immutable plan.

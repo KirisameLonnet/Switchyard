@@ -7,8 +7,8 @@ import "google/api/field_behavior.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
-// WorkService reads an authorized intent commit record. It does not report
-// node execution, installation status, or successful network operation.
+// WorkService reads an authorized intent commit and available durable
+// installation observations for its immutable plan.
 service WorkService {
   // Actor identity is authenticated by the server, not supplied in the
   // request. Tenant and resource are authorized before any work is returned.
@@ -24,7 +24,8 @@ message GetCommitWorkRequest {
   string work_id = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
-// A successful response means only that a scoped commit record was found.
+// A successful response identifies a scoped commit. Installation observations
+// have an independent state and do not establish current node health.
 message GetCommitWorkResponse {
   string tenant_id = 1;
   string resource_id = 2;
@@ -33,4 +34,30 @@ message GetCommitWorkResponse {
   // Present together only when a compilation was published with the intent.
   string plan_hash = 5;
   string artifact_digest = 6;
+  RoutedInstallationStatus routed_installation = 7;
+}
+
+enum RoutedInstallationPhase {
+  ROUTED_INSTALLATION_PHASE_UNSPECIFIED = 0;
+  ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION = 1;
+  ROUTED_INSTALLATION_PHASE_PARTIAL = 2;
+  ROUTED_INSTALLATION_PHASE_CONFIRMED = 3;
+  ROUTED_INSTALLATION_PHASE_SUPERSEDED = 4;
+  ROUTED_INSTALLATION_PHASE_UNKNOWN = 5;
+}
+
+message RoutedInstallationStatus {
+  RoutedInstallationPhase phase = 1;
+  // Current authoritative target for this resource.
+  uint64 desired_revision = 2;
+  repeated RoutedNodeInstallation nodes = 3;
+}
+
+message RoutedNodeInstallation {
+  string node_id = 1;
+  string namespace_id = 2;
+  RoutedInstallationPhase phase = 3;
+  // Omitted when no validated current-epoch measurement is available.
+  uint64 confirmed_revision = 4;
+  string observed_digest = 5;
 }

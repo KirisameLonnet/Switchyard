@@ -11172,3 +11172,26 @@ tasks:
       since: 2026-11-25T02:09:53.995Z
       until: 2026-11-25T14:12:28.442Z
       epoch: 2
+  - id: icsm-835
+    title: 正式 Work 返回多节点已签署安装水位
+    status: done
+    priority: high
+    intent: build
+    description: 从不可变发布制品推导预期作用域，正式 HTTP 与 mTLS gRPC 在租户授权和独立活动权威栅栏内读取真实节点确认。分别返回期望、确认和观察摘要，明确未确认、部分、已确认、替换、未知。验证原生回执前后以及旧回执重放和越权拒绝；不把凭证存在当作节点在线。
+    source:
+      - icsm-82
+      - icsm-84
+      - icsm-109
+      - icsm-115
+    dependsOn:
+      - icsm-832
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T02:32:30.515Z
+      until: 2026-11-25T14:32:35.610Z
+      epoch: 2

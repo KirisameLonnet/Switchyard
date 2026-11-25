@@ -29,7 +29,7 @@ func routedServeMode(mode string) bool {
 }
 
 func routedNativeServeMode(mode string) bool {
-	return mode == "serve-routed-prepare" || routedWriterServeMode(mode)
+	return mode == "serve-routed-prepare" || mode == "serve-routed-work" || routedWriterServeMode(mode)
 }
 
 func routedWriterServeMode(mode string) bool {
@@ -37,7 +37,7 @@ func routedWriterServeMode(mode string) bool {
 }
 
 func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
-	store, authority *clientv3.Client, first, second *http.Client, mode string,
+	store, authority *clientv3.Client, first, second *http.Client, mode string, serverPEM []byte, machines serveTestMachineCertificates,
 ) {
 	t.Helper()
 	const tenant, resource = "tenant-a", "policy"
@@ -171,10 +171,14 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		PlanHash string `json:"plan_hash"`
 	}
 	var plan compiler.LinuxHostCompilation
+	wantScopes := 1
+	if mode == "serve-routed-work" {
+		wantScopes = 2
+	}
 	if err := json.Unmarshal(result.Responses[2].GetResponseRange().Kvs[0].Value, &record); err != nil ||
 		record.PlanHash != authorizedHash || serveTestDigest(record.Artifact) != work.ArtifactDigest ||
 		json.Unmarshal(record.Artifact, &plan) != nil || plan.PlanHash != authorizedHash || plan.SchemaVersion != compiler.LinuxHostPlanSchema ||
-		len(plan.NativePlans) != 1 || len(plan.NativePlans[0].Program.Routes) != 2 || len(plan.NativePlans[0].Paths) != 2 {
+		len(plan.NativePlans) != wantScopes || len(plan.NativePlans[0].Program.Routes) != 2 || len(plan.NativePlans[0].Paths) != 2 {
 		t.Fatal("durable routed output did not contain both exact paths and the verified artifact")
 	}
 	routes := plan.NativePlans[0].Program.Routes
@@ -202,6 +206,10 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("initial-block authority accepted an official routed artifact")
 	}
 	t.Log("two official replicas previewed and atomically published the same dual-stack routed artifact, refused missing return evidence, foreign work and stale or different PlanHash, and kept the routed artifact outside the initial block permit")
+	if mode == "serve-routed-work" {
+		serveTestRoutedWork(t, ctx, dir, config, store, authority, first, second, &work, serverPEM, machines)
+		return
+	}
 	if mode != "serve-routed-release" {
 		serveTestRoutedAssignment(t, ctx, dir, config, store, authority, first, second, inputs, policy, &work, mode)
 	}

@@ -13,6 +13,7 @@ import (
 	kerrors "github.com/go-kratos/kratos/v2/errors"
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/controller"
+	"switchyard/internal/domain"
 	"switchyard/internal/service/inventory"
 )
 
@@ -70,8 +71,52 @@ func (s *Service) get(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.Get
 	if err != nil || row.TenantID != in.TenantId || row.ResourceID != in.ResourceId || row.WorkID != in.WorkId || row.Revision == 0 {
 		return nil, unavailable()
 	}
+	installation, ok := routedWorkResponse(row.Installation)
+	if !ok || installation != nil && row.PlanHash == "" {
+		return nil, unavailable()
+	}
 	return &v1.GetCommitWorkResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID, Revision: row.Revision,
-		PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest}, nil
+		PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest, RoutedInstallation: installation}, nil
+}
+
+func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallationStatus, bool) {
+	if status == nil {
+		return nil, true
+	}
+	phase := routedWorkPhase(status.Phase)
+	if phase == v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED ||
+		len(status.Nodes) > 32 || status.DesiredRevision == 0 && (status.Phase != domain.RoutedInstallUnknown || len(status.Nodes) != 0) {
+		return nil, false
+	}
+	out := &v1.RoutedInstallationStatus{Phase: phase, DesiredRevision: status.DesiredRevision}
+	for _, node := range status.Nodes {
+		nodePhase := routedWorkPhase(node.Phase)
+		if !validID(node.NodeID) || !validID(node.NamespaceID) ||
+			nodePhase == v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED || node.Phase == domain.RoutedInstallPartial ||
+			(node.ConfirmedRevision == 0) != (node.ObservedDigest == "") || node.ConfirmedRevision > status.DesiredRevision {
+			return nil, false
+		}
+		out.Nodes = append(out.Nodes, &v1.RoutedNodeInstallation{NodeId: node.NodeID, NamespaceId: node.NamespaceID,
+			Phase: nodePhase, ConfirmedRevision: node.ConfirmedRevision, ObservedDigest: node.ObservedDigest})
+	}
+	return out, true
+}
+
+func routedWorkPhase(phase domain.RoutedInstallPhase) v1.RoutedInstallationPhase {
+	switch phase {
+	case domain.RoutedInstallUnknown:
+		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNKNOWN
+	case domain.RoutedInstallAwaiting:
+		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION
+	case domain.RoutedInstallPartial:
+		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_PARTIAL
+	case domain.RoutedInstallConfirmed:
+		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED
+	case domain.RoutedInstallSuperseded:
+		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_SUPERSEDED
+	default:
+		return v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED
+	}
 }
 
 func invalid() error { return kerrors.BadRequest("INVALID_REQUEST", "A valid work query is required") }

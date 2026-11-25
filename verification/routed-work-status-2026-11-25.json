@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-25",
+  "tasks": [
+    "icsm-835"
+  ],
+  "requirements": [
+    "icsm-82",
+    "icsm-84",
+    "icsm-109",
+    "icsm-115"
+  ],
+  "workspace": "finicky-vampirebat，基线 26e5495 加所在提交的 API、两个节点来宾脚本及对应实现。其他未提交身份文件与此验证无关。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Docker 29.9.3, Go go1.27.4-X:nodwarf5",
+    "native": "nftables 1.1.7, iproute2 7.3.0, BIRD 3.4.0",
+    "services": "PostgreSQL 17.7 / Kratos 26.2.0，双副本正式 serve、两份各有独立 mTLS 权威的 etcd 3.6.17",
+    "isolation": "两个 CAP_NET_ADMIN 隔离 Linux 容器具有不同网络命名空间、最小各自控制凭据、独立节点签名密钥和独立持久日志；私有 VETH 连接测试环境，无外联和主机端口映射。"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-work",
+      "exit": 0,
+      "transcriptSha256": "45f716acf578c59b3bb06f83cf0a8f9a0499f9efe969bf155782936fe7e94864",
+      "outputExcerpt": [
+        "serve_isolated_test.go:311: both official Work transports reported waiting, partial and confirmed for two real isolated routers, with per-scope revision and readback digests",
+        "serve_isolated_test.go:311: actual immutable receipt deletion produced unknown on the affected node while retaining the other node's valid observation",
+        "--- PASS: TestIsolatedServeBrowser (7.93s)",
+        "each isolated router installed and forwarded real IPv4 and IPv6 with separate native state and keys"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root internal/integration/orykratos/test_isolated.sh serve-routed-upgrade",
+      "exit": 0,
+      "transcriptSha256": "fc5ead6c640a5c05abb8e37818d319d1e7151dc3d09020b674132395782d7300",
+      "outputExcerpt": [
+        "serve_isolated_test.go:311: real node signed an exact native readback; two operator processes confirmed it once, and exact retry recovered a discarded response",
+        "serve_isolated_test.go:311: central watermark advanced to the new installed revision, rejected a genuine but superseded unrecorded receipt, and kept exact historical replay read-only",
+        "serve_isolated_test.go:311: official Work reported the old release as superseded and the current desired and observed node revision as three",
+        "--- PASS: TestIsolatedServeBrowser (26.09s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "892d633690c6a10192952baa3ac7c76eeec8dc8215e93f35f9a6717591b5569d",
+      "outputExcerpt": [
+        "Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."
+      ]
+    }
+  ],
+  "scope": [
+    "真实签发并发布双节点路由制品。每个节点用独立作用域 mTLS 读取授权，核对真实 nftables 与 BIRD 后签出回执。两个节点分别用真实 IPv4 与 IPv6 包验证路由。正式 HTTP 与 mTLS gRPC 对比 Protobuf，报告等待、部分确认和全部确认。未获准机器证书、另一租户和另一节点的读取均拒绝。",
+    "在隔离存储实际删除一个已确认节点的不可变回执，API 将其标为未知并保留另一节点证据。在真实后续版本与撤回场景，旧发布为已替换，当前期望和实测确认修订均为 3。"
+  ],
+  "limitations": [
+    "两个节点分别验证独立数据流和回读身份。跨节点路径顺序、协调 worker 重分配、连续健康和控制台显示另作验收。",
+    "首次运行中真实首节点已发包，夹具的通用 shell 变量与循环变量重名导致证据传递失败。修复变量后从干净配置重跑通过。"
+  ]
+}
