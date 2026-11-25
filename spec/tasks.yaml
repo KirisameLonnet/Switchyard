@@ -13181,7 +13181,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-980
     title: Survey mature/COTS alternatives before building 接入 OpenWrt 原生声明配置与重载恢复
-    status: ready
+    status: done
     source:
       - icsm-973
     priority: high
@@ -13201,3 +13201,31 @@ tasks:
       kind: reuse-survey
     resultSubject: icsm-973
     originKey: reuse:task:icsm-973:survey
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T12:26:48.549Z
+      until: 2026-11-26T00:27:50.934Z
+      epoch: 2
+  - id: icsm-982
+    title: Research mature COTS for icsm-981
+    status: ready
+    source:
+      - icsm-981
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-981, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-981
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-981
+    originKey: issue:icsm-7:icsm-981
