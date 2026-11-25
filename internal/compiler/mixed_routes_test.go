@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,7 +85,29 @@ func TestMixedRoutesAcrossProcesses(t *testing.T) {
 				t.Fatalf("shipped compile process %d did not reproduce the mixed plan: %v (%s)", i, err, output)
 			}
 		}
+		planFile := filepath.Join(dir, "mixed-plan.json")
+		if err := os.WriteFile(planFile, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range []struct {
+			args []string
+			pf   bool
+		}{
+			{[]string{"--node", "n1", "--namespace", "ns", "--interface", "ingress", "--subject", "role",
+				"--src", "192.0.2.42", "--dst", "203.0.113.80", "--port", "4443"}, false},
+			{[]string{"--node", "n2", "--namespace", "pf", "--interface", "if-b", "--subject", "pf-role",
+				"--src", "2001:db8:10::2", "--dst", "2001:db8:20::3", "--port", "41721"}, true},
+		} {
+			explain := []string{"explain-plan", "--tenant", "tenant", "--plan", planFile, "--plan-hash", digest, "--protocol", "17"}
+			output, err := exec.CommandContext(t.Context(), cli, append(explain, row.args...)...).CombinedOutput()
+			var result CompiledTrafficExplanation
+			if err != nil || json.Unmarshal(output, &result) != nil || result.PlanHash != digest ||
+				result.Disposition != domain.ActionRoute || (result.NativePFRule != nil) != row.pf || (result.Route == nil) != row.pf {
+				t.Fatalf("shipped explain-plan failed for PF=%t: %v (%s)", row.pf, err, output)
+			}
+		}
 		t.Logf("four shipped compile processes reproduced the mixed artifact with PlanHash %s", digest)
+		t.Log("shipped explain-plan verified both native mappings under the same PlanHash")
 		return
 	}
 	binary, err := os.Executable()
@@ -105,6 +128,117 @@ func TestMixedRoutesAcrossProcesses(t *testing.T) {
 		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestMixedRoutesVerifyScopedPrograms(t *testing.T) {
+	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompiler, mixedRouteFixtures(t, false, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	linux, err := VerifyLinuxHostArtifact(raw, "tenant", "n1", "ns", hash)
+	if err != nil || VerifyLinuxHostNodeArtifact(linux, "tenant", "n1", "ns", hash) != nil {
+		t.Fatalf("Linux scope did not verify against the mixed release: %v", err)
+	}
+	pf, err := ProjectOPNsenseRouteArtifact(raw, "tenant", "n2", "pf", hash)
+	if err != nil || VerifyOPNsenseNodeArtifact(pf, "tenant", "n2", "pf", hash) != nil ||
+		pf.IRDigest != linux.IRDigest || !sameNativeSteps(pf.Steps, linux.Steps) {
+		t.Fatalf("OPNsense did not independently verify the same mixed identity: %v", err)
+	}
+	linuxBytes, err := json.Marshal(linux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pfBytes, err := json.Marshal(pf)
+	if err != nil || bytes.Contains(linuxBytes, []byte(pf.Plan.Routes[0].Candidates[0].Evidence.Rule.UUID)) ||
+		bytes.Contains(pfBytes, []byte(linux.Plan.Program.Routes[0].Destination.String())) {
+		t.Fatal("a scope projection disclosed the other platform's native plan")
+	}
+	if _, err := VerifyLinuxHostArtifact(raw, "tenant", "n2", "pf", hash); err == nil {
+		t.Fatal("a Linux scope projection accepted a PF-only scope")
+	}
+	if _, err := ProjectOPNsenseRouteArtifact(raw, "foreign", "n2", "pf", hash); err == nil {
+		t.Fatal("the PF projection accepted a foreign tenant")
+	}
+	if _, err := ProjectOPNsenseRouteArtifact(raw, "tenant", "n2", "pf", strings.Repeat("a", 64)); err == nil {
+		t.Fatal("the PF projection accepted a different authorized PlanHash")
+	}
+	var modified mixedRouteCompilation
+	if err := json.Unmarshal(raw, &modified); err != nil {
+		t.Fatal(err)
+	}
+	modified.Linux[0].PrerequisiteScopes = nil
+	altered, err := json.Marshal(modified)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ProjectOPNsenseRouteArtifact(altered, "tenant", "n2", "pf", hash); err == nil {
+		t.Fatal("PF projection accepted a rewrite of the other platform's required activation")
+	}
+	linux.Plan.PrerequisiteScopes = nil
+	if VerifyLinuxHostNodeArtifact(linux, "tenant", "n1", "ns", hash) == nil {
+		t.Fatal("Linux node accepted a local artifact with the PF dependency removed")
+	}
+	pf.Plan.Routes[0].Candidates[0].Evidence.Rule.Sequence++
+	if VerifyOPNsenseNodeArtifact(pf, "tenant", "n2", "pf", hash) == nil {
+		t.Fatal("the PF node accepted a changed native rule")
+	}
+}
+
+func TestMixedRoutesExplainOnlyKnownIngress(t *testing.T) {
+	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompiler, mixedRouteFixtures(t, false, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	protocol, port := uint8(17), uint16(41721)
+	packet := CompiledPacket{NodeID: "n2", NamespaceID: "pf", Interface: "if-b", SubjectID: "pf-role",
+		Flow: domain.Flow{Source: netip.MustParseAddr("2001:db8:10::2"), Destination: netip.MustParseAddr("2001:db8:20::3"),
+			Protocol: &protocol, DestinationPort: &port}}
+	result, err := ExplainCompiledTraffic(raw, "tenant", hash, packet)
+	if err != nil || result.NativePFRule == nil || result.RuleID != "pf" || len(result.PlannedPFGateways) != 1 {
+		t.Fatalf("expected frozen PF rule and gateway: %+v, %v", result, err)
+	}
+	port++
+	result, err = ExplainCompiledTraffic(raw, "tenant", hash, packet)
+	if err != nil || result.Disposition != domain.ActionBlock || result.NativePFRule != nil {
+		t.Fatalf("a different port did not take the blocked default: %+v, %v", result, err)
+	}
+	packet.SubjectID = "different-role"
+	if _, err := ExplainCompiledTraffic(raw, "tenant", hash, packet); !errors.Is(err, ErrUnprovenIngress) {
+		t.Fatalf("an unknown ingress role was accepted: %v", err)
+	}
+}
+
+func TestMixedRoutesRejectPFPolicyMismatchEvenWithReboundHash(t *testing.T) {
+	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompiler, mixedRouteFixtures(t, false, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, _, err := verifyMixedRouteArtifact(raw, "tenant", hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range release.IR.Policy.Policy.Rules {
+		rule := &release.IR.Policy.Policy.Rules[i]
+		if rule.ID == "pf" {
+			rule.Action.Egress = "different-exit"
+		}
+	}
+	ir, err := json.Marshal(release.IR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := BindNativePlan("tenant", release.Inputs, ir, release.Steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release.PlanHash = identity.Hash
+	altered, err := json.Marshal(release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ProjectOPNsenseRouteArtifact(altered, "tenant", "n2", "pf", release.PlanHash); err == nil {
+		t.Fatal("accepted PF that disagrees with the frozen policy even after recomputing a valid PlanHash")
 	}
 }
 

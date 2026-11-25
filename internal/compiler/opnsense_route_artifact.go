@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"slices"
 
 	"switchyard/internal/domain"
 )
@@ -28,9 +27,24 @@ func VerifyOPNsenseRouteArtifact(raw []byte, tenant, node, namespace, authorized
 
 func ProjectOPNsenseRouteArtifact(raw []byte, tenant, node, namespace, authorizedHash string) (OPNsenseNodeArtifact, error) {
 	var empty OPNsenseNodeArtifact
+	if !validPlanID(node) || !validPlanID(namespace) {
+		return empty, ErrInvalidPlan
+	}
+	if isMixedRouteArtifact(raw) {
+		release, irDigest, err := verifyMixedRouteArtifact(raw, tenant, authorizedHash)
+		if err != nil {
+			return empty, err
+		}
+		for _, plan := range release.OPNsense {
+			if plan.NodeID == node && plan.NamespaceID == namespace {
+				return OPNsenseNodeArtifact{Inputs: release.Inputs, IRDigest: irDigest, Steps: release.Steps, Plan: plan}, nil
+			}
+		}
+		return empty, ErrInvalidPlan
+	}
 	var release OPNsenseRouteCompilation
 	if len(raw) == 0 || len(raw) > maxPlanIRBytes || !validPathDigest(authorizedHash) ||
-		!validPlanID(node) || !validPlanID(namespace) || !decodeCanonicalArtifact(raw, &release) ||
+		!decodeCanonicalArtifact(raw, &release) ||
 		release.SchemaVersion != OPNsenseRoutePlanSchema || release.Inputs.CompilerVersion != OPNsenseRouteReleaseCompiler ||
 		release.IR.TenantID != tenant || release.IR.Policy.Default == nil || release.IR.Policy.Default.Kind != domain.ActionBlock ||
 		release.PlanHash != authorizedHash || len(release.NativePlans) == 0 || len(release.NativePlans) > maxPlanSteps/4 {
@@ -68,9 +82,13 @@ func ProjectOPNsenseRouteArtifact(raw []byte, tenant, node, namespace, authorize
 
 func VerifyOPNsenseNodeArtifact(candidate OPNsenseNodeArtifact, tenant, node, namespace, authorizedHash string) error {
 	plan := candidate.Plan
+	mixed := candidate.Inputs.CompilerVersion == MixedRouteReleaseCompiler
 	if !validPlanID(node) || !validPlanID(namespace) || plan.NodeID != node || plan.NamespaceID != namespace ||
-		candidate.Inputs.CompilerVersion != OPNsenseRouteReleaseCompiler || len(plan.ManagedIngress) == 0 || len(plan.Routes) == 0 ||
-		len(plan.PrerequisiteScopes) != 0 {
+		len(plan.ManagedIngress) == 0 || len(plan.Routes) == 0 {
+		return ErrInvalidPlan
+	}
+	if !mixed && (candidate.Inputs.CompilerVersion != OPNsenseRouteReleaseCompiler || len(plan.PrerequisiteScopes) != 0) ||
+		mixed && !validMixedPFProgram(plan, tenant) {
 		return ErrInvalidPlan
 	}
 	identity, err := bindNativePlanDigest(tenant, candidate.Inputs, candidate.IRDigest, candidate.Steps)
@@ -81,12 +99,10 @@ func VerifyOPNsenseNodeArtifact(candidate OPNsenseNodeArtifact, tenant, node, na
 	if err != nil {
 		return err
 	}
-	for _, step := range steps {
-		slices.Sort(step.Prerequisites)
-		index := slices.IndexFunc(identity.Steps, func(row domain.NativePlanStep) bool { return row.ID == step.ID })
-		if index < 0 || !sameNativeStep(identity.Steps[index], step) {
-			return ErrInvalidPlan
+	if mixed {
+		if err := addRoutePrerequisites(&steps[3], plan.scope(), plan.PrerequisiteScopes, mixedRouteActivationFromSteps(identity.Steps)); err != nil {
+			return err
 		}
 	}
-	return nil
+	return verifyScopedRouteSteps(steps, identity.Steps)
 }

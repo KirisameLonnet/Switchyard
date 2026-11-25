@@ -28,6 +28,18 @@ func VerifyLinuxHostArtifact(raw []byte, tenant, node, namespace, authorizedHash
 	if !validPlanID(node) || !validPlanID(namespace) {
 		return empty, ErrInvalidPlan
 	}
+	if isMixedRouteArtifact(raw) {
+		release, irDigest, err := verifyMixedRouteArtifact(raw, tenant, authorizedHash)
+		if err != nil {
+			return empty, err
+		}
+		for _, plan := range release.Linux {
+			if plan.Program.NodeID == node && plan.Program.NamespaceID == namespace {
+				return LinuxHostNodeArtifact{Inputs: release.Inputs, IRDigest: irDigest, Steps: release.Steps, Plan: plan}, nil
+			}
+		}
+		return empty, ErrInvalidPlan
+	}
 	candidate, irDigest, err := verifyLinuxHostRelease(raw, tenant, authorizedHash)
 	if err != nil {
 		return empty, err
@@ -77,11 +89,6 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 	for _, row := range candidate.NativePlans {
 		managed[row.Program.NodeID] = true
 		sourceCount += len(row.Program.ManagedSources)
-		for _, source := range row.Program.ManagedSources {
-			if !supportedRoutedSource(source.Source, candidate.SchemaVersion) {
-				return empty, "", ErrInvalidPlan
-			}
-		}
 	}
 	policy, err := loadHostRoutePolicy(candidate.IR.Policy, sourceCount, candidate.SchemaVersion)
 	if err != nil {
@@ -102,33 +109,7 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 		if err != nil {
 			return empty, "", err
 		}
-		flows, err := policy.flows(p.ManagedSources)
-		if err != nil {
-			return empty, "", ErrInvalidPlan
-		}
-		if supportsHostEgressChoices(candidate.SchemaVersion) {
-			var valid bool
-			flows, valid = verifyHostEgressChoices(row, flows, candidate.SchemaVersion == LinuxWireGuardPlanSchema)
-			if !valid {
-				return empty, "", ErrInvalidPlan
-			}
-		} else if len(row.EgressAvailability) != 0 || len(p.UnavailableEgresses) != 0 {
-			return empty, "", ErrInvalidPlan
-		}
-		if len(flows) != len(p.Routes) {
-			return empty, "", ErrInvalidPlan
-		}
-		for i, flow := range flows {
-			route := p.Routes[i]
-			if route.SubjectID != flow.subject || route.RuleID != flow.rule || route.EgressID != flow.egress ||
-				route.Ingress != flow.ingress || route.Source != flow.source || route.SourceLast != flow.sourceLast ||
-				route.Destination != flow.destination || route.DestinationLast != flow.destinationLast ||
-				!reflect.DeepEqual(route.Transport, flow.transport) {
-				return empty, "", ErrInvalidPlan
-			}
-		}
-		if len(row.ExistingSNAT) != 0 && !supportsExistingNAT(candidate.SchemaVersion) ||
-			hostPlanHasWireGuard(row) && candidate.SchemaVersion != LinuxWireGuardPlanSchema {
+		if !verifyHostNodeFlows(policy, row) {
 			return empty, "", ErrInvalidPlan
 		}
 		for _, snat := range row.ExistingSNAT {
@@ -153,30 +134,73 @@ func verifyLinuxHostRelease(raw []byte, tenant, authorizedHash string) (LinuxHos
 	return candidate, irDigest, nil
 }
 
+func verifyHostNodeFlows(policy hostRoutePolicy, row LinuxHostNativePlan) bool {
+	p := row.Program
+	for _, source := range p.ManagedSources {
+		if !supportedRoutedSource(source.Source, policy.schema) {
+			return false
+		}
+	}
+	flows, err := policy.flows(p.ManagedSources)
+	if err != nil {
+		return false
+	}
+	if supportsHostEgressChoices(policy.schema) {
+		var valid bool
+		flows, valid = verifyHostEgressChoices(row, flows, policy.schema == LinuxWireGuardPlanSchema)
+		if !valid {
+			return false
+		}
+	} else if len(row.EgressAvailability) != 0 || len(p.UnavailableEgresses) != 0 {
+		return false
+	}
+	if len(flows) != len(p.Routes) {
+		return false
+	}
+	for i, flow := range flows {
+		route := p.Routes[i]
+		if route.SubjectID != flow.subject || route.RuleID != flow.rule || route.EgressID != flow.egress ||
+			route.Ingress != flow.ingress || route.Source != flow.source || route.SourceLast != flow.sourceLast ||
+			route.Destination != flow.destination || route.DestinationLast != flow.destinationLast ||
+			!reflect.DeepEqual(route.Transport, flow.transport) {
+			return false
+		}
+	}
+	if len(row.ExistingSNAT) != 0 && !supportsExistingNAT(policy.schema) ||
+		hostPlanHasWireGuard(row) && policy.schema != LinuxWireGuardPlanSchema {
+		return false
+	}
+	return true
+}
+
 func VerifyLinuxHostNodeArtifact(candidate LinuxHostNodeArtifact, tenant, node, namespace, authorizedHash string) error {
 	p := candidate.Plan.Program
-	if p.NodeID != node || p.NamespaceID != namespace || !validPathDigest(authorizedHash) ||
-		len(candidate.Plan.ExistingSNAT) != 0 && candidate.Inputs.CompilerVersion != LinuxExistingNATReleaseCompiler &&
-			candidate.Inputs.CompilerVersion != LinuxWireGuardReleaseCompiler ||
-		hostPlanHasWireGuard(candidate.Plan) && candidate.Inputs.CompilerVersion != LinuxWireGuardReleaseCompiler {
+	version := candidate.Inputs.CompilerVersion
+	mixed := version == MixedRouteReleaseCompiler
+	if p.NodeID != node || p.NamespaceID != namespace || !validPathDigest(authorizedHash) {
+		return ErrInvalidPlan
+	}
+	if !mixed && (len(candidate.Plan.ExistingSNAT) != 0 && version != LinuxExistingNATReleaseCompiler &&
+		version != LinuxWireGuardReleaseCompiler || hostPlanHasWireGuard(candidate.Plan) && version != LinuxWireGuardReleaseCompiler) {
 		return ErrInvalidPlan
 	}
 	identity, err := bindNativePlanDigest(tenant, candidate.Inputs, candidate.IRDigest, candidate.Steps)
 	if err != nil || identity.Hash != authorizedHash || !sameNativeSteps(identity.Steps, candidate.Steps) {
 		return ErrInvalidPlan
 	}
-	steps, err := checkedHostNodeProgram(candidate.Plan, tenant)
+	if err := checkHostNativeProgram(candidate.Plan, tenant); err != nil {
+		return err
+	}
+	var steps []domain.NativePlanStep
+	if mixed {
+		steps, err = bindHostPlanWithPrerequisites(candidate.Plan, mixedRouteActivationFromSteps(identity.Steps))
+	} else {
+		steps, err = bindHostPlan(candidate.Plan)
+	}
 	if err != nil {
 		return err
 	}
-	for _, step := range steps {
-		slices.Sort(step.Prerequisites)
-		index := slices.IndexFunc(identity.Steps, func(full domain.NativePlanStep) bool { return full.ID == step.ID })
-		if index < 0 || !sameNativeStep(identity.Steps[index], step) {
-			return ErrInvalidPlan
-		}
-	}
-	return nil
+	return verifyScopedRouteSteps(steps, identity.Steps)
 }
 
 func hostPlanHasWireGuard(plan LinuxHostNativePlan) bool {
@@ -185,13 +209,20 @@ func hostPlanHasWireGuard(plan LinuxHostNativePlan) bool {
 }
 
 func checkedHostNodeProgram(row LinuxHostNativePlan, tenant string) ([]domain.NativePlanStep, error) {
+	if err := checkHostNativeProgram(row, tenant); err != nil {
+		return nil, err
+	}
+	return bindHostPlan(row)
+}
+
+func checkHostNativeProgram(row LinuxHostNativePlan, tenant string) error {
 	p := row.Program
 	if !validPlanID(p.NodeID) || !validPlanID(p.NamespaceID) || !validPlanID(p.NFTVersion) || len(row.Paths) != len(p.Routes) || !validHostSNATs(row) {
-		return nil, ErrInvalidPlan
+		return ErrInvalidPlan
 	}
 	forwarding, prerouting, err := RenderLinuxHostRouteNFT(p)
 	if err != nil || !bytes.Equal(forwarding, row.ForwardingNFT) || !bytes.Equal(prerouting, row.PreroutingNFT) {
-		return nil, ErrInvalidPlan
+		return ErrInvalidPlan
 	}
 	for i, path := range row.Paths {
 		family := domain.PathIPv4
@@ -200,8 +231,8 @@ func checkedHostNodeProgram(row LinuxHostNativePlan, tenant string) ([]domain.Na
 		}
 		if path.TenantID != tenant || path.Family != family || path.Forward.Status != domain.PathTraceArrived ||
 			path.Return.Status != domain.PathTraceArrived || len(path.Forward.Selections) == 0 || len(path.Return.Selections) == 0 {
-			return nil, ErrInvalidPlan
+			return ErrInvalidPlan
 		}
 	}
-	return bindHostPlan(row)
+	return nil
 }

@@ -22,6 +22,11 @@ type CompiledRuleReference struct {
 	RuleIndex int    `json:"ruleIndex"`
 }
 
+type CompiledPFRuleReference struct {
+	UUID     string `json:"uuid"`
+	Position uint32 `json:"position"`
+}
+
 type CompiledTrafficExplanation struct {
 	PlanHash          string                      `json:"planHash"`
 	Inputs            domain.SnapshotManifest     `json:"inputs"`
@@ -37,6 +42,8 @@ type CompiledTrafficExplanation struct {
 	Route             *domain.LinuxRouteSelection `json:"route,omitempty"`
 	Path              *domain.PathTraceResult     `json:"path,omitempty"`
 	NativeRules       []CompiledRuleReference     `json:"nativeRules"`
+	NativePFRule      *CompiledPFRuleReference    `json:"nativePfRule,omitempty"`
+	PlannedPFGateways []OPNsensePlannedGateway    `json:"plannedPfGateways,omitempty"`
 	DomainAttribution string                      `json:"domainAttribution"`
 }
 
@@ -79,13 +86,30 @@ func ExplainCompiledTraffic(raw []byte, tenant, planHash string, packet Compiled
 		output.NativeRules = []CompiledRuleReference{{"forward", program.Table, program.Chain, ingress + 1}}
 		return output, nil
 	}
+	if header.SchemaVersion == MixedRoutePlanSchema {
+		mixed, _, err := verifyMixedRouteArtifact(raw, tenant, planHash)
+		if err != nil {
+			return empty, err
+		}
+		for _, native := range mixed.Linux {
+			if native.Program.NodeID == packet.NodeID && native.Program.NamespaceID == packet.NamespaceID {
+				return explainRoutedTraffic(planHash, mixed.Inputs, mixed.IR.Policy, native, packet)
+			}
+		}
+		for _, native := range mixed.OPNsense {
+			if native.NodeID == packet.NodeID && native.NamespaceID == packet.NamespaceID {
+				return explainOPNsenseTraffic(planHash, mixed.Inputs, mixed.IR.Policy, native, packet)
+			}
+		}
+		return empty, ErrUnprovenIngress
+	}
 	plan, _, err := verifyLinuxHostRelease(raw, tenant, planHash)
 	if err != nil {
 		return empty, err
 	}
 	for _, native := range plan.NativePlans {
 		if native.Program.NodeID == packet.NodeID && native.Program.NamespaceID == packet.NamespaceID {
-			return explainRoutedTraffic(plan, native, packet)
+			return explainRoutedTraffic(planHash, plan.Inputs, plan.IR, native, packet)
 		}
 	}
 	return empty, ErrUnprovenIngress
@@ -131,14 +155,14 @@ func explainPolicy(hash string, inputs domain.SnapshotManifest, ir domain.Resolv
 	return result, nil
 }
 
-func explainRoutedTraffic(plan LinuxHostCompilation, native LinuxHostNativePlan, packet CompiledPacket) (CompiledTrafficExplanation, error) {
+func explainRoutedTraffic(hash string, inputs domain.SnapshotManifest, ir domain.ResolvedPolicy, native LinuxHostNativePlan, packet CompiledPacket) (CompiledTrafficExplanation, error) {
 	var empty CompiledTrafficExplanation
 	program := native.Program
 	ingress, err := explainIngress(program.ManagedSources, packet)
 	if err != nil {
 		return empty, err
 	}
-	result, err := explainPolicy(plan.PlanHash, plan.Inputs, plan.IR, packet)
+	result, err := explainPolicy(hash, inputs, ir, packet)
 	if err != nil {
 		return empty, err
 	}
@@ -158,6 +182,52 @@ func explainRoutedTraffic(plan LinuxHostCompilation, native LinuxHostNativePlan,
 		return result, nil
 	}
 	result.NativeRules = []CompiledRuleReference{{"forward", program.Forwarding.Table, program.Forwarding.Chain, len(program.Routes) + ingress + 1}}
+	return result, nil
+}
+
+func explainOPNsenseTraffic(hash string, inputs domain.SnapshotManifest, ir domain.ResolvedPolicy, native OPNsenseNativePlan, packet CompiledPacket) (CompiledTrafficExplanation, error) {
+	var empty CompiledTrafficExplanation
+	found := false
+	for _, ingress := range native.ManagedIngress {
+		if ingress.Device != packet.Interface || ingress.Source != packet.Flow.Source {
+			continue
+		}
+		if found || ingress.SubjectID != packet.SubjectID {
+			return empty, ErrUnprovenIngress
+		}
+		found = true
+	}
+	if !found {
+		return empty, ErrUnprovenIngress
+	}
+	result, err := explainPolicy(hash, inputs, ir, packet)
+	if err != nil {
+		return empty, err
+	}
+	result.NativeRules = []CompiledRuleReference{}
+	flow := packet.Flow
+	for _, route := range native.Routes {
+		rule := route.Candidates[0].Evidence
+		protocol := uint8(6)
+		if rule.Rule.Protocol == "udp" {
+			protocol = 17
+		}
+		if route.SubjectID != packet.SubjectID || rule.Rule.Device != packet.Interface || rule.Rule.Source != flow.Source ||
+			rule.Rule.Destination != flow.Destination || *flow.Protocol != protocol || flow.DestinationPort == nil ||
+			*flow.DestinationPort != rule.Rule.DestinationPort {
+			continue
+		}
+		if result.Reason != domain.ReasonUnavailable || route.RuleID != result.RuleID {
+			return empty, ErrInvalidPlan
+		}
+		result.Disposition, result.Reason = domain.ActionRoute, domain.ReasonRouted
+		result.NativePFRule = &CompiledPFRuleReference{UUID: rule.Rule.UUID, Position: rule.PFRulePosition}
+		result.PlannedPFGateways = route.Candidates
+		return result, nil
+	}
+	if result.Reason == domain.ReasonUnavailable {
+		return empty, ErrInvalidPlan
+	}
 	return result, nil
 }
 

@@ -368,30 +368,22 @@ func (o opnsenseObservations) lower(scope compileNodeScope, policy domain.Policy
 	slices.SortFunc(plan.Routes, func(a, b OPNsensePlannedRoute) int {
 		return cmp.Compare(a.Candidates[0].Evidence.PFRulePosition, b.Candidates[0].Evidence.PFRulePosition)
 	})
-	slices.SortFunc(plan.ManagedIngress, func(a, b OPNsenseManagedIngress) int {
-		return cmp.Or(cmp.Compare(a.Device, b.Device), a.Source.Compare(b.Source))
-	})
+	slices.SortFunc(plan.ManagedIngress, comparePFIngress)
 	return plan, nil
+}
+
+func comparePFIngress(a, b OPNsenseManagedIngress) int {
+	return cmp.Or(cmp.Compare(a.Device, b.Device), a.Source.Compare(b.Source))
 }
 
 func (o opnsenseObservations) lowerClass(scope compileNodeScope, ingress domain.LinuxForwardBlock, class PolicyTrafficClass,
 	selected func(domain.PathTraceInput, domain.PathTraceResult) error,
 ) (OPNsensePlannedRoute, opnsenseSelector, error) {
 	var empty OPNsensePlannedRoute
-	protocol := ""
-	if len(class.Protocols) == 1 {
-		switch class.Protocols[0] {
-		case 6:
-			protocol = "tcp"
-		case 17:
-			protocol = "udp"
-		}
-	}
-	if protocol == "" || class.Ports == nil || class.Ports.First != class.Ports.Last ||
-		class.Source.First != class.Source.Last || class.Destination.First != class.Destination.Last {
+	selector, exact := opnsenseClassSelector(ingress.Interface, ingress.SubjectID, class)
+	if !exact {
 		return empty, opnsenseSelector{}, pfCapabilityError(scope.node, "policy must match an exact ordered native TCP or UDP pass")
 	}
-	selector := opnsenseSelector{ingress.Interface, ingress.SubjectID, protocol, class.Source.First, class.Destination.First, class.Ports.First}
 	binding, matched := o.rules[scope][selector]
 	if !matched {
 		return empty, selector, pfCapabilityError(scope.node, "a routed policy class has no matching owned native rule")
@@ -424,6 +416,23 @@ func (o opnsenseObservations) lowerClass(scope compileNodeScope, ingress domain.
 		})
 	}
 	return result, selector, nil
+}
+
+func opnsenseClassSelector(device, subject string, class PolicyTrafficClass) (opnsenseSelector, bool) {
+	if len(class.Protocols) != 1 || class.Ports == nil || class.Ports.First != class.Ports.Last ||
+		class.Source.First != class.Source.Last || class.Destination.First != class.Destination.Last {
+		return opnsenseSelector{}, false
+	}
+	var protocol string
+	switch class.Protocols[0] {
+	case 6:
+		protocol = "tcp"
+	case 17:
+		protocol = "udp"
+	default:
+		return opnsenseSelector{}, false
+	}
+	return opnsenseSelector{device, subject, protocol, class.Source.First, class.Destination.First, class.Ports.First}, true
 }
 
 func bindOPNsensePlan(plan OPNsenseNativePlan) ([]domain.NativePlanStep, error) {

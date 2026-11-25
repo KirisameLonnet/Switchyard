@@ -99,7 +99,8 @@ func opnsensePublicationKeys(root string, p domain.OPNsensePlanPermit) commitKey
 
 func decodeOPNsenseRecord(kv *mvccpb.KeyValue, scope domain.NodeRecoveryScope) (opnsenseRecord, bool) {
 	var row opnsenseRecord
-	if !durableAuthRecord(kv, maxReleaseArtifact) || json.Unmarshal(kv.Value, &row) != nil || row.ReleaseRevision <= 0 {
+	if !durableAuthRecord(kv, maxReleaseArtifact) || json.Unmarshal(kv.Value, &row) != nil || row.ReleaseRevision <= 0 ||
+		row.Artifact.Inputs.CompilerVersion != compiler.OPNsenseRouteReleaseCompiler {
 		return opnsenseRecord{}, false
 	}
 	canonical, err := json.Marshal(row)

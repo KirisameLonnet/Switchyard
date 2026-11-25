@@ -1,0 +1,74 @@
+{
+  "date": "2026-11-25",
+  "task": "icsm-931",
+  "checkout": "9280120 加混合作用域证明和正式领用边界工作区变更",
+  "environment": {
+    "toolchain": "go1.27.4-X:nodwarf5 Linux amd64",
+    "mixedInputs": "纯计算样本包含 Linux IPv4 WireGuard 与 OPNsense IPv6 UDP，两种原生计划依赖同一份规范化策略和一个 PlanHash",
+    "controlRegression": "rootless Docker 网络隔离、两台实际 serve 副本、Ory Kratos、PostgreSQL 及两套 mTLS etcd 3.6.17",
+    "pfRegression": "QEMU 11.1.3 KVM，OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16"
+  },
+  "runs": [
+    {
+      "command": "go build -o TEST_DIRECTORY/switchyard ./cmd/switchyard && SWITCHYARD_MIXED_TEST_CLI=TEST_DIRECTORY/switchyard go test ./internal/compiler -run '^TestMixedRoutes' -count=1 -v",
+      "exit": 0,
+      "planHash": "8b00c9052ca6a5b51e29fbeba47741cf2530a1e8461065249c0492eae1f502a8",
+      "transcriptSha256": "345d35b99115b3ae97d3cc98b6280f62b125d088f0e25f435ee82ddb94695738",
+      "outputExcerpt": [
+        "shipped explain-plan verified both native mappings under the same PlanHash",
+        "--- PASS: TestMixedRoutesVerifyScopedPrograms",
+        "--- PASS: TestMixedRoutesRejectPFPolicyMismatchEvenWithReboundHash"
+      ]
+    },
+    {
+      "command": "go list -deps ./internal/compiler | rg '^switchyard/'",
+      "exit": 0,
+      "outputExcerpt": [
+        "switchyard/internal/domain",
+        "switchyard/internal/compiler"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=1 internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "0ea368b54f4bc65b14ebf99d2aec470a168d0edcc86f7102f618183b1df6c5c9",
+      "guestSerialSha256": "a433abed625af46e51cd5d83fbfbda6ee8663d44cdd2fff8456c62d97f1e27d8",
+      "outputExcerpt": [
+        "The formal OPNsense agent installed a new PF egress and replayed the native result.",
+        "--- PASS: TestIsolatedServeBrowser (105.74s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_WG_TEST_INPUTS=EXPORTED_NATIVE_ENVELOPE internal/integration/orykratos/test_isolated.sh serve-wireguard-release",
+      "exit": 0,
+      "transcriptSha256": "56f59f9f454356bdc5ac29ec5fbdbc1e67efc7934160b78ea5e31754f02dc64e",
+      "outputExcerpt": [
+        "the actual read-only node was limited to its projected route plan, required its fence and previous revision, and rejected an expired or superseded permit and an obsolete observation generation",
+        "--- PASS: TestIsolatedServeBrowser (10.67s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_EVIDENCE=EXPORTED_IPV6_OBSERVATION internal/integration/orykratos/test_isolated.sh serve-opnsense-release",
+      "exit": 0,
+      "transcriptSha256": "469669ad59d03ec1658f0867f233252a5512134faaa77a33df1610088f636268",
+      "outputExcerpt": [
+        "official scoped OPNsense issuance and mTLS claim verified the genuine PF plan, exact replay, competing fences and foreign, expired or mismatched inputs",
+        "--- PASS: TestIsolatedServeBrowser (4.71s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "a2386ac7986cf05decee9ff532171d71ddcd8e1d1806eb1a0b3c93a45449049f",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "核对一份混合制品的两个作用域投影复核相同的 PlanHash 和阶段摘要，且各自不含另一平台的原生内容。租户、作用域、PlanHash、PF 规则或跨平台激活边不符时均拒绝。对改写规范化策略后重算哈希的情况，仍核对具体 PF 候选与策略一致。",
+    "交付 explain-plan 入口报告 Linux 原生规则和 PF UUID、位置及候选。测试包含合法端口、阻断端口和未知角色。正式编译登记和节点读取暂未开放混合执行。",
+    "另行回归原有平台发布路径。实际 OPNsense 来宾执行 IPv4 原生网关切换，另用签名来宾的 IPv6 观测核对正式领用。Linux v7 用真实来宾导出的输入回归正式发布和 mTLS 领用。这些为独立制品回归。"
+  ],
+  "limitations": [
+    "混合路径使用纯编译样本。两个平台正式混合发布、依赖水位和跨平台故障实测仍未完成。"
+  ]
+}

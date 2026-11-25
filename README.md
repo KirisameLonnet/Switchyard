@@ -122,7 +122,7 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 编译只读取指定快照。隔离测试通过 Linux 内核验证了生成事务对 IPv4/IPv6 入口的作用范围。[隔离验证记录](verification/linux-block-compile-2026-11-25.json)
 
-以 `--compiler-version switchyard.mixed-route.release.v1` 可离线生成 Linux 与 OPNsense 混合制品。混合清单与能力快照各自包含 `linux`、`opnsense` 两段。输出包含两个平台的原生制品、一份依赖图及单个 PlanHash。正式发布及跨平台执行仍待接通。[混合离线编译验证](verification/mixed-route-compiler-2026-11-25.json)
+以 `--compiler-version switchyard.mixed-route.release.v1` 可离线生成 Linux 与 OPNsense 混合制品。混合清单与能力快照各自包含 `linux`、`opnsense` 两段。输出包含两个平台的原生制品、一份依赖图及单个 PlanHash。`explain-plan` 使用这个 PlanHash 核对指定入口，显示 Linux 租用链中的规则位置或已冻结的 PF 规则 UUID、位置和候选网关。正式发布及跨平台执行仍待接通。[混合离线编译验证](verification/mixed-route-compiler-2026-11-25.json) · [混合作用域证明](verification/mixed-route-scope-2026-11-25.json)
 
 OpenWrt 原生安装能力仍待交付。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 

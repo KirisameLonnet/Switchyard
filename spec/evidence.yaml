@@ -1918,3 +1918,20 @@ evidence:
       - icsm-78
     limitations:
       - 纯编译构造观测；正式发布、作用域领用和原生执行未验收
+  - id: icsm-997
+    title: 混合路由的独立作用域证明、原生映射解释与既有发布回归
+    kind: test
+    result: supports
+    context: verification/mixed-route-scope-2026-11-25.json
+    coverage: partial
+    configuration: 独立交付 CLI、纯混合冻结输入；真 OPNsense 26.1.11_10 AMD64 KVM、双副本正式服务和双 mTLS etcd 的旧制品回归
+    scenario: 按同一 PlanHash 投影仅本节点的原生制品并由两种节点复核；篡改图或重新绑定哈希的 PF 策略偏差拒绝；两个平台解释成功，历史正式领用及 OPNsense 原生执行继续工作
+    version: 9280120 加对应工作区变更
+    strength: strong
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-109
+    limitations:
+      - 混合输入为纯计算测试；正式发布和跨平台运行时依赖仍需完成

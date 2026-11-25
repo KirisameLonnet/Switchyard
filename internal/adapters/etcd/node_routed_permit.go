@@ -174,6 +174,10 @@ func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedP
 }
 
 func routedInputManifestMatches(manifest domain.SnapshotManifest, sources domain.CompilationInputs) bool {
+	version, err := compiler.ReleaseCompilerVersion(sources.Capabilities)
+	if err != nil || manifest.CompilerVersion != version {
+		return false
+	}
 	for _, snapshot := range []domain.Snapshot{sources.Inventory, sources.Capabilities, sources.Sources} {
 		if !slices.ContainsFunc(manifest.Snapshots, func(ref domain.SnapshotRef) bool {
 			return ref.Kind == snapshot.Kind && ref.Version == snapshot.Version && ref.Digest == snapshot.Digest
@@ -187,7 +191,7 @@ func routedInputManifestMatches(manifest domain.SnapshotManifest, sources domain
 func decodeRoutedRecord(kv *mvccpb.KeyValue, tenant, node, namespace string) (routedRecord, bool) {
 	var r routedRecord
 	if !durableAuthRecord(kv, maxReleaseArtifact) || json.Unmarshal(kv.Value, &r) != nil || r.ReleaseRevision <= 0 ||
-		r.InputFence == "" {
+		r.InputFence == "" || r.Artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompiler {
 		return routedRecord{}, false
 	}
 	canonical, err := json.Marshal(r)

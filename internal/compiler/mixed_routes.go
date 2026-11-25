@@ -135,41 +135,56 @@ func compileMixedRoutes(tenant string, manifest domain.SnapshotManifest, byKind 
 	if err != nil {
 		return empty, err
 	}
-	activationID := func(scope RouteScope) string {
-		if _, isOPNsense := pf.rules[compileNodeScope{scope.NodeID, scope.NamespaceID}]; isOPNsense {
-			return opnsenseStepID(scope, domain.ActivateIngress)
-		}
-		return hostStepID(scope, domain.ActivateIngress)
-	}
 	for i := range result.Linux {
 		plan := &result.Linux[i]
 		plan.PrerequisiteScopes = closed[plan.scope()]
-		steps, err := bindHostPlanWithPrerequisites(*plan, activationID)
-		if err != nil {
-			return empty, err
-		}
-		result.Steps = append(result.Steps, steps...)
 	}
 	for i := range result.OPNsense {
 		plan := &result.OPNsense[i]
 		plan.PrerequisiteScopes = closed[plan.scope()]
-		steps, err := bindOPNsensePlan(*plan)
-		if err != nil {
-			return empty, err
-		}
-		for _, scope := range plan.PrerequisiteScopes {
-			steps[3].Prerequisites = append(steps[3].Prerequisites, activationID(scope))
-		}
-		result.Steps = append(result.Steps, steps...)
+	}
+	steps, err := mixedRouteSteps(result.Linux, result.OPNsense)
+	if err != nil {
+		return empty, err
 	}
 	ir, err := json.Marshal(result.IR)
 	if err != nil {
 		return empty, ErrCompile
 	}
-	identity, err := BindNativePlan(tenant, manifest, ir, result.Steps)
+	identity, err := BindNativePlan(tenant, manifest, ir, steps)
 	if err != nil {
 		return empty, err
 	}
 	result.PlanHash, result.Steps = identity.Hash, identity.Steps
 	return result, nil
+}
+
+func mixedRouteSteps(linuxPlans []LinuxHostNativePlan, pfPlans []OPNsenseNativePlan) ([]domain.NativePlanStep, error) {
+	active := make(map[RouteScope]string, len(linuxPlans)+len(pfPlans))
+	for _, plan := range linuxPlans {
+		active[plan.scope()] = hostStepID(plan.scope(), domain.ActivateIngress)
+	}
+	for _, plan := range pfPlans {
+		active[plan.scope()] = opnsenseStepID(plan.scope(), domain.ActivateIngress)
+	}
+	activationID := func(scope RouteScope) string { return active[scope] }
+	steps := make([]domain.NativePlanStep, 0, 4*len(active))
+	for _, plan := range linuxPlans {
+		proof, err := bindHostPlanWithPrerequisites(plan, activationID)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, proof...)
+	}
+	for _, plan := range pfPlans {
+		proof, err := bindOPNsensePlan(plan)
+		if err != nil {
+			return nil, err
+		}
+		if err := addRoutePrerequisites(&proof[3], plan.scope(), plan.PrerequisiteScopes, activationID); err != nil {
+			return nil, err
+		}
+		steps = append(steps, proof...)
+	}
+	return steps, nil
 }

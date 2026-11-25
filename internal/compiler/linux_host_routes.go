@@ -486,15 +486,8 @@ func bindHostPlanWithPrerequisites(plan LinuxHostNativePlan, activationID func(L
 		steps = append(steps, domain.NativePlanStep{ID: hostStepID(plan.scope(), entry.stage), NodeID: p.NodeID, Stage: entry.stage, ArtifactDigest: hex.EncodeToString(digest[:])})
 	}
 	steps[3].Prerequisites = []string{steps[0].ID, steps[1].ID, steps[2].ID}
-	if len(plan.PrerequisiteScopes) > maxHostDependencies {
-		return nil, ErrInvalidPlan
-	}
-	for i, remote := range plan.PrerequisiteScopes {
-		if !validPlanID(remote.NodeID) || !validPlanID(remote.NamespaceID) || remote == plan.scope() ||
-			i > 0 && compareHostScopes(plan.PrerequisiteScopes[i-1], remote) >= 0 {
-			return nil, ErrInvalidPlan
-		}
-		steps[3].Prerequisites = append(steps[3].Prerequisites, activationID(remote))
+	if err := addRoutePrerequisites(&steps[3], plan.scope(), plan.PrerequisiteScopes, activationID); err != nil {
+		return nil, err
 	}
 	return steps, nil
 }

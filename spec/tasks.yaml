@@ -12497,7 +12497,7 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-958
-    notes: 离线入口生成单一混合制品、PlanHash 和跨平台激活图。已用四个正式 compile 进程复现全部字节，拒绝平台归属冲突及跨平台激活环。下一步接入两种作用域证明与正式控制面，并验证实际节点阶段。
+    notes: icsm-996 已验证混合离线 PlanHash；两平台的作用域证明与解释已实现并实测独立 CLI、历史 Linux 和 OPNsense 发布回归。待接入 OPNsense 签名水位及两种运行时依赖，再开放混合正式发布。
     lifecycle: active
     readiness: ready
     claim:
@@ -13331,3 +13331,18 @@ tasks:
       - icsm-91
     dependsOn:
       - icsm-958
+  - id: icsm-998
+    title: 由真实 OPNsense 节点签名并持久确认已应用 Work
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-932
+    description: 使用独立权威固定每个节点作用域的 Ed25519 公钥。原生网关批次执行及签名绑定精确 Work、租约、观察摘要、fence 和管理读回，并经中心授权事务记录不可变回执及当前水位。真实 OPNsense 与正式 serve 验证正确签名成功、外签或篡改拒绝、响应丢失重试、两个副本读到同一水位。该项复用现有原生执行，跨版本迁移、重启及 Web UI Apply 保持其他验收。
+    source:
+      - icsm-96
+      - icsm-97
+      - icsm-98
+      - icsm-109
+      - icsm-132
+    dependsOn:
+      - icsm-929

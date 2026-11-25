@@ -27,6 +27,24 @@ func hostStepID(scope LinuxHostScope, stage domain.NativeStage) string {
 	return hex.EncodeToString(digest[:])
 }
 
+func addRoutePrerequisites(step *domain.NativePlanStep, local RouteScope, prerequisites []RouteScope, activationID func(RouteScope) string) error {
+	if len(prerequisites) > maxHostDependencies {
+		return ErrInvalidPlan
+	}
+	for i, remote := range prerequisites {
+		if !validPlanID(remote.NodeID) || !validPlanID(remote.NamespaceID) || remote == local ||
+			i > 0 && compareHostScopes(prerequisites[i-1], remote) >= 0 {
+			return ErrInvalidPlan
+		}
+		id := activationID(remote)
+		if id == "" {
+			return ErrInvalidPlan
+		}
+		step.Prerequisites = append(step.Prerequisites, id)
+	}
+	return nil
+}
+
 func compareHostScopes(a, b LinuxHostScope) int {
 	if a.NodeID != b.NodeID {
 		return strings.Compare(a.NodeID, b.NodeID)
