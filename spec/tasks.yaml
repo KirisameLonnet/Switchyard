@@ -11661,3 +11661,25 @@ tasks:
       since: 2026-11-25T05:43:26.379Z
       until: 2026-11-25T17:48:39.562Z
       epoch: 2
+  - id: icsm-877
+    title: 统一正式与离线冻结编译并比较独立进程的制品
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-712
+    description: 合用阻断和已有路由后端的纯编译入口，严格选择能力版本，维持原有 PlanHash 与历史原生制品格式。验证扰动快照容器顺序、完整制品跨独立进程结果和正式发布一致，并核查纯核心依赖。非 Linux 后端和完整场景矩阵仍由上级任务承担。
+    source:
+      - icsm-76
+      - icsm-78
+      - icsm-81
+      - icsm-262
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-25T05:59:38.839Z
+      until: 2026-11-25T18:00:11.574Z
+      epoch: 2

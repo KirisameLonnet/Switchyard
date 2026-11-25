@@ -1175,3 +1175,18 @@ evidence:
       - icsm-86
     limitations:
       - 仅覆盖已进入稳定防护且旧续签尚未确认的 Linux 目标。
+  - id: icsm-878
+    title: 实际发布制品与独立纯编译进程逐字节一致
+    kind: test
+    result: supports
+    context: verification/compiler-release-reproducibility-2026-11-25.json
+    coverage: partial
+    strength: strong
+    activity: verification
+    method: 真实隔离双副本与独立 CLI、固定数据容器扰动、纯核心依赖检查
+    covers:
+      - icsm-76
+      - icsm-78
+      - icsm-262
+    limitations:
+      - 覆盖现有 Linux 纯阻断、有序路由和冻结规则源路径及快照容器顺序；全平台和全部能力仍待验收。

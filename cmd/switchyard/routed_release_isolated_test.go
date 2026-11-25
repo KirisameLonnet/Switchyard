@@ -321,15 +321,12 @@ func serveTestRoutedRelease(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatal("the published plan did not choose the first proven egress in both families")
 	}
 	intentVersion := "resource-" + serveTestDigest([]byte(resource)) + ".1.2"
-	offline := exec.CommandContext(ctx, "/tmp/switchyard", "compile", "--tenant", tenant, "--compiler-version", wantCompiler,
+	compileArgs := []string{"compile", "--tenant", tenant, "--compiler-version", wantCompiler,
 		"--intent", policyFile, "--intent-version", intentVersion,
 		"--inventory", "/tmp/route-inventory.json", "--inventory-version", "fixture-v1",
 		"--capabilities", "/tmp/route-capabilities.json", "--capabilities-version", "fixture-v1",
-		"--rule-sources", sourcesFile, "--rule-sources-version", inputs.Sources.Version)
-	frozen, err := offline.Output()
-	if err != nil || !bytes.Equal(bytes.TrimSpace(frozen), record.Artifact) {
-		t.Fatal("separate process did not reproduce the exact routed release with the same frozen inputs")
-	}
+		"--rule-sources", sourcesFile, "--rule-sources-version", inputs.Sources.Version}
+	assertOfflineRelease(t, ctx, compileArgs, record.Artifact)
 	permitFile := filepath.Join(dir, "routed-as-initial-block.json")
 	writeServeTestJSON(t, permitFile, domain.InitialBlockPermit{
 		TenantID: tenant, NodeID: "router", NamespaceID: "test-router", LeaseID: "guarded", OperationID: "routed-as-block",

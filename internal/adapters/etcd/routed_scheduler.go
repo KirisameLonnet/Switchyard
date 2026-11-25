@@ -116,7 +116,7 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 		return empty, at, ErrRoutedSchedule
 	}
 	if !compiler.IsLinuxHostPlan(format.SchemaVersion) {
-		if format.SchemaVersion == "" && format.Inputs.CompilerVersion == releaseCompiler {
+		if format.SchemaVersion == "" && format.Inputs.CompilerVersion == compiler.LinuxBlockReleaseCompiler {
 			return empty, at, nil
 		}
 		return empty, at, ErrRoutedSchedule

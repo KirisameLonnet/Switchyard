@@ -27,11 +27,6 @@ const LinuxEgressChoiceInventorySchema = "switchyard.compile-host-inventory.v5"
 const LinuxEgressChoiceCapabilitiesSchema = "switchyard.compile-host-capabilities.v5"
 const LinuxEgressChoicePlanSchema = "switchyard.linux-host-plan.v5"
 
-func IsLinuxHostCapabilities(schema string) bool {
-	return schema == LinuxHostCapabilitiesSchema || schema == LinuxTransportCapabilitiesSchema ||
-		schema == LinuxDestinationRangeCapabilitiesSchema || schema == LinuxSourceRangeCapabilitiesSchema || schema == LinuxEgressChoiceCapabilitiesSchema
-}
-
 func IsLinuxHostPlan(schema string) bool {
 	return schema == LinuxHostPlanSchema || schema == LinuxTransportPlanSchema || schema == LinuxDestinationRangePlanSchema ||
 		schema == LinuxSourceRangePlanSchema || schema == LinuxEgressChoicePlanSchema
@@ -120,14 +115,10 @@ type hostObservations struct {
 	planSchema string
 }
 
-// CompileLinuxHostRoutes requires scoped managed sources and a blocked default.
+// compileLinuxHostRoutes requires scoped managed sources and a blocked default.
 // Transport-aware inventory supplies regional observations for each class.
-func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot) (LinuxHostCompilation, error) {
+func compileLinuxHostRoutes(tenant string, manifest domain.SnapshotManifest, byKind map[domain.SnapshotKind]domain.Snapshot, resolved domain.ResolvedPolicy) (LinuxHostCompilation, error) {
 	var empty LinuxHostCompilation
-	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
-	if err != nil {
-		return empty, err
-	}
 	observed, err := readHostObservations(tenant, byKind)
 	if err != nil {
 		return empty, err
@@ -142,7 +133,7 @@ func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot)
 		scopes = append(scopes, scope)
 		sourceCount += len(entries)
 	}
-	policy, err := loadHostRoutePolicy(analysis.Resolved.Policy, sourceCount, observed.planSchema)
+	policy, err := loadHostRoutePolicy(resolved.Policy, sourceCount, observed.planSchema)
 	if err != nil {
 		return empty, err
 	}
@@ -152,7 +143,7 @@ func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot)
 		}
 		return scopes[i].namespace < scopes[j].namespace
 	})
-	result := LinuxHostCompilation{SchemaVersion: observed.planSchema, Inputs: manifest, IR: analysis.Resolved}
+	result := LinuxHostCompilation{SchemaVersion: observed.planSchema, Inputs: manifest, IR: resolved}
 	var routeCount int
 	for _, scope := range scopes {
 		plan, err := lowerHostRoutes(scope, observed.leases[scope], observed.ingresses[scope], observed.witnesses, policy, managedNodes)
@@ -178,7 +169,7 @@ func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot)
 		}
 		result.Steps = append(result.Steps, steps...)
 	}
-	ir, err := json.Marshal(analysis.Resolved)
+	ir, err := json.Marshal(resolved)
 	if err != nil {
 		return empty, err
 	}
@@ -188,17 +179,6 @@ func CompileLinuxHostRoutes(tenant, version string, snapshots []domain.Snapshot)
 	}
 	result.PlanHash, result.Steps = identity.Hash, identity.Steps
 	return result, nil
-}
-
-// ValidateLinuxHostObservations checks native ownership, ingress and
-// paired paths before a particular policy selects routed host pairs.
-func ValidateLinuxHostObservations(tenant, version string, snapshots []domain.Snapshot) error {
-	_, byKind, _, err := freezeCompileInputs(tenant, version, snapshots)
-	if err != nil {
-		return err
-	}
-	_, err = readHostObservations(tenant, byKind)
-	return err
 }
 
 func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (hostObservations, error) {

@@ -92,6 +92,8 @@ func TestCompileLinuxBlocksFailsClosed(t *testing.T) {
 		{"foreign source overlap", "inventory", "10.1.0.0/24", "10.0.0.128/25", "ambiguous-identity"},
 		{"wildcard interface", "inventory", `"interface":"eth0"`, `"interface":"eth*"`, "stale-input"},
 		{"different owner", "capabilities", `"ownerTenant":"tenant-a"`, `"ownerTenant":"tenant-b"`, "unsupported-capability"},
+		{"unknown schema", "capabilities", compiler.CapabilitiesCompileSchema, "switchyard.compile-pf-capabilities.v1", "unsupported-capability"},
+		{"ambiguous schema", "capabilities", `"schemaVersion":`, `"schemaVersion":"unknown","schemaVersion":`, "unsupported-capability"},
 		{"missing lease", "capabilities", `"leaseId":"lease-a"`, `"leaseId":""`, "ownership-conflict"},
 		{"incomplete inventory", "inventory", `"complete":true`, `"complete":false`, "stale-input"},
 		{"duplicate capability field", "capabilities", `"inetForward":true`, `"inetForward":false,"inetForward":true`, "unsupported-capability"},
@@ -107,5 +109,60 @@ func TestCompileLinuxBlocksFailsClosed(t *testing.T) {
 				t.Fatalf("wanted %s and empty output, got %v", tc.code, err)
 			}
 		})
+	}
+}
+
+func TestCompileArtifactWithReorderedSnapshotCollection(t *testing.T) {
+	files := compileFixtureFiles()
+	files["inventory"] = strings.Replace(files["inventory"], `{"tenantId":"tenant-b"`,
+		`{"tenantId":"tenant-a","subjectId":"role-z","nodeId":"node-z","namespaceId":"namespace-1","interface":"eth0","sources":["10.2.0.0/24"]},
+		 {"tenantId":"tenant-b"`, 1)
+	capabilities := files["capabilities"]
+	first := strings.Index(capabilities, `{"nodeId"`)
+	last := strings.LastIndexByte(capabilities, ']')
+	second := strings.ReplaceAll(strings.TrimSpace(capabilities[first:last]), "node-1", "node-z")
+	second = strings.ReplaceAll(second, "lease-a", "lease-z")
+	files["capabilities"] = capabilities[:last] + "," + second + capabilities[last:]
+	want, err := runCompileFixture(t, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan compiler.LinuxBlockCompilation
+	if err := json.Unmarshal(want, &plan); err != nil ||
+		len(plan.NativePlans) != 2 || plan.NativePlans[0].Program.NodeID != "node-1" || plan.NativePlans[1].Program.NodeID != "node-z" {
+		t.Fatalf("unexpected frozen plan: %v %s", err, want)
+	}
+	snapshots := make(map[domain.SnapshotKind]domain.Snapshot)
+	for name, kind := range map[string]domain.SnapshotKind{
+		"intent": domain.SnapshotIntent, "inventory": domain.SnapshotInventory,
+		"capabilities": domain.SnapshotCapabilities, "rule-sources": domain.SnapshotSources,
+	} {
+		content := []byte(files[name])
+		digest := sha256.Sum256(content)
+		snapshots[kind] = domain.Snapshot{Kind: kind, Version: name + "-v1", Digest: hex.EncodeToString(digest[:]), Content: content}
+	}
+	for i := 0; i < 64; i++ {
+		ordered := make([]domain.Snapshot, 0, len(snapshots))
+		for _, snapshot := range snapshots {
+			ordered = append(ordered, snapshot)
+		}
+		got, hash, err := compiler.CompileArtifact("tenant-a", "v1", ordered)
+		if err != nil || hash != plan.PlanHash || !bytes.Equal(bytes.TrimSpace(want), got) {
+			t.Fatalf("compile %d failed to reproduce exact plan bytes and hash: %v", i, err)
+		}
+	}
+	for kind, snapshot := range snapshots {
+		bad := make([]domain.Snapshot, 0, len(snapshots))
+		for _, entry := range snapshots {
+			if entry.Kind == kind {
+				entry.Content = append(bytes.Clone(snapshot.Content), '\n')
+			}
+			bad = append(bad, entry)
+		}
+		var diagnostic compiler.CompileDiagnostic
+		got, hash, err := compiler.CompileArtifact("tenant-a", "v1", bad)
+		if got != nil || hash != "" || !errors.As(err, &diagnostic) || diagnostic.Code != "stale-input" {
+			t.Fatalf("tampered %s bytes supplied an artifact or omitted the stale-input diagnostic: %v", kind, err)
+		}
 	}
 }

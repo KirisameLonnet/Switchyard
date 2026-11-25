@@ -152,16 +152,10 @@ type compileIngressKey struct {
 	interfaceName string
 }
 
-// CompileLinuxBlocks compiles an explicit all-block intent into owned nftables
-// forwarding chains. It accepts frozen snapshots and does not inspect or
-// change the operating system.
-func CompileLinuxBlocks(tenant, version string, snapshots []domain.Snapshot) (LinuxBlockCompilation, error) {
+// compileLinuxBlocks lowers an all-block intent into owned forwarding chains.
+func compileLinuxBlocks(tenant string, manifest domain.SnapshotManifest, byKind map[domain.SnapshotKind]domain.Snapshot, resolved domain.ResolvedPolicy) (LinuxBlockCompilation, error) {
 	var empty LinuxBlockCompilation
-	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
-	if err != nil {
-		return empty, err
-	}
-	policy := analysis.Resolved.Policy
+	policy := resolved.Policy
 	if policy.Default == nil || policy.Default.Kind != domain.ActionBlock {
 		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "intent.defaultAction", Details: "route lowering is unavailable"}
 	}
@@ -189,7 +183,7 @@ func CompileLinuxBlocks(tenant, version string, snapshots []domain.Snapshot) (Li
 	if err != nil {
 		return empty, err
 	}
-	ir, err := json.Marshal(analysis.Resolved)
+	ir, err := json.Marshal(resolved)
 	if err != nil {
 		return empty, CompileDiagnostic{Code: "invalid-intent", Details: "cannot serialize resolved intent"}
 	}
@@ -197,7 +191,7 @@ func CompileLinuxBlocks(tenant, version string, snapshots []domain.Snapshot) (Li
 	if err != nil {
 		return empty, err
 	}
-	return LinuxBlockCompilation{Inputs: manifest, IR: analysis.Resolved, NativePlans: native, Steps: identity.Steps, PlanHash: identity.Hash}, nil
+	return LinuxBlockCompilation{Inputs: manifest, IR: resolved, NativePlans: native, Steps: identity.Steps, PlanHash: identity.Hash}, nil
 }
 
 // freezeCompileInputs retains the exact bytes checked by the manifest and decoders.

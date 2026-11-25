@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -193,6 +194,33 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 	if found.Revision != 1 || found.PlanHash != hash2 || len(found.ArtifactDigest) != 64 {
 		t.Fatal("durable Work did not verify the published artifact")
 	}
+	blockInputs := serveCompilationInputs("tenant-a", 2, "v1.1.7", strings.Repeat("a", 64))
+	compileFiles := []struct {
+		name, version string
+		content       []byte
+	}{
+		{"intent", "resource-" + serveTestDigest([]byte(blockInputs.ResourceID)) + ".1.2", []byte(base)},
+		{"inventory", blockInputs.Inventory.Version, blockInputs.Inventory.Content},
+		{"capabilities", blockInputs.Capabilities.Version, blockInputs.Capabilities.Content},
+		{"rule-sources", blockInputs.Sources.Version, blockInputs.Sources.Content},
+	}
+	compileArgs := []string{"compile", "--tenant", blockInputs.TenantID, "--compiler-version", "switchyard.linux-block.release.v1"}
+	for _, input := range compileFiles {
+		path := filepath.Join(dir, "block-reproducibility-"+input.name+".json")
+		writeServeTestFile(t, path, input.content)
+		compileArgs = append(compileArgs, "--"+input.name, path, "--"+input.name+"-version", input.version)
+	}
+	artifactKey := config.ETCD.Root + "/tenants/" + base64.RawURLEncoding.EncodeToString([]byte(blockInputs.TenantID)) +
+		"/work/" + base64.RawURLEncoding.EncodeToString([]byte(created.WorkId)) + "-release"
+	artifact, err := store.Get(ctx, artifactKey)
+	var release struct {
+		Artifact []byte
+	}
+	if err != nil || len(artifact.Kvs) != 1 || json.Unmarshal(artifact.Kvs[0].Value, &release) != nil ||
+		serveTestDigest(release.Artifact) != found.ArtifactDigest {
+		t.Fatal("could not verify the persisted native block artifact")
+	}
+	assertOfflineRelease(t, ctx, compileArgs, release.Artifact)
 	readWork(first, "tenant-b", created.WorkId, http.StatusForbidden)
 	t.Log("a lost successful response replayed through the other replica with one revision and verifiable immutable Work")
 
@@ -272,4 +300,15 @@ func serveTestAtomicRelease(t *testing.T, ctx context.Context, dir string, confi
 	readWork(second, "tenant-a", winner.WorkId, http.StatusServiceUnavailable)
 	submit(second, createRequest, http.StatusServiceUnavailable)
 	t.Log("deletion of the immutable release caused Work and replay verification to report unknown")
+}
+
+func assertOfflineRelease(t *testing.T, ctx context.Context, args []string, artifact []byte) {
+	t.Helper()
+	for i := 0; i < 5; i++ {
+		frozen, err := exec.CommandContext(ctx, "/tmp/switchyard", args...).Output()
+		if err != nil || !bytes.Equal(bytes.TrimSpace(frozen), artifact) {
+			t.Fatalf("independent compile process %d did not reproduce the exact release: %v", i, err)
+		}
+	}
+	t.Log("five independent offline compilation processes reproduced the exact durable release JSON and PlanHash")
 }

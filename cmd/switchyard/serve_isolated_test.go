@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -1302,16 +1303,18 @@ func startServeTestEtcd(t *testing.T, ctx context.Context, dir, label, snapshotP
 func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapshotPath, clientIdentity string) (serveETCD, *clientv3.Client, string, *os.Process) {
 	t.Helper()
 	ca, serverCert, serverKey, peerDigest, cert, key := serveTestTLSAs(t, dir, label, clientIdentity)
-	address := func() string {
+	reserveAddress := func() net.Listener {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
-		result := listener.Addr().String()
-		listener.Close()
-		return result
+		t.Cleanup(func() { _ = listener.Close() })
+		return listener
 	}
-	endpoint, peer := "https://"+address(), "http://"+address()
+	// Keep both reservations until launch so the second ephemeral allocation
+	// cannot reuse the client port for the peer listener.
+	clientPort, peerPort := reserveAddress(), reserveAddress()
+	endpoint, peer := "https://"+clientPort.Addr().String(), "http://"+peerPort.Addr().String()
 	listeners := endpoint
 	if routedMultiServeMode(os.Getenv("SWITCHYARD_SERVE_TEST_MODE")) {
 		listeners += "," + secondRouterEndpoint(endpoint)
@@ -1331,6 +1334,9 @@ func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapsho
 		"--initial-cluster="+label+"="+peer, "--initial-cluster-token="+label,
 		"--trusted-ca-file="+ca, "--client-cert-auth=true", "--cert-file="+serverCert, "--key-file="+serverKey, "--log-level=error")
 	cmd.Stderr = os.Stderr
+	if err := errors.Join(clientPort.Close(), peerPort.Close()); err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -18,14 +18,8 @@ import (
 )
 
 const (
-	maxCompilationInputs     = 256 << 10
-	maxReleaseArtifact       = 256 << 10
-	releaseCompiler          = "switchyard.linux-block.release.v1"
-	hostReleaseCompiler      = "switchyard.linux-host.release.v1"
-	transportReleaseCompiler = "switchyard.linux-host.release.v2"
-	rangeReleaseCompiler     = "switchyard.linux-host.release.v3"
-	sourceReleaseCompiler    = "switchyard.linux-host.release.v4"
-	choiceReleaseCompiler    = "switchyard.linux-host.release.v5"
+	maxCompilationInputs = 256 << 10
+	maxReleaseArtifact   = 256 << 10
 )
 
 var ErrCompilationInputsConflict = errors.New("compilation input generation conflict")
@@ -88,14 +82,9 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 	}
 	version, snapshots, err := releaseSnapshots(inputs, 1, seed)
 	if err != nil {
-		return controller.ErrInvalidRequest
+		return errors.Join(controller.ErrInvalidRequest, err)
 	}
-	if version != releaseCompiler {
-		err = compiler.ValidateLinuxHostObservations(inputs.TenantID, version, snapshots)
-	} else {
-		_, err = compiler.CompileLinuxBlocks(inputs.TenantID, version, snapshots)
-	}
-	if err != nil {
+	if err := compiler.ValidateObservations(inputs.TenantID, version, snapshots); err != nil {
 		return errors.Join(controller.ErrInvalidRequest, err)
 	}
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: inputs.TenantID, ResourceID: inputs.ResourceID}, 0, "")
@@ -194,28 +183,9 @@ func releaseSnapshots(inputs domain.CompilationInputs, nextRevision uint64, cont
 		inputs.Sources.Kind != domain.SnapshotSources {
 		return "", nil, compiler.ErrCompile
 	}
-	var capability struct {
-		Schema string `json:"schemaVersion"`
-	}
-	if json.Unmarshal(inputs.Capabilities.Content, &capability) != nil {
-		return "", nil, compiler.ErrCompile
-	}
-	var backend string
-	switch capability.Schema {
-	case compiler.CapabilitiesCompileSchema:
-		backend = releaseCompiler
-	case compiler.LinuxHostCapabilitiesSchema:
-		backend = hostReleaseCompiler
-	case compiler.LinuxTransportCapabilitiesSchema:
-		backend = transportReleaseCompiler
-	case compiler.LinuxDestinationRangeCapabilitiesSchema:
-		backend = rangeReleaseCompiler
-	case compiler.LinuxSourceRangeCapabilitiesSchema:
-		backend = sourceReleaseCompiler
-	case compiler.LinuxEgressChoiceCapabilitiesSchema:
-		backend = choiceReleaseCompiler
-	default:
-		return "", nil, compiler.ErrCompile
+	backend, err := compiler.ReleaseCompilerVersion(inputs.Capabilities)
+	if err != nil {
+		return "", nil, err
 	}
 	// The intent version carries the authoritative resource and input
 	// generation, so the same bytes in a different scope cannot be reused.
@@ -232,26 +202,14 @@ func compileRelease(inputs domain.CompilationInputs, nextRevision uint64, conten
 	if err != nil {
 		return nil, "", err
 	}
-	var artifact any
-	var hash string
-	if version != releaseCompiler {
-		plan, err := compiler.CompileLinuxHostRoutes(inputs.TenantID, version, snapshots)
-		if err != nil {
-			return nil, "", err
-		}
-		artifact, hash = plan, plan.PlanHash
-	} else {
-		plan, err := compiler.CompileLinuxBlocks(inputs.TenantID, version, snapshots)
-		if err != nil {
-			return nil, "", err
-		}
-		artifact, hash = plan, plan.PlanHash
+	artifact, hash, err := compiler.CompileArtifact(inputs.TenantID, version, snapshots)
+	if err != nil {
+		return nil, "", err
 	}
-	encoded, err := json.Marshal(artifact)
-	if err != nil || len(encoded) > maxReleaseArtifact {
+	if len(artifact) > maxReleaseArtifact {
 		return nil, "", compiler.ErrCompile
 	}
-	return encoded, hash, nil
+	return artifact, hash, nil
 }
 
 func digestBytes(content []byte) string {

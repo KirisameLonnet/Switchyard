@@ -1,0 +1,87 @@
+package compiler
+
+import (
+	"encoding/json"
+
+	"switchyard/internal/domain"
+)
+
+const LinuxBlockReleaseCompiler = "switchyard.linux-block.release.v1"
+
+// ReleaseCompilerVersion maps a supported capability encoding to its stable
+// publication version. The selected backend still validates the entire model.
+func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
+	var header struct {
+		Schema string `json:"schemaVersion"`
+	}
+	if capabilities.Kind == domain.SnapshotCapabilities && len(capabilities.Content) <= MaxIntentSnapshotBytes &&
+		json.Unmarshal(capabilities.Content, &header) == nil {
+		switch header.Schema {
+		case CapabilitiesCompileSchema:
+			return LinuxBlockReleaseCompiler, nil
+		case LinuxHostCapabilitiesSchema:
+			return "switchyard.linux-host.release.v1", nil
+		case LinuxTransportCapabilitiesSchema:
+			return "switchyard.linux-host.release.v2", nil
+		case LinuxDestinationRangeCapabilitiesSchema:
+			return "switchyard.linux-host.release.v3", nil
+		case LinuxSourceRangeCapabilitiesSchema:
+			return "switchyard.linux-host.release.v4", nil
+		case LinuxEgressChoiceCapabilitiesSchema:
+			return "switchyard.linux-host.release.v5", nil
+		}
+	}
+	return "", CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.schemaVersion", Details: "unknown capability snapshot"}
+}
+
+// CompileArtifact verifies and freezes its inputs before choosing a backend.
+// The result is the canonical native release bytes and its bound PlanHash.
+func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byte, string, error) {
+	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
+	if err != nil {
+		return nil, "", err
+	}
+	backend, err := ReleaseCompilerVersion(byKind[domain.SnapshotCapabilities])
+	if err != nil {
+		return nil, "", err
+	}
+	var compilation any
+	var hash string
+	if backend == LinuxBlockReleaseCompiler {
+		plan, err := compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		compilation, hash = plan, plan.PlanHash
+	} else {
+		plan, err := compileLinuxHostRoutes(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		compilation, hash = plan, plan.PlanHash
+	}
+	data, err := json.Marshal(compilation)
+	if err != nil {
+		return nil, "", err
+	}
+	return data, hash, nil
+}
+
+// ValidateObservations checks the registered observation model and ownership
+// independently of which paths a future policy selects.
+func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) error {
+	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
+	if err != nil {
+		return err
+	}
+	backend, err := ReleaseCompilerVersion(byKind[domain.SnapshotCapabilities])
+	if err != nil {
+		return err
+	}
+	if backend == LinuxBlockReleaseCompiler {
+		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
+	} else {
+		_, err = readHostObservations(tenant, byKind)
+	}
+	return err
+}

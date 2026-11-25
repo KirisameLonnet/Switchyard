@@ -1,0 +1,62 @@
+{
+  "date": "2026-11-25",
+  "tasks": ["icsm-877"],
+  "requirements": ["icsm-76", "icsm-78"],
+  "workspace": "finicky-vampirebat，基线 bd4eb5f 与本提交。并行 OPNsense 探索和原有工作区文件不属于本记录。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto, Go go1.27.4-X:nodwarf5, Docker 29.9.3",
+    "services": "etcd 3.6.17, PostgreSQL 17.7, Kratos 26.2.0",
+    "native": "BIRD 3.4.0, nftables 1.1.7, iproute2 7.3.0"
+  },
+  "isolationCommandEnvironment": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp SWITCHYARD_ETCD_TEST_BINARY=/tmp/switchyard-etcd-3.6.17/etcd SWITCHYARD_BIRD_ROOT=/home/KirisameLonnet/.cache/switchyard/native-toolkit/root SWITCHYARD_CHROMIUM=/home/KirisameLonnet/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell",
+  "runs": [
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go test -v ./cmd/switchyard -run TestCompile",
+      "exit": 0,
+      "transcriptSha256": "6a18403dba9600a6d68aee47d972b2d1ceac484f189ba281cf9500181d2e0eef",
+      "outputExcerpt": ["--- PASS: TestCompileArtifactWithReorderedSnapshotCollection (0.02s)", "--- PASS: TestCompileLinuxBlocksFailsClosed (0.01s)"]
+    },
+    {
+      "command": "go list -deps ./internal/compiler; 检查 os/exec、net、net/http、database/sql、数据库和 Switchyard 执行包",
+      "exit": 0,
+      "transcriptSha256": "e54c4430d5fea21288b9589a9030fbe2cfc3f8142b98cb691813ad90c98327ca",
+      "outputExcerpt": ["net/netip", "switchyard/internal/domain", "switchyard/internal/compiler"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-release",
+      "exit": 0,
+      "transcriptSha256": "f6ed9db43172dfa6b3f5d85a1386eccdca1caee4bed03d6e958bea759ac6a327",
+      "outputExcerpt": ["five independent offline compilation processes reproduced the exact durable release JSON and PlanHash", "--- PASS: TestIsolatedServeBrowser (3.86s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-choice",
+      "exit": 0,
+      "transcriptSha256": "295371e2f2731f980037936c948b9ffb3d858a90e2deda7e7985f36ff5f43ea4",
+      "outputExcerpt": ["five independent offline compilation processes reproduced the exact durable release JSON and PlanHash", "native dual-stack routes used the primary while available, the approved alternate only after physical BIRD withdrawal, and explicit blocking after both failed", "--- PASS: TestIsolatedServeBrowser (14.35s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-routed-import",
+      "exit": 0,
+      "transcriptSha256": "e077895709a125c06ab6df5a3ef19c43c4ec2b7bad5b72b9c91c613eeb3e12e9",
+      "outputExcerpt": ["five independent offline compilation processes reproduced the exact durable release JSON and PlanHash", "native dual-stack traffic matched the imported IP object and preserved the unrelated fallback traffic", "--- PASS: TestIsolatedServeBrowser (7.29s)"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp make check",
+      "exit": 0,
+      "transcriptSha256": "0a679e5c0e165ea95b2644a9b6f4ba19aeaa98140034b3607b091de0abb98c6f",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns.", "git diff --cached --check"]
+    },
+    {
+      "command": "TMPDIR=/home/KirisameLonnet/.cache/switchyard/isolated-tmp go test ./internal/compiler ./internal/adapters/etcd ./cmd/switchyard",
+      "exit": 0,
+      "transcriptSha256": "86c18dd3182a88739876028a0d00995dfa24be07a58edc56960234e871d0d162",
+      "outputExcerpt": ["ok  \tswitchyard/internal/compiler\t0.193s", "ok  \tswitchyard/internal/adapters/etcd\t0.014s", "ok  \tswitchyard/cmd/switchyard\t2.942s"]
+    }
+  ],
+  "scope": [
+    "对固定双节点阻断快照随机迭代 map 收集输入 64 次，逐次检查完整制品字节及 PlanHash。逐个快照保留声明摘要并修改字节，要求拒绝且无制品。CLI 拒绝未知和重复的能力标识。",
+    "实际两份正式服务预览、提交并持久保存的纯阻断、有序路由、外部规则源三类制品，各与五次独立启动的离线 CLI 结果逐字节一致。路由场景还通过实际原生报文和回执检验。",
+    "有序路由首次启动遇到隔离 etcd 的客户端和对等端口重复分配。在测试中让两个端口同时保留到进程启动前，然后重新执行相关场景；未将首次失败记为成功。"
+  ],
+  "limitations": ["测试覆盖当前真实 Linux 纯阻断和 v4/v5 路由样本。全平台、全能力和完全编译验收依然开放。"]
+}
