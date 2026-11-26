@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-26",
+  "task": "icsm-973",
+  "checkout": "aa36896 加本提交的 OpenWrt 编译、作用域制品、节点领取和测试",
+  "environment": {
+    "control": "正式 serve 双副本，Ory Kratos、PostgreSQL、两套独立 etcd 3.6.17 mTLS，rootless Docker 29.9.3 隔离网络",
+    "native": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64、Linux 6.12.112、firewall4 b6e51575、QEMU 11.1.3 KVM，无外接网卡",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64"
+  },
+  "runs": [
+    {
+      "command": "go test ./cmd/switchyard -run '^TestCompileAndExplainOpenWrtFW4Block$' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "502b23a704cb6ce54cdf4b54ec37ae07fa3f55a33a6c812e1bb0c582a424c385",
+      "outputExcerpt": ["--- PASS: TestCompileAndExplainOpenWrtFW4Block (0.01s)"]
+    },
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh lease",
+      "exit": 0,
+      "transcriptSha256": "94951b25bba67249a12c65189a686fb8972400efb7479c74bb73fbb989cd6223",
+      "guestSerialSha256": "8738a2c0d5f06e791e55b11dfe084d7ba85f6e33335ba3af32e229c2c0b03db5",
+      "outputExcerpt": [
+        "The shipped compiler bound this native lease under PlanHash and its extracted program passed the same real fw4 check.",
+        "Shipped preparation checked the deterministic scoped IPv4 and IPv6 fw4 candidate in the real kernel without changing UCI, the include or the active rules."
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-openwrt-block",
+      "exit": 0,
+      "transcriptSha256": "5fe92dde7de6d663ae1db07d65f5c5ddfbe8ceb6c5f1a18790a2449eb52c6be6",
+      "planHash": "aa81a52991b1a0a0a7808b8dce7f3a9100b78d2dea5112274008f52913e8551f",
+      "outputExcerpt": [
+        "exact mTLS scope could claim a projection without full release ACL, and changed inputs revoked claim and issuance while preserving history",
+        "--- PASS: TestIsolatedServeBrowser (3.75s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "92ae0c8457b57908aae24b5c220e259683ed81ae9ffcaf6ca1ec237f08e0ba72",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."],
+      "checkoutNote": "工作区另外开始了受管片段交换实现，本记录仅覆盖编译和领取。"
+    }
+  ],
+  "scope": [
+    "真实来宾用已观察的 UCI/netifd/fw4 租约离线编译双栈输入，解释实际 PlanHash，提取本地程序后执行原生内核预检。",
+    "双正式副本和真实身份存储共用发布结果。跨租户预览、过期许可、错误输入代次、异租约、异命名空间、未知操作和 Linux 许可形式均拒绝。节点的 mTLS 凭据只获准访问作用域制品和精确前置，合法领取成功。更新冻结输入后旧许可不能领取或重新签发，历史制品仍可下载。"
+  ],
+  "limitations": [
+    "正式发布联测使用冻结能力夹具，真实 OpenWrt 验证单独执行离线编译及只读预检。正式领取到来宾写入、实际转发、procd 超时回退、LuCI Apply、接口重建和重启仍待验收。"
+  ]
+}

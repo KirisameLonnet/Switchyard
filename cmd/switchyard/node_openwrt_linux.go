@@ -8,8 +8,10 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"reflect"
 	"time"
 
+	"switchyard/internal/domain"
 	"switchyard/internal/platform/openwrt"
 )
 
@@ -24,7 +26,7 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if leaseFile.set {
-		var lease openwrt.FW4ForwardLease
+		var lease domain.OpenWrtForwardLease
 		if readAuthorizeInput(leaseFile.value, &lease, 8<<10) != nil {
 			return openwrt.ErrFW4Lease
 		}
@@ -44,20 +46,41 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 func runNodeOpenWrtPrepare(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-prepare", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var planFile singleArgument
+	var planFile, configFile singleArgument
 	flags.Var(&planFile, "plan", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !planFile.set {
-		return errors.New("usage: switchyard node-openwrt-prepare --plan FILE")
-	}
-	var plan openwrt.FW4ForwardBlockPlan
-	if readAuthorizeInput(planFile.value, &plan, 256<<10) != nil {
-		return openwrt.ErrFW4BlockPlan
+	flags.Var(&configFile, "config", "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || planFile.set == configFile.set {
+		return errors.New("usage: switchyard node-openwrt-prepare (--plan FILE | --config FILE)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
+	var plan domain.OpenWrtForwardBlockPlan
+	var original nodeOpenWrtAssignment
+	var read func(context.Context) (nodeOpenWrtAssignment, error)
+	if configFile.set {
+		get, closeAuthority, err := openNodeOpenWrtAssignment(ctx, configFile.value)
+		if err != nil {
+			return err
+		}
+		defer closeAuthority()
+		read = get
+		original, err = read(ctx)
+		if err != nil {
+			return err
+		}
+		plan = original.Artifact.Plan.Program
+	} else if readAuthorizeInput(planFile.value, &plan, 256<<10) != nil {
+		return openwrt.ErrFW4BlockPlan
+	}
 	result, err := openwrt.PrepareFW4ForwardBlock(ctx, plan)
 	if err != nil {
 		return err
+	}
+	if read != nil {
+		current, err := read(ctx)
+		if err != nil || !reflect.DeepEqual(current, original) {
+			return errors.Join(openwrt.ErrFW4BlockPlan, err)
+		}
 	}
 	return json.NewEncoder(out).Encode(result)
 }

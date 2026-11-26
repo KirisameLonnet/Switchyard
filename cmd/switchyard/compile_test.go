@@ -34,8 +34,13 @@ func compileFixtureFiles() map[string]string {
 
 func runCompileFixture(t *testing.T, files map[string]string) ([]byte, error) {
 	t.Helper()
+	return runVersionedCompileFixture(t, "v1", files)
+}
+
+func runVersionedCompileFixture(t *testing.T, version string, files map[string]string) ([]byte, error) {
+	t.Helper()
 	dir := t.TempDir()
-	args := []string{"compile", "--tenant", "tenant-a", "--compiler-version", "v1"}
+	args := []string{"compile", "--tenant", "tenant-a", "--compiler-version", version}
 	for _, name := range []string{"intent", "inventory", "capabilities", "rule-sources"} {
 		path := filepath.Join(dir, name+".json")
 		if err := os.WriteFile(path, []byte(files[name]), 0600); err != nil {

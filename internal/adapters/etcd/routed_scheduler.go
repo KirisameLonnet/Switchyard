@@ -135,6 +135,8 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 		target.plans, target.pfPlans, err = compiler.MixedRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
 	case compiler.OPNsenseRoutePlanSchema:
 		target.pfPlans, err = compiler.OPNsenseRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
+	case compiler.OpenWrtBlockReleaseSchema:
+		return empty, at, nil
 	default:
 		switch {
 		case compiler.IsLinuxHostPlan(format.SchemaVersion):

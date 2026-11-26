@@ -13,17 +13,14 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"switchyard/internal/domain"
 )
 
 const fw4LeaseDirectory = "/etc/switchyard/fw4.d"
 const maxFW4Fragment = 256 << 10
 
 var ErrFW4Lease = errors.New("OpenWrt fw4 lease declaration, ownership or active forward order could not be verified")
-
-type FW4ForwardLease struct {
-	LeaseID          string `json:"leaseId"`
-	NetworkInterface string `json:"networkInterface"`
-}
 
 type FW4ForwardObservation struct {
 	SchemaVersion     string           `json:"schemaVersion"`
@@ -38,9 +35,9 @@ type FW4ForwardObservation struct {
 
 // ObserveFW4ForwardLease checks the operator's dedicated native includes and
 // the first active jump while both the native state and files are stable.
-func ObserveFW4ForwardLease(ctx context.Context, lease FW4ForwardLease) (FW4ForwardObservation, error) {
+func ObserveFW4ForwardLease(ctx context.Context, lease domain.OpenWrtForwardLease) (FW4ForwardObservation, error) {
 	var empty FW4ForwardObservation
-	if ctx == nil || !validFW4LeaseID(lease.LeaseID) || !nativeIdentifier(lease.NetworkInterface) {
+	if ctx == nil || !lease.Valid() {
 		return empty, ErrFW4Lease
 	}
 	if _, err := os.Lstat("/etc/openwrt_release"); err != nil {
@@ -60,13 +57,7 @@ func ObserveFW4ForwardLease(ctx context.Context, lease FW4ForwardLease) (FW4Forw
 	return second, nil
 }
 
-func validFW4LeaseID(id string) bool {
-	return len(id) > 0 && len(id) <= 24 && strings.IndexFunc(id, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_')
-	}) < 0
-}
-
-func readFW4ForwardLease(ctx context.Context, lease FW4ForwardLease) (FW4ForwardObservation, error) {
+func readFW4ForwardLease(ctx context.Context, lease domain.OpenWrtForwardLease) (FW4ForwardObservation, error) {
 	var empty FW4ForwardObservation
 	native, err := readObservation(ctx)
 	if err != nil {

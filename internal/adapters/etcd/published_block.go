@@ -17,6 +17,18 @@ var ErrBlockRelease = errors.New("initial block publication is stale, incomplete
 const maxScopedBlockArtifact = 1 << 20
 
 func validPermitRelease(permit domain.InitialBlockPermit) bool {
+	switch permit.Platform {
+	case "":
+		if permit.InputGeneration != 0 {
+			return false
+		}
+	case domain.InitialBlockOpenWrtFW4:
+		if permit.ReleaseWorkID == "" || permit.InputGeneration == 0 {
+			return false
+		}
+	default:
+		return false
+	}
 	if permit.ReleaseWorkID == "" {
 		return permit.ReleaseResourceID == "" && permit.TargetRevision == 0 && permit.ArtifactDigest == ""
 	}
@@ -84,6 +96,9 @@ func readPublication(kv *mvccpb.KeyValue, tenant, resource, work string, revisio
 // pointer before preparing the final assignment transaction. The final
 // transaction compares every proof revision.
 func (s *Store) pinInitialBlockRelease(ctx context.Context, permit domain.InitialBlockPermit) ([]clientv3.Cmp, []byte, error) {
+	if permit.Platform == domain.InitialBlockOpenWrtFW4 {
+		return s.pinOpenWrtBlockRelease(ctx, permit)
+	}
 	keys := publishedBlockKeys(s.root, permit)
 	names := append([]string{keys.current}, historyKeys(keys)...)
 	ops := make([]clientv3.Op, 0, len(names))

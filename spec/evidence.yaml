@@ -2193,3 +2193,19 @@ evidence:
       - icsm-92
     limitations:
       - 只读预检，未验证产品写入或转发
+  - id: icsm-1014
+    title: OpenWrt 双栈阻断 PlanHash、正式发布与精确领取
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-fw4-block-release-2026-11-26.json
+    scenario: 真实 OpenWrt 租约离线编译并执行双栈预检；双正式副本用能力夹具验证发布、作用域 mTLS 领取和输入更新拒绝
+    version: aa36896 加本提交，OpenWrt 25.12.6，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-90
+      - icsm-82
+    limitations:
+      - 关闭正式写入前仅预检；未验证实际放行与阻断报文、恢复或重启

@@ -86,6 +86,9 @@ func ExplainCompiledTraffic(raw []byte, tenant, planHash string, packet Compiled
 		output.NativeRules = []CompiledRuleReference{{"forward", program.Table, program.Chain, ingress + 1}}
 		return output, nil
 	}
+	if header.SchemaVersion == OpenWrtBlockReleaseSchema {
+		return explainOpenWrtBlockTraffic(raw, tenant, planHash, packet)
+	}
 	if header.SchemaVersion == MixedRoutePlanSchema {
 		mixed, _, err := verifyMixedRouteArtifact(raw, tenant, planHash)
 		if err != nil {
@@ -110,6 +113,30 @@ func ExplainCompiledTraffic(raw []byte, tenant, planHash string, packet Compiled
 	for _, native := range plan.NativePlans {
 		if native.Program.NodeID == packet.NodeID && native.Program.NamespaceID == packet.NamespaceID {
 			return explainRoutedTraffic(planHash, plan.Inputs, plan.IR, native, packet)
+		}
+	}
+	return empty, ErrUnprovenIngress
+}
+
+func explainOpenWrtBlockTraffic(raw []byte, tenant, planHash string, packet CompiledPacket) (CompiledTrafficExplanation, error) {
+	var empty CompiledTrafficExplanation
+	release, err := verifyOpenWrtBlockRelease(raw, tenant, planHash)
+	if err != nil {
+		return empty, err
+	}
+	for _, plan := range release.NativePlans {
+		if plan.NodeID != packet.NodeID || plan.NamespaceID != packet.NamespaceID || plan.Program.Expected.L3Device != packet.Interface {
+			continue
+		}
+		for i, prefix := range plan.Program.SourcePrefixes {
+			if plan.Subjects[i] == packet.SubjectID && prefix.Contains(packet.Flow.Source) {
+				result, err := explainPolicy(planHash, release.Inputs, release.IR, packet)
+				if err != nil {
+					return empty, err
+				}
+				result.NativeRules = []CompiledRuleReference{{"forward", "fw4", "swy_" + plan.Program.Lease.LeaseID, i + 1}}
+				return result, nil
+			}
 		}
 	}
 	return empty, ErrUnprovenIngress

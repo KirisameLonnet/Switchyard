@@ -1,5 +1,7 @@
 package domain
 
+const InitialBlockOpenWrtFW4 = "openwrt-fw4"
+
 // InitialBlockPermit authorizes the first block plan for one node namespace.
 // Acceptance requires an independently verified active authority head and the
 // exact durable permit read from that head's intent cluster.
@@ -16,6 +18,8 @@ type InitialBlockPermit struct {
 	ReleaseWorkID     string `json:"releaseWorkId,omitempty"`
 	TargetRevision    uint64 `json:"targetRevision,omitempty"`
 	ArtifactDigest    string `json:"artifactDigest,omitempty"`
+	Platform          string `json:"platform,omitempty"`
+	InputGeneration   uint64 `json:"inputGeneration,omitempty"`
 }
 
 // InitialBlockAssignment includes the artifact when the permit references

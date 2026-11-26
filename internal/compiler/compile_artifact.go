@@ -19,6 +19,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 		switch header.Schema {
 		case CapabilitiesCompileSchema:
 			return LinuxBlockReleaseCompiler, nil
+		case OpenWrtForwardCapabilitiesSchema:
+			return OpenWrtBlockReleaseCompiler, nil
 		case LinuxHostCapabilitiesSchema:
 			return "switchyard.linux-host.release.v1", nil
 		case LinuxTransportCapabilitiesSchema:
@@ -84,6 +86,12 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 			return nil, "", err
 		}
 		compilation, hash = plan, plan.PlanHash
+	case OpenWrtBlockReleaseCompiler:
+		plan, err := compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		compilation, hash = plan, plan.PlanHash
 	case OPNsenseRouteReleaseCompiler:
 		plan, err := compileOPNsenseRoutes(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
@@ -118,6 +126,8 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 	switch backend {
 	case LinuxBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
+	case OpenWrtBlockReleaseCompiler:
+		_, err = compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)
 	case OPNsenseRouteReleaseCompiler:
 		_, err = readOPNsenseObservations(tenant, byKind)
 	case MixedRouteReleaseCompiler:

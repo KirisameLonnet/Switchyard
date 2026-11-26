@@ -254,7 +254,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				}
 				change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "legacy-policy", Operation: commitpolicy.OperationCommitIntent})
 			}
-			if (mode == "serve-large-release" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || mixedServeMode(mode)) && tenant == "tenant-a" {
+			if (mode == "serve-large-release" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || mode == openWrtBlockServeMode || mixedServeMode(mode)) && tenant == "tenant-a" {
 				for _, operation := range []string{controller.WorkReadOperation, controller.WorkArtifactReadOperation, controller.WorkListOperation} {
 					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
 				}
@@ -433,6 +433,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mixedServeMode(mode) {
 		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners)
+		return
+	}
+	if mode == openWrtBlockServeMode {
+		serveTestOpenWrtBlockRelease(t, ctx, dir, config, intent, authority, client, peer)
 		return
 	}
 	if routedServeMode(mode) {
@@ -1585,7 +1589,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
-	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || mixedServeMode(mode) ||
+	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || mode == openWrtBlockServeMode || mixedServeMode(mode) ||
 		wireGuardServeMode(mode) || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}

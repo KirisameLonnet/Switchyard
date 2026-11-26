@@ -87,6 +87,13 @@ func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, 
 	if err != nil {
 		return empty, ErrBlockPermit
 	}
+	if permit.Platform == domain.InitialBlockOpenWrtFW4 {
+		assignment.Artifact, err = store.readOpenWrtBlockAssignment(ctx, key, operation, permit, proof[0], proof[1])
+		if err != nil {
+			return empty, err
+		}
+		return assignment, nil
+	}
 	keys := publishedBlockKeys(root, permit)
 	published, err := store.txn(ctx).If(recordCondition(key, proof[0]), recordCondition(operation, proof[1])).
 		Then(clientv3.OpGet(keys.current), clientv3.OpGet(releaseKey(keys))).Commit()
@@ -155,6 +162,9 @@ func (m *WriterMaintenance) ReadSealedInitialBlock(ctx context.Context, intent *
 	permit, err := readBlockPermit(reply, key, tenant, node, namespace, operationID)
 	if err != nil {
 		return empty, err
+	}
+	if permit.Platform != "" {
+		return empty, ErrBlockRelease
 	}
 	if _, valid := blockPermitExpiry(permit, checkpoint.Epoch); !valid {
 		return empty, ErrBlockPermit

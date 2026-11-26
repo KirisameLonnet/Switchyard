@@ -60,6 +60,26 @@ prepare_block() {
   /tmp/swy/switchyard node-openwrt-prepare --plan /tmp/swy-block-plan.json
 }
 
+compile_block() {
+  frozen=/tmp/swy-openwrt-compile
+  mkdir "$frozen"
+  printf '%s\n' '{"schemaVersion":"switchyard.intent.v1","tenantId":"isolated","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}' > "$frozen/intent"
+  printf '%s\n' '{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"isolated","sources":[]}' > "$frozen/sources"
+  printf '%s\n' '{"schemaVersion":"switchyard.compile-inventory.v1","complete":true,"ingress":[{"tenantId":"isolated","subjectId":"managed-source","nodeId":"signed-router","namespaceId":"fw4-root","interface":"swy-lan","sources":["192.0.2.40/32","2001:db8::40/128"]}]}' > "$frozen/inventory"
+  printf '{"schemaVersion":"switchyard.openwrt-fw4-capabilities.v1","nodes":[{"nodeId":"signed-router","namespaceId":"fw4-root","ownerTenant":"isolated","systemVersion":"25.12.6","target":"x86/64","lease":%s,"expected":%s}]}\n' \
+    "$(jsonfilter -i /tmp/swy-block-plan.json -e '@.lease')" \
+    "$(jsonfilter -i /tmp/swy-block-plan.json -e '@.expected')" > "$frozen/capabilities"
+  /tmp/swy/switchyard compile --tenant isolated --compiler-version switchyard.openwrt-block.release.v1 \
+    --intent "$frozen/intent" --intent-version fixture-1 --inventory "$frozen/inventory" --inventory-version fixture-1 \
+    --capabilities "$frozen/capabilities" --capabilities-version fixture-1 --rule-sources "$frozen/sources" --rule-sources-version fixture-1 > "$frozen/release"
+  /tmp/swy/switchyard explain-plan --tenant isolated --plan "$frozen/release" \
+    --plan-hash "$(jsonfilter -i "$frozen/release" -e '@.planHash')" --node signed-router --namespace fw4-root \
+    --interface swy-lan --subject managed-source --src 2001:db8::40 --dst 2001:db8::50 --protocol 6 --port 443 > "$frozen/explanation"
+  test "$(jsonfilter -i "$frozen/explanation" -e '@.disposition')" = block
+  test "$(jsonfilter -i "$frozen/explanation" -e '@.nativeRules[0].chain')" = swy_probe
+  jsonfilter -i "$frozen/release" -e '@.nativePlans[0].program' > /tmp/swy-block-plan.json
+}
+
 reject_block() {
   if prepare_block > /tmp/swy-block-out 2> /tmp/swy-block-error ||
     [ -s /tmp/swy-block-out ] || ! grep -Fq 'OpenWrt forward block does not match the leased native state' /tmp/swy-block-error; then
@@ -112,8 +132,10 @@ if [ -x /tmp/swy/switchyard ]; then
   native_config=$(sha256sum /etc/config/network /etc/config/firewall /etc/switchyard/fw4.d/swy_probe_defs.nft)
   write_block_plan '["192.0.2.40/32","2001:db8::40/128"]' /tmp/swy-lease-before.json
   prepare_block > /tmp/swy-block-first.json
+  compile_block
   prepare_block > /tmp/swy-block-second.json
   cmp /tmp/swy-block-first.json /tmp/swy-block-second.json
+  echo 'The shipped compiler bound this native lease under PlanHash and its extracted program passed the same real fw4 check.'
   test "$(jsonfilter -i /tmp/swy-block-first.json -e '@.candidateDefinitionsSha256')" != \
     "$(jsonfilter -i /tmp/swy-lease-before.json -e '@.definitionsSha256')"
   test "$(jsonfilter -i /tmp/swy-block-first.json -e '@.candidateFw4Sha256')" != \
