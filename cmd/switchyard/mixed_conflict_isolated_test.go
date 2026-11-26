@@ -20,6 +20,7 @@ func verifyMixedOPNsenseConflict(t *testing.T, ctx context.Context,
 	operator, node blockAuthorityConfig, linux domain.RoutedPlanPermit, installed domain.SignedOPNsenseInstallation,
 	key ed25519.PrivateKey, recordReady func(domain.SignedOPNsenseReadiness, string),
 	newReady func() domain.SignedOPNsenseReadiness, claim func(bool), checkWork func(v1.RoutedInstallationPhase),
+	browserStage func(string),
 ) {
 	t.Helper()
 	store, closeStore, err := openFencedStore(ctx, operator.Intent, operator.Recovery)
@@ -72,6 +73,7 @@ func verifyMixedOPNsenseConflict(t *testing.T, ctx context.Context,
 	claim(false)
 	hold(digest)
 	checkWork(v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFLICTED)
+	browserStage("conflicted")
 	recordReady(old, domain.ErrOPNsenseReadiness.Error())
 	hold(digest)
 	recordReady(newReady(), "")
@@ -82,6 +84,7 @@ func verifyMixedOPNsenseConflict(t *testing.T, ctx context.Context,
 	}
 	hold("")
 	checkWork(v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED)
+	browserStage("recovered")
 
 	// The same native change can recur after a separate observer proves recovery.
 	o.ObservedAt = time.Now().UTC().Format(time.RFC3339Nano)

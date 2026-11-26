@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-935", "icsm-937"],
+  "requirements": ["icsm-114", "icsm-115", "icsm-131"],
+  "checkout": "ef5d5f4 加本提交的 Work 显示及浏览器夹具。浏览器运行时另有独立的本地开发改动。",
+  "environment": {
+    "browser": "Chrome for Testing 148.0.7778.96，桌面 1280×800 与窄屏 390×820",
+    "control": "两个正式 serve、Ory Kratos、PostgreSQL、独立意图与恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "isolation": "浏览器的独立回环网络命名空间经 Unix socket 桥连接控制面。夹具签名触发混合发布和 Work 状态变更。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_ROUTED_WORK_BROWSER=1 internal/integration/orykratos/test_isolated.sh serve-mixed-release",
+      "exit": 0,
+      "transcriptSha256": "28f78c74f77e6c95f4e279eb145caabc0f0e2aa8b8f3aaf600d9db0f0625367f",
+      "outputExcerpt": [
+        "Real browser: mixed PF conflict, historical confirmation, mobile layout, offline, native proof rejection, foreign tenant and session withdrawal passed.",
+        "--- PASS: TestIsolatedServeBrowser (30.91s)"
+      ]
+    }
+  ],
+  "review": {
+    "executor": "agy",
+    "model": "gemini-4-neon-medium",
+    "command": "agy --mode plan --model gemini-4-neon-medium --print-timeout=160s --print <脱敏内联候选及结果>",
+    "consultationTranscriptSha256": "afaba94574bafaf5d3319e5304fb574dd3975e37cfdeeb57cc030c9735002e44",
+    "consultationApplied": "使用受管 PF 规则变化的文案和最近确认版本的表头。",
+    "acceptanceTranscriptSha256": "b31161835a2dc94036302f8c43c3dced7ca1f25bf3d0e504b61e5c1ac794d633",
+    "acceptanceResult": "PASS，无必须修复项。依据为界面和解析源码以及真实 Chromium 记录。"
+  },
+  "scope": [
+    "正式 Work 上的两个平台首先同版本确认。PF 签名冲突保留最近确认版本和原观察摘要，Linux 行仍能独立确认。刷新获得新证明时，原 Work 的冲突消失并保持原摘要。",
+    "在窄屏可通过表内滚动查看文本状态。离线撤下当前状态标识并标记为上次查询，恢复网络后可刷新。未知 PF 回执隐藏摘要，越权和撤销登录会话清除结果。"
+  ],
+  "limitations": [
+    "混合浏览器夹具使用测试签名。真实 OPNsense 转发和冲突恢复使用独立证据 mixed-opnsense-conflict-2026-11-26.json。后继 Work 的历史显示使用既有证据 routed-console-installations-2026-11-25.json。",
+    "未覆盖混合历史冲突和未知行同时存在、最新确认早于提交版本的冲突，以及完整角色绑定控制台。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "506051e513565e3c9ec63b4ad4c12769f5efe0aee5d1acbecc8e6d46e5240a7a", "result": "切换租户会清空 Work ID。修正夹具以重新填入同一 Work ID 后，越权请求实际发出并被拒绝。"}
+  ]
+}

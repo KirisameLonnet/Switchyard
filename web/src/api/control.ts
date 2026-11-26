@@ -34,7 +34,7 @@ export type Work = { revision: string; workId: string; planHash?: string };
 export type WorkSummary = Work & { artifactDigest?: string };
 export type WorkHistoryPage = { items: WorkSummary[]; nextBeforeRevision?: string };
 export type NodeInstallationPhase = 'awaiting' | 'confirmed' | 'superseded' | 'unknown' | 'conflicted';
-export type NodeConflictReason = 'nftables-attachment-changed' | 'nftables-owned-chain-changed' | 'routed-dependency-held';
+export type NodeConflictReason = 'nftables-attachment-changed' | 'nftables-owned-chain-changed' | 'routed-dependency-held' | 'opnsense-owned-gateway-changed';
 export type NodeInstallation = {
   nodeId: string;
   namespaceId: string;
@@ -295,7 +295,7 @@ function readInstallation(value: WireInstallation, submitted: string): Installat
     const hasObservation = typeof observed === 'string' && revision.test(observed) &&
       BigInt(observed) <= BigInt(desired) && typeof observedDigest === 'string' && digest.test(observedDigest);
     if (hasObservation && phase === 'conflicted' && (reason === 'nftables-attachment-changed' ||
-      reason === 'nftables-owned-chain-changed' || reason === 'routed-dependency-held')) {
+      reason === 'nftables-owned-chain-changed' || reason === 'routed-dependency-held' || reason === 'opnsense-owned-gateway-changed')) {
       nodes.push({ ...scope, phase, confirmedRevision: observed, observedDigest, conflictReason: reason });
     } else if (hasObservation && reason === undefined && (
       phase === 'confirmed' && observed === submitted ||

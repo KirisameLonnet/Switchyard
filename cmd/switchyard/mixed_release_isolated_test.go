@@ -276,6 +276,12 @@ func verifyMixedDependencyGate(t *testing.T, ctx context.Context, dir string, co
 	run("record-routed-receipt", "--receipt", proof, "")
 	checkWork(first, confirmed, confirmed, confirmed)
 	checkWork(second, confirmed, confirmed, confirmed)
+	browserStage := func(stage string) {
+		if os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "3" {
+			serveRoutedBrowserStage(t, ctx, "mixed-"+stage, pfPermit.ReleaseWorkID)
+		}
+	}
+	browserStage("confirmed")
 	verifyMixedOPNsenseConflict(t, ctx, operator, node, linuxPermit, pfProof, signers.pf,
 		func(value domain.SignedOPNsenseReadiness, want string) {
 			run("record-opnsense-readiness", "--observation", value, want)
@@ -284,11 +290,12 @@ func verifyMixedDependencyGate(t *testing.T, ctx context.Context, dir string, co
 		func(phase v1.RoutedInstallationPhase) {
 			checkWork(first, phase, confirmed, phase)
 			checkWork(second, phase, confirmed, phase)
-		})
+		}, browserStage)
 	if _, err := intent.Put(ctx, watermark, testJSON(t, pfProof)); err != nil {
 		t.Fatal(err)
 	}
 	claim(false)
 	checkWork(second, unknown, confirmed, unknown)
+	browserStage("unknown")
 	t.Log("the Linux gate required fresh signed OPNsense evidence; expiry refused activation, renewed evidence reopened the same permit, and non-atomic history made the PF Work unknown")
 }

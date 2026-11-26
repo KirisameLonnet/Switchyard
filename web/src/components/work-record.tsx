@@ -14,6 +14,7 @@ const conflictReasons: Record<NodeConflictReason, string> = {
   'nftables-attachment-changed': 'nftables 链挂接已变化',
   'nftables-owned-chain-changed': 'nftables 受管链已变化',
   'routed-dependency-held': '下游冲突，入口已暂停',
+  'opnsense-owned-gateway-changed': 'OPNsense 受管 PF 规则已变化',
 };
 
 function Phase({ phase, stale }: { phase: Installation['phase']; stale?: boolean }) {
@@ -48,7 +49,7 @@ export function WorkRecord({ work, verified, stale }: { work: VerifiedWork; veri
                 {node.conflictReason && <Typography.Text type="secondary">{conflictReasons[node.conflictReason]}</Typography.Text>}
               </Space>
             ) },
-            { title: '确认版本', key: 'revision', width: 92, render: (_, node) => node.confirmedRevision ?? '—' },
+            { title: '最近确认版本', key: 'revision', width: 104, render: (_, node) => node.confirmedRevision ?? '—' },
             { title: '签名观察摘要', key: 'digest', render: (_, node) => node.observedDigest
               ? <Typography.Text code copyable>{node.observedDigest}</Typography.Text> : '—' },
           ]}

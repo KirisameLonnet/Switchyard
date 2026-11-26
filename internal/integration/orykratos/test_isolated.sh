@@ -16,7 +16,7 @@ routed_schedule=0
 case "$mode" in serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade) routed_schedule=1 ;; esac
 routed_console=0
 if [ "${SWITCHYARD_ROUTED_WORK_BROWSER:-0}" = 1 ]; then
-  case "$mode" in serve-routed-work) routed_console=1 ;; serve-routed-conflict) routed_console=2 ;; esac
+  case "$mode" in serve-routed-work) routed_console=1 ;; serve-routed-conflict) routed_console=2 ;; serve-mixed-release) routed_console=3 ;; esac
 fi
 recovery_mode=0
 case "$mode" in
@@ -356,7 +356,7 @@ start_control_bridge() {
       ;;
   esac
   bridge_command=bridge-control
-  if [ "$routed_console" != 0 ]; then
+  if [ "$routed_native" = 1 ] && [ "$routed_console" != 0 ]; then
     for family in -4 -6; do
       case "$family" in -4) fallback_gateway=198.51.100.10 ;; -6) fallback_gateway=2001:db8:3::2 ;; esac
       docker exec "$first_node" "$native_ip" -j "$family" route show table main default | jq -e --arg gateway "$fallback_gateway" \
@@ -469,6 +469,20 @@ elif [ "$mode" = serve-console ]; then
   wait "$browser_sync"
   browser_sync=''
   docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
+  wait "$control_test"
+  control_test=''
+elif [ "$routed_console" = 3 ]; then
+  . "$root/internal/integration/orykratos/published_node_fixture.sh"
+  . "$root/internal/integration/orykratos/routed_work_fixture.sh"
+  start_control_bridge
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
+    -e SWITCHYARD_ROUTED_WORK_BROWSER="$routed_console" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  control_test=$!
+  sync_routed_console mixed-confirmed mixed-conflicted mixed-recovered mixed-unknown &
+  browser_sync=$!
+  run_control_browser
+  wait "$browser_sync"
+  browser_sync=''
   wait "$control_test"
   control_test=''
 elif [ "$routed_native" = 1 ]; then

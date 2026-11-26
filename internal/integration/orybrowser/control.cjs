@@ -74,10 +74,14 @@ async function main() {
       return preview;
     }
 
-    if (process.env.TEST_ROUTED_CONSOLE === '1' || process.env.TEST_ROUTED_CONSOLE === '2') {
+    const routedVerification = {
+      '1': verifyInstallations,
+      '2': verifyInstallations.verifyConflict,
+      '3': verifyInstallations.verifyMixedConflict,
+    }[process.env.TEST_ROUTED_CONSOLE];
+    if (routedVerification) {
       stage = 'login for routed installation lookup';
-      const verify = process.env.TEST_ROUTED_CONSOLE === '2' ? verifyInstallations.verifyConflict : verifyInstallations;
-      await verify(await login(), name => { stage = name; });
+      await routedVerification(await login(), name => { stage = name; });
       assert.deepEqual(pageErrors, []);
       assert.deepEqual(external, []);
       return;

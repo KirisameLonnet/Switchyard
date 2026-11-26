@@ -2365,3 +2365,21 @@ evidence:
       - icsm-132
     limitations:
       - 真实原生 PF 转发与混合依赖控制面分别运行，缺少同一拓扑 Linux/PF 实际停流、恢复和权威接管
+  - id: icsm-1024
+    title: 正式控制台显示混合平台签名冲突并经 Gemini Neon 验收
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-work-console-2026-11-26.json
+    scenario: 真实 Chromium 经正式双副本和 Kratos 核对 PF 冲突、同版本恢复、窄屏、离线、未知水位及会话撤销，Gemini Neon 独立验收通过
+    version: ef5d5f4 加记录中的本地改动、Chrome for Testing 148.0.7778.96、gemini-4-neon-medium
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-935
+      - icsm-937
+      - icsm-114
+      - icsm-115
+      - icsm-131
+    limitations:
+      - 使用隔离签名夹具，OPNsense 真实转发另有证据，完整角色控制台尚未验收
