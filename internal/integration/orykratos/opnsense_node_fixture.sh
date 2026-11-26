@@ -45,10 +45,13 @@ prepare_formal_opnsense_node() {
     0:*) ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;
-    observe-receipt:1|observe-readiness:1|observe-successor:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
+    observe-receipt:1|observe-readiness:1|observe-successor:1|observe-reboot:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-readiness ]; then touch "$work/pf-iso/observe-readiness"; fi
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-successor ]; then
         cp "$pf_fixture/opnsense_successor_guest.sh" "$work/pf-iso/successor.sh"
+      fi
+      if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-reboot ]; then
+        cp "$pf_fixture/opnsense_reboot_guest.sh" "$work/pf-iso/reboot.sh"
       fi
       cp "$pf_fixture/opnsense_confirmation_guest.sh" "$work/pf-iso/confirm-readback.sh" ;;
     fail-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/reload-noop" ;;
@@ -75,6 +78,8 @@ exercise_formal_opnsense_node() {
   if [ -f "$work/pf-exchange/browser-password" ]; then
     pf_management="$pf_management,hostfwd=unix:/exchange/native-gui.sock-10.0.2.15:443"
   fi
+  set -- -no-reboot
+  if [ "${SWITCHYARD_PF_TEST_APPLY:-0}" = observe-reboot ]; then set --; fi
   opnsense=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 96 --memory 3g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
     --mount "type=bind,source=$SWITCHYARD_QEMU_ROOT,target=/toolkit,readonly" \
@@ -83,7 +88,7 @@ exercise_formal_opnsense_node() {
     --mount "type=bind,source=$SWITCHYARD_OPNSENSE_LAB_DISK,target=/lab.qcow2,readonly" \
     --entrypoint /isolated-host-libs/ld-linux-x86-64.so.2 "$pgimage" \
     --library-path /toolkit/usr/lib:/isolated-host-libs /toolkit/usr/bin/qemu-system-x86_64 \
-    -machine q35,accel=kvm -cpu host -m 2048 -smp 2 -nodefaults -display none -no-reboot \
+    -machine q35,accel=kvm -cpu host -m 2048 -smp 2 -nodefaults -display none "$@" \
     -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
     -snapshot -drive if=virtio,format=qcow2,file=/lab.qcow2 -drive if=virtio,format=raw,readonly=on,file=/exchange/observer.iso \
     -netdev "$pf_management" -device virtio-net-pci,netdev=management)

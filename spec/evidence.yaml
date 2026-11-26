@@ -2101,3 +2101,21 @@ evidence:
       - icsm-132
     limitations:
       - 单台来宾、同一权威代次、IPv4 TCP。后继故障恢复、整机重启、接管及混合平台另有验收。
+  - id: icsm-1009
+    title: 真实 OPNsense 整机重启后保留已确认网关和独立 ACL
+    kind: test
+    result: supports
+    context: verification/opnsense-native-reboot-2026-11-26.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10 amd64/FreeBSD 14.3-p16，QEMU 11.1.3 KVM，独立管理网卡、来宾 epair 和双正式 serve
+    scenario: 正式安装签名后完整重启，原生启动配置 PF 和 rc 服务，实际报文验证原出口及独立阻断，主动读回，双方 Work 确认保持
+    version: 37b4637 加本提交
+    strength: strong
+    covers:
+      - icsm-84
+      - icsm-96
+      - icsm-97
+      - icsm-98
+      - icsm-132
+    limitations:
+      - 已确认 IPv4 TCP 版本。未确认批次重启恢复和跨权威接管单列。

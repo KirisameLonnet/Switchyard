@@ -127,6 +127,15 @@ func verifyOPNsenseGuestReceipt(t *testing.T, ctx context.Context, dir, operator
 		writeServeTestFile(t, "/tmp/pf-gateway-receipt-recorded", []byte("recorded\n"))
 		return
 	}
+	if opnsenseRebootFixture() {
+		verifyLiveOPNsenseReboot(t, ctx, proof)
+		if checkWatermark() != version {
+			t.Fatal("reboot changed the immutable receipt or confirmed watermark")
+		}
+		checkWork(first, confirmed, permit.TargetRevision)
+		checkWork(second, confirmed, permit.TargetRevision)
+		return
+	}
 	if opnsenseReadinessFixture() {
 		verifyLiveOPNsenseReadiness(t, ctx, dir, operator, prefix, intent, proof)
 	} else if opnsenseCurrentObservationFixture() {
@@ -150,6 +159,38 @@ func verifyOPNsenseGuestReceipt(t *testing.T, ctx context.Context, dir, operator
 			return err == nil
 		})
 	}
+}
+
+func verifyLiveOPNsenseReboot(t *testing.T, ctx context.Context, installed domain.SignedOPNsenseInstallation) {
+	t.Helper()
+	writeServeTestFile(t, "/tmp/pf-gateway-receipt-recorded", []byte("recorded\n"))
+	const file = "/tmp/pf-reboot-observation.json"
+	waitServeTestWithin(t, ctx, nil, 110*time.Second, "OPNsense standard boot and native Work readback", func() bool {
+		_, err := os.Stat(file)
+		return err == nil
+	})
+	var result struct {
+		BootBefore  int64  `json:"bootBefore"`
+		BootAfter   int64  `json:"bootAfter"`
+		PreservedID string `json:"preservedRuleUUID"`
+		Observation struct {
+			PlanHash    string `json:"planHash"`
+			Revision    uint64 `json:"targetRevision"`
+			OperationID string `json:"operationId"`
+			NodeFence   uint64 `json:"nodeFence"`
+			RulesDigest string `json:"activeRulesSha256"`
+			Management  string `json:"managementPathSha256"`
+		} `json:"observation"`
+	}
+	p := installed.Installation.Permit
+	if err := readAuthorizeInput(file, &result, 16<<10); err != nil || result.BootBefore <= 0 || result.BootBefore >= result.BootAfter ||
+		!domain.ValidOPNsenseRuleScope(result.PreservedID, "fixture", "SWY_PACKET_A") || result.Observation.PlanHash != p.PlanHash ||
+		result.Observation.OperationID != p.OperationID || result.Observation.Revision != p.TargetRevision ||
+		result.Observation.NodeFence != p.NodeFence || result.Observation.Management != installed.Installation.ManagementDigest ||
+		len(result.Observation.RulesDigest) != 64 || result.Observation.RulesDigest == installed.Installation.RulesDigest {
+		t.Fatalf("native boot did not retain the confirmed Work and independent PF rule: %v, %+v", err, result)
+	}
+	t.Logf("real OPNsense kernel boot time advanced %d -> %d; shipped readback matched confirmed PlanHash %s and the native recovery service owned its lease", result.BootBefore, result.BootAfter, p.PlanHash)
 }
 
 func verifyLiveOPNsenseReadiness(t *testing.T, ctx context.Context, dir, operator, prefix string, intent *clientv3.Client,

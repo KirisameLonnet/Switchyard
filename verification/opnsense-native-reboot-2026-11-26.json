@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-974", "icsm-932"],
+  "checkout": "37b4637 加本提交的整机重启验证夹具；正式控制面和节点二进制在后续混合平台改动前构建",
+  "environment": {
+    "opnsense": "OPNsense 26.1.11_10 amd64，FreeBSD 14.3-RELEASE-p16，UFS，签名镜像派生的磁盘",
+    "diskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "virtualization": "QEMU 11.1.3 KVM，隔离 QEMU 快照盘，三对来宾内 epair 测试链路和独立 vtnet 管理网卡",
+    "control": "两个正式 serve 副本、两套独立 etcd 3.6.17 mTLS 权威、Ory Kratos 和 PostgreSQL；rootless Docker 29.9.3 无外部网络",
+    "go": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-reboot SWITCHYARD_PF_TEST_FAMILY=inet SWITCHYARD_PF_TEST_SERIAL_COPY=<private-path> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "f879e90b4327e894cdfd38a3438f0fb314d8c05f0d4c5d3e1566b9af0f0ee30c",
+      "guestSerialSha256": "983157b95ec87bc5ef6e1757159c7e22c66094218e3057fbb087d3413844b289",
+      "planHash": "1ffeedc76b339ea3c454c5f7ce242e2f7b170e1ab95fff7329e5d3cc1494e6c9",
+      "bootBefore": 1795652481,
+      "bootAfter": 1795652565,
+      "outputExcerpt": [
+        "The real OPNsense guest rebooted into native configuration and proved the confirmed egress, independent ACL and automatic recovery service.",
+        "--- PASS: TestIsolatedServeBrowser (131.11s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "2237f630d0b5897a71672e33c617f04fa76ed2a509ece91afe54aa265a5e9d63",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."],
+      "checkoutNote": "包含当时尚在工作区的混合平台状态读取或许可前置检查代码。"
+    }
+  ],
+  "scope": [
+    "实际 reboot 进入厂商多用户启动流程。早期夹具只重建测试用 epair；路由器侧地址、静态路由及 PF 来自磁盘上的原生声明。恢复服务由原生 rc 机制启动并持有产品本地租约。",
+    "已签名版本的实际 TCP 流量经原生 PF 继续走 B。未获准来源、同一受管来源的另一个目标端口和独立新增的原生 ACL 仍阻断对应流量。无关流量使用原生持久路由走 A。",
+    "交付的只读节点入口核对重启后的 PF、管理路径、同一持久日志和双权威；两个正式副本继续认定同一确认版本，旧签名历史及水位的 revision 保持原值。"
+  ],
+  "limitations": [
+    "单台签名 OPNsense 隔离来宾和已确认 IPv4 TCP 版本。待验证有未确认批次的整机重启、跨代次接管和混合平台恢复。"
+  ],
+  "references": [
+    "https://docs.opnsense.org/development/backend/autorun.html",
+    "https://raw.githubusercontent.com/opnsense/core/26.1.11/src/etc/rc",
+    "https://raw.githubusercontent.com/opnsense/core/26.1.11/src/opnsense/mvc/app/controllers/OPNsense/Routes/Api/RoutesController.php"
+  ]
+}

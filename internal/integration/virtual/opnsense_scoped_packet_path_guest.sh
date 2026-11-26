@@ -67,6 +67,10 @@ PHP
 add_scoped_gateway SWY_PACKET_A 198.51.100.14 opt1
 add_scoped_gateway SWY_PACKET_B 198.51.101.15 opt2
 service configd onerestart
+if [ -r /mnt/probe/reboot.sh ]; then
+  . /mnt/probe/reboot.sh
+  configure_reboot_fixture_native
+fi
 packet_rule=$(add_scoped_rule 'switchyard:packet-lease' pass 192.0.2.42 SWY_PACKET_A 43202)
 scoped_model_apply
 packet_connect 192.0.2.42 45001 swy-exit-a

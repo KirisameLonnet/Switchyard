@@ -33,6 +33,10 @@ observe_without_writing() {
 exercise_confirmed_observation() {
   IFS= read -r receipt_action
   test "$receipt_action" = 'SWY_PF_RECEIPT_RECORDED'
+  if [ -r /mnt/probe/reboot.sh ]; then
+    prepare_reboot_fixture
+    return
+  fi
   if [ -r /mnt/probe/successor.sh ]; then
     . /mnt/probe/successor.sh
     exercise_successor

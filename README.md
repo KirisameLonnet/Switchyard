@@ -198,9 +198,11 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 `switchyard node-opnsense-observe --config NODE_CONFIG --management MANAGEMENT_FILE` 在已确认作用域读取当前网关、活动 PF、连接状态和独立管理路径。节点的 mTLS ACL 同时允许读取本操作的回执与本作用域的确认水位。读回保留原安装回执与本地声明。IPv4 TCP 来宾已实测原生 Web UI Apply 之后的读回、无关本地修改和受管对象漂移、许可到期及水位损坏。[原生 Web UI Apply 验收](verification/opnsense-native-apply-webui-2026-11-26.json)
 
-观察入口可追加 `--sign-key FILE` 签署当前状态，运维使用 `switchyard record-opnsense-readiness --config OPERATOR_CONFIG --observation FILE` 收录。收录时核对原安装回执、当前发布及输入代次。真实来宾已验证签名收录、原样重试与过期拒绝。跨平台协调和整机重启后的恢复仍待验收。[签名就绪验收](verification/opnsense-probe-budget-2026-11-26.json)
+观察入口可追加 `--sign-key FILE` 签署当前状态，运维使用 `switchyard record-opnsense-readiness --config OPERATOR_CONFIG --observation FILE` 收录。收录时核对原安装回执、当前发布及输入代次。真实来宾已验证签名收录、原样重试与过期拒绝。[签名就绪验收](verification/opnsense-probe-budget-2026-11-26.json)
 
 在同一权威代次安装紧邻的 OPNsense 后继修订时，先采集真实当前网关作为新输入，再提交新发布。后继许可填写上一已确认版本的 `expectedCurrentRevision` 和递增的 `nodeFence`。节点 ACL 要允许读取前序及当前操作的签名回执与共享确认水位。相同来宾已通过两次正式发布切换 IPv4 TCP 出口，保留独立原生规则，并从两个副本读取新的确认版本。[正式后继安装验收](verification/opnsense-successor-live-2026-11-26.json)
+
+已确认的 IPv4 TCP 安装通过 OPNsense 整机重启验证，原生启动恢复持久规则和本地恢复服务，正式只读入口继续核对安装及管理路径。跨平台协调和未确认批次的启动恢复仍待验收。[整机重启验收](verification/opnsense-native-reboot-2026-11-26.json)
 
 ## 开发文档
 

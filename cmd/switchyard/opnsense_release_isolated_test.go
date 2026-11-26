@@ -218,6 +218,9 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 		verifyOPNsenseGuestSuccessor(t, ctx, dir, config, intent, browser, peer, release.WorkId, nextHash, valid)
 		return
 	}
+	if opnsenseRebootFixture() {
+		return
+	}
 
 	// Dropping just the alternate path leaves a registered observation set.
 	// Compilation still rejects its use as a fallback, even for an existing Work.
@@ -319,7 +322,7 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "timeout-reload" || mode == "conflict-reload" {
 		p.ExpiresAt = time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339)
 	}
-	if opnsenseCurrentObservationFixture() && !opnsenseReadinessFixture() && !opnsenseSuccessorFixture() {
+	if os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-receipt" {
 		p.ExpiresAt = time.Now().Add(48 * time.Second).UTC().Format(time.RFC3339)
 	}
 	read(request(p), false)
@@ -348,7 +351,8 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 			verifyOPNsenseGuestReceipt(t, ctx, dir, operatorFile, prefix, intent, browser, peer, p)
 		}
 	}
-	if opnsenseSuccessorFixture() {
+	if opnsenseSuccessorFixture() || opnsenseRebootFixture() {
+		// This fixture continues from the confirmed assignment without renewals.
 		return nil
 	}
 	next, competitor := p, p

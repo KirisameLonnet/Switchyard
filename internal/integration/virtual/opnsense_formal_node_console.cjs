@@ -7,7 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
 const [exchange, container, applyGateway] = process.argv.slice(2);
-const currentObservation = ['observe-receipt', 'observe-readiness', 'observe-successor'].includes(applyGateway);
+const currentObservation = ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot'].includes(applyGateway);
 const docker = promisify(execFile);
 
 async function until(read, deadline, what) {
@@ -67,6 +67,8 @@ async function run() {
     }
     const exit = /^SWY_PF_SHELL_EXIT=([1-9]\d*)\r?\n/m.exec(buffer);
     if (exit) throw new Error(`OPNsense fixture exited with status ${exit[1]}`);
+    const bootError = /^SWY_PF_REBOOT_ERROR=([^\r\n]+)\r?\n/m.exec(buffer);
+    if (bootError) throw new Error(`OPNsense fixture reboot hook failed: ${bootError[1]}`);
     if (error) throw error;
   }, deadline, pattern);
   const send = value => console.write(`${value}\r`);
@@ -119,6 +121,15 @@ async function run() {
       if (applyGateway === 'observe-readiness') {
         const [, readiness] = await read(/^SWY_PF_SIGNED_READINESS=(\{[^\r\n]+\})\r?\n/m, 24000);
         await publish('/tmp/pf-gateway-signed-readiness.json', JSON.parse(readiness));
+        return;
+      }
+      if (applyGateway === 'observe-reboot') {
+        await read(/^SWY_PF_REBOOT_REQUESTED\r?\n/m, 24000);
+        await read(/ingle [Uu]ser/, 55000);
+        send('1');
+        const [, rebooted] = await read(/^SWY_PF_REBOOT_OBSERVED=(\{[^\r\n]+\})\r?\n/m, 72000);
+        await publish('/tmp/pf-reboot-observation.json', JSON.parse(rebooted));
+        process.stdout.write('The real OPNsense guest rebooted into native configuration and proved the confirmed egress, independent ACL and automatic recovery service.\n');
         return;
       }
       if (applyGateway === 'observe-successor') {

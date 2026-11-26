@@ -37,7 +37,16 @@ func opnsenseSignedReceiptFixture() bool {
 }
 
 func opnsenseCurrentObservationFixture() bool {
-	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-receipt" || opnsenseReadinessFixture() || opnsenseSuccessorFixture()
+	switch os.Getenv("SWITCHYARD_PF_TEST_APPLY") {
+	case "observe-receipt", "observe-readiness", "observe-successor", "observe-reboot":
+		return true
+	default:
+		return false
+	}
+}
+
+func opnsenseRebootFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-reboot"
 }
 
 func opnsenseSuccessorFixture() bool {

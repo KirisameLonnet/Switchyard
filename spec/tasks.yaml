@@ -12535,7 +12535,7 @@ tasks:
       since: 2026-11-25T17:58:28.784Z
       until: 2026-11-26T05:58:28.784Z
       epoch: 2
-    notes: 首次安装、中心签名确认、原生 reload、崩溃、管理失联和原生 Web UI Apply 已实测。实际第二次发布已在同一来宾经两权威切换回原出口，保留独立 ACL，并实测两个副本确认新水位、精确重试和拒绝损坏水位（icsm-1008）。后继失败恢复、权威接管和整机重启仍待验收。
+    notes: 首次及正式后继安装、双副本水位、原生 reload、进程崩溃、管理失联和原生 Web UI Apply 已实测（icsm-1006/1008）。已确认版本整机重启后原生声明、活动 PF、实际许可/拒绝报文和自动恢复服务均通过（icsm-1009）。继续验证后继失败恢复、未确认批次整机重启、跨权威接管。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done
@@ -13106,7 +13106,7 @@ tasks:
     notes: 签名 OpenWrt 已实测原生 UCI/netifd/fw4 观察和命名 include 租约读回，拒绝重复、路径所有权及活动顺序冲突。夹具证明专属片段恢复不改写独立 UCI 声明。待接入正式 Work、原生写入、procd 超时、LuCI Apply、接口重建、重启和端到端转发。
   - id: icsm-974
     title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-932
@@ -13116,9 +13116,17 @@ tasks:
       - icsm-97
       - icsm-98
       - icsm-132
-    lifecycle: open
+    lifecycle: accepted
     readiness: ready
-    notes: 注册 configd 首次下发（icsm-983）、进程中断后本地 rc 服务恢复、管理失联和原生 API 并发编辑的批次边界（icsm-989）以及真实浏览器原生 Apply（icsm-1006）均已实测。继续隔离设备完整重启后的原生声明与活动规则读回，以及启动服务对未确认批次的恢复。
+    notes: 注册 configd 首次下发与原生 reload（icsm-983）、进程中断及离线超时恢复与并发编辑范围（icsm-989）、真实 Chromium 原生 Apply（icsm-1006）和已确认版本整机重启（icsm-1009）均已实测。整机重启后由原生启动恢复已声明网关、PF 规则和 rc 恢复服务；受管与独立报文测试通过。未确认批次重启和跨权威接管继续作为 icsm-932 的恢复验收。
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-26T00:25:53.346Z
+      until: 2026-11-26T12:25:53.346Z
+      epoch: 1
   - id: icsm-975
     title: Elicit six-part quality scenario for icsm-78
     status: withdrawn
