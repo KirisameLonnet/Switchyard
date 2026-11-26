@@ -8,7 +8,7 @@
     "headTree": "38e0db4604bf0ee9361b6d62715016af4b38e959",
     "recordCommitsRule": "16bd3ba..637f1b65d1b1e4583c7ee8cab21e4a7c7fcc903e 之间（终点固定为 637f1b6，即本次元数据提交的父提交，不用 HEAD，避免分支继续落提交后断言从真变成假）每个满足「git diff --name-only 16bd3ba <commit> 的路径全部位于 spec/ 或 verification/ 之下」的提交。复核命令：git rev-list --reverse 16bd3ba..637f1b65d1b1e4583c7ee8cab21e4a7c7fcc903e | while read c; do git diff --name-only 16bd3ba \"$c\"; done | grep -vE '^(spec|verification)/' 应当无输出。本记录不罗列提交清单，因为每补录一次都会使清单过期。",
     "codeEquivalence": "16bd3ba..637f1b65d1b1e4583c7ee8cab21e4a7c7fcc903e 的全部 14 个提交均满足 recordCommitsRule，该区间内被测代码、夹具脚本、proto 与 web 从未变化，因此三次运行对应同一份被测代码；区间内新增内容只有规范引用与本记录自身的修订。若本分支此后落入代码提交，本断言不随之延伸。",
-    "gateTransfer": "deadd10..637f1b65d1b1e4583c7ee8cab21e4a7c7fcc903e 的差异经实测仅为 spec/modules/verification/design.yaml、spec/tasks.yaml、verification/mixed-native-work-head-2026-11-26.json 三个路径（git diff --name-status deadd10 637f1b65d1b1e4583c7ee8cab21e4a7c7fcc903e）；gateScope 表明门禁不读取这些路径的语义（validate 只解析 spec/**，check-workspace 仅按字节查凭据格式，git diff --check 只查空白与冲突标记），因此 deadd10 上取得的 make check 与 mcp-smoke 结论对该区间成立。区间终点固定为 637f1b6，不随分支后续提交延伸。",
+    "gateTransfer": "deadd10..637f1b6 的差异经实测为 spec/modules/verification/design.yaml、spec/tasks.yaml、verification/mixed-native-work-head-2026-11-26.json 三个路径（git diff --name-status deadd10 637f1b6）。其中两个 spec/ 路径确实被 validate 解析，因此 deadd10 上的门禁结果不能按「门禁不读规范」转移给该区间；本区间此后由 e44c377 及更晚提交上的实测 make check 与 mcp-smoke 直接覆盖（见 gate.makeCheck 与 checkout.gateCheckouts）。剩余未直接实测的差异仅限本记录自身的文本，其字节合规由 check-workspace 与 git diff --check 覆盖。",
     "gateCheckouts": {
       "16bd3ba": "make check（gate.makeCheckBeforeRecord，/tmp/check-head.log）",
       "42f55ff": "make check（gate.makeCheckOn42f55ff，/tmp/check-42f55ff.log）；未运行 serve-mixed-native",
@@ -46,7 +46,7 @@
         "check-workspace 通过",
         "git diff --check 干净"
       ],
-      "doesNotCover": "本记录自身内容的正确性；见 gateScope。门禁对提交后继续修改本文件的提交（7bfb207 之后）不作断言。"
+      "doesNotCover": "本记录自身内容的正确性；见 gateScope。门禁只对列出的 log 所指的那棵树成立，不追溯更早提交，也不延伸到此后的记录修订（e44c377 之后的记录编辑不在断言内）。"
     },
     "makeCheckOnDeadd10": {
       "exit": 0,
@@ -75,7 +75,7 @@
       "output": "MCP smoke passed: initialize, tool catalog, Switchyard query, read-only validation."
     }
   },
-  "gateScope": "make check 与 mcp-smoke 只在 spec/**、Go 源码、Protobuf 生成物与 web 源码上取结论，不读取本记录的语义：把本文件改成非法 JSON 或删除，validate 仍返回 ok，仅 check-workspace 的凭据正则与 git diff --check 的空白/冲突标记会受影响。因此 gate.makeCheck 证明的是 deadd10 树上的代码与规范通过门禁，不证明本记录自身的字段正确；本记录的字段由记录内列出的 sha256 与原始日志逐一支撑。",
+  "gateScope": "make check 与 mcp-smoke 只在 spec/**、Go 源码、Protobuf 生成物与 web 源码上取结论，不读取本记录的语义：把本文件改成非法 JSON 或删除，validate 仍返回 ok，仅 check-workspace 的凭据正则与 git diff --check 的空白/冲突标记会受影响。因此 gate.makeCheck 证明的是 e44c377 树上的代码与规范通过门禁，不证明本记录自身的字段正确；本记录的字段由记录内列出的 sha256 与原始日志逐一支撑。该结论不追溯到更早的 deadd10 或 16bd3ba 树上的规范内容。",
   "runs": [
     {
       "label": "clean HEAD",
