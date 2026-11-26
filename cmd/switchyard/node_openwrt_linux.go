@@ -40,3 +40,24 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(result)
 }
+
+func runNodeOpenWrtPrepare(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("node-openwrt-prepare", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var planFile singleArgument
+	flags.Var(&planFile, "plan", "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !planFile.set {
+		return errors.New("usage: switchyard node-openwrt-prepare --plan FILE")
+	}
+	var plan openwrt.FW4ForwardBlockPlan
+	if readAuthorizeInput(planFile.value, &plan, 256<<10) != nil {
+		return openwrt.ErrFW4BlockPlan
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	result, err := openwrt.PrepareFW4ForwardBlock(ctx, plan)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(result)
+}

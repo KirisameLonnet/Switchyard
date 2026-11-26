@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-26",
+  "task": "icsm-973",
+  "checkout": "5c7663d 加本提交的预检、命令和来宾夹具",
+  "environment": {
+    "platform": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64 ext4、Linux 6.12.112、QEMU 11.1.3 KVM",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "nativeVersions": "uci 66127cd7、rpcd d99f703e、netifd cbb83a18、firewall4 b6e51575",
+    "scope": "无外接网卡的真实来宾和 netifd 软件桥，只读签名基础镜像、每轮独立 qcow2 写层"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh lease",
+      "exit": 0,
+      "transcriptSha256": "f402ea0cddc7c48fed4f91a179717b775dc5f0b48ac1b1e095e8bb04ad4a79d3",
+      "guestSerialSha256": "aaafa3a8505cc1547882ef1fdab60dc262ea2561cc73e5137d896d456da3a36f",
+      "outputExcerpt": [
+        "Shipped preparation checked the deterministic scoped IPv4 and IPv6 fw4 candidate in the real kernel without changing UCI, the include or the active rules.",
+        "Shipped preparation rejected an otherwise valid plan with stale declaration and active chain digests."
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "de8dc266554b20e9f3e5cd0ad3226c254c0ded3f989d3fd149b5cf45c5d10c4f",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "生产 CLI 在真实 fw4 生成结果中替换内存片段，并调用来宾内核 nftables 检查。双栈候选重复生成的输出字节一致，候选摘要发生预期变化。",
+    "实际 UCI 声明、持久片段和活动规则在成功预检及重叠前缀拒绝前后摘要相同。实际替换片段并原生 reload 后，原先通过的计划因旧声明和活动链摘要被拒绝。"
+  ],
+  "limitations": [
+    "范围为原生只读预检。夹具另作 native reload 来制造过期前置。正式写入、实际报文、防失联、procd、LuCI Apply 和重启尚待验收。"
+  ]
+}

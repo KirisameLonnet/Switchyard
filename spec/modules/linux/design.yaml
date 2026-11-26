@@ -41,6 +41,8 @@ designDescriptions:
 
           固定 OpenWrt 版本可只读核对预先登记的转发租约。租约指定 netifd 本地网络，以及两个 UCI 命名节 swy_<lease>_defs 与 swy_<lease>_forward。fw4 分别在 fw4 表内部和 forward 链开头读取 /etc/switchyard/fw4.d 下的同名声明。节点核对命名节唯一性、目录和片段的 root 所有权、无链接的普通文件、生成位置及活动链起始跳转。netifd 状态、有标记的原生跳转、片段和当前链摘要参与前后采样；声明与活动摘要独立保留，后继安装需分别核对授权的预期值。
 
+          转发阻断预检将冻结的 netifd 设备、UCI 摘要、片段和活动链与租约逐项复核。从排序且互不重叠的 IPv4/IPv6 源前缀生成精确限定入口的阻断片段，在原生 fw4 渲染结果中以内存替换对应声明，执行 nftables 的只读校验。校验后再次核对完整租约状态，成功时返回候选片段和规则集摘要；预检保持原生配置与活动规则。
+
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
           mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。

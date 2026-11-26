@@ -45,6 +45,29 @@ reject_lease() {
   fi
 }
 
+write_block_plan() {
+  plan_sources=$1
+  defaults=$2
+  printf '{"schemaVersion":"switchyard.openwrt-fw4-forward-block.v1","lease":{"leaseId":"probe","networkInterface":"swy_probe"},"expected":{"l3Device":"swy-lan","networkSha256":"%s","firewallSha256":"%s","definitionsSha256":"%s","forwardJumpSha256":"%s","activeChainSha256":"%s"},"sourcePrefixes":%s}\n' \
+    "$(jsonfilter -i "$defaults" -e '@.native.networkConfigSha256')" \
+    "$(jsonfilter -i "$defaults" -e '@.native.firewallConfigSha256')" \
+    "$(jsonfilter -i "$defaults" -e '@.definitionsSha256')" \
+    "$(jsonfilter -i "$defaults" -e '@.forwardJumpSha256')" \
+    "$(jsonfilter -i "$defaults" -e '@.activeChainSha256')" "$plan_sources" > /tmp/swy-block-plan.json
+}
+
+prepare_block() {
+  /tmp/swy/switchyard node-openwrt-prepare --plan /tmp/swy-block-plan.json
+}
+
+reject_block() {
+  if prepare_block > /tmp/swy-block-out 2> /tmp/swy-block-error ||
+    [ -s /tmp/swy-block-out ] || ! grep -Fq 'OpenWrt forward block does not match the leased native state' /tmp/swy-block-error; then
+    cat /tmp/swy-block-error >&2
+    return 1
+  fi
+}
+
 if [ -x /tmp/swy/switchyard ]; then
   # A native empty bridge lets netifd establish a stable L3 interface with
   # no attached NIC or access to anything outside this guest.
@@ -85,6 +108,21 @@ if [ -x /tmp/swy/switchyard ]; then
   test "$(jsonfilter -i /tmp/swy-lease-before.json -e '@.network.l3_device')" = swy-lan
   test "$(jsonfilter -i /tmp/swy-lease-before.json -e '@.chain')" = swy_probe
   test "$(jsonfilter -i /tmp/swy-lease-before.json -e '@.definitionsSha256')" = "$(sha256sum /etc/switchyard/fw4.d/swy_probe_defs.nft | cut -d ' ' -f1)"
+  live_rules=$(nft --stateless list table inet fw4 | sha256sum)
+  native_config=$(sha256sum /etc/config/network /etc/config/firewall /etc/switchyard/fw4.d/swy_probe_defs.nft)
+  write_block_plan '["192.0.2.40/32","2001:db8::40/128"]' /tmp/swy-lease-before.json
+  prepare_block > /tmp/swy-block-first.json
+  prepare_block > /tmp/swy-block-second.json
+  cmp /tmp/swy-block-first.json /tmp/swy-block-second.json
+  test "$(jsonfilter -i /tmp/swy-block-first.json -e '@.candidateDefinitionsSha256')" != \
+    "$(jsonfilter -i /tmp/swy-lease-before.json -e '@.definitionsSha256')"
+  test "$(jsonfilter -i /tmp/swy-block-first.json -e '@.candidateFw4Sha256')" != \
+    "$(jsonfilter -i /tmp/swy-lease-before.json -e '@.native.fw4GeneratedSha256')"
+  write_block_plan '["192.0.2.0/24","192.0.2.40/32"]' /tmp/swy-lease-before.json
+  reject_block
+  test "$live_rules" = "$(nft --stateless list table inet fw4 | sha256sum)"
+  test "$native_config" = "$(sha256sum /etc/config/network /etc/config/firewall /etc/switchyard/fw4.d/swy_probe_defs.nft)"
+  echo 'Shipped preparation checked the deterministic scoped IPv4 and IPv6 fw4 candidate in the real kernel without changing UCI, the include or the active rules.'
   uci set firewall.swy_probe_forward.enabled=0
   reject_lease 'OpenWrt has staged native network or firewall edits'
   uci revert firewall.swy_probe_forward
@@ -114,6 +152,9 @@ if [ -x /tmp/swy/switchyard ]; then
   for field in definitionsSha256 activeChainSha256; do
     test "$(jsonfilter -i /tmp/swy-lease-before.json -e "@.$field")" != "$(jsonfilter -i /tmp/swy-lease-candidate.json -e "@.$field")"
   done
+  write_block_plan '["192.0.2.40/32","2001:db8::40/128"]' /tmp/swy-lease-before.json
+  reject_block
+  echo 'Shipped preparation rejected an otherwise valid plan with stale declaration and active chain digests.'
 fi
 
 # Independently add an operator include before the managed jump.

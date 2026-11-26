@@ -13104,7 +13104,7 @@ tasks:
       since: 2026-11-25T12:43:54.201Z
       until: 2026-11-26T00:43:54.201Z
       epoch: 1
-    notes: 签名 OpenWrt 已实测原生 UCI/netifd/fw4 观察和命名 include 租约读回，拒绝重复、路径所有权及活动顺序冲突。夹具证明专属片段恢复不改写独立 UCI 声明。待接入正式 Work、原生写入、procd 超时、LuCI Apply、接口重建、重启和端到端转发。
+    notes: 签名来宾已通过原生观察、挂接租约与活动顺序核对，在真实内核预检双栈源阻断且拒绝重叠、旧前置和不明所有权（icsm-1013）。待接入正式 Work、原生写入与 procd 超时回退，实测 LuCI Apply、接口重建、重启和真实转发。
   - id: icsm-974
     title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
     status: done

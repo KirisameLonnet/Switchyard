@@ -2177,3 +2177,19 @@ evidence:
       - icsm-98
     limitations:
       - 混合签名使用夹具，未覆盖混合转发、首次启动前过期及跨代次接管
+  - id: icsm-1013
+    title: 签名 OpenWrt 上的 fw4 双栈只读预检
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-fw4-block-prepare-2026-11-26.json
+    scenario: 同一真实租约上双栈候选的内核检查、重叠拒绝、原生重载后旧前置拒绝
+    version: 5c7663d 加本提交，OpenWrt 25.12.6，firewall4 b6e51575
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-90
+      - icsm-92
+    limitations:
+      - 只读预检，未验证产品写入或转发
