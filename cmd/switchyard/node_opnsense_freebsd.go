@@ -151,20 +151,24 @@ func runNodeOPNsenseApply(args []string, out io.Writer) error {
 		return err
 	}
 	if signingKey != nil {
-		if result.PlanHash != permit.PlanHash || result.OperationID != permit.OperationID ||
-			result.TargetRevision != permit.TargetRevision || result.NodeFence != permit.NodeFence {
-			return domain.ErrOPNsenseReceipt
-		}
-		receipt, err := domain.SignOPNsenseInstallation(domain.OPNsenseInstallation{
-			SchemaVersion: domain.OPNsenseReceiptVersion, AuthorityID: config.Authority.Recovery.AuthorityID, Permit: permit,
-			RulesDigest: result.RulesDigest, ManagementDigest: result.Management,
-		}, signingKey)
+		receipt, err := signOPNsenseApply(config.Authority.Recovery.AuthorityID, permit, result, signingKey)
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(out).Encode(receipt)
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+func signOPNsenseApply(authority string, permit domain.OPNsensePlanPermit, result agent.OPNsenseInstallResult, key ed25519.PrivateKey) (domain.SignedOPNsenseInstallation, error) {
+	if result.PlanHash != permit.PlanHash || result.OperationID != permit.OperationID ||
+		result.TargetRevision != permit.TargetRevision || result.NodeFence != permit.NodeFence {
+		return domain.SignedOPNsenseInstallation{}, domain.ErrOPNsenseReceipt
+	}
+	return domain.SignOPNsenseInstallation(domain.OPNsenseInstallation{
+		SchemaVersion: domain.OPNsenseReceiptVersion, AuthorityID: authority, Permit: permit,
+		RulesDigest: result.RulesDigest, ManagementDigest: result.Management,
+	}, key)
 }
 
 func runNodeOPNsenseWatch(args []string, out io.Writer) error {
@@ -215,20 +219,24 @@ func runNodeOPNsenseObserve(args []string, out io.Writer) error {
 		return err
 	}
 	if key != nil {
-		observed, err := json.Marshal(installed)
-		if err != nil {
-			return err
-		}
-		digest := sha256.Sum256(observed)
-		value, err := domain.SignOPNsenseReadiness(domain.OPNsenseReadiness{SchemaVersion: domain.OPNsenseReadinessVersion,
-			AuthorityID: config.Authority.Recovery.AuthorityID, Permit: installed.Installation.Permit, ReceiptDigest: hex.EncodeToString(digest[:]),
-			RulesDigest: result.RulesDigest, ManagementDigest: result.Management, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}, key)
+		value, err := signOPNsenseCurrent(config.Authority.Recovery.AuthorityID, installed, result, key)
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(out).Encode(value)
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+func signOPNsenseCurrent(authority string, installed domain.SignedOPNsenseInstallation, result agent.OPNsenseInstallResult, key ed25519.PrivateKey) (domain.SignedOPNsenseReadiness, error) {
+	observed, err := json.Marshal(installed)
+	if err != nil {
+		return domain.SignedOPNsenseReadiness{}, err
+	}
+	digest := sha256.Sum256(observed)
+	return domain.SignOPNsenseReadiness(domain.OPNsenseReadiness{SchemaVersion: domain.OPNsenseReadinessVersion,
+		AuthorityID: authority, Permit: installed.Installation.Permit, ReceiptDigest: hex.EncodeToString(digest[:]),
+		RulesDigest: result.RulesDigest, ManagementDigest: result.Management, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}, key)
 }
 
 func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsenseAssignment, error) {

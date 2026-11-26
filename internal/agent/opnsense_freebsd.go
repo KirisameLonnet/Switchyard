@@ -121,6 +121,8 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 	advancing := false
 	if found && !reflect.DeepEqual(record.Permit, p) {
 		switch {
+		case record.Phase == "verified" && opnsensePermitRenewed(record.Permit, p):
+			return renewVerifiedOPNsenseGateway(ctx, journal, record, assignment, management, expiry, verifyAssignment)
 		case record.Phase == "verified" && advancingOPNsenseRevision(record, assignment):
 			// A successor revision mutates native state again, so it needs the
 			// same local recovery service as a first installation. The prior
@@ -200,6 +202,34 @@ func opnsensePermitRenewed(previous, current domain.OPNsensePlanPermit) bool {
 	return reflect.DeepEqual(previous, current)
 }
 
+// A verified install can recover an unrecorded receipt under a new fence
+// without mutating the native state. The old checkpoint stays durable until
+// the new authorization and native observations have both been verified.
+func renewVerifiedOPNsenseGateway(ctx context.Context, journal *nodeJournal, record opnsenseJournalRecord,
+	assignment OPNsenseAssignment, management opnsense.ManagementPath, expiry time.Time, verify func() error,
+) (OPNsenseInstallResult, error) {
+	var empty OPNsenseInstallResult
+	current, err := opnsense.ObserveGatewayBatch(ctx, assignment.Rules, true)
+	if err != nil {
+		return empty, err
+	}
+	p := assignment.Permit
+	renewed := *record.Result
+	renewed.NodeFence, renewed.OperationID, renewed.RulesDigest = p.NodeFence, p.OperationID, current[0].PFRulesDigest
+	record.Permit, record.Result = p, &renewed
+	if record.Recovery != nil && expiry.Before(record.Recovery.Deadline) {
+		record.Recovery.Deadline = expiry
+	}
+	result, err := verifyOPNsenseActivation(ctx, journal, record, assignment, management, verify, current)
+	if err != nil {
+		return empty, err
+	}
+	if err := record.save(journal); err != nil {
+		return empty, err
+	}
+	return result, nil
+}
+
 // advancingOPNsenseRevision accepts exactly one successor target revision over
 // a durably verified prior one, under the same immutable release identity and
 // with the prior revision's exact applied gateways as the new pre-state.
@@ -208,7 +238,7 @@ func advancingOPNsenseRevision(record opnsenseJournalRecord, next OPNsenseAssign
 	if record.Result == nil || record.Recovery == nil || verified.TargetRevision == 0 ||
 		p.TargetRevision != verified.TargetRevision+1 || p.ExpectedCurrentRevision != verified.TargetRevision ||
 		p.OperationID == verified.OperationID || p.NodeFence != verified.NodeFence+1 ||
-		p.ReleaseResourceID != verified.ReleaseResourceID || p.AuthorityEpoch != verified.AuthorityEpoch ||
+		p.NodeRecoveryScope != verified.NodeRecoveryScope || p.ReleaseResourceID != verified.ReleaseResourceID || p.AuthorityEpoch != verified.AuthorityEpoch ||
 		p.AuthorityGeneration != verified.AuthorityGeneration || p.PlanHash == verified.PlanHash ||
 		len(record.Recovery.Rules) != len(next.Rules) {
 		return false

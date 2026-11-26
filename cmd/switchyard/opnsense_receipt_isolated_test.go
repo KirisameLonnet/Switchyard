@@ -67,6 +67,13 @@ func verifyOPNsenseGuestReceipt(t *testing.T, ctx context.Context, dir, operator
 		checkWork(second, confirmed, permit.TargetRevision)
 		return
 	}
+	if opnsenseFollowFixture() {
+		verifyOPNsenseFollowing(t, ctx, prefix, intent, proof)
+		const confirmed = v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED
+		checkWork(first, confirmed, permit.TargetRevision)
+		checkWork(second, confirmed, permit.TargetRevision)
+		return
+	}
 	record := func(path string) *exec.Cmd {
 		return exec.CommandContext(ctx, "/tmp/switchyard", "record-opnsense-receipt", "--config", operator, "--receipt", path)
 	}

@@ -28,6 +28,10 @@ func opnsenseTransportFixture() bool {
 	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-transport"
 }
 
+func opnsenseReportFixture() bool {
+	return opnsenseTransportFixture() || opnsenseFollowFixture()
+}
+
 func stageOPNsenseReportConfig(t *testing.T, dir string, serverPEM []byte, machines serveTestMachineCertificates) {
 	t.Helper()
 	first := nodeReceiptEndpoint{

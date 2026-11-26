@@ -1,0 +1,117 @@
+//go:build switchyard_isolated_test && linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"go.etcd.io/etcd/api/v3/mvccpb"
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+func opnsenseFollowFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-follow"
+}
+
+func verifyOPNsenseAutomaticAssignment(t *testing.T, ctx context.Context, config serveConfig, intent, authority *clientv3.Client,
+	first, second *http.Client, work *v1.GetCommitWorkResponse, rule domain.OPNsenseFilterRule, prefix, resource string,
+) {
+	t.Helper()
+	var assignment etcd.OPNsenseAssignment
+	waitServeTestWithin(t, ctx, nil, 15*time.Second, "scoped assignment from the two official coordinators", func() bool {
+		rows, err := intent.Get(ctx, prefix+"/opnsense-current")
+		if err != nil || len(rows.Kvs) != 1 {
+			return false
+		}
+		return json.Unmarshal(rows.Kvs[0].Value, &assignment) == nil
+	})
+	p := assignment.Permit
+	if !strings.HasPrefix(p.OperationID, "opnsense-auto-") || p.NodeFence != 1 || p.TargetRevision != work.Revision ||
+		p.ExpectedCurrentRevision != 0 || p.ReleaseWorkID != work.WorkId || p.PlanHash != work.PlanHash ||
+		p.ArtifactDigest != work.ArtifactDigest || p.AuthorityEpoch != config.Recovery.Epoch ||
+		!reflect.DeepEqual(p.Leases, []domain.OPNsenseRuleLease{{UUID: rule.UUID, Lease: rule.Lease}}) ||
+		compiler.VerifyOPNsenseNodeArtifact(assignment.Artifact, p.TenantID, p.NodeID, p.NamespaceID, p.PlanHash) != nil {
+		t.Fatal("coordinator issued an unexpected native OPNsense scope")
+	}
+	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
+	serveTestNodeACL(t, ctx, intent, "intent", config.ETCD.Root+"/authority/writer-head", resource, resource+"-compilation-inputs-generation",
+		prefix+"/opnsense-current", prefix+"/opnsense-operations/"+encode(p.OperationID),
+		prefix+"/opnsense-receipts/"+encode(p.OperationID), prefix+"/opnsense-confirmed")
+	req := etcd.OPNsensePlanRequest{NodeRecoveryScope: p.NodeRecoveryScope, OperationID: p.OperationID,
+		NodeFence: p.NodeFence, ExpectedCurrentRevision: p.ExpectedCurrentRevision, Leases: p.Leases}
+	verifyOPNsenseGuestPreparation(t, ctx, req, p.PlanHash)
+	verifyOPNsenseGuestReceipt(t, ctx, "", "", prefix, intent, first, second, p)
+	operations, err := intent.Get(ctx, prefix+"/opnsense-operations/", clientv3.WithPrefix())
+	if err != nil || len(operations.Kvs) != 1 || operations.Kvs[0].CreateRevision != operations.Kvs[0].ModRevision {
+		t.Fatalf("competing replicas did not share one immutable operation: %v", err)
+	}
+}
+
+func verifyOPNsenseFollowing(t *testing.T, ctx context.Context, prefix string, intent *clientv3.Client, proof domain.SignedOPNsenseInstallation) {
+	t.Helper()
+	p := proof.Installation.Permit
+	operation := base64.RawURLEncoding.EncodeToString([]byte(p.OperationID))
+	epoch := base64.RawURLEncoding.EncodeToString([]byte(p.AuthorityEpoch))
+	history, watermark, ready := prefix+"/opnsense-receipts/"+operation, prefix+"/opnsense-confirmed", prefix+"/opnsense-ready/"+epoch
+	initial, err := intent.Txn(ctx).Then(clientv3.OpGet(history), clientv3.OpGet(watermark), clientv3.OpGet(ready)).Commit()
+	if err != nil || len(initial.Responses) != 3 {
+		t.Fatalf("could not verify receipt outage before follower restart: %v", err)
+	}
+	for _, response := range initial.Responses {
+		if len(response.GetResponseRange().Kvs) != 0 {
+			t.Fatal("a verified local operation appeared centrally confirmed while the report endpoint was unavailable")
+		}
+	}
+	writeServeTestFile(t, "/tmp/pf-follow-resume", []byte("resume\n"))
+	waitServeTestWithin(t, ctx, nil, 34*time.Second, "automatic native activation receipt and first readiness", func() bool {
+		_, err := os.Stat("/tmp/pf-follow-ready")
+		return err == nil
+	})
+	read := func() (domain.SignedOPNsenseReadiness, *mvccpb.KeyValue) {
+		t.Helper()
+		rows, err := intent.Txn(ctx).Then(clientv3.OpGet(history), clientv3.OpGet(watermark), clientv3.OpGet(ready)).Commit()
+		if err != nil || len(rows.Responses) != 3 {
+			t.Fatalf("automatic OPNsense readback failed: %v", err)
+		}
+		h, w, r := rows.Responses[0].GetResponseRange().Kvs, rows.Responses[1].GetResponseRange().Kvs, rows.Responses[2].GetResponseRange().Kvs
+		var sample domain.SignedOPNsenseReadiness
+		exact := []byte(testJSON(t, proof))
+		if len(h) != 1 || len(w) != 1 || len(r) != 1 || !bytes.Equal(h[0].Value, exact) || !bytes.Equal(w[0].Value, exact) ||
+			h[0].ModRevision != h[0].CreateRevision || w[0].ModRevision != h[0].ModRevision || r[0].ModRevision <= w[0].ModRevision ||
+			json.Unmarshal(r[0].Value, &sample) != nil || !reflect.DeepEqual(sample.Observation.Permit, p) ||
+			sample.Observation.ReceiptDigest != serveTestDigest(exact) || !sample.Observation.FreshAt(time.Now()) {
+			t.Fatal("the follower did not replay the durable proof and publish a fresh native readiness sample")
+		}
+		return sample, r[0]
+	}
+	first, row := read()
+	waitServeTestWithin(t, ctx, nil, 25*time.Second, "a fresh sample published automatically without a new Work revision", func() bool {
+		replies, err := intent.Get(ctx, ready)
+		return err == nil && len(replies.Kvs) == 1 && replies.Kvs[0].ModRevision > row.ModRevision
+	})
+	renewed, _ := read()
+	if !renewed.Observation.Time().After(first.Observation.Time()) {
+		t.Fatal("the follower extended an old readiness sample without observing native state again")
+	}
+	writeServeTestFile(t, "/tmp/pf-follow-finish", []byte("finish\n"))
+	waitServeTestWithin(t, ctx, nil, 10*time.Second, "native readback stayed unchanged during reporting and renewal", func() bool {
+		_, err := os.Stat("/tmp/pf-follow-finished")
+		return err == nil
+	})
+	t.Log("two formal coordinators shared one automatically issued permit, native follower persisted a pending signature across process death and renewed readiness after exact recovery")
+}

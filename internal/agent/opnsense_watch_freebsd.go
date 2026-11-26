@@ -169,10 +169,7 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 		record.Phase = "restored"
 		return record.Permit.PlanHash, record.save(journal)
 	}
-	probe, cancel := context.WithTimeout(ctx, 5*time.Second)
-	err = opnsense.CheckGatewayMutationSupport(probe)
-	cancel()
-	if err != nil {
+	if err := opnsense.CheckGatewayMutationSupport(ctx); err != nil {
 		return "", err
 	}
 	err = restoreOPNsenseGateway(ctx, journal, record, OPNsenseAssignment{Permit: record.Permit, Rules: recovery.Rules, Ingress: recovery.Ingress})

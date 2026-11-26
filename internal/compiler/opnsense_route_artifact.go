@@ -55,15 +55,20 @@ func ProjectOPNsenseRouteArtifact(raw []byte, tenant, node, namespace, authorize
 }
 
 func OPNsenseRouteReleaseScopes(raw []byte, tenant, authorizedHash string) ([]domain.NodeRecoveryScope, error) {
-	release, _, err := verifyOPNsenseRouteRelease(raw, tenant, authorizedHash)
+	plans, err := OPNsenseRouteReleasePlans(raw, tenant, authorizedHash)
 	if err != nil {
 		return nil, err
 	}
-	scopes := make([]domain.NodeRecoveryScope, 0, len(release.NativePlans))
-	for _, plan := range release.NativePlans {
+	scopes := make([]domain.NodeRecoveryScope, 0, len(plans))
+	for _, plan := range plans {
 		scopes = append(scopes, domain.NodeRecoveryScope{TenantID: tenant, NodeID: plan.NodeID, NamespaceID: plan.NamespaceID})
 	}
 	return scopes, nil
+}
+
+func OPNsenseRouteReleasePlans(raw []byte, tenant, authorizedHash string) ([]OPNsenseNativePlan, error) {
+	release, _, err := verifyOPNsenseRouteRelease(raw, tenant, authorizedHash)
+	return release.NativePlans, err
 }
 
 func verifyOPNsenseRouteRelease(raw []byte, tenant, authorizedHash string) (OPNsenseRouteCompilation, string, error) {

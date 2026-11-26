@@ -218,7 +218,7 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 		verifyOPNsenseGuestSuccessor(t, ctx, dir, config, intent, browser, peer, release.WorkId, nextHash, valid)
 		return
 	}
-	if opnsenseRebootFixture() || opnsenseTransportFixture() {
+	if opnsenseRebootFixture() || opnsenseReportFixture() {
 		return
 	}
 
@@ -257,6 +257,10 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	resource := tenant + "/resources/" + encode("policy") + "/current"
 	prefix := tenant + "/nodes/" + encode(pfReleaseNode) + "/namespaces/" + encode(pfReleaseScope)
 	operation := func(id string) string { return prefix + "/opnsense-operations/" + encode(id) }
+	if opnsenseFollowFixture() {
+		verifyOPNsenseAutomaticAssignment(t, ctx, config, intent, authority, browser, peer, work, rule, prefix, resource)
+		return nil
+	}
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
 	readKeys := []string{root + "/authority/writer-head", resource, resource + "-compilation-inputs-generation",
 		prefix + "/opnsense-current", operation(original), operation(renewal), operation(alternate)}

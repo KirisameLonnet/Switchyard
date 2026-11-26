@@ -122,7 +122,7 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 编译只读取指定快照。隔离测试通过 Linux 内核验证了生成事务对 IPv4/IPv6 入口的作用范围。[隔离验证记录](verification/linux-block-compile-2026-11-25.json)
 
-以 `--compiler-version switchyard.mixed-route.release.v1` 可生成 Linux 与 OPNsense 混合制品。正式预览、提交和制品下载也支持该编译器。混合清单与能力快照各自包含 `linux`、`opnsense` 两段。制品绑定两个平台的原生计划、一份依赖图及单个 PlanHash。`explain-plan` 用该哈希解释具体入口；Work 按节点报告确认进度。依赖 OPNsense 的作用域须读到同发布的安装回执及新鲜签名观察。自动跨平台协调、已激活上游的故障补偿和真实混合拓扑联测仍在实现。[混合离线编译验证](verification/mixed-route-compiler-2026-11-25.json) · [正式混合发布联测](verification/mixed-route-formal-release-2026-11-26.json)
+以 `--compiler-version switchyard.mixed-route.release.v1` 可生成 Linux 与 OPNsense 混合制品。正式预览、提交和制品下载也支持该编译器。混合清单与能力快照各自包含 `linux`、`opnsense` 两段。制品绑定两个平台的原生计划、一份依赖图及单个 PlanHash。`explain-plan` 用该哈希解释具体入口；Work 按节点报告确认进度。正式协调器先签发下游许可，读到同发布的 OPNsense 安装回执及新鲜签名观察后才签发依赖它的 Linux 许可。已激活上游的故障补偿和真实混合转发仍待联测。[混合离线编译验证](verification/mixed-route-compiler-2026-11-25.json) · [正式混合发布联测](verification/mixed-route-formal-release-2026-11-26.json) · [正式自动协调验收](verification/opnsense-automatic-follow-2026-11-26.json)
 
 OpenWrt 原生安装能力仍待交付。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 
@@ -202,9 +202,11 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 OPNsense 节点通过 `switchyard node-opnsense-report --config RECEIVER_FILE --receipt FILE` 上报安装。将 `--receipt` 换为 `--readiness` 可上报当前签名观察。私有接收端配置包含 `address`、`caPem`、`clientCertFile`、`clientKeyFile`，以及需要指定 TLS 验证名称时的 `tlsServerName`。Work mTLS 监听通过 `routedReceiptNodes` 将客户端证书摘要绑定到精确作用域，再进行独立签名与许可核对。[OPNsense 原生 Work mTLS 上报验收](verification/opnsense-work-report-2026-11-26.json)
 
+`switchyard node-opnsense-follow --config FILE` 在已运行本地 `switchyard_gateway` 恢复服务的设备上启动常驻节点。私有配置包含 `authority`、`scope`、`leases`、`management`、`signingKey` 和 `receipt`，其中 `receipt` 使用相同 Work mTLS 参数。只读节点权限覆盖自身的 `opnsense-current`、`opnsense-confirmed`、`opnsense-operations/` 与 `opnsense-receipts/`，以及该作用域领取制品所需的当前发布与依赖记录。节点在上报前持久保存签名原件，进程重启可重试同一回执，中心确认后定期重查原生状态并上报就绪。[常驻节点与自动签发验收](verification/opnsense-automatic-follow-2026-11-26.json)
+
 在同一权威代次安装紧邻的 OPNsense 后继修订时，先采集真实当前网关作为新输入，再提交新发布。后继许可填写上一已确认版本的 `expectedCurrentRevision` 和递增的 `nodeFence`。节点 ACL 要允许读取前序及当前操作的签名回执与共享确认水位。相同来宾已通过两次正式发布切换 IPv4 TCP 出口，保留独立原生规则，并从两个副本读取新的确认版本。[正式后继安装验收](verification/opnsense-successor-live-2026-11-26.json)
 
-已确认的 IPv4 TCP 安装通过 OPNsense 整机重启验证，原生启动恢复持久规则和本地恢复服务，正式只读入口继续核对安装及管理路径。跨平台协调和未确认批次的启动恢复仍待验收。[整机重启验收](verification/opnsense-native-reboot-2026-11-26.json)
+已确认的 IPv4 TCP 安装通过 OPNsense 整机重启验证，原生启动恢复持久规则和本地恢复服务，正式只读入口继续核对安装及管理路径。跨平台故障补偿和未确认批次的启动恢复仍待验收。[整机重启验收](verification/opnsense-native-reboot-2026-11-26.json)
 
 ## 开发文档
 

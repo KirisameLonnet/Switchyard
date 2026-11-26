@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-931", "icsm-932", "icsm-935"],
+  "checkout": "c33b14e 加本提交的正式协调器、常驻节点、签名日志及隔离夹具",
+  "environment": {
+    "opnsense": "OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16、UFS、QEMU 11.1.3 KVM",
+    "diskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两个正式 serve 与协调器副本、Ory Kratos、PostgreSQL、两套独立 etcd 3.6.17 mTLS 权威，rootless Docker 29.9.3 隔离网络",
+    "go": "go1.27.4-X:nodwarf5，节点为 CGO_ENABLED=0 FreeBSD amd64"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-follow SWITCHYARD_PF_TEST_FAMILY=inet SWITCHYARD_PF_TEST_SERIAL_COPY=<private-path> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 1,
+      "transcriptSha256": "305127a28ffb72185ef3101561a1c06c1df1618c755d1711ca784886e9e84b00",
+      "guestSerialSha256": "ed6755fd9d191cf6d5e4c1d5f48b8608745539f8869c973947c4bd122aa73f62",
+      "result": "首次夹具在来宾串口传递自动许可时，单行输入被截断。改成有界分帧并按来宾确认发送，再从同一干净虚拟机镜像重试。"
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-follow SWITCHYARD_PF_TEST_FAMILY=inet SWITCHYARD_PF_TEST_SERIAL_COPY=<private-path> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "bec67fe71829732b9311270437dfc2b2aab7b7ae057a3d33f8cd5e4bcf5af0b0",
+      "guestSerialSha256": "38a6646892523303ecd5f830e251954b367189979759477480bbd97b7fd8a241",
+      "planHash": "2001beec23f0d68850c8398452106f147ff7cd32b1d5c7ca19d030179e5cb38a",
+      "outputExcerpt": [
+        "The formal OPNsense agent installed a new PF egress and verified the active native result.",
+        "The native follower persisted its signed result while the receipt endpoint was unreachable.",
+        "two formal coordinators shared one automatically issued permit, native follower persisted a pending signature across process death and renewed readiness after exact recovery",
+        "--- PASS: TestIsolatedServeBrowser (98.14s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-schedule",
+      "exit": 0,
+      "transcriptSha256": "46bb36c00c6de297336e064b8ef2fbde7b37cc2916ded54c84947dad989cb652",
+      "planHash": "53960d36e8358278258e3916ea92a01c7596d4e04ab844b00cde1ac9758dff1d",
+      "outputExcerpt": ["--- PASS: TestIsolatedServeBrowser (9.28s)"]
+    },
+    {
+      "command": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go vet ./cmd/switchyard ./internal/agent ./internal/platform/opnsense",
+      "exit": 0
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "25abd93159334e6d9314bbf753919b5eb1e2cf9923f889259afd0418dba10c87",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."],
+      "checkoutNote": "同时存在未提交的 OpenWrt 预检代码。原生 OpenWrt 验证单独执行。"
+    }
+  ],
+  "scope": [
+    "真实 FreeBSD 节点通过生产常驻命令领取由正式双副本自动签发的新许可，执行原生配置变更并验证真实 IPv4 TCP 出口、原有 ACL 和独立管理连通性。",
+    "上报地址不可达时中心没有确认，节点保留签名原件。真实 SIGKILL 后改用可达接收端启动同一命令，中心通过正式 Work mTLS 收到精确原件且两副本同见确认。节点重查并刷新签名就绪，重复上报期间原生规则与持久安装记录摘要保持一致。",
+    "混合测试实际运行两个协调器。收到 PF 安装签名后 Linux 许可仍缺席，收录新鲜签名就绪后才签发 Linux 许可。检查两个作用域各有一条不可变签发记录。"
+  ],
+  "limitations": [
+    "混合测试使用夹具的已登记节点签名和冻结原生观察，覆盖正式协调与控制面。真实 OPNsense 来宾单独运行；混合转发、已激活上游的故障补偿、许可早于首次启动到期及跨权威接管仍待验收。"
+  ]
+}

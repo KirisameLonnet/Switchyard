@@ -8,9 +8,24 @@ if [ -f /mnt/probe/sign-gateway-receipt ]; then
   install -m 0600 /mnt/probe/pf-node-client/routed-signing.seed "$client_dir/routed-signing.seed"
 fi
 echo 'SWY_PF_AWAIT_REQUEST'
-IFS= read -r request64
-case "$request64" in *[!a-zA-Z0-9+/=]*|'') exit 1 ;; esac
-printf '%s' "$request64" | base64 -d > "$work/pf-node-request.json"
+read_pf_request() {
+  local target="$1" encoded="$1.b64" part parts=0
+  : > "$encoded"
+  while IFS= read -r part; do
+    if [ "$part" = . ]; then
+      test "$parts" -gt 0
+      base64 -d < "$encoded" > "$target"
+      return
+    fi
+    case "$part" in *[!a-zA-Z0-9+/=]*|'') return 1 ;; esac
+    parts=$((parts + 1))
+    test "${#part}" -le 160 && test "$parts" -le 400
+    printf '%s' "$part" >> "$encoded"
+    echo SWY_PF_REQUEST_PART
+  done
+  return 1
+}
+read_pf_request "$work/pf-node-request.json"
 jq --slurpfile request "$work/pf-node-request.json" '.request = $request[0]' "$client_dir/node.json" > "$work/pf-node.json"
 jq '.request.leases[0].lease = "wrong-lease"' "$work/pf-node.json" > "$work/pf-node-foreign.json"
 config_before=$(sha256 -q /conf/config.xml)
@@ -121,6 +136,11 @@ if [ -f /mnt/probe/apply-gateway ]; then
   # The fixture clears only its own old flows, then creates a current-policy state.
   pfctl -k 192.0.2.42 -k 203.0.113.70
   packet_connect 192.0.2.42 45026 swy-exit-a
+  if [ -r /mnt/probe/follow.sh ]; then
+    . /mnt/probe/follow.sh
+    exercise_opnsense_follow
+    return
+  fi
   if [ -f /mnt/probe/reload-noop ]; then
     mkfifo -m 0600 "$work/boot-ready" "$work/boot-release"
     /usr/local/bin/php -r '

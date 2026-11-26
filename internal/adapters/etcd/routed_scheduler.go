@@ -37,6 +37,7 @@ type routedDeploymentTarget struct {
 	work            workRecord
 	inputGeneration uint64
 	plans           []compiler.LinuxHostNativePlan
+	pfPlans         []compiler.OPNsenseNativePlan
 }
 
 func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourceScope) (RoutedScheduleObservation, error) {
@@ -50,6 +51,15 @@ func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourc
 	}
 	for _, plan := range target.plans {
 		confirmed, err := s.reconcileRoutedScope(ctx, target, plan.Program)
+		if !confirmed {
+			result.Unfinished++
+		}
+		if err != nil {
+			result.Blocked++
+		}
+	}
+	for _, plan := range target.pfPlans {
+		confirmed, err := s.reconcileOPNsenseScope(ctx, target, plan)
 		if !confirmed {
 			result.Unfinished++
 		}
@@ -119,17 +129,26 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 	if !valid || json.Unmarshal(artifact, &format) != nil {
 		return empty, at, ErrRoutedSchedule
 	}
-	if !compiler.IsLinuxHostPlan(format.SchemaVersion) {
-		if format.SchemaVersion == "" && format.Inputs.CompilerVersion == compiler.LinuxBlockReleaseCompiler {
+	target := routedDeploymentTarget{work: work, inputGeneration: release.InputGeneration}
+	switch format.SchemaVersion {
+	case compiler.MixedRoutePlanSchema:
+		target.plans, target.pfPlans, err = compiler.MixedRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
+	case compiler.OPNsenseRoutePlanSchema:
+		target.pfPlans, err = compiler.OPNsenseRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
+	default:
+		switch {
+		case compiler.IsLinuxHostPlan(format.SchemaVersion):
+			target.plans, err = compiler.LinuxHostReleasePlans(artifact, work.TenantID, work.PlanHash)
+		case format.SchemaVersion == "" && format.Inputs.CompilerVersion == compiler.LinuxBlockReleaseCompiler:
 			return empty, at, nil
+		default:
+			return empty, at, ErrRoutedSchedule
 		}
+	}
+	if err != nil || len(target.plans)+len(target.pfPlans) > maxRecoveryScopes {
 		return empty, at, ErrRoutedSchedule
 	}
-	plans, err := compiler.LinuxHostReleasePlans(artifact, work.TenantID, work.PlanHash)
-	if err != nil || len(plans) > maxRecoveryScopes {
-		return empty, at, ErrRoutedSchedule
-	}
-	return routedDeploymentTarget{work: work, inputGeneration: release.InputGeneration, plans: plans}, at, nil
+	return target, at, nil
 }
 
 func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymentTarget, program domain.LinuxRoutedProgram) (bool, error) {

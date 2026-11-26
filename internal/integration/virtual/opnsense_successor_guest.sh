@@ -13,9 +13,7 @@ exercise_successor() {
   observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_B > "$work/successor-b.json"
   emit_packet_observations "$work/successor-a.json" "$work/successor-b.json"
 
-  IFS= read -r successor64
-  case "$successor64" in *[!a-zA-Z0-9+/=]*|'') return 1 ;; esac
-  printf '%s' "$successor64" | base64 -d > "$work/successor-request.json"
+  read_pf_request "$work/successor-request.json"
   jq --slurpfile request "$work/successor-request.json" '.request = $request[0]' "$client_dir/node.json" > "$work/successor-node.json"
   # A superseded request cannot mutate either revision's state.
   original=$(sha256 -q /conf/config.xml)

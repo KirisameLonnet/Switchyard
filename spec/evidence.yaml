@@ -2158,3 +2158,22 @@ evidence:
       - icsm-109
     limitations:
       - 单台真实 OPNsense 来宾；未覆盖自动领取、周期刷新与混合数据面。
+  - id: icsm-1012
+    title: OPNsense 常驻签名恢复与正式混合自动签发
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/opnsense-automatic-follow-2026-11-26.json
+    scenario: 真实来宾首次自动安装、回执端不可达、SIGKILL 后重放、原生就绪刷新；另用夹具签名验证正式混合双副本顺序
+    version: c33b14e 加本提交，OPNsense 26.1.11_10，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-931
+      - icsm-932
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-98
+    limitations:
+      - 混合签名使用夹具，未覆盖混合转发、首次启动前过期及跨代次接管

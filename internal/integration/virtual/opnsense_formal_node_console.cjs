@@ -7,7 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
 const [exchange, container, applyGateway] = process.argv.slice(2);
-const currentObservation = ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport'].includes(applyGateway);
+const currentObservation = ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport', 'observe-follow'].includes(applyGateway);
 const docker = promisify(execFile);
 
 async function until(read, deadline, what) {
@@ -72,6 +72,14 @@ async function run() {
     if (error) throw error;
   }, deadline, pattern);
   const send = value => console.write(`${value}\r`);
+  const sendRequest = async request => {
+    const encoded = Buffer.from(JSON.stringify(JSON.parse(request))).toString('base64');
+    for (const part of encoded.match(/.{1,160}/g)) {
+      send(part);
+      await read(/^SWY_PF_REQUEST_PART\r?\n/m, 3000);
+    }
+    send('.');
+  };
   try {
     await read(/ingle [Uu]ser/, 45000);
     send('2');
@@ -86,7 +94,7 @@ async function run() {
     await read(/^SWY_PF_AWAIT_REQUEST\r?\n/m, 8000);
     await publish('/tmp/pf-release-observation.json', JSON.parse(observation));
     const request = await until(() => readControlFile('/tmp/pf-node-request.json'), 45000, 'current scoped permit request');
-    send(Buffer.from(JSON.stringify(JSON.parse(request))).toString('base64'));
+    await sendRequest(request);
     const [reply] = await read(/^(?:\{"switchyardFixture":"pf-live-node-prepared",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 27000);
     if (!reply.startsWith('{')) throw new Error(`OPNsense node command failed: ${reply}`);
     await publish('/tmp/pf-node-result.json', JSON.parse(reply).result);
@@ -111,11 +119,26 @@ async function run() {
     if (applyGateway === 'sign-receipt' || currentObservation) {
       const [, proof] = await read(/^SWY_PF_SIGNED_RECEIPT=(\{[^\r\n]+\})\r?\n/m, 20000);
       await publish('/tmp/pf-gateway-signed.json', JSON.parse(proof));
-      process.stdout.write(currentObservation
-        ? 'The live OPNsense agent rejected a wrong key and signed the native installation.\n'
-        : 'The live OPNsense agent rejected a wrong key before writing and reproduced the signed readback after losing the initial reply.\n');
+      if (applyGateway === 'observe-follow') {
+        process.stdout.write('The native follower persisted its signed result while the receipt endpoint was unreachable.\n');
+      } else {
+        process.stdout.write(currentObservation
+          ? 'The live OPNsense agent rejected a wrong key and signed the native installation.\n'
+          : 'The live OPNsense agent rejected a wrong key before writing and reproduced the signed readback after losing the initial reply.\n');
+      }
     }
     if (currentObservation) {
+      if (applyGateway === 'observe-follow') {
+        await until(() => readControlFile('/tmp/pf-follow-resume'), 12000, 'confirmed absence of upstream receipt');
+        send('SWY_PF_FOLLOW_RESUME');
+        await read(/^SWY_PF_FOLLOW_READY\r?\n/m, 30000);
+        await publish('/tmp/pf-follow-ready', true);
+        await until(() => readControlFile('/tmp/pf-follow-finish'), 27000, 'observed automatic renewal of native readiness');
+        send('SWY_PF_FOLLOW_FINISH');
+        await read(/^SWY_PF_FOLLOW_FINISHED\r?\n/m, 8000);
+        await publish('/tmp/pf-follow-finished', true);
+        return;
+      }
       if (applyGateway === 'observe-transport') {
         await until(() => readControlFile('/tmp/pf-report-start'), 12000, 'native receipt transport instructions');
         send('SWY_PF_REPORT_START');
@@ -143,7 +166,7 @@ async function run() {
         const [observed] = await read(/^\{"switchyardFixture":"pf-scoped-release",[^\r\n]+\}\r?\n/m, 16000);
         await publish('/tmp/pf-successor-observation.json', JSON.parse(observed));
         const request = await until(() => readControlFile('/tmp/pf-successor-request.json'), 40000, 'second published permit');
-        send(Buffer.from(JSON.stringify(JSON.parse(request))).toString('base64'));
+        await sendRequest(request);
         const [, signed] = await read(/^SWY_PF_SUCCESSOR_SIGNED=(\{[^\r\n]+\})\r?\n/m, 55000);
         await publish('/tmp/pf-successor-signed.json', JSON.parse(signed));
         await until(() => readControlFile('/tmp/pf-successor-recorded'), 18000, 'durable second receipt');

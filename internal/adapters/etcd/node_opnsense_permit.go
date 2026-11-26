@@ -83,19 +83,21 @@ func activeOPNsensePermitScope(p domain.OPNsensePlanPermit, head WriterHead) boo
 }
 
 func opnsenseLeasesMatch(leases []domain.OPNsenseRuleLease, plan compiler.OPNsenseNativePlan) bool {
-	if len(leases) != len(plan.Routes) {
-		return false
-	}
+	actual := opnsensePlanLeases(plan)
+	return len(actual) != 0 && slices.Equal(leases, actual)
+}
+
+func opnsensePlanLeases(plan compiler.OPNsenseNativePlan) []domain.OPNsenseRuleLease {
 	actual := make([]domain.OPNsenseRuleLease, 0, len(plan.Routes))
 	for _, route := range plan.Routes {
 		if len(route.Candidates) == 0 {
-			return false
+			return nil
 		}
 		rule := route.Candidates[0].Evidence.Rule
 		actual = append(actual, domain.OPNsenseRuleLease{UUID: rule.UUID, Lease: rule.Lease})
 	}
 	slices.SortFunc(actual, func(a, b domain.OPNsenseRuleLease) int { return strings.Compare(a.UUID, b.UUID) })
-	return slices.Equal(leases, actual)
+	return actual
 }
 
 func opnsensePublicationKeys(root string, p domain.OPNsensePlanPermit) commitKeys {
@@ -135,6 +137,10 @@ func allowedOPNsenseUpdate(previous, next domain.OPNsensePlanPermit) bool {
 // IssueOPNsensePlan pins the immutable release and frozen input generation
 // before storing a scoped program with its immutable operation proof.
 func (s *Store) IssueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPermit) error {
+	return s.issueOPNsensePlan(ctx, p, nil)
+}
+
+func (s *Store) issueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPermit, schedulerConditions []clientv3.Cmp) error {
 	if s == nil || s.writer == nil || ctx == nil || !currentOPNsensePermit(p, s.writer.head, time.Now()) {
 		return ErrOPNsensePermit
 	}
@@ -207,7 +213,8 @@ func (s *Store) IssueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPerm
 		return errors.Join(ErrOPNsensePermit, ErrRoutedDependency)
 	}
 	conditions = append(conditions, checks.conditions...)
-	txn := s.txn(ctx).If(append(conditions, recordCondition(key, current), recordCondition(operation, known))...)
+	conditions = append(conditions, recordCondition(key, current), recordCondition(operation, known))
+	txn := s.txn(ctx).If(append(conditions, schedulerConditions...)...)
 	if known == nil {
 		txn = txn.Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)))
 	} else {

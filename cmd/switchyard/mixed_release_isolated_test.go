@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -27,6 +28,11 @@ import (
 )
 
 const mixedReleaseMode = "serve-mixed-release"
+const mixedScheduleMode = "serve-mixed-schedule"
+
+func mixedServeMode(mode string) bool {
+	return mode == mixedReleaseMode || mode == mixedScheduleMode
+}
 
 var mixedLinuxScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "n1", NamespaceID: "ns"}
 var mixedPFScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "n2", NamespaceID: "pf"}
@@ -131,6 +137,10 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 		ReleaseResourceID: "policy", ReleaseWorkID: published.WorkId, TargetRevision: 1, InputGeneration: 1,
 		AuthorityEpoch: config.Recovery.Epoch, AuthorityGeneration: 1, NodeFence: 1, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest,
 		ExpiresAt: expiry, Leases: []domain.OPNsenseRuleLease{{UUID: rule.UUID, Lease: rule.Lease}}}
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedScheduleMode {
+		verifyMixedAutomatic(t, ctx, dir, config, intent, signers, linuxPermit, pfPermit)
+		return
+	}
 	verifyMixedDependencyGate(t, ctx, dir, config, intent, authority, first, second, signers, linuxPermit, pfPermit, workQuery)
 }
 
