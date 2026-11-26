@@ -46,7 +46,7 @@ prepare_formal_opnsense_node() {
   esac
   case "${SWITCHYARD_PF_TEST_APPLY:-0}:${SWITCHYARD_PF_TEST_GUARDED:-0}" in
     0:*) ;;
-    stage-return:0)
+    stage-return:0|stage-return:1)
       test "${SWITCHYARD_PF_TEST_FAMILY:-inet}" = inet
       touch "$work/pf-iso/sign-gateway-receipt"
       cp "$pf_fixture/opnsense_stage_return_guest.sh" "$work/pf-iso/staged-return.sh"

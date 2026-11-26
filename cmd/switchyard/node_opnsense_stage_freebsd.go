@@ -56,9 +56,13 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 	receiver := v1.NewRoutedReceiptServiceClient(connection)
 	stage := domain.PrepareReturn
 	prepare, observe := agent.PrepareOPNsenseRouteReturn, agent.RefreshOPNsenseRouteReturn
-	if command == "node-opnsense-prepare-egress" {
+	switch command {
+	case "node-opnsense-prepare-egress":
 		stage = domain.PrepareEgress
 		prepare, observe = agent.PrepareOPNsenseRouteEgress, agent.RefreshOPNsenseRouteEgress
+	case "node-opnsense-protect-ingress":
+		stage = domain.ProtectIngress
+		prepare, observe = agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress
 	}
 	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "opnsense", stage, *refresh)
 	if err != nil {

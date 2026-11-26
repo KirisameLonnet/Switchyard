@@ -118,9 +118,13 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		ResourceID: "policy", WorkID: publication.WorkId, Revision: publication.Revision, InputGeneration: inputs.Generation,
 		PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest,
 	}}, &assignment)
-	var permit, egressPermit domain.RouteStagePermit
+	var permit, egressPermit, ingressPermit domain.RouteStagePermit
 	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareEgress, "pf-native-egress", 90}, &egressPermit)
 	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareReturn, "pf-native-return", 90}, &permit)
+	guarded := os.Getenv("SWITCHYARD_PF_TEST_GUARDED") == "1"
+	if guarded {
+		run("issue-route-stage", routeStageIssueRequest{assignment, domain.ProtectIngress, "pf-native-protect", 90}, &ingressPermit)
+	}
 	writeServeTestJSON(t, pfGuestRequest, permit)
 	waitServeTestWithin(t, ctx, nil, 42*time.Second, "native OPNsense stage result", func() bool {
 		_, err := os.Stat(pfGuestResult)
@@ -137,6 +141,24 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 	if err != nil || len(egress.Kvs) != 1 || json.Unmarshal(egress.Kvs[0].Value, &measuredEgress) != nil ||
 		!measuredEgress.Receipt.Permit.Equal(egressPermit) || measuredEgress.Receipt.ObservationDigest == signed.Receipt.ObservationDigest {
 		t.Fatal("native PF egress did not record its own exact readiness")
+	}
+	if guarded {
+		rows, err := intent.Txn(ctx).Then(
+			clientv3.OpGet(checkPrefix+"ready/"+encoded([]byte(ingressPermit.Target.StepID))),
+			clientv3.OpGet(checkPrefix+"observations/"+encoded([]byte(ingressPermit.Target.StepID))),
+		).Commit()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ready := rows.Responses[0].GetResponseRange().Kvs
+		samples := rows.Responses[1].GetResponseRange().Kvs
+		var observedBoundary domain.SignedRouteStageReceipt
+		var refreshedBoundary domain.SignedRouteStageObservation
+		if len(ready) != 1 || ready[0].Version != 1 || len(samples) != 1 || samples[0].ModRevision <= ready[0].ModRevision ||
+			json.Unmarshal(ready[0].Value, &observedBoundary) != nil || json.Unmarshal(samples[0].Value, &refreshedBoundary) != nil ||
+			!observedBoundary.Receipt.Permit.Equal(ingressPermit) || !refreshedBoundary.Observation.Matches(observedBoundary) {
+			t.Fatal("native PF ingress protection was not confirmed and renewed under its exact stage")
+		}
 	}
 	history, err := intent.Get(ctx, checkPrefix+"receipts/"+encoded([]byte(permit.OperationID)))
 	ready, readyErr := intent.Get(ctx, checkPrefix+"ready/"+encoded([]byte(permit.Target.StepID)))

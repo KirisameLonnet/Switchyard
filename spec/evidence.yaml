@@ -2606,3 +2606,20 @@ evidence:
       - icsm-98
     limitations:
       - 双平台分别原生观测，未共同激活新政策；入口保护、过境、补偿和联合转发仍待验证。
+  - id: icsm-1038
+    title: 真实 OPNsense 验证受管入口的原生默认拒绝
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/opnsense-native-stage-protect-2026-11-26.json
+    scenario: 真实关闭并原生重载默认拒绝，实测受管源访问其它服务，正式节点拒绝签名。原生恢复后，实际受管和独立流量符合边界，双副本保存回执与续报。
+    version: 09216b9 加本提交，OPNsense 26.1.11_10，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-932
+      - icsm-935
+      - icsm-82
+      - icsm-98
+    limitations:
+      - 现有原生守卫的 IPv4 阶段确认。真正混合原生激活、安全补偿及联合转发仍待验收。

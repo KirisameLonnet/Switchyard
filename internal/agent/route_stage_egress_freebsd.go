@@ -83,15 +83,7 @@ func snapshotOPNsenseEgress(ctx context.Context, routes []compiler.OPNsensePlann
 			if err != nil || rulesDigest != "" && rulesDigest != current.PFRulesDigest {
 				return nil, "", errOPNsenseStageEgress
 			}
-			model := current.Rule
-			if model.CurrentGateway != expected.CurrentGateway &&
-				!slices.ContainsFunc(route.Candidates, func(c compiler.OPNsensePlannedGateway) bool {
-					return c.Evidence.Rule.TargetGateway == model.CurrentGateway
-				}) {
-				return nil, "", errOPNsenseStageEgress
-			}
-			model.CurrentGateway = expected.CurrentGateway
-			if model != expected {
+			if !stagedOPNsenseRuleMatches(current.Rule, expected, route) {
 				return nil, "", errOPNsenseStageEgress
 			}
 			device, err := net.InterfaceByName(gateway.Device)
@@ -116,4 +108,15 @@ func snapshotOPNsenseEgress(ctx context.Context, routes []compiler.OPNsensePlann
 		return nil, "", errOPNsenseStageEgress
 	}
 	return rows, rulesDigest, nil
+}
+
+func stagedOPNsenseRuleMatches(current, expected domain.OPNsenseFilterRule, route compiler.OPNsensePlannedRoute) bool {
+	if current.CurrentGateway != expected.CurrentGateway &&
+		!slices.ContainsFunc(route.Candidates, func(candidate compiler.OPNsensePlannedGateway) bool {
+			return candidate.Evidence.Rule.TargetGateway == current.CurrentGateway
+		}) {
+		return false
+	}
+	current.CurrentGateway = expected.CurrentGateway
+	return current == expected
 }

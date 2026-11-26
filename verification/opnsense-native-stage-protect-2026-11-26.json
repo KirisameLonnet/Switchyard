@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "09216b9 加本提交的 OPNsense 入口保护阶段、正式命令和真机夹具。",
+  "environment": {
+    "node": "签名介质衍生 OPNsense 26.1.11_10，QEMU/KVM 临时覆盖盘，FreeBSD VNET/epair 和真实 PF",
+    "control": "两个实际 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图与恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/dev/shm/switchyard-stage-pf-guard.L67bQI SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "99c08329abc60108e8ec528461d4bdcc1d29c204fdccd950a3c57a323cef1446",
+      "serialSha256": "953c5fa05f9eacc5636c752475b6804287c8effae929ff242f6391d55ecd3901",
+      "planHash": "354733bb9e051880b7720ec9625e243dc5a85b87e7a26659013be2a82434b8e2",
+      "outputExcerpt": [
+        "native OPNsense signed the ordered ingress guard across both endpoints after refusing a real native ACL bypass",
+        "--- PASS: TestIsolatedServeBrowser (79.88s)"
+      ]
+    }
+  ],
+  "scope": [
+    "正式节点在已经受管的 IPv4 作用域核对活动 PF 的默认拒绝。通过原生 API 临时禁用拒绝规则并 reload 后，测试连接确实能从受管来源访问其它服务，节点拒绝签名。",
+    "恢复原生配置后，合法目的与独立来源实际可达，受管来源访问其它服务超时。两正式 mTLS 监听核对同一持久签名，独立续报仍绑定原检查点。回程与出口分别确认，Work 仍等待激活。"
+  ],
+  "limitations": [
+    "这是 OPNsense 既有入口保护的确认流程。混合原生激活、同一拓扑联合转发与故障补偿待验收。"
+  ]
+}

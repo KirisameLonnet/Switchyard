@@ -8,8 +8,37 @@ for replica in assigned replica; do
     {authority, scope: $permit[0].target.scope, receiver: $receiver[0]}
   ' "$client_dir/node.json" > "$work/stage-$replica.json"
 done
+prepare_protect() {
+  replica=$1
+  shift
+  /mnt/probe/switchyard node-opnsense-protect-ingress --config "$work/stage-$replica.json" \
+    --sign-key "$client_dir/routed-signing.seed" "$@"
+}
+if [ -f /mnt/probe/guarded-ingress ]; then
+  native_guard=$(cat "$work/acl-guard-id")
+  api "set_rule/$native_guard" --json '{"rule":{"enabled":"0"}}' | jq -e '.result == "saved"' >/dev/null
+  scoped_model_apply
+  acl_probe 192.0.2.42 45119 swy-exit-a
+  if prepare_protect assigned > "$work/stage-protect-rejected.json" 2> "$work/stage-protect-denied"; then
+    echo 'native ingress stage accepted actual traffic outside the managed rule'
+    exit 1
+  fi
+  test ! -s "$work/stage-protect-rejected.json"
+  grep -q 'OPNsense managed ingress default deny could not be verified' "$work/stage-protect-denied" || { cat "$work/stage-protect-denied"; exit 1; }
+  api "set_rule/$native_guard" --json '{"rule":{"enabled":"1"}}' | jq -e '.result == "saved"' >/dev/null
+  scoped_model_apply
+  pfctl -k 192.0.2.42 -k 203.0.113.70
+fi
 config_before=$(sha256 -q /conf/config.xml)
 pf_before=$(pfctl -P -a '*' -s rules | sha256 -q)
+if [ -f /mnt/probe/guarded-ingress ]; then
+  prepare_protect assigned > "$work/stage-protect.json"
+  prepare_protect replica | cmp - "$work/stage-protect.json"
+  prepare_protect replica --refresh > "$work/stage-protect-sample.json"
+  acl_probe 192.0.2.42 45117 blocked
+  acl_probe 192.0.2.44 45118 swy-exit-a
+  echo 'native OPNsense signed the ordered ingress guard across both endpoints after refusing a real native ACL bypass'
+fi
 prepare_return() {
   replica=$1
   shift

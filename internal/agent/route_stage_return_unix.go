@@ -41,6 +41,8 @@ func readOnlyStageFormat(stage domain.NativeStage) (readOnlyRouteStageFormat, bo
 		return readOnlyRouteStageFormat{"route-return-", "switchyard.route-stage-return-checkpoint.v2"}, true
 	case domain.PrepareEgress:
 		return readOnlyRouteStageFormat{"route-egress-", "switchyard.route-stage-egress-checkpoint.v2"}, true
+	case domain.ProtectIngress:
+		return readOnlyRouteStageFormat{"route-protect-", "switchyard.route-stage-ingress-checkpoint.v2"}, true
 	default:
 		return readOnlyRouteStageFormat{}, false
 	}
