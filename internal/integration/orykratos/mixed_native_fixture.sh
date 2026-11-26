@@ -1,0 +1,170 @@
+#!/bin/sh
+# Sourced only for a disposable mixed Work with no host network attachment.
+
+prepare_formal_mixed_nodes() {
+  prepare_formal_opnsense_node
+  cp "$pf_fixture/mixed_work_opnsense_guest.sh" "$work/pf-iso/mixed-work.sh"
+  CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/ethernetlab" ./internal/integration/virtual/ethernetlab
+  chmod 0755 "$work/ethernetlab"
+
+  start_native_node routed
+  configure_routed_node lo routed-native-scope
+  start_routed_peer lan-peer
+  mixed_sender=$peer_container
+  docker exec "$mixed_sender" "$native_ip" link set lan-peer mtu 1500
+  docker exec "$mixed_sender" "$native_ip" addr add 192.0.2.2/24 dev lan-peer
+  docker exec "$mixed_sender" "$native_ip" -6 addr add 2001:db8:1::2/64 dev lan-peer nodad
+  docker exec "$mixed_sender" "$native_ip" route add default via 192.0.2.1
+  docker exec "$mixed_sender" "$native_ip" -6 route add default via 2001:db8:1::1
+  # Only the installed classifier can select the BIRD table and bypass these
+  # fail-closed main-table entries. They are local to this test namespace.
+  docker exec "$node" "$native_ip" route add blackhole 203.0.113.80/32
+  docker exec "$node" "$native_ip" -6 route add blackhole 2001:db8:80::1/128
+  docker exec "$node" mkdir -m 0700 /tmp/linux-stage-journal
+
+  start_routed_peer ''
+  mixed_exit=$peer_container
+  docker exec "$mixed_exit" "$native_ip" link add exit-lan type veth peer name wire-exit
+  docker exec "$mixed_exit" "$native_ip" link set exit-lan up
+  docker exec "$mixed_exit" "$native_ip" link set wire-exit up
+  for address in 203.0.113.66/28 203.0.113.67/28 203.0.113.80/32; do
+    docker exec "$mixed_exit" "$native_ip" addr add "$address" dev exit-lan
+  done
+  for address in 2001:db8:300::66/64 2001:db8:300::67/64; do
+    docker exec "$mixed_exit" "$native_ip" -6 addr add "$address" dev exit-lan nodad
+  done
+  # Keep the routed service address off the Ethernet interface so Linux
+  # solicits the directly attached return gateway from an on-link source.
+  docker exec "$mixed_exit" "$native_ip" link set lo up
+  docker exec "$mixed_exit" "$native_ip" -6 addr add 2001:db8:80::1/128 dev lo nodad
+  docker exec "$mixed_exit" "$native_ip" route add 192.0.2.0/24 via 203.0.113.65
+  docker exec "$mixed_exit" "$native_ip" -6 route add 2001:db8:1::/64 via 2001:db8:300::65
+
+  mixed_offload_tool=/tmp/native-toolkit/ethtool
+  for iface in chosen peer_chosen; do docker exec "$node" "$mixed_offload_tool" -K "$iface" tx off tso off gso off gro off; done
+  for iface in exit-lan wire-exit; do docker exec "$mixed_exit" "$mixed_offload_tool" -K "$iface" tx off tso off gso off gro off; done
+
+  docker exec "$node" "$native_ip" -j -4 route get fibmatch 192.0.2.2 from 203.0.113.80 iif chosen > "$work/mixed-return4.json"
+  docker exec "$node" "$native_ip" -j -6 route get fibmatch 2001:db8:1::2 from 2001:db8:80::1 iif chosen > "$work/mixed-return6.json"
+  jq -ec --slurpfile four "$work/mixed-return4.json" --slurpfile six "$work/mixed-return6.json" '
+    def connected: .[] | select(.dev == "lan" and .gateway == null and ((.table // "main") == "main")) |
+      {interface:.dev,prefix:.dst};
+    .schemaVersion = "switchyard.compile-host-capabilities.v2" |
+    .nodes[0] |= (.nodeId = "n1" | .namespaceId = "ns" |
+      .return = {table:254,transitRoutingContextId:"table-254",directRoutes:[($four[0] | connected), ($six[0] | connected)]}) |
+    select(.nodes[0].return.directRoutes | length == 2)' "$work/route-capabilities.json" > "$work/mixed-linux-capabilities.json"
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - mixed-linux-capabilities.json | docker cp - "$ory:/tmp"
+  for peer in "$mixed_sender" "$mixed_exit"; do
+    tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - ethernetlab | docker cp - "$peer:/tmp"
+  done
+  docker exec -d "$mixed_exit" /tmp/ethernetlab serve \
+    203.0.113.80:18081 203.0.113.80:18082 '[2001:db8:80::1]:18081' '[2001:db8:80::1]:18082'
+}
+
+start_mixed_relay() {
+  local namespace=$1 interface=$2 link=$3 relay
+  relay=$(docker create --pull=never --network "container:$namespace" --cap-drop ALL --cap-add NET_RAW \
+    --security-opt no-new-privileges --pids-limit 24 --memory 48m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
+    --mount "type=bind,source=$work/pf-exchange,target=/exchange" \
+    --mount "type=bind,source=$work/ethernetlab,target=/ethernetlab,readonly" \
+    --entrypoint /ethernetlab "$pgimage" link "$interface" "/exchange/$link.peer" "/exchange/$link.vm")
+  mixed_sidecars="$mixed_sidecars $relay"
+  local state
+  state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{len .HostConfig.PortBindings}}' "$relay")
+  test "$state" = "container:$namespace|false|0"
+  docker start "$relay" >/dev/null
+  for attempt in $(seq 1 40); do
+    if [ -S "$work/pf-exchange/$link.peer" ]; then return; fi
+    sleep .1
+  done
+  docker logs "$relay" >&2
+  return 1
+}
+
+start_mixed_opnsense() {
+  wait_published_node_marker pf-node-client/ready
+  docker cp "$ory:/tmp/pf-node-client" "$work/pf-iso/pf-node-client"
+  mkisofs -quiet -R -o "$work/pf-exchange/observer.iso" "$work/pf-iso"
+  test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
+  opnsense=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
+    --security-opt no-new-privileges --pids-limit 96 --memory 3g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
+    --mount "type=bind,source=$SWITCHYARD_QEMU_ROOT,target=/toolkit,readonly" \
+    --mount "type=bind,source=/usr/lib,target=/isolated-host-libs,readonly" \
+    --mount "type=bind,source=$work/pf-exchange,target=/exchange" \
+    --mount "type=bind,source=$SWITCHYARD_OPNSENSE_LAB_DISK,target=/lab.qcow2,readonly" \
+    --entrypoint /isolated-host-libs/ld-linux-x86-64.so.2 "$pgimage" \
+    --library-path /toolkit/usr/lib:/isolated-host-libs /toolkit/usr/bin/qemu-system-x86_64 \
+    -machine q35,accel=kvm -cpu host -m 2048 -smp 2 -nodefaults -display none -no-reboot \
+    -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
+    -snapshot -drive if=virtio,format=qcow2,file=/lab.qcow2 -drive if=virtio,format=raw,readonly=on,file=/exchange/observer.iso \
+    -netdev dgram,id=transit,local.type=unix,local.path=/exchange/transit.vm,remote.type=unix,remote.path=/exchange/transit.peer \
+    -device virtio-net-pci,netdev=transit \
+    -netdev dgram,id=exit,local.type=unix,local.path=/exchange/exit.vm,remote.type=unix,remote.path=/exchange/exit.peer \
+    -device virtio-net-pci,netdev=exit \
+    -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management)
+  test "$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{len .HostConfig.PortBindings}}' "$opnsense")" = "container:$pg|false|0"
+  docker start "$opnsense" >/dev/null
+  node "$pf_fixture/mixed_work_console.cjs" "$work/pf-exchange" "$ory" &
+  mixed_console=$!
+}
+
+mixed_assert_packets() {
+  local expected=$1 source=$2 destination=$3 port=$4
+  docker exec "$mixed_sender" /tmp/ethernetlab probe "$source" "$destination:$port" "$expected"
+}
+
+wait_mixed_marker() {
+  local marker=$1 attempts=$2
+  for attempt in $(seq 1 "$attempts"); do
+    if docker exec --user 10000 "$ory" test -f "/tmp/$marker"; then return; fi
+    if [ -f "$work/pf-exchange/opnsense-failed" ] || ! kill -0 "$control_test" 2>/dev/null; then break; fi
+    sleep .1
+  done
+  printf 'mixed fixture did not reach %s\n' "$marker" >&2
+  return 1
+}
+
+exercise_formal_mixed_nodes() {
+  start_mixed_relay "$node" peer_chosen transit
+  start_mixed_relay "$mixed_exit" wire-exit exit
+  start_mixed_opnsense
+
+  # Prove that both ports are serving before testing the routers' denial.
+  for port in 18081 18082; do
+    docker exec "$mixed_exit" /tmp/ethernetlab probe 203.0.113.66 "203.0.113.80:$port" allow
+    docker exec "$mixed_exit" /tmp/ethernetlab probe 2001:db8:300::66 "[2001:db8:80::1]:$port" allow
+  done
+  mixed_assert_packets deny 192.0.2.2 203.0.113.80 18081
+  mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18081
+
+  wait_mixed_marker mixed-linux-start 780
+  docker cp "$ory:/tmp/linux-stage-fixture" "$work/"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - linux-stage-fixture | docker cp - "$node:/tmp"
+  docker exec -d "$node" /bin/sh -ec 'exec /tmp/switchyard node-routed-follow-stages \
+    --config /tmp/linux-stage-fixture/first.json --sign-key /tmp/linux-stage-fixture/signing.seed \
+    >/tmp/mixed-linux-follower.jsonl 2>/tmp/mixed-linux-follower.err'
+  if ! wait_mixed_marker mixed-work-confirmed 530; then
+    docker exec "$node" cat /tmp/mixed-linux-follower.jsonl /tmp/mixed-linux-follower.err >&2 || :
+    if [ -f "$work/pf-exchange/opnsense.serial" ]; then tail -35 "$work/pf-exchange/opnsense.serial" >&2; fi
+    return 1
+  fi
+  for attempt in $(seq 1 30); do
+    if [ -f "$work/pf-exchange/opnsense-active" ]; then break; fi
+    kill -0 "$mixed_console" 2>/dev/null || return 1
+    sleep .1
+  done
+  test -f "$work/pf-exchange/opnsense-active"
+  mixed_assert_packets allow 192.0.2.2 203.0.113.80 18081
+  mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081
+  mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082
+  mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
+  docker exec "$node" "$native_nft" list chain inet route_fixture managed_classification
+  docker exec "$node" "$native_nft" list chain inet route_fixture managed_forwarding
+  docker exec "$node" cat /tmp/mixed-linux-follower.jsonl
+  touch "$work/pf-exchange/traffic-complete"
+  wait "$mixed_console"
+  mixed_console=''
+  grep -E '^\{"stage":|^SWY_MIXED_PF_ACTIVE|^pass in|^block drop in|^OPNsense |^14\.' "$work/pf-exchange/opnsense.serial" | tr -d '\r'
+  sha256sum "$work/pf-exchange/opnsense.serial"
+  docker exec --user 10000 "$ory" touch /tmp/mixed-packets-verified
+}

@@ -13,6 +13,24 @@ import (
 
 var ErrReturnRoute = errors.New("OPNsense FIB-0 return route could not be verified")
 
+// ValidGatewayReturnRoutes binds each optional routed return to the source
+// and ingress device of the corresponding leased rule.
+func ValidGatewayReturnRoutes(rules []domain.OPNsenseRuleEvidence, returns []domain.OPNsenseReturnRoute) bool {
+	if len(returns) == 0 {
+		return true
+	}
+	if len(returns) != len(rules) {
+		return false
+	}
+	for i, route := range returns {
+		rule := rules[i].Rule
+		if !route.Valid() || route.Destination != rule.Source || route.Device != rule.Device {
+			return false
+		}
+	}
+	return true
+}
+
 type fibRoute struct {
 	device  string
 	prefix  netip.Prefix

@@ -281,6 +281,10 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 		native.NFTPath = "/tmp/linux-stage-activate-nft"
 	}
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "first.json"), native)
+	writeServeTestFile(t, filepath.Join(linuxStageFixture, "signing.seed"), signers.linux.Seed())
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedNativeMode {
+		return
+	}
 	peer, foreign, badTable := native, native, native
 	peer.Receiver.Address = pfReceiptSecond
 	foreign.Receiver = workEndpoint("foreign", machines.unassigned)
@@ -288,7 +292,6 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "second.json"), peer)
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "foreign.json"), foreign)
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "wrong-table.json"), badTable)
-	writeServeTestFile(t, filepath.Join(linuxStageFixture, "signing.seed"), signers.linux.Seed())
 	writeServeTestFile(t, filepath.Join(linuxStageFixture, "foreign.seed"), signers.pf.Seed())
 }
 

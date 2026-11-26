@@ -235,7 +235,7 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 
 func initialOPNsenseStageAssignment(p domain.RouteStagePermit, plan *compiler.OPNsenseStagedPlan) (OPNsenseAssignment, error) {
 	var empty OPNsenseAssignment
-	if !validInitialOPNsenseStageActivation(p) || plan == nil || len(plan.Native.Routes) == 0 {
+	if !validInitialOPNsenseStageActivation(p) || plan == nil || len(plan.Native.Routes) == 0 || len(plan.ReturnPaths) != len(plan.Native.Routes) {
 		return empty, domain.ErrRouteStagePermit
 	}
 	r := p.Assignment.Release
@@ -249,16 +249,24 @@ func initialOPNsenseStageAssignment(p domain.RouteStagePermit, plan *compiler.OP
 		result.Ingress = append(result.Ingress, opnsense.IngressIdentity{Device: entry.Device, Source: entry.Source})
 		result.DataDevices[entry.Device] = true
 	}
-	for _, route := range plan.Native.Routes {
+	for i, route := range plan.Native.Routes {
 		if len(route.Candidates) != 1 {
 			return empty, domain.ErrRouteStagePermit
 		}
 		evidence := route.Candidates[0].Evidence
 		rule := evidence.Rule
+		returnPath := plan.ReturnPaths[i]
+		if returnPath.RuleUUID != rule.UUID || returnPath.ReplySource != rule.Destination {
+			return empty, domain.ErrRouteStagePermit
+		}
 		native.Leases = append(native.Leases, domain.OPNsenseRuleLease{UUID: rule.UUID, Lease: rule.Lease})
 		result.Rules = append(result.Rules, evidence)
+		result.ReturnRoutes = append(result.ReturnRoutes, returnPath.Route)
 		result.DataDevices[rule.CurrentGateway.Device] = true
 		result.DataDevices[rule.TargetGateway.Device] = true
+	}
+	if !opnsense.ValidGatewayReturnRoutes(result.Rules, result.ReturnRoutes) {
+		return empty, domain.ErrRouteStagePermit
 	}
 	result.Permit = native
 	return result, nil

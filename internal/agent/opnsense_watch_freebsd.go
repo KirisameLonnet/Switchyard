@@ -22,10 +22,11 @@ var ErrOPNsenseWatch = errors.New("OPNsense local gateway recovery service is un
 var ErrOPNsenseDeadline = errors.New("OPNsense local gateway confirmation deadline expired")
 
 type opnsenseRecovery struct {
-	PreparedAt time.Time                     `json:"preparedAt"`
-	Deadline   time.Time                     `json:"deadline"`
-	Rules      []domain.OPNsenseRuleEvidence `json:"rules"`
-	Ingress    []opnsense.IngressIdentity    `json:"ingress"`
+	PreparedAt   time.Time                     `json:"preparedAt"`
+	Deadline     time.Time                     `json:"deadline"`
+	Rules        []domain.OPNsenseRuleEvidence `json:"rules"`
+	Ingress      []opnsense.IngressIdentity    `json:"ingress"`
+	ReturnRoutes []domain.OPNsenseReturnRoute  `json:"returnRoutes,omitempty"`
 }
 
 func newOPNsenseRecovery(a OPNsenseAssignment, now, expiry time.Time) *opnsenseRecovery {
@@ -33,14 +34,15 @@ func newOPNsenseRecovery(a OPNsenseAssignment, now, expiry time.Time) *opnsenseR
 	if expiry.Before(deadline) {
 		deadline = expiry
 	}
-	return &opnsenseRecovery{PreparedAt: now, Deadline: deadline, Rules: a.Rules, Ingress: a.Ingress}
+	return &opnsenseRecovery{PreparedAt: now, Deadline: deadline, Rules: a.Rules, Ingress: a.Ingress, ReturnRoutes: a.ReturnRoutes}
 }
 
 func (r *opnsenseRecovery) valid(p domain.OPNsensePlanPermit) bool {
 	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
 	if err != nil || r.PreparedAt.IsZero() || !r.Deadline.After(r.PreparedAt) ||
 		r.Deadline.Sub(r.PreparedAt) > opnsenseConfirmationWindow || r.Deadline.After(expiry) ||
-		len(r.Rules) == 0 || len(r.Rules) != len(p.Leases) || len(r.Ingress) == 0 {
+		len(r.Rules) == 0 || len(r.Rules) != len(p.Leases) || len(r.Ingress) == 0 ||
+		!opnsense.ValidGatewayReturnRoutes(r.Rules, r.ReturnRoutes) {
 		return false
 	}
 	owners := make(map[domain.OPNsenseRuleLease]bool, len(p.Leases))
@@ -181,7 +183,8 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 	if err := opnsense.CheckGatewayMutationSupport(ctx); err != nil {
 		return "", err
 	}
-	err = restoreOPNsenseGateway(ctx, journal, record, OPNsenseAssignment{Permit: record.Permit, Rules: recovery.Rules, Ingress: recovery.Ingress})
+	err = restoreOPNsenseGateway(ctx, journal, record, OPNsenseAssignment{Permit: record.Permit,
+		Rules: recovery.Rules, Ingress: recovery.Ingress, ReturnRoutes: recovery.ReturnRoutes})
 	if err != nil {
 		return "", fmt.Errorf("unconfirmed OPNsense gateway batch %s: %w", record.Permit.PlanHash, err)
 	}

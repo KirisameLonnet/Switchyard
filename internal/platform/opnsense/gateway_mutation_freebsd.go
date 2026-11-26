@@ -302,14 +302,13 @@ func ObserveGatewayBatch(ctx context.Context, rules []domain.OPNsenseRuleEvidenc
 	return observed, nil
 }
 
-// CheckGatewayPaths confirms that each leased first hop and directly attached
-// return still resolve to the frozen native device. Remote path evidence is
-// checked separately by the coordinator.
-func CheckGatewayPaths(ctx context.Context, rules []domain.OPNsenseRuleEvidence, candidate bool) error {
-	if ctx == nil || len(rules) == 0 || len(rules) > maxScopedGateways {
+// CheckGatewayPaths confirms the leased first hops and either an exact
+// authorized FIB-0 return or the legacy directly attached return.
+func CheckGatewayPaths(ctx context.Context, rules []domain.OPNsenseRuleEvidence, candidate bool, returns []domain.OPNsenseReturnRoute) error {
+	if ctx == nil || len(rules) == 0 || len(rules) > maxScopedGateways || !ValidGatewayReturnRoutes(rules, returns) {
 		return ErrGatewayMutation
 	}
-	for _, proof := range rules {
+	for i, proof := range rules {
 		if !proof.Valid() {
 			return ErrGatewayMutation
 		}
@@ -327,6 +326,17 @@ func CheckGatewayPaths(ctx context.Context, rules []domain.OPNsenseRuleEvidence,
 			if err != nil || !route.direct || route.device != gateway.Device {
 				return ErrGatewayMutation
 			}
+		}
+		if len(returns) != 0 {
+			target := rule.Source
+			if target.Is6() && target.IsLinkLocalUnicast() {
+				target = target.WithZone(rule.Device)
+			}
+			reply, err := ObserveReturnRoute(ctx, target)
+			if err != nil || reply != returns[i] {
+				return ErrReturnRoute
+			}
+			continue
 		}
 		reply, err := nativeRouteTo(ctx, rule.Source)
 		if err != nil || !reply.direct || reply.device != rule.Device {

@@ -9,6 +9,7 @@ start_native_node() {
   # and libraries inside the disposable test container.
   native_tools='nft ip'
   if [ "$native_commands" = routed ]; then native_tools="$native_tools ping"; fi
+  if [ "$mode" = serve-mixed-native ]; then native_tools="$native_tools ethtool"; fi
   if [ "$mode" = serve-routed-nat ]; then native_tools="$native_tools iptables-nft"; fi
   for tool in $native_tools; do
     executable=$(command -v "$tool")
@@ -25,6 +26,7 @@ case "$0" in
   /tmp/native-toolkit/nft) program=nft ;;
   /tmp/native-toolkit/ip) program=ip ;;
   /tmp/native-toolkit/ping) program=ping ;;
+  /tmp/native-toolkit/ethtool) program=ethtool ;;
   /tmp/native-toolkit/iptables-nft)
     export XTABLES_LIBDIR=/tmp/native-toolkit/xtables
     exec /tmp/native-toolkit/ld-linux-x86-64.so.2 --library-path /tmp/native-toolkit --argv0 iptables-nft /tmp/native-toolkit/iptables-nft.bin "$@" ;;

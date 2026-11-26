@@ -28,10 +28,12 @@ func run(args []string) error {
 		return relay(args[1], args[2], args[3])
 	case len(args) >= 2 && args[0] == "serve":
 		return serve(args[1:])
+	case len(args) == 4 && args[0] == "probe":
+		return probeHTTP(args[1], args[2], args[3])
 	case len(args) == 6 && args[0] == "session":
 		return observeSession(args[1:])
 	default:
-		return errors.New("usage: ethernetlab link INTERFACE LOCAL_SOCKET PEER_SOCKET | serve ADDRESS...")
+		return errors.New("usage: ethernetlab link INTERFACE LOCAL_SOCKET PEER_SOCKET | serve ADDRESS... | probe SOURCE TARGET allow|deny")
 	}
 }
 

@@ -2780,3 +2780,21 @@ evidence:
       - icsm-89
     limitations:
       - 初始同一目标重试；整机断电、后继发布和跨代次接管仍待验收。
+  - id: icsm-1064
+    title: 同一隔离拓扑的 Linux 与 OPNsense 混合 Work 双栈首次激活
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-native-work-initial-2026-11-26.json
+    scenario: 正式双副本自动签发同一 v2 Work，两个原生节点签署八项阶段，IPv4 与 IPv6 实际请求均通过两台路由器往返，已监听的越权端口均拒绝。
+    version: 9087baa 加验收记录所列源码树；Linux 7.3.0，OPNsense 26.1.11_10，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1048
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-132
+    limitations:
+      - 仅首次混合发布。回执故障、补偿、后继、接管和最终 GNS3 规模验收另验。

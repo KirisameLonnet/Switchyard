@@ -56,7 +56,7 @@ func ObserveConfirmedOPNsenseGateway(ctx context.Context, management opnsense.Ma
 	if _, err := opnsense.CheckGatewayStates(ctx, a.Rules); err != nil {
 		return empty, err
 	}
-	if err := opnsense.CheckGatewayPaths(ctx, active, false); err != nil {
+	if err := opnsense.CheckGatewayPaths(ctx, active, false, a.ReturnRoutes); err != nil {
 		return empty, err
 	}
 	path, err := opnsense.ObserveManagementPath(ctx, management, a.DataDevices)

@@ -1,0 +1,82 @@
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { createWriteStream, existsSync, writeFileSync } = require('node:fs');
+const { createConnection } = require('node:net');
+const { join } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+
+const [exchange, container] = process.argv.slice(2);
+
+async function until(check, timeout, description) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const result = check();
+    if (result) return result;
+    await delay(75);
+  }
+  throw new Error(`Timed out waiting for ${description}`);
+}
+
+async function publishObservation(family, observation) {
+  const command = spawn('docker', ['exec', '-i', '--user', '10000', container, 'sh', '-ec',
+    'umask 077; cat > "$1.tmp"; mv "$1.tmp" "$1"', 'sh', `/tmp/mixed-pf-${family}.json`],
+  { stdio: ['pipe', 'inherit', 'inherit'] });
+  command.stdin.end(`${observation}\n`);
+  const [code] = await once(command, 'close');
+  if (code !== 0) throw new Error(`Could not freeze observed ${family} PF rule`);
+}
+
+async function run() {
+  const path = join(exchange, 'console.sock');
+  await until(() => existsSync(path), 8000, 'private OPNsense serial socket');
+  const serial = createConnection({ path });
+  const transcript = createWriteStream(join(exchange, 'opnsense.serial'), { mode: 0o600 });
+  serial.pipe(transcript);
+  let output = '', error;
+  serial.on('data', chunk => {
+    output = (output + chunk.toString('utf8')).slice(-65536).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  });
+  serial.on('error', failure => { error = failure; });
+  serial.on('close', () => { error ??= new Error('OPNsense serial disconnected'); });
+  const read = (pattern, timeout) => until(() => {
+    const match = pattern.exec(output);
+    if (match) {
+      output = output.slice(match.index + match[0].length);
+      return match[1] ?? match[0];
+    }
+    const exit = /^SWY_MIXED_GUEST_EXIT=(\d+)\r?\n/m.exec(output);
+    if (exit) throw new Error(`OPNsense mixed fixture exited with ${exit[1]}`);
+    if (error) throw error;
+  }, timeout, pattern);
+  const send = line => serial.write(`${line}\r`);
+  try {
+    await read(/ingle [Uu]ser/, 45000);
+    send('2');
+    await read(/Enter full pathname of shell|RETURN for \/bin\/sh/, 30000);
+    send('');
+    await read(/#\s*$/, 20000);
+    send('mount -uw / && mount -a -t ufs && mkdir -p /mnt/probe && mount -t cd9660 -o ro /dev/vtbd1 /mnt/probe');
+    await read(/\n[^\r\n]*#\s*$/, 12000);
+    send('/bin/sh /mnt/probe/mixed-work.sh; echo SWY_MIXED_GUEST_EXIT=$?');
+    for (const family of ['ipv4', 'ipv6']) {
+      const observed = await read(new RegExp(`^([^\\r\\n]*"switchyardFixture":"mixed-pf-observation","family":"${family}"[^\\r\\n]*)\\r?\\n`, 'm'), 60000);
+      JSON.parse(observed);
+      await publishObservation(family, observed);
+    }
+    await read(/^SWY_MIXED_PF_ACTIVE\r?\n/m, 70000);
+    writeFileSync(join(exchange, 'opnsense-active'), '', { mode: 0o600 });
+    await until(() => {
+      if (error) throw error;
+      return existsSync(join(exchange, 'traffic-complete'));
+    }, 30000, 'mixed TCP packets');
+  } finally {
+    serial.destroy();
+    await new Promise(resolve => transcript.end(resolve));
+  }
+}
+
+run().catch(error => {
+  writeFileSync(join(exchange, 'opnsense-failed'), '', { mode: 0o600 });
+  process.stderr.write(`${error.stack}\n`);
+  process.exitCode = 1;
+});

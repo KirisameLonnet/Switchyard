@@ -103,8 +103,10 @@ start_routed_peer() {
     echo 'routed peer network identity could not be resolved in the private PID namespace' >&2
     return 1
   fi
-  docker exec "$node" "$native_ip" link set "$peer_link" netns "$peer_pid"
-  docker exec "$peer_container" "$native_ip" link set "$peer_link" mtu 2000 up
+  if [ -n "$peer_link" ]; then
+    docker exec "$node" "$native_ip" link set "$peer_link" netns "$peer_pid"
+    docker exec "$peer_container" "$native_ip" link set "$peer_link" mtu 2000 up
+  fi
 }
 
 prepare_routed_peers() {

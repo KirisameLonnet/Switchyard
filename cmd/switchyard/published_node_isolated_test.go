@@ -50,7 +50,7 @@ func successorServeMode(mode string) bool {
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
-	if !nativeServeMode(mode) && !routedNativeServeMode(mode) && mode != linuxStageReturnMode {
+	if !nativeServeMode(mode) && !routedNativeServeMode(mode) && mode != linuxStageReturnMode && mode != mixedNativeMode {
 		return len(interfaces) == 1 && interfaces[0].Flags&net.FlagLoopback != 0
 	}
 	names := make([]string, 0, len(interfaces))
@@ -58,6 +58,9 @@ func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
 		names = append(names, iface.Name)
 	}
 	slices.Sort(names)
+	if mode == mixedNativeMode {
+		return slices.Equal(names, []string{"chosen", "lan", "lo", "peer_chosen"})
+	}
 	if routedMultiServeMode(mode) {
 		return slices.Equal(names, []string{"chosen", "fallback", "lan", "lo", "work-control"})
 	}

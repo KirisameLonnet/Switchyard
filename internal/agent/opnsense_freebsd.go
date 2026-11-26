@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"time"
 
 	"switchyard/internal/domain"
@@ -23,6 +24,7 @@ type OPNsenseAssignment struct {
 	StageStepID        string
 	Permit             domain.OPNsensePlanPermit
 	Rules              []domain.OPNsenseRuleEvidence
+	ReturnRoutes       []domain.OPNsenseReturnRoute
 	Ingress            []opnsense.IngressIdentity
 	DataDevices        map[string]bool
 }
@@ -52,7 +54,7 @@ func (r opnsenseJournalRecord) valid() bool {
 	if r.Schema != opnsenseJournalSchema || r.Permit.NodeFence == 0 || r.Permit.OperationID == "" ||
 		!validJournalDigest(r.Permit.PlanHash) || !validJournalDigest(r.Candidate) || !validJournalDigest(r.Path) ||
 		r.StageStepID != "" && !validJournalDigest(r.StageStepID) ||
-		r.Recovery != nil && !r.Recovery.valid(r.Permit) {
+		r.Recovery != nil && (!r.Recovery.valid(r.Permit) || r.StageStepID == "" && len(r.Recovery.ReturnRoutes) != 0) {
 		return false
 	}
 	switch r.Phase {
@@ -204,6 +206,20 @@ func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, manag
 			return empty, err
 		}
 	}
+	// Older staged checkpoints could prepare a batch without saving the
+	// authorized return. Bind it durably before any native write can resume.
+	if record.Recovery != nil && record.Phase != "verified" && !slices.Equal(record.Recovery.ReturnRoutes, assignment.ReturnRoutes) {
+		if len(record.Recovery.ReturnRoutes) != 0 {
+			return empty, ErrOPNsenseNode
+		}
+		if err := verifyAssignment(); err != nil {
+			return empty, err
+		}
+		record.Recovery.ReturnRoutes = assignment.ReturnRoutes
+		if err := record.save(journal); err != nil {
+			return empty, err
+		}
+	}
 	verify := func() error {
 		if record.Phase != "verified" && record.Recovery != nil && record.Recovery.due(time.Now()) {
 			return ErrOPNsenseDeadline
@@ -301,7 +317,7 @@ func runOPNsenseGateway(ctx context.Context, journal *nodeJournal, record opnsen
 	if _, err := opnsense.CheckGatewayStates(ctx, assignment.Rules); err != nil {
 		return empty, err
 	}
-	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules, true); err != nil {
+	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules, true, assignment.ReturnRoutes); err != nil {
 		return empty, err
 	}
 	path, err := opnsense.ObserveManagementPath(ctx, management, assignment.DataDevices)
@@ -354,7 +370,7 @@ func verifyOPNsenseActivation(ctx context.Context, journal *nodeJournal, record 
 	if _, err := opnsense.CheckGatewayStates(ctx, assignment.Rules); err != nil {
 		return fail(err)
 	}
-	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules, true); err != nil {
+	if err := opnsense.CheckGatewayPaths(ctx, assignment.Rules, true, assignment.ReturnRoutes); err != nil {
 		return fail(err)
 	}
 	path, err := opnsense.ObserveManagementPath(ctx, management, assignment.DataDevices)
@@ -407,7 +423,7 @@ func restoreOPNsenseGateway(ctx context.Context, journal *nodeJournal, record op
 	if _, err := opnsense.CheckGatewayStates(recovery, assignment.Rules); err != nil {
 		return err
 	}
-	if err := opnsense.CheckGatewayPaths(recovery, active, false); err != nil {
+	if err := opnsense.CheckGatewayPaths(recovery, active, false, assignment.ReturnRoutes); err != nil {
 		return err
 	}
 	record.Phase = "restored"

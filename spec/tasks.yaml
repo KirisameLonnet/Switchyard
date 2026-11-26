@@ -13365,11 +13365,11 @@ tasks:
     notes: icsm-999 在实际 OPNsense 上验证首个原生网关切换的签名、错误密钥无写入、节点和中心响应丢失重试、并发录入只产生一个水位及双副本确认。单个水位与原历史不符时为未知。
   - id: icsm-1048
     title: 在同一隔离拓扑完成 Linux 与 OPNsense 首次正式混合发布
-    status: ready
+    status: done
     priority: high
     intent: verify
     parent: icsm-935
-    notes: 独立平台真实自动激活见 icsm-1046；逐流 Linux 回程见 icsm-1044。已有同链路原生报文夹具与联合接线仍为未提交成果，正式同一 Work 尚未验收。
+    notes: icsm-1064。独立工作树实际运行 serve-mixed-native，两个常驻原生节点对同一正式 v2 Work 产生八个签名步骤，两副本逐节点确认。双栈批准 TCP 往返通过已激活的两台路由器，已监听的越权连接均拒绝。记录含 PlanHash、节点签名、事务修订、原始帧头及失败定位。范围为首次发布。
     description: 产物：可复建的双平台隔离拓扑及一个真实 v2 Work。沿已测原生链路让正式 serve 自动签发，由 Linux 与 OPNsense 各自以实际节点证书领取、原生安装并签名。验证：两个真实节点绑定同一 PlanHash，依赖与就绪顺序正确，批准的双栈双向连接成功，越权连接拒绝，两个副本均报告逐节点确认。停止条件：两节点实际原生签名、链路拓扑、命令及原始报文结果均有证据。本项仅验收初次发布。
     source:
       - icsm-82
@@ -13378,6 +13378,16 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-974
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-26T11:08:45.807Z
+      until: 2026-11-27T00:03:44.976Z
+      epoch: 2
   - id: icsm-1049
     title: 补齐混合发布尚缺的跨作用域路径组合
     status: ready

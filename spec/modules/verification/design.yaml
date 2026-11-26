@@ -44,6 +44,8 @@ designDescriptions:
           虚拟实验的启动验证已覆盖官方 OPNsense 26.7 Nano 镜像的校验、GNS3 API 配置一次性虚拟机、KVM 加速、串口启动和停止。无已连接的虚拟网卡，作用域见 verification/virtual-lab-boot-2026-11-25.json。
 
           隔离 GNS3 原生基线覆盖 Alpine 与 OPNsense 两台真实转发来宾串行转发双栈报文、独立接入、串行链路隔离、备用出口及主链路恢复。另外四台 KVM 来宾是流量端点。原生基线用于确认拓扑与报文条件，完整产品安装、跨平台补偿和规模验收另按所列要求验证，证据见 verification/gns3-mixed-native-transit-2026-11-26.json。
+
+          `test_isolated.sh serve-mixed-native` 在两台真实转发节点串联的隔离拓扑中验证混合 v2 首次正式发布。两个原生节点使用各自的 Work mTLS 证书和签名，核对自动签发与准备回执的事务顺序。两个控制面副本均返回同一 PlanHash 与两节点确认。IPv4、IPv6 批准 TCP 请求及响应经两台路由器到达独立端点，已监听的越权端口均无法建立连接。证据见 verification/mixed-native-work-initial-2026-11-26.json。故障注入、后继、接管及最终 GNS3 拓扑和规模继续独立验收。
       - name: state
         description: >
           发布需能从干净 checkout 重建制品、验证迁移/协议版本及回退范围，完成目标平台合同测试和变化相关的安全/性能场景。证据记录

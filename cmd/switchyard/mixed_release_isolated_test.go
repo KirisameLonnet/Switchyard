@@ -31,13 +31,14 @@ const mixedReleaseMode = "serve-mixed-release"
 const mixedScheduleMode = "serve-mixed-schedule"
 const mixedStageMode = "serve-mixed-stages"
 const mixedStageScheduleMode = "serve-mixed-stage-schedule"
+const mixedNativeMode = "serve-mixed-native"
 
 func mixedServeMode(mode string) bool {
 	return mode == mixedReleaseMode || mode == mixedScheduleMode || mixedStageTransportMode(mode)
 }
 
 func mixedStageTransportMode(mode string) bool {
-	return mode == mixedStageMode || mode == mixedStageScheduleMode || mode == linuxStageReturnMode
+	return mode == mixedStageMode || mode == mixedStageScheduleMode || mode == linuxStageReturnMode || mode == mixedNativeMode
 }
 
 var mixedLinuxScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "n1", NamespaceID: "ns"}
@@ -67,11 +68,13 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 	replicas routedSchedulingReplicas,
 ) {
 	t.Helper()
+	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
 	var snapshots []domain.Snapshot
-	if err := readAuthorizeInput("/tmp/mixed-inputs.json", &snapshots, 200<<10); err != nil || len(snapshots) != 4 {
+	if mode == mixedNativeMode {
+		snapshots = mixedNativeSnapshots(t, ctx, dir, config, intent, authority, serverPEM, machines, signers)
+	} else if err := readAuthorizeInput("/tmp/mixed-inputs.json", &snapshots, 200<<10); err != nil || len(snapshots) != 4 {
 		t.Fatalf("missing isolated mixed release inputs: %v", err)
 	}
-	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
 	if mode == linuxStageReturnMode {
 		withNativeLinuxReturnSnapshots(t, snapshots)
 	}
@@ -130,6 +133,10 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 	}
 	release := domain.RouteStageRelease{ResourceID: "policy", WorkID: published.WorkId, Revision: published.Revision,
 		InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest}
+	if mode == mixedNativeMode {
+		verifyMixedNativeStages(t, ctx, dir, config, intent, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines)
+		return
+	}
 	if mode == mixedStageMode {
 		nodes := newMixedStageNodeClients(t, serverPEM, machines)
 		verifyMixedStages(t, ctx, dir, config, intent, first, second, signers, release, workQuery, nodes)

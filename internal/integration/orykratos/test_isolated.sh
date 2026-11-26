@@ -3,7 +3,7 @@
 set -eu
 mode=${1:-local-account}
 case "$mode" in
-  serve-inventory|serve-linux-stage-return) serve_mode=1 ;;
+  serve-inventory|serve-linux-stage-return|serve-mixed-native) serve_mode=1 ;;
   local-account|bootstrap) serve_mode=0 ;;
   serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-schedule|serve-mixed-stages|serve-mixed-stage-schedule|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
@@ -28,10 +28,20 @@ oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; browser_sync=''; native_work=''; node=''; restore_pg=''; route_peers=''; opnsense=''; openwrt=''; wireguard=''
 openwrt_packet_ingress_pid=''; openwrt_packet_egress_pid=''
+mixed_sidecars=''; mixed_console=''
 cleanup() {
+  result=$?
   if [ -n "$browser_sync" ]; then kill "$browser_sync" 2>/dev/null || :; fi
   if [ -n "$native_work" ]; then kill "$native_work" 2>/dev/null || :; fi
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
+  if [ -n "$mixed_console" ]; then kill "$mixed_console" 2>/dev/null || :; fi
+  if [ "$mode" = serve-mixed-native ] && [ -f "$work/pf-exchange/opnsense.serial" ]; then
+    if [ -n "${SWITCHYARD_MIXED_TEST_SERIAL_COPY:-}" ]; then
+      install -m 0600 "$work/pf-exchange/opnsense.serial" "$SWITCHYARD_MIXED_TEST_SERIAL_COPY" || :
+    fi
+    if [ "$result" -ne 0 ]; then tail -40 "$work/pf-exchange/opnsense.serial" >&2; fi
+  fi
+  for peer in $mixed_sidecars; do docker rm -fv "$peer" >/dev/null 2>&1 || :; done
   if [ -n "$opnsense" ]; then docker rm -fv "$opnsense" >/dev/null 2>&1 || :; fi
   if [ -n "$openwrt_packet_ingress_pid" ]; then kill "$openwrt_packet_ingress_pid" 2>/dev/null || :; fi
   if [ -n "$openwrt_packet_egress_pid" ]; then kill "$openwrt_packet_egress_pid" 2>/dev/null || :; fi
@@ -171,7 +181,7 @@ EOF_CONFIG
 chmod 0600 "$work/kratos.yaml" "$work/key.pem" "$work/password"
 chmod 0644 "$work/identity.json" "$work/cert.pem"
 set --
-if [ "$routed_native" = 1 ] || [ "$mode" = serve-linux-stage-return ]; then
+if [ "$routed_native" = 1 ] || [ "$mode" = serve-linux-stage-return ] || [ "$mode" = serve-mixed-native ]; then
   set -- --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv6.conf.all.forwarding=1 \
     --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0
 fi
@@ -202,7 +212,7 @@ ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
 if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-linux-stage-return ] ||
-   [ "$mode" = serve-opnsense-node ] || [ "$large_node" = 1 ] || [ "$routed_native" = 1 ]; then
+   [ "$mode" = serve-opnsense-node ] || [ "$mode" = serve-mixed-native ] || [ "$large_node" = 1 ] || [ "$routed_native" = 1 ]; then
   ory_memory=939524096
   ory_cpus=4
   ory_nano_cpus=4000000000
@@ -304,6 +314,14 @@ if [ "$mode" = serve-linux-stage-return ]; then
       . "$root/internal/integration/orykratos/linux_stage_activation_fixture.sh"
       prepare_linux_stage_activation ;;
   esac
+fi
+if [ "$mode" = serve-mixed-native ]; then
+  . "$root/internal/integration/linux/host_route_fixture.sh"
+  . "$root/internal/integration/orykratos/published_node_fixture.sh"
+  . "$root/internal/integration/orykratos/routed_node_fixture.sh"
+  . "$root/internal/integration/orykratos/opnsense_node_fixture.sh"
+  . "$root/internal/integration/orykratos/mixed_native_fixture.sh"
+  prepare_formal_mixed_nodes
 fi
 if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$routed_native" = 1 ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"
@@ -484,6 +502,13 @@ elif [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 200s &
   control_test=$!
   exercise_formal_wireguard_node
+  wait "$control_test"
+  control_test=''
+elif [ "$mode" = serve-mixed-native ]; then
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
+    "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 190s &
+  control_test=$!
+  exercise_formal_mixed_nodes
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-linux-stage-return ]; then
