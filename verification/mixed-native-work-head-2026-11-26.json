@@ -13,7 +13,8 @@
       "16bd3ba": "make check（gate.makeCheckBeforeRecord，/tmp/check-head.log）",
       "42f55ff": "make check（gate.makeCheckOn42f55ff，/tmp/check-42f55ff.log）；未运行 serve-mixed-native",
       "deadd10": "make check 与 mcp-smoke（gate.makeCheckOnDeadd10、gate.mcpSmoke 旧日志 /tmp/mcp-deadd10.log）；已由 e44c377 取代；未运行 serve-mixed-native",
-      "e44c377": "make check 与 mcp-smoke（gate.makeCheck、gate.mcpSmoke；/tmp/check-e44c377.log、/tmp/mcp-e44c377.log）；未运行 serve-mixed-native"
+      "e44c377": "make check 与 mcp-smoke（gate.makeCheck、gate.mcpSmoke；/tmp/check-e44c377.log、/tmp/mcp-e44c377.log）；未运行 serve-mixed-native；已由 e8f699c 取代",
+      "e8f699c": "make check 与 mcp-smoke（gate.makeCheck、gate.mcpSmoke；/tmp/check-e8f699c.log、/tmp/mcp-e8f699c.log）；未运行 serve-mixed-native"
     },
     "cleanWorktree": true,
     "scope": "三次 serve-mixed-native 运行分别在 16bd3ba 干净检出（记录写入前）、16bd3ba 加 29 个已修改与 17 个未跟踪条目（确认现有未提交成果不破坏该验收）、82a874e 干净检出（私有 daemon 启动器加固并重启后）上进行。门禁与运行的检出不同：16bd3ba 与 42f55ff 各跑过一次 make check，deadd10 跑过 make check 与 mcp-smoke，见 gate 与 gateCheckouts。"
@@ -35,9 +36,9 @@
   "gate": {
     "makeCheck": {
       "exit": 0,
-      "sha256": "7f33a52ae8b4363422370ccf0d768c0c66df56cf09a8c08c23256491514de5e4",
-      "tree": "e44c377 干净检出（含三次运行记录与证据场景修订）",
-      "log": "/tmp/check-e44c377.log",
+      "sha256": "95b925f4480524cf91a77019bcd4accad420e86ca49a3510ef356bf807223ab1",
+      "tree": "e8f699c 干净检出（含验证规范门禁归属修订）",
+      "log": "/tmp/check-e8f699c.log",
       "highlights": [
         "validate 0 error",
         "gofmt/go vet/go test ./... 全通过",
@@ -46,7 +47,14 @@
         "check-workspace 通过",
         "git diff --check 干净"
       ],
-      "doesNotCover": "本记录自身内容的正确性；见 gateScope。门禁只对列出的 log 所指的那棵树成立，不追溯更早提交，也不延伸到此后的记录修订（e44c377 之后的记录编辑不在断言内）。"
+      "doesNotCover": "本记录自身内容的正确性；见 gateScope。门禁只对列出的 log 所指的那棵树成立，不追溯更早提交，也不延伸到此后的记录修订（e8f699c 之后的记录编辑不在断言内）。"
+    },
+    "makeCheckOnE44c377": {
+      "exit": 0,
+      "sha256": "7f33a52ae8b4363422370ccf0d768c0c66df56cf09a8c08c23256491514de5e4",
+      "tree": "e44c377 干净检出（含三次运行记录与证据场景修订）",
+      "log": "/tmp/check-e44c377.log",
+      "supersededBy": "makeCheck"
     },
     "makeCheckOnDeadd10": {
       "exit": 0,
@@ -71,11 +79,11 @@
     "mcpSmoke": {
       "exit": 0,
       "sha256": "30e67ab94a2e568532836596e3ef8a9afbc049dfeebd23f70d96907969d0efa9",
-      "log": "/tmp/mcp-e44c377.log",
+      "log": "/tmp/mcp-e8f699c.log",
       "output": "MCP smoke passed: initialize, tool catalog, Switchyard query, read-only validation."
     }
   },
-  "gateScope": "make check 与 mcp-smoke 只在 spec/**、Go 源码、Protobuf 生成物与 web 源码上取结论，不读取本记录的语义：把本文件改成非法 JSON 或删除，validate 仍返回 ok，仅 check-workspace 的凭据正则与 git diff --check 的空白/冲突标记会受影响。因此 gate.makeCheck 证明的是 e44c377 树上的代码与规范通过门禁，不证明本记录自身的字段正确；本记录的字段由记录内列出的 sha256 与原始日志逐一支撑。该结论不追溯到更早的 deadd10 或 16bd3ba 树上的规范内容。",
+  "gateScope": "make check 与 mcp-smoke 只在 spec/**、Go 源码、Protobuf 生成物与 web 源码上取结论，不读取本记录的语义：把本文件改成非法 JSON 或删除，validate 仍返回 ok，仅 check-workspace 的凭据正则与 git diff --check 的空白/冲突标记会受影响。因此 gate.makeCheck 证明的是 e8f699c 树上的代码与规范通过门禁，不证明本记录自身的字段正确；本记录的字段由记录内列出的 sha256 与原始日志逐一支撑。该结论不追溯到更早的 deadd10 或 16bd3ba 树上的规范内容。",
   "runs": [
     {
       "label": "clean HEAD",
