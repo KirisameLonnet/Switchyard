@@ -96,6 +96,11 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	}
 	inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-1", inventory(witnessA, witnessB))
 	inputs.Capabilities = setCapabilities("pf-native-1", a, b)
+	if opnsenseReturnStageFixture() {
+		inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-1", inventory(witnessA))
+		verifyOPNsenseGuestStagedReturn(t, ctx, dir, config, intent, authority, browser, peer, inputs, a.Rule, traffic)
+		return
+	}
 	registerServeCompilationInputs(t, ctx, dir, config, inputs)
 	candidate := func(first, last uint16, primary, alternative string) []byte {
 		return []byte(testJSON(t, map[string]any{"schemaVersion": "switchyard.intent.v1", "tenantId": pfReleaseTenant,

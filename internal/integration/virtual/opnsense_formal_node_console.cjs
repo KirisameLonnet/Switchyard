@@ -114,6 +114,13 @@ async function run() {
     const request = await until(() => readControlFile('/tmp/pf-node-request.json', awaitingExpiry),
       awaitingExpiry ? 115000 : 45000, 'current scoped permit request', awaitingExpiry ? 1200 : 100);
     await sendRequest(request);
+    if (applyGateway === 'stage-return') {
+      const [reply] = await read(/^(?:\{"switchyardFixture":"pf-staged-return",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 42000);
+      if (!reply.startsWith('{')) throw new Error(`OPNsense stage failed: ${reply}`);
+      await publish('/tmp/pf-node-result.json', JSON.parse(reply).result);
+      process.stdout.write('Live OPNsense persisted and reported native PrepareReturn via both official stage mTLS listeners.\n');
+      return;
+    }
     const [reply] = await read(/^(?:\{"switchyardFixture":"pf-live-node-prepared",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 27000);
     if (!reply.startsWith('{')) throw new Error(`OPNsense node command failed: ${reply}`);
     await publish('/tmp/pf-node-result.json', JSON.parse(reply).result);

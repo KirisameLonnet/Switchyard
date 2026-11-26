@@ -33,7 +33,11 @@ const pfGuestManagementRecovered = "/tmp/pf-management-recovered.json"
 const pfGuestSignedReceipt = "/tmp/pf-gateway-signed.json"
 
 func opnsenseSignedReceiptFixture() bool {
-	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "sign-receipt" || opnsenseCurrentObservationFixture()
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "sign-receipt" || opnsenseCurrentObservationFixture() || opnsenseReturnStageFixture()
+}
+
+func opnsenseReturnStageFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "stage-return"
 }
 
 func opnsenseCurrentObservationFixture() bool {

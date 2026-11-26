@@ -29,7 +29,7 @@ func opnsenseTransportFixture() bool {
 }
 
 func opnsenseReportFixture() bool {
-	return opnsenseTransportFixture() || opnsenseFollowFixture()
+	return opnsenseTransportFixture() || opnsenseFollowFixture() || opnsenseReturnStageFixture()
 }
 
 func stageGuestReceiptConfig(t *testing.T, dir string, serverPEM []byte, machines serveTestMachineCertificates) {

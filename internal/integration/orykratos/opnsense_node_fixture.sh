@@ -46,6 +46,11 @@ prepare_formal_opnsense_node() {
   esac
   case "${SWITCHYARD_PF_TEST_APPLY:-0}:${SWITCHYARD_PF_TEST_GUARDED:-0}" in
     0:*) ;;
+    stage-return:0)
+      test "${SWITCHYARD_PF_TEST_FAMILY:-inet}" = inet
+      touch "$work/pf-iso/sign-gateway-receipt"
+      cp "$pf_fixture/opnsense_stage_return_guest.sh" "$work/pf-iso/staged-return.sh"
+      ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;
     observe-receipt:1|observe-readiness:1|observe-successor:1|observe-reboot:1|observe-transport:1|observe-follow:1|observe-follow-expiry:1|observe-follow-conflict:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
@@ -119,7 +124,9 @@ exercise_formal_opnsense_node() {
   fi
   sha256sum "$work/pf-exchange/native.serial"
   if [ -n "${SWITCHYARD_PF_TEST_SERIAL_COPY:-}" ]; then
-    if [ "${SWITCHYARD_PF_TEST_RETURN_ROUTE:-0}" = 1 ]; then
+    if [ "${SWITCHYARD_PF_TEST_APPLY:-0}" = stage-return ]; then
+      grep -q '^native OPNsense return stage rejected' "$SWITCHYARD_PF_TEST_SERIAL_COPY"
+    elif [ "${SWITCHYARD_PF_TEST_RETURN_ROUTE:-0}" = 1 ]; then
       grep -q '^native FIB-0 return observation bound both families' "$SWITCHYARD_PF_TEST_SERIAL_COPY"
     else
       grep -q '^--- PASS: TestAdvancingOPNsenseRevision' "$SWITCHYARD_PF_TEST_SERIAL_COPY"

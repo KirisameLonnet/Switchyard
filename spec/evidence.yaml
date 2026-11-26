@@ -2472,3 +2472,20 @@ evidence:
       - icsm-110
     limitations:
       - 专用夹具签名，仅验收实际传输及权威，真实节点执行和故障恢复独立验收
+  - id: icsm-1030
+    title: 正式 OPNsense 节点拒绝错误回程并经双副本收录持久签名
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/opnsense-native-stage-return-2026-11-26.json
+    scenario: 真实 FIB 更具体路由改错网关导致拒绝；修复后双监听精确重放原签名，Work 仍待激活，允许和拒绝的真实 TCP 均符合预期。
+    version: 11b4c37 加本提交，OPNsense 26.1.11_10，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-932
+      - icsm-935
+      - icsm-82
+      - icsm-98
+    limitations:
+      - 仅真实 PF IPv4 回程阶段。Linux 仅编译阻断范围，未执行转发。

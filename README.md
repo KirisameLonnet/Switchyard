@@ -130,6 +130,8 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 v2 运维入口 `assign-route-stages`、`issue-route-stage`、`claim-route-stage` 和 `record-route-stage-receipt` 使用私有 `--config` 与 `--input`。分配输入绑定发布和节点作用域；签发再指定阶段、操作 ID 和有效秒数；领取输入为完整许可，收录输入为节点签名阶段回执。已登记证书的节点可通过 Work mTLS 的 `ClaimRouteStage` 和 `RecordRouteStageReceipt` 领取与收录。只有激活回执推进 Work 安装版本。[正式混合阶段控制面验收](verification/mixed-stage-authority-2026-11-26.json) · [正式节点 mTLS 验收](verification/mixed-stage-mtls-2026-11-26.json)
 
+OPNsense 可用 `node-opnsense-prepare-return --config FILE --permit FILE --sign-key FILE` 领取 v2 回程阶段，核对 FIB 0 并经正式 Work mTLS 上报持久签名。配置包含只读恢复权威、节点作用域和 mTLS 接收端。[OPNsense 原生回程阶段验收](verification/opnsense-native-stage-return-2026-11-26.json)
+
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 
 在 OpenWrt 25.12.6 x86/64 上运行 `switchyard node-openwrt-inspect`，可独立读取 UCI 已提交声明、netifd 接口状态、fw4 渲染结果及活动 nftables 表摘要。共享 UCI 待提交修改或两次采样不一致时返回失败，声明和活动摘要可用于判断原生 reload 前后的变化。[OpenWrt 原生观察验收](verification/openwrt-native-observation-2026-11-25.json)

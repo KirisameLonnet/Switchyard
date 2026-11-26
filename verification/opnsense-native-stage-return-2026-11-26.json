@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "11b4c37 加本提交的 FreeBSD 节点回程执行器、私有检查点及隔离夹具。",
+  "environment": {
+    "node": "签名安装介质衍生的 OPNsense 26.1.11_10，QEMU 临时覆盖盘，FreeBSD VNET/epair，FIB 0，实际 PF",
+    "control": "rootless Docker 29.9.3，两个实际 serve，Kratos 26.2.0，PostgreSQL 17.7，意图及独立恢复 etcd 3.6.17",
+    "toolchain": "go1.27.4-X:nodwarf5，FreeBSD amd64 交叉构建"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "4599bfa18c862dd4fcbdcf0b0a0024350fa1e304dccbf0f45b407949b2be495b",
+      "serialSha256": "c7a85269ec38612f2d76e1d3980cea65e051eb459072f4370d3691b921d0a428",
+      "planHash": "69cb09d513985507be3e983092601ed816a6991b638f69e23b23dead80faa7c4",
+      "outputExcerpt": [
+        "native OPNsense return stage rejected the changed FIB, signed after repair, and replayed the same protected record across both replicas",
+        "Live OPNsense persisted and reported native PrepareReturn via both official stage mTLS listeners.",
+        "--- PASS: TestIsolatedServeBrowser (71.71s)"
+      ]
+    },
+    {
+      "command": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go vet ./cmd/switchyard ./internal/agent ./internal/platform/opnsense",
+      "exit": 0
+    }
+  ],
+  "scope": [
+    "发布经两副本预览，用正式节点 mTLS 领取实际编译制品。故障为同一 FreeBSD 设备上的更具体路由和不同网关，节点拒绝入库并未留下可签名的检查点。",
+    "还原原生路由后，节点再次领取并对真实回程两次读取，核对设备、网关、前缀及直连范围。持久签名经两个正式监听精确重放。etcd 在同一修订写入不可变回执和就绪，两副本 Work 仍等候安装确认。",
+    "核对完整本机配置和 PF 规则未变，真实 TCP 可达允许的出口，独立 ACL 继续拒绝未授权来源。"
+  ],
+  "limitations": [
+    "v2 真实阶段仅覆盖 OPNsense IPv4 PrepareReturn。Linux 范围是编译的阻断计划，未运行 Linux 转发。无原生 v2 出口、保护、激活或整机重启验收。"
+  ]
+}

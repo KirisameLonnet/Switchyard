@@ -26,6 +26,10 @@ read_pf_request() {
   return 1
 }
 read_pf_request "$work/pf-node-request.json"
+if [ -r /mnt/probe/staged-return.sh ]; then
+  . /mnt/probe/staged-return.sh
+  return
+fi
 jq --slurpfile request "$work/pf-node-request.json" '.request = $request[0]' "$client_dir/node.json" > "$work/pf-node.json"
 jq '.request.leases[0].lease = "wrong-lease"' "$work/pf-node.json" > "$work/pf-node-foreign.json"
 config_before=$(sha256 -q /conf/config.xml)
