@@ -71,7 +71,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		OperationID: operationID, AttemptFence: 1, Prerequisites: pins}
 	currentKey, historyKey := routeStagePermitKey(s.root, target), routeStageOperationKey(s.root, scope, operationID)
 	readyKey := routeStageReadyKey(s.root, target)
-	names := []string{currentKey, historyKey, readyKey}
+	observationKey := routeStageObservationKey(s.root, target)
+	names := []string{currentKey, historyKey, readyKey, observationKey}
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return empty, domain.ErrRouteStagePermit
@@ -138,7 +139,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, domain.ErrRouteStagePermit
 	}
 	written, err := s.txn(ctx).If(conditions...).Then(
-		clientv3.OpPut(currentKey, string(raw)), clientv3.OpPut(historyKey, string(raw)), clientv3.OpDelete(readyKey)).Commit()
+		clientv3.OpPut(currentKey, string(raw)), clientv3.OpPut(historyKey, string(raw)),
+		clientv3.OpDelete(readyKey), clientv3.OpDelete(observationKey)).Commit()
 	if err != nil || !written.Succeeded {
 		return empty, domain.ErrRouteStagePermit
 	}
@@ -168,7 +170,7 @@ func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	if !ok || !issued.Permit.Equal(permit) {
 		return nil, domain.ErrRouteStagePermit
 	}
-	base, checks, err := s.pinRouteStageExecution(ctx, issued)
+	base, checks, err := s.pinRouteStageExecution(ctx, issued, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +185,7 @@ func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	return base.Projection, nil
 }
 
-func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRecord) (stagedRouteAssignment, routedDependencyChecks, error) {
+func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRecord, verifiedAt time.Time) (stagedRouteAssignment, routedDependencyChecks, error) {
 	var empty stagedRouteAssignment
 	var checks routedDependencyChecks
 	p := issued.Permit
@@ -198,7 +200,7 @@ func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRec
 	if err != nil || issued.ReleaseRevision != publication.releaseRevision || issued.InputFence != publication.inputFence {
 		return empty, checks, domain.ErrRouteStagePermit
 	}
-	_, operation, err := compiler.VerifyStagedRoutePermit(base.record.Projection, p, time.Now())
+	_, operation, err := compiler.VerifyStagedRoutePermit(base.record.Projection, p, verifiedAt)
 	if err != nil {
 		return empty, checks, err
 	}

@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -22,13 +21,14 @@ type nodeOPNsenseReturnConfig struct {
 }
 
 func runNodeOPNsensePrepareReturn(args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard node-opnsense-prepare-return --config FILE --permit FILE --sign-key FILE")
+	usage := errors.New("usage: switchyard node-opnsense-prepare-return --config FILE --permit FILE --sign-key FILE [--refresh]")
 	flags := flag.NewFlagSet("node-opnsense-prepare-return", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, permitFile, signKey singleArgument
 	flags.Var(&configFile, "config", "")
 	flags.Var(&permitFile, "permit", "")
 	flags.Var(&signKey, "sign-key", "")
+	refresh := flags.Bool("refresh", false, "observe the previously confirmed return")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !permitFile.set || !signKey.set {
 		return usage
 	}
@@ -51,34 +51,20 @@ func runNodeOPNsensePrepareReturn(args []string, out io.Writer) error {
 		return err
 	}
 	defer clear(key)
-	permitRaw, err := json.Marshal(permit)
-	if err != nil {
-		return err
-	}
 	connection, err := openNodeReceiptConnection(config.Receiver)
 	if err != nil {
 		return err
 	}
 	defer connection.Close()
 	receiver := v1.NewRoutedReceiptServiceClient(connection)
-	authorize := func(ctx context.Context) ([]byte, error) {
-		reply, err := receiver.ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: permitRaw})
-		if err != nil {
-			return nil, err
-		}
-		return reply.Artifact, nil
+	if *refresh {
+		return reportNodeRouteStageObservation(ctx, receiver, out,
+			func(authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)) (domain.SignedRouteStageObservation, error) {
+				return agent.RefreshOPNsenseRouteReturn(ctx, permit, key, authorize)
+			})
 	}
-	proof, err := agent.PrepareOPNsenseRouteReturn(ctx, permit, key, authorize)
-	if err != nil {
-		return err
-	}
-	raw, err := json.Marshal(proof)
-	if err != nil {
-		return err
-	}
-	if _, err := receiver.RecordRouteStageReceipt(ctx, &v1.RecordRouteStageReceiptRequest{SignedReceipt: raw}); err != nil {
-		return err
-	}
-	_, err = out.Write(append(raw, '\n'))
-	return err
+	return reportNodeRouteStageReceipt(ctx, receiver, permit, out,
+		func(authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
+			return agent.PrepareOPNsenseRouteReturn(ctx, permit, key, authorize)
+		})
 }

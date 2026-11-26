@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "79af955 加本提交的阶段就绪 RPC、权威样本和 OPNsense 节点复核。",
+  "environment": {
+    "control": "两个实际 serve，Kratos 26.2.0，PostgreSQL 17.7，意图及独立恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "node": "OPNsense 26.1.11_10 QEMU 临时覆盖盘，FreeBSD VNET，FIB 0 与实际 PF",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-stages",
+      "exit": 0,
+      "transcriptSha256": "83cbf355a57361654fd79ef4dac8d70d5abbf890d8d89832f7ad5e1c966f0944",
+      "planHash": "ae7aa5dadeae7e39f86e056d0ee79b103c4d9db4450befdc3e9a2ee6df107589",
+      "outputExcerpt": [
+        "both formal replicas refreshed an exact result after its installation permit expired, refusing unknown, unauthorized, changed, future or replayed older observations",
+        "the real control plane refused claims on a broken transitive chain and historical replay could not restore withdrawn readiness",
+        "--- PASS: TestIsolatedServeBrowser (17.41s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "e73b1c2f403a82137cadac2722ba4400ae3c92575cc31b43eb791ffbf6c29ac9",
+      "serialSha256": "f41d3f2178dbcdca6548061ed9c4f38e0dd47ec4bde860d3f35cca9ebc441f47",
+      "planHash": "f796b5597296d43b2334225738b5f1c91a55c681abf46d8c628fe337da79fc68",
+      "outputExcerpt": [
+        "native OPNsense signed new readiness samples across both replicas, and rejected native drift on active receipt replay and sample refresh",
+        "--- PASS: TestIsolatedServeBrowser (103.13s)"
+      ]
+    }
+  ],
+  "scope": [
+    "真实控制面双监听：短安装许可实际到期后，原操作无法领取，绑定已收录签名的只读领取可成功。续报更新独立样本，已签发依赖的原修订仍有效。越权证书、错误签名、未入库回执、变化结果、超前或旧样本拒绝。",
+    "真实 OPNsense：两个节点入口分别读取原生 FIB 并签署新就绪，改变同一接口的路由后拒绝重放活跃许可和拒绝续报，恢复路由后成功。不可变原回执的字节及修订保留，实际配置和 PF 未变。"
+  ],
+  "limitations": [
+    "双平台阶段链用夹具签名验证权威与既有依赖许可。真实设备验收覆盖 OPNsense IPv4 回程与续报。自动续报、实时撤销、跨平台原生激活及恢复代次仍待验证。"
+  ]
+}

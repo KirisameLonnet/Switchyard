@@ -12600,7 +12600,7 @@ tasks:
       - icsm-932
       - icsm-860
       - icsm-870
-    notes: v2 正式权威（icsm-1028）及双副本 Work mTLS（icsm-1029）已验证；真实 OPNsense 原生回程拒绝、修复及精确签名重放已验证（icsm-1030）。仍需其它节点原生阶段、自动调度、就绪续报、后继版本回退及跨权威接管。
+    notes: v2 正式权威（icsm-1028）、双副本 Work mTLS（icsm-1029）、真实 OPNsense 原生回程（icsm-1030）及现行阶段独立就绪续报（icsm-1031）通过验证。仍需其它节点原生阶段、自动调度和续报、主动撤销、后继版本回退及跨权威接管。
   - id: icsm-936
     title: 为角色绑定、原生清单与对象操作交付正式 API
     status: ready

@@ -173,9 +173,10 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 	run("assign-route-stages", routeStageAssignRequest{mixedPFScope, "linux", release}, false)
 	issue(pf, domain.PrepareReturn, "early-pf-return", 30, false)
 	issue(pf, domain.ActivateIngress, "early-pf-active", 30, false)
-	expiring := issue(linux, domain.PrepareEgress, "linux-expiring-egress", 3, true)
+	linuxReturn := issue(linux, domain.PrepareReturn, "linux-return", 4, true)
+	linuxReturnReceipt := complete(linuxReturn, signers.linux)
+	expiring := issue(linux, domain.PrepareEgress, "linux-expiring-egress", 5, true)
 	late := sign(expiring, signers.linux)
-	linuxReturn := issue(linux, domain.PrepareReturn, "linux-return", 60, true)
 	linuxProtect := issue(linux, domain.ProtectIngress, "linux-protect", 60, true)
 	if linuxReturn.Assignment != linuxProtect.Assignment || linuxReturn.Target.StepID == linuxProtect.Target.StepID {
 		t.Fatal("independent prepares replaced the shared scope fence")
@@ -198,9 +199,11 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 		t.Fatal("a stage renewal changed the scope fence or retained its old attempt")
 	}
 	complete(linuxEgress, signers.linux)
-	linuxReturnReceipt := complete(linuxReturn, signers.linux)
 	complete(linuxProtect, signers.linux)
 	pfReturn := issue(pf, domain.PrepareReturn, "pf-return", 60, true)
+	observation := verifyRouteStageRefresh(t, ctx, nodes, linuxReturnReceipt, late, signers)
+	// Refresh must preserve the pin already fixed by the issued dependent.
+	claim(pfReturn, true)
 	wrongSigner := sign(pfReturn, signers.linux)
 	run("record-route-stage-receipt", wrongSigner, false)
 	testMixedStageNodeDenials(t, ctx, nodes, pfReturn, sign(pfReturn, signers.pf), wrongSigner)
@@ -229,6 +232,9 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 	}
 	issue(pf, domain.ActivateIngress, pfActive.OperationID, 60, false)
 	run("record-route-stage-receipt", linuxReturnReceipt, true)
+	if _, err := nodes.authorized[mixedLinuxScope][1].RecordRouteStageObservation(ctx, observation); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("a valid observation restored withdrawn readiness: %v", err)
+	}
 	read, err := intent.Get(ctx, key)
 	if err != nil || len(read.Kvs) != 0 {
 		t.Fatalf("exact historical replay restored withdrawn readiness: %v", err)
@@ -236,6 +242,75 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 	checkWork(confirmed, 2)
 	t.Log("the real control plane refused claims on a broken transitive chain and historical replay could not restore withdrawn readiness")
 	t.Log("both official mTLS Work listeners claimed each stage and received its signed result; foreign scope, wrong signer, malformed and expired clients were refused")
+}
+
+func verifyRouteStageRefresh(t *testing.T, ctx context.Context, nodes mixedStageNodeClients,
+	receipt, unrecorded domain.SignedRouteStageReceipt, signers mixedReleaseSigners,
+) *v1.RecordRouteStageObservationRequest {
+	t.Helper()
+	linux := nodes.authorized[mixedLinuxScope]
+	pf := nodes.authorized[mixedPFScope][0]
+	permit := receipt.Receipt.Permit
+	request := &v1.ClaimRouteStageObservationRequest{SignedReceipt: []byte(testJSON(t, receipt))}
+	if _, err := linux[0].ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: []byte(testJSON(t, permit))}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("fixture installation permit was still active: %v", err)
+	}
+	if _, err := linux[0].ClaimRouteStageObservation(ctx,
+		&v1.ClaimRouteStageObservationRequest{SignedReceipt: []byte(testJSON(t, unrecorded))}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("a signed but unrecorded receipt enabled observation: %v", err)
+	}
+	if _, err := pf.ClaimRouteStageObservation(ctx, request); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("a PF node claimed a Linux observation: %v", err)
+	}
+	at, _ := time.Parse(time.RFC3339Nano, receipt.Receipt.ObservedAt)
+	for _, receiver := range linux {
+		claim, err := receiver.ClaimRouteStageObservation(ctx, request)
+		if err != nil {
+			t.Fatalf("an exact confirmed receipt could not claim a fresh observation: %v", err)
+		}
+		if _, _, err := compiler.VerifyStagedRoutePermit(claim.Artifact, permit, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digest, err := receipt.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC()
+	sample := domain.RouteStageObservation{SchemaVersion: domain.RouteStageObservationVersion,
+		Target: permit.Target, OperationID: permit.OperationID, ReceiptDigest: digest,
+		ObservationDigest: receipt.Receipt.ObservationDigest, ObservedAt: start.Format(time.RFC3339Nano)}
+	sign := func(o domain.RouteStageObservation, key ed25519.PrivateKey) *v1.RecordRouteStageObservationRequest {
+		t.Helper()
+		signed, err := domain.SignRouteStageObservation(o, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &v1.RecordRouteStageObservationRequest{SignedObservation: []byte(testJSON(t, signed))}
+	}
+	evaluate := func(receiver v1.RoutedReceiptServiceClient, request *v1.RecordRouteStageObservationRequest, want codes.Code) {
+		t.Helper()
+		if _, err := receiver.RecordRouteStageObservation(ctx, request); status.Code(err) != want {
+			t.Fatalf("stage observation returned %v, want %s", err, want)
+		}
+	}
+	first := sign(sample, signers.linux)
+	evaluate(pf, first, codes.PermissionDenied)
+	evaluate(linux[0], sign(sample, signers.pf), codes.FailedPrecondition)
+	changed := sample
+	changed.ObservationDigest = serveTestDigest([]byte("different-native-result"))
+	evaluate(linux[0], sign(changed, signers.linux), codes.FailedPrecondition)
+	changed = sample
+	changed.ObservedAt = start.Add(time.Minute).Format(time.RFC3339Nano)
+	evaluate(linux[0], sign(changed, signers.linux), codes.FailedPrecondition)
+	evaluate(linux[0], first, codes.OK)
+	evaluate(linux[1], first, codes.OK)
+	sample.ObservedAt = start.Add(time.Nanosecond).Format(time.RFC3339Nano)
+	second := sign(sample, signers.linux)
+	evaluate(linux[1], second, codes.OK)
+	evaluate(linux[0], first, codes.FailedPrecondition)
+	t.Log("both formal replicas refreshed an exact result after its installation permit expired, refusing unknown, unauthorized, changed, future or replayed older observations")
+	return second
 }
 
 type mixedStageNodeClients struct {

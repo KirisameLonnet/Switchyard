@@ -73,20 +73,33 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	// Reserve before descending, so a cycle fails on the sentinel.
 	seen[target.StepID] = empty
 	key := routeStageReadyKey(s.root, target)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+	observationKey := routeStageObservationKey(s.root, target)
+	view, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(observationKey)).Commit()
 	if err != nil {
 		return empty, ErrRoutedDependency
 	}
-	rows, err := transactionReads(view.Responses, 1)
+	rows, err := transactionReads(view.Responses, 2)
 	if err != nil {
 		return empty, ErrRoutedDependency
 	}
 	ready := rows[0]
 	signed, valid := readSignedRouteStage(ready, s.writer.head)
 	p := signed.Receipt.Permit
-	horizon, fresh := routeStageFreshness(signed.Receipt.ObservedAt, time.Now())
-	if !valid || !fresh || p.Target != target || p.Assignment.Release != assignment.Release ||
+	if !valid || p.Target != target || p.Assignment.Release != assignment.Release ||
 		p.Assignment.Scope == assignment.Scope && p.Assignment != assignment {
+		return empty, ErrRoutedDependency
+	}
+	observation := rows[1]
+	observedAt := signed.Receipt.ObservedAt
+	if observation != nil {
+		latest, err := readRouteStageObservation(observation, ready, signed, s.writer.head)
+		if err != nil {
+			return empty, ErrRoutedDependency
+		}
+		observedAt = latest.Observation.ObservedAt
+	}
+	horizon, fresh := routeStageFreshness(observedAt, time.Now())
+	if !fresh {
 		return empty, ErrRoutedDependency
 	}
 	pin := domain.RouteStagePin{Identity: target, AssignmentFence: p.Assignment.Fence, AttemptFence: p.AttemptFence,
@@ -112,7 +125,9 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	if !valid || !active.Permit.Equal(p) || err != nil || current.Assignment != p.Assignment || ready.ModRevision <= rows[1].ModRevision {
 		return empty, ErrRoutedDependency
 	}
-	fence := routedDependencyChecks{expiresAt: horizon, conditions: []clientv3.Cmp{recordCondition(key, ready)}}
+	fence := routedDependencyChecks{expiresAt: horizon, conditions: []clientv3.Cmp{
+		recordCondition(key, ready), recordCondition(observationKey, observation),
+	}}
 	for i, name := range names {
 		fence.conditions = append(fence.conditions, recordCondition(name, rows[i]))
 	}
@@ -172,7 +187,7 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	if !sameDurableAssignment(rows[2], rows[0]) || !p.ValidAt(now) || rows[3] != nil || len(rows) == 5 && rows[4] != nil {
 		return domain.ErrRouteStageReceipt
 	}
-	_, deps, err := s.pinRouteStageExecution(ctx, issued)
+	_, deps, err := s.pinRouteStageExecution(ctx, issued, now)
 	if err != nil {
 		return err
 	}

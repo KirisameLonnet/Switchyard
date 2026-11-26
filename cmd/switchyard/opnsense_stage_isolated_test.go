@@ -133,6 +133,12 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		history.Kvs[0].ModRevision != ready.Kvs[0].ModRevision || strings.TrimSpace(string(history.Kvs[0].Value)) != testJSON(t, signed) {
 		t.Fatal("the native signed return was not recorded atomically with readiness")
 	}
+	observed, err := intent.Get(ctx, checkPrefix+"observations/"+encoded([]byte(permit.Target.StepID)))
+	var sample domain.SignedRouteStageObservation
+	if err != nil || len(observed.Kvs) != 1 || observed.Kvs[0].Version != 2 || observed.Kvs[0].ModRevision <= ready.Kvs[0].ModRevision ||
+		json.Unmarshal(observed.Kvs[0].Value, &sample) != nil || !sample.Observation.Matches(signed) {
+		t.Fatal("native refresh did not retain the immutable result alongside both signed readiness samples")
+	}
 	for _, client := range []*http.Client{browser, peer} {
 		code, body := serveTestRequest(t, ctx, client, http.MethodGet, "/v1/commit-work"+query, nil, false)
 		var response v1.GetCommitWorkResponse

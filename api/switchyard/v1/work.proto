@@ -38,6 +38,8 @@ service RoutedReceiptService {
   rpc RecordOPNsenseConflict(RecordOPNsenseConflictRequest) returns (RecordOPNsenseConflictResponse);
   rpc ClaimRouteStage(ClaimRouteStageRequest) returns (ClaimRouteStageResponse);
   rpc RecordRouteStageReceipt(RecordRouteStageReceiptRequest) returns (RecordRouteStageReceiptResponse);
+  rpc ClaimRouteStageObservation(ClaimRouteStageObservationRequest) returns (ClaimRouteStageObservationResponse);
+  rpc RecordRouteStageObservation(RecordRouteStageObservationRequest) returns (RecordRouteStageObservationResponse);
 }
 
 message RecordRoutedReceiptRequest {
@@ -105,6 +107,24 @@ message RecordRouteStageReceiptRequest {
 
 // Success acknowledges the durable exact stage result or its historical replay.
 message RecordRouteStageReceiptResponse {}
+
+message ClaimRouteStageObservationRequest {
+  // Exact signed receipt already recorded for the current stage result.
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ClaimRouteStageObservationResponse {
+  // Scope projection for read-only observation. This does not authorize installation.
+  bytes artifact = 1;
+}
+
+message RecordRouteStageObservationRequest {
+  // Canonical switchyard.route-stage-observation.v2 signed envelope.
+  bytes signed_observation = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Success acknowledges freshness for the immutable result referenced by the sample.
+message RecordRouteStageObservationResponse {}
 
 message GetCommitWorkRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];

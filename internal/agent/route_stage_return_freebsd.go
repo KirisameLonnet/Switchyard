@@ -26,6 +26,18 @@ func PrepareOPNsenseRouteReturn(ctx context.Context, permit domain.RouteStagePer
 	return PrepareRouteReturn(ctx, opnsense.GatewayJournalDirectory, permit, key, authorize, observeOPNsenseRouteReturn)
 }
 
+func RefreshOPNsenseRouteReturn(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+) (domain.SignedRouteStageObservation, error) {
+	if permit.Target.Platform != string(compiler.RoutePlatformOPNsense) {
+		return domain.SignedRouteStageObservation{}, domain.ErrRouteStageObservation
+	}
+	if err := ensureOPNsenseJournalDirectory(); err != nil {
+		return domain.SignedRouteStageObservation{}, err
+	}
+	return RefreshRouteReturn(ctx, opnsense.GatewayJournalDirectory, permit, key, authorize, observeOPNsenseRouteReturn)
+}
+
 func observeOPNsenseRouteReturn(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {
 	if artifact.OPNsense == nil || len(artifact.OPNsense.ReturnPaths) == 0 {
 		return "", opnsense.ErrReturnRoute

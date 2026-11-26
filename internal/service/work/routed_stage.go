@@ -12,10 +12,16 @@ import (
 )
 
 const routeStageMessageLimit = 128 << 10
+const routeStageSampleLimit = 8 << 10
 
 type routeStageAuthority interface {
 	ClaimRouteStage(context.Context, domain.RouteStagePermit) ([]byte, error)
 	RecordRouteStageReceipt(context.Context, domain.SignedRouteStageReceipt) error
+}
+
+type routeStageObserver interface {
+	ClaimRouteStageObservation(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)
+	RecordRouteStageObservation(context.Context, domain.SignedRouteStageObservation) error
 }
 
 func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.ClaimRouteStageRequest) (*v1.ClaimRouteStageResponse, error) {
@@ -63,8 +69,53 @@ func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, requ
 	return &v1.RecordRouteStageReceiptResponse{}, nil
 }
 
+func (s *RoutedReceiptService) ClaimRouteStageObservation(ctx context.Context, request *v1.ClaimRouteStageObservationRequest) (*v1.ClaimRouteStageObservationResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var proof domain.SignedRouteStageReceipt
+	if !decodeCanonicalNodeMessage(request.GetSignedReceipt(), &proof, routeStageMessageLimit) || !proof.Receipt.Permit.Valid() {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed route stage receipt")
+	}
+	if proof.Receipt.Permit.Target.Scope != scope {
+		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
+	}
+	observer, ok := s.writer.(routeStageObserver)
+	if !ok {
+		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
+	}
+	raw, err := observer.ClaimRouteStageObservation(ctx, proof)
+	if err != nil {
+		return nil, routeStageFailure(err)
+	}
+	return &v1.ClaimRouteStageObservationResponse{Artifact: raw}, nil
+}
+
+func (s *RoutedReceiptService) RecordRouteStageObservation(ctx context.Context, request *v1.RecordRouteStageObservationRequest) (*v1.RecordRouteStageObservationResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var sample domain.SignedRouteStageObservation
+	if !decodeCanonicalNodeMessage(request.GetSignedObservation(), &sample, routeStageSampleLimit) || !sample.Observation.Valid() {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed route stage observation")
+	}
+	if sample.Observation.Target.Scope != scope {
+		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
+	}
+	observer, ok := s.writer.(routeStageObserver)
+	if !ok {
+		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
+	}
+	if err := observer.RecordRouteStageObservation(ctx, sample); err != nil {
+		return nil, routeStageFailure(err)
+	}
+	return &v1.RecordRouteStageObservationResponse{}, nil
+}
+
 func routeStageFailure(err error) error {
-	if errors.Is(err, domain.ErrRouteStagePermit) || errors.Is(err, domain.ErrRouteStageReceipt) {
+	if errors.Is(err, domain.ErrRouteStagePermit) || errors.Is(err, domain.ErrRouteStageReceipt) || errors.Is(err, domain.ErrRouteStageObservation) {
 		return status.Error(codes.FailedPrecondition, "route stage verification failed")
 	}
 	return status.Error(codes.Unavailable, "route stage authority is unavailable")
