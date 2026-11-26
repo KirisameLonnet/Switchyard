@@ -20,6 +20,21 @@ type nodeOPNsenseReturnConfig struct {
 	Receiver  nodeReceiptEndpoint      `json:"receiver"`
 }
 
+func runNodeOPNsenseFollowStages(args []string, out io.Writer) error {
+	return runNodeStageFollow("node-opnsense-follow-stages", args, out, func(path string) (nodeStageFollowConfig, error) {
+		var config nodeOPNsenseReturnConfig
+		if readAuthorizeInput(path, &config, 128<<10) != nil {
+			return nodeStageFollowConfig{}, domain.ErrRouteStagePermit
+		}
+		handlers := []nodeStageHandler{
+			{domain.PrepareEgress, agent.PrepareOPNsenseRouteEgress, agent.RefreshOPNsenseRouteEgress},
+			{domain.PrepareReturn, agent.PrepareOPNsenseRouteReturn, agent.RefreshOPNsenseRouteReturn},
+			{domain.ProtectIngress, agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress},
+		}
+		return nodeStageFollowConfig{config.Authority, config.Scope, config.Receiver, "opnsense", handlers}, nil
+	})
+}
+
 func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) error {
 	usage := errors.New("usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]")
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)

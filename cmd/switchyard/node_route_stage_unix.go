@@ -21,25 +21,39 @@ func readNodeRouteStagePermit(ctx context.Context, receiver v1.RoutedReceiptServ
 			return permit, domain.ErrRouteStagePermit
 		}
 	} else {
-		current, err := receiver.CurrentRouteStage(ctx, &v1.CurrentRouteStageRequest{Stage: string(stage)})
+		current, err := discoverNodeRouteStage(ctx, receiver, scope, platform, stage)
 		if err != nil {
 			return permit, err
 		}
 		if refresh && !current.Recorded {
 			return permit, domain.ErrRouteStageObservation
 		}
-		if len(current.Permit) > 128<<10 || json.Unmarshal(current.Permit, &permit) != nil {
-			return permit, domain.ErrRouteStagePermit
-		}
-		raw, err := json.Marshal(permit)
-		if err != nil || !bytes.Equal(raw, current.Permit) {
-			return permit, domain.ErrRouteStagePermit
-		}
+		return current.Permit, nil
 	}
 	if !permit.Valid() || permit.Target.Stage != stage || permit.Target.Platform != platform || permit.Target.Scope != scope {
 		return domain.RouteStagePermit{}, domain.ErrRouteStagePermit
 	}
 	return permit, nil
+}
+
+func discoverNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceClient,
+	scope domain.NodeRecoveryScope, platform string, stage domain.NativeStage,
+) (domain.RouteStageCurrent, error) {
+	var empty domain.RouteStageCurrent
+	current, err := receiver.CurrentRouteStage(ctx, &v1.CurrentRouteStageRequest{Stage: string(stage)})
+	if err != nil {
+		return empty, err
+	}
+	var permit domain.RouteStagePermit
+	if len(current.Permit) > 128<<10 || json.Unmarshal(current.Permit, &permit) != nil ||
+		!permit.Valid() || permit.Target.Stage != stage || permit.Target.Platform != platform || permit.Target.Scope != scope {
+		return empty, domain.ErrRouteStagePermit
+	}
+	raw, err := json.Marshal(permit)
+	if err != nil || !bytes.Equal(raw, current.Permit) {
+		return empty, domain.ErrRouteStagePermit
+	}
+	return domain.RouteStageCurrent{Permit: permit, Recorded: current.Recorded}, nil
 }
 
 func reportNodeRouteStageReceipt(ctx context.Context, receiver v1.RoutedReceiptServiceClient,

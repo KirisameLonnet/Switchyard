@@ -297,6 +297,9 @@ if [ "$mode" = serve-linux-stage-return ]; then
     . "$root/internal/integration/orykratos/linux_stage_protect_fixture.sh"
     prepare_linux_stage_protect
   fi
+  if [ "${SWITCHYARD_LINUX_STAGE:-}" = follow ]; then
+    . "$root/internal/integration/orykratos/linux_stage_follow_fixture.sh"
+  fi
 fi
 if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$routed_native" = 1 ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"
@@ -456,6 +459,7 @@ if [ "$mode" = serve-opnsense-node ]; then
   esac
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_PF_TEST_GUARDED="${SWITCHYARD_PF_TEST_GUARDED:-0}" \
+    -e SWITCHYARD_PF_TEST_STAGE_FOLLOW="${SWITCHYARD_PF_TEST_STAGE_FOLLOW:-0}" \
     -e SWITCHYARD_PF_TEST_APPLY="${SWITCHYARD_PF_TEST_APPLY:-0}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$pf_test_timeout" &
   control_test=$!
@@ -482,7 +486,11 @@ elif [ "$mode" = serve-linux-stage-return ]; then
     -e SWITCHYARD_LINUX_STAGE="${SWITCHYARD_LINUX_STAGE:-}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
-  if [ "${SWITCHYARD_LINUX_STAGE:-}" = protect ]; then exercise_linux_stage_protect; else exercise_linux_stage_return; fi
+  case "${SWITCHYARD_LINUX_STAGE:-}" in
+    protect) exercise_linux_stage_protect ;;
+    follow) exercise_linux_stage_follow ;;
+    *) exercise_linux_stage_return ;;
+  esac
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-console ]; then

@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-935"],
+  "checkout": "773c070 加本提交的节点常驻准备进程、正式入口和原生联测。",
+  "environment": {
+    "control": "实际双 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图与恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "linux": "Linux 7.3.0-2-cachyos-bore-lto，BIRD 3.4.0，nftables 1.1.7，独立网络命名空间",
+    "opnsense": "OPNsense 26.1.11_10 QEMU/KVM，实际 PF 和 FreeBSD VNET，临时内存文件系统覆盖盘",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_LINUX_STAGE=follow internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "b164a8bd4e6f0c73ec0c4abd5e8b39562dfdd3ab4d12c4af0fa4be76bc275cf5",
+      "planHash": "dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc",
+      "outputExcerpt": [
+        "actual Linux follower waited for permits, completed all native preparations, detected egress failure and resumed signed observations through the other Work replica",
+        "--- PASS: TestIsolatedServeBrowser (15.33s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/dev/shm/switchyard-stage-follow.EfSlFs SWITCHYARD_PF_TEST_STAGE_FOLLOW=1 SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "4d3c683b62b74a3fccc65d4bbcfd43235a0bb8f826b7d94f3a894df2878e175a",
+      "serialSha256": "8c0ac8cd50039bef28758c8c30559f8f2d26531ce9f52af7257df1b01989b57f",
+      "planHash": "8f522a6c458a2f54fbca18a215a211a36ced5f43f7e50b459bf350c1b7baa297",
+      "outputExcerpt": [
+        "actual OPNsense follower reobserved egress, return and ingress protection through an official Work replica using the retained native journals",
+        "--- PASS: TestIsolatedServeBrowser (80.66s)"
+      ]
+    }
+  ],
+  "scope": [
+    "Linux 节点守候尚未签发的许可，签署实际三个准备阶段并安装正式源阻断。注入真实选路黑洞，节点报告出口不可用。恢复后重启指向另一 Work 副本，确认原有批次、分类及相邻 ACL 都未被改写，三个签名样本均续报。",
+    "真机 OPNsense 常驻进程从持久准备签名重新核对活动出口、回程和保护，更新三个不同签名样本。两个独立平台的 Work 仍等待原生激活。"
+  ],
+  "limitations": [
+    "Linux 常驻路径执行准备与恢复；OPNsense 常驻复核从已签名的原生阶段启动。两个夹具各有独立拓扑。激活后的常驻处理、同拓扑转发、长期负载及后继发布待验收。"
+  ]
+}

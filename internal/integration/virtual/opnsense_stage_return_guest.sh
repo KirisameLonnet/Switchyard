@@ -87,6 +87,29 @@ prepare_return assigned discover --refresh > "$work/stage-new-sample.json"
 prepare_egress replica --refresh > "$work/stage-egress-sample.json"
 jq -es '.[0].observation.receiptSha256 == .[1].observation.receiptSha256 and .[0].signature != .[1].signature' \
   "$work/stage-sample.json" "$work/stage-new-sample.json" > /dev/null
+if [ -f /mnt/probe/follow-route-stages ]; then
+  /mnt/probe/switchyard node-opnsense-follow-stages --config "$work/stage-replica.json" \
+    --sign-key "$client_dir/routed-signing.seed" > "$work/stage-follower.jsonl" 2> "$work/stage-follower.err" &
+  follower_pid=$!
+  for stage in prepare-egress prepare-return protect-ingress; do
+    found=0
+    for attempt in $(seq 1 80); do
+      if jq -es --arg stage "$stage" 'any(.[]; .stage == $stage and .state == "observed")' "$work/stage-follower.jsonl" >/dev/null; then
+        found=1
+        break
+      fi
+      kill -0 "$follower_pid" 2>/dev/null || break
+      sleep .1
+    done
+    if [ "$found" != 1 ]; then
+      cat "$work/stage-follower.jsonl" "$work/stage-follower.err"
+      exit 1
+    fi
+  done
+  kill -TERM "$follower_pid"
+  wait "$follower_pid"
+  echo 'native OPNsense follower renewed all three confirmed preparations through the second Work mTLS replica'
+fi
 test "$(sha256 -q /conf/config.xml)" = "$config_before"
 test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
 packet_connect 192.0.2.42 45115 swy-exit-a

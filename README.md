@@ -140,6 +140,8 @@ OPNsense 可用 `node-opnsense-prepare-return --config FILE --sign-key FILE [--p
 
 `node-routed-protect-ingress` 为初次发布安装只阻断本计划受管源的 nftables 防护。持久记录核对分类链与原生前态，允许在中断后识别同一批规则和重发原签名。完成后可用 `--refresh` 核对该批的活动防护。[Linux 原生入口保护验收](verification/linux-native-stage-protect-2026-11-26.json)
 
+使用 `node-routed-follow-stages` 或 `node-opnsense-follow-stages` 并提供 `--config FILE --sign-key FILE`，可持续领取出口、回程与入口保护阶段。节点等待当前许可，签署已核对的原生结果，重启后继续复核原签名，并输出阶段状态变化。[节点常驻准备验收](verification/mixed-native-stage-follow-2026-11-26.json)
+
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 
 在 OpenWrt 25.12.6 x86/64 上运行 `switchyard node-openwrt-inspect`，可独立读取 UCI 已提交声明、netifd 接口状态、fw4 渲染结果及活动 nftables 表摘要。共享 UCI 待提交修改或两次采样不一致时返回失败，声明和活动摘要可用于判断原生 reload 前后的变化。[OpenWrt 原生观察验收](verification/openwrt-native-observation-2026-11-25.json)

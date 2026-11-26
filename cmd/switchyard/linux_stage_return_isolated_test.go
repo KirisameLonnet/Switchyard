@@ -98,6 +98,20 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatalf("the formal artifact did not bind the two Linux reply paths: %v", err)
 	}
 	stageLinuxReturnCredentials(t, dir, config, *program.Linux, serverPEM, machines, signers)
+	if os.Getenv("SWITCHYARD_LINUX_STAGE") == "follow" {
+		writeServeTestFile(t, "/tmp/linux-stage-request", []byte("ready\n"))
+		waitLinuxStageMarker(t, ctx, "follow-waiting", 20*time.Second)
+		permits := make([]domain.RouteStagePermit, 0, 3)
+		for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress} {
+			var permit domain.RouteStagePermit
+			run("issue-route-stage", routeStageIssueRequest{assignment, stage, "linux-follow-" + string(stage), 90}, &permit)
+			permits = append(permits, permit)
+		}
+		prefix := config.ETCD.Root + "/tenants/" + encoded(scope.TenantID) + "/nodes/" + encoded(scope.NodeID) +
+			"/namespaces/" + encoded(scope.NamespaceID) + "/route-stages/"
+		verifyLinuxStageFollower(t, ctx, intent, prefix, permits, signers.linux, query, first, second)
+		return
+	}
 	if linuxStageProtectionFixture() {
 		var permit domain.RouteStagePermit
 		run("issue-route-stage", routeStageIssueRequest{assignment, domain.ProtectIngress, "linux-native-stage-protect", 60}, &permit)

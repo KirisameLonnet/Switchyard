@@ -21,6 +21,21 @@ type nodeLinuxReturnConfig struct {
 	agent.RoutedExecutor
 }
 
+func runNodeRoutedFollowStages(args []string, out io.Writer) error {
+	return runNodeStageFollow("node-routed-follow-stages", args, out, func(path string) (nodeStageFollowConfig, error) {
+		var config nodeLinuxReturnConfig
+		if readAuthorizeInput(path, &config, 128<<10) != nil {
+			return nodeStageFollowConfig{}, domain.ErrRouteStagePermit
+		}
+		handlers := []nodeStageHandler{
+			{domain.PrepareEgress, config.PrepareLinuxRouteEgress, config.RefreshLinuxRouteEgress},
+			{domain.PrepareReturn, config.PrepareLinuxRouteReturn, config.RefreshLinuxRouteReturn},
+			{domain.ProtectIngress, config.ProtectLinuxRouteIngress, config.RefreshLinuxRouteProtection},
+		}
+		return nodeStageFollowConfig{config.Authority, config.Scope, config.Receiver, "linux", handlers}, nil
+	})
+}
+
 func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) error {
 	usage := errors.New("usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]")
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)

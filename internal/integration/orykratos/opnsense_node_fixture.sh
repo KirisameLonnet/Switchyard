@@ -50,6 +50,10 @@ prepare_formal_opnsense_node() {
       test "${SWITCHYARD_PF_TEST_FAMILY:-inet}" = inet
       touch "$work/pf-iso/sign-gateway-receipt"
       cp "$pf_fixture/opnsense_stage_return_guest.sh" "$work/pf-iso/staged-return.sh"
+      if [ "${SWITCHYARD_PF_TEST_STAGE_FOLLOW:-0}" = 1 ]; then
+        test "${SWITCHYARD_PF_TEST_GUARDED:-0}" = 1
+        touch "$work/pf-iso/follow-route-stages"
+      fi
       ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;

@@ -2640,3 +2640,20 @@ evidence:
       - icsm-89
     limitations:
       - 初始进入保护阶段。后续实际激活、联合转发、旧连接和权威代次需独立验收。
+  - id: icsm-1040
+    title: 两平台正式常驻节点领取和续报原生准备阶段
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-native-stage-follow-2026-11-26.json
+    scenario: 实际 Linux 等待并执行三个准备阶段，遇出口黑洞报告不可用，修复和节点重启后从另一 Work 续报。真实 PF 常驻从已收录本地签名复核三阶段。
+    version: 773c070 加本提交，Linux 7.3.0、OPNsense 26.1.11_10、etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-110
+    limitations:
+      - 节点准备循环，混合激活后运行、跨节点实际转发及性能仍需验收。

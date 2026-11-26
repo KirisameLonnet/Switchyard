@@ -142,6 +142,21 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		!measuredEgress.Receipt.Permit.Equal(egressPermit) || measuredEgress.Receipt.ObservationDigest == signed.Receipt.ObservationDigest {
 		t.Fatal("native PF egress did not record its own exact readiness")
 	}
+	following := os.Getenv("SWITCHYARD_PF_TEST_STAGE_FOLLOW") == "1"
+	validSampleCount := func(actual, direct int64) bool {
+		if following {
+			return actual > direct
+		}
+		return actual == direct
+	}
+	if following {
+		rows, err := intent.Get(ctx, checkPrefix+"observations/"+encoded([]byte(egressPermit.Target.StepID)))
+		var sample domain.SignedRouteStageObservation
+		if err != nil || len(rows.Kvs) != 1 || rows.Kvs[0].Version < 2 ||
+			json.Unmarshal(rows.Kvs[0].Value, &sample) != nil || !sample.Observation.Matches(measuredEgress) {
+			t.Fatal("unattended OPNsense did not reobserve the exact egress")
+		}
+	}
 	if guarded {
 		rows, err := intent.Txn(ctx).Then(
 			clientv3.OpGet(checkPrefix+"ready/"+encoded([]byte(ingressPermit.Target.StepID))),
@@ -154,7 +169,8 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		samples := rows.Responses[1].GetResponseRange().Kvs
 		var observedBoundary domain.SignedRouteStageReceipt
 		var refreshedBoundary domain.SignedRouteStageObservation
-		if len(ready) != 1 || ready[0].Version != 1 || len(samples) != 1 || samples[0].ModRevision <= ready[0].ModRevision ||
+		if len(ready) != 1 || ready[0].Version != 1 || len(samples) != 1 || !validSampleCount(samples[0].Version, 1) ||
+			samples[0].ModRevision <= ready[0].ModRevision ||
 			json.Unmarshal(ready[0].Value, &observedBoundary) != nil || json.Unmarshal(samples[0].Value, &refreshedBoundary) != nil ||
 			!observedBoundary.Receipt.Permit.Equal(ingressPermit) || !refreshedBoundary.Observation.Matches(observedBoundary) {
 			t.Fatal("native PF ingress protection was not confirmed and renewed under its exact stage")
@@ -168,7 +184,7 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 	}
 	observed, err := intent.Get(ctx, checkPrefix+"observations/"+encoded([]byte(permit.Target.StepID)))
 	var sample domain.SignedRouteStageObservation
-	if err != nil || len(observed.Kvs) != 1 || observed.Kvs[0].Version != 2 || observed.Kvs[0].ModRevision <= ready.Kvs[0].ModRevision ||
+	if err != nil || len(observed.Kvs) != 1 || !validSampleCount(observed.Kvs[0].Version, 2) || observed.Kvs[0].ModRevision <= ready.Kvs[0].ModRevision ||
 		json.Unmarshal(observed.Kvs[0].Value, &sample) != nil || !sample.Observation.Matches(signed) {
 		t.Fatal("native refresh did not retain the immutable result alongside both signed readiness samples")
 	}
@@ -181,4 +197,7 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		}
 	}
 	t.Logf("real OPNsense PrepareReturn measured, persisted and signed native FIB state for v2 %s through formal mTLS; Work stayed awaiting", hash)
+	if following {
+		t.Log("actual OPNsense follower reobserved egress, return and ingress protection through an official Work replica using the retained native journals")
+	}
 }
