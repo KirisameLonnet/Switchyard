@@ -19,8 +19,7 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 	}
 	native := mixedRouteCompilation{IR: candidate.IR}
 	for _, plan := range candidate.Linux {
-		if len(plan.PrerequisiteScopes) != 0 || len(plan.ExistingSNAT) != 0 || !plan.validReturn() ||
-			plan.Return != nil && linuxReturnHasRemoteConsumer(candidate.Steps, plan.scope()) {
+		if len(plan.PrerequisiteScopes) != 0 || len(plan.ExistingSNAT) != 0 || !plan.validReturn(tenant, candidate.Steps) {
 			return empty, ErrInvalidPlan
 		}
 		native.Linux = append(native.Linux, plan.LinuxHostNativePlan)
@@ -38,6 +37,9 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		if !validMixedPFReturns(tenant, plan) {
 			return empty, ErrInvalidPlan
 		}
+	}
+	if !validMixedLinuxTransitWitnesses(candidate) {
+		return empty, ErrInvalidPlan
 	}
 	ir, err := json.Marshal(candidate.IR)
 	if err != nil {

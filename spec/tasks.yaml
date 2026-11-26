@@ -12499,7 +12499,7 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-958
-    notes: 正式 v1 和 v2 登记、预览、提交、下载及同 PlanHash 联测已通过；v2 还有离线解释、作用域投影、分阶段权威，真实 PF FIB-0 观察另有实测。证据 icsm-1026/1027/1028。等待同拓扑双平台原生阶段下发与故障复核。
+    notes: 混合 v2 的 PF 原生回程、本地 Linux 回程和 PF 依赖的 Linux 逐流过境均有实现，过境编译及真实 FIB 证据见 icsm-1044。继续补齐完整路径类别、正式双平台实包拓扑及剩余能力。
     lifecycle: active
     readiness: ready
     claim:

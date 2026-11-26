@@ -2710,3 +2710,21 @@ evidence:
       - icsm-89
     limitations:
       - 单隔离 Linux 路由节点。混合节点长期续报、实包、常驻激活与已确认故障补偿仍需验收。
+  - id: icsm-1044
+    title: 混合编译与原生 Linux 逐流过境回程
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/linux-stage-transit-return-2026-11-26.json
+    scenario: 同一个混合 PlanHash 的两个投影固定逐流过境和相关摘要。隔离原生 Linux 验证双栈回程与真实故障拒绝，旧制品仍可读取。
+    version: 5c3fcec 加本提交，Linux 7.3.0，Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-931
+      - icsm-935
+      - icsm-77
+      - icsm-78
+      - icsm-82
+    limitations:
+      - 编译和实际 Linux FIB 核对。混合正式发布实包、NAT、Linux 发起的其他过境依赖等仍待验收。

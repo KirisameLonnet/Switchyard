@@ -29,8 +29,9 @@ type mixedRouteCompilationV2 struct {
 }
 
 type OPNsenseStagedPlan struct {
-	Native      OPNsenseNativePlan   `json:"native"`
-	ReturnPaths []OPNsenseReturnPath `json:"returnPaths"`
+	Native              OPNsenseNativePlan           `json:"native"`
+	ReturnPaths         []OPNsenseReturnPath         `json:"returnPaths"`
+	LinuxTransitReturns []OPNsenseLinuxTransitReturn `json:"linuxTransitReturns,omitempty"`
 }
 
 type OPNsenseReturnPath struct {
@@ -72,6 +73,7 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	}
 	slices.SortFunc(pfScopes, compareHostScopes)
 	graph := make(mixedStageGraph)
+	transit := make(linuxTransitReturns)
 	result := mixedRouteCompilationV2{SchemaVersion: MixedRoutePlanSchemaV2, Inputs: manifest, IR: mixedRouteIR{resolved, host.planSchema}}
 	linux, err := lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
 		func(scope compileNodeScope, witness domain.PathWitnessInput, trace domain.PathTraceResult) error {
@@ -90,6 +92,9 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		plan.Native, err = pf.lower(compileNodeScope{scope.NodeID, scope.NamespaceID}, resolved.Policy, &classes,
 			func(witness domain.PathWitnessInput, trace domain.PathTraceResult, rule domain.OPNsenseFilterRule) error {
 				if err := graph.addPath(scope, managed, witness, trace); err != nil {
+					return err
+				}
+				if err := transit.collectPF(scope, witness, trace.Return, rule, managed, host.leases); err != nil {
 					return err
 				}
 				proof, err := exactOPNsenseReturnPath(scope, witness, trace.Return, rule)
@@ -115,19 +120,29 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		staged := LinuxStagedPlan{LinuxHostNativePlan: plan}
 		capability := host.leases[compileNodeScope{scope.NodeID, scope.NamespaceID}].Return
 		if capability != nil {
-			if graph.linuxReturnNeededByRemote(scope) {
-				return empty, mixedPathDiagnostic(scope, "staged Linux return capability does not cover transit for another managed scope")
-			}
-			staged.Return, err = capability.lower(plan.Program)
+			staged.Return, err = capability.lower(plan.Program, transit.scoped(scope))
 			if err != nil {
 				return empty, err
 			}
 		}
 		result.Linux = append(result.Linux, staged)
 	}
+	references, err := mixedLinuxTransitReferences(result.Linux)
+	if err != nil {
+		return empty, err
+	}
+	for i := range result.OPNsense {
+		result.OPNsense[i].LinuxTransitReturns = references[result.OPNsense[i].Native.scope()]
+	}
 	steps, err := graph.steps(result)
 	if err != nil {
 		return empty, err
+	}
+	for _, plan := range result.Linux {
+		capability := host.leases[compileNodeScope{plan.scope().NodeID, plan.scope().NamespaceID}].Return
+		if !plan.validReturn(tenant, steps) || plan.Return == nil && capability != nil && linuxReturnRequired(plan.scope(), steps) {
+			return empty, mixedPathDiagnostic(plan.scope(), "staged Linux return capability does not cover transit for another managed scope")
+		}
 	}
 	ir, err := json.Marshal(result.IR)
 	if err != nil {

@@ -132,6 +132,8 @@ v2 运维入口 `assign-route-stages`、`issue-route-stage`、`claim-route-stage
 
 Linux 可用 `node-routed-prepare-return --config FILE --sign-key FILE [--permit FILE] [--refresh]` 核对实际双栈直连回程并通过 Work mTLS 上报。节点配置包含只读恢复权威、作用域、mTLS 接收端、`journalDirectory`、`returnTable` 与两条原生链租约。冻结能力为 `linux.nodes[].return` 提供 `table` 和 `directRoutes`，每项登记原生 `interface` 与 `prefix`。[Linux 原生回程阶段验收](verification/linux-native-stage-return-2026-11-26.json)
 
+如果 OPNsense 的回复经过具有实际出接口的 Linux 节点，可在该 Linux 冻结回程能力中用 `transitRoutingContextId` 映射路径的选路上下文到 `table`。节点将逐流核对实际 FIB、进出接口、下一跳及 MTU。该版本支持无地址变换和无标记的 IP 回程。[混合过境回程编译及 Linux 原生验收](verification/linux-stage-transit-return-2026-11-26.json)
+
 OPNsense 可用 `node-opnsense-prepare-return --config FILE --sign-key FILE [--permit FILE] [--refresh]` 领取 v2 回程阶段，核对 FIB 0 并经正式 Work mTLS 上报持久签名。配置包含只读恢复权威、节点作用域和 mTLS 接收端。两个平台省略 `--permit` 时由 Work 返回该证书作用域的当前许可。完成后可加 `--refresh` 重新核对回程并续报，原安装许可到期后也可执行。[OPNsense 原生回程阶段验收](verification/opnsense-native-stage-return-2026-11-26.json) · [节点许可发现验收](verification/mixed-stage-discovery-2026-11-26.json)
 
 `node-routed-prepare-egress` 和 `node-opnsense-prepare-egress` 使用同一节点配置和领取流程。Linux 核对受管标记所选的 RPDB、FIB 及已登记 WireGuard 状态，OPNsense 核对厂商网关模型、活动 PF 和 FIB 0 的实际下一跳。两个命令分别持久保存出口阶段的签名，并支持 `--refresh`。[原生出口准备验收](verification/mixed-native-stage-egress-2026-11-26.json)

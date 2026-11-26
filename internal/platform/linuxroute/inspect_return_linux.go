@@ -25,8 +25,9 @@ type returnRouteState struct {
 }
 
 type returnProgramState struct {
-	Routes []returnRouteState
-	Rules  []inventory.LinuxRuleObservation
+	Routes  []returnRouteState
+	Rules   []inventory.LinuxRuleObservation
+	Transit []transitReturnState `json:",omitempty"`
 }
 
 // InspectReturnProgram proves the compiled unmarked, directly attached reply
@@ -121,6 +122,14 @@ func inspectReturnSnapshot(ctx context.Context, program domain.LinuxRoutedProgra
 			return returnProgramState{}, ErrReturnPath
 		}
 		result.Routes = append(result.Routes, returnRouteState{From: egress, To: ingress, FIB: first})
+	}
+	for _, path := range proof.Transit {
+		from, to := byName[path.State.IngressInterfaceID], byName[path.Selection.OutgoingInterfaceID]
+		transit, err := inspectTransitReturn(ctx, proof.Table, path, from, to, rpdb.Rules, dump.Routes)
+		if err != nil {
+			return returnProgramState{}, err
+		}
+		result.Transit = append(result.Transit, transit)
 	}
 	return result, nil
 }

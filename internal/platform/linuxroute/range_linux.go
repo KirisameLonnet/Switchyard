@@ -117,7 +117,7 @@ func stableReturnRoute(routes []inventory.LocalRoute, rules []inventory.LinuxRul
 		if route.Destination.Bits() < selected.Destination.Bits() {
 			continue
 		}
-		if route.Destination != selected.Destination || route.Type != unix.RTN_UNICAST || route.Gateway.IsValid() ||
+		if route.Destination != selected.Destination || route.Type != unix.RTN_UNICAST || route.Gateway != selected.Gateway ||
 			route.OutputIfIndex != selected.OutputIfIndex || route.Protocol != selected.Protocol || route.Scope != selected.Scope {
 			return false
 		}

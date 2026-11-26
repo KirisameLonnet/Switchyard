@@ -59,10 +59,10 @@ func TestMixedLinuxReturnFailsWithoutCompleteScopeProof(t *testing.T) {
 		capability linuxReturnCapability
 		detail     string
 	}{
-		{"wrong-interface", false, linuxReturnCapability{254, []linuxDirectRoute{{"different", prefix}}}, "unique frozen direct route"},
-		{"competing-specific-prefix", false, linuxReturnCapability{254, []linuxDirectRoute{{"ingress", prefix},
+		{"wrong-interface", false, linuxReturnCapability{Table: 254, DirectRoutes: []linuxDirectRoute{{"different", prefix}}}, "unique frozen direct route"},
+		{"competing-specific-prefix", false, linuxReturnCapability{Table: 254, DirectRoutes: []linuxDirectRoute{{"ingress", prefix},
 			{"ingress", netip.MustParsePrefix("192.0.2.42/32")}}}, "unique frozen direct route"},
-		{"foreign-transit", true, linuxReturnCapability{254, []linuxDirectRoute{{"ingress", prefix}}}, "does not cover transit"},
+		{"foreign-transit", true, linuxReturnCapability{Table: 254, DirectRoutes: []linuxDirectRoute{{"ingress", prefix}}}, "does not cover transit"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV2, mixedLinuxReturnSnapshots(t, test.transit, &test.capability))

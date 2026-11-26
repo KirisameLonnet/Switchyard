@@ -94,7 +94,7 @@ func hostCapabilitiesSchema(staged bool) *intentJSONSchema {
 	if staged {
 		direct := intentObjectSchema(map[string]intentJSONField{"interface": required(text), "prefix": required(text)})
 		node.fields["return"] = optional(intentObjectSchema(map[string]intentJSONField{
-			"table": required(number), "directRoutes": required(arrayOf(direct)),
+			"table": required(number), "directRoutes": required(arrayOf(direct)), "transitRoutingContextId": optional(text),
 		}))
 	}
 	return intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "nodes": required(arrayOf(node))})

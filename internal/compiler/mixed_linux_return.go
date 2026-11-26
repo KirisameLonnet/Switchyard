@@ -11,8 +11,9 @@ import (
 // The base Linux path trace stops at the ingress router and does not observe
 // this final forwarding lookup toward the original ingress subject.
 type linuxReturnCapability struct {
-	Table        uint32             `json:"table"`
-	DirectRoutes []linuxDirectRoute `json:"directRoutes"`
+	Table          uint32             `json:"table"`
+	DirectRoutes   []linuxDirectRoute `json:"directRoutes"`
+	TransitContext string             `json:"transitRoutingContextId,omitempty"`
 }
 
 type linuxDirectRoute struct {
@@ -26,8 +27,9 @@ type LinuxStagedPlan struct {
 }
 
 func (capability linuxReturnCapability) valid() bool {
-	if capability.Table == 0 || capability.Table == domain.LinuxLocalRouteTable || len(capability.DirectRoutes) == 0 ||
-		len(capability.DirectRoutes) > maxHostRoutePairs {
+	if capability.Table == 0 || capability.Table == domain.LinuxLocalRouteTable ||
+		len(capability.DirectRoutes) > maxHostRoutePairs || len(capability.DirectRoutes) == 0 && capability.TransitContext == "" ||
+		capability.TransitContext != "" && !validPlanID(capability.TransitContext) {
 		return false
 	}
 	seen := make(map[linuxDirectRoute]bool, len(capability.DirectRoutes))
@@ -40,11 +42,14 @@ func (capability linuxReturnCapability) valid() bool {
 	return true
 }
 
-func (capability linuxReturnCapability) lower(program domain.LinuxRoutedProgram) (*domain.LinuxReturnProgram, error) {
-	if len(program.Routes) == 0 {
+func (capability linuxReturnCapability) lower(program domain.LinuxRoutedProgram, transit []domain.LinuxTransitReturnPath) (*domain.LinuxReturnProgram, error) {
+	if len(program.Routes)+len(transit) == 0 {
 		return nil, nil
 	}
 	result := domain.LinuxReturnProgram{Table: capability.Table, Prefixes: make([]netip.Prefix, 0, len(program.Routes))}
+	if len(transit) != 0 {
+		result.Transit, result.TransitContext = transit, capability.TransitContext
+	}
 	for _, route := range program.Routes {
 		prefix, ok := capability.selectedPrefix(route)
 		if !ok {
@@ -73,28 +78,41 @@ func (capability linuxReturnCapability) selectedPrefix(route domain.LinuxRouteSe
 	return selected, selected.IsValid()
 }
 
-func (plan LinuxStagedPlan) validReturn() bool {
-	return plan.Return == nil || plan.Return.Valid(plan.Program)
-}
-
-func (g mixedStageGraph) linuxReturnNeededByRemote(scope RouteScope) bool {
-	target := mixedStageRef{scope: scope, stage: domain.PrepareReturn}
-	for _, prerequisites := range g {
-		if prerequisites[target] {
-			return true
-		}
+// Legacy plans with no frozen proof remain readable. A plan with a native
+// proof must cover every remote PrepareReturn edge that depends on this scope.
+func (plan LinuxStagedPlan) validReturn(tenant string, steps []domain.NativePlanStep) bool {
+	if plan.Return == nil {
+		return true
 	}
-	return false
-}
-
-// A local-only return proof cannot serve a different scope's transit path.
-// Activation of this scope still requires its own exact PrepareReturn step.
-func linuxReturnHasRemoteConsumer(steps []domain.NativePlanStep, scope RouteScope) bool {
-	id := mixedStageID(RoutePlatformLinux, mixedStageRef{scope, domain.PrepareReturn})
+	if !plan.Return.Valid(plan.Program) || !consistentTransitLookups(plan.Return.Transit) {
+		return false
+	}
+	linux := mixedStageID(RoutePlatformLinux, mixedStageRef{plan.scope(), domain.PrepareReturn})
+	missing := make(map[string]bool)
 	for _, step := range steps {
-		if step.Stage == domain.PrepareReturn && slices.Contains(step.Prerequisites, id) {
-			return true
+		if step.Stage == domain.PrepareReturn && slices.Contains(step.Prerequisites, linux) {
+			missing[step.ID] = true
 		}
 	}
-	return false
+	covered := make(map[string]bool, len(missing))
+	for _, path := range plan.Return.Transit {
+		if slices.ContainsFunc(plan.Program.ManagedSources, func(source domain.LinuxForwardBlock) bool {
+			return source.Interface == path.State.IngressInterfaceID && source.Source.Contains(path.Packet.Source)
+		}) {
+			return false // This packet could enter the managed classifier or source-drop guard.
+		}
+		consumer := mixedStageID(RoutePlatformOPNsense, mixedStageRef{RouteScope{path.Consumer.NodeID, path.Consumer.NamespaceID}, domain.PrepareReturn})
+		if path.Consumer.TenantID != tenant || !missing[consumer] {
+			return false
+		}
+		covered[consumer] = true
+	}
+	return len(missing) == len(covered)
+}
+
+func linuxReturnRequired(scope RouteScope, steps []domain.NativePlanStep) bool {
+	linux := mixedStageID(RoutePlatformLinux, mixedStageRef{scope, domain.PrepareReturn})
+	return slices.ContainsFunc(steps, func(step domain.NativePlanStep) bool {
+		return step.Stage == domain.PrepareReturn && slices.Contains(step.Prerequisites, linux)
+	})
 }

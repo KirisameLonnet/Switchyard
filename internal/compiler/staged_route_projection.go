@@ -150,7 +150,7 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 	case RoutePlatformLinux:
 		if candidate.Linux == nil || candidate.OPNsense != nil || candidate.Linux.scope() != scope.RouteScope ||
 			len(candidate.Linux.PrerequisiteScopes) != 0 || len(candidate.Linux.ExistingSNAT) != 0 ||
-			!candidate.Linux.validReturn() || candidate.Linux.Return != nil && linuxReturnHasRemoteConsumer(candidate.Steps, scope.RouteScope) ||
+			!candidate.Linux.validReturn(tenant, candidate.Steps) ||
 			checkHostNativeProgram(candidate.Linux.LinuxHostNativePlan, tenant) != nil {
 			return "", ErrInvalidPlan
 		}
@@ -158,7 +158,7 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 	case RoutePlatformOPNsense:
 		if candidate.OPNsense == nil || candidate.Linux != nil || candidate.OPNsense.Native.scope() != scope.RouteScope ||
 			len(candidate.OPNsense.Native.PrerequisiteScopes) != 0 || !validMixedPFProgram(candidate.OPNsense.Native, tenant) ||
-			!validMixedPFReturns(tenant, *candidate.OPNsense) {
+			!validMixedPFReturns(tenant, *candidate.OPNsense) || !candidate.OPNsense.validLinuxTransitReferences(candidate.Steps) {
 			return "", ErrInvalidPlan
 		}
 		program = candidate.OPNsense

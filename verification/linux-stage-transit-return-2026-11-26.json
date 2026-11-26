@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-931", "icsm-935"],
+  "checkout": "5c3fcec 加本提交。独立编译与旧制品回归在 4048685 加同一补丁运行。补丁 SHA-256 f7ec911fae0771b21a8be273ca4fad739257d11af4b3290db1c6679b11e7da45。",
+  "environment": {
+    "native": "Linux 7.3.0-2-cachyos-bore-lto，真实 RTM_GETROUTE，独立 user/netns，veth 设备",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/linux/test_transit_return_isolated.sh",
+      "exit": 0,
+      "transcriptSha256": "723369fdfe197fa89a631b3c376ffe765ff282174495db3b3bdd246a72688390",
+      "outputExcerpt": [
+        "Linux transit PrepareReturn: router-disabled",
+        "--- PASS: TestInspectTransitReturnProgramIsolated (0.00s)",
+        "Linux transit PrepareReturn: mtu",
+        "Linux transit PrepareReturn: ready"
+      ]
+    },
+    {
+      "command": "go test -v ./internal/compiler -run 'TestMixedLinux|TestMixedV2'",
+      "exit": 0,
+      "planHash": "32892793d22e315468d639c7de5587a4bff6f1ff97e2512d7347c234a394366e",
+      "transcriptSha256": "c1ecc3fdf21124914a05f68951b2b7866c6b25a99ef7891d2215677490f0a9c5"
+    },
+    {
+      "command": "switchyard compile / explain-plan / project-route-plan 对旧版混合 v2 固定夹具",
+      "exit": 0,
+      "planHash": "474c61543b1417d00ea9cd979be752ef923a27e26be5228be61600479de8abee",
+      "transcriptSha256": "3b0065ea8f356c695db5e94a2493e54cdb7f831b8b4d354d1dbb36ffb37dd6b3"
+    },
+    {
+      "command": "internal/integration/linux/test_return_isolated.sh",
+      "exit": 0,
+      "transcriptSha256": "1426bad5045e7f263f71c40475f2c5e09da3fee82cae310110d40311c3176e53"
+    }
+  ],
+  "scope": [
+    "确认独立 Linux 和 OPNsense 作用域的投影与过境引用绑定同一 PlanHash。终点 Linux、无真实出跳、未知上下文、错误网关、缺少逐流引用以及可能进入受管分类的源被拒绝。",
+    "端到端编译之外，真实 Linux 验证 IPv4 与 IPv6 网关及 IPv6 直连回程。错误网关、过具体前缀、断开邻接、RPDB 歧义、转发关闭、MTU、表或命名空间不符导致原生读回拒绝。修复后重新测量成功。",
+    "新原生读回复用正式节点的 Linux 回程接口；旧 v2 夹具的发布哈希保持。"
+  ],
+  "limitations": [
+    "真实原生 Linux FIB 验收。新拓扑还需通过实际接通的 PF 与 Linux 验证正式 mTLS 发布和双向转发。未覆盖 NAT、Linux 发起的其他过境依赖或没有实际出跳的终点。"
+  ]
+}
