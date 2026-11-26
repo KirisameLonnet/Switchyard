@@ -17,6 +17,7 @@ import (
 type routedWorkScope struct {
 	domain.NodeRecoveryScope
 	platform  compiler.RoutePlatform
+	stage     *domain.RouteStageIdentity
 	watermark string
 	conflict  string
 	row       int
@@ -31,6 +32,15 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 		})
 	}
 	switch format {
+	case compiler.MixedRoutePlanSchemaV2:
+		stages, err := compiler.StagedRouteReleaseActivations(raw, work.TenantID, work.PlanHash)
+		if err != nil {
+			return nil, err
+		}
+		for _, stage := range stages {
+			id := stage.Identity(work.TenantID)
+			scopes = append(scopes, routedWorkScope{NodeRecoveryScope: id.Scope, platform: stage.Scope.Platform, stage: &id})
+		}
 	case compiler.MixedRoutePlanSchema:
 		linux, pf, err := compiler.MixedRouteReleasePlans(raw, work.TenantID, work.PlanHash)
 		if err != nil {
@@ -93,7 +103,8 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
 	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema &&
-		format.SchemaVersion != compiler.MixedRoutePlanSchema && format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema {
+		format.SchemaVersion != compiler.MixedRoutePlanSchema && format.SchemaVersion != compiler.MixedRoutePlanSchemaV2 &&
+		format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema {
 		return nil, nil
 	}
 	scopes, err := routedWorkScopes(artifact, format.SchemaVersion, work)
@@ -106,11 +117,13 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	for i := range scopes {
 		scope := &scopes[i]
 		scope.row = len(ops)
-		switch scope.platform {
-		case compiler.RoutePlatformOPNsense:
+		switch {
+		case scope.stage != nil:
+			scope.watermark = routeStageConfirmedKey(s.root, scope.NodeRecoveryScope)
+		case scope.platform == compiler.RoutePlatformOPNsense:
 			_, scope.watermark = opnsenseReceiptKeys(s.root, scope.NodeRecoveryScope, "")
 			scope.conflict = opnsenseConflictKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
-		case compiler.RoutePlatformOpenWrt:
+		case scope.platform == compiler.RoutePlatformOpenWrt:
 			_, scope.watermark = openWrtBlockReceiptKeys(s.root, scope.NodeRecoveryScope, "")
 		default:
 			_, scope.watermark = routedReceiptKeys(s.root, domain.RoutedPlanPermit{TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID})
@@ -150,6 +163,8 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		}
 		var history string
 		switch {
+		case scope.stage != nil:
+			history = s.stagedWorkReadback(&node, work, current.Revision, *scope.stage, watermark)
 		case scope.platform == compiler.RoutePlatformOPNsense:
 			history = s.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
 			if conflict != nil {
@@ -218,6 +233,35 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	}
 	result.Phase = routedOverallPhase(result, work.Revision)
 	return result, nil
+}
+
+func (s *Store) stagedWorkReadback(node *domain.RoutedNodeStatus, work workRecord, desired uint64,
+	expected domain.RouteStageIdentity, watermark *mvccpb.KeyValue,
+) string {
+	if watermark == nil {
+		return ""
+	}
+	node.Phase = domain.RoutedInstallUnknown
+	signed, ok := readSignedRouteStage(watermark, s.writer.head)
+	p := signed.Receipt.Permit
+	release := p.Assignment.Release
+	if !ok || p.Target.Scope != expected.Scope || p.Target.Stage != domain.ActivateIngress ||
+		p.Target.Platform != expected.Platform || p.Target.StepID != expected.StepID ||
+		release.ResourceID != work.ResourceID || release.Revision > desired ||
+		release.Revision == work.Revision && (p.Target != expected || release.WorkID != work.WorkID ||
+			release.PlanHash != work.PlanHash || release.ArtifactDigest != work.ArtifactDigest) {
+		return ""
+	}
+	node.ConfirmedRevision, node.ObservedDigest = release.Revision, signed.Receipt.ObservationDigest
+	switch {
+	case release.Revision == work.Revision:
+		node.Phase = domain.RoutedInstallConfirmed
+	case release.Revision > work.Revision:
+		node.Phase = domain.RoutedInstallSuperseded
+	default:
+		node.Phase = domain.RoutedInstallAwaiting
+	}
+	return routeStageReceiptKey(s.root, expected.Scope, p.OperationID)
 }
 
 func (s *Store) routedWorkReadback(work workRecord, desired uint64, scope domain.NodeRecoveryScope, row *mvccpb.KeyValue) (domain.SignedRoutedInstallation, bool) {

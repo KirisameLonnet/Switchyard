@@ -5,7 +5,7 @@ mode=${1:-local-account}
 case "$mode" in
   serve-inventory) serve_mode=1 ;;
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-schedule|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-schedule|serve-mixed-stages|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
@@ -201,7 +201,7 @@ ory_memory=536870912
 ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
-if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$mode" = serve-mixed-release ] ||
+if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-stages ] ||
    [ "$mode" = serve-opnsense-node ] || [ "$large_node" = 1 ] || [ "$routed_native" = 1 ]; then
   ory_memory=939524096
   ory_cpus=4
@@ -239,9 +239,14 @@ if [ "$mode" = serve-opnsense-release ]; then
   cp -- "$SWITCHYARD_PF_TEST_EVIDENCE" "$work/pf-release-observation.json"
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - pf-release-observation.json | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-schedule ]; then
-  SWITCHYARD_MIXED_TEST_INPUTS="$work/mixed-inputs.json" GOPROXY=off GOSUMDB=off \
-    "${GO:-go}" test -count=1 -run '^TestMixedRoutesAcrossProcesses$' ./internal/compiler
+if [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-schedule ] || [ "$mode" = serve-mixed-stages ]; then
+  if [ "$mode" = serve-mixed-stages ]; then
+    SWITCHYARD_MIXED_V2_TEST_INPUTS="$work/mixed-inputs.json" GOPROXY=off GOSUMDB=off \
+      "${GO:-go}" test -count=1 -run '^TestMixedV2SeparatesActivationFromReturnPreparation$' ./internal/compiler
+  else
+    SWITCHYARD_MIXED_TEST_INPUTS="$work/mixed-inputs.json" GOPROXY=off GOSUMDB=off \
+      "${GO:-go}" test -count=1 -run '^TestMixedRoutesAcrossProcesses$' ./internal/compiler
+  fi
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - mixed-inputs.json | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-wireguard-release ]; then

@@ -40,6 +40,34 @@ type StagedRouteOperation struct {
 	Prerequisites []StagedRouteStep
 }
 
+// StagedRouteReleaseActivations identifies precisely the native scopes whose
+// activation can contribute to the published Work status.
+func StagedRouteReleaseActivations(raw []byte, tenant, hash string) ([]StagedRouteStep, error) {
+	release, err := verifyMixedRouteArtifactV2(raw, tenant, hash)
+	if err != nil {
+		return nil, err
+	}
+	index := make(map[string]StagedRouteScope, len(release.Linux)+len(release.OPNsense))
+	add := func(platform RoutePlatform, scope RouteScope) {
+		mixed := StagedRouteScope{RouteScope: scope, Platform: platform}
+		index[mixedStageID(platform, mixedStageRef{scope, domain.ActivateIngress})] = mixed
+	}
+	for _, plan := range release.Linux {
+		add(RoutePlatformLinux, plan.scope())
+	}
+	for _, plan := range release.OPNsense {
+		add(RoutePlatformOPNsense, plan.Native.scope())
+	}
+	steps := make([]StagedRouteStep, 0, len(index))
+	for _, step := range release.Steps {
+		if scope, exists := index[step.ID]; exists {
+			steps = append(steps, StagedRouteStep{Scope: scope, Step: step})
+		}
+	}
+	slices.SortFunc(steps, func(a, b StagedRouteStep) int { return compareHostScopes(a.Scope.RouteScope, b.Scope.RouteScope) })
+	return steps, nil
+}
+
 // ProjectStagedRouteNodeArtifact checks the complete release before disclosing
 // the program and stage proof for one requested scope.
 func ProjectStagedRouteNodeArtifact(raw []byte, tenant string, scope StagedRouteScope, hash string) ([]byte, error) {

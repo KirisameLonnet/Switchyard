@@ -215,6 +215,7 @@ func (s *Store) issueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPerm
 	}
 	conditions = append(conditions, checks.conditions...)
 	conditions = append(conditions, recordCondition(key, current), recordCondition(operation, known))
+	conditions = append(conditions, clientv3.Compare(clientv3.Version(routeStageAssignmentKey(s.root, scope)), "=", 0))
 	txn := s.txn(ctx).If(append(conditions, schedulerConditions...)...)
 	if known == nil {
 		txn = txn.Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)))

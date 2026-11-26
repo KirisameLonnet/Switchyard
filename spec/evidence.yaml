@@ -2437,3 +2437,22 @@ evidence:
       - icsm-110
     limitations:
       - 纯投影验证，正式阶段许可与原生下发未执行
+  - id: icsm-1028
+    title: 正式混合 v2 发布、阶段许可和工作安装水位
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-stage-authority-2026-11-26.json
+    scenario: 两个实际 serve、独立 etcd 和运维入口验证阶段分配、过期续签、传递失效、精确历史重放和安装状态
+    version: 3deacde 加控制面阶段改动，etcd 3.6.17、Kratos 26.2.0、PostgreSQL 17.7
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-931
+      - icsm-935
+      - icsm-76
+      - icsm-83
+      - icsm-84
+      - icsm-110
+    limitations:
+      - 节点用专用夹具签名，原生 v2 执行、mTLS 节点入口、后继版本、接管仍未验收

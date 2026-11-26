@@ -1,0 +1,196 @@
+package etcd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"time"
+
+	"go.etcd.io/etcd/api/v3/mvccpb"
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+const routeStageReadinessLifetime = 30 * time.Second
+
+func routeStageReceiptKey(root string, scope domain.NodeRecoveryScope, operationID string) string {
+	return routeStageScopeKey(root, scope) + "/receipts/" + component(operationID)
+}
+
+func routeStageConfirmedKey(root string, scope domain.NodeRecoveryScope) string {
+	return routeStageScopeKey(root, scope) + "/activated"
+}
+
+func readSignedRouteStage(row *mvccpb.KeyValue, head WriterHead) (domain.SignedRouteStageReceipt, bool) {
+	var signed domain.SignedRouteStageReceipt
+	if !durableAuthRecord(row, routeStageRecordLimit) || decode(row.Value, &signed) != nil {
+		return signed, false
+	}
+	p := signed.Receipt.Permit
+	signer, found := head.routedSigner(p.Target.Scope)
+	return signed, found && activeRouteStageAssignment(head, p.Assignment) && signed.Verify(p, signer) == nil
+}
+
+func routeStageFreshness(observed string, now time.Time) (time.Time, bool) {
+	at, err := time.Parse(time.RFC3339Nano, observed)
+	until := at.Add(routeStageReadinessLifetime)
+	return until, err == nil && !at.After(now.Add(2*time.Second)) && now.Before(until)
+}
+
+func (s *Store) pinRouteStagePrerequisites(ctx context.Context, assignment domain.RouteStageAssignment,
+	required []compiler.StagedRouteStep,
+) ([]domain.RouteStagePin, routedDependencyChecks, error) {
+	var pins []domain.RouteStagePin
+	var checks routedDependencyChecks
+	seen := make(map[string]domain.RouteStagePin)
+	for _, step := range required {
+		pin, err := s.pinRouteStageDependency(ctx, assignment, step.Identity(assignment.Scope.TenantID), nil, seen, &checks)
+		if err != nil {
+			return nil, routedDependencyChecks{}, err
+		}
+		pins = append(pins, pin)
+	}
+	return pins, checks, nil
+}
+
+// Pin the entire dependency chain. A still-present downstream receipt can
+// refer to an earlier upstream attempt whose readiness has been withdrawn.
+func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.RouteStageAssignment, target domain.RouteStageIdentity,
+	want *domain.RouteStagePin, seen map[string]domain.RouteStagePin, checks *routedDependencyChecks,
+) (domain.RouteStagePin, error) {
+	var empty domain.RouteStagePin
+	if previous, exists := seen[target.StepID]; exists {
+		if previous.Identity != target || want != nil && *want != previous {
+			return empty, ErrRoutedDependency
+		}
+		return previous, nil
+	}
+	if len(seen) >= 128 || target.Scope.TenantID != assignment.Scope.TenantID || !target.Valid() {
+		return empty, ErrRoutedDependency
+	}
+	// Reserve before descending, so a cycle fails on the sentinel.
+	seen[target.StepID] = empty
+	key := routeStageReadyKey(s.root, target)
+	view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+	if err != nil {
+		return empty, ErrRoutedDependency
+	}
+	rows, err := transactionReads(view.Responses, 1)
+	if err != nil {
+		return empty, ErrRoutedDependency
+	}
+	ready := rows[0]
+	signed, valid := readSignedRouteStage(ready, s.writer.head)
+	p := signed.Receipt.Permit
+	horizon, fresh := routeStageFreshness(signed.Receipt.ObservedAt, time.Now())
+	if !valid || !fresh || p.Target != target || p.Assignment.Release != assignment.Release ||
+		p.Assignment.Scope == assignment.Scope && p.Assignment != assignment {
+		return empty, ErrRoutedDependency
+	}
+	pin := domain.RouteStagePin{Identity: target, AssignmentFence: p.Assignment.Fence, AttemptFence: p.AttemptFence,
+		ReceiptDigest: digestBytes(ready.Value), ReadyRevision: ready.ModRevision}
+	if want != nil && *want != pin {
+		return empty, ErrRoutedDependency
+	}
+	names := []string{routeStageReceiptKey(s.root, p.Target.Scope, p.OperationID), routeStagePermitKey(s.root, target),
+		routeStageOperationKey(s.root, p.Target.Scope, p.OperationID), routeStageAssignmentKey(s.root, p.Target.Scope),
+		routeStageAssignmentHistory(s.root, p.Assignment)}
+	view, err = s.txn(ctx).If(recordCondition(key, ready)).Then(routedDependencyReads(names)...).Commit()
+	if err != nil || !view.Succeeded {
+		return empty, ErrRoutedDependency
+	}
+	rows, err = transactionReads(view.Responses, len(names))
+	if err != nil || !sameDurableAssignment(ready, rows[0]) || !durableAuthRecord(rows[0], routeStageRecordLimit) ||
+		!sameDurableAssignment(rows[1], rows[2]) || !durableAuthRecord(rows[2], routeStageRecordLimit) ||
+		!stagedAssignmentMatchesHistory(rows[3], rows[4]) {
+		return empty, ErrRoutedDependency
+	}
+	active, valid := readRouteStageRecord(rows[1], s.writer.head)
+	current, err := readStagedRouteAssignment(rows[3], s.writer.head, target.Scope)
+	if !valid || !active.Permit.Equal(p) || err != nil || current.Assignment != p.Assignment || ready.ModRevision <= rows[1].ModRevision {
+		return empty, ErrRoutedDependency
+	}
+	fence := routedDependencyChecks{expiresAt: horizon, conditions: []clientv3.Cmp{recordCondition(key, ready)}}
+	for i, name := range names {
+		fence.conditions = append(fence.conditions, recordCondition(name, rows[i]))
+	}
+	checks.add(fence)
+	for i := range p.Prerequisites {
+		dependency := &p.Prerequisites[i]
+		if _, err := s.pinRouteStageDependency(ctx, assignment, dependency.Identity, dependency, seen, checks); err != nil {
+			return empty, err
+		}
+	}
+	seen[target.StepID] = pin
+	return pin, nil
+}
+
+// RecordRouteStageReceipt records an immutable native result and publishes
+// readiness together. A historical retry does not resurrect readiness.
+func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.SignedRouteStageReceipt) error {
+	if s == nil || s.writer == nil || ctx == nil {
+		return domain.ErrRouteStageReceipt
+	}
+	p := signed.Receipt.Permit
+	head := s.writer.head
+	signer, found := head.routedSigner(p.Target.Scope)
+	if !found || !activeRouteStageAssignment(head, p.Assignment) || signed.Verify(p, signer) != nil {
+		return domain.ErrRouteStageReceipt
+	}
+	raw, err := json.Marshal(signed)
+	if err != nil || len(raw) > routeStageRecordLimit {
+		return domain.ErrRouteStageReceipt
+	}
+	scope := p.Target.Scope
+	names := []string{routeStageOperationKey(s.root, scope, p.OperationID), routeStageReceiptKey(s.root, scope, p.OperationID),
+		routeStagePermitKey(s.root, p.Target), routeStageReadyKey(s.root, p.Target)}
+	if p.Target.Stage == domain.ActivateIngress {
+		names = append(names, routeStageConfirmedKey(s.root, scope))
+	}
+	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
+	if err != nil {
+		return domain.ErrRouteStageReceipt
+	}
+	rows, err := transactionReads(view.Responses, len(names))
+	if err != nil || !immutableKV(rows[0]) {
+		return domain.ErrRouteStageReceipt
+	}
+	issued, valid := readRouteStageRecord(rows[0], head)
+	if !valid || !issued.Permit.Equal(p) {
+		return domain.ErrRouteStageReceipt
+	}
+	if rows[1] != nil {
+		if !durableAuthRecord(rows[1], routeStageRecordLimit) || !immutableKV(rows[1]) ||
+			rows[1].ModRevision <= rows[0].ModRevision || !bytes.Equal(rows[1].Value, raw) {
+			return domain.ErrRouteStageReceipt
+		}
+		return nil
+	}
+	now := time.Now()
+	if !sameDurableAssignment(rows[2], rows[0]) || !p.ValidAt(now) || rows[3] != nil || len(rows) == 5 && rows[4] != nil {
+		return domain.ErrRouteStageReceipt
+	}
+	_, deps, err := s.pinRouteStageExecution(ctx, issued)
+	if err != nil {
+		return err
+	}
+	conditions := deps.conditions
+	for i, name := range names {
+		conditions = append(conditions, recordCondition(name, rows[i]))
+	}
+	now = time.Now()
+	if _, fresh := routeStageFreshness(signed.Receipt.ObservedAt, now); !fresh || !deps.fresh() || !p.ValidAt(now) {
+		return domain.ErrRouteStageReceipt
+	}
+	writes := []clientv3.Op{clientv3.OpPut(names[1], string(raw)), clientv3.OpPut(names[3], string(raw))}
+	if len(names) == 5 {
+		writes = append(writes, clientv3.OpPut(names[4], string(raw)))
+	}
+	written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
+	if err != nil || !written.Succeeded {
+		return domain.ErrRouteStageReceipt
+	}
+	return nil
+}

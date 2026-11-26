@@ -29,9 +29,10 @@ import (
 
 const mixedReleaseMode = "serve-mixed-release"
 const mixedScheduleMode = "serve-mixed-schedule"
+const mixedStageMode = "serve-mixed-stages"
 
 func mixedServeMode(mode string) bool {
-	return mode == mixedReleaseMode || mode == mixedScheduleMode
+	return mode == mixedReleaseMode || mode == mixedScheduleMode || mode == mixedStageMode
 }
 
 var mixedLinuxScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "n1", NamespaceID: "ns"}
@@ -116,6 +117,12 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 	if code != http.StatusOK || protojson.Unmarshal(data, &artifact) != nil || artifact.PlanHash != hash ||
 		artifact.ArtifactDigest != serveTestDigest(artifact.Artifact) {
 		t.Fatalf("official mixed download returned %d: %s", code, data)
+	}
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedStageMode {
+		verifyMixedStages(t, ctx, dir, config, intent, first, second, signers,
+			domain.RouteStageRelease{ResourceID: "policy", WorkID: published.WorkId, Revision: published.Revision,
+				InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest}, workQuery)
+		return
 	}
 	linux, pf, err := compiler.MixedRouteReleasePlans(artifact.Artifact, inputs.TenantID, hash)
 	if err != nil || len(linux) != 1 || len(pf) != 1 || len(linux[0].Program.Routes) != 1 || len(pf[0].Routes) != 1 ||

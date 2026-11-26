@@ -293,6 +293,7 @@ func (s *Store) issueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 		return errors.Join(ErrRoutedPermit, ErrRoutedDependency)
 	}
 	conditions = append(conditions, recordCondition(key, current), recordCondition(operation, known))
+	conditions = append(conditions, clientv3.Compare(clientv3.Version(routeStageAssignmentKey(s.root, permit.RecoveryScope())), "=", 0))
 	conditions = append(conditions, schedulerConditions...)
 	txn := s.txn(ctx).If(conditions...)
 	if known == nil {

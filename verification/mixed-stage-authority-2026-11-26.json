@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-931", "icsm-935"],
+  "checkout": "3deacde 加本提交的阶段发布、独立权威、运维命令和正式入口夹具。",
+  "environment": {
+    "control": "两个真实 serve，Kratos 26.2.0，PostgreSQL 17.7，意图及独立恢复 etcd 3.6.17",
+    "isolation": "rootless Docker 29.9.3，服务共用隔离回环，运维使用真实 mTLS 权威",
+    "toolchain": "Go 1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-stages",
+      "exit": 0,
+      "transcriptSha256": "d9e206b78b50592b2d4af42b41ea490622e249f7f894d757628564365fd8b1f0",
+      "planHash": "ae7aa5dadeae7e39f86e056d0ee79b103c4d9db4450befdc3e9a2ee6df107589",
+      "outputExcerpt": [
+        "formal staged Work ae7aa5dadeae7e39f86e056d0ee79b103c4d9db4450befdc3e9a2ee6df107589 progressed from awaiting through one to two activation receipts only",
+        "the real control plane refused claims on a broken transitive chain and historical replay could not restore withdrawn readiness",
+        "--- PASS: TestIsolatedServeBrowser (8.20s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-release",
+      "exit": 0,
+      "transcriptSha256": "ccf379a0ea6cc4b088800e281ecd2e1c78c1b4b1aed47f628a62d9282b9c4001",
+      "planHash": "53960d36e8358278258e3916ea92a01c7596d4e04ab844b00cde1ac9758dff1d",
+      "outputExcerpt": ["--- PASS: TestIsolatedServeBrowser (34.47s)"]
+    }
+  ],
+  "scope": [
+    "正式登记、预览、提交和下载复现相同 v2 制品，精确租户授权生效。两个独立运维进程并发进行同一分配并收敛。三个本机准备共享分配 fence，独立尝试保持可领取。实际等待首许可过期后拒绝领取与首次收录，提高该阶段的尝试 fence 后合法领取。精确重试成功，改期限则拒绝。",
+    "实际阶段签发、领取和收录依次核对同租户、发布、权威、阶段及签名。错误签名、超前领取和错误平台拒绝。两正式 Work 副本在只完成准备时保持待确认，在依次收录 PF 和 Linux 激活后报告部分确认及全部确认。",
+    "隔离存储撤掉一个传递依赖的就绪键后，已有上层许可拒绝领取，同操作无法再签发，已收录回执的精确历史重放未重建就绪。已核对的历史安装修订仍可读取。"
+  ],
+  "limitations": [
+    "签名由夹具生成，用于验证正式持久权威及 Work 状态。实际平台上的按阶段原生执行、节点 mTLS、运行就绪更新、v1 到 v2 迁移、后继版本补偿及跨权威接管仍待验证。"
+  ]
+}

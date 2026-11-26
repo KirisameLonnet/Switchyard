@@ -1,0 +1,238 @@
+package etcd
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"time"
+
+	"go.etcd.io/etcd/api/v3/mvccpb"
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+type routeStageRecord struct {
+	Permit          domain.RouteStagePermit `json:"permit"`
+	ReleaseRevision int64                   `json:"releaseModRevision"`
+	InputFence      string                  `json:"inputFence"`
+	RequestedTTL    time.Duration           `json:"requestedTtlNanos"`
+}
+
+func routeStagePermitKey(root string, target domain.RouteStageIdentity) string {
+	return routeStageScopeKey(root, target.Scope) + "/current/" + component(target.StepID)
+}
+
+func routeStageOperationKey(root string, scope domain.NodeRecoveryScope, operationID string) string {
+	return routeStageScopeKey(root, scope) + "/operations/" + component(operationID)
+}
+
+func readRouteStageRecord(row *mvccpb.KeyValue, head WriterHead) (routeStageRecord, bool) {
+	var record routeStageRecord
+	ok := durableAuthRecord(row, routeStageRecordLimit) && decode(row.Value, &record) == nil &&
+		record.Permit.Valid() && activeRouteStageAssignment(head, record.Permit.Assignment) &&
+		record.ReleaseRevision > 0 && record.InputFence != "" &&
+		record.RequestedTTL > 0 && record.RequestedTTL <= domain.RouteStagePermitLifetime
+	return record, ok
+}
+
+// IssueRouteStage prepares or renews one exact step without replacing the
+// permits for other steps of this assignment.
+func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStageAssignment, stage domain.NativeStage,
+	operationID string, lifetime time.Duration,
+) (domain.RouteStagePermit, error) {
+	var empty domain.RouteStagePermit
+	if s == nil || s.writer == nil || ctx == nil || !activeRouteStageAssignment(s.writer.head, assignment) ||
+		!sandboxNodeID(operationID) || lifetime <= 0 || lifetime > domain.RouteStagePermitLifetime {
+		return empty, domain.ErrRouteStagePermit
+	}
+	release, scope := assignment.Release, assignment.Scope
+	publication, err := s.pinRoutedRelease(ctx, stagedReleaseKeys(s.root, scope.TenantID, release), release.Revision, release.InputGeneration,
+		scope.TenantID, release.ResourceID, release.WorkID, release.PlanHash, release.ArtifactDigest)
+	if err != nil {
+		return empty, err
+	}
+	base, err := s.pinRouteStageAssignment(ctx, assignment)
+	if err != nil {
+		return empty, err
+	}
+	_, operation, err := compiler.VerifyStagedRouteNodeArtifact(base.record.Projection, scope.TenantID,
+		stageProjectionScope(scope, assignment.Platform), stage, release.PlanHash)
+	if err != nil {
+		return empty, domain.ErrRouteStagePermit
+	}
+	target := operation.Local.Identity(scope.TenantID)
+	pins, deps, err := s.pinRouteStagePrerequisites(ctx, assignment, operation.Prerequisites)
+	if err != nil {
+		return empty, err
+	}
+	permit := domain.RouteStagePermit{SchemaVersion: domain.RouteStagePermitVersion, Assignment: assignment, Target: target,
+		OperationID: operationID, AttemptFence: 1, Prerequisites: pins}
+	currentKey, historyKey := routeStagePermitKey(s.root, target), routeStageOperationKey(s.root, scope, operationID)
+	readyKey := routeStageReadyKey(s.root, target)
+	names := []string{currentKey, historyKey, readyKey}
+	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
+	if err != nil {
+		return empty, domain.ErrRouteStagePermit
+	}
+	rows, err := transactionReads(view.Responses, len(names))
+	if err != nil {
+		return empty, domain.ErrRouteStagePermit
+	}
+	now := time.Now()
+	conditions := append(base.conditions, publication.conditions...)
+	conditions = append(conditions, deps.conditions...)
+	for i, key := range names {
+		conditions = append(conditions, recordCondition(key, rows[i]))
+	}
+	if rows[1] != nil {
+		known, ok := readRouteStageRecord(rows[1], s.writer.head)
+		if !ok || !sameDurableAssignment(rows[0], rows[1]) || !known.Permit.ValidAt(now) {
+			return empty, domain.ErrRouteStagePermit
+		}
+		permit.IssuedAt, permit.ExpiresAt, permit.AttemptFence = known.Permit.IssuedAt, known.Permit.ExpiresAt, known.Permit.AttemptFence
+		if !permit.Equal(known.Permit) || known.ReleaseRevision != publication.releaseRevision || known.InputFence != publication.inputFence ||
+			known.RequestedTTL != lifetime ||
+			!deps.fresh() {
+			return empty, domain.ErrRouteStagePermit
+		}
+		checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(currentKey)).Commit()
+		if err != nil || !checked.Succeeded {
+			return empty, domain.ErrRouteStagePermit
+		}
+		return known.Permit, nil
+	}
+	if rows[0] != nil {
+		old, ok := readRouteStageRecord(rows[0], s.writer.head)
+		expiry, _ := time.Parse(time.RFC3339Nano, old.Permit.ExpiresAt)
+		if !ok || old.Permit.Assignment != assignment || old.Permit.Target != target ||
+			now.Before(expiry) || old.Permit.AttemptFence == math.MaxUint64 || rows[2] != nil {
+			return empty, domain.ErrRouteStagePermit
+		}
+		oldHistory := routeStageOperationKey(s.root, scope, old.Permit.OperationID)
+		checked, err := s.txn(ctx).Then(clientv3.OpGet(oldHistory)).Commit()
+		if err != nil {
+			return empty, domain.ErrRouteStagePermit
+		}
+		proof, err := transactionReads(checked.Responses, 1)
+		if err != nil || !sameDurableAssignment(rows[0], proof[0]) {
+			return empty, domain.ErrRouteStagePermit
+		}
+		conditions = append(conditions, recordCondition(oldHistory, proof[0]))
+		permit.AttemptFence = old.Permit.AttemptFence + 1
+	} else if rows[2] != nil {
+		return empty, domain.ErrRouteStagePermit
+	}
+	requestedTTL := lifetime
+	if horizon := deps.expiresAt; !horizon.IsZero() && horizon.Before(now.Add(lifetime)) {
+		lifetime = horizon.Sub(now)
+	}
+	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), now.Add(lifetime).UTC().Format(time.RFC3339Nano)
+	if _, _, err := compiler.VerifyStagedRoutePermit(base.record.Projection, permit, time.Now()); err != nil || !deps.fresh() {
+		return empty, domain.ErrRouteStagePermit
+	}
+	record := routeStageRecord{Permit: permit, ReleaseRevision: publication.releaseRevision, InputFence: publication.inputFence, RequestedTTL: requestedTTL}
+	raw, err := json.Marshal(record)
+	if err != nil || len(raw) > routeStageRecordLimit {
+		return empty, domain.ErrRouteStagePermit
+	}
+	written, err := s.txn(ctx).If(conditions...).Then(
+		clientv3.OpPut(currentKey, string(raw)), clientv3.OpPut(historyKey, string(raw)), clientv3.OpDelete(readyKey)).Commit()
+	if err != nil || !written.Succeeded {
+		return empty, domain.ErrRouteStagePermit
+	}
+	return permit, nil
+}
+
+type pinnedRouteStageAssignment struct {
+	record     stagedRouteAssignment
+	conditions []clientv3.Cmp
+}
+
+func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePermit) ([]byte, error) {
+	if s == nil || s.writer == nil || ctx == nil || !activeRouteStageAssignment(s.writer.head, permit.Assignment) || !permit.ValidAt(time.Now()) {
+		return nil, domain.ErrRouteStagePermit
+	}
+	current := routeStagePermitKey(s.root, permit.Target)
+	history := routeStageOperationKey(s.root, permit.Target.Scope, permit.OperationID)
+	view, err := s.txn(ctx).Then(clientv3.OpGet(current), clientv3.OpGet(history)).Commit()
+	if err != nil {
+		return nil, domain.ErrRouteStagePermit
+	}
+	rows, err := transactionReads(view.Responses, 2)
+	if err != nil || !sameDurableAssignment(rows[0], rows[1]) {
+		return nil, domain.ErrRouteStagePermit
+	}
+	issued, ok := readRouteStageRecord(rows[1], s.writer.head)
+	if !ok || !issued.Permit.Equal(permit) {
+		return nil, domain.ErrRouteStagePermit
+	}
+	base, checks, err := s.pinRouteStageExecution(ctx, issued)
+	if err != nil {
+		return nil, err
+	}
+	conditions := append(checks.conditions, recordCondition(current, rows[0]), recordCondition(history, rows[1]))
+	if !checks.fresh() || !permit.ValidAt(time.Now()) {
+		return nil, domain.ErrRouteStagePermit
+	}
+	checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(current)).Commit()
+	if err != nil || !checked.Succeeded || !checks.fresh() || !permit.ValidAt(time.Now()) {
+		return nil, domain.ErrRouteStagePermit
+	}
+	return base.Projection, nil
+}
+
+func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRecord) (stagedRouteAssignment, routedDependencyChecks, error) {
+	var empty stagedRouteAssignment
+	var checks routedDependencyChecks
+	p := issued.Permit
+	assignment := p.Assignment
+	release, scope := assignment.Release, p.Target.Scope
+	base, err := s.pinRouteStageAssignment(ctx, assignment)
+	if err != nil {
+		return empty, checks, err
+	}
+	publication, err := s.pinRoutedRelease(ctx, stagedReleaseKeys(s.root, scope.TenantID, release), release.Revision, release.InputGeneration,
+		scope.TenantID, release.ResourceID, release.WorkID, release.PlanHash, release.ArtifactDigest)
+	if err != nil || issued.ReleaseRevision != publication.releaseRevision || issued.InputFence != publication.inputFence {
+		return empty, checks, domain.ErrRouteStagePermit
+	}
+	_, operation, err := compiler.VerifyStagedRoutePermit(base.record.Projection, p, time.Now())
+	if err != nil {
+		return empty, checks, err
+	}
+	pins, checks, err := s.pinRouteStagePrerequisites(ctx, assignment, operation.Prerequisites)
+	if err != nil {
+		return empty, checks, err
+	}
+	for i, pin := range pins {
+		if pin != p.Prerequisites[i] {
+			return empty, checks, ErrRoutedDependency
+		}
+	}
+	checks.conditions = append(checks.conditions, base.conditions...)
+	checks.conditions = append(checks.conditions, publication.conditions...)
+	return base.record, checks, nil
+}
+
+func (s *Store) pinRouteStageAssignment(ctx context.Context, assignment domain.RouteStageAssignment) (pinnedRouteStageAssignment, error) {
+	var empty pinnedRouteStageAssignment
+	current := routeStageAssignmentKey(s.root, assignment.Scope)
+	history := routeStageAssignmentHistory(s.root, assignment)
+	view, err := s.txn(ctx).Then(clientv3.OpGet(current), clientv3.OpGet(history)).Commit()
+	if err != nil {
+		return empty, ErrRouteStageAssignment
+	}
+	rows, err := transactionReads(view.Responses, 2)
+	if err != nil || !stagedAssignmentMatchesHistory(rows[0], rows[1]) {
+		return empty, ErrRouteStageAssignment
+	}
+	record, err := readStagedRouteAssignment(rows[0], s.writer.head, assignment.Scope)
+	if err != nil || record.Assignment != assignment {
+		return empty, ErrRouteStageAssignment
+	}
+	return pinnedRouteStageAssignment{record: record, conditions: []clientv3.Cmp{
+		recordCondition(current, rows[0]), recordCondition(history, rows[1]),
+	}}, nil
+}

@@ -30,6 +30,16 @@ func TestMixedV2SeparatesActivationFromReturnPreparation(t *testing.T) {
 		digest := sha256.Sum256(snapshot.Content)
 		snapshot.Digest = hex.EncodeToString(digest[:])
 	}
+	if path := os.Getenv("SWITCHYARD_MIXED_V2_TEST_INPUTS"); path != "" {
+		raw, err := json.Marshal(snapshots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV2, snapshots)
 	if err != nil {
 		t.Fatal(err)
@@ -80,8 +90,8 @@ func TestMixedV2SeparatesActivationFromReturnPreparation(t *testing.T) {
 	if err != nil || repeatedHash != hash || !bytes.Equal(raw, repeated) {
 		t.Fatalf("the artifact changed after reordering frozen inputs: %v", err)
 	}
-	if err := ValidateObservations("tenant", MixedRouteReleaseCompilerV2, snapshots); err == nil {
-		t.Fatal("the online publisher admitted stages it cannot authorize yet")
+	if err := ValidateObservations("tenant", MixedRouteReleaseCompilerV2, snapshots); err != nil {
+		t.Fatalf("formal v2 snapshot shape was unavailable: %v", err)
 	}
 	protocol, port := uint8(17), uint16(41721)
 	packet := CompiledPacket{NodeID: pf.NodeID, NamespaceID: pf.NamespaceID, Interface: "if-b", SubjectID: "pf-role",

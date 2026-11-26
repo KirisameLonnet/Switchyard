@@ -96,6 +96,12 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "project-route-plan" {
 		return runProjectRoutePlan(args[1:], out)
 	}
+	if len(args) != 0 {
+		switch args[0] {
+		case "assign-route-stages", "issue-route-stage", "claim-route-stage", "record-route-stage-receipt":
+			return runRouteStageAuthority(args[0], args[1:], out)
+		}
+	}
 	if len(args) != 0 && args[0] == "import-rule-sources" {
 		return runImportRuleSources(args[1:], out)
 	}
@@ -230,7 +236,8 @@ func run(args []string, out io.Writer) error {
 			"node-openwrt-inspect|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
 			"node-opnsense-inspect|node-opnsense-plan|node-opnsense-prepare|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
 			"node-openwrt-report|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
-			"provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|authorize-opnsense|register-ingress-subject|serve} [options]")
+			"provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|authorize-opnsense|" +
+			"assign-route-stages|issue-route-stage|claim-route-stage|record-route-stage-receipt|register-ingress-subject|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
