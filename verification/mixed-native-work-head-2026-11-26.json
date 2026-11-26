@@ -6,10 +6,15 @@
   "checkout": {
     "head": "16bd3ba5e8dd888cf585db61f1f093f0d5a41348",
     "headTree": "38e0db4604bf0ee9361b6d62715016af4b38e959",
-    "recordCommit": "42f55ff8914c402c68cf3647f8ccad534f2447c9",
-    "recordCommitRelation": "42f55ff 的父提交即被测的 16bd3ba，差异仅为该记录及其规范引用；端口与报文结论对应 16bd3ba 的代码，gate.makeCheck 对应 42f55ff",
+    "recordCommits": [
+      "42f55ff8914c402c68cf3647f8ccad534f2447c9",
+      "ff977c72273e69107440fe37cd953c0bf5e419f9",
+      "82a874e5ea3853fa2828631c9ab58cf559c5eb14",
+      "160fcb09a4e0f43989d1dcf3b60aacebdc8c827b"
+    ],
+    "codeEquivalence": "四次提交与 16bd3ba 的差异仅限 4 个 spec/ 与 verification/ 路径（列表见 commit 历史）；被测代码、夹具脚本、proto 与 web 均未变化，因此三次运行对应同一份被测代码。",
     "cleanWorktree": true,
-    "scope": "干净 HEAD 检出复跑；工作树另跑一次含未提交 WIP，用于确认现有未提交成果不破坏该验收"
+    "scope": "三次运行均在各自提交的干净检出上进行：16bd3ba（记录写入前）、42f55ff（记录提交后）、82a874e（私有 daemon 启动器加固并重启后）。工作树另跑一次含未提交 WIP，用于确认现有未提交成果不破坏该验收。"
   },
   "environment": {
     "linux": "内核 6.18.60-2-cachyos-lts；nftables 1.1.7；Go 1.27.4-X:nodwarf5；rootless Docker 29.9.3，data-root ~/.cache/switchyard/rootless-docker-29.9.3/data（overlay2，非系统 daemon）",
