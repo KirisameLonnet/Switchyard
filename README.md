@@ -142,6 +142,8 @@ OPNsense 可用 `node-opnsense-prepare-return --config FILE --sign-key FILE [--p
 
 `node-routed-activate-ingress` 使用相同的节点配置，核对已签署的出口、回程及入口保护后，在同一 nftables 事务切换两条受管链。若原生写入中断，可按当前许可恢复原批，失去前置确认时将仍受本批控制的链退回仅丢弃状态。[Linux 初始入口激活验收](verification/linux-native-stage-activation-2026-11-26.json)
 
+Linux 初始激活收录后，`node-routed-activate-ingress --observe-protection` 可核对现行分类链和转发防护并续报。该观察引用原入口保护和激活两份不可变回执。原许可到期后仍可测量，完整路径就绪由对应阶段继续核对。[Linux 入口防护衔接验收](verification/linux-stage-guard-handoff-2026-11-26.json)
+
 `node-opnsense-activate-ingress --config FILE --management FILE --sign-key FILE [--permit FILE] [--refresh]` 核对三个准备阶段及独立管理路径，通过注册的 configd 动作写入受管网关并重载原生 PF。首次激活要求本地恢复服务运行。节点可经另一 Work 副本精确重发持久回执或复核现行网关。[OPNsense 初始入口激活验收](verification/opnsense-native-stage-activation-2026-11-26.json)
 
 使用 `node-routed-follow-stages` 或 `node-opnsense-follow-stages` 并提供 `--config FILE --sign-key FILE`，可持续领取出口、回程与入口保护阶段。节点等待当前许可，签署已核对的原生结果，重启后继续复核原签名，并输出阶段状态变化。[节点常驻准备验收](verification/mixed-native-stage-follow-2026-11-26.json)

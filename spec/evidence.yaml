@@ -2693,3 +2693,20 @@ evidence:
       - icsm-89
     limitations:
       - 初始激活。v2 崩溃恢复窗口、后继代次和同拓扑混合实包继续验收。
+  - id: icsm-1043
+    title: 真实 Linux 在旧保护证明和写许可过期后续报活动防护
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/linux-stage-guard-handoff-2026-11-26.json
+    scenario: 实际 Linux 激活后续报防护。测试等待真实过期，通过 Work mTLS 核对原签名，拒绝外部修改、未授权证书和显式撤销。实际选路故障时仅本地防护可续报。
+    version: d7e1ec6 加本提交，Linux 7.3.0、BIRD 3.4.0、etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-89
+    limitations:
+      - 单隔离 Linux 路由节点。混合节点长期续报、实包、常驻激活与已确认故障补偿仍需验收。

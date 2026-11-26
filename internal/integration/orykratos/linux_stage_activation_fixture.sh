@@ -130,7 +130,48 @@ exercise_linux_stage_activation() {
     transfer_routed_receipt linux-stage-activation-receipt
     transfer_routed_receipt linux-stage-activation-observation
     echo 'real Linux recovered both native chains after SIGKILL, refused to overwrite an unknown edit, and reissued the exact signed receipt without another kernel write'
+    if [ "$SWITCHYARD_LINUX_STAGE" = activate-guard ]; then
+      exercise_linux_stage_guard
+    fi
   fi
   read_activation_chain untouched | cmp - "$work/activation-independent"
   docker exec --user 10000 "$ory" touch /tmp/linux-stage-activation-finished
+}
+
+exercise_linux_stage_guard() {
+  if run_linux_stage_activation node-routed-protect-ingress first protect --refresh > "$work/old-guard-rejected" 2> "$work/old-guard-error"; then
+    echo 'the replaced drop-only guard was incorrectly refreshed' >&2
+    return 1
+  fi
+  test ! -s "$work/old-guard-rejected"
+  reject_linux_stage_activation 'scope is not authorized' foreign activate --observe-protection
+  docker exec "$node" "$native_nft" add rule inet route_fixture managed_classification ip saddr 203.0.113.90 drop
+  read_activation_chain managed_classification > "$work/altered-classifier"
+  reject_linux_stage_activation 'ownership could not be verified' second activate --observe-protection
+  read_activation_chain managed_classification | cmp - "$work/altered-classifier"
+  other_handle=$(jq -er '.nftables[-1].rule.handle' "$work/altered-classifier")
+  docker exec "$node" "$native_nft" delete rule inet route_fixture managed_classification handle "$other_handle"
+  docker exec --user 10000 "$ory" touch /tmp/linux-stage-guard-initial
+  wait_published_node_marker linux-stage-guard-expired 380
+
+  run_linux_stage_activation node-routed-prepare-egress first egress --refresh > /dev/null
+  run_linux_stage_activation node-routed-prepare-return first return --refresh > /dev/null
+  reject_linux_stage_activation 'route stage verification failed' first activate --refresh
+  docker exec "$node" "$native_ip" -4 route add blackhole 203.0.113.80/32 table 101
+  run_linux_stage_activation node-routed-activate-ingress second activate --observe-protection > "$work/linux-stage-active-guard.json"
+  transfer_routed_receipt linux-stage-active-guard
+  if run_linux_stage_activation node-routed-activate-ingress first activate --refresh > "$work/stage-guard-broken-route" 2> "$work/stage-guard-broken-route-error"; then
+    echo 'the guard observation incorrectly confirmed a broken forward route' >&2
+    return 1
+  fi
+  test ! -s "$work/stage-guard-broken-route"
+  docker exec "$node" "$native_ip" -4 route del blackhole 203.0.113.80/32 table 101
+  run_linux_stage_activation node-routed-activate-ingress first activate --refresh > "$work/linux-stage-activation-observation.json"
+  transfer_routed_receipt linux-stage-activation-observation
+  docker exec --user 10000 "$ory" touch /tmp/linux-stage-guard-live
+  wait_published_node_marker linux-stage-guard-withdrawn
+  reject_linux_stage_activation 'route stage verification failed' second activate --observe-protection
+  read_activation_chain managed_forwarding | cmp - "$work/activation-guard"
+  read_activation_chain managed_classification | cmp - "$work/activation-classifier"
+  echo 'real Linux renewed active guard after the old proof and permit expired, refused a broken path and stopped guard renewal on explicit withdrawal'
 }

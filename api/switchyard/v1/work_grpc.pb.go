@@ -211,17 +211,19 @@ var WorkService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	RoutedReceiptService_RecordRoutedReceipt_FullMethodName         = "/switchyard.v1.RoutedReceiptService/RecordRoutedReceipt"
-	RoutedReceiptService_RecordRoutedConflict_FullMethodName        = "/switchyard.v1.RoutedReceiptService/RecordRoutedConflict"
-	RoutedReceiptService_RecordOPNsenseReceipt_FullMethodName       = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReceipt"
-	RoutedReceiptService_RecordOPNsenseReadiness_FullMethodName     = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReadiness"
-	RoutedReceiptService_RecordOpenWrtBlockReceipt_FullMethodName   = "/switchyard.v1.RoutedReceiptService/RecordOpenWrtBlockReceipt"
-	RoutedReceiptService_RecordOPNsenseConflict_FullMethodName      = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseConflict"
-	RoutedReceiptService_ClaimRouteStage_FullMethodName             = "/switchyard.v1.RoutedReceiptService/ClaimRouteStage"
-	RoutedReceiptService_RecordRouteStageReceipt_FullMethodName     = "/switchyard.v1.RoutedReceiptService/RecordRouteStageReceipt"
-	RoutedReceiptService_CurrentRouteStage_FullMethodName           = "/switchyard.v1.RoutedReceiptService/CurrentRouteStage"
-	RoutedReceiptService_ClaimRouteStageObservation_FullMethodName  = "/switchyard.v1.RoutedReceiptService/ClaimRouteStageObservation"
-	RoutedReceiptService_RecordRouteStageObservation_FullMethodName = "/switchyard.v1.RoutedReceiptService/RecordRouteStageObservation"
+	RoutedReceiptService_RecordRoutedReceipt_FullMethodName              = "/switchyard.v1.RoutedReceiptService/RecordRoutedReceipt"
+	RoutedReceiptService_RecordRoutedConflict_FullMethodName             = "/switchyard.v1.RoutedReceiptService/RecordRoutedConflict"
+	RoutedReceiptService_RecordOPNsenseReceipt_FullMethodName            = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReceipt"
+	RoutedReceiptService_RecordOPNsenseReadiness_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReadiness"
+	RoutedReceiptService_RecordOpenWrtBlockReceipt_FullMethodName        = "/switchyard.v1.RoutedReceiptService/RecordOpenWrtBlockReceipt"
+	RoutedReceiptService_RecordOPNsenseConflict_FullMethodName           = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseConflict"
+	RoutedReceiptService_ClaimRouteStage_FullMethodName                  = "/switchyard.v1.RoutedReceiptService/ClaimRouteStage"
+	RoutedReceiptService_RecordRouteStageReceipt_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordRouteStageReceipt"
+	RoutedReceiptService_CurrentRouteStage_FullMethodName                = "/switchyard.v1.RoutedReceiptService/CurrentRouteStage"
+	RoutedReceiptService_ClaimRouteStageObservation_FullMethodName       = "/switchyard.v1.RoutedReceiptService/ClaimRouteStageObservation"
+	RoutedReceiptService_RecordRouteStageObservation_FullMethodName      = "/switchyard.v1.RoutedReceiptService/RecordRouteStageObservation"
+	RoutedReceiptService_ClaimRouteStageGuardObservation_FullMethodName  = "/switchyard.v1.RoutedReceiptService/ClaimRouteStageGuardObservation"
+	RoutedReceiptService_RecordRouteStageGuardObservation_FullMethodName = "/switchyard.v1.RoutedReceiptService/RecordRouteStageGuardObservation"
 )
 
 // RoutedReceiptServiceClient is the client API for RoutedReceiptService service.
@@ -242,6 +244,8 @@ type RoutedReceiptServiceClient interface {
 	CurrentRouteStage(ctx context.Context, in *CurrentRouteStageRequest, opts ...grpc.CallOption) (*CurrentRouteStageResponse, error)
 	ClaimRouteStageObservation(ctx context.Context, in *ClaimRouteStageObservationRequest, opts ...grpc.CallOption) (*ClaimRouteStageObservationResponse, error)
 	RecordRouteStageObservation(ctx context.Context, in *RecordRouteStageObservationRequest, opts ...grpc.CallOption) (*RecordRouteStageObservationResponse, error)
+	ClaimRouteStageGuardObservation(ctx context.Context, in *ClaimRouteStageGuardObservationRequest, opts ...grpc.CallOption) (*ClaimRouteStageGuardObservationResponse, error)
+	RecordRouteStageGuardObservation(ctx context.Context, in *RecordRouteStageGuardObservationRequest, opts ...grpc.CallOption) (*RecordRouteStageGuardObservationResponse, error)
 }
 
 type routedReceiptServiceClient struct {
@@ -362,6 +366,26 @@ func (c *routedReceiptServiceClient) RecordRouteStageObservation(ctx context.Con
 	return out, nil
 }
 
+func (c *routedReceiptServiceClient) ClaimRouteStageGuardObservation(ctx context.Context, in *ClaimRouteStageGuardObservationRequest, opts ...grpc.CallOption) (*ClaimRouteStageGuardObservationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClaimRouteStageGuardObservationResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_ClaimRouteStageGuardObservation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) RecordRouteStageGuardObservation(ctx context.Context, in *RecordRouteStageGuardObservationRequest, opts ...grpc.CallOption) (*RecordRouteStageGuardObservationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordRouteStageGuardObservationResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordRouteStageGuardObservation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RoutedReceiptServiceServer is the server API for RoutedReceiptService service.
 // All implementations must embed UnimplementedRoutedReceiptServiceServer
 // for forward compatibility.
@@ -380,6 +404,8 @@ type RoutedReceiptServiceServer interface {
 	CurrentRouteStage(context.Context, *CurrentRouteStageRequest) (*CurrentRouteStageResponse, error)
 	ClaimRouteStageObservation(context.Context, *ClaimRouteStageObservationRequest) (*ClaimRouteStageObservationResponse, error)
 	RecordRouteStageObservation(context.Context, *RecordRouteStageObservationRequest) (*RecordRouteStageObservationResponse, error)
+	ClaimRouteStageGuardObservation(context.Context, *ClaimRouteStageGuardObservationRequest) (*ClaimRouteStageGuardObservationResponse, error)
+	RecordRouteStageGuardObservation(context.Context, *RecordRouteStageGuardObservationRequest) (*RecordRouteStageGuardObservationResponse, error)
 	mustEmbedUnimplementedRoutedReceiptServiceServer()
 }
 
@@ -422,6 +448,12 @@ func (UnimplementedRoutedReceiptServiceServer) ClaimRouteStageObservation(contex
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordRouteStageObservation(context.Context, *RecordRouteStageObservationRequest) (*RecordRouteStageObservationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordRouteStageObservation not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) ClaimRouteStageGuardObservation(context.Context, *ClaimRouteStageGuardObservationRequest) (*ClaimRouteStageGuardObservationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimRouteStageGuardObservation not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordRouteStageGuardObservation(context.Context, *RecordRouteStageGuardObservationRequest) (*RecordRouteStageGuardObservationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordRouteStageGuardObservation not implemented")
 }
 func (UnimplementedRoutedReceiptServiceServer) mustEmbedUnimplementedRoutedReceiptServiceServer() {}
 func (UnimplementedRoutedReceiptServiceServer) testEmbeddedByValue()                              {}
@@ -642,6 +674,42 @@ func _RoutedReceiptService_RecordRouteStageObservation_Handler(srv interface{}, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RoutedReceiptService_ClaimRouteStageGuardObservation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClaimRouteStageGuardObservationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).ClaimRouteStageGuardObservation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_ClaimRouteStageGuardObservation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).ClaimRouteStageGuardObservation(ctx, req.(*ClaimRouteStageGuardObservationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_RecordRouteStageGuardObservation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordRouteStageGuardObservationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordRouteStageGuardObservation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordRouteStageGuardObservation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordRouteStageGuardObservation(ctx, req.(*RecordRouteStageGuardObservationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RoutedReceiptService_ServiceDesc is the grpc.ServiceDesc for RoutedReceiptService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -692,6 +760,14 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordRouteStageObservation",
 			Handler:    _RoutedReceiptService_RecordRouteStageObservation_Handler,
+		},
+		{
+			MethodName: "ClaimRouteStageGuardObservation",
+			Handler:    _RoutedReceiptService_ClaimRouteStageGuardObservation_Handler,
+		},
+		{
+			MethodName: "RecordRouteStageGuardObservation",
+			Handler:    _RoutedReceiptService_RecordRouteStageGuardObservation_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

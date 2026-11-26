@@ -41,6 +41,8 @@ service RoutedReceiptService {
   rpc CurrentRouteStage(CurrentRouteStageRequest) returns (CurrentRouteStageResponse);
   rpc ClaimRouteStageObservation(ClaimRouteStageObservationRequest) returns (ClaimRouteStageObservationResponse);
   rpc RecordRouteStageObservation(RecordRouteStageObservationRequest) returns (RecordRouteStageObservationResponse);
+  rpc ClaimRouteStageGuardObservation(ClaimRouteStageGuardObservationRequest) returns (ClaimRouteStageGuardObservationResponse);
+  rpc RecordRouteStageGuardObservation(RecordRouteStageGuardObservationRequest) returns (RecordRouteStageGuardObservationResponse);
 }
 
 message RecordRoutedReceiptRequest {
@@ -138,6 +140,23 @@ message RecordRouteStageObservationRequest {
 
 // Success acknowledges freshness for the immutable result referenced by the sample.
 message RecordRouteStageObservationResponse {}
+
+message ClaimRouteStageGuardObservationRequest {
+  // Exact recorded Linux activation receipt with the original protection pin.
+  bytes signed_activation_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ClaimRouteStageGuardObservationResponse {
+  // Scope projection for local read-only measurement of the active guard.
+  bytes artifact = 1;
+}
+
+message RecordRouteStageGuardObservationRequest {
+  // Canonical switchyard.route-stage-guard-observation.v2 signed envelope.
+  bytes signed_observation = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordRouteStageGuardObservationResponse {}
 
 message GetCommitWorkRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];

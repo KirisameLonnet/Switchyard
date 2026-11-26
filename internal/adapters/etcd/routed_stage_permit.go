@@ -187,36 +187,49 @@ func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePer
 }
 
 func (s *Store) pinRouteStageExecution(ctx context.Context, issued routeStageRecord, verifiedAt time.Time) (stagedRouteAssignment, routedDependencyChecks, error) {
+	base, operation, checks, err := s.pinRouteStageContext(ctx, issued, verifiedAt)
+	if err != nil {
+		return stagedRouteAssignment{}, routedDependencyChecks{}, err
+	}
+	p := issued.Permit
+	pins, dependencies, err := s.pinRouteStagePrerequisites(ctx, p.Assignment, operation.Prerequisites)
+	if err != nil {
+		return stagedRouteAssignment{}, routedDependencyChecks{}, err
+	}
+	for i, pin := range pins {
+		if pin != p.Prerequisites[i] {
+			return stagedRouteAssignment{}, routedDependencyChecks{}, ErrRoutedDependency
+		}
+	}
+	checks.add(dependencies)
+	return base, checks, nil
+}
+
+// pinRouteStageContext verifies an operation's own publication and assignment.
+// Execution also needs its transitive readiness. Measuring a local guard does not.
+func (s *Store) pinRouteStageContext(ctx context.Context, issued routeStageRecord, verifiedAt time.Time) (stagedRouteAssignment, compiler.StagedRouteOperation, routedDependencyChecks, error) {
 	var empty stagedRouteAssignment
+	var step compiler.StagedRouteOperation
 	var checks routedDependencyChecks
 	p := issued.Permit
 	assignment := p.Assignment
 	release, scope := assignment.Release, p.Target.Scope
 	base, err := s.pinRouteStageAssignment(ctx, assignment)
 	if err != nil {
-		return empty, checks, err
+		return empty, step, checks, err
 	}
 	publication, err := s.pinRoutedRelease(ctx, stagedReleaseKeys(s.root, scope.TenantID, release), release.Revision, release.InputGeneration,
 		scope.TenantID, release.ResourceID, release.WorkID, release.PlanHash, release.ArtifactDigest)
 	if err != nil || issued.ReleaseRevision != publication.releaseRevision || issued.InputFence != publication.inputFence {
-		return empty, checks, domain.ErrRouteStagePermit
+		return empty, step, checks, domain.ErrRouteStagePermit
 	}
 	_, operation, err := compiler.VerifyStagedRoutePermit(base.record.Projection, p, verifiedAt)
 	if err != nil {
-		return empty, checks, err
-	}
-	pins, checks, err := s.pinRouteStagePrerequisites(ctx, assignment, operation.Prerequisites)
-	if err != nil {
-		return empty, checks, err
-	}
-	for i, pin := range pins {
-		if pin != p.Prerequisites[i] {
-			return empty, checks, ErrRoutedDependency
-		}
+		return empty, step, checks, err
 	}
 	checks.conditions = append(checks.conditions, base.conditions...)
 	checks.conditions = append(checks.conditions, publication.conditions...)
-	return base.record, checks, nil
+	return base.record, operation, checks, nil
 }
 
 func (s *Store) pinRouteStageAssignment(ctx context.Context, assignment domain.RouteStageAssignment) (pinnedRouteStageAssignment, error) {

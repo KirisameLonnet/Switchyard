@@ -22,7 +22,7 @@ import (
 
 func linuxStageActivationFixture() bool {
 	mode := os.Getenv("SWITCHYARD_LINUX_STAGE")
-	return mode == "activate" || mode == "activate-compensate"
+	return mode == "activate" || mode == "activate-compensate" || mode == "activate-guard"
 }
 
 func verifyLinuxStageActivation(t *testing.T, ctx context.Context, intent *clientv3.Client, root string,
@@ -31,6 +31,7 @@ func verifyLinuxStageActivation(t *testing.T, ctx context.Context, intent *clien
 ) {
 	t.Helper()
 	recoverToHold := os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-compensate"
+	guardHandoff := os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-guard"
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	scope := assignment.Scope
 	prefix := root + "/tenants/" + encode(scope.TenantID) + "/nodes/" + encode(scope.NodeID) +
@@ -51,7 +52,11 @@ func verifyLinuxStageActivation(t *testing.T, ctx context.Context, intent *clien
 	waitLinuxStageMarker(t, ctx, "activation-prepared", 20*time.Second)
 
 	var activate domain.RouteStagePermit
-	run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "linux-stage-native-activate", 45}, &activate)
+	lifetime := uint32(45)
+	if guardHandoff {
+		lifetime = 16
+	}
+	run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "linux-stage-native-activate", lifetime}, &activate)
 	if len(activate.Prerequisites) != 3 || !activate.Valid() || activate.Assignment != assignment {
 		t.Fatal("formal activation did not bind the three local preparation receipts")
 	}
@@ -89,6 +94,9 @@ func verifyLinuxStageActivation(t *testing.T, ctx context.Context, intent *clien
 		}
 	}
 	writeServeTestFile(t, "/tmp/linux-stage-activation-resume", []byte("resume\n"))
+	if guardHandoff {
+		verifyLinuxStageGuardHandoff(t, ctx, intent, prefix, activate, guard)
+	}
 	waitLinuxStageMarker(t, ctx, "activation-finished", 18*time.Second)
 	if recoverToHold {
 		assertLedger(nil)

@@ -98,6 +98,13 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 		}
 		observedAt = latest.Observation.ObservedAt
 	}
+	protection := routedDependencyChecks{}
+	if target.Platform == "linux" && target.Stage == domain.ProtectIngress {
+		observedAt, protection, err = s.routeStageGuardFreshness(ctx, signed, ready, observedAt)
+		if err != nil {
+			return empty, ErrRoutedDependency
+		}
+	}
 	horizon, fresh := routeStageFreshness(observedAt, time.Now())
 	if !fresh {
 		return empty, ErrRoutedDependency
@@ -132,6 +139,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 		fence.conditions = append(fence.conditions, recordCondition(name, rows[i]))
 	}
 	checks.add(fence)
+	checks.add(protection)
 	for i := range p.Prerequisites {
 		dependency := &p.Prerequisites[i]
 		if _, err := s.pinRouteStageDependency(ctx, assignment, dependency.Identity, dependency, seen, checks); err != nil {

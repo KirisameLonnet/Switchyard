@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-935"],
+  "checkout": "d7e1ec6 加本提交中的 Work mTLS 保护观察、Linux 节点与隔离夹具。",
+  "environment": {
+    "control": "实际双 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图与恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "native": "Linux 7.3.0-2-cachyos-bore-lto，BIRD 3.4.0，nftables 1.1.7，独立网络命名空间",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "planHash": "dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc",
+  "runs": [
+    {
+      "command": "SWITCHYARD_LINUX_STAGE=activate-guard internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "22e86ff424c4e037d9b44681670e2595f69c0390ea3ef0ec82a32ec1b04c785b",
+      "outputExcerpt": [
+        "real Linux renewed active guard after the old proof and permit expired, refused a broken path and stopped guard renewal on explicit withdrawal",
+        "--- PASS: TestIsolatedServeBrowser (36.77s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-stage-schedule",
+      "exit": 0,
+      "transcriptSha256": "c68fff052ebf201fdef5d58b04412e804c759222cd2e68088261a5434b1430bb",
+      "planHash": "ae7aa5dadeae7e39f86e056d0ee79b103c4d9db4450befdc3e9a2ee6df107589",
+      "outputExcerpt": [
+        "both formal coordinators auto-issued one attempt per stage, survived process replacement, and fenced the serial mixed activation",
+        "--- PASS: TestIsolatedServeBrowser (11.43s)"
+      ]
+    }
+  ],
+  "scope": [
+    "经实际 Work mTLS 切换 Linux 分类与转发链，错误证书和明确更改的原生分类链无法发布观察，旧仅丢弃观察也无法续报。",
+    "真实等待首次保护就绪与激活许可均过期。刷新正返准备后，完整激活续报仍因旧保护已过期拒绝。实际注入出口黑洞时可核对同一批本地防护，完整激活续报继续拒绝。修复本地选路后，另一 Work 可根据新防护证据确认同一安装仍就绪。",
+    "etcd 核对原保护回执、固定修订和激活水位保留原值。夹具明确撤销原保护就绪，节点下一次衔接失败，现行两条链及无关 ACL 保持原状。"
+  ],
+  "limitations": [
+    "现阶段为真实单 Linux 作用域的原生保护衔接，PF 作用域只在该编译制品。调度回归的节点签名来自夹具，验证控制面事务。两节点转发、长时多跳依赖和常驻激活仍需验收。"
+  ]
+}

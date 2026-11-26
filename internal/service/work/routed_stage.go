@@ -25,6 +25,11 @@ type routeStageObserver interface {
 	RecordRouteStageObservation(context.Context, domain.SignedRouteStageObservation) error
 }
 
+type routeStageGuardObserver interface {
+	ClaimRouteStageGuardObservation(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)
+	RecordRouteStageGuardObservation(context.Context, domain.SignedRouteStageGuardObservation) error
+}
+
 type routeStageReader interface {
 	CurrentRouteStage(context.Context, domain.NodeRecoveryScope, domain.NativeStage) (domain.RouteStageCurrent, error)
 }
@@ -155,4 +160,53 @@ func routeStageFailure(err error) error {
 		return status.Error(codes.FailedPrecondition, "route stage verification failed")
 	}
 	return status.Error(codes.Unavailable, "route stage authority is unavailable")
+}
+
+func (s *RoutedReceiptService) ClaimRouteStageGuardObservation(ctx context.Context, request *v1.ClaimRouteStageGuardObservationRequest) (*v1.ClaimRouteStageGuardObservationResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var proof domain.SignedRouteStageReceipt
+	if !decodeCanonicalNodeMessage(request.GetSignedActivationReceipt(), &proof, routeStageMessageLimit) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed activation receipt")
+	}
+	permit := proof.Receipt.Permit
+	if !permit.Valid() || permit.Target.Platform != "linux" || permit.Target.Stage != domain.ActivateIngress {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed activation receipt")
+	}
+	if permit.Target.Scope != scope {
+		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
+	}
+	observer, ok := s.writer.(routeStageGuardObserver)
+	if !ok {
+		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
+	}
+	raw, err := observer.ClaimRouteStageGuardObservation(ctx, proof)
+	if err != nil {
+		return nil, routeStageFailure(err)
+	}
+	return &v1.ClaimRouteStageGuardObservationResponse{Artifact: raw}, nil
+}
+
+func (s *RoutedReceiptService) RecordRouteStageGuardObservation(ctx context.Context, request *v1.RecordRouteStageGuardObservationRequest) (*v1.RecordRouteStageGuardObservationResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var sample domain.SignedRouteStageGuardObservation
+	if !decodeCanonicalNodeMessage(request.GetSignedObservation(), &sample, routeStageSampleLimit) || !sample.Observation.Valid() {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed guard observation")
+	}
+	if sample.Observation.Protection.Scope != scope {
+		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
+	}
+	observer, ok := s.writer.(routeStageGuardObserver)
+	if !ok {
+		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
+	}
+	if err := observer.RecordRouteStageGuardObservation(ctx, sample); err != nil {
+		return nil, routeStageFailure(err)
+	}
+	return &v1.RecordRouteStageGuardObservationResponse{}, nil
 }

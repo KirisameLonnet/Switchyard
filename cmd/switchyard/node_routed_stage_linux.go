@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -37,7 +39,7 @@ func runNodeRoutedFollowStages(args []string, out io.Writer) error {
 }
 
 func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]")
+	usage := "usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]"
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, permitFile, signKey singleArgument
@@ -45,8 +47,13 @@ func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) err
 	flags.Var(&permitFile, "permit", "")
 	flags.Var(&signKey, "sign-key", "")
 	refresh := flags.Bool("refresh", false, "observe the previously confirmed stage")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set {
-		return usage
+	var guard bool
+	if command == "node-routed-activate-ingress" {
+		flags.BoolVar(&guard, "observe-protection", false, "measure the active Linux ingress guard")
+		usage += " [--observe-protection]"
+	}
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set || guard && *refresh {
+		return errors.New(usage)
 	}
 	var config nodeLinuxReturnConfig
 	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil {
@@ -83,9 +90,12 @@ func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) err
 		stage = domain.ActivateIngress
 		prepare, observe = config.ActivateLinuxRouteIngress, config.RefreshLinuxRouteActivation
 	}
-	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "linux", stage, *refresh)
+	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "linux", stage, *refresh || guard)
 	if err != nil {
 		return err
+	}
+	if guard {
+		return reportLinuxRouteGuard(ctx, config.RoutedExecutor, receiver, permit, key, out)
 	}
 	if *refresh {
 		return reportNodeRouteStageObservation(ctx, receiver, out,
@@ -97,4 +107,32 @@ func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) err
 		func(authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
 			return prepare(ctx, permit, key, authorize)
 		})
+}
+
+func reportLinuxRouteGuard(ctx context.Context, executor agent.RoutedExecutor, receiver v1.RoutedReceiptServiceClient,
+	permit domain.RouteStagePermit, key ed25519.PrivateKey, out io.Writer,
+) error {
+	sample, err := executor.ObserveLinuxRouteGuard(ctx, permit, key, func(ctx context.Context, proof domain.SignedRouteStageReceipt) ([]byte, error) {
+		raw, err := json.Marshal(proof)
+		if err != nil {
+			return nil, err
+		}
+		reply, err := receiver.ClaimRouteStageGuardObservation(ctx, &v1.ClaimRouteStageGuardObservationRequest{SignedActivationReceipt: raw})
+		if err != nil {
+			return nil, err
+		}
+		return reply.Artifact, nil
+	})
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(sample)
+	if err != nil {
+		return err
+	}
+	if _, err := receiver.RecordRouteStageGuardObservation(ctx, &v1.RecordRouteStageGuardObservationRequest{SignedObservation: raw}); err != nil {
+		return err
+	}
+	_, err = out.Write(append(raw, '\n'))
+	return err
 }
