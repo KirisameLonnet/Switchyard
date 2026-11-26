@@ -3718,8 +3718,8 @@ tasks:
     status: ready
     priority: high
     intent: verify
-    notes: 已验证 Linux 正式发布能由独立进程复现小型及大型制品。剩余 icsm-76 和 icsm-262 的全输入与平台矩阵，依赖 icsm-712 的混合平台编译。
-    description: 已有 Linux 与作用域 OPNsense 发布的跨进程 PlanHash 证据。待混合平台编译 icsm-712 交付后，固定完整冻结输入，扰动遍历并跨进程对比规范化 IR、依赖、原生制品和 PlanHash，覆盖 icsm-76、icsm-262 的输入和平台矩阵及纯核心依赖。
+    notes: Linux 小型和大型发布、作用域 OPNsense 与受限混合发布已可在独立进程复现。完整验证依赖 icsm-712 的通用编译覆盖，包含真实平台范围及新增正返回程依赖阶段。
+    description: 已有 Linux、作用域 OPNsense 及受限混合发布的跨进程 PlanHash 证据。继续扩展至 icsm-76、icsm-262 的完整冻结输入和平台矩阵，扰动遍历与进程启动次序，对比规范化 IR、依赖、原生制品和 PlanHash，核对核心依赖边界。
     source:
       - icsm-76
       - icsm-262
@@ -5330,7 +5330,7 @@ tasks:
     title: 开发完成后用 GNS3 和 QEMU 复原拓扑并端到端测试
     status: ready
     intent: verify
-    description: 在已通过双接入与备用出口原生基线的隔离 GNS3/QEMU 拓扑部署完整控制面和两种平台节点，实际验证流量、租户隔离、策略变更、故障与恢复。等待完整编译确定性、真实授权回归、跨平台协调及控制台；运行版本和原始结果按验证模块留证。
+    description: 在隔离 GNS3/QEMU 拓扑部署完整 Switchyard 控制面及普通 Linux、OpenWrt、OPNsense 三类平台节点，实际验证多个接入点和出口、双栈流量、租户隔离、原生配置共存、策略变更及故障恢复。按验证模块记录版本和原始结果。
     source:
       - icsm-511
       - icsm-132
@@ -5355,7 +5355,7 @@ tasks:
       until: 2026-11-25T21:15:43.237Z
       epoch: 1
     manualBlock: false
-    notes: 已有五台隔离 GNS3/KVM 来宾的原生链路故障与恢复基线。曾验证一台实际 Linux 转发节点和 19 个额外编译作用域，这部分不计入 20 台实转发或完整产品验收。最终场景依赖完整编译、真实授权、恢复、跨平台协调、业务控制台及 OpenWrt 和 OPNsense 原生平台验收。
+    notes: GNS3/KVM 现已实测两台原生转发路由器串行和四台流量端点，覆盖独立入口、串行失联和两个出口（icsm-1022）。完整产品尚未部署于同一拓扑。完整编译、控制台、跨平台协调和三平台原生验收仍需汇合；S3 的 20 个编译作用域没有计入实际转发规模。
   - id: icsm-513
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn

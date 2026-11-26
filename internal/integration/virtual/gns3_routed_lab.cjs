@@ -12,13 +12,18 @@ server.stdout.pipe(serverLog, { end: false });
 server.stderr.pipe(serverLog, { end: false });
 server.on('error', error => { process.stderr.write(`${error}\n`); process.exitCode = 1; });
 
-async function request(method, path, body) {
-  const response = await fetch(apiBase + path, {
-    method,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(12000),
-  });
+async function request(method, path, body, timeout = 12000) {
+  let response;
+  try {
+    response = await fetch(apiBase + path, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(timeout),
+    });
+  } catch (error) {
+    throw new Error(`GNS3 ${method} ${path} failed: ${error.message}`, { cause: error });
+  }
   const raw = await response.text();
   if (!response.ok) throw new Error(`GNS3 ${method} ${path} returned ${response.status}: ${raw}`);
   return raw ? JSON.parse(raw) : undefined;
@@ -119,6 +124,7 @@ async function lab() {
     const version = await waitServer();
     const { project_id: project } = await request('POST', '/projects', { name: 'Switchyard isolated routed lab' });
     path = `/projects/${project}`;
+    const createVM = (name, properties) => request('POST', `${path}/nodes`, qemuNode(name, properties), 60000);
     const alpine = {
       ram: 768, adapters: 1, cdrom_image: 'alpine-virt.iso', kernel_image: 'vmlinuz-virt', initrd: 'initramfs-virt',
       kernel_command_line: 'console=ttyS0,115200 quiet modules=loop,squashfs,sd-mod,cdrom,sr-mod alpine_dev=sr0:iso9660',
@@ -129,38 +135,53 @@ async function lab() {
       { name: 'ingress-b', gateway4: '192.0.2.129', host4: '192.0.2.130', mask4: 25, prefix6: '2001:db8:101' },
       { name: 'egress-b', gateway4: '198.51.100.5', host4: '198.51.100.6', mask4: 30, prefix6: '2001:db8:201', exit: true },
     ];
-    const router = await request('POST', `${path}/nodes`, qemuNode('opnsense', {
+    const router = await createVM('opnsense', {
       ram: 2048, adapters: segments.length, hda_disk_image: 'opnsense-lab.qcow2', hda_disk_interface: 'virtio',
-    }));
-    const endpoints = await Promise.all(segments.map(segment => request('POST', `${path}/nodes`, qemuNode(segment.name, alpine))));
+    });
+    const transit = await createVM('alpine-transit', { ...alpine, adapters: 2 });
+    const endpoints = await Promise.all(segments.map(segment => createVM(segment.name, alpine)));
     const end = (node, adapter_number) => ({ node_id: node.node_id, adapter_number, port_number: 0 });
     const links = [];
     for (const [port, node] of endpoints.entries()) {
-      links.push(await request('POST', `${path}/links`, { nodes: [end(router, port), end(node, 0)] }));
+      const peer = port === 0 ? transit : node;
+      links.push(await request('POST', `${path}/links`, { nodes: [end(router, port), end(peer, 0)] }));
     }
+    links.push(await request('POST', `${path}/links`, { nodes: [end(transit, 1), end(endpoints[0], 0)] }));
     const persisted = await request('GET', `${path}/links`);
     if (persisted.length !== links.length || links.some(link => !persisted.some(row => row.link_id === link.link_id))) {
-      throw new Error('private project did not persist all four isolated links');
+      throw new Error('private project did not persist all isolated links');
     }
-    for (const node of [router, ...endpoints]) {
-      await request('POST', `${path}/nodes/${node.node_id}/start`);
+    for (const node of [router, transit, ...endpoints]) {
+      await request('POST', `${path}/nodes/${node.node_id}/start`, undefined, 60000);
       guests.push(new Guest(node.name, node.console));
     }
-    const [pf, ...linux] = guests;
-    await Promise.all([pf.opnsense(), ...linux.map(guest => guest.alpine())]);
+    const [pf, linuxRouter, ...linux] = guests;
+    await Promise.all([pf.opnsense(), linuxRouter.alpine(), ...linux.map(guest => guest.alpine())]);
     const target4 = '203.0.113.80';
     const target6 = '2001:db8:400::80';
+    const transitIngress = { gateway4: '203.0.113.129', host4: '203.0.113.130', mask4: 26, prefix6: '2001:db8:300' };
+    const pfIngress = segments[0];
     const configureRouter = async () => {
       for (const [port, segment] of segments.entries()) {
         await pf.run(`ifconfig vtnet${port} inet ${segment.gateway4}/${segment.mask4} up && ` +
           `ifconfig vtnet${port} inet6 ${segment.prefix6}::1/64 no_dad alias`);
       }
       await pf.run('sysctl net.inet.ip.forwarding=1 net.inet6.ip6.forwarding=1');
+      await pf.run(`route -n add -net 203.0.113.128/26 ${pfIngress.host4} && ` +
+        `route -n add -inet6 -net ${transitIngress.prefix6}::/64 ${pfIngress.prefix6}::2`);
     };
     await Promise.all([
       configureRouter(),
+      linuxRouter.run([
+        'ip link set eth0 up', 'ip link set eth1 up', 'sysctl -w net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1',
+        'sysctl -w net.ipv6.conf.eth0.accept_dad=0 net.ipv6.conf.eth1.accept_dad=0',
+        `ip addr add ${pfIngress.host4}/${pfIngress.mask4} dev eth0`, `ip -6 addr add ${pfIngress.prefix6}::2/64 dev eth0`,
+        `ip addr add ${transitIngress.gateway4}/${transitIngress.mask4} dev eth1`, `ip -6 addr add ${transitIngress.prefix6}::1/64 dev eth1`,
+        `ip route add default via ${pfIngress.gateway4}`, `ip -6 route add default via ${pfIngress.prefix6}::1`,
+      ].join(' && ')),
       ...linux.map((guest, port) => {
-        const { mask4, host4, gateway4, prefix6, exit } = segments[port];
+        const segment = port === 0 ? transitIngress : segments[port];
+        const { mask4, host4, gateway4, prefix6, exit } = segment;
         const setup = [
           'ip link set eth0 up', 'sysctl -w net.ipv6.conf.eth0.accept_dad=0',
           `ip addr add ${host4}/${mask4} dev eth0`, `ip -6 addr add ${prefix6}::2/64 dev eth0`,
@@ -181,6 +202,15 @@ async function lab() {
     const checkReachable = () => Promise.all(ingress.map(guest => guest.run(dualStack)));
     await changePath('add', primary);
     await checkReachable();
+    const transitLink = `${path}/links/${links[0].link_id}`;
+    await request('PUT', transitLink, { suspend: true });
+    await Promise.all([
+      ingress[0].run(`ping -c 1 -W 1 ${transitIngress.gateway4} && ping6 -c 1 -W 1 ${transitIngress.prefix6}::1 && ` +
+        `! ping -c 1 -W 1 ${target4} && ! ping6 -c 1 -W 1 ${target6}`),
+      ingress[1].run(dualStack),
+    ]);
+    await request('PUT', transitLink, { suspend: false });
+    await checkReachable();
     const primaryLink = `${path}/links/${links[1].link_id}`;
     await request('PUT', primaryLink, { suspend: true });
     await Promise.all(ingress.map(guest => guest.run(
@@ -191,8 +221,9 @@ async function lab() {
     await request('PUT', primaryLink, { suspend: false });
     await changePath('change', primary);
     await checkReachable();
-    if ((readFileSync('server.log', 'utf8').match(/-enable-kvm/g) ?? []).length < guests.length) throw new Error('KVM launch of all five guests was not observed');
-    console.log(`GNS3 ${version}: OPNsense 26.1.11_10 forwarded both native address families from two independent Alpine 3.24.4 ingress guests via two real uplinks.`);
+    if ((readFileSync('server.log', 'utf8').match(/-enable-kvm/g) ?? []).length < guests.length) throw new Error('KVM launch of all six guests was not observed');
+    console.log(`GNS3 ${version}: Alpine 3.24.4 and OPNsense 26.1.11_10 both forwarded IPv4 and IPv6 on one path. The separate ingress reached OPNsense directly.`);
+    console.log('Suspending the Linux to OPNsense transit link interrupted the chained ingress while its local gateway and the other ingress remained reachable.');
     console.log('Suspending the real primary uplink broke only the selected path. Both ingresses reached the same dual-stack target via the alternate, then the restored primary.');
   } catch (error) {
     for (const guest of guests) process.stderr.write(`${guest.name} serial tail:\n${guest.buffer.slice(-2500)}\n`);

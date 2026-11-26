@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-512", "icsm-935", "icsm-938"],
+  "checkout": "bb7e316 加本提交的隔离 GNS3 夹具，执行时工作区还包含独立的 OPNsense 冲突上报改动。实验使用原生系统基线。",
+  "environment": {
+    "host": "Linux 7.3.0-2-cachyos-bore-lto，Bubblewrap 0.13.1，GNS3 2.2.61，QEMU 11.1.3 KVM，uBridge 1.3.2",
+    "forwardingRouters": ["Alpine 3.24.4 amd64，Linux 6.18.60-0-virt，两张 VirtIO NIC", "OPNsense 26.1.11_10 amd64，FreeBSD 14.3-RELEASE-p16，四张 VirtIO NIC"],
+    "trafficEndpoints": "4 台独立 Alpine 3.24.4 amd64 来宾，各一张 VirtIO NIC",
+    "isolation": "独立用户、挂载、PID 和网络命名空间。宿主隔离网络只有回环。五条 GNS3/uBridge 私有链路使用各来宾独立 QEMU 网卡。只读源镜像和一次性 GNS3 项目。",
+    "opnsenseImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "alpineVirtISOSha256": "157d353f8e54252cad2d9812a0d56bb7fa2231fc154a110e1d180d7480ef8b4f"
+  },
+  "runs": [
+    {
+      "command": "TMPDIR=/tmp SWITCHYARD_KEEP_TEST_LOGS=1 internal/integration/virtual/test_gns3_routed_lab.sh",
+      "exit": 0,
+      "transcriptSha256": "a29c78386b9eac8022ec03b083c12e92a0b6623ad93fedf26bc89b227afac163",
+      "serverLogSha256": "4d29627be420d38a0d246a80ff48a5c22d04c7418f2e76b6952d755c9a6181b6",
+      "guestSerialSha256": {
+        "alpine-transit": "c206d0390b7c16a61e80cdaa76107808e741e1a2762933cf2eaa18953f40dc24",
+        "opnsense": "0eb1497a649d218d5f8d2d58f4a4ec7a495304717de09a737d1aa6ec12e7668d",
+        "ingress-a": "5ff5446efb468afaa43c52776572a7cf448f0ce12a5318d87824ba8aa23a90c4",
+        "ingress-b": "0c78df64a58593f675f57b452735312ac4b5f1727916e667f797f63b86094270",
+        "egress-a": "0671c1e6877ec2a47297e7830deb3b507526cbdc76b0816dc2267f0c9cd6a487",
+        "egress-b": "1c3d933c3098448809f78f5b1201ebed1ee24f67290310732eaa76be1f9eb344"
+      },
+      "outputExcerpt": [
+        "GNS3 2.2.61: Alpine 3.24.4 and OPNsense 26.1.11_10 both forwarded IPv4 and IPv6 on one path. The separate ingress reached OPNsense directly.",
+        "Suspending the Linux to OPNsense transit link interrupted the chained ingress while its local gateway and the other ingress remained reachable.",
+        "Suspending the real primary uplink broke only the selected path. Both ingresses reached the same dual-stack target via the alternate, then the restored primary."
+      ]
+    }
+  ],
+  "scope": [
+    "在一条路径上，接入端点发出的实际 IPv4 和 IPv6 请求及响应经过 Alpine 转发节点和 OPNsense。另一独立接入端点通过 OPNsense 到达同一目的。",
+    "暂停串行链路时，串行接入端点仍能访问自己的 Linux 网关，二级路径的双栈报文失败，另一接入端点继续访问同一个目标。恢复链路后两路通过。",
+    "暂停主出口链路，两入口的目标报文均停止，独立备用出口可达。通过原生选路切向备用后双栈目标恢复，随后恢复主链路并切回。"
+  ],
+  "limitations": [
+    "两台真实转发虚拟机，另四台是流量端点。范围为原生 ICMP 和 FIB 基线。未在此拓扑安装完整 Switchyard、OpenWrt 或签名 Work；无跨平台产品补偿、20 台转发或吞吐结论。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "8db44f6389fd7163320fbe134526f92dd3ceb04ad1f840f8ad36e1c08d425192", "result": "GNS3 的冷启动磁盘来宾创建超过原 HTTP 请求期限。"},
+    {"exit": 1, "transcriptSha256": "c355908913cfdd582633782b7304775f8b37b6c9dbc55648811f1836aab9bc85", "result": "磁盘节点创建通过，新增 Alpine 客体创建超过原 HTTP 请求期限。统一有界来宾创建和启动期限，继续保留数据面报文和隔离断言。"}
+  ]
+}
