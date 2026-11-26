@@ -170,6 +170,8 @@ OpenWrt 双栈源阻断支持 `switchyard.openwrt-block.release.v1` 编译和正
 
 真实 OpenWrt 来宾整机重启后，原生启动加载已确认的声明和 procd 服务。netifd 接口实际 down/up 并重载 fw4 后，双栈阻断声明及挂接仍可核对。未确认批次在新启动代次恢复本批原片段，保留独立 UCI 编辑。[OpenWrt 整机重启和接口循环验收](verification/openwrt-fw4-native-reboot-2026-11-26.json)
 
+OpenWrt 的 procd 服务持续核对已确认策略的网桥绑定、受管声明和活动规则。实际网桥被移除时报告未知，改绑或受管声明发生外部修改时报出冲突，恢复原配置后再次核对。[OpenWrt 设备重建和原生状态验收](verification/openwrt-native-fw4-health-2026-11-26.json)
+
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)
 
 真实路由器通过 UCI 提交独立规则，使用原生防火墙服务重载，并由 ubus 和活跃规则核对结果。节点重读同一安装记录，变更前建立的独立双栈 TCP 连接继续通信，受管连接在同一套接字上被阻断。[OpenWrt UCI 应用与已有连接验收](verification/openwrt-uci-native-apply-2026-11-26.json)

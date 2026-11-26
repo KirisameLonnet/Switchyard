@@ -127,7 +127,8 @@ request_reboot() {
   printf 'SWY_OPENWRT_REBOOT=%s\n' "$profile"
   reboot -f
 }
-if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = confirmed-reboot ] || [ "$packets" = 1 ]; then
+if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = confirmed-reboot ] ||
+   [ "$profile" = health ] || [ "$packets" = 1 ]; then
   packet_witness=false
   uci_witness=false
   luci_witness=false
@@ -145,6 +146,10 @@ if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = 
   if [ "$profile" = signed-receipt ]; then
     . /tmp/swy/report.sh
     report_openwrt_installation
+  elif [ "$profile" = health ]; then
+    . /tmp/swy/health.sh
+    test_native_health
+    exit 0
   elif [ "$profile" = traffic-uci ]; then
     apply_uci_edit
     apply > /tmp/swy-result-after-uci.json

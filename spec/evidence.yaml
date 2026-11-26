@@ -2728,3 +2728,19 @@ evidence:
       - icsm-82
     limitations:
       - 编译和实际 Linux FIB 核对。混合正式发布实包、NAT、Linux 发起的其他过境依赖等仍待验收。
+  - id: icsm-1045
+    title: OpenWrt 实际网桥重建与已确认声明持续核对
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-native-fw4-health-2026-11-26.json
+    scenario: 真实 OpenWrt UCI 移除并重建逻辑网桥，procd 报告未知和恢复。在原生配置中改绑设备与改变受管片段后报告冲突，恢复后保留原确认。
+    version: d7e1ec6 加本提交的 OpenWrt 补丁，OpenWrt 25.12.6、etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-88
+      - icsm-89
+    limitations:
+      - 初始阻断的本地维护。远程签名健康、实际 routed policy、后继更新和全拓扑仍待验收。

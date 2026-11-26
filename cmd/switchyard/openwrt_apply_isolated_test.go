@@ -102,6 +102,9 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		PacketWitness  bool                      `json:"packetWitness"`
 		UCIWitness     bool                      `json:"uciWitness"`
 		LuCIWitness    bool                      `json:"luciWitness"`
+		NativeHealth   bool                      `json:"nativeHealth"`
+		BeforeIfIndex  int                       `json:"originalIfindex"`
+		AfterIfIndex   int                       `json:"recreatedIfindex"`
 		OldBoot        string                    `json:"oldBoot"`
 		NewBoot        string                    `json:"newBoot"`
 		ElapsedSeconds int                       `json:"elapsedSeconds"`
@@ -117,7 +120,7 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		}
 	}
 	switch profile {
-	case "normal", "", "signed-receipt", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci":
+	case "normal", "", "signed-receipt", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci", "health":
 		p := reported.Receipt
 		if reported.Phase != "verified" || p == nil || p.WorkID != permit.ReleaseWorkID || p.OperationID != permit.OperationID ||
 			p.PlanHash != permit.PlanHash || p.TargetRevision != permit.TargetRevision || len(p.ActiveChainDigest) != 64 || len(p.ManagementDigest) != 64 {
@@ -137,6 +140,12 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 			t.Log("actual isolated IPv4 and IPv6 endpoints verified native fw4 source blocking, preserved allowed traffic and preserved independent native deny")
 		case "confirmed-reboot":
 			t.Logf("confirmed OpenWrt declaration and procd survived a full reboot %s to %s and an actual netifd down/up cycle", reported.OldBoot, reported.NewBoot)
+		case "health":
+			if !reported.NativeHealth || reported.BeforeIfIndex <= 0 || reported.AfterIfIndex <= 0 || reported.BeforeIfIndex == reported.AfterIfIndex {
+				t.Fatalf("the product watcher did not verify rebuilt netifd and preserved ownership: %s", raw)
+			}
+			t.Logf("native OpenWrt recreated the managed L3 device (%d to %d) and procd verified recovery after netifd and declaration conflicts",
+				reported.BeforeIfIndex, reported.AfterIfIndex)
 		default:
 			t.Log("signed OpenWrt guest installed the formal scoped Work with native fw4 reload and repeated the verified result")
 		}

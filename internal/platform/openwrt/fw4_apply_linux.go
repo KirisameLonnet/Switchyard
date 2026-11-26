@@ -21,6 +21,8 @@ import (
 
 var ErrFW4Reload = errors.New("OpenWrt native fw4 reload failed")
 var ErrFW4Readback = errors.New("OpenWrt active fw4 chain does not match the managed block plan")
+var ErrFW4BindingConflict = errors.New("OpenWrt netifd L3 device changed for the managed interface")
+var ErrFW4DeclarationConflict = errors.New("OpenWrt managed fw4 declaration changed")
 
 const nativeFW4State = "/var/run/fw4.state"
 
@@ -104,9 +106,11 @@ func ObserveInstalledFW4Block(ctx context.Context, plan domain.OpenWrtForwardBlo
 	if err != nil {
 		return empty, err
 	}
-	if current.Network.L3Device != plan.Expected.L3Device || current.JumpDigest != plan.Expected.JumpDigest ||
-		current.DefinitionsDigest != observationDigest(fragment) {
-		return empty, ErrFW4Readback
+	if current.Network.L3Device != plan.Expected.L3Device {
+		return empty, errors.Join(ErrFW4Readback, ErrFW4BindingConflict)
+	}
+	if current.JumpDigest != plan.Expected.JumpDigest || current.DefinitionsDigest != observationDigest(fragment) {
+		return empty, errors.Join(ErrFW4Readback, ErrFW4DeclarationConflict)
 	}
 	raw, err := readActiveFW4Chain(ctx, current.Chain)
 	if err != nil || observationDigest(raw) != current.ActiveChainDigest {

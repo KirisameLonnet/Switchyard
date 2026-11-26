@@ -22,6 +22,7 @@ const openWrtFW4Record = "block.json"
 const openWrtFW4WatchLock = ".watch"
 const openWrtFW4RecordLimit = 640 << 10
 const openWrtConfirmationWindow = 30 * time.Second
+const openWrtHealthInterval = 5 * time.Second
 
 var ErrOpenWrtOperation = errors.New("OpenWrt installation requires the exact active scope and durable native state")
 var ErrOpenWrtWatch = errors.New("OpenWrt local fw4 recovery service is unavailable")
@@ -304,9 +305,11 @@ func WatchOpenWrtFW4(ctx context.Context, report func(string)) error {
 	}
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	var last string
+	var last, lastHealth string
+	var observeAt time.Time
 	for ctx.Err() == nil {
-		plan, err := recoverOpenWrtFW4(ctx, boot, time.Now())
+		now := time.Now()
+		plan, err := recoverOpenWrtFW4(ctx, boot, now)
 		if err == nil {
 			last = ""
 			if plan != "" {
@@ -316,6 +319,16 @@ func WatchOpenWrtFW4(ctx context.Context, report func(string)) error {
 			last = err.Error()
 			report(last)
 		}
+		if !now.Before(observeAt) {
+			observeAt = now.Add(openWrtHealthInterval)
+			health, err := observeVerifiedOpenWrtFW4(ctx)
+			if err == nil && health != lastHealth {
+				lastHealth = health
+				if health != "" {
+					report(health)
+				}
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -323,6 +336,51 @@ func WatchOpenWrtFW4(ctx context.Context, report func(string)) error {
 		}
 	}
 	return nil
+}
+
+// observeVerifiedOpenWrtFW4 retains the historical installation result and
+// checks the current netifd binding, declaration and live fw4 rules.
+func observeVerifiedOpenWrtFW4(ctx context.Context) (string, error) {
+	current, err := readVerifiedOpenWrtFW4()
+	if err != nil || current.Result == nil {
+		return "", err
+	}
+	check, stop := context.WithTimeout(ctx, 3*time.Second)
+	defer stop()
+	_, err = openwrt.ObserveInstalledFW4Block(check, current.Change.Plan)
+	latest, readErr := readVerifiedOpenWrtFW4()
+	if readErr != nil || latest.Result == nil || latest.Permit != current.Permit || *latest.Result != *current.Result {
+		return "", readErr
+	}
+	health := "native state unknown"
+	switch {
+	case err == nil:
+		health = "native binding and rules verified"
+	case errors.Is(err, openwrt.ErrFW4BindingConflict):
+		health = openwrt.ErrFW4BindingConflict.Error()
+	case errors.Is(err, openwrt.ErrFW4DeclarationConflict):
+		health = openwrt.ErrFW4DeclarationConflict.Error()
+	case errors.Is(err, openwrt.ErrFW4Readback):
+		health = openwrt.ErrFW4Readback.Error()
+	}
+	return "OpenWrt installation " + current.Permit.ReleaseWorkID + ": " + health, nil
+}
+
+func readVerifiedOpenWrtFW4() (openWrtBlockRecord, error) {
+	var current openWrtBlockRecord
+	j, err := openNodeJournal(openWrtFW4JournalDir)
+	if err != nil {
+		return current, err
+	}
+	defer j.close()
+	found, err := j.readRecord(openWrtFW4Record, openWrtFW4RecordLimit, &current)
+	if err != nil || found && !current.valid() {
+		return openWrtBlockRecord{}, ErrJournal
+	}
+	if !found || current.Phase != "verified" {
+		return openWrtBlockRecord{}, nil
+	}
+	return current, nil
 }
 
 func recoverOpenWrtFW4(ctx context.Context, boot string, now time.Time) (string, error) {

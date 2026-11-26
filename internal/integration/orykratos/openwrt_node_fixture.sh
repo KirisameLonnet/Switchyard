@@ -19,6 +19,7 @@ prepare_formal_openwrt_node() {
       prepare_openwrt_packet_fixture
       ;;
     signed-receipt) cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh" ;;
+    health) cp "$root/internal/integration/virtual/openwrt_fw4_health_guest.sh" "$work/openwrt-payload/health.sh" ;;
     normal|timeout|conflict|confirmed-reboot|pending-reboot) ;;
     *) return 1 ;;
   esac
