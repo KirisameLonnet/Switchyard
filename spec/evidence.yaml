@@ -2822,7 +2822,7 @@ evidence:
     result: supports
     coverage: partial
     configuration: verification/mixed-native-work-head-2026-11-26.json
-    scenario: 在 HEAD 16bd3ba 的干净检出任一正式 v2 Work，两个原生节点以各自 Work mTLS 证书领取并由 Ed25519 签署八项阶段回执，逐阶段核对作用域、程序摘要与前置就绪修订；两个服务副本均读回同一 PlanHash 与两节点确认；IPv4 与 IPv6 批准 TCP 往返经两台真实转发节点，同地址已监听的越权端口均不可达。
+    scenario: 在 HEAD 16bd3ba 的干净检出上，对同一份正式 v2 Work（workId work-8a932fed…bf505，PlanHash dabd205f…d613f，revision 1）复跑三次：两个原生节点以各自 Work mTLS 证书领取并由 Ed25519 签署八项阶段回执，逐阶段核对作用域、程序摘要与前置就绪修订；两个服务副本均读回同一 PlanHash 与两节点确认；IPv4 与 IPv6 批准 TCP 往返经两台真实转发节点，同地址已监听的越权端口均不可达。
     version: 16bd3ba5e8dd888cf585db61f1f093f0d5a41348 树 38e0db46；Linux 6.18.60-2-cachyos-lts，OPNsense 26.1.11_10，etcd 3.6.17，Go 1.27.4，rootless Docker 29.9.3
     strength: strong
     activity: verification
@@ -2831,3 +2831,4 @@ evidence:
     limitations:
       - 仅首次发布与精确主机 TCP 作用域；回执故障补偿、后继、接管、最终 GNS3 拓扑和规模另验。
       - 干净检出的 make check 复用主工作树的 tools/icsm 与 web/node_modules 构建产物，未重新执行 npm ci。
+      - 覆盖为单个 Work（n=1）的三次复跑，不是跨多个 Work 的任意抽样；完整 workId 与 PlanHash 见配置记录。
