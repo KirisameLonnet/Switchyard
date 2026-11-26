@@ -5,13 +5,16 @@ umask 077
 test "$(readlink /proc/self/ns/net)" != "$TEST_PARENT_NET_NS"
 test "$(ip -j link show | jq -r 'map(.ifname) | join(",")')" = lo
 direction=$1
+profile=$2
 link_pid=''
 server_pid=''
+session_pids=''
 cleanup() {
   result=$?
   if [ "$result" -ne 0 ]; then printf '%s\n' "$result" > "/exchange/packet-$direction-failed"; fi
   if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || :; fi
   if [ -n "$link_pid" ]; then kill "$link_pid" 2>/dev/null || :; fi
+  for session_pid in $session_pids; do kill "$session_pid" 2>/dev/null || :; done
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -86,6 +89,17 @@ allowed 10.0.1.42 198.51.100.2
 allowed 2001:db8:9::42 '[2001:db8:2::2]'
 denied 10.0.1.42 198.51.100.2 18082 -gt 0
 denied 2001:db8:9::42 '[2001:db8:2::2]' 18082 -gt 0
+if [ "$profile" = traffic-uci ] || [ "$profile" = traffic-luci ]; then
+  start_session() {
+    /probe session "$1" "$2" /exchange/packets-after "/exchange/$3" "$4" &
+    session_pids="$session_pids $!"
+  }
+  start_session 10.0.0.42 198.51.100.2:18081 managed-v4-ready drop
+  start_session 2001:db8:1::42 '[2001:db8:2::2]:18081' managed-v6-ready drop
+  start_session 10.0.1.42 198.51.100.2:18081 local-v4-ready allow
+  start_session 2001:db8:9::42 '[2001:db8:2::2]:18081' local-v6-ready allow
+  for socket in managed-v4-ready managed-v6-ready local-v4-ready local-v6-ready; do wait_signal "$socket"; done
+fi
 touch /exchange/packets-before-checked
 
 wait_signal packets-after
@@ -95,5 +109,7 @@ allowed 10.0.1.42 198.51.100.2
 allowed 2001:db8:9::42 '[2001:db8:2::2]'
 denied 10.0.1.42 198.51.100.2 18082 -gt 0
 denied 2001:db8:9::42 '[2001:db8:2::2]' 18082 -gt 0
+for session_pid in $session_pids; do wait "$session_pid"; done
+session_pids=''
 echo 'Real IPv4 and IPv6 endpoints traversed OpenWrt before install. Active fw4 blocked both managed sources and preserved independent allowed and native denied traffic.'
 touch /exchange/packets-after-checked

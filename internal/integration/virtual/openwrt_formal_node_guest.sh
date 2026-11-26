@@ -1,12 +1,14 @@
 #!/bin/sh
-# Runs only in the disposable signed OpenWrt router with one isolated NIC.
+# Runs only in the disposable signed OpenWrt router with isolated NICs.
 set -eu
 umask 077
 profile=$(cat /tmp/swy/profile)
+packets=0
+case "$profile" in traffic|traffic-uci|traffic-luci) packets=1 ;; esac
 ubus -t 15 wait_for system service network uci
 test "$(ubus call system board | jsonfilter -e '@.release.version')" = 25.12.6
 test -e /sys/class/net/eth0
-if [ "$profile" = traffic ]; then
+if [ "$packets" = 1 ]; then
   . /tmp/swy/packets.sh
   ls /sys/class/net | awk '$0 != "lo" && $0 != "eth0" && $0 != "eth1" && $0 != "eth2" && $0 != "br-lan" {exit 1}'
 else
@@ -29,7 +31,7 @@ uci set network.swy_mgmt.proto=static
 uci set network.swy_mgmt.device=eth0
 uci set network.swy_mgmt.ipaddr=10.0.2.15
 uci set network.swy_mgmt.netmask=255.255.255.0
-if [ "$profile" = traffic ]; then configure_packet_network; fi
+if [ "$packets" = 1 ]; then configure_packet_network; fi
 uci commit network
 ubus call network reload
 
@@ -58,19 +60,23 @@ printf 'chain swy_local { counter comment "independent existing chain"; }\n' > "
 register_include swy_probe_defs table-pre
 register_include swy_probe_forward chain-pre
 register_include swy_local_defs table-pre
-if [ "$profile" = traffic ]; then configure_packet_firewall; fi
+if [ "$packets" = 1 ]; then configure_packet_firewall; fi
+if [ "$profile" = traffic-luci ]; then configure_luci_management; fi
 uci commit firewall
 fw4 check
+active_chain() { nft --stateless list chain inet fw4 swy_probe; }
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
-  if [ -s /var/run/fw4.state ] && nft list chain inet fw4 forward >/dev/null 2>&1; then break; fi
+  if [ -s /var/run/fw4.state ] && /etc/init.d/firewall reload &&
+    active_chain 2>/dev/null | grep -Fq 'original managed fragment'; then break; fi
   sleep 1
 done
-test -s /var/run/fw4.state
-fw4 reload
+if ! active_chain | grep -Fq 'original managed fragment'; then
+  printf 'Initial UCI declaration did not reach the active managed chain\n' >&2
+  exit 1
+fi
+if [ "$profile" = traffic-luci ]; then start_luci_fixture; fi
 before_config=$(sha256sum /etc/config/network /etc/config/firewall)
 original=$(sha256sum "$block_fragment")
-active_chain() { nft --stateless list chain inet fw4 swy_probe; }
-active_chain | grep -Fq 'original managed fragment'
 
 cp /tmp/swy/switchyard /usr/sbin/switchyard
 cp /tmp/swy/switchyard_fw4 /etc/init.d/switchyard_fw4
@@ -121,9 +127,11 @@ request_reboot() {
   printf 'SWY_OPENWRT_REBOOT=%s\n' "$profile"
   reboot -f
 }
-if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ] || [ "$profile" = traffic ]; then
+if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ] || [ "$packets" = 1 ]; then
   packet_witness=false
-  if [ "$profile" = traffic ]; then wait_packet_witness before; fi
+  uci_witness=false
+  luci_witness=false
+  if [ "$packets" = 1 ]; then wait_packet_witness before; fi
   apply > /tmp/swy-result.json
   test "$(jsonfilter -i "$journal" -e '@.phase')" = verified
   active_chain | grep -Fq 'iifname "swy-lan" ip saddr 10.0.0.0/24 counter drop'
@@ -134,7 +142,18 @@ if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ] || [ "$profile" 
   cmp /tmp/swy-result.json /tmp/swy-result-repeat.json
   test "$before_config" = "$(sha256sum /etc/config/network /etc/config/firewall)"
   nft --stateless list chain inet fw4 swy_local | grep -Fq 'independent existing chain'
-  if [ "$profile" = traffic ]; then
+  if [ "$profile" = traffic-uci ]; then
+    apply_uci_edit
+    apply > /tmp/swy-result-after-uci.json
+    cmp /tmp/swy-result.json /tmp/swy-result-after-uci.json
+    uci_witness=true
+  elif [ "$profile" = traffic-luci ]; then
+    wait_luci_edit
+    apply > /tmp/swy-result-after-luci.json
+    cmp /tmp/swy-result.json /tmp/swy-result-after-luci.json
+    luci_witness=true
+  fi
+  if [ "$packets" = 1 ]; then
     wait_packet_witness after
     require_packet_counters
     packet_witness=true
@@ -145,8 +164,8 @@ if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ] || [ "$profile" 
     request_reboot
     exit 0
   fi
-  printf 'SWY_OPENWRT_RESULT={"phase":"verified","independentLocalChange":true,"packetWitness":%s,"receipt":%s}\n' \
-    "$packet_witness" "$(cat /tmp/swy-result.json)"
+  printf 'SWY_OPENWRT_RESULT={"phase":"verified","independentLocalChange":true,"packetWitness":%s,"uciWitness":%s,"luciWitness":%s,"receipt":%s}\n' \
+    "$packet_witness" "$uci_witness" "$luci_witness" "$(cat /tmp/swy-result.json)"
   exit 0
 fi
 

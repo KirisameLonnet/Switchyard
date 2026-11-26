@@ -1,8 +1,9 @@
-const { execFileSync } = require('node:child_process');
-const { createWriteStream, existsSync, writeFileSync } = require('node:fs');
+const { execFile, execFileSync } = require('node:child_process');
+const { createWriteStream, existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { createConnection } = require('node:net');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
+const { promisify } = require('node:util');
 
 const [directory, control] = process.argv.slice(2);
 
@@ -18,6 +19,23 @@ async function until(ready, timeout, step) {
     await delay(150);
   }
   throw new Error(`OpenWrt timed out waiting for ${step}`);
+}
+
+async function runLuciBrowser() {
+  const executable = process.env.SWITCHYARD_OPENWRT_CHROMIUM;
+  if (!executable) throw new Error('OpenWrt fixture is missing its Chromium executable');
+  const args = ['-Urn', '/bin/sh', '-ec', `
+    ip link set lo up
+    test "$(ip -o link show | wc -l)" -eq 1
+    exec "$@"
+  `, 'sh', 'node', join(__dirname, 'openwrt_apply_browser.cjs'), join(directory, 'luci.sock'),
+  join(directory, 'browser-password'), executable, readFileSync(join(directory, 'browser-pin'), 'utf8')];
+  try {
+    const { stdout } = await promisify(execFile)('unshare', args, { timeout: 45000, maxBuffer: 64 << 10 });
+    process.stdout.write(stdout);
+  } catch (error) {
+    throw new Error((error.stderr ?? '').trim() || 'isolated Chromium did not finish the native LuCI Apply');
+  }
 }
 
 async function run() {
@@ -78,7 +96,7 @@ async function run() {
       } catch { return false; }
     }, 25000, 'formal permit issuance');
     send('SWY_OPENWRT_RUN');
-    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|EXIT)=(.+)\r?\n/m;
+    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|LUCI|EXIT)=(.+)\r?\n/m;
     let result = await read(boundary, 75000, 'verified native activation or recovery');
     if (result === 'before') {
       for (const phase of ['before', 'after']) {
@@ -92,6 +110,11 @@ async function run() {
         }, 18000, `real ${phase} packet probes`);
         send(`SWY_PACKET_CHECKED_${phase}`);
         result = await read(boundary, 30000, 'native result after real packet probes');
+        if (result === 'ready' && phase === 'before') {
+          await runLuciBrowser();
+          send('SWY_LUCI_APPLIED');
+          result = await read(boundary, 25000, 'native readback after LuCI Apply');
+        }
       }
     }
     if (result === 'confirmed-reboot' || result === 'pending-reboot') {

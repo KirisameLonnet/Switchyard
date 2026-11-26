@@ -26,7 +26,7 @@ launch_openwrt_packet_peer() {
     --dev /dev --proc /proc --tmpfs /run --tmpfs /tmp --tmpfs /etc \
     --bind "$work/openwrt-exchange" /exchange --ro-bind "$work/ethernetlab" /probe \
     --ro-bind "$root/internal/integration/virtual/openwrt_packet_peer.sh" /peer.sh \
-    --chdir /exchange /bin/sh /peer.sh "$1"
+    --chdir /exchange /bin/sh /peer.sh "$1" "${SWITCHYARD_OPENWRT_TEST_APPLY:-traffic}"
 }
 
 finish_openwrt_packet_peers() {

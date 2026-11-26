@@ -13089,7 +13089,7 @@ tasks:
     status: ready
     priority: high
     intent: build
-    description: 将普通 Linux 执行与 OpenWrt 原生配置合同分离。通过 UCI/ubus、netifd、fw4 include 和 procd 登记并激活自有配置，绑定对象租约、原生声明摘要及顺序前置条件；禁止裸内核写入或轮询覆盖充当持久配置。以真实 OpenWrt 镜像验证 LuCI Apply、fw4 reload、接口重建、重启、并发本地编辑及管理失联按批次恢复。现有 Linux namespace 验收不满足本项。
+    description: 将普通 Linux 执行与 OpenWrt 原生配置合同分离。通过 UCI/ubus、netifd、fw4 include 和 procd 登记并激活自有配置，绑定对象租约、原生声明摘要及顺序前置条件。禁止裸内核写入或轮询覆盖充当持久配置。在真实 OpenWrt 镜像验证 UCI/ubus 提交与应用、fw4 reload、接口重建、重启、并发本地编辑、已有连接、真实转发及失联按批次恢复。LuCI Apply 是可选兼容性验证。
     source:
       - icsm-90
       - icsm-92
@@ -13104,7 +13104,7 @@ tasks:
       since: 2026-11-25T12:43:54.201Z
       until: 2026-11-26T00:43:54.201Z
       epoch: 1
-    notes: 真实 OpenWrt 首次双栈写入、防失联恢复、独立 UCI 并发、同片段冲突和已确认或未确认整机重启已验收；实际 netifd 循环及原生重载通过（icsm-1015/1016）。两个独立端点穿越来宾，证实受管双栈阻断、独立允许与原生拒绝（icsm-1017）。待验 LuCI Apply、已有会话和正式中心确认。
+    notes: 已在签名 OpenWrt 验证首次双栈阻断、管理失联与并发按批次恢复、原生 netifd 循环和整机重启、双栈实际转发与原生 ACL（icsm-1015/1016/1017）。纯 UCI 提交、原生防火墙重载、ubus 核对与同一套接字上的既有双栈 TCP 验收通过（icsm-1018）；LuCI 可选兼容性另有实测（icsm-1019）。待完成独立签名的正式中心确认、安装和租约配置流程、后继发布与原生路由出口。
   - id: icsm-974
     title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
     status: done

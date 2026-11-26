@@ -24,7 +24,7 @@ designDescriptions:
           Linux 合同测试在 network namespaces/veth 与真实 nft/RPDB/BIRD 环境执行，验证转发/回程/连接状态、表落空拒绝和原生 reload。OPNsense
           必须在对应版本的虚拟机中运行 PF/原生配置测试，Linux 容器不能证明 FreeBSD 兼容性。公共 IR 同一场景在两后端比较语义，不要求配置文本相同。
 
-          普通 Linux、OpenWrt 和 OPNsense 分别验收。OpenWrt 必须使用含 UCI/rpcd、netifd、fw4 与 procd 的真实目标镜像，验证从声明写入到内核生效、LuCI 保存应用、防火墙重载、接口重建和设备重启。OPNsense 验证正式 API 或注册插件/configd 的模型保存与激活，以及 Web UI Apply、原生 reload 和重启。测试需从已有用户规则、路由和对象引用开始，检查声明与实际流量同时正确，不能靠测试夹具手工创建内核链冒充平台集成。
+          普通 Linux、OpenWrt 和 OPNsense 分别验收。OpenWrt 必须使用含 UCI/rpcd、netifd、fw4 与 procd 的真实目标镜像，验证 UCI/ubus 声明写入与应用、防火墙重载、接口重建和设备重启。LuCI 是可选的配置界面，其保存应用可作为附加兼容性验证。OPNsense 验证正式 API 或注册插件/configd 的模型保存与激活，以及 Web UI Apply、原生 reload 和重启。测试需从已有用户规则、路由和对象引用开始，检查声明与实际流量同时正确，不能靠测试夹具手工创建内核链冒充平台集成。
 
           原生配置并发测试覆盖快照之后本地改动、安装时独立对象变更、同一受管对象被改动、管理链路失联和确认超时。检查无关对象保持其最新声明、冲突对象不被强制覆盖、托管规则在原生顺序中不绕过 ACL，回退仅恢复本批仍可核对的字段。测试通过范围须区分原生原语、正式节点预检与完整安装恢复；不将前两者合并为第三者的支持声明。
 

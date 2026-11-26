@@ -93,6 +93,8 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		Receipt        *agent.OpenWrtBlockResult `json:"receipt"`
 		LocalChange    bool                      `json:"independentLocalChange"`
 		PacketWitness  bool                      `json:"packetWitness"`
+		UCIWitness     bool                      `json:"uciWitness"`
+		LuCIWitness    bool                      `json:"luciWitness"`
 		OldBoot        string                    `json:"oldBoot"`
 		NewBoot        string                    `json:"newBoot"`
 		ElapsedSeconds int                       `json:"elapsedSeconds"`
@@ -108,16 +110,22 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		}
 	}
 	switch profile {
-	case "normal", "", "confirmed-reboot", "traffic":
+	case "normal", "", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci":
 		p := reported.Receipt
 		if reported.Phase != "verified" || p == nil || p.WorkID != permit.ReleaseWorkID || p.OperationID != permit.OperationID ||
 			p.PlanHash != permit.PlanHash || p.TargetRevision != permit.TargetRevision || len(p.ActiveChainDigest) != 64 || len(p.ManagementDigest) != 64 {
 			t.Fatalf("native receipt failed to bind the real official Work: %s", raw)
 		}
 		switch profile {
-		case "traffic":
+		case "traffic", "traffic-uci", "traffic-luci":
 			if !reported.PacketWitness {
 				t.Fatalf("the native IPv4/IPv6 forwarding witness did not complete: %s", raw)
+			}
+			if profile == "traffic-luci" && !reported.LuCIWitness {
+				t.Fatalf("the native LuCI Apply and readback did not complete: %s", raw)
+			}
+			if profile == "traffic-uci" && !reported.UCIWitness {
+				t.Fatalf("the native UCI reload and readback did not complete: %s", raw)
 			}
 			t.Log("actual isolated IPv4 and IPv6 endpoints verified native fw4 source blocking, preserved allowed traffic and preserved independent native deny")
 		case "confirmed-reboot":

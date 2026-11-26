@@ -4,7 +4,7 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 当前仓库包含策略求值、部分离线编译、受授权的当前意图读取和提交、策略包控制台、首次 Linux 阻断与固定双栈路由安装，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、跨节点持续协调和其他控制台流程仍在实现中。
 
-OpenWrt 已实测首次双栈阻断安装、真实转发、整机重启、未确认批次回退和 netifd 接口循环。LuCI Apply 共存及已有连接行为仍需验收。OPNsense 已实测原生网关安装和本地回退，跨平台故障补偿仍在实现。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
+OpenWrt 已实测首次双栈阻断的真实转发、已有连接、整机重启、未确认批次回退和 netifd 接口循环。平台验收使用 UCI/ubus 和原生服务生命周期，LuCI 是可选界面。OPNsense 已实测原生网关安装和本地回退，跨平台故障补偿仍在实现。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
 
 本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。下文列出账户禁用、改密、重置和独立权威恢复的运维入口。Cloudflare 不属于系统运行的必需依赖。
 
@@ -141,6 +141,10 @@ OpenWrt 双栈源阻断支持 `switchyard.openwrt-block.release.v1` 编译和正
 真实 OpenWrt 来宾整机重启后，原生启动加载已确认的声明和 procd 服务。netifd 接口实际 down/up 并重载 fw4 后，双栈阻断声明及挂接仍可核对。未确认批次在新启动代次恢复本批原片段，保留独立 UCI 编辑。[OpenWrt 整机重启和接口循环验收](verification/openwrt-fw4-native-reboot-2026-11-26.json)
 
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)
+
+真实路由器通过 UCI 提交独立规则，使用原生防火墙服务重载，并由 ubus 和活跃规则核对结果。节点重读同一安装记录，变更前建立的独立双栈 TCP 连接继续通信，受管连接在同一套接字上被阻断。[OpenWrt UCI 应用与已有连接验收](verification/openwrt-uci-native-apply-2026-11-26.json)
+
+附加兼容性验证使用真实 Chromium 登录 LuCI，在 Traffic Rules 修改独立规则并完成 Save & Apply 和确认，检查相同的回读及既有连接行为。[OpenWrt LuCI 共存与已有连接验证](verification/openwrt-luci-native-apply-2026-11-26.json)
 
 同一命令还接受 Linux 路由的 capabilities 和 inventory 编码。v1 支持精确主机地址，v2 增加 TCP、UDP 和目的端口闭区间，v3 支持目的网段，v4 支持已归属的源前缀，v5 根据明确的冻结状态按顺序选择出口，v6 支持冻结路径中的既有下游一对一 SNAT 和精确逆向还原。节点核对完整地址区间的前向与回程，并检查已跳过出口的原生专用路由表。各版本输出防护与入口分类制品及 PlanHash。[固定主机路由编译验收](verification/linux-host-route-compile-2026-11-25.json) · [传输层路由隔离验收](verification/linux-routed-transport-2026-11-25.json) · [目的网段安装验收](verification/linux-routed-destination-range-2026-11-25.json) · [源前缀安装验收](verification/linux-routed-source-range-2026-11-25.json) · [有序出口验收](verification/linux-routed-egress-choice-2026-11-25.json) · [既有下游 SNAT 验收](verification/linux-existing-snat-2026-11-25.json)
 

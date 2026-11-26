@@ -2260,3 +2260,36 @@ evidence:
       - icsm-132
     limitations:
       - 一个实际转发路由器；待验 LuCI 和已有 TCP 会话
+  - id: icsm-1018
+    title: OpenWrt 以原生 UCI 提交和重载验收实际已有连接
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-uci-native-apply-2026-11-26.json
+    scenario: 真实 OpenWrt 通过 UCI 提交、原生防火墙服务重载、ubus 和已加载规则回读，核对同一批既有双栈 TCP 套接字、新连接及原生拒绝
+    version: 18d99ee 加本提交，OpenWrt 25.12.6，QEMU 11.1.3，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-90
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 一个实际路由器的首次双栈阻断，中心确认、后继发布及路由出口待实现或验收
+  - id: icsm-1019
+    title: OpenWrt 可选 LuCI 共存与真实双栈已有连接验证
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-luci-native-apply-2026-11-26.json
+    scenario: 真实 Chromium 登录 LuCI 并执行已提交独立规则的 Save & Apply，原生状态与同一 TCP 连接验证通过
+    version: 18d99ee 加本提交，OpenWrt 25.12.6，LuCI 75a306d，Chromium 148.0.7778.96
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-90
+      - icsm-92
+    limitations:
+      - 可选兼容性，覆盖一个实际路由器

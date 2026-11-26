@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-26",
+  "task": "icsm-973",
+  "checkout": "18d99ee 加本提交的原生 UCI 与已有连接夹具",
+  "environment": {
+    "router": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64、Linux 6.12.112、firewall4 b6e51575、QEMU 11.1.3 KVM",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "control": "两个正式 serve、Ory Kratos、PostgreSQL、独立 mTLS etcd 3.6.17、rootless Docker 29.9.3 network none",
+    "data": "一台 OpenWrt 转发路由器，两个独立 Linux 端点，两条 Unix datagram Ethernet 数据链路和独立管理 NIC",
+    "management": "来宾 CLI，未设置 Chromium 路径，未启动 LuCI 兼容夹具"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=traffic-uci internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "transcriptSha256": "779a3024e4b4304ffa14c820631452a3fdaa8b19586b98983b466e74c8335f3d",
+      "guestSerialSha256": "134d9c615b5f5220db156776032bcc43044ef4537253d115a718a28f0bd1a876",
+      "planHash": "c5ae35862e72923808583a25b0fa95132bad955bb0b212d854c44db430296229",
+      "serialResult": {"phase": "verified", "independentLocalChange": true, "packetWitness": true, "uciWitness": true, "luciWitness": false},
+      "outputExcerpt": [
+        "Existing TCP session from 2001:db8:9::42 matched expected allow after apply.",
+        "Existing TCP session from 10.0.1.42 matched expected allow after apply.",
+        "Existing TCP session from 2001:db8:1::42 matched expected drop after apply.",
+        "Existing TCP session from 10.0.0.42 matched expected drop after apply.",
+        "--- PASS: TestIsolatedServeBrowser (39.42s)"
+      ]
+    }
+  ],
+  "scope": [
+    "在发布后先于安装建立四条真实 HTTP keep-alive TCP 连接，来宾从正式 Work 安装首次双栈阻断。",
+    "来宾执行 uci set、uci commit firewall 和 /etc/init.d/firewall reload，独立规则名称由 ubus 读取并核对当前内核规则评论。产品重复读取的原安装结果逐字节一致。",
+    "独立两个已建立连接继续成功，受管两个连接在原套接字上阻断。新连接保持相同作用域，独立原生 ACL 仍拒绝访问另一个实际监听端口，受管规则计数增加。"
+  ],
+  "limitations": [
+    "一个固定版本路由器的首次双栈阻断。中心签名确认、后继发布、原生路由出口及跨平台补偿仍待实现或验收。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "bc82d26d7961c039f1a024233b6cded743066a222eb0ac7b5e47fa2da91ff6c1", "guestSerialSha256": "7e805e850d37afd54cdea55c057871c6cea743c3c4ec3fd97ccbb54a368a2bce", "result": "启动阶段原生规则语法检查通过，基线活跃规则未就绪。夹具改为等待原生服务实际加载声明并核对期望的活跃链，再领取制品。"}
+  ],
+  "nativeContracts": [
+    "https://raw.githubusercontent.com/openwrt/firewall4/b6e5157527d361f99ad52eaa6da273cb0f2dfd59/root/etc/init.d/firewall"
+  ]
+}

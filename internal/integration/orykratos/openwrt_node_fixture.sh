@@ -14,13 +14,24 @@ prepare_formal_openwrt_node() {
   cp "$root/internal/platform/openwrt/native/switchyard_fw4" "$work/openwrt-payload/switchyard_fw4"
   printf '{"leaseId":"probe","networkInterface":"swy_probe"}\n' > "$work/openwrt-payload/openwrt-lease.json"
   case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
-    traffic)
+    traffic|traffic-uci|traffic-luci)
       . "$root/internal/integration/orykratos/openwrt_packet_fixture.sh"
       prepare_openwrt_packet_fixture
       ;;
     normal|timeout|conflict|confirmed-reboot|pending-reboot) ;;
     *) return 1 ;;
   esac
+  if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = traffic-luci ]; then
+    : "${SWITCHYARD_OPENWRT_CHROMIUM:?set a pinned Chromium executable for the LuCI fixture}"
+    test -x "$SWITCHYARD_OPENWRT_CHROMIUM"
+    openssl rand -hex 24 > "$work/openwrt-exchange/browser-password"
+    install -m 0400 "$work/openwrt-exchange/browser-password" "$work/openwrt-payload/browser-password"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=openwrt.internal' \
+      -addext 'subjectAltName=DNS:openwrt.internal' -keyout "$work/openwrt-payload/luci.key" \
+      -out "$work/openwrt-payload/luci.crt" >/dev/null 2>&1
+    openssl x509 -in "$work/openwrt-payload/luci.crt" -pubkey -noout | openssl pkey -pubin -outform der |
+      openssl dgst -sha256 -binary | openssl base64 -A > "$work/openwrt-exchange/browser-pin"
+  fi
   printf '%s\n' "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" > "$work/openwrt-payload/profile"
 }
 
@@ -36,7 +47,7 @@ exercise_formal_openwrt_node() {
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
   case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
     confirmed-reboot|pending-reboot) set -- ;;
-    traffic)
+    traffic|traffic-uci|traffic-luci)
       run_openwrt_packet_peers
       set -- -no-reboot \
         -netdev dgram,id=ingress,local.type=unix,local.path=/exchange/in-router.sock,remote.type=unix,remote.path=/exchange/in-peer.sock \
@@ -46,6 +57,10 @@ exercise_formal_openwrt_node() {
       ;;
     *) set -- -no-reboot ;;
   esac
+  openwrt_management=user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2
+  if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = traffic-luci ]; then
+    openwrt_management="$openwrt_management,hostfwd=unix:/exchange/luci.sock-10.0.2.15:443"
+  fi
   openwrt=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 96 --memory 1g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
     --mount "type=bind,source=$SWITCHYARD_QEMU_ROOT,target=/toolkit,readonly" \
@@ -57,7 +72,7 @@ exercise_formal_openwrt_node() {
     -machine q35,accel=kvm -cpu host -m 512 -smp 2 -nodefaults -display none \
     -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
     -snapshot -drive if=virtio,format=raw,file=/openwrt.img -drive if=virtio,format=raw,readonly=on,file=/exchange/payload.img \
-    -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management "$@")
+    -netdev "$openwrt_management" -device virtio-net-pci,netdev=management "$@")
   case "$openwrt" in *[!0-9a-f]*|'') openwrt=''; return 1 ;; esac
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$openwrt")" = "container:$pg|false|0"
   docker start "$openwrt" >/dev/null
@@ -69,11 +84,11 @@ exercise_formal_openwrt_node() {
   if [ "$console_status" -ne 0 ]; then
     docker logs --tail 20 "$openwrt" >&2
     if [ -f "$work/openwrt-exchange/native.serial" ]; then tail -32 "$work/openwrt-exchange/native.serial" >&2; fi
-    if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = traffic ]; then
+    if [ -n "$openwrt_packet_ingress_pid" ]; then
       cat "$work/openwrt-exchange/packet-in.log" "$work/openwrt-exchange/packet-out.log" >&2
     fi
     return 1
   fi
-  if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = traffic ]; then finish_openwrt_packet_peers; fi
+  if [ -n "$openwrt_packet_ingress_pid" ]; then finish_openwrt_packet_peers; fi
   sha256sum "$work/openwrt-exchange/native.serial"
 }

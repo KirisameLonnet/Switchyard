@@ -57,3 +57,55 @@ require_packet_counters() {
     test "$packets" -gt 0
   done
 }
+
+configure_luci_management() {
+  uci set firewall.swy_luci_management=zone
+  uci set firewall.swy_luci_management.name=swy_luci
+  uci add_list firewall.swy_luci_management.network=swy_mgmt
+  uci set firewall.swy_luci_management.input=REJECT
+  uci set firewall.swy_luci_management.output=ACCEPT
+  uci set firewall.swy_luci_management.forward=REJECT
+  uci set firewall.swy_luci_tls=rule
+  uci set firewall.swy_luci_tls.name='Isolated LuCI TLS access'
+  uci set firewall.swy_luci_tls.src=swy_luci
+  uci set firewall.swy_luci_tls.src_ip=10.0.2.2
+  uci set firewall.swy_luci_tls.proto=tcp
+  uci set firewall.swy_luci_tls.dest_port=443
+  uci set firewall.swy_luci_tls.target=ACCEPT
+}
+
+start_luci_fixture() {
+  password=$(cat /tmp/swy/browser-password)
+  { printf '%s\n' "$password"; printf '%s\n' "$password"; } | passwd root
+  unset password
+  cp /tmp/swy/luci.crt /etc/switchyard/luci.crt
+  cp /tmp/swy/luci.key /etc/switchyard/luci.key
+  chmod 0600 /etc/switchyard/luci.key
+  uci set uhttpd.main.cert=/etc/switchyard/luci.crt
+  uci set uhttpd.main.key=/etc/switchyard/luci.key
+  uci commit uhttpd
+  /etc/init.d/uhttpd restart
+}
+
+wait_luci_edit() {
+  printf 'SWY_OPENWRT_LUCI=ready\n'
+  read -r applied
+  test "$applied" = SWY_LUCI_APPLIED
+  verify_local_rule_name 'Independent LuCI edited service'
+}
+
+apply_uci_edit() {
+  uci set firewall.swy_traffic_reject.name='Independent UCI edited service'
+  uci commit firewall
+  /etc/init.d/firewall reload
+  verify_local_rule_name 'Independent UCI edited service'
+}
+
+verify_local_rule_name() {
+  test "$(ubus call uci get '{"config":"firewall","section":"swy_traffic_reject"}' | jsonfilter -e '@.values.name')" = "$1"
+  for attempt in $(seq 1 12); do
+    if nft --stateless list table inet fw4 | grep -Fq "$1"; then break; fi
+    sleep 1
+  done
+  nft --stateless list table inet fw4 | grep -Fq "$1"
+}

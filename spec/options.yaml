@@ -673,7 +673,7 @@ options:
   - id: icsm-981
     title: 适配 OpenWrt 25.12.6 自带的声明与服务生命周期
     status: open
-    description: 适配 OpenWrt 25.12.6 的 UCI/ubus、netifd、firewall4 和 procd，保存带所有权约束的原生命名节和已登记的扩展位置。保留 LuCI 的原生应用能力。拒绝用 rpcd 的共享配置文件快照覆盖作为批次补偿；该版 rpcd d99f703 的超时路径复制整个配置文件，必须另做按对象精确条件恢复并实物验证。
+    description: 适配 OpenWrt 25.12.6 的 UCI/ubus、netifd、firewall4 和 procd，保存带所有权约束的原生命名节和已登记的扩展位置。LuCI 可使用同一声明配置作为可选界面。拒绝用 rpcd 的共享配置文件快照覆盖作为批次补偿；该版 rpcd d99f703 的超时路径复制整个配置文件，必须另做按对象精确条件恢复并实物验证。
     kind: cots
     catalog: https://github.com/openwrt/openwrt/tree/v25.12.6
     expected: 复用原生声明检查、重载、接口事件和启动机制，同时保留未受管配置。
