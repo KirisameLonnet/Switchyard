@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "964c1b0 加本提交的 OPNsense 未确认激活恢复夹具与重试实现。",
+  "environment": {
+    "control": "实际双 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图与恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "native": "OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 QEMU/KVM，实际 PF 与 VNET，私有内存覆盖盘",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_STAGE_ACTIVATE=abort SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "5a1553c7aebb4e880448a22cfaa64b130be1abae46d16363c1f88a29fd23ed9c",
+      "serialSha256": "d98ff1f1d7ecf1bebf85e42b39d974dd53a95f8134b3c0b27c2d615349d9438c",
+      "planHash": "d873f0d8d9332d61ecd299274b21cb74f5f677b83058cd6c8f3fe7354e7be229",
+      "outputExcerpt": [
+        "native OPNsense recovered a verified but unsigned PF batch after SIGKILL and management loss, preserving a concurrent ACL",
+        "OPNsense installed the same frozen target under a new attempt fence after scoped watchdog recovery",
+        "--- PASS: TestIsolatedServeBrowser (125.53s)"
+      ]
+    }
+  ],
+  "scope": [
+    "实际节点完成 configd 保存和 PF 重载。确认原生批已持久核对但阶段签名尚未生成，再 SIGKILL 正式节点。真实批准 TCP 已转到 B。",
+    "原生界面新增独立 ACL 后关闭测试管理网卡。答复期结束时真实本地 Watch 恢复本批网关，批准 TCP 回到 A，拒绝仍生效，独立 ACL 完全保留。两个控制器看到等待状态，原尝试没有安装回执和水位。",
+    "管理员恢复测试管理接口并移除测试独立 ACL，使冻结状态再次匹配。正式控制面签发同一目标的更高尝试 fence，节点成功再次切换至 B。过期未签名操作拒绝，另一个副本可继续签收现行状态。"
+  ],
+  "limitations": [
+    "首分配的精确恢复与重试。未涵盖相同受管 PF 对象在 v2 恢复窗口被接管、整机断电、后继目标发布或跨权威接管。"
+  ]
+}

@@ -119,14 +119,26 @@ async function run() {
       if (!reply.startsWith('{')) throw new Error(`OPNsense stage failed: ${reply}`);
       await publish('/tmp/pf-node-result.json', JSON.parse(reply).result);
       process.stdout.write('Live OPNsense persisted and reported native PrepareReturn via both official stage mTLS listeners.\n');
-      if (['1', 'follow'].includes(process.env.SWITCHYARD_PF_TEST_STAGE_ACTIVATE)) {
+      const activationMode = process.env.SWITCHYARD_PF_TEST_STAGE_ACTIVATE;
+      if (['1', 'follow', 'abort'].includes(activationMode)) {
         await read(/^SWY_PF_AWAIT_ACTIVATION\r?\n/m, 8000);
         const activation = await until(() => readControlFile('/tmp/pf-stage-activate-request.json'), 15000, 'signed prerequisites for native activation');
         await sendRequest(activation);
         const [installed] = await read(/^(?:\{"switchyardFixture":"pf-staged-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 54000);
         if (!installed.startsWith('{')) throw new Error(`OPNsense activation failed: ${installed}`);
         await publish('/tmp/pf-stage-activate-result.json', JSON.parse(installed).result);
-        process.stdout.write('Live OPNsense changed the active PF gateway through its native configuration and verified the scoped TCP path.\n');
+        if (activationMode === 'abort') {
+          process.stdout.write('Live OPNsense restored the unsealed native PF activation while the management link was disconnected.\n');
+          await read(/^SWY_PF_AWAIT_RENEWED_ACTIVATION\r?\n/m, 22500);
+          await publish('/tmp/pf-stage-renewal-ready', true);
+          const renewed = await until(() => readControlFile('/tmp/pf-stage-renewed-activation.json'), 13000, 'new activation fence');
+          await sendRequest(renewed);
+          const [retried] = await read(/^(?:\{"switchyardFixture":"pf-staged-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 29000);
+          if (!retried.startsWith('{')) throw new Error(`OPNsense renewed attempt failed: ${retried}`);
+          await publish('/tmp/pf-stage-renewed-result.json', JSON.parse(retried).result);
+        } else {
+          process.stdout.write('Live OPNsense changed the active PF gateway through its native configuration and verified the scoped TCP path.\n');
+        }
       }
       return;
     }

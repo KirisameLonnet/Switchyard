@@ -148,6 +148,8 @@ Linux 初始激活收录后，`node-routed-activate-ingress --observe-protection
 
 `node-opnsense-activate-ingress --config FILE --management FILE --sign-key FILE [--permit FILE] [--refresh]` 核对三个准备阶段及独立管理路径，通过注册的 configd 动作写入受管网关并重载原生 PF。首次激活要求本地恢复服务运行。节点可经另一 Work 副本精确重发持久回执或复核现行网关。[OPNsense 初始入口激活验收](verification/opnsense-native-stage-activation-2026-11-26.json)
 
+OPNsense 未产生阶段签名的激活会在截止后由本地服务核对并恢复，即使独立管理路径断开。已过期批次的原生回退确认、冻结目标依然匹配后，可在更高尝试栅栏下重新激活。[OPNsense 非确认批次恢复和重试验收](verification/opnsense-stage-recovery-retry-2026-11-26.json)
+
 使用 `node-routed-follow-stages` 或 `node-opnsense-follow-stages` 并提供 `--config FILE --sign-key FILE`，可持续处理初始发布。Linux 节点自动领取当前入口激活许可，并在安装后核对活动防护。OPNsense 增加 `--management FILE` 时自动激活，省略此项时持续核对三个准备阶段。节点重启后可经另一 Work 副本复核原生状态和既有签名。[节点常驻准备验收](verification/mixed-native-stage-follow-2026-11-26.json) · [常驻初始激活验收](verification/mixed-native-stage-follow-activation-2026-11-26.json)
 
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)

@@ -26,7 +26,7 @@ import (
 
 func opnsenseStageActivationFixture() bool {
 	mode := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE")
-	return mode == "1" || mode == "follow"
+	return mode == "1" || mode == "follow" || mode == "abort"
 }
 
 func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
@@ -218,13 +218,36 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		return
 	}
 	var activation domain.RouteStagePermit
-	run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "pf-native-activate", 90}, &activation)
+	abort := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE") == "abort"
+	seconds := uint32(90)
+	if abort {
+		seconds = 24
+	}
+	run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "pf-native-activate", seconds}, &activation)
 	writeServeTestJSON(t, "/tmp/pf-stage-activate-request.json", activation)
-	const activated = "/tmp/pf-stage-activate-result.json"
+	activated := "/tmp/pf-stage-activate-result.json"
 	waitServeTestWithin(t, ctx, nil, 42*time.Second, "native OPNsense activation result", func() bool {
 		_, err := os.Stat(activated)
 		return err == nil
 	})
+	if abort {
+		verifyOPNsenseUnsealedStageRecovery(t, ctx, intent, checkPrefix, activated, hash, query, activation, browser, peer)
+		waitServeTestWithin(t, ctx, nil, 24*time.Second, "OPNsense restored management and refreshed prerequisites", func() bool {
+			_, err := os.Stat("/tmp/pf-stage-renewal-ready")
+			return err == nil
+		})
+		var renewed domain.RouteStagePermit
+		run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "pf-native-activate-retry", 65}, &renewed)
+		if renewed.AttemptFence != activation.AttemptFence+1 || renewed.Target != activation.Target || renewed.Assignment != assignment {
+			t.Fatal("recovery did not lead to a fenced retry of the exact same frozen target")
+		}
+		writeServeTestJSON(t, "/tmp/pf-stage-renewed-activation.json", renewed)
+		activation, activated = renewed, "/tmp/pf-stage-renewed-result.json"
+		waitServeTestWithin(t, ctx, nil, 30*time.Second, "native OPNsense successor attempt result", func() bool {
+			_, err := os.Stat(activated)
+			return err == nil
+		})
+	}
 	var installed domain.SignedRouteStageReceipt
 	if readAuthorizeInput(activated, &installed, 32<<10) != nil || !installed.Receipt.Permit.Equal(activation) {
 		t.Fatal("native OPNsense activation proof did not match the assigned permit")
@@ -259,4 +282,7 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		}
 	}
 	t.Logf("real OPNsense ActivateIngress switched the scoped TCP path for v2 %s, reported through both Work replicas and kept the Linux scope awaiting", hash)
+	if abort {
+		t.Log("OPNsense installed the same frozen target under a new attempt fence after scoped watchdog recovery")
+	}
 }

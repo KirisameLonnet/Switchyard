@@ -163,6 +163,10 @@ if [ -f /mnt/probe/activate-route-stage ]; then
   grep -q 'management path' "$work/stage-activation-denied" || { cat "$work/stage-activation-denied"; exit 1; }
   test "$(sha256 -q /conf/config.xml)" = "$config_before"
   test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
+  if [ -r /mnt/probe/staged-activation-abort.sh ]; then
+    . /mnt/probe/staged-activation-abort.sh
+    return
+  fi
   if [ -f /mnt/probe/follow-activate-route-stage ]; then
     start_pf_stage_follower assigned --management "$client_dir/management.json"
     await_pf_stage_event activate-ingress confirmed 170

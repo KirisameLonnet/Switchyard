@@ -46,8 +46,12 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	file := opnsenseActivationStageFile(permit.Target.StepID)
 	checkpoint, found, err := readOPNsenseStageActivation(journal, file)
 	signer := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
-	if err != nil || found && (checkpoint.SignerPublicKey != signer || !checkpoint.Permit.Equal(permit)) {
+	if err != nil || found && checkpoint.SignerPublicKey != signer {
 		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
+	renew := found && !checkpoint.Permit.Equal(permit)
+	if renew && !canRenewOPNsenseStageActivation(checkpoint, permit, time.Now()) {
+		return empty, ErrOPNsenseNode
 	}
 	if checkpoint.Proof != nil && !permit.ValidAt(time.Now()) {
 		return *checkpoint.Proof, nil
@@ -74,10 +78,12 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	if err := verifyOPNsenseStagePreparations(ctx, journal, permit, key, artifact); err != nil {
 		return empty, err
 	}
-	if !found {
+	if !found || renew {
 		var previous opnsenseJournalRecord
 		exists, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &previous)
-		if err != nil || exists {
+		if err != nil || exists && (!renew || !previous.valid() || previous.Phase != "restored" ||
+			previous.StageStepID != permit.Target.StepID || previous.Permit.NodeFence > checkpoint.Permit.AttemptFence ||
+			!opnsensePermitRenewed(previous.Permit, assignment.Permit)) {
 			return empty, ErrOPNsenseNode
 		}
 		checkpoint = opnsenseStageActivation{Schema: opnsenseActivationStageSchema, Permit: permit, SignerPublicKey: signer}
@@ -142,6 +148,17 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 		return empty, err
 	}
 	return proof, nil
+}
+
+// Only an expired, unsigned attempt can relinquish its local checkpoint to a
+// higher fence of the same release. When native writes took place, their
+// durable scoped inverse must have completed first.
+func canRenewOPNsenseStageActivation(previous opnsenseStageActivation, next domain.RouteStagePermit, now time.Time) bool {
+	permit := previous.Permit
+	expiry, err := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+	return err == nil && !now.Before(expiry) && previous.Proof == nil && next.ValidAt(now) &&
+		permit.Target == next.Target && permit.Assignment == next.Assignment &&
+		permit.AttemptFence < next.AttemptFence && permit.OperationID != next.OperationID
 }
 
 func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.ManagementPath, permit domain.RouteStagePermit,

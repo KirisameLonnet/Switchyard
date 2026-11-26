@@ -2762,3 +2762,21 @@ evidence:
       - icsm-110
     limitations:
       - 初次分配。正式同拓扑混合实包、后继和故障补偿仍需验收。
+  - id: icsm-1047
+    title: OPNsense 未签名阶段的实际失联恢复及有栅栏重试
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/opnsense-stage-recovery-retry-2026-11-26.json
+    scenario: 真实 PF 阶段在原生写入并核实后 SIGKILL，实际管理网卡断开。Watch 恢复本批并保留并发 ACL，另一 Work 接收更高 attempt fence 的实际重试。
+    version: 964c1b0 加本提交，OPNsense 26.1.11_10、etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-932
+      - icsm-935
+      - icsm-84
+      - icsm-85
+      - icsm-89
+    limitations:
+      - 初始同一目标重试；整机断电、后继发布和跨代次接管仍待验收。

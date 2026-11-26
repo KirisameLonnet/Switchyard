@@ -12535,7 +12535,7 @@ tasks:
       since: 2026-11-25T17:58:28.784Z
       until: 2026-11-26T05:58:28.784Z
       epoch: 2
-    notes: 真实 PF 正式首许可、TCP 出口切换、签名冲突和同版恢复已有 icsm-1020/1023。v2 正式回程、就绪续报、出口和既有入口保护由真实设备验证（icsm-1030/1031/1037/1038）。仍需正式混合原生激活、未确认重启、后继版本补偿和跨恢复权威代次。
+    notes: 原生 configd 初始 v2 激活见 icsm-1042，常驻激活与另一 Work 续报见 icsm-1046，SIGKILL 后断开管理及 scoped rollback 和更高尝试 fence 重试见 icsm-1047。继续 v2 整机断电、后继发布、跨权威接管和实际混合拓扑。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done

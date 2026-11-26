@@ -55,11 +55,14 @@ prepare_formal_opnsense_node() {
         touch "$work/pf-iso/follow-route-stages"
       fi
       case "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" in
-        1|follow)
+        1|follow|abort)
           test "${SWITCHYARD_PF_TEST_GUARDED:-0}" = 1
           touch "$work/pf-iso/activate-route-stage" "$work/pf-iso/apply-gateway" ;;
       esac
       if [ "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" = follow ]; then touch "$work/pf-iso/follow-activate-route-stage"; fi
+      if [ "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" = abort ]; then
+        cp "$pf_fixture/opnsense_stage_abort_guest.sh" "$work/pf-iso/staged-activation-abort.sh"
+      fi
       ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;

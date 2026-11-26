@@ -145,6 +145,10 @@ func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, manag
 				return empty, err
 			}
 			advancing = true
+		case record.Phase == "restored" && assignment.StageStepID != "" && opnsensePermitRenewed(record.Permit, p):
+			// A staged retry starts again from the restored native state,
+			// with fresh preflight and management observations.
+			advancing = true
 		case record.Phase == "verified" || record.Phase == "restoring" || !opnsensePermitRenewed(record.Permit, p):
 			return empty, ErrOPNsenseNode
 		default:
