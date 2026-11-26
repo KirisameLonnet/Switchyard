@@ -215,6 +215,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "register-compilation-inputs" {
 		return runRegisterCompilationInputs(args[1:])
 	}
+	if len(args) != 0 && args[0] == "register-ingress-subject" {
+		return runRegisterIngressSubject(args[1:])
+	}
 	if len(args) != 0 && args[0] == "provision-authority" {
 		return runProvisionAuthority(args[1:])
 	}
@@ -224,7 +227,7 @@ func run(args []string, out io.Writer) error {
 			"node-openwrt-inspect|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
 			"node-opnsense-inspect|node-opnsense-plan|node-opnsense-prepare|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
 			"node-openwrt-report|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
-			"provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|authorize-opnsense|serve} [options]")
+			"provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|authorize-opnsense|register-ingress-subject|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

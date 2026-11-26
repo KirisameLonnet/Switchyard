@@ -1,6 +1,4 @@
-// Package inventory implements a single read-only inventory service method.
-// It defines integration boundaries; it does not implement OIDC, OPA, etcd,
-// credential verification or immediate authorization revocation.
+// Package inventory exposes the authenticated inventory read protocol.
 package inventory
 
 import (
@@ -9,6 +7,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	kerrors "github.com/go-kratos/kratos/v2/errors"
 
@@ -22,6 +22,11 @@ var ErrUnauthenticated = errors.New("no authenticated principal")
 // ErrSubjectNotFound must only be returned by a scoped reader when no subject
 // exists for the exact tenant and subject IDs.
 var ErrSubjectNotFound = errors.New("subject not found")
+
+var (
+	ErrSubjectForbidden                = errors.New("subject read forbidden")
+	ErrSubjectAuthorizationUnavailable = errors.New("subject read authorization unavailable")
+)
 
 // Principal is supplied by an externally authenticated context. It is not a
 // credential and must not be derived from the caller's request fields.
@@ -68,26 +73,75 @@ type SubjectReader interface {
 	GetSubject(context.Context, string, string) (*SubjectRecord, error)
 }
 
-type Service struct {
-	authenticator Authenticator
-	authorizer    Authorizer
-	reader        SubjectReader
+// SubjectQuery authorizes the principal for the exact tenant and subject and
+// checks that authorization is current in the transaction that reads the data.
+type SubjectQuery interface {
+	ReadSubject(context.Context, Principal, string, string) (*SubjectRecord, error)
 }
 
-// New requires all boundaries to be provided; there is no anonymous, allow
-// all, in-memory or production implementation installed by default.
+type Service struct {
+	authenticator Authenticator
+	query         SubjectQuery
+}
+
+// New preserves the separate decision and read boundaries for existing callers.
+// Use NewFenced when the production storage read must pin its authorization.
 func New(authenticator Authenticator, authorizer Authorizer, reader SubjectReader) (*Service, error) {
 	if isNil(authenticator) || isNil(authorizer) || isNil(reader) {
 		return nil, fmt.Errorf("inventory service requires authenticator, authorizer and subject reader")
 	}
-	return &Service{authenticator: authenticator, authorizer: authorizer, reader: reader}, nil
+	return NewFenced(authenticator, detachedSubjectQuery{authorizer: authorizer, reader: reader})
 }
 
-// getIngressSubject validates and authorizes before reading, then checks the
-// returned scope. Revocation during a request and atomic cross-system reads are
-// not guaranteed by this handler; its adapters must define those boundaries.
+// NewFenced constructs the service with a query that owns the read fence.
+func NewFenced(authenticator Authenticator, query SubjectQuery) (*Service, error) {
+	if isNil(authenticator) || isNil(query) {
+		return nil, fmt.Errorf("inventory service requires authenticator and scoped subject query")
+	}
+	return &Service{authenticator: authenticator, query: query}, nil
+}
+
+type detachedSubjectQuery struct {
+	authorizer Authorizer
+	reader     SubjectReader
+}
+
+func (q detachedSubjectQuery) ReadSubject(ctx context.Context, principal Principal, tenant, subject string) (*SubjectRecord, error) {
+	decision, err := q.authorizer.AuthorizeRead(ctx, principal, tenant, subject)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, ErrSubjectAuthorizationUnavailable
+	}
+	switch decision {
+	case ReadDeny:
+		return nil, ErrSubjectForbidden
+	case ReadAllow:
+		row, err := q.reader.GetSubject(ctx, tenant, subject)
+		if err != nil {
+			return nil, err
+		}
+		return row, nil
+	default:
+		return nil, ErrSubjectAuthorizationUnavailable
+	}
+}
+
+func (s *Service) configured() bool {
+	return s != nil && !isNil(s.authenticator) && !isNil(s.query)
+}
+
+const maxSubjectIdentifierBytes = 1024
+
+func validSubjectID(id string) bool {
+	return len(id) != 0 && len(id) <= maxSubjectIdentifierBytes && utf8.ValidString(id) &&
+		strings.TrimSpace(id) == id && strings.IndexFunc(id, unicode.IsControl) < 0
+}
+
+// getIngressSubject validates the request and returned scope around the query.
 func (s *Service) getIngressSubject(ctx context.Context, req *v1.GetIngressSubjectRequest) (*v1.GetIngressSubjectResponse, error) {
-	if ctx == nil || req == nil || strings.TrimSpace(req.GetTenantId()) == "" || strings.TrimSpace(req.GetSubjectId()) == "" || len(req.ProtoReflect().GetUnknown()) != 0 {
+	if ctx == nil || req == nil || !validSubjectID(req.GetTenantId()) || !validSubjectID(req.GetSubjectId()) || len(req.ProtoReflect().GetUnknown()) != 0 {
 		return nil, kerrors.BadRequest("INVALID_REQUEST", "A valid tenant and subject are required")
 	}
 	if !validTransportQuery(ctx, req) {
@@ -95,7 +149,7 @@ func (s *Service) getIngressSubject(ctx context.Context, req *v1.GetIngressSubje
 	}
 	// The zero value and a nil receiver must also fail closed rather than
 	// panicking or bypassing the constructor's dependency checks.
-	if s == nil || isNil(s.authenticator) || isNil(s.authorizer) || isNil(s.reader) {
+	if !s.configured() {
 		return nil, kerrors.ServiceUnavailable("INVENTORY_NOT_CONFIGURED", "Inventory service is unavailable")
 	}
 	if err := contextFailure(ctx); err != nil {
@@ -111,23 +165,18 @@ func (s *Service) getIngressSubject(ctx context.Context, req *v1.GetIngressSubje
 	if err != nil {
 		return nil, kerrors.ServiceUnavailable("AUTHENTICATION_UNAVAILABLE", "Authentication is unavailable")
 	}
-	decision, err := s.authorizer.AuthorizeRead(ctx, principal, req.GetTenantId(), req.GetSubjectId())
+	row, err := s.query.ReadSubject(ctx, principal, req.GetTenantId(), req.GetSubjectId())
 	if cancelled := contextFailure(ctx); cancelled != nil {
 		return nil, cancelled
 	}
-	if err != nil {
-		return nil, kerrors.ServiceUnavailable("AUTHORIZATION_UNAVAILABLE", "Authorization is unavailable")
+	if row != nil && err != nil {
+		return nil, kerrors.InternalServer("INVENTORY_INCONSISTENT", "Inventory data is inconsistent")
 	}
-	switch decision {
-	case ReadDeny:
+	if onlySentinel(err, ErrSubjectForbidden) {
 		return nil, kerrors.Forbidden("PERMISSION_DENIED", "Access is denied")
-	case ReadAllow:
-	default:
-		return nil, kerrors.ServiceUnavailable("AUTHORIZATION_UNAVAILABLE", "Authorization is unavailable")
 	}
-	row, err := s.reader.GetSubject(ctx, req.GetTenantId(), req.GetSubjectId())
-	if cancelled := contextFailure(ctx); cancelled != nil {
-		return nil, cancelled
+	if onlySentinel(err, ErrSubjectAuthorizationUnavailable) {
+		return nil, kerrors.ServiceUnavailable("AUTHORIZATION_UNAVAILABLE", "Authorization is unavailable")
 	}
 	if onlySentinel(err, ErrSubjectNotFound) {
 		return nil, kerrors.NotFound("SUBJECT_NOT_FOUND", "Subject was not found")

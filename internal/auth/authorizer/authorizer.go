@@ -100,6 +100,11 @@ func (a *Authorizer) AuthorizeWorkList(ctx context.Context, actorID, tenantID, r
 	return a.authorizeFencedRead(ctx, actorID, tenantID, resourceID, controller.WorkListOperation)
 }
 
+// AuthorizeSubjectRead produces the exact fence evidence for an inventory read.
+func (a *Authorizer) AuthorizeSubjectRead(ctx context.Context, actorID, tenantID, subjectID string) (controller.CommitAuthorization, error) {
+	return a.authorizeFencedRead(ctx, actorID, tenantID, subjectID, domain.AuthOperationInventoryRead)
+}
+
 func (a *Authorizer) authorizeFencedRead(ctx context.Context, actorID, tenantID, resourceID, operation string) (controller.CommitAuthorization, error) {
 	e, err := a.entry(ctx, tenantID)
 	if err != nil {

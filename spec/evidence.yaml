@@ -2383,3 +2383,20 @@ evidence:
       - icsm-131
     limitations:
       - 使用隔离签名夹具，OPNsense 真实转发另有证据，完整角色控制台尚未验收
+  - id: icsm-1025
+    title: 正式角色登记及双副本鉴权读取隔离验收
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/ingress-subject-serve-2026-11-26.json
+    scenario: 实跑受控登记 CLI、真实双 serve HTTPS/mTLS、同 ID 租户隔离、并发和响应重试、过期与撤销拒绝
+    version: ef5d5f4 加库存改动，Go 1.27.4、Kratos 26.2.0、PostgreSQL 17.7、etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-936
+      - icsm-63
+      - icsm-108
+      - icsm-109
+    limitations:
+      - 已验证显式登记及读取；原生发现、绑定、业务变更、清单和审计仍开放

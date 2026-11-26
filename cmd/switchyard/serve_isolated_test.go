@@ -318,6 +318,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
+	if mode == inventoryServeMode {
+		config.GRPC.Inventory = inventoryFirstGRPC
+	}
 	if mode == "serve-large-release" {
 		next := initial["tenant-a"]
 		next.OperationID, next.ExpectedRevision = "grant-large-work-machine", 1
@@ -373,6 +376,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
+	if mode == inventoryServeMode {
+		peerConfig.GRPC.Inventory = inventorySecondGRPC
+	}
 	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) {
 		peerConfig.GRPC.Work = pfReceiptSecond
 	}
@@ -420,6 +426,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == inventoryServeMode {
+		serveTestIngressSubjects(t, ctx, dir, operator, config, intent, client, peer, pem, machines, initial, actor)
+		return
+	}
 	if mode == "serve-recovery-reserve" {
 		serveTestProviderBinding(t, ctx, dir, config, relay, client, readPath)
 	}

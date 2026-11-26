@@ -66,6 +66,7 @@ type serveGRPC struct {
 	Release       string `json:"release"`
 	Work          string `json:"work"`
 	Preview       string `json:"preview"`
+	Inventory     string `json:"inventory,omitempty"`
 	ClientCAPEM   string `json:"clientCaPem"`
 }
 
@@ -227,8 +228,16 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("preview service: %w", err)
 	}
+	inventoryService, err := inventory.NewFenced(controlAuth, ingressSubjectQuery{store: store, authorizer: authz})
+	if err != nil {
+		return fmt.Errorf("inventory service: %w", err)
+	}
 
-	listeners, err := bindControlListeners(c.HTTPListen, c.GRPC.CurrentIntent, c.GRPC.Release, c.GRPC.Work, c.GRPC.Preview)
+	addresses := []string{c.HTTPListen, c.GRPC.CurrentIntent, c.GRPC.Release, c.GRPC.Work, c.GRPC.Preview}
+	if c.GRPC.Inventory != "" {
+		addresses = append(addresses, c.GRPC.Inventory)
+	}
+	listeners, err := bindControlListeners(addresses...)
 	if err != nil {
 		return err
 	}
@@ -255,6 +264,9 @@ func runServe(args []string) error {
 	}
 	if err := work.RegisterHTTP(httpServer, workService); err != nil {
 		return fmt.Errorf("register work HTTP: %w", err)
+	}
+	if err := inventory.RegisterHTTP(httpServer, inventoryService); err != nil {
+		return fmt.Errorf("register inventory HTTP: %w", err)
 	}
 	previewHandler, err := preview.NewHTTPHandler(c.BrowserOrigin, previewService)
 	if err != nil {
@@ -299,12 +311,19 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("preview gRPC server: %w", err)
 	}
+	grpcServers := []grpcServer{currentIntentGRPC, releaseGRPC, workGRPC, previewGRPC}
+	if c.GRPC.Inventory != "" {
+		inventoryGRPC, err := inventory.NewGRPCServer(inventoryService, serverCreds)
+		if err != nil {
+			return fmt.Errorf("inventory gRPC server: %w", err)
+		}
+		grpcServers = append(grpcServers, inventoryGRPC)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator)
 
-	grpcServers := []grpcServer{currentIntentGRPC, releaseGRPC, workGRPC, previewGRPC}
 	serveErrors := make(chan error, 1+len(grpcServers))
 	go func() { serveErrors <- httpServer.Start(ctx) }()
 	for i, server := range grpcServers {

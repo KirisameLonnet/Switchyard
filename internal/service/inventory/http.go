@@ -22,12 +22,13 @@ import (
 // generated HTTP server interface, preventing direct generated registration.
 // The generated HTTP client remains compatible with this route.
 func RegisterHTTP(server *khttp.Server, service *Service) error {
-	if server == nil || service == nil || isNil(service.authenticator) || isNil(service.authorizer) || isNil(service.reader) {
+	if server == nil || !service.configured() {
 		return fmt.Errorf("configured HTTP server and inventory service are required")
 	}
 	server.Route("/").GET("/v1/ingress-subject", func(ctx khttp.Context) error {
+		ctx.Response().Header().Set("Cache-Control", "no-store")
 		request := ctx.Request()
-		if request == nil || request.URL == nil || !noRequestBody(ctx.Response(), request) {
+		if request == nil || request.URL == nil || len(request.URL.RawQuery) > 8*1024 || !noRequestBody(ctx.Response(), request) {
 			return kerrors.BadRequest("INVALID_REQUEST", "A valid tenant and subject are required")
 		}
 		values, err := url.ParseQuery(request.URL.RawQuery)

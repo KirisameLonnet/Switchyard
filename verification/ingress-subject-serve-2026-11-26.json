@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-26",
+  "task": "icsm-936",
+  "checkout": "独立工作区 ef5d5f4 加本提交的正式入口、存储和原生鉴权验收改动。",
+  "environment": {
+    "control": "真实双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7、两个独立 mTLS etcd 3.6.17",
+    "toolchain": "Go 1.27.4-X:nodwarf5，rootless Docker 29.9.3，容器仅共享隔离回环"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-inventory",
+      "exit": 0,
+      "transcriptSha256": "f4430608b32d3d29eb47d5cfea7ead192bde2b05ffd98eaae0b5400b9b15080b",
+      "outputExcerpt": [
+        "both official inventory replicas returned exact scoped subjects over Kratos HTTPS and mTLS gRPC, including distinct records with the same subject ID across tenants",
+        "concurrent registration had one winner, an incomplete record could not be reused, and stale authorization could not read a subject",
+        "--- PASS: TestIsolatedServeBrowser (3.74s)"
+      ]
+    },
+    {
+      "command": "go test -race ./internal/service/inventory ./internal/auth/authorizer ./internal/auth/sessionauth ./internal/adapters/etcd",
+      "exit": 0,
+      "outputExcerpt": ["四个包通过竞态检测。"]
+    }
+  ],
+  "scope": [
+    "实际运维命令创建 unmanaged 角色。精确重试返回成功，冲突和并发只有一个登记获准。移除登记后，保留记录阻止相同 ID 被重新使用，该不完整状态返回不可用。",
+    "正式 HTTPS 和两个专用 gRPC 监听读取绑定的租户、节点、接入点和角色。核对别名有值、为空和缺省。相同 ID 可由两个租户独立授权和使用。",
+    "真实运行中拒绝未授权角色、外国租户、匿名者、过期证书、授权撤销后的既有连接、旧栅栏及畸形请求。"
+  ],
+  "limitations": [
+    "已验证显式登记和正式读取。原生发现、局部重连和接入点移动、角色绑定及审计写入、节点接口与出口清单仍待实现或验收。"
+  ]
+}

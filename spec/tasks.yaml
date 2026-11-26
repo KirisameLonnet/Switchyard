@@ -12617,6 +12617,7 @@ tasks:
       - icsm-116
     dependsOn:
       - icsm-909
+    notes: 正式 HTTPS 和专用 mTLS gRPC 已通过真实双副本验收。受控本机登记仅创建指定接入点内的 unmanaged 角色，登记与保留 ID 原子写入，读事务同时核对授权栅栏。证据 icsm-1025。仍需接入身份原生发现、绑定和操作提交、节点/接口/出口清单及审计。
   - id: icsm-937
     title: 完成业务控制台角色绑定至故障定位的浏览器主流程
     status: ready
