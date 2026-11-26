@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"time"
 
@@ -111,9 +112,14 @@ func (s *Store) recordOPNsenseInstallation(ctx context.Context, p domain.OPNsens
 		}
 		conditions = append(conditions, condition)
 	}
-	if !currentOPNsensePermit(p, head, time.Now()) {
+	checks, err := s.recheckReleaseDependencies(ctx, opnsenseDependencyIdentity(p), record.Dependencies)
+	if err != nil || !checks.fresh() {
+		return false, errors.Join(domain.ErrOPNsenseReceipt, ErrRoutedDependency)
+	}
+	if !currentOPNsensePermit(p, head, time.Now()) || !checks.fresh() {
 		return false, domain.ErrOPNsenseReceipt
 	}
+	conditions = append(conditions, checks.conditions...)
 	committed, err := s.txn(ctx).If(conditions...).Then(
 		clientv3.OpPut(history, string(raw)), clientv3.OpPut(watermark, string(raw)),
 	).Commit()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"time"
@@ -147,8 +148,12 @@ func (s *Store) recordRoutedInstallation(ctx context.Context, p domain.RoutedPla
 	inputFence := inputFenceKey(inputsKey(keys))
 	conditions = append(conditions, clientv3.Compare(clientv3.Value(inputFence), "=", r.InputFence),
 		clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0))
-	conditions = append(conditions, routedDependencyConditions(s.root, p.TenantID, r.Dependencies)...)
-	if !currentRoutedPermit(p, s.writer.head, time.Now()) {
+	checks, err := s.recheckReleaseDependencies(ctx, p, r.Dependencies)
+	if err != nil || !checks.fresh() {
+		return false, errors.Join(domain.ErrRoutedReceipt, ErrRoutedDependency)
+	}
+	conditions = append(conditions, checks.conditions...)
+	if !currentRoutedPermit(p, s.writer.head, time.Now()) || !checks.fresh() {
 		return false, domain.ErrRoutedReceipt
 	}
 	writes = append(writes, clientv3.OpPut(ready, digestBytes(raw)))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
@@ -17,6 +18,23 @@ type routedDependency struct {
 	Scope    compiler.LinuxHostScope `json:"scope"`
 	Revision int64                   `json:"revision"`
 	Digest   string                  `json:"receiptSha256"`
+	Platform compiler.RoutePlatform  `json:"platform,omitempty"`
+}
+
+type routedDependencyChecks struct {
+	conditions []clientv3.Cmp
+	expiresAt  time.Time
+}
+
+func (checks *routedDependencyChecks) add(other routedDependencyChecks) {
+	checks.conditions = append(checks.conditions, other.conditions...)
+	if !other.expiresAt.IsZero() && (checks.expiresAt.IsZero() || other.expiresAt.Before(checks.expiresAt)) {
+		checks.expiresAt = other.expiresAt
+	}
+}
+
+func (checks routedDependencyChecks) fresh() bool {
+	return checks.expiresAt.IsZero() || time.Now().Before(checks.expiresAt)
 }
 
 func routedReadyKey(root, tenant, node, namespace string) string {
@@ -24,27 +42,108 @@ func routedReadyKey(root, tenant, node, namespace string) string {
 		"/namespaces/" + component(namespace) + "/routed-ready"
 }
 
-func validRoutedDependencies(scopes []compiler.LinuxHostScope, dependencies []routedDependency) bool {
+func validRoutedDependencies(scopes []compiler.RouteScope, steps []domain.NativePlanStep, mixed bool, dependencies []routedDependency) bool {
 	if len(scopes) != len(dependencies) {
 		return false
 	}
+	expected, err := routeDependencyPlatforms(scopes, steps, mixed)
+	if err != nil {
+		return false
+	}
 	for i, dependency := range dependencies {
-		if dependency.Scope != scopes[i] || dependency.Revision <= 0 || !validDigest(dependency.Digest) {
+		if dependency.Scope != scopes[i] || dependency.Platform != expected[i].Platform ||
+			dependency.Revision <= 0 || !validDigest(dependency.Digest) {
 			return false
 		}
 	}
 	return true
 }
 
-func routedDependencyConditions(root, tenant string, prerequisites []routedDependency) []clientv3.Cmp {
-	var conditions []clientv3.Cmp
-	for _, prerequisite := range prerequisites {
-		scope := prerequisite.Scope
-		key := routedReadyKey(root, tenant, scope.NodeID, scope.NamespaceID)
-		conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(key), "=", prerequisite.Revision),
-			clientv3.Compare(clientv3.Value(key), "=", prerequisite.Digest), clientv3.Compare(clientv3.LeaseValue(key), "=", 0))
+func routeDependencyPlatforms(scopes []compiler.RouteScope, steps []domain.NativePlanStep, mixed bool) ([]compiler.RouteScopePlatform, error) {
+	if mixed {
+		platforms, err := compiler.MixedRoutePrerequisites(scopes, steps)
+		for i := range platforms {
+			if platforms[i].Platform == compiler.RoutePlatformLinux {
+				// The original encoding omits the Linux platform identifier.
+				platforms[i].Platform = ""
+			}
+		}
+		return platforms, err
 	}
-	return conditions
+	platforms := make([]compiler.RouteScopePlatform, len(scopes))
+	for i, scope := range scopes {
+		platforms[i].Scope = scope
+	}
+	return platforms, nil
+}
+
+func appendLinuxDependencyConditions(conditions []clientv3.Cmp, root, tenant string, dependency routedDependency) []clientv3.Cmp {
+	scope := dependency.Scope
+	key := routedReadyKey(root, tenant, scope.NodeID, scope.NamespaceID)
+	return append(conditions, clientv3.Compare(clientv3.ModRevision(key), "=", dependency.Revision),
+		clientv3.Compare(clientv3.Value(key), "=", dependency.Digest), clientv3.Compare(clientv3.LeaseValue(key), "=", 0))
+}
+
+// pinReleaseDependencies seals receipt identities at issuance. A refreshed
+// native observation can extend readiness for the same immutable receipt.
+func (s *Store) pinReleaseDependencies(ctx context.Context, permit domain.RoutedPlanPermit, scopes []compiler.RouteScope,
+	steps []domain.NativePlanStep, mixed bool,
+) ([]routedDependency, routedDependencyChecks, error) {
+	if len(scopes) == 0 {
+		return nil, routedDependencyChecks{}, nil
+	}
+	if !mixed {
+		pinned, conditions, err := s.pinRoutedDependencies(ctx, permit, scopes)
+		return pinned, routedDependencyChecks{conditions: conditions}, err
+	}
+	platforms, err := routeDependencyPlatforms(scopes, steps, true)
+	if err != nil {
+		return nil, routedDependencyChecks{}, ErrRoutedDependency
+	}
+	var linux []compiler.RouteScope
+	for _, entry := range platforms {
+		if entry.Platform == "" {
+			linux = append(linux, entry.Scope)
+		}
+	}
+	pinned, conditions, err := s.pinRoutedDependencies(ctx, permit, linux)
+	if err != nil {
+		return nil, routedDependencyChecks{}, err
+	}
+	checks := routedDependencyChecks{conditions: conditions}
+	dependencies := make([]routedDependency, 0, len(scopes))
+	for _, entry := range platforms {
+		if entry.Platform == "" {
+			dependencies, pinned = append(dependencies, pinned[0]), pinned[1:]
+			continue
+		}
+		dependency, sample, err := s.pinOPNsenseDependency(ctx, permit, entry.Scope)
+		if err != nil {
+			return nil, routedDependencyChecks{}, err
+		}
+		dependencies = append(dependencies, dependency)
+		checks.add(sample)
+	}
+	return dependencies, checks, nil
+}
+
+func (s *Store) recheckReleaseDependencies(ctx context.Context, permit domain.RoutedPlanPermit, dependencies []routedDependency) (routedDependencyChecks, error) {
+	var checks routedDependencyChecks
+	for _, dependency := range dependencies {
+		if dependency.Platform == "" {
+			checks.conditions = appendLinuxDependencyConditions(checks.conditions, s.root, permit.TenantID, dependency)
+			continue
+		}
+		if dependency.Platform != compiler.RoutePlatformOPNsense {
+			return routedDependencyChecks{}, ErrRoutedDependency
+		}
+		current, sample, err := s.pinOPNsenseDependency(ctx, permit, dependency.Scope)
+		if err != nil || current != dependency {
+			return routedDependencyChecks{}, ErrRoutedDependency
+		}
+		checks.add(sample)
+	}
+	return checks, nil
 }
 
 // pinRoutedDependencies verifies the exact durable receipt, native watermark,
@@ -56,7 +155,7 @@ func (s *Store) pinRoutedDependencies(ctx context.Context, permit domain.RoutedP
 	if len(scopes) == 0 {
 		return nil, nil, nil
 	}
-	pending := errors.Join(ErrRoutedPermit, ErrRoutedDependency)
+	pending := ErrRoutedDependency
 	names := make([]string, 0, len(scopes)*3)
 	for _, scope := range scopes {
 		remote := domain.RoutedPlanPermit{TenantID: permit.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID}
@@ -100,7 +199,9 @@ func (s *Store) pinRoutedDependencies(ctx context.Context, permit domain.RoutedP
 		receipts = append(receipts, receipt)
 		conditions = append(conditions, recordCondition(names[i*3], assignment), recordCondition(names[i*3+1], watermark))
 	}
-	conditions = append(conditions, routedDependencyConditions(s.root, permit.TenantID, dependencies)...)
+	for _, dependency := range dependencies {
+		conditions = appendLinuxDependencyConditions(conditions, s.root, permit.TenantID, dependency)
+	}
 	proofRows, err := s.txn(ctx).If(conditions...).Then(routedDependencyReads(receipts)...).Commit()
 	if err != nil || !proofRows.Succeeded {
 		return nil, nil, pending

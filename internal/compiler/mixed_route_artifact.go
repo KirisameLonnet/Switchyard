@@ -10,6 +10,43 @@ import (
 	"switchyard/internal/domain"
 )
 
+type RoutePlatform string
+
+const (
+	RoutePlatformLinux    RoutePlatform = "linux"
+	RoutePlatformOPNsense RoutePlatform = "opnsense"
+)
+
+type RouteScopePlatform struct {
+	Scope    RouteScope
+	Platform RoutePlatform
+}
+
+// MixedRouteReleasePlans verifies a publication before exposing its programs.
+func MixedRouteReleasePlans(raw []byte, tenant, hash string) ([]LinuxHostNativePlan, []OPNsenseNativePlan, error) {
+	release, _, err := verifyMixedRouteArtifact(raw, tenant, hash)
+	return release.Linux, release.OPNsense, err
+}
+
+// MixedRoutePrerequisites reads the platform of each prerequisite from the
+// supplied activation proof. Callers must verify that proof against PlanHash.
+func MixedRoutePrerequisites(scopes []RouteScope, steps []domain.NativePlanStep) ([]RouteScopePlatform, error) {
+	activation := mixedRouteActivationFromSteps(steps)
+	resolved := make([]RouteScopePlatform, 0, len(scopes))
+	for _, scope := range scopes {
+		platform := RoutePlatformOPNsense
+		switch activation(scope) {
+		case hostStepID(scope, domain.ActivateIngress):
+			platform = RoutePlatformLinux
+		case opnsenseStepID(scope, domain.ActivateIngress):
+		default:
+			return nil, ErrInvalidPlan
+		}
+		resolved = append(resolved, RouteScopePlatform{Scope: scope, Platform: platform})
+	}
+	return resolved, nil
+}
+
 func isMixedRouteArtifact(raw []byte) bool {
 	var header struct {
 		SchemaVersion string `json:"schemaVersion"`

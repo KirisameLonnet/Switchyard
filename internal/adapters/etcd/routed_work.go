@@ -3,6 +3,8 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -11,6 +13,60 @@ import (
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
+
+type routedWorkScope struct {
+	domain.NodeRecoveryScope
+	platform  compiler.RoutePlatform
+	watermark string
+	conflict  string
+	row       int
+}
+
+func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkScope, error) {
+	var scopes []routedWorkScope
+	add := func(node, namespace string, platform compiler.RoutePlatform) {
+		scopes = append(scopes, routedWorkScope{
+			NodeRecoveryScope: domain.NodeRecoveryScope{TenantID: work.TenantID, NodeID: node, NamespaceID: namespace},
+			platform:          platform,
+		})
+	}
+	switch format {
+	case compiler.MixedRoutePlanSchema:
+		linux, pf, err := compiler.MixedRouteReleasePlans(raw, work.TenantID, work.PlanHash)
+		if err != nil {
+			return nil, err
+		}
+		for _, plan := range linux {
+			add(plan.Program.NodeID, plan.Program.NamespaceID, compiler.RoutePlatformLinux)
+		}
+		for _, plan := range pf {
+			add(plan.NodeID, plan.NamespaceID, compiler.RoutePlatformOPNsense)
+		}
+		slices.SortFunc(scopes, func(a, b routedWorkScope) int {
+			if a.NodeID != b.NodeID {
+				return strings.Compare(a.NodeID, b.NodeID)
+			}
+			return strings.Compare(a.NamespaceID, b.NamespaceID)
+		})
+	case compiler.OPNsenseRoutePlanSchema:
+		pf, err := compiler.OPNsenseRouteReleaseScopes(raw, work.TenantID, work.PlanHash)
+		if err != nil {
+			return nil, err
+		}
+		for _, scope := range pf {
+			add(scope.NodeID, scope.NamespaceID, compiler.RoutePlatformOPNsense)
+		}
+	default:
+		linux, err := compiler.LinuxHostReleaseScopes(raw, work.TenantID, work.PlanHash)
+		if err != nil {
+			return nil, err
+		}
+		for _, scope := range linux {
+			add(scope.NodeID, scope.NamespaceID, compiler.RoutePlatformLinux)
+		}
+	}
+	return scopes, nil
+}
 
 func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicWorkRead, keys commitKeys, authScope controller.AtomicCommit,
 	work workRecord, publicationKV *mvccpb.KeyValue, artifact []byte,
@@ -28,25 +84,28 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		return nil, nil
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
-	if format.SchemaVersion == compiler.OPNsenseRoutePlanSchema {
-		return s.lookupOPNsenseWork(ctx, request, keys, authScope, work, publicationKV, artifact)
-	}
-	if !compiler.IsLinuxHostPlan(format.SchemaVersion) {
+	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema &&
+		format.SchemaVersion != compiler.MixedRoutePlanSchema {
 		return nil, nil
 	}
-	scopes, err := compiler.LinuxHostReleaseScopes(artifact, work.TenantID, work.PlanHash)
+	scopes, err := routedWorkScopes(artifact, format.SchemaVersion, work)
 	if err != nil || s.writer == nil || len(scopes) == 0 || len(scopes) > maxRecoveryScopes {
 		return unknown, nil
 	}
 
 	conditions := append(s.authConditions(keys, request.AuthorizationFence), recordCondition(releaseKey(keys), publicationKV))
 	ops := []clientv3.Op{clientv3.OpGet(keys.current)}
-	watermarks := make([]string, len(scopes))
-	conflicts := make([]string, len(scopes))
-	for i, scope := range scopes {
-		_, watermarks[i] = routedReceiptKeys(s.root, domain.RoutedPlanPermit{TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID})
-		conflicts[i] = routedConflictKey(s.root, scope)
-		ops = append(ops, clientv3.OpGet(watermarks[i]), clientv3.OpGet(conflicts[i]))
+	for i := range scopes {
+		scope := &scopes[i]
+		scope.row = len(ops)
+		if scope.platform == compiler.RoutePlatformOPNsense {
+			_, scope.watermark = opnsenseReceiptKeys(s.root, scope.NodeRecoveryScope, "")
+			ops = append(ops, clientv3.OpGet(scope.watermark))
+			continue
+		}
+		_, scope.watermark = routedReceiptKeys(s.root, domain.RoutedPlanPermit{TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID})
+		scope.conflict = routedConflictKey(s.root, scope.NodeRecoveryScope)
+		ops = append(ops, clientv3.OpGet(scope.watermark), clientv3.OpGet(scope.conflict))
 	}
 	rows, err := s.readRoutedWorkState(ctx, keys, authScope, conditions, ops)
 	if err != nil {
@@ -68,9 +127,20 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	var candidates []candidate
 	for i, scope := range scopes {
 		node := domain.RoutedNodeStatus{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Phase: domain.RoutedInstallAwaiting}
-		watermark, conflict := rows[i*2+1], rows[i*2+2]
-		if watermark != nil || conflict != nil {
-			proof, valid := s.routedWorkReadback(work, current.Revision, scope, watermark)
+		watermark := rows[scope.row]
+		conditions = append(conditions, recordCondition(scope.watermark, watermark))
+		var conflict *mvccpb.KeyValue
+		if scope.conflict != "" {
+			conflict = rows[scope.row+1]
+			conditions = append(conditions, recordCondition(scope.conflict, conflict))
+		}
+		if scope.platform == compiler.RoutePlatformOPNsense {
+			if history := s.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark); history != "" {
+				candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: -1})
+				confirm = append(confirm, clientv3.OpGet(history))
+			}
+		} else if watermark != nil || conflict != nil {
+			proof, valid := s.routedWorkReadback(work, current.Revision, scope.NodeRecoveryScope, watermark)
 			node.Phase = domain.RoutedInstallUnknown
 			var reason string
 			if valid && conflict != nil {
@@ -96,13 +166,12 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				confirm = append(confirm, clientv3.OpGet(receipt))
 				if conflict != nil {
 					check.conflict = len(confirm)
-					confirm = append(confirm, clientv3.OpGet(routedConflictHistoryKey(conflicts[i], p.OperationID)))
+					confirm = append(confirm, clientv3.OpGet(routedConflictHistoryKey(scope.conflict, p.OperationID)))
 				}
 				candidates = append(candidates, check)
 			}
 		}
 		result.Nodes[i] = node
-		conditions = append(conditions, recordCondition(watermarks[i], watermark), recordCondition(conflicts[i], conflict))
 	}
 	if len(confirm) != 0 {
 		receiptRows, err := s.readRoutedWorkState(ctx, keys, authScope, conditions, confirm)
@@ -110,8 +179,9 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			return nil, err
 		}
 		for _, check := range candidates {
-			if !sameDurableAssignment(rows[check.node*2+1], receiptRows[check.receipt]) ||
-				check.conflict >= 0 && !sameDurableAssignment(rows[check.node*2+2], receiptRows[check.conflict]) {
+			row := scopes[check.node].row
+			if !sameDurableAssignment(rows[row], receiptRows[check.receipt]) ||
+				check.conflict >= 0 && !sameDurableAssignment(rows[row+1], receiptRows[check.conflict]) {
 				node := &result.Nodes[check.node]
 				node.Phase, node.ConfirmedRevision, node.ObservedDigest, node.ConflictReason = domain.RoutedInstallUnknown, 0, "", ""
 			}

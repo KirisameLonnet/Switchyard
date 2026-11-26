@@ -42,8 +42,16 @@ func TestMixedRoutesBindOneActivationGraph(t *testing.T) {
 		!slices.Contains(plan.Steps[linuxIndex].Prerequisites, pfActivation) {
 		t.Fatal("Linux could activate before its required OPNsense scope")
 	}
-	if _, err = ReleaseCompilerVersion(snapshots[2]); err == nil {
-		t.Fatal("the control plane allowed publication before both node readers support mixed proofs")
+	version, err := ReleaseCompilerVersion(snapshots[2])
+	if err != nil || version != MixedRouteReleaseCompiler || ValidateObservations("tenant", version, snapshots) != nil {
+		t.Fatalf("the control plane did not select and validate both native observation sections: %v", err)
+	}
+	if _, _, err := CompileArtifact("tenant", LinuxWireGuardRangeReleaseCompiler, snapshots); err == nil {
+		t.Fatal("a legacy compiler version accepted the mixed capability encoding")
+	}
+	classified, err := MixedRoutePrerequisites(linux.PrerequisiteScopes, plan.Steps)
+	if err != nil || !slices.Equal(classified, []RouteScopePlatform{{pf.scope(), RoutePlatformOPNsense}}) {
+		t.Fatalf("the verified Linux dependency did not resolve to the only platform step: %v %v", classified, err)
 	}
 	slices.Reverse(snapshots)
 	reordered, reorderedDigest, err := CompileArtifact("tenant", MixedRouteReleaseCompiler, snapshots)
@@ -55,6 +63,16 @@ func TestMixedRoutesBindOneActivationGraph(t *testing.T) {
 func TestMixedRoutesAcrossProcesses(t *testing.T) {
 	const outputEnv = "SWITCHYARD_MIXED_TEST_ARTIFACT"
 	snapshots := mixedRouteFixtures(t, false, false)
+	if output := os.Getenv("SWITCHYARD_MIXED_TEST_INPUTS"); output != "" {
+		raw, err := json.Marshal(snapshots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(output, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	raw, digest, err := CompileArtifact("tenant", MixedRouteReleaseCompiler, snapshots)
 	if err != nil {
 		t.Fatal(err)

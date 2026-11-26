@@ -2119,3 +2119,23 @@ evidence:
       - icsm-132
     limitations:
       - 已确认 IPv4 TCP 版本。未确认批次重启恢复和跨权威接管单列。
+  - id: icsm-1010
+    title: 混合发布由正式入口产出并核对跨平台就绪
+    kind: test
+    result: supports
+    context: verification/mixed-route-formal-release-2026-11-26.json
+    coverage: partial
+    configuration: Ory Kratos、PostgreSQL、两套独立 mTLS etcd 3.6.17、双正式 serve 和签名夹具
+    scenario: 正式预览、提交、下载和 Work 逐作用域状态；签发、领取和收录依赖 OPNsense 新鲜签名及不可变回执，到期即拒绝，续签可复用原上游许可
+    version: c84d338 加本提交
+    strength: strong
+    covers:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+      - icsm-81
+      - icsm-82
+      - icsm-84
+      - icsm-85
+    limitations:
+      - 纯控制面隔离联测，使用编译与节点签名夹具。真实跨平台转发、反向依赖、自动协调和故障补偿另行验收。

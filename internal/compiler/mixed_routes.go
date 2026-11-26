@@ -72,7 +72,20 @@ func readMixedObservations(tenant string, byKind map[domain.SnapshotKind]domain.
 		return hostObservations{}, opnsenseObservations{}, err
 	}
 	pf, err := readOPNsenseObservations(tenant, section(inventory.OPNsense, capabilities.OPNsense))
-	return host, pf, err
+	if err != nil {
+		return hostObservations{}, opnsenseObservations{}, err
+	}
+	var overlap string
+	for scope := range pf.rules {
+		if host.nodeIDs[scope.node] && (overlap == "" || scope.node < overlap) {
+			overlap = scope.node
+		}
+	}
+	if overlap != "" {
+		return hostObservations{}, opnsenseObservations{}, CompileDiagnostic{Code: "ownership-conflict", NodeID: overlap,
+			Field: "capabilities", Details: "one node cannot be lowered for both Linux and OPNsense"}
+	}
+	return host, pf, nil
 }
 
 func compileMixedRoutes(tenant string, manifest domain.SnapshotManifest, byKind map[domain.SnapshotKind]domain.Snapshot,
@@ -94,10 +107,6 @@ func compileMixedRoutes(tenant string, manifest domain.SnapshotManifest, byKind 
 	}
 	slices.SortFunc(pfScopes, compareHostScopes)
 	for _, scope := range pfScopes {
-		if host.nodeIDs[scope.NodeID] {
-			return empty, CompileDiagnostic{Code: "ownership-conflict", NodeID: scope.NodeID,
-				Field: "capabilities", Details: "one node cannot be lowered for both Linux and OPNsense"}
-		}
 		managed[scope.NodeID] = []RouteScope{scope}
 	}
 	result := mixedRouteCompilation{SchemaVersion: MixedRoutePlanSchema, Inputs: manifest, IR: mixedRouteIR{resolved, host.planSchema}}

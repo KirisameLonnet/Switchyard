@@ -150,6 +150,12 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	var wireGuardSigningSeed []byte
 	var opnsenseSigningSeed []byte
+	var mixedSigners mixedReleaseSigners
+	if mode == mixedReleaseMode {
+		mixedSigners, head.RoutedSigners = newMixedReleaseSigners(t)
+		defer clear(mixedSigners.linux)
+		defer clear(mixedSigners.pf)
+	}
 	if mode == "serve-opnsense-release" || mode == pfLiveServeMode || wireGuardServeMode(mode) {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
@@ -247,7 +253,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				}
 				change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "legacy-policy", Operation: commitpolicy.OperationCommitIntent})
 			}
-			if (mode == "serve-large-release" || mode == "serve-opnsense-release" || mode == pfLiveServeMode) && tenant == "tenant-a" {
+			if (mode == "serve-large-release" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || mode == mixedReleaseMode) && tenant == "tenant-a" {
 				for _, operation := range []string{controller.WorkReadOperation, controller.WorkArtifactReadOperation, controller.WorkListOperation} {
 					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
 				}
@@ -398,6 +404,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			stageOPNsenseGuest(t, ctx, dir, config, opnsenseSigningSeed)
 		}
 		serveTestOPNsenseRelease(t, ctx, dir, config, intent, authority, client, peer)
+		return
+	}
+	if mode == mixedReleaseMode {
+		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners)
 		return
 	}
 	if routedServeMode(mode) {
@@ -1550,7 +1560,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
-	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode ||
+	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || mode == mixedReleaseMode ||
 		wireGuardServeMode(mode) || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}

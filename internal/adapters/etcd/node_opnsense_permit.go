@@ -29,8 +29,9 @@ type OPNsenseAssignment struct {
 
 type opnsenseRecord struct {
 	OPNsenseAssignment
-	ReleaseRevision int64  `json:"releaseModRevision"`
-	InputFence      string `json:"inputFence"`
+	ReleaseRevision int64              `json:"releaseModRevision"`
+	InputFence      string             `json:"inputFence"`
+	Dependencies    []routedDependency `json:"dependencies,omitempty"`
 }
 
 type OPNsensePlanRequest struct {
@@ -103,8 +104,7 @@ func opnsensePublicationKeys(root string, p domain.OPNsensePlanPermit) commitKey
 
 func decodeOPNsenseRecord(kv *mvccpb.KeyValue, scope domain.NodeRecoveryScope) (opnsenseRecord, bool) {
 	var row opnsenseRecord
-	if !durableAuthRecord(kv, maxReleaseArtifact) || json.Unmarshal(kv.Value, &row) != nil || row.ReleaseRevision <= 0 ||
-		row.Artifact.Inputs.CompilerVersion != compiler.OPNsenseRouteReleaseCompiler {
+	if !durableAuthRecord(kv, maxReleaseArtifact) || json.Unmarshal(kv.Value, &row) != nil || row.ReleaseRevision <= 0 {
 		return opnsenseRecord{}, false
 	}
 	canonical, err := json.Marshal(row)
@@ -114,8 +114,10 @@ func decodeOPNsenseRecord(kv *mvccpb.KeyValue, scope domain.NodeRecoveryScope) (
 	p := row.Permit
 	_, valid := opnsensePermitExpiry(p)
 	generation, digest, separated := strings.Cut(row.InputFence, ":")
+	mixed := row.Artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompiler
 	return row, valid && p.NodeRecoveryScope == scope && separated && generation == strconv.FormatUint(p.InputGeneration, 10) && validDigest(digest) &&
-		opnsenseLeasesMatch(p.Leases, row.Artifact.Plan) && compiler.VerifyOPNsenseNodeArtifact(row.Artifact, p.TenantID, p.NodeID, p.NamespaceID, p.PlanHash) == nil
+		opnsenseLeasesMatch(p.Leases, row.Artifact.Plan) && compiler.VerifyOPNsenseNodeArtifact(row.Artifact, p.TenantID, p.NodeID, p.NamespaceID, p.PlanHash) == nil &&
+		validRoutedDependencies(row.Artifact.Plan.PrerequisiteScopes, row.Artifact.Steps, mixed, row.Dependencies)
 }
 
 func allowedOPNsenseUpdate(previous, next domain.OPNsensePlanPermit) bool {
@@ -146,8 +148,13 @@ func (s *Store) IssueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPerm
 	if err != nil || !opnsenseLeasesMatch(p.Leases, artifact.Plan) || !routedInputManifestMatches(artifact.Inputs, release.inputs) {
 		return ErrOPNsensePermit
 	}
+	mixed := artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompiler
+	dependencies, checks, err := s.pinReleaseDependencies(ctx, opnsenseDependencyIdentity(p), artifact.Plan.PrerequisiteScopes, artifact.Steps, mixed)
+	if err != nil {
+		return errors.Join(ErrOPNsensePermit, err)
+	}
 	record := opnsenseRecord{OPNsenseAssignment: OPNsenseAssignment{Permit: p, Artifact: artifact},
-		ReleaseRevision: release.releaseRevision, InputFence: release.inputFence}
+		ReleaseRevision: release.releaseRevision, InputFence: release.inputFence, Dependencies: dependencies}
 	data, err := json.Marshal(record)
 	if err != nil || len(data) > maxReleaseArtifact {
 		return ErrOPNsensePermit
@@ -196,6 +203,10 @@ func (s *Store) IssueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPerm
 	if !currentOPNsensePermit(p, s.writer.head, time.Now()) {
 		return ErrOPNsensePermit
 	}
+	if !checks.fresh() {
+		return errors.Join(ErrOPNsensePermit, ErrRoutedDependency)
+	}
+	conditions = append(conditions, checks.conditions...)
 	txn := s.txn(ctx).If(append(conditions, recordCondition(key, current), recordCondition(operation, known))...)
 	if known == nil {
 		txn = txn.Then(clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, string(data)))
@@ -264,15 +275,21 @@ func (a *NodeBlockAuthority) readOPNsensePlan(ctx context.Context, intent *clien
 	conditions := []clientv3.Cmp{recordCondition(key, rows[0]), recordCondition(operation, rows[1]),
 		clientv3.Compare(clientv3.ModRevision(keys.current), "=", assignment.ReleaseRevision),
 		clientv3.Compare(clientv3.Value(inputFence), "=", assignment.InputFence), clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)}
+	var dependencies routedDependencyChecks
 	if !confirmed {
 		baseline, err := s.opnsenseActivationConditions(ctx, p)
 		if err != nil {
 			return empty, ErrOPNsensePermit
 		}
 		conditions = append(conditions, baseline...)
+		dependencies, err = s.recheckReleaseDependencies(ctx, opnsenseDependencyIdentity(p), assignment.Dependencies)
+		if err != nil || !dependencies.fresh() {
+			return empty, errors.Join(ErrOPNsensePermit, ErrRoutedDependency)
+		}
+		conditions = append(conditions, dependencies.conditions...)
 	}
 	latest, err := s.txn(ctx).If(conditions...).Then(routedDependencyReads(names)...).Commit()
-	if err != nil || !latest.Succeeded || !authorized() {
+	if err != nil || !latest.Succeeded || !authorized() || !dependencies.fresh() {
 		return empty, ErrOPNsensePermit
 	}
 	pointer, err := transactionReads(latest.Responses, len(names))

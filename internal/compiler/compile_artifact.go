@@ -37,6 +37,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return LinuxWireGuardRangeReleaseCompiler, nil
 		case OPNsenseRouteCapabilitiesSchema:
 			return OPNsenseRouteReleaseCompiler, nil
+		case MixedRouteCapabilitiesSchema:
+			return MixedRouteReleaseCompiler, nil
 		}
 	}
 	return "", CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.schemaVersion", Details: "unknown capability snapshot"}
@@ -69,6 +71,9 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	}
 	if isWireGuardCompiler(backend) && version != backend {
 		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "direct WireGuard requires its bound Linux release compiler"}
+	}
+	if backend == MixedRouteReleaseCompiler {
+		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "mixed route capabilities require their bound release compiler"}
 	}
 	var compilation any
 	var hash string
@@ -115,6 +120,11 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
 	case OPNsenseRouteReleaseCompiler:
 		_, err = readOPNsenseObservations(tenant, byKind)
+	case MixedRouteReleaseCompiler:
+		if version != backend {
+			return CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "mixed route capabilities require their bound release compiler"}
+		}
+		_, _, err = readMixedObservations(tenant, byKind)
 	default:
 		_, err = readHostObservations(tenant, byKind)
 	}

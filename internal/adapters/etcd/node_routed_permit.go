@@ -157,25 +157,28 @@ func (s *Store) pinRoutedRelease(ctx context.Context, keys commitKeys, targetRev
 		inputFence: string(records[6].Value), conditions: conditions}, nil
 }
 
-func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedPlanPermit) (routedRecord, []clientv3.Cmp, error) {
+func (s *Store) readRoutedPublication(ctx context.Context, permit domain.RoutedPlanPermit) (routedRecord, routedDependencyChecks, error) {
 	var empty routedRecord
+	var checks routedDependencyChecks
 	publication, err := s.pinRoutedRelease(ctx, publishedRoutedKeys(s.root, permit), permit.TargetRevision, permit.InputGeneration,
 		permit.TenantID, permit.ReleaseResourceID, permit.ReleaseWorkID, permit.PlanHash, permit.ArtifactDigest)
 	if err != nil {
-		return empty, nil, err
+		return empty, checks, err
 	}
 	projected, err := compiler.VerifyLinuxHostArtifact(publication.raw, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.PlanHash)
+	mixed := projected.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompiler
 	if err != nil || !routedLeasesMatch(permit.Leases, projected.Plan.Program) ||
-		!routedInputManifestMatches(projected.Inputs, publication.inputs) {
-		return empty, nil, ErrRoutedPermit
+		!routedInputManifestMatches(projected.Inputs, publication.inputs) || mixed && !permit.ScopedOperation {
+		return empty, checks, ErrRoutedPermit
 	}
-	dependencies, pinned, err := s.pinRoutedDependencies(ctx, permit, projected.Plan.PrerequisiteScopes)
+	dependencies, checks, err := s.pinReleaseDependencies(ctx, permit, projected.Plan.PrerequisiteScopes, projected.Steps, mixed)
 	if err != nil {
-		return empty, nil, err
+		return empty, checks, errors.Join(ErrRoutedPermit, err)
 	}
+	checks.conditions = append(publication.conditions, checks.conditions...)
 	return routedRecord{RoutedAssignment: RoutedAssignment{Permit: permit, Artifact: projected},
 			ReleaseRevision: publication.releaseRevision, InputFence: publication.inputFence, Dependencies: dependencies},
-		append(publication.conditions, pinned...), nil
+		checks, nil
 }
 
 func routedInputManifestMatches(manifest domain.SnapshotManifest, sources domain.CompilationInputs) bool {
@@ -196,7 +199,7 @@ func routedInputManifestMatches(manifest domain.SnapshotManifest, sources domain
 func decodeRoutedRecord(kv *mvccpb.KeyValue, tenant, node, namespace string) (routedRecord, bool) {
 	var r routedRecord
 	if !durableAuthRecord(kv, maxReleaseArtifact) || json.Unmarshal(kv.Value, &r) != nil || r.ReleaseRevision <= 0 ||
-		r.InputFence == "" || r.Artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompiler {
+		r.InputFence == "" {
 		return routedRecord{}, false
 	}
 	canonical, err := json.Marshal(r)
@@ -206,8 +209,9 @@ func decodeRoutedRecord(kv *mvccpb.KeyValue, tenant, node, namespace string) (ro
 	p := r.Permit
 	_, valid := routedPermitExpiry(p)
 	generation, digest, separated := strings.Cut(r.InputFence, ":")
+	mixed := r.Artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompiler
 	return r, valid && separated && generation == strconv.FormatUint(p.InputGeneration, 10) && validDigest(digest) &&
-		validRoutedDependencies(r.Artifact.Plan.PrerequisiteScopes, r.Dependencies) &&
+		(!mixed || p.ScopedOperation) && validRoutedDependencies(r.Artifact.Plan.PrerequisiteScopes, r.Artifact.Steps, mixed, r.Dependencies) &&
 		p.TenantID == tenant && p.NodeID == node && p.NamespaceID == namespace
 }
 
@@ -237,7 +241,7 @@ func (s *Store) issueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 	if s == nil || s.writer == nil || ctx == nil || !currentRoutedPermit(permit, s.writer.head, time.Now()) {
 		return ErrRoutedPermit
 	}
-	assignment, conditions, err := s.readRoutedPublication(ctx, permit)
+	assignment, checks, err := s.readRoutedPublication(ctx, permit)
 	if err != nil {
 		return err
 	}
@@ -255,6 +259,7 @@ func (s *Store) issueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 		return ErrRoutedPermit
 	}
 	current, known := records[0], records[1]
+	conditions := checks.conditions
 	if known != nil {
 		if !sameDurableAssignment(current, known) || !bytes.Equal(data, known.Value) {
 			return ErrRoutedPermit
@@ -283,6 +288,9 @@ func (s *Store) issueRoutedPlan(ctx context.Context, permit domain.RoutedPlanPer
 	}
 	if !currentRoutedPermit(permit, s.writer.head, time.Now()) {
 		return ErrRoutedPermit
+	}
+	if !checks.fresh() {
+		return errors.Join(ErrRoutedPermit, ErrRoutedDependency)
 	}
 	conditions = append(conditions, recordCondition(key, current), recordCondition(operation, known))
 	conditions = append(conditions, schedulerConditions...)
@@ -344,10 +352,14 @@ func (a *NodeBlockAuthority) ReadRoutedPlan(ctx context.Context, intent *clientv
 		clientv3.Compare(clientv3.ModRevision(keys.current), "=", assignment.ReleaseRevision),
 		clientv3.Compare(clientv3.Value(inputFence), "=", assignment.InputFence),
 		clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)}
-	conditions = append(conditions, routedDependencyConditions(root, p.TenantID, assignment.Dependencies)...)
+	checks, err := s.recheckReleaseDependencies(ctx, p, assignment.Dependencies)
+	if err != nil || !checks.fresh() {
+		return empty, errors.Join(ErrRoutedPermit, ErrRoutedDependency)
+	}
+	conditions = append(conditions, checks.conditions...)
 	latest, err := s.txn(ctx).If(conditions...).
 		Then(clientv3.OpGet(keys.current)).Commit()
-	if err != nil || !latest.Succeeded || !currentRoutedPermit(p, a.fence.head, time.Now()) {
+	if err != nil || !latest.Succeeded || !currentRoutedPermit(p, a.fence.head, time.Now()) || !checks.fresh() {
 		return empty, ErrRoutedPermit
 	}
 	pointer, err := transactionReads(latest.Responses, 1)

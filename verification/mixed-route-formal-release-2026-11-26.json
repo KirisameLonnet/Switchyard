@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-931", "icsm-935"],
+  "checkout": "c84d338 加本提交的编译、控制面、节点作用域与依赖核对代码",
+  "environment": {
+    "control": "两个正式 serve、Ory Kratos、PostgreSQL、两个独立 etcd 3.6.17 mTLS 权威，rootless Docker 29.9.3 的隔离网络",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "observations": "编译测试的 Linux 与 OPNsense 冻结输入和已登记的独立夹具签名密钥"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-release",
+      "exit": 0,
+      "transcriptSha256": "89df430f5ad9fe5e81f69339bea4077f62a5aa5a073e299019767f32e1c6a567",
+      "planHash": "53960d36e8358278258e3916ea92a01c7596d4e04ab844b00cde1ac9758dff1d",
+      "outputExcerpt": [
+        "live replicas previewed, committed and downloaded one mixed release",
+        "the Linux gate required fresh signed OPNsense evidence; expiry refused activation, renewed evidence reopened the same permit, and non-atomic history made the PF Work unknown",
+        "--- PASS: TestIsolatedServeBrowser (11.92s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_BIRD_ROOT=<verified-toolkit> internal/integration/orykratos/test_isolated.sh serve-routed-deps",
+      "exit": 0,
+      "transcriptSha256": "311d159e8e2bd39e587b1c40ea9233ebe0c3c111f445ad38629e2e6644b7ebdc",
+      "environment": "两个隔离 Linux 路由作用域，实际内核 BIRD 3.4.0、nftables 和双正式 serve",
+      "outputExcerpt": [
+        "real IPv4 and IPv6 traversed both authorized routers in serial; unavailable prerequisite blocked the old upstream permit",
+        "--- PASS: TestIsolatedServeBrowser (11.05s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "7da5ea308a584adc7b3e8427123faa73ab578855cb46f149b952333f157a30cf",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "受授权的两个正式副本返回同一 PlanHash，拒绝跨租户预览，正式提交和下载保留两个作用域及 Linux 对 OPNsense 的先决依赖。",
+    "仅安装签名时上游签发仍拒绝；错误签名、过期样本拒绝收录。新鲜证据使签发和正式节点领取成功；真实到期后签发、领取和首次安装签名录入均拒绝，后续较新样本续用同一上游许可。",
+    "两个正式副本逐作用域报告等待、部分和确认；等字节孤立改写 PF 水位后，领取拒绝且 Work 的 PF 作用域变为未知。"
+  ],
+  "limitations": [
+    "混合联测的观察和签名使用夹具，范围为正式控制面协议和准入。旧版 Linux 回归实测独立双路由器。混合数据面、反向依赖、跨平台故障补偿和自动协调仍待验证。"
+  ]
+}
