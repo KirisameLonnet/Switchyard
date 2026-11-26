@@ -9764,7 +9764,7 @@ tasks:
       epoch: 2
   - id: icsm-721
     title: 实现受租约约束的 Linux 节点阻断执行与持久回读
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 使受管 Linux 节点通过正式 agent 入口验证权威授权、节点 fence、PlanHash 与原生链租约，在串行和持久日志约束下执行已有阻断制品。验证前置漂移、重复与过期操作、实际读回、进程中断和无关链隔离。只包含 Linux 阻断范围，完整编译、远端协调和其他平台分别验收。
@@ -9774,7 +9774,7 @@ tasks:
       - icsm-86
       - icsm-90
       - icsm-92
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
@@ -9782,8 +9782,9 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T17:44:18.510Z
-      until: 2026-11-25T05:44:18.510Z
-      epoch: 1
+      until: 2026-11-26T21:16:52.449Z
+      epoch: 3
+    notes: 首次 Linux 阻断的原始任务已满足。verification/linux-node-preparation-2026-11-25.json 核对实际前置漂移及内核代次；verification/linux-node-activation-2026-11-25.json 验证正式 node-apply 的权威、短期许可、进程锁、SIGKILL 后原摘要重放及双栈无关链隔离；verification/published-linux-block-2026-11-25.json 和 icsm-743 覆盖真实发布 PlanHash、租约拒绝及水位封存读回。混合路径、后继及其他平台仍由对应任务验收。
   - id: icsm-723
     title: Research mature COTS for icsm-722
     status: ready
@@ -12499,7 +12500,7 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-958
-    notes: 混合 v2 的 PF 原生回程、本地 Linux 回程和 PF 依赖的 Linux 逐流过境均有实现，过境编译及真实 FIB 证据见 icsm-1044。继续补齐完整路径类别、正式双平台实包拓扑及剩余能力。
+    notes: 原始任务继续覆盖统一冻结输入、IR/依赖/平台制品、正式 PlanHash 和兼容历史。正式混合发布、失效依赖和投影见 icsm-1028、icsm-1029、icsm-1034，过境及旧版兼容见 icsm-1044。仅将跨作用域编译矩阵拆入 icsm-1049，精确混合制品封存恢复拆入 icsm-1050。正式同拓扑原生执行由 icsm-1048 验收，不作为重复编译任务。
     lifecycle: active
     readiness: ready
     claim:
@@ -12535,7 +12536,7 @@ tasks:
       since: 2026-11-25T17:58:28.784Z
       until: 2026-11-26T05:58:28.784Z
       epoch: 2
-    notes: 原生 configd 初始 v2 激活见 icsm-1042，常驻激活与另一 Work 续报见 icsm-1046，SIGKILL 后断开管理及 scoped rollback 和更高尝试 fence 重试见 icsm-1047。继续 v2 整机断电、后继发布、跨权威接管和实际混合拓扑。
+    notes: 租约和正式节点原生回读、真实 reload 失败与 SIGKILL/失联/外部编辑有既有证据，原生接口子任务 icsm-974 已完成。icsm-1042、icsm-1046、icsm-1047 另证实 v2 初始激活、续报及恢复后重试。丢弃命令输出不是丢失 Work ACK。真实 ACK 丢失 icsm-1051、未确认整机断电 icsm-1052；跨权威双平台接管集中于 icsm-1057。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done
@@ -12596,11 +12597,9 @@ tasks:
       - icsm-122
       - icsm-132
     dependsOn:
-      - icsm-931
-      - icsm-932
       - icsm-860
       - icsm-870
-    notes: 正式 v2 权威、准备与调度已有 icsm-1028 至 icsm-1040。Linux/PF 初始原生激活见 icsm-1041/1042，Linux 持续保护见 icsm-1043，过境回程见 icsm-1044，真实两平台常驻激活和重启续报见 icsm-1046。继续同拓扑实包、已确认故障补偿、后继及跨权威接管。
+    notes: 以前把统一编译和单平台原生执行的整项结束当作开始前提；已有正式 PlanHash、真实两平台个别激活和独立签名已支撑初次联合验收（icsm-1041 至 1047）。保留现有 Linux 后继/冲突基础；各子任务只挂直接前置。完成仍必须覆盖 icsm-1048、icsm-1053、icsm-1054、icsm-1055、icsm-1056、icsm-1057。真实同拓扑首发、故障与后继不可用夹具签名或离线观察替代。
   - id: icsm-936
     title: 为角色绑定、原生清单与对象操作交付正式 API
     status: ready
@@ -12617,7 +12616,7 @@ tasks:
       - icsm-116
     dependsOn:
       - icsm-909
-    notes: 正式 HTTPS 和专用 mTLS gRPC 已通过真实双副本验收。受控本机登记仅创建指定接入点内的 unmanaged 角色，登记与保留 ID 原子写入，读事务同时核对授权栅栏。证据 icsm-1025。仍需接入身份原生发现、绑定和操作提交、节点/接口/出口清单及审计。
+    notes: icsm-1025 证实正式 HTTPS/mTLS 的角色点读、授权栅栏及原子限定登记。独立原生观察和 mTLS 接入为未提交工作，尚不作为已交付证明；剩余正式清单 icsm-1058、角色绑定 icsm-1059、对象与出口 icsm-1060、审计 icsm-1061 分别验收。跨租户失权及并发约束保持。
   - id: icsm-937
     title: 完成业务控制台角色绑定至故障定位的浏览器主流程
     status: ready
@@ -12664,8 +12663,9 @@ tasks:
       - icsm-132
       - icsm-133
     dependsOn:
-      - icsm-935
+      - icsm-1048
       - icsm-938
+    notes: 性能实验需要真实的混合数据面安装能力及隔离原生拓扑，后继和权威接管由协调父任务独立验收，不阻塞首次安装的性能实验。仍须 20 个实际转发节点/1000 角色和原生基线 95%，不以编译规模或端点充数。
   - id: icsm-941
     title: Elicit six-part quality scenario for icsm-77
     status: ready
@@ -13105,7 +13105,7 @@ tasks:
       since: 2026-11-25T12:43:54.201Z
       until: 2026-11-26T00:43:54.201Z
       epoch: 1
-    notes: 原生 UCI/fw4 租约、首次阻断及恢复、实际整机重启和连接验证已有证据。新增真实 netifd 移除与重建、外部改绑和受管声明冲突的本地观察，见 icsm-1045。正式签名健康和路由增量写入、后继恢复、和管理端共存继续实现。
+    notes: 已收录真实首次阻断、UCI 并发编辑、已建立连接、procd 失联恢复、整机重启及接口重建（含 icsm-1045），不建立重复待办。原生平台需求仍缺正式后继范围更新和删除 icsm-1062，以及真实原生路由出口 icsm-1063；平台原语的独立工作区验证不计为正式安装。LuCI 属可选兼容性。
   - id: icsm-974
     title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
     status: done
@@ -13363,3 +13363,217 @@ tasks:
     lifecycle: accepted
     readiness: ready
     notes: icsm-999 在实际 OPNsense 上验证首个原生网关切换的签名、错误密钥无写入、节点和中心响应丢失重试、并发录入只产生一个水位及双副本确认。单个水位与原历史不符时为未知。
+  - id: icsm-1048
+    title: 在同一隔离拓扑完成 Linux 与 OPNsense 首次正式混合发布
+    status: ready
+    priority: high
+    intent: verify
+    parent: icsm-935
+    notes: 独立平台真实自动激活见 icsm-1046；逐流 Linux 回程见 icsm-1044。已有同链路原生报文夹具与联合接线仍为未提交成果，正式同一 Work 尚未验收。
+    description: 产物：可复建的双平台隔离拓扑及一个真实 v2 Work。沿已测原生链路让正式 serve 自动签发，由 Linux 与 OPNsense 各自以实际节点证书领取、原生安装并签名。验证：两个真实节点绑定同一 PlanHash，依赖与就绪顺序正确，批准的双栈双向连接成功，越权连接拒绝，两个副本均报告逐节点确认。停止条件：两节点实际原生签名、链路拓扑、命令及原始报文结果均有证据。本项仅验收初次发布。
+    source:
+      - icsm-82
+      - icsm-84
+      - icsm-132
+    dependsOn:
+      - icsm-929
+      - icsm-974
+  - id: icsm-1049
+    title: 补齐混合发布尚缺的跨作用域路径组合
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-931
+    description: 产物：混合编译器的正返路径矩阵和稳定诊断，聚焦未覆盖的 Linux 发起过境、多候选和规范要求的可证明地址变换组合。复用公共 IR 与 icsm-930 的单平台路径原语。验证：支持组合通过完整预览与投影、错误前缀/作用域/顺序及不可证明组合拒绝，镜像输入顺序产生相同原生步骤和哈希。停止条件：记录支持与拒绝矩阵及原始结果。既有固定主机、PF FIB 与逐流回程成果沿用现有证据。
+    source:
+      - icsm-76
+      - icsm-77
+      - icsm-78
+  - id: icsm-1050
+    title: 验收混合 v1/v2 已发布制品的封存与精确恢复
+    status: ready
+    priority: medium
+    intent: verify
+    parent: icsm-931
+    description: 产物：两种已发布混合制品的恢复记录。用实际独立权威封存，把意图库恢复到另一隔离集群，由正式读取、解释和作用域投影命令核对原字节、PlanHash、Work 及原生作用域。缺对象、字节篡改或错权威必须拒绝。停止条件：在新集群重读精确的混合 v1/v2 制品，故障负例有原始结果。范围只到制品，节点接管另有任务。
+    source:
+      - icsm-76
+      - icsm-78
+      - icsm-122
+    dependsOn:
+      - icsm-929
+  - id: icsm-1051
+    title: 验收 OPNsense 持久安装回执的真实 Work ACK 丢失
+    status: ready
+    priority: high
+    intent: verify
+    parent: icsm-932
+    description: 产物：正式节点到 Work 的单点 ACK 故障夹具。确认真实签名已入库后在返回节点前丢弃该次响应，再切换 Work 副本重试。验证：原操作和签名、入库修订与实际 PF 保持一致，无重复安装、回退或水位推进；合法 TCP、拒绝及独立规则均实测。停止条件：证明控制面实际接受而节点未收到 ACK，及精确重放完成。已有丢 stdout 和普通重放证据作为基线。
+    source:
+      - icsm-84
+      - icsm-98
+    dependsOn:
+      - icsm-974
+  - id: icsm-1052
+    title: 验收 OPNsense 未确认批次经整机断电重启的按批恢复
+    status: ready
+    priority: medium
+    intent: verify
+    parent: icsm-932
+    description: 产物：签名 OPNsense 来宾未确认激活后的完整停机和原生启动验收。原生写入已生效且签名未产生时关闭虚拟机，在保留独立本地配置和管理失联的条件下启动。验证：rc 服务以本地日志恢复精确批次或保留真实冲突，实际 PF、模型和批准/越权/独立报文一致，Work 不伪造完成。停止条件：整机前后有不同启动记录，原始证据覆盖断电和恢复。
+    source:
+      - icsm-84
+      - icsm-97
+      - icsm-98
+      - icsm-132
+    dependsOn:
+      - icsm-974
+  - id: icsm-1053
+    title: 衔接 Linux 未确认激活超时恢复后的保护证明和新尝试
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-935
+    description: 产物：Linux 节点在 Work 离线时复原未签名初始批次并生成可核对的新原生保护证据。复现恢复时 nftables 重分配句柄，旧保护回读无法续报。验证：实际停止两台 Work，测截止前无变更、到期精确恢复、旧签名不被替换；控制面恢复后合法更高栅栏可按同一冻结目标重新安装，外部编辑和旧操作拒绝。停止条件：成功与拒绝均经真实 Linux/正式 Work 联测。
+    source:
+      - icsm-83
+      - icsm-84
+      - icsm-86
+    dependsOn:
+      - icsm-721
+  - id: icsm-1054
+    title: 验收真实混合链路中缺少首次安装回执时的恢复与拒绝
+    status: ready
+    priority: medium
+    intent: verify
+    parent: icsm-935
+    description: 产物：同一混合 Work 的首回执故障联测。分别在 Linux 和 PF 实际安装路径注入未产生首次签名及节点重启，使用正式协调器检查尚未确认的目标不能推进。验证：作用域版本与实际双栈包一致，旧许可及无证据的上游拒绝；本地恢复后精确登记或提高尝试栅栏，超时结果保持未知或部分。停止条件：两个节点各跑过一次实际故障和合法恢复，有签名、链路与事务修订。
+    source:
+      - icsm-82
+      - icsm-84
+      - icsm-85
+    dependsOn:
+      - icsm-1048
+  - id: icsm-1055
+    title: 对已确认的混合安装执行经证实的跨节点故障补偿
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-935
+    description: 产物：绑定已确认回执的签名冲突、事务撤销就绪和有界受管上游防护。验证：实际改变下游已确认 PF/Linux 原生路径，在同一双平台拓扑核对受管报文按约定进入防护、独立 ACL 及历史保留、冲突清除后受控恢复。通信超时、断线和陈旧样本只视为未知。停止条件：实际数据面与正式 Work 两副本一致，外部重写有冲突且没有强行覆盖。
+    source:
+      - icsm-82
+      - icsm-84
+      - icsm-86
+      - icsm-98
+    dependsOn:
+      - icsm-1048
+      - icsm-870
+  - id: icsm-1056
+    title: 实现混合发布的后继版本安装与前向回退
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-935
+    description: 产物：同一双平台拓扑中的原版、后继版和复制旧意图的前向回退版。验证：正式协调器按真实依赖推进版本及栅栏，故障注入到安装窗口，确保只恢复本批对象、保留在途/无关流量、旧许可和旧实例不能改写更高版本。停止条件：每版有真实双栈放行/拒绝、持久逐节点水位和失败重试记录。既有单平台后继覆盖可复用。
+    source:
+      - icsm-82
+      - icsm-83
+      - icsm-84
+      - icsm-98
+    dependsOn:
+      - icsm-1048
+      - icsm-860
+  - id: icsm-1057
+    title: 在新独立权威完成双平台原生接管与旧实例隔离
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-935
+    description: 产物：已安装同一混合 Work 的 Linux 与 PF 逐节点接管、关闭和启用记录。验证：真实旧集群或写入多数派丢失后保留已确认转发，新独立权威活动前验证原生状态与历史，拒绝旧实例/旧凭据/旧许可和无法证明的节点；新权威接管后可以继续正式发布。停止条件：实测两个节点、两套权威及旧实例复活，记录签名与双栈流量。
+    source:
+      - icsm-83
+      - icsm-85
+      - icsm-122
+    dependsOn:
+      - icsm-1048
+      - icsm-1050
+  - id: icsm-1058
+    title: 交付受授权的原生清单采集、稳定身份和可查询投影
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-936
+    description: 产物：正式节点经 mTLS/签名上报，生成可授权分页读取的节点、接口、接入点角色及出口清单。覆盖原生命名、稳定接口 ID、重建 tombstone、启动与序列、stale/unknown 以及不可见聚合范围。验证：使用实际原生采集与双副本 serve，跨租户/作用域、旧启动、乱序、过期和同名重建拒绝不当继承。停止条件：正式客户端读到真实采集且已登记角色仍按接入点隔离。既有角色点读记录不用重做。
+    source:
+      - icsm-63
+      - icsm-64
+      - icsm-65
+      - icsm-108
+    dependsOn:
+      - icsm-909
+  - id: icsm-1059
+    title: 交付角色绑定与解绑的正式预览和修订提交
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-936
+    description: 产物：生成协议、真实角色绑定/解绑/托管范围操作，使用冻结能力和修订共用授权提交。验证：两接入点同设备不继承，合法预览并提交后单独绑定，解绑说明原生行为；对过期能力、越权、重复和同时修改做真实双副本断言。停止条件：真实 API 有可读结果、CAS 生效且可定位发布和审计关联。
+    source:
+      - icsm-63
+      - icsm-108
+      - icsm-109
+      - icsm-114
+    dependsOn:
+      - icsm-1058
+  - id: icsm-1060
+    title: 交付对象库及出口编辑的授权修订 API
+    status: ready
+    priority: medium
+    intent: build
+    parent: icsm-936
+    description: 产物：通过生成协议可读写作用域内的地址/规则源对象库和出口配置，复用正式预览与修订 CAS。验证：合法读写及跨进程重放成功，未知引用、过期能力、同修订并发、越租户及输错作用域拒绝；不同命名数据可用。停止条件：真实 serve 自动验证两租户读写且 Work 可引用对应修订。
+    source:
+      - icsm-108
+      - icsm-109
+      - icsm-114
+      - icsm-116
+    dependsOn:
+      - icsm-909
+  - id: icsm-1061
+    title: 交付租户作用域的变更审计查询与可追溯关联
+    status: ready
+    priority: medium
+    intent: build
+    parent: icsm-936
+    description: 产物：生成协议的审计查询，能从角色或对象变更定位实际请求、授权、修订、Work 及故障。验证：正式两副本记录合法提交和拒绝，确保分页一致、陌生租户不可见，失权后不能读后续页。停止条件：用真实绑定和对象操作可读完整可追溯链，部署记录说明任何未知状态。
+    source:
+      - icsm-108
+      - icsm-109
+      - icsm-116
+    dependsOn:
+      - icsm-1059
+      - icsm-1060
+  - id: icsm-1062
+    title: 交付 OpenWrt 同租约受管声明的正式后继更新和删除
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-973
+    description: 产物：现行 Work 可授权已确认租约的按范围更新、删除及本地补偿，复用 UCI/ubus、fw4 和 procd。验证：在真实 OpenWrt 中改变受管双栈源、检查既有连接和报文，注入重载失败、重启及并发用户匿名/命名节和同对象改动；只恢复本批声明，保留独立编辑，冲突拒绝。停止条件：正式后继水位与活动规则、原始报文和日志一致。保留既有首次阻断成果。
+    source:
+      - icsm-90
+      - icsm-92
+      - icsm-132
+  - id: icsm-1063
+    title: 交付 OpenWrt 受控原生路由出口与平台故障验收
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-973
+    description: 产物：通过已登记 UCI/netifd/fw4 声明及支持扩展发布精确原生路由出口、作用域与所有权，实际可路由流量成功。验证：真实 OpenWrt 双栈包验证选定出口、原生规则顺序、落空不泄漏到 main、旧/独立连接语义及断链重载后失败关闭或安全恢复。停止条件：真实镜像中正式 Work 与原生声明、运行态和报文一致。LuCI 仍为可选。
+    source:
+      - icsm-90
+      - icsm-91
+      - icsm-92
+      - icsm-132
