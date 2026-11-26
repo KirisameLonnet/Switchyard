@@ -1052,6 +1052,6 @@
     "仅首次发布与精确主机 TCP 作用域；Linux 为原生内核命名空间，OPNsense 为真实 QEMU 来宾",
     "回执故障补偿、后继版本、接管与 GNS3 规模/性能不在本记录范围",
     "干净 HEAD 的 make check 复用了主工作树中 gitignored 的 tools/icsm 与 web/node_modules 构建产物（submodule gitlink 与锁文件一致），未重新执行 npm ci",
-    "私有 rootless dockerd 的启动脚本位于仓库外的 ~/.cache/switchyard/rootless-docker-29.9.3/launch-daemon.sh；以 root 或其它用户调用会因其根目录不再是 $HOME 而失败。"
+    "私有 rootless dockerd 的启动脚本位于仓库外的 ~/.cache/switchyard/rootless-docker-29.9.3/launch-daemon.sh；只能由拥有该私有树并具备 subuid/subgid 映射的非特权用户运行。以 root 调用会在 dockerd-rootless.sh 的非特权用户检查处退出，且 XDG_RUNTIME_DIR 固定为 /run/user/1000、root 无 subuid 映射；以其它用户调用则在读取该脚本前即因 ~/.cache 不可读而失败。脚本本身不再依赖 $HOME。"
   ]
 }
