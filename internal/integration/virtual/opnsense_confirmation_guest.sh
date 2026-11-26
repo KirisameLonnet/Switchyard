@@ -33,6 +33,11 @@ observe_without_writing() {
 exercise_confirmed_observation() {
   IFS= read -r receipt_action
   test "$receipt_action" = 'SWY_PF_RECEIPT_RECORDED'
+  if [ -r /mnt/probe/successor.sh ]; then
+    . /mnt/probe/successor.sh
+    exercise_successor
+    return
+  fi
   if [ -f /mnt/probe/observe-readiness ]; then
     for attempt in 1 2; do
       if /mnt/probe/switchyard node-opnsense-observe --config "$work/pf-node.json" --management "$client_dir/management.json" \

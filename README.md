@@ -200,6 +200,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 观察入口可追加 `--sign-key FILE` 签署当前状态，运维使用 `switchyard record-opnsense-readiness --config OPERATOR_CONFIG --observation FILE` 收录。收录时核对原安装回执、当前发布及输入代次。真实来宾已验证签名收录、原样重试与过期拒绝。跨平台协调和整机重启后的恢复仍待验收。[签名就绪验收](verification/opnsense-probe-budget-2026-11-26.json)
 
+在同一权威代次安装紧邻的 OPNsense 后继修订时，先采集真实当前网关作为新输入，再提交新发布。后继许可填写上一已确认版本的 `expectedCurrentRevision` 和递增的 `nodeFence`。节点 ACL 要允许读取前序及当前操作的签名回执与共享确认水位。相同来宾已通过两次正式发布切换 IPv4 TCP 出口，保留独立原生规则，并从两个副本读取新的确认版本。[正式后继安装验收](verification/opnsense-successor-live-2026-11-26.json)
+
 ## 开发文档
 
 规范正文位于 YAML 的 `designDescriptions[].views[].description`，可直接阅读；对应 `requirements` 写明验收条件。当前规范以这些文件为唯一来源，历史由 Git 保存，不另维护阶段计划或 Markdown 设计副本。

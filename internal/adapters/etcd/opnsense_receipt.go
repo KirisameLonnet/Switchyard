@@ -124,12 +124,49 @@ func (s *Store) previousOPNsenseReceipt(ctx context.Context, next domain.OPNsens
 	watermark string,
 ) (clientv3.Cmp, error) {
 	proof, valid := decodeOPNsenseReceipt(installed, s.writer.head, next.NodeRecoveryScope)
-	prior := proof.Installation.Permit
-	if !valid || prior.TargetRevision != next.ExpectedCurrentRevision || prior.ReleaseResourceID != next.ReleaseResourceID ||
-		prior.NodeFence >= next.NodeFence || prior.OperationID == next.OperationID {
+	if !valid || !opnsenseReceiptPrecedes(proof.Installation.Permit, next) {
 		return clientv3.Cmp{}, domain.ErrOPNsenseReceipt
 	}
-	key, _ := opnsenseReceiptKeys(s.root, prior.NodeRecoveryScope, prior.OperationID)
+	return s.opnsenseReceiptHistory(ctx, proof.Installation.Permit, installed, watermark)
+}
+
+func opnsenseReceiptPrecedes(prior, next domain.OPNsensePlanPermit) bool {
+	return prior.TargetRevision == next.ExpectedCurrentRevision && prior.ReleaseResourceID == next.ReleaseResourceID &&
+		prior.NodeFence < next.NodeFence && prior.OperationID != next.OperationID
+}
+
+// A successor may execute only with its confirmed baseline intact. A replay of
+// the exact successor can also use its own receipt once that baseline advanced.
+func (s *Store) opnsenseActivationConditions(ctx context.Context, p domain.OPNsensePlanPermit) ([]clientv3.Cmp, error) {
+	if p.ExpectedCurrentRevision == 0 {
+		return nil, nil
+	}
+	_, watermark := opnsenseReceiptKeys(s.root, p.NodeRecoveryScope, p.OperationID)
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(watermark)).Commit()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := transactionReads(reply.Responses, 1)
+	if err != nil {
+		return nil, err
+	}
+	installed := rows[0]
+	proof, valid := decodeOPNsenseReceipt(installed, s.writer.head, p.NodeRecoveryScope)
+	prior := proof.Installation.Permit
+	if !valid || !(opnsenseReceiptPrecedes(prior, p) || reflect.DeepEqual(prior, p)) {
+		return nil, domain.ErrOPNsenseReceipt
+	}
+	history, err := s.opnsenseReceiptHistory(ctx, prior, installed, watermark)
+	if err != nil {
+		return nil, err
+	}
+	return []clientv3.Cmp{recordCondition(watermark, installed), history}, nil
+}
+
+func (s *Store) opnsenseReceiptHistory(ctx context.Context, p domain.OPNsensePlanPermit, installed *mvccpb.KeyValue,
+	watermark string,
+) (clientv3.Cmp, error) {
+	key, _ := opnsenseReceiptKeys(s.root, p.NodeRecoveryScope, p.OperationID)
 	reply, err := s.txn(ctx).If(recordCondition(watermark, installed)).Then(clientv3.OpGet(key)).Commit()
 	if err != nil || !reply.Succeeded {
 		return clientv3.Cmp{}, domain.ErrOPNsenseReceipt

@@ -123,6 +123,10 @@ func verifyOPNsenseGuestReceipt(t *testing.T, ctx context.Context, dir, operator
 	checkWork(first, confirmed, permit.TargetRevision)
 	checkWork(second, confirmed, permit.TargetRevision)
 	t.Logf("both shipped replicas confirmed the signed native OPNsense Work %s at PlanHash %s; two writer processes and retry shared one receipt revision", permit.ReleaseWorkID, permit.PlanHash)
+	if opnsenseSuccessorFixture() {
+		writeServeTestFile(t, "/tmp/pf-gateway-receipt-recorded", []byte("recorded\n"))
+		return
+	}
 	if opnsenseReadinessFixture() {
 		verifyLiveOPNsenseReadiness(t, ctx, dir, operator, prefix, intent, proof)
 	} else if opnsenseCurrentObservationFixture() {

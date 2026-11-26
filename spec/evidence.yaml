@@ -2083,3 +2083,21 @@ evidence:
       - icsm-98
     limitations:
       - 证明判据而非完整后继批次；真实第二次发布驱动的准备、写入、活动读回与失败恢复，以及权威接管和重启仍待验收。
+  - id: icsm-1008
+    title: 真实 OPNsense 节点正式发布第二次受管版本
+    kind: test
+    result: supports
+    context: verification/opnsense-successor-live-2026-11-26.json
+    coverage: partial
+    configuration: OPNsense 26.1.11_10 amd64/FreeBSD 14.3-p16，QEMU 11.1.3 KVM，双正式 serve 及两套独立 mTLS 权威
+    scenario: 同一真实来宾正式发布、签发和安装两次，实际 A 到 B 再回 A，核对持续 ACL、独立 native 规则、不可变签名历史、精确重试和水位损坏后拒绝
+    version: 3e6b399 加本提交
+    strength: strong
+    covers:
+      - icsm-84
+      - icsm-96
+      - icsm-97
+      - icsm-98
+      - icsm-132
+    limitations:
+      - 单台来宾、同一权威代次、IPv4 TCP。后继故障恢复、整机重启、接管及混合平台另有验收。

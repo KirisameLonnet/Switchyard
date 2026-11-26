@@ -45,8 +45,11 @@ prepare_formal_opnsense_node() {
     0:*) ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;
-    observe-receipt:1|observe-readiness:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
+    observe-receipt:1|observe-readiness:1|observe-successor:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-readiness ]; then touch "$work/pf-iso/observe-readiness"; fi
+      if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-successor ]; then
+        cp "$pf_fixture/opnsense_successor_guest.sh" "$work/pf-iso/successor.sh"
+      fi
       cp "$pf_fixture/opnsense_confirmation_guest.sh" "$work/pf-iso/confirm-readback.sh" ;;
     fail-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/reload-noop" ;;
     crash-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/crash-reload" ;;
@@ -88,14 +91,18 @@ exercise_formal_opnsense_node() {
   state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$opnsense")
   test "$state" = "container:$pg|false|0"
   docker start "$opnsense" >/dev/null
-  if ! node "$pf_fixture/opnsense_formal_node_console.cjs" "$work/pf-exchange" "$ory" "${SWITCHYARD_PF_TEST_APPLY:-0}"; then
+  console_status=0
+  node "$pf_fixture/opnsense_formal_node_console.cjs" "$work/pf-exchange" "$ory" "${SWITCHYARD_PF_TEST_APPLY:-0}" || console_status=$?
+  if [ -n "${SWITCHYARD_PF_TEST_SERIAL_COPY:-}" ] && [ -f "$work/pf-exchange/native.serial" ]; then
+    install -m 0600 "$work/pf-exchange/native.serial" "$SWITCHYARD_PF_TEST_SERIAL_COPY"
+  fi
+  if [ "$console_status" -ne 0 ]; then
     docker logs --tail 20 "$opnsense" >&2
     if [ -f "$work/pf-exchange/native.serial" ]; then tail -25 "$work/pf-exchange/native.serial" >&2; fi
     return 1
   fi
   sha256sum "$work/pf-exchange/native.serial"
   if [ -n "${SWITCHYARD_PF_TEST_SERIAL_COPY:-}" ]; then
-    install -m 0600 "$work/pf-exchange/native.serial" "$SWITCHYARD_PF_TEST_SERIAL_COPY"
     grep -q '^--- PASS: TestAdvancingOPNsenseRevision' "$SWITCHYARD_PF_TEST_SERIAL_COPY"
   fi
 }

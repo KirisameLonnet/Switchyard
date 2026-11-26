@@ -85,23 +85,26 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	}
 	witnessA := servePFPathWitness(t, "egress-a", a, observed.MTU, traffic)
 	witnessB := servePFPathWitness(t, "egress-b", b, observed.MTU, traffic)
+	setCapabilities := func(version string, a, b domain.OPNsenseRuleEvidence) domain.Snapshot {
+		return snapshot(domain.SnapshotCapabilities, version, map[string]any{
+			"schemaVersion": compiler.OPNsenseRouteCapabilitiesSchema,
+			"nodes": []map[string]any{{"nodeId": pfReleaseNode, "namespaceId": pfReleaseScope, "ownerTenant": pfReleaseTenant,
+				"rules": []map[string]any{{"subjectId": pfReleaseSubject, "candidates": []map[string]any{
+					{"egressId": "egress-a", "evidence": a}, {"egressId": "egress-b", "evidence": b},
+				}}}}},
+		})
+	}
 	inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-1", inventory(witnessA, witnessB))
-	inputs.Capabilities = snapshot(domain.SnapshotCapabilities, "pf-native-1", map[string]any{
-		"schemaVersion": compiler.OPNsenseRouteCapabilitiesSchema,
-		"nodes": []map[string]any{{"nodeId": pfReleaseNode, "namespaceId": pfReleaseScope, "ownerTenant": pfReleaseTenant,
-			"rules": []map[string]any{{"subjectId": pfReleaseSubject, "candidates": []map[string]any{
-				{"egressId": "egress-a", "evidence": a}, {"egressId": "egress-b", "evidence": b},
-			}}}}},
-	})
+	inputs.Capabilities = setCapabilities("pf-native-1", a, b)
 	registerServeCompilationInputs(t, ctx, dir, config, inputs)
-	candidate := func(first, last uint16) []byte {
+	candidate := func(first, last uint16, primary, alternative string) []byte {
 		return []byte(testJSON(t, map[string]any{"schemaVersion": "switchyard.intent.v1", "tenantId": pfReleaseTenant,
 			"defaultAction": map[string]string{"kind": "block"}, "addressGroups": []string{},
 			"rules": []map[string]any{{"id": "pf-select", "order": 10,
 				"match": map[string]any{"sources": []string{sourcePrefix.String()},
 					"destinations": []string{destinationPrefix.String()}, "protocols": []uint16{traffic.protocol},
 					"destinationPorts": []map[string]uint16{{"first": first, "last": last}}},
-				"action": map[string]any{"kind": "route", "egress": "egress-b", "alternatives": []string{"egress-a"}}}},
+				"action": map[string]any{"kind": "route", "egress": primary, "alternatives": []string{alternative}}}},
 		}))
 	}
 	preview := func(client *http.Client, tenant string, candidate []byte, revision uint64, expected int, diagnostic string) string {
@@ -132,9 +135,9 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 		}
 		return parsed.PlanHash
 	}
-	valid := candidate(a.Rule.DestinationPort, a.Rule.DestinationPort)
+	valid := candidate(a.Rule.DestinationPort, a.Rule.DestinationPort, "egress-b", "egress-a")
 	preview(peer, "tenant-b", valid, 0, http.StatusForbidden, "")
-	preview(browser, pfReleaseTenant, candidate(a.Rule.DestinationPort, a.Rule.DestinationPort+1), 0, http.StatusPreconditionFailed, "unsupported-capability")
+	preview(browser, pfReleaseTenant, candidate(a.Rule.DestinationPort, a.Rule.DestinationPort+1, "egress-b", "egress-a"), 0, http.StatusPreconditionFailed, "unsupported-capability")
 	preview(browser, pfReleaseTenant, []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"rules":[],"addressGroups":[]}`),
 		0, http.StatusPreconditionFailed, "unsupported-capability")
 	planHash := preview(browser, pfReleaseTenant, valid, 0, http.StatusOK, "")
@@ -200,6 +203,21 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	t.Logf("both shipped replicas previewed the same signed-guest %s %s PF observations; the formal release and independent CLI reproduced PlanHash %s",
 		traffic.family, protocol, planHash)
 	requireStale := serveTestOPNsenseAssignment(t, ctx, dir, config, intent, authority, browser, peer, &work, b.Rule)
+	if opnsenseSuccessorFixture() {
+		a, b = readOPNsenseSuccessorObservations(t, ctx, a, b)
+		inputs.Generation++
+		inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-2", inventory(
+			servePFPathWitness(t, "egress-a", a, observed.MTU, traffic), servePFPathWitness(t, "egress-b", b, observed.MTU, traffic)))
+		inputs.Capabilities = setCapabilities("pf-native-2", a, b)
+		registerServeCompilationInputs(t, ctx, dir, config, inputs)
+		valid = candidate(a.Rule.DestinationPort, a.Rule.DestinationPort, "egress-a", "egress-b")
+		nextHash := preview(browser, pfReleaseTenant, valid, 1, http.StatusOK, "")
+		if nextHash == planHash || nextHash != preview(peer, pfReleaseTenant, valid, 1, http.StatusOK, "") {
+			t.Fatal("the successor did not produce a distinct and reproducible PlanHash")
+		}
+		verifyOPNsenseGuestSuccessor(t, ctx, dir, config, intent, browser, peer, release.WorkId, nextHash, valid)
+		return
+	}
 
 	// Dropping just the alternate path leaves a registered observation set.
 	// Compilation still rejects its use as a fallback, even for an existing Work.
@@ -241,6 +259,9 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 		prefix + "/opnsense-current", operation(original), operation(renewal), operation(alternate)}
 	if opnsenseCurrentObservationFixture() {
 		readKeys = append(readKeys, prefix+"/opnsense-confirmed", prefix+"/opnsense-receipts/"+encode(original))
+	}
+	if opnsenseSuccessorFixture() {
+		readKeys = append(readKeys, operation(pfSuccessorOperation), prefix+"/opnsense-receipts/"+encode(pfSuccessorOperation))
 	}
 	serveTestNodeACL(t, ctx, intent, "intent", readKeys...)
 	writer := blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery}
@@ -298,7 +319,7 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	if mode := os.Getenv("SWITCHYARD_PF_TEST_APPLY"); mode == "timeout-reload" || mode == "conflict-reload" {
 		p.ExpiresAt = time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339)
 	}
-	if opnsenseCurrentObservationFixture() && !opnsenseReadinessFixture() {
+	if opnsenseCurrentObservationFixture() && !opnsenseReadinessFixture() && !opnsenseSuccessorFixture() {
 		p.ExpiresAt = time.Now().Add(48 * time.Second).UTC().Format(time.RFC3339)
 	}
 	read(request(p), false)
@@ -326,6 +347,9 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 		if opnsenseSignedReceiptFixture() {
 			verifyOPNsenseGuestReceipt(t, ctx, dir, operatorFile, prefix, intent, browser, peer, p)
 		}
+	}
+	if opnsenseSuccessorFixture() {
+		return nil
 	}
 	next, competitor := p, p
 	next.OperationID, next.NodeFence = renewal, 2

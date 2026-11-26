@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932"],
+  "checkout": "3e6b399 加本提交的受管 OPNsense 后继许可核对和真实来宾联测代码",
+  "environment": {
+    "opnsense": "OPNsense 26.1.11_10 amd64，FreeBSD 14.3-RELEASE-p16，UFS，签名镜像派生的来宾磁盘",
+    "diskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "virtualization": "QEMU 11.1.3 KVM；单来宾内两个数据出口和一个独立管理网卡；rootless Docker 29.9.3 无外部网络",
+    "control": "两个正式 serve 副本、两套独立 etcd 3.6.17 mTLS 权威、Ory Kratos 和 PostgreSQL",
+    "go": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-successor SWITCHYARD_PF_TEST_FAMILY=inet internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 1,
+      "transcriptSha256": "e2c40579c6769a12cb663907cd98b605e128cd2d09aaa12259c221a6ee963546",
+      "guestSerialSha256": "5e265ffc1c8d6eda5e907432d2742ad36fb1d288c249c30b3fbd286aa55040e4",
+      "outputExcerpt": [
+        "missing native successor inputs",
+        "--- FAIL: TestIsolatedServeBrowser (88.22s)"
+      ],
+      "resolution": "来宾已输出第二份观察。修正夹具严格解码时缺少的类型及 MTU 字段。"
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-successor SWITCHYARD_PF_TEST_FAMILY=inet SWITCHYARD_PF_TEST_SERIAL_COPY=<private-path> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "da0fb1df9004884474938a5092fd5689222aea30f9124a49fa602dfdb5612be8",
+      "guestSerialSha256": "8871e6191e05a14c6111961400834b3bac47d2c825707e9af2d6d6ba14449972",
+      "initialPlanHash": "5e518730d67b41537eb3937cc23ce205a4845b64d15128f240d339fa29c0e97b",
+      "successorPlanHash": "8e081296f030b2f1a17e2cc128db0fb9eb213958d4e2846033470810041448c7",
+      "outputExcerpt": [
+        "The same native guest installed a real second Work, switched traffic back to the first exit, preserved an independent rule and rejected an invalidated watermark.",
+        "--- PASS: TestIsolatedServeBrowser (102.78s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "8aaa264d0bcff5fdd888f582040e947caf311914fc77b9189d26cf69a5803900",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "真实来宾首次将受管 TCP 流量由 A 切换到 B。节点重新采集当前网关、两条候选路径与活动 PF，两个正式副本返回相同的新 PlanHash，随后正式提交、签发及领取第二次 Work。",
+    "来宾以正式预检和签名安装入口，通过注册 configd 与原生 filter reload 切回 A。新连接实际到达 A；被拒来源、受管来源另一 TCP 端口和仍独立保留的本地规则保持阻断。老许可拒绝且无改写。",
+    "两个正式副本在收录前显示上一确认版本，之后确认第二版并将第一版标为已替换；两个不可变回执均保留。节点激活和中心回执分别精确重试。隔离存储改写同字节水位后，签发和节点重放均拒绝，Work 转为未知。"
+  ],
+  "limitations": [
+    "单台真实 OPNsense 来宾及 IPv4 TCP 后继安装；未执行第二次安装失败恢复、设备重启、跨权威代次接管或 Linux/OPNsense 混合下发。"
+  ]
+}

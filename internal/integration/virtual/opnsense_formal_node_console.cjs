@@ -7,7 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
 const [exchange, container, applyGateway] = process.argv.slice(2);
-const currentObservation = ['observe-receipt', 'observe-readiness'].includes(applyGateway);
+const currentObservation = ['observe-receipt', 'observe-readiness', 'observe-successor'].includes(applyGateway);
 const docker = promisify(execFile);
 
 async function until(read, deadline, what) {
@@ -119,6 +119,24 @@ async function run() {
       if (applyGateway === 'observe-readiness') {
         const [, readiness] = await read(/^SWY_PF_SIGNED_READINESS=(\{[^\r\n]+\})\r?\n/m, 24000);
         await publish('/tmp/pf-gateway-signed-readiness.json', JSON.parse(readiness));
+        return;
+      }
+      if (applyGateway === 'observe-successor') {
+        const [observed] = await read(/^\{"switchyardFixture":"pf-scoped-release",[^\r\n]+\}\r?\n/m, 16000);
+        await publish('/tmp/pf-successor-observation.json', JSON.parse(observed));
+        const request = await until(() => readControlFile('/tmp/pf-successor-request.json'), 40000, 'second published permit');
+        send(Buffer.from(JSON.stringify(JSON.parse(request))).toString('base64'));
+        const [, signed] = await read(/^SWY_PF_SUCCESSOR_SIGNED=(\{[^\r\n]+\})\r?\n/m, 55000);
+        await publish('/tmp/pf-successor-signed.json', JSON.parse(signed));
+        await until(() => readControlFile('/tmp/pf-successor-recorded'), 18000, 'durable second receipt');
+        send('SWY_PF_SUCCESSOR_RECORDED');
+        await read(/^SWY_PF_SUCCESSOR_REPLAYED\r?\n/m, 22000);
+        await publish('/tmp/pf-successor-replayed', true);
+        await until(() => readControlFile('/tmp/pf-successor-watermark-changed'), 10000, 'invalidated successor watermark');
+        send('SWY_PF_SUCCESSOR_WATERMARK_CHANGED');
+        await read(/^SWY_PF_SUCCESSOR_WATERMARK_REFUSED\r?\n/m, 10000);
+        await publish('/tmp/pf-successor-watermark-refused', true);
+        process.stdout.write('The same native guest installed a real second Work, switched traffic back to the first exit, preserved an independent rule and rejected an invalidated watermark.\n');
         return;
       }
       if (existsSync(join(exchange, 'browser-password'))) {

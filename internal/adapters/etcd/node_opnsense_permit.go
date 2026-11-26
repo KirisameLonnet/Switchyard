@@ -126,7 +126,8 @@ func allowedOPNsenseUpdate(previous, next domain.OPNsensePlanPermit) bool {
 	if next.TargetRevision == previous.TargetRevision {
 		return next.ExpectedCurrentRevision == previous.ExpectedCurrentRevision
 	}
-	return next.TargetRevision > previous.TargetRevision && next.ExpectedCurrentRevision == previous.TargetRevision
+	return next.TargetRevision > previous.TargetRevision && next.TargetRevision-previous.TargetRevision == 1 &&
+		next.ExpectedCurrentRevision == previous.TargetRevision && next.PlanHash != previous.PlanHash
 }
 
 // IssueOPNsensePlan pins the immutable release and frozen input generation
@@ -187,6 +188,11 @@ func (s *Store) IssueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPerm
 		}
 		conditions = append(conditions, recordCondition(priorOperation, proof[0]))
 	}
+	confirmed, err := s.opnsenseActivationConditions(ctx, p)
+	if err != nil {
+		return ErrOPNsensePermit
+	}
+	conditions = append(conditions, confirmed...)
 	if !currentOPNsensePermit(p, s.writer.head, time.Now()) {
 		return ErrOPNsensePermit
 	}
@@ -255,10 +261,17 @@ func (a *NodeBlockAuthority) readOPNsensePlan(ctx context.Context, intent *clien
 		history, watermark := opnsenseReceiptKeys(root, p.NodeRecoveryScope, p.OperationID)
 		names = append(names, history, watermark)
 	}
-	latest, err := s.txn(ctx).If(recordCondition(key, rows[0]), recordCondition(operation, rows[1]),
+	conditions := []clientv3.Cmp{recordCondition(key, rows[0]), recordCondition(operation, rows[1]),
 		clientv3.Compare(clientv3.ModRevision(keys.current), "=", assignment.ReleaseRevision),
-		clientv3.Compare(clientv3.Value(inputFence), "=", assignment.InputFence), clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)).
-		Then(routedDependencyReads(names)...).Commit()
+		clientv3.Compare(clientv3.Value(inputFence), "=", assignment.InputFence), clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)}
+	if !confirmed {
+		baseline, err := s.opnsenseActivationConditions(ctx, p)
+		if err != nil {
+			return empty, ErrOPNsensePermit
+		}
+		conditions = append(conditions, baseline...)
+	}
+	latest, err := s.txn(ctx).If(conditions...).Then(routedDependencyReads(names)...).Commit()
 	if err != nil || !latest.Succeeded || !authorized() {
 		return empty, ErrOPNsensePermit
 	}
