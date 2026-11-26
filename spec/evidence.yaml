@@ -2506,3 +2506,20 @@ evidence:
       - icsm-98
     limitations:
       - 真实原生续报仅 OPNsense IPv4 回程。自动续报、实时撤销及跨平台原生激活待验收。
+  - id: icsm-1032
+    title: 真实 Linux 双栈回程阶段安装签名与就绪续报
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/linux-native-stage-return-2026-11-26.json
+    scenario: 真实隔离 Linux FIB 双栈回程，拒绝证书范围、错误密钥、表、网关及更具体前缀；两个正式监听保存同一回执及许可到期后的新样本。
+    version: 3e9f5b6 加本提交，Linux 7.3.0，BIRD 3.4.0，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-931
+      - icsm-935
+      - icsm-81
+      - icsm-82
+    limitations:
+      - 仅本作用域直连回程，PF 作为独立编译输入，无联合原生转发。

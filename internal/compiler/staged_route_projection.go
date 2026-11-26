@@ -24,7 +24,7 @@ type StagedRouteNodeArtifact struct {
 	IRDigest      string                  `json:"irSha256"`
 	Scopes        []StagedRouteScope      `json:"scopes"`
 	Steps         []domain.NativePlanStep `json:"steps"`
-	Linux         *LinuxHostNativePlan    `json:"linux,omitempty"`
+	Linux         *LinuxStagedPlan        `json:"linux,omitempty"`
 	OPNsense      *OPNsenseStagedPlan     `json:"opnsense,omitempty"`
 }
 
@@ -150,7 +150,8 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 	case RoutePlatformLinux:
 		if candidate.Linux == nil || candidate.OPNsense != nil || candidate.Linux.scope() != scope.RouteScope ||
 			len(candidate.Linux.PrerequisiteScopes) != 0 || len(candidate.Linux.ExistingSNAT) != 0 ||
-			checkHostNativeProgram(*candidate.Linux, tenant) != nil {
+			!candidate.Linux.validReturn() || candidate.Linux.Return != nil && linuxReturnHasRemoteConsumer(candidate.Steps, scope.RouteScope) ||
+			checkHostNativeProgram(candidate.Linux.LinuxHostNativePlan, tenant) != nil {
 			return "", ErrInvalidPlan
 		}
 		program = candidate.Linux

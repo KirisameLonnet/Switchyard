@@ -373,7 +373,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				Scope: domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "node-1", NamespaceID: "foreign-scope"}},
 		}
 	}
-	if mode == mixedStageMode {
+	if mode == mixedStageMode || mode == linuxStageReturnMode {
 		config.GRPC.Work = pfReceiptFirst
 		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{
 			{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: mixedLinuxScope},
@@ -386,7 +386,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == inventoryServeMode {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
 	}
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedStageMode {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedStageMode || mode == linuxStageReturnMode {
 		peerConfig.GRPC.Work = pfReceiptSecond
 	}
 	if mode == "serve-large-release" {

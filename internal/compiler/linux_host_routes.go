@@ -94,6 +94,7 @@ type hostNodeCapability struct {
 	Forwarding         domain.LinuxRouteChain `json:"forwarding"`
 	Egresses           []hostEgressCapability `json:"egresses"`
 	WireGuardIntervals bool                   `json:"wireGuardIntervals,omitempty"`
+	Return             *linuxReturnCapability `json:"return,omitempty"`
 }
 
 type hostEgressCapability struct {
@@ -218,6 +219,10 @@ func lowerHostPlansWithWitnesses(observed hostObservations, resolved domain.Poli
 }
 
 func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (hostObservations, error) {
+	return readHostObservationsWithStagedReturn(tenant, byKind, false)
+}
+
+func readHostObservationsWithStagedReturn(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot, staged bool) (hostObservations, error) {
 	var empty hostObservations
 	var inventory hostInventory
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], hostInventorySchema(), &inventory); err != nil {
@@ -246,7 +251,7 @@ func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.S
 		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory and scoped path witnesses are required"}
 	}
 	var capabilities hostCapabilities
-	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], hostCapabilitiesSchema(), &capabilities); err != nil {
+	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], hostCapabilitiesSchema(staged), &capabilities); err != nil {
 		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities", Details: err.Error()}
 	}
 	if capabilities.SchemaVersion != capabilitySchema || len(capabilities.Nodes) > 1024 {
@@ -538,7 +543,7 @@ func hostNodeLeases(tenant string, nodes []hostNodeCapability, planSchema string
 			!validPlanID(node.NFTVersion) || !validRouteChain(node.Prerouting) || !validRouteChain(node.Forwarding) ||
 			(node.Prerouting.Table == node.Forwarding.Table && node.Prerouting.Chain == node.Forwarding.Chain) ||
 			node.WireGuardIntervals && planSchema != LinuxWireGuardRangePlanSchema ||
-			!validHostEgressCapabilities(node.Egresses, planSchema) {
+			!validHostEgressCapabilities(node.Egresses, planSchema) || node.Return != nil && !node.Return.valid() {
 			return nil, routeOwnershipError(scope.node, "ambiguous or incomplete scoped capability")
 		}
 		if node.OwnerTenant == tenant {

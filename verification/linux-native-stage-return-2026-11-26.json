@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-931", "icsm-935"],
+  "checkout": "3e9f5b6 加本提交的 Linux 回程能力、原生观测、节点入口及隔离夹具。正式联测从独立 checkout 执行相同代码和夹具。",
+  "environment": {
+    "node": "Linux 7.3.0-2-cachyos-bore-lto，iproute2 7.3.0，nftables 1.1.7，BIRD 3.4.0，隔离用户和网络命名空间及 rootless Docker 29.9.3",
+    "control": "两个实际 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图及恢复 etcd 3.6.17",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/linux/test_return_isolated.sh",
+      "exit": 0,
+      "transcriptSha256": "1426bad5045e7f263f71c40475f2c5e09da3fee82cae310110d40311c3176e53",
+      "outputExcerpt": ["ready", "wrong-table", "ipv4-gateway", "ipv6-specific", "middle-more-specific", "source-selector", "multipath", "missing-link"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "88540356a9a7592a1f1be46c42231ba89ff4accb14592ff3f4aa404742222bb1",
+      "planHash": "dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc",
+      "outputExcerpt": [
+        "real Linux returned identical signed preparation through both mTLS endpoints, rejected changed IPv4 gateway and IPv6 specificity, and refreshed after permit expiry without modifying native state",
+        "--- PASS: TestIsolatedServeBrowser (18.89s)"
+      ]
+    }
+  ],
+  "scope": [
+    "正式发布输入使用实际 Linux 回程 FIB。两台副本完成真实登录、预览、提交、获取原生制品及 mTLS 领取与确认。节点拒绝其他作用域的证书、错误 Ed25519 密钥、错误表、不同网关及更具体前缀。",
+    "原安装许可实际到期。节点曾因 IPv6 路由变化拒绝续报；恢复后两个监听均收录独立签名样本。不可变回执和首次就绪修订保留，Work 仍待安装。测试结束时 nftables 和主路由表与基线一致。"
+  ],
+  "limitations": [
+    "Linux 实机证据仅覆盖本作用域的双栈直连回程和续报。PF 是同一次发布中的独立编译输入。其他作用域的过境回程、双平台联合转发及原生 v2 激活独立验收。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "cf4fe07b661eca7ea0aa847a7007eccbedbd0f0baa4f1f7675940a8d4aae56a9", "result": "首轮隔离接口清单未识别新验收模式。复用既有精确 Linux 接口清单后通过。"}
+  ]
+}

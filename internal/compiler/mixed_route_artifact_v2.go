@@ -17,11 +17,13 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		len(candidate.Linux)+len(candidate.OPNsense) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
-	native := mixedRouteCompilation{IR: candidate.IR, Linux: candidate.Linux}
+	native := mixedRouteCompilation{IR: candidate.IR}
 	for _, plan := range candidate.Linux {
-		if len(plan.PrerequisiteScopes) != 0 || len(plan.ExistingSNAT) != 0 {
+		if len(plan.PrerequisiteScopes) != 0 || len(plan.ExistingSNAT) != 0 || !plan.validReturn() ||
+			plan.Return != nil && linuxReturnHasRemoteConsumer(candidate.Steps, plan.scope()) {
 			return empty, ErrInvalidPlan
 		}
+		native.Linux = append(native.Linux, plan.LinuxHostNativePlan)
 	}
 	for _, plan := range candidate.OPNsense {
 		if len(plan.Native.PrerequisiteScopes) != 0 {

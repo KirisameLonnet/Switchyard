@@ -66,7 +66,7 @@ func hostInventorySchema() *intentJSONSchema {
 	return inventory
 }
 
-func hostCapabilitiesSchema() *intentJSONSchema {
+func hostCapabilitiesSchema(staged bool) *intentJSONSchema {
 	text := &intentJSONSchema{kind: intentString}
 	number := &intentJSONSchema{kind: intentNumber}
 	chain := intentObjectSchema(map[string]intentJSONField{
@@ -91,5 +91,11 @@ func hostCapabilitiesSchema() *intentJSONSchema {
 		"prerouting": required(chain), "forwarding": required(chain), "egresses": required(arrayOf(egress)),
 		"wireGuardIntervals": optional(&intentJSONSchema{kind: intentBool}),
 	})
+	if staged {
+		direct := intentObjectSchema(map[string]intentJSONField{"interface": required(text), "prefix": required(text)})
+		node.fields["return"] = optional(intentObjectSchema(map[string]intentJSONField{
+			"table": required(number), "directRoutes": required(arrayOf(direct)),
+		}))
+	}
 	return intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "nodes": required(arrayOf(node))})
 }

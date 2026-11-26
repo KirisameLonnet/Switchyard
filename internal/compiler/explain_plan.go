@@ -131,7 +131,7 @@ func explainMixedV2Traffic(raw []byte, tenant, hash string, packet CompiledPacke
 	scope := RouteScope{packet.NodeID, packet.NamespaceID}
 	for _, plan := range mixed.Linux {
 		if plan.scope() == scope {
-			return explainRoutedTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan, packet)
+			return explainRoutedTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan.LinuxHostNativePlan, packet)
 		}
 	}
 	for _, plan := range mixed.OPNsense {

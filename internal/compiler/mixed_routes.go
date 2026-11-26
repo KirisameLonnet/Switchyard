@@ -56,7 +56,8 @@ func readMixedObservationVersion(tenant string, byKind map[domain.SnapshotKind]d
 			Code: "stale-input", Field: "inventory", Details: "complete Linux and OPNsense inventory sections are required",
 		}
 	}
-	capabilityShape := mixedObservationSchema(hostCapabilitiesSchema(), opnsenseCapabilitiesSchema())
+	staged := capabilitiesVersion == MixedRouteCapabilitiesSchemaV2
+	capabilityShape := mixedObservationSchema(hostCapabilitiesSchema(staged), opnsenseCapabilitiesSchema())
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], capabilityShape, &capabilities); err != nil ||
 		capabilities.SchemaVersion != capabilitiesVersion {
 		return hostObservations{}, opnsenseObservations{}, CompileDiagnostic{
@@ -71,7 +72,7 @@ func readMixedObservationVersion(tenant string, byKind map[domain.SnapshotKind]d
 			domain.SnapshotCapabilities: {Content: caps},
 		}
 	}
-	host, err := readHostObservations(tenant, section(inventory.Linux, capabilities.Linux))
+	host, err := readHostObservationsWithStagedReturn(tenant, section(inventory.Linux, capabilities.Linux), staged)
 	if err != nil {
 		return hostObservations{}, opnsenseObservations{}, err
 	}

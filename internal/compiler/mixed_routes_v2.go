@@ -22,7 +22,7 @@ type mixedRouteCompilationV2 struct {
 	SchemaVersion string                  `json:"schemaVersion"`
 	Inputs        domain.SnapshotManifest `json:"inputs"`
 	IR            mixedRouteIR            `json:"ir"`
-	Linux         []LinuxHostNativePlan   `json:"linux"`
+	Linux         []LinuxStagedPlan       `json:"linux"`
 	OPNsense      []OPNsenseStagedPlan    `json:"opnsense"`
 	Steps         []domain.NativePlanStep `json:"steps"`
 	PlanHash      string                  `json:"planHash"`
@@ -73,14 +73,14 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	slices.SortFunc(pfScopes, compareHostScopes)
 	graph := make(mixedStageGraph)
 	result := mixedRouteCompilationV2{SchemaVersion: MixedRoutePlanSchemaV2, Inputs: manifest, IR: mixedRouteIR{resolved, host.planSchema}}
-	result.Linux, err = lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
+	linux, err := lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
 		func(scope compileNodeScope, witness domain.PathWitnessInput, trace domain.PathTraceResult) error {
 			return graph.addPath(RouteScope{scope.node, scope.namespace}, managed, witness, trace)
 		})
 	if err != nil {
 		return empty, err
 	}
-	if len(result.Linux) == 0 || len(pfScopes) == 0 || len(result.Linux)+len(pfScopes) > maxPlanSteps/len(mixedActivationStages) {
+	if len(linux) == 0 || len(pfScopes) == 0 || len(linux)+len(pfScopes) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
 	classes := 0
@@ -109,6 +109,21 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 			plan.ReturnPaths = append(plan.ReturnPaths, byRule[route.Candidates[0].Evidence.Rule.UUID])
 		}
 		result.OPNsense = append(result.OPNsense, plan)
+	}
+	for _, plan := range linux {
+		scope := plan.scope()
+		staged := LinuxStagedPlan{LinuxHostNativePlan: plan}
+		capability := host.leases[compileNodeScope{scope.NodeID, scope.NamespaceID}].Return
+		if capability != nil {
+			if graph.linuxReturnNeededByRemote(scope) {
+				return empty, mixedPathDiagnostic(scope, "staged Linux return capability does not cover transit for another managed scope")
+			}
+			staged.Return, err = capability.lower(plan.Program)
+			if err != nil {
+				return empty, err
+			}
+		}
+		result.Linux = append(result.Linux, staged)
 	}
 	steps, err := graph.steps(result)
 	if err != nil {

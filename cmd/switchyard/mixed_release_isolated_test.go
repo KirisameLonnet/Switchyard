@@ -32,7 +32,7 @@ const mixedScheduleMode = "serve-mixed-schedule"
 const mixedStageMode = "serve-mixed-stages"
 
 func mixedServeMode(mode string) bool {
-	return mode == mixedReleaseMode || mode == mixedScheduleMode || mode == mixedStageMode
+	return mode == mixedReleaseMode || mode == mixedScheduleMode || mode == mixedStageMode || mode == linuxStageReturnMode
 }
 
 var mixedLinuxScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "n1", NamespaceID: "ns"}
@@ -64,6 +64,10 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 	var snapshots []domain.Snapshot
 	if err := readAuthorizeInput("/tmp/mixed-inputs.json", &snapshots, 200<<10); err != nil || len(snapshots) != 4 {
 		t.Fatalf("missing isolated mixed release inputs: %v", err)
+	}
+	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
+	if mode == linuxStageReturnMode {
+		withNativeLinuxReturnSnapshots(t, snapshots)
 	}
 	inputs := domain.CompilationInputs{TenantID: mixedLinuxScope.TenantID, ResourceID: "policy", Generation: 1}
 	var candidate []byte
@@ -118,11 +122,15 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 		artifact.ArtifactDigest != serveTestDigest(artifact.Artifact) {
 		t.Fatalf("official mixed download returned %d: %s", code, data)
 	}
-	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedStageMode {
+	release := domain.RouteStageRelease{ResourceID: "policy", WorkID: published.WorkId, Revision: published.Revision,
+		InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest}
+	if mode == mixedStageMode {
 		nodes := newMixedStageNodeClients(t, serverPEM, machines)
-		verifyMixedStages(t, ctx, dir, config, intent, first, second, signers,
-			domain.RouteStageRelease{ResourceID: "policy", WorkID: published.WorkId, Revision: published.Revision,
-				InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest}, workQuery, nodes)
+		verifyMixedStages(t, ctx, dir, config, intent, first, second, signers, release, workQuery, nodes)
+		return
+	}
+	if mode == linuxStageReturnMode {
+		verifyLinuxStageReturn(t, ctx, dir, config, intent, authority, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines)
 		return
 	}
 	linux, pf, err := compiler.MixedRouteReleasePlans(artifact.Artifact, inputs.TenantID, hash)
