@@ -28,7 +28,8 @@ func routedBatch(generation uint32, program domain.LinuxRoutedProgram, stage rou
 }
 
 func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram, stage routeStage, comment string) ([]netlink.Message, error) {
-	if comment != "" && (stage != installForwarding || len(program.Routes) != 0 || !validRoutedProtectionComment(comment)) {
+	if comment != "" && !validRoutedActivationComment(comment) &&
+		(stage != installForwarding || len(program.Routes) != 0 || !validRoutedProtectionComment(comment)) {
 		return nil, ErrRoutedProgram
 	}
 	if _, _, err := compiler.RenderLinuxHostRouteNFT(program); err != nil {
@@ -47,32 +48,35 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 		return nil, err
 	}
 	batch := []netlink.Message{start, flush}
-	for _, route := range program.Routes {
-		rule, err := encodeRouteSelection(chain, route, stage, program.GuardNextHop)
+	add := func(rule []byte, err error) error {
 		if err != nil {
-			return nil, ErrRoutedProgram
+			return ErrRoutedProgram
+		}
+		if comment != "" {
+			userdata := nftAttributes()
+			// libnftnl encodes NFTNL_UDATA_RULE_COMMENT as type
+			// zero, string length including NUL, then the string.
+			payload := append([]byte{0, byte(len(comment) + 1)}, comment...)
+			userdata.Bytes(unix.NFTA_RULE_USERDATA, append(payload, 0))
+			raw, err := userdata.Encode()
+			if err != nil {
+				return ErrRoutedProgram
+			}
+			rule = append(rule, raw...)
 		}
 		batch = append(batch, appendRuleMessage(rule))
+		return nil
+	}
+	for _, route := range program.Routes {
+		if err := add(encodeRouteSelection(chain, route, stage, program.GuardNextHop)); err != nil {
+			return nil, err
+		}
 	}
 	if stage == installForwarding {
 		for _, source := range program.ManagedSources {
-			rule, err := encodeForwardBlock(chain.Table, chain.Chain, domain.LinuxForwardBlock{Interface: source.Interface, Source: source.Source})
-			if err != nil {
-				return nil, ErrRoutedProgram
+			if err := add(encodeForwardBlock(chain.Table, chain.Chain, domain.LinuxForwardBlock{Interface: source.Interface, Source: source.Source})); err != nil {
+				return nil, err
 			}
-			if comment != "" {
-				userdata := nftAttributes()
-				// libnftnl encodes NFTNL_UDATA_RULE_COMMENT as type
-				// zero, string length including NUL, then the string.
-				payload := append([]byte{0, byte(len(comment) + 1)}, comment...)
-				userdata.Bytes(unix.NFTA_RULE_USERDATA, append(payload, 0))
-				raw, err := userdata.Encode()
-				if err != nil {
-					return nil, ErrRoutedProgram
-				}
-				rule = append(rule, raw...)
-			}
-			batch = append(batch, appendRuleMessage(rule))
 		}
 	}
 	return append(batch, batchBoundary(unix.NFNL_MSG_BATCH_END, nil)), nil

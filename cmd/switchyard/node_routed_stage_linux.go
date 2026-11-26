@@ -79,6 +79,9 @@ func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) err
 	case "node-routed-protect-ingress":
 		stage = domain.ProtectIngress
 		prepare, observe = config.ProtectLinuxRouteIngress, config.RefreshLinuxRouteProtection
+	case "node-routed-activate-ingress":
+		stage = domain.ActivateIngress
+		prepare, observe = config.ActivateLinuxRouteIngress, config.RefreshLinuxRouteActivation
 	}
 	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "linux", stage, *refresh)
 	if err != nil {

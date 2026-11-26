@@ -1,0 +1,184 @@
+//go:build linux
+
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/linuxnft"
+)
+
+func (e RoutedExecutor) pinnedLinuxActivationPreparations(journal *nodeJournal, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+) (linuxProtectionCheckpoint, string, string, error) {
+	var hold linuxProtectionCheckpoint
+	var egress, back string
+	for _, pin := range permit.Prerequisites {
+		if pin.Identity.Scope != permit.Target.Scope {
+			continue
+		}
+		stage := pin.Identity.Stage
+		if stage == domain.ProtectIngress {
+			var err error
+			var found bool
+			hold, found, err = e.readLinuxProtection(journal, "route-protect-"+pin.Identity.StepID+".json", permit.Target.Scope, key)
+			if err != nil || !found || hold.Proof == nil || !linuxStageReceiptMatchesPin(*hold.Proof, permit.Assignment, pin) {
+				return linuxProtectionCheckpoint{}, "", "", errors.Join(domain.ErrRouteStagePermit, err)
+			}
+			continue
+		}
+		if stage != domain.PrepareEgress && stage != domain.PrepareReturn {
+			return linuxProtectionCheckpoint{}, "", "", domain.ErrRouteStagePermit
+		}
+		format, ok := readOnlyStageFormat(stage)
+		if !ok {
+			return linuxProtectionCheckpoint{}, "", "", domain.ErrRouteStagePermit
+		}
+		record, found, err := readOnlyStageJournal(journal, format.filePrefix+pin.Identity.StepID+".json", permit.Target.Scope, key)
+		if err != nil || !found || !linuxStageReceiptMatchesPin(record.Proof, permit.Assignment, pin) {
+			return linuxProtectionCheckpoint{}, "", "", errors.Join(domain.ErrRouteStagePermit, err)
+		}
+		if stage == domain.PrepareEgress {
+			egress = record.Proof.Receipt.ObservationDigest
+		} else {
+			back = record.Proof.Receipt.ObservationDigest
+		}
+	}
+	if hold.Proof == nil || egress == "" || back == "" {
+		return linuxProtectionCheckpoint{}, "", "", domain.ErrRouteStagePermit
+	}
+	return hold, egress, back, nil
+}
+
+func linuxStageReceiptMatchesPin(proof domain.SignedRouteStageReceipt, assignment domain.RouteStageAssignment, pin domain.RouteStagePin) bool {
+	p := proof.Receipt.Permit
+	digest, err := proof.Digest()
+	return err == nil && digest == pin.ReceiptDigest && p.Target == pin.Identity &&
+		p.Assignment == assignment && p.Assignment.Fence == pin.AssignmentFence && p.AttemptFence == pin.AttemptFence
+}
+
+func (e RoutedExecutor) readLinuxActivation(journal *nodeJournal, file string, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+) (linuxActivationRecord, bool, compiler.StagedRouteNodeArtifact, error) {
+	var record, empty linuxActivationRecord
+	var absent compiler.StagedRouteNodeArtifact
+	found, err := journal.readRecord(file, routeStageJournalLimit, &record)
+	if err != nil || !found {
+		return empty, found, absent, err
+	}
+	intent := record.Intent
+	if !intent.Permit.Equal(permit) {
+		return empty, false, absent, domain.ErrRouteStagePermit
+	}
+	binding, err := routedDigest(e)
+	raw, encodeErr := json.Marshal(intent)
+	signature, signatureErr := base64.RawURLEncoding.Strict().DecodeString(record.Signature)
+	if err != nil || encodeErr != nil || signatureErr != nil || !ed25519.Verify(key.Public().(ed25519.PublicKey), raw, signature) ||
+		intent.Schema != linuxActivationSchema || intent.Binding != binding || intent.Before == 0 ||
+		!validJournalDigest(intent.BatchID) || !validJournalDigest(intent.HoldID) || !validJournalDigest(intent.HoldDigest) ||
+		!validJournalDigest(intent.EgressDigest) || !validJournalDigest(intent.ReturnDigest) ||
+		(record.Receipt == nil) != (record.Readback == nil) || record.Compensated && !record.Restoring ||
+		record.Restoring && record.Receipt != nil {
+		return empty, false, absent, ErrJournal
+	}
+	at, _ := time.Parse(time.RFC3339Nano, permit.IssuedAt)
+	artifact, _, err := compiler.VerifyStagedRoutePermit(intent.Projection, permit, at)
+	if err != nil || !e.activationArtifactMatches(artifact) {
+		return empty, false, absent, ErrJournal
+	}
+	if record.Receipt != nil {
+		checkpoint, observed, err := record.digests()
+		signer := domain.NodeRecoverySigner{Scope: permit.Target.Scope,
+			PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+		proof := record.Receipt
+		if err != nil || proof.Verify(permit, signer) != nil || proof.Receipt.JournalDigest != checkpoint ||
+			proof.Receipt.ObservationDigest != observed || proof.Receipt.ObservedAt != record.Readback.ObservedAt {
+			return empty, false, absent, ErrJournal
+		}
+	}
+	return record, true, artifact, nil
+}
+
+func (record linuxActivationRecord) digests() (string, string, error) {
+	native := record.Readback
+	if !validJournalDigest(native.GuardDigest) || !validJournalDigest(native.ClassifierDigest) {
+		return "", "", ErrJournal
+	}
+	checkpoint, err := routedDigest(struct {
+		AttemptSignature string                  `json:"attemptSignature"`
+		Readback         linuxActivationReadback `json:"readback"`
+	}{record.Signature, *native})
+	if err != nil {
+		return "", "", err
+	}
+	intent := record.Intent
+	observed, err := routedDigest(struct {
+		Schema     string `json:"schemaVersion"`
+		Program    string `json:"programSha256"`
+		Batch      string `json:"batchId"`
+		Guard      string `json:"forwardingSha256"`
+		Classifier string `json:"preroutingSha256"`
+		Egress     string `json:"egressSha256"`
+		Return     string `json:"returnSha256"`
+	}{linuxActivationSchema, intent.Permit.Target.ProgramDigest, intent.BatchID, native.GuardDigest, native.ClassifierDigest,
+		intent.EgressDigest, intent.ReturnDigest})
+	return checkpoint, observed, err
+}
+
+// RefreshLinuxRouteActivation remeasures a recorded result without renewing
+// write authority. Native changes cannot re-establish activation readiness.
+func (e RoutedExecutor) RefreshLinuxRouteActivation(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+) (domain.SignedRouteStageObservation, error) {
+	var empty domain.SignedRouteStageObservation
+	if ctx == nil || authorize == nil || !e.acceptsLinuxActivation(permit, key) {
+		return empty, domain.ErrRouteStageObservation
+	}
+	journal, err := openNodeJournal(e.JournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	record, found, artifact, err := e.readLinuxActivation(journal, linuxActivationFile(permit), permit, key)
+	if err != nil || !found || record.Receipt == nil {
+		return empty, errors.Join(domain.ErrRouteStageObservation, err)
+	}
+	checkAuthority := func() error {
+		raw, err := authorize(ctx, *record.Receipt)
+		if err != nil || !bytes.Equal(raw, record.Intent.Projection) {
+			return errors.Join(domain.ErrRouteStageObservation, err)
+		}
+		return nil
+	}
+	if err := checkAuthority(); err != nil {
+		return empty, err
+	}
+	native, err := e.observeLinuxActivation(ctx, record.Intent, artifact.Linux.Program)
+	if err != nil || !record.Readback.matches(native) {
+		return empty, errors.Join(ErrRoutedActivationUncertain, err)
+	}
+	if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err != nil {
+		return empty, err
+	}
+	at := time.Now().UTC()
+	if err := checkAuthority(); err != nil {
+		return empty, err
+	}
+	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, native.Generation); err != nil {
+		return empty, err
+	}
+	digest, err := record.Receipt.Digest()
+	sample := domain.RouteStageObservation{SchemaVersion: domain.RouteStageObservationVersion,
+		Target: permit.Target, OperationID: permit.OperationID, ReceiptDigest: digest, ObservedAt: at.Format(time.RFC3339Nano),
+		ObservationDigest: record.Receipt.Receipt.ObservationDigest}
+	if err != nil || !sample.Matches(*record.Receipt) {
+		return empty, domain.ErrRouteStageObservation
+	}
+	return domain.SignRouteStageObservation(sample, key)
+}

@@ -178,7 +178,8 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && (args[0] == "node-routed-prepare" || args[0] == "node-routed-apply") {
 		return runNodeRoutedOperation(args[0], args[1:], out)
 	}
-	if len(args) != 0 && (args[0] == "node-routed-prepare-egress" || args[0] == "node-routed-prepare-return" || args[0] == "node-routed-protect-ingress") {
+	if len(args) != 0 && (args[0] == "node-routed-prepare-egress" || args[0] == "node-routed-prepare-return" ||
+		args[0] == "node-routed-protect-ingress" || args[0] == "node-routed-activate-ingress") {
 		return runNodeRoutedPrepareStage(args[0], args[1:], out)
 	}
 	if len(args) != 0 && args[0] == "node-routed-follow-stages" {
@@ -247,7 +248,7 @@ func run(args []string, out io.Writer) error {
 	}
 	if len(args) == 0 || args[0] != "analyze" {
 		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|project-route-plan|node-prepare|node-apply|node-inspect|" +
-			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-prepare-egress|node-routed-prepare-return|node-routed-protect-ingress|node-routed-follow-stages|node-routed-apply|record-routed-receipt|" +
+			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-prepare-egress|node-routed-prepare-return|node-routed-protect-ingress|node-routed-activate-ingress|node-routed-follow-stages|node-routed-apply|record-routed-receipt|" +
 			"node-openwrt-inspect|node-openwrt-lease-prepare|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
 			"node-opnsense-inspect|node-opnsense-plan|node-opnsense-prepare|node-opnsense-prepare-egress|node-opnsense-prepare-return|node-opnsense-protect-ingress|node-opnsense-follow-stages|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
 			"node-openwrt-report|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +

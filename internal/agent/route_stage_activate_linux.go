@@ -1,0 +1,312 @@
+//go:build linux
+
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/linuxnft"
+)
+
+const linuxActivationSchema = "switchyard.linux-activate-ingress-checkpoint.v2"
+
+var ErrRoutedActivationCompensated = errors.New("Linux activation returned to its owned drop-only guard")
+var ErrRoutedActivationUncertain = errors.New("Linux activation ownership could not be verified")
+
+type linuxActivationIntent struct {
+	Schema       string                  `json:"schemaVersion"`
+	Permit       domain.RouteStagePermit `json:"permit"`
+	Projection   json.RawMessage         `json:"projection"`
+	Binding      string                  `json:"bindingSha256"`
+	BatchID      string                  `json:"batchId"`
+	HoldID       string                  `json:"holdBatchId"`
+	HoldDigest   string                  `json:"heldGuardSha256"`
+	Before       uint32                  `json:"beforeGeneration"`
+	EgressDigest string                  `json:"egressSha256"`
+	ReturnDigest string                  `json:"returnSha256"`
+}
+
+type linuxActivationReadback struct {
+	GuardDigest      string `json:"guardSha256"`
+	ClassifierDigest string `json:"classifierSha256"`
+	ObservedAt       string `json:"observedAt"`
+}
+
+type linuxActivationRecord struct {
+	Intent      linuxActivationIntent           `json:"intent"`
+	Signature   string                          `json:"signature"`
+	Readback    *linuxActivationReadback        `json:"readback,omitempty"`
+	Receipt     *domain.SignedRouteStageReceipt `json:"receipt,omitempty"`
+	Restoring   bool                            `json:"restoring,omitempty"`
+	Compensated bool                            `json:"compensated,omitempty"`
+}
+
+// ActivateLinuxRouteIngress installs both leased chains in one kernel
+// transaction under the exact initial staged authorization.
+func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context) ([]byte, error),
+) (domain.SignedRouteStageReceipt, error) {
+	var empty domain.SignedRouteStageReceipt
+	if ctx == nil || authorize == nil || !e.acceptsLinuxActivation(permit, key) {
+		return empty, domain.ErrRouteStagePermit
+	}
+	journal, err := openNodeJournal(e.JournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	file := linuxActivationFile(permit)
+	record, found, artifact, err := e.readLinuxActivation(journal, file, permit, key)
+	if err != nil {
+		return empty, err
+	}
+	now := time.Now()
+	expiry, _ := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+	if found && record.Compensated {
+		return empty, ErrRoutedActivationCompensated
+	}
+	if found && record.Receipt != nil && !now.Before(expiry) {
+		// The receiver alone can acknowledge exact historical receipt replay.
+		return *record.Receipt, nil
+	}
+	if found && record.Restoring {
+		return empty, e.compensateLinuxActivation(ctx, journal, file, &record, artifact.Linux.Program)
+	}
+
+	raw, err := authorize(ctx)
+	if err != nil || !permit.ValidAt(time.Now()) {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, errors.Join(domain.ErrRouteStagePermit, err))
+	}
+	if found {
+		if !bytes.Equal(raw, record.Intent.Projection) {
+			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, domain.ErrRouteStagePermit)
+		}
+		hold, egress, back, err := e.pinnedLinuxActivationPreparations(journal, permit, key)
+		if err != nil || hold.Attempt.BatchID != record.Intent.HoldID || hold.Protected.GuardDigest != record.Intent.HoldDigest ||
+			egress != record.Intent.EgressDigest || back != record.Intent.ReturnDigest {
+			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, errors.Join(domain.ErrRouteStagePermit, err))
+		}
+	} else {
+		artifact, _, err = compiler.VerifyStagedRoutePermit(raw, permit, now)
+		if err != nil || !e.activationArtifactMatches(artifact) {
+			return empty, domain.ErrRouteStagePermit
+		}
+		record, err = e.startLinuxActivation(ctx, journal, file, raw, artifact, permit, key)
+		if err != nil {
+			return empty, err
+		}
+	}
+
+	verify := func() error {
+		return confirmLinuxProtectionAuthorization(ctx, permit, raw, authorize)
+	}
+	program := artifact.Linux.Program
+	active, err := e.observeLinuxActivation(ctx, record.Intent, program)
+	if err != nil {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+	}
+	if !active.Prerouting.Installed || !active.Forwarding.Installed {
+		if record.Receipt != nil {
+			return empty, ErrRoutedActivationUncertain
+		}
+		active, err = e.applyLinuxActivation(ctx, record.Intent, artifact, expiry, verify)
+		if err != nil {
+			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+		}
+	}
+	if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err != nil {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+	}
+	at := time.Now().UTC()
+	if err := verify(); err != nil {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+	}
+	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, active.Generation); err != nil {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+	}
+	if record.Receipt != nil {
+		if !record.Readback.matches(active) {
+			return empty, ErrRoutedActivationUncertain
+		}
+		return *record.Receipt, nil
+	}
+	record.Readback = &linuxActivationReadback{GuardDigest: active.Forwarding.Digest, ClassifierDigest: active.Prerouting.Digest,
+		ObservedAt: at.Format(time.RFC3339Nano)}
+	checkpoint, observed, err := record.digests()
+	if err != nil {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+	}
+	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+		Permit: permit, ObservedAt: record.Readback.ObservedAt, ObservationDigest: observed, JournalDigest: checkpoint}, key)
+	if err != nil {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+	}
+	record.Receipt = &proof
+	if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
+		// A write error may have occurred after rename. Reopen through the
+		// next invocation before deciding ownership or reversing anything.
+		return empty, errors.Join(ErrRoutedActivationUncertain, err)
+	}
+	return proof, nil
+}
+
+func (e RoutedExecutor) startLinuxActivation(ctx context.Context, journal *nodeJournal, file string, raw []byte,
+	artifact compiler.StagedRouteNodeArtifact, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+) (linuxActivationRecord, error) {
+	var empty linuxActivationRecord
+	hold, egress, back, err := e.pinnedLinuxActivationPreparations(journal, permit, key)
+	if err != nil {
+		return empty, err
+	}
+	binding, err := routedDigest(e)
+	if err != nil {
+		return empty, err
+	}
+	batch := make([]byte, sha256.Size)
+	if _, err := rand.Read(batch); err != nil {
+		return empty, err
+	}
+	intent := linuxActivationIntent{Schema: linuxActivationSchema, Permit: permit, Projection: raw, Binding: binding,
+		BatchID: hex.EncodeToString(batch), HoldID: hold.Attempt.BatchID, HoldDigest: hold.Protected.GuardDigest,
+		EgressDigest: egress, ReturnDigest: back}
+	native, err := e.observeLinuxActivationHold(ctx, intent, artifact.Linux.Program)
+	if err != nil || !native.Forwarding.Installed || !native.Prerouting.Installed ||
+		native.Forwarding.Digest != intent.HoldDigest || native.Prerouting.Digest != hold.Attempt.PreroutingBase {
+		return empty, errors.Join(ErrRoutedActivationUncertain, err)
+	}
+	intent.Before = native.Generation
+	encoded, err := json.Marshal(intent)
+	if err != nil {
+		return empty, err
+	}
+	record := linuxActivationRecord{Intent: intent, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, encoded))}
+	if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
+		return empty, err
+	}
+	return record, nil
+}
+
+func (e RoutedExecutor) applyLinuxActivation(ctx context.Context, intent linuxActivationIntent,
+	artifact compiler.StagedRouteNodeArtifact, expiry time.Time, verify func() error,
+) (linuxnft.RoutedNFTObservation, error) {
+	var empty linuxnft.RoutedNFTObservation
+	program := artifact.Linux.Program
+	native, err := e.observeLinuxActivationHold(ctx, intent, program)
+	if err != nil || !native.Forwarding.Installed || !native.Prerouting.Installed ||
+		native.Forwarding.Digest != intent.HoldDigest || native.Generation != intent.Before {
+		return empty, errors.Join(ErrRoutedActivationUncertain, err)
+	}
+	if err := e.verifyLinuxActivationPaths(ctx, artifact, intent); err != nil {
+		return empty, err
+	}
+	if err := verify(); err != nil {
+		return empty, err
+	}
+	return linuxnft.ActivateRoutedStage(ctx, e.NFTPath, intent.Permit.Target.Scope.TenantID, e.Leases, program,
+		intent.HoldID, intent.BatchID, native, expiry)
+}
+
+func (e RoutedExecutor) verifyLinuxActivationPaths(ctx context.Context, artifact compiler.StagedRouteNodeArtifact, intent linuxActivationIntent) error {
+	egress, err := e.observeLinuxRouteEgress(ctx, artifact)
+	if err != nil || egress != intent.EgressDigest {
+		return errors.Join(ErrRoutedState, err)
+	}
+	back, err := e.observeLinuxRouteReturn(ctx, artifact)
+	if err != nil || back != intent.ReturnDigest {
+		return errors.Join(ErrRoutedState, err)
+	}
+	return nil
+}
+
+func (e RoutedExecutor) observeLinuxActivation(ctx context.Context, intent linuxActivationIntent, program domain.LinuxRoutedProgram) (linuxnft.RoutedNFTObservation, error) {
+	return linuxnft.ObserveRoutedActivation(ctx, e.NFTPath, intent.Permit.Target.Scope.TenantID, e.Leases, program, intent.BatchID)
+}
+
+func (e RoutedExecutor) observeLinuxActivationHold(ctx context.Context, intent linuxActivationIntent, program domain.LinuxRoutedProgram) (linuxnft.RoutedNFTObservation, error) {
+	return linuxnft.ObserveRoutedProtection(ctx, e.NFTPath, intent.Permit.Target.Scope.TenantID, e.Leases, program, intent.HoldID)
+}
+
+func (e RoutedExecutor) rejectLinuxActivation(ctx context.Context, journal *nodeJournal, file string, record *linuxActivationRecord,
+	artifact compiler.StagedRouteNodeArtifact, cause error,
+) error {
+	if record.Intent.BatchID == "" || record.Receipt != nil {
+		return cause
+	}
+	return errors.Join(cause, e.compensateLinuxActivation(ctx, journal, file, record, artifact.Linux.Program))
+}
+
+func (e RoutedExecutor) compensateLinuxActivation(ctx context.Context, journal *nodeJournal, file string, record *linuxActivationRecord,
+	program domain.LinuxRoutedProgram,
+) error {
+	rollback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+	defer cancel()
+	intent := record.Intent
+	active, err := e.observeLinuxActivation(rollback, intent, program)
+	if err != nil {
+		return errors.Join(ErrRoutedActivationUncertain, err)
+	}
+	if active.Prerouting.Installed && active.Forwarding.Installed {
+		if !record.Restoring {
+			record.Restoring = true
+			if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
+				return errors.Join(ErrRoutedActivationUncertain, err)
+			}
+		}
+		if _, err := linuxnft.RestoreRoutedStageProtection(rollback, e.NFTPath, intent.Permit.Target.Scope.TenantID,
+			e.Leases, program, intent.HoldID, intent.BatchID, active); err != nil {
+			return errors.Join(ErrRoutedActivationUncertain, err)
+		}
+	} else {
+		held, err := e.observeLinuxActivationHold(rollback, intent, program)
+		if err != nil || !held.Forwarding.Installed || !held.Prerouting.Installed ||
+			held.Prerouting.Digest != program.Prerouting.BaseDigest {
+			return errors.Join(ErrRoutedActivationUncertain, err)
+		}
+		if !record.Restoring {
+			if held.Forwarding.Digest != intent.HoldDigest {
+				return ErrRoutedActivationUncertain
+			}
+			return nil // The original hold survived and needs no compensation.
+		}
+	}
+	record.Compensated = true
+	if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
+		return errors.Join(ErrRoutedActivationUncertain, err)
+	}
+	return ErrRoutedActivationCompensated
+}
+
+func (e RoutedExecutor) acceptsLinuxActivation(permit domain.RouteStagePermit, key ed25519.PrivateKey) bool {
+	return len(key) == ed25519.PrivateKeySize && permit.Valid() && permit.Target.Stage == domain.ActivateIngress &&
+		permit.Assignment.ExpectedRevision == 0 && permit.Target.Platform == string(compiler.RoutePlatformLinux) &&
+		e.stagedRouteLeasesMatch(permit.Target.Scope)
+}
+
+func (e RoutedExecutor) activationArtifactMatches(artifact compiler.StagedRouteNodeArtifact) bool {
+	if artifact.Linux == nil {
+		return false
+	}
+	program := artifact.Linux.Program
+	return program.GuardNextHop && len(program.Routes) > 0 &&
+		stageLeaseMatchesChain(e.Leases.Prerouting, program.Prerouting) && stageLeaseMatchesChain(e.Leases.Forwarding, program.Forwarding)
+}
+
+func linuxActivationFile(permit domain.RouteStagePermit) string {
+	return "route-activate-" + permit.Target.StepID + ".json"
+}
+
+func (r linuxActivationReadback) matches(native linuxnft.RoutedNFTObservation) bool {
+	return native.Prerouting.Installed && native.Forwarding.Installed && r.GuardDigest == native.Forwarding.Digest &&
+		r.ClassifierDigest == native.Prerouting.Digest
+}

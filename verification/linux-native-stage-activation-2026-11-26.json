@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-935"],
+  "checkout": "4048685 加本提交的 Linux 激活实现及主工作树联测接线。另在 773c070 的独立工作树运行 v1 回归，Linux 激活补丁 SHA-256 e642e81f4f20c846b57f6fc915c720f513311a8e424ff5e82812d0686c6c88a8。",
+  "environment": {
+    "control": "实际双 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图与恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "native": "Linux 7.3.0-2-cachyos-bore-lto，nftables 1.1.7，BIRD 3.4.0，独立网络命名空间",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "planHash": "dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc",
+  "runs": [
+    {
+      "command": "SWITCHYARD_LINUX_STAGE=activate internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "d85e1a980865dfddb625b59ecc1446adedf9b038cf9f868da38f55dc07eaf050",
+      "outputExcerpt": [
+        "real Linux recovered both native chains after SIGKILL, refused to overwrite an unknown edit, and reissued the exact signed receipt without another kernel write",
+        "--- PASS: TestIsolatedServeBrowser (8.30s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_LINUX_STAGE=activate-compensate internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "6659459629fc0803ad8e05a3a17411724ead38e0ab5127348f9e469e4d82f678",
+      "outputExcerpt": [
+        "real Linux recovered a pending activation, found its signed dependency withdrawn, and atomically returned both owned chains to their drop-only protection",
+        "--- PASS: TestIsolatedServeBrowser (7.11s)"
+      ]
+    },
+    {
+      "command": "internal/integration/linux/test_generation_isolated.sh route",
+      "exit": 0,
+      "transcriptSha256": "91e4fe5edd658800975306147cb8315be01121f2c20f935ee3f81f033ac24376"
+    }
+  ],
+  "scope": [
+    "两台正式控制器按同一 PlanHash 接收真正 Linux 出口、回程、入口保护及激活签名。节点丢失所固定的本地出口记录时拒绝变更。",
+    "在原生两链已经变更但尚无签名时 SIGKILL 节点。外部向该受管链添加规则后，另一个 Work 副本上的重试拒绝覆写该规则。实验还原外部编辑后，从同一 WAL 与现行内核批重新签署，规则句柄及并发添加的无关 ACL 均保留。",
+    "第二个实验 SIGKILL 后撤下同批正式 ProtectIngress 就绪，同一原生事务将未确认的两条链回到仅丢弃语义，保留并发的无关 ACL。中央没有新增激活回执。"
+  ],
+  "limitations": [
+    "初始授予、单个实际 Linux 节点。OPNsense 作用域仅在编译制品中，持续就绪衔接、已确认阶段故障防护、后继发布及真实跨平台实包转发仍待验收。"
+  ]
+}

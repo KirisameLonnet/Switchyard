@@ -300,6 +300,11 @@ if [ "$mode" = serve-linux-stage-return ]; then
   if [ "${SWITCHYARD_LINUX_STAGE:-}" = follow ]; then
     . "$root/internal/integration/orykratos/linux_stage_follow_fixture.sh"
   fi
+  case "${SWITCHYARD_LINUX_STAGE:-}" in
+    activate|activate-compensate)
+      . "$root/internal/integration/orykratos/linux_stage_activation_fixture.sh"
+      prepare_linux_stage_activation ;;
+  esac
 fi
 if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$routed_native" = 1 ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"
@@ -489,6 +494,7 @@ elif [ "$mode" = serve-linux-stage-return ]; then
   case "${SWITCHYARD_LINUX_STAGE:-}" in
     protect) exercise_linux_stage_protect ;;
     follow) exercise_linux_stage_follow ;;
+    activate|activate-compensate) exercise_linux_stage_activation ;;
     *) exercise_linux_stage_return ;;
   esac
   wait "$control_test"

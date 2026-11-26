@@ -98,6 +98,10 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatalf("the formal artifact did not bind the two Linux reply paths: %v", err)
 	}
 	stageLinuxReturnCredentials(t, dir, config, *program.Linux, serverPEM, machines, signers)
+	if linuxStageActivationFixture() {
+		verifyLinuxStageActivation(t, ctx, intent, config.ETCD.Root, assignment, signers.linux, query, first, second, run)
+		return
+	}
 	if os.Getenv("SWITCHYARD_LINUX_STAGE") == "follow" {
 		writeServeTestFile(t, "/tmp/linux-stage-request", []byte("ready\n"))
 		waitLinuxStageMarker(t, ctx, "follow-waiting", 20*time.Second)
@@ -265,6 +269,9 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 				Forwarding: lease(plan.Program.Forwarding, "forward_guard", 0)}}}
 	if linuxStageProtectionFixture() {
 		native.NFTPath = "/tmp/linux-stage-protect-nft"
+	}
+	if linuxStageActivationFixture() {
+		native.NFTPath = "/tmp/linux-stage-activate-nft"
 	}
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "first.json"), native)
 	peer, foreign, badTable := native, native, native

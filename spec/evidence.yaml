@@ -2657,3 +2657,21 @@ evidence:
       - icsm-110
     limitations:
       - 节点准备循环，混合激活后运行、跨节点实际转发及性能仍需验收。
+  - id: icsm-1041
+    title: Linux 初次激活与受管两链崩溃恢复及补偿
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/linux-native-stage-activation-2026-11-26.json
+    scenario: 两个正式 Work 接收实际 Linux 初始激活，覆盖真实 SIGKILL、同一批签名恢复、外部受管编辑拒绝以及前置撤下后的原子补偿。
+    version: 773c070 加本模块实现，Linux 7.3.0、nftables 1.1.7、BIRD 3.4.0
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-85
+      - icsm-89
+    limitations:
+      - 初始 Linux 激活和未确认批恢复。持续就绪、跨平台实包、后继代次以及已确认故障补偿待验收。
