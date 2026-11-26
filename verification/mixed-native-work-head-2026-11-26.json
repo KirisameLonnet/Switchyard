@@ -6,13 +6,15 @@
   "checkout": {
     "head": "16bd3ba5e8dd888cf585db61f1f093f0d5a41348",
     "headTree": "38e0db4604bf0ee9361b6d62715016af4b38e959",
+    "recordCommit": "42f55ff8914c402c68cf3647f8ccad534f2447c9",
+    "recordCommitRelation": "42f55ff 的父提交即被测的 16bd3ba，差异仅为该记录及其规范引用；端口与报文结论对应 16bd3ba 的代码，gate.makeCheck 对应 42f55ff",
     "cleanWorktree": true,
     "scope": "干净 HEAD 检出复跑；工作树另跑一次含未提交 WIP，用于确认现有未提交成果不破坏该验收"
   },
   "environment": {
     "linux": "内核 6.18.60-2-cachyos-lts；nftables 1.1.7；Go 1.27.4-X:nodwarf5；rootless Docker 29.9.3，data-root ~/.cache/switchyard/rootless-docker-29.9.3/data（overlay2，非系统 daemon）",
     "opnsense": "OPNsense 26.1.11_10 amd64；FreeBSD 14.3-RELEASE-p16；QEMU/KVM 只读源镜像加 -snapshot 写层；镜像 sha256 bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
-    "control": "两个正式 serve 进程；PostgreSQL 17.7；固定 Kratos 镜像；etcd 3.6.17 二进制 pin b185e71f…",
+    "control": "两个正式 serve 进程；PostgreSQL 17.7；固定 Kratos 镜像；etcd 3.6.17 二进制 pin b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8",
     "topology": "独立接入客户端 ⇄ Linux lan/chosen ⇄ OPNsense vtnet0/vtnet1 ⇄ 独立真实 TCP 出口；unixgram 以太网转接，来宾 vtnet2 仅隔离控制与管理",
     "images": {
       "postgres": "docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2",
@@ -22,8 +24,9 @@
   "gate": {
     "makeCheck": {
       "exit": 0,
-      "sha256": "554252b0…",
-      "tree": "16bd3ba 干净检出 + 复用主工作树 tools/icsm 与 web/node_modules 构建产物",
+      "sha256": "ce57adab2f3dc9e0c611b0b37e27dfa3115d01f5345c85b02ef21076fa11dae2",
+      "tree": "42f55ff 干净检出（含本记录）；复用主工作树 tools/icsm 与 web/node_modules 构建产物",
+      "log": "/tmp/check-42f55ff.log",
       "highlights": [
         "validate 0 error",
         "gofmt/go vet/go test ./... 全通过",
@@ -33,9 +36,16 @@
         "git diff --check 干净"
       ]
     },
+    "makeCheckBeforeRecord": {
+      "exit": 0,
+      "sha256": "554252b06a1bb0b58cbae2491bf5f940fed3cc9547a95106277de786c03614d5",
+      "tree": "16bd3ba 干净检出（本记录写入前）",
+      "log": "/tmp/check-head.log"
+    },
     "mcpSmoke": {
       "exit": 0,
-      "sha256": "30e67ab9…",
+      "sha256": "30e67ab94a2e568532836596e3ef8a9afbc049dfeebd23f70d96907969d0efa9",
+      "log": "/tmp/mcp-smoke.log",
       "output": "MCP smoke passed: initialize, tool catalog, Switchyard query, read-only validation."
     }
   },
@@ -335,7 +345,24 @@
         "block drop in quick on vtnet0 inet6 from 2001:db8:1::2 to any label \"5f0217da-1933-4dde-a621-000000000004\"",
         "SWY_MIXED_PF_ACTIVE"
       ],
-      "rawLinuxNativeChains": "\"table inet route_fixture {\\n\\tchain managed_classification {\\n\\t\\tcomment \\\"switchyard:classified\\\"\\n\\t\\tiifname \\\"lan\\\" ip saddr 192.0.2.2 ip daddr 203.0.113.80 meta length <= 1500 tcp dport 18081 meta mark set meta mark & 0xffffff12 | 0x00000012 return comment \\\"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\\\"\\n\\t\\tiifname \\\"lan\\\" ip6 saddr 2001:db8:1::2 ip6 daddr 2001:db8:80::1 meta length <= 1500 tcp dport 18081 meta mark set meta mark & 0xffffff12 | 0x00000012 return comment \\\"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\\\"\\n\\t}\\n}\\ntable inet route_fixture {\\n\\tchain managed_forwarding {\\n\\t\\tcomment \\\"switchyard:guarded\\\"\\n\\t\\tiifname \\\"lan\\\" ip saddr 192.0.2.2 ip daddr 203.0.113.80 meta length <= 1500 tcp dport 18081 oifname \\\"chosen\\\" meta mark & 0x000000ff == 0x00000012 rt ip nexthop 198.51.100.2 return comment \\\"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\\\"\\n\\t\\tiifname \\\"lan\\\" ip6 saddr 2001:db8:1::2 ip6 daddr 2001:db8:80::1 meta length <= 1500 tcp dport 18081 oifname \\\"chosen\\\" meta mark & 0x000000ff == 0x00000012 rt ip6 nexthop 2001:db8:2::2 return comment \\\"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\\\"\\n\\t\\tiifname \\\"lan\\\" ip saddr 192.0.2.2 drop comment \\\"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\\\"\\n\\t\\tiifname \\\"lan\\\" ip6 saddr 2001:db8:1::2 drop comment \\\"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\\\"\\n\\t}\\n}\"",
+      "rawLinuxNativeChains": [
+        "table inet route_fixture {",
+        "\tchain managed_classification {",
+        "\t\tcomment \"switchyard:classified\"",
+        "\t\tiifname \"lan\" ip saddr 192.0.2.2 ip daddr 203.0.113.80 meta length <= 1500 tcp dport 18081 meta mark set meta mark & 0xffffff12 | 0x00000012 return comment \"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\"",
+        "\t\tiifname \"lan\" ip6 saddr 2001:db8:1::2 ip6 daddr 2001:db8:80::1 meta length <= 1500 tcp dport 18081 meta mark set meta mark & 0xffffff12 | 0x00000012 return comment \"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\"",
+        "\t}",
+        "}",
+        "table inet route_fixture {",
+        "\tchain managed_forwarding {",
+        "\t\tcomment \"switchyard:guarded\"",
+        "\t\tiifname \"lan\" ip saddr 192.0.2.2 ip daddr 203.0.113.80 meta length <= 1500 tcp dport 18081 oifname \"chosen\" meta mark & 0x000000ff == 0x00000012 rt ip nexthop 198.51.100.2 return comment \"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\"",
+        "\t\tiifname \"lan\" ip6 saddr 2001:db8:1::2 ip6 daddr 2001:db8:80::1 meta length <= 1500 tcp dport 18081 oifname \"chosen\" meta mark & 0x000000ff == 0x00000012 rt ip6 nexthop 2001:db8:2::2 return comment \"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\"",
+        "\t\tiifname \"lan\" ip saddr 192.0.2.2 drop comment \"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\"",
+        "\t\tiifname \"lan\" ip6 saddr 2001:db8:1::2 drop comment \"switchyard:activate:eb4e0ff4dd5c3ea71f1509fb3ff49d5a745b7489ccf7c4bb2bd1d03858859e4d\"",
+        "\t}",
+        "}"
+      ],
       "testResult": "--- PASS: TestIsolatedServeBrowser (58.08s)"
     },
     {
@@ -633,11 +660,28 @@
         "block drop in quick on vtnet0 inet6 from 2001:db8:1::2 to any label \"5f0217da-1933-4dde-a621-000000000004\"",
         "SWY_MIXED_PF_ACTIVE"
       ],
-      "rawLinuxNativeChains": "\"table inet route_fixture {\\n\\tchain managed_classification {\\n\\t\\tcomment \\\"switchyard:classified\\\"\\n\\t\\tiifname \\\"lan\\\" ip saddr 192.0.2.2 ip daddr 203.0.113.80 meta length <= 1500 tcp dport 18081 meta mark set meta mark & 0xffffff12 | 0x00000012 return comment \\\"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\\\"\\n\\t\\tiifname \\\"lan\\\" ip6 saddr 2001:db8:1::2 ip6 daddr 2001:db8:80::1 meta length <= 1500 tcp dport 18081 meta mark set meta mark & 0xffffff12 | 0x00000012 return comment \\\"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\\\"\\n\\t}\\n}\\ntable inet route_fixture {\\n\\tchain managed_forwarding {\\n\\t\\tcomment \\\"switchyard:guarded\\\"\\n\\t\\tiifname \\\"lan\\\" ip saddr 192.0.2.2 ip daddr 203.0.113.80 meta length <= 1500 tcp dport 18081 oifname \\\"chosen\\\" meta mark & 0x000000ff == 0x00000012 rt ip nexthop 198.51.100.2 return comment \\\"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\\\"\\n\\t\\tiifname \\\"lan\\\" ip6 saddr 2001:db8:1::2 ip6 daddr 2001:db8:80::1 meta length <= 1500 tcp dport 18081 oifname \\\"chosen\\\" meta mark & 0x000000ff == 0x00000012 rt ip6 nexthop 2001:db8:2::2 return comment \\\"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\\\"\\n\\t\\tiifname \\\"lan\\\" ip saddr 192.0.2.2 drop comment \\\"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\\\"\\n\\t\\tiifname \\\"lan\\\" ip6 saddr 2001:db8:1::2 drop comment \\\"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\\\"\\n\\t}\\n}\"",
+      "rawLinuxNativeChains": [
+        "table inet route_fixture {",
+        "\tchain managed_classification {",
+        "\t\tcomment \"switchyard:classified\"",
+        "\t\tiifname \"lan\" ip saddr 192.0.2.2 ip daddr 203.0.113.80 meta length <= 1500 tcp dport 18081 meta mark set meta mark & 0xffffff12 | 0x00000012 return comment \"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\"",
+        "\t\tiifname \"lan\" ip6 saddr 2001:db8:1::2 ip6 daddr 2001:db8:80::1 meta length <= 1500 tcp dport 18081 meta mark set meta mark & 0xffffff12 | 0x00000012 return comment \"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\"",
+        "\t}",
+        "}",
+        "table inet route_fixture {",
+        "\tchain managed_forwarding {",
+        "\t\tcomment \"switchyard:guarded\"",
+        "\t\tiifname \"lan\" ip saddr 192.0.2.2 ip daddr 203.0.113.80 meta length <= 1500 tcp dport 18081 oifname \"chosen\" meta mark & 0x000000ff == 0x00000012 rt ip nexthop 198.51.100.2 return comment \"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\"",
+        "\t\tiifname \"lan\" ip6 saddr 2001:db8:1::2 ip6 daddr 2001:db8:80::1 meta length <= 1500 tcp dport 18081 oifname \"chosen\" meta mark & 0x000000ff == 0x00000012 rt ip6 nexthop 2001:db8:2::2 return comment \"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\"",
+        "\t\tiifname \"lan\" ip saddr 192.0.2.2 drop comment \"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\"",
+        "\t\tiifname \"lan\" ip6 saddr 2001:db8:1::2 drop comment \"switchyard:activate:643b446bd441e2d07b445a32569685b848185773126f51d8d1ff4d299f81d96a\"",
+        "\t}",
+        "}"
+      ],
       "testResult": "--- PASS: TestIsolatedServeBrowser (50.08s)",
       "provenance": {
         "dateUtc": "2026-11-26T17:31:38Z",
-        "statusSha256": "492dde21…",
+        "statusSha256": "492dde2101ef01f82bb00689c4904ced43f27f9619a60df24a14075705e309bc",
         "modifiedTracked": 29,
         "untracked": 17,
         "note": "运行前后 status 摘要一致，仓库未被测试修改"
