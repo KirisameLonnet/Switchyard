@@ -38,6 +38,7 @@ service RoutedReceiptService {
   rpc RecordOPNsenseConflict(RecordOPNsenseConflictRequest) returns (RecordOPNsenseConflictResponse);
   rpc ClaimRouteStage(ClaimRouteStageRequest) returns (ClaimRouteStageResponse);
   rpc RecordRouteStageReceipt(RecordRouteStageReceiptRequest) returns (RecordRouteStageReceiptResponse);
+  rpc CurrentRouteStage(CurrentRouteStageRequest) returns (CurrentRouteStageResponse);
   rpc ClaimRouteStageObservation(ClaimRouteStageObservationRequest) returns (ClaimRouteStageObservationResponse);
   rpc RecordRouteStageObservation(RecordRouteStageObservationRequest) returns (RecordRouteStageObservationResponse);
 }
@@ -107,6 +108,18 @@ message RecordRouteStageReceiptRequest {
 
 // Success acknowledges the durable exact stage result or its historical replay.
 message RecordRouteStageReceiptResponse {}
+
+message CurrentRouteStageRequest {
+  // prepare-egress, prepare-return, protect-ingress or activate-ingress.
+  string stage = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message CurrentRouteStageResponse {
+  // The current scope's canonical permit. Claim still validates execution.
+  bytes permit = 1;
+  // The authority has the immutable receipt for this exact attempt.
+  bool recorded = 2;
+}
 
 message ClaimRouteStageObservationRequest {
   // Exact signed receipt already recorded for the current stage result.

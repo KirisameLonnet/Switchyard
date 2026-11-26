@@ -74,6 +74,10 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 	for _, client := range []*http.Client{browser, peer} {
 		query := []byte(testJSON(t, map[string]any{"tenantId": pfReleaseTenant, "resourceId": "policy", "candidate": candidate64, "createIfAbsent": true}))
 		code, body := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:preview", query, true)
+		if code == http.StatusServiceUnavailable && bytes.Contains(body, []byte(`"PREVIEW_UNAVAILABLE"`)) {
+			t.Log("native stage preview temporarily unavailable; repeating the same read-only preview once")
+			code, body = serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:preview", query, true)
+		}
 		var preview v1.PreviewIntentResponse
 		if code != http.StatusOK || protojson.Unmarshal(body, &preview) != nil || len(preview.PlanHash) != 64 ||
 			hash != "" && hash != preview.PlanHash {

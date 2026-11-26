@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -10,6 +11,36 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/domain"
 )
+
+func readNodeRouteStagePermit(ctx context.Context, receiver v1.RoutedReceiptServiceClient, input singleArgument,
+	scope domain.NodeRecoveryScope, platform string, stage domain.NativeStage, refresh bool,
+) (domain.RouteStagePermit, error) {
+	var permit domain.RouteStagePermit
+	if input.set {
+		if readAuthorizeInput(input.value, &permit, 128<<10) != nil {
+			return permit, domain.ErrRouteStagePermit
+		}
+	} else {
+		current, err := receiver.CurrentRouteStage(ctx, &v1.CurrentRouteStageRequest{Stage: string(stage)})
+		if err != nil {
+			return permit, err
+		}
+		if refresh && !current.Recorded {
+			return permit, domain.ErrRouteStageObservation
+		}
+		if len(current.Permit) > 128<<10 || json.Unmarshal(current.Permit, &permit) != nil {
+			return permit, domain.ErrRouteStagePermit
+		}
+		raw, err := json.Marshal(permit)
+		if err != nil || !bytes.Equal(raw, current.Permit) {
+			return permit, domain.ErrRouteStagePermit
+		}
+	}
+	if !permit.Valid() || permit.Target.Stage != stage || permit.Target.Platform != platform || permit.Target.Scope != scope {
+		return domain.RouteStagePermit{}, domain.ErrRouteStagePermit
+	}
+	return permit, nil
+}
 
 func reportNodeRouteStageReceipt(ctx context.Context, receiver v1.RoutedReceiptServiceClient,
 	permit domain.RouteStagePermit, out io.Writer,

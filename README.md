@@ -130,9 +130,9 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 v2 运维入口 `assign-route-stages`、`issue-route-stage`、`claim-route-stage` 和 `record-route-stage-receipt` 使用私有 `--config` 与 `--input`。分配输入绑定发布和节点作用域；签发再指定阶段、操作 ID 和有效秒数；领取输入为完整许可，收录输入为节点签名阶段回执。已登记证书的节点可通过 Work mTLS 的 `ClaimRouteStage` 和 `RecordRouteStageReceipt` 领取与收录。只有激活回执推进 Work 安装版本。[正式混合阶段控制面验收](verification/mixed-stage-authority-2026-11-26.json) · [正式节点 mTLS 验收](verification/mixed-stage-mtls-2026-11-26.json)
 
-Linux 可用 `node-routed-prepare-return --config FILE --permit FILE --sign-key FILE [--refresh]` 核对实际双栈直连回程并通过 Work mTLS 上报。节点配置包含只读恢复权威、作用域、mTLS 接收端、`journalDirectory`、`returnTable` 与两条原生链租约。冻结能力为 `linux.nodes[].return` 提供 `table` 和 `directRoutes`，每项登记原生 `interface` 与 `prefix`。[Linux 原生回程阶段验收](verification/linux-native-stage-return-2026-11-26.json)
+Linux 可用 `node-routed-prepare-return --config FILE --sign-key FILE [--permit FILE] [--refresh]` 核对实际双栈直连回程并通过 Work mTLS 上报。节点配置包含只读恢复权威、作用域、mTLS 接收端、`journalDirectory`、`returnTable` 与两条原生链租约。冻结能力为 `linux.nodes[].return` 提供 `table` 和 `directRoutes`，每项登记原生 `interface` 与 `prefix`。[Linux 原生回程阶段验收](verification/linux-native-stage-return-2026-11-26.json)
 
-OPNsense 可用 `node-opnsense-prepare-return --config FILE --permit FILE --sign-key FILE` 领取 v2 回程阶段，核对 FIB 0 并经正式 Work mTLS 上报持久签名。配置包含只读恢复权威、节点作用域和 mTLS 接收端。完成后可加 `--refresh` 重新核对原生回程并续报就绪，原阶段许可到期后也可执行。[OPNsense 原生回程阶段验收](verification/opnsense-native-stage-return-2026-11-26.json)
+OPNsense 可用 `node-opnsense-prepare-return --config FILE --sign-key FILE [--permit FILE] [--refresh]` 领取 v2 回程阶段，核对 FIB 0 并经正式 Work mTLS 上报持久签名。配置包含只读恢复权威、节点作用域和 mTLS 接收端。两个平台省略 `--permit` 时由 Work 返回该证书作用域的当前许可。完成后可加 `--refresh` 重新核对回程并续报，原安装许可到期后也可执行。[OPNsense 原生回程阶段验收](verification/opnsense-native-stage-return-2026-11-26.json) · [节点许可发现验收](verification/mixed-stage-discovery-2026-11-26.json)
 
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 

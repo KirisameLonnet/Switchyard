@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"google.golang.org/grpc/codes"
@@ -22,6 +23,10 @@ type routeStageAuthority interface {
 type routeStageObserver interface {
 	ClaimRouteStageObservation(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)
 	RecordRouteStageObservation(context.Context, domain.SignedRouteStageObservation) error
+}
+
+type routeStageReader interface {
+	CurrentRouteStage(context.Context, domain.NodeRecoveryScope, domain.NativeStage) (domain.RouteStageCurrent, error)
 }
 
 func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.ClaimRouteStageRequest) (*v1.ClaimRouteStageResponse, error) {
@@ -67,6 +72,37 @@ func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, requ
 		return nil, routeStageFailure(err)
 	}
 	return &v1.RecordRouteStageReceiptResponse{}, nil
+}
+
+func (s *RoutedReceiptService) CurrentRouteStage(ctx context.Context, request *v1.CurrentRouteStageRequest) (*v1.CurrentRouteStageResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stage := domain.NativeStage(request.GetStage())
+	if !stage.IsRouteStage() {
+		return nil, status.Error(codes.InvalidArgument, "invalid native route stage")
+	}
+	reader, ok := s.writer.(routeStageReader)
+	if !ok {
+		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
+	}
+	current, err := reader.CurrentRouteStage(ctx, scope, stage)
+	if errors.Is(err, domain.ErrRouteStageNotIssued) {
+		return nil, status.Error(codes.NotFound, "no current route stage")
+	}
+	if err != nil {
+		return nil, routeStageFailure(err)
+	}
+	permit := current.Permit
+	if permit.Target.Scope != scope || permit.Target.Stage != stage || !permit.Valid() {
+		return nil, routeStageFailure(domain.ErrRouteStagePermit)
+	}
+	raw, err := json.Marshal(permit)
+	if err != nil || len(raw) > routeStageMessageLimit {
+		return nil, routeStageFailure(domain.ErrRouteStagePermit)
+	}
+	return &v1.CurrentRouteStageResponse{Permit: raw, Recorded: current.Recorded}, nil
 }
 
 func (s *RoutedReceiptService) ClaimRouteStageObservation(ctx context.Context, request *v1.ClaimRouteStageObservationRequest) (*v1.ClaimRouteStageObservationResponse, error) {

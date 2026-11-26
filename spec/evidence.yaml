@@ -2572,3 +2572,19 @@ evidence:
       - icsm-92
     limitations:
       - 私有草稿和原生预检，实际提交由本机操作者执行。未验收自动提交、相关 CAS 与进程 SIGKILL。
+  - id: icsm-1036
+    title: Linux 与 OPNsense 的正式节点 mTLS 当前阶段发现
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-stage-discovery-2026-11-26.json
+    scenario: 两台真实节点经证书作用域发现并领取当前阶段，核对原生回程后签名与续报。未登记证书、未知阶段和等待许可的作用域返回对应状态。
+    version: bea2bae 和 9f3e521 加本提交，Linux 7.3.0，OPNsense 26.1.11_10，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-935
+      - icsm-82
+      - icsm-110
+    limitations:
+      - 设备只实测回程阶段发现和执行，后续自动进程循环、原生跨平台激活和恢复另验。

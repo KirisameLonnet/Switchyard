@@ -118,15 +118,7 @@ func (a RouteStageAssignment) Valid() bool {
 }
 
 func (s RouteStageIdentity) Valid() bool {
-	if !validRouteStageScope(s.Scope, s.Platform) || !proofDigest(s.StepID) || !proofDigest(s.ProgramDigest) {
-		return false
-	}
-	switch s.Stage {
-	case PrepareEgress, PrepareReturn, ProtectIngress, ActivateIngress:
-		return true
-	default:
-		return false
-	}
+	return validRouteStageScope(s.Scope, s.Platform) && proofDigest(s.StepID) && proofDigest(s.ProgramDigest) && s.Stage.IsRouteStage()
 }
 
 func validRouteStageScope(scope NodeRecoveryScope, platform string) bool {

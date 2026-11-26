@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-935"],
+  "checkout": "bea2bae 和 9f3e521 加本提交的 Work 阶段发现、双平台节点入口与隔离夹具。",
+  "environment": {
+    "control": "两个实际 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图和恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "nodes": "Linux 7.3.0，BIRD 3.4.0，OPNsense 26.1.11_10 QEMU KVM，FreeBSD VNET，实际 FIB 与 PF",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-stage-schedule",
+      "exit": 0,
+      "transcriptSha256": "ff5bbcecfba661271052d5246a2e5d1370608dfd74cf4b87385a92f79c8675aa",
+      "outputExcerpt": ["--- PASS: TestIsolatedServeBrowser (23.80s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "0247240acd5a208cd81f88c471e6f34645844d081437ead2ab9b2f34992383ab",
+      "planHash": "dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc",
+      "outputExcerpt": ["real Linux returned identical signed preparation through both mTLS endpoints", "--- PASS: TestIsolatedServeBrowser (18.47s)"]
+    },
+    {
+      "command": "TMPDIR=/dev/shm/switchyard-stage-discovery.jeU95D SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "f369bdd200d03004d6a6655b740220af1474ec7d43e5808583f945c42983a029",
+      "serialSha256": "a9ecfbb9e73cf6c0214da37e61c6c474fb262612863a5c5a714445600ebbf78d",
+      "planHash": "8906df431cce028dcb18b22b89050ba61b483f1634b49db6d694021995ac3008",
+      "outputExcerpt": ["native OPNsense discovered its current PrepareReturn from Work without a permit file", "--- PASS: TestIsolatedServeBrowser (68.42s)"]
+    }
+  ],
+  "scope": [
+    "两个正式协调器签发的各阶段可经证书作用域发现。已收录标记对应不可变回执。未登记证书、非法阶段和未满足依赖的另一个作用域分别返回拒绝、无效和等待。",
+    "Linux 和 OPNsense 的正式回程入口在没有许可文件时实际从 Work mTLS 取得许可，继续核对原生路径并完成持久签名和当前续报。另一副本使用显式许可精确重放，保持已发布使用方式。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "5c9df9d2c3030f1158cf6db4810671e122fdbd32b58187c0b5a5b678b1b0bf92", "result": "OPNsense 装配完成后，首次只读预览收到 503，尚未到许可证发现。"},
+    {"exit": 1, "transcriptSha256": "36e2b0560cea86400d242fbb7662f3e15f88d50ca59b575d7b04aea6d0b36b1e", "result": "第二次运行注册编译输入时实际 etcd 事务超时。第三次将 QEMU 临时运行文件放到内存文件系统，完整通过。etcd 验收模式保持相同。"}
+  ],
+  "limitations": [
+    "本次原生设备仅验证回程。其它阶段由正式协调器和测试签名验证。无人值守节点循环、原生联合激活和补偿尚需验收。"
+  ]
+}

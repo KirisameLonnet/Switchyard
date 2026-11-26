@@ -69,10 +69,18 @@ func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, con
 		}
 		return step
 	}
+	checkDiscovery := func(machine v1.RoutedReceiptServiceClient, p domain.RouteStagePermit, recorded bool) {
+		t.Helper()
+		reply, err := machine.CurrentRouteStage(ctx, &v1.CurrentRouteStageRequest{Stage: string(p.Target.Stage)})
+		if err != nil || string(reply.Permit) != testJSON(t, p) || reply.Recorded != recorded {
+			t.Fatalf("stage discovery did not return exactly the scoped permit with recorded=%t: %v", recorded, err)
+		}
+	}
 	record := func(step pendingStep, signer ed25519.PrivateKey, replica int) int64 {
 		t.Helper()
 		p := step.Permit
 		machine := nodes.authorized[p.Target.Scope][replica]
+		checkDiscovery(machine, p, false)
 		claimed, err := machine.ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: []byte(testJSON(t, p))})
 		if err != nil {
 			t.Fatalf("formal mTLS claim of scheduled %s: %v", p.Target.Stage, err)
@@ -94,6 +102,7 @@ func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, con
 		if _, err := nodes.authorized[p.Target.Scope][1-replica].RecordRouteStageReceipt(ctx, request); err != nil {
 			t.Fatalf("peer mTLS replay for scheduled %s: %v", p.Target.Stage, err)
 		}
+		checkDiscovery(nodes.authorized[p.Target.Scope][1-replica], p, true)
 		proof, err := intent.Get(ctx, prefix(p.Target.Scope)+"receipts/"+encoded(p.OperationID))
 		if err != nil || len(proof.Kvs) != 1 || proof.Kvs[0].Version != 1 || proof.Kvs[0].CreateRevision <= step.revision {
 			t.Fatalf("scheduled stage receipt was not persisted exactly once: %v", err)
@@ -111,6 +120,17 @@ func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, con
 		}
 	}
 	linuxReturn := wait(mixedLinuxScope, domain.PrepareReturn)
+	request := &v1.CurrentRouteStageRequest{Stage: string(domain.PrepareReturn)}
+	if _, err := nodes.bystander.CurrentRouteStage(ctx, request); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("undeclared certificate discovered a route stage: %v", err)
+	}
+	if _, err := nodes.authorized[mixedLinuxScope][0].CurrentRouteStage(ctx,
+		&v1.CurrentRouteStageRequest{Stage: "unsupported"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("unknown stage discovery returned %v", err)
+	}
+	if _, err := nodes.authorized[mixedPFScope][0].CurrentRouteStage(ctx, request); status.Code(err) != codes.NotFound {
+		t.Fatalf("the PF node should be waiting for its distinct return permit: %v", err)
+	}
 	if current(mixedPFScope, domain.PrepareReturn).revision != 0 || current(mixedLinuxScope, domain.ActivateIngress).revision != 0 {
 		t.Fatal("the coordinator authorized a stage before its native prerequisites")
 	}

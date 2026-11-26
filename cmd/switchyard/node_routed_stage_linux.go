@@ -22,7 +22,7 @@ type nodeLinuxReturnConfig struct {
 }
 
 func runNodeRoutedPrepareReturn(args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard node-routed-prepare-return --config FILE --permit FILE --sign-key FILE [--refresh]")
+	usage := errors.New("usage: switchyard node-routed-prepare-return --config FILE --sign-key FILE [--permit FILE] [--refresh]")
 	flags := flag.NewFlagSet("node-routed-prepare-return", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, permitFile, signKey singleArgument
@@ -30,14 +30,11 @@ func runNodeRoutedPrepareReturn(args []string, out io.Writer) error {
 	flags.Var(&permitFile, "permit", "")
 	flags.Var(&signKey, "sign-key", "")
 	refresh := flags.Bool("refresh", false, "observe the previously confirmed return")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !permitFile.set || !signKey.set {
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set {
 		return usage
 	}
 	var config nodeLinuxReturnConfig
-	var permit domain.RouteStagePermit
-	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil || readAuthorizeInput(permitFile.value, &permit, 128<<10) != nil ||
-		!permit.Valid() || permit.Target.Stage != domain.PrepareReturn || permit.Target.Platform != "linux" ||
-		permit.Target.Scope != config.Scope {
+	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil {
 		return domain.ErrRouteStagePermit
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 24*time.Second)
@@ -58,6 +55,10 @@ func runNodeRoutedPrepareReturn(args []string, out io.Writer) error {
 	}
 	defer connection.Close()
 	receiver := v1.NewRoutedReceiptServiceClient(connection)
+	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "linux", domain.PrepareReturn, *refresh)
+	if err != nil {
+		return err
+	}
 	if *refresh {
 		return reportNodeRouteStageObservation(ctx, receiver, out,
 			func(authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)) (domain.SignedRouteStageObservation, error) {

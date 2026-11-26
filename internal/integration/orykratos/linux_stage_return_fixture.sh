@@ -39,8 +39,12 @@ run_linux_stage_return() {
   stage_config=$1
   stage_key=$2
   shift 2
+  case ${1:-} in
+    discover) shift ;;
+    *) set -- --permit /tmp/linux-stage-fixture/permit.json "$@" ;;
+  esac
   docker exec "$node" /tmp/switchyard node-routed-prepare-return \
-    --config "/tmp/linux-stage-fixture/$stage_config.json" --permit /tmp/linux-stage-fixture/permit.json \
+    --config "/tmp/linux-stage-fixture/$stage_config.json" \
     --sign-key "/tmp/linux-stage-fixture/$stage_key.seed" "$@"
 }
 
@@ -70,7 +74,7 @@ exercise_linux_stage_return() {
   docker exec "$node" "$native_ip" -4 route del 192.0.2.2/32
   docker exec "$node" /bin/sh -ec 'set -- /tmp/linux-stage-journal/route-return-*.json; test ! -e "$1"'
 
-  run_linux_stage_return first signing > "$work/linux-stage-native-receipt.json"
+  run_linux_stage_return first signing discover > "$work/linux-stage-native-receipt.json"
   run_linux_stage_return second signing | cmp - "$work/linux-stage-native-receipt.json"
   transfer_routed_receipt linux-stage-native-receipt
   docker exec --user 10000 "$ory" touch /tmp/linux-stage-receipt-ready
@@ -80,7 +84,7 @@ exercise_linux_stage_return() {
   reject_linux_stage_return 'directly attached return path could not be verified' second signing --refresh
   docker exec "$node" "$native_ip" -6 route del 2001:db8:1::2/128
   run_linux_stage_return second signing --refresh > "$work/linux-stage-second-observation.json"
-  run_linux_stage_return first signing --refresh > "$work/linux-stage-native-observation.json"
+  run_linux_stage_return first signing discover --refresh > "$work/linux-stage-native-observation.json"
   transfer_routed_receipt linux-stage-second-observation
   transfer_routed_receipt linux-stage-native-observation
 
