@@ -15,10 +15,11 @@
       "deadd10": "make check（gate.makeCheckOnDeadd10，/tmp/check-deadd10.log）；已由 e44c377 取代；未运行 serve-mixed-native",
       "e44c377": "make check 与 mcp-smoke（gate.makeCheckOnE44c377、gate.mcpSmokeOnE44c377；/tmp/check-e44c377.log、/tmp/mcp-e44c377.log）；未运行 serve-mixed-native；已由 e8f699c 取代",
       "e8f699c": "make check 与 mcp-smoke（gate.makeCheckOnE8f699c、gate.mcpSmokeOnE8f699c；/tmp/check-e8f699c.log、/tmp/mcp-e8f699c.log）；未运行 serve-mixed-native；已由 b44466b 取代",
+      "82a874e": "未运行任何门禁；仅承载第三次 serve-mixed-native 运行（私有 daemon 启动器加固后复跑）",
       "b44466b": "make check 与 mcp-smoke（gate.makeCheck、gate.mcpSmoke；/tmp/check-b44466b.log、/tmp/mcp-b44466b.log）；未运行 serve-mixed-native"
     },
     "cleanWorktree": true,
-    "scope": "三次 serve-mixed-native 运行分别在 16bd3ba 干净检出（记录写入前）、16bd3ba 加 29 个已修改与 17 个未跟踪条目（确认现有未提交成果不破坏该验收）、82a874e 干净检出（私有 daemon 启动器加固并重启后）上进行。门禁与运行的检出不同：16bd3ba 与 42f55ff 各跑过一次 make check，deadd10 跑过一次 make check，e8f699c 与 b44466b 各跑过 make check 与 mcp-smoke（gate.mcpSmoke 为单槽条目，最近一次为 b44466b；更早的 e8f699c、e44c377 与 deadd10 实测保留在 gate.mcpSmokeOnE8f699c、gate.mcpSmokeOnE44c377 与 gate.mcpSmokeOnDeadd10），见 gate 与 gateCheckouts。"
+    "scope": "三次 serve-mixed-native 运行分别在 16bd3ba 干净检出（记录写入前）、16bd3ba 加 29 个已修改与 17 个未跟踪条目（确认现有未提交成果不破坏该验收）、82a874e 干净检出（私有 daemon 启动器加固并重启后）上进行。门禁与运行的检出不同：16bd3ba、42f55ff、deadd10 各跑过一次 make check；e44c377、e8f699c、b44466b 各跑过 make check 与 mcp-smoke；82a874e 只承载第三次 serve-mixed-native 运行，未运行任何门禁。gate.mcpSmoke 为单槽条目，最近一次为 b44466b；更早的 e8f699c、e44c377 与 deadd10 的 mcp-smoke 实测保留在 gate.mcpSmokeOnE8f699c、gate.mcpSmokeOnE44c377 与 gate.mcpSmokeOnDeadd10。见 gate 与 gateCheckouts。"
   },
   "environment": {
     "linux": "内核 6.18.60-2-cachyos-lts；nftables 1.1.7；Go 1.27.4-X:nodwarf5；rootless Docker 29.9.3，data-root ~/.cache/switchyard/rootless-docker-29.9.3/data（overlay2，非系统 daemon）",
