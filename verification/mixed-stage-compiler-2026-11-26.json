@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-931", "icsm-932", "icsm-935"],
+  "checkout": "38c406c 加本提交的混合 v2 编译、解释、OPNsense 原生回程观察及相应夹具。",
+  "environment": {
+    "compiler": "Go 1.27.4-X:nodwarf5，真实 switchyard compile 和 explain-plan 进程",
+    "router": "OPNsense 26.1.11_10 amd64，FreeBSD 14.3-RELEASE-p16，QEMU 11.1.3 KVM",
+    "diskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两个正式 serve，Kratos、PostgreSQL、独立 mTLS etcd 3.6.17，rootless Docker 29.9.3 隔离回环"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_MIXED_V2_TEST_CLI=<本地构建> SWITCHYARD_MIXED_TEST_CLI=<本地构建> go test -count=1 -v ./internal/compiler -run '^TestMixed(V2|RoutesAcrossProcesses)'",
+      "exit": 0,
+      "transcriptSha256": "fd0010c000485104fb57386b02c931be53b1786f388aac80954b29bf27bdc215",
+      "v2PlanHash": "474c61543b1417d00ea9cd979be752ef923a27e26be5228be61600479de8abee",
+      "v1PlanHash": "8b00c9052ca6a5b51e29fbeba47741cf2530a1e8461065249c0492eae1f502a8",
+      "outputExcerpt": [
+        "three shipped compile processes reproduced staged mixed v2 PlanHash 474c61543b1417d00ea9cd979be752ef923a27e26be5228be61600479de8abee",
+        "shipped explain-plan verified the bound PF FIB-0 selection; remote preparation could not substitute its local counterpart"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_RETURN_ROUTE=1 SWITCHYARD_PF_TEST_SERIAL_COPY=<私有串口日志> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "43ee6b118549658a562be2355890858e40f647cae88d29e320e9cbb836df5ec5",
+      "guestSerialSha256": "3177b3d48d71d13e2262122affafb4fc4f6dddf4deb3489b76d7402a2885a965",
+      "nativeV1PlanHash": "b1a5de100c1adabc34e026c5f74c1e1ec25c27965eb8ca87ea4134ec8de6a1d7",
+      "outputExcerpt": [
+        "native FIB-0 return observation bound both families, detected a same-device gateway and more-specific route change, and rejected multipath, missing and blackhole routes",
+        "--- PASS: TestIsolatedServeBrowser (72.90s)"
+      ]
+    }
+  ],
+  "scope": [
+    "同一冻结图在 v1 受整个节点的循环激活依赖阻断；v2 以不同阶段表达顺序。保留本机三项准备，并绑定 PF 所选回程快照、状态、链路、原生设备、下一跳及直连前缀。对换为远端准备的制品即使重算哈希也拒绝解释。v1 的真实 CLI 回归继续通过。",
+    "一台真实 OPNsense 及独立 VNET 入口中实查 IPv4 和 IPv6 直连、间接回程及更具体前缀；同设备更换网关后输出变化。添加同前缀第二原生下一跳确实触发拒绝；删除第二路径以后恢复观察。原生黑洞与缺路拒绝输出。既有 v1 原生预检和正式双副本合同也在同一轮通过。"
+  ],
+  "limitations": [
+    "v2 路径图采自编译夹具。新只读 FIB-0 选择器在真实来宾验证，尚未进入 v2 阶段签发、原生准备、回执或正式提交。在真实串行双平台拓扑中实际安装、转发、故障补偿与可恢复性仍待验证。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "8a96a56f3fde4226bf377cea3ebd5ec58d83ec8e03f381ea1d5948ce791a98b6", "result": "来宾输出显示 netstat libxo 的原生 route-information 层及预期 FIB 路由。按实测结构修正校验后，同一真实首次直连和其他场景均通过。"}
+  ],
+  "nativeContracts": [
+    "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/14.3/sys/netlink/route/rt.c",
+    "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/14.3/usr.bin/netstat/route_netlink.c"
+  ]
+}

@@ -105,6 +105,8 @@ designDescriptions:
 
           固定版本的隔离来宾已分别验证 IPv4 TCP 和 IPv6 UDP 的双网关切换、双向通信及独立 ACL。IPv6 UDP 验收移除并恢复真实出口回程路由，核对目标端收到请求且无法回复的故障，并用该来宾的正式原生观察完成正式控制面的编译发布。正式节点安装与接管仍须独立验证。
 
+          混合 v2 的 FIB-0 回程观察通过原生最长匹配和同地址族路由表双采样，核对所选前缀、出设备和下一跳。间接回程的网关须在同设备获得单一直接路由，回程与网关各自不能是多路径、丢弃、本机或未知状态。只读观察不写 FIB。它可用于构建后续回程准备证明，阶段许可和原生执行的闭环仍需独立验收。
+
 
           DNS 目的集合优先复用原生 Dnsmasq Firewall Alias IPset 功能。现网 Unbound 没有 dnstap，不能假设可采集 dnstap；平台不支持的精确 TTL 或
           per-client DNS 归因必须返回能力限制。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。

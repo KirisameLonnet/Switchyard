@@ -185,12 +185,6 @@ func systemVersion(raw string) (string, bool) {
 	return fields[1], true
 }
 
-func validGateway(name string) bool {
-	return len(name) > 0 && len(name) <= 32 && strings.IndexFunc(name, func(r rune) bool {
-		return !(r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r == '_' || r == '-')
-	}) < 0
-}
-
 func tokenCapability(output, prefix, positive, negative string) string {
 	var enabled, disabled bool
 	for line := range strings.SplitSeq(output, "\n") {

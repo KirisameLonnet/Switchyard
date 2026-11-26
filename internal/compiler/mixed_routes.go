@@ -44,17 +44,21 @@ func mixedObservationSchema(linux, opnsense *intentJSONSchema) *intentJSONSchema
 }
 
 func readMixedObservations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (hostObservations, opnsenseObservations, error) {
+	return readMixedObservationVersion(tenant, byKind, MixedRouteInventorySchema, MixedRouteCapabilitiesSchema)
+}
+
+func readMixedObservationVersion(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot, inventoryVersion, capabilitiesVersion string) (hostObservations, opnsenseObservations, error) {
 	var inventory, capabilities mixedObservation
 	inventoryShape := mixedObservationSchema(hostInventorySchema(), opnsenseInventorySchema())
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], inventoryShape, &inventory); err != nil ||
-		inventory.SchemaVersion != MixedRouteInventorySchema {
+		inventory.SchemaVersion != inventoryVersion {
 		return hostObservations{}, opnsenseObservations{}, CompileDiagnostic{
 			Code: "stale-input", Field: "inventory", Details: "complete Linux and OPNsense inventory sections are required",
 		}
 	}
 	capabilityShape := mixedObservationSchema(hostCapabilitiesSchema(), opnsenseCapabilitiesSchema())
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], capabilityShape, &capabilities); err != nil ||
-		capabilities.SchemaVersion != MixedRouteCapabilitiesSchema {
+		capabilities.SchemaVersion != capabilitiesVersion {
 		return hostObservations{}, opnsenseObservations{}, CompileDiagnostic{
 			Code: "unsupported-capability", Field: "capabilities", Details: "complete Linux and OPNsense capability sections are required",
 		}
@@ -131,8 +135,8 @@ func compileMixedRoutes(tenant string, manifest domain.SnapshotManifest, byKind 
 	for _, scope := range pfScopes {
 		local := compileNodeScope{scope.NodeID, scope.NamespaceID}
 		remote := make(map[RouteScope]bool)
-		plan, err := pf.lower(local, resolved.Policy, &classes, func(input domain.PathTraceInput, selected domain.PathTraceResult) error {
-			return collectHostDependencies(local, input, selected, managed, remote)
+		plan, err := pf.lower(local, resolved.Policy, &classes, func(witness domain.PathWitnessInput, selected domain.PathTraceResult, _ domain.OPNsenseFilterRule) error {
+			return collectHostDependencies(local, witness.Trace, selected, managed, remote)
 		})
 		if err != nil {
 			return empty, err

@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"os/signal"
 	"reflect"
@@ -25,18 +26,31 @@ import (
 )
 
 func runNodeOPNsenseInspect(args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard node-opnsense-inspect --gateway NAME [--rule UUID --lease ID]")
+	usage := errors.New("usage: switchyard node-opnsense-inspect --gateway NAME [--rule UUID --lease ID] | --return-destination IP")
 	flags := flag.NewFlagSet("node-opnsense-inspect", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var gateway, rule, lease singleArgument
+	var gateway, rule, lease, returnDestination singleArgument
 	flags.Var(&gateway, "gateway", "")
 	flags.Var(&rule, "rule", "")
 	flags.Var(&lease, "lease", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !gateway.set || rule.set != lease.set {
+	flags.Var(&returnDestination, "return-destination", "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 ||
+		gateway.set == returnDestination.set || rule.set != lease.set || rule.set && !gateway.set {
 		return usage
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
 	defer cancel()
+	if returnDestination.set {
+		destination, err := netip.ParseAddr(returnDestination.value)
+		if err != nil {
+			return usage
+		}
+		observation, err := opnsense.ObserveReturnRoute(ctx, destination)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(observation)
+	}
 	if rule.set {
 		evidence, err := opnsense.ObserveScopedRule(ctx, rule.value, lease.value, gateway.value)
 		if err != nil {

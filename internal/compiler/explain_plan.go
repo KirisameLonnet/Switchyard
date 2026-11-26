@@ -43,6 +43,7 @@ type CompiledTrafficExplanation struct {
 	Path              *domain.PathTraceResult     `json:"path,omitempty"`
 	NativeRules       []CompiledRuleReference     `json:"nativeRules"`
 	NativePFRule      *CompiledPFRuleReference    `json:"nativePfRule,omitempty"`
+	NativePFReturn    *domain.OPNsenseReturnRoute `json:"nativePfReturn,omitempty"`
 	PlannedPFGateways []OPNsensePlannedGateway    `json:"plannedPfGateways,omitempty"`
 	DomainAttribution string                      `json:"domainAttribution"`
 }
@@ -106,6 +107,9 @@ func ExplainCompiledTraffic(raw []byte, tenant, planHash string, packet Compiled
 		}
 		return empty, ErrUnprovenIngress
 	}
+	if header.SchemaVersion == MixedRoutePlanSchemaV2 {
+		return explainMixedV2Traffic(raw, tenant, planHash, packet)
+	}
 	plan, _, err := verifyLinuxHostRelease(raw, tenant, planHash)
 	if err != nil {
 		return empty, err
@@ -114,6 +118,37 @@ func ExplainCompiledTraffic(raw []byte, tenant, planHash string, packet Compiled
 		if native.Program.NodeID == packet.NodeID && native.Program.NamespaceID == packet.NamespaceID {
 			return explainRoutedTraffic(planHash, plan.Inputs, plan.IR, native, packet)
 		}
+	}
+	return empty, ErrUnprovenIngress
+}
+
+func explainMixedV2Traffic(raw []byte, tenant, hash string, packet CompiledPacket) (CompiledTrafficExplanation, error) {
+	var empty CompiledTrafficExplanation
+	mixed, err := verifyMixedRouteArtifactV2(raw, tenant, hash)
+	if err != nil {
+		return empty, err
+	}
+	scope := RouteScope{packet.NodeID, packet.NamespaceID}
+	for _, plan := range mixed.Linux {
+		if plan.scope() == scope {
+			return explainRoutedTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan, packet)
+		}
+	}
+	for _, plan := range mixed.OPNsense {
+		if plan.Native.scope() != scope {
+			continue
+		}
+		result, err := explainOPNsenseTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan.Native, packet)
+		if err != nil || result.NativePFRule == nil {
+			return result, err
+		}
+		for _, path := range plan.ReturnPaths {
+			if path.RuleUUID == result.NativePFRule.UUID {
+				result.NativePFReturn = &path.Route
+				return result, nil
+			}
+		}
+		return empty, ErrInvalidPlan
 	}
 	return empty, ErrUnprovenIngress
 }

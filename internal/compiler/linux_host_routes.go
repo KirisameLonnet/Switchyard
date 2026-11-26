@@ -174,6 +174,14 @@ func compileLinuxHostRoutes(tenant string, manifest domain.SnapshotManifest, byK
 }
 
 func lowerHostPlans(observed hostObservations, resolved domain.Policy, managedNodes map[string][]LinuxHostScope) ([]LinuxHostNativePlan, error) {
+	return lowerHostPlansWithWitnesses(observed, resolved, managedNodes, nil)
+}
+
+type selectedLinuxPath func(compileNodeScope, domain.PathWitnessInput, domain.PathTraceResult) error
+
+func lowerHostPlansWithWitnesses(observed hostObservations, resolved domain.Policy, managedNodes map[string][]LinuxHostScope,
+	selected selectedLinuxPath,
+) ([]LinuxHostNativePlan, error) {
 	scopes := make([]compileNodeScope, 0, len(observed.ingresses))
 	sourceCount := 0
 	for scope, entries := range observed.ingresses {
@@ -193,7 +201,7 @@ func lowerHostPlans(observed hostObservations, resolved domain.Policy, managedNo
 	plans := make([]LinuxHostNativePlan, 0, len(scopes))
 	var routeCount int
 	for _, scope := range scopes {
-		plan, err := lowerHostRoutes(scope, observed.leases[scope], observed.ingresses[scope], observed.witnesses, policy, managedNodes)
+		plan, err := lowerHostRoutes(scope, observed.leases[scope], observed.ingresses[scope], observed.witnesses, policy, managedNodes, selected)
 		if err != nil {
 			return nil, err
 		}
@@ -278,6 +286,7 @@ func readHostObservations(tenant string, byKind map[domain.SnapshotKind]domain.S
 
 func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources []domain.LinuxForwardBlock,
 	witnesses map[hostPathKey]indexedHostPath, policy hostRoutePolicy, nodes map[string][]LinuxHostScope,
+	selected selectedLinuxPath,
 ) (LinuxHostNativePlan, error) {
 	var empty LinuxHostNativePlan
 	sort.Slice(sources, func(i, j int) bool {
@@ -325,6 +334,11 @@ func lowerHostRoutes(scope compileNodeScope, lease hostNodeCapability, sources [
 		used[key] = true
 		if err := collectHostDependencies(scope, witness.witness.Path.Trace, witness.trace, nodes, remote); err != nil {
 			return empty, err
+		}
+		if selected != nil {
+			if err := selected(scope, witness.witness.Path, witness.trace); err != nil {
+				return empty, err
+			}
 		}
 		if witness.snat != nil {
 			snat := *witness.snat

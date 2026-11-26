@@ -320,8 +320,10 @@ func compileOPNsenseRoutes(tenant string, manifest domain.SnapshotManifest, byKi
 	return result, nil
 }
 
+type selectedOPNsensePath func(domain.PathWitnessInput, domain.PathTraceResult, domain.OPNsenseFilterRule) error
+
 func (o opnsenseObservations) lower(scope compileNodeScope, policy domain.Policy, classCount *int,
-	selected func(domain.PathTraceInput, domain.PathTraceResult) error,
+	selected selectedOPNsensePath,
 ) (OPNsenseNativePlan, error) {
 	var empty OPNsenseNativePlan
 	plan := OPNsenseNativePlan{NodeID: scope.node, NamespaceID: scope.namespace}
@@ -377,7 +379,7 @@ func comparePFIngress(a, b OPNsenseManagedIngress) int {
 }
 
 func (o opnsenseObservations) lowerClass(scope compileNodeScope, ingress domain.LinuxForwardBlock, class PolicyTrafficClass,
-	selected func(domain.PathTraceInput, domain.PathTraceResult) error,
+	selected selectedOPNsensePath,
 ) (OPNsensePlannedRoute, opnsenseSelector, error) {
 	var empty OPNsensePlannedRoute
 	selector, exact := opnsenseClassSelector(ingress.Interface, ingress.SubjectID, class)
@@ -407,7 +409,7 @@ func (o opnsenseObservations) lowerClass(scope compileNodeScope, ingress domain.
 			return empty, selector, diagnostic
 		}
 		if selected != nil {
-			if err := selected(path.witness.Path.Trace, trace); err != nil {
+			if err := selected(path.witness.Path, trace, candidate.Evidence.Rule); err != nil {
 				return empty, selector, err
 			}
 		}

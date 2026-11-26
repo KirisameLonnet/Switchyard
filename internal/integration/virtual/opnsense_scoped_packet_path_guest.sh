@@ -34,6 +34,9 @@ jexec swy-ingress ifconfig epair0b inet 192.0.2.43/32 alias
 jexec swy-ingress ifconfig epair0b inet 192.0.2.44/32 alias
 packet_exit swy-exit-a epair1a 198.51.100.1 198.51.100.14
 packet_exit swy-exit-b epair2a 198.51.101.1 198.51.101.15
+if [ -r /mnt/probe/return-route.sh ]; then
+  . /mnt/probe/return-route.sh
+fi
 for peer in swy-exit-a swy-exit-b; do
   for attempt in $(seq 1 30); do
     if grep -qx ready "$work/packet-$peer.log"; then break; fi

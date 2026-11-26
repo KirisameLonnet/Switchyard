@@ -126,6 +126,8 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 以 `--compiler-version switchyard.mixed-route.release.v1` 可生成 Linux 与 OPNsense 混合制品。正式预览、提交和制品下载也支持该编译器。混合清单与能力快照各自包含 `linux`、`opnsense` 两段。制品绑定两个平台的原生计划、一份依赖图及单个 PlanHash。`explain-plan` 用该哈希解释具体入口；Work 按节点报告确认进度。正式协调器先签发下游许可，读到同发布的 OPNsense 安装回执及新鲜签名观察后才签发依赖它的 Linux 许可。已激活上游的故障补偿和真实混合转发仍待联测。[混合离线编译验证](verification/mixed-route-compiler-2026-11-25.json) · [正式混合发布联测](verification/mixed-route-formal-release-2026-11-26.json) · [正式自动协调验收](verification/opnsense-automatic-follow-2026-11-26.json)
 
+以 `--compiler-version switchyard.mixed-route.release.v2` 可离线编译新版混合快照，分开入口保护、回程准备及入口激活，`explain-plan` 可按 PlanHash 核对 PF 回程选路。正式发布目前使用 v1。[分阶段编译和原生 FIB-0 观察验收](verification/mixed-stage-compiler-2026-11-26.json)
+
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 
 在 OpenWrt 25.12.6 x86/64 上运行 `switchyard node-openwrt-inspect`，可独立读取 UCI 已提交声明、netifd 接口状态、fw4 渲染结果及活动 nftables 表摘要。共享 UCI 待提交修改或两次采样不一致时返回失败，声明和活动摘要可用于判断原生 reload 前后的变化。[OpenWrt 原生观察验收](verification/openwrt-native-observation-2026-11-25.json)
@@ -199,6 +201,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 直连 WireGuard 支持按声明顺序选择备用出口。发布绑定前序不可用出口的租约、peer 与专用选表，节点确认该表为空后才切换。未知状态拒绝发布，全部已知不可用时阻断受管流量。签名 Linux 来宾已实测通过四次正式发布完成主出口、独立备用、阻断和主出口恢复。[v8 备用出口验收](verification/linux-wireguard-standby-work-2026-11-25.json)
 
 在 OPNsense 26.1.11_10 amd64 上运行 `switchyard node-opnsense-inspect --gateway NAME`，读取 FIB 数量、活动 PF 规则摘要、FRR 版本、DNS 能力、规则视图及原生网关清单。`gatewayListed` 为 `true` 表示清单列出该网关，为 `false` 表示确认缺失；无法读取清单时省略该字段。网关可达性需要独立验证。[OPNsense 隔离验证](verification/opnsense-observation-2026-11-25.json)
+
+运行 `switchyard node-opnsense-inspect --return-destination IP` 可读取 FIB-0 当前回程前缀、原生设备和直连网关证据。若没有唯一原生选路或双轮观察不一致，命令拒绝输出。[双栈回程观察验收](verification/mixed-stage-compiler-2026-11-26.json)
 
 追加 `--rule UUID --lease ID` 可读取现有受管规则的精确选择器、当前和候选网关以及活动 PF 摘要。规则归属、模型或实际 PF 核对失败时，命令拒绝输出证据。[受管规则隔离验证](verification/opnsense-scoped-observation-2026-11-25.json)
 

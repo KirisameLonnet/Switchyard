@@ -2400,3 +2400,23 @@ evidence:
       - icsm-109
     limitations:
       - 已验证显式登记及读取；原生发现、绑定、业务变更、清单和审计仍开放
+  - id: icsm-1026
+    title: 混合 v2 离线阶段 PlanHash 及 OPNsense 原生双栈回程读回
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-stage-compiler-2026-11-26.json
+    scenario: 实际 CLI 多进程编译与解释、v1 回归、拒绝跨节点替代本机准备；真实 PF 来宾测试双栈、备选下一跳、前缀、冲突多路径和缺路
+    version: 38c406c 加本地改动，Go 1.27.4、OPNsense 26.1.11_10、FreeBSD 14.3-RELEASE-p16
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-931
+      - icsm-932
+      - icsm-935
+      - icsm-76
+      - icsm-77
+      - icsm-97
+      - icsm-262
+    limitations:
+      - 离线图来自夹具，FIB 真实观察；v2 尚未接通正式发布、作用域许可、原生协调和故障补偿

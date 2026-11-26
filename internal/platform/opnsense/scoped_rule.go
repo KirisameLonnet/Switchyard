@@ -11,6 +11,12 @@ import (
 	"switchyard/internal/domain"
 )
 
+func validGateway(name string) bool {
+	return len(name) > 0 && len(name) <= 32 && strings.IndexFunc(name, func(r rune) bool {
+		return !(r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r == '_' || r == '-')
+	}) < 0
+}
+
 // Interpret the fixed platform's numeric PF rendering for one exact pass.
 // Additional matching fields, state options and gateway pools require a
 // different native profile.

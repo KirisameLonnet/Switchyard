@@ -1,0 +1,118 @@
+package compiler
+
+import (
+	"encoding/json"
+	"slices"
+
+	"switchyard/internal/domain"
+)
+
+func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteCompilationV2, error) {
+	var candidate, empty mixedRouteCompilationV2
+	if len(raw) > maxPlanIRBytes || !validPathDigest(hash) || !decodeCanonicalArtifact(raw, &candidate) ||
+		candidate.SchemaVersion != MixedRoutePlanSchemaV2 || candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV2 ||
+		candidate.IR.Policy.TenantID != tenant || candidate.IR.Policy.Policy.Default == nil ||
+		candidate.IR.Policy.Policy.Default.Kind != domain.ActionBlock || !IsLinuxHostPlan(candidate.IR.LinuxPlanSchema) ||
+		candidate.PlanHash != hash || len(candidate.Linux) == 0 || len(candidate.OPNsense) == 0 ||
+		len(candidate.Linux)+len(candidate.OPNsense) > maxPlanSteps/len(mixedActivationStages) {
+		return empty, ErrInvalidPlan
+	}
+	native := mixedRouteCompilation{IR: candidate.IR, Linux: candidate.Linux}
+	for _, plan := range candidate.Linux {
+		if len(plan.PrerequisiteScopes) != 0 || len(plan.ExistingSNAT) != 0 {
+			return empty, ErrInvalidPlan
+		}
+	}
+	for _, plan := range candidate.OPNsense {
+		if len(plan.Native.PrerequisiteScopes) != 0 {
+			return empty, ErrInvalidPlan
+		}
+		native.OPNsense = append(native.OPNsense, plan.Native)
+	}
+	if checkMixedRoutePlans(native, tenant) != nil || !validMixedV2Steps(candidate) {
+		return empty, ErrInvalidPlan
+	}
+	for _, plan := range candidate.OPNsense {
+		if !validMixedPFReturns(tenant, plan) {
+			return empty, ErrInvalidPlan
+		}
+	}
+	ir, err := json.Marshal(candidate.IR)
+	if err != nil {
+		return empty, ErrInvalidPlan
+	}
+	identity, err := BindNativePlan(tenant, candidate.Inputs, ir, candidate.Steps)
+	if err != nil || identity.Hash != hash || !sameNativeSteps(identity.Steps, candidate.Steps) {
+		return empty, ErrInvalidPlan
+	}
+	return candidate, nil
+}
+
+func validMixedV2Steps(release mixedRouteCompilationV2) bool {
+	localSteps, err := mixedStageGraph(nil).steps(release)
+	if err != nil || len(release.Steps) != len(localSteps) {
+		return false
+	}
+	expected := make(map[string]domain.NativePlanStep, len(localSteps))
+	for _, step := range localSteps {
+		expected[step.ID] = step
+	}
+	for _, step := range release.Steps {
+		local, exists := expected[step.ID]
+		if !exists || local.NodeID != step.NodeID || local.Stage != step.Stage || local.ArtifactDigest != step.ArtifactDigest {
+			return false
+		}
+		for _, prerequisite := range local.Prerequisites {
+			if !slices.Contains(step.Prerequisites, prerequisite) {
+				return false
+			}
+		}
+		for _, prerequisite := range step.Prerequisites {
+			if slices.Contains(local.Prerequisites, prerequisite) {
+				continue
+			}
+			remote, exists := expected[prerequisite]
+			if !exists || local.NodeID == remote.NodeID || !validMixedRemoteStage(local.Stage, remote.Stage) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func validMixedRemoteStage(local, prerequisite domain.NativeStage) bool {
+	switch local {
+	case domain.PrepareReturn:
+		return prerequisite == domain.PrepareReturn
+	case domain.ActivateIngress:
+		return prerequisite == domain.ProtectIngress || prerequisite == domain.ActivateIngress
+	default:
+		return false
+	}
+}
+
+func validMixedPFReturns(tenant string, plan mixedOPNsensePlanV2) bool {
+	if len(plan.ReturnPaths) != len(plan.Native.Routes) {
+		return false
+	}
+	for i, path := range plan.ReturnPaths {
+		route := plan.Native.Routes[i]
+		rule := route.Candidates[0].Evidence.Rule
+		if path.RuleUUID != rule.UUID || path.ReplySource != rule.Destination || !path.Route.Valid() ||
+			path.Route.Device != rule.Device || path.Route.Destination != rule.Source || path.State.NodeID != plan.Native.NodeID ||
+			path.State.RoutingContextID != opnsenseRoutingContext || path.State.TenantID != tenant || path.Peer.TenantID != tenant ||
+			path.State.ID != path.Selection.StateID || path.Peer.ID != path.Selection.NextStateID || path.Selection.Kind != domain.ForwardSelected ||
+			path.Selection.OutgoingInterfaceID != rule.Device {
+			return false
+		}
+		for _, candidate := range route.Candidates {
+			trace := candidate.Path.Return
+			index := slices.Index(trace.Selections, path.Selection)
+			if trace.Snapshot != path.Snapshot || path.State.Family != candidate.Path.Family || path.Peer.Family != candidate.Path.Family ||
+				index < 0 || index+1 >= len(trace.StateIDs) || trace.StateIDs[index] != path.State.ID || trace.StateIDs[index+1] != path.Peer.ID {
+				return false
+			}
+		}
+	}
+	return true
+}

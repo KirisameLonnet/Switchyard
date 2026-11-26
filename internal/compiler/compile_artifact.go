@@ -64,6 +64,19 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 		}
 		return data, plan.PlanHash, nil
 	}
+	if version == MixedRouteReleaseCompilerV2 {
+		// Only explicit offline compilation is enabled for this version. The
+		// formal publisher will select it once stage permits are implemented.
+		plan, err := compileMixedRoutesV2(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		data, err := json.Marshal(plan)
+		if err != nil || len(data) > maxPlanIRBytes {
+			return nil, "", ErrInvalidPlan
+		}
+		return data, plan.PlanHash, nil
+	}
 	backend, err := ReleaseCompilerVersion(byKind[domain.SnapshotCapabilities])
 	if err != nil {
 		return nil, "", err

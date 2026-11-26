@@ -12,6 +12,9 @@ prepare_formal_opnsense_node() {
   cp "$pf_fixture/opnsense_observe_guest.sh" "$work/pf-iso/observe.sh"
   cp "$pf_fixture/opnsense_scoped_rule_guest.sh" "$work/pf-iso/scoped-rule.sh"
   cp "$pf_fixture/opnsense_scoped_packet_path_guest.sh" "$work/pf-iso/scoped-packet-path.sh"
+  if [ "${SWITCHYARD_PF_TEST_RETURN_ROUTE:-0}" = 1 ]; then
+    cp "$pf_fixture/opnsense_return_route_guest.sh" "$work/pf-iso/return-route.sh"
+  fi
   cp "$pf_fixture/opnsense_formal_node_guest.sh" "$work/pf-iso/formal-node.sh"
   cp "$root/internal/platform/opnsense/native/scoped_filter.php" "$work/pf-iso/scoped-filter.php"
   cp "$root/internal/platform/opnsense/native/actions_switchyard.conf" "$work/pf-iso/actions_switchyard.conf"
@@ -116,6 +119,10 @@ exercise_formal_opnsense_node() {
   fi
   sha256sum "$work/pf-exchange/native.serial"
   if [ -n "${SWITCHYARD_PF_TEST_SERIAL_COPY:-}" ]; then
-    grep -q '^--- PASS: TestAdvancingOPNsenseRevision' "$SWITCHYARD_PF_TEST_SERIAL_COPY"
+    if [ "${SWITCHYARD_PF_TEST_RETURN_ROUTE:-0}" = 1 ]; then
+      grep -q '^native FIB-0 return observation bound both families' "$SWITCHYARD_PF_TEST_SERIAL_COPY"
+    else
+      grep -q '^--- PASS: TestAdvancingOPNsenseRevision' "$SWITCHYARD_PF_TEST_SERIAL_COPY"
+    fi
   fi
 }
