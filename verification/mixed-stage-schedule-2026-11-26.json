@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-935"],
+  "checkout": "13bc09e 加本提交的阶段调度和正式入口隔离夹具。",
+  "environment": {
+    "control": "实际双 serve，Kratos 26.2.0，PostgreSQL 17.7，意图及独立恢复 etcd 3.6.17",
+    "isolation": "rootless Docker 29.9.3，临时回环网络和测试节点证书",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-stage-schedule",
+      "exit": 0,
+      "transcriptSha256": "cf266ace5a9b46d37ef07843f4b8f7b73de7af08b995086cc5f809ea59f478dc",
+      "planHash": "ae7aa5dadeae7e39f86e056d0ee79b103c4d9db4450befdc3e9a2ee6df107589",
+      "outputExcerpt": [
+        "both formal coordinators auto-issued one attempt per stage, survived process replacement, and fenced the serial mixed activation",
+        "--- PASS: TestIsolatedServeBrowser (11.16s)"
+      ]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-stages",
+      "exit": 0,
+      "transcriptSha256": "d5a18e463e9daeb6e9381b9714a952803008189fb3efbaa4dd6fdef83baa75cb",
+      "outputExcerpt": ["--- PASS: TestIsolatedServeBrowser (13.37s)"]
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-schedule",
+      "exit": 0,
+      "transcriptSha256": "f468edb498716793be59882d74351e18771219f9b954cec1e8b6130202fb0de4",
+      "outputExcerpt": ["both official mixed coordinators issued the OPNsense prerequisite first", "--- PASS: TestIsolatedServeBrowser (10.05s)"]
+    }
+  ],
+  "scope": [
+    "正常入口提交后两个协调器抢占同一发布，共写 Linux 和 PF 各四条不可变操作。首次 Linux 回程许可未回执时实杀两个控制器并拉起，保留完全相同的操作和 etcd 修订。",
+    "etcd 修订证明 Linux 回程签名先于 PF 回程签发，PF 激活回执先于 Linux 激活签发。两 mTLS 节点客户领取并收录，Work 依次显示待确认、部分和全确认。删除传递就绪后旧链不能重新领取，历史安装仍可读。"
+  ],
+  "diagnostics": [
+    {
+      "exit": 1,
+      "transcriptSha256": [
+        "f8135ffd3e19e1dcffd52d63ea73995d34cfa9c1c896ed45df1ffb8d6b09210d",
+        "5cc6772afe8ff81337181d34c876b4e895cce37c4a5d1c60b060aabbcc8a94d3"
+      ],
+      "result": "两个并行回归均在越权预览收到 503。串行重跑分别达到合法请求成功、越权 403 和完整阶段断言。根因尚未确定。"
+    }
+  ],
+  "limitations": [
+    "阶段回执由专用测试签名生成。原生出口、防护和激活，自动续租到期路径，真实联合转发、后继版本和跨恢复权威接管待独立验收。"
+  ]
+}

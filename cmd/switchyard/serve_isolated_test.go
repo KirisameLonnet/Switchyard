@@ -362,7 +362,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				Scope: domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: "foreign-scope"}},
 		}
 	}
-	if mode == mixedScheduleMode || mode == pfLiveServeMode && opnsenseFollowFixture() {
+	if mode == mixedScheduleMode || mode == mixedStageScheduleMode || mode == pfLiveServeMode && opnsenseFollowFixture() {
 		config.RoutedCoordinator = []etcd.RoutedResourceScope{{TenantID: pfReleaseTenant, ResourceID: "policy"}}
 	}
 	if openWrtReceiptFixture(mode) {
@@ -373,7 +373,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				Scope: domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "node-1", NamespaceID: "foreign-scope"}},
 		}
 	}
-	if mode == mixedStageMode || mode == linuxStageReturnMode {
+	if mixedStageTransportMode(mode) {
 		config.GRPC.Work = pfReceiptFirst
 		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{
 			{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: mixedLinuxScope},
@@ -386,7 +386,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == inventoryServeMode {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
 	}
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedStageMode || mode == linuxStageReturnMode {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mixedStageTransportMode(mode) {
 		peerConfig.GRPC.Work = pfReceiptSecond
 	}
 	if mode == "serve-large-release" {
@@ -472,7 +472,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if mixedServeMode(mode) {
-		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners, pem, machines)
+		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners, pem, machines,
+			routedSchedulingReplicas{processes: [2]serveTestReplica{firstReplica, secondReplica},
+				configs: [2]serveConfig{config, peerConfig}, addresses: [2]string{replicaOne, replicaTwo}})
 		return
 	}
 	if openWrtServeMode(mode) {

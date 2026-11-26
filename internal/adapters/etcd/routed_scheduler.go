@@ -38,6 +38,7 @@ type routedDeploymentTarget struct {
 	inputGeneration uint64
 	plans           []compiler.LinuxHostNativePlan
 	pfPlans         []compiler.OPNsenseNativePlan
+	stagedScopes    []compiler.StagedRouteStep
 }
 
 func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourceScope) (RoutedScheduleObservation, error) {
@@ -60,6 +61,15 @@ func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourc
 	}
 	for _, plan := range target.pfPlans {
 		confirmed, err := s.reconcileOPNsenseScope(ctx, target, plan)
+		if !confirmed {
+			result.Unfinished++
+		}
+		if err != nil {
+			result.Blocked++
+		}
+	}
+	for _, activation := range target.stagedScopes {
+		confirmed, err := s.reconcileRouteStages(ctx, target, activation)
 		if !confirmed {
 			result.Unfinished++
 		}
@@ -131,6 +141,8 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 	}
 	target := routedDeploymentTarget{work: work, inputGeneration: release.InputGeneration}
 	switch format.SchemaVersion {
+	case compiler.MixedRoutePlanSchemaV2:
+		target.stagedScopes, err = compiler.StagedRouteReleaseActivations(artifact, work.TenantID, work.PlanHash)
 	case compiler.MixedRoutePlanSchema:
 		target.plans, target.pfPlans, err = compiler.MixedRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
 	case compiler.OPNsenseRoutePlanSchema:
@@ -147,7 +159,7 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 			return empty, at, ErrRoutedSchedule
 		}
 	}
-	if err != nil || len(target.plans)+len(target.pfPlans) > maxRecoveryScopes {
+	if err != nil || len(target.plans)+len(target.pfPlans)+len(target.stagedScopes) > maxRecoveryScopes {
 		return empty, at, ErrRoutedSchedule
 	}
 	return target, at, nil

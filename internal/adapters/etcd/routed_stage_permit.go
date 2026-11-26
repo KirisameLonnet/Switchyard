@@ -112,15 +112,16 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 			return empty, domain.ErrRouteStagePermit
 		}
 		oldHistory := routeStageOperationKey(s.root, scope, old.Permit.OperationID)
-		checked, err := s.txn(ctx).Then(clientv3.OpGet(oldHistory)).Commit()
+		oldReceipt := routeStageReceiptKey(s.root, scope, old.Permit.OperationID)
+		checked, err := s.txn(ctx).Then(clientv3.OpGet(oldHistory), clientv3.OpGet(oldReceipt)).Commit()
 		if err != nil {
 			return empty, domain.ErrRouteStagePermit
 		}
-		proof, err := transactionReads(checked.Responses, 1)
-		if err != nil || !sameDurableAssignment(rows[0], proof[0]) {
+		proof, err := transactionReads(checked.Responses, 2)
+		if err != nil || !sameDurableAssignment(rows[0], proof[0]) || proof[1] != nil {
 			return empty, domain.ErrRouteStagePermit
 		}
-		conditions = append(conditions, recordCondition(oldHistory, proof[0]))
+		conditions = append(conditions, recordCondition(oldHistory, proof[0]), recordCondition(oldReceipt, proof[1]))
 		permit.AttemptFence = old.Permit.AttemptFence + 1
 	} else if rows[2] != nil {
 		return empty, domain.ErrRouteStagePermit

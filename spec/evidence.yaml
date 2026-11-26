@@ -2540,3 +2540,19 @@ evidence:
       - icsm-132
     limitations:
       - 登记阶段的原生 UCI 写入由操作者执行。未覆盖自动登记、后继版本或原生路由出口。
+  - id: icsm-1034
+    title: 正式双副本自动调度混合 v2 阶段并在进程重启后续接
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-stage-schedule-2026-11-26.json
+    scenario: 两进程自动签发各阶段，在 Linux 回程许可未完成时实杀重启，保留许可；跨平台阶段顺序及撤销拒绝验证通过。
+    version: 13bc09e 加本提交，Kratos 26.2.0，PostgreSQL 17.7，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-935
+      - icsm-82
+      - icsm-84
+    limitations:
+      - 正式控制面和 mTLS，阶段用夹具签名；真实原生联合激活和跨代次仍待验收。

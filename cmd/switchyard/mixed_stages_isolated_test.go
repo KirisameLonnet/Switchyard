@@ -231,6 +231,7 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 		t.Fatal("a scoped machine claimed its old stage through a broken transitive chain")
 	}
 	issue(pf, domain.ActivateIngress, pfActive.OperationID, 60, false)
+	issue(linux, domain.PrepareReturn, "force-reissue-after-withdrawal", 60, false)
 	run("record-route-stage-receipt", linuxReturnReceipt, true)
 	if _, err := nodes.authorized[mixedLinuxScope][1].RecordRouteStageObservation(ctx, observation); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("a valid observation restored withdrawn readiness: %v", err)
