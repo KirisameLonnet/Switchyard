@@ -1,5 +1,5 @@
 const { execFileSync } = require('node:child_process');
-const { createWriteStream, existsSync } = require('node:fs');
+const { createWriteStream, existsSync, writeFileSync } = require('node:fs');
 const { createConnection } = require('node:net');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -78,7 +78,22 @@ async function run() {
       } catch { return false; }
     }, 25000, 'formal permit issuance');
     send('SWY_OPENWRT_RUN');
-    let result = await read(/^SWY_OPENWRT_(?:RESULT|REBOOT|EXIT)=(.+)\r?\n/m, 75000, 'verified native activation or recovery');
+    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|EXIT)=(.+)\r?\n/m;
+    let result = await read(boundary, 75000, 'verified native activation or recovery');
+    if (result === 'before') {
+      for (const phase of ['before', 'after']) {
+        if (result !== phase) throw new Error(`Unexpected OpenWrt packet phase: ${result}`);
+        writeFileSync(join(directory, `packets-${phase}`), '', { flag: 'wx', mode: 0o600 });
+        await until(() => {
+          if (existsSync(join(directory, 'packet-in-failed')) || existsSync(join(directory, 'packet-out-failed'))) {
+            throw new Error(`An isolated packet peer failed during ${phase}`);
+          }
+          return existsSync(join(directory, `packets-${phase}-checked`));
+        }, 18000, `real ${phase} packet probes`);
+        send(`SWY_PACKET_CHECKED_${phase}`);
+        result = await read(boundary, 30000, 'native result after real packet probes');
+      }
+    }
     if (result === 'confirmed-reboot' || result === 'pending-reboot') {
       await openShell();
       await runGuestScript('verify-reboot.sh');

@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-26",
+  "task": "icsm-973",
+  "checkout": "47f254d 加本提交的正式 OpenWrt 报文验收夹具",
+  "environment": {
+    "router": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64、Linux 6.12.112、firewall4 b6e51575、QEMU 11.1.3 KVM",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "control": "两个正式 serve、Ory Kratos、PostgreSQL、独立 mTLS etcd 3.6.17，rootless Docker 29.9.3 的 network none",
+    "data": "一台真实 OpenWrt 虚拟路由器，两个各自独立的 Linux 网络命名空间。两条 Unix datagram Ethernet 链路连接物理来宾虚拟 NIC，无默认路由，来宾独立管理 NIC。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=traffic internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "transcriptSha256": "1c062bfd695c224885cb67ffbc3adfee20c40d4417aedfe66ac3605bbaaa88a1",
+      "guestSerialSha256": "707d24035e8329237c22e7dc7f06eb38ad6916d87c1a833fbb8236dea789c61b",
+      "planHash": "417e92261c0c8109ed237e10ffb009419ce8907dc50353d695f0cb71353a5697",
+      "outputExcerpt": [
+        "Real IPv4 and IPv6 endpoints traversed OpenWrt before install. Active fw4 blocked both managed sources and preserved independent allowed and native denied traffic.",
+        "--- PASS: TestIsolatedServeBrowser (34.42s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "98ead451f980f3ffd51ab6678cadefa892f3a04837d92f9ddafef286b31d0240",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."],
+      "checkoutNote": "同时开始了下一轮 LuCI 及 TCP 会话夹具。"
+    }
+  ],
+  "scope": [
+    "普通 Linux 只承担两端的客户端和服务器。IPv4/IPv6 实际连接穿越同一真实 OpenWrt 来宾的三网卡拓扑。基线中受管和独立源均可访问允许的 HTTP 服务，返回内容核对原始源地址。另一个真实监听服务在基线中由来宾原生 fw4 ACL 拒绝。",
+    "通过正式 Work 和独立管理 TLS 路径安装后，两个受管源的 TCP 请求超时，来宾 nftables 的 IPv4 和 IPv6 阻断计数分别增长。独立源仍访问同一允许服务，并继续被原生 ACL 拒绝访问另一个服务。"
+  ],
+  "limitations": [
+    "一个实际转发路由器，两个端点负责实际报文。LuCI 独立编辑共存和已有 TCP 会话需要独立验收。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "2ca45b409201b1d73e81537b9b090b5cb97b913506a6a325bd74c1dd027cf071", "result": "初次 netifd/fw4 后台激活期间的双次观察不同，产品拒绝。夹具仅对该动态变化等待后重采。"},
+    {"exit": 1, "transcriptSha256": "51bc7812d8ab0a767df18786e3243c52820b992e44df7a2f74fe93af1ccafcd3", "result": "端点等待启动信号的原超时短于慢启动下正式 Work 签发。按阶段延长有界等待，并让端点失败显式通知串口驱动。"},
+    {"exit": 1, "transcriptSha256": "98f05787af701709ef92fcd6a70c0ee3e5228f0021c8ac7f7831183146b1a3c1", "result": "夹具尝试首次 fw4 reload 时固件尚未启动 fw4。先确认原生运行状态及活动 forward 挂接，再执行原生 reload。"}
+  ]
+}

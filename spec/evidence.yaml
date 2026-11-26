@@ -2243,3 +2243,20 @@ evidence:
       - icsm-132
     limitations:
       - 尚无 LuCI 内应用与实际转发报文验收
+  - id: icsm-1017
+    title: OpenWrt 正式安装后的真实双栈转发和原生 ACL 共存
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-fw4-native-packets-2026-11-26.json
+    scenario: 两个独立 Linux 端点穿越实际签名 OpenWrt 来宾，受管双栈源被阻断且原生 ACL 与独立允许流量保持
+    version: 47f254d 加本提交，OpenWrt 25.12.6，QEMU 11.1.3
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-90
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 一个实际转发路由器；待验 LuCI 和已有 TCP 会话

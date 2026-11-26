@@ -92,6 +92,7 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		Phase          string                    `json:"phase"`
 		Receipt        *agent.OpenWrtBlockResult `json:"receipt"`
 		LocalChange    bool                      `json:"independentLocalChange"`
+		PacketWitness  bool                      `json:"packetWitness"`
 		OldBoot        string                    `json:"oldBoot"`
 		NewBoot        string                    `json:"newBoot"`
 		ElapsedSeconds int                       `json:"elapsedSeconds"`
@@ -107,15 +108,21 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		}
 	}
 	switch profile {
-	case "normal", "", "confirmed-reboot":
+	case "normal", "", "confirmed-reboot", "traffic":
 		p := reported.Receipt
 		if reported.Phase != "verified" || p == nil || p.WorkID != permit.ReleaseWorkID || p.OperationID != permit.OperationID ||
 			p.PlanHash != permit.PlanHash || p.TargetRevision != permit.TargetRevision || len(p.ActiveChainDigest) != 64 || len(p.ManagementDigest) != 64 {
 			t.Fatalf("native receipt failed to bind the real official Work: %s", raw)
 		}
-		if profile == "confirmed-reboot" {
+		switch profile {
+		case "traffic":
+			if !reported.PacketWitness {
+				t.Fatalf("the native IPv4/IPv6 forwarding witness did not complete: %s", raw)
+			}
+			t.Log("actual isolated IPv4 and IPv6 endpoints verified native fw4 source blocking, preserved allowed traffic and preserved independent native deny")
+		case "confirmed-reboot":
 			t.Logf("confirmed OpenWrt declaration and procd survived a full reboot %s to %s and an actual netifd down/up cycle", reported.OldBoot, reported.NewBoot)
-		} else {
+		default:
 			t.Log("signed OpenWrt guest installed the formal scoped Work with native fw4 reload and repeated the verified result")
 		}
 	case "timeout", "conflict", "pending-reboot":

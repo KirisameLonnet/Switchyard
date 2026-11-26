@@ -2,10 +2,16 @@
 # Runs only in the disposable signed OpenWrt router with one isolated NIC.
 set -eu
 umask 077
+profile=$(cat /tmp/swy/profile)
 ubus -t 15 wait_for system service network uci
 test "$(ubus call system board | jsonfilter -e '@.release.version')" = 25.12.6
 test -e /sys/class/net/eth0
-ls /sys/class/net | awk '$0 != "lo" && $0 != "eth0" && $0 != "br-lan" {exit 1}'
+if [ "$profile" = traffic ]; then
+  . /tmp/swy/packets.sh
+  ls /sys/class/net | awk '$0 != "lo" && $0 != "eth0" && $0 != "eth1" && $0 != "eth2" && $0 != "br-lan" {exit 1}'
+else
+  ls /sys/class/net | awk '$0 != "lo" && $0 != "eth0" && $0 != "br-lan" {exit 1}'
+fi
 
 uci -q delete 'network.@device[0].ports' || :
 uci set 'network.@device[0].bridge_empty=1'
@@ -23,6 +29,7 @@ uci set network.swy_mgmt.proto=static
 uci set network.swy_mgmt.device=eth0
 uci set network.swy_mgmt.ipaddr=10.0.2.15
 uci set network.swy_mgmt.netmask=255.255.255.0
+if [ "$profile" = traffic ]; then configure_packet_network; fi
 uci commit network
 ubus call network reload
 
@@ -51,8 +58,14 @@ printf 'chain swy_local { counter comment "independent existing chain"; }\n' > "
 register_include swy_probe_defs table-pre
 register_include swy_probe_forward chain-pre
 register_include swy_local_defs table-pre
+if [ "$profile" = traffic ]; then configure_packet_firewall; fi
 uci commit firewall
 fw4 check
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  if [ -s /var/run/fw4.state ] && nft list chain inet fw4 forward >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+test -s /var/run/fw4.state
 fw4 reload
 before_config=$(sha256sum /etc/config/network /etc/config/firewall)
 original=$(sha256sum "$block_fragment")
@@ -66,8 +79,17 @@ cp -R /tmp/swy/swy-openwrt-node /tmp/swy-openwrt-node
 chmod 0700 /tmp/swy-openwrt-node
 chmod 0600 /tmp/swy-openwrt-node/*
 printf '{"leaseId":"probe","networkInterface":"swy_probe"}\n' > /tmp/swy-openwrt-lease.json
+for attempt in 1 2 3 4 5; do
+  if switchyard node-openwrt-inspect --fw4-lease /tmp/swy-openwrt-lease.json > /tmp/swy-observation.json 2> /tmp/swy-observation.err; then break; fi
+  if ! grep -Fq 'OpenWrt native declaration or active state changed while observed' /tmp/swy-observation.err; then
+    cat /tmp/swy-observation.err >&2
+    exit 1
+  fi
+  sleep 1
+done
+test -s /tmp/swy-observation.json
 printf 'SWY_OPENWRT_OBSERVATION='
-switchyard node-openwrt-inspect --fw4-lease /tmp/swy-openwrt-lease.json
+cat /tmp/swy-observation.json
 read -r continue
 test "$continue" = SWY_OPENWRT_RUN
 
@@ -90,7 +112,6 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
 done
 test -f /etc/switchyard/fw4-journal/.watch
 
-profile=$(cat /tmp/swy/profile)
 journal=/etc/switchyard/fw4-journal/block.json
 reboot_fixture=/etc/switchyard/reboot-fixture
 request_reboot() {
@@ -100,7 +121,9 @@ request_reboot() {
   printf 'SWY_OPENWRT_REBOOT=%s\n' "$profile"
   reboot -f
 }
-if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ]; then
+if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ] || [ "$profile" = traffic ]; then
+  packet_witness=false
+  if [ "$profile" = traffic ]; then wait_packet_witness before; fi
   apply > /tmp/swy-result.json
   test "$(jsonfilter -i "$journal" -e '@.phase')" = verified
   active_chain | grep -Fq 'iifname "swy-lan" ip saddr 10.0.0.0/24 counter drop'
@@ -111,13 +134,19 @@ if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ]; then
   cmp /tmp/swy-result.json /tmp/swy-result-repeat.json
   test "$before_config" = "$(sha256sum /etc/config/network /etc/config/firewall)"
   nft --stateless list chain inet fw4 swy_local | grep -Fq 'independent existing chain'
+  if [ "$profile" = traffic ]; then
+    wait_packet_witness after
+    require_packet_counters
+    packet_witness=true
+  fi
   if [ "$profile" = confirmed-reboot ]; then
     mkdir "$reboot_fixture"
     cp /tmp/swy-result.json "$reboot_fixture/receipt"
     request_reboot
     exit 0
   fi
-  printf 'SWY_OPENWRT_RESULT={"phase":"verified","independentLocalChange":true,"receipt":%s}\n' "$(cat /tmp/swy-result.json)"
+  printf 'SWY_OPENWRT_RESULT={"phase":"verified","independentLocalChange":true,"packetWitness":%s,"receipt":%s}\n' \
+    "$packet_witness" "$(cat /tmp/swy-result.json)"
   exit 0
 fi
 

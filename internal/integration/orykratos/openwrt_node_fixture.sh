@@ -14,9 +14,14 @@ prepare_formal_openwrt_node() {
   cp "$root/internal/platform/openwrt/native/switchyard_fw4" "$work/openwrt-payload/switchyard_fw4"
   printf '{"leaseId":"probe","networkInterface":"swy_probe"}\n' > "$work/openwrt-payload/openwrt-lease.json"
   case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
-    normal|timeout|conflict|confirmed-reboot|pending-reboot) printf '%s\n' "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" > "$work/openwrt-payload/profile" ;;
+    traffic)
+      . "$root/internal/integration/orykratos/openwrt_packet_fixture.sh"
+      prepare_openwrt_packet_fixture
+      ;;
+    normal|timeout|conflict|confirmed-reboot|pending-reboot) ;;
     *) return 1 ;;
   esac
+  printf '%s\n' "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" > "$work/openwrt-payload/profile"
 }
 
 exercise_formal_openwrt_node() {
@@ -31,6 +36,14 @@ exercise_formal_openwrt_node() {
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
   case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
     confirmed-reboot|pending-reboot) set -- ;;
+    traffic)
+      run_openwrt_packet_peers
+      set -- -no-reboot \
+        -netdev dgram,id=ingress,local.type=unix,local.path=/exchange/in-router.sock,remote.type=unix,remote.path=/exchange/in-peer.sock \
+        -device virtio-net-pci,netdev=ingress,mac=52:54:00:31:00:01 \
+        -netdev dgram,id=egress,local.type=unix,local.path=/exchange/out-router.sock,remote.type=unix,remote.path=/exchange/out-peer.sock \
+        -device virtio-net-pci,netdev=egress,mac=52:54:00:31:00:02
+      ;;
     *) set -- -no-reboot ;;
   esac
   openwrt=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
@@ -41,10 +54,10 @@ exercise_formal_openwrt_node() {
     --mount "type=bind,source=$SWITCHYARD_OPENWRT_BASE_IMAGE,target=/openwrt.img,readonly" \
     --entrypoint /isolated-host-libs/ld-linux-x86-64.so.2 "$pgimage" \
     --library-path /toolkit/usr/lib:/isolated-host-libs /toolkit/usr/bin/qemu-system-x86_64 \
-    -machine q35,accel=kvm -cpu host -m 512 -smp 2 -nodefaults -display none "$@" \
+    -machine q35,accel=kvm -cpu host -m 512 -smp 2 -nodefaults -display none \
     -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
     -snapshot -drive if=virtio,format=raw,file=/openwrt.img -drive if=virtio,format=raw,readonly=on,file=/exchange/payload.img \
-    -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management)
+    -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management "$@")
   case "$openwrt" in *[!0-9a-f]*|'') openwrt=''; return 1 ;; esac
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$openwrt")" = "container:$pg|false|0"
   docker start "$openwrt" >/dev/null
@@ -56,7 +69,11 @@ exercise_formal_openwrt_node() {
   if [ "$console_status" -ne 0 ]; then
     docker logs --tail 20 "$openwrt" >&2
     if [ -f "$work/openwrt-exchange/native.serial" ]; then tail -32 "$work/openwrt-exchange/native.serial" >&2; fi
+    if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = traffic ]; then
+      cat "$work/openwrt-exchange/packet-in.log" "$work/openwrt-exchange/packet-out.log" >&2
+    fi
     return 1
   fi
+  if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = traffic ]; then finish_openwrt_packet_peers; fi
   sha256sum "$work/openwrt-exchange/native.serial"
 }

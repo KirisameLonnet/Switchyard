@@ -26,11 +26,14 @@ pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; browser_sync=''; native_work=''; node=''; restore_pg=''; route_peers=''; opnsense=''; openwrt=''; wireguard=''
+openwrt_packet_ingress_pid=''; openwrt_packet_egress_pid=''
 cleanup() {
   if [ -n "$browser_sync" ]; then kill "$browser_sync" 2>/dev/null || :; fi
   if [ -n "$native_work" ]; then kill "$native_work" 2>/dev/null || :; fi
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
   if [ -n "$opnsense" ]; then docker rm -fv "$opnsense" >/dev/null 2>&1 || :; fi
+  if [ -n "$openwrt_packet_ingress_pid" ]; then kill "$openwrt_packet_ingress_pid" 2>/dev/null || :; fi
+  if [ -n "$openwrt_packet_egress_pid" ]; then kill "$openwrt_packet_egress_pid" 2>/dev/null || :; fi
   if [ -n "$openwrt" ]; then docker rm -fv "$openwrt" >/dev/null 2>&1 || :; fi
   if [ -n "$wireguard" ]; then docker rm -fv "$wireguard" >/dev/null 2>&1 || :; fi
   if [ -n "$bridge" ]; then docker rm -fv "$bridge" >/dev/null 2>&1 || :; fi

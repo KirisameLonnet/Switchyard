@@ -1,0 +1,99 @@
+#!/bin/sh
+# Runs inside an empty, disposable namespace. A veth is the only data link.
+set -eu
+umask 077
+test "$(readlink /proc/self/ns/net)" != "$TEST_PARENT_NET_NS"
+test "$(ip -j link show | jq -r 'map(.ifname) | join(",")')" = lo
+direction=$1
+link_pid=''
+server_pid=''
+cleanup() {
+  result=$?
+  if [ "$result" -ne 0 ]; then printf '%s\n' "$result" > "/exchange/packet-$direction-failed"; fi
+  if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || :; fi
+  if [ -n "$link_pid" ]; then kill "$link_pid" 2>/dev/null || :; fi
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+ip link set lo up
+ip link add probe type veth peer name wire
+ip link set wire up
+ip link set probe up
+ethtool -K probe tx off tso off gso off gro off
+ethtool -K wire tx off tso off gso off gro off
+case "$direction" in
+  out)
+    ip address add 198.51.100.2/24 dev probe
+    ip -6 address add 2001:db8:2::2/64 dev probe nodad
+    ip route add 10.0.0.0/24 via 198.51.100.1
+    ip route add 10.0.1.0/24 via 198.51.100.1
+    ip -6 route add 2001:db8:1::/64 via 2001:db8:2::1
+    ip -6 route add 2001:db8:9::/64 via 2001:db8:2::1
+    /probe serve 198.51.100.2:18081 198.51.100.2:18082 '[2001:db8:2::2]:18081' '[2001:db8:2::2]:18082' &
+    server_pid=$!
+    ;;
+  in)
+    ip address add 10.0.0.42/24 dev probe
+    ip address add 10.0.1.42/24 dev probe
+    ip -6 address add 2001:db8:1::42/64 dev probe nodad
+    ip -6 address add 2001:db8:9::42/64 dev probe nodad
+    ip route add 198.51.100.2/32 via 10.0.0.17
+    ip -6 route add 2001:db8:2::2/128 via 2001:db8:1::17
+    ;;
+  *) exit 2 ;;
+esac
+test -z "$(ip route show default)"
+test -z "$(ip -6 route show default)"
+/probe link wire "/exchange/$direction-peer.sock" "/exchange/$direction-router.sock" &
+link_pid=$!
+if [ "$direction" = out ]; then
+  wait "$server_pid"
+  exit 1
+fi
+
+get() { curl --noproxy '*' --silent --show-error --fail --connect-timeout 2 --max-time 3 --interface "$1" "http://$2:$3/"; }
+allowed() {
+  if response=$(get "$1" "$2" 18081) && [ "$response" = "isolated-egress $1" ]; then return; fi
+  printf 'Unexpected allowed response for %s -> %s: %s\n' "$1" "$2" "$response" >&2
+  return 1
+}
+denied() {
+  status=0
+  get "$1" "$2" "$3" > /tmp/probe-denied-out 2> /tmp/probe-denied-err || status=$?
+  if test "$status" "$4" "$5" && test ! -s /tmp/probe-denied-out; then return; fi
+  printf 'Expected denial for %s -> %s:%s, got exit %s\n' "$1" "$2" "$3" "$status" >&2
+  return 1
+}
+wait_signal() {
+  for attempt in $(seq 1 650); do
+    if [ -f "/exchange/$1" ]; then return; fi
+    kill -0 "$link_pid"
+    sleep .1
+  done
+  printf 'The isolated peer did not receive %s\n' "$1" >&2
+  return 1
+}
+
+wait_signal packets-before
+for attempt in $(seq 1 5); do
+  if allowed 10.0.0.42 198.51.100.2 && allowed 2001:db8:1::42 '[2001:db8:2::2]'; then break; fi
+  sleep .2
+done
+allowed 10.0.0.42 198.51.100.2
+allowed 2001:db8:1::42 '[2001:db8:2::2]'
+allowed 10.0.1.42 198.51.100.2
+allowed 2001:db8:9::42 '[2001:db8:2::2]'
+denied 10.0.1.42 198.51.100.2 18082 -gt 0
+denied 2001:db8:9::42 '[2001:db8:2::2]' 18082 -gt 0
+touch /exchange/packets-before-checked
+
+wait_signal packets-after
+denied 10.0.0.42 198.51.100.2 18081 -eq 28
+denied 2001:db8:1::42 '[2001:db8:2::2]' 18081 -eq 28
+allowed 10.0.1.42 198.51.100.2
+allowed 2001:db8:9::42 '[2001:db8:2::2]'
+denied 10.0.1.42 198.51.100.2 18082 -gt 0
+denied 2001:db8:9::42 '[2001:db8:2::2]' 18082 -gt 0
+echo 'Real IPv4 and IPv6 endpoints traversed OpenWrt before install. Active fw4 blocked both managed sources and preserved independent allowed and native denied traffic.'
+touch /exchange/packets-after-checked
