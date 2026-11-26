@@ -19,6 +19,10 @@
     "images": {
       "postgres": "docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2",
       "kratos": "docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643"
+    },
+    "dockerLauncher": {
+      "path": "~/.cache/switchyard/rootless-docker-29.9.3/launch-daemon.sh",
+      "note": "启动器不在仓库内。外层 mount namespace inode 由启动器从 /proc/self/ns/mnt 自行取得并按 mnt:[<inode>] 校验；空值会使 start-private-daemon 的私有命名空间断言真空通过。同目录需存在 rootlesskit 3.3.0 与已解包的 slirp4netns（含 libslirp）。"
     }
   },
   "gate": {
@@ -709,6 +713,7 @@
   "limitations": [
     "仅首次发布与精确主机 TCP 作用域；Linux 为原生内核命名空间，OPNsense 为真实 QEMU 来宾",
     "回执故障补偿、后继版本、接管与 GNS3 规模/性能不在本记录范围",
-    "干净 HEAD 的 make check 复用了主工作树中 gitignored 的 tools/icsm 与 web/node_modules 构建产物（submodule gitlink 与锁文件一致），未重新执行 npm ci"
+    "干净 HEAD 的 make check 复用了主工作树中 gitignored 的 tools/icsm 与 web/node_modules 构建产物（submodule gitlink 与锁文件一致），未重新执行 npm ci",
+    "私有 rootless dockerd 的启动脚本位于仓库外的 ~/.cache/switchyard/rootless-docker-29.9.3/launch-daemon.sh；以 root 或其它用户调用会因其根目录不再是 $HOME 而失败。"
   ]
 }
