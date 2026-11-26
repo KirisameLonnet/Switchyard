@@ -100,8 +100,8 @@ func fw4RegistrationIncludes(request FW4RegistrationRequest, nonce string) [2]FW
 	}
 }
 
-// PrepareFW4Registration validates a neutral native registration without
-// staging UCI changes, creating files or executing live nftables operations.
+// PrepareFW4Registration validates a neutral native registration in a private
+// UCI draft without touching shared staging, declarations or active rules.
 func PrepareFW4Registration(ctx context.Context, request FW4RegistrationRequest) (FW4Registration, error) {
 	if ctx == nil || !request.valid() {
 		return FW4Registration{}, ErrFW4Registration
@@ -142,16 +142,16 @@ func checkFW4RegistrationCandidate(ctx context.Context, draft FW4Registration) (
 	if err != nil {
 		return FW4Registration{}, err
 	}
+	draft.Before, draft.CandidateDigest = baseline, observationDigest(candidate)
+	if err := checkFW4RegistrationDraft(ctx, draft); err != nil {
+		return FW4Registration{}, err
+	}
 	if err := checkFW4Candidate(ctx, candidate); err != nil {
 		return FW4Registration{}, err
 	}
 	fresh, rendered, err := readFW4RegistrationBaseline(ctx, draft)
 	if err != nil || baseline != fresh || !bytes.Equal(candidate, rendered) {
 		return FW4Registration{}, errors.Join(ErrChanged, err)
-	}
-	draft.Before, draft.CandidateDigest = baseline, observationDigest(candidate)
-	if !draft.valid() {
-		return FW4Registration{}, ErrFW4Registration
 	}
 	return draft, nil
 }

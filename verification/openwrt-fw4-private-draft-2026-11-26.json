@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-973"],
+  "checkout": "隔离工作树 13bc09e 加本提交的私有 rpcd UCI 草稿预检。",
+  "environment": {
+    "target": "经签名校验 OpenWrt 25.12.6 x86/64，libuci 66127cd7，rpcd d99f703e",
+    "isolation": "QEMU 11.1.3/KVM 临时覆盖盘，无网卡，宿主 bwrap 独立命名空间",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh lease-prepare",
+      "exit": 0,
+      "transcriptSha256": "b7e7363b364dc400150ba473c265458a92db03d092d4ce3e52ab89f67b445917",
+      "serialSha256": "cff38984865ba7eb94c12fc1761a7b56f1c869316c7c33c2f917075f0e9c9e0e",
+      "outputExcerpt": [
+        "Native private UCI check survived a lost response and private retry; the other rpcd draft was neither merged nor reverted.",
+        "Native UCI commit and firewall reload activated the neutral first jump. Confirmation rejected the competing nonce and preserved the preexisting native rule."
+      ]
+    }
+  ],
+  "scope": [
+    "正式命令在原生 rpcd 会话暂存并核对两个受管命名节，销毁后返回。用 /dev/full 注入确认输出丢失，再以相同请求精确重试。前后对比其它会话的独立暂存、共享声明、活动规则和私有会话目录。",
+    "真实 UCI 命令行的自选暂存目录仍读取默认共享暂存，在镜像中单独复现。产品检测到共享暂存后拒绝。"
+  ],
+  "limitations": [
+    "验收覆盖原生草稿隔离、重复请求和能力登记。未执行私有草稿进程 SIGKILL、自动原生提交或按批次补偿。原生提交由操作者明示执行。"
+  ]
+}

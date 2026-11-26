@@ -75,7 +75,46 @@ test "$(jsonfilter -i "$alternate" -e '@.nonce')" != "$(jsonfilter -i "$draft" -
 reject 'OpenWrt fw4 lease declaration' registered "$draft"
 echo 'Product lease preparation checked the complete nft candidate and left UCI, fw4, active chains and reserved paths unchanged.'
 
+# An unrelated operator has a native RPC draft for the same package.
+# Its session and delta stay live and unchanged during product preparation.
+foreign_sid=$(ubus call session create '{"timeout":60}' | jsonfilter -e '@.ubus_rpc_session')
+test -n "$foreign_sid"
+foreign_key=$(printf '{"ubus_rpc_session":"%s"}' "$foreign_sid")
+forget_foreign() { ubus call session destroy "$foreign_key" >/dev/null; }
+trap forget_foreign EXIT
+ubus call session grant "$(printf '{"ubus_rpc_session":"%s","scope":"uci","objects":[["firewall","read"],["firewall","write"]]}' "$foreign_sid")" >/dev/null
+foreign_uci=$(printf '{"ubus_rpc_session":"%s","config":"firewall"}' "$foreign_sid")
+ubus call uci set "$(printf '{"ubus_rpc_session":"%s","config":"firewall","section":"%s","values":{"dest_port":"9995"}}' "$foreign_sid" "$rule")" >/dev/null
+ubus call uci changes "$foreign_uci" > "$work/foreign-before"
+grep -Fq 9995 "$work/foreign-before"
+draft_directories() {
+  for path in /var/run/rpcd/uci-*; do
+    if [ -d "$path" ]; then printf '%s\n' "$path"; fi
+  done
+}
+draft_directories > "$work/sessions-before"
+test "$(wc -l < "$work/sessions-before")" -eq 1
+if recheck "$draft" > /dev/full 2> "$work/lost-response"; then
+  echo 'unexpected success writing the response to a full device' >&2
+  exit 1
+fi
+grep -Fq 'no space left on device' "$work/lost-response"
+recheck "$draft" > "$work/with-foreign"
+cmp "$draft" "$work/with-foreign"
+draft_directories > "$work/sessions-after"
+cmp "$work/sessions-before" "$work/sessions-after"
+ubus call uci changes "$foreign_uci" > "$work/foreign-after"
+cmp "$work/foreign-before" "$work/foreign-after"
+native_digests > "$work/after-foreign"
+cmp "$work/before" "$work/after-foreign"
+test -z "$(uci changes firewall)"
+forget_foreign
+trap - EXIT
+echo 'Native private UCI check survived a lost response and private retry; the other rpcd draft was neither merged nor reverted.'
+
 uci set "firewall.$rule.dest_port=9992"
+mkdir "$work/private-uci"
+test "$(uci -t "$work/private-uci" get "firewall.$rule.dest_port")" = 9992
 reject 'OpenWrt has staged native network or firewall edits' prepare "$request"
 uci revert "firewall.$rule"
 uci set firewall.swy_attach_defs=rule
