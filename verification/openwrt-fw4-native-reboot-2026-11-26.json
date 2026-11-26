@@ -1,0 +1,55 @@
+{
+  "date": "2026-11-26",
+  "task": "icsm-973",
+  "checkout": "843fd7f 加本提交的正式重启、netifd 夹具及本地恢复时间戳",
+  "environment": {
+    "native": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64、Linux 6.12.112、firewall4 b6e51575、netifd cbb83a18、QEMU 11.1.3 KVM",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "control": "正式 serve 双副本、Ory Kratos、PostgreSQL、独立 mTLS etcd 3.6.17、rootless Docker 29.9.3 network none",
+    "scope": "只读签名基础镜像和每次独立的可写层。来宾实际执行 reboot，保留同一虚拟磁盘和 procd 启动配置，仅重新挂载只读夹具。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=confirmed-reboot internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "transcriptSha256": "0ceadb37dc983cdd28e4180f5e1c48250fc961d4dae9bdb2d1b6a21201d61b5f",
+      "guestSerialSha256": "4f06aed72986f4da9fbc76d8173aae47b02b3601ace3ebe4f054127c5e3cf421",
+      "planHash": "bf76a75459a895d974c465daf7d851961b45567ba44f019e708a298403c5366e",
+      "bootIds": ["5f94d326-8b38-4512-b245-32eb9918bfde", "d2ef5fad-80ae-4e70-a791-934ce70ca850"],
+      "checkoutNote": "此轮已含最终串口和接口前置，尚未增加只在恢复终态设置的时间戳。",
+      "outputExcerpt": [
+        "The native netifd interface cycled down and up after reboot; fw4 still loaded the durable block declaration.",
+        "--- PASS: TestIsolatedServeBrowser (50.12s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=pending-reboot internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "transcriptSha256": "d4e8088c99d467749ae96ad1713c7b9e7f7047ff5f1d1a78e02b03e7646593d7",
+      "guestSerialSha256": "ff9f62909574cc09b8565d4bf8d4c831588323e4ed4d01a5509650279d4dccfd",
+      "planHash": "683f6262fe46516dab122824d753373b24f1606cbb71d275df1ef02571bff1e8",
+      "bootIds": ["b735cbaa-0ee6-4852-b0c7-18765c30cf86", "bf340f98-2dcb-4e76-8b22-672b9e90d823"],
+      "restorationSeconds": 20,
+      "outputExcerpt": ["--- PASS: TestIsolatedServeBrowser (49.37s)"]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "a9fb892cc1f8b6c110c540f311a8bbfe036643d35b9c35bb69a80b67e47ed777",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."],
+      "checkoutNote": "同时存在后续隔离报文夹具的未提交工作。"
+    }
+  ],
+  "scope": [
+    "已确认轮在重启前完成真实双栈 fw4 安装。固件启动后首先核对活动规则、同一声明的原字节和实际 procd 进程；随后令原生 netifd 静态接口 down/up，恢复后由 fw4 reload 复核本批挂接与声明。",
+    "未确认轮的真实原生 reload 已完成，随后安装进程被强制杀死，管理接口关闭并提交独立 UCI 编辑。第二个 boot ID 下由启用的 procd 服务恢复原片段和活动链，持久日志中的恢复时间早于 30 秒确认期限，保留独立 UCI 和活动链。"
+  ],
+  "limitations": [
+    "范围是正式 Work 驱动的真实来宾重启、内核规则及 netifd 接口循环。LuCI Save & Apply、真实转发和已有会话、后继 Work 和中心签名确认仍需验收。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "961f5c3611d9e960c7ed8074104f525971190cff048bb42ccf196d67498530b1", "result": "已确认轮在第二次启动检查接口时，netifd 尚未登记该接口对象。改为等待专属 ubus 对象和活动状态。"},
+    {"exit": 1, "transcriptSha256": "bbef31b9eae4665311c7c595fa0cb3fe80d42db1e4c9ed0745ec1c1c3dcf411e", "result": "第一次启动的长串口命令被截断。改成短命令并分别验证 shell、目录和只读挂载的回应。"},
+    {"exit": 1, "transcriptSha256": "a3a992acc7d62d08b028ae2d8c867014f18290e88ddef35841473b8d1af53a4e", "result": "签名镜像缺少 stat 命令。改读正式恢复记录的持久时间戳，起点和恢复时间均来自真实来宾。"}
+  ]
+}

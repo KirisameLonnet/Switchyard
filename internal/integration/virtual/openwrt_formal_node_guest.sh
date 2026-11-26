@@ -92,7 +92,15 @@ test -f /etc/switchyard/fw4-journal/.watch
 
 profile=$(cat /tmp/swy/profile)
 journal=/etc/switchyard/fw4-journal/block.json
-if [ "$profile" = normal ]; then
+reboot_fixture=/etc/switchyard/reboot-fixture
+request_reboot() {
+  cat /proc/sys/kernel/random/boot_id > "$reboot_fixture/boot-id"
+  sha256sum /etc/config/firewall > "$reboot_fixture/firewall-sha"
+  sync
+  printf 'SWY_OPENWRT_REBOOT=%s\n' "$profile"
+  reboot -f
+}
+if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ]; then
   apply > /tmp/swy-result.json
   test "$(jsonfilter -i "$journal" -e '@.phase')" = verified
   active_chain | grep -Fq 'iifname "swy-lan" ip saddr 10.0.0.0/24 counter drop'
@@ -103,11 +111,17 @@ if [ "$profile" = normal ]; then
   cmp /tmp/swy-result.json /tmp/swy-result-repeat.json
   test "$before_config" = "$(sha256sum /etc/config/network /etc/config/firewall)"
   nft --stateless list chain inet fw4 swy_local | grep -Fq 'independent existing chain'
+  if [ "$profile" = confirmed-reboot ]; then
+    mkdir "$reboot_fixture"
+    cp /tmp/swy-result.json "$reboot_fixture/receipt"
+    request_reboot
+    exit 0
+  fi
   printf 'SWY_OPENWRT_RESULT={"phase":"verified","independentLocalChange":true,"receipt":%s}\n' "$(cat /tmp/swy-result.json)"
   exit 0
 fi
 
-test "$profile" = timeout || test "$profile" = conflict
+test "$profile" = timeout || test "$profile" = conflict || test "$profile" = pending-reboot
 mv /sbin/fw4 /sbin/fw4.swy-native
 mkfifo /tmp/swy-native-paused
 cat > /sbin/fw4 <<'SCRIPT'
@@ -122,6 +136,11 @@ fi
 exec /sbin/fw4.swy-native "$@"
 SCRIPT
 chmod 0755 /sbin/fw4
+if [ "$profile" = pending-reboot ]; then
+  mkdir "$reboot_fixture"
+  date +%s > "$reboot_fixture/started"
+  printf '%s\n' "$original" > "$reboot_fixture/original-fragment-sha"
+fi
 switchyard node-openwrt-apply --config "$work" --management "$management" > /tmp/swy-interrupted.json 2> /tmp/swy-interrupted.err &
 installer=$!
 for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
@@ -147,6 +166,11 @@ if [ "$profile" = conflict ]; then
 fi
 fw4 reload
 changed_config=$(sha256sum /etc/config/firewall)
+if [ "$profile" = pending-reboot ]; then
+  test "$(jsonfilter -i "$journal" -e '@.phase')" = activating
+  request_reboot
+  exit 0
+fi
 if [ "$profile" = timeout ]; then
   # The native reload removes this volatile record before replacing the table.
   # Lose it after interruption to exercise the vendor start recovery path.

@@ -43,15 +43,16 @@ type OpenWrtBlockResult struct {
 }
 
 type openWrtBlockRecord struct {
-	Version    string                    `json:"schemaVersion"`
-	Phase      string                    `json:"phase"`
-	Permit     domain.InitialBlockPermit `json:"permit"`
-	Change     openwrt.FW4BlockChange    `json:"change"`
-	Management string                    `json:"managementPathSha256"`
-	PreparedAt time.Time                 `json:"preparedAt"`
-	Deadline   time.Time                 `json:"deadline"`
-	BootID     string                    `json:"bootId"`
-	Result     *OpenWrtBlockResult       `json:"result,omitempty"`
+	Version          string                    `json:"schemaVersion"`
+	Phase            string                    `json:"phase"`
+	Permit           domain.InitialBlockPermit `json:"permit"`
+	Change           openwrt.FW4BlockChange    `json:"change"`
+	Management       string                    `json:"managementPathSha256"`
+	PreparedAt       time.Time                 `json:"preparedAt"`
+	Deadline         time.Time                 `json:"deadline"`
+	BootID           string                    `json:"bootId"`
+	RecoveryUnixTime int64                     `json:"recoveryUnixTime,omitempty"`
+	Result           *OpenWrtBlockResult       `json:"result,omitempty"`
 }
 
 func validOpenWrtAssignment(a OpenWrtBlockAssignment) (time.Time, bool) {
@@ -70,11 +71,13 @@ func (r openWrtBlockRecord) valid() bool {
 		return false
 	}
 	switch r.Phase {
-	case "activating", "restoring", "restored", "conflict":
-		return r.Result == nil
+	case "activating", "restoring":
+		return r.Result == nil && r.RecoveryUnixTime == 0
+	case "restored", "conflict":
+		return r.Result == nil && r.RecoveryUnixTime >= 0
 	case "verified":
 		p, result := r.Permit, r.Result
-		return result != nil && result.OperationID == p.OperationID && result.PlanHash == p.PlanHash &&
+		return r.RecoveryUnixTime == 0 && result != nil && result.OperationID == p.OperationID && result.PlanHash == p.PlanHash &&
 			result.WorkID == p.ReleaseWorkID && result.TargetRevision == p.TargetRevision && result.ManagementDigest == r.Management &&
 			validJournalDigest(result.ActiveChainDigest) && validJournalDigest(result.DefinitionsDigest)
 	}
@@ -255,12 +258,14 @@ func restoreOpenWrtBlock(ctx context.Context, j *nodeJournal, r openWrtBlockReco
 	err := openwrt.RestoreFW4BlockChange(ctx, r.Change)
 	if errors.Is(err, openwrt.ErrFW4FragmentConflict) {
 		r.Phase = "conflict"
+		r.RecoveryUnixTime = time.Now().Unix()
 		return errors.Join(err, r.save(j))
 	}
 	if err != nil {
 		return err
 	}
 	r.Phase = "restored"
+	r.RecoveryUnixTime = time.Now().Unix()
 	return r.save(j)
 }
 

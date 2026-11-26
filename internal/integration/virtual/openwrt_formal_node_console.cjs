@@ -42,11 +42,32 @@ async function run() {
     buffer = buffer.slice(found.index + found[0].length);
     return found[1];
   }
-  try {
+  async function openShell() {
     await read(/(Please press Enter to activate this console)/, 55000, 'stock guest console');
     send('');
     await read(/(root@[^\s:]+:[^\r\n#]*# )/, 12000, 'stock root shell');
-    send('mkdir /tmp/swy && mount -t ext4 -o ro /dev/vdb /tmp/swy && sh /tmp/swy/verify.sh; rc=$?; printf \'SWY_OPENWRT_%s=%s\\n\' EXIT "$rc"');
+  }
+  async function runGuestScript(script) {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      send('\x15echo SWY_READY');
+      try {
+        await read(/^(SWY_READY)\r?\n/m, 1800, 'serial shell input acknowledgement');
+        break;
+      } catch (err) {
+        if (exit || attempt === 3) throw err;
+      }
+    }
+    send('mkdir /tmp/swy; echo SWY_DIR=$?');
+    const dir = await read(/^SWY_DIR=(\d+)\r?\n/m, 6000, 'guest mount directory');
+    if (dir !== '0') throw new Error(`OpenWrt mount directory failed: ${dir}`);
+    send('mount -t ext4 -r /dev/vdb /tmp/swy; echo SWY_MOUNT=$?');
+    const mount = await read(/^SWY_MOUNT=(\d+)\r?\n/m, 8000, 'read-only payload mount');
+    if (mount !== '0') throw new Error(`OpenWrt payload mount failed: ${mount}`);
+    send(`sh /tmp/swy/${script}; echo SWY_OPENWRT_EXIT=$?`);
+  }
+  try {
+    await openShell();
+    await runGuestScript('verify.sh');
     const observation = await read(/^SWY_OPENWRT_(?:OBSERVATION|EXIT)=(.+)\r?\n/m, 30000, 'native lease observation');
     if (!observation.startsWith('{')) throw new Error(`OpenWrt observation failed: ${observation}`);
     publish('/tmp/swy-openwrt-observation.json', JSON.parse(observation));
@@ -57,7 +78,12 @@ async function run() {
       } catch { return false; }
     }, 25000, 'formal permit issuance');
     send('SWY_OPENWRT_RUN');
-    const result = await read(/^SWY_OPENWRT_(?:RESULT|EXIT)=(.+)\r?\n/m, 75000, 'verified native activation or recovery');
+    let result = await read(/^SWY_OPENWRT_(?:RESULT|REBOOT|EXIT)=(.+)\r?\n/m, 75000, 'verified native activation or recovery');
+    if (result === 'confirmed-reboot' || result === 'pending-reboot') {
+      await openShell();
+      await runGuestScript('verify-reboot.sh');
+      result = await read(/^SWY_OPENWRT_(?:RESULT|EXIT)=(.+)\r?\n/m, 50000, 'native firmware boot and replay assertions');
+    }
     if (!result.startsWith('{')) throw new Error(`OpenWrt application failed: ${result}`);
     const status = await read(/^SWY_OPENWRT_EXIT=(\d+)\r?\n/m, 4000, 'exiting the native assertions');
     if (status !== '0') throw new Error(`OpenWrt native assertions exited with ${status}`);

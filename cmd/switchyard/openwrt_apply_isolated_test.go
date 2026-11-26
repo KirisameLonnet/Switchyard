@@ -89,23 +89,36 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		return err == nil
 	})
 	var reported struct {
-		Phase       string                    `json:"phase"`
-		Receipt     *agent.OpenWrtBlockResult `json:"receipt"`
-		LocalChange bool                      `json:"independentLocalChange"`
+		Phase          string                    `json:"phase"`
+		Receipt        *agent.OpenWrtBlockResult `json:"receipt"`
+		LocalChange    bool                      `json:"independentLocalChange"`
+		OldBoot        string                    `json:"oldBoot"`
+		NewBoot        string                    `json:"newBoot"`
+		ElapsedSeconds int                       `json:"elapsedSeconds"`
 	}
 	raw, err := os.ReadFile(openWrtLiveResult)
 	if err != nil || json.Unmarshal(raw, &reported) != nil || !reported.LocalChange {
 		t.Fatalf("bad native recovery result: %s (%v)", raw, err)
 	}
-	switch profile := os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY"); profile {
-	case "normal", "":
+	profile := os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY")
+	if profile == "confirmed-reboot" || profile == "pending-reboot" {
+		if len(reported.OldBoot) != 36 || len(reported.NewBoot) != 36 || reported.OldBoot == reported.NewBoot {
+			t.Fatalf("the same physical guest did not reboot: %s", raw)
+		}
+	}
+	switch profile {
+	case "normal", "", "confirmed-reboot":
 		p := reported.Receipt
 		if reported.Phase != "verified" || p == nil || p.WorkID != permit.ReleaseWorkID || p.OperationID != permit.OperationID ||
 			p.PlanHash != permit.PlanHash || p.TargetRevision != permit.TargetRevision || len(p.ActiveChainDigest) != 64 || len(p.ManagementDigest) != 64 {
 			t.Fatalf("native receipt failed to bind the real official Work: %s", raw)
 		}
-		t.Log("signed OpenWrt guest installed the formal scoped Work with native fw4 reload and repeated the verified result")
-	case "timeout", "conflict":
+		if profile == "confirmed-reboot" {
+			t.Logf("confirmed OpenWrt declaration and procd survived a full reboot %s to %s and an actual netifd down/up cycle", reported.OldBoot, reported.NewBoot)
+		} else {
+			t.Log("signed OpenWrt guest installed the formal scoped Work with native fw4 reload and repeated the verified result")
+		}
+	case "timeout", "conflict", "pending-reboot":
 		phase := "restored"
 		if profile == "conflict" {
 			phase = "conflict"
@@ -113,7 +126,14 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		if reported.Phase != phase || reported.Receipt != nil {
 			t.Fatalf("native local recovery failed to reach %s: %s", phase, raw)
 		}
-		t.Logf("actual procd watch reached %s after interrupted native activation, isolated management loss and an independent UCI edit", phase)
+		if profile == "pending-reboot" {
+			if reported.ElapsedSeconds <= 0 || reported.ElapsedSeconds >= 30 {
+				t.Fatalf("native boot did not restore the interrupted batch before its activation deadline: %s", raw)
+			}
+			t.Logf("procd restored the pending OpenWrt batch after full reboot %s to %s in %ds, retaining an independent UCI edit", reported.OldBoot, reported.NewBoot, reported.ElapsedSeconds)
+		} else {
+			t.Logf("actual procd watch reached %s after interrupted native activation, isolated management loss and an independent UCI edit", phase)
+		}
 	default:
 		t.Fatalf("unknown OpenWrt live profile %q", profile)
 	}

@@ -10,9 +10,11 @@ prepare_formal_openwrt_node() {
   mkdir -m 0700 "$work/openwrt-payload" "$work/openwrt-exchange"
   cp "$work/switchyard" "$work/openwrt-payload/switchyard"
   cp "$root/internal/integration/virtual/openwrt_formal_node_guest.sh" "$work/openwrt-payload/verify.sh"
+  cp "$root/internal/integration/virtual/openwrt_formal_reboot_guest.sh" "$work/openwrt-payload/verify-reboot.sh"
   cp "$root/internal/platform/openwrt/native/switchyard_fw4" "$work/openwrt-payload/switchyard_fw4"
+  printf '{"leaseId":"probe","networkInterface":"swy_probe"}\n' > "$work/openwrt-payload/openwrt-lease.json"
   case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
-    normal|timeout|conflict) printf '%s\n' "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" > "$work/openwrt-payload/profile" ;;
+    normal|timeout|conflict|confirmed-reboot|pending-reboot) printf '%s\n' "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" > "$work/openwrt-payload/profile" ;;
     *) return 1 ;;
   esac
 }
@@ -27,6 +29,10 @@ exercise_formal_openwrt_node() {
   docker cp "$ory:/tmp/swy-openwrt-node" "$work/openwrt-payload/swy-openwrt-node"
   mkfs.ext4 -q -d "$work/openwrt-payload" "$work/openwrt-exchange/payload.img" 128M
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
+  case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
+    confirmed-reboot|pending-reboot) set -- ;;
+    *) set -- -no-reboot ;;
+  esac
   openwrt=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 96 --memory 1g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
     --mount "type=bind,source=$SWITCHYARD_QEMU_ROOT,target=/toolkit,readonly" \
@@ -35,7 +41,7 @@ exercise_formal_openwrt_node() {
     --mount "type=bind,source=$SWITCHYARD_OPENWRT_BASE_IMAGE,target=/openwrt.img,readonly" \
     --entrypoint /isolated-host-libs/ld-linux-x86-64.so.2 "$pgimage" \
     --library-path /toolkit/usr/lib:/isolated-host-libs /toolkit/usr/bin/qemu-system-x86_64 \
-    -machine q35,accel=kvm -cpu host -m 512 -smp 2 -nodefaults -display none -no-reboot \
+    -machine q35,accel=kvm -cpu host -m 512 -smp 2 -nodefaults -display none "$@" \
     -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
     -snapshot -drive if=virtio,format=raw,file=/openwrt.img -drive if=virtio,format=raw,readonly=on,file=/exchange/payload.img \
     -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management)

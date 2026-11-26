@@ -2226,3 +2226,20 @@ evidence:
       - icsm-132
     limitations:
       - 尚未验证实际转发报文、LuCI Apply、接口重建及整机重启
+  - id: icsm-1016
+    title: 真实 OpenWrt 已确认与未确认批次整机重启
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-fw4-native-reboot-2026-11-26.json
+    scenario: 真实签名来宾确认后重启和 netifd down/up，未确认重启在期限前恢复本批并保留独立 UCI
+    version: 843fd7f 加本提交，OpenWrt 25.12.6，firewall4 b6e51575，netifd cbb83a18
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-90
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 尚无 LuCI 内应用与实际转发报文验收
