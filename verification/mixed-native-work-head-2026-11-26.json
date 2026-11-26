@@ -17,7 +17,7 @@
       "e8f699c": "make check 与 mcp-smoke（gate.makeCheck、gate.mcpSmoke；/tmp/check-e8f699c.log、/tmp/mcp-e8f699c.log）；未运行 serve-mixed-native"
     },
     "cleanWorktree": true,
-    "scope": "三次 serve-mixed-native 运行分别在 16bd3ba 干净检出（记录写入前）、16bd3ba 加 29 个已修改与 17 个未跟踪条目（确认现有未提交成果不破坏该验收）、82a874e 干净检出（私有 daemon 启动器加固并重启后）上进行。门禁与运行的检出不同：16bd3ba 与 42f55ff 各跑过一次 make check，deadd10 跑过一次 make check，e8f699c 跑过 make check 与 mcp-smoke（gate.mcpSmoke 为单槽条目，只保留最近一次实测），见 gate 与 gateCheckouts。"
+    "scope": "三次 serve-mixed-native 运行分别在 16bd3ba 干净检出（记录写入前）、16bd3ba 加 29 个已修改与 17 个未跟踪条目（确认现有未提交成果不破坏该验收）、82a874e 干净检出（私有 daemon 启动器加固并重启后）上进行。门禁与运行的检出不同：16bd3ba 与 42f55ff 各跑过一次 make check，deadd10 跑过一次 make check，e8f699c 跑过 make check 与 mcp-smoke（gate.mcpSmoke 为单槽条目，最近一次为 e8f699c；更早的 e44c377 与 deadd10 实测保留在 gate.mcpSmokeOnE44c377 与 gate.mcpSmokeOnDeadd10），见 gate 与 gateCheckouts。"
   },
   "environment": {
     "linux": "内核 6.18.60-2-cachyos-lts；nftables 1.1.7；Go 1.27.4-X:nodwarf5；rootless Docker 29.9.3，data-root ~/.cache/switchyard/rootless-docker-29.9.3/data（overlay2，非系统 daemon）",
@@ -78,9 +78,24 @@
     },
     "mcpSmoke": {
       "exit": 0,
+      "tree": "e8f699c 干净检出（含验证规范门禁归属修订）",
       "sha256": "30e67ab94a2e568532836596e3ef8a9afbc049dfeebd23f70d96907969d0efa9",
       "log": "/tmp/mcp-e8f699c.log",
       "output": "MCP smoke passed: initialize, tool catalog, Switchyard query, read-only validation."
+    },
+    "mcpSmokeOnE44c377": {
+      "exit": 0,
+      "tree": "e44c377 干净检出（含三次运行记录与证据场景修订）",
+      "sha256": "30e67ab94a2e568532836596e3ef8a9afbc049dfeebd23f70d96907969d0efa9",
+      "log": "/tmp/mcp-e44c377.log",
+      "supersededBy": "mcpSmoke"
+    },
+    "mcpSmokeOnDeadd10": {
+      "exit": 0,
+      "tree": "deadd10 干净检出（含三次运行的完整记录）",
+      "sha256": "30e67ab94a2e568532836596e3ef8a9afbc049dfeebd23f70d96907969d0efa9",
+      "log": "/tmp/mcp-deadd10.log",
+      "supersededBy": "mcpSmoke"
     }
   },
   "gateScope": "make check 与 mcp-smoke 只在 spec/**、Go 源码、Protobuf 生成物与 web 源码上取结论，不读取本记录的语义：把本文件改成非法 JSON 或删除，validate 仍返回 ok，仅 check-workspace 的凭据正则与 git diff --check 的空白/冲突标记会受影响。因此 gate.makeCheck 证明的是 e8f699c 树上的代码与规范通过门禁，不证明本记录自身的字段正确；本记录的字段由记录内列出的 sha256 与原始日志逐一支撑。该结论不追溯到更早的 deadd10 或 16bd3ba 树上的规范内容。",
