@@ -21,15 +21,15 @@ type nodeLinuxReturnConfig struct {
 	agent.RoutedExecutor
 }
 
-func runNodeRoutedPrepareReturn(args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard node-routed-prepare-return --config FILE --sign-key FILE [--permit FILE] [--refresh]")
-	flags := flag.NewFlagSet("node-routed-prepare-return", flag.ContinueOnError)
+func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) error {
+	usage := errors.New("usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]")
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, permitFile, signKey singleArgument
 	flags.Var(&configFile, "config", "")
 	flags.Var(&permitFile, "permit", "")
 	flags.Var(&signKey, "sign-key", "")
-	refresh := flags.Bool("refresh", false, "observe the previously confirmed return")
+	refresh := flags.Bool("refresh", false, "observe the previously confirmed stage")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set {
 		return usage
 	}
@@ -55,18 +55,24 @@ func runNodeRoutedPrepareReturn(args []string, out io.Writer) error {
 	}
 	defer connection.Close()
 	receiver := v1.NewRoutedReceiptServiceClient(connection)
-	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "linux", domain.PrepareReturn, *refresh)
+	stage := domain.PrepareReturn
+	prepare, observe := config.PrepareLinuxRouteReturn, config.RefreshLinuxRouteReturn
+	if command == "node-routed-prepare-egress" {
+		stage = domain.PrepareEgress
+		prepare, observe = config.PrepareLinuxRouteEgress, config.RefreshLinuxRouteEgress
+	}
+	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "linux", stage, *refresh)
 	if err != nil {
 		return err
 	}
 	if *refresh {
 		return reportNodeRouteStageObservation(ctx, receiver, out,
 			func(authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)) (domain.SignedRouteStageObservation, error) {
-				return config.RefreshLinuxRouteReturn(ctx, permit, key, authorize)
+				return observe(ctx, permit, key, authorize)
 			})
 	}
 	return reportNodeRouteStageReceipt(ctx, receiver, permit, out,
 		func(authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
-			return config.PrepareLinuxRouteReturn(ctx, permit, key, authorize)
+			return prepare(ctx, permit, key, authorize)
 		})
 }

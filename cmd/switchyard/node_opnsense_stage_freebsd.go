@@ -20,15 +20,15 @@ type nodeOPNsenseReturnConfig struct {
 	Receiver  nodeReceiptEndpoint      `json:"receiver"`
 }
 
-func runNodeOPNsensePrepareReturn(args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard node-opnsense-prepare-return --config FILE --sign-key FILE [--permit FILE] [--refresh]")
-	flags := flag.NewFlagSet("node-opnsense-prepare-return", flag.ContinueOnError)
+func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) error {
+	usage := errors.New("usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]")
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, permitFile, signKey singleArgument
 	flags.Var(&configFile, "config", "")
 	flags.Var(&permitFile, "permit", "")
 	flags.Var(&signKey, "sign-key", "")
-	refresh := flags.Bool("refresh", false, "observe the previously confirmed return")
+	refresh := flags.Bool("refresh", false, "observe the previously confirmed stage")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set {
 		return usage
 	}
@@ -54,18 +54,24 @@ func runNodeOPNsensePrepareReturn(args []string, out io.Writer) error {
 	}
 	defer connection.Close()
 	receiver := v1.NewRoutedReceiptServiceClient(connection)
-	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "opnsense", domain.PrepareReturn, *refresh)
+	stage := domain.PrepareReturn
+	prepare, observe := agent.PrepareOPNsenseRouteReturn, agent.RefreshOPNsenseRouteReturn
+	if command == "node-opnsense-prepare-egress" {
+		stage = domain.PrepareEgress
+		prepare, observe = agent.PrepareOPNsenseRouteEgress, agent.RefreshOPNsenseRouteEgress
+	}
+	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "opnsense", stage, *refresh)
 	if err != nil {
 		return err
 	}
 	if *refresh {
 		return reportNodeRouteStageObservation(ctx, receiver, out,
 			func(authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)) (domain.SignedRouteStageObservation, error) {
-				return agent.RefreshOPNsenseRouteReturn(ctx, permit, key, authorize)
+				return observe(ctx, permit, key, authorize)
 			})
 	}
 	return reportNodeRouteStageReceipt(ctx, receiver, permit, out,
 		func(authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
-			return agent.PrepareOPNsenseRouteReturn(ctx, permit, key, authorize)
+			return prepare(ctx, permit, key, authorize)
 		})
 }

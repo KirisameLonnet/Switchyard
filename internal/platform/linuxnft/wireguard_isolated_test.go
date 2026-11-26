@@ -90,6 +90,7 @@ add rule inet wg_routed guard jump managed_guard
 		if err != nil {
 			t.Fatalf("inspect actual node program: %v", err)
 		}
+		requireWireGuardEgress(t, program, uint64(ns.Dev), ns.Ino, mode, nil)
 		program = compileNativeWireGuardFixture(t, program, tenant, paths.Digest, candidates)
 		if _, err := PrepareRouted(ctx, nft, tenant, leases, program); err != nil {
 			t.Fatalf("prepare actual WireGuard chains: %v", err)
@@ -131,9 +132,27 @@ add rule inet wg_routed guard jump managed_guard
 		if !errors.Is(err, expected) || expected == nil && obs.PairCount != 2 {
 			t.Fatalf("unexpected %s native path: %+v (%v)", mode, obs, err)
 		}
+		requireWireGuardEgress(t, program, uint64(ns.Dev), ns.Ino, mode, expected)
 	default:
 		t.Fatalf("unknown native test mode %s", mode)
 	}
+}
+
+func requireWireGuardEgress(t *testing.T, program domain.LinuxRoutedProgram, device, inode uint64, mode string, expected error) {
+	t.Helper()
+	egress, err := linuxroute.InspectEgressProgram(t.Context(), program, device, inode)
+	if !errors.Is(err, expected) {
+		t.Fatalf("native PrepareEgress WireGuard %s: %v", mode, err)
+	}
+	if expected != nil {
+		if egress != (linuxroute.RoutedObservation{}) {
+			t.Fatal("a failed native WireGuard preflight returned a proof")
+		}
+	} else if len(egress.Digest) != 64 || egress.PairCount != len(program.Routes) ||
+		egress.UnavailableEgresses != len(program.UnavailableEgresses) {
+		t.Fatal("the measured WireGuard egress did not cover the native program")
+	}
+	t.Logf("native PrepareEgress WireGuard %s confirmed its expected outcome", mode)
 }
 
 func nativeWireGuardFixtureProgram(t *testing.T, nft string, leases RoutedLease) domain.LinuxRoutedProgram {

@@ -1,0 +1,119 @@
+//go:build freebsd
+
+package agent
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net"
+	"slices"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/opnsense"
+)
+
+var errOPNsenseStageEgress = errors.New("OPNsense native stage egress could not be verified")
+
+func PrepareOPNsenseRouteEgress(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context) ([]byte, error),
+) (domain.SignedRouteStageReceipt, error) {
+	if permit.Target.Platform != string(compiler.RoutePlatformOPNsense) {
+		return domain.SignedRouteStageReceipt{}, domain.ErrRouteStagePermit
+	}
+	if err := ensureOPNsenseJournalDirectory(); err != nil {
+		return domain.SignedRouteStageReceipt{}, err
+	}
+	return prepareReadOnlyRouteStage(ctx, opnsense.GatewayJournalDirectory, domain.PrepareEgress, permit, key, authorize, observeOPNsenseRouteEgress)
+}
+
+func RefreshOPNsenseRouteEgress(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+) (domain.SignedRouteStageObservation, error) {
+	if permit.Target.Platform != string(compiler.RoutePlatformOPNsense) {
+		return domain.SignedRouteStageObservation{}, domain.ErrRouteStageObservation
+	}
+	if err := ensureOPNsenseJournalDirectory(); err != nil {
+		return domain.SignedRouteStageObservation{}, err
+	}
+	return refreshReadOnlyRouteStage(ctx, opnsense.GatewayJournalDirectory, domain.PrepareEgress, permit, key, authorize, observeOPNsenseRouteEgress)
+}
+
+type opnsenseStageEgress struct {
+	RuleUUID     string
+	EgressID     string
+	Gateway      domain.OPNsenseGateway
+	DeviceIndex  int
+	DeviceMTU    int
+	NextHopRoute domain.OPNsenseReturnRoute
+}
+
+func observeOPNsenseRouteEgress(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {
+	if artifact.OPNsense == nil || len(artifact.OPNsense.Native.Routes) == 0 {
+		return "", errOPNsenseStageEgress
+	}
+	first, firstRules, err := snapshotOPNsenseEgress(ctx, artifact.OPNsense.Native.Routes)
+	if err != nil {
+		return "", err
+	}
+	second, secondRules, err := snapshotOPNsenseEgress(ctx, artifact.OPNsense.Native.Routes)
+	if err != nil || firstRules != secondRules || !slices.Equal(first, second) {
+		return "", errOPNsenseStageEgress
+	}
+	raw, err := json.Marshal(second)
+	if err != nil {
+		return "", errOPNsenseStageEgress
+	}
+	sum := sha256.Sum256(append([]byte("switchyard.opnsense-route-egress-observation.v2\x00"), raw...))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func snapshotOPNsenseEgress(ctx context.Context, routes []compiler.OPNsensePlannedRoute) ([]opnsenseStageEgress, string, error) {
+	var rows []opnsenseStageEgress
+	var rulesDigest string
+	for _, route := range routes {
+		for _, candidate := range route.Candidates {
+			expected := candidate.Evidence.Rule
+			gateway := expected.TargetGateway
+			current, err := opnsense.ObserveScopedRule(ctx, expected.UUID, expected.Lease, gateway.Name)
+			if err != nil || rulesDigest != "" && rulesDigest != current.PFRulesDigest {
+				return nil, "", errOPNsenseStageEgress
+			}
+			model := current.Rule
+			if model.CurrentGateway != expected.CurrentGateway &&
+				!slices.ContainsFunc(route.Candidates, func(c compiler.OPNsensePlannedGateway) bool {
+					return c.Evidence.Rule.TargetGateway == model.CurrentGateway
+				}) {
+				return nil, "", errOPNsenseStageEgress
+			}
+			model.CurrentGateway = expected.CurrentGateway
+			if model != expected {
+				return nil, "", errOPNsenseStageEgress
+			}
+			device, err := net.InterfaceByName(gateway.Device)
+			if err != nil || device.Index <= 0 || device.MTU < int(candidate.MaxPacketBytes) ||
+				device.Flags&(net.FlagUp|net.FlagRunning) != net.FlagUp|net.FlagRunning {
+				return nil, "", errOPNsenseStageEgress
+			}
+			nextHop := gateway.NextHop
+			if nextHop.Is6() && nextHop.IsLinkLocalUnicast() {
+				nextHop = nextHop.WithZone(gateway.Device)
+			}
+			native, err := opnsense.ObserveReturnRoute(ctx, nextHop)
+			if err != nil || native.Gateway.IsValid() || native.Device != gateway.Device {
+				return nil, "", errOPNsenseStageEgress
+			}
+			rulesDigest = current.PFRulesDigest
+			rows = append(rows, opnsenseStageEgress{RuleUUID: expected.UUID, EgressID: candidate.EgressID,
+				Gateway: gateway, DeviceIndex: device.Index, DeviceMTU: device.MTU, NextHopRoute: native})
+		}
+	}
+	if len(rows) == 0 {
+		return nil, "", errOPNsenseStageEgress
+	}
+	return rows, rulesDigest, nil
+}

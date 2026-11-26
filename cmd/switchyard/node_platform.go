@@ -10,7 +10,7 @@ var errOpenWrtNativeRequired = errors.New("unsupported-capability: OpenWrt requi
 func checkNodePlatform(command string) error {
 	switch command {
 	case "node-prepare", "node-apply", "node-stage-takeover",
-		"node-routed-prepare", "node-routed-prepare-return", "node-routed-apply", "node-routed-watch", "node-routed-resume":
+		"node-routed-prepare", "node-routed-prepare-egress", "node-routed-prepare-return", "node-routed-apply", "node-routed-watch", "node-routed-resume":
 		// Detect the installed platform locally. An old artefact or a
 		// submitted capability snapshot cannot enable the Linux writer here.
 		if _, err := os.Lstat("/etc/openwrt_release"); !errors.Is(err, os.ErrNotExist) {

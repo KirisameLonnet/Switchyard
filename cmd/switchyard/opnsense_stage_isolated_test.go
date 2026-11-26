@@ -118,7 +118,8 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		ResourceID: "policy", WorkID: publication.WorkId, Revision: publication.Revision, InputGeneration: inputs.Generation,
 		PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest,
 	}}, &assignment)
-	var permit domain.RouteStagePermit
+	var permit, egressPermit domain.RouteStagePermit
+	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareEgress, "pf-native-egress", 90}, &egressPermit)
 	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareReturn, "pf-native-return", 90}, &permit)
 	writeServeTestJSON(t, pfGuestRequest, permit)
 	waitServeTestWithin(t, ctx, nil, 42*time.Second, "native OPNsense stage result", func() bool {
@@ -131,6 +132,12 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 	}
 	checkPrefix := config.ETCD.Root + "/tenants/" + encoded([]byte(scope.TenantID)) + "/nodes/" + encoded([]byte(scope.NodeID)) +
 		"/namespaces/" + encoded([]byte(scope.NamespaceID)) + "/route-stages/"
+	egress, err := intent.Get(ctx, checkPrefix+"ready/"+encoded([]byte(egressPermit.Target.StepID)))
+	var measuredEgress domain.SignedRouteStageReceipt
+	if err != nil || len(egress.Kvs) != 1 || json.Unmarshal(egress.Kvs[0].Value, &measuredEgress) != nil ||
+		!measuredEgress.Receipt.Permit.Equal(egressPermit) || measuredEgress.Receipt.ObservationDigest == signed.Receipt.ObservationDigest {
+		t.Fatal("native PF egress did not record its own exact readiness")
+	}
 	history, err := intent.Get(ctx, checkPrefix+"receipts/"+encoded([]byte(permit.OperationID)))
 	ready, readyErr := intent.Get(ctx, checkPrefix+"ready/"+encoded([]byte(permit.Target.StepID)))
 	if err != nil || readyErr != nil || len(history.Kvs) != 1 || len(ready.Kvs) != 1 ||

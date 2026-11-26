@@ -15,8 +15,8 @@ func runNodeOPNsensePrepare(_ []string, _ io.Writer) error {
 	return errors.New("node-opnsense-prepare requires FreeBSD on OPNsense")
 }
 
-func runNodeOPNsensePrepareReturn(_ []string, _ io.Writer) error {
-	return errors.New("node-opnsense-prepare-return requires FreeBSD on OPNsense")
+func runNodeOPNsensePrepareStage(command string, _ []string, _ io.Writer) error {
+	return errors.New(command + " requires FreeBSD on OPNsense")
 }
 
 func runNodeOPNsenseApply(_ []string, _ io.Writer) error {

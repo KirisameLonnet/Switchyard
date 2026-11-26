@@ -2588,3 +2588,21 @@ evidence:
       - icsm-110
     limitations:
       - 设备只实测回程阶段发现和执行，后续自动进程循环、原生跨平台激活和恢复另验。
+  - id: icsm-1037
+    title: Linux 和 OPNsense 正式节点独立原生出口准备
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-native-stage-egress-2026-11-26.json
+    scenario: 实际 Linux 标记出口黑洞及 OPNsense 出口网关漂移都拒绝。修复出口时保持独立回程故障，两个正式监听分别收录和续报原生签名。
+    version: dfa63ea 加本提交，Linux 7.3.0、BIRD 3.4.0、OPNsense 26.1.11_10、etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-931
+      - icsm-932
+      - icsm-935
+      - icsm-82
+      - icsm-98
+    limitations:
+      - 双平台分别原生观测，未共同激活新政策；入口保护、过境、补偿和联合转发仍待验证。

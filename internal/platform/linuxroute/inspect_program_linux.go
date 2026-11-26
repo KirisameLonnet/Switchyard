@@ -33,15 +33,43 @@ type routedPairState struct {
 	Ingress   inventory.LocalInterfaceObservation
 	Egress    inventory.LocalInterfaceObservation
 	Forward   inventory.LocalRoute
-	Return    inventory.LocalRoute
+	Return    *inventory.LocalRoute `json:",omitempty"`
 	WireGuard *WireGuardObservation `json:",omitempty"`
+}
+
+type unavailableEgressState struct {
+	Interface inventory.LocalInterfaceObservation
+	WireGuard *WireGuardObservation `json:",omitempty"`
+}
+
+type routedProgramSnapshot struct {
+	pairs       []routedPairState
+	rules       []inventory.LinuxRuleObservation
+	unavailable []unavailableEgressState
 }
 
 // InspectProgram measures each admitted packet pair. The supported return
 // lease is the directly attached ingress path in an explicitly named table.
 func InspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, returnTable uint32) (RoutedObservation, error) {
+	if returnTable == 0 || returnTable == unix.RT_TABLE_LOCAL {
+		return RoutedObservation{}, ErrScope
+	}
+	return inspectProgram(ctx, program, device, inode, returnTable)
+}
+
+// InspectEgressProgram measures the compiled forward selections and unavailable
+// egresses. Every read is scoped to the expected namespace. Reply routing and
+// filter installation are checked by their own stages.
+func InspectEgressProgram(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64) (RoutedObservation, error) {
+	if program.NodeID == "" || program.NamespaceID == "" || len(program.Routes)+len(program.UnavailableEgresses) == 0 {
+		return RoutedObservation{}, ErrScope
+	}
+	return inspectProgram(ctx, program, device, inode, 0)
+}
+
+func inspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64, returnTable uint32) (RoutedObservation, error) {
 	var empty RoutedObservation
-	if ctx == nil || returnTable == 0 || returnTable == unix.RT_TABLE_LOCAL {
+	if ctx == nil {
 		return empty, ErrScope
 	}
 	runtime.LockOSThread()
@@ -49,7 +77,7 @@ func InspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, devi
 	if !routeNamespaceMatches(device, inode) {
 		return empty, ErrScope
 	}
-	withRouteDump := len(program.UnavailableEgresses) != 0 || slices.ContainsFunc(program.Routes, routeHasBounds)
+	withRouteDump := returnTable == 0 || len(program.UnavailableEgresses) != 0 || slices.ContainsFunc(program.Routes, routeHasBounds)
 	var result RoutedObservation
 	read := func() error {
 		var err error
@@ -71,31 +99,50 @@ func InspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, devi
 
 func inspectStableProgram(ctx context.Context, program domain.LinuxRoutedProgram, returnTable uint32, withRouteDump bool) (RoutedObservation, error) {
 	var empty RoutedObservation
-	before, rules, err := inspectProgramSnapshot(ctx, program, returnTable, withRouteDump)
+	before, err := inspectProgramSnapshot(ctx, program, returnTable, withRouteDump)
 	if err != nil {
 		return empty, err
 	}
-	after, fresh, err := inspectProgramSnapshot(ctx, program, returnTable, withRouteDump)
-	if err != nil || !reflect.DeepEqual(before, after) || !reflect.DeepEqual(rules, fresh) {
+	after, err := inspectProgramSnapshot(ctx, program, returnTable, withRouteDump)
+	if err != nil || !reflect.DeepEqual(before, after) {
 		return empty, ErrDrift
+	}
+	if returnTable == 0 {
+		return egressProgramObservation(program, after)
 	}
 	witness, err := json.Marshal(struct {
 		Pairs       []routedPairState
 		Rules       []inventory.LinuxRuleObservation
 		Unavailable []domain.LinuxUnavailableEgress `json:",omitempty"`
-	}{Pairs: after, Rules: fresh, Unavailable: program.UnavailableEgresses})
+	}{Pairs: after.pairs, Rules: after.rules, Unavailable: program.UnavailableEgresses})
 	if err != nil {
 		return empty, ErrDrift
 	}
 	digest := sha256.Sum256(witness)
-	return RoutedObservation{PairCount: len(after), UnavailableEgresses: len(program.UnavailableEgresses), Digest: hex.EncodeToString(digest[:])}, nil
+	return RoutedObservation{PairCount: len(after.pairs), UnavailableEgresses: len(program.UnavailableEgresses), Digest: hex.EncodeToString(digest[:])}, nil
+}
+
+func egressProgramObservation(program domain.LinuxRoutedProgram, observed routedProgramSnapshot) (RoutedObservation, error) {
+	witness, err := json.Marshal(struct {
+		Program     domain.LinuxRoutedProgram
+		Pairs       []routedPairState
+		Rules       []inventory.LinuxRuleObservation
+		Unavailable []unavailableEgressState `json:",omitempty"`
+	}{program, observed.pairs, observed.rules, observed.unavailable})
+	if err != nil {
+		return RoutedObservation{}, ErrDrift
+	}
+	digest := sha256.Sum256(append([]byte("switchyard.linux-route-egress-observation.v2\x00"), witness...))
+	return RoutedObservation{PairCount: len(observed.pairs), UnavailableEgresses: len(observed.unavailable), Digest: hex.EncodeToString(digest[:])}, nil
 }
 
 func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgram, returnTable uint32, withRouteDump bool,
-) ([]routedPairState, []inventory.LinuxRuleObservation, error) {
+) (routedProgramSnapshot, error) {
+	var empty routedProgramSnapshot
+	withReturn := returnTable != 0
 	interfaces, err := inventory.ObserveLocalInterfaces(ctx)
 	if err != nil {
-		return nil, nil, ErrScope
+		return empty, ErrScope
 	}
 	byName := make(map[string]inventory.LocalInterfaceObservation, len(interfaces))
 	for _, iface := range interfaces {
@@ -103,24 +150,25 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 	}
 	rules, err := inventory.ObserveLocalRules(ctx)
 	if err != nil {
-		return nil, nil, ErrGuard
+		return empty, ErrGuard
 	}
 	wireGuard, err := observeProgramWireGuard(ctx, program.Routes)
 	if err != nil {
-		return nil, nil, err
+		return empty, err
 	}
 	var tables []inventory.LocalRoute
 	if withRouteDump {
 		dump, err := inventory.ObserveLocalRoutes(ctx)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%w: %w", ErrPathRange, err)
+			return empty, fmt.Errorf("%w: %w", ErrPathRange, err)
 		}
 		tables = dump.Routes
 	}
+	result := routedProgramSnapshot{pairs: make([]routedPairState, 0, len(program.Routes)), rules: rules.Rules}
 	for _, blocked := range program.UnavailableEgresses {
 		iface := byName[blocked.Interface]
 		if iface.IfIndex <= 0 {
-			return nil, nil, ErrScope
+			return empty, ErrScope
 		}
 		family := "ipv4"
 		if blocked.FamilyBits() == 128 {
@@ -128,33 +176,37 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		}
 		lease := Lease{Mark: blocked.Mark, Mask: blocked.Mask, Table: blocked.Table, LookupPriority: blocked.LookupPriority, TerminalPriority: blocked.TerminalPriority}
 		if !checkRules(rules.Rules, lease, family) {
-			return nil, nil, ErrGuard
+			return empty, ErrGuard
 		}
 		if slices.ContainsFunc(tables, func(route inventory.LocalRoute) bool { return route.Family == family && route.Table == blocked.Table }) {
-			return nil, nil, ErrEgressAvailability
+			return empty, ErrEgressAvailability
 		}
+		native := unavailableEgressState{Interface: iface}
 		if peer := blocked.WireGuard; peer != nil {
 			probe := WireGuardProbe{Interface: blocked.Interface, PeerDigest: peer.PeerKeyDigest}
 			actual, err := readExpectedWireGuard(ctx, probe, *peer)
 			if err != nil {
-				return nil, nil, err
+				return empty, err
 			}
 			if actual.InterfaceID != uint32(iface.IfIndex) || actual.MTU != uint32(iface.MTU) {
-				return nil, nil, ErrWireGuardPeer
+				return empty, ErrWireGuardPeer
 			}
+			native.WireGuard = &actual
+		}
+		if !withReturn {
+			result.unavailable = append(result.unavailable, native)
 		}
 	}
 	for _, source := range program.ManagedSources {
 		if !byName[source.Interface].AdminUp {
-			return nil, nil, ErrScope
+			return empty, ErrScope
 		}
 	}
-	results := make([]routedPairState, 0, len(program.Routes))
 	for _, selection := range program.Routes {
 		ingress, egress := byName[selection.Ingress], byName[selection.Egress]
 		if !ingress.AdminUp || !egress.AdminUp || !ingress.RunningFlag || !egress.RunningFlag ||
 			ingress.IfIndex == egress.IfIndex || ingress.MTU < int(selection.MaxPacketBytes) || egress.MTU < int(selection.MaxPacketBytes) {
-			return nil, nil, ErrScope
+			return empty, ErrScope
 		}
 		lease := Lease{Mark: selection.Mark, Mask: selection.Mask, Table: selection.Table,
 			LookupPriority: selection.LookupPriority, TerminalPriority: selection.TerminalPriority}
@@ -163,17 +215,17 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 			family = "ipv6"
 		}
 		if !checkRules(rules.Rules, lease, family) {
-			return nil, nil, ErrGuard
+			return empty, ErrGuard
 		}
-		if selection.Transport != nil && !returnRulesIndependentOfTransport(rules.Rules, family) {
-			return nil, nil, ErrReturnPath
+		if withReturn && selection.Transport != nil && !returnRulesIndependentOfTransport(rules.Rules, family) {
+			return empty, ErrReturnPath
 		}
 		packet := Packet{Source: selection.Source, Destination: selection.Destination, Gateway: selection.Gateway}
 		var nativeWireGuard *WireGuardObservation
 		if tunnel := selection.WireGuard; tunnel != nil {
 			actual := wireGuard[wireGuardObservationKey{selection.Egress, tunnel.Local.PeerKeyDigest}]
 			if actual.InterfaceID != uint32(egress.IfIndex) || actual.MTU != uint32(egress.MTU) {
-				return nil, nil, ErrWireGuardPeer
+				return empty, ErrWireGuardPeer
 			}
 			nativeWireGuard = &actual
 			lease.WireGuard = &DirectWireGuard{PeerDigest: tunnel.Local.PeerKeyDigest, Endpoint: tunnel.Local.Endpoint,
@@ -189,38 +241,48 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		forward, ok := readForward(packet)
 		if !ok {
 			if nativeWireGuard != nil {
-				return nil, nil, ErrDirectWireGuardPath
+				return empty, ErrDirectWireGuardPath
 			}
-			return nil, nil, ErrPath
+			return empty, ErrPath
 		}
-		back, ok := queryDirectReturn(ctx, selection.Destination, selection.Source, ingress, egress, returnTable)
-		if !ok {
-			return nil, nil, ErrReturnPath
+		pair := routedPairState{Ingress: ingress, Egress: egress, Forward: forward, WireGuard: nativeWireGuard}
+		if withReturn {
+			back, ok := queryDirectReturn(ctx, selection.Destination, selection.Source, ingress, egress, returnTable)
+			if !ok {
+				return empty, ErrReturnPath
+			}
+			pair.Return = &back
 		}
-		if routeHasBounds(selection) {
+		bounded := routeHasBounds(selection)
+		if bounded || !withReturn {
 			packet.Source, packet.Destination = selection.LastSource(), selection.LastDestination()
 			rangeErr := ErrPathRange
 			stableRange := stableBIRDRange
 			if lease.WireGuard != nil {
 				rangeErr, stableRange = ErrWireGuardRange, stableWireGuardRange
 			}
-			if end, ok := readForward(packet); !ok || !reflect.DeepEqual(end, forward) {
-				return nil, nil, fmt.Errorf("%w: ending %s FIB differs", rangeErr, family)
+			if bounded {
+				if end, ok := readForward(packet); !ok || !reflect.DeepEqual(end, forward) {
+					return empty, fmt.Errorf("%w: ending %s FIB differs", rangeErr, family)
+				}
 			}
 			if !stableRange(tables, selection.Destination, packet.Destination, forward) {
-				return nil, nil, fmt.Errorf("%w: %s table contains an incompatible route", rangeErr, family)
-			}
-			if end, ok := queryDirectReturn(ctx, packet.Destination, packet.Source, ingress, egress, returnTable); !ok ||
-				!reflect.DeepEqual(end, back) {
-				return nil, nil, fmt.Errorf("%w: ending %s return FIB differs", ErrReturnPath, family)
-			}
-			if !stableReturnRoute(tables, rules.Rules, selection.Source, packet.Source, back) {
-				return nil, nil, fmt.Errorf("%w: %s return table contains an incompatible route", ErrReturnPath, family)
+				return empty, fmt.Errorf("%w: %s table contains an incompatible route", rangeErr, family)
 			}
 		}
-		results = append(results, routedPairState{Ingress: ingress, Egress: egress, Forward: forward, Return: back, WireGuard: nativeWireGuard})
+		if bounded && withReturn {
+			back := *pair.Return
+			if end, ok := queryDirectReturn(ctx, packet.Destination, packet.Source, ingress, egress, returnTable); !ok ||
+				!reflect.DeepEqual(end, back) {
+				return empty, fmt.Errorf("%w: ending %s return FIB differs", ErrReturnPath, family)
+			}
+			if !stableReturnRoute(tables, rules.Rules, selection.Source, packet.Source, back) {
+				return empty, fmt.Errorf("%w: %s return table contains an incompatible route", ErrReturnPath, family)
+			}
+		}
+		result.pairs = append(result.pairs, pair)
 	}
-	return results, rules.Rules, nil
+	return result, nil
 }
 
 func routeHasBounds(route domain.LinuxRouteSelection) bool {

@@ -28,8 +28,24 @@ reject_changed_return() {
   test ! -s "$work/stage-rejected.json"
   grep -q 'OPNsense FIB-0 return route could not be verified' "$work/stage-denied" || { cat "$work/stage-denied"; exit 1; }
 }
+prepare_egress() {
+  replica=$1
+  shift
+  /mnt/probe/switchyard node-opnsense-prepare-egress --config "$work/stage-$replica.json" \
+    --sign-key "$client_dir/routed-signing.seed" "$@"
+}
 route -n add -host 192.0.2.42 192.0.2.44
 reject_changed_return assigned
+route -n add -host 198.51.100.14 192.0.2.44
+if prepare_egress assigned > "$work/stage-egress-rejected.json" 2> "$work/stage-egress-denied"; then
+  echo 'native egress stage accepted a moved gateway'
+  exit 1
+fi
+test ! -s "$work/stage-egress-rejected.json"
+grep -q 'OPNsense native stage egress could not be verified' "$work/stage-egress-denied" || { cat "$work/stage-egress-denied"; exit 1; }
+route -n delete -host 198.51.100.14
+prepare_egress assigned > "$work/stage-egress.json"
+prepare_egress replica | cmp - "$work/stage-egress.json"
 route -n delete -host 192.0.2.42
 prepare_return assigned discover > "$work/stage-verified.json"
 prepare_return replica | cmp - "$work/stage-verified.json"
@@ -39,6 +55,7 @@ reject_changed_return replica
 reject_changed_return assigned --refresh
 route -n delete -host 192.0.2.42
 prepare_return assigned discover --refresh > "$work/stage-new-sample.json"
+prepare_egress replica --refresh > "$work/stage-egress-sample.json"
 jq -es '.[0].observation.receiptSha256 == .[1].observation.receiptSha256 and .[0].signature != .[1].signature' \
   "$work/stage-sample.json" "$work/stage-new-sample.json" > /dev/null
 test "$(sha256 -q /conf/config.xml)" = "$config_before"
@@ -48,4 +65,5 @@ packet_connect 192.0.2.43 45116 blocked
 echo 'native OPNsense return stage rejected the changed FIB, signed after repair, and replayed the same protected record across both replicas'
 echo 'native OPNsense signed new readiness samples across both replicas, and rejected native drift on active receipt replay and sample refresh'
 echo 'native OPNsense discovered its current PrepareReturn from Work without a permit file'
+echo 'native OPNsense refused a moved egress gateway and signed the repaired egress while return remained broken'
 jq -ncM --slurpfile result "$work/stage-verified.json" '{switchyardFixture:"pf-staged-return",result:$result[0]}'

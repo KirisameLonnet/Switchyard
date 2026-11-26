@@ -72,12 +72,12 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
       exit 0
     fi
     if [ "$SWITCHYARD_WG_MODE" = interval-program ]; then
-      tr -d "\r" < /work/wireguard-serial.log | grep -E "Compiled WireGuard v8|shipped compile and node scope verification|--- PASS:|SWY_WG_RESULT=0"
+      tr -d "\r" < /work/wireguard-serial.log | grep -E "Compiled WireGuard v8|shipped compile and node scope verification|native PrepareEgress WireGuard|--- PASS:|SWY_WG_RESULT=0"
       tr -d "\r" < /work/wireguard-serial.log | grep -q "^Compiled WireGuard v8"
       exit 0
     fi
     if [ "$SWITCHYARD_WG_MODE" = program ] || [ "$SWITCHYARD_WG_MODE" = release-inputs ]; then
-      tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|Switchyard native WireGuard program|SWY_WG_RESULT=0|--- PASS:)|shipped compile and node scope verification"
+      tr -d "\r" < /work/wireguard-serial.log | grep -E "^(6[.]18[.]|wireguard-tools|Switchyard native WireGuard program|SWY_WG_RESULT=0|--- PASS:)|shipped compile and node scope verification|native PrepareEgress WireGuard"
       tr -d "\r" < /work/wireguard-serial.log | grep -q "^Switchyard native WireGuard program"
       if [ "$SWITCHYARD_WG_MODE" = release-inputs ]; then
         tr -d "\r" < /work/wireguard-serial.log | sed -n "s/^SWY_WG_FROZEN_INPUTS=//p" |

@@ -59,6 +59,13 @@ reject_linux_stage_return() {
   fi
 }
 
+run_linux_stage_egress() {
+  stage_config=$1
+  shift
+  docker exec "$node" /tmp/switchyard node-routed-prepare-egress \
+    --config "/tmp/linux-stage-fixture/$stage_config.json" --sign-key /tmp/linux-stage-fixture/signing.seed "$@"
+}
+
 exercise_linux_stage_return() {
   wait_published_node_marker linux-stage-request
   docker cp "$ory:/tmp/linux-stage-fixture" "$work/"
@@ -71,6 +78,16 @@ exercise_linux_stage_return() {
   reject_linux_stage_return 'directly attached return path could not be verified' wrong-table signing
   docker exec "$node" "$native_ip" -4 route add 192.0.2.2/32 via 192.0.2.55 dev lan
   reject_linux_stage_return 'directly attached return path could not be verified' first signing
+  docker exec "$node" "$native_ip" -4 route add blackhole 203.0.113.80/32 table 101
+  if run_linux_stage_egress first > "$work/egress-rejected" 2> "$work/egress-error"; then
+    echo 'the native Linux stage signed an egress routed into a blackhole' >&2
+    return 1
+  fi
+  test ! -s "$work/egress-rejected"
+  grep -q 'leased BIRD path could not be verified' "$work/egress-error"
+  docker exec "$node" "$native_ip" -4 route del blackhole 203.0.113.80/32 table 101
+  run_linux_stage_egress first > "$work/egress-receipt.json"
+  run_linux_stage_egress second | cmp - "$work/egress-receipt.json"
   docker exec "$node" "$native_ip" -4 route del 192.0.2.2/32
   docker exec "$node" /bin/sh -ec 'set -- /tmp/linux-stage-journal/route-return-*.json; test ! -e "$1"'
 
@@ -85,6 +102,7 @@ exercise_linux_stage_return() {
   docker exec "$node" "$native_ip" -6 route del 2001:db8:1::2/128
   run_linux_stage_return second signing --refresh > "$work/linux-stage-second-observation.json"
   run_linux_stage_return first signing discover --refresh > "$work/linux-stage-native-observation.json"
+  run_linux_stage_egress second --refresh > "$work/egress-observation.json"
   transfer_routed_receipt linux-stage-second-observation
   transfer_routed_receipt linux-stage-native-observation
 
@@ -93,4 +111,5 @@ exercise_linux_stage_return() {
   docker exec "$node" "$native_nft" -j list ruleset | cmp - "$work/routed-baseline"
   docker exec --user 10000 "$ory" touch /tmp/linux-stage-refresh-done
   echo 'real Linux returned identical signed preparation through both mTLS endpoints, rejected changed IPv4 gateway and IPv6 specificity, and refreshed after permit expiry without modifying native state'
+  echo 'real Linux refused a forward blackhole and signed the repaired egress across both endpoints while the return route was still broken'
 }

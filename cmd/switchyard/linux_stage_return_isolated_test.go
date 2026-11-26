@@ -98,14 +98,15 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatalf("the formal artifact did not bind the two Linux reply paths: %v", err)
 	}
 	stageLinuxReturnCredentials(t, dir, config, *program.Linux, serverPEM, machines, signers)
-	var permit domain.RouteStagePermit
-	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareReturn, "linux-native-stage-return", 14}, &permit)
+	var permit, egressPermit domain.RouteStagePermit
+	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareEgress, "linux-native-stage-egress", 90}, &egressPermit)
+	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareReturn, "linux-native-stage-return", 18}, &permit)
 	if !permit.Valid() || permit.Target.Scope != scope || permit.Assignment != assignment {
 		t.Fatal("formal permit did not match the Linux release scope")
 	}
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "permit.json"), permit)
 	writeServeTestFile(t, "/tmp/linux-stage-request", []byte("ready\n"))
-	waitLinuxStageMarker(t, ctx, "receipt-ready", 14*time.Second)
+	waitLinuxStageMarker(t, ctx, "receipt-ready", 18*time.Second)
 
 	var proof domain.SignedRouteStageReceipt
 	nodeSigner := domain.NodeRecoverySigner{Scope: scope, PublicKey: base64.RawURLEncoding.EncodeToString(signers.linux.Public().(ed25519.PublicKey))}
@@ -114,6 +115,12 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 	}
 	prefix := config.ETCD.Root + "/tenants/" + encoded(scope.TenantID) + "/nodes/" + encoded(scope.NodeID) +
 		"/namespaces/" + encoded(scope.NamespaceID) + "/route-stages/"
+	egress, err := intent.Get(ctx, prefix+"ready/"+encoded(egressPermit.Target.StepID))
+	var measuredEgress domain.SignedRouteStageReceipt
+	if err != nil || len(egress.Kvs) != 1 || json.Unmarshal(egress.Kvs[0].Value, &measuredEgress) != nil ||
+		measuredEgress.Verify(egressPermit, nodeSigner) != nil || measuredEgress.Receipt.ObservationDigest == proof.Receipt.ObservationDigest {
+		t.Fatal("the native Linux egress readiness was not bound to its own exact attempt")
+	}
 	readLedger := func() (revision, observations int64, observed []byte) {
 		t.Helper()
 		rows, err := intent.Txn(ctx).Then(
@@ -149,7 +156,7 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitServeTestWithin(t, ctx, nil, 14*time.Second, "real Linux permit expiry", func() bool { return !time.Now().Before(expiry) })
+	waitServeTestWithin(t, ctx, nil, 18*time.Second, "real Linux permit expiry", func() bool { return !time.Now().Before(expiry) })
 	nodes := newMixedStageNodeClients(t, serverPEM, machines)
 	for _, client := range nodes.authorized[scope] {
 		_, err := client.ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: []byte(testJSON(t, permit))})

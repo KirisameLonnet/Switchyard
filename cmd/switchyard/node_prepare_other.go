@@ -27,8 +27,8 @@ func runNodeRoutedOperation(command string, _ []string, _ io.Writer) error {
 	return errors.New(command + " requires Linux")
 }
 
-func runNodeRoutedPrepareReturn(_ []string, _ io.Writer) error {
-	return errors.New("node-routed-prepare-return requires Linux")
+func runNodeRoutedPrepareStage(command string, _ []string, _ io.Writer) error {
+	return errors.New(command + " requires Linux")
 }
 
 func runNodeRoutedObservation(command string, _ []string, _ io.Writer) error {

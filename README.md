@@ -134,6 +134,8 @@ Linux 可用 `node-routed-prepare-return --config FILE --sign-key FILE [--permit
 
 OPNsense 可用 `node-opnsense-prepare-return --config FILE --sign-key FILE [--permit FILE] [--refresh]` 领取 v2 回程阶段，核对 FIB 0 并经正式 Work mTLS 上报持久签名。配置包含只读恢复权威、节点作用域和 mTLS 接收端。两个平台省略 `--permit` 时由 Work 返回该证书作用域的当前许可。完成后可加 `--refresh` 重新核对回程并续报，原安装许可到期后也可执行。[OPNsense 原生回程阶段验收](verification/opnsense-native-stage-return-2026-11-26.json) · [节点许可发现验收](verification/mixed-stage-discovery-2026-11-26.json)
 
+`node-routed-prepare-egress` 和 `node-opnsense-prepare-egress` 使用同一节点配置和领取流程。Linux 核对受管标记所选的 RPDB、FIB 及已登记 WireGuard 状态，OPNsense 核对厂商网关模型、活动 PF 和 FIB 0 的实际下一跳。两个命令分别持久保存出口阶段的签名，并支持 `--refresh`。[原生出口准备验收](verification/mixed-native-stage-egress-2026-11-26.json)
+
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 
 在 OpenWrt 25.12.6 x86/64 上运行 `switchyard node-openwrt-inspect`，可独立读取 UCI 已提交声明、netifd 接口状态、fw4 渲染结果及活动 nftables 表摘要。共享 UCI 待提交修改或两次采样不一致时返回失败，声明和活动摘要可用于判断原生 reload 前后的变化。[OpenWrt 原生观察验收](verification/openwrt-native-observation-2026-11-25.json)

@@ -3,7 +3,7 @@
 set -eu
 if [ "${1:-}" != --inside ]; then
   mode=${1:-observe}
-  case "$mode" in observe|compile|range) ;; *) exit 2 ;; esac
+  case "$mode" in observe|compile|range|egress) ;; *) exit 2 ;; esac
   : "${SWITCHYARD_BIRD_ROOT:?set SWITCHYARD_BIRD_ROOT to the verified BIRD toolkit prefix}"
   [ -x "$SWITCHYARD_BIRD_ROOT/usr/bin/bird" ]
   [ -x "$SWITCHYARD_BIRD_ROOT/usr/bin/birdc" ]
@@ -15,6 +15,8 @@ if [ "${1:-}" != --inside ]; then
   GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/switchyard" ./cmd/switchyard
   if [ "$mode" = range ]; then
     GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/route-stability-test" ./internal/inventory
+  elif [ "$mode" = egress ]; then
+    GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/egress-test" ./internal/platform/linuxroute
   fi
   unshare --user --map-root-user --net --mount --propagation private "$root/internal/integration/linux/test_bird_route_isolated.sh" \
     --inside "$work" "$(readlink /proc/self/ns/net)" "$SWITCHYARD_BIRD_ROOT" "$mode"
@@ -162,6 +164,12 @@ wait_for_exports() {
   return 1
 }
 wait_for_exports 1
+if [ "$mode" = egress ]; then
+  source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+  . "$source_dir/egress_bird_fixture.sh"
+  exercise_bird_egress
+  exit
+fi
 set -- $(stat -Lc '%d %i' /proc/self/ns/net)
 jq -n --argjson dev "$1" --argjson inode "$2" '{
   namespaceDevice:$dev, namespaceInode:$inode, ingress:"lan", egress:"chosen",

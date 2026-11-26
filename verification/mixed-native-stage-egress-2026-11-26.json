@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-931", "icsm-932", "icsm-935"],
+  "checkout": "dfa63ea 加本提交的 Linux 和 OPNsense 出口准备。BIRD 与 WireGuard 平台观察从独立 checkout 7acabe2 叠加同一 Linux 平台补丁执行。",
+  "environment": {
+    "linux": "Linux 7.3.0-2-cachyos-bore-lto，BIRD 3.4.0，iproute2 7.3.0，独立用户与网络命名空间",
+    "wireguard": "已验证 Alpine 3.24.4 安装介质，QEMU 11.1.3/KVM，无外部网卡",
+    "opnsense": "OPNsense 26.1.11_10 QEMU/KVM，FreeBSD VNET 与实际 PF，临时内存文件系统覆盖盘",
+    "control": "两个实际 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图及恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/linux/test_bird_route_isolated.sh egress",
+      "exit": 0,
+      "transcriptSha256": "42bfd2422c124fe4f9a66bfa2f0ab066575a6a2f96b1fb069ac14f4ef691b4ca",
+      "scope": "实际 BIRD 导出、RPDB 终止和选路故障、回程隔离、区间例外、ECMP、不可用表、出口撤回恢复和 v1 观察摘要兼容。"
+    },
+    {
+      "command": "internal/integration/virtual/test_linux_wireguard.sh interval-program",
+      "exit": 0,
+      "transcriptSha256": "df886190a6cecacdc7f5e79d18969656656480866000c86cbc37e34272bac6aa",
+      "serialSha256": "7c7833ae0ffb463b67e2e0c89ce6da8e8cb4c46b638963b4f6527d90dada4339",
+      "planHash": "7517d5d81a7e40a5131299dffbdcb6f21c005be8ea33949d9e7b60e8f20fa863",
+      "scope": "真实双栈 WireGuard 已有链路，验证出口路径、网关、区间内路由及 AllowedIPs 变化和修复。"
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "e9769642fe225b0b19fd4a78d7e63c8baeeea7fea70789ef504e98384eac69ce",
+      "planHash": "dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc",
+      "outputExcerpt": [
+        "real Linux refused a forward blackhole and signed the repaired egress across both endpoints while the return route was still broken",
+        "--- PASS: TestIsolatedServeBrowser (22.85s)"
+      ]
+    },
+    {
+      "command": "TMPDIR=/dev/shm/switchyard-stage-egress.I5AaPk SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "e5f0dda1aaf450569af2c4fd90b29acb490d4a000dbb04224e05e27f4723a8e2",
+      "serialSha256": "89ceb8e973a36f2c908c52f2b96c3be995572984b25d039b19850938ea1e8d1c",
+      "planHash": "14003ca106aae8b1b5399298677e9acaaa69d3c6c6b4083a4f4f87e09d1a2cf1",
+      "outputExcerpt": [
+        "native OPNsense refused a moved egress gateway and signed the repaired egress while return remained broken",
+        "--- PASS: TestIsolatedServeBrowser (77.20s)"
+      ]
+    }
+  ],
+  "limitations": [
+    "Linux 和 PF 的原生阶段分别在独立拓扑验证。真实下发仍需要入口保护、激活、过境链路证明和联合故障恢复。"
+  ]
+}
