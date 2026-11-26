@@ -140,6 +140,8 @@ OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的
 
 使用 `node-openwrt-inspect --fw4-lease FILE` 核对已登记的转发租约。私有 JSON 提供 `leaseId` 和 `networkInterface`。节点核对 netifd 接口、UCI 命名 include、受保护片段和活动 forward 链首条跳转，分别报告声明和活动链摘要。已声明卸载或活动 flowtable 的设备返回 `unsupported-capability`。[OpenWrt fw4 租约验收](verification/openwrt-native-fw4-lease-2026-11-25.json)
 
+新租约可通过 `node-openwrt-lease-prepare --request FILE` 生成预检过的两个中性 include，私有请求提供 `scope` 和 `lease`。保存提案后，`--check-prepared FILE` 在原生 UCI 提交前重新核对基线。操作者按提案放置片段、提交 UCI 并重载防火墙后，`--registered FILE` 核对已激活的挂接、原生规则及顺序，并导出编译能力。[OpenWrt 原生租约登记验收](verification/openwrt-fw4-lease-registration-2026-11-26.json)
+
 `switchyard node-openwrt-prepare --plan FILE` 可预检租约上的双栈源阻断。计划提供 `schemaVersion` 值 `switchyard.openwrt-fw4-forward-block.v1`、同一 `lease`、冻结的 `expected` 和按地址递增的无重叠 `sourcePrefixes`。`expected` 包含 `l3Device`、`networkSha256`、`firewallSha256`、`definitionsSha256`、`forwardJumpSha256` 和 `activeChainSha256`。命令在内存生成 fw4 候选并调用 nftables check，返回候选及前置摘要，保持声明和活动规则。[OpenWrt 双栈原生预检验收](verification/openwrt-fw4-block-prepare-2026-11-26.json)
 
 OpenWrt 双栈源阻断支持 `switchyard.openwrt-block.release.v1` 编译和正式发布。`switchyard.openwrt-fw4-capabilities.v1` 的 `nodes` 记录提供 `nodeId`、`namespaceId`、`ownerTenant`、`systemVersion`、`target`、`lease` 和 `expected`。仅支持 OpenWrt 25.12.6 x86/64 的指定入口全阻断计划。`explain-plan` 可依据 PlanHash 查询指定入口角色的原生链和规则序号。[OpenWrt 编译及正式领取验收](verification/openwrt-fw4-block-release-2026-11-26.json)

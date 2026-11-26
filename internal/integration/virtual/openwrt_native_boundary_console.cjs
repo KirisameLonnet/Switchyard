@@ -22,7 +22,8 @@ async function run() {
     }
     console = createConnection('/work/console');
     await new Promise((resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error('OpenWrt verification timed out')), 60000);
+      const deadline = process.argv[2] === 'lease-prepare' ? 150000 : 60000;
+      timeout = setTimeout(() => reject(new Error('OpenWrt verification timed out')), deadline);
       let buffer = '';
       let activated = false;
       let started = false;
@@ -35,7 +36,7 @@ async function run() {
           activated = true;
           console.write('\r');
         }
-        if (!started && /root@[^\s:]+:[^\r\n#]*# $/.test(buffer)) {
+        if (!started && /(?:^|\r?\n)root@[^\s:]+:[^\r\n#]*# /.test(buffer)) {
           started = true;
           console.write("echo SWY_OPENWRT_BOUNDARY_BEGIN; mkdir /tmp/swy && mount -t ext4 -o ro /dev/vdb /tmp/swy && sh /tmp/swy/verify.sh; rc=$?; printf 'SWY_OPENWRT_BOUNDARY_%s=%s\\n' END \"$rc\"\r");
         }

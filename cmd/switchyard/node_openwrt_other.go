@@ -22,3 +22,7 @@ func runNodeOpenWrtApply(_ []string, _ io.Writer) error {
 func runNodeOpenWrtWatch(_ []string, _ io.Writer) error {
 	return errors.New("node-openwrt-watch requires OpenWrt")
 }
+
+func runNodeOpenWrtLeasePrepare(_ []string, _ io.Writer) error {
+	return errors.New("node-openwrt-lease-prepare requires OpenWrt")
+}

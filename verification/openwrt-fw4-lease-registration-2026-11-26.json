@@ -1,0 +1,55 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-973"],
+  "checkout": "隔离工作树 df170b7 与功能分支 3e9f5b6 分别叠加本提交的 OpenWrt 租约提案、原生登记和能力导出。",
+  "environment": {
+    "target": "经签名校验 OpenWrt 25.12.6 x86/64 ext4，nftables-json 1.1.6-r2",
+    "isolation": "QEMU 11.1.3/KVM 临时覆盖盘，无网卡，宿主 bwrap 独立命名空间",
+    "toolchain": "go1.27.4-X:nodwarf5",
+    "imageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh lease-prepare",
+      "exit": 0,
+      "transcriptSha256": "a8e540b01a7445ccbd15367e9132b93139043b63f2036e21eb0a3b5852a18e0e",
+      "serialSha256": "f520bb73b21a13dc2ba6693e7a9c0167d2156aeae74183e18da68507d3d38c97",
+      "outputExcerpt": [
+        "Product lease preparation checked the complete nft candidate and left UCI, fw4, active chains and reserved paths unchanged.",
+        "Native UCI commit and firewall reload activated the neutral first jump. Confirmation rejected the competing nonce and preserved the preexisting native rule.",
+        "Capability issuance rejected an independent committed rule change without rolling it back. Exact native restoration recovered the original observation.",
+        "The shipped compiler consumed unmodified registered capabilities, and native preflight checked the resulting dual-stack source block without installing it.",
+        "An independently declared live chain with the same name was declined and left in place."
+      ]
+    },
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh lease-prepare",
+      "exit": 0,
+      "transcriptSha256": "d8a6efeff532a177cd565dde8e804130564edabde635a89c52f83530c347b332",
+      "serialSha256": "6588df069503c73d2e760bfa685554f1838c3dc52cac2d4712c4a4c5cbcba070",
+      "outputExcerpt": [
+        "Native UCI commit and firewall reload activated the neutral first jump. Confirmation rejected the competing nonce and preserved the preexisting native rule.",
+        "The shipped compiler consumed unmodified registered capabilities, and native preflight checked the resulting dual-stack source block without installing it."
+      ]
+    }
+  ],
+  "scope": [
+    "实际 UCI、netifd、ubus、fw4 和内核规则。节点主动核对保留顺序的声明、原生活动首条跳转、独立规则、命名冲突及原生编辑。",
+    "准备和能力导出只读。支持从空挂接生成独立、可预检的中性租约提案，原生写入和重载由隔离设备操作者执行。正式编译器可直接使用导出的能力。"
+  ],
+  "limitations": [
+    "仅本次 OpenWrt 原生租约登记、能力导出及阻断预检。受控自动登记、出口策略、后继版本和持久自动上报另行验证。"
+  ],
+  "diagnostics": [
+    {
+      "exit": 1,
+      "transcriptSha256": "503894ad0e25de6c3df9539a311ac83f6ad34cb3bfbd56836380feb4c60a3101",
+      "result": "实际 fw4 在首个 table-pre include 前增加一个分隔空行。按原生位置剥离受管指令及这个空行后通过，其余规则与位置继续比较。"
+    },
+    {
+      "exit": 1,
+      "transcriptSha256": "69486cddbc64c827731ef4cfcebb32080be828c3809156e625d693778b434386",
+      "result": "功能分支首轮启动时内核输出紧接串口提示符，同一数据块导致夹具未启动。修正提示符识别后，原生流程完整通过。"
+    }
+  ]
+}

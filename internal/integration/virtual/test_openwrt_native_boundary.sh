@@ -6,8 +6,8 @@ set -eu
 : "${SWITCHYARD_QEMU_ROOT:?isolated QEMU toolkit required}"
 mode=${1:-boundary}
 case "$#:$mode" in
-  0:boundary|1:boundary|1:observation|1:include|1:lease) ;;
-  *) echo 'usage: test_openwrt_native_boundary.sh [boundary|observation|include|lease]' >&2; exit 2 ;;
+  0:boundary|1:boundary|1:observation|1:include|1:lease|1:lease-prepare) ;;
+  *) echo 'usage: test_openwrt_native_boundary.sh [boundary|observation|include|lease|lease-prepare]' >&2; exit 2 ;;
 esac
 test -r /dev/kvm && test -w /dev/kvm
 test "$(sha256sum "$SWITCHYARD_OPENWRT_BASE_IMAGE" | cut -d ' ' -f1)" = "$SWITCHYARD_OPENWRT_BASE_SHA256"
@@ -15,7 +15,9 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/payload"
-if [ "$mode" = include ] || [ "$mode" = lease ]; then
+if [ "$mode" = lease-prepare ]; then
+  install -m 0500 "$root/internal/integration/virtual/openwrt_lease_prepare_guest.sh" "$work/payload/verify.sh"
+elif [ "$mode" = include ] || [ "$mode" = lease ]; then
   install -m 0500 "$root/internal/integration/virtual/openwrt_native_include_guest.sh" "$work/payload/verify.sh"
 else
   install -m 0500 "$root/internal/integration/virtual/openwrt_native_boundary_guest.sh" "$work/payload/verify.sh"
@@ -38,11 +40,11 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
     export LD_LIBRARY_PATH=/toolkit/usr/lib
     /toolkit/usr/bin/qemu-system-x86_64 --version | head -n 1
     qemu-img create -f qcow2 -F raw -b /media/base.img os.qcow2
-    if ! node console.cjs; then
+    if ! node console.cjs "$1"; then
       tail -60 serial.log >&2
       cat qemu.log >&2
       exit 1
     fi
     sha256sum serial.log
     tr -d "\r" < serial.log | sed -n "/^SWY_OPENWRT_BOUNDARY_BEGIN$/,/^SWY_OPENWRT_BOUNDARY_END=0$/{ /^SWY_OPENWRT_BOUNDARY_/!p; }"
-  '
+  ' sh "$mode"

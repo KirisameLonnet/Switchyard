@@ -39,7 +39,12 @@ type OpenWrtBlockNodeArtifact struct {
 	Plan          OpenWrtBlockNativePlan  `json:"plan"`
 }
 
-type openWrtForwardCapability struct {
+type OpenWrtForwardCapabilities struct {
+	Schema string                     `json:"schemaVersion"`
+	Nodes  []OpenWrtForwardCapability `json:"nodes"`
+}
+
+type OpenWrtForwardCapability struct {
 	NodeID      string                          `json:"nodeId"`
 	NamespaceID string                          `json:"namespaceId"`
 	OwnerTenant string                          `json:"ownerTenant"`
@@ -47,6 +52,11 @@ type openWrtForwardCapability struct {
 	Target      string                          `json:"target"`
 	Lease       domain.OpenWrtForwardLease      `json:"lease"`
 	Expected    domain.OpenWrtForwardBlockPrior `json:"expected"`
+}
+
+// ValidOpenWrtForwardScope checks the identity that may own one root fw4 lease.
+func ValidOpenWrtForwardScope(scope domain.NodeRecoveryScope) bool {
+	return validPlanID(scope.NodeID) && validPlanID(scope.NamespaceID) && validPlanID(scope.TenantID)
 }
 
 func compileOpenWrtBlocks(tenant string, manifest domain.SnapshotManifest, byKind map[domain.SnapshotKind]domain.Snapshot,
@@ -61,18 +71,14 @@ func compileOpenWrtBlocks(tenant string, manifest domain.SnapshotManifest, byKin
 		inventory.SchemaVersion != InventoryCompileSchema || !inventory.Complete {
 		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory is required"}
 	}
-	var capability struct {
-		Schema string                     `json:"schemaVersion"`
-		Nodes  []openWrtForwardCapability `json:"nodes"`
-	}
+	var capability OpenWrtForwardCapabilities
 	if decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], openWrtBlockCapabilitiesSchema(), &capability) != nil ||
 		capability.Schema != OpenWrtForwardCapabilitiesSchema || len(capability.Nodes) == 0 || len(capability.Nodes) > maxPlanSteps {
 		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities", Details: "verified OpenWrt fw4 observations are required"}
 	}
-	byNode := make(map[string]openWrtForwardCapability, len(capability.Nodes))
+	byNode := make(map[string]OpenWrtForwardCapability, len(capability.Nodes))
 	for _, row := range capability.Nodes {
-		if _, duplicate := byNode[row.NodeID]; duplicate || !validPlanID(row.NodeID) || !validPlanID(row.NamespaceID) ||
-			!validPlanID(row.OwnerTenant) || !row.Lease.Valid() || !row.Expected.Valid() {
+		if _, duplicate := byNode[row.NodeID]; duplicate || !ValidOpenWrtForwardScope(domain.NodeRecoveryScope{NodeID: row.NodeID, NamespaceID: row.NamespaceID, TenantID: row.OwnerTenant}) || !row.Lease.Valid() || !row.Expected.Valid() {
 			return empty, CompileDiagnostic{Code: "ownership-conflict", NodeID: row.NodeID, Field: "capabilities.nodes", Details: "one verified root fw4 lease per node is required"}
 		}
 		if row.System != "25.12.6" || row.Target != "x86/64" {

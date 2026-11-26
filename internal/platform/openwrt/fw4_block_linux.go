@@ -48,14 +48,8 @@ func PrepareFW4ForwardBlock(ctx context.Context, plan domain.OpenWrtForwardBlock
 	if !ok {
 		return empty, ErrFW4Lease
 	}
-	check, stop := context.WithTimeout(ctx, 12*time.Second)
-	defer stop()
-	cmd := exec.CommandContext(check, "/usr/sbin/nft", "--check", "--file", "-")
-	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
-	cmd.Stdin = bytes.NewReader(candidate)
-	cmd.Stdout, cmd.Stderr = &boundedObservation{}, &boundedObservation{}
-	if err := cmd.Run(); err != nil {
-		return empty, errors.Join(ErrFW4Candidate, err, check.Err())
+	if err := checkFW4Candidate(ctx, candidate); err != nil {
+		return empty, err
 	}
 	fresh, err := ObserveFW4ForwardLease(ctx, plan.Lease)
 	if err != nil || !reflect.DeepEqual(current, fresh) {
@@ -84,4 +78,17 @@ func substituteFW4Definitions(generated, fragment []byte, chain string) ([]byte,
 	rendered = append(rendered, generated[:position+1]...)
 	rendered = append(rendered, fragment...)
 	return append(rendered, generated[position+len(include):]...), true
+}
+
+func checkFW4Candidate(ctx context.Context, candidate []byte) error {
+	check, stop := context.WithTimeout(ctx, 12*time.Second)
+	defer stop()
+	cmd := exec.CommandContext(check, "/usr/sbin/nft", "--check", "--file", "-")
+	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
+	cmd.Stdin = bytes.NewReader(candidate)
+	cmd.Stdout, cmd.Stderr = &boundedObservation{}, &boundedObservation{}
+	if err := cmd.Run(); err != nil {
+		return errors.Join(ErrFW4Candidate, err, check.Err())
+	}
+	return nil
 }

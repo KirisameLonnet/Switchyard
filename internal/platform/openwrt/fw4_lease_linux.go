@@ -64,14 +64,8 @@ func readFW4ForwardLease(ctx context.Context, lease domain.OpenWrtForwardLease) 
 	if err != nil {
 		return empty, err
 	}
-	var network NetworkInterface
-	for _, iface := range native.Interfaces {
-		if iface.Section == lease.NetworkInterface {
-			network = iface
-			break
-		}
-	}
-	if network.L3Device == "" || !network.Up || !network.Available || network.Pending || network.Dynamic {
+	network := availableLeaseInterface(native, lease.NetworkInterface)
+	if network.L3Device == "" {
 		return empty, ErrFW4Lease
 	}
 	if err := checkFW4Offload(ctx); err != nil {
@@ -260,4 +254,13 @@ func openFW4Owned(dir int, name string, fileType uint32) (*os.File, error) {
 		return nil, ErrFW4Lease
 	}
 	return os.NewFile(uintptr(fd), name), nil
+}
+
+func availableLeaseInterface(native Observation, section string) NetworkInterface {
+	for _, iface := range native.Interfaces {
+		if iface.Section == section && iface.L3Device != "" && iface.Up && iface.Available && !iface.Pending && !iface.Dynamic {
+			return iface
+		}
+	}
+	return NetworkInterface{}
 }

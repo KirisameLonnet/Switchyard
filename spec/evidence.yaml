@@ -2523,3 +2523,20 @@ evidence:
       - icsm-82
     limitations:
       - 仅本作用域直连回程，PF 作为独立编译输入，无联合原生转发。
+  - id: icsm-1033
+    title: OpenWrt 签名镜像原生 UCI 租约登记与编译能力导出
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-fw4-lease-registration-2026-11-26.json
+    scenario: 真实 OpenWrt UCI 提交与 fw4 reload 激活中性首跳；活动链、独立配置、绑定随机值、规则顺序和双栈候选预检逐项核对。
+    version: df170b7 和 3e9f5b6 分别叠加本提交，OpenWrt 25.12.6，QEMU 11.1.3
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-90
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 登记阶段的原生 UCI 写入由操作者执行。未覆盖自动登记、后继版本或原生路由出口。
