@@ -44,7 +44,8 @@
         "web test 12/12、typecheck、build 通过",
         "check-workspace 通过",
         "git diff --check 干净"
-      ]
+      ],
+      "doesNotCover": "本记录自身内容的正确性；见 gateScope。门禁对提交后继续修改本文件的提交（7bfb207 之后）不作断言。"
     },
     "makeCheckOn42f55ff": {
       "exit": 0,
@@ -66,6 +67,7 @@
       "output": "MCP smoke passed: initialize, tool catalog, Switchyard query, read-only validation."
     }
   },
+  "gateScope": "make check 与 mcp-smoke 只在 spec/**、Go 源码、Protobuf 生成物与 web 源码上取结论，不读取本记录的语义：把本文件改成非法 JSON 或删除，validate 仍返回 ok，仅 check-workspace 的凭据正则与 git diff --check 的空白/冲突标记会受影响。因此 gate.makeCheck 证明的是 deadd10 树上的代码与规范通过门禁，不证明本记录自身的字段正确；本记录的字段由记录内列出的 sha256 与原始日志逐一支撑。",
   "runs": [
     {
       "label": "clean HEAD",
