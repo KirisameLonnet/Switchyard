@@ -5,7 +5,7 @@ const { createConnection } = require('node:net');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const [exchange, container] = process.argv.slice(2);
+const [exchange, container, fault] = process.argv.slice(2);
 
 async function until(check, timeout, description) {
   const deadline = Date.now() + timeout;
@@ -17,13 +17,13 @@ async function until(check, timeout, description) {
   throw new Error(`Timed out waiting for ${description}`);
 }
 
-async function publishObservation(family, observation) {
+async function publishPrivateJSON(filename, value) {
   const command = spawn('docker', ['exec', '-i', '--user', '10000', container, 'sh', '-ec',
-    'umask 077; cat > "$1.tmp"; mv "$1.tmp" "$1"', 'sh', `/tmp/mixed-pf-${family}.json`],
+    'umask 077; cat > "$1.tmp"; mv "$1.tmp" "$1"', 'sh', `/tmp/${filename}`],
   { stdio: ['pipe', 'inherit', 'inherit'] });
-  command.stdin.end(`${observation}\n`);
+  command.stdin.end(`${value}\n`);
   const [code] = await once(command, 'close');
-  if (code !== 0) throw new Error(`Could not freeze observed ${family} PF rule`);
+  if (code !== 0) throw new Error(`Could not publish ${filename}`);
 }
 
 async function run() {
@@ -61,14 +61,24 @@ async function run() {
     for (const family of ['ipv4', 'ipv6']) {
       const observed = await read(new RegExp(`^([^\\r\\n]*"switchyardFixture":"mixed-pf-observation","family":"${family}"[^\\r\\n]*)\\r?\\n`, 'm'), 60000);
       JSON.parse(observed);
-      await publishObservation(family, observed);
+      await publishPrivateJSON(`mixed-pf-${family}.json`, observed);
+    }
+    if (fault === 'opnsense-unsigned') {
+      const unsigned = await read(/^(\{"switchyardFixture":"mixed-pf-unsigned"[^\r\n]*)\r?\n/m, 55000);
+      const { permit } = JSON.parse(unsigned);
+      await publishPrivateJSON('mixed-unsigned-activation.json', JSON.stringify(permit));
+      await until(() => {
+        if (error) throw error;
+        return existsSync(join(exchange, 'resume-unsigned'));
+      }, 50000, 'controller to observe the expired unsigned PF activation');
+      send('SWY_MIXED_RESUME_UNSIGNED');
     }
     await read(/^SWY_MIXED_PF_ACTIVE\r?\n/m, 70000);
     writeFileSync(join(exchange, 'opnsense-active'), '', { mode: 0o600 });
     await until(() => {
       if (error) throw error;
       return existsSync(join(exchange, 'traffic-complete'));
-    }, 30000, 'mixed TCP packets');
+    }, fault === 'linux-unsigned' ? 75000 : 30000, 'mixed TCP packets');
   } finally {
     serial.destroy();
     await new Promise(resolve => transcript.end(resolve));

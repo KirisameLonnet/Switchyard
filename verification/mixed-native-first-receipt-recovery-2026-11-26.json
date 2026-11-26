@@ -1,0 +1,840 @@
+{
+  "date": "2026-11-26",
+  "tasks": [
+    "icsm-1054",
+    "icsm-935"
+  ],
+  "environment": {
+    "linux": "Linux 7.3.0-2-cachyos-bore-lto；nftables 1.1.7；iproute2 7.3.0；BIRD 3.4.0；rootless Docker 29.9.3 专用网络命名空间",
+    "opnsense": "OPNsense 26.1.11_10 amd64；FreeBSD 14.3-RELEASE-p16；QEMU 11.1.3 KVM；只读源镜像加一次性写层",
+    "opnsenseImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两个正式 serve 进程；PostgreSQL 17.7；固定 Kratos 镜像；etcd 3.6.17，分别服务意图和恢复权威；Go 1.27.4-X:nodwarf5",
+    "topology": "独立接入客户端 ⇄ Linux lan/chosen ⇄ OPNsense vtnet0/vtnet1 ⇄ 独立真实 TCP 出口。专用 Ethernet Unix 数据报转接，来宾 vtnet2 仅通隔离控制与管理回环。路由节点创建前只有回环。无宿主数据链或端口发布。",
+    "management": "独立管理 TLS，节点各持不同作用域的 Work mTLS 证书与签名公钥。"
+  },
+  "runs": [
+    {
+      "interruptedPlatform": "opnsense",
+      "checkout": {
+        "baseCommit": "d372e5e",
+        "testedSourceTree": "84d015d121cd5eb3c484d0deae3f932197598f69"
+      },
+      "command": "SWITCHYARD_MIXED_NATIVE_FAULT=opnsense-unsigned internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "configuration": "DOCKER_HOST 指向测试用 rootless Docker；SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_QEMU_ROOT、SWITCHYARD_BIRD_ROOT、SWITCHYARD_OPNSENSE_LAB_DISK、SWITCHYARD_OPNSENSE_LAB_SHA256 指向上述固定工具和镜像；SWITCHYARD_MIXED_TEST_SERIAL_COPY 导出私有串口结果。",
+      "exit": 0,
+      "transcriptSha256": "f0d5b9fae94eefe683efa3a7be2542329effef81bd58296fd83e64350461909c",
+      "opnsenseSerialSha256": "f6a36a86f6939ba1ee14076f831960c7eb2777925ab607f0a0d62e92e6bb88da",
+      "work": {
+        "resourceId": "policy",
+        "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+        "revision": 1,
+        "inputGeneration": 1,
+        "planHash": "dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+        "artifactSha256": "c03c66dd76a92342ccd30c460e66993065b0d83da39dee58a33f5566f708ee22"
+      },
+      "interruptedPermit": {
+        "schemaVersion": "switchyard.route-stage-permit.v2",
+        "assignment": {
+          "scope": {
+            "tenantId": "tenant-a",
+            "nodeId": "n2",
+            "namespaceId": "pf"
+          },
+          "platform": "opnsense",
+          "authorityId": "isolated-recovery",
+          "epoch": "isolated-epoch",
+          "authorityGeneration": 1,
+          "assignmentFence": 1,
+          "release": {
+            "resourceId": "policy",
+            "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+            "revision": 1,
+            "inputGeneration": 1,
+            "planHash": "dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+            "artifactSha256": "c03c66dd76a92342ccd30c460e66993065b0d83da39dee58a33f5566f708ee22"
+          },
+          "projectedArtifactSha256": "aae1df2b308c8151f53f4dbdd9b3e740afdcd45dba7dfc60140a86abf2e31892",
+          "expectedRevision": 0
+        },
+        "target": {
+          "scope": {
+            "tenantId": "tenant-a",
+            "nodeId": "n2",
+            "namespaceId": "pf"
+          },
+          "platform": "opnsense",
+          "stepId": "24b618d6af678679d0e21bfec88115406b4829cef88b949b4bc9de991c84f8a5",
+          "stage": "activate-ingress",
+          "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+        },
+        "attemptFence": 1,
+        "operationId": "stage-auto-6331e4ca86890d1903ada49174889802618b1a93732d08ea81cf7899195ec7e2",
+        "prerequisites": [
+          {
+            "identity": {
+              "scope": {
+                "tenantId": "tenant-a",
+                "nodeId": "n2",
+                "namespaceId": "pf"
+              },
+              "platform": "opnsense",
+              "stepId": "29c5a36da2476ebc8c1681394582e0ed6d0a2685dff0e92425a76c382e5b1177",
+              "stage": "protect-ingress",
+              "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+            },
+            "assignmentFence": 1,
+            "attemptFence": 1,
+            "receiptSha256": "1a2433ddfcb98fc1efabfa2236570134daeff10a29976ae616ae2874c57b3dab",
+            "readyRevision": 24
+          },
+          {
+            "identity": {
+              "scope": {
+                "tenantId": "tenant-a",
+                "nodeId": "n2",
+                "namespaceId": "pf"
+              },
+              "platform": "opnsense",
+              "stepId": "422061b7806cb8c6f5496f57eeaa4a26c7d1c6972c4ce9a631c87d93711a87bc",
+              "stage": "prepare-return",
+              "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+            },
+            "assignmentFence": 1,
+            "attemptFence": 1,
+            "receiptSha256": "62cb1c1654acb4ba79b3abc3034f623bb4adddcbf6d910a036db8f1e1cd83ac4",
+            "readyRevision": 23
+          },
+          {
+            "identity": {
+              "scope": {
+                "tenantId": "tenant-a",
+                "nodeId": "n2",
+                "namespaceId": "pf"
+              },
+              "platform": "opnsense",
+              "stepId": "94e8bcd7f2bac7e398cf45cf42e9a92f916a805551d396448d309e58573ac816",
+              "stage": "prepare-egress",
+              "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+            },
+            "assignmentFence": 1,
+            "attemptFence": 1,
+            "receiptSha256": "750a16c8bf01908791dee0bf06bb39603cb56c790268a98f48b3155ba4b7bab6",
+            "readyRevision": 20
+          },
+          {
+            "identity": {
+              "scope": {
+                "tenantId": "tenant-a",
+                "nodeId": "n1",
+                "namespaceId": "ns"
+              },
+              "platform": "linux",
+              "stepId": "b62f76f998352e34b70800da3df82e838f229b1891fbe1e9a5929fa64a1fa6d4",
+              "stage": "protect-ingress",
+              "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+            },
+            "assignmentFence": 1,
+            "attemptFence": 1,
+            "receiptSha256": "3247cfa7fcdcdcb129d6250e85da7bdfb3bf50004b62ac2c7c1d04a4bd72a2f7",
+            "readyRevision": 17
+          }
+        ],
+        "issuedAt": "2026-11-26T12:29:19.037897305Z",
+        "expiresAt": "2026-11-26T12:29:47.536430438Z"
+      },
+      "signedNativeActivations": {
+        "opnsense": {
+          "publicKey": "cnFv7fdFfZio8BAFqCp9sw7ur2ggUwVoBo-UXSkO9WI",
+          "signedReceipt": {
+            "receipt": {
+              "schemaVersion": "switchyard.route-stage-receipt.v2",
+              "permit": {
+                "schemaVersion": "switchyard.route-stage-permit.v2",
+                "assignment": {
+                  "scope": {
+                    "tenantId": "tenant-a",
+                    "nodeId": "n2",
+                    "namespaceId": "pf"
+                  },
+                  "platform": "opnsense",
+                  "authorityId": "isolated-recovery",
+                  "epoch": "isolated-epoch",
+                  "authorityGeneration": 1,
+                  "assignmentFence": 1,
+                  "release": {
+                    "resourceId": "policy",
+                    "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+                    "revision": 1,
+                    "inputGeneration": 1,
+                    "planHash": "dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+                    "artifactSha256": "c03c66dd76a92342ccd30c460e66993065b0d83da39dee58a33f5566f708ee22"
+                  },
+                  "projectedArtifactSha256": "aae1df2b308c8151f53f4dbdd9b3e740afdcd45dba7dfc60140a86abf2e31892",
+                  "expectedRevision": 0
+                },
+                "target": {
+                  "scope": {
+                    "tenantId": "tenant-a",
+                    "nodeId": "n2",
+                    "namespaceId": "pf"
+                  },
+                  "platform": "opnsense",
+                  "stepId": "24b618d6af678679d0e21bfec88115406b4829cef88b949b4bc9de991c84f8a5",
+                  "stage": "activate-ingress",
+                  "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                },
+                "attemptFence": 3,
+                "operationId": "stage-auto-64720b2bace20418dfab5c728875e9bb1ef11987e9c4a11ca6b6f27627da5505",
+                "prerequisites": [
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n2",
+                        "namespaceId": "pf"
+                      },
+                      "platform": "opnsense",
+                      "stepId": "29c5a36da2476ebc8c1681394582e0ed6d0a2685dff0e92425a76c382e5b1177",
+                      "stage": "protect-ingress",
+                      "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "1a2433ddfcb98fc1efabfa2236570134daeff10a29976ae616ae2874c57b3dab",
+                    "readyRevision": 24
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n2",
+                        "namespaceId": "pf"
+                      },
+                      "platform": "opnsense",
+                      "stepId": "422061b7806cb8c6f5496f57eeaa4a26c7d1c6972c4ce9a631c87d93711a87bc",
+                      "stage": "prepare-return",
+                      "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "62cb1c1654acb4ba79b3abc3034f623bb4adddcbf6d910a036db8f1e1cd83ac4",
+                    "readyRevision": 23
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n2",
+                        "namespaceId": "pf"
+                      },
+                      "platform": "opnsense",
+                      "stepId": "94e8bcd7f2bac7e398cf45cf42e9a92f916a805551d396448d309e58573ac816",
+                      "stage": "prepare-egress",
+                      "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "750a16c8bf01908791dee0bf06bb39603cb56c790268a98f48b3155ba4b7bab6",
+                    "readyRevision": 20
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n1",
+                        "namespaceId": "ns"
+                      },
+                      "platform": "linux",
+                      "stepId": "b62f76f998352e34b70800da3df82e838f229b1891fbe1e9a5929fa64a1fa6d4",
+                      "stage": "protect-ingress",
+                      "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "3247cfa7fcdcdcb129d6250e85da7bdfb3bf50004b62ac2c7c1d04a4bd72a2f7",
+                    "readyRevision": 17
+                  }
+                ],
+                "issuedAt": "2026-11-26T12:29:57.496851538Z",
+                "expiresAt": "2026-11-26T12:30:20.028957995Z"
+              },
+              "observedAt": "2026-11-26T12:30:05.19669018Z",
+              "observationSha256": "dcbc47cc09e01731a8ce58376570f28a5610fa5d8f4d72c9373bf7afa5e73a72",
+              "journalSha256": "6f0e8ddc1b55750aa2d0cd84f012925bf7503dac978dabae38699fbe6eab7c61"
+            },
+            "signature": "LKRLi4lSP1EBzGZOUW4d3oErOl7Zl8PxrkSvqwrufObPlRhBT20RkhxQfPdqc3uMn7aeXACZ7gUiApuphvMaAw"
+          }
+        },
+        "linux": {
+          "publicKey": "AkhtzKuhv9C6d4hYhoIVlRHDBkyUu63CXFaiF8KSdEs",
+          "signedReceipt": {
+            "receipt": {
+              "schemaVersion": "switchyard.route-stage-receipt.v2",
+              "permit": {
+                "schemaVersion": "switchyard.route-stage-permit.v2",
+                "assignment": {
+                  "scope": {
+                    "tenantId": "tenant-a",
+                    "nodeId": "n1",
+                    "namespaceId": "ns"
+                  },
+                  "platform": "linux",
+                  "authorityId": "isolated-recovery",
+                  "epoch": "isolated-epoch",
+                  "authorityGeneration": 1,
+                  "assignmentFence": 1,
+                  "release": {
+                    "resourceId": "policy",
+                    "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+                    "revision": 1,
+                    "inputGeneration": 1,
+                    "planHash": "dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+                    "artifactSha256": "c03c66dd76a92342ccd30c460e66993065b0d83da39dee58a33f5566f708ee22"
+                  },
+                  "projectedArtifactSha256": "a3df3b79ccfcf80fc7c149eb1ae55c80eb0d16965237a6161593c7d550caae1a",
+                  "expectedRevision": 0
+                },
+                "target": {
+                  "scope": {
+                    "tenantId": "tenant-a",
+                    "nodeId": "n1",
+                    "namespaceId": "ns"
+                  },
+                  "platform": "linux",
+                  "stepId": "f43f7cd8599b4f32e9d52ced1066f6a3626a815ef9a0a765b6b57d6d3ed408ea",
+                  "stage": "activate-ingress",
+                  "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                },
+                "attemptFence": 1,
+                "operationId": "stage-auto-b8f3d5d0c32ade77b6b6560c742a99eff510ccefe79c3aede9de34faab559ed3",
+                "prerequisites": [
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n2",
+                        "namespaceId": "pf"
+                      },
+                      "platform": "opnsense",
+                      "stepId": "24b618d6af678679d0e21bfec88115406b4829cef88b949b4bc9de991c84f8a5",
+                      "stage": "activate-ingress",
+                      "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 3,
+                    "receiptSha256": "0af716aad0f03cb049a2bc27eb975640608f107e816c5dcc4a5b56970880c8c4",
+                    "readyRevision": 70
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n1",
+                        "namespaceId": "ns"
+                      },
+                      "platform": "linux",
+                      "stepId": "68367686c0f0103048bc5a49570f49bf638295cfa4e8dd69aa5024ad3b435d30",
+                      "stage": "prepare-egress",
+                      "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "fd51e89e27cb6112c5c051ec909cadc39940bb01a66095819cd86ef96410ea36",
+                    "readyRevision": 15
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n1",
+                        "namespaceId": "ns"
+                      },
+                      "platform": "linux",
+                      "stepId": "b62f76f998352e34b70800da3df82e838f229b1891fbe1e9a5929fa64a1fa6d4",
+                      "stage": "protect-ingress",
+                      "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "3247cfa7fcdcdcb129d6250e85da7bdfb3bf50004b62ac2c7c1d04a4bd72a2f7",
+                    "readyRevision": 17
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n1",
+                        "namespaceId": "ns"
+                      },
+                      "platform": "linux",
+                      "stepId": "e1f4716827979dded4b626680eab7a6d6af10e22d7834ef9bf4afe80cc0bd6e1",
+                      "stage": "prepare-return",
+                      "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "3250224e2e8ad5e2037da06d9ba38edd3986bb39ea2b3b6119906e408f35abf9",
+                    "readyRevision": 16
+                  }
+                ],
+                "issuedAt": "2026-11-26T12:30:10.510925715Z",
+                "expiresAt": "2026-11-26T12:30:29.640028394Z"
+              },
+              "observedAt": "2026-11-26T12:30:13.298306332Z",
+              "observationSha256": "e902d380afb8df89bfdbaa54ca3ab8d966207026bc7bd132a979bea36f1dbc2c",
+              "journalSha256": "f28962cb5c4efff13ea959a5fa32e3c42ef1d2f784f4cc81c85fdc44c9ac34c0"
+            },
+            "signature": "O3TbuRkDVn8vzlJTYRAFG4heOfpiEN4sZJSs7RA2vdg9llv0LokVZ7JD_clheuUuN2LarGe_ZkriR7mR8c2tCg"
+          }
+        }
+      },
+      "stageReceiptRevisions": [
+        "serve_isolated_test.go:475: native stage 29c5a36da2476ebc8c1681394582e0ed6d0a2685dff0e92425a76c382e5b1177 permit revision=14 signed receipt revision=24 observation=c125701aa859a92ff314b1882b27e8e2d24316d70a0e36fdf101717585f8d173",
+        "serve_isolated_test.go:475: native stage 68367686c0f0103048bc5a49570f49bf638295cfa4e8dd69aa5024ad3b435d30 permit revision=9 signed receipt revision=15 observation=6f9cbdee925b8d848dd91cc3c018f36a32a7cc8381f0a2ae4d9a10a0eb19b50e",
+        "serve_isolated_test.go:475: native stage 94e8bcd7f2bac7e398cf45cf42e9a92f916a805551d396448d309e58573ac816 permit revision=13 signed receipt revision=20 observation=8c356aca4569fae610de692061c0a659da47aac3dde6439514bc90089ec93b99",
+        "serve_isolated_test.go:475: native stage b62f76f998352e34b70800da3df82e838f229b1891fbe1e9a5929fa64a1fa6d4 permit revision=11 signed receipt revision=17 observation=9f3b593bc458d020a499c2462c202e6637df94cdb3769c41377bd54e82f11ecc",
+        "serve_isolated_test.go:475: native stage e1f4716827979dded4b626680eab7a6d6af10e22d7834ef9bf4afe80cc0bd6e1 permit revision=10 signed receipt revision=16 observation=317c4773967c41a6ab83bdf7dabddd4d47e8aa9e11071d93cd5ce8dd8cb20a2b",
+        "serve_isolated_test.go:475: native stage 422061b7806cb8c6f5496f57eeaa4a26c7d1c6972c4ce9a631c87d93711a87bc permit revision=18 signed receipt revision=23 observation=e740c5e6d87150d7bbb14f374666ea4bbc2a974719b9defc5214035805b705ae",
+        "serve_isolated_test.go:475: native stage 24b618d6af678679d0e21bfec88115406b4829cef88b949b4bc9de991c84f8a5 permit revision=54 signed receipt revision=70 observation=dcbc47cc09e01731a8ce58376570f28a5610fa5d8f4d72c9373bf7afa5e73a72",
+        "serve_isolated_test.go:475: native stage f43f7cd8599b4f32e9d52ced1066f6a3626a815ef9a0a765b6b57d6d3ed408ea permit revision=72 signed receipt revision=79 observation=e902d380afb8df89bfdbaa54ca3ab8d966207026bc7bd132a979bea36f1dbc2c"
+      ],
+      "tcpResult": [
+        "TCP 203.0.113.66 -> 203.0.113.80:18081 allowed: isolated-egress 203.0.113.66",
+        "TCP 2001:db8:300::66 -> [2001:db8:80::1]:18081 allowed: isolated-egress 2001:db8:300::66",
+        "TCP 203.0.113.66 -> 203.0.113.80:18082 allowed: isolated-egress 203.0.113.66",
+        "TCP 2001:db8:300::66 -> [2001:db8:80::1]:18082 allowed: isolated-egress 2001:db8:300::66",
+        "TCP 192.0.2.2 -> 203.0.113.80:18081 blocked (connect timeout)",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18081 blocked (connect timeout)",
+        "TCP 192.0.2.2 -> 203.0.113.80:18081 blocked (connect timeout)",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18081 blocked (connect timeout)",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18082 blocked (connect timeout)",
+        "TCP 192.0.2.2 -> 203.0.113.80:18082 blocked (connect timeout)",
+        "TCP 192.0.2.2 -> 203.0.113.80:18081 allowed: isolated-egress 192.0.2.2",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18081 allowed: isolated-egress 2001:db8:1::2",
+        "TCP 192.0.2.2 -> 203.0.113.80:18082 blocked (connect timeout)",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18082 blocked (connect timeout)"
+      ],
+      "rawAssertions": [
+        "serve_isolated_test.go:475: both replicas reported ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION with n2 unconfirmed after native write, permit revision=25 operation=stage-auto-6331e4ca86890d1903ada49174889802618b1a93732d08ea81cf7899195ec7e2 expires=2026-11-26T12:29:47.536430438Z",
+        "serve_isolated_test.go:475: both Work replicas reported unknown after unsigned PF permit stage-auto-6331e4ca86890d1903ada49174889802618b1a93732d08ea81cf7899195ec7e2 expired",
+        "serve_isolated_test.go:475: both Work listeners rejected the expired PF attempt 1 after signing the original Work at attempt 3",
+        "mixed_native_isolated_test.go:213: replica 1 confirmed both actual native installations for work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505 PlanHash dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+        "mixed_native_isolated_test.go:213: replica 2 confirmed both actual native installations for work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505 PlanHash dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+        "OPNsense activation was killed after native verification and before signing its first receipt",
+        "OPNsense watchdog restored both original PF gateways using the durable return paths before the follower restarted",
+        "--- PASS: TestIsolatedServeBrowser (89.77s)"
+      ]
+    },
+    {
+      "interruptedPlatform": "linux",
+      "checkout": {
+        "baseCommit": "d372e5e",
+        "testedSourceTree": "84d015d121cd5eb3c484d0deae3f932197598f69"
+      },
+      "command": "SWITCHYARD_MIXED_NATIVE_FAULT=linux-unsigned internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "configuration": "DOCKER_HOST 指向测试用 rootless Docker；SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_QEMU_ROOT、SWITCHYARD_BIRD_ROOT、SWITCHYARD_OPNSENSE_LAB_DISK、SWITCHYARD_OPNSENSE_LAB_SHA256 指向上述固定工具和镜像；SWITCHYARD_MIXED_TEST_SERIAL_COPY 导出私有串口结果。",
+      "exit": 0,
+      "transcriptSha256": "6939ccc1e0cfe9d425b57c1cb20e95384dd0ed741426d91d14ee4a366523bf1b",
+      "opnsenseSerialSha256": "c6a5fd508b8c26009e3c5f8bda3242717f65b5e445e12041bf359fe258ffc5df",
+      "work": {
+        "resourceId": "policy",
+        "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+        "revision": 1,
+        "inputGeneration": 1,
+        "planHash": "dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+        "artifactSha256": "c03c66dd76a92342ccd30c460e66993065b0d83da39dee58a33f5566f708ee22"
+      },
+      "interruptedPermit": {
+        "schemaVersion": "switchyard.route-stage-permit.v2",
+        "assignment": {
+          "scope": {
+            "tenantId": "tenant-a",
+            "nodeId": "n1",
+            "namespaceId": "ns"
+          },
+          "platform": "linux",
+          "authorityId": "isolated-recovery",
+          "epoch": "isolated-epoch",
+          "authorityGeneration": 1,
+          "assignmentFence": 1,
+          "release": {
+            "resourceId": "policy",
+            "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+            "revision": 1,
+            "inputGeneration": 1,
+            "planHash": "dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+            "artifactSha256": "c03c66dd76a92342ccd30c460e66993065b0d83da39dee58a33f5566f708ee22"
+          },
+          "projectedArtifactSha256": "a3df3b79ccfcf80fc7c149eb1ae55c80eb0d16965237a6161593c7d550caae1a",
+          "expectedRevision": 0
+        },
+        "target": {
+          "scope": {
+            "tenantId": "tenant-a",
+            "nodeId": "n1",
+            "namespaceId": "ns"
+          },
+          "platform": "linux",
+          "stepId": "f43f7cd8599b4f32e9d52ced1066f6a3626a815ef9a0a765b6b57d6d3ed408ea",
+          "stage": "activate-ingress",
+          "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+        },
+        "attemptFence": 1,
+        "operationId": "stage-auto-b8f3d5d0c32ade77b6b6560c742a99eff510ccefe79c3aede9de34faab559ed3",
+        "prerequisites": [
+          {
+            "identity": {
+              "scope": {
+                "tenantId": "tenant-a",
+                "nodeId": "n2",
+                "namespaceId": "pf"
+              },
+              "platform": "opnsense",
+              "stepId": "24b618d6af678679d0e21bfec88115406b4829cef88b949b4bc9de991c84f8a5",
+              "stage": "activate-ingress",
+              "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+            },
+            "assignmentFence": 1,
+            "attemptFence": 1,
+            "receiptSha256": "272edc9c803e86b3ea0af71aac99d1c0bf56ecd9ff783fa8b9a66b4dbd638073",
+            "readyRevision": 34
+          },
+          {
+            "identity": {
+              "scope": {
+                "tenantId": "tenant-a",
+                "nodeId": "n1",
+                "namespaceId": "ns"
+              },
+              "platform": "linux",
+              "stepId": "68367686c0f0103048bc5a49570f49bf638295cfa4e8dd69aa5024ad3b435d30",
+              "stage": "prepare-egress",
+              "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+            },
+            "assignmentFence": 1,
+            "attemptFence": 1,
+            "receiptSha256": "983f5dc4c70dd5b44f98f2447abb71a13a369003c9e6135c2433de4d58bfdcab",
+            "readyRevision": 15
+          },
+          {
+            "identity": {
+              "scope": {
+                "tenantId": "tenant-a",
+                "nodeId": "n1",
+                "namespaceId": "ns"
+              },
+              "platform": "linux",
+              "stepId": "b62f76f998352e34b70800da3df82e838f229b1891fbe1e9a5929fa64a1fa6d4",
+              "stage": "protect-ingress",
+              "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+            },
+            "assignmentFence": 1,
+            "attemptFence": 1,
+            "receiptSha256": "a7b63471a80122f631c6980628591b703b49b1deaab040855e9d91889ef12128",
+            "readyRevision": 17
+          },
+          {
+            "identity": {
+              "scope": {
+                "tenantId": "tenant-a",
+                "nodeId": "n1",
+                "namespaceId": "ns"
+              },
+              "platform": "linux",
+              "stepId": "e1f4716827979dded4b626680eab7a6d6af10e22d7834ef9bf4afe80cc0bd6e1",
+              "stage": "prepare-return",
+              "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+            },
+            "assignmentFence": 1,
+            "attemptFence": 1,
+            "receiptSha256": "5943803b04db8d20a51009068c3c2b88c3341a703a444d29a49f1432d9fd0be1",
+            "readyRevision": 16
+          }
+        ],
+        "issuedAt": "2026-11-26T12:27:58.610455012Z",
+        "expiresAt": "2026-11-26T12:28:26.063249217Z"
+      },
+      "signedNativeActivations": {
+        "opnsense": {
+          "publicKey": "FK-3QUp-QXthz6FU7zqpeaQmnqLhiA8bOQTJh-qVKig",
+          "signedReceipt": {
+            "receipt": {
+              "schemaVersion": "switchyard.route-stage-receipt.v2",
+              "permit": {
+                "schemaVersion": "switchyard.route-stage-permit.v2",
+                "assignment": {
+                  "scope": {
+                    "tenantId": "tenant-a",
+                    "nodeId": "n2",
+                    "namespaceId": "pf"
+                  },
+                  "platform": "opnsense",
+                  "authorityId": "isolated-recovery",
+                  "epoch": "isolated-epoch",
+                  "authorityGeneration": 1,
+                  "assignmentFence": 1,
+                  "release": {
+                    "resourceId": "policy",
+                    "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+                    "revision": 1,
+                    "inputGeneration": 1,
+                    "planHash": "dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+                    "artifactSha256": "c03c66dd76a92342ccd30c460e66993065b0d83da39dee58a33f5566f708ee22"
+                  },
+                  "projectedArtifactSha256": "aae1df2b308c8151f53f4dbdd9b3e740afdcd45dba7dfc60140a86abf2e31892",
+                  "expectedRevision": 0
+                },
+                "target": {
+                  "scope": {
+                    "tenantId": "tenant-a",
+                    "nodeId": "n2",
+                    "namespaceId": "pf"
+                  },
+                  "platform": "opnsense",
+                  "stepId": "24b618d6af678679d0e21bfec88115406b4829cef88b949b4bc9de991c84f8a5",
+                  "stage": "activate-ingress",
+                  "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                },
+                "attemptFence": 1,
+                "operationId": "stage-auto-6331e4ca86890d1903ada49174889802618b1a93732d08ea81cf7899195ec7e2",
+                "prerequisites": [
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n2",
+                        "namespaceId": "pf"
+                      },
+                      "platform": "opnsense",
+                      "stepId": "29c5a36da2476ebc8c1681394582e0ed6d0a2685dff0e92425a76c382e5b1177",
+                      "stage": "protect-ingress",
+                      "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "04601b2fb9fe726c81506ec678e330a49e33e1bb454da30048594bc6b74c0472",
+                    "readyRevision": 24
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n2",
+                        "namespaceId": "pf"
+                      },
+                      "platform": "opnsense",
+                      "stepId": "422061b7806cb8c6f5496f57eeaa4a26c7d1c6972c4ce9a631c87d93711a87bc",
+                      "stage": "prepare-return",
+                      "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "ed0e3e1705297e4c8eabe47c5b0e2adc252d0a30ee47071db0a72ed00910e2f3",
+                    "readyRevision": 22
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n2",
+                        "namespaceId": "pf"
+                      },
+                      "platform": "opnsense",
+                      "stepId": "94e8bcd7f2bac7e398cf45cf42e9a92f916a805551d396448d309e58573ac816",
+                      "stage": "prepare-egress",
+                      "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "6f1a136fb9df658b847347535ed9766a989f37e5b025d5107f23d1b73d1aed39",
+                    "readyRevision": 19
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n1",
+                        "namespaceId": "ns"
+                      },
+                      "platform": "linux",
+                      "stepId": "b62f76f998352e34b70800da3df82e838f229b1891fbe1e9a5929fa64a1fa6d4",
+                      "stage": "protect-ingress",
+                      "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "a7b63471a80122f631c6980628591b703b49b1deaab040855e9d91889ef12128",
+                    "readyRevision": 17
+                  }
+                ],
+                "issuedAt": "2026-11-26T12:27:47.761646179Z",
+                "expiresAt": "2026-11-26T12:28:16.025403529Z"
+              },
+              "observedAt": "2026-11-26T12:27:56.79945989Z",
+              "observationSha256": "e4d858836fbddbd13dbf780ef03ac8dd55ede4e34ed5ee303df86a8337bfa58c",
+              "journalSha256": "56a7627dd54b03c5385d7404b643e776fad6842bdfc746f2c61ad3dda81c8cc3"
+            },
+            "signature": "k__mS5bA1onocsL9VkfazGcvSX_6Ja-onZWkYi6AqeLgenPrb4W3-5in0GGynEAF1Rfxcz9-_c6QApjGB_nBCA"
+          }
+        },
+        "linux": {
+          "publicKey": "AMmnFs9mftwP1VgxKosyF-sWZCmkPjdwmP17QQ1kq4Q",
+          "signedReceipt": {
+            "receipt": {
+              "schemaVersion": "switchyard.route-stage-receipt.v2",
+              "permit": {
+                "schemaVersion": "switchyard.route-stage-permit.v2",
+                "assignment": {
+                  "scope": {
+                    "tenantId": "tenant-a",
+                    "nodeId": "n1",
+                    "namespaceId": "ns"
+                  },
+                  "platform": "linux",
+                  "authorityId": "isolated-recovery",
+                  "epoch": "isolated-epoch",
+                  "authorityGeneration": 1,
+                  "assignmentFence": 1,
+                  "release": {
+                    "resourceId": "policy",
+                    "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+                    "revision": 1,
+                    "inputGeneration": 1,
+                    "planHash": "dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+                    "artifactSha256": "c03c66dd76a92342ccd30c460e66993065b0d83da39dee58a33f5566f708ee22"
+                  },
+                  "projectedArtifactSha256": "a3df3b79ccfcf80fc7c149eb1ae55c80eb0d16965237a6161593c7d550caae1a",
+                  "expectedRevision": 0
+                },
+                "target": {
+                  "scope": {
+                    "tenantId": "tenant-a",
+                    "nodeId": "n1",
+                    "namespaceId": "ns"
+                  },
+                  "platform": "linux",
+                  "stepId": "f43f7cd8599b4f32e9d52ced1066f6a3626a815ef9a0a765b6b57d6d3ed408ea",
+                  "stage": "activate-ingress",
+                  "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                },
+                "attemptFence": 1,
+                "operationId": "stage-auto-b8f3d5d0c32ade77b6b6560c742a99eff510ccefe79c3aede9de34faab559ed3",
+                "prerequisites": [
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n2",
+                        "namespaceId": "pf"
+                      },
+                      "platform": "opnsense",
+                      "stepId": "24b618d6af678679d0e21bfec88115406b4829cef88b949b4bc9de991c84f8a5",
+                      "stage": "activate-ingress",
+                      "programSha256": "c0cb089e5cbca38aa7fc35819043f279bc35160152342c2948f8d59ab0a46b0f"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "272edc9c803e86b3ea0af71aac99d1c0bf56ecd9ff783fa8b9a66b4dbd638073",
+                    "readyRevision": 34
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n1",
+                        "namespaceId": "ns"
+                      },
+                      "platform": "linux",
+                      "stepId": "68367686c0f0103048bc5a49570f49bf638295cfa4e8dd69aa5024ad3b435d30",
+                      "stage": "prepare-egress",
+                      "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "983f5dc4c70dd5b44f98f2447abb71a13a369003c9e6135c2433de4d58bfdcab",
+                    "readyRevision": 15
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n1",
+                        "namespaceId": "ns"
+                      },
+                      "platform": "linux",
+                      "stepId": "b62f76f998352e34b70800da3df82e838f229b1891fbe1e9a5929fa64a1fa6d4",
+                      "stage": "protect-ingress",
+                      "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "a7b63471a80122f631c6980628591b703b49b1deaab040855e9d91889ef12128",
+                    "readyRevision": 17
+                  },
+                  {
+                    "identity": {
+                      "scope": {
+                        "tenantId": "tenant-a",
+                        "nodeId": "n1",
+                        "namespaceId": "ns"
+                      },
+                      "platform": "linux",
+                      "stepId": "e1f4716827979dded4b626680eab7a6d6af10e22d7834ef9bf4afe80cc0bd6e1",
+                      "stage": "prepare-return",
+                      "programSha256": "6d779075385a749ef707e67d3440ec1966f7332d1c1165c0c33d5c59e7aa13d3"
+                    },
+                    "assignmentFence": 1,
+                    "attemptFence": 1,
+                    "receiptSha256": "5943803b04db8d20a51009068c3c2b88c3341a703a444d29a49f1432d9fd0be1",
+                    "readyRevision": 16
+                  }
+                ],
+                "issuedAt": "2026-11-26T12:27:58.610455012Z",
+                "expiresAt": "2026-11-26T12:28:26.063249217Z"
+              },
+              "observedAt": "2026-11-26T12:28:04.642982721Z",
+              "observationSha256": "8fedb20c5ff51d39ac54991c9c63fe7fd4edd4881c5f0a628d109e6bf6c466d4",
+              "journalSha256": "2359b2e04fa5654a26734353e32cca0d628027dc55f10b08d3d03bb7056ff8e5"
+            },
+            "signature": "RXDoAb-h8-GGY69K7hnqKcLXkhPVslbmaqeOktxhTtmBkgXiiiGZcQH52dXnH1PYjkKw5IwA1aoYHYLAIWZcDQ"
+          }
+        }
+      },
+      "stageReceiptRevisions": [
+        "serve_isolated_test.go:475: native stage 29c5a36da2476ebc8c1681394582e0ed6d0a2685dff0e92425a76c382e5b1177 permit revision=14 signed receipt revision=24 observation=c125701aa859a92ff314b1882b27e8e2d24316d70a0e36fdf101717585f8d173",
+        "serve_isolated_test.go:475: native stage 68367686c0f0103048bc5a49570f49bf638295cfa4e8dd69aa5024ad3b435d30 permit revision=9 signed receipt revision=15 observation=6f9cbdee925b8d848dd91cc3c018f36a32a7cc8381f0a2ae4d9a10a0eb19b50e",
+        "serve_isolated_test.go:475: native stage 94e8bcd7f2bac7e398cf45cf42e9a92f916a805551d396448d309e58573ac816 permit revision=13 signed receipt revision=19 observation=8c356aca4569fae610de692061c0a659da47aac3dde6439514bc90089ec93b99",
+        "serve_isolated_test.go:475: native stage b62f76f998352e34b70800da3df82e838f229b1891fbe1e9a5929fa64a1fa6d4 permit revision=11 signed receipt revision=17 observation=07eee4c8b655e4beb51cc337db3a3e6ec4421964c7c7eb78b2653e04d036faba",
+        "serve_isolated_test.go:475: native stage e1f4716827979dded4b626680eab7a6d6af10e22d7834ef9bf4afe80cc0bd6e1 permit revision=10 signed receipt revision=16 observation=317c4773967c41a6ab83bdf7dabddd4d47e8aa9e11071d93cd5ce8dd8cb20a2b",
+        "serve_isolated_test.go:475: native stage 422061b7806cb8c6f5496f57eeaa4a26c7d1c6972c4ce9a631c87d93711a87bc permit revision=18 signed receipt revision=22 observation=e740c5e6d87150d7bbb14f374666ea4bbc2a974719b9defc5214035805b705ae",
+        "serve_isolated_test.go:475: native stage 24b618d6af678679d0e21bfec88115406b4829cef88b949b4bc9de991c84f8a5 permit revision=25 signed receipt revision=34 observation=e4d858836fbddbd13dbf780ef03ac8dd55ede4e34ed5ee303df86a8337bfa58c",
+        "serve_isolated_test.go:475: native stage f43f7cd8599b4f32e9d52ced1066f6a3626a815ef9a0a765b6b57d6d3ed408ea permit revision=38 signed receipt revision=47 observation=8fedb20c5ff51d39ac54991c9c63fe7fd4edd4881c5f0a628d109e6bf6c466d4"
+      ],
+      "tcpResult": [
+        "TCP 203.0.113.66 -> 203.0.113.80:18081 allowed: isolated-egress 203.0.113.66",
+        "TCP 2001:db8:300::66 -> [2001:db8:80::1]:18081 allowed: isolated-egress 2001:db8:300::66",
+        "TCP 203.0.113.66 -> 203.0.113.80:18082 allowed: isolated-egress 203.0.113.66",
+        "TCP 2001:db8:300::66 -> [2001:db8:80::1]:18082 allowed: isolated-egress 2001:db8:300::66",
+        "TCP 192.0.2.2 -> 203.0.113.80:18081 blocked (connect timeout)",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18081 blocked (connect timeout)",
+        "TCP 192.0.2.2 -> 203.0.113.80:18081 allowed: isolated-egress 192.0.2.2",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18081 allowed: isolated-egress 2001:db8:1::2",
+        "TCP 192.0.2.2 -> 203.0.113.80:18082 blocked (connect timeout)",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18082 blocked (connect timeout)",
+        "TCP 192.0.2.2 -> 203.0.113.80:18081 allowed: isolated-egress 192.0.2.2",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18081 allowed: isolated-egress 2001:db8:1::2",
+        "TCP 192.0.2.2 -> 203.0.113.80:18082 blocked (connect timeout)",
+        "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18082 blocked (connect timeout)"
+      ],
+      "rawAssertions": [
+        "Linux activation was killed after the native write and before signing its first receipt",
+        "serve_isolated_test.go:475: both replicas reported ROUTED_INSTALLATION_PHASE_PARTIAL with n1 unconfirmed after native write, permit revision=38 operation=stage-auto-b8f3d5d0c32ade77b6b6560c742a99eff510ccefe79c3aede9de34faab559ed3 expires=2026-11-26T12:28:26.063249217Z",
+        "serve_isolated_test.go:475: restarted Linux signed the exact interrupted attempt stage-auto-b8f3d5d0c32ade77b6b6560c742a99eff510ccefe79c3aede9de34faab559ed3 without changing its fence",
+        "mixed_native_isolated_test.go:213: replica 1 confirmed both actual native installations for work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505 PlanHash dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+        "mixed_native_isolated_test.go:213: replica 2 confirmed both actual native installations for work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505 PlanHash dabd205f682f053329807d5ce5ddaeaafd8841ef982c2faca5d78295e37d613f",
+        "--- PASS: TestIsolatedServeBrowser (50.56s)"
+      ]
+    }
+  ],
+  "scope": "两个原生路由节点使用同一隔离拓扑。每次仅中断其中一台节点的正式进程，分别证明缺少首次签名及恢复。设备重启、已确认安装补偿、后继版本和恢复权威接管各有独立验收。"
+}

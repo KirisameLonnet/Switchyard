@@ -153,8 +153,25 @@ type pinnedRouteStageAssignment struct {
 	conditions []clientv3.Cmp
 }
 
+// Native observations can refresh between the reads and the final comparison.
+// Each retry must pin the same permit and the entire current readiness chain.
+const routeStageCompareAttempts = 3
+
 func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePermit) ([]byte, error) {
 	if s == nil || s.writer == nil || ctx == nil || !activeRouteStageAssignment(s.writer.head, permit.Assignment) || !permit.ValidAt(time.Now()) {
+		return nil, domain.ErrRouteStagePermit
+	}
+	for range routeStageCompareAttempts {
+		projection, err := s.claimRouteStage(ctx, permit)
+		if projection != nil || err != nil {
+			return projection, err
+		}
+	}
+	return nil, domain.ErrRouteStagePermit
+}
+
+func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePermit) ([]byte, error) {
+	if !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}
 	current := routeStagePermitKey(s.root, permit.Target)
@@ -180,8 +197,11 @@ func (s *Store) ClaimRouteStage(ctx context.Context, permit domain.RouteStagePer
 		return nil, domain.ErrRouteStagePermit
 	}
 	checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(current)).Commit()
-	if err != nil || !checked.Succeeded || !checks.fresh() || !permit.ValidAt(time.Now()) {
+	if err != nil || !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
+	}
+	if !checked.Succeeded {
+		return nil, nil
 	}
 	return base.Projection, nil
 }

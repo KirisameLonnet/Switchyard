@@ -277,7 +277,7 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 	if linuxStageProtectionFixture() {
 		native.NFTPath = "/tmp/linux-stage-protect-nft"
 	}
-	if linuxStageActivationFixture() {
+	if linuxStageActivationFixture() || os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "linux-unsigned" {
 		native.NFTPath = "/tmp/linux-stage-activate-nft"
 	}
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "first.json"), native)

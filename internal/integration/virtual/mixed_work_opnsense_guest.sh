@@ -166,12 +166,29 @@ observe_rule ipv4 5f0217da-1933-4dde-a621-000000000001 mixed-v4 SWY_MIXED_4B
 observe_rule ipv6 5f0217da-1933-4dde-a621-000000000003 mixed-v6 SWY_MIXED_6B
 
 : > /tmp/mixed-pf-follower.jsonl
-/usr/local/sbin/switchyard node-opnsense-follow-stages --config "$client/stage.json" \
-  --management "$client/management.json" --sign-key "$client/signing.seed" > /tmp/mixed-pf-follower.jsonl &
-follower=$!
+start_mixed_pf_follower() {
+  /bin/sh -ec '
+    printf "%s\n" "$$" > /tmp/mixed-pf-follower.pid
+    exec /usr/local/sbin/switchyard node-opnsense-follow-stages --config "$1/stage.json" \
+      --management "$1/management.json" --sign-key "$1/signing.seed"
+  ' mixed-pf "$client" >> /tmp/mixed-pf-follower.jsonl &
+  follower=$!
+}
+if [ -r /mnt/probe/unsigned-fault.sh ]; then
+  . /mnt/probe/unsigned-fault.sh
+  prepare_mixed_pf_first_receipt_fault
+fi
+start_mixed_pf_follower
 tail -f /tmp/mixed-pf-follower.jsonl &
 reporter=$!
 trap 'kill "$follower" "$reporter" 2>/dev/null || :' EXIT
+if [ -r /mnt/probe/unsigned-fault.sh ]; then
+  interrupt_mixed_pf_first_receipt
+  IFS= read -r resume
+  test "$resume" = SWY_MIXED_RESUME_UNSIGNED
+  verify_mixed_pf_first_receipt_recovery
+  start_mixed_pf_follower
+fi
 for attempt in $(seq 1 220); do
   if jq -es 'any(.[]; .stage == "activate-ingress" and .state == "confirmed")' /tmp/mixed-pf-follower.jsonl >/dev/null; then break; fi
   kill -0 "$follower"

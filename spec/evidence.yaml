@@ -2798,3 +2798,21 @@ evidence:
       - icsm-132
     limitations:
       - 仅首次混合发布。回执故障、补偿、后继、接管和最终 GNS3 规模验收另验。
+  - id: icsm-1065
+    title: 混合 Work 双平台在原生写入后首次签名前的进程中断与恢复
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-native-first-receipt-recovery-2026-11-26.json
+    scenario: 分别中断 Linux 和 PF，核对两副本、原生转发与首回执；Linux 持原许可精确恢复，PF 原生超时回退后使用同一冻结目标的更高尝试栅栏，旧许可由两个正式入口拒绝。
+    version: d372e5e 加实测源码树 84d015d121cd5eb3c484d0deae3f932197598f69；Linux 7.3.0，OPNsense 26.1.11_10，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1054
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-85
+    limitations:
+      - 两台真实转发节点、双栈 TCP、节点进程重启。整机关机、已确认后的补偿、后继、独立权威接管和规模另验。

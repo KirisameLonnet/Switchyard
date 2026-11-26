@@ -4,6 +4,9 @@
 prepare_formal_mixed_nodes() {
   prepare_formal_opnsense_node
   cp "$pf_fixture/mixed_work_opnsense_guest.sh" "$work/pf-iso/mixed-work.sh"
+  if [ "$mixed_fault" = opnsense-unsigned ]; then
+    cp "$pf_fixture/mixed_work_pf_fault_guest.sh" "$work/pf-iso/unsigned-fault.sh"
+  fi
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/ethernetlab" ./internal/integration/virtual/ethernetlab
   chmod 0755 "$work/ethernetlab"
 
@@ -21,6 +24,10 @@ prepare_formal_mixed_nodes() {
   docker exec "$node" "$native_ip" route add blackhole 203.0.113.80/32
   docker exec "$node" "$native_ip" -6 route add blackhole 2001:db8:80::1/128
   docker exec "$node" mkdir -m 0700 /tmp/linux-stage-journal
+  if [ "$mixed_fault" = linux-unsigned ]; then
+    prepare_linux_stage_activation
+    docker exec "$node" touch /tmp/linux-stage-stop-activation
+  fi
 
   start_routed_peer ''
   mixed_exit=$peer_container
@@ -104,7 +111,7 @@ start_mixed_opnsense() {
     -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management)
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{len .HostConfig.PortBindings}}' "$opnsense")" = "container:$pg|false|0"
   docker start "$opnsense" >/dev/null
-  node "$pf_fixture/mixed_work_console.cjs" "$work/pf-exchange" "$ory" &
+  node "$pf_fixture/mixed_work_console.cjs" "$work/pf-exchange" "$ory" "$mixed_fault" &
   mixed_console=$!
 }
 
@@ -124,6 +131,64 @@ wait_mixed_marker() {
   return 1
 }
 
+start_mixed_linux_follower() {
+  docker exec -d "$node" /bin/sh -ec '
+    printf "%s\n" "$$" > /tmp/mixed-linux-follower.pid
+    exec /tmp/switchyard node-routed-follow-stages \
+      --config /tmp/linux-stage-fixture/first.json --sign-key /tmp/linux-stage-fixture/signing.seed \
+      >>/tmp/mixed-linux-follower.jsonl 2>>/tmp/mixed-linux-follower.err'
+}
+
+interrupt_mixed_linux_first_receipt() {
+  for attempt in $(seq 1 440); do
+    if docker exec "$node" test -s /tmp/linux-stage-activation-stopped; then break; fi
+    kill -0 "$control_test" 2>/dev/null || return 1
+    sleep .1
+  done
+  docker exec "$node" /bin/sh -ec '
+    stopped=$(cat /tmp/linux-stage-activation-stopped)
+    test "$stopped" = "$(cat /tmp/mixed-linux-follower.pid)"
+    grep -q "^State:.*T (stopped)" "/proc/$stopped/status"
+    kill -KILL "$stopped"
+    rm /tmp/linux-stage-stop-activation
+    set -- /tmp/linux-stage-journal/route-activate-*.json
+    test "$#" -eq 1
+    cat "$1"
+  ' > "$work/mixed-linux-interrupted.json"
+  jq -ce 'select(.receipt == null and (.intent.batchId | length == 64)) | .intent.permit' \
+    "$work/mixed-linux-interrupted.json" > "$work/mixed-unsigned-activation.json"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - mixed-unsigned-activation.json | docker cp - "$node:/tmp"
+  tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - mixed-unsigned-activation.json | docker cp - "$ory:/tmp"
+  echo 'Linux activation was killed after the native write and before signing its first receipt'
+}
+
+exercise_mixed_first_receipt_gap() {
+  local packet_state=deny
+  if [ "$mixed_fault" = linux-unsigned ]; then
+    interrupt_mixed_linux_first_receipt
+    packet_state=allow
+  fi
+  wait_mixed_marker mixed-unsigned-checked 440
+  mixed_assert_packets "$packet_state" 192.0.2.2 203.0.113.80 18081
+  mixed_assert_packets "$packet_state" 2001:db8:1::2 '[2001:db8:80::1]' 18081
+  mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082 &
+  local deny_ipv4=$!
+  mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082 &
+  local deny_ipv6=$!
+  wait "$deny_ipv4"
+  wait "$deny_ipv6"
+  if [ "$mixed_fault" = linux-unsigned ]; then
+    docker exec "$node" /tmp/switchyard node-routed-activate-ingress --config /tmp/linux-stage-fixture/first.json \
+      --sign-key /tmp/linux-stage-fixture/signing.seed --permit /tmp/mixed-unsigned-activation.json > "$work/linux-restarted-receipt.json"
+    jq -e --slurpfile original "$work/mixed-unsigned-activation.json" \
+      '.receipt.permit == $original[0] and (.signature | length > 0)' "$work/linux-restarted-receipt.json" >/dev/null
+    start_mixed_linux_follower
+  else
+    wait_mixed_marker mixed-unsigned-expired 500
+    touch "$work/pf-exchange/resume-unsigned"
+  fi
+}
+
 exercise_formal_mixed_nodes() {
   start_mixed_relay "$node" peer_chosen transit
   start_mixed_relay "$mixed_exit" wire-exit exit
@@ -140,9 +205,8 @@ exercise_formal_mixed_nodes() {
   wait_mixed_marker mixed-linux-start 780
   docker cp "$ory:/tmp/linux-stage-fixture" "$work/"
   tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - linux-stage-fixture | docker cp - "$node:/tmp"
-  docker exec -d "$node" /bin/sh -ec 'exec /tmp/switchyard node-routed-follow-stages \
-    --config /tmp/linux-stage-fixture/first.json --sign-key /tmp/linux-stage-fixture/signing.seed \
-    >/tmp/mixed-linux-follower.jsonl 2>/tmp/mixed-linux-follower.err'
+  start_mixed_linux_follower
+  if [ -n "$mixed_fault" ]; then exercise_mixed_first_receipt_gap; fi
   if ! wait_mixed_marker mixed-work-confirmed 530; then
     docker exec "$node" cat /tmp/mixed-linux-follower.jsonl /tmp/mixed-linux-follower.err >&2 || :
     if [ -f "$work/pf-exchange/opnsense.serial" ]; then tail -35 "$work/pf-exchange/opnsense.serial" >&2; fi

@@ -9,6 +9,11 @@ case "$mode" in
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
+mixed_fault=${SWITCHYARD_MIXED_NATIVE_FAULT:-}
+case "$mode:$mixed_fault" in
+  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|*:) ;;
+  *) echo 'unknown mixed native fault selection' >&2; exit 2 ;;
+esac
 routed_native=0
 large_node=0
 case "$mode" in serve-large-node|serve-large-node-crash|serve-large-recovery-activate) large_node=1 ;; esac
@@ -319,6 +324,7 @@ if [ "$mode" = serve-mixed-native ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"
   . "$root/internal/integration/orykratos/published_node_fixture.sh"
   . "$root/internal/integration/orykratos/routed_node_fixture.sh"
+  . "$root/internal/integration/orykratos/linux_stage_activation_fixture.sh"
   . "$root/internal/integration/orykratos/opnsense_node_fixture.sh"
   . "$root/internal/integration/orykratos/mixed_native_fixture.sh"
   prepare_formal_mixed_nodes
@@ -506,6 +512,7 @@ elif [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-
   control_test=''
 elif [ "$mode" = serve-mixed-native ]; then
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
+    -e SWITCHYARD_MIXED_NATIVE_FAULT="$mixed_fault" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 190s &
   control_test=$!
   exercise_formal_mixed_nodes

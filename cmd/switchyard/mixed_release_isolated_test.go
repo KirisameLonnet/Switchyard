@@ -100,6 +100,9 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 		t.Helper()
 		body := []byte(testJSON(t, map[string]any{"tenantId": tenant, "resourceId": "policy", "createIfAbsent": true, "candidate": intentJSON}))
 		code, data := serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:preview", body, true)
+		if mode == mixedNativeMode && code == http.StatusServiceUnavailable && bytes.Contains(data, []byte(`"PREVIEW_UNAVAILABLE"`)) {
+			code, data = serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:preview", body, true)
+		}
 		if code != want {
 			t.Fatalf("official mixed preview returned %d, wanted %d: %s", code, want, data)
 		}

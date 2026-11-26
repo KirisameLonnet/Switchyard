@@ -13453,7 +13453,7 @@ tasks:
       - icsm-721
   - id: icsm-1054
     title: 验收真实混合链路中缺少首次安装回执时的恢复与拒绝
-    status: ready
+    status: done
     priority: medium
     intent: verify
     parent: icsm-935
@@ -13464,6 +13464,17 @@ tasks:
       - icsm-85
     dependsOn:
       - icsm-1048
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-26T12:05:19.231Z
+      until: 2026-11-27T00:31:30.468Z
+      epoch: 2
+    notes: 已分别在同一 Linux/QEMU OPNsense 串联拓扑运行两次首回执中断。两副本观测等待、部分与超时未知；保留受管双栈放行和拒绝证据。Linux 以原有效许可精确登记；PF 原生 watchdog 恢复后以第 3 次尝试签署，两个 Work 监听拒绝第 1 次过期许可。证据与事务修订见 verification/mixed-native-first-receipt-recovery-2026-11-26.json。
   - id: icsm-1055
     title: 对已确认的混合安装执行经证实的跨节点故障补偿
     status: ready

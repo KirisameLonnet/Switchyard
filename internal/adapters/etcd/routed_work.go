@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -19,6 +20,7 @@ type routedWorkScope struct {
 	platform  compiler.RoutePlatform
 	stage     *domain.RouteStageIdentity
 	watermark string
+	pending   string
 	conflict  string
 	row       int
 }
@@ -120,6 +122,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		switch {
 		case scope.stage != nil:
 			scope.watermark = routeStageConfirmedKey(s.root, scope.NodeRecoveryScope)
+			scope.pending = routeStagePermitKey(s.root, *scope.stage)
 		case scope.platform == compiler.RoutePlatformOPNsense:
 			_, scope.watermark = opnsenseReceiptKeys(s.root, scope.NodeRecoveryScope, "")
 			scope.conflict = opnsenseConflictKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
@@ -130,6 +133,9 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			scope.conflict = routedConflictKey(s.root, scope.NodeRecoveryScope)
 		}
 		ops = append(ops, clientv3.OpGet(scope.watermark))
+		if scope.pending != "" {
+			ops = append(ops, clientv3.OpGet(scope.pending))
+		}
 		if scope.conflict != "" {
 			ops = append(ops, clientv3.OpGet(scope.conflict))
 		}
@@ -164,7 +170,9 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		var history string
 		switch {
 		case scope.stage != nil:
-			history = s.stagedWorkReadback(&node, work, current.Revision, *scope.stage, watermark)
+			pending := rows[scope.row+1]
+			conditions = append(conditions, recordCondition(scope.pending, pending))
+			history = s.stagedWorkReadback(&node, work, current.Revision, *scope.stage, watermark, pending)
 		case scope.platform == compiler.RoutePlatformOPNsense:
 			history = s.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
 			if conflict != nil {
@@ -236,9 +244,19 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 }
 
 func (s *Store) stagedWorkReadback(node *domain.RoutedNodeStatus, work workRecord, desired uint64,
-	expected domain.RouteStageIdentity, watermark *mvccpb.KeyValue,
+	expected domain.RouteStageIdentity, watermark, pending *mvccpb.KeyValue,
 ) string {
 	if watermark == nil {
+		if pending != nil {
+			record, valid := readRouteStageRecord(pending, s.writer.head)
+			p := record.Permit
+			release := p.Assignment.Release
+			if !valid || p.Target != expected || release.ResourceID != work.ResourceID || release.Revision != work.Revision ||
+				release.WorkID != work.WorkID || release.PlanHash != work.PlanHash || release.ArtifactDigest != work.ArtifactDigest ||
+				p.AttemptFence > 1 || !p.ValidAt(time.Now()) {
+				node.Phase = domain.RoutedInstallUnknown
+			}
+		}
 		return ""
 	}
 	node.Phase = domain.RoutedInstallUnknown

@@ -45,7 +45,9 @@ designDescriptions:
 
           隔离 GNS3 原生基线覆盖 Alpine 与 OPNsense 两台真实转发来宾串行转发双栈报文、独立接入、串行链路隔离、备用出口及主链路恢复。另外四台 KVM 来宾是流量端点。原生基线用于确认拓扑与报文条件，完整产品安装、跨平台补偿和规模验收另按所列要求验证，证据见 verification/gns3-mixed-native-transit-2026-11-26.json。
 
-          `test_isolated.sh serve-mixed-native` 在两台真实转发节点串联的隔离拓扑中验证混合 v2 首次正式发布。两个原生节点使用各自的 Work mTLS 证书和签名，核对自动签发与准备回执的事务顺序。两个控制面副本均返回同一 PlanHash 与两节点确认。IPv4、IPv6 批准 TCP 请求及响应经两台路由器到达独立端点，已监听的越权端口均无法建立连接。证据见 verification/mixed-native-work-initial-2026-11-26.json。故障注入、后继、接管及最终 GNS3 拓扑和规模继续独立验收。
+          `test_isolated.sh serve-mixed-native` 在两台真实转发节点串联的隔离拓扑中验证混合 v2 首次正式发布。两个原生节点使用各自的 Work mTLS 证书和签名，核对自动签发与准备回执的事务顺序。两个控制面副本均返回同一 PlanHash 与两节点确认。IPv4、IPv6 批准 TCP 请求及响应经两台路由器到达独立端点，已监听的越权端口均无法建立连接。证据见 verification/mixed-native-work-initial-2026-11-26.json。已确认安装的故障补偿、后继、接管及最终 GNS3 拓扑和规模继续独立验收。
+
+          同一入口通过 `SWITCHYARD_MIXED_NATIVE_FAULT=linux-unsigned` 和 `opnsense-unsigned` 分别在真实原生写入后、首次签名前终止节点进程。两副本分别观察到部分确认及下游等待，双栈流量符合各自原生状态。Linux 重启后用原有效许可精确登记。OPNsense 到期时 Work 显示未知，本地恢复服务还原本批网关，节点重启后以同一冻结目标的更高尝试 fence 完成。两副本拒绝过期许可，随后均确认两端，实包再次验证双栈放行和受限端口阻断。证据见 verification/mixed-native-first-receipt-recovery-2026-11-26.json。
       - name: state
         description: >
           发布需能从干净 checkout 重建制品、验证迁移/协议版本及回退范围，完成目标平台合同测试和变化相关的安全/性能场景。证据记录

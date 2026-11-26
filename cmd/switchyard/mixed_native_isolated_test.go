@@ -18,6 +18,8 @@ import (
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "switchyard/api/switchyard/v1"
@@ -95,12 +97,13 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 	}
 	stageLinuxReturnCredentials(t, dir, config, *native.Linux, serverPEM, machines, signers)
 	writeServeTestFile(t, "/tmp/mixed-linux-start", []byte("ready\n"))
+	fault := os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT")
+	var interrupted domain.RouteStagePermit
+	if fault != "" {
+		interrupted = verifyMixedFirstReceiptGap(t, ctx, config, intent, first, second, query, release, fault)
+	}
 
 	encode := func(value string) string { return base64.RawURLEncoding.EncodeToString([]byte(value)) }
-	prefix := func(scope domain.NodeRecoveryScope) string {
-		return config.ETCD.Root + "/tenants/" + encode(scope.TenantID) + "/nodes/" + encode(scope.NodeID) +
-			"/namespaces/" + encode(scope.NamespaceID) + "/route-stages/"
-	}
 	type recordedStage struct {
 		permit   domain.RouteStagePermit
 		issued   int64
@@ -113,7 +116,7 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 			scope domain.NodeRecoveryScope
 			key   ed25519.PrivateKey
 		}{{mixedLinuxScope, signers.linux}, {mixedPFScope, signers.pf}} {
-			root := prefix(side.scope)
+			root := mixedStagePrefix(config.ETCD.Root, side.scope)
 			rows, err := intent.Get(ctx, root+"current/", clientv3.WithPrefix(), clientv3.WithLimit(5))
 			if err != nil || len(rows.Kvs) > 4 {
 				t.Fatalf("invalid native stage state for %s: %v", side.scope.NodeID, err)
@@ -122,8 +125,18 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 				var current struct{ Permit domain.RouteStagePermit }
 				p := &current.Permit
 				if json.Unmarshal(row.Value, &current) != nil || !p.Valid() || p.Target.Scope != side.scope || p.Assignment.Release != release ||
-					p.Assignment.Fence != 1 || p.AttemptFence != 1 || row.Version != 1 || !strings.HasPrefix(p.OperationID, "stage-auto-") {
-					t.Fatalf("expected only an initial automatically issued permit for %s", side.scope.NodeID)
+					p.Assignment.Fence != 1 || p.AttemptFence != uint64(row.Version) || !strings.HasPrefix(p.OperationID, "stage-auto-") {
+					t.Fatalf("unexpected automatic permit for %s", side.scope.NodeID)
+				}
+				if fault == "opnsense-unsigned" && p.Target == interrupted.Target {
+					if p.Equal(interrupted) {
+						continue
+					}
+					if p.Assignment != interrupted.Assignment || p.AttemptFence <= interrupted.AttemptFence || p.OperationID == interrupted.OperationID {
+						t.Fatal("PF recovery must renew the original release under a higher attempt fence")
+					}
+				} else if p.AttemptFence != 1 {
+					t.Fatalf("unexpected restarted attempt for %s %s", side.scope.NodeID, p.Target.Stage)
 				}
 				proofRows, err := intent.Get(ctx, root+"receipts/"+encode(p.OperationID))
 				if err != nil || len(proofRows.Kvs) > 1 {
@@ -135,17 +148,33 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 				proofRow := proofRows.Kvs[0]
 				var receipt domain.SignedRouteStageReceipt
 				signer := domain.NodeRecoverySigner{Scope: side.scope, PublicKey: encode(string(side.key.Public().(ed25519.PublicKey)))}
-				if json.Unmarshal(proofRow.Value, &receipt) != nil || receipt.Verify(*p, signer) != nil || proofRow.Version != 1 || proofRow.CreateRevision <= row.CreateRevision {
+				if json.Unmarshal(proofRow.Value, &receipt) != nil || receipt.Verify(*p, signer) != nil || proofRow.Version != 1 || proofRow.CreateRevision <= row.ModRevision {
 					t.Fatalf("invalid signature, binding or ordering for %s", p.Target.StepID)
 				}
 				if _, recorded := stages[p.Target.StepID]; !recorded && p.Target.Stage == domain.ActivateIngress {
 					t.Logf("native %s activation signed by %s: %s", p.Target.Platform, signer.PublicKey, proofRow.Value)
 				}
-				stages[p.Target.StepID] = recordedStage{*p, row.CreateRevision, proofRow.CreateRevision, receipt.Receipt.ObservationDigest}
+				stages[p.Target.StepID] = recordedStage{*p, row.ModRevision, proofRow.CreateRevision, receipt.Receipt.ObservationDigest}
 			}
 		}
 		return len(stages) == len(plan.Steps)
 	})
+	if fault == "opnsense-unsigned" {
+		nodes := newMixedStageNodeClients(t, serverPEM, machines)
+		for _, client := range nodes.authorized[mixedPFScope] {
+			_, err := client.ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: []byte(testJSON(t, interrupted))})
+			if status.Code(err) != codes.FailedPrecondition {
+				t.Fatalf("expired PF permit was not refused by the formal Work endpoint: %v", err)
+			}
+		}
+		t.Logf("both Work listeners rejected the expired PF attempt %d after signing the original Work at attempt %d",
+			interrupted.AttemptFence, stages[interrupted.Target.StepID].permit.AttemptFence)
+	} else if fault == "linux-unsigned" {
+		if !stages[interrupted.Target.StepID].permit.Equal(interrupted) {
+			t.Fatal("the restarted Linux follower did not resume the exact live permit")
+		}
+		t.Logf("restarted Linux signed the exact interrupted attempt %s without changing its fence", interrupted.OperationID)
+	}
 	for _, step := range plan.Steps {
 		observed := stages[step.ID]
 		if observed.permit.Target.StepID != step.ID || observed.permit.Target.Scope.NodeID != step.NodeID ||
