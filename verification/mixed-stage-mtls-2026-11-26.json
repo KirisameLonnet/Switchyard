@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-935"],
+  "checkout": "0a376a6 加本提交的 Work gRPC 节点领取、回执接口和隔离夹具。",
+  "environment": {
+    "control": "两个实际 serve，Kratos 26.2.0，PostgreSQL 17.7，意图及独立恢复 etcd 3.6.17",
+    "isolation": "rootless Docker 29.9.3，正式节点和浏览器监听仅共享隔离回环"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-stages",
+      "exit": 0,
+      "transcriptSha256": "4485999fac2bc78521e76fbbc8c626ba14f104813773f430a3b7ac846d2e7e90",
+      "planHash": "ae7aa5dadeae7e39f86e056d0ee79b103c4d9db4450befdc3e9a2ee6df107589",
+      "outputExcerpt": [
+        "both official mTLS Work listeners claimed each stage and received its signed result; foreign scope, wrong signer, malformed and expired clients were refused",
+        "--- PASS: TestIsolatedServeBrowser (8.97s)"
+      ]
+    }
+  ],
+  "scope": [
+    "两个实际节点证书分别绑定 Linux 和 PF 的指定命名空间。两个正式监听都可领取同一阶段制品并收录或精确重放签名。每次领取独立复核原发布 PlanHash、阶段、制品字节和依赖，Work 的安装确认保持按激活推进。",
+    "同一 CA 签发的未登记证书和其它作用域证书均被拒绝。过期证书未通过 mTLS，错误签名者即使附带合法证书也被拒绝。非规范许可被拒绝。撤掉传递依赖后，合法 PF 证书无法再次领取旧激活。"
+  ],
+  "limitations": ["本轮阶段回执来自专用夹具签名。设备上的阶段执行、自动调度和原生跨平台联合验收需独立完成。"],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "b39f1a5d13058815dd6e8b034dc911a9daebbb9267a96921be0b14bdd04fa350", "result": "首次运行有 Work 读取 503，记录阶段信息并允许一次相同只读请求后，复测正常通过。"}
+  ]
+}

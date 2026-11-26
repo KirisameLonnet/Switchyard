@@ -58,7 +58,7 @@ func newMixedReleaseSigners(t *testing.T) (mixedReleaseSigners, []domain.NodeRec
 }
 
 func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
-	first, second *http.Client, signers mixedReleaseSigners,
+	first, second *http.Client, signers mixedReleaseSigners, serverPEM []byte, machines serveTestMachineCertificates,
 ) {
 	t.Helper()
 	var snapshots []domain.Snapshot
@@ -119,9 +119,10 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 		t.Fatalf("official mixed download returned %d: %s", code, data)
 	}
 	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedStageMode {
+		nodes := newMixedStageNodeClients(t, serverPEM, machines)
 		verifyMixedStages(t, ctx, dir, config, intent, first, second, signers,
 			domain.RouteStageRelease{ResourceID: "policy", WorkID: published.WorkId, Revision: published.Revision,
-				InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest}, workQuery)
+				InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest}, workQuery, nodes)
 		return
 	}
 	linux, pf, err := compiler.MixedRouteReleasePlans(artifact.Artifact, inputs.TenantID, hash)

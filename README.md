@@ -128,7 +128,7 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 以 `--compiler-version switchyard.mixed-route.release.v2` 可离线编译新版混合快照，分开入口保护、回程准备及入口激活，`explain-plan` 可按 PlanHash 核对 PF 回程选路。指定同一哈希并运行 `switchyard project-route-plan --tenant TENANT --plan FILE --plan-hash SHA256 --node NODE --namespace NAMESPACE --platform linux|opnsense` 可取出单作用域制品。正式发布按冻结能力快照选择 v1 或 v2。v2 节点原生执行和跨代次接管仍在实现。[分阶段编译和原生 FIB-0 观察验收](verification/mixed-stage-compiler-2026-11-26.json) · [作用域制品验证](verification/mixed-stage-projection-2026-11-26.json)
 
-v2 运维入口 `assign-route-stages`、`issue-route-stage`、`claim-route-stage` 和 `record-route-stage-receipt` 使用私有 `--config` 与 `--input`。分配输入绑定发布和节点作用域；签发再指定阶段、操作 ID 和有效秒数；领取输入为完整许可，收录输入为节点签名阶段回执。只有激活回执推进 Work 安装版本。[正式混合阶段控制面验收](verification/mixed-stage-authority-2026-11-26.json)
+v2 运维入口 `assign-route-stages`、`issue-route-stage`、`claim-route-stage` 和 `record-route-stage-receipt` 使用私有 `--config` 与 `--input`。分配输入绑定发布和节点作用域；签发再指定阶段、操作 ID 和有效秒数；领取输入为完整许可，收录输入为节点签名阶段回执。已登记证书的节点可通过 Work mTLS 的 `ClaimRouteStage` 和 `RecordRouteStageReceipt` 领取与收录。只有激活回执推进 Work 安装版本。[正式混合阶段控制面验收](verification/mixed-stage-authority-2026-11-26.json) · [正式节点 mTLS 验收](verification/mixed-stage-mtls-2026-11-26.json)
 
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 

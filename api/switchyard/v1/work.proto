@@ -36,6 +36,8 @@ service RoutedReceiptService {
   rpc RecordOPNsenseReadiness(RecordOPNsenseReadinessRequest) returns (RecordOPNsenseReadinessResponse);
   rpc RecordOpenWrtBlockReceipt(RecordOpenWrtBlockReceiptRequest) returns (RecordOpenWrtBlockReceiptResponse);
   rpc RecordOPNsenseConflict(RecordOPNsenseConflictRequest) returns (RecordOPNsenseConflictResponse);
+  rpc ClaimRouteStage(ClaimRouteStageRequest) returns (ClaimRouteStageResponse);
+  rpc RecordRouteStageReceipt(RecordRouteStageReceiptRequest) returns (RecordRouteStageReceiptResponse);
 }
 
 message RecordRoutedReceiptRequest {
@@ -85,6 +87,24 @@ message RecordOPNsenseConflictRequest {
 
 // Success acknowledges the durable conflict or its exact replay.
 message RecordOPNsenseConflictResponse {}
+
+message ClaimRouteStageRequest {
+  // Canonical switchyard.route-stage-permit.v2 previously issued by the authority.
+  bytes permit = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ClaimRouteStageResponse {
+  // Exact scope projection bound to the permit and the published PlanHash.
+  bytes artifact = 1;
+}
+
+message RecordRouteStageReceiptRequest {
+  // Canonical switchyard.route-stage-receipt.v2 signed envelope.
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Success acknowledges the durable exact stage result or its historical replay.
+message RecordRouteStageReceiptResponse {}
 
 message GetCommitWorkRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];

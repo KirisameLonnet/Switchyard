@@ -2456,3 +2456,19 @@ evidence:
       - icsm-110
     limitations:
       - 节点用专用夹具签名，原生 v2 执行、mTLS 节点入口、后继版本、接管仍未验收
+  - id: icsm-1029
+    title: 正式 Work mTLS 的混合阶段领取与回执
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-stage-mtls-2026-11-26.json
+    scenario: 两正式 Work mTLS 监听按证书作用域领取与收录，真实拒绝过期、错误签名、非法编码和依赖失效
+    version: 0a376a6 加 mTLS 实现，etcd 3.6.17、Kratos 26.2.0、PostgreSQL 17.7
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-935
+      - icsm-83
+      - icsm-110
+    limitations:
+      - 专用夹具签名，仅验收实际传输及权威，真实节点执行和故障恢复独立验收

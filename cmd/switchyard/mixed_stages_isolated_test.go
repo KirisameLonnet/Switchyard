@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -15,6 +17,10 @@ import (
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	v1 "switchyard/api/switchyard/v1"
@@ -25,7 +31,7 @@ import (
 // The control plane and commands are real. These fixture signatures test
 // the issue, claim and reception fences, without claiming native execution.
 func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config serveConfig, intent *clientv3.Client,
-	first, second *http.Client, signers mixedReleaseSigners, release domain.RouteStageRelease, query string,
+	first, second *http.Client, signers mixedReleaseSigners, release domain.RouteStageRelease, query string, nodes mixedStageNodeClients,
 ) {
 	t.Helper()
 	operator := filepath.Join(dir, "stage-authority.json")
@@ -91,6 +97,27 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 		t.Helper()
 		claim(permit, true)
 		signed := sign(permit, key)
+		permitRaw, err := json.Marshal(permit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proofRaw, err := json.Marshal(signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, machine := range nodes.authorized[permit.Target.Scope] {
+			reply, err := machine.ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: permitRaw})
+			if err != nil {
+				t.Fatalf("formal stage claim for %s: %v", permit.OperationID, err)
+			}
+			if _, operation, err := compiler.VerifyStagedRoutePermit(reply.Artifact, permit, time.Now()); err != nil ||
+				operation.Local.Identity(permit.Target.Scope.TenantID) != permit.Target {
+				t.Fatalf("stage mTLS returned the wrong native scope or permit: %v", err)
+			}
+			if _, err := machine.RecordRouteStageReceipt(ctx, &v1.RecordRouteStageReceiptRequest{SignedReceipt: proofRaw}); err != nil {
+				t.Fatalf("formal stage receipt for %s: %v", permit.OperationID, err)
+			}
+		}
 		run("record-route-stage-receipt", signed, true)
 		return signed
 	}
@@ -98,9 +125,13 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 		t.Helper()
 		for _, client := range []*http.Client{first, second} {
 			code, body := serveTestRequest(t, ctx, client, http.MethodGet, "/v1/commit-work"+query, nil, false)
+			if code == http.StatusServiceUnavailable && bytes.Contains(body, []byte(`"WORK_UNAVAILABLE"`)) {
+				t.Logf("staged Work temporarily unavailable at %s; repeating the same read once", phase)
+				code, body = serveTestRequest(t, ctx, client, http.MethodGet, "/v1/commit-work"+query, nil, false)
+			}
 			var actual v1.GetCommitWorkResponse
 			if code != http.StatusOK || protojson.Unmarshal(body, &actual) != nil {
-				t.Fatalf("official staged Work returned %d: %s", code, body)
+				t.Fatalf("official staged Work at %s returned %d: %s", phase, code, body)
 			}
 			nodes := actual.GetRoutedInstallation().GetNodes()
 			if actual.PlanHash != release.PlanHash || actual.GetRoutedInstallation().GetPhase() != phase || len(nodes) != 2 {
@@ -172,6 +203,7 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 	pfReturn := issue(pf, domain.PrepareReturn, "pf-return", 60, true)
 	wrongSigner := sign(pfReturn, signers.linux)
 	run("record-route-stage-receipt", wrongSigner, false)
+	testMixedStageNodeDenials(t, ctx, nodes, pfReturn, sign(pfReturn, signers.pf), wrongSigner)
 	complete(pfReturn, signers.pf)
 	complete(issue(pf, domain.PrepareEgress, "pf-egress", 60, true), signers.pf)
 	complete(issue(pf, domain.ProtectIngress, "pf-protect", 60, true), signers.pf)
@@ -192,6 +224,9 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 		t.Fatal(err)
 	}
 	claim(pfActive, false)
+	if _, err := nodes.authorized[mixedPFScope][0].ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: []byte(testJSON(t, pfActive))}); err == nil {
+		t.Fatal("a scoped machine claimed its old stage through a broken transitive chain")
+	}
 	issue(pf, domain.ActivateIngress, pfActive.OperationID, 60, false)
 	run("record-route-stage-receipt", linuxReturnReceipt, true)
 	read, err := intent.Get(ctx, key)
@@ -200,4 +235,60 @@ func verifyMixedStages(t *testing.T, ctx context.Context, dir string, config ser
 	}
 	checkWork(confirmed, 2)
 	t.Log("the real control plane refused claims on a broken transitive chain and historical replay could not restore withdrawn readiness")
+	t.Log("both official mTLS Work listeners claimed each stage and received its signed result; foreign scope, wrong signer, malformed and expired clients were refused")
+}
+
+type mixedStageNodeClients struct {
+	authorized map[domain.NodeRecoveryScope][]v1.RoutedReceiptServiceClient
+	bystander  v1.RoutedReceiptServiceClient
+	expired    v1.RoutedReceiptServiceClient
+}
+
+func newMixedStageNodeClients(t *testing.T, pem []byte, machines serveTestMachineCertificates) mixedStageNodeClients {
+	t.Helper()
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("could not configure formal stage server roots")
+	}
+	connect := func(address string, certificate *tls.Certificate) v1.RoutedReceiptServiceClient {
+		t.Helper()
+		tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots,
+			GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return certificate, nil }}
+		conn, err := grpc.NewClient("passthrough:///"+address, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		return v1.NewRoutedReceiptServiceClient(conn)
+	}
+	return mixedStageNodeClients{authorized: map[domain.NodeRecoveryScope][]v1.RoutedReceiptServiceClient{
+		mixedLinuxScope: {connect(pfReceiptFirst, &machines.authorized), connect(pfReceiptSecond, &machines.authorized)},
+		mixedPFScope:    {connect(pfReceiptFirst, &machines.unassigned), connect(pfReceiptSecond, &machines.unassigned)},
+	}, bystander: connect(pfReceiptFirst, &machines.bystander), expired: connect(pfReceiptFirst, &machines.expired)}
+}
+
+func testMixedStageNodeDenials(t *testing.T, ctx context.Context, nodes mixedStageNodeClients, permit domain.RouteStagePermit,
+	correct, wrongSigner domain.SignedRouteStageReceipt,
+) {
+	t.Helper()
+	permitRequest := &v1.ClaimRouteStageRequest{Permit: []byte(testJSON(t, permit))}
+	receiptRequest := &v1.RecordRouteStageReceiptRequest{SignedReceipt: []byte(testJSON(t, correct))}
+	for _, client := range []v1.RoutedReceiptServiceClient{nodes.authorized[mixedLinuxScope][0], nodes.bystander} {
+		if _, err := client.ClaimRouteStage(ctx, permitRequest); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("unauthorized certificate claimed PF stage: %v", err)
+		}
+		if _, err := client.RecordRouteStageReceipt(ctx, receiptRequest); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("unauthorized certificate recorded PF stage: %v", err)
+		}
+	}
+	if _, err := nodes.expired.ClaimRouteStage(ctx, permitRequest); status.Code(err) != codes.Unavailable {
+		t.Fatalf("expired certificate reached formal stage claim: %v", err)
+	}
+	pf := nodes.authorized[mixedPFScope][0]
+	if _, err := pf.ClaimRouteStage(ctx, &v1.ClaimRouteStageRequest{Permit: append(permitRequest.Permit, '\n')}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("noncanonical permit encoding was accepted: %v", err)
+	}
+	if _, err := pf.RecordRouteStageReceipt(ctx, &v1.RecordRouteStageReceiptRequest{SignedReceipt: []byte(testJSON(t, wrongSigner))}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("authorized certificate substituted a signing identity: %v", err)
+	}
 }

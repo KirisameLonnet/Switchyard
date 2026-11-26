@@ -198,7 +198,11 @@ func (s *RoutedReceiptService) nodeScope(ctx context.Context) (domain.NodeRecove
 }
 
 func decodeRoutedObservation(raw []byte, out any) bool {
-	if len(raw) == 0 || len(raw) > routedReceiptMessageLimit || json.Unmarshal(raw, out) != nil {
+	return decodeCanonicalNodeMessage(raw, out, routedReceiptMessageLimit)
+}
+
+func decodeCanonicalNodeMessage(raw []byte, out any, limit int) bool {
+	if len(raw) == 0 || len(raw) > limit || json.Unmarshal(raw, out) != nil {
 		return false
 	}
 	canonical, err := json.Marshal(out)

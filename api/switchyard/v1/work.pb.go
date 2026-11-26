@@ -575,6 +575,178 @@ func (*RecordOPNsenseConflictResponse) Descriptor() ([]byte, []int) {
 	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{11}
 }
 
+type ClaimRouteStageRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Canonical switchyard.route-stage-permit.v2 previously issued by the authority.
+	Permit        []byte `protobuf:"bytes,1,opt,name=permit,proto3" json:"permit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimRouteStageRequest) Reset() {
+	*x = ClaimRouteStageRequest{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimRouteStageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimRouteStageRequest) ProtoMessage() {}
+
+func (x *ClaimRouteStageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimRouteStageRequest.ProtoReflect.Descriptor instead.
+func (*ClaimRouteStageRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ClaimRouteStageRequest) GetPermit() []byte {
+	if x != nil {
+		return x.Permit
+	}
+	return nil
+}
+
+type ClaimRouteStageResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Exact scope projection bound to the permit and the published PlanHash.
+	Artifact      []byte `protobuf:"bytes,1,opt,name=artifact,proto3" json:"artifact,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimRouteStageResponse) Reset() {
+	*x = ClaimRouteStageResponse{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimRouteStageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimRouteStageResponse) ProtoMessage() {}
+
+func (x *ClaimRouteStageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimRouteStageResponse.ProtoReflect.Descriptor instead.
+func (*ClaimRouteStageResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ClaimRouteStageResponse) GetArtifact() []byte {
+	if x != nil {
+		return x.Artifact
+	}
+	return nil
+}
+
+type RecordRouteStageReceiptRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Canonical switchyard.route-stage-receipt.v2 signed envelope.
+	SignedReceipt []byte `protobuf:"bytes,1,opt,name=signed_receipt,json=signedReceipt,proto3" json:"signed_receipt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordRouteStageReceiptRequest) Reset() {
+	*x = RecordRouteStageReceiptRequest{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordRouteStageReceiptRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordRouteStageReceiptRequest) ProtoMessage() {}
+
+func (x *RecordRouteStageReceiptRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordRouteStageReceiptRequest.ProtoReflect.Descriptor instead.
+func (*RecordRouteStageReceiptRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RecordRouteStageReceiptRequest) GetSignedReceipt() []byte {
+	if x != nil {
+		return x.SignedReceipt
+	}
+	return nil
+}
+
+// Success acknowledges the durable exact stage result or its historical replay.
+type RecordRouteStageReceiptResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordRouteStageReceiptResponse) Reset() {
+	*x = RecordRouteStageReceiptResponse{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordRouteStageReceiptResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordRouteStageReceiptResponse) ProtoMessage() {}
+
+func (x *RecordRouteStageReceiptResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordRouteStageReceiptResponse.ProtoReflect.Descriptor instead.
+func (*RecordRouteStageReceiptResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{15}
+}
+
 type GetCommitWorkRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	TenantId   string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -587,7 +759,7 @@ type GetCommitWorkRequest struct {
 
 func (x *GetCommitWorkRequest) Reset() {
 	*x = GetCommitWorkRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[12]
+	mi := &file_switchyard_v1_work_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -599,7 +771,7 @@ func (x *GetCommitWorkRequest) String() string {
 func (*GetCommitWorkRequest) ProtoMessage() {}
 
 func (x *GetCommitWorkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[12]
+	mi := &file_switchyard_v1_work_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -612,7 +784,7 @@ func (x *GetCommitWorkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCommitWorkRequest.ProtoReflect.Descriptor instead.
 func (*GetCommitWorkRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{12}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetCommitWorkRequest) GetTenantId() string {
@@ -654,7 +826,7 @@ type GetCommitWorkResponse struct {
 
 func (x *GetCommitWorkResponse) Reset() {
 	*x = GetCommitWorkResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[13]
+	mi := &file_switchyard_v1_work_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -666,7 +838,7 @@ func (x *GetCommitWorkResponse) String() string {
 func (*GetCommitWorkResponse) ProtoMessage() {}
 
 func (x *GetCommitWorkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[13]
+	mi := &file_switchyard_v1_work_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -679,7 +851,7 @@ func (x *GetCommitWorkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCommitWorkResponse.ProtoReflect.Descriptor instead.
 func (*GetCommitWorkResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{13}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetCommitWorkResponse) GetTenantId() string {
@@ -747,7 +919,7 @@ type GetCommitWorkArtifactResponse struct {
 
 func (x *GetCommitWorkArtifactResponse) Reset() {
 	*x = GetCommitWorkArtifactResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[14]
+	mi := &file_switchyard_v1_work_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -759,7 +931,7 @@ func (x *GetCommitWorkArtifactResponse) String() string {
 func (*GetCommitWorkArtifactResponse) ProtoMessage() {}
 
 func (x *GetCommitWorkArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[14]
+	mi := &file_switchyard_v1_work_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -772,7 +944,7 @@ func (x *GetCommitWorkArtifactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCommitWorkArtifactResponse.ProtoReflect.Descriptor instead.
 func (*GetCommitWorkArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{14}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetCommitWorkArtifactResponse) GetTenantId() string {
@@ -838,7 +1010,7 @@ type ListCommitWorkRequest struct {
 
 func (x *ListCommitWorkRequest) Reset() {
 	*x = ListCommitWorkRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[15]
+	mi := &file_switchyard_v1_work_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -850,7 +1022,7 @@ func (x *ListCommitWorkRequest) String() string {
 func (*ListCommitWorkRequest) ProtoMessage() {}
 
 func (x *ListCommitWorkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[15]
+	mi := &file_switchyard_v1_work_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -863,7 +1035,7 @@ func (x *ListCommitWorkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCommitWorkRequest.ProtoReflect.Descriptor instead.
 func (*ListCommitWorkRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{15}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListCommitWorkRequest) GetTenantId() string {
@@ -906,7 +1078,7 @@ type CommitWorkSummary struct {
 
 func (x *CommitWorkSummary) Reset() {
 	*x = CommitWorkSummary{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[16]
+	mi := &file_switchyard_v1_work_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -918,7 +1090,7 @@ func (x *CommitWorkSummary) String() string {
 func (*CommitWorkSummary) ProtoMessage() {}
 
 func (x *CommitWorkSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[16]
+	mi := &file_switchyard_v1_work_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -931,7 +1103,7 @@ func (x *CommitWorkSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitWorkSummary.ProtoReflect.Descriptor instead.
 func (*CommitWorkSummary) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{16}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CommitWorkSummary) GetWorkId() string {
@@ -975,7 +1147,7 @@ type ListCommitWorkResponse struct {
 
 func (x *ListCommitWorkResponse) Reset() {
 	*x = ListCommitWorkResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[17]
+	mi := &file_switchyard_v1_work_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -987,7 +1159,7 @@ func (x *ListCommitWorkResponse) String() string {
 func (*ListCommitWorkResponse) ProtoMessage() {}
 
 func (x *ListCommitWorkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[17]
+	mi := &file_switchyard_v1_work_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1000,7 +1172,7 @@ func (x *ListCommitWorkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCommitWorkResponse.ProtoReflect.Descriptor instead.
 func (*ListCommitWorkResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{17}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListCommitWorkResponse) GetTenantId() string {
@@ -1043,7 +1215,7 @@ type RoutedInstallationStatus struct {
 
 func (x *RoutedInstallationStatus) Reset() {
 	*x = RoutedInstallationStatus{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[18]
+	mi := &file_switchyard_v1_work_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1055,7 +1227,7 @@ func (x *RoutedInstallationStatus) String() string {
 func (*RoutedInstallationStatus) ProtoMessage() {}
 
 func (x *RoutedInstallationStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[18]
+	mi := &file_switchyard_v1_work_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1068,7 +1240,7 @@ func (x *RoutedInstallationStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoutedInstallationStatus.ProtoReflect.Descriptor instead.
 func (*RoutedInstallationStatus) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{18}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RoutedInstallationStatus) GetPhase() RoutedInstallationPhase {
@@ -1108,7 +1280,7 @@ type RoutedNodeInstallation struct {
 
 func (x *RoutedNodeInstallation) Reset() {
 	*x = RoutedNodeInstallation{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[19]
+	mi := &file_switchyard_v1_work_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1120,7 +1292,7 @@ func (x *RoutedNodeInstallation) String() string {
 func (*RoutedNodeInstallation) ProtoMessage() {}
 
 func (x *RoutedNodeInstallation) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[19]
+	mi := &file_switchyard_v1_work_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1133,7 +1305,7 @@ func (x *RoutedNodeInstallation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoutedNodeInstallation.ProtoReflect.Descriptor instead.
 func (*RoutedNodeInstallation) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{19}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *RoutedNodeInstallation) GetNodeId() string {
@@ -1200,7 +1372,14 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"!RecordOpenWrtBlockReceiptResponse\"N\n" +
 	"\x1dRecordOPNsenseConflictRequest\x12-\n" +
 	"\x0fsigned_conflict\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\x0esignedConflict\" \n" +
-	"\x1eRecordOPNsenseConflictResponse\"\x7f\n" +
+	"\x1eRecordOPNsenseConflictResponse\"6\n" +
+	"\x16ClaimRouteStageRequest\x12\x1c\n" +
+	"\x06permit\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\x06permit\"5\n" +
+	"\x17ClaimRouteStageResponse\x12\x1a\n" +
+	"\bartifact\x18\x01 \x01(\fR\bartifact\"M\n" +
+	"\x1eRecordRouteStageReceiptRequest\x12+\n" +
+	"\x0esigned_receipt\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\rsignedReceipt\"!\n" +
+	"\x1fRecordRouteStageReceiptResponse\"\x7f\n" +
 	"\x14GetCommitWorkRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
@@ -1263,14 +1442,16 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\vWorkService\x12s\n" +
 	"\rGetCommitWork\x12#.switchyard.v1.GetCommitWorkRequest\x1a$.switchyard.v1.GetCommitWorkResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/commit-work\x12\x8c\x01\n" +
 	"\x15GetCommitWorkArtifact\x12#.switchyard.v1.GetCommitWorkRequest\x1a,.switchyard.v1.GetCommitWorkArtifactResponse\" \x82\xd3\xe4\x93\x02\x1a\x12\x18/v1/commit-work/artifact\x12w\n" +
-	"\x0eListCommitWork\x12$.switchyard.v1.ListCommitWorkRequest\x1a%.switchyard.v1.ListCommitWorkResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/commit-works2\xda\x05\n" +
+	"\x0eListCommitWork\x12$.switchyard.v1.ListCommitWorkRequest\x1a%.switchyard.v1.ListCommitWorkResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/commit-works2\xb6\a\n" +
 	"\x14RoutedReceiptService\x12l\n" +
 	"\x13RecordRoutedReceipt\x12).switchyard.v1.RecordRoutedReceiptRequest\x1a*.switchyard.v1.RecordRoutedReceiptResponse\x12o\n" +
 	"\x14RecordRoutedConflict\x12*.switchyard.v1.RecordRoutedConflictRequest\x1a+.switchyard.v1.RecordRoutedConflictResponse\x12r\n" +
 	"\x15RecordOPNsenseReceipt\x12+.switchyard.v1.RecordOPNsenseReceiptRequest\x1a,.switchyard.v1.RecordOPNsenseReceiptResponse\x12x\n" +
 	"\x17RecordOPNsenseReadiness\x12-.switchyard.v1.RecordOPNsenseReadinessRequest\x1a..switchyard.v1.RecordOPNsenseReadinessResponse\x12~\n" +
 	"\x19RecordOpenWrtBlockReceipt\x12/.switchyard.v1.RecordOpenWrtBlockReceiptRequest\x1a0.switchyard.v1.RecordOpenWrtBlockReceiptResponse\x12u\n" +
-	"\x16RecordOPNsenseConflict\x12,.switchyard.v1.RecordOPNsenseConflictRequest\x1a-.switchyard.v1.RecordOPNsenseConflictResponseB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
+	"\x16RecordOPNsenseConflict\x12,.switchyard.v1.RecordOPNsenseConflictRequest\x1a-.switchyard.v1.RecordOPNsenseConflictResponse\x12`\n" +
+	"\x0fClaimRouteStage\x12%.switchyard.v1.ClaimRouteStageRequest\x1a&.switchyard.v1.ClaimRouteStageResponse\x12x\n" +
+	"\x17RecordRouteStageReceipt\x12-.switchyard.v1.RecordRouteStageReceiptRequest\x1a..switchyard.v1.RecordRouteStageReceiptResponseB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
 
 var (
 	file_switchyard_v1_work_proto_rawDescOnce sync.Once
@@ -1285,7 +1466,7 @@ func file_switchyard_v1_work_proto_rawDescGZIP() []byte {
 }
 
 var file_switchyard_v1_work_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_switchyard_v1_work_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_switchyard_v1_work_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_switchyard_v1_work_proto_goTypes = []any{
 	(RoutedInstallationPhase)(0),              // 0: switchyard.v1.RoutedInstallationPhase
 	(*RecordRoutedReceiptRequest)(nil),        // 1: switchyard.v1.RecordRoutedReceiptRequest
@@ -1300,41 +1481,49 @@ var file_switchyard_v1_work_proto_goTypes = []any{
 	(*RecordOpenWrtBlockReceiptResponse)(nil), // 10: switchyard.v1.RecordOpenWrtBlockReceiptResponse
 	(*RecordOPNsenseConflictRequest)(nil),     // 11: switchyard.v1.RecordOPNsenseConflictRequest
 	(*RecordOPNsenseConflictResponse)(nil),    // 12: switchyard.v1.RecordOPNsenseConflictResponse
-	(*GetCommitWorkRequest)(nil),              // 13: switchyard.v1.GetCommitWorkRequest
-	(*GetCommitWorkResponse)(nil),             // 14: switchyard.v1.GetCommitWorkResponse
-	(*GetCommitWorkArtifactResponse)(nil),     // 15: switchyard.v1.GetCommitWorkArtifactResponse
-	(*ListCommitWorkRequest)(nil),             // 16: switchyard.v1.ListCommitWorkRequest
-	(*CommitWorkSummary)(nil),                 // 17: switchyard.v1.CommitWorkSummary
-	(*ListCommitWorkResponse)(nil),            // 18: switchyard.v1.ListCommitWorkResponse
-	(*RoutedInstallationStatus)(nil),          // 19: switchyard.v1.RoutedInstallationStatus
-	(*RoutedNodeInstallation)(nil),            // 20: switchyard.v1.RoutedNodeInstallation
+	(*ClaimRouteStageRequest)(nil),            // 13: switchyard.v1.ClaimRouteStageRequest
+	(*ClaimRouteStageResponse)(nil),           // 14: switchyard.v1.ClaimRouteStageResponse
+	(*RecordRouteStageReceiptRequest)(nil),    // 15: switchyard.v1.RecordRouteStageReceiptRequest
+	(*RecordRouteStageReceiptResponse)(nil),   // 16: switchyard.v1.RecordRouteStageReceiptResponse
+	(*GetCommitWorkRequest)(nil),              // 17: switchyard.v1.GetCommitWorkRequest
+	(*GetCommitWorkResponse)(nil),             // 18: switchyard.v1.GetCommitWorkResponse
+	(*GetCommitWorkArtifactResponse)(nil),     // 19: switchyard.v1.GetCommitWorkArtifactResponse
+	(*ListCommitWorkRequest)(nil),             // 20: switchyard.v1.ListCommitWorkRequest
+	(*CommitWorkSummary)(nil),                 // 21: switchyard.v1.CommitWorkSummary
+	(*ListCommitWorkResponse)(nil),            // 22: switchyard.v1.ListCommitWorkResponse
+	(*RoutedInstallationStatus)(nil),          // 23: switchyard.v1.RoutedInstallationStatus
+	(*RoutedNodeInstallation)(nil),            // 24: switchyard.v1.RoutedNodeInstallation
 }
 var file_switchyard_v1_work_proto_depIdxs = []int32{
-	19, // 0: switchyard.v1.GetCommitWorkResponse.routed_installation:type_name -> switchyard.v1.RoutedInstallationStatus
-	17, // 1: switchyard.v1.ListCommitWorkResponse.items:type_name -> switchyard.v1.CommitWorkSummary
+	23, // 0: switchyard.v1.GetCommitWorkResponse.routed_installation:type_name -> switchyard.v1.RoutedInstallationStatus
+	21, // 1: switchyard.v1.ListCommitWorkResponse.items:type_name -> switchyard.v1.CommitWorkSummary
 	0,  // 2: switchyard.v1.RoutedInstallationStatus.phase:type_name -> switchyard.v1.RoutedInstallationPhase
-	20, // 3: switchyard.v1.RoutedInstallationStatus.nodes:type_name -> switchyard.v1.RoutedNodeInstallation
+	24, // 3: switchyard.v1.RoutedInstallationStatus.nodes:type_name -> switchyard.v1.RoutedNodeInstallation
 	0,  // 4: switchyard.v1.RoutedNodeInstallation.phase:type_name -> switchyard.v1.RoutedInstallationPhase
-	13, // 5: switchyard.v1.WorkService.GetCommitWork:input_type -> switchyard.v1.GetCommitWorkRequest
-	13, // 6: switchyard.v1.WorkService.GetCommitWorkArtifact:input_type -> switchyard.v1.GetCommitWorkRequest
-	16, // 7: switchyard.v1.WorkService.ListCommitWork:input_type -> switchyard.v1.ListCommitWorkRequest
+	17, // 5: switchyard.v1.WorkService.GetCommitWork:input_type -> switchyard.v1.GetCommitWorkRequest
+	17, // 6: switchyard.v1.WorkService.GetCommitWorkArtifact:input_type -> switchyard.v1.GetCommitWorkRequest
+	20, // 7: switchyard.v1.WorkService.ListCommitWork:input_type -> switchyard.v1.ListCommitWorkRequest
 	1,  // 8: switchyard.v1.RoutedReceiptService.RecordRoutedReceipt:input_type -> switchyard.v1.RecordRoutedReceiptRequest
 	3,  // 9: switchyard.v1.RoutedReceiptService.RecordRoutedConflict:input_type -> switchyard.v1.RecordRoutedConflictRequest
 	5,  // 10: switchyard.v1.RoutedReceiptService.RecordOPNsenseReceipt:input_type -> switchyard.v1.RecordOPNsenseReceiptRequest
 	7,  // 11: switchyard.v1.RoutedReceiptService.RecordOPNsenseReadiness:input_type -> switchyard.v1.RecordOPNsenseReadinessRequest
 	9,  // 12: switchyard.v1.RoutedReceiptService.RecordOpenWrtBlockReceipt:input_type -> switchyard.v1.RecordOpenWrtBlockReceiptRequest
 	11, // 13: switchyard.v1.RoutedReceiptService.RecordOPNsenseConflict:input_type -> switchyard.v1.RecordOPNsenseConflictRequest
-	14, // 14: switchyard.v1.WorkService.GetCommitWork:output_type -> switchyard.v1.GetCommitWorkResponse
-	15, // 15: switchyard.v1.WorkService.GetCommitWorkArtifact:output_type -> switchyard.v1.GetCommitWorkArtifactResponse
-	18, // 16: switchyard.v1.WorkService.ListCommitWork:output_type -> switchyard.v1.ListCommitWorkResponse
-	2,  // 17: switchyard.v1.RoutedReceiptService.RecordRoutedReceipt:output_type -> switchyard.v1.RecordRoutedReceiptResponse
-	4,  // 18: switchyard.v1.RoutedReceiptService.RecordRoutedConflict:output_type -> switchyard.v1.RecordRoutedConflictResponse
-	6,  // 19: switchyard.v1.RoutedReceiptService.RecordOPNsenseReceipt:output_type -> switchyard.v1.RecordOPNsenseReceiptResponse
-	8,  // 20: switchyard.v1.RoutedReceiptService.RecordOPNsenseReadiness:output_type -> switchyard.v1.RecordOPNsenseReadinessResponse
-	10, // 21: switchyard.v1.RoutedReceiptService.RecordOpenWrtBlockReceipt:output_type -> switchyard.v1.RecordOpenWrtBlockReceiptResponse
-	12, // 22: switchyard.v1.RoutedReceiptService.RecordOPNsenseConflict:output_type -> switchyard.v1.RecordOPNsenseConflictResponse
-	14, // [14:23] is the sub-list for method output_type
-	5,  // [5:14] is the sub-list for method input_type
+	13, // 14: switchyard.v1.RoutedReceiptService.ClaimRouteStage:input_type -> switchyard.v1.ClaimRouteStageRequest
+	15, // 15: switchyard.v1.RoutedReceiptService.RecordRouteStageReceipt:input_type -> switchyard.v1.RecordRouteStageReceiptRequest
+	18, // 16: switchyard.v1.WorkService.GetCommitWork:output_type -> switchyard.v1.GetCommitWorkResponse
+	19, // 17: switchyard.v1.WorkService.GetCommitWorkArtifact:output_type -> switchyard.v1.GetCommitWorkArtifactResponse
+	22, // 18: switchyard.v1.WorkService.ListCommitWork:output_type -> switchyard.v1.ListCommitWorkResponse
+	2,  // 19: switchyard.v1.RoutedReceiptService.RecordRoutedReceipt:output_type -> switchyard.v1.RecordRoutedReceiptResponse
+	4,  // 20: switchyard.v1.RoutedReceiptService.RecordRoutedConflict:output_type -> switchyard.v1.RecordRoutedConflictResponse
+	6,  // 21: switchyard.v1.RoutedReceiptService.RecordOPNsenseReceipt:output_type -> switchyard.v1.RecordOPNsenseReceiptResponse
+	8,  // 22: switchyard.v1.RoutedReceiptService.RecordOPNsenseReadiness:output_type -> switchyard.v1.RecordOPNsenseReadinessResponse
+	10, // 23: switchyard.v1.RoutedReceiptService.RecordOpenWrtBlockReceipt:output_type -> switchyard.v1.RecordOpenWrtBlockReceiptResponse
+	12, // 24: switchyard.v1.RoutedReceiptService.RecordOPNsenseConflict:output_type -> switchyard.v1.RecordOPNsenseConflictResponse
+	14, // 25: switchyard.v1.RoutedReceiptService.ClaimRouteStage:output_type -> switchyard.v1.ClaimRouteStageResponse
+	16, // 26: switchyard.v1.RoutedReceiptService.RecordRouteStageReceipt:output_type -> switchyard.v1.RecordRouteStageReceiptResponse
+	16, // [16:27] is the sub-list for method output_type
+	5,  // [5:16] is the sub-list for method input_type
 	5,  // [5:5] is the sub-list for extension type_name
 	5,  // [5:5] is the sub-list for extension extendee
 	0,  // [0:5] is the sub-list for field type_name
@@ -1351,7 +1540,7 @@ func file_switchyard_v1_work_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_work_proto_rawDesc), len(file_switchyard_v1_work_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   20,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

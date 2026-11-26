@@ -373,13 +373,20 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				Scope: domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "node-1", NamespaceID: "foreign-scope"}},
 		}
 	}
+	if mode == mixedStageMode {
+		config.GRPC.Work = pfReceiptFirst
+		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{
+			{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: mixedLinuxScope},
+			{CertificateSHA256: serveTestDigest(machines.unassigned.Certificate[0]), Scope: mixedPFScope},
+		}
+	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
 	if mode == inventoryServeMode {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
 	}
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedStageMode {
 		peerConfig.GRPC.Work = pfReceiptSecond
 	}
 	if mode == "serve-large-release" {
@@ -465,7 +472,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if mixedServeMode(mode) {
-		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners)
+		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners, pem, machines)
 		return
 	}
 	if openWrtServeMode(mode) {

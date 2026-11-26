@@ -55,6 +55,10 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 		if validBytesWire(data, 1) {
 			return proto.Unmarshal(data, value.(proto.Message))
 		}
+	case *v1.ClaimRouteStageRequest, *v1.RecordRouteStageReceiptRequest:
+		if len(data) <= routeStageMessageLimit+8 && validBytesWire(data, 1) {
+			return proto.Unmarshal(data, value.(proto.Message))
+		}
 	}
 	return fmt.Errorf("invalid request")
 }
@@ -132,6 +136,9 @@ func newGRPCServer(service *Service, receipts *RoutedReceiptService, creds crede
 	limit := MaxGRPCMessage
 	if receipts != nil {
 		limit = routedReceiptMessageLimit + 8
+		if _, ok := receipts.writer.(routeStageAuthority); ok {
+			limit = routeStageMessageLimit + 8
+		}
 	}
 	server := grpc.NewServer(grpc.MaxRecvMsgSize(limit), grpc.Creds(creds), grpc.ForceServerCodec(strictCodec{}), grpc.ChainUnaryInterceptor(interceptors...))
 	v1.RegisterWorkServiceServer(server, &grpcAdapter{service: service})
