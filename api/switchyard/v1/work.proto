@@ -35,6 +35,7 @@ service RoutedReceiptService {
   rpc RecordOPNsenseReceipt(RecordOPNsenseReceiptRequest) returns (RecordOPNsenseReceiptResponse);
   rpc RecordOPNsenseReadiness(RecordOPNsenseReadinessRequest) returns (RecordOPNsenseReadinessResponse);
   rpc RecordOpenWrtBlockReceipt(RecordOpenWrtBlockReceiptRequest) returns (RecordOpenWrtBlockReceiptResponse);
+  rpc RecordOPNsenseConflict(RecordOPNsenseConflictRequest) returns (RecordOPNsenseConflictResponse);
 }
 
 message RecordRoutedReceiptRequest {
@@ -76,6 +77,14 @@ message RecordOpenWrtBlockReceiptRequest {
 
 // Success acknowledges the durable initial fw4 installation or its exact replay.
 message RecordOpenWrtBlockReceiptResponse {}
+
+message RecordOPNsenseConflictRequest {
+  // Canonical switchyard.opnsense-conflict.v1 signed observation.
+  bytes signed_conflict = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Success acknowledges the durable conflict or its exact replay.
+message RecordOPNsenseConflictResponse {}
 
 message GetCommitWorkRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];

@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "90e4567 加本提交的 OPNsense 精确冲突、Work 状态及混合依赖验证。首次真实原生执行与 GNS3 基线收尾同期，执行期间还有独立的未提交 UI 候选。",
+  "environment": {
+    "router": "OPNsense 26.1.11_10 amd64，FreeBSD 14.3-RELEASE-p16，QEMU 11.1.3 KVM",
+    "diskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两个正式 serve 与 Ory Kratos、PostgreSQL、独立意图和恢复 etcd 3.6.17 mTLS 权威，rootless Docker 29.9.3 的隔离回环",
+    "packets": "一台真实 OPNsense 转发路由器，独立来宾内 VNET 入口和两个出口，真实 IPv4 TCP 数据及原生 ACL"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-release",
+      "exit": 0,
+      "transcriptSha256": "dd2b4a73d2acbaadbc220929d2fe69fb15596b36b810ec01c9bfb15ea63b40d5",
+      "planHash": "53960d36e8358278258e3916ea92a01c7596d4e04ab844b00cde1ac9758dff1d",
+      "outputExcerpt": [
+        "the official mixed claim gate and exact Linux dependency reader stopped on a signed PF conflict, refused stale readiness and ignored exact conflict history replay after fresh recovery",
+        "the Linux gate required fresh signed OPNsense evidence; expiry refused activation, renewed evidence reopened the same permit, and non-atomic history made the PF Work unknown",
+        "--- PASS: TestIsolatedServeBrowser (26.73s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-follow-conflict SWITCHYARD_PF_TEST_FAMILY=inet SWITCHYARD_PF_TEST_SERIAL_COPY=<private-path> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "f337a5c894ca334eb97f2ffb217686a0155b7ff8c0050bb247c81f346ed5ed68",
+      "guestSerialSha256": "cdab51a621d92edb87c4afc2d91443948a126459d5eaf8b9e67c082a76682d6f",
+      "planHash": "0e1053fbe5dd4068f89e076dffa40eb8ed9f79adb5b9b8dde24d48d885f9074d",
+      "outputExcerpt": [
+        "native OPNsense operator edit changed real TCP egress, the follower signed its conflict, both Work replicas withdrew readiness, and native restoration refreshed it in place",
+        "--- PASS: TestIsolatedServeBrowser (124.86s)"
+      ]
+    }
+  ],
+  "scope": [
+    "真实 OPNsense 按正式已发布 Work 安装后，隔离操作员经 OPNsense 原生 API 修改同一租用规则的网关并应用。真实 TCP 出口变化，拒绝另一原生 ACL 覆盖的服务。生产常驻节点以稳定原生观察签名，正式 Work mTLS 收录精确回执绑定的冲突及历史，同事务撤掉就绪。两副本保持历史确认版本且显示冲突。",
+    "原生操作员经同一接口恢复网关，重新核对 TCP 后，常驻节点提交更新的本机观察。保持原安装和冲突历史，恢复就绪。观察时间来自节点锁内完成的原生采样。",
+    "混合控制面用独立测试签名和真实双副本发布执行，检查不同已确认回执的签名、过期/乱序就绪、当前冲突及其历史。正式 Linux 领取拒绝当前冲突，受限 Linux 依赖读取只返回匹配原已安装 Work 的活动冲突摘要。原冲突的精确重放保留其历史且不改变已恢复状态。恢复后，同一原生差异的新观测可再次暂停领取，直到再次收到更新的健康证明。"
+  ],
+  "limitations": [
+    "真实 OPNsense 原生流量与混合控制面用例分别运行。后者的签名由夹具生成，覆盖正式发布、签名验真、依赖许可及 Work。尚需在同一混合拓扑部署 Linux/OPNsense 产品节点，执行上游实际阻断、恢复流量及跨权威代次接管。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "7a6945e3fe83b5ec375ec96a4662f2e04f37f12aff26cd1de5cc96832d750680", "result": "正式控制面因 etcd 请求超时未完成合法许可。对测试样本留足有效窗口，仍等待并检查样本实际过期拒绝。"},
+    {"exit": 1, "transcriptSha256": "87986575514a03dfed104332669cdd89c5cc07a6de6ff92a10297de70cc3c396", "result": "实际来宾完成安装和首次就绪后，逐次 Docker exec 查询故障标记失败。夹具改为单次受限等待，后续原生故障和报文测试通过。"}
+  ]
+}

@@ -24,11 +24,15 @@ import (
 )
 
 func opnsenseFollowFixture() bool {
-	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-follow" || opnsenseFollowExpiryFixture()
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-follow" || opnsenseFollowExpiryFixture() || opnsenseFollowConflictFixture()
 }
 
 func opnsenseFollowExpiryFixture() bool {
 	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-follow-expiry"
+}
+
+func opnsenseFollowConflictFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-follow-conflict"
 }
 
 func verifyOPNsenseAutomaticAssignment(t *testing.T, ctx context.Context, config serveConfig, intent, authority *clientv3.Client,
@@ -101,7 +105,9 @@ func verifyOPNsenseAutomaticAssignment(t *testing.T, ctx context.Context, config
 	}
 }
 
-func verifyOPNsenseFollowing(t *testing.T, ctx context.Context, prefix string, intent *clientv3.Client, proof domain.SignedOPNsenseInstallation) {
+func verifyOPNsenseFollowing(t *testing.T, ctx context.Context, prefix string, intent *clientv3.Client, proof domain.SignedOPNsenseInstallation,
+	checkWork func(v1.RoutedInstallationPhase),
+) {
 	t.Helper()
 	p := proof.Installation.Permit
 	operation := base64.RawURLEncoding.EncodeToString([]byte(p.OperationID))
@@ -146,6 +152,50 @@ func verifyOPNsenseFollowing(t *testing.T, ctx context.Context, prefix string, i
 	renewed, _ := read()
 	if !renewed.Observation.Time().After(first.Observation.Time()) {
 		t.Fatal("the follower extended an old readiness sample without observing native state again")
+	}
+	if opnsenseFollowConflictFixture() {
+		const confirmed = v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED
+		checkWork(confirmed)
+		conflictKey := prefix + "/opnsense-conflict/" + epoch
+		writeServeTestFile(t, "/tmp/pf-follow-edit", []byte("operator edit\n"))
+		waitServeTestWithin(t, ctx, nil, 32*time.Second, "stable managed gateway drift and its actual native packet result", func() bool {
+			_, err := os.Stat("/tmp/pf-follow-conflicted")
+			return err == nil
+		})
+		rows, err := intent.Txn(ctx).Then(clientv3.OpGet(ready), clientv3.OpGet(conflictKey)).Commit()
+		if err != nil || len(rows.Responses) != 2 {
+			t.Fatalf("cannot read the active OPNsense conflict: %v", err)
+		}
+		active := rows.Responses[1].GetResponseRange().Kvs
+		var conflict domain.SignedOPNsenseConflict
+		if len(rows.Responses[0].GetResponseRange().Kvs) != 0 || len(active) != 1 ||
+			json.Unmarshal(active[0].Value, &conflict) != nil || !reflect.DeepEqual(conflict.Observation.Permit, p) ||
+			conflict.Observation.ReceiptDigest != serveTestDigest([]byte(testJSON(t, proof))) ||
+			!conflict.Observation.Time().After(renewed.Observation.Time()) {
+			t.Fatal("a real managed native conflict did not atomically withdraw readiness")
+		}
+		conflictHistory := conflictKey + "/history/" + serveTestDigest(active[0].Value)
+		readHistory := func() bool {
+			record, err := intent.Get(ctx, conflictHistory)
+			return err == nil && len(record.Kvs) == 1 && record.Kvs[0].CreateRevision == active[0].ModRevision &&
+				record.Kvs[0].ModRevision == active[0].ModRevision && bytes.Equal(record.Kvs[0].Value, active[0].Value)
+		}
+		if !readHistory() {
+			t.Fatal("OPNsense conflict does not have an exact atomic history")
+		}
+		checkWork(v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFLICTED)
+		writeServeTestFile(t, "/tmp/pf-follow-restore", []byte("operator restore\n"))
+		waitServeTestWithin(t, ctx, nil, 32*time.Second, "native operator restoration and newly observed readiness", func() bool {
+			_, err := os.Stat("/tmp/pf-follow-restored")
+			return err == nil
+		})
+		fresh, _ := read()
+		removed, err := intent.Get(ctx, conflictKey)
+		if err != nil || len(removed.Kvs) != 0 || !fresh.Observation.Time().After(conflict.Observation.Time()) || !readHistory() {
+			t.Fatal("restoration did not publish a newer valid sample while retaining conflict history")
+		}
+		checkWork(confirmed)
+		t.Log("native OPNsense operator edit changed real TCP egress, the follower signed its conflict, both Work replicas withdrew readiness, and native restoration refreshed it in place")
 	}
 	writeServeTestFile(t, "/tmp/pf-follow-finish", []byte("finish\n"))
 	waitServeTestWithin(t, ctx, nil, 10*time.Second, "native readback stayed unchanged during reporting and renewal", func() bool {

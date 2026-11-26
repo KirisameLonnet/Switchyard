@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"time"
 
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/opnsense"
@@ -66,11 +67,13 @@ func ObserveConfirmedOPNsenseGateway(ctx context.Context, management opnsense.Ma
 	if err != nil || !reflect.DeepEqual(active, again) {
 		return empty, errors.Join(ErrOPNsenseNode, err)
 	}
+	observedAt := time.Now().UTC()
 	current, err := authorize(ctx)
 	if err != nil || !reflect.DeepEqual(confirmed, current) {
 		return empty, errors.Join(ErrOPNsenseNode, err)
 	}
 	result := *record.Result
+	result.ObservedAt = observedAt
 	result.RulesDigest = active[0].PFRulesDigest
 	return result, nil
 }

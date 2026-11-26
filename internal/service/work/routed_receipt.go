@@ -28,6 +28,7 @@ type RoutedReceiptWriter interface {
 	RecordOPNsenseInstallation(context.Context, domain.SignedOPNsenseInstallation) error
 	RecordOPNsenseReadiness(context.Context, domain.SignedOPNsenseReadiness) error
 	RecordOpenWrtBlockInstallation(context.Context, domain.SignedOpenWrtBlockInstallation) error
+	RecordOPNsenseConflict(context.Context, domain.SignedOPNsenseConflict) error
 }
 
 type RoutedReceiptService struct {
@@ -161,6 +162,27 @@ func (s *RoutedReceiptService) RecordOpenWrtBlockReceipt(ctx context.Context, re
 		return nil, status.Error(codes.Unavailable, "OpenWrt block receipt authority is unavailable")
 	}
 	return &v1.RecordOpenWrtBlockReceiptResponse{}, nil
+}
+
+func (s *RoutedReceiptService) RecordOPNsenseConflict(ctx context.Context, request *v1.RecordOPNsenseConflictRequest) (*v1.RecordOPNsenseConflictResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var conflict domain.SignedOPNsenseConflict
+	if !decodeRoutedObservation(request.GetSignedConflict(), &conflict) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed OPNsense conflict")
+	}
+	if conflict.Observation.Permit.NodeRecoveryScope != scope {
+		return nil, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	}
+	if err := s.writer.RecordOPNsenseConflict(ctx, conflict); err != nil {
+		if errors.Is(err, domain.ErrOPNsenseConflict) {
+			return nil, status.Error(codes.FailedPrecondition, "OPNsense conflict verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "OPNsense conflict authority is unavailable")
+	}
+	return &v1.RecordOPNsenseConflictResponse{}, nil
 }
 
 func (s *RoutedReceiptService) nodeScope(ctx context.Context) (domain.NodeRecoveryScope, error) {

@@ -7,7 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
 const [exchange, container, applyGateway] = process.argv.slice(2);
-const follow = applyGateway === 'observe-follow' || applyGateway === 'observe-follow-expiry';
+const follow = ['observe-follow', 'observe-follow-expiry', 'observe-follow-conflict'].includes(applyGateway);
 const currentObservation = follow || ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport'].includes(applyGateway);
 const docker = promisify(execFile);
 
@@ -34,6 +34,22 @@ async function readControlFile(path, tolerateTimeout = false) {
     return reply.stdout;
   } catch (err) {
     if (err.code !== 1 && !(tolerateTimeout && err.killed && err.signal === 'SIGTERM')) throw err;
+  }
+}
+
+async function waitControlFlag(path, seconds) {
+  try {
+    await docker('docker', ['exec', '--user', '10000', container, 'sh', '-ec', `
+      attempt=0
+      while [ "$attempt" -lt "$2" ]; do
+        if [ -s "$1" ]; then exit 0; fi
+        attempt=$((attempt + 1))
+        sleep 1
+      done
+      exit 1
+    `, 'sh', path, String(seconds)], { timeout: (seconds + 4) * 1000 });
+  } catch (error) {
+    throw new Error(`waiting for ${path} failed with code=${error.code} signal=${error.signal} killed=${error.killed}: ${error.stderr || ''}`, { cause: error });
   }
 }
 
@@ -136,6 +152,16 @@ async function run() {
         send('SWY_PF_FOLLOW_RESUME');
         await read(/^SWY_PF_FOLLOW_READY\r?\n/m, 30000);
         await publish('/tmp/pf-follow-ready', true);
+        if (applyGateway === 'observe-follow-conflict') {
+          await waitControlFlag('/tmp/pf-follow-edit', 32);
+          send('SWY_PF_FOLLOW_EDIT');
+          await read(/^SWY_PF_FOLLOW_CONFLICTED\r?\n/m, 30000);
+          await publish('/tmp/pf-follow-conflicted', true);
+          await waitControlFlag('/tmp/pf-follow-restore', 15);
+          send('SWY_PF_FOLLOW_RESTORE');
+          await read(/^SWY_PF_FOLLOW_RESTORED\r?\n/m, 30000);
+          await publish('/tmp/pf-follow-restored', true);
+        }
         await until(() => readControlFile('/tmp/pf-follow-finish'), 27000, 'observed automatic renewal of native readiness');
         send('SWY_PF_FOLLOW_FINISH');
         await read(/^SWY_PF_FOLLOW_FINISHED\r?\n/m, 8000);

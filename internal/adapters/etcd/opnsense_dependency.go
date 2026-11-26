@@ -25,13 +25,14 @@ func (s *Store) pinOPNsenseDependency(ctx context.Context, upstream domain.Route
 	assignment, _ := opnsenseAssignmentKeys(s.root, remote, "")
 	_, watermark := opnsenseReceiptKeys(s.root, remote, "")
 	ready := opnsenseReadinessKey(s.root, remote, upstream.AuthorityEpoch)
-	names := []string{assignment, watermark, ready}
+	conflict := opnsenseConflictKey(s.root, remote, upstream.AuthorityEpoch)
+	names := []string{assignment, watermark, ready, conflict}
 	reply, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil || !reply.Succeeded {
 		return empty, checks, ErrRoutedDependency
 	}
 	rows, err := transactionReads(reply.Responses, len(names))
-	if err != nil {
+	if err != nil || rows[3] != nil {
 		return empty, checks, ErrRoutedDependency
 	}
 	record, valid := decodeOPNsenseRecord(rows[0], remote)

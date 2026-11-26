@@ -174,6 +174,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 为已有跨节点依赖的 Linux 上游配置 `dependencyConflictHold: true`，并向其只读 etcd 身份授予计划直接或传递依赖的精确 `routed-conflict` 键读取权限。节点证实当前目标的下游签名冲突后，在既有防护链阻断受管源，同时报告 `dependency-held`。控制面断线时保留已有防护状态。下游恢复后，同一目标通过新 fence 及原生回读恢复上游放行。[已激活上游补偿验收](verification/linux-routed-dependency-hold-2026-11-25.json)
 
+混合计划的 Linux 节点还需读获授权 OPNsense 依赖作用域中的 `opnsense-ready/<epoch>`、`opnsense-conflict/<epoch>` 及该活动冲突键下的 `history/` 前缀。权限随依赖作用域和权威代次授予，覆盖尚未写入的键及未来签名历史。OPNsense 观察到同一受管规则稳定漂移时签名报告。Work 保留已确认修订并显示活动冲突，更新原生就绪后解除冲突。[OPNsense 原生冲突和混合依赖验收](verification/mixed-opnsense-conflict-2026-11-26.json)
+
 处于稳定防护的 Linux 节点可直接安装新发布。协调器以最近确认的原始版本为基线，替换该目标未确认的续签。上游在新版下游签名确认及本机切换完成前保持受管源阻断。[防护中切换新版验收](verification/linux-routed-held-upgrade-2026-11-25.json)
 
 如果旧恢复写入后尚未来得及确认，节点会先核对当前原生规则确属旧版本，再重新阻断受管源并切换新版。[恢复写后中断与新版切换验收](verification/linux-routed-restore-supersession-2026-11-25.json)

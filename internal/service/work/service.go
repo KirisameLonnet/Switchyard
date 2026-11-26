@@ -136,10 +136,11 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 	out := &v1.RoutedInstallationStatus{Phase: phase, DesiredRevision: status.DesiredRevision}
 	for _, node := range status.Nodes {
 		nodePhase := routedWorkPhase(node.Phase)
+		knownConflict := domain.ValidRoutedConflictReason(node.ConflictReason) || node.ConflictReason == domain.OPNsenseConflictGateway
 		if !validID(node.NodeID) || !validID(node.NamespaceID) ||
 			nodePhase == v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_UNSPECIFIED || node.Phase == domain.RoutedInstallPartial ||
 			(node.ConfirmedRevision == 0) != (node.ObservedDigest == "") || node.ConfirmedRevision > status.DesiredRevision ||
-			(node.Phase == domain.RoutedInstallConflicted && (!domain.ValidRoutedConflictReason(node.ConflictReason) || node.ConfirmedRevision == 0)) ||
+			(node.Phase == domain.RoutedInstallConflicted && (!knownConflict || node.ConfirmedRevision == 0)) ||
 			(node.Phase != domain.RoutedInstallConflicted && node.ConflictReason != "") {
 			return nil, false
 		}

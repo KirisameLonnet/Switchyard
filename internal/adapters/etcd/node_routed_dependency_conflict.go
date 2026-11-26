@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 
+	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/compiler"
@@ -41,14 +42,23 @@ func (f *RoutedNodeFeed) ReadDependencyConflict(ctx context.Context, permit doma
 	}
 	release := publishedRoutedKeys(s.root, permit).current
 	ops := []clientv3.Op{clientv3.OpGet(release)}
-	for _, dep := range assignment.Dependencies {
+	readinessKeys := make([]string, len(assignment.Dependencies))
+	conflictKeys := make([]string, len(assignment.Dependencies))
+	for i, dep := range assignment.Dependencies {
 		scope := domain.NodeRecoveryScope{TenantID: permit.TenantID, NodeID: dep.Scope.NodeID, NamespaceID: dep.Scope.NamespaceID}
-		ops = append(ops, clientv3.OpGet(routedReadyKey(s.root, scope.TenantID, scope.NodeID, scope.NamespaceID)),
-			clientv3.OpGet(routedConflictKey(s.root, scope)))
+		if dep.Platform == compiler.RoutePlatformOPNsense {
+			readinessKeys[i] = opnsenseReadinessKey(s.root, scope, permit.AuthorityEpoch)
+			conflictKeys[i] = opnsenseConflictKey(s.root, scope, permit.AuthorityEpoch)
+		} else {
+			readinessKeys[i] = routedReadyKey(s.root, scope.TenantID, scope.NodeID, scope.NamespaceID)
+			conflictKeys[i] = routedConflictKey(s.root, scope)
+		}
+		ops = append(ops, clientv3.OpGet(readinessKeys[i]), clientv3.OpGet(conflictKeys[i]))
 	}
-	proof, err := s.txn(ctx).If(recordCondition(current, rows[0]), recordCondition(operation, rows[1]),
+	base := []clientv3.Cmp{recordCondition(current, rows[0]), recordCondition(operation, rows[1]),
 		clientv3.Compare(clientv3.ModRevision(release), "=", assignment.ReleaseRevision),
-		clientv3.Compare(clientv3.LeaseValue(release), "=", 0)).Then(ops...).Commit()
+		clientv3.Compare(clientv3.LeaseValue(release), "=", 0)}
+	proof, err := s.txn(ctx).If(base...).Then(ops...).Commit()
 	if err != nil {
 		return "", err
 	}
@@ -69,6 +79,21 @@ func (f *RoutedNodeFeed) ReadDependencyConflict(ctx context.Context, permit doma
 			continue
 		}
 		scope := domain.NodeRecoveryScope{TenantID: permit.TenantID, NodeID: dep.Scope.NodeID, NamespaceID: dep.Scope.NamespaceID}
+		if dep.Platform == compiler.RoutePlatformOPNsense {
+			signed, valid := decodeOPNsenseConflict(conflict, head, scope)
+			if ready != nil || !valid {
+				return "", ErrRoutedDependency
+			}
+			o := signed.Observation
+			p := opnsenseDependencyIdentity(o.Permit)
+			if o.ReceiptDigest != dep.Digest || conflict.ModRevision <= dep.Revision || !sameRoutedDependencyRelease(p, permit) {
+				continue
+			}
+			if err := s.checkCurrentOPNsenseDependencyConflict(ctx, base, readinessKeys[i], conflictKeys[i], conflict); err != nil {
+				return "", err
+			}
+			return digestBytes(conflict.Value), nil
+		}
 		signer, found := head.routedSigner(scope)
 		var signed domain.SignedRoutedConflict
 		if ready != nil || !found || !durableAuthRecord(conflict, maxRoutedReceipt) || decode(conflict.Value, &signed) != nil ||
@@ -85,4 +110,27 @@ func (f *RoutedNodeFeed) ReadDependencyConflict(ctx context.Context, permit doma
 		}
 	}
 	return "", nil
+}
+
+func sameRoutedDependencyRelease(remote, local domain.RoutedPlanPermit) bool {
+	return remote.ReleaseResourceID == local.ReleaseResourceID && remote.ReleaseWorkID == local.ReleaseWorkID &&
+		remote.TargetRevision == local.TargetRevision && remote.PlanHash == local.PlanHash && remote.ArtifactDigest == local.ArtifactDigest &&
+		remote.InputGeneration == local.InputGeneration && remote.AuthorityEpoch == local.AuthorityEpoch &&
+		remote.AuthorityGeneration == local.AuthorityGeneration && remote.TenantID == local.TenantID
+}
+
+func (s *Store) checkCurrentOPNsenseDependencyConflict(ctx context.Context, base []clientv3.Cmp,
+	ready, conflict string, row *mvccpb.KeyValue,
+) error {
+	history := opnsenseConflictHistoryKey(conflict, row.Value)
+	conditions := append(base, recordCondition(ready, nil), recordCondition(conflict, row))
+	reply, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(history)).Commit()
+	if err != nil {
+		return err
+	}
+	rows, err := transactionReads(reply.Responses, 1)
+	if !reply.Succeeded || err != nil || !sameDurableAssignment(row, rows[0]) {
+		return ErrRoutedDependency
+	}
+	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"time"
@@ -51,55 +52,50 @@ func (s *Store) RecordOPNsenseReadiness(ctx context.Context, value domain.Signed
 	if err != nil || len(raw) > maxRoutedReceipt {
 		return domain.ErrOPNsenseReadiness
 	}
-	current, operation := opnsenseAssignmentKeys(s.root, scope, p.OperationID)
-	history, watermark := opnsenseReceiptKeys(s.root, scope, p.OperationID)
-	keys := opnsensePublicationKeys(s.root, p)
-	inputFence := inputFenceKey(inputsKey(keys))
-	ready := opnsenseReadinessKey(s.root, scope, p.AuthorityEpoch)
-	names := []string{current, operation, history, watermark, keys.current, inputFence, ready}
-	reply, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
+	state, err := s.readOPNsenseObservationState(ctx, p)
 	if err != nil {
+		if errors.Is(err, ErrOPNsensePermit) || errors.Is(err, domain.ErrOPNsenseReceipt) {
+			return domain.ErrOPNsenseReadiness
+		}
 		return err
 	}
-	rows, err := transactionReads(reply.Responses, len(names))
-	if err != nil {
+	if state.installed.Installation.ManagementDigest != o.ManagementDigest || state.receiptDigest != o.ReceiptDigest {
 		return domain.ErrOPNsenseReadiness
 	}
-	assigned, valid := decodeOPNsenseRecord(rows[1], scope)
-	if !valid || !sameDurableAssignment(rows[0], rows[1]) || !reflect.DeepEqual(assigned.Permit, p) ||
-		!durableAuthRecord(rows[4], 8<<10) || rows[4].ModRevision != assigned.ReleaseRevision ||
-		!durableAuthRecord(rows[5], 128) || string(rows[5].Value) != assigned.InputFence {
-		return domain.ErrOPNsenseReadiness
-	}
-	pointer, err := readCurrent(rows[4])
-	if err != nil || pointer.WorkID != p.ReleaseWorkID || pointer.Revision != p.TargetRevision {
-		return domain.ErrOPNsenseReadiness
-	}
-	installed, valid := decodeOPNsenseReceipt(rows[2], head, scope)
-	if !valid || !sameDurableAssignment(rows[3], rows[2]) || rows[2].CreateRevision <= rows[1].CreateRevision ||
-		!reflect.DeepEqual(installed.Installation.Permit, p) || installed.Installation.ManagementDigest != o.ManagementDigest ||
-		digestBytes(rows[2].Value) != o.ReceiptDigest {
-		return domain.ErrOPNsenseReadiness
-	}
-	update := clientv3.OpPut(ready, string(raw))
-	if before := rows[6]; before != nil {
+	update := clientv3.OpPut(state.readyKey, string(raw))
+	if before := state.ready; before != nil {
 		previous, valid := decodeOPNsenseReadiness(before, head, scope)
 		switch {
 		case valid && bytes.Equal(before.Value, raw):
-			update = clientv3.OpGet(ready)
+			update = clientv3.OpGet(state.readyKey)
 		case !valid, previous.Observation.Permit.NodeFence > p.NodeFence,
 			!o.Time().After(previous.Observation.Time()):
 			return domain.ErrOPNsenseReadiness
 		}
 	}
-	conditions := make([]clientv3.Cmp, 0, len(names))
-	for i, name := range names {
-		conditions = append(conditions, recordCondition(name, rows[i]))
+	updates := []clientv3.Op{update}
+	if state.conflict != nil {
+		previous, valid := decodeOPNsenseConflict(state.conflict, head, scope)
+		old := previous.Observation
+		if state.ready != nil || !valid || old.Permit.NodeFence > p.NodeFence ||
+			old.Permit.NodeFence == p.NodeFence && (!reflect.DeepEqual(old.Permit, p) || old.ReceiptDigest != o.ReceiptDigest) ||
+			!o.Time().After(old.Time()) {
+			return domain.ErrOPNsenseReadiness
+		}
+		condition, err := s.opnsenseConflictHistory(ctx, state.conflictKey, state.conflict)
+		if err != nil {
+			if errors.Is(err, domain.ErrOPNsenseConflict) {
+				return domain.ErrOPNsenseReadiness
+			}
+			return err
+		}
+		state.conditions = append(state.conditions, condition)
+		updates = append(updates, clientv3.OpDelete(state.conflictKey))
 	}
 	if !o.FreshAt(time.Now()) {
 		return domain.ErrOPNsenseReadiness
 	}
-	saved, err := s.txn(ctx).If(conditions...).Then(update).Commit()
+	saved, err := s.txn(ctx).If(state.conditions...).Then(updates...).Commit()
 	if err != nil {
 		return err
 	}
@@ -107,4 +103,53 @@ func (s *Store) RecordOPNsenseReadiness(ctx context.Context, value domain.Signed
 		return domain.ErrOPNsenseReadiness
 	}
 	return nil
+}
+
+type opnsenseObservationState struct {
+	ready, conflict       *mvccpb.KeyValue
+	readyKey, conflictKey string
+	installed             domain.SignedOPNsenseInstallation
+	receiptDigest         string
+	conditions            []clientv3.Cmp
+}
+
+func (s *Store) readOPNsenseObservationState(ctx context.Context, p domain.OPNsensePlanPermit) (opnsenseObservationState, error) {
+	var empty opnsenseObservationState
+	scope := p.NodeRecoveryScope
+	current, operation := opnsenseAssignmentKeys(s.root, scope, p.OperationID)
+	history, watermark := opnsenseReceiptKeys(s.root, scope, p.OperationID)
+	keys := opnsensePublicationKeys(s.root, p)
+	inputFence := inputFenceKey(inputsKey(keys))
+	ready := opnsenseReadinessKey(s.root, scope, p.AuthorityEpoch)
+	conflict := opnsenseConflictKey(s.root, scope, p.AuthorityEpoch)
+	names := []string{current, operation, history, watermark, keys.current, inputFence, ready, conflict}
+	reply, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
+	if err != nil {
+		return empty, err
+	}
+	rows, err := transactionReads(reply.Responses, len(names))
+	if err != nil {
+		return empty, ErrOPNsensePermit
+	}
+	assigned, valid := decodeOPNsenseRecord(rows[1], scope)
+	if !valid || !sameDurableAssignment(rows[0], rows[1]) || !reflect.DeepEqual(assigned.Permit, p) ||
+		!durableAuthRecord(rows[4], 8<<10) || rows[4].ModRevision != assigned.ReleaseRevision ||
+		!durableAuthRecord(rows[5], 128) || string(rows[5].Value) != assigned.InputFence {
+		return empty, ErrOPNsensePermit
+	}
+	pointer, err := readCurrent(rows[4])
+	if err != nil || pointer.WorkID != p.ReleaseWorkID || pointer.Revision != p.TargetRevision {
+		return empty, ErrOPNsensePermit
+	}
+	installed, valid := decodeOPNsenseReceipt(rows[2], s.writer.head, scope)
+	if !valid || !sameDurableAssignment(rows[3], rows[2]) || rows[2].CreateRevision <= rows[1].CreateRevision ||
+		!reflect.DeepEqual(installed.Installation.Permit, p) {
+		return empty, domain.ErrOPNsenseReceipt
+	}
+	conditions := make([]clientv3.Cmp, 0, len(names)+1)
+	for i, name := range names {
+		conditions = append(conditions, recordCondition(name, rows[i]))
+	}
+	return opnsenseObservationState{ready: rows[6], conflict: rows[7], readyKey: ready, conflictKey: conflict,
+		installed: installed, receiptDigest: digestBytes(rows[2].Value), conditions: conditions}, nil
 }

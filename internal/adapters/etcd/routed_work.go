@@ -109,6 +109,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		switch scope.platform {
 		case compiler.RoutePlatformOPNsense:
 			_, scope.watermark = opnsenseReceiptKeys(s.root, scope.NodeRecoveryScope, "")
+			scope.conflict = opnsenseConflictKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
 		case compiler.RoutePlatformOpenWrt:
 			_, scope.watermark = openWrtBlockReceiptKeys(s.root, scope.NodeRecoveryScope, "")
 		default:
@@ -151,6 +152,16 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		switch {
 		case scope.platform == compiler.RoutePlatformOPNsense:
 			history = s.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
+			if conflict != nil {
+				if history != "" && s.opnsenseWorkConflict(conflict, watermark, scope.NodeRecoveryScope) {
+					node.Phase, node.ConflictReason = domain.RoutedInstallConflicted, domain.OPNsenseConflictGateway
+					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1})
+					confirm = append(confirm, clientv3.OpGet(history), clientv3.OpGet(opnsenseConflictHistoryKey(scope.conflict, conflict.Value)))
+				} else {
+					node.Phase, node.ConfirmedRevision, node.ObservedDigest = domain.RoutedInstallUnknown, 0, ""
+				}
+				history = ""
+			}
 		case scope.platform == compiler.RoutePlatformOpenWrt:
 			history = s.openWrtBlockWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
 		case watermark != nil || conflict != nil:

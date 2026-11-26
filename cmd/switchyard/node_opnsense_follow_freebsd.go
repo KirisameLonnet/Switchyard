@@ -5,7 +5,9 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -109,8 +111,7 @@ func (w *opnsenseFollower) run(ctx context.Context) error {
 			req := *cursor.Request
 			event.OperationID, event.NodeFence = req.OperationID, req.NodeFence
 			if cursor.Confirmed {
-				err = w.observe(ctx, req)
-				event.State = "ready"
+				event.State, err = w.observe(ctx, req)
 			} else {
 				err = w.install(ctx, req)
 				event.State = "reported"
@@ -199,7 +200,7 @@ func (w *opnsenseFollower) reportReceipt(ctx context.Context, receipt domain.Sig
 	return err
 }
 
-func (w *opnsenseFollower) observe(ctx context.Context, req etcd.OPNsensePlanRequest) error {
+func (w *opnsenseFollower) observe(ctx context.Context, req etcd.OPNsensePlanRequest) (string, error) {
 	auth := w.config.Authority
 	read, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -214,18 +215,48 @@ func (w *opnsenseFollower) observe(ctx context.Context, req etcd.OPNsensePlanReq
 		return agent.OPNsenseConfirmation{Assignment: scope, Receipt: receipt}, err
 	})
 	if err != nil {
-		return err
+		var conflict *opnsense.GatewayObservationConflict
+		if errors.As(err, &conflict) {
+			return "conflicted", w.reportConflict(ctx, receipt, *conflict)
+		}
+		return "", err
 	}
 	value, err := signOPNsenseCurrent(auth.Recovery.AuthorityID, receipt, result, w.key)
 	if err != nil {
-		return err
+		return "", err
 	}
 	raw, err := json.Marshal(value)
 	if err != nil {
-		return err
+		return "", err
 	}
 	report, stop := context.WithTimeout(ctx, 6*time.Second)
 	defer stop()
 	_, err = w.receiver.RecordOPNsenseReadiness(report, &v1.RecordOPNsenseReadinessRequest{SignedObservation: raw})
+	return "ready", err
+}
+
+func (w *opnsenseFollower) reportConflict(ctx context.Context, receipt domain.SignedOPNsenseInstallation, conflict opnsense.GatewayObservationConflict) error {
+	if err := receipt.Verify(w.config.Authority.Recovery.AuthorityID, w.signer); err != nil {
+		return err
+	}
+	p := receipt.Installation.Permit
+	installed, err := json.Marshal(receipt)
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256(installed)
+	signed, err := domain.SignOPNsenseConflict(domain.OPNsenseConflict{SchemaVersion: domain.OPNsenseConflictVersion,
+		AuthorityID: receipt.Installation.AuthorityID, Permit: p, ReceiptDigest: hex.EncodeToString(digest[:]), NativeDigest: conflict.Digest,
+		Reason: domain.OPNsenseConflictGateway, ObservedAt: conflict.ObservedAt.Format(time.RFC3339Nano)}, w.key)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(signed)
+	if err != nil {
+		return err
+	}
+	report, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	_, err = w.receiver.RecordOPNsenseConflict(report, &v1.RecordOPNsenseConflictRequest{SignedConflict: raw})
 	return err
 }

@@ -27,12 +27,13 @@ type OPNsenseAssignment struct {
 }
 
 type OPNsenseInstallResult struct {
-	PlanHash       string `json:"planHash"`
-	TargetRevision uint64 `json:"targetRevision"`
-	OperationID    string `json:"operationId"`
-	NodeFence      uint64 `json:"nodeFence"`
-	RulesDigest    string `json:"activeRulesSha256"`
-	Management     string `json:"managementPathSha256"`
+	ObservedAt     time.Time `json:"-"`
+	PlanHash       string    `json:"planHash"`
+	TargetRevision uint64    `json:"targetRevision"`
+	OperationID    string    `json:"operationId"`
+	NodeFence      uint64    `json:"nodeFence"`
+	RulesDigest    string    `json:"activeRulesSha256"`
+	Management     string    `json:"managementPathSha256"`
 }
 
 type opnsenseJournalRecord struct {

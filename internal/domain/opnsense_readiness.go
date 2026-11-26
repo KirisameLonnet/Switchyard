@@ -29,15 +29,22 @@ type SignedOPNsenseReadiness struct {
 }
 
 func (o OPNsenseReadiness) Time() time.Time {
-	stamp, err := time.Parse(time.RFC3339Nano, o.ObservedAt)
-	if err != nil || stamp.UTC().Format(time.RFC3339Nano) != o.ObservedAt {
+	return opnsenseObservationTime(o.ObservedAt)
+}
+
+func opnsenseObservationTime(observedAt string) time.Time {
+	stamp, err := time.Parse(time.RFC3339Nano, observedAt)
+	if err != nil || stamp.UTC().Format(time.RFC3339Nano) != observedAt {
 		return time.Time{}
 	}
 	return stamp
 }
 
 func (o OPNsenseReadiness) FreshAt(now time.Time) bool {
-	stamp := o.Time()
+	return freshOPNsenseObservation(o.Time(), now)
+}
+
+func freshOPNsenseObservation(stamp, now time.Time) bool {
 	return !stamp.IsZero() && !stamp.After(now.Add(2*time.Second)) && stamp.Add(OPNsenseReadinessLifetime).After(now)
 }
 

@@ -236,7 +236,7 @@ func signOPNsenseCurrent(authority string, installed domain.SignedOPNsenseInstal
 	digest := sha256.Sum256(observed)
 	return domain.SignOPNsenseReadiness(domain.OPNsenseReadiness{SchemaVersion: domain.OPNsenseReadinessVersion,
 		AuthorityID: authority, Permit: installed.Installation.Permit, ReceiptDigest: hex.EncodeToString(digest[:]),
-		RulesDigest: result.RulesDigest, ManagementDigest: result.Management, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}, key)
+		RulesDigest: result.RulesDigest, ManagementDigest: result.Management, ObservedAt: result.ObservedAt.Format(time.RFC3339Nano)}, key)
 }
 
 func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsenseAssignment, error) {

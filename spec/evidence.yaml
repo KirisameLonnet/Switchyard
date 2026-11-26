@@ -2346,3 +2346,22 @@ evidence:
       - icsm-132
     limitations:
       - 原生基线；四台来宾是流量端点；未部署完整产品、未测规模或性能
+  - id: icsm-1023
+    title: 正式 Work 的 OPNsense 原生冲突与精确混合依赖
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-opnsense-conflict-2026-11-26.json
+    scenario: 真实 OPNsense 原生操作触发 TCP 出口改变、签名冲突与恢复，并用真实双副本验证混合 Linux 精确依赖领取
+    version: 90e4567 与记录中的本地改动；OPNsense 26.1.11_10、etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-932
+      - icsm-935
+      - icsm-84
+      - icsm-85
+      - icsm-98
+      - icsm-132
+    limitations:
+      - 真实原生 PF 转发与混合依赖控制面分别运行，缺少同一拓扑 Linux/PF 实际停流、恢复和权威接管

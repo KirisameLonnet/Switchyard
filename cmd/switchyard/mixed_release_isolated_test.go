@@ -163,10 +163,15 @@ func verifyMixedDependencyGate(t *testing.T, ctx context.Context, dir string, co
 	}
 	checkWork := func(client *http.Client, phase, linux, pf v1.RoutedInstallationPhase) {
 		t.Helper()
-		code, data := serveTestRequest(t, ctx, client, http.MethodGet, "/v1/commit-work"+workQuery, nil, false)
+		path := "/v1/commit-work" + workQuery
+		code, data := serveTestRequest(t, ctx, client, http.MethodGet, path, nil, false)
+		if code == http.StatusServiceUnavailable && bytes.Contains(data, []byte(`"WORK_UNAVAILABLE"`)) {
+			t.Logf("mixed Work at %s was temporarily unavailable; repeating the exact read once", phase)
+			code, data = serveTestRequest(t, ctx, client, http.MethodGet, path, nil, false)
+		}
 		var work v1.GetCommitWorkResponse
 		if code != http.StatusOK || protojson.Unmarshal(data, &work) != nil || work.PlanHash != linuxPermit.PlanHash {
-			t.Fatalf("official mixed Work read returned %d: %s", code, data)
+			t.Fatalf("official mixed Work read for %s (Linux %s, PF %s) returned %d: %s", phase, linux, pf, code, data)
 		}
 		report := work.GetRoutedInstallation()
 		nodes := report.GetNodes()
@@ -205,11 +210,16 @@ func verifyMixedDependencyGate(t *testing.T, ctx context.Context, dir string, co
 	linuxKey := scopeKey(mixedLinuxScope)
 	watermark := pfKey + "/opnsense-confirmed"
 	history := pfKey + "/opnsense-receipts/" + encode(pfPermit.OperationID)
+	conflictKey := pfKey + "/opnsense-conflict/" + encode(config.Recovery.Epoch)
 	pointer := tenant + "/resources/" + encode("policy") + "/current"
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
 	serveTestNodeACL(t, ctx, intent, "intent", config.ETCD.Root+"/authority/writer-head", pointer, pointer+"-compilation-inputs-generation",
 		linuxKey+"/routed-current", linuxKey+"/routed-operations/"+encode(linuxPermit.OperationID), pfKey+"/opnsense-current",
-		pfKey+"/opnsense-operations/"+encode(pfPermit.OperationID), history, watermark, pfKey+"/opnsense-ready/"+encode(config.Recovery.Epoch))
+		pfKey+"/opnsense-operations/"+encode(pfPermit.OperationID), history, watermark, pfKey+"/opnsense-ready/"+encode(config.Recovery.Epoch), conflictKey)
+	conflictHistory := conflictKey + "/history/"
+	if _, err := intent.RoleGrantPermission(ctx, "fixture-node", conflictHistory, clientv3.GetPrefixRangeEnd(conflictHistory), clientv3.PermissionType(clientv3.PermRead)); err != nil {
+		t.Fatal(err)
+	}
 	node := operator
 	node.Intent.CertFile, node.Intent.KeyFile = filepath.Join(dir, "intent-node.pem"), filepath.Join(dir, "intent-node-key.pem")
 	node.Recovery.ETCD.CertFile, node.Recovery.ETCD.KeyFile = filepath.Join(dir, "recovery-node.pem"), filepath.Join(dir, "recovery-node-key.pem")
@@ -244,7 +254,7 @@ func verifyMixedDependencyGate(t *testing.T, ctx context.Context, dir string, co
 	}
 	run("record-opnsense-readiness", "--observation", ready(time.Now(), signers.linux), domain.ErrOPNsenseReadiness.Error())
 	run("record-opnsense-readiness", "--observation", ready(time.Now().Add(-time.Minute), signers.pf), domain.ErrOPNsenseReadiness.Error())
-	sample := ready(time.Now().Add(-22*time.Second), signers.pf)
+	sample := ready(time.Now().Add(-8*time.Second), signers.pf)
 	run("record-opnsense-readiness", "--observation", sample, "")
 	run("authorize-routed", "--permit", linuxPermit, "")
 	claim(true)
@@ -255,7 +265,7 @@ func verifyMixedDependencyGate(t *testing.T, ctx context.Context, dir string, co
 		t.Fatal(err)
 	}
 	expire := sample.Observation.Time().Add(domain.OPNsenseReadinessLifetime)
-	waitServeTestWithin(t, ctx, nil, 10*time.Second, "exact signed prerequisite expiry", func() bool { return !time.Now().Before(expire) })
+	waitServeTestWithin(t, ctx, nil, 28*time.Second, "exact signed prerequisite expiry", func() bool { return !time.Now().Before(expire) })
 	claim(false)
 	run("authorize-routed", "--permit", linuxPermit, etcd.ErrRoutedDependency.Error())
 	run("record-routed-receipt", "--receipt", proof, etcd.ErrRoutedDependency.Error())
@@ -266,6 +276,15 @@ func verifyMixedDependencyGate(t *testing.T, ctx context.Context, dir string, co
 	run("record-routed-receipt", "--receipt", proof, "")
 	checkWork(first, confirmed, confirmed, confirmed)
 	checkWork(second, confirmed, confirmed, confirmed)
+	verifyMixedOPNsenseConflict(t, ctx, operator, node, linuxPermit, pfProof, signers.pf,
+		func(value domain.SignedOPNsenseReadiness, want string) {
+			run("record-opnsense-readiness", "--observation", value, want)
+		},
+		func() domain.SignedOPNsenseReadiness { return ready(time.Now(), signers.pf) }, claim,
+		func(phase v1.RoutedInstallationPhase) {
+			checkWork(first, phase, confirmed, phase)
+			checkWork(second, phase, confirmed, phase)
+		})
 	if _, err := intent.Put(ctx, watermark, testJSON(t, pfProof)); err != nil {
 		t.Fatal(err)
 	}

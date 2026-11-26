@@ -24,6 +24,14 @@ import (
 var ErrGatewayMutation = errors.New("OPNsense scoped native gateway write was not verified")
 var ErrGatewayConflict = errors.New("OPNsense native gateway or ownership changed")
 
+type GatewayObservationConflict struct {
+	Digest     string
+	ObservedAt time.Time
+}
+
+func (e *GatewayObservationConflict) Error() string { return ErrGatewayConflict.Error() }
+func (e *GatewayObservationConflict) Unwrap() error { return ErrGatewayMutation }
+
 const configdCTL = "/usr/local/sbin/configctl"
 const GatewayJournalDirectory = "/conf/switchyard"
 
@@ -278,8 +286,16 @@ func ObserveGatewayBatch(ctx context.Context, rules []domain.OPNsenseRuleEvidenc
 			expected.CurrentGateway = expected.TargetGateway
 		}
 		current, err := ObserveScopedRule(ctx, expected.UUID, expected.Lease, expected.TargetGateway.Name)
-		if err != nil || current.Rule != expected || len(observed) != 0 && current.PFRulesDigest != observed[0].PFRulesDigest {
+		if err != nil || len(observed) != 0 && current.PFRulesDigest != observed[0].PFRulesDigest {
 			return nil, ErrGatewayMutation
+		}
+		if current.Rule != expected {
+			observedAt := time.Now().UTC()
+			raw, err := json.Marshal(current)
+			if err != nil {
+				return nil, ErrGatewayMutation
+			}
+			return nil, &GatewayObservationConflict{Digest: hashObservation(string(raw)), ObservedAt: observedAt}
 		}
 		observed = append(observed, current)
 	}

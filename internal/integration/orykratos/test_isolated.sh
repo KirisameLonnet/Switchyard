@@ -200,7 +200,7 @@ ory_memory=536870912
 ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
-if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] ||
+if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$mode" = serve-mixed-release ] ||
    [ "$mode" = serve-opnsense-node ] || [ "$large_node" = 1 ] || [ "$routed_native" = 1 ]; then
   ory_memory=939524096
   ory_cpus=4
@@ -433,7 +433,9 @@ sync_console_history_revocation() {
 if [ "$mode" = serve-opnsense-node ]; then
   pf_test_timeout=200s
   if [ "${SWITCHYARD_PF_TEST_APPLY:-0}" = observe-reboot ]; then pf_test_timeout=240s; fi
-  if [ "${SWITCHYARD_PF_TEST_APPLY:-0}" = observe-follow-expiry ]; then pf_test_timeout=270s; fi
+  case "${SWITCHYARD_PF_TEST_APPLY:-0}" in
+    observe-follow-expiry|observe-follow-conflict) pf_test_timeout=270s ;;
+  esac
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_PF_TEST_GUARDED="${SWITCHYARD_PF_TEST_GUARDED:-0}" \
     -e SWITCHYARD_PF_TEST_APPLY="${SWITCHYARD_PF_TEST_APPLY:-0}" \

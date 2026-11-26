@@ -1,10 +1,22 @@
 package etcd
 
 import (
+	"reflect"
+
 	"go.etcd.io/etcd/api/v3/mvccpb"
 
 	"switchyard/internal/domain"
 )
+
+func (s *Store) opnsenseWorkConflict(conflict, watermark *mvccpb.KeyValue, scope domain.NodeRecoveryScope) bool {
+	installed, valid := decodeOPNsenseReceipt(watermark, s.writer.head, scope)
+	if !valid || conflict.ModRevision <= watermark.ModRevision {
+		return false
+	}
+	value, valid := decodeOPNsenseConflict(conflict, s.writer.head, scope)
+	o := value.Observation
+	return valid && reflect.DeepEqual(o.Permit, installed.Installation.Permit) && o.ReceiptDigest == digestBytes(watermark.Value)
+}
 
 func (s *Store) opnsenseWorkReadback(node *domain.RoutedNodeStatus, work workRecord, desired uint64,
 	scope domain.NodeRecoveryScope, watermark *mvccpb.KeyValue,

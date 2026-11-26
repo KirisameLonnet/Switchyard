@@ -68,7 +68,10 @@ func verifyOPNsenseGuestReceipt(t *testing.T, ctx context.Context, dir, operator
 		return
 	}
 	if opnsenseFollowFixture() {
-		verifyOPNsenseFollowing(t, ctx, prefix, intent, proof)
+		verifyOPNsenseFollowing(t, ctx, prefix, intent, proof, func(phase v1.RoutedInstallationPhase) {
+			checkWork(first, phase, permit.TargetRevision)
+			checkWork(second, phase, permit.TargetRevision)
+		})
 		const confirmed = v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED
 		checkWork(first, confirmed, permit.TargetRevision)
 		checkWork(second, confirmed, permit.TargetRevision)
