@@ -93,6 +93,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "explain-plan" {
 		return runExplainPlan(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "project-route-plan" {
+		return runProjectRoutePlan(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "import-rule-sources" {
 		return runImportRuleSources(args[1:], out)
 	}
@@ -222,7 +225,7 @@ func run(args []string, out io.Writer) error {
 		return runProvisionAuthority(args[1:])
 	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|node-prepare|node-apply|node-inspect|" +
+		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|project-route-plan|node-prepare|node-apply|node-inspect|" +
 			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|record-routed-receipt|" +
 			"node-openwrt-inspect|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
 			"node-opnsense-inspect|node-opnsense-plan|node-opnsense-prepare|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +

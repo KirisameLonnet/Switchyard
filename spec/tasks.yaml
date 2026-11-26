@@ -12499,7 +12499,7 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-958
-    notes: 已交付正式混合 v1，以及 v2 离线编译与 PlanHash 解释核对。v2 固定本机准备作用域，按实际方向分离回程准备、保护与激活，显式绑定 PF 回程；真实 OPNsense 双栈 FIB-0 观察已验。证据 icsm-1026。仍需 v2 作用域制品、正式预览与发布和真实串行联合验收。
+    notes: 已交付正式混合 v1，及 v2 离线编译、PlanHash 解释和作用域投影。证据 icsm-1026/1027。v2 按实际方向分开回程准备、保护与激活，约束本机准备并绑定真实已验收的 PF 双栈 FIB-0 观察。仍需正式预览与发布以及真实串行联合验收。
     lifecycle: active
     readiness: ready
     claim:

@@ -23,17 +23,17 @@ type mixedRouteCompilationV2 struct {
 	Inputs        domain.SnapshotManifest `json:"inputs"`
 	IR            mixedRouteIR            `json:"ir"`
 	Linux         []LinuxHostNativePlan   `json:"linux"`
-	OPNsense      []mixedOPNsensePlanV2   `json:"opnsense"`
+	OPNsense      []OPNsenseStagedPlan    `json:"opnsense"`
 	Steps         []domain.NativePlanStep `json:"steps"`
 	PlanHash      string                  `json:"planHash"`
 }
 
-type mixedOPNsensePlanV2 struct {
-	Native      OPNsenseNativePlan     `json:"native"`
-	ReturnPaths []opnsenseReturnPathV2 `json:"returnPaths"`
+type OPNsenseStagedPlan struct {
+	Native      OPNsenseNativePlan   `json:"native"`
+	ReturnPaths []OPNsenseReturnPath `json:"returnPaths"`
 }
 
-type opnsenseReturnPathV2 struct {
+type OPNsenseReturnPath struct {
 	RuleUUID    string                     `json:"ruleUuid"`
 	ReplySource netip.Addr                 `json:"replySource"`
 	Snapshot    domain.PathSnapshotRef     `json:"snapshot"`
@@ -85,8 +85,8 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	}
 	classes := 0
 	for _, scope := range pfScopes {
-		var plan mixedOPNsensePlanV2
-		byRule := make(map[string]opnsenseReturnPathV2)
+		var plan OPNsenseStagedPlan
+		byRule := make(map[string]OPNsenseReturnPath)
 		plan.Native, err = pf.lower(compileNodeScope{scope.NodeID, scope.NamespaceID}, resolved.Policy, &classes,
 			func(witness domain.PathWitnessInput, trace domain.PathTraceResult, rule domain.OPNsenseFilterRule) error {
 				if err := graph.addPath(scope, managed, witness, trace); err != nil {
@@ -193,8 +193,8 @@ func mixedPathDiagnostic(scope RouteScope, detail string) error {
 
 func exactOPNsenseReturnPath(scope RouteScope, witness domain.PathWitnessInput, selected domain.DirectionalPathTrace,
 	rule domain.OPNsenseFilterRule,
-) (opnsenseReturnPathV2, error) {
-	var empty opnsenseReturnPathV2
+) (OPNsenseReturnPath, error) {
+	var empty OPNsenseReturnPath
 	states, local, err := orderedPathStates(scope, witness.Trace.Return, selected)
 	if err != nil {
 		return empty, err
@@ -229,7 +229,7 @@ func exactOPNsenseReturnPath(scope RouteScope, witness domain.PathWitnessInput, 
 	if !route.Valid() {
 		return empty, failure
 	}
-	return opnsenseReturnPathV2{RuleUUID: rule.UUID, ReplySource: rule.Destination,
+	return OPNsenseReturnPath{RuleUUID: rule.UUID, ReplySource: rule.Destination,
 		Snapshot: selected.Snapshot, State: state, Selection: edge, Peer: peer, Route: route}, nil
 }
 

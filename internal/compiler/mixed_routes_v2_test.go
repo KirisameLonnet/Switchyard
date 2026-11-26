@@ -91,6 +91,7 @@ func TestMixedV2SeparatesActivationFromReturnPreparation(t *testing.T) {
 	if err != nil || explanation.NativePFReturn == nil || *explanation.NativePFReturn != returns[0].Route {
 		t.Fatalf("the explanation did not verify the bound return route: %v", err)
 	}
+	assertStagedRouteProjections(t, raw, hash, linux, pf)
 	removed := step(RoutePlatformLinux, linux, domain.PrepareEgress).ID
 	for i := range result.Steps {
 		entry := &result.Steps[i]
@@ -154,6 +155,66 @@ func assertMixedV2CLI(t *testing.T, cli string, snapshots []domain.Snapshot, raw
 	}
 	t.Logf("three shipped compile processes reproduced staged mixed v2 PlanHash %s", hash)
 	t.Log("shipped explain-plan verified the bound PF FIB-0 selection; remote preparation could not substitute its local counterpart")
+	for _, row := range []struct {
+		platform RoutePlatform
+		scope    RouteScope
+	}{{RoutePlatformLinux, RouteScope{"n1", "ns"}}, {RoutePlatformOPNsense, RouteScope{"n2", "pf"}}} {
+		output, err := exec.CommandContext(t.Context(), cli, "project-route-plan", "--tenant", "tenant", "--plan", path,
+			"--plan-hash", hash, "--node", row.scope.NodeID, "--namespace", row.scope.NamespaceID, "--platform", string(row.platform)).CombinedOutput()
+		if err != nil {
+			t.Fatalf("shipped project-route-plan failed for %s: %v", row.platform, err)
+		}
+		artifact, stage, err := VerifyStagedRouteNodeArtifact(output, "tenant", StagedRouteScope{row.scope, row.platform}, domain.ActivateIngress, hash)
+		if err != nil || stage.Local.Step.Stage != domain.ActivateIngress || (artifact.Linux != nil) == (artifact.OPNsense != nil) {
+			t.Fatalf("node rejected its %s projection under the same PlanHash: %v", row.platform, err)
+		}
+	}
+	t.Log("the shipped projection command supplied one native scope per platform; each verified its stage and prerequisites against the same PlanHash")
+}
+
+func assertStagedRouteProjections(t *testing.T, raw []byte, hash string, linux, pf RouteScope) {
+	t.Helper()
+	linuxScope, pfScope := StagedRouteScope{linux, RoutePlatformLinux}, StagedRouteScope{pf, RoutePlatformOPNsense}
+	linuxRaw, err := ProjectStagedRouteNodeArtifact(raw, "tenant", linuxScope, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pfRaw, err := ProjectStagedRouteNodeArtifact(raw, "tenant", pfScope, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pfArtifact, pfReturn, err := VerifyStagedRouteNodeArtifact(pfRaw, "tenant", pfScope, domain.PrepareReturn, hash)
+	if err != nil || pfArtifact.Linux != nil || len(pfReturn.Prerequisites) != 1 ||
+		pfReturn.Prerequisites[0].Scope != linuxScope || pfReturn.Prerequisites[0].Step.Stage != domain.PrepareReturn {
+		t.Fatalf("incorrect operation for PF return: %+v: %v", pfReturn, err)
+	}
+	linuxArtifact, linuxActive, err := VerifyStagedRouteNodeArtifact(linuxRaw, "tenant", linuxScope, domain.ActivateIngress, hash)
+	if err != nil || linuxArtifact.OPNsense != nil || !slices.ContainsFunc(linuxActive.Prerequisites, func(stage StagedRouteStep) bool {
+		return stage.Scope == pfScope && stage.Step.Stage == domain.ActivateIngress
+	}) {
+		t.Fatalf("incorrect Linux activation prerequisites: %+v: %v", linuxActive, err)
+	}
+	if bytes.Contains(linuxRaw, []byte(pfArtifact.OPNsense.ReturnPaths[0].RuleUUID)) ||
+		bytes.Contains(pfRaw, []byte(linuxArtifact.Linux.Program.Routes[0].Destination.String())) {
+		t.Fatal("one node projection included the other node's native rules")
+	}
+	if _, _, err := VerifyStagedRouteNodeArtifact(pfRaw, "tenant", linuxScope, domain.PrepareReturn, hash); err == nil {
+		t.Fatal("a different scope accepted the PF artifact")
+	}
+	if _, _, err := VerifyStagedRouteNodeArtifact(linuxRaw, "foreign", linuxScope, domain.ActivateIngress, hash); err == nil {
+		t.Fatal("a foreign tenant accepted the Linux artifact")
+	}
+	if _, _, err := VerifyStagedRouteNodeArtifact(linuxRaw, "tenant", linuxScope, domain.CleanupOldResources, hash); err == nil {
+		t.Fatal("a node accepted a stage absent from the release")
+	}
+	pfArtifact.Scopes[0].NamespaceID = "different-namespace"
+	tampered, err := json.Marshal(pfArtifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := VerifyStagedRouteNodeArtifact(tampered, "tenant", pfScope, domain.PrepareReturn, hash); err == nil {
+		t.Fatal("substituted prerequisite namespace accepted by a node")
+	}
 }
 
 func TestMixedV2RequiresSelectedPFReturnHop(t *testing.T) {

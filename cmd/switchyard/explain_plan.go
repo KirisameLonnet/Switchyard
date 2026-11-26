@@ -38,19 +38,9 @@ func runExplainPlan(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fd, err := openIntentFile(file.value)
+	content, err := readCompiledPlan(file.value)
 	if err != nil {
-		return errors.New("cannot open the plan")
-	}
-	defer fd.Close()
-	const maxPlanBytes = 4 << 20
-	info, err := fd.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxPlanBytes {
-		return errors.New("plan must be a regular file within its size limit")
-	}
-	content, err := io.ReadAll(io.LimitReader(fd, maxPlanBytes+1))
-	if err != nil || len(content) > maxPlanBytes {
-		return errors.New("cannot read the plan within its size limit")
+		return err
 	}
 	result, err := compiler.ExplainCompiledTraffic(content, tenant.value, hash.value, compiler.CompiledPacket{
 		NodeID: node.value, NamespaceID: namespace.value, Interface: ingress.value, SubjectID: subject.value, Flow: flow,
@@ -59,4 +49,22 @@ func runExplainPlan(args []string, out io.Writer) error {
 		return err
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+func readCompiledPlan(path string) ([]byte, error) {
+	fd, err := openIntentFile(path)
+	if err != nil {
+		return nil, errors.New("cannot open the plan")
+	}
+	defer fd.Close()
+	const maxPlanBytes = 4 << 20
+	info, err := fd.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxPlanBytes {
+		return nil, errors.New("plan must be a regular file within its size limit")
+	}
+	content, err := io.ReadAll(io.LimitReader(fd, maxPlanBytes+1))
+	if err != nil || len(content) > maxPlanBytes {
+		return nil, errors.New("cannot read the plan within its size limit")
+	}
+	return content, nil
 }

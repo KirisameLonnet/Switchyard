@@ -2420,3 +2420,20 @@ evidence:
       - icsm-262
     limitations:
       - 离线图来自夹具，FIB 真实观察；v2 尚未接通正式发布、作用域许可、原生协调和故障补偿
+  - id: icsm-1027
+    title: 混合 v2 单作用域投影和精确阶段验证
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-stage-projection-2026-11-26.json
+    scenario: 真实投影命令分别提取两个平台单作用域制品，验证同一 PlanHash 下的精确阶段及跨命名空间前置，拒绝换用与非法请求
+    version: d900f1a 加本地投影改动，Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-931
+      - icsm-935
+      - icsm-76
+      - icsm-110
+    limitations:
+      - 纯投影验证，正式阶段许可与原生下发未执行

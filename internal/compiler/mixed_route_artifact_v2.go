@@ -91,7 +91,7 @@ func validMixedRemoteStage(local, prerequisite domain.NativeStage) bool {
 	}
 }
 
-func validMixedPFReturns(tenant string, plan mixedOPNsensePlanV2) bool {
+func validMixedPFReturns(tenant string, plan OPNsenseStagedPlan) bool {
 	if len(plan.ReturnPaths) != len(plan.Native.Routes) {
 		return false
 	}

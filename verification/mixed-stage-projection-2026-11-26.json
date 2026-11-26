@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-931", "icsm-935"],
+  "checkout": "d900f1a 加本提交的作用域投影 CLI 与复核。",
+  "environment": {"toolchain": "Go 1.27.4-X:nodwarf5", "inputs": "Linux 与 OPNsense 的冻结编译夹具"},
+  "runs": [
+    {
+      "command": "SWITCHYARD_MIXED_V2_TEST_CLI=<本地构建> go test -count=1 -v ./internal/compiler -run '^TestMixedV2'",
+      "exit": 0,
+      "transcriptSha256": "ae6cf3ebea1abbccd9399138fe778b4eb88ac43f0cefc39c34299d38824533b4",
+      "planHash": "474c61543b1417d00ea9cd979be752ef923a27e26be5228be61600479de8abee",
+      "outputExcerpt": [
+        "the shipped projection command supplied one native scope per platform; each verified its stage and prerequisites against the same PlanHash",
+        "--- PASS: TestMixedV2SeparatesActivationFromReturnPreparation (0.41s)"
+      ]
+    }
+  ],
+  "scope": [
+    "以真实 project-route-plan 进程读取两个平台的制品，再独立绑定原发布 PlanHash 与确切作用域及步骤。Linux 原生规则只在 Linux 作用域中，PF 原生规则只在 PF 作用域中。",
+    "PF 回程依赖精确到 Linux 上游命名空间的回程准备。Linux 激活依赖精确到 PF 下游命名空间的激活。跨平台换用作用域、跨租户、未编译的阶段和替换前置命名空间均被拒绝。"
+  ],
+  "limitations": ["离线投影验证。正式许可、签名阶段回执、真实原生互锁和恢复仍待交付。"]
+}
