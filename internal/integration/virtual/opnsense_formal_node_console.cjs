@@ -7,7 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
 const [exchange, container, applyGateway] = process.argv.slice(2);
-const currentObservation = ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot'].includes(applyGateway);
+const currentObservation = ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport'].includes(applyGateway);
 const docker = promisify(execFile);
 
 async function until(read, deadline, what) {
@@ -116,6 +116,13 @@ async function run() {
         : 'The live OPNsense agent rejected a wrong key before writing and reproduced the signed readback after losing the initial reply.\n');
     }
     if (currentObservation) {
+      if (applyGateway === 'observe-transport') {
+        await until(() => readControlFile('/tmp/pf-report-start'), 12000, 'native receipt transport instructions');
+        send('SWY_PF_REPORT_START');
+        const [, reported] = await read(/^SWY_PF_TRANSPORT_READY=(\{[^\r\n]+\})\r?\n/m, 39000);
+        await publish('/tmp/pf-reported-readiness.json', JSON.parse(reported));
+        return;
+      }
       await until(() => readControlFile('/tmp/pf-gateway-receipt-recorded'), 12000, 'durable scoped receipt');
       send('SWY_PF_RECEIPT_RECORDED');
       if (applyGateway === 'observe-readiness') {

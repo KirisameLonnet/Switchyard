@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "3263da2 加本提交的 Work mTLS、节点上报和验收夹具",
+  "environment": {
+    "opnsense": "OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16、UFS、QEMU 11.1.3 KVM",
+    "diskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两个正式 serve Work mTLS 监听、Ory Kratos、PostgreSQL、两套独立 etcd 3.6.17 mTLS 权威；rootless Docker 29.9.3 网络隔离",
+    "go": "go1.27.4-X:nodwarf5，实际节点为 CGO_ENABLED=0 FreeBSD amd64"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-transport SWITCHYARD_PF_TEST_FAMILY=inet SWITCHYARD_PF_TEST_SERIAL_COPY=<private-path> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "a4d5069c417749a6e52dee6803b599723eae7122b2535088b38f55d3e9ef194d",
+      "guestSerialSha256": "b2e6c3b08bc64a9b3daf683f37440db9c4b8f0a5bd83935d27da9580a0bcaff1",
+      "planHash": "4e85ccb22433076e318b23ca355dec81145168a603f22256267bdbdd40815d7d",
+      "outputExcerpt": [
+        "actual OPNsense reported its installation and readiness over both official mTLS Work listeners; forged, foreign, expired and wrong-endpoint credentials were refused",
+        "--- PASS: TestIsolatedServeBrowser (86.02s)"
+      ]
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "8a23ca05c3abbee8b1c0df9d851de2b3b8c90a072ba2616bd863d51cf68bfdc7",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."],
+      "checkoutNote": "当时工作区另有尚未提交的自动签发与续签实现；真实来宾验证只覆盖本记录的上报。"
+    }
+  ],
+  "scope": [
+    "真实 FreeBSD 交付节点领取许可、验证管理路径、调用原生 configd 下发并以实际 TCP 报文核对切换与既有 ACL。节点用 scope 凭据和同一签名通过两个实际 Work gRPC 监听，录入安装与当前就绪。",
+    "未登记证书、已登记的异作用域、过期证书、错误 TLS 服务端名称和改写签名均拒绝。合法安装和就绪观察分别由两个副本精确重放，保持初次提交的修订。"
+  ],
+  "limitations": [
+    "交付命令可在节点上报；持续的自动领取、自动定期刷新和混合数据面另行验收。"
+  ]
+}

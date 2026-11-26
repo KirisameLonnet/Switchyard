@@ -25,6 +25,8 @@ type RoutedReceiptPrincipal struct {
 type RoutedReceiptWriter interface {
 	RecordRoutedInstallation(context.Context, domain.SignedRoutedInstallation) error
 	RecordRoutedConflict(context.Context, domain.SignedRoutedConflict) error
+	RecordOPNsenseInstallation(context.Context, domain.SignedOPNsenseInstallation) error
+	RecordOPNsenseReadiness(context.Context, domain.SignedOPNsenseReadiness) error
 }
 
 type RoutedReceiptService struct {
@@ -95,6 +97,48 @@ func (s *RoutedReceiptService) RecordRoutedConflict(ctx context.Context, request
 		return nil, status.Error(codes.Unavailable, "node conflict authority is unavailable")
 	}
 	return &v1.RecordRoutedConflictResponse{}, nil
+}
+
+func (s *RoutedReceiptService) RecordOPNsenseReceipt(ctx context.Context, request *v1.RecordOPNsenseReceiptRequest) (*v1.RecordOPNsenseReceiptResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var receipt domain.SignedOPNsenseInstallation
+	if !decodeRoutedObservation(request.GetSignedReceipt(), &receipt) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed OPNsense receipt")
+	}
+	if receipt.Installation.Permit.NodeRecoveryScope != scope {
+		return nil, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	}
+	if err := s.writer.RecordOPNsenseInstallation(ctx, receipt); err != nil {
+		if errors.Is(err, domain.ErrOPNsenseReceipt) {
+			return nil, status.Error(codes.FailedPrecondition, "OPNsense receipt verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "OPNsense receipt authority is unavailable")
+	}
+	return &v1.RecordOPNsenseReceiptResponse{}, nil
+}
+
+func (s *RoutedReceiptService) RecordOPNsenseReadiness(ctx context.Context, request *v1.RecordOPNsenseReadinessRequest) (*v1.RecordOPNsenseReadinessResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var observation domain.SignedOPNsenseReadiness
+	if !decodeRoutedObservation(request.GetSignedObservation(), &observation) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed OPNsense readiness")
+	}
+	if observation.Observation.Permit.NodeRecoveryScope != scope {
+		return nil, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	}
+	if err := s.writer.RecordOPNsenseReadiness(ctx, observation); err != nil {
+		if errors.Is(err, domain.ErrOPNsenseReadiness) {
+			return nil, status.Error(codes.FailedPrecondition, "OPNsense readiness verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "OPNsense readiness authority is unavailable")
+	}
+	return &v1.RecordOPNsenseReadinessResponse{}, nil
 }
 
 func (s *RoutedReceiptService) nodeScope(ctx context.Context) (domain.NodeRecoveryScope, error) {

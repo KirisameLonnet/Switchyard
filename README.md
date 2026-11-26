@@ -200,6 +200,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 观察入口可追加 `--sign-key FILE` 签署当前状态，运维使用 `switchyard record-opnsense-readiness --config OPERATOR_CONFIG --observation FILE` 收录。收录时核对原安装回执、当前发布及输入代次。真实来宾已验证签名收录、原样重试与过期拒绝。[签名就绪验收](verification/opnsense-probe-budget-2026-11-26.json)
 
+OPNsense 节点通过 `switchyard node-opnsense-report --config RECEIVER_FILE --receipt FILE` 上报安装。将 `--receipt` 换为 `--readiness` 可上报当前签名观察。私有接收端配置包含 `address`、`caPem`、`clientCertFile`、`clientKeyFile`，以及需要指定 TLS 验证名称时的 `tlsServerName`。Work mTLS 监听通过 `routedReceiptNodes` 将客户端证书摘要绑定到精确作用域，再进行独立签名与许可核对。[OPNsense 原生 Work mTLS 上报验收](verification/opnsense-work-report-2026-11-26.json)
+
 在同一权威代次安装紧邻的 OPNsense 后继修订时，先采集真实当前网关作为新输入，再提交新发布。后继许可填写上一已确认版本的 `expectedCurrentRevision` 和递增的 `nodeFence`。节点 ACL 要允许读取前序及当前操作的签名回执与共享确认水位。相同来宾已通过两次正式发布切换 IPv4 TCP 出口，保留独立原生规则，并从两个副本读取新的确认版本。[正式后继安装验收](verification/opnsense-successor-live-2026-11-26.json)
 
 已确认的 IPv4 TCP 安装通过 OPNsense 整机重启验证，原生启动恢复持久规则和本地恢复服务，正式只读入口继续核对安装及管理路径。跨平台协调和未确认批次的启动恢复仍待验收。[整机重启验收](verification/opnsense-native-reboot-2026-11-26.json)

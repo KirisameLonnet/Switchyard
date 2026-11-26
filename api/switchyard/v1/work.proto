@@ -32,6 +32,8 @@ service WorkService {
 service RoutedReceiptService {
   rpc RecordRoutedReceipt(RecordRoutedReceiptRequest) returns (RecordRoutedReceiptResponse);
   rpc RecordRoutedConflict(RecordRoutedConflictRequest) returns (RecordRoutedConflictResponse);
+  rpc RecordOPNsenseReceipt(RecordOPNsenseReceiptRequest) returns (RecordOPNsenseReceiptResponse);
+  rpc RecordOPNsenseReadiness(RecordOPNsenseReadinessRequest) returns (RecordOPNsenseReadinessResponse);
 }
 
 message RecordRoutedReceiptRequest {
@@ -49,6 +51,22 @@ message RecordRoutedConflictRequest {
 
 // Success acknowledges the durable withdrawal for the referenced observation.
 message RecordRoutedConflictResponse {}
+
+message RecordOPNsenseReceiptRequest {
+  // Canonical switchyard.opnsense-installation-receipt.v1 signed envelope.
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Success acknowledges the exact durable installation or its exact replay.
+message RecordOPNsenseReceiptResponse {}
+
+message RecordOPNsenseReadinessRequest {
+  // Canonical switchyard.opnsense-readiness.v1 signed envelope.
+  bytes signed_observation = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Success acknowledges a fresh observation of an already confirmed installation.
+message RecordOPNsenseReadinessResponse {}
 
 message GetCommitWorkRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];

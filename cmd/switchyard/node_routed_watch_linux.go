@@ -12,18 +12,14 @@ import (
 	"errors"
 	"flag"
 	"io"
-	"net"
 	"os"
 	"os/signal"
 	"reflect"
-	"strconv"
 	"syscall"
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
 	v1 "switchyard/api/switchyard/v1"
@@ -31,13 +27,6 @@ import (
 	"switchyard/internal/agent"
 	"switchyard/internal/domain"
 )
-
-type nodeReceiptEndpoint struct {
-	Address  string `json:"address"`
-	CAPEM    string `json:"caPem"`
-	CertFile string `json:"clientCertFile"`
-	KeyFile  string `json:"clientKeyFile"`
-}
 
 type nodeRoutedWatchConfig struct {
 	Authority              blockAuthorityConfig     `json:"authority"`
@@ -107,19 +96,6 @@ func readRoutedWatchConfig(path string, config *nodeRoutedWatchConfig) bool {
 	p, f, scope := config.Leases.Prerouting, config.Leases.Forwarding, config.Scope
 	return p.TenantID == scope.TenantID && p.NodeID == scope.NodeID && p.Namespace == scope.NamespaceID &&
 		f.TenantID == scope.TenantID && f.NodeID == scope.NodeID && f.Namespace == scope.NamespaceID
-}
-
-func openNodeReceiptConnection(config nodeReceiptEndpoint) (*grpc.ClientConn, error) {
-	host, port, addressErr := net.SplitHostPort(config.Address)
-	number, portErr := strconv.ParseUint(port, 10, 16)
-	if addressErr != nil || host == "" || portErr != nil || number == 0 {
-		return nil, errors.New("invalid routed receipt service address")
-	}
-	transport, err := etcdClientTLS(serveETCD{CAPEM: config.CAPEM, CertFile: config.CertFile, KeyFile: config.KeyFile})
-	if err != nil {
-		return nil, errors.New("invalid routed receipt service credentials")
-	}
-	return grpc.NewClient("passthrough:///"+config.Address, grpc.WithTransportCredentials(credentials.NewTLS(transport)))
 }
 
 type nodeRoutedWatch struct {

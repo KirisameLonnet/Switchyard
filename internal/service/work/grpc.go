@@ -50,7 +50,7 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 		if len(data) <= MaxGRPCMessage && validWorkListWire(data) {
 			return proto.Unmarshal(data, request)
 		}
-	case *v1.RecordRoutedReceiptRequest, *v1.RecordRoutedConflictRequest:
+	case *v1.RecordRoutedReceiptRequest, *v1.RecordRoutedConflictRequest, *v1.RecordOPNsenseReceiptRequest, *v1.RecordOPNsenseReadinessRequest:
 		if validBytesWire(data, 1) {
 			return proto.Unmarshal(data, value.(proto.Message))
 		}

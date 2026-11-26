@@ -38,6 +38,10 @@ type serveTestMachineCertificates struct {
 }
 
 func newServeTestMachineCertificates(t *testing.T) serveTestMachineCertificates {
+	return newServeTestMachineCertificatesFor(t, time.Minute)
+}
+
+func newServeTestMachineCertificatesFor(t *testing.T, validFor time.Duration) serveTestMachineCertificates {
 	t.Helper()
 	now := time.Now().UTC()
 	caPublic, caKey, err := ed25519.GenerateKey(rand.Reader)
@@ -71,8 +75,8 @@ func newServeTestMachineCertificates(t *testing.T) serveTestMachineCertificates 
 	}
 	return serveTestMachineCertificates{
 		caPEM:      string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})),
-		authorized: issue(2, now.Add(time.Minute)), unassigned: issue(3, now.Add(time.Minute)), expired: issue(4, now.Add(-time.Minute)),
-		bystander: issue(5, now.Add(time.Minute)),
+		authorized: issue(2, now.Add(validFor)), unassigned: issue(3, now.Add(validFor)), expired: issue(4, now.Add(-time.Minute)),
+		bystander: issue(5, now.Add(validFor)),
 	}
 }
 

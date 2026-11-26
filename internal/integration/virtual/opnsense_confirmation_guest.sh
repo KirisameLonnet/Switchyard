@@ -31,6 +31,11 @@ observe_without_writing() {
 }
 
 exercise_confirmed_observation() {
+  if [ -r /mnt/probe/report.sh ]; then
+    . /mnt/probe/report.sh
+    exercise_opnsense_report
+    return
+  fi
   IFS= read -r receipt_action
   test "$receipt_action" = 'SWY_PF_RECEIPT_RECORDED'
   if [ -r /mnt/probe/reboot.sh ]; then

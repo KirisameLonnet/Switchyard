@@ -38,7 +38,7 @@ func opnsenseSignedReceiptFixture() bool {
 
 func opnsenseCurrentObservationFixture() bool {
 	switch os.Getenv("SWITCHYARD_PF_TEST_APPLY") {
-	case "observe-receipt", "observe-readiness", "observe-successor", "observe-reboot":
+	case "observe-receipt", "observe-readiness", "observe-successor", "observe-reboot", "observe-transport":
 		return true
 	default:
 		return false
@@ -57,7 +57,7 @@ func opnsenseReadinessFixture() bool {
 	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-readiness"
 }
 
-func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config serveConfig, signingSeed []byte) {
+func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config serveConfig, signingSeed []byte, stageReport func(string)) {
 	t.Helper()
 	if err := os.Mkdir(pfGuestClientDirectory, 0700); err != nil {
 		t.Fatal(err)
@@ -91,6 +91,9 @@ func stageOPNsenseGuest(t *testing.T, ctx context.Context, dir string, config se
 			t.Fatal("OPNsense guest signing seed was not registered")
 		}
 		writeServeTestFile(t, filepath.Join(pfGuestClientDirectory, "routed-signing.seed"), signingSeed)
+	}
+	if stageReport != nil {
+		stageReport(pfGuestClientDirectory)
 	}
 	writeServeTestFile(t, filepath.Join(pfGuestClientDirectory, "ready"), []byte("ready\n"))
 	waitServeTestWithin(t, ctx, nil, 125*time.Second, "live OPNsense rules observation", func() bool {

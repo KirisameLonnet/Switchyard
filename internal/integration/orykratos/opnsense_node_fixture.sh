@@ -45,13 +45,16 @@ prepare_formal_opnsense_node() {
     0:*) ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;
-    observe-receipt:1|observe-readiness:1|observe-successor:1|observe-reboot:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
+    observe-receipt:1|observe-readiness:1|observe-successor:1|observe-reboot:1|observe-transport:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-readiness ]; then touch "$work/pf-iso/observe-readiness"; fi
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-successor ]; then
         cp "$pf_fixture/opnsense_successor_guest.sh" "$work/pf-iso/successor.sh"
       fi
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-reboot ]; then
         cp "$pf_fixture/opnsense_reboot_guest.sh" "$work/pf-iso/reboot.sh"
+      fi
+      if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-transport ]; then
+        cp "$pf_fixture/opnsense_report_guest.sh" "$work/pf-iso/report.sh"
       fi
       cp "$pf_fixture/opnsense_confirmation_guest.sh" "$work/pf-iso/confirm-readback.sh" ;;
     fail-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/reload-noop" ;;

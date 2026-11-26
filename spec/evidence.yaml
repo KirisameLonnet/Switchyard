@@ -2139,3 +2139,22 @@ evidence:
       - icsm-85
     limitations:
       - 纯控制面隔离联测，使用编译与节点签名夹具。真实跨平台转发、反向依赖、自动协调和故障补偿另行验收。
+  - id: icsm-1011
+    title: 真实 OPNsense 通过正式 Work mTLS 上报安装与当前就绪
+    kind: test
+    result: supports
+    context: verification/opnsense-work-report-2026-11-26.json
+    coverage: partial
+    configuration: 签名 OPNsense 26.1.11_10 amd64、QEMU 11.1.3 KVM、两套独立权威与两个正式 Work mTLS 监听
+    scenario: 交付节点原生激活并实际转发，签署安装和观察，通过两个副本上报及原样重试；拒绝错误签名、异作用域、未登记与过期证书、错误 TLS 服务端名称
+    version: 3263da2 加本提交
+    strength: strong
+    covers:
+      - icsm-82
+      - icsm-84
+      - icsm-85
+      - icsm-97
+      - icsm-98
+      - icsm-109
+    limitations:
+      - 单台真实 OPNsense 来宾；未覆盖自动领取、周期刷新与混合数据面。

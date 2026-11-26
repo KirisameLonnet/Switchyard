@@ -218,7 +218,7 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 		verifyOPNsenseGuestSuccessor(t, ctx, dir, config, intent, browser, peer, release.WorkId, nextHash, valid)
 		return
 	}
-	if opnsenseRebootFixture() {
+	if opnsenseRebootFixture() || opnsenseTransportFixture() {
 		return
 	}
 
@@ -351,7 +351,7 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 			verifyOPNsenseGuestReceipt(t, ctx, dir, operatorFile, prefix, intent, browser, peer, p)
 		}
 	}
-	if opnsenseSuccessorFixture() || opnsenseRebootFixture() {
+	if opnsenseSuccessorFixture() || opnsenseRebootFixture() || opnsenseTransportFixture() {
 		// This fixture continues from the confirmed assignment without renewals.
 		return nil
 	}

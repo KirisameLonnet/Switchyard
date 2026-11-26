@@ -45,6 +45,7 @@ import (
 	"switchyard/internal/auth/policy"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
+	"switchyard/internal/service/work"
 )
 
 const serveTestOrigin = "https://127.0.0.1:8443"
@@ -282,7 +283,12 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	relay := startServeTestRelay(t)
-	machines := newServeTestMachineCertificates(t)
+	var machines serveTestMachineCertificates
+	if mode == pfLiveServeMode && opnsenseTransportFixture() {
+		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
+	} else {
+		machines = newServeTestMachineCertificates(t)
+	}
 	config := serveConfig{
 		BrowserOrigin: serveTestOrigin, TLSCertFile: "/tmp/cert.pem", TLSKeyFile: "/tmp/key.pem", BootstrapSocket: isolatedBootstrapSocket,
 		ETCD: intentCfg, Recovery: recovery,
@@ -329,9 +335,21 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if routedScheduleServeMode(mode) {
 		config.RoutedCoordinator = []etcd.RoutedResourceScope{{TenantID: "tenant-a", ResourceID: "policy"}}
 	}
+	if mode == pfLiveServeMode && opnsenseTransportFixture() {
+		config.GRPC.Work = pfReceiptFirst
+		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{
+			{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]),
+				Scope: domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: pfReleaseScope}},
+			{CertificateSHA256: serveTestDigest(machines.unassigned.Certificate[0]),
+				Scope: domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: "foreign-scope"}},
+		}
+	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
+	if mode == pfLiveServeMode && opnsenseTransportFixture() {
+		peerConfig.GRPC.Work = pfReceiptSecond
+	}
 	if mode == "serve-large-release" {
 		peerConfig.GRPC.Work = "127.0.0.1:0"
 	}
@@ -401,7 +419,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == "serve-opnsense-release" || mode == pfLiveServeMode {
 		if mode == pfLiveServeMode {
-			stageOPNsenseGuest(t, ctx, dir, config, opnsenseSigningSeed)
+			var stageReport func(string)
+			if opnsenseTransportFixture() {
+				stageReport = func(path string) { stageOPNsenseReportConfig(t, path, pem, machines) }
+			}
+			stageOPNsenseGuest(t, ctx, dir, config, opnsenseSigningSeed, stageReport)
 		}
 		serveTestOPNsenseRelease(t, ctx, dir, config, intent, authority, client, peer)
 		return
