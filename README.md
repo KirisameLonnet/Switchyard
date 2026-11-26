@@ -196,9 +196,9 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 节点在 `node-opnsense-apply` 追加 `--sign-key FILE` 可签名已核对的 PF 与管理路径，FILE 为本节点独占的 32 字节 Ed25519 seed，公钥登记在独立权威的 `routedSigners`。运维用 `switchyard record-opnsense-receipt --config OPERATOR_CONFIG --receipt FILE` 持久录入回执。中心核对当前授权、制品与输入代次，同一操作的响应未知时重试原回执。Work 按作用域显示等待、确认或未知。[原生签名确认验收](verification/opnsense-signed-receipt-2026-11-25.json)
 
-`switchyard node-opnsense-observe --config NODE_CONFIG --management MANAGEMENT_FILE` 在已确认作用域读取当前网关、活动 PF、连接状态和独立管理路径。节点的 mTLS ACL 同时允许读取本操作的回执与本作用域的确认水位。读回保留原安装回执与本地声明。已实测当前规则、无关本地修改和受管对象漂移，许可到期及水位损坏的整轮来宾验收仍在进行。[OPNsense 当前状态验收](verification/opnsense-current-observation-2026-11-25.json)
+`switchyard node-opnsense-observe --config NODE_CONFIG --management MANAGEMENT_FILE` 在已确认作用域读取当前网关、活动 PF、连接状态和独立管理路径。节点的 mTLS ACL 同时允许读取本操作的回执与本作用域的确认水位。读回保留原安装回执与本地声明。IPv4 TCP 来宾已实测原生 Web UI Apply 之后的读回、无关本地修改和受管对象漂移、许可到期及水位损坏。[原生 Web UI Apply 验收](verification/opnsense-native-apply-webui-2026-11-26.json)
 
-Web UI Apply、后继版本和完整设备重启后的协调仍待验收。原生 Automation 保存点在隔离来宾中曾撤销同一模型的并发独立规则。[原生保存点与回退范围实验](verification/opnsense-native-rollback-scope-2026-11-25.json)
+观察入口可追加 `--sign-key FILE` 签署当前状态，运维使用 `switchyard record-opnsense-readiness --config OPERATOR_CONFIG --observation FILE` 收录。收录时核对原安装回执、当前发布及输入代次。真实来宾已验证签名收录、原样重试与过期拒绝。跨平台协调和整机重启后的恢复仍待验收。[签名就绪验收](verification/opnsense-probe-budget-2026-11-26.json)
 
 ## 开发文档
 

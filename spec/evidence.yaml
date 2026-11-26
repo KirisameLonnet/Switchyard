@@ -2057,7 +2057,7 @@ evidence:
     context: verification/opnsense-native-apply-webui-2026-11-26.json
     coverage: partial
     configuration: 签名 OPNsense 26.1.11_10 来宾原生 Web UI，Playwright chromium-1223，isolated socket 转发
-    scenario: 真实口令认证后点击原生 Apply 收到成功响应，随后正式节点入口完成签名回执与持久记录
+    scenario: 正式入口持久记录首次安装签名；真实浏览器认证并点击原生 Apply，随后读回独立规则、许可到期与确认水位损坏
     version: 5f37776 加本提交
     strength: strong
     covers:

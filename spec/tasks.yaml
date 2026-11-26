@@ -5343,6 +5343,7 @@ tasks:
       - icsm-935
       - icsm-938
       - icsm-973
+      - icsm-974
     lifecycle: open
     readiness: ready
     claim:
@@ -5354,6 +5355,7 @@ tasks:
       until: 2026-11-25T21:15:43.237Z
       epoch: 1
     manualBlock: false
+    notes: 已有五台隔离 GNS3/KVM 来宾的原生链路故障与恢复基线。曾验证一台实际 Linux 转发节点和 19 个额外编译作用域，这部分不计入 20 台实转发或完整产品验收。最终场景依赖完整编译、真实授权、恢复、跨平台协调、业务控制台及 OpenWrt 和 OPNsense 原生平台验收。
   - id: icsm-513
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn
@@ -12497,7 +12499,7 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-958
-    notes: icsm-996/997 已验证统一离线 PlanHash、作用域证明和解释；icsm-999 已验证正式 OPNsense 签名水位。现已接入只读当前核对，真实来宾通过正常读回、无关规则兼容与同对象漂移拒绝。到期和水位损坏完整联测未通过。待接入两平台的持续就绪、失效及正式发布。
+    notes: 统一离线 PlanHash、作用域证明和解释已验证（icsm-996/997）。正式 OPNsense 签名水位（icsm-999）、当前状态读回、过期和水位损坏拒绝（icsm-1006）、签名就绪收录和过期拒绝（icsm-1005）已在真实来宾验证。仍需两平台正式混合发布、就绪失效传播和从同一 Work 实际执行。
     lifecycle: active
     readiness: ready
     claim:
@@ -13104,7 +13106,7 @@ tasks:
     notes: 签名 OpenWrt 已实测原生 UCI/netifd/fw4 观察和命名 include 租约读回，拒绝重复、路径所有权及活动顺序冲突。夹具证明专属片段恢复不改写独立 UCI 声明。待接入正式 Work、原生写入、procd 超时、LuCI Apply、接口重建、重启和端到端转发。
   - id: icsm-974
     title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
-    status: done
+    status: ready
     priority: high
     intent: build
     parent: icsm-932
@@ -13114,9 +13116,9 @@ tasks:
       - icsm-97
       - icsm-98
       - icsm-132
-    lifecycle: accepted
+    lifecycle: open
     readiness: ready
-    notes: 注册 configd 首次下发已实测（icsm-983）。交付 rc 服务在 SIGKILL 重启和管理失联下按持久批次恢复，在原生 API 并发改同一 UUID 时保持冲突和实际流量，独立新规则完整保留（icsm-989）。继续原生 Web UI Apply 和设备启动复核，验证活动旧连接及完整变更语义。
+    notes: 注册 configd 首次下发（icsm-983）、进程中断后本地 rc 服务恢复、管理失联和原生 API 并发编辑的批次边界（icsm-989）以及真实浏览器原生 Apply（icsm-1006）均已实测。继续隔离设备完整重启后的原生声明与活动规则读回，以及启动服务对未确认批次的恢复。
   - id: icsm-975
     title: Elicit six-part quality scenario for icsm-78
     status: withdrawn
