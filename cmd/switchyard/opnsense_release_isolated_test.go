@@ -262,11 +262,9 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 		return nil
 	}
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
+	watermark := prefix + "/opnsense-confirmed"
 	readKeys := []string{root + "/authority/writer-head", resource, resource + "-compilation-inputs-generation",
-		prefix + "/opnsense-current", operation(original), operation(renewal), operation(alternate)}
-	if opnsenseCurrentObservationFixture() {
-		readKeys = append(readKeys, prefix+"/opnsense-confirmed", prefix+"/opnsense-receipts/"+encode(original))
-	}
+		prefix + "/opnsense-current", operation(original), operation(renewal), operation(alternate), watermark, prefix + "/opnsense-receipts/" + encode(original)}
 	if opnsenseSuccessorFixture() {
 		readKeys = append(readKeys, operation(pfSuccessorOperation), prefix+"/opnsense-receipts/"+encode(pfSuccessorOperation))
 	}
@@ -349,13 +347,26 @@ func serveTestOPNsenseAssignment(t *testing.T, ctx context.Context, dir string, 
 	bad.NamespaceID = "unowned"
 	read(request(bad), false)
 	read(request(p), true)
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == "serve-opnsense-release" {
+		if _, err := intent.Put(ctx, watermark, `{"unverified":true}`); err != nil {
+			t.Fatal(err)
+		}
+		checkIssue(p, false)
+		read(request(p), false)
+		if _, err := intent.Delete(ctx, watermark); err != nil {
+			t.Fatal(err)
+		}
+		checkIssue(p, true)
+		read(request(p), true)
+		t.Log("formal first activation and exact issuance replay refused an unknown installed watermark")
+	}
 	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == pfLiveServeMode {
 		verifyOPNsenseGuestPreparation(t, ctx, request(p), work.PlanHash)
 		if opnsenseSignedReceiptFixture() {
 			verifyOPNsenseGuestReceipt(t, ctx, dir, operatorFile, prefix, intent, browser, peer, p)
 		}
 	}
-	if opnsenseSuccessorFixture() || opnsenseRebootFixture() || opnsenseTransportFixture() {
+	if opnsenseSignedReceiptFixture() {
 		// This fixture continues from the confirmed assignment without renewals.
 		return nil
 	}

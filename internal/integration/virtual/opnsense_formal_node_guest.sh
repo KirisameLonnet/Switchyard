@@ -121,14 +121,18 @@ if [ -f /mnt/probe/apply-gateway ]; then
        ! /usr/bin/lockf -t 0 -k /conf/switchyard/.gateway-watch /usr/bin/true 2>/dev/null; then break; fi
     sleep .1
   done
-  if apply_pf_node "$work/pf-node.json" > "$work/pf-apply-denied.json" 2> "$work/pf-apply-denied.err"; then
-    echo 'formal gateway install accepted a still-active state from the broader earlier ACL'
-    exit 1
-  fi
-  test ! -s "$work/pf-apply-denied.json"
-  if ! grep -q 'OPNsense existing states do not match the published traffic classes' "$work/pf-apply-denied.err"; then
-    cat "$work/pf-apply-denied.err" >&2
-    exit 1
+  if [ ! -f /mnt/probe/initial-permit-expiry ]; then
+    # This short-lived TCP state is tested by the immediate-install profiles.
+    # The expiry profile deliberately waits beyond the original permit first.
+    if apply_pf_node "$work/pf-node.json" > "$work/pf-apply-denied.json" 2> "$work/pf-apply-denied.err"; then
+      echo 'formal gateway install accepted a still-active state from the broader earlier ACL'
+      exit 1
+    fi
+    test ! -s "$work/pf-apply-denied.json"
+    if ! grep -q 'OPNsense existing states do not match the published traffic classes' "$work/pf-apply-denied.err"; then
+      cat "$work/pf-apply-denied.err" >&2
+      exit 1
+    fi
   fi
   test ! -e /conf/switchyard/opnsense-gateway.json
   test "$(sha256 -q /conf/config.xml)" = "$config_before"

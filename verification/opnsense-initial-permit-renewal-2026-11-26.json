@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "b679786 加本提交的 OPNsense 水位核对和真实来宾夹具。控制面使用包含同一实现的开发工作区。",
+  "environment": {
+    "router": "OPNsense 26.1.11_10 amd64、FreeBSD 14.3-RELEASE-p16、UFS、QEMU 11.1.3 KVM",
+    "diskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两个正式 serve 与协调器副本、Ory Kratos、PostgreSQL、两套独立 etcd 3.6.17 mTLS 权威，rootless Docker 29.9.3 仅回环网络",
+    "go": "go1.27.4-X:nodwarf5，节点为 CGO_ENABLED=0 FreeBSD amd64"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-follow-expiry SWITCHYARD_PF_TEST_FAMILY=inet SWITCHYARD_PF_TEST_SERIAL_COPY=<private-path> internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "21e0c2520344dd3a9469d46306245c5791ebbccc9563dbf4acab0b4ae4c17584",
+      "guestSerialSha256": "ab9ddcf8facc73202a7fa7dcf8fe4c8621c90b8ba605c09f88f1355a9696e405",
+      "planHash": "6c79d88496ddc987b821268b5a07af42b3cbdf633be74adb5d4512a605082fea",
+      "outputExcerpt": [
+        "actual permit expired before the native node first started; both coordinators retained the original and issued one fresh fence for the same unconfirmed Work",
+        "The formal OPNsense agent installed a new PF egress and verified the active native result.",
+        "The native follower persisted its signed result while the receipt endpoint was unreachable.",
+        "two formal coordinators shared one automatically issued permit, native follower persisted a pending signature across process death and renewed readiness after exact recovery",
+        "--- PASS: TestIsolatedServeBrowser (194.25s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_EVIDENCE=<native-observation-json> internal/integration/orykratos/test_isolated.sh serve-opnsense-release",
+      "exit": 0,
+      "transcriptSha256": "613ebddda720364faddb0d2ff9fe2edc7efc7c91a6e19ec3ef5692ea6248e5da",
+      "outputExcerpt": [
+        "formal first activation and exact issuance replay refused an unknown installed watermark",
+        "official scoped OPNsense issuance and mTLS claim verified the genuine PF plan, exact replay, competing fences and foreign, expired or mismatched inputs",
+        "--- PASS: TestIsolatedServeBrowser (6.69s)"
+      ]
+    }
+  ],
+  "scope": [
+    "虚拟机先上报现有 PF 模型与真实流量观察，再等待首许可实际到期。正式协调器对同一已发布计划保持首次未确认语义，把 fence 从 1 续签到 2。原许可操作及其冻结内容保持不可变，确认水位仍为空。",
+    "带续签许可首次启动的节点没有本地安装或回执日志。实际验证权威、原生前态和独立管理路径，切换 IPv4 TCP 出口。接收端不可达时保留签名并继续验证实际放行、原生拒绝和独立路径。SIGKILL 后重新启动，同一签名在两个副本可见，随后重新观测并刷新就绪。",
+    "独立正式控制面场景将未知记录注入确认水位，验证许可续发和领取均拒绝。清除注入记录后，合法精确许可仍可领取。"
+  ],
+  "limitations": [
+    "一个真实 OPNsense 转发路由器。后继版本失败、未确认版本设备重启、已激活上游故障补偿及跨权威代次接管仍需验收。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "7dcbc9782e9f96d722dc1fc4bfc86b1f327d7289a1d5594294c01c0a955e4507", "result": "提前轮询 Docker 文件时出现子进程超时，改为该场景的有界低频轮询。"},
+    {"exit": 1, "transcriptSha256": "92799ef8bcce8dd4929850fc31611f552af510a97dd33877f828449d0fdfdc0e", "result": "真实续签已完成，夹具要求在等待过期后仍存在的短时旧 TCP 状态已经消失。现仅在立即安装场景断言该旧状态，续签场景独立验证正式节点第一次安装。"}
+  ]
+}

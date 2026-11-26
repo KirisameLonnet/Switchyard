@@ -45,7 +45,7 @@ prepare_formal_opnsense_node() {
     0:*) ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;
-    observe-receipt:1|observe-readiness:1|observe-successor:1|observe-reboot:1|observe-transport:1|observe-follow:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
+    observe-receipt:1|observe-readiness:1|observe-successor:1|observe-reboot:1|observe-transport:1|observe-follow:1|observe-follow-expiry:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt"
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-readiness ]; then touch "$work/pf-iso/observe-readiness"; fi
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-successor ]; then
         cp "$pf_fixture/opnsense_successor_guest.sh" "$work/pf-iso/successor.sh"
@@ -56,9 +56,10 @@ prepare_formal_opnsense_node() {
       if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-transport ]; then
         cp "$pf_fixture/opnsense_report_guest.sh" "$work/pf-iso/report.sh"
       fi
-      if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-follow ]; then
+      if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-follow ] || [ "$SWITCHYARD_PF_TEST_APPLY" = observe-follow-expiry ]; then
         cp "$pf_fixture/opnsense_follow_guest.sh" "$work/pf-iso/follow.sh"
       fi
+      if [ "$SWITCHYARD_PF_TEST_APPLY" = observe-follow-expiry ]; then touch "$work/pf-iso/initial-permit-expiry"; fi
       cp "$pf_fixture/opnsense_confirmation_guest.sh" "$work/pf-iso/confirm-readback.sh" ;;
     fail-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/reload-noop" ;;
     crash-reload:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/crash-reload" ;;

@@ -220,6 +220,8 @@ OPNsense 节点通过 `switchyard node-opnsense-report --config RECEIVER_FILE --
 
 `switchyard node-opnsense-follow --config FILE` 在已运行本地 `switchyard_gateway` 恢复服务的设备上启动常驻节点。私有配置包含 `authority`、`scope`、`leases`、`management`、`signingKey` 和 `receipt`，其中 `receipt` 使用相同 Work mTLS 参数。只读节点权限覆盖自身的 `opnsense-current`、`opnsense-confirmed`、`opnsense-operations/` 与 `opnsense-receipts/`，以及该作用域领取制品所需的当前发布与依赖记录。节点在上报前持久保存签名原件，进程重启可重试同一回执，中心确认后定期重查原生状态并上报就绪。[常驻节点与自动签发验收](verification/opnsense-automatic-follow-2026-11-26.json)
 
+首次领取同样需要读取本作用域的 `opnsense-confirmed`。首次许可早于节点启动过期时，协调器可为同一未确认制品续签递增的 fence。无本地日志的节点仅在确认水位不存在且实际原生前态精确匹配时执行。未知水位拒绝签发与领取。[OPNsense 首次许可续签验收](verification/opnsense-initial-permit-renewal-2026-11-26.json)
+
 在同一权威代次安装紧邻的 OPNsense 后继修订时，先采集真实当前网关作为新输入，再提交新发布。后继许可填写上一已确认版本的 `expectedCurrentRevision` 和递增的 `nodeFence`。节点 ACL 要允许读取前序及当前操作的签名回执与共享确认水位。相同来宾已通过两次正式发布切换 IPv4 TCP 出口，保留独立原生规则，并从两个副本读取新的确认版本。[正式后继安装验收](verification/opnsense-successor-live-2026-11-26.json)
 
 已确认的 IPv4 TCP 安装通过 OPNsense 整机重启验证，原生启动恢复持久规则和本地恢复服务，正式只读入口继续核对安装及管理路径。跨平台故障补偿和未确认批次的启动恢复仍待验收。[整机重启验收](verification/opnsense-native-reboot-2026-11-26.json)

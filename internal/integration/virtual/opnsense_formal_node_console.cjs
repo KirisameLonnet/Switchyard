@@ -7,14 +7,15 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
 const [exchange, container, applyGateway] = process.argv.slice(2);
-const currentObservation = ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport', 'observe-follow'].includes(applyGateway);
+const follow = applyGateway === 'observe-follow' || applyGateway === 'observe-follow-expiry';
+const currentObservation = follow || ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport'].includes(applyGateway);
 const docker = promisify(execFile);
 
-async function until(read, deadline, what) {
+async function until(read, deadline, what, interval = 100) {
   for (const stop = Date.now() + deadline; Date.now() < stop;) {
     const result = await read();
     if (result) return result;
-    await delay(100);
+    await delay(interval);
   }
   throw new Error(`timed out waiting for ${what}`);
 }
@@ -27,12 +28,12 @@ async function publish(file, value) {
   if (status !== 0) throw new Error(`could not publish ${file}`);
 }
 
-async function readControlFile(path) {
+async function readControlFile(path, tolerateTimeout = false) {
   try {
-    const reply = await docker('docker', ['exec', '--user', '10000', container, 'cat', path], { timeout: 2000 });
+    const reply = await docker('docker', ['exec', '--user', '10000', container, 'cat', path], { timeout: tolerateTimeout ? 4000 : 2000 });
     return reply.stdout;
   } catch (err) {
-    if (err.code !== 1) throw err;
+    if (err.code !== 1 && !(tolerateTimeout && err.killed && err.signal === 'SIGTERM')) throw err;
   }
 }
 
@@ -93,7 +94,9 @@ async function run() {
     if (!observation.startsWith('{')) throw new Error(`OPNsense observation failed: ${observation}`);
     await read(/^SWY_PF_AWAIT_REQUEST\r?\n/m, 8000);
     await publish('/tmp/pf-release-observation.json', JSON.parse(observation));
-    const request = await until(() => readControlFile('/tmp/pf-node-request.json'), 45000, 'current scoped permit request');
+    const awaitingExpiry = applyGateway === 'observe-follow-expiry';
+    const request = await until(() => readControlFile('/tmp/pf-node-request.json', awaitingExpiry),
+      awaitingExpiry ? 115000 : 45000, 'current scoped permit request', awaitingExpiry ? 1200 : 100);
     await sendRequest(request);
     const [reply] = await read(/^(?:\{"switchyardFixture":"pf-live-node-prepared",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 27000);
     if (!reply.startsWith('{')) throw new Error(`OPNsense node command failed: ${reply}`);
@@ -119,7 +122,7 @@ async function run() {
     if (applyGateway === 'sign-receipt' || currentObservation) {
       const [, proof] = await read(/^SWY_PF_SIGNED_RECEIPT=(\{[^\r\n]+\})\r?\n/m, 20000);
       await publish('/tmp/pf-gateway-signed.json', JSON.parse(proof));
-      if (applyGateway === 'observe-follow') {
+      if (follow) {
         process.stdout.write('The native follower persisted its signed result while the receipt endpoint was unreachable.\n');
       } else {
         process.stdout.write(currentObservation
@@ -128,7 +131,7 @@ async function run() {
       }
     }
     if (currentObservation) {
-      if (applyGateway === 'observe-follow') {
+      if (follow) {
         await until(() => readControlFile('/tmp/pf-follow-resume'), 12000, 'confirmed absence of upstream receipt');
         send('SWY_PF_FOLLOW_RESUME');
         await read(/^SWY_PF_FOLLOW_READY\r?\n/m, 30000);

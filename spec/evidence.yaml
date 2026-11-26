@@ -2293,3 +2293,21 @@ evidence:
       - icsm-92
     limitations:
       - 可选兼容性，覆盖一个实际路由器
+  - id: icsm-1020
+    title: 真实 OPNsense 节点首许可过期后按下一 fence 安装并恢复上报
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/opnsense-initial-permit-renewal-2026-11-26.json
+    scenario: 两正式协调器等待实际首许可到期后续签到 fence 2，真实 FreeBSD 初次安装、切换 IPv4 TCP 出口和进程中断后精确回执；正式读取拒绝未知水位
+    version: b679786 加本提交，OPNsense 26.1.11_10，etcd 3.6.17，QEMU 11.1.3
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-932
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-98
+    limitations:
+      - 一个真实 OPNsense 路由器；未覆盖跨平台实际转发、后继失败恢复或跨权威代次

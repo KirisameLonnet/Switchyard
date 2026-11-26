@@ -241,7 +241,7 @@ func signOPNsenseCurrent(authority string, installed domain.SignedOPNsenseInstal
 
 func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsenseAssignment, error) {
 	plan := assignment.Artifact.Plan
-	result := agent.OPNsenseAssignment{Permit: assignment.Permit, DataDevices: make(map[string]bool)}
+	result := agent.OPNsenseAssignment{Permit: assignment.Permit, UnconfirmedInitial: assignment.UnconfirmedInitial, DataDevices: make(map[string]bool)}
 	for _, ingress := range plan.ManagedIngress {
 		result.Ingress = append(result.Ingress, opnsense.IngressIdentity{Device: ingress.Device, Source: ingress.Source})
 		result.DataDevices[ingress.Device] = true

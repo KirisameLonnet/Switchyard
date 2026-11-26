@@ -38,7 +38,7 @@ func opnsenseSignedReceiptFixture() bool {
 
 func opnsenseCurrentObservationFixture() bool {
 	switch os.Getenv("SWITCHYARD_PF_TEST_APPLY") {
-	case "observe-receipt", "observe-readiness", "observe-successor", "observe-reboot", "observe-transport", "observe-follow":
+	case "observe-receipt", "observe-readiness", "observe-successor", "observe-reboot", "observe-transport", "observe-follow", "observe-follow-expiry":
 		return true
 	default:
 		return false

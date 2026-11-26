@@ -69,6 +69,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == pfLiveServeMode && opnsenseRebootFixture() {
 		deadline = 220 * time.Second
 	}
+	if mode == pfLiveServeMode && opnsenseFollowExpiryFixture() {
+		deadline = 250 * time.Second
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), deadline)
 	defer cancel()
 	waitForBootstrapSocket(t, ctx)

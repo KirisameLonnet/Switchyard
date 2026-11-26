@@ -19,10 +19,11 @@ const opnsenseJournalSchema = "switchyard.node-opnsense-gateway.v1"
 const opnsenseJournalLimit = 384 << 10
 
 type OPNsenseAssignment struct {
-	Permit      domain.OPNsensePlanPermit
-	Rules       []domain.OPNsenseRuleEvidence
-	Ingress     []opnsense.IngressIdentity
-	DataDevices map[string]bool
+	UnconfirmedInitial bool
+	Permit             domain.OPNsensePlanPermit
+	Rules              []domain.OPNsenseRuleEvidence
+	Ingress            []opnsense.IngressIdentity
+	DataDevices        map[string]bool
 }
 
 type OPNsenseInstallResult struct {
@@ -107,7 +108,7 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 	}
 	var record opnsenseJournalRecord
 	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &record)
-	if err != nil || found && !record.valid() || !found && (p.NodeFence != 1 || p.ExpectedCurrentRevision != 0) {
+	if err != nil || found && !record.valid() || !found && (!assignment.UnconfirmedInitial || p.ExpectedCurrentRevision != 0) {
 		return empty, ErrOPNsenseNode
 	}
 	if record.Phase == "conflict" {
@@ -195,7 +196,7 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 }
 
 func opnsensePermitRenewed(previous, current domain.OPNsensePlanPermit) bool {
-	if current.NodeFence <= previous.NodeFence || current.NodeFence-previous.NodeFence != 1 || current.OperationID == previous.OperationID {
+	if current.NodeFence <= previous.NodeFence || current.OperationID == previous.OperationID {
 		return false
 	}
 	previous.NodeFence, previous.OperationID, previous.ExpiresAt = current.NodeFence, current.OperationID, current.ExpiresAt

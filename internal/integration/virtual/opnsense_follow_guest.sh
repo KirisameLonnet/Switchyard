@@ -11,6 +11,9 @@ wait_follower_state() {
 }
 
 exercise_opnsense_follow() {
+  journal=/conf/switchyard/opnsense-gateway.json
+  pending=/conf/switchyard/opnsense-receipt.json
+  test ! -e "$journal" && test ! -e "$pending"
   for file in /mnt/probe/pf-node-client/work-assigned*; do
     install -m 0600 "$file" "$client_dir/"
   done
@@ -26,9 +29,7 @@ exercise_opnsense_follow() {
   follower_pid=$!
   wait_follower_state "$work/pf-follow-offline.log" unavailable 200
   grep -Fq 'code = Unavailable' "$work/pf-follow-offline.log"
-  journal=/conf/switchyard/opnsense-gateway.json
-  pending=/conf/switchyard/opnsense-receipt.json
-  jq -e '.phase == "verified" and .permit.nodeFence == 1' "$journal" >/dev/null
+  jq -e --slurpfile request "$work/pf-node-request.json" '.phase == "verified" and .permit.nodeFence == $request[0].nodeFence' "$journal" >/dev/null
   cp "$pending" "$work/pf-killed-proof.json"
   jq -e --slurpfile checked "$journal" '.installation.permit == $checked[0].permit and (.signature | length == 86)' "$pending" >/dev/null
   kill -KILL "$follower_pid"

@@ -24,7 +24,11 @@ import (
 )
 
 func opnsenseFollowFixture() bool {
-	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-follow"
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-follow" || opnsenseFollowExpiryFixture()
+}
+
+func opnsenseFollowExpiryFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-follow-expiry"
 }
 
 func verifyOPNsenseAutomaticAssignment(t *testing.T, ctx context.Context, config serveConfig, intent, authority *clientv3.Client,
@@ -48,6 +52,36 @@ func verifyOPNsenseAutomaticAssignment(t *testing.T, ctx context.Context, config
 		t.Fatal("coordinator issued an unexpected native OPNsense scope")
 	}
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	count := 1
+	if opnsenseFollowExpiryFixture() {
+		original := p
+		expiry, err := time.Parse(time.RFC3339, original.ExpiresAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitServeTestWithin(t, ctx, nil, 110*time.Second, "real expiry and new fence before the first node has started", func() bool {
+			rows, err := intent.Get(ctx, prefix+"/opnsense-current")
+			return err == nil && len(rows.Kvs) == 1 && json.Unmarshal(rows.Kvs[0].Value, &assignment) == nil &&
+				assignment.Permit.NodeFence > original.NodeFence
+		})
+		p = assignment.Permit
+		next := original
+		next.OperationID, next.NodeFence, next.ExpiresAt = p.OperationID, p.NodeFence, p.ExpiresAt
+		if time.Now().Before(expiry) || p.NodeFence != original.NodeFence+1 || p.OperationID == original.OperationID || !reflect.DeepEqual(next, p) {
+			t.Fatal("the coordinator did not renew only the expired unconfirmed first assignment")
+		}
+		oldKey := prefix + "/opnsense-operations/" + encode(original.OperationID)
+		watermark := prefix + "/opnsense-confirmed"
+		rows, err := intent.Txn(ctx).Then(clientv3.OpGet(oldKey), clientv3.OpGet(watermark)).Commit()
+		var oldAssignment etcd.OPNsenseAssignment
+		if err != nil || len(rows.Responses) != 2 || len(rows.Responses[0].GetResponseRange().Kvs) != 1 ||
+			json.Unmarshal(rows.Responses[0].GetResponseRange().Kvs[0].Value, &oldAssignment) != nil ||
+			!reflect.DeepEqual(oldAssignment.Permit, original) || len(rows.Responses[1].GetResponseRange().Kvs) != 0 {
+			t.Fatal("renewal rewrote the original operation or manufactured installed state")
+		}
+		count = 2
+		t.Log("actual permit expired before the native node first started; both coordinators retained the original and issued one fresh fence for the same unconfirmed Work")
+	}
 	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode(config.Recovery.Epoch))
 	serveTestNodeACL(t, ctx, intent, "intent", config.ETCD.Root+"/authority/writer-head", resource, resource+"-compilation-inputs-generation",
 		prefix+"/opnsense-current", prefix+"/opnsense-operations/"+encode(p.OperationID),
@@ -57,8 +91,13 @@ func verifyOPNsenseAutomaticAssignment(t *testing.T, ctx context.Context, config
 	verifyOPNsenseGuestPreparation(t, ctx, req, p.PlanHash)
 	verifyOPNsenseGuestReceipt(t, ctx, "", "", prefix, intent, first, second, p)
 	operations, err := intent.Get(ctx, prefix+"/opnsense-operations/", clientv3.WithPrefix())
-	if err != nil || len(operations.Kvs) != 1 || operations.Kvs[0].CreateRevision != operations.Kvs[0].ModRevision {
-		t.Fatalf("competing replicas did not share one immutable operation: %v", err)
+	if err != nil || len(operations.Kvs) != count {
+		t.Fatalf("competing replicas did not share one immutable operation per fence: %v", err)
+	}
+	for _, row := range operations.Kvs {
+		if row.CreateRevision != row.ModRevision {
+			t.Fatal("a PF operation history was rewritten")
+		}
 	}
 }
 

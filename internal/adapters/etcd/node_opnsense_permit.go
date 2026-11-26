@@ -23,8 +23,9 @@ import (
 var ErrOPNsensePermit = errors.New("OPNsense assignment is stale or not authorized for this node scope")
 
 type OPNsenseAssignment struct {
-	Permit   domain.OPNsensePlanPermit     `json:"permit"`
-	Artifact compiler.OPNsenseNodeArtifact `json:"artifact"`
+	UnconfirmedInitial bool                          `json:"-"`
+	Permit             domain.OPNsensePlanPermit     `json:"permit"`
+	Artifact           compiler.OPNsenseNodeArtifact `json:"artifact"`
 }
 
 type opnsenseRecord struct {
@@ -201,7 +202,7 @@ func (s *Store) issueOPNsensePlan(ctx context.Context, p domain.OPNsensePlanPerm
 		}
 		conditions = append(conditions, recordCondition(priorOperation, proof[0]))
 	}
-	confirmed, err := s.opnsenseActivationConditions(ctx, p)
+	confirmed, _, err := s.opnsenseActivationConditions(ctx, p)
 	if err != nil {
 		return ErrOPNsensePermit
 	}
@@ -283,11 +284,13 @@ func (a *NodeBlockAuthority) readOPNsensePlan(ctx context.Context, intent *clien
 		clientv3.Compare(clientv3.ModRevision(keys.current), "=", assignment.ReleaseRevision),
 		clientv3.Compare(clientv3.Value(inputFence), "=", assignment.InputFence), clientv3.Compare(clientv3.LeaseValue(inputFence), "=", 0)}
 	var dependencies routedDependencyChecks
+	unconfirmed := false
 	if !confirmed {
-		baseline, err := s.opnsenseActivationConditions(ctx, p)
+		baseline, initial, err := s.opnsenseActivationConditions(ctx, p)
 		if err != nil {
 			return empty, ErrOPNsensePermit
 		}
+		unconfirmed = initial
 		conditions = append(conditions, baseline...)
 		dependencies, err = s.recheckReleaseDependencies(ctx, opnsenseDependencyIdentity(p), assignment.Dependencies)
 		if err != nil || !dependencies.fresh() {
@@ -308,6 +311,7 @@ func (a *NodeBlockAuthority) readOPNsensePlan(ctx context.Context, intent *clien
 		return empty, ErrOPNsensePermit
 	}
 	result := ConfirmedOPNsenseAssignment{OPNsenseAssignment: assignment.OPNsenseAssignment}
+	result.UnconfirmedInitial = unconfirmed
 	if confirmed {
 		history, watermark := pointer[1], pointer[2]
 		receipt, valid := decodeOPNsenseReceipt(history, a.fence.head, req.NodeRecoveryScope)

@@ -141,32 +141,32 @@ func opnsenseReceiptPrecedes(prior, next domain.OPNsensePlanPermit) bool {
 		prior.NodeFence < next.NodeFence && prior.OperationID != next.OperationID
 }
 
-// A successor may execute only with its confirmed baseline intact. A replay of
-// the exact successor can also use its own receipt once that baseline advanced.
-func (s *Store) opnsenseActivationConditions(ctx context.Context, p domain.OPNsensePlanPermit) ([]clientv3.Cmp, error) {
-	if p.ExpectedCurrentRevision == 0 {
-		return nil, nil
-	}
+// Activation pins either a genuinely unconfirmed first install or the exact
+// signed baseline. An exact replay can use its own committed receipt.
+func (s *Store) opnsenseActivationConditions(ctx context.Context, p domain.OPNsensePlanPermit) ([]clientv3.Cmp, bool, error) {
 	_, watermark := opnsenseReceiptKeys(s.root, p.NodeRecoveryScope, p.OperationID)
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(watermark)).Commit()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	rows, err := transactionReads(reply.Responses, 1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	installed := rows[0]
+	if installed == nil && p.ExpectedCurrentRevision == 0 {
+		return []clientv3.Cmp{recordCondition(watermark, nil)}, true, nil
+	}
 	proof, valid := decodeOPNsenseReceipt(installed, s.writer.head, p.NodeRecoveryScope)
 	prior := proof.Installation.Permit
 	if !valid || !(opnsenseReceiptPrecedes(prior, p) || reflect.DeepEqual(prior, p)) {
-		return nil, domain.ErrOPNsenseReceipt
+		return nil, false, domain.ErrOPNsenseReceipt
 	}
 	history, err := s.opnsenseReceiptHistory(ctx, prior, installed, watermark)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return []clientv3.Cmp{recordCondition(watermark, installed), history}, nil
+	return []clientv3.Cmp{recordCondition(watermark, installed), history}, false, nil
 }
 
 func (s *Store) opnsenseReceiptHistory(ctx context.Context, p domain.OPNsensePlanPermit, installed *mvccpb.KeyValue,
