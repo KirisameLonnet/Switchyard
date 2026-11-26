@@ -34,9 +34,9 @@
   "gate": {
     "makeCheck": {
       "exit": 0,
-      "sha256": "ce57adab2f3dc9e0c611b0b37e27dfa3115d01f5345c85b02ef21076fa11dae2",
-      "tree": "42f55ff 干净检出（含本记录）；复用主工作树 tools/icsm 与 web/node_modules 构建产物",
-      "log": "/tmp/check-42f55ff.log",
+      "sha256": "89e7b6894906aad82496f4cd9cdb96139d7821a4fb09dd6f672136d7843bd922",
+      "tree": "deadd10 干净检出（含三次运行的完整记录）",
+      "log": "/tmp/check-deadd10.log",
       "highlights": [
         "validate 0 error",
         "gofmt/go vet/go test ./... 全通过",
@@ -45,6 +45,13 @@
         "check-workspace 通过",
         "git diff --check 干净"
       ]
+    },
+    "makeCheckOn42f55ff": {
+      "exit": 0,
+      "sha256": "ce57adab2f3dc9e0c611b0b37e27dfa3115d01f5345c85b02ef21076fa11dae2",
+      "tree": "42f55ff 干净检出（含本记录初版：两次运行）",
+      "log": "/tmp/check-42f55ff.log",
+      "supersededBy": "makeCheck"
     },
     "makeCheckBeforeRecord": {
       "exit": 0,
@@ -55,7 +62,7 @@
     "mcpSmoke": {
       "exit": 0,
       "sha256": "30e67ab94a2e568532836596e3ef8a9afbc049dfeebd23f70d96907969d0efa9",
-      "log": "/tmp/mcp-smoke.log",
+      "log": "/tmp/mcp-deadd10.log",
       "output": "MCP smoke passed: initialize, tool catalog, Switchyard query, read-only validation."
     }
   },
