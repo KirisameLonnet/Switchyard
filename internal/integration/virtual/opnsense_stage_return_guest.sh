@@ -65,14 +65,16 @@ prepare_egress() {
 }
 route -n add -host 192.0.2.42 192.0.2.44
 reject_changed_return assigned
-route -n add -host 198.51.100.14 192.0.2.44
+stage_gateway=198.51.100.14
+if [ -f /mnt/probe/activate-route-stage ]; then stage_gateway=198.51.101.15; fi
+route -n add -host "$stage_gateway" 192.0.2.44
 if prepare_egress assigned > "$work/stage-egress-rejected.json" 2> "$work/stage-egress-denied"; then
   echo 'native egress stage accepted a moved gateway'
   exit 1
 fi
 test ! -s "$work/stage-egress-rejected.json"
 grep -q 'OPNsense native stage egress could not be verified' "$work/stage-egress-denied" || { cat "$work/stage-egress-denied"; exit 1; }
-route -n delete -host 198.51.100.14
+route -n delete -host "$stage_gateway"
 prepare_egress assigned > "$work/stage-egress.json"
 prepare_egress replica | cmp - "$work/stage-egress.json"
 route -n delete -host 192.0.2.42
@@ -85,6 +87,21 @@ reject_changed_return assigned --refresh
 route -n delete -host 192.0.2.42
 prepare_return assigned discover --refresh > "$work/stage-new-sample.json"
 prepare_egress replica --refresh > "$work/stage-egress-sample.json"
+if [ -f /mnt/probe/activate-route-stage ]; then
+  service switchyard_gateway start
+  ready=0
+  for attempt in $(seq 1 50); do
+    if [ -f /conf/switchyard/.gateway-watch ] &&
+       ! /usr/bin/lockf -t 0 -k /conf/switchyard/.gateway-watch /usr/bin/true 2>/dev/null; then
+      ready=1
+      break
+    fi
+    sleep .1
+  done
+  test "$ready" = 1
+  pfctl -k 192.0.2.42 -k 203.0.113.70
+  prepare_protect replica --refresh > "$work/stage-protect-latest.json"
+fi
 jq -es '.[0].observation.receiptSha256 == .[1].observation.receiptSha256 and .[0].signature != .[1].signature' \
   "$work/stage-sample.json" "$work/stage-new-sample.json" > /dev/null
 if [ -f /mnt/probe/follow-route-stages ]; then
@@ -119,3 +136,35 @@ echo 'native OPNsense signed new readiness samples across both replicas, and rej
 echo 'native OPNsense discovered its current PrepareReturn from Work without a permit file'
 echo 'native OPNsense refused a moved egress gateway and signed the repaired egress while return remained broken'
 jq -ncM --slurpfile result "$work/stage-verified.json" '{switchyardFixture:"pf-staged-return",result:$result[0]}'
+if [ -f /mnt/probe/activate-route-stage ]; then
+  echo 'SWY_PF_AWAIT_ACTIVATION'
+  activation="$work/pf-stage-activate-permit.json"
+  read_pf_request "$activation"
+  activate_ingress() {
+    local replica="$1" management="$2"
+    shift 2
+    /mnt/probe/switchyard node-opnsense-activate-ingress --config "$work/stage-$replica.json" \
+      --management "$management" --sign-key "$client_dir/routed-signing.seed" "$@"
+  }
+  jq '.peerKeySha256 = ("0" * 64)' "$client_dir/management.json" > "$work/stage-bad-management.json"
+  if activate_ingress assigned "$work/stage-bad-management.json" --permit "$activation" > "$work/stage-rejected-activation.json" 2> "$work/stage-activation-denied"; then
+    echo 'stage activation accepted an unverified management peer'
+    exit 1
+  fi
+  test ! -s "$work/stage-rejected-activation.json"
+  grep -q 'management path' "$work/stage-activation-denied" || { cat "$work/stage-activation-denied"; exit 1; }
+  test "$(sha256 -q /conf/config.xml)" = "$config_before"
+  test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
+  activate_ingress assigned "$client_dir/management.json" --permit "$activation" > /dev/null
+  activate_ingress replica "$client_dir/management.json" > "$work/stage-activated.json"
+  activate_ingress replica "$client_dir/management.json" --refresh > "$work/stage-activation-sample.json"
+  test "$(sha256 -q /conf/config.xml)" != "$config_before"
+  test "$(pfctl -P -a '*' -s rules | sha256 -q)" != "$pf_before"
+  packet_connect 192.0.2.42 45124 swy-exit-b
+  packet_connect 192.0.2.43 45125 blocked
+  packet_connect 192.0.2.44 45126 swy-exit-a
+  acl_probe 192.0.2.42 45127 blocked
+  acl_probe 192.0.2.44 45128 swy-exit-a
+  echo 'native OPNsense stage rejected the wrong management peer, switched the approved TCP flow, replayed the receipt and preserved the adjacent ACL'
+  jq -ncM --slurpfile result "$work/stage-activated.json" '{switchyardFixture:"pf-staged-activation",result:$result[0]}'
+fi

@@ -61,13 +61,18 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		}
 	}
 	registerServeCompilationInputs(t, ctx, dir, config, inputs)
+	activating := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE") == "1"
+	egressID := "egress-a"
+	if activating {
+		egressID = "egress-b"
+	}
 	candidate := []byte(testJSON(t, map[string]any{"schemaVersion": "switchyard.intent.v1", "tenantId": pfReleaseTenant,
 		"defaultAction": map[string]any{"kind": "block"}, "addressGroups": []any{},
 		"rules": []map[string]any{{"id": "pf-staged", "order": 10, "match": map[string]any{
 			"sources":      []string{netip.PrefixFrom(rule.Source, rule.Source.BitLen()).String()},
 			"destinations": []string{netip.PrefixFrom(rule.Destination, rule.Destination.BitLen()).String()},
 			"protocols":    []uint16{traffic.protocol}, "destinationPorts": []map[string]uint16{{"first": rule.DestinationPort, "last": rule.DestinationPort}},
-		}, "action": map[string]any{"kind": "route", "egress": "egress-a"}}},
+		}, "action": map[string]any{"kind": "route", "egress": egressID}}},
 	}))
 	candidate64 := base64.StdEncoding.EncodeToString(candidate)
 	var hash string
@@ -169,7 +174,11 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		samples := rows.Responses[1].GetResponseRange().Kvs
 		var observedBoundary domain.SignedRouteStageReceipt
 		var refreshedBoundary domain.SignedRouteStageObservation
-		if len(ready) != 1 || ready[0].Version != 1 || len(samples) != 1 || !validSampleCount(samples[0].Version, 1) ||
+		expected := int64(1)
+		if activating {
+			expected++
+		}
+		if len(ready) != 1 || ready[0].Version != 1 || len(samples) != 1 || !validSampleCount(samples[0].Version, expected) ||
 			samples[0].ModRevision <= ready[0].ModRevision ||
 			json.Unmarshal(ready[0].Value, &observedBoundary) != nil || json.Unmarshal(samples[0].Value, &refreshedBoundary) != nil ||
 			!observedBoundary.Receipt.Permit.Equal(ingressPermit) || !refreshedBoundary.Observation.Matches(observedBoundary) {
@@ -200,4 +209,46 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 	if following {
 		t.Log("actual OPNsense follower reobserved egress, return and ingress protection through an official Work replica using the retained native journals")
 	}
+	if !activating {
+		return
+	}
+	var activation domain.RouteStagePermit
+	run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "pf-native-activate", 90}, &activation)
+	writeServeTestJSON(t, "/tmp/pf-stage-activate-request.json", activation)
+	const activated = "/tmp/pf-stage-activate-result.json"
+	waitServeTestWithin(t, ctx, nil, 42*time.Second, "native OPNsense activation result", func() bool {
+		_, err := os.Stat(activated)
+		return err == nil
+	})
+	var installed domain.SignedRouteStageReceipt
+	if readAuthorizeInput(activated, &installed, 32<<10) != nil || !installed.Receipt.Permit.Equal(activation) {
+		t.Fatal("native OPNsense activation proof did not match the assigned permit")
+	}
+	rows, err := intent.Txn(ctx).Then(
+		clientv3.OpGet(checkPrefix+"ready/"+encoded([]byte(activation.Target.StepID))),
+		clientv3.OpGet(checkPrefix+"receipts/"+encoded([]byte(activation.OperationID))),
+		clientv3.OpGet(checkPrefix+"observations/"+encoded([]byte(activation.Target.StepID))),
+	).Commit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := rows.Responses[0].GetResponseRange().Kvs
+	journal := rows.Responses[1].GetResponseRange().Kvs
+	fresh := rows.Responses[2].GetResponseRange().Kvs
+	var measured domain.SignedRouteStageObservation
+	if len(active) != 1 || len(journal) != 1 || len(fresh) != 1 || active[0].Version != 1 || journal[0].Version != 1 ||
+		active[0].ModRevision != journal[0].ModRevision || fresh[0].ModRevision <= active[0].ModRevision ||
+		string(active[0].Value) != string(journal[0].Value) || string(active[0].Value) != testJSON(t, installed) ||
+		json.Unmarshal(fresh[0].Value, &measured) != nil || !measured.Observation.Matches(installed) {
+		t.Fatal("activation proof and fresh measurement did not survive exact replay across both Work replicas")
+	}
+	for _, client := range []*http.Client{browser, peer} {
+		code, body := serveTestRequest(t, ctx, client, http.MethodGet, "/v1/commit-work"+query, nil, false)
+		var response v1.GetCommitWorkResponse
+		if code != http.StatusOK || protojson.Unmarshal(body, &response) != nil || response.PlanHash != hash ||
+			response.GetRoutedInstallation().GetPhase() != v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_PARTIAL {
+			t.Fatalf("single native OPNsense activation should leave the mixed installation partial: %d %s", code, body)
+		}
+	}
+	t.Logf("real OPNsense ActivateIngress switched the scoped TCP path for v2 %s, reported through both Work replicas and kept the Linux scope awaiting", hash)
 }

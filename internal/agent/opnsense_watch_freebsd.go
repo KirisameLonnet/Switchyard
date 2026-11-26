@@ -155,8 +155,17 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 	if err != nil || found && !record.valid() {
 		return "", ErrJournal
 	}
-	if !found || record.Phase == "verified" || record.Phase == "restored" || record.Phase == "conflict" {
+	if !found || record.Phase == "restored" || record.Phase == "conflict" {
 		return "", nil
+	}
+	if record.Phase == "verified" {
+		if record.StageStepID == "" {
+			return "", nil
+		}
+		sealed, err := finalizedOPNsenseStageActivation(journal, record)
+		if err != nil || sealed {
+			return "", err
+		}
 	}
 	recovery := record.Recovery
 	if recovery == nil {

@@ -54,6 +54,10 @@ prepare_formal_opnsense_node() {
         test "${SWITCHYARD_PF_TEST_GUARDED:-0}" = 1
         touch "$work/pf-iso/follow-route-stages"
       fi
+      if [ "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" = 1 ]; then
+        test "${SWITCHYARD_PF_TEST_GUARDED:-0}" = 1
+        touch "$work/pf-iso/activate-route-stage" "$work/pf-iso/apply-gateway"
+      fi
       ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;

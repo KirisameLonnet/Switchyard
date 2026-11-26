@@ -1,0 +1,356 @@
+//go:build freebsd
+
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/opnsense"
+)
+
+const opnsenseActivationStageSchema = "switchyard.opnsense-route-activate-checkpoint.v2"
+
+type opnsenseStageActivation struct {
+	Schema          string                          `json:"schemaVersion"`
+	Permit          domain.RouteStagePermit         `json:"permit"`
+	SignerPublicKey string                          `json:"signerPublicKey"`
+	NativeDigest    string                          `json:"nativeJournalSha256,omitempty"`
+	Proof           *domain.SignedRouteStageReceipt `json:"proof,omitempty"`
+}
+
+func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.ManagementPath, permit domain.RouteStagePermit,
+	key ed25519.PrivateKey, authorize func(context.Context) ([]byte, error),
+) (domain.SignedRouteStageReceipt, error) {
+	var empty domain.SignedRouteStageReceipt
+	if ctx == nil || authorize == nil || !validInitialOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
+		return empty, domain.ErrRouteStagePermit
+	}
+	if err := ensureOPNsenseJournalDirectory(); err != nil {
+		return empty, err
+	}
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	file := opnsenseActivationStageFile(permit.Target.StepID)
+	checkpoint, found, err := readOPNsenseStageActivation(journal, file)
+	signer := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
+	if err != nil || found && (checkpoint.SignerPublicKey != signer || !checkpoint.Permit.Equal(permit)) {
+		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
+	if checkpoint.Proof != nil && !permit.ValidAt(time.Now()) {
+		return *checkpoint.Proof, nil
+	}
+	claimed, err := authorize(ctx)
+	if err != nil {
+		return empty, err
+	}
+	artifact, _, err := compiler.VerifyStagedRoutePermit(claimed, permit, time.Now())
+	if err != nil {
+		return empty, err
+	}
+	assignment, err := initialOPNsenseStageAssignment(permit, artifact.OPNsense)
+	if err != nil {
+		return empty, err
+	}
+	expiry, err := time.Parse(time.RFC3339, assignment.Permit.ExpiresAt)
+	if err != nil || !time.Now().Before(expiry) {
+		return empty, domain.ErrRouteStagePermit
+	}
+	if err := opnsense.CheckGatewayMutationSupport(ctx); err != nil {
+		return empty, err
+	}
+	if err := verifyOPNsenseStagePreparations(ctx, journal, permit, key, artifact); err != nil {
+		return empty, err
+	}
+	if !found {
+		var previous opnsenseJournalRecord
+		exists, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &previous)
+		if err != nil || exists {
+			return empty, ErrOPNsenseNode
+		}
+		checkpoint = opnsenseStageActivation{Schema: opnsenseActivationStageSchema, Permit: permit, SignerPublicKey: signer}
+		if err := journal.writeRecord(file, routeStageJournalLimit, checkpoint); err != nil {
+			return empty, err
+		}
+	}
+	reauthorize := func(ctx context.Context) (OPNsenseAssignment, error) {
+		current, err := authorize(ctx)
+		if err != nil || !bytes.Equal(claimed, current) || !permit.ValidAt(time.Now()) {
+			return OPNsenseAssignment{}, errors.Join(domain.ErrRouteStagePermit, err)
+		}
+		return assignment, nil
+	}
+	result, err := applyOPNsenseGatewayLocked(ctx, journal, management, assignment, expiry, reauthorize)
+	if err != nil {
+		return empty, err
+	}
+	var native opnsenseJournalRecord
+	present, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &native)
+	if err != nil || !present || !native.valid() || native.Phase != "verified" || native.StageStepID != permit.Target.StepID {
+		return empty, ErrOPNsenseNode
+	}
+	unconfirmed := func(err error) (domain.SignedRouteStageReceipt, error) {
+		if checkpoint.Proof == nil {
+			err = errors.Join(err, restoreOPNsenseGateway(ctx, journal, native, assignment))
+		}
+		return empty, err
+	}
+	if err := verifyOPNsenseStagePreparations(ctx, journal, permit, key, artifact); err != nil {
+		return unconfirmed(err)
+	}
+	if _, err := reauthorize(ctx); err != nil {
+		return unconfirmed(err)
+	}
+	nativeDigest, err := digestOPNsenseStageValue(native)
+	if err != nil {
+		return unconfirmed(err)
+	}
+	if checkpoint.Proof != nil {
+		if checkpoint.NativeDigest != nativeDigest {
+			return empty, ErrOPNsenseNode
+		}
+		return *checkpoint.Proof, nil
+	}
+	checkpoint.NativeDigest = nativeDigest
+	digest, err := checkpoint.digest()
+	if err != nil {
+		return unconfirmed(err)
+	}
+	observation, err := digestOPNsenseStageValue(result)
+	if err != nil {
+		return unconfirmed(err)
+	}
+	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
+		Permit: permit, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), ObservationDigest: observation, JournalDigest: digest}, key)
+	if err != nil {
+		return unconfirmed(err)
+	}
+	checkpoint.Proof = &proof
+	if err := journal.writeRecord(file, routeStageJournalLimit, checkpoint); err != nil {
+		return empty, err
+	}
+	return proof, nil
+}
+
+func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.ManagementPath, permit domain.RouteStagePermit,
+	key ed25519.PrivateKey, authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+) (domain.SignedRouteStageObservation, error) {
+	var empty domain.SignedRouteStageObservation
+	if ctx == nil || authorize == nil || !validInitialOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
+		return empty, domain.ErrRouteStageObservation
+	}
+	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer journal.close()
+	checkpoint, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(permit.Target.StepID))
+	signer := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
+	if err != nil || !found || checkpoint.Proof == nil || checkpoint.SignerPublicKey != signer || !checkpoint.Permit.Equal(permit) {
+		return empty, errors.Join(domain.ErrRouteStageObservation, err)
+	}
+	var native opnsenseJournalRecord
+	present, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &native)
+	if err != nil || !present || !native.valid() || native.Phase != "verified" || native.StageStepID != permit.Target.StepID {
+		return empty, ErrOPNsenseNode
+	}
+	digest, err := digestOPNsenseStageValue(native)
+	if err != nil || digest != checkpoint.NativeDigest {
+		return empty, ErrOPNsenseNode
+	}
+	proof := *checkpoint.Proof
+	claimed, err := authorize(ctx, proof)
+	if err != nil {
+		return empty, err
+	}
+	original, _ := time.Parse(time.RFC3339Nano, proof.Receipt.ObservedAt)
+	artifact, _, err := compiler.VerifyStagedRoutePermit(claimed, permit, original)
+	if err != nil {
+		return empty, err
+	}
+	assignment, err := initialOPNsenseStageAssignment(permit, artifact.OPNsense)
+	if err != nil {
+		return empty, err
+	}
+	if err := verifyOPNsenseStagePreparations(ctx, journal, permit, key, artifact); err != nil {
+		return empty, err
+	}
+	verify := func() error {
+		current, err := authorize(ctx, proof)
+		if err != nil || !bytes.Equal(claimed, current) {
+			return errors.Join(domain.ErrRouteStageObservation, err)
+		}
+		return nil
+	}
+	active, err := opnsense.ObserveGatewayBatch(ctx, assignment.Rules, true)
+	if err != nil {
+		return empty, err
+	}
+	result, err := verifyOPNsenseActivation(ctx, journal, native, assignment, management, verify, active)
+	if err != nil {
+		return empty, err
+	}
+	resultDigest, err := digestOPNsenseStageValue(result)
+	if err != nil {
+		return empty, err
+	}
+	receiptDigest, err := proof.Digest()
+	sample := domain.RouteStageObservation{SchemaVersion: domain.RouteStageObservationVersion, Target: permit.Target,
+		OperationID: permit.OperationID, ReceiptDigest: receiptDigest, ObservationDigest: resultDigest,
+		ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	if err != nil || !sample.Matches(proof) {
+		return empty, domain.ErrRouteStageObservation
+	}
+	return domain.SignRouteStageObservation(sample, key)
+}
+
+func initialOPNsenseStageAssignment(p domain.RouteStagePermit, plan *compiler.OPNsenseStagedPlan) (OPNsenseAssignment, error) {
+	var empty OPNsenseAssignment
+	if !validInitialOPNsenseStageActivation(p) || plan == nil || len(plan.Native.Routes) == 0 {
+		return empty, domain.ErrRouteStagePermit
+	}
+	r := p.Assignment.Release
+	expiry, _ := time.Parse(time.RFC3339Nano, p.ExpiresAt)
+	native := domain.OPNsensePlanPermit{NodeRecoveryScope: p.Target.Scope, OperationID: p.OperationID,
+		AuthorityEpoch: p.Assignment.Epoch, AuthorityGeneration: p.Assignment.AuthorityGeneration, NodeFence: p.AttemptFence,
+		ReleaseResourceID: r.ResourceID, ReleaseWorkID: r.WorkID, TargetRevision: r.Revision, InputGeneration: r.InputGeneration,
+		PlanHash: r.PlanHash, ArtifactDigest: r.ArtifactDigest, ExpiresAt: expiry.UTC().Format(time.RFC3339)}
+	result := OPNsenseAssignment{UnconfirmedInitial: true, StageStepID: p.Target.StepID, DataDevices: make(map[string]bool)}
+	for _, entry := range plan.Native.ManagedIngress {
+		result.Ingress = append(result.Ingress, opnsense.IngressIdentity{Device: entry.Device, Source: entry.Source})
+		result.DataDevices[entry.Device] = true
+	}
+	for _, route := range plan.Native.Routes {
+		if len(route.Candidates) != 1 {
+			return empty, domain.ErrRouteStagePermit
+		}
+		evidence := route.Candidates[0].Evidence
+		rule := evidence.Rule
+		native.Leases = append(native.Leases, domain.OPNsenseRuleLease{UUID: rule.UUID, Lease: rule.Lease})
+		result.Rules = append(result.Rules, evidence)
+		result.DataDevices[rule.CurrentGateway.Device] = true
+		result.DataDevices[rule.TargetGateway.Device] = true
+	}
+	result.Permit = native
+	return result, nil
+}
+
+func verifyOPNsenseStagePreparations(ctx context.Context, journal *nodeJournal, permit domain.RouteStagePermit,
+	key ed25519.PrivateKey, artifact compiler.StagedRouteNodeArtifact,
+) error {
+	observers := map[domain.NativeStage]func(context.Context, compiler.StagedRouteNodeArtifact) (string, error){
+		domain.PrepareEgress: observeOPNsenseRouteEgress, domain.PrepareReturn: observeOPNsenseRouteReturn,
+		domain.ProtectIngress: observeOPNsenseProtectedIngress,
+	}
+	for _, pin := range permit.Prerequisites {
+		if pin.Identity.Scope != permit.Target.Scope {
+			continue
+		}
+		format, _ := readOnlyStageFormat(pin.Identity.Stage)
+		observe := observers[pin.Identity.Stage]
+		if observe == nil {
+			return ErrOPNsenseNode
+		}
+		record, found, err := readOnlyStageJournal(journal, format.filePrefix+pin.Identity.StepID+".json", pin.Identity.Scope, key)
+		previous := record.Proof.Receipt.Permit
+		if err != nil || !found || previous.Assignment != permit.Assignment || previous.Target != pin.Identity ||
+			previous.AttemptFence != pin.AttemptFence || previous.Assignment.Fence != pin.AssignmentFence {
+			return errors.Join(ErrOPNsenseNode, err)
+		}
+		digest, err := record.Proof.Digest()
+		if err != nil || digest != pin.ReceiptDigest {
+			return ErrOPNsenseNode
+		}
+		current, err := observe(ctx, artifact)
+		if err != nil || current != record.Proof.Receipt.ObservationDigest {
+			return errors.Join(ErrOPNsenseNode, err)
+		}
+		delete(observers, pin.Identity.Stage)
+	}
+	if len(observers) != 0 {
+		return ErrOPNsenseNode
+	}
+	return nil
+}
+
+func validInitialOPNsenseStageActivation(p domain.RouteStagePermit) bool {
+	return p.Valid() && p.Target.Platform == "opnsense" && p.Target.Stage == domain.ActivateIngress &&
+		p.Assignment.Fence == 1 && p.Assignment.ExpectedRevision == 0
+}
+
+func opnsenseActivationStageFile(step string) string {
+	return "route-activate-" + step + ".json"
+}
+
+func readOPNsenseStageActivation(journal *nodeJournal, file string) (opnsenseStageActivation, bool, error) {
+	var record opnsenseStageActivation
+	found, err := journal.readRecord(file, routeStageJournalLimit, &record)
+	if err != nil || !found {
+		return record, found, err
+	}
+	signer, err := base64.RawURLEncoding.DecodeString(record.SignerPublicKey)
+	if err != nil || len(signer) != ed25519.PublicKeySize || record.Schema != opnsenseActivationStageSchema ||
+		!validInitialOPNsenseStageActivation(record.Permit) || (record.Proof == nil) != (record.NativeDigest == "") {
+		return opnsenseStageActivation{}, false, ErrJournal
+	}
+	if record.Proof != nil {
+		digest, err := record.digest()
+		identity := domain.NodeRecoverySigner{Scope: record.Permit.Target.Scope, PublicKey: record.SignerPublicKey}
+		if err != nil || record.Proof.Verify(record.Permit, identity) != nil || digest != record.Proof.Receipt.JournalDigest {
+			return opnsenseStageActivation{}, false, ErrJournal
+		}
+	}
+	return record, true, nil
+}
+
+func (a opnsenseStageActivation) digest() (string, error) {
+	if !validJournalDigest(a.NativeDigest) {
+		return "", ErrJournal
+	}
+	a.Proof = nil
+	return digestOPNsenseStageValue(a)
+}
+
+func finalizedOPNsenseStageActivation(journal *nodeJournal, native opnsenseJournalRecord) (bool, error) {
+	stage, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(native.StageStepID))
+	if err != nil || !found {
+		return false, errors.Join(ErrJournal, err)
+	}
+	p, n := stage.Permit, native.Permit
+	r := p.Assignment.Release
+	if p.Target.StepID != native.StageStepID || p.Target.Scope != n.NodeRecoveryScope || p.OperationID != n.OperationID ||
+		p.AttemptFence != n.NodeFence || p.Assignment.Epoch != n.AuthorityEpoch || p.Assignment.AuthorityGeneration != n.AuthorityGeneration ||
+		r.PlanHash != n.PlanHash || r.WorkID != n.ReleaseWorkID || r.ResourceID != n.ReleaseResourceID ||
+		r.Revision != n.TargetRevision || r.InputGeneration != n.InputGeneration || r.ArtifactDigest != n.ArtifactDigest {
+		return false, ErrJournal
+	}
+	if stage.Proof == nil {
+		return false, nil
+	}
+	digest, err := digestOPNsenseStageValue(native)
+	if err != nil || digest != stage.NativeDigest {
+		return false, ErrJournal
+	}
+	return true, nil
+}
+
+func digestOPNsenseStageValue(value any) (string, error) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}

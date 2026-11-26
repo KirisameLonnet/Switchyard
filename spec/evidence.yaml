@@ -2675,3 +2675,21 @@ evidence:
       - icsm-89
     limitations:
       - 初始 Linux 激活和未确认批恢复。持续就绪、跨平台实包、后继代次以及已确认故障补偿待验收。
+  - id: icsm-1042
+    title: OPNsense 正式初始激活经原生 PF 验证实际出口切换
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/opnsense-native-stage-activation-2026-11-26.json
+    scenario: 真实 OPNsense 从 A 到 B 切换受管 TCP 流量，错误管理公钥和越权流量拒绝，无关规则保留，并经两个正式 Work 副本报告。同机 v1 原生执行回归通过。
+    version: 6c7f05c 加本提交 OPNsense 代码，OPNsense 26.1.11_10、etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-932
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-89
+    limitations:
+      - 初始激活。v2 崩溃恢复窗口、后继代次和同拓扑混合实包继续验收。

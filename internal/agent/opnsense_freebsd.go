@@ -20,6 +20,7 @@ const opnsenseJournalLimit = 384 << 10
 
 type OPNsenseAssignment struct {
 	UnconfirmedInitial bool
+	StageStepID        string
 	Permit             domain.OPNsensePlanPermit
 	Rules              []domain.OPNsenseRuleEvidence
 	Ingress            []opnsense.IngressIdentity
@@ -37,18 +38,20 @@ type OPNsenseInstallResult struct {
 }
 
 type opnsenseJournalRecord struct {
-	Schema    string                    `json:"schemaVersion"`
-	Phase     string                    `json:"phase"`
-	Permit    domain.OPNsensePlanPermit `json:"permit"`
-	Candidate string                    `json:"candidateRulesSha256"`
-	Path      string                    `json:"managementPathSha256"`
-	Result    *OPNsenseInstallResult    `json:"result,omitempty"`
-	Recovery  *opnsenseRecovery         `json:"recovery,omitempty"`
+	Schema      string                    `json:"schemaVersion"`
+	Phase       string                    `json:"phase"`
+	Permit      domain.OPNsensePlanPermit `json:"permit"`
+	StageStepID string                    `json:"stageStepId,omitempty"`
+	Candidate   string                    `json:"candidateRulesSha256"`
+	Path        string                    `json:"managementPathSha256"`
+	Result      *OPNsenseInstallResult    `json:"result,omitempty"`
+	Recovery    *opnsenseRecovery         `json:"recovery,omitempty"`
 }
 
 func (r opnsenseJournalRecord) valid() bool {
 	if r.Schema != opnsenseJournalSchema || r.Permit.NodeFence == 0 || r.Permit.OperationID == "" ||
 		!validJournalDigest(r.Permit.PlanHash) || !validJournalDigest(r.Candidate) || !validJournalDigest(r.Path) ||
+		r.StageStepID != "" && !validJournalDigest(r.StageStepID) ||
 		r.Recovery != nil && !r.Recovery.valid(r.Permit) {
 		return false
 	}
@@ -100,6 +103,14 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 		return empty, err
 	}
 	defer journal.close()
+	return applyOPNsenseGatewayLocked(ctx, journal, management, assignment, expiry, authorize)
+}
+
+func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, management opnsense.ManagementPath,
+	assignment OPNsenseAssignment, expiry time.Time, authorize func(context.Context) (OPNsenseAssignment, error),
+) (OPNsenseInstallResult, error) {
+	var empty OPNsenseInstallResult
+	p := assignment.Permit
 	verifyAssignment := func() error {
 		current, err := authorize(ctx)
 		if err != nil || !time.Now().Before(expiry) || !reflect.DeepEqual(current, assignment) {
@@ -109,7 +120,8 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 	}
 	var record opnsenseJournalRecord
 	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &record)
-	if err != nil || found && !record.valid() || !found && (!assignment.UnconfirmedInitial || p.ExpectedCurrentRevision != 0) {
+	if err != nil || found && (!record.valid() || record.StageStepID != assignment.StageStepID) ||
+		!found && (!assignment.UnconfirmedInitial || p.ExpectedCurrentRevision != 0) {
 		return empty, ErrOPNsenseNode
 	}
 	if record.Phase == "conflict" {
@@ -173,7 +185,8 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 			return empty, err
 		}
 		record = opnsenseJournalRecord{Schema: opnsenseJournalSchema, Phase: "prepared", Permit: p,
-			Candidate: prepared.CandidateDigest, Path: path, Recovery: newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)}
+			StageStepID: assignment.StageStepID, Candidate: prepared.CandidateDigest, Path: path,
+			Recovery: newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)}
 		if err := record.save(journal); err != nil {
 			return empty, err
 		}

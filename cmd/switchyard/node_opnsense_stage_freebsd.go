@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"flag"
 	"io"
@@ -12,6 +13,7 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/opnsense"
 )
 
 type nodeOPNsenseReturnConfig struct {
@@ -36,20 +38,29 @@ func runNodeOPNsenseFollowStages(args []string, out io.Writer) error {
 }
 
 func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]")
+	usage := "usage: switchyard " + command + " --config FILE --sign-key FILE [--permit FILE] [--refresh]"
+	activate := command == "node-opnsense-activate-ingress"
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var configFile, permitFile, signKey singleArgument
+	var configFile, permitFile, signKey, managementFile singleArgument
 	flags.Var(&configFile, "config", "")
 	flags.Var(&permitFile, "permit", "")
 	flags.Var(&signKey, "sign-key", "")
+	if activate {
+		flags.Var(&managementFile, "management", "")
+		usage += " --management FILE"
+	}
 	refresh := flags.Bool("refresh", false, "observe the previously confirmed stage")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set {
-		return usage
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set || activate && !managementFile.set {
+		return errors.New(usage)
 	}
 	var config nodeOPNsenseReturnConfig
 	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil {
 		return domain.ErrRouteStagePermit
+	}
+	var management opnsense.ManagementPath
+	if activate && readAuthorizeInput(managementFile.value, &management, 128<<10) != nil {
+		return opnsense.ErrManagementPath
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 24*time.Second)
 	defer cancel()
@@ -78,6 +89,18 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 	case "node-opnsense-protect-ingress":
 		stage = domain.ProtectIngress
 		prepare, observe = agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress
+	case "node-opnsense-activate-ingress":
+		stage = domain.ActivateIngress
+		prepare = func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+			authorize func(context.Context) ([]byte, error),
+		) (domain.SignedRouteStageReceipt, error) {
+			return agent.ActivateOPNsenseRouteIngress(ctx, management, permit, key, authorize)
+		}
+		observe = func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+			authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+		) (domain.SignedRouteStageObservation, error) {
+			return agent.RefreshOPNsenseRouteActivation(ctx, management, permit, key, authorize)
+		}
 	}
 	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "opnsense", stage, *refresh)
 	if err != nil {

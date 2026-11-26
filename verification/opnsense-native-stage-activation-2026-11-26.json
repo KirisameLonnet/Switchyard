@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "4048685 加本提交的 OPNsense 激活与主工作树联测接线，Linux 初始激活同时存在。v1 回归使用 6c7f05c 加本提交 OPNsense 代码的隔离工作树。",
+  "environment": {
+    "control": "实际双 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图与恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "native": "OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 QEMU/KVM，独立 VNET 和实际 PF，临时内存文件系统覆盖盘",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_STAGE_ACTIVATE=1 SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "a39f999b472d0de11b173ed450d49d90dfd089a1175e548d2d62f67e1c4a61d9",
+      "serialSha256": "0c045be224de4aa4a6e849f291563d382ff69897d97672a3e10bf011c45d1fae",
+      "planHash": "bb9defa3d3a991db374f9bd3232e6b82d6c87db922a58a028c88df46b18c420a",
+      "outputExcerpt": [
+        "Live OPNsense changed the active PF gateway through its native configuration and verified the scoped TCP path.",
+        "native OPNsense stage rejected the wrong management peer, switched the approved TCP flow, replayed the receipt and preserved the adjacent ACL",
+        "--- PASS: TestIsolatedServeBrowser (97.03s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-transport internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "619f3260ba5cdd55c87147db496cb6412baf1c135e4085b23bb8776c1c549912",
+      "serialSha256": "0aebb4e515e21b54cb706d20bd83c90375450d842deeaf0cf85acb8b7f29a043",
+      "planHash": "30e2066a94c1de44b336c78a678b81ee55924d73f415e7b981e54030282c99ab",
+      "outputExcerpt": [
+        "The formal OPNsense agent installed a new PF egress and verified the active native result.",
+        "actual OPNsense reported its installation and readiness over both official mTLS Work listeners; forged, foreign, expired and wrong-endpoint credentials were refused",
+        "--- PASS: TestIsolatedServeBrowser (71.74s)"
+      ]
+    }
+  ],
+  "scope": [
+    "以实际备用出口 B 的冻结路径发布 v2，先确认正常流量去 A，错误管理公钥导致拒绝且原生配置和活动 PF 摘要保持。随后由正式节点通过 configd 写入受管网关，确认正常流量去 B，越权源和端口继续被拒绝，无关源保持 A。",
+    "首个激活命令丢弃输出，节点通过另一正式 Work 副本发现同一许可、重发不可变签名并重新核对有效路径。两个控制器均报告部分确认，Linux 编译作用域仍待激活。",
+    "另以真实 OPNsense 执行 v1 管理路径断开及恢复、原生安装和正式 Work 签名验证，覆盖共享平台执行及旧日志格式。"
+  ],
+  "limitations": [
+    "首次分配、每条受管规则一个编译后网关候选。未完成 v2 原生重载窗口强制掉电、后继切换与跨代次接管。实际 Linux 和 OPNsense 跨节点转发需在同一个隔离拓扑验证。"
+  ]
+}
