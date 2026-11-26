@@ -81,16 +81,9 @@ func Observe(ctx context.Context) (Observation, error) {
 
 func readObservation(ctx context.Context) (Observation, error) {
 	var result Observation
-	board, err := nativeQuery(ctx, "/bin/ubus", "call", "system", "board")
-	var system struct {
-		Release boardRelease `json:"release"`
-	}
-	if err != nil || json.Unmarshal(board, &system) != nil {
-		return result, ErrObservation
-	}
-	version := system.Release
-	if version.Distribution != "OpenWrt" || version.Version != "25.12.6" || version.Target != "x86/64" || !nativeIdentifier(version.Revision) {
-		return result, ErrPlatform
+	version, err := readSupportedRelease(ctx)
+	if err != nil {
+		return result, err
 	}
 	result.SchemaVersion = "switchyard.openwrt-native-observation.v1"
 	result.Version, result.Revision, result.Target = version.Version, version.Revision, version.Target
@@ -120,6 +113,21 @@ func readObservation(ctx context.Context) (Observation, error) {
 	}
 	result.FW4GeneratedDigest, result.FW4ActiveDigest = observationDigest(generated), observationDigest(active)
 	return result, nil
+}
+
+func readSupportedRelease(ctx context.Context) (boardRelease, error) {
+	var system struct {
+		Release boardRelease `json:"release"`
+	}
+	board, err := nativeQuery(ctx, "/bin/ubus", "call", "system", "board")
+	if err != nil || json.Unmarshal(board, &system) != nil {
+		return boardRelease{}, ErrObservation
+	}
+	version := system.Release
+	if version.Distribution != "OpenWrt" || version.Version != "25.12.6" || version.Target != "x86/64" || !nativeIdentifier(version.Revision) {
+		return boardRelease{}, ErrPlatform
+	}
+	return version, nil
 }
 
 func readUCIDigest(ctx context.Context, name string) (string, error) {

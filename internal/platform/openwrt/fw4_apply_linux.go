@@ -1,0 +1,272 @@
+//go:build linux
+
+package openwrt
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"os"
+	"os/exec"
+	"reflect"
+	"strconv"
+	"time"
+
+	"switchyard/internal/domain"
+)
+
+var ErrFW4Reload = errors.New("OpenWrt native fw4 reload failed")
+var ErrFW4Readback = errors.New("OpenWrt active fw4 chain does not match the managed block plan")
+
+const nativeFW4State = "/var/run/fw4.state"
+
+type FW4BlockChange struct {
+	Plan                 domain.OpenWrtForwardBlockPlan `json:"plan"`
+	OriginalFragment     []byte                         `json:"originalFragment"`
+	OriginalActiveDigest string                         `json:"originalActiveSha256"`
+}
+
+func (c FW4BlockChange) Valid() bool {
+	decoded, err := hex.DecodeString(c.OriginalActiveDigest)
+	return c.Plan.Valid() && len(c.OriginalFragment) > 0 && len(c.OriginalFragment) <= maxFW4Fragment &&
+		observationDigest(c.OriginalFragment) == c.Plan.Expected.DefinitionsDigest &&
+		err == nil && len(decoded) == 32 && hex.EncodeToString(decoded) == c.OriginalActiveDigest
+}
+
+func PrepareFW4BlockChange(ctx context.Context, plan domain.OpenWrtForwardBlockPlan) (FW4BlockChange, error) {
+	var empty FW4BlockChange
+	prepared, err := PrepareFW4ForwardBlock(ctx, plan)
+	if err != nil {
+		return empty, err
+	}
+	chain := prepared.Observed.Chain
+	dir, err := openFW4FragmentDirectory()
+	if err != nil {
+		return empty, err
+	}
+	defer dir.Close()
+	original, _, err := readFW4Fragment(int(dir.Fd()), fw4DefinitionsFilename(chain))
+	if err != nil || observationDigest(original) != plan.Expected.DefinitionsDigest ||
+		prepared.CandidateDefinitionsDigest == plan.Expected.DefinitionsDigest {
+		return empty, errors.Join(ErrChanged, err)
+	}
+	raw, err := readActiveFW4Chain(ctx, chain)
+	if err != nil || observationDigest(raw) != prepared.Observed.ActiveChainDigest {
+		return empty, errors.Join(ErrChanged, err)
+	}
+	_, active, err := parseManagedFW4Chain(raw, chain)
+	if err != nil {
+		return empty, err
+	}
+	return FW4BlockChange{Plan: plan, OriginalFragment: original, OriginalActiveDigest: active}, nil
+}
+
+// ActivateFW4BlockChange writes only the leased declaration. The caller holds
+// the local mutation lock, with the exact change already in its durable log.
+func ActivateFW4BlockChange(ctx context.Context, change FW4BlockChange, authorize func() error) (FW4ForwardObservation, error) {
+	var empty FW4ForwardObservation
+	if ctx == nil || !change.Valid() || authorize == nil || os.Geteuid() != 0 {
+		return empty, ErrFW4BlockPlan
+	}
+	current, err := ObserveFW4ForwardLease(ctx, change.Plan.Lease)
+	if err != nil || priorFW4BlockState(current) != change.Plan.Expected {
+		return empty, errors.Join(ErrChanged, err)
+	}
+	dir, err := openFW4FragmentDirectory()
+	if err != nil {
+		return empty, err
+	}
+	defer dir.Close()
+	if err := authorize(); err != nil {
+		return empty, err
+	}
+	name := fw4DefinitionsFilename(current.Chain)
+	if err := swapFW4Fragment(int(dir.Fd()), name, change.OriginalFragment, renderFW4Block(change.Plan, current.Chain)); err != nil {
+		return empty, err
+	}
+	if err := reloadFW4(ctx); err != nil {
+		return empty, err
+	}
+	return ObserveInstalledFW4Block(ctx, change.Plan)
+}
+
+func ObserveInstalledFW4Block(ctx context.Context, plan domain.OpenWrtForwardBlockPlan) (FW4ForwardObservation, error) {
+	var empty FW4ForwardObservation
+	if !plan.Valid() {
+		return empty, ErrFW4BlockPlan
+	}
+	current, err := ObserveFW4ForwardLease(ctx, plan.Lease)
+	if err != nil {
+		return empty, err
+	}
+	if current.Network.L3Device != plan.Expected.L3Device || current.JumpDigest != plan.Expected.JumpDigest ||
+		current.DefinitionsDigest != observationDigest(renderFW4Block(plan, current.Chain)) {
+		return empty, ErrFW4Readback
+	}
+	raw, err := readActiveFW4Chain(ctx, current.Chain)
+	if err != nil || observationDigest(raw) != current.ActiveChainDigest {
+		return empty, errors.Join(ErrChanged, err)
+	}
+	dump, _, err := parseManagedFW4Chain(raw, current.Chain)
+	if err != nil || len(dump.Entries) != len(plan.SourcePrefixes)+2 {
+		return empty, ErrFW4Readback
+	}
+	for i, prefix := range plan.SourcePrefixes {
+		rule := dump.Entries[i+2].Rule
+		if rule.Comment != "switchyard:"+plan.Lease.LeaseID+":block:"+strconv.Itoa(i) ||
+			!expectedFW4BlockExpressions(rule.Expr, plan.Expected.L3Device, prefix) {
+			return empty, ErrFW4Readback
+		}
+	}
+	return current, nil
+}
+
+// RestoreFW4BlockChange applies the inverse to the one owned declaration. A
+// different set of bytes can belong to an operator and must remain in place.
+func RestoreFW4BlockChange(ctx context.Context, change FW4BlockChange) error {
+	if ctx == nil || !change.Valid() || os.Geteuid() != 0 {
+		return ErrFW4BlockPlan
+	}
+	if _, err := os.Lstat("/etc/openwrt_release"); err != nil {
+		return ErrPlatform
+	}
+	if _, err := readSupportedRelease(ctx); err != nil {
+		return err
+	}
+	chain := "swy_" + change.Plan.Lease.LeaseID
+	if _, err := readUCIDigest(ctx, "firewall"); err != nil {
+		return err
+	}
+	decl, err := nativeQuery(ctx, "/bin/ubus", "call", "uci", "get", `{"config":"firewall","type":"include"}`)
+	if err != nil || !validFW4Includes(decl, chain+"_defs", chain+"_forward") {
+		return errors.Join(ErrFW4FragmentConflict, err)
+	}
+	dir, err := openFW4FragmentDirectory()
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	name := fw4DefinitionsFilename(chain)
+	jump, _, err := readFW4Fragment(int(dir.Fd()), chain+"_forward.nft")
+	if err != nil || observationDigest(jump) != change.Plan.Expected.JumpDigest {
+		return errors.Join(ErrFW4FragmentConflict, err)
+	}
+	current, _, err := readFW4Fragment(int(dir.Fd()), name)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(current, change.OriginalFragment) {
+		if _, err := os.Lstat(nativeFW4State); err == nil && nativeFW4OriginalActive(ctx, change, chain) {
+			return nil
+		}
+	} else if err := swapFW4Fragment(int(dir.Fd()), name, renderFW4Block(change.Plan, chain), change.OriginalFragment); err != nil {
+		return err
+	}
+	if err := recoverFW4Reload(ctx); err != nil {
+		return err
+	}
+	final, _, err := readFW4Fragment(int(dir.Fd()), name)
+	if err != nil || !bytes.Equal(final, change.OriginalFragment) || !nativeFW4OriginalActive(ctx, change, chain) {
+		return errors.Join(ErrFW4Readback, err)
+	}
+	return nil
+}
+
+func nativeFW4OriginalActive(ctx context.Context, change FW4BlockChange, chain string) bool {
+	raw, err := readActiveFW4Chain(ctx, chain)
+	if err != nil {
+		return false
+	}
+	_, digest, err := parseManagedFW4Chain(raw, chain)
+	return err == nil && digest == change.OriginalActiveDigest
+}
+
+func parseManagedFW4Chain(raw []byte, name string) (fw4ChainDump, string, error) {
+	var dump fw4ChainDump
+	if !validFW4ManagedChain(raw, name) || json.Unmarshal(raw, &dump) != nil || len(dump.Entries) > 4098 {
+		return dump, "", ErrFW4Readback
+	}
+	for _, row := range dump.Entries[2:] {
+		if row.Chain != nil || row.Rule == nil || row.Rule.Family != "inet" || row.Rule.Table != "fw4" || row.Rule.Chain != name {
+			return dump, "", ErrFW4Readback
+		}
+	}
+	// The decoded entries retain rule order and expressions. nft's dynamic
+	// handles can change across native reloads of an independent UCI edit.
+	stable, err := json.Marshal(dump)
+	if err != nil {
+		return dump, "", ErrFW4Readback
+	}
+	return dump, observationDigest(stable), nil
+}
+
+func expectedFW4BlockExpressions(raw []json.RawMessage, device string, source netip.Prefix) bool {
+	var address any = source.Addr().String()
+	if source.Bits() != source.Addr().BitLen() {
+		address = map[string]any{"prefix": map[string]any{"addr": address, "len": float64(source.Bits())}}
+	}
+	family := "ip"
+	if source.Addr().Is6() {
+		family = "ip6"
+	}
+	want := []map[string]any{
+		{"match": map[string]any{"op": "==", "left": map[string]any{"meta": map[string]any{"key": "iifname"}}, "right": device}},
+		{"match": map[string]any{"op": "==", "left": map[string]any{"payload": map[string]any{"protocol": family, "field": "saddr"}}, "right": address}},
+		{"counter": nil}, {"drop": nil},
+	}
+	return len(raw) == len(want) && matchFW4Expressions(raw, want)
+}
+
+func matchFW4Expressions(raw []json.RawMessage, want []map[string]any) bool {
+	for i, expression := range raw {
+		var value map[string]any
+		if json.Unmarshal(expression, &value) != nil || !reflect.DeepEqual(value, want[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func fw4DefinitionsFilename(chain string) string { return chain + "_defs.nft" }
+
+func readActiveFW4Chain(ctx context.Context, chain string) ([]byte, error) {
+	return nativeQuery(ctx, "/usr/sbin/nft", "--stateless", "-j", "list", "chain", "inet", "fw4", chain)
+}
+
+func reloadFW4(ctx context.Context) error {
+	return runFW4(ctx, "reload")
+}
+
+func recoverFW4Reload(ctx context.Context) error {
+	err := reloadFW4(ctx)
+	if !errors.Is(err, ErrFW4Reload) {
+		return err
+	}
+	// The vendor reload removes its state before the native nft transaction.
+	// After an interruption, its supported start path rebuilds that state
+	// without first stopping the firewall or flushing independent rules.
+	if _, statErr := os.Lstat(nativeFW4State); !errors.Is(statErr, os.ErrNotExist) {
+		return err
+	}
+	if startErr := runFW4(ctx, "start"); startErr != nil {
+		return errors.Join(err, startErr)
+	}
+	return nil
+}
+
+func runFW4(ctx context.Context, action string) error {
+	bounded, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(bounded, "/sbin/fw4", action)
+	cmd.Dir = "/"
+	cmd.Env = []string{"LC_ALL=C", "PATH=/sbin:/bin:/usr/sbin:/usr/bin"}
+	cmd.Stdout, cmd.Stderr = &boundedObservation{}, &boundedObservation{}
+	cmd.WaitDelay = time.Second
+	if err := cmd.Run(); err != nil {
+		return errors.Join(ErrFW4Reload, err, bounded.Err())
+	}
+	return nil
+}

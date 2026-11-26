@@ -144,6 +144,29 @@ if [ -x /tmp/swy/switchyard ]; then
   reject_block
   test "$live_rules" = "$(nft --stateless list table inet fw4 | sha256sum)"
   test "$native_config" = "$(sha256sum /etc/config/network /etc/config/firewall /etc/switchyard/fw4.d/swy_probe_defs.nft)"
+  uci set 'firewall.@defaults[0].flow_offloading=1'
+  uci commit firewall
+  reject_lease 'OpenWrt forwarding offload can bypass the managed fw4 chain'
+  uci delete 'firewall.@defaults[0].flow_offloading'
+  uci commit firewall
+  test "$native_config" = "$(sha256sum /etc/config/network /etc/config/firewall /etc/switchyard/fw4.d/swy_probe_defs.nft)"
+  echo 'Shipped lease observation refused declared flow offload before native reload.'
+  printf 'flowtable swy_offload { hook ingress priority 0; devices = { "swy-lan" }; }\n' > /etc/switchyard/fw4.d/swy_offload.nft
+  register_include swy_offload table-pre
+  uci commit firewall
+  fw4 reload
+  nft --stateless list flowtable inet fw4 swy_offload >/dev/null
+  reject_lease 'OpenWrt forwarding offload can bypass the managed fw4 chain'
+  uci delete firewall.swy_offload
+  uci commit firewall
+  rm /etc/switchyard/fw4.d/swy_offload.nft
+  fw4 reload
+  nft --stateless list flowtable inet fw4 swy_offload >/dev/null
+  reject_lease 'OpenWrt forwarding offload can bypass the managed fw4 chain'
+  # Only the disposable fixture resets the vendor table to remove its orphan.
+  fw4 restart
+  if nft --stateless list flowtable inet fw4 swy_offload >/dev/null 2>&1; then exit 1; fi
+  echo 'Shipped lease observation refused a real active flowtable, including after its UCI declaration was removed and fw4 reloaded.'
   echo 'Shipped preparation checked the deterministic scoped IPv4 and IPv6 fw4 candidate in the real kernel without changing UCI, the include or the active rules.'
   uci set firewall.swy_probe_forward.enabled=0
   reject_lease 'OpenWrt has staged native network or firewall edits'

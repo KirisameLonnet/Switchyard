@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"reflect"
 	"strings"
@@ -21,6 +20,7 @@ const fw4LeaseDirectory = "/etc/switchyard/fw4.d"
 const maxFW4Fragment = 256 << 10
 
 var ErrFW4Lease = errors.New("OpenWrt fw4 lease declaration, ownership or active forward order could not be verified")
+var ErrFW4FlowOffload = errors.New("unsupported-capability: OpenWrt forwarding offload can bypass the managed fw4 chain")
 
 type FW4ForwardObservation struct {
 	SchemaVersion     string           `json:"schemaVersion"`
@@ -73,6 +73,9 @@ func readFW4ForwardLease(ctx context.Context, lease domain.OpenWrtForwardLease) 
 	if network.L3Device == "" || !network.Up || !network.Available || network.Pending || network.Dynamic {
 		return empty, ErrFW4Lease
 	}
+	if err := checkFW4Offload(ctx); err != nil {
+		return empty, err
+	}
 	base := "swy_" + lease.LeaseID
 	definition, jump := base+"_defs", base+"_forward"
 	declarations, err := nativeQuery(ctx, "/bin/ubus", "call", "uci", "get", `{"config":"firewall","type":"include"}`)
@@ -91,12 +94,43 @@ func readFW4ForwardLease(ctx context.Context, lease domain.OpenWrtForwardLease) 
 	if err != nil || !startsWithFW4Jump(active, base, "switchyard:"+lease.LeaseID+":forward") {
 		return empty, ErrFW4Lease
 	}
-	chain, err := nativeQuery(ctx, "/usr/sbin/nft", "--stateless", "-j", "list", "chain", "inet", "fw4", base)
+	chain, err := readActiveFW4Chain(ctx, base)
 	if err != nil || !validFW4ManagedChain(chain, base) {
 		return empty, ErrFW4Lease
 	}
 	return FW4ForwardObservation{SchemaVersion: "switchyard.openwrt-fw4-forward-lease.v1", LeaseID: lease.LeaseID, Chain: base,
 		Network: network, Native: native, DefinitionsDigest: digests[0], JumpDigest: digests[1], ActiveChainDigest: observationDigest(chain)}, nil
+}
+
+func checkFW4Offload(ctx context.Context) error {
+	defaults, err := nativeQuery(ctx, "/bin/ubus", "call", "uci", "get", `{"config":"firewall","type":"defaults"}`)
+	var declared struct {
+		Values map[string]struct {
+			Software string `json:"flow_offloading"`
+			Hardware string `json:"flow_offloading_hw"`
+		} `json:"values"`
+	}
+	if err != nil || json.Unmarshal(defaults, &declared) != nil || len(declared.Values) != 1 {
+		return ErrFW4Lease
+	}
+	for _, item := range declared.Values {
+		if item.Software != "" && item.Software != "0" || item.Hardware != "" && item.Hardware != "0" {
+			return ErrFW4FlowOffload
+		}
+	}
+	active, err := nativeQuery(ctx, "/usr/sbin/nft", "--stateless", "-j", "list", "ruleset")
+	var ruleset struct {
+		Entries []map[string]json.RawMessage `json:"nftables"`
+	}
+	if err != nil || json.Unmarshal(active, &ruleset) != nil || len(ruleset.Entries) < 2 {
+		return ErrFW4Lease
+	}
+	for _, entry := range ruleset.Entries {
+		if _, found := entry["flowtable"]; found {
+			return ErrFW4FlowOffload
+		}
+	}
+	return nil
 }
 
 func validFW4Includes(raw []byte, definition, jump string) bool {
@@ -194,30 +228,14 @@ func validFW4ManagedChain(raw []byte, name string) bool {
 
 func readFW4Fragments(definition, jump, chain, comment string) ([2]string, error) {
 	var digests [2]string
-	dir, err := unix.Open("/etc", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if err != nil {
-		return digests, ErrFW4Lease
-	}
-	defer unix.Close(dir)
-	scope, err := openFW4Owned(dir, "switchyard", unix.S_IFDIR)
-	if err != nil {
-		return digests, err
-	}
-	defer scope.Close()
-	fragments, err := openFW4Owned(int(scope.Fd()), "fw4.d", unix.S_IFDIR)
+	fragments, err := openFW4FragmentDirectory()
 	if err != nil {
 		return digests, err
 	}
 	defer fragments.Close()
 	for i, name := range []string{definition, jump} {
-		file, err := openFW4Owned(int(fragments.Fd()), name+".nft", unix.S_IFREG)
-		if err != nil {
-			return digests, err
-		}
-		raw, err := io.ReadAll(io.LimitReader(file, maxFW4Fragment+1))
-		file.Close()
-		if err != nil || len(raw) == 0 || len(raw) > maxFW4Fragment ||
-			i == 1 && strings.TrimSpace(string(raw)) != `jump `+chain+` comment "`+comment+`"` {
+		raw, _, err := readFW4Fragment(int(fragments.Fd()), name+".nft")
+		if err != nil || i == 1 && strings.TrimSpace(string(raw)) != `jump `+chain+` comment "`+comment+`"` {
 			return digests, ErrFW4Lease
 		}
 		digests[i] = observationDigest(raw)

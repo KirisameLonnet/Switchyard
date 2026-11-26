@@ -4,7 +4,7 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 当前仓库包含策略求值、部分离线编译、受授权的当前意图读取和提交、策略包控制台、首次 Linux 阻断与固定双栈路由安装，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、跨节点持续协调和其他控制台流程仍在实现中。
 
-普通 Linux 的原生内核验收不等于 OpenWrt 支持。OpenWrt 的 UCI/netifd/fw4 配置接入、LuCI 应用共存、重载与重启恢复尚未完成平台验收；OPNsense 的原生原语和正式预检也不等于完整安装恢复已交付。原生声明配置、受管对象所有权和仅回退本批对象的约束分别见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
+OpenWrt 已实测 UCI、netifd 和 fw4 的首次双栈阻断安装。LuCI Apply 共存、整机重启及转发报文仍需验收。OPNsense 已实测原生网关安装和本地回退，跨平台故障补偿仍在实现。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
 
 本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。下文列出账户禁用、改密、重置和独立权威恢复的运维入口。Cloudflare 不属于系统运行的必需依赖。
 
@@ -124,17 +124,19 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 以 `--compiler-version switchyard.mixed-route.release.v1` 可生成 Linux 与 OPNsense 混合制品。正式预览、提交和制品下载也支持该编译器。混合清单与能力快照各自包含 `linux`、`opnsense` 两段。制品绑定两个平台的原生计划、一份依赖图及单个 PlanHash。`explain-plan` 用该哈希解释具体入口；Work 按节点报告确认进度。正式协调器先签发下游许可，读到同发布的 OPNsense 安装回执及新鲜签名观察后才签发依赖它的 Linux 许可。已激活上游的故障补偿和真实混合转发仍待联测。[混合离线编译验证](verification/mixed-route-compiler-2026-11-25.json) · [正式混合发布联测](verification/mixed-route-formal-release-2026-11-26.json) · [正式自动协调验收](verification/opnsense-automatic-follow-2026-11-26.json)
 
-OpenWrt 原生安装能力仍待交付。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
+OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 
 在 OpenWrt 25.12.6 x86/64 上运行 `switchyard node-openwrt-inspect`，可独立读取 UCI 已提交声明、netifd 接口状态、fw4 渲染结果及活动 nftables 表摘要。共享 UCI 待提交修改或两次采样不一致时返回失败，声明和活动摘要可用于判断原生 reload 前后的变化。[OpenWrt 原生观察验收](verification/openwrt-native-observation-2026-11-25.json)
 
-使用 `node-openwrt-inspect --fw4-lease FILE` 核对已登记的转发租约。私有 JSON 提供 `leaseId` 和 `networkInterface`。节点核对 netifd 接口、UCI 命名 include、受保护片段和活动 forward 链首条跳转，分别报告声明和活动链摘要。正式写入与恢复流程仍在实现。[OpenWrt fw4 租约验收](verification/openwrt-native-fw4-lease-2026-11-25.json)
+使用 `node-openwrt-inspect --fw4-lease FILE` 核对已登记的转发租约。私有 JSON 提供 `leaseId` 和 `networkInterface`。节点核对 netifd 接口、UCI 命名 include、受保护片段和活动 forward 链首条跳转，分别报告声明和活动链摘要。已声明卸载或活动 flowtable 的设备返回 `unsupported-capability`。[OpenWrt fw4 租约验收](verification/openwrt-native-fw4-lease-2026-11-25.json)
 
 `switchyard node-openwrt-prepare --plan FILE` 可预检租约上的双栈源阻断。计划提供 `schemaVersion` 值 `switchyard.openwrt-fw4-forward-block.v1`、同一 `lease`、冻结的 `expected` 和按地址递增的无重叠 `sourcePrefixes`。`expected` 包含 `l3Device`、`networkSha256`、`firewallSha256`、`definitionsSha256`、`forwardJumpSha256` 和 `activeChainSha256`。命令在内存生成 fw4 候选并调用 nftables check，返回候选及前置摘要，保持声明和活动规则。[OpenWrt 双栈原生预检验收](verification/openwrt-fw4-block-prepare-2026-11-26.json)
 
 OpenWrt 双栈源阻断支持 `switchyard.openwrt-block.release.v1` 编译和正式发布。`switchyard.openwrt-fw4-capabilities.v1` 的 `nodes` 记录提供 `nodeId`、`namespaceId`、`ownerTenant`、`systemVersion`、`target`、`lease` 和 `expected`。仅支持 OpenWrt 25.12.6 x86/64 的指定入口全阻断计划。`explain-plan` 可依据 PlanHash 查询指定入口角色的原生链和规则序号。[OpenWrt 编译及正式领取验收](verification/openwrt-fw4-block-release-2026-11-26.json)
 
-为已发布的 OpenWrt 阻断计划运行 `authorize-block` 时，在许可内提供发布字段及 `platform: "openwrt-fw4"` 和 `inputGeneration`。节点通过 `switchyard node-openwrt-plan --config FILE` 领取作用域计划，或通过 `switchyard node-openwrt-prepare --config FILE` 在领取后直接做原生预检。配置提供 `authority`、`scope`、`lease` 和 `operationId`。节点证书可读本作用域的 `initial-block`、`initial-block-artifact`、该操作索引、资源当前指针、输入代次及权威镜像。写入与回退仍在实现。[OpenWrt 编译及正式领取验收](verification/openwrt-fw4-block-release-2026-11-26.json)
+为已发布的 OpenWrt 阻断计划运行 `authorize-block` 时，在许可内提供发布字段及 `platform: "openwrt-fw4"` 和 `inputGeneration`。节点通过 `switchyard node-openwrt-plan --config FILE` 领取作用域计划，或通过 `switchyard node-openwrt-prepare --config FILE` 在领取后直接做原生预检。配置提供 `authority`、`scope`、`lease` 和 `operationId`。节点证书可读本作用域的 `initial-block`、`initial-block-artifact`、该操作索引、资源当前指针、输入代次及权威镜像。[OpenWrt 编译及正式领取验收](verification/openwrt-fw4-block-release-2026-11-26.json)
+
+在已有专用 UCI 挂接的节点上，将二进制安装到 `/usr/sbin/switchyard`，将 [procd 服务](internal/platform/openwrt/native/switchyard_fw4) 以 `0755` 安装到 `/etc/init.d/switchyard_fw4`，执行 `enable` 和 `start`。运行 `switchyard node-openwrt-apply --config FILE --management MANAGEMENT_FILE` 执行正式首次写入。管理文件提供独立的 netifd `networkInterface`、`source`、`endpoint`、`tlsName`、`caPem` 和 `peerKeySha256`。节点先保存本批声明前态，再更新租用片段和调用原生 fw4，管理连通和实际活动链均通过后才输出安装结果。procd 使用本地持久记录恢复仍属于该批的片段。[真实 OpenWrt 原生安装与恢复验收](verification/openwrt-fw4-native-apply-2026-11-26.json)
 
 同一命令还接受 Linux 路由的 capabilities 和 inventory 编码。v1 支持精确主机地址，v2 增加 TCP、UDP 和目的端口闭区间，v3 支持目的网段，v4 支持已归属的源前缀，v5 根据明确的冻结状态按顺序选择出口，v6 支持冻结路径中的既有下游一对一 SNAT 和精确逆向还原。节点核对完整地址区间的前向与回程，并检查已跳过出口的原生专用路由表。各版本输出防护与入口分类制品及 PlanHash。[固定主机路由编译验收](verification/linux-host-route-compile-2026-11-25.json) · [传输层路由隔离验收](verification/linux-routed-transport-2026-11-25.json) · [目的网段安装验收](verification/linux-routed-destination-range-2026-11-25.json) · [源前缀安装验收](verification/linux-routed-source-range-2026-11-25.json) · [有序出口验收](verification/linux-routed-egress-choice-2026-11-25.json) · [既有下游 SNAT 验收](verification/linux-existing-snat-2026-11-25.json)
 

@@ -63,7 +63,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("unexpected isolation")
 	}
 	deadline := 85 * time.Second
-	if mode == pfLiveServeMode || wireGuardLiveMode(mode) {
+	if mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) {
 		deadline = 180 * time.Second
 	}
 	if mode == pfLiveServeMode && opnsenseRebootFixture() {
@@ -254,7 +254,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				}
 				change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: "legacy-policy", Operation: commitpolicy.OperationCommitIntent})
 			}
-			if (mode == "serve-large-release" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || mode == openWrtBlockServeMode || mixedServeMode(mode)) && tenant == "tenant-a" {
+			if (mode == "serve-large-release" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || openWrtServeMode(mode) || mixedServeMode(mode)) && tenant == "tenant-a" {
 				for _, operation := range []string{controller.WorkReadOperation, controller.WorkArtifactReadOperation, controller.WorkListOperation} {
 					change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
 				}
@@ -435,7 +435,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners)
 		return
 	}
-	if mode == openWrtBlockServeMode {
+	if openWrtServeMode(mode) {
 		serveTestOpenWrtBlockRelease(t, ctx, dir, config, intent, authority, client, peer)
 		return
 	}
@@ -1567,7 +1567,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 		if role == "server" && routedMultiServeMode(mode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.ParseIP(routedWorkControlAddress))
 		}
-		if role == "server" && (mode == pfLiveServeMode || wireGuardLiveMode(mode)) {
+		if role == "server" && (mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode)) {
 			subject.IPAddresses = append(subject.IPAddresses, net.IPv4(10, 0, 2, 2))
 		}
 		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)
@@ -1589,7 +1589,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	}
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
-	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || mode == openWrtBlockServeMode || mixedServeMode(mode) ||
+	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || openWrtServeMode(mode) || mixedServeMode(mode) ||
 		wireGuardServeMode(mode) || routedNativeServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}

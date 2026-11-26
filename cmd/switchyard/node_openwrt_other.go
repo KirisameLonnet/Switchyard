@@ -14,3 +14,11 @@ func runNodeOpenWrtInspect(_ []string, _ io.Writer) error {
 func runNodeOpenWrtPrepare(_ []string, _ io.Writer) error {
 	return errors.New("node-openwrt-prepare requires OpenWrt")
 }
+
+func runNodeOpenWrtApply(_ []string, _ io.Writer) error {
+	return errors.New("node-openwrt-apply requires OpenWrt")
+}
+
+func runNodeOpenWrtWatch(_ []string, _ io.Writer) error {
+	return errors.New("node-openwrt-watch requires OpenWrt")
+}

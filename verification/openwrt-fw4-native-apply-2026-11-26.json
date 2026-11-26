@@ -1,0 +1,84 @@
+{
+  "date": "2026-11-26",
+  "task": "icsm-973",
+  "checkout": "d19dbea 加本提交的 OpenWrt 持久激活、本地 procd 恢复和隔离夹具",
+  "environment": {
+    "native": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64、Linux 6.12.112、firewall4 b6e51575、QEMU 11.1.3 KVM",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "control": "正式 serve 双副本、真实 Ory Kratos 和 PostgreSQL、两套独立 etcd 3.6.17 mTLS；rootless Docker 29.9.3 network none 共享回环",
+    "data": "真实软件桥和进程内核；唯一外接虚拟网卡为测试权威和独立 TLS 管理探针。每轮只读签名镜像及一次性写层。",
+    "go": "go1.27.4-X:nodwarf5，实际来宾二进制为 CGO_ENABLED=0 linux/amd64"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=normal internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "transcriptSha256": "8466b040afd28bbc777a8ba458a937b6bb699926669676a5a7f5f33c499d8814",
+      "guestSerialSha256": "46c10a999d05660829321371f65010bd66846e339244589c898bc671920a37be",
+      "planHash": "edcd47a5a4534d08981e262060448e1c8c8d2ff750e8ab93f7a497b55bcb2c83",
+      "outputExcerpt": [
+        "signed OpenWrt guest installed the formal scoped Work with native fw4 reload and repeated the verified result",
+        "--- PASS: TestIsolatedServeBrowser (39.13s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=timeout internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "transcriptSha256": "e4d2f3c7ee39c159655f763338bb7e060b0567e173d0de0ad2cea396ee1435f9",
+      "guestSerialSha256": "0651b0ce77eb0f9310898c33ba6a57490121b0a9590251830dfea93aac29412d",
+      "planHash": "154be11c070d90dea60a0ff7f186df48fde46fa560c9b5f0e3f3babaf3c1b4a3",
+      "outputExcerpt": [
+        "actual procd watch reached restored after interrupted native activation, isolated management loss and an independent UCI edit",
+        "--- PASS: TestIsolatedServeBrowser (68.09s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=conflict internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "transcriptSha256": "5071c7a03f74852f0896fba0430eff0dfb22ceec5cc7c4d5a4549510bd8aaa25",
+      "guestSerialSha256": "533dc45981ece10dffe15802b2687b355304de5fd571be5d94baf38c701111c1",
+      "planHash": "f2f1b0a9df8b282d33847ab9bf748870cb127e504f542b98a232cbd03a62c7d1",
+      "outputExcerpt": [
+        "actual procd watch reached conflict after interrupted native activation, isolated management loss and an independent UCI edit",
+        "--- PASS: TestIsolatedServeBrowser (69.74s)"
+      ]
+    },
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh lease",
+      "exit": 0,
+      "transcriptSha256": "47375403a5a42e027ff17693c4eb6c1c587683ac7374f1d68957e7ff47db3ba9",
+      "guestSerialSha256": "cd9b8618f6f7f90cb15a8e9e574daf2ddfd741ab71a1fd3fb8533e877416e638",
+      "outputExcerpt": [
+        "Shipped lease observation refused declared flow offload before native reload.",
+        "Shipped lease observation refused a real active flowtable, including after its UCI declaration was removed and fw4 reloaded."
+      ]
+    },
+    {
+      "command": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go vet ./cmd/switchyard ./internal/agent ./internal/platform/opnsense",
+      "exit": 0
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "dc8c2d02990d272440032522ff5267d020490a176929b40f60fd275e984207ba",
+      "outputExcerpt": ["Workspace checks passed: pinned tool, skill parity, links, local MCP, authority layout, credential patterns."]
+    }
+  ],
+  "scope": [
+    "同一签名来宾采集原生租约，两个正式副本授权编译、发布并签发本机 Work。交付命令拒绝没有本地恢复服务的安装，开启 procd 后只更新授予的 fw4 片段并核对受管双栈活动规则和独立 TLS 路径。再次原生 reload 后，重试返回原持久结果，独立规则和 UCI 文件摘要保持。",
+    "故障夹具先完成真正的 fw4 reload，再暂停返回并强制杀死正式安装进程。随后关闭管理接口并实改 UCI，原生加载独立新链。超时轮故意移走 fw4 易失运行记录，交付 procd 从本地日志调用原生 fw4 复原受管片段并重建状态，保留新链和 UCI 字节。冲突轮直接实改同一受管片段，恢复服务报告 conflict 并保留该片段。"
+  ],
+  "limitations": [
+    "上述用例读取真实内核运行规则。数据软件桥没有外接端点，尚未证明实际转发或已有会话语义。LuCI Apply、confirmed/pending 整机重启、netifd 接口重建、正式中心签名确认和后继版本仍待验收。"
+  ],
+  "diagnostics": [
+    {"profile": "normal", "exit": 1, "transcriptSha256": "a60296d5cbf2cc045f8dde5b4a1d627e1c4c0be78496401638ca31f0745b75dc", "result": "内核日志紧跟串口提示符，夹具匹配错过提示。改成识别同一行内的提示符。"},
+    {"profile": "normal", "exit": 1, "transcriptSha256": "6b77fa992b8ae76d0336d386dec8c8e8662d3045b94ca96a4df5e6abee55c59d", "result": "首次真正连接因证书缺少私有 QEMU 对端地址而按 TLS 合同拒绝。仅补齐测试证书的隔离地址。"},
+    {"profile": "normal", "exit": 1, "transcriptSha256": "ecc621869f80fec93fae2bad894b914eb8b8c2111b309177cb0f3435f53c458f", "result": "已领取并完成预检，来宾 BusyBox 不支持夹具的小数 sleep。改用整数条件等待。"},
+    {"profile": "lease", "exit": 1, "transcriptSha256": "52702216e90ff5f9a787c37afe15fafdf003d1ffcc696c7ef7687b1aecbd16a8", "result": "删除 UCI include 后 fw4 reload 仍留下活动 flowtable，交付检测继续拒绝。最终夹具显式断言这一现象，并在一次性镜像内通过原生 restart 清理后恢复后续场景。"}
+  ],
+  "nativeContracts": [
+    "https://raw.githubusercontent.com/openwrt/firewall4/b6e5157527d361f99ad52eaa6da273cb0f2dfd59/root/sbin/fw4",
+    "https://raw.githubusercontent.com/openwrt/openwrt/v25.12.6/package/system/procd/files/procd.sh"
+  ]
+}

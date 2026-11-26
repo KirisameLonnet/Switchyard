@@ -4,7 +4,7 @@ set -eu
 mode=${1:-local-account}
 case "$mode" in
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-mixed-release|serve-mixed-schedule|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-schedule|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
@@ -25,12 +25,13 @@ esac
 pgimage='docker.io/library/postgres@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2'
 oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c916a06346db91c06dc76643'
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; browser_sync=''; native_work=''; node=''; restore_pg=''; route_peers=''; opnsense=''; wireguard=''
+work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; browser_sync=''; native_work=''; node=''; restore_pg=''; route_peers=''; opnsense=''; openwrt=''; wireguard=''
 cleanup() {
   if [ -n "$browser_sync" ]; then kill "$browser_sync" 2>/dev/null || :; fi
   if [ -n "$native_work" ]; then kill "$native_work" 2>/dev/null || :; fi
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
   if [ -n "$opnsense" ]; then docker rm -fv "$opnsense" >/dev/null 2>&1 || :; fi
+  if [ -n "$openwrt" ]; then docker rm -fv "$openwrt" >/dev/null 2>&1 || :; fi
   if [ -n "$wireguard" ]; then docker rm -fv "$wireguard" >/dev/null 2>&1 || :; fi
   if [ -n "$bridge" ]; then docker rm -fv "$bridge" >/dev/null 2>&1 || :; fi
   for peer in $route_peers; do docker rm -fv "$peer" >/dev/null 2>&1 || :; done
@@ -257,6 +258,10 @@ if [ "$mode" = serve-opnsense-node ]; then
   . "$root/internal/integration/orykratos/opnsense_node_fixture.sh"
   prepare_formal_opnsense_node
 fi
+if [ "$mode" = serve-openwrt-node ]; then
+  . "$root/internal/integration/orykratos/openwrt_node_fixture.sh"
+  prepare_formal_openwrt_node
+fi
 if [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-node ] || [ "$mode" = serve-wireguard-choice-node ]; then
   . "$root/internal/integration/orykratos/wireguard_node_fixture.sh"
   prepare_formal_wireguard_node
@@ -431,6 +436,14 @@ if [ "$mode" = serve-opnsense-node ]; then
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$pf_test_timeout" &
   control_test=$!
   exercise_formal_opnsense_node
+  wait "$control_test"
+  control_test=''
+elif [ "$mode" = serve-openwrt-node ]; then
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
+    -e SWITCHYARD_OPENWRT_TEST_APPLY="${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" \
+    "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 195s &
+  control_test=$!
+  exercise_formal_openwrt_node
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-node ] || [ "$mode" = serve-wireguard-choice-node ]; then

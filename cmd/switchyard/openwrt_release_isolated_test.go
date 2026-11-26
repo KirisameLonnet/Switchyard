@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -22,6 +23,11 @@ import (
 )
 
 const openWrtBlockServeMode = "serve-openwrt-block"
+const openWrtLiveServeMode = "serve-openwrt-node"
+
+func openWrtServeMode(mode string) bool {
+	return mode == openWrtBlockServeMode || mode == openWrtLiveServeMode
+}
 
 func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
 	intentStore, authorityStore *clientv3.Client, first, second *http.Client,
@@ -29,6 +35,10 @@ func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string,
 	t.Helper()
 	const tenant, node, namespace, resource = "tenant-a", "node-1", "namespace-1", "policy"
 	files := openWrtCompileFixtureFiles()
+	live := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == openWrtLiveServeMode
+	if live {
+		stageOpenWrtGuest(t, ctx, dir, config, domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}, files)
+	}
 	snapshot := func(kind domain.SnapshotKind, text string) domain.Snapshot {
 		return domain.Snapshot{Kind: kind, Version: "fixture-1", Content: []byte(text), Digest: serveTestDigest([]byte(text))}
 	}
@@ -113,6 +123,9 @@ func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string,
 	issue(legacy, false)
 	issue(p, true)
 	issue(p, true)
+	if live {
+		verifyOpenWrtLiveApplication(t, ctx, p)
+	}
 	reader := nodeOpenWrtConfig{Authority: blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery},
 		Scope: domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}, OperationID: p.OperationID,
 		Lease: projected.Plan.Program.Lease}

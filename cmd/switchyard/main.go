@@ -178,6 +178,13 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-openwrt-prepare" {
 		return runNodeOpenWrtPrepare(args[1:], out)
 	}
+
+	if len(args) != 0 && args[0] == "node-openwrt-apply" {
+		return runNodeOpenWrtApply(args[1:], out)
+	}
+	if len(args) != 0 && args[0] == "node-openwrt-watch" {
+		return runNodeOpenWrtWatch(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "node-opnsense-inspect" {
 		return runNodeOPNsenseInspect(args[1:], out)
 	}
@@ -211,7 +218,7 @@ func run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] != "analyze" {
 		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|node-prepare|node-apply|node-inspect|" +
 			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|record-routed-receipt|" +
-			"node-openwrt-inspect|node-openwrt-plan|node-openwrt-prepare|" +
+			"node-openwrt-inspect|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
 			"node-opnsense-inspect|node-opnsense-plan|node-opnsense-prepare|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
 			"node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
 			"provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|authorize-opnsense|serve} [options]")

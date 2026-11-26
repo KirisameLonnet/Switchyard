@@ -2209,3 +2209,20 @@ evidence:
       - icsm-82
     limitations:
       - 关闭正式写入前仅预检；未验证实际放行与阻断报文、恢复或重启
+  - id: icsm-1015
+    title: 真实 OpenWrt 正式首次写入和 procd 按批回退
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-fw4-native-apply-2026-11-26.json
+    scenario: 签名来宾正式双栈写入与原生重载，管理断开前进程遭杀死，独立编辑保留，同对象修改报冲突
+    version: d19dbea 加本提交，OpenWrt 25.12.6，firewall4 b6e51575，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-973
+      - icsm-90
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 尚未验证实际转发报文、LuCI Apply、接口重建及整机重启
