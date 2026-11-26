@@ -293,6 +293,10 @@ if [ "$mode" = serve-linux-stage-return ]; then
   . "$root/internal/integration/orykratos/routed_node_fixture.sh"
   . "$root/internal/integration/orykratos/linux_stage_return_fixture.sh"
   prepare_linux_stage_return
+  if [ "${SWITCHYARD_LINUX_STAGE:-}" = protect ]; then
+    . "$root/internal/integration/orykratos/linux_stage_protect_fixture.sh"
+    prepare_linux_stage_protect
+  fi
 fi
 if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$routed_native" = 1 ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"
@@ -475,9 +479,10 @@ elif [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-
   control_test=''
 elif [ "$mode" = serve-linux-stage-return ]; then
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
+    -e SWITCHYARD_LINUX_STAGE="${SWITCHYARD_LINUX_STAGE:-}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
-  exercise_linux_stage_return
+  if [ "${SWITCHYARD_LINUX_STAGE:-}" = protect ]; then exercise_linux_stage_protect; else exercise_linux_stage_return; fi
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-console ]; then

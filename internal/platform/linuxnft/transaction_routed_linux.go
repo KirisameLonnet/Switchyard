@@ -24,6 +24,13 @@ const (
 )
 
 func routedBatch(generation uint32, program domain.LinuxRoutedProgram, stage routeStage) ([]netlink.Message, error) {
+	return routedBatchWithComment(generation, program, stage, "")
+}
+
+func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram, stage routeStage, comment string) ([]netlink.Message, error) {
+	if comment != "" && (stage != installForwarding || len(program.Routes) != 0 || !validRoutedProtectionComment(comment)) {
+		return nil, ErrRoutedProgram
+	}
 	if _, _, err := compiler.RenderLinuxHostRouteNFT(program); err != nil {
 		return nil, ErrRoutedProgram
 	}
@@ -52,6 +59,18 @@ func routedBatch(generation uint32, program domain.LinuxRoutedProgram, stage rou
 			rule, err := encodeForwardBlock(chain.Table, chain.Chain, domain.LinuxForwardBlock{Interface: source.Interface, Source: source.Source})
 			if err != nil {
 				return nil, ErrRoutedProgram
+			}
+			if comment != "" {
+				userdata := nftAttributes()
+				// libnftnl encodes NFTNL_UDATA_RULE_COMMENT as type
+				// zero, string length including NUL, then the string.
+				payload := append([]byte{0, byte(len(comment) + 1)}, comment...)
+				userdata.Bytes(unix.NFTA_RULE_USERDATA, append(payload, 0))
+				raw, err := userdata.Encode()
+				if err != nil {
+					return nil, ErrRoutedProgram
+				}
+				rule = append(rule, raw...)
 			}
 			batch = append(batch, appendRuleMessage(rule))
 		}

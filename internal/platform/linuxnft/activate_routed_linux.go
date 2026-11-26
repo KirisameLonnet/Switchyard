@@ -30,6 +30,12 @@ type RoutedNFTObservation struct {
 }
 
 func ObserveRouted(ctx context.Context, nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) (RoutedNFTObservation, error) {
+	return observeRoutedWithComment(ctx, nftPath, tenant, lease, program, "")
+}
+
+func observeRoutedWithComment(ctx context.Context, nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram,
+	comment string,
+) (RoutedNFTObservation, error) {
 	var empty RoutedNFTObservation
 	attachments, err := routedAttachments(nftPath, tenant, lease, program)
 	if ctx == nil || err != nil {
@@ -45,6 +51,7 @@ func ObserveRouted(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 		return empty, err
 	}
 	defer conn.Close()
+	attachments[1].comment = comment
 	return observeRouted(ctx, conn, nftPath, program.NFTVersion, attachments)
 }
 
@@ -95,7 +102,7 @@ func ActivateRoutedForwarding(ctx context.Context, nftPath, tenant string, lease
 	if observed.Prerouting.Digest != program.Prerouting.BaseDigest || observed.Forwarding.Digest != program.Forwarding.BaseDigest {
 		return RoutedNFTObservation{}, ErrDrift
 	}
-	return activateRoutedChain(ctx, nftPath, tenant, lease, program, observed, expiry, installForwarding)
+	return activateRoutedChain(ctx, nftPath, tenant, lease, program, observed, expiry, installForwarding, "")
 }
 
 // ActivateRoutedPrerouting requires the forwarding readback saved by the
@@ -107,11 +114,11 @@ func ActivateRoutedPrerouting(ctx context.Context, nftPath, tenant string, lease
 		guardDigest == "" || observed.Forwarding.Digest != guardDigest {
 		return RoutedNFTObservation{}, ErrDrift
 	}
-	return activateRoutedChain(ctx, nftPath, tenant, lease, program, observed, expiry, installPrerouting)
+	return activateRoutedChain(ctx, nftPath, tenant, lease, program, observed, expiry, installPrerouting, "")
 }
 
 func activateRoutedChain(ctx context.Context, nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram,
-	observed RoutedNFTObservation, expiry time.Time, stage routeStage,
+	observed RoutedNFTObservation, expiry time.Time, stage routeStage, comment string,
 ) (RoutedNFTObservation, error) {
 	var empty RoutedNFTObservation
 	if ctx == nil {
@@ -121,7 +128,8 @@ func activateRoutedChain(ctx context.Context, nftPath, tenant string, lease Rout
 	if err != nil {
 		return empty, err
 	}
-	messages, err := routedBatch(observed.Generation, program, stage)
+	attachments[1].comment = comment
+	messages, err := routedBatchWithComment(observed.Generation, program, stage, comment)
 	if err != nil {
 		return empty, err
 	}
@@ -173,6 +181,7 @@ func matchesRoutedRules(a routedAttachment, raw []byte) (bool, error) {
 	}
 	for index, rule := range live {
 		wanted := expected[index]
+		wanted.Comment = a.comment
 		normalizeRouteRule(wanted.Expr)
 		normalizeRouteRule(rule.Expr)
 		if !reflect.DeepEqual(rule, wanted) {

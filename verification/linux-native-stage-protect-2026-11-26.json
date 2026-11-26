@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-935"],
+  "checkout": "从 09216b9 的隔离 checkout 叠加本提交的 Linux 入口保护执行、正式 CLI 接线及验收夹具。",
+  "environment": {
+    "node": "Linux 7.3.0-2-cachyos-bore-lto，nftables 1.1.7，BIRD 3.4.0，rootless Docker 29.9.3 独立网络命名空间",
+    "control": "两个实际 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图及恢复 etcd 3.6.17",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_LINUX_STAGE=protect internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "7275833765a2c4c02a1657bdde2edbae89ecfabfcac4780c10ac86724e972fb9",
+      "planHash": "dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc",
+      "outputExcerpt": [
+        "guard stayed drop-only, preserved classifier and concurrent unrelated changes, rejected an unmarked lookalike, and reconciled SIGKILL through the other mTLS replica without rewriting native rules",
+        "--- PASS: TestIsolatedServeBrowser (7.07s)"
+      ]
+    },
+    {
+      "command": "internal/integration/linux/test_generation_isolated.sh route",
+      "exit": 0,
+      "transcriptSha256": "7c4b0f10f3c9dc1f5ad02632b193111427cc3a046e47eefc400b02d22e2aa5bb",
+      "outputExcerpt": ["both routed native transactions rejected stale generations, kept unrelated rules unchanged, and read back exact IPv4/IPv6 rules"]
+    }
+  ],
+  "scope": [
+    "正式节点命令完成代次比较和两个原生 IPv4/IPv6 源阻断后，主动中断 readback 进程并 SIGKILL。故障期间中央无就绪。另一 mTLS 副本经本机检查点核对现行原生规则及句柄，精确补报。",
+    "初次运行拒绝无本批标记的同形规则、错误证书和不匹配的 Ed25519 密钥。实际并发增加的无关 ACL 与分类器未变。外部恢复同样的旧转发链后，原阶段重试和续报拒绝，未重加规则。"
+  ],
+  "limitations": [
+    "仅首次保护阶段的实际链写入、故障恢复和签名。后续激活、旧连接语义、联合转发和代次恢复待验收。"
+  ]
+}

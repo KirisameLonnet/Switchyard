@@ -98,6 +98,17 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 		t.Fatalf("the formal artifact did not bind the two Linux reply paths: %v", err)
 	}
 	stageLinuxReturnCredentials(t, dir, config, *program.Linux, serverPEM, machines, signers)
+	if linuxStageProtectionFixture() {
+		var permit domain.RouteStagePermit
+		run("issue-route-stage", routeStageIssueRequest{assignment, domain.ProtectIngress, "linux-native-stage-protect", 60}, &permit)
+		if !permit.Valid() || permit.Target.Scope != scope || permit.Assignment != assignment || permit.Target.Stage != domain.ProtectIngress {
+			t.Fatal("formal protect permit did not match the Linux release scope")
+		}
+		prefix := config.ETCD.Root + "/tenants/" + encoded(scope.TenantID) + "/nodes/" + encoded(scope.NodeID) +
+			"/namespaces/" + encoded(scope.NamespaceID) + "/route-stages/"
+		verifyLinuxStageProtection(t, ctx, scope, intent, prefix, permit, signers.linux, query, first, second)
+		return
+	}
 	var permit, egressPermit domain.RouteStagePermit
 	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareEgress, "linux-native-stage-egress", 90}, &egressPermit)
 	run("issue-route-stage", routeStageIssueRequest{assignment, domain.PrepareReturn, "linux-native-stage-return", 18}, &permit)
@@ -238,6 +249,9 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 		RoutedExecutor: agent.RoutedExecutor{ReturnTable: plan.Return.Table, JournalDirectory: "/tmp/linux-stage-journal",
 			NFTPath: "/tmp/native-toolkit/nft", Leases: linuxnft.RoutedLease{Prerouting: lease(plan.Program.Prerouting, "pre", -150),
 				Forwarding: lease(plan.Program.Forwarding, "forward_guard", 0)}}}
+	if linuxStageProtectionFixture() {
+		native.NFTPath = "/tmp/linux-stage-protect-nft"
+	}
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "first.json"), native)
 	peer, foreign, badTable := native, native, native
 	peer.Receiver.Address = pfReceiptSecond

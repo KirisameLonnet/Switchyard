@@ -26,10 +26,11 @@ type RoutedPreparation struct {
 }
 
 type routedAttachment struct {
-	lease BlockLease
-	chain domain.LinuxRouteChain
-	hook  string
-	batch []byte
+	lease   BlockLease
+	chain   domain.LinuxRouteChain
+	hook    string
+	batch   []byte
+	comment string
 }
 
 func routedAttachments(nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) ([2]routedAttachment, error) {
@@ -42,8 +43,8 @@ func routedAttachments(nftPath, tenant string, lease RoutedLease, program domain
 		return empty, ErrRoutedProgram
 	}
 	attachments := [2]routedAttachment{
-		{lease.Prerouting, program.Prerouting, "prerouting", pre},
-		{lease.Forwarding, program.Forwarding, "forward", forward},
+		{lease: lease.Prerouting, chain: program.Prerouting, hook: "prerouting", batch: pre},
+		{lease: lease.Forwarding, chain: program.Forwarding, hook: "forward", batch: forward},
 	}
 	for _, a := range attachments {
 		if !validNFTLease(nftPath, a.lease) || a.lease.TenantID != tenant || a.lease.NodeID != program.NodeID ||

@@ -2623,3 +2623,20 @@ evidence:
       - icsm-98
     limitations:
       - 现有原生守卫的 IPv4 阶段确认。真正混合原生激活、安全补偿及联合转发仍待验收。
+  - id: icsm-1039
+    title: 真实 Linux 初始入口源阻断与 SIGKILL 后精确续接
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/linux-native-stage-protect-2026-11-26.json
+    scenario: 正式 CLI 原子写入精确源阻断后实杀，当前无中央就绪。另一 mTLS 监听在持久检查点基础上接受原生读回与签名，保留无关 ACL。外部重置后拒绝覆盖。
+    version: 09216b9 加本提交，Linux 7.3.0，nftables 1.1.7，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-89
+    limitations:
+      - 初始进入保护阶段。后续实际激活、联合转发、旧连接和权威代次需独立验收。

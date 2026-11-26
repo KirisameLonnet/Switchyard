@@ -57,9 +57,13 @@ func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) err
 	receiver := v1.NewRoutedReceiptServiceClient(connection)
 	stage := domain.PrepareReturn
 	prepare, observe := config.PrepareLinuxRouteReturn, config.RefreshLinuxRouteReturn
-	if command == "node-routed-prepare-egress" {
+	switch command {
+	case "node-routed-prepare-egress":
 		stage = domain.PrepareEgress
 		prepare, observe = config.PrepareLinuxRouteEgress, config.RefreshLinuxRouteEgress
+	case "node-routed-protect-ingress":
+		stage = domain.ProtectIngress
+		prepare, observe = config.ProtectLinuxRouteIngress, config.RefreshLinuxRouteProtection
 	}
 	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "linux", stage, *refresh)
 	if err != nil {
