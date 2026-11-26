@@ -12,7 +12,8 @@
     "gateCheckouts": {
       "16bd3ba": "make check（gate.makeCheckBeforeRecord，/tmp/check-head.log）",
       "42f55ff": "make check（gate.makeCheckOn42f55ff，/tmp/check-42f55ff.log）；未运行 serve-mixed-native",
-      "deadd10": "make check 与 mcp-smoke（gate.makeCheck、gate.mcpSmoke，/tmp/check-deadd10.log、/tmp/mcp-deadd10.log）；未运行 serve-mixed-native"
+      "deadd10": "make check 与 mcp-smoke（gate.makeCheckOnDeadd10、gate.mcpSmoke 旧日志 /tmp/mcp-deadd10.log）；已由 e44c377 取代；未运行 serve-mixed-native",
+      "e44c377": "make check 与 mcp-smoke（gate.makeCheck、gate.mcpSmoke；/tmp/check-e44c377.log、/tmp/mcp-e44c377.log）；未运行 serve-mixed-native"
     },
     "cleanWorktree": true,
     "scope": "三次 serve-mixed-native 运行分别在 16bd3ba 干净检出（记录写入前）、16bd3ba 加 29 个已修改与 17 个未跟踪条目（确认现有未提交成果不破坏该验收）、82a874e 干净检出（私有 daemon 启动器加固并重启后）上进行。门禁与运行的检出不同：16bd3ba 与 42f55ff 各跑过一次 make check，deadd10 跑过 make check 与 mcp-smoke，见 gate 与 gateCheckouts。"
@@ -34,9 +35,9 @@
   "gate": {
     "makeCheck": {
       "exit": 0,
-      "sha256": "89e7b6894906aad82496f4cd9cdb96139d7821a4fb09dd6f672136d7843bd922",
-      "tree": "deadd10 干净检出（含三次运行的完整记录）",
-      "log": "/tmp/check-deadd10.log",
+      "sha256": "7f33a52ae8b4363422370ccf0d768c0c66df56cf09a8c08c23256491514de5e4",
+      "tree": "e44c377 干净检出（含三次运行记录与证据场景修订）",
+      "log": "/tmp/check-e44c377.log",
       "highlights": [
         "validate 0 error",
         "gofmt/go vet/go test ./... 全通过",
@@ -46,6 +47,13 @@
         "git diff --check 干净"
       ],
       "doesNotCover": "本记录自身内容的正确性；见 gateScope。门禁对提交后继续修改本文件的提交（7bfb207 之后）不作断言。"
+    },
+    "makeCheckOnDeadd10": {
+      "exit": 0,
+      "sha256": "89e7b6894906aad82496f4cd9cdb96139d7821a4fb09dd6f672136d7843bd922",
+      "tree": "deadd10 干净检出（含三次运行的完整记录）",
+      "log": "/tmp/check-deadd10.log",
+      "supersededBy": "makeCheck"
     },
     "makeCheckOn42f55ff": {
       "exit": 0,
@@ -63,7 +71,7 @@
     "mcpSmoke": {
       "exit": 0,
       "sha256": "30e67ab94a2e568532836596e3ef8a9afbc049dfeebd23f70d96907969d0efa9",
-      "log": "/tmp/mcp-deadd10.log",
+      "log": "/tmp/mcp-e44c377.log",
       "output": "MCP smoke passed: initialize, tool catalog, Switchyard query, read-only validation."
     }
   },
