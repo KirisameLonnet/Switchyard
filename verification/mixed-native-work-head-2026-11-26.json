@@ -10,9 +10,10 @@
       "42f55ff8914c402c68cf3647f8ccad534f2447c9",
       "ff977c72273e69107440fe37cd953c0bf5e419f9",
       "82a874e5ea3853fa2828631c9ab58cf559c5eb14",
-      "160fcb09a4e0f43989d1dcf3b60aacebdc8c827b"
+      "160fcb09a4e0f43989d1dcf3b60aacebdc8c827b",
+      "7bfb2070e3d263812cf33d31043f9190b11511d3"
     ],
-    "codeEquivalence": "四次提交与 16bd3ba 的差异仅限 4 个 spec/ 与 verification/ 路径（列表见 commit 历史）；被测代码、夹具脚本、proto 与 web 均未变化，因此三次运行对应同一份被测代码。",
+    "codeEquivalence": "recordCommits 中的五个提交与 16bd3ba 的差异仅限 4 个 spec/ 与 verification/ 路径（列表见 commit 历史）；被测代码、夹具脚本、proto 与 web 均未变化，因此三次运行对应同一份被测代码。",
     "cleanWorktree": true,
     "scope": "三次运行均在各自提交的干净检出上进行：16bd3ba（记录写入前）、42f55ff（记录提交后）、82a874e（私有 daemon 启动器加固并重启后）。工作树另跑一次含未提交 WIP，用于确认现有未提交成果不破坏该验收。"
   },
