@@ -2744,3 +2744,21 @@ evidence:
       - icsm-89
     limitations:
       - 初始阻断的本地维护。远程签名健康、实际 routed policy、后继更新和全拓扑仍待验收。
+  - id: icsm-1046
+    title: Linux 与 OPNsense 正式常驻节点自动激活与重启续报
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-native-stage-follow-activation-2026-11-26.json
+    scenario: 两个独立真实平台常驻进程经正式 Work 激活，在另一 Work 副本重启并续报。PF 同机 TCP 验证出口切换与越权阻断。
+    version: f137f50 加本提交，Linux 7.3.0 和 OPNsense 26.1.11_10
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-932
+      - icsm-935
+      - icsm-82
+      - icsm-84
+      - icsm-110
+    limitations:
+      - 初次分配。正式同拓扑混合实包、后继和故障补偿仍需验收。

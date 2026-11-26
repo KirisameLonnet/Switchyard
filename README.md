@@ -126,7 +126,7 @@ go run ./cmd/switchyard compile --tenant TENANT --compiler-version COMPILER_VERS
 
 以 `--compiler-version switchyard.mixed-route.release.v1` 可生成 Linux 与 OPNsense 混合制品。正式预览、提交和制品下载也支持该编译器。混合清单与能力快照各自包含 `linux`、`opnsense` 两段。制品绑定两个平台的原生计划、一份依赖图及单个 PlanHash。`explain-plan` 用该哈希解释具体入口；Work 按节点报告确认进度。正式协调器先签发下游许可，读到同发布的 OPNsense 安装回执及新鲜签名观察后才签发依赖它的 Linux 许可。已激活上游的故障补偿和真实混合转发仍待联测。[混合离线编译验证](verification/mixed-route-compiler-2026-11-25.json) · [正式混合发布联测](verification/mixed-route-formal-release-2026-11-26.json) · [正式自动协调验收](verification/opnsense-automatic-follow-2026-11-26.json)
 
-以 `--compiler-version switchyard.mixed-route.release.v2` 可离线编译新版混合快照，分开入口保护、回程准备及入口激活，`explain-plan` 可按 PlanHash 核对 PF 回程选路。指定同一哈希并运行 `switchyard project-route-plan --tenant TENANT --plan FILE --plan-hash SHA256 --node NODE --namespace NAMESPACE --platform linux|opnsense` 可取出单作用域制品。正式发布按冻结能力快照选择 v1 或 v2。v2 节点原生执行和跨代次接管仍在实现。[分阶段编译和原生 FIB-0 观察验收](verification/mixed-stage-compiler-2026-11-26.json) · [作用域制品验证](verification/mixed-stage-projection-2026-11-26.json)
+以 `--compiler-version switchyard.mixed-route.release.v2` 可离线编译新版混合快照，分开入口保护、回程准备及入口激活，`explain-plan` 可按 PlanHash 核对 PF 回程选路。指定同一哈希并运行 `switchyard project-route-plan --tenant TENANT --plan FILE --plan-hash SHA256 --node NODE --namespace NAMESPACE --platform linux|opnsense` 可取出单作用域制品。正式发布按冻结能力快照选择 v1 或 v2。v2 已支持两个平台的初始原生激活，后继版本及跨权威代次接管仍在实现。[分阶段编译和原生 FIB-0 观察验收](verification/mixed-stage-compiler-2026-11-26.json) · [作用域制品验证](verification/mixed-stage-projection-2026-11-26.json)
 
 v2 运维入口 `assign-route-stages`、`issue-route-stage`、`claim-route-stage` 和 `record-route-stage-receipt` 使用私有 `--config` 与 `--input`。分配输入绑定发布和节点作用域；签发再指定阶段、操作 ID 和有效秒数；领取输入为完整许可，收录输入为节点签名阶段回执。已登记证书的节点可通过 Work mTLS 的 `ClaimRouteStage` 和 `RecordRouteStageReceipt` 领取与收录。只有激活回执推进 Work 安装版本。[正式混合阶段控制面验收](verification/mixed-stage-authority-2026-11-26.json) · [正式节点 mTLS 验收](verification/mixed-stage-mtls-2026-11-26.json)
 
@@ -148,7 +148,7 @@ Linux 初始激活收录后，`node-routed-activate-ingress --observe-protection
 
 `node-opnsense-activate-ingress --config FILE --management FILE --sign-key FILE [--permit FILE] [--refresh]` 核对三个准备阶段及独立管理路径，通过注册的 configd 动作写入受管网关并重载原生 PF。首次激活要求本地恢复服务运行。节点可经另一 Work 副本精确重发持久回执或复核现行网关。[OPNsense 初始入口激活验收](verification/opnsense-native-stage-activation-2026-11-26.json)
 
-使用 `node-routed-follow-stages` 或 `node-opnsense-follow-stages` 并提供 `--config FILE --sign-key FILE`，可持续领取出口、回程与入口保护阶段。节点等待当前许可，签署已核对的原生结果，重启后继续复核原签名，并输出阶段状态变化。[节点常驻准备验收](verification/mixed-native-stage-follow-2026-11-26.json)
+使用 `node-routed-follow-stages` 或 `node-opnsense-follow-stages` 并提供 `--config FILE --sign-key FILE`，可持续处理初始发布。Linux 节点自动领取当前入口激活许可，并在安装后核对活动防护。OPNsense 增加 `--management FILE` 时自动激活，省略此项时持续核对三个准备阶段。节点重启后可经另一 Work 副本复核原生状态和既有签名。[节点常驻准备验收](verification/mixed-native-stage-follow-2026-11-26.json) · [常驻初始激活验收](verification/mixed-native-stage-follow-activation-2026-11-26.json)
 
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 

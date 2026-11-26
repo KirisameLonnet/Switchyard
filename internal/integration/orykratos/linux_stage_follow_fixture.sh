@@ -51,6 +51,10 @@ exercise_linux_stage_follow() {
   for stage in prepare-egress prepare-return protect-ingress; do await_linux_stage_event "$stage" confirmed; done
   docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding > "$work/follow-guard"
   jq -e '[.nftables[] | .rule? | select(. != null)] | length == 2 and all(.[]; .expr[-1] | has("drop"))' "$work/follow-guard" >/dev/null
+  if [ "$SWITCHYARD_LINUX_STAGE" = follow-activate ]; then
+    exercise_linux_stage_follow_activation
+    return
+  fi
   docker exec "$node" "$native_ip" -4 route add blackhole 203.0.113.80/32 table 101
   await_linux_stage_event prepare-egress unavailable
   docker exec --user 10000 "$ory" touch /tmp/linux-stage-follow-drift
@@ -64,4 +68,24 @@ exercise_linux_stage_follow() {
   docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | cmp - "$work/follow-classifier"
   docker exec "$node" "$native_nft" -j list chain inet route_fixture untouched | cmp - "$work/follow-unrelated"
   docker exec --user 10000 "$ory" touch /tmp/linux-stage-follow-observed
+}
+
+exercise_linux_stage_follow_activation() {
+  docker exec --user 10000 "$ory" touch /tmp/linux-stage-follow-prepared
+  await_linux_stage_event activate-ingress confirmed
+  await_linux_stage_event activate-ingress observed
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding > "$work/follow-active-guard"
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification > "$work/follow-active-classifier"
+  jq -e '[.nftables[] | .rule? | select(. != null)] | length == 4 and all(.[]; .comment | startswith("switchyard:activate:"))' "$work/follow-active-guard" >/dev/null
+  jq -e '[.nftables[] | .rule? | select(. != null)] | length == 2 and all(.[]; .comment | startswith("switchyard:activate:"))' "$work/follow-active-classifier" >/dev/null
+  stop_linux_stage_follower
+  docker exec --user 10000 "$ory" touch /tmp/linux-stage-follow-activated
+  wait_published_node_marker linux-stage-follow-switch-replica
+  start_linux_stage_follower second
+  for stage in prepare-egress prepare-return protect-ingress activate-ingress; do await_linux_stage_event "$stage" observed; done
+  stop_linux_stage_follower
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_forwarding | cmp - "$work/follow-active-guard"
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture managed_classification | cmp - "$work/follow-active-classifier"
+  docker exec "$node" "$native_nft" -j list chain inet route_fixture untouched | cmp - "$work/follow-unrelated"
+  docker exec --user 10000 "$ory" touch /tmp/linux-stage-follow-activation-observed
 }

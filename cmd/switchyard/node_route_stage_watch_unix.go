@@ -39,20 +39,26 @@ type nodeStageFollowConfig struct {
 	receiver  nodeReceiptEndpoint
 	platform  string
 	handlers  []nodeStageHandler
+	guard     func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) error
 }
 
 func runNodeStageFollow(command string, args []string, out io.Writer,
-	load func(string) (nodeStageFollowConfig, error),
+	load func(string, string) (nodeStageFollowConfig, error),
 ) error {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var configFile, signKey singleArgument
+	var configFile, signKey, managementFile singleArgument
 	flags.Var(&configFile, "config", "")
 	flags.Var(&signKey, "sign-key", "")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set {
-		return errors.New("usage: switchyard " + command + " --config FILE --sign-key FILE")
+	usage := "usage: switchyard " + command + " --config FILE --sign-key FILE"
+	if command == "node-opnsense-follow-stages" {
+		flags.Var(&managementFile, "management", "")
+		usage += " [--management FILE]"
 	}
-	config, err := load(configFile.value)
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set {
+		return errors.New(usage)
+	}
+	config, err := load(configFile.value, managementFile.value)
 	if err != nil {
 		return err
 	}
@@ -76,20 +82,24 @@ func runNodeStageFollow(command string, args []string, out io.Writer,
 	}
 	defer connection.Close()
 	cancel()
-	return followNodeRouteStages(ctx, v1.NewRoutedReceiptServiceClient(connection), config.scope, config.platform, config.handlers, key, out)
+	return followNodeRouteStages(ctx, v1.NewRoutedReceiptServiceClient(connection), config, key, out)
 }
 
-func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,
-	platform string, stages []nodeStageHandler, key ed25519.PrivateKey, out io.Writer,
+func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptServiceClient,
+	config nodeStageFollowConfig, key ed25519.PrivateKey, out io.Writer,
 ) error {
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	encoder := json.NewEncoder(out)
-	last := make(map[domain.NativeStage]nodeStageEvent, len(stages))
+	last := make(map[domain.NativeStage]nodeStageEvent, len(config.handlers))
 	for ctx.Err() == nil {
-		for _, handler := range stages {
-			phase, cancel := context.WithTimeout(ctx, 7*time.Second)
-			event := followNodeRouteStage(phase, receiver, scope, platform, handler, key)
+		for _, handler := range config.handlers {
+			timeout := 7 * time.Second
+			if handler.stage == domain.ActivateIngress {
+				timeout = 24 * time.Second
+			}
+			phase, cancel := context.WithTimeout(ctx, timeout)
+			event := followNodeRouteStage(phase, receiver, config, handler, key)
 			cancel()
 			if ctx.Err() != nil {
 				return nil
@@ -110,11 +120,11 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 	return nil
 }
 
-func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,
-	platform string, handler nodeStageHandler, key ed25519.PrivateKey,
+func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceClient, config nodeStageFollowConfig,
+	handler nodeStageHandler, key ed25519.PrivateKey,
 ) nodeStageEvent {
 	event := nodeStageEvent{Stage: handler.stage, State: "unavailable"}
-	current, err := discoverNodeRouteStage(ctx, receiver, scope, platform, handler.stage)
+	current, err := discoverNodeRouteStage(ctx, receiver, config.scope, config.platform, handler.stage)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
 			event.State = "awaiting-permit"
@@ -124,10 +134,7 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	permit := current.Permit
 	event.OperationID = permit.OperationID
 	if current.Recorded {
-		err = reportNodeRouteStageObservation(ctx, receiver, io.Discard,
-			func(authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)) (domain.SignedRouteStageObservation, error) {
-				return handler.observe(ctx, permit, key, authorize)
-			})
+		err = refreshFollowedRouteStage(ctx, receiver, config, handler, permit, key)
 		if err == nil {
 			event.State = "observed"
 		}
@@ -141,4 +148,27 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 		}
 	}
 	return event
+}
+
+func refreshFollowedRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceClient, config nodeStageFollowConfig,
+	handler nodeStageHandler, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+) error {
+	if handler.stage == domain.ProtectIngress && config.guard != nil {
+		active, err := discoverNodeRouteStage(ctx, receiver, config.scope, config.platform, domain.ActivateIngress)
+		if err != nil && status.Code(err) != codes.NotFound {
+			return err
+		}
+		if err == nil && active.Recorded {
+			pin, exists := active.Permit.LocalProtectionPin()
+			if !exists || pin.Identity != permit.Target || pin.AttemptFence != permit.AttemptFence ||
+				active.Permit.Assignment != permit.Assignment {
+				return domain.ErrRouteStageObservation
+			}
+			return config.guard(ctx, receiver, active.Permit, key)
+		}
+	}
+	return reportNodeRouteStageObservation(ctx, receiver, io.Discard,
+		func(authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)) (domain.SignedRouteStageObservation, error) {
+			return handler.observe(ctx, permit, key, authorize)
+		})
 }

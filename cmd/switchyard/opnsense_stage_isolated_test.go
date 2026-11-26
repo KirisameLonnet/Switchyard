@@ -24,6 +24,11 @@ import (
 	"switchyard/internal/domain"
 )
 
+func opnsenseStageActivationFixture() bool {
+	mode := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE")
+	return mode == "1" || mode == "follow"
+}
+
 func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
 	browser, peer *http.Client, inputs domain.CompilationInputs, rule domain.OPNsenseFilterRule, traffic pfReleaseTraffic,
 ) {
@@ -61,7 +66,7 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		}
 	}
 	registerServeCompilationInputs(t, ctx, dir, config, inputs)
-	activating := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE") == "1"
+	activating := opnsenseStageActivationFixture()
 	egressID := "egress-a"
 	if activating {
 		egressID = "egress-b"
@@ -241,6 +246,9 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		string(active[0].Value) != string(journal[0].Value) || string(active[0].Value) != testJSON(t, installed) ||
 		json.Unmarshal(fresh[0].Value, &measured) != nil || !measured.Observation.Matches(installed) {
 		t.Fatal("activation proof and fresh measurement did not survive exact replay across both Work replicas")
+	}
+	if os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE") == "follow" && fresh[0].Version < 2 {
+		t.Fatal("the restarted OPNsense follower did not renew the installed stage observation")
 	}
 	for _, client := range []*http.Client{browser, peer} {
 		code, body := serveTestRequest(t, ctx, client, http.MethodGet, "/v1/commit-work"+query, nil, false)

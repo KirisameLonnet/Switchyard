@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-26",
+  "tasks": ["icsm-932", "icsm-935"],
+  "checkout": "f137f50 加本提交的阶段常驻激活与联测。此间并行合入的 OpenWrt 本地观察不参与两个实验。",
+  "environment": {
+    "control": "实际双 serve，Kratos 26.2.0，PostgreSQL 17.7，独立意图与恢复 etcd 3.6.17，rootless Docker 29.9.3",
+    "linux": "Linux 7.3.0-2-cachyos-bore-lto，BIRD 3.4.0，nftables 1.1.7，独立网络命名空间",
+    "opnsense": "OPNsense 26.1.11_10 QEMU/KVM，实际 PF 和 VNET",
+    "toolchain": "go1.27.4-X:nodwarf5"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_LINUX_STAGE=follow-activate internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "3ef1f1cea2f180306c229ec6df3c471dcf70e504fef434a847907d3d22a670c3",
+      "planHash": "dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc",
+      "outputExcerpt": [
+        "actual Linux stage follower prepared and activated dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc and restarted on the other Work listener without rewriting native chains",
+        "--- PASS: TestIsolatedServeBrowser (21.10s)"
+      ]
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_STAGE_ACTIVATE=follow SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=stage-return internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "78cb9b3c7fb0dbe8c0e1aa74f301043741d79ea62cd54eed51164328f2f43cc4",
+      "serialSha256": "56da273d1fe37b801236d345567b7fd580e1779c4a68677014169914b777cbf8",
+      "planHash": "cc81bbdd811561419ef58d7bdb69c038c39a9987673a9309a53d413afbc0ac62",
+      "outputExcerpt": [
+        "native OPNsense follower activated and restarted through the second Work listener",
+        "Live OPNsense changed the active PF gateway through its native configuration and verified the scoped TCP path.",
+        "--- PASS: TestIsolatedServeBrowser (109.13s)"
+      ]
+    }
+  ],
+  "scope": [
+    "Linux 常驻进程从许可等待进入真实原生准备，再领取 ActivateIngress 并写入两条带标记的 nftables 受管链。另一正式 Work 副本启动后，原回执修订、规则句柄及无关 ACL 保留，活动保护和完整路径样本均更新。",
+    "真实 OPNsense 常驻进程在原生恢复服务与独立管理 TLS 配置下自动完成 PF 网关切换。重启改连另一正式 Work 副本后继续复核，保持同一原生 PF 规则。实际批准的 TCP 去 B，越权继续阻断，独立源仍去 A。",
+    "每个实际节点均从同一真实控制面获取许可、提交签名并以 HTTP 查到部分安装状态。对应另一平台只作为该实验的编译作用域。"
+  ],
+  "limitations": [
+    "两个实际平台独立夹具，初始发布。未通过同一帧链路进行双平台实包，也未验证后继、已确认故障补偿和整网性能。"
+  ]
+}

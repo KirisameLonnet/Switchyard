@@ -119,11 +119,11 @@ async function run() {
       if (!reply.startsWith('{')) throw new Error(`OPNsense stage failed: ${reply}`);
       await publish('/tmp/pf-node-result.json', JSON.parse(reply).result);
       process.stdout.write('Live OPNsense persisted and reported native PrepareReturn via both official stage mTLS listeners.\n');
-      if (process.env.SWITCHYARD_PF_TEST_STAGE_ACTIVATE === '1') {
+      if (['1', 'follow'].includes(process.env.SWITCHYARD_PF_TEST_STAGE_ACTIVATE)) {
         await read(/^SWY_PF_AWAIT_ACTIVATION\r?\n/m, 8000);
         const activation = await until(() => readControlFile('/tmp/pf-stage-activate-request.json'), 15000, 'signed prerequisites for native activation');
         await sendRequest(activation);
-        const [installed] = await read(/^(?:\{"switchyardFixture":"pf-staged-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 40000);
+        const [installed] = await read(/^(?:\{"switchyardFixture":"pf-staged-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 54000);
         if (!installed.startsWith('{')) throw new Error(`OPNsense activation failed: ${installed}`);
         await publish('/tmp/pf-stage-activate-result.json', JSON.parse(installed).result);
         process.stdout.write('Live OPNsense changed the active PF gateway through its native configuration and verified the scoped TCP path.\n');

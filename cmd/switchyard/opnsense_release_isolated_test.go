@@ -98,7 +98,7 @@ func serveTestOPNsenseRelease(t *testing.T, ctx context.Context, dir string, con
 	inputs.Capabilities = setCapabilities("pf-native-1", a, b)
 	if opnsenseReturnStageFixture() {
 		witness := witnessA
-		if os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE") == "1" {
+		if opnsenseStageActivationFixture() {
 			witness = witnessB
 		}
 		inputs.Inventory = snapshot(domain.SnapshotInventory, "pf-vnet-1", inventory(witness))

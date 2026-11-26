@@ -23,7 +23,7 @@ type nodeOPNsenseReturnConfig struct {
 }
 
 func runNodeOPNsenseFollowStages(args []string, out io.Writer) error {
-	return runNodeStageFollow("node-opnsense-follow-stages", args, out, func(path string) (nodeStageFollowConfig, error) {
+	return runNodeStageFollow("node-opnsense-follow-stages", args, out, func(path, managementPath string) (nodeStageFollowConfig, error) {
 		var config nodeOPNsenseReturnConfig
 		if readAuthorizeInput(path, &config, 128<<10) != nil {
 			return nodeStageFollowConfig{}, domain.ErrRouteStagePermit
@@ -33,8 +33,30 @@ func runNodeOPNsenseFollowStages(args []string, out io.Writer) error {
 			{domain.PrepareReturn, agent.PrepareOPNsenseRouteReturn, agent.RefreshOPNsenseRouteReturn},
 			{domain.ProtectIngress, agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress},
 		}
-		return nodeStageFollowConfig{config.Authority, config.Scope, config.Receiver, "opnsense", handlers}, nil
+		if managementPath != "" {
+			var management opnsense.ManagementPath
+			if readAuthorizeInput(managementPath, &management, 128<<10) != nil {
+				return nodeStageFollowConfig{}, opnsense.ErrManagementPath
+			}
+			handlers = append(handlers, opnsenseActivationStageHandler(management))
+		}
+		return nodeStageFollowConfig{authority: config.Authority, scope: config.Scope, receiver: config.Receiver, platform: "opnsense", handlers: handlers}, nil
 	})
+}
+
+func opnsenseActivationStageHandler(management opnsense.ManagementPath) nodeStageHandler {
+	return nodeStageHandler{stage: domain.ActivateIngress,
+		prepare: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+			authorize func(context.Context) ([]byte, error),
+		) (domain.SignedRouteStageReceipt, error) {
+			return agent.ActivateOPNsenseRouteIngress(ctx, management, permit, key, authorize)
+		},
+		observe: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+			authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+		) (domain.SignedRouteStageObservation, error) {
+			return agent.RefreshOPNsenseRouteActivation(ctx, management, permit, key, authorize)
+		},
+	}
 }
 
 func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) error {
@@ -90,17 +112,8 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 		stage = domain.ProtectIngress
 		prepare, observe = agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress
 	case "node-opnsense-activate-ingress":
-		stage = domain.ActivateIngress
-		prepare = func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
-			authorize func(context.Context) ([]byte, error),
-		) (domain.SignedRouteStageReceipt, error) {
-			return agent.ActivateOPNsenseRouteIngress(ctx, management, permit, key, authorize)
-		}
-		observe = func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
-			authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
-		) (domain.SignedRouteStageObservation, error) {
-			return agent.RefreshOPNsenseRouteActivation(ctx, management, permit, key, authorize)
-		}
+		handler := opnsenseActivationStageHandler(management)
+		stage, prepare, observe = handler.stage, handler.prepare, handler.observe
 	}
 	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "opnsense", stage, *refresh)
 	if err != nil {

@@ -102,7 +102,7 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 		verifyLinuxStageActivation(t, ctx, intent, config.ETCD.Root, assignment, signers.linux, query, first, second, run)
 		return
 	}
-	if os.Getenv("SWITCHYARD_LINUX_STAGE") == "follow" {
+	if mode := os.Getenv("SWITCHYARD_LINUX_STAGE"); mode == "follow" || mode == "follow-activate" {
 		writeServeTestFile(t, "/tmp/linux-stage-request", []byte("ready\n"))
 		waitLinuxStageMarker(t, ctx, "follow-waiting", 20*time.Second)
 		permits := make([]domain.RouteStagePermit, 0, 3)
@@ -113,6 +113,13 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 		}
 		prefix := config.ETCD.Root + "/tenants/" + encoded(scope.TenantID) + "/nodes/" + encoded(scope.NodeID) +
 			"/namespaces/" + encoded(scope.NamespaceID) + "/route-stages/"
+		if mode == "follow-activate" {
+			waitLinuxStageMarker(t, ctx, "follow-prepared", 22*time.Second)
+			var activation domain.RouteStagePermit
+			run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "linux-follow-activation", 45}, &activation)
+			verifyLinuxStageFollowActivation(t, ctx, intent, prefix, permits[2], activation, signers.linux, query, first, second)
+			return
+		}
 		verifyLinuxStageFollower(t, ctx, intent, prefix, permits, signers.linux, query, first, second)
 		return
 	}

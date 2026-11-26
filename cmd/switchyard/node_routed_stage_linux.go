@@ -24,7 +24,7 @@ type nodeLinuxReturnConfig struct {
 }
 
 func runNodeRoutedFollowStages(args []string, out io.Writer) error {
-	return runNodeStageFollow("node-routed-follow-stages", args, out, func(path string) (nodeStageFollowConfig, error) {
+	return runNodeStageFollow("node-routed-follow-stages", args, out, func(path, _ string) (nodeStageFollowConfig, error) {
 		var config nodeLinuxReturnConfig
 		if readAuthorizeInput(path, &config, 128<<10) != nil {
 			return nodeStageFollowConfig{}, domain.ErrRouteStagePermit
@@ -33,8 +33,12 @@ func runNodeRoutedFollowStages(args []string, out io.Writer) error {
 			{domain.PrepareEgress, config.PrepareLinuxRouteEgress, config.RefreshLinuxRouteEgress},
 			{domain.PrepareReturn, config.PrepareLinuxRouteReturn, config.RefreshLinuxRouteReturn},
 			{domain.ProtectIngress, config.ProtectLinuxRouteIngress, config.RefreshLinuxRouteProtection},
+			{domain.ActivateIngress, config.ActivateLinuxRouteIngress, config.RefreshLinuxRouteActivation},
 		}
-		return nodeStageFollowConfig{config.Authority, config.Scope, config.Receiver, "linux", handlers}, nil
+		guard := func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
+			return reportLinuxRouteGuard(ctx, config.RoutedExecutor, receiver, permit, key, io.Discard)
+		}
+		return nodeStageFollowConfig{config.Authority, config.Scope, config.Receiver, "linux", handlers, guard}, nil
 	})
 }
 

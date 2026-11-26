@@ -12600,7 +12600,7 @@ tasks:
       - icsm-932
       - icsm-860
       - icsm-870
-    notes: v2 权威、自动调度、mTLS、两平台准备与续报已有 icsm-1028 至 icsm-1040。Linux 初始激活及中断补偿见 icsm-1041。真实 PF 初始激活见 icsm-1042。已实现 Linux 持续保护衔接并验收 icsm-1043。常驻激活、跨节点实包、过境证明、已确认故障补偿与后继接管继续实施。
+    notes: 正式 v2 权威、准备与调度已有 icsm-1028 至 icsm-1040。Linux/PF 初始原生激活见 icsm-1041/1042，Linux 持续保护见 icsm-1043，过境回程见 icsm-1044，真实两平台常驻激活和重启续报见 icsm-1046。继续同拓扑实包、已确认故障补偿、后继及跨权威接管。
   - id: icsm-936
     title: 为角色绑定、原生清单与对象操作交付正式 API
     status: ready

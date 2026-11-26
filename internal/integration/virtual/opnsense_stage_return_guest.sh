@@ -63,6 +63,29 @@ prepare_egress() {
   /mnt/probe/switchyard node-opnsense-prepare-egress --config "$work/stage-$replica.json" \
     --sign-key "$client_dir/routed-signing.seed" "$@"
 }
+start_pf_stage_follower() {
+  local endpoint="$1"
+  shift
+  /mnt/probe/switchyard node-opnsense-follow-stages --config "$work/stage-$endpoint.json" \
+    --sign-key "$client_dir/routed-signing.seed" "$@" > "$work/stage-follower.jsonl" 2> "$work/stage-follower.err" &
+  follower_pid=$!
+}
+await_pf_stage_event() {
+  local stage="$1" state="$2" maximum="$3" attempt
+  for attempt in $(seq 1 "$maximum"); do
+    if jq -es --arg stage "$stage" --arg state "$state" 'any(.[]; .stage == $stage and .state == $state)' "$work/stage-follower.jsonl" >/dev/null; then
+      return
+    fi
+    kill -0 "$follower_pid" 2>/dev/null || break
+    sleep .1
+  done
+  cat "$work/stage-follower.jsonl" "$work/stage-follower.err" >&2
+  return 1
+}
+stop_pf_stage_follower() {
+  kill -TERM "$follower_pid"
+  wait "$follower_pid"
+}
 route -n add -host 192.0.2.42 192.0.2.44
 reject_changed_return assigned
 stage_gateway=198.51.100.14
@@ -105,26 +128,11 @@ fi
 jq -es '.[0].observation.receiptSha256 == .[1].observation.receiptSha256 and .[0].signature != .[1].signature' \
   "$work/stage-sample.json" "$work/stage-new-sample.json" > /dev/null
 if [ -f /mnt/probe/follow-route-stages ]; then
-  /mnt/probe/switchyard node-opnsense-follow-stages --config "$work/stage-replica.json" \
-    --sign-key "$client_dir/routed-signing.seed" > "$work/stage-follower.jsonl" 2> "$work/stage-follower.err" &
-  follower_pid=$!
+  start_pf_stage_follower replica
   for stage in prepare-egress prepare-return protect-ingress; do
-    found=0
-    for attempt in $(seq 1 80); do
-      if jq -es --arg stage "$stage" 'any(.[]; .stage == $stage and .state == "observed")' "$work/stage-follower.jsonl" >/dev/null; then
-        found=1
-        break
-      fi
-      kill -0 "$follower_pid" 2>/dev/null || break
-      sleep .1
-    done
-    if [ "$found" != 1 ]; then
-      cat "$work/stage-follower.jsonl" "$work/stage-follower.err"
-      exit 1
-    fi
+    await_pf_stage_event "$stage" observed 80
   done
-  kill -TERM "$follower_pid"
-  wait "$follower_pid"
+  stop_pf_stage_follower
   echo 'native OPNsense follower renewed all three confirmed preparations through the second Work mTLS replica'
 fi
 test "$(sha256 -q /conf/config.xml)" = "$config_before"
@@ -155,9 +163,22 @@ if [ -f /mnt/probe/activate-route-stage ]; then
   grep -q 'management path' "$work/stage-activation-denied" || { cat "$work/stage-activation-denied"; exit 1; }
   test "$(sha256 -q /conf/config.xml)" = "$config_before"
   test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
-  activate_ingress assigned "$client_dir/management.json" --permit "$activation" > /dev/null
+  if [ -f /mnt/probe/follow-activate-route-stage ]; then
+    start_pf_stage_follower assigned --management "$client_dir/management.json"
+    await_pf_stage_event activate-ingress confirmed 170
+    await_pf_stage_event activate-ingress observed 130
+    stop_pf_stage_follower
+    value=$(pfctl -P -a '*' -s rules | sha256 -q)
+    start_pf_stage_follower replica --management "$client_dir/management.json"
+    await_pf_stage_event activate-ingress observed 130
+    stop_pf_stage_follower
+    test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$value"
+    echo 'native OPNsense follower activated and restarted through the second Work listener'
+  else
+    activate_ingress assigned "$client_dir/management.json" --permit "$activation" > /dev/null
+    activate_ingress replica "$client_dir/management.json" --refresh > "$work/stage-activation-sample.json"
+  fi
   activate_ingress replica "$client_dir/management.json" > "$work/stage-activated.json"
-  activate_ingress replica "$client_dir/management.json" --refresh > "$work/stage-activation-sample.json"
   test "$(sha256 -q /conf/config.xml)" != "$config_before"
   test "$(pfctl -P -a '*' -s rules | sha256 -q)" != "$pf_before"
   packet_connect 192.0.2.42 45124 swy-exit-b
