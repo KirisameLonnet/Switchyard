@@ -18,6 +18,7 @@ prepare_formal_openwrt_node() {
       . "$root/internal/integration/orykratos/openwrt_packet_fixture.sh"
       prepare_openwrt_packet_fixture
       ;;
+    signed-receipt) cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh" ;;
     normal|timeout|conflict|confirmed-reboot|pending-reboot) ;;
     *) return 1 ;;
   esac

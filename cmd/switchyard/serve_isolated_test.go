@@ -154,11 +154,22 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	var wireGuardSigningSeed []byte
 	var opnsenseSigningSeed []byte
+	var openWrtSigningSeed []byte
 	var mixedSigners mixedReleaseSigners
 	if mixedServeMode(mode) {
 		mixedSigners, head.RoutedSigners = newMixedReleaseSigners(t)
 		defer clear(mixedSigners.linux)
 		defer clear(mixedSigners.pf)
+	}
+	if openWrtReceiptFixture(mode) {
+		public, private, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		openWrtSigningSeed = private.Seed()
+		defer clear(openWrtSigningSeed)
+		head.RoutedSigners = []domain.NodeRecoverySigner{{Scope: openWrtReceiptFixtureScope, PublicKey: base64.RawURLEncoding.EncodeToString(public)}}
+		clear(private)
 	}
 	if mode == "serve-opnsense-release" || mode == pfLiveServeMode || wireGuardServeMode(mode) {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
@@ -287,7 +298,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	relay := startServeTestRelay(t)
 	var machines serveTestMachineCertificates
-	if mode == pfLiveServeMode && opnsenseReportFixture() {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
 		machines = newServeTestMachineCertificates(t)
@@ -350,10 +361,18 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == mixedScheduleMode || mode == pfLiveServeMode && opnsenseFollowFixture() {
 		config.RoutedCoordinator = []etcd.RoutedResourceScope{{TenantID: pfReleaseTenant, ResourceID: "policy"}}
 	}
+	if openWrtReceiptFixture(mode) {
+		config.GRPC.Work = pfReceiptFirst
+		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{
+			{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: openWrtReceiptFixtureScope},
+			{CertificateSHA256: serveTestDigest(machines.unassigned.Certificate[0]),
+				Scope: domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "node-1", NamespaceID: "foreign-scope"}},
+		}
+	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
-	if mode == pfLiveServeMode && opnsenseReportFixture() {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) {
 		peerConfig.GRPC.Work = pfReceiptSecond
 	}
 	if mode == "serve-large-release" {
@@ -427,7 +446,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if mode == pfLiveServeMode {
 			var stageReport func(string)
 			if opnsenseReportFixture() {
-				stageReport = func(path string) { stageOPNsenseReportConfig(t, path, pem, machines) }
+				stageReport = func(path string) { stageGuestReceiptConfig(t, path, pem, machines) }
 			}
 			stageOPNsenseGuest(t, ctx, dir, config, opnsenseSigningSeed, stageReport)
 		}
@@ -439,7 +458,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if openWrtServeMode(mode) {
-		serveTestOpenWrtBlockRelease(t, ctx, dir, config, intent, authority, client, peer)
+		var stageReport func(string)
+		if openWrtReceiptFixture(mode) {
+			stageReport = func(path string) { stageGuestReceiptConfig(t, path, pem, machines) }
+		}
+		serveTestOpenWrtBlockRelease(t, ctx, dir, config, intent, authority, client, peer, openWrtSigningSeed, stageReport)
 		return
 	}
 	if routedServeMode(mode) {

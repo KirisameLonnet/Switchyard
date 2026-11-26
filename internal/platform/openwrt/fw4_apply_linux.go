@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -84,7 +85,7 @@ func ActivateFW4BlockChange(ctx context.Context, change FW4BlockChange, authoriz
 		return empty, err
 	}
 	name := fw4DefinitionsFilename(current.Chain)
-	if err := swapFW4Fragment(int(dir.Fd()), name, change.OriginalFragment, renderFW4Block(change.Plan, current.Chain)); err != nil {
+	if err := swapFW4Fragment(int(dir.Fd()), name, change.OriginalFragment, compiler.RenderOpenWrtFW4Block(change.Plan)); err != nil {
 		return empty, err
 	}
 	if err := reloadFW4(ctx); err != nil {
@@ -95,7 +96,8 @@ func ActivateFW4BlockChange(ctx context.Context, change FW4BlockChange, authoriz
 
 func ObserveInstalledFW4Block(ctx context.Context, plan domain.OpenWrtForwardBlockPlan) (FW4ForwardObservation, error) {
 	var empty FW4ForwardObservation
-	if !plan.Valid() {
+	fragment := compiler.RenderOpenWrtFW4Block(plan)
+	if len(fragment) == 0 {
 		return empty, ErrFW4BlockPlan
 	}
 	current, err := ObserveFW4ForwardLease(ctx, plan.Lease)
@@ -103,7 +105,7 @@ func ObserveInstalledFW4Block(ctx context.Context, plan domain.OpenWrtForwardBlo
 		return empty, err
 	}
 	if current.Network.L3Device != plan.Expected.L3Device || current.JumpDigest != plan.Expected.JumpDigest ||
-		current.DefinitionsDigest != observationDigest(renderFW4Block(plan, current.Chain)) {
+		current.DefinitionsDigest != observationDigest(fragment) {
 		return empty, ErrFW4Readback
 	}
 	raw, err := readActiveFW4Chain(ctx, current.Chain)
@@ -162,7 +164,7 @@ func RestoreFW4BlockChange(ctx context.Context, change FW4BlockChange) error {
 		if _, err := os.Lstat(nativeFW4State); err == nil && nativeFW4OriginalActive(ctx, change, chain) {
 			return nil
 		}
-	} else if err := swapFW4Fragment(int(dir.Fd()), name, renderFW4Block(change.Plan, chain), change.OriginalFragment); err != nil {
+	} else if err := swapFW4Fragment(int(dir.Fd()), name, compiler.RenderOpenWrtFW4Block(change.Plan), change.OriginalFragment); err != nil {
 		return err
 	}
 	if err := recoverFW4Reload(ctx); err != nil {

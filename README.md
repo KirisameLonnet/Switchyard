@@ -138,6 +138,8 @@ OpenWrt 双栈源阻断支持 `switchyard.openwrt-block.release.v1` 编译和正
 
 在已有专用 UCI 挂接的节点上，将二进制安装到 `/usr/sbin/switchyard`，将 [procd 服务](internal/platform/openwrt/native/switchyard_fw4) 以 `0755` 安装到 `/etc/init.d/switchyard_fw4`，执行 `enable` 和 `start`。运行 `switchyard node-openwrt-apply --config FILE --management MANAGEMENT_FILE` 执行正式首次写入。管理文件提供独立的 netifd `networkInterface`、`source`、`endpoint`、`tlsName`、`caPem` 和 `peerKeySha256`。节点先保存本批声明前态，再更新租用片段和调用原生 fw4，管理连通和实际活动链均通过后才输出安装结果。procd 使用本地持久记录恢复仍属于该批的片段。[真实 OpenWrt 原生安装与恢复验收](verification/openwrt-fw4-native-apply-2026-11-26.json)
 
+给安装命令追加 `--sign-key FILE` 可从已核对的原生安装生成签名回执。签名文件为独立权威为该作用域登记的 Ed25519 种子。将命令输出持久保存，再通过 `switchyard node-openwrt-report --config RECEIVER_FILE --receipt SIGNED_FILE` 上报 Work。接收端使用 `address`、`caPem`、`clientCertFile`、`clientKeyFile` 和可选 `tlsServerName`，并通过 `routedReceiptNodes` 绑定客户端证书作用域。Work 在精确签名收录后显示确认，两个副本可确认同一回执的重试。[OpenWrt 签名 Work 回执验收](verification/openwrt-fw4-work-receipt-2026-11-26.json)
+
 真实 OpenWrt 来宾整机重启后，原生启动加载已确认的声明和 procd 服务。netifd 接口实际 down/up 并重载 fw4 后，双栈阻断声明及挂接仍可核对。未确认批次在新启动代次恢复本批原片段，保留独立 UCI 编辑。[OpenWrt 整机重启和接口循环验收](verification/openwrt-fw4-native-reboot-2026-11-26.json)
 
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)

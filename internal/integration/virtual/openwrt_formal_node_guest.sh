@@ -101,7 +101,7 @@ test "$continue" = SWY_OPENWRT_RUN
 
 work=/tmp/swy-openwrt-node/node.json
 management=/tmp/swy-openwrt-node/management.json
-apply() { switchyard node-openwrt-apply --config "$work" --management "$management"; }
+apply() { switchyard node-openwrt-apply --config "$work" --management "$management" "$@"; }
 switchyard node-openwrt-prepare --config "$work" > /tmp/swy-preparing.json
 if apply > /tmp/swy-unwatched.json 2> /tmp/swy-unwatched.err || [ -s /tmp/swy-unwatched.json ] ||
   ! grep -Fq 'OpenWrt local fw4 recovery service is unavailable' /tmp/swy-unwatched.err; then
@@ -127,7 +127,7 @@ request_reboot() {
   printf 'SWY_OPENWRT_REBOOT=%s\n' "$profile"
   reboot -f
 }
-if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ] || [ "$packets" = 1 ]; then
+if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = confirmed-reboot ] || [ "$packets" = 1 ]; then
   packet_witness=false
   uci_witness=false
   luci_witness=false
@@ -142,7 +142,10 @@ if [ "$profile" = normal ] || [ "$profile" = confirmed-reboot ] || [ "$packets" 
   cmp /tmp/swy-result.json /tmp/swy-result-repeat.json
   test "$before_config" = "$(sha256sum /etc/config/network /etc/config/firewall)"
   nft --stateless list chain inet fw4 swy_local | grep -Fq 'independent existing chain'
-  if [ "$profile" = traffic-uci ]; then
+  if [ "$profile" = signed-receipt ]; then
+    . /tmp/swy/report.sh
+    report_openwrt_installation
+  elif [ "$profile" = traffic-uci ]; then
     apply_uci_edit
     apply > /tmp/swy-result-after-uci.json
     cmp /tmp/swy-result.json /tmp/swy-result-after-uci.json

@@ -32,7 +32,7 @@ func opnsenseReportFixture() bool {
 	return opnsenseTransportFixture() || opnsenseFollowFixture()
 }
 
-func stageOPNsenseReportConfig(t *testing.T, dir string, serverPEM []byte, machines serveTestMachineCertificates) {
+func stageGuestReceiptConfig(t *testing.T, dir string, serverPEM []byte, machines serveTestMachineCertificates) {
 	t.Helper()
 	first := nodeReceiptEndpoint{
 		Address: "10.0.2.2:8555", CAPEM: string(serverPEM), ServerName: "127.0.0.1",

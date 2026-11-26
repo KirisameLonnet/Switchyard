@@ -15,6 +15,7 @@ type RoutePlatform string
 const (
 	RoutePlatformLinux    RoutePlatform = "linux"
 	RoutePlatformOPNsense RoutePlatform = "opnsense"
+	RoutePlatformOpenWrt  RoutePlatform = "openwrt"
 )
 
 type RouteScopePlatform struct {

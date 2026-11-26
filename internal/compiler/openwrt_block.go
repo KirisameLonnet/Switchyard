@@ -139,7 +139,7 @@ func alwaysBlocks(policy domain.Policy) bool {
 
 func checkedOpenWrtBlockStep(plan OpenWrtBlockNativePlan) (domain.NativePlanStep, error) {
 	var empty domain.NativePlanStep
-	if !validPlanID(plan.NodeID) || !validPlanID(plan.NamespaceID) || !plan.Program.Valid() ||
+	if !validPlanID(plan.NodeID) || !validPlanID(plan.NamespaceID) || len(RenderOpenWrtFW4Block(plan.Program)) == 0 ||
 		len(plan.Subjects) != len(plan.Program.SourcePrefixes) ||
 		slices.ContainsFunc(plan.Subjects, func(subject string) bool { return !validPlanID(subject) }) {
 		return empty, ErrInvalidPlan
@@ -200,6 +200,18 @@ func ProjectOpenWrtBlockArtifact(raw []byte, tenant, node, namespace, planHash s
 	digest := sha256.Sum256(ir)
 	return OpenWrtBlockNodeArtifact{SchemaVersion: openWrtBlockNodeSchema, Inputs: release.Inputs,
 		IRDigest: hex.EncodeToString(digest[:]), Steps: release.Steps, Plan: release.NativePlans[i]}, nil
+}
+
+func OpenWrtBlockReleaseScopes(raw []byte, tenant, planHash string) ([]RouteScope, error) {
+	release, err := verifyOpenWrtBlockRelease(raw, tenant, planHash)
+	if err != nil {
+		return nil, err
+	}
+	scopes := make([]RouteScope, 0, len(release.NativePlans))
+	for _, node := range release.NativePlans {
+		scopes = append(scopes, RouteScope{NodeID: node.NodeID, NamespaceID: node.NamespaceID})
+	}
+	return scopes, nil
 }
 
 func VerifyScopedOpenWrtBlockArtifact(raw []byte, tenant, node, namespace, planHash string) (OpenWrtBlockNodeArtifact, error) {

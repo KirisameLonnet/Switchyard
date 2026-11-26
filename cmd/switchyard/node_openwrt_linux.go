@@ -63,7 +63,7 @@ func runNodeOpenWrtPrepare(args []string, out io.Writer) error {
 			return err
 		}
 		defer closeAuthority()
-		read = get
+		read = get.read
 		original, err = read(ctx)
 		if err != nil {
 			return err

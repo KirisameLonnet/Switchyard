@@ -56,6 +56,14 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 		for _, scope := range pf {
 			add(scope.NodeID, scope.NamespaceID, compiler.RoutePlatformOPNsense)
 		}
+	case compiler.OpenWrtBlockReleaseSchema:
+		openwrt, err := compiler.OpenWrtBlockReleaseScopes(raw, work.TenantID, work.PlanHash)
+		if err != nil {
+			return nil, err
+		}
+		for _, scope := range openwrt {
+			add(scope.NodeID, scope.NamespaceID, compiler.RoutePlatformOpenWrt)
+		}
 	default:
 		linux, err := compiler.LinuxHostReleaseScopes(raw, work.TenantID, work.PlanHash)
 		if err != nil {
@@ -85,7 +93,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
 	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema &&
-		format.SchemaVersion != compiler.MixedRoutePlanSchema {
+		format.SchemaVersion != compiler.MixedRoutePlanSchema && format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema {
 		return nil, nil
 	}
 	scopes, err := routedWorkScopes(artifact, format.SchemaVersion, work)
@@ -98,14 +106,19 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	for i := range scopes {
 		scope := &scopes[i]
 		scope.row = len(ops)
-		if scope.platform == compiler.RoutePlatformOPNsense {
+		switch scope.platform {
+		case compiler.RoutePlatformOPNsense:
 			_, scope.watermark = opnsenseReceiptKeys(s.root, scope.NodeRecoveryScope, "")
-			ops = append(ops, clientv3.OpGet(scope.watermark))
-			continue
+		case compiler.RoutePlatformOpenWrt:
+			_, scope.watermark = openWrtBlockReceiptKeys(s.root, scope.NodeRecoveryScope, "")
+		default:
+			_, scope.watermark = routedReceiptKeys(s.root, domain.RoutedPlanPermit{TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID})
+			scope.conflict = routedConflictKey(s.root, scope.NodeRecoveryScope)
 		}
-		_, scope.watermark = routedReceiptKeys(s.root, domain.RoutedPlanPermit{TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID})
-		scope.conflict = routedConflictKey(s.root, scope.NodeRecoveryScope)
-		ops = append(ops, clientv3.OpGet(scope.watermark), clientv3.OpGet(scope.conflict))
+		ops = append(ops, clientv3.OpGet(scope.watermark))
+		if scope.conflict != "" {
+			ops = append(ops, clientv3.OpGet(scope.conflict))
+		}
 	}
 	rows, err := s.readRoutedWorkState(ctx, keys, authScope, conditions, ops)
 	if err != nil {
@@ -134,12 +147,13 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			conflict = rows[scope.row+1]
 			conditions = append(conditions, recordCondition(scope.conflict, conflict))
 		}
-		if scope.platform == compiler.RoutePlatformOPNsense {
-			if history := s.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark); history != "" {
-				candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: -1})
-				confirm = append(confirm, clientv3.OpGet(history))
-			}
-		} else if watermark != nil || conflict != nil {
+		var history string
+		switch {
+		case scope.platform == compiler.RoutePlatformOPNsense:
+			history = s.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
+		case scope.platform == compiler.RoutePlatformOpenWrt:
+			history = s.openWrtBlockWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
+		case watermark != nil || conflict != nil:
 			proof, valid := s.routedWorkReadback(work, current.Revision, scope.NodeRecoveryScope, watermark)
 			node.Phase = domain.RoutedInstallUnknown
 			var reason string
@@ -170,6 +184,10 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				}
 				candidates = append(candidates, check)
 			}
+		}
+		if history != "" {
+			candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: -1})
+			confirm = append(confirm, clientv3.OpGet(history))
 		}
 		result.Nodes[i] = node
 	}

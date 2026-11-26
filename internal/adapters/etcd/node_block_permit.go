@@ -40,6 +40,13 @@ func (a *NodeBlockAuthority) VerifyPeer(state tls.ConnectionState) error {
 	return a.fence.VerifyPeer(state)
 }
 
+func (a *NodeBlockAuthority) ActiveReceiptAuthority(ctx context.Context) (string, uint64, error) {
+	if a == nil || a.fence == nil || ctx == nil || a.fence.check(ctx) != nil {
+		return "", 0, ErrWriterClosed
+	}
+	return a.fence.head.AuthorityID, a.fence.head.Generation, nil
+}
+
 func blockPermitKey(root, tenant, node, namespace string) string {
 	return root + "/tenants/" + component(tenant) + "/nodes/" + component(node) +
 		"/namespaces/" + component(namespace) + "/initial-block"
@@ -88,10 +95,11 @@ func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, 
 		return empty, ErrBlockPermit
 	}
 	if permit.Platform == domain.InitialBlockOpenWrtFW4 {
-		assignment.Artifact, err = store.readOpenWrtBlockAssignment(ctx, key, operation, permit, proof[0], proof[1])
+		openwrt, err := store.readOpenWrtBlockAssignment(ctx, key, operation, permit, proof[0], proof[1])
 		if err != nil {
 			return empty, err
 		}
+		assignment.Artifact = openwrt.artifact
 		return assignment, nil
 	}
 	keys := publishedBlockKeys(root, permit)

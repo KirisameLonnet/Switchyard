@@ -30,14 +30,14 @@ func openWrtServeMode(mode string) bool {
 }
 
 func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
-	intentStore, authorityStore *clientv3.Client, first, second *http.Client,
+	intentStore, authorityStore *clientv3.Client, first, second *http.Client, signingSeed []byte, stageReport func(string),
 ) {
 	t.Helper()
 	const tenant, node, namespace, resource = "tenant-a", "node-1", "namespace-1", "policy"
 	files := openWrtCompileFixtureFiles()
 	live := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == openWrtLiveServeMode
 	if live {
-		stageOpenWrtGuest(t, ctx, dir, config, domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}, files)
+		stageOpenWrtGuest(t, ctx, dir, config, domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}, files, signingSeed, stageReport)
 	}
 	snapshot := func(kind domain.SnapshotKind, text string) domain.Snapshot {
 		return domain.Snapshot{Kind: kind, Version: "fixture-1", Content: []byte(text), Digest: serveTestDigest([]byte(text))}
@@ -124,7 +124,13 @@ func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string,
 	issue(p, true)
 	issue(p, true)
 	if live {
-		verifyOpenWrtLiveApplication(t, ctx, p)
+		awaitReport := func() {}
+		if stageReport != nil {
+			awaitReport = func() {
+				verifyOpenWrtNativeReceipt(t, ctx, dir, intentStore, first, second, query, key, p, signingSeed)
+			}
+		}
+		verifyOpenWrtLiveApplication(t, ctx, p, awaitReport)
 	}
 	reader := nodeOpenWrtConfig{Authority: blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery},
 		Scope: domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}, OperationID: p.OperationID,

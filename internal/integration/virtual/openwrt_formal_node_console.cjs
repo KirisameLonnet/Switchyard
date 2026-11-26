@@ -96,7 +96,7 @@ async function run() {
       } catch { return false; }
     }, 25000, 'formal permit issuance');
     send('SWY_OPENWRT_RUN');
-    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|LUCI|EXIT)=(.+)\r?\n/m;
+    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|LUCI|SIGNED|EXIT)=(.+)\r?\n/m;
     let result = await read(boundary, 75000, 'verified native activation or recovery');
     if (result === 'before') {
       for (const phase of ['before', 'after']) {
@@ -121,6 +121,20 @@ async function run() {
       await openShell();
       await runGuestScript('verify-reboot.sh');
       result = await read(/^SWY_OPENWRT_(?:RESULT|EXIT)=(.+)\r?\n/m, 50000, 'native firmware boot and replay assertions');
+    }
+    if (result.startsWith('{') && JSON.parse(result).installation) {
+      publish('/tmp/swy-openwrt-proof.json', JSON.parse(result));
+      await until(() => {
+        try {
+          execFileSync('docker', ['exec', '--user', '10000', control, 'test', '-f', '/tmp/swy-openwrt-report'], { timeout: 4000 });
+          return true;
+        } catch { return false; }
+      }, 20000, 'rejection of tampered signed OpenWrt observations');
+      send('SWY_OPENWRT_REPORT');
+      const reported = await read(/^SWY_OPENWRT_(?:REPORTED|EXIT)=(.+)\r?\n/m, 26000, 'actual OpenWrt reports to both Work replicas');
+      if (reported !== 'ok') throw new Error(`OpenWrt report failed: ${reported}`);
+      publish('/tmp/swy-openwrt-reported', true);
+      result = await read(boundary, 8000, 'native result after signed confirmation');
     }
     if (!result.startsWith('{')) throw new Error(`OpenWrt application failed: ${result}`);
     const status = await read(/^SWY_OPENWRT_EXIT=(\d+)\r?\n/m, 4000, 'exiting the native assertions');

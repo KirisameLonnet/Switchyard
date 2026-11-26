@@ -13,11 +13,12 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
 const fw4LeaseDirectory = "/etc/switchyard/fw4.d"
-const maxFW4Fragment = 256 << 10
+const maxFW4Fragment = compiler.MaxOpenWrtFW4Fragment
 
 var ErrFW4Lease = errors.New("OpenWrt fw4 lease declaration, ownership or active forward order could not be verified")
 var ErrFW4FlowOffload = errors.New("unsupported-capability: OpenWrt forwarding offload can bypass the managed fw4 chain")

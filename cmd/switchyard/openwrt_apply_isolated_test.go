@@ -24,7 +24,9 @@ const openWrtLiveObservation = "/tmp/swy-openwrt-observation.json"
 const openWrtLiveIssued = "/tmp/swy-openwrt-issued"
 const openWrtLiveResult = "/tmp/swy-openwrt-result.json"
 
-func stageOpenWrtGuest(t *testing.T, ctx context.Context, dir string, config serveConfig, scope domain.NodeRecoveryScope, files map[string]string) {
+func stageOpenWrtGuest(t *testing.T, ctx context.Context, dir string, config serveConfig, scope domain.NodeRecoveryScope, files map[string]string,
+	signingSeed []byte, stageReport func(string),
+) {
 	t.Helper()
 	if err := os.Mkdir(openWrtGuestDir, 0700); err != nil {
 		t.Fatal(err)
@@ -57,6 +59,10 @@ func stageOpenWrtGuest(t *testing.T, ctx context.Context, dir string, config ser
 	probe := startOPNsenseManagementProbe(t, dir)
 	writeServeTestJSON(t, filepath.Join(openWrtGuestDir, "management.json"), openwrt.ManagementPath{Network: "swy_mgmt", Source: probe.Source,
 		Endpoint: probe.Endpoint, TLSName: probe.TLSName, CAPEM: probe.CAPEM, PeerKeyDigest: probe.PeerKeyDigest})
+	if stageReport != nil {
+		writeServeTestFile(t, filepath.Join(openWrtGuestDir, "routed-signing.seed"), signingSeed)
+		stageReport(openWrtGuestDir)
+	}
 	writeServeTestFile(t, filepath.Join(openWrtGuestDir, "ready"), []byte("ready\n"))
 	waitServeTestWithin(t, ctx, nil, 100*time.Second, "actual OpenWrt native observation", func() bool {
 		_, err := os.Stat(openWrtLiveObservation)
@@ -81,9 +87,10 @@ func stageOpenWrtGuest(t *testing.T, ctx context.Context, dir string, config ser
 	}})
 }
 
-func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit domain.InitialBlockPermit) {
+func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit domain.InitialBlockPermit, awaitReport func()) {
 	t.Helper()
 	writeServeTestFile(t, openWrtLiveIssued, []byte("issued\n"))
+	awaitReport()
 	waitServeTestWithin(t, ctx, nil, 75*time.Second, "actual OpenWrt native application or recovery", func() bool {
 		_, err := os.Stat(openWrtLiveResult)
 		return err == nil
@@ -110,7 +117,7 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		}
 	}
 	switch profile {
-	case "normal", "", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci":
+	case "normal", "", "signed-receipt", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci":
 		p := reported.Receipt
 		if reported.Phase != "verified" || p == nil || p.WorkID != permit.ReleaseWorkID || p.OperationID != permit.OperationID ||
 			p.PlanHash != permit.PlanHash || p.TargetRevision != permit.TargetRevision || len(p.ActiveChainDigest) != 64 || len(p.ManagementDigest) != 64 {

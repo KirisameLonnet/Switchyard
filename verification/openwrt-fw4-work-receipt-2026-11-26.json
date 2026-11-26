@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-26",
+  "task": "icsm-973",
+  "checkout": "63635ee 加本提交的 OpenWrt 签名回执、Work 接收和来宾夹具。首次原生运行在包含同一代码的开发工作区。",
+  "environment": {
+    "router": "签名 OpenWrt 25.12.6 r33311-981c978eff x86/64，Linux 6.12.112，firewall4 b6e51575，QEMU 11.1.3 KVM",
+    "rawImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "control": "两个正式 serve、Ory Kratos、PostgreSQL、意图与独立恢复 etcd 3.6.17，rootless Docker 29.9.3 network none",
+    "management": "实际来宾通过独立管理网卡进行固定 TLS 探测、etcd mTLS 领取及专用 Work mTLS 上报"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=signed-receipt SWITCHYARD_OPENWRT_TEST_SERIAL_COPY=<private-path> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "transcriptSha256": "f334dcc457adef4384d39f9b021a20de9602b5ef20e6919bd4e4cfef7d3a1359",
+      "guestSerialSha256": "cad6c7b93ae6b6461e4783d983731f58b680583743b62c261351ef7ae1ce86de",
+      "planHash": "561a1df3f9274f6b15401b8520e24358a6adabcacdaf356a4150b11874a59d8d",
+      "outputExcerpt": [
+        "native OpenWrt reported its exact signed fw4 installation to both shipped mTLS Work replicas; invalid proof and wrong credentials were refused; a rewritten waterline was unknown",
+        "signed OpenWrt guest installed the formal scoped Work with native fw4 reload and repeated the verified result",
+        "--- PASS: TestIsolatedServeBrowser (31.32s)"
+      ]
+    }
+  ],
+  "scope": [
+    "真实来宾安装原生 fw4 片段，核对活跃规则和独立管理路径后，用正式 apply 签署完整许可及读回摘要。重复生成的签名逐字节一致，非登记密钥失败。",
+    "实际从来宾向两个正式 Work mTLS 副本首次提交及精确重试。核对第一份回执与确认水位同事务创建，两个副本均由待确认转为已确认。伪造签名、非登记证书、异作用域证书、过期证书和错误服务端名称拒绝。",
+    "正式接收端拒绝使用正确签名但正文含不匹配声明摘要、权威代次或过期许可的篡改值。用原字节单独改写确认水位后，两个 Work 副本均显示未知。"
+  ],
+  "limitations": [
+    "一个固定版本的首次阻断安装，使用正式签名及上报命令。当前需调用方保存签名文件并重试上报。自动领取和上报、真实过期后的历史重放、锁内签名持久化、后继发布和跨平台补偿另需实现或验证。"
+  ],
+  "diagnostics": [
+    {"exit": 1, "transcriptSha256": "68f94bf1eba33b9147247bc0719da9b9066378118be027cad2023e54213d82e8", "result": "正式 Work 严格 Protobuf 解码器未登记新 RPC 的请求类型，来宾成功生成签名后被传输层拒绝。补上请求类型后正式正反路径实测通过。"}
+  ]
+}

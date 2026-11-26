@@ -6,11 +6,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os/exec"
 	"reflect"
 	"time"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -36,8 +36,8 @@ func PrepareFW4ForwardBlock(ctx context.Context, plan domain.OpenWrtForwardBlock
 	if priorFW4BlockState(current) != plan.Expected {
 		return empty, ErrFW4BlockPlan
 	}
-	fragment := renderFW4Block(plan, current.Chain)
-	if len(fragment) > maxFW4Fragment {
+	fragment := compiler.RenderOpenWrtFW4Block(plan)
+	if len(fragment) == 0 {
 		return empty, ErrFW4BlockPlan
 	}
 	raw, err := nativeQuery(ctx, "/sbin/fw4", "print")
@@ -69,21 +69,6 @@ func priorFW4BlockState(current FW4ForwardObservation) domain.OpenWrtForwardBloc
 	return domain.OpenWrtForwardBlockPrior{L3Device: current.Network.L3Device,
 		NetworkDigest: current.Native.NetworkConfigDigest, FirewallDigest: current.Native.FirewallConfigDigest,
 		DefinitionsDigest: current.DefinitionsDigest, JumpDigest: current.JumpDigest, ActiveChainDigest: current.ActiveChainDigest}
-}
-
-func renderFW4Block(plan domain.OpenWrtForwardBlockPlan, chain string) []byte {
-	var out bytes.Buffer
-	fmt.Fprintf(&out, "chain %s {\n", chain)
-	for i, prefix := range plan.SourcePrefixes {
-		family := "ip"
-		if prefix.Addr().Is6() {
-			family = "ip6"
-		}
-		fmt.Fprintf(&out, "\tiifname %q %s saddr %s counter drop comment \"switchyard:%s:block:%d\"\n",
-			plan.Expected.L3Device, family, prefix, plan.Lease.LeaseID, i)
-	}
-	out.WriteString("}\n")
-	return out.Bytes()
 }
 
 func substituteFW4Definitions(generated, fragment []byte, chain string) ([]byte, bool) {

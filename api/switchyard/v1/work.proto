@@ -34,6 +34,7 @@ service RoutedReceiptService {
   rpc RecordRoutedConflict(RecordRoutedConflictRequest) returns (RecordRoutedConflictResponse);
   rpc RecordOPNsenseReceipt(RecordOPNsenseReceiptRequest) returns (RecordOPNsenseReceiptResponse);
   rpc RecordOPNsenseReadiness(RecordOPNsenseReadinessRequest) returns (RecordOPNsenseReadinessResponse);
+  rpc RecordOpenWrtBlockReceipt(RecordOpenWrtBlockReceiptRequest) returns (RecordOpenWrtBlockReceiptResponse);
 }
 
 message RecordRoutedReceiptRequest {
@@ -67,6 +68,14 @@ message RecordOPNsenseReadinessRequest {
 
 // Success acknowledges a fresh observation of an already confirmed installation.
 message RecordOPNsenseReadinessResponse {}
+
+message RecordOpenWrtBlockReceiptRequest {
+  // Canonical switchyard.openwrt-block-installation.v1 signed envelope.
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Success acknowledges the durable initial fw4 installation or its exact replay.
+message RecordOpenWrtBlockReceiptResponse {}
 
 message GetCommitWorkRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];

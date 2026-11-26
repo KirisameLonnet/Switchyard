@@ -185,6 +185,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-openwrt-watch" {
 		return runNodeOpenWrtWatch(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-openwrt-report" {
+		return runNodeOpenWrtReport(args[1:])
+	}
 	if len(args) != 0 && args[0] == "node-opnsense-inspect" {
 		return runNodeOPNsenseInspect(args[1:], out)
 	}
@@ -220,7 +223,7 @@ func run(args []string, out io.Writer) error {
 			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-apply|record-routed-receipt|" +
 			"node-openwrt-inspect|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
 			"node-opnsense-inspect|node-opnsense-plan|node-opnsense-prepare|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
-			"node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
+			"node-openwrt-report|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
 			"provision-authority|maintenance|checkpoint-authority|audit-restore|authorize|authorize-block|authorize-routed|authorize-opnsense|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)

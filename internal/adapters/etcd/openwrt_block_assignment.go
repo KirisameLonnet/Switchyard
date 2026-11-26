@@ -21,6 +21,12 @@ type openWrtBlockRecord struct {
 	Artifact        json.RawMessage `json:"artifact"`
 }
 
+type openWrtBlockAssignment struct {
+	artifact   []byte
+	program    domain.OpenWrtForwardBlockPlan
+	conditions []clientv3.Cmp
+}
+
 func (s *Store) pinOpenWrtBlockRelease(ctx context.Context, permit domain.InitialBlockPermit) ([]clientv3.Cmp, []byte, error) {
 	keys := publishedBlockKeys(s.root, permit)
 	release, err := s.pinRoutedRelease(ctx, keys, permit.TargetRevision, permit.InputGeneration, permit.TenantID,
@@ -45,38 +51,40 @@ func (s *Store) pinOpenWrtBlockRelease(ctx context.Context, permit domain.Initia
 
 func (s *Store) readOpenWrtBlockAssignment(ctx context.Context, key, operation string, permit domain.InitialBlockPermit,
 	assigned, reserved *mvccpb.KeyValue,
-) ([]byte, error) {
+) (openWrtBlockAssignment, error) {
+	var empty openWrtBlockAssignment
 	keys := publishedBlockKeys(s.root, permit)
 	scoped := scopedBlockArtifactKey(key)
 	inputFence := inputFenceKey(inputsKey(keys))
 	conditions := []clientv3.Cmp{recordCondition(key, assigned), recordCondition(operation, reserved)}
 	reply, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(scoped), clientv3.OpGet(keys.current), clientv3.OpGet(inputFence)).Commit()
 	if err != nil || !reply.Succeeded {
-		return nil, ErrBlockRelease
+		return empty, ErrBlockRelease
 	}
 	rows, err := transactionReads(reply.Responses, 3)
 	if err != nil || !durableAuthRecord(rows[0], maxScopedBlockArtifact) || !immutableKV(rows[0]) ||
 		rows[0].CreateRevision != assigned.CreateRevision || !durableAuthRecord(rows[1], 8<<10) || !durableAuthRecord(rows[2], 128) ||
 		rows[2].ModRevision >= assigned.CreateRevision {
-		return nil, ErrBlockRelease
+		return empty, ErrBlockRelease
 	}
 	var record openWrtBlockRecord
 	if json.Unmarshal(rows[0].Value, &record) != nil || record.ReleaseRevision != rows[1].ModRevision || record.InputFence != string(rows[2].Value) {
-		return nil, ErrBlockRelease
+		return empty, ErrBlockRelease
 	}
 	canonical, err := json.Marshal(record)
 	generation, digest, separated := strings.Cut(record.InputFence, ":")
 	if err != nil || !bytes.Equal(canonical, rows[0].Value) || !separated || !validDigest(digest) ||
 		generation != strconv.FormatUint(permit.InputGeneration, 10) {
-		return nil, ErrBlockRelease
+		return empty, ErrBlockRelease
 	}
 	current, err := readCurrent(rows[1])
 	if err != nil || current.Revision != permit.TargetRevision || current.WorkID != permit.ReleaseWorkID {
-		return nil, ErrBlockRelease
+		return empty, ErrBlockRelease
 	}
 	artifact, err := compiler.VerifyScopedOpenWrtBlockArtifact(record.Artifact, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.PlanHash)
 	if err != nil || artifact.Plan.Program.Lease.LeaseID != permit.LeaseID || !validBlockPermit(permit, s.writer.epoch, time.Now()) {
-		return nil, ErrBlockRelease
+		return empty, ErrBlockRelease
 	}
-	return record.Artifact, nil
+	return openWrtBlockAssignment{artifact: record.Artifact, program: artifact.Plan.Program, conditions: append(conditions,
+		recordCondition(scoped, rows[0]), recordCondition(keys.current, rows[1]), recordCondition(inputFence, rows[2]))}, nil
 }
