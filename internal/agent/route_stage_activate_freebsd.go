@@ -201,15 +201,18 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 	if err != nil {
 		return empty, err
 	}
-	if err := verifyOPNsenseStagePreparations(ctx, journal, permit, key, artifact); err != nil {
-		return empty, err
-	}
 	verify := func() error {
 		current, err := authorize(ctx, proof)
 		if err != nil || !bytes.Equal(claimed, current) {
 			return errors.Join(domain.ErrRouteStageObservation, err)
 		}
 		return nil
+	}
+	if sample, changed, err := refreshChangedOPNsenseGuard(ctx, journal, checkpoint, native, assignment, management, key, verify); changed || err != nil {
+		return sample, err
+	}
+	if err := verifyOPNsenseStagePreparations(ctx, journal, permit, key, artifact); err != nil {
+		return empty, err
 	}
 	active, err := opnsense.ObserveGatewayBatch(ctx, assignment.Rules, true)
 	if err != nil {

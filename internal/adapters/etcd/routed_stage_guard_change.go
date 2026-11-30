@@ -40,7 +40,7 @@ func (s *Store) pinGuardChangeHistory(ctx context.Context, proof domain.SignedRo
 func (s *Store) pinGuardChange(ctx context.Context, supplied domain.SignedRouteStageReceipt, action string,
 ) (pinnedRouteStageObservation, string, error) {
 	p := supplied.Receipt.Permit
-	if p.Target.Stage != domain.ActivateIngress || p.Target.Platform != "linux" || action != "protect" && action != "resume" {
+	if p.Target.Stage != domain.ActivateIngress || !p.Target.SupportsRouteGuard() || action != "protect" && action != "resume" {
 		return pinnedRouteStageObservation{}, "", domain.ErrRouteStagePermit
 	}
 	state, err := s.pinRouteStageObservation(ctx, p.Target, p.OperationID, action == "resume")

@@ -23,6 +23,10 @@ func runNodeOPNsenseFollowStages(_ []string, _ io.Writer) error {
 	return errors.New("node-opnsense-follow-stages requires FreeBSD on OPNsense")
 }
 
+func runNodeOPNsenseChangeGuard(_ []string, _ io.Writer) error {
+	return errors.New("node-opnsense-change-guard requires FreeBSD on OPNsense")
+}
+
 func runNodeOPNsenseApply(_ []string, _ io.Writer) error {
 	return errors.New("node-opnsense-apply requires FreeBSD on OPNsense")
 }

@@ -24,7 +24,7 @@ func (s *RoutedReceiptService) guardChangePrincipal(ctx context.Context, raw []b
 		return proof, err
 	}
 	if !decodeCanonicalNodeMessage(raw, &proof, routeStageMessageLimit) || !proof.Receipt.Permit.Valid() ||
-		proof.Receipt.Permit.Target.Stage != domain.ActivateIngress || proof.Receipt.Permit.Target.Platform != "linux" {
+		proof.Receipt.Permit.Target.Stage != domain.ActivateIngress || !proof.Receipt.Permit.Target.SupportsRouteGuard() {
 		return proof, status.Error(codes.InvalidArgument, "invalid guard change activation")
 	}
 	if proof.Receipt.Permit.Target.Scope != scope {

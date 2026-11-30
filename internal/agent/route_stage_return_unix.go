@@ -227,3 +227,10 @@ func routeStageMeasurementDigest(measurement routeStageMeasurement) (string, err
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
 }
+
+func routeStageReceiptMatchesPin(proof domain.SignedRouteStageReceipt, assignment domain.RouteStageAssignment, pin domain.RouteStagePin) bool {
+	p := proof.Receipt.Permit
+	digest, err := proof.Digest()
+	return err == nil && digest == pin.ReceiptDigest && p.Target == pin.Identity &&
+		p.Assignment == assignment && p.Assignment.Fence == pin.AssignmentFence && p.AttemptFence == pin.AttemptFence
+}

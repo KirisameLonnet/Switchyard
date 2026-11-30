@@ -200,7 +200,12 @@ async function run() {
           process.stdout.write(`Actual QEMU was killed with exit 137, restarted on its retained disposable qcow2 layer, and the native recovery service reached ${result.phase} for the unsigned PF batch with management offline.\n`);
           return;
         }
-        const [installed] = await read(/^(?:\{"switchyardFixture":"pf-staged-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 54000);
+        if (process.env.SWITCHYARD_PF_TEST_ROUTE_GUARD === '1') {
+          await read(/^SWY_PF_AWAIT_GUARD_EXECUTOR_INPUTS\r?\n/m, 54000);
+          const inputs = await until(() => readControlFile('/tmp/pf-guard-executor-inputs.json'), 8000, 'frozen native guard executor projection');
+          await sendRequest(inputs);
+        }
+        const [installed] = await read(/^(?:\{"switchyardFixture":"pf-staged-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, process.env.SWITCHYARD_PF_TEST_ROUTE_GUARD === '1' ? 100000 : 54000);
         if (!installed.startsWith('{')) throw new Error(`OPNsense activation failed: ${installed}`);
         await publish('/tmp/pf-stage-activate-result.json', JSON.parse(installed).result);
         if (activationMode === 'abort') {

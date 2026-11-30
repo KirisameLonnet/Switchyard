@@ -27,6 +27,10 @@ var explicitTranslation = regexp.MustCompile(`^(?:nat|rdr|binat) on ([a-zA-Z0-9_
 // Unknown PF anchors, applicable address translation and skipped interfaces
 // cannot support this gateway-only transaction profile.
 func VerifyIngressBoundary(ctx context.Context, ingresses []IngressIdentity, rules []domain.OPNsenseRuleEvidence) error {
+	return verifyIngressBoundary(ctx, ingresses, rules, false)
+}
+
+func verifyIngressBoundary(ctx context.Context, ingresses []IngressIdentity, rules []domain.OPNsenseRuleEvidence, protected bool) error {
 	if ctx == nil || len(ingresses) == 0 || len(ingresses) > maxScopedGateways || len(rules) > maxScopedGateways {
 		return ErrIngressBoundary
 	}
@@ -45,7 +49,7 @@ func VerifyIngressBoundary(ctx context.Context, ingresses []IngressIdentity, rul
 	selected := make(map[IngressIdentity][]domain.OPNsenseFilterRule, len(ingresses))
 	activeDigest := hashObservation(active.expanded)
 	for _, rule := range rules {
-		if !rule.Valid() || rule.PFRulesDigest != activeDigest {
+		if !rule.Valid() || !protected && rule.PFRulesDigest != activeDigest {
 			return ErrIngressBoundary
 		}
 		key := IngressIdentity{rule.Rule.Device, rule.Rule.Source}
@@ -65,7 +69,7 @@ func VerifyIngressBoundary(ctx context.Context, ingresses []IngressIdentity, rul
 			deviceGroups[ingress.Device] = groups
 		}
 		boundary := ingressBoundary{ingress.Device, groups, ingress.Source, selected[ingress]}
-		if !boundary.authorizedOrder(active.root) {
+		if !protected && !boundary.authorizedOrder(active.root) || protected && !boundary.protectedOrder(active.root) {
 			return fmt.Errorf("%w: live order or rule scope is unsupported", ErrIngressBoundary)
 		}
 		if !boundary.translationDisjoint(translations) {

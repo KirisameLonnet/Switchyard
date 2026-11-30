@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -32,6 +33,7 @@ type nodeStageEvent struct {
 	Stage       domain.NativeStage `json:"stage"`
 	OperationID string             `json:"operationId,omitempty"`
 	State       string             `json:"state"`
+	reason      string
 }
 
 type nodeStageFollowConfig struct {
@@ -108,6 +110,9 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 				return nil
 			}
 			if event != last[handler.stage] {
+				if event.State == "unavailable" && event.reason != "" {
+					log.Printf("route stage unavailable: platform=%s stage=%s operation=%s reason=%s", config.platform, event.Stage, event.OperationID, event.reason)
+				}
 				if err := encoder.Encode(event); err != nil {
 					return err
 				}
@@ -130,6 +135,7 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	if handler.stage == domain.ActivateIngress && config.recover != nil {
 		restored, err := config.recover(ctx, config.scope, key)
 		if err != nil {
+			event.reason = err.Error()
 			return event
 		}
 		if restored {
@@ -139,6 +145,7 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	}
 	current, err := discoverNodeRouteStage(ctx, receiver, config.scope, config.platform, handler.stage)
 	if err != nil {
+		event.reason = err.Error()
 		if status.Code(err) == codes.NotFound {
 			event.State = "awaiting-permit"
 		}
@@ -161,6 +168,9 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 		} else if errors.As(err, &conflict) {
 			event.State = "conflicted"
 		}
+		if err == nil {
+			err = protectionErr
+		}
 	} else {
 		err = reportNodeRouteStageReceipt(ctx, receiver, permit, io.Discard,
 			func(authorize func(context.Context) ([]byte, error)) (domain.SignedRouteStageReceipt, error) {
@@ -169,6 +179,9 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 		if err == nil {
 			event.State = "confirmed"
 		}
+	}
+	if event.State == "unavailable" && err != nil {
+		event.reason = err.Error()
 	}
 	return event
 }

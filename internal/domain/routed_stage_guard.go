@@ -29,8 +29,8 @@ type SignedRouteStageGuardObservation struct {
 
 func (o RouteStageGuardObservation) Valid() bool {
 	return o.SchemaVersion == RouteStageGuardObservationVersion &&
-		o.Protection.Valid() && o.Protection.Stage == ProtectIngress && o.Protection.Platform == "linux" &&
-		o.Activation.Valid() && o.Activation.Stage == ActivateIngress && o.Activation.Platform == "linux" &&
+		o.Protection.Valid() && o.Protection.Stage == ProtectIngress && routeStageGuardPlatform(o.Protection.Platform) &&
+		o.Activation.Valid() && o.Activation.Stage == ActivateIngress && o.Activation.Platform == o.Protection.Platform &&
 		o.Protection.Scope == o.Activation.Scope && o.Protection.ProgramDigest == o.Activation.ProgramDigest &&
 		o.Protection.StepID != o.Activation.StepID && validRouteStageText(o.ActivationOperationID) &&
 		proofDigest(o.ProtectionDigest) && proofDigest(o.ActivationDigest) && proofDigest(o.ForwardingDigest) &&

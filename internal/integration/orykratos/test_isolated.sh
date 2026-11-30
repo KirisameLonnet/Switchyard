@@ -491,6 +491,7 @@ if [ "$mode" = serve-opnsense-node ]; then
     -e SWITCHYARD_PF_TEST_GUARDED="${SWITCHYARD_PF_TEST_GUARDED:-0}" \
     -e SWITCHYARD_PF_TEST_STAGE_FOLLOW="${SWITCHYARD_PF_TEST_STAGE_FOLLOW:-0}" \
     -e SWITCHYARD_PF_TEST_STAGE_ACTIVATE="${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" \
+    -e SWITCHYARD_PF_TEST_ROUTE_GUARD="${SWITCHYARD_PF_TEST_ROUTE_GUARD:-0}" \
     -e SWITCHYARD_PF_TEST_APPLY="${SWITCHYARD_PF_TEST_APPLY:-0}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$pf_test_timeout" &
   control_test=$!

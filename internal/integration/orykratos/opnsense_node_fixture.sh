@@ -101,6 +101,10 @@ prepare_formal_opnsense_node() {
   esac
   GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/pf-iso/switchyard" ./cmd/switchyard
   GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/pf-iso/pf-traffic" ./internal/integration/virtual/pftraffic
+  if [ "${SWITCHYARD_PF_TEST_ROUTE_GUARD:-0}" = 1 ]; then
+    test "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" = 1
+    GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" test -c -o "$work/pf-iso/route-guard.test" ./internal/platform/opnsense
+  fi
 }
 
 exercise_formal_opnsense_node() {

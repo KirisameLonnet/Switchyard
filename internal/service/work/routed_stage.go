@@ -199,7 +199,7 @@ func (s *RoutedReceiptService) ClaimRouteStageGuardObservation(ctx context.Conte
 		return nil, status.Error(codes.InvalidArgument, "invalid signed activation receipt")
 	}
 	permit := proof.Receipt.Permit
-	if !permit.Valid() || permit.Target.Platform != "linux" || permit.Target.Stage != domain.ActivateIngress {
+	if !permit.Valid() || !permit.Target.SupportsRouteGuard() || permit.Target.Stage != domain.ActivateIngress {
 		return nil, status.Error(codes.InvalidArgument, "invalid signed activation receipt")
 	}
 	if permit.Target.Scope != scope {

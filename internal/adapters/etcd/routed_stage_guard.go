@@ -63,7 +63,7 @@ type pinnedRouteStageGuard struct {
 // successor activation's transitive readiness.
 func (s *Store) pinRouteStageGuard(ctx context.Context, target domain.RouteStageIdentity) (pinnedRouteStageGuard, error) {
 	var empty pinnedRouteStageGuard
-	if s == nil || s.writer == nil || ctx == nil || !target.Valid() || target.Platform != "linux" || target.Stage != domain.ProtectIngress {
+	if s == nil || s.writer == nil || ctx == nil || !target.Valid() || !target.SupportsRouteGuard() || target.Stage != domain.ProtectIngress {
 		return empty, domain.ErrRouteStageObservation
 	}
 	watermarkKey := routeStageConfirmedKey(s.root, target.Scope)
@@ -82,7 +82,7 @@ func (s *Store) pinRouteStageGuardWatermark(ctx context.Context, target domain.R
 	proof, valid := readSignedRouteStage(watermark, s.writer.head)
 	permit := proof.Receipt.Permit
 	pin, found := permit.LocalProtectionPin()
-	if !valid || !found || permit.Target.Scope != target.Scope || permit.Target.Platform != "linux" ||
+	if !valid || !found || permit.Target.Scope != target.Scope || !permit.Target.SupportsRouteGuard() ||
 		permit.Target.Stage != domain.ActivateIngress || permit.Assignment.Fence != 1 || permit.Assignment.ExpectedRevision != 0 ||
 		pin.Identity != target {
 		return pinnedRouteStageGuard{}, domain.ErrRouteStageObservation

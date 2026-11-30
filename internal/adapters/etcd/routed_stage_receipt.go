@@ -77,7 +77,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	inputs := []string{key, observationKey}
 	if target.Stage == domain.ActivateIngress {
 		inputs = append(inputs, routeStageConflictKey(s.root, target))
-		if target.Platform == "linux" {
+		if target.SupportsRouteGuard() {
 			inputs = append(inputs, routeStageGuardChangeKey(s.root, target))
 		}
 	}
@@ -122,7 +122,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 		observedAt = latest.Observation.ObservedAt
 	}
 	protection := routedDependencyChecks{}
-	if target.Platform == "linux" && target.Stage == domain.ProtectIngress {
+	if target.SupportsRouteGuard() && target.Stage == domain.ProtectIngress {
 		observedAt, protection, err = s.routeStageGuardFreshness(ctx, signed, ready, observedAt)
 		if err != nil {
 			return empty, ErrRoutedDependency

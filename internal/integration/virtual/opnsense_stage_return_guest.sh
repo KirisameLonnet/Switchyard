@@ -213,5 +213,16 @@ if [ -f /mnt/probe/activate-route-stage ]; then
   acl_probe 192.0.2.42 45127 blocked
   acl_probe 192.0.2.44 45128 swy-exit-a
   echo 'native OPNsense stage rejected the wrong management peer, switched the approved TCP flow, replayed the receipt and preserved the adjacent ACL'
+  if [ -x /mnt/probe/route-guard.test ]; then
+    SWITCHYARD_NATIVE_GUARD_RULE="$packet_rule" SWITCHYARD_NATIVE_GUARD_BASELINE="$work/packet-observed-a.json" \
+      /mnt/probe/route-guard.test -test.run '^TestNativeRouteGuard$' -test.v
+    echo SWY_PF_AWAIT_GUARD_EXECUTOR_INPUTS
+    read_pf_request "$work/guard-executor-inputs.json"
+    SWITCHYARD_NATIVE_GUARD_EXECUTOR="$work/guard-executor-inputs.json" SWITCHYARD_NATIVE_GUARD_KEY="$client_dir/routed-signing.seed" \
+      SWITCHYARD_NATIVE_GUARD_MANAGEMENT="$client_dir/management.json" /mnt/probe/agent.test -test.run '^TestNativeOPNsenseGuardJournal$' -test.v
+    prepare_egress replica --refresh > "$work/stage-guard-egress-sample.json"
+    prepare_return replica --refresh > "$work/stage-guard-return-sample.json"
+    prepare_protect replica --refresh > "$work/stage-guard-protect-sample.json"
+  fi
   jq -ncM --slurpfile result "$work/stage-activated.json" '{switchyardFixture:"pf-staged-activation",result:$result[0]}'
 fi

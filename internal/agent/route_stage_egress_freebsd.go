@@ -56,11 +56,16 @@ func observeOPNsenseRouteEgress(ctx context.Context, artifact compiler.StagedRou
 	if artifact.OPNsense == nil || len(artifact.OPNsense.Native.Routes) == 0 {
 		return "", errOPNsenseStageEgress
 	}
-	first, firstRules, err := snapshotOPNsenseEgress(ctx, artifact.OPNsense.Native.Routes)
+	held := false
+	first, firstRules, err := snapshotOPNsenseEgress(ctx, artifact.OPNsense, held)
 	if err != nil {
-		return "", err
+		held = true
+		first, firstRules, err = snapshotOPNsenseEgress(ctx, artifact.OPNsense, held)
+		if err != nil {
+			return "", err
+		}
 	}
-	second, secondRules, err := snapshotOPNsenseEgress(ctx, artifact.OPNsense.Native.Routes)
+	second, secondRules, err := snapshotOPNsenseEgress(ctx, artifact.OPNsense, held)
 	if err != nil || firstRules != secondRules || !slices.Equal(first, second) {
 		return "", errOPNsenseStageEgress
 	}
@@ -72,19 +77,37 @@ func observeOPNsenseRouteEgress(ctx context.Context, artifact compiler.StagedRou
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func snapshotOPNsenseEgress(ctx context.Context, routes []compiler.OPNsensePlannedRoute) ([]opnsenseStageEgress, string, error) {
+func snapshotOPNsenseEgress(ctx context.Context, plan *compiler.OPNsenseStagedPlan, held bool) ([]opnsenseStageEgress, string, error) {
 	var rows []opnsenseStageEgress
 	var rulesDigest string
-	for _, route := range routes {
+	if held {
+		var rules []domain.OPNsenseRuleEvidence
+		var ingresses []opnsense.IngressIdentity
+		for _, route := range plan.Native.Routes {
+			if len(route.Candidates) != 1 {
+				return nil, "", errOPNsenseStageEgress
+			}
+			rules = append(rules, route.Candidates[0].Evidence)
+		}
+		for _, ingress := range plan.Native.ManagedIngress {
+			ingresses = append(ingresses, opnsense.IngressIdentity{Device: ingress.Device, Source: ingress.Source})
+		}
+		guard, err := opnsense.ObserveRouteGuardTransition(ctx, rules, ingresses)
+		if err != nil {
+			return nil, "", errOPNsenseStageEgress
+		}
+		rulesDigest = guard.Native.PFDigest
+	}
+	for _, route := range plan.Native.Routes {
 		for _, candidate := range route.Candidates {
 			expected := candidate.Evidence.Rule
 			gateway := expected.TargetGateway
-			current, err := opnsense.ObserveScopedRule(ctx, expected.UUID, expected.Lease, gateway.Name)
-			if err != nil || rulesDigest != "" && rulesDigest != current.PFRulesDigest {
-				return nil, "", errOPNsenseStageEgress
-			}
-			if !stagedOPNsenseRuleMatches(current.Rule, expected, route) {
-				return nil, "", errOPNsenseStageEgress
+			if !held {
+				current, err := opnsense.ObserveScopedRule(ctx, expected.UUID, expected.Lease, gateway.Name)
+				if err != nil || rulesDigest != "" && rulesDigest != current.PFRulesDigest || !stagedOPNsenseRuleMatches(current.Rule, expected, route) {
+					return nil, "", errOPNsenseStageEgress
+				}
+				rulesDigest = current.PFRulesDigest
 			}
 			device, err := net.InterfaceByName(gateway.Device)
 			if err != nil || device.Index <= 0 || device.MTU < int(candidate.MaxPacketBytes) ||
@@ -99,7 +122,6 @@ func snapshotOPNsenseEgress(ctx context.Context, routes []compiler.OPNsensePlann
 			if err != nil || native.Gateway.IsValid() || native.Device != gateway.Device {
 				return nil, "", errOPNsenseStageEgress
 			}
-			rulesDigest = current.PFRulesDigest
 			rows = append(rows, opnsenseStageEgress{RuleUUID: expected.UUID, EgressID: candidate.EgressID,
 				Gateway: gateway, DeviceIndex: device.Index, DeviceMTU: device.MTU, NextHopRoute: native})
 		}

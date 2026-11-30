@@ -29,7 +29,7 @@ func (e RoutedExecutor) pinnedLinuxActivationPreparations(journal *nodeJournal, 
 			var err error
 			var found bool
 			hold, found, err = e.readLinuxProtection(journal, "route-protect-"+pin.Identity.StepID+".json", permit.Target.Scope, key)
-			if err != nil || !found || hold.Proof == nil || !linuxStageReceiptMatchesPin(*hold.Proof, permit.Assignment, pin) {
+			if err != nil || !found || hold.Proof == nil || !routeStageReceiptMatchesPin(*hold.Proof, permit.Assignment, pin) {
 				return linuxProtectionCheckpoint{}, "", "", errors.Join(domain.ErrRouteStagePermit, err)
 			}
 			continue
@@ -42,7 +42,7 @@ func (e RoutedExecutor) pinnedLinuxActivationPreparations(journal *nodeJournal, 
 			return linuxProtectionCheckpoint{}, "", "", domain.ErrRouteStagePermit
 		}
 		record, found, err := readOnlyStageJournal(journal, format.filePrefix+pin.Identity.StepID+".json", permit.Target.Scope, key)
-		if err != nil || !found || !linuxStageReceiptMatchesPin(record.Proof, permit.Assignment, pin) {
+		if err != nil || !found || !routeStageReceiptMatchesPin(record.Proof, permit.Assignment, pin) {
 			return linuxProtectionCheckpoint{}, "", "", errors.Join(domain.ErrRouteStagePermit, err)
 		}
 		if stage == domain.PrepareEgress {
@@ -55,13 +55,6 @@ func (e RoutedExecutor) pinnedLinuxActivationPreparations(journal *nodeJournal, 
 		return linuxProtectionCheckpoint{}, "", "", domain.ErrRouteStagePermit
 	}
 	return hold, egress, back, nil
-}
-
-func linuxStageReceiptMatchesPin(proof domain.SignedRouteStageReceipt, assignment domain.RouteStageAssignment, pin domain.RouteStagePin) bool {
-	p := proof.Receipt.Permit
-	digest, err := proof.Digest()
-	return err == nil && digest == pin.ReceiptDigest && p.Target == pin.Identity &&
-		p.Assignment == assignment && p.Assignment.Fence == pin.AssignmentFence && p.AttemptFence == pin.AttemptFence
 }
 
 func (e RoutedExecutor) readLinuxActivationAttempt(ctx context.Context, journal *nodeJournal, file string, permit domain.RouteStagePermit,
@@ -93,7 +86,7 @@ func (e RoutedExecutor) readLinuxActivationAttempt(ctx context.Context, journal 
 		pin, exists := previous.LocalProtectionPin()
 		hold, found, readErr := e.readLinuxProtection(journal, "route-protect-"+pin.Identity.StepID+".json", previous.Target.Scope, key)
 		if !exists || readErr != nil || !found || hold.Proof == nil || hold.Recovered == nil ||
-			!linuxStageReceiptMatchesPin(*hold.Proof, previous.Assignment, pin) || hold.Attempt.BatchID != record.Intent.HoldID {
+			!routeStageReceiptMatchesPin(*hold.Proof, previous.Assignment, pin) || hold.Attempt.BatchID != record.Intent.HoldID {
 			return empty, false, absent, errors.Join(ErrRoutedActivationUncertain, readErr)
 		}
 		guardDigest = hold.guardDigest()

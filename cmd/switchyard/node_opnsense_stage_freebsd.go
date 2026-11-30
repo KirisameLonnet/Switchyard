@@ -33,14 +33,22 @@ func runNodeOPNsenseFollowStages(args []string, out io.Writer) error {
 			{domain.PrepareReturn, agent.PrepareOPNsenseRouteReturn, agent.RefreshOPNsenseRouteReturn},
 			{domain.ProtectIngress, agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress},
 		}
+		result := nodeStageFollowConfig{authority: config.Authority, scope: config.Scope, receiver: config.Receiver, platform: "opnsense"}
 		if managementPath != "" {
 			var management opnsense.ManagementPath
 			if readAuthorizeInput(managementPath, &management, 128<<10) != nil {
 				return nodeStageFollowConfig{}, opnsense.ErrManagementPath
 			}
 			handlers = append(handlers, opnsenseActivationStageHandler(management))
+			result.guard = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
+				return reportOPNsenseRouteGuard(ctx, receiver, permit, key, io.Discard)
+			}
+			result.protect = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) (string, error) {
+				return changeOPNsenseStageGuard(ctx, receiver, management, permit, key, "protect")
+			}
 		}
-		return nodeStageFollowConfig{authority: config.Authority, scope: config.Scope, receiver: config.Receiver, platform: "opnsense", handlers: handlers}, nil
+		result.handlers = handlers
+		return result, nil
 	})
 }
 
@@ -73,7 +81,12 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 		usage += " --management FILE"
 	}
 	refresh := flags.Bool("refresh", false, "observe the previously confirmed stage")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set || activate && !managementFile.set {
+	var guard bool
+	if activate {
+		flags.BoolVar(&guard, "observe-protection", false, "measure the active OPNsense ingress guard")
+		usage += " [--observe-protection]"
+	}
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set || activate && !managementFile.set || guard && *refresh {
 		return errors.New(usage)
 	}
 	var config nodeOPNsenseReturnConfig
@@ -115,9 +128,12 @@ func runNodeOPNsensePrepareStage(command string, args []string, out io.Writer) e
 		handler := opnsenseActivationStageHandler(management)
 		stage, prepare, observe = handler.stage, handler.prepare, handler.observe
 	}
-	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "opnsense", stage, *refresh)
+	permit, err := readNodeRouteStagePermit(ctx, receiver, permitFile, config.Scope, "opnsense", stage, *refresh || guard)
 	if err != nil {
 		return err
+	}
+	if guard {
+		return reportOPNsenseRouteGuard(ctx, receiver, permit, key, out)
 	}
 	if *refresh {
 		return reportNodeRouteStageObservation(ctx, receiver, out,

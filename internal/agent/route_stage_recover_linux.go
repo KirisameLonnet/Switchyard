@@ -71,7 +71,7 @@ func (e RoutedExecutor) recordRecoveredLinuxProtection(ctx context.Context, jour
 	file := "route-protect-" + pin.Identity.StepID + ".json"
 	hold, found, err := e.readLinuxProtection(journal, file, permit.Target.Scope, key)
 	if err != nil || !exists || !found || hold.Proof == nil || !record.Compensated ||
-		!linuxStageReceiptMatchesPin(*hold.Proof, permit.Assignment, pin) || hold.Attempt.BatchID != record.Intent.HoldID {
+		!routeStageReceiptMatchesPin(*hold.Proof, permit.Assignment, pin) || hold.Attempt.BatchID != record.Intent.HoldID {
 		return errors.Join(ErrRoutedActivationUncertain, err)
 	}
 	native, err := e.observeLinuxActivationHold(ctx, record.Intent, artifact.Linux.Program)

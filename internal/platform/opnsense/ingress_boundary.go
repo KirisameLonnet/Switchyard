@@ -26,6 +26,16 @@ type ingressBoundary struct {
 }
 
 func (b ingressBoundary) authorizedOrder(root string) bool {
+	return b.checkOrder(root, false)
+}
+
+// A disabled owned pass must leave the same explicit source boundary in
+// charge. No other applicable pass or anchor may precede that boundary.
+func (b ingressBoundary) protectedOrder(root string) bool {
+	return b.checkOrder(root, true)
+}
+
+func (b ingressBoundary) checkOrder(root string, protected bool) bool {
 	if len(b.allows) == 0 {
 		return false
 	}
@@ -39,6 +49,9 @@ func (b ingressBoundary) authorizedOrder(root string) bool {
 			return false
 		}
 		owned[rule.UUID] = rule
+	}
+	if protected {
+		clear(owned)
 	}
 	for line := range strings.SplitSeq(root, "\n") {
 		line = strings.TrimSpace(line)

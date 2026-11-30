@@ -45,6 +45,10 @@ type pendingPFState struct {
 // traffic class and one of its observed route-to choices. Other flows are
 // left alone. A state established under a broader earlier policy is a conflict.
 func managedGatewayStates(raw string, rules []domain.OPNsenseRuleEvidence) ([]scopedPFState, bool) {
+	return managedGatewayStateSelection(raw, rules, false)
+}
+
+func managedGatewayStateSelection(raw string, rules []domain.OPNsenseRuleEvidence, includeEgress bool) ([]scopedPFState, bool) {
 	managed := make(map[netip.Addr]bool, len(rules))
 	allowed := make(map[stateSelector]domain.OPNsenseFilterRule, len(rules))
 	for _, proof := range rules {
@@ -83,6 +87,9 @@ func managedGatewayStates(raw string, rules []domain.OPNsenseRuleEvidence) ([]sc
 			ingress[pending.flow] = state.device
 		} else {
 			egress = append(egress, egressState{pending.flow, pending.original})
+			if includeEgress {
+				selected = append(selected, state)
+			}
 		}
 		pending = nil
 		return true
@@ -149,7 +156,7 @@ func (p pendingPFState) validate() (scopedPFState, bool) {
 	}
 	allowed := p.rule
 	if !p.inbound {
-		return empty, match[3] == "" && (p.original == allowed.CurrentGateway.Device || p.original == allowed.TargetGateway.Device)
+		return scopedPFState{id: match[1], creatorID: match[2]}, match[3] == "" && (p.original == allowed.CurrentGateway.Device || p.original == allowed.TargetGateway.Device)
 	}
 	if match[3] != "route-to" || p.original != allowed.Device {
 		return empty, false

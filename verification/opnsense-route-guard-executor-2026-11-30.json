@@ -1,0 +1,86 @@
+{
+  "date": "2026-11-30",
+  "tasks": [
+    "icsm-1055"
+  ],
+  "checkout": {
+    "baseCommit": "b058713e5231a545d9aa84b9631669a546a895d7",
+    "testedSourceTree": "05909b57e5c2f249dcb4cdd761672958dd18c5a6",
+    "scope": "独立交付工作树中的 PF enabled 叶子防护、本地签名执行器、公共 guard-change 作用域接线及隔离测试；排除主工作树既有清单和过境开发。源码树不含随后添加的规范、任务进度及本证据。",
+    "regressionSourceTree": "4dde954c4aa06a577a8a01167c99c24227f63811"
+  },
+  "environment": {
+    "opnsense": "OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16；私有 QEMU 11.1.3 KVM，UFS/VirtIO 写穿一次性 qcow2 写层",
+    "imageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "真实双 serve、etcd 3.6.17 意图与独立权威、PostgreSQL 17.7、Kratos；Go 1.27.4-X:nodwarf5",
+    "isolation": "专用 rootless Docker 29.9.3、独立命名空间与来宾 VNET jails；没有生产网络修改、宿主数据链挂接或端口发布。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_APPLY=stage-return SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_STAGE_ACTIVATE=1 SWITCHYARD_PF_TEST_ROUTE_GUARD=1 internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "dde981ca209b8c050c66a50cfae8a96cbfb5fe8b366e4076444b830f2e9b2c26",
+      "serialSha256": "e656d0c138c149c5bff27c946090da96ed2f1765890989a630a4cf981104f725",
+      "result": "TestNativeRouteGuard 11.95s；TestNativeOPNsenseGuardJournal 15.62s；TestIsolatedServeBrowser 156.70s，均通过。正式激活来自实际双副本和 mTLS 权威；本地 guard authorizer 明确使用测试回调。"
+    },
+    {
+      "command": "SWITCHYARD_MIXED_NATIVE_FAULT=opnsense-confirmed internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "testedSourceTree": "4dde954c4aa06a577a8a01167c99c24227f63811",
+      "exit": 0,
+      "transcriptSha256": "a638353c33c48b16d16cccb72feb55607ef76d71fb3e909172cc8643ddb1304c",
+      "serialSha256": "66c22efc1b55d80e172bce97ffe24bbe9ddf84beb69d098a6e6a0fc56110a4e5",
+      "result": "真实 Linux 上游 / PF 下游双栈、两副本 Work、protect/resume 提交后 SIGKILL、外部规则和伪造检查点拒绝通过；TestIsolatedServeBrowser 108.42s。"
+    },
+    {
+      "command": "SWITCHYARD_MIXED_NATIVE_FAULT=opnsense-confirmed internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "testedSourceTree": "4dde954c4aa06a577a8a01167c99c24227f63811",
+      "exit": 0,
+      "transcriptSha256": "04504905f78097b3e7c14257243908b719ef6356e01edc1284f8e76f8d9126fa",
+      "serialSha256": "df8f14369ca3d88602d70d87e3b9c12813b52765bd0c78e035320d016eec181d",
+      "result": "真实 Linux 上游 / PF 下游双栈、两副本 Work、protect/resume 提交后 SIGKILL、外部规则和伪造检查点拒绝通过；TestIsolatedServeBrowser 90.69s。"
+    },
+    {
+      "command": "make check; GOOS=freebsd GOARCH=amd64 go vet ./internal/agent ./internal/platform/opnsense ./cmd/switchyard; sh/node syntax checks",
+      "exit": 0,
+      "transcriptSha256": "6d8fe3d348f2fa5d8aaf6f64928eacaa26a9e2d7c0626788135b17845087cba6",
+      "scope": "独立交付树的规范、Go 检查、API 一致性、前端测试/类型/构建、工作区校验与 FreeBSD 交叉静态检查；本条验证元数据在检查后添加。"
+    }
+  ],
+  "verified": [
+    "原生 registered configd guard-write 在 Config 锁内只修改精确租约 pass 的 enabled 叶子；其他模型字段和网关保持。实际 PF 必须呈现精确 pass 或其完全缺席，独立默认拒绝仍有效且没有前置重叠 pass、未知 anchor、适用 NAT 或跳过接口。",
+    "原生模型保存和实际 PF 分别读取。protect/resume 在保存后、重载前分别返回不同阶段，不能由配置写入推定执行已生效。",
+    "原始经过授权安装的冻结规则、投影和原生日志用于本地执行器测试。测试回调在模型保存后明确返回授权不可达；重试核对同一持久签名意图和精确前态，完成原生重载、状态退休与结果签名。",
+    "原生 PF 停用后只按核对的 state ID/creator ID 清除对应连接状态，随后再次读取并要求受管状态为零。真实 IPv4 TCP 受管源阻断后恢复，原拒绝源仍拒绝，独立源始终到达原出口。",
+    "结果日志篡改被拒绝；原激活签名和网关安装日志原字节保持。resume 模型已保存而旧 PF 仍保护入口时，本地保护观察可以继续签署，不把它当作完整激活就绪。",
+    "测试结束前核对原 PF 和模型语义完全恢复，再移除仅由测试回调创建的本地 guard 记录，恢复该私有夹具原有正式节点场景；测试回调从未向正式控制面发布 guard 许可或冲突。"
+  ],
+  "diagnostics": [
+    "早期原生状态测试只接受当前网关，因真实旧网关连接状态被正确拒绝而失败；改用正式安装前冻结的两组网关证据验证状态。",
+    "早期执行器夹具没有把新测试开关转交控制面容器，导致投影等待超时；已显式传递开关后重跑通过。",
+    "并行和首次串行混合回归均因 PF 首次激活许可续签失败，未改动首次安装断言。加入常驻阶段不可用原因的 stderr 诊断后，两次独立串行混合故障回归均通过；早期两次续签的根因尚未定位，不把新增诊断当作已修复该问题。"
+  ],
+  "limitations": [
+    "本轮只证明 PF 平台原语和本地签名执行器边界；guard-change 的 protect/resume 使用测试回调，不能作为 OPNsense 上游经真实已签名 Linux 下游冲突触发保护的验收。icsm-1055 仍进行中。",
+    "单个 IPv4 TCP 主机、短连接状态；OPNsense 上游双栈拓扑、长连接、实际进程 SIGKILL、磁盘满及整机断电恢复仍须独立验收。",
+    "只对模型保存后的明确授权错误与日志结果篡改注入；未证明全部原生提交窗口和外部编辑场景。后继、接管及规模验收不在本证据内。",
+    "两次早期首次 PF 许可续签失败的根因尚未定位，保留在 icsm-1055 的后续定位范围；两次后续通过不证明该时序问题已消失。"
+  ],
+  "references": [
+    "https://docs.opnsense.org/development/api/core/firewall.html",
+    "https://man.freebsd.org/cgi/man.cgi?manpath=FreeBSD+14.0-RELEASE&query=pfctl&sektion=8"
+  ],
+  "failedRuns": [
+    {
+      "scope": "首次并行混合回归",
+      "exit": 1,
+      "transcriptSha256": "9cfd7ffffe35a1fc5f2e1435067d7a37b6676a6b75e28a9cfb1c40bb5346dc8a",
+      "result": "etcd 超时及 n2 activate-ingress 续签，首次安装断言拒绝。"
+    },
+    {
+      "scope": "首次串行混合回归",
+      "exit": 1,
+      "transcriptSha256": "71a5426f44422ea481921f311964579ef221b1ccccedc740abb974bdb935435f",
+      "result": "n2 activate-ingress 续签，首次安装断言拒绝。"
+    }
+  ]
+}

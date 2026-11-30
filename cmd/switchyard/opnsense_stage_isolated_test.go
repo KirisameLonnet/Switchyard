@@ -230,9 +230,20 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 		seconds = 24
 	}
 	run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "pf-native-activate", seconds}, &activation)
+	if os.Getenv("SWITCHYARD_PF_TEST_ROUTE_GUARD") == "1" {
+		local := compiler.StagedRouteScope{RouteScope: compiler.RouteScope{NodeID: assignment.Scope.NodeID, NamespaceID: assignment.Scope.NamespaceID}, Platform: compiler.RoutePlatformOPNsense}
+		projection, err := compiler.ProjectStagedRouteNodeArtifact(artifact.Artifact, assignment.Scope.TenantID, local, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeServeTestJSON(t, "/tmp/pf-guard-executor-inputs.json", map[string]any{"projection": projection})
+	}
 	writeServeTestJSON(t, "/tmp/pf-stage-activate-request.json", activation)
 	activated := "/tmp/pf-stage-activate-result.json"
 	maximum := 42 * time.Second
+	if os.Getenv("SWITCHYARD_PF_TEST_ROUTE_GUARD") == "1" {
+		maximum = 100 * time.Second
+	}
 	if abort {
 		maximum = 48 * time.Second
 	}

@@ -101,7 +101,7 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 		return domain.ErrRouteStageObservation
 	}
 	conditions := append(state.checks.conditions, condition)
-	if o.Target.Platform == "linux" && o.Target.Stage == domain.ActivateIngress {
+	if o.Target.SupportsRouteGuard() && o.Target.Stage == domain.ActivateIngress {
 		key := routeStageGuardChangeKey(s.root, o.Target)
 		view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
 		if err != nil {
