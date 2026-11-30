@@ -43,6 +43,7 @@ type RouteStageAssignment struct {
 	Release                 RouteStageRelease `json:"release"`
 	ProjectedArtifactDigest string            `json:"projectedArtifactSha256"`
 	ExpectedRevision        uint64            `json:"expectedRevision"`
+	PredecessorDigest       string            `json:"predecessorReceiptSha256,omitempty"`
 }
 
 type RouteStageIdentity struct {
@@ -111,6 +112,10 @@ func (p RouteStagePermit) Equal(other RouteStagePermit) bool {
 func (a RouteStageAssignment) Valid() bool {
 	r := a.Release
 	work, hasPrefix := strings.CutPrefix(r.WorkID, "work-")
+	if a.PredecessorDigest != "" && (!proofDigest(a.PredecessorDigest) || a.Fence <= 1 ||
+		a.ExpectedRevision == 0 || a.ExpectedRevision >= r.Revision) {
+		return false
+	}
 	return validRouteStageScope(a.Scope, a.Platform) && validRouteStageText(a.AuthorityID) && validRouteStageText(a.Epoch) &&
 		a.AuthorityGeneration > 0 && a.Fence > 0 && validRouteStageText(r.ResourceID) && hasPrefix && proofDigest(work) &&
 		r.Revision > 0 && r.InputGeneration > 0 && a.ExpectedRevision <= r.Revision &&

@@ -60,7 +60,7 @@ func ObserveOPNsenseRouteGuard(ctx context.Context, permit domain.RouteStagePerm
 	if err != nil {
 		return empty, err
 	}
-	hold, found, err := readOnlyStageJournal(journal, "route-protect-"+pin.Identity.StepID+".json", permit.Target.Scope, key)
+	hold, found, err := readOnlyStageJournal(journal, routeStageJournalFile("route-protect-", pin.Identity.StepID, pin.AssignmentFence), permit.Target.Scope, key)
 	if err != nil || !found || !routeStageReceiptMatchesPin(hold.Proof, permit.Assignment, pin) {
 		return empty, errors.Join(ErrJournal, err)
 	}

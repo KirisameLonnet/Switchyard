@@ -43,7 +43,7 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 		return empty, err
 	}
 	defer journal.close()
-	file := opnsenseActivationStageFile(permit.Target.StepID)
+	file := opnsenseActivationStageFile(permit.Target.StepID, permit.Assignment.Fence)
 	checkpoint, found, err := readOPNsenseStageActivation(journal, file)
 	signer := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
 	if err != nil || found && checkpoint.SignerPublicKey != signer {
@@ -173,7 +173,7 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 		return empty, err
 	}
 	defer journal.close()
-	checkpoint, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(permit.Target.StepID))
+	checkpoint, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(permit.Target.StepID, permit.Assignment.Fence))
 	signer := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
 	if err != nil || !found || checkpoint.Proof == nil || checkpoint.SignerPublicKey != signer || !checkpoint.Permit.Equal(permit) {
 		return empty, errors.Join(domain.ErrRouteStageObservation, err)
@@ -255,6 +255,9 @@ func initialOPNsenseStageAssignment(p domain.RouteStagePermit, plan *compiler.OP
 		ReleaseResourceID: r.ResourceID, ReleaseWorkID: r.WorkID, TargetRevision: r.Revision, InputGeneration: r.InputGeneration,
 		PlanHash: r.PlanHash, ArtifactDigest: r.ArtifactDigest, ExpiresAt: expiry.UTC().Format(time.RFC3339)}
 	result := OPNsenseAssignment{UnconfirmedInitial: true, StageStepID: p.Target.StepID, DataDevices: make(map[string]bool)}
+	if p.Assignment.Fence > 1 {
+		result.StageAssignmentFence = p.Assignment.Fence
+	}
 	for _, entry := range plan.Native.ManagedIngress {
 		result.Ingress = append(result.Ingress, opnsense.IngressIdentity{Device: entry.Device, Source: entry.Source})
 		result.DataDevices[entry.Device] = true
@@ -298,7 +301,7 @@ func verifyOPNsenseStagePreparations(ctx context.Context, journal *nodeJournal, 
 		if observe == nil {
 			return ErrOPNsenseNode
 		}
-		record, found, err := readOnlyStageJournal(journal, format.filePrefix+pin.Identity.StepID+".json", pin.Identity.Scope, key)
+		record, found, err := readOnlyStageJournal(journal, routeStageJournalFile(format.filePrefix, pin.Identity.StepID, pin.AssignmentFence), pin.Identity.Scope, key)
 		previous := record.Proof.Receipt.Permit
 		if err != nil || !found || previous.Assignment != permit.Assignment || previous.Target != pin.Identity ||
 			previous.AttemptFence != pin.AttemptFence || previous.Assignment.Fence != pin.AssignmentFence {
@@ -325,8 +328,8 @@ func validInitialOPNsenseStageActivation(p domain.RouteStagePermit) bool {
 		p.Assignment.Fence == 1 && p.Assignment.ExpectedRevision == 0
 }
 
-func opnsenseActivationStageFile(step string) string {
-	return "route-activate-" + step + ".json"
+func opnsenseActivationStageFile(step string, fence uint64) string {
+	return routeStageJournalFile("route-activate-", step, fence)
 }
 
 func readOPNsenseStageActivation(journal *nodeJournal, file string) (opnsenseStageActivation, bool, error) {
@@ -359,13 +362,17 @@ func (a opnsenseStageActivation) digest() (string, error) {
 }
 
 func finalizedOPNsenseStageActivation(journal *nodeJournal, native opnsenseJournalRecord) (bool, error) {
-	stage, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(native.StageStepID))
+	fence := native.StageAssignmentFence
+	if fence == 0 {
+		fence = 1 // Existing initial journals predate assignment-specific paths.
+	}
+	stage, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(native.StageStepID, fence))
 	if err != nil || !found {
 		return false, errors.Join(ErrJournal, err)
 	}
 	p, n := stage.Permit, native.Permit
 	r := p.Assignment.Release
-	if p.Target.StepID != native.StageStepID || p.Target.Scope != n.NodeRecoveryScope || p.OperationID != n.OperationID ||
+	if p.Assignment.Fence != fence || p.Target.StepID != native.StageStepID || p.Target.Scope != n.NodeRecoveryScope || p.OperationID != n.OperationID ||
 		p.AttemptFence != n.NodeFence || p.Assignment.Epoch != n.AuthorityEpoch || p.Assignment.AuthorityGeneration != n.AuthorityGeneration ||
 		r.PlanHash != n.PlanHash || r.WorkID != n.ReleaseWorkID || r.ResourceID != n.ReleaseResourceID ||
 		r.Revision != n.TargetRevision || r.InputGeneration != n.InputGeneration || r.ArtifactDigest != n.ArtifactDigest {

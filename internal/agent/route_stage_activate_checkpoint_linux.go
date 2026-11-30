@@ -28,7 +28,7 @@ func (e RoutedExecutor) pinnedLinuxActivationPreparations(journal *nodeJournal, 
 		if stage == domain.ProtectIngress {
 			var err error
 			var found bool
-			hold, found, err = e.readLinuxProtection(journal, "route-protect-"+pin.Identity.StepID+".json", permit.Target.Scope, key)
+			hold, found, err = e.readLinuxProtection(journal, routeStageJournalFile("route-protect-", pin.Identity.StepID, pin.AssignmentFence), permit.Target.Scope, key)
 			if err != nil || !found || hold.Proof == nil || !routeStageReceiptMatchesPin(*hold.Proof, permit.Assignment, pin) {
 				return linuxProtectionCheckpoint{}, "", "", errors.Join(domain.ErrRouteStagePermit, err)
 			}
@@ -41,7 +41,7 @@ func (e RoutedExecutor) pinnedLinuxActivationPreparations(journal *nodeJournal, 
 		if !ok {
 			return linuxProtectionCheckpoint{}, "", "", domain.ErrRouteStagePermit
 		}
-		record, found, err := readOnlyStageJournal(journal, format.filePrefix+pin.Identity.StepID+".json", permit.Target.Scope, key)
+		record, found, err := readOnlyStageJournal(journal, routeStageJournalFile(format.filePrefix, pin.Identity.StepID, pin.AssignmentFence), permit.Target.Scope, key)
 		if err != nil || !found || !routeStageReceiptMatchesPin(record.Proof, permit.Assignment, pin) {
 			return linuxProtectionCheckpoint{}, "", "", errors.Join(domain.ErrRouteStagePermit, err)
 		}
@@ -84,7 +84,7 @@ func (e RoutedExecutor) readLinuxActivationAttempt(ctx context.Context, journal 
 	guardDigest := record.Intent.HoldDigest
 	if record.Compensated {
 		pin, exists := previous.LocalProtectionPin()
-		hold, found, readErr := e.readLinuxProtection(journal, "route-protect-"+pin.Identity.StepID+".json", previous.Target.Scope, key)
+		hold, found, readErr := e.readLinuxProtection(journal, routeStageJournalFile("route-protect-", pin.Identity.StepID, pin.AssignmentFence), previous.Target.Scope, key)
 		if !exists || readErr != nil || !found || hold.Proof == nil || hold.Recovered == nil ||
 			!routeStageReceiptMatchesPin(*hold.Proof, previous.Assignment, pin) || hold.Attempt.BatchID != record.Intent.HoldID {
 			return empty, false, absent, errors.Join(ErrRoutedActivationUncertain, readErr)

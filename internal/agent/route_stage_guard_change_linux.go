@@ -34,7 +34,7 @@ type linuxGuardChangeRecord struct {
 }
 
 func linuxGuardChangeFile(p domain.RouteStagePermit) string {
-	return "route-guard-change-" + p.Target.StepID + ".json"
+	return routeStageJournalFile("route-guard-change-", p.Target.StepID, p.Assignment.Fence)
 }
 
 func (r linuxGuardChangeRecord) resultPayload() ([]byte, error) {

@@ -72,7 +72,7 @@ func prepareReadOnlyRouteStage(ctx context.Context, journalPath string, stage do
 		return empty, err
 	}
 	defer journal.close()
-	file := format.filePrefix + permit.Target.StepID + ".json"
+	file := routeStageJournalFile(format.filePrefix, permit.Target.StepID, permit.Assignment.Fence)
 	previous, found, err := readOnlyStageJournal(journal, file, permit.Target.Scope, key)
 	if err != nil {
 		return empty, err
@@ -144,7 +144,7 @@ func refreshReadOnlyRouteStage(ctx context.Context, journalPath string, stage do
 		return empty, err
 	}
 	defer journal.close()
-	previous, found, err := readOnlyStageJournal(journal, format.filePrefix+permit.Target.StepID+".json", permit.Target.Scope, key)
+	previous, found, err := readOnlyStageJournal(journal, routeStageJournalFile(format.filePrefix, permit.Target.StepID, permit.Assignment.Fence), permit.Target.Scope, key)
 	if err != nil {
 		return empty, err
 	}

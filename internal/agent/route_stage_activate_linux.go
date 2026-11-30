@@ -289,7 +289,7 @@ func (e RoutedExecutor) compensateLinuxActivation(ctx context.Context, journal *
 
 func (e RoutedExecutor) acceptsLinuxActivation(permit domain.RouteStagePermit, key ed25519.PrivateKey) bool {
 	return len(key) == ed25519.PrivateKeySize && permit.Valid() && permit.Target.Stage == domain.ActivateIngress &&
-		permit.Assignment.ExpectedRevision == 0 && permit.Target.Platform == string(compiler.RoutePlatformLinux) &&
+		permit.Assignment.Fence == 1 && permit.Assignment.ExpectedRevision == 0 && permit.Target.Platform == string(compiler.RoutePlatformLinux) &&
 		e.stagedRouteLeasesMatch(permit.Target.Scope)
 }
 
@@ -303,7 +303,7 @@ func (e RoutedExecutor) activationArtifactMatches(artifact compiler.StagedRouteN
 }
 
 func linuxActivationFile(permit domain.RouteStagePermit) string {
-	return linuxActivationFileForStep(permit.Target.StepID)
+	return routeStageJournalFile("route-activate-", permit.Target.StepID, permit.Assignment.Fence)
 }
 
 func linuxActivationFileForStep(step string) string {

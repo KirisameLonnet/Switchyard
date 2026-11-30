@@ -68,7 +68,7 @@ func (e RoutedExecutor) recordRecoveredLinuxProtection(ctx context.Context, jour
 ) error {
 	permit := record.Intent.Permit
 	pin, exists := permit.LocalProtectionPin()
-	file := "route-protect-" + pin.Identity.StepID + ".json"
+	file := routeStageJournalFile("route-protect-", pin.Identity.StepID, pin.AssignmentFence)
 	hold, found, err := e.readLinuxProtection(journal, file, permit.Target.Scope, key)
 	if err != nil || !exists || !found || hold.Proof == nil || !record.Compensated ||
 		!routeStageReceiptMatchesPin(*hold.Proof, permit.Assignment, pin) || hold.Attempt.BatchID != record.Intent.HoldID {

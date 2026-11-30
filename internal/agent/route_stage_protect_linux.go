@@ -244,7 +244,7 @@ func (e RoutedExecutor) RefreshLinuxRouteProtection(ctx context.Context, permit 
 
 func (e RoutedExecutor) validLinuxProtectionPermit(permit domain.RouteStagePermit, key ed25519.PrivateKey) bool {
 	return len(key) == ed25519.PrivateKeySize && permit.Valid() && permit.Target.Stage == domain.ProtectIngress &&
-		permit.Assignment.ExpectedRevision == 0 && permit.Target.Platform == string(compiler.RoutePlatformLinux) &&
+		permit.Assignment.Fence == 1 && permit.Assignment.ExpectedRevision == 0 && permit.Target.Platform == string(compiler.RoutePlatformLinux) &&
 		e.stagedRouteLeasesMatch(permit.Target.Scope)
 }
 
@@ -294,7 +294,7 @@ func (e RoutedExecutor) newLinuxProtectionAttempt(permit domain.RouteStagePermit
 }
 
 func linuxProtectionFile(permit domain.RouteStagePermit) string {
-	return "route-protect-" + permit.Target.StepID + ".json"
+	return routeStageJournalFile("route-protect-", permit.Target.StepID, permit.Assignment.Fence)
 }
 
 func (e RoutedExecutor) readLinuxProtection(journal *nodeJournal, path string, scope domain.NodeRecoveryScope,

@@ -13545,6 +13545,7 @@ tasks:
     intent: build
     parent: icsm-935
     description: 产物：同一双平台拓扑中的原版、后继版和复制旧意图的前向回退版。验证：正式协调器按真实依赖推进版本及栅栏，故障注入到安装窗口，确保只恢复本批对象、保留在途/无关流量、旧许可和旧实例不能改写更高版本。停止条件：每版有真实双栈放行/拒绝、持久逐节点水位和失败重试记录。既有单平台后继覆盖可复用。
+    notes: 已增加 predecessorReceiptSha256 合同及确切前序激活签名验证，覆盖跨过未确认目标的前向修订、作用域/权威/代次/资源不符、旧 fence、伪造签名及准备回执替代的拒绝。已有出口/回程/保护/激活及 guard-change 本地检查点开始按 assignmentFence 隔离，第一版路径保持；PF 原生日志可记录并定位后继分配。前序签名的域内负例、FreeBSD 构建及独立交付树 make check 均通过。此为后继执行的合同与持久化基础，控制面后继分配和分代就绪、Linux/PF 原生版本切换、后继过期恢复及三版真实双栈联测仍待实现，不作为后继发布验收。
     source:
       - icsm-82
       - icsm-83
@@ -13553,6 +13554,16 @@ tasks:
     dependsOn:
       - icsm-1048
       - icsm-860
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-30T13:49:40.943Z
+      until: 2026-12-01T01:49:40.943Z
+      epoch: 1
   - id: icsm-1057
     title: 在新独立权威完成双平台原生接管与旧实例隔离
     status: ready

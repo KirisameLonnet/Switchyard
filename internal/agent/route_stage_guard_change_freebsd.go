@@ -38,7 +38,7 @@ type opnsenseGuardRecord struct {
 }
 
 func opnsenseGuardFile(permit domain.RouteStagePermit) string {
-	return "route-guard-change-" + permit.Target.StepID + ".json"
+	return routeStageJournalFile("route-guard-change-", permit.Target.StepID, permit.Assignment.Fence)
 }
 
 func (r opnsenseGuardRecord) resultPayload() ([]byte, error) {
@@ -54,7 +54,7 @@ func validOPNsenseGuardReadback(r opnsense.RouteGuardReadback) bool {
 
 func readOPNsenseGuardActivation(journal *nodeJournal, permit domain.RouteStagePermit, key ed25519.PrivateKey) (opnsenseStageActivation, opnsenseJournalRecord, error) {
 	var native opnsenseJournalRecord
-	stage, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(permit.Target.StepID))
+	stage, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(permit.Target.StepID, permit.Assignment.Fence))
 	if err != nil || !found || stage.Proof == nil || !stage.Permit.Equal(permit) || len(key) != ed25519.PrivateKeySize ||
 		stage.SignerPublicKey != base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)) {
 		return stage, native, errors.Join(ErrJournal, err)

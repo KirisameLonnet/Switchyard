@@ -20,13 +20,14 @@ const opnsenseJournalSchema = "switchyard.node-opnsense-gateway.v1"
 const opnsenseJournalLimit = 384 << 10
 
 type OPNsenseAssignment struct {
-	UnconfirmedInitial bool
-	StageStepID        string
-	Permit             domain.OPNsensePlanPermit
-	Rules              []domain.OPNsenseRuleEvidence
-	ReturnRoutes       []domain.OPNsenseReturnRoute
-	Ingress            []opnsense.IngressIdentity
-	DataDevices        map[string]bool
+	UnconfirmedInitial   bool
+	StageStepID          string
+	StageAssignmentFence uint64
+	Permit               domain.OPNsensePlanPermit
+	Rules                []domain.OPNsenseRuleEvidence
+	ReturnRoutes         []domain.OPNsenseReturnRoute
+	Ingress              []opnsense.IngressIdentity
+	DataDevices          map[string]bool
 }
 
 type OPNsenseInstallResult struct {
@@ -40,20 +41,22 @@ type OPNsenseInstallResult struct {
 }
 
 type opnsenseJournalRecord struct {
-	Schema      string                    `json:"schemaVersion"`
-	Phase       string                    `json:"phase"`
-	Permit      domain.OPNsensePlanPermit `json:"permit"`
-	StageStepID string                    `json:"stageStepId,omitempty"`
-	Candidate   string                    `json:"candidateRulesSha256"`
-	Path        string                    `json:"managementPathSha256"`
-	Result      *OPNsenseInstallResult    `json:"result,omitempty"`
-	Recovery    *opnsenseRecovery         `json:"recovery,omitempty"`
+	Schema               string                    `json:"schemaVersion"`
+	Phase                string                    `json:"phase"`
+	Permit               domain.OPNsensePlanPermit `json:"permit"`
+	StageStepID          string                    `json:"stageStepId,omitempty"`
+	StageAssignmentFence uint64                    `json:"stageAssignmentFence,omitempty"`
+	Candidate            string                    `json:"candidateRulesSha256"`
+	Path                 string                    `json:"managementPathSha256"`
+	Result               *OPNsenseInstallResult    `json:"result,omitempty"`
+	Recovery             *opnsenseRecovery         `json:"recovery,omitempty"`
 }
 
 func (r opnsenseJournalRecord) valid() bool {
 	if r.Schema != opnsenseJournalSchema || r.Permit.NodeFence == 0 || r.Permit.OperationID == "" ||
 		!validJournalDigest(r.Permit.PlanHash) || !validJournalDigest(r.Candidate) || !validJournalDigest(r.Path) ||
 		r.StageStepID != "" && !validJournalDigest(r.StageStepID) ||
+		r.StageAssignmentFence != 0 && (r.StageStepID == "" || r.StageAssignmentFence <= 1) ||
 		r.Recovery != nil && (!r.Recovery.valid(r.Permit) || r.StageStepID == "" && len(r.Recovery.ReturnRoutes) != 0) {
 		return false
 	}
@@ -191,7 +194,7 @@ func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, manag
 			return empty, err
 		}
 		record = opnsenseJournalRecord{Schema: opnsenseJournalSchema, Phase: "prepared", Permit: p,
-			StageStepID: assignment.StageStepID, Candidate: prepared.CandidateDigest, Path: path,
+			StageStepID: assignment.StageStepID, StageAssignmentFence: assignment.StageAssignmentFence, Candidate: prepared.CandidateDigest, Path: path,
 			Recovery: newOPNsenseRecovery(assignment, time.Now().UTC(), expiry)}
 		if err := record.save(journal); err != nil {
 			return empty, err
