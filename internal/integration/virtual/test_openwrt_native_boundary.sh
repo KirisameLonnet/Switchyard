@@ -6,8 +6,8 @@ set -eu
 : "${SWITCHYARD_QEMU_ROOT:?isolated QEMU toolkit required}"
 mode=${1:-boundary}
 case "$#:$mode" in
-  0:boundary|1:boundary|1:observation|1:include|1:lease|1:lease-prepare) ;;
-  *) echo 'usage: test_openwrt_native_boundary.sh [boundary|observation|include|lease|lease-prepare]' >&2; exit 2 ;;
+  0:boundary|1:boundary|1:observation|1:inventory|1:include|1:lease|1:lease-prepare) ;;
+  *) echo 'usage: test_openwrt_native_boundary.sh [boundary|observation|inventory|include|lease|lease-prepare]' >&2; exit 2 ;;
 esac
 test -r /dev/kvm && test -w /dev/kvm
 test "$(sha256sum "$SWITCHYARD_OPENWRT_BASE_IMAGE" | cut -d ' ' -f1)" = "$SWITCHYARD_OPENWRT_BASE_SHA256"
@@ -15,7 +15,9 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/payload"
-if [ "$mode" = lease-prepare ]; then
+if [ "$mode" = inventory ]; then
+  install -m 0500 "$root/internal/integration/virtual/openwrt_inventory_guest.sh" "$work/payload/verify.sh"
+elif [ "$mode" = lease-prepare ]; then
   install -m 0500 "$root/internal/integration/virtual/openwrt_lease_prepare_guest.sh" "$work/payload/verify.sh"
 elif [ "$mode" = include ] || [ "$mode" = lease ]; then
   install -m 0500 "$root/internal/integration/virtual/openwrt_native_include_guest.sh" "$work/payload/verify.sh"

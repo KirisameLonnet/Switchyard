@@ -8,9 +8,12 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"os"
 	"reflect"
+	"syscall"
 	"time"
 
+	"switchyard/internal/agent"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/openwrt"
 )
@@ -19,12 +22,33 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-inspect", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var leaseFile singleArgument
+	var inventory bool
 	flags.Var(&leaseFile, "fw4-lease", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return errors.New("usage: switchyard node-openwrt-inspect [--fw4-lease FILE]")
+	flags.BoolVar(&inventory, "inventory", false, "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || leaseFile.set && inventory {
+		return errors.New("usage: switchyard node-openwrt-inspect [--inventory | --fw4-lease FILE]")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	if inventory {
+		namespace, err := os.Stat("/proc/self/ns/net")
+		if err != nil {
+			return err
+		}
+		stat, ok := namespace.Sys().(*syscall.Stat_t)
+		if !ok {
+			return agent.ErrInventoryReporter
+		}
+		collector := agent.OpenWrtInventoryCollector{Linux: agent.LinuxInventoryCollector{NamespaceDevice: uint64(stat.Dev), NamespaceInode: stat.Ino}}
+		census, err := collector.Collect(ctx)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(struct {
+			SchemaVersion string                      `json:"schemaVersion"`
+			Census        agent.NativeInventoryCensus `json:"census"`
+		}{"switchyard.openwrt-inventory-census.v1", census})
+	}
 	if leaseFile.set {
 		var lease domain.OpenWrtForwardLease
 		if readAuthorizeInput(leaseFile.value, &lease, 8<<10) != nil {

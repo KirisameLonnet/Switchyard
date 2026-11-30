@@ -18,7 +18,7 @@ import (
 	"switchyard/internal/domain"
 )
 
-type nodeLinuxInventoryConfig struct {
+type nodeInventoryConfig struct {
 	Authority        blockAuthorityConfig             `json:"authority"`
 	Scope            domain.InventoryObservationScope `json:"scope"`
 	SourceKey        string                           `json:"sourceKey"`
@@ -28,19 +28,34 @@ type nodeLinuxInventoryConfig struct {
 }
 
 func runNodeLinuxInventory(args []string, out io.Writer) error {
-	flags := flag.NewFlagSet("node-linux-inventory", flag.ContinueOnError)
+	return runNodeNativeInventory("node-linux-inventory", args, out)
+}
+
+func runNodeOpenWrtInventory(args []string, out io.Writer) error {
+	return runNodeNativeInventory("node-openwrt-inventory", args, out)
+}
+
+func runNodeNativeInventory(command string, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var path, signKey singleArgument
 	flags.Var(&path, "config", "")
 	flags.Var(&signKey, "sign-key", "")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || !path.set || !signKey.set {
-		return errors.New("usage: switchyard node-linux-inventory --config FILE --sign-key FILE")
+		return errors.New("usage: switchyard " + command + " --config FILE --sign-key FILE")
 	}
-	var config nodeLinuxInventoryConfig
+	var config nodeInventoryConfig
 	if readAuthorizeInput(path.value, &config, 128<<10) != nil || !config.Scope.Valid() {
 		return errors.New("invalid private inventory configuration")
 	}
 	source := domain.InventorySource{Kind: domain.InventoryLinuxNetlink, NativeKey: config.SourceKey}
+	kind := v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK
+	collect := config.Collector.Collect
+	if command == "node-openwrt-inventory" {
+		source.Kind = domain.InventoryOpenWrtNetifd
+		kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+		collect = (agent.OpenWrtInventoryCollector{Linux: config.Collector}).Collect
+	}
 	if !source.Valid() {
 		return domain.ErrInventoryObservation
 	}
@@ -72,7 +87,7 @@ func runNodeLinuxInventory(args []string, out io.Writer) error {
 	transport := agent.InventoryReporterTransport{
 		Cursor: func(ctx context.Context) (domain.InventoryObservationCursor, error) {
 			response, err := client.GetInventoryCursor(ctx, &v1.GetInventoryCursorRequest{IngressPointId: config.Scope.IngressPointID,
-				SourceKind: v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK, SourceKey: source.NativeKey})
+				SourceKind: kind, SourceKey: source.NativeKey})
 			if err != nil {
 				return domain.InventoryObservationCursor{}, err
 			}
@@ -109,7 +124,7 @@ func runNodeLinuxInventory(args []string, out io.Writer) error {
 			return nil
 		},
 	}
-	proof, err := reporter.ReportInventory(ctx, key, transport, config.Collector.Collect)
+	proof, err := reporter.ReportInventory(ctx, key, transport, collect)
 	if err != nil {
 		return err
 	}

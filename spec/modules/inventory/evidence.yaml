@@ -20,3 +20,22 @@ evidence:
       - icsm-1058
     limitations:
       - 仅 Linux 单来源观察通道；OpenWrt/OPNsense 专用采集、跨启动配置身份、节点角色出口汇总未完成；启动切换负例使用已签名控制夹具，未做真实整机重启。任务 1058 保持 active。
+  - id: icsm-1089
+    title: OpenWrt UCI/netifd 原生清单只读采集
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/openwrt-inventory-native-2026-12-01.json
+    scenario: 真实 OpenWrt 25.12.6 x86/64：原生逻辑名称和配置键、内核 bootId、原生描述、暂存修改拒绝、无运行态配置显示及删除；采集前后网络和防火墙声明不变。
+    version: 7337ed8 后原生测试树 083460275e456258b9cc9f108729f0a7c309268a；QEMU 11.1.3/KVM；Go 1.27.4
+    strength: moderate
+    activity: verification
+    method: 独立 namespace 的签名镜像原生 VM 及限定模型测试
+    provenance:
+      producedBy: internal/integration/virtual/test_openwrt_native_boundary.sh inventory
+    covers:
+      - icsm-64
+      - icsm-65
+      - icsm-1058
+    limitations:
+      - 原生采集器验收；OpenWrt 到正式双副本的联合上报尚未验证；UCI 节名仍 uncertain，未证明跨启动连续性，未完成 OPNsense 或汇总清单。

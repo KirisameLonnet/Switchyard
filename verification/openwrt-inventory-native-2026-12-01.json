@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1058",
+  "evidence": "icsm-1089",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "7337ed8",
+    "testedNativeSourceTree": "083460275e456258b9cc9f108729f0a7c309268a",
+    "scope": "独立交付树的 OpenWrt 原生采集器及诊断入口，排除预存过境脚本及旧清单验证记录；此后只更名内部配置类型、补帮助/注释及规范证据。"
+  },
+  "environment": {
+    "native": "已核验签名发行包的 OpenWrt 25.12.6 x86/64 ext4 原始镜像，独立临时 qcow2 覆盖层；只读 ext4 负载盘。",
+    "baseImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "host": "Go 1.27.4、QEMU 11.1.3/KVM；bubblewrap unshare-all、仅 lo、QEMU 无 NIC，没有外部路由或生产资源。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/virtual/test_openwrt_native_boundary.sh inventory",
+      "exit": 0,
+      "sourceTree": "083460275e456258b9cc9f108729f0a7c309268a",
+      "transcriptSha256": "b0e8c05fc1f3e556c5a0e3b03399f7d9f4391a97d539f04c95bfbab8081d3d58",
+      "nativeSerialSha256": "8e4f9ef33a0131a31ff59f600651813598e17f121097cd198f3be146c8eaf8ef"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "e697e465a4314904162993fc07e7b847a1e4ad5a",
+      "transcriptSha256": "4a57c83010df2d2247821db29510f2bd9070d8180f66853659a2aa52b427adb7",
+      "scope": "本批 Go 格式/vet/测试、API 一致性、前端测试/typecheck/build 和工作区检查；仅本条验证元数据随后加入。"
+    }
+  ],
+  "verified": [
+    "真实发行镜像中的 node-openwrt-inspect --inventory 调用正式采集器，UCI network 和 netifd 两次一致读取包围实际 Linux 内核采集，返回内核真实 bootId、逻辑接口原生名称及命名节 network/<section> 引用，所有身份明确 uncertain。",
+    "采集前后的 /etc/config/network 和 /etc/config/firewall 原摘要一致。由夹具显式创建暂存的 UCI 原生描述时，采集返回已暂存修改错误且不输出 census；原生 uci commit 后读取真实描述，采集不再次修改配置。",
+    "夹具提交一个没有运行态的原生逻辑接口，完整 census 仍显示该配置；通过原生 UCI 删除后，后续 census 不再包含该接口。",
+    "限定单元测试验证命名配置/动态及匿名接口边界、未知或矛盾状态拒绝、逻辑配置与底层 L3 设备名分离、无运行态显示 unknown，以及不能仅凭 UCI 节名证明跨启动连续性。"
+  ],
+  "limitations": [
+    "只验证真实原生采集器和诊断入口；node-openwrt-inventory 已接复用的签名发送器，但本轮没有 VM 到正式双副本服务的 mTLS 联合运行，不能从 Linux 通道通过推导该场景。",
+    "不宣称 UCI 名称是永久 UUID；当前均 uncertain，命名映射随内核启动变化停止旧连续性；动态或匿名配置不冒充稳定配置身份。",
+    "尚未完成 OPNsense 采集、跨启动配置连续性、来源版本查询字段和节点/角色/出口汇总。1058 保持 active。没有真实重启、NAT 精度或吞吐验收。"
+  ]
+}

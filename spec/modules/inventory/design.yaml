@@ -62,6 +62,10 @@ designDescriptions:
 
           节点私有日志目录内的签名 inventory-reporter.json 原子保存分配的接口 UUID、删除 tombstone 和待发送原签名，先持久化再发网。ACK 丢失后重放相同原件；确认后才移除待发送项。已验证连续对象的改名保持 UUID；已观察删除或无法证明连续性时分配新 UUID。记录丢失而中央已有该来源观察、签名损坏、日志超过容量或未获执行锁时明确失败，不从名称恢复映射。退役代次或内核启动的待发送项归档，不能重新标记时间后发送。映射不写入角色、别名、绑定或网络意图。
 
+          OpenWrt 25.12.6 x86/64 的只读采集使用已提交的 UCI network 配置、ubus network.interface dump 和内核属性，分别保留逻辑接口名称、命名配置节的 network/<section> 引用、原生描述及 L3 设备的实际地址族/状态/MTU。匿名节与动态 netifd 接口没有可宣称的稳定配置 ID。已提交但尚无运行态的接口仍可见，状态 unknown、MTU 为 0；没有声明的静态运行接口或读取期间配置/运行态变化明确失败。暂存 UCI network 修改拒绝作为已提交观察。采集不检查或修改防火墙，不重载网络。
+
+          node-openwrt-inventory 沿用私有节点清单配置和现有签名发送器，固定来源为 openwrt-netifd；node-openwrt-inspect --inventory 仅输出原生诊断 census，不分配权威接口 ID 或写入中央观察。命名 UCI 节的本机映射独立于底层 L3 设备循环；已观察删除后保留 tombstone。UCI 节名可删除复用，当前仍明确 identity=uncertain，内核启动改变后不能仅靠同名声明证明跨启动连续性。首次提交和重建都不自动创建角色或绑定。OpenWrt 采集器已由真实原生虚拟机验证，正式节点到双副本的联合链路需单独验证，不从 Linux 上报验收推导通过。
+
           InventoryService.GetInventoryObservation 与 HTTPS GET /v1/inventory/observation 按精确 tenant/node/namespace/ingressPoint/source 读取。inventory.get-observation 对 nodeId 单独授权，已有 inventory.get-subject 或策略读取权不会隐含此权利。每页在同一最终事务核对授权 fence/epoch 和形成结果的全部观察及启动记录。默认 32、最多 128 个接口，页游标绑定原签名原件摘要及页大小；任一观察字段变化返回 INVENTORY_CHANGED，要求从第一页重读。分页不缓存授权。没有观察返回 unknown；过期或退役启动返回原时间和 stale。完整节点、接入点角色与出口的汇总清单及平台专用配置身份采集仍需后续实现，不能由此单来源投影宣称完成。
     requiredViews:
       - information

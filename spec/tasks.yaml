@@ -13592,7 +13592,7 @@ tasks:
       - icsm-909
     lifecycle: active
     readiness: ready
-    notes: icsm-1088 已验证 Linux 真实 netlink/sysfs 采集、mTLS 签名上报、节点原签名续发水位及授权分页读取。私有签名身份映射与待发送原件先持久化，实测多进程续发、改名保持 ID、删除同名重建使用新 ID；两副本 HTTPS/mTLS 读取和撤权即时生效，登记的两接入点角色原字节与修订均不变。独立 etcd 已实测实际过期重放、并发启动、旧启动和序列、缺损历史及授权修订。当前 Linux 接口明确 uncertain/unmanaged，可见性 unknown。仍需 OpenWrt/OPNsense 专用配置采集、跨启动身份依据及节点/角色/出口汇总清单，任务保持 active，未重做既有角色点读验收。
+    notes: icsm-1088 已验证 Linux 真实 netlink/sysfs 采集、mTLS 签名上报、节点原签名续发水位及授权分页读取。私有签名身份映射与待发送原件先持久化，实测多进程续发、改名保持 ID、删除同名重建使用新 ID；两副本 HTTPS/mTLS 读取和撤权即时生效，登记的两接入点角色原字节与修订均不变。独立 etcd 已实测实际过期重放、并发启动、旧启动和序列、缺损历史及授权修订。当前 Linux 接口明确 uncertain/unmanaged，可见性 unknown。icsm-1089 已补 OpenWrt UCI/netifd 与内核只读采集，真实原生 VM 验证原生描述、暂存修改拒绝、无运行态配置及删除，命名配置键仍 uncertain。仍需 OpenWrt 正式联合上报、OPNsense 采集、跨启动身份依据及节点/角色/出口汇总清单，任务保持 active，未重做既有角色点读验收。
     claim:
       by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop

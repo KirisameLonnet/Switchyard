@@ -86,7 +86,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	provisioner := filepath.Join(dir, "inventory-provisioner.json")
 	writeServeTestJSON(t, provisioner, blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery})
 	for _, point := range []string{"a", "b"} {
-		writeServeTestJSON(t, filepath.Join(fixture, point+".json"), nodeLinuxInventoryConfig{Authority: nodeAuthority,
+		writeServeTestJSON(t, filepath.Join(fixture, point+".json"), nodeInventoryConfig{Authority: nodeAuthority,
 			Scope: domain.InventoryObservationScope{NodeRecoveryScope: inventoryNativeScope, IngressPointID: "point-" + point}, SourceKey: "native",
 			Receiver: nodeReceiptEndpoint{Address: inventoryFirstGRPC, CAPEM: string(serverPEM), CertFile: certFile, KeyFile: keyFile}, JournalDirectory: "/tmp/inventory-journal", Collector: native})
 		// Explicit point-local roles must survive discovery without changes.

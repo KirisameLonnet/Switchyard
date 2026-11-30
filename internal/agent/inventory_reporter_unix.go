@@ -24,13 +24,13 @@ var ErrInventoryReporter = errors.New("native inventory reporter state or contin
 type NativeInventoryInterface struct {
 	// Continuity is local native-object evidence, never an interface name,
 	// address or an authentication identity. Empty means identity is uncertain.
-	Continuity string
-	Interface  domain.InventoryInterface
+	Continuity string                    `json:"continuity"`
+	Interface  domain.InventoryInterface `json:"interface"`
 }
 
 type NativeInventoryCensus struct {
-	BootID     string
-	Interfaces []NativeInventoryInterface
+	BootID     string                     `json:"bootId"`
+	Interfaces []NativeInventoryInterface `json:"interfaces"`
 }
 
 type inventoryInterfaceLease struct {
