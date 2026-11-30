@@ -75,6 +75,21 @@ async function run() {
     }
     await read(/^SWY_MIXED_PF_ACTIVE\r?\n/m, 70000);
     writeFileSync(join(exchange, 'opnsense-active'), '', { mode: 0o600 });
+    if (fault === 'upgrade') {
+      for (const version of [2, 3]) {
+        await until(() => existsSync(join(exchange, `upgrade-snapshot-${version}`)), 90000, 'next native capability snapshot');
+        send(`SWY_MIXED_UPGRADE_SNAPSHOT_${version}`);
+        for (const family of ['ipv4', 'ipv6']) {
+          const observed = await read(new RegExp(`^([^\\r\\n]*"switchyardFixture":"mixed-pf-observation","family":"${family}"[^\\r\\n]*)\\r?\\n`, 'm'), 20000);
+          JSON.parse(observed);
+          await publishPrivateJSON(`mixed-upgrade-${version}-pf-${family}.json`, observed);
+        }
+        await until(() => existsSync(join(exchange, `upgrade-start-${version}`)), 30000, 'new mixed publication');
+        send(`SWY_MIXED_UPGRADE_START_${version}`);
+        const active = await read(/^SWY_MIXED_PF_UPGRADE_ACTIVE=(\d+)\r?\n/m, 70000);
+        if (Number(active) !== version) throw new Error('different native PF version');
+      }
+    }
     if (fault === 'linux-confirmed') {
       await until(() => existsSync(join(exchange, 'check-offline')), 60000, 'Work listeners stopped');
       send('SWY_MIXED_CHECK_OFFLINE');

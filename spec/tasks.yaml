@@ -13540,12 +13540,12 @@ tasks:
       epoch: 3
   - id: icsm-1056
     title: 实现混合发布的后继版本安装与前向回退
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-935
     description: 产物：同一双平台拓扑中的原版、后继版和复制旧意图的前向回退版。验证：正式协调器按真实依赖推进版本及栅栏，故障注入到安装窗口，确保只恢复本批对象、保留在途/无关流量、旧许可和旧实例不能改写更高版本。停止条件：每版有真实双栈放行/拒绝、持久逐节点水位和失败重试记录。既有单平台后继覆盖可复用。
-    notes: 后继控制面与原生基础已实现：精确前序激活签名、不可变历史及原修订、逐分配状态键、跨分配单调尝试和水位原子推进。双协调器控制面以明确夹具签名完成 1→2→3，放弃未确认 4 后推进 5（icsm-1078）。真实 Linux 单节点 1→2→3 已收紧并恢复 IPv4，保护保留旧分类器，原子切换与签名游标、写后 SIGKILL、双 Work 离线过期恢复、更高尝试重试及实际双栈流量通过（icsm-1079、fc34b28）。真实 OPNsense 单节点分阶段 1→2→3 已用新原生快照切换 B→A→B；原激活与完整原生日志按签名摘要归档，新激活绑定确切前序及原生前态，拒绝仍有效的旧许可领取；精确历史 ACK 保留但不授予写入。实际 IPv4 TCP、独立 ACL/无关流量、原始签名和两副本部分确认通过（icsm-1080、verification/opnsense-staged-successor-native-2026-11-30.json）。两个平台本轮分别验收，不能视为同一双平台拓扑联合后继。联合依赖次序、在途 TCP、后继原生故障矩阵、已恢复未确认 PF 批次被不同分配取代及跨权威接管仍待实现和验收；本任务保持 active。
+    notes: 已实现并原生联测后继和前向回退。控制面精确前序签名、分代状态、单调尝试及不可变历史见 icsm-1078；Linux 单节点准入收紧/恢复与离线补偿见 icsm-1079；PF 单节点 B→A→B、原生日志归档、有效旧领取拒绝与历史 ACK 无写入见 icsm-1080。同一 Linux/PF 串联拓扑已由两个真实协调器和独立节点 mTLS/签名自动完成 1→2→3，每版核对八项本代准备/激活签名、依赖事务顺序、原历史原字节及两副本逐节点确认。第二版 Linux 写后签名前 SIGKILL，两个 Work 实际停止，到期只恢复本批交集防护；Linux 确认 1/PF 确认 2 保留，重启后以更高尝试完成第二版，再以前向新版本复制原意图完成第三版。每版真实双栈批准/越权拒绝、受管与独立的四条原 TCP 连接持续通信均通过，见 icsm-1081、verification/mixed-native-successor-2026-11-30.json。范围为固定精确主机/TCP 和既有网关，同权威后继；不声称任意规则变更、PF 后继硬断电、不同分配接续未确认 PF 批次或跨独立权威接管已通过。
     source:
       - icsm-82
       - icsm-83
@@ -13554,16 +13554,8 @@ tasks:
     dependsOn:
       - icsm-1048
       - icsm-860
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-30T13:49:40.943Z
-      until: 2026-12-01T01:49:40.943Z
-      epoch: 1
   - id: icsm-1057
     title: 在新独立权威完成双平台原生接管与旧实例隔离
     status: ready

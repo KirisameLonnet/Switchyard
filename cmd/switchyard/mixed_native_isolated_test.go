@@ -78,6 +78,7 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 	first, second *http.Client, signers mixedReleaseSigners, release domain.RouteStageRelease,
 	query string, artifact, serverPEM []byte, machines serveTestMachineCertificates,
 	replicas routedSchedulingReplicas,
+	inputs domain.CompilationInputs, candidate []byte,
 ) {
 	t.Helper()
 	var plan struct {
@@ -229,6 +230,9 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 		})
 	}
 	writeServeTestFile(t, "/tmp/mixed-work-confirmed", []byte("confirmed\n"))
+	if fault == "upgrade" {
+		verifyMixedNativeRevisions(t, ctx, dir, config, intent, first, second, signers, release, inputs, candidate, replicas, newMixedStageNodeClients(t, serverPEM, machines))
+	}
 	if fault == "opnsense-confirmed" || fault == "linux-confirmed" {
 		faultScope, faultKey := mixedPFScope, signers.pf
 		if fault == "linux-confirmed" {

@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-30",
+  "tasks": [
+    "icsm-1056"
+  ],
+  "checkout": {
+    "baseCommit": "5c40fb9",
+    "testedSourceTree": "17aa1adb7b7cb30200414e296e5a08f412eca582",
+    "scope": "独立交付树的联合后继原生夹具与实际阶段执行；排除主工作树原有清单/过境 WIP。规范/任务/证据随后加入。"
+  },
+  "environment": {
+    "control": "真实双 serve、独立 Linux/PF Work mTLS 证书及 Ed25519 节点密钥、Ory Kratos、PostgreSQL 17.7、etcd 3.6.17 意图集群与独立恢复权威；Go 1.27.4-X:nodwarf5。",
+    "native": "Linux 6.18.60、nftables 1.1.7、BIRD 3.4.0、iproute2 7.3；OPNsense 26.1.11_10/FreeBSD 14.3-p16、QEMU 11.1.3/KVM 与原生 PF/Automation/configd。",
+    "isolation": "rootless Docker 29.9.3；专用 network-none 命名空间与 QEMU/VNET，私有 Ethernet relay 串联两台真实路由节点及双栈 TCP 端点，没有生产接口或宿主路由变更。",
+    "labDiskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "topology": "受管 192.0.2.2/2001:db8:1::2 及独立 192.0.2.3/2001:db8:1::3 → Linux/BIRD/nft/RPDB → OPNsense/PF → 203.0.113.80/2001:db8:80::1；两条 PF 下一跳 .66/.67（IPv6 对应 ::66/::67）均在同一隔离出口端点真实配置。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_MIXED_NATIVE_FAULT=upgrade internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "exit": 0,
+      "transcriptSha256": "a45ba9b0a33fbeaa63c12fd6e2010d0a623e92d3ab3f3c9b05580061c1c183f4",
+      "nativeSerialSha256": "7d7585aa9eeb356623b075388620146b11854492522c844a81c9240a5d11084c",
+      "result": "TestIsolatedServeBrowser 133.65s；同拓扑三版、第二版未确认写后中断/离线恢复/重试及四条既有双栈 TCP 连接均通过。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "900483cd859ea900e4bf340d40a377632b56b19c610a9230a8667d188e65672a",
+      "scope": "独立交付树的规范、Go vet/单元测试、API 一致性、前端测试/类型/构建和工作区检查；随后只加入本条验证与任务验收元数据。"
+    }
+  ],
+  "verified": [
+    "首次真实八阶段完成后，持续复用同一 Linux 节点、同一 PF 来宾及同一转发链。每版重新读实际 nft 链摘要及 PF 规则/网关证据，冻结新输入，通过正式 HTTPS 预览、提交与制品下载发布；两个协调器自动分配和签发，两个真实节点独立签名与上报。",
+    "后继版改变 IPv4 规则 ID 并将已登记出口的实际 PF 下一跳从 B 切到 A；第三版用新提交复制原意图，并恢复 B 下一跳。精确源/目的/TCP/端口类保持相同，因此公共流量应持续放行；不能把该变化当作任意规则选择器变更验收。实际准入收紧/恢复另由 icsm-1079 证明。",
+    "每个后继作用域分配均核对上一实际确认的精确节点签名。八项当前许可的 assignment fence 与本版一致，尝试 fence 与持久 head 版本一致。签名历史只写一次，新准备和新激活逐项核对依赖的 ready 修订位于其原回执之后、当前签发之前。",
+    "第二版 PF 已实际确认后，Linux 新分类器和防护写入但尚未签名时，夹具确认实际停止的 follower PID 与私有节点 PID 文件一致，再 SIGKILL。此时两个 Work 均显示 partial，持久水位保持 Linux=1、PF=2。",
+    "实际终止两份 serve 进程并等待退出。未确认许可到期前本地恢复 idle；到期后，无控制面协助，按签名当前游标和受管原生规则执行本批逆操作，恢复旧分类器及公共转发防护并签署新原生摘要，重复恢复 idle。离线期间及恢复后的实际双栈请求保持可通，原历史和 Linux=1/PF=2 水位均不变。",
+    "重启同一两副本后，节点重新观察已记录准备，协调器续发本版更高尝试，Linux 完成第二版激活并推进对应水位。继续发布第三版后，两节点再完成八项本代阶段；两个正式 Work 均确认对应目标版本，原签名历史原字节保持。",
+    "每版分别实测两地址族受管 TCP 18081 放行、已监听 18082 拒绝、独立来源通过。初版确认后建立一条受管和一条独立 TCP 连接/地址族，共四条；所有版本、SIGKILL、控制面离线、到期补偿及重试后，使用同一连接发送第二个 HTTP 请求，四条均收到正确源地址响应，没有重连或清空 conntrack/state。",
+    "新发布时，对仍有效的旧许可通过正式节点 mTLS ClaimRouteStage 验证拒绝；本次至少覆盖一个有效前序许可，逐平台有效旧许可及旧原生调用/历史 ACK 无写入分别复用 icsm-1078、icsm-1079、icsm-1080，未把过期当作有效 fence 证明。"
+  ],
+  "relatedEvidence": [
+    "verification/mixed-stage-successor-authority-2026-11-30.json",
+    "verification/linux-staged-successor-native-2026-11-30.json",
+    "verification/opnsense-staged-successor-native-2026-11-30.json"
+  ],
+  "limitations": [
+    "固定精确双栈主机、TCP 18081/18082、既有网关/接口与同一权威；不是任意规则增删、所有路径类别、吞吐或规模验收。",
+    "本轮失败窗口是 Linux 后继原生写后签名前中断，未额外声明 PF 后继 SIGKILL/整机硬断电或磁盘满通过。旧实例隔离的全面暂停位置与跨独立权威接管仍由其他验收覆盖。",
+    "PF 不同新分配直接接续已恢复但未确认的本机批次仍不支持；本轮 PF 在 Linux 中断前已经确认，没有以该不支持分支掩盖本次结果。",
+    "PF 旧 TCP 状态保留在已核对的旧/新网关选择内，不代表任意历史选路均可继承。"
+  ],
+  "taskAcceptance": {
+    "task": "icsm-1056",
+    "evidence": "icsm-1081",
+    "scope": "固定精确双栈主机/TCP、同一权威与既有网关；联合运行与 1078/1079/1080 已有控制/单平台证据组合，按公开 CLI submit/accept 验收。其余限制不作为已通过。"
+  }
+}

@@ -5,6 +5,10 @@ prepare_formal_mixed_nodes() {
   if [ "$mixed_fault" = linux-confirmed ]; then prepare_reverse_mixed_nodes; return; fi
   prepare_formal_opnsense_node
   cp "$pf_fixture/mixed_work_opnsense_guest.sh" "$work/pf-iso/mixed-work.sh"
+  if [ "$mixed_fault" = upgrade ]; then
+    cp "$pf_fixture/mixed_work_upgrade_guest.sh" "$work/pf-iso/mixed-upgrade.sh"
+    . "$root/internal/integration/orykratos/mixed_stage_upgrade_fixture.sh"
+  fi
   if [ "$mixed_fault" = opnsense-unsigned ]; then
     cp "$pf_fixture/mixed_work_pf_fault_guest.sh" "$work/pf-iso/unsigned-fault.sh"
   fi
@@ -39,8 +43,10 @@ prepare_formal_mixed_nodes() {
   docker exec "$node" "$native_ip" -6 route add blackhole 2001:db8:80::1/128
   docker exec "$node" mkdir -m 0700 /tmp/linux-stage-journal
   if [ "$mixed_fault" = opnsense-confirmed ]; then prepare_mixed_guard_fault; fi
-  if [ "$mixed_fault" = linux-unsigned ]; then
+  if [ "$mixed_fault" = linux-unsigned ] || [ "$mixed_fault" = upgrade ]; then
     prepare_linux_stage_activation
+  fi
+  if [ "$mixed_fault" = linux-unsigned ]; then
     docker exec "$node" touch /tmp/linux-stage-stop-activation
   fi
 
@@ -322,6 +328,7 @@ exercise_formal_mixed_nodes() {
     mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082
     mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
   fi
+  if [ "$mixed_fault" = upgrade ]; then exercise_mixed_stage_upgrade; fi
   docker exec "$node" "$native_nft" list chain inet route_fixture managed_classification
   docker exec "$node" "$native_nft" list chain inet route_fixture managed_forwarding
   docker exec "$node" cat /tmp/mixed-linux-follower.jsonl

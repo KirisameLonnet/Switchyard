@@ -281,7 +281,7 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 	if linuxStageProtectionFixture() {
 		native.NFTPath = "/tmp/linux-stage-protect-nft"
 	}
-	if linuxStageActivationFixture() || os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "linux-unsigned" {
+	if linuxStageActivationFixture() || os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "linux-unsigned" || os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "upgrade" {
 		native.NFTPath = "/tmp/linux-stage-activate-nft"
 	}
 	if os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "opnsense-confirmed" {

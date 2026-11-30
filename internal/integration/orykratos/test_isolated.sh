@@ -11,7 +11,7 @@ case "$mode" in
 esac
 mixed_fault=${SWITCHYARD_MIXED_NATIVE_FAULT:-}
 case "$mode:$mixed_fault" in
-  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|serve-mixed-native:opnsense-confirmed|serve-mixed-native:linux-confirmed|*:) ;;
+  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|serve-mixed-native:opnsense-confirmed|serve-mixed-native:linux-confirmed|serve-mixed-native:upgrade|*:) ;;
   *) echo 'unknown mixed native fault selection' >&2; exit 2 ;;
 esac
 routed_native=0
@@ -515,9 +515,11 @@ elif [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-mixed-native ]; then
+  mixed_test_timeout=190s
+  if [ "$mixed_fault" = upgrade ]; then mixed_test_timeout=270s; fi
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_MIXED_NATIVE_FAULT="$mixed_fault" \
-    "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 190s &
+    "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$mixed_test_timeout" &
   control_test=$!
   exercise_formal_mixed_nodes
   wait "$control_test"

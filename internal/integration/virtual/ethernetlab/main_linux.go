@@ -32,6 +32,8 @@ func run(args []string) error {
 		return probeHTTP(args[1], args[2], args[3])
 	case len(args) == 6 && args[0] == "session":
 		return observeSession(args[1:])
+	case len(args) == 6 && args[0] == "session-long":
+		return observeSessionWithin(args[1:], 120*time.Second)
 	default:
 		return errors.New("usage: ethernetlab link INTERFACE LOCAL_SOCKET PEER_SOCKET | serve ADDRESS... | probe SOURCE TARGET allow|deny")
 	}
@@ -124,7 +126,7 @@ func serve(endpoints []string) error {
 		listeners = append(listeners, listener)
 	}
 	finished := make(chan error, len(listeners))
-	server := http.Server{ReadHeaderTimeout: 2 * time.Second, IdleTimeout: 90 * time.Second,
+	server := http.Server{ReadHeaderTimeout: 2 * time.Second, IdleTimeout: 150 * time.Second,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			peer, err := netip.ParseAddrPort(req.RemoteAddr)
 			if err != nil {

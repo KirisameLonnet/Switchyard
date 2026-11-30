@@ -246,6 +246,7 @@ if ! grep -F "pass in quick on vtnet0 route-to (vtnet1 $hop4) inet proto tcp fro
 fi
 grep '^block drop in quick on vtnet0 ' /tmp/mixed-active-pf | grep -E '192[.]0[.]2[.]2|2001:db8:1::2'
 echo SWY_MIXED_PF_ACTIVE
+if [ -r /mnt/probe/mixed-upgrade.sh ]; then . /mnt/probe/mixed-upgrade.sh; fi
 if [ -r /mnt/probe/reverse-guard.sh ]; then
   . /mnt/probe/reverse-guard.sh
   exercise_reverse_pf_guard

@@ -66,8 +66,13 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == linuxStageReturnMode && os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-upgrade" {
 		deadline = 160 * time.Second
 	}
+	if mode == mixedNativeMode && os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "upgrade" {
+		deadline = 260 * time.Second
+	}
 	if mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mode == mixedStageScheduleMode {
-		deadline = 180 * time.Second
+		if deadline < 180*time.Second {
+			deadline = 180 * time.Second
+		}
 	}
 	if mode == pfLiveServeMode && opnsenseRebootFixture() {
 		deadline = 220 * time.Second

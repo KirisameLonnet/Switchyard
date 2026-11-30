@@ -17,6 +17,10 @@ import (
 // observeSession sends both HTTP requests over one real TCP connection, with
 // the install and router Apply between requests on the fixture's signal.
 func observeSession(args []string) error {
+	return observeSessionWithin(args, 60*time.Second)
+}
+
+func observeSessionWithin(args []string, maximum time.Duration) error {
 	source, srcErr := netip.ParseAddr(args[0])
 	target, dstErr := netip.ParseAddrPort(args[1])
 	after, ready, expected := args[2], args[3], args[4]
@@ -55,7 +59,7 @@ func observeSession(args []string) error {
 	if err := os.WriteFile(ready, nil, 0600); err != nil {
 		return err
 	}
-	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(maximum); time.Now().Before(deadline); {
 		if _, err := os.Stat(after); err == nil {
 			err = request()
 			var networkErr net.Error
