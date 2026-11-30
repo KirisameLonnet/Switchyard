@@ -37,6 +37,7 @@ prepare_formal_mixed_nodes() {
   docker exec "$node" "$native_ip" route add blackhole 203.0.113.80/32
   docker exec "$node" "$native_ip" -6 route add blackhole 2001:db8:80::1/128
   docker exec "$node" mkdir -m 0700 /tmp/linux-stage-journal
+  if [ "$mixed_fault" = opnsense-confirmed ]; then prepare_mixed_guard_fault; fi
   if [ "$mixed_fault" = linux-unsigned ]; then
     prepare_linux_stage_activation
     docker exec "$node" touch /tmp/linux-stage-stop-activation
@@ -259,9 +260,13 @@ exercise_formal_mixed_nodes() {
     read_activation_chain managed_classification | cmp - "$work/mixed-before-offline-classifier"
     docker exec --user 10000 "$ory" touch /tmp/mixed-authority-offline-checked
     wait_mixed_marker mixed-authority-outage-complete 200
-    start_mixed_linux_follower
+    arm_mixed_guard_interruption protect
     touch "$work/pf-exchange/edit-confirmed"
     wait_mixed_marker mixed-confirmed-conflict-checked 400
+    run_mixed_guard_change protect > "$work/mixed-protect-interrupted.out" 2> "$work/mixed-protect-interrupted.err" &
+    native_work=$!
+    recover_interrupted_mixed_guard protect
+    start_mixed_linux_follower
     wait_mixed_marker mixed-upstream-held 300
     mixed_assert_packets deny 192.0.2.2 203.0.113.80 18081
     mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18081
@@ -271,6 +276,12 @@ exercise_formal_mixed_nodes() {
     wait_mixed_marker mixed-pf-recovered 350
     mixed_assert_packets deny 192.0.2.2 203.0.113.80 18081
     mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18081
+    stop_mixed_linux_follower
+    arm_mixed_guard_interruption resume
+    run_mixed_guard_change resume > "$work/mixed-resume-interrupted.out" 2> "$work/mixed-resume-interrupted.err" &
+    native_work=$!
+    recover_interrupted_mixed_guard resume
+    start_mixed_linux_follower
     local resumed=0
     for attempt in $(seq 1 40); do
       if docker exec "$node" /tmp/switchyard node-routed-change-guard --config /tmp/linux-stage-fixture/second.json \

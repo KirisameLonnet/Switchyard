@@ -88,7 +88,7 @@ async function run() {
     await until(() => {
       if (error) throw error;
       return existsSync(join(exchange, 'traffic-complete'));
-    }, fault === 'linux-unsigned' ? 75000 : 30000, 'mixed TCP packets');
+    }, fault === 'linux-unsigned' ? 75000 : fault === 'opnsense-confirmed' ? 60000 : 30000, 'mixed TCP packets');
   } finally {
     serial.destroy();
     await new Promise(resolve => transcript.end(resolve));

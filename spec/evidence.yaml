@@ -2885,3 +2885,21 @@ evidence:
     limitations:
       - 仅 Linux 上游、PF 下游的首次混合安装；相反平台方向及新保护/恢复写入窗口的崩溃和外部编辑另验，icsm-1055 保持进行中。
       - 两台实际转发节点，不证明后继、权威接管或规模验收完成。
+  - id: icsm-1073
+    title: 混合 Linux 保护与显式恢复的原生提交后中断、外部编辑和签名篡改
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-linux-guard-crash-2026-11-30.json
+    scenario: 分别在 protect 和 resume 原生链对提交后、结果签名前 SIGKILL；外部规则与待完成/完成记录篡改均拒绝，恢复原记录后精确补签且不重装，实际双栈与独立流量、两副本及原回执和 fence 核对通过。
+    version: 基于 5b1c9b6 的独立源码树 4237ccdae8b5a79497e1abc0d26fbfd2beccf0d9；Linux 6.18.60，OPNsense 26.1.11_10，etcd 3.6.17，Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1055
+      - icsm-935
+      - icsm-84
+      - icsm-86
+    limitations:
+      - 只在显式命令的两个提交后窗口注入，不覆盖原生提交前、磁盘满或整机断电。
+      - Linux 上游、PF 下游；相反方向及 OPNsense 上游保护尚未交付，icsm-1055 保持进行中。

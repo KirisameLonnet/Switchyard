@@ -280,6 +280,9 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 	if linuxStageActivationFixture() || os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "linux-unsigned" {
 		native.NFTPath = "/tmp/linux-stage-activate-nft"
 	}
+	if os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "opnsense-confirmed" {
+		native.NFTPath = "/tmp/mixed-guard-nft"
+	}
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "first.json"), native)
 	writeServeTestFile(t, filepath.Join(linuxStageFixture, "signing.seed"), signers.linux.Seed())
 	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedNativeMode {

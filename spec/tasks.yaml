@@ -13497,7 +13497,7 @@ tasks:
     intent: build
     parent: icsm-935
     description: 产物：绑定已确认回执的签名冲突、事务撤销就绪和有界受管上游防护。验证：实际改变下游已确认 PF/Linux 原生路径，在同一双平台拓扑核对受管报文按约定进入防护、独立 ACL 及历史保留、冲突清除后受控恢复。通信超时、断线和陈旧样本只视为未知。停止条件：实际数据面与正式 Work 两副本一致，外部重写有冲突且没有强行覆盖。
-    notes: 已验收 PF 原生漂移签名、两副本收录、Linux 上游的有栅栏保护和显式恢复；受管双栈报文阻断、独立双栈流量保留，Work 实际断线不触发新写入。原激活与冲突历史保留；证据 verification/mixed-stage-signed-conflict-2026-11-30.json、verification/mixed-linux-guard-change-2026-11-30.json。仍需补齐 Linux 漂移的相反平台方向、OPNsense 上游保护及新保护/恢复写入窗口的崩溃与外部编辑验收，未达到任务停止条件。
+    notes: 已验收 PF 原生漂移签名、两副本收录、Linux 上游的有栅栏保护和显式恢复；受管双栈阻断、独立双栈流量保留，Work 实际断线不触发写入。Linux protect/resume 原生提交后、结果签名前 SIGKILL 可精确恢复，外部规则与签名篡改拒绝且没有重装。证据 verification/mixed-stage-signed-conflict-2026-11-30.json、verification/mixed-linux-guard-change-2026-11-30.json、verification/mixed-linux-guard-crash-2026-11-30.json。仍需 Linux 漂移的相反平台方向、OPNsense 上游保护、提交前中断/磁盘满/整机故障；未达到任务停止条件。
     source:
       - icsm-82
       - icsm-84
@@ -13626,7 +13626,7 @@ tasks:
       - icsm-132
   - id: icsm-1070
     title: Elicit six-part quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: high
@@ -13638,9 +13638,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-84:scenario~9
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1071
     title: Quantify response measure in quality scenario for icsm-84
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     question: Quantify response measure in quality scenario for icsm-84
@@ -13656,11 +13659,12 @@ tasks:
         - qaw:icsm-84:measure
     resultSubject: icsm-84
     originKey: qaw:icsm-84:measure~9
-    dependsOn:
-      - icsm-1070
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1072
     title: Rank quality scenario for icsm-84 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-84
     priority: low
@@ -13673,5 +13677,6 @@ tasks:
       - "scn.utility: direction and at least two ordered points"
     necessity: recommended
     originKey: qaw:icsm-84:priority~9
-    dependsOn:
-      - icsm-1071
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered

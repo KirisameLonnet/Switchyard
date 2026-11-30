@@ -33,7 +33,7 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 	waitWork := func(phase v1.RoutedInstallationPhase, reason string, linuxPhase v1.RoutedInstallationPhase) {
 		t.Helper()
 		for _, replica := range []*http.Client{first, second} {
-			waitServeTestWithin(t, ctx, nil, 15*time.Second, "verified mixed Work conflict state", func() bool {
+			waitServeTestWithin(t, ctx, nil, 30*time.Second, "verified mixed Work conflict state", func() bool {
 				code, raw := serveTestRequest(t, ctx, replica, http.MethodGet, "/v1/commit-work"+query, nil, false)
 				var result v1.GetCommitWorkResponse
 				if code != http.StatusOK || protojson.Unmarshal(raw, &result) != nil ||

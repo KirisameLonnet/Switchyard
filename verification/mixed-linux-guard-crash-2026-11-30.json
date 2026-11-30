@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-30",
+  "tasks": ["icsm-1055", "icsm-935"],
+  "checkout": {
+    "baseCommit": "5b1c9b61911c36b49403a9d21c42504a001b30c9",
+    "testedSourceTree": "4237ccdae8b5a79497e1abc0d26fbfd2beccf0d9",
+    "scope": "独立 detached 交付树，仅在上一版 Linux 混合保护实现上增加故障夹具及其接线，不含主工作树的清单或过境开发。源码树在添加本记录及任务进度前固定。"
+  },
+  "environment": {
+    "linux": "Linux 6.18.60-2-cachyos-lts；nftables 1.1.7；iproute2 7.3.0；BIRD 3.4.0；Go 1.27.4-X:nodwarf5 linux/amd64",
+    "opnsense": "OPNsense 26.1.11_10；FreeBSD 14.3-RELEASE-p16；QEMU KVM，固定只读镜像加一次性写层",
+    "opnsenseImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两台正式 serve、etcd 3.6.17 意图和独立权威、PostgreSQL 17.7、固定 Kratos 镜像",
+    "isolation": "私有 rootless Docker 29.9.3；隔离内核命名空间及 Unix 数据报链路，无宿主数据链挂接或发布端口；Linux 节点 pids.max=96，内存上限 128 MiB。"
+  },
+  "faultInjection": "仅在测试命令配置 nft 读回包装器；观察到本次 protect/resume 原生批标记后暂停真正的 switchyard 进程，再由宿主核对其 comm 和 stopped 状态并 SIGKILL。包装器使用 shell 内建读取，以适配生产原生调用的精简 PATH。保护和恢复均走正式节点命令与第二 Work 入口。",
+  "runs": [{
+    "command": "SWITCHYARD_MIXED_NATIVE_FAULT=opnsense-confirmed internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+    "configuration": "DOCKER_HOST 指向私有 rootless daemon；SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_QEMU_ROOT、SWITCHYARD_BIRD_ROOT 和 SWITCHYARD_OPNSENSE_LAB_DISK/SHA256 指向上述固定工具与镜像。",
+    "exit": 0,
+    "transcriptSha256": "1cedaa0d9a235b5adfb2f36b720d0af3dc7f43fb05f4d8af9fd9a0d84afc9185",
+    "serialSha256": "cfb0db4abe8ed2b8b4bb89fac79056ebef9039fa47c5e7b870d50e7afa8e10cf",
+    "outputExcerpt": [
+      "Interrupted Linux protect after its native pair commit, before signing the result",
+      "Linux protect recovered its exact committed batch after SIGKILL, refused foreign edits and forged checkpoints, and performed no reinstall",
+      "Interrupted Linux resume after its native pair commit, before signing the result",
+      "Linux resume recovered its exact committed batch after SIGKILL, refused foreign edits and forged checkpoints, and performed no reinstall",
+      "both Work replicas recovered the original PF activation, retained history and accepted fresh native readback at revision 80",
+      "--- PASS: TestIsolatedServeBrowser (95.44s)"
+    ]
+  }, {
+    "command": "make check",
+    "checkout": "独立交付工作树的上述 testedSourceTree；本记录及对应任务、证据备注于其后添加。",
+    "exit": 0,
+    "transcriptSha256": "a65ee37b94a6d95964ddd80c1c7bf2fca391c6a26dcf8d7dc3bef4faa87cab58",
+    "scope": "规范、Go 格式/静态/单元检查、API 生成一致性、前端测试/类型/构建和工作区检查；复用锁定工具构建与前端依赖。新增的规范和证据备注另运行 validate 与工作区检查。"
+  }],
+  "scope": [
+    "在同一份正式混合 v2 Work 完成双平台安装和双栈转发、两副本真实断线及恢复后，修改真实 PF 网关，正式两副本收录签名冲突。",
+    "分别在 Linux protect 和 resume 的两条受管链已原子提交、本地结果尚未签名时 SIGKILL。读取签名预写日志确认正确 action、未完成 result 和已存在的意图签名；崩溃后的原生状态通过实际受管双栈 TCP 与独立双栈 TCP 检验。",
+    "每个窗口都向受管转发链插入外部规则，恢复命令拒绝且两条链原字节保留。只删除该外部规则的精确 handle 后继续；不强行覆盖外部编辑。",
+    "每个窗口分别篡改待完成的 toBatch 与完成后的 guardSha256，签名校验均拒绝且无原生写入。恢复原签名记录后，精确重试完成，意图和原签名保持相同，结果另行签名；再次重放输出相同。",
+    "恢复前后的两条受管链（含 handle）及独立 ACL 原字节完全一致，证明精确恢复未重复安装。常驻节点恢复观察后两 Work 副本重新确认；原激活字节和修订不变，恢复 fence 递增、旧许可拒绝，冲突历史保留。"
+  ],
+  "limitations": [
+    "仅 Linux 上游、PF 下游的首次混合安装，保护和恢复注入点均为原生提交后、结果签名前；不是所有持久写入窗口的崩溃覆盖。",
+    "未完成原生提交前的崩溃、磁盘满、整机断电、相反平台方向和 OPNsense 上游保护；icsm-1055 保持进行中。",
+    "本轮中断对象是显式节点命令；常驻节点自动保护行为由前一条 mixed-linux-guard-change 记录验收，本记录未在常驻进程本体注入这两个中断。后继、接管及规模另验。"
+  ]
+}
