@@ -111,8 +111,12 @@ func WatchOPNsenseGateway(ctx context.Context, report func(string)) error {
 	if err := ensureOPNsenseJournalDirectory(); err != nil {
 		return err
 	}
-	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	journal, err := openNodeJournalRaw(opnsense.GatewayJournalDirectory)
 	if err != nil {
+		return err
+	}
+	if _, _, err := readRouteAuthorityFence(journal, nil); err != nil {
+		journal.close()
 		return err
 	}
 	lease, err := openPrivateFile(journal.dir, opnsenseWatchLock, unix.O_RDWR|unix.O_CREAT)
@@ -151,11 +155,15 @@ func WatchOPNsenseGateway(ctx context.Context, report func(string)) error {
 }
 
 func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, error) {
-	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	journal, err := openNodeJournalRaw(opnsense.GatewayJournalDirectory)
 	if err != nil {
 		return "", err
 	}
 	defer journal.close()
+	fence, fenced, err := readRouteAuthorityFence(journal, nil)
+	if err != nil {
+		return "", err
+	}
 	var record opnsenseJournalRecord
 	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &record)
 	if err != nil || found && !record.valid() {
@@ -172,6 +180,9 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 		if err != nil || sealed {
 			return "", err
 		}
+	}
+	if fenced && !routeFenceAdmits(fence, record.Permit.NodeRecoveryScope, "opnsense", "", record.Permit.AuthorityEpoch, record.Permit.AuthorityGeneration) {
+		return "", ErrRouteAuthorityFenced
 	}
 	recovery := record.Recovery
 	if recovery == nil {

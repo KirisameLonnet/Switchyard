@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1057",
+  "evidence": "icsm-1085",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "2f6575c",
+    "testedSourceTree": "faac125e6e3797bf1b700b08edb771f8b2eecf45",
+    "scope": "独立交付树，排除原工作树既有清单/过境 WIP；规范和本条元数据随后加入。"
+  },
+  "environment": {
+    "control": "真实双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 成对库 dump/restore、独立恢复权威和 etcd 3.6.17 官方快照恢复到新集群；Go 1.27.4。",
+    "isolation": "rootless Docker 29.9.3、network-none 私有命名空间，未修改生产网络。",
+    "native": "接管协议联测使用逐节点独立 Ed25519 夹具签名，未执行实际 Linux/PF 原生接管。持久 fence 测试在 Linux 真实私有目录使用文件锁、原子写及签名；FreeBSD 正式入口已交叉构建，不能据此声明 FreeBSD 原生持久或断电验收。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-takeover",
+      "exit": 0,
+      "durationSeconds": 17.63,
+      "transcriptSha256": "4129842d778a69439d36741ccd82fc76d836a2028aaebb7a52c0e8b82ebecc67"
+    },
+    {
+      "command": "go test ./internal/agent -run '^TestRouteAuthorityFence' -count=1",
+      "exit": 0,
+      "transcriptSha256": "ff3952cacde9d77fa40b6ee10f439a52932d55824a22d6001504bf15af373d6b"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 go build ./cmd/switchyard",
+      "exit": 0,
+      "scope": "命令及平台分支编译，非实际原生运行。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "5a9cda69954338ff872dccfb8ac449a9f0c861a708f9c9dbbb4f08d01ac1fc5b",
+      "scope": "本批实现的 Go vet/测试、API、前端及工作区检查；随后只新增规范及验证元数据。"
+    }
+  ],
+  "verified": [
+    "候选恢复按原权威声明的首次阻断和路由节点集合全部核对源证明，路由集合使用独立 v2 联合摘要；零个或一个节点回执时拒绝汇总和候选保留，不以其他集合的成功代替缺失节点。候选精确保留 RoutedSigners。",
+    "真实成对身份库及意图快照恢复后，正式 reserve-recovered-authority、prepare-recovered-grants、stage-recovered-grant-ledger 和 stage-recovered-grant-fences 均成功且精确重放。",
+    "混合 prepare-node-takeover 生成绑定独立后继、活动头摘要、新集群/服务端身份、授权推进结果、原节点源签名与随机数的双节点挑战。只读节点 mTLS 无权扫描完整意图，仍能核对作用域原分配/激活/许可历史与精确投影。旧集群或错误服务端身份不被接受。",
+    "record-route-takeover 拒绝伪造签名，两个有效夹具回执可精确重复收录。confirm-node-takeover 缺任一节点拒绝，收齐后保存同一可重放 v2 汇总，恢复镜像仍保持维护。",
+    "两平台原生接管命令在共用执行锁内复用实际安装观察，成功前持久推进带签名的本地 fence 并保存不可变历史。文件/密码学测试验证旧代和通用旧入口拒绝、新代准确作用域准入、重试原签名、当前提交后缺归档修复、下一次接管单调推进以及当前指针删除或回退拒绝。",
+    "本地恢复服务在接管后可保留已确认旧规则；未确认补偿须匹配持久 fence。此服务接线已编译及既有测试检查，当前尚无新接管原生实测证据。"
+  ],
+  "limitations": [
+    "接管控制面联测使用源/接管签名夹具，不能替代真实 Linux/PF 状态和节点执行证据。前一条 1084 的真实原生源证明保留其原范围。",
+    "尚未实测两平台实际接管、后继正式启用、旧实例复活隔离、接管后的再次发布或存储断电持久。1057 保持 active。",
+    "不新增双栈流量、吞吐、规模、任意规则变更或极端故障结论。"
+  ]
+}

@@ -34,9 +34,10 @@ const mixedStageScheduleMode = "serve-mixed-stage-schedule"
 const mixedNativeMode = "serve-mixed-native"
 const mixedRestoreMode = "serve-mixed-restore"
 const mixedRouteRecoveryMode = "serve-mixed-route-recovery"
+const mixedTakeoverMode = "serve-mixed-takeover"
 
 func mixedStageScheduledMode(mode string) bool {
-	return mode == mixedStageScheduleMode || mode == mixedRouteRecoveryMode
+	return mode == mixedStageScheduleMode || mode == mixedRouteRecoveryMode || mode == mixedTakeoverMode
 }
 
 func mixedServeMode(mode string) bool {

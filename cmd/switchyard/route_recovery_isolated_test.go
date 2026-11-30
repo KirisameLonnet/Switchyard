@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -81,6 +82,7 @@ func verifyMixedRouteRecoveryRound(t *testing.T, ctx context.Context, dir string
 		t.Fatal("retry replaced the independently issued route recovery challenges")
 	}
 	refuse("confirm-route-recovery", nil, etcd.ErrNodeRecoveryMissing)
+	refuse("confirm-node-recovery", nil, etcd.ErrNodeRecoveryMissing)
 	sign := func(challenge domain.RouteRecoveryChallenge) domain.SignedRouteRecovery {
 		t.Helper()
 		key := signers.linux
@@ -118,6 +120,7 @@ func verifyMixedRouteRecoveryRound(t *testing.T, ctx context.Context, dir string
 		}
 		if index == 0 {
 			refuse("confirm-route-recovery", nil, etcd.ErrNodeRecoveryMissing)
+			refuse("confirm-node-recovery", nil, etcd.ErrNodeRecoveryMissing)
 		}
 	}
 	confirmed, err := run("confirm-route-recovery", nil)
@@ -127,6 +130,20 @@ func verifyMixedRouteRecoveryRound(t *testing.T, ctx context.Context, dir string
 	}
 	if replay, err := run("confirm-route-recovery", nil); err != nil || !bytes.Equal(confirmed, replay) {
 		t.Fatal("route recovery aggregate was not an exact durable replay")
+	}
+	joined, err := run("confirm-node-recovery", nil)
+	var sources etcd.NodeRecoveryResult
+	if err != nil || json.Unmarshal(joined, &sources) != nil || sources.Version != "switchyard.node-recovery-result.v2" ||
+		sources.ConfirmedScopes != 2 || sources.RecoveryID != cfg.RecoveryID || sources.CheckpointDigest != round.CheckpointDigest ||
+		sources.AuthorityID != config.Recovery.AuthorityID || sources.Epoch != config.Recovery.Epoch || sources.EvidenceDigest == result.EvidenceDigest {
+		t.Fatalf("issued route cohort did not produce its exact successor source aggregate: %v %s", err, joined)
+	}
+	if replay, err := run("confirm-node-recovery", nil); err != nil || !bytes.Equal(joined, replay) {
+		t.Fatal("successor source aggregate replaced an exact route proof")
+	}
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedTakeoverMode {
+		verifyMixedTakeoverAuthority(t, ctx, dir, config, intent, signers, cfg.RecoveryID)
+		return
 	}
 	cfg.RecoveryID, cfg.PreviousID = "route-round-2", "wrong-round"
 	refuse("prepare-route-recovery", nil, etcd.ErrNodeRecovery)
@@ -148,6 +165,7 @@ func verifyMixedRouteRecoveryRound(t *testing.T, ctx context.Context, dir string
 	}
 	cfg.RecoveryID = "route-round-1"
 	refuse("confirm-route-recovery", nil, etcd.ErrNodeRecovery)
+	refuse("confirm-node-recovery", nil, etcd.ErrNodeRecovery)
 	unchanged, err := intent.Get(ctx, config.ETCD.Root+"/authority/writer-head")
 	if err != nil || len(unchanged.Kvs) != 1 || unchanged.Header.Revision != sealed.Header.Revision || !bytes.Equal(unchanged.Kvs[0].Value, sealed.Kvs[0].Value) {
 		t.Fatal("source recovery proof operations changed the sealed intent cluster")

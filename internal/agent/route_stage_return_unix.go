@@ -67,7 +67,7 @@ func prepareReadOnlyRouteStage(ctx context.Context, journalPath string, stage do
 		!permit.Valid() || !supported || permit.Target.Stage != stage {
 		return empty, domain.ErrRouteStagePermit
 	}
-	journal, err := openNodeJournal(journalPath)
+	journal, err := openRouteNodeJournal(journalPath, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}
@@ -139,7 +139,7 @@ func refreshReadOnlyRouteStage(ctx context.Context, journalPath string, stage do
 		!permit.Valid() || !supported || permit.Target.Stage != stage {
 		return empty, domain.ErrRouteStageObservation
 	}
-	journal, err := openNodeJournal(journalPath)
+	journal, err := openRouteNodeJournal(journalPath, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}

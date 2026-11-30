@@ -44,11 +44,12 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 	var file, receiptPath singleArgument
 	flags.Var(&file, "config", "")
 	usage := "usage: switchyard " + command + " --config FILE"
-	if command == "record-node-takeover" {
+	recordTakeover := command == "record-node-takeover" || command == "record-route-takeover"
+	if recordTakeover {
 		flags.Var(&receiptPath, "receipt", "")
 		usage += " --receipt FILE"
 	}
-	if err := flags.Parse(args); err != nil || !file.set || flags.NArg() != 0 || command == "record-node-takeover" && !receiptPath.set {
+	if err := flags.Parse(args); err != nil || !file.set || flags.NArg() != 0 || recordTakeover && !receiptPath.set {
 		return errors.New(usage)
 	}
 	var config recoveryReservationConfig
@@ -128,7 +129,7 @@ func runRecoveryReservation(command string, args []string, out io.Writer) error 
 		}
 	}
 	switch command {
-	case "stage-recovered-grant-ledger", "stage-recovered-grant-fences", "prepare-node-takeover", "record-node-takeover", "confirm-node-takeover",
+	case "stage-recovered-grant-ledger", "stage-recovered-grant-fences", "prepare-node-takeover", "record-node-takeover", "record-route-takeover", "confirm-node-takeover",
 		"stage-recovered-writer", "activate-recovered-authority":
 		return runPendingRecoveryPhase(ctx, maintenance, restored, config, target, command, receiptPath.value, out)
 	}
@@ -183,7 +184,7 @@ func runPendingRecoveryPhase(ctx context.Context, maintenance *etcd.WriterMainte
 			return err
 		}
 		return json.NewEncoder(out).Encode(result)
-	case "prepare-node-takeover", "record-node-takeover", "confirm-node-takeover":
+	case "prepare-node-takeover", "record-node-takeover", "record-route-takeover", "confirm-node-takeover":
 		if err := verify(ctx); err != nil {
 			return err
 		}
@@ -270,6 +271,12 @@ func runNodeTakeoverOperator(ctx context.Context, pending *etcd.PendingGrantReco
 			return domain.ErrNodeRecoveryProof
 		}
 		return pending.RecordNodeTakeover(ctx, restored, proof)
+	case "record-route-takeover":
+		var proof domain.SignedRouteTakeover
+		if readAuthorizeInput(receiptPath, &proof, 256<<10) != nil {
+			return domain.ErrNodeRecoveryProof
+		}
+		return pending.RecordRouteTakeover(ctx, restored, proof)
 	case "confirm-node-takeover":
 		result, err := pending.ConfirmNodeTakeover(ctx, restored)
 		if err != nil {

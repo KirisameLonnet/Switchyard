@@ -144,6 +144,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && (args[0] == "node-routed-inspect-recovery" || args[0] == "node-opnsense-inspect-recovery") {
 		return runNodeRouteRecovery(args[0], args[1:], out)
 	}
+	if len(args) != 0 && (args[0] == "node-routed-stage-takeover" || args[0] == "node-opnsense-stage-takeover") {
+		return runNodeRouteTakeover(args[0], args[1:], out)
+	}
 	if len(args) != 0 {
 		switch args[0] {
 		case "prepare-node-recovery", "record-node-recovery", "confirm-node-recovery",
@@ -154,7 +157,7 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 {
 		switch args[0] {
 		case "reserve-recovered-authority", "prepare-recovered-grants", "stage-recovered-grant-ledger", "stage-recovered-grant-fences",
-			"prepare-node-takeover", "record-node-takeover", "confirm-node-takeover", "stage-recovered-writer", "activate-recovered-authority":
+			"prepare-node-takeover", "record-node-takeover", "record-route-takeover", "confirm-node-takeover", "stage-recovered-writer", "activate-recovered-authority":
 			return runRecoveryReservation(args[0], args[1:], out)
 		}
 	}

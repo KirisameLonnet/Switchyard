@@ -141,7 +141,7 @@ func ChangeOPNsenseRouteGuard(ctx context.Context, management opnsense.Managemen
 	if ctx == nil || authorize == nil || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize || action != "protect" && action != "resume" {
 		return "", domain.ErrRouteStagePermit
 	}
-	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	journal, err := openRouteNodeJournal(opnsense.GatewayJournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return "", err
 	}

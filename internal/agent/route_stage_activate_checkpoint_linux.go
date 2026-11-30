@@ -186,7 +186,7 @@ func (e RoutedExecutor) RefreshLinuxRouteActivation(ctx context.Context, permit 
 	if ctx == nil || authorize == nil || !e.acceptsLinuxActivation(permit, key) {
 		return empty, domain.ErrRouteStageObservation
 	}
-	journal, err := openNodeJournal(e.JournalDirectory)
+	journal, err := openRouteNodeJournal(e.JournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}

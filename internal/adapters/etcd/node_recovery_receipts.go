@@ -150,7 +150,7 @@ func (m *WriterMaintenance) RecordNodeRecovery(ctx context.Context, root, id str
 // ConfirmNodeRecovery verifies all exact assigned scopes in the active
 // round and saves the deterministic aggregate. It cannot issue a new epoch.
 func (m *WriterMaintenance) ConfirmNodeRecovery(ctx context.Context, root, id string) (NodeRecoveryResult, error) {
-	result, _, err := m.confirmNodeRecovery(ctx, root, id)
+	result, _, err := m.confirmRecoverySources(ctx, root, id)
 	return result, err
 }
 
@@ -208,6 +208,8 @@ func (m *WriterMaintenance) confirmNodeRecovery(ctx context.Context, root, id st
 	if err := m.putRecoveryEvidence(ctx, conditions, base+"/verified", string(raw), 16<<10); err != nil {
 		return empty, nil, err
 	}
+	conditions = append(conditions, clientv3.Compare(clientv3.Version(base+"/verified"), "=", 1),
+		clientv3.Compare(clientv3.Value(base+"/verified"), "=", string(raw)), clientv3.Compare(clientv3.LeaseValue(base+"/verified"), "=", 0))
 	return result, conditions, nil
 }
 

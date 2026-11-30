@@ -25,6 +25,22 @@ type nodeJournal struct {
 }
 
 func openNodeJournal(path string) (*nodeJournal, error) {
+	journal, err := openNodeJournalRaw(path)
+	if err != nil {
+		return nil, err
+	}
+	_, fenced, err := readRouteAuthorityFence(journal, nil)
+	if err != nil || fenced {
+		journal.close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, ErrRouteAuthorityFenced
+	}
+	return journal, nil
+}
+
+func openNodeJournalRaw(path string) (*nodeJournal, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return nil, ErrJournal
 	}

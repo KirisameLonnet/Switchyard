@@ -5,7 +5,7 @@ mode=${1:-local-account}
 case "$mode" in
   serve-inventory|serve-linux-stage-return|serve-mixed-native) serve_mode=1 ;;
   local-account|bootstrap) serve_mode=0 ;;
-  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-restore|serve-mixed-schedule|serve-mixed-stages|serve-mixed-stage-schedule|serve-mixed-route-recovery|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
+  serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-restore|serve-mixed-schedule|serve-mixed-stages|serve-mixed-stage-schedule|serve-mixed-route-recovery|serve-mixed-takeover|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
@@ -89,7 +89,7 @@ if [ "$serve_mode" = 1 ]; then
   GOPROXY=off GOSUMDB=off "${GO:-go}" run -tags switchyard_isolated_test ./internal/integration/orykratos/copytestbinary "$SWITCHYARD_ETCD_TEST_BINARY" "$work/etcd"
   chmod 0755 "$work/etcd"
 fi
-if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$recovery_mode" = 1 ]; then
+if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$recovery_mode" = 1 ]; then
   : "${SWITCHYARD_ETCD_TEST_ARCHIVE:?set SWITCHYARD_ETCD_TEST_ARCHIVE to the official etcd v3.6.17 linux/amd64 tarball}"
   archive_digest=$(sha256sum < "$SWITCHYARD_ETCD_TEST_ARCHIVE" | cut -d ' ' -f 1)
   if [ "$archive_digest" != '5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c' ]; then
@@ -216,7 +216,7 @@ ory_memory=536870912
 ory_cpus=2
 ory_nano_cpus=2000000000
 ory_pids=128
-if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-linux-stage-return ] ||
+if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] || [ "$mode" = serve-large-release ] || [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-mixed-takeover ] || [ "$mode" = serve-linux-stage-return ] ||
    [ "$mode" = serve-opnsense-node ] || [ "$mode" = serve-mixed-native ] || [ "$large_node" = 1 ] || [ "$routed_native" = 1 ]; then
   ory_memory=939524096
   ory_cpus=4
@@ -254,9 +254,9 @@ if [ "$mode" = serve-opnsense-release ]; then
   cp -- "$SWITCHYARD_PF_TEST_EVIDENCE" "$work/pf-release-observation.json"
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - pf-release-observation.json | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-schedule ] || [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-linux-stage-return ] ||
+if [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-schedule ] || [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-mixed-takeover ] || [ "$mode" = serve-linux-stage-return ] ||
    { [ "$mode" = serve-opnsense-node ] && [ "${SWITCHYARD_PF_TEST_APPLY:-0}" = stage-return ]; }; then
-  if [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ]; then
+  if [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-mixed-takeover ]; then
     SWITCHYARD_MIXED_V2_TEST_INPUTS="$work/mixed-inputs.json" GOPROXY=off GOSUMDB=off \
       "${GO:-go}" test -count=1 -run '^TestMixedV2SeparatesActivationFromReturnPreparation$' ./internal/compiler
   else
@@ -296,7 +296,7 @@ if [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-no
   . "$root/internal/integration/orykratos/wireguard_node_fixture.sh"
   prepare_formal_wireguard_node
 fi
-if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$recovery_mode" = 1 ]; then
+if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$recovery_mode" = 1 ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-console ] || [ "$routed_console" != 0 ]; then
@@ -394,7 +394,7 @@ if [ "$mode" = serve-node ] || [ "$large_node" = 1 ] || [ "$recovery_mode" = 1 ]
   . "$root/internal/integration/orykratos/published_node_fixture.sh"
   prepare_published_node
 fi
-if [ "$mode" = serve-identity-restore ] || [ "$recovery_mode" = 1 ]; then
+if [ "$mode" = serve-identity-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$recovery_mode" = 1 ]; then
   . "$root/internal/integration/orykratos/identity_restore_fixture.sh"
   prepare_identity_restore
 fi
@@ -636,9 +636,17 @@ elif [ "$mode" = serve-identity-restore ]; then
   exercise_identity_restore
   wait "$control_test"
   control_test=''
+elif [ "$mode" = serve-mixed-takeover ]; then
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 200s &
+  control_test=$!
+  wait_identity_marker route-identity-sealed
+  restore_identity_database identity_exact
+  docker exec --user 10000 "$ory" touch /tmp/route-identity-restored
+  wait "$control_test"
+  control_test=''
 elif [ "$serve_mode" = 1 ]; then
   serve_test_timeout=100s
-  if [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ]; then serve_test_timeout=200s; fi
+  if [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-mixed-takeover ]; then serve_test_timeout=200s; fi
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$serve_test_timeout"
 elif [ "$mode" = bootstrap ]; then
   docker exec --user 10000 -e SWITCHYARD_BOOTSTRAP_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedAdminBootstrap$' -test.v -test.timeout 75s

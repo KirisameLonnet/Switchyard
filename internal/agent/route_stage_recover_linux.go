@@ -27,11 +27,14 @@ func (e RoutedExecutor) RecoverExpiredLinuxActivation(ctx context.Context, scope
 	if stage == "" {
 		return false, domain.ErrRouteStagePermit
 	}
-	journal, err := openNodeJournal(e.JournalDirectory)
+	journal, err := openNodeJournalRaw(e.JournalDirectory)
 	if err != nil {
 		return false, err
 	}
 	defer journal.close()
+	if _, _, err := readRouteAuthorityFence(journal, key); err != nil {
+		return false, err
+	}
 	file := linuxActivationFileForStep(stage)
 	cursor, current, err := readLinuxStageCursor(journal, key)
 	if err != nil || current && cursor.Assignment.Scope != scope {
@@ -56,6 +59,9 @@ func (e RoutedExecutor) RecoverExpiredLinuxActivation(ctx context.Context, scope
 	}
 	if record.Receipt != nil {
 		return false, nil
+	}
+	if err := checkRouteAuthorityFence(journal, permit.Assignment, key); err != nil {
+		return false, err
 	}
 	if record.Compensated {
 		return false, e.recordRecoveredLinuxProtection(ctx, journal, record, artifact, key)

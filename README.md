@@ -30,7 +30,7 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 身份库恢复并收齐当前节点轮次的签名回执后，运行 `switchyard reserve-recovered-authority --config RECOVERY_RESERVATION_CONFIG`。在身份恢复配置的基础上加入 `restoredIntent`（新集群的 mTLS 连接及原命名空间）、`restoredIntentClusterId`、`restoredIntentServerKeySha256`（服务端公钥摘要数组）、`recoveryId` 和 `nextEpoch`。同一前序代次只有一个候选，精确重试执行同样的核对。候选保持维护，后继写权限需在恢复握手后激活。[后继代次隔离验证](verification/recovery-reservation-2026-11-25.json)
 
-混合 v2 路由已有维护源证明工具 `prepare-route-recovery`、`record-route-recovery` 和 `confirm-route-recovery`，配置包含 `etcd`、`recoveryAuthority` 和 `recoveryId`；替换准备使用 `previousRecoveryId`，收录使用 `--proof FILE`。工具核对精确封存的全部路由节点、原激活及发布历史，逐节点保存签名并拒绝缺失、伪造或旧轮次。当前这套源证明尚未接入两平台原生接管及后继签发，需继续保持维护。[控制面源证明联测范围](verification/route-recovery-round-2026-12-01.json)
+混合 v2 路由已有维护源证明工具 `prepare-route-recovery`、`record-route-recovery` 和 `confirm-route-recovery`，配置包含 `etcd`、`recoveryAuthority` 和 `recoveryId`；替换准备使用 `previousRecoveryId`，收录使用 `--proof FILE`。工具核对精确封存的全部路由节点、原激活及发布历史，逐节点保存签名并拒绝缺失、伪造或旧轮次。源汇总已接入后继候选，按已声明的首次阻断及路由集合全部核对；缺任一节点时保持维护。[控制面源证明联测范围](verification/route-recovery-round-2026-12-01.json)
 
 源节点使用 `node-routed-inspect-recovery` 或 `node-opnsense-inspect-recovery`，均指定 `--config FILE --sign-key FILE --projection FILE`，PF 还须指定 `--management FILE`。现有阶段节点配置增加 `recoveryId`，独立权威只读权限覆盖原 head/epoch/checkpoint、当前路由恢复轮次指针和自身挑战。投影须为原 Work 的精确作用域制品。节点在执行锁内核对真实原生状态并持久保存源签名，重试返回相同原件；旧意图集群可离线。该命令仍不推进接管 fence 或启用后继。[旧意图库停止后的双平台源证明联测](verification/mixed-native-recovery-source-2026-12-01.json)
 
@@ -41,6 +41,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --config RECOVERY_RESERVATION_CONFIG`。运维凭据需要更新恢复意图库中的租户授权栅栏，并在独立权威记录核对结果。命令可续跑已经完整推进部分租户的恢复，两个写入门仍保持封存。[意图授权栅栏隔离验证](verification/recovery-intent-grants-2026-11-25.json)
 
 恢复授权校验成功后，使用同一运维配置运行 `switchyard prepare-node-takeover`。Linux 节点在现有节点配置中增加 `nextEpoch`、使用新只读凭据的 `restoredIntent` 及 `restoredIntentServerKeySha256`，再运行 `switchyard node-stage-takeover --config NODE_CONFIG --sign-key KEY_FILE`。运维用 `switchyard record-node-takeover --config RECOVERY_RESERVATION_CONFIG --receipt FILE` 收录各节点回执，再用 `switchyard confirm-node-takeover --config RECOVERY_RESERVATION_CONFIG` 核对全部节点。节点保留已安装规则并持久推进 fence，控制面仍保持维护。[节点接管隔离验证](verification/recovery-node-takeover-2026-11-25.json)
+
+混合 v2 使用同一 `prepare-node-takeover` / `confirm-node-takeover`，路由节点分别运行 `node-routed-stage-takeover` 或 `node-opnsense-stage-takeover`，均提供 `--config FILE --sign-key FILE`，PF 另提供 `--management FILE`。配置增加 `nextEpoch`、新集群只读 `restoredIntent` 和 `restoredIntentServerKeySha256`。独立权威权限须覆盖原 head/epoch/checkpoint 和自身路由接管挑战；新集群权限只覆盖镜像及该作用域精确分配、历史、当前许可和激活。运维通过 `record-route-takeover --receipt FILE` 收录。节点持久 fence 在输出前生效，旧代次被本地执行入口拒绝。当前已通过真实存储恢复的控制面联测及本地持久文件测试，实际双平台接管、启用后再次发布仍在验收中。[接管协议验证范围](verification/mixed-route-takeover-protocol-2026-12-01.json)
 
 正式启用须在 `restoredIntent` 中提供后继运行凭据，在 `restoredIntentOperator` 中提供可写权威镜像的独立运维连接，并在 `restoredKratos` 中配置已审核恢复实例的 HTTPS `endpoint` 和 `caPem`。节点接管核对后，先运行 `switchyard stage-recovered-writer --config RECOVERY_RESERVATION_CONFIG`，再运行 `switchyard activate-recovered-authority --config RECOVERY_RESERVATION_CONFIG`。配置仍引用旧维护 epoch，正式 `serve` 使用新 epoch、恢复后的存储和受限运行凭据。结果未知时重试相同命令与配置。[正式恢复启用隔离验证](verification/recovery-activation-2026-11-25.json) · [三成员联合恢复隔离验证](verification/recovery-quorum-activation-2026-11-25.json)
 

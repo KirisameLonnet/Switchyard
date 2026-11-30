@@ -70,3 +70,17 @@ evidence:
       - icsm-1057
     limitations:
       - 仅已确认混合 v2 的维护源证明；尚未推进持久接管 fence、签发新权威、恢复旧实例或从后继正式发布。共享只读独立权威节点证书，两个原生签名密钥及 Work mTLS 证书不同。1057 保持 active。
+  - id: icsm-1085
+    title: 混合后继接管协议、真实恢复存储及本地持久隔离验证
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-route-takeover-protocol-2026-12-01.json
+    scenario: 真实双 serve、PostgreSQL 成对恢复和 etcd 快照恢复，联合源证明、候选保留、授权推进、只读作用域投影和全部接管签名汇总幂等通过，缺节点或伪造签名拒绝。接管签名为夹具；另以真实本地文件和密码学测试验证持久 fence、旧代拒绝和指针回退检测。
+    version: 2f6575c 后独立源码树 faac125e6e3797bf1b700b08edb771f8b2eecf45；Go 1.27.4、etcd 3.6.17、Kratos 26.2.0、PostgreSQL 17.7、rootless Docker 29.9.3
+    strength: moderate
+    activity: verification
+    covers:
+      - icsm-1057
+    limitations:
+      - 不代表真实 Linux/PF 原生接管、断电持久、后继正式启用或新代次发布。1057 保持 active；本轮没有新增实际转发或规模验收。

@@ -221,7 +221,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		clear(seeds[0])
 		clear(seeds[1])
 	}
-	if mode == "serve-identity-restore" || mode == "serve-reset-account" || successorServeMode(mode) {
+	if mode == "serve-identity-restore" || mode == "serve-reset-account" || successorServeMode(mode) || mode == mixedTakeoverMode {
 		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
 		if err != nil {
 			t.Fatal(err)
@@ -234,7 +234,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		native := origin
 		native.Schema = "public"
 		head.IdentityOrigin = &domain.IdentityOrigin{PrincipalBinding: principalNamespace, Product: origin, Kratos: native}
-		if mode == "serve-reset-account" || successorServeMode(mode) {
+		if mode == "serve-reset-account" || successorServeMode(mode) || mode == mixedTakeoverMode {
 			head.KratosServerKeys = []string{serveTestProviderDigest(t)}
 		}
 	}
@@ -1653,7 +1653,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	if routedMultiServeMode(mode) {
 		issue("node-second", label+"-node-second", 6, x509.ExtKeyUsageClientAuth)
 	}
-	if nativeServeMode(mode) {
+	if nativeServeMode(mode) || mode == mixedTakeoverMode {
 		issue("runtime", label+"-runtime", 5, x509.ExtKeyUsageClientAuth)
 	}
 	return

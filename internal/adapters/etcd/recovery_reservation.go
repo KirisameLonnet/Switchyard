@@ -98,7 +98,7 @@ func (m *WriterMaintenance) verifySuccessor(ctx context.Context, restored *clien
 	if err != nil {
 		return empty, err
 	}
-	nodeEvidence, conditions, err := m.confirmNodeRecovery(ctx, next.IntentRoot, recoveryID)
+	nodeEvidence, conditions, err := m.confirmRecoverySources(ctx, next.IntentRoot, recoveryID)
 	if err != nil {
 		return empty, err
 	}
@@ -117,8 +117,7 @@ func (m *WriterMaintenance) verifySuccessor(ctx context.Context, restored *clien
 	if err != nil || len(raw) > 64<<10 {
 		return empty, ErrRecoveryReservation
 	}
-	base := m.roundKey(recoveryID)
-	verified := base + "/verified"
+	verified := m.recoverySourcesKey(recoveryID)
 	identityKey := m.identityCheckpointKey()
 	issued := writerEpochKey(m.authority.key, next.Epoch)
 	conditions = append(conditions,

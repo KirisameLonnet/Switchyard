@@ -112,7 +112,7 @@ func (e RoutedExecutor) ChangeLinuxRouteGuard(ctx context.Context, permit domain
 	if ctx == nil || authorize == nil || !e.acceptsLinuxActivation(permit, key) || action != "protect" && action != "resume" {
 		return "", domain.ErrRouteStagePermit
 	}
-	journal, err := openNodeJournal(e.JournalDirectory)
+	journal, err := openRouteNodeJournal(e.JournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return "", err
 	}

@@ -86,7 +86,7 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 	if ctx == nil || authorize == nil || !e.validLinuxProtectionPermit(permit, key) {
 		return empty, domain.ErrRouteStagePermit
 	}
-	journal, err := openNodeJournal(e.JournalDirectory)
+	journal, err := openRouteNodeJournal(e.JournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}
@@ -241,7 +241,7 @@ func (e RoutedExecutor) RefreshLinuxRouteProtection(ctx context.Context, permit 
 	if ctx == nil || authorize == nil || !e.validLinuxProtectionPermit(permit, key) {
 		return empty, domain.ErrRouteStageObservation
 	}
-	journal, err := openNodeJournal(e.JournalDirectory)
+	journal, err := openRouteNodeJournal(e.JournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}

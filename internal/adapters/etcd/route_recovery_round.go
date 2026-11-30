@@ -225,18 +225,23 @@ func (m *WriterMaintenance) RecordRouteRecovery(ctx context.Context, root, id st
 }
 
 func (m *WriterMaintenance) ConfirmRouteRecovery(ctx context.Context, root, id string) (RouteRecoveryResult, error) {
+	result, _, err := m.confirmRouteRecovery(ctx, root, id)
+	return result, err
+}
+
+func (m *WriterMaintenance) confirmRouteRecovery(ctx context.Context, root, id string) (RouteRecoveryResult, []clientv3.Cmp, error) {
 	var empty RouteRecoveryResult
 	checkpoint, err := m.RequireIntentCheckpoint(ctx, root)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	round, manifest, err := m.readRouteRecoveryRound(ctx, checkpoint, id)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	conditions, err := m.routeRoundConditions(checkpoint, id)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	base := m.routeRecoveryKey(id)
 	conditions = append(conditions, recordCondition(base+"/manifest", manifest),
@@ -247,7 +252,7 @@ func (m *WriterMaintenance) ConfirmRouteRecovery(ctx context.Context, root, id s
 	}
 	rows, err := m.readRecoveryEntries(ctx, conditions, reads...)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	hash := sha256.New()
 	hashField(hash, []byte(routeRecoveryResultVersion))
@@ -255,11 +260,11 @@ func (m *WriterMaintenance) ConfirmRouteRecovery(ctx context.Context, root, id s
 	for i, row := range rows {
 		var proof domain.SignedRouteRecovery
 		if row == nil {
-			return empty, ErrNodeRecoveryMissing
+			return empty, nil, ErrNodeRecoveryMissing
 		}
 		if !durableAuthRecord(row, routeStageRecordLimit) || !immutableKV(row) || row.CreateRevision <= manifest.CreateRevision ||
 			decode(row.Value, &proof) != nil || proof.Verify(round.Challenges[i], m.head.RoutedSigners[i]) != nil {
-			return empty, domain.ErrNodeRecoveryProof
+			return empty, nil, domain.ErrNodeRecoveryProof
 		}
 		conditions = append(conditions, recordCondition(string(row.Key), row))
 		hashField(hash, row.Value)
@@ -268,10 +273,12 @@ func (m *WriterMaintenance) ConfirmRouteRecovery(ctx context.Context, root, id s
 		RecoveryID: id, CheckpointDigest: checkpoint.StateDigest, ConfirmedScopes: len(rows), EvidenceDigest: hex.EncodeToString(hash.Sum(nil))}
 	raw, err := json.Marshal(result)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
 	if err := m.putRecoveryEvidence(ctx, conditions, base+"/verified", string(raw), 4<<10); err != nil {
-		return empty, err
+		return empty, nil, err
 	}
-	return result, nil
+	conditions = append(conditions, clientv3.Compare(clientv3.Version(base+"/verified"), "=", 1),
+		clientv3.Compare(clientv3.Value(base+"/verified"), "=", string(raw)), clientv3.Compare(clientv3.LeaseValue(base+"/verified"), "=", 0))
+	return result, conditions, nil
 }

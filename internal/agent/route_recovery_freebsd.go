@@ -19,7 +19,7 @@ func InspectOPNsenseRouteRecovery(ctx context.Context, management opnsense.Manag
 	if err != nil || ctx == nil || !validOPNsenseStageActivation(permit) {
 		return empty, domain.ErrNodeRecoveryProof
 	}
-	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	journal, err := openRouteNodeJournal(opnsense.GatewayJournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}

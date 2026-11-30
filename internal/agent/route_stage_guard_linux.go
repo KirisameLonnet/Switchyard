@@ -23,7 +23,7 @@ func (e RoutedExecutor) ObserveLinuxRouteGuard(ctx context.Context, permit domai
 	if ctx == nil || authorize == nil || !found || !e.acceptsLinuxActivation(permit, key) {
 		return empty, domain.ErrRouteStageObservation
 	}
-	journal, err := openNodeJournal(e.JournalDirectory)
+	journal, err := openRouteNodeJournal(e.JournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}

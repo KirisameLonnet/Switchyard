@@ -18,7 +18,7 @@ func (e RoutedExecutor) InspectLinuxRouteRecovery(ctx context.Context, challenge
 	if err != nil || ctx == nil || !e.acceptsLinuxActivation(permit, key) {
 		return empty, domain.ErrNodeRecoveryProof
 	}
-	journal, err := openNodeJournal(e.JournalDirectory)
+	journal, err := openRouteNodeJournal(e.JournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}

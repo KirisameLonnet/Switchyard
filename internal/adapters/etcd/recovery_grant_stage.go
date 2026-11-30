@@ -30,7 +30,7 @@ func (m *WriterMaintenance) OpenPendingGrantRecovery(ctx context.Context, recove
 	if err != nil {
 		return nil, err
 	}
-	nodes, conditions, err := m.confirmNodeRecovery(ctx, target.IntentRoot, recoveryID)
+	nodes, conditions, err := m.confirmRecoverySources(ctx, target.IntentRoot, recoveryID)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func (m *WriterMaintenance) matchesRecoveryTarget(next WriterHead, target Recove
 		next.IntentClusterID != target.IntentClusterID || next.IntentClusterID == m.head.IntentClusterID ||
 		!slices.Equal(next.IntentServerKeys, target.IntentServerKeys) || !slices.Equal(next.WriterCertificates, []string{target.WriterCertificateDigest}) ||
 		!slices.Equal(next.KratosServerKeys, target.KratosServerKeys) || !m.recoveryKratosKeysMatch(next.KratosServerKeys) ||
-		!slices.Equal(next.RecoverySigners, m.head.RecoverySigners) || next.IdentityOrigin == nil {
+		!slices.Equal(next.RecoverySigners, m.head.RecoverySigners) || !slices.Equal(next.RoutedSigners, m.head.RoutedSigners) || next.IdentityOrigin == nil {
 		return false
 	}
 	origin := *next.IdentityOrigin

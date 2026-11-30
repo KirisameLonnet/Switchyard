@@ -64,7 +64,7 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 	if ctx == nil || authorize == nil || !e.acceptsLinuxActivation(permit, key) {
 		return empty, domain.ErrRouteStagePermit
 	}
-	journal, err := openNodeJournal(e.JournalDirectory)
+	journal, err := openRouteNodeJournal(e.JournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}

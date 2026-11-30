@@ -38,7 +38,7 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	if err := ensureOPNsenseJournalDirectory(); err != nil {
 		return empty, err
 	}
-	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	journal, err := openRouteNodeJournal(opnsense.GatewayJournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}
@@ -195,7 +195,7 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 	if ctx == nil || authorize == nil || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
 		return empty, domain.ErrRouteStageObservation
 	}
-	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	journal, err := openRouteNodeJournal(opnsense.GatewayJournalDirectory, permit.Assignment, key)
 	if err != nil {
 		return empty, err
 	}

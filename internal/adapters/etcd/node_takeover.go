@@ -16,10 +16,13 @@ import (
 
 const takeoverRoundVersion = "switchyard.node-takeover-round.v1"
 const takeoverResultVersion = "switchyard.node-takeover-result.v1"
+const takeoverRouteRoundVersion = "switchyard.node-takeover-round.v2"
+const takeoverRouteResultVersion = "switchyard.node-takeover-result.v2"
 
 type NodeTakeoverRound struct {
-	Version    string                         `json:"schemaVersion"`
-	Challenges []domain.NodeTakeoverChallenge `json:"challenges"`
+	Version    string                          `json:"schemaVersion"`
+	Challenges []domain.NodeTakeoverChallenge  `json:"challenges"`
+	Routes     []domain.RouteTakeoverChallenge `json:"routeChallenges,omitempty"`
 }
 
 type NodeTakeoverResult struct {
@@ -51,18 +54,24 @@ func (p *PendingGrantRecovery) takeoverTemplates(ctx context.Context, restored *
 	if err != nil {
 		return empty, nil, err
 	}
-	sourceRound, _, err := m.readRecoveryRound(ctx, checkpoint, p.Reservation.RecoveryID)
-	if err != nil {
-		return empty, nil, err
+	var sourceRound NodeRecoveryRound
+	if len(m.head.RecoverySigners) != 0 {
+		sourceRound, _, err = m.readRecoveryRound(ctx, checkpoint, p.Reservation.RecoveryID)
+		if err != nil {
+			return empty, nil, err
+		}
 	}
 	reads := make([]clientv3.Op, 0, len(sourceRound.Challenges))
 	for _, source := range sourceRound.Challenges {
 		key := nodeReceiptKey(m.roundKey(sourceRound.RecoveryID), source.Permit.RecoveryScope())
 		reads = append(reads, clientv3.OpGet(key))
 	}
-	entries, err := m.readRecoveryEntries(ctx, conditions, reads...)
-	if err != nil {
-		return empty, nil, err
+	var entries []*mvccpb.KeyValue
+	if len(reads) != 0 {
+		entries, err = m.readRecoveryEntries(ctx, conditions, reads...)
+		if err != nil {
+			return empty, nil, err
+		}
 	}
 	keys, err := json.Marshal(p.Reservation.NextHead.IntentServerKeys)
 	if err != nil {
@@ -82,6 +91,16 @@ func (p *PendingGrantRecovery) takeoverTemplates(ctx context.Context, restored *
 			PreviousHeadDigest: p.Reservation.PreviousHeadDigest, PreviousGeneration: m.head.Generation, NextEpoch: head.Epoch,
 			NextGeneration: head.Generation, ReservationDigest: stage.ReservationDigest, StagedIntentDigest: stage.IntentDigest,
 			IntentRoot: head.IntentRoot, IntentClusterID: head.IntentClusterID, PeerKeysDigest: digestBytes(keys), Source: proof.Measurement})
+	}
+	if len(m.head.RoutedSigners) != 0 {
+		round.Routes, err = p.routeTakeoverTemplates(ctx, checkpoint, stage, conditions)
+		if err != nil {
+			return empty, nil, err
+		}
+		round.Version = takeoverRouteRoundVersion
+	}
+	if len(round.Challenges)+len(round.Routes) == 0 {
+		return empty, nil, ErrNodeRecoveryMissing
 	}
 	return round, conditions, nil
 }
@@ -107,8 +126,23 @@ func (p *PendingGrantRecovery) PrepareNodeTakeover(ctx context.Context, restored
 		}
 		writes = append(writes, clientv3.OpPut(takeoverKey(prefix, "challenge", challenge.Source.Challenge.Permit.RecoveryScope()), string(raw)))
 	}
+	for i := range round.Routes {
+		challenge := &round.Routes[i]
+		var nonce [32]byte
+		if _, err := rand.Read(nonce[:]); err != nil {
+			return empty, domain.ErrNodeRecoveryProof
+		}
+		challenge.Nonce = hex.EncodeToString(nonce[:])
+		scope := challenge.Source.Measurement.Challenge.Activation.Receipt.Permit.Target.Scope
+		signer, found := p.maintenance.head.routedSigner(scope)
+		raw, err := json.Marshal(challenge)
+		if !found || err != nil || len(raw) > routeStageRecordLimit || challenge.Validate(signer) != nil {
+			return empty, domain.ErrNodeRecoveryProof
+		}
+		writes = append(writes, clientv3.OpPut(takeoverKey(prefix+"routes/", "challenge", scope), string(raw)))
+	}
 	raw, err := json.Marshal(round)
-	if err != nil || len(raw) > 256<<10 {
+	if err != nil || len(raw) > takeoverRoundLimit(round) {
 		return empty, domain.ErrNodeRecoveryProof
 	}
 	writes = append(writes, clientv3.OpPut(prefix+"manifest", string(raw)))
@@ -131,9 +165,9 @@ func (p *PendingGrantRecovery) readTakeoverRound(ctx context.Context, template N
 	key := p.maintenance.takeoverPrefix() + "manifest"
 	entries, err := p.maintenance.readRecoveryEntries(ctx, conditions, clientv3.OpGet(key))
 	var round NodeTakeoverRound
-	if err != nil || !durableAuthRecord(entries[0], 256<<10) || !immutableKV(entries[0]) ||
-		decode(entries[0].Value, &round) != nil || round.Version != takeoverRoundVersion || len(round.Challenges) == 0 ||
-		len(round.Challenges) != len(template.Challenges) {
+	if err != nil || !durableAuthRecord(entries[0], takeoverRoundLimit(template)) || !immutableKV(entries[0]) ||
+		decode(entries[0].Value, &round) != nil || round.Version != template.Version || len(round.Challenges)+len(round.Routes) == 0 ||
+		len(round.Challenges) != len(template.Challenges) || len(round.Routes) != len(template.Routes) {
 		return empty, nil, nil, domain.ErrNodeRecoveryProof
 	}
 	for i, existing := range round.Challenges {
@@ -143,7 +177,22 @@ func (p *PendingGrantRecovery) readTakeoverRound(ctx context.Context, template N
 			return empty, nil, nil, domain.ErrNodeRecoveryProof
 		}
 	}
+	for i, existing := range round.Routes {
+		expected := template.Routes[i]
+		expected.Nonce = existing.Nonce
+		signer, found := p.maintenance.head.routedSigner(existing.Source.Measurement.Challenge.Activation.Receipt.Permit.Target.Scope)
+		if !found || existing.Validate(signer) != nil || !existing.Equal(expected) {
+			return empty, nil, nil, domain.ErrNodeRecoveryProof
+		}
+	}
 	return round, append(conditions, recordCondition(key, entries[0])), entries[0], nil
+}
+
+func takeoverRoundLimit(round NodeTakeoverRound) int {
+	if len(round.Routes) != 0 {
+		return routeRecoveryRoundLimit
+	}
+	return 256 << 10
 }
 
 func (p *PendingGrantRecovery) RecordNodeTakeover(ctx context.Context, restored *clientv3.Client, proof domain.SignedNodeTakeover) error {
@@ -198,14 +247,23 @@ func (p *PendingGrantRecovery) confirmNodeTakeover(ctx context.Context, restored
 	for _, challenge := range round.Challenges {
 		reads = append(reads, clientv3.OpGet(takeoverKey(prefix, "receipt", challenge.Source.Challenge.Permit.RecoveryScope())))
 	}
+	for _, challenge := range round.Routes {
+		scope := challenge.Source.Measurement.Challenge.Activation.Receipt.Permit.Target.Scope
+		reads = append(reads, clientv3.OpGet(takeoverKey(prefix+"routes/", "receipt", scope)))
+	}
 	entries, err := m.readRecoveryEntries(ctx, conditions, reads...)
 	if err != nil {
 		return empty, nil, err
 	}
 	hash := sha256.New()
-	hashField(hash, []byte(takeoverResultVersion))
+	version := takeoverResultVersion
+	if len(round.Routes) != 0 {
+		version = takeoverRouteResultVersion
+	}
+	hashField(hash, []byte(version))
 	hashField(hash, manifest.Value)
-	for i, entry := range entries {
+	scopes := make(map[domain.NodeRecoveryScope]struct{})
+	for i, entry := range entries[:len(round.Challenges)] {
 		if entry == nil {
 			return empty, nil, ErrNodeRecoveryMissing
 		}
@@ -218,11 +276,34 @@ func (p *PendingGrantRecovery) confirmNodeTakeover(ctx context.Context, restored
 			return empty, nil, domain.ErrNodeRecoveryProof
 		}
 		conditions = append(conditions, recordCondition(takeoverKey(prefix, "receipt", scope), entry))
+		scopes[scope] = struct{}{}
 		hashField(hash, entry.Value)
 	}
-	result := NodeTakeoverResult{Version: takeoverResultVersion, ReservationDigest: p.Grants.ReservationDigest, StagedIntent: round.Challenges[0].StagedIntentDigest,
+	for i, entry := range entries[len(round.Challenges):] {
+		if entry == nil {
+			return empty, nil, ErrNodeRecoveryMissing
+		}
+		challenge := round.Routes[i]
+		scope := challenge.Source.Measurement.Challenge.Activation.Receipt.Permit.Target.Scope
+		signer, found := m.head.routedSigner(scope)
+		var proof domain.SignedRouteTakeover
+		if !found || !durableAuthRecord(entry, routeStageRecordLimit) || !immutableKV(entry) || entry.CreateRevision <= manifest.CreateRevision ||
+			decode(entry.Value, &proof) != nil || proof.Verify(challenge, signer) != nil {
+			return empty, nil, domain.ErrNodeRecoveryProof
+		}
+		conditions = append(conditions, recordCondition(takeoverKey(prefix+"routes/", "receipt", scope), entry))
+		scopes[scope] = struct{}{}
+		hashField(hash, entry.Value)
+	}
+	staged := ""
+	if len(round.Challenges) != 0 {
+		staged = round.Challenges[0].StagedIntentDigest
+	} else {
+		staged = round.Routes[0].StagedIntentDigest
+	}
+	result := NodeTakeoverResult{Version: version, ReservationDigest: p.Grants.ReservationDigest, StagedIntent: staged,
 		NextEpoch: p.Reservation.NextHead.Epoch, NextGeneration: p.Reservation.NextHead.Generation,
-		ConfirmedScopes: len(entries), EvidenceDigest: hex.EncodeToString(hash.Sum(nil))}
+		ConfirmedScopes: len(scopes), EvidenceDigest: hex.EncodeToString(hash.Sum(nil))}
 	raw, err := json.Marshal(result)
 	if err != nil || m.putRecoveryEvidence(ctx, conditions, prefix+"verified", string(raw), 4<<10) != nil {
 		return empty, nil, domain.ErrNodeRecoveryProof

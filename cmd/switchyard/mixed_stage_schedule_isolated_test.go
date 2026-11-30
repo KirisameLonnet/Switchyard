@@ -186,7 +186,7 @@ func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, con
 			t.Fatalf("competing and restarted replicas did not converge on four exact stage operations: %v", err)
 		}
 	}
-	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedRouteRecoveryMode {
+	if mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE"); mode == mixedRouteRecoveryMode || mode == mixedTakeoverMode {
 		verifyMixedRouteRecoveryRound(t, ctx, dir, config, intent, signers, nodes, linuxActivation.Permit)
 		return
 	}
