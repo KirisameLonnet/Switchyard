@@ -1,0 +1,21 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1095
+    title: 角色绑定确定版本、接入点范围与核心变更语义
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4 纯进程模型测试；固定非生产数据，无数据库、网络或命令执行。
+    scenario: 绑定/重绑/解绑/范围变化分类，确认修订与时效、策略内容与版本固定、不同接入点不继承，显式内部/管理目的优先，备选失败阻断及严格 JSON。
+    version: base 26edc57；核心实现树 2953101e073a1c3697372d64ad1d81b66698a4bb；verification/role-binding-core-2026-12-01.json
+    strength: moderate
+    activity: verification
+    method: 纯核心与现有策略求值器的组合测试
+    provenance:
+      producedBy: go test ./internal/domain ./internal/compiler -run TestRoleBinding -count=1 -v
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-1059
+    limitations:
+      - 仅绑定核心结构、引用与逻辑求值，不证明角色实际分类、权威事务 CAS、能力冻结、原生 PlanHash、正式 API、双副本发布审计或安装。1059 按原停止条件保持 active，不能用变更摘要代替原生预览。

@@ -88,6 +88,8 @@ OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `n
 
 汇总接口的 `identityResolution` 单独显示确认状态与来源记录；原生观察保持原始签名及 uncertain/unmanaged 状态。改名保留已确认引用，删除、启动或来源变化后重新确认。同名重建和其他接入点不会继承确认。绑定和出口后续须固定确认修订，确认本身不产生网络安装。[资源身份确认验证](verification/interface-confirmation-2026-12-01.json)
 
+角色绑定的确定策略版本、确认修订、显式托管范围和核心求值已实现；正式绑定/解绑预览、权威提交及控制台仍在开发。当前计算测试不作为原生安装或完整绑定 API 验收。[绑定核心验证](verification/role-binding-core-2026-12-01.json)
+
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 
 在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断或固定双栈主机路由发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。[纯阻断发布隔离验收](verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](verification/routed-host-publication-2026-11-25.json)

@@ -43,6 +43,14 @@ designDescriptions:
           改路由默认仅影响新建连接。存量连接保持原路由至结束或显式排空；紧急阻断需要定向清理属于受影响策略的 conntrack/PF states。清理范围与中断影响必须在预览中列出，不执行全局清状态。出口失效时不承诺跨 NAT 出口的 TCP 无缝迁移。
 
           管理交互借鉴企业网关的候选/提交/下发、对象库、顺序规则和安装任务语义。参考：https://docs.paloaltonetworks.com/panorama/administration/administer-panorama/preview-validate-or-commit-configuration-changes 。参考资料不是本项目平台兼容性的测试证据。
+
+          角色绑定意图采用 switchyard.role-binding.v1，subject 固定 tenantId、nodeId、ingressPointId 和 subjectId；绑定的权威资源 ID 为 role-binding- 加上述完整作用域规范 JSON 的 SHA-256，与策略包资源分开。修改不能搬迁 subject 的租户、节点或接入点。managed=true 必须携带同租户策略包 resourceId、确定 revision 和内容 digest，以及接口完整来源引用、明确 confirmationRevision 和托管范围。模板后继不会替换已绑定版本；接口确认修订改变也不能直接更新旧绑定。
+
+          托管范围明确给出 individual 或 aggregate 可见性、Internet 目的集合、内部目的集合及管理目的集合。unknown 可见性不能由候选声明变成可独立匹配角色；提交仍须验证来自权威的角色登记、源分类与实际可见性。接口身份确认仅是其中一个前置条件，不证明角色源地址归属、网络所有权或路径。内部和管理目的集合优先保留原生语义，包括使用公网地址的内部网络；不按 RFC1918 标签自动决定归属。其他角色或接入点、显式 Internet 范围以外的流量不选择本绑定策略，保留原生所有权不表示隐式直连。
+
+          纯变更计算区分首次绑定、重绑、解绑、托管范围改变和未改变，携带 expectedRevision、前后内容摘要、策略版本及完整托管范围。解绑候选 managed=false，移除新意图中的策略与托管范围引用，同时保留基线供预览说明原范围将恢复的原生行为。现有连接默认保持，显式排空另行说明。集合前缀规范化排序，拒绝重复覆盖、不规范网络前缀和映射地址族，计算不持有调用者可变指针。
+
+          绑定的逻辑求值先选择明确角色及目的范围，再核对已固定的策略包引用和原内容摘要，复用现有策略解析与首次匹配、备选出口及失败阻断语义。其结果属于核心模型，不建立认证、实时可用性或安装安全性。变更摘要不充当原生 PlanHash。正式预览与提交必须另外固定活动授权、角色登记、接口确认、冻结能力和策略不可变版本，并由受控编译产生原生差异；相关权威事务、生成协议、双副本 CAS/幂等、发布与审计接线仍由 1059 完成。
     requiredViews:
       - logical
       - interaction
