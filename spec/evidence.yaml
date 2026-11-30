@@ -2867,3 +2867,21 @@ evidence:
     limitations:
       - 仅签名冲突及有效就绪、Work 查询和历史恢复；没有验证上游保护执行，icsm-1055 仍未完成。
       - 数据面验证为初始安装和原生恢复后的双栈放行与拒绝；不将冲突期间报文行为记为保护验收。
+  - id: icsm-1069
+    title: 已确认混合 Work 的 Linux 上游保护和显式有栅栏恢复
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-linux-guard-change-2026-11-30.json
+    scenario: 停止两台实际 Work 并核对通信未知不改写；PF 网关漂移后 Linux 原子保护受管双栈且独立双栈继续通过，原生修复后仍阻断，经第二入口显式恢复及更高 fence 重新确认，保留原激活和冲突历史。
+    version: 基于 07c55fb 的独立源码树 4bb20bfceed27a70834af5be08876953a44c9a56；Linux 6.18.60，OPNsense 26.1.11_10，etcd 3.6.17，Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1055
+      - icsm-935
+      - icsm-84
+      - icsm-86
+    limitations:
+      - 仅 Linux 上游、PF 下游的首次混合安装；相反平台方向及新保护/恢复写入窗口的崩溃和外部编辑另验，icsm-1055 保持进行中。
+      - 两台实际转发节点，不证明后继、权威接管或规模验收完成。

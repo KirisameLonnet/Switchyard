@@ -47,8 +47,8 @@ func (e RoutedExecutor) ObserveLinuxRouteGuard(ctx context.Context, permit domai
 	if err := checkAuthority(); err != nil {
 		return empty, err
 	}
-	native, err := e.observeLinuxActivation(ctx, record.Intent, artifact.Linux.Program)
-	if err != nil || !record.Readback.matches(native) {
+	native, expected, _, err := e.effectiveLinuxRouteGuard(ctx, journal, record, artifact.Linux.Program, key)
+	if err != nil || !expected.matches(native) {
 		return empty, errors.Join(ErrRoutedActivationUncertain, err)
 	}
 	at := time.Now().UTC()

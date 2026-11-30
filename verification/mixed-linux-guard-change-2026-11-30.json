@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-30",
+  "tasks": ["icsm-1055", "icsm-935"],
+  "checkout": {
+    "baseCommit": "07c55fb9dc80ed2cba46a361ac580f6951eb1a99",
+    "testedSourceTree": "4bb20bfceed27a70834af5be08876953a44c9a56",
+    "scope": "独立 detached 工作树，仅 Linux 已确认混合安装的依赖保护、显式恢复及对应接线和故障夹具；不含主工作树的清单和过境开发。源码树在添加本记录及对应规范前固定。"
+  },
+  "environment": {
+    "linux": "Linux 6.18.60-2-cachyos-lts；nftables 1.1.7；iproute2 7.3.0；BIRD 3.4.0；Go 1.27.4-X:nodwarf5 linux/amd64",
+    "opnsense": "OPNsense 26.1.11_10；FreeBSD 14.3-RELEASE-p16；QEMU KVM，固定只读镜像加一次性写层",
+    "opnsenseImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两台正式 serve、etcd 3.6.17 意图和独立权威、PostgreSQL 17.7、固定 Kratos 镜像",
+    "isolation": "专用 rootless Docker 29.9.3；隔离内核命名空间及 Unix 数据报链路，无宿主数据链挂接或发布端口；混合 Linux 节点进程/线程上限 96，内存上限 128 MiB。"
+  },
+  "runs": [{
+    "command": "SWITCHYARD_MIXED_NATIVE_FAULT=opnsense-confirmed internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+    "configuration": "DOCKER_HOST 指向私有 rootless daemon；SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_QEMU_ROOT、SWITCHYARD_BIRD_ROOT 和 SWITCHYARD_OPNSENSE_LAB_DISK/SHA256 指向上述固定工具与镜像。",
+    "exit": 0,
+    "transcriptSha256": "802f7c8ffbf1e011477a5e7911f5208e7f84c589c787b5fdcf2f6a3521e479b8",
+    "serialSha256": "b23086118f3465ed00331ef4edf838c009aa20267ae99900ed897124b1fcdef6",
+    "outputExcerpt": [
+      "both formal Work replicas showed signed PF conflict at revision 54 with original activation 34",
+      "TCP 192.0.2.2 -> 203.0.113.80:18081 blocked (connect timeout)",
+      "TCP 2001:db8:1::2 -> [2001:db8:80::1]:18081 blocked (connect timeout)",
+      "TCP 192.0.2.3 -> 203.0.113.80:18081 allowed: isolated-egress 192.0.2.3",
+      "TCP 2001:db8:1::3 -> [2001:db8:80::1]:18081 allowed: isolated-egress 2001:db8:1::3",
+      "both Work replicas recovered the original PF activation, retained history and accepted fresh native readback at revision 75",
+      "--- PASS: TestIsolatedServeBrowser (79.85s)"
+    ]
+  }, {
+    "command": "make check",
+    "checkout": "独立交付树：testedSourceTree 加本记录及对应规范、证据和任务进度；添加本门禁条目前执行。",
+    "exit": 0,
+    "transcriptSha256": "5a1bbe39cc9fb82f77d5b90c6adaa3dc6ea1e383940f954e0f2450de92482c56",
+    "scope": "规范、Go 格式/静态/单元检查、API 生成一致性、前端测试/类型/构建及工作区检查；复用锁定工具构建与前端依赖。"
+  }],
+  "scope": [
+    "同一份正式混合 v2 Work 在 Linux 上游和真实 OPNsense 下游激活。受管源和独立源均发送实际 IPv4/IPv6 TCP，完整往返经过两台路由器。",
+    "没有已签名依赖冲突时不签发保护；其他节点证书不能准备本节点变更。停止两台真实 Work 进程并验证监听关闭后，显式保护失败、受管双栈仍通过、两条受管链原字节不变。通信失联不构成原生变更授权。",
+    "PF 原生网关漂移触发绑定原激活的签名冲突。当前依赖、不可变冲突历史、作用域和原回执经 etcd CAS 固定，节点领取并再次核验单调 change fence，Linux 两条受管链原子切为保护；实际受管双栈 TCP 拒绝、独立双栈 TCP 仍通过。冲突期间显式恢复请求拒绝。",
+    "恢复 PF 原生网关及新鲜观察后，Linux 仍保持保护、受管双栈仍拒绝。运维经第二个 Work 入口显式恢复后，两副本均确认，实际受管双栈通过、越权端口拒绝。原激活字节与修订、冲突历史保留；恢复 fence 严格递增，观察绑定当前 fence 和原生链测量，旧保护许可不能重新领取。",
+    "保护和恢复使用独立签名的本地预写日志及结果，不改原安装签名。etcd 事务只合并字节相同的比较条件，保留相同键上不同修订的矛盾条件。"
+  ],
+  "diagnostics": [
+    "早期重跑在默认 pids.max=32 下失败，原生 nft 读回返回 fork/exec resource temporarily unavailable，cgroup pids.events max=3，memory.events oom/oom_kill=0。已写入后的结果保持未知，未绕过原生读回。",
+    "混合夹具同时运行 Go 常驻节点与 Go 运维命令，线程也消耗 pids 配额。将该夹具上限明确设为 96 并读回核对，不扩大网络或能力权限；生产执行语义与报文断言保持。"
+  ],
+  "limitations": [
+    "本轮仅 Linux 上游、OPNsense 下游的已确认首次混合安装；相反方向的 Linux 漂移与 OPNsense 上游保护仍需交付。icsm-1055 保持进行中。",
+    "没有完成新保护/恢复写入窗口的进程中断、整机断电、外部编辑和日志篡改专门验收；日志和原生核对的实现不代替这些故障测试。",
+    "后继版本、独立权威接管、OpenWrt 和 20 节点/1000 角色吞吐验收另行执行；本记录不证明完整可交付。"
+  ]
+}

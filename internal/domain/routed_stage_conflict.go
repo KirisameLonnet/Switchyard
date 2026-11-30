@@ -38,7 +38,7 @@ func (o RouteStageConflict) Valid() bool {
 	case "opnsense":
 		return o.Reason == OPNsenseConflictGateway
 	case "linux":
-		return o.Reason == RoutedConflictOwnedChain || o.Reason == RoutedConflictAttachment
+		return o.Reason == RoutedConflictOwnedChain || o.Reason == RoutedConflictAttachment || o.Reason == RoutedConflictDependency
 	default:
 		return false
 	}

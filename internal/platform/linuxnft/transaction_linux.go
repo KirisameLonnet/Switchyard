@@ -131,6 +131,12 @@ func sendNFTRequests(conn *netlink.Conn, messages []netlink.Message, ackEnd int)
 			sequence := response.Header.Sequence
 			if _, ok := ack[sequence]; !ok || response.Header.Type != netlink.Error || len(response.Data) < 4 ||
 				binary.NativeEndian.Uint32(response.Data) != 0 {
+				if response.Header.Type == netlink.Error && len(response.Data) >= 4 {
+					code := int32(binary.NativeEndian.Uint32(response.Data))
+					if code < 0 {
+						return errors.Join(ErrUnavailable, unix.Errno(-code))
+					}
+				}
 				return ErrUnavailable
 			}
 			delete(ack, sequence)

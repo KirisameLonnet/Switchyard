@@ -77,13 +77,16 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	inputs := []string{key, observationKey}
 	if target.Stage == domain.ActivateIngress {
 		inputs = append(inputs, routeStageConflictKey(s.root, target))
+		if target.Platform == "linux" {
+			inputs = append(inputs, routeStageGuardChangeKey(s.root, target))
+		}
 	}
 	view, err := s.txn(ctx).Then(routedDependencyReads(inputs)...).Commit()
 	if err != nil {
 		return empty, ErrRoutedDependency
 	}
 	rows, err := transactionReads(view.Responses, len(inputs))
-	if err != nil || len(inputs) == 3 && rows[2] != nil {
+	if err != nil || len(inputs) >= 3 && rows[2] != nil {
 		return empty, ErrRoutedDependency
 	}
 	ready := rows[0]
@@ -95,6 +98,22 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	}
 	observation := rows[1]
 	observedAt := signed.Receipt.ObservedAt
+	var guardChecks routedDependencyChecks
+	var guardChange *mvccpb.KeyValue
+	if len(inputs) == 4 {
+		guardChange = rows[3]
+	}
+	if len(inputs) == 4 && rows[3] != nil {
+		change, history, err := s.pinGuardChangeHistory(ctx, signed, rows[3])
+		if err != nil || change.Action != "resume" || observation == nil {
+			return empty, ErrRoutedDependency
+		}
+		latest, err := readRouteStageObservation(observation, ready, signed, s.writer.head)
+		if err != nil || latest.Observation.GuardChangeFence != change.Fence || latest.Observation.NativeGuardDigest == "" {
+			return empty, ErrRoutedDependency
+		}
+		guardChecks.conditions = append(guardChecks.conditions, history)
+	}
 	if observation != nil {
 		latest, err := readRouteStageObservation(observation, ready, signed, s.writer.head)
 		if err != nil {
@@ -138,13 +157,17 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	}
 	fence := routedDependencyChecks{expiresAt: horizon}
 	fence.conditions = append(fence.conditions, recordCondition(key, ready), recordCondition(observationKey, observation))
-	if len(inputs) == 3 {
+	if len(inputs) >= 3 {
 		fence.conditions = append(fence.conditions, recordCondition(inputs[2], nil))
+	}
+	if len(inputs) == 4 {
+		fence.conditions = append(fence.conditions, recordCondition(inputs[3], guardChange))
 	}
 	for i, name := range names {
 		fence.conditions = append(fence.conditions, recordCondition(name, rows[i]))
 	}
 	checks.add(fence)
+	checks.add(guardChecks)
 	checks.add(protection)
 	for i := range p.Prerequisites {
 		dependency := &p.Prerequisites[i]

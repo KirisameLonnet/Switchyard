@@ -137,7 +137,7 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 	release := domain.RouteStageRelease{ResourceID: "policy", WorkID: published.WorkId, Revision: published.Revision,
 		InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest}
 	if mode == mixedNativeMode {
-		verifyMixedNativeStages(t, ctx, dir, config, intent, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines)
+		verifyMixedNativeStages(t, ctx, dir, config, intent, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines, replicas)
 		return
 	}
 	if mode == mixedStageMode {

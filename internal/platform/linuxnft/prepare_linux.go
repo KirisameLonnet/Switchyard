@@ -133,7 +133,7 @@ func runNFT(ctx context.Context, executable string, stdin []byte, arguments ...s
 	out := &boundedOutput{}
 	cmd.Stdout = out
 	if err := cmd.Run(); err != nil {
-		return nil, ErrUnavailable
+		return nil, errors.Join(ErrUnavailable, err)
 	}
 	return out.content.Bytes(), nil
 }

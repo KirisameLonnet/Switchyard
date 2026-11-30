@@ -120,6 +120,18 @@ try {
             $rule->{$key} = $value;
         }
     }
+    foreach ([['inet', '192.0.2.3', '203.0.113.80', 'SWY_MIXED_4A'],
+              ['inet6', '2001:db8:1::3', '2001:db8:80::1', 'SWY_MIXED_6A']] as $index => [$family, $source, $destination, $gateway]) {
+        $rule = $rules->addChild('rule');
+        $rule['uuid'] = '5f0217da-1933-4dde-a621-' . sprintf('%012d', 9 + $index);
+        foreach (['description' => 'Independent forwarding ' . $family, 'sequence' => (string)(300 + $index * 10),
+                  'action' => 'pass', 'enabled' => '1', 'quick' => '1', 'interface' => 'opt3', 'interfacenot' => '0',
+                  'direction' => 'in', 'ipprotocol' => $family, 'protocol' => 'TCP', 'source_net' => $source, 'source_not' => '0',
+                  'destination_net' => $destination, 'destination_not' => '0', 'destination_port' => '18081', 'gateway' => $gateway,
+                  'statetype' => 'keep', 'log' => '0'] as $key => $value) {
+            $rule->{$key} = $value;
+        }
+    }
     $config->save();
 } finally {
     $config->unlock();

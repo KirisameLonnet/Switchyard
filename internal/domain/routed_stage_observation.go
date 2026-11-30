@@ -22,6 +22,8 @@ type RouteStageObservation struct {
 	ReceiptDigest     string             `json:"receiptSha256"`
 	ObservationDigest string             `json:"observationSha256"`
 	ObservedAt        string             `json:"observedAt"`
+	GuardChangeFence  uint64             `json:"guardChangeFence,omitempty"`
+	NativeGuardDigest string             `json:"nativeGuardSha256,omitempty"`
 }
 
 type SignedRouteStageObservation struct {
@@ -40,7 +42,8 @@ func (s SignedRouteStageReceipt) Digest() (string, error) {
 
 func (o RouteStageObservation) Valid() bool {
 	return o.SchemaVersion == RouteStageObservationVersion && o.Target.Valid() && validRouteStageText(o.OperationID) &&
-		proofDigest(o.ReceiptDigest) && proofDigest(o.ObservationDigest) && !routeStageTime(o.ObservedAt).IsZero()
+		proofDigest(o.ReceiptDigest) && proofDigest(o.ObservationDigest) && !routeStageTime(o.ObservedAt).IsZero() &&
+		(o.GuardChangeFence == 0 && o.NativeGuardDigest == "" || o.GuardChangeFence > 0 && proofDigest(o.NativeGuardDigest))
 }
 
 func (o RouteStageObservation) Matches(proof SignedRouteStageReceipt) bool {

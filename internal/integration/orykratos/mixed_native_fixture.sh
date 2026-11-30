@@ -20,6 +20,16 @@ prepare_formal_mixed_nodes() {
   docker exec "$mixed_sender" "$native_ip" link set lan-peer mtu 1500
   docker exec "$mixed_sender" "$native_ip" addr add 192.0.2.2/24 dev lan-peer
   docker exec "$mixed_sender" "$native_ip" -6 addr add 2001:db8:1::2/64 dev lan-peer nodad
+  docker exec "$mixed_sender" "$native_ip" addr add 192.0.2.3/24 dev lan-peer
+  docker exec "$mixed_sender" "$native_ip" -6 addr add 2001:db8:1::3/64 dev lan-peer nodad
+  for family in -4 -6; do
+    docker exec "$node" "$native_ip" "$family" rule add priority 120 fwmark 0x13/0xff table 102
+    docker exec "$node" "$native_ip" "$family" rule add priority 130 fwmark 0x13/0xff type unreachable
+  done
+  docker exec "$node" "$native_ip" -4 route add table 102 default via 198.51.100.2 dev chosen
+  docker exec "$node" "$native_ip" -6 route add table 102 default via 2001:db8:2::2 dev chosen
+  docker exec "$node" "$native_nft" add rule inet route_fixture pre ip saddr 192.0.2.3 meta mark set 0x13
+  docker exec "$node" "$native_nft" add rule inet route_fixture pre ip6 saddr 2001:db8:1::3 meta mark set 0x13
   docker exec "$mixed_sender" "$native_ip" route add default via 192.0.2.1
   docker exec "$mixed_sender" "$native_ip" -6 route add default via 2001:db8:1::1
   # Only the installed classifier can select the BIRD table and bypass these
@@ -228,9 +238,57 @@ exercise_formal_mixed_nodes() {
   mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082
   mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
   if [ "$mixed_fault" = opnsense-confirmed ]; then
+    mixed_assert_packets allow 192.0.2.3 203.0.113.80 18081
+    mixed_assert_packets allow 2001:db8:1::3 '[2001:db8:80::1]' 18081
+    wait_mixed_marker mixed-authority-offline 350
+    docker exec "$node" /bin/sh -ec 'kill -TERM "$(cat /tmp/mixed-linux-follower.pid)"'
+    for attempt in $(seq 1 100); do
+      if ! docker exec "$node" /bin/sh -ec 'kill -0 "$(cat /tmp/mixed-linux-follower.pid)"' 2>/dev/null; then break; fi
+      sleep .1
+    done
+    read_activation_chain managed_forwarding > "$work/mixed-before-offline-guard"
+    read_activation_chain managed_classification > "$work/mixed-before-offline-classifier"
+    if docker exec "$node" /tmp/switchyard node-routed-change-guard --config /tmp/linux-stage-fixture/first.json \
+      --sign-key /tmp/linux-stage-fixture/signing.seed --action protect > "$work/mixed-offline-out" 2> "$work/mixed-offline-error"; then
+      echo 'a communication outage authorized native protection' >&2; return 1
+    fi
+    test ! -s "$work/mixed-offline-out"
+    mixed_assert_packets allow 192.0.2.2 203.0.113.80 18081
+    mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081
+    read_activation_chain managed_forwarding | cmp - "$work/mixed-before-offline-guard"
+    read_activation_chain managed_classification | cmp - "$work/mixed-before-offline-classifier"
+    docker exec --user 10000 "$ory" touch /tmp/mixed-authority-offline-checked
+    wait_mixed_marker mixed-authority-outage-complete 200
+    start_mixed_linux_follower
     touch "$work/pf-exchange/edit-confirmed"
     wait_mixed_marker mixed-confirmed-conflict-checked 400
+    wait_mixed_marker mixed-upstream-held 300
+    mixed_assert_packets deny 192.0.2.2 203.0.113.80 18081
+    mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18081
+    mixed_assert_packets allow 192.0.2.3 203.0.113.80 18081
+    mixed_assert_packets allow 2001:db8:1::3 '[2001:db8:80::1]' 18081
     touch "$work/pf-exchange/restore-confirmed"
+    wait_mixed_marker mixed-pf-recovered 350
+    mixed_assert_packets deny 192.0.2.2 203.0.113.80 18081
+    mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18081
+    local resumed=0
+    for attempt in $(seq 1 40); do
+      if docker exec "$node" /tmp/switchyard node-routed-change-guard --config /tmp/linux-stage-fixture/second.json \
+        --sign-key /tmp/linux-stage-fixture/signing.seed --action resume > "$work/mixed-resumed" 2> "$work/mixed-resume-error"; then
+        resumed=1; break
+      fi
+      grep -Eq 'locked by another operation|route stage verification failed' "$work/mixed-resume-error" || break
+      sleep .1
+    done
+    if [ "$resumed" != 1 ]; then
+      cat "$work/mixed-resume-error" >&2
+      docker exec "$node" /bin/sh -ec 'set -- /tmp/linux-stage-journal/route-guard-change-*.json; cat "$1"' >&2 || :
+      read_activation_chain managed_classification >&2 || :
+      read_activation_chain managed_forwarding >&2 || :
+      docker exec "$node" /bin/sh -ec 'cat /sys/fs/cgroup/pids.events /sys/fs/cgroup/memory.events' >&2 || :
+      return 1
+    fi
+    cat "$work/mixed-resumed"
     wait_mixed_marker mixed-confirmed-restoration-checked 350
     mixed_assert_packets allow 192.0.2.2 203.0.113.80 18081
     mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081

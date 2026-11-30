@@ -101,6 +101,32 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 		return domain.ErrRouteStageObservation
 	}
 	conditions := append(state.checks.conditions, condition)
+	if o.Target.Platform == "linux" && o.Target.Stage == domain.ActivateIngress {
+		key := routeStageGuardChangeKey(s.root, o.Target)
+		view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
+		if err != nil {
+			return err
+		}
+		rows, err := transactionReads(view.Responses, 1)
+		if err != nil {
+			return domain.ErrRouteStageObservation
+		}
+		if rows[0] == nil {
+			if o.GuardChangeFence != 0 {
+				return domain.ErrRouteStageObservation
+			}
+		} else {
+			change, history, err := s.pinGuardChangeHistory(ctx, state.proof, rows[0])
+			if err != nil || change.Action != "resume" ||
+				o.GuardChangeFence != change.Fence || o.NativeGuardDigest == "" {
+				return domain.ErrRouteStageObservation
+			}
+			conditions = append(conditions, history)
+		}
+		conditions = append(conditions, recordCondition(key, rows[0]))
+	} else if o.GuardChangeFence != 0 {
+		return domain.ErrRouteStageObservation
+	}
 	writes := []clientv3.Op{write}
 	if state.conflict != nil {
 		current, valid := readRouteStageConflict(state.conflict, state.confirmed, state.proof, head)

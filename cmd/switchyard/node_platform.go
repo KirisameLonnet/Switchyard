@@ -13,6 +13,7 @@ func checkNodePlatform(command string) error {
 		"node-routed-prepare", "node-routed-prepare-egress", "node-routed-prepare-return",
 		"node-routed-protect-ingress", "node-routed-activate-ingress", "node-routed-follow-stages",
 		"node-routed-recover-activation",
+		"node-routed-change-guard",
 		"node-routed-apply", "node-routed-watch", "node-routed-resume":
 		// Detect the installed platform locally. An old artefact or a
 		// submitted capability snapshot cannot enable the Linux writer here.

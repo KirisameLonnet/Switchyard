@@ -42,6 +42,8 @@ service RoutedReceiptService {
   rpc ClaimRouteStageObservation(ClaimRouteStageObservationRequest) returns (ClaimRouteStageObservationResponse);
   rpc RecordRouteStageObservation(RecordRouteStageObservationRequest) returns (RecordRouteStageObservationResponse);
   rpc RecordRouteStageConflict(RecordRouteStageConflictRequest) returns (RecordRouteStageConflictResponse);
+  rpc PrepareRouteStageGuardChange(PrepareRouteStageGuardChangeRequest) returns (PrepareRouteStageGuardChangeResponse);
+  rpc ClaimRouteStageGuardChange(ClaimRouteStageGuardChangeRequest) returns (ClaimRouteStageGuardChangeResponse);
   rpc ClaimRouteStageGuardObservation(ClaimRouteStageGuardObservationRequest) returns (ClaimRouteStageGuardObservationResponse);
   rpc RecordRouteStageGuardObservation(RecordRouteStageGuardObservationRequest) returns (RecordRouteStageGuardObservationResponse);
 }
@@ -149,6 +151,24 @@ message RecordRouteStageConflictRequest {
 
 // Success acknowledges withdrawal of this exact activation's readiness or exact historical replay.
 message RecordRouteStageConflictResponse {}
+
+message PrepareRouteStageGuardChangeRequest {
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+  // protect requires an actual signed dependency conflict; resume is explicit.
+  string action = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message PrepareRouteStageGuardChangeResponse {
+  bytes change = 1;
+  bytes artifact = 2;
+}
+
+message ClaimRouteStageGuardChangeRequest {
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+  bytes change = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ClaimRouteStageGuardChangeResponse { bytes artifact = 1; }
 
 message ClaimRouteStageGuardObservationRequest {
   // Exact recorded Linux activation receipt with the original protection pin.

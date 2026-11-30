@@ -41,3 +41,27 @@ func TestStageConflictWireAdmission(t *testing.T) {
 		})
 	}
 }
+
+func TestGuardChangeRPCWireAdmission(t *testing.T) {
+	for _, message := range []proto.Message{
+		&v1.PrepareRouteStageGuardChangeRequest{SignedReceipt: []byte("receipt"), Action: "protect"},
+		&v1.ClaimRouteStageGuardChangeRequest{SignedReceipt: []byte("receipt"), Change: []byte("permit")},
+	} {
+		raw, err := proto.Marshal(message)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded := message.ProtoReflect().New().Interface()
+		if err := (strictCodec{}).Unmarshal(raw, decoded); err != nil || !proto.Equal(decoded, message) {
+			t.Fatalf("guard change RPC failed wire admission: %v", err)
+		}
+		if err := (strictCodec{}).Unmarshal(append(append([]byte(nil), raw...), raw...), decoded); err == nil {
+			t.Fatal("duplicate guard change fields admitted")
+		}
+		unknown := protowire.AppendTag(append([]byte(nil), raw...), 3, protowire.BytesType)
+		unknown = protowire.AppendBytes(unknown, []byte("unexpected"))
+		if err := (strictCodec{}).Unmarshal(unknown, decoded); err == nil {
+			t.Fatal("unknown guard change fields admitted")
+		}
+	}
+}

@@ -77,6 +77,7 @@ func stageMixedPFClient(t *testing.T, dir string, config serveConfig, serverPEM 
 func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, config serveConfig, intent *clientv3.Client,
 	first, second *http.Client, signers mixedReleaseSigners, release domain.RouteStageRelease,
 	query string, artifact, serverPEM []byte, machines serveTestMachineCertificates,
+	replicas routedSchedulingReplicas,
 ) {
 	t.Helper()
 	var plan struct {
@@ -227,7 +228,7 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 			t.Fatal("the mixed conflict fixture requires the actual confirmed PF activation")
 		}
 		verifyMixedConfirmedPFDrift(t, ctx, config, intent, first, second, signers.pf.Public().(ed25519.PublicKey),
-			query, release, activePF.permit, activePF.received, newMixedStageNodeClients(t, serverPEM, machines))
+			query, release, activePF.permit, activePF.received, newMixedStageNodeClients(t, serverPEM, machines), dir, replicas)
 	}
 	waitServeTestWithin(t, ctx, nil, 25*time.Second, "approved and denied mixed native traffic", func() bool {
 		_, err := os.Stat("/tmp/mixed-packets-verified")

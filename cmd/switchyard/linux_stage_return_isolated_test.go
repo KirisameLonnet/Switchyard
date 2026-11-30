@@ -283,6 +283,9 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 	writeServeTestJSON(t, filepath.Join(linuxStageFixture, "first.json"), native)
 	writeServeTestFile(t, filepath.Join(linuxStageFixture, "signing.seed"), signers.linux.Seed())
 	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedNativeMode {
+		peer := native
+		peer.Receiver.Address = pfReceiptSecond
+		writeServeTestJSON(t, filepath.Join(linuxStageFixture, "second.json"), peer)
 		return
 	}
 	peer, foreign, badTable := native, native, native

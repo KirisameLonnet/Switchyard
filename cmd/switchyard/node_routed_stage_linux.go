@@ -39,7 +39,10 @@ func runNodeRoutedFollowStages(args []string, out io.Writer) error {
 			return reportLinuxRouteGuard(ctx, config.RoutedExecutor, receiver, permit, key, io.Discard)
 		}
 		return nodeStageFollowConfig{authority: config.Authority, scope: config.Scope, receiver: config.Receiver,
-			platform: "linux", handlers: handlers, guard: guard, recover: config.RecoverExpiredLinuxActivation}, nil
+			platform: "linux", handlers: handlers, guard: guard, recover: config.RecoverExpiredLinuxActivation,
+			protect: func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) (string, error) {
+				return changeLinuxStageGuard(ctx, receiver, config.RoutedExecutor, permit, key, "protect")
+			}}, nil
 	})
 }
 

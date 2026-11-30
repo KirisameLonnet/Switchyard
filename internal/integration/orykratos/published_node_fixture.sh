@@ -56,10 +56,15 @@ WRAPPER
   fi
   test -x "$work/native-toolkit/ld-linux-x86-64.so.2"
 
+  native_pids=32
+  # The mixed test runs a Go follower and an operator CLI concurrently.
+  # pids.max counts their OS threads as well as native command processes.
+  if [ "$mode" = serve-mixed-native ]; then native_pids=96; fi
   node=$(docker create --pull=never --network "container:$pg" --user 0 --cap-drop ALL --cap-add NET_ADMIN \
-    --security-opt no-new-privileges --pids-limit 32 --memory 128m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
+    --security-opt no-new-privileges --pids-limit "$native_pids" --memory 128m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
     --entrypoint /usr/bin/tail "$pgimage" -f /dev/null)
   case "$node" in *[!0-9a-f]*|'') node=''; echo 'invalid native node container id' >&2; return 1 ;; esac
+  test "$(docker inspect --format '{{.HostConfig.PidsLimit}}' "$node")" = "$native_pids"
   docker inspect "$node" | jq -e --arg network "container:$pg" '
     .[0] as $node | $node.HostConfig as $host |
     $host.NetworkMode == $network and ($node.Mounts | length) == 0 and

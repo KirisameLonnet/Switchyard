@@ -202,15 +202,17 @@ func (e RoutedExecutor) RefreshLinuxRouteActivation(ctx context.Context, permit 
 	if err := checkAuthority(); err != nil {
 		return empty, err
 	}
-	native, err := e.observeLinuxActivation(ctx, record.Intent, artifact.Linux.Program)
+	native, expected, held, err := e.effectiveLinuxRouteGuard(ctx, journal, record, artifact.Linux.Program, key)
 	reason := ""
 	switch {
 	case native.AttachmentConflict != "":
 		reason = domain.RoutedConflictAttachment
 	case err != nil:
 		return empty, errors.Join(ErrRoutedActivationUncertain, err)
-	case !record.Readback.matches(native):
+	case !expected.matches(native):
 		reason = domain.RoutedConflictOwnedChain
+	case held:
+		reason = domain.RoutedConflictDependency
 	}
 	if reason != "" {
 		observedAt := time.Now().UTC()
@@ -240,6 +242,20 @@ func (e RoutedExecutor) RefreshLinuxRouteActivation(ctx context.Context, permit 
 	sample := domain.RouteStageObservation{SchemaVersion: domain.RouteStageObservationVersion,
 		Target: permit.Target, OperationID: permit.OperationID, ReceiptDigest: digest, ObservedAt: at.Format(time.RFC3339Nano),
 		ObservationDigest: record.Receipt.Receipt.ObservationDigest}
+	change, changed, changeErr := readLinuxGuardChange(journal, record, key)
+	if changeErr != nil {
+		return empty, changeErr
+	}
+	if changed {
+		if change.Result == nil || change.Intent.Change.Action != "resume" {
+			return empty, domain.ErrRouteStageObservation
+		}
+		sample.GuardChangeFence = change.Intent.Change.Fence
+		sample.NativeGuardDigest, changeErr = routedDigest([2]string{native.Forwarding.Digest, native.Prerouting.Digest})
+		if changeErr != nil {
+			return empty, changeErr
+		}
+	}
 	if err != nil || !sample.Matches(*record.Receipt) {
 		return empty, domain.ErrRouteStageObservation
 	}

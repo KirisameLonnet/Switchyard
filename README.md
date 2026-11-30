@@ -154,6 +154,8 @@ OPNsense 未产生阶段签名的激活会在截止后由本地服务核对并�
 
 Linux 未签名的初始激活到期后，可用相同配置和密钥执行 `node-routed-recover-activation --config FILE --sign-key FILE`，在 Work 离线时按本批日志恢复原保护。常驻节点也会检查本地到期恢复。恢复保留原保护回执，并签署句柄变化后的新读回；Work 恢复后可对同一目标使用更高尝试栅栏重新安装。外部修改保持冲突。[离线超时恢复与重新安装验收](verification/linux-stage-expiry-retry-2026-11-30.json)
 
+已确认的初始混合发布中，Linux 常驻节点可根据当前下游签名冲突进入受管源保护，保留原安装历史。原生冲突修复后，使用同一配置和密钥执行 `node-routed-change-guard --config FILE --sign-key FILE --action resume`，经正式 Work 核对更高保护 fence 与新鲜依赖后恢复。通信失败保持原有转发或已进入的保护状态。[Linux 上游保护与显式恢复验收](verification/mixed-linux-guard-change-2026-11-30.json)
+
 OpenWrt 使用独立的原生安装入口。携带旧版 OpenWrt 能力编码的新编译返回 `unsupported-capability`，历史制品可通过 `explain-plan` 复核。实际 OpenWrt 25.12.6 来宾中的 Linux 写入入口同样拒绝，原生 rpcd 超时实验还观察到同包独立编辑一并被撤销。[OpenWrt 原生能力和回退边界验证](verification/openwrt-native-boundary-2026-11-25.json)
 
 在 OpenWrt 25.12.6 x86/64 上运行 `switchyard node-openwrt-inspect`，可独立读取 UCI 已提交声明、netifd 接口状态、fw4 渲染结果及活动 nftables 表摘要。共享 UCI 待提交修改或两次采样不一致时返回失败，声明和活动摘要可用于判断原生 reload 前后的变化。[OpenWrt 原生观察验收](verification/openwrt-native-observation-2026-11-25.json)

@@ -42,6 +42,7 @@ type nodeStageFollowConfig struct {
 	handlers  []nodeStageHandler
 	guard     func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) error
 	recover   func(context.Context, domain.NodeRecoveryScope, ed25519.PrivateKey) (bool, error)
+	protect   func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) (string, error)
 }
 
 func runNodeStageFollow(command string, args []string, out io.Writer,
@@ -146,9 +147,16 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	permit := current.Permit
 	event.OperationID = permit.OperationID
 	if current.Recorded {
+		var protectionErr error
+		if handler.stage == domain.ActivateIngress && config.protect != nil {
+			_, guardErr := config.protect(ctx, receiver, permit, key)
+			if guardErr != nil && status.Code(guardErr) != codes.NotFound {
+				protectionErr = guardErr
+			}
+		}
 		err = refreshFollowedRouteStage(ctx, receiver, config, handler, permit, key)
 		var conflict *agent.ObservedRouteStageConflict
-		if err == nil {
+		if err == nil && protectionErr == nil {
 			event.State = "observed"
 		} else if errors.As(err, &conflict) {
 			event.State = "conflicted"

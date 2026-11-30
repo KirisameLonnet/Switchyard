@@ -76,7 +76,7 @@ async function run() {
     await read(/^SWY_MIXED_PF_ACTIVE\r?\n/m, 70000);
     writeFileSync(join(exchange, 'opnsense-active'), '', { mode: 0o600 });
     if (fault === 'opnsense-confirmed') {
-      await until(() => existsSync(join(exchange, 'edit-confirmed')), 45000, 'confirmed baseline traffic');
+      await until(() => existsSync(join(exchange, 'edit-confirmed')), 90000, 'confirmed baseline traffic and bounded Work outage');
       send('SWY_MIXED_EDIT_CONFIRMED');
       await read(/^SWY_MIXED_PF_CONFLICT_EDITED\r?\n/m, 18000);
       await publishPrivateJSON('mixed-confirmed-gateway-edited', 'true');

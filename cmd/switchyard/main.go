@@ -188,6 +188,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-routed-recover-activation" {
 		return runNodeRoutedRecoverActivation(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-routed-change-guard" {
+		return runNodeRoutedChangeGuard(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "node-openwrt-inspect" {
 		return runNodeOpenWrtInspect(args[1:], out)
 	}
@@ -252,7 +255,7 @@ func run(args []string, out io.Writer) error {
 	}
 	if len(args) == 0 || args[0] != "analyze" {
 		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|project-route-plan|node-prepare|node-apply|node-inspect|" +
-			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-prepare-egress|node-routed-prepare-return|node-routed-protect-ingress|node-routed-activate-ingress|node-routed-follow-stages|node-routed-recover-activation|node-routed-apply|record-routed-receipt|" +
+			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-prepare-egress|node-routed-prepare-return|node-routed-protect-ingress|node-routed-activate-ingress|node-routed-follow-stages|node-routed-recover-activation|node-routed-change-guard|node-routed-apply|record-routed-receipt|" +
 			"node-openwrt-inspect|node-openwrt-lease-prepare|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
 			"node-opnsense-inspect|node-opnsense-plan|node-opnsense-prepare|node-opnsense-prepare-egress|node-opnsense-prepare-return|node-opnsense-protect-ingress|node-opnsense-activate-ingress|node-opnsense-follow-stages|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
 			"node-openwrt-report|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
