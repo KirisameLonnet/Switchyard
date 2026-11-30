@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -230,8 +231,23 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 		})
 	}
 	writeServeTestFile(t, "/tmp/mixed-work-confirmed", []byte("confirmed\n"))
-	if fault == "recovery-source" {
-		verifyMixedNativeRecoverySource(t, ctx, dir, config, authority, replicas.intent, signers, release, artifact)
+	if fault == "recovery-source" || mixedNativeTakeover() {
+		var sealed *mixedRecoverySeal
+		prepare := func() {
+			if !mixedNativeTakeover() {
+				return
+			}
+			sealed = sealMixedRecoveryStores(t, ctx, dir, config, intent)
+			raw, err := os.ReadFile("/proc/" + strconv.Itoa(replicas.intent.Pid) + "/cmdline")
+			if err != nil {
+				t.Fatal(err)
+			}
+			sealed.retiredIntentArgs = strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+		}
+		verifyMixedNativeRecoverySource(t, ctx, dir, config, authority, replicas.intent, signers, release, artifact, prepare)
+		if mixedNativeTakeover() {
+			verifyMixedTakeoverAuthority(t, ctx, dir, config, intent, signers, "native-route-recovery-1", newMixedStageNodeClients(t, serverPEM, machines), first, second, replicas, inputs, candidate, sealed)
+		}
 	}
 	if fault == "upgrade" {
 		verifyMixedNativeRevisions(t, ctx, dir, config, intent, first, second, signers, release, inputs, candidate, replicas, newMixedStageNodeClients(t, serverPEM, machines))

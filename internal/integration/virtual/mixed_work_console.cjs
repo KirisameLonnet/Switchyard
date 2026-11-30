@@ -26,6 +26,15 @@ async function publishPrivateJSON(filename, value) {
   if (code !== 0) throw new Error(`Could not publish ${filename}`);
 }
 
+async function privateControlText(name) {
+  const command = spawn('docker', ['exec', '--user', '10000', container, 'cat', `/tmp/${name}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const chunks = [];
+  command.stdout.on('data', chunk => chunks.push(chunk));
+  const [code] = await once(command, 'close');
+  if (code !== 0) throw new Error('Could not read private native fixture input');
+  return Buffer.concat(chunks).toString('utf8').trim();
+}
+
 async function run() {
   const path = join(exchange, 'console.sock');
   await until(() => existsSync(path), 8000, 'private OPNsense serial socket');
@@ -75,7 +84,7 @@ async function run() {
     }
     await read(/^SWY_MIXED_PF_ACTIVE\r?\n/m, 70000);
     writeFileSync(join(exchange, 'opnsense-active'), '', { mode: 0o600 });
-    if (fault === 'recovery-source') {
+    if (fault === 'recovery-source' || fault === 'recovery-takeover') {
       await until(() => existsSync(join(exchange, 'recovery-source-start')), 40000, 'sealed native recovery source');
       send('SWY_MIXED_RECOVERY_SOURCE');
       await read(/^SWY_MIXED_RECOVERY_PROJECTION_READY\r?\n/m, 15000);
@@ -92,8 +101,21 @@ async function run() {
       const observed = await read(/^\{"switchyardFixture":"mixed-pf-route-recovery","proof":(\{[^\r\n]*\})\}\r?\n/m, 30000);
       await publishPrivateJSON('mixed-native-recovery-pf.json', observed);
     }
-    if (fault === 'upgrade') {
-      for (const version of [2, 3]) {
+    if (fault === 'recovery-takeover') {
+      await until(() => existsSync(join(exchange, 'takeover-start')), 65000, 'restored native takeover challenge');
+      const bundleURL = await privateControlText('mixed-native-takeover-pf-url');
+      if (!/^http:\/\/10\.0\.2\.2:\d+\/bundle\/[0-9a-f]{48}\.tar$/.test(bundleURL)) throw new Error('Invalid private takeover bundle URL');
+      send('SWY_MIXED_TAKEOVER');
+      send(bundleURL);
+      const observed = await read(/^\{"switchyardFixture":"mixed-pf-route-takeover","proof":(\{[^\r\n]*\})\}\r?\n/m, 40000);
+      await publishPrivateJSON('mixed-native-takeover-pf.json', observed);
+      await until(() => existsSync(join(exchange, 'takeover-authority-active')), 60000, 'independently active successor');
+      send('SWY_MIXED_TAKEOVER_ACTIVE');
+      await read(/^SWY_MIXED_PF_TAKEOVER_ACTIVE\r?\n/m, 25000);
+      writeFileSync(join(exchange, 'opnsense-takeover-active'), '', { mode: 0o600 });
+    }
+    if (fault === 'upgrade' || fault === 'recovery-takeover') {
+      for (const version of (fault === 'upgrade' ? [2, 3] : [2])) {
         await until(() => existsSync(join(exchange, `upgrade-snapshot-${version}`)), 90000, 'next native capability snapshot');
         send(`SWY_MIXED_UPGRADE_SNAPSHOT_${version}`);
         for (const family of ['ipv4', 'ipv6']) {
@@ -105,6 +127,10 @@ async function run() {
         send(`SWY_MIXED_UPGRADE_START_${version}`);
         const active = await read(/^SWY_MIXED_PF_UPGRADE_ACTIVE=(\d+)\r?\n/m, 70000);
         if (Number(active) !== version) throw new Error('different native PF version');
+        if (fault === 'recovery-takeover') {
+          await read(/^SWY_MIXED_PF_RETIRED_REJECTED\r?\n/m, 18000);
+          writeFileSync(join(exchange, 'opnsense-retired-rejected'), '', { mode: 0o600 });
+        }
       }
     }
     if (fault === 'linux-confirmed') {

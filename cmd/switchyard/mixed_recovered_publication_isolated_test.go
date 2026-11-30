@@ -32,7 +32,7 @@ import (
 func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir string, old serveConfig,
 	recovery recoveryReservationConfig, restored *clientv3.Client, provider testProviderTLS, signers mixedReleaseSigners,
 	nodes mixedStageNodeClients, first, second *http.Client, replicas routedSchedulingReplicas,
-	inputs domain.CompilationInputs, original []byte,
+	inputs domain.CompilationInputs, original []byte, presealed ...*mixedRecoverySeal,
 ) {
 	t.Helper()
 	native, socket, ca := startServeTestKratosVariant(t, ctx, dir, recovery.KratosDSN, provider, nil)
@@ -73,6 +73,12 @@ func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir stri
 	}
 	if actual := run("activate-recovered-authority"); !bytes.Equal(actual, prepared) {
 		t.Fatal("mixed activation did not replay")
+	}
+	if mixedNativeTakeover() {
+		if len(presealed) == 0 {
+			t.Fatal("missing native recovery seal")
+		}
+		restartMixedRetiredIntent(t, ctx, dir, presealed[0], old)
 	}
 	for _, replica := range replicas.processes {
 		if err := replica.Signal(syscall.SIGCONT); err != nil {
@@ -126,6 +132,21 @@ func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir stri
 		next.Ory.Whoami, next.Ory.CAPEM, next.BootstrapSocket = recovery.RestoredKratos.Endpoint, recovery.RestoredKratos.CAPEM, socket
 		startServeTestReplica(t, ctx, dir, *next, replicas.addresses[i])
 	}
+	if mixedNativeTakeover() {
+		writeServeTestFile(t, "/tmp/mixed-native-authority-active", []byte("active\n"))
+	}
+	if mixedNativeTakeover() {
+		retired := configs[0]
+		retired.HTTPListen = replicas.addresses[0]
+		retired.ETCD.CertFile, retired.ETCD.KeyFile = old.ETCD.CertFile, old.ETCD.KeyFile
+		file := filepath.Join(dir, "retired-writer-successor-config.json")
+		writeServeTestJSON(t, file, retired)
+		out, err := exec.CommandContext(ctx, "/tmp/switchyard", "serve", "--config", file).CombinedOutput()
+		if err == nil || !bytes.Contains(out, []byte("recovery authority:")) {
+			t.Fatalf("old writer credential adopted the new epoch: %v %s", err, out)
+		}
+		t.Log("actual successor startup rejected the original writer certificate even with the new epoch, restored endpoint and valid read-only authority configuration")
+	}
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -143,9 +164,16 @@ func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir stri
 	if code != http.StatusOK {
 		t.Fatalf("mixed recovered login: %d %s", code, raw)
 	}
-	inputs.Generation++
+	if mixedNativeTakeover() {
+		inputs = mixedUpgradeInputs(t, ctx, inputs, 2)
+	} else {
+		inputs.Generation++
+	}
 	registerServeCompilationInputs(t, ctx, dir, configs[0], inputs)
 	candidate := bytes.Replace(original, []byte(`"id":"tunnel"`), []byte(`"id":"recovered-policy"`), 1)
+	if mixedNativeTakeover() {
+		candidate = bytes.Replace(original, []byte(`"id":"mixed-ipv4"`), []byte(`"id":"mixed-ipv4-recovered"`), 1)
+	}
 	if bytes.Equal(candidate, original) {
 		t.Fatal("the recovered publication needs a new policy")
 	}
@@ -163,6 +191,9 @@ func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir stri
 	if code != http.StatusOK || protojson.Unmarshal(raw, &result) != nil || result.Revision != 2 {
 		t.Fatalf("mixed recovered commit: %d %s", code, raw)
 	}
+	if mixedNativeTakeover() {
+		writeServeTestFile(t, "/tmp/mixed-native-recovered-published", []byte("published\n"))
+	}
 	checkConfirmed := func(expected map[string]uint64) {
 		t.Helper()
 		for _, browser := range []*http.Client{first, second} {
@@ -179,10 +210,17 @@ func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir stri
 		}
 	}
 	checkConfirmed(map[string]uint64{mixedLinuxScope.NodeID: 1, mixedPFScope.NodeID: 1})
+	if mixedNativeTakeover() {
+		writeServeTestFile(t, "/tmp/mixed-native-recovered-pending-checked", []byte("checked\n"))
+	}
 	complete := func(scope domain.NodeRecoveryScope, phase domain.NativeStage) {
 		t.Helper()
 		var p domain.RouteStagePermit
-		waitServeTestWithin(t, ctx, nil, 12*time.Second, "recovered "+scope.NodeID+" "+string(phase), func() bool {
+		timeout := 12 * time.Second
+		if mixedNativeTakeover() {
+			timeout = 60 * time.Second
+		}
+		waitServeTestWithin(t, ctx, nil, timeout, "recovered "+scope.NodeID+" "+string(phase), func() bool {
 			rows, err := restored.Get(ctx, mixedStagePrefix(recovery.IntentRoot, scope)+"current/", clientv3.WithPrefix())
 			if err != nil {
 				return false
@@ -205,9 +243,32 @@ func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir stri
 		}
 		signer := domain.NodeRecoverySigner{Scope: scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
 		proof := proofs[scope]
-		if p.Assignment.Epoch != recovery.NextEpoch || p.Assignment.Fence != 2 || p.AttemptFence != 2 ||
+		if p.Assignment.Epoch != recovery.NextEpoch || p.Assignment.Fence != 2 || p.AttemptFence < 2 || !mixedNativeTakeover() && p.AttemptFence != 2 ||
 			p.Assignment.VerifyTakeoverPredecessor(proof.Measurement.Challenge.Source.Measurement.Challenge.Activation, proof, signer) != nil {
 			t.Fatal("post-takeover stage lost its signed predecessor or monotonic fence")
+		}
+		if mixedNativeTakeover() {
+			waitServeTestWithin(t, ctx, nil, 60*time.Second, "actual recovered native signature "+scope.NodeID+" "+string(phase), func() bool {
+				rows, err := restored.Get(ctx, mixedStagePrefix(recovery.IntentRoot, scope)+"current/"+enc(p.Target.StepID))
+				var current struct{ Permit domain.RouteStagePermit }
+				if err != nil || len(rows.Kvs) != 1 || json.Unmarshal(rows.Kvs[0].Value, &current) != nil {
+					return false
+				}
+				p = current.Permit
+				receipt, err := restored.Get(ctx, mixedStagePrefix(recovery.IntentRoot, scope)+"receipts/"+enc(p.OperationID))
+				if err != nil || len(receipt.Kvs) == 0 {
+					return false
+				}
+				var signed domain.SignedRouteStageReceipt
+				if len(receipt.Kvs) != 1 || json.Unmarshal(receipt.Kvs[0].Value, &signed) != nil || signed.Verify(p, signer) != nil ||
+					p.Assignment.Release.WorkID != result.WorkId || p.Assignment.VerifyTakeoverPredecessor(proof.Measurement.Challenge.Source.Measurement.Challenge.Activation, proof, signer) != nil ||
+					receipt.Kvs[0].Version != 1 || receipt.Kvs[0].CreateRevision <= rows.Kvs[0].ModRevision {
+					t.Fatal("recovered actual native signature changed its target or history")
+				}
+				return true
+			})
+			t.Logf("actual recovered native stage: node=%s stage=%s attempt=%d epoch=%s", scope.NodeID, phase, p.AttemptFence, p.Assignment.Epoch)
+			return
 		}
 		replica := 0
 		if phase == domain.ActivateIngress {
@@ -237,7 +298,9 @@ func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir stri
 		}
 	}
 	complete(mixedPFScope, domain.ActivateIngress)
-	checkConfirmed(map[string]uint64{mixedLinuxScope.NodeID: 1, mixedPFScope.NodeID: 2})
+	if !mixedNativeTakeover() {
+		checkConfirmed(map[string]uint64{mixedLinuxScope.NodeID: 1, mixedPFScope.NodeID: 2})
+	}
 	complete(mixedLinuxScope, domain.ActivateIngress)
 	for _, browser := range []*http.Client{first, second} {
 		code, raw := serveTestRequest(t, ctx, browser, http.MethodGet, "/v1/commit-work?tenantId=tenant-a&resourceId=policy&workId="+result.WorkId, nil, false)
@@ -250,6 +313,12 @@ func verifyMixedRecoveredPublication(t *testing.T, ctx context.Context, dir stri
 				t.Fatalf("recovered mixed Work lost confirmation: %s", raw)
 			}
 		}
+	}
+	if mixedNativeTakeover() {
+		writeServeTestFile(t, "/tmp/mixed-native-recovered-confirmed", []byte("confirmed\n"))
+		waitServeTestWithin(t, ctx, nil, 40*time.Second, "actual recovered dual-stack traffic", func() bool { _, err := os.Stat("/tmp/mixed-native-recovered-packets"); return err == nil })
+		t.Log("actual original cluster SIGKILL, paired restore, Linux/PF durable takeover, original cluster and controllers resurrection rejection, independent activation and subsequent formal native publication passed in the same topology")
+		return
 	}
 	t.Log("actual independent activation, resumed old serve rejection, fresh recovered login, formal mixed revision " + strconv.FormatUint(result.Revision, 10) + " publication and eight fixture-signed stages passed; native handoff and replacement remain separate acceptance")
 }

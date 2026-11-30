@@ -5,8 +5,13 @@ prepare_formal_mixed_nodes() {
   if [ "$mixed_fault" = linux-confirmed ]; then prepare_reverse_mixed_nodes; return; fi
   prepare_formal_opnsense_node
   cp "$pf_fixture/mixed_work_opnsense_guest.sh" "$work/pf-iso/mixed-work.sh"
-  if [ "$mixed_fault" = recovery-source ]; then
+  if [ "$mixed_fault" = recovery-source ] || [ "$mixed_fault" = recovery-takeover ]; then
     cp "$pf_fixture/mixed_work_recovery_guest.sh" "$work/pf-iso/mixed-recovery.sh"
+    if [ "$mixed_fault" = recovery-takeover ]; then
+      cp "$pf_fixture/mixed_work_takeover_guest.sh" "$work/pf-iso/mixed-takeover.sh"
+      cp "$pf_fixture/mixed_work_upgrade_guest.sh" "$work/pf-iso/mixed-upgrade.sh"
+      . "$root/internal/integration/orykratos/mixed_takeover_fixture.sh"
+    fi
   fi
   if [ "$mixed_fault" = upgrade ]; then
     cp "$pf_fixture/mixed_work_upgrade_guest.sh" "$work/pf-iso/mixed-upgrade.sh"
@@ -332,7 +337,12 @@ exercise_formal_mixed_nodes() {
     mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
   fi
   if [ "$mixed_fault" = upgrade ]; then exercise_mixed_stage_upgrade; fi
-  if [ "$mixed_fault" = recovery-source ]; then
+  if [ "$mixed_fault" = recovery-source ] || [ "$mixed_fault" = recovery-takeover ]; then
+	if [ "$mixed_fault" = recovery-takeover ]; then
+      wait_mixed_marker route-identity-sealed 400
+      restore_identity_database identity_exact
+      docker exec --user 10000 "$ory" touch /tmp/route-identity-restored
+    fi
     wait_mixed_marker mixed-native-recovery-ready 300
     stop_mixed_linux_follower
     docker cp "$ory:/tmp/mixed-native-recovery-linux-projection.json" "$work/"
@@ -353,6 +363,7 @@ exercise_formal_mixed_nodes() {
     mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082
     mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
   fi
+  if [ "$mixed_fault" = recovery-takeover ]; then exercise_mixed_native_takeover; fi
   docker exec "$node" "$native_nft" list chain inet route_fixture managed_classification
   docker exec "$node" "$native_nft" list chain inet route_fixture managed_forwarding
   docker exec "$node" cat /tmp/mixed-linux-follower.jsonl

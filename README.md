@@ -2,9 +2,9 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值、部分离线编译、受授权的当前意图读取和提交、策略包控制台、首次 Linux 阻断与固定双栈路由安装，以及接入角色、当前意图、意图提交和工作记录查询的 Protobuf 契约。完整路径编译、跨节点持续协调和其他控制台流程仍在实现中。
+当前仓库包含策略求值、受授权的意图预览与提交、策略操作控制台、Linux/OpenWrt/OPNsense 受控原生安装，以及固定双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。更完整的路径组合、原生清单采集及其他控制台流程仍在实现中。
 
-OpenWrt 已实测首次双栈阻断的真实转发、已有连接、整机重启、未确认批次回退和 netifd 接口循环。平台验收使用 UCI/ubus 和原生服务生命周期，LuCI 是可选界面。OPNsense 已实测原生网关安装和本地回退，跨平台故障补偿仍在实现。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
+OpenWrt 已实测首次双栈阻断的真实转发、已有连接、整机重启、未确认批次回退和 netifd 接口循环。平台验收使用 UCI/ubus 和原生服务生命周期，LuCI 是可选界面。OPNsense 已实测原生网关安装、本地回退及混合拓扑的跨平台故障防护。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
 
 本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。下文列出账户禁用、改密、重置和独立权威恢复的运维入口。Cloudflare 不属于系统运行的必需依赖。
 
@@ -42,7 +42,7 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 恢复授权校验成功后，使用同一运维配置运行 `switchyard prepare-node-takeover`。Linux 节点在现有节点配置中增加 `nextEpoch`、使用新只读凭据的 `restoredIntent` 及 `restoredIntentServerKeySha256`，再运行 `switchyard node-stage-takeover --config NODE_CONFIG --sign-key KEY_FILE`。运维用 `switchyard record-node-takeover --config RECOVERY_RESERVATION_CONFIG --receipt FILE` 收录各节点回执，再用 `switchyard confirm-node-takeover --config RECOVERY_RESERVATION_CONFIG` 核对全部节点。节点保留已安装规则并持久推进 fence，控制面仍保持维护。[节点接管隔离验证](verification/recovery-node-takeover-2026-11-25.json)
 
-混合 v2 使用同一 `prepare-node-takeover` / `confirm-node-takeover`，路由节点分别运行 `node-routed-stage-takeover` 或 `node-opnsense-stage-takeover`，均提供 `--config FILE --sign-key FILE`，PF 另提供 `--management FILE`。配置增加 `nextEpoch`、新集群只读 `restoredIntent` 和 `restoredIntentServerKeySha256`。独立权威权限须覆盖原 head/epoch/checkpoint 和自身路由接管挑战；新集群权限只覆盖镜像及该作用域精确分配、历史、当前许可和激活。运维通过 `record-route-takeover --receipt FILE` 收录。节点持久 fence 在输出前生效，旧代次被本地执行入口拒绝。当前已通过真实存储恢复的控制面联测及本地持久文件测试，控制面已完成独立启用和新版本发布，真实双平台接管及再次原生安装仍在验收中。[接管协议验证范围](verification/mixed-route-takeover-protocol-2026-12-01.json)
+混合 v2 使用同一 `prepare-node-takeover` / `confirm-node-takeover`，路由节点分别运行 `node-routed-stage-takeover` 或 `node-opnsense-stage-takeover`，均提供 `--config FILE --sign-key FILE`，PF 另提供 `--management FILE`。配置增加 `nextEpoch`、新集群只读 `restoredIntent` 和 `restoredIntentServerKeySha256`。独立权威权限须覆盖原 head/epoch/checkpoint 和自身路由接管挑战；新集群权限只覆盖镜像及该作用域精确分配、历史、当前许可和激活。运维通过 `record-route-takeover --receipt FILE` 收录。节点持久 fence 在输出前生效，旧代次被本地执行入口拒绝。同一 Linux/PF 双栈拓扑已实测旧意图库停止、逐节点持久接管、旧集群和旧控制器复活隔离，以及新代次正式启用后的版本发布和原生安装。[双平台原生接管验收](verification/mixed-native-takeover-2026-12-01.json)
 
 启用混合路由后，运行凭据还需只读原 epoch 的 `headKey/successors/<epoch>/node-takeover/routes/receipt/<tenant>/<node>/<namespace>`，各段使用现有 Base64URL 无填充编码。只授已登记作用域的精确键。首次新版本分配绑定该原签名和原确认水位，节点同时核对本机持久 fence；后续同代次发布使用普通前序。缺少证明或权限时保持拒绝，并保留可验证的原安装确认。[接管后发布控制面验收范围](verification/mixed-recovered-publication-2026-12-01.json)
 

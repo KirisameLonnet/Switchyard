@@ -98,3 +98,18 @@ evidence:
       - icsm-1057
     limitations:
       - 源、接管及新阶段节点签名均为夹具；旧意图库本轮未停止，没有真实 Linux/PF 接管/更版执行、双栈报文或断电验收。1057 保持 active。
+  - id: icsm-1087
+    title: 同拓扑旧意图库离线后的双平台原生接管、旧实例复活隔离及再次发布
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/mixed-native-takeover-2026-12-01.json
+    scenario: 同一真实 Linux/BIRD/nft/RPDB 与 OPNsense/PF 串联拓扑，正式封存两份存储后 SIGKILL 并回收旧意图 etcd。两端只读独立权威及恢复集群，持久原生接管签名精确重放并汇总，真实规则漂移拒绝推进 fence。新独立代次启用后重启原 etcd、恢复暂停的旧 serve 并拒绝其操作，原写证书冒用新代次被拒绝。新登录正式提交版本 2，两协调器及两个原生节点完成八阶段，两副本确认；新版本确认后两端仍拒绝旧许可，双栈批准/越权拒绝/独立流量正确。
+    version: 430137d 后独立源码树 5abcf6b9ecb0a1ffb382225a85790958f601272a；Linux 6.18.60、nft 1.1.7、BIRD 3.4.0、OPNsense 26.1.11_10/FreeBSD 14.3-p16、etcd 3.6.17、Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1057
+    limitations:
+      - 固定精确双栈主机/TCP、内联混合 v2、既有接口与网关，先封存及准备源挑战再停止旧库。独立恢复权威为同一持久集群的单调新代次，旧/新意图权威是不同集群及 TLS 身份；未迁移恢复权威集群。
+      - 不是三成员多数派丢失、接管中断电、S3 故障或任意拓扑验收。两节点 Work mTLS 和签名身份不同，独立权威及恢复意图库的只读节点证书共享，仅授本测试所需精确键。

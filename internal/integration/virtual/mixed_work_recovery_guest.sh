@@ -17,4 +17,8 @@ for pass in first replay; do
 done
 cmp "$client/recovery-first.json" "$client/recovery-replay.json"
 jq -nMc --slurpfile proof "$client/recovery-first.json" '{switchyardFixture:"mixed-pf-route-recovery",proof:$proof[0]}'
-start_mixed_pf_follower
+if [ -r /mnt/probe/mixed-takeover.sh ]; then
+  . /mnt/probe/mixed-takeover.sh
+else
+  start_mixed_pf_follower
+fi

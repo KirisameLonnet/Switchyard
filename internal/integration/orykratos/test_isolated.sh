@@ -11,7 +11,7 @@ case "$mode" in
 esac
 mixed_fault=${SWITCHYARD_MIXED_NATIVE_FAULT:-}
 case "$mode:$mixed_fault" in
-  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|serve-mixed-native:opnsense-confirmed|serve-mixed-native:linux-confirmed|serve-mixed-native:upgrade|serve-mixed-native:recovery-source|*:) ;;
+  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|serve-mixed-native:opnsense-confirmed|serve-mixed-native:linux-confirmed|serve-mixed-native:upgrade|serve-mixed-native:recovery-source|serve-mixed-native:recovery-takeover|*:) ;;
   *) echo 'unknown mixed native fault selection' >&2; exit 2 ;;
 esac
 routed_native=0
@@ -89,7 +89,7 @@ if [ "$serve_mode" = 1 ]; then
   GOPROXY=off GOSUMDB=off "${GO:-go}" run -tags switchyard_isolated_test ./internal/integration/orykratos/copytestbinary "$SWITCHYARD_ETCD_TEST_BINARY" "$work/etcd"
   chmod 0755 "$work/etcd"
 fi
-if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$recovery_mode" = 1 ]; then
+if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$mixed_fault" = recovery-takeover ] || [ "$recovery_mode" = 1 ]; then
   : "${SWITCHYARD_ETCD_TEST_ARCHIVE:?set SWITCHYARD_ETCD_TEST_ARCHIVE to the official etcd v3.6.17 linux/amd64 tarball}"
   archive_digest=$(sha256sum < "$SWITCHYARD_ETCD_TEST_ARCHIVE" | cut -d ' ' -f 1)
   if [ "$archive_digest" != '5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c' ]; then
@@ -296,7 +296,7 @@ if [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-no
   . "$root/internal/integration/orykratos/wireguard_node_fixture.sh"
   prepare_formal_wireguard_node
 fi
-if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$recovery_mode" = 1 ]; then
+if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$mixed_fault" = recovery-takeover ] || [ "$recovery_mode" = 1 ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-console ] || [ "$routed_console" != 0 ]; then
@@ -394,7 +394,7 @@ if [ "$mode" = serve-node ] || [ "$large_node" = 1 ] || [ "$recovery_mode" = 1 ]
   . "$root/internal/integration/orykratos/published_node_fixture.sh"
   prepare_published_node
 fi
-if [ "$mode" = serve-identity-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$recovery_mode" = 1 ]; then
+if [ "$mode" = serve-identity-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$mixed_fault" = recovery-takeover ] || [ "$recovery_mode" = 1 ]; then
   . "$root/internal/integration/orykratos/identity_restore_fixture.sh"
   prepare_identity_restore
 fi
@@ -522,6 +522,7 @@ elif [ "$mode" = serve-wireguard-node ] || [ "$mode" = serve-wireguard-interval-
 elif [ "$mode" = serve-mixed-native ]; then
   mixed_test_timeout=190s
   if [ "$mixed_fault" = upgrade ]; then mixed_test_timeout=270s; fi
+  if [ "$mixed_fault" = recovery-takeover ]; then mixed_test_timeout=320s; fi
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_MIXED_NATIVE_FAULT="$mixed_fault" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$mixed_test_timeout" &

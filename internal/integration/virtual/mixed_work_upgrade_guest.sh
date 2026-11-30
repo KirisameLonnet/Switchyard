@@ -1,5 +1,5 @@
 # Sourced in the same disposable PF guest after its original activation.
-for version in 2 3; do
+for version in ${mixed_upgrade_versions:-2 3}; do
   IFS= read -r action
   test "$action" = "SWY_MIXED_UPGRADE_SNAPSHOT_$version"
   kill -TERM "$follower"
@@ -26,4 +26,11 @@ for version in 2 3; do
   grep -F "pass in quick on vtnet0 route-to (vtnet1 $expected4) inet proto tcp from 192.0.2.2 to 203.0.113.80 port = 18081" "/tmp/mixed-upgrade-$version-pf"
   grep -F "pass in quick on vtnet0 route-to (vtnet1 $expected6) inet6 proto tcp from 2001:db8:1::2 to 2001:db8:80::1 port = 18081" "/tmp/mixed-upgrade-$version-pf"
   printf 'SWY_MIXED_PF_UPGRADE_ACTIVE=%s\n' "$version"
+  if [ "${mixed_upgrade_versions:-}" = 2 ]; then
+    pfctl -sr > /tmp/mixed-after-successor-before-retired
+    reject_retired_pf_permit late-old-permit
+    pfctl -sr > /tmp/mixed-after-successor-after-retired
+    cmp /tmp/mixed-after-successor-before-retired /tmp/mixed-after-successor-after-retired
+    echo SWY_MIXED_PF_RETIRED_REJECTED
+  fi
 done

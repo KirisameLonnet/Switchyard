@@ -25,10 +25,17 @@ import (
 	"switchyard/internal/domain"
 )
 
-func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, original *clientv3.Client,
-	signers mixedReleaseSigners, recoveryID string, nodes mixedStageNodeClients, first, second *http.Client,
-	replicas routedSchedulingReplicas, inputs domain.CompilationInputs, candidate []byte,
-) {
+type mixedRecoverySeal struct {
+	pair              identityCheckpointConfig
+	snapshot          string
+	retiredIntentArgs []string
+}
+
+func mixedNativeTakeover() bool {
+	return os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "recovery-takeover"
+}
+
+func sealMixedRecoveryStores(t *testing.T, ctx context.Context, dir string, config serveConfig, original *clientv3.Client) *mixedRecoverySeal {
 	t.Helper()
 	cluster := func(dsn string) string {
 		t.Helper()
@@ -58,6 +65,22 @@ func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string,
 	const identityDSN = "postgres://localtest@127.0.0.1:15432/identity_exact?sslmode=disable"
 	pair.ProductDSN, pair.KratosDSN = identityDSN, identityDSN
 	pair.ProductClusterID, pair.KratosClusterID = cluster(identityDSN), cluster(identityDSN)
+	return &mixedRecoverySeal{pair: pair, snapshot: snapshot}
+}
+
+func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, original *clientv3.Client,
+	signers mixedReleaseSigners, recoveryID string, nodes mixedStageNodeClients, first, second *http.Client,
+	replicas routedSchedulingReplicas, inputs domain.CompilationInputs, candidate []byte, presealed ...*mixedRecoverySeal,
+) {
+	t.Helper()
+	var sealed *mixedRecoverySeal
+	if len(presealed) != 0 {
+		sealed = presealed[0]
+	}
+	if sealed == nil {
+		sealed = sealMixedRecoveryStores(t, ctx, dir, config, original)
+	}
+	pair, snapshot := sealed.pair, sealed.snapshot
 	target, restored, peerKey, _ := startServeTestEtcdAs(t, ctx, dir, "reserve-matching", snapshot, "intent-client")
 	target.Root = config.ETCD.Root
 	res, err := restored.Get(ctx, target.Root+"/authority/writer-head")
@@ -72,7 +95,7 @@ func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string,
 	keys := []string{target.Root + "/authority/writer-head"}
 	for _, scope := range []domain.NodeRecoveryScope{mixedLinuxScope, mixedPFScope} {
 		prefix := mixedStagePrefix(target.Root, scope)
-		rows, err := original.Get(ctx, prefix+"activated")
+		rows, err := restored.Get(ctx, prefix+"activated")
 		var activated domain.SignedRouteStageReceipt
 		if err != nil || len(rows.Kvs) != 1 || json.Unmarshal(rows.Kvs[0].Value, &activated) != nil {
 			t.Fatal("missing original scoped activation")
@@ -81,7 +104,25 @@ func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string,
 		keys = append(keys, prefix+"assignment", prefix+"assignment-history/"+encode(p.Assignment.Epoch)+"/"+strconv.FormatUint(p.Assignment.Fence, 10),
 			prefix+"activated", prefix+"operations/"+encode(p.OperationID), prefix+"receipts/"+encode(p.OperationID), prefix+"current/"+encode(p.Target.StepID))
 	}
-	serveTestNodeACL(t, ctx, restored, "intent", keys...)
+	if mixedNativeTakeover() {
+		const role = "recovered-route-node"
+		if _, err := restored.RoleAdd(ctx, role); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range keys {
+			if _, err := restored.RoleGrantPermission(ctx, role, key, "", clientv3.PermissionType(clientv3.PermRead)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := restored.UserRevokeRole(ctx, "intent-node", "fixture-node"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := restored.UserGrantRole(ctx, "intent-node", role); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		serveTestNodeACL(t, ctx, restored, "intent", keys...)
+	}
 	node := target
 	node.CertFile, node.KeyFile = filepath.Join(dir, "reserve-matching-node.pem"), filepath.Join(dir, "reserve-matching-node-key.pem")
 	nodeTLS, err := etcdClientTLS(node)
@@ -143,6 +184,9 @@ func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string,
 		t.Fatal(err)
 	}
 	defer closeAuthority()
+	if mixedNativeTakeover() {
+		stageMixedNativeTakeover(t, ctx, dir, config, recovery, node, authorityClientForMixed(t, ctx, config.Recovery.ETCD), round)
+	}
 	for index, challenge := range round.Routes {
 		scope := challenge.Source.Measurement.Challenge.Activation.Receipt.Permit.Target.Scope
 		key := signers.linux
@@ -161,17 +205,37 @@ func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string,
 		if err != nil || serveTestDigest(projected) != challenge.Source.Measurement.Challenge.Activation.Receipt.Permit.Assignment.ProjectedArtifactDigest {
 			t.Fatalf("scoped restored projection: %v", err)
 		}
-		if _, err := maintenance.ReadRouteTakeoverProjection(ctx, original, challenge); err == nil {
+		probe, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
+		_, sourceErr := maintenance.ReadRouteTakeoverProjection(probe, original, challenge)
+		cancel()
+		if sourceErr == nil {
 			t.Fatal("source cluster substituted for the reserved restored cluster")
 		}
 		if _, err := etcd.RouteTakeoverPeerVerifier(challenge, []string{strings.Repeat("f", 64)}); err == nil {
 			t.Fatal("wrong restored TLS identity was accepted")
 		}
-		measurement := domain.RouteTakeoverMeasurement{Version: domain.RouteTakeoverMeasurementVersion, Challenge: challenge, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
-			ObservationDigest: challenge.Source.Measurement.ObservationDigest, JournalDigest: challenge.Source.Measurement.JournalDigest}
-		proof, err := domain.SignRouteTakeover(measurement, key)
-		if err != nil {
-			t.Fatal(err)
+		var proof domain.SignedRouteTakeover
+		if mixedNativeTakeover() {
+			side := "linux"
+			if scope == mixedPFScope {
+				side = "pf"
+			}
+			waitServeTestWithin(t, ctx, nil, 50*time.Second, "actual native "+side+" takeover", func() bool {
+				return readAuthorizeInput("/tmp/mixed-native-takeover-"+side+".json", &proof, 256<<10) == nil
+			})
+			if proof.Verify(challenge, identity) != nil {
+				t.Fatal("actual native takeover did not bind the reserved challenge")
+			}
+			t.Logf("actual %s durable route takeover public key: %s", side, identity.PublicKey)
+			t.Logf("actual %s durable route takeover proof: %s", side, testJSON(t, proof))
+		} else {
+			measurement := domain.RouteTakeoverMeasurement{Version: domain.RouteTakeoverMeasurementVersion, Challenge: challenge, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+				ObservationDigest: challenge.Source.Measurement.ObservationDigest, JournalDigest: challenge.Source.Measurement.JournalDigest}
+			var err error
+			proof, err = domain.SignRouteTakeover(measurement, key)
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		receipt := filepath.Join(dir, "route-takeover-"+strconv.Itoa(index)+".json")
 		forged := proof
@@ -200,6 +264,10 @@ func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string,
 	if err != nil || len(mirror.Kvs) != 1 || !strings.HasPrefix(string(mirror.Kvs[0].Value), "maintenance:") {
 		t.Fatal("takeover confirmation opened the restored writer")
 	}
-	verifyMixedRecoveredPublication(t, ctx, dir, config, recovery, restored, testProviderTLS{providerCA, providerCert, providerKey}, signers, nodes, first, second, replicas, inputs, candidate)
+	verifyMixedRecoveredPublication(t, ctx, dir, config, recovery, restored, testProviderTLS{providerCA, providerCert, providerKey}, signers, nodes, first, second, replicas, inputs, candidate, sealed)
+	if mixedNativeTakeover() {
+		t.Log("actual native mixed source, restored target and durable takeover signatures all matched the independently reserved successor")
+		return
+	}
 	t.Log("formal mixed route source cohorts, actual paired PostgreSQL/etcd restore, successor reservation, real grant staging, scoped restored mTLS projection and takeover challenge/receipt/aggregate replay passed; native source/takeover signatures are fixtures in this control-plane test; actual successor activation and publication are covered, native fencing or packet routing is not claimed")
 }

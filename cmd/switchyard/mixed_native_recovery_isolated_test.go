@@ -25,7 +25,7 @@ import (
 )
 
 func verifyMixedNativeRecoverySource(t *testing.T, ctx context.Context, dir string, config serveConfig, authority *clientv3.Client, oldIntent *os.Process,
-	signers mixedReleaseSigners, release domain.RouteStageRelease, artifact []byte,
+	signers mixedReleaseSigners, release domain.RouteStageRelease, artifact []byte, beforeStop ...func(),
 ) {
 	t.Helper()
 	const recoveryID = "native-route-recovery-1"
@@ -54,6 +54,9 @@ func verifyMixedNativeRecoverySource(t *testing.T, ctx context.Context, dir stri
 	var round etcd.RouteRecoveryRound
 	if err != nil || json.Unmarshal(raw, &round) != nil || len(round.Challenges) != 2 {
 		t.Fatalf("native route source round: %v %s", err, raw)
+	}
+	for _, prepare := range beforeStop {
+		prepare()
 	}
 	if oldIntent == nil || oldIntent.Kill() != nil {
 		t.Fatal("could not stop the actual original intent etcd")
