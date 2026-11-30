@@ -3,7 +3,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
@@ -46,26 +45,6 @@ func archiveLinuxStageActivation(journal *nodeJournal, record linuxActivationRec
 		return err
 	}
 	return writeStageArchive(journal, "route-activation-history-"+digest+".json", record)
-}
-
-func writeStageArchive(journal *nodeJournal, file string, value any) error {
-	var previous json.RawMessage
-	found, err := journal.readRecord(file, routeStageJournalLimit, &previous)
-	if err != nil {
-		return err
-	}
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	if found {
-		var compact bytes.Buffer
-		if json.Compact(&compact, previous) != nil || !bytes.Equal(compact.Bytes(), encoded) {
-			return ErrJournal
-		}
-		return nil
-	}
-	return journal.writeRecord(file, routeStageJournalLimit, value)
 }
 
 func (e RoutedExecutor) linuxStagePredecessor(journal *nodeJournal, a domain.RouteStageAssignment, key ed25519.PrivateKey) (linuxActivationRecord, compiler.StagedRouteNodeArtifact, error) {

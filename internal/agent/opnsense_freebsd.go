@@ -20,14 +20,15 @@ const opnsenseJournalSchema = "switchyard.node-opnsense-gateway.v1"
 const opnsenseJournalLimit = 384 << 10
 
 type OPNsenseAssignment struct {
-	UnconfirmedInitial   bool
-	StageStepID          string
-	StageAssignmentFence uint64
-	Permit               domain.OPNsensePlanPermit
-	Rules                []domain.OPNsenseRuleEvidence
-	ReturnRoutes         []domain.OPNsenseReturnRoute
-	Ingress              []opnsense.IngressIdentity
-	DataDevices          map[string]bool
+	UnconfirmedInitial           bool
+	StageStepID                  string
+	StageAssignmentFence         uint64
+	StagePredecessorNativeDigest string `json:"stagePredecessorNativeSha256,omitempty"`
+	Permit                       domain.OPNsensePlanPermit
+	Rules                        []domain.OPNsenseRuleEvidence
+	ReturnRoutes                 []domain.OPNsenseReturnRoute
+	Ingress                      []opnsense.IngressIdentity
+	DataDevices                  map[string]bool
 }
 
 type OPNsenseInstallResult struct {
@@ -268,17 +269,30 @@ func renewVerifiedOPNsenseGateway(ctx context.Context, journal *nodeJournal, rec
 	return result, nil
 }
 
-// advancingOPNsenseRevision accepts exactly one successor target revision over
-// a durably verified prior one, under the same immutable release identity and
-// with the prior revision's exact applied gateways as the new pre-state.
+// Unstaged revisions advance contiguously. Staged revisions may skip targets
+// only after the caller has verified the signed predecessor and bound its
+// exact native journal digest; both require its applied gateways as pre-state.
 func advancingOPNsenseRevision(record opnsenseJournalRecord, next OPNsenseAssignment) bool {
 	verified, p := record.Permit, next.Permit
 	if record.Result == nil || record.Recovery == nil || verified.TargetRevision == 0 ||
-		p.TargetRevision != verified.TargetRevision+1 || p.ExpectedCurrentRevision != verified.TargetRevision ||
-		p.OperationID == verified.OperationID || p.NodeFence != verified.NodeFence+1 ||
+		p.TargetRevision <= verified.TargetRevision || p.ExpectedCurrentRevision != verified.TargetRevision ||
+		p.OperationID == verified.OperationID || p.NodeFence <= verified.NodeFence ||
 		p.NodeRecoveryScope != verified.NodeRecoveryScope || p.ReleaseResourceID != verified.ReleaseResourceID || p.AuthorityEpoch != verified.AuthorityEpoch ||
 		p.AuthorityGeneration != verified.AuthorityGeneration || p.PlanHash == verified.PlanHash ||
 		len(record.Recovery.Rules) != len(next.Rules) {
+		return false
+	}
+	if next.StageStepID != "" {
+		fence := record.StageAssignmentFence
+		if fence == 0 {
+			fence = 1
+		}
+		digest, err := digestOPNsenseStageValue(record)
+		if record.StageStepID != next.StageStepID || next.StageAssignmentFence <= fence ||
+			err != nil || next.StagePredecessorNativeDigest != digest {
+			return false
+		}
+	} else if p.TargetRevision != verified.TargetRevision+1 || p.NodeFence != verified.NodeFence+1 || next.StagePredecessorNativeDigest != "" {
 		return false
 	}
 	// Every leased rule must start exactly where the verified revision left it.

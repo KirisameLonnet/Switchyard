@@ -98,3 +98,33 @@ func TestAdvancingOPNsenseRevision(t *testing.T) {
 		})
 	}
 }
+
+func TestAdvancingOPNsenseStagedRevision(t *testing.T) {
+	a := revisionTestGateway("SWY_PACKET_A", "epair0a", "opt1", "198.51.100.14")
+	b := revisionTestGateway("SWY_PACKET_B", "epair1a", "opt1", "198.51.101.15")
+	previous := revisionTestVerified(revisionTestPermit(1, 0, 1, "pf-initial", revisionTestDigest("1")), []domain.OPNsenseRuleEvidence{revisionTestEvidence(a, b)})
+	previous.StageStepID = revisionTestDigest("e")
+	digest, err := digestOPNsenseStageValue(previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := OPNsenseAssignment{StageStepID: previous.StageStepID, StageAssignmentFence: 5, StagePredecessorNativeDigest: digest,
+		Permit: revisionTestPermit(5, 1, 9, "pf-staged-skip", revisionTestDigest("2")), Rules: []domain.OPNsenseRuleEvidence{revisionTestEvidence(b, a)}}
+	if !advancingOPNsenseRevision(previous, next) {
+		t.Fatal("explicit staged predecessor could not skip unconfirmed assignments")
+	}
+	for _, mutate := range []func(*OPNsenseAssignment){
+		func(a *OPNsenseAssignment) { a.StagePredecessorNativeDigest = revisionTestDigest("0") },
+		func(a *OPNsenseAssignment) { a.StagePredecessorNativeDigest = "" },
+		func(a *OPNsenseAssignment) { a.StageAssignmentFence = 1 },
+		func(a *OPNsenseAssignment) { a.StageStepID = revisionTestDigest("0") },
+		func(a *OPNsenseAssignment) { a.Permit.ExpectedCurrentRevision = 4 },
+		func(a *OPNsenseAssignment) { a.Permit.NodeFence = 1 },
+	} {
+		candidate := next
+		mutate(&candidate)
+		if advancingOPNsenseRevision(previous, candidate) {
+			t.Fatal("inexact staged predecessor advanced native state")
+		}
+	}
+}

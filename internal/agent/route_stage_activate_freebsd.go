@@ -32,7 +32,7 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	key ed25519.PrivateKey, authorize func(context.Context) ([]byte, error),
 ) (domain.SignedRouteStageReceipt, error) {
 	var empty domain.SignedRouteStageReceipt
-	if ctx == nil || authorize == nil || !validInitialOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
+	if ctx == nil || authorize == nil || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
 		return empty, domain.ErrRouteStagePermit
 	}
 	if err := ensureOPNsenseJournalDirectory(); err != nil {
@@ -49,6 +49,11 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	if err != nil || found && checkpoint.SignerPublicKey != signer {
 		return empty, errors.Join(ErrOPNsenseNode, err)
 	}
+	if checkpoint.Proof != nil {
+		if err := archiveOPNsenseStageActivation(journal, checkpoint); err != nil {
+			return empty, err
+		}
+	}
 	renew := found && !checkpoint.Permit.Equal(permit)
 	if renew && !canRenewOPNsenseStageActivation(checkpoint, permit, time.Now()) {
 		return empty, ErrOPNsenseNode
@@ -64,9 +69,16 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	if err != nil {
 		return empty, err
 	}
-	assignment, err := initialOPNsenseStageAssignment(permit, artifact.OPNsense)
+	assignment, err := opnsenseStageAssignment(permit, artifact.OPNsense)
 	if err != nil {
 		return empty, err
+	}
+	if permit.Assignment.PredecessorDigest != "" {
+		previous, _, err := readOPNsenseStagePredecessor(journal, permit, key)
+		if err != nil {
+			return empty, err
+		}
+		assignment.StagePredecessorNativeDigest = previous.NativeDigest
 	}
 	expiry, err := time.Parse(time.RFC3339, assignment.Permit.ExpiresAt)
 	if err != nil || !time.Now().Before(expiry) {
@@ -81,10 +93,22 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	if !found || renew {
 		var previous opnsenseJournalRecord
 		exists, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &previous)
-		if err != nil || exists && (!renew || !previous.valid() || previous.Phase != "restored" ||
-			previous.StageStepID != permit.Target.StepID || previous.Permit.NodeFence > checkpoint.Permit.AttemptFence ||
-			!opnsensePermitRenewed(previous.Permit, assignment.Permit)) {
+		retry := renew && previous.valid() && previous.Phase == "restored" && previous.StageStepID == permit.Target.StepID &&
+			previous.Permit.NodeFence <= checkpoint.Permit.AttemptFence && opnsensePermitRenewed(previous.Permit, assignment.Permit)
+		successor := !renew && previous.valid() && previous.Phase == "verified" && advancingOPNsenseRevision(previous, assignment)
+		if err != nil || exists && !retry && !successor || !exists && permit.Assignment.PredecessorDigest != "" {
 			return empty, ErrOPNsenseNode
+		}
+		if successor {
+			old, _, err := readOPNsenseStagePredecessor(journal, permit, key)
+			if err != nil {
+				return empty, err
+			}
+			before := OPNsenseAssignment{Permit: previous.Permit, Rules: previous.Recovery.Rules, Ingress: previous.Recovery.Ingress}
+			guard, _, _, observeErr := observeEffectiveOPNsenseGuard(ctx, journal, old, previous, before, key)
+			if observeErr != nil || guard.Protected {
+				return empty, errors.Join(ErrOPNsenseNode, observeErr)
+			}
 		}
 		checkpoint = opnsenseStageActivation{Schema: opnsenseActivationStageSchema, Permit: permit, SignerPublicKey: signer}
 		if err := journal.writeRecord(file, routeStageJournalLimit, checkpoint); err != nil {
@@ -147,6 +171,9 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 	if err := journal.writeRecord(file, routeStageJournalLimit, checkpoint); err != nil {
 		return empty, err
 	}
+	if err := archiveOPNsenseStageActivation(journal, checkpoint); err != nil {
+		return empty, err
+	}
 	return proof, nil
 }
 
@@ -165,7 +192,7 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 	key ed25519.PrivateKey, authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
 ) (domain.SignedRouteStageObservation, error) {
 	var empty domain.SignedRouteStageObservation
-	if ctx == nil || authorize == nil || !validInitialOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
+	if ctx == nil || authorize == nil || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
 		return empty, domain.ErrRouteStageObservation
 	}
 	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)
@@ -197,7 +224,7 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 	if err != nil {
 		return empty, err
 	}
-	assignment, err := initialOPNsenseStageAssignment(permit, artifact.OPNsense)
+	assignment, err := opnsenseStageAssignment(permit, artifact.OPNsense)
 	if err != nil {
 		return empty, err
 	}
@@ -243,9 +270,9 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 	return domain.SignRouteStageObservation(sample, key)
 }
 
-func initialOPNsenseStageAssignment(p domain.RouteStagePermit, plan *compiler.OPNsenseStagedPlan) (OPNsenseAssignment, error) {
+func opnsenseStageAssignment(p domain.RouteStagePermit, plan *compiler.OPNsenseStagedPlan) (OPNsenseAssignment, error) {
 	var empty OPNsenseAssignment
-	if !validInitialOPNsenseStageActivation(p) || plan == nil || len(plan.Native.Routes) == 0 || len(plan.ReturnPaths) != len(plan.Native.Routes) {
+	if !validOPNsenseStageActivation(p) || plan == nil || len(plan.Native.Routes) == 0 || len(plan.ReturnPaths) != len(plan.Native.Routes) {
 		return empty, domain.ErrRouteStagePermit
 	}
 	r := p.Assignment.Release
@@ -253,7 +280,8 @@ func initialOPNsenseStageAssignment(p domain.RouteStagePermit, plan *compiler.OP
 	native := domain.OPNsensePlanPermit{NodeRecoveryScope: p.Target.Scope, OperationID: p.OperationID,
 		AuthorityEpoch: p.Assignment.Epoch, AuthorityGeneration: p.Assignment.AuthorityGeneration, NodeFence: p.AttemptFence,
 		ReleaseResourceID: r.ResourceID, ReleaseWorkID: r.WorkID, TargetRevision: r.Revision, InputGeneration: r.InputGeneration,
-		PlanHash: r.PlanHash, ArtifactDigest: r.ArtifactDigest, ExpiresAt: expiry.UTC().Format(time.RFC3339)}
+		ExpectedCurrentRevision: p.Assignment.ExpectedRevision,
+		PlanHash:                r.PlanHash, ArtifactDigest: r.ArtifactDigest, ExpiresAt: expiry.UTC().Format(time.RFC3339)}
 	result := OPNsenseAssignment{UnconfirmedInitial: true, StageStepID: p.Target.StepID, DataDevices: make(map[string]bool)}
 	if p.Assignment.Fence > 1 {
 		result.StageAssignmentFence = p.Assignment.Fence
@@ -323,9 +351,9 @@ func verifyOPNsenseStagePreparations(ctx context.Context, journal *nodeJournal, 
 	return nil
 }
 
-func validInitialOPNsenseStageActivation(p domain.RouteStagePermit) bool {
+func validOPNsenseStageActivation(p domain.RouteStagePermit) bool {
 	return p.Valid() && p.Target.Platform == "opnsense" && p.Target.Stage == domain.ActivateIngress &&
-		p.Assignment.Fence == 1 && p.Assignment.ExpectedRevision == 0
+		(p.Assignment.Fence == 1 && p.Assignment.ExpectedRevision == 0 && p.Assignment.PredecessorDigest == "" || p.Assignment.PredecessorDigest != "")
 }
 
 func opnsenseActivationStageFile(step string, fence uint64) string {
@@ -340,7 +368,7 @@ func readOPNsenseStageActivation(journal *nodeJournal, file string) (opnsenseSta
 	}
 	signer, err := base64.RawURLEncoding.DecodeString(record.SignerPublicKey)
 	if err != nil || len(signer) != ed25519.PublicKeySize || record.Schema != opnsenseActivationStageSchema ||
-		!validInitialOPNsenseStageActivation(record.Permit) || (record.Proof == nil) != (record.NativeDigest == "") {
+		!validOPNsenseStageActivation(record.Permit) || (record.Proof == nil) != (record.NativeDigest == "") {
 		return opnsenseStageActivation{}, false, ErrJournal
 	}
 	if record.Proof != nil {

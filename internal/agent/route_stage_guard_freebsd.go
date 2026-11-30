@@ -48,7 +48,7 @@ func ObserveOPNsenseRouteGuard(ctx context.Context, permit domain.RouteStagePerm
 ) (domain.SignedRouteStageGuardObservation, error) {
 	var empty domain.SignedRouteStageGuardObservation
 	pin, found := permit.LocalProtectionPin()
-	if ctx == nil || authorize == nil || !found || !validInitialOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
+	if ctx == nil || authorize == nil || !found || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize {
 		return empty, domain.ErrRouteStageObservation
 	}
 	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)

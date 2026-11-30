@@ -37,11 +37,8 @@ if [ -r /mnt/probe/staged-activation-power-cut.sh ]; then
 fi
 if [ -x /mnt/probe/agent.test ]; then
   df -T /tmp
-  if [ -r /mnt/probe/confirm-readback.sh ]; then
-    # The current-observation fixture still needs the node's own journal and
-    # successor-revision rules to hold on the real native platform.
-    /mnt/probe/agent.test -test.run '^TestAdvancingOPNsenseRevision$' -test.v -test.timeout 18s
-  else
+  /mnt/probe/agent.test -test.run '^TestAdvancingOPNsense(Staged)?Revision$' -test.v -test.timeout 18s
+  if [ ! -r /mnt/probe/confirm-readback.sh ]; then
     /mnt/probe/agent.test -test.run '^TestNodeJournalSurvivesOwnerCrash$' -test.v -test.timeout 18s
   fi
 fi

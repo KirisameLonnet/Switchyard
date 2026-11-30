@@ -225,4 +225,5 @@ if [ -f /mnt/probe/activate-route-stage ]; then
     prepare_protect replica --refresh > "$work/stage-guard-protect-sample.json"
   fi
   jq -ncM --slurpfile result "$work/stage-activated.json" '{switchyardFixture:"pf-staged-activation",result:$result[0]}'
+  if [ -r /mnt/probe/staged-successor.sh ]; then . /mnt/probe/staged-successor.sh; fi
 fi

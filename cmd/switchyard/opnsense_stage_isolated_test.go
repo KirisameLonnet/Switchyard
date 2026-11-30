@@ -26,7 +26,7 @@ import (
 
 func opnsenseStageActivationFixture() bool {
 	mode := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE")
-	return mode == "1" || mode == "follow" || mode == "abort" || opnsensePowerCutFixture()
+	return mode == "1" || mode == "follow" || mode == "abort" || mode == "upgrade" || opnsensePowerCutFixture()
 }
 
 func opnsensePowerCutFixture() bool {
@@ -313,5 +313,8 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 	t.Logf("real OPNsense ActivateIngress switched the scoped TCP path for v2 %s, reported through both Work replicas and kept the Linux scope awaiting", hash)
 	if abort {
 		t.Log("OPNsense installed the same frozen target under a new attempt fence after scoped watchdog recovery")
+	}
+	if os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE") == "upgrade" {
+		verifyOPNsenseStageRevisions(t, ctx, dir, config, intent, browser, peer, inputs, candidate, assignment.Release, traffic, run)
 	}
 }

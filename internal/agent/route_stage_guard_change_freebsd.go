@@ -79,7 +79,7 @@ func opnsenseGuardAssignment(stage opnsenseStageActivation, native opnsenseJourn
 	if err != nil {
 		return OPNsenseAssignment{}, err
 	}
-	assignment, err := initialOPNsenseStageAssignment(stage.Permit, artifact.OPNsense)
+	assignment, err := opnsenseStageAssignment(stage.Permit, artifact.OPNsense)
 	if err != nil || !reflect.DeepEqual(assignment.Permit, native.Permit) || !reflect.DeepEqual(assignment.Rules, native.Recovery.Rules) ||
 		!reflect.DeepEqual(assignment.Ingress, native.Recovery.Ingress) || !reflect.DeepEqual(assignment.ReturnRoutes, native.Recovery.ReturnRoutes) {
 		return OPNsenseAssignment{}, ErrJournal
@@ -138,7 +138,7 @@ func finishOPNsenseGuardChange(journal *nodeJournal, permit domain.RouteStagePer
 func ChangeOPNsenseRouteGuard(ctx context.Context, management opnsense.ManagementPath, permit domain.RouteStagePermit,
 	key ed25519.PrivateKey, action string, authorize OPNsenseGuardChangeAuthorizer,
 ) (string, error) {
-	if ctx == nil || authorize == nil || !validInitialOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize || action != "protect" && action != "resume" {
+	if ctx == nil || authorize == nil || !validOPNsenseStageActivation(permit) || len(key) != ed25519.PrivateKeySize || action != "protect" && action != "resume" {
 		return "", domain.ErrRouteStagePermit
 	}
 	journal, err := openNodeJournal(opnsense.GatewayJournalDirectory)

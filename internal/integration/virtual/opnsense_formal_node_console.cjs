@@ -161,7 +161,7 @@ async function run() {
       await publish('/tmp/pf-node-result.json', JSON.parse(reply).result);
       process.stdout.write('Live OPNsense persisted and reported native PrepareReturn via both official stage mTLS listeners.\n');
       const activationMode = process.env.SWITCHYARD_PF_TEST_STAGE_ACTIVATE;
-      if (['1', 'follow', 'abort', 'power-cut', 'power-cut-conflict'].includes(activationMode)) {
+      if (['1', 'follow', 'abort', 'upgrade', 'power-cut', 'power-cut-conflict'].includes(activationMode)) {
         await read(/^SWY_PF_AWAIT_ACTIVATION\r?\n/m, 8000);
         const activation = await until(() => readControlFile('/tmp/pf-stage-activate-request.json'), 15000, 'signed prerequisites for native activation');
         await sendRequest(activation);
@@ -208,6 +208,24 @@ async function run() {
         const [installed] = await read(/^(?:\{"switchyardFixture":"pf-staged-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, process.env.SWITCHYARD_PF_TEST_ROUTE_GUARD === '1' ? 100000 : 54000);
         if (!installed.startsWith('{')) throw new Error(`OPNsense activation failed: ${installed}`);
         await publish('/tmp/pf-stage-activate-result.json', JSON.parse(installed).result);
+        if (activationMode === 'upgrade') {
+          for (const version of [2, 3]) {
+            const prefix = `/tmp/pf-stage-upgrade-${version}`;
+            const [snapshot] = await read(/^(?:\{"switchyardFixture":"pf-staged-upgrade-observation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 16000);
+            if (!snapshot.startsWith('{') || JSON.parse(snapshot).version !== version) throw new Error('missing fresh native PF successor');
+            await publish(`${prefix}-observation.json`, JSON.parse(snapshot));
+            const prepared = await until(() => readControlFile(`${prefix}-prepare.json`), 16000, 'new PF stage preparations');
+            await sendRequest(prepared);
+            const [, ready] = await read(/^SWY_PF_UPGRADE_PREPARED=(\d+)\r?\n/m, 20000);
+            if (Number(ready) !== version) throw new Error('different PF preparation version');
+            await publish(`${prefix}-prepared`, true);
+            const next = await until(() => readControlFile(`${prefix}-activate.json`), 12000, 'new PF activation');
+            await sendRequest(next);
+            const [result] = await read(/^(?:\{"switchyardFixture":"pf-staged-upgrade-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 30000);
+            if (!result.startsWith('{') || JSON.parse(result).version !== version) throw new Error(`PF successor failed: ${result}`);
+            await publish(`${prefix}-installed.json`, JSON.parse(result).result);
+          }
+        }
         if (activationMode === 'abort') {
           process.stdout.write('Live OPNsense restored the unsealed native PF activation while the management link was disconnected.\n');
           await read(/^SWY_PF_AWAIT_CENTRAL_RECOVERY_CHECK\r?\n/m, 8000);

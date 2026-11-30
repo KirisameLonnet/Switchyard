@@ -44,3 +44,17 @@ evidence:
       - icsm-1055
     limitations:
       - 精确主机对与相同 PF 作用域集合；静态 IPv6 邻居；PF 保护窗口未注入整机断电、磁盘满或真实 SIGKILL；后继、接管和规模另行验收。
+  - id: icsm-1080
+    title: OPNsense 混合分阶段后继安装与签名历史原生联测
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/opnsense-staged-successor-native-2026-11-30.json
+    scenario: 真实 OPNsense 来宾、双 serve、Work mTLS 和 etcd；PF 分阶段 1→2→3 实际切换 B→A→B，绑定原确认签名及完整原生日志，保留逐代回执与历史，拒绝有效旧许可领取，历史回执重放不改写新原生状态。Linux 未安装。
+    version: fc34b28 后源码树 8d87948c088e5c6eb39793d042ebbae375e9af6e；OPNsense 26.1.11_10、FreeBSD 14.3-p16、QEMU 11.1.3、Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1056
+    limitations:
+      - 仅单 PF 节点 IPv4 TCP；双平台同拓扑后继、在途连接、后继故障窗口及已恢复未确认批次被不同分配取代仍待验收；icsm-1056 保持 active。

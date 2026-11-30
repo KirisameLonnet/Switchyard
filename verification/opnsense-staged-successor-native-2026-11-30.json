@@ -1,0 +1,55 @@
+{
+  "date": "2026-11-30",
+  "tasks": [
+    "icsm-1056"
+  ],
+  "checkout": {
+    "baseCommit": "fc34b28",
+    "testedSourceTree": "8d87948c088e5c6eb39793d042ebbae375e9af6e",
+    "scope": "独立交付树的 PF 分阶段后继、旧原生归档和关联原生夹具；排除主树既有清单/过境 WIP。随后只加入规范和验证元数据。"
+  },
+  "environment": {
+    "control": "真实双 serve、Work 节点 mTLS、Ory Kratos、PostgreSQL 17.7、etcd 3.6.17 意图和独立恢复权威；Go 1.27.4-X:nodwarf5",
+    "native": "OPNsense 26.1.11_10、FreeBSD 14.3-p16、QEMU 11.1.3/KVM；原生 Automation 模型/Config 锁、configd、活动 PF、FIB 和管理 TLS 路径。",
+    "labDiskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "isolation": "rootless Docker 29.9.3 的无外部网络专用来宾；临时 qcow2 写层、私有 VNET 流量端点与控制面链接，无生产配置或宿主路由变更。",
+    "scope": "单个 PF 节点与独立 Linux 阻断作用域；Linux 未安装，Work 始终 partial。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_PF_TEST_APPLY=stage-return SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_STAGE_ACTIVATE=upgrade internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "transcriptSha256": "def91115048da869b83efe35b18e90752064fa42b0d2f1eebf4792e1958d4c29",
+      "nativeSerialSha256": "8535d3ad06875eb657d5183c6d8cba8d7dba8032334d552e24a1d46ddfec3add",
+      "result": "TestIsolatedServeBrowser 145.03s；首次阶段准备/原生激活与后继/前向回退 1→2→3 均通过。FreeBSD 原生执行既有连续版本负例、新分阶段原生摘要/fence 单元用例与私有日志 owner crash 用例。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "2ea3482f880e778c4c40d1402558673bd397497cf08c81da45e725aae841476d",
+      "scope": "独立交付树的规范校验、Go vet/单元测试、API 一致性、前端测试/类型/构建及工作区检查通过；随后只加入本条验证元数据。"
+    }
+  ],
+  "verified": [
+    "正式 HTTPS 预览、提交、制品下载、分配与签发产生三个 Work。来宾以自己的节点 mTLS 身份和 Ed25519 密钥实际领取、执行、签名并上报阶段结果；没有使用夹具节点回执。",
+    "每个新版本都用来宾实际模型与活动 PF 重新采集候选网关证据，并重新冻结对应转发/回程见证。版本 1 选 B，版本 2 选 A，版本 3 以新发布复制原意图再选 B。",
+    "新分配绑定最后已确认原激活签名。节点用固定作用域密钥核对历史签名与原生日志摘要，并重读当前已确认原生规则及保护状态，当前网关须等于原批次目标，未知或仍受保护前态拒绝。",
+    "原激活检查点及完整已验证原生日志分别按回执/日志摘要归档，旧文件不被新版本替换。来宾逐字比较前一版原生日志与归档，以及原激活检查点和保留文件；正式 etcd 历史回执也逐字保留。",
+    "仅经过上述前序验证并绑定确切原生日志摘要的阶段分配，可使用更高目标、assignment fence 与尝试 fence；原 v1 连续修订约束保留。原生 FreeBSD 单元用例验证分配间隙和各种错误摘要/步骤/修订/fence 拒绝，但未据此声称已完成原生跨间隙安装。",
+    "每版分别完成本机出口、回程、入口保护和激活，新准备不推进旧确认水位；新的真实激活签名和水位一致，两副本 Work 返回新修订的部分确认，Linux 不被误报已安装。",
+    "新分配创建后，在旧许可仍有效时使用正式 claim-route-stage 命令检查旧领取被拒绝。旧 CLI 可拒绝旧调用或返回已记录的精确原历史签名；两种情况下当前原生配置及完整 PF 原字节均不变，不把历史 ACK 当作写授权。",
+    "每版使用真实 IPv4 TCP 连接核对批准路径、被拒来源、已监听越权端口及独立来源的原出口。只改变受管网关字段，保留相邻 ACL 和无关流量。"
+  ],
+  "diagnostics": [
+    "第一次后继夹具误读 assignment.fence，实际字段为 assignment.assignmentFence；首次激活已通过，修正字段后重新运行。",
+    "第二次后继解析结构遗漏原生观察包装中的 switchyardFixture/version，严格解码正确拒绝未知字段；修正夹具完整结构，不放宽解析器。",
+    "第三次已完成第二版本原生切换；夹具把旧许可到期后的原历史回执 ACK 误判为写授权。改为明确测试有效旧许可领取拒绝，同时允许逐字一致的历史签名重放并核对原生状态不变。"
+  ],
+  "limitations": [
+    "单 PF 节点、IPv4 TCP，不是双平台同一拓扑的三版本及双栈联合验收。Linux 未安装，icsm-1056 保持 active。",
+    "管理范围为固定原生 UUID/租约和网关字段。没有据此声明任意规则增删、选择器/顺序变更、在途受管连接保留或吞吐/规模通过。既有受管连接由夹具在变更前按原主机范围排空。",
+    "本轮没有注入后继版本 SIGKILL/过期/整机断电。首次版本既有恢复验收仍沿用原证据，不能替代后继故障矩阵。",
+    "当前后继要求本机原生日志仍为已确认前序；未确认的 PF 原生批次已占用日志后被不同分配取代尚未实现，保持明确拒绝。",
+    "已完成 resume 的 guard-change 可按其签名结果核对未保护前态，但本轮没有对此后继分支做原生验证；正在保护或未完成的变更拒绝。跨独立权威接管另行验收。"
+  ]
+}
