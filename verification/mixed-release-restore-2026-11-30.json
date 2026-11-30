@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-30",
+  "task": "icsm-1050",
+  "evidence": "icsm-1082",
+  "checkout": {
+    "baseCommit": "dacc813",
+    "testedSourceTree": "74bf0e15d98c4a6d44511e7bb737eb1903585fdb",
+    "scope": "独立交付树，排除原工作树预存清单/过境 WIP；文档及验收元数据随后加入。"
+  },
+  "environment": {
+    "control": "真实双 serve、正式 HTTPS 预览/提交/下载、Ory Kratos 26.2.0、PostgreSQL 17.7、etcd 3.6.17 意图集群及独立恢复权威；Go 1.27.4。",
+    "restore": "维护后实际 etcd snapshot，官方 etcdutl 3.6.17 恢复到不同 ID 的隔离集群，重新生成 mTLS 身份；正例和三个篡改/缺失镜像独立启动。",
+    "isolation": "rootless Docker 29.9.3，network-none 容器；无生产配置和原生网络变更。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-restore",
+      "exit": 0,
+      "durationSeconds": 8.08,
+      "transcriptSha256": "dbeae1227853d8b60c63732eee70aba4f4240d9836afd258a2337ee49a60441a"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "152a147edde49e9e014572b77f819902c52d2cb06e29d78f15335c81ed8b41f7",
+      "scope": "独立交付树的规范、Go vet/单元测试、API 一致性、前端测试/类型/构建及工作区检查；随后只补证据和生命周期元数据。"
+    }
+  ],
+  "exactReleases": [
+    {
+      "schema": "switchyard.mixed-route.release.v1",
+      "revision": 1,
+      "workId": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+      "planHash": "53960d36e8358278258e3916ea92a01c7596d4e04ab844b00cde1ac9758dff1d",
+      "artifactDigest": "278ec6eca689d5603ecc27e9862d299e9c88ab7da8583fdee3bc2ee5dad7a0b4",
+      "bytes": 11445
+    },
+    {
+      "schema": "switchyard.mixed-route.release.v2",
+      "revision": 2,
+      "workId": "work-0a9669526c481dd5ca76e0a78445ec8abdb7144054e6c4d10b826bfeddb20e2e",
+      "planHash": "89371ec49c15414729cd229de8a33002a2784e74dbbd71909109dcf7ea3d199f",
+      "artifactDigest": "e992e82436aa2353d1d3992e03686b6e560502c875729b4e3ce3f238ac35885f",
+      "bytes": 12419
+    }
+  ],
+  "verified": [
+    "两个混合编译版本分别通过正式预览、提交并持久发布。checkpoint-authority 将完整内容摘要记录于独立恢复权威；恢复到不同集群 ID 后 audit-restore 成功。",
+    "read-restored-release 在固定线性快照中核对整份封存内容，从该快照提取同一原子创建修订的不可变版本、审计、Work 和发布清单；两版所有响应身份、PlanHash、制品摘要及原字节均与封存前相等。",
+    "对每版分别执行交付 explain-plan 和 Linux/PF project-route-plan，再用对应既有平台验证器核对投影及真实路由解释；错误命名空间明确拒绝。",
+    "错 authorityId 的原始输出为 authority is unavailable or this writer is fenced；错集群、错资源、两版缺失发布清单及 v2 清单内原字节篡改均返回 sealed release object is unavailable or does not match its immutable manifest，exit status 1；未输出部分制品 JSON。",
+    "正式旧运行入口在维护后返回 503；全部正负例结束后旧意图与匹配恢复集群的 writer mirror 均仍为 maintenance。"
+  ],
+  "limitations": [
+    "本轮两版均为内联制品；缺失的是实际 release KV 清单，篡改同时改变 KV 版本和制品字节。未以此声称外置 S3 对象故障验证；外置存储已有单独恢复证据。",
+    "固定 Linux/PF 作用域及精确路由夹具；没有原生节点执行或跨权威接管，1057 继续负责该范围。",
+    "运维入口需要可读完整封存命名空间的私有凭据，不替代运行期资源授权。"
+  ]
+}

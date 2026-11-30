@@ -32,9 +32,10 @@ const mixedScheduleMode = "serve-mixed-schedule"
 const mixedStageMode = "serve-mixed-stages"
 const mixedStageScheduleMode = "serve-mixed-stage-schedule"
 const mixedNativeMode = "serve-mixed-native"
+const mixedRestoreMode = "serve-mixed-restore"
 
 func mixedServeMode(mode string) bool {
-	return mode == mixedReleaseMode || mode == mixedScheduleMode || mixedStageTransportMode(mode)
+	return mode == mixedReleaseMode || mode == mixedScheduleMode || mode == mixedRestoreMode || mixedStageTransportMode(mode)
 }
 
 func mixedStageTransportMode(mode string) bool {
@@ -136,6 +137,10 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 	}
 	release := domain.RouteStageRelease{ResourceID: "policy", WorkID: published.WorkId, Revision: published.Revision,
 		InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: artifact.ArtifactDigest}
+	if mode == mixedRestoreMode {
+		verifyMixedReleaseRestore(t, ctx, dir, config, intent, first, second, artifact)
+		return
+	}
 	if mode == mixedNativeMode {
 		verifyMixedNativeStages(t, ctx, dir, config, intent, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines, replicas, inputs, candidate)
 		return

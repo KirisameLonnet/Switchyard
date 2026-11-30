@@ -8,6 +8,9 @@ import (
 	"io"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+	v1 "switchyard/api/switchyard/v1"
+
 	"switchyard/internal/adapters/etcd"
 )
 
@@ -20,13 +23,21 @@ type authorityCheckpointConfig struct {
 func runAuthorityCheckpoint(command string, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	file := flags.String("config", "", "private operator configuration file")
+	var tenant, resource, work singleArgument
+	flags.Var(&tenant, "tenant", "")
+	flags.Var(&resource, "resource", "")
+	flags.Var(&work, "work", "")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *file == "" || flags.NArg() != 0 {
 		return errors.New("usage: switchyard " + command + " --config FILE")
 	}
-	audit := command == "audit-restore"
+	readRelease := command == "read-restored-release"
+	if readRelease && (!tenant.set || !resource.set || !work.set) || !readRelease && (tenant.set || resource.set || work.set) {
+		return errors.New("invalid restored release read scope")
+	}
+	audit := command == "audit-restore" || readRelease
 	var config authorityCheckpointConfig
 	if err := readAuthorizeInput(*file, &config, 128<<10); err != nil ||
 		config.Intent.Root == "" || audit != (config.RestoredClusterID != 0) {
@@ -69,6 +80,19 @@ func runAuthorityCheckpoint(command string, args []string, out io.Writer) error 
 		return err
 	}
 	defer intent.Close()
+	if readRelease {
+		row, err := maintenance.ReadRestoredRelease(ctx, intent, config.Intent.Root, config.RestoredClusterID, tenant.value, resource.value, work.value)
+		if err != nil {
+			return err
+		}
+		raw, err := protojson.Marshal(&v1.GetCommitWorkArtifactResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID,
+			Revision: row.Revision, PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest, Artifact: row.Artifact.Content})
+		if err != nil {
+			return err
+		}
+		_, err = out.Write(append(raw, '\n'))
+		return err
+	}
 	var checkpoint etcd.WriterCheckpoint
 	if audit {
 		checkpoint, err = maintenance.CompareRestoredCheckpoint(ctx, intent, config.Intent.Root, config.RestoredClusterID)

@@ -28,3 +28,17 @@ evidence:
       - icsm-1056
     limitations:
       - 固定精确主机/TCP、既有网关/接口、同权威三版本；本轮故障为 Linux 后继写后中断，不据此声称 PF 后继硬断电、不同分配接续未确认 PF 批次、任意拓扑/吞吐规模或跨权威接管。旧原生调用复用 icsm-1079/1080，控制面旧许可及分配间隙复用 icsm-1078。
+  - id: icsm-1082
+    title: 混合 v1/v2 封存后正式读取、解释与作用域投影恢复联测
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/mixed-release-restore-2026-11-30.json
+    scenario: 正式 HTTPS 发布混合 v1/v2，实际维护封存并从快照恢复独立 mTLS etcd；正式 read-restored-release 精确读取两版，explain-plan 与 Linux/PF 投影核对。缺清单、篡改、错作用域/集群/权威均明确拒绝。
+    version: dacc813 后独立源码树 74bf0e15d98c4a6d44511e7bb737eb1903585fdb；Go 1.27.4、etcd 3.6.17、Kratos 26.2.0、PostgreSQL 17.7、rootless Docker 29.9.3
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1050
+    limitations:
+      - 本轮为内联制品及真实缺清单/字节篡改；不声明 S3 故障或原生节点跨权威接管。

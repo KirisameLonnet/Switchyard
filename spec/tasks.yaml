@@ -13406,7 +13406,7 @@ tasks:
       - icsm-78
   - id: icsm-1050
     title: 验收混合 v1/v2 已发布制品的封存与精确恢复
-    status: ready
+    status: done
     priority: medium
     intent: verify
     parent: icsm-931
@@ -13417,6 +13417,9 @@ tasks:
       - icsm-122
     dependsOn:
       - icsm-929
+    lifecycle: accepted
+    readiness: ready
+    notes: icsm-1082 在独立交付树以真实双 serve、mTLS etcd、独立恢复权威和快照恢复验收混合 v1/v2 内联原制品；正式 read-restored-release、解释及两平台投影核对原字节和 Work/PlanHash。缺两版清单、篡改字节、错资源/集群/权威均有实际拒绝输出。新入口保持维护，不作为 S3 故障或节点接管证据。make check 已在独立交付树通过。
   - id: icsm-1051
     title: 验收 OPNsense 持久安装回执的真实 Work ACK 丢失
     status: done

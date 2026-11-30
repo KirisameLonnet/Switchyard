@@ -24,6 +24,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 完成维护封存后，使用同一运维配置运行 `switchyard checkpoint-authority --config OPERATOR_CONFIG`，将该封存代次的意图内容摘要写入独立权威。运行 `switchyard audit-restore --config RESTORE_CONFIG` 核对封存快照的恢复结果。恢复配置使用目标集群的 `etcd` mTLS 连接和 `restoredClusterId`，并沿用原意图命名空间及退役代次的 `recoveryAuthority`。审核成功后仍处于维护状态。[恢复核对隔离验证](verification/restore-checkpoint-2026-11-25.json)
 
+保持维护时，运行 `switchyard read-restored-release --config RESTORE_CONFIG --tenant TENANT --resource RESOURCE --work WORK` 读取已封存的精确制品。命令核对独立 checkpoint 和完整恢复命名空间，返回 `GetCommitWorkArtifactResponse` JSON；配置凭据须具备完整封存范围读取权。制品、清单或权威不符时拒绝输出。混合 v1/v2 均可交给 `explain-plan` 和 `project-route-plan` 核对；v1 投影返回对应平台节点制品，v2 返回分阶段节点制品。此读取不启用后继写权限。[混合制品恢复验收](verification/mixed-release-restore-2026-11-30.json)
+
 含外置制品的历史要求在封存、恢复审核和后继恢复配置中提供同一制品存储的 `releaseObjects`，运维凭据只需读取。清单或原字节不可验证时保持维护。恢复精确对象后可继续签发，节点仍从作用域 etcd 记录接管。[跨存储恢复验收](verification/s3-checkpoint-recovery-2026-11-25.json)
 
 身份库恢复并收齐当前节点轮次的签名回执后，运行 `switchyard reserve-recovered-authority --config RECOVERY_RESERVATION_CONFIG`。在身份恢复配置的基础上加入 `restoredIntent`（新集群的 mTLS 连接及原命名空间）、`restoredIntentClusterId`、`restoredIntentServerKeySha256`（服务端公钥摘要数组）、`recoveryId` 和 `nextEpoch`。同一前序代次只有一个候选，精确重试执行同样的核对。候选保持维护，后继写权限需在恢复握手后激活。[后继代次隔离验证](verification/recovery-reservation-2026-11-25.json)
