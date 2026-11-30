@@ -66,7 +66,13 @@ designDescriptions:
 
           node-openwrt-inventory 沿用私有节点清单配置和现有签名发送器，固定来源为 openwrt-netifd；node-openwrt-inspect --inventory 仅输出原生诊断 census 及当前 collector 的 namespace device/inode，不分配权威接口 ID 或写入中央观察。运维先核对诊断范围，再显式配置到节点清单配置；发送器不自动放宽 namespace 校验。命名 UCI 节的本机映射独立于底层 L3 设备循环；已观察删除后保留 tombstone。UCI 节名可删除复用，当前仍明确 identity=uncertain，内核启动改变后不能仅靠同名声明证明跨启动连续性。首次提交和重建都不自动创建角色或绑定。OpenWrt 已在同一真实虚拟机完成 mTLS 签名到双副本的分页读取、底层设备替换、删除重建、接入点隔离、实际整机重启后新启动水位及旧启动拒绝；此范围不代表跨启动自动保持配置身份或出口可达性已证明。
 
-          InventoryService.GetInventoryObservation 与 HTTPS GET /v1/inventory/observation 按精确 tenant/node/namespace/ingressPoint/source 读取。inventory.get-observation 对 nodeId 单独授权，已有 inventory.get-subject 或策略读取权不会隐含此权利。每页在同一最终事务核对授权 fence/epoch 和形成结果的全部观察及启动记录。默认 32、最多 128 个接口，页游标绑定原签名原件摘要及页大小；任一观察字段变化返回 INVENTORY_CHANGED，要求从第一页重读。分页不缓存授权。没有观察返回 unknown；过期或退役启动返回原时间和 stale。完整节点、接入点角色与出口的汇总清单及平台专用配置身份采集仍需后续实现，不能由此单来源投影宣称完成。
+          OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的采集只支持原生根网络域，collector 必须显式配置 expectedJailId=0，并核对实际 security.jail.jailed；不把未配置或不同 jail 当作根域。以只读方式解析 /conf/config.xml 的 interfaces 配置键、if 和 descr，关联实际内核地址族、ifconfig 链路状态及 MTU。配置投影不保留密码、私钥、证书或其他节，错误也不带配置原文；前后配置摘要不一致时失败。缺少设备时保留声明并显示 unknown；不从 IFF_UP/IFF_RUNNING 推断物理链路可达，不从接口枚举推断逐客户端或出口精度。
+
+          FreeBSD 直接读取 kern.boot_id 的 16 字节内核随机启动标识，规范化为 UUID 文本；不使用进程随机数、主机名或可被时钟校正影响的启动时间来代替启动身份。原生契约来源为 FreeBSD releng/14.3 的 sys/kern/kern_mib.c（https://raw.githubusercontent.com/freebsd/freebsd-src/releng/14.3/sys/kern/kern_mib.c）。node-opnsense-inventory 复用相同签名发送器、作用域游标和私有持久映射；槽位 interfaces/<key> 可删除复用，当前 identity=uncertain，同一内核中明确删除后退役 UUID，跨启动不凭同名配置继承。读取及上报不修改 PF、FRR、原生配置或服务生命周期。node-opnsense-inspect --inventory 是只读诊断，不分配中央清单 ID。
+
+          原生版本 nativeVersion 属于签名快照摘要，HTTP/gRPC 投影返回同一原件的该字段。Linux 记录内核 release，OpenWrt 记录系统版本、原生 revision 及内核 release，OPNsense 记录系统及 FreeBSD 内核版本。历史 v1 快照缺字段时为未知版本，保持原有规范字节和签名，不补成当前服务版本；版本变化使快照及分页原件摘要改变。来源版本不授予策略或安装能力，未知或不支持版本不能被默认为受支持。
+
+          InventoryService.GetInventoryObservation 与 HTTPS GET /v1/inventory/observation 按精确 tenant/node/namespace/ingressPoint/source 读取。inventory.get-observation 对 nodeId 单独授权，已有 inventory.get-subject 或策略读取权不会隐含此权利。每页在同一最终事务核对授权 fence/epoch 和形成结果的全部观察及启动记录。默认 32、最多 128 个接口，页游标绑定原签名原件摘要及页大小；任一观察字段变化返回 INVENTORY_CHANGED，要求从第一页重读。分页不缓存授权。没有观察返回 unknown；过期或退役启动返回原时间和 stale。完整节点、接入点角色与出口的汇总清单及跨启动资源身份确认仍需后续实现，不能由此单来源投影宣称完成。
     requiredViews:
       - information
       - algorithm

@@ -136,7 +136,7 @@ func (s *Service) getInventoryObservation(ctx context.Context, req *v1.GetInvent
 		Observation: &v1.InventoryObservationMetadata{SchemaVersion: o.SchemaVersion, AuthorityId: o.AuthorityID, AuthorityEpoch: o.AuthorityEpoch, AuthorityGeneration: o.AuthorityGeneration,
 			TenantId: scope.TenantID, NodeId: scope.NodeID, NamespaceId: scope.NamespaceID, IngressPointId: scope.IngressPointID, SourceKind: req.SourceKind, SourceKey: source.NativeKey,
 			BootId: o.BootID, PreviousBootId: o.PreviousBootID, Sequence: o.Sequence, ObservedAt: o.ObservedAt, SnapshotHash: o.SnapshotHash, ObservationSha256: digest,
-			Complete: o.Snapshot.Complete, Visibility: visibility}, Interfaces: make([]*v1.NativeInventoryInterface, 0, size)}
+			Complete: o.Snapshot.Complete, Visibility: visibility, NativeVersion: o.Snapshot.NativeVersion}, Interfaces: make([]*v1.NativeInventoryInterface, 0, size)}
 	end := offset + size
 	if end > uint32(len(o.Snapshot.Interfaces)) {
 		end = uint32(len(o.Snapshot.Interfaces))

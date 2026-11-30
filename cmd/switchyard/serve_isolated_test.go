@@ -63,7 +63,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("unexpected isolation")
 	}
 	deadline := 85 * time.Second
-	if mode == inventoryOpenWrtServeMode {
+	if mode == inventoryOpenWrtServeMode || mode == inventoryOPNsenseServeMode {
 		deadline = 150 * time.Second
 	}
 	if mode == linuxStageReturnMode && os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-upgrade" {
@@ -1647,7 +1647,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 		if role == "server" && routedMultiServeMode(mode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.ParseIP(routedWorkControlAddress))
 		}
-		if role == "server" && (mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mode == inventoryOpenWrtServeMode) {
+		if role == "server" && (mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mode == inventoryOpenWrtServeMode || mode == inventoryOPNsenseServeMode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.IPv4(10, 0, 2, 2))
 		}
 		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)

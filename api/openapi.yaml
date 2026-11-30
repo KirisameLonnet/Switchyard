@@ -445,6 +445,9 @@ components:
                         - INVENTORY_VISIBILITY_AGGREGATE
                     type: string
                     format: enum
+                nativeVersion:
+                    type: string
+                    description: Empty in legacy observations means unknown; never infer a supported build.
         switchyard.v1.ListCommitWorkResponse:
             type: object
             properties:

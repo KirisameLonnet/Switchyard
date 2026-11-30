@@ -26,20 +26,39 @@ import (
 )
 
 func runNodeOPNsenseInspect(args []string, out io.Writer) error {
-	usage := errors.New("usage: switchyard node-opnsense-inspect --gateway NAME [--rule UUID --lease ID] | --return-destination IP")
+	usage := errors.New("usage: switchyard node-opnsense-inspect --inventory | --gateway NAME [--rule UUID --lease ID] | --return-destination IP")
 	flags := flag.NewFlagSet("node-opnsense-inspect", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var gateway, rule, lease, returnDestination singleArgument
+	var inventory bool
+	flags.BoolVar(&inventory, "inventory", false, "")
 	flags.Var(&gateway, "gateway", "")
 	flags.Var(&rule, "rule", "")
 	flags.Var(&lease, "lease", "")
 	flags.Var(&returnDestination, "return-destination", "")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 ||
-		gateway.set == returnDestination.set || rule.set != lease.set || rule.set && !gateway.set {
+		(!inventory && gateway.set == returnDestination.set) || inventory && (gateway.set || returnDestination.set || rule.set || lease.set) || rule.set != lease.set || rule.set && !gateway.set {
 		return usage
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
 	defer cancel()
+	if inventory {
+		root := uint32(0)
+		collector := agent.OPNsenseInventoryCollector{ExpectedJailID: &root}
+		census, err := collector.Collect(ctx)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(struct {
+			SchemaVersion string `json:"schemaVersion"`
+			Collector     struct {
+				ExpectedJailID uint32 `json:"expectedJailId"`
+			} `json:"collector"`
+			Census agent.NativeInventoryCensus `json:"census"`
+		}{"switchyard.opnsense-inventory-census.v1", struct {
+			ExpectedJailID uint32 `json:"expectedJailId"`
+		}{0}, census})
+	}
 	if returnDestination.set {
 		destination, err := netip.ParseAddr(returnDestination.value)
 		if err != nil {

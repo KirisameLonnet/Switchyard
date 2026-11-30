@@ -52,7 +52,11 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 	if err != nil {
 		return empty, err
 	}
-	result := NativeInventoryCensus{BootID: bootID, Interfaces: make([]NativeInventoryInterface, 0, len(interfaces))}
+	release, err := os.ReadFile("/proc/sys/kernel/osrelease")
+	if err != nil {
+		return empty, err
+	}
+	result := NativeInventoryCensus{BootID: bootID, NativeVersion: "Linux " + strings.TrimSpace(string(release)), Interfaces: make([]NativeInventoryInterface, 0, len(interfaces))}
 	for _, native := range interfaces {
 		if err := ctx.Err(); err != nil {
 			return empty, err

@@ -738,8 +738,10 @@ type InventoryObservationMetadata struct {
 	ObservationSha256   string                 `protobuf:"bytes,16,opt,name=observation_sha256,json=observationSha256,proto3" json:"observation_sha256,omitempty"`
 	Complete            bool                   `protobuf:"varint,17,opt,name=complete,proto3" json:"complete,omitempty"`
 	Visibility          InventoryVisibility    `protobuf:"varint,18,opt,name=visibility,proto3,enum=switchyard.v1.InventoryVisibility" json:"visibility,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Empty in legacy observations means unknown; never infer a supported build.
+	NativeVersion string `protobuf:"bytes,19,opt,name=native_version,json=nativeVersion,proto3" json:"native_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InventoryObservationMetadata) Reset() {
@@ -896,6 +898,13 @@ func (x *InventoryObservationMetadata) GetVisibility() InventoryVisibility {
 		return x.Visibility
 	}
 	return InventoryVisibility_INVENTORY_VISIBILITY_UNSPECIFIED
+}
+
+func (x *InventoryObservationMetadata) GetNativeVersion() string {
+	if x != nil {
+		return x.NativeVersion
+	}
+	return ""
 }
 
 type NativeInventoryInterface struct {
@@ -1230,7 +1239,7 @@ const file_switchyard_v1_inventory_proto_rawDesc = "" +
 	"\n" +
 	"interfaces\x18\x03 \x03(\v2'.switchyard.v1.NativeInventoryInterfaceR\n" +
 	"interfaces\x12&\n" +
-	"\x0fnext_page_token\x18\x04 \x01(\tR\rnextPageToken\"\xdf\x05\n" +
+	"\x0fnext_page_token\x18\x04 \x01(\tR\rnextPageToken\"\x86\x06\n" +
 	"\x1cInventoryObservationMetadata\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\tR\rschemaVersion\x12!\n" +
 	"\fauthority_id\x18\x02 \x01(\tR\vauthorityId\x12'\n" +
@@ -1255,7 +1264,8 @@ const file_switchyard_v1_inventory_proto_rawDesc = "" +
 	"\bcomplete\x18\x11 \x01(\bR\bcomplete\x12B\n" +
 	"\n" +
 	"visibility\x18\x12 \x01(\x0e2\".switchyard.v1.InventoryVisibilityR\n" +
-	"visibility\"\xbd\x03\n" +
+	"visibility\x12%\n" +
+	"\x0enative_version\x18\x13 \x01(\tR\rnativeVersion\"\xbd\x03\n" +
 	"\x18NativeInventoryInterface\x12!\n" +
 	"\finterface_id\x18\x01 \x01(\tR\vinterfaceId\x12E\n" +
 	"\bidentity\x18\x02 \x01(\x0e2).switchyard.v1.InventoryInterfaceIdentityR\bidentity\x12(\n" +

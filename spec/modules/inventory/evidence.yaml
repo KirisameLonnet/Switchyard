@@ -59,3 +59,23 @@ evidence:
       - icsm-1058
     limitations:
       - 单个实际 OpenWrt VM、一个独立恢复权威及一个意图 etcd；已证明真实启动轮换及 identity=uncertain 的安全重分配，没有证明跨启动自动保持原接口 UUID。OPNsense、来源版本投影及节点/角色/出口汇总仍未完成，1058 保持 active。
+  - id: icsm-1091
+    title: OPNsense 原生清单签名上报、来源版本与真实重启的双副本验收
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/opnsense-inventory-serve-2026-12-01.json
+    scenario: 真实 OPNsense 26.1.11_10 / FreeBSD 14.3-p16 根域，读取原生 XML 接口及实际内核属性，两个正式 mTLS 上报副本和 HTTPS/gRPC 分页；设备改名、观察删除及重建、第二接入点、真实 reboot 后原磁盘日志续发、退役启动拒绝与即时撤权。
+    version: base 090d717；原生验收树 83e2304a8e495371b1a2375b87abcb5c32c1ce6e；etcd 3.6.17、Go 1.27.4、QEMU 11.1.3/KVM
+    strength: strong
+    activity: verification
+    method: 受控原生 VM、内核 boot_id 原值比对、注册签名核对及真实双副本授权读取
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-inventory-opnsense
+    covers:
+      - icsm-63
+      - icsm-64
+      - icsm-65
+      - icsm-1058
+    limitations:
+      - 原生配置接口投影及其版本已验收；配置槽位仍 uncertain，无跨启动自动身份确认；不是出口可达性、下游客户端精度或节点/角色/出口完整汇总。1058 保持 active。

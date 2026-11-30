@@ -72,7 +72,11 @@ Linux 原生清单使用 `switchyard node-linux-inventory --config PRIVATE_FILE 
 
 对 `nodeId` 授予独立的 `inventory.get-observation` 后，可用正式客户端分页读取 `/v1/inventory/observation`；必填查询为 `tenantId`、`nodeId`、`namespaceId`、`ingressPointId`、`sourceKind=INVENTORY_SOURCE_KIND_LINUX_NETLINK`、`sourceKey`，可选 `pageSize` 和 `pageToken`。每页都重新验证授权；快照变化返回 409 并要求重读。接口改名保持已证明连续的 ID，删除后同名重建取得新 ID。当前 Linux 内核观察缺少跨启动配置身份，明确返回 uncertain/unmanaged 及可见性 unknown，不能直接用于自动绑定策略或推断出口可达性。[原生清单通道验证](verification/inventory-native-2026-12-01.json)
 
-OpenWrt 25.12.6 x86/64 可运行 `node-openwrt-inspect --inventory` 只读诊断 UCI/netifd 和内核清单，返回的 `collector` 可用于显式配置当前网络 namespace 范围。`node-openwrt-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 沿用上述节点配置和签名发送器，查询来源为 `INVENTORY_SOURCE_KIND_OPENWRT_NETIFD`。逻辑配置键与内核设备名分开，暂存配置拒绝采集，缺少运行态的配置保持可见并标 unknown。UCI 节名可复用，当前仍返回 uncertain，不自动继承策略。真实虚拟机已完成到双副本的 mTLS 上报、分页读取、删除重建及整机重启续发验证；OPNsense 专用采集和汇总清单仍待完成。[OpenWrt 原生采集](verification/openwrt-inventory-native-2026-12-01.json) · [正式联合验收](verification/openwrt-inventory-serve-2026-12-01.json)
+OpenWrt 25.12.6 x86/64 可运行 `node-openwrt-inspect --inventory` 只读诊断 UCI/netifd 和内核清单，返回的 `collector` 可用于显式配置当前网络 namespace 范围。`node-openwrt-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 沿用上述节点配置和签名发送器，查询来源为 `INVENTORY_SOURCE_KIND_OPENWRT_NETIFD`。逻辑配置键与内核设备名分开，暂存配置拒绝采集，缺少运行态的配置保持可见并标 unknown。UCI 节名可复用，当前仍返回 uncertain，不自动继承策略。真实虚拟机已完成到双副本的 mTLS 上报、分页读取、删除重建及整机重启续发验证；汇总清单仍待完成。[OpenWrt 原生采集](verification/openwrt-inventory-native-2026-12-01.json) · [正式联合验收](verification/openwrt-inventory-serve-2026-12-01.json)
+
+OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `node-opnsense-inspect --inventory` 诊断，使用 `node-opnsense-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 上报，`collector` 显式提供 `{"expectedJailId":0}`，查询来源为 `INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD`。采集只投影原生接口配置键、设备名和描述，并读取实际地址族、链路及 MTU，不输出配置中的凭据。版本不支持或处于 jail 时拒绝采集。接口槽位可复用，仍标 uncertain；节点私有日志须位于受支持的持久文件系统，UFS 要求已验证的 VirtIO writethrough。正式双副本、实际设备改名、删除重建及整机重启续发已验证。[OPNsense 清单联合验收](verification/opnsense-inventory-serve-2026-12-01.json)
+
+三类原生采集均把 `nativeVersion` 写入签名快照，正式读取从同一原件返回来源版本；历史观察缺少该字段表示版本未知。节点、角色和出口的汇总清单及资源身份确认仍在实现。
 
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 

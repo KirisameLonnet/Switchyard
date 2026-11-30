@@ -17,6 +17,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,9 +40,10 @@ import (
 
 const inventoryObservationServeMode = "serve-inventory-observation"
 const inventoryOpenWrtServeMode = "serve-inventory-openwrt"
+const inventoryOPNsenseServeMode = "serve-inventory-opnsense"
 
 func nativeInventoryServeMode(mode string) bool {
-	return mode == inventoryObservationServeMode || mode == inventoryOpenWrtServeMode
+	return mode == inventoryObservationServeMode || mode == inventoryOpenWrtServeMode || mode == inventoryOPNsenseServeMode
 }
 
 var inventoryNativeScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "native-node", NamespaceID: "native-netns"}
@@ -50,6 +53,8 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 ) {
 	t.Helper()
 	openWrt := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == inventoryOpenWrtServeMode
+	opnsense := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == inventoryOPNsenseServeMode
+	virtual := openWrt || opnsense
 	kind := v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK
 	var native agent.LinuxInventoryCollector
 	if openWrt {
@@ -57,8 +62,14 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 		// The guest binds these explicit placeholders to its own namespace,
 		// including after a physical OS reboot; the signed logical scope stays fixed.
 		native = agent.LinuxInventoryCollector{NamespaceDevice: 1, NamespaceInode: 1}
+	} else if opnsense {
+		kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
 	} else if readAuthorizeInput("/tmp/inventory-native-input.json", &native, 4096) != nil || native.NamespaceDevice == 0 || native.NamespaceInode == 0 {
 		t.Fatal("missing native namespace")
+	}
+	collectorJSON := json.RawMessage(testJSON(t, native))
+	if opnsense {
+		collectorJSON = json.RawMessage(`{"expectedJailId":0}`)
 	}
 	change := initial[inventoryNativeScope.TenantID]
 	change.OperationID, change.ExpectedRevision = "inventory-native-grants", 1
@@ -83,7 +94,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 		}
 		source.CertFile = filepath.Join(fixture, label+"-node.pem")
 		source.KeyFile = filepath.Join(fixture, label+"-node-key.pem")
-		if openWrt {
+		if virtual {
 			endpoint, err := url.Parse(source.Endpoints[0])
 			if err != nil {
 				t.Fatal(err)
@@ -109,7 +120,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	for _, point := range []string{"a", "b"} {
 		receiver := nodeReceiptEndpoint{Address: inventoryFirstGRPC, CAPEM: string(serverPEM), CertFile: certFile, KeyFile: keyFile}
 		journal := "/tmp/inventory-journal"
-		if openWrt {
+		if virtual {
 			_, port, _ := net.SplitHostPort(inventoryFirstGRPC)
 			if point == "b" {
 				_, port, _ = net.SplitHostPort(inventorySecondGRPC)
@@ -119,7 +130,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 		}
 		writeServeTestJSON(t, filepath.Join(fixture, point+".json"), nodeInventoryConfig{Authority: nodeAuthority,
 			Scope: domain.InventoryObservationScope{NodeRecoveryScope: inventoryNativeScope, IngressPointID: "point-" + point}, SourceKey: "native",
-			Receiver: receiver, JournalDirectory: journal, Collector: native})
+			Receiver: receiver, JournalDirectory: journal, Collector: collectorJSON})
 		// Explicit point-local roles must survive discovery without changes.
 		registration := etcd.IngressSubjectRegistration{TenantID: inventoryNativeScope.TenantID, NodeID: inventoryNativeScope.NodeID, IngressPointID: "point-" + point, SubjectID: "role-" + point}
 		file := filepath.Join(dir, "inventory-role-"+point+".json")
@@ -160,7 +171,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	var initialProof, lastProof domain.SignedInventoryObservation
 	var firstID, rebuiltID string
 	phases := []string{"initial", "renamed", "deleted", "recreated", "other-point"}
-	if openWrt {
+	if virtual {
 		phases = append(phases, "rebooted")
 	}
 	for _, phase := range phases {
@@ -191,7 +202,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			for {
 				page := read(client, query, 200)
 				if page.Freshness != v1.InventoryFreshness_INVENTORY_FRESHNESS_FRESH || page.Observation.SnapshotHash != proof.Observation.SnapshotHash || page.Observation.ObservedAt != proof.Observation.ObservedAt ||
-					page.Observation.Visibility != v1.InventoryVisibility_INVENTORY_VISIBILITY_UNKNOWN {
+					page.Observation.Visibility != v1.InventoryVisibility_INVENTORY_VISIBILITY_UNKNOWN || page.Observation.NativeVersion != proof.Observation.Snapshot.NativeVersion || proof.Observation.Snapshot.NativeVersion == "" {
 					t.Fatal("replica did not expose original native observation")
 				}
 				items = append(items, page.Interfaces...)
@@ -206,7 +217,8 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			for i, item := range items {
 				want := proof.Observation.Snapshot.Interfaces[i]
 				if item.InterfaceId != want.InterfaceID || item.NativeName != want.NativeName || item.NativeDescription != want.NativeDescription || item.Identity != v1.InventoryInterfaceIdentity_INVENTORY_INTERFACE_IDENTITY_UNCERTAIN ||
-					item.ManagementState != v1.ManagementState_MANAGEMENT_STATE_UNMANAGED {
+					item.ManagementState != v1.ManagementState_MANAGEMENT_STATE_UNMANAGED || item.NativeConfigId != want.NativeConfigID || item.Mtu != want.MTU ||
+					!slices.Equal(item.AddressFamilies, want.AddressFamilies) || item.Link.String() != "INVENTORY_LINK_STATE_"+strings.ToUpper(string(want.Link)) {
 					t.Fatal("native metadata or uncertainty was changed")
 				}
 			}
@@ -214,7 +226,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 		var found *domain.InventoryInterface
 		for i := range proof.Observation.Snapshot.Interfaces {
 			item := &proof.Observation.Snapshot.Interfaces[i]
-			if item.NativeName == "inventory0" || item.NativeName == "renamed0" || openWrt && item.NativeName == "swy_inventory" {
+			if item.NativeName == "inventory0" || item.NativeName == "renamed0" || virtual && (item.NativeName == "swy_inventory" || opnsense && item.NativeName == "swy_renamed") {
 				found = item
 			}
 		}
@@ -226,7 +238,11 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			firstID = found.InterfaceID
 			initialProof = proof
 		case "renamed":
-			if found == nil || found.InterfaceID != firstID || !openWrt && found.NativeName != "renamed0" || openWrt && (found.NativeConfigID != "network/swy_inventory" || found.MTU != 1450 || found.NativeDescription != "Renamed native description") {
+			configurationID := "network/swy_inventory"
+			if opnsense {
+				configurationID = "interfaces/opt7"
+			}
+			if found == nil || found.InterfaceID != firstID || !virtual && found.NativeName != "renamed0" || virtual && (found.NativeConfigID != configurationID || found.MTU != 1450 || found.NativeDescription != "Renamed native description") {
 				t.Fatal("kernel rename lost assigned identity")
 			}
 		case "deleted":
@@ -242,13 +258,13 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			if proof.Observation.Scope.IngressPointID != "point-b" || proof.Observation.Sequence != 1 {
 				t.Fatal("points shared sequence or scope")
 			}
-			if openWrt && (found == nil || found.InterfaceID != rebuiltID) {
+			if virtual && (found == nil || found.InterfaceID != rebuiltID) {
 				t.Fatal("same native logical interface lost its node-local mapping at another point")
 			}
 		case "rebooted":
 			if proof.Observation.BootID == initialProof.Observation.BootID || proof.Observation.PreviousBootID != initialProof.Observation.BootID || proof.Observation.Sequence != 1 ||
 				found == nil || found.InterfaceID == rebuiltID || found.Identity != domain.InventoryInterfaceUncertain {
-				t.Fatal("actual OpenWrt reboot reused an old boot, sequence or unproven interface continuity")
+				t.Fatal("actual native reboot reused an old boot, sequence or unproven interface continuity")
 			}
 		}
 		query.Del("pageToken")
@@ -301,7 +317,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	record(node, badSignature, codes.FailedPrecondition)
 	// Signed control fixtures cover protocol transitions; the positive samples
 	// above come from real netlink/sysfs, not an invented OS reboot.
-	if !openWrt {
+	if !virtual {
 		bootFixture := lastProof.Observation
 		bootFixture.BootID = uuid.NewString()
 		bootFixture.PreviousBootID = lastProof.Observation.BootID
@@ -342,8 +358,8 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			t.Fatal("discovery inherited or modified a role")
 		}
 	}
-	if openWrt {
-		t.Log("actual OpenWrt UCI/netifd/kernel collection reached both formal mTLS replicas; paginated HTTPS and gRPC preserved native data, L3 device replacement retained logical ID, observed deletion/recreation got a new ID, physical VM reboot advanced the real boot and sequence without inheriting unproven identity")
+	if virtual {
+		t.Logf("actual %s collection reached both formal mTLS replicas; paginated HTTPS and gRPC preserved native data and source version, native device replacement retained assigned ID, observed deletion/recreation got a new ID, physical VM reboot advanced the real boot and sequence without inheriting unproven identity", kind.String())
 	} else {
 		t.Log("real Linux CLI collection, mTLS signed ingestion, durable process restarts, rename/delete/same-name recreation and exact paginated HTTPS reads passed on both serve replicas; point-local roles were unchanged")
 	}

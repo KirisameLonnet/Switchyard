@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || freebsd
 
 package main
 
@@ -24,15 +24,19 @@ type nodeInventoryConfig struct {
 	SourceKey        string                           `json:"sourceKey"`
 	Receiver         nodeReceiptEndpoint              `json:"receiver"`
 	JournalDirectory string                           `json:"journalDirectory"`
-	Collector        agent.LinuxInventoryCollector    `json:"collector"`
+	Collector        json.RawMessage                  `json:"collector"`
 }
 
-func runNodeLinuxInventory(args []string, out io.Writer) error {
-	return runNodeNativeInventory("node-linux-inventory", args, out)
-}
-
-func runNodeOpenWrtInventory(args []string, out io.Writer) error {
-	return runNodeNativeInventory("node-openwrt-inventory", args, out)
+func decodeInventoryCollector(raw []byte, target any) error {
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return agent.ErrInventoryReporter
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(target) != nil || decoder.Decode(new(any)) != io.EOF {
+		return agent.ErrInventoryReporter
+	}
+	return nil
 }
 
 func runNodeNativeInventory(command string, args []string, out io.Writer) error {
@@ -48,14 +52,11 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 	if readAuthorizeInput(path.value, &config, 128<<10) != nil || !config.Scope.Valid() {
 		return errors.New("invalid private inventory configuration")
 	}
-	source := domain.InventorySource{Kind: domain.InventoryLinuxNetlink, NativeKey: config.SourceKey}
-	kind := v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK
-	collect := config.Collector.Collect
-	if command == "node-openwrt-inventory" {
-		source.Kind = domain.InventoryOpenWrtNetifd
-		kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
-		collect = (agent.OpenWrtInventoryCollector{Linux: config.Collector}).Collect
+	sourceKind, kind, collect, err := nativeInventoryCollector(command, config.Scope.NodeRecoveryScope, config.Collector)
+	if err != nil {
+		return err
 	}
+	source := domain.InventorySource{Kind: sourceKind, NativeKey: config.SourceKey}
 	if !source.Valid() {
 		return domain.ErrInventoryObservation
 	}

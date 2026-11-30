@@ -1,0 +1,210 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1058",
+  "evidence": "icsm-1091",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "090d717",
+    "testedNativeSourceTree": "83e2304a8e495371b1a2375b87abcb5c32c1ce6e",
+    "scope": "独立交付树；Go OPNsense 根域接口采集、复用 Unix 签名发送器、原生版本签名字段和真实原生联合夹具，排除预存过境脚本及旧未提交清单记录。此后只增加明确的已支持版本/根 jail 拒绝边界、旧快照字节兼容断言及规范记录，受测合法运行路径不变。"
+  },
+  "environment": {
+    "control": "Go 1.27.4、Ory Kratos 26.2.0、PostgreSQL 17.7、独立恢复权威与意图 etcd 3.6.17 各一个、两正式 serve；节点 etcd 客户端仅可读取精确 head/epoch/镜像键，签名上报经正式 mTLS 入口。",
+    "native": "同一真实 OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 原生根域；QEMU 11.1.3/KVM、单个私有写覆盖层、一次实际 reboot -q，原密钥和签名映射日志跨启动保留。",
+    "labDiskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "storage": "VirtIO cache=writethrough，实际 sysctl dev.vtblk.0.writecache_mode=0；UFS 日志写入由通用持久文件适配器核对设备拓扑和缓存模式。",
+    "isolation": "rootless Docker network-none；QEMU slirp 的 10.0.2.2 仅连接测试网络回环监听，无宿主或生产路由改变。"
+  },
+  "references": [
+    {
+      "title": "FreeBSD releng/14.3 内核随机启动 ID 的原生 sysctl 契约",
+      "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/14.3/sys/kern/kern_mib.c",
+      "scope": "sysctl_bootid 返回内核本次启动固定的 16 字节随机值；实际原生验收另读取 sysctl -b 并核对 UUID 原字节。"
+    }
+  ],
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-inventory-opnsense",
+      "exit": 0,
+      "durationSeconds": 38.32,
+      "sourceTree": "83e2304a8e495371b1a2375b87abcb5c32c1ce6e",
+      "transcriptSha256": "5f7735b8f3b832839e93e465f6ab336098ef38f17a2e0b3c3a11f3a25c9e1796",
+      "nativeSerialSha256": "41bde56c5d1f4e149278279b40266c7de3be916a63b21fe6c2943880762eb9f9"
+    },
+    {
+      "command": "go test ./internal/platform/opnsense ./internal/domain ./internal/agent ./internal/service/inventory ./cmd/switchyard",
+      "exit": 0,
+      "transcriptSha256": "00d9eca2d316e384c34d499e19bed6feffdd79b0a52f2e3e73f6eede93592add",
+      "scope": "限定模型及协议测试；包含凭据投影边界、重复接口/字段拒绝、物理 carrier 不由管理 flags 推断、签名版本及分页读取。"
+    },
+    {
+      "command": "go test ./internal/domain ./internal/platform/opnsense ./internal/service/inventory",
+      "exit": 0,
+      "transcriptSha256": "849877eba5400aa1beca05ec0e607a5941130881c869638cbad442634d6eed9d",
+      "scope": "新版本扩展保持旧 v1 快照规范字节/摘要，版本变化被绑定到快照摘要；不代替原生平台或完整目录验收。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "1f1d4bd5fb5ded459bc8bac6d67a607855b0eb6d",
+      "transcriptSha256": "dbfef69ef2f0176186377ed12b2f08e66e9755e807d14459582c0149ec0dd0fc",
+      "scope": "本批 Go 格式/vet/测试、API 生成一致性、前端测试/typecheck/build 及工作区检查；仅本条验证记录随后补入。"
+    },
+    {
+      "command": "GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/switchyard",
+      "exit": 0,
+      "sourceTree": "1f1d4bd5fb5ded459bc8bac6d67a607855b0eb6d",
+      "transcriptSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "scope": "最终 FreeBSD 交叉构建，包含明确的版本及 jail 拒绝边界；不代替上述真实原生运行。"
+    }
+  ],
+  "verified": [
+    "原生 node-opnsense-inventory 仅投影 /conf/config.xml 的接口槽位、实际设备名和描述，读取真实内核地址族、ifconfig 链路状态及 MTU。两个接入点分别连接两个正式 mTLS 副本，已有登记公钥验证原签名，两个 HTTPS 副本逐页核对接口全部公开字段、原时间、版本和摘要，正式 gRPC 也读取同一原件。",
+    "实际 epair 设备从 swy_inventory 改名 swy_renamed、MTU 改为 1450，配置键 interfaces/opt7 未变，已分配 UUID 保持。明确删除配置及内核设备并上报后，以原名称及槽位重建取得新 UUID；第二接入点有独立序列，但不继承或修改原有接入点角色。",
+    "同一 VM 实际 reboot -q，诊断返回的 bootId 与 sysctl -b kern.boot_id 的 16 字节逐字节对应；原磁盘日志及中央游标继续，以新 bootId、原 bootId 作为 previousBootId、序列 1 上报，槽位在未知跨启动连续性时取得新的 uncertain UUID。",
+    "旧启动证明仍有有效登记签名且在时间窗口内，但正式服务拒绝重放；接入点 B 原观察在两副本立即 stale。精确新原件重试成功，错误签名、跨作用域、未登记证书和旧序列均拒绝。",
+    "正式 authorize 发布撤权后，两副本旧分页 token 与已有 mTLS 连接都即时失权。两接入点角色及保留记录在全部阶段维持原字节和 etcd 修订；每次采集上报前后的原生配置文件原摘要一致。",
+    "nativeVersion 属于签名快照，当前原件明确携带 OPNsense 和 FreeBSD 版本，两个正式读取投影精确返回。无该字段的旧 v1 保持其原始规范字节和摘要，不能被补成当前版本。"
+  ],
+  "limitations": [
+    "单个实际 OPNsense 根域节点及原生配置接口投影；没有把所有未分配内核设备声明成已持久标识资源。不是节点/接口/角色/出口完整目录或出口可达性验收。",
+    "接口槽位仍可复用，当前均 uncertain/unmanaged、可见性 unknown；没有证明跨启动自动保持原 UUID，仍需显式资源身份确认。",
+    "来源版本扩展的密码学兼容和正式 OPNsense 路径已验证；Linux/OpenWrt 原有原生链路沿用先前证据，未把此次 OPNsense 运行冒充它们的新联合执行。",
+    "前两轮因精简 single-user PHP include_path 未初始化而在夹具配置阶段失败；改用原生绝对 load_phalcon 路径后完整通过，不计早期部分结果。",
+    "没有网络吞吐、下游 NAT 客户端精度、磁盘断电或多数派故障验收；任务 1058 保持 active。"
+  ],
+  "nativePhases": [
+    {
+      "phase": "initial",
+      "bootId": "989cd7fa-2ba1-d16c-8384-b06f9a87efcf",
+      "previousBootId": null,
+      "sequence": 1,
+      "ingressPointId": "point-a",
+      "nativeVersion": "OPNsense 26.1.11_10; FreeBSD 14.3-RELEASE-p16",
+      "observedAt": "2026-11-30T19:20:52.68470086Z",
+      "snapshotHash": "dd75cbe4ff3c096a9f302c10a37ff40bfaa91eb21c16bddc60a388503a72b907",
+      "originalProofSha256": "a424a34c54899a0af6164ed31e064b2b130655920dfffaba27efd457f1481f8c",
+      "nativeInterface": {
+        "interfaceId": "ccd4d1e3-f97d-4163-bed3-f0beed37fa12",
+        "identity": "uncertain",
+        "nativeConfigId": "interfaces/opt7",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Original native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "up",
+        "mtu": 1500
+      }
+    },
+    {
+      "phase": "renamed",
+      "bootId": "989cd7fa-2ba1-d16c-8384-b06f9a87efcf",
+      "previousBootId": null,
+      "sequence": 2,
+      "ingressPointId": "point-a",
+      "nativeVersion": "OPNsense 26.1.11_10; FreeBSD 14.3-RELEASE-p16",
+      "observedAt": "2026-11-30T19:20:53.58981968Z",
+      "snapshotHash": "517ad83b08db0514fa0cba3af6a2ecf1235a1a42c371ae48f190bd08abf0dc42",
+      "originalProofSha256": "0f65318faf273c5d7dff33a20e579b15aeb47d7ee5fcb572e06d6cdbb9888325",
+      "nativeInterface": {
+        "interfaceId": "ccd4d1e3-f97d-4163-bed3-f0beed37fa12",
+        "identity": "uncertain",
+        "nativeConfigId": "interfaces/opt7",
+        "nativeName": "swy_renamed",
+        "nativeDescription": "Renamed native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "up",
+        "mtu": 1450
+      }
+    },
+    {
+      "phase": "deleted",
+      "bootId": "989cd7fa-2ba1-d16c-8384-b06f9a87efcf",
+      "previousBootId": null,
+      "sequence": 3,
+      "ingressPointId": "point-a",
+      "nativeVersion": "OPNsense 26.1.11_10; FreeBSD 14.3-RELEASE-p16",
+      "observedAt": "2026-11-30T19:20:54.555661078Z",
+      "snapshotHash": "4d1e8626d292e7a2eea838dec9503e914a88712681909540e51d14721ed80be4",
+      "originalProofSha256": "2559466e8af6574f3686912605d29dc46963a0e6eeec86e09eaef2c7c80ee1fa",
+      "nativeInterface": null
+    },
+    {
+      "phase": "recreated",
+      "bootId": "989cd7fa-2ba1-d16c-8384-b06f9a87efcf",
+      "previousBootId": null,
+      "sequence": 4,
+      "ingressPointId": "point-a",
+      "nativeVersion": "OPNsense 26.1.11_10; FreeBSD 14.3-RELEASE-p16",
+      "observedAt": "2026-11-30T19:20:55.485504159Z",
+      "snapshotHash": "91041250d8edbc268f7004c2fa4cbcf607d2bda38a4549e6d3e57262fd4ca60b",
+      "originalProofSha256": "fb67eebb91abde430534adfe966563acab18c4f61b4b06b3b8d3f255c57d3d78",
+      "nativeInterface": {
+        "interfaceId": "580b7f47-245b-410e-8a68-87771a45eef2",
+        "identity": "uncertain",
+        "nativeConfigId": "interfaces/opt7",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Rebuilt native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "up",
+        "mtu": 1500
+      }
+    },
+    {
+      "phase": "other-point",
+      "bootId": "989cd7fa-2ba1-d16c-8384-b06f9a87efcf",
+      "previousBootId": null,
+      "sequence": 1,
+      "ingressPointId": "point-b",
+      "nativeVersion": "OPNsense 26.1.11_10; FreeBSD 14.3-RELEASE-p16",
+      "observedAt": "2026-11-30T19:20:56.336242107Z",
+      "snapshotHash": "91041250d8edbc268f7004c2fa4cbcf607d2bda38a4549e6d3e57262fd4ca60b",
+      "originalProofSha256": "53bd307504d2bbbfc280221cd64f9eb3ca4310bc80341dc2d84e0510f6f3d9b9",
+      "nativeInterface": {
+        "interfaceId": "580b7f47-245b-410e-8a68-87771a45eef2",
+        "identity": "uncertain",
+        "nativeConfigId": "interfaces/opt7",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Rebuilt native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "up",
+        "mtu": 1500
+      }
+    },
+    {
+      "phase": "rebooted",
+      "bootId": "4591ca7d-451a-3aaf-9d48-bfd61f92433a",
+      "previousBootId": "989cd7fa-2ba1-d16c-8384-b06f9a87efcf",
+      "sequence": 1,
+      "ingressPointId": "point-a",
+      "nativeVersion": "OPNsense 26.1.11_10; FreeBSD 14.3-RELEASE-p16",
+      "observedAt": "2026-11-30T19:21:11.247136914Z",
+      "snapshotHash": "ebbb1630da6b8fd0b2f13d13e104734c412e78d842e310469c8868858a551986",
+      "originalProofSha256": "f95d725c960301a004fa10e5fe7f4501ecccb5e4bde32f8ceb5f27e48cd6048f",
+      "nativeInterface": {
+        "interfaceId": "cf515ffd-e212-4a7d-bb44-7b10b5e8180d",
+        "identity": "uncertain",
+        "nativeConfigId": "interfaces/opt7",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Rebuilt native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "up",
+        "mtu": 1500
+      }
+    }
+  ]
+}

@@ -99,6 +99,8 @@ message InventoryObservationMetadata {
   string observation_sha256 = 16;
   bool complete = 17;
   InventoryVisibility visibility = 18;
+  // Empty in legacy observations means unknown; never infer a supported build.
+  string native_version = 19;
 }
 
 message NativeInventoryInterface {

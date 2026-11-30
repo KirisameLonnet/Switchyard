@@ -235,6 +235,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-opnsense-inspect" {
 		return runNodeOPNsenseInspect(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-opnsense-inventory" {
+		return runNodeOPNsenseInventory(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "node-opnsense-plan" {
 		return runNodeOPNsensePlan(args[1:], out)
 	}
@@ -276,7 +279,7 @@ func run(args []string, out io.Writer) error {
 		return errors.New("usage: switchyard {analyze|evaluate|compare|diff|compile|explain-plan|project-route-plan|node-prepare|node-apply|node-inspect|node-linux-inventory|" +
 			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-prepare-egress|node-routed-prepare-return|node-routed-protect-ingress|node-routed-activate-ingress|node-routed-follow-stages|node-routed-recover-activation|node-routed-change-guard|node-routed-apply|record-routed-receipt|" +
 			"node-openwrt-inspect|node-openwrt-inventory|node-openwrt-lease-prepare|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
-			"node-opnsense-inspect|node-opnsense-plan|node-opnsense-prepare|node-opnsense-prepare-egress|node-opnsense-prepare-return|node-opnsense-protect-ingress|node-opnsense-activate-ingress|node-opnsense-follow-stages|node-opnsense-change-guard|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
+			"node-opnsense-inspect|node-opnsense-inventory|node-opnsense-plan|node-opnsense-prepare|node-opnsense-prepare-egress|node-opnsense-prepare-return|node-opnsense-protect-ingress|node-opnsense-activate-ingress|node-opnsense-follow-stages|node-opnsense-change-guard|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
 			"node-openwrt-report|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
 			"provision-authority|maintenance|checkpoint-authority|audit-restore|read-restored-release|authorize|authorize-block|authorize-routed|authorize-opnsense|" +
 			"assign-route-stages|issue-route-stage|claim-route-stage|record-route-stage-receipt|register-ingress-subject|serve} [options]")

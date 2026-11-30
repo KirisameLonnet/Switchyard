@@ -39,7 +39,7 @@ func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInvent
 	for _, item := range kernel.Interfaces {
 		byName[item.Interface.NativeName] = item
 	}
-	result := NativeInventoryCensus{BootID: kernel.BootID, Interfaces: make([]NativeInventoryInterface, 0, len(native.Interfaces))}
+	result := NativeInventoryCensus{BootID: kernel.BootID, NativeVersion: "OpenWrt " + native.Version + "/" + native.Revision + "; " + kernel.NativeVersion, Interfaces: make([]NativeInventoryInterface, 0, len(native.Interfaces))}
 	for _, logical := range native.Interfaces {
 		item := domain.InventoryInterface{Identity: domain.InventoryInterfaceUncertain, NativeConfigID: logical.ConfigurationID, NativeName: logical.Name,
 			NativeDescription: logical.Description, AddressFamilies: []string{}, Link: domain.InventoryLinkUnknown}

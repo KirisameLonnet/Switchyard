@@ -3,7 +3,7 @@ const { createWriteStream, existsSync } = require('node:fs');
 const { createConnection } = require('node:net');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const [directory, control] = process.argv.slice(2);
+const [directory, control, platform = "openwrt"] = process.argv.slice(2);
 
 async function run() {
   const path = join(directory, 'console.sock');
@@ -12,7 +12,7 @@ async function run() {
   const socket = createConnection(path);
   const log = createWriteStream(join(directory, 'native.serial'), { flags: 'wx', mode: 0o600 });
   let buffer = '', failure;
-  socket.on('data', chunk => { log.write(chunk); buffer = (buffer + chunk.toString()).slice(-1000000); });
+  socket.on('data', chunk => { log.write(chunk); buffer = (buffer + chunk.toString()).slice(-1000000).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, ''); });
   socket.on('error', err => { failure = err; });
   socket.on('end', () => { failure ||= new Error('OpenWrt serial disconnected'); });
   async function read(pattern) {
@@ -30,17 +30,24 @@ async function run() {
       'umask 077; cat > "$1.tmp"; mv "$1.tmp" "$1"', 'sh', path], { input: raw, timeout: 4000 });
   }
   async function shell() {
+    if (platform === 'opnsense') {
+      await read(/(ingle [Uu]ser)/); send('2');
+      await read(/(Enter full pathname of shell|RETURN for \/bin\/sh)/); send('');
+      await read(/(#\s*$)/);
+    } else {
     await read(/(Please press Enter to activate this console)/); send('');
     await read(/(root@[^\s:]+:[^\r\n#]*# )/);
+    }
   }
   try {
     await shell();
-    send("mkdir /tmp/swy && mount -t ext4 -r /dev/vdb /tmp/swy && sh /tmp/swy/verify.sh; echo SWY_INVENTORY_EXIT=$?");
+    if (platform === "opnsense") send("mount -uw / && mount -a -t ufs && mkdir -p /mnt/probe && mount -t cd9660 -o ro /dev/vtbd1 /mnt/probe && sh /mnt/probe/verify.sh; echo SWY_INVENTORY_EXIT=$?");
+    else send("mkdir /tmp/swy && mount -t ext4 -r /dev/vdb /tmp/swy && sh /tmp/swy/verify.sh; echo SWY_INVENTORY_EXIT=$?");
     for (const phase of ['initial', 'renamed', 'deleted', 'recreated', 'other-point', 'rebooted']) {
       if (phase === 'rebooted') {
         await read(/^(SWY_INVENTORY_REBOOT)\r?\n/m);
         await shell();
-        send('sh /etc/switchyard/inventory-verify.sh; echo SWY_INVENTORY_EXIT=$?');
+        send((platform === 'opnsense' ? 'mount -uw / && mount -a -t ufs && ' : '') + 'sh /etc/switchyard/inventory-verify.sh; echo SWY_INVENTORY_EXIT=$?');
       }
       const raw = await read(new RegExp(`^SWY_INVENTORY_(?:${phase}|EXIT)=(.+)\\r?\\n`, 'm'));
       const proof = JSON.parse(raw);

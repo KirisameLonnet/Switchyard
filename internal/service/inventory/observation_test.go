@@ -30,7 +30,7 @@ func observationFixture(t *testing.T) (*Service, *v1.GetInventoryObservationRequ
 	req := &v1.GetInventoryObservationRequest{TenantId: "tenant", NodeId: "node", NamespaceId: "namespace", IngressPointId: "point",
 		SourceKind: v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK, SourceKey: "source", PageSize: 1}
 	scope, source := inventoryRequestScope(req)
-	snapshot := domain.InventorySnapshot{Complete: true, Visibility: domain.SubjectAggregate, Interfaces: []domain.InventoryInterface{}}
+	snapshot := domain.InventorySnapshot{NativeVersion: "Linux verified-test-build", Complete: true, Visibility: domain.SubjectAggregate, Interfaces: []domain.InventoryInterface{}}
 	for i := range 3 {
 		snapshot.Interfaces = append(snapshot.Interfaces, domain.InventoryInterface{InterfaceID: fmt.Sprintf("interface-%d", i), Identity: domain.InventoryInterfaceUncertain,
 			NativeName: fmt.Sprintf("native%d", i), NativeDescription: "native alias", AddressFamilies: []string{"ipv4", "ipv6"}, Link: domain.InventoryLinkUnknown, MTU: 1500})
@@ -61,7 +61,7 @@ func TestObservationPagesPinProofAndReauthorize(t *testing.T) {
 	s, req, view, queryErr := observationFixture(t)
 	first, err := s.getInventoryObservation(t.Context(), req)
 	if err != nil || len(first.GetInterfaces()) != 1 || first.GetNextPageToken() == "" || first.GetObservation().GetVisibility() != v1.InventoryVisibility_INVENTORY_VISIBILITY_AGGREGATE ||
-		first.Interfaces[0].ManagementState != v1.ManagementState_MANAGEMENT_STATE_UNMANAGED {
+		first.Interfaces[0].ManagementState != v1.ManagementState_MANAGEMENT_STATE_UNMANAGED || first.GetObservation().GetNativeVersion() != "Linux verified-test-build" {
 		t.Fatalf("first page: %+v %v", first, err)
 	}
 	req.PageToken = first.NextPageToken

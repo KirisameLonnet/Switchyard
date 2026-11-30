@@ -29,8 +29,9 @@ type NativeInventoryInterface struct {
 }
 
 type NativeInventoryCensus struct {
-	BootID     string                     `json:"bootId"`
-	Interfaces []NativeInventoryInterface `json:"interfaces"`
+	NativeVersion string                     `json:"nativeVersion"`
+	BootID        string                     `json:"bootId"`
+	Interfaces    []NativeInventoryInterface `json:"interfaces"`
 }
 
 type inventoryInterfaceLease struct {
@@ -150,7 +151,7 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 		}
 	}
 	seen := make(map[string]bool, len(census.Interfaces))
-	snapshot := domain.InventorySnapshot{Complete: true, Visibility: domain.SubjectVisibilityUnknown, Interfaces: make([]domain.InventoryInterface, 0, len(census.Interfaces))}
+	snapshot := domain.InventorySnapshot{NativeVersion: census.NativeVersion, Complete: true, Visibility: domain.SubjectVisibilityUnknown, Interfaces: make([]domain.InventoryInterface, 0, len(census.Interfaces))}
 	for _, native := range census.Interfaces {
 		item := native.Interface
 		if native.Continuity != "" && seen[native.Continuity] {

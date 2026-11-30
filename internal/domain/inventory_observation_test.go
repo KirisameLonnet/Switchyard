@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"testing"
 )
@@ -22,6 +24,7 @@ func TestInventorySnapshotRequiresCompleteCanonicalRecords(t *testing.T) {
 		{"partial", func(s *InventorySnapshot) { s.Complete = false }},
 		{"missing list", func(s *InventorySnapshot) { s.Interfaces = nil }},
 		{"unknown visibility", func(s *InventorySnapshot) { s.Visibility = "unrecognized" }},
+		{"ambiguous version", func(s *InventorySnapshot) { s.NativeVersion = "Linux\nunknown" }},
 		{"missing native continuity", func(s *InventorySnapshot) { s.Interfaces[0].NativeConfigID = "" }},
 		{"duplicate native configuration", func(s *InventorySnapshot) {
 			other := s.Interfaces[0]
@@ -43,5 +46,29 @@ func TestInventorySnapshotRequiresCompleteCanonicalRecords(t *testing.T) {
 	empty.Visibility = SubjectAggregate
 	if hash, err := empty.Hash(); err != nil || !proofDigest(hash) {
 		t.Fatalf("confirmed complete empty aggregate observation was refused: %q, %v", hash, err)
+	}
+}
+
+func TestInventoryVersionChangesTheSignedSnapshotHash(t *testing.T) {
+	snapshot := InventorySnapshot{Complete: true, Visibility: SubjectVisibilityUnknown, Interfaces: []InventoryInterface{}}
+	legacy, err := snapshot.Hash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Optional source metadata must not invalidate already signed v1 records.
+	oldBytes := []byte(`{"complete":true,"visibility":"unknown","interfaces":[]}`)
+	oldSum := sha256.Sum256(oldBytes)
+	if legacy != hex.EncodeToString(oldSum[:]) {
+		t.Fatal("legacy v1 snapshot bytes changed")
+	}
+	snapshot.NativeVersion = "OPNsense 26.1.11_10; FreeBSD 14.3-RELEASE-p16"
+	current, err := snapshot.Hash()
+	if err != nil || current == legacy {
+		t.Fatalf("native version was not bound to the snapshot: %v", err)
+	}
+	snapshot.NativeVersion = "OPNsense unverified-build"
+	changed, err := snapshot.Hash()
+	if err != nil || current == changed {
+		t.Fatalf("native version change retained its digest: %v", err)
 	}
 }

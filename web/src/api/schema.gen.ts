@@ -256,6 +256,8 @@ export interface components {
              * @enum {string}
              */
             visibility?: "INVENTORY_VISIBILITY_UNSPECIFIED" | "INVENTORY_VISIBILITY_UNKNOWN" | "INVENTORY_VISIBILITY_INDIVIDUAL" | "INVENTORY_VISIBILITY_AGGREGATE";
+            /** @description Empty in legacy observations means unknown; never infer a supported build. */
+            nativeVersion?: string;
         };
         "switchyard.v1.ListCommitWorkResponse": {
             tenantId?: string;

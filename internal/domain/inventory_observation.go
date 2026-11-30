@@ -86,14 +86,15 @@ type InventoryInterface struct {
 }
 
 type InventorySnapshot struct {
-	Complete   bool                 `json:"complete"`
-	Visibility SubjectVisibility    `json:"visibility"`
-	Interfaces []InventoryInterface `json:"interfaces"`
+	NativeVersion string               `json:"nativeVersion,omitempty"`
+	Complete      bool                 `json:"complete"`
+	Visibility    SubjectVisibility    `json:"visibility"`
+	Interfaces    []InventoryInterface `json:"interfaces"`
 }
 
 // Hash validates the canonical full-snapshot contract before digesting it.
 func (s InventorySnapshot) Hash() (string, error) {
-	if !s.Complete || s.Interfaces == nil || len(s.Interfaces) > 4096 {
+	if !s.Complete || s.Interfaces == nil || len(s.Interfaces) > 4096 || s.NativeVersion != "" && !inventoryID(s.NativeVersion) {
 		return "", ErrInventoryObservation
 	}
 	switch s.Visibility {
