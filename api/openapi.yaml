@@ -222,6 +222,64 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.SubmitIntentResponse'
+    /v1/inventory:
+        get:
+            tags:
+                - InventoryService
+            description: Each kind has a separate exact grant; a point read never grants enumeration.
+            operationId: InventoryService_ListInventory
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: kind
+                  in: query
+                  schema:
+                    enum:
+                        - INVENTORY_CATALOG_KIND_UNSPECIFIED
+                        - INVENTORY_CATALOG_KIND_NODES
+                        - INVENTORY_CATALOG_KIND_INTERFACES
+                        - INVENTORY_CATALOG_KIND_SUBJECTS
+                        - INVENTORY_CATALOG_KIND_EGRESSES
+                    type: string
+                    format: enum
+                - name: nodeId
+                  in: query
+                  description: Required for interface/subject lists; disallowed for other kinds.
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  description: Optional interface-list filter.
+                  schema:
+                    type: string
+                - name: ingressPointId
+                  in: query
+                  description: Optional subject-list filter.
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  description: Required only for frozen egress candidates.
+                  schema:
+                    type: string
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListInventoryResponse'
     /v1/inventory/observation:
         get:
             tags:
@@ -394,6 +452,57 @@ components:
                     type: string
                     format: enum
             description: IngressSubject is scoped to an ingress point, not a global device identity.
+        switchyard.v1.InventoryCatalogItem:
+            type: object
+            properties:
+                id:
+                    type: string
+                node:
+                    $ref: '#/components/schemas/switchyard.v1.InventoryNode'
+                observedInterface:
+                    $ref: '#/components/schemas/switchyard.v1.InventoryObservedInterface'
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.IngressSubject'
+                egress:
+                    $ref: '#/components/schemas/switchyard.v1.InventoryEgressCandidate'
+        switchyard.v1.InventoryEgressCandidate:
+            type: object
+            properties:
+                egressId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                subjectId:
+                    type: string
+                platform:
+                    type: string
+                nativeInterfaceReference:
+                    type: string
+                    description: A frozen native reference, not a mutable-name inference of a UUID.
+                nativeConfigurationId:
+                    type: string
+                gateway:
+                    type: string
+                addressFamily:
+                    type: string
+                leaseId:
+                    type: string
+                frozenAvailability:
+                    type: string
+                requiresIdentityConfirmation:
+                    type: boolean
+                    description: No current native identity has been confirmed for this candidate.
+        switchyard.v1.InventoryNode:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
         switchyard.v1.InventoryObservationMetadata:
             type: object
             properties:
@@ -448,6 +557,21 @@ components:
                 nativeVersion:
                     type: string
                     description: Empty in legacy observations means unknown; never infer a supported build.
+        switchyard.v1.InventoryObservedInterface:
+            type: object
+            properties:
+                observation:
+                    $ref: '#/components/schemas/switchyard.v1.InventoryObservationMetadata'
+                freshness:
+                    enum:
+                        - INVENTORY_FRESHNESS_UNSPECIFIED
+                        - INVENTORY_FRESHNESS_UNKNOWN
+                        - INVENTORY_FRESHNESS_FRESH
+                        - INVENTORY_FRESHNESS_STALE
+                    type: string
+                    format: enum
+                interface:
+                    $ref: '#/components/schemas/switchyard.v1.NativeInventoryInterface'
         switchyard.v1.ListCommitWorkResponse:
             type: object
             properties:
@@ -462,6 +586,31 @@ components:
                 nextBeforeRevision:
                     type: string
                     description: Zero means the page reaches the first resource revision.
+        switchyard.v1.ListInventoryResponse:
+            type: object
+            properties:
+                snapshotHash:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.InventoryCatalogItem'
+                nextPageToken:
+                    type: string
+                authorityEpoch:
+                    type: string
+                authorityGeneration:
+                    type: string
+                inputGeneration:
+                    type: string
+                    description: Egress provenance, never an assertion of current reachability.
+                inputDigest:
+                    type: string
+                complete:
+                    type: boolean
+                    description: |-
+                        False when the requested observation/input scope has never been populated.
+                         This is distinct from a validated empty authoritative collection.
         switchyard.v1.NativeInventoryInterface:
             type: object
             properties:

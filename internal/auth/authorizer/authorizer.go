@@ -110,6 +110,13 @@ func (a *Authorizer) AuthorizeInventoryObservationRead(ctx context.Context, acto
 	return a.authorizeFencedRead(ctx, actorID, tenantID, nodeID, domain.AuthOperationInventoryObservationRead)
 }
 
+func (a *Authorizer) AuthorizeInventoryCatalog(ctx context.Context, actor string, query domain.InventoryCatalogQuery) (controller.CommitAuthorization, error) {
+	if !query.Valid() {
+		return controller.CommitAuthorization{}, controller.ErrInvalidRequest
+	}
+	return a.authorizeFencedRead(ctx, actor, query.TenantID, query.AuthorizationResource(), query.Operation())
+}
+
 func (a *Authorizer) authorizeFencedRead(ctx context.Context, actorID, tenantID, resourceID, operation string) (controller.CommitAuthorization, error) {
 	e, err := a.entry(ctx, tenantID)
 	if err != nil {

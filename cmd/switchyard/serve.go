@@ -228,7 +228,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("preview service: %w", err)
 	}
-	inventoryService, err := inventory.NewFenced(controlAuth, ingressSubjectQuery{store: store, authorizer: authz}, inventoryObservationQuery{store: store, authorizer: authz})
+	inventoryService, err := inventory.NewFencedCatalog(controlAuth, ingressSubjectQuery{store: store, authorizer: authz}, inventoryObservationQuery{store: store, authorizer: authz}, inventoryCatalogQuery{store: store, authorizer: authz})
 	if err != nil {
 		return fmt.Errorf("inventory service: %w", err)
 	}

@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1058",
+  "evidence": "icsm-1092",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "f632d41",
+    "testedFormalSourceTree": "2d136841d67fe12830b7c63be4743f6b0459efd2",
+    "scope": "独立交付树；排除预存过境脚本及旧未提交清单记录。本树含实际原生测试和所有产品实现；其后仅更新规范、说明及验证记录。"
+  },
+  "environment": {
+    "control": "Go 1.27.4、Ory Kratos 26.2.0、PostgreSQL 17.7、etcd 3.6.17 独立权威与意图各一个、两个正式 serve；专用 CA 的 mTLS gRPC 与正式浏览器 HTTPS 会话。",
+    "native": "Linux 6.18.60，真实 netlink/sysfs 接口、改名、删除与同名重建、两接入点；沿现有节点签名日志续发。",
+    "isolation": "rootless Docker network-none，全部临时控制与数据存储；无生产网络改动。",
+    "egress": "显式登记的混合 Linux/PF 冻结模型夹具；本批只读取候选，不执行新路由或证明在线可达。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-inventory-observation",
+      "exit": 0,
+      "testDurationSeconds": 7.26,
+      "sourceTree": "2d136841d67fe12830b7c63be4743f6b0459efd2",
+      "transcriptSha256": "6e6d877ab55bbba8e4169d8a9427a8e0a7e6b94cb27b4ce5085deb70bbc0ea5a"
+    },
+    {
+      "command": "go test ./internal/service/inventory ./internal/domain ./internal/compiler -run 'TestCatalog|TestInventoryCatalog|TestEgressCatalog' -count=1",
+      "exit": 0,
+      "sourceTree": "2d136841d67fe12830b7c63be4743f6b0459efd2",
+      "transcriptSha256": "6bdf3965cab67e3543e57d72b8d16cde7f2459c63fcd0b6c8b2d8b61060e30c2",
+      "scope": "限定协议、分页及模型测试；包括空观察源摘要、独立操作授权范围、冻结候选所有权和原生引用来源。"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/adapters/etcd -run '^TestInventoryCatalogReadsAtomicRangesAndCurrentAuthorization$' -count=1 -v",
+      "exit": 0,
+      "sourceTree": "2d136841d67fe12830b7c63be4743f6b0459efd2",
+      "transcriptSha256": "d017880478c836e1f840bbffb38d14941a9ff1b797831617392babf747a1999e",
+      "scope": "两个实际独立 etcd、一次 MVCC 范围、逐类别授权、原件来源及点分离、缺损保留/水位关闭、旧授权修订拒绝。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "48de033e9ac94c5ce3628cc76954463cbdadf446",
+      "transcriptSha256": "4c99cfb6e5b23f657d3b718f84995a12fb728992fbd79e446d70bb6faba1279c",
+      "scope": "本批 Go 格式、vet、全仓测试、API 生成一致性、前端 12 项测试、类型检查及构建、工具固定与工作区检查；仅此验证记录随后补入。"
+    }
+  ],
+  "verified": [
+    "ListInventory 四类查询各自使用独立精确授权，每页重新认证和授权；正式 HTTPS 和两个专用 mTLS gRPC 副本返回同一结果，跨租户和撤权均拒绝。",
+    "节点来源为独立权威登记作用域。接口来自真实签名采集，逐页核对原生名称、配置键、描述、MTU、地址族、链路、版本、原始时间及快照摘要，身份保持 uncertain/unmanaged、可见性 unknown。",
+    "同一接口在两个接入点保留独立行，角色按原点分离，采集前后登记原字节和修订不变。改名后原分页失效，原签名水位改变不能混合分页。",
+    "出口候选保留冻结 inputGeneration/inputDigest、节点与 namespace、原生接口/配置引用、网关、地址族、租约及 PF 角色。requiresIdentityConfirmation 为真，不把冻结可用性提升为实时可达。正式登记新能力代次后两副本拒绝旧分页。",
+    "HTTP 严格拒绝重复、未知、无关筛选字段、非规范页大小和 GET body；gRPC 拒绝重复、未知和类型错误字段。空快照的原件变化也改变汇总分页摘要。"
+  ],
+  "limitations": [
+    "本批新汇总链路仅使用真实 Linux 原生采集；OpenWrt 与 OPNsense 的已交付采集和单来源正式接口沿用此前实际 VM 验证，本次不重做。",
+    "没有跨启动自动身份继承或资源身份确认，也没有实现稳定 EgressTarget、绑定变更或清单控制台。1058 保持 active。",
+    "冻结候选模型不等同于本次原生出口可达性、真实新路径或任意拓扑验收。Linux 启动轮换负例仍为有签名控制夹具，不是物理 reboot。"
+  ]
+}

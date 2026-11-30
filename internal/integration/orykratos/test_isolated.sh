@@ -254,7 +254,7 @@ if [ "$mode" = serve-opnsense-release ]; then
   cp -- "$SWITCHYARD_PF_TEST_EVIDENCE" "$work/pf-release-observation.json"
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - pf-release-observation.json | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-schedule ] || [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-mixed-takeover ] || [ "$mode" = serve-linux-stage-return ] ||
+if [ "$mode" = serve-inventory-observation ] || [ "$mode" = serve-inventory-openwrt ] || [ "$mode" = serve-inventory-opnsense ] || [ "$mode" = serve-mixed-release ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-schedule ] || [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-mixed-takeover ] || [ "$mode" = serve-linux-stage-return ] ||
    { [ "$mode" = serve-opnsense-node ] && [ "${SWITCHYARD_PF_TEST_APPLY:-0}" = stage-return ]; }; then
   if [ "$mode" = serve-mixed-stages ] || [ "$mode" = serve-mixed-stage-schedule ] || [ "$mode" = serve-mixed-route-recovery ] || [ "$mode" = serve-mixed-takeover ]; then
     SWITCHYARD_MIXED_V2_TEST_INPUTS="$work/mixed-inputs.json" GOPROXY=off GOSUMDB=off \

@@ -24,6 +24,86 @@ service InventoryService {
   rpc GetInventoryObservation(GetInventoryObservationRequest) returns (GetInventoryObservationResponse) {
     option (google.api.http) = {get: "/v1/inventory/observation"};
   }
+  // Each kind has a separate exact grant; a point read never grants enumeration.
+  rpc ListInventory(ListInventoryRequest) returns (ListInventoryResponse) {
+    option (google.api.http) = {get: "/v1/inventory"};
+  }
+}
+
+enum InventoryCatalogKind {
+  INVENTORY_CATALOG_KIND_UNSPECIFIED = 0;
+  INVENTORY_CATALOG_KIND_NODES = 1;
+  INVENTORY_CATALOG_KIND_INTERFACES = 2;
+  INVENTORY_CATALOG_KIND_SUBJECTS = 3;
+  INVENTORY_CATALOG_KIND_EGRESSES = 4;
+}
+
+message ListInventoryRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  InventoryCatalogKind kind = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required for interface/subject lists; disallowed for other kinds.
+  string node_id = 3;
+  // Optional interface-list filter.
+  string namespace_id = 4;
+  // Optional subject-list filter.
+  string ingress_point_id = 5;
+  // Required only for frozen egress candidates.
+  string resource_id = 6;
+  uint32 page_size = 7;
+  string page_token = 8;
+}
+
+message ListInventoryResponse {
+  string snapshot_hash = 1;
+  repeated InventoryCatalogItem items = 2;
+  string next_page_token = 3;
+  string authority_epoch = 4;
+  uint64 authority_generation = 5;
+  // Egress provenance, never an assertion of current reachability.
+  uint64 input_generation = 6;
+  string input_digest = 7;
+  // False when the requested observation/input scope has never been populated.
+  // This is distinct from a validated empty authoritative collection.
+  bool complete = 8;
+}
+
+message InventoryCatalogItem {
+  string id = 1;
+  oneof value {
+    InventoryNode node = 2;
+    InventoryObservedInterface observed_interface = 3;
+    IngressSubject subject = 4;
+    InventoryEgressCandidate egress = 5;
+  }
+}
+
+message InventoryNode {
+  string tenant_id = 1;
+  string node_id = 2;
+  string namespace_id = 3;
+}
+
+message InventoryObservedInterface {
+  InventoryObservationMetadata observation = 1;
+  InventoryFreshness freshness = 2;
+  NativeInventoryInterface interface = 3;
+}
+
+message InventoryEgressCandidate {
+  string egress_id = 1;
+  string node_id = 2;
+  string namespace_id = 3;
+  string subject_id = 4;
+  string platform = 5;
+  // A frozen native reference, not a mutable-name inference of a UUID.
+  string native_interface_reference = 6;
+  string native_configuration_id = 7;
+  string gateway = 8;
+  string address_family = 9;
+  string lease_id = 10;
+  string frozen_availability = 11;
+  // No current native identity has been confirmed for this candidate.
+  bool requires_identity_confirmation = 12;
 }
 
 // Node reports use the dedicated mTLS inventory listener. HTTP does not expose

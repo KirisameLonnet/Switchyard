@@ -2,7 +2,7 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值、受授权的意图预览与提交、策略操作控制台、Linux/OpenWrt/OPNsense 受控原生安装，以及固定双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。更完整的路径组合、原生清单采集及其他控制台流程仍在实现中。
+当前仓库包含策略求值、受授权的意图预览与提交、策略操作控制台、Linux/OpenWrt/OPNsense 受控原生安装，以及固定双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。已提供三类平台原生清单采集及授权汇总查询；更完整的路径组合、资源身份确认及其他控制台流程仍在实现中。
 
 OpenWrt 已实测首次双栈阻断的真实转发、已有连接、整机重启、未确认批次回退和 netifd 接口循环。平台验收使用 UCI/ubus 和原生服务生命周期，LuCI 是可选界面。OPNsense 已实测原生网关安装、本地回退及混合拓扑的跨平台故障防护。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
 
@@ -72,7 +72,9 @@ Linux 原生清单使用 `switchyard node-linux-inventory --config PRIVATE_FILE 
 
 对 `nodeId` 授予独立的 `inventory.get-observation` 后，可用正式客户端分页读取 `/v1/inventory/observation`；必填查询为 `tenantId`、`nodeId`、`namespaceId`、`ingressPointId`、`sourceKind=INVENTORY_SOURCE_KIND_LINUX_NETLINK`、`sourceKey`，可选 `pageSize` 和 `pageToken`。每页都重新验证授权；快照变化返回 409 并要求重读。接口改名保持已证明连续的 ID，删除后同名重建取得新 ID。当前 Linux 内核观察缺少跨启动配置身份，明确返回 uncertain/unmanaged 及可见性 unknown，不能直接用于自动绑定策略或推断出口可达性。[原生清单通道验证](verification/inventory-native-2026-12-01.json)
 
-OpenWrt 25.12.6 x86/64 可运行 `node-openwrt-inspect --inventory` 只读诊断 UCI/netifd 和内核清单，返回的 `collector` 可用于显式配置当前网络 namespace 范围。`node-openwrt-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 沿用上述节点配置和签名发送器，查询来源为 `INVENTORY_SOURCE_KIND_OPENWRT_NETIFD`。逻辑配置键与内核设备名分开，暂存配置拒绝采集，缺少运行态的配置保持可见并标 unknown。UCI 节名可复用，当前仍返回 uncertain，不自动继承策略。真实虚拟机已完成到双副本的 mTLS 上报、分页读取、删除重建及整机重启续发验证；汇总清单仍待完成。[OpenWrt 原生采集](verification/openwrt-inventory-native-2026-12-01.json) · [正式联合验收](verification/openwrt-inventory-serve-2026-12-01.json)
+正式客户端可调用 `InventoryService.ListInventory` 或 `GET /v1/inventory` 汇总读取四类清单，必填 `tenantId` 和 `kind`。`INVENTORY_CATALOG_KIND_NODES` 使用租户 ID 的 `inventory.list-nodes` 授权；`INVENTORY_CATALOG_KIND_INTERFACES`、`INVENTORY_CATALOG_KIND_SUBJECTS` 必填 `nodeId`，分别使用 `inventory.list-interfaces`、`inventory.list-subjects`；`INVENTORY_CATALOG_KIND_EGRESSES` 必填编译资源 `resourceId`，使用 `inventory.list-egresses`。可传 `pageSize` 和 `pageToken`，数据变更后从第一页重读。接口可加 `namespaceId`，角色可加 `ingressPointId`。出口候选保留冻结输入代次及摘要，要求身份确认；其原生引用不能直接当作接口 UUID 或实时可达性。[汇总清单验证](verification/inventory-catalog-2026-12-01.json)
+
+OpenWrt 25.12.6 x86/64 可运行 `node-openwrt-inspect --inventory` 只读诊断 UCI/netifd 和内核清单，返回的 `collector` 可用于显式配置当前网络 namespace 范围。`node-openwrt-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 沿用上述节点配置和签名发送器，查询来源为 `INVENTORY_SOURCE_KIND_OPENWRT_NETIFD`。逻辑配置键与内核设备名分开，暂存配置拒绝采集，缺少运行态的配置保持可见并标 unknown。UCI 节名可复用，当前仍返回 uncertain，不自动继承策略。真实虚拟机已完成到双副本的 mTLS 上报、分页读取、删除重建及整机重启续发验证。[OpenWrt 原生采集](verification/openwrt-inventory-native-2026-12-01.json) · [正式联合验收](verification/openwrt-inventory-serve-2026-12-01.json)
 
 OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `node-opnsense-inspect --inventory` 诊断，使用 `node-opnsense-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 上报，`collector` 显式提供 `{"expectedJailId":0}`，查询来源为 `INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD`。采集只投影原生接口配置键、设备名和描述，并读取实际地址族、链路及 MTU，不输出配置中的凭据。版本不支持或处于 jail 时拒绝采集。接口槽位可复用，仍标 uncertain；节点私有日志须位于受支持的持久文件系统，UFS 要求已验证的 VirtIO writethrough。正式双副本、实际设备改名、删除重建及整机重启续发已验证。[OPNsense 清单联合验收](verification/opnsense-inventory-serve-2026-12-01.json)
 

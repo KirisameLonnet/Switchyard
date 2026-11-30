@@ -21,6 +21,7 @@ const _ = http.SupportPackageIsVersion1
 
 const OperationInventoryServiceGetIngressSubject = "/switchyard.v1.InventoryService/GetIngressSubject"
 const OperationInventoryServiceGetInventoryObservation = "/switchyard.v1.InventoryService/GetInventoryObservation"
+const OperationInventoryServiceListInventory = "/switchyard.v1.InventoryService/ListInventory"
 
 type InventoryServiceHTTPServer interface {
 	// GetIngressSubject GetIngressSubject reads one ingress-point-local subject. The server must
@@ -31,12 +32,15 @@ type InventoryServiceHTTPServer interface {
 	// GetInventoryObservation Reads an explicitly authorized node/source snapshot. Pagination is bound
 	// to one signed observation; a replacement requires restarting pagination.
 	GetInventoryObservation(context.Context, *GetInventoryObservationRequest) (*GetInventoryObservationResponse, error)
+	// ListInventory Each kind has a separate exact grant; a point read never grants enumeration.
+	ListInventory(context.Context, *ListInventoryRequest) (*ListInventoryResponse, error)
 }
 
 func RegisterInventoryServiceHTTPServer(s *http.Server, srv InventoryServiceHTTPServer) {
 	r := s.Route("/")
 	r.GET("/v1/ingress-subject", _InventoryService_GetIngressSubject0_HTTP_Handler(srv))
 	r.GET("/v1/inventory/observation", _InventoryService_GetInventoryObservation0_HTTP_Handler(srv))
+	r.GET("/v1/inventory", _InventoryService_ListInventory0_HTTP_Handler(srv))
 }
 
 func _InventoryService_GetIngressSubject0_HTTP_Handler(srv InventoryServiceHTTPServer) func(ctx http.Context) error {
@@ -77,6 +81,25 @@ func _InventoryService_GetInventoryObservation0_HTTP_Handler(srv InventoryServic
 	}
 }
 
+func _InventoryService_ListInventory0_HTTP_Handler(srv InventoryServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in ListInventoryRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationInventoryServiceListInventory)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ListInventory(ctx, req.(*ListInventoryRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ListInventoryResponse)
+		return ctx.Result(200, reply)
+	}
+}
+
 type InventoryServiceHTTPClient interface {
 	// GetIngressSubject GetIngressSubject reads one ingress-point-local subject. The server must
 	// validate nonempty IDs, authenticate the caller and authorize both tenant
@@ -86,6 +109,8 @@ type InventoryServiceHTTPClient interface {
 	// GetInventoryObservation Reads an explicitly authorized node/source snapshot. Pagination is bound
 	// to one signed observation; a replacement requires restarting pagination.
 	GetInventoryObservation(ctx context.Context, req *GetInventoryObservationRequest, opts ...http.CallOption) (rsp *GetInventoryObservationResponse, err error)
+	// ListInventory Each kind has a separate exact grant; a point read never grants enumeration.
+	ListInventory(ctx context.Context, req *ListInventoryRequest, opts ...http.CallOption) (rsp *ListInventoryResponse, err error)
 }
 
 type InventoryServiceHTTPClientImpl struct {
@@ -120,6 +145,20 @@ func (c *InventoryServiceHTTPClientImpl) GetInventoryObservation(ctx context.Con
 	pattern := "/v1/inventory/observation"
 	path := binding.EncodeURL(pattern, in, true)
 	opts = append(opts, http.Operation(OperationInventoryServiceGetInventoryObservation))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListInventory Each kind has a separate exact grant; a point read never grants enumeration.
+func (c *InventoryServiceHTTPClientImpl) ListInventory(ctx context.Context, in *ListInventoryRequest, opts ...http.CallOption) (*ListInventoryResponse, error) {
+	var out ListInventoryResponse
+	pattern := "/v1/inventory"
+	path := binding.EncodeURL(pattern, in, true)
+	opts = append(opts, http.Operation(OperationInventoryServiceListInventory))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
 	if err != nil {

@@ -79,3 +79,23 @@ evidence:
       - icsm-1058
     limitations:
       - 原生配置接口投影及其版本已验收；配置槽位仍 uncertain，无跨启动自动身份确认；不是出口可达性、下游客户端精度或节点/角色/出口完整汇总。1058 保持 active。
+  - id: icsm-1092
+    title: 节点接口角色与冻结出口候选的正式授权汇总清单
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/inventory-catalog-2026-12-01.json
+    scenario: 真实 Linux 采集沿正式签名入口到双 serve，HTTPS/mTLS gRPC 读取四类清单；接入点独立行、分页原件及输入代次栅栏、跨租户拒绝和撤权。真实独立 etcd 测试授权修订及缺损记录关闭读取；冻结混合能力模型另验证所有权和候选来源。
+    version: base f632d41；正式验收树 2d136841d67fe12830b7c63be4743f6b0459efd2；Go 1.27.4、etcd 3.6.17、Ory Kratos 26.2.0、PostgreSQL 17.7
+    strength: strong
+    activity: verification
+    method: 隔离真实采集与正式双副本查询、MVCC 范围和输入代次固定、模型来源验证
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-inventory-observation；go test ./internal/adapters/etcd -run TestInventoryCatalog
+    covers:
+      - icsm-63
+      - icsm-64
+      - icsm-65
+      - icsm-1058
+    limitations:
+      - 本次新汇总接口在真实 Linux 采集链路验证；OpenWrt/OPNsense 原生上报与单来源读取沿用 1090、1091，没有重做 VM 联测。出口候选来自登记的冻结混合能力夹具，不是实时可达证明或稳定 EgressTarget；跨启动资源身份确认和控制台仍待实现，1058 保持 active。

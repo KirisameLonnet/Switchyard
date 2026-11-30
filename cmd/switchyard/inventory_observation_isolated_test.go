@@ -76,8 +76,12 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	machine := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
 	for _, principal := range []string{actor, machine} {
 		change.Read = append(change.Read, policy.Grant{Actor: principal, Resource: inventoryNativeScope.NodeID, Operation: domain.AuthOperationInventoryObservationRead})
+		for _, query := range inventoryCatalogTestQueries() {
+			change.Read = append(change.Read, policy.Grant{Actor: principal, Resource: query.AuthorizationResource(), Operation: query.Operation()})
+		}
 	}
 	runServeTestAuthorize(t, ctx, dir, operator, change, 2)
+	catalogInputs := registerInventoryCatalogTestInputs(t, ctx, dir, config)
 	fixture := "/tmp/inventory-node-fixture"
 	if err := os.Mkdir(fixture, 0700); err != nil {
 		t.Fatal(err)
@@ -174,6 +178,8 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	if virtual {
 		phases = append(phases, "rebooted")
 	}
+	catalogProofs := map[string]domain.SignedInventoryObservation{}
+	previousCatalogToken := ""
 	for _, phase := range phases {
 		path := "/tmp/inventory-" + phase + ".json"
 		for {
@@ -196,6 +202,15 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			query.Set("ingressPointId", "point-a")
 			lastProof = proof
 		}
+		catalogProofs[proof.Observation.Scope.IngressPointID] = proof
+		if phase == "renamed" {
+			for _, client := range []*http.Client{first, second} {
+				request := inventoryCatalogTestRequest(domain.InventoryCatalogInterfaces)
+				request.PageToken = previousCatalogToken
+				readInventoryCatalogHTTP(t, ctx, client, request, http.StatusConflict)
+			}
+		}
+		previousCatalogToken = assertNativeInventoryCatalog(t, ctx, first, second, catalogProofs, proof.Observation.BootID)
 		for _, client := range []*http.Client{first, second} {
 			query.Del("pageToken")
 			var items []*v1.NativeInventoryInterface
@@ -297,7 +312,9 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 		if err != nil || response.GetObservation().GetSnapshotHash() != lastProof.Observation.SnapshotHash || len(response.GetInterfaces()) != 1 {
 			t.Fatalf("native mTLS read through %s: %+v %v", address, response, err)
 		}
+		assertInventoryCatalogTransports(t, ctx, first, reader)
 	}
+	assertInventoryCatalogInputGeneration(t, ctx, dir, config, first, second, catalogInputs)
 	record := func(client v1.NodeInventoryServiceClient, proof domain.SignedInventoryObservation, want codes.Code) {
 		raw, _ := json.Marshal(proof)
 		_, err := client.RecordInventoryObservation(ctx, &v1.RecordInventoryObservationRequest{SignedObservation: raw})
@@ -344,6 +361,14 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	runServeTestAuthorize(t, ctx, dir, operator, change, 3)
 	for _, client := range []*http.Client{first, second} {
 		read(client, query, 403)
+		for _, catalog := range inventoryCatalogTestQueries() {
+			readInventoryCatalogHTTP(t, ctx, client, inventoryCatalogTestRequest(catalog.Kind), http.StatusForbidden)
+		}
+	}
+	for _, catalog := range inventoryCatalogTestQueries() {
+		if _, err := machineRead.ListInventory(ctx, inventoryCatalogTestRequest(catalog.Kind)); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("catalogue mTLS read survived revocation: %v", err)
+		}
 	}
 	if _, err := machineRead.GetInventoryObservation(ctx, &v1.GetInventoryObservationRequest{TenantId: inventoryNativeScope.TenantID, NodeId: inventoryNativeScope.NodeID, NamespaceId: inventoryNativeScope.NamespaceID,
 		IngressPointId: "point-a", SourceKind: kind, SourceKey: "native"}); status.Code(err) != codes.PermissionDenied {
@@ -364,4 +389,5 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 		t.Log("real Linux CLI collection, mTLS signed ingestion, durable process restarts, rename/delete/same-name recreation and exact paginated HTTPS reads passed on both serve replicas; point-local roles were unchanged")
 	}
 	t.Log("cross-scope/unassigned node reports, signature changes, old sequence and retired boot were rejected; current-boot freshness and read revocation applied across both replicas")
+	t.Log("authorized node/interface/point-role/frozen-egress catalogues reached both HTTPS and mTLS gRPC replicas; pages retained original native scope and data, changed observations or input generations invalidated cursors, and each category lost access on revocation; frozen candidates were not treated as live reachability or confirmed interface identity")
 }

@@ -83,6 +83,7 @@ type Service struct {
 	authenticator Authenticator
 	query         SubjectQuery
 	observations  ObservationQuery
+	catalog       CatalogQuery
 }
 
 // New preserves the separate decision and read boundaries for existing callers.

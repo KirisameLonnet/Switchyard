@@ -1,0 +1,269 @@
+package etcd
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"go.etcd.io/etcd/api/v3/mvccpb"
+	clientv3 "go.etcd.io/etcd/client/v3"
+	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+const maxInventoryCatalogRecords = 16384
+const maxInventoryCatalogBytes = 8 << 20
+
+// ListInventoryCatalog reads each complete authority range in the transaction
+// that compares current authorization. A range read also pins absence and
+// concurrent inserts; separate per-row reads would not establish completeness.
+func (s *Store) ListInventoryCatalog(ctx context.Context, q domain.InventoryCatalogQuery, actor string, fence domain.AuthFencePreconditions) (domain.InventoryCatalogView, error) {
+	var empty domain.InventoryCatalogView
+	if s == nil || s.writer == nil || ctx == nil || !q.Valid() || !sandboxNodeID(actor) {
+		return empty, controller.ErrInvalidRequest
+	}
+	if fence.TenantID != q.TenantID || fence.AuthorityEpoch != s.writer.head.Epoch || fence.FenceRevision == 0 || fence.EpochRevision == 0 ||
+		fence.FenceRevision > math.MaxInt64 || fence.EpochRevision > math.MaxInt64 {
+		return empty, controller.ErrAuthorizationUnknown
+	}
+	request := controller.AtomicCommit{TenantID: q.TenantID, ResourceID: q.AuthorizationResource(), ActorID: actor, AuthorizationFence: fence}
+	keys := keysFor(s.root, request, 0, "")
+	if q.Kind == domain.InventoryCatalogEgresses {
+		return s.listInventoryEgresses(ctx, q, request, keys)
+	}
+	reads := []clientv3.Op{clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)}
+	prefix := ""
+	switch q.Kind {
+	case domain.InventoryCatalogInterfaces:
+		prefix = s.root + "/tenants/" + component(q.TenantID) + "/nodes/" + component(q.NodeID) + "/namespaces/"
+	case domain.InventoryCatalogSubjects:
+		prefix = s.root + "/tenants/" + component(q.TenantID) + "/inventory/ingress-subjects/"
+	}
+	if prefix != "" {
+		reads = append(reads, clientv3.OpGet(prefix, clientv3.WithPrefix(), clientv3.WithLimit(maxInventoryCatalogRecords+1)))
+	}
+	reply, err := s.txn(ctx).If(s.authConditions(keys, fence)...).Then(reads...).Commit()
+	if err != nil || reply == nil {
+		return empty, controller.ErrOutcomeUnknown
+	}
+	if !reply.Succeeded {
+		return empty, controller.ErrAuthorizationChanged
+	}
+	if len(reply.Responses) < 2 {
+		return empty, controller.ErrOutcomeUnknown
+	}
+	rows, err := transactionReads(reply.Responses[:2], 2)
+	if err != nil || !validFence(rows[0], rows[1], request) {
+		return empty, controller.ErrAuthorizationUnknown
+	}
+	view := domain.InventoryCatalogView{AuthorityEpoch: s.writer.head.Epoch, AuthorityGeneration: s.writer.head.Generation}
+	if q.Kind == domain.InventoryCatalogNodes {
+		seen := map[domain.NodeRecoveryScope]bool{}
+		for _, signer := range append(append([]domain.NodeRecoverySigner{}, s.writer.head.RecoverySigners...), s.writer.head.RoutedSigners...) {
+			if signer.Scope.TenantID == q.TenantID && !seen[signer.Scope] {
+				view.Nodes = append(view.Nodes, signer.Scope)
+				seen[signer.Scope] = true
+			}
+		}
+		view.Complete = true
+		return view, nil
+	}
+	if len(reply.Responses) != 3 || reply.Responses[2].GetResponseRange() == nil {
+		return empty, controller.ErrOutcomeUnknown
+	}
+	rangeRows := reply.Responses[2].GetResponseRange()
+	if rangeRows.More || len(rangeRows.Kvs) > maxInventoryCatalogRecords {
+		return empty, controller.ErrOutcomeUnknown
+	}
+	indexed := make(map[string]*mvccpb.KeyValue, len(rangeRows.Kvs))
+	size := 0
+	for _, row := range rangeRows.Kvs {
+		size += len(row.Key) + len(row.Value)
+		if size > maxInventoryCatalogBytes || row.Lease != 0 {
+			return empty, controller.ErrOutcomeUnknown
+		}
+		indexed[string(row.Key)] = row
+	}
+	switch q.Kind {
+	case domain.InventoryCatalogInterfaces:
+		view.Observations, err = s.catalogObservations(q, prefix, indexed)
+		view.Complete = len(view.Observations) != 0
+	case domain.InventoryCatalogSubjects:
+		view.Subjects, err = catalogSubjects(q, prefix, indexed)
+		view.Complete = true
+	}
+	if err != nil {
+		return empty, err
+	}
+	return view, nil
+}
+
+func canonicalCatalogComponent(raw string) (string, bool) {
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(raw)
+	return string(decoded), err == nil && base64.RawURLEncoding.EncodeToString(decoded) == raw
+}
+
+func (s *Store) catalogObservations(q domain.InventoryCatalogQuery, prefix string, rows map[string]*mvccpb.KeyValue) ([]domain.InventoryObservationView, error) {
+	type stream struct {
+		scope  domain.InventoryObservationScope
+		source domain.InventorySource
+	}
+	streams := map[string]stream{}
+	for key := range rows {
+		parts := strings.Split(strings.TrimPrefix(key, prefix), "/")
+		if len(parts) < 2 || parts[1] != "inventory" {
+			continue
+		}
+		if len(parts) < 7 || parts[3] != "sources" {
+			return nil, ErrInventoryState
+		}
+		namespace, nsOK := canonicalCatalogComponent(parts[0])
+		point, pOK := canonicalCatalogComponent(parts[2])
+		kind, kOK := canonicalCatalogComponent(parts[4])
+		sourceKey, sOK := canonicalCatalogComponent(parts[5])
+		if !nsOK || !pOK || !kOK || !sOK {
+			return nil, ErrInventoryState
+		}
+		if q.NamespaceID != "" && q.NamespaceID != namespace {
+			continue
+		}
+		scope := domain.InventoryObservationScope{NodeRecoveryScope: domain.NodeRecoveryScope{TenantID: q.TenantID, NodeID: q.NodeID, NamespaceID: namespace}, IngressPointID: point}
+		source := domain.InventorySource{Kind: domain.InventorySourceKind(kind), NativeKey: sourceKey}
+		if !scope.Valid() || !source.Valid() {
+			return nil, ErrInventoryState
+		}
+		if (parts[6] == "current" || parts[6] == "watermark") && len(parts) != 7 || parts[6] == "boots" && len(parts) != 8 ||
+			parts[6] != "current" && parts[6] != "watermark" && parts[6] != "boots" {
+			return nil, ErrInventoryState
+		}
+		keys := inventoryKeys(s.root, scope, source)
+		streams[keys.current] = stream{scope, source}
+	}
+	ordered := make([]string, 0, len(streams))
+	for key := range streams {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	result := make([]domain.InventoryObservationView, 0, len(ordered))
+	for _, key := range ordered {
+		stream := streams[key]
+		keys := inventoryKeys(s.root, stream.scope, stream.source)
+		signer, found := s.writer.head.routedSigner(stream.scope.NodeRecoveryScope)
+		if !found {
+			return nil, ErrInventoryState
+		}
+		proof, valid := decodeInventoryCurrent(rows[keys.current], rows[keys.watermark], s.writer.head, stream.scope, stream.source, signer)
+		if !valid {
+			return nil, ErrInventoryState
+		}
+		boot, valid := decodeInventoryNodeBoot(rows[keys.nodeBoot])
+		if !valid || !validInventoryNodeBootHistory(rows[keys.nodeBootHistory(boot.BootID)], rows[keys.nodeBoot]) ||
+			!validInventoryBoot(rows[keys.boot(proof.Observation.BootID)], rows[keys.current], proof.Observation) {
+			return nil, ErrInventoryState
+		}
+		freshness := domain.InventoryStale
+		if boot.BootID == proof.Observation.BootID && inventoryActiveEpoch(proof.Observation, s.writer.head) && proof.Observation.FreshAt(time.Now()) {
+			freshness = domain.InventoryFresh
+		}
+		result = append(result, domain.InventoryObservationView{Freshness: freshness, LastObservation: &proof})
+	}
+	return result, nil
+}
+
+func catalogSubjects(q domain.InventoryCatalogQuery, prefix string, rows map[string]*mvccpb.KeyValue) ([]domain.InventoryCatalogSubject, error) {
+	ids := map[string]bool{}
+	for key := range rows {
+		parts := strings.Split(strings.TrimPrefix(key, prefix), "/")
+		if len(parts) != 2 || parts[1] != "registration" && parts[1] != "reservation" {
+			return nil, controller.ErrOutcomeUnknown
+		}
+		id, valid := canonicalCatalogComponent(parts[0])
+		if !valid || !sandboxNodeID(id) {
+			return nil, controller.ErrOutcomeUnknown
+		}
+		ids[id] = true
+	}
+	ordered := make([]string, 0, len(ids))
+	for id := range ids {
+		ordered = append(ordered, id)
+	}
+	sort.Strings(ordered)
+	result := []domain.InventoryCatalogSubject{}
+	for _, id := range ordered {
+		key := prefix + component(id)
+		subject, err := decodeIngressSubject(rows[key+"/registration"], rows[key+"/reservation"], q.TenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		if subject.NodeID != q.NodeID || q.IngressPointID != "" && subject.IngressPointID != q.IngressPointID {
+			continue
+		}
+		result = append(result, domain.InventoryCatalogSubject{TenantID: subject.TenantID, NodeID: subject.NodeID, IngressPointID: subject.IngressPointID, SubjectID: subject.SubjectID, Alias: subject.Alias})
+	}
+	return result, nil
+}
+
+func (s *Store) listInventoryEgresses(ctx context.Context, q domain.InventoryCatalogQuery, request controller.AtomicCommit, keys commitKeys) (domain.InventoryCatalogView, error) {
+	var empty domain.InventoryCatalogView
+	key := inputsKey(keys)
+	fenceKey := inputFenceKey(key)
+	reply, err := s.txn(ctx).If(s.authConditions(keys, request.AuthorizationFence)...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(key), clientv3.OpGet(fenceKey)).Commit()
+	if err != nil {
+		return empty, controller.ErrOutcomeUnknown
+	}
+	if !reply.Succeeded {
+		return empty, controller.ErrAuthorizationChanged
+	}
+	rows, err := transactionReads(reply.Responses, 4)
+	if err != nil || !validFence(rows[0], rows[1], request) {
+		return empty, controller.ErrAuthorizationUnknown
+	}
+	inputs, err := decodeCompilationInputs(rows[2], q.TenantID, q.ResourceID)
+	if err != nil {
+		return empty, err
+	}
+	conditions, err := s.pinCompilationInputs(ctx, key, rows[2], inputs.Generation, s.authConditions(keys, request.AuthorizationFence))
+	if err != nil {
+		return empty, err
+	}
+	if rows[2] == nil && rows[3] != nil || rows[2] != nil && (!durableAuthRecord(rows[3], 128) || string(rows[3].Value) != inputFenceValue(inputs.Generation, rows[2].Value)) {
+		return empty, controller.ErrOutcomeUnknown
+	}
+	conditions = append(conditions, recordCondition(fenceKey, rows[3]))
+	conditions = append(conditions, s.authConditions(keys, request.AuthorizationFence)...)
+	view := domain.InventoryCatalogView{AuthorityEpoch: s.writer.head.Epoch, AuthorityGeneration: s.writer.head.Generation}
+	if rows[2] != nil {
+		seed, err := json.Marshal(map[string]any{"schemaVersion": "switchyard.intent.v1", "tenantId": q.TenantID, "defaultAction": map[string]string{"kind": "block"}, "rules": []string{}, "addressGroups": []string{}})
+		if err != nil {
+			return empty, err
+		}
+		version, snapshots, err := releaseSnapshots(inputs, 1, seed)
+		if err != nil {
+			return empty, err
+		}
+		view.Egresses, err = compiler.InventoryEgressCatalog(q.TenantID, version, snapshots)
+		if err != nil {
+			return empty, err
+		}
+		view.Complete = true
+		view.InputGeneration = inputs.Generation
+		view.InputDigest = digestBytes(rows[2].Value)
+	}
+	checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	if err != nil {
+		return empty, controller.ErrOutcomeUnknown
+	}
+	if !checked.Succeeded {
+		return empty, controller.ErrAuthorizationChanged
+	}
+	rows, err = transactionReads(checked.Responses, 2)
+	if err != nil || !validFence(rows[0], rows[1], request) {
+		return empty, controller.ErrAuthorizationUnknown
+	}
+	return view, nil
+}

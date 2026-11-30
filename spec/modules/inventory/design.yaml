@@ -72,7 +72,15 @@ designDescriptions:
 
           原生版本 nativeVersion 属于签名快照摘要，HTTP/gRPC 投影返回同一原件的该字段。Linux 记录内核 release，OpenWrt 记录系统版本、原生 revision 及内核 release，OPNsense 记录系统及 FreeBSD 内核版本。历史 v1 快照缺字段时为未知版本，保持原有规范字节和签名，不补成当前服务版本；版本变化使快照及分页原件摘要改变。来源版本不授予策略或安装能力，未知或不支持版本不能被默认为受支持。
 
-          InventoryService.GetInventoryObservation 与 HTTPS GET /v1/inventory/observation 按精确 tenant/node/namespace/ingressPoint/source 读取。inventory.get-observation 对 nodeId 单独授权，已有 inventory.get-subject 或策略读取权不会隐含此权利。每页在同一最终事务核对授权 fence/epoch 和形成结果的全部观察及启动记录。默认 32、最多 128 个接口，页游标绑定原签名原件摘要及页大小；任一观察字段变化返回 INVENTORY_CHANGED，要求从第一页重读。分页不缓存授权。没有观察返回 unknown；过期或退役启动返回原时间和 stale。完整节点、接入点角色与出口的汇总清单及跨启动资源身份确认仍需后续实现，不能由此单来源投影宣称完成。
+          InventoryService.GetInventoryObservation 与 HTTPS GET /v1/inventory/observation 按精确 tenant/node/namespace/ingressPoint/source 读取。inventory.get-observation 对 nodeId 单独授权，已有 inventory.get-subject 或策略读取权不会隐含此权利。每页在同一最终事务核对授权 fence/epoch 和形成结果的全部观察及启动记录。默认 32、最多 128 个接口，页游标绑定原签名原件摘要及页大小；任一观察字段变化返回 INVENTORY_CHANGED，要求从第一页重读。分页不缓存授权。没有观察返回 unknown；过期或退役启动返回原时间和 stale。跨来源汇总另由 ListInventory 提供；跨启动资源身份确认仍需后续实现。
+
+          InventoryService.ListInventory 与 HTTPS GET /v1/inventory 按 kind 枚举 nodes、interfaces、subjects、egresses。inventory.list-nodes 对 tenantId、inventory.list-interfaces 与 inventory.list-subjects 对 nodeId、inventory.list-egresses 对编译资源 resourceId 分别精确授权；角色点读、单来源读取和意图读取不隐含清单权利。接口可按 namespaceId、角色可按 ingressPointId 进一步限定，其他无关筛选字段拒绝。每页重新认证、授权，并在读取权威范围的同一最终事务核对当前授权栅栏、代次和独立活动权威；不返回未授权范围的计数。
+
+          节点清单来自独立权威已登记的节点和 namespace 作用域，不编造主机显示名或在线状态。接口清单在一个 MVCC 事务读取节点下各 namespace、接入点和来源的签名原件、水位及启动历史，保留原生属性、来源版本、原观察时间、可见性、fresh/stale 和 uncertain/unmanaged。同一接口 ID 出现在不同接入点或来源时保留独立行，不按名字合并。角色清单原子读取租户内登记及不可变保留记录，再按已授权节点和可选接入点筛选；登记缺损或观察历史不一致关闭整个读取，不静默遗漏。接口或能力尚无观察时 complete=false，与合法的完整空快照区分。
+
+          出口候选从正式登记的冻结 CompilationInputs 投影，验证与正式发布相同的模型版本、租户所有权及已有路径证据，固定输入 pointer、不可变代次历史和 generation fence。返回 inputGeneration、inputDigest，以及候选的节点、namespace、地址族、原生接口引用、原生配置键、网关和租约；PF 继续保留角色范围。frozenAvailability 只表示该冻结模型中的值，旧模型缺字段及 PF 候选明确 unknown，不提升为实时可达。requiresIdentityConfirmation=true，原生引用不是已发现接口 UUID，不能由此自动构造或启用 EgressTarget；稳定出口对象仍按对象模块显式变更流程实施。
+
+          汇总清单默认每页 32、最多 128 行，游标绑定查询类别、完整范围、所有公开行、包括空快照在内的各观察原件及 freshness、独立权威和输入代次摘要。数据或范围变化返回 INVENTORY_CHANGED，要求重新分页；游标不持有授权。HTTP 拒绝重复、未知查询参数及 GET 请求体，gRPC 拒绝重复、未知和类型错误字段。范围读取限 16384 条持久记录和 8 MiB，超过上限明确失败；不以截断结果声称清单完整。输出行上限 32768，专用 gRPC 发送上限 4 MiB。
     requiredViews:
       - information
       - algorithm

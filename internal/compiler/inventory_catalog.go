@@ -1,0 +1,92 @@
+package compiler
+
+import (
+	"cmp"
+	"slices"
+
+	"switchyard/internal/domain"
+)
+
+// InventoryEgressCatalog projects registered capability candidates after the
+// same schema, ownership and witness validation used by publication. It never
+// converts a native name into a discovered UUID or fresh reachability claim.
+func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot) ([]domain.InventoryEgressCandidate, error) {
+	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
+	if err != nil {
+		return nil, err
+	}
+	backend, err := ReleaseCompilerVersion(byKind[domain.SnapshotCapabilities])
+	if err != nil {
+		return nil, err
+	}
+	var host hostObservations
+	var pf opnsenseObservations
+	switch backend {
+	case LinuxBlockReleaseCompiler:
+		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
+	case OpenWrtBlockReleaseCompiler:
+		_, err = compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)
+	case OPNsenseRouteReleaseCompiler:
+		pf, err = readOPNsenseObservations(tenant, byKind)
+	case MixedRouteReleaseCompiler:
+		if version != backend {
+			return nil, ErrCompile
+		}
+		host, pf, err = readMixedObservations(tenant, byKind)
+	case MixedRouteReleaseCompilerV2:
+		if version != backend {
+			return nil, ErrCompile
+		}
+		host, pf, err = readMixedObservationVersion(tenant, byKind, MixedRouteInventorySchemaV2, MixedRouteCapabilitiesSchemaV2)
+	default:
+		host, err = readHostObservations(tenant, byKind)
+	}
+	if err != nil {
+		return nil, err
+	}
+	result := []domain.InventoryEgressCandidate{}
+	for scope, node := range host.leases {
+		for _, egress := range node.Egresses {
+			family := "ipv4"
+			if egress.familyBits() == 128 {
+				family = "ipv6"
+			}
+			gateway := ""
+			if egress.Gateway.IsValid() {
+				gateway = egress.Gateway.String()
+			}
+			state := egress.State
+			if state == "" {
+				state = "unknown"
+			}
+			result = append(result, domain.InventoryEgressCandidate{EgressID: egress.ID, NodeID: scope.node, NamespaceID: scope.namespace, Platform: "linux",
+				NativeInterface: egress.Interface, Gateway: gateway, Family: family, LeaseID: egress.LeaseID, Availability: state})
+		}
+	}
+	// The same PF candidate may be present on several selectors. Preserve its
+	// subject scope, but avoid duplicate catalogue rows for identical evidence.
+	seen := map[domain.InventoryEgressCandidate]bool{}
+	for scope, rules := range pf.rules {
+		for _, binding := range rules {
+			for _, candidate := range binding.Candidates {
+				rule := candidate.Evidence.Rule
+				family := "ipv4"
+				if rule.Family == "inet6" {
+					family = "ipv6"
+				}
+				row := domain.InventoryEgressCandidate{EgressID: candidate.EgressID, NodeID: scope.node, NamespaceID: scope.namespace, SubjectID: binding.SubjectID, Platform: "opnsense",
+					NativeInterface: rule.TargetGateway.Device, NativeConfigurationID: "interfaces/" + rule.TargetGateway.InterfaceKey,
+					Gateway: rule.TargetGateway.NextHop.String(), Family: family, LeaseID: rule.Lease, Availability: "unknown"}
+				if !seen[row] {
+					result = append(result, row)
+					seen[row] = true
+				}
+			}
+		}
+	}
+	slices.SortFunc(result, func(a, b domain.InventoryEgressCandidate) int {
+		return cmp.Or(cmp.Compare(a.NodeID, b.NodeID), cmp.Compare(a.NamespaceID, b.NamespaceID), cmp.Compare(a.SubjectID, b.SubjectID), cmp.Compare(a.EgressID, b.EgressID),
+			cmp.Compare(a.Family, b.Family), cmp.Compare(a.NativeInterface, b.NativeInterface), cmp.Compare(a.Gateway, b.Gateway), cmp.Compare(a.LeaseID, b.LeaseID))
+	})
+	return result, nil
+}

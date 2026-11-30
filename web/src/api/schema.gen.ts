@@ -137,6 +137,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Each kind has a separate exact grant; a point read never grants enumeration. */
+        get: operations["InventoryService_ListInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inventory/observation": {
         parameters: {
             query?: never;
@@ -229,6 +246,34 @@ export interface components {
              */
             managementState?: "MANAGEMENT_STATE_UNSPECIFIED" | "MANAGEMENT_STATE_UNMANAGED" | "MANAGEMENT_STATE_MANAGED";
         };
+        "switchyard.v1.InventoryCatalogItem": {
+            id?: string;
+            node?: components["schemas"]["switchyard.v1.InventoryNode"];
+            observedInterface?: components["schemas"]["switchyard.v1.InventoryObservedInterface"];
+            subject?: components["schemas"]["switchyard.v1.IngressSubject"];
+            egress?: components["schemas"]["switchyard.v1.InventoryEgressCandidate"];
+        };
+        "switchyard.v1.InventoryEgressCandidate": {
+            egressId?: string;
+            nodeId?: string;
+            namespaceId?: string;
+            subjectId?: string;
+            platform?: string;
+            /** @description A frozen native reference, not a mutable-name inference of a UUID. */
+            nativeInterfaceReference?: string;
+            nativeConfigurationId?: string;
+            gateway?: string;
+            addressFamily?: string;
+            leaseId?: string;
+            frozenAvailability?: string;
+            /** @description No current native identity has been confirmed for this candidate. */
+            requiresIdentityConfirmation?: boolean;
+        };
+        "switchyard.v1.InventoryNode": {
+            tenantId?: string;
+            nodeId?: string;
+            namespaceId?: string;
+        };
         "switchyard.v1.InventoryObservationMetadata": {
             schemaVersion?: string;
             authorityId?: string;
@@ -259,12 +304,36 @@ export interface components {
             /** @description Empty in legacy observations means unknown; never infer a supported build. */
             nativeVersion?: string;
         };
+        "switchyard.v1.InventoryObservedInterface": {
+            observation?: components["schemas"]["switchyard.v1.InventoryObservationMetadata"];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            freshness?: "INVENTORY_FRESHNESS_UNSPECIFIED" | "INVENTORY_FRESHNESS_UNKNOWN" | "INVENTORY_FRESHNESS_FRESH" | "INVENTORY_FRESHNESS_STALE";
+            interface?: components["schemas"]["switchyard.v1.NativeInventoryInterface"];
+        };
         "switchyard.v1.ListCommitWorkResponse": {
             tenantId?: string;
             resourceId?: string;
             items?: components["schemas"]["switchyard.v1.CommitWorkSummary"][];
             /** @description Zero means the page reaches the first resource revision. */
             nextBeforeRevision?: string;
+        };
+        "switchyard.v1.ListInventoryResponse": {
+            snapshotHash?: string;
+            items?: components["schemas"]["switchyard.v1.InventoryCatalogItem"][];
+            nextPageToken?: string;
+            authorityEpoch?: string;
+            authorityGeneration?: string;
+            /** @description Egress provenance, never an assertion of current reachability. */
+            inputGeneration?: string;
+            inputDigest?: string;
+            /**
+             * @description False when the requested observation/input scope has never been populated.
+             *      This is distinct from a validated empty authoritative collection.
+             */
+            complete?: boolean;
         };
         "switchyard.v1.NativeInventoryInterface": {
             interfaceId?: string;
@@ -633,6 +702,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.SubmitIntentResponse"];
+                };
+            };
+        };
+    };
+    InventoryService_ListInventory: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                kind?: "INVENTORY_CATALOG_KIND_UNSPECIFIED" | "INVENTORY_CATALOG_KIND_NODES" | "INVENTORY_CATALOG_KIND_INTERFACES" | "INVENTORY_CATALOG_KIND_SUBJECTS" | "INVENTORY_CATALOG_KIND_EGRESSES";
+                /** @description Required for interface/subject lists; disallowed for other kinds. */
+                nodeId?: string;
+                /** @description Optional interface-list filter. */
+                namespaceId?: string;
+                /** @description Optional subject-list filter. */
+                ingressPointId?: string;
+                /** @description Required only for frozen egress candidates. */
+                resourceId?: string;
+                pageSize?: number;
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListInventoryResponse"];
                 };
             };
         };

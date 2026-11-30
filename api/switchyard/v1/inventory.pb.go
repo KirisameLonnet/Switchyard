@@ -22,6 +22,61 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type InventoryCatalogKind int32
+
+const (
+	InventoryCatalogKind_INVENTORY_CATALOG_KIND_UNSPECIFIED InventoryCatalogKind = 0
+	InventoryCatalogKind_INVENTORY_CATALOG_KIND_NODES       InventoryCatalogKind = 1
+	InventoryCatalogKind_INVENTORY_CATALOG_KIND_INTERFACES  InventoryCatalogKind = 2
+	InventoryCatalogKind_INVENTORY_CATALOG_KIND_SUBJECTS    InventoryCatalogKind = 3
+	InventoryCatalogKind_INVENTORY_CATALOG_KIND_EGRESSES    InventoryCatalogKind = 4
+)
+
+// Enum value maps for InventoryCatalogKind.
+var (
+	InventoryCatalogKind_name = map[int32]string{
+		0: "INVENTORY_CATALOG_KIND_UNSPECIFIED",
+		1: "INVENTORY_CATALOG_KIND_NODES",
+		2: "INVENTORY_CATALOG_KIND_INTERFACES",
+		3: "INVENTORY_CATALOG_KIND_SUBJECTS",
+		4: "INVENTORY_CATALOG_KIND_EGRESSES",
+	}
+	InventoryCatalogKind_value = map[string]int32{
+		"INVENTORY_CATALOG_KIND_UNSPECIFIED": 0,
+		"INVENTORY_CATALOG_KIND_NODES":       1,
+		"INVENTORY_CATALOG_KIND_INTERFACES":  2,
+		"INVENTORY_CATALOG_KIND_SUBJECTS":    3,
+		"INVENTORY_CATALOG_KIND_EGRESSES":    4,
+	}
+)
+
+func (x InventoryCatalogKind) Enum() *InventoryCatalogKind {
+	p := new(InventoryCatalogKind)
+	*p = x
+	return p
+}
+
+func (x InventoryCatalogKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (InventoryCatalogKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_switchyard_v1_inventory_proto_enumTypes[0].Descriptor()
+}
+
+func (InventoryCatalogKind) Type() protoreflect.EnumType {
+	return &file_switchyard_v1_inventory_proto_enumTypes[0]
+}
+
+func (x InventoryCatalogKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use InventoryCatalogKind.Descriptor instead.
+func (InventoryCatalogKind) EnumDescriptor() ([]byte, []int) {
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{0}
+}
+
 type InventorySourceKind int32
 
 const (
@@ -58,11 +113,11 @@ func (x InventorySourceKind) String() string {
 }
 
 func (InventorySourceKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_switchyard_v1_inventory_proto_enumTypes[0].Descriptor()
+	return file_switchyard_v1_inventory_proto_enumTypes[1].Descriptor()
 }
 
 func (InventorySourceKind) Type() protoreflect.EnumType {
-	return &file_switchyard_v1_inventory_proto_enumTypes[0]
+	return &file_switchyard_v1_inventory_proto_enumTypes[1]
 }
 
 func (x InventorySourceKind) Number() protoreflect.EnumNumber {
@@ -71,7 +126,7 @@ func (x InventorySourceKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InventorySourceKind.Descriptor instead.
 func (InventorySourceKind) EnumDescriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{0}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{1}
 }
 
 type InventoryFreshness int32
@@ -110,11 +165,11 @@ func (x InventoryFreshness) String() string {
 }
 
 func (InventoryFreshness) Descriptor() protoreflect.EnumDescriptor {
-	return file_switchyard_v1_inventory_proto_enumTypes[1].Descriptor()
+	return file_switchyard_v1_inventory_proto_enumTypes[2].Descriptor()
 }
 
 func (InventoryFreshness) Type() protoreflect.EnumType {
-	return &file_switchyard_v1_inventory_proto_enumTypes[1]
+	return &file_switchyard_v1_inventory_proto_enumTypes[2]
 }
 
 func (x InventoryFreshness) Number() protoreflect.EnumNumber {
@@ -123,7 +178,7 @@ func (x InventoryFreshness) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InventoryFreshness.Descriptor instead.
 func (InventoryFreshness) EnumDescriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{1}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{2}
 }
 
 type InventoryVisibility int32
@@ -162,11 +217,11 @@ func (x InventoryVisibility) String() string {
 }
 
 func (InventoryVisibility) Descriptor() protoreflect.EnumDescriptor {
-	return file_switchyard_v1_inventory_proto_enumTypes[2].Descriptor()
+	return file_switchyard_v1_inventory_proto_enumTypes[3].Descriptor()
 }
 
 func (InventoryVisibility) Type() protoreflect.EnumType {
-	return &file_switchyard_v1_inventory_proto_enumTypes[2]
+	return &file_switchyard_v1_inventory_proto_enumTypes[3]
 }
 
 func (x InventoryVisibility) Number() protoreflect.EnumNumber {
@@ -175,7 +230,7 @@ func (x InventoryVisibility) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InventoryVisibility.Descriptor instead.
 func (InventoryVisibility) EnumDescriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{2}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{3}
 }
 
 type InventoryInterfaceIdentity int32
@@ -211,11 +266,11 @@ func (x InventoryInterfaceIdentity) String() string {
 }
 
 func (InventoryInterfaceIdentity) Descriptor() protoreflect.EnumDescriptor {
-	return file_switchyard_v1_inventory_proto_enumTypes[3].Descriptor()
+	return file_switchyard_v1_inventory_proto_enumTypes[4].Descriptor()
 }
 
 func (InventoryInterfaceIdentity) Type() protoreflect.EnumType {
-	return &file_switchyard_v1_inventory_proto_enumTypes[3]
+	return &file_switchyard_v1_inventory_proto_enumTypes[4]
 }
 
 func (x InventoryInterfaceIdentity) Number() protoreflect.EnumNumber {
@@ -224,7 +279,7 @@ func (x InventoryInterfaceIdentity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InventoryInterfaceIdentity.Descriptor instead.
 func (InventoryInterfaceIdentity) EnumDescriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{3}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{4}
 }
 
 type InventoryLinkState int32
@@ -263,11 +318,11 @@ func (x InventoryLinkState) String() string {
 }
 
 func (InventoryLinkState) Descriptor() protoreflect.EnumDescriptor {
-	return file_switchyard_v1_inventory_proto_enumTypes[4].Descriptor()
+	return file_switchyard_v1_inventory_proto_enumTypes[5].Descriptor()
 }
 
 func (InventoryLinkState) Type() protoreflect.EnumType {
-	return &file_switchyard_v1_inventory_proto_enumTypes[4]
+	return &file_switchyard_v1_inventory_proto_enumTypes[5]
 }
 
 func (x InventoryLinkState) Number() protoreflect.EnumNumber {
@@ -276,7 +331,7 @@ func (x InventoryLinkState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InventoryLinkState.Descriptor instead.
 func (InventoryLinkState) EnumDescriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{4}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{5}
 }
 
 // Unknown or unspecified state must not be interpreted as managed.
@@ -313,11 +368,11 @@ func (x ManagementState) String() string {
 }
 
 func (ManagementState) Descriptor() protoreflect.EnumDescriptor {
-	return file_switchyard_v1_inventory_proto_enumTypes[5].Descriptor()
+	return file_switchyard_v1_inventory_proto_enumTypes[6].Descriptor()
 }
 
 func (ManagementState) Type() protoreflect.EnumType {
-	return &file_switchyard_v1_inventory_proto_enumTypes[5]
+	return &file_switchyard_v1_inventory_proto_enumTypes[6]
 }
 
 func (x ManagementState) Number() protoreflect.EnumNumber {
@@ -326,7 +381,590 @@ func (x ManagementState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagementState.Descriptor instead.
 func (ManagementState) EnumDescriptor() ([]byte, []int) {
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{6}
+}
+
+type ListInventoryRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	TenantId string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	Kind     InventoryCatalogKind   `protobuf:"varint,2,opt,name=kind,proto3,enum=switchyard.v1.InventoryCatalogKind" json:"kind,omitempty"`
+	// Required for interface/subject lists; disallowed for other kinds.
+	NodeId string `protobuf:"bytes,3,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	// Optional interface-list filter.
+	NamespaceId string `protobuf:"bytes,4,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	// Optional subject-list filter.
+	IngressPointId string `protobuf:"bytes,5,opt,name=ingress_point_id,json=ingressPointId,proto3" json:"ingress_point_id,omitempty"`
+	// Required only for frozen egress candidates.
+	ResourceId    string `protobuf:"bytes,6,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	PageSize      uint32 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListInventoryRequest) Reset() {
+	*x = ListInventoryRequest{}
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInventoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInventoryRequest) ProtoMessage() {}
+
+func (x *ListInventoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInventoryRequest.ProtoReflect.Descriptor instead.
+func (*ListInventoryRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListInventoryRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *ListInventoryRequest) GetKind() InventoryCatalogKind {
+	if x != nil {
+		return x.Kind
+	}
+	return InventoryCatalogKind_INVENTORY_CATALOG_KIND_UNSPECIFIED
+}
+
+func (x *ListInventoryRequest) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *ListInventoryRequest) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *ListInventoryRequest) GetIngressPointId() string {
+	if x != nil {
+		return x.IngressPointId
+	}
+	return ""
+}
+
+func (x *ListInventoryRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *ListInventoryRequest) GetPageSize() uint32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListInventoryRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListInventoryResponse struct {
+	state               protoimpl.MessageState  `protogen:"open.v1"`
+	SnapshotHash        string                  `protobuf:"bytes,1,opt,name=snapshot_hash,json=snapshotHash,proto3" json:"snapshot_hash,omitempty"`
+	Items               []*InventoryCatalogItem `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	NextPageToken       string                  `protobuf:"bytes,3,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	AuthorityEpoch      string                  `protobuf:"bytes,4,opt,name=authority_epoch,json=authorityEpoch,proto3" json:"authority_epoch,omitempty"`
+	AuthorityGeneration uint64                  `protobuf:"varint,5,opt,name=authority_generation,json=authorityGeneration,proto3" json:"authority_generation,omitempty"`
+	// Egress provenance, never an assertion of current reachability.
+	InputGeneration uint64 `protobuf:"varint,6,opt,name=input_generation,json=inputGeneration,proto3" json:"input_generation,omitempty"`
+	InputDigest     string `protobuf:"bytes,7,opt,name=input_digest,json=inputDigest,proto3" json:"input_digest,omitempty"`
+	// False when the requested observation/input scope has never been populated.
+	// This is distinct from a validated empty authoritative collection.
+	Complete      bool `protobuf:"varint,8,opt,name=complete,proto3" json:"complete,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListInventoryResponse) Reset() {
+	*x = ListInventoryResponse{}
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInventoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInventoryResponse) ProtoMessage() {}
+
+func (x *ListInventoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInventoryResponse.ProtoReflect.Descriptor instead.
+func (*ListInventoryResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListInventoryResponse) GetSnapshotHash() string {
+	if x != nil {
+		return x.SnapshotHash
+	}
+	return ""
+}
+
+func (x *ListInventoryResponse) GetItems() []*InventoryCatalogItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *ListInventoryResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *ListInventoryResponse) GetAuthorityEpoch() string {
+	if x != nil {
+		return x.AuthorityEpoch
+	}
+	return ""
+}
+
+func (x *ListInventoryResponse) GetAuthorityGeneration() uint64 {
+	if x != nil {
+		return x.AuthorityGeneration
+	}
+	return 0
+}
+
+func (x *ListInventoryResponse) GetInputGeneration() uint64 {
+	if x != nil {
+		return x.InputGeneration
+	}
+	return 0
+}
+
+func (x *ListInventoryResponse) GetInputDigest() string {
+	if x != nil {
+		return x.InputDigest
+	}
+	return ""
+}
+
+func (x *ListInventoryResponse) GetComplete() bool {
+	if x != nil {
+		return x.Complete
+	}
+	return false
+}
+
+type InventoryCatalogItem struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Types that are valid to be assigned to Value:
+	//
+	//	*InventoryCatalogItem_Node
+	//	*InventoryCatalogItem_ObservedInterface
+	//	*InventoryCatalogItem_Subject
+	//	*InventoryCatalogItem_Egress
+	Value         isInventoryCatalogItem_Value `protobuf_oneof:"value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InventoryCatalogItem) Reset() {
+	*x = InventoryCatalogItem{}
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InventoryCatalogItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InventoryCatalogItem) ProtoMessage() {}
+
+func (x *InventoryCatalogItem) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InventoryCatalogItem.ProtoReflect.Descriptor instead.
+func (*InventoryCatalogItem) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *InventoryCatalogItem) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *InventoryCatalogItem) GetValue() isInventoryCatalogItem_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *InventoryCatalogItem) GetNode() *InventoryNode {
+	if x != nil {
+		if x, ok := x.Value.(*InventoryCatalogItem_Node); ok {
+			return x.Node
+		}
+	}
+	return nil
+}
+
+func (x *InventoryCatalogItem) GetObservedInterface() *InventoryObservedInterface {
+	if x != nil {
+		if x, ok := x.Value.(*InventoryCatalogItem_ObservedInterface); ok {
+			return x.ObservedInterface
+		}
+	}
+	return nil
+}
+
+func (x *InventoryCatalogItem) GetSubject() *IngressSubject {
+	if x != nil {
+		if x, ok := x.Value.(*InventoryCatalogItem_Subject); ok {
+			return x.Subject
+		}
+	}
+	return nil
+}
+
+func (x *InventoryCatalogItem) GetEgress() *InventoryEgressCandidate {
+	if x != nil {
+		if x, ok := x.Value.(*InventoryCatalogItem_Egress); ok {
+			return x.Egress
+		}
+	}
+	return nil
+}
+
+type isInventoryCatalogItem_Value interface {
+	isInventoryCatalogItem_Value()
+}
+
+type InventoryCatalogItem_Node struct {
+	Node *InventoryNode `protobuf:"bytes,2,opt,name=node,proto3,oneof"`
+}
+
+type InventoryCatalogItem_ObservedInterface struct {
+	ObservedInterface *InventoryObservedInterface `protobuf:"bytes,3,opt,name=observed_interface,json=observedInterface,proto3,oneof"`
+}
+
+type InventoryCatalogItem_Subject struct {
+	Subject *IngressSubject `protobuf:"bytes,4,opt,name=subject,proto3,oneof"`
+}
+
+type InventoryCatalogItem_Egress struct {
+	Egress *InventoryEgressCandidate `protobuf:"bytes,5,opt,name=egress,proto3,oneof"`
+}
+
+func (*InventoryCatalogItem_Node) isInventoryCatalogItem_Value() {}
+
+func (*InventoryCatalogItem_ObservedInterface) isInventoryCatalogItem_Value() {}
+
+func (*InventoryCatalogItem_Subject) isInventoryCatalogItem_Value() {}
+
+func (*InventoryCatalogItem_Egress) isInventoryCatalogItem_Value() {}
+
+type InventoryNode struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	NodeId        string                 `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NamespaceId   string                 `protobuf:"bytes,3,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InventoryNode) Reset() {
+	*x = InventoryNode{}
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InventoryNode) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InventoryNode) ProtoMessage() {}
+
+func (x *InventoryNode) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InventoryNode.ProtoReflect.Descriptor instead.
+func (*InventoryNode) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *InventoryNode) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *InventoryNode) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *InventoryNode) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+type InventoryObservedInterface struct {
+	state         protoimpl.MessageState        `protogen:"open.v1"`
+	Observation   *InventoryObservationMetadata `protobuf:"bytes,1,opt,name=observation,proto3" json:"observation,omitempty"`
+	Freshness     InventoryFreshness            `protobuf:"varint,2,opt,name=freshness,proto3,enum=switchyard.v1.InventoryFreshness" json:"freshness,omitempty"`
+	Interface     *NativeInventoryInterface     `protobuf:"bytes,3,opt,name=interface,proto3" json:"interface,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InventoryObservedInterface) Reset() {
+	*x = InventoryObservedInterface{}
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InventoryObservedInterface) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InventoryObservedInterface) ProtoMessage() {}
+
+func (x *InventoryObservedInterface) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InventoryObservedInterface.ProtoReflect.Descriptor instead.
+func (*InventoryObservedInterface) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *InventoryObservedInterface) GetObservation() *InventoryObservationMetadata {
+	if x != nil {
+		return x.Observation
+	}
+	return nil
+}
+
+func (x *InventoryObservedInterface) GetFreshness() InventoryFreshness {
+	if x != nil {
+		return x.Freshness
+	}
+	return InventoryFreshness_INVENTORY_FRESHNESS_UNSPECIFIED
+}
+
+func (x *InventoryObservedInterface) GetInterface() *NativeInventoryInterface {
+	if x != nil {
+		return x.Interface
+	}
+	return nil
+}
+
+type InventoryEgressCandidate struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	EgressId    string                 `protobuf:"bytes,1,opt,name=egress_id,json=egressId,proto3" json:"egress_id,omitempty"`
+	NodeId      string                 `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NamespaceId string                 `protobuf:"bytes,3,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	SubjectId   string                 `protobuf:"bytes,4,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	Platform    string                 `protobuf:"bytes,5,opt,name=platform,proto3" json:"platform,omitempty"`
+	// A frozen native reference, not a mutable-name inference of a UUID.
+	NativeInterfaceReference string `protobuf:"bytes,6,opt,name=native_interface_reference,json=nativeInterfaceReference,proto3" json:"native_interface_reference,omitempty"`
+	NativeConfigurationId    string `protobuf:"bytes,7,opt,name=native_configuration_id,json=nativeConfigurationId,proto3" json:"native_configuration_id,omitempty"`
+	Gateway                  string `protobuf:"bytes,8,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	AddressFamily            string `protobuf:"bytes,9,opt,name=address_family,json=addressFamily,proto3" json:"address_family,omitempty"`
+	LeaseId                  string `protobuf:"bytes,10,opt,name=lease_id,json=leaseId,proto3" json:"lease_id,omitempty"`
+	FrozenAvailability       string `protobuf:"bytes,11,opt,name=frozen_availability,json=frozenAvailability,proto3" json:"frozen_availability,omitempty"`
+	// No current native identity has been confirmed for this candidate.
+	RequiresIdentityConfirmation bool `protobuf:"varint,12,opt,name=requires_identity_confirmation,json=requiresIdentityConfirmation,proto3" json:"requires_identity_confirmation,omitempty"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
+}
+
+func (x *InventoryEgressCandidate) Reset() {
+	*x = InventoryEgressCandidate{}
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InventoryEgressCandidate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InventoryEgressCandidate) ProtoMessage() {}
+
+func (x *InventoryEgressCandidate) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InventoryEgressCandidate.ProtoReflect.Descriptor instead.
+func (*InventoryEgressCandidate) Descriptor() ([]byte, []int) {
 	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *InventoryEgressCandidate) GetEgressId() string {
+	if x != nil {
+		return x.EgressId
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetNativeInterfaceReference() string {
+	if x != nil {
+		return x.NativeInterfaceReference
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetNativeConfigurationId() string {
+	if x != nil {
+		return x.NativeConfigurationId
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetGateway() string {
+	if x != nil {
+		return x.Gateway
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetAddressFamily() string {
+	if x != nil {
+		return x.AddressFamily
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetLeaseId() string {
+	if x != nil {
+		return x.LeaseId
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetFrozenAvailability() string {
+	if x != nil {
+		return x.FrozenAvailability
+	}
+	return ""
+}
+
+func (x *InventoryEgressCandidate) GetRequiresIdentityConfirmation() bool {
+	if x != nil {
+		return x.RequiresIdentityConfirmation
+	}
+	return false
 }
 
 type GetInventoryCursorRequest struct {
@@ -340,7 +978,7 @@ type GetInventoryCursorRequest struct {
 
 func (x *GetInventoryCursorRequest) Reset() {
 	*x = GetInventoryCursorRequest{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[0]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -352,7 +990,7 @@ func (x *GetInventoryCursorRequest) String() string {
 func (*GetInventoryCursorRequest) ProtoMessage() {}
 
 func (x *GetInventoryCursorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[0]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -365,7 +1003,7 @@ func (x *GetInventoryCursorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInventoryCursorRequest.ProtoReflect.Descriptor instead.
 func (*GetInventoryCursorRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{0}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetInventoryCursorRequest) GetIngressPointId() string {
@@ -401,7 +1039,7 @@ type GetInventoryCursorResponse struct {
 
 func (x *GetInventoryCursorResponse) Reset() {
 	*x = GetInventoryCursorResponse{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[1]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -413,7 +1051,7 @@ func (x *GetInventoryCursorResponse) String() string {
 func (*GetInventoryCursorResponse) ProtoMessage() {}
 
 func (x *GetInventoryCursorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[1]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -426,7 +1064,7 @@ func (x *GetInventoryCursorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInventoryCursorResponse.ProtoReflect.Descriptor instead.
 func (*GetInventoryCursorResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{1}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetInventoryCursorResponse) GetNodeBootId() string {
@@ -460,7 +1098,7 @@ type RecordInventoryObservationRequest struct {
 
 func (x *RecordInventoryObservationRequest) Reset() {
 	*x = RecordInventoryObservationRequest{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[2]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -472,7 +1110,7 @@ func (x *RecordInventoryObservationRequest) String() string {
 func (*RecordInventoryObservationRequest) ProtoMessage() {}
 
 func (x *RecordInventoryObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[2]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -485,7 +1123,7 @@ func (x *RecordInventoryObservationRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RecordInventoryObservationRequest.ProtoReflect.Descriptor instead.
 func (*RecordInventoryObservationRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{2}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RecordInventoryObservationRequest) GetSignedObservation() []byte {
@@ -506,7 +1144,7 @@ type RecordInventoryObservationResponse struct {
 
 func (x *RecordInventoryObservationResponse) Reset() {
 	*x = RecordInventoryObservationResponse{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[3]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +1156,7 @@ func (x *RecordInventoryObservationResponse) String() string {
 func (*RecordInventoryObservationResponse) ProtoMessage() {}
 
 func (x *RecordInventoryObservationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[3]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +1169,7 @@ func (x *RecordInventoryObservationResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RecordInventoryObservationResponse.ProtoReflect.Descriptor instead.
 func (*RecordInventoryObservationResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{3}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RecordInventoryObservationResponse) GetSnapshotHash() string {
@@ -565,7 +1203,7 @@ type GetInventoryObservationRequest struct {
 
 func (x *GetInventoryObservationRequest) Reset() {
 	*x = GetInventoryObservationRequest{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[4]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -577,7 +1215,7 @@ func (x *GetInventoryObservationRequest) String() string {
 func (*GetInventoryObservationRequest) ProtoMessage() {}
 
 func (x *GetInventoryObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[4]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -590,7 +1228,7 @@ func (x *GetInventoryObservationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInventoryObservationRequest.ProtoReflect.Descriptor instead.
 func (*GetInventoryObservationRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{4}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetInventoryObservationRequest) GetTenantId() string {
@@ -662,7 +1300,7 @@ type GetInventoryObservationResponse struct {
 
 func (x *GetInventoryObservationResponse) Reset() {
 	*x = GetInventoryObservationResponse{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[5]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +1312,7 @@ func (x *GetInventoryObservationResponse) String() string {
 func (*GetInventoryObservationResponse) ProtoMessage() {}
 
 func (x *GetInventoryObservationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[5]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +1325,7 @@ func (x *GetInventoryObservationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInventoryObservationResponse.ProtoReflect.Descriptor instead.
 func (*GetInventoryObservationResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{5}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetInventoryObservationResponse) GetFreshness() InventoryFreshness {
@@ -746,7 +1384,7 @@ type InventoryObservationMetadata struct {
 
 func (x *InventoryObservationMetadata) Reset() {
 	*x = InventoryObservationMetadata{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[6]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -758,7 +1396,7 @@ func (x *InventoryObservationMetadata) String() string {
 func (*InventoryObservationMetadata) ProtoMessage() {}
 
 func (x *InventoryObservationMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[6]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -771,7 +1409,7 @@ func (x *InventoryObservationMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InventoryObservationMetadata.ProtoReflect.Descriptor instead.
 func (*InventoryObservationMetadata) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{6}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *InventoryObservationMetadata) GetSchemaVersion() string {
@@ -925,7 +1563,7 @@ type NativeInventoryInterface struct {
 
 func (x *NativeInventoryInterface) Reset() {
 	*x = NativeInventoryInterface{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[7]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -937,7 +1575,7 @@ func (x *NativeInventoryInterface) String() string {
 func (*NativeInventoryInterface) ProtoMessage() {}
 
 func (x *NativeInventoryInterface) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[7]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -950,7 +1588,7 @@ func (x *NativeInventoryInterface) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NativeInventoryInterface.ProtoReflect.Descriptor instead.
 func (*NativeInventoryInterface) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{7}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *NativeInventoryInterface) GetInterfaceId() string {
@@ -1028,7 +1666,7 @@ type GetIngressSubjectRequest struct {
 
 func (x *GetIngressSubjectRequest) Reset() {
 	*x = GetIngressSubjectRequest{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[8]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1040,7 +1678,7 @@ func (x *GetIngressSubjectRequest) String() string {
 func (*GetIngressSubjectRequest) ProtoMessage() {}
 
 func (x *GetIngressSubjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[8]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1053,7 +1691,7 @@ func (x *GetIngressSubjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIngressSubjectRequest.ProtoReflect.Descriptor instead.
 func (*GetIngressSubjectRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{8}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetIngressSubjectRequest) GetTenantId() string {
@@ -1079,7 +1717,7 @@ type GetIngressSubjectResponse struct {
 
 func (x *GetIngressSubjectResponse) Reset() {
 	*x = GetIngressSubjectResponse{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[9]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1091,7 +1729,7 @@ func (x *GetIngressSubjectResponse) String() string {
 func (*GetIngressSubjectResponse) ProtoMessage() {}
 
 func (x *GetIngressSubjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[9]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1104,7 +1742,7 @@ func (x *GetIngressSubjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIngressSubjectResponse.ProtoReflect.Descriptor instead.
 func (*GetIngressSubjectResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{9}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetIngressSubjectResponse) GetSubject() *IngressSubject {
@@ -1130,7 +1768,7 @@ type IngressSubject struct {
 
 func (x *IngressSubject) Reset() {
 	*x = IngressSubject{}
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[10]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1142,7 +1780,7 @@ func (x *IngressSubject) String() string {
 func (*IngressSubject) ProtoMessage() {}
 
 func (x *IngressSubject) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_inventory_proto_msgTypes[10]
+	mi := &file_switchyard_v1_inventory_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1155,7 +1793,7 @@ func (x *IngressSubject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IngressSubject.ProtoReflect.Descriptor instead.
 func (*IngressSubject) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{10}
+	return file_switchyard_v1_inventory_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *IngressSubject) GetTenantId() string {
@@ -1204,7 +1842,57 @@ var File_switchyard_v1_inventory_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_inventory_proto_rawDesc = "" +
 	"\n" +
-	"\x1dswitchyard/v1/inventory.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xbb\x01\n" +
+	"\x1dswitchyard/v1/inventory.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xbb\x02\n" +
+	"\x14ListInventoryRequest\x12!\n" +
+	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12=\n" +
+	"\x04kind\x18\x02 \x01(\x0e2#.switchyard.v1.InventoryCatalogKindB\x04\xe2A\x01\x02R\x04kind\x12\x17\n" +
+	"\anode_id\x18\x03 \x01(\tR\x06nodeId\x12!\n" +
+	"\fnamespace_id\x18\x04 \x01(\tR\vnamespaceId\x12(\n" +
+	"\x10ingress_point_id\x18\x05 \x01(\tR\x0eingressPointId\x12\x1f\n" +
+	"\vresource_id\x18\x06 \x01(\tR\n" +
+	"resourceId\x12\x1b\n" +
+	"\tpage_size\x18\a \x01(\rR\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\b \x01(\tR\tpageToken\"\xe5\x02\n" +
+	"\x15ListInventoryResponse\x12#\n" +
+	"\rsnapshot_hash\x18\x01 \x01(\tR\fsnapshotHash\x129\n" +
+	"\x05items\x18\x02 \x03(\v2#.switchyard.v1.InventoryCatalogItemR\x05items\x12&\n" +
+	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\x12'\n" +
+	"\x0fauthority_epoch\x18\x04 \x01(\tR\x0eauthorityEpoch\x121\n" +
+	"\x14authority_generation\x18\x05 \x01(\x04R\x13authorityGeneration\x12)\n" +
+	"\x10input_generation\x18\x06 \x01(\x04R\x0finputGeneration\x12!\n" +
+	"\finput_digest\x18\a \x01(\tR\vinputDigest\x12\x1a\n" +
+	"\bcomplete\x18\b \x01(\bR\bcomplete\"\xbd\x02\n" +
+	"\x14InventoryCatalogItem\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x122\n" +
+	"\x04node\x18\x02 \x01(\v2\x1c.switchyard.v1.InventoryNodeH\x00R\x04node\x12Z\n" +
+	"\x12observed_interface\x18\x03 \x01(\v2).switchyard.v1.InventoryObservedInterfaceH\x00R\x11observedInterface\x129\n" +
+	"\asubject\x18\x04 \x01(\v2\x1d.switchyard.v1.IngressSubjectH\x00R\asubject\x12A\n" +
+	"\x06egress\x18\x05 \x01(\v2'.switchyard.v1.InventoryEgressCandidateH\x00R\x06egressB\a\n" +
+	"\x05value\"h\n" +
+	"\rInventoryNode\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
+	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12!\n" +
+	"\fnamespace_id\x18\x03 \x01(\tR\vnamespaceId\"\xf3\x01\n" +
+	"\x1aInventoryObservedInterface\x12M\n" +
+	"\vobservation\x18\x01 \x01(\v2+.switchyard.v1.InventoryObservationMetadataR\vobservation\x12?\n" +
+	"\tfreshness\x18\x02 \x01(\x0e2!.switchyard.v1.InventoryFreshnessR\tfreshness\x12E\n" +
+	"\tinterface\x18\x03 \x01(\v2'.switchyard.v1.NativeInventoryInterfaceR\tinterface\"\xf7\x03\n" +
+	"\x18InventoryEgressCandidate\x12\x1b\n" +
+	"\tegress_id\x18\x01 \x01(\tR\begressId\x12\x17\n" +
+	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12!\n" +
+	"\fnamespace_id\x18\x03 \x01(\tR\vnamespaceId\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x04 \x01(\tR\tsubjectId\x12\x1a\n" +
+	"\bplatform\x18\x05 \x01(\tR\bplatform\x12<\n" +
+	"\x1anative_interface_reference\x18\x06 \x01(\tR\x18nativeInterfaceReference\x126\n" +
+	"\x17native_configuration_id\x18\a \x01(\tR\x15nativeConfigurationId\x12\x18\n" +
+	"\agateway\x18\b \x01(\tR\agateway\x12%\n" +
+	"\x0eaddress_family\x18\t \x01(\tR\raddressFamily\x12\x19\n" +
+	"\blease_id\x18\n" +
+	" \x01(\tR\aleaseId\x12/\n" +
+	"\x13frozen_availability\x18\v \x01(\tR\x12frozenAvailability\x12D\n" +
+	"\x1erequires_identity_confirmation\x18\f \x01(\bR\x1crequiresIdentityConfirmation\"\xbb\x01\n" +
 	"\x19GetInventoryCursorRequest\x12.\n" +
 	"\x10ingress_point_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x0eingressPointId\x12I\n" +
 	"\vsource_kind\x18\x02 \x01(\x0e2\".switchyard.v1.InventorySourceKindB\x04\xe2A\x01\x02R\n" +
@@ -1291,7 +1979,13 @@ const file_switchyard_v1_inventory_proto_rawDesc = "" +
 	"subject_id\x18\x04 \x01(\tR\tsubjectId\x12\x19\n" +
 	"\x05alias\x18\x05 \x01(\tH\x00R\x05alias\x88\x01\x01\x12I\n" +
 	"\x10management_state\x18\x06 \x01(\x0e2\x1e.switchyard.v1.ManagementStateR\x0fmanagementStateB\b\n" +
-	"\x06_alias*\xbb\x01\n" +
+	"\x06_alias*\xd1\x01\n" +
+	"\x14InventoryCatalogKind\x12&\n" +
+	"\"INVENTORY_CATALOG_KIND_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cINVENTORY_CATALOG_KIND_NODES\x10\x01\x12%\n" +
+	"!INVENTORY_CATALOG_KIND_INTERFACES\x10\x02\x12#\n" +
+	"\x1fINVENTORY_CATALOG_KIND_SUBJECTS\x10\x03\x12#\n" +
+	"\x1fINVENTORY_CATALOG_KIND_EGRESSES\x10\x04*\xbb\x01\n" +
 	"\x13InventorySourceKind\x12%\n" +
 	"!INVENTORY_SOURCE_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#INVENTORY_SOURCE_KIND_LINUX_NETLINK\x10\x01\x12(\n" +
@@ -1319,10 +2013,11 @@ const file_switchyard_v1_inventory_proto_rawDesc = "" +
 	"\x0fManagementState\x12 \n" +
 	"\x1cMANAGEMENT_STATE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aMANAGEMENT_STATE_UNMANAGED\x10\x01\x12\x1c\n" +
-	"\x18MANAGEMENT_STATE_MANAGED\x10\x022\xb6\x02\n" +
+	"\x18MANAGEMENT_STATE_MANAGED\x10\x022\xa9\x03\n" +
 	"\x10InventoryService\x12\x83\x01\n" +
 	"\x11GetIngressSubject\x12'.switchyard.v1.GetIngressSubjectRequest\x1a(.switchyard.v1.GetIngressSubjectResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/ingress-subject\x12\x9b\x01\n" +
-	"\x17GetInventoryObservation\x12-.switchyard.v1.GetInventoryObservationRequest\x1a..switchyard.v1.GetInventoryObservationResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/inventory/observation2\x85\x02\n" +
+	"\x17GetInventoryObservation\x12-.switchyard.v1.GetInventoryObservationRequest\x1a..switchyard.v1.GetInventoryObservationResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/inventory/observation\x12q\n" +
+	"\rListInventory\x12#.switchyard.v1.ListInventoryRequest\x1a$.switchyard.v1.ListInventoryResponse\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/v1/inventory2\x85\x02\n" +
 	"\x14NodeInventoryService\x12\x81\x01\n" +
 	"\x1aRecordInventoryObservation\x120.switchyard.v1.RecordInventoryObservationRequest\x1a1.switchyard.v1.RecordInventoryObservationResponse\x12i\n" +
 	"\x12GetInventoryCursor\x12(.switchyard.v1.GetInventoryCursorRequest\x1a).switchyard.v1.GetInventoryCursorResponseB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
@@ -1339,53 +2034,71 @@ func file_switchyard_v1_inventory_proto_rawDescGZIP() []byte {
 	return file_switchyard_v1_inventory_proto_rawDescData
 }
 
-var file_switchyard_v1_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_switchyard_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_switchyard_v1_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_switchyard_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_switchyard_v1_inventory_proto_goTypes = []any{
-	(InventorySourceKind)(0),                   // 0: switchyard.v1.InventorySourceKind
-	(InventoryFreshness)(0),                    // 1: switchyard.v1.InventoryFreshness
-	(InventoryVisibility)(0),                   // 2: switchyard.v1.InventoryVisibility
-	(InventoryInterfaceIdentity)(0),            // 3: switchyard.v1.InventoryInterfaceIdentity
-	(InventoryLinkState)(0),                    // 4: switchyard.v1.InventoryLinkState
-	(ManagementState)(0),                       // 5: switchyard.v1.ManagementState
-	(*GetInventoryCursorRequest)(nil),          // 6: switchyard.v1.GetInventoryCursorRequest
-	(*GetInventoryCursorResponse)(nil),         // 7: switchyard.v1.GetInventoryCursorResponse
-	(*RecordInventoryObservationRequest)(nil),  // 8: switchyard.v1.RecordInventoryObservationRequest
-	(*RecordInventoryObservationResponse)(nil), // 9: switchyard.v1.RecordInventoryObservationResponse
-	(*GetInventoryObservationRequest)(nil),     // 10: switchyard.v1.GetInventoryObservationRequest
-	(*GetInventoryObservationResponse)(nil),    // 11: switchyard.v1.GetInventoryObservationResponse
-	(*InventoryObservationMetadata)(nil),       // 12: switchyard.v1.InventoryObservationMetadata
-	(*NativeInventoryInterface)(nil),           // 13: switchyard.v1.NativeInventoryInterface
-	(*GetIngressSubjectRequest)(nil),           // 14: switchyard.v1.GetIngressSubjectRequest
-	(*GetIngressSubjectResponse)(nil),          // 15: switchyard.v1.GetIngressSubjectResponse
-	(*IngressSubject)(nil),                     // 16: switchyard.v1.IngressSubject
+	(InventoryCatalogKind)(0),                  // 0: switchyard.v1.InventoryCatalogKind
+	(InventorySourceKind)(0),                   // 1: switchyard.v1.InventorySourceKind
+	(InventoryFreshness)(0),                    // 2: switchyard.v1.InventoryFreshness
+	(InventoryVisibility)(0),                   // 3: switchyard.v1.InventoryVisibility
+	(InventoryInterfaceIdentity)(0),            // 4: switchyard.v1.InventoryInterfaceIdentity
+	(InventoryLinkState)(0),                    // 5: switchyard.v1.InventoryLinkState
+	(ManagementState)(0),                       // 6: switchyard.v1.ManagementState
+	(*ListInventoryRequest)(nil),               // 7: switchyard.v1.ListInventoryRequest
+	(*ListInventoryResponse)(nil),              // 8: switchyard.v1.ListInventoryResponse
+	(*InventoryCatalogItem)(nil),               // 9: switchyard.v1.InventoryCatalogItem
+	(*InventoryNode)(nil),                      // 10: switchyard.v1.InventoryNode
+	(*InventoryObservedInterface)(nil),         // 11: switchyard.v1.InventoryObservedInterface
+	(*InventoryEgressCandidate)(nil),           // 12: switchyard.v1.InventoryEgressCandidate
+	(*GetInventoryCursorRequest)(nil),          // 13: switchyard.v1.GetInventoryCursorRequest
+	(*GetInventoryCursorResponse)(nil),         // 14: switchyard.v1.GetInventoryCursorResponse
+	(*RecordInventoryObservationRequest)(nil),  // 15: switchyard.v1.RecordInventoryObservationRequest
+	(*RecordInventoryObservationResponse)(nil), // 16: switchyard.v1.RecordInventoryObservationResponse
+	(*GetInventoryObservationRequest)(nil),     // 17: switchyard.v1.GetInventoryObservationRequest
+	(*GetInventoryObservationResponse)(nil),    // 18: switchyard.v1.GetInventoryObservationResponse
+	(*InventoryObservationMetadata)(nil),       // 19: switchyard.v1.InventoryObservationMetadata
+	(*NativeInventoryInterface)(nil),           // 20: switchyard.v1.NativeInventoryInterface
+	(*GetIngressSubjectRequest)(nil),           // 21: switchyard.v1.GetIngressSubjectRequest
+	(*GetIngressSubjectResponse)(nil),          // 22: switchyard.v1.GetIngressSubjectResponse
+	(*IngressSubject)(nil),                     // 23: switchyard.v1.IngressSubject
 }
 var file_switchyard_v1_inventory_proto_depIdxs = []int32{
-	0,  // 0: switchyard.v1.GetInventoryCursorRequest.source_kind:type_name -> switchyard.v1.InventorySourceKind
-	0,  // 1: switchyard.v1.GetInventoryObservationRequest.source_kind:type_name -> switchyard.v1.InventorySourceKind
-	1,  // 2: switchyard.v1.GetInventoryObservationResponse.freshness:type_name -> switchyard.v1.InventoryFreshness
-	12, // 3: switchyard.v1.GetInventoryObservationResponse.observation:type_name -> switchyard.v1.InventoryObservationMetadata
-	13, // 4: switchyard.v1.GetInventoryObservationResponse.interfaces:type_name -> switchyard.v1.NativeInventoryInterface
-	0,  // 5: switchyard.v1.InventoryObservationMetadata.source_kind:type_name -> switchyard.v1.InventorySourceKind
-	2,  // 6: switchyard.v1.InventoryObservationMetadata.visibility:type_name -> switchyard.v1.InventoryVisibility
-	3,  // 7: switchyard.v1.NativeInventoryInterface.identity:type_name -> switchyard.v1.InventoryInterfaceIdentity
-	4,  // 8: switchyard.v1.NativeInventoryInterface.link:type_name -> switchyard.v1.InventoryLinkState
-	5,  // 9: switchyard.v1.NativeInventoryInterface.management_state:type_name -> switchyard.v1.ManagementState
-	16, // 10: switchyard.v1.GetIngressSubjectResponse.subject:type_name -> switchyard.v1.IngressSubject
-	5,  // 11: switchyard.v1.IngressSubject.management_state:type_name -> switchyard.v1.ManagementState
-	14, // 12: switchyard.v1.InventoryService.GetIngressSubject:input_type -> switchyard.v1.GetIngressSubjectRequest
-	10, // 13: switchyard.v1.InventoryService.GetInventoryObservation:input_type -> switchyard.v1.GetInventoryObservationRequest
-	8,  // 14: switchyard.v1.NodeInventoryService.RecordInventoryObservation:input_type -> switchyard.v1.RecordInventoryObservationRequest
-	6,  // 15: switchyard.v1.NodeInventoryService.GetInventoryCursor:input_type -> switchyard.v1.GetInventoryCursorRequest
-	15, // 16: switchyard.v1.InventoryService.GetIngressSubject:output_type -> switchyard.v1.GetIngressSubjectResponse
-	11, // 17: switchyard.v1.InventoryService.GetInventoryObservation:output_type -> switchyard.v1.GetInventoryObservationResponse
-	9,  // 18: switchyard.v1.NodeInventoryService.RecordInventoryObservation:output_type -> switchyard.v1.RecordInventoryObservationResponse
-	7,  // 19: switchyard.v1.NodeInventoryService.GetInventoryCursor:output_type -> switchyard.v1.GetInventoryCursorResponse
-	16, // [16:20] is the sub-list for method output_type
-	12, // [12:16] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	0,  // 0: switchyard.v1.ListInventoryRequest.kind:type_name -> switchyard.v1.InventoryCatalogKind
+	9,  // 1: switchyard.v1.ListInventoryResponse.items:type_name -> switchyard.v1.InventoryCatalogItem
+	10, // 2: switchyard.v1.InventoryCatalogItem.node:type_name -> switchyard.v1.InventoryNode
+	11, // 3: switchyard.v1.InventoryCatalogItem.observed_interface:type_name -> switchyard.v1.InventoryObservedInterface
+	23, // 4: switchyard.v1.InventoryCatalogItem.subject:type_name -> switchyard.v1.IngressSubject
+	12, // 5: switchyard.v1.InventoryCatalogItem.egress:type_name -> switchyard.v1.InventoryEgressCandidate
+	19, // 6: switchyard.v1.InventoryObservedInterface.observation:type_name -> switchyard.v1.InventoryObservationMetadata
+	2,  // 7: switchyard.v1.InventoryObservedInterface.freshness:type_name -> switchyard.v1.InventoryFreshness
+	20, // 8: switchyard.v1.InventoryObservedInterface.interface:type_name -> switchyard.v1.NativeInventoryInterface
+	1,  // 9: switchyard.v1.GetInventoryCursorRequest.source_kind:type_name -> switchyard.v1.InventorySourceKind
+	1,  // 10: switchyard.v1.GetInventoryObservationRequest.source_kind:type_name -> switchyard.v1.InventorySourceKind
+	2,  // 11: switchyard.v1.GetInventoryObservationResponse.freshness:type_name -> switchyard.v1.InventoryFreshness
+	19, // 12: switchyard.v1.GetInventoryObservationResponse.observation:type_name -> switchyard.v1.InventoryObservationMetadata
+	20, // 13: switchyard.v1.GetInventoryObservationResponse.interfaces:type_name -> switchyard.v1.NativeInventoryInterface
+	1,  // 14: switchyard.v1.InventoryObservationMetadata.source_kind:type_name -> switchyard.v1.InventorySourceKind
+	3,  // 15: switchyard.v1.InventoryObservationMetadata.visibility:type_name -> switchyard.v1.InventoryVisibility
+	4,  // 16: switchyard.v1.NativeInventoryInterface.identity:type_name -> switchyard.v1.InventoryInterfaceIdentity
+	5,  // 17: switchyard.v1.NativeInventoryInterface.link:type_name -> switchyard.v1.InventoryLinkState
+	6,  // 18: switchyard.v1.NativeInventoryInterface.management_state:type_name -> switchyard.v1.ManagementState
+	23, // 19: switchyard.v1.GetIngressSubjectResponse.subject:type_name -> switchyard.v1.IngressSubject
+	6,  // 20: switchyard.v1.IngressSubject.management_state:type_name -> switchyard.v1.ManagementState
+	21, // 21: switchyard.v1.InventoryService.GetIngressSubject:input_type -> switchyard.v1.GetIngressSubjectRequest
+	17, // 22: switchyard.v1.InventoryService.GetInventoryObservation:input_type -> switchyard.v1.GetInventoryObservationRequest
+	7,  // 23: switchyard.v1.InventoryService.ListInventory:input_type -> switchyard.v1.ListInventoryRequest
+	15, // 24: switchyard.v1.NodeInventoryService.RecordInventoryObservation:input_type -> switchyard.v1.RecordInventoryObservationRequest
+	13, // 25: switchyard.v1.NodeInventoryService.GetInventoryCursor:input_type -> switchyard.v1.GetInventoryCursorRequest
+	22, // 26: switchyard.v1.InventoryService.GetIngressSubject:output_type -> switchyard.v1.GetIngressSubjectResponse
+	18, // 27: switchyard.v1.InventoryService.GetInventoryObservation:output_type -> switchyard.v1.GetInventoryObservationResponse
+	8,  // 28: switchyard.v1.InventoryService.ListInventory:output_type -> switchyard.v1.ListInventoryResponse
+	16, // 29: switchyard.v1.NodeInventoryService.RecordInventoryObservation:output_type -> switchyard.v1.RecordInventoryObservationResponse
+	14, // 30: switchyard.v1.NodeInventoryService.GetInventoryCursor:output_type -> switchyard.v1.GetInventoryCursorResponse
+	26, // [26:31] is the sub-list for method output_type
+	21, // [21:26] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_inventory_proto_init() }
@@ -1393,14 +2106,20 @@ func file_switchyard_v1_inventory_proto_init() {
 	if File_switchyard_v1_inventory_proto != nil {
 		return
 	}
-	file_switchyard_v1_inventory_proto_msgTypes[10].OneofWrappers = []any{}
+	file_switchyard_v1_inventory_proto_msgTypes[2].OneofWrappers = []any{
+		(*InventoryCatalogItem_Node)(nil),
+		(*InventoryCatalogItem_ObservedInterface)(nil),
+		(*InventoryCatalogItem_Subject)(nil),
+		(*InventoryCatalogItem_Egress)(nil),
+	}
+	file_switchyard_v1_inventory_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_inventory_proto_rawDesc), len(file_switchyard_v1_inventory_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   11,
+			NumEnums:      7,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

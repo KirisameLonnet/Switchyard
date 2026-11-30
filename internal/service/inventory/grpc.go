@@ -25,6 +25,10 @@ func (a *grpcAdapter) GetInventoryObservation(ctx context.Context, req *v1.GetIn
 	return a.service.getInventoryObservation(ctx, req)
 }
 
+func (a *grpcAdapter) ListInventory(ctx context.Context, req *v1.ListInventoryRequest) (*v1.ListInventoryResponse, error) {
+	return a.service.listInventory(ctx, req)
+}
+
 // RegisterGRPC binds the generated gRPC protocol to the configured service.
 func RegisterGRPC(registrar grpc.ServiceRegistrar, service *Service) error {
 	if isNil(registrar) || !service.configured() {
@@ -39,7 +43,7 @@ func NewGRPCServer(service *Service, creds credentials.TransportCredentials, obs
 	if !service.configured() || isNil(creds) || len(observers) > 1 || len(observers) == 1 && observers[0] == nil {
 		return nil, fmt.Errorf("configured inventory service and credentials are required")
 	}
-	server := grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(InventoryEnvelopeLimit+4096), grpc.MaxSendMsgSize(InventoryEnvelopeLimit+4096), grpc.ForceServerCodec(subjectCodec{}))
+	server := grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(InventoryEnvelopeLimit+4096), grpc.MaxSendMsgSize(4<<20), grpc.ForceServerCodec(subjectCodec{}))
 	if err := RegisterGRPC(server, service); err != nil {
 		return nil, err
 	}
@@ -55,6 +59,8 @@ func (subjectCodec) Name() string { return "proto" }
 
 func (subjectCodec) Marshal(value any) ([]byte, error) {
 	switch response := value.(type) {
+	case *v1.ListInventoryResponse:
+		return proto.Marshal(response)
 	case *v1.GetIngressSubjectResponse:
 		return proto.Marshal(response)
 	case *v1.GetInventoryObservationResponse:
@@ -70,6 +76,11 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 
 func (subjectCodec) Unmarshal(raw []byte, value any) error {
 	switch request := value.(type) {
+	case *v1.ListInventoryRequest:
+		if len(raw) > 8<<10 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 0, 3: 2, 4: 2, 5: 2, 6: 2, 7: 0, 8: 2}) {
+			return fmt.Errorf("invalid inventory request")
+		}
+		return proto.Unmarshal(raw, request)
 	case *v1.GetIngressSubjectRequest:
 		if len(raw) > 4<<10 || !validSubjectWire(raw) {
 			return fmt.Errorf("invalid inventory request")
