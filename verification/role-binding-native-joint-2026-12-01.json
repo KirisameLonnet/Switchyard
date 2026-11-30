@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1059",
+  "evidence": "icsm-1103",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "bcc3b4ef6d8f133b6f46ed6534d004b82c6953fe",
+    "implementationTree": "d0a6721cea4bca863bb28a7a3aab9ce91ce137ee",
+    "scope": "真实常驻绑定节点联合验收及对应规范/状态，独立交付树排除预存未提交文件；此树不含本结果 JSON。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "formal": "两个真实 serve、Ory Kratos 26.2.0、PostgreSQL 17.7、独立双 etcd 3.6.17；受保护初始化及真实会话登录。",
+    "native": "Linux 6.18.60-2-cachyos-lts、nftables 1.1.7、iproute2 7.3.0；实际 node-linux-inventory、node-binding-watch 与双栈客户端/目的端 namespace。",
+    "isolation": "rootless Docker 29.9.3，控制/数据库 network-none，节点仅在该私有网络获 NET_ADMIN，客户端和目的端启动时仅 loopback；核对无宿主 bind mounts、端口映射或 privileged，生产网络未修改。",
+    "authority": "测试运维预置短期 mTLS、独立 Ed25519 作用域签名身份、专用链租约和冻结能力；节点使用只读 etcd 证书及独立恢复权威，实际拒绝意图写入和跨租户读取。"
+  },
+  "runs": [
+    {
+      "command": "DOCKER_HOST=<private rootless daemon> SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> internal/integration/orykratos/test_isolated.sh serve-role-binding-native",
+      "exit": 0,
+      "testDurationSeconds": 56.15,
+      "transcriptSha256": "e2d0050affb6b69bae99e4f335dd078ab217984c98c6a7244986c9c798ccd900",
+      "scope": "同一真实依赖与双栈原生拓扑完成清单/身份确认、绑定、自动安装/观察、强制进程重启、外部冲突、显式恢复及解绑。只针对本次新增联合入口运行，不重复已通过场景。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "ad36a81bccc414b90c49c472afbd4619e69da34a",
+      "transcriptSha256": "4974e70ba0df999063dcece9b0df26b7fca5e246098a1e1f4d6b47b7d54e75ec",
+      "scope": "完整 Go 格式/vet/测试、生成协议一致性、前端测试/类型检查/构建及工作区检查通过；随后仅补充本检查结果。"
+    }
+  ],
+  "verified": [
+    "同一客户端的两个原生入口分别通过实际 node-linux-inventory 采集签名 netlink 清单，经正式 mTLS 接收及第二 serve 的授权 HTTP 查询核对原件，再由正式会话显式确认各自接口身份。",
+    "正式 HTTP 预览/提交不可变 all-block 策略绑定，双 serve 自动协调同一 Work；常驻节点从只读独立权威及精确资源许可读取真实制品，原生安装、签署、经正式 mTLS 上报，再由第二 serve 查询精确确认版本和新鲜观察。",
+    "实际确认水位验签并与公开 Work 的 receiptDigest 比较，原生 nft JSON 字节摘要与节点签名的 observedDigest 相同；安装与观察由真实执行/读回签发。",
+    "双栈实际报文：绑定前受管入口可通，绑定后其 Internet 目的阻断；同一客户端第二入口保持可通，内网/管理目的可通，原生拒绝目的持续不可通。第二角色最终仍修订 0 且未托管。",
+    "SIGKILL 并重启 node-binding-watch，原签名确认 ModRevision 和实际链字节均未变化；常驻进程重新上报历史原件并继续真实只读观察。",
+    "外部注入单条规则，Work 报告 conflicted 且 nativeDigest 等于实际修改后链；观察未覆盖外部修改。运维只删除注入规则后，实际原链完全恢复，后续新观察重新 matched。",
+    "使用已确认前序登记第二代移除输入，正式预览/提交解绑并由常驻节点确认第二修订；双入口双栈恢复可通，原生拒绝目的仍阻断，无关链逐字节保持。"
+  ],
+  "limitations": [
+    "仅 Linux 整接口聚合 all-block 的临时软件拓扑；签名身份、租约和冻结能力由测试运维预置，不证明真实设备授权、物理设备或完整生产部署。",
+    "HTTP 使用真实 Ory 会话，本轮未操作浏览器界面；安装记录浏览器夹具范围仍以 1102 为准。未验收完整 ACL 配置工具。",
+    "实际常驻进程强制重启不等于整机断电；本轮未等待执行许可自然过期、未注入上报 ACK 丢失或跨代次恢复。既有分层证据不能自动扩展为这些联合行为。",
+    "真实互联网、一般路由、个体客户端、跨平台绑定、完整角色控制台和规模验收继续交付；icsm-1059 及整体目标保持 active。",
+    "MCP 接线未修改，不运行 mcp-smoke。"
+  ]
+}

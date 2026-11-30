@@ -8,7 +8,7 @@ start_native_node() {
   # Run the installed nftables and iproute2 versions with their own loader
   # and libraries inside the disposable test container.
   native_tools='nft ip'
-  if [ "$native_commands" = routed ]; then native_tools="$native_tools ping"; fi
+  if [ "$native_commands" = routed ] || [ "$native_commands" = binding ]; then native_tools="$native_tools ping"; fi
   if [ "$mode" = serve-mixed-native ]; then native_tools="$native_tools ethtool"; fi
   if [ "$mode" = serve-routed-nat ]; then native_tools="$native_tools iptables-nft"; fi
   for tool in $native_tools; do
@@ -59,7 +59,7 @@ WRAPPER
   native_pids=32
   # The mixed test runs a Go follower and an operator CLI concurrently.
   # pids.max counts their OS threads as well as native command processes.
-  if [ "$mode" = serve-mixed-native ]; then native_pids=96; fi
+  if [ "$mode" = serve-mixed-native ] || [ "$mode" = serve-role-binding-native ]; then native_pids=96; fi
   node=$(docker create --pull=never --network "container:$pg" --user 0 --cap-drop ALL --cap-add NET_ADMIN \
     --security-opt no-new-privileges --pids-limit "$native_pids" --memory 128m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
     --entrypoint /usr/bin/tail "$pgimage" -f /dev/null)

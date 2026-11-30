@@ -50,12 +50,15 @@ func successorServeMode(mode string) bool {
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
-	if mode == inventoryObservationServeMode {
+	if mode == inventoryObservationServeMode || mode == roleBindingNativeMode {
 		names := make([]string, 0, len(interfaces))
 		for _, iface := range interfaces {
 			names = append(names, iface.Name)
 		}
 		slices.Sort(names)
+		if mode == roleBindingNativeMode {
+			return slices.Equal(names, []string{"bind_in", "bind_other", "bind_out", "lo"})
+		}
 		return slices.Equal(names, []string{"inventory0", "lo"})
 	}
 	if !nativeServeMode(mode) && !routedNativeServeMode(mode) && mode != linuxStageReturnMode && mode != mixedNativeMode {

@@ -100,7 +100,9 @@ Linux 整接口聚合 all-block 绑定使用 `switchyard authorize-binding --con
 
 自动安装在 `serve.bindingCoordinator` 明确列出最多 32 个 `tenantId`、`resourceId`，并通过 `routedReceiptNodes` 登记节点证书与作用域。节点运行 `switchyard node-binding-watch --config NODE_CONFIG`；私有配置包含 `authority`、`resourceId`、`signingKey`、`receipt`（现有 mTLS 节点接收端格式）、`nftPath`、`lease` 和 `journalDir`。etcd 运行凭据只读自身分配、所引用的绑定发布/输入、已登记角色及自身来源/确认/占用和 writer 镜像；回执经 `grpc.work` 的生成节点 RPC 上报。未知响应和重启使用同一持久原件，过期未确认尝试仅可对相同目标续签；目标推进且首个结果未知时保持等待对账。[绑定自动协调验证](verification/role-binding-coordination-2026-12-01.json)
 
-安装记录现可查询绑定 Work，分别显示提交、目标、分配、节点确认及原生观察。节点在回执确认后约每 10 秒只读核对专用规则链，签名报告匹配、冲突或未知；匹配样本超过 30 秒显示过期，重复上报不刷新原时间。`receipt-confirmed` 是历史安装确认，原生观察也不证明 Internet 或整个平台健康。完整角色管理界面、真实常驻节点联合部署及跨代次恢复继续交付。[绑定安装状态与原生观察验证](verification/role-binding-health-2026-12-01.json)
+安装记录现可查询绑定 Work，分别显示提交、目标、分配、节点确认及原生观察。节点在回执确认后约每 10 秒只读核对专用规则链，签名报告匹配、冲突或未知；匹配样本超过 30 秒显示过期，重复上报不刷新原时间。`receipt-confirmed` 是历史安装确认，原生观察也不证明 Internet 或整个平台健康。[绑定安装状态与原生观察验证](verification/role-binding-health-2026-12-01.json)
+
+Linux 整接口聚合 all-block 绑定已在同一隔离环境联通真实 netlink 采集、接口身份确认、正式会话 API、双 `serve`、只读 etcd 节点及 `node-binding-watch`。双栈实测另一入口保持独立、内网/管理地址豁免、常驻进程重启、外部冲突只报告，以及解绑恢复原生过滤。运行 `internal/integration/orykratos/test_isolated.sh serve-role-binding-native` 可复现此场景；完整角色管理界面、路由/客户端/跨平台绑定和跨代次恢复继续交付。[常驻绑定节点联合验收](verification/role-binding-native-joint-2026-12-01.json)
 
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 

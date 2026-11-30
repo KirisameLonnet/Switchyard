@@ -157,3 +157,25 @@ evidence:
     limitations:
       - 正式服务的接口/回执/观察为签名夹具；内核的独立权威回调及确认也是夹具。前端浏览器使用回环 API，不作为真实身份与原生部署验收；过期恢复态由签名持久记录夹具验证，未等待完整 30 秒自然过期。
       - 原生观察只证明本角色专用程序读回，不证明路径可达或连接无中断。真实常驻节点进程到正式服务的联合部署、完整角色界面、超时/跨代次对账、路由/客户端/跨平台绑定和规模验收继续交付；1059 及总体目标保持 active。
+  - id: icsm-1103
+    title: 真实清单到常驻绑定节点及双栈原生转发的联合验收
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；独立双 etcd 3.6.17；正式双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7；rootless Docker 29.9.3 network-none；Linux 6.18.60-2-cachyos-lts、nftables 1.1.7、iproute2 7.3.0；真实节点及双栈客户端/目的端隔离 namespace。
+    scenario: 实际 node-linux-inventory 为同一客户端两个接入点采集并上报签名 netlink 清单，正式会话 API 确认资源身份后预览/提交绑定；自动协调器与作用域只读节点的 node-binding-watch 完成安装和真实原生观察，另一个副本查询精确 Work；双栈分别验证阻断、另一入口独立、内网/管理豁免及原生拒绝。强制终止并重启常驻进程，原签名确认和规则保持；外部修改只报告实际摘要且不覆盖，运维恢复后观察重新匹配；正式解绑确认新版本并恢复原生过滤及保留无关链。
+    version: base bcc3b4e；verification/role-binding-native-joint-2026-12-01.json 记录实现树、命令和隔离范围。
+    strength: strong
+    activity: verification
+    method: 真实身份及双权威、双控制面与常驻节点进程联合运行，原生规则与实际双栈报文逐阶段断言
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-role-binding-native
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-114
+      - icsm-1059
+    limitations:
+      - 仅 Linux 整接口聚合 all-block 的临时软件拓扑；签名身份、租约和冻结能力由测试运维预置，不证明真实设备授权或完整生产部署。
+      - HTTP 使用真实 Ory 会话，但本轮未操作浏览器界面；只读节点权限已实际拒绝意图写入和跨租户读取，不作为完整 ACL 配置工具验收。
+      - 实际进程重启不等于整机断电或控制面跨代次恢复；真实互联网、一般路由、个体客户端、其他平台绑定、规模及完整控制台继续交付。1059 与总体目标保持 active。

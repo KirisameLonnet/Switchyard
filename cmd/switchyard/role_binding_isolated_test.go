@@ -37,6 +37,12 @@ import (
 )
 
 const roleBindingServeMode = "serve-role-binding"
+const roleBindingNativeMode = "serve-role-binding-native"
+
+func roleBindingMode(mode string) bool {
+	return mode == roleBindingServeMode || mode == roleBindingNativeMode
+}
+
 const roleBindingFirstGRPC = "127.0.0.1:8561"
 const roleBindingSecondGRPC = "127.0.0.1:8562"
 const roleBindingFirstWorkGRPC = "127.0.0.1:8563"
