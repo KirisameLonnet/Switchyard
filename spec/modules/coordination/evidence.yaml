@@ -1,0 +1,16 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1078
+    title: 混合后继分配与分代阶段权威联测
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-stage-successor-authority-2026-11-30.json
+    scenario: 真实双协调器、mTLS 和 etcd；节点明确为夹具签名。首次八阶段后按正式预览/提交完成 1→2→3，放弃未确认 4 后以原确认 3 为前序推进 5，拒绝仍有效的旧许可并保留历史。
+    version: 基于 b96e447 的独立源码树 78f9d6629ae1272e934caf59bc589cb1ee5d0565；Go 1.27.4、etcd 3.6.17、rootless Docker 29.9.3
+    strength: moderate
+    activity: verification
+    covers:
+      - icsm-1056
+    limitations:
+      - 仅控制面授权、事务和显示；未执行原生后继切换、故障恢复、长连接或双栈报文。icsm-1056 保持 active。

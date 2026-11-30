@@ -70,6 +70,9 @@ func (s *Store) CurrentRouteStage(ctx context.Context, scope domain.NodeRecovery
 	}
 	issued, valid := readRouteStageRecord(current, head)
 	permit := issued.Permit
+	if valid && permit.Assignment != assignment {
+		return empty, domain.ErrRouteStageNotIssued
+	}
 	if !valid || permit.Assignment != assignment || permit.Target != target || issued.ReleaseRevision != publication.releaseRevision ||
 		issued.InputFence != publication.inputFence {
 		return empty, domain.ErrRouteStagePermit

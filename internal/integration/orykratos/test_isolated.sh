@@ -630,7 +630,9 @@ elif [ "$mode" = serve-identity-restore ]; then
   wait "$control_test"
   control_test=''
 elif [ "$serve_mode" = 1 ]; then
-  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s
+  serve_test_timeout=100s
+  if [ "$mode" = serve-mixed-stage-schedule ]; then serve_test_timeout=200s; fi
+  docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$serve_test_timeout"
 elif [ "$mode" = bootstrap ]; then
   docker exec --user 10000 -e SWITCHYARD_BOOTSTRAP_ISOLATED=1 "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedAdminBootstrap$' -test.v -test.timeout 75s
 else

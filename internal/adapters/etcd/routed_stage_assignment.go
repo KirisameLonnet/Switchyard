@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 	"strconv"
 
@@ -21,8 +22,10 @@ var ErrRouteStageAssignment = errors.New("staged route assignment is unavailable
 const routeStageRecordLimit = 256 << 10
 
 type stagedRouteAssignment struct {
-	Assignment domain.RouteStageAssignment `json:"assignment"`
-	Projection []byte                      `json:"projection"`
+	Assignment           domain.RouteStageAssignment `json:"assignment"`
+	Projection           []byte                      `json:"projection"`
+	PredecessorOperation string                      `json:"predecessorOperationId,omitempty"`
+	PredecessorRevision  int64                       `json:"predecessorModRevision,omitempty"`
 }
 
 func routeStageScopeKey(root string, scope domain.NodeRecoveryScope) string {
@@ -39,8 +42,16 @@ func routeStageAssignmentHistory(root string, assignment domain.RouteStageAssign
 		component(assignment.Epoch) + "/" + strconv.FormatUint(assignment.Fence, 10)
 }
 
-func routeStageReadyKey(root string, target domain.RouteStageIdentity) string {
-	return routeStageScopeKey(root, target.Scope) + "/ready/" + component(target.StepID)
+func routeStageGenerationKey(root string, scope domain.NodeRecoveryScope, fence uint64) string {
+	base := routeStageScopeKey(root, scope)
+	if fence == 1 {
+		return base
+	}
+	return base + "/assignments/" + strconv.FormatUint(fence, 10)
+}
+
+func routeStageReadyKey(root string, target domain.RouteStageIdentity, fence uint64) string {
+	return routeStageGenerationKey(root, target.Scope, fence) + "/ready/" + component(target.StepID)
 }
 
 func stagedReleaseKeys(root, tenant string, release domain.RouteStageRelease) commitKeys {
@@ -63,6 +74,11 @@ func readStagedRouteAssignment(row *mvccpb.KeyValue, head WriterHead, scope doma
 	if !durableAuthRecord(row, routeStageRecordLimit) || decode(row.Value, &record) != nil ||
 		!activeRouteStageAssignment(head, record.Assignment) || record.Assignment.Scope != scope ||
 		len(record.Projection) == 0 || digestBytes(record.Projection) != record.Assignment.ProjectedArtifactDigest {
+		return stagedRouteAssignment{}, ErrRouteStageAssignment
+	}
+	if (record.Assignment.PredecessorDigest == "") != (record.PredecessorOperation == "") ||
+		(record.PredecessorOperation == "") != (record.PredecessorRevision == 0) ||
+		record.PredecessorOperation != "" && (!sandboxNodeID(record.PredecessorOperation) || record.PredecessorRevision <= 0) {
 		return stagedRouteAssignment{}, ErrRouteStageAssignment
 	}
 	return record, nil
@@ -99,56 +115,86 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 		return empty, ErrRouteStageAssignment
 	}
 	wanted.ProjectedArtifactDigest = digestBytes(projected)
-	names := routeStageAssignmentRecords(s.root, wanted)
-	view, err := s.txn(ctx).If(publication.conditions...).Then(routedDependencyReads(names)...).Commit()
-	if err != nil || !view.Succeeded {
-		return empty, ErrRouteStageAssignment
-	}
-	rows, err := transactionReads(view.Responses, len(names))
-	if err != nil || slices.ContainsFunc(rows[2:], func(row *mvccpb.KeyValue) bool { return row != nil }) {
-		return empty, ErrRouteStageAssignment
-	}
-	if rows[0] != nil {
-		previous, err := readStagedRouteAssignment(rows[0], head, scope)
-		if err != nil || !stagedAssignmentMatchesHistory(rows[0], rows[1]) ||
-			previous.Assignment.Platform != platform || previous.Assignment.Release.ResourceID != release.ResourceID {
+	for range routeStageCompareAttempts {
+		currentKey := routeStageAssignmentKey(s.root, scope)
+		view, err := s.txn(ctx).If(publication.conditions...).Then(clientv3.OpGet(currentKey)).Commit()
+		if err != nil || !view.Succeeded {
 			return empty, ErrRouteStageAssignment
 		}
-		if previous.Assignment.Release == release && previous.Assignment.ProjectedArtifactDigest == wanted.ProjectedArtifactDigest {
-			return previous.Assignment, nil
-		}
-		// Transitioning an installed program also requires a trusted local
-		// prior checkpoint. Keep its assignment until that can be verified.
-		return empty, ErrRouteStageAssignment
-	}
-	if rows[1] != nil {
-		return empty, ErrRouteStageAssignment
-	}
-	encoded, err := json.Marshal(stagedRouteAssignment{Assignment: wanted, Projection: projected})
-	if err != nil || len(encoded) > routeStageRecordLimit {
-		return empty, ErrRouteStageAssignment
-	}
-	conditions := append([]clientv3.Cmp(nil), publication.conditions...)
-	for i, key := range names {
-		conditions = append(conditions, recordCondition(key, rows[i]))
-	}
-	result, err := s.txn(ctx).If(conditions...).Then(
-		clientv3.OpPut(names[0], string(encoded)), clientv3.OpPut(names[1], string(encoded))).Commit()
-	if err != nil {
-		return empty, ErrRouteStageAssignment
-	}
-	if !result.Succeeded {
-		replayed, err := s.txn(ctx).If(publication.conditions...).Then(routedDependencyReads(names)...).Commit()
-		if err != nil || !replayed.Succeeded {
+		currentRows, err := transactionReads(view.Responses, 1)
+		if err != nil {
 			return empty, ErrRouteStageAssignment
 		}
-		rows, err := transactionReads(replayed.Responses, len(names))
-		if err != nil || !stagedAssignmentMatchesHistory(rows[0], rows[1]) || !bytes.Equal(rows[0].Value, encoded) ||
-			slices.ContainsFunc(rows[2:], func(row *mvccpb.KeyValue) bool { return row != nil }) {
+		current := currentRows[0]
+		next := wanted
+		var predecessorOperation string
+		var predecessorRevision int64
+		names := routeStageAssignmentRecords(s.root, wanted)
+		var previous stagedRouteAssignment
+		if current != nil {
+			previous, err = readStagedRouteAssignment(current, head, scope)
+			if err != nil || previous.Assignment.Platform != platform || previous.Assignment.Release.ResourceID != release.ResourceID {
+				return empty, ErrRouteStageAssignment
+			}
+			names = routeStageAssignmentRecords(s.root, previous.Assignment)
+		}
+		watermarkKey := routeStageConfirmedKey(s.root, scope)
+		names = append(names, watermarkKey)
+		checks := append([]clientv3.Cmp(nil), publication.conditions...)
+		checks = append(checks, recordCondition(currentKey, current))
+		view, err = s.txn(ctx).If(checks...).Then(routedDependencyReads(names)...).Commit()
+		if err != nil {
+			return empty, err
+		}
+		if !view.Succeeded {
+			continue
+		}
+		rows, err := transactionReads(view.Responses, len(names))
+		if err != nil || slices.ContainsFunc(rows[2:6], func(row *mvccpb.KeyValue) bool { return row != nil }) {
 			return empty, ErrRouteStageAssignment
 		}
+		for i, key := range names {
+			checks = append(checks, recordCondition(key, rows[i]))
+		}
+		if current == nil {
+			if rows[1] != nil || rows[6] != nil {
+				return empty, ErrRouteStageAssignment
+			}
+		} else {
+			if !stagedAssignmentMatchesHistory(rows[0], rows[1]) {
+				return empty, ErrRouteStageAssignment
+			}
+			if previous.Assignment.Release == release && previous.Assignment.ProjectedArtifactDigest == wanted.ProjectedArtifactDigest {
+				return previous.Assignment, nil
+			}
+			if previous.Assignment.Fence == math.MaxUint64 || release.Revision <= previous.Assignment.Release.Revision {
+				return empty, ErrRouteStageAssignment
+			}
+			next.Fence = previous.Assignment.Fence + 1
+			predecessorChecks, predecessor, err := s.pinStageAssignmentPredecessor(ctx, &next, previous.Assignment, rows[6])
+			if err != nil {
+				return empty, err
+			}
+			predecessorOperation = predecessor.Receipt.Permit.OperationID
+			predecessorRevision = rows[6].ModRevision
+			checks = append(checks, predecessorChecks...)
+			history := routeStageAssignmentHistory(s.root, next)
+			checks = append(checks, recordCondition(history, nil))
+		}
+		encoded, err := json.Marshal(stagedRouteAssignment{Assignment: next, Projection: projected, PredecessorOperation: predecessorOperation, PredecessorRevision: predecessorRevision})
+		if err != nil || len(encoded) > routeStageRecordLimit {
+			return empty, ErrRouteStageAssignment
+		}
+		result, err := s.txn(ctx).If(checks...).Then(clientv3.OpPut(currentKey, string(encoded)),
+			clientv3.OpPut(routeStageAssignmentHistory(s.root, next), string(encoded))).Commit()
+		if err != nil {
+			return empty, err
+		}
+		if result.Succeeded {
+			return next, nil
+		}
 	}
-	return wanted, nil
+	return empty, ErrRouteStageAssignment
 }
 
 func stagedAssignmentMatchesHistory(current, history *mvccpb.KeyValue) bool {

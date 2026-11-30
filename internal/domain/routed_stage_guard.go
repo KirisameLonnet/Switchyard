@@ -44,7 +44,7 @@ func (o RouteStageGuardObservation) Matches(protection, activation SignedRouteSt
 	return o.Valid() && holdErr == nil && activeErr == nil &&
 		o.Protection == hold.Target && o.Activation == active.Target && o.ActivationOperationID == active.OperationID &&
 		o.ProtectionDigest == holdDigest && o.ActivationDigest == activeDigest && hold.Assignment == active.Assignment &&
-		hold.Assignment.Fence == 1 && hold.Assignment.ExpectedRevision == 0 &&
+		(hold.Assignment.Fence == 1 && hold.Assignment.ExpectedRevision == 0 || hold.Assignment.PredecessorDigest != "") &&
 		pin.Identity == hold.Target && pin.ReceiptDigest == holdDigest && pin.AttemptFence == hold.AttemptFence &&
 		pin.AssignmentFence == hold.Assignment.Fence && routeStageTime(o.ObservedAt).After(routeStageTime(activation.Receipt.ObservedAt))
 }

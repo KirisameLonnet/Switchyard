@@ -147,7 +147,7 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 	}
 	if mode == mixedStageScheduleMode {
 		verifyMixedStageSchedule(t, ctx, dir, config, intent, first, second, signers, hash, workQuery,
-			newMixedStageNodeClients(t, serverPEM, machines), replicas)
+			newMixedStageNodeClients(t, serverPEM, machines), replicas, inputs, candidate)
 		return
 	}
 	if mode == linuxStageReturnMode {

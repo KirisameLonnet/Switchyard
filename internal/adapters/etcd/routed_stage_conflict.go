@@ -12,8 +12,8 @@ import (
 	"switchyard/internal/domain"
 )
 
-func routeStageConflictKey(root string, target domain.RouteStageIdentity) string {
-	return routeStageScopeKey(root, target.Scope) + "/conflicts/" + component(target.StepID)
+func routeStageConflictKey(root string, target domain.RouteStageIdentity, fence uint64) string {
+	return routeStageGenerationKey(root, target.Scope, fence) + "/conflicts/" + component(target.StepID)
 }
 
 func routeStageConflictHistoryKey(key string, raw []byte) string {
@@ -78,7 +78,11 @@ func (s *Store) RecordRouteStageConflict(ctx context.Context, signed domain.Sign
 }
 
 func (s *Store) recordRouteStageConflict(ctx context.Context, o domain.RouteStageConflict, raw []byte) (bool, error) {
-	key := routeStageConflictKey(s.root, o.Target)
+	issued, err := s.readRouteStageOperation(ctx, o.Target, o.OperationID)
+	if err != nil {
+		return false, err
+	}
+	key := routeStageConflictKey(s.root, o.Target, issued.Permit.Assignment.Fence)
 	history := routeStageConflictHistoryKey(key, raw)
 	view, err := s.txn(ctx).Then(clientv3.OpGet(history)).Commit()
 	if err != nil {

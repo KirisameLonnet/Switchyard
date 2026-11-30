@@ -63,7 +63,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("unexpected isolation")
 	}
 	deadline := 85 * time.Second
-	if mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode {
+	if mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mode == mixedStageScheduleMode {
 		deadline = 180 * time.Second
 	}
 	if mode == pfLiveServeMode && opnsenseRebootFixture() {

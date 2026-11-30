@@ -70,8 +70,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	permit := domain.RouteStagePermit{SchemaVersion: domain.RouteStagePermitVersion, Assignment: assignment, Target: target,
 		OperationID: operationID, AttemptFence: 1, Prerequisites: pins}
 	currentKey, historyKey := routeStagePermitKey(s.root, target), routeStageOperationKey(s.root, scope, operationID)
-	readyKey := routeStageReadyKey(s.root, target)
-	observationKey := routeStageObservationKey(s.root, target)
+	readyKey := routeStageReadyKey(s.root, target, assignment.Fence)
+	observationKey := routeStageObservationKey(s.root, target, assignment.Fence)
 	names := []string{currentKey, historyKey, readyKey, observationKey}
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
@@ -107,8 +107,9 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if rows[0] != nil {
 		old, ok := readRouteStageRecord(rows[0], s.writer.head)
 		expiry, _ := time.Parse(time.RFC3339Nano, old.Permit.ExpiresAt)
-		if !ok || old.Permit.Assignment != assignment || old.Permit.Target != target ||
-			now.Before(expiry) || old.Permit.AttemptFence == math.MaxUint64 || rows[2] != nil {
+		replacing := newerRouteStageAssignment(assignment, target, old.Permit)
+		if !ok || old.Permit.AttemptFence == math.MaxUint64 || rows[2] != nil ||
+			!replacing && (old.Permit.Assignment != assignment || old.Permit.Target != target || now.Before(expiry)) {
 			return empty, domain.ErrRouteStagePermit
 		}
 		oldHistory := routeStageOperationKey(s.root, scope, old.Permit.OperationID)
@@ -118,8 +119,14 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 			return empty, domain.ErrRouteStagePermit
 		}
 		proof, err := transactionReads(checked.Responses, 2)
-		if err != nil || !sameDurableAssignment(rows[0], proof[0]) || proof[1] != nil {
+		if err != nil || !sameDurableAssignment(rows[0], proof[0]) || !immutableKV(proof[0]) || !replacing && proof[1] != nil {
 			return empty, domain.ErrRouteStagePermit
+		}
+		if proof[1] != nil {
+			signed, valid := readSignedRouteStage(proof[1], s.writer.head)
+			if !valid || !signed.Receipt.Permit.Equal(old.Permit) || !immutableKV(proof[1]) || proof[1].ModRevision <= proof[0].ModRevision {
+				return empty, domain.ErrRouteStagePermit
+			}
 		}
 		conditions = append(conditions, recordCondition(oldHistory, proof[0]), recordCondition(oldReceipt, proof[1]))
 		permit.AttemptFence = old.Permit.AttemptFence + 1
@@ -177,15 +184,20 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	current := routeStagePermitKey(s.root, permit.Target)
 	history := routeStageOperationKey(s.root, permit.Target.Scope, permit.OperationID)
 	names := []string{current, history}
+	conflictIndex := -1
 	if permit.Target.Stage == domain.ActivateIngress {
-		names = append(names, routeStageConflictKey(s.root, permit.Target))
+		conflictIndex = len(names)
+		names = append(names, routeStageConflictKey(s.root, permit.Target, permit.Assignment.Fence))
 	}
+	watermarkIndex := len(names)
+	names = append(names, routeStageConfirmedKey(s.root, permit.Target.Scope))
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return nil, domain.ErrRouteStagePermit
 	}
 	rows, err := transactionReads(view.Responses, len(names))
-	if err != nil || !sameDurableAssignment(rows[0], rows[1]) || len(names) == 3 && rows[2] != nil {
+	if err != nil || !sameDurableAssignment(rows[0], rows[1]) || conflictIndex >= 0 && rows[conflictIndex] != nil ||
+		!s.stageActivationBaseMatches(permit, rows[watermarkIndex]) {
 		return nil, domain.ErrRouteStagePermit
 	}
 	issued, ok := readRouteStageRecord(rows[1], s.writer.head)
@@ -195,6 +207,10 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	base, checks, err := s.pinRouteStageExecution(ctx, issued, time.Now())
 	if err != nil {
 		return nil, err
+	}
+	if permit.Assignment.PredecessorDigest != "" && s.stagePredecessorMatches(permit.Assignment, rows[watermarkIndex]) &&
+		rows[watermarkIndex].ModRevision != base.PredecessorRevision {
+		return nil, domain.ErrRouteStagePermit
 	}
 	conditions := checks.conditions
 	for i, name := range names {
@@ -275,7 +291,15 @@ func (s *Store) pinRouteStageAssignment(ctx context.Context, assignment domain.R
 	if err != nil || record.Assignment != assignment {
 		return empty, ErrRouteStageAssignment
 	}
-	return pinnedRouteStageAssignment{record: record, conditions: []clientv3.Cmp{
+	checks := []clientv3.Cmp{
 		recordCondition(current, rows[0]), recordCondition(history, rows[1]),
-	}}, nil
+	}
+	if record.PredecessorOperation != "" {
+		_, previous, err := s.pinStagePredecessorHistory(ctx, assignment, record.PredecessorOperation)
+		if err != nil {
+			return empty, err
+		}
+		checks = append(checks, previous...)
+	}
+	return pinnedRouteStageAssignment{record: record, conditions: checks}, nil
 }

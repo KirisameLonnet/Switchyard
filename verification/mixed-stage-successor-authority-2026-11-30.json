@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-30",
+  "tasks": [
+    "icsm-1056"
+  ],
+  "checkout": {
+    "baseCommit": "b96e447",
+    "testedSourceTree": "78f9d6629ae1272e934caf59bc589cb1ee5d0565",
+    "scope": "独立交付树的后继分配、分代阶段状态、旧确认保留及控制面测试；排除主工作树既有清单/过境开发。源码树不含本条后续规范、任务和证据。"
+  },
+  "environment": {
+    "control": "真实双 serve、mTLS 节点 RPC、etcd 3.6.17 意图集群与独立恢复权威、PostgreSQL 17.7、Kratos；Go 1.27.4-X:nodwarf5",
+    "isolation": "专用 rootless Docker 29.9.3；network-none 私有命名空间、无宿主数据链或端口发布。",
+    "nodes": "两套独立 Ed25519 测试身份，签名观察和日志摘要明确为夹具，没有执行原生网络写入。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-stage-schedule",
+      "exit": 0,
+      "transcriptSha256": "2c7a2db573afe7d022c632b0ad9b8279c3c1199b7faf3dca55ae87e13576328f",
+      "result": "TestIsolatedServeBrowser 36.63s；初始八阶段、双协调器重启、撤销旧准备证明、后继/前向回退 1→2→3 及放弃未确认 4 后推进 5，通过。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "f3bd5ae6286dfbed6cc436c1a869dadf456e3110b4b5a0c058db242f8f3eace2",
+      "scope": "独立交付树的规范校验、Go vet/全单元测试、API 一致性、前端测试/类型/构建与工作区检查；本条验证元数据随后添加。"
+    }
+  ],
+  "verified": [
+    "正式 HTTPS 预览和提交发布后继意图，由两个真实协调器签发新分配。每节点分配绑定最近已确认的原激活签名摘要、操作和不可变回执修订；历史签名、原许可与分配历史一起核对，不用缓存或新编造的水位替代。",
+    "分配 fence 递增。阶段当前许可保留跨分配单调递增的 attempt fence；ready、observations、conflicts、guard-observations 与 guard-change 按 assignment fence 隔离。旧操作、签名回执和分配历史均保留。",
+    "新分配创建及精确重试使用原子比较；新激活许可仍按新版本本机准备、远端准备和远端激活的真实依赖签发。首次与后继准备的本地保护衔接分别处理，不让旧版本水位误充新保护签名。",
+    "版本 2 和复制原意图的版本 3 在签署新激活前均保持上一确认修订；新激活收录时原子替换可推进水位，新签名仍只写一次。两副本查询始终核对历史回执。",
+    "版本 4 已分配并签发两个节点的准备许可，但没有夹具原生结果；版本 5 仍以版本 3 的精确激活为前序，逐阶段完成并保留版本 4 操作历史。旧激活及版本 4 的许可在有效期内被正式 Work RPC 拒绝。",
+    "全部历史夹具签名原字节保持；旧版本缺少准备就绪的情况没有通过重放旧回执恢复，而由新分配建立自己的新阶段证据。"
+  ],
+  "diagnostics": [
+    "首次新版本联测定位到保护衔接把可推进的确认水位当作不可变记录；改为核对其原字节和修订与不可变 ready/receipt 的一致性。",
+    "旧许可被拒绝可来自当前分配或发布 fence；测试接受对应 FailedPrecondition/Unavailable，并明确要求旧许可尚未到期，避免把超时当作 fence 证明。"
+  ],
+  "limitations": [
+    "节点签名及观测摘要为明确测试夹具。本条只证明控制面授权、事务与显示边界，不证明 Linux/nftables、BIRD、RPDB 或 OPNsense/PF 的后继原生切换和双栈报文。",
+    "分代冲突与 guard-change 的代码接线保留第一版路径；本轮没有在后继版本注入原生冲突或保护变化，不据此声称其原生验收完成。",
+    "两平台版本切换、未确认窗口恢复、在途连接、独立流量、实际双栈及跨独立权威接管仍由后续工作验收；icsm-1056 保持 active。"
+  ]
+}

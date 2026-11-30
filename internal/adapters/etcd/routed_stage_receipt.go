@@ -72,13 +72,26 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	}
 	// Reserve before descending, so a cycle fails on the sentinel.
 	seen[target.StepID] = empty
-	key := routeStageReadyKey(s.root, target)
-	observationKey := routeStageObservationKey(s.root, target)
+	assigned, err := s.txn(ctx).Then(clientv3.OpGet(routeStageAssignmentKey(s.root, target.Scope))).Commit()
+	if err != nil {
+		return empty, ErrRoutedDependency
+	}
+	assignedRows, err := transactionReads(assigned.Responses, 1)
+	if err != nil {
+		return empty, ErrRoutedDependency
+	}
+	provider, err := readStagedRouteAssignment(assignedRows[0], s.writer.head, target.Scope)
+	if err != nil || provider.Assignment.Release != assignment.Release || provider.Assignment.Platform != target.Platform {
+		return empty, ErrRoutedDependency
+	}
+	generationFence := provider.Assignment.Fence
+	key := routeStageReadyKey(s.root, target, generationFence)
+	observationKey := routeStageObservationKey(s.root, target, generationFence)
 	inputs := []string{key, observationKey}
 	if target.Stage == domain.ActivateIngress {
-		inputs = append(inputs, routeStageConflictKey(s.root, target))
+		inputs = append(inputs, routeStageConflictKey(s.root, target, generationFence))
 		if target.SupportsRouteGuard() {
-			inputs = append(inputs, routeStageGuardChangeKey(s.root, target))
+			inputs = append(inputs, routeStageGuardChangeKey(s.root, target, generationFence))
 		}
 	}
 	view, err := s.txn(ctx).Then(routedDependencyReads(inputs)...).Commit()
@@ -92,7 +105,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	ready := rows[0]
 	signed, valid := readSignedRouteStage(ready, s.writer.head)
 	p := signed.Receipt.Permit
-	if !valid || p.Target != target || p.Assignment.Release != assignment.Release ||
+	if !valid || p.Target != target || p.Assignment != provider.Assignment || p.Assignment.Release != assignment.Release ||
 		p.Assignment.Scope == assignment.Scope && p.Assignment != assignment {
 		return empty, ErrRoutedDependency
 	}
@@ -197,7 +210,7 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	}
 	scope := p.Target.Scope
 	names := []string{routeStageOperationKey(s.root, scope, p.OperationID), routeStageReceiptKey(s.root, scope, p.OperationID),
-		routeStagePermitKey(s.root, p.Target), routeStageReadyKey(s.root, p.Target)}
+		routeStagePermitKey(s.root, p.Target), routeStageReadyKey(s.root, p.Target, p.Assignment.Fence)}
 	if p.Target.Stage == domain.ActivateIngress {
 		names = append(names, routeStageConfirmedKey(s.root, scope))
 	}
@@ -221,12 +234,15 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 		return nil
 	}
 	now := time.Now()
-	if !sameDurableAssignment(rows[2], rows[0]) || !p.ValidAt(now) || rows[3] != nil || len(rows) == 5 && rows[4] != nil {
+	if !sameDurableAssignment(rows[2], rows[0]) || !p.ValidAt(now) || rows[3] != nil || len(rows) == 5 && !s.stagePredecessorMatches(p.Assignment, rows[4]) {
 		return domain.ErrRouteStageReceipt
 	}
-	_, deps, err := s.pinRouteStageExecution(ctx, issued, now)
+	base, deps, err := s.pinRouteStageExecution(ctx, issued, now)
 	if err != nil {
 		return err
+	}
+	if len(rows) == 5 && rows[4] != nil && rows[4].ModRevision != base.PredecessorRevision {
+		return domain.ErrRouteStageReceipt
 	}
 	conditions := deps.conditions
 	for i, name := range names {

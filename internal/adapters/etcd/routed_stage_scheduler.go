@@ -50,7 +50,7 @@ func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymen
 
 func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.RouteStageAssignment, target domain.RouteStageIdentity) (bool, error) {
 	permitKey := routeStagePermitKey(s.root, target)
-	readyKey := routeStageReadyKey(s.root, target)
+	readyKey := routeStageReadyKey(s.root, target, assignment.Fence)
 	names := []string{permitKey, readyKey}
 	if target.Stage == domain.ActivateIngress {
 		names = append(names, routeStageConfirmedKey(s.root, target.Scope))
@@ -67,24 +67,24 @@ func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.Route
 	if rows[0] != nil {
 		record, valid := readRouteStageRecord(rows[0], s.writer.head)
 		current := record.Permit
-		if !valid || current.Assignment != assignment || current.Target != target {
+		if !valid || current.AttemptFence == math.MaxUint64 {
 			return false, ErrRoutedSchedule
 		}
-		confirmed, err := s.checkScheduledRouteStage(ctx, current, names, rows)
-		if confirmed || err != nil {
-			return confirmed, err
-		}
-		// Respect a manually issued stage. An automatic attempt may be
-		// renewed after expiry only if there is no recorded native result.
-		expiry, _ := time.Parse(time.RFC3339Nano, current.ExpiresAt)
-		if time.Now().Before(expiry) || current.OperationID != scheduledRouteStageID(assignment, target, current.AttemptFence) {
-			return false, nil
-		}
-		if current.AttemptFence == math.MaxUint64 {
+		if current.Assignment == assignment && current.Target == target {
+			confirmed, err := s.checkScheduledRouteStage(ctx, current, names, rows)
+			if confirmed || err != nil {
+				return confirmed, err
+			}
+			// Respect a manually issued attempt until its own bound expires.
+			expiry, _ := time.Parse(time.RFC3339Nano, current.ExpiresAt)
+			if time.Now().Before(expiry) || current.OperationID != scheduledRouteStageID(assignment, target, current.AttemptFence) {
+				return false, nil
+			}
+		} else if !newerRouteStageAssignment(assignment, target, current) {
 			return false, ErrRoutedSchedule
 		}
 		attempt = current.AttemptFence + 1
-	} else if rows[1] != nil || len(rows) == 3 && rows[2] != nil {
+	} else if rows[1] != nil || len(rows) == 3 && !s.stagePredecessorMatches(assignment, rows[2]) {
 		return false, ErrRoutedSchedule
 	}
 	_, err = s.IssueRouteStage(ctx, assignment, target.Stage, scheduledRouteStageID(assignment, target, attempt), scheduledRouteStageTTL)
@@ -123,7 +123,7 @@ func (s *Store) checkScheduledRouteStage(ctx context.Context, permit domain.Rout
 	ready := rows[1]
 	active := len(rows) == 3
 	receipt := proofs[1]
-	if receipt == nil && ready == nil && (!active || rows[2] == nil) {
+	if receipt == nil && ready == nil && (!active || s.stagePredecessorMatches(permit.Assignment, rows[2])) {
 		return false, nil
 	}
 	signed, valid := readSignedRouteStage(receipt, s.writer.head)

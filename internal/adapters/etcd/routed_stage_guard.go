@@ -12,8 +12,8 @@ import (
 	"switchyard/internal/domain"
 )
 
-func routeStageGuardKey(root string, protection domain.RouteStageIdentity) string {
-	return routeStageScopeKey(root, protection.Scope) + "/guard-observations/" + component(protection.StepID)
+func routeStageGuardKey(root string, protection domain.RouteStageIdentity, fence uint64) string {
+	return routeStageGenerationKey(root, protection.Scope, fence) + "/guard-observations/" + component(protection.StepID)
 }
 
 type recordedGuardStage struct {
@@ -26,7 +26,7 @@ type recordedGuardStage struct {
 func (s *Store) readRecordedGuardStage(ctx context.Context, permit domain.RouteStagePermit, expect *mvccpb.KeyValue) (recordedGuardStage, error) {
 	var empty recordedGuardStage
 	scope := permit.Target.Scope
-	keys := []string{routeStageReadyKey(s.root, permit.Target), routeStageReceiptKey(s.root, scope, permit.OperationID),
+	keys := []string{routeStageReadyKey(s.root, permit.Target, permit.Assignment.Fence), routeStageReceiptKey(s.root, scope, permit.OperationID),
 		routeStagePermitKey(s.root, permit.Target), routeStageOperationKey(s.root, scope, permit.OperationID)}
 	view, err := s.txn(ctx).Then(routedDependencyReads(keys)...).Commit()
 	if err != nil {
@@ -34,7 +34,7 @@ func (s *Store) readRecordedGuardStage(ctx context.Context, permit domain.RouteS
 	}
 	rows, err := transactionReads(view.Responses, len(keys))
 	if err != nil || !sameDurableAssignment(rows[0], rows[1]) || !sameDurableAssignment(rows[2], rows[3]) ||
-		rows[1].ModRevision <= rows[3].ModRevision || !sameDurableAssignment(rows[0], expect) {
+		rows[1].ModRevision <= rows[3].ModRevision || !sameDurableAssignment(expect, rows[0]) {
 		return empty, domain.ErrRouteStageObservation
 	}
 	proof, valid := readSignedRouteStage(rows[1], s.writer.head)
@@ -83,7 +83,8 @@ func (s *Store) pinRouteStageGuardWatermark(ctx context.Context, target domain.R
 	permit := proof.Receipt.Permit
 	pin, found := permit.LocalProtectionPin()
 	if !valid || !found || permit.Target.Scope != target.Scope || !permit.Target.SupportsRouteGuard() ||
-		permit.Target.Stage != domain.ActivateIngress || permit.Assignment.Fence != 1 || permit.Assignment.ExpectedRevision != 0 ||
+		permit.Target.Stage != domain.ActivateIngress ||
+		permit.Assignment.PredecessorDigest == "" && (permit.Assignment.Fence != 1 || permit.Assignment.ExpectedRevision != 0) ||
 		pin.Identity != target {
 		return pinnedRouteStageGuard{}, domain.ErrRouteStageObservation
 	}
@@ -94,8 +95,8 @@ func (s *Store) pinRouteStageGuardRecords(ctx context.Context, watermarkKey stri
 	pin domain.RouteStagePin,
 ) (pinnedRouteStageGuard, error) {
 	var empty pinnedRouteStageGuard
-	key := routeStageGuardKey(s.root, pin.Identity)
-	rows, err := s.txn(ctx).Then(clientv3.OpGet(routeStageReadyKey(s.root, pin.Identity)), clientv3.OpGet(key)).Commit()
+	key := routeStageGuardKey(s.root, pin.Identity, pin.AssignmentFence)
+	rows, err := s.txn(ctx).Then(clientv3.OpGet(routeStageReadyKey(s.root, pin.Identity, pin.AssignmentFence)), clientv3.OpGet(key)).Commit()
 	if err != nil {
 		return empty, err
 	}
@@ -224,7 +225,22 @@ func (s *Store) routeStageGuardFreshness(ctx context.Context, hold domain.Signed
 		return "", checks, err
 	}
 	if rows[0] == nil {
+		if hold.Receipt.Permit.Assignment.PredecessorDigest != "" {
+			return "", checks, domain.ErrRouteStageObservation
+		}
 		checks.conditions = []clientv3.Cmp{recordCondition(watermarkKey, nil)}
+		return observedAt, checks, nil
+	}
+	prior, valid := readSignedRouteStage(rows[0], s.writer.head)
+	assignment := hold.Receipt.Permit.Assignment
+	if valid && prior.Receipt.Permit.Assignment != assignment {
+		signer, found := s.writer.head.routedSigner(target.Scope)
+		if !found || assignment.VerifyPredecessor(prior, signer) != nil {
+			return "", checks, domain.ErrRouteStageObservation
+		}
+		// The replacement has not activated. Its own protection remains
+		// independently measurable while the prior installation is retained.
+		checks.conditions = []clientv3.Cmp{recordCondition(watermarkKey, rows[0])}
 		return observedAt, checks, nil
 	}
 	state, err := s.pinRouteStageGuardWatermark(ctx, target, watermarkKey, rows[0])

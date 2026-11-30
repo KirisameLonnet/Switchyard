@@ -123,7 +123,6 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		case scope.stage != nil:
 			scope.watermark = routeStageConfirmedKey(s.root, scope.NodeRecoveryScope)
 			scope.pending = routeStagePermitKey(s.root, *scope.stage)
-			scope.conflict = routeStageConflictKey(s.root, *scope.stage)
 		case scope.platform == compiler.RoutePlatformOPNsense:
 			_, scope.watermark = opnsenseReceiptKeys(s.root, scope.NodeRecoveryScope, "")
 			scope.conflict = opnsenseConflictKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
@@ -145,6 +144,36 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	if err != nil {
 		return nil, err
 	}
+	// A replacement keeps the old native watermark until its activation is
+	// signed. Show the conflict belonging to that actual installed generation.
+	stageConflicts := make(map[int]*mvccpb.KeyValue)
+	var conflictReads []clientv3.Op
+	var conflictScopes []int
+	for i := range scopes {
+		scope := &scopes[i]
+		if scope.stage == nil {
+			continue
+		}
+		target, fence := *scope.stage, uint64(1)
+		watermark := rows[scope.row]
+		if proof, valid := readSignedRouteStage(watermark, s.writer.head); valid && proof.Receipt.Permit.Target.Scope == scope.NodeRecoveryScope &&
+			proof.Receipt.Permit.Target.Stage == domain.ActivateIngress && proof.Receipt.Permit.Target.Platform == scope.stage.Platform {
+			target, fence = proof.Receipt.Permit.Target, proof.Receipt.Permit.Assignment.Fence
+		}
+		scope.conflict = routeStageConflictKey(s.root, target, fence)
+		conditions = append(conditions, recordCondition(scope.watermark, watermark))
+		conflictReads = append(conflictReads, clientv3.OpGet(scope.conflict))
+		conflictScopes = append(conflictScopes, i)
+	}
+	if len(conflictReads) != 0 {
+		found, err := s.readRoutedWorkState(ctx, keys, authScope, conditions, conflictReads)
+		if err != nil {
+			return nil, err
+		}
+		for i, index := range conflictScopes {
+			stageConflicts[index] = found[i]
+		}
+	}
 	if !durableAuthRecord(rows[0], 8<<10) {
 		return unknown, nil
 	}
@@ -165,7 +194,9 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	for i, scope := range scopes {
 		node := domain.RoutedNodeStatus{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Phase: domain.RoutedInstallAwaiting}
 		watermark := rows[scope.row]
-		conditions = append(conditions, recordCondition(scope.watermark, watermark))
+		if scope.stage == nil {
+			conditions = append(conditions, recordCondition(scope.watermark, watermark))
+		}
 		var pending, conflict *mvccpb.KeyValue
 		conflictIndex := scope.row + 1
 		if scope.pending != "" {
@@ -174,7 +205,11 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			conflictIndex++
 		}
 		if scope.conflict != "" {
-			conflict = rows[conflictIndex]
+			if scope.stage != nil {
+				conflict = stageConflicts[i]
+			} else {
+				conflict = rows[conflictIndex]
+			}
 			conditions = append(conditions, recordCondition(scope.conflict, conflict))
 		}
 		var history string

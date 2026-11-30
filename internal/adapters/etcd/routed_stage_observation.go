@@ -14,8 +14,8 @@ import (
 
 const routeStageObservationLimit = 8 << 10
 
-func routeStageObservationKey(root string, target domain.RouteStageIdentity) string {
-	return routeStageScopeKey(root, target.Scope) + "/observations/" + component(target.StepID)
+func routeStageObservationKey(root string, target domain.RouteStageIdentity, fence uint64) string {
+	return routeStageGenerationKey(root, target.Scope, fence) + "/observations/" + component(target.StepID)
 }
 
 func readRouteStageObservation(row, confirmed *mvccpb.KeyValue, proof domain.SignedRouteStageReceipt,
@@ -102,7 +102,7 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 	}
 	conditions := append(state.checks.conditions, condition)
 	if o.Target.SupportsRouteGuard() && o.Target.Stage == domain.ActivateIngress {
-		key := routeStageGuardChangeKey(s.root, o.Target)
+		key := routeStageGuardChangeKey(s.root, o.Target, state.proof.Receipt.Permit.Assignment.Fence)
 		view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
 		if err != nil {
 			return err
@@ -154,16 +154,21 @@ func (s *Store) pinRouteStageObservation(ctx context.Context, target domain.Rout
 	if s == nil || s.writer == nil || ctx == nil || !target.Valid() || !sandboxNodeID(operationID) {
 		return empty, domain.ErrRouteStageObservation
 	}
-	ready := routeStageReadyKey(s.root, target)
+	knownOperation, err := s.readRouteStageOperation(ctx, target, operationID)
+	if err != nil {
+		return empty, err
+	}
+	fence := knownOperation.Permit.Assignment.Fence
+	ready := routeStageReadyKey(s.root, target, fence)
 	receipt := routeStageReceiptKey(s.root, target.Scope, operationID)
 	current := routeStagePermitKey(s.root, target)
 	operation := routeStageOperationKey(s.root, target.Scope, operationID)
-	key := routeStageObservationKey(s.root, target)
+	key := routeStageObservationKey(s.root, target, fence)
 	const sampleRow = 4
 	names := []string{ready, receipt, current, operation, key}
 	var conflictKey string
 	if target.Stage == domain.ActivateIngress {
-		conflictKey = routeStageConflictKey(s.root, target)
+		conflictKey = routeStageConflictKey(s.root, target, fence)
 		names = append(names, routeStageConfirmedKey(s.root, target.Scope), conflictKey)
 	}
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()

@@ -25,6 +25,7 @@ import (
 func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, config serveConfig, intent *clientv3.Client,
 	first, second *http.Client, signers mixedReleaseSigners, hash, query string, nodes mixedStageNodeClients,
 	replicas routedSchedulingReplicas,
+	inputs domain.CompilationInputs, candidate []byte,
 ) {
 	t.Helper()
 	type pendingStep struct {
@@ -193,4 +194,5 @@ func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, con
 	}
 	checkWork(v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED)
 	t.Logf("both formal coordinators auto-issued one attempt per stage, survived process replacement, and fenced the serial mixed activation for %s", hash)
+	verifyMixedStageRevisions(t, ctx, dir, config, intent, first, second, signers, nodes, inputs, candidate, linuxActivation.Permit.Assignment.Release)
 }

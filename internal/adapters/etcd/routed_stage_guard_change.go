@@ -15,8 +15,8 @@ import (
 	"switchyard/internal/domain"
 )
 
-func routeStageGuardChangeKey(root string, target domain.RouteStageIdentity) string {
-	return routeStageScopeKey(root, target.Scope) + "/guard-change"
+func routeStageGuardChangeKey(root string, target domain.RouteStageIdentity, fence uint64) string {
+	return routeStageGenerationKey(root, target.Scope, fence) + "/guard-change"
 }
 
 func (s *Store) pinGuardChangeHistory(ctx context.Context, proof domain.SignedRouteStageReceipt, row *mvccpb.KeyValue) (domain.RouteStageGuardChange, clientv3.Cmp, error) {
@@ -24,7 +24,7 @@ func (s *Store) pinGuardChangeHistory(ctx context.Context, proof domain.SignedRo
 	if !durableAuthRecord(row, routeStageObservationLimit) || decode(row.Value, &change) != nil || !change.Valid() || !change.Matches(proof) {
 		return change, clientv3.Cmp{}, domain.ErrRouteStagePermit
 	}
-	key := routeStageGuardChangeKey(s.root, change.Target)
+	key := routeStageGuardChangeKey(s.root, change.Target, proof.Receipt.Permit.Assignment.Fence)
 	history := key + "/history/" + strconv.FormatUint(change.Fence, 10)
 	view, err := s.txn(ctx).If(recordCondition(key, row)).Then(clientv3.OpGet(history)).Commit()
 	if err != nil || !view.Succeeded {
@@ -84,7 +84,7 @@ func (s *Store) pinGuardDependencyConflict(ctx context.Context, local domain.Rou
 		return "", domain.ErrRouteStagePermit
 	}
 	seen[pin.Identity.StepID] = pin
-	key := routeStageReadyKey(s.root, pin.Identity)
+	key := routeStageReadyKey(s.root, pin.Identity, pin.AssignmentFence)
 	view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
 	if err != nil {
 		return "", err
@@ -138,7 +138,7 @@ func (s *Store) PrepareRouteStageGuardChange(ctx context.Context, proof domain.S
 		if err != nil {
 			return empty, nil, err
 		}
-		key := routeStageGuardChangeKey(s.root, proof.Receipt.Permit.Target)
+		key := routeStageGuardChangeKey(s.root, proof.Receipt.Permit.Target, proof.Receipt.Permit.Assignment.Fence)
 		view, err := s.txn(ctx).Then(clientv3.OpGet(key)).Commit()
 		if err != nil {
 			return empty, nil, err
@@ -204,7 +204,7 @@ func (s *Store) ClaimRouteStageGuardChange(ctx context.Context, proof domain.Sig
 	if err != nil || conflict != change.ConflictDigest {
 		return nil, domain.ErrRouteStagePermit
 	}
-	key := routeStageGuardChangeKey(s.root, change.Target)
+	key := routeStageGuardChangeKey(s.root, change.Target, proof.Receipt.Permit.Assignment.Fence)
 	history := key + "/history/" + strconv.FormatUint(change.Fence, 10)
 	raw, _ := json.Marshal(change)
 	conditions := append(state.checks.conditions, clientv3.Compare(clientv3.Value(key), "=", string(raw)),
