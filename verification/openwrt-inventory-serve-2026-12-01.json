@@ -1,0 +1,177 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1058",
+  "evidence": "icsm-1090",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "2a1c6b7",
+    "testedNativeSourceTree": "487c45997627d833f1f7366237806437f8e1fd45",
+    "scope": "独立交付树的真实 OpenWrt 联合入口、复用 Linux 读取断言及实际 namespace 诊断字段，排除预存过境脚本与旧未提交清单记录。"
+  },
+  "environment": {
+    "control": "Go 1.27.4、真实 Ory Kratos 26.2.0/PostgreSQL 17.7、双 serve；独立恢复权威与意图 etcd 3.6.17 各一个，独立 TLS CA/集群 ID；节点只读凭据仅有精确 head/epoch/镜像权限。",
+    "native": "同一 OpenWrt 25.12.6 x86/64 原始 ext4 镜像的临时写覆盖层、QEMU 11.1.3/KVM，一次实际 reboot -f；配置、密钥、私有签名日志均由原系统盘跨启动保留。",
+    "baseImageSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+    "isolation": "rootless Docker network-none 控制网络；QEMU slirp 的 10.0.2.2 仅通到该测试网络的私有回环监听，无宿主或生产路由修改。",
+    "identities": "正式 grpc.inventory mTLS 的作用域证书摘要、独立权威登记的 Ed25519 公钥。真实节点命令核对登记私钥、公钥、独立代次及明确配置的实际 namespace device/inode；不直接写 etcd。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-inventory-openwrt",
+      "exit": 0,
+      "durationSeconds": 46.22,
+      "sourceTree": "487c45997627d833f1f7366237806437f8e1fd45",
+      "transcriptSha256": "40ae300d857020cff04bb0d517fea67778fd00ed1f1c769fe0409d10ef7ae397",
+      "nativeSerialSha256": "b6ec3626ffde9114d80b5646544f9355cb693a3b64b3dd5431deba8200475a51"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "1de27a33bb798a57d58433e11523c404ad4f83bc",
+      "transcriptSha256": "d80979a0d5ffc72cee87a4a2ff3e123b1ba3ed084f3d8ba14c0f42b00cf12e25",
+      "scope": "本批 Go 格式/vet/测试、协议生成一致性、前端测试/typecheck/build 及工作区检查；仅本条验证元数据随后补入。"
+    }
+  ],
+  "verified": [
+    "真实 UCI/netifd/内核采集经正式 node-openwrt-inventory 上报，两个接入点分别连接两个服务副本。每阶段两副本 HTTPS 逐页核对 UUID、原生名称/描述、身份、unmanaged 状态及原观察时间和摘要，正式 mTLS gRPC 也读取同一原件的投影。",
+    "原生 L3 设备从 swy-inventory 换为 swy-renamed、MTU 实际为 1450；同一逻辑配置节保留原 UUID。明确删除配置并上报完整快照后，同名重建取得新 UUID；第二接入点有独立来源序列，配置键和本机接口映射不改变角色的点隔离。",
+    "同一 QEMU VM 实际 reboot -f，新的 /proc/sys/kernel/random/boot_id 经正式采集与签名进入中央；节点从原私有磁盘日志和中央游标继续，新的 previousBootId 与旧 bootId 精确匹配，序列重置为 1。没有证明跨启动连续性时分配新的 uncertain 接口 UUID。",
+    "原启动签名仍可验证且未超时，但正式入口拒绝其重放。原接入点 B 最后原件在两副本立即 stale，时间和原数据保持。新启动的原件可精确重试，旧序列、错误签名、跨节点作用域及未登记客户端均拒绝。",
+    "正式 authorize 在 PostgreSQL/etcd 发布撤权后，两个 HTTPS 副本使用旧分页 token 也被拒绝，已有 mTLS 读连接立即失权。两份明确登记的接入点角色及其不可变保留记录在全部阶段保持原字节与 etcd 修订。",
+    "每次原生上报前后 /etc/config/network 和 /etc/config/firewall 的原摘要相同，产品采集没有改动原生声明；全部声明编辑均由隔离夹具显式执行。"
+  ],
+  "limitations": [
+    "单个真实 OpenWrt 节点、一个独立权威和一个意图 etcd。不是集群多数派故障、跨启动自动保持 UUID 或出口可达性验收。",
+    "当前仍为 uncertain/unmanaged、可见性 unknown；观察到删除可退役 UUID，但不能仅靠可复用的 UCI 名称证明跨启动连续性或继承策略。",
+    "尚未交付 OPNsense 清单采集、来源版本投影、资源身份确认和节点/角色/出口完整汇总，1058 保持 active。",
+    "前两轮分别在精简 BusyBox 缺少 stat 和重启等待不支持小数 sleep 的夹具准备处失败。改用产品诊断给出的明确 namespace 和整数秒等待后，本轮完整通过；早期部分通过不计整体验收。"
+  ],
+  "nativePhases": [
+    {
+      "phase": "initial",
+      "bootId": "f7140933-ce3b-48fc-a7e6-2c68d6259356",
+      "previousBootId": null,
+      "sequence": 1,
+      "ingressPointId": "point-a",
+      "observedAt": "2026-11-30T18:58:22.555803392Z",
+      "snapshotHash": "2ff4144a2ed2638b466408273e0c52f7a20721948c0f23cff5108b10ac880c14",
+      "originalProofSha256": "ac9adfde9a979e5dec6c6eb4243e9e1e70abeb1c387fae38f5dc056fc72b6a3e",
+      "nativeInterface": {
+        "interfaceId": "41843fce-e605-496b-adff-a8bc0bceb568",
+        "identity": "uncertain",
+        "nativeConfigId": "network/swy_inventory",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Original native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "down",
+        "mtu": 1500
+      }
+    },
+    {
+      "phase": "renamed",
+      "bootId": "f7140933-ce3b-48fc-a7e6-2c68d6259356",
+      "previousBootId": null,
+      "sequence": 2,
+      "ingressPointId": "point-a",
+      "observedAt": "2026-11-30T18:58:23.42127489Z",
+      "snapshotHash": "dc64ee2ba1e137ad67538a2d8f4d6a63045ce71f29a6cc973daef55f76db6b94",
+      "originalProofSha256": "50a01464a737f74304b968a188d6784860a06d76c548ce08bd103e0e705bd15c",
+      "nativeInterface": {
+        "interfaceId": "41843fce-e605-496b-adff-a8bc0bceb568",
+        "identity": "uncertain",
+        "nativeConfigId": "network/swy_inventory",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Renamed native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "down",
+        "mtu": 1450
+      }
+    },
+    {
+      "phase": "deleted",
+      "bootId": "f7140933-ce3b-48fc-a7e6-2c68d6259356",
+      "previousBootId": null,
+      "sequence": 3,
+      "ingressPointId": "point-a",
+      "observedAt": "2026-11-30T18:58:24.199729769Z",
+      "snapshotHash": "90a4f37afed97f99c70b72c071ea722ffaa31d53f7ffa1caa8414068aad3e1f4",
+      "originalProofSha256": "886ac1331f3c2f9ccf3075be0b3f737cd259909d34c66d1f787499e5c70d8824",
+      "nativeInterface": null
+    },
+    {
+      "phase": "recreated",
+      "bootId": "f7140933-ce3b-48fc-a7e6-2c68d6259356",
+      "previousBootId": null,
+      "sequence": 4,
+      "ingressPointId": "point-a",
+      "observedAt": "2026-11-30T18:58:24.939086008Z",
+      "snapshotHash": "e9d809687169f4ad8cca6d9251de598850e856c1fca41f0303b3086e51c71968",
+      "originalProofSha256": "c50b5c01a7d4c06f3ae5f39515f7e19f5f5cc157592a3053abffb2b97d4c1623",
+      "nativeInterface": {
+        "interfaceId": "abb275c6-889e-40c4-848d-4b53cbc8842a",
+        "identity": "uncertain",
+        "nativeConfigId": "network/swy_inventory",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Rebuilt native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "down",
+        "mtu": 1500
+      }
+    },
+    {
+      "phase": "other-point",
+      "bootId": "f7140933-ce3b-48fc-a7e6-2c68d6259356",
+      "previousBootId": null,
+      "sequence": 1,
+      "ingressPointId": "point-b",
+      "observedAt": "2026-11-30T18:58:25.602196594Z",
+      "snapshotHash": "e9d809687169f4ad8cca6d9251de598850e856c1fca41f0303b3086e51c71968",
+      "originalProofSha256": "155d3d1c29d454db18b147143574117ce0f74d1ab1909aeb5f64d2ffc31d93ee",
+      "nativeInterface": {
+        "interfaceId": "abb275c6-889e-40c4-848d-4b53cbc8842a",
+        "identity": "uncertain",
+        "nativeConfigId": "network/swy_inventory",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Rebuilt native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "down",
+        "mtu": 1500
+      }
+    },
+    {
+      "phase": "rebooted",
+      "bootId": "1bdd441d-c40d-454c-8913-afdb3d7d4c96",
+      "previousBootId": "f7140933-ce3b-48fc-a7e6-2c68d6259356",
+      "sequence": 1,
+      "ingressPointId": "point-a",
+      "observedAt": "2026-11-30T18:58:44.879488939Z",
+      "snapshotHash": "bac3f041467025a2442a4228cdc77185e48c53228b5aedd74855fca069094774",
+      "originalProofSha256": "034245daaf18419b5e57c3cbdc366e747acc02bd3d9f3ef9f6c4e2469565e32c",
+      "nativeInterface": {
+        "interfaceId": "1ab38b7e-85ea-4cd8-8941-7f70c0c89d33",
+        "identity": "uncertain",
+        "nativeConfigId": "network/swy_inventory",
+        "nativeName": "swy_inventory",
+        "nativeDescription": "Rebuilt native description",
+        "addressFamilies": [
+          "ipv4",
+          "ipv6"
+        ],
+        "link": "down",
+        "mtu": 1500
+      }
+    }
+  ]
+}

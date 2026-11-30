@@ -45,9 +45,10 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 			return err
 		}
 		return json.NewEncoder(out).Encode(struct {
-			SchemaVersion string                      `json:"schemaVersion"`
-			Census        agent.NativeInventoryCensus `json:"census"`
-		}{"switchyard.openwrt-inventory-census.v1", census})
+			SchemaVersion string                        `json:"schemaVersion"`
+			Collector     agent.LinuxInventoryCollector `json:"collector"`
+			Census        agent.NativeInventoryCensus   `json:"census"`
+		}{"switchyard.openwrt-inventory-census.v1", collector.Linux, census})
 	}
 	if leaseFile.set {
 		var lease domain.OpenWrtForwardLease

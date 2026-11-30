@@ -63,6 +63,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("unexpected isolation")
 	}
 	deadline := 85 * time.Second
+	if mode == inventoryOpenWrtServeMode {
+		deadline = 150 * time.Second
+	}
 	if mode == linuxStageReturnMode && os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-upgrade" {
 		deadline = 160 * time.Second
 	}
@@ -171,7 +174,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var openWrtSigningSeed []byte
 	var mixedSigners mixedReleaseSigners
 	var inventorySigning ed25519.PrivateKey
-	if mode == inventoryObservationServeMode {
+	if nativeInventoryServeMode(mode) {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -322,7 +325,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	relay := startServeTestRelay(t)
 	var machines serveTestMachineCertificates
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || mode == inventoryObservationServeMode {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
 		machines = newServeTestMachineCertificates(t)
@@ -342,10 +345,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
-	if mode == inventoryServeMode || mode == inventoryObservationServeMode {
+	if mode == inventoryServeMode || nativeInventoryServeMode(mode) {
 		config.GRPC.Inventory = inventoryFirstGRPC
 	}
-	if mode == inventoryObservationServeMode {
+	if nativeInventoryServeMode(mode) {
 		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: inventoryNativeScope}}
 	}
 	if mode == "serve-large-release" {
@@ -410,7 +413,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
-	if mode == inventoryServeMode || mode == inventoryObservationServeMode {
+	if mode == inventoryServeMode || nativeInventoryServeMode(mode) {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
 	}
 	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mixedStageTransportMode(mode) {
@@ -460,7 +463,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
-	if mode == inventoryObservationServeMode {
+	if nativeInventoryServeMode(mode) {
 		serveTestNativeInventory(t, ctx, dir, operator, config, authority, intent, client, peer, pem, machines, initial, actor, inventorySigning)
 		return
 	}
@@ -1644,7 +1647,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 		if role == "server" && routedMultiServeMode(mode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.ParseIP(routedWorkControlAddress))
 		}
-		if role == "server" && (mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode) {
+		if role == "server" && (mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mode == inventoryOpenWrtServeMode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.IPv4(10, 0, 2, 2))
 		}
 		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)
@@ -1667,7 +1670,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
 	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || openWrtServeMode(mode) || mixedServeMode(mode) ||
-		wireGuardServeMode(mode) || routedNativeServeMode(mode) || mode == inventoryObservationServeMode {
+		wireGuardServeMode(mode) || routedNativeServeMode(mode) || nativeInventoryServeMode(mode) {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if routedMultiServeMode(mode) {
