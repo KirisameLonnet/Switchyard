@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -48,9 +49,18 @@ func mixedNativeSnapshots(t *testing.T, ctx context.Context, dir string, config 
 		config.Recovery.HeadKey+"/epochs/"+base64.RawURLEncoding.EncodeToString([]byte(config.Recovery.Epoch)))
 	serveTestNodeACL(t, ctx, intent, "intent", config.ETCD.Root+"/authority/writer-head")
 	stageMixedPFClient(t, dir, config, serverPEM, machines, signers)
+	reverse := os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "linux-confirmed"
 	var linuxPaths, pfPaths, pfBindings, rules []map[string]any
+	var attachments []domain.PathWitnessInput
 	var prefixes []string
 	for i, fam := range mixedNativeFamilies {
+		gatewayPrefix := fam.exit
+		if reverse {
+			if fam.family == domain.PathIPv4 {
+				fam.transit = "198.51.100.0/29"
+			}
+			gatewayPrefix = fam.transit
+		}
 		var observation struct {
 			Fixture string                      `json:"switchyardFixture"`
 			Family  domain.PathAddressFamily    `json:"family"`
@@ -64,11 +74,17 @@ func mixedNativeSnapshots(t *testing.T, ctx context.Context, dir string, config 
 		if observation.Fixture != "mixed-pf-observation" || observation.Family != fam.family || !evidence.Valid() ||
 			evidence.Rule.Source.String() != fam.source || evidence.Rule.Destination.String() != fam.destination ||
 			evidence.Rule.Protocol != "tcp" || evidence.Rule.DestinationPort != 18081 || evidence.Rule.Device != "vtnet0" ||
-			evidence.Rule.TargetGateway.Device != "vtnet1" || !netip.MustParsePrefix(fam.exit).Contains(evidence.Rule.TargetGateway.NextHop) {
+			evidence.Rule.TargetGateway.Device != "vtnet1" || !netip.MustParsePrefix(gatewayPrefix).Contains(evidence.Rule.TargetGateway.NextHop) {
 			t.Fatalf("unexpected PF evidence for %s: %+v", fam.family, evidence.Rule)
 		}
-		linuxPaths = append(linuxPaths, mixedNativeWitness(fam, evidence, false))
-		pfPaths = append(pfPaths, mixedNativeWitness(fam, evidence, true))
+		if reverse {
+			linuxPaths = append(linuxPaths, mixedReverseWitness(fam, evidence, false))
+			pfPaths = append(pfPaths, mixedReverseWitness(fam, evidence, true))
+			attachments = append(attachments, mixedReverseAttachment(fam, evidence))
+		} else {
+			linuxPaths = append(linuxPaths, mixedNativeWitness(fam, evidence, false))
+			pfPaths = append(pfPaths, mixedNativeWitness(fam, evidence, true))
+		}
 		pfBindings = append(pfBindings, map[string]any{"subjectId": "managed", "candidates": []map[string]any{{"egressId": mixedNativeEgress, "evidence": evidence}}})
 		source := netip.MustParseAddr(fam.source)
 		prefixes = append(prefixes, netip.PrefixFrom(source, source.BitLen()).String())
@@ -78,6 +94,15 @@ func mixedNativeSnapshots(t *testing.T, ctx context.Context, dir string, config 
 				"protocols": []uint16{6}, "destinationPorts": []map[string]int{{"first": 18081, "last": 18081}}},
 			"action": map[string]string{"kind": "route", "egress": mixedNativeEgress},
 		})
+	}
+	if reverse {
+		var caps map[string]any
+		if err := json.Unmarshal(linuxCaps, &caps); err != nil {
+			t.Fatal(err)
+		}
+		node := caps["nodes"].([]any)[0].(map[string]any)
+		node["return"].(map[string]any)["attachments"] = attachments
+		linuxCaps = json.RawMessage(testJSON(t, caps))
 	}
 	ingress := func(scope domain.NodeRecoveryScope, iface string) []map[string]any {
 		return []map[string]any{{"tenantId": scope.TenantID, "subjectId": "managed", "nodeId": scope.NodeID,

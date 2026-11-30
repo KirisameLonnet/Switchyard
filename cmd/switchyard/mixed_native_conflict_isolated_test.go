@@ -22,12 +22,18 @@ import (
 	"switchyard/internal/domain"
 )
 
-func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serveConfig, intent *clientv3.Client,
+func verifyMixedConfirmedNativeDrift(t *testing.T, ctx context.Context, config serveConfig, intent *clientv3.Client,
 	first, second *http.Client, key ed25519.PublicKey, query string, release domain.RouteStageRelease,
 	permit domain.RouteStagePermit, receiptRevision int64, nodes mixedStageNodeClients,
-	dir string, replicas routedSchedulingReplicas,
+	dir string, replicas routedSchedulingReplicas, reverse bool,
 ) {
 	t.Helper()
+	faultScope, guardScope := mixedPFScope, mixedLinuxScope
+	faultReason, platform := domain.OPNsenseConflictGateway, "PF"
+	if reverse {
+		faultScope, guardScope = mixedLinuxScope, mixedPFScope
+		faultReason, platform = domain.RoutedConflictOwnedChain, "Linux"
+	}
 	confirmed := v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED
 	conflicted := v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFLICTED
 	waitWork := func(phase v1.RoutedInstallationPhase, reason string, linuxPhase v1.RoutedInstallationPhase) {
@@ -42,11 +48,22 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 				}
 				installation := result.GetRoutedInstallation()
 				nodes := installation.GetNodes()
-				return len(nodes) == 2 &&
-					nodes[0].GetNodeId() == mixedLinuxScope.NodeID && (linuxPhase == 0 || nodes[0].GetPhase() == linuxPhase) &&
-					nodes[0].GetConfirmedRevision() == release.Revision &&
-					nodes[1].GetNodeId() == mixedPFScope.NodeID && nodes[1].GetPhase() == phase &&
-					nodes[1].GetConfirmedRevision() == release.Revision && nodes[1].GetConflictReason() == reason
+				if len(nodes) != 2 {
+					return false
+				}
+				for _, node := range nodes {
+					if node.GetConfirmedRevision() != release.Revision {
+						return false
+					}
+					if node.GetNodeId() == faultScope.NodeID {
+						if node.GetPhase() != phase || node.GetConflictReason() != reason {
+							return false
+						}
+					} else if node.GetNodeId() != guardScope.NodeID || (linuxPhase != 0 && node.GetPhase() != linuxPhase) {
+						return false
+					}
+				}
+				return true
 			})
 		}
 	}
@@ -58,8 +75,8 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 		})
 	}
 	encode := base64.RawURLEncoding.EncodeToString
-	root := mixedStagePrefix(config.ETCD.Root, mixedPFScope)
-	linuxRoot := mixedStagePrefix(config.ETCD.Root, mixedLinuxScope)
+	root := mixedStagePrefix(config.ETCD.Root, faultScope)
+	linuxRoot := mixedStagePrefix(config.ETCD.Root, guardScope)
 	local, err := intent.Get(ctx, linuxRoot+"activated")
 	if err != nil || len(local.Kvs) != 1 {
 		t.Fatalf("missing original Linux activation: %v", err)
@@ -69,12 +86,12 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 	if json.Unmarshal(linuxProof, &linuxActivation) != nil {
 		t.Fatal("invalid Linux activation")
 	}
-	for _, listener := range nodes.authorized[mixedLinuxScope] {
+	for _, listener := range nodes.authorized[guardScope] {
 		if _, err := listener.PrepareRouteStageGuardChange(ctx, &v1.PrepareRouteStageGuardChangeRequest{SignedReceipt: linuxProof, Action: "protect"}); status.Code(err) != codes.NotFound {
 			t.Fatalf("absence of a signed dependency conflict authorized protection: %v", err)
 		}
 	}
-	for _, listener := range nodes.authorized[mixedPFScope] {
+	for _, listener := range nodes.authorized[faultScope] {
 		if _, err := listener.PrepareRouteStageGuardChange(ctx, &v1.PrepareRouteStageGuardChangeRequest{SignedReceipt: linuxProof, Action: "protect"}); status.Code(err) != codes.PermissionDenied {
 			t.Fatalf("foreign node prepared a Linux guard change: %v", err)
 		}
@@ -109,7 +126,7 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 	step := encode([]byte(permit.Target.StepID))
 	conflictKey, sampleKey := root+"conflicts/"+step, root+"observations/"+step
 	waitMarker("mixed-confirmed-gateway-edited")
-	waitWork(conflicted, domain.OPNsenseConflictGateway, 0)
+	waitWork(conflicted, faultReason, 0)
 
 	view, err := intent.Txn(ctx).Then(clientv3.OpGet(root+"activated"), clientv3.OpGet(root+"ready/"+step),
 		clientv3.OpGet(conflictKey), clientv3.OpGet(sampleKey)).Commit()
@@ -121,7 +138,7 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 	event := view.Responses[2].GetResponseRange().Kvs
 	var original domain.SignedRouteStageReceipt
 	var drift domain.SignedRouteStageConflict
-	signer := domain.NodeRecoverySigner{Scope: mixedPFScope, PublicKey: encode(key)}
+	signer := domain.NodeRecoverySigner{Scope: faultScope, PublicKey: encode(key)}
 	if len(watermark) != 1 || len(ready) != 1 || len(event) != 1 || view.Responses[3].GetResponseRange().Count != 0 ||
 		watermark[0].ModRevision != receiptRevision || ready[0].ModRevision != receiptRevision || event[0].ModRevision <= receiptRevision ||
 		json.Unmarshal(watermark[0].Value, &original) != nil || original.Verify(permit, signer) != nil ||
@@ -134,22 +151,22 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 		t.Fatalf("missing immutable conflict history from the same transaction: %v", err)
 	}
 	request := &v1.RecordRouteStageConflictRequest{SignedConflict: event[0].Value}
-	for _, listener := range nodes.authorized[mixedLinuxScope] {
+	for _, listener := range nodes.authorized[guardScope] {
 		if _, err := listener.RecordRouteStageConflict(ctx, request); status.Code(err) != codes.PermissionDenied {
 			t.Fatalf("foreign scope submitted the observed PF conflict: %v", err)
 		}
 	}
-	t.Logf("both formal Work replicas showed signed PF conflict at revision %d with original activation %d: %s",
-		event[0].ModRevision, receiptRevision, event[0].Value)
+	t.Logf("both formal Work replicas showed signed %s conflict at revision %d with original activation %d: %s",
+		platform, event[0].ModRevision, receiptRevision, event[0].Value)
 	writeServeTestFile(t, "/tmp/mixed-confirmed-conflict-checked", []byte("checked\n"))
-	waitWork(conflicted, domain.OPNsenseConflictGateway, conflicted)
+	waitWork(conflicted, faultReason, conflicted)
 	issued, err := intent.Get(ctx, linuxRoot+"guard-change")
 	var protection domain.RouteStageGuardChange
 	if err != nil || len(issued.Kvs) != 1 || json.Unmarshal(issued.Kvs[0].Value, &protection) != nil ||
 		!protection.Valid() || protection.Action != "protect" || !protection.Matches(linuxActivation) {
 		t.Fatalf("missing fenced protection authorization: %v", err)
 	}
-	for _, listener := range nodes.authorized[mixedLinuxScope] {
+	for _, listener := range nodes.authorized[guardScope] {
 		if _, err := listener.PrepareRouteStageGuardChange(ctx, &v1.PrepareRouteStageGuardChangeRequest{SignedReceipt: linuxProof, Action: "resume"}); status.Code(err) != codes.FailedPrecondition {
 			t.Fatalf("resume was admitted while the signed downstream conflict was active: %v", err)
 		}
@@ -158,7 +175,7 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 	waitMarker("mixed-confirmed-gateway-restored")
 	waitWork(confirmed, "", conflicted)
 	writeServeTestFile(t, "/tmp/mixed-pf-recovered", []byte("checked\n"))
-	for _, listener := range nodes.authorized[mixedPFScope] {
+	for _, listener := range nodes.authorized[faultScope] {
 		if _, err := listener.RecordRouteStageConflict(ctx, request); err != nil {
 			t.Fatalf("exact historical conflict replay was not acknowledged: %v", err)
 		}
@@ -197,11 +214,11 @@ func verifyMixedConfirmedPFDrift(t *testing.T, ctx context.Context, config serve
 		activeObservation.Observation.GuardChangeFence != resumed.Fence || activeObservation.Observation.NativeGuardDigest == "" {
 		t.Fatal("fresh readiness did not bind the current guard fence and actual native measurement")
 	}
-	for _, listener := range nodes.authorized[mixedLinuxScope] {
+	for _, listener := range nodes.authorized[guardScope] {
 		if _, err := listener.ClaimRouteStageGuardChange(ctx, &v1.ClaimRouteStageGuardChangeRequest{SignedReceipt: linuxProof, Change: issued.Kvs[0].Value}); status.Code(err) != codes.FailedPrecondition {
 			t.Fatalf("stale protection permit survived a newer resume fence: %v", err)
 		}
 	}
-	t.Logf("both Work replicas recovered the original PF activation, retained history and accepted fresh native readback at revision %d", sample[0].ModRevision)
+	t.Logf("both Work replicas recovered the original %s activation, retained history and accepted fresh native readback at revision %d", platform, sample[0].ModRevision)
 	writeServeTestFile(t, "/tmp/mixed-confirmed-restoration-checked", []byte("checked\n"))
 }

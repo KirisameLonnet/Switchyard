@@ -2,6 +2,7 @@
 # Sourced only for a disposable mixed Work with no host network attachment.
 
 prepare_formal_mixed_nodes() {
+  if [ "$mixed_fault" = linux-confirmed ]; then prepare_reverse_mixed_nodes; return; fi
   prepare_formal_opnsense_node
   cp "$pf_fixture/mixed_work_opnsense_guest.sh" "$work/pf-iso/mixed-work.sh"
   if [ "$mixed_fault" = opnsense-unsigned ]; then
@@ -121,9 +122,9 @@ start_mixed_opnsense() {
     -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
     -drive if=virtio,format=qcow2,cache=writethrough,file=/exchange/native.qcow2 -drive if=virtio,format=raw,readonly=on,file=/exchange/observer.iso \
     -netdev dgram,id=transit,local.type=unix,local.path=/exchange/transit.vm,remote.type=unix,remote.path=/exchange/transit.peer \
-    -device virtio-net-pci,netdev=transit \
+    -device virtio-net-pci,netdev=transit,mac=52:54:00:12:34:10 \
     -netdev dgram,id=exit,local.type=unix,local.path=/exchange/exit.vm,remote.type=unix,remote.path=/exchange/exit.peer \
-    -device virtio-net-pci,netdev=exit \
+    -device virtio-net-pci,netdev=exit,mac=52:54:00:12:34:11 \
     -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management)
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{len .HostConfig.PortBindings}}' "$opnsense")" = "container:$pg|false|0"
   docker start "$opnsense" >/dev/null
@@ -133,7 +134,14 @@ start_mixed_opnsense() {
 
 mixed_assert_packets() {
   local expected=$1 source=$2 destination=$3 port=$4
-  docker exec "$mixed_sender" /tmp/ethernetlab probe "$source" "$destination:$port" "$expected"
+  if ! docker exec "$mixed_sender" /tmp/ethernetlab probe "$source" "$destination:$port" "$expected"; then
+    if [ "$mixed_fault" = linux-confirmed ]; then
+      docker exec "$node" "$native_ip" -6 neigh show >&2
+      docker exec "$mixed_sender" "$native_ip" -6 neigh show >&2
+      docker exec "$mixed_exit" "$native_ip" -6 neigh show >&2
+    fi
+    return 1
+  fi
 }
 
 wait_mixed_marker() {
@@ -206,8 +214,13 @@ exercise_mixed_first_receipt_gap() {
 }
 
 exercise_formal_mixed_nodes() {
-  start_mixed_relay "$node" peer_chosen transit
-  start_mixed_relay "$mixed_exit" wire-exit exit
+  if [ "$mixed_fault" = linux-confirmed ]; then
+    start_mixed_relay "$mixed_sender" wire-client transit
+    start_mixed_relay "$node" lan-peer exit
+  else
+    start_mixed_relay "$node" peer_chosen transit
+    start_mixed_relay "$mixed_exit" wire-exit exit
+  fi
   start_mixed_opnsense
 
   # Prove that both ports are serving before testing the routers' denial.
@@ -240,6 +253,7 @@ exercise_formal_mixed_nodes() {
   mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081
   mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082
   mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
+  if [ "$mixed_fault" = linux-confirmed ]; then exercise_reverse_mixed_fault; fi
   if [ "$mixed_fault" = opnsense-confirmed ]; then
     mixed_assert_packets allow 192.0.2.3 203.0.113.80 18081
     mixed_assert_packets allow 2001:db8:1::3 '[2001:db8:80::1]' 18081

@@ -75,6 +75,19 @@ async function run() {
     }
     await read(/^SWY_MIXED_PF_ACTIVE\r?\n/m, 70000);
     writeFileSync(join(exchange, 'opnsense-active'), '', { mode: 0o600 });
+    if (fault === 'linux-confirmed') {
+      await until(() => existsSync(join(exchange, 'check-offline')), 60000, 'Work listeners stopped');
+      send('SWY_MIXED_CHECK_OFFLINE');
+      await read(/^SWY_MIXED_PF_OFFLINE_CHECKED\r?\n/m, 18000);
+      await publishPrivateJSON('mixed-authority-offline-checked', 'true');
+      await until(() => existsSync(join(exchange, 'check-held')), 60000, 'PF dependency protection');
+      send('SWY_MIXED_CHECK_HELD');
+      await read(/^SWY_MIXED_PF_NATIVE_HELD\r?\n/m, 12000);
+      await publishPrivateJSON('mixed-pf-native-held', 'true');
+      await until(() => existsSync(join(exchange, 'resume-guard')), 45000, 'operator-approved PF resume');
+      send('SWY_MIXED_RESUME_GUARD');
+      await read(/^SWY_MIXED_PF_NATIVE_RESUMED\r?\n/m, 24000);
+    }
     if (fault === 'opnsense-confirmed') {
       await until(() => existsSync(join(exchange, 'edit-confirmed')), 90000, 'confirmed baseline traffic and bounded Work outage');
       send('SWY_MIXED_EDIT_CONFIRMED');

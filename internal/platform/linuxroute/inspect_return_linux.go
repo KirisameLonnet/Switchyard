@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"reflect"
 	"runtime"
 	"slices"
@@ -25,12 +26,18 @@ type returnRouteState struct {
 }
 
 type returnProgramState struct {
-	Routes  []returnRouteState
-	Rules   []inventory.LinuxRuleObservation
-	Transit []transitReturnState `json:",omitempty"`
+	Routes   []returnRouteState
+	Rules    []inventory.LinuxRuleObservation
+	Transit  []transitReturnState `json:",omitempty"`
+	Gateways []returnGatewayState `json:",omitempty"`
 }
 
-// InspectReturnProgram proves the compiled unmarked, directly attached reply
+type returnGatewayState struct {
+	RouteIndex uint32
+	FIB        inventory.LocalRoute
+}
+
+// InspectReturnProgram proves the compiled unmarked direct or routed reply
 // lookups using their reversed source, destination and ingress. It issues no
 // changes to policy rules, routes, interfaces or filters.
 func InspectReturnProgram(ctx context.Context, program domain.LinuxRoutedProgram, proof domain.LinuxReturnProgram, device, inode uint64) (string, error) {
@@ -104,12 +111,13 @@ func inspectReturnSnapshot(ctx context.Context, program domain.LinuxRoutedProgra
 		if !returnRulesIndependentOfTransport(rpdb.Rules, family) {
 			return returnProgramState{}, ErrReturnPath
 		}
-		first, ok := queryDirectReturn(ctx, selection.Destination, selection.Source, ingress, egress, proof.Table)
+		gateway, via := proof.GatewayForRoute(i)
+		first, ok := queryStagedReturn(ctx, selection.Destination, selection.Source, ingress, egress, proof.Table, gateway.Gateway)
 		if !ok || first.Destination != proof.Prefixes[i] {
 			return returnProgramState{}, ErrReturnPath
 		}
 		if routeHasBounds(selection) {
-			last, ok := queryDirectReturn(ctx, selection.LastDestination(), selection.LastSource(), ingress, egress, proof.Table)
+			last, ok := queryStagedReturn(ctx, selection.LastDestination(), selection.LastSource(), ingress, egress, proof.Table, gateway.Gateway)
 			if !ok || !reflect.DeepEqual(last, first) {
 				return returnProgramState{}, ErrReturnPath
 			}
@@ -122,6 +130,13 @@ func inspectReturnSnapshot(ctx context.Context, program domain.LinuxRoutedProgra
 			return returnProgramState{}, ErrReturnPath
 		}
 		result.Routes = append(result.Routes, returnRouteState{From: egress, To: ingress, FIB: first})
+		if via {
+			adjacent, ok := exactTransitGateway(dump.Routes, first, gateway.Gateway, gateway.GatewayPrefix)
+			if !ok {
+				return returnProgramState{}, ErrReturnPath
+			}
+			result.Gateways = append(result.Gateways, returnGatewayState{gateway.RouteIndex, adjacent})
+		}
 	}
 	for _, path := range proof.Transit {
 		from, to := byName[path.State.IngressInterfaceID], byName[path.Selection.OutgoingInterfaceID]
@@ -132,4 +147,17 @@ func inspectReturnSnapshot(ctx context.Context, program domain.LinuxRoutedProgra
 		result.Transit = append(result.Transit, transit)
 	}
 	return result, nil
+}
+
+// The optional gateway is an explicit frozen selection, never a fallback
+// after the original direct-return proof fails.
+func queryStagedReturn(ctx context.Context, remote, origin netip.Addr, ingress, egress inventory.LocalInterfaceObservation,
+	table uint32, gateway netip.Addr,
+) (inventory.LocalRoute, bool) {
+	if !gateway.IsValid() {
+		return queryDirectReturn(ctx, remote, origin, ingress, egress, table)
+	}
+	back, err := inventory.QueryLocalFIB(ctx, inventory.LocalFIBQuery{Source: remote, Destination: origin, IngressIfIndex: uint32(egress.IfIndex),
+		ExpectedIfIndex: uint32(ingress.IfIndex), ExpectedTable: table})
+	return back.Route, err == nil && back.Status == inventory.LocalFIBMatch && back.Route.Gateway == gateway && back.Route.Destination.Contains(origin)
 }

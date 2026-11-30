@@ -1,19 +1,23 @@
 package compiler
 
 import (
+	"encoding/json"
 	"net/netip"
 	"slices"
 
 	"switchyard/internal/domain"
 )
 
-// linuxReturnCapability is the tenant's frozen readback of direct routes.
+// linuxReturnCapability is the tenant's frozen readback of reply routes.
 // The base Linux path trace stops at the ingress router and does not observe
 // this final forwarding lookup toward the original ingress subject.
 type linuxReturnCapability struct {
-	Table          uint32             `json:"table"`
-	DirectRoutes   []linuxDirectRoute `json:"directRoutes"`
-	TransitContext string             `json:"transitRoutingContextId,omitempty"`
+	Table          uint32                    `json:"table"`
+	DirectRoutes   []linuxDirectRoute        `json:"directRoutes"`
+	TransitContext string                    `json:"transitRoutingContextId,omitempty"`
+	RoutedRoutes   []linuxRoutedReturnRoute  `json:"routedRoutes,omitempty"`
+	RoutingContext string                    `json:"routingContextId,omitempty"`
+	Attachments    []domain.PathWitnessInput `json:"attachments,omitempty"`
 }
 
 type linuxDirectRoute struct {
@@ -21,16 +25,44 @@ type linuxDirectRoute struct {
 	Prefix    netip.Prefix `json:"prefix"`
 }
 
+type linuxRoutedReturnRoute struct {
+	Interface     string       `json:"interface"`
+	Prefix        netip.Prefix `json:"prefix"`
+	Gateway       netip.Addr   `json:"gateway"`
+	GatewayPrefix netip.Prefix `json:"gatewayPrefix"`
+}
+
 type LinuxStagedPlan struct {
 	LinuxHostNativePlan
-	Return *domain.LinuxReturnProgram `json:"return,omitempty"`
+	Return            *domain.LinuxReturnProgram `json:"return,omitempty"`
+	ReturnAttachments []LinuxReturnAttachment    `json:"returnAttachments,omitempty"`
 }
 
 func (capability linuxReturnCapability) valid() bool {
 	if capability.Table == 0 || capability.Table == domain.LinuxLocalRouteTable ||
-		len(capability.DirectRoutes) > maxHostRoutePairs || len(capability.DirectRoutes) == 0 && capability.TransitContext == "" ||
+		len(capability.DirectRoutes)+len(capability.RoutedRoutes) > maxHostRoutePairs ||
+		len(capability.DirectRoutes)+len(capability.RoutedRoutes) == 0 && capability.TransitContext == "" ||
 		capability.TransitContext != "" && !validPlanID(capability.TransitContext) {
 		return false
+	}
+	if (len(capability.RoutedRoutes) == 0) != (capability.RoutingContext == "") ||
+		(len(capability.RoutedRoutes) == 0) != (len(capability.Attachments) == 0) || len(capability.Attachments) > maxHostRoutePairs ||
+		capability.RoutingContext != "" && (!validPlanID(capability.RoutingContext) || capability.TransitContext != "" && capability.RoutingContext != capability.TransitContext) {
+		return false
+	}
+	seenAttachments := make(map[string]bool, len(capability.Attachments))
+	for _, attachment := range capability.Attachments {
+		if len(attachment.NATLeases) != 0 {
+			return false
+		}
+		if _, err := ValidatePathWitness(attachment); err != nil {
+			return false
+		}
+		raw, err := json.Marshal(attachment)
+		if err != nil || seenAttachments[string(raw)] {
+			return false
+		}
+		seenAttachments[string(raw)] = true
 	}
 	seen := make(map[linuxDirectRoute]bool, len(capability.DirectRoutes))
 	for _, route := range capability.DirectRoutes {
@@ -38,6 +70,15 @@ func (capability linuxReturnCapability) valid() bool {
 			return false
 		}
 		seen[route] = true
+	}
+	seenRouted := make(map[linuxRoutedReturnRoute]bool, len(capability.RoutedRoutes))
+	for _, route := range capability.RoutedRoutes {
+		gateway := domain.LinuxReturnGateway{Gateway: route.Gateway, GatewayPrefix: route.GatewayPrefix}
+		if !validLinuxInterface(route.Interface) || !domain.ValidLinuxRoutedReturnPrefix(route.Prefix) ||
+			!gateway.ValidFor(route.Prefix.Addr()) || seenRouted[route] {
+			return false
+		}
+		seenRouted[route] = true
 	}
 	return true
 }
@@ -50,41 +91,62 @@ func (capability linuxReturnCapability) lower(program domain.LinuxRoutedProgram,
 	if len(transit) != 0 {
 		result.Transit, result.TransitContext = transit, capability.TransitContext
 	}
-	for _, route := range program.Routes {
-		prefix, ok := capability.selectedPrefix(route)
+	for i, route := range program.Routes {
+		prefix, gateway, ok := capability.selectedRoute(route)
 		if !ok {
+			if len(capability.RoutedRoutes) != 0 {
+				return nil, CompileDiagnostic{Code: "unreachable-path", NodeID: program.NodeID, Field: "capabilities.linux.nodes.return",
+					Details: "a unique frozen direct or routed reply selection must cover the complete destination range"}
+			}
 			return nil, CompileDiagnostic{Code: "unreachable-path", NodeID: program.NodeID, Field: "capabilities.linux.nodes.return.directRoutes",
 				Details: "a unique frozen direct route must cover the complete reply destination range"}
 		}
 		result.Prefixes = append(result.Prefixes, prefix)
+		if gateway.Gateway.IsValid() {
+			gateway.RouteIndex = uint32(i)
+			result.Gateways = append(result.Gateways, gateway)
+			result.RoutingContext = capability.RoutingContext
+		}
 	}
 	return &result, nil
 }
 
-func (capability linuxReturnCapability) selectedPrefix(route domain.LinuxRouteSelection) (netip.Prefix, bool) {
+func (capability linuxReturnCapability) selectedRoute(route domain.LinuxRouteSelection) (netip.Prefix, domain.LinuxReturnGateway, bool) {
 	rangeTo := route.LastSource()
 	var selected netip.Prefix
-	for _, observed := range capability.DirectRoutes {
-		prefix := observed.Prefix
+	var gateway domain.LinuxReturnGateway
+	choose := func(device string, prefix netip.Prefix, via domain.LinuxReturnGateway) bool {
 		if !prefix.Contains(route.Source) && (prefix.Addr().BitLen() != route.Source.BitLen() ||
 			prefix.Addr().Compare(route.Source) < 0 || prefix.Addr().Compare(rangeTo) > 0) {
-			continue
+			return true
 		}
-		if selected.IsValid() || observed.Interface != route.Ingress || !prefix.Contains(route.Source) || !prefix.Contains(rangeTo) {
-			return netip.Prefix{}, false
+		if selected.IsValid() || device != route.Ingress || !prefix.Contains(route.Source) || !prefix.Contains(rangeTo) {
+			return false
 		}
-		selected = prefix
+		selected, gateway = prefix, via
+		return true
 	}
-	return selected, selected.IsValid()
+	for _, observed := range capability.DirectRoutes {
+		if !choose(observed.Interface, observed.Prefix, domain.LinuxReturnGateway{}) {
+			return netip.Prefix{}, domain.LinuxReturnGateway{}, false
+		}
+	}
+	for _, observed := range capability.RoutedRoutes {
+		via := domain.LinuxReturnGateway{Gateway: observed.Gateway, GatewayPrefix: observed.GatewayPrefix}
+		if !choose(observed.Interface, observed.Prefix, via) {
+			return netip.Prefix{}, domain.LinuxReturnGateway{}, false
+		}
+	}
+	return selected, gateway, selected.IsValid()
 }
 
 // Legacy plans with no frozen proof remain readable. A plan with a native
 // proof must cover every remote PrepareReturn edge that depends on this scope.
 func (plan LinuxStagedPlan) validReturn(tenant string, steps []domain.NativePlanStep) bool {
 	if plan.Return == nil {
-		return true
+		return len(plan.ReturnAttachments) == 0
 	}
-	if !plan.Return.Valid(plan.Program) || !consistentTransitLookups(plan.Return.Transit) {
+	if !plan.Return.Valid(plan.Program) || !consistentTransitLookups(plan.Return.Transit) || !plan.validReturnAttachments(tenant, steps) {
 		return false
 	}
 	linux := mixedStageID(RoutePlatformLinux, mixedStageRef{plan.scope(), domain.PrepareReturn})

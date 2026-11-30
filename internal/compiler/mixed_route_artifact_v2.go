@@ -38,7 +38,7 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 			return empty, ErrInvalidPlan
 		}
 	}
-	if !validMixedLinuxTransitWitnesses(candidate) {
+	if !validMixedLinuxTransitWitnesses(candidate) || !validMixedReturnAttachments(tenant, candidate) {
 		return empty, ErrInvalidPlan
 	}
 	ir, err := json.Marshal(candidate.IR)

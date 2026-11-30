@@ -1,6 +1,15 @@
 package compiler
 
-func hostInventorySchema() *intentJSONSchema {
+func hostPathSelectionSchema() *intentJSONSchema {
+	text := &intentJSONSchema{kind: intentString}
+	fields := map[string]intentJSONField{"stateId": required(text), "kind": required(text)}
+	for _, name := range []string{"nextStateId", "routeId", "nextHopId", "outgoingInterfaceId", "linkId"} {
+		fields[name] = optional(text)
+	}
+	return intentObjectSchema(fields)
+}
+
+func hostPathWitnessSchema() *intentJSONSchema {
 	text := &intentJSONSchema{kind: intentString}
 	number := &intentJSONSchema{kind: intentNumber}
 	boolean := &intentJSONSchema{kind: intentBool}
@@ -12,11 +21,7 @@ func hostInventorySchema() *intentJSONSchema {
 		return fields
 	}
 	state := intentObjectSchema(strings("id", "tenantId", "family", "nodeId", "ingressInterfaceId", "routingContextId", "packetContextId"))
-	selectionFields := strings("stateId", "kind")
-	for _, field := range []string{"nextStateId", "routeId", "nextHopId", "outgoingInterfaceId", "linkId"} {
-		selectionFields[field] = optional(text)
-	}
-	selection := intentObjectSchema(selectionFields)
+	selection := hostPathSelectionSchema()
 	directionFields := strings("startStateId", "goalStateId")
 	directionFields["snapshot"] = required(intentObjectSchema(strings("sourceId", "version", "digest")))
 	directionFields["complete"] = required(boolean)
@@ -38,12 +43,25 @@ func hostInventorySchema() *intentJSONSchema {
 	hopFields["peerOutboundAllowed"] = optional(arrayOf(text))
 	hopFields["peerInboundAllowed"] = optional(arrayOf(text))
 	hop := arrayOf(intentObjectSchema(hopFields))
-	witnessFields := strings("subjectId", "egressId", "namespaceId")
-	witnessFields["path"] = required(intentObjectSchema(map[string]intentJSONField{
+	return intentObjectSchema(map[string]intentJSONField{
 		"trace": required(intentObjectSchema(trace)), "packetContexts": required(arrayOf(intentObjectSchema(packet))),
 		"forwardHops": required(hop), "returnHops": required(hop), "ingressSourceRange": required(text),
 		"natLeases": optional(arrayOf(intentObjectSchema(strings("id", "tenantId", "nodeId")))),
-	}))
+	})
+}
+
+func hostInventorySchema() *intentJSONSchema {
+	text := &intentJSONSchema{kind: intentString}
+	number := &intentJSONSchema{kind: intentNumber}
+	strings := func(names ...string) map[string]intentJSONField {
+		fields := make(map[string]intentJSONField, len(names))
+		for _, name := range names {
+			fields[name] = required(text)
+		}
+		return fields
+	}
+	witnessFields := strings("subjectId", "egressId", "namespaceId")
+	witnessFields["path"] = required(hostPathWitnessSchema())
 	addressClass := intentObjectSchema(strings("first", "last"))
 	witnessFields["sources"] = optional(addressClass)
 	witnessFields["destinations"] = optional(addressClass)
@@ -55,6 +73,7 @@ func hostInventorySchema() *intentJSONSchema {
 	translation := intentObjectSchema(map[string]intentJSONField{
 		"leaseId": required(text), "source": optional(text), "destination": optional(text),
 	})
+	selection := hostPathSelectionSchema()
 	regions := arrayOf(intentObjectSchema(map[string]intentJSONField{
 		"packets": required(packetClass), "selection": required(selection), "translation": optional(translation),
 	}))
@@ -93,8 +112,12 @@ func hostCapabilitiesSchema(staged bool) *intentJSONSchema {
 	})
 	if staged {
 		direct := intentObjectSchema(map[string]intentJSONField{"interface": required(text), "prefix": required(text)})
+		routed := intentObjectSchema(map[string]intentJSONField{
+			"interface": required(text), "prefix": required(text), "gateway": required(text), "gatewayPrefix": required(text),
+		})
 		node.fields["return"] = optional(intentObjectSchema(map[string]intentJSONField{
 			"table": required(number), "directRoutes": required(arrayOf(direct)), "transitRoutingContextId": optional(text),
+			"routedRoutes": optional(arrayOf(routed)), "routingContextId": optional(text), "attachments": optional(arrayOf(hostPathWitnessSchema())),
 		}))
 	}
 	return intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "nodes": required(arrayOf(node))})

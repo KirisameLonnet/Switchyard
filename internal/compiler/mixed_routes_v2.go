@@ -74,9 +74,12 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	slices.SortFunc(pfScopes, compareHostScopes)
 	graph := make(mixedStageGraph)
 	transit := make(linuxTransitReturns)
+	localWitnesses := make(map[RouteScope][]domain.PathWitnessInput)
 	result := mixedRouteCompilationV2{SchemaVersion: MixedRoutePlanSchemaV2, Inputs: manifest, IR: mixedRouteIR{resolved, host.planSchema}}
 	linux, err := lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
 		func(scope compileNodeScope, witness domain.PathWitnessInput, trace domain.PathTraceResult) error {
+			local := RouteScope{scope.node, scope.namespace}
+			localWitnesses[local] = append(localWitnesses[local], witness)
 			return graph.addPath(RouteScope{scope.node, scope.namespace}, managed, witness, trace)
 		})
 	if err != nil {
@@ -126,6 +129,13 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 			}
 		}
 		result.Linux = append(result.Linux, staged)
+	}
+	for i := range result.Linux {
+		plan := &result.Linux[i]
+		capability := host.leases[compileNodeScope{plan.scope().NodeID, plan.scope().NamespaceID}].Return
+		if err := bindLinuxReturnAttachments(tenant, plan, capability, localWitnesses[plan.scope()], result.OPNsense, graph); err != nil {
+			return empty, err
+		}
 	}
 	references, err := mixedLinuxTransitReferences(result.Linux)
 	if err != nil {

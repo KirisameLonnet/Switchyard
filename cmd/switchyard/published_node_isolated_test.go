@@ -59,6 +59,9 @@ func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
 	}
 	slices.Sort(names)
 	if mode == mixedNativeMode {
+		if os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "linux-confirmed" {
+			return slices.Equal(names, []string{"chosen", "lan", "lan-peer", "lo"})
+		}
 		return slices.Equal(names, []string{"chosen", "lan", "lo", "peer_chosen"})
 	}
 	if routedMultiServeMode(mode) {

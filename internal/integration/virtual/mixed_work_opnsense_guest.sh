@@ -7,17 +7,32 @@ ifconfig -l | tr ' ' '\n' | awk '
   /^vtnet[012]$/ {seen[$0]++; next}
   !/^(lo0|enc0|pflog0|pfsync0)$/ {print "unexpected device: " $0; exit 1}
   END {if (length(seen) != 3) exit 1}'
-ifconfig vtnet0 inet 198.51.100.2/30 up
-ifconfig vtnet0 inet6 2001:db8:2::2/64 no_dad alias
-ifconfig vtnet1 inet 203.0.113.65/28 up
-ifconfig vtnet1 inet6 2001:db8:300::65/64 no_dad alias
+if [ -f /mnt/probe/mixed-reverse ]; then
+  ifconfig vtnet0 inet 192.0.2.1/24 up
+  ifconfig vtnet0 inet6 2001:db8:1::1/64 no_dad alias
+  ifconfig vtnet1 inet 198.51.100.2/29 up
+  ifconfig vtnet1 inet6 2001:db8:2::2/64 no_dad alias
+  client_mac=$(cat /mnt/probe/client-mac)
+  ndp -s 2001:db8:1::2 "$client_mac"
+  ndp -s 2001:db8:1::3 "$client_mac"
+else
+  ifconfig vtnet0 inet 198.51.100.2/30 up
+  ifconfig vtnet0 inet6 2001:db8:2::2/64 no_dad alias
+  ifconfig vtnet1 inet 203.0.113.65/28 up
+  ifconfig vtnet1 inet6 2001:db8:300::65/64 no_dad alias
+fi
 ifconfig vtnet2 inet 10.0.2.15/24 up
 ifconfig lo0 up
 sysctl net.inet.ip.forwarding=1 net.inet6.ip6.forwarding=1
-route -n add -net 192.0.2.0/24 198.51.100.1
-route -n add -inet6 -net 2001:db8:1::/64 2001:db8:2::1
-route -n add -host 203.0.113.80 203.0.113.67
-route -n add -inet6 -host 2001:db8:80::1 2001:db8:300::67
+if [ -f /mnt/probe/mixed-reverse ]; then
+  route -n add -host 203.0.113.80 198.51.100.3
+  route -n add -inet6 -host 2001:db8:80::1 2001:db8:2::3
+else
+  route -n add -net 192.0.2.0/24 198.51.100.1
+  route -n add -inet6 -net 2001:db8:1::/64 2001:db8:2::1
+  route -n add -host 203.0.113.80 203.0.113.67
+  route -n add -inet6 -host 2001:db8:80::1 2001:db8:300::67
+fi
 for family in inet inet6; do
   netstat -rn -f "$family" | awk '$1 == "default" {print "unexpected default route"; exit 1}'
 done
@@ -40,12 +55,13 @@ require_once('/usr/local/opnsense/mvc/script/load_phalcon.php');
 $config = \OPNsense\Core\Config::getInstance();
 $config->lock();
 try {
+    $reverse = file_exists('/mnt/probe/mixed-reverse');
     $root = $config->object();
     unset($root->interfaces->wan, $root->interfaces->opt1, $root->interfaces->opt3);
     foreach ([
         'lan' => ['vtnet2', '10.0.2.15', '24', '', ''],
-        'opt1' => ['vtnet1', '203.0.113.65', '28', '2001:db8:300::65', '64'],
-        'opt3' => ['vtnet0', '198.51.100.2', '30', '2001:db8:2::2', '64'],
+        'opt1' => $reverse ? ['vtnet1', '198.51.100.2', '29', '2001:db8:2::2', '64'] : ['vtnet1', '203.0.113.65', '28', '2001:db8:300::65', '64'],
+        'opt3' => $reverse ? ['vtnet0', '192.0.2.1', '24', '2001:db8:1::1', '64'] : ['vtnet0', '198.51.100.2', '30', '2001:db8:2::2', '64'],
     ] as $id => [$device, $ip, $bits, $ip6, $bits6]) {
         $entry = isset($root->interfaces->{$id}) ? $root->interfaces->{$id} : $root->interfaces->addChild($id);
         $entry->descr = $id;
@@ -69,10 +85,10 @@ try {
     $gateways = isset($vendor->Gateways) ? $vendor->Gateways : $vendor->addChild('Gateways');
     $gateways['version'] = '1.0.0';
     foreach ([
-        'SWY_MIXED_4A' => ['inet', '203.0.113.67', '000000000001'],
-        'SWY_MIXED_4B' => ['inet', '203.0.113.66', '000000000002'],
-        'SWY_MIXED_6A' => ['inet6', '2001:db8:300::67', '000000000003'],
-        'SWY_MIXED_6B' => ['inet6', '2001:db8:300::66', '000000000004'],
+        'SWY_MIXED_4A' => ['inet', $reverse ? '198.51.100.3' : '203.0.113.67', '000000000001'],
+        'SWY_MIXED_4B' => ['inet', $reverse ? '198.51.100.1' : '203.0.113.66', '000000000002'],
+        'SWY_MIXED_6A' => ['inet6', $reverse ? '2001:db8:2::3' : '2001:db8:300::67', '000000000003'],
+        'SWY_MIXED_6B' => ['inet6', $reverse ? '2001:db8:2::1' : '2001:db8:300::66', '000000000004'],
     ] as $name => [$family, $hop, $id]) {
         $gateway = $gateways->addChild('gateway_item');
         $gateway['uuid'] = 'ee39550a-ae42-45cb-9ac3-' . $id;
@@ -107,8 +123,8 @@ try {
         }
     }
     foreach ([
-        ['opt3', '2001:db8:2::1'], ['opt3', 'fe80::/10'],
-        ['opt1', '2001:db8:300::/64'], ['opt1', 'fe80::/10'],
+        ['opt3', $reverse ? 'fe80::/10' : '2001:db8:2::1'], ['opt3', 'fe80::/10'],
+        ['opt1', $reverse ? '2001:db8:2::/64' : '2001:db8:300::/64'], ['opt1', 'fe80::/10'],
     ] as $index => [$interface, $source]) {
         $rule = $rules->addChild('rule');
         $rule['uuid'] = '5f0217da-1933-4dde-a621-' . sprintf('%012d', 5 + $index);
@@ -147,6 +163,16 @@ if [ "$reload" != OK ]; then
   exit 1
 fi
 pfctl -s info | grep -q '^Status: Enabled'
+if [ -f /mnt/probe/mixed-reverse ]; then
+  # Operator-supplied static neighbor declarations keep this strict managed
+  # source boundary independent of forwarding neighbor-discovery exceptions.
+  client_mac=$(cat /mnt/probe/client-mac)
+  linux_mac=$(cat /mnt/probe/linux-lan-mac)
+  ndp -s 2001:db8:1::2 "$client_mac"
+  ndp -s 2001:db8:1::3 "$client_mac"
+  ndp -s 2001:db8:2::1 "$linux_mac"
+  ndp -s 2001:db8:2::3 "$linux_mac"
+fi
 opnsense-version
 freebsd-version -k
 
@@ -211,13 +237,19 @@ if ! jq -es 'any(.[]; .stage == "activate-ingress" and .state == "confirmed")' /
   exit 1
 fi
 pfctl -sr > /tmp/mixed-active-pf
-if ! grep -F 'pass in quick on vtnet0 route-to (vtnet1 203.0.113.66) inet proto tcp from 192.0.2.2 to 203.0.113.80 port = 18081' /tmp/mixed-active-pf ||
-   ! grep -F 'pass in quick on vtnet0 route-to (vtnet1 2001:db8:300::66) inet6 proto tcp from 2001:db8:1::2 to 2001:db8:80::1 port = 18081' /tmp/mixed-active-pf; then
+hop4=203.0.113.66; hop6=2001:db8:300::66
+if [ -f /mnt/probe/mixed-reverse ]; then hop4=198.51.100.1; hop6=2001:db8:2::1; fi
+if ! grep -F "pass in quick on vtnet0 route-to (vtnet1 $hop4) inet proto tcp from 192.0.2.2 to 203.0.113.80 port = 18081" /tmp/mixed-active-pf ||
+   ! grep -F "pass in quick on vtnet0 route-to (vtnet1 $hop6) inet6 proto tcp from 2001:db8:1::2 to 2001:db8:80::1 port = 18081" /tmp/mixed-active-pf; then
   cat /tmp/mixed-active-pf >&2
   exit 1
 fi
 grep '^block drop in quick on vtnet0 ' /tmp/mixed-active-pf | grep -E '192[.]0[.]2[.]2|2001:db8:1::2'
 echo SWY_MIXED_PF_ACTIVE
+if [ -r /mnt/probe/reverse-guard.sh ]; then
+  . /mnt/probe/reverse-guard.sh
+  exercise_reverse_pf_guard
+fi
 if [ -r /mnt/probe/confirmed-conflict.sh ]; then
   . /mnt/probe/confirmed-conflict.sh
   exercise_mixed_pf_confirmed_drift

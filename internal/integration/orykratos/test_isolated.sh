@@ -11,7 +11,7 @@ case "$mode" in
 esac
 mixed_fault=${SWITCHYARD_MIXED_NATIVE_FAULT:-}
 case "$mode:$mixed_fault" in
-  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|serve-mixed-native:opnsense-confirmed|*:) ;;
+  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|serve-mixed-native:opnsense-confirmed|serve-mixed-native:linux-confirmed|*:) ;;
   *) echo 'unknown mixed native fault selection' >&2; exit 2 ;;
 esac
 routed_native=0
@@ -328,6 +328,7 @@ if [ "$mode" = serve-mixed-native ]; then
   . "$root/internal/integration/orykratos/opnsense_node_fixture.sh"
   . "$root/internal/integration/orykratos/mixed_native_fixture.sh"
   . "$root/internal/integration/orykratos/mixed_guard_fault_fixture.sh"
+  . "$root/internal/integration/orykratos/mixed_reverse_fixture.sh"
   prepare_formal_mixed_nodes
 fi
 if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$routed_native" = 1 ]; then

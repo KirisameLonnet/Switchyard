@@ -65,6 +65,12 @@ func exactTransitGateway(routes []inventory.LocalRoute, selected inventory.Local
 			route.Table != selected.Table && route.Table != unix.RT_TABLE_LOCAL {
 			continue
 		}
+		// A link-local next hop is scoped to its selected output device.
+		// The same address or prefix on another interface is a different
+		// native scope, including entries in the local-address table.
+		if gateway.IsLinkLocalUnicast() && route.OutputIfIndex != selected.OutputIfIndex {
+			continue
+		}
 		if route.Table == unix.RT_TABLE_LOCAL {
 			return inventory.LocalRoute{}, false
 		}

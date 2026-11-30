@@ -1,0 +1,74 @@
+{
+  "date": "2026-11-30",
+  "tasks": [
+    "icsm-1055"
+  ],
+  "checkout": {
+    "baseCommit": "98c48562925d1c04965d4bc15fccb73a4220b8fb",
+    "testedSourceTree": "41a6cfcebb181d211288139ae6b9eb38abfcc431",
+    "scope": "独立交付树中的经网关 Linux 回程、完整 PF 接入证明及真实反向混合拓扑；排除主工作树既有清单和过境开发。源码树不含随后添加的规范、任务与证据。",
+    "regressionSourceTree": "6e89300178d5d968c06b19175487149dda6d5771"
+  },
+  "environment": {
+    "control": "真实双 serve、etcd 3.6.17 意图和独立权威、PostgreSQL 17.7、Kratos；Go 1.27.4-X:nodwarf5",
+    "linux": "Linux 6.18.60、nftables 1.1.7、BIRD 3.4.0、iproute2 7.3.0",
+    "opnsense": "OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16；QEMU 11.1.3 KVM，UFS/VirtIO 写穿一次性 qcow2 写层",
+    "imageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "isolation": "专用 rootless Docker 29.9.3、独立网络命名空间、无宿主数据链挂接或端口发布。所有原生修改仅作用于私有 Linux namespace 和可丢弃来宾。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_MIXED_NATIVE_FAULT=linux-confirmed internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "exit": 0,
+      "transcriptSha256": "b33d60ca99893174c7c7204f1b2464110929b2fe38ef212f329d7fb17df7cac4",
+      "serialSha256": "feececc66542f74f327e30d0240ba6bfa95ce99b39804a35c40a1d4c622e7d42",
+      "result": "TestIsolatedServeBrowser 102.86s；全部八份原生阶段签名、两副本确认、双栈放行/拒绝、真实 Work 停机、Linux 冲突、PF 自动保护、四条已有 TCP 会话及显式恢复通过。"
+    },
+    {
+      "command": "internal/integration/linux/test_routed_return_isolated.sh",
+      "exit": 0,
+      "transcriptSha256": "786fc1015b1b11aeaac28a97f53bd0973c93c292cfbf8dbc2f6476cedaf2c790",
+      "scope": "主工作树的开发期 userns/netns 内核验证，17 个正反场景；未把该运行归为独立交付源码树验收。"
+    },
+    {
+      "command": "SWITCHYARD_MIXED_NATIVE_FAULT=opnsense-confirmed internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "testedSourceTree": "6e89300178d5d968c06b19175487149dda6d5771",
+      "exit": 0,
+      "transcriptSha256": "baeb0bebc57509798d8bbb8fe01bd0945b137e955ed4c1e2943c64876bc46239",
+      "serialSha256": "ba4a246b7cc57216a53ece06e96e302a1542fa0738c6ba66371c2dffc3cd4c6a",
+      "result": "TestIsolatedServeBrowser 109.74s；原 Linux 上游 / PF 下游双栈回归、protect/resume 提交后实际 SIGKILL、外部规则和伪造检查点拒绝、两副本恢复通过。此轮没有触发正常许可续签，不声称重复复现早期时序。"
+    },
+    {
+      "command": "make check",
+      "testedSourceTree": "6e89300178d5d968c06b19175487149dda6d5771",
+      "exit": 0,
+      "transcriptSha256": "ee5528e219921fd5caab23a12eaf51110230af3382fbef9dee6ef86c149c9ede",
+      "scope": "独立交付树的规范校验、Go vet/全单元测试、API 生成一致性、前端测试/类型/构建与工作区检查；任务验收状态及本条元数据随后收录。"
+    }
+  ],
+  "verified": [
+    "完整正反路径证明绑定 Linux 本地经网关回程、原角色入口和路由上下文、同一精确主机对，以及对应 PF 原生回程与入口网关。PF 证明摘要和准备/保护依赖不能删除或伪造。缺少接入路径、未知中间路由器、范围或上下文不符时明确拒绝。",
+    "正式编译入口接受显式 routedRoutes、routingContextId 和完整 attachments，保持严格字段 schema。未提供 gateways 的旧制品仍按原直连合同读取，不能隐式转为网关回程。",
+    "私有 PF 上游 / Linux 下游 / 出口拓扑完成首次发布。Linux 原生返回查找实际经过 PF；IPv4 和 IPv6 管理源均只允许已准入端口，另一端口继续拒绝。",
+    "两个真实 Work 副本进程停止且监听不可达期间，显式 PF 保护调用失败，PF 活动规则和配置原字节不变，已确认流量保持。未知通信没有授权原生写入。",
+    "在 Linux 受管转发链首部插入真正阻断双栈管理源的外部规则。Linux 签名报告 owned-chain 冲突，PF 依据真实 Work 许可只停用其精确受管 pass 并退休相应状态。两个 Work 保留已确认修订和原激活回执，记录签名冲突与不可变历史；产品不覆盖外部规则。",
+    "仅由测试操作员按已记录的精确句柄移除 Linux 外部规则后，PF 继续保护。两个已有管理 TCP 连接在同一连接上超时，两个独立源的已有连接仍返回成功；新的管理连接也继续拒绝。",
+    "显式 PF resume 经第二 Work 监听取得更高 change fence 后恢复双栈许可。PF 未管理规则的完整有序文本、默认源拒绝、原激活签名、网关安装日志和中心历史均保持。旧保护许可无法越过新 fence，两副本最终恢复原确认状态。"
+  ],
+  "diagnostics": [
+    "开发接线修复 IPv6 直连路由 JSON 字段差异、反向命名空间接口白名单和新字段严格 schema。首次双栈转发运行发现 IPv6 邻居配置不足，隔离拓扑补齐显式静态邻居后通过。",
+    "四条 Go 长连接探针触发原 peer 的 24 线程限制；仅为该私有 peer 设置 96 线程、128MiB 配额和 GOMAXPROCS=2 后通过。",
+    "旧混合回归的两次失败均停在测试拒绝 activate-ingress 的续签 fence。正常首发允许有界许可到期后以当前授权重试；修正测试保留 release、assignment、row version、完整签名回执和原生数据面的验证。早期未完成运行不记为通过。"
+  ],
+  "limitations": [
+    "当前附件只支持精确双栈主机对及正反方向相同 PF 作用域集合；未知平台组合、NAT 和闭区间不能凭本地网关可达放行。",
+    "该严格源边界的实验由操作员预先提供 IPv6 静态邻居，不证明产品自动管理邻居发现或跨站隧道。",
+    "本轮反向真实 Work 覆盖受管原生外部修改、短时控制面全停、长连接退休和显式恢复；未注入 PF 保护窗口的整机断电、磁盘满或真实进程 SIGKILL。此前本地签名日志测试回调证据仍按其原范围使用。",
+    "后继发布、跨权威接管、最终部署拓扑和规模分别由其他任务验收。"
+  ],
+  "relatedEvidence": [
+    "verification/mixed-linux-guard-change-2026-11-30.json",
+    "verification/mixed-linux-guard-crash-2026-11-30.json",
+    "verification/opnsense-route-guard-executor-2026-11-30.json"
+  ]
+}

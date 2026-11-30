@@ -13514,12 +13514,12 @@ tasks:
     notes: 已分别在同一 Linux/QEMU OPNsense 串联拓扑运行两次首回执中断。两副本观测等待、部分与超时未知；保留受管双栈放行和拒绝证据。Linux 以原有效许可精确登记；PF 原生 watchdog 恢复后以第 3 次尝试签署，两个 Work 监听拒绝第 1 次过期许可。证据与事务修订见 verification/mixed-native-first-receipt-recovery-2026-11-26.json。
   - id: icsm-1055
     title: 对已确认的混合安装执行经证实的跨节点故障补偿
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-935
     description: 产物：绑定已确认回执的签名冲突、事务撤销就绪和有界受管上游防护。验证：实际改变下游已确认 PF/Linux 原生路径，在同一双平台拓扑核对受管报文按约定进入防护、独立 ACL 及历史保留、冲突清除后受控恢复。通信超时、断线和陈旧样本只视为未知。停止条件：实际数据面与正式 Work 两副本一致，外部重写有冲突且没有强行覆盖。
-    notes: 已验收 PF 原生漂移签名、两副本收录、Linux 上游的有栅栏保护和显式恢复；受管双栈阻断、独立双栈流量保留，Work 实际断线不触发写入。Linux protect/resume 原生提交后、结果签名前 SIGKILL 可精确恢复，外部规则与签名篡改拒绝且没有重装。证据 verification/mixed-stage-signed-conflict-2026-11-30.json、verification/mixed-linux-guard-change-2026-11-30.json、verification/mixed-linux-guard-crash-2026-11-30.json。另已实测 PF enabled 叶子停用/恢复和本地签名执行器在模型保存后授权断线的续跑、伪造结果拒绝及实际独立流量保持，见 verification/opnsense-route-guard-executor-2026-11-30.json；该执行器使用测试授权回调，不作为真实跨节点许可验收。带诊断的 Linux 上游混合故障回归两轮通过；此前两轮首次 PF 激活许可续签的根因仍待定位。仍需 Linux 漂移的相反平台方向、OPNsense 上游双栈完整闭环、长连接、实际进程中断/磁盘满/整机故障；未达到任务停止条件。
+    notes: 两种上下游平台顺序的已确认冲突与有界上游防护均已实测。原 Linux 上游证据包含 protect/resume 原生提交后 SIGKILL、外部编辑和签名篡改拒绝。新 PF 上游真实 Work 闭环绑定完整双向 Linux 经网关接入见证，Linux 外部阻断签名触发 PF 精确 pass 停用与状态退休，双栈管理新连接和原长连接关闭，独立长连接保持；仅由操作员精确修复后仍保持保护，显式 resume 经第二 Work 监听推进更高 fence，原签名、原生日志、ACL、已确认修订和冲突历史保留。两个 Work 同时停机期间 PF 不写且已确认流量保持。独立交付树的新反向 102.86s、原方向含实际 SIGKILL 回归 109.74s 及 make check 均通过。见 verification/mixed-pf-upstream-guard-2026-11-30.json。早期两次混合回归在测试拒绝正常许可续签处结束；现保留当前授权版本、签名、计划和原生数据面的完整核验，允许合法有界重试，旧失败运行不登记为通过。当前附件仅支持精确主机对和相同 PF 作用域集合；后继、接管、最终拓扑与极端存储故障由各自任务和验收 Gate 继续覆盖。
     source:
       - icsm-82
       - icsm-84
@@ -13528,7 +13528,7 @@ tasks:
     dependsOn:
       - icsm-1048
       - icsm-870
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
@@ -13536,8 +13536,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-26T12:32:06.491Z
-      until: 2026-11-30T21:20:10.730Z
-      epoch: 2
+      until: 2026-12-01T01:48:31.455Z
+      epoch: 3
   - id: icsm-1056
     title: 实现混合发布的后继版本安装与前向回退
     status: ready

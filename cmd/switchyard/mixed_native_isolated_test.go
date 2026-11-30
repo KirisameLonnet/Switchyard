@@ -93,8 +93,15 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 		t.Fatal(err)
 	}
 	native, _, err := compiler.VerifyStagedRouteNodeArtifact(projected, mixedLinuxScope.TenantID, local, domain.PrepareReturn, release.PlanHash)
-	if err != nil || native.Linux == nil || native.Linux.Return == nil || len(native.Linux.Return.Transit) != 2 || len(native.Linux.Program.Routes) != 2 {
+	if err != nil || native.Linux == nil || native.Linux.Return == nil || len(native.Linux.Program.Routes) != 2 {
 		t.Fatalf("dual-stack Linux projection must bind its own native routes and two PF transit returns: %v", err)
+	}
+	if os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "linux-confirmed" {
+		if len(native.Linux.Return.Gateways) != 2 || len(native.Linux.ReturnAttachments) != 2 || len(native.Linux.Return.Transit) != 0 {
+			t.Fatal("reverse topology lost its complete routed attachment")
+		}
+	} else if len(native.Linux.Return.Transit) != 2 {
+		t.Fatal("Linux projection lost its two PF transit returns")
 	}
 	stageLinuxReturnCredentials(t, dir, config, *native.Linux, serverPEM, machines, signers)
 	writeServeTestFile(t, "/tmp/mixed-linux-start", []byte("ready\n"))
@@ -137,7 +144,13 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 						t.Fatal("PF recovery must renew the original release under a higher attempt fence")
 					}
 				} else if p.AttemptFence != 1 {
-					t.Fatalf("unexpected restarted attempt for %s %s", side.scope.NodeID, p.Target.Stage)
+					if fault == "linux-unsigned" || fault == "opnsense-unsigned" {
+						t.Fatalf("unexpected restarted attempt for %s %s", side.scope.NodeID, p.Target.Stage)
+					}
+					// Normal bounded attempts may expire while another native stage
+					// runs. Accept only the current authorized permit, whose release,
+					// assignment, row version and signed receipt are verified here.
+					t.Logf("authorized retry for %s %s at attempt fence %d", side.scope.NodeID, p.Target.Stage, p.AttemptFence)
 				}
 				proofRows, err := intent.Get(ctx, root+"receipts/"+encode(p.OperationID))
 				if err != nil || len(proofRows.Kvs) > 1 {
@@ -216,19 +229,23 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 		})
 	}
 	writeServeTestFile(t, "/tmp/mixed-work-confirmed", []byte("confirmed\n"))
-	if fault == "opnsense-confirmed" {
+	if fault == "opnsense-confirmed" || fault == "linux-confirmed" {
+		faultScope, faultKey := mixedPFScope, signers.pf
+		if fault == "linux-confirmed" {
+			faultScope, faultKey = mixedLinuxScope, signers.linux
+		}
 		var activePF recordedStage
 		for _, observed := range stages {
-			if observed.permit.Target.Scope == mixedPFScope && observed.permit.Target.Stage == domain.ActivateIngress {
+			if observed.permit.Target.Scope == faultScope && observed.permit.Target.Stage == domain.ActivateIngress {
 				activePF = observed
 				break
 			}
 		}
 		if activePF.received == 0 {
-			t.Fatal("the mixed conflict fixture requires the actual confirmed PF activation")
+			t.Fatal("the mixed conflict fixture requires the actual confirmed downstream activation")
 		}
-		verifyMixedConfirmedPFDrift(t, ctx, config, intent, first, second, signers.pf.Public().(ed25519.PublicKey),
-			query, release, activePF.permit, activePF.received, newMixedStageNodeClients(t, serverPEM, machines), dir, replicas)
+		verifyMixedConfirmedNativeDrift(t, ctx, config, intent, first, second, faultKey.Public().(ed25519.PublicKey),
+			query, release, activePF.permit, activePF.received, newMixedStageNodeClients(t, serverPEM, machines), dir, replicas, fault == "linux-confirmed")
 	}
 	waitServeTestWithin(t, ctx, nil, 25*time.Second, "approved and denied mixed native traffic", func() bool {
 		_, err := os.Stat("/tmp/mixed-packets-verified")

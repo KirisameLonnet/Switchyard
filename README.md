@@ -272,7 +272,7 @@ OPNsense 节点通过 `switchyard node-opnsense-report --config RECEIVER_FILE --
 
 未签名的入口激活批次通过 QEMU 硬断电后同写层冷启动验收：原生服务在管理失联时恢复本批，受管对象被人工修改时保留冲突，独立 ACL 和真实报文符合预期。准备证明过期后两个 Work 副本显示未知且确认水位保持为零。[未签名批次断电恢复验收](verification/opnsense-unsigned-power-recovery-2026-11-30.json)
 
-OPNsense 精确 pass 的停用、恢复及本地签名日志已通过单主机原生测试，包含模型保存后授权断线的续跑、签名篡改拒绝及独立流量保持。guard-change 许可和本地保护观察已接线；OPNsense 上游的真实双平台补偿、长连接及崩溃窗口仍在实现和验收中。[本地防护执行器验证](verification/opnsense-route-guard-executor-2026-11-30.json)
+OPNsense 上游已实测依据 Linux 下游的真实签名冲突保护双栈管理流量，保留独立长连接；Linux 修复后仍保持保护，执行 `node-opnsense-change-guard --config FILE --management FILE --sign-key FILE --action resume` 经正式 Work 显式恢复。回程编译要求完整双向接入证明及精确 PF 阶段依赖；当前支持精确主机对。PF 保护窗口的整机和磁盘故障尚待验收。[双平台保护与长连接验收](verification/mixed-pf-upstream-guard-2026-11-30.json) · [本地签名执行器验证](verification/opnsense-route-guard-executor-2026-11-30.json)
 
 ## 开发文档
 
