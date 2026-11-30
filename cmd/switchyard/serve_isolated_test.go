@@ -69,7 +69,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == mixedNativeMode && os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT") == "upgrade" {
 		deadline = 260 * time.Second
 	}
-	if mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mode == mixedStageScheduleMode {
+	if mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mixedStageScheduledMode(mode) {
 		if deadline < 180*time.Second {
 			deadline = 180 * time.Second
 		}
@@ -373,7 +373,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				Scope: domain.NodeRecoveryScope{TenantID: pfReleaseTenant, NodeID: pfReleaseNode, NamespaceID: "foreign-scope"}},
 		}
 	}
-	if mode == mixedScheduleMode || mode == mixedStageScheduleMode || mode == mixedNativeMode || mode == pfLiveServeMode && opnsenseFollowFixture() {
+	if mode == mixedScheduleMode || mixedStageScheduledMode(mode) || mode == mixedNativeMode || mode == pfLiveServeMode && opnsenseFollowFixture() {
 		config.RoutedCoordinator = []etcd.RoutedResourceScope{{TenantID: pfReleaseTenant, ResourceID: "policy"}}
 	}
 	if openWrtReceiptFixture(mode) {

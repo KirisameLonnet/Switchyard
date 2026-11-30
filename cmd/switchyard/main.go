@@ -141,8 +141,12 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && (args[0] == "checkpoint-identity" || args[0] == "audit-identity-restore") {
 		return runIdentityCheckpoint(args[0], args[1:], out)
 	}
-	if len(args) != 0 && (args[0] == "prepare-node-recovery" || args[0] == "record-node-recovery" || args[0] == "confirm-node-recovery") {
-		return runNodeRecovery(args[0], args[1:], out)
+	if len(args) != 0 {
+		switch args[0] {
+		case "prepare-node-recovery", "record-node-recovery", "confirm-node-recovery",
+			"prepare-route-recovery", "record-route-recovery", "confirm-route-recovery":
+			return runNodeRecovery(args[0], args[1:], out)
+		}
 	}
 	if len(args) != 0 {
 		switch args[0] {

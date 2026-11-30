@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -184,6 +185,10 @@ func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, con
 		if err != nil || operations.Count != 4 {
 			t.Fatalf("competing and restarted replicas did not converge on four exact stage operations: %v", err)
 		}
+	}
+	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedRouteRecoveryMode {
+		verifyMixedRouteRecoveryRound(t, ctx, dir, config, intent, signers, nodes, linuxActivation.Permit)
+		return
 	}
 	if _, err := intent.Delete(ctx, prefix(mixedLinuxScope)+"ready/"+encoded(linuxReturn.Permit.Target.StepID)); err != nil {
 		t.Fatal(err)

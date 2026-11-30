@@ -33,13 +33,18 @@ const mixedStageMode = "serve-mixed-stages"
 const mixedStageScheduleMode = "serve-mixed-stage-schedule"
 const mixedNativeMode = "serve-mixed-native"
 const mixedRestoreMode = "serve-mixed-restore"
+const mixedRouteRecoveryMode = "serve-mixed-route-recovery"
+
+func mixedStageScheduledMode(mode string) bool {
+	return mode == mixedStageScheduleMode || mode == mixedRouteRecoveryMode
+}
 
 func mixedServeMode(mode string) bool {
 	return mode == mixedReleaseMode || mode == mixedScheduleMode || mode == mixedRestoreMode || mixedStageTransportMode(mode)
 }
 
 func mixedStageTransportMode(mode string) bool {
-	return mode == mixedStageMode || mode == mixedStageScheduleMode || mode == linuxStageReturnMode || mode == mixedNativeMode
+	return mode == mixedStageMode || mixedStageScheduledMode(mode) || mode == linuxStageReturnMode || mode == mixedNativeMode
 }
 
 var mixedLinuxScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "n1", NamespaceID: "ns"}
@@ -150,7 +155,7 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 		verifyMixedStages(t, ctx, dir, config, intent, first, second, signers, release, workQuery, nodes)
 		return
 	}
-	if mode == mixedStageScheduleMode {
+	if mixedStageScheduledMode(mode) {
 		verifyMixedStageSchedule(t, ctx, dir, config, intent, first, second, signers, hash, workQuery,
 			newMixedStageNodeClients(t, serverPEM, machines), replicas, inputs, candidate)
 		return

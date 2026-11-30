@@ -42,3 +42,17 @@ evidence:
       - icsm-1050
     limitations:
       - 本轮为内联制品及真实缺清单/字节篡改；不声明 S3 故障或原生节点跨权威接管。
+  - id: icsm-1083
+    title: 混合路由封存源挑战、签名轮次与历史重写拒绝联测
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/route-recovery-round-2026-12-01.json
+    scenario: 真实双 serve/mTLS/etcd 自动八阶段及维护封存；节点明确为夹具签名。全部 Linux/PF 路由作用域从原 Work/激活/发布/投影冻结源生成挑战，完整签名收录和轮次替换幂等；缺节点、伪造/跨域/旧轮次、相同字节重写及缺历史均拒绝。
+    version: 941742c 后独立源码树 017531d2520cec88b8e67ae49a77e750f32f73e2；Go 1.27.4、etcd 3.6.17、Kratos 26.2.0、PostgreSQL 17.7、rootless Docker 29.9.3
+    strength: moderate
+    activity: verification
+    covers:
+      - icsm-1057
+    limitations:
+      - 仅封存源证明控制面与密码学合同；原生观察和源回执为夹具。没有持久原生 fence、新权威签发或转发接管，1057 保持 active。

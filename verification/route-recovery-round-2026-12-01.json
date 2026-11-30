@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1057",
+  "evidence": "icsm-1083",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "941742c",
+    "testedSourceTree": "017531d2520cec88b8e67ae49a77e750f32f73e2",
+    "scope": "独立交付树，不包含原工作树预存清单/过境 WIP；文档及验收元数据随后加入。"
+  },
+  "environment": {
+    "control": "真实双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7、etcd 3.6.17 意图集群及独立恢复权威，节点分别持有真实 Work mTLS 身份和 Ed25519 密钥；Go 1.27.4。",
+    "nodes": "明确为测试夹具签名与原生观察摘要；没有执行 Linux/PF 原生节点。",
+    "isolation": "rootless Docker 29.9.3，network-none 私有容器，无生产网络变更。"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/domain -run TestRouteRecovery -count=1",
+      "exit": 0,
+      "scope": "Linux/PF 历史激活可在许可到期后恢复证明；改权威/代次/集群/轮次/封存摘要/观察/日志/签名及跨命名空间均拒绝。"
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-route-recovery",
+      "exit": 0,
+      "durationSeconds": 15.64,
+      "transcriptSha256": "3e96b8195896a78695a81579ba748ae706c7422a83ef111d276c317c1ffad221"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "6ba99df4361213b191caa1ec618fe119f2f6df29256021c21f0886ef6ee4ee78",
+      "scope": "独立交付树的规范、Go vet/单元测试、API 一致性、前端测试/类型/构建及工作区检查；随后只补本条验证元数据。"
+    }
+  ],
+  "verified": [
+    "同一正式混合 v2 Work 自动完成八项夹具签名后，以交付 maintenance/checkpoint-authority 封存。两平台全部作用域的当前分配、历史激活、原许可/签名历史、发布/审计/版本、冻结输入以及从全局制品重新生成的原投影匹配。",
+    "prepare-route-recovery 将逐节点随机挑战、轮次清单和当前指针原子保存于独立权威；同一操作重放不替换 nonce。签名回执绑定完整历史激活、原生观察摘要、日志摘要和封存轮次。",
+    "record-route-recovery 精确重放原签名；confirm-route-recovery 在零个和一个节点证明时明确返回 node recovery receipts are incomplete。两个证明齐全后产生稳定、可精确重放的汇总。",
+    "伪造签名及跨命名空间证明实际返回 node recovery proof is invalid；错误前序轮次被拒绝。以正确前序替换轮次后生成新 nonce，旧轮次汇总和旧回执不能完成新轮次。",
+    "对同一个原始收录回执执行原字节 Put，完整内容摘要保持相同，但实际 KV 版本/修订发生变化。新的准备明确返回 node recovery round or expected scope is unavailable；删除该历史后返回 restored intent does not match the sealed checkpoint。未使用历史 revision 掩盖当前元数据重写。",
+    "维护后仍有效的旧激活许可经正式节点 mTLS ClaimRouteStage 返回 FailedPrecondition/route stage verification failed。全部正常源证明操作期间意图集群 revision 和 maintenance mirror 保持不变。"
+  ],
+  "limitations": [
+    "此运行只证明控制面的封存源、密码学签名和事务轮次，没有使用原生观察器。1057 仍 active；原生复核、持久 fence、后继签发、旧实例复活及双栈转发接管尚待接线和验收。",
+    "本版要求所有 routedSigners 对应同一已确认的当前分配；未确认后继、缺节点、与旧执行器并存、冲突和任何 guard-change 记录均拒绝。没有声称这些状态能被接管。",
+    "本轮使用内联混合 v2 制品。现有首次阻断恢复协议保留独立处理；新的路由源汇总尚未作为后继权威签发依据。"
+  ]
+}
