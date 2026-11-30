@@ -1,6 +1,7 @@
 package etcd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -157,4 +158,82 @@ func TestRoleBindingAggregateRegistrationPinsNativeFactsAndOwnership(t *testing.
 		t.Fatal("rejected generations changed current inputs")
 	}
 	t.Log("two real etcd authorities pinned role, explicit consent, signed native observation and durable chain/aggregate ownership in the input publication transaction")
+}
+
+func TestRoleBindingRemovalInputsKeepOwnershipAfterInterfaceDisappears(t *testing.T) {
+	f := newInventoryAuthorityFixture(t)
+	encode := func(value any) []byte {
+		t.Helper()
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	subject := domain.RoleBindingSubject{TenantID: f.scope.TenantID, NodeID: f.scope.NodeID, IngressPointID: f.scope.IngressPointID, SubjectID: "removable-role"}
+	if err := f.store.RegisterIngressSubject(f.ctx, encode(IngressSubjectRegistration{TenantID: subject.TenantID, NodeID: subject.NodeID, IngressPointID: subject.IngressPointID, SubjectID: subject.SubjectID})); err != nil {
+		t.Fatal(err)
+	}
+	o := f.observation(t, uuid.NewString(), "", 1, time.Now().UTC().Add(-10*time.Second)).Observation
+	o.Snapshot.NativeVersion = "fixture Linux v1"
+	o.SnapshotHash = hashInventorySnapshot(t, o.Snapshot)
+	proof := f.sign(t, o)
+	if err := f.store.RecordInventoryObservation(f.ctx, f.scope.NodeRecoveryScope, proof); err != nil {
+		t.Fatal(err)
+	}
+	ref := domain.InventoryInterfaceReference{Scope: f.scope, Source: f.source, InterfaceID: o.Snapshot.Interfaces[0].InterfaceID}
+	if _, err := f.store.ConfirmInventoryInterface(f.ctx, encode(domain.InventoryConfirmationRequest{Reference: ref, OperationID: "source-consent", ObservationSHA256: digestBytes(encode(proof))})); err != nil {
+		t.Fatal(err)
+	}
+	inputs := bindingInputFixture(t, subject, ref, "lan0", "role_chain")
+	register := func(inputs domain.CompilationInputs) error {
+		return f.store.RegisterCompilationInputs(f.ctx, encode(inputs))
+	}
+	if err := register(inputs); err != nil {
+		t.Fatal(err)
+	}
+	migrated := inputs
+	migrated.Generation++
+	migrated.Capabilities.Content = bytes.Replace(migrated.Capabilities.Content, []byte("role_chain"), []byte("another_chain"), 1)
+	migrated.Capabilities.Digest = digestBytes(migrated.Capabilities.Content)
+	if err := register(migrated); !errors.Is(err, controller.ErrPlanRejected) {
+		t.Fatalf("attachment moved without native migration: %v", err)
+	}
+	o.Sequence++
+	o.ObservedAt = time.Now().UTC().Add(-9 * time.Second).Format(time.RFC3339Nano)
+	o.Snapshot.Interfaces = []domain.InventoryInterface{}
+	o.SnapshotHash = hashInventorySnapshot(t, o.Snapshot)
+	if err := f.store.RecordInventoryObservation(f.ctx, f.scope.NodeRecoveryScope, f.sign(t, o)); err != nil {
+		t.Fatal(err)
+	}
+	next := inputs
+	next.Generation++
+	if err := register(next); !errors.Is(err, domain.ErrRoleBindingFacts) {
+		t.Fatalf("missing interface produced fresh managed inputs: %v", err)
+	}
+	next.RoleBindingRemovalOnly = true
+	next.Capabilities.Content = bytes.Replace(next.Capabilities.Content, []byte(strings.Repeat("a", 64)), []byte(strings.Repeat("b", 64)), 1)
+	next.Capabilities.Digest = digestBytes(next.Capabilities.Content)
+	if err := register(next); err != nil {
+		t.Fatalf("owned removal required a vanished source: %v", err)
+	}
+	pins, err := f.store.pinRoleBindingFacts(f.ctx, next, next, true)
+	if err != nil || len(pins.writes) != 0 {
+		t.Fatalf("removal facts lost existing ownership: %v", err)
+	}
+	facts, err := compiler.ReadLinuxAggregateBindingInputs(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.primary.Delete(f.ctx, roleBindingNativeOwnerKeys(f.root, facts)[0]); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.primary.Txn(f.ctx).If(pins.conditions...).Then(clientv3.OpPut(f.root+"/unowned-removal-marker", "invalid")).Commit()
+	if err != nil || result.Succeeded {
+		t.Fatalf("removal ignored ownership loss: %v", err)
+	}
+	if _, err := f.store.pinRoleBindingFacts(f.ctx, next, next, true); !errors.Is(err, domain.ErrRoleBindingFacts) {
+		t.Fatalf("missing owner accepted after source disappeared: %v", err)
+	}
+	t.Log("a vanished interface blocked managed use, while an explicit removal-only generation retained the fixed native attachment and durable owner CAS")
 }

@@ -8,6 +8,7 @@ const (
 	PrepareReturn       NativeStage = "prepare-return"
 	ProtectIngress      NativeStage = "protect-ingress"
 	ActivateIngress     NativeStage = "activate-ingress"
+	UnmanageIngress     NativeStage = "unmanage-ingress"
 	WaitForConnections  NativeStage = "wait-for-connections"
 	CleanupOldResources NativeStage = "cleanup-old-resources"
 )

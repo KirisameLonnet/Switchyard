@@ -123,6 +123,11 @@ func matchesBlockRules(program domain.LinuxBlockProgram, chain []byte) (bool, er
 	}
 	var live struct {
 		Nftables []struct {
+			Chain *struct {
+				Family string `json:"family"`
+				Table  string `json:"table"`
+				Name   string `json:"name"`
+			} `json:"chain"`
 			Rule *struct {
 				Family string           `json:"family"`
 				Table  string           `json:"table"`
@@ -131,11 +136,18 @@ func matchesBlockRules(program domain.LinuxBlockProgram, chain []byte) (bool, er
 			} `json:"rule"`
 		} `json:"nftables"`
 	}
-	if json.Unmarshal(expectedJSON, &expected) != nil || len(expected.Nftables) < 2 || json.Unmarshal(chain, &live) != nil {
+	if json.Unmarshal(expectedJSON, &expected) != nil || len(expected.Nftables) < 1 || json.Unmarshal(chain, &live) != nil {
 		return false, ErrCapability
 	}
 	index := 0
+	chainSeen := false
 	for _, item := range live.Nftables {
+		if item.Chain != nil {
+			if chainSeen || item.Chain.Family != "inet" || item.Chain.Table != program.Table || item.Chain.Name != program.Chain {
+				return false, nil
+			}
+			chainSeen = true
+		}
 		rule := item.Rule
 		if rule == nil {
 			continue
@@ -151,7 +163,7 @@ func matchesBlockRules(program domain.LinuxBlockProgram, chain []byte) (bool, er
 		}
 		index++
 	}
-	return index == len(expected.Nftables)-1, nil
+	return chainSeen && index == len(expected.Nftables)-1, nil
 }
 
 func normalizeHostPrefix(expressions []map[string]any) {

@@ -21,6 +21,12 @@ type LinuxBlockRule struct {
 // LinuxBlockRules is shared by JSON rendering, native Netlink encoding and
 // exact readback. Expansion is bounded before allocating a native batch.
 func LinuxBlockRules(program domain.LinuxBlockProgram) ([]LinuxBlockRule, error) {
+	if program.Removal != nil {
+		if !program.Removal.Valid() || program.Removal.ResourceID != program.LeaseID || program.Drop == nil || len(program.Drop) != 0 || program.Scope != nil {
+			return nil, ErrCompile
+		}
+		return []LinuxBlockRule{}, nil
+	}
 	if len(program.Drop) == 0 || len(program.Drop) > 4096 {
 		return nil, ErrCompile
 	}

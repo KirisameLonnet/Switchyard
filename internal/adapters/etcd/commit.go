@@ -210,6 +210,14 @@ func (s *Store) LookupReplay(ctx context.Context, request controller.AtomicCommi
 // transaction; the service assembly supplies the recovery protocol that makes
 // the epoch non-rollbackable.
 func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
+	return s.commitIntent(ctx, request, false)
+}
+
+func (s *Store) CommitRoleBinding(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
+	return s.commitIntent(ctx, request, true)
+}
+
+func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommit, roleBinding bool) (controller.CommitResult, error) {
 	if s == nil || s.client == nil || s.root == "" {
 		return controller.CommitResult{}, ErrIndependentEpochRequired
 	}
@@ -229,7 +237,7 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	if state.replay != nil {
 		return *state.replay, nil
 	}
-	if domain.IsRoleBindingResourceID(request.ResourceID) {
+	if domain.IsRoleBindingResourceID(request.ResourceID) != roleBinding {
 		return controller.CommitResult{}, controller.ErrInvalidRequest
 	}
 	current := state.current
@@ -241,7 +249,12 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	}
 	next := current.Revision + 1
 	keys = keysFor(s.root, request, next, workID)
-	release, err := s.prepareRelease(ctx, request, keys, next, workID, state.currentPublished)
+	var release preparedRelease
+	if roleBinding {
+		release, err = s.prepareRoleBindingRelease(ctx, request, keys, next, workID)
+	} else {
+		release, err = s.prepareRelease(ctx, request, keys, next, workID, state.currentPublished)
+	}
 	if err != nil {
 		if err == controller.ErrPlanConflict || err == controller.ErrPlanRejected || err == controller.ErrRevisionConflict {
 			// Another replica may have committed the exact request after
@@ -334,6 +347,12 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 // compares the first read's authority, pointer and idempotency revisions.
 // Concurrent changes are retried without writing; persistent churn is unknown.
 func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.AtomicCommit, keys commitKeys, pinnedIdem *mvccpb.KeyValue) (authoritySnapshot, error) {
+	return s.readAuthorityScope(ctx, request, keys, pinnedIdem, true)
+}
+
+// The no-replay path reads the same complete resource provenance without
+// looking up a tenant-global idempotency key for a preview or policy read.
+func (s *Store) readAuthorityScope(ctx context.Context, request controller.AtomicCommit, keys commitKeys, pinnedIdem *mvccpb.KeyValue, includeReplay bool) (authoritySnapshot, error) {
 	resource := request.ResourceID
 	for attempt := 0; attempt < 4; attempt++ {
 		scopedRequest := request
@@ -346,8 +365,12 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 				clientv3.Compare(clientv3.ModRevision(keys.idem), "=", pinnedIdem.ModRevision),
 				clientv3.Compare(clientv3.Value(keys.idem), "=", string(pinnedIdem.Value)))
 		}
+		idempotencyRead := keys.idem
+		if !includeReplay {
+			idempotencyRead = keys.current
+		}
 		first, err := s.txn(ctx).If(conditions...).Then(
-			clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(keys.idem), clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity),
+			clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(idempotencyRead), clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity),
 			clientv3.OpGet(keys.history, clientv3.WithPrefix(), clientv3.WithKeysOnly(), clientv3.WithLimit(1)),
 		).Else(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 		if err != nil {
@@ -366,6 +389,9 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 		reads, err := transactionReads(first.Responses, 6)
 		if err != nil {
 			return authoritySnapshot{}, controller.ErrOutcomeUnknown
+		}
+		if !includeReplay {
+			reads[2] = nil
 		}
 		if !validFence(reads[0], reads[1], request) {
 			return authoritySnapshot{}, controller.ErrAuthorizationChanged
@@ -444,9 +470,9 @@ func (s *Store) readAuthoritySnapshot(ctx context.Context, request controller.At
 			referenceKeys = append(referenceKeys, historyKeys(replayKeys)...)
 		}
 		conditions = append(s.authConditions(keys, request.AuthorizationFence), clientv3.Compare(clientv3.ModRevision(keys.current), "=", state.currentKV.ModRevision), clientv3.Compare(clientv3.ModRevision(keys.identity), "=", state.identityKV.ModRevision))
-		if state.idemKV == nil {
+		if includeReplay && state.idemKV == nil {
 			conditions = append(conditions, clientv3.Compare(clientv3.Version(keys.idem), "=", 0))
-		} else {
+		} else if includeReplay {
 			conditions = append(conditions,
 				clientv3.Compare(clientv3.CreateRevision(keys.idem), "=", state.idemKV.CreateRevision),
 				clientv3.Compare(clientv3.ModRevision(keys.idem), "=", state.idemKV.ModRevision),

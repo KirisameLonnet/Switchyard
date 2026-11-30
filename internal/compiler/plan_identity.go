@@ -160,7 +160,7 @@ func nativeStageOrder(stage domain.NativeStage) int {
 	switch stage {
 	case domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress:
 		return 0
-	case domain.ActivateIngress:
+	case domain.ActivateIngress, domain.UnmanageIngress:
 		return 1
 	case domain.WaitForConnections:
 		return 2
@@ -175,7 +175,7 @@ type stageSet uint8
 
 func stageBit(stage domain.NativeStage) stageSet {
 	stages := [...]domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress,
-		domain.ActivateIngress, domain.WaitForConnections, domain.CleanupOldResources}
+		domain.ActivateIngress, domain.WaitForConnections, domain.CleanupOldResources, domain.UnmanageIngress}
 	return 1 << slices.Index(stages[:], stage)
 }
 

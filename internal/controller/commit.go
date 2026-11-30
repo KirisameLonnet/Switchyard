@@ -98,8 +98,13 @@ type AtomicCommit struct {
 	ExpectedRevision   uint64
 	PlanHash           string
 	AuthorizationFence domain.AuthFencePreconditions
-	Digest             [sha256.Size]byte
-	Content            []byte
+	// These are set only after independent authorization of the exact
+	// referenced policy and (for preview) binding resource. They are neither
+	// request data nor credentials and do not change the replay digest.
+	PolicyReadFence domain.AuthFencePreconditions
+	RoleReadFence   domain.AuthFencePreconditions
+	Digest          [sha256.Size]byte
+	Content         []byte
 }
 
 // CommitStore must implement the operations against the network-intent
@@ -159,6 +164,18 @@ func NewCommitService(store CommitStore, authorizer Authorizer) (*CommitService,
 // intent schema and tenant; it does not establish paths, capabilities, preview
 // planHash or installation safety and must not be treated as a release flow.
 func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (CommitResult, error) {
+	return s.submit(ctx, request, false)
+}
+
+func (s *CommitService) SubmitRoleBinding(ctx context.Context, request CommitRequest) (CommitResult, error) {
+	return s.submit(ctx, request, true)
+}
+
+type roleBindingCommitStore interface {
+	CommitRoleBinding(context.Context, AtomicCommit) (CommitResult, error)
+}
+
+func (s *CommitService) submit(ctx context.Context, request CommitRequest, roleBinding bool) (CommitResult, error) {
 	if s == nil || isNilCommitDependency(s.store) || isNilCommitDependency(s.authorizer) {
 		return CommitResult{}, ErrServiceNotConfigured
 	}
@@ -192,6 +209,7 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 	transaction.Digest = commitDigest(transaction)
 	contentHash := sha256.Sum256(content)
 	validated := false
+	var binding domain.RoleBindingIntent
 	// Retry only a conclusively rejected authorization fence, never an
 	// uncertain transaction. Bound retries to prevent unbounded contention.
 	for attempt := 0; attempt < 2; attempt++ {
@@ -246,15 +264,23 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 		if !validated {
 			// Reserved binding resources require the typed binding transaction;
 			// a policy submission cannot establish or replace their kind.
-			if domain.IsRoleBindingResourceID(request.ResourceID) {
+			if domain.IsRoleBindingResourceID(request.ResourceID) != roleBinding {
 				return CommitResult{}, ErrInvalidRequest
 			}
 			// This synthetic label identifies an uncommitted candidate, not an
 			// authority revision or evidence of snapshot provenance.
-			_, validationErr := compiler.AnalyzeIntentSnapshot(request.TenantID, domain.Snapshot{
-				Kind: domain.SnapshotIntent, Version: "candidate-uncommitted",
-				Digest: hex.EncodeToString(contentHash[:]), Content: content,
-			})
+			var validationErr error
+			if roleBinding {
+				binding, validationErr = compiler.ParseRoleBindingIntent(request.TenantID, content)
+				if validationErr == nil && domain.RoleBindingResourceID(binding.Subject) != request.ResourceID {
+					validationErr = ErrInvalidRequest
+				}
+			} else {
+				_, validationErr = compiler.AnalyzeIntentSnapshot(request.TenantID, domain.Snapshot{
+					Kind: domain.SnapshotIntent, Version: "candidate-uncommitted",
+					Digest: hex.EncodeToString(contentHash[:]), Content: content,
+				})
+			}
 			if canceled := ctx.Err(); canceled != nil {
 				return CommitResult{}, canceled
 			}
@@ -266,7 +292,26 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 		// A store must not be able to change the frozen bytes used by a
 		// subsequent authorization-fence retry.
 		transaction.Content = append([]byte(nil), content...)
-		result, err := s.store.CommitIntent(ctx, transaction)
+		transaction.PolicyReadFence = domain.AuthFencePreconditions{}
+		if roleBinding && binding.Managed {
+			transaction.PolicyReadFence, err = s.authorizeBindingRead(ctx, request.ActorID, request.TenantID, binding.Policy.ResourceID, fence)
+			if onlyErrorCause(err, ErrAuthorizationChanged) {
+				continue
+			}
+			if err != nil {
+				return CommitResult{}, err
+			}
+		}
+		var result CommitResult
+		if roleBinding {
+			store, ok := s.store.(roleBindingCommitStore)
+			if !ok {
+				return CommitResult{}, ErrServiceNotConfigured
+			}
+			result, err = store.CommitRoleBinding(ctx, transaction)
+		} else {
+			result, err = s.store.CommitIntent(ctx, transaction)
+		}
 		if err != nil {
 			if result != (CommitResult{}) {
 				return CommitResult{}, ErrOutcomeUnknown

@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1059",
+  "evidence": "icsm-1098",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "28d3d6e",
+    "implementationTree": "3eb4dabd85b3fff49061a8f68e8f0636edb5b076",
+    "scope": "独立交付树，仅绑定制品、专用控制器与事务接线、受控移除和对应验证规范；排除预存未提交文件。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "authority": "每个夹具使用两个独立临时 etcd 3.6.17，经私有 Unix socket；生命周期用两个独立控制器/Store 实例，不是两个正式 serve 进程。",
+    "observations": "Ed25519 测试签名观察，包含 unknown 客户端可见性；没有在本批重新采集物理或虚拟设备。",
+    "native": "Linux 6.18.60-2-cachyos-lts、nftables 1.1.7；unshare 用户/网络/mount namespace，初始规则为空，无生产网络修改。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/compiler ./internal/controller ./internal/adapters/etcd -run '^Test(RoleBindingRelease|RoleBindingAggregate|RoleBindingRemovalInputs|PolicySubmitCannotEstablishReserved)' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "3ca9da152b17f36cd6928d0225cdc79caef9dd14157ea5a162a34df311dd2d74",
+      "scope": "模型和权限、三个实际双权威夹具、两个控制器/Store 实例的预览/提交与并发；签名观察来自测试夹具。"
+    },
+    {
+      "command": "internal/integration/linux/test_generation_isolated.sh scope",
+      "exit": 0,
+      "transcriptSha256": "99f2bd3f3071589f3804c769d127aa045327ace77b2a82ccdc729d918aa98681",
+      "scope": "实际隔离内核 Netlink、旧代次拒绝、精确空链回读及无关链保留；不作为解绑报文循环或正式节点执行协议验收。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "a9a244913f6ffe28a187bbd5c63ccdfef14a843c",
+      "transcriptSha256": "cf765343a3857c6e94f525149e3cf63655963834af48615d974d716aff3a9e3a",
+      "scope": "Go 格式/vet/全仓测试、API 一致性、前端测试/类型检查/构建及工作区检查；实际 etcd 与隔离内核由前述定向命令覆盖。随后仅补入此验证结果。"
+    }
+  ],
+  "verified": [
+    "独立绑定发布 schema 和编译器绑定原请求字节、基线、完整编译输入摘要、源分类、托管边界与固定策略版本；不复制策略正文，路由包不被转成其他动作。",
+    "专用预览/提交与普通策略入口分开；新绑定/重绑单独要求精确策略资源读权限，预览更新还要求绑定读取，所有授权固定同一活动租户围栏。",
+    "真实 etcd 生命周期完成创建、跨实例重放、模板后继仍读取原固定版本、显式重绑及同基线并发恰好一成功一冲突；版本、Work、审计和制品历史一致并同事务创建。",
+    "接口消失后历史重试保留原结果；使用已有占用的解绑预览和提交不要求来源在线或读取旧策略正文，撤销绑定提交权限后历史重试也拒绝。",
+    "移除专用后继依据可在源消失时更新基线，不能借用为受管安装；普通输入及当前发布不允许静默迁移链的位置。",
+    "真实 Netlink 拒绝旧代次移除，只清空指定链；精确空链回读成立，无关链不变，缺失链或空响应不被认作成功。",
+    "首次阻断制品校验拒绝绑定发布及移除；阻断与解绑明确说明对既有流量和连接状态的不同影响。"
+  ],
+  "limitations": [
+    "仅 Linux 整接口聚合及 all-block 包的后端能力；不证明客户端级分类、路由绑定或跨平台绑定。",
+    "未完成生成绑定协议、正式 HTTP/gRPC 接线或实际双 serve 验收；1059 按原停止条件保持 active。",
+    "原生测试验证实际内核规则及代次，没有运行完整解绑报文循环、正式节点绑定执行许可或持续安装协调。",
+    "没有生产操作；未修改 MCP 接线，不运行 mcp-smoke。整体目标仍未完成。"
+  ]
+}

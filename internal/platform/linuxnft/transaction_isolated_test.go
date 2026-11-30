@@ -114,7 +114,40 @@ func TestIsolatedScopedBlockGeneration(t *testing.T) {
 	if installed, err := matchesBlockRules(program, chain); err != nil || installed {
 		t.Fatalf("legacy program matched scoped readback: %v", err)
 	}
+	program.Drop = []domain.LinuxForwardBlock{}
+	program.LeaseID = domain.RoleBindingResourceID(domain.RoleBindingSubject{TenantID: "tenant", NodeID: "node", IngressPointID: "point", SubjectID: "role"})
+	program.Removal = &domain.LinuxBindingRemoval{SchemaVersion: domain.LinuxBindingRemovalVersion, ResourceID: program.LeaseID}
+	stale, err := readGeneration(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nft("add chain inet switchyard_test unrelated\nadd rule inet switchyard_test unrelated ip saddr 203.0.113.0/24 drop\n", "-f", "-")
+	unrelated := nft("", "-j", "list", "chain", "inet", "switchyard_test", "unrelated")
+	if err := replaceBlockChain(conn, stale, program); !errors.Is(err, ErrDrift) {
+		t.Fatalf("stale removal was not fenced: %v", err)
+	}
+	if !bytes.Equal(chain, nft("", "-j", "list", "chain", "inet", "switchyard_test", "tenant_a")) {
+		t.Fatal("stale removal changed the managed chain")
+	}
+	fresh, err := readGeneration(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceBlockChain(conn, fresh, program); err != nil {
+		t.Fatal(err)
+	}
+	cleared := nft("", "-j", "list", "chain", "inet", "switchyard_test", "tenant_a")
+	if installed, err := matchesBlockRules(program, cleared); err != nil || !installed {
+		t.Fatalf("empty owned chain did not match removal readback: %v: %s", err, cleared)
+	}
+	if installed, err := matchesBlockRules(program, []byte(`{"nftables":[]}`)); err != nil || installed {
+		t.Fatalf("missing native chain was accepted as an owned empty chain: %v", err)
+	}
+	if bytes.Contains(cleared, []byte(`"rule"`)) || !bytes.Equal(unrelated, nft("", "-j", "list", "chain", "inet", "switchyard_test", "unrelated")) {
+		t.Fatal("removal retained managed rules or changed an unrelated native chain")
+	}
 	t.Log("native Netlink retained IPv4/IPv6 /0 destinations, protected return rules and exact source/destination readback")
+	t.Log("native Netlink rejected stale removal, cleared only the binding chain and verified exact empty readback")
 }
 
 func isolatedNFTCommand(t *testing.T) func(string, ...string) []byte {

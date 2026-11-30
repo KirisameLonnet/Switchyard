@@ -57,3 +57,22 @@ evidence:
       - icsm-1059
     limitations:
       - 仅 Linux 整接口聚合的运维编译依据登记与专用租约；不证明正式绑定 API、客户端分类、解绑、原生安装、策略路由或双 serve 提交。1059 保持 active。
+  - id: icsm-1098
+    title: 绑定原生制品、专用预览提交事务与受控清链
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；两个独立临时 etcd 3.6.17 与两个控制器/Store 实例；原生部分为 Linux 6.18.60-2-cachyos-lts、nftables 1.1.7 的隔离用户及网络 namespace。
+    scenario: 固定策略与托管范围的原生 PlanHash，独立读授权、历史重放、真实修订并发及原子 Work/审计/制品；模板后继不替换绑定版本，接口消失后只按已有占用解绑；真实 Netlink 拒绝旧代次移除并精确清空专用链、保留无关链。
+    version: base 28d3d6e；verification/role-binding-release-2026-12-01.json 记录实现树、实际命令和适用范围。
+    strength: moderate
+    activity: verification
+    method: 定向模型、实际独立权威事务及隔离内核 Netlink 回读
+    provenance:
+      producedBy: go test ./internal/compiler ./internal/controller ./internal/adapters/etcd -run '^Test(RoleBindingRelease|RoleBindingAggregate|RoleBindingRemovalInputs|PolicySubmitCannotEstablishReserved)' -count=1 -v
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-1059
+    limitations:
+      - 控制器实例不等同于两个正式 serve；签名观察来自夹具。未完成生成绑定协议、HTTP/gRPC 接线、原生报文解绑循环、路由/客户端级绑定或持续安装协调。1059 保持 active，不能据此宣称完整可交付。

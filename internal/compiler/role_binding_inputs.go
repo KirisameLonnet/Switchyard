@@ -15,7 +15,7 @@ import (
 // IDs across publication backends. It supplements each backend's strict
 // capability validation; it never grants ownership or validates a schema.
 func ValidateCompilationRoleReservation(inputs domain.CompilationInputs) error {
-	if domain.IsRoleBindingResourceID(inputs.ResourceID) != (inputs.RoleBinding != nil) {
+	if domain.IsRoleBindingResourceID(inputs.ResourceID) != (inputs.RoleBinding != nil) || inputs.RoleBindingRemovalOnly && inputs.RoleBinding == nil {
 		return ErrCompile
 	}
 	if len(inputs.Capabilities.Content) > MaxIntentSnapshotBytes {

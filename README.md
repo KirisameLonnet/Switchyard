@@ -88,9 +88,11 @@ OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `n
 
 汇总接口的 `identityResolution` 单独显示确认状态与来源记录；原生观察保持原始签名及 uncertain/unmanaged 状态。改名保留已确认引用，删除、启动或来源变化后重新确认。同名重建和其他接入点不会继承确认。绑定和出口后续须固定确认修订，确认本身不产生网络安装。[资源身份确认验证](verification/interface-confirmation-2026-12-01.json)
 
-角色绑定的确定策略版本、确认修订、显式托管范围和核心求值已实现。Linux 纯阻断已增加独立版本的目的范围，内部与管理目的返回原规则处理；正式绑定/解绑预览、权威提交及控制台仍在开发。[绑定核心验证](verification/role-binding-core-2026-12-01.json) · [Linux 目的范围验证](verification/linux-block-scope-2026-12-01.json)
+角色绑定的确定策略版本、确认修订、显式托管范围和核心求值已实现。Linux 纯阻断已增加独立版本的目的范围，内部与管理目的返回原规则处理。专用控制器预览/提交及原子发布、审计已完成事务层验证；正式绑定/解绑 HTTP/gRPC 接线和控制台仍在开发。[绑定核心验证](verification/role-binding-core-2026-12-01.json) · [Linux 目的范围验证](verification/linux-block-scope-2026-12-01.json) · [绑定发布事务验证](verification/role-binding-release-2026-12-01.json)
 
 绑定的运维编译依据可通过现有 `register-compilation-inputs` 登记整接口聚合角色。先升级所有服务和运维程序，再提供可选的 `roleBinding`：`schemaVersion=switchyard.role-binding-aggregate-assignment.v1`、`subject`（`tenantId`、`nodeId`、`ingressPointId`、`subjectId`）、完整 `interface` 引用及 `confirmationRevision`。`resourceId` 为完整角色规范 JSON 的 `role-binding-` 加 SHA-256；单个 Linux scoped 附件的 `leaseId` 必须与它相同。输入只接受一个原生入口，每个明确地址族以唯一 `/0` 表示整接口；不支持据此声明客户端身份。登记会固定当前角色和接口确认，并保留专用链及聚合入口；确认过期或原生名改变时，新的代次拒绝旧依据。历史精确重试仅表示原登记存在。此入口准备绑定依据，当前普通策略预览和提交不能写绑定资源。[聚合依据验证](verification/role-binding-inputs-2026-12-01.json)
+
+既有绑定可用 `roleBindingRemovalOnly=true` 登记仅用于移除的后继输入，更新专用链基线时保留原聚合声明、入口及链位置；接口消失时仍需原占用完整。此模式不能首次登记或用于受管绑定，不自动迁移或释放原生租约。解绑制品只清空专用链并恢复原生过滤；当前首次阻断安装入口拒绝该制品，正式绑定执行流程仍需继续接入。
 
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 

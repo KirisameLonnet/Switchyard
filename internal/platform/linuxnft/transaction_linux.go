@@ -148,7 +148,7 @@ func sendNFTRequests(conn *netlink.Conn, messages []netlink.Message, ackEnd int)
 
 func blockBatch(generation uint32, program domain.LinuxBlockProgram) ([]netlink.Message, error) {
 	if generation == 0 || !validName(program.Table, 255) || !validName(program.Chain, 255) ||
-		len(program.Drop) == 0 || len(program.Drop) > maxNativeBatchRules {
+		len(program.Drop) == 0 && program.Removal == nil || len(program.Drop) > maxNativeBatchRules {
 		return nil, ErrInvalidProgram
 	}
 	rules, err := compiler.LinuxBlockRules(program)
