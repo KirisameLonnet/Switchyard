@@ -1,0 +1,300 @@
+//go:build switchyard_isolated_test
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	clientv3 "go.etcd.io/etcd/client/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/agent"
+	"switchyard/internal/auth/grantadmin"
+	"switchyard/internal/auth/policy"
+	"switchyard/internal/domain"
+)
+
+const inventoryObservationServeMode = "serve-inventory-observation"
+
+var inventoryNativeScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "native-node", NamespaceID: "native-netns"}
+
+func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator string, config serveConfig, authority, intent *clientv3.Client,
+	first, second *http.Client, serverPEM []byte, machines serveTestMachineCertificates, initial map[string]grantadmin.Change, actor string, key ed25519.PrivateKey,
+) {
+	t.Helper()
+	var native agent.LinuxInventoryCollector
+	if readAuthorizeInput("/tmp/inventory-native-input.json", &native, 4096) != nil || native.NamespaceDevice == 0 || native.NamespaceInode == 0 {
+		t.Fatal("missing native namespace")
+	}
+	change := initial[inventoryNativeScope.TenantID]
+	change.OperationID, change.ExpectedRevision = "inventory-native-grants", 1
+	machine := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
+	for _, principal := range []string{actor, machine} {
+		change.Read = append(change.Read, policy.Grant{Actor: principal, Resource: inventoryNativeScope.NodeID, Operation: domain.AuthOperationInventoryObservationRead})
+	}
+	runServeTestAuthorize(t, ctx, dir, operator, change, 2)
+	fixture := "/tmp/inventory-node-fixture"
+	if err := os.Mkdir(fixture, 0700); err != nil {
+		t.Fatal(err)
+	}
+	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+base64.RawURLEncoding.EncodeToString([]byte(config.Recovery.Epoch)))
+	serveTestNodeACL(t, ctx, intent, "intent", config.ETCD.Root+"/authority/writer-head")
+	nodeClient := func(label string, source serveETCD) serveETCD {
+		for _, suffix := range []string{"-node.pem", "-node-key.pem"} {
+			raw, err := os.ReadFile(filepath.Join(dir, label+suffix))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeServeTestFile(t, filepath.Join(fixture, label+suffix), raw)
+		}
+		source.CertFile = filepath.Join(fixture, label+"-node.pem")
+		source.KeyFile = filepath.Join(fixture, label+"-node-key.pem")
+		return source
+	}
+	nodeAuthority := blockAuthorityConfig{Intent: nodeClient("intent", config.ETCD), Recovery: config.Recovery}
+	nodeAuthority.Recovery.ETCD = nodeClient("recovery", config.Recovery.ETCD)
+	certFile, keyFile := filepath.Join(fixture, "machine.pem"), filepath.Join(fixture, "machine-key.pem")
+	der, err := x509.MarshalPKCS8PrivateKey(machines.authorized.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeServeTestFile(t, certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: machines.authorized.Certificate[0]}))
+	writeServeTestFile(t, keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	clear(der)
+	writeServeTestFile(t, filepath.Join(fixture, "inventory.seed"), key.Seed())
+	provisioner := filepath.Join(dir, "inventory-provisioner.json")
+	writeServeTestJSON(t, provisioner, blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery})
+	for _, point := range []string{"a", "b"} {
+		writeServeTestJSON(t, filepath.Join(fixture, point+".json"), nodeLinuxInventoryConfig{Authority: nodeAuthority,
+			Scope: domain.InventoryObservationScope{NodeRecoveryScope: inventoryNativeScope, IngressPointID: "point-" + point}, SourceKey: "native",
+			Receiver: nodeReceiptEndpoint{Address: inventoryFirstGRPC, CAPEM: string(serverPEM), CertFile: certFile, KeyFile: keyFile}, JournalDirectory: "/tmp/inventory-journal", Collector: native})
+		// Explicit point-local roles must survive discovery without changes.
+		registration := etcd.IngressSubjectRegistration{TenantID: inventoryNativeScope.TenantID, NodeID: inventoryNativeScope.NodeID, IngressPointID: "point-" + point, SubjectID: "role-" + point}
+		file := filepath.Join(dir, "inventory-role-"+point+".json")
+		writeServeTestJSON(t, file, registration)
+		if out, err := exec.CommandContext(ctx, "/tmp/switchyard", "register-ingress-subject", "--config", provisioner, "--subject", file).CombinedOutput(); err != nil {
+			t.Fatalf("register point-local role: %v %s", err, out)
+		}
+	}
+	rolePrefix := config.ETCD.Root + "/tenants/" + base64.RawURLEncoding.EncodeToString([]byte(inventoryNativeScope.TenantID)) + "/inventory/ingress-subjects/"
+	before, err := intent.Get(ctx, rolePrefix, clientv3.WithPrefix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := url.Values{"tenantId": {inventoryNativeScope.TenantID}, "nodeId": {inventoryNativeScope.NodeID}, "namespaceId": {inventoryNativeScope.NamespaceID}, "ingressPointId": {"point-a"},
+		"sourceKind": {"INVENTORY_SOURCE_KIND_LINUX_NETLINK"}, "sourceKey": {"native"}, "pageSize": {"1"}}
+	read := func(client *http.Client, values url.Values, want int) *v1.GetInventoryObservationResponse {
+		t.Helper()
+		code, body := serveTestRequest(t, ctx, client, http.MethodGet, "/v1/inventory/observation?"+values.Encode(), nil, false)
+		if code != want {
+			t.Fatalf("inventory HTTPS status: got %d want %d: %s", code, want, body)
+		}
+		if code != 200 {
+			return nil
+		}
+		var response v1.GetInventoryObservationResponse
+		if err := protojson.Unmarshal(body, &response); err != nil {
+			t.Fatal(err)
+		}
+		return &response
+	}
+	for _, client := range []*http.Client{first, second} {
+		if got := read(client, query, 200); got.Freshness != v1.InventoryFreshness_INVENTORY_FRESHNESS_UNKNOWN || got.Observation != nil {
+			t.Fatal("unobserved source is not unknown")
+		}
+	}
+	writeServeTestFile(t, "/tmp/inventory-native-ready", []byte("ready"))
+	signer := domain.NodeRecoverySigner{Scope: inventoryNativeScope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+	var initialProof, lastProof domain.SignedInventoryObservation
+	var firstID string
+	for _, phase := range []string{"initial", "renamed", "deleted", "recreated", "other-point"} {
+		path := "/tmp/inventory-" + phase + ".json"
+		for {
+			if _, err := os.Stat("/tmp/inventory-" + phase + ".ready"); err == nil {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(25 * time.Millisecond):
+			}
+		}
+		var proof domain.SignedInventoryObservation
+		if readAuthorizeInput(path, &proof, agent.InventoryEnvelopeStorageLimit) != nil || proof.Verify(config.Recovery.AuthorityID, signer) != nil {
+			t.Fatal("native CLI did not emit a verifiable observation")
+		}
+		if phase == "other-point" {
+			query.Set("ingressPointId", "point-b")
+		} else {
+			lastProof = proof
+		}
+		for _, client := range []*http.Client{first, second} {
+			query.Del("pageToken")
+			var items []*v1.NativeInventoryInterface
+			for {
+				page := read(client, query, 200)
+				if page.Freshness != v1.InventoryFreshness_INVENTORY_FRESHNESS_FRESH || page.Observation.SnapshotHash != proof.Observation.SnapshotHash || page.Observation.ObservedAt != proof.Observation.ObservedAt ||
+					page.Observation.Visibility != v1.InventoryVisibility_INVENTORY_VISIBILITY_UNKNOWN {
+					t.Fatal("replica did not expose original native observation")
+				}
+				items = append(items, page.Interfaces...)
+				if page.NextPageToken == "" {
+					break
+				}
+				query.Set("pageToken", page.NextPageToken)
+			}
+			if len(items) != len(proof.Observation.Snapshot.Interfaces) {
+				t.Fatal("paged inventory lost interfaces")
+			}
+			for i, item := range items {
+				want := proof.Observation.Snapshot.Interfaces[i]
+				if item.InterfaceId != want.InterfaceID || item.NativeName != want.NativeName || item.NativeDescription != want.NativeDescription || item.Identity != v1.InventoryInterfaceIdentity_INVENTORY_INTERFACE_IDENTITY_UNCERTAIN ||
+					item.ManagementState != v1.ManagementState_MANAGEMENT_STATE_UNMANAGED {
+					t.Fatal("native metadata or uncertainty was changed")
+				}
+			}
+		}
+		var found *domain.InventoryInterface
+		for i := range proof.Observation.Snapshot.Interfaces {
+			item := &proof.Observation.Snapshot.Interfaces[i]
+			if item.NativeName == "inventory0" || item.NativeName == "renamed0" {
+				found = item
+			}
+		}
+		switch phase {
+		case "initial":
+			if found == nil || found.NativeDescription != "Original native description" || len(found.AddressFamilies) != 2 {
+				t.Fatal("real dual-stack interface missing")
+			}
+			firstID = found.InterfaceID
+			initialProof = proof
+		case "renamed":
+			if found == nil || found.InterfaceID != firstID || found.NativeName != "renamed0" {
+				t.Fatal("kernel rename lost assigned identity")
+			}
+		case "deleted":
+			if found != nil {
+				t.Fatal("complete native deletion retained interface")
+			}
+		case "recreated":
+			if found == nil || found.InterfaceID == firstID || found.NativeDescription != "Rebuilt native description" {
+				t.Fatal("same-name reconstruction inherited identity")
+			}
+		case "other-point":
+			if proof.Observation.Scope.IngressPointID != "point-b" || proof.Observation.Sequence != 1 {
+				t.Fatal("points shared sequence or scope")
+			}
+		}
+		query.Del("pageToken")
+		writeServeTestFile(t, "/tmp/inventory-checked-"+phase, []byte("checked"))
+	}
+	query.Set("ingressPointId", "point-a")
+	for _, client := range []*http.Client{first, second} {
+		query.Set("tenantId", "tenant-b")
+		read(client, query, http.StatusForbidden)
+		query.Set("tenantId", inventoryNativeScope.TenantID)
+		query.Set("nodeId", "foreign-node")
+		read(client, query, http.StatusForbidden)
+		query.Set("nodeId", inventoryNativeScope.NodeID)
+	}
+	connect := func(address string, certificate tls.Certificate) (v1.NodeInventoryServiceClient, v1.InventoryServiceClient) {
+		roots := x509.NewCertPool()
+		roots.AppendCertsFromPEM(serverPEM)
+		connection, err := grpc.NewClient("passthrough:///"+address, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{certificate}})))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { connection.Close() })
+		return v1.NewNodeInventoryServiceClient(connection), v1.NewInventoryServiceClient(connection)
+	}
+	node, machineRead := connect(inventorySecondGRPC, machines.authorized)
+	for _, address := range []string{inventoryFirstGRPC, inventorySecondGRPC} {
+		_, reader := connect(address, machines.authorized)
+		response, err := reader.GetInventoryObservation(ctx, &v1.GetInventoryObservationRequest{TenantId: inventoryNativeScope.TenantID, NodeId: inventoryNativeScope.NodeID,
+			NamespaceId: inventoryNativeScope.NamespaceID, IngressPointId: "point-a", SourceKind: v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK, SourceKey: "native", PageSize: 1})
+		if err != nil || response.GetObservation().GetSnapshotHash() != lastProof.Observation.SnapshotHash || len(response.GetInterfaces()) != 1 {
+			t.Fatalf("native mTLS read through %s: %+v %v", address, response, err)
+		}
+	}
+	record := func(client v1.NodeInventoryServiceClient, proof domain.SignedInventoryObservation, want codes.Code) {
+		raw, _ := json.Marshal(proof)
+		_, err := client.RecordInventoryObservation(ctx, &v1.RecordInventoryObservationRequest{SignedObservation: raw})
+		if status.Code(err) != want {
+			t.Fatalf("node observation status: got %v want %v", err, want)
+		}
+	}
+	record(node, lastProof, codes.OK)
+	record(node, initialProof, codes.FailedPrecondition)
+	other, _ := connect(inventoryFirstGRPC, machines.unassigned)
+	record(other, lastProof, codes.PermissionDenied)
+	wrongScope := lastProof
+	wrongScope.Observation.Scope.NodeID = "other-node"
+	record(node, wrongScope, codes.PermissionDenied)
+	badSignature := lastProof
+	badSignature.Observation.Sequence++
+	record(node, badSignature, codes.FailedPrecondition)
+	// Signed control fixtures cover protocol transitions; the positive samples
+	// above come from real netlink/sysfs, not an invented OS reboot.
+	bootFixture := lastProof.Observation
+	bootFixture.BootID = uuid.NewString()
+	bootFixture.PreviousBootID = lastProof.Observation.BootID
+	bootFixture.Sequence = 1
+	bootFixture.ObservedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	newBoot, err := domain.SignInventoryObservation(bootFixture, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record(node, newBoot, codes.OK)
+	record(node, lastProof, codes.FailedPrecondition)
+	query.Set("ingressPointId", "point-b")
+	for _, client := range []*http.Client{first, second} {
+		if read(client, query, 200).Freshness != v1.InventoryFreshness_INVENTORY_FRESHNESS_STALE {
+			t.Fatal("retired node boot remained fresh at another point")
+		}
+	}
+	query.Set("ingressPointId", "point-a")
+	page := read(first, query, 200)
+	query.Set("pageToken", page.NextPageToken)
+	change.OperationID, change.ExpectedRevision = "inventory-native-revoke", 2
+	change.Read = initial[inventoryNativeScope.TenantID].Read
+	runServeTestAuthorize(t, ctx, dir, operator, change, 3)
+	for _, client := range []*http.Client{first, second} {
+		read(client, query, 403)
+	}
+	if _, err := machineRead.GetInventoryObservation(ctx, &v1.GetInventoryObservationRequest{TenantId: inventoryNativeScope.TenantID, NodeId: inventoryNativeScope.NodeID, NamespaceId: inventoryNativeScope.NamespaceID,
+		IngressPointId: "point-a", SourceKind: v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK, SourceKey: "native"}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("mTLS read survived revocation: %v", err)
+	}
+	after, err := intent.Get(ctx, rolePrefix, clientv3.WithPrefix())
+	if err != nil || len(after.Kvs) != len(before.Kvs) {
+		t.Fatal("discovery changed point-local roles")
+	}
+	for i, row := range before.Kvs {
+		if !bytes.Equal(row.Key, after.Kvs[i].Key) || !bytes.Equal(row.Value, after.Kvs[i].Value) || row.ModRevision != after.Kvs[i].ModRevision {
+			t.Fatal("discovery inherited or modified a role")
+		}
+	}
+	t.Log("real Linux CLI collection, mTLS signed ingestion, durable process restarts, rename/delete/same-name recreation and exact paginated HTTPS reads passed on both serve replicas; point-local roles were unchanged")
+	t.Log("cross-scope/unassigned node reports, signature changes, old sequence and retired boot were rejected; current-boot freshness and read revocation applied across both replicas")
+}

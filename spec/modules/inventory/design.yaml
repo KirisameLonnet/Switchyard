@@ -53,6 +53,16 @@ designDescriptions:
           首次发现的节点、接口和角色默认只读纳管观察，保留原生行为并标为 unmanaged。只有显式选择托管范围、确认所有权并绑定有效策略后才进入受管下发；新角色不能自动继承同名角色策略，也不能因发现即切断整个入口。删除策略或解绑必须作为有预览的变更，说明恢复的原生行为与影响范围。
 
           显式登记只创建指定租户、节点和接入点的 unmanaged 角色。活动意图权威以单个事务保存登记和不可变的 ID 保留记录。原内容可精确重试，冲突登记和已保留但缺少原记录的 ID 不可重用。别名缺省和空值有别。正式 HTTPS 和启用的专用 mTLS gRPC 按租户和角色 ID 提供读取，要求 inventory.get-subject。读事务同时核对授权栅栏、代次及登记与保留记录的一致性。此入口用于明确登记，原生发现、身份匹配及策略绑定仍按上述约束执行。
+
+          原生完整观察使用 switchyard.inventory-observation.v1 的规范 JSON 和 Ed25519 签名。签名绑定活动独立权威的 ID、epoch、generation，以及 tenant/node/namespace/ingressPoint、来源种类与原生观察域键、内核 bootId、previousBootId、sequence、observedAt 和完整快照摘要。NodeInventoryService 仅接受专用客户端 CA 验证且已登记证书摘要的 mTLS 调用，节点作用域由服务端证书登记取得，不能从上报字段取得。节点签名公钥须在独立权威的 routedSigners 登记；发现上报不授予策略操作权。当前 serve 沿用 routedReceiptNodes 的证书作用域登记；专用 grpc.inventory 未启用时不提供节点清单 RPC。
+
+          观察按来源保存原件、水位和不可变启动历史，节点作用域另保存全局启动水位。首条来源序列必须为 1；同一启动的新序列和观察时间都严格递增，允许跳过未送达序列。新启动必须携带当前启动为 previousBootId、以序列 1 提交完整观察；同节点其他接入点旧启动的最后观察随即变为 stale。退役启动不能复活。两分钟内且最多领先本机两秒的观察才可推进；精确原字节重试只返回原接收确认，不改观察时间。缺少部分历史、未知版本、错误签名和摘要均关闭读取或写入，不能当作首次观察。包括精确重试在内，最终事务均受独立活动写权威约束。
+
+          节点经 GetInventoryCursor 读取自身作用域的原始签名及全局启动水位，供进程重启续发。node-linux-inventory 从 netlink 接口枚举及 sysfs 读取真实名称、原生 ifalias 描述、地址族、operstate 和 MTU，并核对配置的网络 namespace device/inode。内核 bootId 与 namespace、sysfs 对象 device/inode 的组合仅证明本次内核对象的局部连续性，不冒充跨启动稳定的原生配置键。未有配置身份的 Linux 接口始终标为 identity=uncertain、unmanaged，可见性为 unknown；不能由接口枚举推断逐客户端身份或可达出口。
+
+          节点私有日志目录内的签名 inventory-reporter.json 原子保存分配的接口 UUID、删除 tombstone 和待发送原签名，先持久化再发网。ACK 丢失后重放相同原件；确认后才移除待发送项。已验证连续对象的改名保持 UUID；已观察删除或无法证明连续性时分配新 UUID。记录丢失而中央已有该来源观察、签名损坏、日志超过容量或未获执行锁时明确失败，不从名称恢复映射。退役代次或内核启动的待发送项归档，不能重新标记时间后发送。映射不写入角色、别名、绑定或网络意图。
+
+          InventoryService.GetInventoryObservation 与 HTTPS GET /v1/inventory/observation 按精确 tenant/node/namespace/ingressPoint/source 读取。inventory.get-observation 对 nodeId 单独授权，已有 inventory.get-subject 或策略读取权不会隐含此权利。每页在同一最终事务核对授权 fence/epoch 和形成结果的全部观察及启动记录。默认 32、最多 128 个接口，页游标绑定原签名原件摘要及页大小；任一观察字段变化返回 INVENTORY_CHANGED，要求从第一页重读。分页不缓存授权。没有观察返回 unknown；过期或退役启动返回原时间和 stale。完整节点、接入点角色与出口的汇总清单及平台专用配置身份采集仍需后续实现，不能由此单来源投影宣称完成。
     requiredViews:
       - information
       - algorithm

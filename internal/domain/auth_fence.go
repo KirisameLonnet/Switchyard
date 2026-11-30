@@ -1,11 +1,12 @@
 package domain
 
 const (
-	AuthOperationInventoryRead = "inventory.get-subject"
-	AuthOperationIntentRead    = "intent.get-current"
-	AuthOperationWorkRead      = "operation.get-commit-work"
-	AuthOperationArtifactRead  = "operation.get-commit-work-artifact"
-	AuthOperationWorkList      = "operation.list-commit-work"
+	AuthOperationInventoryRead            = "inventory.get-subject"
+	AuthOperationInventoryObservationRead = "inventory.get-observation"
+	AuthOperationIntentRead               = "intent.get-current"
+	AuthOperationWorkRead                 = "operation.get-commit-work"
+	AuthOperationArtifactRead             = "operation.get-commit-work-artifact"
+	AuthOperationWorkList                 = "operation.list-commit-work"
 )
 
 // AuthFencePhase is the persisted tenant authorization fence phase.

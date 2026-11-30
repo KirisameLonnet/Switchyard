@@ -25,6 +25,7 @@ func RegisterHTTP(server *khttp.Server, service *Service) error {
 	if server == nil || !service.configured() {
 		return fmt.Errorf("configured HTTP server and inventory service are required")
 	}
+	registerObservationHTTP(server, service)
 	server.Route("/").GET("/v1/ingress-subject", func(ctx khttp.Context) error {
 		ctx.Response().Header().Set("Cache-Control", "no-store")
 		request := ctx.Request()

@@ -222,6 +222,62 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.SubmitIntentResponse'
+    /v1/inventory/observation:
+        get:
+            tags:
+                - InventoryService
+            description: |-
+                Reads an explicitly authorized node/source snapshot. Pagination is bound
+                 to one signed observation; a replacement requires restarting pagination.
+            operationId: InventoryService_GetInventoryObservation
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: ingressPointId
+                  in: query
+                  schema:
+                    type: string
+                - name: sourceKind
+                  in: query
+                  schema:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                - name: sourceKey
+                  in: query
+                  schema:
+                    type: string
+                - name: pageSize
+                  in: query
+                  description: Zero selects the server default. Maximum 128 interfaces per response.
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetInventoryObservationResponse'
 components:
     schemas:
         switchyard.v1.CommitWorkSummary:
@@ -295,6 +351,27 @@ components:
             properties:
                 subject:
                     $ref: '#/components/schemas/switchyard.v1.IngressSubject'
+        switchyard.v1.GetInventoryObservationResponse:
+            type: object
+            properties:
+                freshness:
+                    enum:
+                        - INVENTORY_FRESHNESS_UNSPECIFIED
+                        - INVENTORY_FRESHNESS_UNKNOWN
+                        - INVENTORY_FRESHNESS_FRESH
+                        - INVENTORY_FRESHNESS_STALE
+                    type: string
+                    format: enum
+                observation:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.InventoryObservationMetadata'
+                    description: Absent for unknown state. Stale observations retain their original time.
+                interfaces:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NativeInventoryInterface'
+                nextPageToken:
+                    type: string
         switchyard.v1.IngressSubject:
             type: object
             properties:
@@ -317,6 +394,57 @@ components:
                     type: string
                     format: enum
             description: IngressSubject is scoped to an ingress point, not a global device identity.
+        switchyard.v1.InventoryObservationMetadata:
+            type: object
+            properties:
+                schemaVersion:
+                    type: string
+                authorityId:
+                    type: string
+                authorityEpoch:
+                    type: string
+                authorityGeneration:
+                    type: string
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                ingressPointId:
+                    type: string
+                sourceKind:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                sourceKey:
+                    type: string
+                bootId:
+                    type: string
+                previousBootId:
+                    type: string
+                sequence:
+                    type: string
+                observedAt:
+                    type: string
+                snapshotHash:
+                    type: string
+                observationSha256:
+                    type: string
+                complete:
+                    type: boolean
+                visibility:
+                    enum:
+                        - INVENTORY_VISIBILITY_UNSPECIFIED
+                        - INVENTORY_VISIBILITY_UNKNOWN
+                        - INVENTORY_VISIBILITY_INDIVIDUAL
+                        - INVENTORY_VISIBILITY_AGGREGATE
+                    type: string
+                    format: enum
         switchyard.v1.ListCommitWorkResponse:
             type: object
             properties:
@@ -331,6 +459,47 @@ components:
                 nextBeforeRevision:
                     type: string
                     description: Zero means the page reaches the first resource revision.
+        switchyard.v1.NativeInventoryInterface:
+            type: object
+            properties:
+                interfaceId:
+                    type: string
+                identity:
+                    enum:
+                        - INVENTORY_INTERFACE_IDENTITY_UNSPECIFIED
+                        - INVENTORY_INTERFACE_IDENTITY_KNOWN
+                        - INVENTORY_INTERFACE_IDENTITY_UNCERTAIN
+                    type: string
+                    format: enum
+                nativeConfigId:
+                    type: string
+                nativeName:
+                    type: string
+                nativeDescription:
+                    type: string
+                addressFamilies:
+                    type: array
+                    items:
+                        type: string
+                link:
+                    enum:
+                        - INVENTORY_LINK_STATE_UNSPECIFIED
+                        - INVENTORY_LINK_STATE_UP
+                        - INVENTORY_LINK_STATE_DOWN
+                        - INVENTORY_LINK_STATE_UNKNOWN
+                    type: string
+                    format: enum
+                mtu:
+                    type: integer
+                    format: uint32
+                managementState:
+                    enum:
+                        - MANAGEMENT_STATE_UNSPECIFIED
+                        - MANAGEMENT_STATE_UNMANAGED
+                        - MANAGEMENT_STATE_MANAGED
+                    type: string
+                    description: Observation alone never makes an interface managed.
+                    format: enum
         switchyard.v1.PreviewAction:
             type: object
             properties:

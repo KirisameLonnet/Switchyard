@@ -137,6 +137,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory/observation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Reads an explicitly authorized node/source snapshot. Pagination is bound
+         *      to one signed observation; a replacement requires restarting pagination.
+         */
+        get: operations["InventoryService_GetInventoryObservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -184,6 +204,17 @@ export interface components {
         "switchyard.v1.GetIngressSubjectResponse": {
             subject?: components["schemas"]["switchyard.v1.IngressSubject"];
         };
+        "switchyard.v1.GetInventoryObservationResponse": {
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            freshness?: "INVENTORY_FRESHNESS_UNSPECIFIED" | "INVENTORY_FRESHNESS_UNKNOWN" | "INVENTORY_FRESHNESS_FRESH" | "INVENTORY_FRESHNESS_STALE";
+            /** @description Absent for unknown state. Stale observations retain their original time. */
+            observation?: components["schemas"]["switchyard.v1.InventoryObservationMetadata"];
+            interfaces?: components["schemas"]["switchyard.v1.NativeInventoryInterface"][];
+            nextPageToken?: string;
+        };
         /** @description IngressSubject is scoped to an ingress point, not a global device identity. */
         "switchyard.v1.IngressSubject": {
             tenantId?: string;
@@ -198,12 +229,65 @@ export interface components {
              */
             managementState?: "MANAGEMENT_STATE_UNSPECIFIED" | "MANAGEMENT_STATE_UNMANAGED" | "MANAGEMENT_STATE_MANAGED";
         };
+        "switchyard.v1.InventoryObservationMetadata": {
+            schemaVersion?: string;
+            authorityId?: string;
+            authorityEpoch?: string;
+            authorityGeneration?: string;
+            tenantId?: string;
+            nodeId?: string;
+            namespaceId?: string;
+            ingressPointId?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            sourceKind?: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+            sourceKey?: string;
+            bootId?: string;
+            previousBootId?: string;
+            sequence?: string;
+            observedAt?: string;
+            snapshotHash?: string;
+            observationSha256?: string;
+            complete?: boolean;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            visibility?: "INVENTORY_VISIBILITY_UNSPECIFIED" | "INVENTORY_VISIBILITY_UNKNOWN" | "INVENTORY_VISIBILITY_INDIVIDUAL" | "INVENTORY_VISIBILITY_AGGREGATE";
+        };
         "switchyard.v1.ListCommitWorkResponse": {
             tenantId?: string;
             resourceId?: string;
             items?: components["schemas"]["switchyard.v1.CommitWorkSummary"][];
             /** @description Zero means the page reaches the first resource revision. */
             nextBeforeRevision?: string;
+        };
+        "switchyard.v1.NativeInventoryInterface": {
+            interfaceId?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            identity?: "INVENTORY_INTERFACE_IDENTITY_UNSPECIFIED" | "INVENTORY_INTERFACE_IDENTITY_KNOWN" | "INVENTORY_INTERFACE_IDENTITY_UNCERTAIN";
+            nativeConfigId?: string;
+            nativeName?: string;
+            nativeDescription?: string;
+            addressFamilies?: string[];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            link?: "INVENTORY_LINK_STATE_UNSPECIFIED" | "INVENTORY_LINK_STATE_UP" | "INVENTORY_LINK_STATE_DOWN" | "INVENTORY_LINK_STATE_UNKNOWN";
+            /** Format: uint32 */
+            mtu?: number;
+            /**
+             * Format: enum
+             * @description Observation alone never makes an interface managed.
+             * @enum {string}
+             */
+            managementState?: "MANAGEMENT_STATE_UNSPECIFIED" | "MANAGEMENT_STATE_UNMANAGED" | "MANAGEMENT_STATE_MANAGED";
         };
         "switchyard.v1.PreviewAction": {
             kind?: string;
@@ -547,6 +631,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.SubmitIntentResponse"];
+                };
+            };
+        };
+    };
+    InventoryService_GetInventoryObservation: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                nodeId?: string;
+                namespaceId?: string;
+                ingressPointId?: string;
+                sourceKind?: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+                sourceKey?: string;
+                /** @description Zero selects the server default. Maximum 128 interfaces per response. */
+                pageSize?: number;
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.GetInventoryObservationResponse"];
                 };
             };
         };

@@ -228,7 +228,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("preview service: %w", err)
 	}
-	inventoryService, err := inventory.NewFenced(controlAuth, ingressSubjectQuery{store: store, authorizer: authz})
+	inventoryService, err := inventory.NewFenced(controlAuth, ingressSubjectQuery{store: store, authorizer: authz}, inventoryObservationQuery{store: store, authorizer: authz})
 	if err != nil {
 		return fmt.Errorf("inventory service: %w", err)
 	}
@@ -313,7 +313,19 @@ func runServe(args []string) error {
 	}
 	grpcServers := []grpcServer{currentIntentGRPC, releaseGRPC, workGRPC, previewGRPC}
 	if c.GRPC.Inventory != "" {
-		inventoryGRPC, err := inventory.NewGRPCServer(inventoryService, serverCreds)
+		var observers []*inventory.ObservationService
+		if len(c.RoutedReceiptNodes) != 0 {
+			nodes := make([]inventory.NodeObservationPrincipal, len(c.RoutedReceiptNodes))
+			for i, node := range c.RoutedReceiptNodes {
+				nodes[i] = inventory.NodeObservationPrincipal{CertificateSHA256: node.CertificateSHA256, Scope: node.Scope}
+			}
+			observer, err := inventory.NewObservationService(clientmtls.Authenticator{}, store, nodes)
+			if err != nil {
+				return fmt.Errorf("inventory observation service: %w", err)
+			}
+			observers = append(observers, observer)
+		}
+		inventoryGRPC, err := inventory.NewGRPCServer(inventoryService, serverCreds, observers...)
 		if err != nil {
 			return fmt.Errorf("inventory gRPC server: %w", err)
 		}

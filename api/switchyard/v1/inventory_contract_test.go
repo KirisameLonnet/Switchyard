@@ -28,6 +28,10 @@ type inventoryGRPCStub struct {
 	UnimplementedInventoryServiceServer
 }
 
+func (s *inventoryBindingStub) GetInventoryObservation(_ context.Context, req *GetInventoryObservationRequest) (*GetInventoryObservationResponse, error) {
+	return &GetInventoryObservationResponse{Freshness: InventoryFreshness_INVENTORY_FRESHNESS_UNKNOWN}, nil
+}
+
 func (inventoryGRPCStub) GetIngressSubject(_ context.Context, req *GetIngressSubjectRequest) (*GetIngressSubjectResponse, error) {
 	return &GetIngressSubjectResponse{Subject: &IngressSubject{TenantId: req.TenantId, SubjectId: req.SubjectId}}, nil
 }

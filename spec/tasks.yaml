@@ -12616,7 +12616,7 @@ tasks:
       - icsm-116
     dependsOn:
       - icsm-909
-    notes: icsm-1025 证实正式 HTTPS/mTLS 的角色点读、授权栅栏及原子限定登记。独立原生观察和 mTLS 接入为未提交工作，尚不作为已交付证明；剩余正式清单 icsm-1058、角色绑定 icsm-1059、对象与出口 icsm-1060、审计 icsm-1061 分别验收。跨租户失权及并发约束保持。
+    notes: icsm-1025 证实正式 HTTPS/mTLS 的角色点读、授权栅栏及原子限定登记。icsm-1088 已验证 Linux 单来源原生采集、签名 mTLS 上报及授权分页投影；完整清单 icsm-1058 仍进行中，角色绑定 icsm-1059、对象与出口 icsm-1060、审计 icsm-1061 分别验收。跨租户失权及并发约束保持。
   - id: icsm-937
     title: 完成业务控制台角色绑定至故障定位的浏览器主流程
     status: ready
@@ -13590,6 +13590,17 @@ tasks:
       - icsm-108
     dependsOn:
       - icsm-909
+    lifecycle: active
+    readiness: ready
+    notes: icsm-1088 已验证 Linux 真实 netlink/sysfs 采集、mTLS 签名上报、节点原签名续发水位及授权分页读取。私有签名身份映射与待发送原件先持久化，实测多进程续发、改名保持 ID、删除同名重建使用新 ID；两副本 HTTPS/mTLS 读取和撤权即时生效，登记的两接入点角色原字节与修订均不变。独立 etcd 已实测实际过期重放、并发启动、旧启动和序列、缺损历史及授权修订。当前 Linux 接口明确 uncertain/unmanaged，可见性 unknown。仍需 OpenWrt/OPNsense 专用配置采集、跨启动身份依据及节点/角色/出口汇总清单，任务保持 active，未重做既有角色点读验收。
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-30T18:07:26.828Z
+      until: 2026-12-01T06:07:26.828Z
+      epoch: 1
   - id: icsm-1059
     title: 交付角色绑定与解绑的正式预览和修订提交
     status: ready

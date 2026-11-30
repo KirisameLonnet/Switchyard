@@ -82,6 +82,7 @@ type SubjectQuery interface {
 type Service struct {
 	authenticator Authenticator
 	query         SubjectQuery
+	observations  ObservationQuery
 }
 
 // New preserves the separate decision and read boundaries for existing callers.
@@ -94,11 +95,15 @@ func New(authenticator Authenticator, authorizer Authorizer, reader SubjectReade
 }
 
 // NewFenced constructs the service with a query that owns the read fence.
-func NewFenced(authenticator Authenticator, query SubjectQuery) (*Service, error) {
-	if isNil(authenticator) || isNil(query) {
+func NewFenced(authenticator Authenticator, query SubjectQuery, observations ...ObservationQuery) (*Service, error) {
+	if isNil(authenticator) || isNil(query) || len(observations) > 1 || len(observations) == 1 && isNil(observations[0]) {
 		return nil, fmt.Errorf("inventory service requires authenticator and scoped subject query")
 	}
-	return &Service{authenticator: authenticator, query: query}, nil
+	service := &Service{authenticator: authenticator, query: query}
+	if len(observations) == 1 {
+		service.observations = observations[0]
+	}
+	return service, nil
 }
 
 type detachedSubjectQuery struct {

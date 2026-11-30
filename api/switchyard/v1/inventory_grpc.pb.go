@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	InventoryService_GetIngressSubject_FullMethodName = "/switchyard.v1.InventoryService/GetIngressSubject"
+	InventoryService_GetIngressSubject_FullMethodName       = "/switchyard.v1.InventoryService/GetIngressSubject"
+	InventoryService_GetInventoryObservation_FullMethodName = "/switchyard.v1.InventoryService/GetInventoryObservation"
 )
 
 // InventoryServiceClient is the client API for InventoryService service.
@@ -34,6 +35,9 @@ type InventoryServiceClient interface {
 	// and subject. It must not infer identity from names. IDs are identifiers,
 	// not tokens, passwords or other authentication credentials.
 	GetIngressSubject(ctx context.Context, in *GetIngressSubjectRequest, opts ...grpc.CallOption) (*GetIngressSubjectResponse, error)
+	// Reads an explicitly authorized node/source snapshot. Pagination is bound
+	// to one signed observation; a replacement requires restarting pagination.
+	GetInventoryObservation(ctx context.Context, in *GetInventoryObservationRequest, opts ...grpc.CallOption) (*GetInventoryObservationResponse, error)
 }
 
 type inventoryServiceClient struct {
@@ -54,6 +58,16 @@ func (c *inventoryServiceClient) GetIngressSubject(ctx context.Context, in *GetI
 	return out, nil
 }
 
+func (c *inventoryServiceClient) GetInventoryObservation(ctx context.Context, in *GetInventoryObservationRequest, opts ...grpc.CallOption) (*GetInventoryObservationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetInventoryObservationResponse)
+	err := c.cc.Invoke(ctx, InventoryService_GetInventoryObservation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InventoryServiceServer is the server API for InventoryService service.
 // All implementations must embed UnimplementedInventoryServiceServer
 // for forward compatibility.
@@ -66,6 +80,9 @@ type InventoryServiceServer interface {
 	// and subject. It must not infer identity from names. IDs are identifiers,
 	// not tokens, passwords or other authentication credentials.
 	GetIngressSubject(context.Context, *GetIngressSubjectRequest) (*GetIngressSubjectResponse, error)
+	// Reads an explicitly authorized node/source snapshot. Pagination is bound
+	// to one signed observation; a replacement requires restarting pagination.
+	GetInventoryObservation(context.Context, *GetInventoryObservationRequest) (*GetInventoryObservationResponse, error)
 	mustEmbedUnimplementedInventoryServiceServer()
 }
 
@@ -78,6 +95,9 @@ type UnimplementedInventoryServiceServer struct{}
 
 func (UnimplementedInventoryServiceServer) GetIngressSubject(context.Context, *GetIngressSubjectRequest) (*GetIngressSubjectResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetIngressSubject not implemented")
+}
+func (UnimplementedInventoryServiceServer) GetInventoryObservation(context.Context, *GetInventoryObservationRequest) (*GetInventoryObservationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetInventoryObservation not implemented")
 }
 func (UnimplementedInventoryServiceServer) mustEmbedUnimplementedInventoryServiceServer() {}
 func (UnimplementedInventoryServiceServer) testEmbeddedByValue()                          {}
@@ -118,6 +138,24 @@ func _InventoryService_GetIngressSubject_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InventoryService_GetInventoryObservation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetInventoryObservationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InventoryServiceServer).GetInventoryObservation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InventoryService_GetInventoryObservation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InventoryServiceServer).GetInventoryObservation(ctx, req.(*GetInventoryObservationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InventoryService_ServiceDesc is the grpc.ServiceDesc for InventoryService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -128,6 +166,162 @@ var InventoryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetIngressSubject",
 			Handler:    _InventoryService_GetIngressSubject_Handler,
+		},
+		{
+			MethodName: "GetInventoryObservation",
+			Handler:    _InventoryService_GetInventoryObservation_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "switchyard/v1/inventory.proto",
+}
+
+const (
+	NodeInventoryService_RecordInventoryObservation_FullMethodName = "/switchyard.v1.NodeInventoryService/RecordInventoryObservation"
+	NodeInventoryService_GetInventoryCursor_FullMethodName         = "/switchyard.v1.NodeInventoryService/GetInventoryCursor"
+)
+
+// NodeInventoryServiceClient is the client API for NodeInventoryService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Node reports use the dedicated mTLS inventory listener. HTTP does not expose
+// this write. The certificate fixes tenant/node/namespace independently of
+// the signed canonical envelope; signing identity is checked by the authority.
+type NodeInventoryServiceClient interface {
+	RecordInventoryObservation(ctx context.Context, in *RecordInventoryObservationRequest, opts ...grpc.CallOption) (*RecordInventoryObservationResponse, error)
+	// Reads only the authenticated node's own stream so durable reporters can
+	// reconcile an unknown acknowledgement or a real node reboot.
+	GetInventoryCursor(ctx context.Context, in *GetInventoryCursorRequest, opts ...grpc.CallOption) (*GetInventoryCursorResponse, error)
+}
+
+type nodeInventoryServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewNodeInventoryServiceClient(cc grpc.ClientConnInterface) NodeInventoryServiceClient {
+	return &nodeInventoryServiceClient{cc}
+}
+
+func (c *nodeInventoryServiceClient) RecordInventoryObservation(ctx context.Context, in *RecordInventoryObservationRequest, opts ...grpc.CallOption) (*RecordInventoryObservationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordInventoryObservationResponse)
+	err := c.cc.Invoke(ctx, NodeInventoryService_RecordInventoryObservation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nodeInventoryServiceClient) GetInventoryCursor(ctx context.Context, in *GetInventoryCursorRequest, opts ...grpc.CallOption) (*GetInventoryCursorResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetInventoryCursorResponse)
+	err := c.cc.Invoke(ctx, NodeInventoryService_GetInventoryCursor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// NodeInventoryServiceServer is the server API for NodeInventoryService service.
+// All implementations must embed UnimplementedNodeInventoryServiceServer
+// for forward compatibility.
+//
+// Node reports use the dedicated mTLS inventory listener. HTTP does not expose
+// this write. The certificate fixes tenant/node/namespace independently of
+// the signed canonical envelope; signing identity is checked by the authority.
+type NodeInventoryServiceServer interface {
+	RecordInventoryObservation(context.Context, *RecordInventoryObservationRequest) (*RecordInventoryObservationResponse, error)
+	// Reads only the authenticated node's own stream so durable reporters can
+	// reconcile an unknown acknowledgement or a real node reboot.
+	GetInventoryCursor(context.Context, *GetInventoryCursorRequest) (*GetInventoryCursorResponse, error)
+	mustEmbedUnimplementedNodeInventoryServiceServer()
+}
+
+// UnimplementedNodeInventoryServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedNodeInventoryServiceServer struct{}
+
+func (UnimplementedNodeInventoryServiceServer) RecordInventoryObservation(context.Context, *RecordInventoryObservationRequest) (*RecordInventoryObservationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordInventoryObservation not implemented")
+}
+func (UnimplementedNodeInventoryServiceServer) GetInventoryCursor(context.Context, *GetInventoryCursorRequest) (*GetInventoryCursorResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetInventoryCursor not implemented")
+}
+func (UnimplementedNodeInventoryServiceServer) mustEmbedUnimplementedNodeInventoryServiceServer() {}
+func (UnimplementedNodeInventoryServiceServer) testEmbeddedByValue()                              {}
+
+// UnsafeNodeInventoryServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to NodeInventoryServiceServer will
+// result in compilation errors.
+type UnsafeNodeInventoryServiceServer interface {
+	mustEmbedUnimplementedNodeInventoryServiceServer()
+}
+
+func RegisterNodeInventoryServiceServer(s grpc.ServiceRegistrar, srv NodeInventoryServiceServer) {
+	// If the following call pancis, it indicates UnimplementedNodeInventoryServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&NodeInventoryService_ServiceDesc, srv)
+}
+
+func _NodeInventoryService_RecordInventoryObservation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordInventoryObservationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeInventoryServiceServer).RecordInventoryObservation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeInventoryService_RecordInventoryObservation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeInventoryServiceServer).RecordInventoryObservation(ctx, req.(*RecordInventoryObservationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NodeInventoryService_GetInventoryCursor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetInventoryCursorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeInventoryServiceServer).GetInventoryCursor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeInventoryService_GetInventoryCursor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeInventoryServiceServer).GetInventoryCursor(ctx, req.(*GetInventoryCursorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// NodeInventoryService_ServiceDesc is the grpc.ServiceDesc for NodeInventoryService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var NodeInventoryService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "switchyard.v1.NodeInventoryService",
+	HandlerType: (*NodeInventoryServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "RecordInventoryObservation",
+			Handler:    _NodeInventoryService_RecordInventoryObservation_Handler,
+		},
+		{
+			MethodName: "GetInventoryCursor",
+			Handler:    _NodeInventoryService_GetInventoryCursor_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

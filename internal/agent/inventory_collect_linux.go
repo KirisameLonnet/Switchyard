@@ -1,0 +1,122 @@
+//go:build linux
+
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"switchyard/internal/domain"
+)
+
+type LinuxInventoryCollector struct {
+	NamespaceDevice uint64 `json:"namespaceDevice"`
+	NamespaceInode  uint64 `json:"namespaceInode"`
+}
+
+// Collect uses the current kernel netlink interface census and sysfs native
+// alias/state. A boot/netns/kobject cookie proves local continuity for rename;
+// it is never advertised as a stable native configuration ID. Without such a
+// configuration identity, interfaces remain explicitly uncertain/unmanaged.
+func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCensus, error) {
+	var empty NativeInventoryCensus
+	if ctx == nil || c.NamespaceDevice == 0 || c.NamespaceInode == 0 {
+		return empty, ErrInventoryReporter
+	}
+	namespace, err := os.Stat("/proc/self/ns/net")
+	if err != nil {
+		return empty, err
+	}
+	identity, ok := namespace.Sys().(*syscall.Stat_t)
+	if !ok || uint64(identity.Dev) != c.NamespaceDevice || identity.Ino != c.NamespaceInode {
+		return empty, ErrInventoryReporter
+	}
+	boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		return empty, err
+	}
+	bootID := strings.TrimSpace(string(boot))
+	if !domain.ValidInventoryBootID(bootID) {
+		return empty, ErrInventoryReporter
+	}
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return empty, err
+	}
+	result := NativeInventoryCensus{BootID: bootID, Interfaces: make([]NativeInventoryInterface, 0, len(interfaces))}
+	for _, native := range interfaces {
+		if err := ctx.Err(); err != nil {
+			return empty, err
+		}
+		if native.Name == "" || filepath.Base(native.Name) != native.Name || native.MTU < 0 {
+			return empty, ErrInventoryReporter
+		}
+		path := filepath.Join("/sys/class/net", native.Name)
+		index, err := os.ReadFile(filepath.Join(path, "ifindex"))
+		if err != nil || strings.TrimSpace(string(index)) != strconv.Itoa(native.Index) {
+			return empty, ErrInventoryReporter
+		}
+		object, err := os.Stat(path)
+		if err != nil {
+			return empty, err
+		}
+		stat, ok := object.Sys().(*syscall.Stat_t)
+		if !ok {
+			return empty, ErrInventoryReporter
+		}
+		alias, err := os.ReadFile(filepath.Join(path, "ifalias"))
+		if err != nil {
+			return empty, err
+		}
+		state, err := os.ReadFile(filepath.Join(path, "operstate"))
+		if err != nil {
+			return empty, err
+		}
+		link := domain.InventoryLinkUnknown
+		switch strings.TrimSpace(string(state)) {
+		case "up":
+			link = domain.InventoryLinkUp
+		case "down", "notpresent", "lowerlayerdown":
+			link = domain.InventoryLinkDown
+		case "unknown", "dormant", "testing":
+		default:
+			return empty, ErrInventoryReporter
+		}
+		addresses, err := native.Addrs()
+		if err != nil {
+			return empty, err
+		}
+		families := map[string]bool{}
+		for _, address := range addresses {
+			ip, _, err := net.ParseCIDR(address.String())
+			if err != nil {
+				return empty, err
+			}
+			if ip.To4() != nil {
+				families["ipv4"] = true
+			} else if ip.To16() != nil {
+				families["ipv6"] = true
+			} else {
+				return empty, ErrInventoryReporter
+			}
+		}
+		list := make([]string, 0, len(families))
+		for family := range families {
+			list = append(list, family)
+		}
+		sort.Strings(list)
+		cookie := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%d/%d/%d", bootID, c.NamespaceDevice, c.NamespaceInode, uint64(stat.Dev), stat.Ino)))
+		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: hex.EncodeToString(cookie[:]), Interface: domain.InventoryInterface{
+			Identity: domain.InventoryInterfaceUncertain, NativeName: native.Name, NativeDescription: strings.TrimSuffix(string(alias), "\n"), AddressFamilies: list, Link: link, MTU: uint32(native.MTU)}})
+	}
+	return result, nil
+}

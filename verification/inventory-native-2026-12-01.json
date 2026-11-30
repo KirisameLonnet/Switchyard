@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1058",
+  "evidence": "icsm-1088",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "2934a0a",
+    "testedNativeSourceTree": "3e7ca1b3296229439d177d876839c2d8718fa188",
+    "scope": "独立交付树，复用并完成已有签名观察草稿；排除预存过境脚本及旧的未提交验证记录。规范和证据元数据随后加入。"
+  },
+  "environment": {
+    "control": "Go 1.27.4、Ory Kratos 26.2.0、PostgreSQL 17.7、两个实际 serve；独立恢复权威与意图 etcd 3.6.17 各一个，TLS 与集群身份独立。",
+    "native": "Linux 6.18.60-2-cachyos-lts、实际内核 netlink 枚举和 sysfs 原生属性；隔离 namespace 中的真实 dummy 接口具有 IPv4/IPv6 地址。",
+    "isolation": "rootless Docker network-none；原生节点仅在共享的测试网络 namespace 中具有 NET_ADMIN。没有宿主或生产路由修改。",
+    "identities": "正式 grpc.inventory 专用 CA 验证节点证书摘要；独立权威登记作用域 Ed25519 公钥；节点 etcd 身份只读精确 head/epoch/镜像，观察只能通过正式 mTLS RPC 上报。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-inventory-observation",
+      "exit": 0,
+      "durationSeconds": 6.02,
+      "sourceTree": "3e7ca1b3296229439d177d876839c2d8718fa188",
+      "transcriptSha256": "f0a63f28fb51f1ddd3a8720159ab5f12d64c4918768977d676d0dc72b264bc77"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified-etcd-3.6.17> go test ./internal/adapters/etcd -run TestInventory -count=1 -v",
+      "exit": 0,
+      "durationSeconds": 8.286,
+      "transcriptSha256": "9c45165f73d39a27367677e8b388ffc4a6374ab9aa293da753c91cd09f3c878c",
+      "scope": "真实私有 etcd，授权操作隔离及精确修订读取、实际过期重放、并发启动与退役、破损历史和独立权威维护；采样对象为显式签名测试夹具。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "8cc4d272bccdab692e32f1bd64646b6ca418efb1",
+      "transcriptSha256": "6af40d9a570aa47ccbda92144269168b7bdb30b93507a6764a58ddbd5cf6d5a8",
+      "scope": "独立交付树的 Go 格式/vet/测试、协议生成一致性、前端测试/typecheck/构建及工作区检查；本项记录和总任务进度备注随后补入，不改变运行代码。"
+    }
+  ],
+  "verified": [
+    "正式 Linux CLI 在独立进程中执行五次，读取真实内核 bootId、接口 census、原生 ifalias、地址族、状态与 MTU。日志中的签名身份映射和发送原件在网络前原子持久化，中央以独立登记公钥验证签名。",
+    "同一内核对象真实改名后保持接口 UUID；实际删除后完整快照仅余 loopback，再以原名称创建新对象取得新 UUID 和新原生描述。没有依据名称或地址复用旧角色。",
+    "两实际 serve 使用同一 Ory 会话，通过正式 HTTPS 分页读取完全匹配原签名的接口列表、摘要、原时间和明确 uncertain/unmanaged/unknown；两个 mTLS 客户端也通过正式 gRPC 分页读取。",
+    "相同物理接口在第二接入点上报时具有独立来源序列；两份预先通过正式命令登记的 point-local 角色在全部采集中保存原字节和原 etcd 修订。",
+    "正式 mTLS RPC 拒绝未登记证书、跨节点作用域、改写签名和旧序列。显式签名的启动转换夹具推进节点全局启动水位，旧启动原件被拒绝，另一个接入点的旧观察在两副本立即 stale。",
+    "跨租户和无节点授权的 HTTPS 查询被拒绝；真实 authorize 在 PostgreSQL/etcd 发布撤权后，即使继续使用旧分页 token 和既有 mTLS 连接，两副本也立即拒绝读取。",
+    "限定单元测试验证 ACK 丢失后的原字节重放、删除 tombstone、损坏或丢失身份映射拒绝、分页绑定原件、快照变化冲突、严格 HTTP/generated-client 和 protobuf 线格式。"
+  ],
+  "limitations": [
+    "只交付 Linux 单来源观察链路。OpenWrt/OPNsense 原生配置身份采集、完整节点/接入点角色/出口汇总仍未实现，1058 保持 active。",
+    "Linux 的内核对象 cookie 只证明当前启动中的局部连续性；没有把 ifindex、名称、地址或 sysfs inode 冒充永久配置身份，所有 Linux 结果明确 uncertain，不能自动用于策略绑定。",
+    "进程续发和真实接口生命周期已验证；启动切换负例是有登记密钥的显式控制夹具，不是实际整机重启；实际过期由限定 etcd 测试使用临近过期的合法签名并等待自然时钟完成。",
+    "没有下游 NAT 客户端精度、出口可达性、吞吐规模、设备断电或磁盘满验收；仅枚举接口时保留可见性 unknown。",
+    "首轮因测试模式未签发只读节点证书而在夹具准备阶段失败；补齐证书准备后两轮成功，最后一轮还包含双副本 mTLS 正向读及跨租户拒绝。早期失败不计通过。"
+  ]
+}

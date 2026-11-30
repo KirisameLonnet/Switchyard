@@ -21,6 +21,10 @@ func (a *grpcAdapter) GetIngressSubject(ctx context.Context, req *v1.GetIngressS
 	return a.service.getIngressSubject(ctx, req)
 }
 
+func (a *grpcAdapter) GetInventoryObservation(ctx context.Context, req *v1.GetInventoryObservationRequest) (*v1.GetInventoryObservationResponse, error) {
+	return a.service.getInventoryObservation(ctx, req)
+}
+
 // RegisterGRPC binds the generated gRPC protocol to the configured service.
 func RegisterGRPC(registrar grpc.ServiceRegistrar, service *Service) error {
 	if isNil(registrar) || !service.configured() {
@@ -31,13 +35,16 @@ func RegisterGRPC(registrar grpc.ServiceRegistrar, service *Service) error {
 }
 
 // NewGRPCServer binds inventory on a dedicated bounded listener.
-func NewGRPCServer(service *Service, creds credentials.TransportCredentials) (*grpc.Server, error) {
-	if !service.configured() || isNil(creds) {
+func NewGRPCServer(service *Service, creds credentials.TransportCredentials, observers ...*ObservationService) (*grpc.Server, error) {
+	if !service.configured() || isNil(creds) || len(observers) > 1 || len(observers) == 1 && observers[0] == nil {
 		return nil, fmt.Errorf("configured inventory service and credentials are required")
 	}
-	server := grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(4<<10), grpc.MaxSendMsgSize(16<<10), grpc.ForceServerCodec(subjectCodec{}))
+	server := grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(InventoryEnvelopeLimit+4096), grpc.MaxSendMsgSize(InventoryEnvelopeLimit+4096), grpc.ForceServerCodec(subjectCodec{}))
 	if err := RegisterGRPC(server, service); err != nil {
 		return nil, err
+	}
+	if len(observers) == 1 {
+		v1.RegisterNodeInventoryServiceServer(server, observers[0])
 	}
 	return server, nil
 }
@@ -47,19 +54,64 @@ type subjectCodec struct{}
 func (subjectCodec) Name() string { return "proto" }
 
 func (subjectCodec) Marshal(value any) ([]byte, error) {
-	response, ok := value.(*v1.GetIngressSubjectResponse)
-	if !ok {
+	switch response := value.(type) {
+	case *v1.GetIngressSubjectResponse:
+		return proto.Marshal(response)
+	case *v1.GetInventoryObservationResponse:
+		return proto.Marshal(response)
+	case *v1.RecordInventoryObservationResponse:
+		return proto.Marshal(response)
+	case *v1.GetInventoryCursorResponse:
+		return proto.Marshal(response)
+	default:
 		return nil, fmt.Errorf("invalid inventory response")
 	}
-	return proto.Marshal(response)
 }
 
 func (subjectCodec) Unmarshal(raw []byte, value any) error {
-	request, ok := value.(*v1.GetIngressSubjectRequest)
-	if !ok || !validSubjectWire(raw) {
+	switch request := value.(type) {
+	case *v1.GetIngressSubjectRequest:
+		if len(raw) > 4<<10 || !validSubjectWire(raw) {
+			return fmt.Errorf("invalid inventory request")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.GetInventoryObservationRequest:
+		if len(raw) > 8<<10 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 2, 3: 2, 4: 2, 5: 0, 6: 2, 7: 0, 8: 2}) {
+			return fmt.Errorf("invalid inventory request")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.RecordInventoryObservationRequest:
+		if len(raw) > InventoryEnvelopeLimit+4096 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+			return fmt.Errorf("invalid inventory request")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.GetInventoryCursorRequest:
+		if len(raw) > 4<<10 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 0, 3: 2}) {
+			return fmt.Errorf("invalid inventory request")
+		}
+		return proto.Unmarshal(raw, request)
+	default:
 		return fmt.Errorf("invalid inventory request")
 	}
-	return proto.Unmarshal(raw, request)
+}
+
+func validInventoryWire(raw []byte, fields map[protowire.Number]protowire.Type) bool {
+	seen := make(map[protowire.Number]bool, len(fields))
+	for len(raw) != 0 {
+		number, kind, size := protowire.ConsumeTag(raw)
+		want, known := fields[number]
+		if size < 0 || !known || kind != want || seen[number] {
+			return false
+		}
+		seen[number] = true
+		raw = raw[size:]
+		size = protowire.ConsumeFieldValue(number, kind, raw)
+		if size < 0 {
+			return false
+		}
+		raw = raw[size:]
+	}
+	return true
 }
 
 func validSubjectWire(raw []byte) bool {

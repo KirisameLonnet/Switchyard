@@ -9,7 +9,7 @@ var errOpenWrtNativeRequired = errors.New("unsupported-capability: OpenWrt requi
 
 func checkNodePlatform(command string) error {
 	switch command {
-	case "node-prepare", "node-apply", "node-stage-takeover",
+	case "node-prepare", "node-apply", "node-stage-takeover", "node-linux-inventory",
 		"node-routed-prepare", "node-routed-prepare-egress", "node-routed-prepare-return",
 		"node-routed-protect-ingress", "node-routed-activate-ingress", "node-routed-follow-stages",
 		"node-routed-recover-activation",

@@ -1,0 +1,22 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1088
+    title: Linux 原生清单的签名上报与授权分页读取
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；Linux 6.18.60；rootless Docker network-none；etcd 3.6.17 独立权威与意图集群；真实 Ory/PostgreSQL 与双副本 serve。
+    scenario: 真实 netlink/sysfs 采集、进程重启、改名、删除同名重建、mTLS 签名上报、分页、两副本读及撤权；独立 etcd 实测过期、并发启动及授权修订。
+    version: base 2934a0a；原生联测树 3e7ca1b3296229439d177d876839c2d8718fa188；verification/inventory-native-2026-12-01.json
+    strength: moderate
+    activity: verification
+    method: 隔离原生联合测试及限定授权事务测试
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-inventory-observation；go test ./internal/adapters/etcd -run TestInventory
+    covers:
+      - icsm-63
+      - icsm-64
+      - icsm-65
+      - icsm-1058
+    limitations:
+      - 仅 Linux 单来源观察通道；OpenWrt/OPNsense 专用采集、跨启动配置身份、节点角色出口汇总未完成；启动切换负例使用已签名控制夹具，未做真实整机重启。任务 1058 保持 active。

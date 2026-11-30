@@ -19,6 +19,133 @@ service InventoryService {
       get: "/v1/ingress-subject"
     };
   }
+  // Reads an explicitly authorized node/source snapshot. Pagination is bound
+  // to one signed observation; a replacement requires restarting pagination.
+  rpc GetInventoryObservation(GetInventoryObservationRequest) returns (GetInventoryObservationResponse) {
+    option (google.api.http) = {get: "/v1/inventory/observation"};
+  }
+}
+
+// Node reports use the dedicated mTLS inventory listener. HTTP does not expose
+// this write. The certificate fixes tenant/node/namespace independently of
+// the signed canonical envelope; signing identity is checked by the authority.
+service NodeInventoryService {
+  rpc RecordInventoryObservation(RecordInventoryObservationRequest) returns (RecordInventoryObservationResponse);
+  // Reads only the authenticated node's own stream so durable reporters can
+  // reconcile an unknown acknowledgement or a real node reboot.
+  rpc GetInventoryCursor(GetInventoryCursorRequest) returns (GetInventoryCursorResponse);
+}
+
+message GetInventoryCursorRequest {
+  string ingress_point_id = 1 [(google.api.field_behavior) = REQUIRED];
+  InventorySourceKind source_kind = 2 [(google.api.field_behavior) = REQUIRED];
+  string source_key = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetInventoryCursorResponse {
+  string node_boot_id = 1;
+  string previous_node_boot_id = 2;
+  // Exact canonical original, absent if this source has never reported.
+  bytes signed_observation = 3;
+}
+
+message RecordInventoryObservationRequest {
+  // Canonical switchyard.inventory-observation.v1 signed JSON envelope.
+  bytes signed_observation = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordInventoryObservationResponse {
+  // An acknowledgement of the exact stored original, not a freshness refresh.
+  string snapshot_hash = 1;
+  uint64 sequence = 2;
+}
+
+message GetInventoryObservationRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 4 [(google.api.field_behavior) = REQUIRED];
+  InventorySourceKind source_kind = 5 [(google.api.field_behavior) = REQUIRED];
+  string source_key = 6 [(google.api.field_behavior) = REQUIRED];
+  // Zero selects the server default. Maximum 128 interfaces per response.
+  uint32 page_size = 7;
+  string page_token = 8;
+}
+
+message GetInventoryObservationResponse {
+  InventoryFreshness freshness = 1;
+  // Absent for unknown state. Stale observations retain their original time.
+  InventoryObservationMetadata observation = 2;
+  repeated NativeInventoryInterface interfaces = 3;
+  string next_page_token = 4;
+}
+
+message InventoryObservationMetadata {
+  string schema_version = 1;
+  string authority_id = 2;
+  string authority_epoch = 3;
+  uint64 authority_generation = 4;
+  string tenant_id = 5;
+  string node_id = 6;
+  string namespace_id = 7;
+  string ingress_point_id = 8;
+  InventorySourceKind source_kind = 9;
+  string source_key = 10;
+  string boot_id = 11;
+  string previous_boot_id = 12;
+  uint64 sequence = 13;
+  string observed_at = 14;
+  string snapshot_hash = 15;
+  string observation_sha256 = 16;
+  bool complete = 17;
+  InventoryVisibility visibility = 18;
+}
+
+message NativeInventoryInterface {
+  string interface_id = 1;
+  InventoryInterfaceIdentity identity = 2;
+  string native_config_id = 3;
+  string native_name = 4;
+  string native_description = 5;
+  repeated string address_families = 6;
+  InventoryLinkState link = 7;
+  uint32 mtu = 8;
+  // Observation alone never makes an interface managed.
+  ManagementState management_state = 9;
+}
+
+enum InventorySourceKind {
+  INVENTORY_SOURCE_KIND_UNSPECIFIED = 0;
+  INVENTORY_SOURCE_KIND_LINUX_NETLINK = 1;
+  INVENTORY_SOURCE_KIND_OPENWRT_NETIFD = 2;
+  INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD = 3;
+}
+
+enum InventoryFreshness {
+  INVENTORY_FRESHNESS_UNSPECIFIED = 0;
+  INVENTORY_FRESHNESS_UNKNOWN = 1;
+  INVENTORY_FRESHNESS_FRESH = 2;
+  INVENTORY_FRESHNESS_STALE = 3;
+}
+
+enum InventoryVisibility {
+  INVENTORY_VISIBILITY_UNSPECIFIED = 0;
+  INVENTORY_VISIBILITY_UNKNOWN = 1;
+  INVENTORY_VISIBILITY_INDIVIDUAL = 2;
+  INVENTORY_VISIBILITY_AGGREGATE = 3;
+}
+
+enum InventoryInterfaceIdentity {
+  INVENTORY_INTERFACE_IDENTITY_UNSPECIFIED = 0;
+  INVENTORY_INTERFACE_IDENTITY_KNOWN = 1;
+  INVENTORY_INTERFACE_IDENTITY_UNCERTAIN = 2;
+}
+
+enum InventoryLinkState {
+  INVENTORY_LINK_STATE_UNSPECIFIED = 0;
+  INVENTORY_LINK_STATE_UP = 1;
+  INVENTORY_LINK_STATE_DOWN = 2;
+  INVENTORY_LINK_STATE_UNKNOWN = 3;
 }
 
 message GetIngressSubjectRequest {

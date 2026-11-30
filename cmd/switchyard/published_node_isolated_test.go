@@ -50,6 +50,14 @@ func successorServeMode(mode string) bool {
 }
 
 func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
+	if mode == inventoryObservationServeMode {
+		names := make([]string, 0, len(interfaces))
+		for _, iface := range interfaces {
+			names = append(names, iface.Name)
+		}
+		slices.Sort(names)
+		return slices.Equal(names, []string{"inventory0", "lo"})
+	}
 	if !nativeServeMode(mode) && !routedNativeServeMode(mode) && mode != linuxStageReturnMode && mode != mixedNativeMode {
 		return len(interfaces) == 1 && interfaces[0].Flags&net.FlagLoopback != 0
 	}

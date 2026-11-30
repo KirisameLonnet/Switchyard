@@ -105,6 +105,11 @@ func (a *Authorizer) AuthorizeSubjectRead(ctx context.Context, actorID, tenantID
 	return a.authorizeFencedRead(ctx, actorID, tenantID, subjectID, domain.AuthOperationInventoryRead)
 }
 
+// The new read is an exact node grant, separate from subject or intent access.
+func (a *Authorizer) AuthorizeInventoryObservationRead(ctx context.Context, actorID, tenantID, nodeID string) (controller.CommitAuthorization, error) {
+	return a.authorizeFencedRead(ctx, actorID, tenantID, nodeID, domain.AuthOperationInventoryObservationRead)
+}
+
 func (a *Authorizer) authorizeFencedRead(ctx context.Context, actorID, tenantID, resourceID, operation string) (controller.CommitAuthorization, error) {
 	e, err := a.entry(ctx, tenantID)
 	if err != nil {

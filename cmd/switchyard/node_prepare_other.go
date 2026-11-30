@@ -11,6 +11,10 @@ func runNodePrepare(_ []string, _ io.Writer) error {
 	return errors.New("node-prepare requires Linux")
 }
 
+func runNodeLinuxInventory(_ []string, _ io.Writer) error {
+	return errors.New("node-linux-inventory requires Linux")
+}
+
 func runNodeOperation(command string, _ []string, _ io.Writer) error {
 	return errors.New(command + " requires Linux")
 }

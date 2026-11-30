@@ -170,6 +170,16 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var opnsenseSigningSeed []byte
 	var openWrtSigningSeed []byte
 	var mixedSigners mixedReleaseSigners
+	var inventorySigning ed25519.PrivateKey
+	if mode == inventoryObservationServeMode {
+		public, private, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inventorySigning = private
+		defer clear(private)
+		head.RoutedSigners = []domain.NodeRecoverySigner{{Scope: inventoryNativeScope, PublicKey: base64.RawURLEncoding.EncodeToString(public)}}
+	}
 	if mixedServeMode(mode) {
 		mixedSigners, head.RoutedSigners = newMixedReleaseSigners(t)
 		defer clear(mixedSigners.linux)
@@ -312,7 +322,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	relay := startServeTestRelay(t)
 	var machines serveTestMachineCertificates
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || mode == inventoryObservationServeMode {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
 		machines = newServeTestMachineCertificates(t)
@@ -332,8 +342,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
-	if mode == inventoryServeMode {
+	if mode == inventoryServeMode || mode == inventoryObservationServeMode {
 		config.GRPC.Inventory = inventoryFirstGRPC
+	}
+	if mode == inventoryObservationServeMode {
+		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: inventoryNativeScope}}
 	}
 	if mode == "serve-large-release" {
 		next := initial["tenant-a"]
@@ -397,7 +410,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
-	if mode == inventoryServeMode {
+	if mode == inventoryServeMode || mode == inventoryObservationServeMode {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
 	}
 	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mixedStageTransportMode(mode) {
@@ -447,6 +460,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == inventoryObservationServeMode {
+		serveTestNativeInventory(t, ctx, dir, operator, config, authority, intent, client, peer, pem, machines, initial, actor, inventorySigning)
+		return
+	}
 	if mode == inventoryServeMode {
 		serveTestIngressSubjects(t, ctx, dir, operator, config, intent, client, peer, pem, machines, initial, actor)
 		return
@@ -1650,7 +1667,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
 	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || openWrtServeMode(mode) || mixedServeMode(mode) ||
-		wireGuardServeMode(mode) || routedNativeServeMode(mode) {
+		wireGuardServeMode(mode) || routedNativeServeMode(mode) || mode == inventoryObservationServeMode {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if routedMultiServeMode(mode) {
