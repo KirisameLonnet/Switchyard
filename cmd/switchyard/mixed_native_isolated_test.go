@@ -99,7 +99,7 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 	writeServeTestFile(t, "/tmp/mixed-linux-start", []byte("ready\n"))
 	fault := os.Getenv("SWITCHYARD_MIXED_NATIVE_FAULT")
 	var interrupted domain.RouteStagePermit
-	if fault != "" {
+	if fault == "linux-unsigned" || fault == "opnsense-unsigned" {
 		interrupted = verifyMixedFirstReceiptGap(t, ctx, config, intent, first, second, query, release, fault)
 	}
 
@@ -215,6 +215,20 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 		})
 	}
 	writeServeTestFile(t, "/tmp/mixed-work-confirmed", []byte("confirmed\n"))
+	if fault == "opnsense-confirmed" {
+		var activePF recordedStage
+		for _, observed := range stages {
+			if observed.permit.Target.Scope == mixedPFScope && observed.permit.Target.Stage == domain.ActivateIngress {
+				activePF = observed
+				break
+			}
+		}
+		if activePF.received == 0 {
+			t.Fatal("the mixed conflict fixture requires the actual confirmed PF activation")
+		}
+		verifyMixedConfirmedPFDrift(t, ctx, config, intent, first, second, signers.pf.Public().(ed25519.PublicKey),
+			query, release, activePF.permit, activePF.received, newMixedStageNodeClients(t, serverPEM, machines))
+	}
 	waitServeTestWithin(t, ctx, nil, 25*time.Second, "approved and denied mixed native traffic", func() bool {
 		_, err := os.Stat("/tmp/mixed-packets-verified")
 		return err == nil

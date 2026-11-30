@@ -176,12 +176,16 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	}
 	current := routeStagePermitKey(s.root, permit.Target)
 	history := routeStageOperationKey(s.root, permit.Target.Scope, permit.OperationID)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(current), clientv3.OpGet(history)).Commit()
+	names := []string{current, history}
+	if permit.Target.Stage == domain.ActivateIngress {
+		names = append(names, routeStageConflictKey(s.root, permit.Target))
+	}
+	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return nil, domain.ErrRouteStagePermit
 	}
-	rows, err := transactionReads(view.Responses, 2)
-	if err != nil || !sameDurableAssignment(rows[0], rows[1]) {
+	rows, err := transactionReads(view.Responses, len(names))
+	if err != nil || !sameDurableAssignment(rows[0], rows[1]) || len(names) == 3 && rows[2] != nil {
 		return nil, domain.ErrRouteStagePermit
 	}
 	issued, ok := readRouteStageRecord(rows[1], s.writer.head)
@@ -192,7 +196,10 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	if err != nil {
 		return nil, err
 	}
-	conditions := append(checks.conditions, recordCondition(current, rows[0]), recordCondition(history, rows[1]))
+	conditions := checks.conditions
+	for i, name := range names {
+		conditions = append(conditions, recordCondition(name, rows[i]))
+	}
 	if !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
 	}

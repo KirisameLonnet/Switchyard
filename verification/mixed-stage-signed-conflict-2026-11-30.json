@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-30",
+  "tasks": ["icsm-1055", "icsm-935"],
+  "checkout": {
+    "baseCommit": "897e16bc29ad988123b4c7a7acfe054f22ed54ab",
+    "testedSourceTree": "5bf8cd681e63eb67b4b30db0e517bcfb9ce9fa68",
+    "scope": "独立 detached 工作树，仅签名阶段冲突、正式服务接线及混合故障夹具；不含主工作树的清单和过境开发。源码树在添加本记录及对应规范前固定。"
+  },
+  "environment": {
+    "linux": "Linux 6.18.60-2-cachyos-lts；nftables 1.1.7；BIRD 3.4.0；原生内核命名空间",
+    "opnsense": "OPNsense 26.1.11_10；FreeBSD 14.3-RELEASE-p16；QEMU KVM，固定只读来宾镜像加一次性写层",
+    "opnsenseImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两台正式 serve、etcd 3.6.17 意图和独立权威、PostgreSQL 17.7、固定 Kratos 镜像",
+    "isolation": "专用 rootless Docker 29.9.3；各节点隔离命名空间及 Unix 数据报链路；无宿主数据链挂接或发布端口"
+  },
+  "runs": [{
+    "command": "SWITCHYARD_MIXED_NATIVE_FAULT=opnsense-confirmed internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+    "configuration": "DOCKER_HOST 指向私有 rootless daemon；SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_QEMU_ROOT、SWITCHYARD_BIRD_ROOT 和 SWITCHYARD_OPNSENSE_LAB_DISK/SHA256 指向上述固定工具与镜像。",
+    "exit": 0,
+    "transcriptSha256": "f9b3762767fc7f48a2446653258c7fcd33fedc03e8d54a2782f3d23340eaac02",
+    "serialSha256": "031871d0e4649baa2f9dd5c1a33f7a4782010058210bdaf219b827c0ead0b742",
+    "outputExcerpt": [
+      "both formal Work replicas showed signed PF conflict at revision 62 with original activation 35",
+      "both Work replicas recovered the original PF activation, retained history and accepted fresh native readback at revision 69",
+      "--- PASS: TestIsolatedServeBrowser (65.21s)"
+    ]
+  }, {
+    "command": "make check",
+    "checkout": "独立交付工作树：上述 testedSourceTree 加本记录和对应规范、证据及任务进度备注；添加本门禁条目前运行",
+    "exit": 0,
+    "transcriptSha256": "e6f4a261f8fa64f174271e1a1030d6ae5b914fe20ef7c3d18fc06b0b6e7bbb20",
+    "scope": "规范、Go 格式/静态/单元检查、API 生成一致性、前端测试/类型/构建和工作区检查；复用锁定工具构建与前端依赖。"
+  }],
+  "scope": [
+    "一份正式混合 v2 Work 在 Linux 与真实 PF 激活并由两副本确认，双栈批准 TCP 往返成功，已监听的越权端口拒绝。",
+    "通过 configd 修改已确认的双栈受管网关并原生 reload；常驻节点签署确切原回执的冲突，两副本显示原生原因。收录事务删除新鲜样本，保留原激活和就绪记录，并原子保存当前冲突及不可变历史。其他节点证书提交同一事件被拒绝。",
+    "原生恢复网关后，较新签名观察清除当前冲突而不重装或推进原水位；原冲突历史精确重放被两副本确认且不撤销新观察。独立 PF 阻断规则保持，双栈批准与越权端口重新实测。"
+  ],
+  "limitations": [
+    "未实现或验收上游保护执行及受控解除保护；冲突期间的流量不属于保护成功证据。icsm-1055 保持进行中。",
+    "Linux 漂移签名代码经构建覆盖，本轮故障注入只改变 PF 网关；后继、接管与规模验收另行执行。"
+  ]
+}

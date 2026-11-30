@@ -31,12 +31,14 @@ func readRouteStageObservation(row, confirmed *mvccpb.KeyValue, proof domain.Sig
 }
 
 type pinnedRouteStageObservation struct {
-	artifact  []byte
-	proof     domain.SignedRouteStageReceipt
-	key       string
-	confirmed *mvccpb.KeyValue
-	sample    *mvccpb.KeyValue
-	checks    routedDependencyChecks
+	artifact    []byte
+	proof       domain.SignedRouteStageReceipt
+	key         string
+	confirmed   *mvccpb.KeyValue
+	sample      *mvccpb.KeyValue
+	conflictKey string
+	conflict    *mvccpb.KeyValue
+	checks      routedDependencyChecks
 }
 
 // ClaimRouteStageObservation returns read-only measurement inputs for an
@@ -47,7 +49,9 @@ func (s *Store) ClaimRouteStageObservation(ctx context.Context, proof domain.Sig
 	if err != nil || len(raw) > routeStageRecordLimit || !p.Valid() {
 		return nil, domain.ErrRouteStageObservation
 	}
-	state, err := s.pinRouteStageObservation(ctx, p.Target, p.OperationID)
+	// A recorded activation can measure local drift while its dependencies
+	// are unavailable. Publishing fresh readiness still checks those dependencies.
+	state, err := s.pinRouteStageObservation(ctx, p.Target, p.OperationID, p.Target.Stage != domain.ActivateIngress)
 	if err != nil || !bytes.Equal(raw, state.confirmed.Value) || !state.checks.fresh() {
 		return nil, domain.ErrRouteStageObservation
 	}
@@ -74,7 +78,7 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 	if err != nil || len(raw) > routeStageObservationLimit {
 		return domain.ErrRouteStageObservation
 	}
-	state, err := s.pinRouteStageObservation(ctx, o.Target, o.OperationID)
+	state, err := s.pinRouteStageObservation(ctx, o.Target, o.OperationID, true)
 	if err != nil || !o.Matches(state.proof) {
 		return domain.ErrRouteStageObservation
 	}
@@ -96,14 +100,30 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 	if _, fresh := routeStageFreshness(o.ObservedAt, time.Now()); !fresh || !state.checks.fresh() {
 		return domain.ErrRouteStageObservation
 	}
-	written, err := s.txn(ctx).If(append(state.checks.conditions, condition)...).Then(write).Commit()
+	conditions := append(state.checks.conditions, condition)
+	writes := []clientv3.Op{write}
+	if state.conflict != nil {
+		current, valid := readRouteStageConflict(state.conflict, state.confirmed, state.proof, head)
+		if !valid || !laterRouteStageEvent(o.ObservedAt, current.Observation.ObservedAt) {
+			return domain.ErrRouteStageObservation
+		}
+		history, err := s.pinRouteStageConflictHistory(ctx, state.conflictKey, state.conflict)
+		if err != nil {
+			return domain.ErrRouteStageObservation
+		}
+		conditions = append(conditions, history)
+		writes = append(writes, clientv3.OpDelete(state.conflictKey))
+	}
+	written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	if err != nil || !written.Succeeded {
 		return domain.ErrRouteStageObservation
 	}
 	return nil
 }
 
-func (s *Store) pinRouteStageObservation(ctx context.Context, target domain.RouteStageIdentity, operationID string) (pinnedRouteStageObservation, error) {
+func (s *Store) pinRouteStageObservation(ctx context.Context, target domain.RouteStageIdentity,
+	operationID string, requireDependencies bool,
+) (pinnedRouteStageObservation, error) {
 	var empty pinnedRouteStageObservation
 	if s == nil || s.writer == nil || ctx == nil || !target.Valid() || !sandboxNodeID(operationID) {
 		return empty, domain.ErrRouteStageObservation
@@ -113,7 +133,13 @@ func (s *Store) pinRouteStageObservation(ctx context.Context, target domain.Rout
 	current := routeStagePermitKey(s.root, target)
 	operation := routeStageOperationKey(s.root, target.Scope, operationID)
 	key := routeStageObservationKey(s.root, target)
+	const sampleRow = 4
 	names := []string{ready, receipt, current, operation, key}
+	var conflictKey string
+	if target.Stage == domain.ActivateIngress {
+		conflictKey = routeStageConflictKey(s.root, target)
+		names = append(names, routeStageConfirmedKey(s.root, target.Scope), conflictKey)
+	}
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
 		return empty, err
@@ -130,13 +156,29 @@ func (s *Store) pinRouteStageObservation(ctx context.Context, target domain.Rout
 		return empty, domain.ErrRouteStageObservation
 	}
 	at, _ := time.Parse(time.RFC3339Nano, proof.Receipt.ObservedAt)
-	base, checks, err := s.pinRouteStageExecution(ctx, issued, at)
+	var base stagedRouteAssignment
+	var checks routedDependencyChecks
+	if requireDependencies {
+		base, checks, err = s.pinRouteStageExecution(ctx, issued, at)
+	} else {
+		base, _, checks, err = s.pinRouteStageContext(ctx, issued, at)
+	}
 	if err != nil {
 		return empty, err
 	}
-	for i, name := range names[:len(names)-1] {
-		checks.conditions = append(checks.conditions, recordCondition(name, rows[i]))
+	result := pinnedRouteStageObservation{artifact: base.Projection, proof: proof, key: key,
+		confirmed: rows[1], sample: rows[sampleRow], conflictKey: conflictKey, checks: checks}
+	if conflictKey != "" {
+		watermark, conflict := rows[sampleRow+1], rows[sampleRow+2]
+		if !sameDurableAssignment(watermark, result.confirmed) || conflict != nil && result.sample != nil {
+			return empty, domain.ErrRouteStageObservation
+		}
+		result.conflict = conflict
 	}
-	return pinnedRouteStageObservation{artifact: base.Projection, proof: proof, key: key,
-		confirmed: rows[1], sample: rows[4], checks: checks}, nil
+	for i, name := range names {
+		if i != sampleRow {
+			result.checks.conditions = append(result.checks.conditions, recordCondition(name, rows[i]))
+		}
+	}
+	return result, nil
 }

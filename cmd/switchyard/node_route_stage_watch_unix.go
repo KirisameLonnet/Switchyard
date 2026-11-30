@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/agent"
 	"switchyard/internal/domain"
 )
 
@@ -146,8 +147,11 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	event.OperationID = permit.OperationID
 	if current.Recorded {
 		err = refreshFollowedRouteStage(ctx, receiver, config, handler, permit, key)
+		var conflict *agent.ObservedRouteStageConflict
 		if err == nil {
 			event.State = "observed"
+		} else if errors.As(err, &conflict) {
+			event.State = "conflicted"
 		}
 	} else {
 		err = reportNodeRouteStageReceipt(ctx, receiver, permit, io.Discard,

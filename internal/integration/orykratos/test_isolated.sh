@@ -11,7 +11,7 @@ case "$mode" in
 esac
 mixed_fault=${SWITCHYARD_MIXED_NATIVE_FAULT:-}
 case "$mode:$mixed_fault" in
-  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|*:) ;;
+  serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|serve-mixed-native:opnsense-confirmed|*:) ;;
   *) echo 'unknown mixed native fault selection' >&2; exit 2 ;;
 esac
 routed_native=0

@@ -213,6 +213,13 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 	}
 	active, err := opnsense.ObserveGatewayBatch(ctx, assignment.Rules, true)
 	if err != nil {
+		var conflict *opnsense.GatewayObservationConflict
+		if errors.As(err, &conflict) {
+			if err := verify(); err != nil {
+				return empty, err
+			}
+			return empty, signRouteStageConflict(proof, domain.OPNsenseConflictGateway, conflict.Digest, conflict.ObservedAt, key)
+		}
 		return empty, err
 	}
 	result, err := verifyOPNsenseActivation(ctx, journal, native, assignment, management, verify, active)

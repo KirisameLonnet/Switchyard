@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/agent"
 	"switchyard/internal/domain"
 )
 
@@ -100,6 +102,20 @@ func reportNodeRouteStageObservation(ctx context.Context, receiver v1.RoutedRece
 		return reply.Artifact, nil
 	})
 	if err != nil {
+		var conflict *agent.ObservedRouteStageConflict
+		if errors.As(err, &conflict) {
+			raw, err := json.Marshal(conflict.Proof)
+			if err != nil {
+				return err
+			}
+			if _, err := receiver.RecordRouteStageConflict(ctx, &v1.RecordRouteStageConflictRequest{SignedConflict: raw}); err != nil {
+				return err
+			}
+			if _, err := out.Write(append(raw, '\n')); err != nil {
+				return err
+			}
+			return conflict
+		}
 		return err
 	}
 	raw, err := json.Marshal(sample)

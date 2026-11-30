@@ -203,8 +203,28 @@ func (e RoutedExecutor) RefreshLinuxRouteActivation(ctx context.Context, permit 
 		return empty, err
 	}
 	native, err := e.observeLinuxActivation(ctx, record.Intent, artifact.Linux.Program)
-	if err != nil || !record.Readback.matches(native) {
+	reason := ""
+	switch {
+	case native.AttachmentConflict != "":
+		reason = domain.RoutedConflictAttachment
+	case err != nil:
 		return empty, errors.Join(ErrRoutedActivationUncertain, err)
+	case !record.Readback.matches(native):
+		reason = domain.RoutedConflictOwnedChain
+	}
+	if reason != "" {
+		observedAt := time.Now().UTC()
+		if err := checkAuthority(); err != nil {
+			return empty, err
+		}
+		if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, native.Generation); err != nil {
+			return empty, err
+		}
+		digest, err := routedDigest(native)
+		if err != nil {
+			return empty, err
+		}
+		return empty, signRouteStageConflict(*record.Receipt, reason, digest, observedAt, key)
 	}
 	if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err != nil {
 		return empty, err

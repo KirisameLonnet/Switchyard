@@ -25,6 +25,10 @@ type routeStageObserver interface {
 	RecordRouteStageObservation(context.Context, domain.SignedRouteStageObservation) error
 }
 
+type routeStageConflictRecorder interface {
+	RecordRouteStageConflict(context.Context, domain.SignedRouteStageConflict) error
+}
+
 type routeStageGuardObserver interface {
 	ClaimRouteStageGuardObservation(context.Context, domain.SignedRouteStageReceipt) ([]byte, error)
 	RecordRouteStageGuardObservation(context.Context, domain.SignedRouteStageGuardObservation) error
@@ -155,8 +159,31 @@ func (s *RoutedReceiptService) RecordRouteStageObservation(ctx context.Context, 
 	return &v1.RecordRouteStageObservationResponse{}, nil
 }
 
+func (s *RoutedReceiptService) RecordRouteStageConflict(ctx context.Context, request *v1.RecordRouteStageConflictRequest) (*v1.RecordRouteStageConflictResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var conflict domain.SignedRouteStageConflict
+	if !decodeCanonicalNodeMessage(request.GetSignedConflict(), &conflict, routeStageSampleLimit) || !conflict.Observation.Valid() {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed route stage conflict")
+	}
+	if conflict.Observation.Target.Scope != scope {
+		return nil, status.Error(codes.PermissionDenied, "route stage conflict scope is not authorized")
+	}
+	writer, ok := s.writer.(routeStageConflictRecorder)
+	if !ok {
+		return nil, status.Error(codes.Unavailable, "route stage conflict authority is unavailable")
+	}
+	if err := writer.RecordRouteStageConflict(ctx, conflict); err != nil {
+		return nil, routeStageFailure(err)
+	}
+	return &v1.RecordRouteStageConflictResponse{}, nil
+}
+
 func routeStageFailure(err error) error {
-	if errors.Is(err, domain.ErrRouteStagePermit) || errors.Is(err, domain.ErrRouteStageReceipt) || errors.Is(err, domain.ErrRouteStageObservation) {
+	if errors.Is(err, domain.ErrRouteStagePermit) || errors.Is(err, domain.ErrRouteStageReceipt) ||
+		errors.Is(err, domain.ErrRouteStageObservation) || errors.Is(err, domain.ErrRouteStageConflict) {
 		return status.Error(codes.FailedPrecondition, "route stage verification failed")
 	}
 	return status.Error(codes.Unavailable, "route stage authority is unavailable")

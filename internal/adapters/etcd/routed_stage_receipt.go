@@ -74,12 +74,16 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	seen[target.StepID] = empty
 	key := routeStageReadyKey(s.root, target)
 	observationKey := routeStageObservationKey(s.root, target)
-	view, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(observationKey)).Commit()
+	inputs := []string{key, observationKey}
+	if target.Stage == domain.ActivateIngress {
+		inputs = append(inputs, routeStageConflictKey(s.root, target))
+	}
+	view, err := s.txn(ctx).Then(routedDependencyReads(inputs)...).Commit()
 	if err != nil {
 		return empty, ErrRoutedDependency
 	}
-	rows, err := transactionReads(view.Responses, 2)
-	if err != nil {
+	rows, err := transactionReads(view.Responses, len(inputs))
+	if err != nil || len(inputs) == 3 && rows[2] != nil {
 		return empty, ErrRoutedDependency
 	}
 	ready := rows[0]
@@ -132,9 +136,11 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	if !valid || !active.Permit.Equal(p) || err != nil || current.Assignment != p.Assignment || ready.ModRevision <= rows[1].ModRevision {
 		return empty, ErrRoutedDependency
 	}
-	fence := routedDependencyChecks{expiresAt: horizon, conditions: []clientv3.Cmp{
-		recordCondition(key, ready), recordCondition(observationKey, observation),
-	}}
+	fence := routedDependencyChecks{expiresAt: horizon}
+	fence.conditions = append(fence.conditions, recordCondition(key, ready), recordCondition(observationKey, observation))
+	if len(inputs) == 3 {
+		fence.conditions = append(fence.conditions, recordCondition(inputs[2], nil))
+	}
 	for i, name := range names {
 		fence.conditions = append(fence.conditions, recordCondition(name, rows[i]))
 	}

@@ -123,6 +123,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		case scope.stage != nil:
 			scope.watermark = routeStageConfirmedKey(s.root, scope.NodeRecoveryScope)
 			scope.pending = routeStagePermitKey(s.root, *scope.stage)
+			scope.conflict = routeStageConflictKey(s.root, *scope.stage)
 		case scope.platform == compiler.RoutePlatformOPNsense:
 			_, scope.watermark = opnsenseReceiptKeys(s.root, scope.NodeRecoveryScope, "")
 			scope.conflict = opnsenseConflictKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
@@ -156,29 +157,48 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		Nodes: make([]domain.RoutedNodeStatus, len(scopes))}
 	conditions = append(conditions, recordCondition(keys.current, rows[0]))
 	var confirm []clientv3.Op
-	type candidate struct{ node, receipt, conflict int }
+	type candidate struct {
+		node, receipt, conflict int
+		activeConflict          *mvccpb.KeyValue
+	}
 	var candidates []candidate
 	for i, scope := range scopes {
 		node := domain.RoutedNodeStatus{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Phase: domain.RoutedInstallAwaiting}
 		watermark := rows[scope.row]
 		conditions = append(conditions, recordCondition(scope.watermark, watermark))
-		var conflict *mvccpb.KeyValue
+		var pending, conflict *mvccpb.KeyValue
+		conflictIndex := scope.row + 1
+		if scope.pending != "" {
+			pending = rows[conflictIndex]
+			conditions = append(conditions, recordCondition(scope.pending, pending))
+			conflictIndex++
+		}
 		if scope.conflict != "" {
-			conflict = rows[scope.row+1]
+			conflict = rows[conflictIndex]
 			conditions = append(conditions, recordCondition(scope.conflict, conflict))
 		}
 		var history string
 		switch {
 		case scope.stage != nil:
-			pending := rows[scope.row+1]
-			conditions = append(conditions, recordCondition(scope.pending, pending))
 			history = s.stagedWorkReadback(&node, work, current.Revision, *scope.stage, watermark, pending)
+			if conflict != nil {
+				proof, signed := readSignedRouteStage(watermark, s.writer.head)
+				observation, valid := readRouteStageConflict(conflict, watermark, proof, s.writer.head)
+				if history != "" && signed && valid {
+					node.Phase, node.ConflictReason = domain.RoutedInstallConflicted, observation.Observation.Reason
+					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1, activeConflict: conflict})
+					confirm = append(confirm, clientv3.OpGet(history), clientv3.OpGet(routeStageConflictHistoryKey(scope.conflict, conflict.Value)))
+				} else {
+					node.Phase, node.ConfirmedRevision, node.ObservedDigest = domain.RoutedInstallUnknown, 0, ""
+				}
+				history = ""
+			}
 		case scope.platform == compiler.RoutePlatformOPNsense:
 			history = s.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
 			if conflict != nil {
 				if history != "" && s.opnsenseWorkConflict(conflict, watermark, scope.NodeRecoveryScope) {
 					node.Phase, node.ConflictReason = domain.RoutedInstallConflicted, domain.OPNsenseConflictGateway
-					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1})
+					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1, activeConflict: conflict})
 					confirm = append(confirm, clientv3.OpGet(history), clientv3.OpGet(opnsenseConflictHistoryKey(scope.conflict, conflict.Value)))
 				} else {
 					node.Phase, node.ConfirmedRevision, node.ObservedDigest = domain.RoutedInstallUnknown, 0, ""
@@ -214,6 +234,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				confirm = append(confirm, clientv3.OpGet(receipt))
 				if conflict != nil {
 					check.conflict = len(confirm)
+					check.activeConflict = conflict
 					confirm = append(confirm, clientv3.OpGet(routedConflictHistoryKey(scope.conflict, p.OperationID)))
 				}
 				candidates = append(candidates, check)
@@ -233,7 +254,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		for _, check := range candidates {
 			row := scopes[check.node].row
 			if !sameDurableAssignment(rows[row], receiptRows[check.receipt]) ||
-				check.conflict >= 0 && !sameDurableAssignment(rows[row+1], receiptRows[check.conflict]) {
+				check.conflict >= 0 && !sameDurableAssignment(check.activeConflict, receiptRows[check.conflict]) {
 				node := &result.Nodes[check.node]
 				node.Phase, node.ConfirmedRevision, node.ObservedDigest, node.ConflictReason = domain.RoutedInstallUnknown, 0, "", ""
 			}

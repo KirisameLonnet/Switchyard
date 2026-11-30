@@ -7,6 +7,9 @@ prepare_formal_mixed_nodes() {
   if [ "$mixed_fault" = opnsense-unsigned ]; then
     cp "$pf_fixture/mixed_work_pf_fault_guest.sh" "$work/pf-iso/unsigned-fault.sh"
   fi
+  if [ "$mixed_fault" = opnsense-confirmed ]; then
+    cp "$pf_fixture/mixed_work_pf_conflict_guest.sh" "$work/pf-iso/confirmed-conflict.sh"
+  fi
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/ethernetlab" ./internal/integration/virtual/ethernetlab
   chmod 0755 "$work/ethernetlab"
 
@@ -206,7 +209,9 @@ exercise_formal_mixed_nodes() {
   docker cp "$ory:/tmp/linux-stage-fixture" "$work/"
   tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - linux-stage-fixture | docker cp - "$node:/tmp"
   start_mixed_linux_follower
-  if [ -n "$mixed_fault" ]; then exercise_mixed_first_receipt_gap; fi
+  case "$mixed_fault" in
+    linux-unsigned|opnsense-unsigned) exercise_mixed_first_receipt_gap ;;
+  esac
   if ! wait_mixed_marker mixed-work-confirmed 530; then
     docker exec "$node" cat /tmp/mixed-linux-follower.jsonl /tmp/mixed-linux-follower.err >&2 || :
     if [ -f "$work/pf-exchange/opnsense.serial" ]; then tail -35 "$work/pf-exchange/opnsense.serial" >&2; fi
@@ -222,6 +227,16 @@ exercise_formal_mixed_nodes() {
   mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081
   mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082
   mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
+  if [ "$mixed_fault" = opnsense-confirmed ]; then
+    touch "$work/pf-exchange/edit-confirmed"
+    wait_mixed_marker mixed-confirmed-conflict-checked 400
+    touch "$work/pf-exchange/restore-confirmed"
+    wait_mixed_marker mixed-confirmed-restoration-checked 350
+    mixed_assert_packets allow 192.0.2.2 203.0.113.80 18081
+    mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081
+    mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082
+    mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
+  fi
   docker exec "$node" "$native_nft" list chain inet route_fixture managed_classification
   docker exec "$node" "$native_nft" list chain inet route_fixture managed_forwarding
   docker exec "$node" cat /tmp/mixed-linux-follower.jsonl

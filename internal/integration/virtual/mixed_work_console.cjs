@@ -75,6 +75,16 @@ async function run() {
     }
     await read(/^SWY_MIXED_PF_ACTIVE\r?\n/m, 70000);
     writeFileSync(join(exchange, 'opnsense-active'), '', { mode: 0o600 });
+    if (fault === 'opnsense-confirmed') {
+      await until(() => existsSync(join(exchange, 'edit-confirmed')), 45000, 'confirmed baseline traffic');
+      send('SWY_MIXED_EDIT_CONFIRMED');
+      await read(/^SWY_MIXED_PF_CONFLICT_EDITED\r?\n/m, 18000);
+      await publishPrivateJSON('mixed-confirmed-gateway-edited', 'true');
+      await until(() => existsSync(join(exchange, 'restore-confirmed')), 45000, 'verified native conflict');
+      send('SWY_MIXED_RESTORE_CONFIRMED');
+      await read(/^SWY_MIXED_PF_CONFLICT_RESTORED\r?\n/m, 18000);
+      await publishPrivateJSON('mixed-confirmed-gateway-restored', 'true');
+    }
     await until(() => {
       if (error) throw error;
       return existsSync(join(exchange, 'traffic-complete'));

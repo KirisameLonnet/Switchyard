@@ -206,4 +206,8 @@ if ! grep -F 'pass in quick on vtnet0 route-to (vtnet1 203.0.113.66) inet proto 
 fi
 grep '^block drop in quick on vtnet0 ' /tmp/mixed-active-pf | grep -E '192[.]0[.]2[.]2|2001:db8:1::2'
 echo SWY_MIXED_PF_ACTIVE
+if [ -r /mnt/probe/confirmed-conflict.sh ]; then
+  . /mnt/probe/confirmed-conflict.sh
+  exercise_mixed_pf_confirmed_drift
+fi
 wait "$follower"

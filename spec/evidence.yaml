@@ -2850,3 +2850,20 @@ evidence:
     limitations:
       - 真实 Linux 内核命名空间与正式双副本，PF 作用域保持等待；本记录不证明混合链路补偿、后继或权威接管完成。
       - 实测显式恢复命令；常驻调度接入经构建验证，未单独在本轮故障用例运行常驻恢复。
+  - id: icsm-1068
+    title: 已确认混合 Work 的 PF 原生漂移签名、事务收录和恢复观察
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-stage-signed-conflict-2026-11-30.json
+    scenario: 真实 OPNsense 网关在原生模型修改并 reload 后，由常驻节点签署冲突；正式两副本收录和显示原因，原生恢复后清除当前事件，保留原安装及不可变冲突历史，精确历史重放不撤销新观察。
+    version: 基于 897e16b 的独立源码树 5bf8cd681e63eb67b4b30db0e517bcfb9ce9fa68；Linux 6.18.60，OPNsense 26.1.11_10，etcd 3.6.17，Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1055
+      - icsm-935
+      - icsm-86
+    limitations:
+      - 仅签名冲突及有效就绪、Work 查询和历史恢复；没有验证上游保护执行，icsm-1055 仍未完成。
+      - 数据面验证为初始安装和原生恢复后的双栈放行与拒绝；不将冲突期间报文行为记为保护验收。
