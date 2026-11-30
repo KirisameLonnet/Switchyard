@@ -38,3 +38,22 @@ evidence:
       - icsm-1059
     limitations:
       - 仅 Linux all-block 的明确目的范围原语；不证明范围路由、解绑规则移除、存量连接保持、正式绑定 API 或完整 1059。任务保持 active。
+  - id: icsm-1097
+    title: 整接口聚合角色编译依据的权威固定与专用租约保留
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；两个独立临时 etcd 3.6.17，私有 Unix socket 和临时回环 raft 端口，无生产或原生网络修改。
+    scenario: 未确认接口不能登记，专用链和整接口占用与编译输入原子保存，观察变化使旧事务条件失败；不同接入点的同一入口冲突、不同入口可独立登记；原生名漂移及丢失旧占用拒绝新代次，精确历史重放不改变原观察。
+    version: base 2d36409；verification/role-binding-inputs-2026-12-01.json 记录实现树与实际命令。
+    strength: moderate
+    activity: verification
+    method: 定向模型及真实双 etcd 权威事务测试
+    provenance:
+      producedBy: go test ./internal/compiler ./internal/controller ./internal/adapters/etcd -run '^Test(RoleBindingAggregate|PolicySubmitCannotEstablishReserved)' -count=1 -v
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-1059
+    limitations:
+      - 仅 Linux 整接口聚合的运维编译依据登记与专用租约；不证明正式绑定 API、客户端分类、解绑、原生安装、策略路由或双 serve 提交。1059 保持 active。

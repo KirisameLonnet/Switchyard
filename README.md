@@ -90,6 +90,8 @@ OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `n
 
 角色绑定的确定策略版本、确认修订、显式托管范围和核心求值已实现。Linux 纯阻断已增加独立版本的目的范围，内部与管理目的返回原规则处理；正式绑定/解绑预览、权威提交及控制台仍在开发。[绑定核心验证](verification/role-binding-core-2026-12-01.json) · [Linux 目的范围验证](verification/linux-block-scope-2026-12-01.json)
 
+绑定的运维编译依据可通过现有 `register-compilation-inputs` 登记整接口聚合角色。先升级所有服务和运维程序，再提供可选的 `roleBinding`：`schemaVersion=switchyard.role-binding-aggregate-assignment.v1`、`subject`（`tenantId`、`nodeId`、`ingressPointId`、`subjectId`）、完整 `interface` 引用及 `confirmationRevision`。`resourceId` 为完整角色规范 JSON 的 `role-binding-` 加 SHA-256；单个 Linux scoped 附件的 `leaseId` 必须与它相同。输入只接受一个原生入口，每个明确地址族以唯一 `/0` 表示整接口；不支持据此声明客户端身份。登记会固定当前角色和接口确认，并保留专用链及聚合入口；确认过期或原生名改变时，新的代次拒绝旧依据。历史精确重试仅表示原登记存在。此入口准备绑定依据，当前普通策略预览和提交不能写绑定资源。[聚合依据验证](verification/role-binding-inputs-2026-12-01.json)
+
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 
 在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断或固定双栈主机路由发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。[纯阻断发布隔离验收](verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](verification/routed-host-publication-2026-11-25.json)

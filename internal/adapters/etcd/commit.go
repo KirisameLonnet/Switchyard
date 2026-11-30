@@ -229,6 +229,9 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	if state.replay != nil {
 		return *state.replay, nil
 	}
+	if domain.IsRoleBindingResourceID(request.ResourceID) {
+		return controller.CommitResult{}, controller.ErrInvalidRequest
+	}
 	current := state.current
 	if !preconditionMatches(request, current) {
 		return controller.CommitResult{}, controller.ErrRevisionConflict

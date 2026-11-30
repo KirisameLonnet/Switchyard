@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1059",
+  "evidence": "icsm-1097",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "2d36409",
+    "implementationTree": "40c3d05febfa583f3ad68c207e4ba8ce01e4d874",
+    "scope": "独立交付树，仅整接口聚合声明、冻结依据读取、权威登记与保留命名空间，以及对应测试和规范；排除预存未提交文件。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "authority": "两个实际 etcd 3.6.17；独立 WriterHead 与网络意图数据，客户端使用新建私有 Unix socket，raft 使用临时回环端口。",
+    "observations": "Ed25519 签名测试夹具，包含明确的 unknown 可见性和 uncertain 接口；本批没有重新采集原生设备。",
+    "isolation": "全部临时目录与测试键；没有生产数据、宿主或生产路由修改。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/compiler ./internal/controller ./internal/adapters/etcd -run '^Test(RoleBindingAggregate|PolicySubmitCannotEstablishReserved)' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "4fa652825e5a2f52aef9fcc669718976a70eba99f27516b954a6fa34c5493e1a",
+      "scope": "聚合冻结模型、保留租约/普通策略提交边界及实际双权威登记；之后仅补入普通预览拒绝相同保留资源的检查与规范，完整检查另记。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "056733d0f82389919723ab8b2dae6419d661c1cc",
+      "transcriptSha256": "5b4f11eb64111c65bd51d05daf1f67e6c6fa20984187680d7d735d89acdee4e9",
+      "scope": "Go 格式/vet/全仓测试（无外部 etcd 参数时实际权威测试由前述定向命令覆盖）、API 一致性、前端测试/类型检查/构建及工作区检查；随后仅补入此结果。"
+    }
+  ],
+  "verified": [
+    "CompilationInputs.roleBinding 显式声明整接口聚合，固定完整角色作用域、接口来源引用和确认修订；只支持一个入口/一个 Linux scoped 附件，以及每地址族唯一 /0 源，主机/子网精细分类不接受。",
+    "编译依据读取核对原快照版本、字节摘要、来源和严格形状；绑定资源与专用链租约固定到完整角色哈希，普通资源不能借用该保留租约发布；旧无声明输入保留原 JSON 编码。",
+    "未确认接口拒绝登记；确认后新输入、代次和永久链/聚合入口占用在同一真实 etcd 事务中生成，创建修订相同。",
+    "登记取得的 CAS 条件包含原生观察；实际发布更新的签名观察后，使用旧条件的写事务明确失败。",
+    "原生名变化拒绝新代次，原登记精确重试保留历史结果；丢失既有占用后拒绝下一代次，不自动修复或使原生对象可复用。",
+    "不同接入点不能重复占用同一个 native ingress；同一节点的独立入口可以分别登记，保留各自角色作用域和资源。",
+    "普通策略提交不能建立绑定类型，拒绝后无版本、Work 或审计发布写入。"
+  ],
+  "limitations": [
+    "只有运维登记依据；尚未开放正式绑定/解绑协议和提交，1059 保持 active。",
+    "未证明客户端级可见性、原生安装、路由/解绑执行、双 serve CAS 或发布审计查询；签名观察来自测试夹具。",
+    "专用占用面向绑定资源，旧占用保留而不自动释放；完整绑定提交仍须重新固定这些记录及策略版本，不把历史登记重放视为当前安装许可。",
+    "本批未修改 MCP 接线，不运行 mcp-smoke；原生目的范围代码未改变，不重复已通过的报文测试。"
+  ]
+}

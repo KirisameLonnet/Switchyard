@@ -90,6 +90,9 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 	if err := compiler.ValidateObservations(inputs.TenantID, version, snapshots); err != nil {
 		return errors.Join(controller.ErrInvalidRequest, err)
 	}
+	if err := compiler.ValidateCompilationRoleReservation(inputs); err != nil {
+		return errors.Join(controller.ErrInvalidRequest, err)
+	}
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: inputs.TenantID, ResourceID: inputs.ResourceID}, 0, "")
 	key := inputsKey(keys)
 	fenceKey := inputFenceKey(key)
@@ -133,6 +136,12 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 			conditions = append(conditions, clientv3.Compare(clientv3.Version(past), "=", 0))
 		}
 		writes = []clientv3.Op{clientv3.OpPut(key, string(value)), clientv3.OpPut(past, string(value)), publishFence}
+		bindingPins, err := s.pinRoleBindingInputs(ctx, inputs, current)
+		if err != nil {
+			return err
+		}
+		conditions = append(conditions, bindingPins.conditions...)
+		writes = append(writes, bindingPins.writes...)
 	}
 	reply, err = s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	if err != nil {
@@ -201,6 +210,9 @@ func releaseSnapshots(inputs domain.CompilationInputs, nextRevision uint64, cont
 }
 
 func compileRelease(inputs domain.CompilationInputs, nextRevision uint64, content []byte) ([]byte, string, error) {
+	if err := compiler.ValidateCompilationRoleReservation(inputs); err != nil {
+		return nil, "", err
+	}
 	version, snapshots, err := releaseSnapshots(inputs, nextRevision, content)
 	if err != nil {
 		return nil, "", err
@@ -279,6 +291,9 @@ func (s *Store) readCompilationScope(ctx context.Context, r controller.AtomicCom
 // PreviewCompilation rechecks the commit-role authorization and the requested
 // baseline. The returned hash has no effect until a submit compares it.
 func (s *Store) PreviewCompilation(ctx context.Context, request controller.AtomicCommit) (string, error) {
+	if domain.IsRoleBindingResourceID(request.ResourceID) {
+		return "", controller.ErrInvalidRequest
+	}
 	if s == nil || s.writer == nil || request.ExpectedRevision == math.MaxUint64 {
 		return "", controller.ErrOutcomeUnknown
 	}

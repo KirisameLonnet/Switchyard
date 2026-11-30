@@ -244,6 +244,11 @@ func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (Comm
 			return CommitResult{}, fmt.Errorf("%w: inconsistent authority replay", ErrOutcomeUnknown)
 		}
 		if !validated {
+			// Reserved binding resources require the typed binding transaction;
+			// a policy submission cannot establish or replace their kind.
+			if domain.IsRoleBindingResourceID(request.ResourceID) {
+				return CommitResult{}, ErrInvalidRequest
+			}
 			// This synthetic label identifies an uncommitted candidate, not an
 			// authority revision or evidence of snapshot provenance.
 			_, validationErr := compiler.AnalyzeIntentSnapshot(request.TenantID, domain.Snapshot{

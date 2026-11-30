@@ -55,6 +55,12 @@ designDescriptions:
           Linux 纯阻断的目的范围使用独立能力 switchyard.compile-scoped-capabilities.v1、清单 switchyard.compile-scoped-inventory.v1 和编译器 switchyard.linux-block-scoped.release.v1。清单必须携带 scope（schemaVersion 为 switchyard.linux-block-scope.v1），明确 Internet、内部与管理目的前缀；空 Internet、空值集合、未知字段、重复覆盖和不规范前缀拒绝编译。旧能力与编译器不能接受新范围，旧无范围制品保持原编码。范围与冻结输入共同进入原生 PlanHash 及节点制品包含证明，改变目的集合后旧许可失效。
 
           受租约保护的规则链只允许已验证的原生 jump 接入。每个确定入口/源分类先生成内部和管理目的的 return，再生成 Internet 目的的 drop，源与目的地址族必须一致；其他入口、源及范围外目的由原规则继续处理，不生成 accept 或直连规则。JSON 渲染、Netlink 执行及精确回读共用规则展开，展开上限 256 条，超限拒绝。回读同时核对源、目的、顺序和 verdict，保留宿主前缀的等价编码。依据 nftables 官方链跳转语义：https://wiki.nftables.org/wiki-nftables/index.php/Jumping_to_chain 。本能力只为后续绑定提供纯阻断原语，不证明策略路由、解绑移除、存量连接保持或正式绑定 API；这些继续按相应任务完成。
+
+          原生清单对客户端可见性报告 unknown 时，不能通过用户候选声明 individual。初始绑定编译依据仅支持显式整接口聚合角色：CompilationInputs 可携带 roleBinding（schemaVersion 为 switchyard.role-binding-aggregate-assignment.v1），固定 subject、完整 interface 引用及 confirmationRevision。资源和专用链 leaseId 均为完整角色作用域派生的 role-binding- 标识。冻结模型要求恰好一个入口及一个 Linux scoped nftables 附件；源分类只接受每个明确地址族唯一的 /0，不能夹带客户端主机或子网分类。它表示整个原生入口，不把 signed snapshot 的 unknown/uncertain 改写成个体可见或已知身份。
+
+          新登记代次在同一权威事务中固定角色登记及永久 ID 保留、当前签名观察、节点启动水位、接口确认、编译输入历史和专用链/聚合入口占用记录。原生名来自已确认引用的当前观察；入口占用键忽略接入点标签，拒绝不同角色把同一 native ingress 声明成独立聚合角色。专用链和入口占用仅由首次登记事务创建且保持不可变，后继代次必须验证既有占用仍完整；改名可增加新名字的保留，旧占用不会自动释放。它们随 etcd 全根检查点保存，不从缓存恢复或重建。确认、观察、原生名或占用变化使先前取得的事务条件失效。精确登记重试只重放历史登记，不声明当前仍可安装。
+
+          绑定资源与租约的 role-binding- 命名空间由资源类型约束保留；普通策略预览和新提交不能建立该资源类型，其他资源也不能借用该保留 leaseId 发布。既有请求先按原授权围栏处理历史重放。升级所有服务及运维写入程序后，再登记上述扩展。当前登记只准备可信依据，尚不开放正式绑定提交、解绑或客户端级匹配；后续绑定事务仍须重新固定事实并验证原生能力，不能以登记成功代替安装许可。
     requiredViews:
       - logical
       - interaction
