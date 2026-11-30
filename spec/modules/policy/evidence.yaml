@@ -76,3 +76,23 @@ evidence:
       - icsm-1059
     limitations:
       - 控制器实例不等同于两个正式 serve；签名观察来自夹具。未完成生成绑定协议、HTTP/gRPC 接线、原生报文解绑循环、路由/客户端级绑定或持续安装协调。1059 保持 active，不能据此宣称完整可交付。
+  - id: icsm-1099
+    title: 正式绑定协议及双服务 HTTPS/mTLS 作用域、CAS 和发布关联
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4、Ory Kratos 26.2.0、PostgreSQL 17.7、两个实际 serve 与独立意图/恢复 etcd 3.6.17；rootless Docker 29.9.3 network-none，签名清单为夹具。
+    scenario: 生成协议和严格嵌套边界、明确 managed presence；实际两副本读取未绑定角色、独立策略读取权限、跨进程重试、模板版本固定、范围更新、同基线并发、mTLS 重绑、代次变化拒绝旧预览、来源消失后解绑、Work/审计定位与撤权重放拒绝。
+    version: base 2de10c6；verification/role-binding-api-2026-12-01.json 记录源树与实际命令。
+    strength: moderate
+    activity: verification
+    method: 生成协议契约、HTTP/wire 边界及实际双 serve 集成
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-role-binding
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-114
+      - icsm-1059
+    limitations:
+      - 当前仅 Linux 整接口聚合 all-block；签名观察夹具和相同角色别名不证明物理客户端识别、真实双接入点报文、原生安装、持续协调或路由/跨平台绑定。1059 保持 active，整体目标未完成。

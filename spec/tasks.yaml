@@ -13617,7 +13617,7 @@ tasks:
       since: 2026-11-30T20:36:45.106Z
       until: 2026-12-01T08:36:45.106Z
       epoch: 1
-    notes: 已实现绑定核心、Linux 纯阻断目的范围、聚合依据的权威固定，以及专用控制器预览/提交和原生绑定/清链制品。实际双 etcd 与两个控制器实例通过固定策略版本、独立读授权、重放、同基线并发唯一成功及版本/Work/审计/制品原子保存；接口消失后的受控解绑和隔离 Netlink 清链已验证。证据 icsm-1095 至 icsm-1098。尚未完成生成协议、正式 HTTP/gRPC 及实际双 serve 验收，客户端/路由绑定与持续安装协调仍需推进；保持 active，不按层内验证替代原停止条件。
+    notes: 已补生成 RoleBindingService、严格嵌套 HTTP/wire 边界与正式服务接线；实际两个 serve、Ory/PostgreSQL 和独立双 etcd 验证未绑定读取、固定策略/源确认、范围变化、重绑、CAS、HTTP/mTLS 跨副本重放、过期预览、来源消失后解绑及 Work/审计关联，见 icsm-1095 至 icsm-1099。当前只覆盖 Linux 整接口聚合 all-block，签名观察来自夹具；客户端/路由/跨平台绑定及原生持续执行仍需推进，不能按初始能力子集视为完整绑定功能，保持 active。
   - id: icsm-1060
     title: 交付对象库及出口编辑的授权修订 API
     status: ready

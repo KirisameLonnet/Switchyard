@@ -1,0 +1,176 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "switchyard/v1/inventory.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// RoleBindingService reads and commits ingress-point-local intent. It never
+// claims installation, reachability or current native capability validity.
+// Resource IDs are derived by the server from the complete subject scope.
+service RoleBindingService {
+  rpc GetRoleBinding(GetRoleBindingRequest) returns (GetRoleBindingResponse) {
+    option (google.api.http) = {get: "/v1/role-binding"};
+  }
+  rpc PreviewRoleBinding(PreviewRoleBindingRequest) returns (PreviewRoleBindingResponse) {
+    option (google.api.http) = {post: "/v1/role-binding:preview" body: "*"};
+  }
+  rpc SubmitRoleBinding(SubmitRoleBindingRequest) returns (SubmitRoleBindingResponse) {
+    option (google.api.http) = {post: "/v1/role-binding:submit" body: "*"};
+  }
+}
+
+message RoleBindingSubject {
+  string tenant_id = 1;
+  string node_id = 2;
+  string ingress_point_id = 3;
+  string subject_id = 4;
+}
+
+message RoleBindingPolicy {
+  // The policy belongs to the request tenant. Updates never replace this pin.
+  string resource_id = 1 [(google.api.field_behavior) = REQUIRED];
+  uint64 revision = 2 [(google.api.field_behavior) = REQUIRED];
+  string digest = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RoleBindingInterface {
+  // Tenant, node and ingress point are inherited from the exact request scope.
+  string namespace_id = 1 [(google.api.field_behavior) = REQUIRED];
+  InventorySourceKind source_kind = 2 [(google.api.field_behavior) = REQUIRED];
+  string source_key = 3 [(google.api.field_behavior) = REQUIRED];
+  string interface_id = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+enum RoleBindingVisibility {
+  ROLE_BINDING_VISIBILITY_UNSPECIFIED = 0;
+  ROLE_BINDING_VISIBILITY_AGGREGATE = 1;
+  ROLE_BINDING_VISIBILITY_INDIVIDUAL = 2;
+}
+
+message RoleBindingManagement {
+  RoleBindingInterface interface = 1 [(google.api.field_behavior) = REQUIRED];
+  uint64 confirmation_revision = 2 [(google.api.field_behavior) = REQUIRED];
+  RoleBindingVisibility visibility = 3 [(google.api.field_behavior) = REQUIRED];
+  repeated string internet_destinations = 4 [(google.api.field_behavior) = REQUIRED];
+  // Empty means no additional exclusions; registered protections still apply.
+  repeated string internal_destinations = 5;
+  repeated string management_destinations = 6;
+}
+
+message RoleBindingConfig {
+  // Currently switchyard.role-binding.v1; unknown versions are rejected.
+  string schema_version = 1 [(google.api.field_behavior) = REQUIRED];
+  // Explicit presence prevents a missing boolean from silently unbinding.
+  optional bool managed = 2 [(google.api.field_behavior) = REQUIRED];
+  // Both are required when managed=true and disallowed when managed=false.
+  RoleBindingPolicy policy = 3;
+  RoleBindingManagement management = 4;
+}
+
+message GetRoleBindingRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string subject_id = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetRoleBindingResponse {
+  RoleBindingSubject subject = 1;
+  string resource_id = 2;
+  // Zero means a registered role has no committed binding history.
+  uint64 revision = 3;
+  string content_digest = 4;
+  RoleBindingConfig binding = 5;
+}
+
+message PreviewRoleBindingRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string subject_id = 4 [(google.api.field_behavior) = REQUIRED];
+  RoleBindingConfig binding = 5 [(google.api.field_behavior) = REQUIRED];
+  oneof precondition {
+    bool create_if_absent = 6;
+    uint64 expected_revision = 7;
+  }
+}
+
+enum RoleBindingChangeKind {
+  ROLE_BINDING_CHANGE_KIND_UNSPECIFIED = 0;
+  ROLE_BINDING_CHANGE_KIND_UNCHANGED = 1;
+  ROLE_BINDING_CHANGE_KIND_BIND = 2;
+  ROLE_BINDING_CHANGE_KIND_REBIND = 3;
+  ROLE_BINDING_CHANGE_KIND_UNBIND = 4;
+  ROLE_BINDING_CHANGE_KIND_MANAGEMENT_SCOPE = 5;
+}
+
+enum RoleBindingConnectionEffect {
+  ROLE_BINDING_CONNECTION_EFFECT_UNSPECIFIED = 0;
+  // Both retain connection state; filtering can still affect existing flows.
+  ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW = 1;
+  ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE = 2;
+}
+
+message RoleBindingDifference {
+  RoleBindingChangeKind kind = 1;
+  string before_digest = 2;
+  string after_digest = 3;
+  RoleBindingPolicy before_policy = 4;
+  RoleBindingPolicy after_policy = 5;
+  RoleBindingManagement before_management = 6;
+  RoleBindingManagement after_management = 7;
+  bool retains_native_outside_scope = 8;
+  bool restores_native_within_previous_scope = 9;
+  RoleBindingConnectionEffect connection_effect = 10;
+}
+
+message RoleBindingNativeChange {
+  string node_id = 1;
+  string namespace_id = 2;
+  string platform = 3;
+  string native_version = 4;
+  string lease_id = 5;
+  string table = 6;
+  string chain = 7;
+  string expected_base_digest = 8;
+  string stage = 9;
+  // Exact planned native transaction; not an execution permit.
+  bytes native_json = 10;
+}
+
+message PreviewRoleBindingResponse {
+  RoleBindingSubject subject = 1;
+  string resource_id = 2;
+  uint64 expected_revision = 3;
+  string candidate_digest = 4;
+  string plan_hash = 5;
+  RoleBindingDifference difference = 6;
+  repeated RoleBindingNativeChange native_changes = 7;
+  uint64 input_generation = 8;
+  string input_digest = 9;
+}
+
+message SubmitRoleBindingRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string subject_id = 4 [(google.api.field_behavior) = REQUIRED];
+  string request_id = 5 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 6 [(google.api.field_behavior) = REQUIRED];
+  oneof precondition {
+    bool create_if_absent = 7;
+    uint64 expected_revision = 8;
+  }
+  RoleBindingConfig binding = 9 [(google.api.field_behavior) = REQUIRED];
+  string plan_hash = 10 [(google.api.field_behavior) = REQUIRED];
+}
+
+message SubmitRoleBindingResponse {
+  uint64 revision = 1;
+  string work_id = 2;
+  string resource_id = 3;
+}

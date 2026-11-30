@@ -355,6 +355,83 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetInventoryObservationResponse'
+    /v1/role-binding:
+        get:
+            tags:
+                - RoleBindingService
+            operationId: RoleBindingService_GetRoleBinding
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  required: true
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  required: true
+                - name: ingressPointId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  required: true
+                - name: subjectId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetRoleBindingResponse'
+    /v1/role-binding:preview:
+        post:
+            tags:
+                - RoleBindingService
+            operationId: RoleBindingService_PreviewRoleBinding
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PreviewRoleBindingRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PreviewRoleBindingResponse'
+    /v1/role-binding:submit:
+        post:
+            tags:
+                - RoleBindingService
+            operationId: RoleBindingService_SubmitRoleBinding
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SubmitRoleBindingRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.SubmitRoleBindingResponse'
 components:
     schemas:
         switchyard.v1.CommitWorkSummary:
@@ -495,6 +572,20 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.NativeInventoryInterface'
                 nextPageToken:
                     type: string
+        switchyard.v1.GetRoleBindingResponse:
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                resourceId:
+                    type: string
+                revision:
+                    type: string
+                    description: Zero means a registered role has no committed binding history.
+                contentDigest:
+                    type: string
+                binding:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingConfig'
         switchyard.v1.IngressSubject:
             type: object
             properties:
@@ -990,6 +1081,67 @@ components:
                 last:
                     type: integer
                     format: uint32
+        switchyard.v1.PreviewRoleBindingRequest:
+            required:
+                - tenantId
+                - nodeId
+                - ingressPointId
+                - subjectId
+                - binding
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                nodeId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                ingressPointId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                subjectId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                binding:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingConfig'
+                createIfAbsent:
+                    type: boolean
+                    enum:
+                        - true
+                expectedRevision:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+            oneOf:
+                - required: [createIfAbsent]
+                - required: [expectedRevision]
+            additionalProperties: false
+        switchyard.v1.PreviewRoleBindingResponse:
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                resourceId:
+                    type: string
+                expectedRevision:
+                    type: string
+                candidateDigest:
+                    type: string
+                planHash:
+                    type: string
+                difference:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingDifference'
+                nativeChanges:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.RoleBindingNativeChange'
+                inputGeneration:
+                    type: string
+                inputDigest:
+                    type: string
         switchyard.v1.PreviewRuleChange:
             type: object
             properties:
@@ -1022,6 +1174,197 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.PreviewAddressSource'
+        switchyard.v1.RoleBindingConfig:
+            required:
+                - schemaVersion
+                - managed
+            type: object
+            properties:
+                schemaVersion:
+                    type: string
+                    description: Currently switchyard.role-binding.v1; unknown versions are rejected.
+                    enum: [switchyard.role-binding.v1]
+                managed:
+                    type: boolean
+                    description: Explicit presence prevents a missing boolean from silently unbinding.
+                policy:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.RoleBindingPolicy'
+                    description: Both are required when managed=true and disallowed when managed=false.
+                management:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingManagement'
+            additionalProperties: false
+            oneOf:
+                - required: [policy, management]
+                  properties:
+                    managed:
+                        enum: [true]
+                - properties:
+                    managed:
+                        enum: [false]
+                  not:
+                    anyOf:
+                        - required: [policy]
+                        - required: [management]
+        switchyard.v1.RoleBindingDifference:
+            type: object
+            properties:
+                kind:
+                    enum:
+                        - ROLE_BINDING_CHANGE_KIND_UNSPECIFIED
+                        - ROLE_BINDING_CHANGE_KIND_UNCHANGED
+                        - ROLE_BINDING_CHANGE_KIND_BIND
+                        - ROLE_BINDING_CHANGE_KIND_REBIND
+                        - ROLE_BINDING_CHANGE_KIND_UNBIND
+                        - ROLE_BINDING_CHANGE_KIND_MANAGEMENT_SCOPE
+                    type: string
+                    format: enum
+                beforeDigest:
+                    type: string
+                afterDigest:
+                    type: string
+                beforePolicy:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingPolicy'
+                afterPolicy:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingPolicy'
+                beforeManagement:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingManagement'
+                afterManagement:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingManagement'
+                retainsNativeOutsideScope:
+                    type: boolean
+                restoresNativeWithinPreviousScope:
+                    type: boolean
+                connectionEffect:
+                    enum:
+                        - ROLE_BINDING_CONNECTION_EFFECT_UNSPECIFIED
+                        - ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW
+                        - ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE
+                    type: string
+                    format: enum
+        switchyard.v1.RoleBindingInterface:
+            required:
+                - namespaceId
+                - sourceKind
+                - sourceKey
+                - interfaceId
+            type: object
+            properties:
+                namespaceId:
+                    type: string
+                    description: Tenant, node and ingress point are inherited from the exact request scope.
+                    minLength: 1
+                    maxLength: 256
+                sourceKind:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                sourceKey:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                interfaceId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+            additionalProperties: false
+        switchyard.v1.RoleBindingManagement:
+            required:
+                - interface
+                - confirmationRevision
+                - visibility
+                - internetDestinations
+            type: object
+            properties:
+                interface:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingInterface'
+                confirmationRevision:
+                    type: string
+                    pattern: '^[1-9][0-9]*$'
+                visibility:
+                    enum:
+                        - ROLE_BINDING_VISIBILITY_UNSPECIFIED
+                        - ROLE_BINDING_VISIBILITY_AGGREGATE
+                        - ROLE_BINDING_VISIBILITY_INDIVIDUAL
+                    type: string
+                    format: enum
+                internetDestinations:
+                    type: array
+                    items:
+                        type: string
+                    maxItems: 256
+                    minItems: 1
+                internalDestinations:
+                    type: array
+                    items:
+                        type: string
+                    description: Empty means no additional exclusions; registered protections still apply.
+                    maxItems: 256
+                managementDestinations:
+                    type: array
+                    items:
+                        type: string
+                    maxItems: 256
+            additionalProperties: false
+        switchyard.v1.RoleBindingNativeChange:
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                platform:
+                    type: string
+                nativeVersion:
+                    type: string
+                leaseId:
+                    type: string
+                table:
+                    type: string
+                chain:
+                    type: string
+                expectedBaseDigest:
+                    type: string
+                stage:
+                    type: string
+                nativeJson:
+                    type: string
+                    description: Exact planned native transaction; not an execution permit.
+                    format: bytes
+        switchyard.v1.RoleBindingPolicy:
+            required:
+                - resourceId
+                - revision
+                - digest
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                    description: The policy belongs to the request tenant. Updates never replace this pin.
+                    minLength: 1
+                    maxLength: 256
+                revision:
+                    type: string
+                    pattern: '^[1-9][0-9]*$'
+                digest:
+                    type: string
+                    pattern: '^[0-9a-f]{64}$'
+            additionalProperties: false
+        switchyard.v1.RoleBindingSubject:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                ingressPointId:
+                    type: string
+                subjectId:
+                    type: string
         switchyard.v1.RoutedInstallationStatus:
             type: object
             properties:
@@ -1116,6 +1459,67 @@ components:
                     type: string
                 workId:
                     type: string
+        switchyard.v1.SubmitRoleBindingRequest:
+            required:
+                - tenantId
+                - nodeId
+                - ingressPointId
+                - subjectId
+                - requestId
+                - idempotencyKey
+                - binding
+                - planHash
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                nodeId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                ingressPointId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                subjectId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                requestId:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                idempotencyKey:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                createIfAbsent:
+                    type: boolean
+                    enum:
+                        - true
+                expectedRevision:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+                binding:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingConfig'
+                planHash:
+                    type: string
+                    pattern: '^[0-9a-f]{64}$'
+            oneOf:
+                - required: [createIfAbsent]
+                - required: [expectedRevision]
+            additionalProperties: false
+        switchyard.v1.SubmitRoleBindingResponse:
+            type: object
+            properties:
+                revision:
+                    type: string
+                workId:
+                    type: string
+                resourceId:
+                    type: string
 tags:
     - name: CurrentIntentService
       description: |-
@@ -1133,6 +1537,11 @@ tags:
       description: |-
         ReleaseService commits exact intent bytes and, for registered compilation
          scopes, a matching plan and durable work. It does not install the plan.
+    - name: RoleBindingService
+      description: |-
+        RoleBindingService reads and commits ingress-point-local intent. It never
+         claims installation, reachability or current native capability validity.
+         Resource IDs are derived by the server from the complete subject scope.
     - name: WorkService
       description: |-
         WorkService reads an authorized intent commit and available durable

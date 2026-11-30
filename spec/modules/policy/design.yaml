@@ -70,7 +70,15 @@ designDescriptions:
 
           接口离线或消失不应阻止表达其已有专用链的解绑。控制器对此只固定角色、已有编译依据和不可变对象占用，仍需原生执行端验证 namespace、原生版本、租约和实际基线。运维可为既有登记提交 roleBindingRemovalOnly=true 的后继输入代次，以更新移除用基线；其聚合声明、原生入口及专用链位置保持不变，不允许首次登记此模式，也不能据此安装受管绑定。普通后继输入及当前发布均拒绝静默改变节点、namespace、表、链和 leaseId，迁移需要独立受控流程。前述纯阻断会作用于既有和新转发流量，但不主动清理连接状态；解绑则恢复原生过滤，不能把核心差异中的连接保留措辞当作流量始终可通的证明。
 
-          上述控制器和事务层已有定向实际双 etcd 实例验证，生成协议、正式 HTTP/gRPC 接线及实际双 serve 验收仍由 1059 完成。路由、客户端级分类及绑定安装持续协调不在初始 all-block 后端中假定可用；未接入的执行后端不能表示为已安装。当前路由专用调度器显式跳过绑定制品，避免误用路由或首次阻断的执行流程。
+          上述控制器和事务层已有实际双 etcd 验证，生成的 RoleBindingService 已接入正式 HTTP/gRPC 并通过实际双 serve 验收。路由、客户端级分类及绑定安装持续协调不在初始 all-block 后端中假定可用；未接入的执行后端不能表示为已安装。当前路由专用调度器显式跳过绑定制品，避免误用路由或首次阻断的执行流程。1059 继续按原功能范围推进，不将初始能力子集视为整体绑定功能完成。
+
+          正式绑定协议由 role_binding.proto 定义，生成 Go 客户端/服务端、HTTP/OpenAPI 与 TypeScript。GetRoleBinding 使用 GET /v1/role-binding，PreviewRoleBinding 和 SubmitRoleBinding 使用 POST /v1/role-binding:preview、/v1/role-binding:submit。请求均明确 tenantId、nodeId、ingressPointId 和 subjectId，服务端从完整作用域派生绑定 resourceId，不接收可替换的客户端资源 ID。读取单独使用该资源的 intent.get-current 权限，固定角色登记及完整版本/Work/审计来源；只有已登记且证明无绑定历史的角色才返回 revision=0、managed=false，不能把损坏或不确定的来源当成空状态。已提交的 managed 值只表示意图，不表示当前接口能力或安装成功。
+
+          RoleBindingConfig 要求 schemaVersion=switchyard.role-binding.v1 及有明确 presence 的 managed。managed=true 同时携带 policy（resourceId、确定 revision 和 digest）与 management；managed=false 不带这两项。策略租户和接口的租户/节点/接入点继承请求作用域，接口另给 namespaceId、sourceKind、sourceKey 和 interfaceId，不能通过嵌套引用切换作用域。management 固定 confirmationRevision、visibility 和三类目的前缀。当前仅 aggregate/all-block 能力可编译，其他受识别配置仍需通过能力检查，不被静默忽略。
+
+          两个 POST 请求明确选择 createIfAbsent=true 或非零 expectedRevision，提交另给 requestId、idempotencyKey 和 planHash。HTTP uint64 为规范十进制字符串；请求上限 128 KiB，嵌套字段递归拒绝重复、未知字段、别名、null、不规范 Unicode、冲突 oneof 和未知枚举，列表每项最多 256 个前缀。浏览器 POST 使用正式登录、直接 TLS、固定 Origin 及 Sec-Fetch-Site=same-origin；GET 拒绝额外/重复查询和请求体。gRPC 共享现有 grpc.release mTLS 监听，独立递归检查原始 wire 的类型、重复与 oneof，不让 protobuf 合并歧义字段。鉴权主体仅取自正式会话或客户端证书，不能由正文提供。
+
+          预览返回精确策略修订、范围前后差异、连接影响、冻结输入代次/摘要、PlanHash 和逐节点的原生 JSON 事务及其基线。响应上限 4 MiB、预览并发上限 8，所有绑定响应不缓存。OpenAPI 同时表达完整读取作用域、managed presence、受管/非受管互斥形状、提交前置条件和字段上限。正式双副本验证使用实际 Ory、PostgreSQL、独立意图及恢复 etcd 和签名观察夹具，确认读取、创建、显式范围变化与重绑、并发 CAS、能力代次改变和来源消失后的拒绝、解绑及撤权后重放边界；夹具不证明原生报文、持续安装或客户端物理身份。
     requiredViews:
       - logical
       - interaction

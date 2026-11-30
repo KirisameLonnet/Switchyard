@@ -191,6 +191,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/role-binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RoleBindingService_GetRoleBinding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/role-binding:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RoleBindingService_PreviewRoleBinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/role-binding:submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RoleBindingService_SubmitRoleBinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -268,6 +316,14 @@ export interface components {
             observation?: components["schemas"]["switchyard.v1.InventoryObservationMetadata"];
             interfaces?: components["schemas"]["switchyard.v1.NativeInventoryInterface"][];
             nextPageToken?: string;
+        };
+        "switchyard.v1.GetRoleBindingResponse": {
+            subject?: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            resourceId?: string;
+            /** @description Zero means a registered role has no committed binding history. */
+            revision?: string;
+            contentDigest?: string;
+            binding?: components["schemas"]["switchyard.v1.RoleBindingConfig"];
         };
         /** @description IngressSubject is scoped to an ingress point, not a global device identity. */
         "switchyard.v1.IngressSubject": {
@@ -537,6 +593,27 @@ export interface components {
             /** Format: uint32 */
             last?: number;
         };
+        "switchyard.v1.PreviewRoleBindingRequest": {
+            tenantId: string;
+            nodeId: string;
+            ingressPointId: string;
+            subjectId: string;
+            binding: components["schemas"]["switchyard.v1.RoleBindingConfig"];
+            /** @enum {boolean} */
+            createIfAbsent?: true;
+            expectedRevision?: string;
+        } & (unknown | unknown);
+        "switchyard.v1.PreviewRoleBindingResponse": {
+            subject?: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            resourceId?: string;
+            expectedRevision?: string;
+            candidateDigest?: string;
+            planHash?: string;
+            difference?: components["schemas"]["switchyard.v1.RoleBindingDifference"];
+            nativeChanges?: components["schemas"]["switchyard.v1.RoleBindingNativeChange"][];
+            inputGeneration?: string;
+            inputDigest?: string;
+        };
         "switchyard.v1.PreviewRuleChange": {
             ruleId?: string;
             kind?: string;
@@ -550,6 +627,96 @@ export interface components {
             action?: components["schemas"]["switchyard.v1.PreviewAction"];
             sourceProvenance?: components["schemas"]["switchyard.v1.PreviewAddressSource"][];
             destinationProvenance?: components["schemas"]["switchyard.v1.PreviewAddressSource"][];
+        };
+        "switchyard.v1.RoleBindingConfig": {
+            /**
+             * @description Currently switchyard.role-binding.v1; unknown versions are rejected.
+             * @enum {string}
+             */
+            schemaVersion: "switchyard.role-binding.v1";
+            /** @description Explicit presence prevents a missing boolean from silently unbinding. */
+            managed: boolean;
+            /** @description Both are required when managed=true and disallowed when managed=false. */
+            policy?: components["schemas"]["switchyard.v1.RoleBindingPolicy"];
+            management?: components["schemas"]["switchyard.v1.RoleBindingManagement"];
+        } & ({
+            /** @enum {unknown} */
+            managed?: true;
+        } | {
+            /** @enum {unknown} */
+            managed?: false;
+        });
+        "switchyard.v1.RoleBindingDifference": {
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            kind?: "ROLE_BINDING_CHANGE_KIND_UNSPECIFIED" | "ROLE_BINDING_CHANGE_KIND_UNCHANGED" | "ROLE_BINDING_CHANGE_KIND_BIND" | "ROLE_BINDING_CHANGE_KIND_REBIND" | "ROLE_BINDING_CHANGE_KIND_UNBIND" | "ROLE_BINDING_CHANGE_KIND_MANAGEMENT_SCOPE";
+            beforeDigest?: string;
+            afterDigest?: string;
+            beforePolicy?: components["schemas"]["switchyard.v1.RoleBindingPolicy"];
+            afterPolicy?: components["schemas"]["switchyard.v1.RoleBindingPolicy"];
+            beforeManagement?: components["schemas"]["switchyard.v1.RoleBindingManagement"];
+            afterManagement?: components["schemas"]["switchyard.v1.RoleBindingManagement"];
+            retainsNativeOutsideScope?: boolean;
+            restoresNativeWithinPreviousScope?: boolean;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            connectionEffect?: "ROLE_BINDING_CONNECTION_EFFECT_UNSPECIFIED" | "ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW" | "ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE";
+        };
+        "switchyard.v1.RoleBindingInterface": {
+            /** @description Tenant, node and ingress point are inherited from the exact request scope. */
+            namespaceId: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            sourceKind: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+            sourceKey: string;
+            interfaceId: string;
+        };
+        "switchyard.v1.RoleBindingManagement": {
+            interface: components["schemas"]["switchyard.v1.RoleBindingInterface"];
+            confirmationRevision: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            visibility: "ROLE_BINDING_VISIBILITY_UNSPECIFIED" | "ROLE_BINDING_VISIBILITY_AGGREGATE" | "ROLE_BINDING_VISIBILITY_INDIVIDUAL";
+            internetDestinations: string[];
+            /** @description Empty means no additional exclusions; registered protections still apply. */
+            internalDestinations?: string[];
+            managementDestinations?: string[];
+        };
+        "switchyard.v1.RoleBindingNativeChange": {
+            nodeId?: string;
+            namespaceId?: string;
+            platform?: string;
+            nativeVersion?: string;
+            leaseId?: string;
+            table?: string;
+            chain?: string;
+            expectedBaseDigest?: string;
+            stage?: string;
+            /**
+             * Format: bytes
+             * @description Exact planned native transaction; not an execution permit.
+             */
+            nativeJson?: string;
+        };
+        "switchyard.v1.RoleBindingPolicy": {
+            /** @description The policy belongs to the request tenant. Updates never replace this pin. */
+            resourceId: string;
+            revision: string;
+            digest: string;
+        };
+        "switchyard.v1.RoleBindingSubject": {
+            tenantId?: string;
+            nodeId?: string;
+            ingressPointId?: string;
+            subjectId?: string;
         };
         "switchyard.v1.RoutedInstallationStatus": {
             /**
@@ -594,6 +761,24 @@ export interface components {
         "switchyard.v1.SubmitIntentResponse": {
             revision?: string;
             workId?: string;
+        };
+        "switchyard.v1.SubmitRoleBindingRequest": {
+            tenantId: string;
+            nodeId: string;
+            ingressPointId: string;
+            subjectId: string;
+            requestId: string;
+            idempotencyKey: string;
+            /** @enum {boolean} */
+            createIfAbsent?: true;
+            expectedRevision?: string;
+            binding: components["schemas"]["switchyard.v1.RoleBindingConfig"];
+            planHash: string;
+        } & (unknown | unknown);
+        "switchyard.v1.SubmitRoleBindingResponse": {
+            revision?: string;
+            workId?: string;
+            resourceId?: string;
         };
     };
     responses: never;
@@ -864,6 +1049,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.GetInventoryObservationResponse"];
+                };
+            };
+        };
+    };
+    RoleBindingService_GetRoleBinding: {
+        parameters: {
+            query: {
+                tenantId: string;
+                nodeId: string;
+                ingressPointId: string;
+                subjectId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.GetRoleBindingResponse"];
+                };
+            };
+        };
+    };
+    RoleBindingService_PreviewRoleBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PreviewRoleBindingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PreviewRoleBindingResponse"];
+                };
+            };
+        };
+    };
+    RoleBindingService_SubmitRoleBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.SubmitRoleBindingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.SubmitRoleBindingResponse"];
                 };
             };
         };

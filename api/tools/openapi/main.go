@@ -62,6 +62,9 @@ func main() {
 	if err := augmentPreview(field(field(field(doc.Content[0], "components"), "schemas"), "switchyard.v1.PreviewIntentRequest")); err != nil {
 		fail(err)
 	}
+	if err := augmentRoleBinding(doc.Content[0]); err != nil {
+		fail(err)
+	}
 	var output bytes.Buffer
 	encoder := yaml.NewEncoder(&output)
 	encoder.SetIndent(4)

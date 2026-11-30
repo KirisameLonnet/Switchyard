@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1059",
+  "evidence": "icsm-1099",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "2de10c6",
+    "implementationTree": "1222a117a5007120c45da41fd1cec5d4599b6088",
+    "scope": "独立交付树：生成 RoleBindingService、正式服务接线、授权读取、递归边界、OpenAPI/客户端及对应测试规范；排除预存未提交文件。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "control": "两个正式 serve 进程、Ory Kratos 26.2.0、PostgreSQL 17.7、独立意图及恢复 etcd 3.6.17，rootless Docker 29.9.3 network-none。",
+    "observation": "经正式节点 mTLS RPC 上报 Ed25519 签名观察夹具，并经正式接口确认；原生附件和源前缀由运维登记固定。",
+    "isolation": "临时身份库、意图库、配置和证书；没有宿主或生产网络路由修改。"
+  },
+  "runs": [
+    {
+      "command": "go test ./api/switchyard/v1 ./api/tools/openapi ./internal/service/binding ./internal/service/release -count=1",
+      "exit": 0,
+      "transcriptSha256": "3d52982b44c7c6b68ff97aef270ee7e5cb81c433ad319a3a37c463daa09625c3",
+      "scope": "生成描述符/OpenAPI、HTTP/wire 递归边界、明确 managed presence、固定主体与共享监听兼容。"
+    },
+    {
+      "command": "DOCKER_HOST=<private rootless daemon> SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> internal/integration/orykratos/test_isolated.sh serve-role-binding",
+      "exit": 0,
+      "transcriptSha256": "2ce47f5d7898e3a18b7826fb2827247f8ff51efce72b02e2c524233843f4b5d5",
+      "scope": "实际两进程 serve、正式登录和 mTLS、新角色全生命周期、冻结输入及发布审计；签名清单和原生附件输入为夹具，无安装动作。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "51be54da5aeb1d7a5d02518968762d8f1e377340",
+      "transcriptSha256": "80d41322734e2fde825a1d361de43bab5054d70357a3a7cd3d9e1aad519ebcb6",
+      "scope": "Go 格式/vet/全仓测试、API 一致性、前端测试/类型检查/构建及工作区检查；正式双 serve 由上述定向命令覆盖。随后仅补入此结果。"
+    }
+  ],
+  "verified": [
+    "role_binding.proto 生成 Go HTTP/gRPC/OpenAPI 和 TypeScript；请求固定四维角色作用域，resourceId 由服务端派生，managed 缺失不能默认为解绑。",
+    "HTTP/wire 递归拒绝嵌套重复、未知/别名字段、null、不规范 Unicode、未知枚举和冲突 oneof；HTTP uint64 采用规范十进制字符串。浏览器写入需要同源，身份由实际会话或证书决定。",
+    "实际两个 serve 可读取已登记且尚未绑定的修订 0；绑定后另一个相同别名、不同接入点的角色仍未绑定，不以别名继承策略。",
+    "浏览器创建/读取/范围更新和 mTLS 显式重绑、跨进程精确重放成功；同一修订并发恰好一成功一冲突，模板后继不替换已固定版本。",
+    "角色提交权限不替代策略资源读取权限；跨租户/接入点及无授权证书拒绝。编译输入代次改变后旧 planHash 不能提交，来源消失后新受管预览返回带 stale-input 的 PLAN_REJECTED。",
+    "原生来源消失和撤销策略读取后仍可按已有专用占用预览、提交解绑；读取返回明确的未托管新修订，随后撤销角色提交权限后历史重试拒绝。",
+    "绑定返回的 Work 经正式查询核对 PlanHash、制品摘要及修订，权威审计以实际会话主体、Work ID 和修订关联。"
+  ],
+  "limitations": [
+    "仅 Linux 整接口聚合 all-block 能力；路由、其他分类/平台绑定、原生报文循环、持续安装与控制台交互仍未完成，1059 保持 active。",
+    "清单/原生附件为签名夹具，相同角色别名不证明同一物理客户端；不把 API 成功或提交 Work 视为已安装。",
+    "没有修改 MCP 接线，不运行 mcp-smoke；原生执行代码未改变，不重复原生内核/虚拟机验收。整体目标仍未完成。"
+  ]
+}

@@ -33,6 +33,7 @@ import (
 	"switchyard/internal/auth/clientmtls"
 	"switchyard/internal/auth/oryauth"
 	"switchyard/internal/controller"
+	"switchyard/internal/service/binding"
 	"switchyard/internal/service/currentintent"
 	"switchyard/internal/service/inventory"
 	"switchyard/internal/service/preview"
@@ -216,6 +217,10 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("release service: %w", err)
 	}
+	bindingService, err := binding.New(controlAuth, commitService)
+	if err != nil {
+		return fmt.Errorf("binding service: %w", err)
+	}
 	currentIntentService, err := currentintent.New(controlAuth, ciService)
 	if err != nil {
 		return fmt.Errorf("current intent service: %w", err)
@@ -258,6 +263,13 @@ func runServe(args []string) error {
 		return fmt.Errorf("register release HTTP: %w", err)
 	}
 	httpServer.Handle("/v1/intent:submit", releaseHTTP)
+	bindingHTTP, err := binding.NewHTTPHandler(c.BrowserOrigin, bindingService)
+	if err != nil {
+		return fmt.Errorf("binding HTTP handler: %w", err)
+	}
+	for _, path := range []string{"/v1/role-binding", "/v1/role-binding:preview", "/v1/role-binding:submit"} {
+		httpServer.Handle(path, bindingHTTP)
+	}
 	confirmationHTTP, err := inventory.NewConfirmationHTTPHandler(c.BrowserOrigin, inventoryService)
 	if err != nil {
 		return fmt.Errorf("register interface confirmation HTTP: %w", err)
@@ -291,7 +303,7 @@ func runServe(args []string) error {
 		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS},
 		ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clientRoots,
 	})
-	releaseGRPC, err := release.NewGRPCServer(releaseService, serverCreds)
+	releaseGRPC, err := release.NewGRPCServerWithRoleBindings(releaseService, bindingService, serverCreds)
 	if err != nil {
 		return fmt.Errorf("release gRPC server: %w", err)
 	}

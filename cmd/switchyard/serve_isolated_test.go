@@ -174,7 +174,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var openWrtSigningSeed []byte
 	var mixedSigners mixedReleaseSigners
 	var inventorySigning ed25519.PrivateKey
-	if nativeInventoryServeMode(mode) {
+	if nativeInventoryServeMode(mode) || mode == roleBindingServeMode {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -325,7 +325,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	relay := startServeTestRelay(t)
 	var machines serveTestMachineCertificates
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || mode == roleBindingServeMode {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
 		machines = newServeTestMachineCertificates(t)
@@ -345,11 +345,14 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
-	if mode == inventoryServeMode || nativeInventoryServeMode(mode) {
+	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || mode == roleBindingServeMode {
 		config.GRPC.Inventory = inventoryFirstGRPC
 	}
-	if nativeInventoryServeMode(mode) {
+	if nativeInventoryServeMode(mode) || mode == roleBindingServeMode {
 		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: inventoryNativeScope}}
+	}
+	if mode == roleBindingServeMode {
+		config.GRPC.Release = roleBindingFirstGRPC
 	}
 	if mode == "serve-large-release" {
 		next := initial["tenant-a"]
@@ -413,8 +416,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
-	if mode == inventoryServeMode || nativeInventoryServeMode(mode) {
+	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || mode == roleBindingServeMode {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
+	}
+	if mode == roleBindingServeMode {
+		peerConfig.GRPC.Release = roleBindingSecondGRPC
 	}
 	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mixedStageTransportMode(mode) {
 		peerConfig.GRPC.Work = pfReceiptSecond
@@ -463,6 +469,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == roleBindingServeMode {
+		serveTestRoleBindings(t, ctx, dir, operator, config, authority, intent, client, peer, pem, machines, initial, actor, inventorySigning)
+		return
+	}
 	if nativeInventoryServeMode(mode) {
 		serveTestNativeInventory(t, ctx, dir, operator, config, authority, intent, client, peer, pem, machines, initial, actor, inventorySigning)
 		return

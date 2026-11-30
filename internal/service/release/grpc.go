@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/controller"
+	"switchyard/internal/service/binding"
 )
 
 const MaxGRPCMessage = controller.MaxCommitIntentBytes + 16*1024
@@ -20,8 +21,9 @@ type grpcAdapter struct {
 }
 
 // strictCodec checks the original wire before protobuf can collapse duplicate
-// scalars or competing oneof branches. This server exposes only SubmitIntent.
-type strictCodec struct{}
+// scalars or competing oneof branches. Optional role bindings use their own
+// bounded recursive decoder on the shared mutation listener.
+type strictCodec struct{ roleBindings bool }
 
 func (strictCodec) Name() string { return "proto" }
 func (strictCodec) Marshal(value any) ([]byte, error) {
@@ -31,9 +33,15 @@ func (strictCodec) Marshal(value any) ([]byte, error) {
 	}
 	return proto.Marshal(message)
 }
-func (strictCodec) Unmarshal(data []byte, value any) error {
+func (codec strictCodec) Unmarshal(data []byte, value any) error {
 	request, ok := value.(*v1.SubmitIntentRequest)
-	if !ok || !validWire(data) {
+	if !ok {
+		if codec.roleBindings {
+			return binding.DecodeGRPCRequest(data, value)
+		}
+		return fmt.Errorf("invalid request")
+	}
+	if !validWire(data) {
 		return fmt.Errorf("invalid request")
 	}
 	return proto.Unmarshal(data, request)
@@ -73,6 +81,19 @@ func (a *grpcAdapter) SubmitIntent(ctx context.Context, in *v1.SubmitIntentReque
 // in-memory credentials. This constructor does not implement production TLS,
 // authentication, authorization or authority recovery.
 func NewGRPCServer(service *Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
+	return newGRPCServer(service, nil, creds, interceptors...)
+}
+
+// NewGRPCServerWithRoleBindings shares the existing mutation listener and
+// client CA while retaining the dedicated strict binding request decoder.
+func NewGRPCServerWithRoleBindings(service *Service, bindings *binding.Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
+	if bindings == nil {
+		return nil, fmt.Errorf("configured binding service is required")
+	}
+	return newGRPCServer(service, bindings, creds, interceptors...)
+}
+
+func newGRPCServer(service *Service, bindings *binding.Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
 	if service == nil || nilValue(service.auth) || service.commit == nil || nilValue(creds) {
 		return nil, fmt.Errorf("configured release service and credentials are required")
 	}
@@ -81,7 +102,12 @@ func NewGRPCServer(service *Service, creds credentials.TransportCredentials, int
 			return nil, fmt.Errorf("nil interceptor")
 		}
 	}
-	server := grpc.NewServer(grpc.MaxRecvMsgSize(MaxGRPCMessage), grpc.Creds(creds), grpc.ForceServerCodec(strictCodec{}), grpc.ChainUnaryInterceptor(interceptors...))
+	server := grpc.NewServer(grpc.MaxRecvMsgSize(MaxGRPCMessage), grpc.MaxSendMsgSize(binding.MaxResponseBytes), grpc.Creds(creds), grpc.ForceServerCodec(strictCodec{roleBindings: bindings != nil}), grpc.ChainUnaryInterceptor(interceptors...))
 	v1.RegisterReleaseServiceServer(server, &grpcAdapter{service: service})
+	if bindings != nil {
+		if err := binding.RegisterGRPC(server, bindings); err != nil {
+			return nil, err
+		}
+	}
 	return server, nil
 }

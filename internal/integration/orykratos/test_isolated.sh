@@ -3,7 +3,7 @@
 set -eu
 mode=${1:-local-account}
 case "$mode" in
-  serve-inventory|serve-inventory-observation|serve-inventory-openwrt|serve-inventory-opnsense|serve-linux-stage-return|serve-mixed-native) serve_mode=1 ;;
+  serve-role-binding|serve-inventory|serve-inventory-observation|serve-inventory-openwrt|serve-inventory-opnsense|serve-linux-stage-return|serve-mixed-native) serve_mode=1 ;;
   local-account|bootstrap) serve_mode=0 ;;
   serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-restore|serve-mixed-schedule|serve-mixed-stages|serve-mixed-stage-schedule|serve-mixed-route-recovery|serve-mixed-takeover|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
