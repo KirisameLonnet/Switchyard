@@ -78,7 +78,11 @@ OpenWrt 25.12.6 x86/64 可运行 `node-openwrt-inspect --inventory` 只读诊断
 
 OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `node-opnsense-inspect --inventory` 诊断，使用 `node-opnsense-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 上报，`collector` 显式提供 `{"expectedJailId":0}`，查询来源为 `INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD`。采集只投影原生接口配置键、设备名和描述，并读取实际地址族、链路及 MTU，不输出配置中的凭据。版本不支持或处于 jail 时拒绝采集。接口槽位可复用，仍标 uncertain；节点私有日志须位于受支持的持久文件系统，UFS 要求已验证的 VirtIO writethrough。正式双副本、实际设备改名、删除重建及整机重启续发已验证。[OPNsense 清单联合验收](verification/opnsense-inventory-serve-2026-12-01.json)
 
-三类原生采集均把 `nativeVersion` 写入签名快照，正式读取从同一原件返回来源版本；历史观察缺少该字段表示版本未知。节点、角色和出口的汇总清单及资源身份确认仍在实现。
+三类原生采集均把 `nativeVersion` 写入签名快照，正式读取从同一原件返回来源版本；历史观察缺少该字段表示版本未知。授权汇总清单已提供，资源身份确认目前使用下述受保护运维入口；逐用户写授权和控制台确认交互仍在实现。
+
+使用 `switchyard confirm-interface-identity --config AUTHORITY_CONFIG --request CONFIRMATION_FILE` 明确确认当前接口。私有请求 JSON 包含 `reference`、`operationId`、`expectedRevision` 和 `observationSha256`。`reference` 包含 `scope`（`tenantId`、`nodeId`、`namespaceId`、`ingressPointId`）、`source`（`kind` 为 `linux-netlink`、`openwrt-netifd` 或 `opnsense-configd`，以及 `nativeKey`）及 `interfaceId`。证明摘要取自正式读取的 `observationSha256`，首次修订前置值为 `0`。操作身份由活动权威登记的意图写证书取得。精确重试返回原记录，使用 `switchyard inspect-interface-identity --config AUTHORITY_CONFIG --reference REFERENCE_FILE` 查看当前是否仍有效；该文件直接保存上述 `reference` 对象。
+
+汇总接口的 `identityResolution` 单独显示确认状态与来源记录；原生观察保持原始签名及 uncertain/unmanaged 状态。改名保留已确认引用，删除、启动或来源变化后重新确认。同名重建和其他接入点不会继承确认。绑定和出口后续须固定确认修订，确认本身不产生网络安装。[资源身份确认验证](verification/interface-confirmation-2026-12-01.json)
 
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 

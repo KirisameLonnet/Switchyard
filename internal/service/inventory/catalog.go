@@ -130,6 +130,8 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 	}
 	response := &v1.ListInventoryResponse{AuthorityEpoch: view.AuthorityEpoch, AuthorityGeneration: view.AuthorityGeneration, InputGeneration: view.InputGeneration, InputDigest: view.InputDigest, Complete: view.Complete, Items: []*v1.InventoryCatalogItem{}}
 	sourcePins := []string{}
+	identities := view.InterfaceIdentities
+	now := time.Now()
 	switch q.Kind {
 	case domain.InventoryCatalogNodes:
 		for _, node := range view.Nodes {
@@ -163,7 +165,7 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 			sum := sha256.Sum256(raw)
 			metadata := inventoryMetadata(o, hex.EncodeToString(sum[:]))
 			freshness := v1.InventoryFreshness_INVENTORY_FRESHNESS_STALE
-			if view.Freshness == domain.InventoryFresh && o.FreshAt(time.Now()) {
+			if view.Freshness == domain.InventoryFresh && o.FreshAt(now) {
 				freshness = v1.InventoryFreshness_INVENTORY_FRESHNESS_FRESH
 			}
 			// Empty complete observations also fence the page. Their sequence or
@@ -171,7 +173,12 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 			sourcePins = append(sourcePins, catalogID(o.Scope.NamespaceID, o.Scope.IngressPointID, string(o.Source.Kind), o.Source.NativeKey, metadata.ObservationSha256, freshness.String()))
 			for _, item := range o.Snapshot.Interfaces {
 				id := catalogID("interface", q.TenantID, q.NodeID, o.Scope.NamespaceID, o.Scope.IngressPointID, string(o.Source.Kind), o.Source.NativeKey, item.InterfaceID)
-				response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: id, Value: &v1.InventoryCatalogItem_ObservedInterface{ObservedInterface: &v1.InventoryObservedInterface{Observation: metadata, Freshness: freshness, Interface: inventoryInterface(item)}}})
+				ref := domain.InventoryInterfaceReference{Scope: o.Scope, Source: o.Source, InterfaceID: item.InterfaceID}
+				identity, err := projectInventoryIdentity(ref, view, identities[ref.Digest()].Confirmation, now)
+				if err != nil {
+					return inconsistent()
+				}
+				response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: id, Value: &v1.InventoryCatalogItem_ObservedInterface{ObservedInterface: &v1.InventoryObservedInterface{Observation: metadata, Freshness: freshness, Interface: inventoryInterface(item), IdentityResolution: identity}}})
 			}
 		}
 	case domain.InventoryCatalogEgresses:

@@ -804,22 +804,43 @@ func validateJSONShape(decoder *json.Decoder, typ reflect.Type) error {
 	}
 	fields := make(map[string]reflect.Type, typ.NumField())
 	required := make(map[string]bool, typ.NumField())
-	for i := 0; i < typ.NumField(); i++ {
-		field := typ.Field(i)
-		if !field.IsExported() {
-			continue
+	var collectFields func(reflect.Type, int) error
+	collectFields = func(record reflect.Type, depth int) error {
+		if depth > 16 {
+			return errors.New("record embedding exceeds supported depth")
 		}
-		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if name == "-" {
-			continue
+		for i := 0; i < record.NumField(); i++ {
+			field := record.Field(i)
+			if !field.IsExported() {
+				continue
+			}
+			name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+			// encoding/json flattens unnamed embedded value records. Keep the
+			// same wire shape while retaining duplicate and required-key checks.
+			if field.Anonymous && name == "" && field.Type.Kind() == reflect.Struct {
+				if err := collectFields(field.Type, depth+1); err != nil {
+					return err
+				}
+				continue
+			}
+			if name == "-" {
+				continue
+			}
+			if name == "" {
+				name = field.Name
+			}
+			if _, exists := fields[name]; exists {
+				return errors.New("ambiguous record fields")
+			}
+			fields[name] = field.Type
+			if options != "omitempty" {
+				required[name] = true
+			}
 		}
-		if name == "" {
-			name = field.Name
-		}
-		fields[name] = field.Type
-		if options != "omitempty" {
-			required[name] = true
-		}
+		return nil
+	}
+	if err := collectFields(typ, 0); err != nil {
+		return err
 	}
 	seen := make(map[string]bool, len(fields))
 	for decoder.More() {

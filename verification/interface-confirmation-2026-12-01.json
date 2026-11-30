@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1058",
+  "evidence": "icsm-1093",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "2f53f97",
+    "testedFormalSourceTree": "88b04592a4769ce60c3403c25069d65c04cd93d9",
+    "scope": "独立交付树；包括接口确认模型、原子存储、私有运维命令、独立 Protobuf 状态及真实采集联合夹具，排除预存过境文件与旧未提交观察记录。其后仅更新规范、README 和验证记录。"
+  },
+  "environment": {
+    "control": "Go 1.27.4、Ory Kratos 26.2.0、PostgreSQL 17.7、独立意图与恢复权威 etcd 3.6.17 各一个、两个正式 serve。",
+    "native": "Linux 6.18.60，隔离 network-none namespace 的实际 netlink/sysfs dummy 接口，原生命名及描述、改名、删除与同名重建、两接入点。",
+    "identityWrite": "使用已验证的私有独立权威配置；记录的 actorId 来自已登记意图写证书 DER 摘要；输入不含操作身份字段。",
+    "isolation": "rootless Docker network-none；临时 etcd、Ory 与 PostgreSQL，无生产或宿主网络修改。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-inventory-observation",
+      "exit": 0,
+      "testDurationSeconds": 8.06,
+      "sourceTree": "88b04592a4769ce60c3403c25069d65c04cd93d9",
+      "transcriptSha256": "a87867f91f17ee67ac67cf7dd28c95fae888665a26ecc1393333e1f5783ae526"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/adapters/etcd -run '^TestInterfaceConfirmation' -count=1 -v",
+      "exit": 0,
+      "sourceTree": "88b04592a4769ce60c3403c25069d65c04cd93d9",
+      "transcriptSha256": "895162aee8ae50e9bfb72f8097671d386f2b52c8342cf279f54346fdbb0f09f8",
+      "scope": "两个真实独立 etcd：精确原件确认、不可变回执、并发同基线只成功一个、旧原件拒绝、改名、删除与重建、作用域分离、签名控制的新启动不继承、明确重新确认及缺损指针关闭。"
+    },
+    {
+      "command": "go test ./internal/service/inventory ./internal/adapters/etcd -run 'TestConfirmation|TestInventoryConfirmationJSON|TestAuthorityRecordJSON' -count=1",
+      "exit": 0,
+      "sourceTree": "88b04592a4769ce60c3403c25069d65c04cd93d9",
+      "transcriptSha256": "54e264522b2108660a084ca16e39e508946d8c52d269e33562b488938e572b45",
+      "scope": "公开状态与原始签名分离、确认修订使分页失效、stale 保留原声明；JSON 嵌入作用域的精确唯一字段、未知字段及 null 拒绝。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "5115ec0c04766d3d249cb095e07fa1790d2ef9a5",
+      "transcriptSha256": "3ed4229b26152943c20a96c47cdb75bc4bd01a7f4dff1180f94e25f6dd033de8",
+      "scope": "本批 Go 格式/vet/全仓测试（含确认核心时间和作用域模型）、API 生成一致性、前端 12 项测试、类型检查/构建及工作区检查；仅此验证记录随后补入。"
+    }
+  ],
+  "verified": [
+    "私有运维 confirm-interface-identity 固定当前已验证签名观察的完整 SHA-256、scope/source/interfaceId、启动、来源版本和当前修订，实际操作者由独立权威允许的意图写证书取得。首次明确确认与多进程精确重试返回同一原始记录。",
+    "最终事务固定观察、水位、启动历史、当前声明及操作回执，原子保存当前声明、不可变修订、generation fence 和回执。并发同一 expectedRevision 的两个操作只有一个推进，复用操作号的不同内容与旧原件拒绝。",
+    "两个正式 HTTPS 和专用 mTLS gRPC 副本返回单独的 identityResolution=CONFIRMED；采集 identity=uncertain、managementState=unmanaged 与原签名观察保持原件。确认创建后旧分页在两副本失效。",
+    "实际 Linux 改名保持接口 ID 和确认，实际删除后 inspect 返回 missing，同名重建获得新 ID 且 requires-confirmation；另一接入点没有继承声明或角色。",
+    "核心模型将过期和退役观察表示为 stale，当前完整观察中缺少旧接口表示为 missing，没有观察表示为 unobserved。新启动、来源版本或原生配置键改变均不自动沿用确认。旧操作重放返回历史声明并保持当前缺失状态。",
+    "嵌入作用域的 JSON 字段与 encoding/json 的值嵌入形状保持一致，仍拒绝重复、大小写别名、缺少必要字段、未知 actor 和 null。"
+  ],
+  "limitations": [
+    "逐用户确认写授权、正式确认 API 及控制台交互仍未实现，1058 保持 active。",
+    "本次实际原生联合链路只运行 Linux；OpenWrt/OPNsense 原采集验收沿用此前证据，未重做两类 VM。新启动负例是有签名控制观察，过期确认由核心显式时间模型测试；不作为本次物理 reboot 或实际过期等待验收。",
+    "确认是观察身份声明，不是管理授权、出口可达性或网络安装。稳定出口及绑定仍需固定确认修订并通过正式预览提交；确认本身不恢复旧策略。",
+    "未对新确认记录做独立权威后继恢复联测。现有封存扫描包含全部持久记录；新代次的有效性仍要求匹配当前权威与原生启动。"
+  ]
+}

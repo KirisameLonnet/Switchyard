@@ -272,6 +272,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "register-ingress-subject" {
 		return runRegisterIngressSubject(args[1:])
 	}
+	if len(args) != 0 && (args[0] == "confirm-interface-identity" || args[0] == "inspect-interface-identity") {
+		return runInventoryInterfaceIdentity(args[0], args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "provision-authority" {
 		return runProvisionAuthority(args[1:])
 	}
@@ -282,7 +285,7 @@ func run(args []string, out io.Writer) error {
 			"node-opnsense-inspect|node-opnsense-inventory|node-opnsense-plan|node-opnsense-prepare|node-opnsense-prepare-egress|node-opnsense-prepare-return|node-opnsense-protect-ingress|node-opnsense-activate-ingress|node-opnsense-follow-stages|node-opnsense-change-guard|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
 			"node-openwrt-report|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
 			"provision-authority|maintenance|checkpoint-authority|audit-restore|read-restored-release|authorize|authorize-block|authorize-routed|authorize-opnsense|" +
-			"assign-route-stages|issue-route-stage|claim-route-stage|record-route-stage-receipt|register-ingress-subject|serve} [options]")
+			"assign-route-stages|issue-route-stage|claim-route-stage|record-route-stage-receipt|register-ingress-subject|confirm-interface-identity|inspect-interface-identity|serve} [options]")
 	}
 	flags := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

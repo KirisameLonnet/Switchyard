@@ -269,6 +269,42 @@ export interface components {
             /** @description No current native identity has been confirmed for this candidate. */
             requiresIdentityConfirmation?: boolean;
         };
+        /** @description A historical consent record, not a fresh observation or management grant. */
+        "switchyard.v1.InventoryInterfaceConfirmation": {
+            schemaVersion?: string;
+            revision?: string;
+            actorId?: string;
+            operationId?: string;
+            authorityId?: string;
+            authorityEpoch?: string;
+            authorityGeneration?: string;
+            bootId?: string;
+            interfaceId?: string;
+            nativeConfigId?: string;
+            nativeVersion?: string;
+            observationSha256?: string;
+            observationSequence?: string;
+            snapshotHash?: string;
+            observedAt?: string;
+            tenantId?: string;
+            nodeId?: string;
+            namespaceId?: string;
+            ingressPointId?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            sourceKind?: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+            sourceKey?: string;
+        };
+        "switchyard.v1.InventoryInterfaceIdentityResolution": {
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            state?: "INVENTORY_IDENTITY_STATE_UNSPECIFIED" | "INVENTORY_IDENTITY_STATE_UNOBSERVED" | "INVENTORY_IDENTITY_STATE_MISSING" | "INVENTORY_IDENTITY_STATE_STALE" | "INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION" | "INVENTORY_IDENTITY_STATE_CONFIRMED";
+            confirmation?: components["schemas"]["switchyard.v1.InventoryInterfaceConfirmation"];
+        };
         "switchyard.v1.InventoryNode": {
             tenantId?: string;
             nodeId?: string;
@@ -312,6 +348,8 @@ export interface components {
              */
             freshness?: "INVENTORY_FRESHNESS_UNSPECIFIED" | "INVENTORY_FRESHNESS_UNKNOWN" | "INVENTORY_FRESHNESS_FRESH" | "INVENTORY_FRESHNESS_STALE";
             interface?: components["schemas"]["switchyard.v1.NativeInventoryInterface"];
+            /** @description Explicit consent is separate from the immutable node-reported identity. */
+            identityResolution?: components["schemas"]["switchyard.v1.InventoryInterfaceIdentityResolution"];
         };
         "switchyard.v1.ListCommitWorkResponse": {
             tenantId?: string;

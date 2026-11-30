@@ -94,6 +94,7 @@ type InventoryCatalogView struct {
 	AuthorityGeneration uint64
 	Nodes               []NodeRecoveryScope
 	Observations        []InventoryObservationView
+	InterfaceIdentities map[string]InventoryInterfaceIdentityView
 	Subjects            []InventoryCatalogSubject
 	Egresses            []InventoryEgressCandidate
 	InputGeneration     uint64

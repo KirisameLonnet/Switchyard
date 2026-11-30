@@ -93,6 +93,9 @@ func (s *Store) ListInventoryCatalog(ctx context.Context, q domain.InventoryCata
 	case domain.InventoryCatalogInterfaces:
 		view.Observations, err = s.catalogObservations(q, prefix, indexed)
 		view.Complete = len(view.Observations) != 0
+		if err == nil {
+			view.InterfaceIdentities, err = s.catalogInterfaceIdentities(q, prefix, indexed, view.Observations)
+		}
 	case domain.InventoryCatalogSubjects:
 		view.Subjects, err = catalogSubjects(q, prefix, indexed)
 		view.Complete = true

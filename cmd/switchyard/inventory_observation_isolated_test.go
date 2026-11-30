@@ -180,6 +180,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	}
 	catalogProofs := map[string]domain.SignedInventoryObservation{}
 	previousCatalogToken := ""
+	var confirmedInterface domain.InventoryInterfaceReference
 	for _, phase := range phases {
 		path := "/tmp/inventory-" + phase + ".json"
 		for {
@@ -252,6 +253,14 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			}
 			firstID = found.InterfaceID
 			initialProof = proof
+			confirmedInterface = confirmNativeInventoryInterface(t, ctx, dir, provisioner, proof, found.InterfaceID)
+			for _, client := range []*http.Client{first, second} {
+				request := inventoryCatalogTestRequest(domain.InventoryCatalogInterfaces)
+				request.PageToken = previousCatalogToken
+				readInventoryCatalogHTTP(t, ctx, client, request, http.StatusConflict)
+			}
+			previousCatalogToken = assertInventoryIdentityPage(t, ctx, first, second, confirmedInterface, v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_CONFIRMED, true)
+			assertConfirmedIdentityGRPC(t, ctx, serverPEM, machines.authorized, confirmedInterface)
 		case "renamed":
 			configurationID := "network/swy_inventory"
 			if opnsense {
@@ -260,15 +269,19 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			if found == nil || found.InterfaceID != firstID || !virtual && found.NativeName != "renamed0" || virtual && (found.NativeConfigID != configurationID || found.MTU != 1450 || found.NativeDescription != "Renamed native description") {
 				t.Fatal("kernel rename lost assigned identity")
 			}
+			assertInventoryIdentityPage(t, ctx, first, second, confirmedInterface, v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_CONFIRMED, true)
 		case "deleted":
 			if found != nil {
 				t.Fatal("complete native deletion retained interface")
 			}
+			inspectNativeInventoryIdentity(t, ctx, dir, provisioner, confirmedInterface, domain.InventoryIdentityMissing)
 		case "recreated":
 			if found == nil || found.InterfaceID == firstID || found.NativeDescription != "Rebuilt native description" {
 				t.Fatal("same-name reconstruction inherited identity")
 			}
 			rebuiltID = found.InterfaceID
+			ref := domain.InventoryInterfaceReference{Scope: proof.Observation.Scope, Source: proof.Observation.Source, InterfaceID: found.InterfaceID}
+			assertInventoryIdentityPage(t, ctx, first, second, ref, v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION, true)
 		case "other-point":
 			if proof.Observation.Scope.IngressPointID != "point-b" || proof.Observation.Sequence != 1 {
 				t.Fatal("points shared sequence or scope")
@@ -276,11 +289,15 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			if virtual && (found == nil || found.InterfaceID != rebuiltID) {
 				t.Fatal("same native logical interface lost its node-local mapping at another point")
 			}
+			ref := domain.InventoryInterfaceReference{Scope: proof.Observation.Scope, Source: proof.Observation.Source, InterfaceID: found.InterfaceID}
+			assertInventoryIdentityPage(t, ctx, first, second, ref, v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION, true)
 		case "rebooted":
 			if proof.Observation.BootID == initialProof.Observation.BootID || proof.Observation.PreviousBootID != initialProof.Observation.BootID || proof.Observation.Sequence != 1 ||
 				found == nil || found.InterfaceID == rebuiltID || found.Identity != domain.InventoryInterfaceUncertain {
 				t.Fatal("actual native reboot reused an old boot, sequence or unproven interface continuity")
 			}
+			ref := domain.InventoryInterfaceReference{Scope: proof.Observation.Scope, Source: proof.Observation.Source, InterfaceID: found.InterfaceID}
+			assertInventoryIdentityPage(t, ctx, first, second, ref, v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION, true)
 		}
 		query.Del("pageToken")
 		writeServeTestFile(t, "/tmp/inventory-checked-"+phase, []byte("checked"))
@@ -390,4 +407,5 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	}
 	t.Log("cross-scope/unassigned node reports, signature changes, old sequence and retired boot were rejected; current-boot freshness and read revocation applied across both replicas")
 	t.Log("authorized node/interface/point-role/frozen-egress catalogues reached both HTTPS and mTLS gRPC replicas; pages retained original native scope and data, changed observations or input generations invalidated cursors, and each category lost access on revocation; frozen candidates were not treated as live reachability or confirmed interface identity")
+	t.Log("operator confirmation pinned an actual signed interface, replayed its original receipt and invalidated old catalogue pages; both HTTPS and mTLS gRPC replicas exposed separate confirmed consent while retaining raw uncertain/unmanaged identity; actual rename retained consent, deletion made it missing, and same-name reconstruction or another point required fresh explicit confirmation")
 }

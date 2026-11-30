@@ -99,3 +99,23 @@ evidence:
       - icsm-1058
     limitations:
       - 本次新汇总接口在真实 Linux 采集链路验证；OpenWrt/OPNsense 原生上报与单来源读取沿用 1090、1091，没有重做 VM 联测。出口候选来自登记的冻结混合能力夹具，不是实时可达证明或稳定 EgressTarget；跨启动资源身份确认和控制台仍待实现，1058 保持 active。
+  - id: icsm-1093
+    title: 明确接口身份确认、不可变修订及双副本状态投影
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/interface-confirmation-2026-12-01.json
+    scenario: 真实 Linux 签名采集后由受保护运维命令明确确认，精确重试原回执；两副本 HTTPS/mTLS gRPC 保留独立确认与原始 uncertain/unmanaged。实际改名保持声明，删除为 missing，同名重建及另一接入点重新确认；独立 etcd 验证并发修订、旧原件和旧启动及缺损指针。
+    version: base 2f53f97；正式联合验收树 88b04592a4769ce60c3403c25069d65c04cd93d9；Go 1.27.4、etcd 3.6.17、Ory Kratos 26.2.0、PostgreSQL 17.7
+    strength: strong
+    activity: verification
+    method: 真实原生采集与私有运维写入口、正式双副本读取、原件与修订栅栏及限定模型测试
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-inventory-observation；go test ./internal/adapters/etcd -run TestInterfaceConfirmation
+    covers:
+      - icsm-63
+      - icsm-64
+      - icsm-65
+      - icsm-1058
+    limitations:
+      - 当前确认写入只通过独立权威固定证书的私有运维入口，逐用户确认授权 API 与控制台未完成；1058 保持 active。本次新状态链路只运行真实 Linux，旧启动轮换及确认时效由模型和有签名控制观察测试；没有重做 OpenWrt/OPNsense VM 或独立后继恢复联测。确认不改变绑定、意图或原生网络。

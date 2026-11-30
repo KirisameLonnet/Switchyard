@@ -494,6 +494,73 @@ components:
                 requiresIdentityConfirmation:
                     type: boolean
                     description: No current native identity has been confirmed for this candidate.
+        switchyard.v1.InventoryInterfaceConfirmation:
+            type: object
+            properties:
+                schemaVersion:
+                    type: string
+                revision:
+                    type: string
+                actorId:
+                    type: string
+                operationId:
+                    type: string
+                authorityId:
+                    type: string
+                authorityEpoch:
+                    type: string
+                authorityGeneration:
+                    type: string
+                bootId:
+                    type: string
+                interfaceId:
+                    type: string
+                nativeConfigId:
+                    type: string
+                nativeVersion:
+                    type: string
+                observationSha256:
+                    type: string
+                observationSequence:
+                    type: string
+                snapshotHash:
+                    type: string
+                observedAt:
+                    type: string
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                ingressPointId:
+                    type: string
+                sourceKind:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                sourceKey:
+                    type: string
+            description: A historical consent record, not a fresh observation or management grant.
+        switchyard.v1.InventoryInterfaceIdentityResolution:
+            type: object
+            properties:
+                state:
+                    enum:
+                        - INVENTORY_IDENTITY_STATE_UNSPECIFIED
+                        - INVENTORY_IDENTITY_STATE_UNOBSERVED
+                        - INVENTORY_IDENTITY_STATE_MISSING
+                        - INVENTORY_IDENTITY_STATE_STALE
+                        - INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION
+                        - INVENTORY_IDENTITY_STATE_CONFIRMED
+                    type: string
+                    format: enum
+                confirmation:
+                    $ref: '#/components/schemas/switchyard.v1.InventoryInterfaceConfirmation'
         switchyard.v1.InventoryNode:
             type: object
             properties:
@@ -572,6 +639,10 @@ components:
                     format: enum
                 interface:
                     $ref: '#/components/schemas/switchyard.v1.NativeInventoryInterface'
+                identityResolution:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.InventoryInterfaceIdentityResolution'
+                    description: Explicit consent is separate from the immutable node-reported identity.
         switchyard.v1.ListCommitWorkResponse:
             type: object
             properties:

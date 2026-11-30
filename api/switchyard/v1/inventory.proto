@@ -87,6 +87,47 @@ message InventoryObservedInterface {
   InventoryObservationMetadata observation = 1;
   InventoryFreshness freshness = 2;
   NativeInventoryInterface interface = 3;
+  // Explicit consent is separate from the immutable node-reported identity.
+  InventoryInterfaceIdentityResolution identity_resolution = 4;
+}
+
+enum InventoryIdentityState {
+  INVENTORY_IDENTITY_STATE_UNSPECIFIED = 0;
+  INVENTORY_IDENTITY_STATE_UNOBSERVED = 1;
+  INVENTORY_IDENTITY_STATE_MISSING = 2;
+  INVENTORY_IDENTITY_STATE_STALE = 3;
+  INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION = 4;
+  INVENTORY_IDENTITY_STATE_CONFIRMED = 5;
+}
+
+message InventoryInterfaceIdentityResolution {
+  InventoryIdentityState state = 1;
+  InventoryInterfaceConfirmation confirmation = 2;
+}
+
+// A historical consent record, not a fresh observation or management grant.
+message InventoryInterfaceConfirmation {
+  string schema_version = 1;
+  uint64 revision = 2;
+  string actor_id = 3;
+  string operation_id = 4;
+  string authority_id = 5;
+  string authority_epoch = 6;
+  uint64 authority_generation = 7;
+  string boot_id = 8;
+  string interface_id = 9;
+  string native_config_id = 10;
+  string native_version = 11;
+  string observation_sha256 = 12;
+  uint64 observation_sequence = 13;
+  string snapshot_hash = 14;
+  string observed_at = 15;
+  string tenant_id = 16;
+  string node_id = 17;
+  string namespace_id = 18;
+  string ingress_point_id = 19;
+  InventorySourceKind source_kind = 20;
+  string source_key = 21;
 }
 
 message InventoryEgressCandidate {

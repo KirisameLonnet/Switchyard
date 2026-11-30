@@ -38,13 +38,14 @@ var ErrWriterClosed = errors.New("authority is unavailable or this writer is fen
 // WriterFence pins a controller process to one independently issued head. A
 // process cannot move to another generation simply by observing a new head.
 type WriterFence struct {
-	client    *clientv3.Client
-	key       string
-	epoch     string
-	clusterID uint64
-	head      WriterHead
-	digest    string
-	revision  int64
+	client                  *clientv3.Client
+	key                     string
+	epoch                   string
+	clusterID               uint64
+	head                    WriterHead
+	digest                  string
+	revision                int64
+	writerCertificateDigest string
 }
 
 func NewWriterFence(ctx context.Context, client *clientv3.Client, key string, clusterID uint64, authorityID, epoch string, writerCertificate tls.Certificate) (*WriterFence, error) {
@@ -59,6 +60,7 @@ func NewWriterFence(ctx context.Context, client *clientv3.Client, key string, cl
 		return nil, ErrWriterClosed
 	}
 	fence.head, fence.digest, fence.revision = head, digest, revision
+	fence.writerCertificateDigest = hex.EncodeToString(certificateDigest[:])
 	return fence, nil
 }
 
