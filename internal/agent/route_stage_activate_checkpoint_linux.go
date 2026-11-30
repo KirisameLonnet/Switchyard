@@ -191,6 +191,13 @@ func (e RoutedExecutor) RefreshLinuxRouteActivation(ctx context.Context, permit 
 		return empty, err
 	}
 	defer journal.close()
+	return e.refreshLinuxRouteActivationLocked(ctx, journal, permit, key, authorize)
+}
+
+func (e RoutedExecutor) refreshLinuxRouteActivationLocked(ctx context.Context, journal *nodeJournal, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+) (domain.SignedRouteStageObservation, error) {
+	var empty domain.SignedRouteStageObservation
 	record, found, artifact, err := e.readLinuxActivation(journal, linuxActivationFile(permit), permit, key)
 	if err != nil || !found || record.Receipt == nil {
 		return empty, errors.Join(domain.ErrRouteStageObservation, err)

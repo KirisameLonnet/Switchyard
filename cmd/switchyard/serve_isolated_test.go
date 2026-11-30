@@ -485,7 +485,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mixedServeMode(mode) {
 		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners, pem, machines,
 			routedSchedulingReplicas{processes: [2]serveTestReplica{firstReplica, secondReplica},
-				configs: [2]serveConfig{config, peerConfig}, addresses: [2]string{replicaOne, replicaTwo}})
+				configs: [2]serveConfig{config, peerConfig}, addresses: [2]string{replicaOne, replicaTwo}, intent: intentProcess})
 		return
 	}
 	if openWrtServeMode(mode) {

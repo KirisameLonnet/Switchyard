@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1057",
+  "evidence": "icsm-1084",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "10952bc",
+    "testedSourceTree": "e48d4b498e00688c984540d8a3e76cbb1f8ef63d",
+    "scope": "独立交付树的原生源证明及同拓扑夹具；排除原工作树预存清单/过境 WIP。文档及证据元数据随后加入。"
+  },
+  "environment": {
+    "control": "真实双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7、etcd 3.6.17 意图集群与独立恢复权威、真实 Work mTLS 和按作用域登记的独立 Ed25519 节点密钥；Go 1.27.4。",
+    "native": "Linux 6.18.60、nftables 1.1.7、BIRD 3.4.0、iproute2 7.3；OPNsense 26.1.11_10/FreeBSD 14.3-p16、QEMU 11.1.3/KVM、PF/Automation/configd。",
+    "isolation": "rootless Docker 29.9.3、network-none 私有命名空间和 Ethernet relay/QEMU/VNET；没有生产路由或宿主网络修改。",
+    "labDiskSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "projectionTransport": "Linux 使用私有文件复制，PF 使用隔离控制容器回环上的临时只读测试接口；原制品摘要由实际节点验证。签名 JSON 在串口桥保持原字节，避免 JavaScript 数字损失 uint64 集群 ID 精度。"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/agent ./cmd/switchyard",
+      "exit": 0,
+      "scope": "源证明入口及持续观察锁内函数提取后的编译/既有单元测试。"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 go build ./cmd/switchyard",
+      "exit": 0,
+      "scope": "正式 FreeBSD 二进制交叉构建；同一实现随后在实际来宾执行。"
+    },
+    {
+      "command": "SWITCHYARD_MIXED_NATIVE_FAULT=recovery-source internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "exit": 0,
+      "durationSeconds": 64.92,
+      "transcriptSha256": "dcc087c3af62ee03b7412279f4445eced10da63bab6eb7c700fb9dab4c176d9c",
+      "nativeSerialSha256": "4aa5a325696298d829c43341d4300d372656c9cae81721cd24a6d451710cfbdb"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "e50fa7e0a8714c7dc486a64942f4c83412ab138170b54c1052204af4a1d6370e",
+      "scope": "独立交付树的规范、Go vet/单元测试、API 一致性、前端测试/类型/构建及工作区检查；随后只补本条验证元数据。"
+    }
+  ],
+  "verified": [
+    "同一串联 Linux/PF 拓扑先由正式双 serve 自动推进真实混合 v2 Work 的八项原生阶段，独立签名经真实 Work mTLS 收录，两副本确认两节点安装。",
+    "真实 maintenance/checkpoint-authority 关闭并封存原权威；prepare-route-recovery 依据真实节点激活发布精确独立挑战。随后对原意图 etcd 进程发 SIGKILL，并等待其原进程持有者回收，未用模拟错误代替实际停止。",
+    "正式 node-routed-inspect-recovery 与 node-opnsense-inspect-recovery 使用只读独立权威连接和各自私钥，在与原生写入相同的执行锁内复核原签名日志、当前原生规则、出口/回程及 PF 管理路径。两端均未连接已经停止的旧意图库。",
+    "两端分别完成两次实际命令执行，重新复核原生状态后返回完全相同的已持久本地源签名。中央验证挑战、原激活、日志/观察摘要和独立节点签名，分别重复收录原件，最终 confirm-route-recovery 汇总两个真实作用域。",
+    "维护和原意图库停止期间及源证明完成后，实测两地址族受管 TCP 18081 可通、实际已监听的 18082 拒绝；保留原转发配置，没有重新安装或清空受管状态来制造结果。"
+  ],
+  "limitations": [
+    "只到已确认混合 v2 的真实维护源证明。尚未推进持久接管 fence、签发/激活后继权威、复活旧控制器或从新权威继续正式发布；1057 保持 active。",
+    "两个节点共享只读独立权威节点证书，权限精确到所需 head/epoch/checkpoint/current 和两个挑战；两个原生签名密钥与 Work mTLS 证书不同。本轮不作为逐节点独立权威 TLS 身份隔离证明。",
+    "固定精确双栈主机、TCP、既有网关/接口与正常已确认原生状态。未在本轮增加本机漂移、磁盘/整机故障、旧实例复活、既有长连接或吞吐/规模验收。",
+    "源命令保存原签名但不推进接管代次或修改原生规则；其状态不能替代后续接管和启用握手。"
+  ]
+}

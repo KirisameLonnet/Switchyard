@@ -75,6 +75,23 @@ async function run() {
     }
     await read(/^SWY_MIXED_PF_ACTIVE\r?\n/m, 70000);
     writeFileSync(join(exchange, 'opnsense-active'), '', { mode: 0o600 });
+    if (fault === 'recovery-source') {
+      await until(() => existsSync(join(exchange, 'recovery-source-start')), 40000, 'sealed native recovery source');
+      send('SWY_MIXED_RECOVERY_SOURCE');
+      await read(/^SWY_MIXED_RECOVERY_PROJECTION_READY\r?\n/m, 15000);
+      const projected = spawn('docker', ['exec', '--user', '10000', container, 'cat', '/tmp/mixed-native-recovery-pf-url'], { stdio: ['ignore', 'pipe', 'inherit'] });
+      const chunks = [];
+      projected.stdout.on('data', chunk => chunks.push(chunk));
+      const [code] = await once(projected, 'close');
+      if (code !== 0) throw new Error('Could not read the exact PF recovery projection');
+      const projectionURL = Buffer.concat(chunks).toString('utf8').trim();
+      if (!/^http:\/\/10\.0\.2\.2:\d+\/projection$/.test(projectionURL)) throw new Error('Invalid private projection URL');
+      send(projectionURL);
+      // Signed JSON contains uint64 cluster IDs. Keep the exact payload;
+      // parsing and stringifying through JS numbers would change its signature.
+      const observed = await read(/^\{"switchyardFixture":"mixed-pf-route-recovery","proof":(\{[^\r\n]*\})\}\r?\n/m, 30000);
+      await publishPrivateJSON('mixed-native-recovery-pf.json', observed);
+    }
     if (fault === 'upgrade') {
       for (const version of [2, 3]) {
         await until(() => existsSync(join(exchange, `upgrade-snapshot-${version}`)), 90000, 'next native capability snapshot');

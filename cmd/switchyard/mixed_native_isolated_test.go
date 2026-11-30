@@ -74,7 +74,7 @@ func stageMixedPFClient(t *testing.T, dir string, config serveConfig, serverPEM 
 	writeServeTestFile(t, guestPath("ready"), []byte("ready\n"))
 }
 
-func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, config serveConfig, intent *clientv3.Client,
+func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
 	first, second *http.Client, signers mixedReleaseSigners, release domain.RouteStageRelease,
 	query string, artifact, serverPEM []byte, machines serveTestMachineCertificates,
 	replicas routedSchedulingReplicas,
@@ -230,6 +230,9 @@ func verifyMixedNativeStages(t *testing.T, ctx context.Context, dir string, conf
 		})
 	}
 	writeServeTestFile(t, "/tmp/mixed-work-confirmed", []byte("confirmed\n"))
+	if fault == "recovery-source" {
+		verifyMixedNativeRecoverySource(t, ctx, dir, config, authority, replicas.intent, signers, release, artifact)
+	}
 	if fault == "upgrade" {
 		verifyMixedNativeRevisions(t, ctx, dir, config, intent, first, second, signers, release, inputs, candidate, replicas, newMixedStageNodeClients(t, serverPEM, machines))
 	}

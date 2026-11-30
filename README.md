@@ -32,6 +32,8 @@ switchyard init-admin --config BOOTSTRAP_CONFIG --username ADMIN < PASSWORD_FILE
 
 混合 v2 路由已有维护源证明工具 `prepare-route-recovery`、`record-route-recovery` 和 `confirm-route-recovery`，配置包含 `etcd`、`recoveryAuthority` 和 `recoveryId`；替换准备使用 `previousRecoveryId`，收录使用 `--proof FILE`。工具核对精确封存的全部路由节点、原激活及发布历史，逐节点保存签名并拒绝缺失、伪造或旧轮次。当前这套源证明尚未接入两平台原生接管及后继签发，需继续保持维护。[控制面源证明联测范围](verification/route-recovery-round-2026-12-01.json)
 
+源节点使用 `node-routed-inspect-recovery` 或 `node-opnsense-inspect-recovery`，均指定 `--config FILE --sign-key FILE --projection FILE`，PF 还须指定 `--management FILE`。现有阶段节点配置增加 `recoveryId`，独立权威只读权限覆盖原 head/epoch/checkpoint、当前路由恢复轮次指针和自身挑战。投影须为原 Work 的精确作用域制品。节点在执行锁内核对真实原生状态并持久保存源签名，重试返回相同原件；旧意图集群可离线。该命令仍不推进接管 fence 或启用后继。[旧意图库停止后的双平台源证明联测](verification/mixed-native-recovery-source-2026-12-01.json)
+
 后继代次保留后，使用原配置运行 `switchyard prepare-recovered-grants --config RECOVERY_RESERVATION_CONFIG` 核对两份恢复库的租户授权，并在独立权威保存递增代次清单。清单绑定同一后继，拒绝未完成或互相矛盾的授权。正式控制面仍处于维护。[恢复授权清单隔离验证](verification/recovery-grants-2026-11-25.json)
 
 清单保存后，使用原配置运行 `switchyard stage-recovered-grant-ledger --config RECOVERY_RESERVATION_CONFIG`，在恢复后的 PostgreSQL 中原子推进授权代次。超时或丢失输出后，使用同一配置重试。该阶段由拥有目标身份库写权限的运维账号执行，意图集群和正式服务保持维护。[PostgreSQL 授权恢复隔离验证](verification/recovery-grant-ledger-2026-11-25.json)

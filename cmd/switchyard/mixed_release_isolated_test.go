@@ -147,7 +147,7 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 		return
 	}
 	if mode == mixedNativeMode {
-		verifyMixedNativeStages(t, ctx, dir, config, intent, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines, replicas, inputs, candidate)
+		verifyMixedNativeStages(t, ctx, dir, config, intent, authority, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines, replicas, inputs, candidate)
 		return
 	}
 	if mode == mixedStageMode {

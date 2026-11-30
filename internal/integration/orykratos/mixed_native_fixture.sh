@@ -5,6 +5,9 @@ prepare_formal_mixed_nodes() {
   if [ "$mixed_fault" = linux-confirmed ]; then prepare_reverse_mixed_nodes; return; fi
   prepare_formal_opnsense_node
   cp "$pf_fixture/mixed_work_opnsense_guest.sh" "$work/pf-iso/mixed-work.sh"
+  if [ "$mixed_fault" = recovery-source ]; then
+    cp "$pf_fixture/mixed_work_recovery_guest.sh" "$work/pf-iso/mixed-recovery.sh"
+  fi
   if [ "$mixed_fault" = upgrade ]; then
     cp "$pf_fixture/mixed_work_upgrade_guest.sh" "$work/pf-iso/mixed-upgrade.sh"
     . "$root/internal/integration/orykratos/mixed_stage_upgrade_fixture.sh"
@@ -329,6 +332,27 @@ exercise_formal_mixed_nodes() {
     mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
   fi
   if [ "$mixed_fault" = upgrade ]; then exercise_mixed_stage_upgrade; fi
+  if [ "$mixed_fault" = recovery-source ]; then
+    wait_mixed_marker mixed-native-recovery-ready 300
+    stop_mixed_linux_follower
+    docker cp "$ory:/tmp/mixed-native-recovery-linux-projection.json" "$work/"
+    tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - mixed-native-recovery-linux-projection.json | docker cp - "$node:/tmp"
+    jq '. + {recoveryId:"native-route-recovery-1"}' "$work/linux-stage-fixture/first.json" > "$work/linux-stage-fixture/recovery.json"
+    tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - linux-stage-fixture/recovery.json | docker cp - "$node:/tmp"
+    for pass in first replay; do
+      docker exec "$node" /tmp/switchyard node-routed-inspect-recovery --config /tmp/linux-stage-fixture/recovery.json \
+        --sign-key /tmp/linux-stage-fixture/signing.seed --projection /tmp/mixed-native-recovery-linux-projection.json > "$work/mixed-native-recovery-linux-$pass.json"
+    done
+    cmp "$work/mixed-native-recovery-linux-first.json" "$work/mixed-native-recovery-linux-replay.json"
+    cp "$work/mixed-native-recovery-linux-first.json" "$work/mixed-native-recovery-linux.json"
+    transfer_routed_receipt mixed-native-recovery-linux
+    touch "$work/pf-exchange/recovery-source-start"
+    wait_mixed_marker mixed-native-recovery-checked 350
+    mixed_assert_packets allow 192.0.2.2 203.0.113.80 18081
+    mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081
+    mixed_assert_packets deny 192.0.2.2 203.0.113.80 18082
+    mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18082
+  fi
   docker exec "$node" "$native_nft" list chain inet route_fixture managed_classification
   docker exec "$node" "$native_nft" list chain inet route_fixture managed_forwarding
   docker exec "$node" cat /tmp/mixed-linux-follower.jsonl

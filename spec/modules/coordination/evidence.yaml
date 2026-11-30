@@ -56,3 +56,17 @@ evidence:
       - icsm-1057
     limitations:
       - 仅封存源证明控制面与密码学合同；原生观察和源回执为夹具。没有持久原生 fence、新权威签发或转发接管，1057 保持 active。
+  - id: icsm-1084
+    title: 旧意图库停止后的 Linux/PF 原生源证明与精确重放联测
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-native-recovery-source-2026-12-01.json
+    scenario: 同一真实 Linux/BIRD/nft/RPDB 与 OPNsense/PF 混合 Work 完成八阶段后维护封存，发布独立源挑战，再 SIGKILL 并等待旧意图 etcd 退出。两节点只读独立权威并在原生执行锁内复核，持久原签名重放及中央签名收录/汇总通过；双栈放行、拒绝保持正确。
+    version: 10952bc 后独立源码树 e48d4b498e00688c984540d8a3e76cbb1f8ef63d；Linux 6.18.60、OPNsense 26.1.11_10/FreeBSD 14.3-p16、etcd 3.6.17、Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1057
+    limitations:
+      - 仅已确认混合 v2 的维护源证明；尚未推进持久接管 fence、签发新权威、恢复旧实例或从后继正式发布。共享只读独立权威节点证书，两个原生签名密钥及 Work mTLS 证书不同。1057 保持 active。

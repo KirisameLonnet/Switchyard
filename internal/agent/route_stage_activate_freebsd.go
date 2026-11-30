@@ -200,6 +200,14 @@ func RefreshOPNsenseRouteActivation(ctx context.Context, management opnsense.Man
 		return empty, err
 	}
 	defer journal.close()
+	return refreshOPNsenseRouteActivationLocked(ctx, journal, management, permit, key, authorize)
+}
+
+func refreshOPNsenseRouteActivationLocked(ctx context.Context, journal *nodeJournal, management opnsense.ManagementPath,
+	permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+) (domain.SignedRouteStageObservation, error) {
+	var empty domain.SignedRouteStageObservation
 	checkpoint, found, err := readOPNsenseStageActivation(journal, opnsenseActivationStageFile(permit.Target.StepID, permit.Assignment.Fence))
 	signer := base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
 	if err != nil || !found || checkpoint.Proof == nil || checkpoint.SignerPublicKey != signer || !checkpoint.Permit.Equal(permit) {
