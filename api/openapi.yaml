@@ -280,6 +280,25 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.ListInventoryResponse'
+    /v1/inventory/interface:confirm:
+        post:
+            tags:
+                - InventoryService
+            description: Requires a separate exact inventory.confirm-interface mutation grant.
+            operationId: InventoryService_ConfirmInterfaceIdentity
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.ConfirmInterfaceIdentityRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ConfirmInterfaceIdentityResponse'
     /v1/inventory/observation:
         get:
             tags:
@@ -349,6 +368,52 @@ components:
                     type: string
                 artifactDigest:
                     type: string
+        switchyard.v1.ConfirmInterfaceIdentityRequest:
+            required:
+                - tenantId
+                - nodeId
+                - namespaceId
+                - ingressPointId
+                - sourceKind
+                - sourceKey
+                - interfaceId
+                - operationId
+                - observationSha256
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                ingressPointId:
+                    type: string
+                sourceKind:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                sourceKey:
+                    type: string
+                interfaceId:
+                    type: string
+                operationId:
+                    type: string
+                expectedRevision:
+                    type: string
+                observationSha256:
+                    type: string
+        switchyard.v1.ConfirmInterfaceIdentityResponse:
+            type: object
+            properties:
+                confirmation:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.InventoryInterfaceConfirmation'
+                    description: Historical immutable outcome. Refresh the catalogue for current validity.
         switchyard.v1.GetCommitWorkArtifactResponse:
             type: object
             properties:

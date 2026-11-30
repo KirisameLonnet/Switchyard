@@ -16,16 +16,18 @@ import (
 
 	"github.com/open-policy-agent/opa/v1/ast"
 	"github.com/open-policy-agent/opa/v1/rego"
+	"switchyard/internal/domain"
 )
 
 const (
-	OperationCommitIntent = "commit-intent"
-	SnapshotSchema        = "switchyard.commit-grants.v1"
-	MaxGrants             = 256
-	maxIDBytes            = 256
-	maxConcurrent         = 16
-	maxEvaluation         = 250 * time.Millisecond
-	maxPreparation        = 3 * time.Second
+	OperationCommitIntent  = "commit-intent"
+	SnapshotSchema         = "switchyard.commit-grants.v1"
+	MutationSnapshotSchema = "switchyard.commit-grants.v2"
+	MaxGrants              = 256
+	maxIDBytes             = 256
+	maxConcurrent          = 16
+	maxEvaluation          = 250 * time.Millisecond
+	maxPreparation         = 3 * time.Second
 )
 
 var ErrInvalidSnapshot = errors.New("invalid commit policy snapshot")
@@ -102,12 +104,12 @@ func validID(value string) bool {
 }
 
 func canonical(snapshot Snapshot) (Snapshot, error) {
-	if snapshot.Schema != SnapshotSchema || !validID(snapshot.Tenant) || !validID(snapshot.Version) || !snapshot.Complete || len(snapshot.Grants) > MaxGrants {
+	if policyModule(snapshot.Schema) == "" || !validID(snapshot.Tenant) || !validID(snapshot.Version) || !snapshot.Complete || len(snapshot.Grants) > MaxGrants {
 		return Snapshot{}, ErrInvalidSnapshot
 	}
 	snapshot.Grants = append([]Grant{}, snapshot.Grants...)
 	for _, grant := range snapshot.Grants {
-		if !validID(grant.Actor) || !validID(grant.Resource) || grant.Operation != OperationCommitIntent {
+		if !validID(grant.Actor) || !validID(grant.Resource) || !knownMutation(grant.Operation) || snapshot.Schema == SnapshotSchema && grant.Operation != OperationCommitIntent {
 			return Snapshot{}, ErrInvalidSnapshot
 		}
 	}
@@ -139,7 +141,49 @@ func digest(snapshot Snapshot) string {
 
 // PolicyDigest identifies the immutable embedded Rego source; it is not an
 // approval, authorization or provenance claim.
-func PolicyDigest() string { sum := sha256.Sum256([]byte(module)); return hex.EncodeToString(sum[:]) }
+func PolicyDigest() string { return PolicyDigestForSchema(SnapshotSchema) }
+
+func knownMutation(operation string) bool {
+	return operation == OperationCommitIntent || operation == domain.AuthOperationInventoryConfirm
+}
+
+func policyModule(schema string) string {
+	switch schema {
+	case SnapshotSchema:
+		return module
+	case MutationSnapshotSchema:
+		return strings.Replace(module, " input.operation == \"commit-intent\"\n", "", 1)
+	default:
+		return ""
+	}
+}
+
+// V1 bytes and model digest remain unchanged for existing stored snapshots.
+// V2 explicitly adds separately granted control-plane mutations.
+func PolicyDigestForSchema(schema string) string {
+	source := policyModule(schema)
+	if source == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(source))
+	return hex.EncodeToString(sum[:])
+}
+
+func SchemaForGrants(grants []Grant) string {
+	for _, grant := range grants {
+		if grant.Operation != OperationCommitIntent {
+			return MutationSnapshotSchema
+		}
+	}
+	return SnapshotSchema
+}
+
+func (e *Evaluator) PolicyDigest() string {
+	if e == nil {
+		return ""
+	}
+	return PolicyDigestForSchema(e.snapshot.Schema)
+}
 
 // SnapshotDigest hashes the canonical bounded model. A digest computed from
 // untrusted input does not authenticate that input or establish completeness.
@@ -165,7 +209,7 @@ func New(ctx context.Context, snapshot Snapshot, expectedDigest string) (*Evalua
 	}
 	bounded, cancel := context.WithTimeout(ctx, maxPreparation)
 	defer cancel()
-	query, err := rego.New(rego.Query("data.switchyard.commit_intent.allow"), rego.Module("commit.rego", module), rego.Capabilities(safeCapabilities())).PrepareForEval(bounded)
+	query, err := rego.New(rego.Query("data.switchyard.commit_intent.allow"), rego.Module("commit.rego", policyModule(copySnapshot.Schema)), rego.Capabilities(safeCapabilities())).PrepareForEval(bounded)
 	if err != nil || bounded.Err() != nil {
 		return nil, ErrInvalidSnapshot
 	}
@@ -190,7 +234,7 @@ func safeCapabilities() *ast.Capabilities {
 // this caller-asserted complete snapshot has no exact grant. Allow is merely
 // a model result; it is not production authorization or Verified evidence.
 func (e *Evaluator) Evaluate(ctx context.Context, request Request) Decision {
-	if e == nil || e.slots == nil || ctx == nil || ctx.Err() != nil || !validID(request.Tenant) || !validID(request.Actor) || !validID(request.Resource) || request.Operation != OperationCommitIntent || request.Tenant != e.snapshot.Tenant || request.SnapshotVersion != e.snapshot.Version || request.SnapshotDigest != e.digest || request.PolicyDigest != PolicyDigest() {
+	if e == nil || e.slots == nil || ctx == nil || ctx.Err() != nil || !validID(request.Tenant) || !validID(request.Actor) || !validID(request.Resource) || !knownMutation(request.Operation) || request.Tenant != e.snapshot.Tenant || request.SnapshotVersion != e.snapshot.Version || request.SnapshotDigest != e.digest || request.PolicyDigest != e.PolicyDigest() {
 		return Unknown
 	}
 	select {

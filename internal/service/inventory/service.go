@@ -84,6 +84,7 @@ type Service struct {
 	query         SubjectQuery
 	observations  ObservationQuery
 	catalog       CatalogQuery
+	confirmer     InterfaceConfirmer
 }
 
 // New preserves the separate decision and read boundaries for existing callers.

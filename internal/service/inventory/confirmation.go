@@ -28,18 +28,22 @@ func projectInventoryIdentity(ref domain.InventoryInterfaceReference, observatio
 		return nil, domain.ErrInventoryConfirmation
 	}
 	if c := view.Confirmation; c != nil {
-		kind := v1.InventorySourceKind_INVENTORY_SOURCE_KIND_UNSPECIFIED
-		switch c.Reference.Source.Kind {
-		case domain.InventoryLinuxNetlink:
-			kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK
-		case domain.InventoryOpenWrtNetifd:
-			kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
-		case domain.InventoryOPNsenseConfigd:
-			kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
-		}
-		result.Confirmation = &v1.InventoryInterfaceConfirmation{SchemaVersion: c.SchemaVersion, Revision: c.Revision, ActorId: c.ActorID, OperationId: c.OperationID, AuthorityId: c.AuthorityID, AuthorityEpoch: c.AuthorityEpoch, AuthorityGeneration: c.AuthorityGeneration,
-			BootId: c.BootID, InterfaceId: c.Reference.InterfaceID, NativeConfigId: c.NativeConfigID, NativeVersion: c.NativeVersion, ObservationSha256: c.ObservationSHA256, ObservationSequence: c.ObservationSequence, SnapshotHash: c.SnapshotHash, ObservedAt: c.ObservedAt,
-			TenantId: c.Reference.Scope.TenantID, NodeId: c.Reference.Scope.NodeID, NamespaceId: c.Reference.Scope.NamespaceID, IngressPointId: c.Reference.Scope.IngressPointID, SourceKind: kind, SourceKey: c.Reference.Source.NativeKey}
+		result.Confirmation = projectInventoryConfirmation(*c)
 	}
 	return result, nil
+}
+
+func projectInventoryConfirmation(c domain.InventoryInterfaceConfirmation) *v1.InventoryInterfaceConfirmation {
+	kind := v1.InventorySourceKind_INVENTORY_SOURCE_KIND_UNSPECIFIED
+	switch c.Reference.Source.Kind {
+	case domain.InventoryLinuxNetlink:
+		kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK
+	case domain.InventoryOpenWrtNetifd:
+		kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+	case domain.InventoryOPNsenseConfigd:
+		kind = v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+	}
+	return &v1.InventoryInterfaceConfirmation{SchemaVersion: c.SchemaVersion, Revision: c.Revision, ActorId: c.ActorID, OperationId: c.OperationID, AuthorityId: c.AuthorityID, AuthorityEpoch: c.AuthorityEpoch, AuthorityGeneration: c.AuthorityGeneration,
+		BootId: c.BootID, InterfaceId: c.Reference.InterfaceID, NativeConfigId: c.NativeConfigID, NativeVersion: c.NativeVersion, ObservationSha256: c.ObservationSHA256, ObservationSequence: c.ObservationSequence, SnapshotHash: c.SnapshotHash, ObservedAt: c.ObservedAt,
+		TenantId: c.Reference.Scope.TenantID, NodeId: c.Reference.Scope.NodeID, NamespaceId: c.Reference.Scope.NamespaceID, IngressPointId: c.Reference.Scope.IngressPointID, SourceKind: kind, SourceKey: c.Reference.Source.NativeKey}
 }

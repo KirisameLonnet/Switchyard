@@ -33,6 +33,7 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/agent"
+	"switchyard/internal/auth/commitpolicy"
 	"switchyard/internal/auth/grantadmin"
 	"switchyard/internal/auth/policy"
 	"switchyard/internal/domain"
@@ -181,6 +182,7 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	catalogProofs := map[string]domain.SignedInventoryObservation{}
 	previousCatalogToken := ""
 	var confirmedInterface domain.InventoryInterfaceReference
+	var browserConfirmation, machineConfirmation *v1.ConfirmInterfaceIdentityRequest
 	for _, phase := range phases {
 		path := "/tmp/inventory-" + phase + ".json"
 		for {
@@ -261,6 +263,17 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 			}
 			previousCatalogToken = assertInventoryIdentityPage(t, ctx, first, second, confirmedInterface, v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_CONFIRMED, true)
 			assertConfirmedIdentityGRPC(t, ctx, serverPEM, machines.authorized, confirmedInterface)
+			browserConfirmation = nativeConfirmationAPIRequest(proof, found.InterfaceID)
+			for _, client := range []*http.Client{first, second} {
+				confirmInventoryHTTP(t, ctx, client, browserConfirmation, http.StatusForbidden, true)
+			}
+			change.OperationID, change.ExpectedRevision = "grant-native-confirmation", 2
+			change.Commit = append([]commitpolicy.Grant{}, initial[inventoryNativeScope.TenantID].Commit...)
+			for _, principal := range []string{actor, machine} {
+				change.Commit = append(change.Commit, commitpolicy.Grant{Actor: principal, Resource: inventoryNativeScope.NodeID, Operation: domain.AuthOperationInventoryConfirm})
+			}
+			runServeTestAuthorize(t, ctx, dir, operator, change, 3)
+			machineConfirmation = assertGrantedNativeConfirmationAPI(t, ctx, first, second, browserConfirmation, actor, serverPEM, machines)
 		case "renamed":
 			configurationID := "network/swy_inventory"
 			if opnsense {
@@ -373,11 +386,13 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	query.Set("ingressPointId", "point-a")
 	page := read(first, query, 200)
 	query.Set("pageToken", page.NextPageToken)
-	change.OperationID, change.ExpectedRevision = "inventory-native-revoke", 2
+	change.OperationID, change.ExpectedRevision = "inventory-native-revoke", 3
 	change.Read = initial[inventoryNativeScope.TenantID].Read
-	runServeTestAuthorize(t, ctx, dir, operator, change, 3)
+	change.Commit = initial[inventoryNativeScope.TenantID].Commit
+	runServeTestAuthorize(t, ctx, dir, operator, change, 4)
 	for _, client := range []*http.Client{first, second} {
 		read(client, query, 403)
+		confirmInventoryHTTP(t, ctx, client, browserConfirmation, http.StatusForbidden, true)
 		for _, catalog := range inventoryCatalogTestQueries() {
 			readInventoryCatalogHTTP(t, ctx, client, inventoryCatalogTestRequest(catalog.Kind), http.StatusForbidden)
 		}
@@ -386,6 +401,9 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 		if _, err := machineRead.ListInventory(ctx, inventoryCatalogTestRequest(catalog.Kind)); status.Code(err) != codes.PermissionDenied {
 			t.Fatalf("catalogue mTLS read survived revocation: %v", err)
 		}
+	}
+	if _, err := machineRead.ConfirmInterfaceIdentity(ctx, machineConfirmation); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("mTLS confirmation retry survived revocation: %v", err)
 	}
 	if _, err := machineRead.GetInventoryObservation(ctx, &v1.GetInventoryObservationRequest{TenantId: inventoryNativeScope.TenantID, NodeId: inventoryNativeScope.NodeID, NamespaceId: inventoryNativeScope.NamespaceID,
 		IngressPointId: "point-a", SourceKind: kind, SourceKey: "native"}); status.Code(err) != codes.PermissionDenied {
@@ -408,4 +426,5 @@ func serveTestNativeInventory(t *testing.T, ctx context.Context, dir, operator s
 	t.Log("cross-scope/unassigned node reports, signature changes, old sequence and retired boot were rejected; current-boot freshness and read revocation applied across both replicas")
 	t.Log("authorized node/interface/point-role/frozen-egress catalogues reached both HTTPS and mTLS gRPC replicas; pages retained original native scope and data, changed observations or input generations invalidated cursors, and each category lost access on revocation; frozen candidates were not treated as live reachability or confirmed interface identity")
 	t.Log("operator confirmation pinned an actual signed interface, replayed its original receipt and invalidated old catalogue pages; both HTTPS and mTLS gRPC replicas exposed separate confirmed consent while retaining raw uncertain/unmanaged identity; actual rename retained consent, deletion made it missing, and same-name reconstruction or another point required fresh explicit confirmation")
+	t.Log("separate v2 confirmation grants were published through the real authorization command; legacy read/commit rights could not confirm, browser and mTLS machine actions recorded their authenticated actors and replayed original receipts across replicas, foreign scopes and old baselines were denied, and revocation blocked historical confirmation retries")
 }

@@ -59,20 +59,31 @@ func New(facts Facts) (*Authorizer, error) {
 // and returns exactly the preconditions the commit store must check in its
 // own transaction.
 func (a *Authorizer) AuthorizeCommit(ctx context.Context, actorID, tenantID, resourceID string) (controller.CommitAuthorization, error) {
+	return a.authorizeMutation(ctx, actorID, tenantID, resourceID, controller.CommitIntentOperation)
+}
+
+func (a *Authorizer) AuthorizeInterfaceConfirmation(ctx context.Context, actorID string, ref domain.InventoryInterfaceReference) (controller.CommitAuthorization, error) {
+	if !ref.Valid() {
+		return controller.CommitAuthorization{}, controller.ErrInvalidRequest
+	}
+	return a.authorizeMutation(ctx, actorID, ref.Scope.TenantID, ref.Scope.NodeID, domain.AuthOperationInventoryConfirm)
+}
+
+func (a *Authorizer) authorizeMutation(ctx context.Context, actorID, tenantID, resourceID, operation string) (controller.CommitAuthorization, error) {
 	e, err := a.entry(ctx, tenantID)
 	if err != nil {
 		return controller.CommitAuthorization{}, err
 	}
 	decision := e.commit.Evaluate(ctx, commitpolicy.Request{
 		Tenant: tenantID, Actor: actorID, Resource: resourceID,
-		Operation:       commitpolicy.OperationCommitIntent,
+		Operation:       operation,
 		SnapshotVersion: e.fence.Fence.Snapshot.PolicyVersion,
 		SnapshotDigest:  e.digests.commit,
-		PolicyDigest:    commitpolicy.PolicyDigest(),
+		PolicyDigest:    e.commit.PolicyDigest(),
 	})
 	switch decision {
 	case commitpolicy.Allow:
-		return decisionEvidence(e, controller.CommitIntentOperation, actorID, resourceID), nil
+		return decisionEvidence(e, operation, actorID, resourceID), nil
 	case commitpolicy.Deny:
 		return controller.CommitAuthorization{}, controller.ErrForbidden
 	default:

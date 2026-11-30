@@ -22,7 +22,7 @@ type CatalogQuery interface {
 	ReadCatalog(context.Context, Principal, domain.InventoryCatalogQuery) (domain.InventoryCatalogView, error)
 }
 
-func NewFencedCatalog(auth Authenticator, subjects SubjectQuery, observations ObservationQuery, catalog CatalogQuery) (*Service, error) {
+func NewFencedCatalog(auth Authenticator, subjects SubjectQuery, observations ObservationQuery, catalog CatalogQuery, confirmers ...InterfaceConfirmer) (*Service, error) {
 	service, err := NewFenced(auth, subjects, observations)
 	if err != nil {
 		return nil, err
@@ -31,6 +31,12 @@ func NewFencedCatalog(auth Authenticator, subjects SubjectQuery, observations Ob
 		return nil, kerrors.ServiceUnavailable("INVENTORY_NOT_CONFIGURED", "Inventory catalog is unavailable")
 	}
 	service.catalog = catalog
+	if len(confirmers) > 1 || len(confirmers) == 1 && isNil(confirmers[0]) {
+		return nil, kerrors.ServiceUnavailable("INVENTORY_NOT_CONFIGURED", "Inventory confirmation is unavailable")
+	}
+	if len(confirmers) == 1 {
+		service.confirmer = confirmers[0]
+	}
 	return service, nil
 }
 

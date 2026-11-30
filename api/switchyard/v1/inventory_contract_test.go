@@ -28,6 +28,10 @@ type inventoryGRPCStub struct {
 	UnimplementedInventoryServiceServer
 }
 
+func (s *inventoryBindingStub) ConfirmInterfaceIdentity(_ context.Context, req *ConfirmInterfaceIdentityRequest) (*ConfirmInterfaceIdentityResponse, error) {
+	return &ConfirmInterfaceIdentityResponse{}, nil
+}
+
 func (s *inventoryBindingStub) ListInventory(_ context.Context, req *ListInventoryRequest) (*ListInventoryResponse, error) {
 	return &ListInventoryResponse{Complete: true}, nil
 }

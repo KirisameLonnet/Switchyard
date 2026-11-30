@@ -145,6 +145,42 @@ func (s *Store) ConfirmInventoryInterface(ctx context.Context, raw []byte) (doma
 		return empty, controller.ErrInvalidRequest
 	}
 	actor := "mtls:v1:" + s.writer.writerCertificateDigest
+	return s.confirmInventoryInterface(ctx, request, actor, nil)
+}
+
+func (s *Store) ConfirmAuthorizedInventoryInterface(ctx context.Context, request domain.InventoryConfirmationRequest, actor string, fence domain.AuthFencePreconditions) (domain.InventoryInterfaceConfirmation, error) {
+	if s == nil || s.writer == nil || ctx == nil || !request.Valid() || !sandboxNodeID(actor) {
+		return domain.InventoryInterfaceConfirmation{}, controller.ErrInvalidRequest
+	}
+	return s.confirmInventoryInterface(ctx, request, actor, &fence)
+}
+
+func (s *Store) confirmationAuthorization(ctx context.Context, request domain.InventoryConfirmationRequest, actor string, fence *domain.AuthFencePreconditions) ([]clientv3.Cmp, error) {
+	if fence == nil {
+		return nil, nil
+	}
+	if fence.TenantID != request.Reference.Scope.TenantID || fence.AuthorityEpoch != s.writer.head.Epoch || fence.FenceRevision == 0 || fence.EpochRevision == 0 || fence.FenceRevision > math.MaxInt64 || fence.EpochRevision > math.MaxInt64 {
+		return nil, controller.ErrAuthorizationUnknown
+	}
+	use := controller.AtomicCommit{TenantID: fence.TenantID, ResourceID: request.Reference.Scope.NodeID, ActorID: actor, AuthorizationFence: *fence}
+	keys := keysFor(s.root, use, 0, "")
+	checks := s.authConditions(keys, *fence)
+	reply, err := s.txn(ctx).If(checks...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
+	if err != nil {
+		return nil, controller.ErrOutcomeUnknown
+	}
+	if !reply.Succeeded {
+		return nil, controller.ErrAuthorizationChanged
+	}
+	rows, err := transactionReads(reply.Responses, 2)
+	if err != nil || !validFence(rows[0], rows[1], use) {
+		return nil, controller.ErrAuthorizationUnknown
+	}
+	return checks, nil
+}
+
+func (s *Store) confirmInventoryInterface(ctx context.Context, request domain.InventoryConfirmationRequest, actor string, fence *domain.AuthFencePreconditions) (domain.InventoryInterfaceConfirmation, error) {
+	var empty domain.InventoryInterfaceConfirmation
 	signer, found := s.writer.head.routedSigner(request.Reference.Scope.NodeRecoveryScope)
 	if !found {
 		return empty, controller.ErrInvalidRequest
@@ -153,6 +189,10 @@ func (s *Store) ConfirmInventoryInterface(ctx context.Context, raw []byte) (doma
 	requestHash := digestBytes(canonical)
 	opKey := inventoryInterfaceConfirmationKeys(s.root, request.Reference).operation(actor, request.OperationID)
 	for range 3 {
+		authorization, err := s.confirmationAuthorization(ctx, request, actor, fence)
+		if err != nil {
+			return empty, err
+		}
 		stream, err := s.readInventoryStream(ctx, inventoryKeys(s.root, request.Reference.Scope, request.Reference.Source), request.Reference.Scope, request.Reference.Source, signer)
 		if errors.Is(err, errInventoryCAS) {
 			continue
@@ -176,6 +216,7 @@ func (s *Store) ConfirmInventoryInterface(ctx context.Context, raw []byte) (doma
 			return empty, err
 		}
 		conditions := append(stream.conditions, current.conditions...)
+		conditions = append(conditions, authorization...)
 		conditions = append(conditions, recordCondition(opKey, rows[0]))
 		if rows[0] != nil {
 			var previous inventoryConfirmationOperation
@@ -241,6 +282,9 @@ func (s *Store) ConfirmInventoryInterface(ctx context.Context, raw []byte) (doma
 			continue
 		}
 		return c, nil
+	}
+	if _, err := s.confirmationAuthorization(ctx, request, actor, fence); err != nil {
+		return empty, err
 	}
 	return empty, ErrInventoryConfirmationConflict
 }

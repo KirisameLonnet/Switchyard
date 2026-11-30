@@ -1,0 +1,111 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1058",
+  "evidence": "icsm-1094",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "fafe5b1",
+    "testedFormalSourceTree": "5a2ed726031e90228ac85ffe375027e66631781f",
+    "scope": "独立交付树，包含正式确认协议与当前权限事务、v1/v2 固定模型、真实会话/mTLS 联测；排除预存未提交过境文件和旧观察记录。其后仅更新规范、说明、任务生命周期与验证记录。"
+  },
+  "environment": {
+    "control": "Go 1.27.4、etcd 3.6.17 独立意图及恢复各一个、Ory Kratos 26.2.0、PostgreSQL 17.7、两个正式 serve；rootless Docker network-none。",
+    "native": "Linux 6.18.60 隔离 namespace 的真实 netlink/sysfs 接口；实际改名、删除、同名重建、两接入点；原生报告经正式签名 mTLS 节点入口。",
+    "authorization": "正式 authorize 命令从 v1 读/提交授权转到带独立确认权限的 v2，再撤回新权限到 v1；浏览器使用真实 Ory 会话，机器使用专用客户端 CA。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-inventory-observation",
+      "exit": 0,
+      "testDurationSeconds": 8.23,
+      "sourceTree": "5a2ed726031e90228ac85ffe375027e66631781f",
+      "transcriptSha256": "27bc19e2270742f4ef18f8077b2cd27926e504284cf36a0b0384aaa91fd59dc9"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/auth/commitpolicy ./internal/auth/authorizer ./internal/adapters/etcd -run 'TestMutationV2|TestConfirmationAuthorization|TestAuthorizedConfirmation' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "0f456793483508fe115f98049814ac148e21cb857bfc8e38311d23321f904a04",
+      "scope": "固定模型精确操作/资源区分及 v1/v2 摘要；两个实际独立 etcd，授权修订变化同时拒绝新确认和历史回执，数据修订保持不变。"
+    },
+    {
+      "command": "go test ./internal/service/inventory ./internal/auth/commitpolicy ./internal/auth/authorizer -run 'TestConfirmationHTTP|TestMutationV2|TestConfirmationAuthorization' -count=1",
+      "exit": 0,
+      "sourceTree": "5a2ed726031e90228ac85ffe375027e66631781f",
+      "transcriptSha256": "5cfe614e6a532f671bb31449090c9566053cf9c9713c2f502fbea615cdd5f519",
+      "scope": "TLS 同源、严格 JSON 与 gRPC 字段、独立确认权限、v1 摘要固定值及权限缓存撤销。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "93321f27881ffd551aa72d3c10ade9c64f5e30a8",
+      "transcriptSha256": "f90b7084c3c905fb7b2a3c52c386fff3a453409a148dd6a735da549fe250063f",
+      "scope": "Go 格式/vet/全仓测试、API 生成一致性、前端 12 项测试/类型检查/构建和工作区检查；随后仅更新任务生命周期、父任务当前说明和验证记录。"
+    }
+  ],
+  "verified": [
+    "旧的清单读取与 commit-intent 权限不能调用确认；正式授权命令只对精确 actor/node 发布 inventory.confirm-interface，v2 与 v1 分别按固定模型摘要验证，v1 原策略摘要 ae9ef10014556883243eda291a92e38166007d3b88dd210f41f9155a0fc924d7 不变。",
+    "真实浏览器 HTTPS 在副本一确认，副本二精确重试返回同一原件；actorId 来自真实会话，操作将确认修订从 1 推到 2。机器 mTLS 在另一操作以证书摘要身份推进到 3，两 gRPC 副本返回同一原件。",
+    "跨租户、跨节点、未授权机器证书以及旧基线拒绝；同源保护在缺少源头证明时拒绝写入。正式撤权后两个 HTTPS 副本与机器 gRPC 均拒绝旧确认回执的精确重试。",
+    "每次使用最终事务比较当前授权 fence/epoch、独立权威、观察、水位、启动和确认记录。原件摘要、当前修订或授权不符不能写入，响应不暴露内部异常或未授权计数。",
+    "原签名观察和 uncertain/unmanaged 管理状态保持，现有真实改名/删除重建及点隔离检查继续通过，角色登记原字节与修订保持。"
+  ],
+  "taskAcceptanceBasis": [
+    {
+      "requirement": "三类正式原生采集、原生命名与稳定局部 ID / 删除 tombstone",
+      "evidence": [
+        "icsm-1088",
+        "icsm-1090",
+        "icsm-1091"
+      ],
+      "scope": "Linux 实际内核及 OpenWrt/OPNsense 真实 VM；改名、删除、同名重建与真实 VM 重启。"
+    },
+    {
+      "requirement": "启动/序列/时效与未知可见性、拒绝不当继承",
+      "evidence": [
+        "icsm-1088",
+        "icsm-1090",
+        "icsm-1091",
+        "icsm-1093"
+      ],
+      "scope": "原签名水位、当前/退役启动、实际过期和签名控制模型；unknown 保留，跨启动不自动继承 UUID 或确认。"
+    },
+    {
+      "requirement": "节点、接口、接入点角色和出口清单的授权分页读取",
+      "evidence": [
+        "icsm-1092"
+      ],
+      "scope": "真实 Linux 签名采集与双正式副本，出口为带来源代次的冻结候选，稳定 EgressTarget 属于 1060。"
+    },
+    {
+      "requirement": "明确资源确认与当前授权的正式写入",
+      "evidence": [
+        "icsm-1093",
+        "icsm-1094"
+      ],
+      "scope": "私有运维与真实会话/mTLS API、CAS/幂等/撤权；后续绑定固定确认修订。"
+    },
+    {
+      "requirement": "正式客户端读到真实采集且登记角色保持接入点隔离",
+      "evidence": [
+        "icsm-1090",
+        "icsm-1091",
+        "icsm-1092",
+        "icsm-1094"
+      ],
+      "scope": "逐来源及汇总正式 HTTP/gRPC，两个接入点角色原字节和修订未改变。"
+    }
+  ],
+  "limitations": [
+    "新确认 API 本轮仅运行真实 Linux；两类 VM 的实际采集、原生变化及物理 reboot 使用此前证据，未重跑。",
+    "未运行旧版本二进制做 v2 拒绝联测，旧模型边界由历史契约和固定摘要断言支持；部署须先升级服务再授予新操作。",
+    "当前范围不包括稳定出口对象、角色绑定、清单/确认控制台、完整审计或任意路径安装；本批不会修改生产或宿主网络，整个项目目标保持未完成。"
+  ],
+  "taskAcceptance": {
+    "task": "icsm-1058",
+    "lifecycle": "accepted",
+    "basis": "审阅上述累计停止条件证据并通过本批 make check，使用 ICSM submit/accept 生命周期命令验收。",
+    "nextTask": "icsm-1059",
+    "nextLifecycle": "active",
+    "scope": "只关闭本任务，整个项目继续开发。"
+  }
+}

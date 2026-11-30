@@ -12616,7 +12616,7 @@ tasks:
       - icsm-116
     dependsOn:
       - icsm-909
-    notes: icsm-1025 证实正式 HTTPS/mTLS 的角色点读、授权栅栏及原子限定登记。icsm-1088 已验证 Linux 单来源原生采集、签名 mTLS 上报及授权分页投影；完整清单 icsm-1058 仍进行中，角色绑定 icsm-1059、对象与出口 icsm-1060、审计 icsm-1061 分别验收。跨租户失权及并发约束保持。
+    notes: icsm-1025 证实正式 HTTPS/mTLS 的角色点读与限定登记。icsm-1058 已基于 1088 至 1094 验收三类原生签名采集、四类授权分页清单及正式资源身份确认；原始观察和角色接入点隔离保持。角色绑定/解绑 1059 已进入 active，对象与稳定出口 1060、审计 1061 继续分别交付。当前清单出口为明确冻结候选，不作为稳定出口或实时可达性验收；跨租户失权及并发约束保持。
   - id: icsm-937
     title: 完成业务控制台角色绑定至故障定位的浏览器主流程
     status: ready
@@ -13578,7 +13578,7 @@ tasks:
     notes: icsm-1087 已在同一真实双栈 Linux/PF 拓扑验收完整接管。正式封存和成对身份库恢复后真实 SIGKILL 并回收旧意图 etcd，两端从只读独立权威及新集群核对、持久接管并精确重放原签名；Linux 实际规则漂移不推进 fence。正式启用后继，再从原数据重启旧 etcd、恢复暂停的两个旧 serve，旧实例及原写证书冒用新代次均拒绝。新登录正式提交版本 2，两个协调器和原生节点完成八阶段，两副本确认；新版本后再次调用原许可被两端持久 fence 拒绝，双栈批准/越权拒绝/独立 TCP 均实测通过。验证记录保存两端原接管签名、公钥及原始日志摘要，早期控制面范围沿用 1083 至 1086。当前验收为固定精确主机/TCP、内联混合 v2、已封存源挑战及既有网关；不作为三成员多数派、接管断电或任意路径组合通过。
   - id: icsm-1058
     title: 交付受授权的原生清单采集、稳定身份和可查询投影
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-936
@@ -13590,17 +13590,9 @@ tasks:
       - icsm-108
     dependsOn:
       - icsm-909
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
-    notes: icsm-1088 已验证 Linux 真实 netlink/sysfs 采集、mTLS 签名上报、节点原签名续发水位及授权分页读取。私有签名身份映射与待发送原件先持久化，实测多进程续发、改名保持 ID、删除同名重建使用新 ID；两副本 HTTPS/mTLS 读取和撤权即时生效，登记的两接入点角色原字节与修订均不变。独立 etcd 已实测实际过期重放、并发启动、旧启动和序列、缺损历史及授权修订。当前 Linux 接口明确 uncertain/unmanaged，可见性 unknown。icsm-1089 已补 OpenWrt UCI/netifd 与内核只读采集，真实原生 VM 验证原生描述、暂存修改拒绝、无运行态配置及删除，命名配置键仍 uncertain。icsm-1090 已验证同一真实 OpenWrt VM 到双 serve 的正式 mTLS 上报及 HTTPS/gRPC 分页读取、底层设备替换、删除同名重建和接入点隔离。真实整机重启后读取持久映射和中央水位，以新的真实 bootId/previousBootId、序列 1 续发，旧启动重放拒绝，另一接入点原观察在两副本 stale；无已证明连续性时重新分配 UUID 并保持 uncertain。正式撤权跨双副本即时生效，原角色记录不变。icsm-1091 已补 OPNsense 原生配置接口的 Go 采集器及正式签名上报，实际 FreeBSD 根域读取 kern.boot_id 原值并在双副本验证来源版本、地址族、链路和 MTU。真实设备改名、删除重建、整机 reboot 后原持久日志续发、退役启动拒绝和撤权均通过，原接入点角色不变。三类采集的 nativeVersion 绑定快照摘要，旧 v1 缺字段保持原字节并明确未知。icsm-1092 已补节点、接口、接入点角色与冻结出口候选的正式授权汇总清单，真实 Linux 签名采集在两副本 HTTPS/mTLS gRPC 验证原始属性、接入点独立行、分页数据变更与输入代次失效、跨租户拒绝和逐类别撤权。独立 etcd 原子范围查询验证当前授权修订及缺损登记/观察历史关闭读取；空观察源也绑定分页摘要。出口候选要求身份确认，冻结能力状态不冒充实时可达。icsm-1093 已补受保护运维身份确认、不可变修订与精确重试，以及清单中的独立确认状态。实际 Linux 采集经运维命令明确确认，两副本 HTTPS/mTLS gRPC 读取同一来源声明；实际改名保持确认，删除为 missing，同名重建和其他点不继承。独立 etcd 实测并发修订只成功一个、旧原件拒绝、签名观察原字节不变、旧启动不自动继承及缺损指针关闭读取。仍需逐用户确认写授权与正式 API，任务保持 active；原采集记录继续 uncertain/unmanaged，后续绑定与稳定出口固定确认修订。未重做既有角色点读或 OpenWrt/OPNsense VM 联测。
-    claim:
-      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-30T18:07:26.828Z
-      until: 2026-12-01T06:07:26.828Z
-      epoch: 1
+    notes: icsm-1088 已验证 Linux 真实 netlink/sysfs 采集、mTLS 签名上报、节点原签名续发水位及授权分页读取。私有签名身份映射与待发送原件先持久化，实测多进程续发、改名保持 ID、删除同名重建使用新 ID；两副本 HTTPS/mTLS 读取和撤权即时生效，登记的两接入点角色原字节与修订均不变。独立 etcd 已实测实际过期重放、并发启动、旧启动和序列、缺损历史及授权修订。当前 Linux 接口明确 uncertain/unmanaged，可见性 unknown。icsm-1089 已补 OpenWrt UCI/netifd 与内核只读采集，真实原生 VM 验证原生描述、暂存修改拒绝、无运行态配置及删除，命名配置键仍 uncertain。icsm-1090 已验证同一真实 OpenWrt VM 到双 serve 的正式 mTLS 上报及 HTTPS/gRPC 分页读取、底层设备替换、删除同名重建和接入点隔离。真实整机重启后读取持久映射和中央水位，以新的真实 bootId/previousBootId、序列 1 续发，旧启动重放拒绝，另一接入点原观察在两副本 stale；无已证明连续性时重新分配 UUID 并保持 uncertain。正式撤权跨双副本即时生效，原角色记录不变。icsm-1091 已补 OPNsense 原生配置接口的 Go 采集器及正式签名上报，实际 FreeBSD 根域读取 kern.boot_id 原值并在双副本验证来源版本、地址族、链路和 MTU。真实设备改名、删除重建、整机 reboot 后原持久日志续发、退役启动拒绝和撤权均通过，原接入点角色不变。三类采集的 nativeVersion 绑定快照摘要，旧 v1 缺字段保持原字节并明确未知。icsm-1092 已补节点、接口、接入点角色与冻结出口候选的正式授权汇总清单，真实 Linux 签名采集在两副本 HTTPS/mTLS gRPC 验证原始属性、接入点独立行、分页数据变更与输入代次失效、跨租户拒绝和逐类别撤权。独立 etcd 原子范围查询验证当前授权修订及缺损登记/观察历史关闭读取；空观察源也绑定分页摘要。出口候选要求身份确认，冻结能力状态不冒充实时可达。icsm-1093 已补受保护运维身份确认、不可变修订与精确重试，以及清单中的独立确认状态。实际 Linux 采集经运维命令明确确认，两副本 HTTPS/mTLS gRPC 读取同一来源声明；实际改名保持确认，删除为 missing，同名重建和其他点不继承。独立 etcd 实测并发修订只成功一个、旧原件拒绝、签名观察原字节不变、旧启动不自动继承及缺损指针关闭读取。icsm-1094 已补正式会话和专用 mTLS 确认 API，独立 inventory.confirm-interface 节点权限通过正式授权命令发布 v2 模型。实际两副本验证原读/提交权限不隐含确认、浏览器与机器记录真实操作身份、跨副本精确回执、越权和旧修订拒绝、撤权后历史重试拒绝。既有 v1 固定策略摘要保留，未知模型关闭授权。结合 1088 至 1093，三类真实原生采集、原生命名、稳定局部 ID 与重建 tombstone、实际启动和序列/时效/未知可见性、四类授权分页清单及明确身份确认均满足本任务停止条件；已登记角色按接入点隔离且原字节不变。稳定出口和绑定等后续任务仍固定确认修订，原始观察保持 uncertain/unmanaged；控制台在 937 中交付。本轮不重做既有角色点读或两类 VM，也不把清单采集当作实时出口可达性或整个项目验收。
   - id: icsm-1059
     title: 交付角色绑定与解绑的正式预览和修订提交
     status: ready
@@ -13615,6 +13607,16 @@ tasks:
       - icsm-114
     dependsOn:
       - icsm-1058
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-30T20:36:45.106Z
+      until: 2026-12-01T08:36:45.106Z
+      epoch: 1
   - id: icsm-1060
     title: 交付对象库及出口编辑的授权修订 API
     status: ready

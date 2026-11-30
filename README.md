@@ -2,7 +2,7 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值、受授权的意图预览与提交、策略操作控制台、Linux/OpenWrt/OPNsense 受控原生安装，以及固定双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。已提供三类平台原生清单采集及授权汇总查询；更完整的路径组合、资源身份确认及其他控制台流程仍在实现中。
+当前仓库包含策略求值、受授权的意图预览与提交、策略操作控制台、Linux/OpenWrt/OPNsense 受控原生安装，以及固定双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。已提供三类平台原生清单采集、授权汇总查询及接口身份确认；更完整的路径组合和其他控制台流程仍在实现中。
 
 OpenWrt 已实测首次双栈阻断的真实转发、已有连接、整机重启、未确认批次回退和 netifd 接口循环。平台验收使用 UCI/ubus 和原生服务生命周期，LuCI 是可选界面。OPNsense 已实测原生网关安装、本地回退及混合拓扑的跨平台故障防护。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
 
@@ -78,7 +78,11 @@ OpenWrt 25.12.6 x86/64 可运行 `node-openwrt-inspect --inventory` 只读诊断
 
 OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `node-opnsense-inspect --inventory` 诊断，使用 `node-opnsense-inventory --config PRIVATE_FILE --sign-key SEED_FILE` 上报，`collector` 显式提供 `{"expectedJailId":0}`，查询来源为 `INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD`。采集只投影原生接口配置键、设备名和描述，并读取实际地址族、链路及 MTU，不输出配置中的凭据。版本不支持或处于 jail 时拒绝采集。接口槽位可复用，仍标 uncertain；节点私有日志须位于受支持的持久文件系统，UFS 要求已验证的 VirtIO writethrough。正式双副本、实际设备改名、删除重建及整机重启续发已验证。[OPNsense 清单联合验收](verification/opnsense-inventory-serve-2026-12-01.json)
 
-三类原生采集均把 `nativeVersion` 写入签名快照，正式读取从同一原件返回来源版本；历史观察缺少该字段表示版本未知。授权汇总清单已提供，资源身份确认目前使用下述受保护运维入口；逐用户写授权和控制台确认交互仍在实现。
+三类原生采集均把 `nativeVersion` 写入签名快照，正式读取从同一原件返回来源版本；历史观察缺少该字段表示版本未知。授权汇总清单已提供，资源身份确认提供正式会话/mTLS API 及下述运维入口；控制台确认交互仍在实现。
+
+对 `nodeId` 发布独立的 `commitGrants` 操作 `inventory.confirm-interface` 后，正式客户端可调用 `InventoryService.ConfirmInterfaceIdentity` 或同源 `POST /v1/inventory/interface:confirm`。请求字段为 `tenantId`、`nodeId`、`namespaceId`、`ingressPointId`、`sourceKind`、`sourceKey`、`interfaceId`、`operationId`、`observationSha256` 及 `expectedRevision`（HTTP JSON 使用十进制字符串）。来源枚举与清单读取相同，证明摘要从原观察取得。浏览器使用正式登录会话及同源保护，机器使用 `grpc.inventory` 的专用客户端 CA。返回值是不可变历史结果，当前有效性继续从清单读取。撤权后原操作重试也会拒绝。[正式确认 API 验证](verification/interface-confirmation-api-2026-12-01.json)
+
+包含新操作时授权命令发布 `switchyard.commit-grants.v2`，保留旧 v1 摘要和语义。升级所有服务副本后再授予新权限；旧版本不能读取 v2 授权。清单读取和策略提交权限分别授予。
 
 使用 `switchyard confirm-interface-identity --config AUTHORITY_CONFIG --request CONFIRMATION_FILE` 明确确认当前接口。私有请求 JSON 包含 `reference`、`operationId`、`expectedRevision` 和 `observationSha256`。`reference` 包含 `scope`（`tenantId`、`nodeId`、`namespaceId`、`ingressPointId`）、`source`（`kind` 为 `linux-netlink`、`openwrt-netifd` 或 `opnsense-configd`，以及 `nativeKey`）及 `interfaceId`。证明摘要取自正式读取的 `observationSha256`，首次修订前置值为 `0`。操作身份由活动权威登记的意图写证书取得。精确重试返回原记录，使用 `switchyard inspect-interface-identity --config AUTHORITY_CONFIG --reference REFERENCE_FILE` 查看当前是否仍有效；该文件直接保存上述 `reference` 对象。
 

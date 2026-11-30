@@ -28,6 +28,28 @@ service InventoryService {
   rpc ListInventory(ListInventoryRequest) returns (ListInventoryResponse) {
     option (google.api.http) = {get: "/v1/inventory"};
   }
+  // Requires a separate exact inventory.confirm-interface mutation grant.
+  rpc ConfirmInterfaceIdentity(ConfirmInterfaceIdentityRequest) returns (ConfirmInterfaceIdentityResponse) {
+    option (google.api.http) = {post: "/v1/inventory/interface:confirm" body: "*"};
+  }
+}
+
+message ConfirmInterfaceIdentityRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 4 [(google.api.field_behavior) = REQUIRED];
+  InventorySourceKind source_kind = 5 [(google.api.field_behavior) = REQUIRED];
+  string source_key = 6 [(google.api.field_behavior) = REQUIRED];
+  string interface_id = 7 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 8 [(google.api.field_behavior) = REQUIRED];
+  uint64 expected_revision = 9;
+  string observation_sha256 = 10 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ConfirmInterfaceIdentityResponse {
+  // Historical immutable outcome. Refresh the catalogue for current validity.
+  InventoryInterfaceConfirmation confirmation = 1;
 }
 
 enum InventoryCatalogKind {

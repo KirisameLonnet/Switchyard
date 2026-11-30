@@ -37,7 +37,7 @@ func describeSnapshot(revision uint64, commit commitpolicy.Snapshot, read policy
 	if err != nil {
 		return domain.AuthSnapshot{}, snapshotDigests{}, controller.ErrAuthorizationUnknown
 	}
-	policyDigest := bundleDigest("switchyard.authorization-policy.v1", commitpolicy.PolicyDigest(), policy.PolicyDigest())
+	policyDigest := bundleDigest("switchyard.authorization-policy.v1", commitpolicy.PolicyDigestForSchema(commit.Schema), policy.PolicyDigest())
 	stateDigest := bundleDigest("switchyard.authorization-state.v1", strconv.FormatUint(revision, 10), policyDigest, commitDigest, readDigest)
 	return domain.AuthSnapshot{
 		PGRevision: revision, StateDigest: stateDigest, PolicyVersion: commit.Version, PolicyDigest: policyDigest,

@@ -83,7 +83,7 @@ func MakePlan(change Change, epoch string, generation uint64, before domain.Auth
 		(generation == 0) != (before.PGRevision == 0) || change.Commit == nil || change.Read == nil {
 		return Plan{}, ErrInvalid
 	}
-	commit := commitpolicy.Snapshot{Schema: commitpolicy.SnapshotSchema, Tenant: change.TenantID, Version: PolicyVersion, Complete: true, Grants: change.Commit}
+	commit := commitpolicy.Snapshot{Schema: commitpolicy.SchemaForGrants(change.Commit), Tenant: change.TenantID, Version: PolicyVersion, Complete: true, Grants: change.Commit}
 	read := policy.Snapshot{Tenant: change.TenantID, Version: PolicyVersion, Complete: true, Grants: change.Read}
 	after, err := authorizer.DescribeSnapshot(before.PGRevision+1, commit, read)
 	if err != nil {
@@ -114,7 +114,7 @@ func (p Plan) Validate() error {
 	plan, err := MakePlan(Change{OperationID: p.OperationID, TenantID: p.TenantID, ExpectedRevision: p.Before.PGRevision,
 		Commit: p.Commit.Grants, Read: p.Read.Grants}, p.Epoch, p.BaseGeneration, p.Before)
 	if err != nil || plan.After != p.After || p.Commit.Tenant != p.TenantID || p.Read.Tenant != p.TenantID ||
-		p.Commit.Schema != commitpolicy.SnapshotSchema || p.Commit.Version != PolicyVersion || p.Read.Version != PolicyVersion ||
+		p.Commit.Schema != commitpolicy.SchemaForGrants(p.Commit.Grants) || p.Commit.Version != PolicyVersion || p.Read.Version != PolicyVersion ||
 		!p.Commit.Complete || !p.Read.Complete {
 		return ErrUnknown
 	}

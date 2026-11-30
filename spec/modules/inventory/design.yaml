@@ -86,7 +86,13 @@ designDescriptions:
 
           当前确认写入入口是受保护运维命令 confirm-interface-identity，使用已有私有独立权威配置；实际操作身份来自已登记的意图写证书摘要，不接受输入中的 actor。请求固定 reference、原签名观察 observationSha256、资源当前 expectedRevision 和 operationId。首次修订前置值为 0，同一资源和操作身份的精确重试返回原不可变记录，重复操作号的不同内容及并发旧修订明确冲突。每次新确认核对完整签名来源、当前启动、两分钟时效及已知的非空来源版本，并在最终写事务比较观察、水位、启动历史和原确认记录；同事务持久化当前声明、不可变修订、generation fence 及操作回执。缺损历史或回执关闭读取及重新登记，不靠名称恢复。
 
-          inspect-interface-identity 通过同一私有运维配置查询原记录及当前有效状态。声明保存操作者、操作号、修订、原证明摘要、序列、观察时间、启动及独立权威。授权汇总清单在同一 MVCC 范围读取这些记录，生成独立的 identityResolution；确认变化也使分页摘要变化。原采集 identity=uncertain 与 unmanaged 保留，声明不会授权管理、恢复旧策略或证明出口可达性。后续绑定和稳定出口必须同时固定 reference 与 confirmationRevision，在预览和提交时验证其有效性；新的确认不能反向修改已有意图。跨代次恢复保持原声明作为历史，重新确认由当前活动权威接受。逐用户确认写授权及控制台确认交互仍需接入正式 API。
+          inspect-interface-identity 通过同一私有运维配置查询原记录及当前有效状态。声明保存操作者、操作号、修订、原证明摘要、序列、观察时间、启动及独立权威。授权汇总清单在同一 MVCC 范围读取这些记录，生成独立的 identityResolution；确认变化也使分页摘要变化。原采集 identity=uncertain 与 unmanaged 保留，声明不会授权管理、恢复旧策略或证明出口可达性。后续绑定和稳定出口必须同时固定 reference 与 confirmationRevision，在预览和提交时验证其有效性；新的确认不能反向修改已有意图。跨代次恢复保持原声明作为历史，重新确认由当前活动权威接受。逐用户确认写授权通过下述正式接口实施，控制台确认交互随业务主流程交付。
+
+          InventoryService.ConfirmInterfaceIdentity 与同源 HTTPS POST /v1/inventory/interface:confirm 接受精确 tenant/node/namespace/ingressPoint、sourceKind/sourceKey、interfaceId、observationSha256、operationId 和 expectedRevision。当前会话或专用 mTLS 客户端证书确定 actorId，请求不能提供操作身份。inventory.confirm-interface 在 commitGrants 对 nodeId 单独授权；清单读取、角色读取及 commit-intent 不隐含此权限。每次新写和历史回执重试都重新认证、授权，并在保存或读取不可变结果的最终事务比较当前授权 fence/epoch、独立权威和原观察、启动及确认记录。撤权后精确旧请求也不能读取回执。
+
+          新确认权限使用明确的 switchyard.commit-grants.v2 固定模型及模型摘要，可与 commit-intent 精确授权共同存在。既有 v1 的规范快照字节和固定策略摘要保持不变，v1 模型不能授予新确认操作；authorize 仅在包含新操作时发布 v2，移除新操作后可重新发布 v1。未知快照或模型摘要关闭授权；旧二进制不能把 v2 当作 v1 忽略新操作，发布新权限前须升级运行副本。
+
+          HTTPS 写入要求直接 TLS、固定同源 Origin 及 Sec-Fetch-Site: same-origin，沿用正式会话与账户禁用保护。请求体上限 8 KiB，仅接受生成的 JSON 字段名，拒绝重复、未知、null、类型错误及查询参数；expectedRevision 使用规范无符号十进制字符串，sourceKind 使用公开枚举名。gRPC 在专用监听使用相同请求及独立权限，拒绝未知、重复和类型错误字段。权限拒绝为 403，原件或修订改变为 409，结果未知为 503；取消或结果丢失后保留原操作号精确重试。成功返回历史确认原件，调用方从授权汇总清单重新读取当前有效性；此接口不安装网络或修改绑定。
     requiredViews:
       - information
       - algorithm

@@ -19,11 +19,14 @@ var _ = binding.EncodeURL
 
 const _ = http.SupportPackageIsVersion1
 
+const OperationInventoryServiceConfirmInterfaceIdentity = "/switchyard.v1.InventoryService/ConfirmInterfaceIdentity"
 const OperationInventoryServiceGetIngressSubject = "/switchyard.v1.InventoryService/GetIngressSubject"
 const OperationInventoryServiceGetInventoryObservation = "/switchyard.v1.InventoryService/GetInventoryObservation"
 const OperationInventoryServiceListInventory = "/switchyard.v1.InventoryService/ListInventory"
 
 type InventoryServiceHTTPServer interface {
+	// ConfirmInterfaceIdentity Requires a separate exact inventory.confirm-interface mutation grant.
+	ConfirmInterfaceIdentity(context.Context, *ConfirmInterfaceIdentityRequest) (*ConfirmInterfaceIdentityResponse, error)
 	// GetIngressSubject GetIngressSubject reads one ingress-point-local subject. The server must
 	// validate nonempty IDs, authenticate the caller and authorize both tenant
 	// and subject. It must not infer identity from names. IDs are identifiers,
@@ -41,6 +44,7 @@ func RegisterInventoryServiceHTTPServer(s *http.Server, srv InventoryServiceHTTP
 	r.GET("/v1/ingress-subject", _InventoryService_GetIngressSubject0_HTTP_Handler(srv))
 	r.GET("/v1/inventory/observation", _InventoryService_GetInventoryObservation0_HTTP_Handler(srv))
 	r.GET("/v1/inventory", _InventoryService_ListInventory0_HTTP_Handler(srv))
+	r.POST("/v1/inventory/interface:confirm", _InventoryService_ConfirmInterfaceIdentity0_HTTP_Handler(srv))
 }
 
 func _InventoryService_GetIngressSubject0_HTTP_Handler(srv InventoryServiceHTTPServer) func(ctx http.Context) error {
@@ -100,7 +104,31 @@ func _InventoryService_ListInventory0_HTTP_Handler(srv InventoryServiceHTTPServe
 	}
 }
 
+func _InventoryService_ConfirmInterfaceIdentity0_HTTP_Handler(srv InventoryServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in ConfirmInterfaceIdentityRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationInventoryServiceConfirmInterfaceIdentity)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ConfirmInterfaceIdentity(ctx, req.(*ConfirmInterfaceIdentityRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ConfirmInterfaceIdentityResponse)
+		return ctx.Result(200, reply)
+	}
+}
+
 type InventoryServiceHTTPClient interface {
+	// ConfirmInterfaceIdentity Requires a separate exact inventory.confirm-interface mutation grant.
+	ConfirmInterfaceIdentity(ctx context.Context, req *ConfirmInterfaceIdentityRequest, opts ...http.CallOption) (rsp *ConfirmInterfaceIdentityResponse, err error)
 	// GetIngressSubject GetIngressSubject reads one ingress-point-local subject. The server must
 	// validate nonempty IDs, authenticate the caller and authorize both tenant
 	// and subject. It must not infer identity from names. IDs are identifiers,
@@ -119,6 +147,20 @@ type InventoryServiceHTTPClientImpl struct {
 
 func NewInventoryServiceHTTPClient(client *http.Client) InventoryServiceHTTPClient {
 	return &InventoryServiceHTTPClientImpl{client}
+}
+
+// ConfirmInterfaceIdentity Requires a separate exact inventory.confirm-interface mutation grant.
+func (c *InventoryServiceHTTPClientImpl) ConfirmInterfaceIdentity(ctx context.Context, in *ConfirmInterfaceIdentityRequest, opts ...http.CallOption) (*ConfirmInterfaceIdentityResponse, error) {
+	var out ConfirmInterfaceIdentityResponse
+	pattern := "/v1/inventory/interface:confirm"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationInventoryServiceConfirmInterfaceIdentity))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // GetIngressSubject GetIngressSubject reads one ingress-point-local subject. The server must

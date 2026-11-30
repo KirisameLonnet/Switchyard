@@ -228,7 +228,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("preview service: %w", err)
 	}
-	inventoryService, err := inventory.NewFencedCatalog(controlAuth, ingressSubjectQuery{store: store, authorizer: authz}, inventoryObservationQuery{store: store, authorizer: authz}, inventoryCatalogQuery{store: store, authorizer: authz})
+	inventoryService, err := inventory.NewFencedCatalog(controlAuth, ingressSubjectQuery{store: store, authorizer: authz}, inventoryObservationQuery{store: store, authorizer: authz}, inventoryCatalogQuery{store: store, authorizer: authz}, inventoryInterfaceConfirmer{store: store, authorizer: authz})
 	if err != nil {
 		return fmt.Errorf("inventory service: %w", err)
 	}
@@ -258,6 +258,11 @@ func runServe(args []string) error {
 		return fmt.Errorf("register release HTTP: %w", err)
 	}
 	httpServer.Handle("/v1/intent:submit", releaseHTTP)
+	confirmationHTTP, err := inventory.NewConfirmationHTTPHandler(c.BrowserOrigin, inventoryService)
+	if err != nil {
+		return fmt.Errorf("register interface confirmation HTTP: %w", err)
+	}
+	httpServer.Handle("/v1/inventory/interface:confirm", confirmationHTTP)
 	httpServer.HandlePrefix("/self-service/", admission.guard(browser))
 	if err := currentintent.RegisterHTTP(httpServer, currentIntentService); err != nil {
 		return fmt.Errorf("register current intent HTTP: %w", err)

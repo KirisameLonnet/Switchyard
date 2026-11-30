@@ -119,3 +119,23 @@ evidence:
       - icsm-1058
     limitations:
       - 当前确认写入只通过独立权威固定证书的私有运维入口，逐用户确认授权 API 与控制台未完成；1058 保持 active。本次新状态链路只运行真实 Linux，旧启动轮换及确认时效由模型和有签名控制观察测试；没有重做 OpenWrt/OPNsense VM 或独立后继恢复联测。确认不改变绑定、意图或原生网络。
+  - id: icsm-1094
+    title: 正式会话与机器客户端的独立身份确认授权 API
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/interface-confirmation-api-2026-12-01.json
+    scenario: 正式授权命令发布 v2 确认权限，真实 Linux 原生观察在两副本完成浏览器 HTTPS 与 mTLS gRPC 确认；记录会话/证书身份、跨副本原回执、旧基线和越权拒绝、撤权后历史重试拒绝。保留原始 uncertain/unmanaged 及接入点独立，v1 授权摘要保持原值。
+    version: base fafe5b1；正式联合验收树 5a2ed726031e90228ac85ffe375027e66631781f；Go 1.27.4、etcd 3.6.17、Ory Kratos 26.2.0、PostgreSQL 17.7
+    strength: strong
+    activity: verification
+    method: 真实会话、授权持久化及双副本正式写入入口、独立 etcd 最终事务与固定模型兼容断言
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-inventory-observation；go test ./internal/auth/commitpolicy ./internal/auth/authorizer ./internal/adapters/etcd -run TestMutationV2|TestConfirmationAuthorization|TestAuthorizedConfirmation
+    covers:
+      - icsm-63
+      - icsm-64
+      - icsm-65
+      - icsm-1058
+    limitations:
+      - 本轮新确认 API 在真实 Linux 链路验证；其他两平台原生读取和真实重启采用 1090、1091。旧二进制拒绝 v2 的依据是明确的旧模型契约与兼容模型断言，未再启动旧二进制。出口仍为冻结候选；稳定出口、角色绑定、控制台、审计和任意路径组合分别交付。本证据不是整个项目或需求 63/64/65 的完整验收。

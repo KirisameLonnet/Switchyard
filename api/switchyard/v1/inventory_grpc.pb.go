@@ -19,9 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	InventoryService_GetIngressSubject_FullMethodName       = "/switchyard.v1.InventoryService/GetIngressSubject"
-	InventoryService_GetInventoryObservation_FullMethodName = "/switchyard.v1.InventoryService/GetInventoryObservation"
-	InventoryService_ListInventory_FullMethodName           = "/switchyard.v1.InventoryService/ListInventory"
+	InventoryService_GetIngressSubject_FullMethodName        = "/switchyard.v1.InventoryService/GetIngressSubject"
+	InventoryService_GetInventoryObservation_FullMethodName  = "/switchyard.v1.InventoryService/GetInventoryObservation"
+	InventoryService_ListInventory_FullMethodName            = "/switchyard.v1.InventoryService/ListInventory"
+	InventoryService_ConfirmInterfaceIdentity_FullMethodName = "/switchyard.v1.InventoryService/ConfirmInterfaceIdentity"
 )
 
 // InventoryServiceClient is the client API for InventoryService service.
@@ -41,6 +42,8 @@ type InventoryServiceClient interface {
 	GetInventoryObservation(ctx context.Context, in *GetInventoryObservationRequest, opts ...grpc.CallOption) (*GetInventoryObservationResponse, error)
 	// Each kind has a separate exact grant; a point read never grants enumeration.
 	ListInventory(ctx context.Context, in *ListInventoryRequest, opts ...grpc.CallOption) (*ListInventoryResponse, error)
+	// Requires a separate exact inventory.confirm-interface mutation grant.
+	ConfirmInterfaceIdentity(ctx context.Context, in *ConfirmInterfaceIdentityRequest, opts ...grpc.CallOption) (*ConfirmInterfaceIdentityResponse, error)
 }
 
 type inventoryServiceClient struct {
@@ -81,6 +84,16 @@ func (c *inventoryServiceClient) ListInventory(ctx context.Context, in *ListInve
 	return out, nil
 }
 
+func (c *inventoryServiceClient) ConfirmInterfaceIdentity(ctx context.Context, in *ConfirmInterfaceIdentityRequest, opts ...grpc.CallOption) (*ConfirmInterfaceIdentityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConfirmInterfaceIdentityResponse)
+	err := c.cc.Invoke(ctx, InventoryService_ConfirmInterfaceIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InventoryServiceServer is the server API for InventoryService service.
 // All implementations must embed UnimplementedInventoryServiceServer
 // for forward compatibility.
@@ -98,6 +111,8 @@ type InventoryServiceServer interface {
 	GetInventoryObservation(context.Context, *GetInventoryObservationRequest) (*GetInventoryObservationResponse, error)
 	// Each kind has a separate exact grant; a point read never grants enumeration.
 	ListInventory(context.Context, *ListInventoryRequest) (*ListInventoryResponse, error)
+	// Requires a separate exact inventory.confirm-interface mutation grant.
+	ConfirmInterfaceIdentity(context.Context, *ConfirmInterfaceIdentityRequest) (*ConfirmInterfaceIdentityResponse, error)
 	mustEmbedUnimplementedInventoryServiceServer()
 }
 
@@ -116,6 +131,9 @@ func (UnimplementedInventoryServiceServer) GetInventoryObservation(context.Conte
 }
 func (UnimplementedInventoryServiceServer) ListInventory(context.Context, *ListInventoryRequest) (*ListInventoryResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListInventory not implemented")
+}
+func (UnimplementedInventoryServiceServer) ConfirmInterfaceIdentity(context.Context, *ConfirmInterfaceIdentityRequest) (*ConfirmInterfaceIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfirmInterfaceIdentity not implemented")
 }
 func (UnimplementedInventoryServiceServer) mustEmbedUnimplementedInventoryServiceServer() {}
 func (UnimplementedInventoryServiceServer) testEmbeddedByValue()                          {}
@@ -192,6 +210,24 @@ func _InventoryService_ListInventory_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InventoryService_ConfirmInterfaceIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmInterfaceIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InventoryServiceServer).ConfirmInterfaceIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InventoryService_ConfirmInterfaceIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InventoryServiceServer).ConfirmInterfaceIdentity(ctx, req.(*ConfirmInterfaceIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InventoryService_ServiceDesc is the grpc.ServiceDesc for InventoryService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -210,6 +246,10 @@ var InventoryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListInventory",
 			Handler:    _InventoryService_ListInventory_Handler,
+		},
+		{
+			MethodName: "ConfirmInterfaceIdentity",
+			Handler:    _InventoryService_ConfirmInterfaceIdentity_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

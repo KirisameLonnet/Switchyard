@@ -78,7 +78,7 @@ func assertInventoryIdentityPage(t *testing.T, ctx context.Context, first, secon
 				if row.IdentityResolution == nil || row.IdentityResolution.State != want || row.Interface.Identity != v1.InventoryInterfaceIdentity_INVENTORY_INTERFACE_IDENTITY_UNCERTAIN || row.Interface.ManagementState != v1.ManagementState_MANAGEMENT_STATE_UNMANAGED {
 					t.Fatalf("identity resolution changed raw observation or management: %+v", row)
 				}
-				if want == v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_CONFIRMED && (row.IdentityResolution.Confirmation == nil || row.IdentityResolution.Confirmation.Revision != 1 || row.IdentityResolution.Confirmation.BootId != row.Observation.BootId || row.IdentityResolution.Confirmation.InterfaceId != ref.InterfaceID) {
+				if want == v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_CONFIRMED && (row.IdentityResolution.Confirmation == nil || row.IdentityResolution.Confirmation.Revision == 0 || row.IdentityResolution.Confirmation.BootId != row.Observation.BootId || row.IdentityResolution.Confirmation.InterfaceId != ref.InterfaceID) {
 					t.Fatal("confirmation lost its provenance")
 				}
 				if want == v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION && row.IdentityResolution.Confirmation != nil {

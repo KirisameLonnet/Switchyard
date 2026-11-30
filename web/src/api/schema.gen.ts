@@ -154,6 +154,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory/interface:confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a separate exact inventory.confirm-interface mutation grant. */
+        post: operations["InventoryService_ConfirmInterfaceIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inventory/observation": {
         parameters: {
             query?: never;
@@ -183,6 +200,26 @@ export interface components {
             revision?: string;
             planHash?: string;
             artifactDigest?: string;
+        };
+        "switchyard.v1.ConfirmInterfaceIdentityRequest": {
+            tenantId: string;
+            nodeId: string;
+            namespaceId: string;
+            ingressPointId: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            sourceKind: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+            sourceKey: string;
+            interfaceId: string;
+            operationId: string;
+            expectedRevision?: string;
+            observationSha256: string;
+        };
+        "switchyard.v1.ConfirmInterfaceIdentityResponse": {
+            /** @description Historical immutable outcome. Refresh the catalogue for current validity. */
+            confirmation?: components["schemas"]["switchyard.v1.InventoryInterfaceConfirmation"];
         };
         "switchyard.v1.GetCommitWorkArtifactResponse": {
             tenantId?: string;
@@ -773,6 +810,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.ListInventoryResponse"];
+                };
+            };
+        };
+    };
+    InventoryService_ConfirmInterfaceIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.ConfirmInterfaceIdentityRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ConfirmInterfaceIdentityResponse"];
                 };
             };
         };

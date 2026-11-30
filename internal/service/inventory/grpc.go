@@ -29,6 +29,10 @@ func (a *grpcAdapter) ListInventory(ctx context.Context, req *v1.ListInventoryRe
 	return a.service.listInventory(ctx, req)
 }
 
+func (a *grpcAdapter) ConfirmInterfaceIdentity(ctx context.Context, req *v1.ConfirmInterfaceIdentityRequest) (*v1.ConfirmInterfaceIdentityResponse, error) {
+	return a.service.confirmInterface(ctx, req)
+}
+
 // RegisterGRPC binds the generated gRPC protocol to the configured service.
 func RegisterGRPC(registrar grpc.ServiceRegistrar, service *Service) error {
 	if isNil(registrar) || !service.configured() {
@@ -59,6 +63,8 @@ func (subjectCodec) Name() string { return "proto" }
 
 func (subjectCodec) Marshal(value any) ([]byte, error) {
 	switch response := value.(type) {
+	case *v1.ConfirmInterfaceIdentityResponse:
+		return proto.Marshal(response)
 	case *v1.ListInventoryResponse:
 		return proto.Marshal(response)
 	case *v1.GetIngressSubjectResponse:
@@ -76,6 +82,11 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 
 func (subjectCodec) Unmarshal(raw []byte, value any) error {
 	switch request := value.(type) {
+	case *v1.ConfirmInterfaceIdentityRequest:
+		if len(raw) > 8<<10 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 2, 3: 2, 4: 2, 5: 0, 6: 2, 7: 2, 8: 2, 9: 0, 10: 2}) {
+			return fmt.Errorf("invalid inventory request")
+		}
+		return proto.Unmarshal(raw, request)
 	case *v1.ListInventoryRequest:
 		if len(raw) > 8<<10 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 0, 3: 2, 4: 2, 5: 2, 6: 2, 7: 0, 8: 2}) {
 			return fmt.Errorf("invalid inventory request")

@@ -11,6 +11,8 @@ import (
 
 const InventoryInterfaceConfirmationVersion = "switchyard.interface-confirmation.v1"
 
+const AuthOperationInventoryConfirm = "inventory.confirm-interface"
+
 var ErrInventoryConfirmation = errors.New("invalid inventory interface confirmation")
 
 // InventoryInterfaceReference never matches by native name or configuration
