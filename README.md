@@ -94,7 +94,9 @@ OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 的原生根网络域可运行 `n
 
 绑定的运维编译依据可通过现有 `register-compilation-inputs` 登记整接口聚合角色。先升级所有服务和运维程序，再提供可选的 `roleBinding`：`schemaVersion=switchyard.role-binding-aggregate-assignment.v1`、`subject`（`tenantId`、`nodeId`、`ingressPointId`、`subjectId`）、完整 `interface` 引用及 `confirmationRevision`。`resourceId` 为完整角色规范 JSON 的 `role-binding-` 加 SHA-256；单个 Linux scoped 附件的 `leaseId` 必须与它相同。输入只接受一个原生入口，每个明确地址族以唯一 `/0` 表示整接口；不支持据此声明客户端身份。登记会固定当前角色和接口确认，并保留专用链及聚合入口；确认过期或原生名改变时，新的代次拒绝旧依据。历史精确重试仅表示原登记存在。此入口准备绑定依据，当前普通策略预览和提交不能写绑定资源。[聚合依据验证](verification/role-binding-inputs-2026-12-01.json)
 
-既有绑定可用 `roleBindingRemovalOnly=true` 登记仅用于移除的后继输入，更新专用链基线时保留原聚合声明、入口及链位置；接口消失时仍需原占用完整。此模式不能首次登记或用于受管绑定，不自动迁移或释放原生租约。解绑制品只清空专用链并恢复原生过滤；当前首次阻断安装入口拒绝该制品，正式绑定执行流程仍需继续接入。
+既有绑定可用 `roleBindingRemovalOnly=true` 登记仅用于移除的后继输入，更新专用链基线时保留原聚合声明、入口及链位置；接口消失时仍需原占用完整。此模式不能首次登记或用于受管绑定，不自动迁移或释放原生租约。解绑制品只清空专用链并恢复原生过滤。
+
+Linux 整接口聚合 all-block 绑定使用 `switchyard authorize-binding --config AUTHORITY_CONFIG --permit PERMIT_FILE` 签发独立执行许可，再由节点执行 `switchyard node-binding-apply --config NODE_CONFIG --sign-key SEED_FILE`。节点私有配置包含 `authority`、精确 `permit`、`nftPath`、`lease`（现有 nftables 租约及 namespace device/inode）和 `journalDir`（私有 `0700` 持久目录，与其他原生执行共用）。许可固定 Work、制品与输入，后继须引用已确认前序和精确链基线。输出原签名回执后，运维使用 `switchyard record-binding-receipt --config AUTHORITY_CONFIG --receipt RECEIPT_FILE` 原子保存回执与角色确认水位。首次阻断入口仍拒绝绑定制品；自动持续协调、控制台状态及超时/跨代次恢复继续交付。[绑定节点执行验证](verification/role-binding-installation-2026-12-01.json)
 
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 

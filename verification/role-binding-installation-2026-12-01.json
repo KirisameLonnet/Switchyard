@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1059",
+  "evidence": "icsm-1100",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "f6688d9",
+    "implementationTree": "44fd5dfe0ff6a39ebccfddc05994486cccf9e8ed",
+    "scope": "独立交付树，绑定专用执行许可/节点安装/签名回执与规范；预存未提交文件未纳入。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "authority": "两个独立临时 etcd 3.6.17，Unix socket/回环 raft 端口；正式活动 head、控制器/节点 authority 和签名来源夹具。",
+    "native": "Linux 6.18.60-2-cachyos-lts、nftables 1.1.7，隔离 user/net/mount namespace，两个独立端点及真实 IPv4/IPv6 转发。",
+    "isolation": "复用既有隔离拓扑，检查宿主 namespace 不同、UID 映射及初始空规则；仅修改临时 namespace。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/adapters/etcd -run ^TestRoleBindingReleasePreviewCommitCASAndUnbind$ -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "88a565b0d4c04d92e758ee35c272ad2349407d5fbf7bca2ea19f36a9d05cfd3e",
+      "scope": "真实双 etcd 上的完整提交来源、独立执行许可、节点领取、前序签名与 owned offline removal；回执读回摘要为签名夹具。"
+    },
+    {
+      "command": "internal/integration/linux/test_block_isolated.sh binding",
+      "exit": 0,
+      "transcriptSha256": "0a5078190c782a3721bf1cd848eb15fd1dbd567be6aa1198b987e92c9563b990",
+      "scope": "实际内核节点 ApplyRoleBinding、精确链回读和双栈报文；独立权威回调、接口确认和 Work 为夹具。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "336218e1c7a0beccc4a9a892831930aae08747c6",
+      "transcriptSha256": "fe38cef8acac5cda0b1cdd5e36773ea36bf9d35620451d214f6935a8cd09e8ff",
+      "scope": "完整 Go 格式/vet/仓库测试、生成 API 一致性、前端测试/类型检查/构建和工作区检查；真实双 etcd 及原生执行由上述定向命令覆盖。此后仅补充本结果和收窄证据措辞。"
+    }
+  ],
+  "verified": [
+    "独立 role-binding-permit.v1 协议与作用域 current/不可变 operation；当前 Work、完整版本/发布/审计历史、编译代次/fence、接口确认与原生对象占用共同固定，节点只读权威领取内嵌制品。",
+    "后继必须固定已确认原生前序、精确签名回执摘要和链基线，允许跳过从未安装的意图修订；不同节点、伪造 signer、错误前序、被替换目标拒绝执行。",
+    "Ed25519 安装回执与角色 confirmed 水位同事务保存；相同原回执重放成功，变化摘要拒绝，历史回执或签发重试不倒退当前目标及确认水位。",
+    "节点与其他原生执行共用排他日志锁；fsync pending 后复核许可，再用真实内核 generation CAS 替换专用链，精确回读并复核后持久签名。",
+    "真实双栈绑定阻断 Internet，内部/管理目的和声明范围外流量仍按原生处理，既有原生 deny 不被放宽；范围后继及清链解绑后报文恢复；无关链保持原字节。",
+    "在持久 pending 后撤销授权，原生规则不改变；重新取得同一分配可续跑。已确认后外部修改被识别并保留，不被重放覆盖。"
+  ],
+  "limitations": [
+    "事务测试与内核测试分开执行，未与实际 serve、Ory 会话和真实采集/确认联合；不把两组夹具组合成完整产品部署验收。",
+    "显式 authorize-binding / node-binding-apply / record-binding-receipt 运维入口只支持 Linux 整接口聚合 all-block。自动持续协调、公开安装状态查询、超时 pending 对账及跨代次恢复未完成。",
+    "未实现客户端级/路由/跨平台绑定、控制台完整流程或全规模验收；任务 1059 和整个交付目标继续 active。",
+    "未改变 MCP 接线，不需要 mcp-smoke。"
+  ]
+}

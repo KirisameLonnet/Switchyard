@@ -131,6 +131,7 @@ func TestRoleBindingReleasePreviewCommitCASAndUnbind(t *testing.T) {
 	if err != nil || verifyHistory(history, f.scope.TenantID, resource, 1, committed.WorkID, digestBytes(request.Content), "") != nil {
 		t.Fatalf("atomic work/audit/release provenance: %v", err)
 	}
+	installation := verifyBindingInstallationAssignment(t, f, committed, preview)
 	policyRequest.Precondition = controller.UpdateRevision
 	policyRequest.ExpectedRevision = 1
 	policyRequest.IdempotencyKey = "policy-update"
@@ -217,9 +218,11 @@ func TestRoleBindingReleasePreviewCommitCASAndUnbind(t *testing.T) {
 	clearRequest.RequestID = "unbind"
 	clearRequest.Content = previewRequest.Candidate
 	clearRequest.PlanHash = unbinding.PlanHash
-	if result, err := second.SubmitRoleBinding(f.ctx, clearRequest); err != nil || result.Revision != 3 {
-		t.Fatalf("unbind submit: %+v %v", result, err)
+	cleared, err := second.SubmitRoleBinding(f.ctx, clearRequest)
+	if err != nil || cleared.Revision != 3 {
+		t.Fatalf("unbind submit: %+v %v", cleared, err)
 	}
+	verifyBindingInstallationSuccessor(t, f, installation, cleared, unbinding)
 	publishGrants(3, false, false)
 	if _, err := first.SubmitRoleBinding(f.ctx, clearRequest); !errors.Is(err, controller.ErrForbidden) {
 		t.Fatalf("revoked writer replayed a prior result: %v", err)

@@ -30,6 +30,7 @@ func runAuthorizeNodePlan(command string, args []string) error {
 	var block domain.InitialBlockPermit
 	var routed domain.RoutedPlanPermit
 	var pf domain.OPNsensePlanPermit
+	var binding domain.RoleBindingPlanPermit
 	var permit any = &block
 	var permitLimit int64 = 16 << 10
 	switch command {
@@ -37,6 +38,8 @@ func runAuthorizeNodePlan(command string, args []string) error {
 		permit = &routed
 	case "authorize-opnsense":
 		permit, permitLimit = &pf, 256<<10
+	case "authorize-binding":
+		permit = &binding
 	}
 	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil ||
 		readAuthorizeInput(permitFile.value, permit, permitLimit) != nil || config.Intent.Root == "" {
@@ -62,6 +65,8 @@ func runAuthorizeNodePlan(command string, args []string) error {
 		return store.IssueRoutedPlan(ctx, routed)
 	case "authorize-opnsense":
 		return store.IssueOPNsensePlan(ctx, pf)
+	case "authorize-binding":
+		return store.IssueRoleBindingPlan(ctx, binding)
 	default:
 		return store.IssueInitialBlockPermit(ctx, block)
 	}

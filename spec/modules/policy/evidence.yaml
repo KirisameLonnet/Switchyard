@@ -96,3 +96,23 @@ evidence:
       - icsm-1059
     limitations:
       - 当前仅 Linux 整接口聚合 all-block；签名观察夹具和相同角色别名不证明物理客户端识别、真实双接入点报文、原生安装、持续协调或路由/跨平台绑定。1059 保持 active，整体目标未完成。
+  - id: icsm-1100
+    title: Linux 聚合绑定的独立执行许可、签名确认与真实报文解绑
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；事务层为两个独立临时 etcd 3.6.17 和控制器/节点权威实例；内核层为隔离 user/net/mount namespace、Linux 6.18.60-2-cachyos-lts、nftables 1.1.7 及两个独立转发端点。
+    scenario: 独立许可固定当前 Work、冻结输入、角色占用和作用域；前序签名、精确重放及确认水位不可倒退，来源消失后仍可领取移除许可；真实双栈报文验证首次阻断、范围后继、持久 pending 安全续跑、清链恢复、保护边界、原生拒绝和外部改动不被覆盖。
+    version: base f6688d9；verification/role-binding-installation-2026-12-01.json 记录源树、命令及适用范围。
+    strength: moderate
+    activity: verification
+    method: 真实独立权威事务与独立隔离内核节点执行，不把两组夹具组合成完整部署验收
+    provenance:
+      producedBy: internal/integration/linux/test_block_isolated.sh binding
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-1059
+    limitations:
+      - 两组测试分别验证权威事务与原生执行；内核测试的独立权威回调、接口确认和 Work 来自夹具，未与正式 serve/实际身份会话联合，不证明公开 API 到真实节点完整部署。
+      - 当前为 Linux 整接口聚合 all-block 的显式运维安装；持续协调、超时 pending 对账、跨代次接管、路由/客户端/跨平台绑定及控制台状态继续实现。1059 保持 active，整个项目尚未完整验收。

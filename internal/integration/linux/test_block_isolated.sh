@@ -3,14 +3,17 @@
 set -eu
 if [ "${1:-}" != '--inside' ]; then
   mode=${1:-prepare}
-  case "$mode" in prepare|apply|quorum|scope) ;; *) exit 2;; esac
+  case "$mode" in prepare|apply|quorum|scope|binding) ;; *) exit 2;; esac
   root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT HUP INT TERM
   parent_net=$(readlink /proc/self/ns/net)
   cd "$root"
   GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/switchyard" ./cmd/switchyard
-  if [ "$mode" != prepare ]; then
+  if [ "$mode" = binding ]; then
+    GOPROXY=off GOSUMDB=off "${GO:-go}" test -tags switchyard_isolated_test -c -o "$work/binding-test" ./internal/agent
+  fi
+  if [ "$mode" != prepare ] && [ "$mode" != binding ]; then
     : "${SWITCHYARD_ETCD_TEST_ARCHIVE:?set SWITCHYARD_ETCD_TEST_ARCHIVE to the official etcd v3.6.17 linux/amd64 tarball}"
     archive_digest=$(sha256sum < "$SWITCHYARD_ETCD_TEST_ARCHIVE" | cut -d ' ' -f 1)
     [ "$archive_digest" = '5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c' ]
@@ -96,7 +99,7 @@ nsenter --target "$receiver" --net ip -6 addr add 2001:db8:2::2/64 dev endpoint_
 nsenter --target "$receiver" --net ip route add default via 198.51.100.1
 nsenter --target "$receiver" --net ip -6 route add default via 2001:db8:2::1
 
-if [ "$mode" = scope ]; then
+if [ "$mode" = scope ] || [ "$mode" = binding ]; then
   for suffix in 10 20 30; do
     nsenter --target "$receiver" --net ip addr add "198.51.100.$suffix/24" dev endpoint_out
     nsenter --target "$receiver" --net ip -6 addr add "2001:db8:2::$suffix/64" dev endpoint_out nodad
@@ -115,7 +118,7 @@ add chain inet switchyard_test unrelated
 add rule inet switchyard_test installed_forward jump tenant_a
 add rule inet switchyard_test unrelated ip saddr 203.0.113.0/24 drop
 NFT
-if [ "$mode" = scope ]; then
+if [ "$mode" = scope ] || [ "$mode" = binding ]; then
   nft -f - <<'NFT'
 add chain inet switchyard_test native_forward { type filter hook forward priority 10; policy accept; }
 add rule inet switchyard_test native_forward ip daddr 198.51.100.30 drop
@@ -123,6 +126,11 @@ add rule inet switchyard_test native_forward ip6 daddr 2001:db8:2::30 drop
 NFT
 fi
 nft -j list chain inet switchyard_test unrelated > "$work/unrelated-before"
+if [ "$mode" = binding ]; then
+  SWITCHYARD_BINDING_WORK="$work" SWITCHYARD_BINDING_SENDER="$sender" \
+    "$work/binding-test" -test.v -test.run '^TestIsolatedRoleBindingInstallation$'
+  exit
+fi
 digest=$(nft -j list chain inet switchyard_test tenant_a | sha256sum | cut -d ' ' -f 1)
 nft_version=$(nft --version | awk '{print $2}')
 cat > "$work/intent.json" <<'JSON'
