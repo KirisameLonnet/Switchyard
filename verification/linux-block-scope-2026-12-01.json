@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1059",
+  "evidence": "icsm-1096",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "b2f4bb3",
+    "implementationTree": "820e77f59de47c02df090848f6ad558cfea9e23d",
+    "scope": "独立交付树；当前新增范围编译、原生执行与定向测试，以及对应规范和 README。排除预存过境脚本和旧清单观察记录。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "native": "Linux 6.18.60-2-cachyos-lts、nftables 1.1.7、iproute2 7.3.0",
+    "authority": "两个独立临时 etcd 3.6.17 mTLS 权威，用于真实 node-apply 许可和回读。",
+    "isolation": "unshare 用户、网络及 mount namespace，空初始规则与 loopback；两台临时双栈报文端点，无宿主或生产网络修改。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/linux/test_generation_isolated.sh scope",
+      "exit": 0,
+      "transcriptSha256": "5bff72de8c34aad7332112e165ead6b2636a10f8427809281364a77fb8587b91"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_ARCHIVE=<verified etcd 3.6.17 archive> internal/integration/linux/test_block_isolated.sh scope",
+      "exit": 0,
+      "transcriptSha256": "883fef1982f0e419fc02bf722bf2923603fb152313302fca67760f8478e7e0c8"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "46465b545b373ed8ff90673ec3fc27f2c759f1ee",
+      "transcriptSha256": "3eaac58523940926679e138313d1b44c982f85eb1cdb58ef81526e432e9f90ab",
+      "scope": "Go 格式/vet/全仓测试、API 一致性、前端测试/类型检查/构建及工作区检查；随后仅在本验证记录补入该结果。"
+    }
+  ],
+  "verified": [
+    "独立能力、清单及编译器版本明确承载目的范围；旧版本不能接受新范围，未知/空/重叠集合和超过 256 条的展开拒绝。旧无范围 JSON 保持 omitempty 编码。",
+    "目的范围进入冻结输入、计划身份及节点制品证明；改变保护前缀后原 PlanHash 不再授权新制品，节点单独投影保留范围检查。",
+    "JSON、实际 Netlink 与回读使用同一规则展开；双栈 /0、宿主源/目的前缀及 return/drop verdict 在实际内核中回读相符，改变范围无法匹配旧规则。",
+    "真实 node-prepare 和 node-apply 验证租约、原生 jump、基线及许可，通过 SIGKILL 后的持久日志恢复并核对精确规则；旧授权、水位和漂移边界继续生效。",
+    "实际 ICMP/ICMPv6：选定源到选定 Internet 目的安装后阻断，其他源继续通过；内部（显式公网地址）、管理及范围外目的安装前后保持通过；内部原生拒绝目的安装前后保持阻断。",
+    "无关原生链内容保持不变。"
+  ],
+  "limitations": [
+    "仅 Linux all-block 目的范围原语；未扩展路由编译、OpenWrt 或 OPNsense。",
+    "不证明正式绑定/解绑 API、角色权威分类与能力固定事务、双副本 CAS、解绑移除或策略路由的存量连接保持。1059 继续 active。",
+    "本批未修改生产网络，也不作为吞吐或整体可交付验收。"
+  ],
+  "references": [
+    "https://wiki.nftables.org/wiki-nftables/index.php/Jumping_to_chain"
+  ]
+}

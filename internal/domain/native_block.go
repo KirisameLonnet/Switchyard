@@ -21,4 +21,5 @@ type LinuxBlockProgram struct {
 	LeaseID            string              `json:"leaseId"`
 	ExpectedBaseDigest string              `json:"expectedBaseDigest"`
 	Drop               []LinuxForwardBlock `json:"drop"`
+	Scope              *LinuxBlockScope    `json:"scope,omitempty"`
 }

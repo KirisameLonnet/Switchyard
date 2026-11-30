@@ -19,6 +19,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 		switch header.Schema {
 		case CapabilitiesCompileSchema:
 			return LinuxBlockReleaseCompiler, nil
+		case ScopedBlockCapabilitiesSchema:
+			return LinuxScopedBlockReleaseCompiler, nil
 		case OpenWrtForwardCapabilitiesSchema:
 			return OpenWrtBlockReleaseCompiler, nil
 		case LinuxHostCapabilitiesSchema:
@@ -84,6 +86,9 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	if backend == LinuxExistingNATReleaseCompiler && version != backend {
 		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "existing NAT requires the v6 Linux release compiler"}
 	}
+	if (backend == LinuxScopedBlockReleaseCompiler || version == LinuxScopedBlockReleaseCompiler) && version != backend {
+		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "destination scope requires its bound Linux release compiler"}
+	}
 	if isWireGuardCompiler(backend) && version != backend {
 		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "direct WireGuard requires its bound Linux release compiler"}
 	}
@@ -93,7 +98,7 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	var compilation any
 	var hash string
 	switch backend {
-	case LinuxBlockReleaseCompiler:
+	case LinuxBlockReleaseCompiler, LinuxScopedBlockReleaseCompiler:
 		plan, err := compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
 			return nil, "", err
@@ -136,8 +141,11 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 	if err != nil {
 		return err
 	}
+	if (backend == LinuxScopedBlockReleaseCompiler || version == LinuxScopedBlockReleaseCompiler) && version != backend {
+		return ErrCompile
+	}
 	switch backend {
-	case LinuxBlockReleaseCompiler:
+	case LinuxBlockReleaseCompiler, LinuxScopedBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
 	case OpenWrtBlockReleaseCompiler:
 		_, err = compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)

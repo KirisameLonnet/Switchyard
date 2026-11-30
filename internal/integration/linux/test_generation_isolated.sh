@@ -2,6 +2,7 @@
 set -eu
 case "${1:-block}" in
   block) selected=TestIsolatedKernelGeneration ;;
+  scope) selected=TestIsolatedScopedBlockGeneration ;;
   route) selected=TestIsolatedRoutedGeneration ;;
   stage-replace) selected=TestIsolatedRoutedStageReplacement ;;
   *) exit 2 ;;

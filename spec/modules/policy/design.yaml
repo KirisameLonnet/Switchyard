@@ -51,6 +51,10 @@ designDescriptions:
           纯变更计算区分首次绑定、重绑、解绑、托管范围改变和未改变，携带 expectedRevision、前后内容摘要、策略版本及完整托管范围。解绑候选 managed=false，移除新意图中的策略与托管范围引用，同时保留基线供预览说明原范围将恢复的原生行为。现有连接默认保持，显式排空另行说明。集合前缀规范化排序，拒绝重复覆盖、不规范网络前缀和映射地址族，计算不持有调用者可变指针。
 
           绑定的逻辑求值先选择明确角色及目的范围，再核对已固定的策略包引用和原内容摘要，复用现有策略解析与首次匹配、备选出口及失败阻断语义。其结果属于核心模型，不建立认证、实时可用性或安装安全性。变更摘要不充当原生 PlanHash。正式预览与提交必须另外固定活动授权、角色登记、接口确认、冻结能力和策略不可变版本，并由受控编译产生原生差异；相关权威事务、生成协议、双副本 CAS/幂等、发布与审计接线仍由 1059 完成。
+
+          Linux 纯阻断的目的范围使用独立能力 switchyard.compile-scoped-capabilities.v1、清单 switchyard.compile-scoped-inventory.v1 和编译器 switchyard.linux-block-scoped.release.v1。清单必须携带 scope（schemaVersion 为 switchyard.linux-block-scope.v1），明确 Internet、内部与管理目的前缀；空 Internet、空值集合、未知字段、重复覆盖和不规范前缀拒绝编译。旧能力与编译器不能接受新范围，旧无范围制品保持原编码。范围与冻结输入共同进入原生 PlanHash 及节点制品包含证明，改变目的集合后旧许可失效。
+
+          受租约保护的规则链只允许已验证的原生 jump 接入。每个确定入口/源分类先生成内部和管理目的的 return，再生成 Internet 目的的 drop，源与目的地址族必须一致；其他入口、源及范围外目的由原规则继续处理，不生成 accept 或直连规则。JSON 渲染、Netlink 执行及精确回读共用规则展开，展开上限 256 条，超限拒绝。回读同时核对源、目的、顺序和 verdict，保留宿主前缀的等价编码。依据 nftables 官方链跳转语义：https://wiki.nftables.org/wiki-nftables/index.php/Jumping_to_chain 。本能力只为后续绑定提供纯阻断原语，不证明策略路由、解绑移除、存量连接保持或正式绑定 API；这些继续按相应任务完成。
     requiredViews:
       - logical
       - interaction

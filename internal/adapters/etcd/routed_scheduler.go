@@ -153,7 +153,7 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 		switch {
 		case compiler.IsLinuxHostPlan(format.SchemaVersion):
 			target.plans, err = compiler.LinuxHostReleasePlans(artifact, work.TenantID, work.PlanHash)
-		case format.SchemaVersion == "" && format.Inputs.CompilerVersion == compiler.LinuxBlockReleaseCompiler:
+		case format.SchemaVersion == "" && (format.Inputs.CompilerVersion == compiler.LinuxBlockReleaseCompiler || format.Inputs.CompilerVersion == compiler.LinuxScopedBlockReleaseCompiler):
 			return empty, at, nil
 		default:
 			return empty, at, ErrRoutedSchedule

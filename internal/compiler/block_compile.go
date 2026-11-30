@@ -71,6 +71,9 @@ func VerifyLinuxBlockProgram(tenant, node, namespace, authorizedHash string, can
 	selected := empty
 	for _, plan := range candidate.NativePlans {
 		p := plan.Program
+		if (p.Scope != nil) != (candidate.Inputs.CompilerVersion == LinuxScopedBlockReleaseCompiler) {
+			return empty, ErrInvalidPlan
+		}
 		step, err := checkedLinuxBlockStep(plan)
 		if err != nil {
 			return empty, ErrInvalidPlan
@@ -79,6 +82,13 @@ func VerifyLinuxBlockProgram(tenant, node, namespace, authorizedHash string, can
 		if p.NodeID == node && p.NetworkNamespaceID == namespace {
 			selected = p
 			selected.Drop = slices.Clone(p.Drop)
+			if p.Scope != nil {
+				scope, err := p.Scope.Canonical()
+				if err != nil {
+					return empty, ErrInvalidPlan
+				}
+				selected.Scope = &scope
+			}
 		}
 	}
 	ir, err := json.Marshal(candidate.IR)
@@ -114,9 +124,10 @@ func checkedLinuxBlockStep(plan LinuxBlockNativePlan) (domain.NativePlanStep, er
 }
 
 type compileInventory struct {
-	SchemaVersion string           `json:"schemaVersion"`
-	Complete      bool             `json:"complete"`
-	Ingress       []compileIngress `json:"ingress"`
+	SchemaVersion string                  `json:"schemaVersion"`
+	Complete      bool                    `json:"complete"`
+	Ingress       []compileIngress        `json:"ingress"`
+	Scope         *domain.LinuxBlockScope `json:"scope,omitempty"`
 }
 
 type compileIngress struct {
@@ -173,19 +184,26 @@ func compileLinuxBlocks(tenant string, manifest domain.SnapshotManifest, byKind 
 
 	var inventory compileInventory
 	var capabilities compileCapabilities
-	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], blockInventorySchema(), &inventory); err != nil ||
-		inventory.SchemaVersion != InventoryCompileSchema || !inventory.Complete {
+	invSchema := blockInventorySchema()
+	expectedInventory, expectedCapabilities := InventoryCompileSchema, CapabilitiesCompileSchema
+	scoped := manifest.CompilerVersion == LinuxScopedBlockReleaseCompiler
+	if scoped {
+		invSchema = scopedBlockInventorySchema()
+		expectedInventory, expectedCapabilities = ScopedBlockInventorySchema, ScopedBlockCapabilitiesSchema
+	}
+	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], invSchema, &inventory); err != nil ||
+		inventory.SchemaVersion != expectedInventory || !inventory.Complete || scoped && (inventory.Scope == nil || !inventory.Scope.Valid()) || !scoped && inventory.Scope != nil {
 		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory", Details: "complete ingress inventory is required"}
 	}
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], blockCapabilitiesSchema(), &capabilities); err != nil ||
-		capabilities.SchemaVersion != CapabilitiesCompileSchema {
+		capabilities.SchemaVersion != expectedCapabilities {
 		return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities", Details: "unknown capability snapshot"}
 	}
 	blocks, err := blockClassifications(tenant, inventory.Ingress)
 	if err != nil {
 		return empty, err
 	}
-	native, steps, err := lowerLinuxBlocks(tenant, blocks, capabilities.Nodes)
+	native, steps, err := lowerLinuxBlocks(tenant, blocks, capabilities.Nodes, inventory.Scope)
 	if err != nil {
 		return empty, err
 	}
@@ -279,7 +297,7 @@ func blockClassifications(tenant string, inventory []compileIngress) (map[compil
 	return blocks, nil
 }
 
-func lowerLinuxBlocks(tenant string, blocks map[compileNodeScope][]domain.LinuxForwardBlock, caps []compileNFTAttachment) ([]LinuxBlockNativePlan, []domain.NativePlanStep, error) {
+func lowerLinuxBlocks(tenant string, blocks map[compileNodeScope][]domain.LinuxForwardBlock, caps []compileNFTAttachment, destinationScope *domain.LinuxBlockScope) ([]LinuxBlockNativePlan, []domain.NativePlanStep, error) {
 	byScope := make(map[compileNodeScope]compileNFTAttachment, len(caps))
 	type attachment struct {
 		scope        compileNodeScope
@@ -337,6 +355,13 @@ func lowerLinuxBlocks(tenant string, blocks map[compileNodeScope][]domain.LinuxF
 		})
 		program := domain.LinuxBlockProgram{NodeID: scope.node, NetworkNamespaceID: scope.namespace, NFTVersion: capability.NFTVersion,
 			Table: capability.Table, Chain: capability.Chain, LeaseID: capability.LeaseID, ExpectedBaseDigest: capability.BaseDigest, Drop: drop}
+		if destinationScope != nil {
+			value, err := destinationScope.Canonical()
+			if err != nil {
+				return nil, nil, err
+			}
+			program.Scope = &value
+		}
 		batch, err := RenderLinuxBlockNFT(program)
 		if err != nil {
 			return nil, nil, err

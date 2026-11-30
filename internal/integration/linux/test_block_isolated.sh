@@ -3,7 +3,7 @@
 set -eu
 if [ "${1:-}" != '--inside' ]; then
   mode=${1:-prepare}
-  case "$mode" in prepare|apply|quorum) ;; *) exit 2;; esac
+  case "$mode" in prepare|apply|quorum|scope) ;; *) exit 2;; esac
   root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT HUP INT TERM
@@ -96,6 +96,17 @@ nsenter --target "$receiver" --net ip -6 addr add 2001:db8:2::2/64 dev endpoint_
 nsenter --target "$receiver" --net ip route add default via 198.51.100.1
 nsenter --target "$receiver" --net ip -6 route add default via 2001:db8:2::1
 
+if [ "$mode" = scope ]; then
+  for suffix in 10 20 30; do
+    nsenter --target "$receiver" --net ip addr add "198.51.100.$suffix/24" dev endpoint_out
+    nsenter --target "$receiver" --net ip -6 addr add "2001:db8:2::$suffix/64" dev endpoint_out nodad
+  done
+  ip addr add 203.0.113.1/24 dev router_out
+  ip -6 addr add 2001:db8:3::1/64 dev router_out nodad
+  nsenter --target "$receiver" --net ip addr add 203.0.113.2/24 dev endpoint_out
+  nsenter --target "$receiver" --net ip -6 addr add 2001:db8:3::2/64 dev endpoint_out nodad
+fi
+
 nft -f - <<'NFT'
 add table inet switchyard_test
 add chain inet switchyard_test installed_forward { type filter hook forward priority 0; policy accept; }
@@ -104,6 +115,13 @@ add chain inet switchyard_test unrelated
 add rule inet switchyard_test installed_forward jump tenant_a
 add rule inet switchyard_test unrelated ip saddr 203.0.113.0/24 drop
 NFT
+if [ "$mode" = scope ]; then
+  nft -f - <<'NFT'
+add chain inet switchyard_test native_forward { type filter hook forward priority 10; policy accept; }
+add rule inet switchyard_test native_forward ip daddr 198.51.100.30 drop
+add rule inet switchyard_test native_forward ip6 daddr 2001:db8:2::30 drop
+NFT
+fi
 nft -j list chain inet switchyard_test unrelated > "$work/unrelated-before"
 digest=$(nft -j list chain inet switchyard_test tenant_a | sha256sum | cut -d ' ' -f 1)
 nft_version=$(nft --version | awk '{print $2}')
@@ -119,8 +137,16 @@ JSON
 cat > "$work/rule-sources.json" <<'JSON'
 {"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant-a","sources":[]}
 JSON
+compiler_version=isolated-test
+if [ "$mode" = scope ]; then
+  compiler_version=switchyard.linux-block-scoped.release.v1
+  jq '.schemaVersion="switchyard.compile-scoped-inventory.v1" | .scope={schemaVersion:"switchyard.linux-block-scope.v1",internetDestinations:["198.51.100.0/24","2001:db8:2::/64"],internalDestinations:["198.51.100.10/32","198.51.100.30/32","2001:db8:2::10/128","2001:db8:2::30/128"],managementDestinations:["198.51.100.20/32","2001:db8:2::20/128"]}' "$work/inventory.json" > "$work/scoped-inventory.json"
+  mv "$work/scoped-inventory.json" "$work/inventory.json"
+  jq '.schemaVersion="switchyard.compile-scoped-capabilities.v1"' "$work/capabilities.json" > "$work/scoped-capabilities.json"
+  mv "$work/scoped-capabilities.json" "$work/capabilities.json"
+fi
 compile() {
-  "$work/switchyard" compile --tenant tenant-a --compiler-version isolated-test \
+  "$work/switchyard" compile --tenant tenant-a --compiler-version "$compiler_version" \
     --intent "$work/intent.json" --intent-version intent-v1 \
     --inventory "$work/inventory.json" --inventory-version inventory-v1 \
     --capabilities "$work/capabilities.json" --capabilities-version capabilities-v1 \
@@ -191,6 +217,18 @@ probe before 192.0.2.2 198.51.100.2 0
 probe before 192.0.2.3 198.51.100.2 0
 probe before 2001:db8:1::2 2001:db8:2::2 0
 probe before 2001:db8:1::3 2001:db8:2::2 0
+scope_probes() {
+  scope_phase=$1
+  probe "$scope_phase-internal" 192.0.2.2 198.51.100.10 0
+  probe "$scope_phase-management" 192.0.2.2 198.51.100.20 0
+  probe "$scope_phase-native-deny" 192.0.2.2 198.51.100.30 1
+  probe "$scope_phase-outside" 192.0.2.2 203.0.113.2 0
+  probe "$scope_phase-internal" 2001:db8:1::2 2001:db8:2::10 0
+  probe "$scope_phase-management" 2001:db8:1::2 2001:db8:2::20 0
+  probe "$scope_phase-native-deny" 2001:db8:1::2 2001:db8:2::30 1
+  probe "$scope_phase-outside" 2001:db8:1::2 2001:db8:3::2 0
+}
+if [ "$mode" = scope ]; then scope_probes before; fi
 if [ "$(nft -j list chain inet switchyard_test tenant_a | sha256sum | cut -d ' ' -f 1)" != "$digest" ]; then
   echo 'isolated native chain changed before apply' >&2
   exit 1
@@ -206,6 +244,7 @@ probe after 192.0.2.2 198.51.100.2 1
 probe after 192.0.2.3 198.51.100.2 0
 probe after 2001:db8:1::2 2001:db8:2::2 1
 probe after 2001:db8:1::3 2001:db8:2::2 0
+if [ "$mode" = scope ]; then scope_probes after; fi
 nft -j list chain inet switchyard_test unrelated > "$work/unrelated-after"
 cmp "$work/unrelated-before" "$work/unrelated-after"
 echo 'isolated nftables syntax, IPv4/IPv6 scope and unrelated chain verified'

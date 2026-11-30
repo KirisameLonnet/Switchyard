@@ -19,3 +19,22 @@ evidence:
       - icsm-1059
     limitations:
       - 仅绑定核心结构、引用与逻辑求值，不证明角色实际分类、权威事务 CAS、能力冻结、原生 PlanHash、正式 API、双副本发布审计或安装。1059 按原停止条件保持 active，不能用变更摘要代替原生预览。
+  - id: icsm-1096
+    title: Linux 纯阻断目的范围的原生编译、执行及保护流量
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4、nftables 1.1.7、Linux 隔离用户/网络 namespace；原生报文测试使用临时双栈端点和两套 etcd 3.6.17 mTLS 权威，无宿主或生产网络修改。
+    scenario: 版本匹配、严格范围和展开上限，目的变化使旧 PlanHash 失效，Netlink 双栈 /0 与宿主前缀回读；真实节点应用后内部/管理/范围外及其他源保留原生行为，原生拒绝规则仍生效。
+    version: base b2f4bb3；verification/linux-block-scope-2026-12-01.json 记录实现树与实际命令。
+    strength: moderate
+    activity: verification
+    method: 定向编译测试及隔离内核、实际双栈报文和节点回读
+    provenance:
+      producedBy: internal/integration/linux/test_block_isolated.sh scope
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-1059
+    limitations:
+      - 仅 Linux all-block 的明确目的范围原语；不证明范围路由、解绑规则移除、存量连接保持、正式绑定 API 或完整 1059。任务保持 active。

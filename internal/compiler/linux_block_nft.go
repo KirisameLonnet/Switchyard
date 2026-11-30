@@ -13,11 +13,16 @@ func RenderLinuxBlockNFT(program domain.LinuxBlockProgram) ([]byte, error) {
 	if !validNFTName(program.Table) || !validNFTName(program.Chain) {
 		return nil, CompileDiagnostic{Code: "ownership-conflict", NodeID: program.NodeID, Field: "capabilities.nodes", Details: "invalid native nftables lease name"}
 	}
-	commands := make([]any, 0, 1+len(program.Drop))
+	rules, err := LinuxBlockRules(program)
+	if err != nil {
+		return nil, err
+	}
+	commands := make([]any, 0, 1+len(rules))
 	commands = append(commands, map[string]any{"flush": map[string]any{"chain": map[string]string{
 		"family": "inet", "table": program.Table, "name": program.Chain,
 	}}})
-	for _, block := range program.Drop {
+	for _, rule := range rules {
+		block := rule.Source
 		protocol := "ip6"
 		if block.Source.Addr().Is4() {
 			protocol = "ip"
@@ -30,8 +35,15 @@ func RenderLinuxBlockNFT(program domain.LinuxBlockProgram) ([]byte, error) {
 				"op": "==", "left": map[string]any{"payload": map[string]string{"protocol": protocol, "field": "saddr"}},
 				"right": map[string]any{"prefix": map[string]any{"addr": block.Source.Addr().String(), "len": block.Source.Bits()}},
 			}},
-			map[string]any{"drop": nil},
 		}
+		if rule.Destination.IsValid() {
+			expressions = append(expressions, map[string]any{"match": map[string]any{"op": "==", "left": map[string]any{"payload": map[string]string{"protocol": protocol, "field": "daddr"}}, "right": map[string]any{"prefix": map[string]any{"addr": rule.Destination.Addr().String(), "len": rule.Destination.Bits()}}}})
+		}
+		verdict := "drop"
+		if rule.Return {
+			verdict = "return"
+		}
+		expressions = append(expressions, map[string]any{verdict: nil})
 		commands = append(commands, map[string]any{"add": map[string]any{"rule": map[string]any{
 			"family": "inet", "table": program.Table, "chain": program.Chain, "expr": expressions,
 		}}})

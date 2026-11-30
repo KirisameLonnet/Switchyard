@@ -77,6 +77,46 @@ add rule inet switchyard_test tenant_a ip saddr 198.51.100.0/24 drop
 	t.Log("the Linux kernel rejected stale generation atomically and applied the fresh IPv4/IPv6 chain replacement")
 }
 
+func TestIsolatedScopedBlockGeneration(t *testing.T) {
+	nft := isolatedNFTCommand(t)
+	nft("add table inet switchyard_test\nadd chain inet switchyard_test tenant_a\n", "-f", "-")
+	program := domain.LinuxBlockProgram{Table: "switchyard_test", Chain: "tenant_a", Drop: []domain.LinuxForwardBlock{
+		{SubjectID: "role", Interface: "router_in", Source: netip.MustParsePrefix("192.0.2.2/32")},
+		{SubjectID: "role", Interface: "router_in", Source: netip.MustParsePrefix("2001:db8:1::2/128")},
+	}, Scope: &domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion,
+		InternetDestinations:   []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")},
+		InternalDestinations:   []netip.Prefix{netip.MustParsePrefix("198.51.100.10/32"), netip.MustParsePrefix("2001:db8:2::10/128")},
+		ManagementDestinations: []netip.Prefix{netip.MustParsePrefix("198.51.100.20/32"), netip.MustParsePrefix("2001:db8:2::20/128")}}}
+	conn, err := openNFT(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	generation, err := readGeneration(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceBlockChain(conn, generation, program); err != nil {
+		t.Fatal(err)
+	}
+	chain := nft("", "-j", "list", "chain", "inet", "switchyard_test", "tenant_a")
+	if installed, err := matchesBlockRules(program, chain); err != nil || !installed {
+		t.Fatalf("scoped kernel readback: %v: %s", err, chain)
+	}
+	if bytes.Count(chain, []byte(`"return"`)) != 4 || bytes.Count(chain, []byte(`"drop"`)) != 2 {
+		t.Fatalf("unexpected scoped verdicts: %s", chain)
+	}
+	program.Scope.ManagementDestinations[0] = netip.MustParsePrefix("198.51.100.21/32")
+	if installed, err := matchesBlockRules(program, chain); err != nil || installed {
+		t.Fatalf("changed protected scope matched old readback: %v", err)
+	}
+	program.Scope = nil
+	if installed, err := matchesBlockRules(program, chain); err != nil || installed {
+		t.Fatalf("legacy program matched scoped readback: %v", err)
+	}
+	t.Log("native Netlink retained IPv4/IPv6 /0 destinations, protected return rules and exact source/destination readback")
+}
+
 func isolatedNFTCommand(t *testing.T) func(string, ...string) []byte {
 	t.Helper()
 	parent := os.Getenv("SWITCHYARD_ISOLATED_PARENT_NET")

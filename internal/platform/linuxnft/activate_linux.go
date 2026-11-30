@@ -131,7 +131,7 @@ func matchesBlockRules(program domain.LinuxBlockProgram, chain []byte) (bool, er
 			} `json:"rule"`
 		} `json:"nftables"`
 	}
-	if json.Unmarshal(expectedJSON, &expected) != nil || len(expected.Nftables) != len(program.Drop)+1 || json.Unmarshal(chain, &live) != nil {
+	if json.Unmarshal(expectedJSON, &expected) != nil || len(expected.Nftables) < 2 || json.Unmarshal(chain, &live) != nil {
 		return false, ErrCapability
 	}
 	index := 0
@@ -140,7 +140,7 @@ func matchesBlockRules(program domain.LinuxBlockProgram, chain []byte) (bool, er
 		if rule == nil {
 			continue
 		}
-		if rule.Family != "inet" || rule.Table != program.Table || rule.Chain != program.Chain || index >= len(program.Drop) {
+		if rule.Family != "inet" || rule.Table != program.Table || rule.Chain != program.Chain || index >= len(expected.Nftables)-1 {
 			return false, nil
 		}
 		wanted := expected.Nftables[index+1].Add.Rule.Expr
@@ -151,20 +151,19 @@ func matchesBlockRules(program domain.LinuxBlockProgram, chain []byte) (bool, er
 		}
 		index++
 	}
-	return index == len(program.Drop), nil
+	return index == len(expected.Nftables)-1, nil
 }
 
 func normalizeHostPrefix(expressions []map[string]any) {
-	if len(expressions) != 3 {
-		return
-	}
-	match, _ := expressions[1]["match"].(map[string]any)
-	right, _ := match["right"].(map[string]any)
-	prefix, _ := right["prefix"].(map[string]any)
-	address, _ := prefix["addr"].(string)
-	bits, _ := prefix["len"].(float64)
-	addr, err := netip.ParseAddr(address)
-	if err == nil && len(right) == 1 && len(prefix) == 2 && bits == float64(addr.BitLen()) {
-		match["right"] = addr.String()
+	for _, expression := range expressions {
+		match, _ := expression["match"].(map[string]any)
+		right, _ := match["right"].(map[string]any)
+		prefix, _ := right["prefix"].(map[string]any)
+		address, _ := prefix["addr"].(string)
+		bits, _ := prefix["len"].(float64)
+		addr, err := netip.ParseAddr(address)
+		if err == nil && len(right) == 1 && len(prefix) == 2 && bits == float64(addr.BitLen()) {
+			match["right"] = addr.String()
+		}
 	}
 }

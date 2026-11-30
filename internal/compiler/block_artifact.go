@@ -74,7 +74,8 @@ func VerifyScopedLinuxBlockArtifact(raw []byte, tenant, node, namespace, expecte
 		return empty, ErrInvalidPlan
 	}
 	program := artifact.Plan.Program
-	if program.NodeID != node || program.NetworkNamespaceID != namespace {
+	if program.NodeID != node || program.NetworkNamespaceID != namespace ||
+		(program.Scope != nil) != (artifact.Inputs.CompilerVersion == LinuxScopedBlockReleaseCompiler) {
 		return empty, ErrInvalidPlan
 	}
 	identity, err := bindNativePlanDigest(tenant, artifact.Inputs, artifact.IRDigest, artifact.Steps)

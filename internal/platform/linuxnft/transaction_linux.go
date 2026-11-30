@@ -15,6 +15,7 @@ import (
 	"github.com/mdlayher/netlink"
 	"golang.org/x/sys/unix"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -150,21 +151,26 @@ func blockBatch(generation uint32, program domain.LinuxBlockProgram) ([]netlink.
 		len(program.Drop) == 0 || len(program.Drop) > maxNativeBatchRules {
 		return nil, ErrInvalidProgram
 	}
-	batch := make([]netlink.Message, 0, len(program.Drop)+3)
+	rules, err := compiler.LinuxBlockRules(program)
+	if err != nil {
+		return nil, ErrInvalidProgram
+	}
+	batch := make([]netlink.Message, 0, len(rules)+3)
 	start, flush, err := replaceChainMessages(generation, program.Table, program.Chain)
 	if err != nil {
 		return nil, err
 	}
 	batch = append(batch, start, flush)
-	for _, block := range program.Drop {
+	for _, rule := range rules {
+		block := rule.Source
 		if !validInterface(block.Interface) || !validSource(block.Source) {
 			return nil, ErrInvalidProgram
 		}
-		rule, err := encodeForwardBlock(program.Table, program.Chain, block)
+		encoded, err := encodeScopedForwardBlock(program.Table, program.Chain, rule)
 		if err != nil {
 			return nil, err
 		}
-		batch = append(batch, appendRuleMessage(rule))
+		batch = append(batch, appendRuleMessage(encoded))
 	}
 	return append(batch, batchBoundary(unix.NFNL_MSG_BATCH_END, nil)), nil
 }
@@ -212,6 +218,11 @@ func nftAttributes() *netlink.AttributeEncoder {
 }
 
 func encodeForwardBlock(table, chain string, block domain.LinuxForwardBlock) ([]byte, error) {
+	return encodeScopedForwardBlock(table, chain, compiler.LinuxBlockRule{Source: block})
+}
+
+func encodeScopedForwardBlock(table, chain string, rule compiler.LinuxBlockRule) ([]byte, error) {
+	block := rule.Source
 	return encodeRule(table, chain, func(list *netlink.AttributeEncoder) error {
 		metaCompare(list, unix.NFT_META_IIFNAME, append([]byte(block.Interface), 0))
 		address := block.Source.Addr()
@@ -220,28 +231,47 @@ func encodeForwardBlock(table, chain string, block domain.LinuxForwardBlock) ([]
 			family, offset = unix.NFPROTO_IPV4, 12
 		}
 		metaCompare(list, unix.NFT_META_NFPROTO, []byte{family})
-		width := address.BitLen()
-		addExpression(list, "payload", func(args *netlink.AttributeEncoder) error {
-			args.Uint32(unix.NFTA_PAYLOAD_DREG, unix.NFT_REG_1)
-			args.Uint32(unix.NFTA_PAYLOAD_BASE, unix.NFT_PAYLOAD_NETWORK_HEADER)
-			args.Uint32(unix.NFTA_PAYLOAD_OFFSET, offset)
-			args.Uint32(unix.NFTA_PAYLOAD_LEN, uint32(width/8))
-			return nil
-		})
-		if block.Source.Bits() != width {
-			addExpression(list, "bitwise", func(args *netlink.AttributeEncoder) error {
-				args.Uint32(unix.NFTA_BITWISE_SREG, unix.NFT_REG_1)
-				args.Uint32(unix.NFTA_BITWISE_DREG, unix.NFT_REG_1)
-				args.Uint32(unix.NFTA_BITWISE_LEN, uint32(width/8))
-				setValue(args, unix.NFTA_BITWISE_MASK, net.CIDRMask(block.Source.Bits(), width))
-				setValue(args, unix.NFTA_BITWISE_XOR, make([]byte, width/8))
-				return nil
-			})
+		appendBlockPrefix(list, block.Source, offset)
+		if rule.Destination.IsValid() {
+			if rule.Destination.Addr().BitLen() != address.BitLen() {
+				return ErrInvalidProgram
+			}
+			destinationOffset := uint32(24)
+			if address.Is4() {
+				destinationOffset = 16
+			}
+			appendBlockPrefix(list, rule.Destination, destinationOffset)
 		}
-		compareRegister(list, address.AsSlice())
-		appendVerdict(list, dropVerdict)
+		verdict := int32(dropVerdict)
+		if rule.Return {
+			verdict = unix.NFT_RETURN
+		}
+		appendVerdict(list, verdict)
 		return nil
 	})
+}
+
+func appendBlockPrefix(list *netlink.AttributeEncoder, prefix netip.Prefix, offset uint32) {
+	address := prefix.Addr()
+	width := address.BitLen()
+	addExpression(list, "payload", func(args *netlink.AttributeEncoder) error {
+		args.Uint32(unix.NFTA_PAYLOAD_DREG, unix.NFT_REG_1)
+		args.Uint32(unix.NFTA_PAYLOAD_BASE, unix.NFT_PAYLOAD_NETWORK_HEADER)
+		args.Uint32(unix.NFTA_PAYLOAD_OFFSET, offset)
+		args.Uint32(unix.NFTA_PAYLOAD_LEN, uint32(width/8))
+		return nil
+	})
+	if prefix.Bits() != width {
+		addExpression(list, "bitwise", func(args *netlink.AttributeEncoder) error {
+			args.Uint32(unix.NFTA_BITWISE_SREG, unix.NFT_REG_1)
+			args.Uint32(unix.NFTA_BITWISE_DREG, unix.NFT_REG_1)
+			args.Uint32(unix.NFTA_BITWISE_LEN, uint32(width/8))
+			setValue(args, unix.NFTA_BITWISE_MASK, net.CIDRMask(prefix.Bits(), width))
+			setValue(args, unix.NFTA_BITWISE_XOR, make([]byte, width/8))
+			return nil
+		})
+	}
+	compareRegister(list, address.AsSlice())
 }
 
 func encodeRule(table, chain string, expressions func(*netlink.AttributeEncoder) error) ([]byte, error) {

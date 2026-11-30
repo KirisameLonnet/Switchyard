@@ -19,10 +19,13 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 	if err != nil {
 		return nil, err
 	}
+	if (backend == LinuxScopedBlockReleaseCompiler || version == LinuxScopedBlockReleaseCompiler) && version != backend {
+		return nil, ErrCompile
+	}
 	var host hostObservations
 	var pf opnsenseObservations
 	switch backend {
-	case LinuxBlockReleaseCompiler:
+	case LinuxBlockReleaseCompiler, LinuxScopedBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
 	case OpenWrtBlockReleaseCompiler:
 		_, err = compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)
