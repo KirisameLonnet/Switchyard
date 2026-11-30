@@ -35,6 +35,10 @@ func runNodeRoutedFollowStages(_ []string, _ io.Writer) error {
 	return errors.New("node-routed-follow-stages requires Linux")
 }
 
+func runNodeRoutedRecoverActivation(_ []string, _ io.Writer) error {
+	return errors.New("node-routed-recover-activation requires Linux")
+}
+
 func runNodeRoutedObservation(command string, _ []string, _ io.Writer) error {
 	return errors.New(command + " is supported only on Linux")
 }

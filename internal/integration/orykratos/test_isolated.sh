@@ -315,7 +315,7 @@ if [ "$mode" = serve-linux-stage-return ]; then
   case "${SWITCHYARD_LINUX_STAGE:-}" in
     follow|follow-activate)
       . "$root/internal/integration/orykratos/linux_stage_follow_fixture.sh" ;;
-    activate|activate-compensate|activate-guard)
+    activate|activate-compensate|activate-guard|activate-expiry)
       . "$root/internal/integration/orykratos/linux_stage_activation_fixture.sh"
       prepare_linux_stage_activation ;;
   esac
@@ -526,7 +526,7 @@ elif [ "$mode" = serve-linux-stage-return ]; then
   case "${SWITCHYARD_LINUX_STAGE:-}" in
     protect) exercise_linux_stage_protect ;;
     follow|follow-activate) exercise_linux_stage_follow ;;
-    activate|activate-compensate|activate-guard) exercise_linux_stage_activation ;;
+    activate|activate-compensate|activate-guard|activate-expiry) exercise_linux_stage_activation ;;
     *) exercise_linux_stage_return ;;
   esac
   wait "$control_test"

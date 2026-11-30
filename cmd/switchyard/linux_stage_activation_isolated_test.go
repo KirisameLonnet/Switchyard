@@ -22,16 +22,17 @@ import (
 
 func linuxStageActivationFixture() bool {
 	mode := os.Getenv("SWITCHYARD_LINUX_STAGE")
-	return mode == "activate" || mode == "activate-compensate" || mode == "activate-guard"
+	return mode == "activate" || mode == "activate-compensate" || mode == "activate-guard" || mode == "activate-expiry"
 }
 
-func verifyLinuxStageActivation(t *testing.T, ctx context.Context, intent *clientv3.Client, root string,
+func verifyLinuxStageActivation(t *testing.T, ctx context.Context, dir string, intent *clientv3.Client, root string,
 	assignment domain.RouteStageAssignment, key ed25519.PrivateKey, query string, first, second *http.Client,
-	run func(string, any, any),
+	replicas routedSchedulingReplicas, run func(string, any, any),
 ) {
 	t.Helper()
 	recoverToHold := os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-compensate"
 	guardHandoff := os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-guard"
+	expired := os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-expiry"
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	scope := assignment.Scope
 	prefix := root + "/tenants/" + encode(scope.TenantID) + "/nodes/" + encode(scope.NodeID) +
@@ -53,7 +54,7 @@ func verifyLinuxStageActivation(t *testing.T, ctx context.Context, intent *clien
 
 	var activate domain.RouteStagePermit
 	lifetime := uint32(45)
-	if guardHandoff {
+	if guardHandoff || expired {
 		lifetime = 16
 	}
 	run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "linux-stage-native-activate", lifetime}, &activate)
@@ -88,12 +89,19 @@ func verifyLinuxStageActivation(t *testing.T, ctx context.Context, intent *clien
 	}
 	assertLedger(nil)
 	checkLinuxStageWorkAwaiting(t, ctx, query, assignment.Release.PlanHash, first, second)
+	if expired {
+		renewed := recoverLinuxStageAfterExpiry(t, ctx, dir, replicas, activate, func() { assertLedger(nil) }, run)
+		activate = renewed
+		keys[0] = prefix + "receipts/" + encode(activate.OperationID)
+	}
 	if recoverToHold {
 		if response, err := intent.Delete(ctx, prefix+"ready/"+encode(guard.Target.StepID)); err != nil || response.Deleted != 1 {
 			t.Fatalf("the test did not withdraw the actual pinned guard: %v", err)
 		}
 	}
-	writeServeTestFile(t, "/tmp/linux-stage-activation-resume", []byte("resume\n"))
+	if !expired {
+		writeServeTestFile(t, "/tmp/linux-stage-activation-resume", []byte("resume\n"))
+	}
 	if guardHandoff {
 		verifyLinuxStageGuardHandoff(t, ctx, intent, prefix, activate, guard)
 	}
@@ -124,5 +132,9 @@ func verifyLinuxStageActivation(t *testing.T, ctx context.Context, intent *clien
 			t.Fatalf("official Work did not show only Linux installed: %d %s", code, body)
 		}
 	}
-	t.Logf("actual Linux ActivateIngress %s recovered both marked native chains after SIGKILL, proved the exact activated revision through two mTLS replicas and left independent PF awaiting", assignment.Release.PlanHash)
+	if expired {
+		t.Logf("actual Linux ActivateIngress %s reached partial Work under the renewed attempt, with the independent PF scope awaiting", assignment.Release.PlanHash)
+	} else {
+		t.Logf("actual Linux ActivateIngress %s recovered both marked native chains after SIGKILL, proved the exact activated revision through two mTLS replicas and left independent PF awaiting", assignment.Release.PlanHash)
+	}
 }

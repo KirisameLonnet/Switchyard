@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -42,6 +43,25 @@ type linuxProtectionCheckpoint struct {
 	Attempt   linuxProtectionAttempt          `json:"attempt"`
 	Protected *linuxProtectedIngress          `json:"protected,omitempty"`
 	Proof     *domain.SignedRouteStageReceipt `json:"proof,omitempty"`
+	Recovered *linuxRecoveredProtection       `json:"recovered,omitempty"`
+}
+
+// Recovery adds a new local measurement without changing the original receipt.
+type linuxRecoveredProtection struct {
+	ReceiptDigest string `json:"receiptSha256"`
+	GuardDigest   string `json:"guardSha256"`
+	Signature     string `json:"signature"`
+}
+
+func (r linuxProtectionCheckpoint) guardDigest() string {
+	if r.Recovered != nil {
+		return r.Recovered.GuardDigest
+	}
+	return r.Protected.GuardDigest
+}
+
+func (r linuxRecoveredProtection) payload() ([]byte, error) {
+	return json.Marshal([3]string{"switchyard.linux-restored-protection.v1", r.ReceiptDigest, r.GuardDigest})
 }
 
 // ProtectLinuxRouteIngress takes an initial lease from its exact base to a
@@ -106,7 +126,7 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 
 	switch {
 	case record.Protected != nil:
-		if !native.Forwarding.Installed || native.Forwarding.Digest != record.Protected.GuardDigest {
+		if !native.Forwarding.Installed || native.Forwarding.Digest != record.guardDigest() {
 			return empty, ErrRoutedState
 		}
 	case native.Forwarding.Installed:
@@ -201,7 +221,7 @@ func (e RoutedExecutor) RefreshLinuxRouteProtection(ctx context.Context, permit 
 		return empty, err
 	}
 	native, err := e.observeLinuxProtection(ctx, permit, program, record.Attempt.BatchID)
-	if err != nil || !native.Forwarding.Installed || native.Forwarding.Digest != record.Protected.GuardDigest {
+	if err != nil || !native.Forwarding.Installed || native.Forwarding.Digest != record.guardDigest() {
 		return empty, errors.Join(ErrRoutedState, err)
 	}
 	at := time.Now().UTC()
@@ -303,6 +323,9 @@ func (e RoutedExecutor) readLinuxProtection(journal *nodeJournal, path string, s
 		return empty, false, ErrJournal
 	}
 	if record.Proof == nil {
+		if record.Recovered != nil {
+			return empty, false, ErrJournal
+		}
 		return record, true, nil
 	}
 	checkpointDigest, observedDigest, err := record.digests()
@@ -311,6 +334,15 @@ func (e RoutedExecutor) readLinuxProtection(journal *nodeJournal, path string, s
 		record.Proof.Receipt.ObservedAt != record.Protected.ObservedAt ||
 		record.Proof.Receipt.ObservationDigest != observedDigest || record.Proof.Receipt.JournalDigest != checkpointDigest {
 		return empty, false, ErrJournal
+	}
+	if restored := record.Recovered; restored != nil {
+		digest, err := record.Proof.Digest()
+		payload, encodeErr := restored.payload()
+		sig, decodeErr := base64.RawURLEncoding.Strict().DecodeString(restored.Signature)
+		if err != nil || encodeErr != nil || decodeErr != nil || restored.ReceiptDigest != digest ||
+			!validJournalDigest(restored.GuardDigest) || !ed25519.Verify(signerBytes, payload, sig) {
+			return empty, false, ErrJournal
+		}
 	}
 	return record, true, nil
 }

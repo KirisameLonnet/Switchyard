@@ -68,7 +68,7 @@ func withNativeLinuxReturnSnapshots(t *testing.T, snapshots []domain.Snapshot) {
 
 func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
 	first, second *http.Client, signers mixedReleaseSigners, release domain.RouteStageRelease,
-	query string, artifact, serverPEM []byte, machines serveTestMachineCertificates,
+	query string, artifact, serverPEM []byte, machines serveTestMachineCertificates, replicas routedSchedulingReplicas,
 ) {
 	t.Helper()
 	scope := mixedLinuxScope
@@ -99,7 +99,7 @@ func verifyLinuxStageReturn(t *testing.T, ctx context.Context, dir string, confi
 	}
 	stageLinuxReturnCredentials(t, dir, config, *program.Linux, serverPEM, machines, signers)
 	if linuxStageActivationFixture() {
-		verifyLinuxStageActivation(t, ctx, intent, config.ETCD.Root, assignment, signers.linux, query, first, second, run)
+		verifyLinuxStageActivation(t, ctx, dir, intent, config.ETCD.Root, assignment, signers.linux, query, first, second, replicas, run)
 		return
 	}
 	if mode := os.Getenv("SWITCHYARD_LINUX_STAGE"); mode == "follow" || mode == "follow-activate" {

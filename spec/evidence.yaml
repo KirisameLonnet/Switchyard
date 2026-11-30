@@ -2832,3 +2832,21 @@ evidence:
       - 仅首次发布与精确主机 TCP 作用域；回执故障补偿、后继、接管、最终 GNS3 拓扑和规模另验。
       - 干净检出的 make check 复用主工作树的 tools/icsm 与 web/node_modules 构建产物，未重新执行 npm ci。
       - 覆盖为单个 Work（n=1）的三次复跑，不是跨多个 Work 的任意抽样；完整 workId 与 PlanHash 见配置记录。
+  - id: icsm-1067
+    title: Linux 未签名激活在 Work 离线时的到期恢复与更高尝试重装
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/linux-stage-expiry-retry-2026-11-30.json
+    scenario: 停止两台正式 Work，核对到期前不改写、外部编辑拒绝覆盖、到期原子恢复及原保护签名保留；恢复 Work 后拒绝被篡改的恢复证据，以新原生读回和更高 fence 完成同一目标重装，旧许可拒绝。
+    version: 基于 7c2401c 的独立交付源码树 ed56a17ece6e18cabafd3016cdf8283cdcf0a4be；Linux 6.18.60、nftables 1.1.7、BIRD 3.4.0、etcd 3.6.17、Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1053
+      - icsm-935
+      - icsm-84
+      - icsm-86
+    limitations:
+      - 真实 Linux 内核命名空间与正式双副本，PF 作用域保持等待；本记录不证明混合链路补偿、后继或权威接管完成。
+      - 实测显式恢复命令；常驻调度接入经构建验证，未单独在本轮故障用例运行常驻恢复。

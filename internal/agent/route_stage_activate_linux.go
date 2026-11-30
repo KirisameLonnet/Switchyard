@@ -67,7 +67,7 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 	}
 	defer journal.close()
 	file := linuxActivationFile(permit)
-	record, found, artifact, err := e.readLinuxActivation(journal, file, permit, key)
+	record, found, artifact, err := e.readLinuxActivationAttempt(ctx, journal, file, permit, key)
 	if err != nil {
 		return empty, err
 	}
@@ -93,7 +93,7 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, domain.ErrRouteStagePermit)
 		}
 		hold, egress, back, err := e.pinnedLinuxActivationPreparations(journal, permit, key)
-		if err != nil || hold.Attempt.BatchID != record.Intent.HoldID || hold.Protected.GuardDigest != record.Intent.HoldDigest ||
+		if err != nil || hold.Attempt.BatchID != record.Intent.HoldID || hold.guardDigest() != record.Intent.HoldDigest ||
 			egress != record.Intent.EgressDigest || back != record.Intent.ReturnDigest {
 			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, errors.Join(domain.ErrRouteStagePermit, err))
 		}
@@ -178,7 +178,7 @@ func (e RoutedExecutor) startLinuxActivation(ctx context.Context, journal *nodeJ
 		return empty, err
 	}
 	intent := linuxActivationIntent{Schema: linuxActivationSchema, Permit: permit, Projection: raw, Binding: binding,
-		BatchID: hex.EncodeToString(batch), HoldID: hold.Attempt.BatchID, HoldDigest: hold.Protected.GuardDigest,
+		BatchID: hex.EncodeToString(batch), HoldID: hold.Attempt.BatchID, HoldDigest: hold.guardDigest(),
 		EgressDigest: egress, ReturnDigest: back}
 	native, err := e.observeLinuxActivationHold(ctx, intent, artifact.Linux.Program)
 	if err != nil || !native.Forwarding.Installed || !native.Prerouting.Installed ||
@@ -303,7 +303,11 @@ func (e RoutedExecutor) activationArtifactMatches(artifact compiler.StagedRouteN
 }
 
 func linuxActivationFile(permit domain.RouteStagePermit) string {
-	return "route-activate-" + permit.Target.StepID + ".json"
+	return linuxActivationFileForStep(permit.Target.StepID)
+}
+
+func linuxActivationFileForStep(step string) string {
+	return "route-activate-" + step + ".json"
 }
 
 func (r linuxActivationReadback) matches(native linuxnft.RoutedNFTObservation) bool {

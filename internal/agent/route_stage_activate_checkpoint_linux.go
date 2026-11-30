@@ -64,6 +64,49 @@ func linuxStageReceiptMatchesPin(proof domain.SignedRouteStageReceipt, assignmen
 		p.Assignment == assignment && p.Assignment.Fence == pin.AssignmentFence && p.AttemptFence == pin.AttemptFence
 }
 
+func (e RoutedExecutor) readLinuxActivationAttempt(ctx context.Context, journal *nodeJournal, file string, permit domain.RouteStagePermit,
+	key ed25519.PrivateKey,
+) (linuxActivationRecord, bool, compiler.StagedRouteNodeArtifact, error) {
+	var pending, empty linuxActivationRecord
+	var absent compiler.StagedRouteNodeArtifact
+	found, err := journal.readRecord(file, routeStageJournalLimit, &pending)
+	if err != nil || !found {
+		return empty, false, absent, err
+	}
+	previous := pending.Intent.Permit
+	if previous.Equal(permit) {
+		return e.readLinuxActivation(journal, file, permit, key)
+	}
+	expiry, err := time.Parse(time.RFC3339Nano, previous.ExpiresAt)
+	if err != nil || time.Now().Before(expiry) || pending.Receipt != nil ||
+		!e.acceptsLinuxActivation(previous, key) || previous.Target != permit.Target || previous.Assignment != permit.Assignment ||
+		previous.AttemptFence >= permit.AttemptFence || previous.OperationID == permit.OperationID {
+		return empty, false, absent, domain.ErrRouteStagePermit
+	}
+	record, present, artifact, err := e.readLinuxActivation(journal, file, previous, key)
+	if err != nil || !present {
+		return empty, false, absent, errors.Join(ErrJournal, err)
+	}
+	held, err := e.observeLinuxActivationHold(ctx, record.Intent, artifact.Linux.Program)
+	guardDigest := record.Intent.HoldDigest
+	if record.Compensated {
+		pin, exists := previous.LocalProtectionPin()
+		hold, found, readErr := e.readLinuxProtection(journal, "route-protect-"+pin.Identity.StepID+".json", previous.Target.Scope, key)
+		if !exists || readErr != nil || !found || hold.Proof == nil || hold.Recovered == nil ||
+			!linuxStageReceiptMatchesPin(*hold.Proof, previous.Assignment, pin) || hold.Attempt.BatchID != record.Intent.HoldID {
+			return empty, false, absent, errors.Join(ErrRoutedActivationUncertain, readErr)
+		}
+		guardDigest = hold.guardDigest()
+	}
+	if err != nil || !held.Prerouting.Installed || !held.Forwarding.Installed ||
+		held.Forwarding.Digest != guardDigest || held.Prerouting.Digest != artifact.Linux.Program.Prerouting.BaseDigest {
+		return empty, false, absent, errors.Join(ErrRoutedActivationUncertain, err)
+	}
+	// The expired attempt left exactly its original safe predecessor. Start
+	// a new checkpoint only after verifying the new permit and its pins.
+	return empty, false, absent, nil
+}
+
 func (e RoutedExecutor) readLinuxActivation(journal *nodeJournal, file string, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 ) (linuxActivationRecord, bool, compiler.StagedRouteNodeArtifact, error) {
 	var record, empty linuxActivationRecord

@@ -40,6 +40,7 @@ type nodeStageFollowConfig struct {
 	platform  string
 	handlers  []nodeStageHandler
 	guard     func(context.Context, v1.RoutedReceiptServiceClient, domain.RouteStagePermit, ed25519.PrivateKey) error
+	recover   func(context.Context, domain.NodeRecoveryScope, ed25519.PrivateKey) (bool, error)
 }
 
 func runNodeStageFollow(command string, args []string, out io.Writer,
@@ -124,6 +125,16 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	handler nodeStageHandler, key ed25519.PrivateKey,
 ) nodeStageEvent {
 	event := nodeStageEvent{Stage: handler.stage, State: "unavailable"}
+	if handler.stage == domain.ActivateIngress && config.recover != nil {
+		restored, err := config.recover(ctx, config.scope, key)
+		if err != nil {
+			return event
+		}
+		if restored {
+			event.State = "restored"
+			return event
+		}
+	}
 	current, err := discoverNodeRouteStage(ctx, receiver, config.scope, config.platform, handler.stage)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {

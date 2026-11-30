@@ -38,8 +38,40 @@ func runNodeRoutedFollowStages(args []string, out io.Writer) error {
 		guard := func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
 			return reportLinuxRouteGuard(ctx, config.RoutedExecutor, receiver, permit, key, io.Discard)
 		}
-		return nodeStageFollowConfig{config.Authority, config.Scope, config.Receiver, "linux", handlers, guard}, nil
+		return nodeStageFollowConfig{authority: config.Authority, scope: config.Scope, receiver: config.Receiver,
+			platform: "linux", handlers: handlers, guard: guard, recover: config.RecoverExpiredLinuxActivation}, nil
 	})
+}
+
+func runNodeRoutedRecoverActivation(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("node-routed-recover-activation", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var configFile, signKey singleArgument
+	flags.Var(&configFile, "config", "")
+	flags.Var(&signKey, "sign-key", "")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !configFile.set || !signKey.set {
+		return errors.New("usage: switchyard node-routed-recover-activation --config FILE --sign-key FILE")
+	}
+	var config nodeLinuxReturnConfig
+	if readAuthorizeInput(configFile.value, &config, 128<<10) != nil {
+		return domain.ErrRouteStagePermit
+	}
+	key, err := readLocalRoutedSigningKey(signKey.value)
+	if err != nil {
+		return err
+	}
+	defer clear(key)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	restored, err := config.RecoverExpiredLinuxActivation(ctx, config.Scope, key)
+	if err != nil {
+		return err
+	}
+	state := "idle"
+	if restored {
+		state = "restored"
+	}
+	return json.NewEncoder(out).Encode(nodeStageEvent{Stage: domain.ActivateIngress, State: state})
 }
 
 func runNodeRoutedPrepareStage(command string, args []string, out io.Writer) error {

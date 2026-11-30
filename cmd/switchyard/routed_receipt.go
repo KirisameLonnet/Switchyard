@@ -19,17 +19,24 @@ func readRoutedSigningKey(ctx context.Context, authority *etcd.NodeBlockAuthorit
 	if err != nil {
 		return nil, err
 	}
-	seed, err := readPrivateBootstrapFile(path, ed25519.SeedSize)
-	defer clear(seed)
-	if err != nil || len(seed) != ed25519.SeedSize {
-		return nil, domain.ErrRoutedReceipt
+	key, err := readLocalRoutedSigningKey(path)
+	if err != nil {
+		return nil, err
 	}
-	key := ed25519.NewKeyFromSeed(seed)
 	if base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey)) != signer.PublicKey {
 		clear(key)
 		return nil, domain.ErrRoutedReceipt
 	}
 	return key, nil
+}
+
+func readLocalRoutedSigningKey(path string) (ed25519.PrivateKey, error) {
+	seed, err := readPrivateBootstrapFile(path, ed25519.SeedSize)
+	defer clear(seed)
+	if err != nil || len(seed) != ed25519.SeedSize {
+		return nil, domain.ErrRoutedReceipt
+	}
+	return ed25519.NewKeyFromSeed(seed), nil
 }
 
 func runRecordRoutedReceipt(args []string, out io.Writer) error {

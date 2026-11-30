@@ -34,7 +34,7 @@ func (e RoutedExecutor) ObserveLinuxRouteGuard(ctx context.Context, permit domai
 	}
 	hold, exists, err := e.readLinuxProtection(journal, "route-protect-"+pin.Identity.StepID+".json", permit.Target.Scope, key)
 	if err != nil || !exists || hold.Proof == nil || !linuxStageReceiptMatchesPin(*hold.Proof, permit.Assignment, pin) ||
-		hold.Attempt.BatchID != record.Intent.HoldID || hold.Protected.GuardDigest != record.Intent.HoldDigest {
+		hold.Attempt.BatchID != record.Intent.HoldID || hold.guardDigest() != record.Intent.HoldDigest {
 		return empty, errors.Join(domain.ErrRouteStageObservation, err)
 	}
 	checkAuthority := func() error {

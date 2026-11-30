@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-30",
+  "tasks": ["icsm-1053", "icsm-935"],
+  "checkout": {
+    "baseCommit": "7c2401c",
+    "testedSourceTree": "ed56a17ece6e18cabafd3016cdf8283cdcf0a4be",
+    "scope": "独立 detached 工作树；仅 Linux 超时恢复实现、调用接线和夹具。不包含主工作树未提交的混合冲突、清单与过境开发。源码树在添加本记录及对应规范前固定。"
+  },
+  "environment": {
+    "linux": "Linux 6.18.60-2-cachyos-lts amd64；真实内核网络命名空间",
+    "nftables": "1.1.7",
+    "iproute2": "7.3.0",
+    "bird": "3.4.0",
+    "control": "两台正式 serve；etcd 3.6.17 的意图与独立权威；PostgreSQL 17.7 和固定 Kratos 镜像",
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3 专用 rootless daemon；隔离测试无宿主网络挂接及发布端口"
+  },
+  "runs": [{
+    "command": "SWITCHYARD_LINUX_STAGE=activate-expiry internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+    "configuration": "DOCKER_HOST 指向专用 rootless daemon；SWITCHYARD_ETCD_TEST_BINARY 和 SWITCHYARD_BIRD_ROOT 指向已校验隔离工具。",
+    "exit": 0,
+    "transcriptSha256": "55b95d9603743a0898ed29f96ec5d7b5c7b3cab035c9aca0306f3ef42759eb49",
+    "outputExcerpt": [
+      "Linux local activation inverse completed while both actual Work processes were stopped; restart issued a higher attempt fence",
+      "real Linux recovered the exact owned native batch at expiry with both Work endpoints stopped and installed a higher attempt after restart",
+      "actual Linux ActivateIngress dad0615e6d297712ff896124d2bdb0b1017ee900f9bfe7e67c005d81a6cd52dc reached partial Work under the renewed attempt, with the independent PF scope awaiting",
+      "--- PASS: TestIsolatedServeBrowser (24.46s)"
+    ]
+  }, {
+    "command": "make check",
+    "checkout": "独立交付工作树：上述 testedSourceTree 加本记录与对应 README、协调规范和证据登记；任务完成状态更新前执行",
+    "exit": 0,
+    "transcriptSha256": "96c5197af01d2ca36c0d287d19a99536df6138323ba4a43e9675b451a368c441",
+    "scope": "规范结构、Go 格式与静态检查及单元测试、API 生成物、前端测试/类型/构建和工作区检查；不是额外的网络或性能验收。复用了锁定版本 tools/icsm 和 web/node_modules。"
+  }],
+  "scope": [
+    "真实激活写入后、首次签名前强制杀死节点进程；实际停止两台 Work，确认监听器关闭且无签名确认。到期前恢复命令返回 idle，原链字节保持。",
+    "到期时向受管链追加外部规则，恢复拒绝且不覆盖；删除该外部规则后原子恢复两条本批链。独立链保留。",
+    "恢复后 nftables 句柄变化。原保护的 attempt、protected 与 proof 保持原值，新增签名恢复摘要；重复恢复为空操作。",
+    "重新启动正式两副本，篡改恢复摘要不能续报。还原证据后正式续报、签发同一目标更高 attempt fence，重装成功并拒绝旧许可；正式 Work 的 Linux 确认和独立 PF 等待状态一致。"
+  ],
+  "limitations": [
+    "本轮验证真实 Linux 安装与恢复及双副本 Work；未运行 PF 数据面、混合链路故障补偿、后继发布、权威接管或规模性能。",
+    "本轮故障测试调用显式本地恢复命令；常驻节点使用同一恢复函数，其定时调用只经构建验证。"
+  ]
+}

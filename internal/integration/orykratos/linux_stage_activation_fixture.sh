@@ -107,7 +107,9 @@ exercise_linux_stage_activation() {
   read_activation_chain untouched > "$work/activation-independent"
   docker exec --user 10000 "$ory" touch /tmp/linux-stage-activation-killed
   wait_published_node_marker linux-stage-activation-resume
-  if [ "$SWITCHYARD_LINUX_STAGE" = activate-compensate ]; then
+  if [ "$SWITCHYARD_LINUX_STAGE" = activate-expiry ]; then
+    exercise_linux_stage_expiry
+  elif [ "$SWITCHYARD_LINUX_STAGE" = activate-compensate ]; then
     reject_linux_stage_activation 'returned to its owned drop-only guard' second activate
     read_activation_chain managed_classification | cmp - "$work/activation-classifier-base"
     read_activation_chain managed_forwarding | jq -S '.nftables |= map(if .rule then .rule |= del(.handle) else . end)' > "$work/activation-restored"
@@ -136,6 +138,62 @@ exercise_linux_stage_activation() {
   fi
   read_activation_chain untouched | cmp - "$work/activation-independent"
   docker exec --user 10000 "$ory" touch /tmp/linux-stage-activation-finished
+}
+
+exercise_linux_stage_expiry() {
+  recover_linux_stage_without_work() {
+    docker exec "$node" /tmp/switchyard node-routed-recover-activation --config /tmp/linux-stage-fixture/first.json \
+      --sign-key /tmp/linux-stage-fixture/signing.seed
+  }
+  docker exec "$node" /bin/sh -ec 'set -- /tmp/linux-stage-journal/route-protect-*.json; cat "$1"' > "$work/protection-before-expiry.json"
+  recover_linux_stage_without_work | jq -e '.stage == "activate-ingress" and .state == "idle"' >/dev/null
+  read_activation_chain managed_forwarding | cmp - "$work/activation-guard"
+  read_activation_chain managed_classification | cmp - "$work/activation-classifier"
+  docker exec --user 10000 "$ory" touch /tmp/linux-stage-activation-expiry-waiting
+  wait_published_node_marker linux-stage-expiry-elapsed
+  docker exec "$node" "$native_nft" add rule inet route_fixture managed_forwarding ip saddr 203.0.113.90 drop
+  read_activation_chain managed_forwarding > "$work/expiry-external-edit.json"
+  if recover_linux_stage_without_work > "$work/expiry-refused" 2> "$work/expiry-refused.err"; then
+    echo 'offline recovery overwrote an external edit' >&2
+    return 1
+  fi
+  read_activation_chain managed_forwarding | cmp - "$work/expiry-external-edit.json"
+  local foreign_handle
+  foreign_handle=$(jq -er '.nftables[-1].rule.handle' "$work/expiry-external-edit.json")
+  docker exec "$node" "$native_nft" delete rule inet route_fixture managed_forwarding handle "$foreign_handle"
+  recover_linux_stage_without_work | jq -e '.stage == "activate-ingress" and .state == "restored"' >/dev/null
+  recover_linux_stage_without_work | jq -e '.stage == "activate-ingress" and .state == "idle"' >/dev/null
+  read_activation_chain managed_classification | cmp - "$work/activation-classifier-base"
+  read_activation_chain managed_forwarding | jq -S '.nftables |= map(if .rule then .rule |= del(.handle) else . end)' > "$work/activation-expired-restored"
+  jq -S '.nftables |= map(if .rule then .rule |= del(.handle) else . end)' "$work/activation-hold" | cmp - "$work/activation-expired-restored"
+  docker exec "$node" /bin/sh -ec 'set -- /tmp/linux-stage-journal/route-protect-*.json; cat "$1"' > "$work/protection-after-expiry.json"
+  jq -ec --slurpfile before "$work/protection-before-expiry.json" '
+    .proof == $before[0].proof and .protected == $before[0].protected and .attempt == $before[0].attempt and
+    .recovered.guardSha256 != .protected.guardSha256 and (.recovered.signature | length > 0)
+  ' "$work/protection-after-expiry.json" >/dev/null
+  docker exec --user 10000 "$ory" touch /tmp/linux-stage-activation-expiry-restored
+  wait_published_node_marker linux-stage-expiry-authority-back
+  jq -c '.recovered.guardSha256 = .protected.guardSha256' "$work/protection-after-expiry.json" > "$work/protection-tampered.json"
+  docker exec -i "$node" /bin/sh -ec 'set -- /tmp/linux-stage-journal/route-protect-*.json; cat > "$1"' < "$work/protection-tampered.json"
+  if run_linux_stage_activation node-routed-protect-ingress first protect --refresh > "$work/tampered-output" 2> "$work/tampered-error" ||
+     [ -s "$work/tampered-output" ] || ! grep -Fq 'journal is unavailable' "$work/tampered-error"; then
+    echo 'tampered recovery measurement was accepted' >&2
+    return 1
+  fi
+  docker exec -i "$node" /bin/sh -ec 'set -- /tmp/linux-stage-journal/route-protect-*.json; cat > "$1"' < "$work/protection-after-expiry.json"
+  run_linux_stage_activation node-routed-prepare-return first return --refresh > /dev/null
+  run_linux_stage_activation node-routed-prepare-egress first egress --refresh > /dev/null
+  run_linux_stage_activation node-routed-protect-ingress first protect --refresh > /dev/null
+  docker exec --user 10000 "$ory" touch /tmp/linux-stage-activation-expiry-renewed-preparations
+  wait_published_node_marker linux-stage-new-activation-permit.json
+  docker cp "$ory:/tmp/linux-stage-new-activation-permit.json" "$work/renewed-permit.json"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -cf - renewed-permit.json | docker cp - "$node:/tmp/linux-stage-fixture"
+  run_linux_stage_activation node-routed-activate-ingress second renewed > "$work/linux-stage-activation-receipt.json"
+  reject_linux_stage_activation 'native route stage permit' first activate
+  run_linux_stage_activation node-routed-activate-ingress first renewed --refresh > "$work/linux-stage-activation-observation.json"
+  transfer_routed_receipt linux-stage-activation-receipt
+  transfer_routed_receipt linux-stage-activation-observation
+  echo 'real Linux recovered the exact owned native batch at expiry with both Work endpoints stopped and installed a higher attempt after restart'
 }
 
 exercise_linux_stage_guard() {

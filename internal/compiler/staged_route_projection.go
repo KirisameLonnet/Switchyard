@@ -40,6 +40,16 @@ type StagedRouteOperation struct {
 	Prerequisites []StagedRouteStep
 }
 
+// StagedRouteStepID names the journal slot of a stage for a configured scope.
+// It is stable across releases and does not establish authorization.
+func StagedRouteStepID(scope StagedRouteScope, stage domain.NativeStage) string {
+	if !stage.IsRouteStage() || !validPlanID(scope.NodeID) || !validPlanID(scope.NamespaceID) ||
+		scope.Platform != RoutePlatformLinux && scope.Platform != RoutePlatformOPNsense {
+		return ""
+	}
+	return mixedStageID(scope.Platform, mixedStageRef{scope.RouteScope, stage})
+}
+
 // StagedRouteReleaseActivations identifies precisely the native scopes whose
 // activation can contribute to the published Work status.
 func StagedRouteReleaseActivations(raw []byte, tenant, hash string) ([]StagedRouteStep, error) {
