@@ -40,6 +40,7 @@ func TestRoleBindingReleasePreviewCommitCASAndUnbind(t *testing.T) {
 			}
 		}
 		read := policy.Snapshot{Tenant: f.scope.TenantID, Version: commit.Version, Complete: true, Grants: []policy.Grant{{Actor: "owner", Resource: resource, Operation: controller.IntentReadOperation}}}
+		read.Grants = append(read.Grants, policy.Grant{Actor: "owner", Resource: resource, Operation: controller.WorkReadOperation})
 		if allowPolicyRead {
 			read.Grants = append(read.Grants, policy.Grant{Actor: "owner", Resource: policyResource, Operation: controller.IntentReadOperation})
 		}

@@ -53,8 +53,12 @@ func (s *Service) get(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.Get
 	if !ok || installation != nil && row.PlanHash == "" {
 		return nil, unavailable()
 	}
+	binding, bindingOK := roleBindingWorkResponse(row.RoleBindingInstallation, row.Revision)
+	if !bindingOK || binding != nil && (row.PlanHash == "" || installation != nil || !domain.IsRoleBindingResourceID(row.ResourceID)) {
+		return nil, unavailable()
+	}
 	return &v1.GetCommitWorkResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID, Revision: row.Revision,
-		PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest, RoutedInstallation: installation}, nil
+		PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest, RoutedInstallation: installation, RoleBindingInstallation: binding}, nil
 }
 
 func (s *Service) getArtifact(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.GetCommitWorkArtifactResponse, error) {

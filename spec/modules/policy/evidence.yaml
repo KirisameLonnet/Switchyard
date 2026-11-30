@@ -136,3 +136,24 @@ evidence:
     limitations:
       - 正式服务的接口观察与安装回执为签名夹具；内核的独立权威回调和接口确认也为夹具，两组不合并为完整部署证明。node-binding-watch 的本轮重放故障测试使用 RPC 客户端夹具，尚未以真实常驻节点进程联合正式服务。
       - receipt-confirmed 仅指不可变安装确认，不证明当前健康或主动原生漂移审计；目标变化后的未知/超时对账、跨代次恢复、客户端/路由/跨平台绑定与控制台仍未完成。1059 和整个交付目标保持 active。
+  - id: icsm-1102
+    title: 绑定安装版本与原生观察的独立查询及控制台显示
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；独立双 etcd 3.6.17；正式双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7；隔离 Linux 6.18.60-2-cachyos-lts/nftables 1.1.7 双栈拓扑；本机 Chromium 和回环 API 界面夹具。
+    scenario: Work 授权读取区分目标、分配、确认与原生状态，后继待确认保留前序确认；独立签名观察报告匹配、冲突、未知及过期，保留窗口内的重复/历史原件不刷新时间或倒退新状态，当前/前一样本有界保留，超出窗口及未来/过期新样本拒绝；真实内核在执行许可到期后只读核对、报告链冲突/namespace 未知并保留规则；界面渲染区分历史确认与健康、未知不表示未分配、刷新失败标旧及失权清除。
+    version: base 37479af；verification/role-binding-health-2026-12-01.json 记录实现树、命令与各层夹具边界。
+    strength: moderate
+    activity: verification
+    method: 正式双服务 API、真实双权威事务、实际内核只读观察、浏览器回环夹具和前端边界测试
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-role-binding
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-114
+      - icsm-1059
+    limitations:
+      - 正式服务的接口/回执/观察为签名夹具；内核的独立权威回调及确认也是夹具。前端浏览器使用回环 API，不作为真实身份与原生部署验收；过期恢复态由签名持久记录夹具验证，未等待完整 30 秒自然过期。
+      - 原生观察只证明本角色专用程序读回，不证明路径可达或连接无中断。真实常驻节点进程到正式服务的联合部署、完整角色界面、超时/跨代次对账、路由/客户端/跨平台绑定和规模验收继续交付；1059 及总体目标保持 active。

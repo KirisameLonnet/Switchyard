@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1059",
+  "evidence": "icsm-1102",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "37479af",
+    "implementationTree": "9ca1c0e62b596bca110a3d913873fdd2f9ce646f",
+    "scope": "独立交付树：绑定 Work 状态、独立原生观察、节点只读测量/上报、生成协议及安装记录显示。排除预存未提交文件。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "formal": "两个真实 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和独立双 etcd 3.6.17；rootless Docker 29.9.3 network-none。角色接口、安装回执和健康观察为签名夹具。",
+    "native": "Linux 6.18.60-2-cachyos-lts、nftables 1.1.7，隔离 user/net/mount namespace，两个真实双栈转发端点；独立权威回调、接口确认和 Work 为夹具。",
+    "browser": "本机缓存 Playwright Chromium 1223，回环 HTTP 服务提供真实构建静态文件及限定 Work API 夹具；外部请求拦截。",
+    "isolation": "临时意图库/身份库及受核验空 namespace，没有宿主或生产网络路由变更。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/adapters/etcd -run '^TestRoleBindingReleasePreviewCommitCASAndUnbind$' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "ccfacab28c92f5802aca5c7dd5b169983decc5f177e864f1c2dc10a91bf28a03",
+      "scope": "真实独立权威事务、Work 授权、原生观察新旧状态/重放、有界样本与锚点、缺历史及孤立操作拒绝；过期恢复态为签名持久记录夹具。"
+    },
+    {
+      "command": "DOCKER_HOST=<private rootless daemon> SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> internal/integration/orykratos/test_isolated.sh serve-role-binding",
+      "exit": 0,
+      "transcriptSha256": "f935878505315e2099c4c42aa3453a9f0cb2240100be4dde776abecd1cdb63cf",
+      "scope": "四个真实提交 Work 在双 serve 查询目标/分配/确认，已确认前序与后继待确认分开，mTLS 领取只读制品和上报 matched/conflicted/unknown；签名健康数据为夹具。"
+    },
+    {
+      "command": "internal/integration/linux/test_block_isolated.sh binding",
+      "exit": 0,
+      "transcriptSha256": "37afca7fffdb3f2e8b2c615b969610c6a8bac6c995e042a0553ab9a9814b5b1e",
+      "scope": "实际内核/双栈报文、执行许可真实到期后的只读测量、真实链冲突和 namespace 无法验证时未知；规则保留。成功后原生执行相关文件未再修改，不重复相同报文验证。"
+    },
+    {
+      "command": "go test ./internal/service/work ./cmd/switchyard -run '^Test(BindingNodeRPCWireAdmission|BindingWatchReplaysDurableReceiptWithoutExecution)$' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "4d4ed6ec24c2f13ad77ab250d53f0ea8746b9680b479fd0c2e19dc06f7e50a09",
+      "scope": "新增节点 RPC 的严格 wire 边界；watch 在未知响应后重试原样本及原时间，收到确认后限制重新采样频率。RPC 客户端为夹具。"
+    },
+    {
+      "command": "node --test web/tests/binding-installation.test.cjs && npm --prefix web run typecheck",
+      "exit": 0,
+      "transcriptSha256": "eb81c0fa86d0fd4de5651e0b8f8cdef71d014b48c44e154391922f6218298463",
+      "scope": "独立解析安装/原生状态，精确 uint64、矛盾修订/摘要、未知枚举与不规范时间拒绝；前端类型检查。"
+    },
+    {
+      "command": "SWITCHYARD_CHROMIUM=<cached Chromium 1223> node web/tests/binding-installation-browser.cjs",
+      "exit": 0,
+      "transcriptSha256": "362405db003e2fd328460b5ff0a9b6405e3843a5f9f1beb0779d1579aafe2b1d",
+      "scope": "真实构建的安装记录界面，回环 Work API 夹具：历史确认不表示健康、冲突/未知显示、未知不显示未分配、503 标记旧结果、403 清除受保护记录。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "8f4628643846ca7041e37539212fe744e74dcc06",
+      "transcriptSha256": "b400d43ac5b1f3aa53460367314c7e05936a914e20c12a8c440914347d6ff3ca",
+      "scope": "完整 Go 格式/vet/全仓测试、API/OpenAPI/客户端一致性、前端边界测试/类型检查/构建、工作区与差异检查通过。随后仅补充本结果及收窄证据措辞。"
+    }
+  ],
+  "verified": [
+    "绑定 GetCommitWork 生成独立 roleBindingInstallation，沿用精确资源 Work 读取授权和最终事务围栏。提交/目标、分配和确认版本分开，历史工作标记 superseded，当前记录及不可变操作/回执缺失保持未知。",
+    "ClaimRoleBindingObservation 领取完整已确认的只读制品，固定原 Work/版本/审计/发布、安装签名和当前确认水位；过期执行许可不恢复写权限。",
+    "节点在执行锁内核对本地签名原件与实际 namespace/挂接/版本和精确链，匹配报告 matched，真实摘要变化报告 conflicted，无法验证则 unknown；测量不修改规则或安装原件。",
+    "新的 Ed25519 观察绑定完整安装回执、原时间与原生摘要。新样本只接受 30 秒内、未来不超过 2 秒且严格递增的时间；重复和保留窗口内原件只读重放，不刷新时间或覆盖更新冲突。",
+    "观察仅保留当前/前一样本和首次锚点，超出重放窗口明确拒绝；定期采样不无限增加活键。Work 分别呈现无样本、新鲜匹配、过期、冲突及未知；安装确认不被健康覆盖。",
+    "真实双服务验证新版本待确认时仍显示前一安装/健康，新的确认初始 unobserved；签名匹配、冲突、旧重放、未知和后续匹配分别独立返回。",
+    "控制台按生成协议分别展示目标/分配/确认、历史确认与查询时原生状态、时间和摘要；矛盾结果回到未知，刷新失败标记旧数据，失权清除结果。"
+  ],
+  "limitations": [
+    "正式服务的原生观察与安装回执是签名夹具；内核的独立权威/接口确认也是夹具，不能把分层测试拼接为真实常驻节点与正式服务的完整部署证明。",
+    "浏览器使用回环 API 夹具，未覆盖真实身份会话到节点原生部署。watch 的未知响应重试为 RPC 客户端夹具，完整常驻节点联合部署继续交付。",
+    "过期读取由恢复态签名持久记录夹具验证，没有等待完整 30 秒自然过期；样本保留窗口以外的旧原件拒绝。原生匹配不证明 Internet 可达或连接无中断。",
+    "完整角色管理 UI、超时/跨代次对账、路由/客户端/跨平台绑定和规模验收未完成；1059 及整体目标保持 active。",
+    "MCP 接线未修改，不运行 mcp-smoke。"
+  ]
+}

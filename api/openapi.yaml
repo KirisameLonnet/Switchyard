@@ -528,6 +528,8 @@ components:
                     type: string
                 routedInstallation:
                     $ref: '#/components/schemas/switchyard.v1.RoutedInstallationStatus'
+                roleBindingInstallation:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingInstallationStatus'
             description: |-
                 A successful response identifies a scoped commit. Installation observations
                  have an independent state and do not establish current node health.
@@ -1242,6 +1244,47 @@ components:
                         - ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE
                     type: string
                     format: enum
+        switchyard.v1.RoleBindingInstallationStatus:
+            type: object
+            properties:
+                phase:
+                    enum:
+                        - ROLE_BINDING_INSTALLATION_PHASE_UNSPECIFIED
+                        - ROLE_BINDING_INSTALLATION_PHASE_UNKNOWN
+                        - ROLE_BINDING_INSTALLATION_PHASE_AWAITING_CONFIRMATION
+                        - ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED
+                        - ROLE_BINDING_INSTALLATION_PHASE_SUPERSEDED
+                    type: string
+                    format: enum
+                desiredRevision:
+                    type: string
+                assignedRevision:
+                    type: string
+                confirmedRevision:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                observedDigest:
+                    type: string
+                    description: Immutable installation receipt readback; independent of native_health.
+                receiptDigest:
+                    type: string
+                nativeHealth:
+                    enum:
+                        - ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED
+                        - ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED
+                        - ROLE_BINDING_NATIVE_HEALTH_FRESH
+                        - ROLE_BINDING_NATIVE_HEALTH_STALE
+                        - ROLE_BINDING_NATIVE_HEALTH_CONFLICTED
+                        - ROLE_BINDING_NATIVE_HEALTH_UNKNOWN
+                    type: string
+                    format: enum
+                nativeObservedAt:
+                    type: string
+                nativeDigest:
+                    type: string
         switchyard.v1.RoleBindingInterface:
             required:
                 - namespaceId

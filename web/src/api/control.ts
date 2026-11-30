@@ -1,5 +1,7 @@
 import createClient from 'openapi-fetch';
 import type { components, paths } from './schema.gen';
+import { readBindingInstallation } from './binding-installation';
+import type { BindingInstallation } from './binding-installation';
 
 export type Scope = { tenantId: string; resourceId: string };
 type Selection = { tenantId: string; groupId: string };
@@ -48,7 +50,7 @@ export type Installation = {
   desiredRevision?: string;
   nodes: NodeInstallation[];
 };
-export type VerifiedWork = WorkSummary & { installation?: Installation };
+export type VerifiedWork = WorkSummary & { installation?: Installation; bindingInstallation?: BindingInstallation };
 export type Candidate = { encoded: string; digest: string };
 type CompilationFailure = { code: string; field?: string; nodeId?: string };
 const maxIntentBytes = 512 * 1024;
@@ -251,12 +253,15 @@ export async function getWork(scope: Scope, workId: string, expected?: WorkSumma
   if (data?.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
   const summary = readWorkSummary(data);
   const observation = data.routedInstallation ?? undefined;
-  if (summary.workId !== workId || summary.planHash === undefined && observation !== undefined ||
+  const binding = data.roleBindingInstallation ?? undefined;
+  if (summary.workId !== workId || summary.planHash === undefined && (observation !== undefined || binding !== undefined) ||
+      observation !== undefined && binding !== undefined || binding !== undefined && !/^role-binding-[a-f0-9]{64}$/.test(scope.resourceId) ||
       expected && (summary.workId !== expected.workId || summary.revision !== expected.revision ||
         summary.planHash !== expected.planHash || expected.artifactDigest !== undefined && summary.artifactDigest !== expected.artifactDigest)) invalidResult();
   return {
     ...summary,
     installation: observation === undefined ? undefined : readInstallation(observation, summary.revision),
+    bindingInstallation: binding === undefined ? undefined : readBindingInstallation(binding, summary.revision),
   };
 }
 

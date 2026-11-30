@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"strings"
 	"time"
 
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -21,6 +22,11 @@ type RoleBindingAssignment = domain.RoleBindingAssignment
 func bindingInstallationKeys(root string, p domain.RoleBindingPlanPermit) (current, operation, receipt, confirmed string) {
 	base := root + "/tenants/" + component(p.TenantID) + "/nodes/" + component(p.NodeID) + "/namespaces/" + component(p.NamespaceID) + "/role-bindings/" + component(p.ResourceID)
 	return base + "/current", base + "/operations/" + component(p.OperationID), base + "/receipts/" + component(p.OperationID), base + "/confirmed"
+}
+
+func bindingOperationPrefix(root string, p domain.RoleBindingPlanPermit) string {
+	current, _, _, _ := bindingInstallationKeys(root, p)
+	return strings.TrimSuffix(current, "/current") + "/operations/"
 }
 
 func currentBindingPermit(p domain.RoleBindingPlanPermit, h WriterHead) bool {
@@ -181,6 +187,7 @@ func (s *Store) IssueRoleBindingPlan(ctx context.Context, p domain.RoleBindingPl
 		if rows[2] != nil || p.ExpectedCurrentRevision != 0 || p.NodeFence != 1 {
 			return domain.ErrRoleBindingInstallation
 		}
+		conditions = append(conditions, clientv3.Compare(clientv3.Version(bindingOperationPrefix(s.root, p)), "=", 0).WithPrefix())
 	} else {
 		old, ok := decodeBindingAssignment(rows[0])
 		if !ok || old.Permit.AuthorityEpoch != p.AuthorityEpoch || old.Permit.AuthorityGeneration != p.AuthorityGeneration ||

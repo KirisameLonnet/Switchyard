@@ -198,6 +198,7 @@ func TestIsolatedRoleBindingInstallation(t *testing.T) {
 	inputs.Capabilities = snapshot(domain.SnapshotCapabilities, map[string]any{"schemaVersion": compiler.ScopedBlockCapabilitiesSchema, "nodes": []any{node}})
 	binding = domain.RoleBindingIntent{SchemaVersion: domain.RoleBindingIntentVersion, Subject: subject}
 	compile(3)
+	assigned.Permit.ExpiresAt = time.Now().UTC().Add(2 * time.Second).Truncate(time.Second).Format(time.RFC3339)
 	// Revocation after the durable pending record must leave the old rules
 	// untouched. Re-authorizing the same assignment safely resumes it.
 	before := chain()
@@ -222,12 +223,38 @@ func TestIsolatedRoleBindingInstallation(t *testing.T) {
 	probe("2001:db8:2::2", true)
 	probe("198.51.100.30", false)
 	probe("2001:db8:2::30", false)
+	deadline, _ := time.Parse(time.RFC3339, clearReceipt.Installation.Permit.ExpiresAt)
+	if time.Now().Before(deadline) {
+		time.Sleep(time.Until(deadline) + time.Millisecond)
+	}
+	measurement := func(physical linuxnft.BlockLease) domain.SignedRoleBindingObservation {
+		t.Helper()
+		sample, err := ObserveRoleBinding(ctx, directory, nftPath, physical, clearReceipt, assigned.Artifact, "kernel-test-authority", signer, key)
+		if err != nil || sample.Verify("kernel-test-authority", signer) != nil {
+			t.Fatalf("read-only signed native observation: %v", err)
+		}
+		return sample
+	}
+	if sample := measurement(lease); sample.Observation.State != domain.RoleBindingNativeMatched {
+		t.Fatal("expired execution permit prevented known native observation")
+	}
+	wrongNamespace := lease
+	wrongNamespace.Inode++
+	if sample := measurement(wrongNamespace); sample.Observation.State != domain.RoleBindingNativeUnknown || sample.Observation.NativeDigest != "" {
+		t.Fatal("unverifiable namespace was reported as healthy/conflicted")
+	}
 	unrelated, err := os.ReadFile(filepath.Join(work, "unrelated-before"))
 	if err != nil || !bytes.Equal(unrelated, nft("", "-j", "list", "chain", "inet", "switchyard_test", "unrelated")) {
 		t.Fatal("binding installation changed another chain")
 	}
 	nft("add rule inet switchyard_test tenant_a ip saddr 203.0.113.0/24 drop\n", "-f", "-")
 	conflict := chain()
+	if sample := measurement(lease); sample.Observation.State != domain.RoleBindingNativeConflicted || sample.Observation.NativeDigest != bindingHash(conflict) || !bytes.Equal(conflict, chain()) {
+		t.Fatal("native drift observation changed or concealed the conflicting rules")
+	}
+	assigned.Permit.NodeFence++
+	assigned.Permit.OperationID = "native-conflict-renewal"
+	assigned.Permit.ExpiresAt = time.Now().UTC().Add(2 * time.Minute).Truncate(time.Second).Format(time.RFC3339)
 	if _, err := ApplyRoleBinding(ctx, directory, nftPath, lease, "kernel-test-authority", signer, key, authorize); !errors.Is(err, ErrBlockState) || !bytes.Equal(conflict, chain()) {
 		t.Fatalf("external edit was overwritten: %v", err)
 	}

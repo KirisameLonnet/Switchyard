@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -176,6 +177,7 @@ func verifyBindingInstallationSuccessor(t *testing.T, f inventoryAuthorityFixtur
 	if err := f.store.RecordRoleBindingInstallation(f.ctx, r); err != nil {
 		t.Fatal(err)
 	}
+	verifyBindingWorkObservations(t, f, r)
 	if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err != nil || observed.Unfinished != 0 || observed.Blocked != 0 {
 		t.Fatalf("confirmed removal was reissued: %+v %v", observed, err)
 	}
@@ -206,7 +208,14 @@ func verifyBindingInstallationSuccessor(t *testing.T, f inventoryAuthorityFixtur
 	if _, err := f.store.CurrentRoleBinding(f.ctx, p.RecoveryScope(), p.ResourceID); err == nil {
 		t.Fatal("missing immutable signing history was treated as pending")
 	}
+	verifyBindingWorkUnknown(t, f, r)
 	if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err == nil || observed.Blocked != 1 {
 		t.Fatalf("corrupt confirmation history silently issued a replacement: %+v %v", observed, err)
+	}
+	if _, err := f.primary.Txn(f.ctx).Then(clientv3.OpDelete(current), clientv3.OpDelete(watermark)).Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.CurrentRoleBinding(f.ctx, p.RecoveryScope(), p.ResourceID); err == nil || errors.Is(err, domain.ErrRoleBindingNotIssued) {
+		t.Fatalf("orphaned operation history was treated as first assignment: %v", err)
 	}
 }

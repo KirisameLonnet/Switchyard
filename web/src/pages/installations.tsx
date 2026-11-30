@@ -101,7 +101,7 @@ export default function InstallationsPage() {
           }}
           submitter={{ searchConfig: { submitText: '查询工作记录' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'query' } }}>
           <ProFormText name="tenantId" label="租户 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
-          <ProFormText name="resourceId" label="策略资源 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
+          <ProFormText name="resourceId" label="资源 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
           <ProFormText name="workId" label="工作 ID" rules={[{ required: true, pattern: /^work-[a-f0-9]{64}$/, message: '请输入提交生成的工作 ID。' }]} />
           <Button htmlType="button" aria-label="查看历史" loading={busy === 'history'} disabled={!!busy} onClick={openHistory}>查看历史</Button>
         </ProForm>

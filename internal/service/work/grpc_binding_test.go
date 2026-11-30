@@ -10,7 +10,7 @@ import (
 )
 
 func TestBindingNodeRPCWireAdmission(t *testing.T) {
-	for _, message := range []proto.Message{&v1.CurrentRoleBindingRequest{ResourceId: "role-binding-resource"}, &v1.RecordRoleBindingReceiptRequest{SignedReceipt: []byte("canonical-signed-envelope")}} {
+	for _, message := range []proto.Message{&v1.CurrentRoleBindingRequest{ResourceId: "role-binding-resource"}, &v1.RecordRoleBindingReceiptRequest{SignedReceipt: []byte("canonical-signed-envelope")}, &v1.ClaimRoleBindingObservationRequest{SignedReceipt: []byte("canonical-receipt")}, &v1.RecordRoleBindingObservationRequest{SignedObservation: []byte("canonical-observation")}} {
 		raw, err := proto.Marshal(message)
 		if err != nil {
 			t.Fatal(err)

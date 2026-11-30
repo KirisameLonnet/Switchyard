@@ -26,11 +26,32 @@ import (
 
 type bindingWatchReceiptClient struct {
 	v1.RoutedReceiptServiceClient
-	permit      domain.RoleBindingPlanPermit
-	receipt     []byte
-	unavailable bool
-	recorded    bool
-	calls       int
+	permit            domain.RoleBindingPlanPermit
+	receipt           []byte
+	unavailable       bool
+	recorded          bool
+	calls             int
+	sample            []byte
+	sampleUnavailable bool
+	sampleCalls       int
+}
+
+func (c *bindingWatchReceiptClient) RecordRoleBindingObservation(_ context.Context, request *v1.RecordRoleBindingObservationRequest, _ ...grpc.CallOption) (*v1.RecordRoleBindingObservationResponse, error) {
+	c.sampleCalls++
+	if c.sample == nil {
+		c.sample = append([]byte(nil), request.SignedObservation...)
+	}
+	if !bytes.Equal(c.sample, request.SignedObservation) {
+		return nil, status.Error(codes.FailedPrecondition, "observation retry changed original bytes/time")
+	}
+	if c.sampleUnavailable {
+		return nil, status.Error(codes.Unavailable, "observation response unknown")
+	}
+	return &v1.RecordRoleBindingObservationResponse{}, nil
+}
+
+func (c *bindingWatchReceiptClient) ClaimRoleBindingObservation(context.Context, *v1.ClaimRoleBindingObservationRequest, ...grpc.CallOption) (*v1.ClaimRoleBindingObservationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "native observation is outside this receipt replay fixture")
 }
 
 func (c *bindingWatchReceiptClient) CurrentRoleBinding(context.Context, *v1.CurrentRoleBindingRequest, ...grpc.CallOption) (*v1.CurrentRoleBindingResponse, error) {
@@ -123,5 +144,22 @@ func TestBindingWatchReplaysDurableReceiptWithoutExecution(t *testing.T) {
 	}
 	if w.acknowledged != nil || !bytes.Contains(output.Bytes(), []byte("receipt-rejected")) || bytes.Contains(output.Bytes(), []byte("receipt-confirmed")) {
 		t.Fatal("recorded flag hid rejection of the exact local receipt")
+	}
+	sample, err := domain.SignRoleBindingObservation(domain.RoleBindingObservation{SchemaVersion: domain.RoleBindingObservationVersion, Installation: r, State: domain.RoleBindingNativeMatched, NativeDigest: r.Installation.ObservedDigest, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.observation = &sample
+	client.sampleUnavailable = true
+	if err := w.observe(t.Context(), r); err != nil || w.observation == nil {
+		t.Fatalf("unknown native observation response lost the original sample: %v", err)
+	}
+	client.sampleUnavailable = false
+	if err := w.observe(t.Context(), r); err != nil || w.observation != nil || w.observedInstallation == nil || *w.observedInstallation != r {
+		t.Fatalf("native observation retry did not confirm its original bytes: %v", err)
+	}
+	calls := client.sampleCalls
+	if err := w.observe(t.Context(), r); err != nil || client.sampleCalls != calls {
+		t.Fatalf("unchanged confirmed sample was needlessly regenerated: %v", err)
 	}
 }

@@ -2,11 +2,13 @@ package etcd
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"strings"
 	"unicode/utf8"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
+	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 )
 
@@ -144,7 +146,14 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 			result.Artifact = &controller.WorkArtifact{Content: raw}
 		}
 	} else {
-		result.Installation, err = s.lookupRoutedWork(ctx, request, history, scope, work, records[5], raw)
+		var format struct {
+			SchemaVersion string `json:"schemaVersion"`
+		}
+		if json.Unmarshal(raw, &format) == nil && format.SchemaVersion == compiler.RoleBindingReleaseSchema {
+			result.RoleBindingInstallation, err = s.lookupRoleBindingWork(ctx, request, history, scope, work, records[5], raw)
+		} else {
+			result.Installation, err = s.lookupRoutedWork(ctx, request, history, scope, work, records[5], raw)
+		}
 	}
 	if err != nil {
 		return empty, false, err

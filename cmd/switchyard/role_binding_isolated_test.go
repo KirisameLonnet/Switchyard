@@ -116,11 +116,35 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 		if permit.NodeFence != revision || permit.ExpectedCurrentRevision != revision-1 {
 			t.Fatalf("automatic native predecessor/fence: %+v", permit)
 		}
+		checkWork := func(phase v1.RoleBindingInstallationPhase, health v1.RoleBindingNativeHealth) {
+			t.Helper()
+			query := url.Values{"tenantId": {permit.TenantID}, "resourceId": {permit.ResourceID}, "workId": {permit.WorkID}}
+			code, raw := serveTestRequest(t, ctx, second, http.MethodGet, "/v1/commit-work?"+query.Encode(), nil, false)
+			var response v1.GetCommitWorkResponse
+			if code != 200 || protojson.Unmarshal(raw, &response) != nil || response.RoutedInstallation != nil || response.RoleBindingInstallation == nil {
+				t.Fatalf("formal binding installation status %d: %s", code, raw)
+			}
+			s := response.RoleBindingInstallation
+			if s.Phase != phase || s.NativeHealth != health || s.DesiredRevision != revision || s.AssignedRevision != revision || s.NodeId != permit.NodeID || s.NamespaceId != permit.NamespaceID {
+				t.Fatalf("binding status separated from durable/native evidence: %s", raw)
+			}
+			if phase == v1.RoleBindingInstallationPhase_ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED && (s.ConfirmedRevision != revision || s.ReceiptDigest == "") {
+				t.Fatalf("confirmed binding lost signed readback: %s", raw)
+			}
+		}
+		pendingHealth := v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED
+		if revision > 1 {
+			pendingHealth = v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_FRESH
+		}
+		checkWork(v1.RoleBindingInstallationPhase_ROLE_BINDING_INSTALLATION_PHASE_AWAITING_CONFIRMATION, pendingHealth)
 		receipt, err := domain.SignRoleBindingInstallation(domain.RoleBindingInstallation{SchemaVersion: domain.RoleBindingInstallationVersion, AuthorityID: config.Recovery.AuthorityID, Permit: permit, ObservedDigest: strings.Repeat("a", 64)}, key)
 		if err != nil {
 			t.Fatal(err)
 		}
 		raw := []byte(testJSON(t, receipt))
+		if _, err := firstNode.ClaimRoleBindingObservation(ctx, &v1.ClaimRoleBindingObservationRequest{SignedReceipt: raw}); status.Code(err) != codes.FailedPrecondition {
+			t.Fatalf("unrecorded installation was allowed to claim health: %v", err)
+		}
 		if _, err := firstNode.RecordRoleBindingReceipt(ctx, &v1.RecordRoleBindingReceiptRequest{SignedReceipt: raw}); err != nil {
 			t.Fatalf("formal binding acknowledgement: %v", err)
 		}
@@ -131,6 +155,41 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 		if err != nil || !current.GetRecorded() {
 			t.Fatalf("peer binding confirmation: %v", err)
 		}
+		checkWork(v1.RoleBindingInstallationPhase_ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED, v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED)
+		projection, err := secondNode.ClaimRoleBindingObservation(ctx, &v1.ClaimRoleBindingObservationRequest{SignedReceipt: raw})
+		if err != nil || serveTestDigest(projection.GetArtifact()) != permit.ArtifactDigest {
+			t.Fatalf("formal read-only observation projection: %v", err)
+		}
+		observe := func(state domain.RoleBindingObservationState, digest string, at time.Time) *v1.RecordRoleBindingObservationRequest {
+			t.Helper()
+			sample, err := domain.SignRoleBindingObservation(domain.RoleBindingObservation{SchemaVersion: domain.RoleBindingObservationVersion, Installation: receipt, State: state, NativeDigest: digest, ObservedAt: at.UTC().Format(time.RFC3339Nano)}, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return &v1.RecordRoleBindingObservationRequest{SignedObservation: []byte(testJSON(t, sample))}
+		}
+		at := time.Now().UTC().Add(-10 * time.Second)
+		matched := observe(domain.RoleBindingNativeMatched, receipt.Installation.ObservedDigest, at)
+		if _, err := firstNode.RecordRoleBindingObservation(ctx, matched); err != nil {
+			t.Fatal(err)
+		}
+		checkWork(v1.RoleBindingInstallationPhase_ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED, v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_FRESH)
+		if _, err := secondNode.RecordRoleBindingObservation(ctx, observe(domain.RoleBindingNativeConflicted, serveTestDigest([]byte("fixture native conflict")), at.Add(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		checkWork(v1.RoleBindingInstallationPhase_ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED, v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_CONFLICTED)
+		if _, err := firstNode.RecordRoleBindingObservation(ctx, matched); err != nil {
+			t.Fatal(err)
+		}
+		checkWork(v1.RoleBindingInstallationPhase_ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED, v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_CONFLICTED)
+		if _, err := firstNode.RecordRoleBindingObservation(ctx, observe(domain.RoleBindingNativeUnknown, "", at.Add(2*time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		checkWork(v1.RoleBindingInstallationPhase_ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED, v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNKNOWN)
+		if _, err := secondNode.RecordRoleBindingObservation(ctx, observe(domain.RoleBindingNativeMatched, receipt.Installation.ObservedDigest, at.Add(3*time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		checkWork(v1.RoleBindingInstallationPhase_ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED, v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_FRESH)
 		foreign := receipt.Installation
 		foreign.Permit.NodeID = "different-native-node"
 		other, _ := domain.SignRoleBindingInstallation(foreign, key)

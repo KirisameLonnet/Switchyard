@@ -86,13 +86,21 @@ designDescriptions:
 
           node-binding-apply 在其他原生执行入口共用的本地排他锁内核对 namespace inode、租约标记、原生版本、唯一 jump 接入和规则链基线。首次和后继先持久保存 pending，再复核独立活动许可，以内核 generation CAS 原子替换专用链；最终精确回读并再次核对许可后保存签名回执。重启或输出丢失后，同一仍有效分配及下述精确目标续签可以从原基线继续执行，或从已安装的精确目标读回补齐回执；未知中间状态和已确认后的外部改动均保持拒绝，不持续覆盖。解绑只清空本角色链，保留原生规则和状态，不生成 accept，不清空 conntrack。
 
-          record-binding-receipt 在同一受独立权威保护的事务中保存不可变原回执并推进该角色的 confirmed 水位。已签名的首次结果可在意图目标推进后、原许可仍有效时收录，只确认其实际旧修订，不能表示新目标已安装；原回执精确重放不倒退水位，已存在操作的其他签名或摘要冲突拒绝。首次签发/回执历史缺失、过期首次回执、目标已推进且未获首个确认、不同权威均保持显式待对账，不能自动签发不同目标掩盖未知状态。控制台安装状态、目标变化后的未知状态对账和跨代次恢复接管继续实现。
+          record-binding-receipt 在同一受独立权威保护的事务中保存不可变原回执并推进该角色的 confirmed 水位。已签名的首次结果可在意图目标推进后、原许可仍有效时收录，只确认其实际旧修订，不能表示新目标已安装；原回执精确重放不倒退水位，已存在操作的其他签名或摘要冲突拒绝。首次签发/回执历史缺失、过期首次回执、目标已推进且未获首个确认、不同权威均保持显式待对账，不能自动签发不同目标掩盖未知状态。控制台安装记录按下述合同显示；目标变化后的未知状态对账和跨代次恢复接管继续实现。
 
           正式 serve 的 bindingCoordinator 明确列出 tenantId 与角色派生 resourceId，最多 32 个唯一资源。协调器从完整已发布 Work 恢复目标，恰有当前目标的精确原生确认时停止签发；当前许可有效而未确认时等待；同一目标未确认且过期时只递增 nodeFence、操作号及 90 秒期限。续签固定 schema、全部作用域、目标 Work/修订、PlanHash、制品摘要、编译代次、权威和已确认原生前序；不得借续签改变意图、基线或前序。续签事务仍固定新鲜来源/确认及占用，已确认尝试不被替换。多个副本从同一角色、Work、独立代次和 fence 派生相同操作号，CAS 竞争后重新读取当前持久记录收敛；签发结果不冒充安装结果。
 
           节点发现和上报通过生成协议 RoutedReceiptService 的 CurrentRoleBinding、RecordRoleBindingReceipt，沿用 grpc.work 的 mTLS 及 routedReceiptNodes 已固定的证书到 tenant/node/namespace 映射。发现请求只有 resourceId，其他作用域来自证书；返回最后分配的规范许可及 recorded（该次历史原回执已持久化），不授予原生执行，也不表示当前健康。实际执行仍经节点只读独立权威和作用域输入验证。发现核对 current、不可变操作、签名原回执及 confirmed 水位；未知、缺历史或矛盾不是待安装。接收端拒绝外层重复/未知 wire、超限 16 KiB 签名消息、非规范 JSON 和跨节点回执；失权证书不能通过人类读取权限替代节点登记。
 
-          node-binding-watch 使用私有 authority、resourceId、signingKey、receipt、nftPath、lease 和 journalDir 持续领取并执行绑定。它先重放持久原回执，再发现当前分配，未确认结果只使用既有受控安装器。回执响应未知时保留相同原件，重启后也不把已过期许可当新执行授权；已存在的签名历史可以精确重放。原生前序已确认而新尝试尚未上报时，精确目标续签可核对原基线或已安装的目标并签署新尝试；节点持久 fence 拒绝旧尝试，已安装目标不重复替换。日志的 receipt-confirmed 只表示持久安装确认，既有连接、实时健康、主动漂移上报和控制台状态需要对应观察流程，不能把周期发现当成原生审计。
+          node-binding-watch 使用私有 authority、resourceId、signingKey、receipt、nftPath、lease 和 journalDir 持续领取并执行绑定。它先重放持久原回执，再发现当前分配，未确认结果只使用既有受控安装器。回执响应未知时保留相同原件，重启后也不把已过期许可当新执行授权；已存在的签名历史可以精确重放。原生前序已确认而新尝试尚未上报时，精确目标续签可核对原基线或已安装的目标并签署新尝试；节点持久 fence 拒绝旧尝试，已安装目标不重复替换。日志的 receipt-confirmed 只表示持久安装确认，既有连接和路径可用性不能由周期发现证明；原生读回使用下述独立观察流程。
+
+          WorkService.GetCommitWork 对绑定发布另返 roleBindingInstallation，与 routedInstallation 互斥。它分别给出查询工作相对于当前意图的 awaiting-confirmation、confirmed、superseded 或 unknown，以及 desiredRevision、assignedRevision、confirmedRevision、节点/namespace、原签名链摘要和 receiptDigest。读取沿用精确资源 work.get 授权，最终事务同时固定当前意图/发布历史、分配、不可变操作/回执及确认水位。未确认的后继保持已确认前序的真实版本，不把当前目标修订当已安装；初次没有分配/确认与记录缺失分开。current 和水位同时缺失而操作历史仍存在时为未知，禁止重新从 fence=1 签发。历史工作查询仍显示当前目标及确认版本，但 phase=superseded，不能冒充该历史计划正在安装。
+
+          原生观察采用 switchyard.role-binding-observation.v1，签名包含完整原安装签名回执、UTC observedAt、matched/conflicted/unknown 及 nativeDigest。matched 必须精确等于原回执的链摘要，conflicted 必须为有效且不同的摘要，无法完成可信读取时 unknown 且摘要为空。ClaimRoleBindingObservation 以已收录的原签名回执领取只读制品，核对活动独立权威、原分配/回执、完整 Work/版本/审计/发布及当前确认水位；不要求旧执行许可尚有效，不恢复执行权，也不要求旧意图仍为最新目标。节点在原生执行锁内验证本地确认记录和原制品，再核对真实 namespace、版本、唯一挂接及精确规则读回。原生不符只报告，不能为观察覆盖规则。
+
+          RecordRoleBindingObservation 复用正式节点 mTLS 和独立 scope signer。新样本最多落后 30 秒、超前 2 秒，observedAt 必须晚于该安装的上一新样本。样本指针、不可变首次观察锚点与按内容摘要保存的当前/前一样本同事务维护，最多保留两份样本，周期采样不无限增加活键；安装回执和 Work 审计不受此观察保留窗口影响。保留窗口内的重复或历史原件只验证重放，不刷新时间、倒退指针或清除较新的冲突；超出窗口的旧样本明确拒绝，不能作为新观察。首次锚点存在但样本指针缺失时为未知。缺历史、已替换安装、水位不符和不规范/越界签名拒绝，未知不能当作未观察。Work 同时返回 nativeHealth 与原观察时间：没有样本为 unobserved；matched 在 30 秒范围内 fresh，超时 stale；最后的 conflicted/unknown 保持对应状态，直到同安装有更新的合法样本。原安装确认不会因观察变更而改写，也不证明当前规则或路径健康。
+
+          常驻绑定节点在精确回执确认后约每 10 秒领取只读制品并签署原生观察。上报响应未知保留相同样本字节与原时间重试，成功仅表示收录，不凭旧重放标为当前健康。安装记录页面分别展示提交/目标/分配/确认版本、历史确认、查询时原生状态、观察时间与摘要；未知分配不显示为尚未分配。刷新失败明确标记旧结果，失权清除受保护结果。该观察只证明专用原生程序的读回状态，不扩展为 Internet 可达、连接无中断或整个平台健康；真实常驻节点与正式服务的联合部署、完整角色管理界面和其他平台绑定继续交付。
     requiredViews:
       - logical
       - interaction

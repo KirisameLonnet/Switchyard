@@ -33,6 +33,13 @@ func (s *Store) CurrentRoleBinding(ctx context.Context, scope domain.NodeRecover
 		if rows[1] != nil {
 			return empty, domain.ErrRoleBindingInstallation
 		}
+		checked, err := s.txn(ctx).If(recordCondition(current, nil), recordCondition(confirmed, nil), clientv3.Compare(clientv3.Version(bindingOperationPrefix(s.root, p)), "=", 0).WithPrefix()).Then(clientv3.OpGet(current)).Commit()
+		if err != nil {
+			return empty, err
+		}
+		if !checked.Succeeded {
+			return empty, domain.ErrRoleBindingInstallation
+		}
 		return empty, domain.ErrRoleBindingNotIssued
 	}
 	a, ok := decodeBindingAssignment(rows[0])

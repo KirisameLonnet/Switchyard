@@ -28,6 +28,7 @@ type WorkRecord struct {
 	Revision                     uint64
 	PlanHash, ArtifactDigest     string
 	Installation                 *domain.RoutedWorkStatus
+	RoleBindingInstallation      *domain.RoleBindingWorkStatus
 	Artifact                     *WorkArtifact
 }
 type WorkArtifact struct{ Content []byte }
@@ -139,8 +140,11 @@ func (s *WorkQueryService) read(ctx context.Context, request WorkQueryRequest, o
 			(record.PlanHash != "" || record.ArtifactDigest != "") && (!validSHA256(record.PlanHash) || !validSHA256(record.ArtifactDigest)) {
 			return WorkRecord{}, ErrOutcomeUnknown
 		}
+		if record.RoleBindingInstallation != nil && (record.Installation != nil || !domain.IsRoleBindingResourceID(record.ResourceID)) {
+			return WorkRecord{}, ErrOutcomeUnknown
+		}
 		if readArtifact {
-			if record.Installation != nil {
+			if record.Installation != nil || record.RoleBindingInstallation != nil {
 				return WorkRecord{}, ErrOutcomeUnknown
 			}
 			if record.PlanHash == "" && record.Artifact == nil {

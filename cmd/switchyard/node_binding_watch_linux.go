@@ -42,15 +42,18 @@ type nodeBindingWatchEvent struct {
 }
 
 type nodeBindingWatch struct {
-	config       nodeBindingWatchConfig
-	authority    *etcd.NodeBlockAuthority
-	client       *clientv3.Client
-	receiver     v1.RoutedReceiptServiceClient
-	signer       domain.NodeRecoverySigner
-	key          ed25519.PrivateKey
-	output       *json.Encoder
-	last         nodeBindingWatchEvent
-	acknowledged *domain.SignedRoleBindingInstallation
+	config               nodeBindingWatchConfig
+	authority            *etcd.NodeBlockAuthority
+	client               *clientv3.Client
+	receiver             v1.RoutedReceiptServiceClient
+	signer               domain.NodeRecoverySigner
+	key                  ed25519.PrivateKey
+	output               *json.Encoder
+	last                 nodeBindingWatchEvent
+	acknowledged         *domain.SignedRoleBindingInstallation
+	observation          *domain.SignedRoleBindingObservation
+	observedInstallation *domain.SignedRoleBindingInstallation
+	lastObserved         time.Time
 }
 
 func runNodeBindingWatch(args []string, out io.Writer) error {
@@ -172,8 +175,7 @@ func (w *nodeBindingWatch) step(ctx context.Context) error {
 		if w.acknowledged == nil || *w.acknowledged != local {
 			return nil
 		}
-		// This acknowledges historical durable installation, not live health.
-		return w.emit("receipt-confirmed", p)
+		return w.observe(ctx, local)
 	}
 	if found && local.Installation.Permit == p {
 		_, err := w.report(ctx, local)
@@ -190,4 +192,50 @@ func (w *nodeBindingWatch) step(ctx context.Context) error {
 	}
 	_, err = w.report(ctx, r)
 	return err
+}
+
+func (w *nodeBindingWatch) observe(ctx context.Context, proof domain.SignedRoleBindingInstallation) error {
+	p := proof.Installation.Permit
+	if w.observation != nil && w.observation.Observation.Installation != proof {
+		w.observation = nil
+	}
+	if w.observation == nil {
+		if w.observedInstallation != nil && *w.observedInstallation == proof && time.Since(w.lastObserved) < 10*time.Second {
+			return nil
+		}
+		raw, err := json.Marshal(proof)
+		if err != nil {
+			return err
+		}
+		claim, cancel := context.WithTimeout(ctx, 8*time.Second)
+		projection, err := w.receiver.ClaimRoleBindingObservation(claim, &v1.ClaimRoleBindingObservationRequest{SignedReceipt: raw})
+		cancel()
+		if err != nil {
+			return w.emit("native-observation-unavailable", p)
+		}
+		read, cancel := context.WithTimeout(ctx, 8*time.Second)
+		sample, err := agent.ObserveRoleBinding(read, w.config.JournalDir, w.config.NFTPath, w.config.Lease, proof, projection.Artifact, w.config.Authority.Recovery.AuthorityID, w.signer, w.key)
+		cancel()
+		if err != nil {
+			return w.emit("native-observation-unavailable", p)
+		}
+		w.observation = &sample
+	}
+	raw, err := json.Marshal(w.observation)
+	if err != nil {
+		return err
+	}
+	report, cancel := context.WithTimeout(ctx, 8*time.Second)
+	_, err = w.receiver.RecordRoleBindingObservation(report, &v1.RecordRoleBindingObservationRequest{SignedObservation: raw})
+	cancel()
+	if err != nil {
+		if status.Code(err) == codes.FailedPrecondition {
+			w.observation = nil
+		}
+		return w.emit("native-observation-unconfirmed", p)
+	}
+	w.lastObserved, _ = time.Parse(time.RFC3339Nano, w.observation.Observation.ObservedAt)
+	w.observedInstallation = &proof
+	w.observation = nil
+	return w.emit("native-observation-recorded", p)
 }

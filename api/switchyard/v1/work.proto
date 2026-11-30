@@ -30,6 +30,8 @@ service WorkService {
 // RoutedReceiptService accepts verified native installation observations from
 // provisioned nodes on the mutually authenticated control-plane listener.
 service RoutedReceiptService {
+  rpc ClaimRoleBindingObservation(ClaimRoleBindingObservationRequest) returns (ClaimRoleBindingObservationResponse);
+  rpc RecordRoleBindingObservation(RecordRoleBindingObservationRequest) returns (RecordRoleBindingObservationResponse);
   rpc CurrentRoleBinding(CurrentRoleBindingRequest) returns (CurrentRoleBindingResponse);
   rpc RecordRoleBindingReceipt(RecordRoleBindingReceiptRequest) returns (RecordRoleBindingReceiptResponse);
   rpc RecordRoutedReceipt(RecordRoutedReceiptRequest) returns (RecordRoutedReceiptResponse);
@@ -49,6 +51,21 @@ service RoutedReceiptService {
   rpc ClaimRouteStageGuardObservation(ClaimRouteStageGuardObservationRequest) returns (ClaimRouteStageGuardObservationResponse);
   rpc RecordRouteStageGuardObservation(RecordRouteStageGuardObservationRequest) returns (RecordRouteStageGuardObservationResponse);
 }
+
+message ClaimRoleBindingObservationRequest {
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ClaimRoleBindingObservationResponse {
+  // Exact recorded artifact for read-only measurement, including after expiry.
+  bytes artifact = 1;
+}
+
+message RecordRoleBindingObservationRequest {
+  bytes signed_observation = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordRoleBindingObservationResponse {}
 
 message CurrentRoleBindingRequest {
   // Node/tenant/namespace are bound to the authenticated node certificate.
@@ -226,6 +243,39 @@ message GetCommitWorkResponse {
   string plan_hash = 5;
   string artifact_digest = 6;
   RoutedInstallationStatus routed_installation = 7;
+  RoleBindingInstallationStatus role_binding_installation = 8;
+}
+
+enum RoleBindingInstallationPhase {
+  ROLE_BINDING_INSTALLATION_PHASE_UNSPECIFIED = 0;
+  ROLE_BINDING_INSTALLATION_PHASE_UNKNOWN = 1;
+  ROLE_BINDING_INSTALLATION_PHASE_AWAITING_CONFIRMATION = 2;
+  ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED = 3;
+  ROLE_BINDING_INSTALLATION_PHASE_SUPERSEDED = 4;
+}
+
+enum RoleBindingNativeHealth {
+  ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED = 0;
+  ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED = 1;
+  ROLE_BINDING_NATIVE_HEALTH_FRESH = 2;
+  ROLE_BINDING_NATIVE_HEALTH_STALE = 3;
+  ROLE_BINDING_NATIVE_HEALTH_CONFLICTED = 4;
+  ROLE_BINDING_NATIVE_HEALTH_UNKNOWN = 5;
+}
+
+message RoleBindingInstallationStatus {
+  RoleBindingInstallationPhase phase = 1;
+  uint64 desired_revision = 2;
+  uint64 assigned_revision = 3;
+  uint64 confirmed_revision = 4;
+  string node_id = 5;
+  string namespace_id = 6;
+  // Immutable installation receipt readback; independent of native_health.
+  string observed_digest = 7;
+  string receipt_digest = 8;
+  RoleBindingNativeHealth native_health = 9;
+  string native_observed_at = 10;
+  string native_digest = 11;
 }
 
 message GetCommitWorkArtifactResponse {

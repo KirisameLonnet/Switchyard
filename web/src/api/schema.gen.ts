@@ -293,6 +293,7 @@ export interface components {
             planHash?: string;
             artifactDigest?: string;
             routedInstallation?: components["schemas"]["switchyard.v1.RoutedInstallationStatus"];
+            roleBindingInstallation?: components["schemas"]["switchyard.v1.RoleBindingInstallationStatus"];
         };
         /** @description sha256 is the lowercase digest of the exact intent_json bytes returned. */
         "switchyard.v1.GetCurrentIntentResponse": {
@@ -665,6 +666,28 @@ export interface components {
              * @enum {string}
              */
             connectionEffect?: "ROLE_BINDING_CONNECTION_EFFECT_UNSPECIFIED" | "ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW" | "ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE";
+        };
+        "switchyard.v1.RoleBindingInstallationStatus": {
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            phase?: "ROLE_BINDING_INSTALLATION_PHASE_UNSPECIFIED" | "ROLE_BINDING_INSTALLATION_PHASE_UNKNOWN" | "ROLE_BINDING_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROLE_BINDING_INSTALLATION_PHASE_CONFIRMED" | "ROLE_BINDING_INSTALLATION_PHASE_SUPERSEDED";
+            desiredRevision?: string;
+            assignedRevision?: string;
+            confirmedRevision?: string;
+            nodeId?: string;
+            namespaceId?: string;
+            /** @description Immutable installation receipt readback; independent of native_health. */
+            observedDigest?: string;
+            receiptDigest?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            nativeHealth?: "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED" | "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED" | "ROLE_BINDING_NATIVE_HEALTH_FRESH" | "ROLE_BINDING_NATIVE_HEALTH_STALE" | "ROLE_BINDING_NATIVE_HEALTH_CONFLICTED" | "ROLE_BINDING_NATIVE_HEALTH_UNKNOWN";
+            nativeObservedAt?: string;
+            nativeDigest?: string;
         };
         "switchyard.v1.RoleBindingInterface": {
             /** @description Tenant, node and ingress point are inherited from the exact request scope. */
