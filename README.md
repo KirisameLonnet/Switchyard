@@ -248,6 +248,8 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 追加 `--verify-ingress-rules` 可核对受管主机的活动 PF 规则顺序。每条已授权精确规则必须位于对应主机的默认阻断前，且中间不能有可匹配该来源的放行路径。安装仍需核对已存在的连接状态。[原生入口规则与持久锁联测](verification/opnsense-ingress-boundary-2026-11-25.json)
 
+OPNsense 节点的 `/conf` 及日志目录必须位于稳定的持久存储。FreeBSD 14.3/UFS 当前支持经内核核对的 VirtIO 写穿磁盘（`writecache_mode=0`；QEMU 配置 `cache=writethrough`），写回或未知存储拓扑会拒绝持久执行。
+
 受控首次安装使用 `switchyard node-opnsense-apply --config NODE_CONFIG --management MANAGEMENT_FILE`。目标来宾需要注册 [Switchyard configd 动作](internal/platform/opnsense/native/actions_switchyard.conf)及[固定脚本](internal/platform/opnsense/native/scoped_filter.php)。节点核对正式 Work、网关租约、PF 活动顺序、现存状态和独立管理路径，由 configd 保存本批网关字段，调用 OPNsense 的 `filter reload` 并回读。隔离验证覆盖首次 IPv4 TCP 安装、相同操作重放、重载空操作后的本批恢复，以及原生重载期间杀死节点进程后的串行恢复。[原生安装验证](verification/opnsense-configd-apply-2026-11-25.json)
 
 首次激活要求本地恢复服务持有执行租约。将交付二进制置于 `/usr/local/sbin/switchyard`，安装 [rc 服务](internal/platform/opnsense/native/switchyard_gateway)至 `/usr/local/etc/rc.d/switchyard_gateway`，安装[服务配置](internal/platform/opnsense/native/switchyard_gateway.rc.conf)至 `/etc/rc.conf.d/switchyard_gateway`，用 `service switchyard_gateway start` 启动。节点在写入前记录本批对象的精确前后态和确认期限。服务可在管理接口失联时从持久记录恢复本批原网关，并保留独立原生编辑。对同一受管对象的冲突修改会保留现场并记录 `conflict`。[离线恢复与原生并发修改验收](verification/opnsense-offline-recovery-2026-11-25.json)
@@ -266,7 +268,9 @@ OPNsense 节点通过 `switchyard node-opnsense-report --config RECEIVER_FILE --
 
 在同一权威代次安装紧邻的 OPNsense 后继修订时，先采集真实当前网关作为新输入，再提交新发布。后继许可填写上一已确认版本的 `expectedCurrentRevision` 和递增的 `nodeFence`。节点 ACL 要允许读取前序及当前操作的签名回执与共享确认水位。相同来宾已通过两次正式发布切换 IPv4 TCP 出口，保留独立原生规则，并从两个副本读取新的确认版本。[正式后继安装验收](verification/opnsense-successor-live-2026-11-26.json)
 
-已确认的 IPv4 TCP 安装通过 OPNsense 整机重启验证，原生启动恢复持久规则和本地恢复服务，正式只读入口继续核对安装及管理路径。跨平台故障补偿和未确认批次的启动恢复仍待验收。[整机重启验收](verification/opnsense-native-reboot-2026-11-26.json)
+已确认的 IPv4 TCP 安装通过 OPNsense 整机重启验证，原生启动恢复持久规则和本地恢复服务，正式只读入口继续核对安装及管理路径。[整机重启验收](verification/opnsense-native-reboot-2026-11-26.json)
+
+未签名的入口激活批次通过 QEMU 硬断电后同写层冷启动验收：原生服务在管理失联时恢复本批，受管对象被人工修改时保留冲突，独立 ACL 和真实报文符合预期。准备证明过期后两个 Work 副本显示未知且确认水位保持为零。[未签名批次断电恢复验收](verification/opnsense-unsigned-power-recovery-2026-11-30.json)
 
 ## 开发文档
 

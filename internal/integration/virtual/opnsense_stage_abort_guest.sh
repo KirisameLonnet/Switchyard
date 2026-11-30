@@ -69,8 +69,16 @@ packet_connect 192.0.2.42 45132 swy-exit-a
 packet_connect 192.0.2.43 45133 blocked
 packet_connect 192.0.2.44 45134 swy-exit-a
 acl_probe 192.0.2.42 45135 blocked
+# Keep all prerequisites expired until the central state is checked. The
+# following refresh must not race the controller's unknown-state assertion.
+issued=$(jq -er '.issuedAt | split(".")[0] | sub("Z$"; "")' "$activation")
+stale_after=$(( $(date -ju -f '%Y-%m-%dT%H:%M:%S' "$issued" '+%s') + 32 ))
+while [ "$(date -u '+%s')" -lt "$stale_after" ]; do sleep 1; done
 echo 'native OPNsense recovered a verified but unsigned PF batch after SIGKILL and management loss, preserving a concurrent ACL'
 jq -ncM --arg step "$stage_step" '{switchyardFixture:"pf-staged-activation",result:{stepId:$step,phase:"restored"}}'
+echo SWY_PF_AWAIT_CENTRAL_RECOVERY_CHECK
+IFS= read -r checked
+test "$checked" = SWY_PF_CENTRAL_RECOVERY_CHECKED
 
 ifconfig vtnet0 up
 api "del_rule/$local_rule" --json '{}' | jq -e '.result == "deleted"' >/dev/null

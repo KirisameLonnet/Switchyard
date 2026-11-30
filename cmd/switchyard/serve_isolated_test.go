@@ -69,6 +69,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == pfLiveServeMode && opnsenseRebootFixture() {
 		deadline = 220 * time.Second
 	}
+	if mode == pfLiveServeMode && opnsensePowerCutFixture() {
+		deadline = 270 * time.Second
+	}
 	if mode == pfLiveServeMode && (opnsenseFollowExpiryFixture() || opnsenseFollowConflictFixture()) {
 		deadline = 250 * time.Second
 	}

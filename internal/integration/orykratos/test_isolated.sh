@@ -483,6 +483,7 @@ sync_console_history_revocation() {
 if [ "$mode" = serve-opnsense-node ]; then
   pf_test_timeout=200s
   if [ "${SWITCHYARD_PF_TEST_APPLY:-0}" = observe-reboot ]; then pf_test_timeout=240s; fi
+  case "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" in power-cut|power-cut-conflict) pf_test_timeout=290s ;; esac
   case "${SWITCHYARD_PF_TEST_APPLY:-0}" in
     observe-follow-expiry|observe-follow-conflict) pf_test_timeout=270s ;;
   esac

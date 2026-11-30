@@ -1,12 +1,12 @@
 const { execFile, spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { existsSync, createWriteStream } = require('node:fs');
+const { constants, copyFileSync, existsSync, createWriteStream, rmSync } = require('node:fs');
 const { createConnection } = require('node:net');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 
-const [exchange, container, applyGateway] = process.argv.slice(2);
+const [exchange, container, applyGateway, qemuContainer] = process.argv.slice(2);
 const follow = ['observe-follow', 'observe-follow-expiry', 'observe-follow-conflict'].includes(applyGateway);
 const currentObservation = follow || ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport', 'observe-ack-loss'].includes(applyGateway);
 const docker = promisify(execFile);
@@ -67,15 +67,22 @@ async function clickNativeApply(exchange, pin) {
 async function run() {
   const path = join(exchange, 'console.sock');
   await until(() => existsSync(path), 8000, 'isolated KVM console socket');
-  const console = createConnection({ path });
   const transcript = createWriteStream(join(exchange, 'native.serial'), { mode: 0o600 });
-  console.pipe(transcript);
-  let buffer = '', error;
-  console.on('data', chunk => {
-    buffer = (buffer + chunk.toString('utf8')).slice(-32768).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
-  });
-  console.on('error', err => { error = err; });
-  console.on('close', () => { error ??= new Error('console closed'); });
+  let buffer = '', error, serialGeneration = 0;
+  const connectSerial = () => {
+    const generation = ++serialGeneration;
+    const connection = createConnection({ path });
+    connection.pipe(transcript, { end: false });
+    connection.on('data', chunk => {
+      if (generation === serialGeneration) {
+        buffer = (buffer + chunk.toString('utf8')).slice(-32768).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+      }
+    });
+    connection.on('error', failure => { if (generation === serialGeneration) error = failure; });
+    connection.on('close', () => { if (generation === serialGeneration) error ??= new Error('console closed'); });
+    return connection;
+  };
+  let console = connectSerial();
   const read = (pattern, deadline) => until(() => {
     const match = pattern.exec(buffer);
     if (match) {
@@ -86,6 +93,8 @@ async function run() {
     if (exit) throw new Error(`OPNsense fixture exited with status ${exit[1]}`);
     const bootError = /^SWY_PF_REBOOT_ERROR=([^\r\n]+)\r?\n/m.exec(buffer);
     if (bootError) throw new Error(`OPNsense fixture reboot hook failed: ${bootError[1]}`);
+    const powerError = /^SWY_PF_POWER_ERROR=([^\r\n]+)\r?\n/m.exec(buffer);
+    if (powerError) throw new Error(`OPNsense power recovery hook failed: ${powerError[1]}`);
     if (error) throw error;
   }, deadline, pattern);
   const send = value => console.write(`${value}\r`);
@@ -105,6 +114,38 @@ async function run() {
     await read(/#\s*$/, 20000);
     send('mount -uw / && mount -a -t ufs && mkdir -p /mnt/probe && mount -t cd9660 -o ro /dev/vtbd1 /mnt/probe');
     await read(/\n[^\r\n]*#\s*$/, 12000);
+    if (['power-cut', 'power-cut-conflict'].includes(process.env.SWITCHYARD_PF_TEST_STAGE_ACTIVATE)) {
+      // Complete the vendor startup before installing or exercising the node.
+      // Single-user mode skips the native filesystem and service setup.
+      send('test -f /conf/config.xml || install -m 0600 /usr/local/etc/config.xml.sample /conf/config.xml');
+      await read(/\n[^\r\n]*#\s*$/, 12000);
+      send("php <<'SWY_NATIVE_CONFIG' && echo SWY_PF_INITIAL_NATIVE_CONFIG");
+      for (const line of [
+        '<?php',
+        '$x=simplexml_load_file("/conf/config.xml");',
+        '$x->interfaces->lan->if="vtnet0";',
+        '$x->interfaces->lan->ipaddr="10.0.2.15";',
+        '$x->interfaces->lan->subnet="24";$x->interfaces->lan->enable="1";',
+        '$x->system->primaryconsole="serial";$x->system->serialspeed="115200";',
+        'unset($x->interfaces->wan->enable,$x->interfaces->wan->ipaddr,$x->interfaces->wan->ipaddrv6);',
+        'exit($x->asXML("/conf/config.xml")?0:1);',
+        'SWY_NATIVE_CONFIG',
+      ]) {
+        send(line);
+        await delay(35);
+      }
+      await read(/^SWY_PF_INITIAL_NATIVE_CONFIG\r?\n/m, 12000);
+      await read(/#\s*$/, 12000);
+      send('/bin/sh /etc/rc && echo SWY_PF_INITIAL_NATIVE_BOOT_DONE');
+      await read(/^SWY_PF_INITIAL_NATIVE_BOOT_DONE\r?\n/m, 70000);
+      await read(/#\s*$/, 12000);
+      send(`test "$(cat /boot.config)" = "-S115200 -h" && grep -Fxq 'console="comconsole"' /boot/loader.conf && echo SWY_PF_SERIAL_BOOT_PERSISTED`);
+      await read(/^SWY_PF_SERIAL_BOOT_PERSISTED\r?\n/m, 12000);
+      await read(/#\s*$/, 12000);
+      send('service configd onestop && pfctl -d && echo SWY_PF_INITIAL_NATIVE_READY');
+      await read(/^SWY_PF_INITIAL_NATIVE_READY\r?\n/m, 12000);
+      await read(/#\s*$/, 12000);
+    }
     send('/bin/sh /mnt/probe/observe.sh; echo SWY_PF_SHELL_EXIT=$?');
     const [observation] = await read(/^(?:\{"switchyardFixture":"pf-scoped-release",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 100000);
     if (!observation.startsWith('{')) throw new Error(`OPNsense observation failed: ${observation}`);
@@ -120,15 +161,53 @@ async function run() {
       await publish('/tmp/pf-node-result.json', JSON.parse(reply).result);
       process.stdout.write('Live OPNsense persisted and reported native PrepareReturn via both official stage mTLS listeners.\n');
       const activationMode = process.env.SWITCHYARD_PF_TEST_STAGE_ACTIVATE;
-      if (['1', 'follow', 'abort'].includes(activationMode)) {
+      if (['1', 'follow', 'abort', 'power-cut', 'power-cut-conflict'].includes(activationMode)) {
         await read(/^SWY_PF_AWAIT_ACTIVATION\r?\n/m, 8000);
         const activation = await until(() => readControlFile('/tmp/pf-stage-activate-request.json'), 15000, 'signed prerequisites for native activation');
         await sendRequest(activation);
+        if (['power-cut', 'power-cut-conflict'].includes(activationMode)) {
+          const [, raw] = await read(/^SWY_PF_POWER_CUT_READY=(\{[^\r\n]+\})\r?\n/m, 40000);
+          const before = JSON.parse(raw);
+          if (before.phase !== 'verified-unsigned' || !/^[a-f0-9]{64}$/.test(qemuContainer || '')) {
+            throw new Error('power cut requires a verified unsigned batch and the exact disposable QEMU container');
+          }
+          await publish('/tmp/pf-power-cut-before.json', before);
+          ++serialGeneration;
+          console.destroy();
+          await docker('docker', ['kill', '--signal', 'KILL', qemuContainer], { timeout: 8000 });
+          const { stdout: stopped } = await docker('docker', ['inspect', '--format', '{{.State.Status}}|{{.State.ExitCode}}', qemuContainer]);
+          if (stopped.trim() !== 'exited|137') throw new Error(`QEMU was not killed: ${stopped.trim()}`);
+          const capture = process.env.SWITCHYARD_PF_POWER_CUT_DISK_COPY;
+          if (capture) {
+            if (!capture.startsWith('/')) throw new Error('power-cut capture path must be absolute');
+            copyFileSync(join(exchange, 'power-cut.qcow2'), capture, constants.COPYFILE_EXCL);
+          }
+          rmSync(path, { force: true });
+          error = undefined;
+          buffer = '';
+          await docker('docker', ['start', qemuContainer], { timeout: 8000 });
+          await until(() => existsSync(path), 8000, 'new QEMU serial socket on the retained qcow2 layer');
+          console = connectSerial();
+          await read(/ingle [Uu]ser/, 55000);
+          send('1');
+          const [, recovered] = await read(/^SWY_PF_POWER_RECOVERED=(\{[^\r\n]+\})\r?\n/m, 75000);
+          const result = JSON.parse(recovered);
+          if (result.stepId !== before.stepId || result.bootBefore !== before.bootBefore || result.bootAfter <= before.bootBefore ||
+              !/^[a-f0-9]{64}$/.test(before.checkpointSha256 || '') || result.checkpointSha256 !== before.checkpointSha256) {
+            throw new Error('cold boot did not recover the same unsigned batch');
+          }
+          await publish('/tmp/pf-stage-activate-result.json', result);
+          process.stdout.write(`Actual QEMU was killed with exit 137, restarted on its retained disposable qcow2 layer, and the native recovery service reached ${result.phase} for the unsigned PF batch with management offline.\n`);
+          return;
+        }
         const [installed] = await read(/^(?:\{"switchyardFixture":"pf-staged-activation",[^\r\n]+|SWY_PF_SHELL_EXIT=\d+)\r?\n/m, 54000);
         if (!installed.startsWith('{')) throw new Error(`OPNsense activation failed: ${installed}`);
         await publish('/tmp/pf-stage-activate-result.json', JSON.parse(installed).result);
         if (activationMode === 'abort') {
           process.stdout.write('Live OPNsense restored the unsealed native PF activation while the management link was disconnected.\n');
+          await read(/^SWY_PF_AWAIT_CENTRAL_RECOVERY_CHECK\r?\n/m, 8000);
+          await waitControlFlag('/tmp/pf-stage-recovery-checked', 15);
+          send('SWY_PF_CENTRAL_RECOVERY_CHECKED');
           await read(/^SWY_PF_AWAIT_RENEWED_ACTIVATION\r?\n/m, 22500);
           await publish('/tmp/pf-stage-renewal-ready', true);
           const renewed = await until(() => readControlFile('/tmp/pf-stage-renewed-activation.json'), 13000, 'new activation fence');

@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/durablefile"
 )
 
 var ErrGatewayMutation = errors.New("OPNsense scoped native gateway write was not verified")
@@ -218,7 +219,7 @@ func syncNativeConfig() error {
 	if info.Mode&unix.S_IFMT != unix.S_IFREG || info.Mode&0022 != 0 {
 		return errors.New("native config is not a regular file with protected writes")
 	}
-	return unix.Fsync(fd)
+	return durablefile.Sync(fd)
 }
 
 // ReloadGatewayPF invokes OPNsense's registered filter reload action.

@@ -55,7 +55,7 @@ prepare_formal_opnsense_node() {
         touch "$work/pf-iso/follow-route-stages"
       fi
       case "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" in
-        1|follow|abort)
+        1|follow|abort|power-cut|power-cut-conflict)
           test "${SWITCHYARD_PF_TEST_GUARDED:-0}" = 1
           touch "$work/pf-iso/activate-route-stage" "$work/pf-iso/apply-gateway" ;;
       esac
@@ -63,6 +63,13 @@ prepare_formal_opnsense_node() {
       if [ "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" = abort ]; then
         cp "$pf_fixture/opnsense_stage_abort_guest.sh" "$work/pf-iso/staged-activation-abort.sh"
       fi
+      case "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" in
+        power-cut|power-cut-conflict)
+          cp "$pf_fixture/opnsense_reboot_guest.sh" "$work/pf-iso/reboot.sh"
+          cp "$pf_fixture/opnsense_power_cut_guest.sh" "$work/pf-iso/staged-activation-power-cut.sh"
+          GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/pf-iso/sync-files" ./internal/integration/virtual/syncfiles ;;
+      esac
+      if [ "${SWITCHYARD_PF_TEST_STAGE_ACTIVATE:-0}" = power-cut-conflict ]; then touch "$work/pf-iso/power-cut-conflict"; fi
       ;;
     1:1) touch "$work/pf-iso/apply-gateway" ;;
     sign-receipt:1) touch "$work/pf-iso/apply-gateway" "$work/pf-iso/sign-gateway-receipt" ;;
@@ -112,6 +119,12 @@ exercise_formal_opnsense_node() {
   fi
   set -- -no-reboot
   if [ "${SWITCHYARD_PF_TEST_APPLY:-0}" = observe-reboot ]; then set --; fi
+  qemu-img create -f qcow2 -F qcow2 -b "$SWITCHYARD_OPNSENSE_LAB_DISK" "$work/pf-exchange/power-cut.qcow2" >/dev/null
+  qemu-img rebase -u -F qcow2 -b /lab.qcow2 "$work/pf-exchange/power-cut.qcow2"
+  # FreeBSD UFS fsync does not flush a volatile disk cache. An explicit
+  # disposable write-through layer preserves the required storage semantics.
+  # QEMU -snapshot would silently force unsafe caching.
+  set -- "$@" -drive if=virtio,format=qcow2,cache=writethrough,file=/exchange/power-cut.qcow2
   opnsense=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 96 --memory 3g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
     --mount "type=bind,source=$SWITCHYARD_QEMU_ROOT,target=/toolkit,readonly" \
@@ -122,14 +135,14 @@ exercise_formal_opnsense_node() {
     --library-path /toolkit/usr/lib:/isolated-host-libs /toolkit/usr/bin/qemu-system-x86_64 \
     -machine q35,accel=kvm -cpu host -m 2048 -smp 2 -nodefaults -display none "$@" \
     -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
-    -snapshot -drive if=virtio,format=qcow2,file=/lab.qcow2 -drive if=virtio,format=raw,readonly=on,file=/exchange/observer.iso \
+    -drive if=virtio,format=raw,readonly=on,file=/exchange/observer.iso \
     -netdev "$pf_management" -device virtio-net-pci,netdev=management)
   case "$opnsense" in *[!0-9a-f]*|'') opnsense=''; return 1 ;; esac
   state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$opnsense")
   test "$state" = "container:$pg|false|0"
   docker start "$opnsense" >/dev/null
   console_status=0
-  node "$pf_fixture/opnsense_formal_node_console.cjs" "$work/pf-exchange" "$ory" "${SWITCHYARD_PF_TEST_APPLY:-0}" || console_status=$?
+  node "$pf_fixture/opnsense_formal_node_console.cjs" "$work/pf-exchange" "$ory" "${SWITCHYARD_PF_TEST_APPLY:-0}" "$opnsense" || console_status=$?
   if [ -n "${SWITCHYARD_PF_TEST_SERIAL_COPY:-}" ] && [ -f "$work/pf-exchange/native.serial" ]; then
     install -m 0600 "$work/pf-exchange/native.serial" "$SWITCHYARD_PF_TEST_SERIAL_COPY"
   fi

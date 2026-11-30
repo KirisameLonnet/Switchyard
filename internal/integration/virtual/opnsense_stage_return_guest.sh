@@ -29,6 +29,11 @@ if [ -f /mnt/probe/guarded-ingress ]; then
   scoped_model_apply
   pfctl -k 192.0.2.42 -k 203.0.113.70
 fi
+if [ -r /mnt/probe/staged-activation-power-cut.sh ]; then
+  SWY_POWER_ACTION=baseline
+  . /mnt/probe/staged-activation-power-cut.sh
+  unset SWY_POWER_ACTION
+fi
 config_before=$(sha256 -q /conf/config.xml)
 pf_before=$(pfctl -P -a '*' -s rules | sha256 -q)
 if [ -f /mnt/probe/guarded-ingress ]; then
@@ -143,6 +148,19 @@ echo 'native OPNsense return stage rejected the changed FIB, signed after repair
 echo 'native OPNsense signed new readiness samples across both replicas, and rejected native drift on active receipt replay and sample refresh'
 echo 'native OPNsense discovered its current PrepareReturn from Work without a permit file'
 echo 'native OPNsense refused a moved egress gateway and signed the repaired egress while return remained broken'
+if [ -r /mnt/probe/staged-activation-power-cut.sh ]; then
+  # Complete the fixture installation before publishing readiness
+  # and asking Work for the short-lived activation permit.
+  echo SWY_PF_DEPLOYMENT_SYNC_BEGIN
+  sync_power_deployment() {
+    set -- /boot.config /boot/loader.conf /etc /conf /tmp /usr/local/etc /usr/local/sbin/switchyard \
+      /usr/local/opnsense/scripts/Switchyard /usr/local/opnsense/service/conf/actions.d
+    if [ -d /var/etc ]; then set -- "$@" /var/etc; fi
+    /mnt/probe/sync-files "$@"
+  }
+  sync_power_deployment
+  echo SWY_PF_DEPLOYMENT_SYNC_END
+fi
 jq -ncM --slurpfile result "$work/stage-verified.json" '{switchyardFixture:"pf-staged-return",result:$result[0]}'
 if [ -f /mnt/probe/activate-route-stage ]; then
   echo 'SWY_PF_AWAIT_ACTIVATION'
@@ -165,6 +183,10 @@ if [ -f /mnt/probe/activate-route-stage ]; then
   test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_before"
   if [ -r /mnt/probe/staged-activation-abort.sh ]; then
     . /mnt/probe/staged-activation-abort.sh
+    return
+  fi
+  if [ -r /mnt/probe/staged-activation-power-cut.sh ]; then
+    . /mnt/probe/staged-activation-power-cut.sh
     return
   fi
   if [ -f /mnt/probe/follow-activate-route-stage ]; then

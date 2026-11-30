@@ -84,6 +84,7 @@ scoped_model_apply
 packet_connect 192.0.2.43 45003 blocked
 packet_connect 192.0.2.44 45004 swy-exit-a
 
+
 if [ ! -r /mnt/probe/confirm-readback.sh ]; then
   scoped_filter observe "$packet_rule" packet-lease SWY_PACKET_B | jq -e --arg id "$packet_rule" '
     .status == "observed" and .observation.uuid == $id and .observation.lease == "packet-lease"
@@ -192,6 +193,18 @@ PHP
   packet_connect 192.0.2.42 45021 swy-exit-a
   acl_probe 192.0.2.42 45022 blocked
   acl_probe 192.0.2.44 45023 swy-exit-a
+  observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_B > "$work/packet-observed-a.json"
+fi
+
+if [ -r /mnt/probe/staged-activation-power-cut.sh ]; then
+  # Freeze the installed policy's actual PF positions with this independent
+  # ACL already present. Adding it after compilation would stale that proof.
+  add_scoped_rule_request '{
+    "rule":{"description":"Independent ACL before whole appliance power loss","action":"block","enabled":"1","quick":"1",
+      "interface":"opt3","direction":"in","ipprotocol":"inet","protocol":"TCP","source_net":"192.0.2.44",
+      "destination_net":"203.0.113.70","destination_port":"43205","sequence":"35"}
+  }' > "$work/power-local-rule"
+  scoped_model_apply
   observe_packet_rule "$packet_rule" packet-lease SWY_PACKET_B > "$work/packet-observed-a.json"
 fi
 

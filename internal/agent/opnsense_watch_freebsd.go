@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/durablefile"
 	"switchyard/internal/platform/opnsense"
 )
 
@@ -79,8 +80,11 @@ func ensureOPNsenseJournalDirectory() error {
 		return ErrJournal
 	}
 	parent, err := os.Open(filepath.Dir(path))
-	if err != nil || errors.Join(parent.Sync(), parent.Close()) != nil {
+	if err != nil {
 		return ErrJournal
+	}
+	if err := errors.Join(durablefile.Sync(int(parent.Fd())), parent.Close()); err != nil {
+		return errors.Join(ErrJournal, err)
 	}
 	return nil
 }

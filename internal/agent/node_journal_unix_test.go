@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,8 +78,10 @@ func TestNodeJournalSurvivesOwnerCrash(t *testing.T) {
 		_ = owner.Process.Kill()
 		_ = owner.Wait()
 	})
-	if ready, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || ready != "worker-ready\n" {
-		t.Fatalf("journal native worker did not hold the lock: %v %q", err, ready)
+	reader := bufio.NewReader(stdout)
+	if ready, err := reader.ReadString('\n'); err != nil || ready != "worker-ready\n" {
+		detail, _ := io.ReadAll(reader)
+		t.Fatalf("journal native worker did not hold the lock: %v %q %s", err, ready, detail)
 	}
 	if err := owner.Process.Kill(); err != nil {
 		t.Fatal(err)

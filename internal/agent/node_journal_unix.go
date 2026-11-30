@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/sys/unix"
+	"switchyard/internal/platform/durablefile"
 )
 
 var ErrJournal = errors.New("node block journal is unavailable")
@@ -108,9 +109,14 @@ func (j *nodeJournal) writeRecord(target string, limit int, record any) error {
 	_, writeErr := tmp.Write(raw)
 	syncErr := tmp.Sync()
 	closeErr := tmp.Close()
-	if writeErr != nil || syncErr != nil || closeErr != nil ||
-		unix.Renameat(j.dir, name, j.dir, target) != nil || unix.Fsync(j.dir) != nil {
-		return ErrJournal
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
+		return errors.Join(ErrJournal, err)
+	}
+	if err := unix.Renameat(j.dir, name, j.dir, target); err != nil {
+		return errors.Join(ErrJournal, err)
+	}
+	if err := durablefile.Sync(j.dir); err != nil {
+		return errors.Join(ErrJournal, err)
 	}
 	return nil
 }

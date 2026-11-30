@@ -107,6 +107,8 @@ start_mixed_opnsense() {
   docker cp "$ory:/tmp/pf-node-client" "$work/pf-iso/pf-node-client"
   mkisofs -quiet -R -o "$work/pf-exchange/observer.iso" "$work/pf-iso"
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
+  qemu-img create -f qcow2 -F qcow2 -b "$SWITCHYARD_OPNSENSE_LAB_DISK" "$work/pf-exchange/native.qcow2" >/dev/null
+  qemu-img rebase -u -F qcow2 -b /lab.qcow2 "$work/pf-exchange/native.qcow2"
   opnsense=$(docker create --pull=never --network "container:$pg" --device /dev/kvm --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 96 --memory 3g --tmpfs /tmp:rw,nosuid,nodev,size=192m \
     --mount "type=bind,source=$SWITCHYARD_QEMU_ROOT,target=/toolkit,readonly" \
@@ -117,7 +119,7 @@ start_mixed_opnsense() {
     --library-path /toolkit/usr/lib:/isolated-host-libs /toolkit/usr/bin/qemu-system-x86_64 \
     -machine q35,accel=kvm -cpu host -m 2048 -smp 2 -nodefaults -display none -no-reboot \
     -L /toolkit/usr/share/qemu -chardev socket,id=console,path=/exchange/console.sock,server=on,wait=on -serial chardev:console \
-    -snapshot -drive if=virtio,format=qcow2,file=/lab.qcow2 -drive if=virtio,format=raw,readonly=on,file=/exchange/observer.iso \
+    -drive if=virtio,format=qcow2,cache=writethrough,file=/exchange/native.qcow2 -drive if=virtio,format=raw,readonly=on,file=/exchange/observer.iso \
     -netdev dgram,id=transit,local.type=unix,local.path=/exchange/transit.vm,remote.type=unix,remote.path=/exchange/transit.peer \
     -device virtio-net-pci,netdev=transit \
     -netdev dgram,id=exit,local.type=unix,local.path=/exchange/exit.vm,remote.type=unix,remote.path=/exchange/exit.peer \

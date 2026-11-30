@@ -26,7 +26,12 @@ import (
 
 func opnsenseStageActivationFixture() bool {
 	mode := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE")
-	return mode == "1" || mode == "follow" || mode == "abort"
+	return mode == "1" || mode == "follow" || mode == "abort" || opnsensePowerCutFixture()
+}
+
+func opnsensePowerCutFixture() bool {
+	mode := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE")
+	return mode == "power-cut" || mode == "power-cut-conflict"
 }
 
 func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir string, config serveConfig, intent, authority *clientv3.Client,
@@ -219,19 +224,32 @@ func verifyOPNsenseGuestStagedReturn(t *testing.T, ctx context.Context, dir stri
 	}
 	var activation domain.RouteStagePermit
 	abort := os.Getenv("SWITCHYARD_PF_TEST_STAGE_ACTIVATE") == "abort"
+	powerCut := opnsensePowerCutFixture()
 	seconds := uint32(90)
-	if abort {
+	if abort || powerCut {
 		seconds = 24
 	}
 	run("issue-route-stage", routeStageIssueRequest{assignment, domain.ActivateIngress, "pf-native-activate", seconds}, &activation)
 	writeServeTestJSON(t, "/tmp/pf-stage-activate-request.json", activation)
 	activated := "/tmp/pf-stage-activate-result.json"
-	waitServeTestWithin(t, ctx, nil, 42*time.Second, "native OPNsense activation result", func() bool {
+	maximum := 42 * time.Second
+	if abort {
+		maximum = 48 * time.Second
+	}
+	if powerCut {
+		maximum = 125 * time.Second
+	}
+	waitServeTestWithin(t, ctx, nil, maximum, "native OPNsense activation result", func() bool {
 		_, err := os.Stat(activated)
 		return err == nil
 	})
+	if powerCut {
+		verifyOPNsenseUnsealedStageRecovery(t, ctx, intent, checkPrefix, activated, hash, query, activation, browser, peer)
+		return
+	}
 	if abort {
 		verifyOPNsenseUnsealedStageRecovery(t, ctx, intent, checkPrefix, activated, hash, query, activation, browser, peer)
+		writeServeTestJSON(t, "/tmp/pf-stage-recovery-checked", true)
 		waitServeTestWithin(t, ctx, nil, 24*time.Second, "OPNsense restored management and refreshed prerequisites", func() bool {
 			_, err := os.Stat("/tmp/pf-stage-renewal-ready")
 			return err == nil

@@ -1,0 +1,17 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1075
+    title: OPNsense 未签名入口批次整机断电后的原生恢复与冲突保留
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/opnsense-unsigned-power-recovery-2026-11-30.json
+    scenario: 两次真实 QEMU SIGKILL 均核对退出码137并从同一写层冷启动。正常分支由原生服务恢复网关，受管描述被人工修改的分支保留 conflict；管理源地址不可用，独立模型与 ACL 及真实 TCP 核对通过。未签名检查点原字节保留，中心无激活回执或水位；过期准备样本使两个 Work 显示未知、PF 零确认及 Linux 等待。
+    version: 基于 c05d866 的独立源码树 7501f58b35380006c74d46c767fd668e2e47f744；OPNsense 26.1.11_10，FreeBSD 14.3-p16，QEMU 11.1.3，UFS/VirtIO 写穿，etcd 3.6.17
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1052
+    limitations:
+      - 每分支一次整机硬断电、一个 IPv4 TCP 主机，固定 UFS/VirtIO 写穿配置；物理磁盘、ZFS 及其他文件系统不在整机耐久性验收范围。
+      - 后继、反向平台补偿、独立权威接管、最终拓扑和规模由独立任务验收。

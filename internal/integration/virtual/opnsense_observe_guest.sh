@@ -16,6 +16,25 @@ ifconfig -l | tr ' ' '\n' | awk -v formal="$formal" '
   END { if (!seen) exit 1 }'
 work=$(mktemp -d /tmp/switchyard-observe.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
+if [ -r /mnt/probe/staged-activation-power-cut.sh ]; then
+  geom -t
+  test "$(sysctl -n dev.vtblk.0.writecache_mode)" = 0
+  config_storage_before=$(sha256 -q /conf/config.xml)
+  pf_storage_before=$(pfctl -P -a '*' -s rules | sha256 -q)
+  sysctl dev.vtblk.0.writecache_mode=1
+  if /mnt/probe/switchyard node-opnsense-watch > "$work/storage-out" 2> "$work/storage-error"; then
+    echo 'native recovery service accepted volatile UFS writeback storage'
+    exit 1
+  fi
+  grep -q 'UFS durable writes require verified VirtIO writethrough storage' "$work/storage-error" || {
+    cat "$work/storage-error" >&2; exit 1;
+  }
+  test "$(sha256 -q /conf/config.xml)" = "$config_storage_before"
+  test "$(pfctl -P -a '*' -s rules | sha256 -q)" = "$pf_storage_before"
+  sysctl dev.vtblk.0.writecache_mode=0
+  test "$(sysctl -n dev.vtblk.0.writecache_mode)" = 0
+  echo 'native node-opnsense-watch refused actual UFS writeback storage before mutation; fixture restored verified writethrough'
+fi
 if [ -x /mnt/probe/agent.test ]; then
   df -T /tmp
   if [ -r /mnt/probe/confirm-readback.sh ]; then
@@ -81,7 +100,9 @@ if ! configctl filter list non_mvc_rules > "$work/catalog.json" ||
 fi
 
 observe() { /mnt/probe/switchyard node-opnsense-inspect --gateway "$1"; }
-if [ ! -r /mnt/probe/confirm-readback.sh ]; then
+if [ ! -r /mnt/probe/confirm-readback.sh ] && [ ! -r /mnt/probe/staged-activation-power-cut.sh ]; then
+  # The power profile completes native boot, which removes the sample's
+  # nonexistent WAN_DHCP6. Its actual named gateways are checked below.
   observe WAN_DHCP6 > "$work/present.json"
   observe SWITCHYARD_ABSENT > "$work/absent.json"
   expected_rules=$(pfctl -a '*' -s rules | sha256 -q)

@@ -12513,7 +12513,7 @@ tasks:
       epoch: 1
   - id: icsm-932
     title: 通过正式 OPNsense 节点入口执行和恢复受管批次
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 从已授权 Work 领取精确作用域计划，持久化安装日志及防重放水位。在真实 OPNsense 执行语法、MAC/管理连通验证、局部原生批次与读回。实际注入 reload 失败、崩溃、ACK 丢失与并发无关编辑，证明不会扩大 ACL 或回退其他规则。
@@ -12526,17 +12526,17 @@ tasks:
     dependsOn:
       - icsm-929
       - icsm-905
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T17:58:28.784Z
-      until: 2026-11-26T05:58:28.784Z
-      epoch: 2
-    notes: 租约和正式节点原生回读、真实 reload 失败与 SIGKILL/失联/外部编辑有既有证据，原生接口子任务 icsm-974 已完成。icsm-1042、icsm-1046、icsm-1047 另证实 v2 初始激活、续报及恢复后重试。丢弃命令输出不是丢失 Work ACK。真实 ACK 丢失 icsm-1051、未确认整机断电 icsm-1052；跨权威双平台接管集中于 icsm-1057。
+      until: 2026-12-01T00:09:04.867Z
+      epoch: 4
+    notes: 正式原生配置与所有权 icsm-974、签名安装 icsm-998、真实 Work ACK 丢失 icsm-1051、未确认整机断电 icsm-1052 均已验收。既有 reload 失败、进程 SIGKILL/失联/并发编辑与已确认重启证据保留；1075 收录 UFS/VirtIO 写穿存储下两次硬断电、冲突保留与真实报文。最新独立检出的双平台混合双栈、ACK 丢失及进程中断后更高 fence 重试回归、make check 均通过。原生准备过期时两个 Work 显示 UNKNOWN 且不伪造确认。后继、反向平台故障补偿和跨权威接管分别由 icsm-1056、icsm-1055、icsm-1057 继续验收。
   - id: icsm-933
     title: 封存和恢复跨 etcd 与 S3 的发布历史
     status: done
@@ -13442,7 +13442,7 @@ tasks:
     notes: 独立源码树 ca35a9f 在真实 OPNsense 26.1.11_10 和正式双 Work 验收：首副本成功接受并核对精确签名原子入库后，代理关闭节点 TLS 连接且不返回 ACK；节点实际收到 Unavailable。两个 Work 在任何成功重试前均确认原安装；切换第二副本及再向第一副本精确重放，原签名、原生日志、PF、配置和入库修订均不变，批准/拒绝/独立 TCP 流量实测通过。证据 verification/opnsense-work-ack-loss-2026-11-30.json，ev icsm-1074。
   - id: icsm-1052
     title: 验收 OPNsense 未确认批次经整机断电重启的按批恢复
-    status: ready
+    status: done
     priority: medium
     intent: verify
     parent: icsm-932
@@ -13454,6 +13454,17 @@ tasks:
       - icsm-132
     dependsOn:
       - icsm-974
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-30T10:39:24.335Z
+      until: 2026-12-01T00:05:54.144Z
+      epoch: 4
+    notes: icsm-1075。独立源码树 7501f58 的正常与受管外部编辑两分支均在实际 QEMU SIGKILL/退出码137后同写层冷启动通过。原生服务按批恢复或保留 conflict，独立 ACL 与真实 TCP、未签名检查点原字节均核对；管理失联，两个 Work 对已过期准备显示 UNKNOWN、确认版本为零，无激活回执或水位。当前 UFS 验收使用经内核核对的 VirtIO 写穿磁盘，真实写回模式由正式节点拒绝。记录 verification/opnsense-unsigned-power-recovery-2026-11-30.json；后继、跨平台反向补偿和独立权威接管另验。
   - id: icsm-1053
     title: 衔接 Linux 未确认激活超时恢复后的保护证明和新尝试
     status: done

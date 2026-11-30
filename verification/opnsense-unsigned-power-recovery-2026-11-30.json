@@ -1,0 +1,145 @@
+{
+  "date": "2026-11-30",
+  "tasks": [
+    "icsm-1052",
+    "icsm-932"
+  ],
+  "checkout": {
+    "baseCommit": "c05d8667a738fa16409d5729dc474b3012f27809",
+    "testedSourceTree": "7501f58b35380006c74d46c767fd668e2e47f744",
+    "scope": "独立交付检出；新增 UFS 存储能力核对、持久写层及真正断电/原生启动验收。源码树在添加本记录、README 与任务进度前固定，不含清单与过境的未跟踪开发。"
+  },
+  "environment": {
+    "opnsense": "OPNsense 26.1.11_10 amd64；FreeBSD 14.3-RELEASE-p16；UFS；QEMU KVM 11.1.3",
+    "opnsenseImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "storage": "固定只读基础镜像加独立 qcow2 写层，cache=writethrough；来宾内核 dev.vtblk.0.writecache_mode=0；两次启动使用同一写层。未使用强制 unsafe 缓存的 QEMU -snapshot。",
+    "control": "两个正式 serve Work mTLS 监听、Ory Kratos、PostgreSQL 17.7、两套独立 etcd 3.6.17 mTLS 权威",
+    "go": "Go 1.27.4-X:nodwarf5；FreeBSD amd64 节点为 CGO_ENABLED=0",
+    "isolation": "私有 rootless Docker 29.9.3；控制网络 none，QEMU 私有管理链路；三个 VNET 报文栈。没有生产网络操作。"
+  },
+  "faultInjection": {
+    "trigger": "正式节点完成受授权入口激活的原生写入、PF 回读和 verified 日志后，尚未产生阶段签名时冻结实际节点进程。其日志锁保持到整机停机。",
+    "power": "宿主向该 QEMU 容器发送 SIGKILL，断言 exited|137，然后重启同一容器和写层；读取新内核启动记录，不向来宾发 shutdown 或 reboot。",
+    "fixtureDurability": "正常用例在产品激活前落盘启动资源、独立 ACL 和预期数据；激活后不再使用夹具执行文件或设备同步。冲突分支另在断电前通过原生 API 修改受管描述并保存、重载该操作员编辑。",
+    "boot": "首次完成厂商原生启动并固定原生 serial 控制台设置；冷启动由原生 rc/configd 和交付的 switchyard_gateway 服务执行按批恢复。虚拟线缆由独立 early hook 重建，测试 hook 不执行产品逆操作。",
+    "offline": "原生持久配置禁用独立管理接口的地址，断电前实际关闭管理网卡。启动后核对管理源地址不存在及绑定该源的 TLS 连接实际失败。"
+  },
+  "storageCapability": {
+    "discovery": "UFS 写回缓存的早期硬断电用例出现元数据和配置丢失；产品已有文件 fsync，自动 fsck 之前的只读磁盘对照已确认损坏。不能把 fsync 返回直接记为该存储组合的稳定落盘。",
+    "crashDiskSha256": "ba5563acece8f53a898289a5918fdbedbd04d7fad0e6ae45056b624739e53434",
+    "implementation": "根据文件描述符的内核挂载信息，沿 GEOM LABEL/PART provider 引用定位唯一 DISK，再核对 VirtIO 的 writecache_mode=0。未知驱动、缓存层、断链、循环、多后备磁盘或写回模式均拒绝 UFS 持久执行。节点不改设备缓存设置或内核保护。",
+    "negativeTest": "两组实机用例在激活前把隔离磁盘切成 writecache_mode=1；交付的 node-opnsense-watch 返回明确不支持，原生配置和 PF 摘要不变。夹具再恢复 mode=0 后执行完整测试。",
+    "unitScope": "拓扑单元核对标签不决定磁盘身份、无关设备、未知驱动/中间缓存、缺失引用、循环、多后备、重复 ID/名字和越界 XML。"
+  },
+  "runs": [
+    {
+      "mode": "power-cut",
+      "command": "SWITCHYARD_PF_TEST_APPLY=stage-return SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_STAGE_ACTIVATE=power-cut internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "sourceTree": "7501f58b35380006c74d46c767fd668e2e47f744",
+      "transcriptSha256": "98fe9997bafe105edde6ba3e14dd351d23040373b88d51424aef789e45107c9f",
+      "serialSha256": "bfce40e99c6a125cb9d207865b0d7a5dfe17ad884c1d3f9bc6190154803a1472",
+      "planHash": "4ea6284bbb6ad8ca687f6fcad3a6c03e5387641c9a8a5573f1e867f8c51de2c3",
+      "beforePower": {
+        "stepId": "d5e5ab6d39054d1c5e15e61f8db5e4fb9718d1754a10159f1347c705f23a213f",
+        "bootBefore": 1796039870,
+        "phase": "verified-unsigned",
+        "configSha256": "f936339d82005b6871b10639b341ca60080e55c6ad92b48be9e85bd823e0b69b",
+        "checkpointSha256": "5ce35d1275d8e693b38fbe53caa9c1fd3eed87c354f13902e9c98ea01ed6f51f"
+      },
+      "afterColdBoot": {
+        "stepId": "d5e5ab6d39054d1c5e15e61f8db5e4fb9718d1754a10159f1347c705f23a213f",
+        "phase": "restored",
+        "bootBefore": 1796039870,
+        "bootAfter": 1796039994,
+        "preservedRuleUUID": "c4495d39-a425-451f-8aca-fb8f1a8ca066",
+        "managementUnavailable": true,
+        "checkpointSha256": "5ce35d1275d8e693b38fbe53caa9c1fd3eed87c354f13902e9c98ea01ed6f51f"
+      },
+      "outputExcerpt": [
+        "serve_isolated_test.go:474: native PF stage 4ea6284bbb6ad8ca687f6fcad3a6c03e5387641c9a8a5573f1e867f8c51de2c3 was killed after native verification but before signing, recovery phase=restored with management offline and Work=ROUTED_INSTALLATION_PHASE_UNKNOWN without an installation receipt",
+        "serve_isolated_test.go:474: real OPNsense cold boot advanced 1796039870 -> 1796039994, retained independent rule c4495d39-a425-451f-8aca-fb8f1a8ca066 and recovered the exact unsigned batch with management unavailable",
+        "--- PASS: TestIsolatedServeBrowser (176.99s)"
+      ]
+    },
+    {
+      "mode": "power-cut-conflict",
+      "command": "SWITCHYARD_PF_TEST_APPLY=stage-return SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_STAGE_ACTIVATE=power-cut-conflict internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "exit": 0,
+      "sourceTree": "7501f58b35380006c74d46c767fd668e2e47f744",
+      "transcriptSha256": "2db08a276ebefc25984b15bf845b05c146d0fdc1d9400bcf76ff2b228e7dfdb9",
+      "serialSha256": "5d2176efa6a1a58bd44fd395d1a60686ff9491901d86a5d4ca9c97c5142b21b7",
+      "planHash": "a6cc7719385dd1fa706176625cc93c5c81547ebad46aa476ca3e50c806f8e700",
+      "beforePower": {
+        "stepId": "d5e5ab6d39054d1c5e15e61f8db5e4fb9718d1754a10159f1347c705f23a213f",
+        "bootBefore": 1796039869,
+        "phase": "verified-unsigned",
+        "configSha256": "7b2daa620f364b697bda3bcb6eff6505f4ceb5180812c5ed18476476ec769576",
+        "checkpointSha256": "4759f13fccb08bcdc1fc19e03220f8a1c6f3199c70d42d1dbf6cea0e6c29b28d"
+      },
+      "afterColdBoot": {
+        "stepId": "d5e5ab6d39054d1c5e15e61f8db5e4fb9718d1754a10159f1347c705f23a213f",
+        "phase": "conflict",
+        "bootBefore": 1796039869,
+        "bootAfter": 1796039994,
+        "preservedRuleUUID": "c806386c-29d0-4376-9c4a-c5e10f9fa1e5",
+        "managementUnavailable": true,
+        "checkpointSha256": "4759f13fccb08bcdc1fc19e03220f8a1c6f3199c70d42d1dbf6cea0e6c29b28d",
+        "ownedConflict": true
+      },
+      "outputExcerpt": [
+        "serve_isolated_test.go:474: native PF stage a6cc7719385dd1fa706176625cc93c5c81547ebad46aa476ca3e50c806f8e700 was killed after native verification but before signing, recovery phase=conflict with management offline and Work=ROUTED_INSTALLATION_PHASE_UNKNOWN without an installation receipt",
+        "serve_isolated_test.go:474: real OPNsense cold boot advanced 1796039869 -> 1796039994, retained independent rule c806386c-29d0-4376-9c4a-c5e10f9fa1e5 and recovered the exact unsigned batch with management unavailable",
+        "--- PASS: TestIsolatedServeBrowser (176.83s)"
+      ]
+    }
+  ],
+  "scope": [
+    "正常恢复的原生模型回到 A，受管 TCP 实际走 A；受管非批准源和越权端口均拒绝；独立源的批准连接仍通过，独立 TCP deny 保留且实际目标服务正在监听。",
+    "受管 UUID 的描述/租约被原生 API 改动时，恢复服务记录 conflict，保留操作员的精确模型内容和独立 ACL；实际批准连接保持 B，越权及独立 deny 仍拒绝。",
+    "未签名阶段检查点在断电前后 SHA-256 相同。中心未出现该激活的签名回执、ready 确认或 activated 水位。三项准备观察保留但均超过当前 30 秒就绪窗口；两个 Work 副本精确显示 PF UNKNOWN、Linux 等待及零确认版本，没有伪造安装或远端冲突确认。"
+  ],
+  "limitations": [
+    "每分支一次整机硬断电、一个 IPv4 TCP 受管主机、固定 UFS/VirtIO 写穿配置；不代表物理磁盘、ZFS 或其他文件系统的整机耐久性验收。/conf 和日志目录的稳定持久存储属于安装前提。",
+    "本记录完成 icsm-1052；跨平台后继发布、故障补偿的反向平台、恢复权威接管和最终规模/拓扑仍由各自任务验收。"
+  ],
+  "references": [
+    "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/14.3/sys/ufs/ffs/ffs_vnops.c",
+    "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/14.3/sys/dev/virtio/block/virtio_blk.c",
+    "https://www.qemu.org/docs/master/system/qemu-manpage.html",
+    "https://raw.githubusercontent.com/opnsense/core/26.1.11/src/etc/inc/system.inc"
+  ],
+  "regressions": [
+    {
+      "command": "SWITCHYARD_PF_TEST_APPLY=observe-ack-loss SWITCHYARD_PF_TEST_GUARDED=1 internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "sourceTree": "9202014ba9558e5ae08e9e5d289c75626efde850",
+      "exit": 0,
+      "transcriptSha256": "3ac913671d83263568745438474f74fc87f596fb5c3acfd1b733415814ae0d3d",
+      "serialSha256": "b3036ad6eaa256e4d842eddd9016731bd58f578e37390551c5e567c183984f2b",
+      "scope": "写穿存储接入后的正式回执 ACK 丢失与跨副本精确重放，实际签名、PF、配置及 TCP 均通过；后续改动仅收紧未知 GEOM 层及完善断电/中断测试夹具。"
+    },
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+      "sourceTree": "7501f58b35380006c74d46c767fd668e2e47f744",
+      "exit": 0,
+      "transcriptSha256": "ff26f4d01ef41bcb381e9fbb71aaf3575a3ec445c0bdb7beab7bad7fa243193b",
+      "serialSha256": "d76bada97fabea12a5708e2161f17c63cc95215c68f15a9efab9ab218dcd0098",
+      "scope": "新存储要求下，Linux/BIRD/nft/RPDB 与 OPNsense/PF 在同一隔离拓扑完成八项正式签名步骤；两个 Work 确认同一 PlanHash，两台真实路由器的双栈批准流量及越权拒绝实测通过。"
+    },
+    {
+      "command": "SWITCHYARD_PF_TEST_APPLY=stage-return SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_STAGE_ACTIVATE=abort internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+      "sourceTree": "ddbee44fd46e02ef09f50ea17034d4f7b8d67686",
+      "exit": 0,
+      "transcriptSha256": "abe4d0ee0f0db389932cf7392a7fe792ee7d881e745f83f982296fd46a6da5a5",
+      "serialSha256": "ddb67bc7d4905a9895e70d03e3fa89e314edd2f2d934bda5cf7c7dab908278ef",
+      "scope": "真实进程 SIGKILL 与并发独立 ACL、管理失联恢复后，先握手核对过期准备导致两个 Work UNKNOWN 且无安装确认；再允许原生刷新三项就绪，以更高 attempt fence 完成同一冻结目标，拒绝旧操作。此夹具握手消除中心核对和节点刷新之间的速度依赖。"
+    }
+  ],
+  "validation": {
+    "command": "make check",
+    "sourceTree": "ddbee44fd46e02ef09f50ea17034d4f7b8d67686",
+    "exit": 0,
+    "transcriptSha256": "6dd4cca1f12afafb356decd71f9672410fbe642e90d4b7a2b569f63ecb8a0088",
+    "scope": "独立交付检出的规范、Go 格式/静态/单元、API 生成一致性、前端测试/类型/构建及工作区检查。源码树固定后加入本记录、README 及任务元数据；带隔离标签编译、静态检查和 FreeBSD 平台静态检查亦通过。工具及前端依赖复用锁定的本机构建。"
+  }
+}
