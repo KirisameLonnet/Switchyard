@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 
 func verifyMixedRouteRecoveryRound(t *testing.T, ctx context.Context, dir string, config serveConfig, intent *clientv3.Client,
 	signers mixedReleaseSigners, nodes mixedStageNodeClients, activation domain.RouteStagePermit,
+	browserFirst, browserSecond *http.Client, replicas routedSchedulingReplicas, inputs domain.CompilationInputs, candidate []byte,
 ) {
 	t.Helper()
 	operator := filepath.Join(dir, "route-recovery-operator.json")
@@ -142,7 +144,7 @@ func verifyMixedRouteRecoveryRound(t *testing.T, ctx context.Context, dir string
 		t.Fatal("successor source aggregate replaced an exact route proof")
 	}
 	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedTakeoverMode {
-		verifyMixedTakeoverAuthority(t, ctx, dir, config, intent, signers, cfg.RecoveryID)
+		verifyMixedTakeoverAuthority(t, ctx, dir, config, intent, signers, cfg.RecoveryID, nodes, browserFirst, browserSecond, replicas, inputs, candidate)
 		return
 	}
 	cfg.RecoveryID, cfg.PreviousID = "route-round-2", "wrong-round"

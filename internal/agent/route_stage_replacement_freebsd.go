@@ -75,7 +75,7 @@ func readOPNsenseStagePredecessor(journal *nodeJournal, permit domain.RouteStage
 	previous, found, err := readOPNsenseStageActivation(journal, file)
 	signer := domain.NodeRecoverySigner{Scope: permit.Target.Scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
 	if err != nil || !found || previous.Proof == nil || previous.SignerPublicKey != signer.PublicKey ||
-		permit.Assignment.VerifyPredecessor(*previous.Proof, signer) != nil {
+		verifyNativeStagePredecessor(journal, permit.Assignment, *previous.Proof, key) != nil {
 		return empty, native, errors.Join(ErrJournal, err)
 	}
 	native, err = archivedOPNsenseStageNative(journal, previous)

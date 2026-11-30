@@ -79,6 +79,12 @@ func ActivateOPNsenseRouteIngress(ctx context.Context, management opnsense.Manag
 			return empty, err
 		}
 		assignment.StagePredecessorNativeDigest = previous.NativeDigest
+		assignment.stageTakeover, err = nativeStageTakeover(journal, permit.Assignment, key)
+		if err != nil {
+			return empty, err
+		}
+		assignment.stageRouteAssignment = permit.Assignment
+		assignment.stageRecoverySigner = domain.NodeRecoverySigner{Scope: permit.Target.Scope, PublicKey: signer}
 	}
 	expiry, err := time.Parse(time.RFC3339, assignment.Permit.ExpiresAt)
 	if err != nil || !time.Now().Before(expiry) {

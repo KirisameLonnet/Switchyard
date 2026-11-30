@@ -97,6 +97,18 @@ func TestRouteAuthorityFenceSurvivesReopenAndRejectsRetiredWriters(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
+			next.Fence, next.ExpectedRevision, next.Release.Revision = old.Fence+1, old.Release.Revision, old.Release.Revision+1
+			next.PredecessorDigest, _ = c.Source.Measurement.Challenge.Activation.Digest()
+			next.TakeoverDigest, _ = proof.Digest()
+			if verifyNativeStagePredecessor(journal, next, c.Source.Measurement.Challenge.Activation, key) != nil {
+				t.Fatal("the native successor could not bind its durable handoff")
+			}
+			forged := next
+			forged.TakeoverDigest = strings.Repeat("f", 64)
+			if !errors.Is(checkRouteAuthorityFence(journal, forged, key), ErrRouteAuthorityFenced) ||
+				verifyNativeStagePredecessor(journal, forged, c.Source.Measurement.Challenge.Activation, key) == nil {
+				t.Fatal("a request digest bypassed the durable native handoff")
+			}
 			journal.close()
 			foreign := next
 			foreign.Scope.NamespaceID = "foreign"

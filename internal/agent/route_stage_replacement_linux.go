@@ -17,6 +17,7 @@ import (
 
 type linuxStageReplacement struct {
 	Predecessor  domain.SignedRouteStageReceipt `json:"predecessor"`
+	Takeover     *domain.SignedRouteTakeover    `json:"takeover,omitempty"`
 	Before       linuxnft.RoutedStagePair       `json:"before"`
 	Hold         linuxnft.RoutedStagePair       `json:"hold"`
 	BeforeNative linuxnft.RoutedNFTObservation  `json:"beforeNative"`
@@ -65,8 +66,7 @@ func (e RoutedExecutor) linuxStagePredecessor(journal *nodeJournal, a domain.Rou
 		return empty, absent, errors.Join(ErrJournal, err)
 	}
 	previous, exists, artifact, err := e.readLinuxActivation(journal, file, hint.Intent.Permit, key)
-	signer := domain.NodeRecoverySigner{Scope: a.Scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
-	if err != nil || !exists || previous.Receipt == nil || a.VerifyPredecessor(*previous.Receipt, signer) != nil {
+	if err != nil || !exists || previous.Receipt == nil || verifyNativeStagePredecessor(journal, a, *previous.Receipt, key) != nil {
 		return empty, absent, errors.Join(ErrJournal, err)
 	}
 	if err := archiveLinuxStageActivation(journal, previous); err != nil {
@@ -146,6 +146,13 @@ func (e RoutedExecutor) replacementBefore(ctx context.Context, journal *nodeJour
 		return e.recordedLinuxStagePair(ctx, journal, previous, previousArtifact.Linux.Program, key)
 	}
 	a, next := cursor.Assignment, permit.Assignment
+	if a.Epoch != next.Epoch || a.AuthorityGeneration != next.AuthorityGeneration {
+		if previous.Receipt == nil || a != previous.Receipt.Receipt.Permit.Assignment ||
+			verifyNativeStagePredecessor(journal, next, *previous.Receipt, key) != nil {
+			return empty, linuxnft.RoutedNFTObservation{}, domain.ErrRouteStagePermit
+		}
+		return e.recordedLinuxStagePair(ctx, journal, previous, previousArtifact.Linux.Program, key)
+	}
 	if a.Fence >= next.Fence || a.Scope != next.Scope || a.Platform != next.Platform || a.AuthorityID != next.AuthorityID ||
 		a.Epoch != next.Epoch || a.AuthorityGeneration != next.AuthorityGeneration || a.Release.ResourceID != next.Release.ResourceID || a.Release.Revision >= next.Release.Revision {
 		return empty, linuxnft.RoutedNFTObservation{}, domain.ErrRouteStagePermit
@@ -222,12 +229,20 @@ func (e RoutedExecutor) newLinuxReplacement(ctx context.Context, journal *nodeJo
 	if err != nil {
 		return nil, err
 	}
-	return &linuxStageReplacement{Predecessor: *previous.Receipt, Before: before, Hold: linuxnft.TransitionRoutedStagePair(before, guard, batch), BeforeNative: native}, nil
+	takeover, err := nativeStageTakeover(journal, permit.Assignment, key)
+	if err != nil {
+		return nil, err
+	}
+	return &linuxStageReplacement{Predecessor: *previous.Receipt, Takeover: takeover, Before: before, Hold: linuxnft.TransitionRoutedStagePair(before, guard, batch), BeforeNative: native}, nil
 }
 
 func (r linuxStageReplacement) valid(a domain.RouteStageAssignment, batch string, key ed25519.PrivateKey) bool {
 	signer := domain.NodeRecoverySigner{Scope: a.Scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
-	if a.VerifyPredecessor(r.Predecessor, signer) != nil || r.BeforeNative.Generation == 0 || !validJournalDigest(r.BeforeNative.Prerouting.Digest) || !validJournalDigest(r.BeforeNative.Forwarding.Digest) ||
+	err := a.VerifyPredecessor(r.Predecessor, signer)
+	if r.Takeover != nil {
+		err = a.VerifyTakeoverPredecessor(r.Predecessor, *r.Takeover, signer)
+	}
+	if err != nil || r.BeforeNative.Generation == 0 || !validJournalDigest(r.BeforeNative.Prerouting.Digest) || !validJournalDigest(r.BeforeNative.Forwarding.Digest) ||
 		!reflect.DeepEqual(r.Before.Prerouting, r.Hold.Prerouting) || r.Before.PreroutingComment != r.Hold.PreroutingComment || r.Hold.ForwardingComment != "switchyard:transition:"+batch {
 		return false
 	}

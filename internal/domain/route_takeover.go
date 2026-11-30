@@ -2,7 +2,9 @@ package domain
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 )
 
@@ -59,6 +61,15 @@ type RouteTakeoverMeasurement struct {
 type SignedRouteTakeover struct {
 	Measurement RouteTakeoverMeasurement `json:"measurement"`
 	Signature   string                   `json:"signature"`
+}
+
+func (s SignedRouteTakeover) Digest() (string, error) {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 func (m RouteTakeoverMeasurement) signable(signer NodeRecoverySigner) ([]byte, error) {

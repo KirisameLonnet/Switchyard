@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1057",
+  "evidence": "icsm-1086",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "48cfb7d",
+    "testedSourceTree": "222323895467c1d59a4b787137547a1ccca2ca52",
+    "scope": "独立交付树，排除预存清单与过境 WIP；源码与本轮正式联测一致，规范和验证元数据随后补入。"
+  },
+  "environment": {
+    "control": "真实双 serve、etcd 3.6.17 意图库及独立恢复权威、官方快照恢复到不同 etcd 集群和 CA、PostgreSQL 17.7 成对身份库恢复、Ory Kratos 26.2.0 恢复实例、新代次受限运行凭据；Go 1.27.4。",
+    "isolation": "rootless Docker 29.9.3、network-none 私有命名空间，没有生产网络变更。",
+    "native": "源、接管及八项新阶段使用明确的 Ed25519 签名夹具；未运行真实 Linux/PF 接管或替换。另在 Linux 真实私有目录测试原子 fence、文件锁和完整接管签名绑定。FreeBSD 正式二进制只交叉构建。"
+  },
+  "runs": [
+    {
+      "command": "internal/integration/orykratos/test_isolated.sh serve-mixed-takeover",
+      "exit": 0,
+      "durationSeconds": 24.90,
+      "transcriptSha256": "29d0581cb70502b90f8d07e06d9f026d295558e3e4345796ccb525a7153467b1"
+    },
+    {
+      "command": "go test ./internal/agent -run '^TestRouteAuthorityFence' -count=1",
+      "exit": 0,
+      "transcriptSha256": "6686a3bd05421c30a73643bc38fdec630d07a156250fa7a66a1769cd44eb32e7"
+    },
+    {
+      "command": "go test ./internal/adapters/etcd -run '^TestAuthorityRecordOptionalPointer' -count=1",
+      "exit": 0,
+      "scope": "可选嵌套证明必须严格递归检查，拒绝 null、缺必需字段、大小写替代、重复键、未知字段及错误复合类型。"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 go build ./cmd/switchyard",
+      "exit": 0,
+      "scope": "接管后 PF 前序桥接正式分支编译；不是来宾原生运行结果。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "99e2d36c0ebe3aea6984e0276125d6e5a1d5186c6b94d7cca928b5dc591d784c",
+      "scope": "独立交付树的 Go vet/单元测试、API、前端及工作区检查；之后只补本条证据和规范状态元数据。"
+    }
+  ],
+  "verified": [
+    "正式成对恢复、候选保留、两端授权推进、混合接管汇总后，由 stage-recovered-writer 和 activate-recovered-authority 实际启用新独立代次，重复启用返回原结果。",
+    "两个原 serve 进程实际 SIGSTOP，直到独立新代次启用后才 SIGCONT。恢复运行的旧 Work 入口拒绝请求，然后终止旧副本并在原监听启动连接新存储、恢复 Kratos 和受限凭据的两个新 serve。",
+    "新代次要求重新登录；跨两副本完成实际密码登录后，通过正式 HTTP 预览和提交生成混合版本 2。两个协调器自动推进两节点共八项阶段许可，节点 mTLS 领取核对精确投影，并收录夹具节点的真实密码学签名。",
+    "每项新阶段保持 assignmentFence=2、attemptFence=2，前序精确绑定原激活和独立接管原件。普通同代次前序验证没有放宽，接管桥必须验证完整签名、目标代次、原水位和活动头。",
+    "两个 Work 副本在新版本未激活时仍显示两端原确认版本 1，PF 先激活后显示 Linux 1/PF 2，最后两端均确认 2。历史确认仅来自当前独立接管的精确源签名及不可变原回执，不授予旧阶段就绪。",
+    "本地文件测试验证请求的 takeoverReceiptSha256 必须匹配真实持久 fence 原证明，伪造摘要不能获得原生前序准入。Linux 替换记录保存原接管证明；PF 只由执行锁内验证后的内部证据桥接原生前序，外部字符串摘要不授予跨代次。",
+    "联测发现严格 JSON 形状检查原先拒绝可选嵌套指针，导致新分配虽写入但不可重读。现按声明类型递归解引用并继续拒绝显式 null、重复/未知字段，针对性单元测试与完整控制面重读均通过。"
+  ],
+  "limitations": [
+    "源、接管和新阶段节点签名均为夹具；本轮没有真实 Linux/PF 接管、内核替换、报文或断电验收。旧意图库本轮保持运行，不能把它与 1084 单独的离线源证明拼接成完整离线接管验收。1057 保持 active。",
+    "本轮证明首次跨代次新版本发布的控制面闭环。真实节点重新配置、旧许可本地无副作用拒绝、再次原生安装和双栈流量仍须同拓扑联测。",
+    "早期四次针对性联测失败用于定位夹具输出通道/状态断言及可选证明解码问题，均未登记为通过；最终通过的第五次运行和源码指纹如上。"
+  ]
+}

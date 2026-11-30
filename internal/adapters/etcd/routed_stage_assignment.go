@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -26,6 +27,7 @@ type stagedRouteAssignment struct {
 	Projection           []byte                      `json:"projection"`
 	PredecessorOperation string                      `json:"predecessorOperationId,omitempty"`
 	PredecessorRevision  int64                       `json:"predecessorModRevision,omitempty"`
+	Takeover             *domain.SignedRouteTakeover `json:"takeover,omitempty"`
 }
 
 func routeStageScopeKey(root string, scope domain.NodeRecoveryScope) string {
@@ -70,6 +72,10 @@ func activeRouteStageAssignment(head WriterHead, assignment domain.RouteStageAss
 }
 
 func readStagedRouteAssignment(row *mvccpb.KeyValue, head WriterHead, scope domain.NodeRecoveryScope) (stagedRouteAssignment, error) {
+	return readStagedRouteAssignmentForHead(row, head, scope, headDigest(head))
+}
+
+func readStagedRouteAssignmentForHead(row *mvccpb.KeyValue, head WriterHead, scope domain.NodeRecoveryScope, digest string) (stagedRouteAssignment, error) {
 	var record stagedRouteAssignment
 	if !durableAuthRecord(row, routeStageRecordLimit) || decode(row.Value, &record) != nil ||
 		!activeRouteStageAssignment(head, record.Assignment) || record.Assignment.Scope != scope ||
@@ -79,6 +85,9 @@ func readStagedRouteAssignment(row *mvccpb.KeyValue, head WriterHead, scope doma
 	if (record.Assignment.PredecessorDigest == "") != (record.PredecessorOperation == "") ||
 		(record.PredecessorOperation == "") != (record.PredecessorRevision == 0) ||
 		record.PredecessorOperation != "" && (!sandboxNodeID(record.PredecessorOperation) || record.PredecessorRevision <= 0) {
+		return stagedRouteAssignment{}, ErrRouteStageAssignment
+	}
+	if !stageTakeoverMatchesHead(record.Assignment, record.Takeover, head, digest) {
 		return stagedRouteAssignment{}, ErrRouteStageAssignment
 	}
 	return record, nil
@@ -131,9 +140,18 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 		var predecessorRevision int64
 		names := routeStageAssignmentRecords(s.root, wanted)
 		var previous stagedRouteAssignment
+		var takeover *domain.SignedRouteTakeover
 		if current != nil {
 			previous, err = readStagedRouteAssignment(current, head, scope)
-			if err != nil || previous.Assignment.Platform != platform || previous.Assignment.Release.ResourceID != release.ResourceID {
+			if err != nil {
+				previous, takeover, err = s.readTransferredRouteAssignment(ctx, current, scope)
+			} else {
+				takeover = previous.Takeover
+			}
+			if err != nil {
+				return empty, fmt.Errorf("read prior staged assignment: %w", err)
+			}
+			if previous.Assignment.Platform != platform || previous.Assignment.Release.ResourceID != release.ResourceID {
 				return empty, ErrRouteStageAssignment
 			}
 			names = routeStageAssignmentRecords(s.root, previous.Assignment)
@@ -164,16 +182,16 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 			if !stagedAssignmentMatchesHistory(rows[0], rows[1]) {
 				return empty, ErrRouteStageAssignment
 			}
-			if previous.Assignment.Release == release && previous.Assignment.ProjectedArtifactDigest == wanted.ProjectedArtifactDigest {
+			if activeRouteStageAssignment(head, previous.Assignment) && previous.Assignment.Release == release && previous.Assignment.ProjectedArtifactDigest == wanted.ProjectedArtifactDigest {
 				return previous.Assignment, nil
 			}
 			if previous.Assignment.Fence == math.MaxUint64 || release.Revision <= previous.Assignment.Release.Revision {
 				return empty, ErrRouteStageAssignment
 			}
 			next.Fence = previous.Assignment.Fence + 1
-			predecessorChecks, predecessor, err := s.pinStageAssignmentPredecessor(ctx, &next, previous.Assignment, rows[6])
+			predecessorChecks, predecessor, err := s.pinStageAssignmentPredecessor(ctx, &next, previous.Assignment, rows[6], takeover)
 			if err != nil {
-				return empty, err
+				return empty, fmt.Errorf("pin prior staged activation: %w", err)
 			}
 			predecessorOperation = predecessor.Receipt.Permit.OperationID
 			predecessorRevision = rows[6].ModRevision
@@ -181,7 +199,10 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 			history := routeStageAssignmentHistory(s.root, next)
 			checks = append(checks, recordCondition(history, nil))
 		}
-		encoded, err := json.Marshal(stagedRouteAssignment{Assignment: next, Projection: projected, PredecessorOperation: predecessorOperation, PredecessorRevision: predecessorRevision})
+		if next.TakeoverDigest == "" {
+			takeover = nil
+		}
+		encoded, err := json.Marshal(stagedRouteAssignment{Assignment: next, Projection: projected, PredecessorOperation: predecessorOperation, PredecessorRevision: predecessorRevision, Takeover: takeover})
 		if err != nil || len(encoded) > routeStageRecordLimit {
 			return empty, ErrRouteStageAssignment
 		}

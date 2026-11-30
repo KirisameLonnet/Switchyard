@@ -13,10 +13,16 @@ import (
 // last immutable signed activation, including across abandoned assignments.
 // Each executor must still verify that exact local checkpoint and native state.
 func (s *Store) pinStageAssignmentPredecessor(ctx context.Context, next *domain.RouteStageAssignment,
-	current domain.RouteStageAssignment, watermark *mvccpb.KeyValue,
+	current domain.RouteStageAssignment, watermark *mvccpb.KeyValue, takeover *domain.SignedRouteTakeover,
 ) ([]clientv3.Cmp, domain.SignedRouteStageReceipt, error) {
 	var empty domain.SignedRouteStageReceipt
-	proof, valid := readSignedRouteStage(watermark, s.writer.head)
+	head := s.writer.head
+	proof, valid := readSignedRouteStage(watermark, head)
+	if !valid && takeover != nil {
+		head = stageHistoricalHead(head, *takeover)
+		proof, valid = readSignedRouteStage(watermark, head)
+		next.TakeoverDigest, _ = takeover.Digest()
+	}
 	old := proof.Receipt.Permit
 	if !valid || old.Target.Stage != domain.ActivateIngress || old.Assignment.Fence > current.Fence ||
 		old.Assignment.Release.Revision > current.Release.Revision {
@@ -27,7 +33,7 @@ func (s *Store) pinStageAssignmentPredecessor(ctx context.Context, next *domain.
 	if current != old.Assignment && current.PredecessorDigest != next.PredecessorDigest {
 		return nil, empty, ErrRouteStageAssignment
 	}
-	verified, checks, err := s.pinStagePredecessorHistory(ctx, *next, old.OperationID)
+	verified, checks, err := s.pinStagePredecessorHistory(ctx, *next, old.OperationID, takeoverForAssignment(*next, takeover))
 	if err != nil {
 		return nil, empty, err
 	}
@@ -46,7 +52,7 @@ func (s *Store) pinStageAssignmentPredecessor(ctx context.Context, next *domain.
 }
 
 func (s *Store) pinStagePredecessorHistory(ctx context.Context, assignment domain.RouteStageAssignment,
-	operationID string,
+	operationID string, takeover *domain.SignedRouteTakeover,
 ) (domain.SignedRouteStageReceipt, []clientv3.Cmp, error) {
 	var empty domain.SignedRouteStageReceipt
 	if !sandboxNodeID(operationID) {
@@ -62,10 +68,14 @@ func (s *Store) pinStagePredecessorHistory(ctx context.Context, assignment domai
 		return empty, nil, ErrRouteStageAssignment
 	}
 	receipt := rows[0]
-	proof, valid := readSignedRouteStage(receipt, s.writer.head)
+	head := s.writer.head
+	if takeover != nil {
+		head = stageHistoricalHead(head, *takeover)
+	}
+	proof, valid := readSignedRouteStage(receipt, head)
 	p := proof.Receipt.Permit
 	signer, found := s.writer.head.routedSigner(assignment.Scope)
-	if !valid || !found || p.OperationID != operationID || assignment.VerifyPredecessor(proof, signer) != nil {
+	if !valid || !found || p.OperationID != operationID || verifyStagePredecessor(assignment, proof, takeover, signer) != nil {
 		return empty, nil, ErrRouteStageAssignment
 	}
 	keys := []string{routeStageOperationKey(s.root, assignment.Scope, operationID), routeStageAssignmentHistory(s.root, p.Assignment)}
@@ -79,8 +89,12 @@ func (s *Store) pinStagePredecessorHistory(ctx context.Context, assignment domai
 		receipt.ModRevision <= rows[0].ModRevision || rows[0].ModRevision <= rows[1].ModRevision {
 		return empty, nil, ErrRouteStageAssignment
 	}
-	issued, valid := readRouteStageRecord(rows[0], s.writer.head)
-	assigned, err := readStagedRouteAssignment(rows[1], s.writer.head, assignment.Scope)
+	issued, valid := readRouteStageRecord(rows[0], head)
+	digest := headDigest(head)
+	if takeover != nil {
+		digest = takeover.Measurement.Challenge.Source.Measurement.Challenge.HeadDigest
+	}
+	assigned, err := readStagedRouteAssignmentForHead(rows[1], head, assignment.Scope, digest)
 	if !valid || !issued.Permit.Equal(p) || err != nil || assigned.Assignment != p.Assignment {
 		return empty, nil, ErrRouteStageAssignment
 	}
@@ -90,17 +104,25 @@ func (s *Store) pinStagePredecessorHistory(ctx context.Context, assignment domai
 	return proof, checks, nil
 }
 
-func (s *Store) stagePredecessorMatches(assignment domain.RouteStageAssignment, watermark *mvccpb.KeyValue) bool {
+func (s *Store) stagePredecessorMatches(ctx context.Context, assignment domain.RouteStageAssignment, watermark *mvccpb.KeyValue) bool {
 	if assignment.PredecessorDigest == "" {
 		return watermark == nil
 	}
-	proof, valid := readSignedRouteStage(watermark, s.writer.head)
+	takeover, err := s.stageAssignmentTakeover(ctx, assignment)
+	if err != nil {
+		return false
+	}
+	head := s.writer.head
+	if takeover != nil {
+		head = stageHistoricalHead(head, *takeover)
+	}
+	proof, valid := readSignedRouteStage(watermark, head)
 	signer, found := s.writer.head.routedSigner(assignment.Scope)
-	return valid && found && assignment.VerifyPredecessor(proof, signer) == nil
+	return valid && found && verifyStagePredecessor(assignment, proof, takeover, signer) == nil
 }
 
-func (s *Store) stageActivationBaseMatches(permit domain.RouteStagePermit, watermark *mvccpb.KeyValue) bool {
-	if s.stagePredecessorMatches(permit.Assignment, watermark) {
+func (s *Store) stageActivationBaseMatches(ctx context.Context, permit domain.RouteStagePermit, watermark *mvccpb.KeyValue) bool {
+	if s.stagePredecessorMatches(ctx, permit.Assignment, watermark) {
 		return true
 	}
 	proof, valid := readSignedRouteStage(watermark, s.writer.head)

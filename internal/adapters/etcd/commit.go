@@ -771,6 +771,9 @@ func validJSONUnicode(raw []byte) bool {
 // authority record must instead have exactly the declared keys once each,
 // including nested records, and must never use null as an implicit zero.
 func validateJSONShape(decoder *json.Decoder, typ reflect.Type) error {
+	for typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
 	token, err := decoder.Token()
 	if err != nil || token == nil {
 		return errors.New("missing or null value")

@@ -110,7 +110,41 @@ func checkRouteAuthorityFence(journal *nodeJournal, a domain.RouteStageAssignmen
 	if found && !routeFenceAdmits(fence, a.Scope, a.Platform, a.AuthorityID, a.Epoch, a.AuthorityGeneration) {
 		return ErrRouteAuthorityFenced
 	}
+	if a.TakeoverDigest != "" {
+		digest, digestErr := fence.Proof.Digest()
+		if !found || digestErr != nil || digest != a.TakeoverDigest {
+			return ErrRouteAuthorityFenced
+		}
+	}
 	return nil
+}
+
+func nativeStageTakeover(journal *nodeJournal, a domain.RouteStageAssignment, key ed25519.PrivateKey) (*domain.SignedRouteTakeover, error) {
+	if a.TakeoverDigest == "" {
+		return nil, nil
+	}
+	if err := checkRouteAuthorityFence(journal, a, key); err != nil {
+		return nil, err
+	}
+	fence, found, err := readRouteAuthorityFence(journal, key)
+	if err != nil || !found {
+		return nil, ErrRouteAuthorityFenced
+	}
+	return &fence.Proof, nil
+}
+
+func verifyNativeStagePredecessor(journal *nodeJournal, a domain.RouteStageAssignment, previous domain.SignedRouteStageReceipt,
+	key ed25519.PrivateKey,
+) error {
+	signer := domain.NodeRecoverySigner{Scope: a.Scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+	proof, err := nativeStageTakeover(journal, a, key)
+	if err != nil {
+		return err
+	}
+	if proof != nil {
+		return a.VerifyTakeoverPredecessor(previous, *proof, signer)
+	}
+	return a.VerifyPredecessor(previous, signer)
 }
 
 func openRouteNodeJournal(path string, a domain.RouteStageAssignment, key ed25519.PrivateKey) (*nodeJournal, error) {

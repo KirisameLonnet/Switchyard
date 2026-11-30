@@ -156,7 +156,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		}
 		target, fence := *scope.stage, uint64(1)
 		watermark := rows[scope.row]
-		if proof, valid := readSignedRouteStage(watermark, s.writer.head); valid && proof.Receipt.Permit.Target.Scope == scope.NodeRecoveryScope &&
+		if proof, valid := s.readWorkRouteStage(ctx, watermark); valid && proof.Receipt.Permit.Target.Scope == scope.NodeRecoveryScope &&
 			proof.Receipt.Permit.Target.Stage == domain.ActivateIngress && proof.Receipt.Permit.Target.Platform == scope.stage.Platform {
 			target, fence = proof.Receipt.Permit.Target, proof.Receipt.Permit.Assignment.Fence
 		}
@@ -215,9 +215,9 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		var history string
 		switch {
 		case scope.stage != nil:
-			history = s.stagedWorkReadback(&node, work, current.Revision, *scope.stage, watermark, pending)
+			history = s.stagedWorkReadback(ctx, &node, work, current.Revision, *scope.stage, watermark, pending)
 			if conflict != nil {
-				proof, signed := readSignedRouteStage(watermark, s.writer.head)
+				proof, signed := s.readWorkRouteStage(ctx, watermark)
 				observation, valid := readRouteStageConflict(conflict, watermark, proof, s.writer.head)
 				if history != "" && signed && valid {
 					node.Phase, node.ConflictReason = domain.RoutedInstallConflicted, observation.Observation.Reason
@@ -299,7 +299,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	return result, nil
 }
 
-func (s *Store) stagedWorkReadback(node *domain.RoutedNodeStatus, work workRecord, desired uint64,
+func (s *Store) stagedWorkReadback(ctx context.Context, node *domain.RoutedNodeStatus, work workRecord, desired uint64,
 	expected domain.RouteStageIdentity, watermark, pending *mvccpb.KeyValue,
 ) string {
 	if watermark == nil {
@@ -316,7 +316,7 @@ func (s *Store) stagedWorkReadback(node *domain.RoutedNodeStatus, work workRecor
 		return ""
 	}
 	node.Phase = domain.RoutedInstallUnknown
-	signed, ok := readSignedRouteStage(watermark, s.writer.head)
+	signed, ok := s.readWorkRouteStage(ctx, watermark)
 	p := signed.Receipt.Permit
 	release := p.Assignment.Release
 	if !ok || p.Target.Scope != expected.Scope || p.Target.Stage != domain.ActivateIngress ||

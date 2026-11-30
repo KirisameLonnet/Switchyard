@@ -84,3 +84,17 @@ evidence:
       - icsm-1057
     limitations:
       - 不代表真实 Linux/PF 原生接管、断电持久、后继正式启用或新代次发布。1057 保持 active；本轮没有新增实际转发或规模验收。
+  - id: icsm-1086
+    title: 混合后继独立启用、旧进程复活拒绝及接管后发布控制面验收
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/mixed-recovered-publication-2026-12-01.json
+    scenario: 真实 PostgreSQL/etcd 成对恢复、独立接管汇总及正式启用，暂停的两个旧 serve 在新代次启用后继续运行并被拒绝。新代次双副本重新登录，正式提交混合版本 2，八项阶段以明确夹具签名完成；先保留原确认，再显示 Linux 1/PF 2，最后两端确认 2。本地 fence 测试绑定完整接管签名并拒绝请求伪造摘要。
+    version: 48cfb7d 后独立源码树 222323895467c1d59a4b787137547a1ccca2ca52；Go 1.27.4、etcd 3.6.17、Kratos 26.2.0、PostgreSQL 17.7、rootless Docker 29.9.3
+    strength: moderate
+    activity: verification
+    covers:
+      - icsm-1057
+    limitations:
+      - 源、接管及新阶段节点签名均为夹具；旧意图库本轮未停止，没有真实 Linux/PF 接管/更版执行、双栈报文或断电验收。1057 保持 active。

@@ -150,7 +150,7 @@ func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, con
 		}
 	}
 	for i := range replicas.configs {
-		startServeTestReplica(t, ctx, dir, replicas.configs[i], replicas.addresses[i])
+		replicas.processes[i] = startServeTestReplica(t, ctx, dir, replicas.configs[i], replicas.addresses[i])
 	}
 	restarted := wait(mixedLinuxScope, domain.PrepareReturn)
 	if !restarted.Permit.Equal(linuxReturn.Permit) || restarted.revision != linuxReturn.revision {
@@ -187,7 +187,7 @@ func verifyMixedStageSchedule(t *testing.T, ctx context.Context, dir string, con
 		}
 	}
 	if mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE"); mode == mixedRouteRecoveryMode || mode == mixedTakeoverMode {
-		verifyMixedRouteRecoveryRound(t, ctx, dir, config, intent, signers, nodes, linuxActivation.Permit)
+		verifyMixedRouteRecoveryRound(t, ctx, dir, config, intent, signers, nodes, linuxActivation.Permit, first, second, replicas, inputs, candidate)
 		return
 	}
 	if _, err := intent.Delete(ctx, prefix(mixedLinuxScope)+"ready/"+encoded(linuxReturn.Permit.Target.StepID)); err != nil {

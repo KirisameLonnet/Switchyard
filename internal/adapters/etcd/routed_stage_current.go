@@ -68,7 +68,7 @@ func (s *Store) CurrentRouteStage(ctx context.Context, scope domain.NodeRecovery
 	if current == nil {
 		return empty, domain.ErrRouteStageNotIssued
 	}
-	issued, valid := readRouteStageRecord(current, head)
+	issued, valid := s.readPreviousRouteStage(ctx, assignment, current)
 	permit := issued.Permit
 	if valid && permit.Assignment != assignment {
 		return empty, domain.ErrRouteStageNotIssued

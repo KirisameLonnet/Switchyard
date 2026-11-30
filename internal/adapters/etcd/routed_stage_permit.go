@@ -105,9 +105,9 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return known.Permit, nil
 	}
 	if rows[0] != nil {
-		old, ok := readRouteStageRecord(rows[0], s.writer.head)
+		old, ok := s.readPreviousRouteStage(ctx, assignment, rows[0])
 		expiry, _ := time.Parse(time.RFC3339Nano, old.Permit.ExpiresAt)
-		replacing := newerRouteStageAssignment(assignment, target, old.Permit)
+		replacing := s.newerRouteStage(ctx, assignment, target, old.Permit)
 		if !ok || old.Permit.AttemptFence == math.MaxUint64 || rows[2] != nil ||
 			!replacing && (old.Permit.Assignment != assignment || old.Permit.Target != target || now.Before(expiry)) {
 			return empty, domain.ErrRouteStagePermit
@@ -123,7 +123,15 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 			return empty, domain.ErrRouteStagePermit
 		}
 		if proof[1] != nil {
-			signed, valid := readSignedRouteStage(proof[1], s.writer.head)
+			historyHead := s.writer.head
+			if old.Permit.Assignment.Epoch != historyHead.Epoch {
+				takeover, err := s.stageAssignmentTakeover(ctx, assignment)
+				if err != nil || takeover == nil {
+					return empty, domain.ErrRouteStagePermit
+				}
+				historyHead = stageHistoricalHead(historyHead, *takeover)
+			}
+			signed, valid := readSignedRouteStage(proof[1], historyHead)
 			if !valid || !signed.Receipt.Permit.Equal(old.Permit) || !immutableKV(proof[1]) || proof[1].ModRevision <= proof[0].ModRevision {
 				return empty, domain.ErrRouteStagePermit
 			}
@@ -197,7 +205,7 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	}
 	rows, err := transactionReads(view.Responses, len(names))
 	if err != nil || !sameDurableAssignment(rows[0], rows[1]) || conflictIndex >= 0 && rows[conflictIndex] != nil ||
-		!s.stageActivationBaseMatches(permit, rows[watermarkIndex]) {
+		!s.stageActivationBaseMatches(ctx, permit, rows[watermarkIndex]) {
 		return nil, domain.ErrRouteStagePermit
 	}
 	issued, ok := readRouteStageRecord(rows[1], s.writer.head)
@@ -208,7 +216,7 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	if err != nil {
 		return nil, err
 	}
-	if permit.Assignment.PredecessorDigest != "" && s.stagePredecessorMatches(permit.Assignment, rows[watermarkIndex]) &&
+	if permit.Assignment.PredecessorDigest != "" && s.stagePredecessorMatches(ctx, permit.Assignment, rows[watermarkIndex]) &&
 		rows[watermarkIndex].ModRevision != base.PredecessorRevision {
 		return nil, domain.ErrRouteStagePermit
 	}
@@ -295,7 +303,7 @@ func (s *Store) pinRouteStageAssignment(ctx context.Context, assignment domain.R
 		recordCondition(current, rows[0]), recordCondition(history, rows[1]),
 	}
 	if record.PredecessorOperation != "" {
-		_, previous, err := s.pinStagePredecessorHistory(ctx, assignment, record.PredecessorOperation)
+		_, previous, err := s.pinStagePredecessorHistory(ctx, assignment, record.PredecessorOperation, record.Takeover)
 		if err != nil {
 			return empty, err
 		}

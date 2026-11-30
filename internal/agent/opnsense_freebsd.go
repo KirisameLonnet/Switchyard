@@ -20,6 +20,9 @@ const opnsenseJournalSchema = "switchyard.node-opnsense-gateway.v1"
 const opnsenseJournalLimit = 384 << 10
 
 type OPNsenseAssignment struct {
+	stageTakeover                *domain.SignedRouteTakeover
+	stageRouteAssignment         domain.RouteStageAssignment
+	stageRecoverySigner          domain.NodeRecoverySigner
 	UnconfirmedInitial           bool
 	StageStepID                  string
 	StageAssignmentFence         uint64
@@ -274,11 +277,14 @@ func renewVerifiedOPNsenseGateway(ctx context.Context, journal *nodeJournal, rec
 // exact native journal digest; both require its applied gateways as pre-state.
 func advancingOPNsenseRevision(record opnsenseJournalRecord, next OPNsenseAssignment) bool {
 	verified, p := record.Permit, next.Permit
+	sameAuthority := p.AuthorityEpoch == verified.AuthorityEpoch && p.AuthorityGeneration == verified.AuthorityGeneration
+	if !sameAuthority && !recoveredOPNsenseStageRevision(record, next) {
+		return false
+	}
 	if record.Result == nil || record.Recovery == nil || verified.TargetRevision == 0 ||
 		p.TargetRevision <= verified.TargetRevision || p.ExpectedCurrentRevision != verified.TargetRevision ||
 		p.OperationID == verified.OperationID || p.NodeFence <= verified.NodeFence ||
-		p.NodeRecoveryScope != verified.NodeRecoveryScope || p.ReleaseResourceID != verified.ReleaseResourceID || p.AuthorityEpoch != verified.AuthorityEpoch ||
-		p.AuthorityGeneration != verified.AuthorityGeneration || p.PlanHash == verified.PlanHash ||
+		p.NodeRecoveryScope != verified.NodeRecoveryScope || p.ReleaseResourceID != verified.ReleaseResourceID || p.PlanHash == verified.PlanHash ||
 		len(record.Recovery.Rules) != len(next.Rules) {
 		return false
 	}

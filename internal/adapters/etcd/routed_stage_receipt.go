@@ -234,7 +234,7 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 		return nil
 	}
 	now := time.Now()
-	if !sameDurableAssignment(rows[2], rows[0]) || !p.ValidAt(now) || rows[3] != nil || len(rows) == 5 && !s.stagePredecessorMatches(p.Assignment, rows[4]) {
+	if !sameDurableAssignment(rows[2], rows[0]) || !p.ValidAt(now) || rows[3] != nil || len(rows) == 5 && !s.stagePredecessorMatches(ctx, p.Assignment, rows[4]) {
 		return domain.ErrRouteStageReceipt
 	}
 	base, deps, err := s.pinRouteStageExecution(ctx, issued, now)

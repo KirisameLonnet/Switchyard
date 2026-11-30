@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,7 +26,8 @@ import (
 )
 
 func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string, config serveConfig, original *clientv3.Client,
-	signers mixedReleaseSigners, recoveryID string,
+	signers mixedReleaseSigners, recoveryID string, nodes mixedStageNodeClients, first, second *http.Client,
+	replicas routedSchedulingReplicas, inputs domain.CompilationInputs, candidate []byte,
 ) {
 	t.Helper()
 	cluster := func(dsn string) string {
@@ -62,7 +64,7 @@ func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string,
 	if err != nil || len(res.Kvs) != 1 {
 		t.Fatal("restored mixed mirror unavailable")
 	}
-	_, _, _, kratosKey, _, _ := serveTestTLS(t, dir, "route-restored-kratos")
+	providerCA, providerCert, providerKey, kratosKey, _, _ := serveTestTLS(t, dir, "route-restored-kratos")
 	recovery := recoveryReservationConfig{identityCheckpointConfig: pair, RestoredIntent: target, RestoredIntentClusterID: res.Header.ClusterId,
 		RestoredServerKeys: []string{peerKey}, RestoredKratosKeys: []string{kratosKey}, RecoveryID: recoveryID, NextEpoch: "route-successor"}
 	serveTestUseRecoveredRuntime(t, ctx, dir, &recovery, restored)
@@ -198,5 +200,6 @@ func verifyMixedTakeoverAuthority(t *testing.T, ctx context.Context, dir string,
 	if err != nil || len(mirror.Kvs) != 1 || !strings.HasPrefix(string(mirror.Kvs[0].Value), "maintenance:") {
 		t.Fatal("takeover confirmation opened the restored writer")
 	}
-	t.Log("formal mixed route source cohorts, actual paired PostgreSQL/etcd restore, successor reservation, real grant staging, scoped restored mTLS projection and takeover challenge/receipt/aggregate replay passed; native source/takeover signatures are fixtures in this control-plane test, no actual native fencing or activation is claimed")
+	verifyMixedRecoveredPublication(t, ctx, dir, config, recovery, restored, testProviderTLS{providerCA, providerCert, providerKey}, signers, nodes, first, second, replicas, inputs, candidate)
+	t.Log("formal mixed route source cohorts, actual paired PostgreSQL/etcd restore, successor reservation, real grant staging, scoped restored mTLS projection and takeover challenge/receipt/aggregate replay passed; native source/takeover signatures are fixtures in this control-plane test; actual successor activation and publication are covered, native fencing or packet routing is not claimed")
 }

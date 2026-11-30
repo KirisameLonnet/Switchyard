@@ -233,9 +233,9 @@ func (s *Store) routeStageGuardFreshness(ctx context.Context, hold domain.Signed
 	}
 	prior, valid := readSignedRouteStage(rows[0], s.writer.head)
 	assignment := hold.Receipt.Permit.Assignment
-	if valid && prior.Receipt.Permit.Assignment != assignment {
-		signer, found := s.writer.head.routedSigner(target.Scope)
-		if !found || assignment.VerifyPredecessor(prior, signer) != nil {
+	if !valid || prior.Receipt.Permit.Assignment != assignment {
+		_, found := s.writer.head.routedSigner(target.Scope)
+		if !found || !s.stagePredecessorMatches(ctx, assignment, rows[0]) {
 			return "", checks, domain.ErrRouteStageObservation
 		}
 		// The replacement has not activated. Its own protection remains

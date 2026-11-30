@@ -100,3 +100,55 @@ func TestRouteTakeoverRequiresExactSuccessorAndNativeSource(t *testing.T) {
 		})
 	}
 }
+
+func TestRouteTakeoverPredecessorOnlyBridgesItsExactHandoff(t *testing.T) {
+	for _, platform := range []string{"linux", "opnsense"} {
+		t.Run(platform, func(t *testing.T) {
+			key, signer, measurement := routeTakeoverTestFixture(t, platform)
+			takeover, err := SignRouteTakeover(measurement, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			previous := measurement.Challenge.Source.Measurement.Challenge.Activation
+			a := previous.Receipt.Permit.Assignment
+			a.Epoch, a.AuthorityGeneration = measurement.Challenge.NextEpoch, measurement.Challenge.NextGeneration
+			a.Fence, a.ExpectedRevision, a.Release.Revision = 4, 1, 3
+			a.Release.WorkID = "work-" + strings.Repeat("c", 64)
+			a.PredecessorDigest, _ = previous.Digest()
+			a.TakeoverDigest, _ = takeover.Digest()
+			if a.VerifyTakeoverPredecessor(previous, takeover, signer) != nil || a.VerifyPredecessor(previous, signer) == nil {
+				t.Fatal("the handoff must explicitly bridge the exact previous activation")
+			}
+			for _, field := range []string{"takeover", "predecessor", "epoch", "generation", "namespace", "platform", "revision", "fence"} {
+				changed := a
+				switch field {
+				case "takeover":
+					changed.TakeoverDigest = strings.Repeat("f", 64)
+				case "predecessor":
+					changed.PredecessorDigest = strings.Repeat("f", 64)
+				case "epoch":
+					changed.Epoch = "another-successor"
+				case "generation":
+					changed.AuthorityGeneration++
+				case "namespace":
+					changed.Scope.NamespaceID = "other"
+				case "platform":
+					changed.Platform = "other"
+				case "revision":
+					changed.ExpectedRevision++
+				case "fence":
+					changed.Fence = 1
+				}
+				if changed.VerifyTakeoverPredecessor(previous, takeover, signer) == nil {
+					t.Fatalf("%s escaped the signed handoff", field)
+				}
+			}
+			forged := takeover
+			forged.Signature = base64.RawURLEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))
+			a.TakeoverDigest, _ = forged.Digest()
+			if a.VerifyTakeoverPredecessor(previous, forged, signer) == nil {
+				t.Fatal("a matching digest substituted for the node signature")
+			}
+		})
+	}
+}

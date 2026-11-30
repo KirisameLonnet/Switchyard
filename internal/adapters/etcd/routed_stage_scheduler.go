@@ -65,7 +65,7 @@ func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.Route
 	}
 	attempt := uint64(1)
 	if rows[0] != nil {
-		record, valid := readRouteStageRecord(rows[0], s.writer.head)
+		record, valid := s.readPreviousRouteStage(ctx, assignment, rows[0])
 		current := record.Permit
 		if !valid || current.AttemptFence == math.MaxUint64 {
 			return false, ErrRoutedSchedule
@@ -80,11 +80,11 @@ func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.Route
 			if time.Now().Before(expiry) || current.OperationID != scheduledRouteStageID(assignment, target, current.AttemptFence) {
 				return false, nil
 			}
-		} else if !newerRouteStageAssignment(assignment, target, current) {
+		} else if !s.newerRouteStage(ctx, assignment, target, current) {
 			return false, ErrRoutedSchedule
 		}
 		attempt = current.AttemptFence + 1
-	} else if rows[1] != nil || len(rows) == 3 && !s.stagePredecessorMatches(assignment, rows[2]) {
+	} else if rows[1] != nil || len(rows) == 3 && !s.stagePredecessorMatches(ctx, assignment, rows[2]) {
 		return false, ErrRoutedSchedule
 	}
 	_, err = s.IssueRouteStage(ctx, assignment, target.Stage, scheduledRouteStageID(assignment, target, attempt), scheduledRouteStageTTL)
@@ -123,7 +123,7 @@ func (s *Store) checkScheduledRouteStage(ctx context.Context, permit domain.Rout
 	ready := rows[1]
 	active := len(rows) == 3
 	receipt := proofs[1]
-	if receipt == nil && ready == nil && (!active || s.stagePredecessorMatches(permit.Assignment, rows[2])) {
+	if receipt == nil && ready == nil && (!active || s.stagePredecessorMatches(ctx, permit.Assignment, rows[2])) {
 		return false, nil
 	}
 	signed, valid := readSignedRouteStage(receipt, s.writer.head)
