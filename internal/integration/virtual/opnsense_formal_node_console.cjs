@@ -8,7 +8,7 @@ const { promisify } = require('node:util');
 
 const [exchange, container, applyGateway] = process.argv.slice(2);
 const follow = ['observe-follow', 'observe-follow-expiry', 'observe-follow-conflict'].includes(applyGateway);
-const currentObservation = follow || ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport'].includes(applyGateway);
+const currentObservation = follow || ['observe-receipt', 'observe-readiness', 'observe-successor', 'observe-reboot', 'observe-transport', 'observe-ack-loss'].includes(applyGateway);
 const docker = promisify(execFile);
 
 async function until(read, deadline, what, interval = 100) {
@@ -196,9 +196,15 @@ async function run() {
         await publish('/tmp/pf-follow-finished', true);
         return;
       }
-      if (applyGateway === 'observe-transport') {
+      if (['observe-transport', 'observe-ack-loss'].includes(applyGateway)) {
         await until(() => readControlFile('/tmp/pf-report-start'), 12000, 'native receipt transport instructions');
         send('SWY_PF_REPORT_START');
+        if (applyGateway === 'observe-ack-loss') {
+          const [, lost] = await read(/^SWY_PF_ACK_LOST=(\{[^\r\n]+\})\r?\n/m, 45000);
+          await publish('/tmp/pf-ack-lost.json', JSON.parse(lost));
+          await until(() => readControlFile('/tmp/pf-ack-retry'), 12000, 'both Work replicas confirmed before node ACK retry');
+          send('SWY_PF_ACK_RETRY');
+        }
         const [, reported] = await read(/^SWY_PF_TRANSPORT_READY=(\{[^\r\n]+\})\r?\n/m, 39000);
         await publish('/tmp/pf-reported-readiness.json', JSON.parse(reported));
         return;

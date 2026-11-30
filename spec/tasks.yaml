@@ -13419,7 +13419,7 @@ tasks:
       - icsm-929
   - id: icsm-1051
     title: 验收 OPNsense 持久安装回执的真实 Work ACK 丢失
-    status: ready
+    status: done
     priority: high
     intent: verify
     parent: icsm-932
@@ -13429,6 +13429,17 @@ tasks:
       - icsm-98
     dependsOn:
       - icsm-974
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-30T10:26:32.495Z
+      until: 2026-11-30T22:38:53.480Z
+      epoch: 2
+    notes: 独立源码树 ca35a9f 在真实 OPNsense 26.1.11_10 和正式双 Work 验收：首副本成功接受并核对精确签名原子入库后，代理关闭节点 TLS 连接且不返回 ACK；节点实际收到 Unavailable。两个 Work 在任何成功重试前均确认原安装；切换第二副本及再向第一副本精确重放，原签名、原生日志、PF、配置和入库修订均不变，批准/拒绝/独立 TCP 流量实测通过。证据 verification/opnsense-work-ack-loss-2026-11-30.json，ev icsm-1074。
   - id: icsm-1052
     title: 验收 OPNsense 未确认批次经整机断电重启的按批恢复
     status: ready

@@ -2903,3 +2903,17 @@ evidence:
     limitations:
       - 只在显式命令的两个提交后窗口注入，不覆盖原生提交前、磁盘满或整机断电。
       - Linux 上游、PF 下游；相反方向及 OPNsense 上游保护尚未交付，icsm-1055 保持进行中。
+  - id: icsm-1074
+    title: OPNsense 原生持久安装回执的真实 Work ACK 丢失与跨副本精确重放
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: verification/opnsense-work-ack-loss-2026-11-30.json
+    scenario: 正式 Work 返回成功并核对精确签名在同一修订原子入库后，代理关闭节点 TLS 连接且不返回成功 ACK。真实节点收到 Unavailable，两个 Work 在重试前均确认原安装；节点切换第二副本重放，原签名、日志、PF、配置和入库修订保持，批准、拒绝及独立 TCP 流量均实测。
+    version: 基于 cd8eeb0 的独立源码树 ca35a9fdb74943b56372e2c6ecc7af29127778cf；OPNsense 26.1.11_10，FreeBSD 14.3-p16，etcd 3.6.17，Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1051
+    limitations:
+      - 单个 Work、IPv4 TCP 和一次受控 ACK 丢失的显式上报重试；不代表常驻协调、混合 v2、其他持久窗口或规模验收完成。

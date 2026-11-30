@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-30",
+  "tasks": ["icsm-1051", "icsm-932"],
+  "checkout": {
+    "baseCommit": "cd8eeb0950ac553982442fc0bda9fd0e89794b29",
+    "testedSourceTree": "ca35a9fdb74943b56372e2c6ecc7af29127778cf",
+    "scope": "独立 detached 交付树，仅真实 Work ACK 丢失的故障代理、节点脚本和验收接线；不含主工作树的清单与过境开发。源码树在添加本记录和任务进度前固定。"
+  },
+  "environment": {
+    "opnsense": "OPNsense 26.1.11_10 amd64；FreeBSD 14.3-RELEASE-p16；UFS；QEMU KVM；固定只读镜像加一次性写层",
+    "opnsenseImageSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+    "control": "两个正式 serve Work mTLS 监听、Ory Kratos、PostgreSQL 17.7、两套独立 etcd 3.6.17 mTLS 权威",
+    "go": "Go 1.27.4-X:nodwarf5；交付节点为 CGO_ENABLED=0 FreeBSD amd64",
+    "isolation": "私有 rootless Docker 29.9.3，控制容器 network none，QEMU 私有管理连接；报文在原生 VNET 隔离链路传送，无生产网络修改。"
+  },
+  "faultInjection": {
+    "placement": "测试专用 mTLS gRPC 代理位于真实 OPNsense node-opnsense-report 与正式 Work 第一副本之间，向正式入口使用同一隔离节点证书和原签名字节。",
+    "trigger": "正式 RecordOPNsenseReceipt 返回成功后，再核对 etcd 的不可变历史和共享水位在同一修订持久保存精确原签名，才关闭节点 TLS 连接；代理不返回成功 protobuf。",
+    "retryControl": "只先发送不代表安装结果的 gRPC headers，防止透明传输重试掩盖 ACK 丢失。节点实际返回 Unavailable，控制面核对两个副本均确认后才允许节点切换第二个真实 Work 入口重试；代理接收次数必须为 1。"
+  },
+  "runs": [{
+    "command": "SWITCHYARD_PF_TEST_GUARDED=1 SWITCHYARD_PF_TEST_APPLY=observe-ack-loss internal/integration/orykratos/test_isolated.sh serve-opnsense-node",
+    "configuration": "DOCKER_HOST 指向私有 rootless daemon；SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_QEMU_ROOT 和 SWITCHYARD_OPNSENSE_LAB_DISK/SHA256 指向上述固定工具及镜像。",
+    "exit": 0,
+    "transcriptSha256": "3d890a13d29f609830f7286fcdd61ac1007744b8c90cd6b23346e23ee9dcd9fa",
+    "serialSha256": "974fba4258f2e56c099220cf441be9c82ec1195c79d1dd7d9737bface5b7f190",
+    "planHash": "b181546dc1379bb9cc0a92bab76bb5cf55a272df9eb25fd58eea60b8fe9a021d",
+    "outputExcerpt": [
+      "real Work accepted native OPNsense receipt at revision 9; proxy closed the node TLS connection before its response, native CLI returned Unavailable and retained PF, config and signed journal",
+      "actual OPNsense reported its installation and readiness over both official mTLS Work listeners; forged, foreign, expired and wrong-endpoint credentials were refused",
+      "--- PASS: TestIsolatedServeBrowser (80.58s)"
+    ]
+  }, {
+    "command": "make check",
+    "checkout": "上述独立交付源码树；本记录和对应任务、证据说明于其后添加，另经 validate 及工作区检查。",
+    "exit": 0,
+    "transcriptSha256": "acb7d37569e4b03bfa50ed3c43f440a8718e72ca1d3984639d91575637e982dd",
+    "scope": "规范、Go 格式/静态/单元、API 生成一致性、前端测试/类型/构建及工作区检查；复用锁定工具构建及前端依赖。新增隔离测试代码另经带标签编译、静态检查和上述完整实机执行。"
+  }],
+  "scope": [
+    "真实 OPNsense 完成正式编译、发布、授权、管理路径校验、原生 configd 网关安装和持久签名；错误签名、未登记证书、异作用域、过期证书及错误 TLS 服务端名称均拒绝。",
+    "控制面已持久接受而节点没有收到成功 ACK 时，节点命令返回 Unavailable；原生 PF 全规则、config.xml、签名日志和原签名文件的 SHA-256 均不变。批准 TCP 仍走新出口，受管非批准源及越权端口拒绝，独立 ACL 流量保留。",
+    "在任何成功重试前，两个正式 Work 副本均显示精确 Work、PlanHash、目标修订及已确认修订。节点切换第二入口，再向第一入口精确重放，保持首次历史和确认水位的原字节及入库修订。",
+    "节点再次执行原签名安装命令返回相同签名，本地原生日志、配置和 PF 不变；批准、拒绝和独立报文再次实测。新鲜签名就绪通过两个正式入口精确重放，原安装记录不被推进或替换。"
+  ],
+  "limitations": [
+    "单份 Work、单个 IPv4 TCP 作用域、一次受控 ACK 丢失及显式上报重试；不将其视为所有平台、所有持久窗口或所有通信故障的覆盖。",
+    "常驻协调、混合 v2 阶段、未确认批次整机断电、跨版本接管和最终规模验收另验。本记录只完成 icsm-1051 的明确停止条件。"
+  ]
+}

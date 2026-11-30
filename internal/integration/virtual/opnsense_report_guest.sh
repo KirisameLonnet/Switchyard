@@ -28,8 +28,13 @@ exercise_opnsense_report() {
   jq '.installation.activeRulesSha256 = ("0" * 64)' "$work/pf-signed.json" > "$work/pf-tampered-signature.json"
   reject_opnsense_report FailedPrecondition assigned --receipt "$work/pf-tampered-signature.json"
   reject_observe 'OPNsense assignment is stale or not authorized' "$work/pf-node.json"
-  report_opnsense assigned --receipt "$work/pf-signed.json"
-  report_opnsense replica --receipt "$work/pf-signed.json"
+  if [ -r /mnt/probe/ack-loss.sh ]; then
+    . /mnt/probe/ack-loss.sh
+    exercise_opnsense_ack_loss
+  else
+    report_opnsense assigned --receipt "$work/pf-signed.json"
+    report_opnsense replica --receipt "$work/pf-signed.json"
+  fi
 
   /mnt/probe/switchyard node-opnsense-observe --config "$work/pf-node.json" --management "$client_dir/management.json" \
     --sign-key "$client_dir/routed-signing.seed" > "$work/pf-report-ready.json"

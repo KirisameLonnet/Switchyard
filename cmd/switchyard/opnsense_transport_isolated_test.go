@@ -25,7 +25,11 @@ const pfReceiptFirst = "127.0.0.1:8555"
 const pfReceiptSecond = "127.0.0.1:8557"
 
 func opnsenseTransportFixture() bool {
-	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-transport"
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-transport" || opnsenseAckLossFixture()
+}
+
+func opnsenseAckLossFixture() bool {
+	return os.Getenv("SWITCHYARD_PF_TEST_APPLY") == "observe-ack-loss"
 }
 
 func opnsenseReportFixture() bool {
@@ -36,6 +40,9 @@ func stageGuestReceiptConfig(t *testing.T, dir string, serverPEM []byte, machine
 	t.Helper()
 	first := nodeReceiptEndpoint{
 		Address: "10.0.2.2:8555", CAPEM: string(serverPEM), ServerName: "127.0.0.1",
+	}
+	if opnsenseAckLossFixture() {
+		writeServeTestFile(t, filepath.Join(dir, "work-client-ca.pem"), []byte(machines.caPEM))
 	}
 	for _, peer := range []struct {
 		name string
@@ -57,6 +64,11 @@ func stageGuestReceiptConfig(t *testing.T, dir string, serverPEM []byte, machine
 		clear(key)
 		writeServeTestJSON(t, filepath.Join(dir, "work-"+peer.name+".json"), endpoint)
 		if peer.name == "assigned" {
+			if opnsenseAckLossFixture() {
+				fault := endpoint
+				fault.Address = "10.0.2.2:8559"
+				writeServeTestJSON(t, filepath.Join(dir, "work-ack-loss.json"), fault)
+			}
 			_, port, _ := net.SplitHostPort(pfReceiptSecond)
 			endpoint.Address = net.JoinHostPort("10.0.2.2", port)
 			writeServeTestJSON(t, filepath.Join(dir, "work-replica.json"), endpoint)
@@ -66,9 +78,21 @@ func stageGuestReceiptConfig(t *testing.T, dir string, serverPEM []byte, machine
 	}
 }
 
-func verifyOPNsenseGuestTransport(t *testing.T, ctx context.Context, prefix string, intent *clientv3.Client, proof domain.SignedOPNsenseInstallation) {
+func verifyOPNsenseGuestTransport(t *testing.T, ctx context.Context, prefix string, intent *clientv3.Client,
+	proof domain.SignedOPNsenseInstallation, checkConfirmed func(),
+) {
 	t.Helper()
+	var fault *pfReceiptACKLossProxy
+	if opnsenseAckLossFixture() {
+		fault = startPFReceiptACKLossProxy(t, prefix, intent, proof)
+	}
 	writeServeTestFile(t, "/tmp/pf-report-start", []byte("start\n"))
+	var acceptedRevision int64
+	if fault != nil {
+		acceptedRevision = verifyPFReceiptACKLost(t, ctx, fault, proof)
+		checkConfirmed()
+		writeServeTestFile(t, "/tmp/pf-ack-retry", []byte("retry\n"))
+	}
 	const observation = "/tmp/pf-reported-readiness.json"
 	waitServeTestWithin(t, ctx, nil, 42*time.Second, "native OPNsense reports to both provisioned mTLS Work listeners", func() bool {
 		_, err := os.Stat(observation)
@@ -101,6 +125,9 @@ func verifyOPNsenseGuestTransport(t *testing.T, ctx context.Context, prefix stri
 		!bytes.Equal(history[0].Value, exact) || !bytes.Equal(watermark[0].Value, exact) ||
 		!bytes.Equal(sample[0].Value, []byte(testJSON(t, readiness))) {
 		t.Fatal("cross-replica native reporting rewrote or corrupted the signed installation or readiness")
+	}
+	if fault != nil && (history[0].ModRevision != acceptedRevision || fault.requests.Load() != 1) {
+		t.Fatal("ACK loss caused duplicate upstream attempts or changed the durable receipt during replay")
 	}
 	t.Log("actual OPNsense reported its installation and readiness over both official mTLS Work listeners; forged, foreign, expired and wrong-endpoint credentials were refused")
 }

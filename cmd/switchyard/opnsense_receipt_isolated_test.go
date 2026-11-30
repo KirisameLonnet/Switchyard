@@ -61,7 +61,10 @@ func verifyOPNsenseGuestReceipt(t *testing.T, ctx context.Context, dir, operator
 		t.Fatal("the actual OPNsense node did not sign the precise native operation")
 	}
 	if opnsenseTransportFixture() {
-		verifyOPNsenseGuestTransport(t, ctx, prefix, intent, proof)
+		verifyOPNsenseGuestTransport(t, ctx, prefix, intent, proof, func() {
+			checkWork(first, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED, permit.TargetRevision)
+			checkWork(second, v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED, permit.TargetRevision)
+		})
 		const confirmed = v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED
 		checkWork(first, confirmed, permit.TargetRevision)
 		checkWork(second, confirmed, permit.TargetRevision)

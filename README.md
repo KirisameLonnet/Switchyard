@@ -258,7 +258,7 @@ Linux 节点可通过 `switchyard node-prepare --config NODE_CONFIG --plan PLAN_
 
 观察入口可追加 `--sign-key FILE` 签署当前状态，运维使用 `switchyard record-opnsense-readiness --config OPERATOR_CONFIG --observation FILE` 收录。收录时核对原安装回执、当前发布及输入代次。真实来宾已验证签名收录、原样重试与过期拒绝。[签名就绪验收](verification/opnsense-probe-budget-2026-11-26.json)
 
-OPNsense 节点通过 `switchyard node-opnsense-report --config RECEIVER_FILE --receipt FILE` 上报安装。将 `--receipt` 换为 `--readiness` 可上报当前签名观察。私有接收端配置包含 `address`、`caPem`、`clientCertFile`、`clientKeyFile`，以及需要指定 TLS 验证名称时的 `tlsServerName`。Work mTLS 监听通过 `routedReceiptNodes` 将客户端证书摘要绑定到精确作用域，再进行独立签名与许可核对。[OPNsense 原生 Work mTLS 上报验收](verification/opnsense-work-report-2026-11-26.json)
+OPNsense 节点通过 `switchyard node-opnsense-report --config RECEIVER_FILE --receipt FILE` 上报安装。将 `--receipt` 换为 `--readiness` 可上报当前签名观察。私有接收端配置包含 `address`、`caPem`、`clientCertFile`、`clientKeyFile`，以及需要指定 TLS 验证名称时的 `tlsServerName`。Work mTLS 监听通过 `routedReceiptNodes` 将客户端证书摘要绑定到精确作用域，再进行独立签名与许可核对。成功 ACK 丢失后，用原签名向另一个正式副本精确重试。[OPNsense 原生 Work mTLS 上报验收](verification/opnsense-work-report-2026-11-26.json) · [真实 ACK 丢失与重试验收](verification/opnsense-work-ack-loss-2026-11-30.json)
 
 `switchyard node-opnsense-follow --config FILE` 在已运行本地 `switchyard_gateway` 恢复服务的设备上启动常驻节点。私有配置包含 `authority`、`scope`、`leases`、`management`、`signingKey` 和 `receipt`，其中 `receipt` 使用相同 Work mTLS 参数。只读节点权限覆盖自身的 `opnsense-current`、`opnsense-confirmed`、`opnsense-operations/` 与 `opnsense-receipts/`，以及该作用域领取制品所需的当前发布与依赖记录。节点在上报前持久保存签名原件，进程重启可重试同一回执，中心确认后定期重查原生状态并上报就绪。[常驻节点与自动签发验收](verification/opnsense-automatic-follow-2026-11-26.json)
 
