@@ -211,6 +211,8 @@ var WorkService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
+	RoutedReceiptService_CurrentRoleBinding_FullMethodName               = "/switchyard.v1.RoutedReceiptService/CurrentRoleBinding"
+	RoutedReceiptService_RecordRoleBindingReceipt_FullMethodName         = "/switchyard.v1.RoutedReceiptService/RecordRoleBindingReceipt"
 	RoutedReceiptService_RecordRoutedReceipt_FullMethodName              = "/switchyard.v1.RoutedReceiptService/RecordRoutedReceipt"
 	RoutedReceiptService_RecordRoutedConflict_FullMethodName             = "/switchyard.v1.RoutedReceiptService/RecordRoutedConflict"
 	RoutedReceiptService_RecordOPNsenseReceipt_FullMethodName            = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReceipt"
@@ -236,6 +238,8 @@ const (
 // RoutedReceiptService accepts verified native installation observations from
 // provisioned nodes on the mutually authenticated control-plane listener.
 type RoutedReceiptServiceClient interface {
+	CurrentRoleBinding(ctx context.Context, in *CurrentRoleBindingRequest, opts ...grpc.CallOption) (*CurrentRoleBindingResponse, error)
+	RecordRoleBindingReceipt(ctx context.Context, in *RecordRoleBindingReceiptRequest, opts ...grpc.CallOption) (*RecordRoleBindingReceiptResponse, error)
 	RecordRoutedReceipt(ctx context.Context, in *RecordRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordRoutedReceiptResponse, error)
 	RecordRoutedConflict(ctx context.Context, in *RecordRoutedConflictRequest, opts ...grpc.CallOption) (*RecordRoutedConflictResponse, error)
 	RecordOPNsenseReceipt(ctx context.Context, in *RecordOPNsenseReceiptRequest, opts ...grpc.CallOption) (*RecordOPNsenseReceiptResponse, error)
@@ -260,6 +264,26 @@ type routedReceiptServiceClient struct {
 
 func NewRoutedReceiptServiceClient(cc grpc.ClientConnInterface) RoutedReceiptServiceClient {
 	return &routedReceiptServiceClient{cc}
+}
+
+func (c *routedReceiptServiceClient) CurrentRoleBinding(ctx context.Context, in *CurrentRoleBindingRequest, opts ...grpc.CallOption) (*CurrentRoleBindingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CurrentRoleBindingResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_CurrentRoleBinding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) RecordRoleBindingReceipt(ctx context.Context, in *RecordRoleBindingReceiptRequest, opts ...grpc.CallOption) (*RecordRoleBindingReceiptResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordRoleBindingReceiptResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordRoleBindingReceipt_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *routedReceiptServiceClient) RecordRoutedReceipt(ctx context.Context, in *RecordRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordRoutedReceiptResponse, error) {
@@ -429,6 +453,8 @@ func (c *routedReceiptServiceClient) RecordRouteStageGuardObservation(ctx contex
 // RoutedReceiptService accepts verified native installation observations from
 // provisioned nodes on the mutually authenticated control-plane listener.
 type RoutedReceiptServiceServer interface {
+	CurrentRoleBinding(context.Context, *CurrentRoleBindingRequest) (*CurrentRoleBindingResponse, error)
+	RecordRoleBindingReceipt(context.Context, *RecordRoleBindingReceiptRequest) (*RecordRoleBindingReceiptResponse, error)
 	RecordRoutedReceipt(context.Context, *RecordRoutedReceiptRequest) (*RecordRoutedReceiptResponse, error)
 	RecordRoutedConflict(context.Context, *RecordRoutedConflictRequest) (*RecordRoutedConflictResponse, error)
 	RecordOPNsenseReceipt(context.Context, *RecordOPNsenseReceiptRequest) (*RecordOPNsenseReceiptResponse, error)
@@ -455,6 +481,12 @@ type RoutedReceiptServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedRoutedReceiptServiceServer struct{}
 
+func (UnimplementedRoutedReceiptServiceServer) CurrentRoleBinding(context.Context, *CurrentRoleBindingRequest) (*CurrentRoleBindingResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CurrentRoleBinding not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordRoleBindingReceipt(context.Context, *RecordRoleBindingReceiptRequest) (*RecordRoleBindingReceiptResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordRoleBindingReceipt not implemented")
+}
 func (UnimplementedRoutedReceiptServiceServer) RecordRoutedReceipt(context.Context, *RecordRoutedReceiptRequest) (*RecordRoutedReceiptResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordRoutedReceipt not implemented")
 }
@@ -522,6 +554,42 @@ func RegisterRoutedReceiptServiceServer(s grpc.ServiceRegistrar, srv RoutedRecei
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&RoutedReceiptService_ServiceDesc, srv)
+}
+
+func _RoutedReceiptService_CurrentRoleBinding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CurrentRoleBindingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).CurrentRoleBinding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_CurrentRoleBinding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).CurrentRoleBinding(ctx, req.(*CurrentRoleBindingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_RecordRoleBindingReceipt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordRoleBindingReceiptRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordRoleBindingReceipt(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordRoleBindingReceipt_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordRoleBindingReceipt(ctx, req.(*RecordRoleBindingReceiptRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _RoutedReceiptService_RecordRoutedReceipt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -819,6 +887,14 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "switchyard.v1.RoutedReceiptService",
 	HandlerType: (*RoutedReceiptServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CurrentRoleBinding",
+			Handler:    _RoutedReceiptService_CurrentRoleBinding_Handler,
+		},
+		{
+			MethodName: "RecordRoleBindingReceipt",
+			Handler:    _RoutedReceiptService_RecordRoleBindingReceipt_Handler,
+		},
 		{
 			MethodName: "RecordRoutedReceipt",
 			Handler:    _RoutedReceiptService_RecordRoutedReceipt_Handler,

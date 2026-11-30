@@ -125,6 +125,7 @@ func TestIsolatedRoleBindingInstallation(t *testing.T) {
 		}
 		p := domain.RoleBindingPlanPermit{SchemaVersion: domain.RoleBindingPermitVersion, TenantID: subject.TenantID, NodeID: subject.NodeID, NamespaceID: scope.NamespaceID, ResourceID: resource, WorkID: fmt.Sprintf("work-%d", revision), TargetRevision: revision, InputGeneration: inputs.Generation, PlanHash: hash, ArtifactDigest: bindingHash(raw), AuthorityEpoch: "kernel-test-epoch", AuthorityGeneration: 1, NodeFence: revision, OperationID: fmt.Sprintf("native-binding-%d", revision), ExpiresAt: time.Now().UTC().Add(2 * time.Minute).Truncate(time.Second).Format(time.RFC3339)}
 		if receipt != nil {
+			p.NodeFence = receipt.Installation.Permit.NodeFence + 1
 			p.ExpectedCurrentRevision = receipt.Installation.Permit.TargetRevision
 			p.PreviousReceiptSHA256 = bindingHash(encode(receipt))
 		}
@@ -146,6 +147,24 @@ func TestIsolatedRoleBindingInstallation(t *testing.T) {
 	if replay := apply(); replay != first {
 		t.Fatal("native receipt changed on replay")
 	}
+	beforeRenewal := chain()
+	oldAttempt := assigned
+	assigned.Permit.NodeFence++
+	assigned.Permit.OperationID = "native-binding-renewal"
+	first = apply()
+	if !bytes.Equal(beforeRenewal, chain()) || first.Installation.Permit.NodeFence != 2 {
+		t.Fatal("renewal rewrote an already installed native target")
+	}
+	saved, found, err := ReadRoleBindingReceipt(directory, resource, "kernel-test-authority", signer)
+	if err != nil || !found || saved != first {
+		t.Fatalf("renewed durable receipt was not recoverable: %v", err)
+	}
+	currentAttempt := assigned
+	assigned = oldAttempt
+	if _, err := ApplyRoleBinding(ctx, directory, nftPath, lease, "kernel-test-authority", signer, key, authorize); !errors.Is(err, ErrBlockState) || !bytes.Equal(beforeRenewal, chain()) {
+		t.Fatalf("older attempt bypassed the local fence: %v", err)
+	}
+	assigned = currentAttempt
 	probe("198.51.100.2", false)
 	probe("2001:db8:2::2", false)
 	for _, address := range []string{"198.51.100.10", "198.51.100.20", "2001:db8:2::10", "2001:db8:2::20", "203.0.113.2", "2001:db8:3::2"} {
@@ -193,6 +212,8 @@ func TestIsolatedRoleBindingInstallation(t *testing.T) {
 	if _, err := ApplyRoleBinding(ctx, directory, nftPath, lease, "kernel-test-authority", signer, key, changing); !errors.Is(err, domain.ErrRoleBindingInstallation) || !bytes.Equal(before, chain()) {
 		t.Fatalf("revocation wrote native rules: %v", err)
 	}
+	assigned.Permit.NodeFence++
+	assigned.Permit.OperationID = "native-binding-pending-renewal"
 	clearReceipt := apply()
 	if replay := apply(); replay != clearReceipt {
 		t.Fatal("clear receipt changed on replay")

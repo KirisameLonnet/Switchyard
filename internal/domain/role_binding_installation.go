@@ -12,6 +12,12 @@ const RoleBindingPermitVersion = "switchyard.role-binding-permit.v1"
 const RoleBindingInstallationVersion = "switchyard.role-binding-installation.v1"
 
 var ErrRoleBindingInstallation = errors.New("role binding installation is invalid or not authorized")
+var ErrRoleBindingNotIssued = errors.New("no role binding assignment has been issued")
+
+type RoleBindingCurrent struct {
+	Permit   RoleBindingPlanPermit
+	Recorded bool
+}
 
 // RoleBindingPlanPermit is a separate execution protocol. Neither an initial
 // block permit nor a routed permit authorizes binding installation or removal.
@@ -39,6 +45,18 @@ type RoleBindingPlanPermit struct {
 
 func (p RoleBindingPlanPermit) RecoveryScope() NodeRecoveryScope {
 	return NodeRecoveryScope{TenantID: p.TenantID, NodeID: p.NodeID, NamespaceID: p.NamespaceID}
+}
+
+// MatchesTarget compares the immutable execution target and its confirmed
+// native predecessor. Renewal changes only the attempt, fence and deadline.
+func (p RoleBindingPlanPermit) MatchesTarget(other RoleBindingPlanPermit) bool {
+	if !p.Valid() || !other.Valid() {
+		return false
+	}
+	p.OperationID, other.OperationID = "", ""
+	p.NodeFence, other.NodeFence = 0, 0
+	p.ExpiresAt, other.ExpiresAt = "", ""
+	return p == other
 }
 
 func (p RoleBindingPlanPermit) Valid() bool {

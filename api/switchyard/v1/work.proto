@@ -30,6 +30,8 @@ service WorkService {
 // RoutedReceiptService accepts verified native installation observations from
 // provisioned nodes on the mutually authenticated control-plane listener.
 service RoutedReceiptService {
+  rpc CurrentRoleBinding(CurrentRoleBindingRequest) returns (CurrentRoleBindingResponse);
+  rpc RecordRoleBindingReceipt(RecordRoleBindingReceiptRequest) returns (RecordRoleBindingReceiptResponse);
   rpc RecordRoutedReceipt(RecordRoutedReceiptRequest) returns (RecordRoutedReceiptResponse);
   rpc RecordRoutedConflict(RecordRoutedConflictRequest) returns (RecordRoutedConflictResponse);
   rpc RecordOPNsenseReceipt(RecordOPNsenseReceiptRequest) returns (RecordOPNsenseReceiptResponse);
@@ -47,6 +49,25 @@ service RoutedReceiptService {
   rpc ClaimRouteStageGuardObservation(ClaimRouteStageGuardObservationRequest) returns (ClaimRouteStageGuardObservationResponse);
   rpc RecordRouteStageGuardObservation(RecordRouteStageGuardObservationRequest) returns (RecordRouteStageGuardObservationResponse);
 }
+
+message CurrentRoleBindingRequest {
+  // Node/tenant/namespace are bound to the authenticated node certificate.
+  string resource_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message CurrentRoleBindingResponse {
+  // Canonical switchyard.role-binding-permit.v1. Discovery grants no execution.
+  bytes permit = 1;
+  // Exact historical acknowledgement; this does not describe current health.
+  bool recorded = 2;
+}
+
+message RecordRoleBindingReceiptRequest {
+  // Canonical switchyard.role-binding-installation.v1 signed envelope.
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordRoleBindingReceiptResponse {}
 
 message RecordRoutedReceiptRequest {
   // Canonical switchyard.routed-installation-receipt.v1 signed envelope.

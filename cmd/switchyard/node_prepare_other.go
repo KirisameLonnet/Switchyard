@@ -15,6 +15,10 @@ func runNodeBindingApply(_ []string, _ io.Writer) error {
 	return errors.New("node-binding-apply requires Linux")
 }
 
+func runNodeBindingWatch(_ []string, _ io.Writer) error {
+	return errors.New("node-binding-watch requires Linux")
+}
+
 func runNodeLinuxInventory(_ []string, _ io.Writer) error {
 	return errors.New("node-linux-inventory requires Linux")
 }

@@ -39,6 +39,12 @@ import (
 const roleBindingServeMode = "serve-role-binding"
 const roleBindingFirstGRPC = "127.0.0.1:8561"
 const roleBindingSecondGRPC = "127.0.0.1:8562"
+const roleBindingFirstWorkGRPC = "127.0.0.1:8563"
+const roleBindingSecondWorkGRPC = "127.0.0.1:8564"
+
+func roleBindingServeSubjects() []domain.RoleBindingSubject {
+	return []domain.RoleBindingSubject{{TenantID: inventoryNativeScope.TenantID, NodeID: inventoryNativeScope.NodeID, IngressPointID: "point-a", SubjectID: "role-a"}, {TenantID: inventoryNativeScope.TenantID, NodeID: inventoryNativeScope.NodeID, IngressPointID: "point-b", SubjectID: "role-b"}}
+}
 
 func roleBindingMachineConnection(t *testing.T, address string, serverPEM []byte, certificate tls.Certificate) *grpc.ClientConn {
 	t.Helper()
@@ -97,7 +103,41 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 		}
 		return &out
 	}
-	subjects := []domain.RoleBindingSubject{{TenantID: inventoryNativeScope.TenantID, NodeID: inventoryNativeScope.NodeID, IngressPointID: "point-a", SubjectID: "role-a"}, {TenantID: inventoryNativeScope.TenantID, NodeID: inventoryNativeScope.NodeID, IngressPointID: "point-b", SubjectID: "role-b"}}
+	subjects := roleBindingServeSubjects()
+	firstNode := v1.NewRoutedReceiptServiceClient(roleBindingMachineConnection(t, roleBindingFirstWorkGRPC, serverPEM, machines.authorized))
+	secondNode := v1.NewRoutedReceiptServiceClient(roleBindingMachineConnection(t, roleBindingSecondWorkGRPC, serverPEM, machines.authorized))
+	acknowledge := func(revision uint64) {
+		t.Helper()
+		var permit domain.RoleBindingPlanPermit
+		waitServeTestWithin(t, ctx, nil, 8*time.Second, "automatic binding assignment", func() bool {
+			current, err := firstNode.CurrentRoleBinding(ctx, &v1.CurrentRoleBindingRequest{ResourceId: domain.RoleBindingResourceID(subjects[0])})
+			return err == nil && json.Unmarshal(current.Permit, &permit) == nil && permit.TargetRevision == revision
+		})
+		if permit.NodeFence != revision || permit.ExpectedCurrentRevision != revision-1 {
+			t.Fatalf("automatic native predecessor/fence: %+v", permit)
+		}
+		receipt, err := domain.SignRoleBindingInstallation(domain.RoleBindingInstallation{SchemaVersion: domain.RoleBindingInstallationVersion, AuthorityID: config.Recovery.AuthorityID, Permit: permit, ObservedDigest: strings.Repeat("a", 64)}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := []byte(testJSON(t, receipt))
+		if _, err := firstNode.RecordRoleBindingReceipt(ctx, &v1.RecordRoleBindingReceiptRequest{SignedReceipt: raw}); err != nil {
+			t.Fatalf("formal binding acknowledgement: %v", err)
+		}
+		if _, err := secondNode.RecordRoleBindingReceipt(ctx, &v1.RecordRoleBindingReceiptRequest{SignedReceipt: raw}); err != nil {
+			t.Fatalf("peer receipt replay: %v", err)
+		}
+		current, err := secondNode.CurrentRoleBinding(ctx, &v1.CurrentRoleBindingRequest{ResourceId: permit.ResourceID})
+		if err != nil || !current.GetRecorded() {
+			t.Fatalf("peer binding confirmation: %v", err)
+		}
+		foreign := receipt.Installation
+		foreign.Permit.NodeID = "different-native-node"
+		other, _ := domain.SignRoleBindingInstallation(foreign, key)
+		if _, err := firstNode.RecordRoleBindingReceipt(ctx, &v1.RecordRoleBindingReceiptRequest{SignedReceipt: []byte(testJSON(t, other))}); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("certificate borrowed a foreign node scope: %v", err)
+		}
+	}
 	machine := "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0])
 	change := initial[inventoryNativeScope.TenantID]
 	change.OperationID = "binding-grants"
@@ -190,6 +230,10 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 	if protojson.Unmarshal(call(second, "/v1/role-binding:submit", submit, 200), &replay) != nil || !proto.Equal(&committed, &replay) {
 		t.Fatal("cross-serve binding replay changed outcome")
 	}
+	acknowledge(1)
+	if _, err := secondNode.CurrentRoleBinding(ctx, &v1.CurrentRoleBindingRequest{ResourceId: domain.RoleBindingResourceID(subjects[1])}); status.Code(err) != codes.NotFound {
+		t.Fatalf("another access role inherited native execution: %v", err)
+	}
 	if result := get(second, subjects[0], 200); result.Revision != 1 || !result.Binding.GetManaged() {
 		t.Fatal("committed binding not readable")
 	}
@@ -249,6 +293,7 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 	if wins != 1 || conflicts != 1 {
 		t.Fatal("same baseline committed twice")
 	}
+	acknowledge(2)
 	change.OperationID = "binding-machine-policy-read"
 	change.ExpectedRevision = 2
 	change.Read = append(change.Read, policy.Grant{Actor: machine, Resource: "policy", Operation: controller.IntentReadOperation})
@@ -271,6 +316,11 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 	}
 	if result, err := machineSecond.SubmitRoleBinding(ctx, submit); err != nil || !proto.Equal(machineCommit, result) {
 		t.Fatalf("machine cross-serve replay: %+v %v", result, err)
+	}
+	acknowledge(3)
+	unauthorizedNode := v1.NewRoutedReceiptServiceClient(roleBindingMachineConnection(t, roleBindingFirstWorkGRPC, serverPEM, machines.unassigned))
+	if _, err := unauthorizedNode.CurrentRoleBinding(ctx, &v1.CurrentRoleBindingRequest{ResourceId: committed.ResourceId}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("unregistered certificate discovered node operations: %v", err)
 	}
 	unauthorized := v1.NewRoleBindingServiceClient(roleBindingMachineConnection(t, roleBindingFirstGRPC, serverPEM, machines.unassigned))
 	if _, err := unauthorized.GetRoleBinding(ctx, &v1.GetRoleBindingRequest{TenantId: subjects[0].TenantID, NodeId: subjects[0].NodeID, IngressPointId: subjects[0].IngressPointID, SubjectId: subjects[0].SubjectID}); status.Code(err) != codes.PermissionDenied {
@@ -324,6 +374,7 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 	if protojson.Unmarshal(call(first, "/v1/role-binding:submit", submit, 200), &removed) != nil || removed.Revision != 4 {
 		t.Fatal("unbind result")
 	}
+	acknowledge(4)
 	if result := get(second, subjects[0], 200); result.Revision != 4 || result.Binding.GetManaged() || result.Binding.Policy != nil {
 		t.Fatal("unbound revision not readable")
 	}
@@ -354,5 +405,5 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 	change.Commit = initial[inventoryNativeScope.TenantID].Commit
 	runServeTestAuthorize(t, ctx, dir, operator, change, 5)
 	call(second, "/v1/role-binding:submit", submit, 403)
-	t.Log("formal HTTPS and mTLS binding APIs across two serve processes verified scoped unbound reads, independent policy-read permission, exact replay, CAS, template pinning, stale input rejection, owned unbind after source loss and Work/audit linkage; signed fixture inputs did not imply native installation")
+	t.Log("formal HTTPS/mTLS APIs across two serve processes verified scoped binding reads, CAS, template pinning, stale inputs, automatic exact Work assignments, certificate-scoped signed acknowledgement/replay and offline owned unbind; signed fixture inputs/receipts did not imply native installation")
 }

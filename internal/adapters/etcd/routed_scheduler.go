@@ -39,6 +39,7 @@ type routedDeploymentTarget struct {
 	plans           []compiler.LinuxHostNativePlan
 	pfPlans         []compiler.OPNsenseNativePlan
 	stagedScopes    []compiler.StagedRouteStep
+	binding         *compiler.RoleBindingCompilation
 }
 
 func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourceScope) (RoutedScheduleObservation, error) {
@@ -150,7 +151,11 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 	case compiler.OpenWrtBlockReleaseSchema:
 		return empty, at, nil
 	case compiler.RoleBindingReleaseSchema:
-		return empty, at, nil
+		var binding compiler.RoleBindingCompilation
+		binding, err = compiler.VerifyRoleBindingRelease(artifact, work.TenantID, work.ResourceID, work.PlanHash)
+		if err == nil {
+			target.binding = &binding
+		}
 	default:
 		switch {
 		case compiler.IsLinuxHostPlan(format.SchemaVersion):

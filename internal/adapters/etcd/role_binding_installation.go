@@ -115,6 +115,32 @@ func verifiedBindingReceipt(kv *mvccpb.KeyValue, h WriterHead, p domain.RoleBind
 	return r, bytes.Equal(raw, kv.Value)
 }
 
+func (s *Store) pinBindingReceiptHistory(ctx context.Context, proof domain.SignedRoleBindingInstallation, watermark *mvccpb.KeyValue) ([]clientv3.Cmp, error) {
+	p := proof.Installation.Permit
+	verified, ok := verifiedBindingReceipt(watermark, s.writer.head, p)
+	if !ok || verified != proof {
+		return nil, domain.ErrRoleBindingInstallation
+	}
+	_, operation, receipt, _ := bindingInstallationKeys(s.root, p)
+	view, err := s.txn(ctx).Then(clientv3.OpGet(operation), clientv3.OpGet(receipt)).Commit()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := transactionReads(view.Responses, 2)
+	if err != nil {
+		return nil, err
+	}
+	a, ok := decodeBindingAssignment(rows[0])
+	if !ok || !immutableKV(rows[0]) || a.Permit != p || !immutableKV(rows[1]) || !durableAuthRecord(rows[1], maxRoutedReceipt) ||
+		rows[1].CreateRevision <= rows[0].CreateRevision || rows[1].ModRevision != watermark.ModRevision || !bytes.Equal(rows[1].Value, watermark.Value) {
+		return nil, domain.ErrRoleBindingInstallation
+	}
+	if _, err := bindingArtifact(a); err != nil {
+		return nil, err
+	}
+	return []clientv3.Cmp{recordCondition(operation, rows[0]), recordCondition(receipt, rows[1])}, nil
+}
+
 // IssueRoleBindingPlan is an explicit operator action. It does not infer a
 // predecessor from a published revision: the prior native receipt is required.
 func (s *Store) IssueRoleBindingPlan(ctx context.Context, p domain.RoleBindingPlanPermit) error {
@@ -158,24 +184,52 @@ func (s *Store) IssueRoleBindingPlan(ctx context.Context, p domain.RoleBindingPl
 	} else {
 		old, ok := decodeBindingAssignment(rows[0])
 		if !ok || old.Permit.AuthorityEpoch != p.AuthorityEpoch || old.Permit.AuthorityGeneration != p.AuthorityGeneration ||
-			old.Permit.NodeFence == math.MaxUint64 || p.NodeFence != old.Permit.NodeFence+1 || p.ExpectedCurrentRevision != old.Permit.TargetRevision {
+			old.Permit.NodeFence == math.MaxUint64 || p.NodeFence != old.Permit.NodeFence+1 {
 			return domain.ErrRoleBindingInstallation
 		}
-		previous, ok := verifiedBindingReceipt(rows[2], s.writer.head, old.Permit)
-		if !ok || digestBytes(rows[2].Value) != p.PreviousReceiptSHA256 || previous.Installation.ObservedDigest != plan.NativePlans[0].Program.ExpectedBaseDigest {
-			return domain.ErrRoleBindingInstallation
+		if old.Permit.MatchesTarget(p) {
+			// An unconfirmed attempt may be renewed without inventing an
+			// installation predecessor or changing the frozen native program.
+			// A confirmed attempt is never automatically replaced.
+			_, oldOp, _, _ := bindingInstallationKeys(s.root, old.Permit)
+			proof, err := s.txn(ctx).Then(clientv3.OpGet(oldOp)).Commit()
+			if err != nil {
+				return err
+			}
+			prior, err := transactionReads(proof.Responses, 1)
+			if err != nil || !sameDurableAssignment(rows[0], prior[0]) ||
+				old.Predecessor == nil && rows[2] != nil || old.Predecessor != nil && (rows[2] == nil || digestBytes(rows[2].Value) != p.PreviousReceiptSHA256) {
+				return domain.ErrRoleBindingInstallation
+			}
+			a.Predecessor = old.Predecessor
+			conditions = append(conditions, recordCondition(oldOp, prior[0]))
+			if old.Predecessor != nil {
+				history, err := s.pinBindingReceiptHistory(ctx, *old.Predecessor, rows[2])
+				if err != nil {
+					return err
+				}
+				conditions = append(conditions, history...)
+			}
+		} else {
+			if p.ExpectedCurrentRevision != old.Permit.TargetRevision {
+				return domain.ErrRoleBindingInstallation
+			}
+			previous, ok := verifiedBindingReceipt(rows[2], s.writer.head, old.Permit)
+			if !ok || digestBytes(rows[2].Value) != p.PreviousReceiptSHA256 || previous.Installation.ObservedDigest != plan.NativePlans[0].Program.ExpectedBaseDigest {
+				return domain.ErrRoleBindingInstallation
+			}
+			_, oldOp, oldReceipt, _ := bindingInstallationKeys(s.root, old.Permit)
+			proof, err := s.txn(ctx).Then(clientv3.OpGet(oldOp), clientv3.OpGet(oldReceipt)).Commit()
+			if err != nil {
+				return err
+			}
+			prior, err := transactionReads(proof.Responses, 2)
+			if err != nil || !sameDurableAssignment(rows[0], prior[0]) || !immutableKV(prior[1]) || !bytes.Equal(prior[1].Value, rows[2].Value) || prior[1].CreateRevision != rows[2].ModRevision {
+				return domain.ErrRoleBindingInstallation
+			}
+			conditions = append(conditions, recordCondition(oldOp, prior[0]), recordCondition(oldReceipt, prior[1]))
+			a.Predecessor = &previous
 		}
-		_, oldOp, oldReceipt, _ := bindingInstallationKeys(s.root, old.Permit)
-		proof, err := s.txn(ctx).Then(clientv3.OpGet(oldOp), clientv3.OpGet(oldReceipt)).Commit()
-		if err != nil {
-			return err
-		}
-		prior, err := transactionReads(proof.Responses, 2)
-		if err != nil || !sameDurableAssignment(rows[0], prior[0]) || !immutableKV(prior[1]) || !bytes.Equal(prior[1].Value, rows[2].Value) || prior[1].CreateRevision != rows[2].ModRevision {
-			return domain.ErrRoleBindingInstallation
-		}
-		conditions = append(conditions, recordCondition(oldOp, prior[0]), recordCondition(oldReceipt, prior[1]))
-		a.Predecessor = &previous
 	}
 	if _, ok := s.writer.head.routedSigner(p.RecoveryScope()); !ok {
 		return domain.ErrRoleBindingInstallation

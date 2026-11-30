@@ -57,6 +57,7 @@ type serveConfig struct {
 	Postgres           servePG                       `json:"postgres"`
 	RoutedReceiptNodes []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
 	RoutedCoordinator  []etcd.RoutedResourceScope    `json:"routedCoordinator,omitempty"`
+	BindingCoordinator []etcd.RoutedResourceScope    `json:"bindingCoordinator,omitempty"`
 	ReleaseObjects     *releaseObjectsConfig         `json:"releaseObjects,omitempty"`
 }
 
@@ -352,6 +353,7 @@ func runServe(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator)
+	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
 
 	serveErrors := make(chan error, 1+len(grpcServers))
 	go func() { serveErrors <- httpServer.Start(ctx) }()
@@ -367,6 +369,7 @@ func runServe(args []string) error {
 	}
 	stop()
 	coordinator.Wait()
+	bindingCoordinator.Wait()
 	for _, server := range grpcServers {
 		server.Stop()
 	}
@@ -438,6 +441,9 @@ func readServeConfig(path string) (serveConfig, error) {
 		return serveConfig{}, errors.New("serve config incomplete")
 	}
 	if err := validateRoutedCoordinator(c.RoutedCoordinator); err != nil {
+		return serveConfig{}, err
+	}
+	if err := validateBindingCoordinator(c.BindingCoordinator); err != nil {
 		return serveConfig{}, err
 	}
 	return c, nil

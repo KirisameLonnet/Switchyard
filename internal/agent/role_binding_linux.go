@@ -78,7 +78,7 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 		previous := a.Predecessor.Installation.Permit
 		if a.Predecessor.Verify(authorityID, signer) != nil || bindingHash(raw) != p.PreviousReceiptSHA256 ||
 			previous.ResourceID != p.ResourceID || previous.TargetRevision != p.ExpectedCurrentRevision ||
-			previous.NodeFence+1 != p.NodeFence || previous.AuthorityEpoch != p.AuthorityEpoch || previous.AuthorityGeneration != p.AuthorityGeneration ||
+			previous.NodeFence >= p.NodeFence || previous.AuthorityEpoch != p.AuthorityEpoch || previous.AuthorityGeneration != p.AuthorityGeneration ||
 			a.Predecessor.Installation.ObservedDigest != program.ExpectedBaseDigest {
 			return empty, domain.ErrRoleBindingInstallation
 		}
@@ -96,8 +96,9 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 		return empty, ErrJournal
 	}
 	resuming := found && old.Permit == p
-	if found && !resuming && (old.Receipt == nil || a.Predecessor == nil || *old.Receipt != *a.Predecessor) ||
-		!found && a.Predecessor != nil || resuming && old.BaseDigest != program.ExpectedBaseDigest {
+	renewing := found && old.Permit.NodeFence < p.NodeFence && old.Permit.MatchesTarget(p)
+	if found && !resuming && !renewing && (old.Receipt == nil || a.Predecessor == nil || *old.Receipt != *a.Predecessor) ||
+		!found && a.Predecessor != nil || (resuming || renewing) && old.BaseDigest != program.ExpectedBaseDigest {
 		return empty, ErrBlockState
 	}
 	verify := func() bool {
@@ -118,7 +119,7 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 		}
 		return r, nil
 	}
-	if resuming {
+	if resuming || renewing {
 		observed, err := linuxnft.ObserveBlock(ctx, nftPath, lease, program)
 		if err != nil {
 			return empty, errors.Join(ErrBlockState, err)
@@ -126,6 +127,9 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 		if old.Receipt != nil {
 			if !observed.Installed || observed.Digest != old.Receipt.Installation.ObservedDigest || !verify() {
 				return empty, ErrBlockState
+			}
+			if renewing {
+				return sign(observed.Digest)
 			}
 			return *old.Receipt, nil
 		}
@@ -152,4 +156,33 @@ func ApplyRoleBinding(ctx context.Context, directory, nftPath string, lease linu
 		return empty, errors.Join(ErrBlockState, err)
 	}
 	return sign(observed.Digest)
+}
+
+// ReadRoleBindingReceipt returns durable signing history for replay. It does
+// not observe native state and must never be presented as current health.
+func ReadRoleBindingReceipt(directory, resource, authority string, signer domain.NodeRecoverySigner) (domain.SignedRoleBindingInstallation, bool, error) {
+	var empty domain.SignedRoleBindingInstallation
+	if !domain.IsRoleBindingResourceID(resource) {
+		return empty, false, ErrJournal
+	}
+	j, err := openNodeJournal(directory)
+	if err != nil {
+		return empty, false, err
+	}
+	defer j.close()
+	var record bindingJournalRecord
+	found, err := j.readRecord("role-binding-"+bindingHash([]byte(resource))+".json", maxJournalBytes, &record)
+	if err != nil || !found {
+		return empty, false, err
+	}
+	if record.SchemaVersion != bindingJournalVersion || !record.Permit.Valid() || record.Permit.ResourceID != resource || !validJournalDigest(record.BaseDigest) {
+		return empty, false, ErrJournal
+	}
+	if record.Receipt == nil {
+		return empty, false, nil
+	}
+	if record.Receipt.Installation.Permit != record.Permit || record.Receipt.Verify(authority, signer) != nil {
+		return empty, false, ErrJournal
+	}
+	return *record.Receipt, true, nil
 }

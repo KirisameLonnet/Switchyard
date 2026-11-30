@@ -51,8 +51,8 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 			return proto.Unmarshal(data, request)
 		}
 	case *v1.RecordRoutedReceiptRequest, *v1.RecordRoutedConflictRequest, *v1.RecordOPNsenseReceiptRequest,
-		*v1.RecordOPNsenseReadinessRequest, *v1.RecordOpenWrtBlockReceiptRequest, *v1.RecordOPNsenseConflictRequest:
-		if validBytesWire(data, 1) {
+		*v1.RecordOPNsenseReadinessRequest, *v1.RecordOpenWrtBlockReceiptRequest, *v1.RecordOPNsenseConflictRequest, *v1.RecordRoleBindingReceiptRequest:
+		if len(data) <= routedReceiptMessageLimit+8 && validBytesWire(data, 1) {
 			return proto.Unmarshal(data, value.(proto.Message))
 		}
 	case *v1.ClaimRouteStageRequest, *v1.RecordRouteStageReceiptRequest, *v1.ClaimRouteStageObservationRequest,
@@ -70,6 +70,10 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 		}
 	case *v1.CurrentRouteStageRequest:
 		if len(data) <= 64 && validBytesWire(data, 1) {
+			return proto.Unmarshal(data, request)
+		}
+	case *v1.CurrentRoleBindingRequest:
+		if len(data) <= 256 && validBytesWire(data, 1) {
 			return proto.Unmarshal(data, request)
 		}
 	}

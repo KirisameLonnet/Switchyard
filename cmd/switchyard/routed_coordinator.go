@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/domain"
 )
 
 func validateRoutedCoordinator(scopes []etcd.RoutedResourceScope) error {
@@ -24,6 +25,18 @@ func validateRoutedCoordinator(scopes []etcd.RoutedResourceScope) error {
 	return nil
 }
 
+func validateBindingCoordinator(scopes []etcd.RoutedResourceScope) error {
+	if err := validateRoutedCoordinator(scopes); err != nil {
+		return err
+	}
+	for _, scope := range scopes {
+		if !domain.IsRoleBindingResourceID(scope.ResourceID) {
+			return errors.New("binding coordinator requires role binding resources")
+		}
+	}
+	return nil
+}
+
 func startRoutedCoordinator(ctx context.Context, store *etcd.Store, scopes []etcd.RoutedResourceScope) *sync.WaitGroup {
 	var workers sync.WaitGroup
 	for _, scope := range scopes {
@@ -33,17 +46,29 @@ func startRoutedCoordinator(ctx context.Context, store *etcd.Store, scopes []etc
 }
 
 func coordinateRoutedResource(ctx context.Context, store *etcd.Store, scope etcd.RoutedResourceScope) {
+	coordinateResource(ctx, store, scope, "routed", store.ReconcileRoutedResource)
+}
+
+func startBindingCoordinator(ctx context.Context, store *etcd.Store, scopes []etcd.RoutedResourceScope) *sync.WaitGroup {
+	var workers sync.WaitGroup
+	for _, scope := range scopes {
+		workers.Go(func() { coordinateResource(ctx, store, scope, "binding", store.ReconcileRoleBindingResource) })
+	}
+	return &workers
+}
+
+func coordinateResource(ctx context.Context, store *etcd.Store, scope etcd.RoutedResourceScope, kind string, reconcile func(context.Context, etcd.RoutedResourceScope) (etcd.RoutedScheduleObservation, error)) {
 	var blocked bool
 	for ctx.Err() == nil {
 		read, cancel := context.WithTimeout(ctx, 10*time.Second)
-		observation, err := store.ReconcileRoutedResource(read, scope)
+		observation, err := reconcile(read, scope)
 		cancel()
 		if waiting := err != nil || observation.Blocked != 0; waiting != blocked && ctx.Err() == nil {
 			blocked = waiting
 			if blocked {
-				slog.Warn("routed coordination blocked", "tenant", scope.TenantID, "resource", scope.ResourceID)
+				slog.Warn(kind+" coordination blocked", "tenant", scope.TenantID, "resource", scope.ResourceID)
 			} else {
-				slog.Info("routed coordination resumed", "tenant", scope.TenantID, "resource", scope.ResourceID)
+				slog.Info(kind+" coordination resumed", "tenant", scope.TenantID, "resource", scope.ResourceID)
 			}
 		}
 		if err != nil || observation.StoreRevision <= 0 {

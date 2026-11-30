@@ -353,6 +353,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == roleBindingServeMode {
 		config.GRPC.Release = roleBindingFirstGRPC
+		config.GRPC.Work = roleBindingFirstWorkGRPC
+		for _, subject := range roleBindingServeSubjects() {
+			config.BindingCoordinator = append(config.BindingCoordinator, etcd.RoutedResourceScope{TenantID: subject.TenantID, ResourceID: domain.RoleBindingResourceID(subject)})
+		}
 	}
 	if mode == "serve-large-release" {
 		next := initial["tenant-a"]
@@ -421,6 +425,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == roleBindingServeMode {
 		peerConfig.GRPC.Release = roleBindingSecondGRPC
+		peerConfig.GRPC.Work = roleBindingSecondWorkGRPC
 	}
 	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mixedStageTransportMode(mode) {
 		peerConfig.GRPC.Work = pfReceiptSecond

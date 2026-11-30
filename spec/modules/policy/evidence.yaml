@@ -116,3 +116,23 @@ evidence:
     limitations:
       - 两组测试分别验证权威事务与原生执行；内核测试的独立权威回调、接口确认和 Work 来自夹具，未与正式 serve/实际身份会话联合，不证明公开 API 到真实节点完整部署。
       - 当前为 Linux 整接口聚合 all-block 的显式运维安装；持续协调、超时 pending 对账、跨代次接管、路由/客户端/跨平台绑定及控制台状态继续实现。1059 保持 active，整个项目尚未完整验收。
+  - id: icsm-1101
+    title: 绑定 Work 的自动分配、精确目标续签与证书作用域回执
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；真实独立双 etcd 3.6.17；正式双 serve、Ory Kratos 26.2.0 和 PostgreSQL 17.7；原生部分为隔离 Linux 6.18.60-2-cachyos-lts/nftables 1.1.7 双栈转发拓扑。
+    scenario: 正式双副本从四个已发布 Work 自动分配绑定及解绑，mTLS 节点按证书发现自身操作并提交/重放签名确认；真实到期后同目标续签、缺少首回执阻止跳至新目标、补齐旧签名后推进，确认历史缺失拒绝调度；内核续签不重写既有目标，pending 可续跑且旧 fence 拒绝；watch 在响应未知及重启后重放过期历史原件而不执行原生变更。
+    version: base 8291ffc；verification/role-binding-coordination-2026-12-01.json 记录实现、命令及适用范围。
+    strength: moderate
+    activity: verification
+    method: 正式双服务及独立权威联测、隔离内核报文、节点 watch 回执客户端故障测试和 wire 边界
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-role-binding
+    covers:
+      - icsm-63
+      - icsm-109
+      - icsm-1059
+    limitations:
+      - 正式服务的接口观察与安装回执为签名夹具；内核的独立权威回调和接口确认也为夹具，两组不合并为完整部署证明。node-binding-watch 的本轮重放故障测试使用 RPC 客户端夹具，尚未以真实常驻节点进程联合正式服务。
+      - receipt-confirmed 仅指不可变安装确认，不证明当前健康或主动原生漂移审计；目标变化后的未知/超时对账、跨代次恢复、客户端/路由/跨平台绑定与控制台仍未完成。1059 和整个交付目标保持 active。

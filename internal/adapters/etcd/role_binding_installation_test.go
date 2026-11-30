@@ -34,6 +34,7 @@ func bindingTestPermit(t *testing.T, f inventoryAuthorityFixture, result control
 func verifyBindingInstallationAssignment(t *testing.T, f inventoryAuthorityFixture, result controller.CommitResult, preview controller.RoleBindingPreview) bindingInstallationTestState {
 	t.Helper()
 	p := bindingTestPermit(t, f, result, preview)
+	p.ExpiresAt = time.Now().UTC().Add(2 * time.Second).Truncate(time.Second).Format(time.RFC3339)
 	bad := p
 	bad.ExpectedCurrentRevision = 1
 	bad.PreviousReceiptSHA256 = p.ArtifactDigest
@@ -46,6 +47,10 @@ func verifyBindingInstallationAssignment(t *testing.T, f inventoryAuthorityFixtu
 	}
 	if err := f.store.IssueRoleBindingPlan(f.ctx, p); err != nil {
 		t.Fatalf("exact issuance retry: %v", err)
+	}
+	resourceScope := RoutedResourceScope{TenantID: p.TenantID, ResourceID: p.ResourceID}
+	if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err != nil || observed.Unfinished != 1 || observed.Blocked != 0 {
+		t.Fatalf("live first assignment was replaced: %+v %v", observed, err)
 	}
 	node, err := OpenNodeBlockAuthority(f.ctx, f.authority, f.headKey, f.authorityID, f.head.AuthorityID, f.head.Epoch)
 	if err != nil {
@@ -76,18 +81,35 @@ func verifyBindingInstallationAssignment(t *testing.T, f inventoryAuthorityFixtu
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.store.RecordRoleBindingInstallation(f.ctx, r); err != nil {
-		t.Fatalf("record exact binding confirmation: %v", err)
+	deadline, _ := time.Parse(time.RFC3339, p.ExpiresAt)
+	time.Sleep(max(time.Until(deadline)+10*time.Millisecond, 0))
+	if _, err := node.ReadRoleBindingPlan(f.ctx, f.primary, f.root, p); err == nil {
+		t.Fatal("expired attempt remained executable")
 	}
-	if err := f.store.RecordRoleBindingInstallation(f.ctx, r); err != nil {
-		t.Fatalf("receipt replay: %v", err)
+	for range 2 {
+		if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err != nil || observed.Unfinished != 1 || observed.Blocked != 0 {
+			t.Fatalf("automatic exact-target renewal: %+v %v", observed, err)
+		}
 	}
-	changed := i
-	changed.ObservedDigest = digestBytes([]byte("different-observation"))
-	other, _ := domain.SignRoleBindingInstallation(changed, f.signing)
-	if err := f.store.RecordRoleBindingInstallation(f.ctx, other); err == nil {
-		t.Fatal("same operation changed its durable readback")
+	current, err := f.store.CurrentRoleBinding(f.ctx, p.RecoveryScope(), p.ResourceID)
+	if err != nil || current.Recorded || current.Permit.NodeFence != 2 || !p.MatchesTarget(current.Permit) {
+		t.Fatalf("renewal changed target or native predecessor: %+v %v", current, err)
 	}
+	if err := f.store.RecordRoleBindingInstallation(f.ctx, r); err == nil {
+		t.Fatal("superseded attempt created a new acknowledgement")
+	}
+	p = current.Permit
+	i.Permit = p
+	r, err = domain.SignRoleBindingInstallation(i, f.signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := node.ReadRoleBindingPlan(f.ctx, f.primary, f.root, p); err != nil {
+		t.Fatalf("renewed exact target was not claimable: %v", err)
+	}
+	// Leave this real assignment unacknowledged until a newer intent exists;
+	// the successor check below must block, then accept the authentic late
+	// first result without claiming that the newer intent was installed.
 	return bindingInstallationTestState{p, r, node}
 }
 
@@ -97,7 +119,7 @@ func verifyBindingInstallationSuccessor(t *testing.T, f inventoryAuthorityFixtur
 	p.ExpectedCurrentRevision = old.permit.TargetRevision
 	raw, _ := json.Marshal(old.receipt)
 	p.PreviousReceiptSHA256 = digestBytes(raw)
-	p.NodeFence = 2
+	p.NodeFence = old.permit.NodeFence + 1
 	p.OperationID = "binding-offline-unbind"
 	if _, err := old.node.ReadRoleBindingPlan(f.ctx, f.primary, f.root, old.permit); err == nil {
 		t.Fatal("superseded managed assignment remained executable")
@@ -110,9 +132,30 @@ func verifyBindingInstallationSuccessor(t *testing.T, f inventoryAuthorityFixtur
 	if err := f.store.IssueRoleBindingPlan(f.ctx, bad); err == nil {
 		t.Fatal("wrong signed predecessor was accepted")
 	}
-	if err := f.store.IssueRoleBindingPlan(f.ctx, p); err != nil {
-		t.Fatalf("offline owned removal permit: %v", err)
+	resourceScope := RoutedResourceScope{TenantID: p.TenantID, ResourceID: p.ResourceID}
+	if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err == nil || observed.Blocked != 1 {
+		t.Fatalf("missing first receipt advanced the target: %+v %v", observed, err)
 	}
+	if err := f.store.RecordRoleBindingInstallation(f.ctx, old.receipt); err != nil {
+		t.Fatalf("late first receipt was lost after intent advancement: %v", err)
+	}
+	if err := f.store.RecordRoleBindingInstallation(f.ctx, old.receipt); err != nil {
+		t.Fatal(err)
+	}
+	changed := old.receipt.Installation
+	changed.ObservedDigest = digestBytes([]byte("different-observation"))
+	other, _ := domain.SignRoleBindingInstallation(changed, f.signing)
+	if err := f.store.RecordRoleBindingInstallation(f.ctx, other); err == nil {
+		t.Fatal("same operation changed its durable readback")
+	}
+	if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err != nil || observed.Unfinished != 1 || observed.Blocked != 0 {
+		t.Fatalf("automatic offline removal: %+v %v", observed, err)
+	}
+	currentAssignment, err := f.store.CurrentRoleBinding(f.ctx, p.RecoveryScope(), p.ResourceID)
+	if err != nil || currentAssignment.Recorded || currentAssignment.Permit.TargetRevision != p.TargetRevision || currentAssignment.Permit.ExpectedCurrentRevision != old.permit.TargetRevision || currentAssignment.Permit.NodeFence != p.NodeFence {
+		t.Fatalf("native predecessor was confused with skipped intent: %+v %v", currentAssignment, err)
+	}
+	p = currentAssignment.Permit
 	a, err := old.node.ReadRoleBindingPlan(f.ctx, f.primary, f.root, p)
 	if err != nil || a.Predecessor == nil || *a.Predecessor != old.receipt {
 		t.Fatalf("offline removal assignment: %v", err)
@@ -133,6 +176,9 @@ func verifyBindingInstallationSuccessor(t *testing.T, f inventoryAuthorityFixtur
 	if err := f.store.RecordRoleBindingInstallation(f.ctx, r); err != nil {
 		t.Fatal(err)
 	}
+	if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err != nil || observed.Unfinished != 0 || observed.Blocked != 0 {
+		t.Fatalf("confirmed removal was reissued: %+v %v", observed, err)
+	}
 	current, _, _, watermark := bindingInstallationKeys(f.root, p)
 	checks, err := f.primary.Txn(f.ctx).Then(clientv3.OpGet(current), clientv3.OpGet(watermark)).Commit()
 	if err != nil {
@@ -152,5 +198,15 @@ func verifyBindingInstallationSuccessor(t *testing.T, f inventoryAuthorityFixtur
 	final, err := f.primary.Get(f.ctx, watermark)
 	if err != nil || len(final.Kvs) != 1 || final.Kvs[0].ModRevision != rows[1].ModRevision {
 		t.Fatal("historical confirmation replay moved the waterline")
+	}
+	_, _, receiptKey, _ := bindingInstallationKeys(f.root, p)
+	if _, err := f.primary.Delete(f.ctx, receiptKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.CurrentRoleBinding(f.ctx, p.RecoveryScope(), p.ResourceID); err == nil {
+		t.Fatal("missing immutable signing history was treated as pending")
+	}
+	if observed, err := f.store.ReconcileRoleBindingResource(f.ctx, resourceScope); err == nil || observed.Blocked != 1 {
+		t.Fatalf("corrupt confirmation history silently issued a replacement: %+v %v", observed, err)
 	}
 }

@@ -1,0 +1,70 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1059",
+  "evidence": "icsm-1101",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "8291ffc",
+    "implementationTree": "5a5c5161d5f16aed260e7025e3c0d420368840c2",
+    "scope": "独立交付树；自动绑定调度、节点发现/回执生成协议、只读权威领取、目标续签和 watch 重放。预存未提交文件未纳入。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "formal": "两个实际 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和独立双 etcd 3.6.17，rootless Docker 29.9.3 network-none；签名清单及安装回执为夹具。",
+    "native": "Linux 6.18.60-2-cachyos-lts、nftables 1.1.7，隔离 user/net/mount namespace 与两个转发端点；权威回调/确认/Work 为夹具。",
+    "isolation": "沿用临时控制面与已核验空 namespace，不修改宿主或生产网络。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/adapters/etcd -run '^TestRoleBindingReleasePreviewCommitCASAndUnbind$' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "3ea56d4f3f3a13158545bc5e27591fe35780d00fd08ddb08fb5b932f982b79e5",
+      "scope": "真实到期、同目标续签、源丢失后的解绑、缺首回执阻止后继及缺不可变历史拒绝调度；回执内容是签名夹具。"
+    },
+    {
+      "command": "DOCKER_HOST=<private rootless daemon> SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> internal/integration/orykratos/test_isolated.sh serve-role-binding",
+      "exit": 0,
+      "transcriptSha256": "580ea744fb09d50d0ea8e54cfb28e45f30dc07eeb192466ab3e49c1b7a1c6c50",
+      "scope": "实际双 serve 自动分配 1 至 4 修订，真实 mTLS 节点发现、签名确认与跨副本重放，陌生证书/跨节点拒绝；无原生节点进程。"
+    },
+    {
+      "command": "internal/integration/linux/test_block_isolated.sh binding",
+      "exit": 0,
+      "transcriptSha256": "aacc105c981aa5c57e1f48916adfad96d8115b8faf58b88b2064d976f25256a0",
+      "scope": "实际内核和双栈报文；已安装目标续签不改链、pending 续签、签名持久化及旧 fence 拒绝。成功后原生相关源码未再修改，不重复相同报文验收。"
+    },
+    {
+      "command": "go test ./internal/service/work ./cmd/switchyard -run '^Test(BindingNodeRPCWireAdmission|BindingWatchReplaysDurableReceiptWithoutExecution)$' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "d5f47cb0ee750b56c93e8d5b59ec8c8a84c1f6972d746bd3d4402537caaed069",
+      "scope": "严格 wire 准入；节点 watch 在 RPC 响应未知和重启后发送原持久回执，过期历史不进入原生执行，私有日志不改写。RPC 客户端为夹具。"
+    },
+    {
+      "command": "go test ./cmd/switchyard -run '^TestBindingWatchReplaysDurableReceiptWithoutExecution$' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "81d728e35f83c2eafedcb52a8bb4ebc8b2b31febdea4b440b3450d4f4f0742c0",
+      "scope": "修复后验证完整签名回执缓存；服务端拒绝此原件时，recorded=true 不得掩盖冲突或显示确认。RPC 客户端为夹具。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "15f5407307da669588f5066180dc8b1bd0e7fa93",
+      "transcriptSha256": "3c5ba7113514347ac91963f5d755eed6bc3fb943344afa2aa319829a1b969fe3",
+      "scope": "修复精确回执确认缓存后，完整 Go 格式/vet/全仓测试、API 一致性、前端测试/类型检查/构建、工作区及 Git 差异检查通过。随后仅补充本结果和命令引号。"
+    }
+  ],
+  "verified": [
+    "bindingCoordinator 从正式已发布 Work、专用作用域和实际签名确认恢复：有效未确认许可不替换，已确认目标停止签发；过期未确认尝试只续签完全相同目标和原生前序。",
+    "续签仅改变尝试、递增 fence 和期限；原生计划、Work、输入代次、所有作用域、权威及前序回执摘要保持相同，并重新固定来源/确认/占用。未获首回执不能以新意图基线冒充已安装版本。",
+    "真实双 serve 对四个合法提交 Work 自动签发唯一原生前序/fence；正式 mTLS 节点按登记证书作用域发现操作并提交、跨副本重放确认；不同接入角色未继承操作，未登记证书和跨节点签名作用域拒绝。",
+    "CurrentRoleBinding 只返回最后分配及历史 recorded，核对不可变 operation/receipt、签名及 confirmed 水位。确认历史丢失时保持未知并拒绝新签发，不作为 pending 自动替换。",
+    "内核实际执行同目标续签时精确读回既有规则并签署新尝试，未重写已安装链；pending 续签可从原基线继续，旧 fence 拒绝；既有双栈范围/保护/清链测试同时通过。",
+    "node-binding-watch 先重放私有日志中的签名原件，再发现并按独立只读权威执行未确认分配。回执响应未知不会当作确认，重启和过期历史重放不重执行原生操作或更改原件。 确认缓存固定完整签名消息；服务端拒绝本地原件时，相同许可的 recorded 标记不能显示成功。"
+  ],
+  "limitations": [
+    "正式服务的观察/回执与原生测试的独立权威回调分别为夹具，不能拼接为真实常驻 node-binding-watch 到正式服务的完整部署验收。",
+    "节点 watch 本轮故障测试使用 RPC 客户端夹具；receipt-confirmed 仅表示历史持久确认，不等于当前健康或主动原生漂移审计。",
+    "目标变化后首结果未知、过期历史缺失和跨代次接管仍需专门对账；路由/客户端/跨平台绑定、控制台与完整规模验收未完成，1059 及整体目标继续 active。",
+    "MCP 接线未改动，不运行 mcp-smoke。"
+  ]
+}
