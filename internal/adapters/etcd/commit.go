@@ -237,7 +237,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	if state.replay != nil {
 		return *state.replay, nil
 	}
-	if domain.IsRoleBindingResourceID(request.ResourceID) != roleBinding {
+	if domain.IsRoleBindingResourceID(request.ResourceID) != roleBinding || domain.IsObjectLibraryResourceID(request.ResourceID) {
 		return controller.CommitResult{}, controller.ErrInvalidRequest
 	}
 	current := state.current

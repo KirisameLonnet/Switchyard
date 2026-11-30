@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1060",
+  "evidence": "icsm-1104",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "1e95284d848fe46cb70ef3a6318abf325d9683af",
+    "implementationTree": "6325834a401d1040a52641fbe10ce5791c96f96b",
+    "scope": "对象库纯模型/解析/配置制品及类型资源边界；不含本结果 JSON，排除预存未提交文件。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "scope": "纯计算与内存授权提交夹具；未新增真实数据库、网络或原生命令场景。"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/controller ./internal/compiler -run '^Test(ObjectLibrary|PolicySubmitCannotEstablishObjectLibrary)' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "0938d94ccdb37110d2c5d6e5cf2a5448c80b425318debe58628fd4fcdcc3ee11",
+      "scope": "手工组与规则源完整版本解析、来源路径、跨作用域拒绝、严格候选、图环/未知引用/重复路径预算、前序与制品篡改、普通策略写对象类型拒绝。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "398d1c3ecd5b8db5303763681f0adfe75b9871a4",
+      "transcriptSha256": "140491cb6d3b1c818db769b553b13e1cb59c54f016fcfe979b2d88b4ea65ba13",
+      "scope": "完整 Go 格式/vet/测试、API 一致性、前端测试/类型检查/构建、规范及工作区检查；之后仅补充本结果。"
+    }
+  ],
+  "verified": [
+    "ObjectLibraryIntent 独立固定 tenantId/libraryId，地址成员以稳定 ID 恰好选择规范前缀或库内组引用；来源组和手工组共用 ID 空间，不允许重名、未知组或任一环。",
+    "完整图有组数、来源数、手工成员数及深度上限，展开复用现有共享工作预算；合法但指数增长的 DAG 仍被拒绝，不能返回部分成功。",
+    "规则源候选仅指定 sourceId/groupId/完整上游版本及摘要，解析核对同租户冻结快照原字节摘要和已有来源验证，不能用同内容新版本或另一租户快照替换。返回的地址集合保留源路径。",
+    "候选递归拒绝重复/未知/别名/空值、坏 Unicode、未知版本、双方同时出现的成员字段、错误网络前缀及映射地址族。规范化深拷贝成员指针和切片，外部更改不影响已冻结结果。",
+    "配置制品单独固定原候选编码、目标修订、精确前序及原字节摘要、来源快照和解析结果；带域分隔的 PlanHash 及重建验证拒绝篡改。消费引用使用确定修订与原内容摘要。",
+    "对象库资源标识由完整租户/库二元组派生，普通策略预览/新提交及编译输入不能建立对象资源，原生租约及绑定策略引用也拒绝这一类型；已授权历史精确重放仍遵循原合同。",
+    "配置效果固定 configuration-only-no-native-change，不含原生计划或执行许可。"
+  ],
+  "limitations": [
+    "来源快照为纯计算夹具；没有真实来源权威注册、当前性事务或数据库并发验证。实际来源历史与授权围栏仍须由后续正式事务固定。",
+    "普通策略入口拒绝由内存提交权威验证；etcd 类型边界随全仓检查编译及现有测试覆盖，本轮未另外运行真实数据库场景。",
+    "尚未接入生成对象 API、授权修订 CAS、真实 Work 关联、稳定出口编辑或完整策略消费端；不代表 1060 已完成，整体目标保持 active。",
+    "本轮不证明原生安装、网络可达、浏览器流程或规模；MCP 接线未修改，不运行 mcp-smoke。"
+  ]
+}

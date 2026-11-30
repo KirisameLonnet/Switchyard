@@ -13633,6 +13633,18 @@ tasks:
       - icsm-116
     dependsOn:
       - icsm-909
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-11-30T23:47:06.379Z
+      until: 2026-12-01T11:47:06.379Z
+      epoch: 1
+    notes: 1104 已实现对象库的租户内地址/规则源模型、严格解析、有界图展开和独立配置制品；原候选/前序/完整来源版本均进入 PlanHash，普通策略及原生租约不能使用对象类型标识。当前仅纯计算与内存提交夹具验证；正式生成 API、真实授权 CAS/来源历史与 Work 关联、稳定出口编辑及双副本验收继续接入，保持 active。
+
   - id: icsm-1061
     title: 交付租户作用域的变更审计查询与可追溯关联
     status: ready

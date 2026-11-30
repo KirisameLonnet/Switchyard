@@ -264,7 +264,7 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, roleB
 		if !validated {
 			// Reserved binding resources require the typed binding transaction;
 			// a policy submission cannot establish or replace their kind.
-			if domain.IsRoleBindingResourceID(request.ResourceID) != roleBinding {
+			if domain.IsRoleBindingResourceID(request.ResourceID) != roleBinding || domain.IsObjectLibraryResourceID(request.ResourceID) {
 				return CommitResult{}, ErrInvalidRequest
 			}
 			// This synthetic label identifies an uncommitted candidate, not an

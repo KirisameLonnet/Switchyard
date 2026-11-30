@@ -11,6 +11,9 @@ type compilationPreviewStore interface {
 }
 
 func (s *CommitService) PreviewPlan(ctx context.Context, request PreviewIntentRequest) (string, error) {
+	if domain.IsObjectLibraryResourceID(request.ResourceID) || domain.IsRoleBindingResourceID(request.ResourceID) {
+		return "", ErrInvalidRequest
+	}
 	store, ok := s.store.(compilationPreviewStore)
 	if !ok {
 		return "", ErrServiceNotConfigured

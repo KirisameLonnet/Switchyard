@@ -52,7 +52,7 @@ type RoleBindingPolicy struct {
 }
 
 func (p RoleBindingPolicy) Valid() bool {
-	return inventoryID(p.TenantID) && inventoryID(p.ResourceID) && !IsRoleBindingResourceID(p.ResourceID) && p.Revision > 0 && inventoryDigest(p.Digest)
+	return inventoryID(p.TenantID) && inventoryID(p.ResourceID) && !IsRoleBindingResourceID(p.ResourceID) && !IsObjectLibraryResourceID(p.ResourceID) && p.Revision > 0 && inventoryDigest(p.Digest)
 }
 
 // Management selects an explicit destination domain. Local and management

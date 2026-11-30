@@ -291,7 +291,7 @@ func (s *Store) readCompilationScope(ctx context.Context, r controller.AtomicCom
 // PreviewCompilation rechecks the commit-role authorization and the requested
 // baseline. The returned hash has no effect until a submit compares it.
 func (s *Store) PreviewCompilation(ctx context.Context, request controller.AtomicCommit) (string, error) {
-	if domain.IsRoleBindingResourceID(request.ResourceID) {
+	if domain.IsRoleBindingResourceID(request.ResourceID) || domain.IsObjectLibraryResourceID(request.ResourceID) {
 		return "", controller.ErrInvalidRequest
 	}
 	if s == nil || s.writer == nil || request.ExpectedRevision == math.MaxUint64 {

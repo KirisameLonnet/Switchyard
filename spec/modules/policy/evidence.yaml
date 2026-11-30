@@ -179,3 +179,24 @@ evidence:
       - 仅 Linux 整接口聚合 all-block 的临时软件拓扑；签名身份、租约和冻结能力由测试运维预置，不证明真实设备授权或完整生产部署。
       - HTTP 使用真实 Ory 会话，但本轮未操作浏览器界面；只读节点权限已实际拒绝意图写入和跨租户读取，不作为完整 ACL 配置工具验收。
       - 实际进程重启不等于整机断电或控制面跨代次恢复；真实互联网、一般路由、个体客户端、其他平台绑定、规模及完整控制台继续交付。1059 与总体目标保持 active。
+  - id: icsm-1104
+    title: 对象库的作用域引用、有界地址图及独立配置制品
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4 linux/amd64；纯计算及内存提交权威夹具，没有新增数据库、网络或原生命令调用。
+    scenario: 同库手工组和导入规则源展开保留来源路径，完整上游版本及内容摘要固定；不同租户/库不能验证同一配置制品，来源缺失、版本变化及摘要损坏拒绝；严格候选解析拒绝歧义、未知字段、空值、错误前缀、未知组及环，合法但指数增长的图由共享工作预算拒绝。独立 PlanHash 固定原候选及前序、来源和解析结果，修改解析数据或执行效果不能通过验证；普通策略入口不能创建对象类型资源。
+    version: base 1e95284；verification/object-library-core-2026-12-01.json 记录实现树与命令。
+    strength: moderate
+    activity: verification
+    method: 核心引用/图/制品边界测试及普通策略入口的内存授权提交夹具
+    provenance:
+      producedBy: go test ./internal/controller ./internal/compiler -run '^Test(ObjectLibrary|PolicySubmitCannotEstablishObjectLibrary)' -count=1 -v
+    covers:
+      - icsm-109
+      - icsm-114
+      - icsm-1060
+    limitations:
+      - 来源快照由纯计算夹具提供，不能证明实际权威、当前性或来源导入；后续正式事务仍须固定真实来源历史。
+      - 没有新增正式对象协议、授权修订 CAS、真实 Work 关联或稳定出口编辑。普通策略提交拒绝使用内存权威验证，etcd 边界更改仅随全仓检查覆盖，未单独运行真实数据库场景。
+      - 配置制品不包含原生计划，不证明安装、可达性、浏览器流程或规模。1060 与总体目标保持 active。

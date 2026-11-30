@@ -104,6 +104,8 @@ Linux 整接口聚合 all-block 绑定使用 `switchyard authorize-binding --con
 
 Linux 整接口聚合 all-block 绑定已在同一隔离环境联通真实 netlink 采集、接口身份确认、正式会话 API、双 `serve`、只读 etcd 节点及 `node-binding-watch`。双栈实测另一入口保持独立、内网/管理地址豁免、常驻进程重启、外部冲突只报告，以及解绑恢复原生过滤。运行 `internal/integration/orykratos/test_isolated.sh serve-role-binding-native` 可复现此场景；完整角色管理界面、路由/客户端/跨平台绑定和跨代次恢复继续交付。[常驻绑定节点联合验收](verification/role-binding-native-joint-2026-12-01.json)
 
+对象库已有租户内地址组及精确规则源引用的纯计算模型和独立配置制品，验证未知引用、环、有界展开、上游版本与内容摘要。它尚未提供正式对象 API 或可操作界面，不改变网络规则；授权修订事务、Work 关联及稳定出口编辑继续接入。[对象库核心验证](verification/object-library-core-2026-12-01.json)
+
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 
 在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断或固定双栈主机路由发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。[纯阻断发布隔离验收](verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](verification/routed-host-publication-2026-11-25.json)
