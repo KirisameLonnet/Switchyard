@@ -1,0 +1,16 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1079
+    title: Linux 混合分阶段后继安装与离线过期恢复原生联测
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: verification/linux-staged-successor-native-2026-11-30.json
+    scenario: 真实双 serve、Work mTLS 与 etcd；Linux 原生双栈 1→2→3，版本 2 写后 SIGKILL、双控制面离线过期恢复和更高尝试 fence 重试，保留原签名及无关流量。独立 PF 未安装。
+    version: 6ba9ae0 后的源码树 14a60ed7719a6b69724ab207c893b78a627e177c；Linux 6.18.60、nftables 1.1.7、BIRD 3.4.0、Go 1.27.4
+    strength: strong
+    activity: verification
+    covers:
+      - icsm-1056
+    limitations:
+      - 只覆盖 Linux 原生阶段后继；双平台同拓扑后继、在途 TCP 与更高权威接管仍待验收，icsm-1056 保持 active。

@@ -151,7 +151,7 @@ func serveTestMixedRelease(t *testing.T, ctx context.Context, dir string, config
 		return
 	}
 	if mode == linuxStageReturnMode {
-		verifyLinuxStageReturn(t, ctx, dir, config, intent, authority, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines, replicas)
+		verifyLinuxStageReturn(t, ctx, dir, config, intent, authority, first, second, signers, release, workQuery, artifact.Artifact, serverPEM, machines, replicas, inputs, candidate)
 		return
 	}
 	linux, pf, err := compiler.MixedRouteReleasePlans(artifact.Artifact, inputs.TenantID, hash)

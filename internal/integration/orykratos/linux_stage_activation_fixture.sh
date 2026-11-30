@@ -12,6 +12,10 @@ if [ "$*" = "-j -- list chain inet route_fixture managed_classification" ] &&
   observed=$("$native_nft" "$@")
   case "$observed" in
     *'switchyard:activate:'*)
+      if [ -f /tmp/linux-stage-stop-old-comment ]; then
+        IFS= read -r old_comment < /tmp/linux-stage-stop-old-comment
+        case "$observed" in *"$old_comment"*) printf '%s\n' "$observed"; exit 0 ;; esac
+      fi
       kill -STOP "$PPID"
       printf '%s\n' "$PPID" > /tmp/linux-stage-activation-stopped
       ;;
@@ -138,6 +142,9 @@ exercise_linux_stage_activation() {
   fi
   read_activation_chain untouched | cmp - "$work/activation-independent"
   docker exec --user 10000 "$ory" touch /tmp/linux-stage-activation-finished
+  if [ "$SWITCHYARD_LINUX_STAGE" = activate-upgrade ]; then
+    exercise_linux_stage_upgrade
+  fi
 }
 
 exercise_linux_stage_expiry() {

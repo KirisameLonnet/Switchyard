@@ -32,6 +32,7 @@ type linuxProtectionAttempt struct {
 	PreroutingBase   string                  `json:"preroutingBaseSha256"`
 	ForwardingBase   string                  `json:"forwardingBaseSha256"`
 	BeforeGeneration uint32                  `json:"beforeGeneration"`
+	Replacement      *linuxStageReplacement  `json:"replacement,omitempty"`
 }
 
 type linuxProtectedIngress struct {
@@ -40,17 +41,19 @@ type linuxProtectedIngress struct {
 }
 
 type linuxProtectionCheckpoint struct {
-	Attempt   linuxProtectionAttempt          `json:"attempt"`
-	Protected *linuxProtectedIngress          `json:"protected,omitempty"`
-	Proof     *domain.SignedRouteStageReceipt `json:"proof,omitempty"`
-	Recovered *linuxRecoveredProtection       `json:"recovered,omitempty"`
+	Attempt          linuxProtectionAttempt          `json:"attempt"`
+	AttemptSignature string                          `json:"attemptSignature,omitempty"`
+	Protected        *linuxProtectedIngress          `json:"protected,omitempty"`
+	Proof            *domain.SignedRouteStageReceipt `json:"proof,omitempty"`
+	Recovered        *linuxRecoveredProtection       `json:"recovered,omitempty"`
 }
 
 // Recovery adds a new local measurement without changing the original receipt.
 type linuxRecoveredProtection struct {
-	ReceiptDigest string `json:"receiptSha256"`
-	GuardDigest   string `json:"guardSha256"`
-	Signature     string `json:"signature"`
+	ReceiptDigest    string `json:"receiptSha256"`
+	GuardDigest      string `json:"guardSha256"`
+	ClassifierDigest string `json:"classifierSha256,omitempty"`
+	Signature        string `json:"signature"`
 }
 
 func (r linuxProtectionCheckpoint) guardDigest() string {
@@ -61,11 +64,21 @@ func (r linuxProtectionCheckpoint) guardDigest() string {
 }
 
 func (r linuxRecoveredProtection) payload() ([]byte, error) {
+	if r.ClassifierDigest != "" {
+		return json.Marshal([4]string{"switchyard.linux-restored-protection.v2", r.ReceiptDigest, r.GuardDigest, r.ClassifierDigest})
+	}
 	return json.Marshal([3]string{"switchyard.linux-restored-protection.v1", r.ReceiptDigest, r.GuardDigest})
 }
 
-// ProtectLinuxRouteIngress takes an initial lease from its exact base to a
-// source-drop-only forwarding guard. The classifier remains at its base.
+func (r linuxProtectionCheckpoint) preroutingDigest() string {
+	if r.Recovered != nil && r.Recovered.ClassifierDigest != "" {
+		return r.Recovered.ClassifierDigest
+	}
+	return r.Attempt.PreroutingBase
+}
+
+// ProtectLinuxRouteIngress installs the first source guard or the owned
+// predecessor/target policy intersection, preserving the current classifier.
 func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 	authorize func(context.Context) ([]byte, error),
 ) (domain.SignedRouteStageReceipt, error) {
@@ -115,8 +128,14 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 		if err != nil {
 			return empty, err
 		}
+		if permit.Assignment.PredecessorDigest != "" {
+			record.Attempt.Replacement, err = e.newLinuxReplacement(ctx, journal, permit, program, record.Attempt.BatchID, key)
+			if err != nil {
+				return empty, err
+			}
+		}
 	}
-	native, err := e.observeLinuxProtection(ctx, permit, program, record.Attempt.BatchID)
+	native, err := e.observeLinuxProtection(ctx, permit, program, record.Attempt.BatchID, record.Attempt.Replacement)
 	if err != nil {
 		return empty, err
 	}
@@ -126,7 +145,7 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 
 	switch {
 	case record.Protected != nil:
-		if !native.Forwarding.Installed || native.Forwarding.Digest != record.guardDigest() {
+		if !native.Forwarding.Installed || native.Forwarding.Digest != record.guardDigest() || native.Prerouting.Digest != record.preroutingDigest() {
 			return empty, ErrRoutedState
 		}
 	case native.Forwarding.Installed:
@@ -139,22 +158,36 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 			// to base. Local evidence cannot reconstruct that interval.
 			return empty, ErrRoutedState
 		}
-		prepared, err := linuxnft.PrepareRoutedProtection(ctx, e.NFTPath, permit.Target.Scope.TenantID, e.Leases, program)
-		if err != nil {
-			return empty, err
-		}
-		if prepared.Generation != native.Generation {
-			return empty, linuxnft.ErrDrift
+		if record.Attempt.Replacement == nil {
+			prepared, err := linuxnft.PrepareRoutedProtection(ctx, e.NFTPath, permit.Target.Scope.TenantID, e.Leases, program)
+			if err != nil {
+				return empty, err
+			}
+			if prepared.Generation != native.Generation {
+				return empty, linuxnft.ErrDrift
+			}
 		}
 		record.Attempt.Permit, record.Attempt.BeforeGeneration = permit, native.Generation
+		if err := record.signAttempt(key); err != nil {
+			return empty, err
+		}
 		if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
 			return empty, err
+		}
+		if record.Attempt.Replacement != nil {
+			if err := writeLinuxStageCursor(journal, permit, key); err != nil {
+				return empty, err
+			}
 		}
 		if err := verify(); err != nil {
 			return empty, err
 		}
-		native, err = linuxnft.ActivateRoutedProtection(ctx, e.NFTPath, permit.Target.Scope.TenantID, e.Leases,
-			program, native, expires, record.Attempt.BatchID)
+		if replacement := record.Attempt.Replacement; replacement != nil {
+			native, err = linuxnft.ReplaceRoutedStagePair(ctx, e.NFTPath, permit.Target.Scope.TenantID, e.Leases, replacement.Before, replacement.Hold, native, expires, true, false)
+		} else {
+			native, err = linuxnft.ActivateRoutedProtection(ctx, e.NFTPath, permit.Target.Scope.TenantID, e.Leases,
+				program, native, expires, record.Attempt.BatchID)
+		}
 		if err != nil {
 			return empty, errors.Join(ErrRoutedState, err)
 		}
@@ -172,7 +205,16 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 	if replay && record.Proof != nil {
 		return *record.Proof, nil
 	}
+	if record.Proof != nil && record.Attempt.Replacement != nil {
+		digest, _ := record.Proof.Digest()
+		if err := writeStageArchive(journal, "route-protection-history-"+digest+".json", record); err != nil {
+			return empty, err
+		}
+	}
 	record.Attempt.Permit = permit
+	if err := record.signAttempt(key); err != nil {
+		return empty, err
+	}
 	record.Protected = &linuxProtectedIngress{GuardDigest: native.Forwarding.Digest, ObservedAt: at.Format(time.RFC3339Nano)}
 	checkpointDigest, observedDigest, err := record.digests()
 	if err != nil {
@@ -190,8 +232,8 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 	return proof, nil
 }
 
-// RefreshLinuxRouteProtection remeasures recorded initial protection. A
-// successor classifier or a replaced guard cannot renew this checkpoint.
+// RefreshLinuxRouteProtection remeasures this assignment's recorded guard.
+// A different classifier or guard cannot renew this checkpoint.
 func (e RoutedExecutor) RefreshLinuxRouteProtection(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
 	authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
 ) (domain.SignedRouteStageObservation, error) {
@@ -220,8 +262,8 @@ func (e RoutedExecutor) RefreshLinuxRouteProtection(ctx context.Context, permit 
 	if err != nil {
 		return empty, err
 	}
-	native, err := e.observeLinuxProtection(ctx, permit, program, record.Attempt.BatchID)
-	if err != nil || !native.Forwarding.Installed || native.Forwarding.Digest != record.guardDigest() {
+	native, err := e.observeLinuxProtection(ctx, permit, program, record.Attempt.BatchID, record.Attempt.Replacement)
+	if err != nil || !native.Forwarding.Installed || native.Forwarding.Digest != record.guardDigest() || native.Prerouting.Digest != record.preroutingDigest() {
 		return empty, errors.Join(ErrRoutedState, err)
 	}
 	at := time.Now().UTC()
@@ -244,7 +286,7 @@ func (e RoutedExecutor) RefreshLinuxRouteProtection(ctx context.Context, permit 
 
 func (e RoutedExecutor) validLinuxProtectionPermit(permit domain.RouteStagePermit, key ed25519.PrivateKey) bool {
 	return len(key) == ed25519.PrivateKeySize && permit.Valid() && permit.Target.Stage == domain.ProtectIngress &&
-		permit.Assignment.Fence == 1 && permit.Assignment.ExpectedRevision == 0 && permit.Target.Platform == string(compiler.RoutePlatformLinux) &&
+		stagedLinuxAssignment(permit.Assignment) && permit.Target.Platform == string(compiler.RoutePlatformLinux) &&
 		e.stagedRouteLeasesMatch(permit.Target.Scope)
 }
 
@@ -261,8 +303,11 @@ func (e RoutedExecutor) authorizedLinuxProtection(raw []byte, permit domain.Rout
 	return program, nil
 }
 
-func (e RoutedExecutor) observeLinuxProtection(ctx context.Context, permit domain.RouteStagePermit, program domain.LinuxRoutedProgram, batchID string,
+func (e RoutedExecutor) observeLinuxProtection(ctx context.Context, permit domain.RouteStagePermit, program domain.LinuxRoutedProgram, batchID string, replacement *linuxStageReplacement,
 ) (linuxnft.RoutedNFTObservation, error) {
+	if replacement != nil {
+		return linuxnft.ObserveRoutedStagePair(ctx, e.NFTPath, permit.Target.Scope.TenantID, e.Leases, replacement.Hold)
+	}
 	native, err := linuxnft.ObserveRoutedProtection(ctx, e.NFTPath, permit.Target.Scope.TenantID, e.Leases, program, batchID)
 	if err != nil || native.Prerouting.Digest != program.Prerouting.BaseDigest {
 		return linuxnft.RoutedNFTObservation{}, errors.Join(ErrRoutedState, err)
@@ -322,6 +367,18 @@ func (e RoutedExecutor) readLinuxProtection(journal *nodeJournal, path string, s
 		attempt.BeforeGeneration == 0 || (record.Protected == nil) != (record.Proof == nil) {
 		return empty, false, ErrJournal
 	}
+	if (attempt.Replacement != nil) != (attempt.Permit.Assignment.PredecessorDigest != "") {
+		return empty, false, ErrJournal
+	}
+	if attempt.Replacement != nil {
+		encoded, encodeErr := json.Marshal(attempt)
+		sig, decodeErr := base64.RawURLEncoding.Strict().DecodeString(record.AttemptSignature)
+		if encodeErr != nil || decodeErr != nil || !ed25519.Verify(signerBytes, encoded, sig) || !attempt.Replacement.valid(attempt.Permit.Assignment, attempt.BatchID, key) {
+			return empty, false, ErrJournal
+		}
+	} else if record.AttemptSignature != "" {
+		return empty, false, ErrJournal
+	}
 	if record.Proof == nil {
 		if record.Recovered != nil {
 			return empty, false, ErrJournal
@@ -340,11 +397,24 @@ func (e RoutedExecutor) readLinuxProtection(journal *nodeJournal, path string, s
 		payload, encodeErr := restored.payload()
 		sig, decodeErr := base64.RawURLEncoding.Strict().DecodeString(restored.Signature)
 		if err != nil || encodeErr != nil || decodeErr != nil || restored.ReceiptDigest != digest ||
-			!validJournalDigest(restored.GuardDigest) || !ed25519.Verify(signerBytes, payload, sig) {
+			!validJournalDigest(restored.GuardDigest) || restored.ClassifierDigest != "" && !validJournalDigest(restored.ClassifierDigest) ||
+			(attempt.Replacement != nil) != (restored.ClassifierDigest != "") || !ed25519.Verify(signerBytes, payload, sig) {
 			return empty, false, ErrJournal
 		}
 	}
 	return record, true, nil
+}
+
+func (record *linuxProtectionCheckpoint) signAttempt(key ed25519.PrivateKey) error {
+	if record.Attempt.Replacement == nil {
+		return nil
+	}
+	raw, err := json.Marshal(record.Attempt)
+	if err != nil {
+		return err
+	}
+	record.AttemptSignature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, raw))
+	return nil
 }
 
 func (record linuxProtectionCheckpoint) allowsRenewal(permit domain.RouteStagePermit, now time.Time) bool {

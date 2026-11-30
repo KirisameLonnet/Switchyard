@@ -3,6 +3,11 @@
 
 prepare_linux_stage_return() {
   prepare_routed_node
+  if [ "${SWITCHYARD_LINUX_STAGE:-}" = activate-upgrade ]; then
+    . "$root/internal/integration/orykratos/routed_transport_fixture.sh"
+    . "$root/internal/integration/orykratos/linux_stage_upgrade_fixture.sh"
+    prepare_linux_stage_upgrade
+  fi
   docker exec "$node" mkdir -m 0700 /tmp/linux-stage-journal
   docker exec "$node" "$native_ip" -j -4 route get fibmatch 192.0.2.2 from 203.0.113.80 iif chosen > "$work/linux-return-v4.json"
   docker exec "$node" "$native_ip" -j -6 route get fibmatch 2001:db8:1::2 from 2001:db8:80::1 iif chosen > "$work/linux-return-v6.json"

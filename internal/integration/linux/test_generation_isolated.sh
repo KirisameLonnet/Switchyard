@@ -3,6 +3,7 @@ set -eu
 case "${1:-block}" in
   block) selected=TestIsolatedKernelGeneration ;;
   route) selected=TestIsolatedRoutedGeneration ;;
+  stage-replace) selected=TestIsolatedRoutedStageReplacement ;;
   *) exit 2 ;;
 esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)

@@ -82,6 +82,10 @@ func (e RoutedExecutor) readLinuxActivationAttempt(ctx context.Context, journal 
 	}
 	held, err := e.observeLinuxActivationHold(ctx, record.Intent, artifact.Linux.Program)
 	guardDigest := record.Intent.HoldDigest
+	classifierDigest := artifact.Linux.Program.Prerouting.BaseDigest
+	if record.Intent.Replacement != nil {
+		classifierDigest = record.Intent.HoldPreroutingDigest
+	}
 	if record.Compensated {
 		pin, exists := previous.LocalProtectionPin()
 		hold, found, readErr := e.readLinuxProtection(journal, routeStageJournalFile("route-protect-", pin.Identity.StepID, pin.AssignmentFence), previous.Target.Scope, key)
@@ -90,9 +94,10 @@ func (e RoutedExecutor) readLinuxActivationAttempt(ctx context.Context, journal 
 			return empty, false, absent, errors.Join(ErrRoutedActivationUncertain, readErr)
 		}
 		guardDigest = hold.guardDigest()
+		classifierDigest = hold.preroutingDigest()
 	}
 	if err != nil || !held.Prerouting.Installed || !held.Forwarding.Installed ||
-		held.Forwarding.Digest != guardDigest || held.Prerouting.Digest != artifact.Linux.Program.Prerouting.BaseDigest {
+		held.Forwarding.Digest != guardDigest || held.Prerouting.Digest != classifierDigest {
 		return empty, false, absent, errors.Join(ErrRoutedActivationUncertain, err)
 	}
 	// The expired attempt left exactly its original safe predecessor. Start
@@ -121,6 +126,11 @@ func (e RoutedExecutor) readLinuxActivation(journal *nodeJournal, file string, p
 		!validJournalDigest(intent.EgressDigest) || !validJournalDigest(intent.ReturnDigest) ||
 		(record.Receipt == nil) != (record.Readback == nil) || record.Compensated && !record.Restoring ||
 		record.Restoring && record.Receipt != nil {
+		return empty, false, absent, ErrJournal
+	}
+	if (intent.Replacement != nil) != (permit.Assignment.PredecessorDigest != "") ||
+		intent.Replacement != nil && (!validJournalDigest(intent.HoldPreroutingDigest) || !intent.Replacement.valid(permit.Assignment, intent.HoldID, key)) ||
+		intent.Replacement == nil && intent.HoldPreroutingDigest != "" {
 		return empty, false, absent, ErrJournal
 	}
 	at, _ := time.Parse(time.RFC3339Nano, permit.IssuedAt)

@@ -29,6 +29,7 @@ func routedBatch(generation uint32, program domain.LinuxRoutedProgram, stage rou
 
 func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram, stage routeStage, comment string) ([]netlink.Message, error) {
 	if comment != "" && !validRoutedActivationComment(comment) &&
+		(stage != installForwarding || !validRoutedTransitionComment(comment)) &&
 		(stage != installForwarding || len(program.Routes) != 0 || !validRoutedProtectionComment(comment)) {
 		return nil, ErrRoutedProgram
 	}

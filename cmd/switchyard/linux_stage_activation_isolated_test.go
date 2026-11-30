@@ -22,7 +22,7 @@ import (
 
 func linuxStageActivationFixture() bool {
 	mode := os.Getenv("SWITCHYARD_LINUX_STAGE")
-	return mode == "activate" || mode == "activate-compensate" || mode == "activate-guard" || mode == "activate-expiry"
+	return mode == "activate" || mode == "activate-compensate" || mode == "activate-guard" || mode == "activate-expiry" || mode == "activate-upgrade"
 }
 
 func verifyLinuxStageActivation(t *testing.T, ctx context.Context, dir string, intent *clientv3.Client, root string,

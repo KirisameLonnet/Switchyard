@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-30",
+  "tasks": [
+    "icsm-1056"
+  ],
+  "checkout": {
+    "baseCommit": "6ba9ae0",
+    "testedSourceTree": "14a60ed7719a6b69724ab207c893b78a627e177c",
+    "scope": "独立交付树；仅本次 Linux 后继实现及对应夹具，不含主工作树既有清单/过境 WIP。后续规范和证据元数据另行加入。"
+  },
+  "environment": {
+    "control": "真实双 serve、Ory Kratos、PostgreSQL 17.7、etcd 3.6.17 意图与独立恢复权威、Work 节点 mTLS；Go 1.27.4-X:nodwarf5",
+    "native": "Linux 6.18.60、nftables 1.1.7、BIRD 3.4.0、iproute2 7.3；实际内核、RPDB、BIRD 表和转发报文",
+    "isolation": "rootless Docker 29.9.3，专用 network-none 控制面与原生节点命名空间、三台私有流量端点，无外部接口、宿主路由或发布端口。",
+    "platforms": "Linux 实际安装；独立 PF 作用域没有原生节点和激活，Work 保持 partial。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_LINUX_STAGE=activate-upgrade internal/integration/orykratos/test_isolated.sh serve-linux-stage-return",
+      "exit": 0,
+      "transcriptSha256": "1236d9362f5284ff9c2b71a7f3653439a74cf8d7c143921ac01d24b3aaad542f",
+      "result": "TestIsolatedServeBrowser 49.64s，实际 1→2→3 安装与第二版进程 SIGKILL、到期离线恢复、重新签发和报文核对通过。"
+    },
+    {
+      "command": "internal/integration/linux/test_generation_isolated.sh stage-replace",
+      "exit": 0,
+      "transcriptSha256": "a3db4893c7d4b1dd247f11c69048d2a97bd35bf34886d91ae3749e2255c0f535",
+      "scope": "开发时同一平台实现的私有 user/net/mount namespace 内核测试；只证明平台交集、原子替换、generation/期限及所有权拒绝，不单独证明节点授权或实际流量。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "transcriptSha256": "f5985e214fa73fa95d0896a0725e654a0b7973fda9e769b098a3631072f0eda8",
+      "scope": "同一独立交付树的规范校验、Go vet/单元测试、API 一致性、前端测试/类型/构建和工作区检查；随后只加入本条验证结果元数据。"
+    }
+  ],
+  "verified": [
+    "所有版本经正式 HTTPS 预览、提交、制品下载及受控分配/签发。Linux 用正式节点 CLI、独立 Ed25519 身份与两副本 Work mTLS 领取及上报，非夹具节点签名。",
+    "第二版去除受管 IPv4 放行、保留 IPv6；第三版用新版本复制原意图。按当前实际规则摘要冻结新能力快照，按该编译器当前合同只提供选中路由对的见证，恢复版本使用原完整见证。",
+    "ProtectIngress 根据精确签名前序和原生读回计算公共防护，分类器原字节保持。暂时防护保留两个版本同时允许的 IPv6，阻断 IPv4；新激活在单个 generation 条件批次中替换两条租约链，不清空连接跟踪或无关链。",
+    "签名 WAL 绑定本机前态、交集保护、许可和逆操作；当前 assignment fence 游标另签名持久保存。原激活按回执摘要不可变归档，后继重读验签及实际原生所有权。",
+    "第二版实际原生激活后、签名前停止并 SIGKILL 节点 CLI。真实两个 Work 进程均停止，到期前本地恢复 idle；到期后仅在本批原生状态完全匹配时恢复旧分类器和交集防护。注入外部规则时恢复被拒绝且原字节不变；夹具按精确 handle 删除自己的注入后恢复成功。",
+    "恢复产生新的原生 handle，分类器及防护新摘要另行签署，不修改原准备签名。重启两个真实 Work，复测原准备并签发更高 attempt fence，重试第二版完成，随后第三版激活。原签名历史全程保持原字节，新激活精确回执与可推进水位一致，两副本 Work 报告对应确认修订并保持 PF 未确认。",
+    "原版、第二版、第三版和交集阶段均实测 IPv4/IPv6 UDP 放行及已监听越权端口阻断；无关租户两个地址族持续可用，无受管流量泄漏到备用直连，独立链原字节保持。第三版拒绝第二版旧写入。"
+  ],
+  "diagnostics": [
+    "首次运行发现夹具接口允许集合仍为无流量端点拓扑，新增模式严格核对专用 chosen/fallback/lan/lo 集合后重试；未作为产品通过证据。",
+    "第二次运行中缩减策略仍提供原 IPv4 路由见证，当前编译器显式拒绝未选中的见证。夹具按选中流量提供 IPv6 见证，回退时恢复原完整见证；未放宽产品编译约束。",
+    "曾误在主工作树启动 make check，已定向终止且不作通过依据；独立交付树的完整检查另行通过，未混入既有清单/过境 WIP。"
+  ],
+  "limitations": [
+    "不是双平台同拓扑后继验收：PF 后继安装、依赖次序下的串联报文和整个 icsm-1056 停止条件尚未完成。",
+    "流量为实际双栈 UDP 请求/响应及独立流量；没有据此声明跨版本在途 TCP、整机硬断电或吞吐/规模通过。",
+    "未确认阶段被更新 assignment 跳过的原生场景、后继 guard-change 和跨独立权威接管未在本轮验证。",
+    "版本变化覆盖一侧 Linux 策略收紧/恢复，复用已存在的 BIRD/RPDB/接口；未管理 WireGuard 授权、隧道或生产网络。"
+  ]
+}

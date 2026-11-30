@@ -15,7 +15,7 @@ import (
 )
 
 // RecoverExpiredLinuxActivation only runs the inverse embedded in the
-// locally signed initial activation. The control plane is unnecessary for
+// latest locally signed activation. The control plane is unnecessary for
 // restoring an expired batch which has never produced an installation receipt.
 func (e RoutedExecutor) RecoverExpiredLinuxActivation(ctx context.Context, scope domain.NodeRecoveryScope, key ed25519.PrivateKey) (bool, error) {
 	if ctx == nil || len(key) != ed25519.PrivateKeySize || !e.stagedRouteLeasesMatch(scope) {
@@ -33,13 +33,21 @@ func (e RoutedExecutor) RecoverExpiredLinuxActivation(ctx context.Context, scope
 	}
 	defer journal.close()
 	file := linuxActivationFileForStep(stage)
+	cursor, current, err := readLinuxStageCursor(journal, key)
+	if err != nil || current && cursor.Assignment.Scope != scope {
+		return false, errors.Join(ErrJournal, err)
+	}
+	if current {
+		file = routeStageJournalFile("route-activate-", stage, cursor.Assignment.Fence)
+	}
 	var pending linuxActivationRecord
 	found, err := journal.readRecord(file, routeStageJournalLimit, &pending)
 	if err != nil || !found {
 		return false, err
 	}
 	permit := pending.Intent.Permit
-	if permit.Target.Scope != scope || permit.Target.StepID != stage || !e.acceptsLinuxActivation(permit, key) {
+	if permit.Target.Scope != scope || permit.Target.StepID != stage || !e.acceptsLinuxActivation(permit, key) ||
+		current && permit.Assignment != cursor.Assignment {
 		return false, ErrJournal
 	}
 	record, exists, artifact, err := e.readLinuxActivation(journal, file, permit, key)
@@ -76,11 +84,11 @@ func (e RoutedExecutor) recordRecoveredLinuxProtection(ctx context.Context, jour
 	}
 	native, err := e.observeLinuxActivationHold(ctx, record.Intent, artifact.Linux.Program)
 	if err != nil || !native.Prerouting.Installed || !native.Forwarding.Installed ||
-		native.Prerouting.Digest != hold.Attempt.PreroutingBase {
+		hold.Attempt.Replacement == nil && native.Prerouting.Digest != hold.Attempt.PreroutingBase {
 		return errors.Join(ErrRoutedActivationUncertain, err)
 	}
 	if hold.Recovered != nil {
-		if native.Forwarding.Digest != hold.guardDigest() {
+		if native.Forwarding.Digest != hold.guardDigest() || native.Prerouting.Digest != hold.preroutingDigest() {
 			return ErrRoutedActivationUncertain
 		}
 		return nil
@@ -90,6 +98,9 @@ func (e RoutedExecutor) recordRecoveredLinuxProtection(ctx context.Context, jour
 		return err
 	}
 	restored := linuxRecoveredProtection{ReceiptDigest: digest, GuardDigest: native.Forwarding.Digest}
+	if hold.Attempt.Replacement != nil {
+		restored.ClassifierDigest = native.Prerouting.Digest
+	}
 	payload, err := restored.payload()
 	if err != nil {
 		return err

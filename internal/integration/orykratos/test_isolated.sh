@@ -315,7 +315,7 @@ if [ "$mode" = serve-linux-stage-return ]; then
   case "${SWITCHYARD_LINUX_STAGE:-}" in
     follow|follow-activate)
       . "$root/internal/integration/orykratos/linux_stage_follow_fixture.sh" ;;
-    activate|activate-compensate|activate-guard|activate-expiry)
+    activate|activate-compensate|activate-guard|activate-expiry|activate-upgrade)
       . "$root/internal/integration/orykratos/linux_stage_activation_fixture.sh"
       prepare_linux_stage_activation ;;
   esac
@@ -525,12 +525,12 @@ elif [ "$mode" = serve-mixed-native ]; then
 elif [ "$mode" = serve-linux-stage-return ]; then
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_LINUX_STAGE="${SWITCHYARD_LINUX_STAGE:-}" \
-    "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+    "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 170s &
   control_test=$!
   case "${SWITCHYARD_LINUX_STAGE:-}" in
     protect) exercise_linux_stage_protect ;;
     follow|follow-activate) exercise_linux_stage_follow ;;
-    activate|activate-compensate|activate-guard|activate-expiry) exercise_linux_stage_activation ;;
+    activate|activate-compensate|activate-guard|activate-expiry|activate-upgrade) exercise_linux_stage_activation ;;
     *) exercise_linux_stage_return ;;
   esac
   wait "$control_test"

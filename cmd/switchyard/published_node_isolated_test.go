@@ -67,7 +67,7 @@ func serveTestInterfaces(interfaces []net.Interface, mode string) bool {
 	if routedMultiServeMode(mode) {
 		return slices.Equal(names, []string{"chosen", "fallback", "lan", "lo", "work-control"})
 	}
-	if routedWriterServeMode(mode) {
+	if routedWriterServeMode(mode) || mode == linuxStageReturnMode && os.Getenv("SWITCHYARD_LINUX_STAGE") == "activate-upgrade" {
 		return slices.Equal(names, []string{"chosen", "fallback", "lan", "lo"})
 	}
 	if mode == "serve-routed-prepare" || mode == linuxStageReturnMode {

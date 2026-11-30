@@ -49,6 +49,10 @@ type nativeSourceKey struct {
 }
 
 func intersectRoutedGuards(target domain.LinuxRoutedProgram, guard routedAttachment, raw []byte) (domain.LinuxRoutedProgram, error) {
+	return intersectRoutedGuardsWithComment(target, guard, raw, "")
+}
+
+func intersectRoutedGuardsWithComment(target domain.LinuxRoutedProgram, guard routedAttachment, raw []byte, comment string) (domain.LinuxRoutedProgram, error) {
 	var empty domain.LinuxRoutedProgram
 	if !target.GuardNextHop {
 		return empty, ErrRoutedProgram
@@ -72,7 +76,7 @@ func intersectRoutedGuards(target domain.LinuxRoutedProgram, guard routedAttachm
 	seen := make(map[string]bool, len(old))
 	protected := 0
 	for _, rule := range old {
-		if rule.Family != "inet" || rule.Table != guard.lease.Table || rule.Chain != guard.lease.Chain || rule.Comment != "" {
+		if rule.Family != "inet" || rule.Table != guard.lease.Table || rule.Chain != guard.lease.Chain || rule.Comment != comment {
 			return empty, ErrDrift
 		}
 		if source, ok := managedRoutedDrop(rule.Expr); ok {
