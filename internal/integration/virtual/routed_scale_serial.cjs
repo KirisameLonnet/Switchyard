@@ -209,7 +209,10 @@ async function main() {
     persist();
     console.log(JSON.stringify(phase));
   }
-  const modeMedian = mode => percentile(studies.phases.filter(phase => phase.installation === mode).map(phase => phase.bitsPerSecond), 0.5);
+  const modeMedian = mode => {
+    const rates = studies.phases.filter(phase => phase.installation === mode).map(phase => phase.bitsPerSecond).sort((a, b) => a - b);
+    return (rates[Math.floor((rates.length - 1) / 2)] + rates[Math.floor(rates.length / 2)]) / 2;
+  };
   studies.relativeThroughput = modeMedian('product') / modeMedian('baseline');
   studies.acceptanceEligible = nodes === 20 && repeats >= 3;
   studies.thresholdMet = studies.acceptanceEligible ? studies.relativeThroughput >= 0.95 : null;
