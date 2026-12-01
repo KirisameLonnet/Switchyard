@@ -2,6 +2,12 @@
 # Disposable, no-external-network integration test. No production config.
 set -eu
 mode=${1:-local-account}
+console_debug=${SWITCHYARD_CONSOLE_DEBUG:-0}
+case "$console_debug:$mode" in
+  0:*) ;;
+  1:serve-inventory-console) : "${SWITCHYARD_CONSOLE_DEBUG_STATE:?set private debug state directory}" ;;
+  *) echo 'console debug requires serve-inventory-console' >&2; exit 2 ;;
+esac
 case "$mode" in
   serve-inventory-console|serve-role-binding|serve-role-binding-native|serve-object-library|serve-egress-target|serve-inventory|serve-inventory-observation|serve-inventory-openwrt|serve-inventory-opnsense|serve-linux-stage-return|serve-mixed-native) serve_mode=1 ;;
   local-account|bootstrap) serve_mode=0 ;;
@@ -628,6 +634,11 @@ elif [ "$mode" = serve-linux-stage-return ]; then
   control_test=''
 elif [ "$mode" = serve-inventory-console ]; then
   start_control_bridge
+  if [ "$console_debug" = 1 ]; then
+    . "$root/internal/integration/orykratos/console_debug.sh"
+    run_console_debug
+    exit 0
+  fi
   docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
   (

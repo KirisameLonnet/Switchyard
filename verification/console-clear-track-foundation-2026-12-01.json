@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-01",
+  "base": "4bb4adf",
+  "scope": "Clear Track v1 foundation only; shell screenshots have no authenticated business data and are not flow acceptance.",
+  "environment": {
+    "browser": "cached Chromium 1223, headless, loopback static Umi production build",
+    "viewport": [
+      "1440x960",
+      "390x844"
+    ]
+  },
+  "checks": [
+    "make check: passed",
+    "web typecheck: passed",
+    "web unit tests: 16 passed",
+    "existing loopback Ory browser smoke: passed, fixture only",
+    "desktop shell, Ctrl+K dialog, mobile navigation and horizontal containment: passed"
+  ],
+  "screenshots": [
+    "web/design-review/implementation/foundation-subjects-desktop.png",
+    "web/design-review/implementation/foundation-work-jump.png",
+    "web/design-review/implementation/foundation-navigation-mobile.png"
+  ],
+  "limitations": [
+    "Resource forms still require IDs; replacement belongs to icsm-1153.",
+    "No A/B/C business flow, live backend or platform acceptance claimed.",
+    "AGY design review awaits the first complete real flow."
+  ],
+  "designRulings": [
+    "30-second display age is a neutral refresh cue; native observation state follows backend.",
+    "Partial confirmations and dependency-held are not automatically external conflicts.",
+    "Unknown submit without Work ID supports original-key retry only.",
+    "Unavailable navigation entries remain disabled with explicit reasons."
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-01",
+  "base": "4bb4adf",
+  "scope": "Persistent local debug environment and real browser login/list read; not complete A/B/C or native-platform acceptance.",
+  "services": [
+    "two real switchyard serve replicas",
+    "Kratos pinned image",
+    "PostgreSQL disposable database",
+    "intent etcd v3.6.17",
+    "independent authority etcd v3.6.17"
+  ],
+  "runtime": {
+    "workspaceId": "wks_42a0ab6080883363",
+    "terminalId": "ce5afbe7-c255-4bf8-b98f-96a32a8775e7",
+    "url": "https://127.0.0.1:8443/login",
+    "launcher": "tools/console-debug.sh"
+  },
+  "checks": [
+    "real bootstrap and grant publication completed",
+    "requested development identity authenticated through real Kratos and local session admission",
+    "login redirected to /subjects",
+    "tenant-a/native-node returned two separately registered ingress roles through real API",
+    "make check passed",
+    "isolated fixture tagged build compiled",
+    "frontend rebuild retained the running environment and copied the completed build; HTTPS remained 200"
+  ],
+  "data": "Two isolated scopes with signed synthetic inventory and seeded policy; observations age normally and are not native installation evidence.",
+  "screenshot": "web/design-review/implementation/debug-subjects-real-api.png"
+}

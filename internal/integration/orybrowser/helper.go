@@ -43,6 +43,12 @@ func main() {
 		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolatedRoutedWork(), controlSocketMode())
 	case "relay-control":
 		err = relayControl()
+	case "relay-debug":
+		if os.Getenv("SWITCHYARD_CONSOLE_DEBUG") != "1" || os.Getuid() == 0 {
+			err = errors.New("debug relay requires explicit local opt-in")
+		} else {
+			err = relayControlSocket()
+		}
 	case "proxy":
 		err = proxy()
 	case "bootstrap":
@@ -108,6 +114,10 @@ func relayControl() error {
 	if !isolated() {
 		return errors.New("network")
 	}
+	return relayControlSocket()
+}
+
+func relayControlSocket() error {
 	socket := os.Getenv("TEST_BRIDGE_SOCKET")
 	info, err := os.Lstat(socket)
 	if err != nil || info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != controlSocketMode() {

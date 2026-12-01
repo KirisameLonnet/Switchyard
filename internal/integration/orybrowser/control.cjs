@@ -48,7 +48,9 @@ async function main() {
       await page.locator('input[name="identifier"]').fill('local-admin');
       await page.locator('input[name="password"]').fill(password);
       await page.getByRole('button', { name: '登录', exact: true }).click();
-      await page.waitForURL(`${origin}/policies`);
+      await page.waitForURL(`${origin}/subjects`);
+      await page.getByRole('heading', { name: '接入角色' }).waitFor();
+      await page.goto(`${origin}/policies`);
       await page.getByRole('heading', { name: '策略包' }).waitFor();
       return page;
     }
@@ -226,7 +228,8 @@ async function main() {
     assert.equal(await second.getByTestId('intent-revision').count(), 0);
 
     stage = 'logout';
-    await first.getByRole('button', { name: '退出登录' }).click();
+    await first.getByRole('button', { name: '当前会话' }).click();
+    await first.getByRole('menuitem', { name: '退出登录' }).click();
     await first.waitForURL(url => url.pathname === '/login');
     const status = await first.evaluate(async () => (await fetch('/v1/current-intent?tenantId=tenant-a&resourceId=policy')).status);
     assert.equal(status, 401);

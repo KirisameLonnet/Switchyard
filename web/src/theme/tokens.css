@@ -1,0 +1,173 @@
+/* 晴轨 · Clear Track v1 — Switchyard Design Tokens（供 GPT 迁入 web/src/theme/tokens.css） */
+
+:root {
+  /* 字体 */
+  --sy-font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
+    "Source Han Sans SC", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sy-font-mono: "JetBrains Mono", "Sarasa Mono SC", "Cascadia Code", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  /* 字号/行高阶梯 */
+  --sy-fs-12: 12px; --sy-lh-12: 18px;   /* 表头、辅助、徽章 */
+  --sy-fs-13: 13px; --sy-lh-13: 20px;   /* 表格正文、等宽胶囊外框文字 */
+  --sy-fs-14: 14px; --sy-lh-14: 22px;   /* 基础正文、控件 */
+  --sy-fs-16: 16px; --sy-lh-16: 24px;   /* 抽屉标题、区块标题 */
+  --sy-fs-18: 18px; --sy-lh-18: 26px;
+  --sy-fs-20: 20px; --sy-lh-20: 28px;   /* 页面标题 */
+  --sy-fs-24: 24px; --sy-lh-24: 32px;   /* 仅登录卡标题 */
+  --sy-fs-mono: 12px; --sy-lh-mono: 18px;
+  --sy-fw-regular: 400; --sy-fw-medium: 500; --sy-fw-semibold: 600;
+
+  /* 品牌 */
+  --sy-iris-50: #F4F3FF; --sy-iris-100: #EBE9FE; --sy-iris-200: #D9D6FE; --sy-iris-300: #BDB8FB;
+  --sy-iris-400: #8F89EE; --sy-iris-500: #5B54E8; --sy-iris-600: #4A44D0; --sy-iris-700: #3F38B4;
+  --sy-track-400: #22C3E0; --sy-track-500: #06AED4; --sy-track-700: #0E7490;
+  --sy-grad-signal: linear-gradient(135deg, #6D5EF5 0%, #5B54E8 45%, #14B8D4 100%);
+  --sy-grad-signal-v: linear-gradient(180deg, #6D5EF5 0%, #5B54E8 50%, #14B8D4 100%);
+
+  /* 中性阶梯 */
+  --sy-ink-900: #101828; --sy-ink-800: #1D2939; --sy-ink-700: #344054; --sy-ink-600: #475467;
+  --sy-ink-500: #667085; --sy-ink-400: #98A2B3; --sy-ink-300: #D0D5DD; --sy-ink-250: #D9DDE5;
+  --sy-ink-200: #E4E7EC; --sy-ink-150: #EAECF1; --sy-ink-100: #F2F4F7; --sy-ink-50: #F9FAFB;
+
+  /* 表面 */
+  --sy-canvas: #F4F5F9;
+  --sy-surface: #FFFFFF;
+  --sy-surface-sunken: #F7F8FA;
+  --sy-surface-raised: rgba(255, 255, 255, 0.86);
+  --sy-surface-overlay: #FFFFFF;
+  --sy-rail-bg: rgba(255, 255, 255, 0.72);
+  --sy-blur: saturate(1.4) blur(16px);
+
+  /* 边框 */
+  --sy-border-subtle: #EAECF1;
+  --sy-border: #D9DDE5;
+  --sy-border-strong: #C4CAD6;
+  --sy-divider: rgba(16, 24, 40, 0.06);
+
+  /* 文字 */
+  --sy-text-1: #101828;  /* ≈17.8:1 on #fff */
+  --sy-text-2: #475467;  /* ≈7.6:1 */
+  --sy-text-3: #667085;  /* ≈4.8:1，最低信息文字 */
+  --sy-text-4: #98A2B3;  /* 仅禁用/装饰，不承载信息 */
+  --sy-text-on-brand: #FFFFFF;
+
+  /* 连接线 */
+  --sy-line-idle: #B8C0CF;
+  --sy-line-gap: #C4CAD6;
+
+  /* 间距（4px 栅格） */
+  --sy-space-0: 0; --sy-space-1: 2px; --sy-space-2: 4px; --sy-space-3: 6px; --sy-space-4: 8px;
+  --sy-space-5: 12px; --sy-space-6: 16px; --sy-space-7: 20px; --sy-space-8: 24px;
+  --sy-space-9: 32px; --sy-space-10: 40px; --sy-space-11: 48px;
+
+  /* 密度 */
+  --sy-row-h-comfort: 52px; --sy-row-h-compact: 40px;
+  --sy-control-h: 34px; --sy-control-h-sm: 26px; --sy-control-h-lg: 40px;
+
+  /* 圆角 */
+  --sy-radius-xs: 4px; --sy-radius-sm: 6px; --sy-radius-md: 8px;
+  --sy-radius-lg: 12px; --sy-radius-xl: 16px; --sy-radius-pill: 999px;
+
+  /* 阴影 */
+  --sy-shadow-0: none;
+  --sy-shadow-1: 0 1px 2px rgba(16,24,40,.04), 0 1px 1px rgba(16,24,40,.03);
+  --sy-shadow-2: 0 4px 12px -2px rgba(16,24,40,.06), 0 2px 4px -2px rgba(16,24,40,.04);
+  --sy-shadow-3: 0 12px 32px -8px rgba(30,27,75,.14), 0 4px 8px -4px rgba(16,24,40,.06);
+  --sy-shadow-4: 0 24px 64px -12px rgba(30,27,75,.22), 0 8px 16px -8px rgba(16,24,40,.08);
+  --sy-shadow-lift: 0 16px 40px -10px rgba(63,56,180,.28), 0 2px 6px rgba(16,24,40,.08);
+  --sy-shadow-inset: inset 0 1px 0 rgba(255,255,255,.6);
+
+  /* 焦点光环 */
+  --sy-focus-ring: 0 0 0 2px #FFFFFF, 0 0 0 4px rgba(91, 84, 232, 0.60);
+  --sy-focus-ring-inset: inset 0 0 0 2px rgba(91, 84, 232, 0.60);
+
+  /* 动效 */
+  --sy-dur-1: 120ms; --sy-dur-2: 180ms; --sy-dur-3: 260ms; --sy-dur-4: 360ms;
+  --sy-dur-breathe: 2400ms; --sy-dur-flow: 1600ms; --sy-dur-spin: 1200ms;
+  --sy-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sy-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --sy-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --sy-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  /* 布局 */
+  --sy-rail-w: 232px; --sy-rail-w-collapsed: 64px;
+  --sy-topbar-h: 52px;
+  --sy-page-pad: 24px;
+  --sy-section-gap: 20px;
+  --sy-drawer-w: 720px;
+  --sy-drawer-footer-h: 64px;
+  --sy-z-island: 1010;
+
+  /* 断点（文档值；media query 中必须写字面量） */
+  --sy-bp-sm: 640px; --sy-bp-md: 768px; --sy-bp-lg: 1024px; --sy-bp-xl: 1280px; --sy-bp-xxl: 1600px;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --sy-ease-spring: linear(0, 0.066 2.2%, 0.25 4.9%, 0.53 8.6%, 0.78 12.8%, 0.93 17%,
+      1.01 21.5%, 1.035 26%, 1.03 31%, 1.012 38%, 0.998 48%, 0.996 58%, 1 75%, 1);
+  }
+}
+
+/* 状态色调（全站 12 态唯一实现源） */
+[data-tone='ok']          { --st-bg:#ECFDF3; --st-bd:#ABEFC6; --st-fg:#067647; --st-dot:#079455; --st-bd-style:solid; }
+[data-tone='pending']     { --st-bg:#F0F9FF; --st-bd:#B9E6FE; --st-fg:#026AA2; --st-dot:#0086C9; --st-bd-style:solid; }
+[data-tone='active']      { --st-bg:#F4F3FF; --st-bd:#D9D6FE; --st-fg:#4A44D0; --st-dot:#6D5EF5; --st-bd-style:solid; }
+[data-tone='partial']     { --st-bg:#FEF3F2; --st-bd:#FECDCA; --st-fg:#B42318; --st-dot:#F04438; --st-bd-style:solid; }
+[data-tone='conflict']    { --st-bg:#FDF2FA; --st-bd:#FCCEEE; --st-fg:#C11574; --st-dot:#DD2590; --st-bd-style:solid; }
+[data-tone='stale']       { --st-bg:#FFFAEB; --st-bd:#FEDF89; --st-fg:#B54708; --st-dot:#DC6803; --st-bd-style:dashed; }
+[data-tone='unknown']     { --st-bg:repeating-linear-gradient(135deg,#F2F4F7 0 3px,#E9ECF1 3px 6px);
+                            --st-bd:#98A2B3; --st-fg:#344054; --st-dot:#667085; --st-bd-style:dashed; }
+[data-tone='unbound']     { --st-bg:#FFFFFF; --st-bd:#D0D5DD; --st-fg:#475467; --st-dot:#7A8599; --st-bd-style:dashed; }
+[data-tone='unmanaged']   { --st-bg:#F9FAFB; --st-bd:#EAECF0; --st-fg:#475467; --st-dot:#667085; --st-bd-style:solid; }
+[data-tone='config']      { --st-bg:#F8F9FC; --st-bd:#D5D9EB; --st-fg:#3E4784; --st-dot:#4E5BA6; --st-bd-style:solid; }
+[data-tone='unsupported'] { --st-bg:#F2F4F7; --st-bd:#D0D5DD; --st-fg:#475467; --st-dot:#667085; --st-bd-style:solid; }
+[data-tone='denied']      { --st-bg:#FFFFFF; --st-bd:#E4E7EC; --st-fg:#344054; --st-dot:#475467; --st-bd-style:solid; }
+
+/* 基础 */
+html { color-scheme: light; }
+body {
+  margin: 0; background: var(--sy-canvas); color: var(--sy-text-1);
+  font: var(--sy-fw-regular) var(--sy-fs-14)/var(--sy-lh-14) var(--sy-font-sans);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
+}
+::selection { background: var(--sy-iris-100); color: var(--sy-ink-900); }
+.tnum, .sy-mono, time, [data-numeric] { font-variant-numeric: tabular-nums; }
+.sy-mono { font-family: var(--sy-font-mono); font-size: var(--sy-fs-mono); line-height: var(--sy-lh-mono); }
+.sy-visually-hidden { position:absolute!important; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+/* 焦点（自建元素；AntD 控件统一为同一光环） */
+:where(a, button, [role='button'], [tabindex]:not([tabindex='-1']), summary):focus-visible {
+  outline: none; box-shadow: var(--sy-focus-ring); border-radius: var(--sy-radius-sm);
+}
+.ant-btn:focus-visible, .ant-segmented-item:focus-visible, .ant-pagination-item:focus-visible,
+.ant-menu-item:focus-visible, .ant-tabs-tab-btn:focus-visible {
+  outline: none !important; box-shadow: var(--sy-focus-ring) !important;
+}
+.ant-table-tbody > tr:focus-visible > td { box-shadow: var(--sy-focus-ring-inset); }
+
+/* 动效原语 */
+@keyframes sy-breathe { 0%,100% { box-shadow: 0 0 0 0 rgba(109,94,245,0); } 50% { box-shadow: 0 0 0 4px rgba(109,94,245,.16); } }
+@keyframes sy-spin { to { transform: rotate(360deg); } }
+@keyframes sy-flow { to { stroke-dashoffset: -12; } }
+@keyframes sy-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes sy-rise { from { transform: translateY(16px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sy-fade-down { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --sy-dur-1: 0ms; --sy-dur-2: 0ms; --sy-dur-3: 0ms; --sy-dur-4: 0ms; --sy-ease-spring: linear; }
+  *, *::before, *::after {
+    animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important; scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  .sy-status, .sy-chip, .sy-banner { border: 1px solid CanvasText !important; }
+  .sy-glyph * { stroke: CanvasText; }
+}
+
+/* 断点下的布局变量 */
+@media (min-width: 1600px) { :root { --sy-drawer-w: 760px; --sy-page-pad: 28px; } }
+@media (max-width: 1279px) { :root { --sy-drawer-w: 640px; --sy-page-pad: 20px; --sy-rail-w: var(--sy-rail-w-collapsed); } }
+@media (max-width: 1023px) { :root { --sy-drawer-w: calc(100vw - 48px); --sy-section-gap: 16px; } }
+@media (max-width: 767px)  { :root { --sy-drawer-w: 100vw; --sy-page-pad: 12px; --sy-rail-w: 0px; --sy-topbar-h: 48px; } }

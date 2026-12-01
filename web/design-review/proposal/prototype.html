@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>晴轨 · Clear Track v1 — Switchyard 可交互视觉原型</title>
+<style>
+/* ============================================================================
+   1. tokens.css（内联，零外部依赖）
+   ============================================================================ */
+:root {
+  --sy-font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
+    "Source Han Sans SC", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sy-font-mono: "JetBrains Mono", "Sarasa Mono SC", "Cascadia Code", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --sy-fs-12: 12px; --sy-lh-12: 18px;
+  --sy-fs-13: 13px; --sy-lh-13: 20px;
+  --sy-fs-14: 14px; --sy-lh-14: 22px;
+  --sy-fs-16: 16px; --sy-lh-16: 24px;
+  --sy-fs-18: 18px; --sy-lh-18: 26px;
+  --sy-fs-20: 20px; --sy-lh-20: 28px;
+  --sy-fs-24: 24px; --sy-lh-24: 32px;
+  --sy-fs-mono: 12px; --sy-lh-mono: 18px;
+  --sy-fw-regular: 400; --sy-fw-medium: 500; --sy-fw-semibold: 600;
+
+  --sy-iris-50: #F4F3FF; --sy-iris-100: #EBE9FE; --sy-iris-200: #D9D6FE; --sy-iris-300: #BDB8FB;
+  --sy-iris-400: #8F89EE; --sy-iris-500: #5B54E8; --sy-iris-600: #4A44D0; --sy-iris-700: #3F38B4;
+  --sy-track-400: #22C3E0; --sy-track-500: #06AED4; --sy-track-700: #0E7490;
+  --sy-grad-signal: linear-gradient(135deg, #6D5EF5 0%, #5B54E8 45%, #14B8D4 100%);
+  --sy-grad-signal-v: linear-gradient(180deg, #6D5EF5 0%, #5B54E8 50%, #14B8D4 100%);
+
+  --sy-ink-900: #101828; --sy-ink-800: #1D2939; --sy-ink-700: #344054; --sy-ink-600: #475467;
+  --sy-ink-500: #667085; --sy-ink-400: #98A2B3; --sy-ink-300: #D0D5DD; --sy-ink-250: #D9DDE5;
+  --sy-ink-200: #E4E7EC; --sy-ink-150: #EAECF1; --sy-ink-100: #F2F4F7; --sy-ink-50: #F9FAFB;
+
+  --sy-canvas: #F4F5F9;
+  --sy-surface: #FFFFFF;
+  --sy-surface-sunken: #F7F8FA;
+  --sy-surface-raised: rgba(255, 255, 255, 0.86);
+  --sy-surface-overlay: #FFFFFF;
+  --sy-rail-bg: rgba(255, 255, 255, 0.72);
+  --sy-blur: saturate(1.4) blur(16px);
+
+  --sy-border-subtle: #EAECF1;
+  --sy-border: #D9DDE5;
+  --sy-border-strong: #C4CAD6;
+  --sy-divider: rgba(16, 24, 40, 0.06);
+
+  --sy-text-1: #101828;
+  --sy-text-2: #475467;
+  --sy-text-3: #667085;
+  --sy-text-4: #98A2B3;
+  --sy-text-on-brand: #FFFFFF;
+
+  --sy-line-idle: #B8C0CF;
+  --sy-line-gap: #C4CAD6;
+
+  --sy-space-0: 0; --sy-space-1: 2px; --sy-space-2: 4px; --sy-space-3: 6px; --sy-space-4: 8px;
+  --sy-space-5: 12px; --sy-space-6: 16px; --sy-space-7: 20px; --sy-space-8: 24px;
+  --sy-space-9: 32px; --sy-space-10: 40px; --sy-space-11: 48px;
+
+  --sy-radius-xs: 4px; --sy-radius-sm: 6px; --sy-radius-md: 8px;
+  --sy-radius-lg: 12px; --sy-radius-xl: 16px; --sy-radius-pill: 999px;
+
+  --sy-shadow-0: none;
+  --sy-shadow-1: 0 1px 2px rgba(16,24,40,.04), 0 1px 1px rgba(16,24,40,.03);
+  --sy-shadow-2: 0 4px 12px -2px rgba(16,24,40,.06), 0 2px 4px -2px rgba(16,24,40,.04);
+  --sy-shadow-3: 0 12px 32px -8px rgba(30,27,75,.14), 0 4px 8px -4px rgba(16,24,40,.06);
+  --sy-shadow-4: 0 24px 64px -12px rgba(30,27,75,.22), 0 8px 16px -8px rgba(16,24,40,.08);
+  --sy-shadow-lift: 0 16px 40px -10px rgba(63,56,180,.28), 0 2px 6px rgba(16,24,40,.08);
+  --sy-shadow-inset: inset 0 1px 0 rgba(255,255,255,.6);
+
+  --sy-focus-ring: 0 0 0 2px #FFFFFF, 0 0 0 4px rgba(91, 84, 232, 0.60);
+  --sy-focus-ring-inset: inset 0 0 0 2px rgba(91, 84, 232, 0.60);
+
+  --sy-dur-1: 120ms; --sy-dur-2: 180ms; --sy-dur-3: 260ms; --sy-dur-4: 360ms;
+  --sy-dur-breathe: 2400ms; --sy-dur-flow: 1600ms; --sy-dur-spin: 1200ms;
+  --sy-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sy-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --sy-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --sy-rail-w: 232px; --sy-rail-w-collapsed: 64px;
+  --sy-topbar-h: 52px;
+  --sy-sample-bar-h: 34px;
+  --sy-page-pad: 24px;
+  --sy-section-gap: 20px;
+  --sy-drawer-w: 720px;
+  --sy-z-island: 1010;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --sy-ease-spring: linear(0, 0.066 2.2%, 0.25 4.9%, 0.53 8.6%, 0.78 12.8%, 0.93 17%,
+      1.01 21.5%, 1.035 26%, 1.03 31%, 1.012 38%, 0.998 48%, 0.996 58%, 1 75%, 1);
+  }
+}
+
+[data-tone='ok']          { --st-bg:#ECFDF3; --st-bd:#ABEFC6; --st-fg:#067647; --st-dot:#079455; --st-bd-style:solid; }
+[data-tone='pending']     { --st-bg:#F0F9FF; --st-bd:#B9E6FE; --st-fg:#026AA2; --st-dot:#0086C9; --st-bd-style:solid; }
+[data-tone='active']      { --st-bg:#F4F3FF; --st-bd:#D9D6FE; --st-fg:#4A44D0; --st-dot:#6D5EF5; --st-bd-style:solid; }
+[data-tone='partial']     { --st-bg:#FEF3F2; --st-bd:#FECDCA; --st-fg:#B42318; --st-dot:#F04438; --st-bd-style:solid; }
+[data-tone='conflict']    { --st-bg:#FDF2FA; --st-bd:#FCCEEE; --st-fg:#C11574; --st-dot:#DD2590; --st-bd-style:solid; }
+[data-tone='stale']       { --st-bg:#FFFAEB; --st-bd:#FEDF89; --st-fg:#B54708; --st-dot:#DC6803; --st-bd-style:dashed; }
+[data-tone='unknown']     { --st-bg:repeating-linear-gradient(135deg,#F2F4F7 0 3px,#E9ECF1 3px 6px);
+                            --st-bd:#98A2B3; --st-fg:#344054; --st-dot:#667085; --st-bd-style:dashed; }
+[data-tone='unbound']     { --st-bg:#FFFFFF; --st-bd:#D0D5DD; --st-fg:#475467; --st-dot:#7A8599; --st-bd-style:dashed; }
+[data-tone='unmanaged']   { --st-bg:#F9FAFB; --st-bd:#EAECF0; --st-fg:#475467; --st-dot:#667085; --st-bd-style:solid; }
+[data-tone='config']      { --st-bg:#F8F9FC; --st-bd:#D5D9EB; --st-fg:#3E4784; --st-dot:#4E5BA6; --st-bd-style:solid; }
+[data-tone='unsupported'] { --st-bg:#F2F4F7; --st-bd:#D0D5DD; --st-fg:#475467; --st-dot:#667085; --st-bd-style:solid; }
+[data-tone='denied']      { --st-bg:#FFFFFF; --st-bd:#E4E7EC; --st-fg:#344054; --st-dot:#475467; --st-bd-style:solid; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light; }
+body {
+  margin: 0; background: var(--sy-canvas); color: var(--sy-text-1);
+  font: var(--sy-fw-regular) var(--sy-fs-14)/var(--sy-lh-14) var(--sy-font-sans);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
+}
+::selection { background: var(--sy-iris-100); color: var(--sy-ink-900); }
+.tnum, .sy-mono, time { font-variant-numeric: tabular-nums; }
+.sy-mono { font-family: var(--sy-font-mono); font-size: var(--sy-fs-mono); line-height: var(--sy-lh-mono); }
+
+:where(a, button, select, input, [role='button'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: none; box-shadow: var(--sy-focus-ring);
+}
+
+@keyframes sy-breathe { 0%,100% { box-shadow: 0 0 0 0 rgba(109,94,245,0); } 50% { box-shadow: 0 0 0 4px rgba(109,94,245,.16); } }
+@keyframes sy-spin { to { transform: rotate(360deg); } }
+@keyframes sy-flow { to { stroke-dashoffset: -12; } }
+@keyframes sy-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes sy-rise { from { transform: translateY(16px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sy-fade-down { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sy-flash-cell { 0% { background: var(--sy-iris-100); } 100% { background: transparent; } }
+@keyframes sy-island-in { from { opacity: 0; transform: translateX(-50%) translateY(16px) scale(.98); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+@keyframes sy-drawer-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important; scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================================
+   2. 原型演示控制带（固定顶部，不混入真实控制面语义）
+   ============================================================================ */
+.proto-bar {
+  position: sticky; top: 0; z-index: 1200;
+  min-height: var(--sy-sample-bar-h);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 5px 16px;
+  background: rgba(16, 24, 40, 0.94); color: #F9FAFB; font-size: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.proto-bar__tag { display: inline-flex; align-items: center; gap: 8px; color: #D9D6FE; font-weight: 500; }
+.proto-bar__dot { width: 7px; height: 7px; border-radius: 50%; background: #22C3E0; }
+.proto-bar__controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.proto-tabs { display: inline-flex; background: rgba(255,255,255,0.08); padding: 2px; border-radius: 7px; gap: 2px; }
+.proto-tab {
+  border: 0; background: transparent; color: #D0D5DD; font-size: 12px; font-weight: 500;
+  padding: 4px 10px; border-radius: 5px; cursor: pointer; font-family: inherit;
+  transition: background 120ms, color 120ms;
+}
+.proto-tab:hover { color: #fff; background: rgba(255,255,255,0.08); }
+.proto-tab.is-active { background: var(--sy-iris-500); color: #fff; }
+.proto-state-pills { display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid rgba(255,255,255,0.16); }
+.proto-pill {
+  border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #E4E7EC;
+  padding: 3px 9px; border-radius: 999px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+}
+.proto-pill:hover { border-color: #BDB8FB; color: #fff; }
+.proto-pill.is-active { background: #fff; color: var(--sy-ink-900); border-color: #fff; font-weight: 600; }
+
+/* ============================================================================
+   3. 晴轨核心组件样式（components.css + AntD 5 忠实控件呈现）
+   ============================================================================ */
+.sy-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; padding: 0 14px; border-radius: var(--sy-radius-md);
+  font: 500 14px/1 var(--sy-font-sans); cursor: pointer;
+  border: 1px solid var(--sy-border); background: #FFFFFF; color: var(--sy-ink-800);
+  box-shadow: 0 1px 2px rgba(16,24,40,0.05);
+  transition: all var(--sy-dur-1) var(--sy-ease-standard);
+  white-space: nowrap;
+}
+.sy-btn:hover:not(:disabled) { background: #F8F8FD; color: var(--sy-iris-700); border-color: var(--sy-iris-300); }
+.sy-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+.sy-btn--sm { height: 26px; padding: 0 10px; font-size: 12.5px; border-radius: var(--sy-radius-sm); }
+.sy-btn--primary {
+  background: var(--sy-iris-500); border-color: var(--sy-iris-500); color: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(63,56,180,0.24), inset 0 1px 0 rgba(255,255,255,0.14);
+}
+.sy-btn--primary:hover:not(:disabled) { background: #6F69F0; border-color: #6F69F0; color: #FFFFFF; }
+.sy-btn--text { border-color: transparent; background: transparent; box-shadow: none; color: var(--sy-text-2); }
+.sy-btn--text:hover:not(:disabled) { background: rgba(16,24,40,0.05); color: var(--sy-ink-900); border-color: transparent; }
+
+.sy-segmented {
+  display: inline-flex; align-items: center; background: #EEF0F5; padding: 3px; border-radius: 8px; gap: 2px;
+}
+.sy-segmented__item {
+  border: 0; background: transparent; color: var(--sy-ink-600); padding: 4px 11px; border-radius: 6px;
+  font: 500 12.5px/18px var(--sy-font-sans); cursor: pointer; transition: all 120ms;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.sy-segmented__item:hover { color: var(--sy-ink-900); }
+.sy-segmented__item.is-active { background: #FFFFFF; color: var(--sy-ink-900); box-shadow: var(--sy-shadow-1); }
+
+.sy-input, .sy-select {
+  height: 34px; padding: 0 11px; border-radius: var(--sy-radius-md); border: 1px solid var(--sy-border);
+  background: #FFFFFF; color: var(--sy-ink-900); font: 400 13.5px/1 var(--sy-font-sans);
+}
+.sy-input:hover:not(:disabled), .sy-select:hover:not(:disabled) { border-color: var(--sy-iris-300); }
+.sy-input:disabled, .sy-select:disabled { background: var(--sy-ink-100); color: var(--sy-text-3); cursor: not-allowed; }
+.sy-input--sm, .sy-select--sm { height: 28px; font-size: 12.5px; padding: 0 8px; }
+
+/* 状态徽章 */
+.sy-status {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px 0 6px;
+  border: 1px var(--st-bd-style) var(--st-bd); background: var(--st-bg); color: var(--st-fg);
+  border-radius: var(--sy-radius-pill); font-size: var(--sy-fs-12); font-weight: 500; line-height: 1;
+  white-space: nowrap; transition: background-color var(--sy-dur-2) var(--sy-ease-standard), border-color var(--sy-dur-2);
+}
+.sy-status--sm { height: 20px; padding: 0 7px 0 5px; gap: 5px; }
+.sy-status[data-tone='config'] { border-radius: var(--sy-radius-xs); }
+.sy-status[data-tone='denied'] { border-radius: var(--sy-radius-sm); }
+.sy-status__count { padding: 1px 4px; margin-right: -3px; border-radius: 4px; background: rgba(255,255,255,.72); color: inherit; }
+.sy-status[data-tone='active'] { animation: sy-breathe var(--sy-dur-breathe) ease-in-out infinite; }
+.sy-glyph { flex: none; display: block; }
+.sy-glyph__arc { transform-origin: 6px 6px; animation: sy-spin var(--sy-dur-spin) linear infinite; }
+
+/* HashChip */
+.sy-chip {
+  display: inline-flex; align-items: center; max-width: 100%; height: 22px; padding: 0 2px 0 6px; gap: 2px;
+  background: var(--sy-ink-100); border: 1px solid var(--sy-ink-200); border-radius: var(--sy-radius-sm);
+  color: var(--sy-ink-700); vertical-align: middle;
+}
+.sy-chip[data-kind='native'] { background: transparent; border-style: dashed; color: var(--sy-text-2); }
+.sy-chip[data-kind='rev']    { background: var(--sy-iris-50); border-color: var(--sy-iris-100); color: var(--sy-iris-700); }
+.sy-chip[data-expanded='true'] { height: auto; padding-block: 2px; }
+.sy-chip[data-expanded='true'] .sy-chip__value { white-space: normal; word-break: break-all; }
+.sy-chip__value {
+  border: 0; background: transparent; padding: 0; color: inherit; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--sy-font-mono); font-size: 12px;
+}
+.sy-chip__copy {
+  border: 0; background: transparent; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 4px;
+  color: var(--sy-text-3); cursor: pointer; opacity: 0; transition: opacity var(--sy-dur-1), background var(--sy-dur-1);
+}
+.sy-chip:hover .sy-chip__copy, .sy-chip:focus-within .sy-chip__copy, .sy-chip.is-copied .sy-chip__copy { opacity: 1; }
+.sy-chip__copy:hover { background: rgba(16,24,40,.06); color: var(--sy-iris-600); }
+.sy-pop { color: #079455; animation: sy-pop var(--sy-dur-4) var(--sy-ease-spring); }
+
+/* AppShell */
+.sy-shell {
+  display: grid; min-height: calc(100dvh - var(--sy-sample-bar-h)); background: var(--sy-canvas);
+  grid-template-columns: var(--sy-rail-w) minmax(0, 1fr); grid-template-rows: var(--sy-topbar-h) 1fr;
+  transition: grid-template-columns var(--sy-dur-3) var(--sy-ease-out);
+}
+.sy-shell[data-collapsed='true'] { --sy-rail-w: var(--sy-rail-w-collapsed); }
+.sy-rail {
+  grid-row: 1 / span 2; position: sticky; top: var(--sy-sample-bar-h); height: calc(100dvh - var(--sy-sample-bar-h));
+  display: flex; flex-direction: column;
+  background: var(--sy-rail-bg); backdrop-filter: var(--sy-blur); border-right: 1px solid var(--sy-border-subtle); overflow: hidden;
+}
+.sy-rail__brand { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 20px; font-weight: 600; font-size: 15px; letter-spacing: -.01em; }
+.sy-brandmark { width: 24px; height: 24px; flex: none; border-radius: 7px; background: var(--sy-grad-signal); box-shadow: var(--sy-shadow-inset), 0 2px 6px rgba(91,84,232,.35); position: relative; }
+.sy-brandmark::after {
+  content: ''; position: absolute; inset: 6px; border: 2px solid #fff; border-top: 0; border-radius: 0 0 2px 2px;
+  clip-path: polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%);
+}
+.sy-rail__menu { flex: 1; padding: 4px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.sy-nav-group-label { padding: 14px 14px 4px; font-size: 12px; font-weight: 500; color: var(--sy-ink-500); }
+.sy-shell[data-collapsed='true'] .sy-nav-group-label { display: none; }
+.sy-nav-item {
+  position: relative; border: 0; background: transparent; width: 100%; height: 38px; padding: 0 14px;
+  border-radius: 10px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+  color: var(--sy-ink-700); font: 500 14px/1 var(--sy-font-sans); text-align: left;
+  transition: background var(--sy-dur-1), color var(--sy-dur-1);
+}
+.sy-nav-item:hover { background: rgba(16,24,40,0.045); color: var(--sy-ink-900); }
+.sy-nav-item.is-selected { background: rgba(91,84,232,0.10); color: var(--sy-iris-700); }
+.sy-nav-item::before {
+  content: ''; position: absolute; left: 4px; top: 50%; width: 3px; height: 0; border-radius: 3px;
+  background: var(--sy-grad-signal-v); transform: translateY(-50%);
+  transition: height var(--sy-dur-4) var(--sy-ease-spring);
+}
+.sy-nav-item.is-selected::before { height: 18px; }
+.sy-nav-item__badge { margin-left: auto; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--sy-ink-100); color: var(--sy-text-3); }
+.sy-shell[data-collapsed='true'] .sy-nav-item__text,
+.sy-shell[data-collapsed='true'] .sy-nav-item__badge,
+.sy-shell[data-collapsed='true'] .sy-rail__brand-text { display: none; }
+.sy-rail__toggle { margin: 8px 10px 12px; justify-content: flex-start; color: var(--sy-text-3); }
+
+.sy-topbar {
+  position: sticky; top: var(--sy-sample-bar-h); z-index: 20; display: flex; align-items: center; gap: 12px; padding: 0 var(--sy-page-pad);
+  background: var(--sy-surface-raised); backdrop-filter: var(--sy-blur); border-bottom: 1px solid var(--sy-border-subtle);
+}
+.sy-topbar__spacer { flex: 1; }
+.sy-tenant-pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 8px; cursor: pointer;
+  border: 1px solid var(--sy-border); border-radius: var(--sy-radius-pill); background: #fff; font-weight: 500; font-size: 13px; color: var(--sy-ink-900);
+  transition: border-color var(--sy-dur-1), box-shadow var(--sy-dur-1);
+}
+.sy-tenant-pill:hover { border-color: var(--sy-iris-300); box-shadow: var(--sy-shadow-1); }
+.sy-tenant-pill__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sy-grad-signal); }
+.sy-tenant-pill__id { color: var(--sy-text-3); }
+.sy-scope { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sy-text-2); }
+.sy-scope__sep { color: var(--sy-text-4); }
+.sy-scope__cur { color: var(--sy-ink-900); font-weight: 500; }
+.sy-jump {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; width: 280px; padding: 0 8px 0 10px; cursor: pointer;
+  border: 0; border-radius: var(--sy-radius-md); background: rgba(16,24,40,.04); color: var(--sy-text-3); font-size: 13px;
+  transition: background var(--sy-dur-1);
+}
+.sy-jump:hover { background: rgba(16,24,40,.07); }
+.sy-jump span { flex: 1; text-align: left; }
+.sy-jump kbd { font: 11px/16px var(--sy-font-mono); padding: 0 5px; border: 1px solid var(--sy-border); border-bottom-width: 2px; border-radius: 4px; background: #fff; color: var(--sy-text-2); }
+.sy-avatar {
+  width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--sy-iris-200);
+  background: var(--sy-iris-50); color: var(--sy-iris-700); font-weight: 600; font-size: 12px; display: grid; place-items: center; cursor: pointer;
+}
+.sy-main { min-width: 0; padding: var(--sy-page-pad); }
+.sy-page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--sy-section-gap); min-height: 34px; flex-wrap: wrap; }
+.sy-page-head__left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sy-page-head h1 { margin: 0; font-size: var(--sy-fs-20); line-height: var(--sy-lh-20); font-weight: 600; letter-spacing: -.01em; }
+.sy-page-head__meta { font-size: 13px; color: var(--sy-text-3); }
+.sy-surface { background: var(--sy-surface); border: 1px solid var(--sy-border-subtle); border-radius: var(--sy-radius-lg); box-shadow: var(--sy-shadow-1); }
+
+/* PathRibbon */
+.sy-ribbon { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 12px; }
+.sy-ribbon__seg {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; min-width: 0;
+  border-radius: var(--sy-radius-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sy-ribbon[data-size='md'] { font-size: 13px; }
+.sy-ribbon[data-size='md'] .sy-ribbon__seg { height: 26px; }
+.sy-ribbon[data-size='md'] .sy-ribbon__link { width: 40px; }
+.sy-ribbon__seg--origin { background: var(--sy-ink-100); color: var(--sy-ink-700); }
+.sy-ribbon__node { font-weight: 600; color: var(--sy-ink-900); }
+.sy-ribbon__sep { color: var(--sy-text-4); }
+.sy-ribbon__seg--policy { background: var(--sy-iris-50); color: var(--sy-iris-700); box-shadow: inset 0 0 0 1px var(--sy-iris-100); font-weight: 500; }
+.sy-ribbon__seg--policy code { color: var(--sy-iris-600); font-family: var(--sy-font-mono); }
+.sy-ribbon__seg--empty { border: 1px dashed var(--sy-line-gap); color: var(--sy-text-3); background: #fff; }
+.sy-ribbon__link { flex: none; overflow: visible; }
+.sy-ribbon__line, .sy-ribbon__head { fill: none; stroke: var(--sy-line-idle); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sy-ribbon__link[data-state='gap'] .sy-ribbon__line { stroke: var(--sy-line-gap); stroke-dasharray: 2 3; }
+.sy-ribbon__link[data-state='gap'] .sy-ribbon__head { opacity: .4; }
+.sy-ribbon__link[data-state='flow'] .sy-ribbon__line { stroke: var(--sy-iris-400); stroke-dasharray: 4 2; animation: sy-flow var(--sy-dur-flow) linear infinite; }
+.sy-ribbon__link[data-state='flow'] .sy-ribbon__head { stroke: var(--sy-track-500); }
+tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--sy-iris-300); transition: stroke var(--sy-dur-2); }
+
+/* 表格与工具条 */
+.sy-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--sy-border-subtle); flex-wrap: wrap; }
+.sy-toolbar__group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sy-table-wrap { width: 100%; overflow-x: auto; }
+table.sy-table { width: 100%; border-collapse: collapse; text-align: left; }
+table.sy-table thead th {
+  padding: 10px 14px; font-size: 12px; font-weight: 500; color: var(--sy-text-2); letter-spacing: .02em;
+  background: #FBFBFD; border-bottom: 1px solid var(--sy-border-subtle); white-space: nowrap;
+}
+table.sy-table tbody td {
+  padding: 12px 14px; font-size: 13px; border-bottom: 1px solid #F1F2F6; vertical-align: middle;
+  transition: background-color var(--sy-dur-1) var(--sy-ease-standard);
+}
+table.sy-table tbody tr:hover td { background: #F7F7FE; }
+table.sy-table tbody tr.is-selected td { background: #F2F1FE; }
+table.sy-table tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--sy-iris-500); }
+table.sy-table tbody tr.is-modified td:first-child { box-shadow: inset 3px 0 0 var(--sy-iris-500); }
+table.sy-table tbody tr.is-expanded-row td { background: var(--sy-surface-sunken); padding: 14px 18px; }
+table.sy-table tbody tr:last-child td { border-bottom: 0; }
+.sy-row-actions { display: inline-flex; gap: 4px; opacity: 0; transform: translateX(4px); transition: opacity var(--sy-dur-2) var(--sy-ease-out), transform var(--sy-dur-2) var(--sy-ease-out); }
+tr:hover .sy-row-actions, tr:focus-within .sy-row-actions, tr.is-selected .sy-row-actions { opacity: 1; transform: none; }
+@media (hover: none) { .sy-row-actions { opacity: 1; transform: none; } }
+
+.sy-ident { display: grid; gap: 3px; min-width: 0; }
+.sy-ident__alias { font-weight: 600; color: var(--sy-ink-900); font-size: 13.5px; }
+.sy-ident__sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--sy-text-3); flex-wrap: wrap; }
+
+/* 浮动批量岛 */
+.sy-island {
+  position: fixed; z-index: var(--sy-z-island); bottom: 24px; left: calc(var(--sy-rail-w) + (100vw - var(--sy-rail-w)) / 2); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 8px 0 18px;
+  background: rgba(255,255,255,.92); backdrop-filter: var(--sy-blur); border: 1px solid rgba(91,84,232,.18);
+  border-radius: var(--sy-radius-xl); box-shadow: var(--sy-shadow-4);
+  animation: sy-island-in var(--sy-dur-4) var(--sy-ease-spring) both;
+}
+.sy-island__count { font-size: 13px; color: var(--sy-text-2); white-space: nowrap; }
+.sy-island__count b { color: var(--sy-iris-600); font-size: 15px; margin-right: 2px; }
+.sy-island__hint { font-size: 12px; color: var(--sy-text-3); white-space: nowrap; }
+.sy-island__sep { width: 1px; height: 20px; background: var(--sy-border); }
+
+/* 游标分页 */
+.sy-pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--sy-border-subtle); font-size: 12px; color: var(--sy-text-3); flex-wrap: wrap; }
+.sy-pager__meta { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sy-pager__stale { color: #B54708; font-weight: 500; }
+
+/* 嵌入式横幅 */
+.sy-banner {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 12px 14px;
+  border-radius: var(--sy-radius-md); background: var(--st-bg); border: 1px var(--st-bd-style) var(--st-bd); color: var(--st-fg);
+  position: relative; animation: sy-fade-down var(--sy-dur-3) var(--sy-ease-out);
+}
+.sy-banner::before { content: ''; position: absolute; left: -1px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--st-dot); }
+.sy-banner__glyph { display: grid; place-items: center; padding-top: 2px; }
+.sy-banner__title { font-weight: 600; font-size: 13.5px; }
+.sy-banner__body { font-size: 13px; color: var(--sy-ink-700); margin-top: 2px; }
+.sy-banner__actions { display: flex; gap: 8px; align-self: center; flex-wrap: wrap; }
+
+/* 抽屉 */
+.sy-drawer-backdrop {
+  position: fixed; inset: var(--sy-sample-bar-h) 0 0 0; z-index: 900;
+  background: rgba(17,19,42,0.24); display: flex; justify-content: flex-end;
+}
+.sy-drawer-panel {
+  width: min(var(--sy-drawer-w), calc(100vw - 16px)); margin: 8px; height: calc(100% - 16px);
+  background: #FFFFFF; border-radius: var(--sy-radius-xl); box-shadow: var(--sy-shadow-4);
+  display: flex; flex-direction: column; overflow: hidden;
+  animation: sy-drawer-in var(--sy-dur-3) var(--sy-ease-out) both;
+}
+.sy-drawer-panel--narrow { width: min(560px, calc(100vw - 16px)); }
+.sy-drawer-panel--push { transform: translateX(-24px); transition: transform var(--sy-dur-3) var(--sy-ease-out); }
+.sy-drawer__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid var(--sy-border-subtle); }
+.sy-drawer__title { margin: 0; font-size: 16px; font-weight: 600; color: var(--sy-ink-900); }
+.sy-drawer__body { flex: 1; overflow-y: auto; padding: 20px; background: linear-gradient(180deg, #fff 0, #fff 60%, #FCFCFE 100%); }
+.sy-drawer__footer { padding: 12px 20px; border-top: 1px solid var(--sy-border-subtle); background: var(--sy-surface-raised); backdrop-filter: var(--sy-blur); }
+.sy-section { display: grid; gap: 12px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--sy-divider); }
+.sy-section:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.sy-section__title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.sy-section__step { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--sy-iris-50); color: var(--sy-iris-600); font: 600 11px/1 var(--sy-font-mono); }
+.sy-section[data-done='true'] .sy-section__step { background: var(--sy-iris-500); color: #fff; }
+
+.sy-planbar { display: grid; gap: 10px; }
+.sy-planbar__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; flex-wrap: wrap; }
+.sy-planbar__plan { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sy-planbar__label { font-size: 12px; color: var(--sy-text-3); }
+.sy-planbar__age { font-size: 12px; color: var(--sy-text-3); }
+.sy-planbar__age.is-expired { color: #B54708; font-weight: 500; }
+.sy-chip--striked .sy-chip__value { text-decoration: line-through; color: var(--sy-text-4); }
+
+/* VersionTruthRail */
+.sy-truth {
+  list-style: none; margin: 0; padding: 20px 20px 16px; display: grid; align-items: start;
+  grid-template-columns: minmax(112px, auto) minmax(48px, 1fr) minmax(112px, auto) minmax(48px, 1fr) minmax(112px, auto) minmax(48px, 1fr) minmax(112px, auto);
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBFBFE 100%); border: 1px solid var(--sy-border-subtle);
+  border-radius: var(--sy-radius-lg); box-shadow: var(--sy-shadow-1);
+}
+.sy-truth[data-mode='config_only'] {
+  grid-template-columns: minmax(140px, auto) minmax(72px, 160px) minmax(140px, auto) 1fr;
+}
+.sy-truth__station { display: grid; justify-items: start; gap: 6px; }
+.sy-truth__title { font-size: 12px; color: var(--sy-text-3); font-weight: 500; letter-spacing: .02em; }
+.sy-truth__node {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--st-bg); box-shadow: 0 0 0 1px var(--st-bd), var(--sy-shadow-1);
+}
+.sy-truth__station[data-tone='active'] .sy-truth__node { animation: sy-breathe var(--sy-dur-breathe) ease-in-out infinite; }
+.sy-truth__rev { font-size: 15px; font-weight: 600; color: var(--sy-ink-900); font-family: var(--sy-font-mono); }
+.sy-truth__rev.is-empty { color: var(--sy-text-4); }
+.sy-truth__caption { font-size: 12px; color: var(--sy-text-3); font-variant-numeric: tabular-nums; }
+.sy-truth__link { position: relative; padding-top: 30px; }
+.sy-truth__svg { display: block; width: 100%; height: 20px; overflow: visible; }
+.sy-truth__svg path { fill: none; stroke: var(--sy-line-idle); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sy-truth__link[data-kind='flow'] path { stroke: var(--sy-iris-400); stroke-dasharray: 5 3; animation: sy-flow var(--sy-dur-flow) linear infinite; }
+.sy-truth__link[data-kind='offset'] path { stroke: var(--sy-ink-500); }
+.sy-truth__link[data-kind='broken'] path { stroke: var(--st-dot); stroke-dasharray: 3 3; }
+.sy-truth__link[data-kind='broken'] .sy-truth__cut { stroke-dasharray: none; stroke-width: 2.2; }
+.sy-truth__note {
+  position: absolute; left: 50%; top: 4px; transform: translateX(-50%); white-space: nowrap;
+  padding: 1px 8px; border-radius: var(--sy-radius-pill); font-size: 11.5px; font-weight: 500;
+  background: #fff; border: 1px solid var(--sy-border); color: var(--sy-ink-700); box-shadow: var(--sy-shadow-1);
+}
+.sy-truth__link[data-kind='broken'] .sy-truth__note { background: var(--st-bg); border: 1px var(--st-bd-style) var(--st-bd); color: var(--st-fg); }
+.sy-truth__config-note {
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px;
+  padding: 12px 16px; margin-left: 12px; border-radius: var(--sy-radius-md);
+  background: var(--sy-surface-sunken); border: 1px dashed var(--sy-border-strong); color: var(--sy-text-2); font-size: 12.5px;
+}
+
+/* SemanticDiffCard & 规则取反/草稿条 */
+.sy-diff { display: grid; gap: 12px; }
+.sy-diff__head { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+.sy-diff__head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.sy-diff__count { font-size: 12px; color: var(--sy-text-3); }
+.sy-diff__moves, .sy-diff__flows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--sy-border-subtle); border-radius: var(--sy-radius-lg); overflow: hidden; }
+.sy-diff__move { display: grid; grid-template-columns: 92px auto 1fr auto; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--sy-border-subtle); font-size: 13px; position: relative; }
+.sy-diff__move:first-child { border-top: 0; }
+.sy-diff__move::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; }
+.sy-diff__move.is-up::before, .sy-diff__move.is-down::before { background: var(--sy-iris-400); }
+.sy-diff__move.is-added::before { background: #079455; }
+.sy-diff__move.is-removed::before { background: #F04438; }
+.sy-diff__move.is-mod::before { background: var(--sy-track-500); }
+.sy-diff__op { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; color: var(--sy-ink-700); }
+.sy-diff__keep { font-size: 11.5px; padding: 1px 7px; border-radius: var(--sy-radius-pill); border: 1px dashed var(--sy-border-strong); color: var(--sy-text-2); white-space: nowrap; }
+.sy-diff__calm { padding: 10px 12px; border-radius: var(--sy-radius-md); background: var(--st-bg); border: 1px var(--st-bd-style) var(--st-bd); color: var(--st-fg); font-size: 13px; }
+.sy-flow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--sy-border-subtle); }
+.sy-flow:first-child { border-top: 0; }
+.sy-flow__tuple { display: inline-flex; gap: 6px; flex-wrap: wrap; color: var(--sy-ink-800); }
+.sy-flow__arrow, .sy-flow__then { color: var(--sy-track-700); font-weight: 600; }
+.sy-flow__proto { padding: 0 6px; border-radius: 4px; background: var(--sy-ink-100); color: var(--sy-ink-700); }
+.sy-flow__acts { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.sy-act { padding: 2px 8px; border-radius: var(--sy-radius-sm); background: var(--sy-ink-100); color: var(--sy-ink-700); }
+.sy-act.is-before { color: var(--sy-text-3); }
+.sy-act.is-changed { background: var(--sy-iris-50); color: var(--sy-iris-700); box-shadow: inset 0 0 0 1px var(--sy-iris-200); font-weight: 500; }
+.sy-flow__rule { font-size: 12px; color: var(--sy-text-3); }
+
+.sy-neg {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin-right: 5px;
+  border-radius: var(--sy-radius-xs); background: var(--sy-ink-700); color: #FFFFFF;
+  font-family: var(--sy-font-mono); font-size: 12px; font-weight: 600; line-height: 1; vertical-align: middle;
+}
+.sy-draft-bar {
+  position: sticky; top: calc(var(--sy-sample-bar-h) + var(--sy-topbar-h) + 8px); z-index: 15;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 14px; margin-bottom: 12px;
+  background: var(--sy-surface-raised); backdrop-filter: var(--sy-blur);
+  border: 1px solid var(--sy-iris-200); border-radius: var(--sy-radius-md); box-shadow: var(--sy-shadow-2);
+  font-size: 13px; color: var(--sy-ink-800); animation: sy-fade-down var(--sy-dur-2) var(--sy-ease-out);
+}
+.sy-draft-bar[data-stale='true'] { background: #FFFAEB; border: 1px dashed #FEDF89; color: #B54708; }
+.sy-delta-chip { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--sy-iris-50); color: var(--sy-iris-700); font-family: var(--sy-font-mono); font-size: 11px; font-weight: 600; }
+.sy-flash { animation: sy-flash-cell 420ms ease-out; }
+
+/* 冲突对比 & 只读命令区 */
+.sy-diff-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sy-diff-split__pane { background: var(--sy-surface); border: 1px solid var(--sy-border-subtle); border-radius: var(--sy-radius-md); overflow: hidden; }
+.sy-diff-split__pane.is-conflict { border-left: 3px solid #DD2590; }
+.sy-diff-split__head {
+  display: flex; align-items: center; justify-content: space-between; padding: 8px 12px;
+  background: var(--sy-surface-sunken); border-bottom: 1px solid var(--sy-border-subtle);
+  font-size: 12px; font-weight: 600; color: var(--sy-ink-700);
+}
+.sy-diff-split__code { margin: 0; padding: 10px 12px; font-family: var(--sy-font-mono); font-size: 12px; line-height: 1.65; color: var(--sy-ink-800); overflow-x: auto; white-space: pre; }
+.sy-diff-split__line-conflict { display: block; margin: 0 -12px; padding: 0 12px 0 9px; background: #FDF2FA; border-left: 3px solid #DD2590; color: #9E165F; }
+.sy-cmd-block {
+  margin-top: 12px; padding: 12px 14px; border-radius: var(--sy-radius-md);
+  background: var(--sy-surface-sunken); border: 1px solid var(--sy-border-subtle); display: grid; gap: 8px;
+}
+.sy-cmd-block__head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--sy-ink-700); }
+.sy-cmd-block__item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px;
+  background: #FFFFFF; border: 1px solid var(--sy-border); border-radius: var(--sy-radius-sm);
+}
+.sy-cmd-block__code { font-family: var(--sy-font-mono); font-size: 12px; color: var(--sy-ink-900); overflow-x: auto; white-space: nowrap; }
+.sy-cmd-block__note { font-size: 12px; color: var(--sy-text-2); margin: 0; }
+
+/* 双栏分屏（策略包 / 安装记录） */
+.sy-split { display: grid; gap: 16px; align-items: start; }
+.sy-split--280 { grid-template-columns: 280px minmax(0, 1fr); }
+.sy-split--360 { grid-template-columns: 360px minmax(0, 1fr); }
+.sy-list-item {
+  padding: 12px 14px; border-bottom: 1px solid var(--sy-border-subtle); cursor: pointer;
+  transition: background var(--sy-dur-1); display: grid; gap: 4px;
+}
+.sy-list-item:last-child { border-bottom: 0; }
+.sy-list-item:hover { background: #F7F7FE; }
+.sy-list-item.is-active { background: var(--sy-iris-50); box-shadow: inset 3px 0 0 var(--sy-iris-500); }
+
+/* 登录页与组件陈列板 */
+.sy-login { position: relative; min-height: 540px; display: grid; place-items: center; background: var(--sy-canvas); overflow: hidden; padding: 36px 24px; border-radius: var(--sy-radius-lg); border: 1px solid var(--sy-border-subtle); }
+.sy-login__tracks { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--sy-ink-300); opacity: .55; mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, transparent 0 28%, #000 70%); }
+.sy-login__card { position: relative; width: min(400px, 100%); padding: 32px; background: #fff; border: 1px solid var(--sy-border-subtle); border-radius: var(--sy-radius-xl); box-shadow: var(--sy-shadow-3); animation: sy-rise var(--sy-dur-4) var(--sy-ease-out) both; }
+.sy-login__card::before { content: ''; position: absolute; inset: 0 24px auto; height: 2px; border-radius: 0 0 2px 2px; background: var(--sy-grad-signal); }
+.sy-login__brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.sy-login__brand h2 { margin: 0; font-size: var(--sy-fs-20); line-height: var(--sy-lh-20); font-weight: 600; letter-spacing: -.01em; }
+.sy-login__foot { margin-top: 20px; text-align: center; color: var(--sy-text-3); font-size: 12px; }
+
+/* 表单/描述/选项卡辅助 */
+.sy-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--sy-border-subtle); border-radius: var(--sy-radius-md); overflow: hidden; }
+.sy-kv__row { display: grid; grid-template-columns: 112px 1fr; border-bottom: 1px solid var(--sy-border-subtle); }
+.sy-kv__row:nth-last-child(-n+2) { border-bottom: 0; }
+.sy-kv__k { padding: 8px 12px; background: var(--sy-surface-sunken); color: var(--sy-ink-600); font-size: 12.5px; border-right: 1px solid var(--sy-border-subtle); }
+.sy-kv__v { padding: 8px 12px; background: #fff; font-size: 13px; color: var(--sy-ink-900); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sy-option-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px;
+  border: 1px solid var(--sy-border); border-radius: var(--sy-radius-md); background: #fff; cursor: pointer;
+}
+.sy-option-card.is-selected { border-color: var(--sy-iris-500); background: #FAF9FF; box-shadow: 0 0 0 3px rgba(91,84,232,0.12); }
+.sy-option-card.is-disabled { background: var(--sy-ink-50); border-color: var(--sy-border-subtle); color: var(--sy-text-3); cursor: not-allowed; }
+.sy-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sy-timeline__item { display: grid; grid-template-columns: 14px 1fr; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--sy-border-subtle); border-radius: var(--sy-radius-md); background: #fff; }
+.sy-timeline__dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--st-dot); }
+
+/* Ctrl+K 弹窗 */
+.sy-modal-backdrop {
+  position: fixed; inset: 0; z-index: 1100; background: rgba(17,19,42,0.32);
+  display: grid; place-items: start center; padding-top: 12vh;
+}
+.sy-modal {
+  width: min(560px, calc(100vw - 24px)); background: #fff; border-radius: 16px; box-shadow: var(--sy-shadow-4);
+  overflow: hidden; border: 1px solid var(--sy-border-subtle); animation: sy-rise 180ms var(--sy-ease-out);
+}
+.sy-modal__search { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--sy-border-subtle); }
+.sy-modal__input { flex: 1; border: 0; font: 400 14px/22px var(--sy-font-sans); color: var(--sy-ink-900); outline: none; }
+.sy-modal__list { padding: 8px; display: grid; gap: 4px; max-height: 320px; overflow-y: auto; }
+.sy-modal__item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px;
+  border-radius: 8px; border: 0; background: transparent; cursor: pointer; text-align: left; width: 100%;
+}
+.sy-modal__item:hover { background: var(--sy-iris-50); }
+
+@media (max-width: 1023px) {
+  .sy-split--280, .sy-split--360, .sy-diff-split, .sy-kv { grid-template-columns: 1fr; }
+  .sy-truth, .sy-truth[data-mode='config_only'] { grid-template-columns: 1fr; }
+  .sy-truth__link { padding: 0 0 0 13px; height: 34px; }
+  .sy-truth__svg { width: 2px; height: 100%; }
+  .sy-truth__note { left: 32px; top: 50%; transform: translateY(-50%); }
+  .sy-jump { width: 34px; } .sy-jump span, .sy-jump kbd { display: none; }
+}
+@media (max-width: 767px) {
+  :root { --sy-rail-w: 0px; --sy-page-pad: 12px; }
+  .sy-rail { display: none; }
+  .sy-scope { display: none; }
+}
+</style>
+</head>
+<body>
+  <!-- 固定样例标识带 + 视角/状态控制器 -->
+  <div class="proto-bar" role="region" aria-label="原型控制器">
+    <div class="proto-bar__tag">
+      <span class="proto-bar__dot" aria-hidden="true"></span>
+      <span>设计样例原型 · 晴轨 (Clear Track) v1 · 全部数据为虚构 RFC 5737/3849 文档地址样例，非真实控制面服务</span>
+    </div>
+    <div class="proto-bar__controls">
+      <div class="proto-tabs" id="protoViewTabs" role="tablist" aria-label="流程视图切换">
+        <button class="proto-tab is-active" data-view="flowA" role="tab">A · 接入角色</button>
+        <button class="proto-tab" data-view="flowB" role="tab">B · 策略重排</button>
+        <button class="proto-tab" data-view="flowC" role="tab">C · 安装排障</button>
+        <button class="proto-tab" data-view="loginKit" role="tab">登录页 &amp; 12 态规范</button>
+      </div>
+      <div class="proto-state-pills" id="protoStatePills" aria-label="视图状态切换"></div>
+    </div>
+  </div>
+
+  <!-- 动态渲染根节点 -->
+  <div id="app"></div>
+
+  <!-- Ctrl+K 诊断直达模态框 -->
+  <div id="jumpModalRoot"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ==========================================================================
+  // 状态词典（严格对应第 3 节 12 态全量视觉语法）
+  // ==========================================================================
+  const STATUS_META = {
+    confirmed:      { tone: 'ok',          glyph: 'check',    label: '已确认' },
+    matched:        { tone: 'ok',          glyph: 'check',    label: '观察匹配' },
+    pending:        { tone: 'pending',     glyph: 'ring',     label: '待安装' },
+    in_progress:    { tone: 'active',      glyph: 'arc',      label: '安装中' },
+    partial_failed: { tone: 'partial',     glyph: 'half',     label: '部分失败' },
+    conflict:       { tone: 'conflict',    glyph: 'diamond',  label: '外部配置冲突' },
+    stale:          { tone: 'stale',       glyph: 'dashring', label: '观察过期' },
+    unknown:        { tone: 'unknown',     glyph: 'question', label: '状态未知' },
+    ack_unknown:    { tone: 'unknown',     glyph: 'question', label: '提交结果未知' },
+    unbound_rev0:   { tone: 'unbound',     glyph: 'slot',     label: '未绑定 · 修订 0' },
+    unmanaged:      { tone: 'unmanaged',   glyph: 'minus',    label: '已显式未托管' },
+    config_only:    { tone: 'config',      glyph: 'doc',      label: '仅保存配置 · 不安装' },
+    unsupported:    { tone: 'unsupported', glyph: 'slash',    label: '当前平台不支持' },
+    forbidden:      { tone: 'denied',      glyph: 'lock',     label: '无权限' },
+    not_found:      { tone: 'denied',      glyph: 'cross',    label: '已证实不存在' },
+  };
+
+  function glyphSvg(glyph, tone, size) {
+    const s = size || 12;
+    const stroke = 'fill="none" stroke="var(--st-dot)" stroke-linecap="round" stroke-linejoin="round"';
+    const map = {
+      check:    `<circle cx="6" cy="6" r="6" fill="var(--st-dot)"/><path d="M3.4 6.2l1.7 1.7 3.5-3.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+      ring:     `<circle cx="6" cy="6" r="4.75" ${stroke} stroke-width="2"/>`,
+      arc:      `<circle cx="6" cy="6" r="4.75" ${stroke} stroke-opacity=".22" stroke-width="2"/><path class="sy-glyph__arc" d="M6 1.25a4.75 4.75 0 1 1-4.75 4.75" ${stroke} stroke-width="2"/>`,
+      half:     `<circle cx="6" cy="6" r="4.75" ${stroke} stroke-width="1.5"/><path d="M6 1.25a4.75 4.75 0 0 1 0 9.5z" fill="var(--st-dot)"/>`,
+      diamond:  `<path d="M6 .8 11.2 6 6 11.2.8 6z" fill="var(--st-dot)"/><path d="M6 3.5v3M6 8.4v.1" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>`,
+      dashring: `<circle cx="6" cy="6" r="4.75" ${stroke} stroke-width="1.6" stroke-dasharray="2.2 1.8"/><path d="M6 3.6V6l1.6 1" ${stroke} stroke-width="1.3"/>`,
+      question: `<rect x=".75" y=".75" width="10.5" height="10.5" rx="3" ${stroke} stroke-width="1.5" stroke-dasharray="2 1.5"/><path d="M4.6 4.7a1.45 1.45 0 1 1 2 1.35c-.4.18-.6.45-.6.85M6 8.6v.05" ${stroke} stroke-width="1.3"/>`,
+      slot:     `<rect x="1" y="1" width="10" height="10" rx="2" ${stroke} stroke-width="1.4" stroke-dasharray="2.4 1.6"/>`,
+      minus:    `<circle cx="6" cy="6" r="5" ${stroke} stroke-width="1.5"/><path d="M3.6 6h4.8" ${stroke} stroke-width="1.5"/>`,
+      doc:      `<path d="M2.5 1h4.8L9.5 3.2V11h-7z" ${stroke} stroke-width="1.3"/><path d="M4.3 6h3.4M4.3 8h2.4" ${stroke} stroke-width="1.2"/>`,
+      slash:    `<circle cx="6" cy="6" r="5" ${stroke} stroke-width="1.5"/><path d="M2.6 9.4 9.4 2.6" ${stroke} stroke-width="1.5"/>`,
+      lock:     `<rect x="2" y="5.2" width="8" height="6" rx="1.6" fill="var(--st-dot)"/><path d="M3.8 5.2V3.9a2.2 2.2 0 0 1 4.4 0v1.3" ${stroke} stroke-width="1.4"/>`,
+      cross:    `<circle cx="6" cy="6" r="5" ${stroke} stroke-width="1.5"/><path d="m4 4 4 4M8 4 4 8" ${stroke} stroke-width="1.5"/>`,
+    };
+    return `<svg class="sy-glyph sy-glyph--${glyph}" data-tone="${tone}" width="${s}" height="${s}" viewBox="0 0 12 12" aria-hidden="true">${map[glyph]}</svg>`;
+  }
+
+  function renderStatusBadge(status, opts) {
+    const o = opts || {};
+    const m = STATUS_META[status];
+    const label = o.label || m.label;
+    const cls = o.size === 'sm' ? 'sy-status sy-status--sm' : 'sy-status';
+    const countHtml = o.count ? `<span class="sy-status__count sy-mono">${o.count.failed}/${o.count.total}</span>` : '';
+    return `<span class="${cls}" data-tone="${m.tone}" data-status="${status}" title="${o.detail || ''}">${glyphSvg(m.glyph, m.tone, 12)}<span>${esc(label)}</span>${countHtml}</span>`;
+  }
+
+  function esc(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function renderHashChip(value, label, kind, head, tail, striked) {
+    const h = head || 10, t = tail || 6;
+    const isLong = value.length > h + t + 1;
+    const shown = isLong ? `${value.slice(0, h)}…${value.slice(-t)}` : value;
+    const cls = striked ? 'sy-chip sy-chip--striked' : 'sy-chip';
+    return `<span class="${cls}" data-kind="${kind || 'hash'}" data-full="${esc(value)}" data-short="${esc(shown)}" data-expanded="false">` +
+      `<button type="button" class="sy-chip__value sy-mono" data-chip-toggle="1" title="${esc(value)}">${esc(shown)}</button>` +
+      `<button type="button" class="sy-chip__copy" data-chip-copy="${esc(value)}" aria-label="复制${esc(label)}">⧉</button>` +
+    `</span>`;
+  }
+
+  function renderPathRibbon(nodeAlias, apAlias, policy, installStatus, installLabel, count, md) {
+    const l2 = !policy ? 'gap' : installStatus === 'in_progress' ? 'flow' : 'solid';
+    const link = (st) => `<svg class="sy-ribbon__link" data-state="${st}" width="${md ? 40 : 30}" height="10" viewBox="0 0 30 10" aria-hidden="true"><path d="M1 5H24" class="sy-ribbon__line"/><path d="M22 1.8 26.5 5 22 8.2" class="sy-ribbon__head"/></svg>`;
+    return `<div class="sy-ribbon" ${md ? 'data-size="md"' : ''}>` +
+      `<span class="sy-ribbon__seg sy-ribbon__seg--origin"><span class="sy-ribbon__node">${esc(nodeAlias)}</span><span class="sy-ribbon__sep">·</span><span>${esc(apAlias)}</span></span>` +
+      link(policy ? 'solid' : 'gap') +
+      (policy
+        ? `<span class="sy-ribbon__seg sy-ribbon__seg--policy"><span>${esc(policy.alias)}</span><code>${esc(policy.version)}</code></span>`
+        : `<span class="sy-ribbon__seg sy-ribbon__seg--empty">未绑定策略</span>`) +
+      link(l2) +
+      renderStatusBadge(installStatus, { label: installLabel, count, size: 'sm' }) +
+    `</div>`;
+  }
+
+  function renderBanner(status, title, bodyHtml, actionsHtml) {
+    const m = STATUS_META[status];
+    return `<div class="sy-banner" data-tone="${m.tone}" data-status="${status}" role="${status === 'ack_unknown' || status === 'partial_failed' ? 'alert' : 'status'}">` +
+      `<span class="sy-banner__glyph">${glyphSvg(m.glyph, m.tone, 16)}</span>` +
+      `<div><div class="sy-banner__title">${esc(title)}</div>${bodyHtml ? `<div class="sy-banner__body">${bodyHtml}</div>` : ''}</div>` +
+      (actionsHtml ? `<div class="sy-banner__actions">${actionsHtml}</div>` : '') +
+    `</div>`;
+  }
+
+  // ==========================================================================
+  // 全局原型状态与样例数据（全部使用无地点虚构名称与 RFC 5737/3849 地址）
+  // ==========================================================================
+  const VIEW_STATES = {
+    flowA: [
+      { id: 'normal',  label: '正常列表态' },
+      { id: 'edit',    label: '绑定工作台 · 编辑与预览' },
+      { id: 'ack',     label: 'ACK 丢失 · 结果未知' },
+      { id: 'batch',   label: '批量多选 · 逐条反馈' },
+    ],
+    flowB: [
+      { id: 'normal',   label: '规则编排 · 交互重排' },
+      { id: 'preview',  label: '语义影响预览' },
+      { id: 'limit',    label: '无法判定 / 达上限' },
+      { id: 'conflict', label: '409 并发冲突' },
+    ],
+    flowC: [
+      { id: 'partial',    label: '部分失败 + 外部冲突 + 过期' },
+      { id: 'ok',         label: '全部已确认正常态' },
+      { id: 'configOnly', label: 'Config-Only（2 站轨道）' },
+      { id: 'forbidden',  label: '无权限（403 清屏）' },
+    ],
+    loginKit: [
+      { id: 'all', label: '登录卡 + 全状态语法板' },
+    ],
+  };
+
+  const state = {
+    view: 'flowA',
+    subState: { flowA: 'normal', flowB: 'normal', flowC: 'partial', loginKit: 'all' },
+    collapsed: false,
+    tenantId: 'ten-0192a4f0-8c11',
+    tenants: [
+      { id: 'ten-0192a4f0-8c11', alias: '核心生产域' },
+      { id: 'ten-0192b9e2-44a7', alias: '实验验证域' },
+    ],
+    // Flow A 状态
+    selectedSubjectKeys: ['sub-01', 'sub-02'],
+    activeSubjectId: 'sub-01',
+    drawerOpenA: false,
+    selectedPolicyOpt: 'policy-a',
+    selectedIfaceOpt: 'if-eth2',
+    scopeChecks: { internet: true, intranet: true, mgmt: false },
+    previewAgeSec: 12,
+    subjectFilter: 'all',
+    // Flow B 状态
+    rules: [
+      { id: 'rule-0019', src: '192.0.2.0/24', negSrc: true,  dst: 'any',             proto: 'TCP:443', action: '转发 → egress-a · 备选 → egress-b', preserved: 0, origIdx: 0 },
+      { id: 'rule-0042', src: '192.0.2.10/32', negSrc: false, dst: '198.51.100.0/24', proto: 'TCP:443', action: '阻断 (all-block)',              preserved: 3, origIdx: 1 },
+      { id: 'rule-0058', src: '2001:db8:10::/48', negSrc: false, dst: '203.0.113.0/24', proto: 'UDP:53', action: '转发 → egress-b',              preserved: 2, origIdx: 2 },
+      { id: 'rule-0071', src: '198.51.100.0/24', negSrc: false, dst: 'any',          proto: 'ANY',     action: '放行默认路径',                   preserved: 1, origIdx: 3 },
+    ],
+    flashedRuleId: null,
+    // Flow C 状态
+    expandedNode: 'node-alpha',
+    auditOpen: false,
+    obsSeconds: 47,
+    obsFreshSeconds: 8,
+    jumpOpen: false,
+    jumpQuery: '',
+  };
+
+  const SUBJECTS = [
+    {
+      id: 'sub-01', alias: 'workstation-01', nativeKey: 'subject-88f2a019c41200aa',
+      node: 'node-alpha (Linux)', nodeAlias: 'node-alpha', apAlias: 'ingress-eth2',
+      policy: { alias: 'policy-pack-a', version: 'v7' }, rev: '12',
+      status: 'confirmed', updated: '12:03:41', platform: 'Linux',
+    },
+    {
+      id: 'sub-02', alias: 'workstation-01', nativeKey: 'subject-88f2a019c41200bb',
+      node: 'node-alpha (Linux)', nodeAlias: 'node-alpha', apAlias: 'ingress-eth3',
+      policy: null, rev: '0',
+      status: 'unbound_rev0', updated: '11:58:09', platform: 'Linux',
+    },
+    {
+      id: 'sub-03', alias: 'gateway-edge-02', nativeKey: 'subject-71c94bd2e09111cc',
+      node: 'node-beta (OPNsense)', nodeAlias: 'node-beta', apAlias: 'ingress-igb1',
+      policy: { alias: 'policy-pack-b', version: 'v3' }, rev: '9',
+      status: 'unsupported', statusLabel: '不支持 · 非 Linux all-block', updated: '11:41:20', platform: 'OPNsense',
+    },
+    {
+      id: 'sub-04', alias: 'sensor-03', nativeKey: 'subject-55d10e9a34bc77dd',
+      node: 'node-gamma (OpenWrt)', nodeAlias: 'node-gamma', apAlias: 'ingress-br0',
+      policy: null, rev: '4',
+      status: 'unmanaged', updated: '10:15:02', platform: 'OpenWrt',
+    },
+  ];
+
+  // ==========================================================================
+  // Shell 骨架
+  // ==========================================================================
+  function renderShell(activeRoute, breadcrumbItems, pageContentHtml) {
+    const t = state.tenants.find((x) => x.id === state.tenantId) || state.tenants[0];
+    const groups = [
+      { label: '接入与策略', items: [
+        { key: '/subjects',      view: 'flowA', label: '接入角色', badge: '' },
+        { key: '/policies',      view: 'flowB', label: '策略包',   badge: '' },
+        { key: '/installations', view: 'flowC', label: '安装记录', badge: '2' },
+      ]},
+      { label: '资源与对象', items: [
+        { key: '/nodes',    view: '', label: '节点与接口', badge: '' },
+        { key: '/objects',  view: '', label: '对象库',     badge: '沿用模式' },
+        { key: '/egresses', view: '', label: '稳定出口',   badge: '沿用模式' },
+      ]},
+      { label: '追踪与管理', items: [
+        { key: '/audit',    view: 'flowC', label: '审计',     badge: '' },
+        { key: '/settings', view: '',      label: '租户设置', badge: '沿用模式' },
+      ]},
+    ];
+
+    const navHtml = groups.map((g) =>
+      `<div class="sy-nav-group-label">${g.label}</div>` +
+      g.items.map((it) => {
+        const sel = it.key === activeRoute ? ' is-selected' : '';
+        const b = it.badge ? `<span class="sy-nav-item__badge">${esc(it.badge)}</span>` : '';
+        return `<button type="button" class="sy-nav-item${sel}" data-nav-view="${it.view}" data-nav-key="${it.key}">` +
+          `<span aria-hidden="true">▫</span><span class="sy-nav-item__text">${esc(it.label)}</span>${b}</button>`;
+      }).join('')
+    ).join('');
+
+    const crumbHtml = breadcrumbItems.map((c, idx) => {
+      const isLast = idx === breadcrumbItems.length - 1;
+      return (idx > 0 ? '<span class="sy-scope__sep">/</span>' : '') +
+        `<span class="${isLast ? 'sy-scope__cur' : ''}">${esc(c)}</span>`;
+    }).join('');
+
+    return `<div class="sy-shell" data-collapsed="${state.collapsed}">` +
+      `<aside class="sy-rail" aria-label="主导航">` +
+        `<div class="sy-rail__brand"><span class="sy-brandmark" aria-hidden="true"></span><span class="sy-rail__brand-text">Switchyard</span></div>` +
+        `<nav class="sy-rail__menu">${navHtml}</nav>` +
+        `<button type="button" class="sy-btn sy-btn--text sy-rail__toggle" id="toggleRailBtn">${state.collapsed ? '»' : '« 折叠导航'}</button>` +
+      `</aside>` +
+      `<header class="sy-topbar">` +
+        `<button type="button" class="sy-tenant-pill" id="switchTenantBtn" title="点击演示切换授权租户（将清空当前范围上下文）">` +
+          `<span class="sy-tenant-pill__dot" aria-hidden="true"></span><span>${esc(t.alias)}</span>` +
+          `<span class="sy-mono sy-tenant-pill__id">${esc(t.id.slice(0, 12))}</span><span>⇄</span>` +
+        `</button>` +
+        `<div class="sy-scope">${crumbHtml}</div>` +
+        `<span class="sy-topbar__spacer"></span>` +
+        `<button type="button" class="sy-jump" id="openJumpBtn"><span>跳转到 Work、角色或规则</span><kbd>Ctrl K</kbd></button>` +
+        `<button type="button" class="sy-avatar" title="admin@switchyard.internal">A</button>` +
+      `</header>` +
+      `<main class="sy-main">${pageContentHtml}</main>` +
+    `</div>`;
+  }
+
+  // ==========================================================================
+  // 流程 A：接入角色 + 绑定工作台
+  // ==========================================================================
+  function renderFlowA() {
+    const mode = state.subState.flowA;
+    const isDrawerMode = mode === 'edit' || mode === 'ack' || mode === 'batch' || state.drawerOpenA;
+    const filtered = state.subjectFilter === 'unbound'
+      ? SUBJECTS.filter((s) => s.rev === '0')
+      : state.subjectFilter === 'attention'
+      ? SUBJECTS.filter((s) => s.status !== 'confirmed')
+      : SUBJECTS;
+
+    const rowsHtml = filtered.map((s) => {
+      const checked = state.selectedSubjectKeys.includes(s.id);
+      const isFocused = isDrawerMode && state.activeSubjectId === s.id;
+      const trCls = [checked ? 'is-selected' : '', isFocused ? 'is-modified' : ''].filter(Boolean).join(' ');
+      return `<tr class="${trCls}" data-subject-row="${s.id}">` +
+        `<td><input type="checkbox" data-sub-check="${s.id}" ${checked ? 'checked' : ''} aria-label="选择 ${esc(s.alias)}" /></td>` +
+        `<td><div class="sy-ident"><span class="sy-ident__alias">${esc(s.alias)}</span>` +
+          `<span class="sy-ident__sub">${renderHashChip(s.nativeKey, '角色 ID', 'native', 12, 6)}<span>${esc(s.node)}</span></span></div></td>` +
+        `<td>${renderPathRibbon(s.nodeAlias, s.apAlias, s.policy, s.status, s.statusLabel)}</td>` +
+        `<td>${renderHashChip('r' + s.rev, '修订号', 'rev', 6, 4)}</td>` +
+        `<td>${renderStatusBadge(s.status, { label: s.statusLabel, size: 'sm' })}</td>` +
+        `<td class="tnum" style="color:var(--sy-text-3);font-size:12px;">${esc(s.updated)}</td>` +
+        `<td><div class="sy-row-actions">` +
+          `<button type="button" class="sy-btn sy-btn--sm" data-open-workbench="${s.id}">工作台</button>` +
+        `</div></td>` +
+      `</tr>`;
+    }).join('');
+
+    const batchCount = state.selectedSubjectKeys.length;
+    const islandHtml = batchCount > 0 && !isDrawerMode
+      ? `<div class="sy-island" role="region" aria-label="批量操作">` +
+          `<span class="sy-island__count"><b class="tnum">${batchCount}</b> 项已选</span>` +
+          `<span class="sy-island__hint">独立接入点不自动合并</span><span class="sy-island__sep"></span>` +
+          `<button type="button" class="sy-btn sy-btn--sm sy-btn--primary" id="openBatchBtn">批量绑定策略…</button>` +
+          `<button type="button" class="sy-btn sy-btn--sm">设为未托管…</button>` +
+          `<button type="button" class="sy-btn sy-btn--sm sy-btn--text" id="clearBatchBtn">清除选择</button>` +
+        `</div>`
+      : '';
+
+    let drawerHtml = '';
+    if (isDrawerMode) {
+      const activeSub = SUBJECTS.find((x) => x.id === state.activeSubjectId) || SUBJECTS[0];
+      if (mode === 'batch') {
+        drawerHtml = `<div class="sy-drawer-backdrop" id="drawerBackdropA"><section class="sy-drawer-panel" role="dialog" aria-label="批量绑定逐条反馈">` +
+          `<header class="sy-drawer__header"><div><h2 class="sy-drawer__title">批量策略绑定 · 逐条提交反馈</h2>` +
+          `<div style="margin-top:6px;font-size:12.5px;color:var(--sy-text-2)">4 项独立提交结果：<b>2 已提交 · 1 不支持 · 1 提交结果未知</b>（单条失败不覆盖其余项，绝不显示全部成功）</div></div>` +
+          `<button type="button" class="sy-btn sy-btn--sm sy-btn--text" id="closeDrawerA">✕</button></header>` +
+          `<div class="sy-drawer__body">` +
+            `<div style="display:grid;gap:10px;">` +
+              `<div class="sy-option-card"><div><b>workstation-01</b> · <span class="sy-mono">node-alpha · ingress-eth2</span><div style="font-size:12px;color:var(--sy-text-3)">Work ${renderHashChip('w_01J9A2F8B1000001', 'Work ID', 'hash', 8, 6)}</div></div>${renderStatusBadge('pending', { label: '已提交 · 待安装' })}</div>` +
+              `<div class="sy-option-card"><div><b>workstation-01</b> · <span class="sy-mono">node-alpha · ingress-eth3 (r0)</span><div style="font-size:12px;color:var(--sy-text-3)">Work ${renderHashChip('w_01J9A2F8B1000002', 'Work ID', 'hash', 8, 6)}</div></div>${renderStatusBadge('pending', { label: '已提交 · 待安装' })}</div>` +
+              `<div class="sy-option-card is-disabled"><div><b>gateway-edge-02</b> · <span class="sy-mono">node-beta · ingress-igb1</span><div style="font-size:12px;color:var(--sy-text-3)">服务端拒绝：OPNsense 当前未声明整接口 all-block 绑定能力</div></div>${renderStatusBadge('unsupported', { label: '不支持 · all-block' })}</div>` +
+              `<div class="sy-option-card"><div><b>sensor-03</b> · <span class="sy-mono">node-gamma · ingress-br0</span><div style="font-size:12px;color:var(--sy-text-3)">幂等键 ${renderHashChip('idem-7f4b2a91c002', '幂等键', 'hash', 8, 6)}</div></div><div style="display:flex;align-items:center;gap:6px;">${renderStatusBadge('ack_unknown')}<button type="button" class="sy-btn sy-btn--sm sy-btn--primary">原键重试</button></div></div>` +
+            `</div>` +
+          `</div>` +
+          `<footer class="sy-drawer__footer"><div class="sy-planbar__row"><span class="sy-planbar__label">仅可点击已提交项跳转到各自安装记录</span><button type="button" class="sy-btn" id="closeDrawerA2">关闭</button></div></footer>` +
+        `</section></div>`;
+      } else {
+        const isAck = mode === 'ack';
+        const isRev0 = activeSub.rev === '0';
+        const lockedAttr = isAck ? 'disabled' : '';
+        const ackBanner = isAck
+          ? renderBanner('ack_unknown', '提交结果未知：确认回执在返回前中断',
+              `服务端可能已经接受该请求。表单字段已锁定为只读，重试会复用幂等键 ${renderHashChip('idem-9c12e84a70112233', '幂等键', 'hash', 10, 6)}，不会重复创建 Work。`,
+              `<button type="button" class="sy-btn sy-btn--sm" data-goto-view="flowC">查询结果</button><button type="button" class="sy-btn sy-btn--sm sy-btn--primary">按原幂等键重试</button>`)
+          : '';
+
+        drawerHtml = `<div class="sy-drawer-backdrop" id="drawerBackdropA"><section class="sy-drawer-panel" role="dialog" aria-label="角色绑定工作台">` +
+          `<header class="sy-drawer__header"><div><h2 class="sy-drawer__title">${esc(activeSub.alias)} · 绑定工作台</h2>` +
+            `<div style="margin-top:8px;">${renderPathRibbon(activeSub.nodeAlias, activeSub.apAlias, activeSub.policy, activeSub.status, activeSub.statusLabel, null, true)}</div></div>` +
+            `<button type="button" class="sy-btn sy-btn--sm sy-btn--text" id="closeDrawerA">✕</button></header>` +
+          `<div class="sy-drawer__body">` +
+            `<div class="sy-section" data-done="true"><div class="sy-section__title"><span class="sy-section__step">1</span><span>当前绑定事实</span></div>` +
+              (isRev0
+                ? renderBanner('unbound_rev0', '已登记未绑定（修订 0）', '该接入点已登记但尚无绑定历史，不会从同名角色或其他接入点自动继承策略。')
+                : `<div class="sy-kv">` +
+                    `<div class="sy-kv__row"><div class="sy-kv__k">绑定资源 ID</div><div class="sy-kv__v">${renderHashChip('role-binding-49a120fe91a4421b', '绑定资源 ID', 'hash', 14, 6)}</div></div>` +
+                    `<div class="sy-kv__row"><div class="sy-kv__k">当前修订号</div><div class="sy-kv__v">${renderHashChip('r' + activeSub.rev, '修订号', 'rev', 6, 4)}</div></div>` +
+                    `<div class="sy-kv__row"><div class="sy-kv__k">托管声明</div><div class="sy-kv__v">${renderStatusBadge('confirmed', { label: 'managed = true', size: 'sm' })}</div></div>` +
+                    `<div class="sy-kv__row"><div class="sy-kv__k">原生接入点</div><div class="sy-kv__v sy-mono">${esc(activeSub.nodeAlias)} · ${esc(activeSub.apAlias)}</div></div>` +
+                  `</div>`) +
+            `</div>` +
+            `<div class="sy-section" data-done="true"><div class="sy-section__title"><span class="sy-section__step">2</span><span>选择已支持的策略版本</span></div>` +
+              `<div style="display:grid;gap:8px;">` +
+                `<label class="sy-option-card ${state.selectedPolicyOpt === 'policy-a' ? 'is-selected' : ''}">` +
+                  `<div><input type="radio" name="polOpt" value="policy-a" ${state.selectedPolicyOpt === 'policy-a' ? 'checked' : ''} ${lockedAttr} /> <b>policy-pack-a</b> <span class="sy-mono">v7 · r14</span><div style="font-size:12px;color:var(--sy-text-3)">Linux 整接口聚合 all-block（已验证能力）</div></div>` +
+                  renderStatusBadge('confirmed', { label: '已支持', size: 'sm' }) +
+                `</label>` +
+                `<div class="sy-option-card is-disabled" title="当前仅 Linux 整接口聚合 all-block 已联合验收；通用路由绑定尚未支持">` +
+                  `<div><input type="radio" disabled /> <b>policy-pack-route-v2</b> <span class="sy-mono">v3 · r9</span><div style="font-size:12px;color:var(--sy-text-3)">跨平台路由分流策略（当前角色作用域未声明该能力）</div></div>` +
+                  renderStatusBadge('unsupported', { label: '不支持 · 路由绑定', size: 'sm' }) +
+                `</div>` +
+              `</div>` +
+            `</div>` +
+            `<div class="sy-section" data-done="true"><div class="sy-section__title"><span class="sy-section__step">3</span><span>选择已确认身份的接口与目的范围</span></div>` +
+              `<div style="display:grid;gap:8px;">` +
+                `<label class="sy-option-card ${state.selectedIfaceOpt === 'if-eth2' ? 'is-selected' : ''}">` +
+                  `<div><input type="radio" name="ifOpt" value="if-eth2" ${state.selectedIfaceOpt === 'if-eth2' ? 'checked' : ''} ${lockedAttr} /> <b class="sy-mono">eth2</b> <span style="font-size:12px;color:var(--sy-text-3)">192.0.2.1/24 · MTU 1500 · 确认修订 r3</span></div>` +
+                  renderStatusBadge('confirmed', { label: '身份已确认 · r3', size: 'sm' }) +
+                `</label>` +
+                `<div class="sy-option-card is-disabled" title="需先在「节点与接口」确认当前接口身份，确认本身不绑定流量或证明可达">` +
+                  `<div><input type="radio" disabled /> <b class="sy-mono">eth4</b> <span style="font-size:12px;color:var(--sy-text-3)">未确认身份（仅可作为观察记录）</span></div>` +
+                  renderStatusBadge('unbound_rev0', { label: '接口身份未确认', size: 'sm' }) +
+                `</div>` +
+                `<div style="display:flex;gap:16px;padding:8px 12px;background:var(--sy-surface-sunken);border-radius:8px;font-size:13px;">` +
+                  `<span><b>托管目的范围：</b></span>` +
+                  `<label><input type="checkbox" checked ${lockedAttr}/> Internet</label>` +
+                  `<label><input type="checkbox" checked ${lockedAttr}/> 内网</label>` +
+                  `<label><input type="checkbox" ${lockedAttr}/> 管理平面</label>` +
+                `</div>` +
+              `</div>` +
+            `</div>` +
+            `<div class="sy-section" data-done="true"><div class="sy-section__title"><span class="sy-section__step">4</span><span>原生影响预览（POST :preview）</span></div>` +
+              `<div class="sy-diff-split">` +
+                `<div class="sy-diff-split__pane"><div class="sy-diff-split__head"><span>变更前 · 修订 r12</span></div><pre class="sy-diff-split__code">policy: policy-pack-a v6\nchain: sy_role_88f2_ingress\nscope: internet</pre></div>` +
+                `<div class="sy-diff-split__pane"><div class="sy-diff-split__head"><span>变更后 · 候选</span><span class="sy-mono">inputGen: 7</span></div><pre class="sy-diff-split__code">policy: policy-pack-a v7\nchain: sy_role_88f2_ingress\nscope: internet + intranet\n既有 TCP 连接：保持跟踪表项（按规则首命中）</pre></div>` +
+              `</div>` +
+            `</div>` +
+          `</div>` +
+          `<footer class="sy-drawer__footer"><div class="sy-planbar">${ackBanner}` +
+            `<div class="sy-planbar__row">` +
+              `<div class="sy-planbar__plan"><span class="sy-planbar__label">PlanHash</span>${renderHashChip('3f9a8821c90e4b71a0024d18b7e911c21e', 'PlanHash', 'hash', 10, 6)}<span class="sy-planbar__age tnum">预览于 ${state.previewAgeSec} 秒前</span></div>` +
+              `<div style="display:flex;gap:8px;"><button type="button" class="sy-btn" id="closeDrawerA2">取消</button>` +
+              `<button type="button" class="sy-btn sy-btn--primary" ${isAck ? 'disabled' : ''} id="mockSubmitA">提交绑定</button></div>` +
+            `</div></div></footer>` +
+        `</section></div>`;
+      }
+    }
+
+    const content = `<div class="sy-page-head"><div class="sy-page-head__left"><h1>接入角色</h1>` +
+      `<span class="sy-page-head__meta">同设备在不同接入点保持独立身份与策略绑定</span></div>` +
+      `<div style="display:flex;gap:8px;"><button type="button" class="sy-btn" data-open-workbench="sub-01">打开工作台示例</button></div></div>` +
+      `<div class="sy-surface">` +
+        `<div class="sy-toolbar"><div class="sy-toolbar__group">` +
+          `<div class="sy-segmented">` +
+            `<button type="button" class="sy-segmented__item ${state.subjectFilter === 'all' ? 'is-active' : ''}" data-sub-filter="all">全部 <span class="tnum">4</span></button>` +
+            `<button type="button" class="sy-segmented__item ${state.subjectFilter === 'attention' ? 'is-active' : ''}" data-sub-filter="attention">需关注 <span class="tnum">3</span></button>` +
+            `<button type="button" class="sy-segmented__item ${state.subjectFilter === 'unbound' ? 'is-active' : ''}" data-sub-filter="unbound">未绑定 r0 <span class="tnum">1</span></button>` +
+          `</div>` +
+          `<input class="sy-input sy-input--sm" style="width:220px;" placeholder="按别名 / 角色 ID / 接入点筛选…" aria-label="筛选角色" />` +
+        `</div><div class="sy-toolbar__group"><span style="font-size:12px;color:var(--sy-text-3)">提示：勾选左侧复选框弹出浮动批量操作岛</span></div></div>` +
+        `<div class="sy-table-wrap"><table class="sy-table"><thead><tr>` +
+          `<th style="width:40px;">选择</th><th>角色别名与原生键</th><th>接入路径（节点 · 接入点 → 策略 → 状态）</th><th>修订</th><th>状态</th><th>最后观察</th><th style="width:92px;">操作</th>` +
+        `</tr></thead><tbody>${rowsHtml}</tbody></table></div>` +
+        `<nav class="sy-pager" aria-label="分页"><span class="sy-pager__meta">快照排序：节点 / 接入点 · 每页 <select class="sy-select sy-select--sm"><option>8</option><option>20</option><option>50</option></select> 条</span>` +
+          `<div style="display:flex;gap:4px;"><button type="button" class="sy-btn sy-btn--sm" disabled>‹ 上一页</button><button type="button" class="sy-btn sy-btn--sm">下一页 ›</button></div></nav>` +
+      `</div>${islandHtml}${drawerHtml}`;
+
+    return renderShell('/subjects', ['核心生产域', '接入与策略', '接入角色'], content);
+  }
+
+  // ==========================================================================
+  // 流程 B：策略包与规则重排 + 语义差异预览
+  // ==========================================================================
+  function renderFlowB() {
+    const mode = state.subState.flowB;
+    const changedCount = state.rules.filter((r, i) => r.origIdx !== i).length;
+    const isConflict = mode === 'conflict';
+    const isPreviewOpen = mode === 'preview' || mode === 'limit' || isConflict;
+
+    const draftBar = (changedCount > 0 || isConflict)
+      ? `<div class="sy-draft-bar" data-stale="${isConflict}">` +
+          `<div class="sy-draft-bar__left">` +
+            (isConflict
+              ? `${renderStatusBadge('stale', { label: '基线已过期 · r14 → r15', size: 'sm' })}<span>草稿已完整保留（${changedCount || 2} 处规则重排），请基于新基线重新预览</span>`
+              : `<span>✎ <b>草稿未提交</b> · <span class="tnum">${changedCount}</span> 处顺序变更（保留未编辑字段）</span>`) +
+          `</div>` +
+          `<div style="display:flex;gap:8px;"><button type="button" class="sy-btn sy-btn--sm" id="resetRulesBtn">重置顺序</button>` +
+          `<button type="button" class="sy-btn sy-btn--sm sy-btn--primary" data-set-substate="preview">预览语义差异</button></div>` +
+        `</div>`
+      : '';
+
+    const ruleRows = state.rules.map((r, idx) => {
+      const delta = r.origIdx - idx;
+      const deltaBadge = delta > 0 ? `<span class="sy-delta-chip">↑${delta}</span>` : delta < 0 ? `<span class="sy-delta-chip">↓${Math.abs(delta)}</span>` : '';
+      const flashCls = state.flashedRuleId === r.id ? 'sy-flash' : '';
+      return `<tr class="${delta !== 0 ? 'is-modified' : ''}">` +
+        `<td style="color:var(--sy-text-4);cursor:grab;" title="拖拽柄（支持键盘 ↑/↓ 等价按钮）">⠿</td>` +
+        `<td class="tnum ${flashCls}" style="font-weight:600;">${idx + 1}${deltaBadge}</td>` +
+        `<td>${renderHashChip(r.id, 'Rule ID', 'rule', 10, 4)}</td>` +
+        `<td class="sy-mono">${r.negSrc ? '<span class="sy-neg" aria-label="排除" title="取反：排除该来源">¬</span>' : ''}${esc(r.src)}</td>` +
+        `<td class="sy-mono">${esc(r.dst)}</td>` +
+        `<td class="sy-mono">${esc(r.proto)}</td>` +
+        `<td>${esc(r.action)}</td>` +
+        `<td>${r.preserved ? `<span class="sy-diff__keep" title="这些字段未在本次编辑中改动，将原样保留">保留×${r.preserved}</span>` : '<span style="color:var(--sy-text-4)">—</span>'}</td>` +
+        `<td><div style="display:flex;gap:4px;">` +
+          `<button type="button" class="sy-btn sy-btn--sm" data-move-rule="${idx}:-1" ${idx === 0 ? 'disabled' : ''} aria-label="上移规则">↑</button>` +
+          `<button type="button" class="sy-btn sy-btn--sm" data-move-rule="${idx}:1" ${idx === state.rules.length - 1 ? 'disabled' : ''} aria-label="下移规则">↓</button>` +
+        `</div></td>` +
+      `</tr>`;
+    }).join('');
+
+    let previewDrawer = '';
+    if (isPreviewOpen) {
+      const verdictBanner = mode === 'limit'
+        ? `<div class="sy-diff__calm" data-tone="unknown" role="status"><b>无法判定（部分规则含外部动态来源）</b>：来源 <span class="sy-mono">src-feed-02</span> 含未冻结区间；以下示例仅覆盖可判定部分。</div>` +
+          `<div class="sy-diff__calm" data-tone="stale" role="status"><b>已达计算上限</b>：已评估 <span class="tnum">256</span> / 上限 <span class="tnum">256</span> 条诱导出五元组组合，结果不完整。</div>`
+        : '';
+
+      const conflictBanner = isConflict
+        ? renderBanner('stale', '并发修改：基线 r14 已更新为 r15',
+            '你的草稿顺序与规则修改已完整保留。旧预览已失效，必须基于 r15 重新预览后才能提交。',
+            `<button type="button" class="sy-btn sy-btn--sm sy-btn--primary" data-set-substate="preview">基于 r15 重新预览</button>`)
+        : '';
+
+      previewDrawer = `<div class="sy-drawer-backdrop" id="drawerBackdropB"><section class="sy-drawer-panel" style="width:min(680px,calc(100vw - 16px));" role="dialog" aria-label="语义差异预览">` +
+        `<header class="sy-drawer__header"><div><h2 class="sy-drawer__title">policy-pack-a · 语义影响预览</h2>` +
+          `<div style="margin-top:4px;font-size:12.5px;color:var(--sy-text-3)">验证顺序变化对首条匹配动作的真实影响</div></div>` +
+          `<button type="button" class="sy-btn sy-btn--sm sy-btn--text" data-set-substate="normal">✕</button></header>` +
+        `<div class="sy-drawer__body">` +
+          `<section class="sy-diff">` +
+            `<header class="sy-diff__head"><h3>规则变化</h3><span class="sy-diff__count tnum">2 处</span></header>` +
+            `<ul class="sy-diff__moves">` +
+              `<li class="sy-diff__move is-up"><span class="sy-diff__op">↑ 2→1</span>${renderHashChip('rule-0042', 'Rule ID', 'rule', 10, 4)}<span>192.0.2.10/32 → 198.51.100.0/24 TCP:443 阻断</span><span class="sy-diff__keep">保留未编辑字段 ×3</span></li>` +
+              `<li class="sy-diff__move is-down"><span class="sy-diff__op">↓ 1→2</span>${renderHashChip('rule-0019', 'Rule ID', 'rule', 10, 4)}<span>¬192.0.2.0/24 → any TCP:443 转发</span></li>` +
+            `</ul>` +
+            `<header class="sy-diff__head"><h3>首条匹配流量示例</h3></header>` +
+            verdictBanner +
+            `<ol class="sy-diff__flows">` +
+              `<li class="sy-flow"><span class="sy-flow__tuple sy-mono"><span>192.0.2.10</span><span class="sy-flow__arrow">→</span><span>198.51.100.80</span><span class="sy-flow__proto">TCP:443</span></span>` +
+                `<span class="sy-flow__acts"><span class="sy-act is-before">放行 → egress-a</span><span class="sy-flow__then">⟶</span><span class="sy-act is-changed">阻断 (all-block)</span></span>` +
+                `<span class="sy-flow__rule">首条命中 <code class="sy-mono">rule-0042</code></span></li>` +
+              `<li class="sy-flow"><span class="sy-flow__tuple sy-mono"><span>203.0.113.25</span><span class="sy-flow__arrow">→</span><span>198.51.100.44</span><span class="sy-flow__proto">TCP:443</span></span>` +
+                `<span class="sy-flow__acts"><span class="sy-act is-before">转发 → egress-a</span><span class="sy-flow__then">⟶</span><span class="sy-act">转发 → egress-a</span></span>` +
+                `<span class="sy-flow__rule">未变化</span></li>` +
+            `</ol>` +
+          `</section>` +
+        `</div>` +
+        `<footer class="sy-drawer__footer"><div class="sy-planbar">${conflictBanner}` +
+          `<div class="sy-planbar__row">` +
+            `<div class="sy-planbar__plan"><span class="sy-planbar__label">PlanHash</span>${renderHashChip('a841e09b7c321104dd91aa70', 'PlanHash', 'hash', 10, 6, isConflict)}` +
+              `<span class="sy-planbar__age tnum ${isConflict ? 'is-expired' : ''}">${isConflict ? '预览已过期（基线变更）' : '预览于 6 秒前'}</span></div>` +
+            `<div style="display:flex;gap:8px;"><button type="button" class="sy-btn" data-set-substate="normal">返回编辑</button>` +
+              `<button type="button" class="sy-btn sy-btn--primary" ${isConflict ? 'disabled' : ''} data-goto-view="flowC">确认提交</button></div>` +
+          `</div></div></footer>` +
+      `</section></div>`;
+    }
+
+    const content = `<div class="sy-page-head"><div class="sy-page-head__left"><h1>策略包</h1>` +
+      `<span class="sy-page-head__meta">结构化编辑并保留未开放编辑的既有规则字段</span></div>` +
+      `<div style="display:flex;gap:8px;"><button type="button" class="sy-btn" id="resetRulesBtn2">放弃草稿</button>` +
+      `<button type="button" class="sy-btn sy-btn--primary" data-set-substate="preview">预览差异</button></div></div>` +
+      `<div class="sy-split sy-split--280">` +
+        `<aside class="sy-surface">` +
+          `<div style="padding:12px;border-bottom:1px solid var(--sy-border-subtle);"><input class="sy-input sy-input--sm" style="width:100%;" placeholder="搜索策略包名称或资源 ID…" /></div>` +
+          `<div class="sy-list-item is-active"><div style="display:flex;justify-content:space-between;align-items:center;"><b>policy-pack-a</b>${renderHashChip('v7 · r14', '版本', 'rev', 8, 4)}</div><div style="font-size:12px;color:var(--sy-text-3)">已绑定 4 个独立角色</div></div>` +
+          `<div class="sy-list-item"><div style="display:flex;justify-content:space-between;align-items:center;"><b>policy-pack-b</b>${renderHashChip('v3 · r9', '版本', 'rev', 8, 4)}</div><div style="font-size:12px;color:var(--sy-text-3)">路由/阻断基线（2 角色）</div></div>` +
+        `</aside>` +
+        `<div>${draftBar}` +
+          `<div class="sy-surface"><div class="sy-toolbar"><div class="sy-toolbar__group"><b>policy-pack-a</b>${renderHashChip('pol-8f12c9a0441e', '策略资源 ID', 'hash', 8, 4)}${renderHashChip('基线 r14', '基线修订', 'rev', 6, 4)}</div>` +
+            `<span style="font-size:12px;color:var(--sy-text-3)">点击每行 ↑ / ↓ 可实时重排并触发磁吸闪烁反馈</span></div>` +
+            `<div class="sy-table-wrap"><table class="sy-table"><thead><tr>` +
+              `<th style="width:28px;"></th><th style="width:68px;">#</th><th>Rule ID</th><th>源</th><th>目的</th><th>协议/端口</th><th>动作 / 出口 / 备选</th><th>字段</th><th style="width:76px;">重排</th>` +
+            `</tr></thead><tbody>${ruleRows}</tbody></table></div></div>` +
+        `</div>` +
+      `</div>${previewDrawer}`;
+
+    return renderShell('/policies', ['核心生产域', '接入与策略', '策略包'], content);
+  }
+
+  // ==========================================================================
+  // 流程 C：安装排障与关联审计抽屉
+  // ==========================================================================
+  function renderFlowC() {
+    const mode = state.subState.flowC;
+    if (mode === 'forbidden') {
+      const content = `<div class="sy-page-head"><div class="sy-page-head__left"><h1>安装记录</h1></div></div>` +
+        `<div class="sy-surface" style="padding:36px 24px;">` +
+          renderBanner('forbidden', '无权限访问该资源的工作记录（403）',
+            '已立即清除先前显示的候选、提交版本、节点回执与原生观察缓存，避免越权残影。请联系租户管理员检查 intent.get-current / commit-work 授权范围。',
+            `<button type="button" class="sy-btn sy-btn--sm" data-set-substate="partial">切换为授权视图</button>`) +
+        `</div>`;
+      return renderShell('/installations', ['核心生产域', '接入与策略', '安装记录'], content);
+    }
+
+    let railHtml = '';
+    let matrixHtml = '';
+    if (mode === 'configOnly') {
+      railHtml = `<ol class="sy-truth" data-mode="config_only" aria-label="配置类工作版本轨道">` +
+        `<li class="sy-truth__station" data-tone="ok"><span class="sy-truth__title">已提交</span><span class="sy-truth__node">${glyphSvg('check', 'ok', 14)}</span><code class="sy-mono sy-truth__rev">r8</code>${renderStatusBadge('confirmed', { label: '已提交', size: 'sm' })}</li>` +
+        `<li class="sy-truth__link" data-kind="continuous"><svg viewBox="0 0 100 20" preserveAspectRatio="none" class="sy-truth__svg"><path d="M0 12 H100" vector-effect="non-scaling-stroke"/></svg></li>` +
+        `<li class="sy-truth__station" data-tone="config"><span class="sy-truth__title">当前目标</span><span class="sy-truth__node">${glyphSvg('doc', 'config', 14)}</span><code class="sy-mono sy-truth__rev">r8</code>${renderStatusBadge('config_only', { size: 'sm' })}</li>` +
+        `<li class="sy-truth__config-note" role="note">${renderStatusBadge('config_only', { size: 'sm' })}<span>此工作来自对象库 / 稳定出口配置提交，仅保存在控制面权威存储，不安装网络规则（无节点确认与原生观察阶段）。</span></li>` +
+      `</ol>`;
+      matrixHtml = `<div class="sy-surface" style="padding:20px;margin-top:16px;">${renderBanner('config_only', '无网络节点执行计划', '对象库或稳定出口的配置保存不直接改写节点数据面。如需生效到流量，请在对应策略包或绑定中引用新修订并重新预览提交。')}</div>`;
+    } else if (mode === 'ok') {
+      railHtml = `<ol class="sy-truth" data-mode="network">` +
+        `<li class="sy-truth__station" data-tone="ok"><span class="sy-truth__title">已提交</span><span class="sy-truth__node">${glyphSvg('check', 'ok', 14)}</span><code class="sy-mono sy-truth__rev">r16</code>${renderStatusBadge('confirmed', { label: '已提交', size: 'sm' })}</li>` +
+        `<li class="sy-truth__link" data-kind="continuous"><svg viewBox="0 0 100 20" preserveAspectRatio="none" class="sy-truth__svg"><path d="M0 12 H100" vector-effect="non-scaling-stroke"/></svg></li>` +
+        `<li class="sy-truth__station" data-tone="ok"><span class="sy-truth__title">当前目标</span><span class="sy-truth__node">${glyphSvg('check', 'ok', 14)}</span><code class="sy-mono sy-truth__rev">r16</code>${renderStatusBadge('confirmed', { label: '最新目标', size: 'sm' })}</li>` +
+        `<li class="sy-truth__link" data-kind="continuous"><svg viewBox="0 0 100 20" preserveAspectRatio="none" class="sy-truth__svg"><path d="M0 12 H100" vector-effect="non-scaling-stroke"/></svg></li>` +
+        `<li class="sy-truth__station" data-tone="ok"><span class="sy-truth__title">节点确认</span><span class="sy-truth__node">${glyphSvg('check', 'ok', 14)}</span><code class="sy-mono sy-truth__rev">3/3</code>${renderStatusBadge('confirmed', { label: '全部已确认', size: 'sm' })}</li>` +
+        `<li class="sy-truth__link" data-kind="continuous"><svg viewBox="0 0 100 20" preserveAspectRatio="none" class="sy-truth__svg"><path d="M0 12 H100" vector-effect="non-scaling-stroke"/></svg></li>` +
+        `<li class="sy-truth__station" data-tone="ok"><span class="sy-truth__title">原生观察</span><span class="sy-truth__node">${glyphSvg('check', 'ok', 14)}</span><code class="sy-mono sy-truth__rev tnum" id="obsFreshTicker">${state.obsFreshSeconds} 秒前</code>${renderStatusBadge('matched', { size: 'sm' })}</li>` +
+      `</ol>`;
+      matrixHtml = `<div class="sy-surface" style="margin-top:16px;"><div class="sy-toolbar"><b>节点确认与原生观察矩阵（3/3 已确认）</b></div>` +
+        `<div class="sy-table-wrap"><table class="sy-table"><thead><tr><th>节点</th><th>目标版本</th><th>历史确认</th><th>原生观察</th><th>状态</th></tr></thead><tbody>` +
+        `<tr><td><b>node-alpha</b> <span style="color:var(--sy-text-3)">Linux · netlink</span></td><td class="sy-mono">r16</td><td class="sy-mono">r16</td><td class="tnum">${state.obsFreshSeconds} 秒前</td><td>${renderStatusBadge('matched', { size: 'sm' })}</td></tr>` +
+        `<tr><td><b>node-beta</b> <span style="color:var(--sy-text-3)">OPNsense · configd</span></td><td class="sy-mono">r16</td><td class="sy-mono">r16</td><td class="tnum">${state.obsFreshSeconds + 3} 秒前</td><td>${renderStatusBadge('matched', { size: 'sm' })}</td></tr>` +
+        `<tr><td><b>node-gamma</b> <span style="color:var(--sy-text-3)">OpenWrt · netifd</span></td><td class="sy-mono">r16</td><td class="sy-mono">r16</td><td class="tnum">${state.obsFreshSeconds + 5} 秒前</td><td>${renderStatusBadge('matched', { size: 'sm' })}</td></tr>` +
+        `</tbody></table></div></div>`;
+    } else {
+      // 部分失败 + 目标推进 + 观察过期 + 外部冲突
+      railHtml = `<ol class="sy-truth" data-mode="network">` +
+        `<li class="sy-truth__station" data-tone="ok"><span class="sy-truth__title">已提交</span><span class="sy-truth__node">${glyphSvg('check', 'ok', 14)}</span><code class="sy-mono sy-truth__rev">r15</code>${renderStatusBadge('confirmed', { label: 'Work 已提交', size: 'sm' })}</li>` +
+        `<li class="sy-truth__link" data-kind="offset"><svg viewBox="0 0 100 20" preserveAspectRatio="none" class="sy-truth__svg"><path d="M0 14 H40 L50 6 H100" vector-effect="non-scaling-stroke"/></svg><span class="sy-truth__note">↗ 目标已推进 +1</span></li>` +
+        `<li class="sy-truth__station" data-tone="pending"><span class="sy-truth__title">当前目标</span><span class="sy-truth__node">${glyphSvg('ring', 'pending', 14)}</span><code class="sy-mono sy-truth__rev">r16</code>${renderStatusBadge('pending', { label: '最新目标 r16', size: 'sm' })}</li>` +
+        `<li class="sy-truth__link" data-kind="offset"><svg viewBox="0 0 100 20" preserveAspectRatio="none" class="sy-truth__svg"><path d="M0 14 H40 L50 6 H100" vector-effect="non-scaling-stroke"/></svg><span class="sy-truth__note">历史确认 r15</span></li>` +
+        `<li class="sy-truth__station" data-tone="partial"><span class="sy-truth__title">节点确认</span><span class="sy-truth__node">${glyphSvg('half', 'partial', 14)}</span><code class="sy-mono sy-truth__rev">1/3</code>${renderStatusBadge('partial_failed', { count: { failed: 2, total: 3 }, size: 'sm' })}</li>` +
+        `<li class="sy-truth__link" data-kind="broken" data-tone="stale"><svg viewBox="0 0 100 20" preserveAspectRatio="none" class="sy-truth__svg"><path d="M0 12 H38 M62 12 H100" vector-effect="non-scaling-stroke"/><path class="sy-truth__cut" d="M43 6 L48 18 M52 6 L57 18" vector-effect="non-scaling-stroke"/></svg><span class="sy-truth__note tnum" id="obsStalePill">观察已过期 ${state.obsSeconds} 秒</span></li>` +
+        `<li class="sy-truth__station" data-tone="conflict"><span class="sy-truth__title">原生观察</span><span class="sy-truth__node">${glyphSvg('diamond', 'conflict', 14)}</span><code class="sy-mono sy-truth__rev">冲突</code>${renderStatusBadge('conflict', { size: 'sm' })}</li>` +
+      `</ol>`;
+
+      const expandedRowHtml = state.expandedNode === 'node-alpha'
+        ? `<tr class="is-expanded-row"><td colspan="6">` +
+            `<div class="sy-diff-split">` +
+              `<div class="sy-diff-split__pane"><div class="sy-diff-split__head"><span>目标期望（nftables 专用链）</span><span class="sy-mono">chain sy_role_88f2_ingress</span></div>` +
+                `<pre class="sy-diff-split__code">table inet switchyard {\n  chain sy_role_88f2_ingress {\n    ip daddr 198.51.100.0/24 tcp dport 443 drop\n    meta mark set 0x00000102\n  }\n}</pre></div>` +
+              `<div class="sy-diff-split__pane is-conflict"><div class="sy-diff-split__head"><span>当前原生观察（外部修改冲突）</span>${renderStatusBadge('conflict', { size: 'sm' })}</div>` +
+                `<pre class="sy-diff-split__code">table inet switchyard {\n  chain sy_role_88f2_ingress {\n<span class="sy-diff-split__line-conflict">    ip daddr 198.51.100.0/24 tcp dport 443 accept  # external edit</span>\n    meta mark set 0x00000102\n  }\n}</pre></div>` +
+            `</div>` +
+            `<div class="sy-cmd-block">` +
+              `<div class="sy-cmd-block__head"><span>只读原生核查命令（Linux）</span><span style="color:var(--sy-text-3)">仅供人工核实</span></div>` +
+              `<div class="sy-cmd-block__item"><code class="sy-cmd-block__code">nft list chain inet switchyard sy_role_88f2_ingress</code><button type="button" class="sy-btn sy-btn--sm" data-copy-cmd="nft list chain inet switchyard sy_role_88f2_ingress">复制命令</button></div>` +
+              `<div class="sy-cmd-block__item"><code class="sy-cmd-block__code">ip rule show && ip route show table 102</code><button type="button" class="sy-btn sy-btn--sm" data-copy-cmd="ip rule show && ip route show table 102">复制命令</button></div>` +
+              `<p class="sy-cmd-block__note">Switchyard 不会自动覆盖外部修改。请在核实后通过新的提交调整意图。</p>` +
+            `</div>` +
+          `</td></tr>`
+        : '';
+
+      matrixHtml = `<div class="sy-surface" style="margin-top:16px;">` +
+        `<div class="sy-toolbar"><div class="sy-toolbar__group"><b>节点矩阵</b>` +
+          `<div class="sy-segmented"><button type="button" class="sy-segmented__item is-active">需关注 <span class="tnum">2</span></button><button type="button" class="sy-segmented__item">全部 <span class="tnum">3</span></button><button type="button" class="sy-segmented__item">已确认 <span class="tnum">1</span></button></div>` +
+        `</div><span style="font-size:12px;color:var(--sy-text-3)">按严重度自动置顶；历史确认在目标推进后仍保留原版本</span></div>` +
+        `<div class="sy-table-wrap"><table class="sy-table"><thead><tr>` +
+          `<th>节点（名称与平台）</th><th>当前目标</th><th>历史确认</th><th>原生观察</th><th>状态</th><th>诊断</th>` +
+        `</tr></thead><tbody>` +
+          `<tr><td><b>node-alpha</b> <span style="color:var(--sy-text-3)">Linux · netlink</span></td><td class="sy-mono">r16</td><td class="sy-mono">r15</td><td class="tnum">11 秒前</td><td>${renderStatusBadge('conflict', { size: 'sm' })}</td><td><button type="button" class="sy-btn sy-btn--sm" id="toggleConflictRow">${state.expandedNode === 'node-alpha' ? '收起 ▾' : '展开 ▸'}</button></td></tr>` +
+          expandedRowHtml +
+          `<tr><td><b>node-beta</b> <span style="color:var(--sy-text-3)">OPNsense · configd</span></td><td class="sy-mono">r16</td><td class="sy-mono">r15</td><td class="tnum" style="color:#B54708;">◌ ${state.obsSeconds} 秒前（>30s）</td><td>${renderStatusBadge('stale', { label: '观察过期 · ' + state.obsSeconds + ' 秒前', size: 'sm' })}</td><td><span style="font-size:12px;color:var(--sy-text-3)">等待新鲜签名采样</span></td></tr>` +
+          `<tr><td><b>node-gamma</b> <span style="color:var(--sy-text-3)">OpenWrt · netifd</span></td><td class="sy-mono">r16</td><td class="sy-mono">r16</td><td class="tnum">6 秒前</td><td>${renderStatusBadge('matched', { size: 'sm' })}</td><td>—</td></tr>` +
+        `</tbody></table></div>` +
+      `</div>`;
+    }
+
+    const auditDrawerHtml = state.auditOpen
+      ? `<div class="sy-drawer-backdrop" id="auditBackdrop"><section class="sy-drawer-panel sy-drawer-panel--narrow" role="dialog" aria-label="关联审计事件">` +
+          `<header class="sy-drawer__header"><div><h2 class="sy-drawer__title">关联审计事件（4）</h2>` +
+            `<div style="margin-top:4px;font-size:12px;color:var(--sy-text-3)">资源 ID ${renderHashChip('role-binding-49a120fe', '资源 ID', 'hash', 12, 6)}</div></div>` +
+            `<button type="button" class="sy-btn sy-btn--sm sy-btn--text" id="closeAuditBtn">✕</button></header>` +
+          `<div class="sy-drawer__body">` +
+            `<ul class="sy-timeline">` +
+              `<li class="sy-timeline__item" data-tone="conflict"><span class="sy-timeline__dot"></span><div>` +
+                `<div style="display:flex;justify-content:space-between;gap:8px;"><b>外部冲突报告 · node-alpha</b><span class="tnum" style="font-size:12px;color:var(--sy-text-3)">12:04:19</span></div>` +
+                `<div style="font-size:12.5px;color:var(--sy-text-2);margin-top:4px;">事件 ${renderHashChip('evt_01J9A301', '事件 ID', 'hash', 10, 4)} · fault: <code class="sy-mono">NATIVE_CHAIN_DIVERGENCE</code></div>` +
+                `<div style="font-size:12px;color:var(--sy-text-3);margin-top:4px;">期望链摘要 ≠ 读回链摘要，保持只读不自动覆盖</div>` +
+              `</div></li>` +
+              `<li class="sy-timeline__item" data-tone="pending"><span class="sy-timeline__dot"></span><div>` +
+                `<div style="display:flex;justify-content:space-between;gap:8px;"><b>新目标提交 · r15 → r16</b><span class="tnum" style="font-size:12px;color:var(--sy-text-3)">12:03:55</span></div>` +
+                `<div style="font-size:12.5px;color:var(--sy-text-2);margin-top:4px;">主体 <code class="sy-mono">operator-02</code> · authRev <code class="sy-mono">42</code> · req ${renderHashChip('req_98f21b', '请求 ID', 'hash', 8, 4)}</div>` +
+              `</div></li>` +
+              `<li class="sy-timeline__item" data-tone="ok"><span class="sy-timeline__dot"></span><div>` +
+                `<div style="display:flex;justify-content:space-between;gap:8px;"><b>节点签名回执确认 · r15</b><span class="tnum" style="font-size:12px;color:var(--sy-text-3)">12:02:11</span></div>` +
+                `<div style="font-size:12.5px;color:var(--sy-text-2);margin-top:4px;">Work ${renderHashChip('w_01J9A2F8B1000001', 'Work ID', 'hash', 8, 6)} · planHash ${renderHashChip('3f9a8821c90e', 'PlanHash', 'hash', 8, 4)}</div>` +
+              `</div></li>` +
+            `</ul>` +
+          `</div>` +
+          `<footer class="sy-drawer__footer"><div class="sy-planbar__row"><span class="sy-planbar__label">审计投影只读可重建，不反向修改意图</span><button type="button" class="sy-btn" id="closeAuditBtn2">关闭</button></div></footer>` +
+        `</section></div>`
+      : '';
+
+    const workBadge = mode === 'ok'
+      ? renderStatusBadge('confirmed', { label: '全部已确认', size: 'sm' })
+      : mode === 'configOnly'
+      ? renderStatusBadge('config_only', { size: 'sm' })
+      : renderStatusBadge('partial_failed', { count: { failed: 2, total: 3 }, size: 'sm' });
+
+    const content = `<div class="sy-page-head"><div class="sy-page-head__left"><h1>安装记录</h1>` +
+      `<span class="sy-page-head__meta">严格区分提交版本、当前目标、历史确认与当前原生观察</span></div>` +
+      `<div style="display:flex;gap:8px;"><button type="button" class="sy-btn" id="openAuditBtn">关联审计 4</button></div></div>` +
+      `<div class="sy-split sy-split--360">` +
+        `<aside class="sy-surface">` +
+          `<div style="padding:12px;border-bottom:1px solid var(--sy-border-subtle);display:flex;justify-content:space-between;align-items:center;">` +
+            `<div class="sy-segmented"><button type="button" class="sy-segmented__item is-active">全部</button><button type="button" class="sy-segmented__item">需关注</button></div>` +
+            `<span style="font-size:12px;color:var(--sy-text-3)">倒序历史</span></div>` +
+          `<div class="sy-list-item is-active"><div style="display:flex;justify-content:space-between;align-items:center;">${workBadge}<span class="tnum" style="font-size:12px;color:var(--sy-text-3)">12:03</span></div>` +
+            `<div>${renderHashChip('w_01J9A2F8B1000001', 'Work ID', 'hash', 10, 5)} <span style="font-size:13px;font-weight:500;">workstation-01 · r15</span></div>` +
+            `<div style="font-size:12px;color:var(--sy-text-3)">提交人：operator-01 · 3 个目标节点</div></div>` +
+          `<div class="sy-list-item"><div style="display:flex;justify-content:space-between;align-items:center;">${renderStatusBadge('confirmed', { size: 'sm' })}<span class="tnum" style="font-size:12px;color:var(--sy-text-3)">10:18</span></div>` +
+            `<div>${renderHashChip('w_01J9A120C9000008', 'Work ID', 'hash', 10, 5)} <span style="font-size:13px;font-weight:500;">policy-pack-a · r14</span></div>` +
+            `<div style="font-size:12px;color:var(--sy-text-3)">提交人：operator-01 · 3 个目标节点</div></div>` +
+        `</aside>` +
+        `<div>` +
+          `<div class="sy-surface" style="padding:14px 18px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">` +
+            `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><b>Work</b>${renderHashChip('w_01J9A2F8B1000001', 'Work ID', 'hash', 10, 6)}` +
+              `<span>幂等键</span>${renderHashChip('idem-9c12e84a70112233', '幂等键', 'hash', 8, 5)}` +
+              `<span>PlanHash</span>${renderHashChip('3f9a8821c90e4b71', 'PlanHash', 'hash', 8, 5)}</div>` +
+            `${workBadge}` +
+          `</div>` +
+          railHtml + matrixHtml +
+        `</div>` +
+      `</div>${auditDrawerHtml}`;
+
+    return renderShell('/installations', ['核心生产域', '接入与策略', '安装记录', 'w_01J9…0001'], content);
+  }
+
+  // ==========================================================================
+  // 视图 4：登录页（/login） & 全状态视觉语法板
+  // ==========================================================================
+  function renderLoginAndKit() {
+    const allStatuses = Object.keys(STATUS_META);
+    const badgesHtml = allStatuses.map((st) => {
+      const m = STATUS_META[st];
+      const extra = st === 'partial_failed' ? { count: { failed: 2, total: 5 } }
+        : st === 'stale' ? { label: '观察过期 · 47 秒前' } : {};
+      return `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--sy-border-subtle);border-radius:8px;background:#fff;">` +
+        `<div>${renderStatusBadge(st, extra)}</div>` +
+        `<code class="sy-mono" style="color:var(--sy-text-3)">${st} (${m.tone})</code>` +
+      `</div>`;
+    }).join('');
+
+    return `<div style="max-width:1180px;margin:0 auto;padding:24px;display:grid;gap:24px;">` +
+      `<section class="sy-login">` +
+        `<svg class="sy-login__tracks" aria-hidden="true" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">` +
+          `<g fill="none" stroke="currentColor" stroke-width="0.75">` +
+            Array.from({ length: 9 }).map((_, i) => {
+              const y = 120 + i * 70;
+              return `<path d="M0 ${y} H420 C520 ${y} 560 ${y - 40} 660 ${y - 40} H1200 M420 ${y} H1200"/>`;
+            }).join('') +
+          `</g></svg>` +
+        `<main class="sy-login__card">` +
+          `<div class="sy-login__brand"><span class="sy-brandmark" aria-hidden="true"></span><h2>登录 Switchyard</h2></div>` +
+          `<div style="display:grid;gap:14px;">` +
+            `<label style="display:grid;gap:6px;font-size:13px;font-weight:500;">账户名<input class="sy-input" value="admin" readonly /></label>` +
+            `<label style="display:grid;gap:6px;font-size:13px;font-weight:500;">密码<input class="sy-input" type="password" value="••••••••••••" readonly /></label>` +
+            `<button type="button" class="sy-btn sy-btn--primary" style="width:100%;height:38px;" data-goto-view="flowA">登录控制台</button>` +
+          `</div>` +
+          `<footer class="sy-login__foot sy-mono">Ory Kratos 同源登录 · v0.9.0-rc1</footer>` +
+        `</main>` +
+      `</section>` +
+      `<section class="sy-surface" style="padding:20px;">` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">` +
+          `<h2 style="margin:0;font-size:16px;">12 态三重编码状态矩阵（颜色 + 几何形状 + 精确中文标签）</h2>` +
+          `<div style="display:flex;align-items:center;gap:8px;"><span style="font-size:12px;color:var(--sy-text-3)">可交互 HashChip（点击展开 / 复制）：</span>` +
+            renderHashChip('sha256:9f84b201c87a3d551109ab23cd4400ff89e12a34bc56de7890f123456789abcd', 'SHA-256 摘要', 'hash', 12, 6) +
+          `</div>` +
+        `</div>` +
+        `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;">${badgesHtml}</div>` +
+      `</section>` +
+    `</div>`;
+  }
+
+  // ==========================================================================
+  // Ctrl+K 诊断直达弹窗
+  // ==========================================================================
+  function renderJumpModal() {
+    if (!state.jumpOpen) return '';
+    const items = [
+      { kind: 'Work',   id: 'w_01J9A2F8B1000001', hint: '部分失败 2/3 · workstation-01', view: 'flowC', sub: 'partial' },
+      { kind: '角色',   id: 'subject-88f2a019c41200aa', hint: 'workstation-01 @ node-alpha · ingress-eth2', view: 'flowA', sub: 'edit' },
+      { kind: '策略包', id: 'pol-8f12c9a0441e', hint: 'policy-pack-a v7 · 基线 r14', view: 'flowB', sub: 'normal' },
+      { kind: '规则',   id: 'rule-0042', hint: '192.0.2.10/32 → 198.51.100.0/24', view: 'flowB', sub: 'preview' },
+    ].filter((x) => !state.jumpQuery || x.id.includes(state.jumpQuery) || x.hint.includes(state.jumpQuery));
+
+    return `<div class="sy-modal-backdrop" id="jumpBackdrop"><div class="sy-modal" role="dialog" aria-label="已知 ID 诊断直达">` +
+      `<div class="sy-modal__search"><span>⌕</span><input class="sy-modal__input" id="jumpInput" value="${esc(state.jumpQuery)}" placeholder="输入 Work ID / Rule ID / 角色 ID / 对象库 ID 直达…" autofocus /><kbd style="font-size:11px;color:var(--sy-text-3)">ESC</kbd></div>` +
+      `<div class="sy-modal__list">` +
+        items.map((x) => `<button type="button" class="sy-modal__item" data-jump-target="${x.view}:${x.sub}">` +
+          `<span><span class="sy-nav-item__badge" style="margin-right:8px;">${x.kind}</span><b>${esc(x.hint)}</b></span>` +
+          `<code class="sy-mono" style="color:var(--sy-text-3)">${esc(x.id)}</code></button>`).join('') +
+      `</div>` +
+    `</div></div>`;
+  }
+
+  // ==========================================================================
+  // 渲染与事件委托
+  // ==========================================================================
+  function render() {
+    // 顶部视图 Tab & 状态胶囊
+    document.querySelectorAll('#protoViewTabs .proto-tab').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-view') === state.view);
+    });
+    const pills = VIEW_STATES[state.view] || [];
+    const curSub = state.subState[state.view];
+    document.getElementById('protoStatePills').innerHTML = pills.map((p) =>
+      `<button type="button" class="proto-pill ${p.id === curSub ? 'is-active' : ''}" data-pill-state="${p.id}">${esc(p.label)}</button>`
+    ).join('');
+
+    const appEl = document.getElementById('app');
+    if (state.view === 'flowA') appEl.innerHTML = renderFlowA();
+    else if (state.view === 'flowB') appEl.innerHTML = renderFlowB();
+    else if (state.view === 'flowC') appEl.innerHTML = renderFlowC();
+    else appEl.innerHTML = renderLoginAndKit();
+
+    document.getElementById('jumpModalRoot').innerHTML = renderJumpModal();
+    if (state.jumpOpen) {
+      const inp = document.getElementById('jumpInput');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+
+    // 视图切换
+    const tab = t.closest('[data-view]');
+    if (tab) {
+      state.view = tab.getAttribute('data-view');
+      state.drawerOpenA = false;
+      state.auditOpen = false;
+      render(); return;
+    }
+
+    // 状态胶囊切换
+    const pill = t.closest('[data-pill-state]');
+    if (pill) {
+      state.subState[state.view] = pill.getAttribute('data-pill-state');
+      state.drawerOpenA = (state.view === 'flowA' && state.subState.flowA !== 'normal');
+      render(); return;
+    }
+
+    const setSub = t.closest('[data-set-substate]');
+    if (setSub) {
+      state.subState[state.view] = setSub.getAttribute('data-set-substate');
+      render(); return;
+    }
+
+    const gotoV = t.closest('[data-goto-view]');
+    if (gotoV) {
+      state.view = gotoV.getAttribute('data-goto-view');
+      render(); return;
+    }
+
+    const navBtn = t.closest('[data-nav-view]');
+    if (navBtn) {
+      const v = navBtn.getAttribute('data-nav-view');
+      if (v) { state.view = v; state.drawerOpenA = false; render(); }
+      return;
+    }
+
+    // HashChip 展开与复制
+    const chipVal = t.closest('[data-chip-toggle]');
+    if (chipVal) {
+      const wrap = chipVal.closest('.sy-chip');
+      const exp = wrap.getAttribute('data-expanded') === 'true';
+      wrap.setAttribute('data-expanded', String(!exp));
+      chipVal.textContent = !exp ? wrap.getAttribute('data-full') : wrap.getAttribute('data-short');
+      return;
+    }
+
+    const copyBtn = t.closest('[data-chip-copy]');
+    if (copyBtn) {
+      const val = copyBtn.getAttribute('data-chip-copy');
+      if (navigator.clipboard) navigator.clipboard.writeText(val).catch(() => {});
+      const wrap = copyBtn.closest('.sy-chip');
+      wrap.classList.add('is-copied');
+      copyBtn.innerHTML = '<span class="sy-pop">✓</span>';
+      setTimeout(() => { wrap.classList.remove('is-copied'); copyBtn.textContent = '⧉'; }, 1200);
+      return;
+    }
+
+    const copyCmd = t.closest('[data-copy-cmd]');
+    if (copyCmd) {
+      const cmd = copyCmd.getAttribute('data-copy-cmd');
+      if (navigator.clipboard) navigator.clipboard.writeText(cmd).catch(() => {});
+      copyCmd.textContent = '✓ 已复制';
+      setTimeout(() => { copyCmd.textContent = '复制命令'; }, 1400);
+      return;
+    }
+
+    // 侧栏折叠 / 租户切换
+    if (t.closest('#toggleRailBtn')) { state.collapsed = !state.collapsed; render(); return; }
+    if (t.closest('#switchTenantBtn')) {
+      state.tenantId = state.tenantId === state.tenants[0].id ? state.tenants[1].id : state.tenants[0].id;
+      state.drawerOpenA = false; state.auditOpen = false;
+      render(); return;
+    }
+
+    // Flow A 交互
+    const subCheck = t.closest('[data-sub-check]');
+    if (subCheck) {
+      const id = subCheck.getAttribute('data-sub-check');
+      if (state.selectedSubjectKeys.includes(id)) state.selectedSubjectKeys = state.selectedSubjectKeys.filter((x) => x !== id);
+      else state.selectedSubjectKeys = state.selectedSubjectKeys.concat(id);
+      render(); return;
+    }
+    const subFilter = t.closest('[data-sub-filter]');
+    if (subFilter) { state.subjectFilter = subFilter.getAttribute('data-sub-filter'); render(); return; }
+    if (t.closest('#clearBatchBtn')) { state.selectedSubjectKeys = []; render(); return; }
+    if (t.closest('#openBatchBtn')) { state.subState.flowA = 'batch'; state.drawerOpenA = true; render(); return; }
+    const wbBtn = t.closest('[data-open-workbench]');
+    if (wbBtn) {
+      state.activeSubjectId = wbBtn.getAttribute('data-open-workbench');
+      state.subState.flowA = 'edit'; state.drawerOpenA = true; render(); return;
+    }
+    if (t.closest('#closeDrawerA') || t.closest('#closeDrawerA2') || t.id === 'drawerBackdropA') {
+      state.subState.flowA = 'normal'; state.drawerOpenA = false; render(); return;
+    }
+    if (t.closest('#mockSubmitA')) { state.view = 'flowC'; state.subState.flowC = 'partial'; render(); return; }
+
+    // Flow B 规则重排交互
+    const moveBtn = t.closest('[data-move-rule]');
+    if (moveBtn) {
+      const [idxStr, dirStr] = moveBtn.getAttribute('data-move-rule').split(':');
+      const i = Number(idxStr), d = Number(dirStr);
+      const j = i + d;
+      if (j >= 0 && j < state.rules.length) {
+        const next = state.rules.slice();
+        const item = next[i];
+        next[i] = next[j];
+        next[j] = item;
+        state.rules = next;
+        state.flashedRuleId = item.id;
+        render();
+        setTimeout(() => { state.flashedRuleId = null; }, 450);
+      }
+      return;
+    }
+    if (t.closest('#resetRulesBtn') || t.closest('#resetRulesBtn2')) {
+      state.rules.sort((a, b) => a.origIdx - b.origIdx);
+      state.subState.flowB = 'normal';
+      render(); return;
+    }
+
+    // Flow C 冲突行 & 审计抽屉
+    if (t.closest('#toggleConflictRow')) {
+      state.expandedNode = state.expandedNode === 'node-alpha' ? '' : 'node-alpha';
+      render(); return;
+    }
+    if (t.closest('#openAuditBtn')) { state.auditOpen = true; render(); return; }
+    if (t.closest('#closeAuditBtn') || t.closest('#closeAuditBtn2') || t.id === 'auditBackdrop') {
+      state.auditOpen = false; render(); return;
+    }
+
+    // Ctrl+K 直达弹窗
+    if (t.closest('#openJumpBtn')) { state.jumpOpen = true; render(); return; }
+    if (t.id === 'jumpBackdrop') { state.jumpOpen = false; render(); return; }
+    const jumpTarget = t.closest('[data-jump-target]');
+    if (jumpTarget) {
+      const [v, sub] = jumpTarget.getAttribute('data-jump-target').split(':');
+      state.view = v; state.subState[v] = sub; state.jumpOpen = false;
+      state.drawerOpenA = (v === 'flowA' && sub !== 'normal');
+      render(); return;
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'jumpInput') {
+      state.jumpQuery = e.target.value;
+      render();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      state.jumpOpen = !state.jumpOpen;
+      render();
+    } else if (e.key === 'Escape') {
+      if (state.jumpOpen) { state.jumpOpen = false; render(); }
+      else if (state.auditOpen) { state.auditOpen = false; render(); }
+      else if (state.drawerOpenA) { state.drawerOpenA = false; state.subState.flowA = 'normal'; render(); }
+    }
+  });
+
+  // 秒表心跳（仅在正常态/过期态微调原生观察秒数，演示 tabular-nums 防抖动）
+  setInterval(() => {
+    state.obsSeconds += 1;
+    state.obsFreshSeconds = (state.obsFreshSeconds % 24) + 1;
+    const staleEl = document.getElementById('obsStalePill');
+    if (staleEl) staleEl.textContent = `观察已过期 ${state.obsSeconds} 秒`;
+    const freshEl = document.getElementById('obsFreshTicker');
+    if (freshEl) freshEl.textContent = `${state.obsFreshSeconds} 秒前`;
+  }, 1000);
+
+  render();
+})();
+</script>
+</body>
+</html>

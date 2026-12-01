@@ -4,6 +4,8 @@
 
 ## agy 设计接手入口
 
+agy 已定稿「晴轨 · Clear Track v1」。[可交互原型](design-review/proposal/prototype.html)及同目录主题/组件文件保留为设计参考，正式实现位于 src；现行设计与语义校准见[控制台规范](../spec/modules/console/design.yaml)的 patterns 视图。GPT 通过 ICSM 子任务 1152–1157 接续实现，最终由 agy 评审视觉与交互。以下接手材料保留为初始基线。
+
 先读[控制台规范](../spec/modules/console/design.yaml)的第一个视图 `context`（agy 接手简报）：包含用户任务、页面现状、API 能力与缺口、三个代表性流程，以及 agy 设计 / GPT 实施的交付约定。首轮不必阅读全部后端或生成协议；字段细节按需查同文件的 `interaction` 和 [OpenAPI](../api/openapi.yaml)。当前完整前端任务是 `icsm-937`，通过项目 ICSM 查询和更新。
 
 可以直接把下面这段交给 agy：
@@ -13,6 +15,8 @@
 现有页面初始画面：[角色](design-review/current/subjects.png)、[节点](design-review/current/nodes.png)、[策略](design-review/current/policies.png)、[安装记录](design-review/current/installations.png)。这些是未连接后端、未查询数据的现状截图，不是设计稿或联调验收；版本、视口和限制见 [capture.json](design-review/current/capture.json)。完整数据态与后续设计对照由 GPT 提供。
 
 ## 构建与验证
+
+本机常驻调试使用 `tools/console-debug.sh`，复用隔离 Kratos、PostgreSQL、双 etcd 和正式 serve；需预设 `DOCKER_HOST`、`SWITCHYARD_ETCD_TEST_BINARY`、`SWITCHYARD_CHROMIUM` 并已完成前端构建。入口为 `https://127.0.0.1:8443/login`，仅测试库账号为 `admin / admin`。证书与可用作用域写入 `$SWITCHYARD_CONSOLE_DEBUG_STATE`（默认 `~/.cache/switchyard/console-debug`）。该模式持续运行至终端停止，构建后的前端自动同步；重启会重置测试库。库存为签名合成测试输入，不能当成原生网络安装验收。正式产品密码策略保持原样。
 
 使用 Node.js 24 和 npm 12，在已准备依赖缓存的环境中执行：
 

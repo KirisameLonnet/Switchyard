@@ -96,6 +96,10 @@ func serveTestInventoryConsole(t *testing.T, ctx context.Context, dir, operator 
 	}
 	data := map[string]any{"first": scopes[0], "second": scopes[1]}
 	writeServeTestJSON(t, "/tmp/inventory-console-data.json", data)
+	if consoleDebugMode() {
+		holdConsoleDebug(t, ctx)
+		return
+	}
 	writeServeTestFile(t, "/tmp/console-ready", []byte("ready\n"))
 	revoked := false
 	confirmationRevoked := false

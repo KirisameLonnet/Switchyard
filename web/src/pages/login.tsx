@@ -16,7 +16,7 @@ export default function LoginPage() {
     const controller = new AbortController();
     requests.current = controller;
     const cleanup = () => { live = false; controller.abort(); if (requests.current === controller) requests.current = null; };
-    if (location.search === '?completed=1') { location.replace('/policies'); return cleanup; }
+    if (location.search === '?completed=1') { location.replace('/subjects'); return cleanup; }
     try {
       const id = flowID(location.search);
       const pending = id ? readFlow(id, location.origin, fetch, controller.signal) : startFlow(location.origin, fetch, controller.signal);
