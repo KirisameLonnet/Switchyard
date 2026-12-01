@@ -97,10 +97,10 @@ func stageOpenWrtGuest(t *testing.T, ctx context.Context, dir string, config ser
 		t.Fatal("native lease returned malformed digest")
 	}
 	files["inventory"] = strings.ReplaceAll(files["inventory"], `"eth0"`, `"`+prior.L3Device+`"`)
-	files["capabilities"] = testJSON(t, map[string]any{"schemaVersion": compiler.OpenWrtForwardCapabilitiesSchema, "nodes": []any{
-		map[string]any{"nodeId": scope.NodeID, "namespaceId": scope.NamespaceID, "ownerTenant": scope.TenantID, "systemVersion": observed.Native.Version,
-			"target": observed.Native.Target, "lease": lease, "expected": prior},
-	}})
+	files["capabilities"] = testJSON(t, compiler.OpenWrtForwardCapabilities{Schema: compiler.OpenWrtForwardCapabilitiesSchema, Nodes: []compiler.OpenWrtForwardCapability{{
+		NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, OwnerTenant: scope.TenantID, System: observed.Native.Version,
+		Target: observed.Native.Target, Lease: lease, Expected: prior, NeutralClassifier: os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "routed-lease",
+	}}})
 }
 
 func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit domain.InitialBlockPermit, awaitReport func()) {

@@ -28,6 +28,7 @@ type OpenWrtForwardBlockPlan struct {
 	SourcePrefixes        []netip.Prefix           `json:"sourcePrefixes"`
 	PreviousReceiptDigest string                   `json:"previousReceiptSha256,omitempty"`
 	Remove                bool                     `json:"remove,omitempty"`
+	NeutralClassifier     bool                     `json:"neutralClassifier,omitempty"`
 }
 
 func (l OpenWrtForwardLease) Valid() bool {

@@ -73,6 +73,8 @@ designDescriptions:
 
           正式发布使用 switchyard.openwrt-routed-capabilities.v1 的 node，登记 tenant/node/namespace、systemVersion/target、egressId、previousReceiptSha256 及 preparation。preparation 返回 expected（入口和原生声明/挂接摘要）、pathSha256、routingSha256、replySha256 与活动分类链及候选摘要。routingSha256 排除因装载而替换的 fw4 状态，绑定两侧接口、路由 UCI 节、内核路径选择和本机回程。编译器要求完整库存中的单节点根租约与全部受管前缀精确吻合，策略默认阻断，仅接受同一出口、地址型规则和每族至多一组经预检的精确主机对。按正常顺序求值，允许路径与实际编译的每个主机对精确对应。宽化、其他出口和未实现的传输匹配会被拒绝。发布 PlanHash 绑定规范化策略、冻结输入、目标范围、前序回执摘要及候选，激活步骤依赖对应的出口证明、回程证明和前序保护。解释按既有接入身份、主机对和规则定位输出两条原生规则或末尾阻断规则。Work 保留上一签名确认水位，并将当前目标标为等待确认。节点正式授权与签名安装按 1063 后续验收。
 
+          阻断能力可提供 neutralClassifier: true。签名的阻断声明包含同租约的空分类链，应用前及补偿时报告已在活动空链中出现的额外规则，签名回读要求空链存在。原生 UCI 可以在阻断签名后登记指向该空链的 prerouting 首跳，此时 definitions 字节、阻断回读及前序签名保持一致。路由编译从精确受管前缀重算这份已签名阻断声明。预览和提交读取前序签名确认及其不可变历史，校验 authority、tenant/node/namespace、同一策略资源、目标版本、输入代次、租约和声明摘要。提交将确认水位与历史的比较一并纳入 CAS，变化时拒绝发布。
+
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
           mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。

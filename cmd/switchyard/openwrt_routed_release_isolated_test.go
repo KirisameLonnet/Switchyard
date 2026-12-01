@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"os"
 	"strconv"
@@ -37,13 +38,21 @@ func verifyOpenWrtRoutedPublication(t *testing.T, ctx context.Context, dir strin
 	if err != nil || len(confirmed.Kvs) != 1 {
 		t.Fatalf("missing signed predecessor: %v", err)
 	}
-	capabilities := []byte(testJSON(t, map[string]any{"schemaVersion": compiler.OpenWrtRoutedCapabilitiesSchema, "node": compiler.OpenWrtRoutedCapability{
+	var proof domain.SignedOpenWrtBlockInstallation
+	if json.Unmarshal(confirmed.Kvs[0].Value, &proof) != nil || proof.Installation.DefinitionsDigest != preparation.Expected.DefinitionsDigest {
+		t.Fatal("registering the classifier attachment changed the exact signed blocking definitions")
+	}
+	capability := compiler.OpenWrtRoutedCapability{
 		NodeID: prior.NodeID, NamespaceID: prior.NamespaceID, OwnerTenant: prior.TenantID, System: "25.12.6", Target: "x86/64",
 		EgressID: "probe-egress", PreviousReceiptDigest: serveTestDigest(confirmed.Kvs[0].Value), Preparation: preparation,
-	}}))
-	inputs.Generation++
-	inputs.Capabilities = domain.Snapshot{Kind: domain.SnapshotCapabilities, Version: "routed-fixture-2", Content: capabilities, Digest: serveTestDigest(capabilities)}
-	registerServeCompilationInputs(t, ctx, dir, config, inputs)
+	}
+	register := func(capability compiler.OpenWrtRoutedCapability) {
+		content := []byte(testJSON(t, map[string]any{"schemaVersion": compiler.OpenWrtRoutedCapabilitiesSchema, "node": capability}))
+		inputs.Generation++
+		inputs.Capabilities = domain.Snapshot{Kind: domain.SnapshotCapabilities, Version: "routed-fixture-" + strconv.FormatUint(inputs.Generation, 10),
+			Content: content, Digest: serveTestDigest(content)}
+		registerServeCompilationInputs(t, ctx, dir, config, inputs)
+	}
 	const intent = `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant-a","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[
 		{"id":"isolated-pairs","order":10,"match":{"sources":["10.0.0.42/32","2001:db8:1::42/128"],"destinations":["203.0.113.20/32","2001:db8:99::20/128"]},"action":{"kind":"route","egress":"probe-egress"}}]}`
 	encode := base64.StdEncoding.EncodeToString
@@ -52,6 +61,13 @@ func verifyOpenWrtRoutedPublication(t *testing.T, ctx context.Context, dir strin
 		body := []byte(testJSON(t, map[string]any{"tenantId": prior.TenantID, "resourceId": prior.ReleaseResourceID, "expectedRevision": cas, "candidate": encode([]byte(candidate))}))
 		return serveTestRequest(t, ctx, client, http.MethodPost, "/v1/intent:preview", body, true)
 	}
+	wrong := capability
+	wrong.PreviousReceiptDigest = strings.Repeat("0", 64)
+	register(wrong)
+	if code, raw := preview(first, intent); code != http.StatusConflict {
+		t.Fatalf("a mismatched signed OpenWrt predecessor had an unexpected preview outcome: %d %s", code, raw)
+	}
+	register(capability)
 	broader := strings.Replace(intent, "203.0.113.20/32", "203.0.113.0/24", 1)
 	if code, raw := preview(second, broader); code < 400 || code >= 500 || !strings.Contains(string(raw), "unsupported-capability") {
 		t.Fatalf("a broader unverified OpenWrt route had an unexpected preview outcome: %d %s", code, raw)
@@ -85,7 +101,7 @@ func verifyOpenWrtRoutedPublication(t *testing.T, ctx context.Context, dir strin
 	}
 	verifyOpenWrtRoutedAwaiting(t, ctx, first, second, query, prior)
 	writeServeTestFile(t, "/tmp/swy-openwrt-routed-published", []byte("ok\n"))
-	t.Log("the real dual serve agreed on the native OpenWrt route PlanHash, rejected a wider destination and published exact routed Work awaiting a node receipt")
+	t.Log("the real dual serve bound the unchanged signed blocking base, rejected a mismatched predecessor and published exact routed Work awaiting a node receipt")
 	return query
 }
 

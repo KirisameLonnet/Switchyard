@@ -39,6 +39,14 @@ func (c FW4BlockChange) Valid() bool {
 		err == nil && len(decoded) == 32 && hex.EncodeToString(decoded) == c.OriginalActiveDigest
 }
 
+func (c FW4BlockChange) originalClassifier(chain string) bool {
+	return bytes.HasSuffix(c.OriginalFragment, []byte("\nchain "+chain+"_cls { }\n"))
+}
+
+func (c FW4BlockChange) ownsClassifier(chain string) bool {
+	return c.Plan.NeutralClassifier || c.originalClassifier(chain)
+}
+
 func PrepareFW4BlockChange(ctx context.Context, plan domain.OpenWrtForwardBlockPlan) (FW4BlockChange, error) {
 	var empty FW4BlockChange
 	prepared, err := PrepareFW4ForwardBlock(ctx, plan)
@@ -64,7 +72,14 @@ func PrepareFW4BlockChange(ctx context.Context, plan domain.OpenWrtForwardBlockP
 	if err != nil {
 		return empty, err
 	}
-	return FW4BlockChange{Plan: plan, OriginalFragment: original, OriginalActiveDigest: active}, nil
+	change := FW4BlockChange{Plan: plan, OriginalFragment: original, OriginalActiveDigest: active}
+	if change.ownsClassifier(chain) {
+		present, err := observeNeutralFW4Classifier(ctx, chain+"_cls")
+		if err != nil || present != change.originalClassifier(chain) {
+			return empty, errors.Join(ErrFW4FragmentConflict, err)
+		}
+	}
+	return change, nil
 }
 
 // ActivateFW4BlockChange writes only the leased declaration. The caller holds
@@ -90,6 +105,12 @@ func ActivateFW4BlockChange(ctx context.Context, change FW4BlockChange, authoriz
 		fresh, err := ObserveFW4ForwardLease(ctx, change.Plan.Lease)
 		if err != nil || priorFW4BlockState(fresh) != change.Plan.Expected {
 			return empty, errors.Join(ErrChanged, err)
+		}
+	}
+	if change.ownsClassifier(current.Chain) {
+		present, err := observeNeutralFW4Classifier(ctx, current.Chain+"_cls")
+		if err != nil || present != change.originalClassifier(current.Chain) {
+			return empty, errors.Join(ErrFW4FragmentConflict, err)
 		}
 	}
 	name := fw4DefinitionsFilename(current.Chain)
@@ -125,6 +146,12 @@ func ObserveInstalledFW4Block(ctx context.Context, plan domain.OpenWrtForwardBlo
 	dump, _, err := parseManagedFW4Chain(raw, current.Chain)
 	if err != nil || !matchesFW4BlockPlan(dump, plan) {
 		return empty, ErrFW4Readback
+	}
+	if plan.NeutralClassifier {
+		present, err := observeNeutralFW4Classifier(ctx, current.Chain+"_cls")
+		if err != nil || !present {
+			return empty, errors.Join(ErrFW4Readback, err)
+		}
 	}
 	return current, nil
 }
@@ -177,6 +204,11 @@ func RestoreFW4BlockChange(ctx context.Context, change FW4BlockChange) error {
 	if err != nil {
 		return err
 	}
+	if change.ownsClassifier(chain) {
+		if _, err := observeNeutralFW4Classifier(ctx, chain+"_cls"); err != nil {
+			return err
+		}
+	}
 	if change.Plan.PreviousReceiptDigest != "" {
 		// A reload replaces active fw4 rules. Refuse it when an external
 		// editor changed the managed chain or its attachment.
@@ -219,7 +251,38 @@ func nativeFW4OriginalActive(ctx context.Context, change FW4BlockChange, chain s
 		return false
 	}
 	_, digest, err := parseManagedFW4Chain(raw, chain)
-	return err == nil && digest == change.OriginalActiveDigest
+	if err != nil || digest != change.OriginalActiveDigest {
+		return false
+	}
+	if change.ownsClassifier(chain) {
+		present, err := observeNeutralFW4Classifier(ctx, chain+"_cls")
+		return err == nil && present == change.originalClassifier(chain)
+	}
+	return true
+}
+
+func observeNeutralFW4Classifier(ctx context.Context, name string) (bool, error) {
+	raw, err := nativeQuery(ctx, "/usr/sbin/nft", "--stateless", "-j", "list", "table", "inet", "fw4")
+	if err != nil {
+		return false, err
+	}
+	var dump fw4ChainDump
+	if json.Unmarshal(raw, &dump) != nil || len(dump.Entries) < 2 {
+		return false, ErrFW4Readback
+	}
+	present := false
+	for _, row := range dump.Entries {
+		if row.Rule != nil && row.Rule.Chain == name {
+			return false, ErrFW4FragmentConflict
+		}
+		if chain := row.Chain; chain != nil && chain.Name == name {
+			if present || chain.Family != "inet" || chain.Table != "fw4" || chain.Hook != "" || chain.Priority != nil {
+				return false, ErrFW4FragmentConflict
+			}
+			present = true
+		}
+	}
+	return present, nil
 }
 
 func parseManagedFW4Chain(raw []byte, name string) (fw4ChainDump, string, error) {

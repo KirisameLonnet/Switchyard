@@ -28,5 +28,11 @@ func RenderOpenWrtFW4Block(plan domain.OpenWrtForwardBlockPlan) []byte {
 		}
 	}
 	out.WriteString("}\n")
+	if plan.NeutralClassifier {
+		fmt.Fprintf(&out, "chain swy_%s_cls { }\n", plan.Lease.LeaseID)
+	}
+	if out.Len() > MaxOpenWrtFW4Fragment {
+		return nil
+	}
 	return out.Bytes()
 }

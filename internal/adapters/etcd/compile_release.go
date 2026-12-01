@@ -309,6 +309,9 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if len(artifact) > maxReleaseArtifact && s.releaseObjects == nil {
 		return "", controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Field: "storage.releaseObjects", Details: "large publication storage is unavailable"})
 	}
+	if _, err := s.pinOpenWrtRoutedPublication(ctx, request.TenantID, request.ResourceID, request.ExpectedRevision, inputs.Generation, artifact, hash); err != nil {
+		return "", err
+	}
 	return hash, nil
 }
 
@@ -341,6 +344,11 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	if hash != request.PlanHash {
 		return result, controller.ErrPlanConflict
 	}
+	predecessor, err := s.pinOpenWrtRoutedPublication(ctx, request.TenantID, request.ResourceID, next-1, inputs.Generation, artifact, hash)
+	if err != nil {
+		return result, err
+	}
+	result.conditions = append(result.conditions, predecessor...)
 	result.record = releaseRecord{TenantID: request.TenantID, ResourceID: request.ResourceID,
 		WorkID: workID, Revision: next, InputGeneration: inputs.Generation, PlanHash: hash, Artifact: artifact}
 	result.artifactDigest = digestBytes(artifact)

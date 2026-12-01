@@ -32,9 +32,8 @@ verify_routed_lease() {
   uci set network.swy_fallback6.gateway=2001:db8:2::3
   uci commit network
   ubus call network reload
-  # The fixture registers the neutral prerouting anchor with native UCI.
-  # The product's preflight must only read the configuration below.
-  printf 'chain swy_probe_cls { }\n' >> /etc/switchyard/fw4.d/swy_probe_defs.nft
+  # The signed blocking release already owns the empty classifier definition.
+  # The fixture registers its neutral prerouting anchor without editing it.
   printf 'jump swy_probe_cls comment "switchyard:probe:prerouting"\n' > /etc/switchyard/fw4.d/swy_probe_pre.nft
   uci set firewall.swy_probe_pre=include
   uci set firewall.swy_probe_pre.type=nftables
@@ -43,6 +42,8 @@ verify_routed_lease() {
   uci set firewall.swy_probe_pre.chain=mangle_prerouting
   uci commit firewall
   fw4 reload
+  apply > /tmp/swy-block-after-anchor.json
+  cmp /tmp/swy-result.json /tmp/swy-block-after-anchor.json
   switchyard node-openwrt-inspect --inventory > /tmp/swy-route-scope.json
   device=$(jsonfilter -i /tmp/swy-route-scope.json -e '@.collector.namespaceDevice')
   inode=$(jsonfilter -i /tmp/swy-route-scope.json -e '@.collector.namespaceInode')

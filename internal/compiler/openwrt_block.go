@@ -55,6 +55,7 @@ type OpenWrtForwardCapability struct {
 	Expected              domain.OpenWrtForwardBlockPrior `json:"expected"`
 	PreviousReceiptDigest string                          `json:"previousReceiptSha256,omitempty"`
 	Remove                bool                            `json:"remove,omitempty"`
+	NeutralClassifier     bool                            `json:"neutralClassifier,omitempty"`
 }
 
 // ValidOpenWrtForwardScope checks the identity that may own one root fw4 lease.
@@ -128,7 +129,7 @@ func compileOpenWrtBlocks(tenant string, manifest domain.SnapshotManifest, byKin
 		slices.SortFunc(ingresses, func(a, b domain.LinuxForwardBlock) int { return a.Source.Addr().Compare(b.Source.Addr()) })
 		plan := OpenWrtBlockNativePlan{NodeID: scope.node, NamespaceID: scope.namespace,
 			Program: domain.OpenWrtForwardBlockPlan{SchemaVersion: domain.OpenWrtForwardBlockVersion, Lease: row.Lease, Expected: row.Expected,
-				PreviousReceiptDigest: row.PreviousReceiptDigest, Remove: row.Remove}}
+				PreviousReceiptDigest: row.PreviousReceiptDigest, Remove: row.Remove, NeutralClassifier: row.NeutralClassifier}}
 		if row.Remove {
 			plan.Program.SourcePrefixes = []netip.Prefix{}
 			plan.Subjects = []string{}
@@ -268,6 +269,7 @@ func openWrtBlockCapabilitiesSchema() *intentJSONSchema {
 		"nodeId": required(text), "namespaceId": required(text), "ownerTenant": required(text),
 		"systemVersion": required(text), "target": required(text), "lease": required(lease), "expected": required(prior),
 		"previousReceiptSha256": optional(text), "remove": optional(&intentJSONSchema{kind: intentBool}),
+		"neutralClassifier": optional(&intentJSONSchema{kind: intentBool}),
 	})
 	return intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "nodes": required(arrayOf(node))})
 }

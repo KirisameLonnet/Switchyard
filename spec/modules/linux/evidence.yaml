@@ -132,3 +132,22 @@ evidence:
       - icsm-132
     limitations:
       - 发布边界覆盖单根租约、单出口和每地址族一组主机对。修订 2 尚需正式核对授权、由节点安装并签名，故障后恢复与已有连接继续由 1063 验收。
+  - id: icsm-1115
+    title: OpenWrt 路由发布核对同租约的已签名阻断基线
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM 和两个 Linux 端点、Go 1.27.4、双 serve 和双 etcd 3.6.17。
+    scenario: 正式阻断修订 1 生成并签名包含空分类链的声明。测试用 UCI 登记 prerouting 挂接，无需编辑签名文件，重复节点检查返回完全相同的阻断结果。登记错误回执摘要后，使用正确策略的路由预览仍返回冲突。当前真实前序允许正常预览、提交与跨副本读取，目标等待确认。
+    version: base 310b167；verification/openwrt-routed-predecessor-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 节点原生阻断装载和签名、UCI 挂接、真实编译输入登记、双副本 Work 与拒绝错误前序的真实 HTTP 检查。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-132
+    limitations:
+      - 本轮交付签名基线及发布 CAS 核对。路由节点运行许可、实际安装签名、回执恢复和链路故障后已有连接另验。

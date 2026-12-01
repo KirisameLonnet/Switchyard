@@ -89,7 +89,13 @@ func validOpenWrtRoutedCapability(tenant string, c OpenWrtRoutedCapability) bool
 	}
 	fragment := RenderOpenWrtFW4Routed(p.Program)
 	sum := sha256.Sum256(fragment)
-	return len(fragment) != 0 && p.CandidateDefinitionsDigest == hex.EncodeToString(sum[:]) && p.CandidateDefinitionsDigest != p.Expected.DefinitionsDigest
+	if len(fragment) == 0 || p.CandidateDefinitionsDigest != hex.EncodeToString(sum[:]) {
+		return false
+	}
+	blocked := RenderOpenWrtFW4Block(domain.OpenWrtForwardBlockPlan{SchemaVersion: domain.OpenWrtForwardBlockVersion,
+		Lease: p.Program.Lease, Expected: p.Expected, SourcePrefixes: p.Program.Sources, NeutralClassifier: true})
+	prior := sha256.Sum256(blocked)
+	return len(blocked) != 0 && p.Expected.DefinitionsDigest == hex.EncodeToString(prior[:])
 }
 
 func checkOpenWrtRoutedPolicy(policy domain.Policy, native OpenWrtRoutedNativePlan) error {
