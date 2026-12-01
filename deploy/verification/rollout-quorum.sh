@@ -31,6 +31,7 @@ test "$(kube get statefulset "$etcd" -o jsonpath='{.spec.replicas}')" = 3
 test "$(kube get statefulset "$etcd" -o jsonpath='{.status.readyReplicas}')" = 3
 helm_release "$base_image"
 "$SWITCHYARD_TRAFFIC_CHECK"
+"$SWITCHYARD_MAJORITY_CHECK"
 upgraded=0
 restore=0
 monitor=

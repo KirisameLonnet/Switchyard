@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-01",
+  "tasks": ["icsm-1137"],
+  "requirements": ["icsm-121"],
+  "versions": {
+    "baseImageSource": "22abae0",
+    "upgradedImageSource": "9de61f7",
+    "kubernetes": "v1.34.0 via kind 0.30.0",
+    "k3s": "v1.34.1+k3s1",
+    "helm": "v3.19.5",
+    "etcd": "v3.6.17",
+    "kratos": "v26.2.0",
+    "postgresql": "v17.7",
+    "host": "Linux 6.18.60-2-cachyos-lts amd64, Docker 29.9.3",
+    "testImagesGo": "go1.27.4-X:nodwarf5 linux/amd64",
+    "dockerfileBuilder": "go1.26.0 linux/amd64"
+  },
+  "configuration": "分别启动一次性 Kubernetes 和 k3s。每套集群运行正式 Helm split chart，API、compiler、coordinator 各两个副本。意图与独立恢复权威使用两套三成员 etcd StatefulSet，分别使用持久卷和 mTLS。应用 PostgreSQL 产品 SQL 迁移、Kratos 原生迁移和 Switchyard 现有初始化及权威签发命令。用独立 mTLS 机器证书授权读写一个租户策略，并登记固定编译快照。",
+  "commands": [
+    {
+      "environment": "Kubernetes",
+      "command": "deploy/verification/rollout-quorum.sh kind-switchyard-k1137 sy-v sy VALUES BASE_IMAGE NEXT_IMAGE intent",
+      "exit": 0,
+      "transcriptSha256": "6e28d82c082f2f50395648a5342ad585764a481e88e0185f52be478c1b85c9aa",
+      "results": ["三个 Deployment 实际滚动", "删除 intent-2 后两成员维持多数派，mTLS 编译预览、提交和读取推进 2→3", "恢复 intent-2 后推进 3→4，三个 Deployment 各 2/2 且两套 etcd 各 3/3"]
+    },
+    {
+      "environment": "k3s",
+      "command": "deploy/verification/rollout-quorum.sh default sy-v sy VALUES BASE_IMAGE NEXT_IMAGE intent",
+      "exit": 0,
+      "transcriptSha256": "a176eccb65f61054bcafc55e771d1feee508f8f90f69cd37b6a1bdd26b8f0734",
+      "results": ["三个 Deployment 实际滚动", "删除 intent-2 后两成员维持多数派，mTLS 编译预览、提交和读取推进 1→2", "恢复 intent-2 后推进 2→3，三个 Deployment 各 2/2 且两套 etcd 各 3/3"]
+    },
+    {
+      "environment": "外部 Linux 网关",
+      "command": "internal/integration/linux/test_block_isolated.sh apply 的隔离保活探测",
+      "exit": 0,
+      "transcriptSha256": "7cec5ca76b4a582f4ec60e1cf49cead9b652ce5833eac4d2dda6653acd908ee7",
+      "results": ["正式 node-apply 通过隔离 mTLS 权威真正安装内核程序，核对 IPv4/IPv6 的目标与共存路径", "两个集群演练期间，同一个外部网关命名空间和进程连续运行，136 轮双栈报文探测和受管链 SHA-256 核对通过"]
+    },
+    {
+      "environment": "Docker",
+      "command": "docker build --build-arg GO_IMAGE=mirror.gcr.io/library/golang:1.26.0-bookworm -f deploy/Dockerfile -t local/switchyard-validation:dockerfile .",
+      "exit": 0,
+      "transcriptSha256": "1233b5fa8da03d5a71e87b5103afaa34f0ee718f074e5b6caa9bef7d7fbb1986",
+      "imageId": "sha256:fcc1ba27edcd43415a170e8026ab00b380ddc33aa7d37aa2933ad95f9279ef18",
+      "results": ["正式镜像在隔离无网络容器中运行 CLI 入口", "滚动演练分别使用两次源代码构建并通过本地容器运行时装载"]
+    }
+  ],
+  "scope": [
+    "集群和转发均运行于同一台隔离测试宿主。网关使用自己的测试权威测量既有转发；Kubernetes 中的模拟策略资源使用单独权威测试滚动与多数派写入。",
+    "少数故障作用于意图权威，独立恢复权威保持活动。此运行测量双栈报文和已安装 nftables 链的连续性。",
+    "尚未覆盖多宿主故障域、跨集群备份恢复或在该环境将新 Work 下发给 OpenWrt 或 OPNsense。"
+  ]
+}
