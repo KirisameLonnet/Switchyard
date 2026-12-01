@@ -13089,7 +13089,7 @@ tasks:
       epoch: 2
   - id: icsm-973
     title: 接入 OpenWrt 原生声明配置与重载恢复
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 将普通 Linux 执行与 OpenWrt 原生配置合同分离。通过 UCI/ubus、netifd、fw4 include 和 procd 登记并激活自有配置，绑定对象租约、原生声明摘要及顺序前置条件。禁止裸内核写入或轮询覆盖充当持久配置。在真实 OpenWrt 镜像验证 UCI/ubus 提交与应用、fw4 reload、接口重建、重启、并发本地编辑、已有连接、真实转发及失联按批次恢复。LuCI Apply 是可选兼容性验证。
@@ -13097,17 +13097,17 @@ tasks:
       - icsm-90
       - icsm-92
       - icsm-132
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-delivery-closure@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T12:43:54.201Z
-      until: 2026-11-26T00:43:54.201Z
-      epoch: 1
-    notes: 已收录真实首次阻断、UCI 并发编辑、已建立连接、procd 失联恢复、整机重启及接口重建（含 icsm-1045），不建立重复待办。原生平台需求仍缺正式后继范围更新和删除 icsm-1062，以及真实原生路由出口 icsm-1063；平台原语的独立工作区验证不计为正式安装。LuCI 属可选兼容性。
+      until: 2026-12-01T16:31:55.762Z
+      epoch: 3
+    notes: 原停止条件已满足。真实首次阻断、UCI并发编辑、既有连接、procd失联恢复、整机重启和netifd接口重建由既有1015-1021、1033、1035、1045覆盖；1062/1063现已完成正式后继更新与删除、原生路由安装及故障验收。见verification/openwrt-fw4-successor-2026-12-01.json、openwrt-routed-lifecycle-2026-12-01.json、openwrt-routed-reboot-2026-12-01.json及对应make check记录。按OpenWrt25.12.6 x86/64及已实测租约和出口范围完成本任务，复用有效证据，无需重复测试；其他硬件、固件、跨权威和最终规模不追加为本任务门槛。LuCI为可选兼容性。
   - id: icsm-974
     title: 将 OPNsense 写入与激活收敛到受支持的原生集成入口
     status: done
@@ -13759,7 +13759,7 @@ tasks:
     readiness: ready
   - id: icsm-1122
     title: Elicit six-part quality scenario for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     priority: high
@@ -13771,9 +13771,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-78:scenario~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1123
     title: Quantify response measure in quality scenario for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     question: Quantify response measure in quality scenario for icsm-78
@@ -13791,9 +13794,12 @@ tasks:
     originKey: qaw:icsm-78:measure~4
     dependsOn:
       - icsm-1122
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1124
     title: Rank quality scenario for icsm-78 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     priority: low
@@ -13808,9 +13814,12 @@ tasks:
     originKey: qaw:icsm-78:priority~4
     dependsOn:
       - icsm-1123
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1125
     title: Close coverage gap for icsm-78
-    status: ready
+    status: withdrawn
     source:
       - icsm-78
     inputs:
@@ -13841,3 +13850,6 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-78; narrowed to coverage
     originKey: vv:icsm-78:gap~4
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
