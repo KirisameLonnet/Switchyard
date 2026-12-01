@@ -122,5 +122,19 @@
       "截图来自真实API与签名隔离测试输入，没有执行原生网络安装；B/C及总体验收未放行。"
     ],
     "designMessageId": "clear-track-ack-banner-final-spec-now-20261201"
+  },
+  "equalHeightCorrection": {
+    "base": "8c34ac6",
+    "scope": "按用户最新截图纠正左右对比卡高度不齐。",
+    "change": "并排网格使用stretch，两卡随较高内容等高且内容顶对齐，箭头垂直居中；窄屏单列各自自然高度。取代上一轮未绑定前卡不拉伸的排版要求。",
+    "checks": [
+      "前端构建通过；ICSM validate/dry-run/reconcile --no-commit通过。",
+      "真实API A浏览器21.47秒通过，更新并实际查看确认及未收到确认截图，两卡上下边缘一致。",
+      "局域网在线155.chunk.css与本轮构建SHA-256一致。"
+    ],
+    "screenshots": [
+      "web/design-review/implementation/binding-preview-real-api.png",
+      "web/design-review/implementation/binding-ack-unknown-real-api.png"
+    ]
   }
 }
