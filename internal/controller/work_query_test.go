@@ -39,6 +39,20 @@ func workRequest() WorkQueryRequest {
 func workRecord() WorkRecord {
 	return WorkRecord{TenantID: "tenant", ResourceID: "resource", WorkID: "work-1", Revision: 7}
 }
+
+func TestWorkListAllowsOnlyFirstPageAuthoritativeAbsence(t *testing.T) {
+	request := ListWorkRequest{TenantID: "tenant", ResourceID: "resource", ActorID: "actor", PageSize: 4}
+	if !validWorkPage(WorkPage{}, request) {
+		t.Fatal("a proven empty resource must be a usable first page")
+	}
+	if validWorkPage(WorkPage{NextBeforeRevision: 1}, request) || validWorkPage(WorkPage{Items: []WorkRecord{workRecord()}}, request) {
+		t.Fatal("absence with history or a continuation is inconsistent")
+	}
+	request.BeforeRevision = 1
+	if validWorkPage(WorkPage{}, request) {
+		t.Fatal("an absent resource cannot resume an earlier snapshot")
+	}
+}
 func goodWorkAuth() WorkReadAuthorizer {
 	return workAuthFunc(func(_ context.Context, actor, tenant, resource string) (CommitAuthorization, error) {
 		return workGrant(actor, tenant, resource), nil

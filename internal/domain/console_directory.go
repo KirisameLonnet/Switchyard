@@ -14,4 +14,8 @@ type ConsoleResourceAccess struct {
 	Kind         string
 	Revision     *uint64
 	Availability string
+	LibraryID    string
+	EgressID     string
+	Alias        string
+	RoleSubject  *RoleBindingSubject
 }

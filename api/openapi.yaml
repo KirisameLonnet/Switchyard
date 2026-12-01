@@ -529,6 +529,27 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetObjectLibraryResponse'
+    /v1/object-library/sources:
+        get:
+            tags:
+                - ObjectLibraryService
+            operationId: ObjectLibraryService_GetObjectLibrarySources
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: libraryId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetObjectLibrarySourcesResponse'
     /v1/object-library:preview:
         post:
             tags:
@@ -834,13 +855,27 @@ components:
                 revision:
                     type: string
                     description: |-
-                        Policy revision: 0 means authorized but not yet published. Absent for
+                        Policy/object revision: 0 means authorized but not yet published. Absent for
                          resources whose current value is obtained via a separate point read.
                 alias:
                     type: string
                 availability:
                     type: string
                     description: ready, unpublished, unavailable, or point-read for non-policy resources.
+                libraryId:
+                    type: string
+                    description: |-
+                        Set only after reading this actor's authorized source registration.
+                         Use this ID with the object-library API; resource_id is not reversible.
+                roleSubject:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                    description: |-
+                        Present only when the actor can also list this role's node inventory.
+                         alias is its independently registered alias; IDs remain exact context.
+                egressId:
+                    type: string
+                    description: Recovered only from the exact authorized, published target.
         switchyard.v1.ConsoleTenant:
             type: object
             properties:
@@ -1113,6 +1148,21 @@ components:
                     type: string
                 library:
                     $ref: '#/components/schemas/switchyard.v1.ObjectLibraryConfig'
+        switchyard.v1.GetObjectLibrarySourcesResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                resourceId:
+                    type: string
+                sourceGeneration:
+                    type: string
+                sources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibrarySourceOption'
         switchyard.v1.GetRoleBindingResponse:
             type: object
             properties:
@@ -1402,6 +1452,9 @@ components:
                     description: |-
                         False if an authorization snapshot could not be verified. No ID from
                          that snapshot is disclosed; missing entries do not prove absence.
+                displayName:
+                    type: string
+                    description: Display name from the authenticated, locally admitted session.
         switchyard.v1.ListInventoryResponse:
             type: object
             properties:
@@ -1566,6 +1619,19 @@ components:
                     type: string
                     pattern: '^[0-9a-f]{64}$'
             additionalProperties: false
+        switchyard.v1.ObjectLibrarySourceOption:
+            type: object
+            properties:
+                reference:
+                    $ref: '#/components/schemas/switchyard.v1.ObjectLibraryRuleSource'
+                format:
+                    type: string
+                importedAt:
+                    type: string
+                prefixCount:
+                    type: integer
+                    format: uint32
+            description: Imported source choices, never arbitrary browser-supplied source content.
         switchyard.v1.PreviewAction:
             type: object
             properties:

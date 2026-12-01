@@ -9,10 +9,10 @@ module.exports = async function verifyInventory(page, stage) {
   const directory = process.env.TEST_STAGE_DIRECTORY;
   const data = JSON.parse(await fs.readFile(path.join(directory, 'inventory-console-data.json'), 'utf8'));
   const first = data.first, second = data.second;
-  const button = name => page.getByRole('button', { name, exact: true });
+  const button = name => page.getByRole('button', { name: name === '刷新' ? /刷新$/ : name, exact: name !== '刷新' });
   const query = async () => {
-    try { await button(new URL(page.url()).pathname === '/subjects' ? '刷新' : '查询清单').click(); }
-    catch (error) { console.error('inventory query page', page.url(), await page.locator('button[type="submit"]').evaluateAll(buttons => buttons.map(b => b.outerHTML))); throw error; }
+    try { await button('刷新').click(); }
+    catch (error) { console.error('inventory query page', page.url(), await page.locator('main').innerText()); await page.screenshot({path:'/tmp/switchyard-inventory-failure.png'}); throw error; }
   };
   const table = () => page.getByRole('table');
   async function fill(scope) {
@@ -21,13 +21,16 @@ module.exports = async function verifyInventory(page, stage) {
     const params = new URLSearchParams({ tenantId: scope.tenantId });
     if (current.pathname === '/subjects' || interfaces) params.set('nodeId', scope.nodeId);
     await page.goto(`${current.origin}${current.pathname}?${params}`);
-    await button(new URL(page.url()).pathname === '/subjects' ? '刷新' : '查询清单').waitFor();
+    await button('刷新').waitFor();
   }
 
   stage('real node list and point-local subjects');
   await page.getByRole('link', { name: '节点与接口', exact: true }).click();
   await fill(first); await query();
   await table().getByRole('cell', { name: first.namespaceId, exact: true }).waitFor();
+  assert.equal(await button('刷新').count(), 1);
+  assert.equal(await page.getByRole('navigation', { name: '分页' }).count(), 0);
+  await page.screenshot({ path: 'web/design-review/implementation/nodes-real-api.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('link', { name: '查看角色', exact: true }).click();
   await page.locator('.ant-select-selection-item').filter({ hasText: first.nodeId }).waitFor();
   await query();
@@ -52,18 +55,19 @@ module.exports = async function verifyInventory(page, stage) {
   await page.getByRole('link', { name: '节点与接口', exact: true }).click();
   await fill(second); await query();
   await table().getByRole('cell', { name: second.namespaceId, exact: true }).waitFor();
-  await page.getByRole('link', { name: '查看接口', exact: true }).click();
+  await page.getByRole('button', { name: '查看接口', exact: true }).click();
   await query();
-  await page.getByText('本页 8 条 · 每页', { exact: true }).waitFor();
+  await page.getByText('本页 8 条', { exact: true }).waitFor();
+  await page.screenshot({ path: 'web/design-review/implementation/interfaces-real-api.png', fullPage: true, animations: 'disabled' });
   const firstPageNames = await table().locator('tbody tr td:first-child').allTextContents();
   assert.equal(firstPageNames.length, 8);
   assert(firstPageNames.every(name => name.startsWith('vlan-')));
   await button('下一页').click();
-  await page.getByText('本页 1 条 · 每页', { exact: true }).waitFor();
+  await page.getByText('本页 1 条', { exact: true }).waitFor();
   const lastName = await table().locator('tbody tr td:first-child').textContent();
   assert(!firstPageNames.includes(lastName));
   await button('上一页').click();
-  await page.getByText('本页 8 条 · 每页', { exact: true }).waitFor();
+  await page.getByText('本页 8 条', { exact: true }).waitFor();
   assert.deepEqual(await table().locator('tbody tr td:first-child').allTextContents(), firstPageNames);
 
   stage('confirm exact interface after a real persisted write loses its ACK');
@@ -105,7 +109,7 @@ module.exports = async function verifyInventory(page, stage) {
 
   stage('offline refresh marks the last page stale and disables confirmation');
   await page.context().setOffline(true);
-  await button('刷新清单').click();
+  await button('刷新').click();
   await page.getByText('清单已过期，以下为上次查询结果；身份确认已停用。', { exact: true }).waitFor();
   await page.getByRole('button', { name: /^查看接口 / }).first().click();
   await drawer.waitFor();
@@ -113,12 +117,12 @@ module.exports = async function verifyInventory(page, stage) {
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await page.context().setOffline(false);
-  await button('刷新清单').click();
+  await button('刷新').click();
   await table().getByText('身份已确认', { exact: true }).waitFor();
 
   stage('actual grant revocation clears protected rows and preserves other tenant');
   await fill(first); await query();
-  await page.getByText('本页 8 条 · 每页', { exact: true }).waitFor();
+  await page.getByText('本页 8 条', { exact: true }).waitFor();
   assert((await table().locator('tbody tr td:first-child').allTextContents()).every(name => name.startsWith('uplink-')));
   await fs.writeFile(path.join(directory, 'request-inventory-revoke'), 'requested\n');
   const deadline = Date.now() + 15000;
@@ -126,7 +130,7 @@ module.exports = async function verifyInventory(page, stage) {
     try { await fs.stat(path.join(directory, 'inventory-revoked')); break; }
     catch (error) { if (error.code !== 'ENOENT' || Date.now() >= deadline) throw error; await setTimeout(80); }
   }
-  await button('刷新清单').click();
+  await button('刷新').click();
   await page.getByText('当前账户没有此范围的查询或确认权限。', { exact: true }).waitFor();
   assert.equal(await table().count(), 0);
   await fill(second); await query();

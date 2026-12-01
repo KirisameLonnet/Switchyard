@@ -90,6 +90,15 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	if err := f.store.RegisterObjectLibrarySources(f.ctx, encode(registration)); err != nil {
 		t.Fatal(err)
 	}
+	readSources := controller.CurrentIntentRequest{TenantID: f.scope.TenantID, ResourceID: resourceA, ActorID: "owner-a"}
+	catalog, err := first.GetObjectLibrarySources(f.ctx, readSources)
+	if err != nil || catalog.LibraryID != libraryA || catalog.Generation != 1 || len(catalog.Sources.Sources) != 1 || catalog.Sources.Sources[0].UpstreamDigest != pin.UpstreamDigest {
+		t.Fatalf("authorized unpublished library source catalog: %+v %v", catalog, err)
+	}
+	readSources.ActorID = "owner-b"
+	if _, err := first.GetObjectLibrarySources(f.ctx, readSources); !errors.Is(err, controller.ErrForbidden) {
+		t.Fatalf("source catalog disclosed another actor's resource: %v", err)
+	}
 	sourceKey := objectLibrarySourcesKey(keysFor(f.root, controller.AtomicCommit{TenantID: f.scope.TenantID, ResourceID: resourceA}, 0, ""))
 	before, err := f.primary.Get(f.ctx, sourceKey)
 	if err != nil || len(before.Kvs) != 1 {

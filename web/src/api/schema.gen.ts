@@ -319,6 +319,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/object-library/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ObjectLibraryService_GetObjectLibrarySources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/object-library:preview": {
         parameters: {
             query?: never;
@@ -507,13 +523,25 @@ export interface components {
             /** @description policy, node, role-binding, object-library, egress-target, scope, or other. */
             kind?: string;
             /**
-             * @description Policy revision: 0 means authorized but not yet published. Absent for
+             * @description Policy/object revision: 0 means authorized but not yet published. Absent for
              *      resources whose current value is obtained via a separate point read.
              */
             revision?: string;
             alias?: string;
             /** @description ready, unpublished, unavailable, or point-read for non-policy resources. */
             availability?: string;
+            /**
+             * @description Set only after reading this actor's authorized source registration.
+             *      Use this ID with the object-library API; resource_id is not reversible.
+             */
+            libraryId?: string;
+            /**
+             * @description Present only when the actor can also list this role's node inventory.
+             *      alias is its independently registered alias; IDs remain exact context.
+             */
+            roleSubject?: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            /** @description Recovered only from the exact authorized, published target. */
+            egressId?: string;
         };
         "switchyard.v1.ConsoleTenant": {
             tenantId?: string;
@@ -650,6 +678,13 @@ export interface components {
             revision?: string;
             contentDigest?: string;
             library?: components["schemas"]["switchyard.v1.ObjectLibraryConfig"];
+        };
+        "switchyard.v1.GetObjectLibrarySourcesResponse": {
+            tenantId?: string;
+            libraryId?: string;
+            resourceId?: string;
+            sourceGeneration?: string;
+            sources?: components["schemas"]["switchyard.v1.ObjectLibrarySourceOption"][];
         };
         "switchyard.v1.GetRoleBindingResponse": {
             subject?: components["schemas"]["switchyard.v1.RoleBindingSubject"];
@@ -814,6 +849,8 @@ export interface components {
              *      that snapshot is disclosed; missing entries do not prove absence.
              */
             complete?: boolean;
+            /** @description Display name from the authenticated, locally admitted session. */
+            displayName?: string;
         };
         "switchyard.v1.ListInventoryResponse": {
             snapshotHash?: string;
@@ -890,6 +927,14 @@ export interface components {
             groupId: string;
             upstreamVersion: string;
             upstreamSha256: string;
+        };
+        /** @description Imported source choices, never arbitrary browser-supplied source content. */
+        "switchyard.v1.ObjectLibrarySourceOption": {
+            reference?: components["schemas"]["switchyard.v1.ObjectLibraryRuleSource"];
+            format?: string;
+            importedAt?: string;
+            /** Format: uint32 */
+            prefixCount?: number;
         };
         "switchyard.v1.PreviewAction": {
             kind?: string;
@@ -1751,6 +1796,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.GetObjectLibraryResponse"];
+                };
+            };
+        };
+    };
+    ObjectLibraryService_GetObjectLibrarySources: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                libraryId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.GetObjectLibrarySourcesResponse"];
                 };
             };
         };

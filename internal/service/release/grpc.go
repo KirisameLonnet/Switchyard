@@ -44,7 +44,7 @@ func (codec strictCodec) Unmarshal(data []byte, value any) error {
 				return egress.DecodeGRPCRequest(data, value)
 			}
 			return fmt.Errorf("invalid request")
-		case *v1.GetObjectLibraryRequest, *v1.PreviewObjectLibraryRequest, *v1.SubmitObjectLibraryRequest:
+		case *v1.GetObjectLibraryRequest, *v1.GetObjectLibrarySourcesRequest, *v1.PreviewObjectLibraryRequest, *v1.SubmitObjectLibraryRequest:
 			if codec.objectLibraries {
 				return objects.DecodeGRPCRequest(data, value)
 			}

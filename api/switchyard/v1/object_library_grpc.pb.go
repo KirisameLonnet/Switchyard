@@ -19,9 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ObjectLibraryService_GetObjectLibrary_FullMethodName     = "/switchyard.v1.ObjectLibraryService/GetObjectLibrary"
-	ObjectLibraryService_PreviewObjectLibrary_FullMethodName = "/switchyard.v1.ObjectLibraryService/PreviewObjectLibrary"
-	ObjectLibraryService_SubmitObjectLibrary_FullMethodName  = "/switchyard.v1.ObjectLibraryService/SubmitObjectLibrary"
+	ObjectLibraryService_GetObjectLibrarySources_FullMethodName = "/switchyard.v1.ObjectLibraryService/GetObjectLibrarySources"
+	ObjectLibraryService_GetObjectLibrary_FullMethodName        = "/switchyard.v1.ObjectLibraryService/GetObjectLibrary"
+	ObjectLibraryService_PreviewObjectLibrary_FullMethodName    = "/switchyard.v1.ObjectLibraryService/PreviewObjectLibrary"
+	ObjectLibraryService_SubmitObjectLibrary_FullMethodName     = "/switchyard.v1.ObjectLibraryService/SubmitObjectLibrary"
 )
 
 // ObjectLibraryServiceClient is the client API for ObjectLibraryService service.
@@ -30,6 +31,7 @@ const (
 //
 // Versioned address/source configuration. Publication never installs rules.
 type ObjectLibraryServiceClient interface {
+	GetObjectLibrarySources(ctx context.Context, in *GetObjectLibrarySourcesRequest, opts ...grpc.CallOption) (*GetObjectLibrarySourcesResponse, error)
 	GetObjectLibrary(ctx context.Context, in *GetObjectLibraryRequest, opts ...grpc.CallOption) (*GetObjectLibraryResponse, error)
 	PreviewObjectLibrary(ctx context.Context, in *PreviewObjectLibraryRequest, opts ...grpc.CallOption) (*PreviewObjectLibraryResponse, error)
 	SubmitObjectLibrary(ctx context.Context, in *SubmitObjectLibraryRequest, opts ...grpc.CallOption) (*SubmitObjectLibraryResponse, error)
@@ -41,6 +43,16 @@ type objectLibraryServiceClient struct {
 
 func NewObjectLibraryServiceClient(cc grpc.ClientConnInterface) ObjectLibraryServiceClient {
 	return &objectLibraryServiceClient{cc}
+}
+
+func (c *objectLibraryServiceClient) GetObjectLibrarySources(ctx context.Context, in *GetObjectLibrarySourcesRequest, opts ...grpc.CallOption) (*GetObjectLibrarySourcesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetObjectLibrarySourcesResponse)
+	err := c.cc.Invoke(ctx, ObjectLibraryService_GetObjectLibrarySources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *objectLibraryServiceClient) GetObjectLibrary(ctx context.Context, in *GetObjectLibraryRequest, opts ...grpc.CallOption) (*GetObjectLibraryResponse, error) {
@@ -79,6 +91,7 @@ func (c *objectLibraryServiceClient) SubmitObjectLibrary(ctx context.Context, in
 //
 // Versioned address/source configuration. Publication never installs rules.
 type ObjectLibraryServiceServer interface {
+	GetObjectLibrarySources(context.Context, *GetObjectLibrarySourcesRequest) (*GetObjectLibrarySourcesResponse, error)
 	GetObjectLibrary(context.Context, *GetObjectLibraryRequest) (*GetObjectLibraryResponse, error)
 	PreviewObjectLibrary(context.Context, *PreviewObjectLibraryRequest) (*PreviewObjectLibraryResponse, error)
 	SubmitObjectLibrary(context.Context, *SubmitObjectLibraryRequest) (*SubmitObjectLibraryResponse, error)
@@ -92,6 +105,9 @@ type ObjectLibraryServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedObjectLibraryServiceServer struct{}
 
+func (UnimplementedObjectLibraryServiceServer) GetObjectLibrarySources(context.Context, *GetObjectLibrarySourcesRequest) (*GetObjectLibrarySourcesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetObjectLibrarySources not implemented")
+}
 func (UnimplementedObjectLibraryServiceServer) GetObjectLibrary(context.Context, *GetObjectLibraryRequest) (*GetObjectLibraryResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetObjectLibrary not implemented")
 }
@@ -120,6 +136,24 @@ func RegisterObjectLibraryServiceServer(s grpc.ServiceRegistrar, srv ObjectLibra
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&ObjectLibraryService_ServiceDesc, srv)
+}
+
+func _ObjectLibraryService_GetObjectLibrarySources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetObjectLibrarySourcesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ObjectLibraryServiceServer).GetObjectLibrarySources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ObjectLibraryService_GetObjectLibrarySources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ObjectLibraryServiceServer).GetObjectLibrarySources(ctx, req.(*GetObjectLibrarySourcesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _ObjectLibraryService_GetObjectLibrary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -183,6 +217,10 @@ var ObjectLibraryService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "switchyard.v1.ObjectLibraryService",
 	HandlerType: (*ObjectLibraryServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetObjectLibrarySources",
+			Handler:    _ObjectLibraryService_GetObjectLibrarySources_Handler,
+		},
 		{
 			MethodName: "GetObjectLibrary",
 			Handler:    _ObjectLibraryService_GetObjectLibrary_Handler,

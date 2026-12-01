@@ -57,7 +57,24 @@ module.exports = async function verifyBinding(page, stage) {
  assert.equal(await page.getByText('未绑定',{exact:true}).count(),2);
  assert.equal(requests.filter(r=>r[1]==='/v1/role-binding').length,0);
  assert.equal(requests.filter(r=>r[1]==='/v1/role-bindings:batchGet').length,1);
- await page.screenshot({path:'web/design-review/implementation/binding-data-real-api.png',fullPage:true});
+ const resourceDirectory = await page.request.get(`${origin}/v1/console/resources?tenantId=${encodeURIComponent(scope.tenantId)}`);
+ assert.equal(resourceDirectory.status(),200);
+ const roleResources=(await resourceDirectory.json()).resources.filter(r=>r.kind==='role-binding');
+ assert.equal(roleResources.length,2);
+ assert.deepEqual(roleResources.map(r=>r.alias).sort(),[firstAlias,secondAlias].sort());
+ assert.ok(roleResources.every(r=>r.roleSubject.tenantId===scope.tenantId && r.roleSubject.nodeId===scope.nodeId));
+ for(const resource of roleResources) {
+  const emptyHistory=await page.request.get(`${origin}/v1/commit-works?${new URLSearchParams({tenantId:scope.tenantId,resourceId:resource.resourceId,pageSize:'4'})}`);
+  assert.equal(emptyHistory.status(),200);
+  assert.equal((await emptyHistory.json()).items?.length??0,0);
+ }
+ await page.goto(`${origin}/installations?${new URLSearchParams({tenantId:scope.tenantId,resourceId:roleResources[0].resourceId})}`);
+ await page.getByText('这个对象还没有提交过变更',{exact:true}).waitFor();
+ assert.equal(await page.locator('.sy-banner').count(),0);
+ await page.screenshot({path:'web/design-review/implementation/installations-empty-real-api.png',fullPage: true, animations: 'disabled'});
+ await page.goto(subjectsURL);
+ await row(firstAlias).getByText('未绑定',{exact:true}).waitFor();
+ await page.screenshot({path:'web/design-review/implementation/binding-data-real-api.png',fullPage: true, animations: 'disabled'});
  stage('single role binding preview and actual publication');
  await button(row(firstAlias),'绑定策略').click();
  let drawer=page.getByRole('dialog');
@@ -69,13 +86,13 @@ module.exports = async function verifyBinding(page, stage) {
  const detailsBox=await drawer.locator('.sy-binding-details:visible').boundingBox();
  assert.equal(scopeBox.x,selectBox.x);assert.equal(detailsBox.x,selectBox.x);
  assert.equal(detailsBox.y-(scopeBox.y+scopeBox.height),16);
- await page.screenshot({path:'web/design-review/implementation/binding-configure-real-api.png',fullPage:true});
+ await page.screenshot({path:'web/design-review/implementation/binding-configure-real-api.png',fullPage: true, animations: 'disabled'});
  assert.equal(await page.locator('.ant-drawer-footer button:visible').count(),2);
  await button(drawer,'预览变更 →').click();
  await drawer.getByText('现有连接和新连接都会按新策略处理。',{exact:true}).waitFor();
  assert.doesNotMatch(await drawer.innerText(),/PlanHash|幂等|输入代次|SHA-256|修订 0/);
  await drawer.locator('.sy-binding-details:visible').getByText('技术详情',{exact:true}).waitFor();
- await page.screenshot({path:'web/design-review/implementation/binding-preview-real-api.png',fullPage:true});
+ await page.screenshot({path:'web/design-review/implementation/binding-preview-real-api.png',fullPage: true, animations: 'disabled'});
  // Returning to configuration preserves the draft; editing expires the preview.
  await button(drawer,'← 返回修改').click();
  await button(drawer,'修改范围').click();
@@ -88,7 +105,9 @@ module.exports = async function verifyBinding(page, stage) {
  await button(drawer,'查看安装结果').click();
  assert.equal(new URL(page.url()).searchParams.get('revision'),'1');
  assert.match(new URL(page.url()).searchParams.get('planHash'),/^[a-f0-9]{64}$/);
- await page.getByText('意图提交已核对',{exact:true}).waitFor();
+ await page.getByRole('region',{name:'安装详情'}).getByRole('heading',{name:'版本 1',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('工作 ID',{exact:true}).count(),0);
+ await page.screenshot({path:'web/design-review/implementation/installations-real-api.png',fullPage: true, animations: 'disabled'});
  stage('bulk drawer retains separate candidates and original-key retry');
  await page.goto(subjectsURL);
  await row(secondAlias).getByText('未绑定',{exact:true}).waitFor();
@@ -116,7 +135,7 @@ module.exports = async function verifyBinding(page, stage) {
  await drawer.getByText('未收到服务器确认',{exact:true}).waitFor();
  assert.equal(await page.locator('.ant-drawer-footer button:visible').count(),2);
  assert.doesNotMatch(await drawer.innerText(),/PlanHash|幂等|输入代次|SHA-256|修订 0/);
- await page.screenshot({path:'web/design-review/implementation/binding-ack-unknown-real-api.png',fullPage:true});
+ await page.screenshot({path:'web/design-review/implementation/binding-ack-unknown-real-api.png',fullPage: true, animations: 'disabled'});
  assert.equal(await active.getByLabel('目的地址范围',{exact:true}).isDisabled(),true);
  assert.equal(await drawer.getByRole('button',{name:'Close',exact:true}).count(),0);
  await button(active,'重试本次提交').click();
@@ -125,7 +144,7 @@ module.exports = async function verifyBinding(page, stage) {
  assert.equal(outcomes[0].revision,'1');
  await page.context().unroute('**/v1/role-binding:submit');
  await button(active,'查看安装结果').click();
- await page.getByText('意图提交已核对',{exact:true}).waitFor();
+ await page.getByRole('region',{name:'安装详情'}).getByRole('heading',{name:'版本 1',exact:true}).waitFor();
  assert.equal(new URL(page.url()).searchParams.get('revision'),'1');
  stage('real permission revocation clears editor and role list');
  async function revoke(request,ack) {

@@ -139,6 +139,7 @@ func serveTestRoutedConflict(t *testing.T, ctx context.Context, dir string, conf
 		t.Fatalf("official issuer did not reject a real new upstream permit during conflict: %v %s", err, detail)
 	}
 	if os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "2" {
+		writeServeTestFile(t, "/tmp/console-ready", []byte("ready\n"))
 		serveRoutedBrowserStage(t, ctx, "conflicted", work.WorkId)
 	}
 	writeServeTestFile(t, "/tmp/routed-preflight-conflict-repair", []byte("ready\n"))

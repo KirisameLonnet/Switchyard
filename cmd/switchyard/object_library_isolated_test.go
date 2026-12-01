@@ -45,6 +45,11 @@ func serveTestObjectLibraries(t *testing.T, ctx context.Context, dir, operator s
 			principals = append(principals, machine)
 		}
 		for _, principal := range principals {
+			if catalogConsoleFixture() {
+				for _, operation := range []string{controller.WorkListOperation, domain.AuthOperationAuditList, domain.AuthOperationAuditGet} {
+					change.Read = append(change.Read, policy.Grant{Actor: principal, Resource: resource, Operation: operation})
+				}
+			}
 			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: principal, Resource: resource, Operation: controller.CommitIntentOperation})
 			for _, operation := range []string{controller.IntentReadOperation, controller.WorkReadOperation, controller.WorkArtifactReadOperation} {
 				change.Read = append(change.Read, policy.Grant{Actor: principal, Resource: resource, Operation: operation})
@@ -103,6 +108,44 @@ func serveTestObjectLibraries(t *testing.T, ctx context.Context, dir, operator s
 	registration := domain.ObjectLibrarySourcesRegistration{SchemaVersion: domain.ObjectLibrarySourcesVersion, TenantID: "tenant-a", LibraryID: libraryA, Generation: 1, Sources: domain.IPRuleSourceSnapshot{SchemaVersion: compiler.IPRuleSourcesCompileSchema, TenantID: "tenant-a", Sources: []domain.IPRuleSourceVersion{pin}}}
 	register(registration)
 	register(domain.ObjectLibrarySourcesRegistration{SchemaVersion: domain.ObjectLibrarySourcesVersion, TenantID: "tenant-b", LibraryID: libraryB, Generation: 1, Sources: domain.IPRuleSourceSnapshot{SchemaVersion: compiler.IPRuleSourcesCompileSchema, TenantID: "tenant-b", Sources: []domain.IPRuleSourceVersion{}}})
+	// The browser can discover an authorized, unpublished library and choose
+	// actual registered sources without knowing the non-reversible resource ID.
+	{
+		code, body := serveTestRequest(t, ctx, first, http.MethodGet, "/v1/console/resources?tenantId=tenant-a", nil, false)
+		var directory v1.ListConsoleResourcesResponse
+		if code != 200 || protojson.Unmarshal(body, &directory) != nil {
+			t.Fatalf("object directory HTTP %d: %s", code, body)
+		}
+		discovered := false
+		for _, item := range directory.Resources {
+			if item.ResourceId == resources["tenant-a"] {
+				discovered = item.LibraryId == libraryA && item.Kind == "object-library" && item.Revision != nil && *item.Revision == 0 && item.Availability == "unpublished"
+			}
+			if item.LibraryId == libraryB {
+				t.Fatal("object directory crossed tenant scope")
+			}
+		}
+		if !discovered {
+			t.Fatal("registered unpublished library is not selectable")
+		}
+		sourcePath := "/v1/object-library/sources?" + (url.Values{"tenantId": {"tenant-a"}, "libraryId": {libraryA}}).Encode()
+		code, body = serveTestRequest(t, ctx, second, http.MethodGet, sourcePath, nil, false)
+		var catalog v1.GetObjectLibrarySourcesResponse
+		if code != 200 || protojson.Unmarshal(body, &catalog) != nil || catalog.LibraryId != libraryA || catalog.ResourceId != resources["tenant-a"] || catalog.SourceGeneration != 1 || len(catalog.Sources) != 1 || catalog.Sources[0].Reference.UpstreamSha256 != pin.UpstreamDigest || catalog.Sources[0].PrefixCount != 2 {
+			t.Fatalf("registered source catalog HTTP %d: %s", code, body)
+		}
+		if code, _ := serveTestRequest(t, ctx, first, http.MethodGet, sourcePath+"&libraryId=another", nil, false); code != 400 {
+			t.Fatalf("ambiguous source query accepted: %d", code)
+		}
+		wrongScope := "/v1/object-library/sources?" + (url.Values{"tenantId": {"tenant-a"}, "libraryId": {libraryB}}).Encode()
+		if code, _ := serveTestRequest(t, ctx, first, http.MethodGet, wrongScope, nil, false); code != 403 {
+			t.Fatalf("source catalog crossed authorized resource: %d", code)
+		}
+	}
+	if catalogConsoleFixture() {
+		waitCatalogConsole(t, ctx)
+		return
+	}
 	configuration := &v1.ObjectLibraryConfig{SchemaVersion: domain.ObjectLibraryIntentVersion,
 		AddressGroups: []*v1.ObjectLibraryAddressGroup{{Id: "local", Members: []*v1.ObjectLibraryAddressMember{{Id: "stable", Value: &v1.ObjectLibraryAddressMember_Prefix{Prefix: "203.0.113.0/24"}}}}},
 		RuleSources:   []*v1.ObjectLibraryRuleSource{{SourceId: pin.SourceID, GroupId: pin.GroupID, UpstreamVersion: pin.UpstreamVersion, UpstreamSha256: pin.UpstreamDigest}}}

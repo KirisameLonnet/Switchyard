@@ -60,17 +60,19 @@ async function main() {
     }
 
     async function draft(page, source, changesTraffic = false) {
-      await page.getByRole('button', { name: '添加阻断规则', exact: true }).click();
-      const editor = page.getByRole('dialog', { name: '添加阻断规则' });
-      await editor.getByLabel('来源 IP/CIDR', { exact: true }).fill(source);
-      await editor.getByRole('button', { name: '保存规则' }).click();
-      await page.getByRole('button', { name: '预览差异' }).click();
-      const preview = page.getByRole('dialog', { name: '差异预览' });
+      await page.getByRole('button', { name: '添加规则', exact: true }).click();
+      const editor = page.getByRole('dialog', { name: '添加规则' });
+      await editor.getByLabel('来源地址', { exact: true }).fill(source);
+      await page.screenshot({ path: 'web/design-review/implementation/policy-rule-configure-real-api.png', fullPage: true, animations: 'disabled' });
+      await editor.getByRole('button', { name: '确认规则 →', exact: true }).click();
+      await editor.getByRole('button', { name: '保存到草稿', exact: true }).click();
+      await page.getByRole('button', { name: '预览变更' }).click();
+      const preview = page.getByRole('dialog', { name: '确认变更' });
       await preview.waitFor();
       await preview.getByText(source, { exact: false }).waitFor();
-      await preview.getByText(changesTraffic
-        ? '检测到策略流量行为变化。'
-        : '在已建模的报文字段中，流量行为无变化。', { exact: true }).waitFor();
+      if (changesTraffic) await preview.locator('.sy-flow').first().waitFor();
+      else await preview.getByText('在已建模的流量中，处理结果没有变化。', { exact: true }).waitFor();
+      await page.screenshot({ path: `web/design-review/implementation/policy-${changesTraffic ? "impact" : "preview"}-real-api.png`, fullPage: true, animations: 'disabled' });
       return preview;
     }
 
@@ -80,6 +82,11 @@ async function main() {
       assert.deepEqual(pageErrors, []);
       assert.deepEqual(external, []);
       return;
+    }
+
+    if (['serve-object-library','serve-egress-target'].includes(process.env.TEST_INVENTORY_CONSOLE)) {
+      await require('./catalog.cjs')(await login(), process.env.TEST_INVENTORY_CONSOLE, name => { stage = name; });
+      assert.deepEqual(pageErrors, []); assert.deepEqual(external, []); return;
     }
 
     const routedVerification = {
@@ -108,14 +115,33 @@ async function main() {
     stage = 'draft and preview';
     const accepted = await draft(first, '192.0.2.0/24');
     const stale = await draft(second, '203.0.113.0/24');
-    await accepted.getByText('计划摘要', { exact: true }).waitFor();
-    await stale.getByText('计划摘要', { exact: true }).waitFor();
+    await accepted.getByText('技术详情', { exact: true }).click();
+    await accepted.getByText('PlanHash', { exact: true }).waitFor();
+    await stale.getByText('技术详情', { exact: true }).click();
+    await stale.getByText('PlanHash', { exact: true }).waitFor();
     stage = 'submit and authoritative work lookup';
-    await accepted.getByRole('button', { name: '提交意图' }).click();
-    await first.getByText('意图提交已核对', { exact: true }).waitFor();
+    const submittedRequests = [];
+    let losePolicyAck = true;
+    await first.context().route('**/v1/intent:submit', async route => {
+      submittedRequests.push(JSON.parse(route.request().postData()));
+      if (losePolicyAck) {
+        losePolicyAck = false;
+        const actual = await route.fetch({ headers: { ...await route.request().allHeaders(), 'sec-fetch-site': 'same-origin' } });
+        assert.equal(actual.status(), 200);
+        await route.abort('failed');
+      } else await route.continue();
+    });
+    await accepted.getByText('技术详情', { exact: true }).click();
+    await accepted.getByRole('button', { name: '确认并下发' }).click();
+    await accepted.getByText('未收到服务器确认', { exact: true }).waitFor();
+    await first.screenshot({path:'web/design-review/implementation/policy-ack-unknown-real-api.png', fullPage:true, animations:'disabled'});
+    await accepted.getByRole('button', { name: '重试本次提交', exact: true }).click();
+    await first.getByRole('region', { name: '提交记录', exact: true }).waitFor();
+    assert.deepEqual(submittedRequests[0], submittedRequests[1]);
+    await first.context().unroute('**/v1/intent:submit');
     await accepted.waitFor({ state: 'hidden' });
     assert.equal((await first.getByTestId('intent-revision').textContent()).trim(), '2');
-    assert.equal(await first.getByText('安装未确认', { exact: true }).count(), 1);
+    assert.equal(await first.getByRole('region', { name: '提交记录', exact: true }).count(), 1);
     if (process.env.TEST_SCREENSHOT) await first.screenshot({ path: process.env.TEST_SCREENSHOT });
     stage = 'mobile table containment';
     await first.setViewportSize({ width: 390, height: 820 });
@@ -124,32 +150,30 @@ async function main() {
     stage = 'policy Work link opens the same exact record';
     await first.getByRole('link', { name: '查看安装记录' }).click();
     await first.getByRole('heading', { name: '安装记录' }).waitFor();
-    assert.match(await first.getByLabel('工作 ID', { exact: true }).inputValue(), /^work-[a-f0-9]{64}$/);
-    await first.getByRole('button', { name: '查询工作记录' }).click();
-    await first.getByText('意图提交已核对', { exact: true }).waitFor();
+    assert.match(new URL(first.url()).searchParams.get('workId'), /^work-[a-f0-9]{64}$/);
+    await first.getByRole('region', { name: '提交记录', exact: true }).waitFor();
 
     stage = 'stale preview conflict';
-    await stale.getByRole('button', { name: '提交意图' }).click();
-    await second.getByText('当前版本已变化。请重新读取策略后再预览。').waitFor();
-    assert.equal(await second.getByText('意图提交已核对', { exact: true }).count(), 0);
+    await stale.getByRole('button', { name: '确认并下发' }).click();
+    await second.getByText('策略已更新，你的修改已保留').waitFor();
+    assert.equal(await second.getByRole('region', { name: '提交记录', exact: true }).count(), 0);
 
+    await second.screenshot({ path: 'web/design-review/implementation/policy-stale-real-api.png', fullPage: true, animations: 'disabled' });
     stage = 'publish enough revisions for two history pages';
     await first.getByRole('link', { name: '策略包', exact: true }).click();
     await read(first, 'tenant-a');
     await first.getByTestId('intent-revision').waitFor();
     for (let index = 0; index < 3; index++) {
       const preview = await draft(first, `198.18.${index}.0/24`);
-      await preview.getByRole('button', { name: '提交意图' }).click();
+      await preview.getByRole('button', { name: '确认并下发' }).click();
       await preview.waitFor({ state: 'hidden' });
       assert.equal((await first.getByTestId('intent-revision').textContent()).trim(), String(3 + index));
     }
 
     stage = 'authorized history pagination and detail binding';
     await first.getByRole('link', { name: '查看安装记录' }).click();
-    const workField = first.getByLabel('工作 ID', { exact: true });
-    const latestWork = await workField.inputValue();
-    await workField.fill('');
-    const openHistory = first.getByRole('button', { name: '查看历史', exact: true });
+    const latestWork = new URL(first.url()).searchParams.get('workId');
+    const openHistory = first.getByRole('button', { name: '刷新', exact: true });
     const details = version => first.getByRole('button', { name: `查看版本 ${version} 的安装记录` });
     const rows = first.getByRole('button', { name: /^查看版本/ });
     await openHistory.click();
@@ -157,9 +181,11 @@ async function main() {
     assert.deepEqual(await rows.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
       [5, 4, 3, 2].map(version => `查看版本 ${version} 的安装记录`));
     await details(5).click();
-    await first.getByText('计划摘要', { exact: true }).waitFor();
-    assert.equal(await workField.inputValue(), latestWork);
-    assert.equal(await first.getByText('安装未确认', { exact: true }).count(), 1);
+    await first.getByRole('region', { name: '安装详情' }).getByRole('heading', { name: '版本 5', exact: true }).waitFor();
+    await first.getByText('技术详情', { exact: true }).click();
+    await first.getByText('PlanHash', { exact: true }).waitFor();
+    assert.match(await first.locator('.sy-binding-details').innerText(), new RegExp(latestWork.slice(0, 10)));
+    assert.equal(await first.getByRole('region', { name: '提交记录', exact: true }).count(), 1);
     await first.setViewportSize({ width: 390, height: 820 });
     await first.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, undefined, { timeout: 4000 });
     await first.setViewportSize({ width: 1280, height: 800 });
@@ -168,7 +194,7 @@ async function main() {
     assert.equal(await rows.count(), 1);
     assert.equal(await first.getByRole('button', { name: '查看更早' }).count(), 0);
     await details(1).click();
-    await first.getByText('意图提交已核对', { exact: true }).waitFor();
+    await first.getByRole('region', { name: '提交记录', exact: true }).waitFor();
     assert.equal(await first.getByText('计划摘要', { exact: true }).count(), 0);
     await first.getByRole('button', { name: '查看最新' }).click();
     await details(5).waitFor();
@@ -185,8 +211,7 @@ async function main() {
     stage = 'other granted resource lacks independent history access';
     await first.goto(`${origin}/installations?tenantId=tenant-control&resourceId=policy`);
     assert.equal(await rows.count(), 0);
-    await openHistory.click();
-    await first.getByText('当前账户没有访问此资源的权限。').waitFor();
+    await first.getByText('当前权限仅支持按编号查看记录', { exact: true }).waitFor();
     assert.equal(await rows.count(), 0);
     stage = 'history returns after restoring original scope';
     await first.goto(`${origin}/installations?tenantId=tenant-a&resourceId=policy`);
@@ -204,19 +229,18 @@ async function main() {
     await first.getByRole('button', { name: '查看更早' }).click();
     await first.getByText('当前账户没有访问此资源的权限。').waitFor();
     assert.equal(await rows.count(), 0);
-    await workField.fill(latestWork);
-    await first.getByRole('button', { name: '查询工作记录' }).click();
-    await first.getByText('意图提交已核对', { exact: true }).waitFor();
+    await first.goto(`${origin}/installations?${new URLSearchParams({tenantId:'tenant-a',resourceId:'policy',workId:latestWork})}`);
+    await first.getByRole('region', { name: '提交记录', exact: true }).waitFor();
     console.log('Real browser: exact Work remained readable after the independent history grant was revoked; offline and denied pages were cleared.');
 
     stage = 'traffic change witness';
     await read(second, 'tenant-control');
-    await second.getByText('路由至 baseline-egress', { exact: true }).waitFor();
+    await second.getByText(/默认：转发至 baseline-egress/).waitFor();
     const impact = await draft(second, '198.51.100.0/24', true);
-    await impact.getByText('198.51.100.0 → 0.0.0.0 · 协议 0', { exact: true }).waitFor();
-    await impact.getByText('baseline-egress', { exact: true }).waitFor();
-    await impact.getByText('阻断', { exact: true }).waitFor();
-    await impact.getByRole('button', { name: '继续编辑' }).click();
+    await impact.locator('.sy-flow__tuple').filter({ hasText: '198.51.100.0' }).waitFor();
+    await impact.getByText(/baseline-egress/).first().waitFor();
+    await impact.locator('.sy-act.is-after').getByText('阻断', { exact: true }).waitFor();
+    await impact.getByRole('button', { name: '← 返回修改' }).click();
     await impact.waitFor({ state: 'hidden' });
 
     stage = 'foreign tenant rejection';
@@ -225,7 +249,7 @@ async function main() {
     assert.equal(await second.getByTestId('intent-revision').count(), 0);
 
     stage = 'logout';
-    await first.getByRole('button', { name: '当前会话' }).click();
+    await first.getByRole('button', { name: 'local-admin' }).click();
     await first.getByRole('menuitem', { name: '退出登录' }).click();
     await first.waitForURL(url => url.pathname === '/login');
     const status = await first.evaluate(async () => (await fetch('/v1/current-intent?tenantId=tenant-a&resourceId=policy')).status);

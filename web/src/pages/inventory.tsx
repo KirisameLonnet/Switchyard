@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Input, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
-import ProForm, { ProFormSelect, ProFormText } from '@ant-design/pro-form';
 import { useConsoleDirectory } from '../api/console-directory';
 import { ControlError, logout } from '../api/control';
 import { confirmInterface, confirmationRequest, inventoryMessage, listInventory } from '../api/inventory';
@@ -31,7 +30,9 @@ export default function InventoryPage() {
   const directory = useConsoleDirectory();
   const roles = location.pathname === '/subjects';
   const [kind, setKind] = useState<CatalogKind>(() => roles ? 'subjects' : new URLSearchParams(location.search).get('nodeId') ? 'interfaces' : 'nodes');
-  const [form] = Form.useForm<Fields>();
+  const [nodeFilter, setNodeFilter] = useState('');
+  const [namespaceFilter, setNamespaceFilter] = useState('');
+  const [nodeSearch, setNodeSearch] = useState('');
   const [result, setResult] = useState<Result>();
   const [problem, setProblem] = useState<unknown>();
   const [busy, setBusy] = useState<'load' | 'confirm' | 'logout'>();
@@ -58,8 +59,8 @@ export default function InventoryPage() {
     if (directory.loading || directory.problem || !directory.tenantId) return;
     const operation = kind === 'subjects' ? 'inventory.list-subjects' : 'inventory.list-interfaces';
     const nodes = directory.resources.filter(r => r.operations.includes(operation));
-    const nodeId = initial.nodeId || nodes[0]?.resourceId || '';
-    form.setFieldsValue({ tenantId: directory.tenantId, nodeId });
+    const nodeId = nodeFilter || initial.nodeId || nodes[0]?.resourceId || '';
+    setNodeFilter(nodeId);
     if (roles) setRoleNode(nodeId);
     if (kind === 'nodes' || nodeId) void search({ tenantId: directory.tenantId, nodeId });
   }, [directory, kind]);
@@ -114,6 +115,10 @@ export default function InventoryPage() {
     return load(query);
   }
 
+  function openNode(row: CatalogItem) {
+    clear(); setNodeFilter(row.node?.nodeId ?? ''); setNamespaceFilter(''); setKind('interfaces');
+  }
+
   function review(row: ObservedInterface) {
     try { setConsent({ row, request: confirmationRequest(row, crypto.randomUUID()), state: 'review' }); }
     catch (error) { setProblem(error); }
@@ -148,10 +153,12 @@ export default function InventoryPage() {
   const rowExpired = (row: ObservedInterface) => expired || row.freshness !== fresh || clock - Date.parse(row.observation?.observedAt ?? '') >= 120000;
   const canConfirm = (row: ObservedInterface) => !rowExpired(row) && !!row.observation?.nativeVersion && ['INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION', 'INVENTORY_IDENTITY_STATE_STALE'].includes(row.identityResolution?.state ?? '');
   const columns: ColumnsType<CatalogItem> = kind === 'nodes' ? [
-    { title: '节点 ID', key: 'node', render: (_, row) => value(row.node?.nodeId) },
+    { title: '节点', key: 'node', render: (_, row) => value(row.node?.nodeId) },
     { title: '网络命名空间', key: 'namespace', render: (_, row) => value(row.node?.namespaceId) },
-    { title: '接口', key: 'interfaces', render: (_, row) => <a href={scopeURL('/nodes', result?.query.tenantId, row.node?.nodeId)}>查看接口</a> },
-    { title: '接入角色', key: 'subjects', render: (_, row) => <a href={scopeURL('/subjects', result?.query.tenantId, row.node?.nodeId)}>查看角色</a> },
+    { title: '操作', key: 'actions', render: (_, row) => <Space size={12}>
+      <Button type="link" onClick={() => openNode(row)}>查看接口</Button>
+      <a href={scopeURL('/subjects', result?.query.tenantId, row.node?.nodeId)}>查看角色</a>
+    </Space> },
   ] : kind === 'subjects' ? [
     { title: '接入角色', key: 'identity', render: (_, row) => <span className="sy-ident__alias">{row.subject?.alias || '未设置别名'}</span> },
     { title: '接入路径', key: 'path', render: (_, row) => {
@@ -186,21 +193,26 @@ export default function InventoryPage() {
           onChange={nodeId => { clear(); setRoleNode(nodeId); setRoleSearch(''); void search({ tenantId: directory.tenantId, nodeId }); }} />
         <Input aria-label="搜索角色或接入点" placeholder="搜索本页角色、接入点" prefix={<SearchOutlined />} allowClear value={roleSearch} disabled={!!workbench}
           onChange={event => { setRoleSearch(event.target.value); setSelectedRoles([]); }} />
-        <Button disabled={!roleNode || !!busy || !!workbench} loading={busy === 'load'} onClick={() => void search({ tenantId: directory.tenantId, nodeId: roleNode })}>刷新</Button>
-      </div> : <ProForm<Fields> form={form} layout="inline" initialValues={initial} onFinish={search} disabled={!!busy || !!consent || !!workbench}
-        onValuesChange={clear} submitter={{ searchConfig: { submitText: '查询清单' }, resetButtonProps: false, submitButtonProps: { type: 'default', loading: busy === 'load', 'aria-label': '查询清单' } }}>
-        {kind !== 'nodes' && <ProFormSelect name="nodeId" label="节点" rules={[{ required: true }]} width={280}
-          options={directory.resources.filter(r => r.operations.includes(kind === 'subjects' ? 'inventory.list-subjects' : 'inventory.list-interfaces')).map(r => ({ label: r.alias || r.resourceId, value: r.resourceId }))} />}
-        {kind === 'interfaces' && <ProFormText name="namespaceId" label="命名空间筛选" fieldProps={{ maxLength: 1024 }} />}
-        {kind === 'subjects' && <ProFormText name="ingressPointId" label="接入点筛选" fieldProps={{ maxLength: 1024 }} />}
-        {result && <Button disabled={!!busy || !!consent || !!workbench} onClick={() => load(result.query, undefined, [], result)}>刷新清单</Button>}
-      </ProForm>}
+        <Button aria-label="刷新" disabled={!roleNode || !!busy || !!workbench} loading={busy === 'load'} onClick={() => void search({ tenantId: directory.tenantId, nodeId: roleNode })}>刷新</Button>
+      </div> : <div className="sy-role-filters">
+        {kind === 'nodes' ? <Input aria-label="搜索节点" placeholder="搜索本页节点、命名空间" prefix={<SearchOutlined />} allowClear value={nodeSearch}
+          onChange={event => setNodeSearch(event.target.value)} /> : <>
+          <Select aria-label="节点" value={nodeFilter || undefined} disabled={!!consent}
+            options={directory.resources.filter(r => r.operations.includes('inventory.list-interfaces')).map(r => ({ label: r.alias || r.resourceId, value: r.resourceId }))}
+            onChange={nodeId => { clear(); setNodeFilter(nodeId); setNamespaceFilter(''); void search({ tenantId: directory.tenantId, nodeId }); }} />
+          <Input aria-label="命名空间筛选" placeholder="按命名空间筛选（回车）" allowClear maxLength={1024} value={namespaceFilter} disabled={!!consent}
+            onChange={event => { setNamespaceFilter(event.target.value); if (!event.target.value) { clear(); void search({ tenantId: directory.tenantId, nodeId: nodeFilter }); } }}
+            onPressEnter={() => { clear(); void search({ tenantId: directory.tenantId, nodeId: nodeFilter, namespaceId: namespaceFilter }); }} />
+        </>}
+        <Button aria-label="刷新" loading={busy === 'load'} disabled={!!busy || !!consent || (kind === 'interfaces' && !nodeFilter)}
+          onClick={() => result && (result.query.namespaceId ?? '') === namespaceFilter.trim() ? void load(result.query, undefined, [], result) : void search({ tenantId: directory.tenantId, nodeId: nodeFilter, namespaceId: namespaceFilter })}>刷新</Button>
+      </div>}
     </div>
     {result && <>
       {kind === 'interfaces' && expired && <Alert className="policy-alert" type="warning" showIcon message="清单已过期，以下为上次查询结果；身份确认已停用。" />}
       {!result.page.complete && <Alert className="policy-alert" type="warning" showIcon message="观察尚不完整，不能据此判断该范围没有资源。" />}
-      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items.filter(row => !roles || !roleSearch.trim() || [row.subject?.alias, row.subject?.ingressPointId].some(value => value?.toLocaleLowerCase().includes(roleSearch.trim().toLocaleLowerCase())))} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
-        rowClassName={roles ? 'sy-role-row' : undefined} onRow={roles ? row => ({ tabIndex: 0, onClick: event => { if (!busy && !(event.target as HTMLElement).closest('button,a,input,.ant-checkbox-wrapper')) setWorkbench([row]); }, onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') setWorkbench([row]); } }) : undefined}
+      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items.filter(row => kind !== 'nodes' || !nodeSearch.trim() || [row.node?.nodeId, row.node?.namespaceId].some(value => value?.toLocaleLowerCase().includes(nodeSearch.trim().toLocaleLowerCase()))).filter(row => !roles || !roleSearch.trim() || [row.subject?.alias, row.subject?.ingressPointId].some(value => value?.toLocaleLowerCase().includes(roleSearch.trim().toLocaleLowerCase())))} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
+        rowClassName={roles || kind === 'nodes' ? 'sy-role-row' : undefined} onRow={roles || kind === 'nodes' ? row => ({ tabIndex: 0, onClick: event => { if (!busy && !(event.target as HTMLElement).closest('button,a,input,.ant-checkbox-wrapper')) roles ? setWorkbench([row]) : openNode(row); }, onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') roles ? setWorkbench([row]) : openNode(row); } }) : undefined}
         rowSelection={kind === 'subjects' ? { selectedRowKeys: selectedRoles.map(row => row.id!), onChange: (_, rows) => setSelectedRoles(rows), getCheckboxProps: () => ({ disabled: !!busy || !!workbench }) } : undefined}
         locale={{ emptyText: result.page.complete ? '该范围没有记录' : '尚无完整观察' }} />
       <CursorPager pageSize={8} pageSizeOptions={[8]} onPageSize={() => {}} sortHint={`本页 ${result.page.items.length} 条`}

@@ -21,6 +21,8 @@ func validJSON(raw []byte, message proto.Message) bool {
 func DecodeGRPCRequest(raw []byte, value any) error {
 	var message proto.Message
 	switch request := value.(type) {
+	case *v1.GetObjectLibrarySourcesRequest:
+		message = request
 	case *v1.GetObjectLibraryRequest:
 		message = request
 	case *v1.PreviewObjectLibraryRequest:

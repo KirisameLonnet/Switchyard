@@ -94,11 +94,14 @@ func (s *WorkQueryService) List(ctx context.Context, request ListWorkRequest) (W
 }
 
 func validWorkPage(page WorkPage, request ListWorkRequest) bool {
+	if page.LatestRevision == 0 {
+		return request.BeforeRevision == 0 && len(page.Items) == 0 && page.NextBeforeRevision == 0
+	}
 	top := page.LatestRevision
 	if request.BeforeRevision != 0 {
 		top = request.BeforeRevision - 1
 	}
-	if page.LatestRevision == 0 || top > page.LatestRevision || uint64(len(page.Items)) != min(top, uint64(request.PageSize)) {
+	if top > page.LatestRevision || uint64(len(page.Items)) != min(top, uint64(request.PageSize)) {
 		return false
 	}
 	seen := make(map[string]bool, len(page.Items))

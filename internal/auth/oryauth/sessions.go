@@ -35,6 +35,7 @@ type sessionRequestKey struct{}
 type sessionRequest struct {
 	auth    *Authenticator
 	release func()
+	account string
 }
 
 // GuardHTTP keeps any acquired session lease until the service handler
@@ -50,4 +51,17 @@ func (a *Authenticator) GuardHTTP(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionRequestKey{}, guard)))
 	})
+}
+
+// AuthenticatedDisplayName is available only after this request acquired a
+// locally admitted session lease. It does not perform a second authentication.
+func (a *Authenticator) AuthenticatedDisplayName(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	guard, _ := ctx.Value(sessionRequestKey{}).(*sessionRequest)
+	if guard == nil || guard.auth != a || guard.release == nil {
+		return ""
+	}
+	return guard.account
 }

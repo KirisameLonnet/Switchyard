@@ -165,6 +165,7 @@ func (a *Authenticator) Authenticate(ctx context.Context) (inventory.Principal, 
 			return inventory.Principal{}, ErrUnavailable
 		}
 		guard.release = release
+		guard.account = session.Account
 	}
 	id, err := LocalPrincipalID(a.namespace, session.IdentityID)
 	if err != nil {

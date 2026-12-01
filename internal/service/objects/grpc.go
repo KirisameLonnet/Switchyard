@@ -13,6 +13,10 @@ type grpcAdapter struct {
 	service *Service
 }
 
+func (a *grpcAdapter) GetObjectLibrarySources(ctx context.Context, in *v1.GetObjectLibrarySourcesRequest) (*v1.GetObjectLibrarySourcesResponse, error) {
+	return a.service.sources(ctx, in)
+}
+
 func (a *grpcAdapter) GetObjectLibrary(ctx context.Context, in *v1.GetObjectLibraryRequest) (*v1.GetObjectLibraryResponse, error) {
 	return a.service.get(ctx, in)
 }

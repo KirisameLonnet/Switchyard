@@ -1,143 +1,138 @@
-import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Form, Space, Table } from 'antd';
-import ProForm, { ProFormSelect, ProFormText } from '@ant-design/pro-form';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Empty, Space, Table, Tag } from 'antd';
 import { useConsoleDirectory } from '../api/console-directory';
+import { getLibrary } from '../api/object-library';
+import { getEgress } from '../api/egress-target';
+import { resourceLabel } from '../api/resource-label';
 import { ControlError, controlMessage, getWork, listWork, logout } from '../api/control';
-import type { Scope, VerifiedWork, WorkHistoryPage, WorkSummary } from '../api/control';
+import type { VerifiedWork, WorkHistoryPage, WorkSummary } from '../api/control';
 import { ConsoleLayout } from '../components/console-layout';
+import { ResourceSelect } from '../components/resource-select';
+import { InlineStateBanner } from '../components/clear-track';
+import { AuditDetail } from '../components/audit-detail';
 import { WorkRecord } from '../components/work-record';
-
-type Query = Scope & { workId: string };
-type Result = { query: Query; work: VerifiedWork; stale?: boolean };
-type History = { scope: Scope; beforeRevision?: string; page: WorkHistoryPage };
 
 export default function InstallationsPage() {
   const directory = useConsoleDirectory();
-  const [form] = Form.useForm<Query>();
-  const [result, setResult] = useState<Result>();
-  const [history, setHistory] = useState<History>();
+  const [resourceId, setResourceId] = useState('');
+  const [work, setWork] = useState<VerifiedWork>();
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [history, setHistory] = useState<WorkHistoryPage>();
+  const [beforeRevision, setBeforeRevision] = useState<string>();
   const [problem, setProblem] = useState<unknown>();
-  const [busy, setBusy] = useState<'query' | 'history' | 'logout'>();
-  const [initialQuery] = useState(() => {
-    const params = new URLSearchParams(location.search);
-    return Object.fromEntries(['tenantId', 'resourceId', 'workId', 'revision', 'planHash'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
-  });
+  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController>();
+  const [initial] = useState(() => Object.fromEntries(new URLSearchParams(location.search)));
+  const resources = directory.resources.filter(r => r.operations.some(op => op === 'operation.get-commit-work' || op === 'operation.list-commit-work'));
+  const selected = resources.find(r => r.resourceId === resourceId);
+
   useEffect(() => {
     if (directory.loading || directory.problem || !directory.tenantId) return;
-    form.setFieldValue('tenantId', directory.tenantId);
-    if (initialQuery.resourceId && initialQuery.workId) {
-      const pinned = initialQuery.revision && initialQuery.planHash ? { workId: initialQuery.workId, revision: initialQuery.revision, planHash: initialQuery.planHash } : undefined;
-      void load({ tenantId: directory.tenantId, resourceId: initialQuery.resourceId, workId: initialQuery.workId }, undefined, pinned);
-    }
+    const id = initial.resourceId || resources[0]?.resourceId;
+    if (id) void load(id, undefined, initial.workId ? { workId: initial.workId, revision: initial.revision, planHash: initial.planHash } : undefined);
+    return () => request.current?.abort();
   }, [directory]);
 
-  async function load(fields: Query, previous?: Result, expected?: WorkSummary) {
-    const query = { tenantId: fields.tenantId.trim(), resourceId: fields.resourceId.trim(), workId: fields.workId.trim() };
-    setBusy('query');
-    setProblem(undefined);
-    setResult(previous);
+  function begin() {
+    request.current?.abort();
+    const controller = new AbortController(); request.current = controller;
+    setProblem(undefined); setWork(undefined); setStale(false); setAuditOpen(false); setBusy(true);
+    return controller;
+  }
+  function failed(error: unknown, controller: AbortController) {
+    if (controller.signal.aborted) return;
+    setProblem(error);
+    if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
+      setHistory(undefined); setWork(undefined);
+      if (error.status === 401) location.replace('/login');
+    }
+  }
+  async function readWork(id: string, row: { workId: string }, expected: WorkSummary | undefined, signal: AbortSignal) {
+    const scope = { tenantId: directory.tenantId, resourceId: id };
+    const loaded = await getWork(scope, row.workId, expected, signal);
+    const resource = resources.find(r => r.resourceId === id);
+    if (resource?.kind === 'object-library' && resource.libraryId) {
+      loaded.configurationRevision = (await getLibrary({ ...scope, libraryId: resource.libraryId }, signal))?.revision;
+    } else if (resource?.kind === 'egress-target' && resource.egressId) {
+      loaded.configurationRevision = (await getEgress({ ...scope, egressId: resource.egressId }, signal)).revision;
+    }
+    return loaded;
+  }
+  async function load(id: string, before?: string, direct?: { workId: string; revision?: string; planHash?: string }) {
+    const controller = begin(); setResourceId(id); setHistory(undefined); setBeforeRevision(before);
+    const scope = { tenantId: directory.tenantId, resourceId: id };
+    const resource = resources.find(r => r.resourceId === id);
     try {
-      const work = await getWork(query, query.workId, previous?.work ?? expected);
-      setResult({ query, work });
-    } catch (error) {
-      setProblem(error);
-      if (error instanceof ControlError && error.status === 401) setHistory(undefined);
-      if (previous && !(error instanceof ControlError && [401, 403, 404].includes(error.status))) {
-        setResult({ ...previous, stale: true });
-      } else {
-        setResult(undefined);
+      let first: WorkSummary | undefined;
+      if (resource?.operations.includes('operation.list-commit-work')) {
+        const page = await listWork(scope, before, controller.signal);
+        if (controller.signal.aborted) return;
+        setHistory(page); first = page.items[0];
       }
-    } finally {
-      setBusy(undefined);
-    }
+      const target = direct || first;
+      if (target && resource?.operations.includes('operation.get-commit-work')) {
+        const expected = target.revision ? { ...target, revision: target.revision } : undefined;
+        const loaded = await readWork(id, target, expected, controller.signal);
+        if (!controller.signal.aborted) setWork(loaded);
+      } else if (direct && !resource) throw new ControlError(403);
+    } catch (error) { failed(error, controller); }
+    finally { if (!controller.signal.aborted) setBusy(false); }
   }
-
-  async function loadHistory(fields: Scope, beforeRevision?: string) {
-    const scope = { tenantId: fields.tenantId.trim(), resourceId: fields.resourceId.trim() };
-    setBusy('history');
-    setProblem(undefined);
-    setHistory(undefined);
-    setResult(undefined);
+  async function openWork(row: WorkSummary, refresh = false) {
+    if (!selected?.operations.includes('operation.get-commit-work')) return;
+    const previous = refresh ? work : undefined;
+    const controller = begin();
+    if (previous) setWork(previous);
     try {
-      setHistory({ scope, beforeRevision, page: await listWork(scope, beforeRevision) });
+      const loaded = await readWork(resourceId, row, row, controller.signal);
+      if (!controller.signal.aborted) setWork(loaded);
     } catch (error) {
-      setProblem(error);
-    } finally {
-      setBusy(undefined);
+      failed(error, controller);
+      if (!controller.signal.aborted && previous && !(error instanceof ControlError && [401, 403, 404].includes(error.status))) { setWork(previous); setStale(true); }
     }
+    finally { if (!controller.signal.aborted) setBusy(false); }
   }
-
-  async function openHistory() {
-    const scope = await form.validateFields(['resourceId']).catch(() => undefined);
-    if (scope) await loadHistory({ tenantId: directory.tenantId, resourceId: scope.resourceId });
-  }
-
-  function openWork(scope: Scope, row: WorkSummary) {
-    form.setFieldValue('workId', row.workId);
-    return load({ ...scope, workId: row.workId }, undefined, row);
-  }
-
   async function exitSession() {
-    setBusy('logout');
-    try {
-      await logout();
-      location.assign('/login');
-    } catch (error) {
-      setProblem(error);
-      if (error instanceof ControlError && error.status === 401) {
-        setResult(undefined);
-        setHistory(undefined);
-      }
-      setBusy(undefined);
-    }
+    const controller = begin(); setHistory(undefined);
+    try { await logout(); location.assign('/login'); }
+    catch (error) { failed(error, controller); setBusy(false); }
   }
-
-  const scope = result?.query ?? history?.scope;
-  return (
-    <ConsoleLayout directory={directory} page="installations" context={[directory.tenantId, ...(scope ? [scope.resourceId] : [])]}
-      busy={!!busy} loggingOut={busy === 'logout'} onLogout={exitSession}>
-      <h1>安装记录</h1>
-      {problem !== undefined && <Alert className="policy-alert" showIcon type="warning" message={controlMessage(problem)}
-        action={problem instanceof ControlError && problem.status === 401 ? <Button type="link" href="/login">重新登录</Button> : undefined} />}
-      <Card className="policy-scope">
-        <ProForm<Query> form={form} layout="inline" initialValues={initialQuery} onFinish={fields => load({ ...fields, tenantId: directory.tenantId })} disabled={!!busy}
-          onValuesChange={changed => {
-            setProblem(undefined);
-            if ('tenantId' in changed || 'resourceId' in changed) {
-              setHistory(undefined);
-              form.setFieldValue('workId', '');
-            }
-            setResult(undefined);
-          }}
-          submitter={{ searchConfig: { submitText: '查询工作记录' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'query' } }}>
-          <ProFormSelect name="resourceId" label="资源" width={280} rules={[{ required: true }]}
-            options={directory.resources.filter(r => r.operations.some(op => op === 'operation.get-commit-work' || op === 'operation.list-commit-work')).map(r => ({ label: r.alias || r.resourceId, value: r.resourceId }))} />
-          <ProFormText name="workId" label="工作 ID" rules={[{ required: true, pattern: /^work-[a-f0-9]{64}$/, message: '请输入提交生成的工作 ID。' }]} />
-          <Button htmlType="button" aria-label="查看历史" loading={busy === 'history'} disabled={!!busy} onClick={openHistory}>查看历史</Button>
-        </ProForm>
-      </Card>
-      {history && (
-        <Card className="policy-work" title="提交历史" extra={(
-          <Space wrap>
-            {history.beforeRevision && <Button disabled={!!busy} onClick={() => loadHistory(history.scope)}>查看最新</Button>}
-            {history.page.nextBeforeRevision && <Button disabled={!!busy} onClick={() => loadHistory(history.scope, history.page.nextBeforeRevision)}>查看更早</Button>}
-          </Space>
-        )}>
-          <Table<WorkSummary> size="small" tableLayout="fixed" rowKey="workId" dataSource={history.page.items} pagination={false}
-            locale={{ emptyText: '没有更早的提交' }} columns={[
-              { title: '提交版本', dataIndex: 'revision', width: 76 },
-              { title: '工作 ID', dataIndex: 'workId', render: (id: string) => <code>{id}</code> },
-              { title: '安装记录', key: 'details', width: 84, render: (_, row) => (
-                <Button type="link" disabled={!!busy} aria-label={`查看版本 ${row.revision} 的安装记录`} onClick={() => openWork(history.scope, row)}>查看</Button>
-              ) },
-            ]} />
-        </Card>
-      )}
-      {result && (
-        <Card className="policy-work" title="工作记录" extra={<Button loading={busy === 'query'} disabled={!!busy} onClick={() => load(result.query, result)}>刷新状态</Button>}>
-          <WorkRecord work={result.work} verified stale={result.stale} />
-        </Card>
-      )}
-    </ConsoleLayout>
-  );
+  const status = problem instanceof ControlError && problem.status === 403 ? 'forbidden' : problem instanceof ControlError && problem.status === 404 ? 'not_found' : 'unknown';
+  return <ConsoleLayout directory={directory} page="installations" context={[directory.tenantId, ...(selected ? [resourceLabel(selected)] : [])]}
+    jumpResourceId={resourceId} busy={busy} onLogout={exitSession}>
+    <h1>安装记录</h1>
+    <div className="sy-surface">
+      <div className="sy-toolbar sy-role-filters">
+        <ResourceSelect resources={resources} value={resourceId || undefined} onChange={id => void load(id)} />
+        <Button loading={busy} disabled={!resourceId || busy} onClick={() => void load(resourceId)}>刷新</Button>
+        <Button type="text" onClick={() => window.dispatchEvent(new Event('switchyard:find-record'))}>按编号查找</Button>
+      </div>
+      {problem !== undefined && <div className="sy-install-message"><InlineStateBanner status={status}
+        title={problem instanceof ControlError && problem.status === 503 ? '服务暂时不可用' : controlMessage(problem)}
+        actions={<Button onClick={() => void load(resourceId)}>重试</Button>} /></div>}
+      {history && history.items.length > 0 && <>
+        <Table<WorkSummary> className="sy-table" size="small" rowKey="workId" dataSource={history.items} pagination={false} loading={busy}
+          rowClassName={row => `sy-role-row${work?.workId === row.workId ? ' sy-install-selected' : ''}`}
+          onRow={row => ({ tabIndex: 0, onClick: event => { if (!busy && !(event.target as HTMLElement).closest('button')) void openWork(row); },
+            onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') void openWork(row); } })}
+          columns={[
+            { title: '版本', key: 'revision', render: (_, row, index) => <Space>版本 {row.revision}{!beforeRevision && index === 0 && <Tag>当前最新</Tag>}</Space> },
+            { title: '变更类型', key: 'kind', render: (_, row) => selected?.kind === 'object-library' || selected?.kind === 'egress-target' || !row.planHash ? '仅保存配置' : '策略变更' },
+            { title: '操作', key: 'open', width: 100, render: (_, row) => <Button type="link" disabled={busy || !selected?.operations.includes('operation.get-commit-work')} aria-label={`查看版本 ${row.revision} 的安装记录`} onClick={() => void openWork(row)}>查看</Button> },
+          ]} />
+        {(beforeRevision || history.nextBeforeRevision) && <div className="sy-pager"><Space>
+          {beforeRevision && <Button disabled={busy} onClick={() => void load(resourceId)}>查看最新</Button>}
+          {history.nextBeforeRevision && <Button disabled={busy} onClick={() => void load(resourceId, history.nextBeforeRevision)}>查看更早</Button>}
+        </Space></div>}
+      </>}
+      {!busy && problem === undefined && history?.items.length === 0 && <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description="这个对象还没有提交过变更" />}
+      {!busy && !resources.length && !directory.loading && <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可查看的对象" />}
+      {!busy && selected && !selected.operations.includes('operation.list-commit-work') && !work && problem === undefined &&
+        <Empty className="sy-install-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前权限仅支持按编号查看记录" />}
+    </div>
+    {work && <section className="sy-surface sy-install-detail" aria-label="安装详情"><div className="sy-install-detail-heading"><h2>版本 {work.revision}</h2><Space>{selected?.operations.includes('audit.get-event') && <Button onClick={() => setAuditOpen(true)}>查看关联审计</Button>}<Button disabled={busy} onClick={() => void openWork(work, true)}>刷新状态</Button></Space></div><WorkRecord work={work} resourceId={resourceId} configurationOnly={selected?.kind === 'object-library' || selected?.kind === 'egress-target'} verified stale={stale} /></section>}
+    {auditOpen && work && <AuditDetail scope={{ tenantId: directory.tenantId, resourceId }} work={work} eventId={work.workId} onClose={() => setAuditOpen(false)} onAccessLost={error => { request.current?.abort(); setAuditOpen(false); setWork(undefined); setHistory(undefined); setProblem(error); if (error instanceof ControlError && error.status === 401) location.replace('/login'); }} />}
+  </ConsoleLayout>;
 }

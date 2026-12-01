@@ -43,6 +43,9 @@ func (s *Service) ListConsoleTenants(ctx context.Context, in *v1.ListConsoleTena
 		return nil, mapError(err)
 	}
 	out := &v1.ListConsoleTenantsResponse{Tenants: make([]*v1.ConsoleTenant, 0, len(items)), Complete: complete}
+	if named, ok := s.auth.(interface{ AuthenticatedDisplayName(context.Context) string }); ok {
+		out.DisplayName = named.AuthenticatedDisplayName(ctx)
+	}
 	for _, item := range items {
 		out.Tenants = append(out.Tenants, &v1.ConsoleTenant{TenantId: item.TenantID, AuthorizationRevision: item.AuthorizationRevision})
 	}
@@ -62,7 +65,11 @@ func (s *Service) ListConsoleResources(ctx context.Context, in *v1.ListConsoleRe
 	}
 	out := &v1.ListConsoleResourcesResponse{TenantId: access.TenantID, AuthorizationRevision: access.AuthorizationRevision, Resources: make([]*v1.ConsoleResource, 0, len(access.Resources))}
 	for _, r := range access.Resources {
-		out.Resources = append(out.Resources, &v1.ConsoleResource{ResourceId: r.ResourceID, Operations: r.Operations, Kind: r.Kind, Revision: r.Revision, Availability: r.Availability})
+		item := &v1.ConsoleResource{ResourceId: r.ResourceID, Operations: r.Operations, Kind: r.Kind, Revision: r.Revision, Availability: r.Availability, LibraryId: r.LibraryID, EgressId: r.EgressID, Alias: r.Alias}
+		if role := r.RoleSubject; role != nil {
+			item.RoleSubject = &v1.RoleBindingSubject{TenantId: role.TenantID, NodeId: role.NodeID, IngressPointId: role.IngressPointID, SubjectId: role.SubjectID}
+		}
+		out.Resources = append(out.Resources, item)
 	}
 	return out, nil
 }

@@ -334,9 +334,9 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
         </Dropdown>
         <Breadcrumb className="sy-scope" items={scope.map(s => ({ title: s.href ? <a href={s.href}>{s.title}</a> : s.title }))} />
         <span className="sy-topbar__spacer" />
-        <Tooltip title="按租户、资源和完整 Work ID 直达">
-          <button type="button" className="sy-jump" aria-label="跳转到工作记录" onClick={onOpenJump}>
-            <SearchOutlined /><span>跳转到工作记录</span><kbd>Ctrl K</kbd>
+        <Tooltip title="按提交编号查找记录">
+          <button type="button" className="sy-jump" aria-label="按编号查找记录" onClick={onOpenJump}>
+            <SearchOutlined /><span>按编号查找记录</span><kbd>Ctrl K</kbd>
           </button>
         </Tooltip>
         <Dropdown trigger={['click']} menu={{ items: [{ key: 'logout', label: '退出登录', disabled: !onLogout, onClick: onLogout }] }}>
@@ -449,19 +449,14 @@ export function VersionTruthRail({ stations, links, mode = 'network' }: {
           <li className="sy-truth__station" data-tone={STATUS_META[s.status].tone}>
             <span className="sy-truth__title">{STATION_TITLE[s.key]}</span>
             <span className="sy-truth__node"><StatusGlyph status={s.status} size={14} /></span>
-            {s.rev ? <code className="sy-mono sy-truth__rev">r{s.rev}</code> : <span className="sy-truth__rev is-empty">—</span>}
-            <StatusBadge status={s.status} size="sm" />
+            {s.rev ? <span className="sy-mono sy-truth__rev">版本 {s.rev}</span> : <span className="sy-truth__rev is-empty">—</span>}
+            {s.status !== 'config_only' && <StatusBadge status={s.status} size="sm" />}
             {s.caption && <span className="sy-truth__caption">{s.caption}</span>}
           </li>
           {i < visibleLinks.length && <RailConnector {...visibleLinks[i]} />}
         </Fragment>
       ))}
-      {mode === 'config_only' && (
-        <li className="sy-truth__config-note" role="note">
-          <StatusBadge status="config_only" size="sm" />
-          <span>此工作仅保存配置，不安装网络规则（无节点确认与原生观察阶段）。</span>
-        </li>
-      )}
+
     </ol>
   );
 }
@@ -516,7 +511,7 @@ export function SemanticDiffCard({ moves, flows, verdict }: {
         {moves.map(m => (
           <li key={m.ruleId} className={`sy-diff__move is-${MOVE_OP[m.op].cls}`}>
             <span className="sy-diff__op">{MOVE_OP[m.op].icon}<span className="tnum">{MOVE_OP[m.op].text(m)}</span></span>
-            <HashChip value={m.ruleId} label="Rule ID" kind="rule" copyable={false} />
+
             <span className="sy-diff__summary">{m.summary}</span>
             {!!m.preservedFields && (
               <span className="sy-diff__keep" title="这些字段未在本次编辑中改动，将原样保留">
@@ -591,7 +586,7 @@ export function FloatingBatchBar({ count, hint, children, onClear }: {
 /** 服务端快照游标分页：不伪造总数或页码；快照变化或刷新失败时禁止翻页并要求重读第一页 */
 export function CursorPager({
   pageSize,
-  pageSizeOptions = [8, 20, 50],
+  pageSizeOptions = [],
   onPageSize,
   hasPrev,
   hasNext,
@@ -612,10 +607,12 @@ export function CursorPager({
   snapshotStale?: boolean;
   onResetFirstPage?: () => void;
 }) {
+  if (!hasPrev && !hasNext && !snapshotStale) return null;
   return (
     <nav className="sy-pager" aria-label="分页">
       <span className="sy-pager__meta">
-        <span>{sortHint} · 每页</span>
+        <span>{sortHint}</span>
+        {pageSizeOptions.length > 1 && <><span> · 每页</span>
         <Select
           size="small"
           variant="borderless"
@@ -624,7 +621,7 @@ export function CursorPager({
           onChange={onPageSize}
           options={pageSizeOptions.map(v => ({ value: v, label: v }))}
         />
-        <span>条</span>
+        <span>条</span></>}
         {snapshotStale && <span className="sy-pager__stale">快照已变化</span>}
       </span>
       <Space size={4}>
@@ -632,8 +629,8 @@ export function CursorPager({
           <Button size="small" type="primary" onClick={onResetFirstPage}>从第一页重读</Button>
         ) : (
           <>
-            <Button size="small" icon={<LeftOutlined />} disabled={snapshotStale || !hasPrev} onClick={onPrev}>上一页</Button>
-            <Button size="small" disabled={snapshotStale || !hasNext} onClick={onNext}>下一页<RightOutlined /></Button>
+            <Button size="small" aria-label="上一页" icon={<LeftOutlined aria-hidden />} disabled={snapshotStale || !hasPrev} onClick={onPrev}>上一页</Button>
+            <Button size="small" aria-label="下一页" disabled={snapshotStale || !hasNext} onClick={onNext}>下一页<RightOutlined aria-hidden /></Button>
           </>
         )}
       </Space>

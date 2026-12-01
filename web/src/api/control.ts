@@ -50,7 +50,7 @@ export type Installation = {
   desiredRevision?: string;
   nodes: NodeInstallation[];
 };
-export type VerifiedWork = WorkSummary & { installation?: Installation; bindingInstallation?: BindingInstallation };
+export type VerifiedWork = WorkSummary & { configurationRevision?: string; installation?: Installation; bindingInstallation?: BindingInstallation };
 export type Candidate = { encoded: string; digest: string };
 type CompilationFailure = { code: string; field?: string; nodeId?: string };
 const maxIntentBytes = 512 * 1024;
@@ -223,9 +223,10 @@ function readWorkSummary(value: unknown): WorkSummary {
   return { workId: value.workId, revision: value.revision, planHash, artifactDigest };
 }
 
-export async function listWork(scope: Scope, beforeRevision?: string): Promise<WorkHistoryPage> {
+export async function listWork(scope: Scope, beforeRevision?: string, signal?: AbortSignal): Promise<WorkHistoryPage> {
   if (beforeRevision !== undefined && !isRevision(beforeRevision)) throw new ControlError(400);
   const { data, response } = await client.GET('/v1/commit-works', {
+    signal,
     params: { query: { tenantId: scope.tenantId, resourceId: scope.resourceId, beforeRevision, pageSize: workPageSize } },
   });
   requireSuccess(response);
@@ -237,16 +238,16 @@ export async function listWork(scope: Scope, beforeRevision?: string): Promise<W
   const nextBeforeRevision = data.nextBeforeRevision === '0' ? undefined : data.nextBeforeRevision;
   const last = items.at(-1)?.revision;
   const expectedNext = last && BigInt(last) > 1n ? last : undefined;
-  if (beforeRevision === undefined && top === 0n ||
-      items.length !== Number(top < BigInt(workPageSize) ? top : BigInt(workPageSize)) ||
+  if (items.length !== Number(top < BigInt(workPageSize) ? top : BigInt(workPageSize)) ||
       items.some((row, index) => BigInt(row.revision) !== top - BigInt(index)) ||
       new Set(items.map(row => row.workId)).size !== items.length || nextBeforeRevision !== expectedNext) invalidResult();
   return { items, nextBeforeRevision };
 }
 
-export async function getWork(scope: Scope, workId: string, expected?: WorkSummary): Promise<VerifiedWork> {
+export async function getWork(scope: Scope, workId: string, expected?: WorkSummary, signal?: AbortSignal): Promise<VerifiedWork> {
   if (!workID.test(workId)) throw new ControlError(400);
   const { data, response } = await client.GET('/v1/commit-work', {
+    signal,
     params: { query: { tenantId: scope.tenantId, resourceId: scope.resourceId, workId } },
   });
   requireSuccess(response);

@@ -417,7 +417,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	conflictBrowser := mode == "serve-routed-conflict" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "2"
 	mixedBrowser := mode == mixedReleaseMode && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "3"
-	if mode == "serve-console" || mode == inventoryConsoleMode || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" || conflictBrowser || mixedBrowser {
+	if mode == "serve-console" || mode == inventoryConsoleMode || catalogConsoleFixture() || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" || conflictBrowser || mixedBrowser {
 		config.WebRoot = "/tmp/web-dist"
 	}
 	if mode == "serve-grpc" {
@@ -514,10 +514,6 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		verifyServeTestOperations(t, ctx, config.ProbeListen)
 		verifyServeTestOperations(t, ctx, peerConfig.ProbeListen)
 	}
-	if conflictBrowser || mixedBrowser {
-		writeServeTestFile(t, "/tmp/console-ready", []byte("ready\n"))
-	}
-
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -561,6 +557,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == objectLibraryServeMode {
 		serveTestObjectLibraries(t, ctx, dir, operator, config, client, peer, pem, machines, initial, actor)
+		if catalogConsoleFixture() {
+			return
+		}
 		serveTestAudit(t, ctx, dir, operator, config, client, peer, pem, machines, initial["tenant-a"], actor, firstReplica, secondReplica, intent,
 			domain.ObjectLibraryResourceID("tenant-a", "集合-α"), 3, 3, v1.AuditMutation_AUDIT_MUTATION_OBJECT_LIBRARY)
 		return

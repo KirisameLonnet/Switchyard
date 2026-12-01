@@ -1,76 +1,36 @@
-import { Alert, Descriptions, Space, Table, Tag, Typography } from 'antd';
-import type { Installation, NodeConflictReason, NodeInstallation, VerifiedWork } from '../api/control';
-import type { BindingNativeHealth } from '../api/binding-installation';
-
-const phases: Record<Installation['phase'], { text: string; color?: string }> = {
-  awaiting: { text: '待节点确认', color: 'blue' },
-  partial: { text: '部分节点已确认', color: 'gold' },
-  confirmed: { text: '已确认', color: 'green' },
-  superseded: { text: '已被更新版本替换' },
-  unknown: { text: '状态未知', color: 'orange' },
-  conflicted: { text: '受管资源冲突', color: 'red' },
-};
-
-const conflictReasons: Record<NodeConflictReason, string> = {
-  'nftables-attachment-changed': 'nftables 链挂接已变化',
-  'nftables-owned-chain-changed': 'nftables 受管链已变化',
-  'routed-dependency-held': '下游冲突，入口已暂停',
-  'opnsense-owned-gateway-changed': 'OPNsense 受管 PF 规则已变化',
-};
-
-const bindingHealth: Record<BindingNativeHealth, { text: string; color?: string }> = {
-  unobserved: { text: '尚无原生观察' }, fresh: { text: '观察新鲜且匹配', color: 'green' },
-  stale: { text: '观察已过期', color: 'orange' }, conflicted: { text: '原生状态冲突', color: 'red' }, unknown: { text: '原生状态未知', color: 'orange' },
-};
-
-function Phase({ phase, stale }: { phase: Installation['phase']; stale?: boolean }) {
-  const { text, color } = phases[phase];
-  return <Tag color={stale ? undefined : color}>{stale ? `${text}（上次查询）` : text}</Tag>;
+import { Collapse, Descriptions, Table, Typography } from 'antd';
+import type { VerifiedWork } from '../api/control';
+import { HashChip, InlineStateBanner, StatusBadge, VersionTruthRail } from './clear-track';
+import { workPresentation, type InstallationRow } from './work-status';
+function Diagnostic({ row, work }: { row: InstallationRow; work: VerifiedWork }) {
+  const commands = row.conflictReason?.startsWith('nftables-') ? 'nft -j list ruleset\nip -j -4 rule show\nip -j -6 rule show' : row.conflictReason === 'opnsense-owned-gateway-changed' ? "pfctl -a '*' -sr\npfctl -s Tables" : undefined;
+  return <div className="sy-native-detail">
+    {row.status === 'conflict' ? <><div className="sy-binding-compare"><section><span>期望配置</span><strong>版本 {work.revision}</strong></section><span /><section><span>节点观察</span><strong>{row.label}</strong><p>{row.confirmedRevision ? `最近确认：版本 ${row.confirmedRevision}` : '尚未确认'}</p></section></div><p>核实外部修改后，通过新的提交调整策略。</p></> : <p>{row.label}</p>}
+    {commands && <Collapse className="sy-binding-details" size="small" items={[{ key: 'commands', label: '只读核查命令', children: <Typography.Paragraph className="sy-command" copyable={{ text: commands }}><pre>{commands}</pre></Typography.Paragraph> }]} />}
+  </div>;
 }
-
-export function WorkRecord({ work, verified, stale }: { work: VerifiedWork; verified: boolean; stale?: boolean }) {
-  const installation = work.installation;
-  const binding = work.bindingInstallation;
-  return (
-    <>
-      {stale && <Alert className="policy-alert" type="warning" showIcon message="安装数据已过期，以下为上次查询结果。" />}
-      <Descriptions column={1} size="small" items={[
-        { key: 'id', label: '工作 ID', children: <Typography.Text copyable>{work.workId}</Typography.Text> },
-        { key: 'revision', label: '提交版本', children: work.revision },
-        { key: 'result', label: '工作状态', children: verified ? '意图提交已核对' : '工作记录待核对' },
-        ...(work.planHash ? [{ key: 'plan', label: '计划摘要', children: <Typography.Text code copyable>{work.planHash}</Typography.Text> }] : []),
-        { key: 'desired', label: '查询时目标版本', children: binding?.desiredRevision ?? installation?.desiredRevision ?? '未知' },
-        { key: 'install', label: '节点安装状态', children: binding ? <Phase phase={binding.phase} stale={stale} /> : installation ? <Phase phase={installation.phase} stale={stale} /> : '安装未确认' },
-      ]} />
-      {binding && <Descriptions column={1} size="small" items={[
-        { key: 'node', label: '节点 / 命名空间', children: binding.nodeId ? `${binding.nodeId} / ${binding.namespaceId}` : '未知' },
-        { key: 'assigned', label: '分配版本', children: binding.assignedRevision ?? (binding.phase === 'unknown' ? '未知' : '尚未分配') },
-        { key: 'confirmed', label: '最近确认版本', children: binding.confirmedRevision ?? (binding.phase === 'unknown' ? '未知' : '尚未确认') },
-        { key: 'health', label: '查询时原生状态', children: <Tag color={stale ? undefined : bindingHealth[binding.nativeHealth].color}>{bindingHealth[binding.nativeHealth].text}{stale ? '（上次查询）' : ''}</Tag> },
-        { key: 'time', label: '最近原生观察', children: binding.nativeObservedAt ? new Date(binding.nativeObservedAt).toLocaleString('zh-CN', { hour12: false }) : '—' },
-        ...(binding.receiptDigest ? [{ key: 'receipt', label: '签名回执摘要', children: <Typography.Text code copyable>{binding.receiptDigest}</Typography.Text> }] : []),
-        ...(binding.nativeDigest ? [{ key: 'native', label: '原生观察摘要', children: <Typography.Text code copyable>{binding.nativeDigest}</Typography.Text> }] : []),
+export function WorkRecord({ work, verified, stale, resourceId = '', configurationOnly }: { work: VerifiedWork; verified: boolean; stale?: boolean; resourceId?: string; configurationOnly?: boolean }) {
+  const view = workPresentation(work, resourceId);
+  return <section aria-label="提交记录">
+    {stale && <InlineStateBanner status="stale" title="刷新失败，显示上次查询结果" />}
+    <div className="sy-work-heading"><StatusBadge status={view.status} label={`${view.label}${stale ? '（上次查询）' : ''}`} />{!verified && <StatusBadge status="unknown" label="记录待核对" />}</div>
+    <div className="sy-truth-container"><VersionTruthRail stations={view.stations} links={view.links} mode={configurationOnly || view.configOnly ? 'config_only' : 'network'} /></div>
+    {view.rows.length > 0 && <Table<InstallationRow> className="sy-table" aria-label="逐节点安装观察" rowKey={row => JSON.stringify([row.nodeId, row.namespaceId])} dataSource={view.rows} size="small" pagination={false} scroll={{ x: 760 }}
+      expandable={{ expandedRowRender: row => <Diagnostic row={row} work={work} />, rowExpandable: row => row.status === 'conflict' || !!row.conflictReason }}
+      columns={[
+        { title: '节点', dataIndex: 'nodeId', width: 140 }, { title: '命名空间', dataIndex: 'namespaceId', width: 150 },
+        { title: '安装状态', key: 'state', width: 200, render: (_, row) => <StatusBadge status={row.status} label={`${row.label}${stale ? '（上次查询）' : ''}`} /> },
+        { title: '最近确认版本', key: 'revision', width: 150, render: (_, row) => row.confirmedRevision ? <span aria-label={`历史确认版本：${row.confirmedRevision}`}>版本 {row.confirmedRevision}{row.confirmedRevision !== work.revision ? ' · 历史确认' : ''}</span> : '尚未确认' },
       ]} />}
-      {installation && installation.nodes.length > 0 && (
-        <Table<NodeInstallation>
-          aria-label="逐节点安装观察"
-          rowKey={node => JSON.stringify([node.nodeId, node.namespaceId])}
-          dataSource={installation.nodes} pagination={false} size="small" scroll={{ x: 820 }}
-          columns={[
-            { title: '节点', dataIndex: 'nodeId', width: 145 },
-            { title: '命名空间', dataIndex: 'namespaceId', width: 160 },
-            { title: '安装状态', key: 'phase', width: 155, render: (_, node) => (
-              <Space direction="vertical" size={2}>
-                <Phase phase={node.phase} stale={stale} />
-                {node.conflictReason && <Typography.Text type="secondary">{conflictReasons[node.conflictReason]}</Typography.Text>}
-              </Space>
-            ) },
-            { title: '最近确认版本', key: 'revision', width: 104, render: (_, node) => node.confirmedRevision ?? '—' },
-            { title: '签名观察摘要', key: 'digest', render: (_, node) => node.observedDigest
-              ? <Typography.Text code copyable>{node.observedDigest}</Typography.Text> : '—' },
-          ]}
-        />
-      )}
-    </>
-  );
+    <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <>
+      <Descriptions size="small" column={1} items={[
+        { key: 'id', label: '提交编号', children: <HashChip value={work.workId} label="提交编号" /> },
+        { key: 'revision', label: '提交版本', children: work.revision },
+        ...(resourceId ? [{ key: 'resource', label: '资源 ID', children: <HashChip value={resourceId} label="资源 ID" /> }] : []),
+        ...(work.planHash ? [{ key: 'plan', label: 'PlanHash', children: <HashChip value={work.planHash} label="PlanHash" /> }] : []),
+        ...(work.artifactDigest ? [{ key: 'artifact', label: '制品摘要', children: <HashChip value={work.artifactDigest} label="制品摘要" /> }] : []),
+      ]} />
+      <Typography.Paragraph copyable={{ text: JSON.stringify(work, null, 2) }}><pre className="sy-request-json">{JSON.stringify(work, null, 2)}</pre></Typography.Paragraph>
+    </> }]} />
+  </section>;
 }

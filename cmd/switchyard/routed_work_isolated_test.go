@@ -266,6 +266,7 @@ func serveTestRoutedWork(t *testing.T, ctx context.Context, dir string, config s
 
 func serveRoutedBrowserStage(t *testing.T, ctx context.Context, stage string, workIDs ...string) {
 	t.Helper()
+	writeServeTestFile(t, "/tmp/console-ready", []byte("ready\n"))
 	writeServeTestFile(t, "/tmp/console-entries-"+stage+".json", []byte(testJSON(t, workIDs)))
 	waitRoutedPreflight(t, ctx, "console-"+stage)
 }

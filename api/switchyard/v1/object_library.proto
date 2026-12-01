@@ -9,6 +9,9 @@ option go_package = "switchyard/api/switchyard/v1;v1";
 
 // Versioned address/source configuration. Publication never installs rules.
 service ObjectLibraryService {
+  rpc GetObjectLibrarySources(GetObjectLibrarySourcesRequest) returns (GetObjectLibrarySourcesResponse) {
+    option (google.api.http) = {get: "/v1/object-library/sources"};
+  }
   rpc GetObjectLibrary(GetObjectLibraryRequest) returns (GetObjectLibraryResponse) {
     option (google.api.http) = {get: "/v1/object-library"};
   }
@@ -18,6 +21,27 @@ service ObjectLibraryService {
   rpc SubmitObjectLibrary(SubmitObjectLibraryRequest) returns (SubmitObjectLibraryResponse) {
     option (google.api.http) = {post: "/v1/object-library:submit" body: "*"};
   }
+}
+
+message GetObjectLibrarySourcesRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Imported source choices, never arbitrary browser-supplied source content.
+message ObjectLibrarySourceOption {
+  ObjectLibraryRuleSource reference = 1;
+  string format = 2;
+  string imported_at = 3;
+  uint32 prefix_count = 4;
+}
+
+message GetObjectLibrarySourcesResponse {
+  string tenant_id = 1;
+  string library_id = 2;
+  string resource_id = 3;
+  uint64 source_generation = 4;
+  repeated ObjectLibrarySourceOption sources = 5;
 }
 
 message ObjectLibraryAddressMember {

@@ -25,9 +25,39 @@ const MaxRequestBytes = 512 << 10
 const MaxResponseBytes = 4 << 20
 
 type Operations interface {
+	GetObjectLibrarySources(context.Context, controller.CurrentIntentRequest) (domain.ObjectLibrarySourcesRegistration, error)
 	GetObjectLibrary(context.Context, controller.ObjectLibraryReadRequest) (controller.ObjectLibraryRecord, error)
 	PreviewObjectLibrary(context.Context, controller.PreviewIntentRequest) (controller.ObjectLibraryPreview, error)
 	SubmitObjectLibrary(context.Context, controller.CommitRequest) (controller.CommitResult, error)
+}
+
+func (s *Service) sources(ctx context.Context, in *v1.GetObjectLibrarySourcesRequest) (*v1.GetObjectLibrarySourcesResponse, error) {
+	if in == nil || !knownMessage(in.ProtoReflect()) || !(domain.ObjectLibraryScope{TenantID: in.TenantId, LibraryID: in.LibraryId}).Valid() {
+		return nil, invalid()
+	}
+	p, err := s.principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resource := domain.ObjectLibraryResourceID(in.TenantId, in.LibraryId)
+	result, err := s.operations.GetObjectLibrarySources(ctx, controller.CurrentIntentRequest{TenantID: in.TenantId, ResourceID: resource, ActorID: p.ID})
+	if ctx.Err() != nil {
+		return nil, unavailable("OBJECT_LIBRARY_SOURCES_UNAVAILABLE")
+	}
+	if err != nil {
+		return nil, mapError(err)
+	}
+	if result.TenantID != in.TenantId || result.LibraryID != in.LibraryId || result.Generation == 0 {
+		return nil, unavailable("OBJECT_LIBRARY_SOURCES_UNAVAILABLE")
+	}
+	out := &v1.GetObjectLibrarySourcesResponse{TenantId: in.TenantId, LibraryId: in.LibraryId, ResourceId: resource, SourceGeneration: result.Generation, Sources: make([]*v1.ObjectLibrarySourceOption, 0, len(result.Sources.Sources))}
+	for _, source := range result.Sources.Sources {
+		out.Sources = append(out.Sources, &v1.ObjectLibrarySourceOption{Reference: &v1.ObjectLibraryRuleSource{SourceId: source.SourceID, GroupId: source.GroupID, UpstreamVersion: source.UpstreamVersion, UpstreamSha256: source.UpstreamDigest}, Format: source.Format, ImportedAt: source.ImportedAt, PrefixCount: uint32(len(source.Prefixes))})
+	}
+	if proto.Size(out) > MaxResponseBytes {
+		return nil, unavailable("RESPONSE_UNAVAILABLE")
+	}
+	return out, nil
 }
 
 type Service struct {

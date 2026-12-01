@@ -124,7 +124,9 @@ type ListConsoleTenantsResponse struct {
 	Tenants []*ConsoleTenant       `protobuf:"bytes,1,rep,name=tenants,proto3" json:"tenants,omitempty"`
 	// False if an authorization snapshot could not be verified. No ID from
 	// that snapshot is disclosed; missing entries do not prove absence.
-	Complete      bool `protobuf:"varint,2,opt,name=complete,proto3" json:"complete,omitempty"`
+	Complete bool `protobuf:"varint,2,opt,name=complete,proto3" json:"complete,omitempty"`
+	// Display name from the authenticated, locally admitted session.
+	DisplayName   string `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -171,6 +173,13 @@ func (x *ListConsoleTenantsResponse) GetComplete() bool {
 		return x.Complete
 	}
 	return false
+}
+
+func (x *ListConsoleTenantsResponse) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
 }
 
 type ListConsoleResourcesRequest struct {
@@ -223,12 +232,20 @@ type ConsoleResource struct {
 	Operations []string               `protobuf:"bytes,2,rep,name=operations,proto3" json:"operations,omitempty"`
 	// policy, node, role-binding, object-library, egress-target, scope, or other.
 	Kind string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
-	// Policy revision: 0 means authorized but not yet published. Absent for
+	// Policy/object revision: 0 means authorized but not yet published. Absent for
 	// resources whose current value is obtained via a separate point read.
 	Revision *uint64 `protobuf:"varint,4,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
 	Alias    string  `protobuf:"bytes,5,opt,name=alias,proto3" json:"alias,omitempty"`
 	// ready, unpublished, unavailable, or point-read for non-policy resources.
-	Availability  string `protobuf:"bytes,6,opt,name=availability,proto3" json:"availability,omitempty"`
+	Availability string `protobuf:"bytes,6,opt,name=availability,proto3" json:"availability,omitempty"`
+	// Set only after reading this actor's authorized source registration.
+	// Use this ID with the object-library API; resource_id is not reversible.
+	LibraryId string `protobuf:"bytes,7,opt,name=library_id,json=libraryId,proto3" json:"library_id,omitempty"`
+	// Present only when the actor can also list this role's node inventory.
+	// alias is its independently registered alias; IDs remain exact context.
+	RoleSubject *RoleBindingSubject `protobuf:"bytes,8,opt,name=role_subject,json=roleSubject,proto3" json:"role_subject,omitempty"`
+	// Recovered only from the exact authorized, published target.
+	EgressId      string `protobuf:"bytes,9,opt,name=egress_id,json=egressId,proto3" json:"egress_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -305,6 +322,27 @@ func (x *ConsoleResource) GetAvailability() string {
 	return ""
 }
 
+func (x *ConsoleResource) GetLibraryId() string {
+	if x != nil {
+		return x.LibraryId
+	}
+	return ""
+}
+
+func (x *ConsoleResource) GetRoleSubject() *RoleBindingSubject {
+	if x != nil {
+		return x.RoleSubject
+	}
+	return nil
+}
+
+func (x *ConsoleResource) GetEgressId() string {
+	if x != nil {
+		return x.EgressId
+	}
+	return ""
+}
+
 type ListConsoleResourcesResponse struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	TenantId              string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -369,17 +407,18 @@ var File_switchyard_v1_console_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_console_proto_rawDesc = "" +
 	"\n" +
-	"\x1bswitchyard/v1/console.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x1b\n" +
+	"\x1bswitchyard/v1/console.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a switchyard/v1/role_binding.proto\"\x1b\n" +
 	"\x19ListConsoleTenantsRequest\"y\n" +
 	"\rConsoleTenant\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x14\n" +
 	"\x05alias\x18\x02 \x01(\tR\x05alias\x125\n" +
-	"\x16authorization_revision\x18\x03 \x01(\x04R\x15authorizationRevision\"p\n" +
+	"\x16authorization_revision\x18\x03 \x01(\x04R\x15authorizationRevision\"\x93\x01\n" +
 	"\x1aListConsoleTenantsResponse\x126\n" +
 	"\atenants\x18\x01 \x03(\v2\x1c.switchyard.v1.ConsoleTenantR\atenants\x12\x1a\n" +
-	"\bcomplete\x18\x02 \x01(\bR\bcomplete\"@\n" +
+	"\bcomplete\x18\x02 \x01(\bR\bcomplete\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\"@\n" +
 	"\x1bListConsoleResourcesRequest\x12!\n" +
-	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\"\xce\x01\n" +
+	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\"\xd0\x02\n" +
 	"\x0fConsoleResource\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
 	"resourceId\x12\x1e\n" +
@@ -389,7 +428,11 @@ const file_switchyard_v1_console_proto_rawDesc = "" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x1f\n" +
 	"\brevision\x18\x04 \x01(\x04H\x00R\brevision\x88\x01\x01\x12\x14\n" +
 	"\x05alias\x18\x05 \x01(\tR\x05alias\x12\"\n" +
-	"\favailability\x18\x06 \x01(\tR\favailabilityB\v\n" +
+	"\favailability\x18\x06 \x01(\tR\favailability\x12\x1d\n" +
+	"\n" +
+	"library_id\x18\a \x01(\tR\tlibraryId\x12D\n" +
+	"\frole_subject\x18\b \x01(\v2!.switchyard.v1.RoleBindingSubjectR\vroleSubject\x12\x1b\n" +
+	"\tegress_id\x18\t \x01(\tR\begressIdB\v\n" +
 	"\t_revision\"\xb0\x01\n" +
 	"\x1cListConsoleResourcesResponse\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x125\n" +
@@ -419,19 +462,21 @@ var file_switchyard_v1_console_proto_goTypes = []any{
 	(*ListConsoleResourcesRequest)(nil),  // 3: switchyard.v1.ListConsoleResourcesRequest
 	(*ConsoleResource)(nil),              // 4: switchyard.v1.ConsoleResource
 	(*ListConsoleResourcesResponse)(nil), // 5: switchyard.v1.ListConsoleResourcesResponse
+	(*RoleBindingSubject)(nil),           // 6: switchyard.v1.RoleBindingSubject
 }
 var file_switchyard_v1_console_proto_depIdxs = []int32{
 	1, // 0: switchyard.v1.ListConsoleTenantsResponse.tenants:type_name -> switchyard.v1.ConsoleTenant
-	4, // 1: switchyard.v1.ListConsoleResourcesResponse.resources:type_name -> switchyard.v1.ConsoleResource
-	0, // 2: switchyard.v1.ConsoleDirectoryService.ListConsoleTenants:input_type -> switchyard.v1.ListConsoleTenantsRequest
-	3, // 3: switchyard.v1.ConsoleDirectoryService.ListConsoleResources:input_type -> switchyard.v1.ListConsoleResourcesRequest
-	2, // 4: switchyard.v1.ConsoleDirectoryService.ListConsoleTenants:output_type -> switchyard.v1.ListConsoleTenantsResponse
-	5, // 5: switchyard.v1.ConsoleDirectoryService.ListConsoleResources:output_type -> switchyard.v1.ListConsoleResourcesResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	6, // 1: switchyard.v1.ConsoleResource.role_subject:type_name -> switchyard.v1.RoleBindingSubject
+	4, // 2: switchyard.v1.ListConsoleResourcesResponse.resources:type_name -> switchyard.v1.ConsoleResource
+	0, // 3: switchyard.v1.ConsoleDirectoryService.ListConsoleTenants:input_type -> switchyard.v1.ListConsoleTenantsRequest
+	3, // 4: switchyard.v1.ConsoleDirectoryService.ListConsoleResources:input_type -> switchyard.v1.ListConsoleResourcesRequest
+	2, // 5: switchyard.v1.ConsoleDirectoryService.ListConsoleTenants:output_type -> switchyard.v1.ListConsoleTenantsResponse
+	5, // 6: switchyard.v1.ConsoleDirectoryService.ListConsoleResources:output_type -> switchyard.v1.ListConsoleResourcesResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_console_proto_init() }
@@ -439,6 +484,7 @@ func file_switchyard_v1_console_proto_init() {
 	if File_switchyard_v1_console_proto != nil {
 		return
 	}
+	file_switchyard_v1_role_binding_proto_init()
 	file_switchyard_v1_console_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

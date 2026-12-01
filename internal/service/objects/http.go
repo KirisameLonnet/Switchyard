@@ -23,6 +23,20 @@ func NewHTTPHandler(origin string, service *Service) (http.Handler, error) {
 		return nil, fmt.Errorf("configured object library service is required")
 	}
 	server := khttp.NewServer(khttp.Timeout(15 * time.Second))
+	server.Route("/").GET("/v1/object-library/sources", func(ctx khttp.Context) error {
+		r := ctx.Request()
+		if r == nil || r.URL == nil || len(r.URL.RawQuery) > 8<<10 || !noBody(ctx.Response(), r) {
+			return invalid()
+		}
+		values, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil || len(values) != 2 || len(values["tenantId"]) != 1 || len(values["libraryId"]) != 1 {
+			return invalid()
+		}
+		request := &v1.GetObjectLibrarySourcesRequest{TenantId: values.Get("tenantId"), LibraryId: values.Get("libraryId")}
+		return invokeHTTP(ctx, request, v1.OperationObjectLibraryServiceGetObjectLibrarySources, func(ctx context.Context, message proto.Message) (proto.Message, error) {
+			return service.sources(ctx, message.(*v1.GetObjectLibrarySourcesRequest))
+		})
+	})
 	server.Route("/").GET("/v1/object-library", func(ctx khttp.Context) error {
 		r := ctx.Request()
 		if r == nil || r.URL == nil || len(r.URL.RawQuery) > 8<<10 || !noBody(ctx.Response(), r) {
@@ -66,7 +80,7 @@ func NewHTTPHandler(origin string, service *Service) (http.Handler, error) {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method == http.MethodGet && r.URL != nil && r.URL.Path == "/v1/object-library" {
+		if r.Method == http.MethodGet && r.URL != nil && (r.URL.Path == "/v1/object-library" || r.URL.Path == "/v1/object-library/sources") {
 			server.ServeHTTP(w, r)
 			return
 		}

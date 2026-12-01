@@ -20,20 +20,42 @@ var _ = binding.EncodeURL
 const _ = http.SupportPackageIsVersion1
 
 const OperationObjectLibraryServiceGetObjectLibrary = "/switchyard.v1.ObjectLibraryService/GetObjectLibrary"
+const OperationObjectLibraryServiceGetObjectLibrarySources = "/switchyard.v1.ObjectLibraryService/GetObjectLibrarySources"
 const OperationObjectLibraryServicePreviewObjectLibrary = "/switchyard.v1.ObjectLibraryService/PreviewObjectLibrary"
 const OperationObjectLibraryServiceSubmitObjectLibrary = "/switchyard.v1.ObjectLibraryService/SubmitObjectLibrary"
 
 type ObjectLibraryServiceHTTPServer interface {
 	GetObjectLibrary(context.Context, *GetObjectLibraryRequest) (*GetObjectLibraryResponse, error)
+	GetObjectLibrarySources(context.Context, *GetObjectLibrarySourcesRequest) (*GetObjectLibrarySourcesResponse, error)
 	PreviewObjectLibrary(context.Context, *PreviewObjectLibraryRequest) (*PreviewObjectLibraryResponse, error)
 	SubmitObjectLibrary(context.Context, *SubmitObjectLibraryRequest) (*SubmitObjectLibraryResponse, error)
 }
 
 func RegisterObjectLibraryServiceHTTPServer(s *http.Server, srv ObjectLibraryServiceHTTPServer) {
 	r := s.Route("/")
+	r.GET("/v1/object-library/sources", _ObjectLibraryService_GetObjectLibrarySources0_HTTP_Handler(srv))
 	r.GET("/v1/object-library", _ObjectLibraryService_GetObjectLibrary0_HTTP_Handler(srv))
 	r.POST("/v1/object-library:preview", _ObjectLibraryService_PreviewObjectLibrary0_HTTP_Handler(srv))
 	r.POST("/v1/object-library:submit", _ObjectLibraryService_SubmitObjectLibrary0_HTTP_Handler(srv))
+}
+
+func _ObjectLibraryService_GetObjectLibrarySources0_HTTP_Handler(srv ObjectLibraryServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetObjectLibrarySourcesRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationObjectLibraryServiceGetObjectLibrarySources)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetObjectLibrarySources(ctx, req.(*GetObjectLibrarySourcesRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*GetObjectLibrarySourcesResponse)
+		return ctx.Result(200, reply)
+	}
 }
 
 func _ObjectLibraryService_GetObjectLibrary0_HTTP_Handler(srv ObjectLibraryServiceHTTPServer) func(ctx http.Context) error {
@@ -101,6 +123,7 @@ func _ObjectLibraryService_SubmitObjectLibrary0_HTTP_Handler(srv ObjectLibrarySe
 
 type ObjectLibraryServiceHTTPClient interface {
 	GetObjectLibrary(ctx context.Context, req *GetObjectLibraryRequest, opts ...http.CallOption) (rsp *GetObjectLibraryResponse, err error)
+	GetObjectLibrarySources(ctx context.Context, req *GetObjectLibrarySourcesRequest, opts ...http.CallOption) (rsp *GetObjectLibrarySourcesResponse, err error)
 	PreviewObjectLibrary(ctx context.Context, req *PreviewObjectLibraryRequest, opts ...http.CallOption) (rsp *PreviewObjectLibraryResponse, err error)
 	SubmitObjectLibrary(ctx context.Context, req *SubmitObjectLibraryRequest, opts ...http.CallOption) (rsp *SubmitObjectLibraryResponse, err error)
 }
@@ -118,6 +141,19 @@ func (c *ObjectLibraryServiceHTTPClientImpl) GetObjectLibrary(ctx context.Contex
 	pattern := "/v1/object-library"
 	path := binding.EncodeURL(pattern, in, true)
 	opts = append(opts, http.Operation(OperationObjectLibraryServiceGetObjectLibrary))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *ObjectLibraryServiceHTTPClientImpl) GetObjectLibrarySources(ctx context.Context, in *GetObjectLibrarySourcesRequest, opts ...http.CallOption) (*GetObjectLibrarySourcesResponse, error) {
+	var out GetObjectLibrarySourcesResponse
+	pattern := "/v1/object-library/sources"
+	path := binding.EncodeURL(pattern, in, true)
+	opts = append(opts, http.Operation(OperationObjectLibraryServiceGetObjectLibrarySources))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
 	if err != nil {

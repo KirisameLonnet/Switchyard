@@ -7,7 +7,7 @@ type Schema = components['schemas'];
 export type ConsoleTenant = Schema['switchyard.v1.ConsoleTenant'] & { tenantId: string; authorizationRevision: string };
 export type ConsoleResource = Schema['switchyard.v1.ConsoleResource'] & { resourceId: string; operations: string[] };
 export type ConsoleDirectory = {
-  tenantId: string; tenants: ConsoleTenant[]; resources: ConsoleResource[];
+  tenantId: string; displayName?: string; tenants: ConsoleTenant[]; resources: ConsoleResource[];
   loading: boolean; complete: boolean; problem?: unknown;
 };
 const client = createClient<paths>({ fetch: request => fetch(request, {
@@ -23,7 +23,7 @@ export async function readConsoleDirectory(requestedTenant: string, signal: Abor
   if (!Array.isArray(tenants.data?.tenants) || typeof tenants.data.complete !== 'boolean' ||
       tenants.data.tenants.some(t => !id(t.tenantId) || !revision(t.authorizationRevision))) throw new Error('Invalid tenant directory');
   const tenantId = requestedTenant || tenants.data.tenants[0]?.tenantId || '';
-  const base: ConsoleDirectory = { tenantId, tenants: tenants.data.tenants as ConsoleTenant[], resources: [], loading: false, complete: tenants.data.complete };
+  const base: ConsoleDirectory = { tenantId, tenants: tenants.data.tenants as ConsoleTenant[], resources: [], loading: false, displayName: tenants.data.displayName, complete: tenants.data.complete };
   if (!tenantId) return base;
   const resources = await client.GET('/v1/console/resources', { params: { query: { tenantId } }, signal });
   if (!resources.response.ok) throw new ControlError(resources.response.status);

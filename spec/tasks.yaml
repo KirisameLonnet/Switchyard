@@ -14268,7 +14268,7 @@ tasks:
       epoch: 2
   - id: icsm-1155
     title: 完成晴轨安装排障与关联审计完整流程
-    status: blocked
+    status: submitted
     intent: build
     parent: icsm-937
     description: 接入真实 Work 与审计，四层版本轨道、按节点实际失败/未知/历史确认呈现、配置类两站轨道、冲突原因与授权审计详情。仅提供确实可用的跳转和只读诊断，不推断未返回的原生差异。真实浏览器验证 C 流程、旧回执、部分状态和失权。
@@ -14281,21 +14281,21 @@ tasks:
     refs:
       - target: spec/modules/console/ui-standards.yaml
         required: true
-    lifecycle: active
-    readiness: blocked
+    lifecycle: submitted
+    readiness: ready
     claim:
       by: gpt-clear-track@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-12-01T08:56:24.827Z
-      until: 2026-12-01T21:34:04.839Z
-      epoch: 4
-    manualBlock: true
+      until: 2026-12-01T23:35:12.063Z
+      epoch: 6
+    manualBlock: false
     notes: 用户要求先精准修正 A 配置步下半区并重新截图复核，暂不推进 B/C；C 草稿已另存 Git stash。
   - id: icsm-1156
     title: 完成晴轨策略编辑与语义预览完整流程
-    status: ready
+    status: submitted
     intent: build
     parent: icsm-937
     description: 接入策略目录和结构化规则编辑，稳定 ID 排序、键盘等价操作、保留未编辑字段、SemanticDiffCard、409 保留草稿重新预览、精确提交与 Work 跳转。实际浏览器验证 B 流程和原合同中的并发/未知结果语义。
@@ -14308,9 +14308,19 @@ tasks:
     refs:
       - target: spec/modules/console/ui-standards.yaml
         required: true
+    lifecycle: submitted
+    readiness: ready
+    claim:
+      by: gpt-clear-track@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T11:13:16.349Z
+      until: 2026-12-01T23:35:19.419Z
+      epoch: 2
   - id: icsm-1157
     title: 完成晴轨对象出口审计设置与登录扩展
-    status: ready
+    status: submitted
     intent: build
     parent: icsm-937
     description: 完成对象库/来源与稳定出口授权目录及真实编辑预览提交，独立审计页与可支持的租户成员/授权/账户浏览器能力，角色别名更新与登录视觉。按明确后端合同补齐必要接口，缺少能力明确报告；统一晴轨交互与访问控制，真实流程验收后与父任务收口。
@@ -14323,7 +14333,7 @@ tasks:
     refs:
       - target: spec/modules/console/ui-standards.yaml
         required: true
-    lifecycle: active
+    lifecycle: submitted
     readiness: ready
     claim:
       by: gpt-clear-track@finicky-vampirebat#finicky-vampirebat
@@ -14331,8 +14341,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-12-01T09:39:52.152Z
-      until: 2026-12-01T21:39:52.152Z
-      epoch: 1
+      until: 2026-12-01T23:35:27.364Z
+      epoch: 2
   - id: icsm-1158
     title: 提供常驻真实服务 WebUI 调试环境
     status: done

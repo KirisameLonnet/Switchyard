@@ -45,6 +45,21 @@ func (s *Store) ListWork(ctx context.Context, request controller.AtomicWorkList)
 		return controller.WorkPage{}, err
 	}
 	currentKV, identityKV := oneWorkListRow(head[0]), oneWorkListRow(head[1])
+	if currentKV == nil && identityKV == nil {
+		// Absence is a useful first-page result only after the authority read
+		// also proves there is no orphaned history for this exact resource.
+		state, err := s.readAuthorityScope(ctx, scope, keys, nil, false)
+		if err != nil {
+			return controller.WorkPage{}, err
+		}
+		if state.current.Revision != 0 {
+			return controller.WorkPage{}, controller.ErrOutcomeUnknown
+		}
+		if request.BeforeRevision != 0 {
+			return controller.WorkPage{}, controller.ErrInvalidRequest
+		}
+		return controller.WorkPage{Items: []controller.WorkRecord{}}, nil
+	}
 	if !durableAuthRecord(currentKV, 8<<10) || !durableAuthRecord(identityKV, 8<<10) || !immutableKV(identityKV) ||
 		currentKV.CreateRevision != identityKV.CreateRevision {
 		return controller.WorkPage{}, controller.ErrOutcomeUnknown

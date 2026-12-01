@@ -105,6 +105,9 @@ func serveTestEgressTargets(t *testing.T, ctx context.Context, dir, operator str
 			}
 			change.Read = append(change.Read, policy.Grant{Actor: principal, Resource: input.ResourceID, Operation: domain.AuthOperationInventoryEgressList}, policy.Grant{Actor: principal, Resource: inventoryNativeScope.NodeID, Operation: domain.AuthOperationInventoryObservationRead})
 		}
+		if catalogConsoleFixture() {
+			change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: inventoryNativeScope.NodeID, Operation: domain.AuthOperationInventoryInterfaceList})
+		}
 		change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: inventoryNativeScope.NodeID, Operation: domain.AuthOperationInventoryConfirm})
 		runServeTestAuthorize(t, ctx, dir, operator, change, 2)
 		changes[tenant] = change
@@ -199,6 +202,10 @@ func serveTestEgressTargets(t *testing.T, ctx context.Context, dir, operator str
 			t.Fatal("target cross-process replay diverged")
 		}
 		configs[tenant] = configuration
+	}
+	if catalogConsoleFixture() {
+		waitCatalogConsole(t, ctx)
+		return
 	}
 	get(first, "tenant-b", targetIDs["tenant-a"], 403)
 	grpcClient := v1.NewEgressTargetServiceClient(roleBindingMachineConnection(t, egressTargetSecondGRPC, serverPEM, machines.authorized))

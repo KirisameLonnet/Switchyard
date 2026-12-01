@@ -3,6 +3,7 @@ package switchyard.v1;
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "switchyard/v1/role_binding.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
@@ -28,6 +29,8 @@ message ListConsoleTenantsResponse {
   // False if an authorization snapshot could not be verified. No ID from
   // that snapshot is disclosed; missing entries do not prove absence.
   bool complete = 2;
+  // Display name from the authenticated, locally admitted session.
+  string display_name = 3;
 }
 message ListConsoleResourcesRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
@@ -37,12 +40,20 @@ message ConsoleResource {
   repeated string operations = 2;
   // policy, node, role-binding, object-library, egress-target, scope, or other.
   string kind = 3;
-  // Policy revision: 0 means authorized but not yet published. Absent for
+  // Policy/object revision: 0 means authorized but not yet published. Absent for
   // resources whose current value is obtained via a separate point read.
   optional uint64 revision = 4;
   string alias = 5;
   // ready, unpublished, unavailable, or point-read for non-policy resources.
   string availability = 6;
+  // Set only after reading this actor's authorized source registration.
+  // Use this ID with the object-library API; resource_id is not reversible.
+  string library_id = 7;
+  // Present only when the actor can also list this role's node inventory.
+  // alias is its independently registered alias; IDs remain exact context.
+  RoleBindingSubject role_subject = 8;
+  // Recovered only from the exact authorized, published target.
+  string egress_id = 9;
 }
 message ListConsoleResourcesResponse {
   string tenant_id = 1;

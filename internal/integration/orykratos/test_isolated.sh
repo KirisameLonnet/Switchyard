@@ -3,6 +3,8 @@
 set -eu
 mode=${1:-local-account}
 console_debug=${SWITCHYARD_CONSOLE_DEBUG:-0}
+catalog_console=${SWITCHYARD_CATALOG_CONSOLE:-0}
+case "$catalog_console:$mode" in 0:*|1:serve-object-library|1:serve-egress-target) ;; *) exit 2 ;; esac
 case "$console_debug:$mode" in
   0:*) ;;
   1:serve-inventory-console) : "${SWITCHYARD_CONSOLE_DEBUG_STATE:?set private debug state directory}" ;;
@@ -331,7 +333,7 @@ fi
 if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$mixed_fault" = recovery-takeover ] || [ "$recovery_mode" = 1 ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-console ] || [ "$mode" = serve-inventory-console ] || [ "$routed_console" != 0 ]; then
+if [ "$mode" = serve-console ] || [ "$mode" = serve-inventory-console ] || [ "$catalog_console" = 1 ] || [ "$routed_console" != 0 ]; then
   [ "$(id -u)" -ne 0 ] && [ -x "${SWITCHYARD_CHROMIUM:-}" ] && [ -r "$root/web/dist/index.html" ] || {
     echo 'requires non-root host user, SWITCHYARD_CHROMIUM and a built console' >&2
     exit 1
@@ -499,7 +501,7 @@ run_control_browser() {
   browser_timeout=65s
   if [ "${SWITCHYARD_BINDING_CONSOLE:-0}" = 1 ]; then browser_timeout=120s; fi
   ready=0
-  for attempt in $(seq 1 100); do
+  for attempt in $(seq 1 400); do
     if [ -S "$work/bridge/control.sock" ] && docker exec --user 10000 "$ory" test -f /tmp/console-ready; then ready=1; break; fi
     if ! kill -0 "$control_test" 2>/dev/null; then break; fi
     sleep .1
@@ -685,6 +687,14 @@ elif [ "$mode" = serve-inventory-console ]; then
   run_control_browser
   wait "$browser_sync"
   browser_sync=''
+  docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
+  wait "$control_test"
+  control_test=''
+elif [ "$catalog_console" = 1 ]; then
+  start_control_bridge
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_CATALOG_CONSOLE=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 120s &
+  control_test=$!
+  run_control_browser
   docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
   wait "$control_test"
   control_test=''

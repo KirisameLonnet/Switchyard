@@ -237,7 +237,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("console directory ledger: %w", err)
 	}
-	directoryService, err := console.New(controlAuth, consoleDirectoryQuery{store: store, ledger: grantLedger, authorizer: authz, intents: ciService})
+	directoryService, err := console.New(controlAuth, consoleDirectoryQuery{store: store, ledger: grantLedger, authorizer: authz, intents: ciService, commits: commitService})
 	if err != nil {
 		return fmt.Errorf("console directory: %w", err)
 	}
@@ -322,7 +322,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("object library HTTP handler: %w", err)
 	}
-	for _, path := range []string{"/v1/object-library", "/v1/object-library:preview", "/v1/object-library:submit"} {
+	for _, path := range []string{"/v1/object-library", "/v1/object-library/sources", "/v1/object-library:preview", "/v1/object-library:submit"} {
 		httpServer.Handle(path, objectsHTTP)
 	}
 	egressHTTP, err := egressservice.NewHTTPHandler(c.BrowserOrigin, egressTargetService)
@@ -512,6 +512,13 @@ func drainControlGRPC(ctx context.Context, servers []grpcServer) {
 type controlAuthenticator struct {
 	browser *oryauth.Authenticator
 	grpc    clientmtls.Authenticator
+}
+
+func (a controlAuthenticator) AuthenticatedDisplayName(ctx context.Context) string {
+	if a.browser == nil {
+		return ""
+	}
+	return a.browser.AuthenticatedDisplayName(ctx)
 }
 
 func (a controlAuthenticator) Authenticate(ctx context.Context) (inventory.Principal, error) {

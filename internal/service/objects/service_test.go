@@ -34,6 +34,10 @@ func (o *testOperations) GetObjectLibrary(context.Context, controller.ObjectLibr
 	o.calls++
 	return controller.ObjectLibraryRecord{}, controller.ErrIntentNotFound
 }
+func (o *testOperations) GetObjectLibrarySources(context.Context, controller.CurrentIntentRequest) (domain.ObjectLibrarySourcesRegistration, error) {
+	o.calls++
+	return domain.ObjectLibrarySourcesRegistration{}, controller.ErrIntentNotFound
+}
 func (o *testOperations) PreviewObjectLibrary(context.Context, controller.PreviewIntentRequest) (controller.ObjectLibraryPreview, error) {
 	o.calls++
 	return controller.ObjectLibraryPreview{}, controller.ErrPlanConflict
