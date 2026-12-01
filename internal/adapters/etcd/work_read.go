@@ -126,7 +126,7 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	result := controller.WorkRecord{TenantID: work.TenantID, ResourceID: work.ResourceID, WorkID: work.WorkID, Revision: work.Revision,
 		PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest}
 	var raw []byte
-	if domain.IsObjectLibraryResourceID(work.ResourceID) && work.PlanHash == "" {
+	if (domain.IsObjectLibraryResourceID(work.ResourceID) || domain.IsEgressTargetResourceID(work.ResourceID)) && work.PlanHash == "" {
 		return empty, false, controller.ErrOutcomeUnknown
 	}
 	if work.PlanHash != "" {
@@ -149,6 +149,13 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 			plan, err := compiler.VerifyObjectLibraryRelease(raw, work.TenantID, work.ResourceID, work.PlanHash)
 			var version versionRecord
 			if err != nil || decode(records[2].Value, &version) != nil || plan.Revision != work.Revision || !bytes.Equal(plan.CandidateJSON, version.Content) || plan.Source == nil || plan.Source.Version != compiler.ObjectLibrarySourcesSnapshotVersion(work.ResourceID, publication.InputGeneration) {
+				return empty, false, controller.ErrOutcomeUnknown
+			}
+		}
+		if domain.IsEgressTargetResourceID(work.ResourceID) {
+			plan, err := compiler.VerifyEgressTargetRelease(raw, work.TenantID, work.ResourceID, work.PlanHash)
+			var version versionRecord
+			if err != nil || decode(records[2].Value, &version) != nil || plan.Revision != work.Revision || !bytes.Equal(plan.CandidateJSON, version.Content) || plan.Resolved.Intent.Input.Generation != publication.InputGeneration {
 				return empty, false, controller.ErrOutcomeUnknown
 			}
 		}

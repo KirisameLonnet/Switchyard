@@ -15,7 +15,7 @@ import (
 // IDs across publication backends. It supplements each backend's strict
 // capability validation; it never grants ownership or validates a schema.
 func ValidateCompilationRoleReservation(inputs domain.CompilationInputs) error {
-	if domain.IsObjectLibraryResourceID(inputs.ResourceID) || domain.IsRoleBindingResourceID(inputs.ResourceID) != (inputs.RoleBinding != nil) || inputs.RoleBindingRemovalOnly && inputs.RoleBinding == nil {
+	if domain.IsObjectLibraryResourceID(inputs.ResourceID) || domain.IsEgressTargetResourceID(inputs.ResourceID) || domain.IsRoleBindingResourceID(inputs.ResourceID) != (inputs.RoleBinding != nil) || inputs.RoleBindingRemovalOnly && inputs.RoleBinding == nil {
 		return ErrCompile
 	}
 	if len(inputs.Capabilities.Content) > MaxIntentSnapshotBytes {
@@ -33,8 +33,8 @@ func ValidateCompilationRoleReservation(inputs domain.CompilationInputs) error {
 		switch item := value.(type) {
 		case map[string]any:
 			for key, child := range item {
-				if lease, ok := child.(string); ok && (key == "leaseId" || key == "lease") && domain.IsObjectLibraryResourceID(lease) {
-					return CompileDiagnostic{Code: "ownership-conflict", Field: "capabilities", Details: "an object library resource cannot own a native lease"}
+				if lease, ok := child.(string); ok && (key == "leaseId" || key == "lease") && (domain.IsObjectLibraryResourceID(lease) || domain.IsEgressTargetResourceID(lease)) {
+					return CompileDiagnostic{Code: "ownership-conflict", Field: "capabilities", Details: "a configuration resource cannot own a native lease"}
 				}
 				if lease, ok := child.(string); ok && (key == "leaseId" || key == "lease") && domain.IsRoleBindingResourceID(lease) && (inputs.RoleBinding == nil || inputs.ResourceID != lease) {
 					return CompileDiagnostic{Code: "ownership-conflict", Field: "capabilities", Details: "a reserved binding lease cannot be published by another resource"}

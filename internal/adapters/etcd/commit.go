@@ -221,12 +221,17 @@ func (s *Store) CommitObjectLibrary(ctx context.Context, request controller.Atom
 	return s.commitIntent(ctx, request, commitObjectLibrary)
 }
 
+func (s *Store) CommitEgressTarget(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
+	return s.commitIntent(ctx, request, commitEgressTarget)
+}
+
 type commitKind uint8
 
 const (
 	commitPolicy commitKind = iota
 	commitRoleBinding
 	commitObjectLibrary
+	commitEgressTarget
 )
 
 func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommit, kind commitKind) (controller.CommitResult, error) {
@@ -249,7 +254,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	if state.replay != nil {
 		return *state.replay, nil
 	}
-	if domain.IsRoleBindingResourceID(request.ResourceID) != (kind == commitRoleBinding) || domain.IsObjectLibraryResourceID(request.ResourceID) != (kind == commitObjectLibrary) {
+	if domain.IsRoleBindingResourceID(request.ResourceID) != (kind == commitRoleBinding) || domain.IsObjectLibraryResourceID(request.ResourceID) != (kind == commitObjectLibrary) || domain.IsEgressTargetResourceID(request.ResourceID) != (kind == commitEgressTarget) {
 		return controller.CommitResult{}, controller.ErrInvalidRequest
 	}
 	current := state.current
@@ -266,6 +271,8 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 		release, err = s.prepareRoleBindingRelease(ctx, request, keys, next, workID)
 	} else if kind == commitObjectLibrary {
 		release, err = s.prepareObjectLibraryRelease(ctx, request, keys, next, workID)
+	} else if kind == commitEgressTarget {
+		release, err = s.prepareEgressTargetRelease(ctx, request, keys, next, workID)
 	} else {
 		release, err = s.prepareRelease(ctx, request, keys, next, workID, state.currentPublished)
 	}

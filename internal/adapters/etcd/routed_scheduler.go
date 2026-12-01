@@ -142,6 +142,12 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 	}
 	target := routedDeploymentTarget{work: work, inputGeneration: release.InputGeneration}
 	switch format.SchemaVersion {
+	case compiler.EgressTargetReleaseSchema:
+		target, err := compiler.VerifyEgressTargetRelease(artifact, work.TenantID, work.ResourceID, work.PlanHash)
+		if err != nil || target.Revision != current.Revision || target.Reference().Digest != current.Digest || target.Resolved.Intent.Input.Generation != release.InputGeneration {
+			return empty, at, ErrRoutedSchedule
+		}
+		return empty, at, nil
 	case compiler.ObjectLibraryReleaseSchema:
 		library, err := compiler.VerifyObjectLibraryRelease(artifact, work.TenantID, work.ResourceID, work.PlanHash)
 		if err != nil || library.Revision != current.Revision || library.Reference().Digest != current.Digest || library.Source == nil || library.Source.Version != compiler.ObjectLibrarySourcesSnapshotVersion(work.ResourceID, release.InputGeneration) {

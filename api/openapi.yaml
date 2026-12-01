@@ -149,6 +149,69 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetCurrentIntentResponse'
+    /v1/egress-target:
+        get:
+            tags:
+                - EgressTargetService
+            operationId: EgressTargetService_GetEgressTarget
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  required: true
+                - name: egressId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetEgressTargetResponse'
+    /v1/egress-target:preview:
+        post:
+            tags:
+                - EgressTargetService
+            operationId: EgressTargetService_PreviewEgressTarget
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PreviewEgressTargetRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PreviewEgressTargetResponse'
+    /v1/egress-target:submit:
+        post:
+            tags:
+                - EgressTargetService
+            operationId: EgressTargetService_SubmitEgressTarget
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SubmitEgressTargetRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.SubmitEgressTargetResponse'
     /v1/ingress-subject:
         get:
             tags:
@@ -554,6 +617,148 @@ components:
                     allOf:
                         - $ref: '#/components/schemas/switchyard.v1.InventoryInterfaceConfirmation'
                     description: Historical immutable outcome. Refresh the catalogue for current validity.
+        switchyard.v1.EgressTargetCandidate:
+            required:
+                - candidateId
+                - leaseId
+                - family
+            type: object
+            properties:
+                candidateId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                leaseId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                family:
+                    type: string
+                    description: ipv4 or ipv6; each family occurs at most once in the target.
+                    enum: [ipv4, ipv6]
+                subjectId:
+                    type: string
+                    description: Required for scoped PF candidates; empty for Linux candidates.
+                    maxLength: 256
+            additionalProperties: false
+        switchyard.v1.EgressTargetConfig:
+            required:
+                - schemaVersion
+                - input
+                - interface
+                - confirmationRevision
+                - targets
+            type: object
+            properties:
+                schemaVersion:
+                    type: string
+                    enum: [switchyard.egress-target.v1]
+                alias:
+                    type: string
+                    description: Separate display alias. It never changes the native interface name.
+                    maxLength: 256
+                input:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetInput'
+                interface:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetInterface'
+                confirmationRevision:
+                    type: string
+                    pattern: '^[1-9][0-9]*$'
+                targets:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressTargetCandidate'
+                    description: One or two families from the same frozen resource and subject context.
+                    minItems: 1
+                    maxItems: 2
+            additionalProperties: false
+        switchyard.v1.EgressTargetFrozenEndpoint:
+            type: object
+            properties:
+                candidate:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetCandidate'
+                platform:
+                    type: string
+                    enum: [linux, opnsense]
+                gateway:
+                    type: string
+                frozenAvailability:
+                    type: string
+                    description: A frozen model value; never a current reachability claim.
+                    enum: [available, unavailable, unknown]
+        switchyard.v1.EgressTargetInput:
+            required:
+                - resourceId
+                - generation
+                - digest
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                generation:
+                    type: string
+                    pattern: '^[1-9][0-9]*$'
+                digest:
+                    type: string
+                    pattern: '^[0-9a-f]{64}$'
+            additionalProperties: false
+        switchyard.v1.EgressTargetInterface:
+            required:
+                - nodeId
+                - namespaceId
+                - ingressPointId
+                - sourceKind
+                - sourceKey
+                - interfaceId
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                    description: Tenant is inherited from the exact request scope.
+                    minLength: 1
+                    maxLength: 256
+                namespaceId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                ingressPointId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                sourceKind:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                sourceKey:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                interfaceId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+            additionalProperties: false
+        switchyard.v1.EgressTargetProjection:
+            type: object
+            properties:
+                nativeInterface:
+                    type: string
+                nativeConfigurationId:
+                    type: string
+                frozenLink:
+                    type: string
+                    description: Interface link value at publication, not current path health.
+                    enum: [up, down, unknown]
+                endpoints:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressTargetFrozenEndpoint'
         switchyard.v1.GetCommitWorkArtifactResponse:
             type: object
             properties:
@@ -611,6 +816,23 @@ components:
                     type: string
                     format: bytes
             description: sha256 is the lowercase digest of the exact intent_json bytes returned.
+        switchyard.v1.GetEgressTargetResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                egressId:
+                    type: string
+                resourceId:
+                    type: string
+                revision:
+                    type: string
+                contentDigest:
+                    type: string
+                target:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetConfig'
+                frozenProjection:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetProjection'
         switchyard.v1.GetIngressSubjectResponse:
             type: object
             properties:
@@ -1106,6 +1328,57 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.PreviewRuleChange'
                 policyImpact:
                     $ref: '#/components/schemas/switchyard.v1.PreviewPolicyImpact'
+        switchyard.v1.PreviewEgressTargetRequest:
+            required:
+                - tenantId
+                - egressId
+                - target
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                egressId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                target:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetConfig'
+                createIfAbsent:
+                    type: boolean
+                    enum:
+                        - true
+                expectedRevision:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+            oneOf:
+                - required: [createIfAbsent]
+                - required: [expectedRevision]
+            additionalProperties: false
+        switchyard.v1.PreviewEgressTargetResponse:
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                baselineRevision:
+                    type: string
+                baselineDigest:
+                    type: string
+                candidateDigest:
+                    type: string
+                planHash:
+                    type: string
+                before:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetConfig'
+                after:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetConfig'
+                frozenProjection:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetProjection'
+                effect:
+                    type: string
+                    description: configuration-only-no-native-change.
+                    enum: [configuration-only-no-native-change]
         switchyard.v1.PreviewGroupPath:
             type: object
             properties:
@@ -1690,6 +1963,57 @@ components:
                 conflictReason:
                     type: string
                     description: Present for a conflict backed by the node's signed observation.
+        switchyard.v1.SubmitEgressTargetRequest:
+            required:
+                - tenantId
+                - egressId
+                - requestId
+                - idempotencyKey
+                - target
+                - planHash
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                egressId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                requestId:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                idempotencyKey:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                createIfAbsent:
+                    type: boolean
+                    enum:
+                        - true
+                expectedRevision:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+                target:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetConfig'
+                planHash:
+                    type: string
+                    pattern: '^[0-9a-f]{64}$'
+            oneOf:
+                - required: [createIfAbsent]
+                - required: [expectedRevision]
+            additionalProperties: false
+        switchyard.v1.SubmitEgressTargetResponse:
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                revision:
+                    type: string
+                workId:
+                    type: string
         switchyard.v1.SubmitIntentRequest:
             required:
                 - tenantId
@@ -1854,6 +2178,8 @@ tags:
       description: |-
         CurrentIntentService reads authorized current intent bytes. It does not
          report an installable plan or establish a safe network path.
+    - name: EgressTargetService
+      description: Stable definitions of existing candidates. No operation installs routes.
     - name: InventoryService
       description: |-
         InventoryService exposes tenant-scoped inventory. The contract does not

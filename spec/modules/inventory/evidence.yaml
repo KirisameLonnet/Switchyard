@@ -139,3 +139,26 @@ evidence:
       - icsm-1058
     limitations:
       - 本轮新确认 API 在真实 Linux 链路验证；其他两平台原生读取和真实重启采用 1090、1091。旧二进制拒绝 v2 的依据是明确的旧模型契约与兼容模型断言，未再启动旧二进制。出口仍为冻结候选；稳定出口、角色绑定、控制台、审计和任意路径组合分别交付。本证据不是整个项目或需求 63/64/65 的完整验收。
+  - id: icsm-1106
+    title: 稳定出口的冻结候选关联、授权修订及正式双副本编辑 API
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；独立双 etcd 3.6.17；Ory Kratos 26.2.0、PostgreSQL 17.7 与两个真实 serve；rootless Docker 29.9.3 network-none；Linux/PF 冻结输入和签名接口夹具。
+    scenario: 纯编译验证 Linux/PF 精确候选、租约、角色、地址族、原生配置和前序制品；真实双权威验证来源代次/摘要、独立来源及观察授权、有效确认、周期上报稳定计划、历史重放与撤权。正式 HTTP 和生成 mTLS RPC 联测两租户不同命名配置、跨副本读取/重放、来源推进拒旧预览、同修订并发仅一个成功及 Work 精确引用；递归传输边界与生成契约均通过。
+    version: base 873052d；verification/egress-target-api-2026-12-01.json 记录源码树、命令和适用范围。
+    strength: strong
+    activity: verification
+    method: 纯计算与真实 etcd 权威事务、正式双进程会话/mTLS 联测、HTTP/wire 和生成协议断言
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-egress-target
+    covers:
+      - icsm-108
+      - icsm-109
+      - icsm-114
+      - icsm-116
+      - icsm-1060
+    limitations:
+      - 正式接口的 Linux 来源与签名接口为测试夹具，明确身份确认通过正式服务完成；PF 仅纯模型验证，本轮没有真实平台采集、网关探测或原生安装。
+      - 仅配置效果，Work 固定出口自身修订；完整策略消费、界面、OpenWrt 出口、跨代次恢复和规模另验。
+      - 两租户使用同一明确获授权的真实会话主体，机器主体另行登记；未创建第二个人类账户或操作浏览器页面。

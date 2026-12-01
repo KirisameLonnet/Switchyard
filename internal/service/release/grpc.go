@@ -11,6 +11,7 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/controller"
 	"switchyard/internal/service/binding"
+	"switchyard/internal/service/egress"
 	"switchyard/internal/service/objects"
 )
 
@@ -24,7 +25,7 @@ type grpcAdapter struct {
 // strictCodec checks the original wire before protobuf can collapse duplicate
 // scalars or competing oneof branches. Optional role bindings use their own
 // bounded recursive decoder on the shared mutation listener.
-type strictCodec struct{ roleBindings, objectLibraries bool }
+type strictCodec struct{ roleBindings, objectLibraries, egressTargets bool }
 
 func (strictCodec) Name() string { return "proto" }
 func (strictCodec) Marshal(value any) ([]byte, error) {
@@ -38,6 +39,11 @@ func (codec strictCodec) Unmarshal(data []byte, value any) error {
 	request, ok := value.(*v1.SubmitIntentRequest)
 	if !ok {
 		switch value.(type) {
+		case *v1.GetEgressTargetRequest, *v1.PreviewEgressTargetRequest, *v1.SubmitEgressTargetRequest:
+			if codec.egressTargets {
+				return egress.DecodeGRPCRequest(data, value)
+			}
+			return fmt.Errorf("invalid request")
 		case *v1.GetObjectLibraryRequest, *v1.PreviewObjectLibraryRequest, *v1.SubmitObjectLibraryRequest:
 			if codec.objectLibraries {
 				return objects.DecodeGRPCRequest(data, value)
@@ -89,7 +95,7 @@ func (a *grpcAdapter) SubmitIntent(ctx context.Context, in *v1.SubmitIntentReque
 // in-memory credentials. This constructor does not implement production TLS,
 // authentication, authorization or authority recovery.
 func NewGRPCServer(service *Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
-	return newGRPCServer(service, nil, nil, creds, interceptors...)
+	return newGRPCServer(service, nil, nil, nil, creds, interceptors...)
 }
 
 // NewGRPCServerWithRoleBindings shares the existing mutation listener and
@@ -98,17 +104,24 @@ func NewGRPCServerWithRoleBindings(service *Service, bindings *binding.Service, 
 	if bindings == nil {
 		return nil, fmt.Errorf("configured binding service is required")
 	}
-	return newGRPCServer(service, bindings, nil, creds, interceptors...)
+	return newGRPCServer(service, bindings, nil, nil, creds, interceptors...)
 }
 
 func NewGRPCServerWithRoleBindingsAndObjectLibraries(service *Service, bindings *binding.Service, libraries *objects.Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
 	if bindings == nil || libraries == nil {
 		return nil, fmt.Errorf("configured binding and object library services are required")
 	}
-	return newGRPCServer(service, bindings, libraries, creds, interceptors...)
+	return newGRPCServer(service, bindings, libraries, nil, creds, interceptors...)
 }
 
-func newGRPCServer(service *Service, bindings *binding.Service, libraries *objects.Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
+func NewGRPCServerWithConfigurations(service *Service, bindings *binding.Service, libraries *objects.Service, targets *egress.Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
+	if bindings == nil || libraries == nil || targets == nil {
+		return nil, fmt.Errorf("configured binding, library and egress services are required")
+	}
+	return newGRPCServer(service, bindings, libraries, targets, creds, interceptors...)
+}
+
+func newGRPCServer(service *Service, bindings *binding.Service, libraries *objects.Service, targets *egress.Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
 	if service == nil || nilValue(service.auth) || service.commit == nil || nilValue(creds) {
 		return nil, fmt.Errorf("configured release service and credentials are required")
 	}
@@ -117,7 +130,7 @@ func newGRPCServer(service *Service, bindings *binding.Service, libraries *objec
 			return nil, fmt.Errorf("nil interceptor")
 		}
 	}
-	server := grpc.NewServer(grpc.MaxRecvMsgSize(MaxGRPCMessage), grpc.MaxSendMsgSize(binding.MaxResponseBytes), grpc.Creds(creds), grpc.ForceServerCodec(strictCodec{roleBindings: bindings != nil, objectLibraries: libraries != nil}), grpc.ChainUnaryInterceptor(interceptors...))
+	server := grpc.NewServer(grpc.MaxRecvMsgSize(MaxGRPCMessage), grpc.MaxSendMsgSize(binding.MaxResponseBytes), grpc.Creds(creds), grpc.ForceServerCodec(strictCodec{roleBindings: bindings != nil, objectLibraries: libraries != nil, egressTargets: targets != nil}), grpc.ChainUnaryInterceptor(interceptors...))
 	v1.RegisterReleaseServiceServer(server, &grpcAdapter{service: service})
 	if bindings != nil {
 		if err := binding.RegisterGRPC(server, bindings); err != nil {
@@ -126,6 +139,11 @@ func newGRPCServer(service *Service, bindings *binding.Service, libraries *objec
 	}
 	if libraries != nil {
 		if err := objects.RegisterGRPC(server, libraries); err != nil {
+			return nil, err
+		}
+	}
+	if targets != nil {
+		if err := egress.RegisterGRPC(server, targets); err != nil {
 			return nil, err
 		}
 	}

@@ -101,10 +101,12 @@ type AtomicCommit struct {
 	// These are set only after independent authorization of the exact
 	// referenced policy and (for preview) current baseline. They are neither
 	// request data nor credentials and do not change the replay digest.
-	PolicyReadFence   domain.AuthFencePreconditions
-	BaselineReadFence domain.AuthFencePreconditions
-	Digest            [sha256.Size]byte
-	Content           []byte
+	PolicyReadFence            domain.AuthFencePreconditions
+	BaselineReadFence          domain.AuthFencePreconditions
+	EgressInputReadFence       domain.AuthFencePreconditions
+	EgressObservationReadFence domain.AuthFencePreconditions
+	Digest                     [sha256.Size]byte
+	Content                    []byte
 }
 
 // CommitStore must implement the operations against the network-intent
@@ -175,12 +177,17 @@ func (s *CommitService) SubmitObjectLibrary(ctx context.Context, request CommitR
 	return s.submit(ctx, request, commitObjectLibrary)
 }
 
+func (s *CommitService) SubmitEgressTarget(ctx context.Context, request CommitRequest) (CommitResult, error) {
+	return s.submit(ctx, request, commitEgressTarget)
+}
+
 type commitKind uint8
 
 const (
 	commitPolicy commitKind = iota
 	commitRoleBinding
 	commitObjectLibrary
+	commitEgressTarget
 )
 
 type roleBindingCommitStore interface {
@@ -189,6 +196,10 @@ type roleBindingCommitStore interface {
 
 type objectLibraryCommitStore interface {
 	CommitObjectLibrary(context.Context, AtomicCommit) (CommitResult, error)
+}
+
+type egressTargetCommitStore interface {
+	CommitEgressTarget(context.Context, AtomicCommit) (CommitResult, error)
 }
 
 func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind commitKind) (CommitResult, error) {
@@ -226,6 +237,7 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 	contentHash := sha256.Sum256(content)
 	validated := false
 	var binding domain.RoleBindingIntent
+	var egress domain.EgressTargetIntent
 	// Retry only a conclusively rejected authorization fence, never an
 	// uncertain transaction. Bound retries to prevent unbounded contention.
 	for attempt := 0; attempt < 2; attempt++ {
@@ -280,7 +292,7 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 		if !validated {
 			// Reserved resources require their exact typed transaction;
 			// a policy submission cannot establish or replace their kind.
-			if domain.IsRoleBindingResourceID(request.ResourceID) != (kind == commitRoleBinding) || domain.IsObjectLibraryResourceID(request.ResourceID) != (kind == commitObjectLibrary) {
+			if domain.IsRoleBindingResourceID(request.ResourceID) != (kind == commitRoleBinding) || domain.IsObjectLibraryResourceID(request.ResourceID) != (kind == commitObjectLibrary) || domain.IsEgressTargetResourceID(request.ResourceID) != (kind == commitEgressTarget) {
 				return CommitResult{}, ErrInvalidRequest
 			}
 			// This synthetic label identifies an uncommitted candidate, not an
@@ -295,6 +307,11 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 				var library domain.ObjectLibraryIntent
 				library, validationErr = compiler.ParseObjectLibraryIntent(request.TenantID, content)
 				if validationErr == nil && domain.ObjectLibraryResourceID(library.TenantID, library.LibraryID) != request.ResourceID {
+					validationErr = ErrInvalidRequest
+				}
+			} else if kind == commitEgressTarget {
+				egress, validationErr = compiler.ParseEgressTargetIntent(request.TenantID, content)
+				if validationErr == nil && domain.EgressTargetResourceID(egress.TenantID, egress.EgressID) != request.ResourceID {
 					validationErr = ErrInvalidRequest
 				}
 			} else {
@@ -315,8 +332,18 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 		// subsequent authorization-fence retry.
 		transaction.Content = append([]byte(nil), content...)
 		transaction.PolicyReadFence = domain.AuthFencePreconditions{}
+		transaction.EgressInputReadFence, transaction.EgressObservationReadFence = domain.AuthFencePreconditions{}, domain.AuthFencePreconditions{}
 		if kind == commitRoleBinding && binding.Managed {
 			transaction.PolicyReadFence, err = s.authorizeIntentReadWithFence(ctx, request.ActorID, request.TenantID, binding.Policy.ResourceID, fence)
+			if onlyErrorCause(err, ErrAuthorizationChanged) {
+				continue
+			}
+			if err != nil {
+				return CommitResult{}, err
+			}
+		}
+		if kind == commitEgressTarget {
+			transaction.EgressInputReadFence, transaction.EgressObservationReadFence, err = s.authorizeEgressTargetInputs(ctx, request.ActorID, egress, fence)
 			if onlyErrorCause(err, ErrAuthorizationChanged) {
 				continue
 			}
@@ -337,6 +364,12 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 				return CommitResult{}, ErrServiceNotConfigured
 			}
 			result, err = store.CommitObjectLibrary(ctx, transaction)
+		} else if kind == commitEgressTarget {
+			store, ok := s.store.(egressTargetCommitStore)
+			if !ok {
+				return CommitResult{}, ErrServiceNotConfigured
+			}
+			result, err = store.CommitEgressTarget(ctx, transaction)
 		} else {
 			result, err = s.store.CommitIntent(ctx, transaction)
 		}

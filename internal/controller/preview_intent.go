@@ -62,7 +62,7 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 	if s == nil || isNilCommitDependency(s.reader) {
 		return PreviewIntentResult{}, ErrServiceNotConfigured
 	}
-	if ctx == nil || (request.ExpectedRevision == 0) != request.CreateIfAbsent || len(request.Candidate) == 0 || len(request.Candidate) > MaxCommitIntentBytes || domain.IsRoleBindingResourceID(request.ResourceID) || domain.IsObjectLibraryResourceID(request.ResourceID) {
+	if ctx == nil || (request.ExpectedRevision == 0) != request.CreateIfAbsent || len(request.Candidate) == 0 || len(request.Candidate) > MaxCommitIntentBytes || domain.IsRoleBindingResourceID(request.ResourceID) || domain.IsObjectLibraryResourceID(request.ResourceID) || domain.IsEgressTargetResourceID(request.ResourceID) {
 		return PreviewIntentResult{}, ErrInvalidRequest
 	}
 	for _, id := range []string{request.TenantID, request.ResourceID, request.ActorID} {

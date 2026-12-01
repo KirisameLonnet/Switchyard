@@ -1,0 +1,115 @@
+syntax = "proto3";
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "switchyard/v1/inventory.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// Stable definitions of existing candidates. No operation installs routes.
+service EgressTargetService {
+  rpc GetEgressTarget(GetEgressTargetRequest) returns (GetEgressTargetResponse) {
+    option (google.api.http) = {get: "/v1/egress-target"};
+  }
+  rpc PreviewEgressTarget(PreviewEgressTargetRequest) returns (PreviewEgressTargetResponse) {
+    option (google.api.http) = {post: "/v1/egress-target:preview" body: "*"};
+  }
+  rpc SubmitEgressTarget(SubmitEgressTargetRequest) returns (SubmitEgressTargetResponse) {
+    option (google.api.http) = {post: "/v1/egress-target:submit" body: "*"};
+  }
+}
+
+message EgressTargetInput {
+  string resource_id = 1 [(google.api.field_behavior) = REQUIRED];
+  uint64 generation = 2 [(google.api.field_behavior) = REQUIRED];
+  string digest = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message EgressTargetInterface {
+  // Tenant is inherited from the exact request scope.
+  string node_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 3 [(google.api.field_behavior) = REQUIRED];
+  InventorySourceKind source_kind = 4 [(google.api.field_behavior) = REQUIRED];
+  string source_key = 5 [(google.api.field_behavior) = REQUIRED];
+  string interface_id = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message EgressTargetCandidate {
+  string candidate_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string lease_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // ipv4 or ipv6; each family occurs at most once in the target.
+  string family = 3 [(google.api.field_behavior) = REQUIRED];
+  // Required for scoped PF candidates; empty for Linux candidates.
+  string subject_id = 4;
+}
+
+message EgressTargetConfig {
+  string schema_version = 1 [(google.api.field_behavior) = REQUIRED];
+  // Separate display alias. It never changes the native interface name.
+  string alias = 2;
+  EgressTargetInput input = 3 [(google.api.field_behavior) = REQUIRED];
+  EgressTargetInterface interface = 4 [(google.api.field_behavior) = REQUIRED];
+  uint64 confirmation_revision = 5 [(google.api.field_behavior) = REQUIRED];
+  // One or two families from the same frozen resource and subject context.
+  repeated EgressTargetCandidate targets = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message EgressTargetFrozenEndpoint {
+  EgressTargetCandidate candidate = 1;
+  string platform = 2;
+  string gateway = 3;
+  // A frozen model value; never a current reachability claim.
+  string frozen_availability = 4;
+}
+
+message EgressTargetProjection {
+  string native_interface = 1;
+  string native_configuration_id = 2;
+  // Interface link value at publication, not current path health.
+  string frozen_link = 3;
+  repeated EgressTargetFrozenEndpoint endpoints = 4;
+}
+
+message GetEgressTargetRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string egress_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+message GetEgressTargetResponse {
+  string tenant_id = 1;
+  string egress_id = 2;
+  string resource_id = 3;
+  uint64 revision = 4;
+  string content_digest = 5;
+  EgressTargetConfig target = 6;
+  EgressTargetProjection frozen_projection = 7;
+}
+message PreviewEgressTargetRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string egress_id = 2 [(google.api.field_behavior) = REQUIRED];
+  EgressTargetConfig target = 3 [(google.api.field_behavior) = REQUIRED];
+  oneof precondition { bool create_if_absent = 4; uint64 expected_revision = 5; }
+}
+message PreviewEgressTargetResponse {
+  string resource_id = 1;
+  uint64 baseline_revision = 2;
+  string baseline_digest = 3;
+  string candidate_digest = 4;
+  string plan_hash = 5;
+  EgressTargetConfig before = 6;
+  EgressTargetConfig after = 7;
+  EgressTargetProjection frozen_projection = 8;
+  // configuration-only-no-native-change.
+  string effect = 9;
+}
+message SubmitEgressTargetRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string egress_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string request_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 4 [(google.api.field_behavior) = REQUIRED];
+  oneof precondition { bool create_if_absent = 5; uint64 expected_revision = 6; }
+  EgressTargetConfig target = 7 [(google.api.field_behavior) = REQUIRED];
+  string plan_hash = 8 [(google.api.field_behavior) = REQUIRED];
+}
+message SubmitEgressTargetResponse { string resource_id = 1; uint64 revision = 2; string work_id = 3; }

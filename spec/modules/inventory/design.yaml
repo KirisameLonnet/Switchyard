@@ -80,6 +80,16 @@ designDescriptions:
 
           出口候选从正式登记的冻结 CompilationInputs 投影，验证与正式发布相同的模型版本、租户所有权及已有路径证据，固定输入 pointer、不可变代次历史和 generation fence。返回 inputGeneration、inputDigest，以及候选的节点、namespace、地址族、原生接口引用、原生配置键、网关和租约；PF 继续保留角色范围。frozenAvailability 只表示该冻结模型中的值，旧模型缺字段及 PF 候选明确 unknown，不提升为实时可达。requiresIdentityConfirmation=true，原生引用不是已发现接口 UUID，不能由此自动构造或启用 EgressTarget；稳定出口对象仍按对象模块显式变更流程实施。
 
+          稳定出口内部格式为 switchyard.egress-target.v1，按 tenantId、egressId 独立修订，alias 与原生名称分开。input 明确引用已登记编译资源的 resourceId、generation 和原字节 digest；interface 固定完整 InventoryInterfaceReference 及 confirmationRevision。targets 选择一至两个候选，每个地址族至多一个，以 candidateId、leaseId、family 及必要的 subjectId 精确定位；同一出口的双栈候选保留相同角色上下文。Linux 只接受 linux-netlink 来源、空 subjectId 和匹配的原生接口；OPNsense 只接受 opnsense-configd 来源、非空角色、interfaces/<key> 配置引用和网关。OpenWrt 冻结模型尚无对应出口能力时显式拒绝，不通过名称猜测补齐。
+
+          新预览和提交分别要求稳定出口 commit-intent、来源资源 inventory.list-egresses 和节点 inventory.get-observation；更新预览还要求该出口的 intent.get-current。各项授权绑定同一租户栅栏。最终事务固定完整来源当前指针、同代不可变历史及 generation fence，同时核对签名观察、全节点启动水位、身份确认及其历史。来源代次/摘要不符、未知候选、错误角色/租约/地址族、接口来源或原生配置不符、观察过期、新启动、确认失效均拒绝。编译固定选定接口的原生属性和候选投影；相同属性的周期签名上报不改变计划，原签名、水位及当前时效仍在最终事务校验。
+
+          稳定资源标识为 egress-target- 加 tenantId 与 egressId 二元组规范 JSON 的 SHA-256。普通策略、角色绑定、对象库及原生租约不能借用该资源类型。专用提交复用原子修订 CAS、版本、幂等回执、Work、发布与审计事务；历史精确重放要求当前出口提交授权并核验原事务，不重新要求旧来源仍可编辑。当前读取单独授权，核对完整修订及发布来源，不要求历史定义的来源仍新鲜；缺损记录明确未知。后续消费以 tenantId、egressId、确定 revision 和原内容 digest 引用，配置后继不自动替换策略。
+
+          switchyard.egress-target-release.v1 制品以 switchyard.egress-target.release.v1 编译，固定原候选、目标修订、完整前序及选定接口/候选投影，独立域分隔计算 PlanHash。制品不披露来源资源中的其他角色或路径；来源成员关系由发布权威核验，独立制品校验只验证其固定结构、作用域、前序及已授权 PlanHash。效果为 configuration-only-no-native-change，路由调度验证后跳过，不生成安装许可。冻结链路和可用性为原模型属性，不证明当前网关可达；不可达值不提升为可用或隐式直连。
+
+          EgressTargetService 从 egress_target.proto 生成 Go、HTTP/gRPC、OpenAPI 与 TypeScript，提供 GET /v1/egress-target 及 POST /v1/egress-target:preview、:submit，共用 grpc.release 监听。正文继承 tenantId 和 egressId，不能指定 actor、原生名称或网关；请求明确 createIfAbsent=true 或正数 expectedRevision，提交另带 requestId、idempotencyKey 和 planHash。预览返回前后定义、冻结投影和仅配置效果；读取返回精确修订及原内容摘要。沿用同源 TLS、Origin、无缓存、512 KiB 请求和 256 KiB 内部候选、4 MiB 响应及八个变更槽位；有界 JSON/wire 在合并前拒绝重复、未知、别名、坏 Unicode 和不规范整数。错误分别使用 400、403、404、409、412、503，容量忙为 429。正式双副本以真实身份/授权和双 etcd 验证两租户 HTTP 与生成 mTLS 编辑、并发、旧来源拒绝及撤权；其中来源和签名接口为合成夹具，不作为原生发现、实际安装或可达性证据。
+
           汇总清单默认每页 32、最多 128 行，游标绑定查询类别、完整范围、所有公开行、包括空快照在内的各观察原件及 freshness、独立权威和输入代次摘要。数据或范围变化返回 INVENTORY_CHANGED，要求重新分页；游标不持有授权。HTTP 拒绝重复、未知查询参数及 GET 请求体，gRPC 拒绝重复、未知和类型错误字段。范围读取限 16384 条持久记录和 8 MiB，超过上限明确失败；不以截断结果声称清单完整。输出行上限 32768，专用 gRPC 发送上限 4 MiB。
 
           资源身份确认以 InventoryInterfaceReference 精确指定 tenant/node/namespace/ingressPoint、source kind/nativeKey 和已分配 interfaceId。确认是对某次已验证原生观察的明确声明，单独保存，不修改签名观察中的 identity、名称、时间、可见性或管理状态。有效确认须匹配活动独立权威、当前内核启动、相同原生配置引用及来源版本，当前观察仍 fresh 且接口存在；改名和描述变化不改变原 ID 时可保留确认，删除后为 missing，同名重建、新启动、配置或来源版本改变后须重新确认，过期与退役来源为 stale。缺少观察为 unobserved，未经明确确认的现存接口为 requires-confirmation。其他接入点、来源和租户不共享声明。

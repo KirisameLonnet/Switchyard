@@ -78,6 +78,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/egress-target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EgressTargetService_GetEgressTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-target:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EgressTargetService_PreviewEgressTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-target:submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EgressTargetService_SubmitEgressTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ingress-subject": {
         parameters: {
             query?: never;
@@ -317,6 +365,67 @@ export interface components {
             /** @description Historical immutable outcome. Refresh the catalogue for current validity. */
             confirmation?: components["schemas"]["switchyard.v1.InventoryInterfaceConfirmation"];
         };
+        "switchyard.v1.EgressTargetCandidate": {
+            candidateId: string;
+            leaseId: string;
+            /**
+             * @description ipv4 or ipv6; each family occurs at most once in the target.
+             * @enum {string}
+             */
+            family: "ipv4" | "ipv6";
+            /** @description Required for scoped PF candidates; empty for Linux candidates. */
+            subjectId?: string;
+        };
+        "switchyard.v1.EgressTargetConfig": {
+            /** @enum {string} */
+            schemaVersion: "switchyard.egress-target.v1";
+            /** @description Separate display alias. It never changes the native interface name. */
+            alias?: string;
+            input: components["schemas"]["switchyard.v1.EgressTargetInput"];
+            interface: components["schemas"]["switchyard.v1.EgressTargetInterface"];
+            confirmationRevision: string;
+            /** @description One or two families from the same frozen resource and subject context. */
+            targets: components["schemas"]["switchyard.v1.EgressTargetCandidate"][];
+        };
+        "switchyard.v1.EgressTargetFrozenEndpoint": {
+            candidate?: components["schemas"]["switchyard.v1.EgressTargetCandidate"];
+            /** @enum {string} */
+            platform?: "linux" | "opnsense";
+            gateway?: string;
+            /**
+             * @description A frozen model value; never a current reachability claim.
+             * @enum {string}
+             */
+            frozenAvailability?: "available" | "unavailable" | "unknown";
+        };
+        "switchyard.v1.EgressTargetInput": {
+            resourceId: string;
+            generation: string;
+            digest: string;
+        };
+        "switchyard.v1.EgressTargetInterface": {
+            /** @description Tenant is inherited from the exact request scope. */
+            nodeId: string;
+            namespaceId: string;
+            ingressPointId: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            sourceKind: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+            sourceKey: string;
+            interfaceId: string;
+        };
+        "switchyard.v1.EgressTargetProjection": {
+            nativeInterface?: string;
+            nativeConfigurationId?: string;
+            /**
+             * @description Interface link value at publication, not current path health.
+             * @enum {string}
+             */
+            frozenLink?: "up" | "down" | "unknown";
+            endpoints?: components["schemas"]["switchyard.v1.EgressTargetFrozenEndpoint"][];
+        };
         "switchyard.v1.GetCommitWorkArtifactResponse": {
             tenantId?: string;
             resourceId?: string;
@@ -351,6 +460,15 @@ export interface components {
             sha256?: string;
             /** Format: bytes */
             intentJson?: string;
+        };
+        "switchyard.v1.GetEgressTargetResponse": {
+            tenantId?: string;
+            egressId?: string;
+            resourceId?: string;
+            revision?: string;
+            contentDigest?: string;
+            target?: components["schemas"]["switchyard.v1.EgressTargetConfig"];
+            frozenProjection?: components["schemas"]["switchyard.v1.EgressTargetProjection"];
         };
         "switchyard.v1.GetIngressSubjectResponse": {
             subject?: components["schemas"]["switchyard.v1.IngressSubject"];
@@ -603,6 +721,29 @@ export interface components {
             candidateOrder?: string[];
             rules?: components["schemas"]["switchyard.v1.PreviewRuleChange"][];
             policyImpact?: components["schemas"]["switchyard.v1.PreviewPolicyImpact"];
+        };
+        "switchyard.v1.PreviewEgressTargetRequest": {
+            tenantId: string;
+            egressId: string;
+            target: components["schemas"]["switchyard.v1.EgressTargetConfig"];
+            /** @enum {boolean} */
+            createIfAbsent?: true;
+            expectedRevision?: string;
+        } & (unknown | unknown);
+        "switchyard.v1.PreviewEgressTargetResponse": {
+            resourceId?: string;
+            baselineRevision?: string;
+            baselineDigest?: string;
+            candidateDigest?: string;
+            planHash?: string;
+            before?: components["schemas"]["switchyard.v1.EgressTargetConfig"];
+            after?: components["schemas"]["switchyard.v1.EgressTargetConfig"];
+            frozenProjection?: components["schemas"]["switchyard.v1.EgressTargetProjection"];
+            /**
+             * @description configuration-only-no-native-change.
+             * @enum {string}
+             */
+            effect?: "configuration-only-no-native-change";
         };
         "switchyard.v1.PreviewGroupPath": {
             tenantId?: string;
@@ -882,6 +1023,22 @@ export interface components {
             /** @description Present for a conflict backed by the node's signed observation. */
             conflictReason?: string;
         };
+        "switchyard.v1.SubmitEgressTargetRequest": {
+            tenantId: string;
+            egressId: string;
+            requestId: string;
+            idempotencyKey: string;
+            /** @enum {boolean} */
+            createIfAbsent?: true;
+            expectedRevision?: string;
+            target: components["schemas"]["switchyard.v1.EgressTargetConfig"];
+            planHash: string;
+        } & (unknown | unknown);
+        "switchyard.v1.SubmitEgressTargetResponse": {
+            resourceId?: string;
+            revision?: string;
+            workId?: string;
+        };
         "switchyard.v1.SubmitIntentRequest": {
             tenantId: string;
             resourceId: string;
@@ -1043,6 +1200,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.GetCurrentIntentResponse"];
+                };
+            };
+        };
+    };
+    EgressTargetService_GetEgressTarget: {
+        parameters: {
+            query: {
+                tenantId: string;
+                egressId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.GetEgressTargetResponse"];
+                };
+            };
+        };
+    };
+    EgressTargetService_PreviewEgressTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PreviewEgressTargetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PreviewEgressTargetResponse"];
+                };
+            };
+        };
+    };
+    EgressTargetService_SubmitEgressTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.SubmitEgressTargetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.SubmitEgressTargetResponse"];
                 };
             };
         };

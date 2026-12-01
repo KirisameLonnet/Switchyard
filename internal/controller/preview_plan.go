@@ -11,7 +11,7 @@ type compilationPreviewStore interface {
 }
 
 func (s *CommitService) PreviewPlan(ctx context.Context, request PreviewIntentRequest) (string, error) {
-	if domain.IsObjectLibraryResourceID(request.ResourceID) || domain.IsRoleBindingResourceID(request.ResourceID) {
+	if domain.IsObjectLibraryResourceID(request.ResourceID) || domain.IsRoleBindingResourceID(request.ResourceID) || domain.IsEgressTargetResourceID(request.ResourceID) {
 		return "", ErrInvalidRequest
 	}
 	store, ok := s.store.(compilationPreviewStore)

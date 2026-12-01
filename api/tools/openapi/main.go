@@ -68,6 +68,9 @@ func main() {
 	if err := augmentObjectLibrary(doc.Content[0]); err != nil {
 		fail(err)
 	}
+	if err := augmentEgressTarget(doc.Content[0]); err != nil {
+		fail(err)
+	}
 	var output bytes.Buffer
 	encoder := yaml.NewEncoder(&output)
 	encoder.SetIndent(4)

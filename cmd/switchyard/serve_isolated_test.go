@@ -174,7 +174,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var openWrtSigningSeed []byte
 	var mixedSigners mixedReleaseSigners
 	var inventorySigning ed25519.PrivateKey
-	if nativeInventoryServeMode(mode) || roleBindingMode(mode) {
+	var inventoryOtherSigning ed25519.PrivateKey
+	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -182,6 +183,17 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		inventorySigning = private
 		defer clear(private)
 		head.RoutedSigners = []domain.NodeRecoverySigner{{Scope: inventoryNativeScope, PublicKey: base64.RawURLEncoding.EncodeToString(public)}}
+		if mode == egressTargetServeMode {
+			otherPublic, otherPrivate, err := ed25519.GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inventoryOtherSigning = otherPrivate
+			defer clear(inventoryOtherSigning)
+			otherScope := inventoryNativeScope
+			otherScope.TenantID = "tenant-b"
+			head.RoutedSigners = append(head.RoutedSigners, domain.NodeRecoverySigner{Scope: otherScope, PublicKey: base64.RawURLEncoding.EncodeToString(otherPublic)})
+		}
 	}
 	if mixedServeMode(mode) {
 		mixedSigners, head.RoutedSigners = newMixedReleaseSigners(t)
@@ -325,7 +337,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	relay := startServeTestRelay(t)
 	var machines serveTestMachineCertificates
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == objectLibraryServeMode {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == objectLibraryServeMode || mode == egressTargetServeMode {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
 		machines = newServeTestMachineCertificates(t)
@@ -345,11 +357,17 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
-	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) {
+	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode {
 		config.GRPC.Inventory = inventoryFirstGRPC
 	}
-	if nativeInventoryServeMode(mode) || roleBindingMode(mode) {
+	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode {
 		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: inventoryNativeScope}}
+	}
+	if mode == egressTargetServeMode {
+		config.GRPC.Release = egressTargetFirstGRPC
+		otherScope := inventoryNativeScope
+		otherScope.TenantID = "tenant-b"
+		config.RoutedReceiptNodes = append(config.RoutedReceiptNodes, work.RoutedReceiptPrincipal{CertificateSHA256: serveTestDigest(machines.unassigned.Certificate[0]), Scope: otherScope})
 	}
 	if roleBindingMode(mode) {
 		config.GRPC.Release = roleBindingFirstGRPC
@@ -426,7 +444,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == objectLibraryServeMode {
 		peerConfig.GRPC.Release = objectLibrarySecondGRPC
 	}
-	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) {
+	if mode == egressTargetServeMode {
+		peerConfig.GRPC.Release = egressTargetSecondGRPC
+	}
+	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
 	}
 	if roleBindingMode(mode) {
@@ -480,6 +501,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == egressTargetServeMode {
+		serveTestEgressTargets(t, ctx, dir, operator, config, client, peer, pem, machines, initial, actor, inventorySigning, inventoryOtherSigning)
+		return
+	}
 	if mode == objectLibraryServeMode {
 		serveTestObjectLibraries(t, ctx, dir, operator, config, client, peer, pem, machines, initial, actor)
 		return

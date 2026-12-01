@@ -35,6 +35,7 @@ import (
 	"switchyard/internal/controller"
 	"switchyard/internal/service/binding"
 	"switchyard/internal/service/currentintent"
+	egressservice "switchyard/internal/service/egress"
 	"switchyard/internal/service/inventory"
 	objectservice "switchyard/internal/service/objects"
 	"switchyard/internal/service/preview"
@@ -227,6 +228,10 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("object library service: %w", err)
 	}
+	egressTargetService, err := egressservice.New(controlAuth, commitService)
+	if err != nil {
+		return fmt.Errorf("egress target service: %w", err)
+	}
 	currentIntentService, err := currentintent.New(controlAuth, ciService)
 	if err != nil {
 		return fmt.Errorf("current intent service: %w", err)
@@ -283,6 +288,13 @@ func runServe(args []string) error {
 	for _, path := range []string{"/v1/object-library", "/v1/object-library:preview", "/v1/object-library:submit"} {
 		httpServer.Handle(path, objectsHTTP)
 	}
+	egressHTTP, err := egressservice.NewHTTPHandler(c.BrowserOrigin, egressTargetService)
+	if err != nil {
+		return fmt.Errorf("egress target HTTP handler: %w", err)
+	}
+	for _, path := range []string{"/v1/egress-target", "/v1/egress-target:preview", "/v1/egress-target:submit"} {
+		httpServer.Handle(path, egressHTTP)
+	}
 	confirmationHTTP, err := inventory.NewConfirmationHTTPHandler(c.BrowserOrigin, inventoryService)
 	if err != nil {
 		return fmt.Errorf("register interface confirmation HTTP: %w", err)
@@ -316,7 +328,7 @@ func runServe(args []string) error {
 		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS},
 		ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clientRoots,
 	})
-	releaseGRPC, err := release.NewGRPCServerWithRoleBindingsAndObjectLibraries(releaseService, bindingService, objectLibraryService, serverCreds)
+	releaseGRPC, err := release.NewGRPCServerWithConfigurations(releaseService, bindingService, objectLibraryService, egressTargetService, serverCreds)
 	if err != nil {
 		return fmt.Errorf("release gRPC server: %w", err)
 	}

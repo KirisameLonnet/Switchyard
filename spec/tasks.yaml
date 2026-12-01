@@ -13621,7 +13621,7 @@ tasks:
 
   - id: icsm-1060
     title: 交付对象库及出口编辑的授权修订 API
-    status: ready
+    status: done
     priority: medium
     intent: build
     parent: icsm-936
@@ -13633,17 +13633,9 @@ tasks:
       - icsm-116
     dependsOn:
       - icsm-909
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-11-30T23:47:06.379Z
-      until: 2026-12-01T11:47:06.379Z
-      epoch: 1
-    notes: 1104 已交付对象库纯模型与独立配置制品；1105 已接入来源代次登记、共用授权 CAS/幂等/Work/审计事务、正式 HTTP/生成 mTLS API 及 OpenAPI/TypeScript。真实 Ory/PostgreSQL、独立双 etcd 和双 serve 已验证两租户不同命名数据、来源代次变化拒旧预览、同修订并发、跨进程精确重试与撤权；配置不生成原生安装。对象 Work 固定自身修订，完整策略消费、稳定出口编辑及对象界面继续交付；保持 active。
+    notes: 1104/1105 已交付对象库纯模型、来源代次及正式授权修订 API；1106 已交付稳定出口、来源/观察独立授权、已确认接口与冻结候选关联及同一套修订事务。真实 Ory/PostgreSQL、独立双 etcd 和双 serve 验证两租户不同命名对象与出口、来源推进拒旧预览、同修订并发、跨进程精确重放、撤权和 Work 精确修订。配置不生成原生安装；完整策略消费及控制台继续由相应后续任务交付。
 
   - id: icsm-1061
     title: 交付租户作用域的变更审计查询与可追溯关联

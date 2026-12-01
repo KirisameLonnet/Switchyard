@@ -106,7 +106,9 @@ Linux 整接口聚合 all-block 绑定已在同一隔离环境联通真实 netli
 
 对象库已提供 `GET /v1/object-library`、`POST /v1/object-library:preview` 和 `POST /v1/object-library:submit`，并在现有 `grpc.release` 监听提供生成的 `ObjectLibraryService`。请求明确租户和库 ID，地址组与规则源引用通过独立修订、PlanHash、授权 CAS 和幂等键提交；预览给出逐组变化及仅配置的效果，提交返回 Work。对象变更不安装网络规则。已在真实双副本与两租户验证会话/mTLS、旧预览拒绝、并发及重放。[对象库核心](verification/object-library-core-2026-12-01.json) · [正式对象库 API 验收](verification/object-library-api-2026-12-01.json)
 
-首次预览前，运维用 `switchyard register-object-library-sources --config AUTHORITY_CONFIG --sources INPUT_FILE` 登记该库的来源代次。私有输入为 `switchyard.object-library-sources.v1`，包含 `tenantId`、`libraryId`、从 1 开始的 `generation` 及 `sources`（同租户 `switchyard.compile-rule-sources.v2` 快照）；手工地址库也须显式登记空来源列表。同代精确重试不改写，后继须逐代推进；来源更新不替换已提交库的旧引用。完整策略消费、稳定出口编辑及对象界面继续实现。
+首次预览前，运维用 `switchyard register-object-library-sources --config AUTHORITY_CONFIG --sources INPUT_FILE` 登记该库的来源代次。私有输入为 `switchyard.object-library-sources.v1`，包含 `tenantId`、`libraryId`、从 1 开始的 `generation` 及 `sources`（同租户 `switchyard.compile-rule-sources.v2` 快照）；手工地址库也须显式登记空来源列表。同代精确重试不改写，后继须逐代推进；来源更新不替换已提交库的旧引用。完整策略消费及对象界面继续实现。
+
+稳定出口已提供 `GET /v1/egress-target`、`POST /v1/egress-target:preview` 和 `POST /v1/egress-target:submit`，以及同一 `grpc.release` 上的生成 `EgressTargetService`。出口固定来源资源代次与摘要、已确认接口及确认修订、各地址族候选和租约；PF 保留角色上下文。预览和写入分别需要出口提交权、来源目录读取权和节点观察读取权，更新预览另需出口读取权。名称别名独立保存，原生名称和网关来自已核验来源。已验证双副本、两租户、CAS、重放和撤权；效果仅为保存配置及 Work，完整策略消费与出口界面继续实现。[稳定出口 API 验证范围](verification/egress-target-api-2026-12-01.json)
 
 使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 
@@ -383,7 +385,7 @@ git diff
 
 `make check` 验证 Go 格式、静态检查与单元测试、登录界面的单元测试、类型检查和构建、API 生成物一致性，以及规范、工具固定版本、技能一致性、文档链接和常见凭据模式；`make mcp-smoke` 验证 MCP 握手和实际工作区。这些检查不证明端到端路由能力或性能已经完成。
 
-`make api-generate` 从[接入角色](api/switchyard/v1/inventory.proto)、[当前意图](api/switchyard/v1/current_intent.proto)、[意图提交](api/switchyard/v1/release.proto)、[预览](api/switchyard/v1/preview.proto)、[角色绑定](api/switchyard/v1/role_binding.proto)、[对象库](api/switchyard/v1/object_library.proto)和[工作记录查询](api/switchyard/v1/work.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器在用户缓存准备工具。正式 `serve` 已通过真实依赖验证同源 HTTP 和 mTLS gRPC。路由发布的 Work 还提供 `routedInstallation`、当前期望修订及各节点的签名确认和原生回读摘要。查询参数只承载资源 ID。[多节点 Work 隔离验收](verification/routed-work-status-2026-11-25.json)
+`make api-generate` 从[接入角色](api/switchyard/v1/inventory.proto)、[当前意图](api/switchyard/v1/current_intent.proto)、[意图提交](api/switchyard/v1/release.proto)、[预览](api/switchyard/v1/preview.proto)、[角色绑定](api/switchyard/v1/role_binding.proto)、[对象库](api/switchyard/v1/object_library.proto)、[稳定出口](api/switchyard/v1/egress_target.proto)和[工作记录查询](api/switchyard/v1/work.proto) Protobuf 契约生成 Go 消息、gRPC 与 HTTP 服务/客户端绑定和 [OpenAPI](api/openapi.yaml)；`make api-check` 重生成并比较。生成链固定 Go 工具链、protoc 和插件版本，首次执行需要网络、`curl`、`unzip` 和 `sha256sum`，当前只验证 Linux x86_64。生成器在用户缓存准备工具。正式 `serve` 已通过真实依赖验证同源 HTTP 和 mTLS gRPC。路由发布的 Work 还提供 `routedInstallation`、当前期望修订及各节点的签名确认和原生回读摘要。查询参数只承载资源 ID。[多节点 Work 隔离验收](verification/routed-work-status-2026-11-25.json)
 
 受限 gRPC 提交入口在业务处理前拒绝重复或不合法的 wire 字段；grpc-go 当前将这类解码错误返回为 `Internal`，并不会调用提交服务。
 

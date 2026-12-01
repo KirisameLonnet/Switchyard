@@ -93,6 +93,38 @@ interfaces:
         output:
           revision: Revision
           work: WorkId
+      - name: GetEgressTarget
+        input:
+          tenant: TenantId
+          egress: EgressId
+        output:
+          configuration: EgressTargetConfig
+          revision: Revision
+          contentDigest: Digest
+          frozenProjection: EgressTargetProjection
+      - name: PreviewEgressTarget
+        input:
+          tenant: TenantId
+          egress: EgressId
+          precondition: CreateOrExpectedRevision
+          candidate: EgressTargetConfig
+        output:
+          before: OptionalEgressTargetConfig
+          after: EgressTargetConfig
+          frozenProjection: EgressTargetProjection
+          planHash: Digest
+          effect: ConfigurationOnly
+      - name: SubmitEgressTarget
+        input:
+          tenant: TenantId
+          egress: EgressId
+          precondition: CreateOrExpectedRevision
+          candidate: EgressTargetConfig
+          idempotencyKey: string
+          planHash: Digest
+        output:
+          revision: Revision
+          work: WorkId
       - name: Install
         input:
           release: ReleaseRef

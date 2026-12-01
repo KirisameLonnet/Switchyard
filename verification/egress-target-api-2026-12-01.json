@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1060",
+  "evidence": "icsm-1106",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "873052d48b3ab21b0c68653bc9b04f55dabe57c6",
+    "implementationTree": "1512091f367169dd161c4ced966cd8488394e76f",
+    "scope": "稳定出口纯模型、授权修订事务、正式 API、生成契约及规范；排除预存未提交文件，不含本结果 JSON。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "authority": "独立双 etcd 3.6.17；真实 Ory Kratos 26.2.0、PostgreSQL 17.7 和两个 serve。",
+    "isolation": "rootless Docker 29.9.3 network-none，仅回环，临时身份/意图/恢复存储；无生产网络变更。",
+    "fixtures": "冻结 Linux/PF CompilationInputs；正式接口采用合成 Linux 观察，每租户独立 Ed25519 签名、专用节点 mTLS 上报和正式身份确认。"
+  },
+  "runs": [
+    {
+      "command": "go test ./internal/compiler -run ^TestEgressTarget -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "e7ae399fbdb67b54af9cc323319d00881f38fd4ea30409ab16d4187ca3444a7b",
+      "scope": "Linux/PF 纯模型、候选/租约/角色/地址族/原生配置、前序和篡改。"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/adapters/etcd -run ^TestEgressTargetAuthorityPinsInputsIdentityAndReadGrants$ -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "b0d796a6dca52b6e5540921f85da380c6f4f89b3531d32177fddcdf313b6cd21",
+      "scope": "真实双 etcd，独立授权、来源代次/摘要、接口确认、周期上报稳定性、Work/重放/撤权及非原生调度；主体和接口为夹具。"
+    },
+    {
+      "command": "go test ./internal/service/egress ./api/switchyard/v1",
+      "exit": 0,
+      "transcriptSha256": "0b3e6a2e0f0f7f7df1359113359f366feeefb4c3f84d59690e2cffe1cb9c0e08",
+      "scope": "TLS HTTP、原始 wire、生成协议边界；主体为夹具。"
+    },
+    {
+      "command": "DOCKER_HOST=<private rootless daemon> SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> internal/integration/orykratos/test_isolated.sh serve-egress-target",
+      "exit": 0,
+      "transcriptSha256": "71f3c9669c0224a0951e97ed73d2addfa7a897841a7f09594c7174791f539c99",
+      "scope": "真实初始化/登录/授权和输入 CLI、双 etcd、两个 serve；两租户 HTTP/生成 mTLS、CAS、跨进程重放、旧来源拒绝、来源撤权及 Work 精确引用。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "2ece09d401d5c76f3265b3cdc3790fd110a24f67",
+      "transcriptSha256": "0e9183be6d3434c6c6440ec4d5adb20b51a3cde7b30c60cab6ddcc7facc69ce7",
+      "scope": "全仓 Go 格式/vet/测试、API/OpenAPI/客户端一致性、前端测试/类型检查/构建、规范/链接及工作区检查；随后仅补结果及通过 CLI 接受 1060。"
+    }
+  ],
+  "verified": [
+    "稳定出口独立修订并保留别名，固定来源资源/代次/摘要、已确认接口/确认修订、各地址族候选和租约；PF 保留角色上下文。",
+    "来源目录和节点观察读取分别授权，更新预览还需基线读取；最终事务固定来源历史/围栏、签名观察/启动水位及确认。普通周期观察属性不变时 PlanHash 稳定。",
+    "专用类型复用原子授权/CAS/幂等/版本/Work/审计事务；历史制品核对作用域、原字节、前序和授权哈希，缺损报告未知。",
+    "配置制品只公开选定投影，效果为 configuration-only-no-native-change；真实路由调度验证后跳过，没有执行许可。",
+    "正式会话及生成 mTLS 客户端经双 serve 读写两租户不同命名配置，跨作用域及无授权证书拒绝。",
+    "来源推进后旧引用 412；同修订并发仅一方成功、另一方 409；公开 Work 固定出口第三修订及原摘要。来源读取撤权后新预览拒绝，历史原请求仍返回原 Work；出口提交撤权后的重放拒绝由真实 etcd 场景验证。",
+    "HTTP/wire 在 Protobuf 合并前有界拒绝嵌套作用域、自填网关/原生名称、未知/重复/别名、坏 Unicode 和不规范整数；响应 no-store。"
+  ],
+  "limitations": [
+    "两租户使用同一明确获授权的真实会话主体，机器主体另行登记；没有第二个人类账户或浏览器页面操作。",
+    "正式流程为 Linux 合成签名观察与冻结输入，PF 仅纯模型验证；OpenWrt 出口尚无对应冻结能力。已有原生采集证据与本轮配置 API 证据分开。",
+    "冻结链路及可用性不是实时网关可达证明；本轮无数据面报文、原生安装、性能/规模或跨代次恢复。",
+    "Work 引用出口自身修订，完整策略消费和界面继续交付；总体开发目标未完成。",
+    "MCP 接线未修改，不运行 mcp-smoke。"
+  ]
+}
