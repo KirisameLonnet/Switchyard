@@ -14463,3 +14463,34 @@ tasks:
       since: 2026-12-01T13:53:23.485Z
       until: 2026-12-02T01:53:23.485Z
       epoch: 1
+  - id: icsm-1172
+    title: 验证接管前已有 UCI OPNsense BIRD 配置的保留与显式导入边界
+    status: ready
+    priority: high
+    intent: verify
+    parent: icsm-1171
+    description: 用户补充：GNS3 网络在接入 Switchyard 前已有 UCI 策略路由、OPNsense 原生策略路由和 BIRD 路由。必须通过原生配置与实际转发基线验证发现、现有路径引用、显式导入管理各自支持边界；未接管配置不改写，冲突明确报告，不将可观察宣称为可管理。
+  - id: icsm-1173
+    title: 补齐 LAN 与 WireGuard 原生客户端发现及十五角色正式接线能力
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-1171
+    description: 已核对当前 NativeInventoryCensus 和 InventorySnapshot 只携带接口，原生发现尚未采集 DHCP/邻居/WireGuard peer，不能用显式预登记冒充发现。补齐受作用域约束、只读采集及默认 unmanaged 的候选；不得读取私钥、跨接入点继承策略或在 NAT 后伪造精度；将真实客户端与现有策略编译、预览提交及平台安装串联，以 GNS3 十五独立客户端实际报文验收。
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: gpt-personal-network-lab@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T14:27:14.521Z
+      until: 2026-12-02T02:27:14.522Z
+      epoch: 1
+  - id: icsm-1175
+    title: 验证现场 ImmortalWrt 24.10.4 的实际兼容性并补齐明确支持
+    status: ready
+    priority: high
+    intent: verify
+    parent: icsm-1171
+    description: 2026-12-01 只读现场确认路由器为 ImmortalWrt 24.10.4 x86/64 Linux6.6.110 BIRD2.17.1；当前 readSupportedRelease 仅接受 OpenWrt25.12.6，与现场不匹配。取得官方同版本镜像，复刻真实 UCI/BIRD/TUN/WG 结构后实测采集、原生重载和受控安装，只有通过后才扩展支持列表。现有25.12实验结果明确保留版本差异，不虚称现场兼容。

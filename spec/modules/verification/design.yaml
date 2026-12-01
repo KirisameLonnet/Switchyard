@@ -51,6 +51,15 @@ designDescriptions:
           在 HEAD 16bd3ba 的干净检出复跑同一 `serve-mixed-native`，八项阶段签名、两副本确认与双栈报文结果一致通过；该树的 `make check`、deadd10 干净检出上的 `make check`，以及含证据场景修订的 e44c377 干净检出上的 `make check` 与 `make mcp-smoke` 均为 0，证据见 verification/mixed-native-work-head-2026-11-26.json。
 
           同一混合拓扑的分阶段后继用 `SWITCHYARD_MIXED_NATIVE_FAULT=upgrade` 验证 1→2→3。每次冻结实际原生前态，由两副本自动协调并核对八项本代签名与依赖修订；第二版在 Linux 写后签名前终止进程，再实际停止两份 Work，验证离线到期补偿和重启后的更高尝试重试。两节点逐版确认原意图、后继和复制旧意图的新版本，四条受管/独立既有双栈 TCP 连接均保留，逐版放行和已监听越权端口拒绝一致。证据见 verification/mixed-native-successor-2026-11-30.json；固定精确主机/TCP 和既有网关范围之外、不同分配接续未确认 PF 批次以及跨权威接管仍独立验收。
+      - name: context
+        description: |
+          当前用户验收目标是保留运行的隔离 GNS3 宿舍—公司个人网络，不使用生产地址和凭据。OpenWrt、OPNsense 各有独立 WAN，两台路由器之间使用真实 WireGuard；两侧各有五台独立 LAN 客户端，另有五台独立 WireGuard 客户端分接两侧（OpenWrt 三台、OPNsense 两台），共十五台客户端。两个 Linux 中转节点以 TUN 接口暴露路径，转发协议不作为产品前提。家宽节点的内侧仅连接 OpenWrt 侧，两台路由器都没有直达家宽的授权路径，必须经过中转节点。另设按真实网络源地址仅允许家宽出口访问的网站，其他来源返回访问错误并生成可核对告警。
+
+          核心验收分开记录：原生 LAN/WireGuard 客户端发现及接入点作用域、接口身份与现有路径识别、逐客户端策略的正式预览提交及安装、真实报文出口与回程。十五台客户端覆盖国内直出且禁止国外、国外全量出口、国内外分流和家宽链路策略；OPNsense 客户端使用 OpenWrt 侧家宽路径必须由 Switchyard 的显式策略变更实现。保留每客户端预期与实测矩阵、路由与计数器、WireGuard 握手、网站允许与拒绝告警，直接绕过中转必须失败。文档地址上的国内/国外服务只模拟分类，不能据此宣称真实地理定位或公网代理质量。
+
+          接管前先通过原生工具配置 UCI 策略路由、OPNsense 策略路由与 BIRD 路由，并记录配置摘要和真实转发基线。随后分别验证 Switchyard 能否发现、引用既有路径，以及在明确选择与预览后导入管理；这三种能力不可混为一谈。未接管配置与已有连接应保留，管理范围冲突要明确报告，不能刷新整份规则掩盖冲突。TUN/WireGuard 的创建和代理生命周期属于本次实验基础设施，不表示 Switchyard 管理这些协议或订阅。
+
+          执行由 icsm-1171 和 icsm-1172 跟踪，启动入口为 internal/integration/virtual/personal_network_prepare.sh 与 personal_network_lab.cjs。拓扑、虚拟私钥和串口原始记录保存在工作区外的受保护运行目录，提交仓库的证据必须去除私钥与会话凭据。镜像与版本、假设、实现缺口和未验证项须明示；不能以手工实验转发规则冒充产品安装，也不能以此前三平台验收替代本场景实测。
       - name: state
         description: >
           发布需能从干净 checkout 重建制品、验证迁移/协议版本及回退范围，完成目标平台合同测试和变化相关的安全/性能场景。证据记录

@@ -691,3 +691,11 @@ options:
     cost: 上游组件已有开放授权，无账户或购买依赖。适配与签名来宾验证需锁定实际组件和订阅事件。
     related:
       - icsm-973
+  - id: icsm-1174
+    title: 复用原生邻居表 DHCP WireGuard 只读查询与既有签名观察通道
+    status: open
+    description: 扩展现有 Go 节点采集、Protobuf 与 etcd 观察服务，读取内核邻居、平台 DHCP 租约和 wg allowed-ips/latest-handshakes；不新增第三方发现服务、不读取私钥、不创建隧道，角色仍受接入点和既有授权约束。
+    kind: cots
+    catalog: https://www.wireguard.com/quickstart/; https://docs.opnsense.org/manual/wireguard-client.html; https://openwrt.org/docs/guide-user/base-system/dhcp
+    related:
+      - icsm-1173
