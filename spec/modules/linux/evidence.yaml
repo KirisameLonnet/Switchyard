@@ -151,3 +151,22 @@ evidence:
       - icsm-132
     limitations:
       - 本轮交付签名基线及发布 CAS 核对。路由节点运行许可、实际安装签名、回执恢复和链路故障后已有连接另验。
+  - id: icsm-1116
+    title: OpenWrt 路由许可与节点作用域投影读回
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM 和两个 Linux 端点、Go 1.27.4、双 serve 和双 etcd 3.6.17。
+    scenario: 从真实节点预检发布路由修订 2，使用对应平台许可发放并原样重放。旧阻断类型和读取模式均拒绝路由发布。受限 mTLS 节点从精确许可键取得计划、前序签名及一致的租约，错误原生接口拒绝。双副本保留已确认修订 1，目标等待安装回执。
+    version: base 312a53b；verification/openwrt-routed-assignment-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 真实 OpenWrt 预检、正式双 Work、现有操作员授权及限定 etcd 读权限的节点命令。节点只读投影、许可和前序历史。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-132
+    limitations:
+      - 覆盖许可和节点计划读取。路由信任范围仍为单节点静态去回程，节点变更事务、正式路由签名回执、恢复和已有连接另验。

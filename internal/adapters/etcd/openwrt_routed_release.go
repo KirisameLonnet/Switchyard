@@ -29,34 +29,40 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, tenant, resourc
 	if err != nil || expectedRevision == 0 {
 		return nil, controller.ErrPlanConflict
 	}
-	c := routed.NativePlan.Capability
-	scope := domain.NodeRecoveryScope{TenantID: tenant, NodeID: c.NodeID, NamespaceID: c.NamespaceID}
+	_, conditions, err := s.pinOpenWrtRoutedBase(ctx, routed.NativePlan.Capability, resource, expectedRevision, generation)
+	return conditions, err
+}
+
+func (s *Store) pinOpenWrtRoutedBase(ctx context.Context, c compiler.OpenWrtRoutedCapability, resource string, expectedRevision, generation uint64,
+) (domain.SignedOpenWrtBlockInstallation, []clientv3.Cmp, error) {
+	var empty domain.SignedOpenWrtBlockInstallation
+	scope := domain.NodeRecoveryScope{TenantID: c.OwnerTenant, NodeID: c.NodeID, NamespaceID: c.NamespaceID}
 	_, watermark := openWrtBlockReceiptKeys(s.root, scope, "")
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(watermark)).Commit()
 	if err != nil {
-		return nil, controller.ErrOutcomeUnknown
+		return empty, nil, controller.ErrOutcomeUnknown
 	}
 	rows, err := transactionReads(reply.Responses, 1)
 	var proof domain.SignedOpenWrtBlockInstallation
 	if err != nil || !durableAuthRecord(rows[0], maxRoutedReceipt) || digestBytes(rows[0].Value) != c.PreviousReceiptDigest ||
 		decode(rows[0].Value, &proof) != nil || !validOpenWrtBlockReceipt(proof, s.writer.head, scope) {
-		return nil, controller.ErrPlanConflict
+		return empty, nil, controller.ErrPlanConflict
 	}
 	install := proof.Installation
 	permit := install.Permit
 	if permit.ReleaseResourceID != resource || permit.TargetRevision != expectedRevision || permit.InputGeneration >= generation ||
 		permit.LeaseID != c.Preparation.Program.Lease.LeaseID || install.DefinitionsDigest != c.Preparation.Expected.DefinitionsDigest {
-		return nil, controller.ErrPlanConflict
+		return empty, nil, controller.ErrPlanConflict
 	}
 	history, _ := openWrtBlockReceiptKeys(s.root, scope, permit.OperationID)
 	conditions := []clientv3.Cmp{recordCondition(watermark, rows[0])}
 	reply, err = s.txn(ctx).If(conditions...).Then(clientv3.OpGet(history)).Commit()
 	if err != nil || !reply.Succeeded {
-		return nil, controller.ErrPlanConflict
+		return empty, nil, controller.ErrPlanConflict
 	}
 	historyRows, err := transactionReads(reply.Responses, 1)
 	if err != nil || !sameDurableAssignment(rows[0], historyRows[0]) {
-		return nil, controller.ErrPlanConflict
+		return empty, nil, controller.ErrPlanConflict
 	}
-	return append(conditions, recordCondition(history, historyRows[0])), nil
+	return proof, append(conditions, recordCondition(history, historyRows[0])), nil
 }

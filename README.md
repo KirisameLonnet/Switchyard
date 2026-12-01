@@ -248,6 +248,8 @@ OpenWrt 路由发布使用 `switchyard.openwrt-routed-capabilities.v1`。登记�
 
 预留分类挂接时，在阻断能力中设置 `neutralClassifier: true`，完成阻断发布和签名确认后再登记 `swy_<lease>_pre`。阻断发布包含空分类链，登记挂接保留相同声明摘要。路由预览和提交核对同租约、同策略资源的上一签名确认，提交事务同时比较回执历史。[签名基线联测](verification/openwrt-routed-predecessor-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
+路由 Work 发布后，操作员可用 `authorize-block` 发放 `platform: openwrt-fw4-routed` 的作用域许可。节点用 `switchyard node-openwrt-plan --routed --config FILE` 读取，私有配置应包含对应的 `operationId`、`targetRevision` 和租约。返回许可、该节点所需的计划和已签名前序回执。节点安装和确认仍待接入。[节点许可联测](verification/openwrt-routed-assignment-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
+
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)
 
 真实路由器通过 UCI 提交独立规则，使用原生防火墙服务重载，并由 ubus 和活跃规则核对结果。节点重读同一安装记录，变更前建立的独立双栈 TCP 连接继续通信，受管连接在同一套接字上被阻断。[OpenWrt UCI 应用与已有连接验收](verification/openwrt-uci-native-apply-2026-11-26.json)

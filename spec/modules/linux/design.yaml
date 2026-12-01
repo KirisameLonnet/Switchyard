@@ -75,6 +75,8 @@ designDescriptions:
 
           阻断能力可提供 neutralClassifier: true。签名的阻断声明包含同租约的空分类链，应用前及补偿时报告已在活动空链中出现的额外规则，签名回读要求空链存在。原生 UCI 可以在阻断签名后登记指向该空链的 prerouting 首跳，此时 definitions 字节、阻断回读及前序签名保持一致。路由编译从精确受管前缀重算这份已签名阻断声明。预览和提交读取前序签名确认及其不可变历史，校验 authority、tenant/node/namespace、同一策略资源、目标版本、输入代次、租约和声明摘要。提交将确认水位与历史的比较一并纳入 CAS，变化时拒绝发布。
 
+          操作员通过现有 authorize-block 的精确许可使用 platform openwrt-fw4-routed，绑定同一租约及严格相邻的 previousRevision/targetRevision，并核对 authority epoch、过期时间、Work、PlanHash、发布件摘要和输入代次。许可、操作保留和节点作用域投影写在同一个不可变事务中，比较发布指针、冻结输入及前序签名确认。node-openwrt-plan --routed --config FILE 使用对应租约和明确的 operationId 与 targetRevision，通过现有独立 authority 检查及节点 mTLS 读取指定作用域投影、步骤摘要与已签名前序。读取重核输入、发布指针、许可时限和回执历史，不需要完整策略发布件的节点可读权限。阻断和路由许可分别由对应的节点入口认可。路由安装和签名确认继续由 1063 集成。
+
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
           mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。

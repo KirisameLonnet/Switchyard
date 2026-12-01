@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -99,10 +101,74 @@ func verifyOpenWrtRoutedPublication(t *testing.T, ctx context.Context, dir strin
 		release.NativePlan.Capability.Preparation.RoutingDigest != preparation.RoutingDigest {
 		t.Fatalf("routed Work did not bind the exact native path and signed predecessor: %v", err)
 	}
+	verifyOpenWrtRoutedAssignment(t, ctx, dir, config, intentStore, prior, key, &published, &artifact, inputs.Generation, preparation.Program.Lease)
 	verifyOpenWrtRoutedAwaiting(t, ctx, first, second, query, prior)
 	writeServeTestFile(t, "/tmp/swy-openwrt-routed-published", []byte("ok\n"))
 	t.Log("the real dual serve bound the unchanged signed blocking base, rejected a mismatched predecessor and published exact routed Work awaiting a node receipt")
 	return query
+}
+
+func verifyOpenWrtRoutedAssignment(t *testing.T, ctx context.Context, dir string, config serveConfig, store *clientv3.Client,
+	prior domain.InitialBlockPermit, key string, work *v1.SubmitIntentResponse, projection *v1.GetCommitWorkArtifactResponse, generation uint64,
+	lease domain.OpenWrtForwardLease,
+) {
+	t.Helper()
+	p := prior
+	p.Platform, p.OperationID = domain.InitialBlockOpenWrtRouted, "openwrt-routed-install"
+	p.ReleaseWorkID, p.PlanHash, p.ArtifactDigest = work.WorkId, projection.PlanHash, projection.ArtifactDigest
+	p.TargetRevision, p.PreviousRevision, p.InputGeneration = work.Revision, prior.TargetRevision, generation
+	p.ExpiresAt = time.Now().Add(90 * time.Second).UTC().Format(time.RFC3339)
+	permitPath := filepath.Join(dir, "openwrt-routed-permit.json")
+	operator := filepath.Join(dir, "compilation-operator.json")
+	issue := func(permit domain.InitialBlockPermit, allow bool) {
+		t.Helper()
+		writeServeTestJSON(t, permitPath, permit)
+		output, err := exec.CommandContext(ctx, "/tmp/switchyard", "authorize-block", "--config", operator, "--permit", permitPath).CombinedOutput()
+		if (err == nil) != allow {
+			t.Fatalf("routed authorization outcome %v, allowed=%v: %s", err, allow, output)
+		}
+	}
+	wrong := p
+	wrong.Platform = domain.InitialBlockOpenWrtFW4
+	issue(wrong, false)
+	issue(p, true)
+	issue(p, true)
+
+	encode := base64.RawURLEncoding.EncodeToString
+	assigned := key + "-successor/" + strconv.FormatUint(p.TargetRevision, 10)
+	operation := config.ETCD.Root + "/tenants/" + encode([]byte(p.TenantID)) + "/block-operations/" + encode([]byte(p.OperationID))
+	for _, item := range []string{assigned, assigned + "-artifact", operation, key + "-confirmed", key + "-receipt/" + encode([]byte(prior.OperationID))} {
+		if _, err := store.RoleGrantPermission(ctx, "fixture-node", item, "", clientv3.PermissionType(clientv3.PermRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	node := nodeOpenWrtConfig{Authority: blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery},
+		Scope:       domain.NodeRecoveryScope{TenantID: p.TenantID, NodeID: p.NodeID, NamespaceID: p.NamespaceID},
+		OperationID: p.OperationID, TargetRevision: p.TargetRevision, Lease: lease}
+	node.Authority.Intent.CertFile, node.Authority.Intent.KeyFile = filepath.Join(dir, "intent-node.pem"), filepath.Join(dir, "intent-node-key.pem")
+	node.Authority.Recovery.ETCD.CertFile, node.Authority.Recovery.ETCD.KeyFile = filepath.Join(dir, "recovery-node.pem"), filepath.Join(dir, "recovery-node-key.pem")
+	nodePath := filepath.Join(dir, "openwrt-routed-node.json")
+	writeServeTestJSON(t, nodePath, node)
+	args := []string{"node-openwrt-plan", "--config", nodePath}
+	if raw, err := exec.CommandContext(ctx, "/tmp/switchyard", args...).Output(); err == nil || len(raw) != 0 {
+		t.Fatal("the blocking reader accepted a routed assignment")
+	}
+	args = append(args, "--routed")
+	command := exec.CommandContext(ctx, "/tmp/switchyard", args...)
+	var stderr strings.Builder
+	command.Stderr = &stderr
+	raw, err := command.Output()
+	var read nodeOpenWrtRoutedAssignment
+	if err != nil || json.Unmarshal(raw, &read) != nil || read.Permit != p || read.Predecessor.Installation.Permit != prior ||
+		read.Artifact.Plan.Capability.Preparation.Program.Lease != lease {
+		t.Fatalf("node could not read the exact scoped routed permit: %v (%s)", err, stderr.String())
+	}
+	node.Lease.NetworkInterface = "foreign"
+	writeServeTestJSON(t, nodePath, node)
+	if raw, err := exec.CommandContext(ctx, "/tmp/switchyard", args...).Output(); err == nil || len(raw) != 0 {
+		t.Fatal("a foreign native interface received the scoped routed permit")
+	}
+	t.Log("the operator issued and exactly replayed a routed permit; only the correct scoped mTLS routed reader obtained its projection")
 }
 
 func verifyOpenWrtRoutedAwaiting(t *testing.T, ctx context.Context, first, second *http.Client, query string, prior domain.InitialBlockPermit) {

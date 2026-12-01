@@ -132,6 +132,9 @@ func (a *NodeBlockAuthority) read(ctx context.Context, intent *clientv3.Client, 
 		assignment.OpenWrtPredecessor = openwrt.predecessor
 		return assignment, nil
 	}
+	if permit.Platform == domain.InitialBlockOpenWrtRouted {
+		return store.readOpenWrtRoutedAssignment(ctx, key, operation, permit, proof[0], proof[1])
+	}
 	keys := publishedBlockKeys(root, permit)
 	published, err := store.txn(ctx).If(recordCondition(key, proof[0]), recordCondition(operation, proof[1])).
 		Then(clientv3.OpGet(keys.current), clientv3.OpGet(releaseKey(keys))).Commit()

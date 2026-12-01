@@ -13,6 +13,7 @@ import (
 const OpenWrtRoutedCapabilitiesSchema = "switchyard.openwrt-routed-capabilities.v1"
 const OpenWrtRoutedReleaseCompiler = "switchyard.openwrt-routed.release.v1"
 const OpenWrtRoutedReleaseSchema = "switchyard.openwrt-routed-plan.v1"
+const openWrtRoutedNodeSchema = "switchyard.openwrt-routed-node.v1"
 
 type OpenWrtRoutedCapability struct {
 	NodeID                string                          `json:"nodeId"`
@@ -37,6 +38,14 @@ type OpenWrtRoutedCompilation struct {
 	NativePlan    OpenWrtRoutedNativePlan `json:"nativePlan"`
 	Steps         []domain.NativePlanStep `json:"steps"`
 	PlanHash      string                  `json:"planHash"`
+}
+
+type OpenWrtRoutedNodeArtifact struct {
+	SchemaVersion string                  `json:"schemaVersion"`
+	Inputs        domain.SnapshotManifest `json:"inputs"`
+	IRDigest      string                  `json:"irSha256"`
+	Plan          OpenWrtRoutedNativePlan `json:"plan"`
+	Steps         []domain.NativePlanStep `json:"steps"`
 }
 
 func readOpenWrtRoutedObservations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (OpenWrtRoutedNativePlan, error) {
@@ -153,9 +162,7 @@ func VerifyOpenWrtRoutedRelease(raw []byte, tenant, planHash string) (OpenWrtRou
 	var empty, release OpenWrtRoutedCompilation
 	if len(raw) > maxPlanIRBytes || !decodeCanonicalArtifact(raw, &release) || release.SchemaVersion != OpenWrtRoutedReleaseSchema ||
 		release.Inputs.CompilerVersion != OpenWrtRoutedReleaseCompiler || release.PlanHash != planHash || release.IR.TenantID != tenant ||
-		!validOpenWrtRoutedCapability(tenant, release.NativePlan.Capability) ||
-		len(release.NativePlan.Subjects) != len(release.NativePlan.Capability.Preparation.Program.Sources) ||
-		slices.ContainsFunc(release.NativePlan.Subjects, func(v string) bool { return !validPlanID(v) }) ||
+		!validOpenWrtRoutedNativePlan(tenant, release.NativePlan) ||
 		checkOpenWrtRoutedPolicy(release.IR.Policy, release.NativePlan) != nil {
 		return empty, ErrInvalidPlan
 	}
@@ -164,6 +171,44 @@ func VerifyOpenWrtRoutedRelease(raw []byte, tenant, planHash string) (OpenWrtRou
 		return empty, ErrInvalidPlan
 	}
 	return release, nil
+}
+
+func validOpenWrtRoutedNativePlan(tenant string, p OpenWrtRoutedNativePlan) bool {
+	return validOpenWrtRoutedCapability(tenant, p.Capability) && len(p.Subjects) == len(p.Capability.Preparation.Program.Sources) &&
+		!slices.ContainsFunc(p.Subjects, func(v string) bool { return !validPlanID(v) })
+}
+
+func ProjectOpenWrtRoutedArtifact(raw []byte, scope domain.NodeRecoveryScope, planHash string) (OpenWrtRoutedNodeArtifact, error) {
+	var empty OpenWrtRoutedNodeArtifact
+	release, err := VerifyOpenWrtRoutedRelease(raw, scope.TenantID, planHash)
+	if err != nil || release.NativePlan.Capability.NodeID != scope.NodeID || release.NativePlan.Capability.NamespaceID != scope.NamespaceID {
+		return empty, ErrInvalidPlan
+	}
+	ir, err := json.Marshal(release.IR)
+	if err != nil {
+		return empty, ErrInvalidPlan
+	}
+	sum := sha256.Sum256(ir)
+	return OpenWrtRoutedNodeArtifact{SchemaVersion: openWrtRoutedNodeSchema, Inputs: release.Inputs, IRDigest: hex.EncodeToString(sum[:]),
+		Plan: release.NativePlan, Steps: release.Steps}, nil
+}
+
+func VerifyScopedOpenWrtRoutedArtifact(raw []byte, scope domain.NodeRecoveryScope, planHash string) (OpenWrtRoutedNodeArtifact, error) {
+	var empty, artifact OpenWrtRoutedNodeArtifact
+	if len(raw) > maxPlanIRBytes || !decodeCanonicalArtifact(raw, &artifact) || artifact.SchemaVersion != openWrtRoutedNodeSchema ||
+		artifact.Inputs.CompilerVersion != OpenWrtRoutedReleaseCompiler || !validOpenWrtRoutedNativePlan(scope.TenantID, artifact.Plan) ||
+		artifact.Plan.Capability.NodeID != scope.NodeID || artifact.Plan.Capability.NamespaceID != scope.NamespaceID {
+		return empty, ErrInvalidPlan
+	}
+	steps, err := openWrtRoutedSteps(artifact.Plan)
+	if err != nil {
+		return empty, err
+	}
+	identity, err := bindNativePlanDigest(scope.TenantID, artifact.Inputs, artifact.IRDigest, steps)
+	if err != nil || identity.Hash != planHash || !sameNativeSteps(identity.Steps, artifact.Steps) {
+		return empty, ErrInvalidPlan
+	}
+	return artifact, nil
 }
 
 func explainOpenWrtRoutedTraffic(raw []byte, tenant, hash string, packet CompiledPacket) (CompiledTrafficExplanation, error) {
@@ -221,13 +266,21 @@ func compileOpenWrtRoutedRelease(tenant string, inputs domain.SnapshotManifest, 
 }
 
 func bindOpenWrtRoutedPlan(tenant string, inputs domain.SnapshotManifest, ir domain.ResolvedPolicy, native OpenWrtRoutedNativePlan) (domain.NativePlanIdentity, error) {
-	encodedPlan, err := json.Marshal(native)
+	steps, err := openWrtRoutedSteps(native)
 	if err != nil {
 		return domain.NativePlanIdentity{}, ErrInvalidPlan
 	}
 	encodedIR, err := json.Marshal(ir)
 	if err != nil {
 		return domain.NativePlanIdentity{}, ErrInvalidPlan
+	}
+	return BindNativePlan(tenant, inputs, encodedIR, steps)
+}
+
+func openWrtRoutedSteps(native OpenWrtRoutedNativePlan) ([]domain.NativePlanStep, error) {
+	encodedPlan, err := json.Marshal(native)
+	if err != nil {
+		return nil, ErrInvalidPlan
 	}
 	c := native.Capability
 	step := func(stage domain.NativeStage, digest string) domain.NativePlanStep {
@@ -240,7 +293,7 @@ func bindOpenWrtRoutedPlan(tenant string, inputs domain.SnapshotManifest, ir dom
 	sum := sha256.Sum256(encodedPlan)
 	activation := step(domain.ActivateIngress, hex.EncodeToString(sum[:]))
 	activation.Prerequisites = []string{egress.ID, reply.ID, guard.ID}
-	return BindNativePlan(tenant, inputs, encodedIR, []domain.NativePlanStep{egress, reply, guard, activation})
+	return []domain.NativePlanStep{egress, reply, guard, activation}, nil
 }
 
 func openWrtRoutedCapabilitiesSchema() *intentJSONSchema {

@@ -29,6 +29,12 @@ type nodeOpenWrtAssignment struct {
 	Predecessor *domain.SignedOpenWrtBlockInstallation `json:"predecessor,omitempty"`
 }
 
+type nodeOpenWrtRoutedAssignment struct {
+	Permit      domain.InitialBlockPermit             `json:"permit"`
+	Artifact    compiler.OpenWrtRoutedNodeArtifact    `json:"artifact"`
+	Predecessor domain.SignedOpenWrtBlockInstallation `json:"predecessor"`
+}
+
 type nodeOpenWrtReader struct {
 	config    nodeOpenWrtConfig
 	authority *etcd.NodeBlockAuthority
@@ -72,13 +78,35 @@ func (r *nodeOpenWrtReader) read(ctx context.Context) (nodeOpenWrtAssignment, er
 	return nodeOpenWrtAssignment{Permit: p, Artifact: artifact, Predecessor: assigned.OpenWrtPredecessor}, nil
 }
 
+func (r *nodeOpenWrtReader) readRouted(ctx context.Context) (nodeOpenWrtRoutedAssignment, error) {
+	var empty nodeOpenWrtRoutedAssignment
+	config := r.config
+	scope := config.Scope
+	assigned, err := r.authority.ReadOpenWrtSuccessor(ctx, r.intent, config.Authority.Intent.Root, scope.TenantID, scope.NodeID,
+		scope.NamespaceID, config.OperationID, config.TargetRevision)
+	if err != nil {
+		return empty, err
+	}
+	p := assigned.Permit
+	if p.Platform != domain.InitialBlockOpenWrtRouted || p.LeaseID != config.Lease.LeaseID || assigned.OpenWrtPredecessor == nil {
+		return empty, errors.Join(etcd.ErrBlockRelease, errors.New("routed permit did not match the requested platform and lease"))
+	}
+	artifact, err := compiler.VerifyScopedOpenWrtRoutedArtifact(assigned.Artifact, scope, p.PlanHash)
+	if err != nil || artifact.Plan.Capability.Preparation.Program.Lease != config.Lease {
+		return empty, errors.Join(etcd.ErrBlockRelease, errors.New("routed projection did not match the requested native lease"))
+	}
+	return nodeOpenWrtRoutedAssignment{Permit: p, Artifact: artifact, Predecessor: *assigned.OpenWrtPredecessor}, nil
+}
+
 func runNodeOpenWrtPlan(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-plan", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var path singleArgument
+	var routed bool
 	flags.Var(&path, "config", "")
+	flags.BoolVar(&routed, "routed", false, "")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !path.set {
-		return errors.New("usage: switchyard node-openwrt-plan --config FILE")
+		return errors.New("usage: switchyard node-openwrt-plan --config FILE [--routed]")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -87,6 +115,13 @@ func runNodeOpenWrtPlan(args []string, out io.Writer) error {
 		return err
 	}
 	defer closeAuthority()
+	if routed {
+		assigned, err := reader.readRouted(ctx)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(assigned)
+	}
 	assigned, err := reader.read(ctx)
 	if err != nil {
 		return err

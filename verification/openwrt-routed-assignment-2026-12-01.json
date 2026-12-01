@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1063",
+  "evidence": "icsm-1116",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "312a53b7e5e25fd3a75e2c1fd4e98e9fabaa16b6",
+    "implementationTree": "58067906b65d8e701653712e6b013882d94834f6",
+    "scope": "OpenWrt 路由安装许可、节点作用域投影、授权读取、真实镜像联测和规范。结果 JSON 另计。"
+  },
+  "environment": {
+    "platform": "OpenWrt 25.12.6 x86/64，QEMU/KVM 签名原镜像，SHA-256 27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162。原生 nftables 1.1.6。",
+    "isolation": "Go 1.27.4、rootless Docker 29.9.3 network-none、两个独立 Linux 端点、双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和独立双 etcd 3.6.17。节点命令通过受限定权限的真实 mTLS 读取。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease SWITCHYARD_QEMU_ROOT=<pinned toolkit> SWITCHYARD_OPENWRT_BASE_IMAGE=<verified 25.12.6 image> SWITCHYARD_OPENWRT_BASE_SHA256=<verified sha256> SWITCHYARD_ETCD_TEST_BINARY=<etcd 3.6.17> DOCKER_HOST=<private rootless daemon> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "testDurationSeconds": 57.35,
+      "transcriptSha256": "a28b8a877ed73fc1ddd94b252cd3e51a669abb828cd939b98b06a557aafeea75",
+      "serialSha256": "9eac72527b79948ad88a13152e354b164de8b533fb9233827908e36a26baf14d"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "f1b82b5254dd4c7e47b36515607e957277293171",
+      "transcriptSha256": "1683a676b487e020e169b6df867a8ea5d4ab17aede6e2c8191e4b74f905f2490",
+      "scope": "Go 格式、vet、测试，API 生成一致性，现有前端测试和构建，规范及工作区。随后仅记录本结果。"
+    }
+  ],
+  "verified": [
+    "真实镜像生成预检，双控制面发布修订 2，并固定修订 1 的已签名阻断历史。",
+    "现有操作员命令发放新平台许可，原样重放成功。旧阻断平台不能发放该路由发布的许可。",
+    "指定节点只能读取自己的许可、前序确认和作用域计划。普通阻断读取模式及错误原生接口无计划输出。",
+    "双控制面保留已确认修订 1，待确认目标仍为修订 2。"
+  ],
+  "limitations": [
+    "本轮新入口读取计划。原生路由安装由隔离测试装载，节点持久变更和签名确认仍待接入。",
+    "范围为一个根租约、同节点静态出口和每地址族一个主机对。",
+    "MCP 接线未改变。"
+  ]
+}

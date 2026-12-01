@@ -1,6 +1,7 @@
 package domain
 
 const InitialBlockOpenWrtFW4 = "openwrt-fw4"
+const InitialBlockOpenWrtRouted = "openwrt-fw4-routed"
 
 // InitialBlockPermit authorizes the first block plan for one node namespace.
 // Acceptance requires an independently verified active authority head and the
