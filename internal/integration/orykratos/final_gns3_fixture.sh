@@ -78,7 +78,12 @@ start_final_gns3() {
   # and /dev and joins only the dedicated control network namespace.
   local skeleton="$work/gns3-root" container_user
   container_user="$(id -u):$(id -g)"
-  if docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"'; then container_user=0:0; fi
+  set --
+  if docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"'; then
+    container_user=0:0
+  else
+    set -- --group-add "$(stat -c %g /dev/kvm)"
+  fi
   mkdir -p "$skeleton/usr" "$skeleton/dev" "$skeleton/proc" "$skeleton/sys" "$skeleton/tmp" "$skeleton/work" "$skeleton/etc"
   chmod 0755 "$skeleton" "$skeleton/usr" "$skeleton/dev" "$skeleton/proc" "$skeleton/sys" "$skeleton/tmp" "$skeleton/work" "$skeleton/etc"
   ln -s usr/bin "$skeleton/bin"
@@ -113,7 +118,7 @@ allow_unsafe_options = true
 CONFIG
   cp "$SWITCHYARD_UBRIDGE" "$work/gns3/ubridge"
   cp "$root/internal/integration/virtual/final_gns3_topology.cjs" "$work/gns3/topology.cjs"
-  final_gns3_container=$(docker create --pull=never --network "container:$pg" --user "$container_user" --device /dev/kvm --cap-drop ALL \
+  final_gns3_container=$(docker create --pull=never --network "container:$pg" --user "$container_user" "$@" --device /dev/kvm --cap-drop ALL \
     --security-opt no-new-privileges --memory 5g --pids-limit 256 --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
     --mount type=bind,source=/usr,target=/usr,readonly \
     --mount "type=bind,source=$work/gns3,target=/work/gns3" \

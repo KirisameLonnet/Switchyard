@@ -11,6 +11,11 @@ case "$mode" in
 esac
 mixed_fault=${SWITCHYARD_MIXED_NATIVE_FAULT:-}
 final_topology=${SWITCHYARD_FINAL_TOPOLOGY:-0}
+final_results=${SWITCHYARD_FINAL_TOPOLOGY_RESULTS:-}
+if [ -n "$final_results" ]; then
+  test "$final_topology" = 1 && test -d "$final_results"
+  final_results=$(CDPATH= cd -- "$final_results" && pwd)
+fi
 case "$final_topology:$mode:$mixed_fault" in
   0:*) ;;
   1:serve-mixed-native:) export SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease ;;
@@ -47,6 +52,11 @@ cleanup() {
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
   if [ -n "$mixed_console" ]; then kill "$mixed_console" 2>/dev/null || :; fi
   if [ -n "$final_linux_console" ]; then kill "$final_linux_console" 2>/dev/null || :; fi
+  if [ -n "$final_results" ]; then
+    for result_file in gns3/server.log gns3/topology.json gns3/linux.serial pf-exchange/opnsense.serial openwrt-exchange/native.serial; do
+      if [ -f "$work/$result_file" ]; then install -m 0600 "$work/$result_file" "$final_results/${result_file##*/}" || :; fi
+    done
+  fi
   if [ -n "$final_gns3_container" ]; then docker rm -fv "$final_gns3_container" >/dev/null 2>&1 || :; fi
   if [ -n "$final_gns3_image" ]; then docker image rm "$final_gns3_image" >/dev/null 2>&1 || :; fi
   if [ "$mode" = serve-mixed-native ] && [ -f "$work/pf-exchange/opnsense.serial" ]; then
