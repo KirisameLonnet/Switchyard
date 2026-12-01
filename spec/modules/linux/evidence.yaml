@@ -211,3 +211,24 @@ evidence:
       - icsm-132
     limitations:
       - 范围为一个根租约、同节点静态出口及每地址族一个主机对。路由专用重启、失联、链路重建及已建立连接另验。Work 确认代表历史安装，持续健康另行观察。
+  - id: icsm-1119
+    title: OpenWrt 原生路由管理失联、链路恢复与既有双栈连接
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM、两个 Linux 端点、真实双 Work mTLS 和独立双 etcd 3.6.17。
+    scenario: fw4 已装载候选后切断来宾独立管理口的 TCP 输出，节点在管理连接不可用时恢复前序签名阻断且保留外部故障表，随后同许可重试并确认修订 2。受管和独立双栈套接字均跨正常重载继续。出口端口真实下线期间无服务响应，netifd 恢复后路径摘要和安装结果一致，双栈报文恢复。随后撤除专用路由与终止规则，受管套接字在下一跳保护处被阻断，独立套接字仍可使用主表。
+    version: base f6bbb06；verification/openwrt-routed-lifecycle-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 原生规则计数器证实管理连接被拒、持久文件与原安装日志逐字节比较、netifd 端口状态及恢复检查、两个隔离端点在同一 HTTP TCP 套接字上二次请求、双 Work 状态查验。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-91
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 单根租约、同节点静态出口，每地址族一个主机对，管理故障作用于虚拟来宾 TCP。未确认路由批次的整机重启由独立原生场景验证。

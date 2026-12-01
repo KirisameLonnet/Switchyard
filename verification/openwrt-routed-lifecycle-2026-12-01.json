@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1063",
+  "evidence": "icsm-1119",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "f6bbb0631aaa38212f0afeed416ba76e8fa66975",
+    "implementationTree": "9c132da9ceb78b71df34ec97411c1e7567bd3bf1",
+    "scope": "OpenWrt 真实管理失联补偿、netifd 链路恢复及现存双栈连接联测。结果 JSON 另计。"
+  },
+  "environment": {
+    "platform": "OpenWrt 25.12.6 x86/64，QEMU/KVM 签名原镜像，SHA-256 27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162。原生 nftables 1.1.6。",
+    "isolation": "Go 1.27.4、rootless Docker 29.9.3 network-none、两个独立 Linux 端点、双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和独立双 etcd 3.6.17。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease SWITCHYARD_QEMU_ROOT=<pinned toolkit> SWITCHYARD_OPENWRT_BASE_IMAGE=<verified 25.12.6 image> SWITCHYARD_OPENWRT_BASE_SHA256=<verified sha256> SWITCHYARD_ETCD_TEST_BINARY=<etcd 3.6.17> DOCKER_HOST=<private rootless daemon> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "testDurationSeconds": 83.53,
+      "transcriptSha256": "536d731d3cef991d1072fbdcbb5e013f5064070eaac30af7aa5f52b11cc307f8",
+      "serialSha256": "0a7f3b03798b58dfefc55deb71d5426d907fe973d07dfa4aa184cbfb9775dc5b"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "d2014076fc0760dde7800313c9d8e79e00d7c3af",
+      "transcriptSha256": "0aaea9f97962e417b8e77e35f215d8049c027a664b584ee824048fb2bd82a507",
+      "scope": "Go 格式、vet、测试，API 生成一致性，现有前端测试与构建，规范及工作区。随后仅记录本结果。"
+    }
+  ],
+  "verified": [
+    "原生 fw4 已应用候选时，隔离故障表拒绝管理口 TCP，计数器实际命中。管理链路故障保留期间完成声明、阻断规则和日志补偿，随后同许可成功安装并在真实双 Work 签名确认。",
+    "正常 fw4 重载前后的四条既有连接使用原 IPv4/IPv6 TCP 套接字完成请求。",
+    "netifd 下线出口，端口管理状态实际为 down，去程观察拒绝，受管及独立流均无法到达共享出口。netifd up 完成后双栈复通，路由摘要和本地安装结果保持精确一致。",
+    "撤除专用表和终止规则后，活动下一跳保护阻断两个受管来源的既有 TCP 套接字，两个独立来源的既有套接字通过可用主表完成新的请求。"
+  ],
+  "limitations": [
+    "单根租约、同节点静态出口、每地址族一个精确主机对。管理断连为隔离来宾 TCP 拒绝，出口物理端口为虚拟设备。现有套接字的连续性只覆盖正常重载和双栈下一跳保护。",
+    "路由批次在整机重启后的补偿需要独立原生回归。",
+    "MCP 接线未改变。"
+  ]
+}

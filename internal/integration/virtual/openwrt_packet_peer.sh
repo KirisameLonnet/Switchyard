@@ -89,6 +89,25 @@ wait_signal() {
   printf 'The isolated peer did not receive %s\n' "$1" >&2
   return 1
 }
+start_session() {
+  /probe session "$1" "$2" "/exchange/packets-$3" "/exchange/$4" "$5" &
+  session_pids="$session_pids $!"
+}
+
+join_sessions() {
+  for session_pid in $session_pids; do wait "$session_pid"; done
+  session_pids=''
+}
+
+start_routed_sessions() {
+  target_phase=$1
+  managed_result=$2
+  start_session 10.0.0.42 203.0.113.20:18081 "$target_phase" "$target_phase-managed4" "$managed_result"
+  start_session 2001:db8:1::42 '[2001:db8:99::20]:18081' "$target_phase" "$target_phase-managed6" "$managed_result"
+  start_session 10.0.1.42 203.0.113.20:18081 "$target_phase" "$target_phase-local4" allow
+  start_session 2001:db8:9::42 '[2001:db8:99::20]:18081' "$target_phase" "$target_phase-local6" allow
+  for witness in managed4 managed6 local4 local6; do wait_signal "$target_phase-$witness"; done
+}
 
 wait_signal packets-before
 for attempt in $(seq 1 5); do
@@ -102,14 +121,10 @@ allowed 2001:db8:9::42 '[2001:db8:2::2]'
 denied 10.0.1.42 198.51.100.2 18082 -gt 0
 denied 2001:db8:9::42 '[2001:db8:2::2]' 18082 -gt 0
 if [ "$profile" = traffic-uci ] || [ "$profile" = traffic-luci ]; then
-  start_session() {
-    /probe session "$1" "$2" /exchange/packets-after "/exchange/$3" "$4" &
-    session_pids="$session_pids $!"
-  }
-  start_session 10.0.0.42 198.51.100.2:18081 managed-v4-ready drop
-  start_session 2001:db8:1::42 '[2001:db8:2::2]:18081' managed-v6-ready drop
-  start_session 10.0.1.42 198.51.100.2:18081 local-v4-ready allow
-  start_session 2001:db8:9::42 '[2001:db8:2::2]:18081' local-v6-ready allow
+  start_session 10.0.0.42 198.51.100.2:18081 after managed-v4-ready drop
+  start_session 2001:db8:1::42 '[2001:db8:2::2]:18081' after managed-v6-ready drop
+  start_session 10.0.1.42 198.51.100.2:18081 after local-v4-ready allow
+  start_session 2001:db8:9::42 '[2001:db8:2::2]:18081' after local-v6-ready allow
   for socket in managed-v4-ready managed-v6-ready local-v4-ready local-v6-ready; do wait_signal "$socket"; done
 fi
 touch /exchange/packets-before-checked
@@ -121,17 +136,24 @@ allowed 10.0.1.42 198.51.100.2
 allowed 2001:db8:9::42 '[2001:db8:2::2]'
 denied 10.0.1.42 198.51.100.2 18082 -gt 0
 denied 2001:db8:9::42 '[2001:db8:2::2]' 18082 -gt 0
-for session_pid in $session_pids; do wait "$session_pid"; done
-session_pids=''
+join_sessions
 echo 'Real IPv4 and IPv6 endpoints traversed OpenWrt before install. Active fw4 blocked both managed sources and preserved independent allowed and native denied traffic.'
 touch /exchange/packets-after-checked
 
 if [ "$profile" = routed-lease ]; then
-  for phase in routed-active routed-reload routed-terminal routed-guard; do
+  for phase in routed-active routed-reload routed-link-down routed-link-restored routed-terminal routed-guard; do
     wait_signal "packets-$phase"
+    if [ "$phase" = routed-link-down ]; then
+      denied 10.0.0.42 203.0.113.20 18081 -gt 0
+      denied 2001:db8:1::42 '[2001:db8:99::20]' 18081 -gt 0
+      denied 10.0.1.42 203.0.113.20 18081 -gt 0
+      denied 2001:db8:9::42 '[2001:db8:99::20]' 18081 -gt 0
+      touch "/exchange/packets-$phase-checked"
+      continue
+    fi
     allowed 10.0.1.42 203.0.113.20
     allowed 2001:db8:9::42 '[2001:db8:99::20]'
-    if [ "$phase" = routed-active ] || [ "$phase" = routed-reload ]; then
+    if [ "$phase" = routed-active ] || [ "$phase" = routed-reload ] || [ "$phase" = routed-link-restored ]; then
       allowed 10.0.0.42 203.0.113.20
       allowed 2001:db8:1::42 '[2001:db8:99::20]'
       denied 10.0.0.42 203.0.113.20 18082 -gt 0
@@ -142,9 +164,15 @@ if [ "$profile" = routed-lease ]; then
       denied 10.0.0.42 203.0.113.20 18081 -gt 0
       denied 2001:db8:1::42 '[2001:db8:99::20]' 18081 -gt 0
     fi
+    case "$phase" in
+      routed-active) start_routed_sessions routed-reload allow ;;
+      routed-link-restored) start_routed_sessions routed-guard drop ;;
+      routed-reload|routed-guard) join_sessions ;;
+    esac
     touch "/exchange/packets-$phase-checked"
   done
   echo 'OpenWrt routed the exact dual-stack pairs through the selected next hops, preserved native rejection and blocked fallback with or without the terminal rules.'
+  echo 'OpenWrt preserved established dual-stack sockets across fw4 reload, recovered on netifd link up, and blocked managed established sockets with the wrong next hop while independent sockets continued.'
 fi
 
 if [ "$profile" = successor ]; then
@@ -170,8 +198,7 @@ if [ "$profile" = successor ]; then
       denied 10.0.1.42 198.51.100.2 18081 -eq 28
       denied 2001:db8:9::42 '[2001:db8:2::2]' 18081 -eq 28
     fi
-    for session_pid in $session_pids; do wait "$session_pid"; done
-    session_pids=''
+    join_sessions
     touch "/exchange/packets-$phase-checked"
   done
   echo 'OpenWrt successors changed dual-stack forwarding for new and established connections, preserved native service denial and restored native forwarding on removal.'

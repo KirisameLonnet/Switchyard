@@ -164,7 +164,7 @@ async function run() {
       if (reported !== 'ok') throw new Error(`OpenWrt routed report failed: ${reported}`);
       publish('/tmp/swy-openwrt-routed-reported', true);
       result = await read(boundary, 30000, 'native routed packet activation');
-      for (const phase of ['routed-active', 'routed-reload', 'routed-terminal', 'routed-guard']) {
+      for (const phase of ['routed-active', 'routed-reload', 'routed-link-down', 'routed-link-restored', 'routed-terminal', 'routed-guard']) {
         if (result !== phase) throw new Error(`Unexpected OpenWrt routed packet phase: ${result}`);
         await checkPackets(phase);
         result = await read(boundary, 30000, 'native result after routed packet probes');

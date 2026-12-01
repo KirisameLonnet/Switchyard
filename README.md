@@ -252,6 +252,8 @@ OpenWrt 路由发布使用 `switchyard.openwrt-routed-capabilities.v1`。登记�
 
 `switchyard node-openwrt-apply --config FILE --management FILE --routed-lease FILE` 使用上述节点配置、独立管理链路和同一份私有路由租约安装候选。节点先核对已签名前序并写入本地日志，再替换自己的 fw4 声明。成功后复核两个挂接、活动规则、去回程及管理连接，精确重试返回原结果。失败时恢复已签名阻断或报告冲突。安装命令加 `--sign-key FILE` 输出签名回执，再用 `switchyard node-openwrt-report --routed --config FILE --receipt FILE` 向 Work 提交。Work 确认后可读取签名对应的修订和摘要。[原生安装与补偿联测](verification/openwrt-routed-activation-2026-12-01.json) · [双副本签名回执联测](verification/openwrt-routed-receipt-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
+原生联测覆盖了安装后管理 TCP 失联时的阻断恢复、出口端口下线及 netifd 恢复。既有双栈连接可跨普通 fw4 重载继续收发。专用表与终止规则撤除后，下一跳保护阻断受管连接，独立连接继续走可用主表。[失联、链路与既有连接联测](verification/openwrt-routed-lifecycle-2026-12-01.json)
+
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)
 
 真实路由器通过 UCI 提交独立规则，使用原生防火墙服务重载，并由 ubus 和活跃规则核对结果。节点重读同一安装记录，变更前建立的独立双栈 TCP 连接继续通信，受管连接在同一套接字上被阻断。[OpenWrt UCI 应用与已有连接验收](verification/openwrt-uci-native-apply-2026-11-26.json)

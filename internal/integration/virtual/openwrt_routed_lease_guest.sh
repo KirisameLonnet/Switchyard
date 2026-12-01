@@ -74,16 +74,24 @@ JSON
   if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
   grep -Fq 'staged native network or firewall edits' /tmp/swy-route-rejected.err
   uci revert network.swy_terminal6
-  # The vendor transaction really loads the candidate before the injected error.
+  # Disconnect the isolated TCP management lane after the real fw4 commit.
   mv /sbin/fw4 /sbin/fw4.swy-native
   cat > /sbin/fw4 <<'WRAPPER'
 #!/bin/sh
 set -eu
-if [ "$1" = reload ] && [ -f /tmp/swy-routed-arm-reload ] && [ ! -f /tmp/swy-routed-failed-reload ]; then
+if [ "$1" = reload ] && [ -f /tmp/swy-routed-arm-reload ] && [ ! -f /tmp/swy-routed-management-cut ]; then
   /sbin/fw4.swy-native "$@"
   nft --stateless list chain inet fw4 swy_probe_cls | grep -Fq 'switchyard:probe:class:0'
-  touch /tmp/swy-routed-failed-reload
-  exit 1
+  nft -f - <<'NFT'
+table inet swy_test_management {
+  chain output {
+    type filter hook output priority -5; policy accept;
+    oifname "eth0" meta l4proto tcp counter reject with tcp reset
+  }
+}
+NFT
+  touch /tmp/swy-routed-management-cut
+  exit 0
 fi
 exec /sbin/fw4.swy-native "$@"
 WRAPPER
@@ -147,21 +155,18 @@ WRAPPER
   }
   touch /tmp/swy-routed-arm-reload
   if install_routed > /tmp/swy-routed-failed.json 2>/tmp/swy-routed-failed.err; then exit 1; fi
-  if [ ! -f /tmp/swy-routed-failed-reload ]; then
-    cat /tmp/swy-routed-failed.err >&2
-    if inspect_routed > /tmp/swy-routed-diagnostic.json; then
-      printf 'Published and current path: %s %s\n' "$path" "$(jsonfilter -i /tmp/swy-routed-diagnostic.json -e '@.pathSha256')"
-      printf 'Published and current fw4: %s %s\n' "$(jsonfilter -i /tmp/swy-route-positive.json -e '@.forward.native.fw4GeneratedSha256')" "$(jsonfilter -i /tmp/swy-routed-diagnostic.json -e '@.forward.native.fw4GeneratedSha256')"
-    fi
-  fi
-  test -f /tmp/swy-routed-failed-reload
+  test -f /tmp/swy-routed-management-cut || cat /tmp/swy-routed-failed.err >&2
+  test -f /tmp/swy-routed-management-cut
   test ! -s /tmp/swy-routed-failed.json
-  grep -Fq 'OpenWrt native fw4 reload failed' /tmp/swy-routed-failed.err
+  grep -Fq 'OpenWrt independent management path could not be verified' /tmp/swy-routed-failed.err
   routed_journal=/etc/switchyard/fw4-journal/routed.json
   test "$(jsonfilter -i "$routed_journal" -e '@.phase')" = restored
   cmp /tmp/swy-block-original.json "$journal"
   cmp /tmp/swy-block-original.nft "$definitions"
   nft --stateless list chain inet fw4 swy_probe | grep -Fq 'switchyard:probe:block:0'
+  rejected=$(nft -j list chain inet swy_test_management output | jsonfilter -e '@.nftables[2].rule.expr[2].counter.packets')
+  test "$rejected" -gt 0
+  nft delete table inet swy_test_management
   install_routed > /tmp/swy-routed-result.json
   install_routed > /tmp/swy-routed-repeat.json
   cmp /tmp/swy-routed-result.json /tmp/swy-routed-repeat.json
@@ -169,7 +174,7 @@ WRAPPER
   test "$(jsonfilter -i "$routed_journal" -e '@.phase')" = verified
   test "$(jsonfilter -i /tmp/swy-routed-result.json -e '@.targetRevision')" = 2
   test "$(jsonfilter -i /tmp/swy-routed-result.json -e '@.rules.definitionsSha256')" = "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.candidateDefinitionsSha256')"
-  printf 'OpenWrt authorized routed node transaction restored the signed base after a failed reload, then installed and replayed the exact revision.\n'
+  printf 'OpenWrt restored the signed blocking base while the native management connection was cut, then installed the same Work.\n'
   routed_proof=/tmp/swy-routed-proof.json
   install_routed --sign-key /tmp/swy-openwrt-node/routed-signing.seed > "$routed_proof"
   install_routed --sign-key /tmp/swy-openwrt-node/routed-signing.seed > /tmp/swy-routed-proof-repeat.json
@@ -202,6 +207,30 @@ WRAPPER
   cmp /tmp/swy-routed-installed.json /tmp/swy-routed-reloaded.json
   wait_packet_witness routed-reload
   require_routed_packet_counters
+
+  ubus call network.interface.swy_out down
+  for attempt in $(seq 1 12); do
+    if [ "$(ubus call network.interface.swy_out status | jsonfilter -e '@.up')" = false ]; then break; fi
+    sleep 1
+  done
+  test "$(ubus call network.interface.swy_out status | jsonfilter -e '@.up')" = false
+  ip link set "$out" down
+  test "$(($(cat "/sys/class/net/$out/flags") & 1))" = 0
+  if inspect_routed > /tmp/swy-routed-link-down.json 2>/tmp/swy-routed-link-down.err; then exit 1; fi
+  test ! -s /tmp/swy-routed-link-down.json
+  wait_packet_witness routed-link-down
+  ubus call network.interface.swy_out up
+  for attempt in $(seq 1 12); do
+    if inspect_routed > /tmp/swy-routed-link-up.json 2>/tmp/swy-routed-link-up.err; then break; fi
+    sleep 1
+  done
+  test -s /tmp/swy-routed-link-up.json || cat /tmp/swy-routed-link-up.err >&2
+  test "$(jsonfilter -i /tmp/swy-routed-link-up.json -e '@.routingSha256')" = "$routing"
+  install_routed > /tmp/swy-routed-after-link.json
+  cmp /tmp/swy-routed-result.json /tmp/swy-routed-after-link.json
+  wait_packet_witness routed-link-restored
+  require_routed_packet_counters
+  printf 'OpenWrt netifd restored both paths after the egress port went down; the installation record remained identical.\n'
 
   # Netifd removes its own high-numbered routes through native UCI reload.
   cp /etc/config/network /tmp/swy-routed-original-network
