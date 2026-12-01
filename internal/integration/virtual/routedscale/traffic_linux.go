@@ -67,7 +67,7 @@ func serve() error {
 				go receiveBytes(connection)
 			}
 		}()
-		udp, err := net.ListenPacket("udp"+family.name[3:], ":"+port)
+		udp, err := net.ListenPacket("udp"+family.name[3:], net.JoinHostPort(family.destination, port))
 		if err != nil {
 			return err
 		}
@@ -239,22 +239,32 @@ func measureRTT(network, origin, remote string) ([]int64, error) {
 		return nil, err
 	}
 	defer client.Close()
-	if err := client.SetDeadline(time.Now().Add(time.Second)); err != nil {
-		return nil, err
-	}
 	var times []int64
 	request, response := make([]byte, 64), make([]byte, 64)
 	for i := range 4 {
 		request[0] = byte(i + 1)
 		start := time.Now()
+		if err := client.SetDeadline(start.Add(time.Second)); err != nil {
+			return nil, err
+		}
 		if _, err := client.Write(request); err != nil {
 			return nil, err
 		}
-		n, err := client.Read(response)
-		if err != nil || n != len(request) || response[0] != request[0] {
-			return nil, fmt.Errorf("invalid UDP echo for %s at datagram %s: %v", origin, strconv.Itoa(i+1), err)
+		for {
+			n, err := client.Read(response)
+			if err != nil {
+				var deadline net.Error
+				if errors.As(err, &deadline) && deadline.Timeout() {
+					times = append(times, -1)
+					break
+				}
+				return nil, fmt.Errorf("UDP echo for %s at datagram %s: %w", origin, strconv.Itoa(i+1), err)
+			}
+			if n == len(request) && response[0] == request[0] {
+				times = append(times, time.Since(start).Microseconds())
+				break
+			}
 		}
-		times = append(times, time.Since(start).Microseconds())
 	}
 	return times, nil
 }

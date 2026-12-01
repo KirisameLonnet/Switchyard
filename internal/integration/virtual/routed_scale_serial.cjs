@@ -156,9 +156,12 @@ async function main() {
       return { bps, sample };
     }));
     const udp = samples.flatMap(({ sample }) => sample.traffic.families.flatMap(family => family.udpRttMicroseconds));
+    const echoes = udp.filter(micros => micros >= 0);
+    if (echoes.length === 0) throw new Error('no successful UDP latency samples in trial ' + trial);
     const phase = { trial, installation,
       bitsPerSecond: samples.reduce((total, row) => total + row.bps, 0),
-      udpRttMicroseconds: { p50: percentile(udp, 0.5), p95: percentile(udp, 0.95), p99: percentile(udp, 0.99) },
+      udpRttMicroseconds: { p50: percentile(echoes, 0.5), p95: percentile(echoes, 0.95), p99: percentile(echoes, 0.99) },
+      udpSent: udp.length, udpTimeouts: udp.length - echoes.length,
       medianGuestCpuBusyPercent: percentile(samples.map(({ sample }) => {
         const [ticksBefore, idleBefore] = sample.cpuBefore;
         const [ticksAfter, idleAfter] = sample.cpuAfter;
