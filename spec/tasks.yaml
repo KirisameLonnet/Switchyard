@@ -12585,7 +12585,7 @@ tasks:
       epoch: 2
   - id: icsm-935
     title: 在正式协调器验证跨平台版本与恢复顺序
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 复用正式 Linux 协调和工作观察，接入真实 OPNsense 节点、当前依赖证明、持久确认与故障状态。两平台的旧实例隔离、首回执缺失、跨代次接管、目标推进、补偿与失败后重试须实测。
@@ -12600,6 +12600,8 @@ tasks:
       - icsm-860
       - icsm-870
     notes: 以前把统一编译和单平台原生执行的整项结束当作开始前提；已有正式 PlanHash、真实两平台个别激活和独立签名已支撑初次联合验收（icsm-1041 至 1047）。保留现有 Linux 后继/冲突基础；各子任务只挂直接前置。完成仍必须覆盖 icsm-1048、icsm-1053、icsm-1054、icsm-1055、icsm-1056、icsm-1057。真实同拓扑首发、故障与后继不可用夹具签名或离线观察替代。
+    lifecycle: accepted
+    readiness: ready
   - id: icsm-936
     title: 为角色绑定、原生清单与对象操作交付正式 API
     status: ready
