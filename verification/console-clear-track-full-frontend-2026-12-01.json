@@ -596,7 +596,7 @@
       }
     ],
     "reruns": "并行首轮绑定、节点清单与对象库个别授权目录请求返回 403。绑定与对象库在各自独立重跑通过。节点清单重跑验证了授权和确认，随后修正一条与新版文案不一致的测试定位并完整通过。没有改授权逻辑或模拟成功。",
-    "status": "visual_decision_pending",
+    "status": "designer_review_completed",
     "preview": "局域网 HTTPS 返回 200；登录 HTML、节点和安装页面的 JS 及共享样式与本轮构建逐字节相同。"
   },
   "designerFinetuningVerification": {
@@ -634,6 +634,13 @@
       "web/design-review/implementation/policy-preview-real-api.png",
       "web/design-review/implementation/policy-stale-real-api.png"
     ],
-    "status": "visual_decision_pending"
+    "status": "designer_review_completed",
+    "revision": "45c9af3",
+    "review": {
+      "agentId": "79614908-0c8e-4fe4-a982-6ca070714b1a",
+      "completedAt": "2026-12-01T12:29:10.764Z",
+      "result": "AGY 对最终微调重生成截图逐张查看并确认，报告没有列出新的视觉阻断。独立的人工门槛 icsm-1162 仍未签核。",
+      "preview": "局域网共用样式与安装记录脚本已逐字节比对为最终构建。调试服务保持运行。"
+    }
   }
 }
