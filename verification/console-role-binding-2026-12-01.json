@@ -62,5 +62,31 @@
     "result": "接受 A 流程当前实现，无阻断级必须修改项；直接推进 B/C，不追加 A 返工或额外测试。",
     "withdrawn": true,
     "withdrawalReason": "前端负责人撤回首轮视觉放行，要求两步交互、主路径去协议术语和自动查询；原验证仅保留作当时底层功能证据。"
+  },
+  "visualRefinement": {
+    "base": "81a7654",
+    "scope": "用户指定配置步下半区精修；B/C 暂停。",
+    "changes": [
+      "接口分页使用 Select.popupRender，只在下拉列表底部显示分页按钮，点击保持展开。",
+      "流量范围补齐 Form.Item 标签；主句13.5px/500，说明12.5px，右侧操作去掉多余内边距。",
+      "两步统一技术详情标题和轻描边圆角样式，左轴一致，上方16px。"
+    ],
+    "checks": [
+      "npm --prefix web run typecheck 通过。",
+      "npm --prefix web run build 通过。",
+      "真实API A浏览器20.30秒通过；检查popup分页后仍展开、主表单无分页按钮、配置Select/摘要卡/折叠区左轴相同、摘要卡与折叠间距16px。",
+      "按用户要求未运行无关全量测试；先前 make check 证据属于此前两步重构批次。",
+      "ICSM validate/dry-run/reconcile --no-commit 通过，无新增任务批次。"
+    ],
+    "review": {
+      "agentId": "79614908-0c8e-4fe4-a982-6ca070714b1a",
+      "messageId": "clear-track-a-lower-form-refinement-20261201",
+      "status": "designer_accepted",
+      "result": "agy 于 2026-12-01T09:38:02Z 查看两张新截图并核对两文件：三项全部符合，无阻断项；B/C 继续暂停。"
+    },
+    "screenshots": [
+      "web/design-review/implementation/binding-configure-real-api.png",
+      "web/design-review/implementation/binding-preview-real-api.png"
+    ]
   }
 }

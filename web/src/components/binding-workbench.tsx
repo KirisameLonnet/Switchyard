@@ -179,10 +179,11 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
   }
 
   const policyName = (id?: string) => id ? resources.find(resource => resource.resourceId === id)?.alias || id : '未绑定';
-  const scopeSummary = (ranges: string[], internalCount: number, managementCount: number) => {
+  const scopeLabel = (ranges: string[]) => {
     const all = ranges.length === 2 && ranges.includes('0.0.0.0/0') && ranges.includes('::/0');
-    return `${all ? '全部 IPv4 / IPv6 流量' : ranges.length ? `${ranges.length} 个目的地址范围` : '尚未设置流量范围'} · 排除 ${internalCount} 条内网、${managementCount} 条管理地址`;
+    return all ? '全部 IPv4 / IPv6 流量' : ranges.length ? `${ranges.length} 个目的地址范围` : '尚未设置流量范围';
   };
+  const scopeSummary = (ranges: string[], internalCount: number, managementCount: number) => `${scopeLabel(ranges)} · 排除 ${internalCount} 条内网、${managementCount} 条管理地址`;
   const bindingSummary = (binding?: BindingConfig) => binding?.managed ? scopeSummary(binding.management?.internetDestinations ?? [], binding.management?.internalDestinations?.length ?? 0, binding.management?.managementDestinations?.length ?? 0) : '设备原有规则';
   const technicalDetails = <Descriptions column={1} size="small" items={[
     { key: 'subject', label: '角色 ID', children: <HashChip value={subject.subjectId} label="角色 ID" /> },
@@ -200,6 +201,7 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
     ] : []),
     ...(saved ? [{ key: 'work', label: 'Work ID', children: <HashChip value={saved.workId} label="Work ID" /> }] : []),
   ]} />;
+  const technicalCollapse = <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: technicalDetails }]} />;
 
   if (loading) return <Spin><div style={{ minHeight: 160 }} /></Spin>;
   return <>
@@ -208,7 +210,7 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
       <div className="sy-binding-identity"><div><strong>{role.subject?.alias || subject.subjectId}</strong><span>{subject.nodeId} · {subject.ingressPointId}</span></div>
         <StatusBadge status={current.binding.managed ? 'pending' : 'unbound_rev0'} label={current.binding.managed ? '已绑定' : '未绑定'} /></div>
       <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />
-      <div hidden={step !== 'configure'}>
+      <div className="sy-binding-configure" hidden={step !== 'configure'}>
         <Form name={formId} form={form} requiredMark={false} layout="vertical" disabled={locked || !!saved} onValuesChange={changed}>
           <Form.Item name="managed" getValueProps={value => ({ value: value ? 'bind' : 'unbind' })} getValueFromEvent={value => value === 'bind'}>
             <Segmented block options={[{ label: '绑定策略', value: 'bind' }, { label: '解绑策略', value: 'unbind', disabled: !current.binding.managed }]} />
@@ -222,16 +224,19 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
             {unsupportedPolicy && <StatusBadge status="unsupported" label="暂不支持路由策略绑定" />}
             {current.optionsState !== 'ready' && <StatusBadge status={current.optionsState === 'unconfigured' ? 'unsupported' : 'unknown'} label={current.optionsState === 'unconfigured' ? '尚未配置可绑定接口' : '绑定配置暂不可读取'} />}
             <div className="sy-binding-interface-row"><Form.Item name="interfaceId" label="接入接口" help={selectedRow && unavailableInterface ? unavailableInterface : undefined} validateStatus={selectedRow && unavailableInterface ? 'warning' : undefined} rules={[{ required: true, message: '请选择已确认的接口' }]}>
-              <Select options={interfaces.map(row => {
+              <Select popupRender={menu => <>{menu}{interfacePage?.nextPageToken && <div className="sy-interface-popup-footer" onMouseDown={event => { event.preventDefault(); event.stopPropagation(); }}>
+                <Button type="text" size="small" disabled={locked} onClick={() => void loadInterfaces(interfacePage.nextPageToken)}>加载更多接口</Button>
+              </div>}</>} options={interfaces.map(row => {
                 const registered = current.registeredManagement?.interface;
                 const reason = interfaceReason(row, clock) || (registered && registered.interfaceId === row.interface?.interfaceId && registered.namespaceId === row.observation?.namespaceId && registered.sourceKey === row.observation?.sourceKey ? '' : '未配置此接口绑定');
                 return { value: interfaceKey(row), disabled: !!reason, label: <Space size={6}>{row.interface?.nativeName}{reason ? <span>{reason}</span> : <Tooltip title={`接口确认版本 ${row.identityResolution?.confirmation?.revision}`}><StatusBadge status="matched" label="已确认" size="sm" /></Tooltip>}</Space> };
               })} />
             </Form.Item><div className="sy-binding-interface-tools"><Button type="text" icon={<ReloadOutlined />} aria-label="刷新接口" title="刷新接口" disabled={locked} onClick={() => void loadInterfaces()} />
               <a href={`/nodes?${new URLSearchParams({ tenantId: subject.tenantId, nodeId: subject.nodeId })}`} target="_blank" rel="noreferrer">去确认接口 ↗</a></div></div>
-            {interfacePage?.nextPageToken && <Button type="link" size="small" disabled={locked} onClick={() => void loadInterfaces(interfacePage.nextPageToken)}>加载更多接口</Button>}
             {interfaceProblem !== undefined && <Typography.Text type="warning">接口加载失败，请刷新重试。</Typography.Text>}
-            <div className="sy-binding-scope"><span>{scopeSummary(cidrs(internet), cidrs(internal).length, cidrs(management).length)}</span><Button type="link" size="small" disabled={locked} onClick={() => setScopeOpen(value => !value)}>{scopeOpen ? '收起范围' : '修改范围'}</Button></div>
+            <Form.Item label="流量范围" className="sy-binding-scope-item">
+              <div className="sy-binding-scope"><div className="sy-binding-scope-copy"><strong>{scopeLabel(cidrs(internet))}</strong><span>排除 {cidrs(internal).length} 条内网、{cidrs(management).length} 条管理地址</span></div><Button type="link" size="small" disabled={locked} onClick={() => setScopeOpen(value => !value)}>{scopeOpen ? '收起范围' : '修改范围'}</Button></div>
+            </Form.Item>
             <div hidden={!scopeOpen} className="sy-binding-scope-fields">
               <Form.Item name="internet" label="目的地址范围" rules={[{ required: true, whitespace: true, message: '请输入要管理的地址范围' }]}><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="每行一个 CIDR" /></Form.Item>
               <div className="sy-binding-exclusions"><Form.Item name="internal" label="排除内网"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 CIDR" /></Form.Item>
@@ -239,7 +244,7 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
             </div>
           </> : <p className="sy-binding-unbind">解绑后，这个角色将使用设备原有规则。</p>}
         </Form>
-        <Collapse ghost size="small" items={[{ key: 'technical', label: '技术详情', children: technicalDetails }]} />
+        {technicalCollapse}
       </div>
       {step === 'confirm' && reviewed && <>
         {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
@@ -249,8 +254,9 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
           <span className="sy-binding-compare-arrow" aria-hidden>→</span>
           <section><span>变更后</span><strong>{policyName(reviewed.preview.difference?.afterPolicy?.resourceId)}</strong><p>{bindingSummary(reviewed.request.binding)}</p></section>
         </div>
-        <p className="sy-binding-impact">{reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE' ? '解绑后，现有连接和新连接都将使用设备原有规则。' : reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW' ? '现有连接和新连接都会按新策略处理。' : '暂时无法判断对连接的影响。'}</p>
-        <Collapse size="small" items={[{ key: 'technical', label: '技术与底层详情', children: technicalDetails }]} />
+        <div className="sy-binding-confirm-note"><p className="sy-binding-impact">{reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE' ? '解绑后，现有连接和新连接都将使用设备原有规则。' : reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW' ? '现有连接和新连接都会按新策略处理。' : '暂时无法判断对连接的影响。'}</p>
+          {technicalCollapse}
+        </div>
       </>}
       {footerHost && createPortal(saved ? <div className="sy-binding-footer"><StatusBadge status="pending" label="已提交" /><Space><Button onClick={onClose}>关闭</Button>
         <Button type="primary" href={`/installations?${new URLSearchParams({ tenantId: subject.tenantId, resourceId: saved.resourceId, workId: saved.workId, revision: saved.revision, planHash: reviewed!.preview.planHash })}`}>查看安装结果</Button></Space></div>

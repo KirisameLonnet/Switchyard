@@ -335,8 +335,19 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-binding-interface-row { display: flex; align-items: flex-start; gap: 8px; }
 .sy-binding-interface-row > .ant-form-item { flex: 1; min-width: 0; }
 .sy-binding-interface-tools { display: flex; align-items: center; gap: 4px; padding-top: 30px; white-space: nowrap; }
-.sy-binding-scope { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--sy-surface-sunken); border: 1px solid var(--sy-border-subtle); padding: 12px; border-radius: 8px; font-size: 12px; }
+.sy-interface-popup-footer { display: flex; justify-content: center; border-top: 1px solid var(--sy-border-subtle); padding: 8px; margin-top: 4px; }
+.sy-binding-scope-item.ant-form-item { margin-bottom: 0; }
+.sy-binding-scope { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--sy-surface-sunken); border: 1px solid var(--sy-border-subtle); padding: 12px; border-radius: 8px; }
+.sy-binding-scope-copy { display: grid; gap: 4px; min-width: 0; }
+.sy-binding-scope-copy strong { font-size: 13.5px; color: var(--sy-ink-900); font-weight: 500; }
+.sy-binding-scope-copy > span { font-size: 12.5px; color: var(--sy-text-2); }
+.sy-binding-scope > .ant-btn { padding-right: 0; flex: none; }
 .sy-binding-scope-fields { padding-top: 16px; }
+.sy-binding-scope-fields .ant-form-item { margin-bottom: 16px; }
+.sy-binding-scope-fields .sy-binding-exclusions .ant-form-item { margin-bottom: 0; }
+.sy-binding-configure > .ant-form { margin-bottom: 16px; }
+.sy-binding-confirm-note { display: grid; gap: 16px; }
+.sy-binding-details.ant-collapse { margin: 0; border: 1px solid var(--sy-border-subtle); border-radius: 8px; background: var(--sy-surface); }
 .sy-binding-unbind, .sy-binding-impact { margin: 0; color: var(--sy-text-2); line-height: 1.8; }
 .sy-binding-compare { display: grid; grid-template-columns: 1fr 24px 1fr; align-items: stretch; gap: 12px; }
 .sy-binding-compare section { display: grid; align-content: start; gap: 12px; border: 1px solid var(--sy-border-subtle); border-radius: 12px; padding: 20px; background: var(--sy-surface-sunken); min-width: 0; }

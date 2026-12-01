@@ -32,13 +32,17 @@ module.exports = async function verifyBinding(page, stage) {
  async function chooseInterface(root) {
   for(let attempt=0;attempt<3;attempt++) {
    const popup=await openOptions(root,'接入接口');
+   const more=popup.getByRole('button',{name:'加载更多接口',exact:true});
+   if(await more.count()) {
+    await Promise.all([
+     page.waitForResponse(r=>new URL(r.url()).pathname==='/v1/inventory' && r.request().method()==='GET'),
+     more.click(),
+    ]);
+    assert.equal(await popup.isVisible(),true);
+   }
    const options=popup.locator('.ant-select-item-option:not(.ant-select-item-option-disabled)');
    if(await options.count()) {await options.first().click();await popup.waitFor({state:'hidden'});return;}
    await root.getByLabel('接入接口',{exact:true}).press('Escape');
-   await Promise.all([
-    page.waitForResponse(r=>new URL(r.url()).pathname==='/v1/inventory' && r.request().method()==='GET'),
-    button(root,'加载更多接口').click(),
-   ]);
   }
   throw Error('No confirmed interface was selectable');
  }
@@ -58,11 +62,19 @@ module.exports = async function verifyBinding(page, stage) {
  await button(row(firstAlias),'绑定策略').click();
  let drawer=page.getByRole('dialog');
  await choosePolicy(drawer); await chooseInterface(drawer);
+ assert.equal(await drawer.getByRole('button',{name:'加载更多接口',exact:true}).count(),0);
+ await drawer.getByText('流量范围',{exact:true}).waitFor();
+ const scopeBox=await drawer.locator('.sy-binding-scope').boundingBox();
+ const selectBox=await drawer.locator('.ant-select').first().boundingBox();
+ const detailsBox=await drawer.locator('.sy-binding-details:visible').boundingBox();
+ assert.equal(scopeBox.x,selectBox.x);assert.equal(detailsBox.x,selectBox.x);
+ assert.equal(detailsBox.y-(scopeBox.y+scopeBox.height),16);
  await page.screenshot({path:'web/design-review/implementation/binding-configure-real-api.png',fullPage:true});
  assert.equal(await page.locator('.ant-drawer-footer button:visible').count(),2);
  await button(drawer,'预览变更 →').click();
  await drawer.getByText('现有连接和新连接都会按新策略处理。',{exact:true}).waitFor();
  assert.doesNotMatch(await drawer.innerText(),/PlanHash|幂等|输入代次|SHA-256|修订 0/);
+ await drawer.locator('.sy-binding-details:visible').getByText('技术详情',{exact:true}).waitFor();
  await page.screenshot({path:'web/design-review/implementation/binding-preview-real-api.png',fullPage:true});
  // Returning to configuration preserves the draft; editing expires the preview.
  await button(drawer,'← 返回修改').click();
