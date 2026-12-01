@@ -278,6 +278,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "register-compilation-inputs" {
 		return runRegisterCompilationInputs(args[1:])
 	}
+	if len(args) != 0 && args[0] == "register-object-library-sources" {
+		return runRegisterObjectLibrarySources(args[1:])
+	}
 	if len(args) != 0 && args[0] == "register-ingress-subject" {
 		return runRegisterIngressSubject(args[1:])
 	}

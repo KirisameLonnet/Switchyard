@@ -36,6 +36,7 @@ import (
 	"switchyard/internal/service/binding"
 	"switchyard/internal/service/currentintent"
 	"switchyard/internal/service/inventory"
+	objectservice "switchyard/internal/service/objects"
 	"switchyard/internal/service/preview"
 	"switchyard/internal/service/release"
 	"switchyard/internal/service/work"
@@ -222,6 +223,10 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("binding service: %w", err)
 	}
+	objectLibraryService, err := objectservice.New(controlAuth, commitService)
+	if err != nil {
+		return fmt.Errorf("object library service: %w", err)
+	}
 	currentIntentService, err := currentintent.New(controlAuth, ciService)
 	if err != nil {
 		return fmt.Errorf("current intent service: %w", err)
@@ -271,6 +276,13 @@ func runServe(args []string) error {
 	for _, path := range []string{"/v1/role-binding", "/v1/role-binding:preview", "/v1/role-binding:submit"} {
 		httpServer.Handle(path, bindingHTTP)
 	}
+	objectsHTTP, err := objectservice.NewHTTPHandler(c.BrowserOrigin, objectLibraryService)
+	if err != nil {
+		return fmt.Errorf("object library HTTP handler: %w", err)
+	}
+	for _, path := range []string{"/v1/object-library", "/v1/object-library:preview", "/v1/object-library:submit"} {
+		httpServer.Handle(path, objectsHTTP)
+	}
 	confirmationHTTP, err := inventory.NewConfirmationHTTPHandler(c.BrowserOrigin, inventoryService)
 	if err != nil {
 		return fmt.Errorf("register interface confirmation HTTP: %w", err)
@@ -304,7 +316,7 @@ func runServe(args []string) error {
 		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS},
 		ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clientRoots,
 	})
-	releaseGRPC, err := release.NewGRPCServerWithRoleBindings(releaseService, bindingService, serverCreds)
+	releaseGRPC, err := release.NewGRPCServerWithRoleBindingsAndObjectLibraries(releaseService, bindingService, objectLibraryService, serverCreds)
 	if err != nil {
 		return fmt.Errorf("release gRPC server: %w", err)
 	}

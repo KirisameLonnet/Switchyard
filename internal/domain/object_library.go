@@ -15,8 +15,26 @@ const MaxObjectLibraryGroups = 256
 const MaxObjectLibraryMembers = 4096
 const MaxObjectLibrarySources = 64
 const MaxObjectLibraryDepth = 128
+const ObjectLibrarySourcesVersion = "switchyard.object-library-sources.v1"
 
 var ErrObjectLibrary = errors.New("invalid object library")
+
+type ObjectLibraryScope struct {
+	TenantID  string
+	LibraryID string
+}
+
+func (s ObjectLibraryScope) Valid() bool { return inventoryID(s.TenantID) && inventoryID(s.LibraryID) }
+
+// A deployment-supplied generation is independent of an object's revision.
+// An explicit empty source snapshot supports manually authored address groups.
+type ObjectLibrarySourcesRegistration struct {
+	SchemaVersion string               `json:"schemaVersion"`
+	TenantID      string               `json:"tenantId"`
+	LibraryID     string               `json:"libraryId"`
+	Generation    uint64               `json:"generation"`
+	Sources       IPRuleSourceSnapshot `json:"sources"`
+}
 
 // A library has its own revision. Publishing it does not change policies
 // which pinned an earlier revision, nor authorize native execution.

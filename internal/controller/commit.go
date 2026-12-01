@@ -99,12 +99,12 @@ type AtomicCommit struct {
 	PlanHash           string
 	AuthorizationFence domain.AuthFencePreconditions
 	// These are set only after independent authorization of the exact
-	// referenced policy and (for preview) binding resource. They are neither
+	// referenced policy and (for preview) current baseline. They are neither
 	// request data nor credentials and do not change the replay digest.
-	PolicyReadFence domain.AuthFencePreconditions
-	RoleReadFence   domain.AuthFencePreconditions
-	Digest          [sha256.Size]byte
-	Content         []byte
+	PolicyReadFence   domain.AuthFencePreconditions
+	BaselineReadFence domain.AuthFencePreconditions
+	Digest            [sha256.Size]byte
+	Content           []byte
 }
 
 // CommitStore must implement the operations against the network-intent
@@ -164,18 +164,34 @@ func NewCommitService(store CommitStore, authorizer Authorizer) (*CommitService,
 // intent schema and tenant; it does not establish paths, capabilities, preview
 // planHash or installation safety and must not be treated as a release flow.
 func (s *CommitService) Submit(ctx context.Context, request CommitRequest) (CommitResult, error) {
-	return s.submit(ctx, request, false)
+	return s.submit(ctx, request, commitPolicy)
 }
 
 func (s *CommitService) SubmitRoleBinding(ctx context.Context, request CommitRequest) (CommitResult, error) {
-	return s.submit(ctx, request, true)
+	return s.submit(ctx, request, commitRoleBinding)
 }
+
+func (s *CommitService) SubmitObjectLibrary(ctx context.Context, request CommitRequest) (CommitResult, error) {
+	return s.submit(ctx, request, commitObjectLibrary)
+}
+
+type commitKind uint8
+
+const (
+	commitPolicy commitKind = iota
+	commitRoleBinding
+	commitObjectLibrary
+)
 
 type roleBindingCommitStore interface {
 	CommitRoleBinding(context.Context, AtomicCommit) (CommitResult, error)
 }
 
-func (s *CommitService) submit(ctx context.Context, request CommitRequest, roleBinding bool) (CommitResult, error) {
+type objectLibraryCommitStore interface {
+	CommitObjectLibrary(context.Context, AtomicCommit) (CommitResult, error)
+}
+
+func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind commitKind) (CommitResult, error) {
 	if s == nil || isNilCommitDependency(s.store) || isNilCommitDependency(s.authorizer) {
 		return CommitResult{}, ErrServiceNotConfigured
 	}
@@ -262,17 +278,23 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, roleB
 			return CommitResult{}, fmt.Errorf("%w: inconsistent authority replay", ErrOutcomeUnknown)
 		}
 		if !validated {
-			// Reserved binding resources require the typed binding transaction;
+			// Reserved resources require their exact typed transaction;
 			// a policy submission cannot establish or replace their kind.
-			if domain.IsRoleBindingResourceID(request.ResourceID) != roleBinding || domain.IsObjectLibraryResourceID(request.ResourceID) {
+			if domain.IsRoleBindingResourceID(request.ResourceID) != (kind == commitRoleBinding) || domain.IsObjectLibraryResourceID(request.ResourceID) != (kind == commitObjectLibrary) {
 				return CommitResult{}, ErrInvalidRequest
 			}
 			// This synthetic label identifies an uncommitted candidate, not an
 			// authority revision or evidence of snapshot provenance.
 			var validationErr error
-			if roleBinding {
+			if kind == commitRoleBinding {
 				binding, validationErr = compiler.ParseRoleBindingIntent(request.TenantID, content)
 				if validationErr == nil && domain.RoleBindingResourceID(binding.Subject) != request.ResourceID {
+					validationErr = ErrInvalidRequest
+				}
+			} else if kind == commitObjectLibrary {
+				var library domain.ObjectLibraryIntent
+				library, validationErr = compiler.ParseObjectLibraryIntent(request.TenantID, content)
+				if validationErr == nil && domain.ObjectLibraryResourceID(library.TenantID, library.LibraryID) != request.ResourceID {
 					validationErr = ErrInvalidRequest
 				}
 			} else {
@@ -293,8 +315,8 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, roleB
 		// subsequent authorization-fence retry.
 		transaction.Content = append([]byte(nil), content...)
 		transaction.PolicyReadFence = domain.AuthFencePreconditions{}
-		if roleBinding && binding.Managed {
-			transaction.PolicyReadFence, err = s.authorizeBindingRead(ctx, request.ActorID, request.TenantID, binding.Policy.ResourceID, fence)
+		if kind == commitRoleBinding && binding.Managed {
+			transaction.PolicyReadFence, err = s.authorizeIntentReadWithFence(ctx, request.ActorID, request.TenantID, binding.Policy.ResourceID, fence)
 			if onlyErrorCause(err, ErrAuthorizationChanged) {
 				continue
 			}
@@ -303,12 +325,18 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, roleB
 			}
 		}
 		var result CommitResult
-		if roleBinding {
+		if kind == commitRoleBinding {
 			store, ok := s.store.(roleBindingCommitStore)
 			if !ok {
 				return CommitResult{}, ErrServiceNotConfigured
 			}
 			result, err = store.CommitRoleBinding(ctx, transaction)
+		} else if kind == commitObjectLibrary {
+			store, ok := s.store.(objectLibraryCommitStore)
+			if !ok {
+				return CommitResult{}, ErrServiceNotConfigured
+			}
+			result, err = store.CommitObjectLibrary(ctx, transaction)
 		} else {
 			result, err = s.store.CommitIntent(ctx, transaction)
 		}

@@ -63,6 +63,36 @@ interfaces:
           work: WorkId
         output:
           record: CommitWorkRecord
+      - name: GetObjectLibrary
+        input:
+          tenant: TenantId
+          library: LibraryId
+        output:
+          configuration: ObjectLibraryConfig
+          revision: Revision
+          contentDigest: Digest
+      - name: PreviewObjectLibrary
+        input:
+          tenant: TenantId
+          library: LibraryId
+          precondition: CreateOrExpectedRevision
+          candidate: ObjectLibraryConfig
+        output:
+          difference: ObjectLibraryGroupChange[]
+          sourceGeneration: Generation
+          planHash: Digest
+          effect: ConfigurationOnly
+      - name: SubmitObjectLibrary
+        input:
+          tenant: TenantId
+          library: LibraryId
+          precondition: CreateOrExpectedRevision
+          candidate: ObjectLibraryConfig
+          idempotencyKey: string
+          planHash: Digest
+        output:
+          revision: Revision
+          work: WorkId
       - name: Install
         input:
           release: ReleaseRef

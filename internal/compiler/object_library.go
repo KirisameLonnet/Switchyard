@@ -102,3 +102,14 @@ func objectLibrarySchema() *intentJSONSchema {
 		"schemaVersion": required(text), "tenantId": required(text), "libraryId": required(text), "addressGroups": required(arrayOf(group)), "ruleSources": required(arrayOf(source)),
 	})
 }
+
+func ParseObjectLibrarySources(raw []byte) (domain.ObjectLibrarySourcesRegistration, error) {
+	var result domain.ObjectLibrarySourcesRegistration
+	text := &intentJSONSchema{kind: intentString}
+	schema := intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "tenantId": required(text), "libraryId": required(text), "generation": required(&intentJSONSchema{kind: intentNumber}), "sources": required(ipRuleSourcesSchema())})
+	if len(raw) == 0 || len(raw) > MaxObjectLibraryIntentBytes || !utf8.Valid(raw) || !validJSONStringUnicode(raw) || validateSnapshotJSON(raw, schema) != nil || json.Unmarshal(raw, &result) != nil ||
+		result.SchemaVersion != domain.ObjectLibrarySourcesVersion || !validPlanID(result.TenantID) || !validPlanID(result.LibraryID) || result.Generation == 0 || !VerifyIPRuleSourceSnapshot(result.TenantID, result.Sources) {
+		return domain.ObjectLibrarySourcesRegistration{}, domain.ErrObjectLibrary
+	}
+	return result, nil
+}

@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1060",
+  "evidence": "icsm-1105",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "9b1a4d335158324cf05ef755a73bc911237ae9f1",
+    "implementationTree": "ca083a5460ec5f749b9995028a25c5c470e17718",
+    "scope": "来源登记、对象库授权修订事务、生成协议与正式双副本 API；独立交付树排除预存未提交文件，不含本结果 JSON。"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "authority": "独立双 etcd 3.6.17，真实不可变来源代次、授权围栏及提交账本；权威事务单元场景的授权快照为夹具。",
+    "formal": "Ory Kratos 26.2.0、PostgreSQL 17.7、两个真实 serve 进程、实际 register-object-library-sources CLI、真实会话 HTTP 和生成 mTLS 客户端。",
+    "isolation": "rootless Docker 29.9.3 network-none、仅回环接口、临时身份/意图/恢复数据。没有本轮原生平台安装、真实上游访问或生产网络修改。",
+    "transport": "独立 TLS HTTP 及原始 wire 请求夹具，生成 OpenAPI/Go/HTTP/TypeScript 契约。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> go test ./internal/adapters/etcd -run '^TestObjectLibraryAuthorityPreviewCommitReplayAndCAS$' -count=1 -v",
+      "exit": 0,
+      "testDurationSeconds": 2.9,
+      "transcriptSha256": "38051ea55b812ae8ba0e0b70674fd515f965e4494b042b5e8e2e5d737c2b2b65",
+      "scope": "真实双权威、来源代次只读重试与旧预览拒绝、两租户配置、修订 CAS/历史重放/撤权、缺版本未知和非原生调度。该场景通过后，其持久化及编译逻辑未再改动；后续新增传输及契约接线。"
+    },
+    {
+      "command": "go test ./internal/service/objects ./api/switchyard/v1 ./internal/service/binding",
+      "exit": 0,
+      "transcriptSha256": "44179c59bb96e45d3a952f89e2de67bccd0196e1e261c4591c264b5d8f0ad22a",
+      "scope": "新对象 HTTP/wire 递归边界、固定认证主体、Origin 与不缓存；生成 OpenAPI 中完整作用域、成员 oneof 与 CAS；共享解码器原有绑定边界回归。TLS 服务身份为夹具，非真实业务会话。"
+    },
+    {
+      "command": "DOCKER_HOST=<private rootless daemon> SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> internal/integration/orykratos/test_isolated.sh serve-object-library",
+      "exit": 0,
+      "testDurationSeconds": 3.97,
+      "transcriptSha256": "0027e53973a6b3bbe870cc3887ee8ab33431f955cf08337471f478e589f33411",
+      "scope": "真实初始化/登录/授权账本、双 etcd 和双 serve，实际来源 CLI，HTTP 与生成 mTLS 对象读写，两租户不同命名数据，Work 精确修订、CAS、来源代次变化、历史重试和撤权。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "5cfc5298a43e4ab65079333bb41342da07918869",
+      "transcriptSha256": "36334984b2aa1e3ccc0e6f22972f30f74c04c932bedc1e897434e322bba8cf88",
+      "scope": "完整 Go 格式/vet/全仓测试、API/OpenAPI/客户端一致性、前端测试/类型检查/构建、规范与工作区检查通过；随后仅补充本结果。"
+    }
+  ],
+  "verified": [
+    "每库来源按显式 generation 登记，pointer、不可变逐代原件与 generation fence 同事务；仅手工地址也需显式空来源快照，同代精确重试不改写。来源版本经现有规范化及可选签名合同校验。",
+    "对象库走专用提交类型，复用共用授权/修订 CAS/幂等/版本/Work/发布/审计事务。候选原字节、前序与来源代次共同进入 PlanHash，代次变化即使内容不变也拒绝旧计划。",
+    "对象读取和 Work 核对同一作用域的完整历史及配置制品，历史缺失报告未知；真实路由协调器验证配置制品后返回，无原生目标或安装许可。",
+    "正式 GET /v1/object-library 和两个 preview/submit POST，生成 ObjectLibraryService 在 grpc.release 监听提供同一逻辑，OpenAPI 与 Go/HTTP/TypeScript 从 Protobuf 一致生成。",
+    "公共配置继承完整租户/库作用域，成员恰好选择 prefix/groupId；空 repeated 集合规范为内部显式空数组，按稳定 ID 排序后编码。预览返回前后配置、逐组变化、来源代次/摘要及仅配置效果；未返回完整来源内容。",
+    "真实双服务中同一已授权会话分别读写两个租户的不同命名库；另行授权的 mTLS 机器完成生成 RPC 预览、提交和读取，无授权证书及借用另一个租户库 ID 被拒绝。",
+    "来源代次改变后的旧预览拒绝；并发同修订仅一方提交第三修订，另一方 409。公开 Work 制品的精确库修订及原内容摘要与当前查询一致。",
+    "来源 upstreamVersion 前进后新预览 412，已提交旧引用仍可读；原配置请求的跨进程历史重试返回原 Work，撤销提交授权后拒绝该重试。来源数据由测试运维预置。",
+    "HTTP 写入使用实际同源 TLS 和 Origin 约束，递归拒绝重复/未知/别名、嵌套作用域、冲突 oneof、坏 Unicode 和非规范 uint64；原始 wire 在 Protobuf 合并前检查相同结构，响应 no-store。"
+  ],
+  "limitations": [
+    "真实两租户使用同一明确获授权的产品会话主体；mTLS 是另外登记的机器身份。未创建第二个人类账户，也未操作浏览器页面。",
+    "来源为测试归一化数据，并非真实上游下载或第三方签名联测；来源登记沿用受控输入的运维凭据合同，不证明新增的人员级来源审计。",
+    "Work 引用对象库自身的不可变修订；完整策略对库修订的消费、稳定出口编辑及对象界面继续交付。icsm-1060 与总体目标保持 active。",
+    "配置效果为 configuration-only-no-native-change，本轮不证明网络安装、可达性、性能、规模或跨代次恢复；大对象存储沿用已有合同，本轮未另跑对象库超限外置场景。",
+    "MCP 接线未修改，不运行 mcp-smoke。"
+  ]
+}

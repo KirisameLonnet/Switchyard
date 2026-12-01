@@ -105,3 +105,7 @@ func (c ObjectLibraryCompilation) Reference() domain.ObjectLibraryReference {
 func ObjectLibrarySnapshotVersion(reference domain.ObjectLibraryReference) string {
 	return domain.ObjectLibraryResourceID(reference.TenantID, reference.LibraryID) + "." + strconv.FormatUint(reference.Revision, 10)
 }
+
+func ObjectLibrarySourcesSnapshotVersion(resource string, generation uint64) string {
+	return "library-sources-" + objectLibraryDigest([]byte(resource)) + "." + strconv.FormatUint(generation, 10)
+}

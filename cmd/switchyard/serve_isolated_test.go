@@ -325,7 +325,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	relay := startServeTestRelay(t)
 	var machines serveTestMachineCertificates
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == objectLibraryServeMode {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
 		machines = newServeTestMachineCertificates(t)
@@ -357,6 +357,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		for _, subject := range roleBindingServeSubjects() {
 			config.BindingCoordinator = append(config.BindingCoordinator, etcd.RoutedResourceScope{TenantID: subject.TenantID, ResourceID: domain.RoleBindingResourceID(subject)})
 		}
+	}
+	if mode == objectLibraryServeMode {
+		config.GRPC.Release = objectLibraryFirstGRPC
 	}
 	if mode == "serve-large-release" {
 		next := initial["tenant-a"]
@@ -420,6 +423,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
+	if mode == objectLibraryServeMode {
+		peerConfig.GRPC.Release = objectLibrarySecondGRPC
+	}
 	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
 	}
@@ -474,6 +480,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == objectLibraryServeMode {
+		serveTestObjectLibraries(t, ctx, dir, operator, config, client, peer, pem, machines, initial, actor)
+		return
+	}
 	if mode == roleBindingNativeMode {
 		serveTestNativeRoleBinding(t, ctx, dir, operator, config, authority, intent, client, peer, pem, machines, initial, actor, inventorySigning)
 		return

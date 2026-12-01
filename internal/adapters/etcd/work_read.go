@@ -1,6 +1,7 @@
 package etcd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"math"
@@ -10,6 +11,7 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
+	"switchyard/internal/domain"
 )
 
 var _ controller.WorkReadStore = (*Store)(nil)
@@ -124,6 +126,9 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 	result := controller.WorkRecord{TenantID: work.TenantID, ResourceID: work.ResourceID, WorkID: work.WorkID, Revision: work.Revision,
 		PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest}
 	var raw []byte
+	if domain.IsObjectLibraryResourceID(work.ResourceID) && work.PlanHash == "" {
+		return empty, false, controller.ErrOutcomeUnknown
+	}
 	if work.PlanHash != "" {
 		publication, ok := readPublication(records[5], work.TenantID, work.ResourceID, work.WorkID, work.Revision, work.PlanHash, work.ArtifactDigest)
 		if !ok {
@@ -138,6 +143,13 @@ func (s *Store) LookupWork(ctx context.Context, request controller.AtomicWorkRea
 				recordCondition(keys.audit, records[4]), recordCondition(releaseKey(keys), records[5]))
 			if _, err := s.readAuthorizedWorkRanges(ctx, scope, keys, conditions, nil); err != nil {
 				return empty, false, err
+			}
+		}
+		if domain.IsObjectLibraryResourceID(work.ResourceID) {
+			plan, err := compiler.VerifyObjectLibraryRelease(raw, work.TenantID, work.ResourceID, work.PlanHash)
+			var version versionRecord
+			if err != nil || decode(records[2].Value, &version) != nil || plan.Revision != work.Revision || !bytes.Equal(plan.CandidateJSON, version.Content) || plan.Source == nil || plan.Source.Version != compiler.ObjectLibrarySourcesSnapshotVersion(work.ResourceID, publication.InputGeneration) {
+				return empty, false, controller.ErrOutcomeUnknown
 			}
 		}
 	}

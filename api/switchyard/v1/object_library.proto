@@ -1,0 +1,125 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// Versioned address/source configuration. Publication never installs rules.
+service ObjectLibraryService {
+  rpc GetObjectLibrary(GetObjectLibraryRequest) returns (GetObjectLibraryResponse) {
+    option (google.api.http) = {get: "/v1/object-library"};
+  }
+  rpc PreviewObjectLibrary(PreviewObjectLibraryRequest) returns (PreviewObjectLibraryResponse) {
+    option (google.api.http) = {post: "/v1/object-library:preview" body: "*"};
+  }
+  rpc SubmitObjectLibrary(SubmitObjectLibraryRequest) returns (SubmitObjectLibraryResponse) {
+    option (google.api.http) = {post: "/v1/object-library:submit" body: "*"};
+  }
+}
+
+message ObjectLibraryAddressMember {
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Exactly one value; a group is local to the request's tenant/library.
+  oneof value {
+    string prefix = 2;
+    string group_id = 3;
+  }
+}
+
+message ObjectLibraryAddressGroup {
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+  repeated ObjectLibraryAddressMember members = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ObjectLibraryRuleSource {
+  string source_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string group_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string upstream_version = 3 [(google.api.field_behavior) = REQUIRED];
+  string upstream_sha256 = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ObjectLibraryConfig {
+  // switchyard.object-library.v1. Scope is inherited from the request.
+  string schema_version = 1 [(google.api.field_behavior) = REQUIRED];
+  // Empty or omitted repeated fields mean an empty collection. Both become
+  // explicit arrays in the canonical persisted document and preview.
+  repeated ObjectLibraryAddressGroup address_groups = 2;
+  repeated ObjectLibraryRuleSource rule_sources = 3;
+}
+
+message GetObjectLibraryRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetObjectLibraryResponse {
+  string tenant_id = 1;
+  string library_id = 2;
+  string resource_id = 3;
+  uint64 revision = 4;
+  string content_digest = 5;
+  ObjectLibraryConfig library = 6;
+}
+
+message PreviewObjectLibraryRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  ObjectLibraryConfig library = 3 [(google.api.field_behavior) = REQUIRED];
+  oneof precondition {
+    bool create_if_absent = 4;
+    uint64 expected_revision = 5;
+  }
+}
+
+enum ObjectLibraryChangeKind {
+  OBJECT_LIBRARY_CHANGE_KIND_UNSPECIFIED = 0;
+  OBJECT_LIBRARY_CHANGE_KIND_ADDED = 1;
+  OBJECT_LIBRARY_CHANGE_KIND_UPDATED = 2;
+  OBJECT_LIBRARY_CHANGE_KIND_REMOVED = 3;
+}
+
+message ObjectLibraryGroupChange {
+  string group_id = 1;
+  ObjectLibraryChangeKind kind = 2;
+}
+
+enum ObjectLibraryEffect {
+  OBJECT_LIBRARY_EFFECT_UNSPECIFIED = 0;
+  OBJECT_LIBRARY_EFFECT_CONFIGURATION_ONLY = 1;
+}
+
+message PreviewObjectLibraryResponse {
+  string resource_id = 1;
+  uint64 baseline_revision = 2;
+  string baseline_digest = 3;
+  string candidate_digest = 4;
+  string plan_hash = 5;
+  uint64 source_generation = 6;
+  string source_snapshot_digest = 7;
+  ObjectLibraryConfig before = 8;
+  ObjectLibraryConfig after = 9;
+  repeated ObjectLibraryGroupChange changes = 10;
+  ObjectLibraryEffect effect = 11;
+}
+
+message SubmitObjectLibraryRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string request_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 4 [(google.api.field_behavior) = REQUIRED];
+  oneof precondition {
+    bool create_if_absent = 5;
+    uint64 expected_revision = 6;
+  }
+  ObjectLibraryConfig library = 7 [(google.api.field_behavior) = REQUIRED];
+  string plan_hash = 8 [(google.api.field_behavior) = REQUIRED];
+}
+
+message SubmitObjectLibraryResponse {
+  string resource_id = 1;
+  uint64 revision = 2;
+  string work_id = 3;
+}

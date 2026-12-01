@@ -200,3 +200,25 @@ evidence:
       - 来源快照由纯计算夹具提供，不能证明实际权威、当前性或来源导入；后续正式事务仍须固定真实来源历史。
       - 没有新增正式对象协议、授权修订 CAS、真实 Work 关联或稳定出口编辑。普通策略提交拒绝使用内存权威验证，etcd 边界更改仅随全仓检查覆盖，未单独运行真实数据库场景。
       - 配置制品不包含原生计划，不证明安装、可达性、浏览器流程或规模。1060 与总体目标保持 active。
+  - id: icsm-1105
+    title: 对象库来源代次、授权修订事务及正式双副本 API
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；独立双 etcd 3.6.17；Ory Kratos 26.2.0、PostgreSQL 17.7、两个真实 serve 进程；rootless Docker 29.9.3 network-none，仅回环控制网络；TLS 请求边界夹具与生成 OpenAPI/TypeScript。
+    scenario: 实际来源 CLI 登记不可变逐代来源；正式会话 HTTP 与生成 mTLS RPC 分别预览、读写两租户不同命名对象，公开 Work 制品验证精确库修订；来源代次变化即使原内容相同也拒绝旧预览；双副本同基线并发仅一个成功，响应丢失精确重试返回原 Work，上游版本更改不替换已提交旧引用且新预览拒绝；撤销提交授权后拒绝历史重放。真实双权威还验证历史缺失报告未知及路由调度不生成配置的安装；传输边界拒绝嵌套作用域、重复/别名/冲突 oneof、坏 Unicode 及不规范整数。
+    version: base 9b1a4d3；verification/object-library-api-2026-12-01.json 记录实现树、命令及适用范围。
+    strength: strong
+    activity: verification
+    method: 真实双 etcd 权威事务、双进程正式会话与 mTLS 联测、递归 HTTP/wire 边界及生成契约断言
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-object-library
+    covers:
+      - icsm-108
+      - icsm-109
+      - icsm-114
+      - icsm-1060
+    limitations:
+      - 两租户使用同一明确获授权的真实会话主体，mTLS 为另外登记的机器身份；来源内容为测试归一化数据，不代表真实上游下载或第三方签名验证联测。
+      - 公开 Work 关联的是对象库本身修订；完整策略对库修订的消费、稳定出口编辑及对象界面尚未交付，1060 及总体目标保持 active。
+      - 配置效果为 configuration-only-no-native-change，不含原生安装许可；本轮没有浏览器界面操作、数据面报文、性能或跨代次恢复验收。

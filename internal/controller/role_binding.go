@@ -94,7 +94,7 @@ type roleBindingPreviewStore interface {
 	PreviewRoleBindingCompilation(context.Context, AtomicCommit) (RoleBindingPreview, error)
 }
 
-func (s *CommitService) authorizeBindingRead(ctx context.Context, actor, tenant, resource string, expected domain.AuthFencePreconditions) (domain.AuthFencePreconditions, error) {
+func (s *CommitService) authorizeIntentReadWithFence(ctx context.Context, actor, tenant, resource string, expected domain.AuthFencePreconditions) (domain.AuthFencePreconditions, error) {
 	var empty domain.AuthFencePreconditions
 	authorizer, ok := s.authorizer.(IntentReadAuthorizer)
 	if !ok {
@@ -159,7 +159,7 @@ func (s *CommitService) PreviewRoleBinding(ctx context.Context, request PreviewI
 		}
 		atomic := AtomicCommit{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID, ExpectedRevision: request.ExpectedRevision, Content: append([]byte(nil), content...), AuthorizationFence: fence}
 		if request.ExpectedRevision != 0 {
-			atomic.RoleReadFence, err = s.authorizeBindingRead(ctx, request.ActorID, request.TenantID, request.ResourceID, fence)
+			atomic.BaselineReadFence, err = s.authorizeIntentReadWithFence(ctx, request.ActorID, request.TenantID, request.ResourceID, fence)
 			if onlyErrorCause(err, ErrAuthorizationChanged) {
 				continue
 			}
@@ -168,7 +168,7 @@ func (s *CommitService) PreviewRoleBinding(ctx context.Context, request PreviewI
 			}
 		}
 		if binding.Managed {
-			atomic.PolicyReadFence, err = s.authorizeBindingRead(ctx, request.ActorID, request.TenantID, binding.Policy.ResourceID, fence)
+			atomic.PolicyReadFence, err = s.authorizeIntentReadWithFence(ctx, request.ActorID, request.TenantID, binding.Policy.ResourceID, fence)
 			if onlyErrorCause(err, ErrAuthorizationChanged) {
 				continue
 			}

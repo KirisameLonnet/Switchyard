@@ -191,6 +191,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/object-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ObjectLibraryService_GetObjectLibrary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-library:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ObjectLibraryService_PreviewObjectLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-library:submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ObjectLibraryService_SubmitObjectLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/role-binding": {
         parameters: {
             query?: never;
@@ -317,6 +365,14 @@ export interface components {
             observation?: components["schemas"]["switchyard.v1.InventoryObservationMetadata"];
             interfaces?: components["schemas"]["switchyard.v1.NativeInventoryInterface"][];
             nextPageToken?: string;
+        };
+        "switchyard.v1.GetObjectLibraryResponse": {
+            tenantId?: string;
+            libraryId?: string;
+            resourceId?: string;
+            revision?: string;
+            contentDigest?: string;
+            library?: components["schemas"]["switchyard.v1.ObjectLibraryConfig"];
         };
         "switchyard.v1.GetRoleBindingResponse": {
             subject?: components["schemas"]["switchyard.v1.RoleBindingSubject"];
@@ -492,6 +548,42 @@ export interface components {
              */
             managementState?: "MANAGEMENT_STATE_UNSPECIFIED" | "MANAGEMENT_STATE_UNMANAGED" | "MANAGEMENT_STATE_MANAGED";
         };
+        "switchyard.v1.ObjectLibraryAddressGroup": {
+            id: string;
+            members: components["schemas"]["switchyard.v1.ObjectLibraryAddressMember"][];
+        };
+        "switchyard.v1.ObjectLibraryAddressMember": {
+            id: string;
+            prefix?: string;
+            groupId?: string;
+        } & (unknown | unknown);
+        "switchyard.v1.ObjectLibraryConfig": {
+            /**
+             * @description switchyard.object-library.v1. Scope is inherited from the request.
+             * @enum {string}
+             */
+            schemaVersion: "switchyard.object-library.v1";
+            /**
+             * @description Empty or omitted repeated fields mean an empty collection. Both become
+             *      explicit arrays in the canonical persisted document and preview.
+             */
+            addressGroups?: components["schemas"]["switchyard.v1.ObjectLibraryAddressGroup"][];
+            ruleSources?: components["schemas"]["switchyard.v1.ObjectLibraryRuleSource"][];
+        };
+        "switchyard.v1.ObjectLibraryGroupChange": {
+            groupId?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            kind?: "OBJECT_LIBRARY_CHANGE_KIND_UNSPECIFIED" | "OBJECT_LIBRARY_CHANGE_KIND_ADDED" | "OBJECT_LIBRARY_CHANGE_KIND_UPDATED" | "OBJECT_LIBRARY_CHANGE_KIND_REMOVED";
+        };
+        "switchyard.v1.ObjectLibraryRuleSource": {
+            sourceId: string;
+            groupId: string;
+            upstreamVersion: string;
+            upstreamSha256: string;
+        };
         "switchyard.v1.PreviewAction": {
             kind?: string;
             egress?: string;
@@ -572,6 +664,31 @@ export interface components {
             negateProtocols?: boolean;
             destinationPorts?: components["schemas"]["switchyard.v1.PreviewPortRange"][];
             negateDestinationPorts?: boolean;
+        };
+        "switchyard.v1.PreviewObjectLibraryRequest": {
+            tenantId: string;
+            libraryId: string;
+            library: components["schemas"]["switchyard.v1.ObjectLibraryConfig"];
+            /** @enum {boolean} */
+            createIfAbsent?: true;
+            expectedRevision?: string;
+        } & (unknown | unknown);
+        "switchyard.v1.PreviewObjectLibraryResponse": {
+            resourceId?: string;
+            baselineRevision?: string;
+            baselineDigest?: string;
+            candidateDigest?: string;
+            planHash?: string;
+            sourceGeneration?: string;
+            sourceSnapshotDigest?: string;
+            before?: components["schemas"]["switchyard.v1.ObjectLibraryConfig"];
+            after?: components["schemas"]["switchyard.v1.ObjectLibraryConfig"];
+            changes?: components["schemas"]["switchyard.v1.ObjectLibraryGroupChange"][];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            effect?: "OBJECT_LIBRARY_EFFECT_UNSPECIFIED" | "OBJECT_LIBRARY_EFFECT_CONFIGURATION_ONLY";
         };
         "switchyard.v1.PreviewPolicyImpact": {
             /** @description complete, indeterminate, or limit-exceeded. */
@@ -782,6 +899,22 @@ export interface components {
             planHash?: string;
         } & (unknown | unknown);
         "switchyard.v1.SubmitIntentResponse": {
+            revision?: string;
+            workId?: string;
+        };
+        "switchyard.v1.SubmitObjectLibraryRequest": {
+            tenantId: string;
+            libraryId: string;
+            requestId: string;
+            idempotencyKey: string;
+            /** @enum {boolean} */
+            createIfAbsent?: true;
+            expectedRevision?: string;
+            library: components["schemas"]["switchyard.v1.ObjectLibraryConfig"];
+            planHash: string;
+        } & (unknown | unknown);
+        "switchyard.v1.SubmitObjectLibraryResponse": {
+            resourceId?: string;
             revision?: string;
             workId?: string;
         };
@@ -1072,6 +1205,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.GetInventoryObservationResponse"];
+                };
+            };
+        };
+    };
+    ObjectLibraryService_GetObjectLibrary: {
+        parameters: {
+            query: {
+                tenantId: string;
+                libraryId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.GetObjectLibraryResponse"];
+                };
+            };
+        };
+    };
+    ObjectLibraryService_PreviewObjectLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PreviewObjectLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PreviewObjectLibraryResponse"];
+                };
+            };
+        };
+    };
+    ObjectLibraryService_SubmitObjectLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.SubmitObjectLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.SubmitObjectLibraryResponse"];
                 };
             };
         };

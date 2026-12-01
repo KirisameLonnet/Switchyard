@@ -201,7 +201,7 @@ func (s *Store) compileRoleBinding(ctx context.Context, request controller.Atomi
 
 func (s *Store) PreviewRoleBindingCompilation(ctx context.Context, request controller.AtomicCommit) (controller.RoleBindingPreview, error) {
 	var empty controller.RoleBindingPreview
-	if request.ExpectedRevision != 0 && request.RoleReadFence != request.AuthorizationFence {
+	if request.ExpectedRevision != 0 && request.BaselineReadFence != request.AuthorizationFence {
 		return empty, controller.ErrAuthorizationUnknown
 	}
 	prepared, err := s.compileRoleBinding(ctx, request)

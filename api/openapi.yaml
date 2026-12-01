@@ -355,6 +355,69 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetInventoryObservationResponse'
+    /v1/object-library:
+        get:
+            tags:
+                - ObjectLibraryService
+            operationId: ObjectLibraryService_GetObjectLibrary
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  required: true
+                - name: libraryId
+                  in: query
+                  schema:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetObjectLibraryResponse'
+    /v1/object-library:preview:
+        post:
+            tags:
+                - ObjectLibraryService
+            operationId: ObjectLibraryService_PreviewObjectLibrary
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PreviewObjectLibraryRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PreviewObjectLibraryResponse'
+    /v1/object-library:submit:
+        post:
+            tags:
+                - ObjectLibraryService
+            operationId: ObjectLibraryService_SubmitObjectLibrary
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SubmitObjectLibraryRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.SubmitObjectLibraryResponse'
     /v1/role-binding:
         get:
             tags:
@@ -574,6 +637,21 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.NativeInventoryInterface'
                 nextPageToken:
                     type: string
+        switchyard.v1.GetObjectLibraryResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                resourceId:
+                    type: string
+                revision:
+                    type: string
+                contentDigest:
+                    type: string
+                library:
+                    $ref: '#/components/schemas/switchyard.v1.ObjectLibraryConfig'
         switchyard.v1.GetRoleBindingResponse:
             type: object
             properties:
@@ -881,6 +959,104 @@ components:
                     type: string
                     description: Observation alone never makes an interface managed.
                     format: enum
+        switchyard.v1.ObjectLibraryAddressGroup:
+            required:
+                - id
+                - members
+            type: object
+            properties:
+                id:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                members:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryAddressMember'
+                    minItems: 1
+                    maxItems: 4096
+            additionalProperties: false
+        switchyard.v1.ObjectLibraryAddressMember:
+            required:
+                - id
+            type: object
+            properties:
+                id:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                prefix:
+                    type: string
+                    minLength: 3
+                    maxLength: 64
+                groupId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+            additionalProperties: false
+            oneOf:
+                - required: [prefix]
+                - required: [groupId]
+        switchyard.v1.ObjectLibraryConfig:
+            required:
+                - schemaVersion
+            type: object
+            properties:
+                schemaVersion:
+                    type: string
+                    description: switchyard.object-library.v1. Scope is inherited from the request.
+                    enum: [switchyard.object-library.v1]
+                addressGroups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryAddressGroup'
+                    description: |-
+                        Empty or omitted repeated fields mean an empty collection. Both become
+                         explicit arrays in the canonical persisted document and preview.
+                    maxItems: 256
+                ruleSources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryRuleSource'
+                    maxItems: 64
+            additionalProperties: false
+        switchyard.v1.ObjectLibraryGroupChange:
+            type: object
+            properties:
+                groupId:
+                    type: string
+                kind:
+                    enum:
+                        - OBJECT_LIBRARY_CHANGE_KIND_UNSPECIFIED
+                        - OBJECT_LIBRARY_CHANGE_KIND_ADDED
+                        - OBJECT_LIBRARY_CHANGE_KIND_UPDATED
+                        - OBJECT_LIBRARY_CHANGE_KIND_REMOVED
+                    type: string
+                    format: enum
+        switchyard.v1.ObjectLibraryRuleSource:
+            required:
+                - sourceId
+                - groupId
+                - upstreamVersion
+                - upstreamSha256
+            type: object
+            properties:
+                sourceId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                groupId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                upstreamVersion:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                upstreamSha256:
+                    type: string
+                    pattern: '^[0-9a-f]{64}$'
+            additionalProperties: false
         switchyard.v1.PreviewAction:
             type: object
             properties:
@@ -1054,6 +1230,65 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.PreviewPortRange'
                 negateDestinationPorts:
                     type: boolean
+        switchyard.v1.PreviewObjectLibraryRequest:
+            required:
+                - tenantId
+                - libraryId
+                - library
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                libraryId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                library:
+                    $ref: '#/components/schemas/switchyard.v1.ObjectLibraryConfig'
+                createIfAbsent:
+                    type: boolean
+                    enum:
+                        - true
+                expectedRevision:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+            oneOf:
+                - required: [createIfAbsent]
+                - required: [expectedRevision]
+            additionalProperties: false
+        switchyard.v1.PreviewObjectLibraryResponse:
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                baselineRevision:
+                    type: string
+                baselineDigest:
+                    type: string
+                candidateDigest:
+                    type: string
+                planHash:
+                    type: string
+                sourceGeneration:
+                    type: string
+                sourceSnapshotDigest:
+                    type: string
+                before:
+                    $ref: '#/components/schemas/switchyard.v1.ObjectLibraryConfig'
+                after:
+                    $ref: '#/components/schemas/switchyard.v1.ObjectLibraryConfig'
+                changes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryGroupChange'
+                effect:
+                    enum:
+                        - OBJECT_LIBRARY_EFFECT_UNSPECIFIED
+                        - OBJECT_LIBRARY_EFFECT_CONFIGURATION_ONLY
+                    type: string
+                    format: enum
         switchyard.v1.PreviewPolicyImpact:
             type: object
             properties:
@@ -1502,6 +1737,57 @@ components:
                     type: string
                 workId:
                     type: string
+        switchyard.v1.SubmitObjectLibraryRequest:
+            required:
+                - tenantId
+                - libraryId
+                - requestId
+                - idempotencyKey
+                - library
+                - planHash
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                libraryId:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                requestId:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                idempotencyKey:
+                    type: string
+                    minLength: 1
+                    maxLength: 1024
+                createIfAbsent:
+                    type: boolean
+                    enum:
+                        - true
+                expectedRevision:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+                library:
+                    $ref: '#/components/schemas/switchyard.v1.ObjectLibraryConfig'
+                planHash:
+                    type: string
+                    pattern: '^[0-9a-f]{64}$'
+            oneOf:
+                - required: [createIfAbsent]
+                - required: [expectedRevision]
+            additionalProperties: false
+        switchyard.v1.SubmitObjectLibraryResponse:
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                revision:
+                    type: string
+                workId:
+                    type: string
         switchyard.v1.SubmitRoleBindingRequest:
             required:
                 - tenantId
@@ -1572,6 +1858,8 @@ tags:
       description: |-
         InventoryService exposes tenant-scoped inventory. The contract does not
          itself implement authentication, authorization, persistence or discovery.
+    - name: ObjectLibraryService
+      description: Versioned address/source configuration. Publication never installs rules.
     - name: PreviewService
       description: |-
         PreviewService compares policy with the authorized baseline and may

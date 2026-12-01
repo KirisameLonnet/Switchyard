@@ -210,14 +210,26 @@ func (s *Store) LookupReplay(ctx context.Context, request controller.AtomicCommi
 // transaction; the service assembly supplies the recovery protocol that makes
 // the epoch non-rollbackable.
 func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
-	return s.commitIntent(ctx, request, false)
+	return s.commitIntent(ctx, request, commitPolicy)
 }
 
 func (s *Store) CommitRoleBinding(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
-	return s.commitIntent(ctx, request, true)
+	return s.commitIntent(ctx, request, commitRoleBinding)
 }
 
-func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommit, roleBinding bool) (controller.CommitResult, error) {
+func (s *Store) CommitObjectLibrary(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
+	return s.commitIntent(ctx, request, commitObjectLibrary)
+}
+
+type commitKind uint8
+
+const (
+	commitPolicy commitKind = iota
+	commitRoleBinding
+	commitObjectLibrary
+)
+
+func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommit, kind commitKind) (controller.CommitResult, error) {
 	if s == nil || s.client == nil || s.root == "" {
 		return controller.CommitResult{}, ErrIndependentEpochRequired
 	}
@@ -237,7 +249,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	if state.replay != nil {
 		return *state.replay, nil
 	}
-	if domain.IsRoleBindingResourceID(request.ResourceID) != roleBinding || domain.IsObjectLibraryResourceID(request.ResourceID) {
+	if domain.IsRoleBindingResourceID(request.ResourceID) != (kind == commitRoleBinding) || domain.IsObjectLibraryResourceID(request.ResourceID) != (kind == commitObjectLibrary) {
 		return controller.CommitResult{}, controller.ErrInvalidRequest
 	}
 	current := state.current
@@ -250,8 +262,10 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	next := current.Revision + 1
 	keys = keysFor(s.root, request, next, workID)
 	var release preparedRelease
-	if roleBinding {
+	if kind == commitRoleBinding {
 		release, err = s.prepareRoleBindingRelease(ctx, request, keys, next, workID)
+	} else if kind == commitObjectLibrary {
+		release, err = s.prepareObjectLibraryRelease(ctx, request, keys, next, workID)
 	} else {
 		release, err = s.prepareRelease(ctx, request, keys, next, workID, state.currentPublished)
 	}

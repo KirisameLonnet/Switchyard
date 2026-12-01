@@ -21,7 +21,7 @@ designDescriptions:
           租户对象库保存 IP/CIDR、域名集合、服务（协议/端口）、接入角色组和出口组。策略包 PolicyPackage 拥有有序 Rule，引用对象库和 EgressTarget；角色通过
           PolicyBinding 绑定一个确定版本的策略包。类别和组是数据，不是代码中的特殊站点。
 
-          地址/规则源对象库的独立候选格式为 switchyard.object-library.v1，明确 tenantId、libraryId、addressGroups 与 ruleSources，两类列表即使为空也须提供。addressGroups 的稳定组 ID 下，每个稳定成员 ID 恰好携带 prefix 或 groupId；引用局限于本库，不能隐式跨租户或跨库。前缀须规范化且不接受 IPv4-mapped IPv6。ruleSources 仅选择已导入的 sourceId、groupId、upstreamVersion 和 upstreamSha256，不允许候选自行声称该来源的前缀。手工组和来源组共用 ID 空间，重名、未知引用和所有环均拒绝，包括未被策略使用的组。初始此类型不接收域名、服务或角色/出口组字段，未知能力显式拒绝。
+          地址/规则源对象库的内部持久候选格式为 switchyard.object-library.v1，明确 tenantId、libraryId、addressGroups 与 ruleSources，两类列表即使为空也须提供。addressGroups 的稳定组 ID 下，每个稳定成员 ID 恰好携带 prefix 或 groupId；引用局限于本库，不能隐式跨租户或跨库。前缀须规范化且不接受 IPv4-mapped IPv6。ruleSources 仅选择已导入的 sourceId、groupId、upstreamVersion 和 upstreamSha256，不允许候选自行声称该来源的前缀。手工组和来源组共用 ID 空间，重名、未知引用和所有环均拒绝，包括未被策略使用的组。初始此类型不接收域名、服务或角色/出口组字段，未知能力显式拒绝。
 
           单库至多 256 个组，其中至多 64 个来源，手工成员合计至多 4096；图深度至多 128。解析后复用现有地址组展开器的 16384 次共享工作上限，包括经过不同路径反复展开的工作；无环不表示无界展开可接受。规范化按稳定 ID 排序并冻结全部指针及切片，保留每条地址来源路径。来源解析还须核对同租户冻结快照的原字节摘要、版本及已有可选签名规则，固定完整上游版本与摘要；同内容的新版本也不能静默替换旧引用。外层权威和当前性另由正式事务验证，纯计算不签发权威。
 
@@ -42,9 +42,17 @@ designDescriptions:
 
           工作区可有有期限的编辑锁用来提示协作，但正确性依赖 expectedRevision/ETag 的 CAS，不能依赖 UI 锁。两个用户修改同一基线时后提交者收到冲突及可重基的差异，禁止静默 last-write-wins。批量安装先确定目标集合，再展示每个目标的结果。
 
-          对象库的资源类型为 object-library- 加 tenantId 与 libraryId 二元组规范 JSON 的 SHA-256。普通策略预览、新提交及原生编译输入不能建立该资源类型，原生租约也不能借用该标识；绑定的策略引用不能指向对象库。后续对象 API 须使用独立的类型事务，不由普通策略写入口猜测候选种类。已提交的历史精确重放仍按原授权及原事务来源核对，不重新验证旧候选的当前能力。
+          对象库的资源类型为 object-library- 加 tenantId 与 libraryId 二元组规范 JSON 的 SHA-256。普通策略预览、新提交及原生编译输入不能建立该资源类型，原生租约也不能借用该标识；绑定的策略引用不能指向对象库。对象 API 使用独立的类型事务，不由普通策略写入口猜测候选种类。已提交的历史精确重放仍按原授权及原事务来源核对，不重新验证旧候选的当前能力。
 
-          switchyard.object-library-release.v1 配置制品固定完整原候选字节、租户/库、目标修订、可选完整前序原字节/摘要/修订、来源快照及解析后的全部组，编译器为 switchyard.object-library.release.v1。PlanHash 以独立域分隔固定此全部内容；修改前序、原候选编码、来源版本或解析结果均使原哈希失效。首次目标修订为 1 且无前序，后继必须恰好增加一修订并验证同一库的原前序。效果固定为 configuration-only-no-native-change，制品不包含原生计划或安装授权。消费方以 tenantId、libraryId、确定 revision 和原内容 digest 引用，不随对象库后继自动更新策略。此核心合同不代替正式预览、授权 CAS、Work 关联及稳定出口编辑；这些按 1060 联合接入。
+          switchyard.object-library-release.v1 配置制品固定完整原候选字节、租户/库、目标修订、可选完整前序原字节/摘要/修订、来源快照及解析后的全部组，编译器为 switchyard.object-library.release.v1。PlanHash 以独立域分隔固定此全部内容；修改前序、原候选编码、来源版本或解析结果均使原哈希失效。首次目标修订为 1 且无前序，后继必须恰好增加一修订并验证同一库的原前序。效果固定为 configuration-only-no-native-change，制品不包含原生计划或安装授权。消费方以 tenantId、libraryId、确定 revision 和原内容 digest 引用，不随对象库后继自动更新策略。完整策略消费、稳定出口及对象界面继续按 1060 和业务控制台任务交付。
+
+          运维通过 register-object-library-sources 在活动独立权威下登记 switchyard.object-library-sources.v1，固定 tenantId、libraryId、正数 generation 和同租户 switchyard.compile-rule-sources.v2 的 sources 快照；输入上限 256 KiB。即使仅手工地址也须显式登记空来源快照，不能由缺失来源推断空集合。每库来源的 pointer、不可变逐代历史与内容 fence 同事务建立，后继恰好加一；同一当前代次的精确重试只读，旧代次、跳代或不同原文拒绝。读取固定 pointer、同代历史的原字节和 ModRevision 及 generation fence；残缺、孤立历史或错配为未知。服务端以资源摘要及来源代次派生 Snapshot.Version，因此仅推进代次也会使旧预览失效。来源后继不修改已提交配置中的旧原件与引用。
+
+          ObjectLibraryService 由 object_library.proto 生成 HTTP/gRPC、Go 客户端、OpenAPI 与 TypeScript。GET /v1/object-library 明确 tenantId 和 libraryId；POST /v1/object-library:preview、:submit 携带库配置及 createIfAbsent=true 或非零 expectedRevision，提交另带 requestId、idempotencyKey 和 planHash。配置不携带可改写的嵌套作用域，成员使用 prefix/groupId oneof；Protobuf 的空或缺省 repeated 集合由服务端统一编码为内部显式空数组，稳定 ID 排序后固定候选字节。读取单独使用派生资源的 intent.get-current 授权，提交使用 commit-intent；更新预览还须读取同一基线。主体只来自正式会话或证书，不能从正文指定。
+
+          对象预览在返回前固定基线、来源、输入历史及授权 fence，返回前后配置、稳定组 ID 的增加/更新/移除、来源代次/摘要、PlanHash 及仅配置效果，不泄露完整来源快照。正式提交复用共用 CAS 与幂等事务，在同一 etcd 事务写 version、current、幂等、Work、发布制品、work-index 与用户审计；当前来源或前序变化拒绝旧预览。精确历史重试先重授权，再核对不可变来源并返回原 Work，不重新声明当下来源可用。读取及 Work 制品核对完整版本/审计/发布和候选相等性，历史残缺不能返回空库；只有作用域内的完整缺失证明才返回未找到。制品可按现有大对象合同外置；无对应存储能力时预览明确拒绝。路由调度器验证配置制品后跳过原生安装。
+
+          对象 HTTP 请求上限 512 KiB，内部候选仍至多 256 KiB，响应上限 4 MiB，变更并发槽位至多 8。HTTP 写入沿用直接 TLS、固定 Origin 和 Sec-Fetch-Site=same-origin；读取拒绝额外或重复查询及请求体。原始 JSON 与共享 grpc.release 原始 wire 使用有界递归解码，在 Protobuf 合并前拒绝重复字段、别名、未知字段、冲突 oneof、空值、坏 Unicode 和不规范整数；uint64 HTTP 字段使用规范十进制字符串。输入错误、失权、已证实不存在、修订/幂等/计划冲突、不可编译来源和未知分别返回 400、403、404、409、412、503，容量忙为 429；响应禁止缓存。正式双副本已以真实 Ory/PostgreSQL、独立双 etcd、运维来源 CLI 和生成 mTLS RPC 联测两租户及不同命名数据；此范围不表示对象界面、真实上游下载、完整策略消费、稳定出口或网络安装已验收。
 
           平台本身的访问控制不被路由策略放宽。Internet 管理范围由明确的本地/内部前缀、管理地址及既有允许流量边界定义，不能简单把 RFC1918 一律认作内部（内部可能有公网地址）。LAN 到 LAN 的访问及路由器控制流量默认保持既有语义。拒绝规则可收紧 Internet 访问，但选择出口本身不能产生更宽的 pass。
 
