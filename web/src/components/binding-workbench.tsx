@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ReloadOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Button, Collapse, Descriptions, Drawer, Form, Input, Segmented, Select, Space, Spin, Steps, Tabs, Tooltip, Typography } from 'antd';
 import type { ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, getIntent, type CurrentIntent } from '../api/control';
@@ -183,8 +183,19 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
     const all = ranges.length === 2 && ranges.includes('0.0.0.0/0') && ranges.includes('::/0');
     return all ? '全部 IPv4 / IPv6 流量' : ranges.length ? `${ranges.length} 个目的地址范围` : '尚未设置流量范围';
   };
-  const scopeSummary = (ranges: string[], internalCount: number, managementCount: number) => `${scopeLabel(ranges)} · 排除 ${internalCount} 条内网、${managementCount} 条管理地址`;
-  const bindingSummary = (binding?: BindingConfig) => binding?.managed ? scopeSummary(binding.management?.internetDestinations ?? [], binding.management?.internalDestinations?.length ?? 0, binding.management?.managementDestinations?.length ?? 0) : '设备原有规则';
+  const bindingSummary = (binding: BindingConfig) => {
+    if (!binding.managed) return <><div className="sy-binding-policy-title"><strong>未绑定</strong></div><p>设备原有规则</p></>;
+    const management = binding.management, target = management?.interface;
+    const row = target && interfaces.find(row => row.interface?.interfaceId === target.interfaceId && row.observation?.namespaceId === target.namespaceId && row.observation?.sourceKind === target.sourceKind && row.observation?.sourceKey === target.sourceKey);
+    return <>
+      <div className="sy-binding-policy-title"><strong>{policyName(binding.policy?.resourceId)}</strong><span className="sy-binding-version">版本 {binding.policy?.revision}</span></div>
+      <dl className="sy-binding-facts">
+        <div><dt>接口</dt><dd>{row?.interface?.nativeName || '接口信息暂不可用'}{row?.identityResolution?.state === 'INVENTORY_IDENTITY_STATE_CONFIRMED' && <span className="sy-binding-interface-confirmed">（已确认）</span>}</dd></div>
+        <div><dt>范围</dt><dd>{scopeLabel(management?.internetDestinations ?? [])}</dd></div>
+        <div><dt>排除</dt><dd className="sy-binding-exclusion-summary"><span>{management?.internalDestinations?.length ?? 0} 条内网</span><span aria-hidden>·</span><span>{management?.managementDestinations?.length ?? 0} 条管理地址</span></dd></div>
+      </dl>
+    </>;
+  };
   const technicalDetails = <Descriptions column={1} size="small" items={[
     { key: 'subject', label: '角色 ID', children: <HashChip value={subject.subjectId} label="角色 ID" /> },
     { key: 'revision', label: '绑定修订', children: <HashChip value={current?.revision ?? '0'} label="绑定修订" kind="rev" copyable /> },
@@ -249,12 +260,15 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
       {step === 'confirm' && reviewed && <>
         {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
         {planState === 'conflict409' && <InlineStateBanner status="stale" title="配置已被更新，请重新预览">你的修改已保留。</InlineStateBanner>}
-        <div className="sy-binding-compare" aria-label="变更前后对比">
-          <section><span>变更前</span><strong>{policyName(reviewed.preview.difference?.beforePolicy?.resourceId)}</strong><p>{bindingSummary(current.binding)}</p></section>
-          <span className="sy-binding-compare-arrow" aria-hidden>→</span>
-          <section><span>变更后</span><strong>{policyName(reviewed.preview.difference?.afterPolicy?.resourceId)}</strong><p>{bindingSummary(reviewed.request.binding)}</p></section>
-        </div>
-        <div className="sy-binding-confirm-note"><p className="sy-binding-impact">{reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE' ? '解绑后，现有连接和新连接都将使用设备原有规则。' : reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW' ? '现有连接和新连接都会按新策略处理。' : '暂时无法判断对连接的影响。'}</p>
+        <div className="sy-binding-confirmation">
+          <div className="sy-binding-confirm-main">
+            <div className="sy-binding-compare" aria-label="变更前后对比">
+              <section><span>变更前</span>{bindingSummary(current.binding)}</section>
+              <span className="sy-binding-compare-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
+              <section><span>变更后</span>{bindingSummary(reviewed.request.binding)}</section>
+            </div>
+            <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden="true" /><span>{reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE' ? '解绑后，现有连接和新连接都将使用设备原有规则。' : reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW' ? '现有连接和新连接都会按新策略处理。' : '暂时无法判断对连接的影响。'}</span></div>
+          </div>
           {technicalCollapse}
         </div>
       </>}

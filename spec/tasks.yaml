@@ -14257,13 +14257,14 @@ tasks:
         required: true
     lifecycle: submitted
     readiness: ready
+    notes: 按新落盘icsm-1159补齐确认步：正常态底栏留白、影响说明轻容器、策略版本/接口与避免孤字换行。
     claim:
       by: gpt-clear-track@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-12-01T09:34:15.382Z
-      until: 2026-12-01T21:38:09.593Z
+      since: 2026-12-01T10:02:03.073Z
+      until: 2026-12-01T22:21:35.623Z
       epoch: 2
   - id: icsm-1155
     title: 完成晴轨安装排障与关联审计完整流程

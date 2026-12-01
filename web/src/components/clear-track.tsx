@@ -140,8 +140,8 @@ const GLYPHS: Record<Glyph, ReactNode> = {
   half:     <><circle cx="6" cy="6" r="4.75" {...S} strokeWidth="1.5" /><path d="M6 1.25a4.75 4.75 0 0 1 0 9.5z" fill="var(--st-dot)" /></>,
   diamond:  <><path d="M6 .8 11.2 6 6 11.2.8 6z" fill="var(--st-dot)" /><path d="M6 3.5v3M6 8.4v.1" {...S} stroke="#fff" strokeWidth="1.5" /></>,
   dashring: <><circle cx="6" cy="6" r="4.75" {...S} strokeWidth="1.6" strokeDasharray="2.2 1.8" /><path d="M6 3.6V6l1.6 1" {...S} strokeWidth="1.3" /></>,
-  question: <><rect x=".75" y=".75" width="10.5" height="10.5" rx="3" {...S} strokeWidth="1.5" strokeDasharray="2 1.5" />
-              <path d="M4.6 4.7a1.45 1.45 0 1 1 2 1.35c-.4.18-.6.45-.6.85M6 8.6v.05" {...S} strokeWidth="1.3" /></>,
+  question: <><circle cx="6" cy="6" r="5" {...S} strokeWidth="1.4" />
+              <path d="M4.55 4.6a1.5 1.5 0 1 1 2.05 1.4c-.38.17-.6.43-.6.85M6 8.65v.05" {...S} strokeWidth="1.4" /></>,
   slot:     <rect x="1" y="1" width="10" height="10" rx="2" {...S} strokeWidth="1.4" strokeDasharray="2.4 1.6" />,
   minus:    <><circle cx="6" cy="6" r="5" {...S} strokeWidth="1.5" /><path d="M3.6 6h4.8" {...S} strokeWidth="1.5" /></>,
   doc:      <><path d="M2.5 1h4.8L9.5 3.2V11h-7z" {...S} strokeWidth="1.3" /><path d="M4.3 6h3.4M4.3 8h2.4" {...S} strokeWidth="1.2" /></>,
@@ -675,7 +675,7 @@ export function PlanHashFooter(p: {
   const submitting = p.state === 'submitting';
   const confirm = p.stage === 'confirm' && (p.state === 'fresh' || submitting);
   return <div className="sy-binding-footer" data-state={p.state}>
-    <span className="sy-binding-footer-state">{unknown ? '等待确认' : expired ? '配置已变更，请重新预览' : p.state === 'fresh' ? '预览有效' : submitting ? '正在提交' : ''}</span>
+    <span className="sy-binding-footer-state">{unknown ? '等待确认' : expired ? '配置已变更，请重新预览' : submitting ? '正在提交' : ''}</span>
     <Space size={8}>
       {unknown ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" okText="放弃并关闭" cancelText="继续核对" onConfirm={p.onAbandon}><Button>放弃并关闭</Button></Popconfirm>
         : <Button disabled={submitting || p.previewLoading} onClick={p.stage === 'confirm' ? p.onBack : p.onCancel}>{p.stage === 'confirm' ? '← 返回修改' : '取消'}</Button>}

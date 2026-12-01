@@ -88,5 +88,39 @@
       "web/design-review/implementation/binding-configure-real-api.png",
       "web/design-review/implementation/binding-preview-real-api.png"
     ]
+  },
+  "confirmationRefinement": {
+    "base": "18382a7",
+    "scope": "按用户精确改法和 icsm-1159 修正 A 确认变更；B/C 继续暂停。",
+    "changes": [
+      "正常就绪态底栏左侧留白，仅在异常或提交中显示简短状态。",
+      "影响说明使用信息图标、12px 14px内边距、8px圆角、浅底细边框；距对比卡12px，距技术详情20px。",
+      "策略名与版本同标题行；接口及已确认状态、范围、排除项拆为短行，排除词组不拆字；未绑定前卡不拉伸空高。",
+      "中间箭头使用28px浅底圆章与SVG；接口名字来自本轮真实清单，不硬编码示例。",
+      "agy 重新定稿未知状态提示：纯色浅底、细实线框、12px圆角、32px白底图标块及实线圆形问号，去除斜纹/虚线/粗左线；结果未知徽章同源更新。"
+    ],
+    "checks": [
+      "npm --prefix web run typecheck 和 build 通过。",
+      "真实隔离 API TestIsolatedServeBrowser 47.06 秒通过：Ory 登录、绑定/解绑、修改使预览失效、实际写入后丢失ACK并以原请求重试、撤销授权清屏。",
+      "实际查看新确认及未知提交截图：无预览有效，版本和接口可读，排除行无孤字，影响说明与技术详情层次独立。",
+      "本轮仅运行相关检查，没有重复无关全量测试。",
+      "ICSM validate/dry-run/reconcile --no-commit 通过，icsm-1154 重新提交待验收。",
+      "原调试终端退出后重建常驻 LAN 预览；在线 umi.js 与本轮构建 SHA-256 一致。",
+      "浏览器实测 LAN admin/admin 登录成功进入 /subjects。"
+    ],
+    "review": {
+      "agentId": "79614908-0c8e-4fe4-a982-6ca070714b1a",
+      "messageId": "clear-track-ack-clean-card-final-review-20261201",
+      "status": "designer_accepted",
+      "result": "agy 实际查看最新确认和未收到确认截图并核对源码，复核通过、无阻断项；B/C 继续暂停，总体验收 Gate 仍待前端负责人确认。"
+    },
+    "screenshots": [
+      "web/design-review/implementation/binding-preview-real-api.png",
+      "web/design-review/implementation/binding-ack-unknown-real-api.png"
+    ],
+    "limits": [
+      "截图来自真实API与签名隔离测试输入，没有执行原生网络安装；B/C及总体验收未放行。"
+    ],
+    "designMessageId": "clear-track-ack-banner-final-spec-now-20261201"
   }
 }
