@@ -1,12 +1,13 @@
 import { Collapse, Descriptions, Table, Typography } from 'antd';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import type { VerifiedWork } from '../api/control';
 import { HashChip, InlineStateBanner, StatusBadge, VersionTruthRail } from './clear-track';
 import { workPresentation, type InstallationRow } from './work-status';
 function Diagnostic({ row, work }: { row: InstallationRow; work: VerifiedWork }) {
   const commands = row.conflictReason?.startsWith('nftables-') ? 'nft -j list ruleset\nip -j -4 rule show\nip -j -6 rule show' : row.conflictReason === 'opnsense-owned-gateway-changed' ? "pfctl -a '*' -sr\npfctl -s Tables" : undefined;
   return <div className="sy-native-detail">
-    {row.status === 'conflict' ? <><div className="sy-binding-compare"><section><span>期望配置</span><strong>版本 {work.revision}</strong></section><span /><section><span>节点观察</span><strong>{row.label}</strong><p>{row.confirmedRevision ? `最近确认：版本 ${row.confirmedRevision}` : '尚未确认'}</p></section></div><p>核实外部修改后，通过新的提交调整策略。</p></> : <p>{row.label}</p>}
-    {commands && <Collapse className="sy-binding-details" size="small" items={[{ key: 'commands', label: '只读核查命令', children: <Typography.Paragraph className="sy-command" copyable={{ text: commands }}><pre>{commands}</pre></Typography.Paragraph> }]} />}
+    {row.status === 'conflict' ? <><div className="sy-binding-compare"><section><span>期望配置</span><strong>版本 {work.revision}</strong></section><section><span>节点观察</span><strong>{row.label}</strong><p>{row.confirmedRevision ? `最近确认：版本 ${row.confirmedRevision}` : '尚未确认'}</p></section></div><div className="sy-binding-impact"><InfoCircleOutlined /><span>核实外部修改后，通过新的提交调整策略。</span></div></> : <div className="sy-binding-impact"><InfoCircleOutlined /><span>{row.label}</span></div>}
+    {commands && <Collapse className="sy-binding-details" size="small" items={[{ key: 'commands', label: '只读核查命令', children: <div className="sy-cmd-block"><div className="sy-cmd-block__head"><span>核查命令</span><Typography.Paragraph className="sy-cmd-copy" copyable={{ text: commands }}>复制</Typography.Paragraph></div><pre>{commands}</pre></div> }]} />}
   </div>;
 }
 export function WorkRecord({ work, verified, stale, resourceId = '', configurationOnly }: { work: VerifiedWork; verified: boolean; stale?: boolean; resourceId?: string; configurationOnly?: boolean }) {

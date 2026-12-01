@@ -84,7 +84,8 @@ module.exports.verifyConflict=async function(page,setStage) {
   await downstream.locator('.ant-table-row-expand-icon').click();
   await page.getByText('期望配置',{exact:true}).waitFor();await page.getByText('只读核查命令',{exact:true}).click();
   await page.getByText('nft -j list ruleset',{exact:false}).waitFor();
-  await page.screenshot({path:'web/design-review/implementation/installation-conflict-real-api.png',fullPage: true, animations: 'disabled'});await acknowledge('conflicted');
+  await page.setViewportSize({width:1440,height:1400});await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:'web/design-review/implementation/installation-conflict-real-api.png',animations:'disabled'});await page.setViewportSize({width:1280,height:800});await acknowledge('conflicted');
   setStage('fresh confirmation after explicit native repair');const [recovered]=await readWorkIDs('recovered',38000);assert.equal(recovered,work);
   await ui.refresh();await assertNode(downstream,'confirmed','1');assert.equal(await page.locator('[data-status="conflict"]').count(),0);await acknowledge('recovered');
   console.log('PASS real native conflict browser: signed conflict, historic confirmation, read-only commands, and fresh confirmation after explicit repair.');

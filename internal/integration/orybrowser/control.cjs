@@ -47,7 +47,7 @@ async function main() {
       await page.goto(`${origin}/login`);
       await page.locator('input[name="identifier"]').fill('local-admin');
       await page.locator('input[name="password"]').fill(password);
-      await page.getByRole('button', { name: '登录', exact: true }).click();
+      await page.locator('input[name="password"]').press('Enter');
       await page.waitForURL(`${origin}/subjects`);
       await page.getByRole('heading', { name: '接入角色' }).waitFor();
       await page.goto(`${origin}/policies`);
@@ -119,6 +119,7 @@ async function main() {
     await accepted.getByText('PlanHash', { exact: true }).waitFor();
     await stale.getByText('技术详情', { exact: true }).click();
     await stale.getByText('PlanHash', { exact: true }).waitFor();
+    await stale.getByText('技术详情', { exact: true }).click();
     stage = 'submit and authoritative work lookup';
     const submittedRequests = [];
     let losePolicyAck = true;
@@ -158,7 +159,13 @@ async function main() {
     await second.getByText('策略已更新，你的修改已保留').waitFor();
     assert.equal(await second.getByRole('region', { name: '提交记录', exact: true }).count(), 0);
 
+    await second.waitForFunction(() => { const button = document.querySelector('.ant-drawer-footer button.ant-btn-primary'); return button && !button.disabled; });
     await second.screenshot({ path: 'web/design-review/implementation/policy-stale-real-api.png', fullPage: true, animations: 'disabled' });
+    assert.equal(await stale.getByRole('button', { name: '重新预览', exact: true }).count(), 1);
+    await stale.getByRole('button', { name: '重新预览', exact: true }).click();
+    await stale.getByRole('button', { name: '确认并下发', exact: true }).waitFor();
+    await stale.locator('.sy-diff__summary').filter({hasText:'203.0.113.0/24'}).waitFor();
+    await stale.getByRole('button', { name: '← 返回修改', exact: true }).click();
     stage = 'publish enough revisions for two history pages';
     await first.getByRole('link', { name: '策略包', exact: true }).click();
     await read(first, 'tenant-a');

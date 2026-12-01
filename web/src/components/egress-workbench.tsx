@@ -137,10 +137,10 @@ export function EgressWorkbench({ scope, resources, editable, onClose, onAccessL
     {busy === 'load' ? <Spin><div style={{ minHeight: 160 }} /></Spin> : <div className="sy-binding-flow">
       <div className="sy-binding-identity"><strong>{current?.target.alias || scope.egressId}</strong><StatusBadge status="config_only" label={saved ? '已保存配置' : '配置参考'} /></div>
       {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
-      {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
-      {state === 'conflict409' && <InlineStateBanner status="stale" title="配置已更新，请重新预览">你的修改已保留。</InlineStateBanner>}
       {saved ? <VersionTruthRail mode="config_only" stations={[{ key: 'committed', status: 'config_only', rev: saved.revision }, { key: 'target', status: current ? 'config_only' : 'unknown', rev: current?.revision }]} links={[{ kind: current ? 'continuous' : 'broken' }]} /> : !editable ? <>{facts(current?.target)}<p>接口：{current?.frozenProjection?.nativeInterface || '—'}</p></> : <>
         <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />
+              {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
+      {state === 'conflict409' && <InlineStateBanner status="stale" title="配置已更新，请重新预览">你的修改已保留。</InlineStateBanner>}
         <div hidden={step !== 'configure'}><Form form={form} layout="vertical" requiredMark={false} disabled={locked} onValuesChange={expire}>
           <Form.Item name="alias" label="出口名称"><Input maxLength={256} /></Form.Item>
           <Form.Item name="source" label="候选来源" rules={[{ required: true }]}><Select onChange={id => void readSource(id)} options={resources.filter(r => r.operations.includes('inventory.list-egresses')).map(r => ({ value: r.resourceId, label: r.alias || r.resourceId }))} /></Form.Item>

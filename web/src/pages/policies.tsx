@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Collapse, Descriptions, Drawer, Empty, Popconfirm, Space, Table, Tag, Typography } from 'antd';
 import { useConsoleDirectory } from '../api/console-directory';
 import { ControlError, controlMessage, encodeCandidate, getIntent, getWork, logout, previewIntent, submitIntent, type Candidate, type CurrentIntent, type Intent, type Preview, type Rule, type Scope, type VerifiedWork, type Work } from '../api/control';
@@ -68,17 +69,19 @@ export default function PoliciesPage() {
     updateRules(rows.map((rule, i) => ({ ...rule, order: (i + 1) * 10 })));
   }
   async function rebase() {
-    if (!current) return;
-    const result = await getIntent(current, request.current?.signal);
+    if (!current) throw new Error('Missing policy scope');
+    const result = await getIntent({ tenantId: current.tenantId, resourceId: current.resourceId }, request.current?.signal);
     if (!request.current?.signal.aborted) setCurrent(result);
+    return result;
   }
   async function inspectDraft() {
     if (!current || !draft || !dirty || locked) return;
     setBusy('preview'); setProblem(undefined);
     try {
-      const candidate = await encodeCandidate(draft), preview = await previewIntent(current, candidate);
+      const baseline = state === 'conflict409' ? await rebase() : current;
+      const candidate = await encodeCandidate(draft), preview = await previewIntent(baseline, candidate);
       if (request.current?.signal.aborted) return;
-      setReviewed({ preview, candidate, requestId: crypto.randomUUID(), baseline: current, draft }); setState('fresh'); setReviewOpen(true);
+      setReviewed({ preview, candidate, requestId: crypto.randomUUID(), baseline, draft }); setState('fresh'); setReviewOpen(true);
     } catch (error) {
       if (error instanceof ControlError && error.status === 409) { setState('conflict409'); try { await rebase(); } catch (next) { fail(next); } }
       else fail(error);
@@ -111,7 +114,7 @@ export default function PoliciesPage() {
   function closeReview() { setReviewOpen(false); }
   return <ConsoleLayout directory={directory} page="policies" context={[directory.tenantId, ...(current ? [policies.find(r => r.resourceId === current.resourceId)?.alias || current.resourceId] : [])]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(fail)}>
     <h1>策略包</h1>
-    {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
+    {problem !== undefined && !reviewOpen && <InlineStateBanner status="unknown" title={state === 'conflict409' ? '最新策略读取失败，请重试。' : controlMessage(problem)} />}
     {state === 'conflict409' && !reviewOpen && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" actions={<Button onClick={() => void inspectDraft()}>重新预览</Button>} />}
     <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters"><ResourceSelect resources={policies} value={selectedId || undefined} onChange={id => { if (!locked) void load({ tenantId: directory.tenantId, resourceId: id }); }} />
@@ -137,12 +140,12 @@ export default function PoliciesPage() {
     {current && submission && <section className="sy-surface sy-install-detail"><div className="sy-install-detail-heading"><h2>提交结果</h2><Button disabled={locked} onClick={() => void checkWork()}>刷新状态</Button></div><WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} resourceId={current.resourceId} /><Button type="link" href={`/installations?${new URLSearchParams({ tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId, revision: submission.work.revision, ...(submission.work.planHash ? { planHash: submission.work.planHash } : {}) })}`}>查看安装记录</Button></section>}
     {editor && current && <PolicyRuleEditor rule={editor.rule} tenantId={current.tenantId} groups={groups} exits={exits} onClose={() => setEditor(undefined)} onSave={rule => { updateRules(editor.rule ? rules.map(r => r.id === rule.id ? rule : r) : [...rules, { ...rule, order: (rules.length + 1) * 10 }]); setEditor(undefined); }} />}
     <Drawer rootClassName="sy-drawer" title="确认变更" open={reviewOpen} width={680} onClose={closeReview} closable={!locked} keyboard={!locked} maskClosable={!locked}
-      footer={<PlanHashFooter state={state} stage="confirm" submitLabel="确认并下发" onPreview={() => void inspectDraft()} onSubmit={() => void commit()} onRetrySameKey={() => void commit()} onCancel={closeReview} onBack={closeReview} onAbandon={() => { setState('expired'); setReviewed(undefined); closeReview(); }} />}>
-      {reviewed && <div className="sy-binding-flow">
+      footer={<PlanHashFooter state={state} stage="confirm" previewDisabled={locked} previewLoading={busy === 'preview' || busy === 'submit' && state === 'conflict409'} submitLabel="确认并下发" onPreview={() => void inspectDraft()} onSubmit={() => void commit()} onRetrySameKey={() => void commit()} onCancel={closeReview} onBack={closeReview} onAbandon={() => { setState('expired'); setReviewed(undefined); closeReview(); }} />}>
+      {reviewed && <div className="sy-binding-flow sy-policy-confirm-flow">
         {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
-        {state === 'conflict409' && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" actions={<Button disabled={locked} onClick={() => void inspectDraft()}>重新预览</Button>} />}
-        {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
-        <Difference preview={reviewed.preview} />
+        {state === 'conflict409' && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" />}
+        {problem !== undefined && <InlineStateBanner status="unknown" title={state === 'conflict409' ? '最新策略读取失败，请重试。' : controlMessage(problem)} />}
+        <div className="sy-policy-confirm-main"><Difference preview={reviewed.preview} /></div>
         <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <><Descriptions column={1} size="small" items={[{ key: 'plan', label: 'PlanHash', children: reviewed.preview.planHash ? <HashChip value={reviewed.preview.planHash} label="PlanHash" /> : '仅保存配置' }, { key: 'request', label: '排障请求号', children: <HashChip value={reviewed.requestId} label="排障请求号" /> }]} /><Typography.Paragraph copyable={{ text: JSON.stringify({ preview: reviewed.preview, draft: reviewed.draft }, null, 2) }}><pre className="sy-request-json">{JSON.stringify({ preview: reviewed.preview, draft: reviewed.draft }, null, 2)}</pre></Typography.Paragraph></> }]} />
       </div>}
     </Drawer>
@@ -156,5 +159,5 @@ function Difference({ preview }: { preview: Preview }) {
   const outcome = (v: NonNullable<typeof witness>['baseline']) => {
     return v?.action ? { action: v.action.kind === 'block' ? '阻断' : '转发', egress: v.action.egress, fallback: v.action.alternatives?.join(' / ') } : null;
   };
-  return <><SemanticDiffCard moves={moves} flows={witness ? [{ src: witness.source!, dst: witness.destination!, proto: String(witness.protocol ?? ''), port: witness.destinationPort === undefined ? undefined : String(witness.destinationPort), before: outcome(witness.baseline), after: outcome(witness.candidate) }] : []} verdict={impact?.status === 'complete' ? { kind: 'ok' } : { kind: 'undecidable', reason: impact?.status === 'limit-exceeded' ? '流量比较超过计算上限' : '部分条件无法判定' }} />{impact?.status === 'complete' && !witness && <p>在已建模的流量中，处理结果没有变化。</p>}{diff?.defaultChanged && <p>默认处理方式已变化。</p>}</>;
+  return <><SemanticDiffCard moves={moves} flows={witness ? [{ src: witness.source!, dst: witness.destination!, proto: ({ 1: 'ICMP', 6: 'TCP', 17: 'UDP', 58: 'ICMPv6' } as Record<number, string>)[witness.protocol!] || `协议 ${witness.protocol}`, port: witness.destinationPort === undefined ? undefined : String(witness.destinationPort), before: outcome(witness.baseline), after: outcome(witness.candidate) }] : []} verdict={impact?.status === 'complete' ? { kind: 'ok' } : { kind: 'undecidable', reason: impact?.status === 'limit-exceeded' ? '流量比较超过计算上限' : '部分条件无法判定' }} />{impact?.status === 'complete' && !witness && <div className="sy-binding-impact"><InfoCircleOutlined /><span>在已建模的流量中，处理结果没有变化。</span></div>}{diff?.defaultChanged && <div className="sy-binding-impact"><InfoCircleOutlined /><span>默认处理方式已变化。</span></div>}</>;
 }

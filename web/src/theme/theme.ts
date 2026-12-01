@@ -25,6 +25,9 @@ export const switchyardTheme: ThemeConfig = {
   cssVar: { prefix: 'sy-ant', key: 'switchyard' },
   hashed: false,
   token: {
+    screenXL: 1280,
+    screenXLMin: 1280,
+    screenLGMax: 1279,
     // 品牌与语义
     colorPrimary: sy.iris500,
     colorInfo: sy.iris500,

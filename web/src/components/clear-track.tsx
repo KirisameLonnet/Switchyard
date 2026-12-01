@@ -530,7 +530,7 @@ export function SemanticDiffCard({ moves, flows, verdict }: {
             : <><b>已达计算上限</b>：已评估 <span className="tnum">{verdict.evaluated}</span> / 上限 <span className="tnum">{verdict.limit}</span> 条组合，结果不完整。</>}
         </div>
       )}
-      <ol className="sy-diff__flows">
+      {flows.length > 0 && <ol className="sy-diff__flows">
         {flows.map((f, i) => (
           <li key={i} className="sy-flow">
             <span className="sy-flow__tuple sy-mono">
@@ -547,7 +547,7 @@ export function SemanticDiffCard({ moves, flows, verdict }: {
             {f.firstRule && <span className="sy-flow__rule">首条命中 <code className="sy-mono">{f.firstRule}</code></span>}
           </li>
         ))}
-      </ol>
+      </ol>}
     </section>
   );
 }

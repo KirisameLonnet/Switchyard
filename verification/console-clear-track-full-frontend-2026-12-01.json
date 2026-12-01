@@ -120,17 +120,97 @@
   ],
   "review": {
     "agentId": "79614908-0c8e-4fe4-a982-6ca070714b1a",
-    "status": "ready_for_final_review"
+    "status": "corrections_ready_for_review",
+    "messageId": "whole-frontend-final-review-20261201",
+    "initialResult": "agy 查看40张非历史实图后提出5组阻断：审计布局；B空流量/409重复；移动轨道；表格链接与出口提示位置；C冲突说明/命令布局。",
+    "corrections": [
+      "审计胶囊与按钮恢复自然宽度，截图关闭动画确保完全落位。",
+      "B空流量不渲染空列表；说明入轻容器；409只保留一个重新预览入口，修复回读最新版时仅传scope；明确回读失败。",
+      "移动版本轨道改为CSS垂直实线/虚线。",
+      "表格操作链接去内边距；出口未知提示放步骤条下方；对比卡3字标签禁止拆字。",
+      "C独立两列自然高度，影响说明入轻容器，命令复制同行右对齐。"
+    ],
+    "userPriority": "agy 已确认 A 按用户较晚“卡片高度未对齐”纠正保留等高；协议0保留具体值，不译成任意协议。",
+    "followupMessageId": "whole-review-height-correction-20261201",
+    "correctionReviewMessageId": "whole-frontend-final-corrections-20261201",
+    "checks": [
+      "typecheck/build 通过；本轮仅受影响的节点接口、策略、对象出口/审计、Linux安装/冲突浏览器通过，不重跑无关全量。",
+      "B 真实409后成功读取最新策略并以保留草稿重新预览；读取/预览期间底栏正确禁用。",
+      "C大视口截图从页首捕获避免整页截图的sticky位置伪影；修正AntD XL与CSS 1280断点不一致导致的窄栏分组标题折行。"
+    ],
+    "targetedRuns": [
+      {
+        "name": "object",
+        "result": "passed",
+        "logSha256": "93043a18e010c26bb524930bb2b80e9c18ea69942b3e1f588ceb97e3bf37c669",
+        "summary": [
+          "PASS objects real browser: directory, exact registered sources, preview, persisted write with lost ACK, original-request retry and authoritative reread.",
+          "--- PASS: TestIsolatedServeBrowser (19.74s)",
+          "PASS"
+        ]
+      },
+      {
+        "name": "egress",
+        "result": "passed",
+        "logSha256": "cf0d30bf89241693ed632ddd7923baacad07313d200cb7fcba066d67536e357a",
+        "summary": [
+          "PASS egresses real browser: directory, exact registered sources, preview, persisted write with lost ACK, original-request retry and authoritative reread.",
+          "--- PASS: TestIsolatedServeBrowser (16.14s)",
+          "PASS"
+        ]
+      },
+      {
+        "name": "nodes",
+        "result": "passed",
+        "logSha256": "7d050478706871ba6a12d31414daabd05ec57e1a921475f8f7b5e9237b668aaa",
+        "summary": [
+          "PASS real inventory browser: nodes and point-local roles, two differently named tenants, interface pages, exact confirmation after real ACK loss, unknown link, offline stale data, actual revocation and independent tenant access. Signed synthetic observations; no native network modification.",
+          "--- PASS: TestIsolatedServeBrowser (29.29s)",
+          "PASS"
+        ]
+      },
+      {
+        "name": "policy",
+        "result": "passed",
+        "logSha256": "446ecda87bd43ce32f1c3550d2dfc5bc414c3c6a556aaa35f6b35f2cdce93e68",
+        "summary": [
+          "Real browser: exact Work remained readable after the independent history grant was revoked; offline and denied pages were cleared.",
+          "Real browser: login, scoped read, semantic preview and PlanHash, CAS publication, both history pages, verified Work, mobile containment, stale conflict, tenant denial and logout passed.",
+          "--- PASS: TestIsolatedServeBrowser (29.57s)",
+          "PASS"
+        ]
+      },
+      {
+        "name": "serve-routed-work",
+        "result": "passed",
+        "logSha256": "73be4a55ca50b6e465d1704edf2ced85fecea2db5e06237e5d2d8b122c2bf650",
+        "summary": [
+          "PASS real native installation browser: awaiting, partial without false failure, two receipts, offline retention, advancing target with historic confirmations, missing proof, mobile containment, tenant denial and revoked session.",
+          "--- PASS: TestIsolatedServeBrowser (19.54s)",
+          "PASS"
+        ]
+      },
+      {
+        "name": "serve-routed-conflict",
+        "result": "passed",
+        "logSha256": "6697760e6a9e427002c103b24e243e60df48998ff36ebd3d7bc5719818397897",
+        "summary": [
+          "PASS real native conflict browser: signed conflict, historic confirmation, read-only commands, and fresh confirmation after explicit repair.",
+          "--- PASS: TestIsolatedServeBrowser (33.60s)",
+          "PASS"
+        ]
+      }
+    ]
   },
   "screenshots": [
     {
       "path": "web/design-review/implementation/audit-data-real-api.png",
-      "sha256": "c7bdaa6d3c7efddb633f2d4784546671aa247cabe05a83f1498433d3787e04a4",
+      "sha256": "c7098d17177199421f88fa6efc1dd80df73469f8aac0ad801cc1a499f9da3934",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/audit-detail-real-api.png",
-      "sha256": "92d3fe796b6efcdcf7807107e016269be7cc03c20def89cf0a5c20600de4ddc9",
+      "sha256": "d7e48da1922327eec167a637045574db6d7cba1d228aa0f10ab90290a8c52b41",
       "historical": false
     },
     {
@@ -175,17 +255,17 @@
     },
     {
       "path": "web/design-review/implementation/egresses-ack-unknown-real-api.png",
-      "sha256": "e3a13a75d80ff0a6da874c8f50f062d1a358a7395cc671376b05ed145fe16391",
+      "sha256": "b657eaaca3bc9beaed2b1970e44c07944961ef9ea7443a752618ba51d099df31",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/egresses-configure-real-api.png",
-      "sha256": "eb94ca6164838291b21a43d34959d996f9661346382ff0524d468dded5509114",
+      "sha256": "42668586f8097b15640b6df20fdeb7ede5cb2c3b9b904f87c7a9e9a50c136b36",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/egresses-data-real-api.png",
-      "sha256": "5c089eacb84664cdac185ae41f136dd59070e39963bda18baec53633b005c22e",
+      "sha256": "c9fa3e3a94f8722a2909d46d6be6af7d34f829dc2de2fc44b0fd81e404e93f4f",
       "historical": false
     },
     {
@@ -195,12 +275,12 @@
     },
     {
       "path": "web/design-review/implementation/egresses-preview-real-api.png",
-      "sha256": "23e32dd6d9b45eb8e40c66ce6f075d32868fdbf2f4c76b2be0df3a7dc50f5aec",
+      "sha256": "a7cbdd091bf24a53c2efafc7622450250ac99cd75f980e5dbd13dc7dcc514995",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/egresses-saved-real-api.png",
-      "sha256": "882efe6fbf7de8355597e9e9952a0307bff4a229c529679b1312dc02e99b8672",
+      "sha256": "077346c0e071eb3be4fb6400a4eb7098ce0fef2dc979b8546a5db6f440ce3998",
       "historical": false
     },
     {
@@ -220,22 +300,22 @@
     },
     {
       "path": "web/design-review/implementation/installation-audit-real-api.png",
-      "sha256": "f99c42c316b5698e0c04f71e861da7b9145c2de9f3114b45ab8aad037cbbdfa1",
+      "sha256": "a3f02f8557c8495397ec1ee34e6ecc3371d73401995a0d9f9d0290bb74c311a1",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-conflict-real-api.png",
-      "sha256": "fc6771a6a886570f900001ba11c71e41df405b3c32437bb780c5969793f4a8eb",
+      "sha256": "2806724250893e927b0a1ace8d5f54c08d15bfc9fa7d4b1082eaec5e8d09f1e9",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-mobile-real-api.png",
-      "sha256": "1fb659c552fa817581614083cb8785f8645b707e446166c82f358f3491974076",
+      "sha256": "c0fd8b448210a5ca4d3beea60ef877fd8487c8d8904cf2cb895d38cec9972e6f",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-partial-real-api.png",
-      "sha256": "22016efb3bb8928db204d3ccfc3495aad7408c45cec0d7cf15c99eb0f8da91ef",
+      "sha256": "642ea731601568a6763048c19742b113fb377c42935990cd76c3cb14f1507d5d",
       "historical": false
     },
     {
@@ -245,7 +325,7 @@
     },
     {
       "path": "web/design-review/implementation/installations-lan-real-api.png",
-      "sha256": "660ef45601956660055470b26ec2163f514c9f4302d324caf8a05fcbfd2b6780",
+      "sha256": "599fb4246501fe5c08a62287e036882c4a60d773073ac1b6baf9e80b6652c9e3",
       "historical": false
     },
     {
@@ -255,7 +335,7 @@
     },
     {
       "path": "web/design-review/implementation/interfaces-real-api.png",
-      "sha256": "62540c4acafbc0d72b5d242dc9a749b3bdc33c4f993b16d667ce665add2c3dbe",
+      "sha256": "085d1d53a748f1285c6f0d742930fb52d828a3466ca197b7628c7c91b3e2209f",
       "historical": false
     },
     {
@@ -275,82 +355,82 @@
     },
     {
       "path": "web/design-review/implementation/nodes-lan-real-api.png",
-      "sha256": "7025b897989d16b1bf1e1497ccf8b22c63bc72bb85491929237db4048097bc8d",
+      "sha256": "e69595ef347e611f34fe6c6672fc0a5fdd34987781dc88faf2e9a4be16fb4819",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/nodes-real-api.png",
-      "sha256": "9807e10828555bea8877384f5025e60c248d460169e79554ed5dbd01e474259f",
+      "sha256": "d2d83cdc7254595600b7e55faef240c6212e4d3166ae366887a1388ce13fb7dc",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-ack-unknown-real-api.png",
-      "sha256": "56feeb2062b157576cebeefd1e99921c5fd752730779e6cccb44c9d32eb21fbe",
+      "sha256": "47cc5e57a983f3907c0366f1bf4623fe89aee911cfb1168914828bc324fd3ce6",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-configure-real-api.png",
-      "sha256": "b347ba45f3435ebd76391f713331dc2fc83e870f2e1361045cd2807364912fc4",
+      "sha256": "c9f07dd2d3f61729de1631be3366db2c0da8ca3a0bb7c0885e703ddcb135b76d",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-data-real-api.png",
-      "sha256": "eab4ddd5796e00b016e3ab003ae90491309ef90d0e38ac9c58d065e8a7463996",
+      "sha256": "26778d6a87fa727e2727c57428d90f8893fa5395df981b833af36fb4ac229b1f",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-lan-real-api.png",
-      "sha256": "686c80c3d625a9141e31330712d5efb2ad10395e563bb225db36da3e55cf2dfe",
+      "sha256": "bb4241cdb104b103d1b0dced32a6336defb9946776fcbcd898e22c0aea13563e",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-preview-real-api.png",
-      "sha256": "bb5bc87b447b2660f6129e6688ce8e289cd0b726f41c02f80decd1b5e2cd5005",
+      "sha256": "f4acbe1063dfc1903409ae801f2e39c90d149e8075dc5731099df2201a2dd1b3",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-saved-real-api.png",
-      "sha256": "76f579978afa534447b70189d73fac494b55696b56e5857a6e04d6ae594ca7bf",
+      "sha256": "926b34472a061f7df2e02be145ea8ba47ce0bfa376a6f7e2162fd55b96e27dd2",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policies-lan-real-api.png",
-      "sha256": "62b80a5ebb3a1a24b9fe1ed5ecb8f3328c954ad1d0e119a694ec241879220890",
+      "sha256": "3e72d0a5a07e8a62544b9c319579506dd25ed3048822d24aca84fce64ad3a27c",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-ack-unknown-real-api.png",
-      "sha256": "8c24ea2d13dfdf030159862edf27fdfb24569f81fc2b5aadd7ca4e1ca5f97775",
+      "sha256": "8195f49936c8d8ece79285cb0b1186a19fccdae5eaa33d21f8f198340e6d8bad",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-impact-real-api.png",
-      "sha256": "c33c4eff486c185a8fb8c803cc7599016da8c338ffe6c4b4d7fdece7d4d9c29a",
+      "sha256": "c6d85b847458090346f14d6e91beed214a718ab3052d3780b9205deff60d0539",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-preview-real-api.png",
-      "sha256": "6365c0483dc84db4180eb602ee869178280927e4097376b1e723082311a7f275",
+      "sha256": "44dd48a5dfbc9351199065a6eec09408ad91db2d5ebaef975f6482b503b4460b",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-rule-configure-real-api.png",
-      "sha256": "d598e8acb19f9d3d4941768da82855ecb529905fa8e7e137b256eb034f71ddea",
+      "sha256": "09589ac24eaa7252f2623fdab976fc2b969412e816e5d98f06b289bf98348740",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-stale-real-api.png",
-      "sha256": "8f97066024073898463ec6036d230caf9dea716b672609d6c21745b113b45b61",
+      "sha256": "fc69271a51ec58e013e4f26692d107bf3b3c97df3143081e120647b796c13130",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/settings-data-real-api.png",
-      "sha256": "f7127b045710c1fd6ebc7f1f96dbd9a8c64519411aedf0c49c1bdc377b98f68a",
+      "sha256": "9b0c1d4d5b71587d0a87ba04555a9eaa75b70f065a64a267038d88df5f695c43",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/settings-lan-real-api.png",
-      "sha256": "bae2c1ec67f2721ea9614e482b5c31b6bb7a6e0f080ab22f225c11b4200d0369",
+      "sha256": "fac8175e29cc026a7990c883ee4f6523246787bf7a34deecbd34b272a19614ed",
       "historical": false
     }
   ]
