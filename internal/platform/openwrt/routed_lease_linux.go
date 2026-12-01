@@ -50,6 +50,7 @@ type RoutedLeaseObservation struct {
 	Egress        NetworkInterface       `json:"egress"`
 	Path          linuxroute.Observation `json:"path"`
 	PathDigest    string                 `json:"pathSha256"`
+	RoutingDigest string                 `json:"routingSha256"`
 	ReplyDigest   string                 `json:"replySha256,omitempty"`
 }
 
@@ -168,8 +169,21 @@ func ObserveRoutedLease(ctx context.Context, lease RoutedLease) (RoutedLeaseObse
 	if err != nil {
 		return empty, ErrRoutedLease
 	}
+	// The installation replaces the fw4 definitions. Keep a separate witness
+	// for the route and RPDB state that must survive that change.
+	routing, err := json.Marshal(struct {
+		Lease        RoutedLease
+		Ingress      NetworkInterface
+		Egress       NetworkInterface
+		Declarations map[string]string
+		Path         linuxroute.Observation
+		ReplyDigest  string `json:",omitempty"`
+	}{lease, after.Network, egress, declarations, path, replyDigest})
+	if err != nil {
+		return empty, ErrRoutedLease
+	}
 	return RoutedLeaseObservation{SchemaVersion: "switchyard.openwrt-routed-lease-observation.v1", Lease: lease, Forward: after, Egress: egress,
-		Path: path, PathDigest: observationDigest(witness), ReplyDigest: replyDigest}, nil
+		Path: path, PathDigest: observationDigest(witness), RoutingDigest: observationDigest(routing), ReplyDigest: replyDigest}, nil
 }
 
 func inspectRoutedReply(ctx context.Context, lease RoutedLease) (string, error) {

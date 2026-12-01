@@ -113,3 +113,22 @@ evidence:
       - icsm-92
     limitations:
       - 正式 Work 仅完成来宾场景前置的阻断。路由候选由隔离测试装载，范围为单租约及每地址族一组主机对。正式路由授权、恢复日志、故障后现有连接及更换链路仍待验收。
+  - id: icsm-1114
+    title: OpenWrt 路由候选的真实双控制面发布与等待确认
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM 和两个 Linux 端点、Go 1.27.4、双 serve 和双 etcd 3.6.17。
+    scenario: 修订 1 经真实节点签名确认，实际双栈预检和前序回执摘要通过正式编译输入登记。两个副本生成相同 PlanHash，较宽的 IPv4 目的被拒绝。正式提交生成修订 2，发布件保留精确租约、回程和前序回执摘要。隔离测试另装载候选取得真实报文证据，双方 Work 继续等待修订 2 确认并保留已确认修订 1。
+    version: base 8e766be；verification/openwrt-routed-release-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 真实节点预检、原生签名阻断回执、仓库的正式输入登记命令和双副本预览、提交、发布件及 Work 接口。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-132
+    limitations:
+      - 发布边界覆盖单根租约、单出口和每地址族一组主机对。修订 2 尚需正式核对授权、由节点安装并签名，故障后恢复与已有连接继续由 1063 验收。

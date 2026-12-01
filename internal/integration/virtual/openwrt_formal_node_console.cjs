@@ -106,7 +106,7 @@ async function run() {
       } catch { return false; }
     }, 25000, 'formal permit issuance');
     send('SWY_OPENWRT_RUN');
-    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|LUCI|SIGNED|EXIT)=(.+)\r?\n/m;
+    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|LUCI|SIGNED|ROUTE_PREP|EXIT)=(.+)\r?\n/m;
     let result = await read(boundary, 75000, 'verified native activation or recovery');
     if (result === 'before') {
       for (const phase of ['before', 'after']) {
@@ -118,13 +118,6 @@ async function run() {
           send('SWY_LUCI_APPLIED');
           result = await read(boundary, 25000, 'native readback after LuCI Apply');
         }
-      }
-    }
-    if (result === 'routed-active') {
-      for (const phase of ['routed-active', 'routed-reload', 'routed-terminal', 'routed-guard']) {
-        if (result !== phase) throw new Error(`Unexpected OpenWrt routed packet phase: ${result}`);
-        await checkPackets(phase);
-        result = await read(boundary, 30000, 'native result after routed packet probes');
       }
     }
     if (result === 'confirmed-reboot' || result === 'pending-reboot') {
@@ -144,7 +137,23 @@ async function run() {
       const reported = await read(/^SWY_OPENWRT_(?:REPORTED|EXIT)=(.+)\r?\n/m, 26000, 'actual OpenWrt reports to both Work replicas');
       if (reported !== 'ok') throw new Error(`OpenWrt report failed: ${reported}`);
       publish('/tmp/swy-openwrt-reported', true);
-      result = await read(boundary, 8000, 'native result after signed confirmation');
+      result = await read(boundary, 25000, 'native result after signed confirmation');
+    }
+    if (result.startsWith('{') && JSON.parse(result).candidateDefinitionsSha256) {
+      publish('/tmp/swy-openwrt-routed-preparation.json', JSON.parse(result));
+      await until(() => {
+        try {
+          execFileSync('docker', ['exec', '--user', '10000', control, 'test', '-f', '/tmp/swy-openwrt-routed-published'], { timeout: 4000 });
+          return true;
+        } catch { return false; }
+      }, 24000, 'verified route publication');
+      send('SWY_OPENWRT_ROUTE_PUBLISHED');
+      result = await read(boundary, 30000, 'native routed packet activation');
+      for (const phase of ['routed-active', 'routed-reload', 'routed-terminal', 'routed-guard']) {
+        if (result !== phase) throw new Error(`Unexpected OpenWrt routed packet phase: ${result}`);
+        await checkPackets(phase);
+        result = await read(boundary, 30000, 'native result after routed packet probes');
+      }
     }
     if (!result.startsWith('{')) throw new Error(`OpenWrt application failed: ${result}`);
     const status = await read(/^SWY_OPENWRT_EXIT=(\d+)\r?\n/m, 4000, 'exiting the native assertions');

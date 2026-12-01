@@ -44,6 +44,7 @@ type CompiledTrafficExplanation struct {
 	NativeRules       []CompiledRuleReference     `json:"nativeRules"`
 	NativePFRule      *CompiledPFRuleReference    `json:"nativePfRule,omitempty"`
 	NativePFReturn    *domain.OPNsenseReturnRoute `json:"nativePfReturn,omitempty"`
+	OpenWrtRoute      *domain.OpenWrtRoutedPair   `json:"openWrtRoute,omitempty"`
 	PlannedPFGateways []OPNsensePlannedGateway    `json:"plannedPfGateways,omitempty"`
 	DomainAttribution string                      `json:"domainAttribution"`
 }
@@ -89,6 +90,9 @@ func ExplainCompiledTraffic(raw []byte, tenant, planHash string, packet Compiled
 	}
 	if header.SchemaVersion == OpenWrtBlockReleaseSchema {
 		return explainOpenWrtBlockTraffic(raw, tenant, planHash, packet)
+	}
+	if header.SchemaVersion == OpenWrtRoutedReleaseSchema {
+		return explainOpenWrtRoutedTraffic(raw, tenant, planHash, packet)
 	}
 	if header.SchemaVersion == MixedRoutePlanSchema {
 		mixed, _, err := verifyMixedRouteArtifact(raw, tenant, planHash)

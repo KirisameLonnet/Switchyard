@@ -29,6 +29,11 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
 	case OpenWrtBlockReleaseCompiler:
 		_, err = compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)
+	case OpenWrtRoutedReleaseCompiler:
+		if version != backend {
+			return nil, ErrCompile
+		}
+		_, err = readOpenWrtRoutedObservations(tenant, byKind)
 	case OPNsenseRouteReleaseCompiler:
 		pf, err = readOPNsenseObservations(tenant, byKind)
 	case MixedRouteReleaseCompiler:

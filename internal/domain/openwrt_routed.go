@@ -26,6 +26,21 @@ type OpenWrtRoutedProgram struct {
 	Pairs         []OpenWrtRoutedPair `json:"pairs"`
 }
 
+// OpenWrtRoutedPreparation pins the native base and both proposed chains.
+// RoutingDigest is independent of the fw4 state replaced during activation.
+type OpenWrtRoutedPreparation struct {
+	SchemaVersion              string                   `json:"schemaVersion"`
+	Program                    OpenWrtRoutedProgram     `json:"program"`
+	Expected                   OpenWrtForwardBlockPrior `json:"expected"`
+	PathDigest                 string                   `json:"pathSha256"`
+	RoutingDigest              string                   `json:"routingSha256"`
+	ReplyDigest                string                   `json:"replySha256,omitempty"`
+	ClassifierJumpDigest       string                   `json:"classifierJumpSha256"`
+	ActiveClassifierDigest     string                   `json:"activeClassifierSha256"`
+	CandidateDefinitionsDigest string                   `json:"candidateDefinitionsSha256"`
+	CandidateFW4Digest         string                   `json:"candidateFW4Sha256"`
+}
+
 func (p OpenWrtRoutedProgram) Valid() bool {
 	if p.SchemaVersion != OpenWrtRoutedProgramVersion || !p.Lease.Valid() ||
 		!validOpenWrtIdentifier(p.Ingress, 15) || !validOpenWrtIdentifier(p.Egress, 15) ||

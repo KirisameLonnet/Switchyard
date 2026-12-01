@@ -76,6 +76,13 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 		for _, scope := range openwrt {
 			add(scope.NodeID, scope.NamespaceID, compiler.RoutePlatformOpenWrt)
 		}
+	case compiler.OpenWrtRoutedReleaseSchema:
+		routed, err := compiler.VerifyOpenWrtRoutedRelease(raw, work.TenantID, work.PlanHash)
+		if err != nil {
+			return nil, err
+		}
+		capability := routed.NativePlan.Capability
+		add(capability.NodeID, capability.NamespaceID, compiler.RoutePlatformOpenWrt)
 	default:
 		linux, err := compiler.LinuxHostReleaseScopes(raw, work.TenantID, work.PlanHash)
 		if err != nil {
@@ -106,7 +113,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
 	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema &&
 		format.SchemaVersion != compiler.MixedRoutePlanSchema && format.SchemaVersion != compiler.MixedRoutePlanSchemaV2 &&
-		format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema {
+		format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema && format.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema {
 		return nil, nil
 	}
 	scopes, err := routedWorkScopes(artifact, format.SchemaVersion, work)

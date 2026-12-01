@@ -125,12 +125,20 @@ func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string,
 	issue(p, true)
 	if live {
 		awaitReport := func() {}
+		var routedQuery string
 		if stageReport != nil {
 			awaitReport = func() {
 				verifyOpenWrtNativeReceipt(t, ctx, dir, intentStore, first, second, query, key, p, signingSeed)
+				if os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "routed-lease" {
+					routedQuery = verifyOpenWrtRoutedPublication(t, ctx, dir, config, intentStore, first, second, inputs, p, key)
+				}
 			}
 		}
 		verifyOpenWrtLiveApplication(t, ctx, p, awaitReport)
+		if routedQuery != "" {
+			verifyOpenWrtRoutedAwaiting(t, ctx, first, second, routedQuery, p)
+			return
+		}
 		if os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "successor" {
 			verifyOpenWrtSuccessors(t, ctx, dir, config, intentStore, first, second, inputs, files, p, key, issue)
 			return

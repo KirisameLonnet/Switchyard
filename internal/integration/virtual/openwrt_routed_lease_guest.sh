@@ -85,6 +85,7 @@ JSON
   cmp /tmp/swy-route-positive.json /tmp/swy-route-repeat.json
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
   path=$(jsonfilter -i /tmp/swy-route-positive.json -e '@.pathSha256')
+  routing=$(jsonfilter -i /tmp/swy-route-positive.json -e '@.routingSha256')
   {
     printf '{"lease":'
     cat /tmp/swy-routed-lease.json
@@ -98,6 +99,8 @@ JSON
     exit 1
   fi
   test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.pathSha256')" = "$path"
+  test "${#routing}" = 64
+  test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.routingSha256')" = "$routing"
   test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.replySha256')" = "$reply"
   active_classifier=$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.activeClassifierSha256')
   test "${#active_classifier}" = 64
@@ -116,6 +119,10 @@ JSON
   uci revert network.swy_terminal6
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
   printf 'OpenWrt UCI/netifd dual-stack route lease, direct replies and both fw4 candidate chains checked without applying.\n'
+  printf 'SWY_OPENWRT_ROUTE_PREP='
+  cat /tmp/swy-routed-prepared.json
+  read -r publication
+  test "$publication" = SWY_OPENWRT_ROUTE_PUBLISHED
 
   routed_fragment=/tmp/swy-openwrt-node/routed-fixture.nft
   definitions=/etc/switchyard/fw4.d/swy_probe_defs.nft
@@ -124,6 +131,9 @@ JSON
   # Only the disposable fixture applies these bytes. Product preflight is read-only.
   cp "$routed_fragment" "$definitions"
   fw4 reload
+  inspect_routed > /tmp/swy-route-installed.json
+  test "$(jsonfilter -i /tmp/swy-route-installed.json -e '@.routingSha256')" = "$routing"
+  test "$(jsonfilter -i /tmp/swy-route-installed.json -e '@.pathSha256')" != "$path"
   read_installed() { switchyard node-openwrt-inspect --routed-program /tmp/swy-openwrt-node/routed-program.json; }
   if ! read_installed > /tmp/swy-routed-installed.json; then
     nft --stateless -j list chain inet fw4 swy_probe_cls

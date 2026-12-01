@@ -25,22 +25,11 @@ type FW4RoutedCandidate struct {
 	Sources    []netip.Prefix `json:"sources"`
 }
 
-type FW4RoutedPreparation struct {
-	SchemaVersion              string                      `json:"schemaVersion"`
-	Program                    domain.OpenWrtRoutedProgram `json:"program"`
-	PathDigest                 string                      `json:"pathSha256"`
-	ReplyDigest                string                      `json:"replySha256,omitempty"`
-	ClassifierJumpDigest       string                      `json:"classifierJumpSha256"`
-	ActiveClassifierDigest     string                      `json:"activeClassifierSha256"`
-	CandidateDefinitionsDigest string                      `json:"candidateDefinitionsSha256"`
-	CandidateFW4Digest         string                      `json:"candidateFW4Sha256"`
-}
-
 // PrepareFW4Routed checks both leased hooks and syntax against the current
 // vendor ruleset without applying it. The static path digest must still match
 // the exact native declarations and kernel selection.
-func PrepareFW4Routed(ctx context.Context, candidate FW4RoutedCandidate) (FW4RoutedPreparation, error) {
-	var empty FW4RoutedPreparation
+func PrepareFW4Routed(ctx context.Context, candidate FW4RoutedCandidate) (domain.OpenWrtRoutedPreparation, error) {
+	var empty domain.OpenWrtRoutedPreparation
 	lease := candidate.Lease
 	p := domain.OpenWrtRoutedProgram{SchemaVersion: domain.OpenWrtRoutedProgramVersion, Lease: lease.Forward,
 		Ingress: lease.Native.Ingress, Egress: lease.Native.Egress, Mark: lease.Native.Mark, Mask: lease.Native.Mask, Sources: slices.Clone(candidate.Sources)}
@@ -82,7 +71,8 @@ func PrepareFW4Routed(ctx context.Context, candidate FW4RoutedCandidate) (FW4Rou
 	if err != nil || classifier != latestClassifier {
 		return empty, errors.Join(ErrChanged, err)
 	}
-	return FW4RoutedPreparation{SchemaVersion: domain.OpenWrtRoutedProgramVersion, Program: p, PathDigest: before.PathDigest, ReplyDigest: before.ReplyDigest,
+	return domain.OpenWrtRoutedPreparation{SchemaVersion: domain.OpenWrtRoutedProgramVersion, Program: p, Expected: priorFW4BlockState(before.Forward),
+		PathDigest: before.PathDigest, RoutingDigest: before.RoutingDigest, ReplyDigest: before.ReplyDigest,
 		ClassifierJumpDigest: classifier.JumpDigest, ActiveClassifierDigest: classifier.ActiveDigest,
 		CandidateDefinitionsDigest: observationDigest(fragment), CandidateFW4Digest: observationDigest(ruleset)}, nil
 }

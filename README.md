@@ -236,13 +236,15 @@ OpenWrt 双栈源阻断支持 `switchyard.openwrt-block.release.v1` 编译和正
 
 OpenWrt 的 procd 服务持续核对已确认策略的网桥绑定、受管声明和活动规则。实际网桥被移除时报告未知，改绑或受管声明发生外部修改时报出冲突，恢复原配置后再次核对。[OpenWrt 设备重建和原生状态验收](verification/openwrt-native-fw4-health-2026-11-26.json)
 
-`switchyard node-openwrt-inspect --routed-lease FILE` 只读核对现有 OpenWrt 专用路由表及下一跳。私有配置包含 `forward` 转发租约、`egressNetwork` 及 `native` 的根网络命名空间、入口/出口、mark/mask、表、两条规则优先级和探测流。每个使用的地址族提供 `ipv4` 或 `ipv6` 下已提交的 `lookup`、`terminal`、`route` UCI 命名节。暂存编辑、内核或声明失配时拒绝输出。此入口提供本机诊断，正式路由发布和最终报文验收仍在开发。[路由租约原生核验](verification/openwrt-routed-lease-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
+`switchyard node-openwrt-inspect --routed-lease FILE` 只读核对现有 OpenWrt 专用路由表及下一跳。私有配置包含 `forward` 转发租约、`egressNetwork` 及 `native` 的根网络命名空间、入口/出口、mark/mask、表、两条规则优先级和探测流。每个使用的地址族提供 `ipv4` 或 `ipv6` 下已提交的 `lookup`、`terminal`、`route` UCI 命名节。暂存编辑、内核或声明失配时拒绝输出。输出 `routingSha256` 可在候选装载前后比较同一份路由证明。[路由租约原生核验](verification/openwrt-routed-lease-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
 提供 `reply.ipv4` 或 `reply.ipv6` 时，应为每个探测地址族登记入口的直连前缀。检查交换探测流的源与目的，从原出口做无标记回程 FIB 查询，要求主表选中原入口且前缀精确吻合。成功的 `replySha256` 也纳入 `pathSha256`，供候选预检复核。此证据覆盖当前路由器的回程选择。[原生回程核验](verification/openwrt-routed-reply-2026-12-01.json)
 
 `switchyard node-openwrt-prepare --routed-plan FILE` 为已登记的 prerouting 和 forward 挂接生成并预检同一份 fw4 候选。输入包括原 `lease`、观察返回的 `pathSha256` 和覆盖每个探测源的 `sources`。候选只给匹配的源和目的打标，核对出口和下一跳后交还原生防火墙处理，丢弃其余受管源的转发流量。命令返回候选摘要，运行期间不写入规则。[原生预检联测](verification/openwrt-routed-preflight-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
 `switchyard node-openwrt-inspect --routed-program FILE` 接收预检结果中的 `program` 对象。它核对已装载的 fw4 声明、两个挂接和活动链的规则顺序及具体表达式。输出的活动链摘要忽略计数器和内核 handle，可在原生重载后比较。隔离镜像已用真实双栈流量验证下一跳选择、原生 ACL 和路由落空阻断。用 `--routed-lease` 查询当前 FIB。[原生活动链与报文联测](verification/openwrt-routed-packets-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
+
+OpenWrt 路由发布使用 `switchyard.openwrt-routed-capabilities.v1`。登记单个根租约的预检结果、租户和节点范围、已验证出口标识和前一阻断回执摘要，再通过同一策略资源的预览与提交生成 Work。当前支持默认阻断、一个出口、每地址族至多一组精确主机对。Work 等待节点确认，正式路由授权安装与签名仍在开发。[双控制面发布联测](verification/openwrt-routed-release-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)
 

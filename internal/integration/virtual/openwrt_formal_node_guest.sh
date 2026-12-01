@@ -167,7 +167,7 @@ if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = 
     require_packet_counters
     packet_witness=true
   fi
-  if [ "$profile" = successor ]; then
+  if [ "$profile" = successor ] || [ "$profile" = routed-lease ]; then
     . /tmp/swy/report.sh
     report_openwrt_installation
   fi

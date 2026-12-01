@@ -19,6 +19,7 @@ prepare_formal_openwrt_node() {
       prepare_openwrt_packet_fixture
       if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = routed-lease ]; then
         cp "$root/internal/integration/virtual/openwrt_routed_lease_guest.sh" "$work/openwrt-payload/routed-lease.sh"
+        cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh"
       fi
       ;;
     signed-receipt) cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh" ;;

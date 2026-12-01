@@ -30,7 +30,7 @@ const openWrtGuestReported = "/tmp/swy-openwrt-reported"
 
 func openWrtReceiptFixture(mode string) bool {
 	profile := os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY")
-	return mode == openWrtLiveServeMode && (profile == "signed-receipt" || profile == "successor")
+	return mode == openWrtLiveServeMode && (profile == "signed-receipt" || profile == "successor" || profile == "routed-lease")
 }
 
 func verifyOpenWrtNativeReceipt(t *testing.T, ctx context.Context, dir string, intent *clientv3.Client,
@@ -117,7 +117,7 @@ func verifyOpenWrtNativeReceipt(t *testing.T, ctx context.Context, dir string, i
 		w[0].ModRevision != h[0].ModRevision || !bytes.Equal(h[0].Value, exact) || !bytes.Equal(w[0].Value, exact) {
 		t.Fatal("OpenWrt did not publish and replay the exact atomic Work confirmation")
 	}
-	if os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "successor" {
+	if profile := os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY"); profile == "successor" || profile == "routed-lease" {
 		return
 	}
 	// A rewrite using the original bytes loses the binding to the atomic transaction.

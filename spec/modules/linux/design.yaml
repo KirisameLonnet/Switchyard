@@ -71,6 +71,8 @@ designDescriptions:
 
           node-openwrt-inspect --routed-program FILE 接收预检输出的 program 对象，核对已装载的 definitions 字节、netifd 入接口、两个原生 hook 和精确规则顺序。稳定回读比较当前内核的分类元组、mark 表达式及掩码、出接口、下一跳、继续原生过滤的动作和末尾受管源丢弃规则。额外、缺失或修改的规则被拒绝。摘要包含规则语义与顺序，忽略计数器和重载生成的 handle。运行时路由仍须独立用 --routed-lease 复核。
 
+          正式发布使用 switchyard.openwrt-routed-capabilities.v1 的 node，登记 tenant/node/namespace、systemVersion/target、egressId、previousReceiptSha256 及 preparation。preparation 返回 expected（入口和原生声明/挂接摘要）、pathSha256、routingSha256、replySha256 与活动分类链及候选摘要。routingSha256 排除因装载而替换的 fw4 状态，绑定两侧接口、路由 UCI 节、内核路径选择和本机回程。编译器要求完整库存中的单节点根租约与全部受管前缀精确吻合，策略默认阻断，仅接受同一出口、地址型规则和每族至多一组经预检的精确主机对。按正常顺序求值，允许路径与实际编译的每个主机对精确对应。宽化、其他出口和未实现的传输匹配会被拒绝。发布 PlanHash 绑定规范化策略、冻结输入、目标范围、前序回执摘要及候选，激活步骤依赖对应的出口证明、回程证明和前序保护。解释按既有接入身份、主机对和规则定位输出两条原生规则或末尾阻断规则。Work 保留上一签名确认水位，并将当前目标标为等待确认。节点正式授权与签名安装按 1063 后续验收。
+
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
           mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。
