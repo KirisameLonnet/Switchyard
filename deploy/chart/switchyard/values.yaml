@@ -29,6 +29,7 @@ api:
     work: 8446
     preview: 8447
     inventory: 0
+    audit: 0
   resources:
     requests:
       cpu: 250m

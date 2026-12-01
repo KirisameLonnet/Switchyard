@@ -37,11 +37,11 @@ func (strictCodec) Unmarshal(raw []byte, value any) error {
 	return errors.New("invalid audit request")
 }
 
-func NewGRPCServer(service *Service, creds credentials.TransportCredentials) (*grpc.Server, error) {
+func NewGRPCServer(service *Service, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
 	if service == nil || creds == nil {
 		return nil, controller.ErrServiceNotConfigured
 	}
-	server := grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(requestLimits.MaxBytes), grpc.ForceServerCodec(strictCodec{}))
+	server := grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(requestLimits.MaxBytes), grpc.ForceServerCodec(strictCodec{}), grpc.ChainUnaryInterceptor(interceptors...))
 	v1.RegisterAuditServiceServer(server, service)
 	return server, nil
 }

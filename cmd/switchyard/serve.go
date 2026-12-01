@@ -406,7 +406,7 @@ func runServe(args []string) error {
 	}
 
 	if c.GRPC.Audit != "" {
-		auditGRPC, err := audit.NewGRPCServer(auditService, serverCreds)
+		auditGRPC, err := audit.NewGRPCServer(auditService, serverCreds, observability.GRPC)
 		if err != nil {
 			return fmt.Errorf("audit gRPC server: %w", err)
 		}
