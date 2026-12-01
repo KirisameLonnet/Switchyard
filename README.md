@@ -133,6 +133,8 @@ helm upgrade --install switchyard deploy/chart/switchyard -f PRIVATE_VALUES
 
 `switchyard serve --config FILE` 默认一体运行；分别指定 `--component api`、`compiler`、`coordinator` 可独立扩缩。API 使用配置的 mTLS 编译端点，编译进程只处理固定输入；协调进程使用明确的租户资源范围。`probeListen` 提供 `/livez`、`/readyz` 和 `/metrics`，OTLP 使用标准 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` 配置。[拆分运行的真实联测](verification/operations-split-runtime-2026-12-01.json)
 
+Prometheus 的 `rule_files` 可载入[基础告警](deploy/observability/alerts.yaml)，采集作业名使用 `switchyard` 前缀；默认规则覆盖进程不可采集、权威核对失败、协调阻止及操作错误比例，阈值按部署流量调整。
+
 审计部署须先应用 [008_audit_projection.sql](internal/adapters/postgres/migrations/008_audit_projection.sql)。正式 HTTPS 的 `/v1/audit/events`、`/v1/audit/event` 与可选 `grpc.audit` 提供逐页授权查询；投影可从 etcd 事实重建，不能反向修改意图。前端使用生成契约接入，完整页面由前端负责人交付。[审计双副本验收](verification/audit-events-2026-12-01.json)
 
 ## 本地意图分析

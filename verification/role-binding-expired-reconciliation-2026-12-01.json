@@ -4,7 +4,7 @@
   "scope": "角色绑定过期首次回执的只读对账；本记录不增加1059原停止条件。",
   "environment": {
     "etcd": "固定校验的3.6.17，两个临时Unix socket集群",
-    "formalAPI": "真实双serve、Kratos26.2.0、PostgreSQL17.7，rootless Docker network-none；mTLS节点证书与独立权威",
+    "formalAPI": "真实双serve、Kratos26.2.0、PostgreSQL17.7，Docker network-none；mTLS节点证书与独立权威",
     "receipt": "适配器及正式API的Ed25519签名夹具，不声称本轮执行新的原生转发测试"
   },
   "runs": [

@@ -9,7 +9,7 @@
   "environment": {
     "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
     "control": "两个正式 serve 进程、Ory Kratos 26.2.0、PostgreSQL 17.7、独立意图和恢复 etcd 3.6.17。",
-    "isolation": "Rootless Docker 29.9.3 network-none，共享隔离命名空间内仅 loopback，使用临时身份、意图、权威、投影、证书和配置。"
+    "isolation": "Docker 29.9.3 network-none，共享隔离命名空间内仅 loopback，使用临时身份、意图、权威、投影、证书和配置；本次默认daemon的SecurityOptions未声明rootless，不据此声称无特权daemon。"
   },
   "runs": [
     {

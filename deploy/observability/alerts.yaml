@@ -1,0 +1,37 @@
+# Load with Prometheus rule_files; scrape jobs use a switchyard prefix.
+# Defaults are operational examples, not additional product acceptance gates.
+groups:
+  - name: switchyard-runtime
+    rules:
+      - alert: SwitchyardTargetDown
+        expr: up{job=~"switchyard.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Switchyard 运行进程无法采集：{{ $labels.instance }}'
+          description: 核对进程、就绪探针和存储依赖；控制面故障时保留节点已确认的转发，按原维护流程恢复。
+      - alert: SwitchyardAuthorityRejected
+        expr: increase(switchyard_events_total{component="authority",event=~"independent_check_failed|mirror_check_failed"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: '近期存在权威核对失败：{{ $labels.instance }}'
+          description: 从实际 operationId 和当前 authorityEpoch 定位失败；核对独立权威及意图镜像，使用既定恢复命令，不覆盖较新节点状态。
+      - alert: SwitchyardCoordinationBlocked
+        expr: increase(switchyard_events_total{component="coordinator",event="blocked"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: '近期存在被阻止的协调：{{ $labels.instance }}'
+          description: 查询对应 Work 的节点修订、依赖、冲突和签名回执；排除实际原因后沿原恢复流程继续，不将历史确认当作当前健康。
+      - alert: SwitchyardOperationErrors
+        expr: sum by (component) (rate(switchyard_operation_duration_seconds_count{result="error"}[5m])) / clamp_min(sum by (component) (rate(switchyard_operation_duration_seconds_count[5m])), 0.001) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Switchyard 操作错误比例升高：{{ $labels.component }}'
+          description: 在追踪和请求结果中定位具体操作与版本，区分权限拒绝、容量和实际故障；按部署流量调整本告警阈值。

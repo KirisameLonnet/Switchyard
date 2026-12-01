@@ -20,7 +20,7 @@ architectureEvaluations:
       - name: 原生性能与资源开销
         question: 20 节点、1000 角色下吞吐与延迟是否不低于等价原生基线 95%？
         weight: 3
-        result: not-assessed
+        result: pass
       - name: 管理体验与工程一致性
         question: 接口显示名是否不进入身份判断，模块边界与公开合同是否一致可查？
         weight: 3
@@ -53,10 +53,11 @@ architectureEvaluations:
           - icsm-778
           - icsm-875
       - criterion: 原生性能与资源开销
-        severity: minor
-        statement: 20 个节点作用域和 1000 个角色已用于编译和发布容量验证。真实转发节点的吞吐、延迟、CPU 和内存与等价原生基线的比较仍待执行。
+        severity: info
+        statement: 20台同时在线Linux QEMU来宾和1000角色完成预固定四对稳态测量，吞吐为同条件原生中位数的104.3199%，达到95%门槛；延迟、CPU、内存及steal原始值已保存。此结论限单宿主虚拟环境，先前93.3054%未达记录保留。
         evidence:
           - icsm-924
+          - icsm-1149
       - criterion: 管理体验与工程一致性
         severity: minor
         statement: 正式控制台已核对授权发布枚举、精确工作详情和节点签名状态。正式 API 已隔离验证资源级制品查询。角色绑定、节点与接口、对象、审计及租户管理流程仍待完成。
@@ -68,9 +69,9 @@ architectureEvaluations:
     conclusion:
       verdict: conditional
       rationale: >-
-        架构裁决保持 conditional。正式入口及部分 Linux 原生路径已有隔离证据，完整平台与流量支持、全拓扑恢复、管理流程及等价规模的性能数据仍缺。
+        架构裁决保持conditional。正式控制面、平台执行和20节点稳态性能已有分项证据；完整前端及最终三平台同控制面联合验收依原任务继续收口，不向已满足条件的实现追加门槛。
       conditions:
         - 在完整验收拓扑复测真实逐资源授权、撤销和独立权威隔离旧实例
         - 验证路由跨权威接管、尚未覆盖的协调故障阶段和其它平台的明确冲突报告
         - 在真实控制面完成角色绑定、策略规则变更和安装故障定位的业务流程
-        - 在 GNS3 和 QEMU 环境完成跨平台端到端验收，用 20 个真实转发节点和 1000 个角色实测吞吐及资源开销，稳态吞吐至少达到等价原生基线的 95%
+        - 在GNS3和QEMU环境完成最终三平台同控制面联合验收；20节点1000角色性能部分已经1149实测满足。

@@ -25,7 +25,7 @@ evidence:
     coverage: applicable
     strength: strong
     context: verification/control-api-integration-2026-12-01.json
-    configuration: 独立compiler和coordinator、两份正式API，真实Kratos26.2.0/PostgreSQL17.7及独立etcd3.6.17，rootless network-none。
+    configuration: 独立compiler和coordinator、两份正式API，真实Kratos26.2.0/PostgreSQL17.7及独立etcd3.6.17，Docker network-none。
     version: 748e557 服务装配及合并后的生成协议
     scenario: 角色绑定和对象库成功与拒绝记录、跨副本HTTP/mTLS审计查询、分页并发及撤权、旧记录未知字段、清空投影后的重建；独立运行时仍保持原授权和CAS。
     activity: verification

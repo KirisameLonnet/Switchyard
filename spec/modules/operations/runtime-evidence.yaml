@@ -1,0 +1,42 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1148
+    title: Kubernetes与k3s实际部署、滚动及少数成员故障
+    kind: test
+    result: supports
+    coverage: applicable
+    strength: strong
+    context: verification/operations-kubernetes-k3s-2026-12-01.json
+    configuration: Kubernetes v1.34.0/kind 0.30.0和k3s v1.34.1+k3s1、Helm3.19.5；每套API/编译/协调各双副本，独立意图/恢复etcd各三成员及持久卷、mTLS、Kratos26.2.0和PostgreSQL17.7。
+    version: 镜像源22abae0至9de61f7，镜像构建和运行版本详见原始记录。
+    scenario: 两套集群分别真实安装和滚动三个Deployment，intent从三成员降至两成员后继续mTLS预览/提交/读取，再恢复三成员；独立已安装Linux网关在同一演练窗口持续双栈转发及原生规则摘要核对。
+    activity: verification
+    method: deploy/verification/rollout-quorum.sh在两套一次性集群均exit0，独立网关136轮双栈探测和受管链核对通过；Dockerfile实际构建并验证入口。
+    provenance:
+      producedBy: verification/operations-kubernetes-k3s-2026-12-01.json
+    covers:
+      - icsm-121
+      - icsm-1137
+    limitations:
+      - 网关和集群策略资源使用各自独立测试权威；本记录证明部署与既有转发连续性，不声称该集群的新Work下发到此网关。
+      - 单宿主，恢复权威保持活动；多宿主故障、备份恢复和三平台同控制面联合由已有独立任务负责。
+  - id: icsm-1149
+    title: 二十节点一千角色的原生等价稳态性能
+    kind: test
+    result: supports
+    coverage: applicable
+    strength: strong
+    context: verification/routed-scale-steady-measurement-2026-12-01.json
+    configuration: 20台同时在线的独立QEMU/Alpine Linux来宾，各1vCPU和384MiB、50角色；真实BIRD和内核路由，正式RoutedExecutor安装核心及隔离授权回调。平台及原始工具摘要见记录。
+    version: 固定源7154928，根侧对应9cc3bf3；保留原93.3054%未达记录，不修改旧判定。
+    scenario: 每角色参与IPv4/IPv6实际转发，按预固定B/P、P/B、B/P、P/B四对比较同规则、链路、MTU和offload条件；每轮热身3秒后计量20秒，回收时间不计入稳态。
+    activity: verification
+    method: 完整8轮160节点试次、64000次UDP回显零超时；原生中位4.4261965824Gbit/s、产品中位4.6174044160Gbit/s，比例104.3199%，达到原95%门槛；每节点跨轮内核规则摘要一致，CPU/内存/steal同窗记录。
+    provenance:
+      producedBy: verification/routed-scale-steady-measurement-2026-12-01.json
+    covers:
+      - icsm-120
+      - icsm-939
+    limitations:
+      - 20vCPU共享12个宿主逻辑CPU，吞吐结论适用于本虚拟实验环境；不声称每种物理WRT均达到绝对千兆。
+      - 本轮测量复用产品原生安装核心和实验授权回调，不冒称来自双serve的20节点联合发布；正式多平台发布由512验收。
