@@ -76,6 +76,11 @@ exercise_formal_openwrt_node() {
       ;;
     *) set -- -no-reboot ;;
   esac
+  if [ "${final_topology:-0}" = 1 ]; then
+    touch "$work/gns3/openwrt-media-ready"
+    run_formal_openwrt_console
+    return
+  fi
   openwrt_management=user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2
   if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = traffic-luci ]; then
     openwrt_management="$openwrt_management,hostfwd=unix:/exchange/luci.sock-10.0.2.15:443"
@@ -95,13 +100,18 @@ exercise_formal_openwrt_node() {
   case "$openwrt" in *[!0-9a-f]*|'') openwrt=''; return 1 ;; esac
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}' "$openwrt")" = "container:$pg|false|0"
   docker start "$openwrt" >/dev/null
+  run_formal_openwrt_console
+}
+
+run_formal_openwrt_console() {
   console_status=0
   node "$root/internal/integration/virtual/openwrt_formal_node_console.cjs" "$work/openwrt-exchange" "$ory" || console_status=$?
   if [ -n "${SWITCHYARD_OPENWRT_TEST_SERIAL_COPY:-}" ] && [ -f "$work/openwrt-exchange/native.serial" ]; then
     install -m 0600 "$work/openwrt-exchange/native.serial" "$SWITCHYARD_OPENWRT_TEST_SERIAL_COPY"
   fi
   if [ "$console_status" -ne 0 ]; then
-    docker logs --tail 20 "$openwrt" >&2
+    if [ -n "$openwrt" ]; then docker logs --tail 20 "$openwrt" >&2; fi
+    if [ "${final_topology:-0}" = 1 ]; then docker logs --tail 20 "$final_gns3_container" >&2 || :; fi
     if [ -f "$work/openwrt-exchange/native.serial" ]; then tail -32 "$work/openwrt-exchange/native.serial" >&2; fi
     if [ -n "$openwrt_packet_ingress_pid" ]; then
       cat "$work/openwrt-exchange/packet-in.log" "$work/openwrt-exchange/packet-out.log" >&2

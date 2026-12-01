@@ -10,6 +10,12 @@ case "$mode" in
   *) exit 2 ;;
 esac
 mixed_fault=${SWITCHYARD_MIXED_NATIVE_FAULT:-}
+final_topology=${SWITCHYARD_FINAL_TOPOLOGY:-0}
+case "$final_topology:$mode:$mixed_fault" in
+  0:*) ;;
+  1:serve-mixed-native:) export SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease ;;
+  *) echo 'final topology uses serve-mixed-native with its normal mixed release' >&2; exit 2 ;;
+esac
 case "$mode:$mixed_fault" in
   serve-mixed-native:linux-unsigned|serve-mixed-native:opnsense-unsigned|serve-mixed-native:opnsense-confirmed|serve-mixed-native:linux-confirmed|serve-mixed-native:upgrade|serve-mixed-native:recovery-source|serve-mixed-native:recovery-takeover|*:) ;;
   *) echo 'unknown mixed native fault selection' >&2; exit 2 ;;
@@ -33,13 +39,16 @@ oryimage='docker.io/oryd/kratos@sha256:2a13bb8d362c7a7ae33bd7c0f5168aee46921f15c
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 work=$(mktemp -d); pg=''; ory=''; migration=''; bridge=''; control_test=''; browser_sync=''; native_work=''; node=''; restore_pg=''; route_peers=''; opnsense=''; openwrt=''; wireguard=''
 openwrt_packet_ingress_pid=''; openwrt_packet_egress_pid=''
-mixed_sidecars=''; mixed_console=''
+mixed_sidecars=''; mixed_console=''; final_gns3_container=''; final_gns3_image=''; final_linux_console=''
 cleanup() {
   result=$?
   if [ -n "$browser_sync" ]; then kill "$browser_sync" 2>/dev/null || :; fi
   if [ -n "$native_work" ]; then kill "$native_work" 2>/dev/null || :; fi
   if [ -n "$control_test" ]; then kill "$control_test" 2>/dev/null || :; fi
   if [ -n "$mixed_console" ]; then kill "$mixed_console" 2>/dev/null || :; fi
+  if [ -n "$final_linux_console" ]; then kill "$final_linux_console" 2>/dev/null || :; fi
+  if [ -n "$final_gns3_container" ]; then docker rm -fv "$final_gns3_container" >/dev/null 2>&1 || :; fi
+  if [ -n "$final_gns3_image" ]; then docker image rm "$final_gns3_image" >/dev/null 2>&1 || :; fi
   if [ "$mode" = serve-mixed-native ] && [ -f "$work/pf-exchange/opnsense.serial" ]; then
     if [ -n "${SWITCHYARD_MIXED_TEST_SERIAL_COPY:-}" ]; then
       install -m 0600 "$work/pf-exchange/opnsense.serial" "$SWITCHYARD_MIXED_TEST_SERIAL_COPY" || :
@@ -551,11 +560,13 @@ elif [ "$mode" = serve-mixed-native ]; then
   mixed_test_timeout=190s
   if [ "$mixed_fault" = upgrade ]; then mixed_test_timeout=270s; fi
   if [ "$mixed_fault" = recovery-takeover ]; then mixed_test_timeout=320s; fi
+  if [ "$final_topology" = 1 ]; then mixed_test_timeout=300s; fi
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
-    -e SWITCHYARD_MIXED_NATIVE_FAULT="$mixed_fault" \
+    -e SWITCHYARD_MIXED_NATIVE_FAULT="$mixed_fault" -e SWITCHYARD_FINAL_TOPOLOGY="$final_topology" \
+    -e SWITCHYARD_OPENWRT_TEST_APPLY="${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$mixed_test_timeout" &
   control_test=$!
-  exercise_formal_mixed_nodes
+  if [ "$final_topology" = 1 ]; then exercise_final_topology; else exercise_formal_mixed_nodes; fi
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-inventory-opnsense ]; then

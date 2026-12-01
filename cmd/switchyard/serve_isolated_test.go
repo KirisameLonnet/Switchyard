@@ -93,6 +93,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mixedNativeTakeover() {
 		deadline = 300 * time.Second
 	}
+	if finalTopologyFixture() {
+		deadline = 280 * time.Second
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), deadline)
 	defer cancel()
 	waitForBootstrapSocket(t, ctx)
@@ -207,14 +210,14 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		defer clear(mixedSigners.linux)
 		defer clear(mixedSigners.pf)
 	}
-	if openWrtReceiptFixture(mode) {
+	if openWrtReceiptFixture(mode) || finalTopologyFixture() {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
 		}
 		openWrtSigningSeed = private.Seed()
 		defer clear(openWrtSigningSeed)
-		head.RoutedSigners = []domain.NodeRecoverySigner{{Scope: openWrtReceiptFixtureScope, PublicKey: base64.RawURLEncoding.EncodeToString(public)}}
+		head.RoutedSigners = append(head.RoutedSigners, domain.NodeRecoverySigner{Scope: openWrtReceiptFixtureScope, PublicKey: base64.RawURLEncoding.EncodeToString(public)})
 		clear(private)
 	}
 	if mode == "serve-opnsense-release" || mode == pfLiveServeMode || wireGuardServeMode(mode) {
@@ -321,6 +324,12 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			}
 			if mode == "serve-large-recovery-activate" && tenant == "tenant-a" {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: controller.WorkArtifactReadOperation})
+			}
+		}
+		if finalTopologyFixture() && tenant == "tenant-a" {
+			change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: finalOpenWrtResource, Operation: controller.CommitIntentOperation})
+			for _, operation := range []string{controller.IntentReadOperation, controller.WorkReadOperation, controller.WorkArtifactReadOperation} {
+				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: finalOpenWrtResource, Operation: operation})
 			}
 		}
 		initial[tenant] = change
@@ -449,6 +458,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{
 			{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: mixedLinuxScope},
 			{CertificateSHA256: serveTestDigest(machines.unassigned.Certificate[0]), Scope: mixedPFScope},
+		}
+		if finalTopologyFixture() {
+			config.RoutedReceiptNodes = append(config.RoutedReceiptNodes, work.RoutedReceiptPrincipal{
+				CertificateSHA256: serveTestDigest(machines.bystander.Certificate[0]), Scope: openWrtReceiptFixtureScope,
+			})
 		}
 	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
@@ -599,6 +613,12 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		serveTestMixedRelease(t, ctx, dir, config, intent, authority, client, peer, mixedSigners, pem, machines,
 			routedSchedulingReplicas{processes: [2]serveTestReplica{firstReplica, secondReplica},
 				configs: [2]serveConfig{config, peerConfig}, addresses: [2]string{replicaOne, replicaTwo}, intent: intentProcess})
+		if finalTopologyFixture() {
+			openWrtMachine := machines
+			openWrtMachine.authorized, openWrtMachine.bystander = machines.bystander, machines.authorized
+			stageReport := func(path string) { stageGuestReceiptConfig(t, path, pem, openWrtMachine) }
+			serveTestOpenWrtBlockRelease(t, ctx, dir, config, intent, authority, client, peer, openWrtSigningSeed, stageReport, finalOpenWrtResource)
+		}
 		return
 	}
 	if openWrtServeMode(mode) {
@@ -606,7 +626,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		if openWrtReceiptFixture(mode) {
 			stageReport = func(path string) { stageGuestReceiptConfig(t, path, pem, machines) }
 		}
-		serveTestOpenWrtBlockRelease(t, ctx, dir, config, intent, authority, client, peer, openWrtSigningSeed, stageReport)
+		serveTestOpenWrtBlockRelease(t, ctx, dir, config, intent, authority, client, peer, openWrtSigningSeed, stageReport, "policy")
 		return
 	}
 	if routedServeMode(mode) {

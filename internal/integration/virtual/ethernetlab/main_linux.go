@@ -24,6 +24,8 @@ func main() {
 
 func run(args []string) error {
 	switch {
+	case len(args) == 5 && args[0] == "gns3-wire":
+		return gns3Wire(args[1], args[2], args[3], args[4])
 	case len(args) == 4 && args[0] == "link":
 		return relay(args[1], args[2], args[3])
 	case len(args) >= 2 && args[0] == "serve":

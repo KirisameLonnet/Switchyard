@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -252,6 +253,12 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 			return target
 		}
 		etcdConfig.CertFile, etcdConfig.KeyFile = copy("-node.pem"), copy("-node-key.pem")
+		if finalTopologyFixture() {
+			if len(etcdConfig.Endpoints) != 1 || !strings.HasPrefix(etcdConfig.Endpoints[0], "https://127.0.0.1:") {
+				t.Fatal("expected one private GNS3 authority listener")
+			}
+			etcdConfig.Endpoints = []string{strings.Replace(etcdConfig.Endpoints[0], "127.0.0.1", "10.0.2.2", 1)}
+		}
 		return etcdConfig
 	}
 	scope := mixedLinuxScope
@@ -278,6 +285,10 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 		RoutedExecutor: agent.RoutedExecutor{ReturnTable: plan.Return.Table, JournalDirectory: "/tmp/linux-stage-journal",
 			NFTPath: "/tmp/native-toolkit/nft", Leases: linuxnft.RoutedLease{Prerouting: lease(plan.Program.Prerouting, "pre", -150),
 				Forwarding: lease(plan.Program.Forwarding, "forward_guard", 0)}}}
+	if finalTopologyFixture() {
+		native.Receiver.Address = "10.0.2.2:8555"
+		native.Receiver.ServerName = "127.0.0.1"
+	}
 	if linuxStageProtectionFixture() {
 		native.NFTPath = "/tmp/linux-stage-protect-nft"
 	}
@@ -292,6 +303,9 @@ func stageLinuxReturnCredentials(t *testing.T, dir string, config serveConfig, p
 	if os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == mixedNativeMode {
 		peer := native
 		peer.Receiver.Address = pfReceiptSecond
+		if finalTopologyFixture() {
+			peer.Receiver.Address = "10.0.2.2:8557"
+		}
 		writeServeTestJSON(t, filepath.Join(linuxStageFixture, "second.json"), peer)
 		return
 	}

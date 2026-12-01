@@ -30,12 +30,12 @@ func openWrtServeMode(mode string) bool {
 }
 
 func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string, config serveConfig,
-	intentStore, authorityStore *clientv3.Client, first, second *http.Client, signingSeed []byte, stageReport func(string),
+	intentStore, authorityStore *clientv3.Client, first, second *http.Client, signingSeed []byte, stageReport func(string), resource string,
 ) {
 	t.Helper()
-	const tenant, node, namespace, resource = "tenant-a", "node-1", "namespace-1", "policy"
+	const tenant, node, namespace = "tenant-a", "node-1", "namespace-1"
 	files := openWrtCompileFixtureFiles()
-	live := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == openWrtLiveServeMode
+	live := os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == openWrtLiveServeMode || finalTopologyFixture()
 	if live {
 		stageOpenWrtGuest(t, ctx, dir, config, domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}, files, signingSeed, stageReport)
 	}
@@ -76,7 +76,7 @@ func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string,
 	if code != http.StatusOK || protojson.Unmarshal(data, &published) != nil || published.Revision != 1 || published.WorkId == "" {
 		t.Fatalf("formal OpenWrt commit returned %d: %s", code, data)
 	}
-	query := "?tenantId=tenant-a&resourceId=policy&workId=" + published.WorkId
+	query := "?tenantId=" + tenant + "&resourceId=" + resource + "&workId=" + published.WorkId
 	code, raw := serveTestRequest(t, ctx, first, http.MethodGet, "/v1/commit-work/artifact"+query, nil, false)
 	var artifact v1.GetCommitWorkArtifactResponse
 	if code != http.StatusOK || protojson.Unmarshal(raw, &artifact) != nil || artifact.PlanHash != hash ||
@@ -96,9 +96,13 @@ func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string,
 	key := base + "/nodes/" + encode([]byte(node)) + "/namespaces/" + encode([]byte(namespace)) + "/initial-block"
 	operation := base + "/block-operations/" + encode([]byte(p.OperationID))
 	pointer := base + "/resources/" + encode([]byte(resource)) + "/current"
-	serveTestNodeACL(t, ctx, authorityStore, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode([]byte(config.Recovery.Epoch)))
-	serveTestNodeACL(t, ctx, intentStore, "intent", config.ETCD.Root+"/authority/writer-head", key, operation, key+"-artifact",
-		pointer, pointer+"-compilation-inputs-generation")
+	if finalTopologyFixture() {
+		extendFinalTopologyACL(t, ctx, intentStore, key, operation, key+"-artifact", pointer, pointer+"-compilation-inputs-generation")
+	} else {
+		serveTestNodeACL(t, ctx, authorityStore, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+encode([]byte(config.Recovery.Epoch)))
+		serveTestNodeACL(t, ctx, intentStore, "intent", config.ETCD.Root+"/authority/writer-head", key, operation, key+"-artifact",
+			pointer, pointer+"-compilation-inputs-generation")
+	}
 	operator := filepath.Join(dir, "compilation-operator.json")
 	permitFile := filepath.Join(dir, "openwrt-permit.json")
 	issue := func(permit domain.InitialBlockPermit, allow bool) {
