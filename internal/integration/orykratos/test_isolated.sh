@@ -378,7 +378,13 @@ if [ "$mode" = serve-mixed-native ]; then
   . "$root/internal/integration/orykratos/mixed_native_fixture.sh"
   . "$root/internal/integration/orykratos/mixed_guard_fault_fixture.sh"
   . "$root/internal/integration/orykratos/mixed_reverse_fixture.sh"
-  prepare_formal_mixed_nodes
+  if [ "$final_topology" = 1 ]; then
+    . "$root/internal/integration/orykratos/openwrt_node_fixture.sh"
+    . "$root/internal/integration/orykratos/final_gns3_fixture.sh"
+    prepare_final_topology
+  else
+    prepare_formal_mixed_nodes
+  fi
 fi
 if [ "$mode" = serve-routed-release ] || [ "$mode" = serve-routed-authority ] || [ "$routed_native" = 1 ]; then
   . "$root/internal/integration/linux/host_route_fixture.sh"

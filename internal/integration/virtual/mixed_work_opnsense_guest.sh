@@ -187,8 +187,13 @@ for attempt in $(seq 1 40); do
      ! /usr/bin/lockf -t 0 -k /conf/switchyard/.gateway-watch /usr/bin/true 2>/dev/null; then break; fi
   sleep .1
 done
-test -f /conf/switchyard/.gateway-watch
-! /usr/bin/lockf -t 0 -k /conf/switchyard/.gateway-watch /usr/bin/true 2>/dev/null
+if [ ! -f /conf/switchyard/.gateway-watch ] ||
+   /usr/bin/lockf -t 0 -k /conf/switchyard/.gateway-watch /usr/bin/true 2>/dev/null; then
+  echo 'Native OPNsense recovery service did not acquire its lock' >&2
+  ls -ald /conf/switchyard /conf/switchyard/.gateway-watch /var/run/switchyard_gateway.pid >&2 || :
+  /usr/bin/timeout 3 /usr/local/sbin/switchyard node-opnsense-watch >&2 || :
+  exit 1
+fi
 
 observe_rule() {
   file="/tmp/mixed-$1-evidence.json"

@@ -12,6 +12,7 @@ prepare_final_topology() {
   prepare_formal_opnsense_node
   cp "$pf_fixture/mixed_work_opnsense_guest.sh" "$work/pf-iso/mixed-work.sh"
   prepare_formal_openwrt_node
+  chmod 0755 "$work/ethernetlab"
   start_native_node routed
   native_ip=/tmp/native-toolkit/ip
   start_routed_peer ''
@@ -95,8 +96,32 @@ start_final_gns3() {
 #!/bin/sh
 set -eu
 export LD_LIBRARY_PATH=/toolkit/usr/lib
-if [ "${1:-}" = -name ] && [ "${2:-}" = openwrt ]; then
-  set -- -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management "$@"
+if [ "${1:-}" = -name ]; then
+  case "${2:-}" in
+    openwrt)
+      set -- -netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management "$@"
+      ;;
+    opnsense)
+      # The real recovery service needs UFS writes to be durable. Set the
+      # cache mode only on GNS3's linked boot disk, leaving the media read only.
+      remaining=$#
+      changed=0
+      while [ "$remaining" -gt 0 ]; do
+        argument=$1
+        shift
+        remaining=$((remaining - 1))
+        case "$argument" in
+          file=/work/gns3/projects/*/hda_disk.qcow2,*id=drive0)
+            case "$argument" in *,cache=*) exit 2 ;; esac
+            argument="$argument,cache=writethrough"
+            changed=$((changed + 1))
+            ;;
+        esac
+        set -- "$@" "$argument"
+      done
+      test "$changed" -eq 1
+      ;;
+  esac
 fi
 exec /toolkit/usr/bin/qemu-system-x86_64 -L /toolkit/usr/share/qemu "$@"
 QEMU
@@ -195,8 +220,8 @@ exercise_final_topology() {
   mixed_assert_packets deny 2001:db8:1::2 '[2001:db8:80::1]' 18081
   touch "$work/gns3/resume-transit"
   wait_final_file transit-up 100
-  mixed_assert_packets allow 192.0.2.2 203.0.113.80 18081
-  mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081
+  # The GNS3 link reports up before both guests relearn IPv6 neighbors.
+  wait_final_transit_packets
   touch "$work/gns3/linux-read-rules" "$work/pf-exchange/traffic-complete"
   wait "$final_linux_console"
   final_linux_console=''
@@ -211,4 +236,17 @@ exercise_final_topology() {
   cat "$work/gns3/topology.json"
   docker logs "$final_gns3_container"
   sha256sum "$work/gns3/server.log" "$work/gns3/linux.serial" "$work/pf-exchange/opnsense.serial"
+}
+
+wait_final_transit_packets() {
+  local attempt
+  for attempt in $(seq 1 8); do
+    if mixed_assert_packets allow 192.0.2.2 203.0.113.80 18081 &&
+       mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081; then
+      return
+    fi
+    sleep .25
+  done
+  echo 'GNS3 transit did not resume both TCP paths after link restoration' >&2
+  return 1
 }

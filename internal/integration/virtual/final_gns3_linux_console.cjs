@@ -31,7 +31,11 @@ async function run() {
   const read = (pattern, timeout) => wait(() => {
     if (failure) throw failure;
     const found = pattern.exec(stream);
-    if (!found) return undefined;
+    if (!found) {
+      const failed = /^SWY_LINUX_SETUP=([1-9][0-9]*)\r?\n/m.exec(stream);
+      if (failed) throw new Error(`Alpine native setup exited ${failed[1]}`);
+      return undefined;
+    }
     stream = stream.slice(found.index + found[0].length);
     return found[1] ?? found[0];
   }, timeout, pattern.toString());

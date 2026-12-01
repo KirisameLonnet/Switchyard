@@ -6,7 +6,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const api = 'http://127.0.0.1:18719/v2';
 const serial = (directory, file = 'console.sock') =>
-  `-display none -chardev socket,id=fixture,path=/work/${directory}/${file},server=on,wait=on -serial chardev:fixture`;
+  `-cpu host -display none -chardev socket,id=fixture,path=/work/${directory}/${file},server=on,wait=on -serial chardev:fixture`;
 const management = '-netdev user,id=management,ipv6=off,net=10.0.2.0/24,host=10.0.2.2 -device virtio-net-pci,netdev=management';
 const server = spawn(process.argv[2], ['--host', '127.0.0.1', '--port', '18719', '--config', '/work/gns3/gns3.conf']);
 const transcript = createWriteStream('/work/gns3/server.log', { mode: 0o600 });
@@ -69,15 +69,15 @@ async function lab() {
         ' -drive file=/work/gns3/linux-payload.iso,format=raw,if=ide,index=3,media=cdrom,readonly=on',
     });
     const pf = await router('opnsense', {
-      ram: 2048, hda_disk_image: 'opnsense-lab.qcow2', hda_disk_interface: 'virtio',
-      options: serial('pf-exchange') + ' ' + management +
+      ram: 2048, cpus: 2, hda_disk_image: 'opnsense-lab.qcow2', hda_disk_interface: 'virtio',
+      options: serial('pf-exchange') + ' -machine q35 ' + management +
         ' -drive if=virtio,format=raw,readonly=on,file=/work/pf-exchange/observer.iso',
     });
     // The wrapper supplies management before both GNS3 data adapters so
     // netifd sees eth0 management, eth1 ingress and eth2 egress.
     const openwrt = await router('openwrt', {
-      hda_disk_image: 'openwrt-lab.qcow2', hda_disk_interface: 'virtio',
-      options: serial('openwrt-exchange') +
+      cpus: 2, hda_disk_image: 'openwrt-lab.qcow2', hda_disk_interface: 'virtio',
+      options: serial('openwrt-exchange') + ' -machine q35' +
         ' -drive if=virtio,format=raw,readonly=on,file=/work/openwrt-exchange/payload.img',
     });
     const end = (node, adapter_number) => ({ node_id: node.node_id, adapter_number, port_number: 0 });

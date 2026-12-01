@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-512",
+  "evidence": "icsm-1150",
+  "coverage": "task-acceptance",
+  "checkout": {
+    "baseCommit": "5eb6caaaf634b46e0ca7231adbcd71c23a8a04b4",
+    "implementationTree": "dcc3944380d26cf4824cea1747654b80f456782e",
+    "scope": "包含已合入审计、角色、编译及部署后端的源树。结果 JSON 在执行后加入。"
+  },
+  "environment": {
+    "host": "Linux 6.18.60-2-cachyos-lts，Go 1.27.4-X:nodwarf5，rootless Docker 29.9.3。",
+    "virtualization": "一个 GNS3 2.2.61 项目，QEMU 11.1.3 的三台 KVM VirtIO 来宾，uBridge 1.3.2。五条 GNS3 数据链路及来宾各自的仅访问回环控制面的管理设备。",
+    "control": "同一活动意图权威与独立恢复权威，各为 etcd 3.6.17。两个实际 Switchyard serve 副本，共用 Ory Kratos 26.2.0 和 PostgreSQL 17.7。",
+    "isolation": "容器 network-none，不绑定宿主端口。四个真实 TCP 探测端点各在独立、一次性网络命名空间，通过 GNS3 UDP/uBridge 和私有 Unix datagram 接入虚拟机。源镜像只读，虚拟机改动留在一次性写层。"
+  },
+  "nodes": [
+    {
+      "platform": "Linux",
+      "version": "Alpine 3.24.4 amd64，Linux 6.18.60-0-virt，BIRD 3.4.0，nftables 1.1.7",
+      "cpu": 1,
+      "memoryMiB": 768,
+      "sourceSha256": "157d353f8e54252cad2d9812a0d56bb7fa2231fc154a110e1d180d7480ef8b4f",
+      "scope": "tenant-a/n1/ns"
+    },
+    {
+      "platform": "OPNsense",
+      "version": "OPNsense 26.1.11_10 amd64，FreeBSD 14.3-RELEASE-p16，原生 PF、Automation/configd",
+      "cpu": 2,
+      "memoryMiB": 2048,
+      "sourceSha256": "bddf87fd775124fd660ce29fd326c0d7704aa54aed931e5136eebd5ec5d5e10f",
+      "scope": "tenant-a/n2/pf",
+      "bootDisk": "VirtIO linked qcow2，cache=writethrough，经恢复服务校验 UFS 持久写入。"
+    },
+    {
+      "platform": "OpenWrt",
+      "version": "OpenWrt 25.12.6 x86/64，UCI/ubus、netifd、fw4/nftables",
+      "cpu": 2,
+      "memoryMiB": 768,
+      "sourceSha256": "27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162",
+      "scope": "tenant-a/node-1/namespace-1"
+    }
+  ],
+  "topology": {
+    "mixed": "接入端点 192.0.2.2 与 2001:db8:1::2 经 Linux lan、Linux chosen 至 PF vtnet0、PF vtnet1 到出口端点。串行段的对端为 198.51.100.1/30、198.51.100.2/30 及 2001:db8:2::1/64、2001:db8:2::2/64。PF 原生网关调整为 203.0.113.66 和 2001:db8:300::66。目标为 203.0.113.80 和 2001:db8:80::1。",
+    "openwrt": "独立接入端点和独立出口端点分别经 GNS3 的 eth1 和 eth2 数据边。受管源为 10.0.0.42 和 2001:db8:1::42，独立源为 10.0.1.42 和 2001:db8:9::42。目标为 203.0.113.20 和 2001:db8:99::20，具有所选与主表备用下一跳。",
+    "mixedWork": {
+      "resource": "policy",
+      "revision": 1,
+      "id": "work-8a932fedb6be8b58970c97835dfab7077217d0b75b66317a7e85ba33724bf505",
+      "planHash": "4487af0f7dde6a01581d95865bcd2aeec1cb41477972b13f1d84c255ab930b81"
+    },
+    "openwrtWork": {
+      "resource": "openwrt-policy",
+      "revision": 2,
+      "id": "work-fbedfd5c03ec24609eb2a62a0384f8f227d1c6dff8dcecb32821623102cecb53",
+      "planHash": "deeda5e4b10f0cae25215a333531e29900551cde33dd86aebac62d649f283660"
+    }
+  },
+  "run": {
+    "command": "DOCKER_HOST=<private rootless daemon> GOMAXPROCS=2 SWITCHYARD_FINAL_TOPOLOGY=1 SWITCHYARD_FINAL_TOPOLOGY_RESULTS=<private output directory> internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+    "inputs": "SWITCHYARD_ETCD_TEST_BINARY、SWITCHYARD_GNS3_ROOT、SWITCHYARD_QEMU_ROOT、SWITCHYARD_BIRD_ROOT、SWITCHYARD_UBRIDGE 指向验证工具。Alpine ISO、离线包清单、OPNsense 与 OpenWrt 基础镜像按 fixture 指定摘要核验。",
+    "exit": 0,
+    "testDurationSeconds": 158.66,
+    "rawDirectory": "/var/tmp/agent-1000/switchyard-final-512.BQfu34",
+    "sha256": {
+      "run.log": "25f04eaabc9f03072ac3b35f897dde2e701351132a540f2e12ee6028358fad16",
+      "server.log": "5f0e90575c69ce2570ab382e5a38b4e0e6e41457f886fc4a3d06e7e7a1dafcd8",
+      "topology.json": "0233ff128bd14289e590ed51ea03580f2665216fe54f648c7c327e87484b5194",
+      "linux.serial": "42982e91ebc29eae3c63b0ca7b922cd4f13818393abf414b576bee6c09fc0f98",
+      "opnsense.serial": "23f19a5370934a48a1c0fee137f8aef48b2992fe7618ef5b9d8413669cdb2a31",
+      "native.serial": "94bc3f07730f4ee16a43fb04b43543fec489b36ebf27f8f2d98b2f2f83da3785"
+    }
+  },
+  "verified": [
+    "GNS3 配置保留全部五条链路并启动三个 KVM 来宾。Linux 与 OPNsense 由同一混合 Work 自动协调，各自四阶段的签名、依赖修订、原生配置及两副本确认均核对。OpenWrt 由同控制面另一独立作用域发布并更新，精确重放许可，签名回执使两副本确认修订 2。",
+    "无授权租户的 OpenWrt 预览及越域机器读取均拒绝。混合路径经过 Linux/PF 的受管双栈 TCP 18081 正常放行，已监听的 18082 双栈保持阻断。OpenWrt 明确区分两种来源与本地原生拒绝。",
+    "经 GNS3 暂停实际 Linux/PF transit，受管双栈 TCP 都失败。恢复后 IPv4 与 IPv6 TCP 均从相同路径重新成功。OpenWrt 场景完成后，同一 Linux/PF 路径仍可用。",
+    "在 OpenWrt 应用原生 fw4 后断开管理 TCP，节点补偿回原签名阻断并安装同一已发布 Work。保留已有原生声明，实际验证 nftables、UCI/netifd 的路由规则、终止规则、下一跳和直接回程。独立主表有备用出口时仍阻断受管流量的错误路径。",
+    "OpenWrt IPv4 和 IPv6 实际既有 TCP 在原生 fw4 正常重载后继续，netifd 下线期间被阻断、上线后恢复。撤除租约路径后的下一跳保护阻断受管既有连接且保留两条独立既有连接。"
+  ],
+  "limitations": [
+    "使用文档地址、隔离来宾和两条代表性接入路径。没有接入或复刻未经确认的生产拓扑。本结果不推断物理设备吞吐、IPv6/IPv4 其他协议或完整前端界面。",
+    "OpenWrt 通过独立资源和 Work 验收，Linux 和 OPNsense 共用现有混合 Work；三种平台同处一个活动控制面及 GNS3 项目。",
+    "GNS3 恢复事件后首个 IPv6 TCP 探测曾返回不可达，随后有界重探观察到实际双栈复通。原始记录保留该瞬态。"
+  ]
+}
