@@ -29,7 +29,9 @@ type FW4RoutedPreparation struct {
 	SchemaVersion              string                      `json:"schemaVersion"`
 	Program                    domain.OpenWrtRoutedProgram `json:"program"`
 	PathDigest                 string                      `json:"pathSha256"`
+	ReplyDigest                string                      `json:"replySha256,omitempty"`
 	ClassifierJumpDigest       string                      `json:"classifierJumpSha256"`
+	ActiveClassifierDigest     string                      `json:"activeClassifierSha256"`
 	CandidateDefinitionsDigest string                      `json:"candidateDefinitionsSha256"`
 	CandidateFW4Digest         string                      `json:"candidateFW4Sha256"`
 }
@@ -61,7 +63,7 @@ func PrepareFW4Routed(ctx context.Context, candidate FW4RoutedCandidate) (FW4Rou
 	if err != nil || observationDigest(generated) != before.Forward.Native.FW4GeneratedDigest {
 		return empty, errors.Join(ErrChanged, err)
 	}
-	jump, err := observeFW4Classifier(ctx, before.Forward.Chain, lease.Forward.LeaseID, string(generated))
+	classifier, err := observeFW4Classifier(ctx, before.Forward.Chain, lease.Forward.LeaseID, string(generated))
 	if err != nil {
 		return empty, err
 	}
@@ -76,58 +78,65 @@ func PrepareFW4Routed(ctx context.Context, candidate FW4RoutedCandidate) (FW4Rou
 	if err != nil || !reflect.DeepEqual(before, after) {
 		return empty, errors.Join(ErrChanged, err)
 	}
-	latestJump, err := observeFW4Classifier(ctx, after.Forward.Chain, lease.Forward.LeaseID, string(generated))
-	if err != nil || jump != latestJump {
+	latestClassifier, err := observeFW4Classifier(ctx, after.Forward.Chain, lease.Forward.LeaseID, string(generated))
+	if err != nil || classifier != latestClassifier {
 		return empty, errors.Join(ErrChanged, err)
 	}
-	return FW4RoutedPreparation{SchemaVersion: domain.OpenWrtRoutedProgramVersion, Program: p, PathDigest: before.PathDigest,
-		ClassifierJumpDigest: jump, CandidateDefinitionsDigest: observationDigest(fragment), CandidateFW4Digest: observationDigest(ruleset)}, nil
+	return FW4RoutedPreparation{SchemaVersion: domain.OpenWrtRoutedProgramVersion, Program: p, PathDigest: before.PathDigest, ReplyDigest: before.ReplyDigest,
+		ClassifierJumpDigest: classifier.JumpDigest, ActiveClassifierDigest: classifier.ActiveDigest,
+		CandidateDefinitionsDigest: observationDigest(fragment), CandidateFW4Digest: observationDigest(ruleset)}, nil
 }
 
-func observeFW4Classifier(ctx context.Context, chain, leaseID, generated string) (string, error) {
+type fw4ClassifierObservation struct {
+	JumpDigest   string
+	ActiveDigest string
+}
+
+func observeFW4Classifier(ctx context.Context, chain, leaseID, generated string) (fw4ClassifierObservation, error) {
+	var empty fw4ClassifierObservation
 	const hook = "mangle_prerouting"
 	name, target, comment := chain+"_pre", chain+"_cls", "switchyard:"+leaseID+":prerouting"
 	path := fw4LeaseDirectory + "/" + name + ".nft"
 	raw, err := nativeQuery(ctx, "/bin/ubus", "call", "uci", "get", `{"config":"firewall","type":"include"}`)
 	if err != nil {
-		return "", errors.Join(ErrFW4RoutedAttachment, err)
+		return empty, errors.Join(ErrFW4RoutedAttachment, err)
 	}
 	var declarations struct {
 		Values map[string]json.RawMessage `json:"values"`
 	}
 	if json.Unmarshal(raw, &declarations) != nil || !validFW4Include(declarations.Values[name], name, path, "chain-pre", hook) {
-		return "", fmt.Errorf("%w: committed UCI include", ErrFW4RoutedAttachment)
+		return empty, fmt.Errorf("%w: committed UCI include", ErrFW4RoutedAttachment)
 	}
 	for section, data := range declarations.Values {
 		var include struct {
 			Path string `json:"path"`
 		}
 		if json.Unmarshal(data, &include) != nil || section != name && include.Path == path {
-			return "", fmt.Errorf("%w: ambiguous include path", ErrFW4RoutedAttachment)
+			return empty, fmt.Errorf("%w: ambiguous include path", ErrFW4RoutedAttachment)
 		}
 	}
 	dir, err := openFW4FragmentDirectory()
 	if err != nil {
-		return "", err
+		return empty, err
 	}
 	defer dir.Close()
 	fragment, _, err := readFW4Fragment(int(dir.Fd()), name+".nft")
 	if err != nil || strings.TrimSpace(string(fragment)) != `jump `+target+` comment "`+comment+`"` {
-		return "", fmt.Errorf("%w: owned jump fragment", ErrFW4RoutedAttachment)
+		return empty, fmt.Errorf("%w: owned jump fragment", ErrFW4RoutedAttachment)
 	}
 	anchor := `include "` + path + `"`
 	_, tail, found := strings.Cut(generated, "\n\tchain "+hook+" {\n")
 	body, _, closed := strings.Cut(tail, "\n\t}")
 	if !found || !closed || strings.Count(generated, anchor) != 1 || !strings.Contains("\n"+body+"\n", "\n\t\t"+anchor+"\n") {
-		return "", fmt.Errorf("%w: generated include position", ErrFW4RoutedAttachment)
+		return empty, fmt.Errorf("%w: generated include position", ErrFW4RoutedAttachment)
 	}
 	active, err := readActiveFW4Chain(ctx, hook)
 	if err != nil || !startsWithFW4HookJump(active, hook, "prerouting", -150, target, comment) {
-		return "", fmt.Errorf("%w: active hook and first jump", ErrFW4RoutedAttachment)
+		return empty, fmt.Errorf("%w: active hook and first jump", ErrFW4RoutedAttachment)
 	}
 	classifier, err := readActiveFW4Chain(ctx, target)
 	if err != nil || !validFW4ManagedChain(classifier, target) {
-		return "", fmt.Errorf("%w: active classifier chain", ErrFW4RoutedAttachment)
+		return empty, fmt.Errorf("%w: active classifier chain", ErrFW4RoutedAttachment)
 	}
-	return observationDigest(fragment), nil
+	return fw4ClassifierObservation{JumpDigest: observationDigest(fragment), ActiveDigest: observationDigest(classifier)}, nil
 }

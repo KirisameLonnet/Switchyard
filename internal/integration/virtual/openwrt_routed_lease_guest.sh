@@ -44,6 +44,7 @@ verify_routed_lease() {
   "egressNetwork":"swy_out",
   "ipv4":{"lookup":"swy_lookup4","terminal":"swy_terminal4","route":"swy_default4"},
   "ipv6":{"lookup":"swy_lookup6","terminal":"swy_terminal6","route":"swy_default6"},
+  "reply":{"ipv4":"10.0.0.0/24","ipv6":"2001:db8:1::/64"},
   "native":{"namespaceDevice":$device,"namespaceInode":$inode,"ingress":"swy-lan","egress":"$out",
     "mark":256,"mask":65280,"table":4001,"lookupPriority":1000,"terminalPriority":1001,
     "packets":[{"source":"10.0.0.42","destination":"203.0.113.20","gateway":"198.51.100.2"},
@@ -67,6 +68,8 @@ JSON
   test "$(jsonfilter -i /tmp/swy-route-positive.json -e '@.path.table')" = 4001
   test "$(jsonfilter -i /tmp/swy-route-positive.json -e '@.path.families[0]')" = ipv4
   test "$(jsonfilter -i /tmp/swy-route-positive.json -e '@.path.families[1]')" = ipv6
+  reply=$(jsonfilter -i /tmp/swy-route-positive.json -e '@.replySha256')
+  test "${#reply}" = 64
   native_before=$(sha256sum /etc/config/network /etc/config/firewall)
   inspect_routed > /tmp/swy-route-repeat.json
   cmp /tmp/swy-route-positive.json /tmp/swy-route-repeat.json
@@ -85,9 +88,17 @@ JSON
     exit 1
   fi
   test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.pathSha256')" = "$path"
+  test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.replySha256')" = "$reply"
+  active_classifier=$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.activeClassifierSha256')
+  test "${#active_classifier}" = 64
   test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.program.schemaVersion')" = switchyard.openwrt-fw4-routed.v1
   test "$rules_before" = "$(nft --stateless list table inet fw4 | sha256sum)"
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
+  # A covering prefix that differs from the live reply route is insufficient.
+  sed 's#"10\.0\.0\.0/24"#"10.0.0.0/25"#' /tmp/swy-routed-lease.json > /tmp/swy-wrong-reply.json
+  if switchyard node-openwrt-inspect --routed-lease /tmp/swy-wrong-reply.json > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
+  test ! -s /tmp/swy-route-rejected.json
+  grep -Fq 'no exact direct unmarked reply path' /tmp/swy-route-rejected.err
   # A staged third party declaration blocks the authorized observation.
   uci set network.swy_terminal6.action=blackhole
   if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
@@ -102,5 +113,5 @@ JSON
   if switchyard node-openwrt-prepare --routed-plan /tmp/swy-routed-candidate.json > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
   grep -Fq 'leased RPDB lookup and terminal rule' /tmp/swy-route-rejected.err
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
-  printf 'OpenWrt UCI/netifd dual-stack route lease and both fw4 candidate chains checked without applying.\n'
+  printf 'OpenWrt UCI/netifd dual-stack route lease, direct replies and both fw4 candidate chains checked without applying.\n'
 }

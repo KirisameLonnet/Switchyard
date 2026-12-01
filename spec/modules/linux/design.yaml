@@ -67,6 +67,8 @@ designDescriptions:
 
           node-openwrt-prepare --routed-plan FILE 接收 lease、pathSha256 与 sources。sources 是排序且互不重叠的受管源前缀，探测流必须在其中，每个支持的地址族当前只接受一组精确源/目的地址及已核对的网关。原生安装前置需要另有 swy_<lease>_pre 的命名 include，从其专用片段在 mangle_prerouting 首规则跳到 swy_<lease>_cls。预检核对 UCI 节、fw4 生成位置、当前内核的 prerouting hook 与优先级、首条跳转和独立 forward 挂接，读取上一步完全相同的路由租约和路径。两条候选用户链以同一个 definitions include 渲染。分类只设置已授权 mask 位并保留其他位，转发保护核对同一源/目的、mark、实际出口和下一跳，再返回原生防火墙。其余受管源在 forward 中丢弃。nftables check 验证候选，并在结束后重核原生路由与挂接，输出候选片段和规则集摘要。此命令只预检，尚未授权安装或给出远端可达保证。
 
+          路由租约可登记 reply.ipv4 和 reply.ipv6，地址族须与前向探测完全对应。对每个精确主机对，向 Linux FIB 传入互换的源与目的、原出口作为入接口及 mark 0，要求 main 上原入口的无网关直连单播路由，实际前缀等于登记的值。复用稳定 RTNL 回程观察以拒绝竞争路由和不支持的 RPDB 选择器。replySha256 绑定本机规则、设备和回程选择，进入 pathSha256 并由预检复核。预检同时记录 activeClassifierSha256，在候选检查前后比较活动分类链。未登记 reply 时仍可使用只读前向诊断。正式路由安装须另行授权，并获所需的本机及对端证据。
+
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
           mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。

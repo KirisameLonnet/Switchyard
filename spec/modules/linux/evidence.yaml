@@ -74,3 +74,22 @@ evidence:
       - icsm-91
     limitations:
       - 仅预检已登记的本机挂接和现有静态路由。候选未安装，未建立正式路由 Work、反向路径证据或路由报文验收。
+  - id: icsm-1112
+    title: OpenWrt 双栈无标记直连回程与分类链摘要核验
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名镜像、隔离 KVM 来宾、两个隔离端点；Go 1.27.4，双 serve 和双 etcd 3.6.17。
+    scenario: 同时核验双栈去程与本机直连回程，返回稳定路径摘要。候选预检复核回程摘要，同时记录现有分类链的活动状态。提供覆盖目标但与主表实际路由不同的前缀时拒绝。
+    version: base 6601119；verification/openwrt-routed-reply-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 以逆向流、原出口及 mark 0 查询真实内核 FIB，核对主表前缀、实际出口和无网关直连；以无计数器 nft JSON 比较活动分类链。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-91
+    limitations:
+      - 覆盖当前路由器的去回路径观察和候选预检。对端回程、正式 Work 安装及路由包验证仍待完成。

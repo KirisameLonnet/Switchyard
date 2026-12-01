@@ -238,6 +238,8 @@ OpenWrt 的 procd 服务持续核对已确认策略的网桥绑定、受管声�
 
 `switchyard node-openwrt-inspect --routed-lease FILE` 只读核对现有 OpenWrt 专用路由表及下一跳。私有配置包含 `forward` 转发租约、`egressNetwork` 及 `native` 的根网络命名空间、入口/出口、mark/mask、表、两条规则优先级和探测流。每个使用的地址族提供 `ipv4` 或 `ipv6` 下已提交的 `lookup`、`terminal`、`route` UCI 命名节。暂存编辑、内核或声明失配时拒绝输出。此入口提供本机诊断，正式路由发布和最终报文验收仍在开发。[路由租约原生核验](verification/openwrt-routed-lease-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
+提供 `reply.ipv4` 或 `reply.ipv6` 时，应为每个探测地址族登记入口的直连前缀。检查交换探测流的源与目的，从原出口做无标记回程 FIB 查询，要求主表选中原入口且前缀精确吻合。成功的 `replySha256` 也纳入 `pathSha256`，供候选预检复核。此证据覆盖当前路由器的回程选择。[原生回程核验](verification/openwrt-routed-reply-2026-12-01.json)
+
 `switchyard node-openwrt-prepare --routed-plan FILE` 为已登记的 prerouting 和 forward 挂接生成并预检同一份 fw4 候选。输入包括原 `lease`、观察返回的 `pathSha256` 和覆盖每个探测源的 `sources`。候选只给匹配的源和目的打标，核对出口和下一跳后交还原生防火墙处理，丢弃其余受管源的转发流量。命令返回候选摘要，运行期间不写入规则。[原生预检联测](verification/openwrt-routed-preflight-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)

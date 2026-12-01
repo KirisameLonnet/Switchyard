@@ -21,11 +21,17 @@ import (
 )
 
 var ErrRoutedLease = errors.New("OpenWrt route lease requires committed named RPDB rules and a verified native path")
+var ErrRoutedReply = errors.New("OpenWrt route lease has no exact direct unmarked reply path")
 
 type RoutedPathSections struct {
 	Lookup   string `json:"lookup"`
 	Terminal string `json:"terminal"`
 	Route    string `json:"route"`
+}
+
+type RoutedReplyPrefixes struct {
+	IPv4 netip.Prefix `json:"ipv4,omitzero"`
+	IPv6 netip.Prefix `json:"ipv6,omitzero"`
 }
 
 type RoutedLease struct {
@@ -34,6 +40,7 @@ type RoutedLease struct {
 	IPv4          *RoutedPathSections        `json:"ipv4,omitempty"`
 	IPv6          *RoutedPathSections        `json:"ipv6,omitempty"`
 	Native        linuxroute.Lease           `json:"native"`
+	Reply         *RoutedReplyPrefixes       `json:"reply,omitempty"`
 }
 
 type RoutedLeaseObservation struct {
@@ -43,6 +50,7 @@ type RoutedLeaseObservation struct {
 	Egress        NetworkInterface       `json:"egress"`
 	Path          linuxroute.Observation `json:"path"`
 	PathDigest    string                 `json:"pathSha256"`
+	ReplyDigest   string                 `json:"replySha256,omitempty"`
 }
 
 // ObserveRoutedLease checks the explicitly named UCI rules against the actual
@@ -112,6 +120,7 @@ func ObserveRoutedLease(ctx context.Context, lease RoutedLease) (RoutedLeaseObse
 	var after FW4ForwardObservation
 	var egress NetworkInterface
 	var declarations map[string]string
+	var replyDigest string
 	err := inventory.ObserveStableLocalRouting(ctx, func() error {
 		before, err := ObserveFW4ForwardLease(ctx, lease.Forward)
 		if err != nil || before.Network.L3Device != lease.Native.Ingress {
@@ -128,6 +137,12 @@ func ObserveRoutedLease(ctx context.Context, lease RoutedLease) (RoutedLeaseObse
 		path, err = linuxroute.InspectNetifd(ctx, lease.Native)
 		if err != nil {
 			return err
+		}
+		if lease.Reply != nil {
+			replyDigest, err = inspectRoutedReply(ctx, lease)
+			if err != nil {
+				return errors.Join(ErrRoutedReply, err)
+			}
 		}
 		verified, err := readDeclarations()
 		if err != nil || !reflect.DeepEqual(declarations, verified) {
@@ -148,11 +163,37 @@ func ObserveRoutedLease(ctx context.Context, lease RoutedLease) (RoutedLeaseObse
 		Egress       NetworkInterface
 		Declarations map[string]string
 		Path         linuxroute.Observation
-	}{lease, after, egress, declarations, path})
+		ReplyDigest  string `json:",omitempty"`
+	}{lease, after, egress, declarations, path, replyDigest})
 	if err != nil {
 		return empty, ErrRoutedLease
 	}
-	return RoutedLeaseObservation{SchemaVersion: "switchyard.openwrt-routed-lease-observation.v1", Lease: lease, Forward: after, Egress: egress, Path: path, PathDigest: observationDigest(witness)}, nil
+	return RoutedLeaseObservation{SchemaVersion: "switchyard.openwrt-routed-lease-observation.v1", Lease: lease, Forward: after, Egress: egress,
+		Path: path, PathDigest: observationDigest(witness), ReplyDigest: replyDigest}, nil
+}
+
+func inspectRoutedReply(ctx context.Context, lease RoutedLease) (string, error) {
+	if lease.Reply.IPv4.IsValid() != (lease.IPv4 != nil) || lease.Reply.IPv6.IsValid() != (lease.IPv6 != nil) {
+		return "", ErrRoutedReply
+	}
+	// The shared verifier uses each exact forward tuple in reverse and requires
+	// the declared route to be directly attached to the original ingress.
+	var program domain.LinuxRoutedProgram
+	proof := domain.LinuxReturnProgram{Table: unix.RT_TABLE_MAIN}
+	for _, packet := range lease.Native.Packets {
+		if packet.DestinationLast.IsValid() {
+			return "", ErrRoutedReply
+		}
+		prefix := lease.Reply.IPv4
+		if packet.Source.Is6() {
+			prefix = lease.Reply.IPv6
+		}
+		proof.Prefixes = append(proof.Prefixes, prefix)
+		program.Routes = append(program.Routes, domain.LinuxRouteSelection{
+			Source: packet.Source, Destination: packet.Destination, Ingress: lease.Native.Ingress, Egress: lease.Native.Egress,
+		})
+	}
+	return linuxroute.InspectReturnProgram(ctx, program, proof, lease.Native.Device, lease.Native.Inode)
 }
 
 func validUCISectionName(name string) bool {
