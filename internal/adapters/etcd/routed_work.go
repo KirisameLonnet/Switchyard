@@ -61,7 +61,7 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 			}
 			return strings.Compare(a.NamespaceID, b.NamespaceID)
 		})
-	case compiler.OPNsenseRoutePlanSchema:
+	case compiler.OPNsenseRoutePlanSchema, compiler.OPNsensePolicyReleaseSchema:
 		pf, err := compiler.OPNsenseRouteReleaseScopes(raw, work.TenantID, work.PlanHash)
 		if err != nil {
 			return nil, err
@@ -118,7 +118,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		return nil, nil
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
-	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema &&
+	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema && format.SchemaVersion != compiler.OPNsensePolicyReleaseSchema &&
 		format.SchemaVersion != compiler.MixedRoutePlanSchema && format.SchemaVersion != compiler.MixedRoutePlanSchemaV2 &&
 		format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema && format.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema && format.SchemaVersion != compiler.OpenWrtPolicyReleaseSchema {
 		return nil, nil

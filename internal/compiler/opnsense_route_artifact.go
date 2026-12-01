@@ -74,6 +74,12 @@ func OPNsenseRouteReleasePlans(raw []byte, tenant, authorizedHash string) ([]OPN
 func verifyOPNsenseRouteRelease(raw []byte, tenant, authorizedHash string) (OPNsenseRouteCompilation, string, error) {
 	var empty OPNsenseRouteCompilation
 	var release OPNsenseRouteCompilation
+	var header struct {
+		SchemaVersion string `json:"schemaVersion"`
+	}
+	if json.Unmarshal(raw, &header) == nil && header.SchemaVersion == OPNsensePolicyReleaseSchema {
+		return verifyOPNsensePolicyRelease(raw, tenant, authorizedHash)
+	}
 	if len(raw) == 0 || len(raw) > maxPlanIRBytes || !validPathDigest(authorizedHash) ||
 		!decodeCanonicalArtifact(raw, &release) ||
 		release.SchemaVersion != OPNsenseRoutePlanSchema || release.Inputs.CompilerVersion != OPNsenseRouteReleaseCompiler ||
@@ -109,6 +115,20 @@ func verifyOPNsenseRouteRelease(raw []byte, tenant, authorizedHash string) (OPNs
 
 func VerifyOPNsenseNodeArtifact(candidate OPNsenseNodeArtifact, tenant, node, namespace, authorizedHash string) error {
 	plan := candidate.Plan
+	if candidate.Inputs.CompilerVersion == OPNsensePolicyReleaseCompiler {
+		if plan.NodeID != node || plan.NamespaceID != namespace || !validOPNsensePolicyPlan(plan, tenant) {
+			return ErrInvalidPlan
+		}
+		steps, err := opnsensePolicySteps(*plan.Policy)
+		if err != nil {
+			return err
+		}
+		id, err := bindNativePlanDigest(tenant, candidate.Inputs, candidate.IRDigest, steps)
+		if err != nil || id.Hash != authorizedHash || !sameNativeSteps(id.Steps, candidate.Steps) {
+			return ErrInvalidPlan
+		}
+		return nil
+	}
 	mixed := candidate.Inputs.CompilerVersion == MixedRouteReleaseCompiler
 	if !validPlanID(node) || !validPlanID(namespace) || plan.NodeID != node || plan.NamespaceID != namespace ||
 		len(plan.ManagedIngress) == 0 || len(plan.Routes) == 0 {

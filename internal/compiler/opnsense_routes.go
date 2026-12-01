@@ -29,11 +29,12 @@ type OPNsenseRouteCompilation struct {
 }
 
 type OPNsenseNativePlan struct {
-	NodeID             string                   `json:"nodeId"`
-	NamespaceID        string                   `json:"namespaceId"`
-	ManagedIngress     []OPNsenseManagedIngress `json:"managedIngress"`
-	Routes             []OPNsensePlannedRoute   `json:"routes"`
-	PrerequisiteScopes []RouteScope             `json:"prerequisiteScopes,omitempty"`
+	Policy             *domain.OPNsensePolicyPreparation `json:"policy,omitempty"`
+	NodeID             string                            `json:"nodeId"`
+	NamespaceID        string                            `json:"namespaceId"`
+	ManagedIngress     []OPNsenseManagedIngress          `json:"managedIngress"`
+	Routes             []OPNsensePlannedRoute            `json:"routes"`
+	PrerequisiteScopes []RouteScope                      `json:"prerequisiteScopes,omitempty"`
 }
 
 func (p OPNsenseNativePlan) scope() RouteScope {
@@ -438,6 +439,9 @@ func opnsenseClassSelector(device, subject string, class PolicyTrafficClass) (op
 }
 
 func bindOPNsensePlan(plan OPNsenseNativePlan) ([]domain.NativePlanStep, error) {
+	if plan.Policy != nil {
+		return nil, ErrInvalidPlan
+	}
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return nil, ErrCompile

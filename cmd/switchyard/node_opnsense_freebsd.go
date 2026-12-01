@@ -155,7 +155,7 @@ func runNodeOPNsenseApply(args []string, out io.Writer) error {
 	if readAuthorizeInput(options.managementFile.value, &management, 128<<10) != nil {
 		return opnsense.ErrManagementPath
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	authority, intent, closeAuthority, err := openActiveNodeAuthority(ctx, config.Authority)
 	if err != nil {
@@ -274,10 +274,16 @@ func signOPNsenseCurrent(authority string, installed domain.SignedOPNsenseInstal
 
 func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsenseAssignment, error) {
 	plan := assignment.Artifact.Plan
-	result := agent.OPNsenseAssignment{Permit: assignment.Permit, UnconfirmedInitial: assignment.UnconfirmedInitial, DataDevices: make(map[string]bool)}
+	result := agent.OPNsenseAssignment{Policy: plan.Policy, Permit: assignment.Permit, UnconfirmedInitial: assignment.UnconfirmedInitial, DataDevices: make(map[string]bool)}
 	for _, ingress := range plan.ManagedIngress {
 		result.Ingress = append(result.Ingress, opnsense.IngressIdentity{Device: ingress.Device, Source: ingress.Source})
 		result.DataDevices[ingress.Device] = true
+	}
+	if plan.Policy != nil {
+		for _, egress := range plan.Policy.Program.Model.Egresses {
+			result.DataDevices[egress.Gateway.Device] = true
+		}
+		return result, nil
 	}
 	for _, route := range plan.Routes {
 		if len(route.Candidates) == 0 {

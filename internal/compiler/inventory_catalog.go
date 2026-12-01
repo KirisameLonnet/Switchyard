@@ -25,6 +25,7 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 	var host hostObservations
 	var pf opnsenseObservations
 	var openwrt *OpenWrtPolicyCapabilities
+	var pfPolicy *domain.OPNsensePolicyPreparation
 	switch backend {
 	case LinuxBlockReleaseCompiler, LinuxScopedBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
@@ -41,6 +42,12 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 			return nil, ErrCompile
 		}
 		_, err = readOpenWrtRoutedObservations(tenant, byKind)
+	case OPNsensePolicyReleaseCompiler:
+		if version != backend {
+			return nil, ErrCompile
+		}
+		p, readErr := readOPNsensePolicyObservations(tenant, byKind)
+		pfPolicy, err = &p, readErr
 	case OPNsenseRouteReleaseCompiler:
 		pf, err = readOPNsenseObservations(tenant, byKind)
 	case MixedRouteReleaseCompiler:
@@ -60,6 +67,16 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 		return nil, err
 	}
 	result := []domain.InventoryEgressCandidate{}
+	if pfPolicy != nil {
+		m := pfPolicy.Program.Model
+		for _, e := range m.Egresses {
+			family := "ipv4"
+			if e.Gateway.NextHop.Is6() {
+				family = "ipv6"
+			}
+			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: m.NodeID, NamespaceID: m.NamespaceID, Platform: "opnsense", NativeInterface: e.Gateway.Device, NativeConfigurationID: "interfaces/" + e.Gateway.InterfaceKey, Gateway: e.Gateway.NextHop.String(), Family: family, LeaseID: m.Lease.ID, Availability: "unknown"})
+		}
+	}
 	if openwrt != nil {
 		for _, e := range openwrt.Model.Egresses {
 			family := "ipv4"

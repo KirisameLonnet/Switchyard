@@ -1,0 +1,117 @@
+<?php
+// Native configd primitive for one explicitly registered automation-rule group.
+// Authority, node locking, PF activation and rollback are enforced by the Go agent.
+declare(strict_types=1);
+use OPNsense\Core\Config;
+use OPNsense\Firewall\Filter;
+
+function policyXML(SimpleXMLElement $x): string {
+    $clean = simplexml_load_string($x->asXML(), SimpleXMLElement::class, LIBXML_NOBLANKS);
+    if ($clean === false) throw new RuntimeException('invalid XML');
+    return dom_import_simplexml($clean)->C14N();
+}
+function policyRows(SimpleXMLElement $root, string $lease): array {
+    $rows = [];
+    foreach ($root->OPNsense->Firewall->Filter->rules->rule as $row) {
+        if (str_starts_with((string)$row->description, 'switchyard:' . $lease . ':')) $rows[(string)$row['uuid']] = policyXML($row);
+    }
+    ksort($rows, SORT_STRING);
+    return array_values($rows);
+}
+function policyDigest(array $rows): string { return hash('sha256', json_encode($rows, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)); }
+function policyExternal(SimpleXMLElement $root, string $lease): string {
+    $copy = simplexml_load_string($root->asXML(), SimpleXMLElement::class, LIBXML_NOBLANKS);
+    foreach ($copy->xpath('./OPNsense/Firewall/Filter/rules/rule') as $row) if (str_starts_with((string)$row->description, 'switchyard:' . $lease . ':')) unset($row[0]);
+    $selected = [];
+    foreach ([$copy->interfaces, $copy->OPNsense->Firewall->Filter, $copy->filter, $copy->nat, $copy->OPNsense->Gateways, $copy->staticroutes] as $node) $selected[] = policyXML($node);
+    return policyDigest($selected);
+}
+function policyReplace(SimpleXMLElement $root, string $lease, array $rows): void {
+    foreach ($root->xpath('./OPNsense/Firewall/Filter/rules/rule') as $row) if (str_starts_with((string)$row->description, 'switchyard:' . $lease . ':')) unset($row[0]);
+    $parent = dom_import_simplexml($root->OPNsense->Firewall->Filter->rules);
+    foreach ($rows as $raw) {
+        $node = simplexml_load_string($raw, SimpleXMLElement::class, LIBXML_NOBLANKS);
+        if ($node === false || $node->getName() !== 'rule' || !str_starts_with((string)$node->description, 'switchyard:' . $lease . ':')) throw new RuntimeException('scope mismatch');
+        $parent->appendChild($parent->ownerDocument->importNode(dom_import_simplexml($node), true));
+    }
+}
+function policyGateway(SimpleXMLElement $root, array $g): bool {
+    if (array_keys($g) !== ['name', 'interfaceKey', 'device', 'nextHop']) return false;
+    if (!isset($root->interfaces->{$g['interfaceKey']}) || (string)$root->interfaces->{$g['interfaceKey']}->if !== $g['device']) return false;
+    $found = 0;
+    foreach ($root->OPNsense->Gateways->gateway_item as $row) if ((string)$row->name === $g['name']) {
+        if ((string)$row->disabled === '1' || (string)$row->interface !== $g['interfaceKey'] || (string)$row->gateway !== $g['nextHop']) return false;
+        $found++;
+    }
+    return $found === 1;
+}
+function policyCandidate(SimpleXMLElement $root, array $request, array $original): array {
+    $model = $request['program']['model']; $lease = $model['lease']['id']; $anchor = $model['lease']['anchorUuid'];
+    $rows = []; $found = 0;
+    foreach ($original as $raw) { $row = simplexml_load_string($raw); if ((string)$row['uuid'] === $anchor && (string)$row->description === 'switchyard:' . $lease . ':lease' && (string)$row->enabled === '0') { $rows[] = $raw; $found++; } }
+    if ($found !== 1 || !isset($request['rows']) || count($request['rows']) > 4096) throw new RuntimeException('missing explicit lease');
+    foreach ($model['sources'] as $source) if (!isset($root->interfaces->{$source['interfaceKey']}) || (string)$root->interfaces->{$source['interfaceKey']}->if !== $source['device']) throw new RuntimeException('interface changed');
+    foreach ($model['egresses'] as $egress) if (!policyGateway($root, $egress['gateway'])) throw new RuntimeException('gateway changed');
+    $known = ['uuid', 'description', 'sequence', 'enabled', 'action', 'quick', 'interface', 'interfacenot', 'direction', 'ipprotocol', 'protocol', 'source_net', 'source_not', 'source_port', 'destination_net', 'destination_not', 'destination_port', 'gateway', 'statetype'];
+    $seen = [$anchor => true];
+    foreach ($request['rows'] as $fields) {
+        if (count($fields) !== count($known) || array_diff(array_keys($fields), $known) !== [] || !preg_match('/^[a-f0-9-]{36}$/D', $fields['uuid']) || isset($seen[$fields['uuid']]) || $fields['description'] !== 'switchyard:' . $lease . ':policy') throw new RuntimeException('invalid owned row');
+        $seen[$fields['uuid']] = true;
+        $collision = $root->xpath("./OPNsense/Firewall/Filter/rules/rule[@uuid='" . $fields['uuid'] . "']");
+        foreach ($collision as $row) if (!str_starts_with((string)$row->description, 'switchyard:' . $lease . ':')) throw new RuntimeException('UUID collision');
+        $row = new SimpleXMLElement('<rule/>'); $row->addAttribute('uuid', $fields['uuid']);
+        foreach ($fields as $key => $value) if ($key !== 'uuid') { if (!is_string($value)) throw new RuntimeException('invalid field'); $row->addChild($key, htmlspecialchars($value, ENT_XML1)); }
+        $rows[] = policyXML($row);
+    }
+    policyReplace($root, $lease, $rows);
+    $validation = (new Filter())->performValidation();
+    if (count($validation) !== 0) throw new RuntimeException('native model validation: ' . (string)$validation[0]);
+    $result = policyRows($root, $lease);
+    policyReplace($root, $lease, $original);
+    return $result;
+}
+function policyRun(array $request): array {
+    if (!isset($request['program']['model']['lease']['id'])) throw new RuntimeException('missing lease');
+    $program = $request['program']; $model = $program['model']; $lease = $model['lease']['id']; $anchor = $model['lease']['anchorUuid'];
+    if (!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $lease) || !preg_match('/^[a-f0-9-]{36}$/D', $anchor) || $program['schemaVersion'] !== 'switchyard.opnsense-policy.v2') throw new RuntimeException('invalid lease');
+    $config = Config::getInstance(); $config->lock();
+    try {
+        $root = $config->object();
+        // Hydrate the native model structure without persisting defaults.
+        $filter = new Filter();
+        if (!isset($root->OPNsense->Firewall->Filter->rules)) $root->OPNsense->Firewall->Filter->addChild('rules');
+        $original = policyRows($root, $lease); $external = policyExternal($root, $lease);
+        if ($request['operation'] === 'register') {
+            if (count($original) !== 0) return ['status' => 'already-registered'];
+            $collision = $root->xpath("./OPNsense/Firewall/Filter/rules/rule[@uuid='$anchor']"); if (count($collision) !== 0) throw new RuntimeException('UUID collision');
+            $source = $model['sources'][0]; $row = $root->OPNsense->Firewall->Filter->rules->addChild('rule'); $row->addAttribute('uuid', $anchor);
+            foreach (['description'=>'switchyard:' . $lease . ':lease','sequence'=>(string)$model['lease']['sequence'],'enabled'=>'0','action'=>'block','quick'=>'1','interface'=>$source['interfaceKey'],'interfacenot'=>'0','direction'=>'in','ipprotocol'=>'inet','protocol'=>'any','source_net'=>$source['source'],'source_not'=>'0','destination_net'=>'any','destination_not'=>'0','statetype'=>'none'] as $k=>$v) $row->$k=$v;
+            if (count((new Filter())->performValidation()) !== 0) throw new RuntimeException('native lease validation');
+            $config->save(); return ['status'=>'registered'];
+        }
+        if (count($original) === 0) throw new RuntimeException('lease not registered');
+        if ($request['operation'] === 'read') return ['status'=>'observed','rows'=>$original,'groupSha256'=>policyDigest($original),'externalSha256'=>$external];
+        if (!hash_equals($request['externalSha256'], $external) || !in_array(policyDigest($original), $request['allowedGroupSha256'], true)) throw new RuntimeException('external configuration changed');
+        if ($request['operation'] === 'restore') {
+            $candidate = $request['restoreRows']; policyReplace($root, $lease, $candidate);
+            if (count((new Filter())->performValidation()) !== 0) throw new RuntimeException('restore validation');
+        } else $candidate = policyCandidate($root, $request, $original);
+        if ($request['operation'] === 'prepare') return ['status'=>'prepared','groupSha256'=>policyDigest($candidate)];
+        if (!in_array($request['operation'], ['write','restore'], true)) throw new RuntimeException('unknown operation');
+        policyReplace($root, $lease, $candidate); $config->save(); return ['status'=>'saved','groupSha256'=>policyDigest($candidate)];
+    } finally { $config->unlock(); }
+}
+try {
+    if (PHP_SAPI !== 'cli' || PHP_OS_FAMILY !== 'BSD' || trim((string)shell_exec('/usr/bin/id -u')) !== '0' || trim((string)shell_exec('/usr/local/sbin/opnsense-version')) !== 'OPNsense 26.1.11_10 (amd64)') throw new RuntimeException('unsupported platform');
+    require_once('/usr/local/opnsense/mvc/script/load_phalcon.php');
+    if (($argv[1] ?? '') === 'request' && preg_match('/^[a-f0-9]{48}$/D', $argv[2] ?? '')) {
+        $file = '/conf/switchyard/gateway-request-' . $argv[2] . '.json'; $stat = lstat($file);
+        if (!$stat || !is_file($file) || is_link($file) || $stat['uid'] !== 0 || ($stat['mode'] & 0777) !== 0600 || $stat['size'] > 4 * 1024 * 1024) throw new RuntimeException('invalid private request');
+        $raw = file_get_contents($file);
+    } elseif (($argv[1] ?? '') === 'stdin') $raw = stream_get_contents(STDIN, 4 * 1024 * 1024 + 1);
+    else throw new RuntimeException('invalid entry point');
+    if (!is_string($raw) || strlen($raw) > 4 * 1024 * 1024) throw new RuntimeException('request too large');
+    $result = policyRun(json_decode($raw, true, 24, JSON_THROW_ON_ERROR));
+} catch (Throwable $error) { $result = ['status'=>'conflict','reason'=>$error->getMessage()]; }
+echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), PHP_EOL;
+exit(in_array($result['status'], ['registered','already-registered','observed','prepared','saved'], true) ? 0 : 1);

@@ -46,3 +46,7 @@ func runNodeOPNsenseFollow(_ []string, _ io.Writer) error {
 func runNodeOPNsenseObserve(_ []string, _ io.Writer) error {
 	return errors.New("node-opnsense-observe requires FreeBSD on OPNsense")
 }
+
+func runNodeOPNsensePolicy(_ []string, _ io.Writer) error {
+	return errors.New("node-opnsense-policy requires OPNsense")
+}

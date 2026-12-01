@@ -1,0 +1,138 @@
+package compiler
+
+import (
+	"encoding/json"
+	"net/netip"
+	"strings"
+	"switchyard/internal/domain"
+	"testing"
+)
+
+func TestOPNsensePolicyPreservesAllProtocolsScopeAndDistinctClients(t *testing.T) {
+	model, policy := opnsensePolicyFixture()
+	addr := netip.MustParseAddr
+	program, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(program.Rules) != 3 {
+		t.Fatalf("address sets were duplicated into %d automation rows", len(program.Rules))
+	}
+	selected := func(source, destination string, protocol uint8) (domain.ActionKind, string, int) {
+		var action domain.ActionKind
+		var egress string
+		count := 0
+		src, dst := addr(source), addr(destination)
+		for _, r := range program.Rules {
+			if !r.Source.Contains(src) || r.Protocol != nil && *r.Protocol != protocol {
+				continue
+			}
+			for _, p := range r.Destinations {
+				if p.Contains(dst) {
+					action, egress = r.Action, r.EgressID
+					count++
+				}
+			}
+		}
+		return action, egress, count
+	}
+	for i := 0; i < 256; i++ {
+		for _, destination := range []string{"203.0.113.10", "203.0.113.20", "8.8.8.8"} {
+			kind, egress, count := selected("10.66.20.11", destination, uint8(i))
+			if kind != domain.ActionRoute || egress != "proxy" || count != 1 {
+				t.Fatalf("protocol %d global route changed", i)
+			}
+		}
+		kind, egress, count := selected("10.64.20.11", "203.0.113.10", uint8(i))
+		if kind != domain.ActionRoute || egress != "direct" || count != 1 {
+			t.Fatal("domestic route missing")
+		}
+		kind, _, count = selected("10.64.20.11", "203.0.113.20", uint8(i))
+		if kind != domain.ActionBlock || count != 1 {
+			t.Fatal("domestic-only client leaked")
+		}
+	}
+	for _, destination := range []string{"10.64.10.1", "127.0.0.1", "224.0.0.1", "198.51.100.2"} {
+		if _, _, n := selected("10.66.20.11", destination, 6); n != 0 {
+			t.Fatal("managed policy captured an excluded native scope", destination)
+		}
+	}
+	repeated, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := json.Marshal(program)
+	b, _ := json.Marshal(repeated)
+	if string(a) != string(b) {
+		t.Fatal("native policy compilation is not deterministic")
+	}
+}
+
+func opnsensePolicyFixture() (domain.OPNsensePolicyModel, domain.Policy) {
+	prefix := netip.MustParsePrefix
+	addr := netip.MustParseAddr
+	model := domain.OPNsensePolicyModel{TenantID: "tenant", NodeID: "node", NamespaceID: "root", SystemVersion: domain.OPNsenseScopedRuleVersion,
+		Lease:    domain.OPNsensePolicyLease{ID: "clients", AnchorUUID: "12345678-1234-5678-9234-123456789abc", Sequence: 10000},
+		Scope:    domain.LinuxBlockScope{SchemaVersion: domain.LinuxBlockScopeVersion, InternetDestinations: []netip.Prefix{prefix("0.0.0.0/0")}, InternalDestinations: []netip.Prefix{prefix("10.0.0.0/8"), prefix("172.16.0.0/12"), prefix("192.168.0.0/16")}, ManagementDestinations: []netip.Prefix{prefix("198.51.100.0/24")}},
+		Sources:  []domain.OPNsensePolicySource{{SubjectID: "domestic", InterfaceKey: "lan", Device: "vtnet2", Source: prefix("10.64.20.11/32")}, {SubjectID: "global", InterfaceKey: "opt3", Device: "wg1", Source: prefix("10.66.20.11/32")}},
+		Egresses: []domain.OPNsensePolicyEgress{{ID: "direct", Gateway: domain.OPNsenseGateway{Name: "WAN", InterfaceKey: "wan", Device: "vtnet1", NextHop: addr("198.51.100.1")}, MinimumMTU: 1500}, {ID: "proxy", Gateway: domain.OPNsenseGateway{Name: "PROXY", InterfaceKey: "opt4", Device: "wg2", NextHop: addr("10.67.1.2")}, MinimumMTU: 1280}}}
+	block := domain.Action{Kind: domain.ActionBlock}
+	policy := domain.Policy{Default: &block, Rules: []domain.Rule{{ID: "domestic", Order: 1, Match: domain.Match{Sources: []netip.Prefix{prefix("10.64.20.11/32")}, Destinations: []netip.Prefix{prefix("203.0.113.10/32")}}, Action: domain.Action{Kind: domain.ActionRoute, Egress: "direct"}}, {ID: "global", Order: 2, Match: domain.Match{Sources: []netip.Prefix{prefix("10.66.20.11/32")}}, Action: domain.Action{Kind: domain.ActionRoute, Egress: "proxy"}}}}
+	return model, policy
+}
+
+func TestOPNsensePolicyPublicationBindsNativePreparationAndScopedProjection(t *testing.T) {
+	m, _ := opnsensePolicyFixture()
+	intent := []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"global","order":1,"match":{"sources":["10.66.20.11/32"]},"action":{"kind":"route","egress":"proxy"}}]}`)
+	snapshot := func(kind domain.SnapshotKind, raw []byte) domain.Snapshot {
+		return domain.Snapshot{Kind: kind, Version: "v1", Content: raw, Digest: policyDigest(raw)}
+	}
+	ir, err := AnalyzeIntentSnapshot("tenant", snapshot(domain.SnapshotIntent, intent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := CompileOPNsensePolicyProgram("tenant", ir.Resolved.Policy, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := domain.OPNsensePolicyPreparation{SchemaVersion: domain.OPNsensePolicyPreparationVersion, Program: program,
+		OriginalRows: []string{`<rule uuid="12345678-1234-5678-9234-123456789abc"></rule>`}, CandidateGroupDigest: strings.Repeat("a", 64), ProtectionGroupDigest: strings.Repeat("b", 64), GroupBeforeDigest: strings.Repeat("c", 64), ExternalModelDigest: strings.Repeat("d", 64), NativeUnmanagedDigest: strings.Repeat("e", 64), NativeBeforeDigest: strings.Repeat("f", 64), NativeCandidateDigest: policyDigest(RenderOPNsensePolicy(program)), PathDigest: strings.Repeat("1", 64)}
+	caps := OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: p}
+	capRaw, _ := json.Marshal(caps)
+	inventory := []byte(`{"schemaVersion":"switchyard.compile-inventory.v1","complete":true,"ingress":[{"tenantId":"tenant","subjectId":"domestic","nodeId":"node","namespaceId":"root","interface":"vtnet2","sources":["10.64.20.11/32"]},{"tenantId":"tenant","subjectId":"global","nodeId":"node","namespaceId":"root","interface":"wg1","sources":["10.66.20.11/32"]}]}`)
+	inputs := []domain.Snapshot{snapshot(domain.SnapshotIntent, intent), snapshot(domain.SnapshotInventory, inventory), snapshot(domain.SnapshotCapabilities, capRaw), snapshot(domain.SnapshotSources, []byte(`{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant","sources":[]}`))}
+	raw, hash, err := CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err := ProjectOPNsenseRouteArtifact(raw, "tenant", "node", "root", hash)
+	if err != nil || VerifyOPNsenseNodeArtifact(node, "tenant", "node", "root", hash) != nil {
+		t.Fatal("scoped artifact did not verify", err)
+	}
+	if _, err := ProjectOPNsenseRouteArtifact(raw, "tenant", "other", "root", hash); err == nil {
+		t.Fatal("another node could project the release")
+	}
+	egresses, err := InventoryEgressCatalog("tenant", OPNsensePolicyReleaseCompiler, inputs)
+	if err != nil || len(egresses) != 2 {
+		t.Fatal("registered exits missing from catalogue", err)
+	}
+	caps.Preparation.ExternalModelDigest = strings.Repeat("2", 64)
+	changed, _ := json.Marshal(caps)
+	inputs[2] = snapshot(domain.SnapshotCapabilities, changed)
+	_, next, err := CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, inputs)
+	if err != nil || hash == next {
+		t.Fatal("native model proof did not bind the release", err)
+	}
+	inputs[1] = snapshot(domain.SnapshotInventory, []byte(strings.Replace(string(inventory), "10.64.20.11/32", "10.64.20.12/32", 1)))
+	if _, _, err := CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, inputs); err == nil {
+		t.Fatal("unobserved client source compiled")
+	}
+	inputs[1] = snapshot(domain.SnapshotInventory, inventory)
+	caps.Preparation.Program.Rules[0].Action = domain.ActionRoute
+	caps.Preparation.NativeCandidateDigest = policyDigest(RenderOPNsensePolicy(caps.Preparation.Program))
+	changed, _ = json.Marshal(caps)
+	inputs[2] = snapshot(domain.SnapshotCapabilities, changed)
+	if _, _, err := CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, inputs); err == nil {
+		t.Fatal("native program differing from intent compiled")
+	}
+}

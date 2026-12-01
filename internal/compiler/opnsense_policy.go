@@ -1,0 +1,307 @@
+package compiler
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"switchyard/internal/domain"
+)
+
+const OPNsensePolicyCapabilitiesSchema = "switchyard.opnsense-policy-capabilities.v2"
+const OPNsensePolicyReleaseCompiler = "switchyard.opnsense-policy.release.v2"
+const OPNsensePolicyReleaseSchema = "switchyard.opnsense-policy-plan.v2"
+const MaxOPNsensePolicyRules = 4096
+
+type OPNsensePolicyCapabilities struct {
+	SchemaVersion string                           `json:"schemaVersion"`
+	Preparation   domain.OPNsensePolicyPreparation `json:"preparation"`
+}
+
+func CompileOPNsensePolicyProgram(tenant string, policy domain.Policy, model domain.OPNsensePolicyModel) (domain.OPNsensePolicyProgram, error) {
+	var empty domain.OPNsensePolicyProgram
+	scope, err := model.Scope.Canonical()
+	if err != nil {
+		return empty, err
+	}
+	model.Scope = scope
+	if tenant != model.TenantID || !validPlanID(model.NodeID) || !validPlanID(model.NamespaceID) || model.SystemVersion != domain.OPNsenseScopedRuleVersion ||
+		!(domain.OPNsenseRuleLease{UUID: model.Lease.AnchorUUID, Lease: model.Lease.ID}).Valid() || model.Lease.Sequence == 0 || model.Lease.Sequence > 990000 || len(model.Sources) == 0 || len(model.Sources) > 1024 || policy.Default == nil {
+		return empty, ErrInvalidPlan
+	}
+	exits := map[string]domain.OPNsensePolicyEgress{}
+	for _, e := range model.Egresses {
+		if !validPlanID(e.ID) || !validPlanID(e.Gateway.Name) || !validPlanID(e.Gateway.InterfaceKey) || !validLinuxInterface(e.Gateway.Device) || !e.Gateway.NextHop.IsValid() || e.MinimumMTU < 1280 || e.MinimumMTU > 65535 {
+			return empty, ErrInvalidPlan
+		}
+		if _, found := exits[e.ID]; found {
+			return empty, ErrInvalidPlan
+		}
+		exits[e.ID] = e
+	}
+	program := domain.OPNsensePolicyProgram{SchemaVersion: domain.OPNsensePolicyVersion, Model: model, Rules: []domain.OPNsensePolicyRule{}}
+	seen := map[string]bool{}
+	identities := map[domain.LinuxForwardBlock]bool{}
+	for _, source := range model.Sources {
+		identity := domain.LinuxForwardBlock{SubjectID: source.SubjectID, Interface: source.Device, Source: source.Source}
+		if !validPlanID(source.SubjectID) || !validPlanID(source.InterfaceKey) || !validLinuxInterface(source.Device) || !routeHost(source.Source) || identities[identity] {
+			return empty, ErrInvalidPlan
+		}
+		identities[identity] = true
+		classes, err := ClassifyPolicyTraffic(policy, source.Source)
+		if err != nil {
+			return empty, err
+		}
+		for first := 0; first < len(classes); {
+			last := first + 1
+			for last < len(classes) && classes[last].Destination == classes[first].Destination && classes[last].Source == classes[first].Source {
+				last++
+			}
+			group := classes[first:last]
+			merged := true
+			for _, c := range group {
+				if c.Action == nil {
+					return empty, hostRouteUnsupported("intent", c.Diagnostic)
+				}
+				merged = merged && c.RuleID == group[0].RuleID && reflect.DeepEqual(c.Action, group[0].Action)
+			}
+			appendClass := func(class PolicyTrafficClass, protocol *uint8, ports *domain.PortRange) error {
+				action := class.Action
+				if action.Kind != domain.ActionBlock && action.Kind != domain.ActionRoute || len(action.Alternatives) != 0 {
+					return ErrInvalidPlan
+				}
+				var gateway *domain.OPNsenseGateway
+				if action.Kind == domain.ActionRoute {
+					e, ok := exits[action.Egress]
+					if !ok || e.Gateway.NextHop.BitLen() != source.Source.Addr().BitLen() {
+						return ErrInvalidPlan
+					}
+					g := e.Gateway
+					gateway = &g
+				}
+				excluded := append(slices.Clone(scope.InternalDestinations), scope.ManagementDestinations...)
+				for _, allowed := range scope.InternetDestinations {
+					if allowed.Addr().BitLen() != class.Destination.First.BitLen() {
+						continue
+					}
+					a, b := class.Destination.First, class.Destination.Last
+					if allowed.Addr().Compare(a) > 0 {
+						a = allowed.Addr()
+					}
+					if end := domain.LastPrefixAddress(allowed); end.Compare(b) < 0 {
+						b = end
+					}
+					if a.Compare(b) > 0 {
+						continue
+					}
+					for _, interval := range domain.SplitLinuxUnicastRange(a, b, excluded...) {
+						for _, destination := range policyRangePrefixes(interval.First, interval.Last) {
+							rule := domain.OPNsensePolicyRule{SubjectID: source.SubjectID, RuleID: class.RuleID, InterfaceKey: source.InterfaceKey, Device: source.Device, Source: source.Source, Destinations: []netip.Prefix{destination}, Protocol: protocol, Ports: ports, Action: action.Kind, EgressID: action.Egress, Gateway: gateway}
+							encoded, _ := json.Marshal(rule)
+							sum := sha256.Sum256(append([]byte("switchyard/pf-policy/v2/"+model.Lease.ID+"\x00"), encoded...))
+							sum[6] = (sum[6] & 15) | 0x50
+							sum[8] = (sum[8] & 63) | 0x80
+							id := hex.EncodeToString(sum[:16])
+							rule.UUID = id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
+							if seen[rule.UUID] {
+								return ErrInvalidPlan
+							}
+							seen[rule.UUID] = true
+							program.Rules = append(program.Rules, rule)
+							if len(program.Rules) > MaxOPNsensePolicyRules {
+								return ErrPolicyClassLimit
+							}
+						}
+					}
+				}
+				return nil
+			}
+			if merged {
+				if err := appendClass(group[0], nil, nil); err != nil {
+					return empty, err
+				}
+			} else {
+				for _, c := range group {
+					for _, protocol := range c.Protocols {
+						p := uint8(protocol)
+						if err := appendClass(c, &p, c.Ports); err != nil {
+							return empty, err
+						}
+					}
+				}
+			}
+			first = last
+		}
+	}
+	if len(program.Rules) == 0 {
+		return empty, ErrInvalidPlan
+	}
+	program.Rules = coalesceOPNsensePolicyRules(program.Model.Lease.ID, program.Rules)
+	return program, nil
+}
+
+func policyRangePrefixes(first, last netip.Addr) []netip.Prefix {
+	result := []netip.Prefix{}
+	for first.IsValid() && first.Compare(last) <= 0 {
+		chosen := netip.PrefixFrom(first, first.BitLen())
+		for bits := first.BitLen() - 1; bits >= 0; bits-- {
+			p := netip.PrefixFrom(first, bits).Masked()
+			if p.Addr() != first || domain.LastPrefixAddress(p).Compare(last) > 0 {
+				break
+			}
+			chosen = p
+		}
+		result = append(result, chosen)
+		end := domain.LastPrefixAddress(chosen)
+		if end == last {
+			break
+		}
+		first = end.Next()
+	}
+	return result
+}
+
+// OPNsensePolicyRows is exactly the supported automation-model leaf set. The
+// configd helper validates the vendor model and copies only this owned group.
+func OPNsensePolicyRows(program domain.OPNsensePolicyProgram) []map[string]string {
+	rows := make([]map[string]string, 0, len(program.Rules))
+	for i, r := range program.Rules {
+		protocol := "any"
+		if r.Protocol != nil {
+			protocol = strconv.Itoa(int(*r.Protocol))
+			if *r.Protocol == 6 {
+				protocol = "TCP"
+			} else if *r.Protocol == 17 {
+				protocol = "UDP"
+			}
+		}
+		family := "inet"
+		if r.Source.Addr().Is6() {
+			family = "inet6"
+		}
+		action := "block"
+		gateway := ""
+		state := "none"
+		if r.Action == domain.ActionRoute {
+			action = "pass"
+			gateway = r.Gateway.Name
+			state = "keep"
+		}
+		ports := ""
+		if r.Ports != nil {
+			ports = strconv.Itoa(int(r.Ports.First))
+			if r.Ports.Last != r.Ports.First {
+				ports += ":" + strconv.Itoa(int(r.Ports.Last))
+			}
+		}
+		rows = append(rows, map[string]string{"uuid": r.UUID, "description": "switchyard:" + program.Model.Lease.ID + ":policy", "sequence": strconv.Itoa(int(program.Model.Lease.Sequence) + i), "enabled": "1", "action": action, "quick": "1", "interface": r.InterfaceKey, "interfacenot": "0", "direction": "in", "ipprotocol": family, "protocol": protocol, "source_net": r.Source.String(), "source_not": "0", "source_port": "", "destination_net": policyPrefixList(r.Destinations, ","), "destination_not": "0", "destination_port": ports, "gateway": gateway, "statetype": state})
+	}
+	return rows
+}
+
+func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
+	var out strings.Builder
+	for _, r := range program.Rules {
+		if len(r.Destinations) == 0 || r.Action != domain.ActionBlock && r.Action != domain.ActionRoute || r.Action == domain.ActionRoute && r.Gateway == nil {
+			return nil
+		}
+		family := "inet"
+		if r.Source.Addr().Is6() {
+			family = "inet6"
+		}
+		if r.Action == domain.ActionRoute {
+			fmt.Fprintf(&out, "pass in quick on %s route-to (%s %s) %s", r.Device, r.Gateway.Device, r.Gateway.NextHop, family)
+		} else {
+			fmt.Fprintf(&out, "block drop in quick on %s %s", r.Device, family)
+		}
+		if r.Protocol != nil {
+			fmt.Fprintf(&out, " proto %d", *r.Protocol)
+		}
+		destination := policyPrefixList(r.Destinations, ", ")
+		if len(r.Destinations) > 1 {
+			destination = "{ " + destination + " }"
+		}
+		fmt.Fprintf(&out, " from %s to %s", r.Source, destination)
+		if r.Ports != nil {
+			if r.Ports.First == r.Ports.Last {
+				fmt.Fprintf(&out, " port = %d", r.Ports.First)
+			} else {
+				fmt.Fprintf(&out, " port %d:%d", r.Ports.First, r.Ports.Last)
+			}
+		}
+		if r.Action == domain.ActionRoute {
+			if r.Protocol != nil && *r.Protocol == 6 {
+				out.WriteString(" flags S/SA")
+			}
+			out.WriteString(" keep state")
+		}
+		fmt.Fprintf(&out, " label %q\n", r.UUID)
+	}
+	return []byte(out.String())
+}
+
+func ValidOPNsensePolicyPreparation(p domain.OPNsensePolicyPreparation) bool {
+	if p.SchemaVersion != domain.OPNsensePolicyPreparationVersion || p.Program.SchemaVersion != domain.OPNsensePolicyVersion || len(p.Program.Rules) == 0 || len(p.Program.Rules) > MaxOPNsensePolicyRules || len(p.OriginalRows) == 0 {
+		return false
+	}
+	for _, d := range []string{p.NativeUnmanagedDigest, p.CandidateGroupDigest, p.ProtectionGroupDigest, p.GroupBeforeDigest, p.ExternalModelDigest, p.NativeBeforeDigest, p.NativeCandidateDigest, p.PathDigest} {
+		if !validPathDigest(d) {
+			return false
+		}
+	}
+	rendered := RenderOPNsensePolicy(p.Program)
+	return len(rendered) != 0 && p.NativeCandidateDigest == policyDigest(rendered)
+}
+
+func OPNsensePolicyBlockingProgram(p domain.OPNsensePolicyProgram) (domain.OPNsensePolicyProgram, error) {
+	block := domain.Action{Kind: domain.ActionBlock}
+	return CompileOPNsensePolicyProgram(p.Model.TenantID, domain.Policy{Default: &block}, p.Model)
+}
+
+func policyPrefixList(prefixes []netip.Prefix, separator string) string {
+	values := make([]string, len(prefixes))
+	for i, p := range prefixes {
+		values[i] = p.String()
+	}
+	return strings.Join(values, separator)
+}
+func coalesceOPNsensePolicyRules(lease string, rules []domain.OPNsensePolicyRule) []domain.OPNsensePolicyRule {
+	result := []domain.OPNsensePolicyRule{}
+	positions := map[string]int{}
+	for _, r := range rules {
+		destinations := r.Destinations
+		r.UUID = ""
+		r.Destinations = nil
+		raw, _ := json.Marshal(r)
+		key := string(raw)
+		if i, found := positions[key]; found {
+			result[i].Destinations = append(result[i].Destinations, destinations...)
+		} else {
+			positions[key] = len(result)
+			r.Destinations = destinations
+			result = append(result, r)
+		}
+	}
+	for i := range result {
+		r := &result[i]
+		slices.SortFunc(r.Destinations, func(a, b netip.Prefix) int {
+			if n := a.Addr().Compare(b.Addr()); n != 0 {
+				return n
+			}
+			return a.Bits() - b.Bits()
+		})
+		raw, _ := json.Marshal(*r)
+		sum := sha256.Sum256(append([]byte("switchyard/pf-policy/v2/"+lease+"\x00"), raw...))
+		sum[6] = (sum[6] & 15) | 0x50
+		sum[8] = (sum[8] & 63) | 0x80
+		id := hex.EncodeToString(sum[:16])
+		r.UUID = id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
+	}
+	return result
+}

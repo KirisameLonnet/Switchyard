@@ -109,6 +109,15 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "freeze-openwrt-policy-capabilities" {
 		return runFreezeOpenWrtPolicyCapabilities(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "compile-opnsense-policy" {
+		return runCompileOPNsensePolicy(args[1:], out)
+	}
+	if len(args) != 0 && args[0] == "freeze-opnsense-policy-capabilities" {
+		return runFreezeOPNsensePolicyCapabilities(args[1:], out)
+	}
+	if len(args) != 0 && args[0] == "node-opnsense-policy" {
+		return runNodeOPNsensePolicy(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "compile-openwrt-policy" {
 		return runCompileOpenWrtPolicy(args[1:], out)
 	}

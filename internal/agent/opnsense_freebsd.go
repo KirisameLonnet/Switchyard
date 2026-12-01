@@ -20,6 +20,7 @@ const opnsenseJournalSchema = "switchyard.node-opnsense-gateway.v1"
 const opnsenseJournalLimit = 384 << 10
 
 type OPNsenseAssignment struct {
+	Policy                       *domain.OPNsensePolicyPreparation
 	stageTakeover                *domain.SignedRouteTakeover
 	stageRouteAssignment         domain.RouteStageAssignment
 	stageRecoverySigner          domain.NodeRecoverySigner
@@ -95,6 +96,9 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 	if err != nil {
 		return empty, err
 	}
+	if assignment.Policy != nil {
+		return ApplyOPNsensePolicy(ctx, management, authorize)
+	}
 	p := assignment.Permit
 	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
 	if err != nil || !time.Now().Before(expiry) || p.TargetRevision == 0 || p.TargetRevision <= p.ExpectedCurrentRevision ||
@@ -112,6 +116,10 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 		return empty, err
 	}
 	defer journal.close()
+	policy, policyErr := readOPNsensePolicy(journal)
+	if policyErr != nil || policy.Phase != "" && policy.Phase != "restored" {
+		return empty, ErrOPNsenseNode
+	}
 	return applyOPNsenseGatewayLocked(ctx, journal, management, assignment, expiry, authorize)
 }
 

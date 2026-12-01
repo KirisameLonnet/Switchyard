@@ -159,7 +159,7 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 		target.stagedScopes, err = compiler.StagedRouteReleaseActivations(artifact, work.TenantID, work.PlanHash)
 	case compiler.MixedRoutePlanSchema:
 		target.plans, target.pfPlans, err = compiler.MixedRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
-	case compiler.OPNsenseRoutePlanSchema:
+	case compiler.OPNsenseRoutePlanSchema, compiler.OPNsensePolicyReleaseSchema:
 		target.pfPlans, err = compiler.OPNsenseRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
 	case compiler.OpenWrtBlockReleaseSchema:
 		return empty, at, nil

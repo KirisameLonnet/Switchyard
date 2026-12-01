@@ -1,0 +1,215 @@
+//go:build freebsd
+
+package agent
+
+import (
+	"context"
+	"errors"
+	"os"
+	"reflect"
+	"time"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/opnsense"
+)
+
+const opnsensePolicyJournal = "opnsense-policy.json"
+const opnsensePolicyJournalLimit = 4 << 20
+
+type opnsensePolicyRecord struct {
+	SchemaVersion string                           `json:"schemaVersion"`
+	Phase         string                           `json:"phase"`
+	Permit        domain.OPNsensePlanPermit        `json:"permit"`
+	Preparation   domain.OPNsensePolicyPreparation `json:"preparation"`
+	Management    string                           `json:"managementPathSha256"`
+	PreparedAt    time.Time                        `json:"preparedAt"`
+	Deadline      time.Time                        `json:"deadline"`
+	Result        *OPNsenseInstallResult           `json:"result,omitempty"`
+	Previous      *opnsensePolicyRecord            `json:"previous,omitempty"`
+}
+
+func (r opnsensePolicyRecord) valid() bool {
+	expiry, err := time.Parse(time.RFC3339, r.Permit.ExpiresAt)
+	if err != nil || r.SchemaVersion != "switchyard.opnsense-policy-journal.v2" || !compiler.ValidOPNsensePolicyPreparation(r.Preparation) || !validJournalDigest(r.Management) || r.PreparedAt.IsZero() || !r.Deadline.After(r.PreparedAt) || r.Deadline.Sub(r.PreparedAt) > 90*time.Second || r.Deadline.After(expiry) || r.Permit.NodeFence == 0 {
+		return false
+	}
+	m := r.Preparation.Program.Model
+	p := r.Permit
+	if m.TenantID != p.TenantID || m.NodeID != p.NodeID || m.NamespaceID != p.NamespaceID || len(p.Leases) != 1 || p.Leases[0] != (domain.OPNsenseRuleLease{UUID: m.Lease.AnchorUUID, Lease: m.Lease.ID}) {
+		return false
+	}
+	if r.Previous != nil && (r.Previous.Previous != nil || !r.Previous.valid() || r.Previous.Phase != "verified") {
+		return false
+	}
+	switch r.Phase {
+	case "protecting", "activating", "restoring", "restored", "conflict":
+		return r.Result == nil
+	case "verified":
+		return r.Result != nil && r.Previous == nil && r.Result.PlanHash == p.PlanHash && r.Result.TargetRevision == p.TargetRevision && r.Result.NodeFence == p.NodeFence && r.Result.OperationID == p.OperationID && r.Result.Management == r.Management && validJournalDigest(r.Result.RulesDigest)
+	}
+	return false
+}
+func (r opnsensePolicyRecord) save(j *nodeJournal) error {
+	if !r.valid() {
+		return ErrJournal
+	}
+	return j.writeRecord(opnsensePolicyJournal, opnsensePolicyJournalLimit, r)
+}
+func readOPNsensePolicy(j *nodeJournal) (opnsensePolicyRecord, error) {
+	var r opnsensePolicyRecord
+	found, err := j.readRecord(opnsensePolicyJournal, opnsensePolicyJournalLimit, &r)
+	if err != nil || found && !r.valid() {
+		return opnsensePolicyRecord{}, ErrJournal
+	}
+	return r, nil
+}
+
+func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath, authorize func(context.Context) (OPNsenseAssignment, error)) (OPNsenseInstallResult, error) {
+	var empty OPNsenseInstallResult
+	if ctx == nil || authorize == nil || os.Geteuid() != 0 {
+		return empty, ErrOPNsenseNode
+	}
+	a, err := authorize(ctx)
+	if err != nil {
+		return empty, err
+	}
+	if a.Policy == nil || !compiler.ValidOPNsensePolicyPreparation(*a.Policy) {
+		return empty, ErrOPNsenseNode
+	}
+	p := a.Permit
+	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
+	if err != nil || !time.Now().Before(expiry) {
+		return empty, ErrOPNsenseDeadline
+	}
+	if err := ensureOPNsenseJournalDirectory(); err != nil {
+		return empty, err
+	}
+	j, err := openNodeJournal(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer j.close()
+	var legacy opnsenseJournalRecord
+	found, err := j.readRecord(opnsenseJournalName, opnsenseJournalLimit, &legacy)
+	if err != nil || found && (!legacy.valid() || legacy.Phase != "restored") {
+		return empty, ErrOPNsenseNode
+	}
+	old, err := readOPNsensePolicy(j)
+	if err != nil {
+		return empty, err
+	}
+	verify := func() error {
+		latest, err := authorize(ctx)
+		if err != nil || !reflect.DeepEqual(a, latest) || !time.Now().Before(expiry) {
+			return errors.Join(ErrOPNsenseNode, err)
+		}
+		return nil
+	}
+	if old.Phase == "verified" && reflect.DeepEqual(old.Permit, p) {
+		if !reflect.DeepEqual(old.Preparation, *a.Policy) {
+			return empty, ErrOPNsenseNode
+		}
+		digest, err := opnsense.ObservePolicy(ctx, *a.Policy)
+		if err != nil || digest != old.Result.RulesDigest {
+			return empty, errors.Join(ErrOPNsenseNode, err)
+		}
+		path, err := opnsense.ObserveManagementPath(ctx, management, a.DataDevices)
+		if err != nil || path != old.Management {
+			return empty, errors.Join(opnsense.ErrManagementPath, err)
+		}
+		return *old.Result, verify()
+	}
+	if old.Phase != "" && old.Phase != "restored" && old.Phase != "verified" {
+		return empty, ErrOPNsenseNode
+	}
+	if err := requireOPNsenseWatch(j); err != nil {
+		return empty, err
+	}
+	fresh, err := opnsense.PreparePolicy(ctx, a.Policy.Program)
+	if err != nil || !reflect.DeepEqual(fresh, *a.Policy) {
+		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
+	path, err := opnsense.ObserveManagementPath(ctx, management, a.DataDevices)
+	if err != nil {
+		return empty, err
+	}
+	now := time.Now().UTC()
+	deadline := now.Add(90 * time.Second)
+	if expiry.Before(deadline) {
+		deadline = expiry
+	}
+	r := opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", Phase: "protecting", Permit: p, Preparation: *a.Policy, Management: path, PreparedAt: now, Deadline: deadline}
+	if p.ExpectedCurrentRevision != 0 {
+		if old.Phase != "verified" || old.Permit.TargetRevision != p.ExpectedCurrentRevision || old.Permit.ReleaseResourceID != p.ReleaseResourceID || old.Permit.AuthorityEpoch != p.AuthorityEpoch || old.Permit.AuthorityGeneration != p.AuthorityGeneration || old.Permit.NodeFence >= p.NodeFence || old.Preparation.CandidateGroupDigest != r.Preparation.GroupBeforeDigest || old.Management != path {
+			return empty, ErrOPNsenseNode
+		}
+		r.Previous = &old
+	} else if !a.UnconfirmedInitial || old.Phase == "verified" {
+		return empty, ErrOPNsenseNode
+	}
+	if err := r.save(j); err != nil {
+		return empty, err
+	}
+	apply, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	err = opnsense.WritePolicy(apply, j.lock, r.Preparation, true, verify)
+	if err == nil {
+		err = opnsense.KillPolicyStates(apply, r.Preparation.Program)
+	}
+	if err == nil {
+		r.Phase = "activating"
+		err = r.save(j)
+	}
+	if err == nil {
+		err = opnsense.WritePolicy(apply, j.lock, r.Preparation, false, verify)
+	}
+	var digest string
+	if err == nil {
+		digest, err = opnsense.ObservePolicy(apply, r.Preparation)
+	}
+	if err == nil {
+		var current string
+		current, err = opnsense.ObserveManagementPath(apply, management, a.DataDevices)
+		if err == nil && current != path {
+			err = opnsense.ErrManagementPath
+		}
+	}
+	if err == nil {
+		err = verify()
+	}
+	if err == nil {
+		err = errors.Join(apply.Err(), requireOPNsenseWatch(j))
+	}
+	if err == nil && !time.Now().Before(deadline) {
+		err = ErrOPNsenseDeadline
+	}
+	if err == nil {
+		result := OPNsenseInstallResult{ObservedAt: time.Now().UTC(), PlanHash: p.PlanHash, TargetRevision: p.TargetRevision, OperationID: p.OperationID, NodeFence: p.NodeFence, RulesDigest: digest, Management: path}
+		r.Phase = "verified"
+		r.Result = &result
+		r.Previous = nil
+		if err = r.save(j); err == nil {
+			return result, nil
+		}
+	}
+	recovery, stop := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
+	defer stop()
+	return empty, errors.Join(err, restoreOPNsensePolicy(recovery, j, r))
+}
+func restoreOPNsensePolicy(ctx context.Context, j *nodeJournal, r opnsensePolicyRecord) error {
+	r.Phase = "restoring"
+	r.Result = nil
+	if err := r.save(j); err != nil {
+		return err
+	}
+	if err := opnsense.RestorePolicy(ctx, j.lock, r.Preparation); err != nil {
+		r.Phase = "conflict"
+		return errors.Join(err, r.save(j))
+	}
+	if r.Previous != nil {
+		return r.Previous.save(j)
+	}
+	r.Phase = "restored"
+	return r.save(j)
+}

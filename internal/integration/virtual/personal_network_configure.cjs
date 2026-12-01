@@ -160,7 +160,7 @@ async function main() {
   if(selected[0]==='dhcp'){
     await command('openwrt','wget -q -O /tmp/wrt-dhcp.sh http://10.0.2.2:18080/wrt-dhcp.sh && sh /tmp/wrt-dhcp.sh');
     await command('opnsense','fetch -q -o /tmp/pf-dhcp.php http://10.0.2.2:18080/pf-dhcp.php && php /tmp/pf-dhcp.php && configctl dnsmasq restart');
-    await Promise.all([...clients('wrt'),...clients('pf')].map(r=>command(r.name,`udhcpc -n -q -i eth1 -x hostname:${r.name} -t 3 -T 2`)));
+    await Promise.all([...clients('wrt'),...clients('pf')].map(r=>command(r.name,`udhcpc -b -i eth1 -p /run/udhcpc-eth1.pid -x hostname:${r.name} -t 3 -T 2`)));
     return;
   }
   if (selected.includes('openwrt')) await command('openwrt', 'ip link set eth0 nomaster || true; ip addr replace 10.0.2.15/24 dev eth0; ip link set eth0 up; wget -q -O /tmp/lab-setup.sh http://10.0.2.2:18080/openwrt.sh && sh /tmp/lab-setup.sh');

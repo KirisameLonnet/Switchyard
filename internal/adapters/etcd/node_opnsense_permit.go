@@ -89,6 +89,10 @@ func opnsenseLeasesMatch(leases []domain.OPNsenseRuleLease, plan compiler.OPNsen
 }
 
 func opnsensePlanLeases(plan compiler.OPNsenseNativePlan) []domain.OPNsenseRuleLease {
+	if plan.Policy != nil {
+		lease := plan.Policy.Program.Model.Lease
+		return []domain.OPNsenseRuleLease{{UUID: lease.AnchorUUID, Lease: lease.ID}}
+	}
 	actual := make([]domain.OPNsenseRuleLease, 0, len(plan.Routes))
 	for _, route := range plan.Routes {
 		if len(route.Candidates) == 0 {

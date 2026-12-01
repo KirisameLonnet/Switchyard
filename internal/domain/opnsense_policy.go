@@ -1,0 +1,65 @@
+package domain
+
+import "net/netip"
+
+const OPNsensePolicyVersion = "switchyard.opnsense-policy.v2"
+const OPNsensePolicyPreparationVersion = "switchyard.opnsense-policy-preparation.v2"
+
+type OPNsensePolicySource struct {
+	SubjectID    string       `json:"subjectId"`
+	InterfaceKey string       `json:"interfaceKey"`
+	Device       string       `json:"device"`
+	Source       netip.Prefix `json:"source"`
+}
+type OPNsensePolicyEgress struct {
+	ID         string          `json:"id"`
+	Gateway    OPNsenseGateway `json:"gateway"`
+	MinimumMTU uint32          `json:"minimumMtu"`
+}
+type OPNsensePolicyLease struct {
+	ID         string `json:"id"`
+	AnchorUUID string `json:"anchorUuid"`
+	Sequence   uint32 `json:"sequence"`
+}
+type OPNsensePolicyModel struct {
+	TenantID      string                 `json:"tenantId"`
+	NodeID        string                 `json:"nodeId"`
+	NamespaceID   string                 `json:"namespaceId"`
+	SystemVersion string                 `json:"systemVersion"`
+	Lease         OPNsensePolicyLease    `json:"lease"`
+	Scope         LinuxBlockScope        `json:"scope"`
+	Sources       []OPNsensePolicySource `json:"sources"`
+	Egresses      []OPNsensePolicyEgress `json:"egresses"`
+}
+type OPNsensePolicyRule struct {
+	UUID         string           `json:"uuid"`
+	SubjectID    string           `json:"subjectId"`
+	RuleID       string           `json:"ruleId"`
+	InterfaceKey string           `json:"interfaceKey"`
+	Device       string           `json:"device"`
+	Source       netip.Prefix     `json:"source"`
+	Destinations []netip.Prefix   `json:"destinations"`
+	Protocol     *uint8           `json:"protocol,omitempty"`
+	Ports        *PortRange       `json:"ports,omitempty"`
+	Action       ActionKind       `json:"action"`
+	EgressID     string           `json:"egressId,omitempty"`
+	Gateway      *OPNsenseGateway `json:"gateway,omitempty"`
+}
+type OPNsensePolicyProgram struct {
+	SchemaVersion string               `json:"schemaVersion"`
+	Model         OPNsensePolicyModel  `json:"model"`
+	Rules         []OPNsensePolicyRule `json:"rules"`
+}
+type OPNsensePolicyPreparation struct {
+	SchemaVersion         string                `json:"schemaVersion"`
+	Program               OPNsensePolicyProgram `json:"program"`
+	OriginalRows          []string              `json:"originalRows"`
+	CandidateGroupDigest  string                `json:"candidateGroupSha256"`
+	ProtectionGroupDigest string                `json:"protectionGroupSha256"`
+	GroupBeforeDigest     string                `json:"groupBeforeSha256"`
+	ExternalModelDigest   string                `json:"externalModelSha256"`
+	NativeUnmanagedDigest string                `json:"nativeUnmanagedSha256"`
+	NativeBeforeDigest    string                `json:"nativeBeforeSha256"`
+	NativeCandidateDigest string                `json:"nativeCandidateSha256"`
+	PathDigest            string                `json:"pathSha256"`
+}

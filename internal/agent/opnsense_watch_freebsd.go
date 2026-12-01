@@ -160,6 +160,24 @@ func recoverExpiredOPNsenseGateway(ctx context.Context, now time.Time) (string, 
 		return "", err
 	}
 	defer journal.close()
+	policy, err := readOPNsensePolicy(journal)
+	if err != nil {
+		return "", err
+	}
+	if policy.Phase != "" && policy.Phase != "restored" {
+		if policy.Phase == "verified" || policy.Phase == "conflict" {
+			return "", nil
+		}
+		if policy.Phase != "restoring" && !now.Before(policy.PreparedAt) && now.Before(policy.Deadline) {
+			return "", nil
+		}
+		recovery, cancel := context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+		if err := restoreOPNsensePolicy(recovery, journal, policy); err != nil {
+			return "", err
+		}
+		return policy.Permit.PlanHash, nil
+	}
 	fence, fenced, err := readRouteAuthorityFence(journal, nil)
 	if err != nil {
 		return "", err

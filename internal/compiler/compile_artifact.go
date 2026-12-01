@@ -43,6 +43,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return LinuxWireGuardReleaseCompiler, nil
 		case LinuxWireGuardRangeCapabilitiesSchema:
 			return LinuxWireGuardRangeReleaseCompiler, nil
+		case OPNsensePolicyCapabilitiesSchema:
+			return OPNsensePolicyReleaseCompiler, nil
 		case OPNsenseRouteCapabilitiesSchema:
 			return OPNsenseRouteReleaseCompiler, nil
 		case MixedRouteCapabilitiesSchema:
@@ -126,6 +128,12 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 			return nil, "", err
 		}
 		compilation, hash = plan, plan.PlanHash
+	case OPNsensePolicyReleaseCompiler:
+		plan, err := compileOPNsensePolicyRelease(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		compilation, hash = plan, plan.PlanHash
 	case OPNsenseRouteReleaseCompiler:
 		plan, err := compileOPNsenseRoutes(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
@@ -175,6 +183,11 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 			return ErrCompile
 		}
 		_, err = readOpenWrtRoutedObservations(tenant, byKind)
+	case OPNsensePolicyReleaseCompiler:
+		if version != backend {
+			return ErrCompile
+		}
+		_, err = readOPNsensePolicyObservations(tenant, byKind)
 	case OPNsenseRouteReleaseCompiler:
 		_, err = readOPNsenseObservations(tenant, byKind)
 	case MixedRouteReleaseCompiler:
