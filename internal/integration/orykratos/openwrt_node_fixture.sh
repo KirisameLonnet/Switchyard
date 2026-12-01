@@ -20,6 +20,9 @@ prepare_formal_openwrt_node() {
       if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = routed-lease ]; then
         cp "$root/internal/integration/virtual/openwrt_routed_lease_guest.sh" "$work/openwrt-payload/routed-lease.sh"
         cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh"
+        if [ "${SWITCHYARD_OPENWRT_ROUTED_REBOOT:-0}" = 1 ]; then
+          cp "$root/internal/integration/virtual/openwrt_routed_reboot_guest.sh" "$work/openwrt-payload/routed-reboot.sh"
+        fi
       fi
       ;;
     signed-receipt) cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh" ;;
@@ -66,7 +69,10 @@ exercise_formal_openwrt_node() {
         -device virtio-net-pci,netdev=ingress,mac=52:54:00:31:00:01 \
         -netdev dgram,id=egress,local.type=unix,local.path=/exchange/out-router.sock,remote.type=unix,remote.path=/exchange/out-peer.sock \
         -device virtio-net-pci,netdev=egress,mac=52:54:00:31:00:02
-      if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" != successor ]; then set -- -no-reboot "$@"; fi
+      if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" != successor ] &&
+         { [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" != routed-lease ] || [ "${SWITCHYARD_OPENWRT_ROUTED_REBOOT:-0}" != 1 ]; }; then
+        set -- -no-reboot "$@"
+      fi
       ;;
     *) set -- -no-reboot ;;
   esac

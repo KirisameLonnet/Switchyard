@@ -13668,7 +13668,7 @@ tasks:
 
   - id: icsm-1063
     title: 交付 OpenWrt 受控原生路由出口与平台故障验收
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-973
@@ -13678,17 +13678,9 @@ tasks:
       - icsm-91
       - icsm-92
       - icsm-132
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-12-01T02:09:39.613Z
-      until: 2026-12-01T14:09:39.613Z
-      epoch: 1
-    notes: 1110 到 1118 覆盖双栈去回程、原生报文与重载补偿、正式发布许可、节点安装及双 Work 签名确认。1119 验证真实管理 TCP 失联时恢复前序阻断、出口下线并由 netifd 恢复、正常重载及错误下一跳保护对原 TCP 套接字的语义。未确认路由批次的整机重启仍待验，保持 active。
+    notes: 1110 到 1118 覆盖双栈去回程、原生报文与重载补偿、正式发布许可、节点安装及双 Work 签名确认。1119 验证真实管理 TCP 失联恢复、出口下线并由 netifd 恢复和原 TCP 套接字的语义。1120 验证原生路由写后确认前整机重启，procd 恢复已签名阻断、受管报文被阻断、独立流量与双 Work 确认修订保持一致。适用 OpenWrt 25.12.6 x86/64、单租约静态出口和每地址族一组主机对。
 
   - id: icsm-1070
     title: Elicit six-part quality scenario for icsm-84

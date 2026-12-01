@@ -106,7 +106,7 @@ async function run() {
       } catch { return false; }
     }, 25000, 'formal permit issuance');
     send('SWY_OPENWRT_RUN');
-    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|LUCI|SIGNED|ROUTE_PREP|ROUTED_SIGNED|EXIT)=(.+)\r?\n/m;
+    const boundary = /^SWY_OPENWRT_(?:RESULT|REBOOT|PACKETS|LUCI|SIGNED|ROUTE_PREP|ROUTED_SIGNED|ROUTED_REBOOT|EXIT)=(.+)\r?\n/m;
     let result = await read(boundary, 75000, 'verified native activation or recovery');
     if (result === 'before') {
       for (const phase of ['before', 'after']) {
@@ -148,26 +148,38 @@ async function run() {
         } catch { return false; }
       }, 24000, 'verified route publication');
       send('SWY_OPENWRT_ROUTE_PUBLISHED');
-      const signed = await read(boundary, 35000, 'native routed signature');
-      if (!signed.startsWith('{') || JSON.parse(signed).installation?.schemaVersion !== 'switchyard.openwrt-routed-installation.v1') {
-        throw new Error(`OpenWrt routed signature failed: ${signed}`);
-      }
-      publish('/tmp/swy-openwrt-routed-proof.json', JSON.parse(signed));
-      await until(() => {
-        try {
-          execFileSync('docker', ['exec', '--user', '10000', control, 'test', '-f', '/tmp/swy-openwrt-routed-report'], { timeout: 4000 });
-          return true;
-        } catch { return false; }
-      }, 24000, 'routed signature checks');
-      send('SWY_OPENWRT_ROUTED_REPORT');
-      const reported = await read(/^SWY_OPENWRT_(?:ROUTED_REPORTED|EXIT)=(.+)\r?\n/m, 26000, 'actual routed reports to both Work replicas');
-      if (reported !== 'ok') throw new Error(`OpenWrt routed report failed: ${reported}`);
-      publish('/tmp/swy-openwrt-routed-reported', true);
-      result = await read(boundary, 30000, 'native routed packet activation');
-      for (const phase of ['routed-active', 'routed-reload', 'routed-link-down', 'routed-link-restored', 'routed-terminal', 'routed-guard']) {
-        if (result !== phase) throw new Error(`Unexpected OpenWrt routed packet phase: ${result}`);
+      const next = await read(boundary, 35000, 'native routed signature or pending reboot');
+      if (process.env.SWITCHYARD_OPENWRT_ROUTED_REBOOT === '1') {
+        if (next !== 'pending') throw new Error(`Missing pending OpenWrt routed reboot: ${next}`);
+        await openShell();
+        await runGuestScript('routed-reboot.sh');
+        const phase = await read(boundary, 36000, 'restored routed blocking packets');
+        if (phase !== 'routed-boot-restored') throw new Error(`Missing restored route packet checkpoint: ${phase}`);
         await checkPackets(phase);
-        result = await read(boundary, 30000, 'native result after routed packet probes');
+        const recovered = await read(/^SWY_OPENWRT_(?:ROUTED_RESTORED|EXIT)=(.+)\r?\n/m, 8000, 'durable routed rollback after reboot');
+        publish('/tmp/swy-openwrt-routed-reboot.json', JSON.parse(recovered));
+        result = await read(boundary, 8000, 'native reboot result');
+      } else {
+        if (!next.startsWith('{') || JSON.parse(next).installation?.schemaVersion !== 'switchyard.openwrt-routed-installation.v1') {
+          throw new Error(`OpenWrt routed signature failed: ${next}`);
+        }
+        publish('/tmp/swy-openwrt-routed-proof.json', JSON.parse(next));
+        await until(() => {
+          try {
+            execFileSync('docker', ['exec', '--user', '10000', control, 'test', '-f', '/tmp/swy-openwrt-routed-report'], { timeout: 4000 });
+            return true;
+          } catch { return false; }
+        }, 24000, 'routed signature checks');
+        send('SWY_OPENWRT_ROUTED_REPORT');
+        const reported = await read(/^SWY_OPENWRT_(?:ROUTED_REPORTED|EXIT)=(.+)\r?\n/m, 26000, 'actual routed reports to both Work replicas');
+        if (reported !== 'ok') throw new Error(`OpenWrt routed report failed: ${reported}`);
+        publish('/tmp/swy-openwrt-routed-reported', true);
+        result = await read(boundary, 30000, 'native routed packet activation');
+        for (const phase of ['routed-active', 'routed-reload', 'routed-link-down', 'routed-link-restored', 'routed-terminal', 'routed-guard']) {
+          if (result !== phase) throw new Error(`Unexpected OpenWrt routed packet phase: ${result}`);
+          await checkPackets(phase);
+          result = await read(boundary, 30000, 'native result after routed packet probes');
+        }
       }
     }
     if (!result.startsWith('{')) throw new Error(`OpenWrt application failed: ${result}`);

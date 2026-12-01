@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1063",
+  "evidence": "icsm-1120",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "89c6c6cb1baf934c189d6f3575efe33279211624",
+    "implementationTree": "d3ac3d520a7427d536ee3edae180c095938e4fa6",
+    "scope": "OpenWrt 原生 fw4 已装载候选、节点尚未确认安装时的整机重启补偿。结果 JSON 另计。"
+  },
+  "environment": {
+    "platform": "OpenWrt 25.12.6 x86/64，QEMU/KVM 签名原镜像，SHA-256 27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162。原生 nftables 1.1.6。",
+    "isolation": "Go 1.27.4、rootless Docker 29.9.3 network-none、两个独立 Linux 端点、双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和独立双 etcd 3.6.17。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_ROUTED_REBOOT=1 SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease SWITCHYARD_QEMU_ROOT=<pinned toolkit> SWITCHYARD_OPENWRT_BASE_IMAGE=<verified 25.12.6 image> SWITCHYARD_OPENWRT_BASE_SHA256=<verified sha256> SWITCHYARD_ETCD_TEST_BINARY=<etcd 3.6.17> DOCKER_HOST=<private rootless daemon> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "testDurationSeconds": 70.31,
+      "transcriptSha256": "a6c34ad90468ce8069f937c012957a8d9288ddac6022dc0994785acbc9fc7aaa",
+      "serialSha256": "14168a6ef63b031d6fe8d1f0639c4dc59a3515a1a57b41310df57155f4878f10"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "f193e73f8319896697c72ada7fac428769fb3c0c",
+      "transcriptSha256": "f8e427a0d85ac23d931edda7af8dfbe90c01039aab41f157c623b67827ef96c7",
+      "scope": "Go 格式、vet、测试、API 生成一致性、现有前端测试和构建、规范及工作区。通过后记录本结果，并通过 ICSM 提交、验收任务。"
+    }
+  ],
+  "verified": [
+    "故障点已通过原生 fw4 装载路由分类器，节点持久化路由批次为 activating，声明摘要与已签名候选一致，尚未生成安装回执。",
+    "同一磁盘覆盖层真实重启，内核 boot ID 改变。procd 恢复原签名阻断与日志，节点声明逐字节匹配重启前基线，获批 UCI 段与独立 fw4 链保持一致。",
+    "两端真实双栈报文验证，受管源被阻断，独立源仍经健康主表到达对端。两台控制器在重启前后均保有已签名确认修订 1，修订 2 未获确认。"
+  ],
+  "limitations": [
+    "单根租约、同节点静态出口、每地址族一个精确主机对。本次重启覆盖已装载但尚未确认的候选。未持续采集来宾启动过程报文。",
+    "实际物理设备及可选 LuCI 仍需独立验收。"
+  ]
+}

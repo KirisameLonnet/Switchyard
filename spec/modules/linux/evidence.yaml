@@ -232,3 +232,24 @@ evidence:
       - icsm-132
     limitations:
       - 单根租约、同节点静态出口，每地址族一个主机对，管理故障作用于虚拟来宾 TCP。未确认路由批次的整机重启由独立原生场景验证。
+  - id: icsm-1120
+    title: OpenWrt 未确认路由在整机重启后由 procd 恢复
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM 和两个 Linux 端点、真实双 Work mTLS 和独立双 etcd 3.6.17。
+    scenario: 原生 fw4 已装载修订 2，持久日志仍是 activating，本地安装结果为空，随后来宾整机重启。新的 boot ID 下 procd 从原节点日志恢复已签名阻断修订 1，原有 UCI、阻断日志、声明和独立规则保留。受管双栈流量被阻断，独立流量通过仍可达的主表。双 Work 保留确认修订 1，修订 2 继续等待确认。
+    version: base 89c6c6c；verification/openwrt-routed-reboot-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 固定镜像的真实 fw4、整机 reboot、boot ID、原生 procd 恢复、持久声明与记录逐字节比较、两个隔离端点实包和双副本 Work 读取。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-91
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 覆盖一个根租约、同节点静态双栈路径及每地址族一组主机对。重启场景验证实际装载后的中断和恢复后的报文及 Work，启动至恢复期间未持续抓包。LuCI、其他固件和物理设备另验。

@@ -533,6 +533,7 @@ elif [ "$mode" = serve-openwrt-node ]; then
   if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = successor ]; then openwrt_test_timeout=255s; fi
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_OPENWRT_TEST_APPLY="${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" \
+    -e SWITCHYARD_OPENWRT_ROUTED_REBOOT="${SWITCHYARD_OPENWRT_ROUTED_REBOOT:-0}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$openwrt_test_timeout" &
   control_test=$!
   exercise_formal_openwrt_node

@@ -107,7 +107,9 @@ func verifyOpenWrtRoutedPublication(t *testing.T, ctx context.Context, dir strin
 	verifyOpenWrtRoutedWork(t, ctx, first, second, query, prior, false)
 	writeServeTestFile(t, "/tmp/swy-openwrt-routed-published", []byte("ok\n"))
 	t.Log("the real dual serve bound the unchanged signed blocking base, rejected a mismatched predecessor and published exact routed Work awaiting a node receipt")
-	verifyOpenWrtRoutedReceipt(t, ctx, dir, intentStore, first, second, query, key, prior, permit, preparation, signingSeed)
+	if os.Getenv("SWITCHYARD_OPENWRT_ROUTED_REBOOT") != "1" {
+		verifyOpenWrtRoutedReceipt(t, ctx, dir, intentStore, first, second, query, key, prior, permit, preparation, signingSeed)
+	}
 	return query
 }
 

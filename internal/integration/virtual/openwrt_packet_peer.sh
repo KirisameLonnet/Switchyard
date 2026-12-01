@@ -6,6 +6,7 @@ test "$(readlink /proc/self/ns/net)" != "$TEST_PARENT_NET_NS"
 test "$(ip -j link show | jq -r 'map(.ifname) | join(",")')" = lo
 direction=$1
 profile=$2
+routed_reboot=$3
 link_pid=''
 server_pid=''
 session_pids=''
@@ -139,6 +140,17 @@ denied 2001:db8:9::42 '[2001:db8:2::2]' 18082 -gt 0
 join_sessions
 echo 'Real IPv4 and IPv6 endpoints traversed OpenWrt before install. Active fw4 blocked both managed sources and preserved independent allowed and native denied traffic.'
 touch /exchange/packets-after-checked
+
+if [ "$profile" = routed-lease ] && [ "$routed_reboot" = 1 ]; then
+  wait_signal packets-routed-boot-restored
+  allowed 10.0.1.42 203.0.113.20
+  allowed 2001:db8:9::42 '[2001:db8:99::20]'
+  denied 10.0.0.42 203.0.113.20 18081 -eq 28
+  denied 2001:db8:1::42 '[2001:db8:99::20]' 18081 -eq 28
+  echo 'After the real routed reboot, the signed block rejected both managed paths and the independent main-table paths still reached the peer.'
+  touch /exchange/packets-routed-boot-restored-checked
+  exit 0
+fi
 
 if [ "$profile" = routed-lease ]; then
   for phase in routed-active routed-reload routed-link-down routed-link-restored routed-terminal routed-guard; do

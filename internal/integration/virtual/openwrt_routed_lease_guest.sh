@@ -82,6 +82,11 @@ set -eu
 if [ "$1" = reload ] && [ -f /tmp/swy-routed-arm-reload ] && [ ! -f /tmp/swy-routed-management-cut ]; then
   /sbin/fw4.swy-native "$@"
   nft --stateless list chain inet fw4 swy_probe_cls | grep -Fq 'switchyard:probe:class:0'
+  if [ -f /tmp/swy/routed-reboot.sh ]; then
+    touch /tmp/swy-routed-before-reboot
+    read -r unhold < /tmp/swy-routed-hold
+    exit 1
+  fi
   nft -f - <<'NFT'
 table inet swy_test_management {
   chain output {
@@ -153,13 +158,41 @@ WRAPPER
   install_routed() {
     switchyard node-openwrt-apply --config /tmp/swy-routed-node.json --management "$management" --routed-lease /tmp/swy-routed-lease.json "$@"
   }
+  routed_journal=/etc/switchyard/fw4-journal/routed.json
   touch /tmp/swy-routed-arm-reload
+  if [ -f /tmp/swy/routed-reboot.sh ]; then
+    mkfifo /tmp/swy-routed-hold
+    install_routed > /tmp/swy-routed-interrupted.json 2>/tmp/swy-routed-interrupted.err &
+    installer=$!
+    for attempt in $(seq 1 15); do
+      if [ -f /tmp/swy-routed-before-reboot ]; then break; fi
+      if ! kill -0 "$installer" 2>/dev/null; then break; fi
+      sleep 1
+    done
+    test -f /tmp/swy-routed-before-reboot || cat /tmp/swy-routed-interrupted.err >&2
+    test -f /tmp/swy-routed-before-reboot
+    kill -0 "$installer"
+    test ! -s /tmp/swy-routed-interrupted.json
+    test "$(jsonfilter -i "$routed_journal" -e '@.phase')" = activating
+    test "$(sha256sum "$definitions" | cut -d ' ' -f1)" = "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.candidateDefinitionsSha256')"
+    checkpoint=/etc/switchyard/routed-reboot-fixture
+    mkdir "$checkpoint"
+    cat /proc/sys/kernel/random/boot_id > "$checkpoint/boot-id"
+    sha256sum /etc/config/network /etc/config/firewall > "$checkpoint/uci-hashes"
+    cp /tmp/swy-block-original.json "$checkpoint/block.json"
+    cp /tmp/swy-block-original.nft "$checkpoint/definitions.nft"
+    cp /tmp/swy-result.json "$checkpoint/block-result.json"
+    mv /sbin/fw4.swy-native /sbin/fw4
+    sync
+    printf 'SWY_OPENWRT_ROUTED_REBOOT=pending\n'
+    reboot -f
+    exit 1
+  fi
   if install_routed > /tmp/swy-routed-failed.json 2>/tmp/swy-routed-failed.err; then exit 1; fi
   test -f /tmp/swy-routed-management-cut || cat /tmp/swy-routed-failed.err >&2
   test -f /tmp/swy-routed-management-cut
   test ! -s /tmp/swy-routed-failed.json
   grep -Fq 'OpenWrt independent management path could not be verified' /tmp/swy-routed-failed.err
-  routed_journal=/etc/switchyard/fw4-journal/routed.json
   test "$(jsonfilter -i "$routed_journal" -e '@.phase')" = restored
   cmp /tmp/swy-block-original.json "$journal"
   cmp /tmp/swy-block-original.nft "$definitions"

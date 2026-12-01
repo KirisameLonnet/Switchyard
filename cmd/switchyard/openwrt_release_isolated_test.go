@@ -136,7 +136,20 @@ func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string,
 		}
 		verifyOpenWrtLiveApplication(t, ctx, p, awaitReport)
 		if routedQuery != "" {
-			verifyOpenWrtRoutedWork(t, ctx, first, second, routedQuery, p, true)
+			rebooted := os.Getenv("SWITCHYARD_OPENWRT_ROUTED_REBOOT") == "1"
+			verifyOpenWrtRoutedWork(t, ctx, first, second, routedQuery, p, !rebooted)
+			if rebooted {
+				var recovery struct {
+					Phase   string `json:"phase"`
+					OldBoot string `json:"oldBoot"`
+					NewBoot string `json:"newBoot"`
+				}
+				if readAuthorizeInput("/tmp/swy-openwrt-routed-reboot.json", &recovery, 8<<10) != nil || recovery.Phase != "restored" ||
+					len(recovery.OldBoot) != 36 || len(recovery.NewBoot) != 36 || recovery.OldBoot == recovery.NewBoot {
+					t.Fatal("the pending OpenWrt routed batch did not restore across an actual reboot")
+				}
+				t.Log("OpenWrt procd restored the signed blocker after a real reboot of the applied but unconfirmed routed Work; both replicas retained revision 1")
+			}
 			return
 		}
 		if os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "successor" {
