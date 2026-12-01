@@ -101,6 +101,7 @@ type AtomicCommit struct {
 	ExpectedRevision   uint64
 	PlanHash           string
 	AuthorizationFence domain.AuthFencePreconditions
+	AuditAuthorization *domain.AuditAuthorization
 	// These are set only after independent authorization of the exact
 	// referenced policy and (for preview) current baseline. They are neither
 	// request data nor credentials and do not change the replay digest.
@@ -154,6 +155,7 @@ type CommitStore interface {
 type CommitService struct {
 	store      CommitStore
 	authorizer Authorizer
+	audit      AuditAttemptRecorder
 }
 
 func NewCommitService(store CommitStore, authorizer Authorizer) (*CommitService, error) {
@@ -161,6 +163,19 @@ func NewCommitService(store CommitStore, authorizer Authorizer) (*CommitService,
 		return nil, fmt.Errorf("store and authorizer are required")
 	}
 	return &CommitService{store: store, authorizer: authorizer}, nil
+}
+
+// NewAuditedCommitService also persists outcomes that did not establish a publication.
+func NewAuditedCommitService(store CommitStore, authorizer Authorizer, recorder AuditAttemptRecorder) (*CommitService, error) {
+	service, err := NewCommitService(store, authorizer)
+	if err != nil {
+		return nil, err
+	}
+	if isNilCommitDependency(recorder) {
+		return nil, fmt.Errorf("audit recorder is required")
+	}
+	service.audit = recorder
+	return service, nil
 }
 
 // Submit authorizes a change, freezes its content, computes its digest, and
@@ -205,7 +220,7 @@ type egressTargetCommitStore interface {
 	CommitEgressTarget(context.Context, AtomicCommit) (CommitResult, error)
 }
 
-func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind commitKind) (_ CommitResult, err error) {
+func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind commitKind) (_ CommitResult, outcome error) {
 	if s == nil || isNilCommitDependency(s.store) || isNilCommitDependency(s.authorizer) {
 		return CommitResult{}, ErrServiceNotConfigured
 	}
@@ -220,7 +235,7 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 	}
 	ctx, done := observability.Begin(ctx, "api", "publish", trace.SpanKindInternal)
 	observability.OperationID(ctx, request.RequestID)
-	defer func() { done(err) }()
+	defer func() { done(outcome) }()
 	switch request.Precondition {
 	case CreateIfAbsent:
 		if request.ExpectedRevision != 0 {
@@ -241,6 +256,18 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 	}
 	transaction.Digest = commitDigest(transaction)
 	contentHash := sha256.Sum256(content)
+	authorize := s.authorizer.AuthorizeCommit
+	if s.audit != nil {
+		if authorizer, ok := s.authorizer.(commitAuditAuthorizer); ok {
+			authorize = authorizer.AuthorizeCommitAudit
+		}
+		defer func() {
+			if outcome != nil && recordAuditAttempt(ctx, s.audit, transaction, kind.auditMutation(), hex.EncodeToString(contentHash[:]), outcome) != nil {
+				outcome = ErrOutcomeUnknown
+			}
+		}()
+	}
+	use := domain.AuthUseRequest{TenantID: request.TenantID, ActorID: request.ActorID, ResourceID: request.ResourceID, Operation: CommitIntentOperation}
 	validated := false
 	var binding domain.RoleBindingIntent
 	var egress domain.EgressTargetIntent
@@ -250,7 +277,8 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 		if err := ctx.Err(); err != nil {
 			return CommitResult{}, err
 		}
-		grant, err := s.authorizer.AuthorizeCommit(ctx, request.ActorID, request.TenantID, request.ResourceID)
+		transaction.AuditAuthorization = nil
+		grant, err := authorize(ctx, request.ActorID, request.TenantID, request.ResourceID)
 		if canceled := ctx.Err(); canceled != nil {
 			return CommitResult{}, canceled
 		}
@@ -259,16 +287,17 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 				return CommitResult{}, ErrAuthorizationUnknown
 			}
 			if onlyErrorCause(err, ErrForbidden) {
+				transaction.AuditAuthorization = auditAuthorization(grant, use, false)
 				return CommitResult{}, ErrForbidden
 			}
 			return CommitResult{}, ErrAuthorizationUnknown
 		}
-		use := domain.AuthUseRequest{TenantID: request.TenantID, ActorID: request.ActorID, ResourceID: request.ResourceID, Operation: CommitIntentOperation}
 		fence, err := AuthorizeFenceUse(grant.Fence, grant.Epoch, use, grant.Decision)
 		if err != nil {
 			return CommitResult{}, ErrAuthorizationUnknown
 		}
 		transaction.AuthorizationFence = fence
+		transaction.AuditAuthorization = auditAuthorization(grant, use, true)
 		transaction.Content = append([]byte(nil), content...)
 		prior, found, err := s.store.LookupReplay(ctx, transaction)
 		if err != nil {

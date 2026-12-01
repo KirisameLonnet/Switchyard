@@ -6,6 +6,61 @@ info:
     title: ""
     version: 0.0.1
 paths:
+    /v1/audit/event:
+        get:
+            tags:
+                - AuditService
+            operationId: AuditService_GetAuditEvent
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                - name: eventId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.GetAuditEventResponse'
+    /v1/audit/events:
+        get:
+            tags:
+                - AuditService
+            operationId: AuditService_ListAuditEvents
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListAuditEventsResponse'
     /v1/commit-work:
         get:
             tags:
@@ -560,6 +615,86 @@ paths:
                                 $ref: '#/components/schemas/switchyard.v1.SubmitRoleBindingResponse'
 components:
     schemas:
+        switchyard.v1.AuditAuthorization:
+            type: object
+            properties:
+                authorityEpoch:
+                    type: string
+                generation:
+                    type: string
+                revision:
+                    type: string
+                stateDigest:
+                    type: string
+                policyVersion:
+                    type: string
+                policyDigest:
+                    type: string
+                allowed:
+                    type: boolean
+        switchyard.v1.AuditEvent:
+            type: object
+            properties:
+                eventId:
+                    type: string
+                    description: The ID of a successful event is also its Work ID.
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                actorId:
+                    type: string
+                requestId:
+                    type: string
+                requestDigest:
+                    type: string
+                mutation:
+                    enum:
+                        - AUDIT_MUTATION_UNSPECIFIED
+                        - AUDIT_MUTATION_INTENT
+                        - AUDIT_MUTATION_ROLE_BINDING
+                        - AUDIT_MUTATION_OBJECT_LIBRARY
+                        - AUDIT_MUTATION_EGRESS_TARGET
+                    type: string
+                    format: enum
+                result:
+                    enum:
+                        - AUDIT_RESULT_UNSPECIFIED
+                        - AUDIT_RESULT_COMMITTED
+                        - AUDIT_RESULT_REJECTED
+                        - AUDIT_RESULT_UNKNOWN
+                    type: string
+                    format: enum
+                authorization:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.AuditAuthorization'
+                    description: The primary commit decision, absent if its version could not be established.
+                baselineRevision:
+                    type: string
+                    description: Absent on historic records without an observed baseline.
+                revision:
+                    type: string
+                    description: Only a confirmed publication has a revision and Work ID.
+                workId:
+                    type: string
+                candidateDigest:
+                    type: string
+                planHash:
+                    type: string
+                    description: Rejected or unknown attempts carry the submitted plan hash when present.
+                artifactDigest:
+                    type: string
+                fault:
+                    $ref: '#/components/schemas/switchyard.v1.AuditFault'
+        switchyard.v1.AuditFault:
+            type: object
+            properties:
+                code:
+                    type: string
+                field:
+                    type: string
+                nodeId:
+                    type: string
         switchyard.v1.CommitWorkSummary:
             type: object
             properties:
@@ -759,6 +894,11 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.EgressTargetFrozenEndpoint'
+        switchyard.v1.GetAuditEventResponse:
+            type: object
+            properties:
+                event:
+                    $ref: '#/components/schemas/switchyard.v1.AuditEvent'
         switchyard.v1.GetCommitWorkArtifactResponse:
             type: object
             properties:
@@ -1101,6 +1241,15 @@ components:
                     allOf:
                         - $ref: '#/components/schemas/switchyard.v1.InventoryInterfaceIdentityResolution'
                     description: Explicit consent is separate from the immutable node-reported identity.
+        switchyard.v1.ListAuditEventsResponse:
+            type: object
+            properties:
+                events:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.AuditEvent'
+                nextPageToken:
+                    type: string
         switchyard.v1.ListCommitWorkResponse:
             type: object
             properties:
@@ -2174,6 +2323,7 @@ components:
                 resourceId:
                     type: string
 tags:
+    - name: AuditService
     - name: CurrentIntentService
       description: |-
         CurrentIntentService reads authorized current intent bytes. It does not

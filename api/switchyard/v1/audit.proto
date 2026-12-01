@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+service AuditService {
+  rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse) {
+    option (google.api.http) = { get: "/v1/audit/events" };
+  }
+  rpc GetAuditEvent(GetAuditEventRequest) returns (GetAuditEventResponse) {
+    option (google.api.http) = { get: "/v1/audit/event" };
+  }
+}
+
+message ListAuditEventsRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  uint32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListAuditEventsResponse {
+  repeated AuditEvent events = 1;
+  string next_page_token = 2;
+}
+
+message GetAuditEventRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string event_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetAuditEventResponse {
+  AuditEvent event = 1;
+}
+
+enum AuditResult {
+  AUDIT_RESULT_UNSPECIFIED = 0;
+  AUDIT_RESULT_COMMITTED = 1;
+  AUDIT_RESULT_REJECTED = 2;
+  AUDIT_RESULT_UNKNOWN = 3;
+}
+
+enum AuditMutation {
+  AUDIT_MUTATION_UNSPECIFIED = 0;
+  AUDIT_MUTATION_INTENT = 1;
+  AUDIT_MUTATION_ROLE_BINDING = 2;
+  AUDIT_MUTATION_OBJECT_LIBRARY = 3;
+  AUDIT_MUTATION_EGRESS_TARGET = 4;
+}
+
+message AuditAuthorization {
+  string authority_epoch = 1;
+  uint64 generation = 2;
+  uint64 revision = 3;
+  string state_digest = 4;
+  string policy_version = 5;
+  string policy_digest = 6;
+  bool allowed = 7;
+}
+
+message AuditFault {
+  string code = 1;
+  string field = 2;
+  string node_id = 3;
+}
+
+message AuditEvent {
+  // The ID of a successful event is also its Work ID.
+  string event_id = 1;
+  string tenant_id = 2;
+  string resource_id = 3;
+  string actor_id = 4;
+  string request_id = 5;
+  string request_digest = 6;
+  AuditMutation mutation = 7;
+  AuditResult result = 8;
+  // The primary commit decision, absent if its version could not be established.
+  AuditAuthorization authorization = 9;
+  // Absent on historic records without an observed baseline.
+  optional uint64 baseline_revision = 10;
+  // Only a confirmed publication has a revision and Work ID.
+  uint64 revision = 11;
+  string work_id = 12;
+  string candidate_digest = 13;
+  // Rejected or unknown attempts carry the submitted plan hash when present.
+  string plan_hash = 14;
+  string artifact_digest = 15;
+  AuditFault fault = 16;
+}

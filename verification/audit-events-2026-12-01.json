@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1061",
+  "coverage": "task-acceptance",
+  "checkout": {
+    "baseCommit": "2b52e71",
+    "implementationTree": "347cb47055eced825c7717f8889574d2e152b2d4"
+  },
+  "environment": {
+    "runtime": "Go 1.27.4-X:nodwarf5 linux/amd64",
+    "control": "两个正式 serve 进程、Ory Kratos 26.2.0、PostgreSQL 17.7、独立意图和恢复 etcd 3.6.17。",
+    "isolation": "Rootless Docker 29.9.3 network-none，共享隔离命名空间内仅 loopback，使用临时身份、意图、权威、投影、证书和配置。"
+  },
+  "runs": [
+    {
+      "command": "GOMAXPROCS=2 SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> internal/integration/orykratos/test_isolated.sh serve-role-binding",
+      "exit": 0,
+      "testDurationSeconds": 8.11,
+      "transcriptSha256": "f1f67d7a053d513d24a34feab073eaaf697a017b0fc6e38c2f021eef87bb5209",
+      "scope": "正式角色绑定、重绑、解绑与被拒绝的提交。使用已鉴权 HTTPS 会话及 mTLS 客户端核对审计。"
+    },
+    {
+      "command": "GOMAXPROCS=2 SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> internal/integration/orykratos/test_isolated.sh serve-object-library",
+      "exit": 0,
+      "testDurationSeconds": 4.77,
+      "transcriptSha256": "36861beaf6a889ec96555f64b691f85793b0a08b09e33b7a81c148a87c7acabd",
+      "scope": "正式对象库创建、更新、CAS 与撤销提交权限后拒绝的请求。使用已鉴权 HTTPS 会话及 mTLS 客户端核对审计。"
+    },
+    {
+      "command": "GOMAXPROCS=2 go test -p 2 ./api/switchyard/v1 ./internal/controller ./internal/domain ./internal/adapters/etcd ./internal/adapters/postgres ./internal/auth/authorizer ./internal/auth/policy ./internal/service/audit ./internal/service/strictmessage ./cmd/switchyard",
+      "exit": 0,
+      "scope": "控制器响应丢失夹具验证未知结果保存关联且不伪造 Work，精确重试获原结果。相关模块和命令回归通过。"
+    },
+    {
+      "command": "GOMAXPROCS=2 make api-check",
+      "exit": 0,
+      "scope": "Protobuf 生成的 Go、HTTP、gRPC、OpenAPI 及 TypeScript 一致。"
+    },
+    {
+      "command": "./tools/icsm-cli validate --json",
+      "exit": 0,
+      "scope": "本交付树的规范校验。"
+    }
+  ],
+  "verified": [
+    "实际成功事件从同事务版本、Work、审计和制品取得主体、请求 ID、基线和目标修订、授权修订及请求、候选、计划和制品摘要。事件 ID 等于 Work ID，详情与列表两种传输一致。",
+    "撤销提交权限后实际请求被拒绝并持久记录主体、主提交授权版本和故障码。拒绝无提交修订或 Work。两副本提交和审计重读均走正式 transport。",
+    "第一页后从另一副本产生新拒绝，旧游标没有读到该较新记录。跨作用域复用游标被拒绝，读权限撤销后 HTTPS 和 mTLS 均丢弃续页访问。陌生租户、同租户其他资源和无授权机器证书均不暴露记录。",
+    "两个旧式历史版本缺少授权、基线、新事件索引和 Work 索引。正式列表与续页读取已确认事实，缺少的安全元数据保持未知。",
+    "关闭两个控制面并清空专有投影中的测试资源数据，然后重新启动正式控制面，从 etcd 重放成功、失败和旧式审计，检查投影记录数和已提交事实摘要。"
+  ],
+  "limitations": [
+    "角色原生观察与回执使用隔离签名夹具。对象库只影响配置。该证据验证控制面审计与链接，不推断原生安装、生产可达性或浏览器界面。",
+    "旧式历史若从未记下授权或基线，查询保持缺失。提交及审计事实来源暂不可用时返回未知，精确重试沿用原请求与幂等键。响应丢失仅由控制器夹具注入。",
+    "投影按权威事实异步重放。部署需应用 008_audit_projection.sql，恢复或独立重建后重新启动控制面以扫描旧历史。"
+  ]
+}

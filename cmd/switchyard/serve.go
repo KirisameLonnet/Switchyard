@@ -35,6 +35,7 @@ import (
 	"switchyard/internal/auth/oryauth"
 	"switchyard/internal/controller"
 	"switchyard/internal/observability"
+	"switchyard/internal/service/audit"
 	"switchyard/internal/service/binding"
 	"switchyard/internal/service/currentintent"
 	egressservice "switchyard/internal/service/egress"
@@ -75,6 +76,7 @@ type serveGRPC struct {
 	Work          string `json:"work"`
 	Preview       string `json:"preview"`
 	Inventory     string `json:"inventory,omitempty"`
+	Audit         string `json:"audit,omitempty"`
 	ClientCAPEM   string `json:"clientCaPem"`
 }
 
@@ -213,7 +215,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("authorizer: %w", err)
 	}
-	commitService, err := controller.NewCommitService(store, authz)
+	commitService, err := controller.NewAuditedCommitService(store, authz, store)
 	if err != nil {
 		return fmt.Errorf("commit controller: %w", err)
 	}
@@ -230,6 +232,15 @@ func runServe(args []string) error {
 		return fmt.Errorf("preview controller: %w", err)
 	}
 	controlAuth := controlAuthenticator{browser: auth, grpc: clientmtls.Authenticator{}}
+	auditProjection := postgres.NewAuditProjection(pool)
+	auditQuery, err := controller.NewAuditQueryService(store, authz)
+	if err != nil {
+		return fmt.Errorf("audit query controller: %w", err)
+	}
+	auditService, err := audit.New(controlAuth, auditQuery)
+	if err != nil {
+		return fmt.Errorf("audit service: %w", err)
+	}
 	releaseService, err := release.New(controlAuth, commitService)
 	if err != nil {
 		return fmt.Errorf("release service: %w", err)
@@ -266,6 +277,9 @@ func runServe(args []string) error {
 	addresses := []string{c.HTTPListen, c.GRPC.CurrentIntent, c.GRPC.Release, c.GRPC.Work, c.GRPC.Preview}
 	if c.GRPC.Inventory != "" {
 		addresses = append(addresses, c.GRPC.Inventory)
+	}
+	if c.GRPC.Audit != "" {
+		addresses = append(addresses, c.GRPC.Audit)
 	}
 	listeners, err := bindControlListeners(addresses...)
 	if err != nil {
@@ -317,6 +331,9 @@ func runServe(args []string) error {
 	httpServer.HandlePrefix("/self-service/", admission.guard(browser))
 	if err := currentintent.RegisterHTTP(httpServer, currentIntentService); err != nil {
 		return fmt.Errorf("register current intent HTTP: %w", err)
+	}
+	if err := audit.RegisterHTTP(httpServer, auditService); err != nil {
+		return fmt.Errorf("register audit HTTP: %w", err)
 	}
 	if err := work.RegisterHTTP(httpServer, workService); err != nil {
 		return fmt.Errorf("register work HTTP: %w", err)
@@ -388,6 +405,14 @@ func runServe(args []string) error {
 		grpcServers = append(grpcServers, inventoryGRPC)
 	}
 
+	if c.GRPC.Audit != "" {
+		auditGRPC, err := audit.NewGRPCServer(auditService, serverCreds)
+		if err != nil {
+			return fmt.Errorf("audit gRPC server: %w", err)
+		}
+		grpcServers = append(grpcServers, auditGRPC)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	probe, err := startRuntimeProbe(ctx, c.ProbeListen, func(ctx context.Context) error {
@@ -418,6 +443,7 @@ func runServe(args []string) error {
 	defer probe.close()
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator)
 	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
+	projector := startAuditProjection(ctx, store, auditProjection)
 
 	serveErrors := make(chan error, 1+len(grpcServers))
 	go func() { serveErrors <- httpServer.Start(ctx) }()
@@ -447,6 +473,7 @@ func runServe(args []string) error {
 	<-drained
 	coordinator.Wait()
 	bindingCoordinator.Wait()
+	projector.Wait()
 	return err
 }
 

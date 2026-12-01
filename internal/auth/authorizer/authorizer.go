@@ -59,17 +59,22 @@ func New(facts Facts) (*Authorizer, error) {
 // and returns exactly the preconditions the commit store must check in its
 // own transaction.
 func (a *Authorizer) AuthorizeCommit(ctx context.Context, actorID, tenantID, resourceID string) (controller.CommitAuthorization, error) {
-	return a.authorizeMutation(ctx, actorID, tenantID, resourceID, controller.CommitIntentOperation)
+	return a.authorizeMutation(ctx, actorID, tenantID, resourceID, controller.CommitIntentOperation, false)
+}
+
+// AuthorizeCommitAudit retains the verified decision evidence on known denial.
+func (a *Authorizer) AuthorizeCommitAudit(ctx context.Context, actorID, tenantID, resourceID string) (controller.CommitAuthorization, error) {
+	return a.authorizeMutation(ctx, actorID, tenantID, resourceID, controller.CommitIntentOperation, true)
 }
 
 func (a *Authorizer) AuthorizeInterfaceConfirmation(ctx context.Context, actorID string, ref domain.InventoryInterfaceReference) (controller.CommitAuthorization, error) {
 	if !ref.Valid() {
 		return controller.CommitAuthorization{}, controller.ErrInvalidRequest
 	}
-	return a.authorizeMutation(ctx, actorID, ref.Scope.TenantID, ref.Scope.NodeID, domain.AuthOperationInventoryConfirm)
+	return a.authorizeMutation(ctx, actorID, ref.Scope.TenantID, ref.Scope.NodeID, domain.AuthOperationInventoryConfirm, false)
 }
 
-func (a *Authorizer) authorizeMutation(ctx context.Context, actorID, tenantID, resourceID, operation string) (controller.CommitAuthorization, error) {
+func (a *Authorizer) authorizeMutation(ctx context.Context, actorID, tenantID, resourceID, operation string, audit bool) (controller.CommitAuthorization, error) {
 	e, err := a.entry(ctx, tenantID)
 	if err != nil {
 		return controller.CommitAuthorization{}, err
@@ -85,7 +90,12 @@ func (a *Authorizer) authorizeMutation(ctx context.Context, actorID, tenantID, r
 	case commitpolicy.Allow:
 		return decisionEvidence(e, operation, actorID, resourceID), nil
 	case commitpolicy.Deny:
-		return controller.CommitAuthorization{}, controller.ErrForbidden
+		if !audit {
+			return controller.CommitAuthorization{}, controller.ErrForbidden
+		}
+		evidence := decisionEvidence(e, operation, actorID, resourceID)
+		evidence.Decision.Allowed = false
+		return evidence, controller.ErrForbidden
 	default:
 		return controller.CommitAuthorization{}, controller.ErrAuthorizationUnknown
 	}
@@ -109,6 +119,13 @@ func (a *Authorizer) AuthorizeWorkArtifactRead(ctx context.Context, actorID, ten
 
 func (a *Authorizer) AuthorizeWorkList(ctx context.Context, actorID, tenantID, resourceID string) (controller.CommitAuthorization, error) {
 	return a.authorizeFencedRead(ctx, actorID, tenantID, resourceID, controller.WorkListOperation)
+}
+
+func (a *Authorizer) AuthorizeAudit(ctx context.Context, use domain.AuthUseRequest) (controller.CommitAuthorization, error) {
+	if use.Operation != domain.AuthOperationAuditList && use.Operation != domain.AuthOperationAuditGet {
+		return controller.CommitAuthorization{}, controller.ErrForbidden
+	}
+	return a.authorizeFencedRead(ctx, use.ActorID, use.TenantID, use.ResourceID, use.Operation)
 }
 
 // AuthorizeSubjectRead produces the exact fence evidence for an inventory read.

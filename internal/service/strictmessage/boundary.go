@@ -109,12 +109,12 @@ func validWire(raw []byte, descriptor protoreflect.MessageDescriptor, depth int,
 				return false
 			}
 			raw = raw[size:]
-		case protoreflect.Uint64Kind, protoreflect.BoolKind, protoreflect.EnumKind:
+		case protoreflect.Uint32Kind, protoreflect.Uint64Kind, protoreflect.BoolKind, protoreflect.EnumKind:
 			if kind != protowire.VarintType {
 				return false
 			}
 			value, size := protowire.ConsumeVarint(raw)
-			if size < 0 || size != protowire.SizeVarint(value) || field.Kind() == protoreflect.BoolKind && value > 1 || field.Kind() == protoreflect.EnumKind && (value > 1<<31-1 || field.Enum().Values().ByNumber(protoreflect.EnumNumber(value)) == nil) {
+			if size < 0 || size != protowire.SizeVarint(value) || field.Kind() == protoreflect.Uint32Kind && value > 1<<32-1 || field.Kind() == protoreflect.BoolKind && value > 1 || field.Kind() == protoreflect.EnumKind && (value > 1<<31-1 || field.Enum().Values().ByNumber(protoreflect.EnumNumber(value)) == nil) {
 				return false
 			}
 			raw = raw[size:]

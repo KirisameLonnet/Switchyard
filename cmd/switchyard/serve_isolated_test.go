@@ -37,6 +37,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
 	"switchyard/internal/auth/commitpolicy"
@@ -388,6 +389,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == objectLibraryServeMode {
 		config.GRPC.Release = objectLibraryFirstGRPC
 	}
+	if mode == objectLibraryServeMode || mode == roleBindingServeMode {
+		config.GRPC.Audit = auditFirstGRPC
+	}
 	if mode == "serve-large-release" {
 		next := initial["tenant-a"]
 		next.OperationID, next.ExpectedRevision = "grant-large-work-machine", 1
@@ -456,6 +460,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	peerConfig := config
 	if config.ProbeListen != "" {
 		peerConfig.ProbeListen = "127.0.0.1:19094"
+	}
+	if config.GRPC.Audit != "" {
+		peerConfig.GRPC.Audit = auditSecondGRPC
 	}
 	if mode == objectLibraryServeMode {
 		peerConfig.GRPC.Release = objectLibrarySecondGRPC
@@ -531,6 +538,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if mode == objectLibraryServeMode {
 		serveTestObjectLibraries(t, ctx, dir, operator, config, client, peer, pem, machines, initial, actor)
+		serveTestAudit(t, ctx, dir, operator, config, client, peer, pem, machines, initial["tenant-a"], actor, firstReplica, secondReplica, intent,
+			domain.ObjectLibraryResourceID("tenant-a", "集合-α"), 3, 3, v1.AuditMutation_AUDIT_MUTATION_OBJECT_LIBRARY)
 		return
 	}
 	if mode == roleBindingNativeMode {
@@ -539,6 +548,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if roleBindingMode(mode) {
 		serveTestRoleBindings(t, ctx, dir, operator, config, authority, intent, client, peer, pem, machines, initial, actor, inventorySigning)
+		subject := roleBindingServeSubjects()[0]
+		serveTestAudit(t, ctx, dir, operator, config, client, peer, pem, machines, initial[subject.TenantID], actor, firstReplica, secondReplica, intent,
+			domain.RoleBindingResourceID(subject), 5, 4, v1.AuditMutation_AUDIT_MUTATION_ROLE_BINDING)
 		return
 	}
 	if nativeInventoryServeMode(mode) {

@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/v1/audit/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuditService_GetAuditEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuditService_ListAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commit-work": {
         parameters: {
             query?: never;
@@ -339,6 +371,51 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        "switchyard.v1.AuditAuthorization": {
+            authorityEpoch?: string;
+            generation?: string;
+            revision?: string;
+            stateDigest?: string;
+            policyVersion?: string;
+            policyDigest?: string;
+            allowed?: boolean;
+        };
+        "switchyard.v1.AuditEvent": {
+            /** @description The ID of a successful event is also its Work ID. */
+            eventId?: string;
+            tenantId?: string;
+            resourceId?: string;
+            actorId?: string;
+            requestId?: string;
+            requestDigest?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            mutation?: "AUDIT_MUTATION_UNSPECIFIED" | "AUDIT_MUTATION_INTENT" | "AUDIT_MUTATION_ROLE_BINDING" | "AUDIT_MUTATION_OBJECT_LIBRARY" | "AUDIT_MUTATION_EGRESS_TARGET";
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            result?: "AUDIT_RESULT_UNSPECIFIED" | "AUDIT_RESULT_COMMITTED" | "AUDIT_RESULT_REJECTED" | "AUDIT_RESULT_UNKNOWN";
+            /** @description The primary commit decision, absent if its version could not be established. */
+            authorization?: components["schemas"]["switchyard.v1.AuditAuthorization"];
+            /** @description Absent on historic records without an observed baseline. */
+            baselineRevision?: string;
+            /** @description Only a confirmed publication has a revision and Work ID. */
+            revision?: string;
+            workId?: string;
+            candidateDigest?: string;
+            /** @description Rejected or unknown attempts carry the submitted plan hash when present. */
+            planHash?: string;
+            artifactDigest?: string;
+            fault?: components["schemas"]["switchyard.v1.AuditFault"];
+        };
+        "switchyard.v1.AuditFault": {
+            code?: string;
+            field?: string;
+            nodeId?: string;
+        };
         "switchyard.v1.CommitWorkSummary": {
             workId?: string;
             revision?: string;
@@ -425,6 +502,9 @@ export interface components {
              */
             frozenLink?: "up" | "down" | "unknown";
             endpoints?: components["schemas"]["switchyard.v1.EgressTargetFrozenEndpoint"][];
+        };
+        "switchyard.v1.GetAuditEventResponse": {
+            event?: components["schemas"]["switchyard.v1.AuditEvent"];
         };
         "switchyard.v1.GetCommitWorkArtifactResponse": {
             tenantId?: string;
@@ -618,6 +698,10 @@ export interface components {
             interface?: components["schemas"]["switchyard.v1.NativeInventoryInterface"];
             /** @description Explicit consent is separate from the immutable node-reported identity. */
             identityResolution?: components["schemas"]["switchyard.v1.InventoryInterfaceIdentityResolution"];
+        };
+        "switchyard.v1.ListAuditEventsResponse": {
+            events?: components["schemas"]["switchyard.v1.AuditEvent"][];
+            nextPageToken?: string;
         };
         "switchyard.v1.ListCommitWorkResponse": {
             tenantId?: string;
@@ -1102,6 +1186,55 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    AuditService_GetAuditEvent: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                resourceId?: string;
+                eventId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.GetAuditEventResponse"];
+                };
+            };
+        };
+    };
+    AuditService_ListAuditEvents: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                resourceId?: string;
+                pageSize?: number;
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListAuditEventsResponse"];
+                };
+            };
+        };
+    };
     WorkService_GetCommitWork: {
         parameters: {
             query: {

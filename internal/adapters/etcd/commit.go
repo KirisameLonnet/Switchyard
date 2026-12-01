@@ -296,12 +296,15 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 		work.PlanHash = release.record.PlanHash
 		work.ArtifactDigest = release.artifactDigest
 	}
+	version := versionRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, Content: request.Content, Digest: hex.EncodeToString(contentDigest[:])}
+	audit := auditRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID,
+		RequestID: request.RequestID, RequestDigest: hex.EncodeToString(request.Digest[:]), Revision: next, WorkID: workID}
 	values := []any{
-		versionRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: next, Content: request.Content, Digest: hex.EncodeToString(contentDigest[:])},
+		version,
 		currentRecord{Revision: next, Digest: hex.EncodeToString(contentDigest[:]), WorkID: workID},
 		idempotencyRecord{SchemaVersion: 1, ResourceID: request.ResourceID, RequestDigest: hex.EncodeToString(request.Digest[:]), Result: result},
 		work,
-		auditRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: request.ActorID, RequestID: request.RequestID, RequestDigest: hex.EncodeToString(request.Digest[:]), Revision: next, WorkID: workID},
+		audit,
 		identityRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, FirstWorkID: workID},
 	}
 	encoded := make([]string, len(values))
@@ -332,6 +335,17 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 		clientv3.OpPut(keys.workIndex, workID),
 	}
 	if s.writer != nil {
+		event := auditFromHistory(audit, work, version)
+		event.Mutation = auditMutation(kind)
+		event.Authorization = request.AuditAuthorization
+		event.BaselineRevision = &current.Revision
+		project, marshalErr := json.Marshal(event)
+		if marshalErr != nil || !event.Valid() {
+			return controller.CommitResult{}, controller.ErrInvalidRequest
+		}
+		projectionKey := auditProjectionKey(s.root, event.TenantID, event.ID)
+		conditions = append(conditions, clientv3.Compare(clientv3.Version(projectionKey), "=", 0))
+		puts = append(puts, clientv3.OpPut(projectionKey, string(project)))
 		conditions = append(conditions, release.conditions...)
 		conditions = append(conditions, clientv3.Compare(clientv3.Version(releaseKey(keys)), "=", 0))
 		if release.encoded != "" {
