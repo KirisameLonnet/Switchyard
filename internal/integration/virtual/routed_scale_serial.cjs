@@ -1,12 +1,15 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
-const { createWriteStream, writeFileSync } = require('node:fs');
+const { createWriteStream, readdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { once } = require('node:events');
 
-const [nodes, parallel, seconds, repeats] = process.argv.slice(2).map(Number);
+const [nodes, parallel, seconds, repeats, warmupSeconds] = process.argv.slice(2).map(Number);
 const guests = [];
-const studies = { nodes, rolesPerNode: 50, seconds, repeats, nodesReady: [], samples: [], phases: [] };
+const studies = {
+  nodes, rolesPerNode: 50, seconds, repeats, warmupSeconds,
+  nodesReady: [], samples: [], phases: [],
+};
 
 class Guest {
   constructor(index) {
@@ -91,8 +94,24 @@ class Guest {
   }
 
   measure(trial, installation) {
-    return this.expect('sh /mnt/switchyard/fixture.sh measure ' + this.node + ' ' + trial + ' ' + installation + ' ' + seconds + 's',
-      (seconds + 45) * 1000);
+    return this.expect(
+      'sh /mnt/switchyard/fixture.sh measure ' + this.node + ' ' + trial + ' ' + installation + ' ' + warmupSeconds + 's ' + seconds + 's',
+      (warmupSeconds + seconds + 45) * 1000);
+  }
+
+  scheduling() {
+    const tasks = '/proc/' + this.proc.pid + '/task/';
+    try {
+      for (const tid of readdirSync(tasks)) {
+        const thread = tasks + tid + '/';
+        if (readFileSync(thread + 'comm', 'utf8').trim() !== 'CPU 0/KVM') continue;
+        const [runningNanos, waitingNanos, slices] = readFileSync(thread + 'schedstat', 'utf8').trim().split(/\s+/).map(Number);
+        return { runningNanos, waitingNanos, slices };
+      }
+    } catch (error) {
+      if (!['EACCES', 'ENOENT', 'EPERM'].includes(error.code)) throw error;
+    }
+    return null;
   }
 }
 
@@ -117,7 +136,8 @@ function persist() {
 
 function summarize(sample, guest, trial, installation) {
   if (sample?.node !== guest.node || sample.trial !== trial || sample.installation !== installation ||
-      !Number.isFinite(sample.traffic?.durationNanos) || sample.traffic.durationNanos <= 0 ||
+      sample.traffic?.durationNanos !== seconds * 1e9 || sample.traffic.warmupNanos !== warmupSeconds * 1e9 ||
+      !Number.isFinite(sample.traffic.startedAtUnixMillis) ||
       sample.traffic.families?.length !== 2 || (installation === 'product') !== Boolean(sample.receipt) ||
       !sample.packetsBefore.every((before, index) => sample.packetsAfter[index] > before)) {
     throw new Error(guest.node + ': wrong trial scope or missing raw results');
@@ -146,11 +166,15 @@ async function main() {
   console.log(nodes + ' simultaneous QEMU nodes ready with ' + nodes * 50 + ' dual-stack forwarding roles');
   persist();
   for (let trial = 0; trial < 2 * repeats; trial++) {
-    const installation = trial % 2 === 0 ? 'baseline' : 'product';
+    const pair = Math.floor(trial / 2);
+    const installation = (trial + pair) % 2 === 0 ? 'baseline' : 'product';
     await runBounded(nodes, parallel, index => guests[index].prepare(trial, installation));
     const samples = await Promise.all(guests.map(async guest => {
+      const scheduleBefore = guest.scheduling();
       const sample = await guest.measure(trial, installation);
+      const scheduleAfter = guest.scheduling();
       const bps = summarize(sample, guest, trial, installation);
+      sample.qemuScheduling = { before: scheduleBefore, after: scheduleAfter };
       studies.samples.push(sample);
       persist();
       return { bps, sample };
@@ -158,16 +182,29 @@ async function main() {
     const udp = samples.flatMap(({ sample }) => sample.traffic.families.flatMap(family => family.udpRttMicroseconds));
     const echoes = udp.filter(micros => micros >= 0);
     if (echoes.length === 0) throw new Error('no successful UDP latency samples in trial ' + trial);
-    const phase = { trial, installation,
+    const resourceTotals = samples.map(({ sample }) => {
+      const { resourceStart: start, resourceEnd: end } = sample.traffic;
+      const total = end.cpuTotalTicks - start.cpuTotalTicks;
+      const idle = end.cpuIdleTicks - start.cpuIdleTicks;
+      const steal = end.cpuStealTicks - start.cpuStealTicks;
+      if (total <= 0 || idle < 0 || steal < 0 || idle + steal > total) {
+        throw new Error(sample.node + ': invalid CPU counters for the measurement window');
+      }
+      return {
+        busyPercent: 100 * (1 - (idle + steal) / total),
+        stealPercent: 100 * steal / total,
+        memoryUsedKiB: end.memoryTotalKiB - end.memoryAvailableKiB,
+      };
+    });
+    const starts = samples.map(({ sample }) => sample.traffic.startedAtUnixMillis);
+    const phase = { trial, pair: pair + 1, installation,
       bitsPerSecond: samples.reduce((total, row) => total + row.bps, 0),
+      guestStartSpanMillis: Math.max(...starts) - Math.min(...starts),
       udpRttMicroseconds: { p50: percentile(echoes, 0.5), p95: percentile(echoes, 0.95), p99: percentile(echoes, 0.99) },
       udpSent: udp.length, udpTimeouts: udp.length - echoes.length,
-      medianGuestCpuBusyPercent: percentile(samples.map(({ sample }) => {
-        const [ticksBefore, idleBefore] = sample.cpuBefore;
-        const [ticksAfter, idleAfter] = sample.cpuAfter;
-        return 100 * (1 - (idleAfter - idleBefore) / (ticksAfter - ticksBefore));
-      }), 0.5),
-      medianGuestMemoryUsedKiB: percentile(samples.map(({ sample }) => sample.memoryAfterKiB[0] - sample.memoryAfterKiB[1]), 0.5) };
+      medianGuestCpuBusyPercent: percentile(resourceTotals.map(sample => sample.busyPercent), 0.5),
+      medianGuestCpuStealPercent: percentile(resourceTotals.map(sample => sample.stealPercent), 0.5),
+      medianGuestMemoryUsedKiB: percentile(resourceTotals.map(sample => sample.memoryUsedKiB), 0.5) };
     studies.phases.push(phase);
     persist();
     console.log(JSON.stringify(phase));

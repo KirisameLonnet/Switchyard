@@ -118,20 +118,15 @@ NFT
 fi
 
 test "$mode" = measure
-duration=$5
+warmup=$5
+duration=$6
 read -r prepared_trial prepared_installation native < "$work/prepared"
 test "$prepared_trial" = "$trial" && test "$prepared_installation" = "$installation"
-cpu() { awk 'NR==1 {for(i=2;i<=9;i++) sum+=$i; print sum "," $5+$6}' /proc/stat; }
-memory() { awk '/^MemTotal:/ {total=$2} /^MemAvailable:/ {available=$2} END {print total "," available}' /proc/meminfo; }
 packets() { tr '\n' ',' < /sys/class/net/chosen/statistics/tx_packets; cat /sys/class/net/chosen/statistics/rx_packets; }
-cpu_before=$(cpu)
-memory_before=$(memory)
 packets_before=$(packets)
-traffic=$(ip netns exec sender env GOMAXPROCS=1 "$media/routedscale" measure "$duration")
-cpu_after=$(cpu)
-memory_after=$(memory)
+traffic=$(ip netns exec sender env GOMAXPROCS=1 "$media/routedscale" measure "$warmup" "$duration")
 packets_after=$(packets)
 receipt=null
 if [ "$installation" = product ]; then receipt=$(cat "$work/install.json"); fi
-printf 'SCALE_SAMPLE={"node":"%s","trial":%s,"installation":"%s","nativeRulesSha256":"%s","cpuBefore":[%s],"cpuAfter":[%s],"memoryBeforeKiB":[%s],"memoryAfterKiB":[%s],"packetsBefore":[%s],"packetsAfter":[%s],"receipt":%s,"traffic":%s}\n' \
-  "$node" "$trial" "$installation" "$native" "$cpu_before" "$cpu_after" "$memory_before" "$memory_after" "$packets_before" "$packets_after" "$receipt" "$traffic"
+printf 'SCALE_SAMPLE={"node":"%s","trial":%s,"installation":"%s","nativeRulesSha256":"%s","packetsBefore":[%s],"packetsAfter":[%s],"receipt":%s,"traffic":%s}\n' \
+  "$node" "$trial" "$installation" "$native" "$packets_before" "$packets_after" "$receipt" "$traffic"

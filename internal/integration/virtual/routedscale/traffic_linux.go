@@ -34,12 +34,16 @@ func execute(args []string) error {
 		return serve()
 	case len(args) == 1 && args[0] == "verify":
 		return verifyPolicy()
-	case len(args) == 2 && args[0] == "measure":
-		duration, err := time.ParseDuration(args[1])
+	case len(args) == 3 && args[0] == "measure":
+		warmup, err := time.ParseDuration(args[1])
+		if err != nil || warmup < time.Second || warmup > 30*time.Second {
+			return errors.New("invalid trial warmup")
+		}
+		duration, err := time.ParseDuration(args[2])
 		if err != nil || duration < time.Second || duration > time.Minute {
 			return errors.New("invalid trial duration")
 		}
-		return measure(duration)
+		return measure(warmup, duration)
 	case len(args) == 4 && args[0] == "install":
 		if !slices.Contains([]string{"compile", "baseline", "product"}, args[3]) {
 			return errors.New("unknown install mode")
@@ -48,7 +52,7 @@ func execute(args []string) error {
 		defer cancel()
 		return install(ctx, args[1], args[2], args[3])
 	default:
-		return errors.New("usage: routedscale serve|verify | measure DURATION | install DIRECTORY NODE compile|baseline|product")
+		return errors.New("usage: routedscale serve|verify | measure WARMUP DURATION | install DIRECTORY NODE compile|baseline|product")
 	}
 }
 
@@ -136,7 +140,7 @@ func verifyPolicy() error {
 	return nil
 }
 
-func measure(duration time.Duration) error {
+func measure(warmup, duration time.Duration) error {
 	var results []familyResult
 	clients := make([]net.Conn, 2*roles)
 	streams := make([]roleStream, len(clients))
@@ -171,15 +175,28 @@ func measure(duration time.Duration) error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	begin := time.Now()
+	startWorkers := make(chan struct{})
+	var workersReady sync.WaitGroup
+	workersReady.Add(len(clients))
+	var measureFrom, measureUntil time.Time
 	for i, client := range clients {
 		wg.Go(func() {
-			streams[i].bytes, errs[i] = sendBytes(client, begin.Add(duration))
+			request, ack := make([]byte, payloadSize), make([]byte, 1)
+			workersReady.Done()
+			<-startWorkers
+			streams[i].bytes, errs[i] = sendBytes(client, request, ack, measureFrom, measureUntil)
 		})
 	}
+	workersReady.Wait()
+	measureFrom = time.Now().Add(warmup)
+	measureUntil = measureFrom.Add(duration)
+	close(startWorkers)
+	time.Sleep(time.Until(measureFrom))
+	startResources, startErr := readResources(measureFrom)
+	time.Sleep(time.Until(measureUntil))
+	endResources, endErr := readResources(measureUntil)
 	wg.Wait()
-	measured := time.Since(begin)
-	if err := errors.Join(errs...); err != nil {
+	if err := errors.Join(errors.Join(errs...), startErr, endErr); err != nil {
 		return err
 	}
 	for f, family := range network {
@@ -200,14 +217,16 @@ func measure(duration time.Duration) error {
 		}
 		results = append(results, result)
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"durationNanos": measured.Nanoseconds(), "families": results})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{
+		"startedAtUnixMillis": measureFrom.UnixMilli(), "durationNanos": duration.Nanoseconds(),
+		"warmupNanos": warmup.Nanoseconds(), "families": results, "resourceStart": startResources, "resourceEnd": endResources,
+	})
 }
 
-func sendBytes(client net.Conn, until time.Time) (uint64, error) {
+func sendBytes(client net.Conn, request, ack []byte, from, until time.Time) (uint64, error) {
 	if err := client.SetDeadline(until); err != nil {
 		return 0, err
 	}
-	request, ack := make([]byte, payloadSize), make([]byte, 1)
 	var total uint64
 	for time.Now().Before(until) {
 		if _, err := client.Write(request); err != nil {
@@ -219,7 +238,13 @@ func sendBytes(client net.Conn, until time.Time) (uint64, error) {
 		if ack[0] != 1 {
 			return total, errors.New("invalid receiver acknowledgement")
 		}
-		total += payloadSize
+		acknowledgedAt := time.Now()
+		if !acknowledgedAt.Before(until) {
+			break
+		}
+		if !acknowledgedAt.Before(from) {
+			total += uint64(len(request))
+		}
 	}
 	return total, nil
 }

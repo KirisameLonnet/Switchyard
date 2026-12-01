@@ -4,15 +4,17 @@ umask 077
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 nodes=20
 parallel=4
-seconds=4
-repeats=3
+seconds=20
+warmup=3
+repeats=4
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --nodes) nodes=$2 ;;
     --parallel) parallel=$2 ;;
     --seconds) seconds=$2 ;;
+    --warmup) warmup=$2 ;;
     --repeats) repeats=$2 ;;
-    *) echo 'usage: test_routed_scale.sh [--nodes N] [--parallel N] [--seconds N] [--repeats N]' >&2; exit 2 ;;
+    *) echo 'usage: test_routed_scale.sh [--nodes N] [--parallel N] [--seconds N] [--warmup N] [--repeats N]' >&2; exit 2 ;;
   esac
   case "$2" in ''|*[!0-9]*) exit 2 ;; esac
   shift 2
@@ -20,6 +22,7 @@ done
 test "$nodes" -ge 1 && test "$nodes" -le 20
 test "$parallel" -ge 1 && test "$parallel" -le 20
 test "$seconds" -ge 1 && test "$seconds" -le 60
+test "$warmup" -ge 1 && test "$warmup" -le 30
 test "$repeats" -ge 1 && test "$repeats" -le 10
 test "$(id -u)" -ne 0
 test -r /dev/kvm && test -w /dev/kvm
@@ -59,4 +62,4 @@ bwrap --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin \
     test ! -S /run/docker.sock
     LD_LIBRARY_PATH=/toolkit/usr/lib /toolkit/usr/bin/qemu-system-x86_64 --version | head -n 1
     node /work/serial.cjs "$@"
-  ' sh "$nodes" "$parallel" "$seconds" "$repeats"
+  ' sh "$nodes" "$parallel" "$seconds" "$repeats" "$warmup"
