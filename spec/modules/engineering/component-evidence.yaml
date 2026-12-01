@@ -1,0 +1,202 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1128
+    title: 独立 etcd 权威的组件适配评估
+    kind: analysis
+    result: supports
+    context: verification/component-dossiers-2026-12-01.json
+    coverage: applicable
+    configuration: 项目现有锁定组件版本，原始验证环境见对应记录。
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 2b52e71 及本记录所列历史验证版本
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论只适用于既有固定版本及原始记录列明的环境，其他版本与供应商支持承诺未验证。
+      method: 对照公开组件契约、固定版本实现边界与既有原始验证，保留版本和范围限制。
+      quantified: false
+    method: 公开组件契约与已有实现证据比较
+    provenance:
+      producedBy: Switchyard 已有组件与验证记录
+      at: 2026-12-01
+    covers:
+      - icsm-707
+    limitations:
+      - 本记录为组件适配分析，不代表新的路由、恢复或性能测试通过。
+  - id: icsm-1129
+    title: PostgreSQL 日志和 etcd 授权发布组件评估
+    kind: analysis
+    result: supports
+    context: verification/component-dossiers-2026-12-01.json
+    coverage: applicable
+    configuration: 项目现有锁定组件版本，原始验证环境见对应记录。
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 2b52e71 及本记录所列历史验证版本
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论只适用于既有固定版本及原始记录列明的环境，其他版本与供应商支持承诺未验证。
+      method: 对照公开组件契约、固定版本实现边界与既有原始验证，保留版本和范围限制。
+      quantified: false
+    method: 公开组件契约与已有实现证据比较
+    provenance:
+      producedBy: Switchyard 已有组件与验证记录
+      at: 2026-12-01
+    covers:
+      - icsm-709
+    limitations:
+      - 本记录为组件适配分析，不代表新的路由、恢复或性能测试通过。
+  - id: icsm-1130
+    title: Kratos 与持久节流的组件适配评估
+    kind: analysis
+    result: supports
+    context: verification/component-dossiers-2026-12-01.json
+    coverage: applicable
+    configuration: 项目现有锁定组件版本，原始验证环境见对应记录。
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 2b52e71 及本记录所列历史验证版本
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论只适用于既有固定版本及原始记录列明的环境，其他版本与供应商支持承诺未验证。
+      method: 对照公开组件契约、固定版本实现边界与既有原始验证，保留版本和范围限制。
+      quantified: false
+    method: 公开组件契约与已有实现证据比较
+    provenance:
+      producedBy: Switchyard 已有组件与验证记录
+      at: 2026-12-01
+    covers:
+      - icsm-711
+    limitations:
+      - 本记录为组件适配分析，不代表新的路由、恢复或性能测试通过。
+  - id: icsm-1131
+    title: nftables 批处理与 generation 比较组件评估
+    kind: analysis
+    result: supports
+    context: verification/component-dossiers-2026-12-01.json
+    coverage: applicable
+    configuration: 项目现有锁定组件版本，原始验证环境见对应记录。
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 2b52e71 及本记录所列历史验证版本
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论只适用于既有固定版本及原始记录列明的环境，其他版本与供应商支持承诺未验证。
+      method: 对照公开组件契约、固定版本实现边界与既有原始验证，保留版本和范围限制。
+      quantified: false
+    method: 公开组件契约与已有实现证据比较
+    provenance:
+      producedBy: Switchyard 已有组件与验证记录
+      at: 2026-12-01
+    covers:
+      - icsm-722
+    limitations:
+      - 本记录为组件适配分析，不代表新的路由、恢复或性能测试通过。
+  - id: icsm-1132
+    title: BIRD Kernel 与 rtnetlink 组件适配评估
+    kind: analysis
+    result: supports
+    context: verification/component-dossiers-2026-12-01.json
+    coverage: applicable
+    configuration: 项目现有锁定组件版本，原始验证环境见对应记录。
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 2b52e71 及本记录所列历史验证版本
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论只适用于既有固定版本及原始记录列明的环境，其他版本与供应商支持承诺未验证。
+      method: 对照公开组件契约、固定版本实现边界与既有原始验证，保留版本和范围限制。
+      quantified: false
+    method: 公开组件契约与已有实现证据比较
+    provenance:
+      producedBy: Switchyard 已有组件与验证记录
+      at: 2026-12-01
+    covers:
+      - icsm-730
+    limitations:
+      - 本记录为组件适配分析，不代表新的路由、恢复或性能测试通过。
+  - id: icsm-1133
+    title: S3 条件写和 SigV4 组件评估
+    kind: analysis
+    result: supports
+    context: verification/component-dossiers-2026-12-01.json
+    coverage: applicable
+    configuration: 项目现有锁定组件版本，原始验证环境见对应记录。
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 2b52e71 及本记录所列历史验证版本
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论只适用于既有固定版本及原始记录列明的环境，其他版本与供应商支持承诺未验证。
+      method: 对照公开组件契约、固定版本实现边界与既有原始验证，保留版本和范围限制。
+      quantified: false
+    method: 公开组件契约与已有实现证据比较
+    provenance:
+      producedBy: Switchyard 已有组件与验证记录
+      at: 2026-12-01
+    covers:
+      - icsm-921
+    limitations:
+      - 本记录为组件适配分析，不代表新的路由、恢复或性能测试通过。
+  - id: icsm-1134
+    title: OpenWrt 原生声明与服务生命周期组件评估
+    kind: analysis
+    result: supports
+    context: verification/component-dossiers-2026-12-01.json
+    coverage: applicable
+    configuration: 项目现有锁定组件版本，原始验证环境见对应记录。
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 2b52e71 及本记录所列历史验证版本
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论只适用于既有固定版本及原始记录列明的环境，其他版本与供应商支持承诺未验证。
+      method: 对照公开组件契约、固定版本实现边界与既有原始验证，保留版本和范围限制。
+      quantified: false
+    method: 公开组件契约与已有实现证据比较
+    provenance:
+      producedBy: Switchyard 已有组件与验证记录
+      at: 2026-12-01
+    covers:
+      - icsm-981
+    limitations:
+      - 本记录为组件适配分析，不代表新的路由、恢复或性能测试通过。
+  - id: icsm-1135
+    title: 单段纯编译实现的复用边界与退出评估
+    kind: analysis
+    result: supports
+    context: verification/component-dossiers-2026-12-01.json
+    coverage: applicable
+    configuration: 项目现有锁定组件版本，原始验证环境见对应记录。
+    scenario: 成熟组件、许可及支持方式、集成成本、替代方式与退出条件。
+    version: 2b52e71 及本记录所列历史验证版本
+    strength: moderate
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 结论只适用于既有固定版本及原始记录列明的环境，其他版本与供应商支持承诺未验证。
+      method: 对照公开组件契约、固定版本实现边界与既有原始验证，保留版本和范围限制。
+      quantified: false
+    method: 公开组件契约与已有实现证据比较
+    provenance:
+      producedBy: Switchyard 已有组件与验证记录
+      at: 2026-12-01
+    covers:
+      - icsm-667
+    limitations:
+      - 本记录为组件适配分析，不代表新的路由、恢复或性能测试通过。

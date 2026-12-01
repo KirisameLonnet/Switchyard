@@ -54,6 +54,8 @@ options:
     title: 单段式纯函数编译（现状实现）
     status: open
     kind: adhoc
+    evidence:
+      - icsm-1135
     description: 核心计算器以单段纯函数完成一次编译，输入固定快照直接产出计划；无内部缓存与并发分段。
     affects:
       - icsm-79

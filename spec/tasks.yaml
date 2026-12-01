@@ -3715,7 +3715,7 @@ tasks:
       epoch: 2
   - id: icsm-402
     title: 验证完整编译器跨进程确定性
-    status: ready
+    status: done
     priority: high
     intent: verify
     notes: Linux 小型和大型发布、作用域 OPNsense 与受限混合发布已可在独立进程复现。完整验证依赖 icsm-712 的通用编译覆盖，包含真实平台范围及新增正返回程依赖阶段。
@@ -3725,16 +3725,16 @@ tasks:
       - icsm-262
     dependsOn:
       - icsm-712
-    lifecycle: open
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T09:15:40.230Z
-      until: 2026-11-25T21:17:42.673Z
-      epoch: 3
+      until: 2026-12-01T17:10:25.322Z
+      epoch: 4
     manualBlock: false
   - id: icsm-403
     title: 将结构化授权栅栏绑定到意图提交
@@ -5339,11 +5339,11 @@ tasks:
       - icsm-402
       - icsm-328
       - icsm-920
-      - icsm-937
       - icsm-935
       - icsm-938
       - icsm-973
       - icsm-974
+      - icsm-1137
     lifecycle: open
     readiness: ready
     claim:
@@ -8709,7 +8709,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-664
     title: Close coverage gap for icsm-446
-    status: ready
+    status: done
     source:
       - icsm-446
     priority: medium
@@ -8734,16 +8734,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-446; narrowed to coverage
     originKey: vv:icsm-446:gap~2
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-completion@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-23T14:06:54.499Z
-      until: 2026-11-25T21:17:36.840Z
-      epoch: 9
+      since: 2026-12-01T04:50:08.342Z
+      until: 2026-12-01T16:50:14.582Z
+      epoch: 11
     manualBlock: false
     notes: 现有正式本地凭据、双副本会话、断线恢复和节流通过 icsm-791/792。余项是在真实 Kratos 26.2 中核对 Argon2id 版本、参数边界、独立随机盐，以及并发验证的资源上限。
   - id: icsm-666
@@ -9605,7 +9605,7 @@ tasks:
       epoch: 2
   - id: icsm-712
     title: 聚合固定输入编译与确定性 PlanHash
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 复用现有纯地址展开、策略、路径追踪与平台资源诊断，将固定输入绑定至规范化 IR、各节点实际原生计划、依赖图、诊断和语义差异，拒绝未能证明的路径及不支持的能力。
@@ -9614,21 +9614,21 @@ tasks:
       - icsm-77
       - icsm-78
       - icsm-81
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-24T16:55:18.313Z
-      until: 2026-11-25T04:55:18.313Z
-      epoch: 1
+      until: 2026-12-01T17:10:18.264Z
+      epoch: 2
     dependsOn:
       - icsm-931
   - id: icsm-714
     title: Research mature COTS for icsm-707
-    status: ready
+    status: done
     source:
       - icsm-707
     priority: high
@@ -9644,9 +9644,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-707
     originKey: issue:icsm-7:icsm-707
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:07:13.129Z
+      until: 2026-12-01T17:07:13.129Z
+      epoch: 1
   - id: icsm-715
     title: Research mature COTS for icsm-709
-    status: ready
+    status: done
     source:
       - icsm-709
     priority: high
@@ -9662,9 +9672,19 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-709
     originKey: issue:icsm-7:icsm-709
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:07:24.947Z
+      until: 2026-12-01T17:07:24.947Z
+      epoch: 1
   - id: icsm-716
     title: Research mature COTS for icsm-711
-    status: ready
+    status: done
     source:
       - icsm-711
     priority: high
@@ -9680,6 +9700,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-711
     originKey: issue:icsm-7:icsm-711
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:07:35.511Z
+      until: 2026-12-01T17:07:35.511Z
+      epoch: 1
   - id: icsm-717
     title: Research mature COTS for icsm-713
     status: done
@@ -9787,7 +9817,7 @@ tasks:
     notes: 首次 Linux 阻断的原始任务已满足。verification/linux-node-preparation-2026-11-25.json 核对实际前置漂移及内核代次；verification/linux-node-activation-2026-11-25.json 验证正式 node-apply 的权威、短期许可、进程锁、SIGKILL 后原摘要重放及双栈无关链隔离；verification/published-linux-block-2026-11-25.json 和 icsm-743 覆盖真实发布 PlanHash、租约拒绝及水位封存读回。混合路径、后继及其他平台仍由对应任务验收。
   - id: icsm-723
     title: Research mature COTS for icsm-722
-    status: ready
+    status: done
     source:
       - icsm-722
     priority: high
@@ -9803,6 +9833,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-722
     originKey: issue:icsm-7:icsm-722
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:07:44.724Z
+      until: 2026-12-01T17:07:44.724Z
+      epoch: 1
   - id: icsm-724
     title: 接入真实控制面的策略预览提交与工作记录控制台
     status: done
@@ -9893,7 +9933,7 @@ tasks:
       epoch: 2
   - id: icsm-731
     title: Research mature COTS for icsm-730
-    status: ready
+    status: done
     source:
       - icsm-730
     priority: high
@@ -9909,6 +9949,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-730
     originKey: issue:icsm-7:icsm-730
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:07:53.824Z
+      until: 2026-12-01T17:07:53.824Z
+      epoch: 1
   - id: icsm-732
     title: 从正式控制面原子发布已核对的编译计划
     status: done
@@ -10955,7 +11005,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-813
     title: Close coverage gap for icsm-110
-    status: ready
+    status: done
     source:
       - icsm-110
     priority: medium
@@ -10980,6 +11030,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-110; narrowed to coverage
     originKey: vv:icsm-110:gap~2
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:15:22.653Z
+      until: 2026-12-01T17:15:22.653Z
+      epoch: 1
   - id: icsm-815
     title: Survey mature/COTS alternatives before building 持久协调 Linux 双栈路由的后续版本与撤回
     status: done
@@ -11941,7 +12001,7 @@ tasks:
       epoch: 2
   - id: icsm-891
     title: Survey marketplace and vendors for icsm-667
-    status: ready
+    status: done
     source:
       - icsm-667
     priority: high
@@ -11961,9 +12021,19 @@ tasks:
       mev: 7
       rationale: mev=7 (flip=3, loss=10, cost=3); informs icsm-667
     originKey: epic:icsm-667:market
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:08:21.758Z
+      until: 2026-12-01T17:08:21.758Z
+      epoch: 1
   - id: icsm-892
     title: Evaluate component dossiers for icsm-667
-    status: ready
+    status: done
     source:
       - icsm-667
     question: Evaluate component dossiers for icsm-667
@@ -11984,9 +12054,19 @@ tasks:
     originKey: epic:icsm-667:dossier
     dependsOn:
       - icsm-891
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:08:33.555Z
+      until: 2026-12-01T17:08:33.555Z
+      epoch: 1
   - id: icsm-893
     title: Assess business process change for icsm-667
-    status: ready
+    status: done
     source:
       - icsm-667
     question: Assess business process change for icsm-667
@@ -12007,9 +12087,19 @@ tasks:
     originKey: epic:icsm-667:process
     dependsOn:
       - icsm-892
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:08:44.146Z
+      until: 2026-12-01T17:08:44.146Z
+      epoch: 1
   - id: icsm-894
     title: Assemble executable representation for icsm-667
-    status: ready
+    status: done
     source:
       - icsm-667
     question: Assemble executable representation for icsm-667
@@ -12022,9 +12112,19 @@ tasks:
     originKey: epic:icsm-667:prototype
     dependsOn:
       - icsm-893
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:08:53.362Z
+      until: 2026-12-01T17:08:53.362Z
+      epoch: 1
   - id: icsm-895
     title: Update COTS risk and iteration exit criteria for icsm-667
-    status: ready
+    status: done
     source:
       - icsm-667
     priority: low
@@ -12041,6 +12141,16 @@ tasks:
     originKey: epic:icsm-667:risk
     dependsOn:
       - icsm-894
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:09:02.564Z
+      until: 2026-12-01T17:09:02.564Z
+      epoch: 1
   - id: icsm-896
     title: 解释确定 PlanHash 下的入口流量与原生规则映射
     status: done
@@ -12363,7 +12473,7 @@ tasks:
       epoch: 2
   - id: icsm-922
     title: Research mature COTS for icsm-921
-    status: ready
+    status: done
     source:
       - icsm-921
     priority: high
@@ -12379,6 +12489,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-921
     originKey: issue:icsm-7:icsm-921
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:08:02.990Z
+      until: 2026-12-01T17:08:02.991Z
+      epoch: 1
   - id: icsm-925
     title: Elicit six-part quality scenario for icsm-84
     status: withdrawn
@@ -12462,7 +12582,7 @@ tasks:
       epoch: 2
   - id: icsm-930
     title: 补齐端到端路径证明与 Linux 原生计划覆盖
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-712
@@ -12474,20 +12594,20 @@ tasks:
       - icsm-81
     dependsOn:
       - icsm-860
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T10:16:55.667Z
-      until: 2026-11-25T22:16:55.667Z
-      epoch: 1
+      until: 2026-12-01T17:10:02.384Z
+      epoch: 2
     notes: 既有 NAT、双栈回程、Linux 原生协调和 WireGuard 精确主机已有实测（icsm-994）；v8 区间及正式主备切换证据见 icsm-995。仍须逐类覆盖其余 Linux 原生能力、路径和平台故障矩阵。
   - id: icsm-931
     title: 统一 Linux 与 OPNsense 的发布计划和 PlanHash
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-712
@@ -12501,16 +12621,16 @@ tasks:
       - icsm-929
       - icsm-958
     notes: 原始任务继续覆盖统一冻结输入、IR/依赖/平台制品、正式 PlanHash 和兼容历史。正式混合发布、失效依赖和投影见 icsm-1028、icsm-1029、icsm-1034，过境及旧版兼容见 icsm-1044。仅将跨作用域编译矩阵拆入 icsm-1049，精确混合制品封存恢复拆入 icsm-1050。正式同拓扑原生执行由 icsm-1048 验收，不作为重复编译任务。
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T13:50:44.067Z
-      until: 2026-11-26T01:50:44.067Z
-      epoch: 1
+      until: 2026-12-01T17:10:10.548Z
+      epoch: 2
   - id: icsm-932
     title: 通过正式 OPNsense 节点入口执行和恢复受管批次
     status: done
@@ -12670,7 +12790,7 @@ tasks:
     notes: 性能实验需要真实的混合数据面安装能力及隔离原生拓扑，后继和权威接管由协调父任务独立验收，不阻塞首次安装的性能实验。仍须 20 个实际转发节点/1000 角色和原生基线 95%，不以编译规模或端点充数。
   - id: icsm-941
     title: Elicit six-part quality scenario for icsm-77
-    status: ready
+    status: withdrawn
     source:
       - icsm-77
     priority: high
@@ -12682,9 +12802,12 @@ tasks:
       - "scn: source, stimulus, environment, artifact, response"
     necessity: required
     originKey: qaw:icsm-77:scenario
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-942
     title: Quantify response measure in quality scenario for icsm-77
-    status: ready
+    status: done
     source:
       - icsm-77
     question: Quantify response measure in quality scenario for icsm-77
@@ -12700,11 +12823,19 @@ tasks:
         - qaw:icsm-77:measure
     resultSubject: icsm-77
     originKey: qaw:icsm-77:measure
-    dependsOn:
-      - icsm-941
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:09:11.800Z
+      until: 2026-12-01T17:09:11.800Z
+      epoch: 1
   - id: icsm-943
     title: Rank quality scenario for icsm-77 in a stakeholder workshop
-    status: ready
+    status: withdrawn
     source:
       - icsm-77
     priority: low
@@ -12719,6 +12850,9 @@ tasks:
     originKey: qaw:icsm-77:priority
     dependsOn:
       - icsm-942
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-944
     title: Elicit six-part quality scenario for icsm-78
     status: withdrawn
@@ -12777,7 +12911,7 @@ tasks:
     notes: no longer triggered
   - id: icsm-947
     title: Close coverage gap for icsm-76
-    status: ready
+    status: done
     source:
       - icsm-76
     priority: medium
@@ -12802,9 +12936,19 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-76; narrowed to coverage
     originKey: vv:icsm-76:gap~2
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:15:31.078Z
+      until: 2026-12-01T17:15:31.078Z
+      epoch: 1
   - id: icsm-948
     title: Close coverage gap for icsm-77
-    status: ready
+    status: done
     source:
       - icsm-77
     inputs:
@@ -12835,6 +12979,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-77; narrowed to coverage
     originKey: vv:icsm-77:gap
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:15:39.217Z
+      until: 2026-12-01T17:15:39.217Z
+      epoch: 1
   - id: icsm-949
     title: Close coverage gap for icsm-78
     status: withdrawn
@@ -13255,7 +13409,7 @@ tasks:
       epoch: 2
   - id: icsm-982
     title: Research mature COTS for icsm-981
-    status: ready
+    status: done
     source:
       - icsm-981
     priority: high
@@ -13271,6 +13425,16 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-981
     originKey: issue:icsm-7:icsm-981
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:08:12.144Z
+      until: 2026-12-01T17:08:12.144Z
+      epoch: 1
   - id: icsm-984
     title: Elicit six-part quality scenario for icsm-84
     status: withdrawn
@@ -13397,7 +13561,7 @@ tasks:
       epoch: 2
   - id: icsm-1049
     title: 补齐混合发布尚缺的跨作用域路径组合
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-931
@@ -13406,6 +13570,16 @@ tasks:
       - icsm-76
       - icsm-77
       - icsm-78
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:09:54.716Z
+      until: 2026-12-01T17:09:54.716Z
+      epoch: 1
   - id: icsm-1050
     title: 验收混合 v1/v2 已发布制品的封存与精确恢复
     status: done
@@ -13597,7 +13771,7 @@ tasks:
     notes: icsm-1088 已验证 Linux 真实 netlink/sysfs 采集、mTLS 签名上报、节点原签名续发水位及授权分页读取。私有签名身份映射与待发送原件先持久化，实测多进程续发、改名保持 ID、删除同名重建使用新 ID；两副本 HTTPS/mTLS 读取和撤权即时生效，登记的两接入点角色原字节与修订均不变。独立 etcd 已实测实际过期重放、并发启动、旧启动和序列、缺损历史及授权修订。当前 Linux 接口明确 uncertain/unmanaged，可见性 unknown。icsm-1089 已补 OpenWrt UCI/netifd 与内核只读采集，真实原生 VM 验证原生描述、暂存修改拒绝、无运行态配置及删除，命名配置键仍 uncertain。icsm-1090 已验证同一真实 OpenWrt VM 到双 serve 的正式 mTLS 上报及 HTTPS/gRPC 分页读取、底层设备替换、删除同名重建和接入点隔离。真实整机重启后读取持久映射和中央水位，以新的真实 bootId/previousBootId、序列 1 续发，旧启动重放拒绝，另一接入点原观察在两副本 stale；无已证明连续性时重新分配 UUID 并保持 uncertain。正式撤权跨双副本即时生效，原角色记录不变。icsm-1091 已补 OPNsense 原生配置接口的 Go 采集器及正式签名上报，实际 FreeBSD 根域读取 kern.boot_id 原值并在双副本验证来源版本、地址族、链路和 MTU。真实设备改名、删除重建、整机 reboot 后原持久日志续发、退役启动拒绝和撤权均通过，原接入点角色不变。三类采集的 nativeVersion 绑定快照摘要，旧 v1 缺字段保持原字节并明确未知。icsm-1092 已补节点、接口、接入点角色与冻结出口候选的正式授权汇总清单，真实 Linux 签名采集在两副本 HTTPS/mTLS gRPC 验证原始属性、接入点独立行、分页数据变更与输入代次失效、跨租户拒绝和逐类别撤权。独立 etcd 原子范围查询验证当前授权修订及缺损登记/观察历史关闭读取；空观察源也绑定分页摘要。出口候选要求身份确认，冻结能力状态不冒充实时可达。icsm-1093 已补受保护运维身份确认、不可变修订与精确重试，以及清单中的独立确认状态。实际 Linux 采集经运维命令明确确认，两副本 HTTPS/mTLS gRPC 读取同一来源声明；实际改名保持确认，删除为 missing，同名重建和其他点不继承。独立 etcd 实测并发修订只成功一个、旧原件拒绝、签名观察原字节不变、旧启动不自动继承及缺损指针关闭读取。icsm-1094 已补正式会话和专用 mTLS 确认 API，独立 inventory.confirm-interface 节点权限通过正式授权命令发布 v2 模型。实际两副本验证原读/提交权限不隐含确认、浏览器与机器记录真实操作身份、跨副本精确回执、越权和旧修订拒绝、撤权后历史重试拒绝。既有 v1 固定策略摘要保留，未知模型关闭授权。结合 1088 至 1093，三类真实原生采集、原生命名、稳定局部 ID 与重建 tombstone、实际启动和序列/时效/未知可见性、四类授权分页清单及明确身份确认均满足本任务停止条件；已登记角色按接入点隔离且原字节不变。稳定出口和绑定等后续任务仍固定确认修订，原始观察保持 uncertain/unmanaged；控制台在 937 中交付。本轮不重做既有角色点读或两类 VM，也不把清单采集当作实时出口可达性或整个项目验收。
   - id: icsm-1059
     title: 交付角色绑定与解绑的正式预览和修订提交
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-936
@@ -13609,16 +13783,16 @@ tasks:
       - icsm-114
     dependsOn:
       - icsm-1058
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
-      since: 2026-11-30T20:36:45.106Z
-      until: 2026-12-01T08:36:45.106Z
-      epoch: 1
+      since: 2026-12-01T04:57:41.212Z
+      until: 2026-12-01T16:57:47.710Z
+      epoch: 4
     notes: 1095 至 1102 已交付聚合 all-block 绑定 API、受控安装、自动协调、独立签名原生观察及 Work/界面显示。本轮 1103 在同一隔离拓扑联通真实 netlink 采集、接口确认、Ory 会话 API、双 serve、只读 etcd 节点与常驻 node-binding-watch；实际双栈验证另一入口独立、内网/管理豁免、重启原件重放、外部修改只报告和解绑恢复原生过滤。完整角色界面、超时及跨代次对账、路由/客户端/跨平台绑定与规模验收继续交付；保持 active。
 
   - id: icsm-1060
@@ -13853,3 +14027,114 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-1126
+    title: 在完整前端交付后补充三平台浏览器联合验收
+    status: ready
+    priority: high
+    intent: verify
+    description: 用户明确将完整前端后置。复用后端三平台正式API/节点/流量验收结果；完整前端交付后通过浏览器执行角色绑定、策略提交、安装结果和故障定位主流程。该项只保留完整前端的联合验收，不阻塞当前后端拓扑交付。
+    source:
+      - icsm-512
+      - icsm-114
+      - icsm-115
+      - icsm-116
+    dependsOn:
+      - icsm-512
+      - icsm-937
+  - id: icsm-1137
+    title: 交付 Kubernetes/k3s 部署和独立运行入口
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-512
+    description: 完成用户批准的原operations要求：镜像和Helm、初始化与依赖接入、原生服务、存活/就绪/指标、API/编译/协调独立运行及追踪。以Kubernetes和k3s真实安装、滚动升级及etcd少数成员故障验证已确认转发持续；规模测量另由939负责。
+    source:
+      - icsm-121
+      - icsm-124
+      - icsm-125
+  - id: icsm-1143
+    title: Close coverage gap for icsm-114
+    status: ready
+    source:
+      - icsm-114
+    priority: medium
+    question: Close coverage gap for icsm-114
+    subject: icsm-114
+    scope:
+      - icsm-114
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-114
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-114; narrowed to coverage
+    originKey: vv:icsm-114:gap
+    dependsOn:
+      - icsm-937
+  - id: icsm-1144
+    title: Close coverage gap for icsm-115
+    status: ready
+    source:
+      - icsm-115
+    priority: medium
+    question: Close coverage gap for icsm-115
+    subject: icsm-115
+    scope:
+      - icsm-115
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-115
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-115; narrowed to coverage
+    originKey: vv:icsm-115:gap
+    dependsOn:
+      - icsm-937
+  - id: icsm-1145
+    title: Research mature COTS for icsm-1138
+    status: done
+    source:
+      - icsm-1138
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1138, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1138
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1138
+    originKey: issue:icsm-7:icsm-1138
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:15:47.757Z
+      until: 2026-12-01T17:15:47.757Z
+      epoch: 1

@@ -1,0 +1,14 @@
+apiVersion: icsm/v1
+options:
+  - id: icsm-1138
+    title: 复用 Helm 与 Kubernetes/k3s 的原生部署生命周期
+    status: open
+    kind: cots
+    description: 使用现有容器镜像和 Helm chart 表达 API、编译与协调进程，复用 Deployment、Service、Secret 挂载、探针、PDB 及滚动更新。控制面集群不接管原生节点数据面。
+    catalog: https://helm.sh/docs/intro/quickstart/
+    evidence:
+      - icsm-1139
+    expected: 同一份应用镜像及部署合同适用于 Kubernetes 和 k3s；独立数据库及恢复权威保持既有身份与权限边界。
+    cost: 不另建编排器或收费结算；部署者承担现有集群、独立持久库、证书和版本维护成本。没有采购或推断商业支持 SLA。
+    related:
+      - icsm-1137

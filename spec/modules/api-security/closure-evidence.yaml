@@ -1,0 +1,20 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1142
+    title: 节点结构化授权计划原验收条件收口
+    kind: test
+    result: supports
+    coverage: applicable
+    strength: strong
+    context: verification/backend-acceptance-closure-2026-12-01.json
+    configuration: 锁定Go工具链、Linux本机普通测试与记录所列隔离平台及固定版本；各环境保留原始适用范围。
+    version: cb5d1b2 及本次补充的跨进程测试；历史记录见索引。
+    scenario: 关联三平台现有结构化计划验证、真实租户和节点授权、原生摘要/fence/接管以及恶意字段拒绝；过期对账不恢复执行权限。
+    activity: verification
+    method: 原验收条件逐项映射既有实际测试记录，并关联本轮通过的make check及独立CLI进程结果。
+    provenance:
+      producedBy: verification/backend-acceptance-closure-2026-12-01.json
+    covers:
+      - icsm-110
+    limitations:
+      - 仅确认原条件在当前受支持能力版本下已满足，不代替规模或最终拓扑任务。

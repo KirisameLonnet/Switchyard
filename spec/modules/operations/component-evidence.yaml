@@ -1,0 +1,23 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1139
+    title: 标准 Helm 部署边界的组件适配结论
+    kind: analysis
+    result: supports
+    coverage: applicable
+    strength: moderate
+    context: Helm 官方 Quickstart 和 Kubernetes 官方组件、Deployment、探针及 Secret 文档；operations 模块原部署合同。
+    configuration: https://helm.sh/docs/intro/quickstart/ 与 https://kubernetes.io/docs/concepts/overview/
+    scenario: 复用成熟部署生命周期与自建编排器、将网关数据面迁入 Pod 的方案比较。
+    method: 采用标准 chart 和原生资源可表达既定控制面部署，不增加数据面所有权；自建编排器增加运行时维护，迁入 Pod 网络违反产品原生转发边界。
+    activity: uncertainty
+    uncertainty:
+      type: epistemic
+      sources:
+        - 具体版本兼容及实际滚动升级结果由1137隔离测试记录确认；此分析不代替集群实测。
+      method: 依据公开部署契约限制结论，保留版本与实际运行证据。
+      quantified: false
+    covers:
+      - icsm-1138
+    limitations:
+      - 本项只完成组件选择，不声称Kubernetes或k3s部署已验收。

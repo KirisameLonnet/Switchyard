@@ -1,0 +1,132 @@
+{
+  "date": "2026-12-01",
+  "base": "cb5d1b2",
+  "scope": "按76、77、110原验收条件关联已经执行的验证；未新增平台、恢复或规模完成门槛。",
+  "runs": [
+    {
+      "command": "GOMAXPROCS=2 make -j2 check",
+      "exit": 0,
+      "transcriptSha256": "d5244f8ac88bd2b99811c821c6547a19c196a9d5b634528611538b2b5f01eadb",
+      "scope": "本轮角色绑定对账、全部普通Go测试、API生成一致性、现有web检查及工作区检查。新编译器矩阵另列专用实际执行记录。"
+    },
+    {
+      "command": "SWITCHYARD_COMPILER_MATRIX_CLI=/tmp/switchyard-completion-compiler GOMAXPROCS=2 go test -p 2 ./cmd/switchyard -run '^TestRemainingBackendFixedInputsAcrossProcesses$' -count=1 -v",
+      "exit": 0,
+      "transcriptSha256": "421602a017f7d772a6ffa545bcc40ba6360c993976aab0d2997e094e124de83e",
+      "scope": "16个实际shipped CLI进程核对Linux block/scoped block、OpenWrt block/routed的完整制品字节和PlanHash；快照参数次序轮换。"
+    },
+    {
+      "command": "go list -deps ./internal/compiler",
+      "exit": 0,
+      "projectPackages": [
+        "switchyard/internal/domain",
+        "switchyard/internal/compiler"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "icsm-76",
+      "evidence": "icsm-1140",
+      "criteria": [
+        "相同固定输入在不同进程/映射迭代下完整字节与PlanHash相同",
+        "输入及编译版本固定在计划中",
+        "编译核心项目依赖仅domain"
+      ],
+      "records": [
+        "verification/linux-block-compile-2026-11-25.json",
+        "verification/linux-host-route-compile-2026-11-25.json",
+        "verification/linux-routed-transport-2026-11-25.json",
+        "verification/linux-routed-destination-range-2026-11-25.json",
+        "verification/linux-routed-source-range-2026-11-25.json",
+        "verification/compiler-release-reproducibility-2026-11-25.json",
+        "verification/linux-existing-snat-2026-11-25.json",
+        "verification/linux-wireguard-formal-release-2026-11-25.json",
+        "verification/linux-wireguard-interval-work-2026-11-25.json",
+        "verification/opnsense-ipv6-udp-release-2026-11-25.json",
+        "verification/mixed-compiler-matrix-2026-12-01.json"
+      ],
+      "conclusion": "既有各版本记录与本次16进程补齐覆盖当前已支持编译能力；改变冻结快照内容本身会改变输入摘要和PlanHash，不能与随机化map迭代混同。"
+    },
+    {
+      "id": "icsm-77",
+      "evidence": "icsm-1141",
+      "criteria": [
+        {
+          "condition": "重叠网段和源NAT合并",
+          "tests": [
+            "TestSourceOverlapPotentialAndStable",
+            "TestSourceOverlapSameSNATAndSingleSubject"
+          ],
+          "record": "verification/linux-existing-snat-2026-11-25.json"
+        },
+        {
+          "condition": "单向路由和路径环",
+          "tests": [
+            "TestPathWitnessRejectsUnusableForwarding"
+          ],
+          "record": "verification/path-traffic-class-coverage-2026-11-25.json"
+        },
+        {
+          "condition": "隧道源不匹配",
+          "tests": [
+            "TestPathWitnessChecksActualWireGuardAddresses"
+          ],
+          "record": "verification/linux-wireguard-interval-work-2026-11-25.json"
+        },
+        {
+          "condition": "IPv6缺失回程及MTU",
+          "tests": [
+            "TestIPv6PathWitnessRequiresReturnAndMinimumMTU"
+          ],
+          "record": "verification/linux-wireguard-standby-work-2026-11-25.json"
+        }
+      ],
+      "records": [
+        "verification/mixed-compiler-matrix-2026-12-01.json",
+        "verification/gns3-mixed-native-transit-2026-11-26.json"
+      ],
+      "conclusion": "原要求的六类拒绝和当前受支持的可证明正例已有对应测试；不要求不支持的混合版本地址翻译产生成功计划。"
+    },
+    {
+      "id": "icsm-110",
+      "evidence": "icsm-1142",
+      "criteria": [
+        {
+          "condition": "身份、租户与能力",
+          "records": [
+            "verification/routed-node-authorization-2026-11-25.json",
+            "verification/mixed-stage-mtls-2026-11-26.json",
+            "verification/openwrt-routed-preflight-2026-12-01.json"
+          ]
+        },
+        {
+          "condition": "版本、fence、摘要及旧授权",
+          "records": [
+            "verification/linux-routed-install-2026-11-25.json",
+            "verification/mixed-native-takeover-2026-12-01.json",
+            "verification/role-binding-expired-reconciliation-2026-12-01.json"
+          ]
+        },
+        {
+          "condition": "结构化计划、路径注入及恶意字段",
+          "tests": [
+            "TestBindingWireRejectsNestedAliasesDuplicatesAndUnknownEnums",
+            "TestBindingObservationReconciliationWire",
+            "TestRouteAuthorityFenceSurvivesReopenAndRejectsRetiredWriters"
+          ],
+          "records": [
+            "verification/mixed-stage-projection-2026-11-26.json",
+            "verification/opnsense-native-apply-webui-2026-11-26.json",
+            "verification/openwrt-routed-preflight-2026-12-01.json"
+          ]
+        }
+      ],
+      "conclusion": "执行入口接受类型化计划及固定适配器动作，身份/租户/版本/fence/摘要/能力不符时拒绝；原生写入及接管证据与本次完整普通测试共同覆盖原停止条件。"
+    }
+  ],
+  "limitations": [
+    "这是原验收条件与已有实际记录的汇总；历史原始记录按各自版本和环境适用，未称全部旧平台测试在本次重跑。",
+    "20节点吞吐、Kubernetes/k3s与三平台最终拓扑仍由939、1137、512分别验收。"
+  ]
+}

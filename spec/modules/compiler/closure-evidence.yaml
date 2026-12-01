@@ -1,0 +1,38 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1140
+    title: 固定输入各现有编译后端的确定性验收汇总
+    kind: test
+    result: supports
+    coverage: applicable
+    strength: strong
+    context: verification/backend-acceptance-closure-2026-12-01.json
+    configuration: 锁定Go工具链、Linux本机普通测试与记录所列隔离平台及固定版本；各环境保留原始适用范围。
+    version: cb5d1b2 及本次补充的跨进程测试；历史记录见索引。
+    scenario: 复用Linux v1至v8、PF及混合版本记录；补齐Linux scoped和OpenWrt两后端独立进程制品字节，核对纯计算依赖。
+    activity: verification
+    method: 原验收条件逐项映射既有实际测试记录，并关联本轮通过的make check及独立CLI进程结果。
+    provenance:
+      producedBy: verification/backend-acceptance-closure-2026-12-01.json
+    covers:
+      - icsm-76
+    limitations:
+      - 仅确认原条件在当前受支持能力版本下已满足，不代替规模或最终拓扑任务。
+  - id: icsm-1141
+    title: 分类正返路径与源身份原验收矩阵收口
+    kind: test
+    result: supports
+    coverage: applicable
+    strength: strong
+    context: verification/backend-acceptance-closure-2026-12-01.json
+    configuration: 锁定Go工具链、Linux本机普通测试与记录所列隔离平台及固定版本；各环境保留原始适用范围。
+    version: cb5d1b2 及本次补充的跨进程测试；历史记录见索引。
+    scenario: 重叠网段、NAT身份合并、单向路由、路径环、隧道源不匹配及IPv6缺回程均有拒绝结果；受支持正例保留。
+    activity: verification
+    method: 原验收条件逐项映射既有实际测试记录，并关联本轮通过的make check及独立CLI进程结果。
+    provenance:
+      producedBy: verification/backend-acceptance-closure-2026-12-01.json
+    covers:
+      - icsm-77
+    limitations:
+      - 仅确认原条件在当前受支持能力版本下已满足，不代替规模或最终拓扑任务。

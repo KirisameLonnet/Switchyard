@@ -444,6 +444,8 @@ options:
     description: 复用 etcd 线性读、事务 CAS 及独立集群 ID，恢复权威存储独立于业务快照，按代次绑定专用服务端和控制器证书。
     kind: cots
     catalog: https://etcd.io/docs/v3.6/op-guide/recovery/
+    evidence:
+      - icsm-1128
     cost: 需独立持久 quorum、恢复权限分离和按代次轮换凭据；业务备份不得写回恢复权威。
     related:
       - icsm-706
@@ -453,6 +455,8 @@ options:
     description: 复用 PostgreSQL 操作日志与原子修订，etcd CAS 依照现有授权状态机关闭和激活栅栏，OPA 求值绑定已发布快照。
     kind: cots
     catalog: https://etcd.io/docs/v3.6/learning/api/
+    evidence:
+      - icsm-1129
     related:
       - icsm-708
   - id: icsm-711
@@ -461,6 +465,8 @@ options:
     description: 复用本地密码及会话框架，通过受保护同源入口和 PostgreSQL 事务跨副本限制可信账户、源与全局额度。
     kind: cots
     catalog: https://github.com/ory/kratos/tree/v26.2.0
+    evidence:
+      - icsm-1130
     related:
       - icsm-710
   - id: icsm-713
@@ -507,6 +513,8 @@ options:
     description: 使用项目既有的 Go 原生 Netlink 读取和 BIRD Kernel table 导出，不增加写入守护进程。Linux 内核为实际查询提供选表和出口证据。
     kind: cots
     catalog: https://bird.nic.cz/doc/bird-3.4.0.html
+    evidence:
+      - icsm-1132
     expected: 可以在实际两个协议族区分专用默认路由及禁止落空规则，与产品入口的只读结果对应。
     cost: 复用已锁定 Go 依赖和公开 BIRD，验收需要用户命名空间、真实内核及 BIRD 进程。
     related:
@@ -665,6 +673,7 @@ options:
     cost: Go 签名组件用 Apache-2.0。生产 S3 需单独配置 TLS、权限与保留；无需购置云服务即可在隔离环境运行社区版验证。
     evidence:
       - icsm-923
+      - icsm-1133
     related:
       - icsm-919
       - icsm-920
@@ -676,6 +685,8 @@ options:
     description: 适配 OpenWrt 25.12.6 的 UCI/ubus、netifd、firewall4 和 procd，保存带所有权约束的原生命名节和已登记的扩展位置。LuCI 可使用同一声明配置作为可选界面。拒绝用 rpcd 的共享配置文件快照覆盖作为批次补偿；该版 rpcd d99f703 的超时路径复制整个配置文件，必须另做按对象精确条件恢复并实物验证。
     kind: cots
     catalog: https://github.com/openwrt/openwrt/tree/v25.12.6
+    evidence:
+      - icsm-1134
     expected: 复用原生声明检查、重载、接口事件和启动机制，同时保留未受管配置。
     cost: 上游组件已有开放授权，无账户或购买依赖。适配与签名来宾验证需锁定实际组件和订阅事件。
     related:

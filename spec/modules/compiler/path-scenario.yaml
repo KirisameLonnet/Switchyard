@@ -1,0 +1,33 @@
+apiVersion: icsm/v1
+scenarios:
+  - id: icsm-1127
+    title: 验证端到端路径及源身份
+    requirement: icsm-77
+    source: 控制面编译和发布请求
+    stimulus: 提交包含重叠源、源NAT身份合并、单向路由、环路、隧道源不匹配或IPv6缺回程的固定快照，或提交当前版本明确支持且可证明的路径
+    environment: 固定 Intent/Inventory/Capability/RuleSource 快照及编译器版本，编译核心离线且无外部副作用
+    artifact: 路径证明、编译结果、PlanHash和发布准入
+    response: 可证明且受支持的路径生成一致制品；不能证明分类、正返路径、AllowedIPs、NAT身份或MTU的组合返回结构化诊断并禁止发布
+    measure: 六类拒绝场景误发布数为0，受支持正例全部通过
+    measureSpec:
+      value: "0"
+      kind: numeric
+      decisionRule: 原验收六类不可证明路径均拒绝发布，受支持且可证明正例通过；任一误放行或正例误拒即不满足
+      unit: 错误发布数
+      direction: lower_is_better
+    priority:
+      importance: high
+      difficulty: high
+      rank: 1
+    utility:
+      direction: lower_is_better
+      points:
+        - - 0
+          - 1
+        - - 1
+          - 0
+    workshop:
+      owner: 沿用icsm-77原有高优先级及用户已批准范围；未另行举行研讨会
+    stakeholders:
+      - icsm-62
+    qualityAttribute: reliability

@@ -1,0 +1,154 @@
+{
+  "date": "2026-12-01",
+  "base": "2b52e71",
+  "method": "整理既有固定版本组件、官方公开契约和已完成验证记录；本次没有重跑平台或规模验收，没有采购或供应商测评。",
+  "components": [
+    {
+      "option": "icsm-707",
+      "title": "独立 etcd 权威的组件适配评估",
+      "choice": "采用 etcd 3.6.17 线性读、事务 CAS、mTLS 与独立 quorum；不以产品意图备份恢复独立权威。",
+      "alternatives": "复用业务 etcd 集群会耦合故障和备份；自制一致性存储增加协议与运维实现。两者均不满足已接受的独立权威边界。",
+      "license": "etcd 为 Apache-2.0；自托管无许可证订阅费，承担独立多数派、持久卷、证书轮换和恢复演练成本。",
+      "support": "复用 etcd 上游版本和公开恢复契约；当前采用社区自托管，未采购商业支持或 SLA。",
+      "sources": [
+        "https://etcd.io/docs/v3.6/op-guide/recovery/",
+        "https://github.com/etcd-io/etcd/blob/main/server/LICENSE"
+      ],
+      "records": [
+        "verification/recovery-quorum-activation-2026-11-25.json",
+        "verification/serve-quorum-2026-11-25.json"
+      ],
+      "risk": "版本或证书身份变化必须重新确认恢复合同；独立 quorum 不可被意图恢复替换。",
+      "evidenceId": "icsm-1128"
+    },
+    {
+      "option": "icsm-709",
+      "title": "PostgreSQL 日志和 etcd 授权发布组件评估",
+      "choice": "保留 PostgreSQL 事务操作日志与原子修订、OPA 快照求值和 etcd CAS 栅栏，按现有可恢复授权状态机集成。",
+      "alternatives": "仅内存或单副本授权不能提供跨副本撤销；只用 PostgreSQL 不会自动与 etcd 意图事务成为同一提交点，仍需现有栅栏协议。",
+      "license": "PostgreSQL 使用 PostgreSQL License，etcd 为 Apache-2.0；复用现有数据库及 Go 客户端，无新增付费服务。主要成本为两存储备份、迁移和恢复操作。",
+      "support": "采用上游公开事务与恢复接口；无已采购的商业支持承诺。",
+      "sources": [
+        "https://www.postgresql.org/about/licence/",
+        "https://etcd.io/docs/v3.6/learning/api/"
+      ],
+      "records": [
+        "verification/authorization-publication-2026-11-25.json",
+        "verification/authorization-revocation-contract-2026-11-25.json"
+      ],
+      "risk": "跨存储未知结果必须保持故障关闭并用原操作恢复；不得改成双写后直接成功。",
+      "evidenceId": "icsm-1129"
+    },
+    {
+      "option": "icsm-711",
+      "title": "Kratos 与持久节流的组件适配评估",
+      "choice": "复用自托管 Ory Kratos 26.2.0 管理本地密码与会话，以 PostgreSQL 事务实现跨副本账户、来源和全局配额。",
+      "alternatives": "外部托管身份使离线本地登录依赖互联网；自制密码和会话体系违背已接受的成熟组件复用要求。",
+      "license": "Ory 官方提供 Apache-2.0 开源自托管形态及另行商业产品；本项目采用既有开源镜像，PostgreSQL 使用 PostgreSQL License。自行承担升级、持久库和接口适配成本。",
+      "support": "开源自托管沿用上游 API；未采用 Ory Network 或采购企业支持。",
+      "sources": [
+        "https://www.ory.com/kratos",
+        "https://www.postgresql.org/about/licence/"
+      ],
+      "records": [
+        "verification/local-retired-credential-recovery-2026-11-25.json",
+        "verification/authorization-snapshot-2026-11-25.json"
+      ],
+      "risk": "固定镜像和凭据版本合同；组件升级需验证会话撤销、参数及原子恢复边界，不能假设 OIDC Provider 能力。",
+      "evidenceId": "icsm-1130"
+    },
+    {
+      "option": "icsm-722",
+      "title": "nftables 批处理与 generation 比较组件评估",
+      "choice": "复用 Linux nftables 原生事务和 generation ID 比较，只修改已确认租约内的受管链。",
+      "alternatives": "任意 shell 或逐条规则写入增加部分应用与注入风险；独立代理重造内核转发路径不符合原生数据面边界。",
+      "license": "Linux 内核为 GPL-2.0，复用系统已有内核及 nftables 组件；无新增许可证费用，承担平台版本和受控权限适配。",
+      "support": "依据 Linux 内核公开 Netlink 契约，发行版负责其原生工具打包；不假设所有内核能力相同。",
+      "sources": [
+        "https://docs.kernel.org/netlink/specs/nftables.html",
+        "https://www.kernel.org/doc/html/latest/process/license-rules.html"
+      ],
+      "records": [
+        "verification/openwrt-fw4-native-apply-2026-11-26.json",
+        "verification/linux-wireguard-interval-work-2026-11-25.json"
+      ],
+      "risk": "未知内核、generation 冲突或外部修改显式拒绝；新平台版本按能力快照选择适配器。",
+      "evidenceId": "icsm-1131"
+    },
+    {
+      "option": "icsm-730",
+      "title": "BIRD Kernel 与 rtnetlink 组件适配评估",
+      "choice": "采用已有 BIRD 3.4.0 Kernel 导出和 Go rtnetlink 实际路由读取，保留终止规则阻止未命中后静默回落。",
+      "alternatives": "从配置文本推断可达性不能证明实际 FIB；另建路由守护进程增加重复状态和生命周期，缺少必要收益。",
+      "license": "BIRD 为 GNU GPL，复用现有系统组件及锁定 Go 依赖；无购买前提，成本是版本维护、权限及真实内核验收。",
+      "support": "BIRD 由 CZ.NIC 上游维护，采用公开 Kernel 协议契约；未采购商业支持。",
+      "sources": [
+        "https://bird.nic.cz/doc/bird-3.4.0.html",
+        "https://bird.nic.cz/get-bird/"
+      ],
+      "records": [
+        "verification/linux-bird-route-2026-11-25.json"
+      ],
+      "risk": "BIRD 撤路、链路故障或未知查询结果保持不可达；组件评估不替代每条产品路径的原生证明。",
+      "evidenceId": "icsm-1132"
+    },
+    {
+      "option": "icsm-921",
+      "title": "S3 条件写和 SigV4 组件评估",
+      "choice": "保留标准 S3 If-None-Match 条件写与 AWS Go SDK SigV4，仅在核对精确原字节后发布 etcd 清单。隔离测试使用已锁定 SeaweedFS 4.55。",
+      "alternatives": "全部对象嵌入 etcd 会受制品容量约束；无条件覆盖对象不能维持内容寻址的不可变合同；云托管 S3 可作为部署选择但不成为运行前提。",
+      "license": "AWS Go SDK 采用 Apache-2.0；复用社区存储进行隔离验证。生产费用由所选对象存储、容量与运维决定，未报价或购买云服务。",
+      "support": "使用 S3 公开条件写与签名接口；兼容实现仍以实际响应和读回为准，未推断所有 S3 服务都等价。",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html",
+        "https://github.com/aws/aws-sdk-go-v2/blob/main/LICENSE.txt"
+      ],
+      "records": [
+        "verification/s3-release-storage-2026-11-25.json",
+        "verification/s3-crash-resume-2026-11-25.json",
+        "verification/s3-checkpoint-recovery-2026-11-25.json"
+      ],
+      "risk": "权限、保留和孤儿清理独立配置；缺字节或恢复不一致时不发布、不推进权威。",
+      "evidenceId": "icsm-1133"
+    },
+    {
+      "option": "icsm-981",
+      "title": "OpenWrt 原生声明与服务生命周期组件评估",
+      "choice": "复用已锁定 OpenWrt 25.12.6 的 UCI/ubus、netifd、firewall4 和 procd，按对象所有权和批次恢复；LuCI 为可选界面。",
+      "alternatives": "直接改活动 nft 规则不能维持 fw4 重载声明；rpcd 整文件超时恢复可能覆盖无关修改，采用既有按对象条件恢复。",
+      "license": "OpenWrt 组件各有 GPL/LGPL/ISC 等许可证，以固定发行包清单为准；复用发行组件，无用户账户或购买依赖。维护成本为原生模型、服务事件和版本适配。",
+      "support": "复用 OpenWrt 上游原生服务与发行包，不对任意厂商分支承诺兼容或 SLA。",
+      "sources": [
+        "https://openwrt.org/packages/pkgdata/netifd",
+        "https://github.com/openwrt/procd/blob/main/README.md",
+        "https://github.com/openwrt/openwrt/tree/v25.12.6"
+      ],
+      "records": [
+        "verification/openwrt-routed-lifecycle-2026-12-01.json",
+        "verification/openwrt-routed-reboot-2026-12-01.json",
+        "verification/openwrt-fw4-native-reboot-2026-11-26.json"
+      ],
+      "risk": "原生配置和生命周期变更先能力检测；不把 LuCI 页面、宿主夹具或另一发行版当该版本实际服务验收。",
+      "evidenceId": "icsm-1134"
+    },
+    {
+      "option": "icsm-667",
+      "title": "单段纯编译实现的复用边界与退出评估",
+      "choice": "保留现有 Go 单段纯计算编译和分版本制品，复用 encoding/json 与 crypto/sha256；公共 API 继续 Protobuf。",
+      "alternatives": "Protobuf 提供成熟生成类型，但确定性序列化不等于跨构建规范化字节；通用策略求值器可求值规则却不提供平台租约、正返路径证明和原生计划生成。没有可直接替代这些产品语义的已评估组件。",
+      "license": "Go 标准库采用 BSD-3-Clause，Protobuf Go 运行时亦为 BSD-3-Clause。现有实现无新增运行时或采购，迁移编码会增加版本及历史制品兼容成本。",
+      "support": "复用 Go/Protobuf 上游；产品路径证明仍由 Switchyard 自身维护。没有假设现成组件能包办全部网络编译。",
+      "sources": [
+        "https://pkg.go.dev/encoding/json",
+        "https://go.dev/LICENSE",
+        "https://protobuf.dev/programming-guides/serialization-not-canonical/"
+      ],
+      "records": [
+        "verification/compiler-artifact-cots-2026-11-25.json",
+        "verification/compiler-release-reproducibility-2026-11-25.json"
+      ],
+      "risk": "退出条件为原有确定性、纯计算和受支持路径合同被破坏，或939实测显示需改计算边界；性能结论等待原规模验收，本次不声称已达标。",
+      "evidenceId": "icsm-1135"
+    }
+  ]
+}
