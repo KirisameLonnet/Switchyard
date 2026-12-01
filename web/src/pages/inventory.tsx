@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Form, Modal, Space, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
+import { SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import ProForm, { ProFormSelect, ProFormText } from '@ant-design/pro-form';
 import { useConsoleDirectory } from '../api/console-directory';
@@ -8,7 +9,7 @@ import { confirmInterface, confirmationRequest, inventoryMessage, listInventory 
 import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, InventoryQuery, ObservedInterface } from '../api/inventory';
 import { ConsoleLayout } from '../components/console-layout';
 import { BindingWorkbench } from '../components/binding-workbench';
-import { CursorPager, FloatingBatchBar, HashChip, PathRibbon } from '../components/clear-track';
+import { CursorPager, FloatingBatchBar, PathRibbon } from '../components/clear-track';
 import { bindingStatus, getBindings, roleSubject, subjectKey, type BindingSummary } from '../api/role-binding';
 
 type Fields = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string };
@@ -40,6 +41,8 @@ export default function InventoryPage() {
   const [bindings, setBindings] = useState<BindingSummary[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<CatalogItem[]>([]);
   const [workbench, setWorkbench] = useState<CatalogItem[]>();
+  const [roleNode, setRoleNode] = useState('');
+  const [roleSearch, setRoleSearch] = useState('');
   const [clock, setClock] = useState(Date.now());
   const sequence = useRef(0);
   const request = useRef<AbortController>();
@@ -57,6 +60,7 @@ export default function InventoryPage() {
     const nodes = directory.resources.filter(r => r.operations.includes(operation));
     const nodeId = initial.nodeId || nodes[0]?.resourceId || '';
     form.setFieldsValue({ tenantId: directory.tenantId, nodeId });
+    if (roles) setRoleNode(nodeId);
     if (kind === 'nodes' || nodeId) void search({ tenantId: directory.tenantId, nodeId });
   }, [directory, kind]);
 
@@ -149,14 +153,17 @@ export default function InventoryPage() {
     { title: '接口', key: 'interfaces', render: (_, row) => <a href={scopeURL('/nodes', result?.query.tenantId, row.node?.nodeId)}>查看接口</a> },
     { title: '接入角色', key: 'subjects', render: (_, row) => <a href={scopeURL('/subjects', result?.query.tenantId, row.node?.nodeId)}>查看角色</a> },
   ] : kind === 'subjects' ? [
-    { title: '接入角色', key: 'identity', render: (_, row) => <div className="sy-ident"><span className="sy-ident__alias">{row.subject?.alias || '未设置别名'}</span><HashChip value={row.subject?.subjectId ?? ''} label="角色 ID" /></div> },
+    { title: '接入角色', key: 'identity', render: (_, row) => <span className="sy-ident__alias">{row.subject?.alias || '未设置别名'}</span> },
     { title: '接入路径', key: 'path', render: (_, row) => {
       const summary = bindings.find(binding => subjectKey(binding.subject) === subjectKey(roleSubject(row)));
       const policy = summary?.current?.binding.policy;
       return <PathRibbon node={{ alias: row.subject?.nodeId ?? '' }} accessPoint={{ alias: row.subject?.ingressPointId ?? '' }}
-        policy={policy ? { alias: policy.resourceId, version: 'r' + policy.revision } : null} policyUnknown={!summary?.current} install={bindingStatus(summary)} />;
+        policy={policy ? { alias: directory.resources.find(resource => resource.resourceId === policy.resourceId)?.alias || policy.resourceId, version: '版本 ' + policy.revision } : null} policyUnknown={!summary?.current} install={bindingStatus(summary)} />;
     } },
-    { title: '', key: 'workbench', width: 100, render: (_, row) => <Button size="small" disabled={!!busy} onClick={() => setWorkbench([row])}>工作台</Button> },
+    { title: '', key: 'workbench', width: 110, render: (_, row) => {
+      const binding = bindings.find(item => subjectKey(item.subject) === subjectKey(roleSubject(row)))?.current;
+      return <Button size="small" disabled={!!busy} onClick={() => setWorkbench([row])}>{binding && !binding.binding.managed ? '绑定策略' : '管理绑定'}</Button>;
+    } },
   ] : [
     { title: '原生名称', key: 'name', render: (_, row) => row.observedInterface?.interface?.nativeName },
     { title: '原生描述', key: 'description', render: (_, row) => row.observedInterface?.interface?.nativeDescription || '未设置' },
@@ -174,19 +181,26 @@ export default function InventoryPage() {
     {problem !== undefined && <Alert className="policy-alert" type="warning" showIcon message={inventoryMessage(problem)} action={problem instanceof ControlError && problem.status === 401 ? <Button type="link" href="/login">重新登录</Button> : undefined} />}
     {notice && <Alert className="policy-alert" type="info" showIcon message={notice} />}
     <div className="sy-surface"><div className="sy-toolbar">
-      <ProForm<Fields> form={form} layout="inline" initialValues={initial} onFinish={search} disabled={!!busy || !!consent || !!workbench}
+      {roles ? <div className="sy-role-filters">
+        <Select aria-label="节点" value={roleNode || undefined} disabled={!!workbench} options={directory.resources.filter(resource => resource.operations.includes('inventory.list-subjects')).map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }))}
+          onChange={nodeId => { clear(); setRoleNode(nodeId); setRoleSearch(''); void search({ tenantId: directory.tenantId, nodeId }); }} />
+        <Input aria-label="搜索角色或接入点" placeholder="搜索本页角色、接入点" prefix={<SearchOutlined />} allowClear value={roleSearch} disabled={!!workbench}
+          onChange={event => { setRoleSearch(event.target.value); setSelectedRoles([]); }} />
+        <Button disabled={!roleNode || !!busy || !!workbench} loading={busy === 'load'} onClick={() => void search({ tenantId: directory.tenantId, nodeId: roleNode })}>刷新</Button>
+      </div> : <ProForm<Fields> form={form} layout="inline" initialValues={initial} onFinish={search} disabled={!!busy || !!consent || !!workbench}
         onValuesChange={clear} submitter={{ searchConfig: { submitText: '查询清单' }, resetButtonProps: false, submitButtonProps: { type: 'default', loading: busy === 'load', 'aria-label': '查询清单' } }}>
         {kind !== 'nodes' && <ProFormSelect name="nodeId" label="节点" rules={[{ required: true }]} width={280}
           options={directory.resources.filter(r => r.operations.includes(kind === 'subjects' ? 'inventory.list-subjects' : 'inventory.list-interfaces')).map(r => ({ label: r.alias || r.resourceId, value: r.resourceId }))} />}
         {kind === 'interfaces' && <ProFormText name="namespaceId" label="命名空间筛选" fieldProps={{ maxLength: 1024 }} />}
         {kind === 'subjects' && <ProFormText name="ingressPointId" label="接入点筛选" fieldProps={{ maxLength: 1024 }} />}
         {result && <Button disabled={!!busy || !!consent || !!workbench} onClick={() => load(result.query, undefined, [], result)}>刷新清单</Button>}
-      </ProForm>
+      </ProForm>}
     </div>
     {result && <>
       {kind === 'interfaces' && expired && <Alert className="policy-alert" type="warning" showIcon message="清单已过期，以下为上次查询结果；身份确认已停用。" />}
       {!result.page.complete && <Alert className="policy-alert" type="warning" showIcon message="观察尚不完整，不能据此判断该范围没有资源。" />}
-      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
+      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items.filter(row => !roles || !roleSearch.trim() || [row.subject?.alias, row.subject?.ingressPointId].some(value => value?.toLocaleLowerCase().includes(roleSearch.trim().toLocaleLowerCase())))} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
+        rowClassName={roles ? 'sy-role-row' : undefined} onRow={roles ? row => ({ tabIndex: 0, onClick: event => { if (!busy && !(event.target as HTMLElement).closest('button,a,input,.ant-checkbox-wrapper')) setWorkbench([row]); }, onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') setWorkbench([row]); } }) : undefined}
         rowSelection={kind === 'subjects' ? { selectedRowKeys: selectedRoles.map(row => row.id!), onChange: (_, rows) => setSelectedRoles(rows), getCheckboxProps: () => ({ disabled: !!busy || !!workbench }) } : undefined}
         locale={{ emptyText: result.page.complete ? '该范围没有记录' : '尚无完整观察' }} />
       <CursorPager pageSize={8} pageSizeOptions={[8]} onPageSize={() => {}} sortHint={`本页 ${result.page.items.length} 条`}

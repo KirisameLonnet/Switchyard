@@ -33,7 +33,7 @@ import {
   SwapOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { App, Avatar, Breadcrumb, Button, ConfigProvider, Drawer, Dropdown, Grid, Menu, Select, Space, Tooltip } from 'antd';
+import { App, Avatar, Breadcrumb, Button, ConfigProvider, Drawer, Dropdown, Grid, Menu, Popconfirm, Select, Space, Tooltip } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { Fragment, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { switchyardTheme, withMotionPreference } from '../theme/theme';
@@ -56,7 +56,7 @@ const useReducedMotion = () =>
 export function SwitchyardProvider({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
   return (
-    <ConfigProvider theme={withMotionPreference(switchyardTheme, reduced)} locale={zhCN} componentSize="middle">
+    <ConfigProvider theme={withMotionPreference(switchyardTheme, reduced)} locale={zhCN} componentSize="middle" button={{ autoInsertSpace: false }}>
       <App>{children}</App>
     </ConfigProvider>
   );
@@ -123,7 +123,7 @@ export const STATUS_META: Record<SyStatus, { tone: Tone; glyph: Glyph; label: st
   unknown:        { tone: 'unknown',     glyph: 'question', label: '状态未知' },
   ack_unknown:    { tone: 'unknown',     glyph: 'question', label: '提交结果未知' },
   // 校准：revision === "0" 表示已登记但尚无绑定历史，不等同于已显式未托管或不存在
-  unbound_rev0:   { tone: 'unbound',     glyph: 'slot',     label: '未绑定 · 修订 0' },
+  unbound_rev0:   { tone: 'unbound',     glyph: 'slot',     label: '未绑定' },
   unmanaged:      { tone: 'unmanaged',   glyph: 'minus',    label: '已显式未托管' },
   config_only:    { tone: 'config',      glyph: 'doc',      label: '仅保存配置 · 不安装' },
   unsupported:    { tone: 'unsupported', glyph: 'slash',    label: '当前平台不支持' },
@@ -373,15 +373,12 @@ export function PathRibbon({ node, accessPoint, policy, install, compact = false
   const l2: LinkState = !policy ? 'gap' : install.status === 'in_progress' ? 'flow' : 'solid';
   return (
     <div className="sy-ribbon" data-compact={compact} data-size={size}
-         aria-label={`接入路径：${node.alias} · ${accessPoint.alias} → ${policy ? `${policy.alias} ${policy.version}` : policyUnknown ? '绑定未知' : '未绑定策略'} → ${install.label ?? STATUS_META[install.status].label}`}>
+         aria-label={`接入路径：${node.alias} · ${accessPoint.alias}${policy ? ` → ${policy.alias} ${policy.version}` : ''} → ${install.label ?? STATUS_META[install.status].label}`}>
       <span className="sy-ribbon__seg sy-ribbon__seg--origin">
         <span className="sy-ribbon__node">{node.alias}</span><span className="sy-ribbon__sep">·</span><span>{accessPoint.alias}</span>
       </span>
       <Connector state={policy ? 'solid' : 'gap'} />
-      {policy
-        ? <span className="sy-ribbon__seg sy-ribbon__seg--policy">{!compact && <span>{policy.alias}</span>}<code className="sy-mono">{policy.version}</code></span>
-        : <span className="sy-ribbon__seg sy-ribbon__seg--empty">{policyUnknown ? '绑定未知' : '未绑定策略'}</span>}
-      <Connector state={l2} />
+      {policy && <><span className="sy-ribbon__seg sy-ribbon__seg--policy">{!compact && <span>{policy.alias}</span>}<span>{policy.version}</span></span><Connector state={l2} /></>}
       <StatusBadge status={install.status} label={install.label} count={install.count} size="sm" />
     </div>
   );
@@ -662,49 +659,29 @@ export function InlineStateBanner({ status, title, children, actions }: {
 export type PlanState = 'none' | 'fresh' | 'expired' | 'submitting' | 'ack_unknown' | 'conflict409';
 export function PlanHashFooter(p: {
   state: PlanState;
-  planHash?: string;
-  previewAgeSec?: number;
-  idempotencyKey?: string;
-  baseRev?: string;
-  latestRev?: string;
+  stage: 'configure' | 'confirm';
   previewDisabled?: boolean;
   previewLoading?: boolean;
   submitLabel: string;
   onPreview: () => void;
   onSubmit: () => void;
   onRetrySameKey: () => void;
-  onQueryResult?: () => void;
   onCancel: () => void;
+  onBack: () => void;
+  onAbandon: () => void;
 }) {
-  return (
-    <div className="sy-planbar" data-state={p.state}>
-      {p.state === 'ack_unknown' && (
-        <InlineStateBanner status="ack_unknown" title="提交结果暂未确认"
-          actions={<>{p.onQueryResult && <Button onClick={p.onQueryResult}>查询提交结果</Button>}<Button type="primary" onClick={p.onRetrySameKey}>按原幂等键重试</Button></>}>
-          {p.idempotencyKey && <HashChip value={p.idempotencyKey} label="本次请求" kind="hash" />}
-        </InlineStateBanner>
-      )}
-      {p.state === 'conflict409' && (
-        <InlineStateBanner status="stale" title={p.latestRev ? `版本已更新：r${p.baseRev} → r${p.latestRev}` : '版本已变化，请重新预览'}
-          actions={<Button type="primary" disabled={p.previewDisabled} loading={p.previewLoading} onClick={p.onPreview}>{p.latestRev ? `基于 r${p.latestRev} 重新预览` : '重新读取并预览'}</Button>}>
-          草稿已保留。
-        </InlineStateBanner>
-      )}
-      <div className="sy-planbar__row">
-        <div className="sy-planbar__plan">
-          {p.planHash
-            ? <><span className="sy-planbar__label">PlanHash</span><HashChip value={p.planHash} label="PlanHash" />
-                <span className={`sy-planbar__age tnum${p.state === 'expired' || p.state === 'conflict409' ? ' is-expired' : ''}`}>
-                  {p.state === 'expired' || p.state === 'conflict409' ? '预览已过期' : `预览于 ${p.previewAgeSec} 秒前`}</span></>
-            : <span className="sy-planbar__label">尚未生成影响预览</span>}
-        </div>
-        <Space size={8}>
-          <Button disabled={p.state === 'submitting' || p.state === 'ack_unknown'} onClick={p.onCancel}>取消</Button>
-          {p.state === 'none' || p.state === 'expired'
-            ? <Button type="primary" disabled={p.previewDisabled} loading={p.previewLoading} onClick={p.onPreview}>生成影响预览</Button>
-            : p.state !== 'ack_unknown' && p.state !== 'conflict409' && <Button type="primary" loading={p.state === 'submitting'} disabled={p.state !== 'fresh'} onClick={p.onSubmit}>{p.submitLabel}</Button>}
-        </Space>
-      </div>
-    </div>
-  );
+  const unknown = p.state === 'ack_unknown';
+  const expired = p.state === 'expired' || p.state === 'conflict409';
+  const submitting = p.state === 'submitting';
+  const confirm = p.stage === 'confirm' && (p.state === 'fresh' || submitting);
+  return <div className="sy-binding-footer" data-state={p.state}>
+    <span className="sy-binding-footer-state">{unknown ? '等待确认' : expired ? '配置已变更，请重新预览' : p.state === 'fresh' ? '预览有效' : submitting ? '正在提交' : ''}</span>
+    <Space size={8}>
+      {unknown ? <Popconfirm title="关闭后无法继续重试本次提交（不会撤回可能已生效的变更）" okText="放弃并关闭" cancelText="继续核对" onConfirm={p.onAbandon}><Button>放弃并关闭</Button></Popconfirm>
+        : <Button disabled={submitting || p.previewLoading} onClick={p.stage === 'confirm' ? p.onBack : p.onCancel}>{p.stage === 'confirm' ? '← 返回修改' : '取消'}</Button>}
+      {unknown ? <Button type="primary" onClick={p.onRetrySameKey}>重试本次提交</Button>
+        : confirm ? <Button type="primary" loading={submitting} disabled={submitting} onClick={p.onSubmit}>{p.submitLabel}</Button>
+        : <Button type="primary" disabled={p.previewDisabled} loading={p.previewLoading} onClick={p.onPreview}>{p.stage === 'confirm' ? '重新预览' : '预览变更 →'}</Button>}
+    </Space>
+  </div>;
 }

@@ -1,24 +1,50 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-01",
-  "base": "cb30fb4",
+  "base": "8a78287",
   "task": "icsm-1154",
-  "scope": "晴轨 A 流程：独立接入角色列表、绑定/解绑工作台、逐条批量反馈与安装记录跳转。",
+  "scope": "晴轨 A 流程返工：两步绑定/解绑、主路径去协议术语、自动查询列表及未知提交处置。",
   "implementation": [
-    "角色单页一次正式 batchGet；每条绑定及 Work 单独核验授权，不将未知或失权伪装为修订 0。",
-    "正式点读返回已登记接口和保护范围；接口跨页定位仍核验实时身份与观察时效。",
-    "候选、前置修订、PlanHash 和幂等键固定；编辑使预览失效，未知提交只能按原请求重试或经明确确认退出。",
-    "单层列表、状态路径、原生抽屉底栏、接入点消歧的批量标签和状态计数；移除常驻内部说明。"
+    "列表节点切换自动查询；本页角色/接入点搜索；整行或绑定策略/管理绑定按钮打开。接入路径只显示一次未绑定。",
+    "绑定抽屉分离配置与确认变更两步；默认收起地址范围；取消 scrollIntoView，底栏仅保留当前步骤的两个操作。",
+    "PlanHash、策略摘要、输入代次、修订和原请求保留在可折叠技术详情，支持复制；原有协议约束不变。",
+    "未收到服务器确认时冻结候选，以原请求重试；退出使用明确二次确认。",
+    "全局按钮关闭自动插空格；搜索栏文字左对齐。B/C 同步遵循该交互红线，实施暂停至本轮复审通过。"
   ],
   "checks": [
-    "make check 通过：Go vet/test、生成协议一致性、前端测试/typecheck/build、工作区和差异检查。",
-    "真实隔离浏览器使用 Ory、PostgreSQL、双 etcd 和两个 serve 副本，完成实际绑定、解绑、固定预览及编辑失效、独立接入点修订、安装跳转作用域核验。",
-    "浏览器先将真实提交转发到服务端并确认 200，再丢弃 ACK；原键重试发送完全相同请求，仍为修订 1。未伪造成功响应。",
-    "正式授权撤销后，浏览器关闭工作台并清除受保护列表。",
-    "批量摘要回归测试覆盖单次会话准入、绑定与 Work 独立权限、无绑定和未知的区别。",
-    "最新完整浏览器流程 22.11 秒通过；三态截图经 agy 复核接受。"
+    "make check 通过：Go vet/test、生成协议一致性、前端16项测试/typecheck/build、工作区和差异检查；最后文字及搜索图标样式调整后构建再次通过。",
+    "本轮真实隔离浏览器 TestIsolatedServeBrowser 26.99 秒通过：真实 Ory、PostgreSQL、双 etcd 和两个 serve 副本，实际绑定/解绑、返回修改预览失效、独立角色与安装跳转作用域核验。",
+    "浏览器先将真实提交转发到服务端并确认200，再丢弃ACK；重试发送完全相同请求，结果仍为修订1。未伪造成功响应。",
+    "正式授权撤销后，浏览器关闭抽屉并清除受保护列表。",
+    "本轮已核对配置、确认与未知提交底栏只有两个按钮；确认及未知态可见文本不包含协议黑话。",
+    "局域网调试入口返回200，在线 index.html 与本次 web/dist/index.html 的 SHA-256 完全一致。"
   ],
   "review": {
+    "agentId": "79614908-0c8e-4fe4-a982-6ca070714b1a",
+    "model": "gemini-pro-orchestrator-neon",
+    "status": "designer_accepted",
+    "messageId": "clear-track-a-two-step-redesign-review-20261201",
+    "result": "agy 于 2026-12-01T09:29:32Z 实际查看四张新截图并核对相关源码：四项硬要求通过、无阻断项。交付本轮结果供前端负责人确认，B/C 暂不展开。",
+    "checked": [
+      "主路径协议术语全部下沉且可复制",
+      "配置/确认两步及两按钮底栏",
+      "未知提交原请求重试与精确退出确认文案",
+      "列表自动查询、去冗余与本页搜索边界"
+    ]
+  },
+  "screenshots": [
+    "web/design-review/implementation/binding-data-real-api.png",
+    "web/design-review/implementation/binding-configure-real-api.png",
+    "web/design-review/implementation/binding-preview-real-api.png",
+    "web/design-review/implementation/binding-ack-unknown-real-api.png"
+  ],
+  "limits": [
+    "隔离清单为签名测试输入，没有修改原生路由，也未生成假安装成功回执。",
+    "当前可写绑定为 Linux 整接口 all-block，其他平台与一般路由绑定仍显式不可用。",
+    "流程 B/C、对象库、稳定出口、账户管理与最终三平台浏览器联合验收另行接续。",
+    "搜索仅过滤当前页，界面明确标示；无服务端全库泛搜索契约。"
+  ],
+  "previousReview": {
     "agentId": "79614908-0c8e-4fe4-a982-6ca070714b1a",
     "model": "gemini-pro-orchestrator-neon",
     "acceptedChoices": [
@@ -33,16 +59,8 @@
       "胶囊宽度与短修订去重",
       "头像回退和批量接入点状态消歧"
     ],
-    "result": "接受 A 流程当前实现，无阻断级必须修改项；直接推进 B/C，不追加 A 返工或额外测试。"
-  },
-  "screenshots": [
-    "web/design-review/implementation/binding-data-real-api.png",
-    "web/design-review/implementation/binding-preview-real-api.png",
-    "web/design-review/implementation/binding-ack-unknown-real-api.png"
-  ],
-  "limits": [
-    "隔离清单为签名测试输入，没有修改原生路由，也未生成假安装成功回执。",
-    "当前可写绑定为 Linux 整接口 all-block，其他平台与一般路由绑定仍显式不可用。",
-    "流程 B/C、对象库、稳定出口、账户管理与最终三平台浏览器联合验收另行接续。"
-  ]
+    "result": "接受 A 流程当前实现，无阻断级必须修改项；直接推进 B/C，不追加 A 返工或额外测试。",
+    "withdrawn": true,
+    "withdrawalReason": "前端负责人撤回首轮视觉放行，要求两步交互、主路径去协议术语和自动查询；原验证仅保留作当时底层功能证据。"
+  }
 }

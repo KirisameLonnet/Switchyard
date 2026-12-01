@@ -76,7 +76,7 @@ export async function submitBinding(request: BindingSubmission, resourceId: stri
   return data as BindingSaved;
 }
 export function bindingStatus(summary?: BindingSummary): { status: SyStatus; label?: string } {
-  if (!summary) return { status: 'unknown', label: '绑定待核验' };
+  if (!summary) return { status: 'unknown', label: '绑定状态未知' };
   if (!summary.current) return { status: summary.state, label: summary.state === 'forbidden' ? '无绑定读取权限' : undefined };
   if (summary.current.revision === '0') return { status: 'unbound_rev0' };
   if (!summary.work) return { status: summary.workState ?? 'unknown', label: summary.workState === 'forbidden' ? '无安装读取权限' : '安装状态未知' };
@@ -86,6 +86,6 @@ export function bindingStatus(summary?: BindingSummary): { status: SyStatus; lab
   if (install.nativeHealth === 'unknown' || install.phase === 'unknown') return { status: 'unknown' };
   if (install.nativeHealth === 'stale') return { status: 'stale' };
   if (install.phase === 'superseded') return { status: 'pending', label: '当前目标已推进' };
-  if (install.phase === 'confirmed') return { status: 'confirmed', label: summary.current.binding.managed ? '已确认' : '已确认解除托管' };
+  if (install.phase === 'confirmed') return { status: 'confirmed', label: summary.current.binding.managed ? '已确认' : '已解绑' };
   return { status: 'pending' };
 }

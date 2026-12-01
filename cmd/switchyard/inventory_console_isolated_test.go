@@ -85,8 +85,11 @@ func serveTestInventoryConsole(t *testing.T, ctx context.Context, dir, operator 
 			t.Fatal(err)
 		}
 		proofs[scope.TenantID] = proof
-		for _, point := range []string{"access-point/α", "independent-point/β"} {
+		for pointIndex, point := range []string{"access-point/α", "independent-point/β"} {
 			alias := "设备别名 " + point
+			if bindingConsoleFixture() {
+				alias = []string{"终端 A", "终端 A（另一入口）"}[pointIndex]
+			}
 			if index == 1 {
 				alias = "second fleet " + point
 			}

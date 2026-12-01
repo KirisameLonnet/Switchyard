@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Collapse, Descriptions, Drawer, Form, Input, Popconfirm, Radio, Select, Space, Spin, Tabs, Typography } from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
+import { Button, Collapse, Descriptions, Drawer, Form, Input, Segmented, Select, Space, Spin, Steps, Tabs, Tooltip, Typography } from 'antd';
 import type { ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, getIntent, type CurrentIntent } from '../api/control';
 import { listInventory, type CatalogItem, type CatalogPage, type ObservedInterface } from '../api/inventory';
@@ -19,10 +20,6 @@ function interfaceReason(row: ObservedInterface, now: number) {
   if (row.identityResolution?.state !== 'INVENTORY_IDENTITY_STATE_CONFIRMED') return '接口身份未确认';
   return '';
 }
-function Section({ number, title, children }: { number: number; title: string; children: ReactNode }) {
-  return <section className="sy-section"><h3 className="sy-section__title"><span className="sy-section__step">{number}</span>{title}</h3>{children}</section>;
-}
-
 export function BindingWorkbench({ roles, resources, onClose, onAccessLost }: Props) {
   const [locked, setLocked] = useState<Record<string, boolean>>({});
   const [outcomes, setOutcomes] = useState<Record<string, string>>({});
@@ -38,7 +35,7 @@ export function BindingWorkbench({ roles, resources, onClose, onAccessLost }: Pr
         onAbandon={onClose} footerHost={activeKey === key ? footerHost : null}
         onState={(lock, label) => { setLocked(old => old[key] === lock ? old : { ...old, [key]: lock }); setOutcomes(old => old[key] === label ? old : { ...old, [key]: label }); }} /> };
   });
-  return <Drawer rootClassName="sy-drawer" width={720} open title={roles.length === 1 ? `${roles[0].subject?.alias || roles[0].subject?.subjectId} · 绑定工作台` : `批量绑定 · ${roles.length} 个角色`}
+  return <Drawer rootClassName="sy-drawer" width={720} open title={roles.length === 1 ? '策略绑定' : `批量绑定 · ${roles.length} 个角色`}
     footer={<div ref={setFooterHost} />} onClose={() => { if (!anyLocked) onClose(); }} closable={!anyLocked} maskClosable={!anyLocked} keyboard={!anyLocked}>
     {roles.length === 1 ? items[0].children : <><Typography.Text type="secondary">共 {roles.length} 项{['已提交', '结果未知', '不支持'].map(label => {
       const count = Object.values(outcomes).filter(value => value === label).length;
@@ -64,20 +61,20 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
   const [interfaceProblem, setInterfaceProblem] = useState<unknown>();
   const [reviewed, setReviewed] = useState<Reviewed>();
   const [saved, setSaved] = useState<BindingSaved>();
+  const [step, setStep] = useState<'configure' | 'confirm'>('configure');
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const internet = Form.useWatch('internet', form) ?? '';
+  const internal = Form.useWatch('internal', form) ?? '';
+  const management = Form.useWatch('management', form) ?? '';
   const [planState, setPlanState] = useState<PlanState>('none');
   const [busy, setBusy] = useState<'load' | 'policy' | 'preview' | 'submit' | undefined>('load');
   const [loading, setLoading] = useState(true);
   const [latestRevision, setLatestRevision] = useState<string>();
   const [clock, setClock] = useState(Date.now());
   const lifetime = useRef(new AbortController());
-  const previewSection = useRef<HTMLDivElement>(null);
   const policyRequest = useRef<AbortController>();
   const locked = loading || !!busy || planState === 'ack_unknown';
   const submitLocked = planState === 'ack_unknown' || busy === 'submit';
-  useEffect(() => {
-    const preview = previewSection.current, body = preview?.closest('.ant-drawer-body');
-    if (reviewed && preview && body) body.scrollTop += preview.getBoundingClientRect().top - body.getBoundingClientRect().top;
-  }, [reviewed]);
   useEffect(() => {
     const abort = new AbortController(); lifetime.current = abort;
     getBinding(subject, abort.signal).then(binding => {
@@ -85,7 +82,7 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
       setCurrent(binding);
       void loadInterfaces(undefined, binding);
       const management = binding.binding.management ?? binding.registeredManagement, pin = binding.binding.policy;
-      form.setFieldsValue({ managed: binding.revision === '0' || binding.binding.managed === true, policyId: pin?.resourceId,
+      form.setFieldsValue({ managed: true, policyId: pin?.resourceId,
         interfaceId: management?.interface ? JSON.stringify([management.interface.namespaceId, management.interface.sourceKind, management.interface.sourceKey, management.interface.interfaceId]) : undefined,
         internet: management?.internetDestinations?.join('\n') ?? '', internal: management?.internalDestinations?.join('\n') ?? '', management: management?.managementDestinations?.join('\n') ?? '' });
       if (pin) void choosePolicy(pin.resourceId, false);
@@ -159,8 +156,8 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
       const result = await previewBinding(request, lifetime.current.signal);
       if (lifetime.current.signal.aborted) return;
       if (result.resourceId !== baseline.resourceId) throw new Error('Binding scope changed');
-      setReviewed({ preview: result, at: Date.now(), request: { ...request, planHash: result.planHash, requestId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID() } }); setPlanState('fresh');
-    } catch (error) { if (!lifetime.current.signal.aborted) { setPlanState('none'); fail(error); } }
+      setReviewed({ preview: result, at: Date.now(), request: { ...request, planHash: result.planHash, requestId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID() } }); setPlanState('fresh'); setStep('confirm');
+    } catch (error) { if (!lifetime.current.signal.aborted) { setPlanState('none'); setStep('configure'); fail(error); } }
     finally { if (!lifetime.current.signal.aborted) setBusy(undefined); }
   }
   async function submit() {
@@ -181,63 +178,84 @@ function BindingEditor({ role, resources, onClose, onAbandon, onAccessLost, onSt
     } finally { if (!lifetime.current.signal.aborted) setBusy(undefined); }
   }
 
+  const policyName = (id?: string) => id ? resources.find(resource => resource.resourceId === id)?.alias || id : '未绑定';
+  const scopeSummary = (ranges: string[], internalCount: number, managementCount: number) => {
+    const all = ranges.length === 2 && ranges.includes('0.0.0.0/0') && ranges.includes('::/0');
+    return `${all ? '全部 IPv4 / IPv6 流量' : ranges.length ? `${ranges.length} 个目的地址范围` : '尚未设置流量范围'} · 排除 ${internalCount} 条内网、${managementCount} 条管理地址`;
+  };
+  const bindingSummary = (binding?: BindingConfig) => binding?.managed ? scopeSummary(binding.management?.internetDestinations ?? [], binding.management?.internalDestinations?.length ?? 0, binding.management?.managementDestinations?.length ?? 0) : '设备原有规则';
+  const technicalDetails = <Descriptions column={1} size="small" items={[
+    { key: 'subject', label: '角色 ID', children: <HashChip value={subject.subjectId} label="角色 ID" /> },
+    { key: 'revision', label: '绑定修订', children: <HashChip value={current?.revision ?? '0'} label="绑定修订" kind="rev" copyable /> },
+    ...(latestRevision ? [{ key: 'latest', label: '最新修订', children: <HashChip value={latestRevision} label="最新修订" kind="rev" copyable /> }] : []),
+    ...(policy ? [{ key: 'policy', label: '策略摘要 SHA-256', children: <HashChip value={policy.sha256} label="策略摘要" /> }] : []),
+    ...(selectedRow?.identityResolution?.confirmation?.revision ? [{ key: 'interface', label: '接口确认修订', children: <HashChip value={selectedRow.identityResolution.confirmation.revision} label="接口确认修订" kind="rev" copyable /> }] : []),
+    ...(reviewed ? [
+      { key: 'plan', label: 'PlanHash', children: <HashChip value={reviewed.preview.planHash} label="PlanHash" /> },
+      { key: 'generation', label: '输入代次', children: <HashChip value={reviewed.preview.inputGeneration!} label="输入代次" kind="rev" copyable /> },
+      { key: 'retry', label: '排障请求号', children: <HashChip value={reviewed.request.idempotencyKey} label="排障请求号" /> },
+      { key: 'request', label: '请求 ID', children: <HashChip value={reviewed.request.requestId} label="请求 ID" /> },
+      { key: 'candidate', label: '原始请求', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(reviewed.request, null, 2) }}><pre>{JSON.stringify(reviewed.request, null, 2)}</pre></Typography.Paragraph> },
+      { key: 'native', label: '原生变更', children: reviewed.preview.nativeChanges?.map((change, index) => <div key={index}><strong>{change.nodeId} · {change.namespaceId}</strong><pre className="sy-request-json">{change.nativeJson ? new TextDecoder().decode(Uint8Array.from(atob(change.nativeJson), ch => ch.charCodeAt(0))) : '无变更内容'}</pre></div>) },
+    ] : []),
+    ...(saved ? [{ key: 'work', label: 'Work ID', children: <HashChip value={saved.workId} label="Work ID" /> }] : []),
+  ]} />;
+
   if (loading) return <Spin><div style={{ minHeight: 160 }} /></Spin>;
   return <>
-    {problem !== undefined && <InlineStateBanner status={problem instanceof ControlError && problem.status === 412 ? 'unsupported' : 'unknown'} title={controlMessage(problem)} />}
-    {current && <>
-      <Section number={1} title="当前绑定">
-        <Space wrap><StatusBadge status={current.revision === '0' ? 'unbound_rev0' : current.binding.managed ? 'pending' : 'unmanaged'} label={current.revision !== '0' && current.binding.managed ? '已绑定' : undefined} />
-          {current.revision !== '0' && <HashChip value={current.revision} kind="rev" label="绑定修订" />}
-          {current.binding.policy && <span>{current.binding.policy.resourceId} · r{current.binding.policy.revision}</span>}
-          <Typography.Text type="secondary">{subject.nodeId} · {subject.ingressPointId}</Typography.Text></Space>
-      </Section>
-      <Form name={formId} form={form} layout="vertical" disabled={locked || !!saved} onValuesChange={changed}>
-        <Section number={2} title="策略版本">
-          <Form.Item name="managed"><Radio.Group options={[{ label: '绑定策略', value: true }, { label: '解除托管', value: false }]} /></Form.Item>
-          {managed && <>
-            <Form.Item name="policyId" label="策略包" rules={[{ required: true, message: '请选择策略包' }]}>
-              <Select onChange={value => void choosePolicy(value)} options={resources.filter(r => r.kind === 'policy').map(r => ({ value: r.resourceId, label: `${r.alias || r.resourceId} · ${!r.revision ? '暂不可用' : r.revision === '0' ? '尚未发布' : `r${r.revision}`}`, disabled: !r.revision || r.revision === '0' }))} />
-            </Form.Item>
-            {policy && <Space wrap><span>选中版本</span><HashChip value={policy.revision} kind="rev" label="策略版本" /><HashChip value={policy.sha256} label="策略摘要" /></Space>}
-            {unsupportedPolicy && <StatusBadge status="unsupported" label="暂不支持路由策略绑定" />}
-          </>}
-        </Section>
-        {managed && <Section number={3} title="接口与目的范围">
-          {current.optionsState !== 'ready' && <StatusBadge status={current.optionsState === 'unconfigured' ? 'unsupported' : 'unknown'} label={current.optionsState === 'unconfigured' ? '尚未配置可绑定接口' : '绑定配置暂不可读取'} />}
-          <div className="sy-binding-interface-actions"><Button size="small" onClick={() => void loadInterfaces()}>刷新接口</Button>
-            {interfacePage?.nextPageToken && <Button size="small" onClick={() => void loadInterfaces(interfacePage.nextPageToken)}>加载更多接口</Button>}
-            <a href={`/nodes?${new URLSearchParams({ tenantId: subject.tenantId, nodeId: subject.nodeId })}`} target="_blank" rel="noreferrer">确认接口身份 ↗</a></div>
-          <Form.Item name="interfaceId" label="接入接口" help={selectedRow && unavailableInterface ? unavailableInterface : undefined} validateStatus={selectedRow && unavailableInterface ? 'warning' : undefined} rules={[{ required: true, message: '请选择已确认的接口' }]}>
-            <Select options={interfaces.map(row => {
-              const registered = current.registeredManagement?.interface;
-              const reason = interfaceReason(row, clock) || (registered && registered.interfaceId === row.interface?.interfaceId && registered.namespaceId === row.observation?.namespaceId && registered.sourceKey === row.observation?.sourceKey ? '' : '未配置此接口绑定');
-              return { value: interfaceKey(row), disabled: !!reason, label: `${row.interface?.nativeName} · ${reason || `身份已确认 r${row.identityResolution?.confirmation?.revision}`}` };
-            })} />
+    {problem !== undefined && planState !== 'conflict409' && <InlineStateBanner status={problem instanceof ControlError && problem.status === 412 ? 'unsupported' : 'unknown'} title={controlMessage(problem)} />}
+    {current && <div className="sy-binding-flow">
+      <div className="sy-binding-identity"><div><strong>{role.subject?.alias || subject.subjectId}</strong><span>{subject.nodeId} · {subject.ingressPointId}</span></div>
+        <StatusBadge status={current.binding.managed ? 'pending' : 'unbound_rev0'} label={current.binding.managed ? '已绑定' : '未绑定'} /></div>
+      <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />
+      <div hidden={step !== 'configure'}>
+        <Form name={formId} form={form} requiredMark={false} layout="vertical" disabled={locked || !!saved} onValuesChange={changed}>
+          <Form.Item name="managed" getValueProps={value => ({ value: value ? 'bind' : 'unbind' })} getValueFromEvent={value => value === 'bind'}>
+            <Segmented block options={[{ label: '绑定策略', value: 'bind' }, { label: '解绑策略', value: 'unbind', disabled: !current.binding.managed }]} />
           </Form.Item>
-          {interfaceProblem !== undefined && <Typography.Text type="warning">接口加载失败，请刷新重试。</Typography.Text>}
-          <Form.Item name="internet" label="Internet 范围" rules={[{ required: true, whitespace: true, message: '请输入要托管的 CIDR 范围' }]}><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="每行一个 CIDR" /></Form.Item>
-          <div className="sy-binding-exclusions"><Form.Item name="internal" label="排除内网"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 CIDR" /></Form.Item>
-          <Form.Item name="management" label="排除管理地址"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 CIDR" /></Form.Item></div>
-        </Section>}
-      </Form>
-      {reviewed && <div ref={previewSection}><Section number={4} title="变更预览">
-        <Descriptions column={1} size="small" items={[
-          { key: 'change', label: '变更', children: ({ ROLE_BINDING_CHANGE_KIND_BIND: '绑定策略', ROLE_BINDING_CHANGE_KIND_REBIND: '更换策略', ROLE_BINDING_CHANGE_KIND_UNBIND: '解除托管', ROLE_BINDING_CHANGE_KIND_MANAGEMENT_SCOPE: '调整范围', ROLE_BINDING_CHANGE_KIND_UNCHANGED: '无变化' } as Record<string, string>)[reviewed.preview.difference?.kind ?? ''] ?? '未知' },
-          { key: 'before', label: '原策略', children: reviewed.preview.difference?.beforePolicy ? `${reviewed.preview.difference.beforePolicy.resourceId} · r${reviewed.preview.difference.beforePolicy.revision}` : '未绑定' },
-          { key: 'after', label: '新策略', children: reviewed.preview.difference?.afterPolicy ? `${reviewed.preview.difference.afterPolicy.resourceId} · r${reviewed.preview.difference.afterPolicy.revision}` : '未绑定' },
-          { key: 'connections', label: '连接影响', children: reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE' ? '原托管范围恢复使用设备自身规则' : reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW' ? '已有连接和新连接都将受新规则影响' : '未知' },
-          { key: 'generation', label: '输入代次', children: <HashChip value={reviewed.preview.inputGeneration!} kind="rev" label="输入代次" /> },
-        ]} />
-        <Collapse size="small" items={[{ key: 'native', label: '查看原生变更', children: reviewed.preview.nativeChanges?.map((change, index) => <div key={index}><strong>{change.nodeId} · {change.namespaceId}</strong><pre style={{ overflowX: 'auto' }}>{change.nativeJson ? new TextDecoder().decode(Uint8Array.from(atob(change.nativeJson), ch => ch.charCodeAt(0))) : '无变更内容'}</pre></div>) }]} />
-      </Section></div>}
-      {footerHost && createPortal(saved ? <Space wrap><StatusBadge status="pending" label="已提交" /><HashChip value={saved.workId} label="Work ID" /><Button onClick={onClose}>关闭</Button>
-        <Button type="primary" href={`/installations?${new URLSearchParams({ tenantId: subject.tenantId, resourceId: saved.resourceId, workId: saved.workId, revision: saved.revision, planHash: reviewed!.preview.planHash })}`}>查看安装结果</Button></Space>
-        : <>
-          <PlanHashFooter state={planState} planHash={reviewed?.preview.planHash} idempotencyKey={reviewed?.request.idempotencyKey} baseRev={current.revision} latestRev={latestRevision}
-            previewDisabled={locked || !!managed && (!policy || unsupportedPolicy || !!unavailableInterface || current.optionsState !== 'ready')} previewLoading={busy === 'preview'}
-            previewAgeSec={reviewed ? Math.max(0, Math.floor((clock - reviewed.at) / 1000)) : undefined} submitLabel="确认提交" onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} />
-          {planState === 'ack_unknown' && <Popconfirm title="离开后将无法复用本次幂等键，请先复制保留。" description="关闭不会撤销可能已生效的提交。" okText="放弃并关闭" cancelText="继续核对" onConfirm={onAbandon}><Button type="text">放弃并关闭</Button></Popconfirm>}
-        </>, footerHost)}
-    </>}
+          {managed ? <>
+            <Form.Item name="policyId" label="策略包" rules={[{ required: true, message: '请选择策略包' }]}>
+              <Select onChange={value => void choosePolicy(value)} options={resources.filter(resource => resource.kind === 'policy').map(resource => ({
+                value: resource.resourceId, label: `${resource.alias || resource.resourceId}${!resource.revision ? ' · 暂不可用' : resource.revision === '0' ? ' · 尚未发布' : ` · 版本 ${resource.revision}`}`, disabled: !resource.revision || resource.revision === '0',
+              }))} />
+            </Form.Item>
+            {unsupportedPolicy && <StatusBadge status="unsupported" label="暂不支持路由策略绑定" />}
+            {current.optionsState !== 'ready' && <StatusBadge status={current.optionsState === 'unconfigured' ? 'unsupported' : 'unknown'} label={current.optionsState === 'unconfigured' ? '尚未配置可绑定接口' : '绑定配置暂不可读取'} />}
+            <div className="sy-binding-interface-row"><Form.Item name="interfaceId" label="接入接口" help={selectedRow && unavailableInterface ? unavailableInterface : undefined} validateStatus={selectedRow && unavailableInterface ? 'warning' : undefined} rules={[{ required: true, message: '请选择已确认的接口' }]}>
+              <Select options={interfaces.map(row => {
+                const registered = current.registeredManagement?.interface;
+                const reason = interfaceReason(row, clock) || (registered && registered.interfaceId === row.interface?.interfaceId && registered.namespaceId === row.observation?.namespaceId && registered.sourceKey === row.observation?.sourceKey ? '' : '未配置此接口绑定');
+                return { value: interfaceKey(row), disabled: !!reason, label: <Space size={6}>{row.interface?.nativeName}{reason ? <span>{reason}</span> : <Tooltip title={`接口确认版本 ${row.identityResolution?.confirmation?.revision}`}><StatusBadge status="matched" label="已确认" size="sm" /></Tooltip>}</Space> };
+              })} />
+            </Form.Item><div className="sy-binding-interface-tools"><Button type="text" icon={<ReloadOutlined />} aria-label="刷新接口" title="刷新接口" disabled={locked} onClick={() => void loadInterfaces()} />
+              <a href={`/nodes?${new URLSearchParams({ tenantId: subject.tenantId, nodeId: subject.nodeId })}`} target="_blank" rel="noreferrer">去确认接口 ↗</a></div></div>
+            {interfacePage?.nextPageToken && <Button type="link" size="small" disabled={locked} onClick={() => void loadInterfaces(interfacePage.nextPageToken)}>加载更多接口</Button>}
+            {interfaceProblem !== undefined && <Typography.Text type="warning">接口加载失败，请刷新重试。</Typography.Text>}
+            <div className="sy-binding-scope"><span>{scopeSummary(cidrs(internet), cidrs(internal).length, cidrs(management).length)}</span><Button type="link" size="small" disabled={locked} onClick={() => setScopeOpen(value => !value)}>{scopeOpen ? '收起范围' : '修改范围'}</Button></div>
+            <div hidden={!scopeOpen} className="sy-binding-scope-fields">
+              <Form.Item name="internet" label="目的地址范围" rules={[{ required: true, whitespace: true, message: '请输入要管理的地址范围' }]}><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="每行一个 CIDR" /></Form.Item>
+              <div className="sy-binding-exclusions"><Form.Item name="internal" label="排除内网"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 CIDR" /></Form.Item>
+              <Form.Item name="management" label="排除管理地址"><Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="每行一个 CIDR" /></Form.Item></div>
+            </div>
+          </> : <p className="sy-binding-unbind">解绑后，这个角色将使用设备原有规则。</p>}
+        </Form>
+        <Collapse ghost size="small" items={[{ key: 'technical', label: '技术详情', children: technicalDetails }]} />
+      </div>
+      {step === 'confirm' && reviewed && <>
+        {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
+        {planState === 'conflict409' && <InlineStateBanner status="stale" title="配置已被更新，请重新预览">你的修改已保留。</InlineStateBanner>}
+        <div className="sy-binding-compare" aria-label="变更前后对比">
+          <section><span>变更前</span><strong>{policyName(reviewed.preview.difference?.beforePolicy?.resourceId)}</strong><p>{bindingSummary(current.binding)}</p></section>
+          <span className="sy-binding-compare-arrow" aria-hidden>→</span>
+          <section><span>变更后</span><strong>{policyName(reviewed.preview.difference?.afterPolicy?.resourceId)}</strong><p>{bindingSummary(reviewed.request.binding)}</p></section>
+        </div>
+        <p className="sy-binding-impact">{reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_RETURN_TO_NATIVE' ? '解绑后，现有连接和新连接都将使用设备原有规则。' : reviewed.preview.difference?.connectionEffect === 'ROLE_BINDING_CONNECTION_EFFECT_FILTER_EXISTING_AND_NEW' ? '现有连接和新连接都会按新策略处理。' : '暂时无法判断对连接的影响。'}</p>
+        <Collapse size="small" items={[{ key: 'technical', label: '技术与底层详情', children: technicalDetails }]} />
+      </>}
+      {footerHost && createPortal(saved ? <div className="sy-binding-footer"><StatusBadge status="pending" label="已提交" /><Space><Button onClick={onClose}>关闭</Button>
+        <Button type="primary" href={`/installations?${new URLSearchParams({ tenantId: subject.tenantId, resourceId: saved.resourceId, workId: saved.workId, revision: saved.revision, planHash: reviewed!.preview.planHash })}`}>查看安装结果</Button></Space></div>
+        : <PlanHashFooter state={planState} stage={step} previewDisabled={locked || !!managed && (!policy || unsupportedPolicy || !!unavailableInterface || current.optionsState !== 'ready')} previewLoading={busy === 'preview'}
+            submitLabel="确认并下发" onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onAbandon} />, footerHost)}
+    </div>}
   </>;
 }

@@ -11,7 +11,7 @@ module.exports = async function verifyInventory(page, stage) {
   const first = data.first, second = data.second;
   const button = name => page.getByRole('button', { name, exact: true });
   const query = async () => {
-    try { await button('查询清单').click(); }
+    try { await button(new URL(page.url()).pathname === '/subjects' ? '刷新' : '查询清单').click(); }
     catch (error) { console.error('inventory query page', page.url(), await page.locator('button[type="submit"]').evaluateAll(buttons => buttons.map(b => b.outerHTML))); throw error; }
   };
   const table = () => page.getByRole('table');
@@ -21,7 +21,7 @@ module.exports = async function verifyInventory(page, stage) {
     const params = new URLSearchParams({ tenantId: scope.tenantId });
     if (current.pathname === '/subjects' || interfaces) params.set('nodeId', scope.nodeId);
     await page.goto(`${current.origin}${current.pathname}?${params}`);
-    await button('查询清单').waitFor();
+    await button(new URL(page.url()).pathname === '/subjects' ? '刷新' : '查询清单').waitFor();
   }
 
   stage('real node list and point-local subjects');
@@ -54,16 +54,16 @@ module.exports = async function verifyInventory(page, stage) {
   await table().getByRole('cell', { name: second.namespaceId, exact: true }).waitFor();
   await page.getByRole('link', { name: '查看接口', exact: true }).click();
   await query();
-  await page.getByText('本页 8 条', { exact: true }).waitFor();
+  await page.getByText('本页 8 条 · 每页', { exact: true }).waitFor();
   const firstPageNames = await table().locator('tbody tr td:first-child').allTextContents();
   assert.equal(firstPageNames.length, 8);
   assert(firstPageNames.every(name => name.startsWith('vlan-')));
   await button('下一页').click();
-  await page.getByText('本页 1 条', { exact: true }).waitFor();
+  await page.getByText('本页 1 条 · 每页', { exact: true }).waitFor();
   const lastName = await table().locator('tbody tr td:first-child').textContent();
   assert(!firstPageNames.includes(lastName));
   await button('上一页').click();
-  await page.getByText('本页 8 条', { exact: true }).waitFor();
+  await page.getByText('本页 8 条 · 每页', { exact: true }).waitFor();
   assert.deepEqual(await table().locator('tbody tr td:first-child').allTextContents(), firstPageNames);
 
   stage('confirm exact interface after a real persisted write loses its ACK');
@@ -118,7 +118,7 @@ module.exports = async function verifyInventory(page, stage) {
 
   stage('actual grant revocation clears protected rows and preserves other tenant');
   await fill(first); await query();
-  await page.getByText('本页 8 条', { exact: true }).waitFor();
+  await page.getByText('本页 8 条 · 每页', { exact: true }).waitFor();
   assert((await table().locator('tbody tr td:first-child').allTextContents()).every(name => name.startsWith('uplink-')));
   await fs.writeFile(path.join(directory, 'request-inventory-revoke'), 'requested\n');
   const deadline = Date.now() + 15000;
