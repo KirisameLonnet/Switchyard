@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1063",
+  "evidence": "icsm-1110",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "b75e12e76d5db809a233995b52bf1885ab5e715b",
+    "implementationTree": "2c3923542fab4ee6c3ce78465d3a7d34523cc524",
+    "scope": "OpenWrt 本机只读路由证明、静态路由与既有 Linux BIRD 路径验证的共用检查、扩展表解码、真实镜像测试和规范。不含本结果 JSON。"
+  },
+  "environment": {
+    "platform": "OpenWrt 25.12.6 x86/64，QEMU/KVM 真实签名镜像，SHA-256 27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162。",
+    "isolation": "rootless Docker 29.9.3 network-none 与两独立 Linux 报文端点。正式首次阻断采用真实双 serve、Ory 26.2.0、PostgreSQL 17.7 和双 etcd 3.6.17。路由只读证明在该来宾的真实内核中核验。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease SWITCHYARD_QEMU_ROOT=<pinned toolkit> SWITCHYARD_OPENWRT_BASE_IMAGE=<verified 25.12.6 image> SWITCHYARD_OPENWRT_BASE_SHA256=<verified sha256> SWITCHYARD_ETCD_TEST_BINARY=<etcd 3.6.17> DOCKER_HOST=<private rootless daemon> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "testDurationSeconds": 35.77,
+      "transcriptSha256": "f869bc9c86ba715cd07be61b0afa87baf5f611c9908d782a674750ee148e3343",
+      "serialSha256": "b6f4c01f71f409930d6419c889690a8013c7a6b667bfc86aa6cd2234f535f5c4"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "2e12a31df612057d6aff0bdf764ecfc45a523a2f",
+      "transcriptSha256": "2838c942e53fbeea0698cb66e8f62a9e3ce202d59778cd79f88ecffe64a42c2a",
+      "scope": "Go 格式、vet、测试（含高位表解码回归），API 生成一致性，前端测试/类型/构建，规范、链接及工作区。随后仅记录本结果。"
+    }
+  ],
+  "verified": [
+    "使用 UCI 提交的命名静态默认路由、lookup 规则和 terminal 规则，由来宾原生 netifd 装配至 4001 号表。只读命令核对实际前缀、设备、mark/mask、表、网关、两个地址族和原生挂接。",
+    "相同输入重试返回相同观察和路径摘要。诊断不修改原生 network/firewall 文件。",
+    "存在暂存 UCI 修改时拒绝。UCI 保持原声明而内核实际终止规则移除时仍拒绝，不以声明替代真实 RPDB。",
+    "修复 RT_TABLE_COMPAT 头的 32 位编号处理，高位表通过真实双栈 FIB 核验。针对两地址族的回归测试拒绝兼容头与低位属性编号冲突。"
+  ],
+  "limitations": [
+    "路由租约当前只读，支持同节点的静态默认网关和一个租约。本轮 FIB 观察不证明路由转发或回程。",
+    "隔离报文场景首先验证已交付的首次阻断，新增路由只核对带标记 FIB 查询。正式路由 Work、受管分类/转发、落空和链路故障后的报文验收仍未完成。",
+    "MCP 接线未改变。"
+  ]
+}

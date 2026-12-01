@@ -236,6 +236,8 @@ OpenWrt 双栈源阻断支持 `switchyard.openwrt-block.release.v1` 编译和正
 
 OpenWrt 的 procd 服务持续核对已确认策略的网桥绑定、受管声明和活动规则。实际网桥被移除时报告未知，改绑或受管声明发生外部修改时报出冲突，恢复原配置后再次核对。[OpenWrt 设备重建和原生状态验收](verification/openwrt-native-fw4-health-2026-11-26.json)
 
+`switchyard node-openwrt-inspect --routed-lease FILE` 只读核对现有 OpenWrt 专用路由表及下一跳。私有配置包含 `forward` 转发租约、`egressNetwork` 及 `native` 的根网络命名空间、入口/出口、mark/mask、表、两条规则优先级和探测流。每个使用的地址族提供 `ipv4` 或 `ipv6` 下已提交的 `lookup`、`terminal`、`route` UCI 命名节。暂存编辑、内核或声明失配时拒绝输出。此入口提供本机诊断，正式路由发布和最终报文验收仍在开发。[路由租约原生核验](verification/openwrt-routed-lease-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
+
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)
 
 真实路由器通过 UCI 提交独立规则，使用原生防火墙服务重载，并由 ubus 和活跃规则核对结果。节点重读同一安装记录，变更前建立的独立双栈 TCP 连接继续通信，受管连接在同一套接字上被阻断。[OpenWrt UCI 应用与已有连接验收](verification/openwrt-uci-native-apply-2026-11-26.json)

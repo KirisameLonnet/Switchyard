@@ -14,9 +14,12 @@ prepare_formal_openwrt_node() {
   cp "$root/internal/platform/openwrt/native/switchyard_fw4" "$work/openwrt-payload/switchyard_fw4"
   printf '{"leaseId":"probe","networkInterface":"swy_probe"}\n' > "$work/openwrt-payload/openwrt-lease.json"
   case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
-    traffic|traffic-uci|traffic-luci)
+    traffic|traffic-uci|traffic-luci|routed-lease)
       . "$root/internal/integration/orykratos/openwrt_packet_fixture.sh"
       prepare_openwrt_packet_fixture
+      if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" = routed-lease ]; then
+        cp "$root/internal/integration/virtual/openwrt_routed_lease_guest.sh" "$work/openwrt-payload/routed-lease.sh"
+      fi
       ;;
     signed-receipt) cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh" ;;
     successor)
@@ -55,7 +58,7 @@ exercise_formal_openwrt_node() {
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
   case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
     confirmed-reboot|pending-reboot) set -- ;;
-    traffic|traffic-uci|traffic-luci|successor)
+    traffic|traffic-uci|traffic-luci|successor|routed-lease)
       run_openwrt_packet_peers
       set -- \
         -netdev dgram,id=ingress,local.type=unix,local.path=/exchange/in-router.sock,remote.type=unix,remote.path=/exchange/in-peer.sock \

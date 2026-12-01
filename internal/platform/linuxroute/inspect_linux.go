@@ -23,6 +23,7 @@ var (
 	ErrScope               = errors.New("route inspection namespace or interface does not match")
 	ErrGuard               = errors.New("leased RPDB lookup and terminal rule could not be verified")
 	ErrPath                = errors.New("leased BIRD path could not be verified")
+	ErrNetifdPath          = errors.New("leased netifd static path could not be verified")
 	ErrDrift               = errors.New("Linux policy routing changed during inspection")
 	ErrDirectWireGuardPath = errors.New("leased direct WireGuard path could not be verified")
 )
@@ -71,6 +72,19 @@ type Observation struct {
 // then verifies the selected BIRD default or exact direct WireGuard route.
 // The bounded observation covers the current namespace.
 func Inspect(ctx context.Context, lease Lease) (Observation, error) {
+	return inspectGatewayLease(ctx, lease, unix.RTPROT_BIRD)
+}
+
+// InspectNetifd verifies a leased static default installed by netifd. The
+// caller must independently bind the route to its exact native declarations.
+func InspectNetifd(ctx context.Context, lease Lease) (Observation, error) {
+	if lease.WireGuard != nil {
+		return Observation{}, ErrScope
+	}
+	return inspectGatewayLease(ctx, lease, unix.RTPROT_STATIC)
+}
+
+func inspectGatewayLease(ctx context.Context, lease Lease, protocol uint8) (Observation, error) {
 	var empty Observation
 	if ctx == nil || !validLease(lease) {
 		return empty, ErrScope
@@ -84,12 +98,12 @@ func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 		return inspectDirectWireGuard(ctx, lease)
 	}
 	if !slices.ContainsFunc(lease.Packets, func(p Packet) bool { return p.DestinationLast.IsValid() }) {
-		return inspectRoutedPackets(ctx, lease, false)
+		return inspectRoutedPackets(ctx, lease, false, protocol)
 	}
 	var observed Observation
 	err := inventory.ObserveStableLocalRouting(ctx, func() error {
 		var err error
-		observed, err = inspectRoutedPackets(ctx, lease, true)
+		observed, err = inspectRoutedPackets(ctx, lease, true, protocol)
 		return err
 	})
 	if err != nil {
@@ -101,7 +115,7 @@ func Inspect(ctx context.Context, lease Lease) (Observation, error) {
 	return observed, nil
 }
 
-func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool) (Observation, error) {
+func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool, protocol uint8) (Observation, error) {
 	var empty Observation
 	interfaces, err := inventory.ObserveLocalInterfaces(ctx)
 	if err != nil {
@@ -126,6 +140,12 @@ func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool) (Ob
 		}
 		tables = tableDump.Routes
 	}
+	query := func(packet Packet) (inventory.LocalRoute, bool) {
+		if lease.WireGuard != nil {
+			return queryLeasedPath(ctx, lease, packet, ingress, egress)
+		}
+		return queryGatewayDefault(ctx, lease, packet, ingress, egress, protocol)
+	}
 	for index, packet := range lease.Packets {
 		family := "ipv4"
 		if packet.Source.Is6() {
@@ -134,20 +154,29 @@ func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool) (Ob
 		if !checkRules(before.Rules, lease, family) {
 			return empty, ErrGuard
 		}
-		route, ok := queryLeasedPath(ctx, lease, packet, ingress, egress)
+		route, ok := query(packet)
 		if !ok {
 			if lease.WireGuard != nil {
 				return empty, ErrDirectWireGuardPath
 			}
+			if protocol == unix.RTPROT_STATIC {
+				return empty, ErrNetifdPath
+			}
 			return empty, ErrPath
 		}
 		if packet.DestinationLast.IsValid() {
-			if !stableBIRDRange(tables, packet.Destination, packet.DestinationLast.Addr, route) {
+			if !stableGatewayRange(tables, packet.Destination, packet.DestinationLast.Addr, route, protocol) {
+				if protocol == unix.RTPROT_STATIC {
+					return empty, ErrNetifdPath
+				}
 				return empty, ErrPathRange
 			}
 			end := packet
 			end.Destination = end.DestinationLast.Addr
-			if final, ok := queryLeasedPath(ctx, lease, end, ingress, egress); !ok || !reflect.DeepEqual(final, route) {
+			if final, ok := query(end); !ok || !reflect.DeepEqual(final, route) {
+				if protocol == unix.RTPROT_STATIC {
+					return empty, ErrNetifdPath
+				}
 				return empty, ErrPathRange
 			}
 			result.DestinationRanges++
@@ -156,7 +185,7 @@ func inspectRoutedPackets(ctx context.Context, lease Lease, wantRanges bool) (Ob
 		result.Families = append(result.Families, family)
 	}
 	for index, packet := range lease.Packets {
-		route, ok := queryLeasedPath(ctx, lease, packet, ingress, egress)
+		route, ok := query(packet)
 		if !ok || !reflect.DeepEqual(route, routes[index]) {
 			return empty, ErrDrift
 		}
@@ -179,10 +208,14 @@ func routeNamespaceMatches(device, inode uint64) bool {
 }
 
 func queryBIRDDefault(ctx context.Context, lease Lease, packet Packet, ingress, egress uint32) (inventory.LocalRoute, bool) {
+	return queryGatewayDefault(ctx, lease, packet, ingress, egress, unix.RTPROT_BIRD)
+}
+
+func queryGatewayDefault(ctx context.Context, lease Lease, packet Packet, ingress, egress uint32, protocol uint8) (inventory.LocalRoute, bool) {
 	query := inventory.LocalFIBQuery{Source: packet.Source, Destination: packet.Destination, Mark: lease.Mark,
 		IngressIfIndex: ingress, ExpectedTable: lease.Table, ExpectedIfIndex: egress}
 	path, err := inventory.QueryLocalFIB(ctx, query)
-	return path.Route, err == nil && path.Status == inventory.LocalFIBMatch && path.Route.Protocol == unix.RTPROT_BIRD &&
+	return path.Route, err == nil && path.Status == inventory.LocalFIBMatch && path.Route.Protocol == protocol &&
 		path.Route.Destination.Bits() == 0 && path.Route.Gateway == packet.Gateway
 }
 
@@ -225,7 +258,7 @@ func inspectDirectWireGuard(ctx context.Context, lease Lease) (Observation, erro
 	if before.Endpoint != tunnel.Endpoint || before.MTU != tunnel.MTU {
 		return empty, ErrWireGuardPeer
 	}
-	result, err := inspectRoutedPackets(ctx, lease, false)
+	result, err := inspectRoutedPackets(ctx, lease, false, unix.RTPROT_BIRD)
 	if err != nil {
 		return empty, err
 	}

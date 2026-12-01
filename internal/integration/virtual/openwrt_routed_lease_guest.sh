@@ -1,0 +1,76 @@
+# Sourced only inside the disposable OpenWrt router with isolated data links.
+verify_routed_lease() {
+  uci set network.swy_lookup4=rule
+  uci set network.swy_lookup6=rule6
+  uci set network.swy_terminal4=rule
+  uci set network.swy_terminal6=rule6
+  uci set network.swy_default4=route
+  uci set network.swy_default6=route6
+  for family in 4 6; do
+    uci set "network.swy_lookup$family.priority=1000"
+    uci set "network.swy_lookup$family.mark=0x100/0xff00"
+    uci set "network.swy_lookup$family.lookup=4001"
+    uci set "network.swy_terminal$family.priority=1001"
+    uci set "network.swy_terminal$family.mark=0x100/0xff00"
+    uci set "network.swy_terminal$family.action=unreachable"
+    uci set "network.swy_default$family.interface=swy_out"
+    uci set "network.swy_default$family.table=4001"
+  done
+  uci set network.swy_default4.target=0.0.0.0/0
+  uci set network.swy_default6.target=::/0
+  uci set network.swy_default4.gateway=198.51.100.2
+  uci set network.swy_default6.gateway=2001:db8:2::2
+  uci commit network
+  ubus call network reload
+  switchyard node-openwrt-inspect --inventory > /tmp/swy-route-scope.json
+  device=$(jsonfilter -i /tmp/swy-route-scope.json -e '@.collector.namespaceDevice')
+  inode=$(jsonfilter -i /tmp/swy-route-scope.json -e '@.collector.namespaceInode')
+  out=$(ubus call network.interface.swy_out status | jsonfilter -e '@.l3_device')
+  test -n "$out"
+  cat > /tmp/swy-routed-lease.json <<JSON
+{
+  "forward":{"leaseId":"probe","networkInterface":"swy_probe"},
+  "egressNetwork":"swy_out",
+  "ipv4":{"lookup":"swy_lookup4","terminal":"swy_terminal4","route":"swy_default4"},
+  "ipv6":{"lookup":"swy_lookup6","terminal":"swy_terminal6","route":"swy_default6"},
+  "native":{"namespaceDevice":$device,"namespaceInode":$inode,"ingress":"swy-lan","egress":"$out",
+    "mark":256,"mask":65280,"table":4001,"lookupPriority":1000,"terminalPriority":1001,
+    "packets":[{"source":"10.0.0.42","destination":"203.0.113.20","gateway":"198.51.100.2"},
+               {"source":"2001:db8:1::42","destination":"2001:db8:99::20","gateway":"2001:db8:2::2"}]
+  }
+}
+JSON
+  inspect_routed() { switchyard node-openwrt-inspect --routed-lease /tmp/swy-routed-lease.json; }
+  for attempt in $(seq 1 8); do
+    if inspect_routed > /tmp/swy-route-positive.json 2>/tmp/swy-route-positive.err; then break; fi
+    sleep 1
+  done
+  if [ ! -s /tmp/swy-route-positive.json ]; then
+    cat /tmp/swy-route-positive.err >&2
+    ip rule show
+    ip -6 rule show
+    ip route show table 4001
+    ip -6 route show table 4001
+    exit 1
+  fi
+  test "$(jsonfilter -i /tmp/swy-route-positive.json -e '@.path.table')" = 4001
+  test "$(jsonfilter -i /tmp/swy-route-positive.json -e '@.path.families[0]')" = ipv4
+  test "$(jsonfilter -i /tmp/swy-route-positive.json -e '@.path.families[1]')" = ipv6
+  native_before=$(sha256sum /etc/config/network /etc/config/firewall)
+  inspect_routed > /tmp/swy-route-repeat.json
+  cmp /tmp/swy-route-positive.json /tmp/swy-route-repeat.json
+  test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
+  # A staged third party declaration blocks the authorized observation.
+  uci set network.swy_terminal6.action=blackhole
+  if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
+  grep -Fq 'staged native network or firewall edits' /tmp/swy-route-rejected.err
+  uci revert network.swy_terminal6
+  test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
+  # A missing terminal in the kernel must refuse the still-committed UCI intent.
+  ip -4 rule del priority 1001
+  if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
+  test ! -s /tmp/swy-route-rejected.json
+  grep -Fq 'leased RPDB lookup and terminal rule' /tmp/swy-route-rejected.err
+  test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
+  printf 'OpenWrt UCI/netifd dual-stack route lease, committed terminal and static next-hop verified.\n'
+}

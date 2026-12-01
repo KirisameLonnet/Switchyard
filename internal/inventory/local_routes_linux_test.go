@@ -108,6 +108,25 @@ func TestDecodeAttributeFreeDefaultRoutes(t *testing.T) {
 	}
 }
 
+func TestDecodeLocalRouteExtendedTable(t *testing.T) {
+	for _, family := range []uint8{unix.AF_INET, unix.AF_INET6} {
+		base, err := (&rtnetlink.RouteMessage{Family: family, Table: unix.RT_TABLE_COMPAT, Type: unix.RTN_UNICAST, Protocol: unix.RTPROT_STATIC}).MarshalBinary()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, table := range []uint32{4001, 100} {
+			attrs, err := netlink.MarshalAttributes([]netlink.Attribute{integerAttr(unix.RTA_TABLE, table), integerAttr(unix.RTA_OIF, 4)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			route, err := decodeLocalRoute(append(slices.Clone(base), attrs...))
+			if err != nil || route.Table != table || route.Unsupported != (table < 256) {
+				t.Fatalf("family %d table %d: %+v (%v)", family, table, route, err)
+			}
+		}
+	}
+}
+
 func TestDecodeStableIPv6RouteMetadata(t *testing.T) {
 	cache := make([]byte, 32)
 	base, err := (&rtnetlink.RouteMessage{Family: unix.AF_INET6, Table: 101, Type: unix.RTN_UNICAST, Protocol: unix.RTPROT_BIRD}).MarshalBinary()

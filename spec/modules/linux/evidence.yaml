@@ -35,3 +35,23 @@ evidence:
     limitations:
       - 一个 OpenWrt 25.12.6 x86/64 租约，阻断声明后继及删除。删除保留中性 UCI 挂接，路由出口、不同固件、物理设备和跨权威接管另验。
       - 故障注入通过隔离来宾短时包装 fw4，实际原生重载、内核规则、整机重启和报文均执行。外部活动链冲突留在本地，未声称中央已确认或自动消除冲突。
+  - id: icsm-1110
+    title: OpenWrt 静态路由租约的真实 UCI、RPDB 与双栈 FIB 核验
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM 来宾和两个端点，Go 1.27.4，双 serve 与独立双 etcd 3.6.17。租约的 UCI 静态路由及 RPDB 由来宾原生 netifd 装配。
+    scenario: 两个真实地址族的命名 lookup/terminal 及静态默认路由，固定实际 ingress/egress 与 4001 号表。只读命令双栈选择已声明的表、设备和下一跳，重试结果相同且配置摘要不变。未提交 UCI 改动及删除内核终止规则分别拒绝输出。解码边界测试覆盖 RT_TABLE_COMPAT 加合法高位表和不相容低位表。
+    version: base b75e12e；verification/openwrt-routed-lease-2026-12-01.json 记录源码及复现参数。
+    strength: strong
+    activity: verification
+    method: 平台真实 CLI 和内核 RTNL，原生 UCI/ubus/netifd 操作；FIB 解码回归测试
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-91
+    limitations:
+      - 仅只读现有静态出口与单个租约的本地 FIB 选择。报文联测仍是原首次阻断行为，不证明新路由策略或路由 Work 已安装。
+      - 反向及跨节点证明、原生分类器安装、真实选定出口流量、落空及故障恢复继续由 1063 完成。

@@ -31,6 +31,10 @@ func (end *DestinationBound) UnmarshalJSON(raw []byte) error {
 // any more specific destination route that could change its selection. Local
 // destinations bypass the dedicated mark table and also invalidate the range.
 func stableBIRDRange(routes []inventory.LocalRoute, from, through netip.Addr, least inventory.LocalRoute) bool {
+	return stableGatewayRange(routes, from, through, least, unix.RTPROT_BIRD)
+}
+
+func stableGatewayRange(routes []inventory.LocalRoute, from, through netip.Addr, least inventory.LocalRoute, protocol uint8) bool {
 	defaults := 0
 	for _, route := range routes {
 		if route.Family != least.Family || route.Table != least.Table && route.Table != unix.RT_TABLE_LOCAL {
@@ -43,7 +47,7 @@ func stableBIRDRange(routes []inventory.LocalRoute, from, through netip.Addr, le
 			continue
 		}
 		if route.Table == unix.RT_TABLE_LOCAL || route.Destination.Bits() != 0 || route.Unsupported ||
-			route.Type != unix.RTN_UNICAST || route.Protocol != unix.RTPROT_BIRD ||
+			route.Type != unix.RTN_UNICAST || route.Protocol != protocol ||
 			route.Gateway != least.Gateway || route.OutputIfIndex != least.OutputIfIndex {
 			return false
 		}

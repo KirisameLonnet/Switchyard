@@ -334,7 +334,10 @@ func decodeLocalRoute(data []byte) (LocalRoute, error) {
 	}
 	table := uint32(message.Table)
 	if seen[unix.RTA_TABLE] {
-		if table != 0 && table != message.Attributes.Table {
+		// The kernel sets the one-byte header to RT_TABLE_COMPAT for
+		// table IDs above 255. RTA_TABLE carries the exact 32-bit ID.
+		extended := table == unix.RT_TABLE_COMPAT && message.Attributes.Table > 255
+		if table != 0 && table != message.Attributes.Table && !extended {
 			unsupported = true
 		}
 		table = message.Attributes.Table

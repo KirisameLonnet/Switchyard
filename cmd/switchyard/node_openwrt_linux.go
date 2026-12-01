@@ -21,12 +21,13 @@ import (
 func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-inspect", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var leaseFile singleArgument
+	var leaseFile, routedLeaseFile singleArgument
 	var inventory bool
 	flags.Var(&leaseFile, "fw4-lease", "")
+	flags.Var(&routedLeaseFile, "routed-lease", "")
 	flags.BoolVar(&inventory, "inventory", false, "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || leaseFile.set && inventory {
-		return errors.New("usage: switchyard node-openwrt-inspect [--inventory | --fw4-lease FILE]")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (leaseFile.set && inventory) || (routedLeaseFile.set && (leaseFile.set || inventory)) {
+		return errors.New("usage: switchyard node-openwrt-inspect [--inventory | --fw4-lease FILE | --routed-lease FILE]")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -56,6 +57,17 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 			return openwrt.ErrFW4Lease
 		}
 		result, err := openwrt.ObserveFW4ForwardLease(ctx, lease)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
+	if routedLeaseFile.set {
+		var lease openwrt.RoutedLease
+		if readAuthorizeInput(routedLeaseFile.value, &lease, 32<<10) != nil {
+			return openwrt.ErrRoutedLease
+		}
+		result, err := openwrt.ObserveRoutedLease(ctx, lease)
 		if err != nil {
 			return err
 		}

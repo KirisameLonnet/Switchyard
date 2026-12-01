@@ -4,7 +4,7 @@ set -eu
 umask 077
 profile=$(cat /tmp/swy/profile)
 packets=0
-case "$profile" in traffic|traffic-uci|traffic-luci|successor) packets=1 ;; esac
+case "$profile" in traffic|traffic-uci|traffic-luci|successor|routed-lease) packets=1 ;; esac
 ubus -t 15 wait_for system service network uci
 test "$(ubus call system board | jsonfilter -e '@.release.version')" = 25.12.6
 test -e /sys/class/net/eth0
@@ -170,6 +170,11 @@ if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = 
   if [ "$profile" = successor ]; then
     . /tmp/swy/report.sh
     report_openwrt_installation
+  fi
+  if [ "$profile" = routed-lease ]; then
+    . /tmp/swy/routed-lease.sh
+    verify_routed_lease
+    uci_witness=true
   fi
   if [ "$profile" = confirmed-reboot ]; then
     mkdir "$reboot_fixture"

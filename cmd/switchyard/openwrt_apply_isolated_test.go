@@ -120,13 +120,18 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		}
 	}
 	switch profile {
-	case "normal", "", "signed-receipt", "successor", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci", "health":
+	case "normal", "", "signed-receipt", "successor", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci", "health", "routed-lease":
 		p := reported.Receipt
 		if reported.Phase != "verified" || p == nil || p.WorkID != permit.ReleaseWorkID || p.OperationID != permit.OperationID ||
 			p.PlanHash != permit.PlanHash || p.TargetRevision != permit.TargetRevision || len(p.ActiveChainDigest) != 64 || len(p.ManagementDigest) != 64 {
 			t.Fatalf("native receipt failed to bind the real official Work: %s", raw)
 		}
 		switch profile {
+		case "routed-lease":
+			if !reported.UCIWitness || !reported.PacketWitness {
+				t.Fatalf("missing native OpenWrt route lease and packet evidence: %s", raw)
+			}
+			t.Log("actual UCI/netifd lookup and terminal plus static next hop were observed in both address families; missing live terminal and staged UCI were rejected")
 		case "traffic", "traffic-uci", "traffic-luci":
 			if !reported.PacketWitness {
 				t.Fatalf("the native IPv4/IPv6 forwarding witness did not complete: %s", raw)
