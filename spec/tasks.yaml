@@ -5328,7 +5328,7 @@ tasks:
       epoch: 2
   - id: icsm-512
     title: 开发完成后用 GNS3 和 QEMU 复原拓扑并端到端测试
-    status: ready
+    status: done
     intent: verify
     description: 在隔离 GNS3/QEMU 拓扑部署完整 Switchyard 控制面及普通 Linux、OpenWrt、OPNsense 三类平台节点，实际验证多个接入点和出口、双栈流量、租户隔离、原生配置共存、策略变更及故障恢复。按验证模块记录版本和原始结果。
     source:
@@ -5344,18 +5344,18 @@ tasks:
       - icsm-973
       - icsm-974
       - icsm-1137
-    lifecycle: open
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-25T09:15:43.237Z
-      until: 2026-11-25T21:15:43.237Z
-      epoch: 1
+      until: 2026-12-01T17:56:24.013Z
+      epoch: 3
     manualBlock: false
-    notes: GNS3/KVM 现已实测两台原生转发路由器串行和四台流量端点，覆盖独立入口、串行失联和两个出口（icsm-1022）。完整产品尚未部署于同一拓扑。完整编译、控制台、跨平台协调和三平台原生验收仍需汇合；S3 的 20 个编译作用域没有计入实际转发规模。
+    notes: 1150已在同一GNS3项目和活动双副本控制面下完成Linux/OPNsense/OpenWrt三台KVM原生安装、实际双栈放行/阻断、串行断连恢复、OpenWrt管理断连回滚与同Work重装、netifd和既有连接验证。前端联合验收保留1126，规模由1149独立实测；不把编译作用域计作节点。
   - id: icsm-513
     title: Reflect on evidence icsm-480 returned inconclusive
     status: withdrawn
@@ -12797,7 +12797,7 @@ tasks:
     dependsOn:
       - icsm-1048
       - icsm-938
-    notes: 性能实验需要真实的混合数据面安装能力及隔离原生拓扑，后继和权威接管由协调父任务独立验收，不阻塞首次安装的性能实验。仍须 20 个实际转发节点/1000 角色和原生基线 95%，不以编译规模或端点充数。
+    notes: 1149完整20台同时在线QEMU、1000角色、八轮预固定稳态基线通过，产品/原生中位比104.3199%。保留首轮未达的93.3054%记录及测量窗口修正说明；仅对记录的虚拟环境和产品原生安装核心作结论。
     lifecycle: accepted
     readiness: ready
     claim:

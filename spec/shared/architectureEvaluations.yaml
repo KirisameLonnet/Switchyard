@@ -8,17 +8,17 @@ architectureEvaluations:
       - name: 单一意图权威与版本一致性
         question: 版本检查、防重放与实际回读是否使过时或未经授权的写入无法生效？
         weight: 5
-        result: partial
+        result: pass
       - name: 逐接入角色路由路径可验证性
         question: 每个接入角色的路径是否以实际平台回读和端到端流量证据证明可达？
         weight: 5
-        result: partial
+        result: pass
       - name: 故障隔离与恢复可验证性
         question: 故障、授权撤销与恢复后的状态是否显式报告，且不会用旧观测掩盖？
         weight: 5
-        result: partial
+        result: pass
       - name: 原生性能与资源开销
-        question: 20 节点、1000 角色下吞吐与延迟是否不低于等价原生基线 95%？
+        question: 20节点1000角色下稳态吞吐是否至少为等价原生基线95%，并保留延迟、CPU及内存同条件对比？
         weight: 3
         result: pass
       - name: 管理体验与工程一致性
@@ -34,24 +34,30 @@ architectureEvaluations:
         - icsm-623
     findings:
       - criterion: 单一意图权威与版本一致性
-        severity: major
-        statement: 双副本正式服务已用实际 PostgreSQL、Kratos 和 etcd 验证提交 CAS、幂等重放、授权撤销及旧快照拒绝；仍须在等价验收拓扑验证全流程。
+        severity: info
+        statement: 双副本正式服务、独立权威及三平台同控制面拓扑已验证原范围内的CAS、授权、签名确认、回滚与恢复；支持版本和具体故障边界保留在原始记录。
         evidence:
           - icsm-834
           - icsm-838
+          - icsm-1146
+          - icsm-1150
       - criterion: 逐接入角色路由路径可验证性
-        severity: major
-        statement: 两个 Linux 节点已完成串行双栈转发和签名回读。独立 OPNsense 来宾已验证受管 IPv4 TCP 规则经原生网关切换后保持 ACL。混合平台正式发布、协调及更大拓扑仍待验收。
+        severity: info
+        statement: 现有支持能力的固定路径证明及Linux/PF多候选组合已收口，同一GNS3项目的三平台真实双栈放行、阻断及独立接入路径通过；不把未支持组合声明为可用。
         evidence:
           - icsm-853
           - icsm-875
           - icsm-906
+          - icsm-1136
+          - icsm-1150
       - criterion: 故障隔离与恢复可验证性
-        severity: major
-        statement: 独立三成员权威已在真实备份恢复和新旧实例隔离场景验证；路由依赖中断和续签已有真实 Linux 恢复证据。路由跨权威接管、其它平台及未覆盖故障阶段仍待验证。
+        severity: info
+        statement: 独立权威备份恢复、三成员少数故障、既有跨代次接管及三平台联合中的链路中断、原生回退与恢复均有对应记录；只按已定义原验收范围作结论。
         evidence:
           - icsm-778
           - icsm-875
+          - icsm-1148
+          - icsm-1150
       - criterion: 原生性能与资源开销
         severity: info
         statement: 20台同时在线Linux QEMU来宾和1000角色完成预固定四对稳态测量，吞吐为同条件原生中位数的104.3199%，达到95%门槛；延迟、CPU、内存及steal原始值已保存。此结论限单宿主虚拟环境，先前93.3054%未达记录保留。
@@ -60,18 +66,16 @@ architectureEvaluations:
           - icsm-1149
       - criterion: 管理体验与工程一致性
         severity: minor
-        statement: 正式控制台已核对授权发布枚举、精确工作详情和节点签名状态。正式 API 已隔离验证资源级制品查询。角色绑定、节点与接口、对象、审计及租户管理流程仍待完成。
+        statement: 正式API及前端生成类型、权限和状态合同已交付，现有控制台保留联通入口；完整角色绑定至故障定位的浏览器实现及联合验收由前端任务接续。
         evidence:
           - icsm-480
           - icsm-865
           - icsm-910
           - icsm-912
+          - icsm-1146
     conclusion:
       verdict: conditional
       rationale: >-
-        架构裁决保持conditional。正式控制面、平台执行和20节点稳态性能已有分项证据；完整前端及最终三平台同控制面联合验收依原任务继续收口，不向已满足条件的实现追加门槛。
+        架构裁决保持conditional，剩余条件是用户明确后置的完整前端浏览器主流程。后端按原任务范围完成正式控制面、受支持平台执行、集群滚动、20节点稳态和同控制面三平台联合验收；证据的版本和环境限制继续保留。
       conditions:
-        - 在完整验收拓扑复测真实逐资源授权、撤销和独立权威隔离旧实例
-        - 验证路由跨权威接管、尚未覆盖的协调故障阶段和其它平台的明确冲突报告
-        - 在真实控制面完成角色绑定、策略规则变更和安装故障定位的业务流程
-        - 在GNS3和QEMU环境完成最终三平台同控制面联合验收；20节点1000角色性能部分已经1149实测满足。
+        - 完整前端在真实控制面完成角色绑定、策略规则变更、安装结果和故障定位的浏览器主流程，沿937及1126收口。

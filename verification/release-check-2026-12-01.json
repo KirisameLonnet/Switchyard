@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-01",
+  "implementationHead": "9fbef9b",
+  "command": "GOMAXPROCS=2 make -j2 check",
+  "exit": 0,
+  "transcriptSha256": "ecac3370748474ad6f517bbce38e4dca8710a4e9e201b959a427b5ce5747f630",
+  "scope": "已合入角色绑定对账、混合编译、审计、拆分运行、部署与最终GNS3夹具；规范/生命周期记录在同次交付提交中收口。",
+  "acceptanceRecords": [
+    "verification/control-api-integration-2026-12-01.json",
+    "verification/operations-kubernetes-k3s-2026-12-01.json",
+    "verification/routed-scale-steady-measurement-2026-12-01.json",
+    "verification/final-gns3-topology-2026-12-01.json"
+  ],
+  "icsmSnapshot": {
+    "done": 342,
+    "frontend": [
+      "icsm-937",
+      "icsm-1126",
+      "icsm-1143",
+      "icsm-1144"
+    ],
+    "toolContractIssue": {
+      "bug": "bug-20261122T124152-18c0",
+      "tasks": [
+        "icsm-220",
+        "icsm-222",
+        "icsm-256",
+        "icsm-258"
+      ],
+      "detail": "dependency-analysis仍以有意的PlanEnvelope/Receipt双向合同报告cycle；既有264决策、263证据、267接受风险及221/257 Gate已记录。工具固定版本与上游HEAD均为f790000，本轮保留公开接口无法收口的状态。"
+    }
+  },
+  "delivery": "完整前端由用户后续单独安排；源代码合并到本地main，当前仓库未配置远端。"
+}

@@ -2,7 +2,9 @@
 
 Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一管理现有网关接口、规则和安装结果。数据面复用 BIRD、nftables、Linux 策略路由及 OPNsense PF/FRR。
 
-当前仓库包含策略求值、受授权的意图预览与提交、策略操作控制台、Linux/OpenWrt/OPNsense 受控原生安装，以及固定双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。已提供三类平台原生清单采集、授权汇总查询及接口身份确认；更完整的路径组合和其他控制台流程仍在实现中。
+当前仓库包含策略求值、受授权的意图预览与提交、Linux/OpenWrt/OPNsense 受控原生安装，以及双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。三类原生清单、角色绑定、对象/出口配置和审计均提供正式接口，支持能力及明确拒绝边界以模块规范为准。
+
+本轮后端已完成[集群部署与滚动演练](verification/operations-kubernetes-k3s-2026-12-01.json)、[20节点1000角色稳态基线](verification/routed-scale-steady-measurement-2026-12-01.json)和[同一控制面三平台GNS3联合验收](verification/final-gns3-topology-2026-12-01.json)。完整前端实现单独接续。
 
 前端接手请读[功能与验收合同](spec/modules/console/design.yaml)，其中明确各主流程、接口、权限、版本/幂等、失败状态和尚缺能力；协议字段以 [Protobuf](api/switchyard/v1) 和 [OpenAPI](api/openapi.yaml) 为准。页面视觉及最终实现由前端负责人确定，当前页面保留为功能联通与回归入口。开发 agent 后续维护上述合同并推进后端。
 

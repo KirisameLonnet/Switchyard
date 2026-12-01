@@ -1,0 +1,21 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1150
+    title: 同一控制面下三平台GNS3/KVM联合验收
+    kind: test
+    result: supports
+    coverage: applicable
+    strength: strong
+    context: verification/final-gns3-topology-2026-12-01.json
+    configuration: 同一GNS3 2.2.61项目、QEMU11.1.3的Linux/OPNsense/OpenWrt三台KVM、五条数据链路；同一双serve、Kratos26.2.0、PostgreSQL17.7和活动意图/独立恢复etcd3.6.17。
+    version: 源树dcc3944380d26cf4824cea1747654b80f456782e；根侧对应9fbef9b。
+    scenario: Linux/PF同混合Work八个签名阶段及双副本确认、实际双栈放行和阻断、GNS3串行段断连与恢复；同控制面OpenWrt独立Work的签名阻断、管理断连回滚与同Work重装、netifd恢复、错误出口闭锁及既有连接保持。
+    activity: verification
+    method: SWITCHYARD_FINAL_TOPOLOGY=1的正式serve-mixed-native联合场景exit0，耗时158.66秒；保留三来宾串口、GNS3拓扑、服务和总运行记录六项SHA-256。
+    provenance:
+      producedBy: verification/final-gns3-topology-2026-12-01.json
+    covers:
+      - icsm-512
+    limitations:
+      - 两条代表性接入路径的隔离拓扑，未复刻生产环境；OpenWrt使用独立资源/Work，Linux和PF使用现有混合Work，均属于同一活动控制面。
+      - 完整前端及其浏览器联合验收后置到937/1126；不由本次结果推断物理设备吞吐或未支持协议。
