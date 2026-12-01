@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-01",
+  "tasks": ["icsm-1049", "icsm-931", "icsm-712", "icsm-402", "icsm-947"],
+  "checkout": "2b52e71 加本提交的 PF 回程候选选择、解释和回归测试",
+  "environment": {
+    "kernel": "Linux 6.18.60-2-cachyos-lts amd64",
+    "compiler": "Go 1.27.4-X:nodwarf5",
+    "execution": "本地冻结输入，真实 switchyard CLI 独立进程"
+  },
+  "runs": [
+    {
+      "command": "GOMAXPROCS=2 go test -p 2 ./internal/compiler ./internal/domain",
+      "exit": 0
+    },
+    {
+      "command": "GOMAXPROCS=2 SWITCHYARD_COMPILER_MATRIX_CLI=<本提交构建> SWITCHYARD_COMPILER_MATRIX_BASELINE=<2b52e71 构建> go test -p 2 -count=1 -v ./internal/compiler -run '^TestMixed(CompilerFixedInputsAcrossProcesses|PFAttachment|LinuxOriginTransit)'",
+      "exit": 0,
+      "transcriptSha256": "3cf10d0e92111729995de9286e715941968381f28327cfbf80c4fadc0797e267",
+      "processesPerFixture": 4,
+      "fixtures": [
+        {"case": "mixed-v1", "planHash": "8b00c9052ca6a5b51e29fbeba47741cf2530a1e8461065249c0492eae1f502a8", "artifactSha256": "21796b9eadb8663c4d6054aaa8d8b939a6d61c0499076395e874912bc198192c", "baselineBytesMatch": true},
+        {"case": "mixed-v2-legacy", "planHash": "474c61543b1417d00ea9cd979be752ef923a27e26be5228be61600479de8abee", "artifactSha256": "c0402b847dd37580da9d161acbe32922aaede2a61d7f6dc39946f2b9687872bd", "baselineBytesMatch": true},
+        {"case": "pf-origin-transit", "planHash": "32892793d22e315468d639c7de5587a4bff6f1ff97e2512d7347c234a394366e", "artifactSha256": "3b4b6f88ca8564f0cf07f14673853badcc2cac37e74f9ee4350301b901405522", "baselineBytesMatch": true},
+        {"case": "linux-origin-transit", "planHash": "cb276cdce6234fc06c98946358e128d470b8c970fae2fc3906a959fea6dcd3ec", "artifactSha256": "67d17ad38136a5c36bd4a49e53d9c404d012ec2550e96587e3fd9d54b55be694", "baselineBytesMatch": true},
+        {"case": "pf-attachment-candidates", "planHash": "a77add014eb99f445700d283baa79cf7a774e69e23a115eeb47533d2a0c8a703", "artifactSha256": "b64660d4e442595da59a1bc4d171ca3a70109d2e0f0cc1d0750cb8c9ef148fb3"}
+      ]
+    },
+    {
+      "command": "go list -deps ./internal/compiler",
+      "exit": 0,
+      "projectPackages": ["switchyard/internal/domain", "switchyard/internal/compiler"]
+    }
+  ],
+  "matrix": [
+    "IPv4 Linux 回程接入穿过 OPNsense，实际原报文下一跳匹配第二候选。Linux 与 PF 投影和解释各自核对同一回程证明，阶段仍保留上游保护和下游激活。",
+    "固定快照次序扰动产生同一完整制品和 PlanHash。反转原生观察列表和路径见证列表后，规范化 IR、平台制品及阶段图相同，PlanHash 随原始快照字节变化。",
+    "相同出接口和地址的两个 PF 候选、错误网关、错误回程前缀、错误 FIB、错误作用域、候选回程证明不同均返回 unreachable-path 且无制品；重排候选后重算哈希仍不能投影。",
+    "Linux 发起的双栈过境实际结果见 icsm-1121。Linux v6 授权外部精确 1:1 SNAT 的原生记录见 verification/linux-existing-snat-2026-11-25.json。混合 v2 NAT 接入拒绝见 TestMixedLinuxOriginTransitRejectsUnprovenInputs/nat。"
+  ],
+  "scope": [
+    "本次新增证据为编译、解释、投影和兼容性。混合多候选夹具使用冻结路径观察；原生协调、跨平台安装、故障恢复及单平台确定性沿用各自既有记录。"
+  ]
+}

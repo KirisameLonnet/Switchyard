@@ -139,8 +139,9 @@ func explainMixedV2Traffic(raw []byte, tenant, hash string, packet CompiledPacke
 			result, err := explainRoutedTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan.LinuxHostNativePlan, packet)
 			if err == nil && result.Route != nil {
 				for _, attachment := range plan.ReturnAttachments {
-					if len(attachment.LinuxPeers) != 0 && compiledRouteContains(plan.Program.Routes[attachment.RouteIndex], packet) {
+					if compiledRouteContains(plan.Program.Routes[attachment.RouteIndex], packet) {
 						result.LinuxReturnAttachment = &attachment
+						break
 					}
 				}
 			}

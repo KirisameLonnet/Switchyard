@@ -21,3 +21,25 @@ evidence:
     limitations:
       - 设置 SWITCHYARD_LINUX_ORIGIN_FIXTURE_DIR 运行 TestMixedLinuxOriginTransitExportFixture 生成固定输入的投影，再用同目录运行原生测试。原生执行记录 SHA-256 为 401033a9fdefb4dec79259a48817597ac25c8308cbd714c09101f1aeb1debfcd。
       - 仅覆盖精确主机、单候选、无 NAT 的 Linux 发起过境。原生拓扑由夹具配置路由和 ACL，未包含正式 Work 下发、PF 安装、多候选或地址变换。
+  - id: icsm-1136
+    title: 混合回程候选选择与跨进程制品复现
+    kind: test
+    result: supports
+    coverage: partial
+    version: 基于 2b52e71 的混合回程候选改动；新增精确主机制品 PlanHash a77add014eb99f445700d283baa79cf7a774e69e23a115eeb47533d2a0c8a703。
+    configuration: Linux 6.18.60-2-cachyos-lts amd64、Go 1.27.4-X:nodwarf5；真实 switchyard CLI 独立进程。
+    scenario: 同一 PF 规则的主备候选共享回程证明，Linux 接入见证唯一匹配备用下一跳，两平台投影及解释核对共同 PlanHash。歧义网关、错误前缀、错误 FIB、错误作用域、候选回程不一致或重算哈希后的错误候选顺序均被拒绝。
+    strength: strong
+    activity: verification
+    method: 从各组同一四类原始冻结输入以四个进程分别编译，改变输入遍历和参数顺序，比较规范化 IR、原生制品、依赖和完整字节。四组历史制品与 2b52e71 逐字节相等，编译器的项目内依赖仅为 domain。
+    provenance:
+      producedBy: verification/mixed-compiler-matrix-2026-12-01.json
+    covers:
+      - icsm-1049
+      - icsm-402
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 本记录验证混合编译合同。Linux 发起双栈原生过境沿用 icsm-1121，外部精确 SNAT 沿用 verification/linux-existing-snat-2026-11-25.json；混合 v2 拒绝地址翻译。
+      - 同快照内容的输入顺序改变保留完整 PlanHash；变更冻结文件内部列表顺序保留规范化 IR、阶段和原生制品，PlanHash 仍绑定新字节。

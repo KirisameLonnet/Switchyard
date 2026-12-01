@@ -249,9 +249,8 @@ func selectedAttachmentHop(hops []domain.PathHopObservation, edge domain.Forward
 	return selected, found
 }
 
-// The first attachment profile covers exact host pairs and symmetric PF
-// provider scopes. Every intermediate router must have a matching compiled
-// PF return proof and the same policy class's ingress gateway selection.
+// Every PF provider on an exact-host attachment must supply both the compiled
+// return proof and the original direction's unique native gateway candidate.
 func attachmentPFReferences(tenant string, plan LinuxStagedPlan, a LinuxReturnAttachment, pf []OPNsenseStagedPlan, linux []LinuxStagedPlan) ([]LinuxPFReturnReference, error) {
 	failure := mixedPathDiagnostic(plan.scope(), "routed Linux attachment does not match current PF return and ingress proofs")
 	trace, forward, reverse, ok := attachmentPath(tenant, plan, a)
@@ -330,14 +329,25 @@ func attachmentPFReferences(tenant string, plan LinuxStagedPlan, a LinuxReturnAt
 			return nil, failure
 		}
 		matched := false
-		for _, candidate := range provider.Native.Routes {
-			if candidate.RuleID != route.RuleID || len(candidate.Candidates) != 1 {
+		for _, planned := range provider.Native.Routes {
+			if planned.RuleID != route.RuleID {
 				continue
 			}
-			rule := candidate.Candidates[0].Evidence.Rule
-			if rule.Source == route.Source && rule.Destination == route.Destination && state.IngressInterfaceID == rule.Device &&
-				state.RoutingContextID == opnsenseRoutingContext && observed.Selection.OutgoingInterfaceID == rule.TargetGateway.Device &&
-				observed.Gateway == rule.TargetGateway.NextHop {
+			for _, candidate := range planned.Candidates {
+				rule := candidate.Evidence.Rule
+				if rule.Source != route.Source || rule.Destination != route.Destination || state.IngressInterfaceID != rule.Device ||
+					state.RoutingContextID != opnsenseRoutingContext || observed.Selection.OutgoingInterfaceID != rule.TargetGateway.Device ||
+					observed.Gateway != rule.TargetGateway.NextHop {
+					continue
+				}
+				if !slices.ContainsFunc(references, func(reference LinuxPFReturnReference) bool {
+					return reference.Provider == provider.Native.scope() && reference.RuleUUID == rule.UUID
+				}) {
+					continue
+				}
+				if matched {
+					return nil, mixedPathDiagnostic(plan.scope(), "routed Linux attachment matches multiple PF ingress gateway candidates")
+				}
 				matched = true
 			}
 		}
