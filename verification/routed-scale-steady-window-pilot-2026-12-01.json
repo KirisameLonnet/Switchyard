@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-939",
+  "checkout": "e4f47d9",
+  "precedingExperiment": {
+    "record": "verification/routed-scale-performance-2026-12-01.json",
+    "relativeThroughput": 0.9330540077337843,
+    "targetMet": false,
+    "pairedAggregateRatios": [1.2078, 0.8803, 0.8996],
+    "observedNodeRatios": {"min": 0.563, "max": 1.894},
+    "tcpDurationSeconds": {"configured": 6, "minRecorded": 6.0009, "maxRecorded": 6.7064},
+    "observations": [
+      "二十个节点在所有试次加载了逐节点字节相同的内核规则。两种安装都在流量测量开始前结束。测量时只有同一套 BIRD、收发端点和 Linux 内核，没有常驻 Switchyard 控制进程。",
+      "吞吐原始窗口从所有 TCP 握手成功之后开始，到 UDP 探针之前结束。原版测量将并发发送线程启动和截止后的调度回收延迟算入分母。将既有累计字节用于固定六秒的诊断性重算仍约为 93.31%，原始结果缺少逐次确认时间，因此保留原始判定。",
+      "三对试次均以原生基线开头，第一轮基线吞吐低于后两轮。二十个 vCPU 共享十二个宿主 CPU，原 CPU 计数还包括 TCP 建连、回收和 UDP 探针。原数据无法将吞吐差异归因于产品安装或宿主调度。"
+    ]
+  },
+  "measurementChange": {
+    "scope": "角色、TCP 工作负载、BIRD 和等价 nft 规则保持相同。同连接热身后固定计量窗，确认时间在窗内的完整 64 KiB 块计入吞吐，握手、热身、回收与 UDP 探针不入该窗口。",
+    "resources": "记录计量窗边界的 CPU 总时间、idle+iowait、steal 与内存可用值，并记录实际采样时钟偏差。若宿主公开 schedstat，另存 QEMU vCPU 在线程等待队列与运行的计数。",
+    "scheduledFullRun": "GOMAXPROCS=2 internal/integration/virtual/test_routed_scale.sh --nodes 20 --parallel 4 --warmup 3 --seconds 20 --repeats 4",
+    "fullRunOrder": ["baseline", "product", "product", "baseline", "baseline", "product", "product", "baseline"]
+  },
+  "pilot": {
+    "command": "GOMAXPROCS=2 internal/integration/virtual/test_routed_scale.sh --nodes 1 --parallel 1 --warmup 2 --seconds 2 --repeats 2",
+    "exit": 0,
+    "environment": "QEMU 11.1.3 KVM，Alpine 3.24.4 Linux 6.18.60-0-virt，nftables 1.1.6，iproute2 7.0.0，BIRD 3.4.0",
+    "resultsSha256": "639407b484a10532af7338926fd765e0c52a76180a2bba92fb6554aa1d8b8297",
+    "consoleSha256": "ecf7c5a4467462c47086bdbe32756f57e1b3a2aadfeadf479e247af4b2a3cf37",
+    "bitsPerSecondByTrial": [600309760, 609484800, 573833216, 578027520],
+    "order": ["baseline", "product", "product", "baseline"],
+    "timing": "四轮均为精确 2000000000 ns 窗口，实际资源采样的最大已记录偏差约 6.5 ms。捕获到 guest steal 和 QEMU vCPU 调度等待计数。",
+    "coverage": "四轮均验证 50 个角色的 IPv4/IPv6 有确认字节，400 个 UDP 探针均有回显。两轮产品安装各自通过签名和原生回读。单节点试跑没有规模验收判定。"
+  }
+}
