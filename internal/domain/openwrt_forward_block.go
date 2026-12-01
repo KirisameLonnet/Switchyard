@@ -26,6 +26,8 @@ type OpenWrtForwardBlockPlan struct {
 	Lease          OpenWrtForwardLease      `json:"lease"`
 	Expected       OpenWrtForwardBlockPrior `json:"expected"`
 	SourcePrefixes []netip.Prefix           `json:"sourcePrefixes"`
+	PreviousReceiptDigest string            `json:"previousReceiptSha256,omitempty"`
+	Remove                 bool              `json:"remove,omitempty"`
 }
 
 func (l OpenWrtForwardLease) Valid() bool {
@@ -44,7 +46,10 @@ func (p OpenWrtForwardBlockPrior) Valid() bool {
 
 func (p OpenWrtForwardBlockPlan) Valid() bool {
 	if p.SchemaVersion != OpenWrtForwardBlockVersion || !p.Lease.Valid() || !p.Expected.Valid() ||
-		len(p.SourcePrefixes) == 0 || len(p.SourcePrefixes) > 4096 {
+		len(p.SourcePrefixes) > 4096 ||
+		(p.Remove && (p.SourcePrefixes == nil || len(p.SourcePrefixes) != 0 || p.PreviousReceiptDigest == "")) ||
+		(!p.Remove && len(p.SourcePrefixes) == 0) ||
+		(p.PreviousReceiptDigest != "" && !proofDigest(p.PreviousReceiptDigest)) {
 		return false
 	}
 	for i, prefix := range p.SourcePrefixes {

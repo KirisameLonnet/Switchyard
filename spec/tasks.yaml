@@ -13662,6 +13662,16 @@ tasks:
       - icsm-90
       - icsm-92
       - icsm-132
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T01:52:28.237Z
+      until: 2026-12-01T13:52:28.237Z
+      epoch: 1
   - id: icsm-1063
     title: 交付 OpenWrt 受控原生路由出口与平台故障验收
     status: ready

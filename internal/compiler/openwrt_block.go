@@ -52,6 +52,8 @@ type OpenWrtForwardCapability struct {
 	Target      string                          `json:"target"`
 	Lease       domain.OpenWrtForwardLease      `json:"lease"`
 	Expected    domain.OpenWrtForwardBlockPrior `json:"expected"`
+	PreviousReceiptDigest string                 `json:"previousReceiptSha256,omitempty"`
+	Remove                 bool                   `json:"remove,omitempty"`
 }
 
 // ValidOpenWrtForwardScope checks the identity that may own one root fw4 lease.
@@ -91,9 +93,27 @@ func compileOpenWrtBlocks(tenant string, manifest domain.SnapshotManifest, byKin
 			return empty, CompileDiagnostic{Code: "ownership-conflict", NodeID: ingress.NodeID, Field: "inventory.ingress", Details: "one root network namespace per OpenWrt node is required"}
 		}
 	}
-	blocks, err := blockClassifications(tenant, inventory.Ingress)
-	if err != nil {
-		return empty, err
+	blocks := map[compileNodeScope][]domain.LinuxForwardBlock{}
+	if len(inventory.Ingress) != 0 {
+		var err error
+		blocks, err = blockClassifications(tenant, inventory.Ingress)
+		if err != nil {
+			return empty, err
+		}
+	} else if inventory.Ingress == nil {
+		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "an explicit scoped ingress list is required"}
+	}
+	for _, row := range capability.Nodes {
+		scope := compileNodeScope{row.NodeID, row.NamespaceID}
+		if row.OwnerTenant == tenant && row.Remove {
+			if len(blocks[scope]) != 0 {
+				return empty, CompileDiagnostic{Code: "ownership-conflict", NodeID: row.NodeID, Field: "inventory.ingress", Details: "removing a declaration requires an empty managed source set for its scope"}
+			}
+			blocks[scope] = nil
+		}
+	}
+	if len(blocks) == 0 {
+		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "no scoped ingress or explicit removal"}
 	}
 	scopes := make([]compileNodeScope, 0, len(blocks))
 	for scope := range blocks {
@@ -112,7 +132,12 @@ func compileOpenWrtBlocks(tenant string, manifest domain.SnapshotManifest, byKin
 		ingresses := blocks[scope]
 		slices.SortFunc(ingresses, func(a, b domain.LinuxForwardBlock) int { return a.Source.Addr().Compare(b.Source.Addr()) })
 		plan := OpenWrtBlockNativePlan{NodeID: scope.node, NamespaceID: scope.namespace,
-			Program: domain.OpenWrtForwardBlockPlan{SchemaVersion: domain.OpenWrtForwardBlockVersion, Lease: row.Lease, Expected: row.Expected}}
+			Program: domain.OpenWrtForwardBlockPlan{SchemaVersion: domain.OpenWrtForwardBlockVersion, Lease: row.Lease, Expected: row.Expected,
+				PreviousReceiptDigest: row.PreviousReceiptDigest, Remove: row.Remove}}
+		if row.Remove {
+			plan.Program.SourcePrefixes = []netip.Prefix{}
+			plan.Subjects = []string{}
+		}
 		for _, ingress := range ingresses {
 			if ingress.Interface != row.Expected.L3Device {
 				return empty, CompileDiagnostic{Code: "ownership-conflict", NodeID: scope.node, Field: "inventory.ingress", Details: "ingress does not match the observed netifd device"}
@@ -247,6 +272,7 @@ func openWrtBlockCapabilitiesSchema() *intentJSONSchema {
 	node := intentObjectSchema(map[string]intentJSONField{
 		"nodeId": required(text), "namespaceId": required(text), "ownerTenant": required(text),
 		"systemVersion": required(text), "target": required(text), "lease": required(lease), "expected": required(prior),
+		"previousReceiptSha256": optional(text), "remove": optional(&intentJSONSchema{kind: intentBool}),
 	})
 	return intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "nodes": required(arrayOf(node))})
 }

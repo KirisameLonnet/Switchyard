@@ -20,6 +20,9 @@ type InitialBlockPermit struct {
 	ArtifactDigest    string `json:"artifactDigest,omitempty"`
 	Platform          string `json:"platform,omitempty"`
 	InputGeneration   uint64 `json:"inputGeneration,omitempty"`
+	// Only OpenWrt successors set this. First assignments retain their
+	// immutable key and the original permit encoding.
+	PreviousRevision uint64 `json:"previousRevision,omitempty"`
 }
 
 // InitialBlockAssignment includes the artifact when the permit references
@@ -27,6 +30,7 @@ type InitialBlockPermit struct {
 type InitialBlockAssignment struct {
 	Permit   InitialBlockPermit
 	Artifact []byte
+	OpenWrtPredecessor *SignedOpenWrtBlockInstallation
 }
 
 // SealedBlockAssignment binds a historical permit to a checkpoint held by

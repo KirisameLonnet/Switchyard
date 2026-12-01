@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-26",
+  "tasks": [
+    "icsm-936"
+  ],
+  "checkout": "3f88468 加本次清单观察信封、正式 etcd 适配器、测试。隔离 detached 工作区",
+  "environment": {
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "etcd": "两个独立官方 etcd 3.6.17 单成员进程，独立临时目录和私有 Unix socket；只允许新建回环 peer",
+    "etcdBinarySha256": "b185e71ff67f3f35661fea57967bca11225b3e6268288fccae0cf5d23aecf8c8",
+    "authority": "正式 BootstrapWriterHead、NewWriterFence、NewFencedCommitStore 和 LoadWriterMaintenance；Ed25519 节点信封和可信作用域"
+  },
+  "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified isolated etcd v3.6.17> go test -race -count=1 -v ./internal/domain ./internal/adapters/etcd -run '^(TestInventoryObservationsUseIndependentAuthority|TestInventorySnapshotRequiresCompleteCanonicalRecords)$'",
+  "exit": 0,
+  "transcriptSha256": "3b50b603cc1991acdf59e7d151009542c55f43dd0656c0b5fc537b591d9aa813",
+  "outputExcerpt": [
+    "--- PASS: TestInventorySnapshotRequiresCompleteCanonicalRecords (0.00s)",
+    "inventory_observation_test.go:106: approved complete snapshots preserve the assigned interface ID through native rename and reject unauthorized scope, signature, hash, sequence and time",
+    "inventory_observation_test.go:170: two racing full boot transitions had one winner, node restart retired another ingress source immediately, and a full snapshot rejoined it without creating any role",
+    "inventory_observation_test.go:194: actual expiration remained stale on exact replay; torn records and independent authority maintenance returned unknown without reusing history",
+    "--- PASS: TestInventoryObservationsUseIndependentAuthority (6.96s)"
+  ],
+  "scope": [
+    "本次收录同时校验认证节点精确作用域、独立权威代次、签名、源标识和完整快照摘要。通过真实事务验证合法首次写入和同一 boot 递增的完全替换，拒绝未授权、篡改、过期、乱序和相同序号的不同数据。精确重试保留修订与观测时间。",
+    "真实并发的两份新启动信封只有一份推进节点启动水位。其他接入点及来源旧样本立即显示 stale，迟到旧样本与已退役启动不能再收录。当前启动的完整样本可重新接入，聚合观察的空快照完整替换旧样本。检查角色表没有自动写入。",
+    "等待接近寿命的已收录样本实际过期，确认 stale 仍保留最后观察。注入缺失权威记录后返回 unknown，并保持已使用 ID 的水位。独立权威进入维护时，即使业务库仍可访问，现有实例也拒绝收录或返回旧清单。"
+  ],
+  "limitations": [
+    "签名快照由夹具构造。验证覆盖实际独立权威和 etcd 适配器。控制器凭据使用夹具证书摘要及 Unix socket，正式采集器、节点 mTLS/Protobuf 通道、读授权和控制台未在本用例验收。",
+    "完整原生采集、接口持久 ID 与 tombstone、不同恢复代次旋转节点签名密钥后的接续，仍需独立实现和验证。"
+  ]
+}
