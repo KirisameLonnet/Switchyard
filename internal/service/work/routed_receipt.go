@@ -28,6 +28,7 @@ type RoutedReceiptWriter interface {
 	RecordOPNsenseInstallation(context.Context, domain.SignedOPNsenseInstallation) error
 	RecordOPNsenseReadiness(context.Context, domain.SignedOPNsenseReadiness) error
 	RecordOpenWrtBlockInstallation(context.Context, domain.SignedOpenWrtBlockInstallation) error
+	RecordOpenWrtRoutedInstallation(context.Context, domain.SignedOpenWrtRoutedInstallation) error
 	RecordOPNsenseConflict(context.Context, domain.SignedOPNsenseConflict) error
 }
 
@@ -162,6 +163,27 @@ func (s *RoutedReceiptService) RecordOpenWrtBlockReceipt(ctx context.Context, re
 		return nil, status.Error(codes.Unavailable, "OpenWrt block receipt authority is unavailable")
 	}
 	return &v1.RecordOpenWrtBlockReceiptResponse{}, nil
+}
+
+func (s *RoutedReceiptService) RecordOpenWrtRoutedReceipt(ctx context.Context, request *v1.RecordOpenWrtRoutedReceiptRequest) (*v1.RecordOpenWrtRoutedReceiptResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var receipt domain.SignedOpenWrtRoutedInstallation
+	if !decodeRoutedObservation(request.GetSignedReceipt(), &receipt) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed OpenWrt routed receipt")
+	}
+	if receipt.Installation.Scope() != scope {
+		return nil, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	}
+	if err := s.writer.RecordOpenWrtRoutedInstallation(ctx, receipt); err != nil {
+		if errors.Is(err, domain.ErrOpenWrtRoutedReceipt) {
+			return nil, status.Error(codes.FailedPrecondition, "OpenWrt routed receipt verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "OpenWrt routed receipt authority is unavailable")
+	}
+	return &v1.RecordOpenWrtRoutedReceiptResponse{}, nil
 }
 
 func (s *RoutedReceiptService) RecordOPNsenseConflict(ctx context.Context, request *v1.RecordOPNsenseConflictRequest) (*v1.RecordOPNsenseConflictResponse, error) {

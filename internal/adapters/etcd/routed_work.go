@@ -20,6 +20,7 @@ type routedWorkScope struct {
 	platform  compiler.RoutePlatform
 	stage     *domain.RouteStageIdentity
 	watermark string
+	previous  string
 	pending   string
 	conflict  string
 	row       int
@@ -135,11 +136,18 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			scope.conflict = opnsenseConflictKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
 		case scope.platform == compiler.RoutePlatformOpenWrt:
 			_, scope.watermark = openWrtBlockReceiptKeys(s.root, scope.NodeRecoveryScope, "")
+			if format.SchemaVersion == compiler.OpenWrtRoutedReleaseSchema {
+				scope.previous = scope.watermark
+				_, scope.watermark = openWrtRoutedReceiptKeys(s.root, scope.NodeRecoveryScope, "")
+			}
 		default:
 			_, scope.watermark = routedReceiptKeys(s.root, domain.RoutedPlanPermit{TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID})
 			scope.conflict = routedConflictKey(s.root, scope.NodeRecoveryScope)
 		}
 		ops = append(ops, clientv3.OpGet(scope.watermark))
+		if scope.previous != "" {
+			ops = append(ops, clientv3.OpGet(scope.previous))
+		}
 		if scope.pending != "" {
 			ops = append(ops, clientv3.OpGet(scope.pending))
 		}
@@ -195,12 +203,14 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	var confirm []clientv3.Op
 	type candidate struct {
 		node, receipt, conflict int
+		expectedWatermark       *mvccpb.KeyValue
 		activeConflict          *mvccpb.KeyValue
 	}
 	var candidates []candidate
 	for i, scope := range scopes {
 		node := domain.RoutedNodeStatus{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Phase: domain.RoutedInstallAwaiting}
 		watermark := rows[scope.row]
+		proofWatermark := watermark
 		if scope.stage == nil {
 			conditions = append(conditions, recordCondition(scope.watermark, watermark))
 		}
@@ -228,7 +238,8 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				observation, valid := readRouteStageConflict(conflict, watermark, proof, s.writer.head)
 				if history != "" && signed && valid {
 					node.Phase, node.ConflictReason = domain.RoutedInstallConflicted, observation.Observation.Reason
-					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1, activeConflict: conflict})
+					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1,
+						expectedWatermark: watermark, activeConflict: conflict})
 					confirm = append(confirm, clientv3.OpGet(history), clientv3.OpGet(routeStageConflictHistoryKey(scope.conflict, conflict.Value)))
 				} else {
 					node.Phase, node.ConfirmedRevision, node.ObservedDigest = domain.RoutedInstallUnknown, 0, ""
@@ -240,12 +251,21 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			if conflict != nil {
 				if history != "" && s.opnsenseWorkConflict(conflict, watermark, scope.NodeRecoveryScope) {
 					node.Phase, node.ConflictReason = domain.RoutedInstallConflicted, domain.OPNsenseConflictGateway
-					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1, activeConflict: conflict})
+					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1,
+						expectedWatermark: watermark, activeConflict: conflict})
 					confirm = append(confirm, clientv3.OpGet(history), clientv3.OpGet(opnsenseConflictHistoryKey(scope.conflict, conflict.Value)))
 				} else {
 					node.Phase, node.ConfirmedRevision, node.ObservedDigest = domain.RoutedInstallUnknown, 0, ""
 				}
 				history = ""
+			}
+		case scope.previous != "":
+			if watermark != nil {
+				history = s.openWrtRoutedWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
+			} else {
+				proofWatermark = rows[scope.row+1]
+				conditions = append(conditions, recordCondition(scope.previous, proofWatermark))
+				history = s.openWrtBlockWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, proofWatermark)
 			}
 		case scope.platform == compiler.RoutePlatformOpenWrt:
 			history = s.openWrtBlockWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
@@ -272,7 +292,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 					node.Phase = domain.RoutedInstallAwaiting
 				}
 				receipt, _ := routedReceiptKeys(s.root, p)
-				check := candidate{node: i, receipt: len(confirm), conflict: -1}
+				check := candidate{node: i, receipt: len(confirm), conflict: -1, expectedWatermark: watermark}
 				confirm = append(confirm, clientv3.OpGet(receipt))
 				if conflict != nil {
 					check.conflict = len(confirm)
@@ -283,7 +303,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			}
 		}
 		if history != "" {
-			candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: -1})
+			candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: -1, expectedWatermark: proofWatermark})
 			confirm = append(confirm, clientv3.OpGet(history))
 		}
 		result.Nodes[i] = node
@@ -294,8 +314,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			return nil, err
 		}
 		for _, check := range candidates {
-			row := scopes[check.node].row
-			if !sameDurableAssignment(rows[row], receiptRows[check.receipt]) ||
+			if !sameDurableAssignment(check.expectedWatermark, receiptRows[check.receipt]) ||
 				check.conflict >= 0 && !sameDurableAssignment(check.activeConflict, receiptRows[check.conflict]) {
 				node := &result.Nodes[check.node]
 				node.Phase, node.ConfirmedRevision, node.ObservedDigest, node.ConflictReason = domain.RoutedInstallUnknown, 0, "", ""

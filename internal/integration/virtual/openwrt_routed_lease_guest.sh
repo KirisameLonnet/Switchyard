@@ -143,7 +143,7 @@ WRAPPER
   cp "$journal" /tmp/swy-block-original.json
   sed 's/"operationId":"openwrt-issue"/"operationId":"openwrt-routed-install","targetRevision":2/' "$work" > /tmp/swy-routed-node.json
   install_routed() {
-    switchyard node-openwrt-apply --config /tmp/swy-routed-node.json --management "$management" --routed-lease /tmp/swy-routed-lease.json
+    switchyard node-openwrt-apply --config /tmp/swy-routed-node.json --management "$management" --routed-lease /tmp/swy-routed-lease.json "$@"
   }
   touch /tmp/swy-routed-arm-reload
   if install_routed > /tmp/swy-routed-failed.json 2>/tmp/swy-routed-failed.err; then exit 1; fi
@@ -170,6 +170,18 @@ WRAPPER
   test "$(jsonfilter -i /tmp/swy-routed-result.json -e '@.targetRevision')" = 2
   test "$(jsonfilter -i /tmp/swy-routed-result.json -e '@.rules.definitionsSha256')" = "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.candidateDefinitionsSha256')"
   printf 'OpenWrt authorized routed node transaction restored the signed base after a failed reload, then installed and replayed the exact revision.\n'
+  routed_proof=/tmp/swy-routed-proof.json
+  install_routed --sign-key /tmp/swy-openwrt-node/routed-signing.seed > "$routed_proof"
+  install_routed --sign-key /tmp/swy-openwrt-node/routed-signing.seed > /tmp/swy-routed-proof-repeat.json
+  cmp "$routed_proof" /tmp/swy-routed-proof-repeat.json
+  printf 'SWY_OPENWRT_ROUTED_SIGNED='
+  cat "$routed_proof"
+  read -r report
+  test "$report" = SWY_OPENWRT_ROUTED_REPORT
+  for endpoint in assigned replica; do
+    switchyard node-openwrt-report --routed --config "/tmp/swy-openwrt-node/work-$endpoint.json" --receipt "$routed_proof"
+  done
+  printf 'SWY_OPENWRT_ROUTED_REPORTED=ok\n'
   inspect_routed > /tmp/swy-route-installed.json
   test "$(jsonfilter -i /tmp/swy-route-installed.json -e '@.routingSha256')" = "$routing"
   test "$(jsonfilter -i /tmp/swy-route-installed.json -e '@.pathSha256')" != "$path"

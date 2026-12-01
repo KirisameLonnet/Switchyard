@@ -133,7 +133,8 @@ func (a *NodeBlockAuthority) read(ctx context.Context, intent *clientv3.Client, 
 		return assignment, nil
 	}
 	if permit.Platform == domain.InitialBlockOpenWrtRouted {
-		return store.readOpenWrtRoutedAssignment(ctx, key, operation, permit, proof[0], proof[1])
+		routed, err := store.readOpenWrtRoutedAssignment(ctx, key, operation, permit, proof[0], proof[1])
+		return routed.InitialBlockAssignment, err
 	}
 	keys := publishedBlockKeys(root, permit)
 	published, err := store.txn(ctx).If(recordCondition(key, proof[0]), recordCondition(operation, proof[1])).

@@ -191,3 +191,23 @@ evidence:
       - icsm-132
     limitations:
       - 路由适用单节点静态出口。真实失败发生在原生应用后，验证同进程的持久补偿。路由专有重启及失联、已建立连接与中央签名路由回执仍待验收。
+  - id: icsm-1118
+    title: OpenWrt 原生路由安装的签名回执及双 Work 确认
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM 和两个 Linux 端点、Go 1.27.4、真实双 Work mTLS 和独立双 etcd 3.6.17。
+    scenario: 正式路由修订 2 按许可在真实来宾安装并产生可精确重放的签名。报告前双 Work 保持已确认阻断修订 1 和待确认目标 2。使用真实作用域密钥签署错误回程摘要时被拒绝。正确回执经两个 Work 副本提交和重放，同一事务保存不可变历史及相同确认水位，随后双 Work 均报告准确修订 2。
+    version: base 5092991；verification/openwrt-routed-receipt-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 来宾真实节点应用和 Ed25519 签名、正式 Work mTLS 入口、HTTP Work 读回，以及 etcd 历史和确认同事务检查。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-91
+      - icsm-132
+    limitations:
+      - 范围为一个根租约、同节点静态出口及每地址族一个主机对。路由专用重启、失联、链路重建及已建立连接另验。Work 确认代表历史安装，持续健康另行观察。

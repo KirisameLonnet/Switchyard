@@ -28,8 +28,8 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 	flags.Var(&managementFile, "management", "")
 	flags.Var(&keyFile, "sign-key", "")
 	flags.Var(&routedLeaseFile, "routed-lease", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set || !managementFile.set || routedLeaseFile.set && keyFile.set {
-		return errors.New("usage: switchyard node-openwrt-apply --config FILE --management FILE [--sign-key FILE | --routed-lease FILE]")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set || !managementFile.set {
+		return errors.New("usage: switchyard node-openwrt-apply --config FILE --management FILE [--routed-lease FILE] [--sign-key FILE]")
 	}
 	if os.Geteuid() != 0 {
 		return agent.ErrOpenWrtOperation
@@ -47,20 +47,6 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 		return err
 	}
 	defer closeAuthority()
-	if routedLeaseFile.set {
-		var lease openwrt.RoutedLease
-		if readAuthorizeInput(routedLeaseFile.value, &lease, 32<<10) != nil {
-			return openwrt.ErrRoutedLease
-		}
-		result, err := agent.ApplyOpenWrtRouted(ctx, management, lease, func(ctx context.Context) (agent.OpenWrtRoutedAssignment, error) {
-			row, err := reader.readRouted(ctx)
-			return agent.OpenWrtRoutedAssignment{Permit: row.Permit, Plan: row.Artifact.Plan, Predecessor: row.Predecessor}, err
-		})
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(out).Encode(result)
-	}
 	var key ed25519.PrivateKey
 	if keyFile.set {
 		key, err = readRoutedSigningKey(ctx, reader.authority, reader.config.Scope, keyFile.value)
@@ -70,6 +56,37 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 		defer clear(key)
 	}
 	var permit domain.InitialBlockPermit
+	if routedLeaseFile.set {
+		var lease openwrt.RoutedLease
+		if readAuthorizeInput(routedLeaseFile.value, &lease, 32<<10) != nil {
+			return openwrt.ErrRoutedLease
+		}
+		result, err := agent.ApplyOpenWrtRouted(ctx, management, lease, func(ctx context.Context) (agent.OpenWrtRoutedAssignment, error) {
+			row, err := reader.readRouted(ctx)
+			permit = row.Permit
+			return agent.OpenWrtRoutedAssignment{Permit: row.Permit, Plan: row.Artifact.Plan, Predecessor: row.Predecessor}, err
+		})
+		if err != nil {
+			return err
+		}
+		if key != nil {
+			authority, generation, err := reader.authority.ActiveReceiptAuthority(ctx)
+			if err != nil {
+				return err
+			}
+			signed, err := domain.SignOpenWrtRoutedInstallation(domain.OpenWrtRoutedInstallation{
+				SchemaVersion: domain.OpenWrtRoutedReceiptVersion, AuthorityID: authority, AuthorityGeneration: generation, Permit: permit,
+				ForwardDigest: result.Rules.ForwardDigest, ClassifierDigest: result.Rules.ClassifierDigest, DefinitionsDigest: result.Rules.DefinitionsDigest,
+				ForwardJumpDigest: result.Rules.ForwardJumpDigest, ClassifierJumpDigest: result.Rules.ClassifierJumpDigest,
+				RoutingDigest: result.RoutingDigest, ReplyDigest: result.ReplyDigest, ManagementDigest: result.ManagementDigest,
+			}, key)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(out).Encode(signed)
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
 	result, err := agent.ApplyOpenWrtBlock(ctx, management, func(ctx context.Context) (agent.OpenWrtBlockAssignment, error) {
 		row, err := reader.read(ctx)
 		permit = row.Permit

@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1063",
+  "evidence": "icsm-1118",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "509299169d5f1a20f27a361df34e2a1c720b7199",
+    "implementationTree": "7427326ae95a74cb88931a495ac64e3f366b5dd5",
+    "scope": "OpenWrt 路由原生签名、Work mTLS 接口及其确认 CAS、双副本读回、真实镜像联测和规范。结果 JSON 另计。"
+  },
+  "environment": {
+    "platform": "OpenWrt 25.12.6 x86/64，QEMU/KVM 签名原镜像，SHA-256 27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162。原生 nftables 1.1.6。",
+    "isolation": "Go 1.27.4、rootless Docker 29.9.3 network-none、两个独立 Linux 端点、双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和独立双 etcd 3.6.17；真实双 Work mTLS 接收回执。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease SWITCHYARD_QEMU_ROOT=<pinned toolkit> SWITCHYARD_OPENWRT_BASE_IMAGE=<verified 25.12.6 image> SWITCHYARD_OPENWRT_BASE_SHA256=<verified sha256> SWITCHYARD_ETCD_TEST_BINARY=<etcd 3.6.17> DOCKER_HOST=<private rootless daemon> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "testDurationSeconds": 73.36,
+      "transcriptSha256": "b3e308553a3fd9cada499d90a8e103e8c7bf191dcf9329b835574bdabef9a661",
+      "serialSha256": "dd9e528cd271612c359419c47f7f500e55e58a0472b830d7269c3a2fa501505e"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "942b33e6ad678280349a74bcd38f3ccd300e023f",
+      "transcriptSha256": "80a885ca1532fc9448f7c297683cc4c005b98ee94ffe2cdeb02768d527cad943",
+      "scope": "Go 格式、vet、测试，API 生成一致性，现有前端测试与构建，规范及工作区。随后仅记录本结果。"
+    }
+  ],
+  "verified": [
+    "真实来宾针对正式路由修订 2 安装并连续签署相同回执。报告前，两个 Work 仍为等待确认，显示上一确认修订 1。",
+    "使用同一作用域签名密钥签署错误回程摘要，正式 Work mTLS 返回 FailedPrecondition。",
+    "真实来宾向两个 Work 副本提交和重放准确回执。etcd 同事务保存字节相同的历史及确认水位，两副本均确认修订 2。",
+    "真实双栈报文继续验证精确下一跳、原生 ACL、正常重载、专用表落空及下一跳保护。"
+  ],
+  "limitations": [
+    "范围为一个根租约、同节点静态出口和每地址族一个主机对。路由专用重启及失联恢复、链路重建和已建立连接仍待验证。",
+    "Work 确认保留历史安装证据，实时健康由原生持续观察提供。",
+    "MCP 接线未改变。"
+  ]
+}

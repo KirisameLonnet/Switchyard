@@ -250,7 +250,7 @@ OpenWrt 路由发布使用 `switchyard.openwrt-routed-capabilities.v1`。登记�
 
 路由 Work 发布后，操作员可用 `authorize-block` 发放 `platform: openwrt-fw4-routed` 的作用域许可。节点用 `switchyard node-openwrt-plan --routed --config FILE` 读取，私有配置应包含对应的 `operationId`、`targetRevision` 和租约。返回许可、该节点所需的计划和已签名前序回执。[节点许可联测](verification/openwrt-routed-assignment-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
-`switchyard node-openwrt-apply --config FILE --management FILE --routed-lease FILE` 使用上述节点配置、独立管理链路和同一份私有路由租约安装候选。节点先核对已签名前序并写入本地日志，再替换自己的 fw4 声明。成功后复核两个挂接、活动规则、去回程及管理连接，精确重试返回原结果。失败时恢复已签名阻断或报告冲突。中央 Work 的路由签名确认仍待接入。[原生安装与补偿联测](verification/openwrt-routed-activation-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
+`switchyard node-openwrt-apply --config FILE --management FILE --routed-lease FILE` 使用上述节点配置、独立管理链路和同一份私有路由租约安装候选。节点先核对已签名前序并写入本地日志，再替换自己的 fw4 声明。成功后复核两个挂接、活动规则、去回程及管理连接，精确重试返回原结果。失败时恢复已签名阻断或报告冲突。安装命令加 `--sign-key FILE` 输出签名回执，再用 `switchyard node-openwrt-report --routed --config FILE --receipt FILE` 向 Work 提交。Work 确认后可读取签名对应的修订和摘要。[原生安装与补偿联测](verification/openwrt-routed-activation-2026-12-01.json) · [双副本签名回执联测](verification/openwrt-routed-receipt-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)
 

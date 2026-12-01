@@ -23,6 +23,12 @@ type openWrtRoutedRecord struct {
 	Predecessor     domain.SignedOpenWrtBlockInstallation `json:"predecessor"`
 }
 
+type openWrtRoutedAssignment struct {
+	domain.InitialBlockAssignment
+	artifact   compiler.OpenWrtRoutedNodeArtifact
+	conditions []clientv3.Cmp
+}
+
 func (s *Store) pinOpenWrtRoutedAssignment(ctx context.Context, p domain.InitialBlockPermit) ([]clientv3.Cmp, []byte, error) {
 	publication, err := s.pinRoutedRelease(ctx, publishedBlockKeys(s.root, p), p.TargetRevision, p.InputGeneration,
 		p.TenantID, p.ReleaseResourceID, p.ReleaseWorkID, p.PlanHash, p.ArtifactDigest)
@@ -52,8 +58,8 @@ func (s *Store) pinOpenWrtRoutedAssignment(ctx context.Context, p domain.Initial
 
 func (s *Store) readOpenWrtRoutedAssignment(ctx context.Context, key, operation string, p domain.InitialBlockPermit,
 	assigned, reserved *mvccpb.KeyValue,
-) (domain.InitialBlockAssignment, error) {
-	var empty domain.InitialBlockAssignment
+) (openWrtRoutedAssignment, error) {
+	var empty openWrtRoutedAssignment
 	keys := publishedBlockKeys(s.root, p)
 	scoped := scopedBlockArtifactKey(key)
 	fence := inputFenceKey(inputsKey(keys))
@@ -90,9 +96,11 @@ func (s *Store) readOpenWrtRoutedAssignment(ctx context.Context, key, operation 
 		return empty, fmt.Errorf("%w: routed predecessor recheck: %v", ErrBlockRelease, err)
 	}
 	conditions = append(conditions, recordCondition(scoped, rows[0]), recordCondition(keys.current, rows[1]), recordCondition(fence, rows[2]))
-	reply, err = s.txn(ctx).If(append(conditions, base...)...).Then(clientv3.OpGet(scoped)).Commit()
+	conditions = append(conditions, base...)
+	reply, err = s.txn(ctx).If(conditions...).Then(clientv3.OpGet(scoped)).Commit()
 	if err != nil || !reply.Succeeded || !validBlockPermit(p, s.writer.epoch, time.Now()) {
 		return empty, fmt.Errorf("%w: routed assignment fence or expiration: %v", ErrBlockRelease, err)
 	}
-	return domain.InitialBlockAssignment{Permit: p, Artifact: record.Artifact, OpenWrtPredecessor: &prior}, nil
+	return openWrtRoutedAssignment{InitialBlockAssignment: domain.InitialBlockAssignment{Permit: p, Artifact: record.Artifact, OpenWrtPredecessor: &prior},
+		artifact: artifact, conditions: conditions}, nil
 }

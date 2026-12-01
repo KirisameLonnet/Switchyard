@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -24,7 +26,7 @@ import (
 )
 
 func verifyOpenWrtRoutedPublication(t *testing.T, ctx context.Context, dir string, config serveConfig, intentStore *clientv3.Client,
-	first, second *http.Client, inputs domain.CompilationInputs, prior domain.InitialBlockPermit, key string,
+	first, second *http.Client, inputs domain.CompilationInputs, prior domain.InitialBlockPermit, key string, signingSeed []byte,
 ) string {
 	t.Helper()
 	const observation = "/tmp/swy-openwrt-routed-preparation.json"
@@ -101,17 +103,18 @@ func verifyOpenWrtRoutedPublication(t *testing.T, ctx context.Context, dir strin
 		release.NativePlan.Capability.Preparation.RoutingDigest != preparation.RoutingDigest {
 		t.Fatalf("routed Work did not bind the exact native path and signed predecessor: %v", err)
 	}
-	verifyOpenWrtRoutedAssignment(t, ctx, dir, config, intentStore, prior, key, &published, &artifact, inputs.Generation, preparation.Program.Lease)
-	verifyOpenWrtRoutedAwaiting(t, ctx, first, second, query, prior)
+	permit := verifyOpenWrtRoutedAssignment(t, ctx, dir, config, intentStore, prior, key, &published, &artifact, inputs.Generation, preparation.Program.Lease)
+	verifyOpenWrtRoutedWork(t, ctx, first, second, query, prior, false)
 	writeServeTestFile(t, "/tmp/swy-openwrt-routed-published", []byte("ok\n"))
 	t.Log("the real dual serve bound the unchanged signed blocking base, rejected a mismatched predecessor and published exact routed Work awaiting a node receipt")
+	verifyOpenWrtRoutedReceipt(t, ctx, dir, intentStore, first, second, query, key, prior, permit, preparation, signingSeed)
 	return query
 }
 
 func verifyOpenWrtRoutedAssignment(t *testing.T, ctx context.Context, dir string, config serveConfig, store *clientv3.Client,
 	prior domain.InitialBlockPermit, key string, work *v1.SubmitIntentResponse, projection *v1.GetCommitWorkArtifactResponse, generation uint64,
 	lease domain.OpenWrtForwardLease,
-) {
+) domain.InitialBlockPermit {
 	t.Helper()
 	p := prior
 	p.Platform, p.OperationID = domain.InitialBlockOpenWrtRouted, "openwrt-routed-install"
@@ -169,11 +172,71 @@ func verifyOpenWrtRoutedAssignment(t *testing.T, ctx context.Context, dir string
 		t.Fatal("a foreign native interface received the scoped routed permit")
 	}
 	t.Log("the operator issued and exactly replayed a routed permit; only the correct scoped mTLS routed reader obtained its projection")
+	return p
 }
 
-func verifyOpenWrtRoutedAwaiting(t *testing.T, ctx context.Context, first, second *http.Client, query string, prior domain.InitialBlockPermit) {
+func verifyOpenWrtRoutedReceipt(t *testing.T, ctx context.Context, dir string, store *clientv3.Client, first, second *http.Client,
+	query, key string, prior, permit domain.InitialBlockPermit, preparation domain.OpenWrtRoutedPreparation, signingSeed []byte,
+) {
 	t.Helper()
-	const awaiting = v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION
+	const proofFile = "/tmp/swy-openwrt-routed-proof.json"
+	waitServeTestWithin(t, ctx, nil, 33*time.Second, "OpenWrt native routed signature", func() bool {
+		_, err := os.Stat(proofFile)
+		return err == nil
+	})
+	var proof domain.SignedOpenWrtRoutedInstallation
+	if readAuthorizeInput(proofFile, &proof, 16<<10) != nil || proof.Installation.Permit != permit ||
+		proof.Installation.RoutingDigest != preparation.RoutingDigest || proof.Installation.DefinitionsDigest != preparation.CandidateDefinitionsDigest {
+		t.Fatal("native OpenWrt installation did not sign the exact routed Work")
+	}
+	verifyOpenWrtRoutedWork(t, ctx, first, second, query, prior, false)
+	signing := ed25519.NewKeyFromSeed(signingSeed)
+	defer clear(signing)
+	changed := proof.Installation
+	changed.ReplyDigest = strings.Repeat("0", 64)
+	wrong, err := domain.SignOpenWrtRoutedInstallation(changed, signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var endpoint nodeReceiptEndpoint
+	if err := readAuthorizeInput(filepath.Join(openWrtGuestDir, "work-assigned.json"), &endpoint, 128<<10); err != nil {
+		t.Fatal(err)
+	}
+	endpoint.Address = pfReceiptFirst
+	report := filepath.Join(dir, "openwrt-routed-report.json")
+	wrongFile := filepath.Join(dir, "openwrt-routed-wrong.json")
+	writeServeTestJSON(t, report, endpoint)
+	writeServeTestJSON(t, wrongFile, wrong)
+	if out, err := exec.CommandContext(ctx, "/tmp/switchyard", "node-openwrt-report", "--routed", "--config", report, "--receipt", wrongFile).CombinedOutput(); err == nil || !bytes.Contains(out, []byte("code = FailedPrecondition")) {
+		t.Fatalf("Work accepted incorrectly signed routed path evidence: %v %s", err, out)
+	}
+	writeServeTestFile(t, "/tmp/swy-openwrt-routed-report", []byte("ok\n"))
+	waitServeTestWithin(t, ctx, nil, 20*time.Second, "native routed receipt replay across both Work replicas", func() bool {
+		_, err := os.Stat("/tmp/swy-openwrt-routed-reported")
+		return err == nil
+	})
+	verifyOpenWrtRoutedWork(t, ctx, first, second, query, prior, true)
+	history := key + "-routed-receipt/" + base64.RawURLEncoding.EncodeToString([]byte(permit.OperationID))
+	watermark := key + "-routed-confirmed"
+	rows, err := store.Txn(ctx).Then(clientv3.OpGet(history), clientv3.OpGet(watermark)).Commit()
+	if err != nil || len(rows.Responses) != 2 {
+		t.Fatalf("could not read exact durable routed receipt: %v", err)
+	}
+	h, w := rows.Responses[0].GetResponseRange().Kvs, rows.Responses[1].GetResponseRange().Kvs
+	exact := []byte(testJSON(t, proof))
+	if len(h) != 1 || len(w) != 1 || h[0].CreateRevision != h[0].ModRevision || w[0].CreateRevision != h[0].ModRevision ||
+		w[0].ModRevision != h[0].ModRevision || !bytes.Equal(h[0].Value, exact) || !bytes.Equal(w[0].Value, exact) {
+		t.Fatal("Work did not atomically preserve the exact signed routed confirmation")
+	}
+	t.Log("the genuine OpenWrt routed receipt confirmed revision 2 on both Work replicas; a signed mismatched reply digest was rejected")
+}
+
+func verifyOpenWrtRoutedWork(t *testing.T, ctx context.Context, first, second *http.Client, query string, prior domain.InitialBlockPermit, confirmed bool) {
+	t.Helper()
+	phase, revision := v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION, prior.TargetRevision
+	if confirmed {
+		phase, revision = v1.RoutedInstallationPhase_ROUTED_INSTALLATION_PHASE_CONFIRMED, revision+1
+	}
 	for _, client := range []*http.Client{first, second} {
 		code, raw := serveTestRequest(t, ctx, client, http.MethodGet, "/v1/commit-work"+query, nil, false)
 		var result v1.GetCommitWorkResponse
@@ -182,10 +245,10 @@ func verifyOpenWrtRoutedAwaiting(t *testing.T, ctx context.Context, first, secon
 		}
 		state := result.GetRoutedInstallation()
 		nodes := state.GetNodes()
-		if state.GetPhase() != awaiting || state.GetDesiredRevision() != prior.TargetRevision+1 || len(nodes) != 1 ||
-			nodes[0].GetNodeId() != prior.NodeID || nodes[0].GetNamespaceId() != prior.NamespaceID || nodes[0].GetConfirmedRevision() != prior.TargetRevision ||
-			nodes[0].GetPhase() != awaiting {
-			t.Fatalf("routed Work confirmed an unsigned route or lost the signed predecessor: %s", raw)
+		if state.GetPhase() != phase || state.GetDesiredRevision() != prior.TargetRevision+1 || len(nodes) != 1 ||
+			nodes[0].GetNodeId() != prior.NodeID || nodes[0].GetNamespaceId() != prior.NamespaceID || nodes[0].GetConfirmedRevision() != revision ||
+			nodes[0].GetPhase() != phase {
+			t.Fatalf("routed Work phase %v or confirmed revision %d disagreed: %s", phase, revision, raw)
 		}
 	}
 }

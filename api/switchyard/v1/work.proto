@@ -39,6 +39,7 @@ service RoutedReceiptService {
   rpc RecordOPNsenseReceipt(RecordOPNsenseReceiptRequest) returns (RecordOPNsenseReceiptResponse);
   rpc RecordOPNsenseReadiness(RecordOPNsenseReadinessRequest) returns (RecordOPNsenseReadinessResponse);
   rpc RecordOpenWrtBlockReceipt(RecordOpenWrtBlockReceiptRequest) returns (RecordOpenWrtBlockReceiptResponse);
+  rpc RecordOpenWrtRoutedReceipt(RecordOpenWrtRoutedReceiptRequest) returns (RecordOpenWrtRoutedReceiptResponse);
   rpc RecordOPNsenseConflict(RecordOPNsenseConflictRequest) returns (RecordOPNsenseConflictResponse);
   rpc ClaimRouteStage(ClaimRouteStageRequest) returns (ClaimRouteStageResponse);
   rpc RecordRouteStageReceipt(RecordRouteStageReceiptRequest) returns (RecordRouteStageReceiptResponse);
@@ -125,6 +126,14 @@ message RecordOpenWrtBlockReceiptRequest {
 
 // Success acknowledges the durable initial fw4 installation or its exact replay.
 message RecordOpenWrtBlockReceiptResponse {}
+
+message RecordOpenWrtRoutedReceiptRequest {
+  // Canonical switchyard.openwrt-routed-installation.v1 signed envelope.
+  bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Success acknowledges the durable routed installation or its exact replay.
+message RecordOpenWrtRoutedReceiptResponse {}
 
 message RecordOPNsenseConflictRequest {
   // Canonical switchyard.opnsense-conflict.v1 signed observation.

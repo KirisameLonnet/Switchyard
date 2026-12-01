@@ -79,6 +79,8 @@ designDescriptions:
 
           node-openwrt-apply --config FILE --management FILE --routed-lease FILE 在同一节点锁下核对本地阻断验证日志、签名前序、独立管理路径和活动空分类链。节点先持久写入路由事务，包含已授权候选、租约、boot ID 与本地期限。写前重取同一许可并重核路由、挂接、UCI 摘要、自有链及原生候选。历史 pathSha256 还包含采样时的整个 fw4 表，运行时使用稳定的当次观察比较，并逐项核对上述发布范围。只原子替换该租约的 definitions 片段，交给 fw4 reload 安装。双链语义、去回程、入口和出口之外的新管理连接及许可均通过后保存本地结果。procd 在未确认事务超时或跨重启时从本地日志补偿。补偿识别声明和活动链仍处于该批前态或目标，恢复原签名阻断，保留无关 UCI 修改，发现外部接管则保留现场。已验证批次的持续检查只报告原生状态。中央签名确认与本地验证分开。
 
+          路由安装成功后，节点使用独立权威登记的作用域密钥，通过 --sign-key FILE 签署 switchyard.openwrt-routed-installation.v1。回执绑定权威代次、完整许可、两条已装载链、原生跳转、确定性声明、去回程及管理探针摘要。node-openwrt-report --routed 调用独立 Work mTLS RPC RecordOpenWrtRoutedReceipt，证书和签名均须匹配作用域。中央核对当前发布、冻结输入、许可、前序及可重算的已授权摘要，在同一事务写入不可变路由回执和路由确认水位。精确回执重放可读同一记录。Work 通过路由水位及同事务历史确认当前修订，在收到路由回执以前保持原阻断确认。已签名安装与其后的持续健康分别呈现。
+
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
           mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。

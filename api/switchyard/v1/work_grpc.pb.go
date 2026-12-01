@@ -220,6 +220,7 @@ const (
 	RoutedReceiptService_RecordOPNsenseReceipt_FullMethodName            = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReceipt"
 	RoutedReceiptService_RecordOPNsenseReadiness_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReadiness"
 	RoutedReceiptService_RecordOpenWrtBlockReceipt_FullMethodName        = "/switchyard.v1.RoutedReceiptService/RecordOpenWrtBlockReceipt"
+	RoutedReceiptService_RecordOpenWrtRoutedReceipt_FullMethodName       = "/switchyard.v1.RoutedReceiptService/RecordOpenWrtRoutedReceipt"
 	RoutedReceiptService_RecordOPNsenseConflict_FullMethodName           = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseConflict"
 	RoutedReceiptService_ClaimRouteStage_FullMethodName                  = "/switchyard.v1.RoutedReceiptService/ClaimRouteStage"
 	RoutedReceiptService_RecordRouteStageReceipt_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordRouteStageReceipt"
@@ -249,6 +250,7 @@ type RoutedReceiptServiceClient interface {
 	RecordOPNsenseReceipt(ctx context.Context, in *RecordOPNsenseReceiptRequest, opts ...grpc.CallOption) (*RecordOPNsenseReceiptResponse, error)
 	RecordOPNsenseReadiness(ctx context.Context, in *RecordOPNsenseReadinessRequest, opts ...grpc.CallOption) (*RecordOPNsenseReadinessResponse, error)
 	RecordOpenWrtBlockReceipt(ctx context.Context, in *RecordOpenWrtBlockReceiptRequest, opts ...grpc.CallOption) (*RecordOpenWrtBlockReceiptResponse, error)
+	RecordOpenWrtRoutedReceipt(ctx context.Context, in *RecordOpenWrtRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordOpenWrtRoutedReceiptResponse, error)
 	RecordOPNsenseConflict(ctx context.Context, in *RecordOPNsenseConflictRequest, opts ...grpc.CallOption) (*RecordOPNsenseConflictResponse, error)
 	ClaimRouteStage(ctx context.Context, in *ClaimRouteStageRequest, opts ...grpc.CallOption) (*ClaimRouteStageResponse, error)
 	RecordRouteStageReceipt(ctx context.Context, in *RecordRouteStageReceiptRequest, opts ...grpc.CallOption) (*RecordRouteStageReceiptResponse, error)
@@ -354,6 +356,16 @@ func (c *routedReceiptServiceClient) RecordOpenWrtBlockReceipt(ctx context.Conte
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecordOpenWrtBlockReceiptResponse)
 	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordOpenWrtBlockReceipt_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) RecordOpenWrtRoutedReceipt(ctx context.Context, in *RecordOpenWrtRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordOpenWrtRoutedReceiptResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordOpenWrtRoutedReceiptResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordOpenWrtRoutedReceipt_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -486,6 +498,7 @@ type RoutedReceiptServiceServer interface {
 	RecordOPNsenseReceipt(context.Context, *RecordOPNsenseReceiptRequest) (*RecordOPNsenseReceiptResponse, error)
 	RecordOPNsenseReadiness(context.Context, *RecordOPNsenseReadinessRequest) (*RecordOPNsenseReadinessResponse, error)
 	RecordOpenWrtBlockReceipt(context.Context, *RecordOpenWrtBlockReceiptRequest) (*RecordOpenWrtBlockReceiptResponse, error)
+	RecordOpenWrtRoutedReceipt(context.Context, *RecordOpenWrtRoutedReceiptRequest) (*RecordOpenWrtRoutedReceiptResponse, error)
 	RecordOPNsenseConflict(context.Context, *RecordOPNsenseConflictRequest) (*RecordOPNsenseConflictResponse, error)
 	ClaimRouteStage(context.Context, *ClaimRouteStageRequest) (*ClaimRouteStageResponse, error)
 	RecordRouteStageReceipt(context.Context, *RecordRouteStageReceiptRequest) (*RecordRouteStageReceiptResponse, error)
@@ -533,6 +546,9 @@ func (UnimplementedRoutedReceiptServiceServer) RecordOPNsenseReadiness(context.C
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordOpenWrtBlockReceipt(context.Context, *RecordOpenWrtBlockReceiptRequest) (*RecordOpenWrtBlockReceiptResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordOpenWrtBlockReceipt not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordOpenWrtRoutedReceipt(context.Context, *RecordOpenWrtRoutedReceiptRequest) (*RecordOpenWrtRoutedReceiptResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordOpenWrtRoutedReceipt not implemented")
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordOPNsenseConflict(context.Context, *RecordOPNsenseConflictRequest) (*RecordOPNsenseConflictResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordOPNsenseConflict not implemented")
@@ -746,6 +762,24 @@ func _RoutedReceiptService_RecordOpenWrtBlockReceipt_Handler(srv interface{}, ct
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RoutedReceiptServiceServer).RecordOpenWrtBlockReceipt(ctx, req.(*RecordOpenWrtBlockReceiptRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_RecordOpenWrtRoutedReceipt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordOpenWrtRoutedReceiptRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordOpenWrtRoutedReceipt(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordOpenWrtRoutedReceipt_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordOpenWrtRoutedReceipt(ctx, req.(*RecordOpenWrtRoutedReceiptRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -990,6 +1024,10 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordOpenWrtBlockReceipt",
 			Handler:    _RoutedReceiptService_RecordOpenWrtBlockReceipt_Handler,
+		},
+		{
+			MethodName: "RecordOpenWrtRoutedReceipt",
+			Handler:    _RoutedReceiptService_RecordOpenWrtRoutedReceipt_Handler,
 		},
 		{
 			MethodName: "RecordOPNsenseConflict",
