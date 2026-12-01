@@ -2382,7 +2382,7 @@ tasks:
     notes: 覆盖证据仅为受限隔离测试且 inconclusive：生产授权、恢复权威与资源级记录索引未接入，按既定处置保持显式缺口，待生产接线后按 icsm-623 复测
   - id: icsm-328
     title: Close coverage gap for icsm-109
-    status: ready
+    status: done
     source:
       - icsm-109
     priority: medium
@@ -2407,16 +2407,16 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-109; narrowed to coverage
     originKey: vv:icsm-109:gap
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
-      by: switchyard-dev@finicky-vampirebat#finicky-vampirebat
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
       host: gpu-desktop
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-11-23T14:06:43.544Z
-      until: 2026-11-25T21:15:46.216Z
-      epoch: 9
+      until: 2026-12-01T17:26:42.134Z
+      epoch: 10
     manualBlock: false
     notes: 正式 HTTPS 与 mTLS 的精确查询、分页枚举、制品下载、撤权和旧恢复代次已有隔离证据（icsm-910 及其关联验收）。本项仍需按 icsm-109 汇总并运行跨平台节点执行、后台工作和缓存的租户隔离矩阵。
     dependsOn:
@@ -12724,7 +12724,7 @@ tasks:
     readiness: ready
   - id: icsm-936
     title: 为角色绑定、原生清单与对象操作交付正式 API
-    status: ready
+    status: done
     priority: high
     intent: build
     description: 经正式身份与租户资源授权提供角色、节点/接口、出口、对象和审计的实际读取及控制面修订写入。验证不同原生命名、过期能力、幂等、并发与越权。契约由 Protobuf 生成。
@@ -12739,6 +12739,16 @@ tasks:
     dependsOn:
       - icsm-909
     notes: icsm-1025 证实正式 HTTPS/mTLS 的角色点读与限定登记。icsm-1058 已基于 1088 至 1094 验收三类原生签名采集、四类授权分页清单及正式资源身份确认；原始观察和角色接入点隔离保持。角色绑定/解绑 1059 已进入 active，对象与稳定出口 1060、审计 1061 继续分别交付。当前清单出口为明确冻结候选，不作为稳定出口或实时可达性验收；跨租户失权及并发约束保持。
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:26:29.675Z
+      until: 2026-12-01T17:26:29.675Z
+      epoch: 1
   - id: icsm-937
     title: 完成业务控制台角色绑定至故障定位的浏览器主流程
     status: ready
@@ -13815,7 +13825,7 @@ tasks:
 
   - id: icsm-1061
     title: 交付租户作用域的变更审计查询与可追溯关联
-    status: ready
+    status: done
     priority: medium
     intent: build
     parent: icsm-936
@@ -13827,6 +13837,16 @@ tasks:
     dependsOn:
       - icsm-1059
       - icsm-1060
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T05:26:14.705Z
+      until: 2026-12-01T17:26:14.705Z
+      epoch: 1
   - id: icsm-1062
     title: 交付 OpenWrt 同租约受管声明的正式后继更新和删除
     status: done

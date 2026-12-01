@@ -18,3 +18,40 @@ evidence:
       - icsm-110
     limitations:
       - 仅确认原条件在当前受支持能力版本下已满足，不代替规模或最终拓扑任务。
+  - id: icsm-1146
+    title: 正式双副本审计与独立运行组件联合验收
+    kind: test
+    result: supports
+    coverage: applicable
+    strength: strong
+    context: verification/control-api-integration-2026-12-01.json
+    configuration: 独立compiler和coordinator、两份正式API，真实Kratos26.2.0/PostgreSQL17.7及独立etcd3.6.17，rootless network-none。
+    version: 748e557 服务装配及合并后的生成协议
+    scenario: 角色绑定和对象库成功与拒绝记录、跨副本HTTP/mTLS审计查询、分页并发及撤权、旧记录未知字段、清空投影后的重建；独立运行时仍保持原授权和CAS。
+    activity: verification
+    method: 复用audit-events原始双副本记录，合并后执行split serve-role-binding及make check。
+    provenance:
+      producedBy: verification/control-api-integration-2026-12-01.json
+    covers:
+      - icsm-1061
+      - icsm-936
+    limitations:
+      - 审计页面后置；本记录不推断原生流量或规模验收。
+  - id: icsm-1147
+    title: 各正式后端引用与执行的租户隔离验收汇总
+    kind: test
+    result: supports
+    coverage: applicable
+    strength: strong
+    context: verification/control-api-integration-2026-12-01.json
+    configuration: 各记录固定版本的正式HTTPS/mTLS、授权存储、制品存储及节点；合并版本复核独立worker和审计接线。
+    version: 748e557 及各模块既有原始记录
+    scenario: 清单与绑定、策略与对象/出口、历史Work下载和列表、S3、节点作用域回执及安装、审计查询分别核验tenant/resource授权，拒绝跨范围ID、枚举、下载和伪回执。
+    activity: verification
+    method: 原icsm-109验收条件逐项映射已有正式模块与原生执行证据，补齐审计新入口及独立worker的联合测试。
+    provenance:
+      producedBy: verification/control-api-integration-2026-12-01.json
+    covers:
+      - icsm-109
+    limitations:
+      - 测试范围为各现有受支持能力和明确拒绝的未支持情况，前端流程不计为完成；完整拓扑由512另验。

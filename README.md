@@ -124,6 +124,17 @@ Linux 整接口聚合 all-block 绑定已在同一隔离环境联通真实 netli
 
 Linux 节点使用 `switchyard node-routed-prepare --config NODE_CONFIG` 检查两条已挂接的 nftables 租用链和实际双栈路径。使用 `switchyard node-routed-apply --config NODE_CONFIG` 安装或更新该节点的路由。后续版本须以前一版已确认的链摘要和递增 fence 签发。切换期间保留同路径且同时满足旧、新防护的地址和端口。恢复旧策略时发布一个新版本。配置在领取配置上增加 `nftPath`、`leases.prerouting`、`leases.forwarding` 和 `returnTable`，安装还需要持久、由运行用户拥有且权限为 `0700` 的 `journalDirectory`。响应未知时对同一制品重试，节点按持久日志和内核读回确认。制品须含下一跳防护，已有旧制品的部署需重新预览和发布。[Linux 路由预检](verification/linux-routed-preflight-2026-11-25.json) · [首次双栈安装](verification/linux-routed-install-2026-11-25.json) · [双栈版本切换](verification/linux-routed-transition-2026-11-25.json) · [区间变更验收](verification/linux-routed-interval-transition-2026-11-25.json)
 
+控制面镜像与部署入口见 [Dockerfile](deploy/Dockerfile)、[Helm values](deploy/chart/switchyard/values.yaml) 和[部署合同](spec/modules/operations/design.yaml)。构建镜像后，在私有 values 中配置镜像引用、配置/证书 Secret、独立存储及 bootstrap 持久卷，再安装：
+
+```sh
+docker build -f deploy/Dockerfile -t switchyard:local .
+helm upgrade --install switchyard deploy/chart/switchyard -f PRIVATE_VALUES
+```
+
+`switchyard serve --config FILE` 默认一体运行；分别指定 `--component api`、`compiler`、`coordinator` 可独立扩缩。API 使用配置的 mTLS 编译端点，编译进程只处理固定输入；协调进程使用明确的租户资源范围。`probeListen` 提供 `/livez`、`/readyz` 和 `/metrics`，OTLP 使用标准 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` 配置。[拆分运行的真实联测](verification/operations-split-runtime-2026-12-01.json)
+
+审计部署须先应用 [008_audit_projection.sql](internal/adapters/postgres/migrations/008_audit_projection.sql)。正式 HTTPS 的 `/v1/audit/events`、`/v1/audit/event` 与可选 `grpc.audit` 提供逐页授权查询；投影可从 etcd 事实重建，不能反向修改意图。前端使用生成契约接入，完整页面由前端负责人交付。[审计双副本验收](verification/audit-events-2026-12-01.json)
+
 ## 本地意图分析
 
 使用现有意图 JSON 文件运行离线分析，明确指定文件所属租户和快照版本：

@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-01",
+  "base": "748e557",
+  "evidence": [
+    "icsm-1146",
+    "icsm-1147"
+  ],
+  "runs": [
+    {
+      "command": "GOMAXPROCS=2 make -j2 check",
+      "exit": 0,
+      "transcriptSha256": "41637a90b59025530ab3c038420ca0ceb2f2cc4fbc22532685b7abe020eacd75"
+    },
+    {
+      "command": "GOMAXPROCS=2 SWITCHYARD_SPLIT_SERVE=1 SWITCHYARD_ETCD_TEST_BINARY=<verified3.6.17> sh internal/integration/orykratos/test_isolated.sh serve-role-binding",
+      "exit": 0,
+      "transcriptSha256": "bb0f015d2e38e2b495bfd757741150a6f1d27c01a8af3e3c70f59388748b4b67",
+      "durationSeconds": 10.23
+    }
+  ],
+  "audit": "verification/audit-events-2026-12-01.json",
+  "isolationRecords": [
+    "verification/authorization-revocation-contract-2026-11-25.json",
+    "verification/inventory-console-2026-12-01.json",
+    "verification/role-binding-api-2026-12-01.json",
+    "verification/object-library-api-2026-12-01.json",
+    "verification/egress-target-api-2026-12-01.json",
+    "verification/scoped-work-list-2026-11-25.json",
+    "verification/work-artifact-download-2026-11-25.json",
+    "verification/s3-release-storage-2026-11-25.json",
+    "verification/routed-node-authorization-2026-11-25.json",
+    "verification/mixed-stage-mtls-2026-11-26.json",
+    "verification/mixed-native-takeover-2026-12-01.json",
+    "verification/openwrt-routed-preflight-2026-12-01.json"
+  ],
+  "limitations": [
+    "旧平台验证沿用原环境和范围；合并后新执行的是独立运行的双副本控制API/审计及make check。",
+    "未执行完整前端，性能939、集群1137和最终拓扑512各自独立记录，不据本文声称通过。"
+  ]
+}
