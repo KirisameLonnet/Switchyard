@@ -24,10 +24,12 @@ func main() {
 
 func run(args []string) error {
 	switch {
-	case len(args) == 5 && args[0] == "gns3-wire":
-		return gns3Wire(args[1], args[2], args[3], args[4])
+	case len(args) == 6 && args[0] == "gns3-wire":
+		return gns3Wire(args[1], args[2], args[3], args[4], args[5])
 	case len(args) == 4 && args[0] == "link":
-		return relay(args[1], args[2], args[3])
+		return relay(args[1], args[2], args[3], args[3])
+	case len(args) == 5 && args[0] == "link":
+		return relay(args[1], args[2], args[3], args[4])
 	case len(args) >= 2 && args[0] == "serve":
 		return serve(args[1:])
 	case len(args) == 4 && args[0] == "probe":
@@ -43,7 +45,7 @@ func run(args []string) error {
 
 // Relay joins a fixture veth to QEMU's Unix datagram Ethernet backend.
 // The fixture creates the veth in a disposable network namespace.
-func relay(name, localPath, peerPath string) error {
+func relay(name, localPath, peerPath, peerSocketName string) error {
 	iface, err := net.InterfaceByName(name)
 	if err != nil {
 		return err
@@ -97,7 +99,7 @@ func relay(name, localPath, peerPath string) error {
 				finished <- err
 				return
 			}
-			if from == nil || from.Name != peerPath || n < 14 || n == len(frame) {
+			if from == nil || from.Name != peerSocketName || n < 14 || n == len(frame) {
 				continue
 			}
 			if err := unix.Sendto(packet, frame[:n], 0, &link); err != nil {

@@ -7,6 +7,7 @@ test "$(ip -j link show | jq -r 'map(.ifname) | join(",")')" = lo
 direction=$1
 profile=$2
 routed_reboot=$3
+peer_name=${4:-/exchange/$direction-router.sock}
 link_pid=''
 server_pid=''
 session_pids=''
@@ -61,7 +62,7 @@ case "$direction" in
 esac
 test -z "$(ip route show default)"
 test -z "$(ip -6 route show default)"
-/probe link wire "/exchange/$direction-peer.sock" "/exchange/$direction-router.sock" &
+/probe link wire "/exchange/$direction-peer.sock" "/exchange/$direction-router.sock" "$peer_name" &
 link_pid=$!
 if [ "$direction" = out ]; then
   wait "$server_pid"

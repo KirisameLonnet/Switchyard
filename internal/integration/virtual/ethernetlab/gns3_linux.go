@@ -9,7 +9,7 @@ import (
 	"os"
 )
 
-func gns3Wire(local, peer, address, target string) error {
+func gns3Wire(local, peer, peerSocketName, address, target string) error {
 	localhost, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return err
@@ -39,7 +39,7 @@ func gns3Wire(local, peer, address, target string) error {
 				results <- err
 				return
 			}
-			if from != nil && from.Name == peer && n >= 14 && n < len(frame) {
+			if from != nil && from.Name == peerSocketName && n >= 14 && n < len(frame) {
 				// Either side can finish booting before its peer.
 				_, _ = udp.Write(frame[:n])
 			}

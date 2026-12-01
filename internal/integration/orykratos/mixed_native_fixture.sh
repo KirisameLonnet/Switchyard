@@ -98,12 +98,14 @@ prepare_formal_mixed_nodes() {
 }
 
 start_mixed_relay() {
-  local namespace=$1 interface=$2 link=$3 relay
+  local namespace=$1 interface=$2 link=$3 relay peer_name
+  peer_name="/exchange/$link.vm"
+  if [ "${final_topology:-0}" = 1 ]; then peer_name="/work/pf-exchange/$link.vm"; fi
   relay=$(docker create --pull=never --network "container:$namespace" --cap-drop ALL --cap-add NET_RAW \
     --security-opt no-new-privileges --pids-limit 24 --memory 48m --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=1m \
     --mount "type=bind,source=$work/pf-exchange,target=/exchange" \
     --mount "type=bind,source=$work/ethernetlab,target=/ethernetlab,readonly" \
-    --entrypoint /ethernetlab "$pgimage" link "$interface" "/exchange/$link.peer" "/exchange/$link.vm")
+    --entrypoint /ethernetlab "$pgimage" link "$interface" "/exchange/$link.peer" "/exchange/$link.vm" "$peer_name")
   mixed_sidecars="$mixed_sidecars $relay"
   local state
   state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{len .HostConfig.PortBindings}}' "$relay")

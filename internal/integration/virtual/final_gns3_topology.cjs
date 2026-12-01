@@ -94,9 +94,11 @@ async function lab() {
       });
       const edge = await link(endpoints[i], end(cloud, 0));
       records.push({ link: edge.link_id, from: sense.name, to: ['linux:lan', 'opnsense:vtnet1', 'openwrt:eth1', 'openwrt:eth2'][i] });
-      const prefix = '/work/' + sense.directory + '/' + sense.endpoint + (i > 1 ? '-' : '.');
+      const prefix = sense.endpoint + (i > 1 ? '-' : '.');
+      const directory = '/work/' + sense.directory + '/';
       const bridge = spawn('/work/ethernetlab', [
-        'gns3-wire', prefix + sense.routerSuffix, prefix + sense.peerSuffix,
+        'gns3-wire', directory + prefix + sense.routerSuffix, directory + prefix + sense.peerSuffix,
+        '/exchange/' + prefix + sense.peerSuffix,
         '127.0.0.1:' + (21001 + 2 * i), '127.0.0.1:' + (21000 + 2 * i),
       ], { stdio: 'inherit' });
       bridge.on('error', error => { serverError = error; });

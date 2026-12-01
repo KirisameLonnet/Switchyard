@@ -20,13 +20,15 @@ run_openwrt_packet_peers() {
 }
 
 launch_openwrt_packet_peer() {
+  local peer_name="/exchange/$1-router.sock"
+  if [ "${final_topology:-0}" = 1 ]; then peer_name="/work/openwrt-exchange/$1-router.sock"; fi
   exec bwrap --unshare-all --die-with-parent --clearenv --uid 0 --gid 0 --cap-add CAP_NET_ADMIN --cap-add CAP_NET_RAW \
     --setenv PATH /usr/bin --setenv TEST_PARENT_NET_NS "$openwrt_host_ns" \
     --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
     --dev /dev --proc /proc --tmpfs /run --tmpfs /tmp --tmpfs /etc \
     --bind "$work/openwrt-exchange" /exchange --ro-bind "$work/ethernetlab" /probe \
     --ro-bind "$root/internal/integration/virtual/openwrt_packet_peer.sh" /peer.sh \
-    --chdir /exchange /bin/sh /peer.sh "$1" "${SWITCHYARD_OPENWRT_TEST_APPLY:-traffic}" "${SWITCHYARD_OPENWRT_ROUTED_REBOOT:-0}"
+    --chdir /exchange /bin/sh /peer.sh "$1" "${SWITCHYARD_OPENWRT_TEST_APPLY:-traffic}" "${SWITCHYARD_OPENWRT_ROUTED_REBOOT:-0}" "$peer_name"
 }
 
 finish_openwrt_packet_peers() {
