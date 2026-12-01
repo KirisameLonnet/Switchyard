@@ -12759,9 +12759,16 @@ tasks:
       - icsm-114
       - icsm-115
       - icsm-116
+      - icsm-1159
+      - icsm-1160
     dependsOn:
       - icsm-936
       - icsm-911
+    requires:
+      - icsm-1162
+    refs:
+      - target: spec/modules/console/ui-standards.yaml
+        required: true
   - id: icsm-938
     title: 准备可重建的隔离 GNS3 与 QEMU 多平台拓扑
     status: done
@@ -14240,9 +14247,14 @@ tasks:
     description: 交付真实角色列表摘要、PathRibbon、接口确认、绑定/解绑工作台、正式预览提交、原幂等重试及逐条批量反馈；列表不盲发 N+1，保留接入点独立和支持范围。实际浏览器覆盖 A 流程的数据、编辑、成功和未知/失权状态并向 agy 集中评审。
     source:
       - icsm-119
+      - icsm-1159
+      - icsm-1160
     dependsOn:
       - icsm-1152
       - icsm-1153
+    refs:
+      - target: spec/modules/console/ui-standards.yaml
+        required: true
     lifecycle: submitted
     readiness: ready
     claim:
@@ -14261,8 +14273,13 @@ tasks:
     description: 接入真实 Work 与审计，四层版本轨道、按节点实际失败/未知/历史确认呈现、配置类两站轨道、冲突原因与授权审计详情。仅提供确实可用的跳转和只读诊断，不推断未返回的原生差异。真实浏览器验证 C 流程、旧回执、部分状态和失权。
     source:
       - icsm-119
+      - icsm-1159
+      - icsm-1160
     dependsOn:
       - icsm-1152
+    refs:
+      - target: spec/modules/console/ui-standards.yaml
+        required: true
     lifecycle: active
     readiness: blocked
     claim:
@@ -14283,8 +14300,13 @@ tasks:
     description: 接入策略目录和结构化规则编辑，稳定 ID 排序、键盘等价操作、保留未编辑字段、SemanticDiffCard、409 保留草稿重新预览、精确提交与 Work 跳转。实际浏览器验证 B 流程和原合同中的并发/未知结果语义。
     source:
       - icsm-119
+      - icsm-1159
+      - icsm-1160
     dependsOn:
       - icsm-1153
+    refs:
+      - target: spec/modules/console/ui-standards.yaml
+        required: true
   - id: icsm-1157
     title: 完成晴轨对象出口审计设置与登录扩展
     status: ready
@@ -14293,8 +14315,23 @@ tasks:
     description: 完成对象库/来源与稳定出口授权目录及真实编辑预览提交，独立审计页与可支持的租户成员/授权/账户浏览器能力，角色别名更新与登录视觉。按明确后端合同补齐必要接口，缺少能力明确报告；统一晴轨交互与访问控制，真实流程验收后与父任务收口。
     source:
       - icsm-119
+      - icsm-1159
+      - icsm-1160
     dependsOn:
       - icsm-1153
+    refs:
+      - target: spec/modules/console/ui-standards.yaml
+        required: true
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: gpt-clear-track@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T09:39:52.152Z
+      until: 2026-12-01T21:39:52.152Z
+      epoch: 1
   - id: icsm-1158
     title: 提供常驻真实服务 WebUI 调试环境
     status: done
@@ -14314,3 +14351,120 @@ tasks:
       since: 2026-12-01T07:18:43.928Z
       until: 2026-12-01T19:24:45.434Z
       epoch: 2
+  - id: icsm-1163
+    title: Complete the six-part quality scenario for icsm-1161
+    status: ready
+    source:
+      - icsm-1161
+    question: Complete the six-part quality scenario for icsm-1161
+    subject: icsm-1161
+    scope:
+      - icsm-1161
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-1161:scenario
+  - id: icsm-1164
+    title: Assign stakeholder ownership and quality attribute for icsm-1161
+    status: ready
+    source:
+      - icsm-1161
+    question: Assign stakeholder ownership and quality attribute for icsm-1161
+    subject: icsm-1161
+    scope:
+      - icsm-1161
+    expects:
+      - scn.stakeholders and scn.workshop.owner with workshop participants
+      - scn.qualityAttribute grouping the scenario in the utility tree
+    necessity: required
+    originKey: qaw:icsm-1161:workshop
+  - id: icsm-1165
+    title: Rank icsm-1161 and record its utility curve
+    status: ready
+    source:
+      - icsm-1161
+    question: Rank icsm-1161 and record its utility curve
+    subject: icsm-1161
+    scope:
+      - icsm-1161
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: required
+    originKey: qaw:icsm-1161:priority
+  - id: icsm-1167
+    title: Accept icsm-1161 as an evaluable quality scenario
+    status: ready
+    source:
+      - icsm-1161
+    question: Accept icsm-1161 as an evaluable quality scenario
+    subject: icsm-1161
+    scope:
+      - icsm-1161
+    expects:
+      - an evaluable scenario with owned priority, utility and structured measure
+    acceptance:
+      - icsm-1166
+    necessity: required
+    resultContract:
+      kind: quality-scenario
+    resultSubject: icsm-1161
+    originKey: qaw:icsm-1161:accept
+  - id: icsm-1168
+    title: Define verification method for requirement icsm-1160
+    status: ready
+    source:
+      - icsm-1160
+    question: Define verification method for requirement icsm-1160
+    subject: icsm-1160
+    scope:
+      - icsm-1160
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-1160
+    originKey: vv:icsm-1160:method
+  - id: icsm-1169
+    title: Execute verification for requirement icsm-1160
+    status: ready
+    source:
+      - icsm-1160
+    question: Execute verification for requirement icsm-1160
+    subject: icsm-1160
+    scope:
+      - icsm-1160
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-1160:execute
+    dependsOn:
+      - icsm-1168
+  - id: icsm-1170
+    title: Record verification evidence for requirement icsm-1160
+    status: ready
+    source:
+      - icsm-1160
+    priority: low
+    question: Record verification evidence for requirement icsm-1160
+    subject: icsm-1160
+    scope:
+      - icsm-1160
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1160
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1160
+    originKey: vv:icsm-1160:evidence
+    dependsOn:
+      - icsm-1169

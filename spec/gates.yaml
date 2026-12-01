@@ -274,3 +274,15 @@ gates:
     scope:
       - icsm-973
     contract: reuse-survey
+  - id: icsm-1162
+    title: 前端负责人逐流程确认 A/B/C 及扩展页满足 icsm-1159 晴轨视觉、人话与交互硬约束
+    kind: human-judge
+    status: open
+    scope:
+      - icsm-937
+  - id: icsm-1166
+    title: Quality scenario for icsm-1161 accepted as evaluable
+    kind: scenario
+    status: open
+    scope:
+      - icsm-1161
