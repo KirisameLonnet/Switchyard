@@ -18,6 +18,12 @@ type LinuxReturnAttachment struct {
 	Ingress    domain.ForwardingState   `json:"ingress"`
 	Witness    domain.PathWitnessInput  `json:"witness"`
 	Peers      []LinuxPFReturnReference `json:"peers"`
+	LinuxPeers []LinuxReturnReference   `json:"linuxPeers,omitempty"`
+}
+
+type LinuxReturnReference struct {
+	Provider    RouteScope `json:"provider"`
+	ProofDigest string     `json:"proofSha256"`
 }
 
 type LinuxPFReturnReference struct {
@@ -105,7 +111,7 @@ func (plan LinuxStagedPlan) validReturnAttachments(tenant string, steps []domain
 			return false
 		}
 		_, forward, reverse, ok := attachmentPath(tenant, plan, a)
-		if !ok || len(a.Peers) == 0 {
+		if !ok || len(a.Peers)+len(a.LinuxPeers) == 0 {
 			return false
 		}
 		providers := make(map[string]RouteScope, len(a.Peers))
@@ -121,6 +127,24 @@ func (plan LinuxStagedPlan) validReturnAttachments(tenant string, steps []domain
 			ready := mixedStageID(RoutePlatformOPNsense, mixedStageRef{peer.Provider, domain.PrepareReturn})
 			protect := mixedStageID(RoutePlatformOPNsense, mixedStageRef{peer.Provider, domain.ProtectIngress})
 			if !slices.Contains(steps[returnIndex].Prerequisites, ready) || !slices.Contains(steps[activeIndex].Prerequisites, protect) {
+				return false
+			}
+		}
+		for j, peer := range a.LinuxPeers {
+			if !validPlanID(peer.Provider.NodeID) || !validPlanID(peer.Provider.NamespaceID) || !validPathDigest(peer.ProofDigest) ||
+				j > 0 && compareHostScopes(a.LinuxPeers[j-1].Provider, peer.Provider) >= 0 {
+				return false
+			}
+			if _, found := providers[peer.Provider.NodeID]; found {
+				return false
+			}
+			providers[peer.Provider.NodeID] = peer.Provider
+			ready := mixedStageID(RoutePlatformLinux, mixedStageRef{peer.Provider, domain.PrepareReturn})
+			protect := mixedStageID(RoutePlatformLinux, mixedStageRef{peer.Provider, domain.ProtectIngress})
+			providerActive := mixedStageID(RoutePlatformLinux, mixedStageRef{peer.Provider, domain.ActivateIngress})
+			providerIndex := slices.IndexFunc(steps, func(step domain.NativePlanStep) bool { return step.ID == providerActive })
+			if !slices.Contains(steps[returnIndex].Prerequisites, ready) || !slices.Contains(steps[activeIndex].Prerequisites, protect) ||
+				providerIndex < 0 || !slices.Contains(steps[providerIndex].Prerequisites, localActive) {
 				return false
 			}
 		}
@@ -151,6 +175,7 @@ func pfReturnProofDigest(path OPNsenseReturnPath) (string, error) {
 
 func bindLinuxReturnAttachments(tenant string, plan *LinuxStagedPlan, capability *linuxReturnCapability,
 	local []domain.PathWitnessInput, pf []OPNsenseStagedPlan, graph mixedStageGraph,
+	linux []LinuxStagedPlan, capabilities map[compileNodeScope]hostNodeCapability,
 ) error {
 	if plan.Return == nil || len(plan.Return.Gateways) == 0 {
 		return nil
@@ -182,12 +207,20 @@ func bindLinuxReturnAttachments(tenant string, plan *LinuxStagedPlan, capability
 		if chosen == nil {
 			return mixedPathDiagnostic(plan.scope(), "routed Linux return requires a complete matching exact-host attachment witness")
 		}
-		peers, err := attachmentPFReferences(tenant, *plan, *chosen, pf)
+		peers, err := attachmentPFReferences(tenant, *plan, *chosen, pf, linux)
 		if err != nil {
 			return err
 		}
 		chosen.Peers = peers
+		chosen.LinuxPeers, err = bindAttachmentLinuxReferences(tenant, *plan, *chosen, linux, pf, capabilities)
+		if err != nil {
+			return err
+		}
 		for _, peer := range peers {
+			graph.add(mixedStageRef{plan.scope(), domain.PrepareReturn}, mixedStageRef{peer.Provider, domain.PrepareReturn})
+			graph.add(mixedStageRef{plan.scope(), domain.ActivateIngress}, mixedStageRef{peer.Provider, domain.ProtectIngress})
+		}
+		for _, peer := range chosen.LinuxPeers {
 			graph.add(mixedStageRef{plan.scope(), domain.PrepareReturn}, mixedStageRef{peer.Provider, domain.PrepareReturn})
 			graph.add(mixedStageRef{plan.scope(), domain.ActivateIngress}, mixedStageRef{peer.Provider, domain.ProtectIngress})
 		}
@@ -219,13 +252,17 @@ func selectedAttachmentHop(hops []domain.PathHopObservation, edge domain.Forward
 // The first attachment profile covers exact host pairs and symmetric PF
 // provider scopes. Every intermediate router must have a matching compiled
 // PF return proof and the same policy class's ingress gateway selection.
-func attachmentPFReferences(tenant string, plan LinuxStagedPlan, a LinuxReturnAttachment, pf []OPNsenseStagedPlan) ([]LinuxPFReturnReference, error) {
+func attachmentPFReferences(tenant string, plan LinuxStagedPlan, a LinuxReturnAttachment, pf []OPNsenseStagedPlan, linux []LinuxStagedPlan) ([]LinuxPFReturnReference, error) {
 	failure := mixedPathDiagnostic(plan.scope(), "routed Linux attachment does not match current PF return and ingress proofs")
 	trace, forward, reverse, ok := attachmentPath(tenant, plan, a)
 	if !ok {
 		return nil, failure
 	}
 	byNode := make(map[string]OPNsenseStagedPlan, len(pf))
+	linuxNodes := map[string]bool{}
+	for _, provider := range linux {
+		linuxNodes[provider.Program.NodeID] = true
+	}
 	for _, provider := range pf {
 		if _, duplicate := byNode[provider.Native.NodeID]; duplicate {
 			return nil, failure
@@ -238,6 +275,10 @@ func attachmentPFReferences(tenant string, plan LinuxStagedPlan, a LinuxReturnAt
 	for i := 1; i < len(forward)-1; i++ {
 		state, peer := forward[i], forward[i+1]
 		provider, found := byNode[state.NodeID]
+		if !found && linuxNodes[state.NodeID] && !seen[state.NodeID] {
+			seen[state.NodeID] = true
+			continue // Its exact two-direction proof is checked separately.
+		}
 		if !found || seen[state.NodeID] {
 			return nil, failure
 		}
@@ -276,6 +317,10 @@ func attachmentPFReferences(tenant string, plan LinuxStagedPlan, a LinuxReturnAt
 	for i := 1; i < len(reverse)-1; i++ {
 		state, peer := reverse[i], reverse[i+1]
 		provider, found := byNode[state.NodeID]
+		if !found && linuxNodes[state.NodeID] && seen[state.NodeID] && !reverseSeen[state.NodeID] {
+			reverseSeen[state.NodeID] = true
+			continue
+		}
 		if !found || !seen[state.NodeID] || reverseSeen[state.NodeID] {
 			return nil, failure
 		}
@@ -312,11 +357,15 @@ func attachmentPFReferences(tenant string, plan LinuxStagedPlan, a LinuxReturnAt
 func validMixedReturnAttachments(tenant string, release mixedRouteCompilationV2) bool {
 	for _, plan := range release.Linux {
 		for _, attachment := range plan.ReturnAttachments {
-			expected, err := attachmentPFReferences(tenant, plan, attachment, release.OPNsense)
+			expected, err := attachmentPFReferences(tenant, plan, attachment, release.OPNsense, release.Linux)
 			if err != nil || !slices.Equal(expected, attachment.Peers) {
+				return false
+			}
+			linux, err := attachmentLinuxReferences(tenant, plan, attachment, release.Linux, release.OPNsense)
+			if err != nil || !slices.Equal(linux, attachment.LinuxPeers) {
 				return false
 			}
 		}
 	}
-	return true
+	return validLinuxAttachmentConsumers(release)
 }

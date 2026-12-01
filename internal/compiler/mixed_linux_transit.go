@@ -128,6 +128,9 @@ func mixedLinuxTransitReferences(plans []LinuxStagedPlan) (map[RouteScope][]OPNs
 			continue
 		}
 		for _, path := range plan.Return.Transit {
+			if path.ConsumerPlatform == "linux" {
+				continue
+			}
 			raw, err := json.Marshal(path)
 			if err != nil {
 				return nil, ErrInvalidPlan
@@ -196,6 +199,9 @@ func validMixedLinuxTransitWitnesses(artifact mixedRouteCompilationV2) bool {
 			continue
 		}
 		for _, path := range plan.Return.Transit {
+			if path.ConsumerPlatform == "linux" {
+				continue // Linux attachments are checked with their full witnesses.
+			}
 			consumer, found := byScope[RouteScope{path.Consumer.NodeID, path.Consumer.NamespaceID}]
 			if !found || !linuxTransitMatchesConsumer(path, consumer) {
 				return false

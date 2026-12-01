@@ -1,0 +1,23 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1121
+    title: 双栈精确主机 Linux 接入过境编译与原生回程验收
+    kind: test
+    result: supports
+    coverage: partial
+    version: 自 4759231 构建的工作树；制品 PlanHash cb276cdce6234fc06c98946358e128d470b8c970fae2fc3906a959fea6dcd3ec。
+    configuration: Linux 6.18.60-2-cachyos-lts、iproute2 7.3.0、nftables 1.1.7、Go 1.27.4；独立用户和网络命名空间，两个 Linux 路由器与两个 TCP 端点。
+    scenario: 两端的正式作用域投影都能复核实际内核回程及稳定证明摘要。IPv4、IPv6 TCP 许可与拒绝均实测，两台路由器的正返计数均增加。上游错误前缀使对应源及地址族失败，另一族及独立源继续通行；下游错误前缀或网关、上游 MTU 降低均拒绝回程证明。恢复原配置后回程复核与 TCP 通过。
+    strength: strong
+    activity: verification
+    method: 从固定输入生成完整制品、解释和两个作用域投影，再以实际 RTNL 和双栈 TCP 验证；混合 v1 和既有 PF 发起过境 v2 样例与修改前的制品字节及 PlanHash 一致。
+    provenance:
+      producedBy: internal/integration/linux/test_mixed_linux_return_isolated.sh
+    covers:
+      - icsm-1049
+      - icsm-76
+      - icsm-77
+      - icsm-78
+    limitations:
+      - 设置 SWITCHYARD_LINUX_ORIGIN_FIXTURE_DIR 运行 TestMixedLinuxOriginTransitExportFixture 生成固定输入的投影，再用同目录运行原生测试。原生执行记录 SHA-256 为 401033a9fdefb4dec79259a48817597ac25c8308cbd714c09101f1aeb1debfcd。
+      - 仅覆盖精确主机、单候选、无 NAT 的 Linux 发起过境。原生拓扑由夹具配置路由和 ACL，未包含正式 Work 下发、PF 安装、多候选或地址变换。

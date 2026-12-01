@@ -28,25 +28,26 @@ type CompiledPFRuleReference struct {
 }
 
 type CompiledTrafficExplanation struct {
-	PlanHash          string                      `json:"planHash"`
-	Inputs            domain.SnapshotManifest     `json:"inputs"`
-	SubjectID         string                      `json:"subjectId"`
-	NodeID            string                      `json:"nodeId"`
-	NamespaceID       string                      `json:"namespaceId"`
-	Interface         string                      `json:"interface"`
-	RuleID            string                      `json:"ruleId,omitempty"`
-	Default           bool                        `json:"default"`
-	Disposition       domain.ActionKind           `json:"disposition"`
-	Reason            domain.DecisionReason       `json:"reason"`
-	AddressSources    *domain.RuleAddressSources  `json:"addressSources,omitempty"`
-	Route             *domain.LinuxRouteSelection `json:"route,omitempty"`
-	Path              *domain.PathTraceResult     `json:"path,omitempty"`
-	NativeRules       []CompiledRuleReference     `json:"nativeRules"`
-	NativePFRule      *CompiledPFRuleReference    `json:"nativePfRule,omitempty"`
-	NativePFReturn    *domain.OPNsenseReturnRoute `json:"nativePfReturn,omitempty"`
-	OpenWrtRoute      *domain.OpenWrtRoutedPair   `json:"openWrtRoute,omitempty"`
-	PlannedPFGateways []OPNsensePlannedGateway    `json:"plannedPfGateways,omitempty"`
-	DomainAttribution string                      `json:"domainAttribution"`
+	PlanHash              string                      `json:"planHash"`
+	Inputs                domain.SnapshotManifest     `json:"inputs"`
+	SubjectID             string                      `json:"subjectId"`
+	NodeID                string                      `json:"nodeId"`
+	NamespaceID           string                      `json:"namespaceId"`
+	Interface             string                      `json:"interface"`
+	RuleID                string                      `json:"ruleId,omitempty"`
+	Default               bool                        `json:"default"`
+	Disposition           domain.ActionKind           `json:"disposition"`
+	Reason                domain.DecisionReason       `json:"reason"`
+	AddressSources        *domain.RuleAddressSources  `json:"addressSources,omitempty"`
+	Route                 *domain.LinuxRouteSelection `json:"route,omitempty"`
+	Path                  *domain.PathTraceResult     `json:"path,omitempty"`
+	NativeRules           []CompiledRuleReference     `json:"nativeRules"`
+	NativePFRule          *CompiledPFRuleReference    `json:"nativePfRule,omitempty"`
+	NativePFReturn        *domain.OPNsenseReturnRoute `json:"nativePfReturn,omitempty"`
+	OpenWrtRoute          *domain.OpenWrtRoutedPair   `json:"openWrtRoute,omitempty"`
+	PlannedPFGateways     []OPNsensePlannedGateway    `json:"plannedPfGateways,omitempty"`
+	DomainAttribution     string                      `json:"domainAttribution"`
+	LinuxReturnAttachment *LinuxReturnAttachment      `json:"linuxReturnAttachment,omitempty"`
 }
 
 // ExplainCompiledTraffic verifies an independently supplied plan identity
@@ -135,7 +136,15 @@ func explainMixedV2Traffic(raw []byte, tenant, hash string, packet CompiledPacke
 	scope := RouteScope{packet.NodeID, packet.NamespaceID}
 	for _, plan := range mixed.Linux {
 		if plan.scope() == scope {
-			return explainRoutedTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan.LinuxHostNativePlan, packet)
+			result, err := explainRoutedTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan.LinuxHostNativePlan, packet)
+			if err == nil && result.Route != nil {
+				for _, attachment := range plan.ReturnAttachments {
+					if len(attachment.LinuxPeers) != 0 && compiledRouteContains(plan.Program.Routes[attachment.RouteIndex], packet) {
+						result.LinuxReturnAttachment = &attachment
+					}
+				}
+			}
+			return result, err
 		}
 	}
 	for _, plan := range mixed.OPNsense {

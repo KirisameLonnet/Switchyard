@@ -163,7 +163,14 @@ func (plan LinuxStagedPlan) validReturn(tenant string, steps []domain.NativePlan
 		}) {
 			return false // This packet could enter the managed classifier or source-drop guard.
 		}
-		consumer := mixedStageID(RoutePlatformOPNsense, mixedStageRef{RouteScope{path.Consumer.NodeID, path.Consumer.NamespaceID}, domain.PrepareReturn})
+		platform := RoutePlatformOPNsense
+		if path.ConsumerPlatform == "linux" {
+			platform = RoutePlatformLinux
+			if !validLinuxAttachmentTransit(plan, path) {
+				return false
+			}
+		}
+		consumer := mixedStageID(platform, mixedStageRef{RouteScope{path.Consumer.NodeID, path.Consumer.NamespaceID}, domain.PrepareReturn})
 		if path.Consumer.TenantID != tenant || !missing[consumer] {
 			return false
 		}

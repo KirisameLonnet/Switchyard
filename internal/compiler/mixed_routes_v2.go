@@ -133,7 +133,7 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	for i := range result.Linux {
 		plan := &result.Linux[i]
 		capability := host.leases[compileNodeScope{plan.scope().NodeID, plan.scope().NamespaceID}].Return
-		if err := bindLinuxReturnAttachments(tenant, plan, capability, localWitnesses[plan.scope()], result.OPNsense, graph); err != nil {
+		if err := bindLinuxReturnAttachments(tenant, plan, capability, localWitnesses[plan.scope()], result.OPNsense, graph, result.Linux, host.leases); err != nil {
 			return empty, err
 		}
 	}

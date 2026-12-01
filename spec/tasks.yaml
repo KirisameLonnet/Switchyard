@@ -13757,3 +13757,87 @@ tasks:
       - icsm-911
     lifecycle: accepted
     readiness: ready
+  - id: icsm-1122
+    title: Elicit six-part quality scenario for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    priority: high
+    question: Elicit six-part quality scenario for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-78:scenario~4
+  - id: icsm-1123
+    title: Quantify response measure in quality scenario for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    question: Quantify response measure in quality scenario for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-78:measure
+    resultSubject: icsm-78
+    originKey: qaw:icsm-78:measure~4
+    dependsOn:
+      - icsm-1122
+  - id: icsm-1124
+    title: Rank quality scenario for icsm-78 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-78
+    priority: low
+    question: Rank quality scenario for icsm-78 in a stakeholder workshop
+    subject: icsm-78
+    scope:
+      - icsm-78
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-78:priority~4
+    dependsOn:
+      - icsm-1123
+  - id: icsm-1125
+    title: Close coverage gap for icsm-78
+    status: ready
+    source:
+      - icsm-78
+    inputs:
+      - icsm-1123.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-78
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-78
+    subject: icsm-78
+    scope:
+      - icsm-78
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-78
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-78; narrowed to coverage
+    originKey: vv:icsm-78:gap~4

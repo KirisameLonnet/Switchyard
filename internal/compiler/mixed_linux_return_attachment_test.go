@@ -76,7 +76,7 @@ func TestRoutedLinuxReturnBindsCompleteAttachmentAndPFStage(t *testing.T) {
 		t.Fatal("complete routed attachment capability was rejected")
 	}
 	graph := make(mixedStageGraph)
-	if err := bindLinuxReturnAttachments("tenant", &plan, &capability, main, []OPNsenseStagedPlan{provider}, graph); err != nil {
+	if err := bindLinuxReturnAttachments("tenant", &plan, &capability, main, []OPNsenseStagedPlan{provider}, graph, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	release := mixedRouteCompilationV2{Linux: []LinuxStagedPlan{plan}, OPNsense: []OPNsenseStagedPlan{provider}}
@@ -127,7 +127,7 @@ func TestRoutedReturnRefusesUnboundAttachmentInputs(t *testing.T) {
 			case "range":
 				plan.Program.Routes[0].SourceLast = netip.MustParseAddr("192.0.2.3")
 			}
-			if err := bindLinuxReturnAttachments("tenant", &plan, &capability, main, []OPNsenseStagedPlan{provider}, make(mixedStageGraph)); err == nil {
+			if err := bindLinuxReturnAttachments("tenant", &plan, &capability, main, []OPNsenseStagedPlan{provider}, make(mixedStageGraph), nil, nil); err == nil {
 				t.Fatal("an incomplete or inconsistent routed attachment was compiled")
 			}
 		})

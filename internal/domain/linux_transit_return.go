@@ -2,6 +2,7 @@ package domain
 
 import (
 	"net/netip"
+	"strconv"
 	"strings"
 )
 
@@ -18,12 +19,31 @@ type LinuxTransitReturnPath struct {
 	Prefix          netip.Prefix        `json:"prefix"`
 	Gateway         netip.Addr          `json:"gateway,omitzero"`
 	ConnectedPrefix netip.Prefix        `json:"connectedPrefix"`
+	// An absent platform retains the original PF consumer contract. Linux
+	// attachments identify both ordered routes instead of a PF rule UUID.
+	ConsumerPlatform   string `json:"consumerPlatform,omitempty"`
+	ConsumerRouteIndex uint32 `json:"consumerRouteIndex,omitempty"`
+	ProviderRouteIndex uint32 `json:"providerRouteIndex,omitempty"`
 }
 
 func (p LinuxTransitReturnPath) Valid(node, routingContext string) bool {
 	state, peer, edge, packet := p.State, p.Peer, p.Selection, p.Packet
-	if !validRouteStageScope(p.Consumer, "opnsense") || p.Consumer.NodeID == node ||
-		!validRouteStageText(p.RuleUUID) || !validRouteStageText(p.Snapshot.SourceID) ||
+	platform := p.ConsumerPlatform
+	switch platform {
+	case "":
+		platform = "opnsense"
+		if !validRouteStageText(p.RuleUUID) || p.ConsumerRouteIndex != 0 || p.ProviderRouteIndex != 0 {
+			return false
+		}
+	case "linux":
+		if p.RuleUUID != "" || p.ConsumerRouteIndex >= 2048 || p.ProviderRouteIndex >= 2048 {
+			return false
+		}
+	default:
+		return false
+	}
+	if !validRouteStageScope(p.Consumer, platform) || p.Consumer.NodeID == node ||
+		!validRouteStageText(p.Snapshot.SourceID) ||
 		!validRouteStageText(p.Snapshot.Version) || !proofDigest(p.Snapshot.Digest) ||
 		state.NodeID != node || state.RoutingContextID != routingContext || state.TenantID != p.Consumer.TenantID ||
 		peer.TenantID != state.TenantID || peer.NodeID == node || peer.Family != state.Family ||
@@ -56,9 +76,13 @@ func validLinuxTransitInterface(name string) bool {
 	return validRouteStageText(name) && len(name) < 16 && name != "." && name != ".." && !strings.ContainsAny(name, " /:*")
 }
 
-// OrderKey indexes one witnessed PF reply for a projected Linux scope.
+// OrderKey indexes one witnessed reply for a projected Linux scope.
 // Different gateway witnesses for the same native packet must agree.
 func (p LinuxTransitReturnPath) OrderKey() string {
-	return strings.Join([]string{p.Consumer.TenantID, p.Consumer.NodeID, p.Consumer.NamespaceID, p.RuleUUID, p.Snapshot.SourceID,
+	key := strings.Join([]string{p.Consumer.TenantID, p.Consumer.NodeID, p.Consumer.NamespaceID, p.RuleUUID, p.Snapshot.SourceID,
 		p.Snapshot.Version, p.Snapshot.Digest, p.State.ID, p.Selection.NextStateID}, "\x00")
+	if p.ConsumerPlatform == "linux" {
+		key += "\x00linux\x00" + strconv.FormatUint(uint64(p.ConsumerRouteIndex), 10) + "\x00" + strconv.FormatUint(uint64(p.ProviderRouteIndex), 10)
+	}
+	return key
 }
