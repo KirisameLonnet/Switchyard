@@ -59,11 +59,15 @@ designDescriptions:
 
           接管前先通过原生工具配置 UCI 策略路由、OPNsense 策略路由与 BIRD 路由，并记录配置摘要和真实转发基线。随后分别验证 Switchyard 能否发现、引用既有路径，以及在明确选择与预览后导入管理；这三种能力不可混为一谈。未接管配置与已有连接应保留，管理范围冲突要明确报告，不能刷新整份规则掩盖冲突。TUN/WireGuard 的创建和代理生命周期属于本次实验基础设施，不表示 Switchyard 管理这些协议或订阅。
 
+          公司侧的代理 A、代理 B、经代理 A 到家宽的三个 L3 出口由实验操作员提供为 OPNsense wg2/wg3/wg4，外层 UDP 仅经既有站点 WireGuard 到 OpenWrt 侧中转节点；不新增两台路由器到家宽的直达链路。中转使用独立的连接标记及回程表保留返回通道，MTU 1280 适应隧道嵌套。OPNsense 26.1 的网关写入现代 OPNsense/Gateways 模型，WireGuard 配置按原生 template reload 与 configure 激活，原有 PF 规则、客户端 peer 与站点隧道保留。该基础设施就绪不代表公司客户端策略已由 Switchyard 安装。
+
           执行由 icsm-1171 和 icsm-1172 跟踪，启动入口为 internal/integration/virtual/personal_network_prepare.sh 与 personal_network_lab.cjs。拓扑、虚拟私钥和串口原始记录保存在工作区外的受保护运行目录，提交仓库的证据必须去除私钥与会话凭据。镜像与版本、假设、实现缺口和未验证项须明示；不能以手工实验转发规则冒充产品安装，也不能以此前三平台验收替代本场景实测。
 
           现场只读基线确认 ImmortalWrt 24.10.4/x86/64、Linux 6.6.110、BIRD 2.17.1；OPNsense 26.1.11/FreeBSD 14.3-RELEASE-p16。WRT 已关闭 WAN 自动默认路由，由 BIRD 导入国内前缀、TUN 默认出口、隧道 underlay 静态路由与 OSPF/BGP 路径，并保留独立 mark/多路由表；OPNsense 已有 WireGuard、route-to/reply-to 规则和 hybrid 出站 NAT。实验从这些结构开始，地址、密钥、节点名和目标服务脱敏重建；版本差异逐项记录。新验收明确暴露现有角色绑定发布编译器仅支持 Linux 聚合入口 all-block，不能把它算作本场景所需的十五客户端多出口绑定；该缺口与原生客户端发现由 icsm-1173 处理，现场 ImmortalWrt 版本验证由 icsm-1175 跟踪。
 
           2026-12-01 原生客户端已通过正式签名/mTLS 上报独立控制面，真实浏览器从 /v1/inventory 的 CLIENTS 目录读取 OpenWrt 八个、OPNsense 七个候选，共十个 LAN 和五个 WireGuard 客户端；发现不等于已登记角色或已管理。ImmortalWrt 默认流量卸载会绕过托管链，产品原生预检明确拒绝；实验操作员显式关闭软件/硬件卸载后，已通过私有 UCI 草稿校验、原生中性入口登记及完整原有防火墙模型对照。network 和 BIRD 声明摘要保持一致。此记录只证明中性挂接及原生预检，不证明逐客户端策略安装。实际发行版必须在新能力中明确标注 ImmortalWrt，不能仅凭 24.10.4 版本号推断兼容。
+
+          2026-12-02 已从上述候选显式登记十五个角色。宿舍侧八客户端、四出口、六十四路由类别已通过正式 HTTPS 预览提交、只读作用域分配、ImmortalWrt 原生 fw4 激活和节点签名回执，中央 Work 为版本 1 已确认。十五客户端的四十五次真实访问记录中，宿舍侧已实现国内直出且禁止国外、全局代理、国内外分流及家宽出口；公司侧七客户端仍属于原生基线。公司侧三条操作员 L3 通道已握手，且正式只读采集识别对应网关。完整十五客户端策略、既有 UCI/PF/BIRD 显式导入、重启恢复与前端绑定体验仍未据此放行。
       - name: state
         description: >
           发布需能从干净 checkout 重建制品、验证迁移/协议版本及回退范围，完成目标平台合同测试和变化相关的安全/性能场景。证据记录
