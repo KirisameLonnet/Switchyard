@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -62,6 +63,21 @@ func stageOpenWrtGuest(t *testing.T, ctx context.Context, dir string, config ser
 	if stageReport != nil {
 		writeServeTestFile(t, filepath.Join(openWrtGuestDir, "routed-signing.seed"), signingSeed)
 		stageReport(openWrtGuestDir)
+	}
+	if os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "routed-lease" {
+		program := domain.OpenWrtRoutedProgram{SchemaVersion: domain.OpenWrtRoutedProgramVersion, Lease: lease,
+			Ingress: "swy-lan", Egress: "eth2", Mark: 0x100, Mask: 0xff00,
+			Sources: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24"), netip.MustParsePrefix("2001:db8:1::/64")},
+			Pairs: []domain.OpenWrtRoutedPair{
+				{Source: netip.MustParseAddr("10.0.0.42"), Destination: netip.MustParseAddr("203.0.113.20"), Gateway: netip.MustParseAddr("198.51.100.2")},
+				{Source: netip.MustParseAddr("2001:db8:1::42"), Destination: netip.MustParseAddr("2001:db8:99::20"), Gateway: netip.MustParseAddr("2001:db8:2::2")},
+			}}
+		fragment := compiler.RenderOpenWrtFW4Routed(program)
+		if len(fragment) == 0 {
+			t.Fatal("the isolated routed program could not be rendered")
+		}
+		writeServeTestFile(t, filepath.Join(openWrtGuestDir, "routed-fixture.nft"), fragment)
+		writeServeTestJSON(t, filepath.Join(openWrtGuestDir, "routed-program.json"), program)
 	}
 	writeServeTestFile(t, filepath.Join(openWrtGuestDir, "ready"), []byte("ready\n"))
 	waitServeTestWithin(t, ctx, nil, 100*time.Second, "actual OpenWrt native observation", func() bool {

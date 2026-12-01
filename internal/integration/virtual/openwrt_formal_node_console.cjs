@@ -120,6 +120,13 @@ async function run() {
         }
       }
     }
+    if (result === 'routed-active') {
+      for (const phase of ['routed-active', 'routed-reload', 'routed-terminal', 'routed-guard']) {
+        if (result !== phase) throw new Error(`Unexpected OpenWrt routed packet phase: ${result}`);
+        await checkPackets(phase);
+        result = await read(boundary, 30000, 'native result after routed packet probes');
+      }
+    }
     if (result === 'confirmed-reboot' || result === 'pending-reboot') {
       await openShell();
       await runGuestScript('verify-reboot.sh');

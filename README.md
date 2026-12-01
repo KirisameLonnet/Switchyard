@@ -242,6 +242,8 @@ OpenWrt 的 procd 服务持续核对已确认策略的网桥绑定、受管声�
 
 `switchyard node-openwrt-prepare --routed-plan FILE` 为已登记的 prerouting 和 forward 挂接生成并预检同一份 fw4 候选。输入包括原 `lease`、观察返回的 `pathSha256` 和覆盖每个探测源的 `sources`。候选只给匹配的源和目的打标，核对出口和下一跳后交还原生防火墙处理，丢弃其余受管源的转发流量。命令返回候选摘要，运行期间不写入规则。[原生预检联测](verification/openwrt-routed-preflight-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
 
+`switchyard node-openwrt-inspect --routed-program FILE` 接收预检结果中的 `program` 对象。它核对已装载的 fw4 声明、两个挂接和活动链的规则顺序及具体表达式。输出的活动链摘要忽略计数器和内核 handle，可在原生重载后比较。隔离镜像已用真实双栈流量验证下一跳选择、原生 ACL 和路由落空阻断。用 `--routed-lease` 查询当前 FIB。[原生活动链与报文联测](verification/openwrt-routed-packets-2026-12-01.json) · [原生平台规范](spec/modules/linux/design.yaml)
+
 两个独立 Linux 端点以实际 TCP 通过签名 OpenWrt 路由器。正式安装后，双栈受管源被丢弃，独立源仍能访问允许服务且继续被原生规则拒绝访问另一个实际服务。来宾计数器确认报文命中受管链。[OpenWrt 真实双栈报文验收](verification/openwrt-fw4-native-packets-2026-11-26.json)
 
 真实路由器通过 UCI 提交独立规则，使用原生防火墙服务重载，并由 ubus 和活跃规则核对结果。节点重读同一安装记录，变更前建立的独立双栈 TCP 连接继续通信，受管连接在同一套接字上被阻断。[OpenWrt UCI 应用与已有连接验收](verification/openwrt-uci-native-apply-2026-11-26.json)

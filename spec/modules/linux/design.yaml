@@ -69,6 +69,8 @@ designDescriptions:
 
           路由租约可登记 reply.ipv4 和 reply.ipv6，地址族须与前向探测完全对应。对每个精确主机对，向 Linux FIB 传入互换的源与目的、原出口作为入接口及 mark 0，要求 main 上原入口的无网关直连单播路由，实际前缀等于登记的值。复用稳定 RTNL 回程观察以拒绝竞争路由和不支持的 RPDB 选择器。replySha256 绑定本机规则、设备和回程选择，进入 pathSha256 并由预检复核。预检同时记录 activeClassifierSha256，在候选检查前后比较活动分类链。未登记 reply 时仍可使用只读前向诊断。正式路由安装须另行授权，并获所需的本机及对端证据。
 
+          node-openwrt-inspect --routed-program FILE 接收预检输出的 program 对象，核对已装载的 definitions 字节、netifd 入接口、两个原生 hook 和精确规则顺序。稳定回读比较当前内核的分类元组、mark 表达式及掩码、出接口、下一跳、继续原生过滤的动作和末尾受管源丢弃规则。额外、缺失或修改的规则被拒绝。摘要包含规则语义与顺序，忽略计数器和重载生成的 handle。运行时路由仍须独立用 --routed-lease 复核。
+
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
           mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。

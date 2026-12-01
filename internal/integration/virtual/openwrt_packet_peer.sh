@@ -33,7 +33,15 @@ case "$direction" in
     ip route add 10.0.1.0/24 via 198.51.100.1
     ip -6 route add 2001:db8:1::/64 via 2001:db8:2::1
     ip -6 route add 2001:db8:9::/64 via 2001:db8:2::1
-    /probe serve 198.51.100.2:18081 198.51.100.2:18082 '[2001:db8:2::2]:18081' '[2001:db8:2::2]:18082' &
+    set -- 198.51.100.2:18081 198.51.100.2:18082 '[2001:db8:2::2]:18081' '[2001:db8:2::2]:18082'
+    if [ "$profile" = routed-lease ]; then
+      ip address add 198.51.100.3/24 dev probe
+      ip -6 address add 2001:db8:2::3/64 dev probe nodad
+      ip address add 203.0.113.20/32 dev lo
+      ip -6 address add 2001:db8:99::20/128 dev lo nodad
+      set -- "$@" 203.0.113.20:18081 203.0.113.20:18082 '[2001:db8:99::20]:18081' '[2001:db8:99::20]:18082'
+    fi
+    /probe serve "$@" &
     server_pid=$!
     ;;
   in)
@@ -43,6 +51,10 @@ case "$direction" in
     ip -6 address add 2001:db8:9::42/64 dev probe nodad
     ip route add 198.51.100.2/32 via 10.0.0.17
     ip -6 route add 2001:db8:2::2/128 via 2001:db8:1::17
+    if [ "$profile" = routed-lease ]; then
+      ip route add 203.0.113.20/32 via 10.0.0.17
+      ip -6 route add 2001:db8:99::20/128 via 2001:db8:1::17
+    fi
     ;;
   *) exit 2 ;;
 esac
@@ -113,6 +125,27 @@ for session_pid in $session_pids; do wait "$session_pid"; done
 session_pids=''
 echo 'Real IPv4 and IPv6 endpoints traversed OpenWrt before install. Active fw4 blocked both managed sources and preserved independent allowed and native denied traffic.'
 touch /exchange/packets-after-checked
+
+if [ "$profile" = routed-lease ]; then
+  for phase in routed-active routed-reload routed-terminal routed-guard; do
+    wait_signal "packets-$phase"
+    allowed 10.0.1.42 203.0.113.20
+    allowed 2001:db8:9::42 '[2001:db8:99::20]'
+    if [ "$phase" = routed-active ] || [ "$phase" = routed-reload ]; then
+      allowed 10.0.0.42 203.0.113.20
+      allowed 2001:db8:1::42 '[2001:db8:99::20]'
+      denied 10.0.0.42 203.0.113.20 18082 -gt 0
+      denied 2001:db8:1::42 '[2001:db8:99::20]' 18082 -gt 0
+      denied 10.0.0.42 198.51.100.2 18081 -eq 28
+      denied 2001:db8:1::42 '[2001:db8:2::2]' 18081 -eq 28
+    else
+      denied 10.0.0.42 203.0.113.20 18081 -gt 0
+      denied 2001:db8:1::42 '[2001:db8:99::20]' 18081 -gt 0
+    fi
+    touch "/exchange/packets-$phase-checked"
+  done
+  echo 'OpenWrt routed the exact dual-stack pairs through the selected next hops, preserved native rejection and blocked fallback with or without the terminal rules.'
+fi
 
 if [ "$profile" = successor ]; then
   wait_signal packets-preupdate

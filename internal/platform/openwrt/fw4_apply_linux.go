@@ -251,8 +251,8 @@ func expectedFW4BlockExpressions(raw []json.RawMessage, device string, source ne
 		family = "ip6"
 	}
 	want := []map[string]any{
-		{"match": map[string]any{"op": "==", "left": map[string]any{"meta": map[string]any{"key": "iifname"}}, "right": device}},
-		{"match": map[string]any{"op": "==", "left": map[string]any{"payload": map[string]any{"protocol": family, "field": "saddr"}}, "right": address}},
+		fw4Match(fw4Meta("iifname"), device),
+		fw4Match(fw4Payload(family, "saddr"), address),
 		{"counter": nil}, {"drop": nil},
 	}
 	return len(raw) == len(want) && matchFW4Expressions(raw, want)

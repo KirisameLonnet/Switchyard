@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1063",
+  "evidence": "icsm-1113",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "20498f32cb82467efc6e3cc3ca5dbbfef62fb9c9",
+    "implementationTree": "4ba4abbff0c52c92c7254723c2e879dc3b6fe911",
+    "scope": "OpenWrt 已装载活动链精确回读、隔离真实双栈报文联测和规范。结果 JSON 另计。"
+  },
+  "environment": {
+    "platform": "OpenWrt 25.12.6 x86/64，QEMU/KVM 签名原镜像，SHA-256 27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162。原生 nftables 1.1.6。",
+    "isolation": "Go 1.27.4、rootless Docker 29.9.3 network-none、两个独立 Linux 端点；正式前置阻断使用真实双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和双 etcd 3.6.17。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease SWITCHYARD_QEMU_ROOT=<pinned toolkit> SWITCHYARD_OPENWRT_BASE_IMAGE=<verified 25.12.6 image> SWITCHYARD_OPENWRT_BASE_SHA256=<verified sha256> SWITCHYARD_ETCD_TEST_BINARY=<etcd 3.6.17> DOCKER_HOST=<private rootless daemon> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "testDurationSeconds": 55.2,
+      "transcriptSha256": "a133ca17d668e9739fc298a170f9cdbed23e3416aa92cfdb8080d40c80b48465",
+      "serialSha256": "13107e41919a67f12c3b1d6c7ee8e7204bef337569bfc9bd1a1885982dc58ed3"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "7e88ce6fb46c6c966bcf42212c445f3cf10f2f32",
+      "transcriptSha256": "ec78df6b77486a19b7e32152c343a1970e3ff244b9c04d16e74b828016eb1b08",
+      "scope": "Go 格式、vet、测试，API 生成一致性，现有前端测试和构建，规范、链接及工作区。随后仅记录本结果。"
+    }
+  ],
+  "verified": [
+    "隔离测试把纯编译器生成的精确片段交给原生 fw4 reload，核对与只读预检的候选摘要一致。通过活动链回读核对实际规则语义和顺序。",
+    "跨独立端点的双栈 TCP 在选定专用网关上到达允许服务，计数器证明打标和下一跳保护实际命中。原生拒绝端口、其余受管目的阻断以及独立来源行为均符合预期。",
+    "额外分类规则被报告为漂移。正常 fw4 重载后恢复相同语义摘要，实际双栈报文仍正常。",
+    "通过 netifd 撤除专用表默认路由时，终止规则阻断受管流量。再移除两地址族的终止规则，独立来源仍走健康主表，受管来源因非授权下一跳被丢弃，转发保护链中两个地址族的丢弃计数器均增长。"
+  ],
+  "limitations": [
+    "路由程序由隔离测试装载。正式路由 Work、节点签名授权及持久恢复未完成。",
+    "场景为单个租约、每地址族一个主机对、同一出口的不同下一跳。链路重建、故障时已有连接、跨节点回程权威和物理设备另验。",
+    "MCP 接线未改变。"
+  ]
+}

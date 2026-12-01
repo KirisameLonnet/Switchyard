@@ -20,6 +20,16 @@ verify_routed_lease() {
   uci set network.swy_default6.target=::/0
   uci set network.swy_default4.gateway=198.51.100.2
   uci set network.swy_default6.gateway=2001:db8:2::2
+  # Both main-table routes reach the same endpoint through a distinct next hop.
+  # Independent probes prove that fallback would work in the absence of the guard.
+  uci set network.swy_fallback4=route
+  uci set network.swy_fallback6=route6
+  uci set network.swy_fallback4.interface=swy_out
+  uci set network.swy_fallback6.interface=swy_out
+  uci set network.swy_fallback4.target=203.0.113.20/32
+  uci set network.swy_fallback6.target=2001:db8:99::20/128
+  uci set network.swy_fallback4.gateway=198.51.100.3
+  uci set network.swy_fallback6.gateway=2001:db8:2::3
   uci commit network
   ubus call network reload
   # The fixture registers the neutral prerouting anchor with native UCI.
@@ -105,13 +115,78 @@ JSON
   grep -Fq 'staged native network or firewall edits' /tmp/swy-route-rejected.err
   uci revert network.swy_terminal6
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
+  printf 'OpenWrt UCI/netifd dual-stack route lease, direct replies and both fw4 candidate chains checked without applying.\n'
+
+  routed_fragment=/tmp/swy-openwrt-node/routed-fixture.nft
+  definitions=/etc/switchyard/fw4.d/swy_probe_defs.nft
+  test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.candidateDefinitionsSha256')" = "$(sha256sum "$routed_fragment" | cut -d ' ' -f1)"
+  cp "$definitions" /tmp/swy-block-original.nft
+  # Only the disposable fixture applies these bytes. Product preflight is read-only.
+  cp "$routed_fragment" "$definitions"
+  fw4 reload
+  read_installed() { switchyard node-openwrt-inspect --routed-program /tmp/swy-openwrt-node/routed-program.json; }
+  if ! read_installed > /tmp/swy-routed-installed.json; then
+    nft --stateless -j list chain inet fw4 swy_probe_cls
+    nft --stateless -j list chain inet fw4 swy_probe
+    exit 1
+  fi
+  wait_packet_witness routed-active
+  require_routed_packet_counters
+  nft add rule inet fw4 swy_probe_cls counter
+  if read_installed > /tmp/swy-routed-drift.json 2>/tmp/swy-routed-drift.err; then exit 1; fi
+  test ! -s /tmp/swy-routed-drift.json
+  grep -Fq 'active fw4 chains do not match the routed program' /tmp/swy-routed-drift.err
+  fw4 reload
+  read_installed > /tmp/swy-routed-reloaded.json
+  cmp /tmp/swy-routed-installed.json /tmp/swy-routed-reloaded.json
+  wait_packet_witness routed-reload
+  require_routed_packet_counters
+
+  # Netifd removes its own high-numbered routes through native UCI reload.
+  cp /etc/config/network /tmp/swy-routed-original-network
+  uci delete network.swy_default4
+  uci delete network.swy_default6
+  uci commit network
+  ubus call network reload
+  wait_packet_witness routed-terminal
+  read_unmatched_counters
+  initial_v4=$unmatched_v4
+  initial_v6=$unmatched_v6
   # A missing terminal in the kernel must refuse the still-committed UCI intent.
   ip -4 rule del priority 1001
+  ip -6 rule del priority 1001
+  wait_packet_witness routed-guard
+  read_unmatched_counters
+  test "$unmatched_v4" -gt "$initial_v4"
+  test "$unmatched_v6" -gt "$initial_v6"
+  cp /tmp/swy-routed-original-network /etc/config/network
   if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
   test ! -s /tmp/swy-route-rejected.json
   grep -Fq 'leased RPDB lookup and terminal rule' /tmp/swy-route-rejected.err
   if switchyard node-openwrt-prepare --routed-plan /tmp/swy-routed-candidate.json > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
   grep -Fq 'leased RPDB lookup and terminal rule' /tmp/swy-route-rejected.err
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
-  printf 'OpenWrt UCI/netifd dual-stack route lease, direct replies and both fw4 candidate chains checked without applying.\n'
+  cp /tmp/swy-block-original.nft "$definitions"
+  fw4 reload
+  printf 'OpenWrt native routed candidates preserved ACL and blocked both fallback paths.\n'
+}
+
+read_unmatched_counters() {
+  nft -j list chain inet fw4 swy_probe > /tmp/swy-routed-counters.json
+  unmatched_v4=$(jsonfilter -i /tmp/swy-routed-counters.json -e '@.nftables[4].rule.expr[2].counter.packets')
+  unmatched_v6=$(jsonfilter -i /tmp/swy-routed-counters.json -e '@.nftables[5].rule.expr[2].counter.packets')
+}
+
+require_routed_packet_counters() {
+  for chain in swy_probe_cls swy_probe; do
+    nft -j list chain inet fw4 "$chain" > /tmp/swy-routed-counters.json
+    case "$chain" in
+      swy_probe_cls) expression=4 ;;
+      *) expression=6 ;;
+    esac
+    for index in 2 3; do
+      matched=$(jsonfilter -i /tmp/swy-routed-counters.json -e "@.nftables[$index].rule.expr[$expression].counter.packets")
+      test "$matched" -gt 0
+    done
+  done
 }

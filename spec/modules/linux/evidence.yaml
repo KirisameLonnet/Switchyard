@@ -93,3 +93,23 @@ evidence:
       - icsm-91
     limitations:
       - 覆盖当前路由器的去回路径观察和候选预检。对端回程、正式 Work 安装及路由包验证仍待完成。
+  - id: icsm-1113
+    title: OpenWrt 候选装载双栈报文、fw4 回读和路由落空阻断
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM、两个独立 Linux 端点；nftables 1.1.6，Go 1.27.4，双 serve 和双 etcd 3.6.17。
+    scenario: 专用表使用选定网关，主表经同一出口的另一网关也能到达端点。装载编译器候选后，核对双栈实际选路、原生服务拒绝、其余受管目的阻断、独立流量和原生重载语义。删除专用默认路由后终止规则阻断；再移除终止规则时，fw4 的下一跳保护阻断且受管丢弃计数器增加。插入额外活动分类规则使回读拒绝。
+    version: base 20498f3；verification/openwrt-routed-packets-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 测试配置在隔离来宾调用 fw4 reload 装载候选。真实双栈 TCP、原生计数器、活动语义与 UCI/netifd 路由撤除交叉核对。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-91
+      - icsm-92
+    limitations:
+      - 正式 Work 仅完成来宾场景前置的阻断。路由候选由隔离测试装载，范围为单租约及每地址族一组主机对。正式路由授权、恢复日志、故障后现有连接及更换链路仍待验收。

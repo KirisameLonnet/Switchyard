@@ -16,14 +16,20 @@ func RenderOpenWrtFW4Routed(p domain.OpenWrtRoutedProgram) []byte {
 	}
 	var out bytes.Buffer
 	chain := "swy_" + p.Lease.LeaseID
+	assignment := fmt.Sprintf("(meta mark & %#x) | %#x", ^p.Mask, p.Mark)
+	match := fmt.Sprintf("meta mark & %#x == %#x", p.Mask, p.Mark)
+	if ^p.Mask == 0 {
+		assignment = fmt.Sprintf("%#x", p.Mark)
+		match = fmt.Sprintf("meta mark == %#x", p.Mark)
+	}
 	fmt.Fprintf(&out, "chain %s_cls {\n", chain)
 	for i, pair := range p.Pairs {
 		family := "ip"
 		if pair.Source.Is6() {
 			family = "ip6"
 		}
-		fmt.Fprintf(&out, "\tiifname %q %s saddr %s %s daddr %s meta mark set (meta mark & %#x) | %#x counter return comment \"switchyard:%s:class:%d\"\n",
-			p.Ingress, family, pair.Source, family, pair.Destination, ^p.Mask, p.Mark, p.Lease.LeaseID, i)
+		fmt.Fprintf(&out, "\tiifname %q %s saddr %s %s daddr %s meta mark set %s counter return comment \"switchyard:%s:class:%d\"\n",
+			p.Ingress, family, pair.Source, family, pair.Destination, assignment, p.Lease.LeaseID, i)
 	}
 	out.WriteString("}\n")
 	fmt.Fprintf(&out, "chain %s {\n", chain)
@@ -32,8 +38,8 @@ func RenderOpenWrtFW4Routed(p domain.OpenWrtRoutedProgram) []byte {
 		if pair.Source.Is6() {
 			family = "ip6"
 		}
-		fmt.Fprintf(&out, "\tiifname %q %s saddr %s %s daddr %s oifname %q meta mark & %#x == %#x rt %s nexthop %s counter return comment \"switchyard:%s:route:%d\"\n",
-			p.Ingress, family, pair.Source, family, pair.Destination, p.Egress, p.Mask, p.Mark, family, pair.Gateway, p.Lease.LeaseID, i)
+		fmt.Fprintf(&out, "\tiifname %q %s saddr %s %s daddr %s oifname %q %s rt %s nexthop %s counter return comment \"switchyard:%s:route:%d\"\n",
+			p.Ingress, family, pair.Source, family, pair.Destination, p.Egress, match, family, pair.Gateway, p.Lease.LeaseID, i)
 	}
 	for i, prefix := range p.Sources {
 		family := "ip"

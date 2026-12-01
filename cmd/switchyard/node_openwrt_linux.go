@@ -21,13 +21,15 @@ import (
 func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-inspect", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var leaseFile, routedLeaseFile singleArgument
+	var leaseFile, routedLeaseFile, routedProgramFile singleArgument
 	var inventory bool
 	flags.Var(&leaseFile, "fw4-lease", "")
 	flags.Var(&routedLeaseFile, "routed-lease", "")
+	flags.Var(&routedProgramFile, "routed-program", "")
 	flags.BoolVar(&inventory, "inventory", false, "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (leaseFile.set && inventory) || (routedLeaseFile.set && (leaseFile.set || inventory)) {
-		return errors.New("usage: switchyard node-openwrt-inspect [--inventory | --fw4-lease FILE | --routed-lease FILE]")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (leaseFile.set && inventory) || (routedLeaseFile.set && (leaseFile.set || inventory)) ||
+		(routedProgramFile.set && (routedLeaseFile.set || leaseFile.set || inventory)) {
+		return errors.New("usage: switchyard node-openwrt-inspect [--inventory | --fw4-lease FILE | --routed-lease FILE | --routed-program FILE]")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -68,6 +70,17 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 			return openwrt.ErrRoutedLease
 		}
 		result, err := openwrt.ObserveRoutedLease(ctx, lease)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
+	if routedProgramFile.set {
+		var program domain.OpenWrtRoutedProgram
+		if readAuthorizeInput(routedProgramFile.value, &program, 256<<10) != nil {
+			return openwrt.ErrFW4RoutedPlan
+		}
+		result, err := openwrt.ObserveInstalledFW4Routed(ctx, program)
 		if err != nil {
 			return err
 		}
