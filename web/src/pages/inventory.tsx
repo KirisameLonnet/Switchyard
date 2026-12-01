@@ -1,0 +1,203 @@
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Card, Descriptions, Drawer, Form, Modal, Space, Table, Tabs, Tag } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import ProForm, { ProFormText } from '@ant-design/pro-form';
+import { ControlError, logout } from '../api/control';
+import { confirmInterface, confirmationRequest, inventoryMessage, listInventory } from '../api/inventory';
+import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, InventoryQuery, ObservedInterface } from '../api/inventory';
+import { ConsoleLayout } from '../components/console-layout';
+
+type Fields = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string };
+type Result = { query: InventoryQuery; page: CatalogPage; token?: string; previousTokens: (string | undefined)[]; stale?: boolean };
+type Consent = { row: ObservedInterface; request: ConfirmationRequest; problem?: unknown; state: 'review' | 'unknown' | 'failed' };
+const fresh = 'INVENTORY_FRESHNESS_FRESH';
+const identityLabels: Record<string, string> = {
+  INVENTORY_IDENTITY_STATE_UNOBSERVED: '尚无观察', INVENTORY_IDENTITY_STATE_MISSING: '接口已缺失', INVENTORY_IDENTITY_STATE_STALE: '确认依据已过期',
+  INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION: '需要身份确认', INVENTORY_IDENTITY_STATE_CONFIRMED: '身份已确认',
+};
+const managementLabels: Record<string, string> = { MANAGEMENT_STATE_UNMANAGED: '未托管', MANAGEMENT_STATE_MANAGED: '已托管' };
+const sourceLabels: Record<string, string> = { INVENTORY_SOURCE_KIND_LINUX_NETLINK: 'Linux netlink', INVENTORY_SOURCE_KIND_OPENWRT_NETIFD: 'OpenWrt netifd', INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD: 'OPNsense configd' };
+const linkLabels: Record<string, string> = { INVENTORY_LINK_STATE_UP: '链路 up', INVENTORY_LINK_STATE_DOWN: '链路 down' };
+const value = (text?: string) => text || '未知';
+const label = (labels: Record<string, string>, key?: string, fallback = '未知') => key && Object.hasOwn(labels, key) ? labels[key] : fallback;
+const scopeURL = (route: string, tenantId?: string, nodeId?: string) => `${route}?${new URLSearchParams({ tenantId: tenantId ?? '', ...(nodeId ? { nodeId } : {}) })}`;
+
+export default function InventoryPage() {
+  const roles = location.pathname === '/subjects';
+  const [kind, setKind] = useState<CatalogKind>(() => roles ? 'subjects' : new URLSearchParams(location.search).get('nodeId') ? 'interfaces' : 'nodes');
+  const [form] = Form.useForm<Fields>();
+  const [result, setResult] = useState<Result>();
+  const [problem, setProblem] = useState<unknown>();
+  const [busy, setBusy] = useState<'load' | 'confirm' | 'logout'>();
+  const [selected, setSelected] = useState<ObservedInterface>();
+  const [consent, setConsent] = useState<Consent>();
+  const [notice, setNotice] = useState<string>();
+  const [clock, setClock] = useState(Date.now());
+  const sequence = useRef(0);
+  const request = useRef<AbortController>();
+  const [initial] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return Object.fromEntries(['tenantId', 'nodeId'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
+  });
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => { clearInterval(timer); sequence.current++; request.current?.abort(); };
+  }, []);
+
+  function clear() {
+    sequence.current++;
+    request.current?.abort();
+    setResult(undefined); setSelected(undefined); setConsent(undefined); setProblem(undefined); setNotice(undefined); setBusy(undefined);
+  }
+
+  function nextRequest() {
+    request.current?.abort();
+    const controller = new AbortController(); request.current = controller;
+    return { controller, current: ++sequence.current };
+  }
+
+  async function load(query: InventoryQuery, token?: string, previousTokens: (string | undefined)[] = [], previous?: Result) {
+    const { controller, current } = nextRequest();
+    setBusy('load'); setProblem(undefined); setSelected(undefined); setResult(previous);
+    try {
+      const page = await listInventory(query, controller.signal, token);
+      if (current !== sequence.current) return;
+      if (token && previous && page.snapshotHash !== previous.page.snapshotHash) throw new ControlError(409);
+      setResult({ query, token, previousTokens, page });
+    } catch (error) {
+      if (current !== sequence.current) return;
+      setProblem(error);
+      // A failed refresh retains a labelled last observation. Losing access,
+      // scope, or snapshot continuity removes protected rows immediately.
+      setResult(previous && !token && !(error instanceof ControlError && [400, 401, 403, 404, 409].includes(error.status)) ? { ...previous, stale: true } : undefined);
+    } finally { if (current === sequence.current) setBusy(undefined); }
+  }
+
+  function search(fields: Fields) {
+    const query: InventoryQuery = { tenantId: fields.tenantId.trim(), kind,
+      ...(kind !== 'nodes' ? { nodeId: fields.nodeId?.trim() } : {}),
+      ...(kind === 'interfaces' && fields.namespaceId?.trim() ? { namespaceId: fields.namespaceId.trim() } : {}),
+      ...(kind === 'subjects' && fields.ingressPointId?.trim() ? { ingressPointId: fields.ingressPointId.trim() } : {}),
+    };
+    setNotice(undefined);
+    return load(query);
+  }
+
+  function review(row: ObservedInterface) {
+    try { setConsent({ row, request: confirmationRequest(row, crypto.randomUUID()), state: 'review' }); }
+    catch (error) { setProblem(error); }
+  }
+
+  async function commitConfirmation() {
+    if (!consent || !result) return;
+    const original = consent, previous = result;
+    const { controller, current } = nextRequest(); setBusy('confirm');
+    try {
+      const saved = await confirmInterface(original.request, controller.signal);
+      if (current !== sequence.current) return;
+      setConsent(undefined); setSelected(undefined);
+      setNotice(`身份确认修订 ${saved.revision} 已保存；当前有效状态以重新查询为准。`);
+      await load(previous.query);
+    } catch (error) {
+      if (current !== sequence.current) return;
+      const rejected = error instanceof ControlError && [400, 401, 403, 409, 412].includes(error.status);
+      if (error instanceof ControlError && [401, 403].includes(error.status)) {
+        setConsent(undefined); setResult(undefined); setSelected(undefined); setProblem(error);
+      } else { setConsent({ ...original, problem: error, state: rejected ? 'failed' : 'unknown' }); }
+    } finally { if (current === sequence.current) setBusy(undefined); }
+  }
+
+  async function exitSession() {
+    const { current } = nextRequest(); setBusy('logout');
+    try { await logout(); location.assign('/login'); }
+    catch (error) { if (current === sequence.current) { setProblem(error); setResult(undefined); setSelected(undefined); setConsent(undefined); setBusy(undefined); } }
+  }
+
+  const expired = !!result && (result.stale || clock - result.page.fetchedAt > 120000);
+  const rowExpired = (row: ObservedInterface) => expired || row.freshness !== fresh || clock - Date.parse(row.observation?.observedAt ?? '') >= 120000;
+  const canConfirm = (row: ObservedInterface) => !rowExpired(row) && !!row.observation?.nativeVersion && ['INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION', 'INVENTORY_IDENTITY_STATE_STALE'].includes(row.identityResolution?.state ?? '');
+  const columns: ColumnsType<CatalogItem> = kind === 'nodes' ? [
+    { title: '节点 ID', key: 'node', render: (_, row) => value(row.node?.nodeId) },
+    { title: '网络命名空间', key: 'namespace', render: (_, row) => value(row.node?.namespaceId) },
+    { title: '接口', key: 'interfaces', render: (_, row) => <a href={scopeURL('/nodes', result?.query.tenantId, row.node?.nodeId)}>查看接口</a> },
+    { title: '接入角色', key: 'subjects', render: (_, row) => <a href={scopeURL('/subjects', result?.query.tenantId, row.node?.nodeId)}>查看角色</a> },
+  ] : kind === 'subjects' ? [
+    { title: '别名', key: 'alias', render: (_, row) => row.subject?.alias || '未设置' },
+    { title: '角色 ID', key: 'subject', render: (_, row) => value(row.subject?.subjectId) },
+    { title: '接入点', key: 'point', render: (_, row) => value(row.subject?.ingressPointId) },
+    { title: '节点', key: 'node', render: (_, row) => value(row.subject?.nodeId) },
+    { title: '托管声明', key: 'management', render: (_, row) => label(managementLabels, row.subject?.managementState) },
+  ] : [
+    { title: '原生名称', key: 'name', render: (_, row) => row.observedInterface?.interface?.nativeName },
+    { title: '原生描述', key: 'description', render: (_, row) => row.observedInterface?.interface?.nativeDescription || '未设置' },
+    { title: '接入点', key: 'point', render: (_, row) => row.observedInterface?.observation?.ingressPointId },
+    { title: '地址族', key: 'families', render: (_, row) => row.observedInterface?.interface?.addressFamilies?.join('、') || '未知' },
+    { title: '观察', key: 'freshness', render: (_, row) => <Tag>{rowExpired(row.observedInterface!) ? '观察已过期或未知' : '观察新鲜'}</Tag> },
+    { title: '身份', key: 'identity', render: (_, row) => rowExpired(row.observedInterface!) ? '确认需重新核验' : label(identityLabels, row.observedInterface?.identityResolution?.state, '身份未知') },
+    { title: '详情', key: 'details', render: (_, row) => <Button type="link" disabled={!!busy} aria-label={`查看接口 ${row.observedInterface?.interface?.nativeName}`} onClick={() => setSelected(row.observedInterface)}>查看</Button> },
+  ];
+
+  return <ConsoleLayout page={roles ? 'subjects' : 'nodes'} context={result && [result.query.tenantId, ...(result.query.nodeId ? [result.query.nodeId] : [])]}
+    busy={!!busy} loggingOut={busy === 'logout'} onLogout={exitSession}>
+    <h1>{roles ? '接入角色' : '节点与接口'}</h1>
+    {!roles && <Tabs activeKey={kind} onChange={key => { clear(); setKind(key as CatalogKind); }} items={[{ key: 'nodes', label: '节点' }, { key: 'interfaces', label: '接口' }]} />}
+    {problem !== undefined && <Alert className="policy-alert" type="warning" showIcon message={inventoryMessage(problem)} action={problem instanceof ControlError && problem.status === 401 ? <Button type="link" href="/login">重新登录</Button> : undefined} />}
+    {notice && <Alert className="policy-alert" type="info" showIcon message={notice} />}
+    <Card className="policy-scope">
+      <ProForm<Fields> form={form} layout="inline" initialValues={initial} onFinish={search} disabled={!!busy || !!consent}
+        onValuesChange={clear} submitter={{ searchConfig: { submitText: '查询清单' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'load' } }}>
+        <ProFormText name="tenantId" label="租户 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
+        {kind !== 'nodes' && <ProFormText name="nodeId" label="节点 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />}
+        {kind === 'interfaces' && <ProFormText name="namespaceId" label="命名空间筛选" fieldProps={{ maxLength: 1024 }} />}
+        {kind === 'subjects' && <ProFormText name="ingressPointId" label="接入点筛选" fieldProps={{ maxLength: 1024 }} />}
+      </ProForm>
+    </Card>
+    {result && <Card className="policy-work" title={kind === 'nodes' ? '节点清单' : kind === 'interfaces' ? '接口清单' : '角色清单'} extra={<Button disabled={!!busy || !!consent} onClick={() => load(result.query, undefined, [], result)}>刷新清单</Button>}>
+      {expired && <Alert className="policy-alert" type="warning" showIcon message="清单已过期，以下为上次查询结果；身份确认已停用。" />}
+      {!result.page.complete && <Alert className="policy-alert" type="warning" showIcon message="观察尚不完整，不能据此判断该范围没有资源。" />}
+      {kind === 'subjects' && <Alert className="policy-alert" type="info" showIcon message="托管声明来自角色登记；绑定策略与实际安装需分别核验。" />}
+      <Table<CatalogItem> size="small" rowKey="id" dataSource={result.page.items} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
+        locale={{ emptyText: result.page.complete ? '该范围没有记录' : '尚无完整观察' }} />
+      <Space className="inventory-pagination" wrap>
+        <span>本页 {result.page.items.length} 条</span>
+        {result.previousTokens.length > 0 && <Button disabled={!!busy || !!consent} onClick={() => load(result.query, result.previousTokens.at(-1), result.previousTokens.slice(0, -1), result)}>上一页</Button>}
+        {result.page.nextPageToken && <Button disabled={!!busy || !!consent} onClick={() => load(result.query, result.page.nextPageToken, [...result.previousTokens, result.token], result)}>下一页</Button>}
+        {(result.token || result.previousTokens.length > 0) && <Button disabled={!!busy || !!consent} onClick={() => load(result.query)}>回到第一页</Button>}
+      </Space>
+    </Card>}
+    <Drawer title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Button disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认接口身份</Button>}>
+      {selected && <>
+        <Alert className="policy-alert" type="info" showIcon message="身份确认仅声明本次接口对应关系，不会托管流量或证明出口可达。" />
+        <Descriptions column={1} bordered size="small" items={[
+          { key: 'id', label: '接口 ID', children: selected.interface?.interfaceId },
+          { key: 'name', label: '原生名称', children: selected.interface?.nativeName },
+          { key: 'description', label: '原生描述', children: selected.interface?.nativeDescription || '未设置' },
+          { key: 'config', label: '原生配置引用', children: selected.interface?.nativeConfigId || '未提供' },
+          { key: 'scope', label: '节点 / 命名空间 / 接入点', children: [selected.observation?.nodeId, selected.observation?.namespaceId, selected.observation?.ingressPointId].join(' / ') },
+          { key: 'source', label: '来源', children: `${label(sourceLabels, selected.observation?.sourceKind)} / ${value(selected.observation?.sourceKey)}` },
+          { key: 'version', label: '原生版本', children: value(selected.observation?.nativeVersion) },
+          { key: 'families', label: '地址族', children: selected.interface?.addressFamilies?.join('、') || '未知' },
+          { key: 'link', label: '链路观察', children: label(linkLabels, selected.interface?.link, '链路未知') },
+          { key: 'mtu', label: 'MTU', children: selected.interface?.mtu || '未知' },
+          { key: 'time', label: '最后观察时间', children: selected.observation?.observedAt },
+          { key: 'freshness', label: '观察时效', children: rowExpired(selected) ? '观察已过期或未知' : '观察新鲜' },
+          { key: 'visibility', label: '角色可见性', children: label({ INVENTORY_VISIBILITY_INDIVIDUAL: '逐角色', INVENTORY_VISIBILITY_AGGREGATE: '聚合入口' }, selected.observation?.visibility) },
+          { key: 'identity', label: '身份确认', children: rowExpired(selected) ? '确认需重新核验' : label(identityLabels, selected.identityResolution?.state, '身份未知') },
+          { key: 'revision', label: '确认修订', children: selected.identityResolution?.confirmation?.revision ?? '尚无确认' },
+          { key: 'management', label: '原始托管状态', children: label(managementLabels, selected.interface?.managementState) },
+        ]} />
+      </>}
+    </Drawer>
+    <Modal title="确认接口身份" open={!!consent} closable={busy !== 'confirm' && consent?.state !== 'unknown'} maskClosable={false}
+      cancelButtonProps={{ disabled: busy === 'confirm' || consent?.state === 'unknown' }} cancelText="取消" onCancel={() => setConsent(undefined)}
+      okText={consent?.state === 'unknown' ? '重试原确认请求' : '保存身份确认'} okButtonProps={{ disabled: consent?.state === 'failed' }} confirmLoading={busy === 'confirm'} onOk={commitConfirmation}>
+      {consent && <>
+        <p>确认 {consent.row.interface?.nativeName} 对应当前节点和接入点的接口 ID {consent.request.interfaceId}。</p>
+        <p>依据观察时间：{consent.row.observation?.observedAt}；当前确认修订：{consent.request.expectedRevision}。</p>
+        <p>确认不会绑定策略或修改原生接口；接口重建、启动或版本变化后需要重新核验。</p>
+        {consent.state === 'unknown' && <Alert type="warning" showIcon message="操作结果未知。重试将保留相同操作号与观察依据，避免重复确认。" />}
+        {consent.problem !== undefined && <Alert type="warning" showIcon message={inventoryMessage(consent.problem)} />}
+      </>}
+    </Modal>
+  </ConsoleLayout>;
+}

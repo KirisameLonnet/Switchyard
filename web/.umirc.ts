@@ -4,6 +4,8 @@ export default defineConfig({
   routes: [
     { path: '/', redirect: '/login' },
     { path: '/login', component: 'login' },
+    { path: '/subjects', component: 'inventory' },
+    { path: '/nodes', component: 'inventory' },
     { path: '/policies', component: 'policies' },
     { path: '/installations', component: 'installations' },
   ],

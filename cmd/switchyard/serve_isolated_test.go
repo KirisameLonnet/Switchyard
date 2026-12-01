@@ -175,7 +175,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var mixedSigners mixedReleaseSigners
 	var inventorySigning ed25519.PrivateKey
 	var inventoryOtherSigning ed25519.PrivateKey
-	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode {
+	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -183,7 +183,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		inventorySigning = private
 		defer clear(private)
 		head.RoutedSigners = []domain.NodeRecoverySigner{{Scope: inventoryNativeScope, PublicKey: base64.RawURLEncoding.EncodeToString(public)}}
-		if mode == egressTargetServeMode {
+		if mode == egressTargetServeMode || mode == inventoryConsoleMode {
 			otherPublic, otherPrivate, err := ed25519.GenerateKey(rand.Reader)
 			if err != nil {
 				t.Fatal(err)
@@ -192,6 +192,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			defer clear(inventoryOtherSigning)
 			otherScope := inventoryNativeScope
 			otherScope.TenantID = "tenant-b"
+			if mode == inventoryConsoleMode {
+				otherScope = inventoryConsoleOtherScope()
+			}
 			head.RoutedSigners = append(head.RoutedSigners, domain.NodeRecoverySigner{Scope: otherScope, PublicKey: base64.RawURLEncoding.EncodeToString(otherPublic)})
 		}
 	}
@@ -337,7 +340,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	relay := startServeTestRelay(t)
 	var machines serveTestMachineCertificates
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == objectLibraryServeMode || mode == egressTargetServeMode {
+	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == objectLibraryServeMode || mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
 		machines = newServeTestMachineCertificates(t)
@@ -357,16 +360,19 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		CurrentIntent: "127.0.0.1:0", Release: "127.0.0.1:0", Work: "127.0.0.1:0", Preview: "127.0.0.1:0",
 		ClientCAPEM: machines.caPEM,
 	}
-	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode {
+	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		config.GRPC.Inventory = inventoryFirstGRPC
 	}
-	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode {
+	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		config.RoutedReceiptNodes = []work.RoutedReceiptPrincipal{{CertificateSHA256: serveTestDigest(machines.authorized.Certificate[0]), Scope: inventoryNativeScope}}
 	}
-	if mode == egressTargetServeMode {
+	if mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		config.GRPC.Release = egressTargetFirstGRPC
 		otherScope := inventoryNativeScope
 		otherScope.TenantID = "tenant-b"
+		if mode == inventoryConsoleMode {
+			otherScope = inventoryConsoleOtherScope()
+		}
 		config.RoutedReceiptNodes = append(config.RoutedReceiptNodes, work.RoutedReceiptPrincipal{CertificateSHA256: serveTestDigest(machines.unassigned.Certificate[0]), Scope: otherScope})
 	}
 	if roleBindingMode(mode) {
@@ -389,7 +395,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	conflictBrowser := mode == "serve-routed-conflict" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "2"
 	mixedBrowser := mode == mixedReleaseMode && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "3"
-	if mode == "serve-console" || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" || conflictBrowser || mixedBrowser {
+	if mode == "serve-console" || mode == inventoryConsoleMode || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" || conflictBrowser || mixedBrowser {
 		config.WebRoot = "/tmp/web-dist"
 	}
 	if mode == "serve-grpc" {
@@ -444,10 +450,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == objectLibraryServeMode {
 		peerConfig.GRPC.Release = objectLibrarySecondGRPC
 	}
-	if mode == egressTargetServeMode {
+	if mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		peerConfig.GRPC.Release = egressTargetSecondGRPC
 	}
-	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode {
+	if mode == inventoryServeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		peerConfig.GRPC.Inventory = inventorySecondGRPC
 	}
 	if roleBindingMode(mode) {
@@ -501,6 +507,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if mode == inventoryConsoleMode {
+		serveTestInventoryConsole(t, ctx, dir, operator, config, client, peer, pem, machines, initial, actor, inventorySigning, inventoryOtherSigning)
+		return
+	}
 	if mode == egressTargetServeMode {
 		serveTestEgressTargets(t, ctx, dir, operator, config, client, peer, pem, machines, initial, actor, inventorySigning, inventoryOtherSigning)
 		return

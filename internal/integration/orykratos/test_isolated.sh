@@ -3,7 +3,7 @@
 set -eu
 mode=${1:-local-account}
 case "$mode" in
-  serve-role-binding|serve-role-binding-native|serve-object-library|serve-egress-target|serve-inventory|serve-inventory-observation|serve-inventory-openwrt|serve-inventory-opnsense|serve-linux-stage-return|serve-mixed-native) serve_mode=1 ;;
+  serve-inventory-console|serve-role-binding|serve-role-binding-native|serve-object-library|serve-egress-target|serve-inventory|serve-inventory-observation|serve-inventory-openwrt|serve-inventory-opnsense|serve-linux-stage-return|serve-mixed-native) serve_mode=1 ;;
   local-account|bootstrap) serve_mode=0 ;;
   serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-restore|serve-mixed-schedule|serve-mixed-stages|serve-mixed-stage-schedule|serve-mixed-route-recovery|serve-mixed-takeover|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
   serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
@@ -299,7 +299,7 @@ fi
 if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode" = serve-mixed-takeover ] || [ "$mixed_fault" = recovery-takeover ] || [ "$recovery_mode" = 1 ]; then
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
-if [ "$mode" = serve-console ] || [ "$routed_console" != 0 ]; then
+if [ "$mode" = serve-console ] || [ "$mode" = serve-inventory-console ] || [ "$routed_console" != 0 ]; then
   [ "$(id -u)" -ne 0 ] && [ -x "${SWITCHYARD_CHROMIUM:-}" ] && [ -r "$root/web/dist/index.html" ] || {
     echo 'requires non-root host user, SWITCHYARD_CHROMIUM and a built console' >&2
     exit 1
@@ -473,7 +473,7 @@ run_control_browser() {
   spki=$(openssl x509 -in "$work/cert.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)
   TEST_BRIDGE_SOCKET="$work/bridge/control.sock" TEST_CERT="$work/cert.pem" TEST_CERT_SPKI="$spki" \
     TEST_CHROMIUM="$SWITCHYARD_CHROMIUM" TEST_PASSWORD_FILE="$work/password" TEST_HELPER="$work/browser-helper" \
-    TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" TEST_BRIDGE_GROUP="$bridge_group" \
+    TEST_INVENTORY_CONSOLE="$mode" TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" TEST_BRIDGE_GROUP="$bridge_group" \
     TEST_RUNNER="$root/internal/integration/orybrowser/control.cjs" timeout --signal=TERM --kill-after=5s 65s unshare -Urn sh -c '
       set -eu
       ip link set lo up
@@ -487,7 +487,7 @@ run_control_browser() {
         sleep .1
       done
       [ "$reachable" = 1 ]
-      node "$TEST_RUNNER"
+      NODE_EXTRA_CA_CERTS="$TEST_CERT" node "$TEST_RUNNER"
     '
 }
 
@@ -593,6 +593,47 @@ elif [ "$mode" = serve-linux-stage-return ]; then
     activate|activate-compensate|activate-guard|activate-expiry|activate-upgrade) exercise_linux_stage_activation ;;
     *) exercise_linux_stage_return ;;
   esac
+  wait "$control_test"
+  control_test=''
+elif [ "$mode" = serve-inventory-console ]; then
+  start_control_bridge
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  control_test=$!
+  (
+    for attempt in $(seq 1 850); do
+      if [ -f "$work/bridge/request-inventory-revoke" ] && [ ! -f "$work/bridge/inventory-revoked" ]; then
+        docker exec --user 10000 "$ory" touch /tmp/inventory-console-request-revoke
+        until docker exec --user 10000 "$ory" test -f /tmp/inventory-console-revoked; do
+          kill -0 "$control_test" 2>/dev/null || exit 1
+          sleep .1
+        done
+        touch "$work/bridge/inventory-revoked"
+      fi
+      if [ -f "$work/bridge/request-inventory-confirm-revoke" ]; then
+        docker exec --user 10000 "$ory" touch /tmp/inventory-console-request-confirm-revoke
+        until docker exec --user 10000 "$ory" test -f /tmp/inventory-console-confirm-revoked; do
+          kill -0 "$control_test" 2>/dev/null || exit 1
+          sleep .1
+        done
+        touch "$work/bridge/inventory-confirm-revoked"
+        exit 0
+      fi
+      kill -0 "$control_test" 2>/dev/null || exit 1
+      sleep .1
+    done
+    exit 1
+  ) &
+  browser_sync=$!
+  for attempt in $(seq 1 100); do
+    if docker exec --user 10000 "$ory" test -f /tmp/console-ready; then break; fi
+    kill -0 "$control_test" 2>/dev/null || exit 1
+    sleep .1
+  done
+  docker cp "$ory:/tmp/inventory-console-data.json" "$work/bridge/inventory-console-data.json"
+  run_control_browser
+  wait "$browser_sync"
+  browser_sync=''
+  docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
   wait "$control_test"
   control_test=''
 elif [ "$mode" = serve-console ]; then

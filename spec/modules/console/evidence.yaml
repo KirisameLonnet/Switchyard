@@ -1,0 +1,25 @@
+apiVersion: icsm/v1
+evidence:
+  - id: icsm-1108
+    title: 真实控制台的角色节点接口清单、身份确认与独立撤权
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: Go 1.27.4；真实 Ory Kratos 26.2.0、PostgreSQL 17.7、独立双 etcd 3.6.17 和双 serve；Chromium 148、Playwright Core 1.55.0；rootless Docker network-none 与只有回环的独立浏览器网络域。
+    scenario: 浏览器以真实本地会话操作两个不同命名的租户/节点/命名空间，读取节点、两个接入点的独立角色及九接口的八加一分页。明确确认一个接口时，代理实际发送并核对成功入库后丢弃 ACK，界面保留精确原请求重试且仅形成第一修订。离线刷新标记原结果已过期并禁用确认，恢复后读取原确认。实际运维分别撤销首租户接口枚举和次租户确认权限，前者清空清单且另一租户可读，后者移除确认预览和详情但仍可独立重新查询。第二进程核对唯一确认修订/真实操作者及两个租户的原签名观察摘要未变；移动宽度无整页横向溢出。
+    version: base 11c4b29；verification/inventory-console-2026-12-01.json 记录源码树、命令及适用范围。
+    strength: strong
+    activity: verification
+    method: 正式 HTTPS 真实浏览器旅程、实际确认 ACK 故障、真实授权命令和跨进程持久结果核对；客户端范围及空/未知边界单元测试
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-inventory-console
+    covers:
+      - icsm-114
+      - icsm-115
+      - icsm-116
+      - icsm-1107
+    limitations:
+      - 来源是每租户独立签名并经真实节点 mTLS 上报的合成 Linux 观察；本轮没有重新运行三类原生采集、实际平台安装或报文验证。
+      - 两租户使用同一明确获授权的人类账户，未创建第二个人类账户。浏览器离线通过真实网络阻断注入，ACK 丢失由只转发实际请求的代理注入，没有模拟成功响应。
+      - 本轮只交付清单及确认界面，绑定编辑、对象与出口界面、审计及父任务其他流程继续开发；未将托管声明当作安装结果。
+      - 未等待两分钟的自然观察到期；本轮浏览器验证离线刷新后的过期呈现，完整空/不完整状态与跨范围响应拒绝由客户端边界测试覆盖。不是完整 UX 或辅助技术审计。

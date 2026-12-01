@@ -4,6 +4,8 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 当前仓库包含策略求值、受授权的意图预览与提交、策略操作控制台、Linux/OpenWrt/OPNsense 受控原生安装，以及固定双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。已提供三类平台原生清单采集、授权汇总查询及接口身份确认；更完整的路径组合和其他控制台流程仍在实现中。
 
+前端接手请读[功能与验收合同](spec/modules/console/design.yaml)，其中明确各主流程、接口、权限、版本/幂等、失败状态和尚缺能力；协议字段以 [Protobuf](api/switchyard/v1) 和 [OpenAPI](api/openapi.yaml) 为准。页面视觉及最终实现由前端负责人确定，当前页面保留为功能联通与回归入口。开发 agent 后续维护上述合同并推进后端。
+
 OpenWrt 已实测首次双栈阻断的真实转发、已有连接、整机重启、未确认批次回退和 netifd 接口循环。平台验收使用 UCI/ubus 和原生服务生命周期，LuCI 是可选界面。OPNsense 已实测原生网关安装、本地回退及混合拓扑的跨平台故障防护。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。
 
 本地登录使用自托管 Ory Kratos。首个管理员由 `switchyard init-admin` 经受保护的 Unix socket 创建，PostgreSQL 持久记录初始化完成及封闭状态。`serve` 启动前检查这两项状态。下文列出账户禁用、改密、重置和独立权威恢复的运维入口。Cloudflare 不属于系统运行的必需依赖。
@@ -110,7 +112,7 @@ Linux 整接口聚合 all-block 绑定已在同一隔离环境联通真实 netli
 
 稳定出口已提供 `GET /v1/egress-target`、`POST /v1/egress-target:preview` 和 `POST /v1/egress-target:submit`，以及同一 `grpc.release` 上的生成 `EgressTargetService`。出口固定来源资源代次与摘要、已确认接口及确认修订、各地址族候选和租约；PF 保留角色上下文。预览和写入分别需要出口提交权、来源目录读取权和节点观察读取权，更新预览另需出口读取权。名称别名独立保存，原生名称和网关来自已核验来源。已验证双副本、两租户、CAS、重放和撤权；效果仅为保存配置及 Work，完整策略消费与出口界面继续实现。[稳定出口 API 验证范围](verification/egress-target-api-2026-12-01.json)
 
-使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可通过同源登录读取策略、编辑阻断规则、预览并提交意图。在安装记录中按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。[策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
+使用 `npm --prefix web run build` 构建控制台，将 `serve` 的 `webRoot` 指向构建目录的绝对路径。浏览器可在“接入角色”和“节点与接口”按授权范围查询、分页及查看原生属性；接口身份确认先预览依据，响应未知时沿用原操作号重试。失权清除原数据，断线显示上次结果已过期；确认不托管流量。策略包支持读取、阻断规则编辑、预览和意图提交。安装记录按租户、资源和工作 ID 查询提交版本、目标版本、逐节点确认版本和签名观察摘要。完整绑定、对象及审计界面继续开发。[清单与确认界面验证](verification/inventory-console-2026-12-01.json) · [策略操作验收](verification/control-console-2026-11-25.json) · [双节点安装记录验收](verification/routed-console-installations-2026-11-25.json) · [混合平台冲突显示验收](verification/mixed-work-console-2026-11-26.json)
 
 在私有运维配置下执行 `switchyard register-compilation-inputs --config AUTHORITY_CONFIG --inputs SNAPSHOTS` 可登记纯阻断或固定双栈主机路由发布的编译依据。配置使用 `etcd` 和 `recoveryAuthority`。输入 JSON 包含 `tenantId`、`resourceId`、从 1 开始的 `generation`、`inventory`、`capabilities` 和 `sources`。每个快照包含 `Kind`、`Version`、小写 SHA-256 `Digest` 和 Base64 `Content`，种类依次为 `inventory`、`capabilities` 和 `sources`。对登记资源，`/v1/intent:preview` 返回提交所需的 `planHash`，已有资源传 `expectedRevision`，创建传 `createIfAbsent`。Work 可核对同事务持久化的计划和制品摘要。[纯阻断发布隔离验收](verification/atomic-release-2026-11-25.json) · [主机路由发布隔离验收](verification/routed-host-publication-2026-11-25.json)
 

@@ -1,0 +1,107 @@
+import createClient from 'openapi-fetch';
+import type { components, paths } from './schema.gen';
+import { ControlError } from './control';
+
+type Schema = components['schemas'];
+export type CatalogKind = 'nodes' | 'interfaces' | 'subjects';
+export type InventoryQuery = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string; kind: CatalogKind };
+export type CatalogItem = Schema['switchyard.v1.InventoryCatalogItem'];
+export type ObservedInterface = Schema['switchyard.v1.InventoryObservedInterface'];
+export type Confirmation = Schema['switchyard.v1.InventoryInterfaceConfirmation'];
+export type ConfirmationRequest = Schema['switchyard.v1.ConfirmInterfaceIdentityRequest'];
+export type CatalogPage = { items: CatalogItem[]; snapshotHash: string; nextPageToken?: string; complete: boolean; fetchedAt: number };
+export const inventoryPageSize = 8;
+
+const kinds = { nodes: 'INVENTORY_CATALOG_KIND_NODES', interfaces: 'INVENTORY_CATALOG_KIND_INTERFACES', subjects: 'INVENTORY_CATALOG_KIND_SUBJECTS' } as const;
+const digest = /^[a-f0-9]{64}$/;
+const identifier = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 1024 && !/[\u0000-\u001f\u007f]/.test(value);
+const optionalText = (value: unknown) => value === undefined || typeof value === 'string' && value.length <= 4096;
+const counter = (value: unknown, zero = false): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) <= (1n << 64n) - 1n && (zero || value !== '0');
+function invalid(): never { throw new Error('Invalid inventory response'); }
+const client = createClient<paths>({ fetch: request => fetch(request, {
+  cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+  signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]),
+}) });
+
+// Validate the response's scope before displaying protected data. Each page
+// replaces its predecessor; callers never merge different snapshot hashes.
+export function validateCatalog(value: Schema['switchyard.v1.ListInventoryResponse'], query: InventoryQuery): CatalogPage {
+  if (!value || !digest.test(value.snapshotHash ?? '') || !identifier(value.authorityEpoch) || !counter(value.authorityGeneration) ||
+      typeof value.complete !== 'boolean' || !Array.isArray(value.items) || value.items.length > inventoryPageSize ||
+      (value.nextPageToken !== undefined && (typeof value.nextPageToken !== 'string' || value.nextPageToken.length > 4096))) invalid();
+  const seen = new Set<string>();
+  for (const item of value.items!) {
+    if (!identifier(item.id) || seen.has(item.id) || [item.node, item.observedInterface, item.subject, item.egress].filter(v => v !== undefined).length !== 1) invalid();
+    seen.add(item.id!);
+    if (query.kind === 'nodes') {
+      const row = item.node;
+      if (!row || row.tenantId !== query.tenantId || !identifier(row.nodeId) || !identifier(row.namespaceId)) invalid();
+    } else if (query.kind === 'subjects') {
+      const row = item.subject;
+      if (!row || row.tenantId !== query.tenantId || row.nodeId !== query.nodeId || !identifier(row.subjectId) || !identifier(row.ingressPointId) ||
+          (query.ingressPointId && row.ingressPointId !== query.ingressPointId) || !optionalText(row.alias) || !optionalText(row.managementState)) invalid();
+    } else {
+      const row = item.observedInterface, observation = row?.observation, native = row?.interface;
+      if (!row || !observation || !native || observation.tenantId !== query.tenantId || observation.nodeId !== query.nodeId ||
+          !identifier(observation.namespaceId) || !identifier(observation.ingressPointId) || !identifier(observation.sourceKey) ||
+          (query.namespaceId && observation.namespaceId !== query.namespaceId) || !identifier(native.interfaceId) || !identifier(native.nativeName) ||
+          !digest.test(observation.observationSha256 ?? '') || !counter(observation.sequence) || !Number.isFinite(Date.parse(observation.observedAt ?? '')) ||
+          !optionalText(native.nativeDescription) || !optionalText(native.nativeConfigId) || !optionalText(native.link) || !optionalText(native.managementState) ||
+          !optionalText(observation.nativeVersion) || !optionalText(observation.visibility) || !optionalText(observation.sourceKind) ||
+          !optionalText(row.freshness) || !optionalText(row.identityResolution?.state) ||
+          (native.mtu !== undefined && (!Number.isInteger(native.mtu) || native.mtu < 0 || native.mtu > 0xffffffff)) ||
+          (native.addressFamilies !== undefined && (!Array.isArray(native.addressFamilies) || native.addressFamilies.length > 2 || native.addressFamilies.some(family => family !== 'ipv4' && family !== 'ipv6')))) invalid();
+      const confirmation = row.identityResolution?.confirmation;
+      if (confirmation && (!counter(confirmation.revision) || confirmation.tenantId !== query.tenantId || confirmation.nodeId !== query.nodeId ||
+          confirmation.namespaceId !== observation.namespaceId || confirmation.ingressPointId !== observation.ingressPointId ||
+          confirmation.sourceKind !== observation.sourceKind || confirmation.sourceKey !== observation.sourceKey || confirmation.interfaceId !== native.interfaceId)) invalid();
+    }
+  }
+  return { items: value.items!, snapshotHash: value.snapshotHash!, nextPageToken: value.nextPageToken || undefined, complete: value.complete!, fetchedAt: Date.now() };
+}
+
+export async function listInventory(query: InventoryQuery, signal: AbortSignal, pageToken?: string): Promise<CatalogPage> {
+  const { data, response } = await client.GET('/v1/inventory', { params: { query: {
+    tenantId: query.tenantId, kind: kinds[query.kind], pageSize: inventoryPageSize,
+    ...(query.kind !== 'nodes' ? { nodeId: query.nodeId } : {}),
+    ...(query.kind === 'interfaces' && query.namespaceId ? { namespaceId: query.namespaceId } : {}),
+    ...(query.kind === 'subjects' && query.ingressPointId ? { ingressPointId: query.ingressPointId } : {}),
+    ...(pageToken ? { pageToken } : {}),
+  } }, signal });
+  if (!response.ok) throw new ControlError(response.status);
+  return validateCatalog(data!, query);
+}
+
+export function confirmationRequest(row: ObservedInterface, operationId: string): ConfirmationRequest {
+  const observation = row.observation, native = row.interface;
+  const source = observation?.sourceKind;
+  if (!observation || !native || row.freshness !== 'INVENTORY_FRESHNESS_FRESH' || !observation.nativeVersion ||
+      !['INVENTORY_SOURCE_KIND_LINUX_NETLINK', 'INVENTORY_SOURCE_KIND_OPENWRT_NETIFD', 'INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD'].includes(source ?? '') ||
+      !digest.test(observation.observationSha256 ?? '') || !counter(row.identityResolution?.confirmation?.revision ?? '0', true)) invalid();
+  return {
+    tenantId: observation!.tenantId!, nodeId: observation!.nodeId!, namespaceId: observation!.namespaceId!, ingressPointId: observation!.ingressPointId!,
+    sourceKind: source!, sourceKey: observation!.sourceKey!, interfaceId: native!.interfaceId!, operationId,
+    expectedRevision: row.identityResolution?.confirmation?.revision ?? '0', observationSha256: observation!.observationSha256!,
+  };
+}
+
+export async function confirmInterface(request: ConfirmationRequest, signal: AbortSignal): Promise<Confirmation> {
+  const { data, response } = await client.POST('/v1/inventory/interface:confirm', { body: request, signal });
+  if (!response.ok) throw new ControlError(response.status);
+  const result = data?.confirmation;
+  if (!result || !counter(result.revision) || BigInt(result.revision!) !== BigInt(request.expectedRevision ?? '0') + 1n ||
+      result.operationId !== request.operationId || result.observationSha256 !== request.observationSha256 || !identifier(result.actorId) ||
+      (['tenantId', 'nodeId', 'namespaceId', 'ingressPointId', 'sourceKind', 'sourceKey', 'interfaceId'] as const).some(key => result[key] !== request[key])) invalid();
+  return result!;
+}
+
+export function inventoryMessage(error: unknown): string {
+  if (error instanceof ControlError) {
+    const messages: Record<number, string> = {
+      400: '查询范围或确认内容无效，请检查字段。', 401: '登录已失效，请重新登录。', 403: '当前账户没有此范围的查询或确认权限。',
+      409: '清单或确认修订已变化，请从第一页重新查询后操作。', 412: '接口观察已失效或能力不足，请重新查询。', 429: '请求过多，请稍后重试。',
+    };
+    return messages[error.status] ?? '清单或操作结果暂时无法确认，请稍后重试。';
+  }
+  return '连接中断或响应无法核验，请稍后重试。';
+}

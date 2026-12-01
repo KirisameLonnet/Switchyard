@@ -13730,3 +13730,20 @@ tasks:
     lifecycle: withdrawn
     readiness: ready
     notes: no longer triggered
+  - id: icsm-1107
+    title: 交付接入角色、节点接口清单及身份确认界面
+    status: done
+    priority: high
+    intent: build
+    parent: icsm-937
+    notes: 复用既有 Ant Design/ProComponents 与生成客户端。1108 已通过真实双 serve/Ory/PostgreSQL/独立双 etcd 浏览器验收：不同命名租户、节点/角色及接口分页、真实确认 ACK 丢失后的精确重试、离线过期呈现、独立枚举与确认撤权、移动宽度，以及第二进程核对第一确认修订及原观察摘要不变。来源为合成签名接口，不冒充原生安装；父任务的绑定、对象及审计界面继续由前端负责人交付；按用户最新要求，agent 不再扩写页面或主导视觉，维护功能/API/状态/验收合同并继续后端。
+    description: 在现有 Umi/Ant Design 控制台增加正式角色、节点、接口清单，按真实租户及节点作用域查询和分页；接口详情读取原观察并经明确预览执行身份确认。切换范围立即撤下旧数据，完整空列表与未知/不完整、过期、失权及断线分别显示；两个不同命名数据集通过正式 serve 浏览器操作，不模拟成功。仅本清单与确认切片，绑定编辑、对象和审计等后续流程继续由父任务交付。
+    source:
+      - icsm-114
+      - icsm-115
+      - icsm-116
+    dependsOn:
+      - icsm-1058
+      - icsm-911
+    lifecycle: accepted
+    readiness: ready

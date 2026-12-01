@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1107",
+  "evidence": "icsm-1108",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "11c4b29cc6a1b3a83637fc66bf1c5958ea69bec9",
+    "implementationTree": "0b6cca79b24dae65a1ca6d7ed70a99434d63b5bb",
+    "scope": "已有清单/确认功能界面收尾、真实浏览器验收及前端功能接手合同；排除预存未提交文件，不含本结果 JSON。"
+  },
+  "environment": {
+    "controlPlane": "Go 1.27.4；Ory Kratos 26.2.0、PostgreSQL 17.7、独立双 etcd 3.6.17、两个真实 serve 进程。",
+    "browser": "Chromium 148、Playwright Core 1.55.0；浏览器连第一副本，测试通过第二副本核对持久结果。",
+    "isolation": "rootless Docker 29.9.3 network-none；浏览器单独只有回环的用户/网络域，仅访问固定 TLS 控制桥，Node 转发使用固定隔离证书 CA。",
+    "fixtures": "每租户独立 Ed25519 密钥及作用域 mTLS，合成 Linux 观察和实际 CLI 登记的两接入点角色；真实正式会话、来源收录、明确身份确认和授权账本。"
+  },
+  "runs": [
+    {
+      "command": "DOCKER_HOST=<private rootless daemon> SWITCHYARD_ETCD_TEST_BINARY=<verified etcd 3.6.17> SWITCHYARD_CHROMIUM=<cached Chromium 148> internal/integration/orykratos/test_isolated.sh serve-inventory-console",
+      "exit": 0,
+      "testDurationSeconds": 14.64,
+      "transcriptSha256": "0f69b29484428ef212e2edee54fc46f5ecf439f71c8092b0ead399ffd49b3ffa",
+      "scope": "真实浏览器登录、节点与独立接入点角色、两套不同命名作用域、八加一接口分页、真实入库后丢弃 ACK 的精确确认重试、未知链路、离线过期呈现、实际枚举及确认授权撤销、跨进程原观察与确认核对和移动宽度。"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "dc8c3d25a8a8aaacbd3d63b67dd9128310fed0d6",
+      "transcriptSha256": "de4a3033f034c742df3b00e01e58b31c3d59988b028b1bafabb79570303d2c3b",
+      "scope": "全仓 Go 格式/vet/测试、API 一致性、前端 16 项测试/类型检查/构建、规范/链接/工作区检查；随后仅补本结果并通过 CLI 验收子任务。"
+    }
+  ],
+  "verified": [
+    "节点、角色和接口均由正式授权 ListInventory 获取；切换租户即撤下原行，借用另一租户节点拒绝。",
+    "两租户的节点/命名空间、原生名和角色别名不同；各九个接口按八加一分页，上一页回到相同原件，不合并不同快照。两个接入点角色保持独立且未托管。",
+    "身份确认先显示精确接口/观察时间/原修订和效果。代理转发实际请求并核对成功后丢弃响应，原操作号/完整正文重试得到第一确认修订；第二副本只看到一个已确认接口和真实操作主体。",
+    "原生链路 unknown 保持未知，接口确认不变成出口可达或流量托管。离线刷新标记最后结果过期并禁用确认，重新联网后读取原确认。",
+    "实际授权命令撤销首租户接口枚举，刷新立即清空受保护行，次租户仍可读。另撤销次租户确认权限，失败写入移除确认预览和详情，独立清单权限继续有效。",
+    "第二进程核对两个来源的原观察摘要、快照均未因确认或撤权改变；移动视口没有整页横向溢出。",
+    "前端规范补全角色绑定/解绑、对象库、出口、规则、安装、审计与租户操作的功能/API/权限/版本/错误及验收合同，明确缺失后端能力。按用户新要求，后续 agent 不扩写页面或主导视觉，前端负责人接手最终实现。"
+  ],
+  "limitations": [
+    "两租户使用同一明确获授权的真实人类账户，未创建第二个人类账号。",
+    "原生接口观察为合成签名数据；本轮未重新验证真实三平台采集、网关探测、原生安装或数据面报文。浏览器故障为真实离线和真实成功请求的 ACK 丢失，未模拟成功响应。",
+    "未等待两分钟自然观察到期；浏览器验收覆盖离线后的过期呈现。完整空/不完整集合、跨范围和非法响应由客户端边界测试覆盖，不冒充完整 UX 或辅助技术审计。",
+    "本批收尾既有清单/确认界面；完整绑定/对象/出口/审计页面和整体产品验收仍未完成。新增功能文档是实现要求，不等同于已交付页面。",
+    "MCP 接线未变，不运行 mcp-smoke。"
+  ]
+}

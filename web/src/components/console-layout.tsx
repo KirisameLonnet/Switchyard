@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import '../pages/policies.css';
 
 type Props = {
-  page: 'policies' | 'installations';
+  page: 'subjects' | 'nodes' | 'policies' | 'installations';
   context?: string[];
   busy?: boolean;
   loggingOut?: boolean;
@@ -20,6 +20,8 @@ export function ConsoleLayout({ page, context, busy, loggingOut, onLogout, child
           <strong className="policy-brand">Switchyard</strong>
           <nav aria-label="管理导航">
             <Menu mode="inline" selectedKeys={[page]} items={[
+              { key: 'subjects', label: <a href="/subjects">接入角色</a> },
+              { key: 'nodes', label: <a href="/nodes">节点与接口</a> },
               { key: 'policies', label: <a href="/policies">策略包</a> },
               { key: 'installations', label: <a href="/installations">安装记录</a> },
             ]} />

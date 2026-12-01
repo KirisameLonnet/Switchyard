@@ -74,6 +74,14 @@ async function main() {
       return preview;
     }
 
+    if (process.env.TEST_INVENTORY_CONSOLE === 'serve-inventory-console') {
+      stage = 'inventory login';
+      await require('./inventory.cjs')(await login(), name => { stage = name; });
+      assert.deepEqual(pageErrors, []);
+      assert.deepEqual(external, []);
+      return;
+    }
+
     const routedVerification = {
       '1': verifyInstallations,
       '2': verifyInstallations.verifyConflict,
