@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/netip"
 	"slices"
 
 	"switchyard/internal/domain"
@@ -45,15 +46,15 @@ type OpenWrtForwardCapabilities struct {
 }
 
 type OpenWrtForwardCapability struct {
-	NodeID      string                          `json:"nodeId"`
-	NamespaceID string                          `json:"namespaceId"`
-	OwnerTenant string                          `json:"ownerTenant"`
-	System      string                          `json:"systemVersion"`
-	Target      string                          `json:"target"`
-	Lease       domain.OpenWrtForwardLease      `json:"lease"`
-	Expected    domain.OpenWrtForwardBlockPrior `json:"expected"`
-	PreviousReceiptDigest string                 `json:"previousReceiptSha256,omitempty"`
-	Remove                 bool                   `json:"remove,omitempty"`
+	NodeID                string                          `json:"nodeId"`
+	NamespaceID           string                          `json:"namespaceId"`
+	OwnerTenant           string                          `json:"ownerTenant"`
+	System                string                          `json:"systemVersion"`
+	Target                string                          `json:"target"`
+	Lease                 domain.OpenWrtForwardLease      `json:"lease"`
+	Expected              domain.OpenWrtForwardBlockPrior `json:"expected"`
+	PreviousReceiptDigest string                          `json:"previousReceiptSha256,omitempty"`
+	Remove                bool                            `json:"remove,omitempty"`
 }
 
 // ValidOpenWrtForwardScope checks the identity that may own one root fw4 lease.
@@ -93,15 +94,9 @@ func compileOpenWrtBlocks(tenant string, manifest domain.SnapshotManifest, byKin
 			return empty, CompileDiagnostic{Code: "ownership-conflict", NodeID: ingress.NodeID, Field: "inventory.ingress", Details: "one root network namespace per OpenWrt node is required"}
 		}
 	}
-	blocks := map[compileNodeScope][]domain.LinuxForwardBlock{}
-	if len(inventory.Ingress) != 0 {
-		var err error
-		blocks, err = blockClassifications(tenant, inventory.Ingress)
-		if err != nil {
-			return empty, err
-		}
-	} else if inventory.Ingress == nil {
-		return empty, CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "an explicit scoped ingress list is required"}
+	blocks, err := classifyBlockIngress(tenant, inventory.Ingress)
+	if err != nil {
+		return empty, err
 	}
 	for _, row := range capability.Nodes {
 		scope := compileNodeScope{row.NodeID, row.NamespaceID}

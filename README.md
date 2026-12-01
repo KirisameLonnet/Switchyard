@@ -228,6 +228,10 @@ OpenWrt 双栈源阻断支持 `switchyard.openwrt-block.release.v1` 编译和正
 
 给安装命令追加 `--sign-key FILE` 可从已核对的原生安装生成签名回执。签名文件为独立权威为该作用域登记的 Ed25519 种子。将命令输出持久保存，再通过 `switchyard node-openwrt-report --config RECEIVER_FILE --receipt SIGNED_FILE` 上报 Work。接收端使用 `address`、`caPem`、`clientCertFile`、`clientKeyFile` 和可选 `tlsServerName`，并通过 `routedReceiptNodes` 绑定客户端证书作用域。Work 在精确签名收录后显示确认，两个副本可确认同一回执的重试。[OpenWrt 签名 Work 回执验收](verification/openwrt-fw4-work-receipt-2026-11-26.json)
 
+更新同一 OpenWrt 租约前，保留最近已由 Work 确认的签名回执，执行 `node-openwrt-inspect --fw4-lease FILE` 采集当前原生前置状态。登记更高输入代次，在该能力节点加入 `previousReceiptSha256`，即原签名回执单行 JSON 去掉末尾换行后的 SHA-256。更新提供完整的新受管源。删除本租约的阻断规则时提供 `remove: true`，并从清单移除本作用域的受管源。删除后保留中性链和既有 UCI 挂接，流量回到原生规则求值。
+
+按原资源的当前修订预览并提交目标。后继 `authorize-block` 许可增加 `previousRevision`，固定最近实际确认的修订，同时指定新的 `targetRevision` 和 Work。节点私有配置增加同一 `targetRevision`，读取原先的作用域操作索引、当前指针、输入围栏及镜像，并将两个安装键替换为 `initial-block-successor/<revision>` 与 `initial-block-successor/<revision>-artifact`。节点走相同的预检、应用、签名和上报入口。失败后以本地日志和原生状态为准核对回退，Work 保留上次确认。若相同对象被外部修改，节点保留冲突现场并停止写入，由运维核对本地日志及规则。旧许可随目标或输入推进失效，历史回执仍可重放。[同租约更新、删除与故障恢复验收](verification/openwrt-fw4-successor-2026-12-01.json)
+
 真实 OpenWrt 来宾整机重启后，原生启动加载已确认的声明和 procd 服务。netifd 接口实际 down/up 并重载 fw4 后，双栈阻断声明及挂接仍可核对。未确认批次在新启动代次恢复本批原片段，保留独立 UCI 编辑。[OpenWrt 整机重启和接口循环验收](verification/openwrt-fw4-native-reboot-2026-11-26.json)
 
 OpenWrt 的 procd 服务持续核对已确认策略的网桥绑定、受管声明和活动规则。实际网桥被移除时报告未知，改绑或受管声明发生外部修改时报出冲突，恢复原配置后再次核对。[OpenWrt 设备重建和原生状态验收](verification/openwrt-native-fw4-health-2026-11-26.json)

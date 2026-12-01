@@ -86,6 +86,12 @@ func ActivateFW4BlockChange(ctx context.Context, change FW4BlockChange, authoriz
 	if err := authorize(); err != nil {
 		return empty, err
 	}
+	if change.Plan.PreviousReceiptDigest != "" {
+		fresh, err := ObserveFW4ForwardLease(ctx, change.Plan.Lease)
+		if err != nil || priorFW4BlockState(fresh) != change.Plan.Expected {
+			return empty, errors.Join(ErrChanged, err)
+		}
+	}
 	name := fw4DefinitionsFilename(current.Chain)
 	if err := swapFW4Fragment(int(dir.Fd()), name, change.OriginalFragment, compiler.RenderOpenWrtFW4Block(change.Plan)); err != nil {
 		return empty, err
@@ -117,17 +123,24 @@ func ObserveInstalledFW4Block(ctx context.Context, plan domain.OpenWrtForwardBlo
 		return empty, errors.Join(ErrChanged, err)
 	}
 	dump, _, err := parseManagedFW4Chain(raw, current.Chain)
-	if err != nil || len(dump.Entries) != len(plan.SourcePrefixes)+2 {
+	if err != nil || !matchesFW4BlockPlan(dump, plan) {
 		return empty, ErrFW4Readback
+	}
+	return current, nil
+}
+
+func matchesFW4BlockPlan(dump fw4ChainDump, plan domain.OpenWrtForwardBlockPlan) bool {
+	if len(dump.Entries) != len(plan.SourcePrefixes)+2 {
+		return false
 	}
 	for i, prefix := range plan.SourcePrefixes {
 		rule := dump.Entries[i+2].Rule
 		if rule.Comment != "switchyard:"+plan.Lease.LeaseID+":block:"+strconv.Itoa(i) ||
 			!expectedFW4BlockExpressions(rule.Expr, plan.Expected.L3Device, prefix) {
-			return empty, ErrFW4Readback
+			return false
 		}
 	}
-	return current, nil
+	return true
 }
 
 // RestoreFW4BlockChange applies the inverse to the one owned declaration. A
@@ -163,6 +176,25 @@ func RestoreFW4BlockChange(ctx context.Context, change FW4BlockChange) error {
 	current, _, err := readFW4Fragment(int(dir.Fd()), name)
 	if err != nil {
 		return err
+	}
+	if change.Plan.PreviousReceiptDigest != "" {
+		// A reload replaces active fw4 rules. Refuse it when an external
+		// editor changed the managed chain or its attachment.
+		forward, err := readActiveFW4Chain(ctx, "forward")
+		if err != nil {
+			return err
+		}
+		if !startsWithFW4Jump(forward, chain, "switchyard:"+change.Plan.Lease.LeaseID+":forward") {
+			return ErrFW4FragmentConflict
+		}
+		active, err := readActiveFW4Chain(ctx, chain)
+		if err != nil {
+			return err
+		}
+		dump, digest, err := parseManagedFW4Chain(active, chain)
+		if err != nil || digest != change.OriginalActiveDigest && !matchesFW4BlockPlan(dump, change.Plan) {
+			return errors.Join(ErrFW4FragmentConflict, err)
+		}
 	}
 	if bytes.Equal(current, change.OriginalFragment) {
 		if _, err := os.Lstat(nativeFW4State); err == nil && nativeFW4OriginalActive(ctx, change, chain) {

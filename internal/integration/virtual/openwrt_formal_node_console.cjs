@@ -50,6 +50,16 @@ async function run() {
   socket.on('error', err => { exit = err; });
   socket.on('end', () => { exit ||= new Error('OpenWrt serial disconnected'); });
   function send(line) { socket.write(`${line}\r`); }
+  async function checkPackets(phase) {
+    writeFileSync(join(directory, `packets-${phase}`), '', { flag: 'wx', mode: 0o600 });
+    await until(() => {
+      if (existsSync(join(directory, 'packet-in-failed')) || existsSync(join(directory, 'packet-out-failed'))) {
+        throw new Error(`An isolated packet peer failed during ${phase}`);
+      }
+      return existsSync(join(directory, `packets-${phase}-checked`));
+    }, 18000, `real ${phase} packet probes`);
+    send(`SWY_PACKET_CHECKED_${phase}`);
+  }
   async function read(pattern, timeout, step) {
     let found;
     await until(() => {
@@ -101,14 +111,7 @@ async function run() {
     if (result === 'before') {
       for (const phase of ['before', 'after']) {
         if (result !== phase) throw new Error(`Unexpected OpenWrt packet phase: ${result}`);
-        writeFileSync(join(directory, `packets-${phase}`), '', { flag: 'wx', mode: 0o600 });
-        await until(() => {
-          if (existsSync(join(directory, 'packet-in-failed')) || existsSync(join(directory, 'packet-out-failed'))) {
-            throw new Error(`An isolated packet peer failed during ${phase}`);
-          }
-          return existsSync(join(directory, `packets-${phase}-checked`));
-        }, 18000, `real ${phase} packet probes`);
-        send(`SWY_PACKET_CHECKED_${phase}`);
+        await checkPackets(phase);
         result = await read(boundary, 30000, 'native result after real packet probes');
         if (result === 'ready' && phase === 'before') {
           await runLuciBrowser();
@@ -140,6 +143,48 @@ async function run() {
     const status = await read(/^SWY_OPENWRT_EXIT=(\d+)\r?\n/m, 4000, 'exiting the native assertions');
     if (status !== '0') throw new Error(`OpenWrt native assertions exited with ${status}`);
     publish('/tmp/swy-openwrt-result.json', JSON.parse(result));
+    if (process.env.SWITCHYARD_OPENWRT_TEST_APPLY === 'successor') {
+      send('sh /tmp/swy/successor.sh; echo SWY_OPENWRT_EXIT=$?');
+      const packet = /^SWY_OPENWRT_(?:PACKETS|EXIT)=(.+)\r?\n/m;
+      if (await read(packet, 35000, 'established connections before successor') !== 'preupdate') {
+        throw new Error('Missing pre-update packet checkpoint');
+      }
+      await checkPackets('preupdate');
+      for (const phase of ['update', 'rollback', 'reboot', 'remove', 'conflict']) {
+        const nextBoundary = /^SWY_OPENWRT_(?:NEXT_OBSERVATION|NEXT_RESULT|EXIT)=(.+)\r?\n/m;
+        const observed = await read(nextBoundary, 35000, phase + ' native observation');
+        if (!observed.startsWith('{')) throw new Error('Missing successor observation during ' + phase);
+        publish('/tmp/swy-openwrt-' + phase + '-observation.json', JSON.parse(observed));
+        await until(() => {
+          try {
+            execFileSync('docker', ['exec', '--user', '10000', control, 'test', '-f', '/tmp/swy-openwrt-' + phase + '-issued'], { timeout: 4000 });
+            return true;
+          } catch { return false; }
+        }, 23000, phase + ' formal permit');
+        send('SWY_OPENWRT_NEXT_' + phase);
+        if (phase === 'reboot') {
+          const ready = await read(/^SWY_OPENWRT_(?:NEXT_REBOOT|EXIT)=(.+)\r?\n/m, 22000, 'unconfirmed successor before reboot');
+          if (ready !== 'ready') throw new Error('Missing reboot checkpoint');
+          await openShell();
+          await runGuestScript('successor.sh resume');
+        }
+        if (phase !== 'conflict') {
+          if (await read(packet, 45000, phase + ' packet checkpoint') !== phase) {
+            throw new Error('Missing packet checkpoint during ' + phase);
+          }
+          await checkPackets(phase);
+        }
+        const outcome = await read(nextBoundary, 36000, phase + ' native outcome');
+        const failed = ['rollback', 'reboot', 'conflict'].includes(phase);
+        if (failed ? outcome !== 'true' : !outcome.startsWith('{')) {
+          throw new Error('Native successor failed during ' + phase);
+        }
+        publish('/tmp/swy-openwrt-' + phase + '-result.json', JSON.parse(outcome));
+      }
+      if (await read(/^SWY_OPENWRT_EXIT=(\d+)\r?\n/m, 4000, 'successor assertions exit') !== '0') {
+        throw new Error('OpenWrt successor assertions failed');
+      }
+    }
   } finally {
     socket.destroy();
     await new Promise(resolve => log.end(resolve));

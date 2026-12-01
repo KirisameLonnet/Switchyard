@@ -131,6 +131,10 @@ func serveTestOpenWrtBlockRelease(t *testing.T, ctx context.Context, dir string,
 			}
 		}
 		verifyOpenWrtLiveApplication(t, ctx, p, awaitReport)
+		if os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "successor" {
+			verifyOpenWrtSuccessors(t, ctx, dir, config, intentStore, first, second, inputs, files, p, key, issue)
+			return
+		}
 	}
 	reader := nodeOpenWrtConfig{Authority: blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery},
 		Scope: domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}, OperationID: p.OperationID,

@@ -28,8 +28,8 @@ type InitialBlockPermit struct {
 // InitialBlockAssignment includes the artifact when the permit references
 // a release. The bytes have been scoped by the live intent authority.
 type InitialBlockAssignment struct {
-	Permit   InitialBlockPermit
-	Artifact []byte
+	Permit             InitialBlockPermit
+	Artifact           []byte
 	OpenWrtPredecessor *SignedOpenWrtBlockInstallation
 }
 

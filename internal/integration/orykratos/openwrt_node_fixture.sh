@@ -19,6 +19,12 @@ prepare_formal_openwrt_node() {
       prepare_openwrt_packet_fixture
       ;;
     signed-receipt) cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh" ;;
+    successor)
+      . "$root/internal/integration/orykratos/openwrt_packet_fixture.sh"
+      prepare_openwrt_packet_fixture
+      cp "$root/internal/integration/virtual/openwrt_report_guest.sh" "$work/openwrt-payload/report.sh"
+      cp "$root/internal/integration/virtual/openwrt_successor_guest.sh" "$work/openwrt-payload/successor.sh"
+      ;;
     health) cp "$root/internal/integration/virtual/openwrt_fw4_health_guest.sh" "$work/openwrt-payload/health.sh" ;;
     normal|timeout|conflict|confirmed-reboot|pending-reboot) ;;
     *) return 1 ;;
@@ -49,13 +55,14 @@ exercise_formal_openwrt_node() {
   test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$pg")" = none
   case "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" in
     confirmed-reboot|pending-reboot) set -- ;;
-    traffic|traffic-uci|traffic-luci)
+    traffic|traffic-uci|traffic-luci|successor)
       run_openwrt_packet_peers
-      set -- -no-reboot \
+      set -- \
         -netdev dgram,id=ingress,local.type=unix,local.path=/exchange/in-router.sock,remote.type=unix,remote.path=/exchange/in-peer.sock \
         -device virtio-net-pci,netdev=ingress,mac=52:54:00:31:00:01 \
         -netdev dgram,id=egress,local.type=unix,local.path=/exchange/out-router.sock,remote.type=unix,remote.path=/exchange/out-peer.sock \
         -device virtio-net-pci,netdev=egress,mac=52:54:00:31:00:02
+      if [ "${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" != successor ]; then set -- -no-reboot "$@"; fi
       ;;
     *) set -- -no-reboot ;;
   esac

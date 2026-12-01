@@ -247,7 +247,15 @@ func freezeCompileInputs(tenant, version string, snapshots []domain.Snapshot) (d
 }
 
 func blockClassifications(tenant string, inventory []compileIngress) (map[compileNodeScope][]domain.LinuxForwardBlock, error) {
-	if len(inventory) == 0 || len(inventory) > 1024 {
+	blocks, err := classifyBlockIngress(tenant, inventory)
+	if err == nil && len(blocks) == 0 {
+		err = CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "no scoped ingress role"}
+	}
+	return blocks, err
+}
+
+func classifyBlockIngress(tenant string, inventory []compileIngress) (map[compileNodeScope][]domain.LinuxForwardBlock, error) {
+	if inventory == nil || len(inventory) > 1024 {
 		return nil, CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "ingress inventory is missing or exceeds the supported bound"}
 	}
 	type observedPrefix struct {
@@ -290,9 +298,6 @@ func blockClassifications(tenant string, inventory []compileIngress) (map[compil
 				blocks[scope] = append(blocks[scope], domain.LinuxForwardBlock{SubjectID: ingress.SubjectID, Interface: ingress.Interface, Source: prefix})
 			}
 		}
-	}
-	if len(blocks) == 0 {
-		return nil, CompileDiagnostic{Code: "stale-input", Field: "inventory.ingress", Details: "no scoped ingress role"}
 	}
 	return blocks, nil
 }

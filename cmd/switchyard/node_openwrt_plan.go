@@ -16,15 +16,17 @@ import (
 )
 
 type nodeOpenWrtConfig struct {
-	Authority   blockAuthorityConfig       `json:"authority"`
-	Scope       domain.NodeRecoveryScope   `json:"scope"`
-	Lease       domain.OpenWrtForwardLease `json:"lease"`
-	OperationID string                     `json:"operationId"`
+	Authority      blockAuthorityConfig       `json:"authority"`
+	Scope          domain.NodeRecoveryScope   `json:"scope"`
+	Lease          domain.OpenWrtForwardLease `json:"lease"`
+	OperationID    string                     `json:"operationId"`
+	TargetRevision uint64                     `json:"targetRevision,omitempty"`
 }
 
 type nodeOpenWrtAssignment struct {
-	Permit   domain.InitialBlockPermit         `json:"permit"`
-	Artifact compiler.OpenWrtBlockNodeArtifact `json:"artifact"`
+	Permit      domain.InitialBlockPermit              `json:"permit"`
+	Artifact    compiler.OpenWrtBlockNodeArtifact      `json:"artifact"`
+	Predecessor *domain.SignedOpenWrtBlockInstallation `json:"predecessor,omitempty"`
 }
 
 type nodeOpenWrtReader struct {
@@ -49,7 +51,13 @@ func (r *nodeOpenWrtReader) read(ctx context.Context) (nodeOpenWrtAssignment, er
 	var empty nodeOpenWrtAssignment
 	config := r.config
 	scope := config.Scope
-	assigned, err := r.authority.Read(ctx, r.intent, config.Authority.Intent.Root, scope.TenantID, scope.NodeID, scope.NamespaceID, config.OperationID)
+	var assigned domain.InitialBlockAssignment
+	var err error
+	if config.TargetRevision == 0 {
+		assigned, err = r.authority.Read(ctx, r.intent, config.Authority.Intent.Root, scope.TenantID, scope.NodeID, scope.NamespaceID, config.OperationID)
+	} else {
+		assigned, err = r.authority.ReadOpenWrtSuccessor(ctx, r.intent, config.Authority.Intent.Root, scope.TenantID, scope.NodeID, scope.NamespaceID, config.OperationID, config.TargetRevision)
+	}
 	if err != nil {
 		return empty, err
 	}
@@ -61,7 +69,7 @@ func (r *nodeOpenWrtReader) read(ctx context.Context) (nodeOpenWrtAssignment, er
 	if err != nil || artifact.Plan.Program.Lease != config.Lease {
 		return empty, etcd.ErrBlockRelease
 	}
-	return nodeOpenWrtAssignment{Permit: p, Artifact: artifact}, nil
+	return nodeOpenWrtAssignment{Permit: p, Artifact: artifact, Predecessor: assigned.OpenWrtPredecessor}, nil
 }
 
 func runNodeOpenWrtPlan(args []string, out io.Writer) error {

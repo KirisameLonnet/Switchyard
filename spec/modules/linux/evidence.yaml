@@ -14,3 +14,24 @@ evidence:
       - icsm-1056
     limitations:
       - 只覆盖 Linux 原生阶段后继；双平台同拓扑后继、在途 TCP 与更高权威接管仍待验收，icsm-1056 保持 active。
+  - id: icsm-1109
+    title: OpenWrt 同租约后继更新、删除与真实双栈故障恢复
+    kind: test
+    result: supports
+    coverage: applicable
+    configuration: OpenWrt 25.12.6 x86/64 原镜像，QEMU/KVM 同一可重启来宾；两个隔离原生 TCP 端点；Go 1.27.4、真实双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和独立双 etcd 3.6.17。
+    scenario: 在原生首次签名确认后执行正式修订 2 的双栈源替换，两个既有 TCP 连接开始被阻断，旧范围恢复转发，独立原生拒绝保留。修订 3 重载故障后回退上一版片段、活动链和原日志，保留独立匿名及命名 UCI 节。修订 4 在真实 fw4 已激活但尚未确认时重启，原生 procd 恢复修订 2。修订 5 显式移除专用阻断，双栈继续按原生规则转发；重放原签名不回退 Work。修订 6 发生外部活动链编辑，节点保留现场且报告冲突，两副本保持上一确认水位。
+    version: base 7975a25；verification/openwrt-fw4-successor-2026-12-01.json 记录源码及复现参数。
+    strength: strong
+    activity: verification
+    method: 同一真实 OpenWrt 来宾内完成 fw4 预检、reload、procd 启动恢复及活动规则读回，两端点实际双栈流量并由正式双 Work 核对签名及修订。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1062
+      - icsm-90
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 一个 OpenWrt 25.12.6 x86/64 租约，阻断声明后继及删除。删除保留中性 UCI 挂接，路由出口、不同固件、物理设备和跨权威接管另验。
+      - 故障注入通过隔离来宾短时包装 fw4，实际原生重载、内核规则、整机重启和报文均执行。外部活动链冲突留在本地，未声称中央已确认或自动消除冲突。

@@ -80,6 +80,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if mode == pfLiveServeMode && opnsenseRebootFixture() {
 		deadline = 220 * time.Second
 	}
+	if mode == openWrtLiveServeMode && os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "successor" {
+		deadline = 240 * time.Second
+	}
 	if mode == pfLiveServeMode && opnsensePowerCutFixture() {
 		deadline = 270 * time.Second
 	}

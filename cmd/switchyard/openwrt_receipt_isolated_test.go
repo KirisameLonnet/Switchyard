@@ -29,7 +29,8 @@ const openWrtGuestReport = "/tmp/swy-openwrt-report"
 const openWrtGuestReported = "/tmp/swy-openwrt-reported"
 
 func openWrtReceiptFixture(mode string) bool {
-	return mode == openWrtLiveServeMode && os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "signed-receipt"
+	profile := os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY")
+	return mode == openWrtLiveServeMode && (profile == "signed-receipt" || profile == "successor")
 }
 
 func verifyOpenWrtNativeReceipt(t *testing.T, ctx context.Context, dir string, intent *clientv3.Client,
@@ -115,6 +116,9 @@ func verifyOpenWrtNativeReceipt(t *testing.T, ctx context.Context, dir string, i
 	if len(h) != 1 || len(w) != 1 || h[0].CreateRevision != h[0].ModRevision || w[0].CreateRevision != h[0].ModRevision ||
 		w[0].ModRevision != h[0].ModRevision || !bytes.Equal(h[0].Value, exact) || !bytes.Equal(w[0].Value, exact) {
 		t.Fatal("OpenWrt did not publish and replay the exact atomic Work confirmation")
+	}
+	if os.Getenv("SWITCHYARD_OPENWRT_TEST_APPLY") == "successor" {
+		return
 	}
 	// A rewrite using the original bytes loses the binding to the atomic transaction.
 	if _, err := intent.Put(ctx, watermark, string(exact)); err != nil {

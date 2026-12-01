@@ -58,7 +58,7 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 	result, err := agent.ApplyOpenWrtBlock(ctx, management, func(ctx context.Context) (agent.OpenWrtBlockAssignment, error) {
 		row, err := reader.read(ctx)
 		permit = row.Permit
-		return agent.OpenWrtBlockAssignment{Permit: row.Permit, Plan: row.Artifact.Plan.Program}, err
+		return agent.OpenWrtBlockAssignment{Permit: row.Permit, Plan: row.Artifact.Plan.Program, Predecessor: row.Predecessor}, err
 	})
 	if err != nil {
 		return err

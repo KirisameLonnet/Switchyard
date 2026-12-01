@@ -13653,7 +13653,7 @@ tasks:
       - icsm-1060
   - id: icsm-1062
     title: 交付 OpenWrt 同租约受管声明的正式后继更新和删除
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-973
@@ -13662,16 +13662,10 @@ tasks:
       - icsm-90
       - icsm-92
       - icsm-132
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
-    claim:
-      by: switchyard-dev@finicky-vampirebat@finicky-vampirebat#finicky-vampirebat
-      host: gpu-desktop
-      worktree: finicky-vampirebat
-      branch: finicky-vampirebat
-      since: 2026-12-01T01:52:28.237Z
-      until: 2026-12-01T13:52:28.237Z
-      epoch: 1
+    notes: 1109 已验证真实 OpenWrt 双栈源替换、既有 TCP、原生拒绝与独立配置保留、重载故障和整机重启回退、显式删除、原历史回执重放及同对象活动链冲突。正式双 Work 与活动规则、原生报文及本地日志一致。本任务限同租约阻断声明，OpenWrt 路由出口及跨权威恢复另验。
+
   - id: icsm-1063
     title: 交付 OpenWrt 受控原生路由出口与平台故障验收
     status: ready

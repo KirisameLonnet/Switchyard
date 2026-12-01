@@ -120,7 +120,7 @@ func verifyOpenWrtLiveApplication(t *testing.T, ctx context.Context, permit doma
 		}
 	}
 	switch profile {
-	case "normal", "", "signed-receipt", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci", "health":
+	case "normal", "", "signed-receipt", "successor", "confirmed-reboot", "traffic", "traffic-uci", "traffic-luci", "health":
 		p := reported.Receipt
 		if reported.Phase != "verified" || p == nil || p.WorkID != permit.ReleaseWorkID || p.OperationID != permit.OperationID ||
 			p.PlanHash != permit.PlanHash || p.TargetRevision != permit.TargetRevision || len(p.ActiveChainDigest) != 64 || len(p.ManagementDigest) != 64 {

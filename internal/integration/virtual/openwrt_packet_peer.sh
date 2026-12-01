@@ -113,3 +113,33 @@ for session_pid in $session_pids; do wait "$session_pid"; done
 session_pids=''
 echo 'Real IPv4 and IPv6 endpoints traversed OpenWrt before install. Active fw4 blocked both managed sources and preserved independent allowed and native denied traffic.'
 touch /exchange/packets-after-checked
+
+if [ "$profile" = successor ]; then
+  wait_signal packets-preupdate
+  /probe session 10.0.1.42 198.51.100.2:18081 /exchange/packets-update /exchange/successor-v4-ready drop &
+  session_pids="$session_pids $!"
+  /probe session 2001:db8:9::42 '[2001:db8:2::2]:18081' /exchange/packets-update /exchange/successor-v6-ready drop &
+  session_pids="$session_pids $!"
+  wait_signal successor-v4-ready
+  wait_signal successor-v6-ready
+  touch /exchange/packets-preupdate-checked
+
+  for phase in update rollback reboot remove; do
+    wait_signal "packets-$phase"
+    allowed 10.0.0.42 198.51.100.2
+    allowed 2001:db8:1::42 '[2001:db8:2::2]'
+    denied 10.0.0.42 198.51.100.2 18082 -gt 0
+    denied 2001:db8:1::42 '[2001:db8:2::2]' 18082 -gt 0
+    if [ "$phase" = remove ]; then
+      allowed 10.0.1.42 198.51.100.2
+      allowed 2001:db8:9::42 '[2001:db8:2::2]'
+    else
+      denied 10.0.1.42 198.51.100.2 18081 -eq 28
+      denied 2001:db8:9::42 '[2001:db8:2::2]' 18081 -eq 28
+    fi
+    for session_pid in $session_pids; do wait "$session_pid"; done
+    session_pids=''
+    touch "/exchange/packets-$phase-checked"
+  done
+  echo 'OpenWrt successors changed dual-stack forwarding for new and established connections, preserved native service denial and restored native forwarding on removal.'
+fi

@@ -22,12 +22,12 @@ type OpenWrtForwardBlockPrior struct {
 }
 
 type OpenWrtForwardBlockPlan struct {
-	SchemaVersion  string                   `json:"schemaVersion"`
-	Lease          OpenWrtForwardLease      `json:"lease"`
-	Expected       OpenWrtForwardBlockPrior `json:"expected"`
-	SourcePrefixes []netip.Prefix           `json:"sourcePrefixes"`
-	PreviousReceiptDigest string            `json:"previousReceiptSha256,omitempty"`
-	Remove                 bool              `json:"remove,omitempty"`
+	SchemaVersion         string                   `json:"schemaVersion"`
+	Lease                 OpenWrtForwardLease      `json:"lease"`
+	Expected              OpenWrtForwardBlockPrior `json:"expected"`
+	SourcePrefixes        []netip.Prefix           `json:"sourcePrefixes"`
+	PreviousReceiptDigest string                   `json:"previousReceiptSha256,omitempty"`
+	Remove                bool                     `json:"remove,omitempty"`
 }
 
 func (l OpenWrtForwardLease) Valid() bool {

@@ -25,7 +25,7 @@ func validOpenWrtBlockReceipt(proof domain.SignedOpenWrtBlockInstallation, head 
 	return valid && found && installation.AuthorityGeneration == head.Generation && proof.Verify(head.AuthorityID, signer) == nil
 }
 
-// RecordOpenWrtBlockInstallation atomically confirms the first scoped fw4
+// RecordOpenWrtBlockInstallation atomically confirms a scoped fw4
 // installation against the exact assignment, inputs and released declaration.
 func (s *Store) RecordOpenWrtBlockInstallation(ctx context.Context, proof domain.SignedOpenWrtBlockInstallation) error {
 	if s == nil || s.writer == nil || ctx == nil {
@@ -51,7 +51,7 @@ func (s *Store) RecordOpenWrtBlockInstallation(ctx context.Context, proof domain
 
 func (s *Store) recordOpenWrtBlockInstallation(ctx context.Context, installation domain.OpenWrtBlockInstallation, raw []byte) (bool, error) {
 	p := installation.Permit
-	key := blockPermitKey(s.root, p.TenantID, p.NodeID, p.NamespaceID)
+	key := blockAssignmentKey(s.root, p)
 	operation := blockOperationKey(s.root, p.TenantID, p.OperationID)
 	history, watermark := openWrtBlockReceiptKeys(s.root, installation.Scope(), p.OperationID)
 	response, err := s.txn(ctx).Then(clientv3.OpGet(history), clientv3.OpGet(watermark)).Commit()
@@ -62,10 +62,33 @@ func (s *Store) recordOpenWrtBlockInstallation(ctx context.Context, installation
 	if err != nil {
 		return false, domain.ErrOpenWrtBlockReceipt
 	}
-	if rows[0] != nil || rows[1] != nil {
-		if immutableKV(rows[1]) && sameDurableAssignment(rows[1], rows[0]) && bytes.Equal(rows[0].Value, raw) {
-			return false, nil
+	if rows[0] != nil {
+		if !durableAuthRecord(rows[0], maxRoutedReceipt) || !immutableKV(rows[0]) || !bytes.Equal(rows[0].Value, raw) {
+			return false, domain.ErrOpenWrtBlockReceipt
 		}
+		var latest domain.SignedOpenWrtBlockInstallation
+		if !durableAuthRecord(rows[1], maxRoutedReceipt) || decode(rows[1].Value, &latest) != nil ||
+			!validOpenWrtBlockReceipt(latest, s.writer.head, installation.Scope()) ||
+			latest.Installation.Permit.ReleaseResourceID != p.ReleaseResourceID || latest.Installation.Permit.LeaseID != p.LeaseID ||
+			latest.Installation.Permit.TargetRevision < p.TargetRevision {
+			return false, domain.ErrOpenWrtBlockReceipt
+		}
+		if latest.Installation.Permit.TargetRevision == p.TargetRevision && !sameDurableAssignment(rows[1], rows[0]) ||
+			latest.Installation.Permit.TargetRevision > p.TargetRevision && rows[0].ModRevision >= rows[1].ModRevision {
+			return false, domain.ErrOpenWrtBlockReceipt
+		}
+		latestHistory, _ := openWrtBlockReceiptKeys(s.root, installation.Scope(), latest.Installation.Permit.OperationID)
+		reply, err := s.txn(ctx).If(recordCondition(watermark, rows[1]), recordCondition(history, rows[0])).Then(clientv3.OpGet(latestHistory)).Commit()
+		if err != nil || !reply.Succeeded {
+			return err == nil, err
+		}
+		proof, err := transactionReads(reply.Responses, 1)
+		if err != nil || !sameDurableAssignment(rows[1], proof[0]) {
+			return false, domain.ErrOpenWrtBlockReceipt
+		}
+		return false, nil
+	}
+	if (rows[1] == nil) != (p.PreviousRevision == 0) {
 		return false, domain.ErrOpenWrtBlockReceipt
 	}
 	assignment, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
@@ -86,6 +109,13 @@ func (s *Store) recordOpenWrtBlockInstallation(ctx context.Context, installation
 		return false, domain.ErrOpenWrtBlockReceipt
 	}
 	conditions := append(artifact.conditions, recordCondition(history, nil), recordCondition(watermark, nil))
+	if p.PreviousRevision != 0 {
+		priorConditions, _, err := s.pinOpenWrtPredecessor(ctx, p, artifact.program)
+		if err != nil {
+			return false, err
+		}
+		conditions = append(append(artifact.conditions, recordCondition(history, nil)), priorConditions...)
+	}
 	confirmed, err := s.txn(ctx).If(conditions...).Then(clientv3.OpPut(history, string(raw)), clientv3.OpPut(watermark, string(raw))).Commit()
 	return err == nil && !confirmed.Succeeded, err
 }
@@ -98,7 +128,7 @@ func (s *Store) openWrtBlockWorkReadback(node *domain.RoutedNodeStatus, work wor
 	}
 	node.Phase = domain.RoutedInstallUnknown
 	var proof domain.SignedOpenWrtBlockInstallation
-	if !durableAuthRecord(watermark, maxRoutedReceipt) || !immutableKV(watermark) || decode(watermark.Value, &proof) != nil ||
+	if !durableAuthRecord(watermark, maxRoutedReceipt) || decode(watermark.Value, &proof) != nil ||
 		!validOpenWrtBlockReceipt(proof, s.writer.head, scope) {
 		return ""
 	}

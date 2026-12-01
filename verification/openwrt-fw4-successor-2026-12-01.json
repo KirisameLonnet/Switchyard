@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1062",
+  "evidence": "icsm-1109",
+  "coverage": "applicable",
+  "checkout": {
+    "baseCommit": "7975a256fb917dce76e6b256c5e66fc4d629c40a",
+    "implementationTree": "537c8504f4ddf9fc26ed958bde28fa9de03e05ee",
+    "scope": "同租约编译、后继授权、本地原生写入和回退、正式 Work 确认、原生夹具与运维文档。不含本结果 JSON。"
+  },
+  "environment": {
+    "platform": "OpenWrt 25.12.6 x86/64 签名原镜像，QEMU/KVM 同一可重启来宾。镜像 SHA-256 27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162。",
+    "controlPlane": "Go 1.27.4，双实际 serve、Ory Kratos 26.2.0、PostgreSQL 17.7、独立双 etcd 3.6.17，节点精确只读 mTLS 及独立节点签名。",
+    "isolation": "rootless Docker 29.9.3 network-none 控制域，两个各自网络命名空间的 Linux 原生 TCP 端点，经来宾入口和出口转发。管理链路独立。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=successor SWITCHYARD_QEMU_ROOT=<pinned toolkit> SWITCHYARD_OPENWRT_BASE_IMAGE=<verified 25.12.6 image> SWITCHYARD_OPENWRT_BASE_SHA256=<verified sha256> SWITCHYARD_ETCD_TEST_BINARY=<etcd 3.6.17> DOCKER_HOST=<private rootless daemon> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "testDurationSeconds": 90.87,
+      "transcriptSha256": "0b9ea22d35caace79b2f0e4dfa3fc81c0c08ac60fd689164382b80df5b4bfe9d",
+      "serialSha256": "57d3e068c3d0086b069d5eccba66f017a8cc2e7062c3c066c88a6545e0343d34"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "178b34e2e44b84780678f9da0eaabe0e7114b808",
+      "transcriptSha256": "3ab10b4c16e1d418d1c7dc8817b55bcddcd53beb0fc2d1841b67dc335b20411c",
+      "scope": "Go 格式、vet、测试，API 生成一致性，前端测试、类型检查与构建，规范、链接和工作区检查。随后仅补结果及任务验收。"
+    }
+  ],
+  "verified": [
+    "首次修订仍由原许可键及作用域制品安装并在两 Work 副本确认。后继许可固定原签名摘要、同租约、目标 Work 和更高输入代次，拒绝首版方式领取后继、错误前序和已失效的旧节点配置。",
+    "修订 2 取代原双栈源。之前允许的两个 TCP 连接使用原套接字继续请求时被阻断，原受管源恢复访问，原生独立服务拒绝保留。",
+    "修订 3 注入 fw4 reload 失败，并发增加独立的匿名及命名 UCI 规则。回退仅恢复本批片段，逐字节恢复原修订 2 本地日志，保留独立编辑和原生链。两 Work 均保持确认修订 2，实际报文仍匹配该修订。",
+    "修订 4 原生 reload 后、签名确认前重启虚拟机。对比不同内核 bootId 后，procd 恢复已验证的修订 2 日志、声明、活动规则及实际双栈转发，独立 UCI 编辑保留。",
+    "修订 5 明确删除专用阻断，空链与原跳转共存。前两个受管源集合恢复原生转发，原生拒绝继续生效。提交再次读取为 confirmed，首版 Work 为 superseded，历史精确重放不改变最新水位。",
+    "修订 6 在实际 reload 后由外部改变同一活动链，节点反馈本地 conflict 并保留外部编辑与候选声明，不发成功回执。两个 Work 仍只确认修订 5。"
+  ],
+  "limitations": [
+    "仅验证一个 OpenWrt 25.12.6 x86/64 租约，覆盖已有 fw4 挂接的阻断更新及删除、一个实际重启窗口及受控故障。支持范围不包括路由出口、物理设备、其他固件或跨权威接管。",
+    "故障注入仅在隔离来宾短时包装 fw4，实际执行原生操作及报文。外部链冲突记录在节点本地，此流程不自动清理或补签，也不把 Work 待确认显示为已安装。MCP 接线未改。"
+  ]
+}

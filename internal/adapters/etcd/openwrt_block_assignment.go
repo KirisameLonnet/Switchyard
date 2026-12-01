@@ -16,15 +16,17 @@ import (
 )
 
 type openWrtBlockRecord struct {
-	ReleaseRevision int64           `json:"releaseRevision"`
-	InputFence      string          `json:"inputFence"`
-	Artifact        json.RawMessage `json:"artifact"`
+	ReleaseRevision int64                                  `json:"releaseRevision"`
+	InputFence      string                                 `json:"inputFence"`
+	Artifact        json.RawMessage                        `json:"artifact"`
+	Predecessor     *domain.SignedOpenWrtBlockInstallation `json:"predecessor,omitempty"`
 }
 
 type openWrtBlockAssignment struct {
-	artifact   []byte
-	program    domain.OpenWrtForwardBlockPlan
-	conditions []clientv3.Cmp
+	artifact    []byte
+	program     domain.OpenWrtForwardBlockPlan
+	predecessor *domain.SignedOpenWrtBlockInstallation
+	conditions  []clientv3.Cmp
 }
 
 func (s *Store) pinOpenWrtBlockRelease(ctx context.Context, permit domain.InitialBlockPermit) ([]clientv3.Cmp, []byte, error) {
@@ -42,11 +44,63 @@ func (s *Store) pinOpenWrtBlockRelease(ctx context.Context, permit domain.Initia
 	if err != nil {
 		return nil, nil, ErrBlockRelease
 	}
-	raw, err := json.Marshal(openWrtBlockRecord{ReleaseRevision: release.releaseRevision, InputFence: release.inputFence, Artifact: projection})
+	conditions, predecessor, err := s.pinOpenWrtPredecessor(ctx, permit, artifact.Plan.Program)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, err := json.Marshal(openWrtBlockRecord{ReleaseRevision: release.releaseRevision, InputFence: release.inputFence, Artifact: projection, Predecessor: predecessor})
 	if err != nil || len(raw) > maxScopedBlockArtifact {
 		return nil, nil, ErrBlockRelease
 	}
-	return release.conditions, raw, nil
+	return append(release.conditions, conditions...), raw, nil
+}
+
+func (s *Store) validateOpenWrtPredecessor(permit domain.InitialBlockPermit, program domain.OpenWrtForwardBlockPlan, previous *domain.SignedOpenWrtBlockInstallation) bool {
+	if permit.PreviousRevision == 0 {
+		return previous == nil && program.PreviousReceiptDigest == "" && !program.Remove
+	}
+	if previous == nil {
+		return false
+	}
+	old := previous.Installation
+	scope := domain.NodeRecoveryScope{TenantID: permit.TenantID, NodeID: permit.NodeID, NamespaceID: permit.NamespaceID}
+	raw, err := json.Marshal(previous)
+	return err == nil && program.PreviousReceiptDigest == digestBytes(raw) && old.Scope() == scope &&
+		validOpenWrtBlockReceipt(*previous, s.writer.head, scope) && old.Permit.ReleaseResourceID == permit.ReleaseResourceID &&
+		old.Permit.TargetRevision == permit.PreviousRevision && old.Permit.InputGeneration < permit.InputGeneration &&
+		old.Permit.LeaseID == permit.LeaseID && old.DefinitionsDigest == program.Expected.DefinitionsDigest
+}
+
+func (s *Store) pinOpenWrtPredecessor(ctx context.Context, permit domain.InitialBlockPermit, program domain.OpenWrtForwardBlockPlan) ([]clientv3.Cmp, *domain.SignedOpenWrtBlockInstallation, error) {
+	if permit.PreviousRevision == 0 {
+		if !s.validateOpenWrtPredecessor(permit, program, nil) {
+			return nil, nil, ErrBlockRelease
+		}
+		return nil, nil, nil
+	}
+	scope := domain.NodeRecoveryScope{TenantID: permit.TenantID, NodeID: permit.NodeID, NamespaceID: permit.NamespaceID}
+	_, watermark := openWrtBlockReceiptKeys(s.root, scope, "")
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(watermark)).Commit()
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := transactionReads(reply.Responses, 1)
+	var previous domain.SignedOpenWrtBlockInstallation
+	if err != nil || !durableAuthRecord(rows[0], maxRoutedReceipt) || decode(rows[0].Value, &previous) != nil ||
+		!s.validateOpenWrtPredecessor(permit, program, &previous) || digestBytes(rows[0].Value) != program.PreviousReceiptDigest {
+		return nil, nil, ErrBlockRelease
+	}
+	history, _ := openWrtBlockReceiptKeys(s.root, scope, previous.Installation.Permit.OperationID)
+	conditions := []clientv3.Cmp{recordCondition(watermark, rows[0])}
+	reply, err = s.txn(ctx).If(conditions...).Then(clientv3.OpGet(history)).Commit()
+	if err != nil || !reply.Succeeded {
+		return nil, nil, ErrBlockRelease
+	}
+	proof, err := transactionReads(reply.Responses, 1)
+	if err != nil || !sameDurableAssignment(rows[0], proof[0]) {
+		return nil, nil, ErrBlockRelease
+	}
+	return append(conditions, recordCondition(history, proof[0])), &previous, nil
 }
 
 func (s *Store) readOpenWrtBlockAssignment(ctx context.Context, key, operation string, permit domain.InitialBlockPermit,
@@ -82,9 +136,10 @@ func (s *Store) readOpenWrtBlockAssignment(ctx context.Context, key, operation s
 		return empty, ErrBlockRelease
 	}
 	artifact, err := compiler.VerifyScopedOpenWrtBlockArtifact(record.Artifact, permit.TenantID, permit.NodeID, permit.NamespaceID, permit.PlanHash)
-	if err != nil || artifact.Plan.Program.Lease.LeaseID != permit.LeaseID || !validBlockPermit(permit, s.writer.epoch, time.Now()) {
+	if err != nil || artifact.Plan.Program.Lease.LeaseID != permit.LeaseID || !validBlockPermit(permit, s.writer.epoch, time.Now()) ||
+		!s.validateOpenWrtPredecessor(permit, artifact.Plan.Program, record.Predecessor) {
 		return empty, ErrBlockRelease
 	}
-	return openWrtBlockAssignment{artifact: record.Artifact, program: artifact.Plan.Program, conditions: append(conditions,
+	return openWrtBlockAssignment{artifact: record.Artifact, program: artifact.Plan.Program, predecessor: record.Predecessor, conditions: append(conditions,
 		recordCondition(scoped, rows[0]), recordCondition(keys.current, rows[1]), recordCondition(inputFence, rows[2]))}, nil
 }

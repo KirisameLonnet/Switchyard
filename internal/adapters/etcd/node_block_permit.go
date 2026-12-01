@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -52,6 +53,18 @@ func blockPermitKey(root, tenant, node, namespace string) string {
 		"/namespaces/" + component(namespace) + "/initial-block"
 }
 
+func openWrtSuccessorPermitKey(base string, revision uint64) string {
+	return base + "-successor/" + strconv.FormatUint(revision, 10)
+}
+
+func blockAssignmentKey(root string, permit domain.InitialBlockPermit) string {
+	key := blockPermitKey(root, permit.TenantID, permit.NodeID, permit.NamespaceID)
+	if permit.PreviousRevision != 0 {
+		return openWrtSuccessorPermitKey(key, permit.TargetRevision)
+	}
+	return key
+}
+
 func blockPermitExpiry(permit domain.InitialBlockPermit, epoch string) (time.Time, bool) {
 	expiry, err := time.Parse(time.RFC3339, permit.ExpiresAt)
 	return expiry, sandboxNodeID(permit.TenantID) && sandboxNodeID(permit.NodeID) && sandboxNodeID(permit.NamespaceID) &&
@@ -68,6 +81,18 @@ func validBlockPermit(permit domain.InitialBlockPermit, epoch string, now time.T
 // published operation it also reads the current target pointer and artifact
 // under the same authority. Recheck immediately before native mutation.
 func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operationID string) (domain.InitialBlockAssignment, error) {
+	return a.read(ctx, intent, root, tenant, node, namespace, operationID, 0)
+}
+
+// ReadOpenWrtSuccessor reads only the explicitly configured revision's keys.
+func (a *NodeBlockAuthority) ReadOpenWrtSuccessor(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operationID string, revision uint64) (domain.InitialBlockAssignment, error) {
+	if revision == 0 {
+		return domain.InitialBlockAssignment{}, ErrBlockPermit
+	}
+	return a.read(ctx, intent, root, tenant, node, namespace, operationID, revision)
+}
+
+func (a *NodeBlockAuthority) read(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operationID string, successor uint64) (domain.InitialBlockAssignment, error) {
 	empty := domain.InitialBlockAssignment{}
 	if a == nil || a.fence == nil || ctx == nil || intent == nil || root == "" ||
 		!sandboxNodeID(tenant) || !sandboxNodeID(node) || !sandboxNodeID(namespace) || !sandboxNodeID(operationID) {
@@ -75,13 +100,17 @@ func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, 
 	}
 	store := Store{client: intent, root: root, writer: a.fence}
 	key := blockPermitKey(root, tenant, node, namespace)
+	if successor != 0 {
+		key = openWrtSuccessorPermitKey(key, successor)
+	}
 	operation := blockOperationKey(root, tenant, operationID)
 	resp, err := store.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
 	if err != nil {
 		return empty, errors.Join(ErrBlockPermit, err)
 	}
 	permit, err := readBlockPermit(resp, key, tenant, node, namespace, operationID)
-	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
+	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) ||
+		(successor != 0) != (permit.PreviousRevision != 0) || successor != 0 && successor != permit.TargetRevision {
 		return empty, ErrBlockPermit
 	}
 	assignment := domain.InitialBlockAssignment{Permit: permit}
@@ -100,6 +129,7 @@ func (a *NodeBlockAuthority) Read(ctx context.Context, intent *clientv3.Client, 
 			return empty, err
 		}
 		assignment.Artifact = openwrt.artifact
+		assignment.OpenWrtPredecessor = openwrt.predecessor
 		return assignment, nil
 	}
 	keys := publishedBlockKeys(root, permit)
@@ -248,7 +278,7 @@ func (s *Store) IssueInitialBlockPermit(ctx context.Context, permit domain.Initi
 	if err != nil || len(data) > 8<<10 {
 		return ErrBlockPermit
 	}
-	key := blockPermitKey(s.root, permit.TenantID, permit.NodeID, permit.NamespaceID)
+	key := blockAssignmentKey(s.root, permit)
 	operation := blockOperationKey(s.root, permit.TenantID, permit.OperationID)
 	conditions := []clientv3.Cmp{
 		clientv3.Compare(clientv3.Version(key), "=", 0),

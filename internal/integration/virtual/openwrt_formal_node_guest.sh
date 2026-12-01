@@ -4,7 +4,7 @@ set -eu
 umask 077
 profile=$(cat /tmp/swy/profile)
 packets=0
-case "$profile" in traffic|traffic-uci|traffic-luci) packets=1 ;; esac
+case "$profile" in traffic|traffic-uci|traffic-luci|successor) packets=1 ;; esac
 ubus -t 15 wait_for system service network uci
 test "$(ubus call system board | jsonfilter -e '@.release.version')" = 25.12.6
 test -e /sys/class/net/eth0
@@ -66,6 +66,7 @@ uci commit firewall
 fw4 check
 active_chain() { nft --stateless list chain inet fw4 swy_probe; }
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  if [ ! -s /var/run/fw4.state ]; then fw4 start || :; fi
   if [ -s /var/run/fw4.state ] && /etc/init.d/firewall reload &&
     active_chain 2>/dev/null | grep -Fq 'original managed fragment'; then break; fi
   sleep 1
@@ -127,7 +128,7 @@ request_reboot() {
   printf 'SWY_OPENWRT_REBOOT=%s\n' "$profile"
   reboot -f
 }
-if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = confirmed-reboot ] ||
+if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = successor ] || [ "$profile" = confirmed-reboot ] ||
    [ "$profile" = health ] || [ "$packets" = 1 ]; then
   packet_witness=false
   uci_witness=false
@@ -165,6 +166,10 @@ if [ "$profile" = normal ] || [ "$profile" = signed-receipt ] || [ "$profile" = 
     wait_packet_witness after
     require_packet_counters
     packet_witness=true
+  fi
+  if [ "$profile" = successor ]; then
+    . /tmp/swy/report.sh
+    report_openwrt_installation
   fi
   if [ "$profile" = confirmed-reboot ]; then
     mkdir "$reboot_fixture"

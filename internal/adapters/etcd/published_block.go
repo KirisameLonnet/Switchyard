@@ -19,11 +19,11 @@ const maxScopedBlockArtifact = 1 << 20
 func validPermitRelease(permit domain.InitialBlockPermit) bool {
 	switch permit.Platform {
 	case "":
-		if permit.InputGeneration != 0 {
+		if permit.InputGeneration != 0 || permit.PreviousRevision != 0 {
 			return false
 		}
 	case domain.InitialBlockOpenWrtFW4:
-		if permit.ReleaseWorkID == "" || permit.InputGeneration == 0 {
+		if permit.ReleaseWorkID == "" || permit.InputGeneration == 0 || permit.PreviousRevision >= permit.TargetRevision {
 			return false
 		}
 	default:
