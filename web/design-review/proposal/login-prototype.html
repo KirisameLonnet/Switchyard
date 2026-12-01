@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>晴轨 · Clear Track — 非对称晴轨道岔画幅登录原型</title>
+<style>
+:root {
+  --sy-font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
+    "Source Han Sans SC", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sy-iris-50: #F4F3FF;
+  --sy-iris-100: #EBE9FE;
+  --sy-iris-200: #D9D6FE;
+  --sy-iris-400: #8F89EE;
+  --sy-iris-500: #5B54E8;
+  --sy-iris-600: #4A44D0;
+  --sy-track-400: #22C3E0;
+  --sy-track-500: #06AED4;
+  --sy-ink-900: #101828;
+  --sy-ink-700: #344054;
+  --sy-ink-600: #475467;
+  --sy-ink-500: #667085;
+  --sy-ink-400: #98A2B3;
+  --sy-border: #D9DDE5;
+  --sy-border-subtle: #EAECF1;
+  --sy-art-bg: #EFF1FA;
+  --sy-art-border: #E2E5F0;
+  --sy-err-bg: #FEF3F2;
+  --sy-err-bd: #FECDCA;
+  --sy-err-fg: #B42318;
+  --sy-focus-input: 0 0 0 3px rgba(91, 84, 232, 0.16);
+  --sy-focus-btn: 0 0 0 2px #FFFFFF, 0 0 0 4px rgba(91, 84, 232, 0.56);
+  --sy-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #FFFFFF; color: var(--sy-ink-900); font-family: var(--sy-font-sans); -webkit-font-smoothing: antialiased; }
+
+/* 极简原型控制浮动胶囊（仅用于预览交互，不属于正式登录页） */
+.proto-dock {
+  position: fixed; right: 16px; bottom: 16px; z-index: 100;
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px;
+  background: rgba(16, 24, 40, 0.90); backdrop-filter: blur(12px);
+  border-radius: 999px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.22);
+}
+.proto-dock__btn {
+  border: 0; background: transparent; color: #D0D5DD; font: 500 12px/1 var(--sy-font-sans);
+  padding: 6px 11px; border-radius: 999px; cursor: pointer; transition: all 140ms;
+}
+.proto-dock__btn:hover { color: #FFFFFF; background: rgba(255,255,255,0.1); }
+.proto-dock__btn.is-active { background: var(--sy-iris-500); color: #FFFFFF; }
+
+/* 手机端预览外框开关 */
+body[data-preview="mobile"] { background: #E9ECF3; display: grid; place-items: center; padding: 24px; }
+body[data-preview="mobile"] .sy-login-split {
+  width: 390px; height: 844px; min-height: 0; border-radius: 32px; overflow: hidden;
+  border: 1px solid #D0D5DD; box-shadow: 0 24px 64px rgba(16,24,40,0.18);
+  grid-template-columns: 1fr; grid-template-rows: 168px 1fr; background: #FFFFFF;
+}
+body[data-preview="mobile"] .sy-login-art { margin: 12px 12px 0; border-radius: 20px; }
+body[data-preview="mobile"] .sy-login-art__brand { top: 18px; left: 18px; }
+body[data-preview="mobile"] .sy-login-stage { padding: 24px 24px 32px; align-items: start; }
+body[data-preview="mobile"] .sy-login-form-wrap { transform: none; max-width: 100%; }
+body[data-preview="mobile"] .sy-login-heading h1 { font-size: 24px; }
+
+/* ============================================================================
+   正式构图：非对称晴轨道岔画幅分屏（58% 左画幅 / 42% 右开放表单舞台）
+   ============================================================================ */
+.sy-login-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(420px, 1fr);
+  min-height: 100dvh;
+  background: #FFFFFF;
+}
+
+/* 左 58%：晴轨道岔画幅 */
+.sy-login-art {
+  position: relative;
+  margin: 16px 0 16px 16px;
+  border-radius: 24px;
+  background: var(--sy-art-bg);
+  border: 1px solid var(--sy-art-border);
+  overflow: hidden;
+}
+.sy-login-art::before {
+  content: "";
+  position: absolute; inset: 0;
+  background-image: radial-gradient(#C7CEDF 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 80% 75% at 48% 50%, #000 35%, transparent 95%);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.sy-login-art__brand {
+  position: absolute; top: 32px; left: 32px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 10px;
+  font-size: 16px; font-weight: 600; letter-spacing: -0.015em; color: var(--sy-ink-900);
+}
+.sy-brandmark {
+  width: 26px; height: 26px; flex: none; border-radius: 8px;
+  background: linear-gradient(135deg, #6D5EF5 0%, #5B54E8 48%, #14B8D4 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 3px 10px rgba(91,84,232,0.30);
+  position: relative;
+}
+.sy-brandmark::after {
+  content: ''; position: absolute; inset: 6.5px; border: 2px solid #fff; border-top: 0; border-radius: 0 0 2px 2px;
+  clip-path: polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%);
+}
+
+.sy-login-art__svg {
+  position: relative; z-index: 1;
+  display: block; width: 100%; height: 100%;
+}
+
+/* 轨道质感与轻交互 */
+.sy-track-base { fill: none; stroke: #CBD2E3; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sy-track-hero {
+  fill: none; stroke: var(--sy-iris-500); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round;
+  transition: stroke 220ms var(--sy-ease-out), stroke-width 220ms var(--sy-ease-out);
+}
+.sy-track-cyan {
+  fill: none; stroke: var(--sy-track-500); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+  transition: stroke 220ms var(--sy-ease-out);
+}
+.sy-track-soft { fill: none; stroke: var(--sy-iris-400); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.72; }
+
+.sy-track-pulse-iris {
+  fill: none; stroke: #A5B4FC; stroke-width: 3.5; stroke-linecap: round;
+  stroke-dasharray: 44 640;
+  animation: sy-pulse-move 8.5s linear infinite;
+}
+.sy-track-pulse-cyan {
+  fill: none; stroke: #67E8F9; stroke-width: 3; stroke-linecap: round;
+  stroke-dasharray: 34 620;
+  animation: sy-pulse-move 11.5s linear infinite -3.2s;
+}
+@keyframes sy-pulse-move {
+  from { stroke-dashoffset: 684; }
+  to   { stroke-dashoffset: 0; }
+}
+
+.sy-node-ring { fill: #FFFFFF; stroke-width: 3; transition: r 220ms var(--sy-ease-out), stroke 220ms var(--sy-ease-out); }
+.sy-node-halo { fill: rgba(91, 84, 232, 0.14); opacity: 0; transition: opacity 220ms var(--sy-ease-out); }
+
+/* 表单聚焦或按钮悬停时，主鸢尾轨轻微提亮，建立空间呼应 */
+.sy-login-split:has(.sy-login-stage input:focus-visible, .sy-submit:hover) .sy-track-hero {
+  stroke: var(--sy-iris-600);
+  stroke-width: 4.2;
+}
+.sy-login-split:has(.sy-login-stage input:focus-visible, .sy-submit:hover) .sy-node-halo {
+  opacity: 1;
+}
+
+/* 右 42%：纯白无框开放表单舞台 */
+.sy-login-stage {
+  display: grid; place-items: center;
+  padding: 48px 48px;
+  background: #FFFFFF;
+}
+.sy-login-form-wrap {
+  width: 100%; max-width: 344px;
+  display: grid; gap: 28px;
+  transform: translateY(-20px);
+  animation: sy-stage-in 260ms var(--sy-ease-out) both;
+}
+@keyframes sy-stage-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to   { opacity: 1; transform: translateY(-20px); }
+}
+
+.sy-login-heading { display: grid; gap: 6px; }
+.sy-login-eyebrow {
+  font-size: 13px; font-weight: 500; line-height: 18px; color: var(--sy-ink-500);
+  letter-spacing: 0.01em;
+}
+.sy-login-heading h1 {
+  margin: 0; font-size: 28px; font-weight: 600; line-height: 36px;
+  letter-spacing: -0.025em; color: var(--sy-ink-900);
+}
+
+/* 轻错误容器（不裸露纯红文本） */
+.sy-login-alert {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 10px 12px; border-radius: 8px;
+  background: var(--sy-err-bg); border: 1px solid var(--sy-err-bd); color: var(--sy-err-fg);
+  font-size: 13px; line-height: 20px;
+}
+.sy-login-alert svg { flex: none; margin-top: 2px; }
+
+/* 无外框纯白表单字段 */
+.sy-login-form { display: grid; gap: 18px; }
+.sy-field { display: grid; gap: 7px; }
+.sy-field label { font-size: 13.5px; font-weight: 500; line-height: 20px; color: var(--sy-ink-700); }
+.sy-input-wrap { position: relative; display: flex; align-items: center; }
+.sy-input {
+  width: 100%; height: 42px; padding: 0 14px;
+  border: 1px solid var(--sy-border); border-radius: 10px;
+  background: #FFFFFF; color: var(--sy-ink-900);
+  font-family: var(--sy-font-sans); font-size: 14px; line-height: 20px;
+  transition: border-color 140ms, box-shadow 140ms;
+}
+.sy-input::placeholder { color: var(--sy-ink-400); }
+.sy-input:hover { border-color: #B4AEF4; }
+.sy-input:focus-visible { outline: none; border-color: var(--sy-iris-500); box-shadow: var(--sy-focus-input); }
+.sy-input--password { padding-right: 40px; }
+.sy-eye-btn {
+  position: absolute; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--sy-ink-500); display: grid; place-items: center; cursor: pointer;
+}
+.sy-eye-btn:hover { background: rgba(16,24,40,0.05); color: var(--sy-ink-900); }
+.sy-eye-btn:focus-visible { outline: none; box-shadow: var(--sy-focus-btn); }
+
+.sy-submit {
+  margin-top: 4px; width: 100%; height: 44px; padding: 0 16px;
+  border: 0; border-radius: 10px; cursor: pointer;
+  background: var(--sy-iris-500); color: #FFFFFF;
+  font-family: var(--sy-font-sans); font-size: 14.5px; font-weight: 500;
+  box-shadow: 0 1px 2px rgba(63,56,180,0.28), inset 0 1px 0 rgba(255,255,255,0.16);
+  transition: background 140ms, transform 120ms, box-shadow 140ms;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.sy-submit:hover:not(:disabled) { background: var(--sy-iris-600); }
+.sy-submit:active:not(:disabled) { transform: scale(0.992); }
+.sy-submit:focus-visible { outline: none; box-shadow: var(--sy-focus-btn); }
+.sy-submit:disabled { opacity: 0.7; cursor: wait; }
+
+.sy-login-status { margin: 0; font-size: 14px; line-height: 22px; color: var(--sy-ink-600); }
+.sy-login-retry { justify-self: start; color: var(--sy-iris-600); font-size: 14px; font-weight: 500; text-decoration: none; }
+.sy-login-retry:hover { text-decoration: underline; }
+
+@keyframes sy-spin { to { transform: rotate(360deg); } }
+.sy-spinner { width: 15px; height: 15px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: sy-spin 0.9s linear infinite; }
+
+/* 断点：平板 50/50 */
+@media (max-width: 1023px) {
+  .sy-login-split { grid-template-columns: 1fr 1fr; }
+  .sy-login-stage { padding: 32px; }
+}
+
+/* 断点：手机上下结构（顶部 168px 横向道岔画幅 + 下方开放表单） */
+@media (max-width: 767px) {
+  .sy-login-split { grid-template-columns: 1fr; grid-template-rows: 168px 1fr; }
+  .sy-login-art { margin: 12px 12px 0; border-radius: 20px; }
+  .sy-login-art__brand { top: 18px; left: 18px; }
+  .sy-login-stage { padding: 28px 24px 32px; align-items: start; }
+  .sy-login-form-wrap { transform: none; max-width: 100%; }
+  .sy-login-heading h1 { font-size: 24px; line-height: 32px; }
+}
+
+/* 减弱动效 */
+@media (prefers-reduced-motion: reduce) {
+  .sy-track-pulse-iris, .sy-track-pulse-cyan { animation: none; opacity: 0; }
+  .sy-login-form-wrap, .sy-spinner { animation: none; }
+  .sy-track-hero, .sy-track-cyan, .sy-node-halo, .sy-submit, .sy-input { transition: none; }
+}
+</style>
+</head>
+<body data-preview="desktop">
+
+  <div class="proto-dock" role="region" aria-label="登录构图原型状态切换">
+    <button type="button" class="proto-dock__btn is-active" data-state="normal">正常态</button>
+    <button type="button" class="proto-dock__btn" data-state="invalid">凭据错误态</button>
+    <button type="button" class="proto-dock__btn" data-state="loading">加载态</button>
+    <button type="button" class="proto-dock__btn" data-viewport="toggle">390px 手机画框</button>
+  </div>
+
+  <main class="sy-login-split">
+    <!-- 左 58%：晴轨道岔画幅（纯几何建筑蓝图与信号流，无文字噪音） -->
+    <section class="sy-login-art" aria-hidden="true">
+      <div class="sy-login-art__brand">
+        <span class="sy-brandmark"></span>
+        <span>Switchyard</span>
+      </div>
+
+      <svg class="sy-login-art__svg" viewBox="0 0 840 900" preserveAspectRatio="xMidYMid slice">
+        <!-- 底层几何浮板：创造轻盈纵深与空间尺度 -->
+        <rect x="92" y="214" width="270" height="178" rx="22" fill="rgba(255,255,255,0.46)" stroke="rgba(255,255,255,0.88)" />
+        <rect x="292" y="336" width="388" height="236" rx="26" fill="rgba(255,255,255,0.58)" stroke="rgba(255,255,255,0.92)" />
+        <rect x="466" y="164" width="256" height="164" rx="20" fill="rgba(255,255,255,0.40)" stroke="rgba(255,255,255,0.84)" />
+
+        <!-- 5 条底稿蓝图轨 -->
+        <path class="sy-track-base" d="M -40 280 H 210 C 295 280 335 220 420 220 H 880" />
+        <path class="sy-track-base" d="M -40 350 H 300 C 370 350 400 295 470 295 H 880" />
+        <path class="sy-track-base" d="M -40 430 H 880" />
+        <path class="sy-track-base" d="M -40 550 H 290 C 380 550 430 640 520 640 H 880" />
+        <path class="sy-track-base" d="M 190 550 C 275 550 320 715 430 715 H 880" />
+
+        <!-- 3 条活跃道岔主轨 -->
+        <path class="sy-track-soft" d="M -40 280 H 210 C 290 280 330 430 430 430" />
+        <path class="sy-track-cyan" d="M 190 550 C 280 550 315 295 470 295 H 880" />
+        <path class="sy-track-hero" d="M -40 550 H 190 C 310 550 310 430 430 430 H 880" />
+
+        <!-- 2 粒沿轨滑行信号流光 -->
+        <path class="sy-track-pulse-iris" d="M -40 550 H 190 C 310 550 310 430 430 430 H 880" />
+        <path class="sy-track-pulse-cyan" d="M 190 550 C 280 550 315 295 470 295 H 880" />
+
+        <!-- 右侧中枢信号胶囊（纯几何无文字） -->
+        <rect x="612" y="420" width="56" height="20" rx="10" fill="#FFFFFF" stroke="#D9D6FE" stroke-width="1.5" />
+        <circle cx="626" cy="430" r="4" fill="#5B54E8" />
+        <line x1="636" y1="430" x2="656" y2="430" stroke="#06AED4" stroke-width="2.5" stroke-linecap="round" />
+
+        <!-- 5 个切点珐琅圆环节点 -->
+        <circle class="sy-node-halo" cx="430" cy="430" r="16" />
+        <circle class="sy-node-ring" cx="190" cy="550" r="7" stroke="#5B54E8" />
+        <circle class="sy-node-ring" cx="430" cy="430" r="8" stroke="#5B54E8" />
+        <circle class="sy-node-ring" cx="210" cy="280" r="6" stroke="#8F89EE" />
+        <circle class="sy-node-ring" cx="470" cy="295" r="7" stroke="#06AED4" />
+        <circle class="sy-node-ring" cx="732" cy="430" r="6" stroke="#5B54E8" />
+      </svg>
+    </section>
+
+    <!-- 右 42%：纯白开放无框表单舞台 -->
+    <section class="sy-login-stage" aria-label="登录表单">
+      <div class="sy-login-form-wrap" id="stageContainer"></div>
+    </section>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+  let curState = 'normal';
+  let curViewport = 'desktop';
+
+  function renderStage() {
+    const el = document.getElementById('stageContainer');
+    const heading = `
+      <header class="sy-login-heading">
+        <span class="sy-login-eyebrow">Switchyard</span>
+        <h1>登录</h1>
+      </header>
+    `;
+
+    if (curState === 'loading') {
+      el.innerHTML = heading + `<p class="sy-login-status" role="status">正在加载登录页面…</p>`;
+      return;
+    }
+
+    const alertHtml = curState === 'invalid'
+      ? `<div class="sy-login-alert" role="alert">
+           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+             <circle cx="8" cy="8" r="7" fill="#D92D20"/>
+             <path d="M8 4.6v3.8M8 11.1v.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+           </svg>
+           <span>账号或密码不正确，请重试。</span>
+         </div>`
+      : '';
+
+    el.innerHTML = heading + alertHtml + `
+      <form class="sy-login-form" onsubmit="return false;">
+        <div class="sy-field">
+          <label for="sy-user">账号</label>
+          <input id="sy-user" class="sy-input" type="text" value="${curState === 'invalid' ? 'admin' : ''}" placeholder="请输入账号" autocomplete="username" />
+        </div>
+        <div class="sy-field">
+          <label for="sy-pass">密码</label>
+          <div class="sy-input-wrap">
+            <input id="sy-pass" class="sy-input sy-input--password" type="password" placeholder="请输入密码" autocomplete="current-password" />
+            <button type="button" class="sy-eye-btn" aria-label="显示密码" id="toggleEye">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z"/>
+                <circle cx="8" cy="8" r="1.9"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="sy-submit">登录</button>
+      </form>
+    `;
+
+    const eye = document.getElementById('toggleEye');
+    if (eye) {
+      eye.addEventListener('click', () => {
+        const inp = document.getElementById('sy-pass');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.proto-dock__btn');
+    if (!btn) return;
+    const st = btn.getAttribute('data-state');
+    const vp = btn.getAttribute('data-viewport');
+    if (st) {
+      curState = st;
+      document.querySelectorAll('[data-state]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-state') === st));
+      renderStage();
+    } else if (vp === 'toggle') {
+      curViewport = curViewport === 'desktop' ? 'mobile' : 'desktop';
+      document.body.setAttribute('data-preview', curViewport);
+      btn.classList.toggle('is-active', curViewport === 'mobile');
+    }
+  });
+
+  renderStage();
+})();
+</script>
+</body>
+</html>

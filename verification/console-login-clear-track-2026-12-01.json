@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-01",
+  "base": "236a367",
+  "task": "icsm-1157",
+  "scope": "登录页晴轨非对称道岔画幅；扩展模块任务仅完成登录部分。",
+  "design": {
+    "owner": "agy",
+    "prototype": "web/design-review/proposal/login-prototype.html",
+    "direction": "桌面58/42非对称分屏、平板50/50、手机顶部168px道岔画幅与下方无框表单。",
+    "references": [
+      "https://www.carbondesignsystem.com/building-blocks/core/patterns/login",
+      "https://dribbble.com/shots/23922333-Website-Login-Page-Design",
+      "https://dribbble.com/shots/23840639-Minimalist-login-page-by-Rudro-Khan",
+      "https://www.eleken.co/blog-posts/login-page-examples"
+    ]
+  },
+  "implementation": [
+    "Ory Elements公开Card与Message插槽，保留正式flow/CSRF、同源loginFetch和固定登录落点。",
+    "使用agy原创SVG道岔几何、既有主题色与留白；图形不表示真实网络状态。",
+    "输入框42px、按钮44px，344px开放表单；输入焦点呼应图形并适配reduced-motion。",
+    "浅红错误容器、柔和单焦点环和自然占位符；不添加注册/SSO/找回密码或内部说明。"
+  ],
+  "checks": [
+    {
+      "command": "make check",
+      "result": "passed",
+      "scope": "本批完整执行：规范、Go vet/test、协议生成一致性、前端16项测试/typecheck/build、工作区与差异检查。"
+    },
+    {
+      "command": "npm --prefix web run test:browser",
+      "result": "passed",
+      "scope": "现有模拟边界测试：CSRF、非法初始/替换flow与固定跳转；不作为真实认证证据。"
+    },
+    {
+      "command": "真实调试环境浏览器验收",
+      "result": "passed",
+      "scope": "192.168.10.14:8443，真实Ory和控制面：错误密码返回400、显示简洁错误；admin/admin成功进入subjects。桌面1280x800、手机390x820无横向溢出，reduced-motion停止动画；没有页面异常或伪造成功响应。"
+    },
+    {
+      "command": "ICSM validate / dry-run / reconcile --no-commit",
+      "result": "passed",
+      "scope": "包括agy新增ui-standards.yaml及保持开放的人工作品验收Gate。"
+    }
+  ],
+  "screenshots": [
+    "web/design-review/implementation/login-real-api.png",
+    "web/design-review/implementation/login-mobile-real-api.png",
+    "web/design-review/implementation/login-invalid-real-api.png"
+  ],
+  "review": {
+    "agentId": "79614908-0c8e-4fe4-a982-6ca070714b1a",
+    "messageId": "clear-track-login-split-final-review-20261201",
+    "status": "designer_accepted",
+    "result": "agy 于 2026-12-01T09:58:06Z 实际核对桌面、390px手机与真实凭据错误态，非对称道岔画幅登录页可交付，无阻断项；B/C继续暂停。"
+  },
+  "remaining": [
+    "B/C按用户要求暂停，C草稿保存在Git stash。",
+    "对象库、稳定出口、审计、租户设置与总体联合验收尚未完成。",
+    "新ui-standards规范对A确认步的额外修正另行接续，旧截图不作为新标准全通过证据。",
+    "icsm-1162人工Gate仍开放，未代替前端负责人放行总体交付。"
+  ]
+}

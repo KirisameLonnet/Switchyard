@@ -34,7 +34,8 @@ const server=http.createServer((req,res)=>{
   scenario='start-redirect';await page.goto(`${origin}/login`);await page.getByRole('alert').waitFor();assert.equal(page.url(),`${origin}/login`);
   scenario='normal';await page.goto(`${origin}/login`);await page.locator('input[name="identifier"]').waitFor();assert.equal(new URL(page.url()).searchParams.get('flow'),id);
   await page.getByText('账号',{exact:true}).waitFor();await page.getByText('密码',{exact:true}).waitFor();await page.getByRole('button',{name:'登录',exact:true}).waitFor();
-  assert.equal(await page.locator('.login-page header > div > p:not([data-testid])').isVisible(),false);
+  await page.getByRole('heading',{name:'登录',exact:true}).waitFor();
+  assert.equal(await page.locator('.login-page header p').count(),0);
   const identifierBox=await page.locator('input[name="identifier"]').boundingBox();assert(identifierBox.x>0&&identifierBox.x+identifierBox.width<1280);
   if(process.env.SWITCHYARD_LOGIN_SCREENSHOT) await page.screenshot({path:process.env.SWITCHYARD_LOGIN_SCREENSHOT});
   await page.setViewportSize({width:375,height:700});const mobileBox=await page.locator('input[name="identifier"]').boundingBox();assert(mobileBox.x>=0&&mobileBox.x+mobileBox.width<=375);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:1280,height:720});
