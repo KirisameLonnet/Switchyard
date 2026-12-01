@@ -151,6 +151,9 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 		if _, err := firstNode.ClaimRoleBindingObservation(ctx, &v1.ClaimRoleBindingObservationRequest{SignedReceipt: raw}); status.Code(err) != codes.FailedPrecondition {
 			t.Fatalf("unrecorded installation was allowed to claim health: %v", err)
 		}
+		if _, err := secondNode.ClaimRoleBindingObservation(ctx, &v1.ClaimRoleBindingObservationRequest{SignedReceipt: raw, ReconcileExpiredInstallation: true}); status.Code(err) != codes.FailedPrecondition {
+			t.Fatalf("reconciliation wire flag did not reach the live-permit rejection: %v", err)
+		}
 		if _, err := firstNode.RecordRoleBindingReceipt(ctx, &v1.RecordRoleBindingReceiptRequest{SignedReceipt: raw}); err != nil {
 			t.Fatalf("formal binding acknowledgement: %v", err)
 		}
@@ -176,6 +179,11 @@ func serveTestRoleBindings(t *testing.T, ctx context.Context, dir, operator stri
 		}
 		at := time.Now().UTC().Add(-10 * time.Second)
 		matched := observe(domain.RoleBindingNativeMatched, receipt.Installation.ObservedDigest, at)
+		reconciliation := proto.Clone(matched).(*v1.RecordRoleBindingObservationRequest)
+		reconciliation.ReconcileExpiredInstallation = true
+		if _, err := secondNode.RecordRoleBindingObservation(ctx, reconciliation); status.Code(err) != codes.FailedPrecondition {
+			t.Fatalf("reconciliation wire flag bypassed the live-permit rejection: %v", err)
+		}
 		if _, err := firstNode.RecordRoleBindingObservation(ctx, matched); err != nil {
 			t.Fatal(err)
 		}

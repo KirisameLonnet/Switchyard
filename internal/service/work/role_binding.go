@@ -21,6 +21,11 @@ type roleBindingObservationAuthority interface {
 	RecordRoleBindingObservation(context.Context, domain.SignedRoleBindingObservation) error
 }
 
+type roleBindingReconciliationAuthority interface {
+	ClaimExpiredRoleBindingReconciliation(context.Context, domain.SignedRoleBindingInstallation) ([]byte, error)
+	RecordExpiredRoleBindingReconciliation(context.Context, domain.SignedRoleBindingObservation) error
+}
+
 func (s *RoutedReceiptService) ClaimRoleBindingObservation(ctx context.Context, request *v1.ClaimRoleBindingObservationRequest) (*v1.ClaimRoleBindingObservationResponse, error) {
 	scope, err := s.nodeScope(ctx)
 	if err != nil {
@@ -33,11 +38,20 @@ func (s *RoutedReceiptService) ClaimRoleBindingObservation(ctx context.Context, 
 	if proof.Installation.Permit.RecoveryScope() != scope {
 		return nil, status.Error(codes.PermissionDenied, "binding observation scope is not authorized")
 	}
-	authority, ok := s.writer.(roleBindingObservationAuthority)
-	if !ok {
-		return nil, status.Error(codes.Unavailable, "binding observation authority unavailable")
+	var raw []byte
+	if request.GetReconcileExpiredInstallation() {
+		authority, ok := s.writer.(roleBindingReconciliationAuthority)
+		if !ok {
+			return nil, status.Error(codes.Unavailable, "binding reconciliation authority unavailable")
+		}
+		raw, err = authority.ClaimExpiredRoleBindingReconciliation(ctx, proof)
+	} else {
+		authority, ok := s.writer.(roleBindingObservationAuthority)
+		if !ok {
+			return nil, status.Error(codes.Unavailable, "binding observation authority unavailable")
+		}
+		raw, err = authority.ClaimRoleBindingObservation(ctx, proof)
 	}
-	raw, err := authority.ClaimRoleBindingObservation(ctx, proof)
 	if err != nil {
 		return nil, bindingAuthorityFailure(err)
 	}
@@ -59,11 +73,20 @@ func (s *RoutedReceiptService) RecordRoleBindingObservation(ctx context.Context,
 	if sample.Observation.Installation.Installation.Permit.RecoveryScope() != scope {
 		return nil, status.Error(codes.PermissionDenied, "binding observation scope is not authorized")
 	}
-	authority, ok := s.writer.(roleBindingObservationAuthority)
-	if !ok {
-		return nil, status.Error(codes.Unavailable, "binding observation authority unavailable")
+	if request.GetReconcileExpiredInstallation() {
+		authority, ok := s.writer.(roleBindingReconciliationAuthority)
+		if !ok {
+			return nil, status.Error(codes.Unavailable, "binding reconciliation authority unavailable")
+		}
+		err = authority.RecordExpiredRoleBindingReconciliation(ctx, sample)
+	} else {
+		authority, ok := s.writer.(roleBindingObservationAuthority)
+		if !ok {
+			return nil, status.Error(codes.Unavailable, "binding observation authority unavailable")
+		}
+		err = authority.RecordRoleBindingObservation(ctx, sample)
 	}
-	if err := authority.RecordRoleBindingObservation(ctx, sample); err != nil {
+	if err != nil {
 		return nil, bindingAuthorityFailure(err)
 	}
 	return &v1.RecordRoleBindingObservationResponse{}, nil

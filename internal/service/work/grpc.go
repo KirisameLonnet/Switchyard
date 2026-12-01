@@ -51,9 +51,12 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 			return proto.Unmarshal(data, request)
 		}
 	case *v1.RecordRoutedReceiptRequest, *v1.RecordRoutedConflictRequest, *v1.RecordOPNsenseReceiptRequest,
-		*v1.RecordOPNsenseReadinessRequest, *v1.RecordOpenWrtBlockReceiptRequest, *v1.RecordOpenWrtRoutedReceiptRequest, *v1.RecordOPNsenseConflictRequest, *v1.RecordRoleBindingReceiptRequest,
-		*v1.ClaimRoleBindingObservationRequest, *v1.RecordRoleBindingObservationRequest:
+		*v1.RecordOPNsenseReadinessRequest, *v1.RecordOpenWrtBlockReceiptRequest, *v1.RecordOpenWrtRoutedReceiptRequest, *v1.RecordOPNsenseConflictRequest, *v1.RecordRoleBindingReceiptRequest:
 		if len(data) <= routedReceiptMessageLimit+8 && validBytesWire(data, 1) {
+			return proto.Unmarshal(data, value.(proto.Message))
+		}
+	case *v1.ClaimRoleBindingObservationRequest, *v1.RecordRoleBindingObservationRequest:
+		if len(data) <= routedReceiptMessageLimit+8 && validBindingObservationWire(data) {
 			return proto.Unmarshal(data, value.(proto.Message))
 		}
 	case *v1.ClaimRouteStageRequest, *v1.RecordRouteStageReceiptRequest, *v1.ClaimRouteStageObservationRequest,
@@ -81,6 +84,35 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 	return fmt.Errorf("invalid request")
 }
 func validWire(data []byte) bool { return validBytesWire(data, 3) }
+
+func validBindingObservationWire(data []byte) bool {
+	seen := [3]bool{}
+	for len(data) != 0 {
+		number, kind, n := protowire.ConsumeTag(data)
+		if n < 0 || number < 1 || number > 2 || seen[number] {
+			return false
+		}
+		seen[number] = true
+		data = data[n:]
+		switch {
+		case number == 1 && kind == protowire.BytesType:
+			_, n = protowire.ConsumeBytes(data)
+		case number == 2 && kind == protowire.VarintType:
+			var flag uint64
+			flag, n = protowire.ConsumeVarint(data)
+			if flag > 1 {
+				return false
+			}
+		default:
+			return false
+		}
+		if n < 0 {
+			return false
+		}
+		data = data[n:]
+	}
+	return true
+}
 
 func validWorkListWire(data []byte) bool {
 	seen := [5]bool{}

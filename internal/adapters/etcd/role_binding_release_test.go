@@ -18,6 +18,14 @@ import (
 )
 
 func TestRoleBindingReleasePreviewCommitCASAndUnbind(t *testing.T) {
+	testRoleBindingRelease(t, false)
+}
+
+func TestRoleBindingExpiredInstallationReconciliation(t *testing.T) {
+	testRoleBindingRelease(t, true)
+}
+
+func testRoleBindingRelease(t *testing.T, expiredReconciliation bool) {
 	f := newInventoryAuthorityFixture(t)
 	encode := func(value any) []byte {
 		t.Helper()
@@ -131,6 +139,10 @@ func TestRoleBindingReleasePreviewCommitCASAndUnbind(t *testing.T) {
 	history, err := transactionReads(rows.Responses, 4)
 	if err != nil || verifyHistory(history, f.scope.TenantID, resource, 1, committed.WorkID, digestBytes(request.Content), "") != nil {
 		t.Fatalf("atomic work/audit/release provenance: %v", err)
+	}
+	if expiredReconciliation {
+		verifyExpiredBindingReconciliation(t, f, committed, preview)
+		return
 	}
 	installation := verifyBindingInstallationAssignment(t, f, committed, preview)
 	policyRequest.Precondition = controller.UpdateRevision

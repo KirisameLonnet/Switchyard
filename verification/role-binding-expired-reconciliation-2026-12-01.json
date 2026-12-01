@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-01",
+  "base": "2b52e71",
+  "scope": "角色绑定过期首次回执的只读对账；本记录不增加1059原停止条件。",
+  "environment": {
+    "etcd": "固定校验的3.6.17，两个临时Unix socket集群",
+    "formalAPI": "真实双serve、Kratos26.2.0、PostgreSQL17.7，rootless Docker network-none；mTLS节点证书与独立权威",
+    "receipt": "适配器及正式API的Ed25519签名夹具，不声称本轮执行新的原生转发测试"
+  },
+  "runs": [
+    {
+      "command": "GOMAXPROCS=2 go test -p 2 ./internal/service/work ./cmd/switchyard -run 'TestBinding|TestStageConflict|TestGuardChange' -count=1",
+      "exit": 0,
+      "observed": "新旧布尔字段通过严格解码；重复、未知、错误类型和非布尔值拒绝；常驻节点原签名重试保持。"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified-etcd-3.6.17> GOMAXPROCS=2 go test -p 2 ./internal/adapters/etcd -run '^TestRoleBinding(ExpiredInstallationReconciliation|ReleasePreviewCommitCASAndUnbind)$' -count=1 -v",
+      "exit": 0,
+      "observed": "真实etcd中，过期未确认回执需新鲜匹配证明；原回执/证明/水位原子提交，精确重放不改水位，旧执行仍被拒绝，伪签名/漂移/到期前样本及丢失历史被拒绝。"
+    },
+    {
+      "command": "SWITCHYARD_ETCD_TEST_BINARY=<verified-etcd-3.6.17> GOMAXPROCS=2 sh internal/integration/orykratos/test_isolated.sh serve-role-binding",
+      "exit": 0,
+      "observed": "正式双副本HTTPS/mTLS绑定、CAS、原回执重放及解绑通过；新增对账布尔字段能通过正式gRPC到达有效期校验，未过期许可不能借此确认。"
+    }
+  ],
+  "limitations": [
+    "过期对账成功分支在真实etcd适配器层验证；正式mTLS验证字段接线和不合法对账拒绝。",
+    "既有Linux原生采集、安装及流量成果复用1103；本轮没有新跑跨平台或性能场景。"
+  ]
+}

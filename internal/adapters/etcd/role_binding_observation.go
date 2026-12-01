@@ -53,25 +53,37 @@ func (s *Store) pinBindingMeasurement(ctx context.Context, r domain.SignedRoleBi
 	if !ok || !immutableKV(rows[1]) || a.Permit != p {
 		return empty, domain.ErrRoleBindingInstallation
 	}
+	release, err := s.pinBindingReleaseHistory(ctx, p)
+	if err != nil {
+		return empty, err
+	}
+	conditions := append(history, recordCondition(watermark, rows[0]), recordCondition(operation, rows[1]))
+	conditions = append(conditions, release...)
+	return bindingMeasurementPins{artifact: a.Artifact, conditions: conditions, confirmed: rows[0]}, nil
+}
+
+// A historical native read requires the immutable publication but can outlive
+// the current intent, its input generation and its execution permit.
+func (s *Store) pinBindingReleaseHistory(ctx context.Context, p domain.RoleBindingPlanPermit) ([]clientv3.Cmp, error) {
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: p.TenantID, ResourceID: p.ResourceID}, p.TargetRevision, p.WorkID)
 	names := historyKeys(keys)
 	view, err := s.txn(ctx).Then(routedDependencyReads(names)...).Commit()
 	if err != nil {
-		return empty, err
+		return nil, err
 	}
 	known, err := transactionReads(view.Responses, len(names))
 	if err != nil || verifyHistory(known, p.TenantID, p.ResourceID, p.TargetRevision, p.WorkID, "", "") != nil {
-		return empty, domain.ErrRoleBindingInstallation
+		return nil, domain.ErrRoleBindingInstallation
 	}
 	publication, valid := readPublication(known[3], p.TenantID, p.ResourceID, p.WorkID, p.TargetRevision, p.PlanHash, p.ArtifactDigest)
 	if !valid || publication.InputGeneration != p.InputGeneration {
-		return empty, domain.ErrRoleBindingInstallation
+		return nil, domain.ErrRoleBindingInstallation
 	}
-	conditions := append(history, recordCondition(watermark, rows[0]), recordCondition(operation, rows[1]))
+	conditions := make([]clientv3.Cmp, 0, len(names))
 	for i, key := range names {
 		conditions = append(conditions, recordCondition(key, known[i]))
 	}
-	return bindingMeasurementPins{artifact: a.Artifact, conditions: conditions, confirmed: rows[0]}, nil
+	return conditions, nil
 }
 
 func (s *Store) ClaimRoleBindingObservation(ctx context.Context, r domain.SignedRoleBindingInstallation) ([]byte, error) {

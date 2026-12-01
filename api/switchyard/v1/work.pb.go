@@ -199,8 +199,11 @@ func (RoutedInstallationPhase) EnumDescriptor() ([]byte, []int) {
 type ClaimRoleBindingObservationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SignedReceipt []byte                 `protobuf:"bytes,1,opt,name=signed_receipt,json=signedReceipt,proto3" json:"signed_receipt,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Request read-only verification of an expired, still-current assignment
+	// whose original receipt may not have reached the controller.
+	ReconcileExpiredInstallation bool `protobuf:"varint,2,opt,name=reconcile_expired_installation,json=reconcileExpiredInstallation,proto3" json:"reconcile_expired_installation,omitempty"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *ClaimRoleBindingObservationRequest) Reset() {
@@ -238,6 +241,13 @@ func (x *ClaimRoleBindingObservationRequest) GetSignedReceipt() []byte {
 		return x.SignedReceipt
 	}
 	return nil
+}
+
+func (x *ClaimRoleBindingObservationRequest) GetReconcileExpiredInstallation() bool {
+	if x != nil {
+		return x.ReconcileExpiredInstallation
+	}
+	return false
 }
 
 type ClaimRoleBindingObservationResponse struct {
@@ -288,8 +298,11 @@ func (x *ClaimRoleBindingObservationResponse) GetArtifact() []byte {
 type RecordRoleBindingObservationRequest struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	SignedObservation []byte                 `protobuf:"bytes,1,opt,name=signed_observation,json=signedObservation,proto3" json:"signed_observation,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Require a fresh match and atomically acknowledge the original receipt
+	// with the signed reconciliation proof. Does not authorize execution.
+	ReconcileExpiredInstallation bool `protobuf:"varint,2,opt,name=reconcile_expired_installation,json=reconcileExpiredInstallation,proto3" json:"reconcile_expired_installation,omitempty"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *RecordRoleBindingObservationRequest) Reset() {
@@ -327,6 +340,13 @@ func (x *RecordRoleBindingObservationRequest) GetSignedObservation() []byte {
 		return x.SignedObservation
 	}
 	return nil
+}
+
+func (x *RecordRoleBindingObservationRequest) GetReconcileExpiredInstallation() bool {
+	if x != nil {
+		return x.ReconcileExpiredInstallation
+	}
+	return false
 }
 
 type RecordRoleBindingObservationResponse struct {
@@ -2756,13 +2776,15 @@ var File_switchyard_v1_work_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\n" +
-	"\x18switchyard/v1/work.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"Q\n" +
+	"\x18switchyard/v1/work.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x97\x01\n" +
 	"\"ClaimRoleBindingObservationRequest\x12+\n" +
-	"\x0esigned_receipt\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\rsignedReceipt\"A\n" +
+	"\x0esigned_receipt\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\rsignedReceipt\x12D\n" +
+	"\x1ereconcile_expired_installation\x18\x02 \x01(\bR\x1creconcileExpiredInstallation\"A\n" +
 	"#ClaimRoleBindingObservationResponse\x12\x1a\n" +
-	"\bartifact\x18\x01 \x01(\fR\bartifact\"Z\n" +
+	"\bartifact\x18\x01 \x01(\fR\bartifact\"\xa0\x01\n" +
 	"#RecordRoleBindingObservationRequest\x123\n" +
-	"\x12signed_observation\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\x11signedObservation\"&\n" +
+	"\x12signed_observation\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\x11signedObservation\x12D\n" +
+	"\x1ereconcile_expired_installation\x18\x02 \x01(\bR\x1creconcileExpiredInstallation\"&\n" +
 	"$RecordRoleBindingObservationResponse\"B\n" +
 	"\x19CurrentRoleBindingRequest\x12%\n" +
 	"\vresource_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +

@@ -55,6 +55,9 @@ service RoutedReceiptService {
 
 message ClaimRoleBindingObservationRequest {
   bytes signed_receipt = 1 [(google.api.field_behavior) = REQUIRED];
+  // Request read-only verification of an expired, still-current assignment
+  // whose original receipt may not have reached the controller.
+  bool reconcile_expired_installation = 2;
 }
 
 message ClaimRoleBindingObservationResponse {
@@ -64,6 +67,9 @@ message ClaimRoleBindingObservationResponse {
 
 message RecordRoleBindingObservationRequest {
   bytes signed_observation = 1 [(google.api.field_behavior) = REQUIRED];
+  // Require a fresh match and atomically acknowledge the original receipt
+  // with the signed reconciliation proof. Does not authorize execution.
+  bool reconcile_expired_installation = 2;
 }
 
 message RecordRoleBindingObservationResponse {}

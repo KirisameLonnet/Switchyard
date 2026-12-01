@@ -177,9 +177,15 @@ func (w *nodeBindingWatch) step(ctx context.Context) error {
 		}
 		return w.observe(ctx, local)
 	}
+	deadline, _ := time.Parse(time.RFC3339, p.ExpiresAt)
+	if !time.Now().Before(deadline) {
+		if found && local.Installation.Permit == p {
+			return w.reconcileExpired(ctx, local)
+		}
+		return w.emit("installation-unconfirmed", p)
+	}
 	if found && local.Installation.Permit == p {
-		_, err := w.report(ctx, local)
-		return err
+		return nil // The original receipt has already been sent in this cycle.
 	}
 	apply, cancel := context.WithTimeout(ctx, 20*time.Second)
 	authorize := func(ctx context.Context) (domain.RoleBindingAssignment, error) {
@@ -194,6 +200,52 @@ func (w *nodeBindingWatch) step(ctx context.Context) error {
 	return err
 }
 
+func (w *nodeBindingWatch) measure(ctx context.Context, proof domain.SignedRoleBindingInstallation, reconcileExpired bool) (domain.SignedRoleBindingObservation, error) {
+	raw, err := json.Marshal(proof)
+	if err != nil {
+		return domain.SignedRoleBindingObservation{}, err
+	}
+	claim, cancel := context.WithTimeout(ctx, 8*time.Second)
+	projection, err := w.receiver.ClaimRoleBindingObservation(claim, &v1.ClaimRoleBindingObservationRequest{
+		SignedReceipt: raw, ReconcileExpiredInstallation: reconcileExpired,
+	})
+	cancel()
+	if err != nil {
+		return domain.SignedRoleBindingObservation{}, err
+	}
+	read, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	return agent.ObserveRoleBinding(read, w.config.JournalDir, w.config.NFTPath, w.config.Lease, proof, projection.GetArtifact(), w.config.Authority.Recovery.AuthorityID, w.signer, w.key)
+}
+
+func (w *nodeBindingWatch) reconcileExpired(ctx context.Context, proof domain.SignedRoleBindingInstallation) error {
+	p := proof.Installation.Permit
+	if w.acknowledged != nil && *w.acknowledged == proof {
+		return nil
+	}
+	sample, err := w.measure(ctx, proof, true)
+	if err != nil || sample.Observation.State == domain.RoleBindingNativeUnknown {
+		return w.emit("reconciliation-unavailable", p)
+	}
+	if sample.Observation.State != domain.RoleBindingNativeMatched {
+		return w.emit("reconciliation-conflict", p)
+	}
+	raw, err := json.Marshal(sample)
+	if err != nil {
+		return err
+	}
+	report, cancel := context.WithTimeout(ctx, 8*time.Second)
+	_, err = w.receiver.RecordRoleBindingObservation(report, &v1.RecordRoleBindingObservationRequest{
+		SignedObservation: raw, ReconcileExpiredInstallation: true,
+	})
+	cancel()
+	if err != nil {
+		return w.emit("reconciliation-unconfirmed", p)
+	}
+	w.acknowledged = &proof
+	return w.emit("receipt-reconciled", p)
+}
+
 func (w *nodeBindingWatch) observe(ctx context.Context, proof domain.SignedRoleBindingInstallation) error {
 	p := proof.Installation.Permit
 	if w.observation != nil && w.observation.Observation.Installation != proof {
@@ -203,19 +255,7 @@ func (w *nodeBindingWatch) observe(ctx context.Context, proof domain.SignedRoleB
 		if w.observedInstallation != nil && *w.observedInstallation == proof && time.Since(w.lastObserved) < 10*time.Second {
 			return nil
 		}
-		raw, err := json.Marshal(proof)
-		if err != nil {
-			return err
-		}
-		claim, cancel := context.WithTimeout(ctx, 8*time.Second)
-		projection, err := w.receiver.ClaimRoleBindingObservation(claim, &v1.ClaimRoleBindingObservationRequest{SignedReceipt: raw})
-		cancel()
-		if err != nil {
-			return w.emit("native-observation-unavailable", p)
-		}
-		read, cancel := context.WithTimeout(ctx, 8*time.Second)
-		sample, err := agent.ObserveRoleBinding(read, w.config.JournalDir, w.config.NFTPath, w.config.Lease, proof, projection.Artifact, w.config.Authority.Recovery.AuthorityID, w.signer, w.key)
-		cancel()
+		sample, err := w.measure(ctx, proof, false)
 		if err != nil {
 			return w.emit("native-observation-unavailable", p)
 		}
