@@ -6,7 +6,7 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 本轮后端已完成[集群部署与滚动演练](verification/operations-kubernetes-k3s-2026-12-01.json)、[20节点1000角色稳态基线](verification/routed-scale-steady-measurement-2026-12-01.json)和[同一控制面三平台GNS3联合验收](verification/final-gns3-topology-2026-12-01.json)。晴轨控制台已接入真实服务，浏览器和三平台联合结果见[前端验收记录](verification/console-clear-track-full-frontend-2026-12-01.json)。视觉放行由 agy 独立评审。
 
-[个人网络 GNS3 验收](spec/modules/verification/design.yaml)正在进行：22 台虚拟机的正式控制面与浏览器已读到 10 个 LAN 与 5 个 WireGuard 客户端，见[原生基线](verification/personal-network-native-baseline-2026-12-01.json)。15 个客户端已显式登记；ImmortalWrt 的 8 客户端、4 出口及 OPNsense 的 7 客户端、5 出口策略均已通过正式预览、提交、原生安装和签名确认。[最新实包记录](verification/personal-network-client-policies-2026-12-02.json)覆盖两侧直出、代理、分流及跨站家宽出口：45 次访问中 32 次成功、7 次策略阻断、6 次被网站拒绝并告警；跨站断链、恢复与禁止直达家宽检查通过。既有配置显式导入、当前版本重启恢复及前端绑定体验仍在推进。
+[个人网络 GNS3 验收](spec/modules/verification/design.yaml)已覆盖原始十五客户端目标：22 台虚拟机保持运行，正式控制面与浏览器识别 10 个 LAN 与 5 个 WireGuard 客户端；两侧的直出、代理、分流及跨站家宽策略完成正式提交、原生安装和签名确认。原生 UCI、BIRD 及 PF 规则支持显式复制导入，修改导入后的平台规则已实际改变出口，原有声明保持不变。[最终记录](verification/personal-network-import-and-closure-2026-12-02.json)含 45 次真实访问：33 次成功、6 次策略阻断、6 次网站拒绝并告警，以及跨站断链、恢复和禁止直达家宽证据。复制导入不接管原文件；当前后端重启恢复、独立角色绑定抽屉及任意三跳自动 mesh/DNS 分流不由本次验收证明。[原生基线](verification/personal-network-native-baseline-2026-12-01.json)与[首次双侧安装记录](verification/personal-network-client-policies-2026-12-02.json)保留阶段范围。
 
 前端接手从 [agy 设计入口](web/README.md#agy-设计接手入口)开始，精简简报位于[功能与验收合同](spec/modules/console/design.yaml)的 `context` 视图（agy 接手简报）。agy 负责全部前端规范、UI/UX、美学及用户操作逻辑，GPT 负责实现、后端配合、联调与验证。现有页面是功能参考；协议字段以 [Protobuf](api/switchyard/v1) 和 [OpenAPI](api/openapi.yaml) 为准。
 

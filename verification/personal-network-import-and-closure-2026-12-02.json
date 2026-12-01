@@ -1,0 +1,774 @@
+{
+  "at": "2026-12-01T18:37:58.961Z",
+  "taskIds": [
+    "icsm-1171",
+    "icsm-1172",
+    "icsm-1173",
+    "icsm-1175"
+  ],
+  "baseCommit": "0e1d4ec457ac5c04883ee97015ae582600e7f356",
+  "workingTree": true,
+  "scope": "原始 GNS3 十五客户端复刻、接线及既有配置保留/引用/显式复制导入验收",
+  "runtime": {
+    "at": "2026-12-01T18:34:57.037Z",
+    "projectId": "502d2ed8-68cb-46bf-b5c0-75856b809bde",
+    "status": "opened",
+    "autoClose": false,
+    "virtualMachines": [
+      {
+        "name": "openwrt",
+        "status": "started"
+      },
+      {
+        "name": "opnsense",
+        "status": "started"
+      },
+      {
+        "name": "internet",
+        "status": "started"
+      },
+      {
+        "name": "restricted-site",
+        "status": "started"
+      },
+      {
+        "name": "relay-a",
+        "status": "started"
+      },
+      {
+        "name": "relay-b",
+        "status": "started"
+      },
+      {
+        "name": "residential",
+        "status": "started"
+      },
+      {
+        "name": "lan-wrt-1",
+        "status": "started"
+      },
+      {
+        "name": "lan-wrt-2",
+        "status": "started"
+      },
+      {
+        "name": "lan-wrt-3",
+        "status": "started"
+      },
+      {
+        "name": "lan-wrt-4",
+        "status": "started"
+      },
+      {
+        "name": "lan-wrt-5",
+        "status": "started"
+      },
+      {
+        "name": "wg-wrt-1",
+        "status": "started"
+      },
+      {
+        "name": "wg-wrt-2",
+        "status": "started"
+      },
+      {
+        "name": "wg-wrt-3",
+        "status": "started"
+      },
+      {
+        "name": "lan-pf-1",
+        "status": "started"
+      },
+      {
+        "name": "lan-pf-2",
+        "status": "started"
+      },
+      {
+        "name": "lan-pf-3",
+        "status": "started"
+      },
+      {
+        "name": "lan-pf-4",
+        "status": "started"
+      },
+      {
+        "name": "lan-pf-5",
+        "status": "started"
+      },
+      {
+        "name": "wg-pf-1",
+        "status": "started"
+      },
+      {
+        "name": "wg-pf-2",
+        "status": "started"
+      }
+    ],
+    "switches": 6
+  },
+  "console": {
+    "url": "https://192.168.10.14:8445/login",
+    "observedScopes": [
+      {
+        "scope": {
+          "tenantId": "tenant-a",
+          "nodeId": "dorm-router",
+          "namespaceId": "root",
+          "ingressPointId": "lan"
+        },
+        "count": 5
+      },
+      {
+        "scope": {
+          "tenantId": "tenant-a",
+          "nodeId": "dorm-router",
+          "namespaceId": "root",
+          "ingressPointId": "wireguard"
+        },
+        "count": 3
+      },
+      {
+        "scope": {
+          "tenantId": "tenant-a",
+          "nodeId": "company-router",
+          "namespaceId": "root",
+          "ingressPointId": "lan"
+        },
+        "count": 5
+      },
+      {
+        "scope": {
+          "tenantId": "tenant-a",
+          "nodeId": "company-router",
+          "namespaceId": "root",
+          "ingressPointId": "wireguard"
+        },
+        "count": 2
+      }
+    ],
+    "readbackSha256": "2ff499fd2f2fb643d52006a831fbc770508350ec30ce20702d39aa0de2163720",
+    "resources": [
+      {
+        "resourceId": "policy",
+        "revision": "2",
+        "sha256": "609b0561706aebfe237d9525343a9e12dd007814325e5626c403b5797fcfb19e",
+        "digestMatches": true,
+        "selectableEgresses": 4,
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "nativeImports": [
+          {
+            "mode": "copy",
+            "format": "uci-network.v1",
+            "nodeId": "dorm-router",
+            "namespaceId": "root",
+            "sourceSha256": "2050ce0009ab07c761178296c4c59abdbd18f854b094dd0b79407d0f93a49e97",
+            "mappingSha256": "4b4b90770d7636e88c2b43cf2fedd41635aa0d51066cd6026e7d7bc19c054c70",
+            "selections": [
+              "native_client"
+            ],
+            "ruleIds": [
+              "import-d1a4f5bc5a2744deb02b9c8791238377"
+            ],
+            "subjects": [
+              {
+                "source": "10.64.10.15/32",
+                "interfaceKey": "lan",
+                "device": "eth2"
+              }
+            ]
+          },
+          {
+            "mode": "copy",
+            "format": "bird-static.v1",
+            "nodeId": "dorm-router",
+            "namespaceId": "root",
+            "sourceSha256": "a70b27a3072e2ba25a952568f8fd003dcd825d7fc47d729926f4f51b65366b63",
+            "mappingSha256": "4b4b90770d7636e88c2b43cf2fedd41635aa0d51066cd6026e7d7bc19c054c70",
+            "selections": [
+              "native_domestic",
+              "native_proxy",
+              "native_residential"
+            ],
+            "ruleIds": [
+              "import-7aeb09ce7d9af83b5a503f3686fc19a4",
+              "import-171f490ac86ca3cce960fb332dddba28",
+              "import-2a96232662c42ea9d0e7226bcdc6c00f"
+            ],
+            "subjects": [
+              {
+                "source": "10.64.10.13/32",
+                "interfaceKey": "lan",
+                "device": "eth2"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resourceId": "company-policy",
+        "revision": "4",
+        "sha256": "0f66dad7f92d6874d274bbd8ca96af301d9b2c8e9d5077a29eec9bfd07af4da8",
+        "digestMatches": true,
+        "selectableEgresses": 5,
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "nativeImports": [
+          {
+            "mode": "copy",
+            "format": "opnsense-filter.v1",
+            "nodeId": "company-router",
+            "namespaceId": "root",
+            "sourceSha256": "6ebeebc9ca1aa44f14ec1b4c1532dc026eb1b582e4957620f071eef1b096abc5",
+            "mappingSha256": "26b3cb321824d5c64857a12a88fbc3e48c3f4be42838bf41808ce155b24dd159",
+            "selections": [
+              "filter/rule/0"
+            ],
+            "ruleIds": [
+              "import-442cfb13d6fd8ae319224d46973dab9f"
+            ],
+            "subjects": [
+              {
+                "source": "10.64.20.15/32",
+                "interfaceKey": "lan",
+                "device": "vtnet2"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "listenAddress": "0.0.0.0:8445"
+  },
+  "nativePolicies": {
+    "openwrt": {
+      "tenantId": "tenant-a",
+      "resourceId": "policy",
+      "workId": "work-63eb748ff4ec38cb17c7c5cb0dcec554dd1e8ba388c8d2203d382aa292ac680e",
+      "revision": "2",
+      "planHash": "1bae02c9818f071e779806bb86d9f7fea50a63cd70c0c7b6a192cd8959135ed2",
+      "artifactDigest": "564b589cd17b8e7245f3a9c85fa7e631d26704ecee2d6ceb78196a72bff70531",
+      "routedInstallation": {
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "desiredRevision": "2",
+        "nodes": [
+          {
+            "nodeId": "dorm-router",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "2",
+            "observedDigest": "45582c9f1f3688f12427a5fd885a496c34d435eb471f5d58770b8bacc252f9a3",
+            "conflictReason": ""
+          }
+        ]
+      },
+      "roleBindingInstallation": null
+    },
+    "opnsense": {
+      "tenantId": "tenant-a",
+      "resourceId": "company-policy",
+      "workId": "work-553dcdcd746147fdd35b1fb8133247b4310c953ec9779c7ceb3eefcf0aaacf0c",
+      "revision": "4",
+      "planHash": "fbe0401ec6e80939b26ea94f3fdc50c1a5e123744f4ce383f48713042df1901b",
+      "artifactDigest": "5c5a358fc7f1a3385dad2b40b3b1bf495237b850b03f42556b2ea9643e6d1979",
+      "routedInstallation": {
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "desiredRevision": "4",
+        "nodes": [
+          {
+            "nodeId": "company-router",
+            "namespaceId": "root",
+            "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+            "confirmedRevision": "4",
+            "observedDigest": "18eb8b91ab68167a5a3f9d371260f627182ba8793e33994fa9bebd284c06e04b",
+            "conflictReason": ""
+          }
+        ]
+      },
+      "roleBindingInstallation": null
+    }
+  },
+  "nativeImport": {
+    "mode": "copy",
+    "nativeFilesOwned": false,
+    "sourceDeclarationsPreserved": {
+      "network.uci": {
+        "unchanged": true,
+        "sha256": "2050ce0009ab07c761178296c4c59abdbd18f854b094dd0b79407d0f93a49e97"
+      },
+      "bird.conf": {
+        "unchanged": true,
+        "sha256": "a70b27a3072e2ba25a952568f8fd003dcd825d7fc47d729926f4f51b65366b63"
+      },
+      "pf-before": "df20059d6ae79cb224d62d06e2e9c2f860158c28b9a90007f9657c35c19c9269",
+      "pf-after": "df20059d6ae79cb224d62d06e2e9c2f860158c28b9a90007f9657c35c19c9269"
+    },
+    "explicitEdits": [
+      {
+        "ruleId": "import-d1a4f5bc5a2744deb02b9c8791238377",
+        "from": "proxy_b",
+        "to": "proxy_a"
+      },
+      {
+        "ruleId": "import-2a96232662c42ea9d0e7226bcdc6c00f",
+        "from": "proxy_a",
+        "to": "proxy_b"
+      },
+      {
+        "ruleId": "import-442cfb13d6fd8ae319224d46973dab9f",
+        "from": "site_existing",
+        "to": "proxy_b"
+      }
+    ],
+    "rulesCopied": {
+      "uci": 1,
+      "bird": 3,
+      "opnsense": 1
+    },
+    "semantics": "Explicitly selected native rules are normalized into etcd intent and new owned rules. Unselected conditions and relative priority are preserved; replacing a rule inserts at its original priority. Original UCI/PF/BIRD declarations remain read-only. Updating the copied rules changed actual client exits.",
+    "selectedRuleProofs": [
+      "uci-network.v1: numeric RPDB table and LPM route resolution",
+      "bird-static.v1: named static protocols, longest prefix before default",
+      "opnsense-filter.v1: source/destination/interface, gateway, protocol and destination ports"
+    ],
+    "unsupportedBoundary": "Unknown selected conditions, ambiguous route selection, missing scope/mapping/replacement and changed source digests are refused; original resources are not adopted."
+  },
+  "flows": {
+    "at": "2026-12-01T18:33:02.471Z",
+    "stage": "switchyard-imported-policies",
+    "clients": 15,
+    "requests": 45,
+    "allowed": 33,
+    "routerBlocked": 6,
+    "websiteRejectedAndAlarmed": 6,
+    "rawSha256": "b9abf8d4237ea31e43c1e444698d44385f4e4cf4f9d06bb30f9d129c0880138b",
+    "matrix": [
+      {
+        "client": "lan-pf-1",
+        "service": "domestic",
+        "expectedSource": "198.51.100.2",
+        "outcome": "allowed",
+        "actualSource": "198.51.100.2"
+      },
+      {
+        "client": "lan-pf-1",
+        "service": "foreign",
+        "expectedSource": null,
+        "outcome": "router_blocked",
+        "actualSource": null
+      },
+      {
+        "client": "lan-pf-1",
+        "service": "residential",
+        "expectedSource": null,
+        "outcome": "router_blocked",
+        "actualSource": null
+      },
+      {
+        "client": "lan-pf-2",
+        "service": "domestic",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-pf-2",
+        "service": "foreign",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-pf-2",
+        "service": "residential",
+        "expectedSource": "198.18.1.11",
+        "outcome": "website_rejected_and_alarmed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-pf-3",
+        "service": "domestic",
+        "expectedSource": "198.51.100.2",
+        "outcome": "allowed",
+        "actualSource": "198.51.100.2"
+      },
+      {
+        "client": "lan-pf-3",
+        "service": "foreign",
+        "expectedSource": "198.18.1.12",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "lan-pf-3",
+        "service": "residential",
+        "expectedSource": null,
+        "outcome": "router_blocked",
+        "actualSource": null
+      },
+      {
+        "client": "lan-pf-4",
+        "service": "domestic",
+        "expectedSource": "198.51.100.2",
+        "outcome": "allowed",
+        "actualSource": "198.51.100.2"
+      },
+      {
+        "client": "lan-pf-4",
+        "service": "foreign",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-pf-4",
+        "service": "residential",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      },
+      {
+        "client": "lan-pf-5",
+        "service": "domestic",
+        "expectedSource": "198.51.100.2",
+        "outcome": "allowed",
+        "actualSource": "198.51.100.2"
+      },
+      {
+        "client": "lan-pf-5",
+        "service": "foreign",
+        "expectedSource": "198.18.1.12",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "lan-pf-5",
+        "service": "residential",
+        "expectedSource": "198.51.100.2",
+        "outcome": "website_rejected_and_alarmed",
+        "actualSource": "198.51.100.2"
+      },
+      {
+        "client": "lan-wrt-1",
+        "service": "domestic",
+        "expectedSource": "192.0.2.2",
+        "outcome": "allowed",
+        "actualSource": "192.0.2.2"
+      },
+      {
+        "client": "lan-wrt-1",
+        "service": "foreign",
+        "expectedSource": null,
+        "outcome": "router_blocked",
+        "actualSource": null
+      },
+      {
+        "client": "lan-wrt-1",
+        "service": "residential",
+        "expectedSource": null,
+        "outcome": "router_blocked",
+        "actualSource": null
+      },
+      {
+        "client": "lan-wrt-2",
+        "service": "domestic",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-wrt-2",
+        "service": "foreign",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-wrt-2",
+        "service": "residential",
+        "expectedSource": "198.18.1.11",
+        "outcome": "website_rejected_and_alarmed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-wrt-3",
+        "service": "domestic",
+        "expectedSource": "192.0.2.2",
+        "outcome": "allowed",
+        "actualSource": "192.0.2.2"
+      },
+      {
+        "client": "lan-wrt-3",
+        "service": "foreign",
+        "expectedSource": "198.18.1.12",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "lan-wrt-3",
+        "service": "residential",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      },
+      {
+        "client": "lan-wrt-4",
+        "service": "domestic",
+        "expectedSource": "192.0.2.2",
+        "outcome": "allowed",
+        "actualSource": "192.0.2.2"
+      },
+      {
+        "client": "lan-wrt-4",
+        "service": "foreign",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-wrt-4",
+        "service": "residential",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      },
+      {
+        "client": "lan-wrt-5",
+        "service": "domestic",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-wrt-5",
+        "service": "foreign",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "lan-wrt-5",
+        "service": "residential",
+        "expectedSource": "198.18.1.11",
+        "outcome": "website_rejected_and_alarmed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "wg-pf-1",
+        "service": "domestic",
+        "expectedSource": "198.18.1.12",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "wg-pf-1",
+        "service": "foreign",
+        "expectedSource": "198.18.1.12",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "wg-pf-1",
+        "service": "residential",
+        "expectedSource": "198.18.1.12",
+        "outcome": "website_rejected_and_alarmed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "wg-pf-2",
+        "service": "domestic",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      },
+      {
+        "client": "wg-pf-2",
+        "service": "foreign",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      },
+      {
+        "client": "wg-pf-2",
+        "service": "residential",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      },
+      {
+        "client": "wg-wrt-1",
+        "service": "domestic",
+        "expectedSource": "198.18.1.12",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "wg-wrt-1",
+        "service": "foreign",
+        "expectedSource": "198.18.1.12",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "wg-wrt-1",
+        "service": "residential",
+        "expectedSource": "198.18.1.12",
+        "outcome": "website_rejected_and_alarmed",
+        "actualSource": "198.18.1.12"
+      },
+      {
+        "client": "wg-wrt-2",
+        "service": "domestic",
+        "expectedSource": "192.0.2.2",
+        "outcome": "allowed",
+        "actualSource": "192.0.2.2"
+      },
+      {
+        "client": "wg-wrt-2",
+        "service": "foreign",
+        "expectedSource": "198.18.1.11",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.11"
+      },
+      {
+        "client": "wg-wrt-2",
+        "service": "residential",
+        "expectedSource": null,
+        "outcome": "router_blocked",
+        "actualSource": null
+      },
+      {
+        "client": "wg-wrt-3",
+        "service": "domestic",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      },
+      {
+        "client": "wg-wrt-3",
+        "service": "foreign",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      },
+      {
+        "client": "wg-wrt-3",
+        "service": "residential",
+        "expectedSource": "198.18.1.30",
+        "outcome": "allowed",
+        "actualSource": "198.18.1.30"
+      }
+    ]
+  },
+  "crossSiteAndNoBypass": {
+    "evidence": "verification/personal-network-client-policies-2026-12-02.json",
+    "siteFaultChecks": [
+      {
+        "name": "site-tunnel-down",
+        "companyLanHomeBlocked": true,
+        "companyWireGuardHomeBlocked": true,
+        "companyDirectRetained": true,
+        "dormHomeRetained": true
+      },
+      {
+        "name": "site-tunnel-restored",
+        "companyHomeSource": "198.18.1.30"
+      },
+      {
+        "name": "direct-residential-bypass-rejected",
+        "node": "openwrt",
+        "target": "10.64.30.30"
+      },
+      {
+        "name": "direct-residential-bypass-rejected",
+        "node": "openwrt",
+        "target": "198.18.1.30"
+      },
+      {
+        "name": "direct-residential-bypass-rejected",
+        "node": "opnsense",
+        "target": "10.64.30.30"
+      },
+      {
+        "name": "direct-residential-bypass-rejected",
+        "node": "opnsense",
+        "target": "198.18.1.30"
+      },
+      {
+        "name": "residential-guard-counters-recorded"
+      }
+    ],
+    "transportAndGuardUnchanged": true
+  },
+  "platform": {
+    "immortalwrt": {
+      "version": "24.10.4",
+      "kernel": "6.6.110",
+      "target": "x86/64",
+      "image": "immortalwrt-24.10.4-x86-64-generic-ext4-combined.img.gz",
+      "imageSha256": "42524f775bde45320d7d50cd4d657c04dea205a57ef43a8424d1a2fa191be1f0",
+      "officialChecksums": "https://downloads.immortalwrt.org/releases/24.10.4/targets/x86/64/sha256sums",
+      "localImageChecksumMatches": true,
+      "nativeReloadAndControlledInstall": true
+    },
+    "opnsense": "26.1.11_10 / FreeBSD 14.3-RELEASE-p16",
+    "birdLab": "2.18.2",
+    "birdProductionReadOnly": "2.17.1"
+  },
+  "checks": [
+    {
+      "command": "make check",
+      "exitCode": 0,
+      "logSha256": "1aa15b3273903343d43ca874ab9316116e28429943a74ad9540e631115e06836"
+    },
+    {
+      "command": "go test ./internal/compiler ./cmd/switchyard",
+      "exitCode": 0,
+      "logSha256": "c05300f9cc3514287a94004cca3bae5785a62f96e482370f9d73a3bc9de95916"
+    },
+    {
+      "command": "personal_network_verify_policies.cjs switchyard-imported-policies",
+      "exitCode": 0
+    },
+    {
+      "command": "real browser login and authorized native client/egress/current-intent/Work reads",
+      "exitCode": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 go build ./cmd/switchyard",
+      "exitCode": 0
+    }
+  ],
+  "diagnostics": [
+    {
+      "workId": "work-0d4338a9d9eee774801b4fa07cc14591e52e31f9bfafc95eaf11d30b8dce723b",
+      "revision": "3",
+      "issue": "The first import merge appended the copied PF rule after its existing catch-all; actual foreign flow used WAN.",
+      "resolution": "Preserve replacement priority, add a specific-before-catch-all regression, publish and install revision 4. The final fresh-run matrix observes proxy B."
+    },
+    {
+      "issue": "Reusing the same test URL mixed historical website log records with the current run.",
+      "resolution": "Every packet matrix run now uses a unique run ID in its HTTP paths."
+    }
+  ],
+  "screenshots": [
+    "web/design-review/implementation/personal-network-wrt-installation-real-api.png",
+    "web/design-review/implementation/personal-network-pf-installation-real-api.png"
+  ],
+  "limitations": [
+    "IPv4 HTTP probes use documentation addresses as domestic/foreign classifications. No real geolocation, arbitrary DNS routing, automatic three-router mesh or production throughput conclusion.",
+    "Tunnels, proxy transports and path leases are supplied by the lab operator. Switchyard manages the selected policy and owned native rule groups.",
+    "Copy import does not transfer ownership of original UCI/PF/BIRD declarations or routing daemons.",
+    "Current policy-backend reboot recovery and a separate role-binding drawer workflow are not established by these tests; they are not original acceptance conditions of tasks 1171/1172/1173/1175.",
+    "Native candidate preparation and compilation-input registration are currently driven by the operator CLI. Successful HTTPS preview/submit does not establish automatic preparation for arbitrary frontend edits."
+  ],
+  "rawDirectory": "/var/tmp/swy-personal-1171",
+  "taskClosure": {
+    "parent": "icsm-1171",
+    "children": [
+      "icsm-1172",
+      "icsm-1173",
+      "icsm-1175"
+    ],
+    "lifecycle": "accepted",
+    "via": "ICSM CLI todo done"
+  }
+}

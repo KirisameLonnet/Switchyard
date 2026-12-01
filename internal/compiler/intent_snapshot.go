@@ -106,11 +106,12 @@ func analyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot, pins
 }
 
 type intentDocument struct {
-	SchemaVersion string        `json:"schemaVersion"`
-	TenantID      string        `json:"tenantId"`
-	Default       intentAction  `json:"defaultAction"`
-	Rules         []intentRule  `json:"rules"`
-	Groups        []intentGroup `json:"addressGroups"`
+	SchemaVersion string               `json:"schemaVersion"`
+	TenantID      string               `json:"tenantId"`
+	Default       intentAction         `json:"defaultAction"`
+	Rules         []intentRule         `json:"rules"`
+	Groups        []intentGroup        `json:"addressGroups"`
+	NativeImports []NativeImportRecord `json:"nativeImports,omitempty"`
 }
 
 type intentAction struct {
@@ -162,6 +163,14 @@ type intentGroupMember struct {
 }
 
 func (doc intentDocument) domainValues() (domain.GroupedPolicy, []domain.AddressGroup, error) {
+	if len(doc.NativeImports) > 128 {
+		return domain.GroupedPolicy{}, nil, ErrNativeImport
+	}
+	for _, record := range doc.NativeImports {
+		if !validNativeImportRecord(record) {
+			return domain.GroupedPolicy{}, nil, ErrNativeImport
+		}
+	}
 	defaultAction, err := doc.Default.domainValue()
 	if err != nil {
 		return domain.GroupedPolicy{}, nil, fmt.Errorf("default action: %w", err)
@@ -350,9 +359,12 @@ func intentSchema() *intentJSONSchema {
 	rule := intentObjectSchema(map[string]intentJSONField{"id": required(str), "order": required(number), "match": required(match), "action": required(action)})
 	member := intentObjectSchema(map[string]intentJSONField{"id": required(str), "prefix": optional(str), "group": optional(ref)})
 	group := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "id": required(str), "members": required(arrayOf(member))})
+	importSubject := intentObjectSchema(map[string]intentJSONField{"source": required(str), "interfaceKey": required(str), "device": required(str)})
+	nativeImport := intentObjectSchema(map[string]intentJSONField{"mode": required(str), "format": required(str), "nodeId": required(str), "namespaceId": required(str), "sourceSha256": required(str), "mappingSha256": required(str), "selections": required(arrayOf(str)), "ruleIds": required(arrayOf(str)), "subjects": required(arrayOf(importSubject))})
 	return intentObjectSchema(map[string]intentJSONField{
 		"schemaVersion": required(str), "tenantId": required(str), "defaultAction": required(action),
 		"rules": required(arrayOf(rule)), "addressGroups": required(arrayOf(group)),
+		"nativeImports": optional(arrayOf(nativeImport)),
 	})
 }
 

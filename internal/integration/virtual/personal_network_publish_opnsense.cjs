@@ -4,7 +4,7 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),os=require('node:os');
 const {execFileSync}=require('node:child_process'),{createHash}=require('node:crypto'),{gunzipSync}=require('node:zlib');
 const {chromium}=require('../../../web/node_modules/playwright-core');
-const lab=process.env.SWITCHYARD_PERSONAL_LAB||'/var/tmp/swy-personal-1171',output=path.join(lab,'opnsense-policy');
+const lab=process.env.SWITCHYARD_PERSONAL_LAB||'/var/tmp/swy-personal-1171',output=process.env.SWITCHYARD_PERSONAL_PF_POLICY_DIRECTORY||path.join(lab,'opnsense-policy');
 const env={...process.env,DOCKER_HOST:process.env.DOCKER_HOST||'unix://'+path.join(os.homedir(),'.cache/switchyard/rootless-docker-29.9.3/run/docker.sock')};
 const container=fs.readFileSync(path.join(lab,'controller-state/container'),'utf8').trim();
 const docker=(args,options={})=>execFileSync('docker',args,{env,maxBuffer:16<<20,...options});
@@ -13,6 +13,8 @@ const sha=raw=>createHash('sha256').update(raw).digest('hex');
 const resource='company-policy',operation=process.env.SWITCHYARD_PERSONAL_PF_OPERATION||'personal-pf-policy-v1';
 const generation=Number(process.env.SWITCHYARD_PERSONAL_PF_INPUT_GENERATION||'1');
 const baseRevision=process.env.SWITCHYARD_PERSONAL_PF_BASE_REVISION||'0';
+const installedRevision=Number(process.env.SWITCHYARD_PERSONAL_PF_INSTALLED_REVISION||'0');
+const nodeFence=Number(process.env.SWITCHYARD_PERSONAL_PF_NODE_FENCE||'1');
 function save(name,value){fs.writeFileSync(path.join(output,name),typeof value==='string'?value:JSON.stringify(value),{mode:0o600});}
 function upload(){const tar=execFileSync('tar',['-C',output,'--owner=10000','--group=10000','--numeric-owner','-cf','-','.'],{maxBuffer:16<<20});docker(['exec','--user','10000',container,'mkdir','-p','/tmp/company-operation']);docker(['cp','-',container+':/tmp/company-operation'],{input:tar});}
 async function command(command,timeout=240000){const socket=net.createConnection(path.join(lab,'control.sock'));socket.write(JSON.stringify({node:'opnsense',command,timeout})+'\n');let body='';for await(const part of socket)body+=part;const r=JSON.parse(body);save('last-native-command.json',body);if(!r.ok||r.result.code)throw Error('Native company operation failed; inspect private last-native-command.json');return r.result.output;}
@@ -35,7 +37,7 @@ async function browserRun(stage){
   }else{
    const publication=JSON.parse(fs.readFileSync(path.join(output,'publication.json')));
    const result=await page.evaluate(async({resource,workId})=>{const r=await fetch('/v1/commit-work?'+new URLSearchParams({tenantId:'tenant-a',resourceId:resource,workId}));return{status:r.status,body:await r.json()}},{resource,workId:publication.work.workId});save('work-readback.json',result);console.log('Company Work:',JSON.stringify(result));
-   await page.goto('https://192.168.10.14:8445/installations?tenantId=tenant-a&resourceId='+resource+'&workId='+encodeURIComponent(publication.work.workId));await page.getByRole('heading',{name:'安装记录',exact:true}).waitFor();await page.screenshot({path:'web/design-review/implementation/personal-network-pf-installation-real-api.png',fullPage:true,animations:'disabled'});
+   await page.goto('https://192.168.10.14:8445/installations?tenantId=tenant-a&resourceId='+resource+'&workId='+encodeURIComponent(publication.work.workId));await page.getByRole('heading',{name:'版本 '+publication.work.revision,exact:true}).waitFor();await page.screenshot({path:'web/design-review/implementation/personal-network-pf-installation-real-api.png',fullPage:true,animations:'disabled'});
   }
  }finally{await browser.close()}
 }
@@ -55,14 +57,14 @@ async function main(){
  if(stage==='install'){
   const publication=JSON.parse(fs.readFileSync(path.join(output,'publication.json'))),model=JSON.parse(fs.readFileSync(path.join(output,'model.json')));
   const summary=JSON.parse(fs.readFileSync(path.join(lab,'controller-files/authority-summary.json')));
-  save('permit.json',{tenantId:model.tenantId,nodeId:model.nodeId,namespaceId:model.namespaceId,operationId:operation,authorityEpoch:summary.epoch,authorityGeneration:1,nodeFence:1,releaseResourceId:resource,releaseWorkId:publication.work.workId,targetRevision:Number(publication.work.revision),expectedCurrentRevision:0,inputGeneration:generation,planHash:publication.preview.planHash,artifactDigest:publication.artifact.artifactDigest,expiresAt:new Date(Date.now()+170000).toISOString().replace(/\.\d{3}Z$/,'Z'),leases:[{uuid:model.lease.anchorUuid,lease:model.lease.id}]});
+  save('permit.json',{tenantId:model.tenantId,nodeId:model.nodeId,namespaceId:model.namespaceId,operationId:operation,authorityEpoch:summary.epoch,authorityGeneration:1,nodeFence,releaseResourceId:resource,releaseWorkId:publication.work.workId,targetRevision:Number(publication.work.revision),expectedCurrentRevision:installedRevision,inputGeneration:generation,planHash:publication.preview.planHash,artifactDigest:publication.artifact.artifactDigest,expiresAt:new Date(Date.now()+170000).toISOString().replace(/\.\d{3}Z$/,'Z'),leases:[{uuid:model.lease.anchorUuid,lease:model.lease.id}]});
   // Preserve uint64 authority IDs byte for byte by extracting the original JSON
   // value rather than parsing and serializing it through JavaScript numbers.
   const original=fs.readFileSync(path.join(lab,'controller-files/opnsense/lan.json'),'utf8');
   const rootStart=original.indexOf('"authority"'),start=original.indexOf('{',rootStart);let depth=0,quoted=false,escaped=false,end=-1;
   for(let i=start;i<original.length;i++){const c=original[i];if(quoted){if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"')quoted=false;continue}if(c==='"')quoted=true;else if(c==='{')depth++;else if(c==='}'&&!--depth){end=i+1;break}}
   if(rootStart<0||start<0||end<0)throw Error('Cannot preserve original node authority');
-  const request={tenantId:model.tenantId,nodeId:model.nodeId,namespaceId:model.namespaceId,operationId:operation,nodeFence:1,expectedCurrentRevision:0,leases:[{uuid:model.lease.anchorUuid,lease:model.lease.id}]};
+  const request={tenantId:model.tenantId,nodeId:model.nodeId,namespaceId:model.namespaceId,operationId:operation,nodeFence,expectedCurrentRevision:installedRevision,leases:[{uuid:model.lease.anchorUuid,lease:model.lease.id}]};
   save('policy-node.json','{"authority":'+original.slice(start,end)+',"request":'+JSON.stringify(request)+'}');
   const management=JSON.parse(fs.readFileSync(path.join(lab,'controller-files/openwrt/management.json')));management.device='vtnet0';delete management.networkInterface;save('management.json',management);
   upload();const files=execFileSync('tar',['-C',output,'-czf','-','policy-node.json','management.json'],{maxBuffer:1<<20}).toString('base64');

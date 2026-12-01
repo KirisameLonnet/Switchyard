@@ -10,7 +10,7 @@ async function command(node,command,timeout=180000){
   let body='';for await(const part of socket)body+=part;const result=JSON.parse(body);if(!result.ok||result.result.code){fs.writeFileSync(path.join(lab,'policy-command-failure.json'),body,{mode:0o600});throw Error(node+': policy preparation failed; inspect the protected transcript');}return result.result;
 }
 async function main(){
-  const output=path.join(lab,'openwrt-policy');fs.mkdirSync(output,{mode:0o700,recursive:true});
+  const output=process.env.SWITCHYARD_PERSONAL_WRT_POLICY_DIRECTORY||path.join(lab,'openwrt-policy');fs.mkdirSync(output,{mode:0o700,recursive:true});
   const observed=await command('openwrt','/tmp/personallab namespace; /tmp/switchyard node-openwrt-inspect --policy-anchor /etc/switchyard/personal/policy/lease.json');
   const device=/"device":([0-9]+)/.exec(observed.output)?.[1],inode=/"inode":([0-9]+)/.exec(observed.output)?.[1];
   const anchor=observed.output.split(/\r?\n/).filter(line=>line.startsWith('{')).map(line=>{try{return JSON.parse(line)}catch{return null}}).find(value=>value?.forward);
@@ -47,7 +47,7 @@ async function main(){
       if(client.kind==='lan'&&last===14)add(client,'residential','home','203.0.113.90/32');
     }
   }
-  const intent={schemaVersion:'switchyard.intent.v1',tenantId:'tenant-a',defaultAction:{kind:'block'},addressGroups:[],rules};
+  const intent=process.env.SWITCHYARD_PERSONAL_WRT_INTENT?JSON.parse(fs.readFileSync(process.env.SWITCHYARD_PERSONAL_WRT_INTENT)):{schemaVersion:'switchyard.intent.v1',tenantId:'tenant-a',defaultAction:{kind:'block'},addressGroups:[],rules};
   for(const [name,value]of Object.entries({model,intent,subjects}))fs.writeFileSync(path.join(output,name+'.json'),JSON.stringify(value),{mode:0o600});
   const raw=execFileSync(path.join(lab,'media/switchyard-linux'),['compile-openwrt-policy','--tenant','tenant-a','--model',path.join(output,'model.json'),'--intent',path.join(output,'intent.json')],{encoding:'utf8',maxBuffer:4<<20});
   const draft=JSON.parse(raw),program=draft.program;

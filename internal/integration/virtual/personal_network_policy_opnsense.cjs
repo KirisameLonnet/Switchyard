@@ -8,7 +8,7 @@ const {acceptedReports}=require('./personal_network_register_clients.cjs');
 const lab=process.env.SWITCHYARD_PERSONAL_LAB||'/var/tmp/swy-personal-1171';
 async function command(command,timeout=240000){const socket=net.createConnection(path.join(lab,'control.sock'));socket.write(JSON.stringify({node:'opnsense',command,timeout})+'\n');let body='';for await(const part of socket)body+=part;const reply=JSON.parse(body);fs.writeFileSync(path.join(lab,'company-policy-command.json'),body,{mode:0o600});if(!reply.ok||reply.result.code)throw Error('Native company policy operation failed; inspect the private transcript');return reply.result;}
 async function main(){
- const stage=process.argv[2]||'prepare';const output=path.join(lab,'opnsense-policy');fs.mkdirSync(output,{recursive:true,mode:0o700});
+ const stage=process.argv[2]||'prepare';const output=process.env.SWITCHYARD_PERSONAL_PF_POLICY_DIRECTORY||path.join(lab,'opnsense-policy');fs.mkdirSync(output,{recursive:true,mode:0o700});
  if(stage==='build'||stage==='prepare'){
   const leaseFile=path.join(output,'lease.json');if(!fs.existsSync(leaseFile))fs.writeFileSync(leaseFile,JSON.stringify({id:'company_clients',anchorUuid:randomUUID(),sequence:10000}),{mode:0o600});
   const sources=[],clients=[];
@@ -28,7 +28,7 @@ async function main(){
    else if(c.kind==='lan'&&last===15){add(c,'preserve-native-route','site_existing','203.0.113.20/32');add(c,'preserve-native-default','direct');}
    else{add(c,'domestic','direct','203.0.113.10/32');add(c,'foreign',last===13?'proxy_b':'proxy_a','203.0.113.20/32');if(last===14)add(c,'residential','home','203.0.113.90/32');}
   }
-  const intent={schemaVersion:'switchyard.intent.v1',tenantId:'tenant-a',defaultAction:{kind:'block'},addressGroups:[],rules};
+  const intent=process.env.SWITCHYARD_PERSONAL_PF_INTENT?JSON.parse(fs.readFileSync(process.env.SWITCHYARD_PERSONAL_PF_INTENT)):{schemaVersion:'switchyard.intent.v1',tenantId:'tenant-a',defaultAction:{kind:'block'},addressGroups:[],rules};
   for(const [name,value]of Object.entries({model,intent,clients}))fs.writeFileSync(path.join(output,name+'.json'),JSON.stringify(value),{mode:0o600});
   const draft=JSON.parse(execFileSync(path.join(lab,'media/switchyard-linux'),['compile-opnsense-policy','--tenant','tenant-a','--model',path.join(output,'model.json'),'--intent',path.join(output,'intent.json')],{encoding:'utf8',maxBuffer:4<<20}));
   const raw=JSON.stringify(draft.program);fs.writeFileSync(path.join(output,'program.json'),raw,{mode:0o600});fs.writeFileSync(path.join(lab,'media/opnsense-policy-program.json'),raw,{mode:0o600});

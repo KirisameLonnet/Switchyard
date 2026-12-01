@@ -45,7 +45,7 @@ func serveTestPersonalNetwork(t *testing.T, ctx context.Context, dir, operator s
 			}
 		}
 	}
-	for _, operation := range []string{controller.WorkReadOperation, controller.WorkListOperation, controller.WorkArtifactReadOperation} {
+	for _, operation := range []string{controller.WorkReadOperation, controller.WorkListOperation, controller.WorkArtifactReadOperation, domain.AuthOperationInventoryEgressList} {
 		change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
 	}
 	for _, scope := range scopes {

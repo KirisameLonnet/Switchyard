@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const lab = process.env.SWITCHYARD_PERSONAL_LAB || '/var/tmp/swy-personal-1171';
 const topology = JSON.parse(fs.readFileSync(path.join(lab, 'topology.json')));
 const stage = process.argv[2] || 'native-baseline';
@@ -15,11 +16,11 @@ async function command(node, command, timeout = 60000) {
 }
 async function main() {
   const clients = Object.keys(topology.nodes).filter(n => /^(lan|wg)-(wrt|pf)-[1-5]$/.test(n));
-  const result = { stage, at: new Date().toISOString(), projectId: topology.project.project_id, clients: [] };
+  const result = { stage, runId: randomUUID(), at: new Date().toISOString(), projectId: topology.project.project_id, clients: [] };
   await Promise.all(clients.map(async node => {
     const script = ['set +e', ...[['domestic', '10'], ['foreign', '20'], ['residential', '90']].flatMap(([service, suffix]) => [
       `echo BEGIN_${service}`,
-      `timeout -s KILL 7 wget -T 5 -q -O - http://203.0.113.${suffix}/${stage}/${node}/${service}`,
+      `timeout -s KILL 7 wget -T 5 -q -O - http://203.0.113.${suffix}/${stage}/${result.runId}/${node}/${service}`,
       `echo END_${service}=$?`,
     ])].join('\n');
     const response = await command(node, script);
@@ -45,7 +46,7 @@ async function main() {
   result.websiteRequests = log.output.split(/\r?\n/).flatMap(line => {
     const i = line.indexOf('{'); if (i < 0) return [];
     try { return [JSON.parse(line.slice(i))]; } catch { return []; }
-  }).filter(r => r.request?.startsWith(`/${stage}/`));
+  }).filter(r => r.request?.startsWith(`/${stage}/${result.runId}/`));
   fs.writeFileSync(path.join(lab, `${stage}.json`), JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

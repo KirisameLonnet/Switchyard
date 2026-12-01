@@ -16,6 +16,8 @@ const expected={
  'lan-pf-3':[directPf,b,null], 'lan-pf-4':[directPf,a,home],
  'lan-pf-5':[directPf,a,directPf], 'wg-pf-1':[b,b,b], 'wg-pf-2':[home,home,home],
 };
+const imported=stage==='switchyard-imported-policies';
+if(imported){expected['lan-wrt-3']=[directWrt,b,home];expected['lan-wrt-5']=[a,a,a];expected['lan-pf-5']=[directPf,b,directPf];}
 const raw=fs.readFileSync(path.join(lab,stage+'.json')),run=JSON.parse(raw),matrix=[];
 assert.equal(run.clients.length,15);assert.equal(new Set(run.clients.map(c=>c.node)).size,15);
 let passed=0,blocked=0,alarmed=0;
@@ -24,7 +26,7 @@ for(const client of run.clients){
  for(const [i,service]of ['domestic','foreign','residential'].entries()){
   const actual=client.requests.find(r=>r.service===service),source=expected[client.node][i];
   assert.ok(actual,client.node+'/'+service);
-  const events=run.websiteRequests.filter(r=>r.request===`/${stage}/${client.node}/${service}`);
+  const events=run.websiteRequests.filter(r=>r.request===`/${stage}/${run.runId?run.runId+'/':''}${client.node}/${service}`);
   let outcome;
   if(source===null){assert.notEqual(actual.exitCode,0,client.node+'/'+service+' must be blocked');assert.equal(actual.response,null);assert.equal(events.length,0,'blocked flow reached the website');blocked++;outcome='router_blocked';}
   else{
@@ -38,7 +40,7 @@ for(const client of run.clients){
   matrix.push({client:client.node,service,expectedSource:source,outcome,actualSource:actual.response?.source||events[0]?.source||null});
  }
 }
-assert.equal(passed,32);assert.equal(blocked,7);assert.equal(alarmed,6);
+assert.equal(passed,imported?33:32);assert.equal(blocked,imported?6:7);assert.equal(alarmed,6);
 const check={at:new Date().toISOString(),stage,clients:15,requests:45,allowed:passed,routerBlocked:blocked,websiteRejectedAndAlarmed:alarmed,rawSha256:createHash('sha256').update(raw).digest('hex'),matrix};
 fs.writeFileSync(path.join(lab,stage+'-verified.json'),JSON.stringify(check,null,2)+'\n',{mode:0o600});
 console.log('Verified 15 real clients / 45 requests:',passed,'allowed,',blocked,'router-blocked,',alarmed,'website-rejected with alarms.');
