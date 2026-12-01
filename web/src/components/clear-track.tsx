@@ -645,7 +645,7 @@ export function InlineStateBanner({ status, title, children, actions }: {
 }) {
   const urgent = status === 'ack_unknown' || status === 'partial_failed';
   return (
-    <div className="sy-banner" data-tone={STATUS_META[status].tone} data-status={status} role={urgent ? 'alert' : 'status'}>
+    <div className="sy-banner" data-tone={STATUS_META[status].tone} data-status={status} data-compact={!children || undefined} role={urgent ? 'alert' : 'status'}>
       <span className="sy-banner__glyph"><StatusGlyph status={status} size={16} /></span>
       <div className="sy-banner__text"><div className="sy-banner__title">{title}</div>{children && <div className="sy-banner__body">{children}</div>}</div>
       {actions && <div className="sy-banner__actions">{actions}</div>}

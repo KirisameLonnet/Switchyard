@@ -121,7 +121,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 /* 4.3 四层真相轨道 VersionTruthRail */
 .sy-truth {
   list-style: none; margin: 0; padding: 20px 20px 16px; display: grid; align-items: start;
-  grid-template-columns: minmax(120px, auto) minmax(56px, 1fr) minmax(120px, auto) minmax(56px, 1fr) minmax(120px, auto) minmax(56px, 1fr) minmax(120px, auto);
+  grid-template-columns: minmax(84px, auto) minmax(48px, 1fr) minmax(84px, auto) minmax(48px, 1fr) minmax(84px, auto) minmax(48px, 1fr) minmax(84px, auto);
   background: linear-gradient(180deg, #FFFFFF 0%, #FBFBFE 100%); border: 1px solid var(--sy-border-subtle);
   border-radius: var(--sy-radius-lg); box-shadow: var(--sy-shadow-1);
 }
@@ -129,7 +129,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
   background: #FAFBFD; border: 1px solid var(--sy-border-subtle); border-radius: 10px; box-shadow: none; padding: 16px 20px;
 }
 .sy-truth[data-mode='config_only'] {
-  grid-template-columns: minmax(140px, auto) minmax(72px, 180px) minmax(140px, auto) 1fr;
+  grid-template-columns: minmax(72px, auto) minmax(88px, 180px) minmax(72px, auto) 1fr;
 }
 .sy-truth__station { display: grid; justify-items: start; gap: 6px; }
 .sy-truth__title { font-size: 12px; color: var(--sy-text-3); font-weight: 500; letter-spacing: .02em; }
@@ -142,7 +142,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-truth__rev.is-empty { color: var(--sy-text-4); }
 .sy-truth__state { font-size: 12px; font-weight: 500; line-height: 18px; color: var(--st-fg); }
 .sy-truth__caption { font-size: 12px; color: var(--sy-text-3); font-variant-numeric: tabular-nums; }
-.sy-truth__link { position: relative; padding-top: 30px; }
+.sy-truth__link { position: relative; padding: 26px 12px 0 12px; }
 .sy-truth__svg { display: block; width: 100%; height: 20px; overflow: visible; }
 .sy-truth__svg path { fill: none; stroke: var(--sy-line-idle); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sy-truth__link[data-kind='flow'] path { stroke: var(--sy-iris-400); stroke-dasharray: 5 3; animation: sy-flow var(--sy-dur-flow) linear infinite; }
@@ -162,7 +162,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 }
 @media (max-width: 1023px) {
   .sy-truth, .sy-truth[data-mode='config_only'] { grid-template-columns: 1fr; gap: 0; }
-  .sy-truth__link { padding: 0; margin-left: 13px; height: 28px; border-left: 2px solid var(--sy-line-idle); }
+  .sy-truth__link { padding: 0; margin: 6px 0 6px 13px; height: 22px; border-left: 2px solid var(--sy-line-idle); }
   .sy-truth__link[data-kind='broken'] { border-left-style: dashed; border-left-color: var(--st-dot); }
   .sy-truth__link[data-kind='flow'] { border-left-color: var(--sy-iris-400); }
   .sy-truth__svg { display: none; }
@@ -273,6 +273,8 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
   animation: sy-fade-down var(--sy-dur-3) var(--sy-ease-out);
 }
 .sy-banner__glyph { width: 32px; height: 32px; flex: none; margin-top: 1px; display: grid; place-items: center; border-radius: 8px; background: #fff; border: 1px solid rgba(16, 24, 40, 0.08); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06); }
+.sy-banner[data-compact='true'] { align-items: center; }
+.sy-banner[data-compact='true'] .sy-banner__glyph { margin-top: 0; }
 .sy-banner__text { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .sy-banner__title { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .sy-banner[data-tone='unknown'] .sy-banner__title { color: var(--sy-ink-900); }

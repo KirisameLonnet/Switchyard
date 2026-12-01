@@ -205,12 +205,12 @@
   "screenshots": [
     {
       "path": "web/design-review/implementation/audit-data-real-api.png",
-      "sha256": "be898e335bcdace6f98d1fbe2c3e1266e441132d27179a9e39fe2b2b257174ab",
+      "sha256": "cb3bc9f6fb81c8dc7744aadc5a7615788a1408fddbca813eadd85a3685978983",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/audit-detail-real-api.png",
-      "sha256": "542a484e6d51546d7fbcf70458d5ae39f85dda2061204c941aa08256f1fca9eb",
+      "sha256": "a26dccba9c1e2b2cd4207df9e0b4bf9d08e3c02a100377931f77891a55370bfa",
       "historical": false
     },
     {
@@ -255,7 +255,7 @@
     },
     {
       "path": "web/design-review/implementation/egresses-ack-unknown-real-api.png",
-      "sha256": "88474d6968226be916e62e74d8c00be49991b7bb65587b37b1c181e197a88ce7",
+      "sha256": "82586a9d97832ce6fe6f190c8187d93591194f9cb5596a6294ef98248d803d1c",
       "historical": false
     },
     {
@@ -275,12 +275,12 @@
     },
     {
       "path": "web/design-review/implementation/egresses-preview-real-api.png",
-      "sha256": "3e9b2e9f6bac3d32f6ee198f0c63e0ab261b98a4c2103a3877e94784b811d3e9",
+      "sha256": "da96713002199cc7be91352fc8f0fbbee24dec3c91f1abe3320aa1ef6ad44199",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/egresses-saved-real-api.png",
-      "sha256": "241dee7ad97a5b82b720328a21424e272a947e86775228190b80314a8c00da28",
+      "sha256": "7f2f9da146da02b77870777a9b1db3e5f500e51e5c9a87fab02b57ac0d177749",
       "historical": false
     },
     {
@@ -300,22 +300,22 @@
     },
     {
       "path": "web/design-review/implementation/installation-audit-real-api.png",
-      "sha256": "a455e2b769b4b64b050f3f00f781def643389495b6d671dfc66ddc0641e1aa84",
+      "sha256": "cb270af4b83d5abc0899c9474128ddb8c5d12596e233052e2b9f0c888359fa3a",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-conflict-real-api.png",
-      "sha256": "0bdc3a5a48c76006c3205ce84d8481ae257a365f385ef3dbc25290bcab848a45",
+      "sha256": "9bf4107e6d8ef60564af81df43ebcd01ccf97e98846e689fbb2b6f693f278aa1",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-mobile-real-api.png",
-      "sha256": "7053c6bd1231d0c502f01982983b6d6a323d7f95c9b5ca03cfee07d16ba2bf8b",
+      "sha256": "73bdd8ae9b12dc8b0ad7081770dbbb179df120b7d6d53e1e6135a66e997adad0",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-partial-real-api.png",
-      "sha256": "b22c985c352804a721bfb9e930bc1c45f65cb7184901dcbf56265f0457cc84f4",
+      "sha256": "861dcb6f3be2ccf929330331d7afdf4a620b575785c2eae05e7f736d32068175",
       "historical": false
     },
     {
@@ -365,12 +365,12 @@
     },
     {
       "path": "web/design-review/implementation/objects-ack-unknown-real-api.png",
-      "sha256": "de499e0dded15dd3edbd89ff04c06248cefa390cbf10da8fcc839d445d918a95",
+      "sha256": "0386593d8c920fdb0d02e1ee8572c260cf99e774e06e13e32e5b8d6576ea13b8",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-configure-real-api.png",
-      "sha256": "430747bcfeafd805224556868033b1f88b6d57de9ef3a553c75757de27d9c84d",
+      "sha256": "004e77bbaeec0d97674641e01e76da2c0fc6efdf3b858992e90c79b33b09fb22",
       "historical": false
     },
     {
@@ -390,7 +390,7 @@
     },
     {
       "path": "web/design-review/implementation/objects-saved-real-api.png",
-      "sha256": "eb1bcaf63f0d25408b75d7e28c780048ab48c315935467c59e7980b799e98059",
+      "sha256": "df36283b80a972eef785f88d2c263bdc589da7d3d17b0d6e99853d1095223f8f",
       "historical": false
     },
     {
@@ -410,7 +410,7 @@
     },
     {
       "path": "web/design-review/implementation/policy-preview-real-api.png",
-      "sha256": "95c9928e5d2220e022fab6c7b29ea6ec496545bf2e55318a7b0a602c39550c32",
+      "sha256": "50d702133fd93ebddab13e5077ae80b74a60e684a697496598c96bd494025216",
       "historical": false
     },
     {
@@ -420,7 +420,7 @@
     },
     {
       "path": "web/design-review/implementation/policy-stale-real-api.png",
-      "sha256": "aa6adcff7573745888d3456e5a8c45f69d1231df19066d221573e349e1bcc0b7",
+      "sha256": "226f2b2840b81a162b3daffd6ae50dcf8a3f2dd8be09769b2b70d7a0b953c645",
       "historical": false
     },
     {
@@ -598,5 +598,42 @@
     "reruns": "并行首轮绑定、节点清单与对象库个别授权目录请求返回 403。绑定与对象库在各自独立重跑通过。节点清单重跑验证了授权和确认，随后修正一条与新版文案不一致的测试定位并完整通过。没有改授权逻辑或模拟成功。",
     "status": "visual_decision_pending",
     "preview": "局域网 HTTPS 返回 200；登录 HTML、节点和安装页面的 JS 及共享样式与本轮构建逐字节相同。"
+  },
+  "designerFinetuningVerification": {
+    "basedOn": "167bd56",
+    "builtAt": "2026-12-01T12:22:50.748Z",
+    "scope": "单行状态提示垂直对齐、版本轨道各站间距、移动连接线间距。没有更改协议或业务状态。",
+    "makeCheck": "passed by AGY",
+    "browser": {
+      "passed": [
+        "serve-console",
+        "serve-object-library",
+        "serve-egress-target",
+        "serve-routed-work",
+        "serve-routed-conflict"
+      ],
+      "aitActivity": [
+        "call_3355407575109751179",
+        "call_18355710023046854817"
+      ],
+      "environmentRetry": "前 3 条通过后，原生用例首次启动缺少 BIRD 路径。补齐已校验路径后两条原生用例均通过。"
+    },
+    "updatedScreenshots": [
+      "web/design-review/implementation/audit-data-real-api.png",
+      "web/design-review/implementation/audit-detail-real-api.png",
+      "web/design-review/implementation/egresses-ack-unknown-real-api.png",
+      "web/design-review/implementation/egresses-preview-real-api.png",
+      "web/design-review/implementation/egresses-saved-real-api.png",
+      "web/design-review/implementation/installation-audit-real-api.png",
+      "web/design-review/implementation/installation-conflict-real-api.png",
+      "web/design-review/implementation/installation-mobile-real-api.png",
+      "web/design-review/implementation/installation-partial-real-api.png",
+      "web/design-review/implementation/objects-ack-unknown-real-api.png",
+      "web/design-review/implementation/objects-configure-real-api.png",
+      "web/design-review/implementation/objects-saved-real-api.png",
+      "web/design-review/implementation/policy-preview-real-api.png",
+      "web/design-review/implementation/policy-stale-real-api.png"
+    ],
+    "status": "visual_decision_pending"
   }
 }
