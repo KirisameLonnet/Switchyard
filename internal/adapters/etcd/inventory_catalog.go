@@ -39,13 +39,18 @@ func (s *Store) ListInventoryCatalog(ctx context.Context, q domain.InventoryCata
 	reads := []clientv3.Op{clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)}
 	prefix := ""
 	switch q.Kind {
-	case domain.InventoryCatalogInterfaces:
+	case domain.InventoryCatalogInterfaces, domain.InventoryCatalogClients:
 		prefix = s.root + "/tenants/" + component(q.TenantID) + "/nodes/" + component(q.NodeID) + "/namespaces/"
 	case domain.InventoryCatalogSubjects:
 		prefix = s.root + "/tenants/" + component(q.TenantID) + "/inventory/ingress-subjects/"
 	}
 	if prefix != "" {
 		reads = append(reads, clientv3.OpGet(prefix, clientv3.WithPrefix(), clientv3.WithLimit(maxInventoryCatalogRecords+1)))
+	}
+	subjectPrefix := s.root + "/tenants/" + component(q.TenantID) + "/inventory/ingress-subjects/"
+	clientPrefix := s.root + "/tenants/" + component(q.TenantID) + "/inventory/registered-clients/"
+	if q.Kind == domain.InventoryCatalogClients {
+		reads = append(reads, clientv3.OpGet(subjectPrefix, clientv3.WithPrefix(), clientv3.WithLimit(maxInventoryCatalogRecords+1)), clientv3.OpGet(clientPrefix, clientv3.WithPrefix(), clientv3.WithLimit(maxInventoryCatalogRecords+1)))
 	}
 	reply, err := s.txn(ctx).If(s.authConditions(keys, fence)...).Then(reads...).Commit()
 	if err != nil || reply == nil {
@@ -73,7 +78,7 @@ func (s *Store) ListInventoryCatalog(ctx context.Context, q domain.InventoryCata
 		view.Complete = true
 		return view, nil
 	}
-	if len(reply.Responses) != 3 || reply.Responses[2].GetResponseRange() == nil {
+	if len(reply.Responses) != len(reads) || reply.Responses[2].GetResponseRange() == nil {
 		return empty, controller.ErrOutcomeUnknown
 	}
 	rangeRows := reply.Responses[2].GetResponseRange()
@@ -90,10 +95,55 @@ func (s *Store) ListInventoryCatalog(ctx context.Context, q domain.InventoryCata
 		indexed[string(row.Key)] = row
 	}
 	switch q.Kind {
-	case domain.InventoryCatalogInterfaces:
+	case domain.InventoryCatalogInterfaces, domain.InventoryCatalogClients:
 		view.Observations, err = s.catalogObservations(q, prefix, indexed)
+		if err != nil {
+			return empty, err
+		}
 		view.Complete = len(view.Observations) != 0
-		if err == nil {
+		if q.Kind == domain.InventoryCatalogClients {
+			registered := map[string]*mvccpb.KeyValue{}
+			for _, response := range reply.Responses[3:] {
+				rangeRows := response.GetResponseRange()
+				if rangeRows == nil || rangeRows.More || len(rangeRows.Kvs) > maxInventoryCatalogRecords {
+					return empty, controller.ErrOutcomeUnknown
+				}
+				for _, row := range rangeRows.Kvs {
+					size += len(row.Key) + len(row.Value)
+					if size > maxInventoryCatalogBytes || row.Lease != 0 {
+						return empty, controller.ErrOutcomeUnknown
+					}
+					registered[string(row.Key)] = row
+				}
+			}
+			roleRows := map[string]*mvccpb.KeyValue{}
+			for key, row := range registered {
+				if strings.HasPrefix(key, subjectPrefix) {
+					roleRows[key] = row
+				}
+			}
+			view.Subjects, err = catalogSubjects(q, subjectPrefix, roleRows)
+			if err != nil {
+				return empty, err
+			}
+			for _, subject := range view.Subjects {
+				if subject.Discovery == nil {
+					continue
+				}
+				link := registered[clientPrefix+subject.Discovery.CandidateID]
+				record := registered[subjectPrefix+component(subject.SubjectID)+"/registration"]
+				if !immutableKV(link) || link.Lease != 0 || string(link.Value) != subject.SubjectID || link.ModRevision != record.ModRevision {
+					return empty, controller.ErrOutcomeUnknown
+				}
+			}
+			view.Complete = false
+			for _, o := range view.Observations {
+				if o.LastObservation != nil && o.LastObservation.Observation.Snapshot.Clients != nil {
+					view.Complete = true
+				}
+			}
+		}
+		if err == nil && q.Kind == domain.InventoryCatalogInterfaces {
 			view.InterfaceIdentities, err = s.catalogInterfaceIdentities(q, prefix, indexed, view.Observations)
 		}
 	case domain.InventoryCatalogSubjects:
@@ -133,6 +183,9 @@ func (s *Store) catalogObservations(q domain.InventoryCatalogQuery, prefix strin
 			return nil, ErrInventoryState
 		}
 		if q.NamespaceID != "" && q.NamespaceID != namespace {
+			continue
+		}
+		if q.IngressPointID != "" && q.IngressPointID != point {
 			continue
 		}
 		scope := domain.InventoryObservationScope{NodeRecoveryScope: domain.NodeRecoveryScope{TenantID: q.TenantID, NodeID: q.NodeID, NamespaceID: namespace}, IngressPointID: point}
@@ -206,7 +259,7 @@ func catalogSubjects(q domain.InventoryCatalogQuery, prefix string, rows map[str
 		if subject.NodeID != q.NodeID || q.IngressPointID != "" && subject.IngressPointID != q.IngressPointID {
 			continue
 		}
-		result = append(result, domain.InventoryCatalogSubject{TenantID: subject.TenantID, NodeID: subject.NodeID, IngressPointID: subject.IngressPointID, SubjectID: subject.SubjectID, Alias: subject.Alias})
+		result = append(result, domain.InventoryCatalogSubject{TenantID: subject.TenantID, NodeID: subject.NodeID, IngressPointID: subject.IngressPointID, SubjectID: subject.SubjectID, Alias: subject.Alias, Discovery: subject.Discovery})
 	}
 	return result, nil
 }

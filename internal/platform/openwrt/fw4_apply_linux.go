@@ -322,6 +322,9 @@ func expectedFW4BlockExpressions(raw []json.RawMessage, device string, source ne
 }
 
 func matchFW4Expressions(raw []json.RawMessage, want []map[string]any) bool {
+	if len(raw) != len(want) {
+		return false
+	}
 	for i, expression := range raw {
 		var value map[string]any
 		if json.Unmarshal(expression, &value) != nil || !reflect.DeepEqual(value, want[i]) {

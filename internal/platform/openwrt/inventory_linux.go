@@ -21,6 +21,7 @@ type InventoryInterface struct {
 
 type NativeInventory struct {
 	SchemaVersion       string               `json:"schemaVersion"`
+	Distribution        string               `json:"distribution"`
 	Version             string               `json:"version"`
 	Revision            string               `json:"revision"`
 	NetworkConfigDigest string               `json:"networkConfigSha256"`
@@ -37,7 +38,7 @@ func ReadInventory(ctx context.Context) (NativeInventory, error) {
 	if _, err := os.Lstat("/etc/openwrt_release"); err != nil {
 		return empty, ErrPlatform
 	}
-	release, err := readSupportedRelease(ctx)
+	release, err := readInventorySupportedRelease(ctx)
 	if err != nil {
 		return empty, err
 	}
@@ -64,7 +65,23 @@ func ReadInventory(ctx context.Context) (NativeInventory, error) {
 	if before != after {
 		return empty, ErrChanged
 	}
-	return NativeInventory{SchemaVersion: "switchyard.openwrt-inventory.v1", Version: release.Version, Revision: release.Revision, NetworkConfigDigest: after, Interfaces: interfaces}, nil
+	return NativeInventory{SchemaVersion: "switchyard.openwrt-inventory.v1", Distribution: release.Distribution, Version: release.Version, Revision: release.Revision, NetworkConfigDigest: after, Interfaces: interfaces}, nil
+}
+
+// Discovery uses the same exact distribution/build boundary as native reads.
+func readInventorySupportedRelease(ctx context.Context) (boardRelease, error) {
+	var system struct {
+		Release boardRelease `json:"release"`
+	}
+	board, err := nativeQuery(ctx, "/bin/ubus", "call", "system", "board")
+	if err != nil || json.Unmarshal(board, &system) != nil {
+		return boardRelease{}, ErrObservation
+	}
+	v := system.Release
+	if !supportedNativeRelease(v) {
+		return boardRelease{}, ErrPlatform
+	}
+	return v, nil
 }
 
 func parseInventoryInterfaces(declarations, status []byte) ([]InventoryInterface, error) {

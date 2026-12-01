@@ -3,29 +3,19 @@
 package linuxroute
 
 import (
-	"encoding/json"
 	"errors"
 	"net/netip"
 
 	"golang.org/x/sys/unix"
 
+	"switchyard/internal/domain"
 	"switchyard/internal/inventory"
 )
 
 var ErrPathRange = errors.New("leased BIRD path does not cover the destination range")
 var ErrWireGuardRange = errors.New("leased WireGuard path does not cover the destination range")
 
-// DestinationBound distinguishes an omitted bound from malformed JSON.
-type DestinationBound struct{ netip.Addr }
-
-func (end *DestinationBound) UnmarshalJSON(raw []byte) error {
-	var address netip.Addr
-	if json.Unmarshal(raw, &address) != nil || !address.IsValid() {
-		return ErrScope
-	}
-	end.Addr = address
-	return nil
-}
+type DestinationBound = domain.NativeDestinationBound
 
 // stableBIRDRange requires the exact default in the leased table and rules out
 // any more specific destination route that could change its selection. Local

@@ -1,0 +1,160 @@
+//go:build switchyard_isolated_test
+
+package main
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"net"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+
+	clientv3 "go.etcd.io/etcd/client/v3"
+	"switchyard/internal/auth/commitpolicy"
+	"switchyard/internal/auth/grantadmin"
+	"switchyard/internal/auth/policy"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+func personalNetworkFixture() bool {
+	return os.Getenv("SWITCHYARD_PERSONAL_NETWORK") == "1" && consoleDebugMode()
+}
+
+// Infrastructure-only provisioning: all observations must subsequently come
+// from the real GNS3 appliances through the shipped signed mTLS reporter.
+func serveTestPersonalNetwork(t *testing.T, ctx context.Context, dir, operator string, config serveConfig, authority, intent *clientv3.Client, serverPEM []byte, machines serveTestMachineCertificates, initial map[string]grantadmin.Change, actor string, key, otherKey ed25519.PrivateKey) {
+	t.Helper()
+	scopes := []domain.NodeRecoveryScope{inventoryNativeScope, inventoryConsoleOtherScope()}
+	change := initial["tenant-a"]
+	change.OperationID = "personal-network-grants"
+	change.ExpectedRevision = 1
+	principals := []string{actor, "mtls:v1:" + serveTestDigest(machines.authorized.Certificate[0]), "mtls:v1:" + serveTestDigest(machines.unassigned.Certificate[0])}
+	for _, principal := range principals {
+		change.Read = append(change.Read, policy.Grant{Actor: principal, Resource: "tenant-a", Operation: domain.AuthOperationInventoryNodeList})
+		for _, scope := range scopes {
+			for _, operation := range []string{domain.AuthOperationInventoryInterfaceList, domain.AuthOperationInventorySubjectList, domain.AuthOperationInventoryObservationRead, domain.AuthOperationInventoryClientList} {
+				change.Read = append(change.Read, policy.Grant{Actor: principal, Resource: scope.NodeID, Operation: operation})
+			}
+		}
+	}
+	for _, operation := range []string{controller.WorkReadOperation, controller.WorkListOperation, controller.WorkArtifactReadOperation} {
+		change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: "policy", Operation: operation})
+	}
+	for _, scope := range scopes {
+		change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: scope.NodeID, Operation: domain.AuthOperationInventoryConfirm})
+	}
+	runServeTestAuthorize(t, ctx, dir, operator, change, 2)
+	serveTestNodeACL(t, ctx, authority, "recovery", config.Recovery.HeadKey, config.Recovery.HeadKey+"/epochs/"+base64.RawURLEncoding.EncodeToString([]byte(config.Recovery.Epoch)))
+	serveTestNodeACL(t, ctx, intent, "intent", config.ETCD.Root+"/authority/writer-head")
+	// Dedicated lab node credentials read only the two lab scopes and the
+	// explicitly selected policy resource, never unrelated tenant resources.
+	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	prefixes := []string{config.ETCD.Root + "/tenants/" + encode("tenant-a") + "/resources/" + encode("policy")}
+	for _, scope := range scopes {
+		prefixes = append(prefixes, config.ETCD.Root+"/tenants/"+encode(scope.TenantID)+"/nodes/"+encode(scope.NodeID)+"/namespaces/"+encode(scope.NamespaceID))
+	}
+	for _, prefix := range prefixes {
+		if _, err := intent.RoleGrantPermission(ctx, "fixture-node", prefix, clientv3.GetPrefixRangeEnd(prefix), clientv3.PermissionType(clientv3.PermRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Operation reservations are tenant-scoped immutable references. The lab
+	// operator authorizes only this exact operation name.
+	operation := config.ETCD.Root + "/tenants/" + encode("tenant-a") + "/block-operations/" + encode("personal-wrt-policy-v1")
+	if _, err := intent.RoleGrantPermission(ctx, "fixture-node", operation, "", clientv3.PermissionType(clientv3.PermRead)); err != nil {
+		t.Fatal(err)
+	}
+	fixture := "/tmp/personal-network-fixture"
+	if err := os.MkdirAll(fixture, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeServeTestJSON(t, filepath.Join(fixture, "operator.json"), blockAuthorityConfig{Intent: config.ETCD, Recovery: config.Recovery})
+	writeServeTestJSON(t, filepath.Join(fixture, "authority-summary.json"), map[string]any{"epoch": config.Recovery.Epoch, "root": config.ETCD.Root})
+	ports := map[string]string{"inventory": inventoryFirstGRPC, "work": config.GRPC.Work}
+	for label, etcdConfig := range map[string]serveETCD{"intent": config.ETCD, "recovery": config.Recovery.ETCD} {
+		u, err := url.Parse(etcdConfig.Endpoints[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		ports[label] = u.Host
+	}
+	writeServeTestJSON(t, filepath.Join(fixture, "ports.json"), ports)
+	for index, name := range []string{"openwrt", "opnsense"} {
+		target := filepath.Join(fixture, name)
+		if err := os.Mkdir(target, 0700); err != nil {
+			t.Fatal(err)
+		}
+		remote := "/etc/switchyard/personal/" + name
+		if index == 1 {
+			remote = "/conf/switchyard/personal/" + name
+		}
+		journal := filepath.Join(remote, "journal-"+serveTestDigest(serverPEM))
+		writeServeTestFile(t, filepath.Join(target, "journal-directory"), []byte(journal))
+		nodeClient := func(label string, source serveETCD, port string) serveETCD {
+			for _, suffix := range []string{"-node.pem", "-node-key.pem"} {
+				raw, err := os.ReadFile(filepath.Join(dir, label+suffix))
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeServeTestFile(t, filepath.Join(target, label+suffix), raw)
+			}
+			source.CertFile = filepath.Join(remote, label+"-node.pem")
+			source.KeyFile = filepath.Join(remote, label+"-node-key.pem")
+			source.Endpoints = []string{"https://" + net.JoinHostPort("10.0.2.2", port)}
+			return source
+		}
+		nodeAuthority := blockAuthorityConfig{Intent: nodeClient("intent", config.ETCD, "18979"), Recovery: config.Recovery}
+		nodeAuthority.Recovery.ETCD = nodeClient("recovery", config.Recovery.ETCD, "18980")
+		certificate, signing := machines.authorized, key
+		if index == 1 {
+			certificate, signing = machines.unassigned, otherKey
+		}
+		der, err := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeServeTestFile(t, filepath.Join(target, "machine.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Certificate[0]}))
+		writeServeTestFile(t, filepath.Join(target, "machine-key.pem"), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+		clear(der)
+		writeServeTestFile(t, filepath.Join(target, "inventory.seed"), signing.Seed())
+		writeServeTestJSON(t, filepath.Join(target, "receipt.json"), nodeReceiptEndpoint{Address: "10.0.2.2:18555", CAPEM: string(serverPEM), CertFile: filepath.Join(remote, "machine.pem"), KeyFile: filepath.Join(remote, "machine-key.pem"), ServerName: "127.0.0.1"})
+		if index == 0 {
+			block, _ := pem.Decode(serverPEM)
+			if block == nil {
+				t.Fatal("missing management TLS certificate")
+			}
+			cert, err := x509.ParseCertificate(block.Bytes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeServeTestJSON(t, filepath.Join(target, "management.json"), map[string]any{"networkInterface": "management", "source": netip.MustParseAddr("10.0.2.15"), "endpoint": netip.MustParseAddrPort("10.0.2.2:18555"), "tlsName": "127.0.0.1", "caPem": string(serverPEM), "peerKeySha256": serveTestDigest(cert.RawSubjectPublicKeyInfo)})
+			writeServeTestJSON(t, filepath.Join(target, "policy-node.json"), nodeOpenWrtConfig{Authority: nodeAuthority, Scope: scopes[index], Lease: domain.OpenWrtForwardLease{LeaseID: "personal_lan", NetworkInterface: "lan"}, OperationID: "personal-wrt-policy-v1", TargetRevision: 1})
+		}
+
+		for _, point := range []string{"lan", "wireguard"} {
+			device := "eth2"
+			if point == "wireguard" {
+				device = "wg_clients"
+			}
+			collector := json.RawMessage(testJSON(t, map[string]any{"namespaceDevice": 1, "namespaceInode": 1, "clientInterfaces": []string{device}}))
+			if index == 1 {
+				device = "vtnet2"
+				if point == "wireguard" {
+					device = "wg1"
+				}
+				collector = json.RawMessage(testJSON(t, map[string]any{"expectedJailId": 0, "clientInterfaces": []string{device}}))
+			}
+			writeServeTestJSON(t, filepath.Join(target, point+".json"), nodeInventoryConfig{Authority: nodeAuthority, Scope: domain.InventoryObservationScope{NodeRecoveryScope: scopes[index], IngressPointID: point}, SourceKey: "native", Receiver: nodeReceiptEndpoint{Address: "10.0.2.2:18557", CAPEM: string(serverPEM), CertFile: filepath.Join(remote, "machine.pem"), KeyFile: filepath.Join(remote, "machine-key.pem"), ServerName: "127.0.0.1"}, JournalDirectory: journal, Collector: collector})
+		}
+	}
+	writeServeTestJSON(t, "/tmp/inventory-console-data.json", map[string]any{"first": scopes[0], "second": scopes[1], "points": []string{"lan", "wireguard"}, "mode": "native-personal-network"})
+	holdConsoleDebug(t, ctx)
+}

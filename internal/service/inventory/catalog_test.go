@@ -126,6 +126,40 @@ func TestCatalogEmptyObservationAlsoChangesPageDigest(t *testing.T) {
 	}
 }
 
+func TestClientCatalogKeepsAccessPointsAndEmptySources(t *testing.T) {
+	_, _, observation, _ := observationFixture(t)
+	base := observation.LastObservation.Observation
+	client := domain.InventoryClient{InterfaceID: base.Snapshot.Interfaces[0].InterfaceID, Kind: "lan", LocalKey: "02:00:00:00:00:01", NativeName: "client-one", Addresses: []string{"192.0.2.10/32"}, Sources: []string{"dhcp-v4"}, Visibility: domain.SubjectIndividual, State: "observed"}
+	q := domain.InventoryCatalogQuery{TenantID: "tenant", NodeID: "node", Kind: domain.InventoryCatalogClients}
+	view := domain.InventoryCatalogView{AuthorityEpoch: "epoch", AuthorityGeneration: 1, Complete: true}
+	for _, point := range []string{"lan-a", "lan-b", "empty"} {
+		copy := base
+		copy.Scope.IngressPointID = point
+		row := client
+		row.CandidateID = domain.InventoryClientFingerprint(copy.Scope, copy.Source, row)
+		copy.Snapshot.Clients = &domain.InventoryClientCensus{SchemaVersion: domain.NativeClientCensusVersion, Complete: true, Interfaces: []string{row.InterfaceID}, Coverage: []string{"dhcp-v4"}, Clients: []domain.InventoryClient{row}}
+		if point == "empty" {
+			copy.Snapshot.Clients.Clients = []domain.InventoryClient{}
+		}
+		copy.SnapshotHash, _ = copy.Snapshot.Hash()
+		latest := *observation.LastObservation
+		latest.Observation = copy
+		view.Observations = append(view.Observations, domain.InventoryObservationView{Freshness: domain.InventoryStale, LastObservation: &latest})
+	}
+	response, err := projectInventoryCatalog(q, view)
+	if err != nil || len(response.GetItems()) != 2 || len(response.GetClientSources()) != 3 {
+		t.Fatalf("client sources: %+v %v", response, err)
+	}
+	a, b := response.Items[0].GetDiscoveredClient(), response.Items[1].GetDiscoveredClient()
+	if a.Candidate.CandidateId == b.Candidate.CandidateId || a.Observation.IngressPointId == b.Observation.IngressPointId || a.RegisteredSubject != nil || a.Freshness != v1.InventoryFreshness_INVENTORY_FRESHNESS_STALE {
+		t.Fatal("client identity was merged, registered, or refreshed without evidence")
+	}
+	view.Observations[0].LastObservation.Observation.Snapshot.Clients.Clients[0].CandidateID = strings.Repeat("a", 64)
+	if _, err := projectInventoryCatalog(q, view); err == nil {
+		t.Fatal("accepted client fingerprint from a different scope")
+	}
+}
+
 func TestCatalogPreservesPointsAndFrozenCandidateProvenance(t *testing.T) {
 	empty := ""
 	q := domain.InventoryCatalogQuery{TenantID: "tenant", Kind: domain.InventoryCatalogSubjects, NodeID: "node"}

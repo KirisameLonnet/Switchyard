@@ -389,11 +389,12 @@ paths:
                         - INVENTORY_CATALOG_KIND_INTERFACES
                         - INVENTORY_CATALOG_KIND_SUBJECTS
                         - INVENTORY_CATALOG_KIND_EGRESSES
+                        - INVENTORY_CATALOG_KIND_CLIENTS
                     type: string
                     format: enum
                 - name: nodeId
                   in: query
-                  description: Required for interface/subject lists; disallowed for other kinds.
+                  description: Required for interface/subject/client lists; disallowed for other kinds.
                   schema:
                     type: string
                 - name: namespaceId
@@ -1133,6 +1134,12 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.NativeInventoryInterface'
                 nextPageToken:
                     type: string
+                clientCensus:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.NativeInventoryClientCensus'
+                    description: |-
+                        Same signed snapshot on every interface page. Absent means not collected,
+                         never an empty complete client inventory. Bounded by snapshot size.
         switchyard.v1.GetObjectLibraryResponse:
             type: object
             properties:
@@ -1228,6 +1235,50 @@ components:
                     $ref: '#/components/schemas/switchyard.v1.IngressSubject'
                 egress:
                     $ref: '#/components/schemas/switchyard.v1.InventoryEgressCandidate'
+                discoveredClient:
+                    $ref: '#/components/schemas/switchyard.v1.InventoryDiscoveredClient'
+        switchyard.v1.InventoryClientSource:
+            type: object
+            properties:
+                observation:
+                    $ref: '#/components/schemas/switchyard.v1.InventoryObservationMetadata'
+                freshness:
+                    enum:
+                        - INVENTORY_FRESHNESS_UNSPECIFIED
+                        - INVENTORY_FRESHNESS_UNKNOWN
+                        - INVENTORY_FRESHNESS_FRESH
+                        - INVENTORY_FRESHNESS_STALE
+                    type: string
+                    format: enum
+                interfaces:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NativeInventoryInterface'
+                coverage:
+                    type: array
+                    items:
+                        type: string
+        switchyard.v1.InventoryDiscoveredClient:
+            type: object
+            properties:
+                observation:
+                    $ref: '#/components/schemas/switchyard.v1.InventoryObservationMetadata'
+                freshness:
+                    enum:
+                        - INVENTORY_FRESHNESS_UNSPECIFIED
+                        - INVENTORY_FRESHNESS_UNKNOWN
+                        - INVENTORY_FRESHNESS_FRESH
+                        - INVENTORY_FRESHNESS_STALE
+                    type: string
+                    format: enum
+                interface:
+                    $ref: '#/components/schemas/switchyard.v1.NativeInventoryInterface'
+                candidate:
+                    $ref: '#/components/schemas/switchyard.v1.NativeInventoryClient'
+                registeredSubject:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.IngressSubject'
+                    description: Absent unless the authority has an explicit registration association.
         switchyard.v1.InventoryEgressCandidate:
             type: object
             properties:
@@ -1480,6 +1531,69 @@ components:
                     description: |-
                         False when the requested observation/input scope has never been populated.
                          This is distinct from a validated empty authoritative collection.
+                clientSources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.InventoryClientSource'
+                    description: |-
+                        Present only for CLIENTS. Retained even for complete empty sources, so
+                         consumers can distinguish disabled collection from no observed clients.
+        switchyard.v1.NativeInventoryClient:
+            type: object
+            properties:
+                candidateId:
+                    type: string
+                    description: Scoped observation fingerprint, not a registered role or authentication.
+                interfaceId:
+                    type: string
+                kind:
+                    type: string
+                localKey:
+                    type: string
+                nativeName:
+                    type: string
+                addresses:
+                    type: array
+                    items:
+                        type: string
+                sources:
+                    type: array
+                    items:
+                        type: string
+                visibility:
+                    enum:
+                        - INVENTORY_VISIBILITY_UNSPECIFIED
+                        - INVENTORY_VISIBILITY_UNKNOWN
+                        - INVENTORY_VISIBILITY_INDIVIDUAL
+                        - INVENTORY_VISIBILITY_AGGREGATE
+                    type: string
+                    format: enum
+                state:
+                    type: string
+                managementState:
+                    enum:
+                        - MANAGEMENT_STATE_UNSPECIFIED
+                        - MANAGEMENT_STATE_UNMANAGED
+                        - MANAGEMENT_STATE_MANAGED
+                    type: string
+                    format: enum
+        switchyard.v1.NativeInventoryClientCensus:
+            type: object
+            properties:
+                complete:
+                    type: boolean
+                interfaceIds:
+                    type: array
+                    items:
+                        type: string
+                coverage:
+                    type: array
+                    items:
+                        type: string
+                clients:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NativeInventoryClient'
         switchyard.v1.NativeInventoryInterface:
             type: object
             properties:

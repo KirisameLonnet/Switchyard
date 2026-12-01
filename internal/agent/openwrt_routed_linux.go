@@ -125,6 +125,10 @@ func ApplyOpenWrtRouted(ctx context.Context, management openwrt.ManagementPath, 
 		return empty, err
 	}
 	defer j.close()
+	policy, policyErr := readOpenWrtPolicyRecord(j)
+	if policyErr != nil || policy.Phase != "" && policy.Phase != "restored" {
+		return empty, ErrOpenWrtOperation
+	}
 	r, err := readOpenWrtRoutedRecord(j)
 	if err != nil {
 		return empty, err

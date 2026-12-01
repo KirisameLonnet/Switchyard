@@ -37,7 +37,7 @@ func ObserveFW4Registration(ctx context.Context, prepared FW4Registration) (comp
 	scope := prepared.Request.Scope
 	return compiler.OpenWrtForwardCapabilities{Schema: compiler.OpenWrtForwardCapabilitiesSchema,
 		Nodes: []compiler.OpenWrtForwardCapability{{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, OwnerTenant: scope.TenantID,
-			System: second.Native.Version, Target: second.Native.Target, Lease: prepared.Request.Lease, Expected: priorFW4BlockState(second)}}}, nil
+			System: second.Native.Version, Distribution: second.Native.Distribution, Target: second.Native.Target, Lease: prepared.Request.Lease, Expected: priorFW4BlockState(second)}}}, nil
 }
 
 func readInstalledFW4Registration(ctx context.Context, prepared FW4Registration) (FW4ForwardObservation, error) {

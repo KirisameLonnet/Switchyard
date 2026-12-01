@@ -50,6 +50,7 @@ type OpenWrtForwardCapability struct {
 	NamespaceID           string                          `json:"namespaceId"`
 	OwnerTenant           string                          `json:"ownerTenant"`
 	System                string                          `json:"systemVersion"`
+	Distribution          string                          `json:"distribution,omitempty"`
 	Target                string                          `json:"target"`
 	Lease                 domain.OpenWrtForwardLease      `json:"lease"`
 	Expected              domain.OpenWrtForwardBlockPrior `json:"expected"`
@@ -85,8 +86,8 @@ func compileOpenWrtBlocks(tenant string, manifest domain.SnapshotManifest, byKin
 		if _, duplicate := byNode[row.NodeID]; duplicate || !ValidOpenWrtForwardScope(domain.NodeRecoveryScope{NodeID: row.NodeID, NamespaceID: row.NamespaceID, TenantID: row.OwnerTenant}) || !row.Lease.Valid() || !row.Expected.Valid() {
 			return empty, CompileDiagnostic{Code: "ownership-conflict", NodeID: row.NodeID, Field: "capabilities.nodes", Details: "one verified root fw4 lease per node is required"}
 		}
-		if row.System != "25.12.6" || row.Target != "x86/64" {
-			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: row.NodeID, Field: "capabilities.nodes", Details: "OpenWrt 25.12.6 x86/64 is required"}
+		if !validOpenWrtBuild(row.Distribution, row.System, row.Target) {
+			return empty, CompileDiagnostic{Code: "unsupported-capability", NodeID: row.NodeID, Field: "capabilities.nodes", Details: "a verified OpenWrt 25.12.6 or ImmortalWrt 24.10.4 x86/64 build is required"}
 		}
 		byNode[row.NodeID] = row
 	}
@@ -267,9 +268,16 @@ func openWrtBlockCapabilitiesSchema() *intentJSONSchema {
 	})
 	node := intentObjectSchema(map[string]intentJSONField{
 		"nodeId": required(text), "namespaceId": required(text), "ownerTenant": required(text),
-		"systemVersion": required(text), "target": required(text), "lease": required(lease), "expected": required(prior),
+		"systemVersion": required(text), "distribution": optional(text), "target": required(text), "lease": required(lease), "expected": required(prior),
 		"previousReceiptSha256": optional(text), "remove": optional(&intentJSONSchema{kind: intentBool}),
 		"neutralClassifier": optional(&intentJSONSchema{kind: intentBool}),
 	})
 	return intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "nodes": required(arrayOf(node))})
+}
+
+// Empty distribution is the original v1 OpenWrt profile only. A derivative
+// must name its distribution; a matching version number is insufficient.
+func validOpenWrtBuild(distribution, version, target string) bool {
+	return target == "x86/64" && ((distribution == "" || distribution == "OpenWrt") && version == "25.12.6" ||
+		distribution == "ImmortalWrt" && version == "24.10.4")
 }

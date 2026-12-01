@@ -108,7 +108,8 @@ func inspectReturnSnapshot(ctx context.Context, program domain.LinuxRoutedProgra
 		if selection.Source.Is6() {
 			family = "ipv6"
 		}
-		if !returnRulesIndependentOfTransport(rpdb.Rules, family) {
+		relevant, ok := returnRulesForClass(rpdb.Rules, family, selection.Destination, selection.LastDestination(), selection.Source, selection.LastSource())
+		if !ok || !returnRulesIndependentOfTransport(relevant, family) {
 			return returnProgramState{}, ErrReturnPath
 		}
 		gateway, via := proof.GatewayForRoute(i)
@@ -122,7 +123,7 @@ func inspectReturnSnapshot(ctx context.Context, program domain.LinuxRoutedProgra
 				return returnProgramState{}, ErrReturnPath
 			}
 		}
-		if !stableReturnRoute(dump.Routes, rpdb.Rules, selection.Source, selection.LastSource(), first) ||
+		if !stableReturnRoute(dump.Routes, relevant, selection.Source, selection.LastSource(), first) ||
 			slices.ContainsFunc(dump.Routes, func(route inventory.LocalRoute) bool {
 				return route.Table == unix.RT_TABLE_LOCAL && route.Family == family &&
 					prefixIntersectsRange(route.Destination, selection.Source, selection.LastSource())
@@ -147,6 +148,37 @@ func inspectReturnSnapshot(ctx context.Context, program domain.LinuxRoutedProgra
 		result.Transit = append(result.Transit, transit)
 	}
 	return result, nil
+}
+
+// A native source/destination rule outside this exact reply class cannot
+// affect its return path. Partial overlap stays unknown; it is never ignored.
+func returnRulesForClass(rules []inventory.LinuxRuleObservation, family string, sourceFirst, sourceLast, destinationFirst, destinationLast netip.Addr) ([]inventory.LinuxRuleObservation, bool) {
+	relevant := make([]inventory.LinuxRuleObservation, 0, len(rules))
+	for _, rule := range rules {
+		if rule.Family != family {
+			continue
+		}
+		if rule.SourcePrefix.IsValid() || rule.DestinationPrefix.IsValid() {
+			if rule.Unsupported {
+				return nil, false
+			}
+			if rule.SourcePrefix.IsValid() && !prefixIntersectsRange(rule.SourcePrefix, sourceFirst, sourceLast) ||
+				rule.DestinationPrefix.IsValid() && !prefixIntersectsRange(rule.DestinationPrefix, destinationFirst, destinationLast) {
+				continue
+			}
+			if rule.SourcePrefix.IsValid() && (!rule.SourcePrefix.Contains(sourceFirst) || !rule.SourcePrefix.Contains(sourceLast)) ||
+				rule.DestinationPrefix.IsValid() && (!rule.DestinationPrefix.Contains(destinationFirst) || !rule.DestinationPrefix.Contains(destinationLast)) {
+				return nil, false
+			}
+			if rule.Selector == "address" {
+				rule.Selector = "any"
+			} else if rule.Selector == "composite" {
+				rule.Selector = "mark"
+			}
+		}
+		relevant = append(relevant, rule)
+	}
+	return relevant, true
 }
 
 // The optional gateway is an explicit frozen selection, never a fallback

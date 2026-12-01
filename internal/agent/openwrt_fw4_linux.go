@@ -153,6 +153,10 @@ func ApplyOpenWrtBlock(ctx context.Context, management openwrt.ManagementPath,
 		return empty, err
 	}
 	defer j.close()
+	policy, policyErr := readOpenWrtPolicyRecord(j)
+	if policyErr != nil || policy.Phase != "" && policy.Phase != "restored" {
+		return empty, ErrOpenWrtOperation
+	}
 	routed, err := readOpenWrtRoutedRecord(j)
 	if err != nil {
 		return empty, err
@@ -415,6 +419,15 @@ func observeVerifiedOpenWrtFW4(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	policy, policyErr := readOpenWrtPolicyRecord(j)
+	if policyErr != nil {
+		j.close()
+		return "", policyErr
+	}
+	if policy.Phase != "" && policy.Phase != "restored" {
+		j.close()
+		return observeOpenWrtPolicyHealth(ctx, policy)
+	}
 	routed, err := readOpenWrtRoutedRecord(j)
 	j.close()
 	if err != nil {
@@ -471,6 +484,21 @@ func recoverOpenWrtFW4(ctx context.Context, boot string, now time.Time) (string,
 		return "", err
 	}
 	defer j.close()
+	policy, err := readOpenWrtPolicyRecord(j)
+	if err != nil {
+		return "", err
+	}
+	if policy.Phase != "" && policy.Phase != "restored" {
+		if policy.Phase != "restoring" && (policy.Phase != "activating" || policy.BootID == boot && !now.Before(policy.PreparedAt) && now.Before(policy.Deadline)) {
+			return "", nil
+		}
+		recovery, stop := context.WithTimeout(ctx, 20*time.Second)
+		defer stop()
+		if err := restoreOpenWrtPolicy(recovery, j, policy); err != nil {
+			return "", err
+		}
+		return policy.Permit.PlanHash, nil
+	}
 	routed, err := readOpenWrtRoutedRecord(j)
 	if err != nil {
 		return "", err

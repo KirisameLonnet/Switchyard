@@ -20,6 +20,7 @@ type OpenWrtRoutedCapability struct {
 	NamespaceID           string                          `json:"namespaceId"`
 	OwnerTenant           string                          `json:"ownerTenant"`
 	System                string                          `json:"systemVersion"`
+	Distribution          string                          `json:"distribution,omitempty"`
 	Target                string                          `json:"target"`
 	EgressID              string                          `json:"egressId"`
 	PreviousReceiptDigest string                          `json:"previousReceiptSha256"`
@@ -90,7 +91,7 @@ func readOpenWrtRoutedObservations(tenant string, byKind map[domain.SnapshotKind
 func validOpenWrtRoutedCapability(tenant string, c OpenWrtRoutedCapability) bool {
 	p := c.Preparation
 	if c.OwnerTenant != tenant || !ValidOpenWrtForwardScope(domain.NodeRecoveryScope{TenantID: tenant, NodeID: c.NodeID, NamespaceID: c.NamespaceID}) ||
-		c.System != "25.12.6" || c.Target != "x86/64" || !validPlanID(c.EgressID) || !validPathDigest(c.PreviousReceiptDigest) {
+		!validOpenWrtBuild(c.Distribution, c.System, c.Target) || !validPlanID(c.EgressID) || !validPathDigest(c.PreviousReceiptDigest) {
 		return false
 	}
 	return ValidOpenWrtRoutedPreparation(p)
@@ -325,7 +326,7 @@ func openWrtRoutedCapabilitiesSchema() *intentJSONSchema {
 	})
 	node := intentObjectSchema(map[string]intentJSONField{
 		"nodeId": required(text), "namespaceId": required(text), "ownerTenant": required(text), "systemVersion": required(text),
-		"target": required(text), "egressId": required(text), "previousReceiptSha256": required(text), "preparation": required(preparation),
+		"target": required(text), "distribution": optional(text), "egressId": required(text), "previousReceiptSha256": required(text), "preparation": required(preparation),
 	})
 	return intentObjectSchema(map[string]intentJSONField{"schemaVersion": required(text), "node": required(node)})
 }

@@ -23,25 +23,9 @@ import (
 var ErrRoutedLease = errors.New("OpenWrt route lease requires committed named RPDB rules and a verified native path")
 var ErrRoutedReply = errors.New("OpenWrt route lease has no exact direct unmarked reply path")
 
-type RoutedPathSections struct {
-	Lookup   string `json:"lookup"`
-	Terminal string `json:"terminal"`
-	Route    string `json:"route"`
-}
-
-type RoutedReplyPrefixes struct {
-	IPv4 netip.Prefix `json:"ipv4,omitzero"`
-	IPv6 netip.Prefix `json:"ipv6,omitzero"`
-}
-
-type RoutedLease struct {
-	Forward       domain.OpenWrtForwardLease `json:"forward"`
-	EgressNetwork string                     `json:"egressNetwork"`
-	IPv4          *RoutedPathSections        `json:"ipv4,omitempty"`
-	IPv6          *RoutedPathSections        `json:"ipv6,omitempty"`
-	Native        linuxroute.Lease           `json:"native"`
-	Reply         *RoutedReplyPrefixes       `json:"reply,omitempty"`
-}
+type RoutedPathSections = domain.OpenWrtPathSections
+type RoutedReplyPrefixes = domain.OpenWrtReplyPrefixes
+type RoutedLease = domain.OpenWrtNativeRouteLease
 
 type RoutedLeaseObservation struct {
 	SchemaVersion string                 `json:"schemaVersion"`
@@ -57,6 +41,10 @@ type RoutedLeaseObservation struct {
 // ObserveRoutedLease checks the explicitly named UCI rules against the actual
 // RPDB and native path. It grants no permission and changes no native state.
 func ObserveRoutedLease(ctx context.Context, lease RoutedLease) (RoutedLeaseObservation, error) {
+	return observeRoutedLease(ctx, lease, "")
+}
+
+func observeRoutedLease(ctx context.Context, lease RoutedLease, ingressNetwork string) (RoutedLeaseObservation, error) {
 	var empty RoutedLeaseObservation
 	if ctx == nil || !lease.Forward.Valid() || !validUCISectionName(lease.EgressNetwork) || lease.EgressNetwork == lease.Forward.NetworkInterface ||
 		lease.Native.WireGuard != nil || len(lease.Native.Packets) < 1 || len(lease.Native.Packets) > 2 {
@@ -122,9 +110,17 @@ func ObserveRoutedLease(ctx context.Context, lease RoutedLease) (RoutedLeaseObse
 	var egress NetworkInterface
 	var declarations map[string]string
 	var replyDigest string
+	var ingress NetworkInterface
 	err := inventory.ObserveStableLocalRouting(ctx, func() error {
 		before, err := ObserveFW4ForwardLease(ctx, lease.Forward)
-		if err != nil || before.Network.L3Device != lease.Native.Ingress {
+		if err != nil {
+			return errors.Join(ErrRoutedLease, err)
+		}
+		ingress = before.Network
+		if ingressNetwork != "" {
+			ingress = availableLeaseInterface(before.Native, ingressNetwork)
+		}
+		if ingress.L3Device != lease.Native.Ingress {
 			return errors.Join(ErrRoutedLease, err)
 		}
 		egress = availableLeaseInterface(before.Native, lease.EgressNetwork)
@@ -178,7 +174,7 @@ func ObserveRoutedLease(ctx context.Context, lease RoutedLease) (RoutedLeaseObse
 		Declarations map[string]string
 		Path         linuxroute.Observation
 		ReplyDigest  string `json:",omitempty"`
-	}{lease, after.Network, egress, declarations, path, replyDigest})
+	}{lease, ingress, egress, declarations, path, replyDigest})
 	if err != nil {
 		return empty, ErrRoutedLease
 	}

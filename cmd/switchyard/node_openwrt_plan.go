@@ -128,3 +128,21 @@ func runNodeOpenWrtPlan(args []string, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(assigned)
 }
+
+func (r *nodeOpenWrtReader) readPolicy(ctx context.Context) (domain.InitialBlockPermit, compiler.OpenWrtPolicyCapabilities, error) {
+	var empty compiler.OpenWrtPolicyCapabilities
+	c := r.config
+	scope := c.Scope
+	a, err := r.authority.ReadOpenWrtPolicy(ctx, r.intent, c.Authority.Intent.Root, scope.TenantID, scope.NodeID, scope.NamespaceID, c.OperationID, c.TargetRevision)
+	if err != nil {
+		return a.Permit, empty, err
+	}
+	if a.Permit.Platform != domain.InitialBlockOpenWrtPolicy || a.Permit.LeaseID != c.Lease.LeaseID {
+		return a.Permit, empty, etcd.ErrBlockRelease
+	}
+	artifact, err := compiler.VerifyScopedOpenWrtPolicyArtifact(a.Artifact, scope, a.Permit.PlanHash)
+	if err != nil || artifact.Plan.Model.Lease != c.Lease {
+		return a.Permit, empty, etcd.ErrBlockRelease
+	}
+	return a.Permit, artifact.Plan, nil
+}

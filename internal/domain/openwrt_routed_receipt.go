@@ -7,6 +7,7 @@ import (
 	"errors"
 )
 
+const OpenWrtPolicyReceiptVersion = "switchyard.openwrt-policy-installation.v2"
 const OpenWrtRoutedReceiptVersion = "switchyard.openwrt-routed-installation.v1"
 
 var ErrOpenWrtRoutedReceipt = errors.New("invalid OpenWrt routed installation receipt")
@@ -37,7 +38,8 @@ func (i OpenWrtRoutedInstallation) Scope() NodeRecoveryScope {
 }
 
 func (i OpenWrtRoutedInstallation) signable() ([]byte, error) {
-	if i.SchemaVersion != OpenWrtRoutedReceiptVersion || i.AuthorityID == "" || i.AuthorityGeneration == 0 || i.Permit.Platform != InitialBlockOpenWrtRouted ||
+	pair := i.SchemaVersion == OpenWrtRoutedReceiptVersion && i.Permit.Platform == InitialBlockOpenWrtRouted || i.SchemaVersion == OpenWrtPolicyReceiptVersion && i.Permit.Platform == InitialBlockOpenWrtPolicy
+	if !pair || i.AuthorityID == "" || i.AuthorityGeneration == 0 ||
 		!proofDigest(i.ForwardDigest) || !proofDigest(i.ClassifierDigest) || !proofDigest(i.DefinitionsDigest) ||
 		!proofDigest(i.ForwardJumpDigest) || !proofDigest(i.ClassifierJumpDigest) || !proofDigest(i.RoutingDigest) ||
 		!proofDigest(i.ReplyDigest) || !proofDigest(i.ManagementDigest) {

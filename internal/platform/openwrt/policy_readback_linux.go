@@ -1,0 +1,115 @@
+//go:build linux
+
+package openwrt
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+func matchesPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4ChainDump) bool {
+	return verifyPolicyProgram(p, forward, classifier) == nil
+}
+
+func verifyPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4ChainDump) error {
+	forwardRules, preRules, err := compiler.RenderLinuxHostRouteNFT(p.Routing)
+	if err != nil {
+		return err
+	}
+	chain := "swy_" + p.Lease.LeaseID
+	check := func(raw []byte, actual fw4ChainDump, classification bool) error {
+		var transaction struct {
+			Entries []struct {
+				Add *struct {
+					Rule struct {
+						Expr []map[string]any `json:"expr"`
+					} `json:"rule"`
+				} `json:"add"`
+			} `json:"nftables"`
+		}
+		if json.Unmarshal(raw, &transaction) != nil {
+			return fmt.Errorf("%w: malformed native rule transaction", ErrFW4RoutedReadback)
+		}
+		name := chain
+		if classification {
+			name += "_cls"
+		}
+		bypass := compiler.OpenWrtPolicyScopeRules(p, true)
+		drops := compiler.OpenWrtPolicyScopeRules(p, false)
+		count := len(bypass) + len(p.Routing.Routes) + 2
+		if !classification {
+			count += len(drops)
+		}
+		if len(actual.Entries) != count {
+			return fmt.Errorf("%w: %s rule count %d, expected %d", ErrFW4RoutedReadback, name, len(actual.Entries), count)
+		}
+		checkScope := func(rule compiler.OpenWrtPolicyScopeRule, kind string, index, position int, verdict string) bool {
+			wanted := append(compiler.OpenWrtPolicyScopeExpressions(rule), map[string]any{"counter": nil}, map[string]any{verdict: nil})
+			current := actual.Entries[position].Rule
+			return current != nil && current.Chain == name && current.Comment == fmt.Sprintf("switchyard:%s:%s:%d", p.Lease.LeaseID, kind, index) && matchFW4Expressions(current.Expr, wanted)
+		}
+		for i, rule := range bypass {
+			if !checkScope(rule, "bypass", i, i+2, "return") {
+				return fmt.Errorf("%w: %s bypass rule %d", ErrFW4RoutedReadback, name, i)
+			}
+		}
+		for i, command := range transaction.Entries[1 : len(p.Routing.Routes)+1] {
+			if command.Add == nil {
+				return fmt.Errorf("%w: %s route command %d", ErrFW4RoutedReadback, name, i)
+			}
+			expected := command.Add.Rule.Expr
+			kind, index, name := "route", i, chain
+			if classification {
+				kind, name = "class", chain+"_cls"
+				route := p.Routing.Routes[i]
+				mark := fw4Meta("mark")
+				var retained any = mark
+				if route.Mark != route.Mask {
+					retained = map[string]any{"&": []any{mark, float64(^route.Mask | route.Mark)}}
+				}
+				var assigned any = map[string]any{"|": []any{retained, float64(route.Mark)}}
+				if ^route.Mask == 0 {
+					assigned = float64(route.Mark)
+				}
+				for _, expression := range expected {
+					if mangle, ok := expression["mangle"].(map[string]any); ok {
+						mangle["value"] = assigned
+					}
+				}
+			} else if i >= len(p.Routing.Routes) {
+				kind = "unmatched"
+				index -= len(p.Routing.Routes)
+			}
+			if !classification && i < len(p.Routing.Routes) && p.Routing.Routes[i].Mask == ^uint32(0) {
+				for _, expression := range expected {
+					if match, ok := expression["match"].(map[string]any); ok {
+						if left, ok := match["left"].(map[string]any); ok && left["&"] != nil {
+							match["left"] = fw4Meta("mark")
+						}
+					}
+				}
+			}
+			verdict := expected[len(expected)-1]
+			expected = append(expected[:len(expected)-1], map[string]any{"counter": nil}, verdict)
+			actualRule := actual.Entries[i+2+len(bypass)].Rule
+			if actualRule == nil || actualRule.Chain != name || actualRule.Comment != fmt.Sprintf("switchyard:%s:%s:%d", p.Lease.LeaseID, kind, index) || !matchFW4Expressions(actualRule.Expr, expected) {
+				return fmt.Errorf("%w: %s route rule %d", ErrFW4RoutedReadback, name, i)
+			}
+		}
+		if !classification {
+			for i, rule := range drops {
+				if !checkScope(rule, "unmatched", i, 2+len(bypass)+len(p.Routing.Routes)+i, "drop") {
+					return fmt.Errorf("%w: %s unmatched rule %d", ErrFW4RoutedReadback, name, i)
+				}
+			}
+		}
+		return nil
+	}
+	if err := check(forwardRules, forward, false); err != nil {
+		return err
+	}
+	return check(preRules, classifier, true)
+}

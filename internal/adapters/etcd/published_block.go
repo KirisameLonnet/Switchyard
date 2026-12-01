@@ -26,6 +26,10 @@ func validPermitRelease(permit domain.InitialBlockPermit) bool {
 		if permit.ReleaseWorkID == "" || permit.InputGeneration == 0 || permit.PreviousRevision >= permit.TargetRevision {
 			return false
 		}
+	case domain.InitialBlockOpenWrtPolicy:
+		if permit.ReleaseWorkID == "" || permit.InputGeneration == 0 || permit.PreviousRevision >= permit.TargetRevision || permit.TargetRevision-permit.PreviousRevision != 1 {
+			return false
+		}
 	case domain.InitialBlockOpenWrtRouted:
 		if permit.ReleaseWorkID == "" || permit.InputGeneration == 0 || permit.PreviousRevision == 0 ||
 			permit.PreviousRevision >= permit.TargetRevision || permit.TargetRevision-permit.PreviousRevision != 1 {
@@ -103,6 +107,9 @@ func readPublication(kv *mvccpb.KeyValue, tenant, resource, work string, revisio
 func (s *Store) pinInitialBlockRelease(ctx context.Context, permit domain.InitialBlockPermit) ([]clientv3.Cmp, []byte, error) {
 	if permit.Platform == domain.InitialBlockOpenWrtFW4 {
 		return s.pinOpenWrtBlockRelease(ctx, permit)
+	}
+	if permit.Platform == domain.InitialBlockOpenWrtPolicy {
+		return s.pinOpenWrtPolicyAssignment(ctx, permit)
 	}
 	if permit.Platform == domain.InitialBlockOpenWrtRouted {
 		return s.pinOpenWrtRoutedAssignment(ctx, permit)

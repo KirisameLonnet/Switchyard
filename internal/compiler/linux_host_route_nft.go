@@ -129,11 +129,11 @@ func validRouteChain(chain domain.LinuxRouteChain) bool {
 }
 
 func validRouteSelection(route domain.LinuxRouteSelection) bool {
-	if last := route.SourceLast; last.IsValid() && (route.Transport == nil || last == route.Source ||
+	if last := route.SourceLast; last.IsValid() && (!route.AddressIntervals && route.Transport == nil || last == route.Source ||
 		!domain.ValidLinuxUnicastRange(route.Source, last)) {
 		return false
 	}
-	if last := route.DestinationLast; last.IsValid() && (route.Transport == nil || last == route.Destination ||
+	if last := route.DestinationLast; last.IsValid() && (!route.AddressIntervals && route.Transport == nil || last == route.Destination ||
 		!domain.ValidLinuxUnicastRange(route.Destination, last)) {
 		return false
 	}
@@ -148,7 +148,7 @@ func validRouteSelection(route domain.LinuxRouteSelection) bool {
 		validRouteNextHop(route) &&
 		validHostRouteSlots(route.Mark, route.Mask, route.Table, route.LookupPriority, route.TerminalPriority) &&
 		route.MaxPacketBytes >= minimum && route.MaxPacketBytes <= 65535 &&
-		(route.Transport == nil || linuxTransportProtocolName(route.Transport.Protocol) != "" && route.Transport.First <= route.Transport.Last)
+		(route.Transport == nil || route.IPProtocol == nil && linuxTransportProtocolName(route.Transport.Protocol) != "" && route.Transport.First <= route.Transport.Last)
 }
 
 func validRouteNextHop(route domain.LinuxRouteSelection) bool {
@@ -199,6 +199,9 @@ func routePacketMatches(route domain.LinuxRouteSelection) []any {
 			expressions = append(expressions, routeMatch("==", payload, map[string]any{"range": []uint16{transport.First, transport.Last}}))
 		}
 	}
+	if route.IPProtocol != nil {
+		expressions = append(expressions, routeMatch("==", routeMeta("l4proto"), *route.IPProtocol))
+	}
 	return expressions
 }
 
@@ -222,6 +225,22 @@ func routeOverlaps(previous []domain.LinuxRouteSelection, route domain.LinuxRout
 			continue
 		}
 		transport := other.Transport
+		if other.IPProtocol != nil || route.IPProtocol != nil {
+			protocol := func(route domain.LinuxRouteSelection) (uint8, bool) {
+				if route.IPProtocol != nil {
+					return *route.IPProtocol, true
+				}
+				if route.Transport != nil {
+					return route.Transport.Protocol, true
+				}
+				return 0, false
+			}
+			a, aKnown := protocol(other)
+			b, bKnown := protocol(route)
+			if aKnown && bKnown && a != b {
+				continue
+			}
+		}
 		if transport == nil || selection == nil || transport.Protocol == selection.Protocol &&
 			transport.First <= selection.Last && selection.First <= transport.Last {
 			return true

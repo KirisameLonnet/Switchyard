@@ -47,6 +47,9 @@ func (s *Store) RecordOpenWrtRoutedInstallation(ctx context.Context, proof domai
 
 func (s *Store) recordOpenWrtRoutedInstallation(ctx context.Context, i domain.OpenWrtRoutedInstallation, raw []byte) (bool, error) {
 	p := i.Permit
+	if p.Platform == domain.InitialBlockOpenWrtPolicy {
+		return s.recordOpenWrtPolicyInstallation(ctx, i, raw)
+	}
 	history, watermark := openWrtRoutedReceiptKeys(s.root, i.Scope(), p.OperationID)
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(history), clientv3.OpGet(watermark)).Commit()
 	if err != nil {

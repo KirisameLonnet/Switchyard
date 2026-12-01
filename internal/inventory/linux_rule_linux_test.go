@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"net/netip"
 	"reflect"
 	"slices"
 	"testing"
@@ -13,6 +14,22 @@ import (
 )
 
 func localRuleOrder() LinuxRuleByteOrder { return LinuxRuleByteOrder(hostLinuxLinkByteOrder()) }
+
+func TestLinuxRuleRetainsNativeSourcePrefix(t *testing.T) {
+	data := ruleBody(t, unix.AF_INET, unix.FR_ACT_TO_TBL, 204, ruleAttr(unix.FRA_PRIORITY, 96), netlink.Attribute{Type: unix.FRA_SRC, Data: []byte{10, 64, 10, 15}})
+	data[2] = 32
+	rows, err := DecodeLinuxRuleMessages(localRuleOrder(), [][]byte{data})
+	if err != nil || len(rows) != 1 || rows[0].Unsupported || rows[0].Selector != "address" || rows[0].SourcePrefix != netip.MustParsePrefix("10.64.10.15/32") {
+		t.Fatalf("native source route lost: %+v %v", rows, err)
+	}
+	// Inversion changes the meaning of the whole selector and remains explicit.
+	inverted := bytes.Clone(data)
+	binary.NativeEndian.PutUint32(inverted[8:12], unix.FIB_RULE_INVERT)
+	rows, err = DecodeLinuxRuleMessages(localRuleOrder(), [][]byte{inverted})
+	if err != nil || !rows[0].Unsupported {
+		t.Fatal("inverted source rule was treated as ordinary source matching")
+	}
+}
 func ruleAttr(typ uint16, n uint32) netlink.Attribute {
 	b := make([]byte, 4)
 	binary.NativeEndian.PutUint32(b, n)

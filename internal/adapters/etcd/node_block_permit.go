@@ -59,6 +59,9 @@ func openWrtSuccessorPermitKey(base string, revision uint64) string {
 
 func blockAssignmentKey(root string, permit domain.InitialBlockPermit) string {
 	key := blockPermitKey(root, permit.TenantID, permit.NodeID, permit.NamespaceID)
+	if permit.Platform == domain.InitialBlockOpenWrtPolicy {
+		return openWrtPolicyPermitKey(key, permit.TargetRevision, permit.OperationID)
+	}
 	if permit.PreviousRevision != 0 {
 		return openWrtSuccessorPermitKey(key, permit.TargetRevision)
 	}
@@ -92,7 +95,21 @@ func (a *NodeBlockAuthority) ReadOpenWrtSuccessor(ctx context.Context, intent *c
 	return a.read(ctx, intent, root, tenant, node, namespace, operationID, revision)
 }
 
+func openWrtPolicyPermitKey(base string, revision uint64, operation string) string {
+	return base + "-policy/" + strconv.FormatUint(revision, 10) + "/" + component(operation)
+}
+
+func (a *NodeBlockAuthority) ReadOpenWrtPolicy(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operation string, revision uint64) (domain.InitialBlockAssignment, error) {
+	if revision == 0 {
+		return domain.InitialBlockAssignment{}, ErrBlockPermit
+	}
+	return a.readPermit(ctx, intent, root, tenant, node, namespace, operation, revision, true)
+}
+
 func (a *NodeBlockAuthority) read(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operationID string, successor uint64) (domain.InitialBlockAssignment, error) {
+	return a.readPermit(ctx, intent, root, tenant, node, namespace, operationID, successor, false)
+}
+func (a *NodeBlockAuthority) readPermit(ctx context.Context, intent *clientv3.Client, root, tenant, node, namespace, operationID string, successor uint64, policy bool) (domain.InitialBlockAssignment, error) {
 	empty := domain.InitialBlockAssignment{}
 	if a == nil || a.fence == nil || ctx == nil || intent == nil || root == "" ||
 		!sandboxNodeID(tenant) || !sandboxNodeID(node) || !sandboxNodeID(namespace) || !sandboxNodeID(operationID) {
@@ -100,7 +117,9 @@ func (a *NodeBlockAuthority) read(ctx context.Context, intent *clientv3.Client, 
 	}
 	store := Store{client: intent, root: root, writer: a.fence}
 	key := blockPermitKey(root, tenant, node, namespace)
-	if successor != 0 {
+	if policy {
+		key = openWrtPolicyPermitKey(key, successor, operationID)
+	} else if successor != 0 {
 		key = openWrtSuccessorPermitKey(key, successor)
 	}
 	operation := blockOperationKey(root, tenant, operationID)
@@ -110,7 +129,7 @@ func (a *NodeBlockAuthority) read(ctx context.Context, intent *clientv3.Client, 
 	}
 	permit, err := readBlockPermit(resp, key, tenant, node, namespace, operationID)
 	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) ||
-		(successor != 0) != (permit.PreviousRevision != 0) || successor != 0 && successor != permit.TargetRevision {
+		!policy && ((successor != 0) != (permit.PreviousRevision != 0) || successor != 0 && successor != permit.TargetRevision) || policy && (permit.Platform != domain.InitialBlockOpenWrtPolicy || permit.TargetRevision != successor) {
 		return empty, ErrBlockPermit
 	}
 	assignment := domain.InitialBlockAssignment{Permit: permit}
@@ -131,6 +150,10 @@ func (a *NodeBlockAuthority) read(ctx context.Context, intent *clientv3.Client, 
 		assignment.Artifact = openwrt.artifact
 		assignment.OpenWrtPredecessor = openwrt.predecessor
 		return assignment, nil
+	}
+	if permit.Platform == domain.InitialBlockOpenWrtPolicy {
+		policy, err := store.readOpenWrtPolicyAssignment(ctx, key, operation, permit, proof[0], proof[1])
+		return policy.InitialBlockAssignment, err
 	}
 	if permit.Platform == domain.InitialBlockOpenWrtRouted {
 		routed, err := store.readOpenWrtRoutedAssignment(ctx, key, operation, permit, proof[0], proof[1])

@@ -1,0 +1,295 @@
+//go:build linux
+
+package agent
+
+import (
+	"context"
+	"errors"
+	"os"
+	"reflect"
+	"time"
+
+	"github.com/google/uuid"
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+	"switchyard/internal/platform/openwrt"
+)
+
+const openWrtPolicyRecordName = "policy.json"
+
+type OpenWrtPolicyAssignment struct {
+	Permit domain.InitialBlockPermit
+	Plan   compiler.OpenWrtPolicyCapabilities
+}
+
+type openWrtPolicyRecord struct {
+	Version    string                             `json:"schemaVersion"`
+	Phase      string                             `json:"phase"`
+	Permit     domain.InitialBlockPermit          `json:"permit"`
+	Plan       compiler.OpenWrtPolicyCapabilities `json:"plan"`
+	Management string                             `json:"managementPathSha256"`
+	BootID     string                             `json:"bootId"`
+	PreparedAt time.Time                          `json:"preparedAt"`
+	Deadline   time.Time                          `json:"deadline"`
+	Result     *OpenWrtRoutedResult               `json:"result,omitempty"`
+	Previous   *openWrtPolicyRecord               `json:"previous,omitempty"`
+}
+
+func validOpenWrtPolicyPermit(p domain.InitialBlockPermit, c compiler.OpenWrtPolicyCapabilities) (time.Time, bool) {
+	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
+	return expiry, err == nil && expiry.UTC().Format(time.RFC3339) == p.ExpiresAt && p.Platform == domain.InitialBlockOpenWrtPolicy &&
+		p.TenantID == c.Model.OwnerTenant && p.NodeID == c.Model.NodeID && p.NamespaceID == c.Model.NamespaceID && p.LeaseID == c.Model.Lease.LeaseID &&
+		p.OperationID != "" && p.Epoch != "" && p.ReleaseResourceID != "" && p.ReleaseWorkID != "" && p.InputGeneration > 0 &&
+		p.TargetRevision > p.PreviousRevision && p.TargetRevision-p.PreviousRevision == 1 && validJournalDigest(p.PlanHash) && validJournalDigest(p.ArtifactDigest) &&
+		compiler.ValidOpenWrtPolicyPreparation(c.Preparation)
+}
+
+func (r openWrtPolicyRecord) result(rules openwrt.FW4RoutedInstallationObservation) OpenWrtRoutedResult {
+	return OpenWrtRoutedResult{OperationID: r.Permit.OperationID, PlanHash: r.Permit.PlanHash, WorkID: r.Permit.ReleaseWorkID, TargetRevision: r.Permit.TargetRevision,
+		Rules: rules, RoutingDigest: r.Plan.Preparation.RoutingDigest, ReplyDigest: r.Plan.Preparation.RoutingDigest, ManagementDigest: r.Management}
+}
+func (r openWrtPolicyRecord) valid() bool {
+	expiry, ok := validOpenWrtPolicyPermit(r.Permit, r.Plan)
+	if !ok || r.Version != "switchyard.openwrt-policy-journal.v2" || !validJournalDigest(r.Management) || uuid.Validate(r.BootID) != nil || r.PreparedAt.IsZero() ||
+		!r.Deadline.After(r.PreparedAt) || r.Deadline.Sub(r.PreparedAt) > openWrtConfirmationWindow || r.Deadline.After(expiry) {
+		return false
+	}
+	if r.Previous != nil && (r.Previous.Previous != nil || !r.Previous.valid() || r.Previous.Phase != "verified" || !r.succeeds(*r.Previous)) {
+		return false
+	}
+	switch r.Phase {
+	case "activating", "restoring", "restored", "conflict":
+		return r.Result == nil
+	case "verified":
+		return r.Previous == nil && r.Result != nil && *r.Result == r.result(r.Result.Rules) &&
+			validJournalDigest(r.Result.Rules.ForwardDigest) && validJournalDigest(r.Result.Rules.ClassifierDigest) &&
+			r.Result.Rules.DefinitionsDigest == r.Plan.Preparation.CandidateDefinitionsDigest && r.Result.Rules.ForwardJumpDigest == r.Plan.Preparation.Expected.JumpDigest &&
+			r.Result.Rules.ClassifierJumpDigest == r.Plan.Preparation.ClassifierJumpDigest
+	}
+	return false
+}
+func (r openWrtPolicyRecord) succeeds(old openWrtPolicyRecord) bool {
+	p, q := r.Permit, old.Permit
+	b := r.Plan.Preparation
+	return old.Phase == "verified" && old.Result != nil && p.TenantID == q.TenantID && p.NodeID == q.NodeID && p.NamespaceID == q.NamespaceID && p.LeaseID == q.LeaseID &&
+		p.ReleaseResourceID == q.ReleaseResourceID && p.PreviousRevision == q.TargetRevision && p.Epoch == q.Epoch && r.Management == old.Management &&
+		b.Expected.DefinitionsDigest == old.Result.Rules.DefinitionsDigest && b.PriorForwardDigest == old.Result.Rules.ForwardDigest && b.PriorClassifierDigest == old.Result.Rules.ClassifierDigest
+}
+func (r openWrtPolicyRecord) save(j *nodeJournal) error {
+	if !r.valid() {
+		return ErrJournal
+	}
+	return j.writeRecord(openWrtPolicyRecordName, openWrtFW4RecordLimit, r)
+}
+func readOpenWrtPolicyRecord(j *nodeJournal) (openWrtPolicyRecord, error) {
+	var r openWrtPolicyRecord
+	found, err := j.readRecord(openWrtPolicyRecordName, openWrtFW4RecordLimit, &r)
+	if err != nil || found && !r.valid() {
+		return openWrtPolicyRecord{}, ErrJournal
+	}
+	return r, nil
+}
+
+func verifyOpenWrtPolicyManagement(ctx context.Context, m openwrt.ManagementPath, p domain.OpenWrtPolicyPreparation, expected string) (string, error) {
+	devices := map[string]bool{}
+	for _, s := range p.Candidate.Program.Routing.ManagedSources {
+		devices[s.Interface] = true
+	}
+	for _, r := range p.Candidate.Program.Routing.Routes {
+		devices[r.Egress] = true
+	}
+	var digest string
+	for device := range devices {
+		value, err := openwrt.ObserveManagementPath(ctx, m, device)
+		if err != nil || expected != "" && value != expected || digest != "" && value != digest {
+			return "", errors.Join(openwrt.ErrManagementPath, err)
+		}
+		digest = value
+	}
+	if !validJournalDigest(digest) {
+		return "", openwrt.ErrManagementPath
+	}
+	return digest, nil
+}
+
+func ApplyOpenWrtPolicy(ctx context.Context, m openwrt.ManagementPath, authorize func(context.Context) (OpenWrtPolicyAssignment, error)) (OpenWrtRoutedResult, error) {
+	var empty OpenWrtRoutedResult
+	if ctx == nil || authorize == nil || os.Geteuid() != 0 {
+		return empty, ErrOpenWrtOperation
+	}
+	a, err := authorize(ctx)
+	if err != nil {
+		return empty, err
+	}
+	expiry, ok := validOpenWrtPolicyPermit(a.Permit, a.Plan)
+	if !ok || !time.Now().Before(expiry) {
+		return empty, ErrOpenWrtOperation
+	}
+	if err := ensureOpenWrtJournal(); err != nil {
+		return empty, err
+	}
+	j, err := openNodeJournal(openWrtFW4JournalDir)
+	if err != nil {
+		return empty, err
+	}
+	defer j.close()
+	// Modes share one lock and cannot take ownership of each other's lease.
+	oldBlock, found, err := func() (openWrtBlockRecord, bool, error) {
+		var r openWrtBlockRecord
+		found, err := j.readRecord(openWrtFW4Record, openWrtFW4RecordLimit, &r)
+		return r, found, err
+	}()
+	if err != nil || found && (!oldBlock.valid() || oldBlock.Phase != "restored") {
+		return empty, ErrOpenWrtOperation
+	}
+	legacy, err := readOpenWrtRoutedRecord(j)
+	if err != nil || legacy.Phase != "" && legacy.Phase != "restored" {
+		return empty, ErrOpenWrtOperation
+	}
+	r, err := readOpenWrtPolicyRecord(j)
+	if err != nil {
+		return empty, err
+	}
+	verify := func(ctx context.Context) error {
+		latest, err := authorize(ctx)
+		if err != nil || !reflect.DeepEqual(a, latest) || !time.Now().Before(expiry) {
+			return errors.Join(ErrOpenWrtOperation, err)
+		}
+		return nil
+	}
+	preparation := a.Plan.Preparation
+	previousPermit := r.Permit
+	previousPermit.OperationID = a.Permit.OperationID
+	previousPermit.ExpiresAt = a.Permit.ExpiresAt
+	if (r.Phase == "verified" || r.Phase == "conflict") && previousPermit == a.Permit {
+		if !reflect.DeepEqual(r.Plan, a.Plan) {
+			return empty, ErrOpenWrtOperation
+		}
+		rules, err := openwrt.ObservePolicyTransition(ctx, preparation)
+		if err != nil || r.Result != nil && rules != r.Result.Rules {
+			return empty, errors.Join(openwrt.ErrFW4RoutedReadback, err)
+		}
+		if _, err := verifyOpenWrtPolicyManagement(ctx, m, preparation, r.Management); err != nil {
+			return empty, err
+		}
+		if err := verify(ctx); err != nil {
+			return empty, err
+		}
+		if r.Phase == "conflict" || r.Permit != a.Permit {
+			r.Permit = a.Permit
+			result := r.result(rules)
+			r.Phase = "verified"
+			r.Result = &result
+			r.Previous = nil
+			if err := r.save(j); err != nil {
+				return empty, err
+			}
+		}
+		return *r.Result, nil
+	}
+	if r.Phase != "" && r.Phase != "restored" && r.Phase != "verified" {
+		return empty, ErrOpenWrtOperation
+	}
+	if err := requireOpenWrtWatch(j); err != nil {
+		return empty, err
+	}
+	digest, err := verifyOpenWrtPolicyManagement(ctx, m, preparation, "")
+	if err != nil {
+		return empty, err
+	}
+	boot, err := openWrtBootID()
+	if err != nil {
+		return empty, err
+	}
+	now := time.Now().UTC()
+	deadline := now.Add(openWrtConfirmationWindow)
+	if expiry.Before(deadline) {
+		deadline = expiry
+	}
+	next := openWrtPolicyRecord{Version: "switchyard.openwrt-policy-journal.v2", Phase: "activating", Permit: a.Permit, Plan: a.Plan, Management: digest, BootID: boot, PreparedAt: now, Deadline: deadline}
+	if a.Permit.PreviousRevision != 0 {
+		if !next.succeeds(r) {
+			return empty, ErrOpenWrtOperation
+		}
+		next.Previous = &r
+	} else if r.Phase == "verified" {
+		return empty, ErrOpenWrtOperation
+	}
+	if err := next.save(j); err != nil {
+		return empty, err
+	}
+	apply, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	rules, err := openwrt.ActivatePolicy(apply, preparation, func() error { return verify(apply) })
+	if err == nil {
+		_, err = verifyOpenWrtPolicyManagement(apply, m, preparation, digest)
+	}
+	if err == nil {
+		err = verify(apply)
+	}
+	if err == nil {
+		err = errors.Join(apply.Err(), requireOpenWrtWatch(j))
+	}
+	if err == nil && !time.Now().Before(deadline) {
+		err = ErrOpenWrtDeadline
+	}
+	if err == nil {
+		result := next.result(rules)
+		complete := next
+		complete.Phase = "verified"
+		complete.Result = &result
+		complete.Previous = nil
+		if err = complete.save(j); err == nil {
+			return result, nil
+		}
+	}
+	recovery, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer stop()
+	return empty, errors.Join(err, restoreOpenWrtPolicy(recovery, j, next))
+}
+func restoreOpenWrtPolicy(ctx context.Context, j *nodeJournal, r openWrtPolicyRecord) error {
+	r.Phase = "restoring"
+	if err := r.save(j); err != nil {
+		return err
+	}
+	err := openwrt.RestorePolicy(ctx, r.Plan.Preparation)
+	if errors.Is(err, openwrt.ErrFW4FragmentConflict) {
+		r.Phase = "conflict"
+		return errors.Join(err, r.save(j))
+	}
+	if err != nil {
+		return err
+	}
+	if r.Previous != nil {
+		return r.Previous.save(j)
+	}
+	r.Phase = "restored"
+	return r.save(j)
+}
+func observeOpenWrtPolicyHealth(ctx context.Context, r openWrtPolicyRecord) (string, error) {
+	if r.Phase == "conflict" {
+		return "OpenWrt policy: " + openwrt.ErrFW4FragmentConflict.Error(), nil
+	}
+	if r.Phase != "verified" {
+		return "", nil
+	}
+	check, stop := context.WithTimeout(ctx, 12*time.Second)
+	defer stop()
+	rules, err := openwrt.ObservePolicyTransition(check, r.Plan.Preparation)
+	j, lockErr := openNodeJournal(openWrtFW4JournalDir)
+	if lockErr != nil {
+		return "", lockErr
+	}
+	defer j.close()
+	latest, readErr := readOpenWrtPolicyRecord(j)
+	if readErr != nil || !reflect.DeepEqual(latest, r) {
+		return "", readErr
+	}
+	if err == nil && rules != r.Result.Rules {
+		err = openwrt.ErrFW4RoutedReadback
+	}
+	if err != nil {
+		return "OpenWrt policy " + r.Permit.ReleaseWorkID + ": " + err.Error(), nil
+	}
+	return "OpenWrt policy " + r.Permit.ReleaseWorkID + ": native routing and rules verified", nil
+}

@@ -20,7 +20,7 @@ import (
 )
 
 var (
-	ErrScope               = errors.New("route inspection namespace or interface does not match")
+	ErrScope               = domain.ErrNativeRouteScope
 	ErrGuard               = errors.New("leased RPDB lookup and terminal rule could not be verified")
 	ErrPath                = errors.New("leased BIRD path could not be verified")
 	ErrNetifdPath          = errors.New("leased netifd static path could not be verified")
@@ -28,36 +28,9 @@ var (
 	ErrDirectWireGuardPath = errors.New("leased direct WireGuard path could not be verified")
 )
 
-type Packet struct {
-	Source          netip.Addr       `json:"source"`
-	Destination     netip.Addr       `json:"destination"`
-	DestinationLast DestinationBound `json:"destinationLast,omitzero"`
-	Gateway         netip.Addr       `json:"gateway"`
-}
-
-// Lease is loaded from trusted node configuration. One sample from each
-// represented address family is checked against the same logical egress.
-type Lease struct {
-	Device           uint64           `json:"namespaceDevice"`
-	Inode            uint64           `json:"namespaceInode"`
-	Ingress          string           `json:"ingress"`
-	Egress           string           `json:"egress"`
-	Mark             uint32           `json:"mark"`
-	Mask             uint32           `json:"mask"`
-	Table            uint32           `json:"table"`
-	LookupPriority   uint32           `json:"lookupPriority"`
-	TerminalPriority uint32           `json:"terminalPriority"`
-	Packets          []Packet         `json:"packets"`
-	WireGuard        *DirectWireGuard `json:"wireGuard,omitempty"`
-}
-
-// DirectWireGuard pins the existing tunnel used by a device route.
-type DirectWireGuard struct {
-	PeerDigest string         `json:"peerPublicKeySha256"`
-	Endpoint   netip.AddrPort `json:"endpoint"`
-	MTU        uint32         `json:"mtu"`
-	Protocol   string         `json:"routeProtocol"`
-}
+type Packet = domain.NativeRoutePacket
+type Lease = domain.NativeRouteLease
+type DirectWireGuard = domain.NativeDirectWireGuard
 
 type Observation struct {
 	IngressIndex      uint32                `json:"ingressIfIndex"`

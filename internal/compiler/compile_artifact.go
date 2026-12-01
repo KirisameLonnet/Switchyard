@@ -23,6 +23,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return LinuxScopedBlockReleaseCompiler, nil
 		case OpenWrtForwardCapabilitiesSchema:
 			return OpenWrtBlockReleaseCompiler, nil
+		case OpenWrtPolicyCapabilitiesSchema:
+			return OpenWrtPolicyReleaseCompiler, nil
 		case OpenWrtRoutedCapabilitiesSchema:
 			return OpenWrtRoutedReleaseCompiler, nil
 		case LinuxHostCapabilitiesSchema:
@@ -112,6 +114,12 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 			return nil, "", err
 		}
 		compilation, hash = plan, plan.PlanHash
+	case OpenWrtPolicyReleaseCompiler:
+		plan, err := compileOpenWrtPolicyRelease(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		compilation, hash = plan, plan.PlanHash
 	case OpenWrtRoutedReleaseCompiler:
 		plan, err := compileOpenWrtRoutedRelease(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
@@ -157,6 +165,11 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
 	case OpenWrtBlockReleaseCompiler:
 		_, err = compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)
+	case OpenWrtPolicyReleaseCompiler:
+		if version != backend {
+			return ErrCompile
+		}
+		_, err = readOpenWrtPolicyObservations(tenant, byKind)
 	case OpenWrtRoutedReleaseCompiler:
 		if version != backend {
 			return ErrCompile

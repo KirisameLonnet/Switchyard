@@ -1,0 +1,2576 @@
+{
+  "at": "2026-12-01T16:55:15.163Z",
+  "stage": "openwrt-per-client-policy-installed-and-confirmed",
+  "taskIds": [
+    "icsm-1171",
+    "icsm-1172",
+    "icsm-1173",
+    "icsm-1175"
+  ],
+  "commit": "55c6399d532b9bb421ef5fbff8a4ca1d6078aa80",
+  "workingTree": true,
+  "gns3": {
+    "version": "2.2.61",
+    "projectId": "502d2ed8-68cb-46bf-b5c0-75856b809bde",
+    "consoleUrl": "http://192.168.10.14:3080/static/web-ui/bundled",
+    "virtualMachines": 22,
+    "switches": 6,
+    "links": [
+      {
+        "id": "e56c7b65-2d28-4924-8ea8-b4c4c522cad5",
+        "a": "internet:0",
+        "b": "Dorm WAN:0"
+      },
+      {
+        "id": "fd232fb0-1f85-4e28-816d-3b7a6afe1e91",
+        "a": "internet:1",
+        "b": "Company WAN:0"
+      },
+      {
+        "id": "f77cc8f2-8b74-4469-ae49-0d48380b071a",
+        "a": "internet:2",
+        "b": "Exit WAN:0"
+      },
+      {
+        "id": "c07b00f2-b024-4ee9-8449-4864750bc7a8",
+        "a": "internet:3",
+        "b": "restricted-site:0"
+      },
+      {
+        "id": "00332c06-7717-433e-ace3-498341bf7255",
+        "a": "openwrt:0",
+        "b": "Dorm WAN:1"
+      },
+      {
+        "id": "9a7f9072-b6e4-466d-9125-7d1c392c4ddf",
+        "a": "openwrt:1",
+        "b": "Dorm LAN:0"
+      },
+      {
+        "id": "59a9fc0f-a7ed-4855-baec-1766854fc0cc",
+        "a": "openwrt:2",
+        "b": "Dorm transit:0"
+      },
+      {
+        "id": "372116e7-da6d-48ad-b0ae-295db7255696",
+        "a": "opnsense:0",
+        "b": "Company WAN:1"
+      },
+      {
+        "id": "2e8d1c5f-3fa6-4a5e-ae41-642a8880395b",
+        "a": "opnsense:1",
+        "b": "Company LAN:0"
+      },
+      {
+        "id": "80ef2b31-9a5f-4526-85f9-677389e076a4",
+        "a": "relay-a:0",
+        "b": "Dorm transit:1"
+      },
+      {
+        "id": "cc4cd4d3-d0b1-49d4-b8d0-5662e718349a",
+        "a": "relay-a:1",
+        "b": "Exit WAN:1"
+      },
+      {
+        "id": "1683762c-bfbc-4c83-afb2-d70faf771fca",
+        "a": "relay-b:0",
+        "b": "Dorm transit:2"
+      },
+      {
+        "id": "2b1d782a-51f7-4c69-add6-40d1fd217a42",
+        "a": "relay-b:1",
+        "b": "Exit WAN:2"
+      },
+      {
+        "id": "4b91c5bd-b3de-470b-9ecf-8af9fed3105f",
+        "a": "residential:0",
+        "b": "Dorm transit:3"
+      },
+      {
+        "id": "e4955fef-55b8-427f-8b67-8f233d14cf52",
+        "a": "residential:1",
+        "b": "Exit WAN:3"
+      },
+      {
+        "id": "8c8edd01-e7c9-49b7-8bb1-ceccd1921121",
+        "a": "lan-wrt-1:0",
+        "b": "Dorm LAN:1"
+      },
+      {
+        "id": "bd9fccb3-9219-4c7d-9001-0bf62b0392b0",
+        "a": "lan-wrt-2:0",
+        "b": "Dorm LAN:2"
+      },
+      {
+        "id": "4ffe6b7b-e926-4778-af3b-49d5a47cb099",
+        "a": "lan-wrt-3:0",
+        "b": "Dorm LAN:3"
+      },
+      {
+        "id": "10b26127-4889-4a9e-b8aa-9fc35bf0b9e0",
+        "a": "lan-wrt-4:0",
+        "b": "Dorm LAN:4"
+      },
+      {
+        "id": "152e1ad2-7414-41aa-bf20-171c9a3cff46",
+        "a": "lan-wrt-5:0",
+        "b": "Dorm LAN:5"
+      },
+      {
+        "id": "0c89978e-b404-4c45-8b66-3147beff4f84",
+        "a": "wg-wrt-1:0",
+        "b": "Dorm WAN:2"
+      },
+      {
+        "id": "a3ccd854-d5db-4054-9e34-d1f6fc5e7431",
+        "a": "wg-wrt-2:0",
+        "b": "Dorm WAN:3"
+      },
+      {
+        "id": "2fef9cf4-6f1e-4137-8a10-ec52b84cbcce",
+        "a": "wg-wrt-3:0",
+        "b": "Dorm WAN:4"
+      },
+      {
+        "id": "8abe24d9-0918-4484-8ef2-7249344ac20d",
+        "a": "lan-pf-1:0",
+        "b": "Company LAN:1"
+      },
+      {
+        "id": "676062fa-255e-4094-876f-438a4e5708cc",
+        "a": "lan-pf-2:0",
+        "b": "Company LAN:2"
+      },
+      {
+        "id": "0b1d1df2-bf63-431e-9ba3-800ad8b9e6ff",
+        "a": "lan-pf-3:0",
+        "b": "Company LAN:3"
+      },
+      {
+        "id": "51ef14a5-6148-423d-bdb4-6baa1243fd71",
+        "a": "lan-pf-4:0",
+        "b": "Company LAN:4"
+      },
+      {
+        "id": "2b310781-7e71-4129-aeb3-604c69c3a830",
+        "a": "lan-pf-5:0",
+        "b": "Company LAN:5"
+      },
+      {
+        "id": "086d0574-ad7a-46c4-9109-3c6a348fcd4b",
+        "a": "wg-pf-1:0",
+        "b": "Company WAN:2"
+      },
+      {
+        "id": "1d7e4122-d9c6-4c9c-867f-fc6e6887718b",
+        "a": "wg-pf-2:0",
+        "b": "Company WAN:3"
+      }
+    ],
+    "autoClose": false
+  },
+  "versions": {
+    "openwrt": "ImmortalWrt 24.10.4, Linux 6.6.110",
+    "opnsense": "OPNsense 26.1.11_10, FreeBSD 14.3-RELEASE-p16",
+    "linux": "Alpine 3.24.4",
+    "birdLab": "2.18.2",
+    "birdLiveReadOnly": "2.17.1"
+  },
+  "discovery": {
+    "implementation": "switchyard node-inventory-inspect; native collector also connected to signed inventory snapshot and formal observation read response",
+    "mode": "real native reporters -> signed mTLS -> etcd -> authorized HTTPS catalog -> Chromium",
+    "count": 15,
+    "lanCount": 10,
+    "wireGuardCount": 5,
+    "census": {
+      "wrt": {
+        "nativeVersion": "ImmortalWrt 24.10.4/r33602-e717d133ed6d; Linux 6.6.110",
+        "coverage": [
+          "dhcp-v4",
+          "neighbor-v4",
+          "wireguard-allowed-ips"
+        ],
+        "interfaces": [
+          "lan",
+          "wg_clients"
+        ],
+        "clients": [
+          {
+            "interface": "lan",
+            "kind": "lan",
+            "name": "lan-wrt-3",
+            "addresses": [
+              "10.64.10.13/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "7d3de74077a99b3ab53501508978bd857ef9a1e898298a04af41e275feada49b"
+          },
+          {
+            "interface": "lan",
+            "kind": "lan",
+            "name": "lan-wrt-5",
+            "addresses": [
+              "10.64.10.15/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "72a0e33ef7aeea0b5a4c98b7970bd5a5e57acc0a87655fa5cb2945bd9ab2422a"
+          },
+          {
+            "interface": "lan",
+            "kind": "lan",
+            "name": "lan-wrt-2",
+            "addresses": [
+              "10.64.10.12/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "4f484a694c3865dca1c7660baf0d6e96839a9ad471e58e10bbec3f2d910a1ca9"
+          },
+          {
+            "interface": "lan",
+            "kind": "lan",
+            "name": "lan-wrt-1",
+            "addresses": [
+              "10.64.10.11/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "936108503a5d23222bd790c4cb5575a5fa00e468d04d3662b0f88a873181ee2b"
+          },
+          {
+            "interface": "lan",
+            "kind": "lan",
+            "name": "lan-wrt-4",
+            "addresses": [
+              "10.64.10.14/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "1bf19580026efd11704d86ac50b3f340264120021916bd9b55b00e4b80162a31"
+          },
+          {
+            "interface": "wg_clients",
+            "kind": "wireguard",
+            "name": "",
+            "addresses": [
+              "10.66.10.13/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "visibility": "individual",
+            "state": "recent-handshake",
+            "localKeySha256": "8bec323c7d444fa6a54c3519ee6cf153bc75878f3e5896bcb7a4fd3e9a0f4dba"
+          },
+          {
+            "interface": "wg_clients",
+            "kind": "wireguard",
+            "name": "",
+            "addresses": [
+              "10.66.10.11/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "visibility": "individual",
+            "state": "recent-handshake",
+            "localKeySha256": "4ec6d3724b62e3b1ea7ff267ce30689e013ec34c83b87ad37d77c3459e135250"
+          },
+          {
+            "interface": "wg_clients",
+            "kind": "wireguard",
+            "name": "",
+            "addresses": [
+              "10.66.10.12/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "visibility": "individual",
+            "state": "recent-handshake",
+            "localKeySha256": "6903d32fc7408a242f0108d03df42390da68acce4582c494380b3a20ef37d8f6"
+          }
+        ]
+      },
+      "pf": {
+        "nativeVersion": "OPNsense 26.1.11_10; FreeBSD 14.3-RELEASE-p16",
+        "coverage": [
+          "dhcp-v4",
+          "neighbor-v4",
+          "wireguard-allowed-ips"
+        ],
+        "interfaces": [
+          "vtnet2",
+          "wg1"
+        ],
+        "clients": [
+          {
+            "interface": "vtnet2",
+            "kind": "lan",
+            "name": "lan-pf-2",
+            "addresses": [
+              "10.64.20.12/32"
+            ],
+            "sources": [
+              "dhcp-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "e782bfd101bdf6a74675c171c7ffbacae2be4c1d8ffff21d425842fa957a79f7"
+          },
+          {
+            "interface": "vtnet2",
+            "kind": "lan",
+            "name": "lan-pf-3",
+            "addresses": [
+              "10.64.20.13/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "ef8d1d04b805cd7ba510a554e3e3d3943c8af3cde76a2d7ace0c14d07512cd7e"
+          },
+          {
+            "interface": "vtnet2",
+            "kind": "lan",
+            "name": "lan-pf-1",
+            "addresses": [
+              "10.64.20.11/32"
+            ],
+            "sources": [
+              "dhcp-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "314431ff1d9364038bf106ddf8847268580adedc3cf8192ad5a2ab6b0c4bd38d"
+          },
+          {
+            "interface": "vtnet2",
+            "kind": "lan",
+            "name": "lan-pf-4",
+            "addresses": [
+              "10.64.20.14/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "547e878c15e4129947e107b1da004f49e59712b1c870c05e95c2c94e8ecc3ea8"
+          },
+          {
+            "interface": "vtnet2",
+            "kind": "lan",
+            "name": "lan-pf-5",
+            "addresses": [
+              "10.64.20.15/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "visibility": "individual",
+            "state": "observed",
+            "localKeySha256": "a9a7fbd6b9936e0d68dfcecc0ee358fd89001e915aa9563eebb7c09ad8b46fc5"
+          },
+          {
+            "interface": "wg1",
+            "kind": "wireguard",
+            "name": "",
+            "addresses": [
+              "10.66.20.11/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "visibility": "individual",
+            "state": "recent-handshake",
+            "localKeySha256": "b81052aac5ec079ad0d9b185f8ac6ee386ae6910154181f6be5451b1905c7204"
+          },
+          {
+            "interface": "wg1",
+            "kind": "wireguard",
+            "name": "",
+            "addresses": [
+              "10.66.20.12/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "visibility": "individual",
+            "state": "recent-handshake",
+            "localKeySha256": "0f8490615be3da5f5625a26ad91e4fd7700a9237a5a941b25f06929251f46ce1"
+          }
+        ]
+      }
+    },
+    "controlPlane": [
+      {
+        "nodeId": "dorm-router",
+        "httpStatus": 200,
+        "count": 8,
+        "ingressPoints": [
+          "wireguard",
+          "lan"
+        ],
+        "clients": [
+          {
+            "candidateId": "1776efd63e904f425841fe4ae539a93b984ac715bc184a30b6be04b20670e24f",
+            "kind": "lan",
+            "interface": "lan",
+            "addresses": [
+              "10.64.10.11/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "936108503a5d23222bd790c4cb5575a5fa00e468d04d3662b0f88a873181ee2b",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "1b1a0fd9b68219a718b22fabb220c2d9af2cb582baca53c5fffb3325d5715832",
+            "kind": "lan",
+            "interface": "lan",
+            "addresses": [
+              "10.64.10.14/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "1bf19580026efd11704d86ac50b3f340264120021916bd9b55b00e4b80162a31",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "6728b6cfaa73de41fe1052f07d5997efd81631e1be1d21b4dc21bbbd09da0318",
+            "kind": "lan",
+            "interface": "lan",
+            "addresses": [
+              "10.64.10.12/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "4f484a694c3865dca1c7660baf0d6e96839a9ad471e58e10bbec3f2d910a1ca9",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "bfde6cb593b04d284fa49e8cea18cdbb6ea4057ff4b8834430d8ce3dffdcbfc2",
+            "kind": "lan",
+            "interface": "lan",
+            "addresses": [
+              "10.64.10.15/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "72a0e33ef7aeea0b5a4c98b7970bd5a5e57acc0a87655fa5cb2945bd9ab2422a",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "f4e046bbb1002b84b834b12160c90dbe9bf17bc9985b9c71c2f0ba2ef1ad0e86",
+            "kind": "lan",
+            "interface": "lan",
+            "addresses": [
+              "10.64.10.13/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "7d3de74077a99b3ab53501508978bd857ef9a1e898298a04af41e275feada49b",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "21f394e8334a3ec518e8718712decd492e4198b11adf6cfd5570c08f30ab7dc7",
+            "kind": "wireguard",
+            "interface": "wg_clients",
+            "addresses": [
+              "10.66.10.13/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "localKeySha256": "8bec323c7d444fa6a54c3519ee6cf153bc75878f3e5896bcb7a4fd3e9a0f4dba",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "85b0ef2cf9f965133903514f54fc20c86407bcfc30d31b016e273ade4abbebde",
+            "kind": "wireguard",
+            "interface": "wg_clients",
+            "addresses": [
+              "10.66.10.11/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "localKeySha256": "4ec6d3724b62e3b1ea7ff267ce30689e013ec34c83b87ad37d77c3459e135250",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "bee1b9ed5967b282d7f7b5f817d1368a6b30054f4632024b6207f8e2ba5bd3ab",
+            "kind": "wireguard",
+            "interface": "wg_clients",
+            "addresses": [
+              "10.66.10.12/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "localKeySha256": "6903d32fc7408a242f0108d03df42390da68acce4582c494380b3a20ef37d8f6",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          }
+        ]
+      },
+      {
+        "nodeId": "company-router",
+        "httpStatus": 200,
+        "count": 7,
+        "ingressPoints": [
+          "wireguard",
+          "lan"
+        ],
+        "clients": [
+          {
+            "candidateId": "4e731b7e9ec83695e825ee8efb185aeaf7d24b265bcddf9266a5a0f29d22d7af",
+            "kind": "lan",
+            "interface": "vtnet2",
+            "addresses": [
+              "10.64.20.12/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "e782bfd101bdf6a74675c171c7ffbacae2be4c1d8ffff21d425842fa957a79f7",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "6f55d8cb6ad204568cc85721135fc6893812b34421a82c056617fdb7f103e346",
+            "kind": "lan",
+            "interface": "vtnet2",
+            "addresses": [
+              "10.64.20.14/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "547e878c15e4129947e107b1da004f49e59712b1c870c05e95c2c94e8ecc3ea8",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "2239f8390af4620e803038d6de9472e6bfc27c598f0dd28663917114702fd03b",
+            "kind": "lan",
+            "interface": "vtnet2",
+            "addresses": [
+              "10.64.20.13/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "ef8d1d04b805cd7ba510a554e3e3d3943c8af3cde76a2d7ace0c14d07512cd7e",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "dc0e69a2455161b6a5f4fe34cb875256be877206171bdac230a810c7e138d68a",
+            "kind": "lan",
+            "interface": "vtnet2",
+            "addresses": [
+              "10.64.20.15/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "a9a7fbd6b9936e0d68dfcecc0ee358fd89001e915aa9563eebb7c09ad8b46fc5",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "f1274add101c80c90456b786ed0bb33555b501dfbb4160454c96c1a8c7a38463",
+            "kind": "lan",
+            "interface": "vtnet2",
+            "addresses": [
+              "10.64.20.11/32"
+            ],
+            "sources": [
+              "dhcp-v4",
+              "neighbor-v4"
+            ],
+            "localKeySha256": "314431ff1d9364038bf106ddf8847268580adedc3cf8192ad5a2ab6b0c4bd38d",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "457467ac432ce37f359e61a9cc23eedfcf9da63ea53d9fd1336056a0cf007bd5",
+            "kind": "wireguard",
+            "interface": "wg1",
+            "addresses": [
+              "10.66.20.12/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "localKeySha256": "0f8490615be3da5f5625a26ad91e4fd7700a9237a5a941b25f06929251f46ce1",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          },
+          {
+            "candidateId": "6dd7db4513edb0c9c023c01b4566a2a6bc7f35521655bbc76a8b4825c5554c4e",
+            "kind": "wireguard",
+            "interface": "wg1",
+            "addresses": [
+              "10.66.20.11/32"
+            ],
+            "sources": [
+              "wireguard-allowed-ips",
+              "wireguard-handshake"
+            ],
+            "localKeySha256": "b81052aac5ec079ad0d9b185f8ac6ee386ae6910154181f6be5451b1905c7204",
+            "managementState": "MANAGEMENT_STATE_UNMANAGED"
+          }
+        ]
+      }
+    ],
+    "explicitlyRegisteredClients": 15
+  },
+  "forwarding": {
+    "mode": "operator native baseline before Switchyard policy installation",
+    "clientCount": 15,
+    "httpAttempts": 45,
+    "rejectedResidentialAttempts": 8,
+    "clients": [
+      {
+        "node": "lan-pf-1",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.205696831Z",
+              "request": "/native-neutral-registration/lan-pf-1/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.238125822Z",
+              "request": "/native-neutral-registration/lan-pf-1/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-pf-2",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 19,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.33728185Z",
+              "request": "/native-neutral-registration/lan-pf-2/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 19,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.371311616Z",
+              "request": "/native-neutral-registration/lan-pf-2/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-pf-3",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.231239151Z",
+              "request": "/native-neutral-registration/lan-pf-3/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.289713073Z",
+              "request": "/native-neutral-registration/lan-pf-3/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-pf-4",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 19,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.356985038Z",
+              "request": "/native-neutral-registration/lan-pf-4/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 21,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.386147972Z",
+              "request": "/native-neutral-registration/lan-pf-4/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-pf-5",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 17,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.263627128Z",
+              "request": "/native-neutral-registration/lan-pf-5/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.317358589Z",
+              "request": "/native-neutral-registration/lan-pf-5/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-1",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.125492808Z",
+              "request": "/native-neutral-registration/lan-wrt-1/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.211974285Z",
+              "request": "/native-neutral-registration/lan-wrt-1/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.284775317Z",
+              "request": "/native-neutral-registration/lan-wrt-1/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-2",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.053291447Z",
+              "request": "/native-neutral-registration/lan-wrt-2/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.142186829Z",
+              "request": "/native-neutral-registration/lan-wrt-2/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.186995599Z",
+              "request": "/native-neutral-registration/lan-wrt-2/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-3",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.06095982Z",
+              "request": "/native-neutral-registration/lan-wrt-3/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.146362269Z",
+              "request": "/native-neutral-registration/lan-wrt-3/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.226145195Z",
+              "request": "/native-neutral-registration/lan-wrt-3/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-4",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.188461618Z",
+              "request": "/native-neutral-registration/lan-wrt-4/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.274570429Z",
+              "request": "/native-neutral-registration/lan-wrt-4/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.325223942Z",
+              "request": "/native-neutral-registration/lan-wrt-4/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-5",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.168144247Z",
+              "request": "/native-neutral-registration/lan-wrt-5/domestic",
+              "service": "domestic",
+              "source": "198.18.1.12"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.199562337Z",
+              "request": "/native-neutral-registration/lan-wrt-5/foreign",
+              "service": "foreign",
+              "source": "198.18.1.12"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "wg-pf-1",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.28821754Z",
+              "request": "/native-neutral-registration/wg-pf-1/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.328194961Z",
+              "request": "/native-neutral-registration/wg-pf-1/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "wg-pf-2",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.284605379Z",
+              "request": "/native-neutral-registration/wg-pf-2/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 19,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.351072511Z",
+              "request": "/native-neutral-registration/wg-pf-2/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "wg-wrt-1",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.172327111Z",
+              "request": "/native-neutral-registration/wg-wrt-1/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.216347576Z",
+              "request": "/native-neutral-registration/wg-wrt-1/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.292648314Z",
+              "request": "/native-neutral-registration/wg-wrt-1/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      },
+      {
+        "node": "wg-wrt-2",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.06129443Z",
+              "request": "/native-neutral-registration/wg-wrt-2/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.097855896Z",
+              "request": "/native-neutral-registration/wg-wrt-2/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.147107708Z",
+              "request": "/native-neutral-registration/wg-wrt-2/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      },
+      {
+        "node": "wg-wrt-3",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 16,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.23043053Z",
+              "request": "/native-neutral-registration/wg-wrt-3/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.289371797Z",
+              "request": "/native-neutral-registration/wg-wrt-3/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 18,
+              "allowed": true,
+              "at": "2026-12-01T15:34:35.32983166Z",
+              "request": "/native-neutral-registration/wg-wrt-3/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      }
+    ],
+    "websiteRequests": [
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.053291447Z",
+        "request": "/native-neutral-registration/lan-wrt-2/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.06095982Z",
+        "request": "/native-neutral-registration/lan-wrt-3/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.06129443Z",
+        "request": "/native-neutral-registration/wg-wrt-2/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.097855896Z",
+        "request": "/native-neutral-registration/wg-wrt-2/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.125492808Z",
+        "request": "/native-neutral-registration/lan-wrt-1/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.142186829Z",
+        "request": "/native-neutral-registration/lan-wrt-2/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.146362269Z",
+        "request": "/native-neutral-registration/lan-wrt-3/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.147107708Z",
+        "request": "/native-neutral-registration/wg-wrt-2/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.168144247Z",
+        "request": "/native-neutral-registration/lan-wrt-5/domestic",
+        "service": "domestic",
+        "source": "198.18.1.12"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.172327111Z",
+        "request": "/native-neutral-registration/wg-wrt-1/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.186995599Z",
+        "request": "/native-neutral-registration/lan-wrt-2/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.188461618Z",
+        "request": "/native-neutral-registration/lan-wrt-4/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.199562337Z",
+        "request": "/native-neutral-registration/lan-wrt-5/foreign",
+        "service": "foreign",
+        "source": "198.18.1.12"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.205696831Z",
+        "request": "/native-neutral-registration/lan-pf-1/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.211974285Z",
+        "request": "/native-neutral-registration/lan-wrt-1/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.216347576Z",
+        "request": "/native-neutral-registration/wg-wrt-1/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.226145195Z",
+        "request": "/native-neutral-registration/lan-wrt-3/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.23043053Z",
+        "request": "/native-neutral-registration/wg-wrt-3/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.231239151Z",
+        "request": "/native-neutral-registration/lan-pf-3/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 16,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.238125822Z",
+        "request": "/native-neutral-registration/lan-pf-1/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 17,
+        "allowed": false,
+        "at": "2026-12-01T15:34:35.251292556Z",
+        "request": "/native-neutral-registration/lan-wrt-5/residential",
+        "service": "residential-only",
+        "source": "198.18.1.12"
+      },
+      {
+        "alerts": 17,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.263627128Z",
+        "request": "/native-neutral-registration/lan-pf-5/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 18,
+        "allowed": false,
+        "at": "2026-12-01T15:34:35.271547206Z",
+        "request": "/native-neutral-registration/lan-pf-1/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.274570429Z",
+        "request": "/native-neutral-registration/lan-wrt-4/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.284605379Z",
+        "request": "/native-neutral-registration/wg-pf-2/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.284775317Z",
+        "request": "/native-neutral-registration/lan-wrt-1/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.28821754Z",
+        "request": "/native-neutral-registration/wg-pf-1/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.289371797Z",
+        "request": "/native-neutral-registration/wg-wrt-3/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.289713073Z",
+        "request": "/native-neutral-registration/lan-pf-3/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.292648314Z",
+        "request": "/native-neutral-registration/wg-wrt-1/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.317358589Z",
+        "request": "/native-neutral-registration/lan-pf-5/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.325223942Z",
+        "request": "/native-neutral-registration/lan-wrt-4/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.328194961Z",
+        "request": "/native-neutral-registration/wg-pf-1/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 18,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.32983166Z",
+        "request": "/native-neutral-registration/wg-wrt-3/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 19,
+        "allowed": false,
+        "at": "2026-12-01T15:34:35.335091235Z",
+        "request": "/native-neutral-registration/lan-pf-3/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 19,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.33728185Z",
+        "request": "/native-neutral-registration/lan-pf-2/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 19,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.351072511Z",
+        "request": "/native-neutral-registration/wg-pf-2/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 19,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.356985038Z",
+        "request": "/native-neutral-registration/lan-pf-4/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 19,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.371311616Z",
+        "request": "/native-neutral-registration/lan-pf-2/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 20,
+        "allowed": false,
+        "at": "2026-12-01T15:34:35.380117802Z",
+        "request": "/native-neutral-registration/wg-pf-1/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 21,
+        "allowed": false,
+        "at": "2026-12-01T15:34:35.382222665Z",
+        "request": "/native-neutral-registration/lan-pf-5/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 21,
+        "allowed": true,
+        "at": "2026-12-01T15:34:35.386147972Z",
+        "request": "/native-neutral-registration/lan-pf-4/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 22,
+        "allowed": false,
+        "at": "2026-12-01T15:34:35.387492836Z",
+        "request": "/native-neutral-registration/wg-pf-2/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 23,
+        "allowed": false,
+        "at": "2026-12-01T15:34:35.397437795Z",
+        "request": "/native-neutral-registration/lan-pf-2/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 24,
+        "allowed": false,
+        "at": "2026-12-01T15:34:35.411065244Z",
+        "request": "/native-neutral-registration/lan-pf-4/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      }
+    ]
+  },
+  "limitations": [
+    "Existing role-binding release compiler supports Linux aggregate all-block only; multi-egress per-client binding is still being implemented under icsm-1173.",
+    "Domestic and foreign services use documentation addresses for classification, not real geolocation.",
+    "The lab matches live router OS releases; BIRD package in lab is 2.18.2, live read-only observation was 2.17.1.",
+    "Raw transcripts, disposable WireGuard private keys and live router data stay outside the checkout.",
+    "Fifteen client roles are explicitly registered; the confirmed OpenWrt policy covers eight clients through formal intent preview/commit and scoped native installation. Per-role browser binding and the seven OPNsense client policies remain pending.",
+    "This checkpoint proves native reload activation and current data flow, not policy reboot/recovery or complete existing UCI/PF/BIRD import management."
+  ],
+  "runtimeDirectory": "/var/tmp/swy-personal-1171",
+  "nativeRegistration": {
+    "platform": "ImmortalWrt 24.10.4 x86/64",
+    "scope": {
+      "tenantId": "tenant-a",
+      "nodeId": "dorm-router",
+      "namespaceId": "root"
+    },
+    "leaseId": "personal_lan",
+    "productNativePrepare": true,
+    "productPrivateUCIDraftCheck": true,
+    "explicitOperatorNeutralAttachment": true,
+    "productNativeRegisteredReadback": true,
+    "originalFirewallModelPreserved": true,
+    "networkAndBirdDeclarationsUnchanged": true,
+    "defaultFlowOffloadRefused": true,
+    "labOperatorExplicitlyDisabledFlowOffload": true,
+    "clientPolicyInstalled": false
+  },
+  "nativePolicyDraft": {
+    "at": "2026-12-01T16:24:09.065Z",
+    "platform": "ImmortalWrt 24.10.4 x86/64",
+    "clients": 8,
+    "egresses": 4,
+    "routeClasses": 64,
+    "scope": {
+      "schemaVersion": "switchyard.linux-block-scope.v1",
+      "internetDestinations": [
+        "0.0.0.0/0"
+      ],
+      "internalDestinations": [
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16"
+      ],
+      "managementDestinations": [
+        "10.0.2.15/32",
+        "10.0.2.255/32",
+        "10.64.10.1/32",
+        "10.64.10.255/32",
+        "10.64.30.1/32",
+        "10.64.30.255/32",
+        "10.65.0.1/32",
+        "10.65.0.3/32",
+        "10.66.10.1/32",
+        "10.66.10.255/32",
+        "172.19.0.1/32",
+        "172.19.0.3/32",
+        "172.19.0.5/32",
+        "172.19.0.7/32",
+        "172.19.0.9/32",
+        "172.19.0.11/32",
+        "192.0.2.2/32",
+        "192.0.2.255/32",
+        "fd35:f0e8:342d::/128",
+        "fd35:f0e8:342d::1/128"
+      ]
+    },
+    "offlineCompiler": "compile-openwrt-policy",
+    "nativePreparation": "node-openwrt-prepare --policy",
+    "realNativePreparationPassed": true,
+    "candidateOnly": false,
+    "policyInstalled": true,
+    "formalWorkIntegration": "confirmed",
+    "implementation": [
+      "internal/compiler/openwrt_policy_compile.go",
+      "internal/platform/openwrt/policy_linux.go",
+      "internal/platform/openwrt/policy_apply_linux.go",
+      "internal/platform/linuxroute/inspect_netifd_policy_linux.go"
+    ],
+    "protectedRuntimeArtifact": "/var/tmp/swy-personal-1171/openwrt-policy",
+    "workId": "work-8b3b44759ef2b9d53c631094effabb7ef7e36550ca390ca88f8d6500753454c6",
+    "revision": "1",
+    "planHash": "e5ac79802eb975eaca22364eedb43fa39d89a0e3bcb6aaa28ba76fb7f21222a5",
+    "artifactDigest": "919924e81b5528389b273d305d25532286b91d48dcabe69c64f27944d2c18354",
+    "routedInstallation": {
+      "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "desiredRevision": "1",
+      "nodes": [
+        {
+          "nodeId": "dorm-router",
+          "namespaceId": "root",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "f0a8da7f65cfab01a50f84e66020def2879e8c27db39e4663caa2530e1de39f7",
+          "conflictReason": ""
+        }
+      ]
+    }
+  },
+  "policyForwarding": {
+    "at": "2026-12-01T16:46:29.993Z",
+    "mode": "real HTTP requests after Switchyard Work activation; exact candidate subsequently confirmed by native signed receipt",
+    "clientCount": 15,
+    "managedOpenWrtClients": 8,
+    "companyClientsStillNativeBaseline": 7,
+    "httpAttempts": 45,
+    "clients": [
+      {
+        "node": "lan-pf-1",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.246192092Z",
+              "request": "/switchyard-wrt-policy/lan-pf-1/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.297754424Z",
+              "request": "/switchyard-wrt-policy/lan-pf-1/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-pf-2",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.269130642Z",
+              "request": "/switchyard-wrt-policy/lan-pf-2/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.323421094Z",
+              "request": "/switchyard-wrt-policy/lan-pf-2/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-pf-3",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.276051458Z",
+              "request": "/switchyard-wrt-policy/lan-pf-3/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 26,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.357670162Z",
+              "request": "/switchyard-wrt-policy/lan-pf-3/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-pf-4",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.240322907Z",
+              "request": "/switchyard-wrt-policy/lan-pf-4/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.297580099Z",
+              "request": "/switchyard-wrt-policy/lan-pf-4/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-pf-5",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.240513569Z",
+              "request": "/switchyard-wrt-policy/lan-pf-5/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.32351435Z",
+              "request": "/switchyard-wrt-policy/lan-pf-5/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-1",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.307501959Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-1/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 1,
+            "response": null
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-2",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.204250478Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-2/domestic",
+              "service": "domestic",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.290965059Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-2/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-3",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.306401857Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-3/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 31,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.388452871Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-3/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-4",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.196513963Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-4/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.310505578Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-4/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 34,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.42641469Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-4/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      },
+      {
+        "node": "lan-wrt-5",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.2354745Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-5/domestic",
+              "service": "domestic",
+              "source": "198.18.1.12"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.30721447Z",
+              "request": "/switchyard-wrt-policy/lan-wrt-5/foreign",
+              "service": "foreign",
+              "source": "198.18.1.12"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "wg-pf-1",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.265105453Z",
+              "request": "/switchyard-wrt-policy/wg-pf-1/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.313641004Z",
+              "request": "/switchyard-wrt-policy/wg-pf-1/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "wg-pf-2",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.246576641Z",
+              "request": "/switchyard-wrt-policy/wg-pf-2/domestic",
+              "service": "domestic",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.324356828Z",
+              "request": "/switchyard-wrt-policy/wg-pf-2/foreign",
+              "service": "foreign",
+              "source": "198.51.100.2"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "wg-wrt-1",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.234697235Z",
+              "request": "/switchyard-wrt-policy/wg-wrt-1/domestic",
+              "service": "domestic",
+              "source": "198.18.1.12"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.300633192Z",
+              "request": "/switchyard-wrt-policy/wg-wrt-1/foreign",
+              "service": "foreign",
+              "source": "198.18.1.12"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "wg-wrt-2",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.210478631Z",
+              "request": "/switchyard-wrt-policy/wg-wrt-2/domestic",
+              "service": "domestic",
+              "source": "192.0.2.2"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.287264601Z",
+              "request": "/switchyard-wrt-policy/wg-wrt-2/foreign",
+              "service": "foreign",
+              "source": "198.18.1.11"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 1,
+            "response": null
+          }
+        ]
+      },
+      {
+        "node": "wg-wrt-3",
+        "requests": [
+          {
+            "service": "domestic",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.210206046Z",
+              "request": "/switchyard-wrt-policy/wg-wrt-3/domestic",
+              "service": "domestic",
+              "source": "198.18.1.30"
+            }
+          },
+          {
+            "service": "foreign",
+            "exitCode": 0,
+            "response": {
+              "alerts": 24,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.283956118Z",
+              "request": "/switchyard-wrt-policy/wg-wrt-3/foreign",
+              "service": "foreign",
+              "source": "198.18.1.30"
+            }
+          },
+          {
+            "service": "residential",
+            "exitCode": 0,
+            "response": {
+              "alerts": 29,
+              "allowed": true,
+              "at": "2026-12-01T16:46:29.379214891Z",
+              "request": "/switchyard-wrt-policy/wg-wrt-3/residential",
+              "service": "residential-only",
+              "source": "198.18.1.30"
+            }
+          }
+        ]
+      }
+    ],
+    "websiteRequests": [
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.204250478Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-2/domestic",
+        "service": "domestic",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.210206046Z",
+        "request": "/switchyard-wrt-policy/wg-wrt-3/domestic",
+        "service": "domestic",
+        "source": "198.18.1.30"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.196513963Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-4/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.210478631Z",
+        "request": "/switchyard-wrt-policy/wg-wrt-2/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.234697235Z",
+        "request": "/switchyard-wrt-policy/wg-wrt-1/domestic",
+        "service": "domestic",
+        "source": "198.18.1.12"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.2354745Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-5/domestic",
+        "service": "domestic",
+        "source": "198.18.1.12"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.240322907Z",
+        "request": "/switchyard-wrt-policy/lan-pf-4/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.240513569Z",
+        "request": "/switchyard-wrt-policy/lan-pf-5/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.246192092Z",
+        "request": "/switchyard-wrt-policy/lan-pf-1/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.246576641Z",
+        "request": "/switchyard-wrt-policy/wg-pf-2/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.265105453Z",
+        "request": "/switchyard-wrt-policy/wg-pf-1/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.269130642Z",
+        "request": "/switchyard-wrt-policy/lan-pf-2/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.276051458Z",
+        "request": "/switchyard-wrt-policy/lan-pf-3/domestic",
+        "service": "domestic",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.283956118Z",
+        "request": "/switchyard-wrt-policy/wg-wrt-3/foreign",
+        "service": "foreign",
+        "source": "198.18.1.30"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.287264601Z",
+        "request": "/switchyard-wrt-policy/wg-wrt-2/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.290965059Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-2/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.297580099Z",
+        "request": "/switchyard-wrt-policy/lan-pf-4/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.297754424Z",
+        "request": "/switchyard-wrt-policy/lan-pf-1/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.300633192Z",
+        "request": "/switchyard-wrt-policy/wg-wrt-1/foreign",
+        "service": "foreign",
+        "source": "198.18.1.12"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.306401857Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-3/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.30721447Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-5/foreign",
+        "service": "foreign",
+        "source": "198.18.1.12"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.307501959Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-1/domestic",
+        "service": "domestic",
+        "source": "192.0.2.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.310505578Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-4/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.313641004Z",
+        "request": "/switchyard-wrt-policy/wg-pf-1/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.323421094Z",
+        "request": "/switchyard-wrt-policy/lan-pf-2/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.32351435Z",
+        "request": "/switchyard-wrt-policy/lan-pf-5/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 24,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.324356828Z",
+        "request": "/switchyard-wrt-policy/wg-pf-2/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 25,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.338730513Z",
+        "request": "/switchyard-wrt-policy/lan-pf-1/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 26,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.352957945Z",
+        "request": "/switchyard-wrt-policy/lan-pf-4/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 26,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.357670162Z",
+        "request": "/switchyard-wrt-policy/lan-pf-3/foreign",
+        "service": "foreign",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 27,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.36522622Z",
+        "request": "/switchyard-wrt-policy/wg-wrt-1/residential",
+        "service": "residential-only",
+        "source": "198.18.1.12"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 28,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.370660044Z",
+        "request": "/switchyard-wrt-policy/wg-pf-1/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 29,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.377971173Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-2/residential",
+        "service": "residential-only",
+        "source": "198.18.1.11"
+      },
+      {
+        "alerts": 29,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.379214891Z",
+        "request": "/switchyard-wrt-policy/wg-wrt-3/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 30,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.387993445Z",
+        "request": "/switchyard-wrt-policy/lan-pf-5/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 31,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.388266738Z",
+        "request": "/switchyard-wrt-policy/lan-pf-2/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 31,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.388452871Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-3/foreign",
+        "service": "foreign",
+        "source": "198.18.1.11"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 32,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.394158276Z",
+        "request": "/switchyard-wrt-policy/wg-pf-2/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 33,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.411587748Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-5/residential",
+        "service": "residential-only",
+        "source": "198.18.1.12"
+      },
+      {
+        "alarm": "访问错误：来源不是家宽出口",
+        "alerts": 34,
+        "allowed": false,
+        "at": "2026-12-01T16:46:29.421455262Z",
+        "request": "/switchyard-wrt-policy/lan-pf-3/residential",
+        "service": "residential-only",
+        "source": "198.51.100.2"
+      },
+      {
+        "alerts": 34,
+        "allowed": true,
+        "at": "2026-12-01T16:46:29.42641469Z",
+        "request": "/switchyard-wrt-policy/lan-wrt-4/residential",
+        "service": "residential-only",
+        "source": "198.18.1.30"
+      }
+    ]
+  }
+}

@@ -32,6 +32,7 @@ type NativeInventoryCensus struct {
 	NativeVersion string                     `json:"nativeVersion"`
 	BootID        string                     `json:"bootId"`
 	Interfaces    []NativeInventoryInterface `json:"interfaces"`
+	Clients       *NativeClientCensus        `json:"clients,omitempty"`
 }
 
 type inventoryInterfaceLease struct {
@@ -173,6 +174,10 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 		}
 	}
 	sort.Slice(snapshot.Interfaces, func(i, j int) bool { return snapshot.Interfaces[i].InterfaceID < snapshot.Interfaces[j].InterfaceID })
+	snapshot.Clients, err = projectNativeClients(census.Clients, snapshot.Interfaces, r.Scope, r.Source)
+	if err != nil {
+		return empty, err
+	}
 	sort.Slice(state.Leases, func(i, j int) bool { return state.Leases[i].InterfaceID < state.Leases[j].InterfaceID })
 	hash, err := snapshot.Hash()
 	if err != nil {

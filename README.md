@@ -6,6 +6,8 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 本轮后端已完成[集群部署与滚动演练](verification/operations-kubernetes-k3s-2026-12-01.json)、[20节点1000角色稳态基线](verification/routed-scale-steady-measurement-2026-12-01.json)和[同一控制面三平台GNS3联合验收](verification/final-gns3-topology-2026-12-01.json)。晴轨控制台已接入真实服务，浏览器和三平台联合结果见[前端验收记录](verification/console-clear-track-full-frontend-2026-12-01.json)。视觉放行由 agy 独立评审。
 
+[个人网络 GNS3 验收](spec/modules/verification/design.yaml)正在进行：22 台虚拟机已建立原生转发基线，正式控制面与浏览器已读到 10 个 LAN 与 5 个 WireGuard 客户端，45 次测试服务访问含 8 次非家宽来源拒绝及告警，见[阶段记录](verification/personal-network-native-baseline-2026-12-01.json)。15 个客户端已显式登记；ImmortalWrt 的 8 客户端、4 出口策略已通过正式预览、提交、原生安装和签名确认，45 次真实访问验证了宿舍侧直出、代理、分流及家宽出口。公司侧 7 客户端策略、跨站家宽接线、既有配置导入管理及重启恢复验收仍在推进。
+
 前端接手从 [agy 设计入口](web/README.md#agy-设计接手入口)开始，精简简报位于[功能与验收合同](spec/modules/console/design.yaml)的 `context` 视图（agy 接手简报）。agy 负责全部前端规范、UI/UX、美学及用户操作逻辑，GPT 负责实现、后端配合、联调与验证。现有页面是功能参考；协议字段以 [Protobuf](api/switchyard/v1) 和 [OpenAPI](api/openapi.yaml) 为准。
 
 OpenWrt 已实测首次双栈阻断的真实转发、已有连接、整机重启、未确认批次回退和 netifd 接口循环。平台验收使用 UCI/ubus 和原生服务生命周期，LuCI 是可选界面。OPNsense 已实测原生网关安装、本地回退及混合拓扑的跨平台故障防护。原生声明配置、受管对象所有权及按批次回退见 [Linux/OpenWrt 规范](spec/modules/linux/design.yaml)、[OPNsense 规范](spec/modules/opnsense/design.yaml)及[平台验收要求](spec/modules/verification/design.yaml)。

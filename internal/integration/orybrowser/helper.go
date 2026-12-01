@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -41,6 +42,8 @@ func main() {
 		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolated(), controlSocketMode())
 	case "bridge-routed-control":
 		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolatedRoutedWork(), controlSocketMode())
+	case "bridge-personal":
+		err = bridgePersonal()
 	case "relay-control":
 		err = relayControl()
 	case "relay-debug":
@@ -51,7 +54,16 @@ func main() {
 			if ip == nil || ip.To4() == nil {
 				err = errors.New("debug relay requires an IPv4 listen address")
 			} else {
-				err = relayControlSocket(net.JoinHostPort(ip.String(), "8443"))
+				port := os.Getenv("SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT")
+				if port == "" {
+					port = "8443"
+				}
+				n, e := strconv.Atoi(port)
+				if e != nil || n < 1024 || n > 65535 {
+					err = errors.New("debug port")
+				} else {
+					err = relayControlSocket(net.JoinHostPort(ip.String(), port))
+				}
 			}
 		}
 	case "proxy":
@@ -67,6 +79,28 @@ func main() {
 		fmt.Fprintln(os.Stderr, "isolated browser helper failed")
 		os.Exit(1)
 	}
+}
+
+func bridgePersonal() error {
+	var targets map[string]string
+	if !isolated() || json.Unmarshal([]byte(os.Getenv("TEST_PERSONAL_PORTS")), &targets) != nil || len(targets) != 4 {
+		return errors.New("personal bridge configuration")
+	}
+	failures := make(chan error, 4)
+	for name, target := range targets {
+		if name != "inventory" && name != "intent" && name != "recovery" && name != "work" {
+			return errors.New("personal bridge name")
+		}
+		host, port, err := net.SplitHostPort(target)
+		n, e := strconv.Atoi(port)
+		if err != nil || host != "127.0.0.1" || e != nil || n < 1024 || n > 65535 {
+			return errors.New("personal bridge target")
+		}
+		go func(name, target string) {
+			failures <- bridge("/bridge/"+name+".sock", target, true, controlSocketMode())
+		}(name, target)
+	}
+	return <-failures
 }
 func isolated() bool {
 	ifaces, e := net.Interfaces()

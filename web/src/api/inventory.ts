@@ -3,16 +3,18 @@ import type { components, paths } from './schema.gen';
 import { ControlError } from './control';
 
 type Schema = components['schemas'];
-export type CatalogKind = 'nodes' | 'interfaces' | 'subjects';
+export type CatalogKind = 'nodes' | 'interfaces' | 'subjects' | 'clients';
 export type InventoryQuery = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string; kind: CatalogKind };
 export type CatalogItem = Schema['switchyard.v1.InventoryCatalogItem'];
 export type ObservedInterface = Schema['switchyard.v1.InventoryObservedInterface'];
 export type Confirmation = Schema['switchyard.v1.InventoryInterfaceConfirmation'];
 export type ConfirmationRequest = Schema['switchyard.v1.ConfirmInterfaceIdentityRequest'];
-export type CatalogPage = { items: CatalogItem[]; snapshotHash: string; nextPageToken?: string; complete: boolean; fetchedAt: number };
+export type DiscoveredClient = Schema['switchyard.v1.InventoryDiscoveredClient'];
+export type ClientSource = Schema['switchyard.v1.InventoryClientSource'];
+export type CatalogPage = { items: CatalogItem[]; snapshotHash: string; nextPageToken?: string; complete: boolean; fetchedAt: number; clientSources?: ClientSource[] };
 export const inventoryPageSize = 8;
 
-const kinds = { nodes: 'INVENTORY_CATALOG_KIND_NODES', interfaces: 'INVENTORY_CATALOG_KIND_INTERFACES', subjects: 'INVENTORY_CATALOG_KIND_SUBJECTS' } as const;
+const kinds = { nodes: 'INVENTORY_CATALOG_KIND_NODES', interfaces: 'INVENTORY_CATALOG_KIND_INTERFACES', subjects: 'INVENTORY_CATALOG_KIND_SUBJECTS', clients: 'INVENTORY_CATALOG_KIND_CLIENTS' } as const;
 const digest = /^[a-f0-9]{64}$/;
 const identifier = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 1024 && !/[\u0000-\u001f\u007f]/.test(value);
 const optionalText = (value: unknown) => value === undefined || typeof value === 'string' && value.length <= 4096;
@@ -31,7 +33,7 @@ export function validateCatalog(value: Schema['switchyard.v1.ListInventoryRespon
       (value.nextPageToken !== undefined && (typeof value.nextPageToken !== 'string' || value.nextPageToken.length > 4096))) invalid();
   const seen = new Set<string>();
   for (const item of value.items!) {
-    if (!identifier(item.id) || seen.has(item.id) || [item.node, item.observedInterface, item.subject, item.egress].filter(v => v !== undefined).length !== 1) invalid();
+    if (!identifier(item.id) || seen.has(item.id) || [item.node, item.observedInterface, item.subject, item.egress, item.discoveredClient].filter(v => v !== undefined).length !== 1) invalid();
     seen.add(item.id!);
     if (query.kind === 'nodes') {
       const row = item.node;
@@ -40,6 +42,16 @@ export function validateCatalog(value: Schema['switchyard.v1.ListInventoryRespon
       const row = item.subject;
       if (!row || row.tenantId !== query.tenantId || row.nodeId !== query.nodeId || !identifier(row.subjectId) || !identifier(row.ingressPointId) ||
           (query.ingressPointId && row.ingressPointId !== query.ingressPointId) || !optionalText(row.alias) || !optionalText(row.managementState)) invalid();
+    } else if (query.kind === 'clients') {
+      const row = item.discoveredClient, observation = row?.observation, candidate = row?.candidate;
+      if (!row || !observation || !candidate || observation.tenantId !== query.tenantId || observation.nodeId !== query.nodeId ||
+          !identifier(observation.namespaceId) || !identifier(observation.ingressPointId) || !digest.test(observation.observationSha256 ?? '') ||
+          !counter(observation.sequence) || !Number.isFinite(Date.parse(observation.observedAt ?? '')) ||
+          !digest.test(candidate.candidateId ?? '') || candidate.interfaceId !== row.interface?.interfaceId || !identifier(row.interface?.nativeName) ||
+          !identifier(candidate.localKey) || !['lan', 'wireguard'].includes(candidate.kind ?? '') || !Array.isArray(candidate.addresses) ||
+          !candidate.addresses.length || candidate.addresses.length > 256 || candidate.addresses.some(address => !identifier(address))) invalid();
+      if (row.registeredSubject && (row.registeredSubject.tenantId !== query.tenantId || row.registeredSubject.nodeId !== query.nodeId ||
+          row.registeredSubject.ingressPointId !== observation.ingressPointId || !identifier(row.registeredSubject.subjectId))) invalid();
     } else {
       const row = item.observedInterface, observation = row?.observation, native = row?.interface;
       if (!row || !observation || !native || observation.tenantId !== query.tenantId || observation.nodeId !== query.nodeId ||
@@ -57,7 +69,8 @@ export function validateCatalog(value: Schema['switchyard.v1.ListInventoryRespon
           confirmation.sourceKind !== observation.sourceKind || confirmation.sourceKey !== observation.sourceKey || confirmation.interfaceId !== native.interfaceId)) invalid();
     }
   }
-  return { items: value.items!, snapshotHash: value.snapshotHash!, nextPageToken: value.nextPageToken || undefined, complete: value.complete!, fetchedAt: Date.now() };
+  if (query.kind === 'clients' && value.clientSources?.some(source => source.observation?.tenantId !== query.tenantId || source.observation?.nodeId !== query.nodeId)) invalid();
+  return { items: value.items!, snapshotHash: value.snapshotHash!, nextPageToken: value.nextPageToken || undefined, complete: value.complete!, fetchedAt: Date.now(), clientSources: value.clientSources };
 }
 
 export async function listInventory(query: InventoryQuery, signal: AbortSignal, pageToken?: string): Promise<CatalogPage> {

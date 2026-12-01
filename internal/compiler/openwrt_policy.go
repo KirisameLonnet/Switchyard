@@ -1,0 +1,169 @@
+package compiler
+
+import (
+	"bytes"
+	"fmt"
+	"net/netip"
+	"strings"
+
+	"switchyard/internal/domain"
+)
+
+// RenderOpenWrtPolicy lowers the shared, validated routing program to native
+// fw4 definitions. There is no executable shell and no independent ruleset.
+func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
+	if err := ValidateOpenWrtPolicy(p); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	chain := "swy_" + p.Lease.LeaseID
+	fmt.Fprintf(&out, "chain %s_cls {\n", chain)
+	for i, rule := range OpenWrtPolicyScopeRules(p, true) {
+		renderOpenWrtScopeRule(&out, rule, "return", fmt.Sprintf("switchyard:%s:bypass:%d", p.Lease.LeaseID, i))
+	}
+	for i, route := range p.Routing.Routes {
+		fmt.Fprintf(&out, "\t%s meta mark set ((meta mark & %#x) | %#x) counter return comment %q\n",
+			openWrtPolicyPacket(route), ^route.Mask, route.Mark, fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
+	}
+	out.WriteString("}\n")
+	fmt.Fprintf(&out, "chain %s {\n", chain)
+	for i, rule := range OpenWrtPolicyScopeRules(p, true) {
+		renderOpenWrtScopeRule(&out, rule, "return", fmt.Sprintf("switchyard:%s:bypass:%d", p.Lease.LeaseID, i))
+	}
+	for i, route := range p.Routing.Routes {
+		family := "ip"
+		if route.Source.Is6() {
+			family = "ip6"
+		}
+		fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route), route.Egress, route.Mask, route.Mark)
+		if route.UsesDynamicNextHop() {
+			zero := "0.0.0.0"
+			if route.Source.Is6() {
+				zero = "::"
+			}
+			fmt.Fprintf(&out, "%s daddr ^ rt %s nexthop == %s ", family, family, zero)
+		} else {
+			fmt.Fprintf(&out, "rt %s nexthop %s ", family, route.NativeNextHop())
+		}
+		fmt.Fprintf(&out, "counter return comment %q\n", fmt.Sprintf("switchyard:%s:route:%d", p.Lease.LeaseID, i))
+	}
+	for i, rule := range OpenWrtPolicyScopeRules(p, false) {
+		renderOpenWrtScopeRule(&out, rule, "drop", fmt.Sprintf("switchyard:%s:unmatched:%d", p.Lease.LeaseID, i))
+	}
+	out.WriteString("}\n")
+	if out.Len() > MaxOpenWrtFW4Fragment {
+		return nil, ErrInvalidPlan
+	}
+	return out.Bytes(), nil
+}
+
+func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
+	chain := "swy_" + p.Lease.LeaseID
+	if p.SchemaVersion != domain.OpenWrtPolicyProgramVersion || !p.Lease.Valid() || !p.Routing.GuardNextHop ||
+		p.Routing.Forwarding.Table != "fw4" || p.Routing.Forwarding.Chain != chain ||
+		p.Routing.Prerouting.Table != "fw4" || p.Routing.Prerouting.Chain != chain+"_cls" ||
+		p.Routing.Forwarding.LeaseID != p.Lease.LeaseID || p.Routing.Prerouting.LeaseID != p.Lease.LeaseID+"_cls" {
+		return ErrInvalidPlan
+	}
+	if len(p.Routing.UnavailableEgresses) != 0 {
+		return ErrInvalidPlan
+	}
+	if p.Scope != nil {
+		if !p.Scope.Valid() {
+			return ErrInvalidPlan
+		}
+		for _, route := range p.Routing.Routes {
+			if !domain.PrefixesCoverAddressRange(p.Scope.InternetDestinations, route.Destination, route.LastDestination()) {
+				return ErrInvalidPlan
+			}
+			for _, excluded := range append(append([]netip.Prefix{}, p.Scope.InternalDestinations...), p.Scope.ManagementDestinations...) {
+				if excluded.Addr().BitLen() == route.Destination.BitLen() && (excluded.Contains(route.Destination) || excluded.Contains(route.LastDestination()) || excluded.Addr().Compare(route.Destination) >= 0 && excluded.Addr().Compare(route.LastDestination()) <= 0) {
+					return ErrInvalidPlan
+				}
+			}
+		}
+	}
+	// The existing compiler checks source ownership, disjoint policy classes,
+	// address/port ranges, mark leases, next hops and WireGuard constraints.
+	_, _, err := RenderLinuxHostRouteNFT(p.Routing)
+	return err
+}
+
+type OpenWrtPolicyScopeRule struct {
+	Interface           string
+	Source, Destination netip.Prefix
+}
+
+func OpenWrtPolicyScopeRules(p domain.OpenWrtPolicyProgram, bypass bool) []OpenWrtPolicyScopeRule {
+	var result []OpenWrtPolicyScopeRule
+	for _, source := range p.Routing.ManagedSources {
+		if p.Scope == nil {
+			if !bypass {
+				result = append(result, OpenWrtPolicyScopeRule{Interface: source.Interface, Source: source.Source})
+			}
+			continue
+		}
+		prefixes := p.Scope.InternetDestinations
+		if bypass {
+			prefixes = append(append([]netip.Prefix{}, p.Scope.InternalDestinations...), p.Scope.ManagementDestinations...)
+		}
+		for _, destination := range prefixes {
+			if destination.Addr().BitLen() == source.Source.Addr().BitLen() {
+				result = append(result, OpenWrtPolicyScopeRule{source.Interface, source.Source, destination})
+			}
+		}
+	}
+	return result
+}
+
+func renderOpenWrtScopeRule(out *bytes.Buffer, rule OpenWrtPolicyScopeRule, verdict, comment string) {
+	family := "ip"
+	if rule.Source.Addr().Is6() {
+		family = "ip6"
+	}
+	fmt.Fprintf(out, "\tiifname %q %s saddr %s ", rule.Interface, family, rule.Source)
+	if rule.Destination.IsValid() && rule.Destination.Bits() > 0 {
+		fmt.Fprintf(out, "%s daddr %s ", family, rule.Destination)
+	}
+	fmt.Fprintf(out, "counter %s comment %q\n", verdict, comment)
+}
+
+func OpenWrtPolicyScopeExpressions(rule OpenWrtPolicyScopeRule) []map[string]any {
+	prefix := func(p netip.Prefix) any {
+		if p.Bits() == p.Addr().BitLen() {
+			return p.Addr().String()
+		}
+		return map[string]any{"prefix": map[string]any{"addr": p.Addr().String(), "len": float64(p.Bits())}}
+	}
+	expressions := []map[string]any{routeMatch("==", map[string]any{"meta": map[string]any{"key": "iifname"}}, rule.Interface), routeMatch("==", map[string]any{"payload": map[string]any{"protocol": map[bool]string{true: "ip6", false: "ip"}[rule.Source.Addr().Is6()], "field": "saddr"}}, prefix(rule.Source))}
+	if rule.Destination.IsValid() && rule.Destination.Bits() > 0 {
+		expressions = append(expressions, routeMatch("==", map[string]any{"payload": map[string]any{"protocol": map[bool]string{true: "ip6", false: "ip"}[rule.Destination.Addr().Is6()], "field": "daddr"}}, prefix(rule.Destination)))
+	}
+	return expressions
+}
+
+func openWrtPolicyPacket(route domain.LinuxRouteSelection) string {
+	family := "ip"
+	if route.Source.Is6() {
+		family = "ip6"
+	}
+	address := func(first, last netip.Addr) string {
+		if last.IsValid() {
+			return first.String() + "-" + last.String()
+		}
+		return first.String()
+	}
+	parts := []string{fmt.Sprintf("iifname %q", route.Ingress), family + " saddr " + address(route.Source, route.SourceLast),
+		family + " daddr " + address(route.Destination, route.DestinationLast), fmt.Sprintf("meta length <= %d", route.MaxPacketBytes)}
+	if transport := route.Transport; transport != nil {
+		ports := fmt.Sprint(transport.First)
+		if transport.First != transport.Last {
+			ports += fmt.Sprintf("-%d", transport.Last)
+		}
+		parts = append(parts, linuxTransportProtocolName(transport.Protocol)+" dport "+ports)
+	}
+	if route.IPProtocol != nil {
+		parts = append(parts, fmt.Sprintf("meta l4proto %d", *route.IPProtocol))
+	}
+	return strings.Join(parts, " ")
+}

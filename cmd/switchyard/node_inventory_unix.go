@@ -27,6 +27,55 @@ type nodeInventoryConfig struct {
 	Collector        json.RawMessage                  `json:"collector"`
 }
 
+// runNodeInventoryInspect performs the same native read as the signed node
+// reporter without requiring a controller connection. It changes no config,
+// role or policy and does not claim an authoritative installation result.
+func runNodeInventoryInspect(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("node-inventory-inspect", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var path singleArgument
+	flags.Var(&path, "config", "")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !path.set {
+		return errors.New("usage: switchyard node-inventory-inspect --config FILE")
+	}
+	var config struct {
+		Platform  string          `json:"platform"`
+		Collector json.RawMessage `json:"collector"`
+	}
+	if readAuthorizeInput(path.value, &config, 128<<10) != nil {
+		return errors.New("invalid private inventory inspection configuration")
+	}
+	command := ""
+	switch config.Platform {
+	case "linux":
+		command = "node-linux-inventory"
+	case "openwrt":
+		command = "node-openwrt-inventory"
+	case "opnsense":
+		command = "node-opnsense-inventory"
+	default:
+		return agent.ErrInventoryReporter
+	}
+	if err := checkNodePlatform(command); err != nil {
+		return err
+	}
+	collector, err := nativeInventoryInspectionConfig(config.Collector)
+	if err != nil {
+		return err
+	}
+	_, _, collect, err := nativeInventoryCollector(command, domain.NodeRecoveryScope{}, collector)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	census, err := collect(ctx)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(census)
+}
+
 func decodeInventoryCollector(raw []byte, target any) error {
 	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
 		return agent.ErrInventoryReporter

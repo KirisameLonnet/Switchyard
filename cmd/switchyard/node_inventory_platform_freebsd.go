@@ -4,12 +4,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
 	"switchyard/internal/domain"
 )
+
+func nativeInventoryInspectionConfig(raw json.RawMessage) (json.RawMessage, error) { return raw, nil }
 
 func runNodeOPNsenseInventory(args []string, out io.Writer) error {
 	return runNodeNativeInventory("node-opnsense-inventory", args, out)

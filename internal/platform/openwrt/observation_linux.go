@@ -22,13 +22,14 @@ import (
 const observationLimit = 8 << 20
 
 var ErrObservation = errors.New("OpenWrt native declaration or active state could not be observed")
-var ErrPlatform = errors.New("unsupported-capability: expected OpenWrt 25.12.6 x86/64")
+var ErrPlatform = errors.New("unsupported-capability: expected OpenWrt 25.12.6 or ImmortalWrt 24.10.4 x86/64")
 var ErrPending = errors.New("OpenWrt has staged native network or firewall edits")
 var ErrChanged = errors.New("OpenWrt native declaration or active state changed while observed")
 
 type Observation struct {
 	SchemaVersion        string             `json:"schemaVersion"`
 	Version              string             `json:"version"`
+	Distribution         string             `json:"distribution,omitempty"`
 	Revision             string             `json:"revision"`
 	Target               string             `json:"target"`
 	NetworkConfigDigest  string             `json:"networkConfigSha256"`
@@ -87,6 +88,11 @@ func readObservation(ctx context.Context) (Observation, error) {
 	}
 	result.SchemaVersion = "switchyard.openwrt-native-observation.v1"
 	result.Version, result.Revision, result.Target = version.Version, version.Revision, version.Target
+	// Preserve canonical v1 observations of the original OpenWrt profile.
+	// Derivative builds carry their distribution explicitly.
+	if version.Distribution != "OpenWrt" {
+		result.Distribution = version.Distribution
+	}
 	result.NetworkConfigDigest, err = readUCIDigest(ctx, "network")
 	if err != nil {
 		return Observation{}, err
@@ -124,10 +130,15 @@ func readSupportedRelease(ctx context.Context) (boardRelease, error) {
 		return boardRelease{}, ErrObservation
 	}
 	version := system.Release
-	if version.Distribution != "OpenWrt" || version.Version != "25.12.6" || version.Target != "x86/64" || !nativeIdentifier(version.Revision) {
+	if !supportedNativeRelease(version) {
 		return boardRelease{}, ErrPlatform
 	}
 	return version, nil
+}
+
+func supportedNativeRelease(v boardRelease) bool {
+	return (v.Distribution == "OpenWrt" && v.Version == "25.12.6" || v.Distribution == "ImmortalWrt" && v.Version == "24.10.4") &&
+		v.Target == "x86/64" && nativeIdentifier(v.Revision)
 }
 
 func readUCIDigest(ctx context.Context, name string) (string, error) {

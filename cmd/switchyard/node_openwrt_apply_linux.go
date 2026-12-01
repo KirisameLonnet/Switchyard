@@ -24,11 +24,13 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-apply", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var configFile, managementFile, keyFile, routedLeaseFile singleArgument
+	var policy bool
 	flags.Var(&configFile, "config", "")
 	flags.Var(&managementFile, "management", "")
 	flags.Var(&keyFile, "sign-key", "")
 	flags.Var(&routedLeaseFile, "routed-lease", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set || !managementFile.set {
+	flags.BoolVar(&policy, "policy", false, "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !configFile.set || !managementFile.set || policy && routedLeaseFile.set {
 		return errors.New("usage: switchyard node-openwrt-apply --config FILE --management FILE [--routed-lease FILE] [--sign-key FILE]")
 	}
 	if os.Geteuid() != 0 {
@@ -40,7 +42,7 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 	}
 	process, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, cancel := context.WithTimeout(process, time.Minute)
+	ctx, cancel := context.WithTimeout(process, 2*time.Minute)
 	defer cancel()
 	reader, closeAuthority, err := openNodeOpenWrtAssignment(ctx, configFile.value)
 	if err != nil {
@@ -56,6 +58,32 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 		defer clear(key)
 	}
 	var permit domain.InitialBlockPermit
+	if policy {
+		if key == nil {
+			return errors.New("policy installation requires --sign-key")
+		}
+		result, err := agent.ApplyOpenWrtPolicy(ctx, management, func(ctx context.Context) (agent.OpenWrtPolicyAssignment, error) {
+			p, c, err := reader.readPolicy(ctx)
+			permit = p
+			return agent.OpenWrtPolicyAssignment{Permit: p, Plan: c}, err
+		})
+		if err != nil {
+			return err
+		}
+		authority, generation, err := reader.authority.ActiveReceiptAuthority(ctx)
+		if err != nil {
+			return err
+		}
+		signed, err := domain.SignOpenWrtRoutedInstallation(domain.OpenWrtRoutedInstallation{
+			SchemaVersion: domain.OpenWrtPolicyReceiptVersion, AuthorityID: authority, AuthorityGeneration: generation, Permit: permit,
+			ForwardDigest: result.Rules.ForwardDigest, ClassifierDigest: result.Rules.ClassifierDigest, DefinitionsDigest: result.Rules.DefinitionsDigest,
+			ForwardJumpDigest: result.Rules.ForwardJumpDigest, ClassifierJumpDigest: result.Rules.ClassifierJumpDigest, RoutingDigest: result.RoutingDigest, ReplyDigest: result.ReplyDigest, ManagementDigest: result.ManagementDigest,
+		}, key)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(signed)
+	}
 	if routedLeaseFile.set {
 		var lease openwrt.RoutedLease
 		if readAuthorizeInput(routedLeaseFile.value, &lease, 32<<10) != nil {

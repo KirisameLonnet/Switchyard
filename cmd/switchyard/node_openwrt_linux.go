@@ -21,18 +21,42 @@ import (
 func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-inspect", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var leaseFile, routedLeaseFile, routedProgramFile singleArgument
+	var leaseFile, routedLeaseFile, routedProgramFile, policyProgramFile, policyAnchorFile singleArgument
 	var inventory bool
 	flags.Var(&leaseFile, "fw4-lease", "")
 	flags.Var(&routedLeaseFile, "routed-lease", "")
 	flags.Var(&routedProgramFile, "routed-program", "")
+	flags.Var(&policyProgramFile, "policy-program", "")
+	flags.Var(&policyAnchorFile, "policy-anchor", "")
 	flags.BoolVar(&inventory, "inventory", false, "")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (leaseFile.set && inventory) || (routedLeaseFile.set && (leaseFile.set || inventory)) ||
-		(routedProgramFile.set && (routedLeaseFile.set || leaseFile.set || inventory)) {
+		(routedProgramFile.set && (routedLeaseFile.set || leaseFile.set || inventory)) || (policyProgramFile.set && (leaseFile.set || routedLeaseFile.set || routedProgramFile.set || inventory)) || (policyAnchorFile.set && (leaseFile.set || routedLeaseFile.set || routedProgramFile.set || policyProgramFile.set || inventory)) {
 		return errors.New("usage: switchyard node-openwrt-inspect [--inventory | --fw4-lease FILE | --routed-lease FILE | --routed-program FILE]")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	if policyAnchorFile.set {
+		var lease domain.OpenWrtForwardLease
+		if readAuthorizeInput(policyAnchorFile.value, &lease, 8<<10) != nil {
+			return openwrt.ErrFW4Lease
+		}
+		result, err := openwrt.ObservePolicyAnchor(ctx, lease)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
+	if policyProgramFile.set {
+		var program domain.OpenWrtPolicyProgram
+		if readAuthorizeInput(policyProgramFile.value, &program, 1<<20) != nil {
+			return openwrt.ErrFW4RoutedPlan
+		}
+		result, err := openwrt.ObserveInstalledPolicy(ctx, program)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
 	if inventory {
 		namespace, err := os.Stat("/proc/self/ns/net")
 		if err != nil {
@@ -96,16 +120,40 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 func runNodeOpenWrtPrepare(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-prepare", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var planFile, configFile, routedPlanFile singleArgument
+	var planFile, configFile, routedPlanFile, policyFile singleArgument
 	flags.Var(&planFile, "plan", "")
 	flags.Var(&configFile, "config", "")
 	flags.Var(&routedPlanFile, "routed-plan", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 ||
-		(!routedPlanFile.set && planFile.set == configFile.set) || (routedPlanFile.set && (planFile.set || configFile.set)) {
-		return errors.New("usage: switchyard node-openwrt-prepare (--plan FILE | --config FILE | --routed-plan FILE)")
+	flags.Var(&policyFile, "policy", "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return errors.New("invalid OpenWrt preparation arguments")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	selected := 0
+	for _, value := range []singleArgument{planFile, configFile, routedPlanFile, policyFile} {
+		if value.set {
+			selected++
+		}
+	}
+	if selected != 1 {
+		return errors.New("usage: switchyard node-openwrt-prepare (--plan FILE | --config FILE | --routed-plan FILE | --policy FILE)")
+	}
+	budget := 25 * time.Second
+	if policyFile.set {
+		budget = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
+	if policyFile.set {
+		var candidate openwrt.PolicyCandidate
+		if readAuthorizeInput(policyFile.value, &candidate, 2<<20) != nil {
+			return openwrt.ErrFW4RoutedPlan
+		}
+		result, err := openwrt.PreparePolicy(ctx, candidate)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
 	if routedPlanFile.set {
 		var candidate openwrt.FW4RoutedCandidate
 		if readAuthorizeInput(routedPlanFile.value, &candidate, 256<<10) != nil {

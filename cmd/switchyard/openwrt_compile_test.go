@@ -23,6 +23,26 @@ func openWrtCompileFixtureFiles() map[string]string {
 	return files
 }
 
+func TestImmortalWrtCapabilityRequiresExplicitDistribution(t *testing.T) {
+	files := openWrtCompileFixtureFiles()
+	files["capabilities"] = strings.Replace(files["capabilities"], `"systemVersion":"25.12.6"`, `"systemVersion":"24.10.4","distribution":"ImmortalWrt"`, 1)
+	raw, err := runVersionedCompileFixture(t, compiler.OpenWrtBlockReleaseCompiler, files)
+	var plan compiler.OpenWrtBlockCompilation
+	if err != nil || json.Unmarshal(raw, &plan) != nil || len(plan.NativePlans) != 1 {
+		t.Fatalf("explicit ImmortalWrt profile did not compile: %v %s", err, raw)
+	}
+	if _, err := compiler.ProjectOpenWrtBlockArtifact(raw, "tenant-a", "node-1", "namespace-1", plan.PlanHash); err != nil {
+		t.Fatalf("ImmortalWrt artifact did not verify: %v", err)
+	}
+	for _, replacement := range []string{``, `,"distribution":"OpenWrt"`, `,"distribution":"OtherWrt"`} {
+		invalid := openWrtCompileFixtureFiles()
+		invalid["capabilities"] = strings.Replace(files["capabilities"], `,"distribution":"ImmortalWrt"`, replacement, 1)
+		if data, err := runVersionedCompileFixture(t, compiler.OpenWrtBlockReleaseCompiler, invalid); err == nil || len(data) != 0 {
+			t.Fatal("a derivative was inferred from its version number")
+		}
+	}
+}
+
 func TestCompileAndExplainOpenWrtFW4Block(t *testing.T) {
 	files := openWrtCompileFixtureFiles()
 	const version = compiler.OpenWrtBlockReleaseCompiler

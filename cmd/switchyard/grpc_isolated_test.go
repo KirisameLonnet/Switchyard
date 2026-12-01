@@ -50,7 +50,7 @@ func newServeTestMachineCertificatesFor(t *testing.T, validFor time.Duration) se
 	}
 	ca := &x509.Certificate{SerialNumber: big.NewInt(1),
 		Subject:   pkix.Name{CommonName: "isolated control API client CA"},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), IsCA: true,
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(max(time.Hour, validFor)), IsCA: true,
 		BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
 	}
 	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, caPublic, caKey)

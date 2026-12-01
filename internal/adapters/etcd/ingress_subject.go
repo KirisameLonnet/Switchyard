@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -27,11 +28,12 @@ var ErrIngressSubjectConflict = errors.New("ingress subject ID has already been 
 // IngressSubjectRegistration declares a stable ID at an explicitly selected
 // ingress point. It does not infer device identity or grant management rights.
 type IngressSubjectRegistration struct {
-	TenantID       string  `json:"tenantId"`
-	NodeID         string  `json:"nodeId"`
-	IngressPointID string  `json:"ingressPointId"`
-	SubjectID      string  `json:"subjectId"`
-	Alias          *string `json:"alias,omitempty"`
+	TenantID       string                              `json:"tenantId"`
+	NodeID         string                              `json:"nodeId"`
+	IngressPointID string                              `json:"ingressPointId"`
+	SubjectID      string                              `json:"subjectId"`
+	Alias          *string                             `json:"alias,omitempty"`
+	Discovery      *domain.InventoryClientRegistration `json:"discovery,omitempty"`
 }
 
 type ingressSubjectRecord struct {
@@ -44,7 +46,7 @@ func validIngressSubject(subject IngressSubjectRegistration) bool {
 		!sandboxNodeID(subject.IngressPointID) || !sandboxNodeID(subject.SubjectID) {
 		return false
 	}
-	return subject.Alias == nil || (len(*subject.Alias) <= 1024 && utf8.ValidString(*subject.Alias) && strings.IndexFunc(*subject.Alias, unicode.IsControl) < 0)
+	return (subject.Discovery == nil || subject.Discovery.Valid()) && (subject.Alias == nil || (len(*subject.Alias) <= 1024 && utf8.ValidString(*subject.Alias) && strings.IndexFunc(*subject.Alias, unicode.IsControl) < 0))
 }
 
 func ingressSubjectKeys(root, tenant, subject string) (record, reservation string) {
@@ -66,18 +68,55 @@ func (s *Store) RegisterIngressSubject(ctx context.Context, raw []byte) error {
 		return controller.ErrInvalidRequest
 	}
 	key, reservation := ingressSubjectKeys(s.root, subject.TenantID, subject.SubjectID)
-	reply, err := s.txn(ctx).If(
+	conditions := []clientv3.Cmp{
 		clientv3.Compare(clientv3.Version(key), "=", 0), clientv3.Compare(clientv3.Version(reservation), "=", 0),
-	).Then(clientv3.OpPut(key, string(value)), clientv3.OpPut(reservation, digestBytes(value))).
-		Else(clientv3.OpGet(key), clientv3.OpGet(reservation)).Commit()
+	}
+	writes := []clientv3.Op{clientv3.OpPut(key, string(value)), clientv3.OpPut(reservation, digestBytes(value))}
+	reads := []clientv3.Op{clientv3.OpGet(key), clientv3.OpGet(reservation)}
+	if subject.Discovery != nil {
+		link := s.root + "/tenants/" + component(subject.TenantID) + "/inventory/registered-clients/" + subject.Discovery.CandidateID
+		reads = append(reads, clientv3.OpGet(link))
+		// Exact replay remains valid when its original observation expires.
+		prior, err := s.txn(ctx).Then(reads...).Commit()
+		if err != nil {
+			return controller.ErrOutcomeUnknown
+		}
+		rows, err := transactionReads(prior.Responses, 3)
+		if err != nil {
+			return controller.ErrOutcomeUnknown
+		}
+		if rows[0] != nil || rows[1] != nil || rows[2] != nil {
+			if _, err := decodeIngressSubject(rows[0], rows[1], subject.TenantID, subject.SubjectID); err != nil {
+				return ErrIngressSubjectConflict
+			}
+			if !bytes.Equal(rows[0].Value, value) || !immutableKV(rows[2]) || rows[2].Lease != 0 || string(rows[2].Value) != subject.SubjectID || rows[2].ModRevision != rows[0].ModRevision {
+				return ErrIngressSubjectConflict
+			}
+			return nil
+		}
+		pinned, err := s.pinDiscoveredClient(ctx, subject)
+		if err != nil {
+			return err
+		}
+		conditions = append(conditions, pinned...)
+		conditions = append(conditions, clientv3.Compare(clientv3.Version(link), "=", 0))
+		writes = append(writes, clientv3.OpPut(link, subject.SubjectID))
+	}
+	reply, err := s.txn(ctx).If(conditions...).Then(writes...).Else(reads...).Commit()
 	if err != nil {
 		return controller.ErrOutcomeUnknown
 	}
 	if reply.Succeeded {
 		return nil
 	}
-	rows, err := transactionReads(reply.Responses, 2)
+	rows, err := transactionReads(reply.Responses, len(reads))
 	if err != nil || rows[0] == nil && rows[1] == nil {
+		if subject.Discovery != nil && err == nil {
+			if rows[2] != nil {
+				return ErrIngressSubjectConflict
+			}
+			return domain.ErrInventorySequence
+		}
 		return controller.ErrOutcomeUnknown
 	}
 	if rows[0] == nil && immutableKV(rows[1]) && rows[1].Lease == 0 && validDigest(string(rows[1].Value)) {
@@ -89,7 +128,33 @@ func (s *Store) RegisterIngressSubject(ctx context.Context, raw []byte) error {
 	if !bytes.Equal(rows[0].Value, value) {
 		return ErrIngressSubjectConflict
 	}
+	if subject.Discovery != nil && (!immutableKV(rows[2]) || rows[2].Lease != 0 || string(rows[2].Value) != subject.SubjectID || rows[2].ModRevision != rows[0].ModRevision) {
+		return ErrIngressSubjectConflict
+	}
 	return nil
+}
+
+func (s *Store) pinDiscoveredClient(ctx context.Context, subject IngressSubjectRegistration) ([]clientv3.Cmp, error) {
+	r := subject.Discovery
+	scope := domain.InventoryObservationScope{NodeRecoveryScope: domain.NodeRecoveryScope{TenantID: subject.TenantID, NodeID: subject.NodeID, NamespaceID: r.NamespaceID}, IngressPointID: subject.IngressPointID}
+	signer, found := s.writer.head.routedSigner(scope.NodeRecoveryScope)
+	if !found {
+		return nil, domain.ErrInventoryObservation
+	}
+	stream, err := s.readInventoryStream(ctx, inventoryKeys(s.root, scope, r.Source), scope, r.Source, signer)
+	if err != nil {
+		return nil, err
+	}
+	o := stream.last.Observation
+	if stream.current == nil || digestBytes(stream.current.Value) != r.ObservationDigest || stream.nodeBoot.BootID != o.BootID || !inventoryActiveEpoch(o, s.writer.head) || !o.FreshAt(time.Now()) || o.Snapshot.Clients == nil {
+		return nil, domain.ErrInventorySequence
+	}
+	for _, candidate := range o.Snapshot.Clients.Clients {
+		if candidate.CandidateID == r.CandidateID && candidate.CandidateID == domain.InventoryClientFingerprint(scope, r.Source, candidate) && candidate.Visibility == domain.SubjectIndividual && candidate.State != "conflict" {
+			return stream.conditions, nil
+		}
+	}
+	return nil, domain.ErrInventoryObservation
 }
 
 // LookupIngressSubject checks the already-authorized exact scope and reads its

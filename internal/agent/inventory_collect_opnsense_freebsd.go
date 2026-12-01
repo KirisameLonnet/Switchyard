@@ -11,7 +11,8 @@ import (
 )
 
 type OPNsenseInventoryCollector struct {
-	ExpectedJailID *uint32 `json:"expectedJailId"`
+	ExpectedJailID   *uint32  `json:"expectedJailId"`
+	ClientInterfaces []string `json:"clientInterfaces,omitempty"`
 }
 
 func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventoryCensus, error) {
@@ -36,6 +37,10 @@ func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventor
 		cookie := sha256.Sum256([]byte(boot + "/" + row.ConfigurationID))
 		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: hex.EncodeToString(cookie[:]), Interface: domain.InventoryInterface{
 			Identity: domain.InventoryInterfaceUncertain, NativeConfigID: row.ConfigurationID, NativeName: row.Device, NativeDescription: row.Description, AddressFamilies: row.AddressFamilies, Link: link, MTU: row.MTU}})
+	}
+	result.Clients, err = collectNativeClients(ctx, c.ClientInterfaces)
+	if err != nil {
+		return empty, err
 	}
 	return result, nil
 }

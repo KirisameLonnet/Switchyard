@@ -1,0 +1,155 @@
+//go:build linux
+
+package openwrt
+
+import (
+	"context"
+	"errors"
+	"os"
+	"reflect"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+// ActivatePolicy is called with the node mutation lock held and the full
+// preparation durably journaled. Only the leased definitions file changes;
+// fw4 activates classification and forwarding together in its transaction.
+func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() error) (FW4RoutedInstallationObservation, error) {
+	var empty FW4RoutedInstallationObservation
+	if ctx == nil || os.Geteuid() != 0 || authorize == nil || !validPolicyPreparation(p) {
+		return empty, ErrFW4RoutedPlan
+	}
+	if err := authorize(); err != nil {
+		return empty, err
+	}
+	fresh, err := PreparePolicy(ctx, p.Candidate)
+	if err != nil || !reflect.DeepEqual(fresh, p) {
+		return empty, errors.Join(ErrChanged, err)
+	}
+	dir, err := openFW4FragmentDirectory()
+	if err != nil {
+		return empty, err
+	}
+	defer dir.Close()
+	if err := authorize(); err != nil {
+		return empty, err
+	}
+	fragment, _ := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
+	if err := swapFW4Fragment(int(dir.Fd()), fw4DefinitionsFilename("swy_"+p.Candidate.Program.Lease.LeaseID), p.OriginalDefinitions, fragment); err != nil {
+		return empty, err
+	}
+	if err := reloadFW4(ctx); err != nil {
+		return empty, err
+	}
+	result, err := ObserveInstalledPolicy(ctx, p.Candidate.Program)
+	if err != nil {
+		return empty, err
+	}
+	path, digest, err := observePolicyPaths(ctx, p.Candidate)
+	if err != nil || digest != p.RoutingDigest || path.Native.NetworkConfigDigest != p.Expected.NetworkDigest || path.Native.FirewallConfigDigest != p.Expected.FirewallDigest ||
+		result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
+		return empty, errors.Join(ErrChanged, err)
+	}
+	if err := authorize(); err != nil {
+		return empty, err
+	}
+	return result, nil
+}
+
+func validPolicyPreparation(p PolicyPreparation) bool {
+	fragment, err := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
+	if err != nil || p.SchemaVersion != PolicyPreparationVersion || !p.Expected.Valid() ||
+		len(p.Candidate.Paths) != len(p.Candidate.Program.Routing.Routes) ||
+		len(p.OriginalDefinitions) == 0 || len(p.OriginalDefinitions) > maxFW4Fragment || observationDigest(p.OriginalDefinitions) != p.Expected.DefinitionsDigest ||
+		observationDigest(fragment) != p.CandidateDefinitionsDigest {
+		return false
+	}
+	for _, digest := range []string{p.ClassifierJumpDigest, p.ClassifierDigest, p.RoutingDigest, p.CandidateDefinitionsDigest, p.CandidateFW4Digest, p.PriorForwardDigest, p.PriorClassifierDigest} {
+		if len(digest) != 64 {
+			return false
+		}
+	}
+	return true
+}
+
+func ObserveInstalledPolicy(ctx context.Context, program domain.OpenWrtPolicyProgram) (FW4RoutedInstallationObservation, error) {
+	var empty FW4RoutedInstallationObservation
+	fragment, err := compiler.RenderOpenWrtPolicy(program)
+	if err != nil {
+		return empty, err
+	}
+	state, err := observeRoutedChains(ctx, program.Lease)
+	if err != nil {
+		return empty, err
+	}
+	if state.result.DefinitionsDigest != observationDigest(fragment) {
+		return empty, ErrFW4RoutedReadback
+	}
+	if err := verifyPolicyProgram(program, state.forward, state.classifier); err != nil {
+		return empty, err
+	}
+	return state.result, nil
+}
+
+// RestorePolicy preserves a concurrent operator edit. Both the saved file and
+// active chain semantics must still belong to the before/candidate batch.
+func RestorePolicy(ctx context.Context, p PolicyPreparation) error {
+	if ctx == nil || os.Geteuid() != 0 || !validPolicyPreparation(p) {
+		return ErrFW4RoutedPlan
+	}
+	state, err := observeRoutedChains(ctx, p.Candidate.Program.Lease)
+	if err != nil {
+		return err
+	}
+	if state.result.ForwardJumpDigest != p.Expected.JumpDigest || state.result.ClassifierJumpDigest != p.ClassifierJumpDigest {
+		return ErrFW4FragmentConflict
+	}
+	before := state.result.ForwardDigest == p.PriorForwardDigest && state.result.ClassifierDigest == p.PriorClassifierDigest
+	candidate := matchesPolicyProgram(p.Candidate.Program, state.forward, state.classifier)
+	if !before && !candidate {
+		return ErrFW4FragmentConflict
+	}
+	switch state.result.DefinitionsDigest {
+	case p.Expected.DefinitionsDigest:
+	case p.CandidateDefinitionsDigest:
+		dir, err := openFW4FragmentDirectory()
+		if err != nil {
+			return err
+		}
+		defer dir.Close()
+		fragment, _ := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
+		if err := swapFW4Fragment(int(dir.Fd()), fw4DefinitionsFilename("swy_"+p.Candidate.Program.Lease.LeaseID), fragment, p.OriginalDefinitions); err != nil {
+			return err
+		}
+	default:
+		return ErrFW4FragmentConflict
+	}
+	if err := recoverFW4Reload(ctx); err != nil {
+		return err
+	}
+	final, err := observeRoutedChains(ctx, p.Candidate.Program.Lease)
+	if err != nil || final.result.DefinitionsDigest != p.Expected.DefinitionsDigest || final.result.ForwardDigest != p.PriorForwardDigest || final.result.ClassifierDigest != p.PriorClassifierDigest {
+		return errors.Join(ErrFW4Readback, err)
+	}
+	return nil
+}
+
+// ObservePolicyTransition repeats native path and rule checks for the exact
+// frozen installation; it does not repair an external change.
+func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4RoutedInstallationObservation, error) {
+	var empty FW4RoutedInstallationObservation
+	if !validPolicyPreparation(p) {
+		return empty, ErrFW4RoutedPlan
+	}
+	result, err := ObserveInstalledPolicy(ctx, p.Candidate.Program)
+	if err != nil {
+		return empty, err
+	}
+	native, digest, err := observePolicyPaths(ctx, p.Candidate)
+	if err != nil || digest != p.RoutingDigest || native.Native.NetworkConfigDigest != p.Expected.NetworkDigest || native.Native.FirewallConfigDigest != p.Expected.FirewallDigest ||
+		result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
+		return empty, errors.Join(ErrChanged, err)
+	}
+	return result, nil
+}

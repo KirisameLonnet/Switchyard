@@ -9,6 +9,7 @@ import (
 	"reflect"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/inventory"
 	"switchyard/internal/platform/openwrt"
 )
 
@@ -31,7 +32,37 @@ func (c OpenWrtInventoryCollector) Collect(ctx context.Context) (NativeInventory
 	if !reflect.DeepEqual(native, after) {
 		return empty, openwrt.ErrChanged
 	}
-	return projectOpenWrtInventory(native, kernel), nil
+	projected := projectOpenWrtInventory(native, kernel)
+	if kernel.Clients != nil {
+		names := map[string]string{}
+		selected := map[string]bool{}
+		for _, name := range kernel.Clients.Interfaces {
+			selected[name] = true
+		}
+		for _, logical := range native.Interfaces {
+			if logical.Runtime != nil {
+				device := logical.Runtime.L3Device
+				if !selected[device] {
+					continue
+				}
+				if old := names[device]; old != "" && old != logical.Name {
+					return empty, ErrInventoryReporter
+				}
+				names[device] = logical.Name
+			}
+		}
+		projected.Clients = &NativeClientCensus{Coverage: kernel.Clients.Coverage, Interfaces: []string{}, Clients: append([]inventory.ClientCandidate{}, kernel.Clients.Clients...)}
+		for _, name := range kernel.Clients.Interfaces {
+			if names[name] == "" {
+				return empty, ErrInventoryReporter
+			}
+			projected.Clients.Interfaces = append(projected.Clients.Interfaces, names[name])
+		}
+		for i := range projected.Clients.Clients {
+			projected.Clients.Clients[i].Interface = names[projected.Clients.Clients[i].Interface]
+		}
+	}
+	return projected, nil
 }
 
 func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInventoryCensus) NativeInventoryCensus {
@@ -39,7 +70,11 @@ func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInvent
 	for _, item := range kernel.Interfaces {
 		byName[item.Interface.NativeName] = item
 	}
-	result := NativeInventoryCensus{BootID: kernel.BootID, NativeVersion: "OpenWrt " + native.Version + "/" + native.Revision + "; " + kernel.NativeVersion, Interfaces: make([]NativeInventoryInterface, 0, len(native.Interfaces))}
+	distribution := native.Distribution
+	if distribution == "" {
+		distribution = "OpenWrt"
+	}
+	result := NativeInventoryCensus{BootID: kernel.BootID, NativeVersion: distribution + " " + native.Version + "/" + native.Revision + "; " + kernel.NativeVersion, Interfaces: make([]NativeInventoryInterface, 0, len(native.Interfaces))}
 	for _, logical := range native.Interfaces {
 		item := domain.InventoryInterface{Identity: domain.InventoryInterfaceUncertain, NativeConfigID: logical.ConfigurationID, NativeName: logical.Name,
 			NativeDescription: logical.Description, AddressFamilies: []string{}, Link: domain.InventoryLinkUnknown}

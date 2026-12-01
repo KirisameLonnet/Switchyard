@@ -52,7 +52,11 @@ designDescriptions:
 
           首次发现的节点、接口和角色默认只读纳管观察，保留原生行为并标为 unmanaged。只有显式选择托管范围、确认所有权并绑定有效策略后才进入受管下发；新角色不能自动继承同名角色策略，也不能因发现即切断整个入口。删除策略或解绑必须作为有预览的变更，说明恢复的原生行为与影响范围。
 
-          显式登记只创建指定租户、节点和接入点的 unmanaged 角色。活动意图权威以单个事务保存登记和不可变的 ID 保留记录。原内容可精确重试，冲突登记和已保留但缺少原记录的 ID 不可重用。别名缺省和空值有别。正式 HTTPS 和启用的专用 mTLS gRPC 按租户和角色 ID 提供读取，要求 inventory.get-subject。读事务同时核对授权栅栏、代次及登记与保留记录的一致性。此入口用于明确登记，原生发现、身份匹配及策略绑定仍按上述约束执行。
+          原生节点采集可显式选择 clientInterfaces，合并该接口的 IPv4 邻居、尚有效的 DHCPv4 租约及 WireGuard 只读 AllowedIPs/握手。候选按实际接口隔离，签名观察中的候选指纹同时固定租户、节点、命名空间、接入点、来源和接口身份；它不是角色 ID，也不授予管理权限。没有启用客户端采集时，clientCensus 缺省表示未知；只有成功读取所列 coverage 的来源才返回完整候选集合。LAN 地址与 MAC 只作观察证据，同地址的 DHCP/邻居证据冲突保留为 conflict/unknown；不能按最后一条覆盖。WG 对应 host 前缀可记录逐 peer 候选，网络前缀保持 aggregate，不展开虚构设备；握手仅表示近期 peer 通信，不代表 Internet 可达。IPv4 邻居来源不声称穷尽 IPv6 客户端。
+
+          客户端候选随原接口快照一同签名并经原生节点专用 mTLS 上报，通过原观察读授权返回；所有接口分页固定同一快照和候选集合。默认状态保持 unmanaged，发现不修改角色登记、策略或路由。角色接管必须显式固定当前候选证据和接入接口，分配独立角色 ID 后再进入策略预览提交，不能以候选指纹直接代替角色。node-inventory-inspect --config FILE 提供同一采集器的本机只读检查，不等同于已经上报控制面或安装策略。
+
+          显式登记只创建指定租户、节点和接入点的 unmanaged 角色。活动意图权威以单个事务保存登记和不可变的 ID 保留记录。原内容可精确重试，冲突登记和已保留但缺少原记录的 ID 不可重用。别名缺省和空值有别。正式 HTTPS 和启用的专用 mTLS gRPC 按租户和角色 ID 提供读取，要求 inventory.get-subject。读事务同时核对授权栅栏、代次及登记与保留记录的一致性。此入口用于明确登记，原生发现、身份匹配及策略绑定仍按上述约束执行。 可选 discovery 固定 namespace、原生来源、candidateId 和 observationSha256。操作员登记时读取已签名且仍新鲜的完整候选，并与原观察及启动记录在同一事务比较；只允许 individual 且没有地址冲突的候选。登记、角色 ID 保留及候选到角色的唯一关联同时写入。精确请求重试保留原结果，不因观察过期重复创建角色；不同接入点的候选不合并。CLIENTS 目录在同一授权事务读取显式登记关联，仅据精确候选和来源返回 registeredSubject，不按名称、MAC 或地址猜测。登记仍不赋予绑定权限、修改路由或自动接管策略。
 
           原生完整观察使用 switchyard.inventory-observation.v1 的规范 JSON 和 Ed25519 签名。签名绑定活动独立权威的 ID、epoch、generation，以及 tenant/node/namespace/ingressPoint、来源种类与原生观察域键、内核 bootId、previousBootId、sequence、observedAt 和完整快照摘要。NodeInventoryService 仅接受专用客户端 CA 验证且已登记证书摘要的 mTLS 调用，节点作用域由服务端证书登记取得，不能从上报字段取得。节点签名公钥须在独立权威的 routedSigners 登记；发现上报不授予策略操作权。当前 serve 沿用 routedReceiptNodes 的证书作用域登记；专用 grpc.inventory 未启用时不提供节点清单 RPC。
 

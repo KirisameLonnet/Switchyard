@@ -51,6 +51,8 @@ func catalogQueryRequest(req *v1.ListInventoryRequest) domain.InventoryCatalogQu
 		q.Kind = domain.InventoryCatalogSubjects
 	case v1.InventoryCatalogKind_INVENTORY_CATALOG_KIND_EGRESSES:
 		q.Kind = domain.InventoryCatalogEgresses
+	case v1.InventoryCatalogKind_INVENTORY_CATALOG_KIND_CLIENTS:
+		q.Kind = domain.InventoryCatalogClients
 	}
 	return q
 }
@@ -153,7 +155,20 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 			}
 			response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: catalogID("subject", subject.TenantID, subject.SubjectID), Value: &v1.InventoryCatalogItem_Subject{Subject: &v1.IngressSubject{TenantId: subject.TenantID, NodeId: subject.NodeID, IngressPointId: subject.IngressPointID, SubjectId: subject.SubjectID, Alias: subject.Alias, ManagementState: v1.ManagementState_MANAGEMENT_STATE_UNMANAGED}}})
 		}
-	case domain.InventoryCatalogInterfaces:
+	case domain.InventoryCatalogInterfaces, domain.InventoryCatalogClients:
+		registrations := map[string]domain.InventoryCatalogSubject{}
+		for _, subject := range view.Subjects {
+			if subject.Discovery == nil {
+				continue
+			}
+			if subject.TenantID != q.TenantID || subject.NodeID != q.NodeID || !subject.Discovery.Valid() {
+				return inconsistent()
+			}
+			if _, exists := registrations[subject.Discovery.CandidateID]; exists {
+				return inconsistent()
+			}
+			registrations[subject.Discovery.CandidateID] = subject
+		}
 		for _, view := range view.Observations {
 			if view.LastObservation == nil || view.Freshness != domain.InventoryFresh && view.Freshness != domain.InventoryStale {
 				return inconsistent()
@@ -177,6 +192,36 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 			// Empty complete observations also fence the page. Their sequence or
 			// boot may change while another source still supplies visible rows.
 			sourcePins = append(sourcePins, catalogID(o.Scope.NamespaceID, o.Scope.IngressPointID, string(o.Source.Kind), o.Source.NativeKey, metadata.ObservationSha256, freshness.String()))
+			if q.Kind == domain.InventoryCatalogClients {
+				census := o.Snapshot.Clients
+				if census == nil {
+					continue
+				}
+				byID := map[string]domain.InventoryInterface{}
+				for _, item := range o.Snapshot.Interfaces {
+					byID[item.InterfaceID] = item
+				}
+				source := &v1.InventoryClientSource{Observation: metadata, Freshness: freshness, Coverage: append([]string{}, census.Coverage...)}
+				for _, id := range census.Interfaces {
+					source.Interfaces = append(source.Interfaces, inventoryInterface(byID[id]))
+				}
+				response.ClientSources = append(response.ClientSources, source)
+				for _, client := range census.Clients {
+					if client.CandidateID != domain.InventoryClientFingerprint(o.Scope, o.Source, client) {
+						return inconsistent()
+					}
+					id := catalogID("client", q.TenantID, q.NodeID, o.Scope.NamespaceID, o.Scope.IngressPointID, string(o.Source.Kind), o.Source.NativeKey, client.CandidateID)
+					row := &v1.InventoryDiscoveredClient{Observation: metadata, Freshness: freshness, Interface: inventoryInterface(byID[client.InterfaceID]), Candidate: inventoryClient(client)}
+					if subject, ok := registrations[client.CandidateID]; ok {
+						if subject.IngressPointID != o.Scope.IngressPointID || subject.Discovery.NamespaceID != o.Scope.NamespaceID || subject.Discovery.Source != o.Source {
+							return inconsistent()
+						}
+						row.RegisteredSubject = &v1.IngressSubject{TenantId: subject.TenantID, NodeId: subject.NodeID, IngressPointId: subject.IngressPointID, SubjectId: subject.SubjectID, Alias: subject.Alias, ManagementState: v1.ManagementState_MANAGEMENT_STATE_UNMANAGED}
+					}
+					response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: id, Value: &v1.InventoryCatalogItem_DiscoveredClient{DiscoveredClient: row}})
+				}
+				continue
+			}
 			for _, item := range o.Snapshot.Interfaces {
 				id := catalogID("interface", q.TenantID, q.NodeID, o.Scope.NamespaceID, o.Scope.IngressPointID, string(o.Source.Kind), o.Source.NativeKey, item.InterfaceID)
 				ref := domain.InventoryInterfaceReference{Scope: o.Scope, Source: o.Source, InterfaceID: item.InterfaceID}
@@ -200,6 +245,9 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 	if len(response.Items) > 32768 {
 		return nil, kerrors.ServiceUnavailable("INVENTORY_UNAVAILABLE", "Inventory catalog exceeds the supported size")
 	}
+	sort.Slice(response.ClientSources, func(i, j int) bool {
+		return response.ClientSources[i].Observation.ObservationSha256 < response.ClientSources[j].Observation.ObservationSha256
+	})
 	sort.Slice(response.Items, func(i, j int) bool { return response.Items[i].Id < response.Items[j].Id })
 	for i := 1; i < len(response.Items); i++ {
 		if response.Items[i].Id == response.Items[i-1].Id {

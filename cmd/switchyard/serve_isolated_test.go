@@ -59,6 +59,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	interfaces, err := net.Interfaces()
 	pid, pidErr := os.ReadFile("/proc/1/comm")
 	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
+	if personalNetworkFixture() {
+		inventoryNativeScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "dorm-router", NamespaceID: "root"}
+	}
 	if err != nil || !serveTestInterfaces(interfaces, mode) ||
 		pidErr != nil || strings.TrimSpace(string(pid)) != "kratos" || os.Geteuid() != 10000 {
 		t.Fatal("unexpected isolation")
@@ -209,6 +212,12 @@ func TestIsolatedServeBrowser(t *testing.T) {
 				otherScope = inventoryConsoleOtherScope()
 			}
 			head.RoutedSigners = append(head.RoutedSigners, domain.NodeRecoverySigner{Scope: otherScope, PublicKey: base64.RawURLEncoding.EncodeToString(otherPublic)})
+		}
+		if personalNetworkFixture() {
+			key := func(s domain.NodeRecoveryScope) string {
+				return base64.RawURLEncoding.EncodeToString([]byte(s.TenantID)) + "/" + base64.RawURLEncoding.EncodeToString([]byte(s.NodeID)) + "/" + base64.RawURLEncoding.EncodeToString([]byte(s.NamespaceID))
+			}
+			slices.SortFunc(head.RoutedSigners, func(a, b domain.NodeRecoverySigner) int { return strings.Compare(key(a.Scope), key(b.Scope)) })
 		}
 	}
 	if mixedServeMode(mode) {
@@ -362,7 +371,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	relay := startServeTestRelay(t)
 	var machines serveTestMachineCertificates
-	if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == objectLibraryServeMode || mode == egressTargetServeMode || mode == inventoryConsoleMode {
+	if consoleDebugMode() {
+		machines = newServeTestMachineCertificatesFor(t, 31*24*time.Hour)
+	} else if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == objectLibraryServeMode || mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
 		machines = newServeTestMachineCertificates(t)
@@ -396,6 +407,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			otherScope = inventoryConsoleOtherScope()
 		}
 		config.RoutedReceiptNodes = append(config.RoutedReceiptNodes, work.RoutedReceiptPrincipal{CertificateSHA256: serveTestDigest(machines.unassigned.Certificate[0]), Scope: otherScope})
+	}
+	if personalNetworkFixture() {
+		config.GRPC.Work = "127.0.0.1:8555"
 	}
 	if roleBindingMode(mode) {
 		config.GRPC.Release = roleBindingFirstGRPC
@@ -512,6 +526,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if routedScheduleServeMode(mode) {
 		peerConfig.GRPC.Work = net.JoinHostPort(routedWorkControlAddress, "8555")
 	}
+	if personalNetworkFixture() {
+		peerConfig.GRPC.Work = "127.0.0.1:8556"
+	}
 	secondReplica := startServeTestReplica(t, ctx, dir, peerConfig, replicaTwo)
 	if config.ProbeListen != "" {
 		verifyServeTestOperations(t, ctx, config.ProbeListen)
@@ -548,6 +565,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
 	if mode == inventoryConsoleMode {
+		if personalNetworkFixture() {
+			serveTestPersonalNetwork(t, ctx, dir, operator, config, authority, intent, pem, machines, initial, actor, inventorySigning, inventoryOtherSigning)
+			return
+		}
 		if bindingConsoleFixture() {
 			seedConsoleDebugPolicy(t, ctx, client)
 		}
@@ -1779,7 +1800,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 		if role == "server" && routedMultiServeMode(mode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.ParseIP(routedWorkControlAddress))
 		}
-		if role == "server" && (mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mode == inventoryOpenWrtServeMode || mode == inventoryOPNsenseServeMode) {
+		if role == "server" && (mode == pfLiveServeMode || mode == openWrtLiveServeMode || wireGuardLiveMode(mode) || mode == mixedNativeMode || mode == inventoryOpenWrtServeMode || mode == inventoryOPNsenseServeMode || personalNetworkFixture()) {
 			subject.IPAddresses = append(subject.IPAddresses, net.IPv4(10, 0, 2, 2))
 		}
 		cert, err := x509.CreateCertificate(rand.Reader, subject, ca, public, caPrivate)
@@ -1802,7 +1823,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
 	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || openWrtServeMode(mode) || mixedServeMode(mode) ||
-		wireGuardServeMode(mode) || routedNativeServeMode(mode) || nativeInventoryServeMode(mode) || mode == roleBindingNativeMode {
+		wireGuardServeMode(mode) || routedNativeServeMode(mode) || nativeInventoryServeMode(mode) || mode == roleBindingNativeMode || personalNetworkFixture() {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if routedMultiServeMode(mode) {

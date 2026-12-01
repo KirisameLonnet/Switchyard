@@ -19,8 +19,9 @@ import (
 )
 
 type LinuxInventoryCollector struct {
-	NamespaceDevice uint64 `json:"namespaceDevice"`
-	NamespaceInode  uint64 `json:"namespaceInode"`
+	NamespaceDevice  uint64   `json:"namespaceDevice"`
+	NamespaceInode   uint64   `json:"namespaceInode"`
+	ClientInterfaces []string `json:"clientInterfaces,omitempty"`
 }
 
 // Collect uses the current kernel netlink interface census and sysfs native
@@ -121,6 +122,10 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 		cookie := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%d/%d/%d", bootID, c.NamespaceDevice, c.NamespaceInode, uint64(stat.Dev), stat.Ino)))
 		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: hex.EncodeToString(cookie[:]), Interface: domain.InventoryInterface{
 			Identity: domain.InventoryInterfaceUncertain, NativeName: native.Name, NativeDescription: strings.TrimSuffix(string(alias), "\n"), AddressFamilies: list, Link: link, MTU: uint32(native.MTU)}})
+	}
+	result.Clients, err = collectNativeClients(ctx, c.ClientInterfaces)
+	if err != nil {
+		return empty, err
 	}
 	return result, nil
 }

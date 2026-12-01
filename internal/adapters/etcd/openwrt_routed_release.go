@@ -22,6 +22,15 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, tenant, resourc
 	if json.Unmarshal(artifact, &header) != nil {
 		return nil, controller.ErrPlanRejected
 	}
+	if header.SchemaVersion == compiler.OpenWrtPolicyReleaseSchema {
+		r, err := compiler.VerifyOpenWrtPolicyRelease(artifact, tenant, planHash)
+		if err != nil {
+			return nil, controller.ErrPlanRejected
+		}
+		p := domain.InitialBlockPermit{TenantID: tenant, NodeID: r.NativePlan.Model.NodeID, NamespaceID: r.NativePlan.Model.NamespaceID, LeaseID: r.NativePlan.Model.Lease.LeaseID, ReleaseResourceID: resource, PreviousRevision: expectedRevision}
+		_, conditions, err := s.pinOpenWrtPolicyBase(ctx, p, r.NativePlan.Preparation)
+		return conditions, err
+	}
 	if header.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema {
 		return nil, nil
 	}

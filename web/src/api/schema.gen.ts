@@ -670,6 +670,11 @@ export interface components {
             observation?: components["schemas"]["switchyard.v1.InventoryObservationMetadata"];
             interfaces?: components["schemas"]["switchyard.v1.NativeInventoryInterface"][];
             nextPageToken?: string;
+            /**
+             * @description Same signed snapshot on every interface page. Absent means not collected,
+             *      never an empty complete client inventory. Bounded by snapshot size.
+             */
+            clientCensus?: components["schemas"]["switchyard.v1.NativeInventoryClientCensus"];
         };
         "switchyard.v1.GetObjectLibraryResponse": {
             tenantId?: string;
@@ -727,6 +732,29 @@ export interface components {
             observedInterface?: components["schemas"]["switchyard.v1.InventoryObservedInterface"];
             subject?: components["schemas"]["switchyard.v1.IngressSubject"];
             egress?: components["schemas"]["switchyard.v1.InventoryEgressCandidate"];
+            discoveredClient?: components["schemas"]["switchyard.v1.InventoryDiscoveredClient"];
+        };
+        "switchyard.v1.InventoryClientSource": {
+            observation?: components["schemas"]["switchyard.v1.InventoryObservationMetadata"];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            freshness?: "INVENTORY_FRESHNESS_UNSPECIFIED" | "INVENTORY_FRESHNESS_UNKNOWN" | "INVENTORY_FRESHNESS_FRESH" | "INVENTORY_FRESHNESS_STALE";
+            interfaces?: components["schemas"]["switchyard.v1.NativeInventoryInterface"][];
+            coverage?: string[];
+        };
+        "switchyard.v1.InventoryDiscoveredClient": {
+            observation?: components["schemas"]["switchyard.v1.InventoryObservationMetadata"];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            freshness?: "INVENTORY_FRESHNESS_UNSPECIFIED" | "INVENTORY_FRESHNESS_UNKNOWN" | "INVENTORY_FRESHNESS_FRESH" | "INVENTORY_FRESHNESS_STALE";
+            interface?: components["schemas"]["switchyard.v1.NativeInventoryInterface"];
+            candidate?: components["schemas"]["switchyard.v1.NativeInventoryClient"];
+            /** @description Absent unless the authority has an explicit registration association. */
+            registeredSubject?: components["schemas"]["switchyard.v1.IngressSubject"];
         };
         "switchyard.v1.InventoryEgressCandidate": {
             egressId?: string;
@@ -866,6 +894,38 @@ export interface components {
              *      This is distinct from a validated empty authoritative collection.
              */
             complete?: boolean;
+            /**
+             * @description Present only for CLIENTS. Retained even for complete empty sources, so
+             *      consumers can distinguish disabled collection from no observed clients.
+             */
+            clientSources?: components["schemas"]["switchyard.v1.InventoryClientSource"][];
+        };
+        "switchyard.v1.NativeInventoryClient": {
+            /** @description Scoped observation fingerprint, not a registered role or authentication. */
+            candidateId?: string;
+            interfaceId?: string;
+            kind?: string;
+            localKey?: string;
+            nativeName?: string;
+            addresses?: string[];
+            sources?: string[];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            visibility?: "INVENTORY_VISIBILITY_UNSPECIFIED" | "INVENTORY_VISIBILITY_UNKNOWN" | "INVENTORY_VISIBILITY_INDIVIDUAL" | "INVENTORY_VISIBILITY_AGGREGATE";
+            state?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            managementState?: "MANAGEMENT_STATE_UNSPECIFIED" | "MANAGEMENT_STATE_UNMANAGED" | "MANAGEMENT_STATE_MANAGED";
+        };
+        "switchyard.v1.NativeInventoryClientCensus": {
+            complete?: boolean;
+            interfaceIds?: string[];
+            coverage?: string[];
+            clients?: components["schemas"]["switchyard.v1.NativeInventoryClient"][];
         };
         "switchyard.v1.NativeInventoryInterface": {
             interfaceId?: string;
@@ -1694,8 +1754,8 @@ export interface operations {
         parameters: {
             query?: {
                 tenantId?: string;
-                kind?: "INVENTORY_CATALOG_KIND_UNSPECIFIED" | "INVENTORY_CATALOG_KIND_NODES" | "INVENTORY_CATALOG_KIND_INTERFACES" | "INVENTORY_CATALOG_KIND_SUBJECTS" | "INVENTORY_CATALOG_KIND_EGRESSES";
-                /** @description Required for interface/subject lists; disallowed for other kinds. */
+                kind?: "INVENTORY_CATALOG_KIND_UNSPECIFIED" | "INVENTORY_CATALOG_KIND_NODES" | "INVENTORY_CATALOG_KIND_INTERFACES" | "INVENTORY_CATALOG_KIND_SUBJECTS" | "INVENTORY_CATALOG_KIND_EGRESSES" | "INVENTORY_CATALOG_KIND_CLIENTS";
+                /** @description Required for interface/subject/client lists; disallowed for other kinds. */
                 nodeId?: string;
                 /** @description Optional interface-list filter. */
                 namespaceId?: string;

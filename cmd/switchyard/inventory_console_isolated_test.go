@@ -27,6 +27,9 @@ import (
 const inventoryConsoleMode = "serve-inventory-console"
 
 func inventoryConsoleOtherScope() domain.NodeRecoveryScope {
+	if personalNetworkFixture() {
+		return domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "company-router", NamespaceID: "root"}
+	}
 	return domain.NodeRecoveryScope{TenantID: "tenant-b", NodeID: "边缘-router/β", NamespaceID: "net域/二"}
 }
 

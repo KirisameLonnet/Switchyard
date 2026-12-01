@@ -126,7 +126,7 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 			if revision == 0 {
 				item.Availability = "unpublished"
 			}
-		case slices.Contains(item.Operations, domain.AuthOperationInventorySubjectList) || slices.Contains(item.Operations, domain.AuthOperationInventoryInterfaceList):
+		case slices.Contains(item.Operations, domain.AuthOperationInventorySubjectList) || slices.Contains(item.Operations, domain.AuthOperationInventoryInterfaceList) || slices.Contains(item.Operations, domain.AuthOperationInventoryClientList):
 			item.Kind = "node"
 		case item.ResourceID == tenant:
 			item.Kind = "scope"

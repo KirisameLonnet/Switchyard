@@ -58,12 +58,13 @@ enum InventoryCatalogKind {
   INVENTORY_CATALOG_KIND_INTERFACES = 2;
   INVENTORY_CATALOG_KIND_SUBJECTS = 3;
   INVENTORY_CATALOG_KIND_EGRESSES = 4;
+  INVENTORY_CATALOG_KIND_CLIENTS = 5;
 }
 
 message ListInventoryRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
   InventoryCatalogKind kind = 2 [(google.api.field_behavior) = REQUIRED];
-  // Required for interface/subject lists; disallowed for other kinds.
+  // Required for interface/subject/client lists; disallowed for other kinds.
   string node_id = 3;
   // Optional interface-list filter.
   string namespace_id = 4;
@@ -87,6 +88,9 @@ message ListInventoryResponse {
   // False when the requested observation/input scope has never been populated.
   // This is distinct from a validated empty authoritative collection.
   bool complete = 8;
+  // Present only for CLIENTS. Retained even for complete empty sources, so
+  // consumers can distinguish disabled collection from no observed clients.
+  repeated InventoryClientSource client_sources = 9;
 }
 
 message InventoryCatalogItem {
@@ -96,7 +100,23 @@ message InventoryCatalogItem {
     InventoryObservedInterface observed_interface = 3;
     IngressSubject subject = 4;
     InventoryEgressCandidate egress = 5;
+    InventoryDiscoveredClient discovered_client = 6;
   }
+}
+
+message InventoryClientSource {
+  InventoryObservationMetadata observation = 1;
+  InventoryFreshness freshness = 2;
+  repeated NativeInventoryInterface interfaces = 3;
+  repeated string coverage = 4;
+}
+message InventoryDiscoveredClient {
+  InventoryObservationMetadata observation = 1;
+  InventoryFreshness freshness = 2;
+  NativeInventoryInterface interface = 3;
+  NativeInventoryClient candidate = 4;
+  // Absent unless the authority has an explicit registration association.
+  IngressSubject registered_subject = 5;
 }
 
 message InventoryNode {
@@ -221,6 +241,29 @@ message GetInventoryObservationResponse {
   InventoryObservationMetadata observation = 2;
   repeated NativeInventoryInterface interfaces = 3;
   string next_page_token = 4;
+  // Same signed snapshot on every interface page. Absent means not collected,
+  // never an empty complete client inventory. Bounded by snapshot size.
+  NativeInventoryClientCensus client_census = 5;
+}
+
+message NativeInventoryClientCensus {
+  bool complete = 1;
+  repeated string interface_ids = 2;
+  repeated string coverage = 3;
+  repeated NativeInventoryClient clients = 4;
+}
+message NativeInventoryClient {
+  // Scoped observation fingerprint, not a registered role or authentication.
+  string candidate_id = 1;
+  string interface_id = 2;
+  string kind = 3;
+  string local_key = 4;
+  string native_name = 5;
+  repeated string addresses = 6;
+  repeated string sources = 7;
+  InventoryVisibility visibility = 8;
+  string state = 9;
+  ManagementState management_state = 10;
 }
 
 message InventoryObservationMetadata {

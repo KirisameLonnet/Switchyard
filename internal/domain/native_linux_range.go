@@ -17,6 +17,39 @@ var specialUnicastRanges = []netip.Prefix{
 	netip.MustParsePrefix("ff00::/8"),
 }
 
+type LinuxAddressInterval struct{ First, Last netip.Addr }
+
+// SplitLinuxUnicastRange excludes the same special space rejected by native
+// route proofs. A global policy can cover ordinary unicast without inventing
+// a route for loopback, multicast, unspecified or link-local destinations.
+func SplitLinuxUnicastRange(first, last netip.Addr, excludedPrefixes ...netip.Prefix) []LinuxAddressInterval {
+	if !first.IsValid() || !last.IsValid() || first.BitLen() != last.BitLen() || first.Compare(last) > 0 || first.Is4In6() || last.Is4In6() || first.Zone() != "" || last.Zone() != "" {
+		return nil
+	}
+	result := []LinuxAddressInterval{{first, last}}
+	for _, excluded := range append(slices.Clone(specialUnicastRanges), excludedPrefixes...) {
+		if excluded.Addr().BitLen() != first.BitLen() {
+			continue
+		}
+		start, end := excluded.Addr(), LastPrefixAddress(excluded)
+		next := []LinuxAddressInterval{}
+		for _, interval := range result {
+			if end.Compare(interval.First) < 0 || start.Compare(interval.Last) > 0 {
+				next = append(next, interval)
+				continue
+			}
+			if interval.First.Compare(start) < 0 {
+				next = append(next, LinuxAddressInterval{interval.First, start.Prev()})
+			}
+			if interval.Last.Compare(end) > 0 {
+				next = append(next, LinuxAddressInterval{end.Next(), interval.Last})
+			}
+		}
+		result = next
+	}
+	return slices.DeleteFunc(result, func(v LinuxAddressInterval) bool { return !ValidLinuxUnicastRange(v.First, v.Last) })
+}
+
 // ValidLinuxUnicastRange checks the entire interval against address ranges
 // that cannot be lowered to an ordinary Linux unicast path.
 func ValidLinuxUnicastRange(first, last netip.Addr) bool {

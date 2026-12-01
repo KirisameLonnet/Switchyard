@@ -23,6 +23,10 @@ type LinuxRouteChain struct {
 // LinuxRouteSelection describes one proven source and destination interval
 // using an existing Linux next hop and dedicated RPDB table.
 type LinuxRouteSelection struct {
+	// AddressIntervals permits a wholly proven unicast interval independent
+	// of TCP/UDP ports. IPProtocol nil means all protocols in that class.
+	AddressIntervals bool                  `json:"addressIntervals,omitempty"`
+	IPProtocol       *uint8                `json:"ipProtocol,omitempty"`
 	SubjectID        string                `json:"subjectId"`
 	RuleID           string                `json:"ruleId"`
 	EgressID         string                `json:"egressId"`

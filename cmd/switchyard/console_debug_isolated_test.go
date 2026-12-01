@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,7 +25,13 @@ func consoleDebugMode() bool {
 func consoleFixtureOrigin() string {
 	if consoleDebugMode() {
 		if ip, err := netip.ParseAddr(os.Getenv("SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP")); err == nil && ip.Is4() {
-			return "https://" + net.JoinHostPort(ip.String(), "8443")
+			port := "8443"
+			if value := os.Getenv("SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT"); value != "" {
+				if n, e := strconv.Atoi(value); e == nil && n >= 1024 && n <= 65535 {
+					port = value
+				}
+			}
+			return "https://" + net.JoinHostPort(ip.String(), port)
 		}
 	}
 	return "https://127.0.0.1:8443"
@@ -83,6 +90,10 @@ func holdConsoleDebug(t *testing.T, ctx context.Context) {
 		t.Fatal(err)
 	}
 	writeServeTestFile(t, "/tmp/console-ready", []byte("ready\n"))
-	t.Log("DEBUG READY: real services with seeded development identity; synthetic signed inventory; this hold is not an acceptance test")
+	if personalNetworkFixture() {
+		t.Log("DEBUG READY: real services waiting for native GNS3 node reports; no synthetic inventory")
+	} else {
+		t.Log("DEBUG READY: real services with seeded development identity; synthetic signed inventory; this hold is not an acceptance test")
+	}
 	<-ctx.Done()
 }

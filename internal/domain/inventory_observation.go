@@ -86,10 +86,11 @@ type InventoryInterface struct {
 }
 
 type InventorySnapshot struct {
-	NativeVersion string               `json:"nativeVersion,omitempty"`
-	Complete      bool                 `json:"complete"`
-	Visibility    SubjectVisibility    `json:"visibility"`
-	Interfaces    []InventoryInterface `json:"interfaces"`
+	NativeVersion string                 `json:"nativeVersion,omitempty"`
+	Complete      bool                   `json:"complete"`
+	Visibility    SubjectVisibility      `json:"visibility"`
+	Interfaces    []InventoryInterface   `json:"interfaces"`
+	Clients       *InventoryClientCensus `json:"clients,omitempty"`
 }
 
 // Hash validates the canonical full-snapshot contract before digesting it.
@@ -111,6 +112,9 @@ func (s InventorySnapshot) Hash() (string, error) {
 		if item.NativeConfigID != "" {
 			nativeKeys[item.NativeConfigID] = true
 		}
+	}
+	if !s.Clients.valid(s.Interfaces) {
+		return "", ErrInventoryObservation
 	}
 	raw, err := json.Marshal(s)
 	if err != nil || len(raw) > MaxInventorySnapshotBytes {
@@ -204,6 +208,13 @@ func (o InventoryObservation) signable() ([]byte, error) {
 	digest, err := o.Snapshot.Hash()
 	if err != nil || o.SnapshotHash != digest {
 		return nil, ErrInventoryObservation
+	}
+	if o.Snapshot.Clients != nil {
+		for _, client := range o.Snapshot.Clients.Clients {
+			if client.CandidateID != InventoryClientFingerprint(o.Scope, o.Source, client) {
+				return nil, ErrInventoryObservation
+			}
+		}
 	}
 	return json.Marshal(o)
 }

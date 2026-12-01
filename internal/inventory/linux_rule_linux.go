@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"net/netip"
 	"sort"
 
 	"github.com/jsimonetti/rtnetlink"
@@ -37,6 +38,8 @@ const (
 // authenticity. The observation establishes no tenant, completeness or packet
 // behavior.
 type LinuxRuleObservation struct {
+	SourcePrefix        netip.Prefix `json:",omitzero"`
+	DestinationPrefix   netip.Prefix `json:",omitzero"`
 	Family              string
 	Priority            *uint32
 	Selector            string
@@ -83,7 +86,7 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 	for _, a := range attrs {
 		typ := a.Type & ^(netlink.Nested | netlink.NetByteOrder)
 		switch typ {
-		case unix.FRA_PRIORITY, unix.FRA_FWMARK, unix.FRA_FWMASK, unix.FRA_TABLE, unix.FRA_SUPPRESS_PREFIXLEN, unix.FRA_PROTOCOL:
+		case unix.FRA_PRIORITY, unix.FRA_FWMARK, unix.FRA_FWMASK, unix.FRA_TABLE, unix.FRA_SUPPRESS_PREFIXLEN, unix.FRA_PROTOCOL, unix.FRA_SRC, unix.FRA_DST:
 			byType[typ] = append(byType[typ], a)
 		default:
 			diagnostics["unsupported-attribute"] = true
@@ -120,10 +123,16 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 	table := read(unix.FRA_TABLE, "table", false, 4)
 	suppress := read(unix.FRA_SUPPRESS_PREFIXLEN, "suppress-prefix", false, 4)
 	protocol := read(unix.FRA_PROTOCOL, "protocol", false, 1)
+	size := 4
+	if data[0] == unix.AF_INET6 {
+		size = 16
+	}
+	source := read(unix.FRA_SRC, "source", data[2] != 0, size)
+	destination := read(unix.FRA_DST, "destination", data[1] != 0, size)
 	if data[5] != 0 || data[6] != 0 {
 		diagnostics["unsupported-reserved"] = true
 	}
-	if data[1] != 0 || data[2] != 0 || data[3] != 0 || binary.NativeEndian.Uint32(data[8:12]) != 0 {
+	if data[3] != 0 || binary.NativeEndian.Uint32(data[8:12]) != 0 {
 		diagnostics["unsupported-header-semantics"] = true
 	}
 
@@ -137,6 +146,20 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 		return LinuxRuleObservation{}, errLinuxRuleSnapshot
 	}
 	result := LinuxRuleObservation{Family: "unknown", Selector: "unknown", Action: "unknown"}
+	prefix := func(attribute *netlink.Attribute, bits byte, label string) netip.Prefix {
+		if attribute == nil {
+			return netip.Prefix{}
+		}
+		address, ok := netip.AddrFromSlice(attribute.Data)
+		value := netip.PrefixFrom(address, int(bits))
+		if !ok || !value.IsValid() || value != value.Masked() {
+			diagnostics["invalid-"+label+"-prefix"] = true
+			return netip.Prefix{}
+		}
+		return value
+	}
+	result.SourcePrefix = prefix(source, data[2], "source")
+	result.DestinationPrefix = prefix(destination, data[1], "destination")
 	switch decoded.Family {
 	case unix.AF_INET:
 		result.Family = "ipv4"
@@ -171,6 +194,13 @@ func decodeLinuxRule(data []byte) (LinuxRuleObservation, error) {
 		}
 	default:
 		diagnostics["incomplete-mark-selector"] = true
+	}
+	if result.SourcePrefix.IsValid() || result.DestinationPrefix.IsValid() {
+		if result.Selector == "any" {
+			result.Selector = "address"
+		} else if result.Selector == "mark" {
+			result.Selector = "composite"
+		}
 	}
 	// RT_TABLE_COMPAT is the kernel header placeholder for an extended table
 	// of at least 256. Other disagreements remain unknown.

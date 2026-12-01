@@ -77,6 +77,12 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 		for _, scope := range openwrt {
 			add(scope.NodeID, scope.NamespaceID, compiler.RoutePlatformOpenWrt)
 		}
+	case compiler.OpenWrtPolicyReleaseSchema:
+		policy, err := compiler.VerifyOpenWrtPolicyRelease(raw, work.TenantID, work.PlanHash)
+		if err != nil {
+			return nil, err
+		}
+		add(policy.NativePlan.Model.NodeID, policy.NativePlan.Model.NamespaceID, compiler.RoutePlatformOpenWrt)
 	case compiler.OpenWrtRoutedReleaseSchema:
 		routed, err := compiler.VerifyOpenWrtRoutedRelease(raw, work.TenantID, work.PlanHash)
 		if err != nil {
@@ -114,7 +120,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
 	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema &&
 		format.SchemaVersion != compiler.MixedRoutePlanSchema && format.SchemaVersion != compiler.MixedRoutePlanSchemaV2 &&
-		format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema && format.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema {
+		format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema && format.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema && format.SchemaVersion != compiler.OpenWrtPolicyReleaseSchema {
 		return nil, nil
 	}
 	scopes, err := routedWorkScopes(artifact, format.SchemaVersion, work)
@@ -136,6 +142,9 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 			scope.conflict = opnsenseConflictKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
 		case scope.platform == compiler.RoutePlatformOpenWrt:
 			_, scope.watermark = openWrtBlockReceiptKeys(s.root, scope.NodeRecoveryScope, "")
+			if format.SchemaVersion == compiler.OpenWrtPolicyReleaseSchema {
+				_, scope.watermark = openWrtRoutedReceiptKeys(s.root, scope.NodeRecoveryScope, "")
+			}
 			if format.SchemaVersion == compiler.OpenWrtRoutedReleaseSchema {
 				scope.previous = scope.watermark
 				_, scope.watermark = openWrtRoutedReceiptKeys(s.root, scope.NodeRecoveryScope, "")
@@ -259,6 +268,8 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				}
 				history = ""
 			}
+		case scope.platform == compiler.RoutePlatformOpenWrt && format.SchemaVersion == compiler.OpenWrtPolicyReleaseSchema:
+			history = s.openWrtRoutedWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
 		case scope.previous != "":
 			if watermark != nil {
 				history = s.openWrtRoutedWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)

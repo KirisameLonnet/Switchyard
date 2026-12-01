@@ -7,10 +7,12 @@ const (
 	InventoryCatalogInterfaces          InventoryCatalogKind = "interfaces"
 	InventoryCatalogSubjects            InventoryCatalogKind = "subjects"
 	InventoryCatalogEgresses            InventoryCatalogKind = "egresses"
+	InventoryCatalogClients             InventoryCatalogKind = "clients"
 	AuthOperationInventoryNodeList                           = "inventory.list-nodes"
 	AuthOperationInventoryInterfaceList                      = "inventory.list-interfaces"
 	AuthOperationInventorySubjectList                        = "inventory.list-subjects"
 	AuthOperationInventoryEgressList                         = "inventory.list-egresses"
+	AuthOperationInventoryClientList                         = "inventory.list-clients"
 )
 
 type InventoryCatalogQuery struct {
@@ -33,6 +35,8 @@ func (q InventoryCatalogQuery) Valid() bool {
 		return inventoryID(q.NodeID) && (q.NamespaceID == "" || inventoryID(q.NamespaceID)) && q.IngressPointID == "" && q.ResourceID == ""
 	case InventoryCatalogSubjects:
 		return inventoryID(q.NodeID) && (q.IngressPointID == "" || inventoryID(q.IngressPointID)) && q.NamespaceID == "" && q.ResourceID == ""
+	case InventoryCatalogClients:
+		return inventoryID(q.NodeID) && (q.NamespaceID == "" || inventoryID(q.NamespaceID)) && (q.IngressPointID == "" || inventoryID(q.IngressPointID)) && q.ResourceID == ""
 	case InventoryCatalogEgresses:
 		return inventoryID(q.ResourceID) && q.NodeID == "" && q.NamespaceID == "" && q.IngressPointID == ""
 	}
@@ -58,6 +62,8 @@ func (q InventoryCatalogQuery) Operation() string {
 		return AuthOperationInventoryInterfaceList
 	case InventoryCatalogSubjects:
 		return AuthOperationInventorySubjectList
+	case InventoryCatalogClients:
+		return AuthOperationInventoryClientList
 	case InventoryCatalogEgresses:
 		return AuthOperationInventoryEgressList
 	}
@@ -70,6 +76,7 @@ type InventoryCatalogSubject struct {
 	IngressPointID string
 	SubjectID      string
 	Alias          *string
+	Discovery      *InventoryClientRegistration
 }
 
 // Candidates come from a registered frozen capability model. Native interface

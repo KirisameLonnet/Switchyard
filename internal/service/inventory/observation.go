@@ -164,6 +164,19 @@ func (s *Service) getInventoryObservation(ctx context.Context, req *v1.GetInvent
 		}
 		result.NextPageToken = base64.RawURLEncoding.EncodeToString(cursor)
 	}
+	if census := o.Snapshot.Clients; census != nil {
+		result.ClientCensus = &v1.NativeInventoryClientCensus{Complete: census.Complete, InterfaceIds: append([]string{}, census.Interfaces...), Coverage: append([]string{}, census.Coverage...), Clients: []*v1.NativeInventoryClient{}}
+		for _, row := range census.Clients {
+			visibility := v1.InventoryVisibility_INVENTORY_VISIBILITY_UNKNOWN
+			if row.Visibility == domain.SubjectIndividual {
+				visibility = v1.InventoryVisibility_INVENTORY_VISIBILITY_INDIVIDUAL
+			}
+			if row.Visibility == domain.SubjectAggregate {
+				visibility = v1.InventoryVisibility_INVENTORY_VISIBILITY_AGGREGATE
+			}
+			result.ClientCensus.Clients = append(result.ClientCensus.Clients, &v1.NativeInventoryClient{CandidateId: row.CandidateID, InterfaceId: row.InterfaceID, Kind: row.Kind, LocalKey: row.LocalKey, NativeName: row.NativeName, Addresses: append([]string{}, row.Addresses...), Sources: append([]string{}, row.Sources...), Visibility: visibility, State: row.State, ManagementState: v1.ManagementState_MANAGEMENT_STATE_UNMANAGED})
+		}
+	}
 	return result, nil
 }
 

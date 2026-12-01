@@ -163,6 +163,11 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 		target.pfPlans, err = compiler.OPNsenseRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
 	case compiler.OpenWrtBlockReleaseSchema:
 		return empty, at, nil
+	case compiler.OpenWrtPolicyReleaseSchema:
+		if _, err := compiler.VerifyOpenWrtPolicyRelease(artifact, work.TenantID, work.PlanHash); err != nil {
+			return empty, at, ErrRoutedSchedule
+		}
+		return empty, at, nil
 	case compiler.OpenWrtRoutedReleaseSchema:
 		if _, err := compiler.VerifyOpenWrtRoutedRelease(artifact, work.TenantID, work.PlanHash); err != nil {
 			return empty, at, ErrRoutedSchedule

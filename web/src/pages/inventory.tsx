@@ -8,6 +8,7 @@ import { confirmInterface, confirmationRequest, inventoryMessage, listInventory 
 import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, InventoryQuery, ObservedInterface } from '../api/inventory';
 import { ConsoleLayout } from '../components/console-layout';
 import { BindingWorkbench } from '../components/binding-workbench';
+import { DiscoveredClients } from '../components/discovered-clients';
 import { CursorPager, FloatingBatchBar, HashChip, InlineStateBanner, PathRibbon, StatusBadge } from '../components/clear-track';
 import { bindingStatus, getBindings, roleSubject, subjectKey, type BindingSummary } from '../api/role-binding';
 
@@ -30,6 +31,7 @@ const scopeURL = (route: string, tenantId?: string, nodeId?: string) => `${route
 export default function InventoryPage() {
   const directory = useConsoleDirectory();
   const roles = location.pathname === '/subjects';
+  const [subjectTab, setSubjectTab] = useState('registered');
   const [kind, setKind] = useState<CatalogKind>(() => roles ? 'subjects' : new URLSearchParams(location.search).get('nodeId') ? 'interfaces' : 'nodes');
   const [nodeFilter, setNodeFilter] = useState('');
   const [namespaceFilter, setNamespaceFilter] = useState('');
@@ -57,6 +59,7 @@ export default function InventoryPage() {
     return () => { clearInterval(timer); sequence.current++; request.current?.abort(); };
   }, []);
   useEffect(() => {
+    if (roles && subjectTab === 'discovered') return;
     if (directory.loading || directory.problem || !directory.tenantId) return;
     const operation = kind === 'subjects' ? 'inventory.list-subjects' : 'inventory.list-interfaces';
     const nodes = directory.resources.filter(r => r.operations.includes(operation));
@@ -64,7 +67,7 @@ export default function InventoryPage() {
     setNodeFilter(nodeId);
     if (roles) setRoleNode(nodeId);
     if (kind === 'nodes' || nodeId) void search({ tenantId: directory.tenantId, nodeId });
-  }, [directory, kind]);
+  }, [directory, kind, subjectTab]);
 
   function clear() {
     sequence.current++;
@@ -182,9 +185,15 @@ export default function InventoryPage() {
     { title: '操作', key: 'details', render: (_, row) => <Button type="link" disabled={!!busy} aria-label={`查看接口 ${row.observedInterface?.interface?.nativeName}`} onClick={() => setSelected(row.observedInterface)}>查看</Button> },
   ];
 
+  const roleTabs = roles && <Tabs activeKey={subjectTab} onChange={key => { clear(); setSubjectTab(key); }} items={[{ key: 'registered', label: '已登记角色' }, { key: 'discovered', label: '发现的设备' }]} />;
+  if (roles && subjectTab === 'discovered') return <ConsoleLayout directory={directory} page="subjects" context={[directory.tenantId]} busy={false} loggingOut={busy === 'logout'} onLogout={exitSession}>
+    <h1>接入角色</h1>{roleTabs}
+    {!directory.loading && !directory.problem && <DiscoveredClients key={directory.tenantId} tenantId={directory.tenantId} nodes={directory.resources} />}
+  </ConsoleLayout>;
   return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(result?.query.nodeId ? [result.query.nodeId] : [])]}
     busy={!!busy || !!workbench} loggingOut={busy === 'logout'} onLogout={exitSession}>
     <h1>{roles ? '接入角色' : '节点与接口'}</h1>
+    {roleTabs}
     {!roles && <Tabs activeKey={kind} onChange={key => { clear(); setKind(key as CatalogKind); }} items={[{ key: 'nodes', label: '节点' }, { key: 'interfaces', label: '接口' }]} />}
     {problem !== undefined && <div className="policy-alert"><InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={inventoryMessage(problem)} actions={problem instanceof ControlError && problem.status === 401 ? <Button type="link" href="/login">重新登录</Button> : undefined} /></div>}
     {notice && <div className="policy-alert"><InlineStateBanner status="confirmed" title={notice} /></div>}
