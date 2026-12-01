@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-939",
+  "checkout": "5c3e098 加本提交的规模验收夹具初版",
+  "command": "GOMAXPROCS=2 internal/integration/virtual/test_routed_scale.sh --nodes 1 --parallel 1 --seconds 2 --repeats 1",
+  "environment": {
+    "host": "Linux 6.18.60-2-cachyos-lts amd64",
+    "guest": "QEMU 11.1.3 KVM，无网卡，1 vCPU，384 MiB，Alpine 3.24.4，Linux 6.18.60-0-virt",
+    "native": "nftables 1.1.6，iproute2 7.0.0，真实 BIRD 3.4.0",
+    "compiler": "Go 1.27.4-X:nodwarf5"
+  },
+  "nodes": 1,
+  "roles": 50,
+  "managedFlowPairs": 100,
+  "planHash": "fa9ed5351af7af8ea9f866aebffc39409b6b3e6d2e2c6f77fd721c30a3bc8157",
+  "sameNativeRulesSha256": "585800682786d1cafd6d25987e3408b06db14b27695c6923f775b2afb999a5a7",
+  "resultsSha256": "d96c51c6a9d434a8dd80da6f043a7aa919b71f8af8720c21eb6b59ae1d0254ec",
+  "consoleSha256": "b50fc697f250797b54bff7edcd642ed398e144a77cefdc6a3c8e3380ab173f11",
+  "samples": [
+    {
+      "installation": "baseline",
+      "bitsPerSecond": 402426663.82023144,
+      "udpRttMicroseconds": {"p50": 145, "p95": 343, "p99": 1166},
+      "cpuBefore": [637, 152],
+      "cpuAfter": [849, 202],
+      "memoryBeforeKiB": [350612, 274412],
+      "memoryAfterKiB": [350612, 269444]
+    },
+    {
+      "installation": "product",
+      "bitsPerSecond": 440246812.39972675,
+      "udpRttMicroseconds": {"p50": 114, "p95": 328, "p99": 892},
+      "cpuBefore": [985, 209],
+      "cpuAfter": [1195, 252],
+      "memoryBeforeKiB": [350612, 260512],
+      "memoryAfterKiB": [350612, 260792],
+      "installNanos": 895466662
+    }
+  ],
+  "scope": [
+    "50 个角色绑定 50 个独立接入身份，对每个角色使用 IPv4、IPv6 各一个 TCP 长连接及四次 UDP 往返。两个端点各在来宾独立网络命名空间，数据穿过来宾的原生转发与 nftables。基线由 nft 原生命令安装等价批次；产品经过正式 RoutedExecutor、真实路由核对、持久日志和作用域安装签名。许可来源为同进程隔离实验授权回调。",
+    "两组均有每角色真实应答字节及每族 UDP 样本，内核出接口收发计数增加，且内核规则字节相等。此记录只证明试跑链路与工具可用，不用于 20 节点、1000 角色或 95% 正式结论。"
+  ]
+}
