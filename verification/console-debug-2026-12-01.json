@@ -12,9 +12,11 @@
   ],
   "runtime": {
     "workspaceId": "wks_42a0ab6080883363",
-    "terminalId": "ce5afbe7-c255-4bf8-b98f-96a32a8775e7",
-    "url": "https://127.0.0.1:8443/login",
-    "launcher": "tools/console-debug.sh"
+    "terminalId": "5d2313ed-0873-4624-8d8b-6d2f05324636",
+    "url": "https://192.168.10.14:8443/login",
+    "launcher": "tools/console-debug.sh",
+    "listen": "192.168.10.14:8443",
+    "stateDirectory": "/home/KirisameLonnet/.cache/switchyard/console-debug-lan"
   },
   "checks": [
     "real bootstrap and grant publication completed",
@@ -23,7 +25,9 @@
     "tenant-a/native-node returned two separately registered ingress roles through real API",
     "make check passed",
     "isolated fixture tagged build compiled",
-    "frontend rebuild retained the running environment and copied the completed build; HTTPS remained 200"
+    "frontend rebuild retained the running environment and copied the completed build; HTTPS remained 200",
+    "LAN-address certificate and same-origin login verified with admin/admin",
+    "real authorized tenant/resource directories, automatic role query, policy r1, cross-tenant switch passed"
   ],
   "data": "Two isolated scopes with signed synthetic inventory and seeded policy; observations age normally and are not native installation evidence.",
   "screenshot": "web/design-review/implementation/debug-subjects-real-api.png"

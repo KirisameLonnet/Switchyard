@@ -47,7 +47,12 @@ func main() {
 		if os.Getenv("SWITCHYARD_CONSOLE_DEBUG") != "1" || os.Getuid() == 0 {
 			err = errors.New("debug relay requires explicit local opt-in")
 		} else {
-			err = relayControlSocket()
+			ip := net.ParseIP(os.Getenv("SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP"))
+			if ip == nil || ip.To4() == nil {
+				err = errors.New("debug relay requires an IPv4 listen address")
+			} else {
+				err = relayControlSocket(net.JoinHostPort(ip.String(), "8443"))
+			}
 		}
 	case "proxy":
 		err = proxy()
@@ -114,16 +119,16 @@ func relayControl() error {
 	if !isolated() {
 		return errors.New("network")
 	}
-	return relayControlSocket()
+	return relayControlSocket("127.0.0.1:8443")
 }
 
-func relayControlSocket() error {
+func relayControlSocket(listen string) error {
 	socket := os.Getenv("TEST_BRIDGE_SOCKET")
 	info, err := os.Lstat(socket)
 	if err != nil || info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != controlSocketMode() {
 		return errors.New("isolated control socket")
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:8443")
+	l, err := net.Listen("tcp", listen)
 	if err != nil {
 		return err
 	}

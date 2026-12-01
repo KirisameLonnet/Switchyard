@@ -14216,13 +14216,13 @@ tasks:
       epoch: 2
   - id: icsm-1153
     title: 交付控制台授权目录与全局范围和诊断直达
-    status: ready
+    status: done
     intent: build
     parent: icsm-937
     description: 用生成协议提供当前会话授权租户、策略资源及绑定所需目录，清晰绑定权限和版本；接入真实 ScopeBar、策略选择及限定范围直达，去除重复手填范围卡片。用真实身份/etcd/双服务验证合法目录、撤权清除与跨租户不可见；查询不扩展授权。
     source:
       - icsm-119
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: gpt-clear-track@finicky-vampirebat#finicky-vampirebat
@@ -14230,8 +14230,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-12-01T07:12:58.408Z
-      until: 2026-12-01T19:12:58.408Z
-      epoch: 1
+      until: 2026-12-01T19:57:25.299Z
+      epoch: 2
   - id: icsm-1154
     title: 完成晴轨接入角色绑定与接口确认完整流程
     status: ready

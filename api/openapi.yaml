@@ -172,6 +172,35 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.ListCommitWorkResponse'
+    /v1/console/resources:
+        get:
+            tags:
+                - ConsoleDirectoryService
+            operationId: ConsoleDirectoryService_ListConsoleResources
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListConsoleResourcesResponse'
+    /v1/console/tenants:
+        get:
+            tags:
+                - ConsoleDirectoryService
+            operationId: ConsoleDirectoryService_ListConsoleTenants
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListConsoleTenantsResponse'
     /v1/current-intent:
         get:
             tags:
@@ -752,6 +781,38 @@ components:
                     allOf:
                         - $ref: '#/components/schemas/switchyard.v1.InventoryInterfaceConfirmation'
                     description: Historical immutable outcome. Refresh the catalogue for current validity.
+        switchyard.v1.ConsoleResource:
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                operations:
+                    type: array
+                    items:
+                        type: string
+                kind:
+                    type: string
+                    description: policy, node, role-binding, object-library, egress-target, scope, or other.
+                revision:
+                    type: string
+                    description: |-
+                        Policy revision: 0 means authorized but not yet published. Absent for
+                         resources whose current value is obtained via a separate point read.
+                alias:
+                    type: string
+                availability:
+                    type: string
+                    description: ready, unpublished, unavailable, or point-read for non-policy resources.
+        switchyard.v1.ConsoleTenant:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                alias:
+                    type: string
+                    description: Empty when no independent alias has been configured; display the ID.
+                authorizationRevision:
+                    type: string
         switchyard.v1.EgressTargetCandidate:
             required:
                 - candidateId
@@ -1264,6 +1325,29 @@ components:
                 nextBeforeRevision:
                     type: string
                     description: Zero means the page reaches the first resource revision.
+        switchyard.v1.ListConsoleResourcesResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                authorizationRevision:
+                    type: string
+                resources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ConsoleResource'
+        switchyard.v1.ListConsoleTenantsResponse:
+            type: object
+            properties:
+                tenants:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ConsoleTenant'
+                complete:
+                    type: boolean
+                    description: |-
+                        False if an authorization snapshot could not be verified. No ID from
+                         that snapshot is disclosed; missing entries do not prove absence.
         switchyard.v1.ListInventoryResponse:
             type: object
             properties:
@@ -2324,6 +2408,10 @@ components:
                     type: string
 tags:
     - name: AuditService
+    - name: ConsoleDirectoryService
+      description: |-
+        Directories contain the authenticated actor's exact grants only. They do
+         not authorize subsequent operations, which always check their own fence.
     - name: CurrentIntentService
       description: |-
         CurrentIntentService reads authorized current intent bytes. It does not

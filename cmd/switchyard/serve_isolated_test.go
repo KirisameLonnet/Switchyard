@@ -49,7 +49,7 @@ import (
 	"switchyard/internal/service/work"
 )
 
-const serveTestOrigin = "https://127.0.0.1:8443"
+var serveTestOrigin = consoleFixtureOrigin()
 
 // This exercises the shipped entry points on disposable local dependencies.
 func TestIsolatedServeBrowser(t *testing.T) {
@@ -1746,8 +1746,12 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 		t.Fatal(err)
 	}
 	now := time.Now()
+	certificateLifetime := time.Hour
+	if consoleDebugMode() {
+		certificateLifetime = 31 * 24 * time.Hour
+	}
 	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: label + " CA"},
-		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(certificateLifetime), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
 	der, err := x509.CreateCertificate(rand.Reader, ca, ca, caPublic, caPrivate)
 	if err != nil {
 		t.Fatal(err)
@@ -1762,7 +1766,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 			t.Fatal(err)
 		}
 		subject := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: commonName},
-			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: usage,
+			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(certificateLifetime), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: usage,
 			IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
 		if role == "server" && routedMultiServeMode(mode) {
 			subject.IPAddresses = append(subject.IPAddresses, net.ParseIP(routedWorkControlAddress))

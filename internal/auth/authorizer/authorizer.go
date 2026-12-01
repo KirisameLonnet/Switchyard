@@ -39,11 +39,13 @@ type Authorizer struct {
 }
 
 type entry struct {
-	fence   domain.ObservedAuthFence
-	epoch   domain.TrustedAuthEpoch
-	digests snapshotDigests
-	commit  *commitpolicy.Evaluator
-	read    *policy.Evaluator
+	fence        domain.ObservedAuthFence
+	epoch        domain.TrustedAuthEpoch
+	digests      snapshotDigests
+	commit       *commitpolicy.Evaluator
+	read         *policy.Evaluator
+	readGrants   []policy.Grant
+	commitGrants []commitpolicy.Grant
 }
 
 // New assembles the decision chain over the injected facts. It performs
@@ -221,7 +223,8 @@ func (a *Authorizer) entry(ctx context.Context, tenantID string) (entry, error) 
 	if err != nil {
 		return entry{}, controller.ErrAuthorizationUnknown
 	}
-	e := entry{fence: observed, epoch: epoch, digests: digests, commit: commit, read: read}
+	e := entry{fence: observed, epoch: epoch, digests: digests, commit: commit, read: read,
+		readGrants: append([]policy.Grant(nil), readSnapshot.Grants...), commitGrants: append([]commitpolicy.Grant(nil), commitSnapshot.Grants...)}
 	a.mu.Lock()
 	a.cached[tenantID] = e
 	a.mu.Unlock()

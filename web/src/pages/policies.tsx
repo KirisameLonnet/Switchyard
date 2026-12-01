@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Alert, Button, Card, Descriptions, Modal, Space, Tag, Typography } from 'antd';
-import ProForm, { ModalForm, ProFormText, ProFormTextArea } from '@ant-design/pro-form';
+import { useEffect, useState } from 'react';
+import { Alert, Button, Card, Descriptions, Form, Modal, Space, Tag, Typography } from 'antd';
+import ProForm, { ModalForm, ProFormSelect, ProFormTextArea } from '@ant-design/pro-form';
+import { useConsoleDirectory } from '../api/console-directory';
 import ProTable from '@ant-design/pro-table';
 import type { ProColumns } from '@ant-design/pro-table';
 import {
@@ -20,6 +21,8 @@ const entries = (text?: string) => text?.split(/[\n,]+/).map(value => value.trim
 const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' : `路由至 ${action.egress}`;
 
 export default function PoliciesPage() {
+  const directory = useConsoleDirectory();
+  const [scopeForm] = Form.useForm<Scope>();
   const [current, setCurrent] = useState<CurrentIntent>();
   const [draft, setDraft] = useState<Intent>();
   const [editor, setEditor] = useState<{ rule?: Rule }>();
@@ -30,6 +33,13 @@ export default function PoliciesPage() {
   const [problem, setProblem] = useState<string>();
   const [relogin, setRelogin] = useState(false);
   const dirty = !!current && !!draft && JSON.stringify(draft) !== JSON.stringify(current.intent);
+  useEffect(() => {
+    if (directory.loading || directory.problem || !directory.tenantId) return;
+    const policies = directory.resources.filter(r => r.kind === 'policy' && r.revision && r.revision !== '0');
+    const resourceId = new URLSearchParams(location.search).get('resourceId') || policies[0]?.resourceId;
+    scopeForm.setFieldsValue({ tenantId: directory.tenantId, resourceId });
+    if (resourceId) void load({ tenantId: directory.tenantId, resourceId });
+  }, [directory]);
 
   function showProblem(error: unknown) {
     setProblem(controlMessage(error));
@@ -186,15 +196,17 @@ export default function PoliciesPage() {
   ];
 
   return (
-    <ConsoleLayout page="policies" context={current && [current.tenantId, current.resourceId]}
+    <ConsoleLayout directory={directory} page="policies" context={[directory.tenantId, ...(current ? [current.resourceId] : [])]}
       busy={!!busy} loggingOut={busy === 'logout'} onLogout={exitSession}>
       <h1>策略包</h1>
       {problem && <Alert className="policy-alert" showIcon type="warning" message={problem} action={relogin ? <Button type="link" href="/login">重新登录</Button> : undefined} />}
       <Card className="policy-scope">
-        <ProForm<Scope> layout="inline" onFinish={load} disabled={!!busy}
+        <ProForm<Scope> form={scopeForm} layout="inline" onFinish={fields => load({ tenantId: directory.tenantId, resourceId: fields.resourceId })} disabled={!!busy}
+          onValuesChange={() => { setCurrent(undefined); setDraft(undefined); setEditor(undefined); setReviewed(undefined); setReviewOpen(false); setSubmission(undefined); setProblem(undefined); }}
           submitter={{ searchConfig: { submitText: '读取策略' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'load' } }}>
-          <ProFormText name="tenantId" label="租户 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
-          <ProFormText name="resourceId" label="策略资源 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
+          <ProFormSelect name="resourceId" label="策略包" width={320} rules={[{ required: true }]}
+            options={directory.resources.filter(r => r.kind === 'policy').map(r => ({ value: r.resourceId,
+              label: `${r.alias || r.resourceId} · ${!r.revision ? '当前版本不可读取' : r.revision === '0' ? '尚未发布' : `r${r.revision}`}`, disabled: !r.revision || r.revision === '0' }))} />
         </ProForm>
       </Card>
       {current && draft && (

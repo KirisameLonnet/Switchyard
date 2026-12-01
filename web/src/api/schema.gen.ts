@@ -90,6 +90,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/console/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConsoleDirectoryService_ListConsoleResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/console/tenants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConsoleDirectoryService_ListConsoleTenants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/current-intent": {
         parameters: {
             query?: never;
@@ -442,6 +474,26 @@ export interface components {
             /** @description Historical immutable outcome. Refresh the catalogue for current validity. */
             confirmation?: components["schemas"]["switchyard.v1.InventoryInterfaceConfirmation"];
         };
+        "switchyard.v1.ConsoleResource": {
+            resourceId?: string;
+            operations?: string[];
+            /** @description policy, node, role-binding, object-library, egress-target, scope, or other. */
+            kind?: string;
+            /**
+             * @description Policy revision: 0 means authorized but not yet published. Absent for
+             *      resources whose current value is obtained via a separate point read.
+             */
+            revision?: string;
+            alias?: string;
+            /** @description ready, unpublished, unavailable, or point-read for non-policy resources. */
+            availability?: string;
+        };
+        "switchyard.v1.ConsoleTenant": {
+            tenantId?: string;
+            /** @description Empty when no independent alias has been configured; display the ID. */
+            alias?: string;
+            authorizationRevision?: string;
+        };
         "switchyard.v1.EgressTargetCandidate": {
             candidateId: string;
             leaseId: string;
@@ -709,6 +761,19 @@ export interface components {
             items?: components["schemas"]["switchyard.v1.CommitWorkSummary"][];
             /** @description Zero means the page reaches the first resource revision. */
             nextBeforeRevision?: string;
+        };
+        "switchyard.v1.ListConsoleResourcesResponse": {
+            tenantId?: string;
+            authorizationRevision?: string;
+            resources?: components["schemas"]["switchyard.v1.ConsoleResource"][];
+        };
+        "switchyard.v1.ListConsoleTenantsResponse": {
+            tenants?: components["schemas"]["switchyard.v1.ConsoleTenant"][];
+            /**
+             * @description False if an authorization snapshot could not be verified. No ID from
+             *      that snapshot is disclosed; missing entries do not prove absence.
+             */
+            complete?: boolean;
         };
         "switchyard.v1.ListInventoryResponse": {
             snapshotHash?: string;
@@ -1308,6 +1373,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.ListCommitWorkResponse"];
+                };
+            };
+        };
+    };
+    ConsoleDirectoryService_ListConsoleResources: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListConsoleResourcesResponse"];
+                };
+            };
+        };
+    };
+    ConsoleDirectoryService_ListConsoleTenants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListConsoleTenantsResponse"];
                 };
             };
         };

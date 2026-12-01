@@ -16,7 +16,7 @@ agy 已定稿「晴轨 · Clear Track v1」。[可交互原型](design-review/pr
 
 ## 构建与验证
 
-本机常驻调试使用 `tools/console-debug.sh`，复用隔离 Kratos、PostgreSQL、双 etcd 和正式 serve；需预设 `DOCKER_HOST`、`SWITCHYARD_ETCD_TEST_BINARY`、`SWITCHYARD_CHROMIUM` 并已完成前端构建。入口为 `https://127.0.0.1:8443/login`，仅测试库账号为 `admin / admin`。证书与可用作用域写入 `$SWITCHYARD_CONSOLE_DEBUG_STATE`（默认 `~/.cache/switchyard/console-debug`）。该模式持续运行至终端停止，构建后的前端自动同步；重启会重置测试库。库存为签名合成测试输入，不能当成原生网络安装验收。正式产品密码策略保持原样。
+本机常驻调试使用 `tools/console-debug.sh`，复用隔离 Kratos、PostgreSQL、双 etcd 和正式 serve；需预设 `DOCKER_HOST`、`SWITCHYARD_ETCD_TEST_BINARY`、`SWITCHYARD_CHROMIUM` 并已完成前端构建。默认入口为 `https://127.0.0.1:8443/login`；设置 `SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP` 可监听指定本机 IPv4，并同步 HTTPS 证书和同源登录地址。本机按用户要求监听 `192.168.10.14:8443`。仅测试库账号为 `admin / admin`。证书与可用作用域写入 `$SWITCHYARD_CONSOLE_DEBUG_STATE`（默认 `~/.cache/switchyard/console-debug`）。该模式持续运行至终端停止，构建后的前端自动同步；重启会重置测试库。库存为签名合成测试输入，不能当成原生网络安装验收。正式产品密码策略保持原样。
 
 使用 Node.js 24 和 npm 12，在已准备依赖缓存的环境中执行：
 

@@ -110,6 +110,7 @@ else
 fi
 if [ "$serve_mode" = 1 ]; then
   browser_base='https://127.0.0.1:8443'
+  if [ "$console_debug" = 1 ]; then browser_base="https://${SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP:-127.0.0.1}:8443"; fi
   : "${SWITCHYARD_ETCD_TEST_BINARY:?set SWITCHYARD_ETCD_TEST_BINARY to the verified etcd v3.6.17 binary}"
   GOPROXY=off GOSUMDB=off "${GO:-go}" run -tags switchyard_isolated_test ./internal/integration/orykratos/copytestbinary "$SWITCHYARD_ETCD_TEST_BINARY" "$work/etcd"
   chmod 0755 "$work/etcd"
@@ -125,8 +126,13 @@ if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode"
   chmod 0755 "$work/etcdutl"
 fi
 fixture_alt_names='subjectAltName=IP:127.0.0.1'
+if [ "$console_debug" = 1 ] && [ "${SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP:-127.0.0.1}" != 127.0.0.1 ]; then
+  fixture_alt_names="$fixture_alt_names,IP:$SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP"
+fi
 if [ "$routed_schedule" = 1 ]; then fixture_alt_names="$fixture_alt_names,IP:198.18.254.1"; fi
-openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 -subj '/CN=127.0.0.1' -addext "$fixture_alt_names" >/dev/null 2>&1
+fixture_cert_days=1
+if [ "$console_debug" = 1 ]; then fixture_cert_days=31; fi
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" -days "$fixture_cert_days" -subj '/CN=127.0.0.1' -addext "$fixture_alt_names" >/dev/null 2>&1
 printf %s "$TEST_PASSWORD" > "$work/password"
 settings_lifespan=1h
 if [ "$mode" = serve-recovery-password ]; then settings_lifespan=4s; fi

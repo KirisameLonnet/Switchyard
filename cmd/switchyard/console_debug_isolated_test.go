@@ -5,7 +5,9 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"testing"
 
@@ -17,6 +19,15 @@ import (
 // changes the product bootstrap/password policy or production identities.
 func consoleDebugMode() bool {
 	return os.Getenv("SWITCHYARD_CONSOLE_DEBUG") == "1" && os.Getenv("SWITCHYARD_SERVE_TEST_MODE") == inventoryConsoleMode
+}
+
+func consoleFixtureOrigin() string {
+	if consoleDebugMode() {
+		if ip, err := netip.ParseAddr(os.Getenv("SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP")); err == nil && ip.Is4() {
+			return "https://" + net.JoinHostPort(ip.String(), "8443")
+		}
+	}
+	return "https://127.0.0.1:8443"
 }
 
 func seedConsoleDebugPolicy(t *testing.T, ctx context.Context, client *http.Client) {

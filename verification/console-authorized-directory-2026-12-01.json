@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-01",
+  "base": "aadf040",
+  "scope": "Authorized console directory, global tenant scope, policy selection and exact scoped Work navigation; not full A/B/C or native-platform acceptance.",
+  "implementation": [
+    "Generated ConsoleDirectoryService HTTP/OpenAPI contracts",
+    "PostgreSQL candidate discovery filtered by current verified etcd authorization for the authenticated actor",
+    "Current policy revision read from authoritative intent; an unreadable policy is explicitly unavailable",
+    "ScopeBar uses actual granted tenants; navigation preserves tenant and changing tenant clears prior document state",
+    "Role and policy pages automatically read authorized selections; exact Work jump retains tenant/resource/work scope"
+  ],
+  "checks": [
+    "make check passed: Go checks, API regeneration consistency, web typecheck/unit tests/build and workspace validation",
+    "authorizer directory tests: own grants only, returned snapshot isolation, revoked cached grants and transition fence",
+    "serve-inventory-console passed with real Ory, PostgreSQL, two serve replicas and dual etcd: independently named tenants, role scope isolation, interface confirmation after real ACK loss, stale/unknown separation, offline refresh and actual grant revocation",
+    "LAN browser authenticated as requested debug account, automatically loaded roles, read real policy revision 1, switched tenants and removed old rows",
+    "serve-console passed: real login, semantic preview/PlanHash, four CAS publications, history pagination, exact Work read after independent list revocation, mobile containment, stale conflict, tenant denial and logout"
+  ],
+  "screenshots": [
+    "web/design-review/implementation/directory-subjects-real-api.png",
+    "web/design-review/implementation/directory-policies-real-api.png"
+  ],
+  "limits": [
+    "Inventory observations in the isolated browser fixture are signed synthetic input; no native network modification",
+    "Aliases fall back to IDs where no independent alias source exists",
+    "Diagnostic jump supports exact scoped Work ID; arbitrary prefix/hash lookup is not advertised"
+  ]
+}

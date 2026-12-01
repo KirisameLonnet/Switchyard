@@ -37,6 +37,7 @@ import (
 	"switchyard/internal/observability"
 	"switchyard/internal/service/audit"
 	"switchyard/internal/service/binding"
+	"switchyard/internal/service/console"
 	"switchyard/internal/service/currentintent"
 	egressservice "switchyard/internal/service/egress"
 	"switchyard/internal/service/inventory"
@@ -232,6 +233,14 @@ func runServe(args []string) error {
 		return fmt.Errorf("preview controller: %w", err)
 	}
 	controlAuth := controlAuthenticator{browser: auth, grpc: clientmtls.Authenticator{}}
+	grantLedger, err := postgres.NewGrantLedger(pool)
+	if err != nil {
+		return fmt.Errorf("console directory ledger: %w", err)
+	}
+	directoryService, err := console.New(controlAuth, consoleDirectoryQuery{store: store, ledger: grantLedger, authorizer: authz, intents: ciService})
+	if err != nil {
+		return fmt.Errorf("console directory: %w", err)
+	}
 	auditProjection := postgres.NewAuditProjection(pool)
 	auditQuery, err := controller.NewAuditQueryService(store, authz)
 	if err != nil {
@@ -329,6 +338,9 @@ func runServe(args []string) error {
 	}
 	httpServer.Handle("/v1/inventory/interface:confirm", confirmationHTTP)
 	httpServer.HandlePrefix("/self-service/", admission.guard(browser))
+	if err := console.RegisterHTTP(httpServer, directoryService); err != nil {
+		return fmt.Errorf("register console directory: %w", err)
+	}
 	if err := currentintent.RegisterHTTP(httpServer, currentIntentService); err != nil {
 		return fmt.Errorf("register current intent HTTP: %w", err)
 	}

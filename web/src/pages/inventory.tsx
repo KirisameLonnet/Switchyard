@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Descriptions, Drawer, Form, Modal, Space, Table, Tabs, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import ProForm, { ProFormText } from '@ant-design/pro-form';
+import ProForm, { ProFormSelect, ProFormText } from '@ant-design/pro-form';
+import { useConsoleDirectory } from '../api/console-directory';
 import { ControlError, logout } from '../api/control';
 import { confirmInterface, confirmationRequest, inventoryMessage, listInventory } from '../api/inventory';
 import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, InventoryQuery, ObservedInterface } from '../api/inventory';
@@ -23,6 +24,7 @@ const label = (labels: Record<string, string>, key?: string, fallback = '未知'
 const scopeURL = (route: string, tenantId?: string, nodeId?: string) => `${route}?${new URLSearchParams({ tenantId: tenantId ?? '', ...(nodeId ? { nodeId } : {}) })}`;
 
 export default function InventoryPage() {
+  const directory = useConsoleDirectory();
   const roles = location.pathname === '/subjects';
   const [kind, setKind] = useState<CatalogKind>(() => roles ? 'subjects' : new URLSearchParams(location.search).get('nodeId') ? 'interfaces' : 'nodes');
   const [form] = Form.useForm<Fields>();
@@ -43,6 +45,14 @@ export default function InventoryPage() {
     const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => { clearInterval(timer); sequence.current++; request.current?.abort(); };
   }, []);
+  useEffect(() => {
+    if (directory.loading || directory.problem || !directory.tenantId) return;
+    const operation = kind === 'subjects' ? 'inventory.list-subjects' : 'inventory.list-interfaces';
+    const nodes = directory.resources.filter(r => r.operations.includes(operation));
+    const nodeId = initial.nodeId || nodes[0]?.resourceId || '';
+    form.setFieldsValue({ tenantId: directory.tenantId, nodeId });
+    if (kind === 'nodes' || nodeId) void search({ tenantId: directory.tenantId, nodeId });
+  }, [directory, kind]);
 
   function clear() {
     sequence.current++;
@@ -74,7 +84,7 @@ export default function InventoryPage() {
   }
 
   function search(fields: Fields) {
-    const query: InventoryQuery = { tenantId: fields.tenantId.trim(), kind,
+    const query: InventoryQuery = { tenantId: directory.tenantId, kind,
       ...(kind !== 'nodes' ? { nodeId: fields.nodeId?.trim() } : {}),
       ...(kind === 'interfaces' && fields.namespaceId?.trim() ? { namespaceId: fields.namespaceId.trim() } : {}),
       ...(kind === 'subjects' && fields.ingressPointId?.trim() ? { ingressPointId: fields.ingressPointId.trim() } : {}),
@@ -137,7 +147,7 @@ export default function InventoryPage() {
     { title: '详情', key: 'details', render: (_, row) => <Button type="link" disabled={!!busy} aria-label={`查看接口 ${row.observedInterface?.interface?.nativeName}`} onClick={() => setSelected(row.observedInterface)}>查看</Button> },
   ];
 
-  return <ConsoleLayout page={roles ? 'subjects' : 'nodes'} context={result && [result.query.tenantId, ...(result.query.nodeId ? [result.query.nodeId] : [])]}
+  return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(result?.query.nodeId ? [result.query.nodeId] : [])]}
     busy={!!busy} loggingOut={busy === 'logout'} onLogout={exitSession}>
     <h1>{roles ? '接入角色' : '节点与接口'}</h1>
     {!roles && <Tabs activeKey={kind} onChange={key => { clear(); setKind(key as CatalogKind); }} items={[{ key: 'nodes', label: '节点' }, { key: 'interfaces', label: '接口' }]} />}
@@ -145,9 +155,9 @@ export default function InventoryPage() {
     {notice && <Alert className="policy-alert" type="info" showIcon message={notice} />}
     <Card className="policy-scope">
       <ProForm<Fields> form={form} layout="inline" initialValues={initial} onFinish={search} disabled={!!busy || !!consent}
-        onValuesChange={clear} submitter={{ searchConfig: { submitText: '查询清单' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'load' } }}>
-        <ProFormText name="tenantId" label="租户 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />
-        {kind !== 'nodes' && <ProFormText name="nodeId" label="节点 ID" rules={[{ required: true, whitespace: true, max: 1024 }]} />}
+        onValuesChange={clear} submitter={{ searchConfig: { submitText: '查询清单' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'load', 'aria-label': '查询清单' } }}>
+        {kind !== 'nodes' && <ProFormSelect name="nodeId" label="节点" rules={[{ required: true }]} width={280}
+          options={directory.resources.filter(r => r.operations.includes(kind === 'subjects' ? 'inventory.list-subjects' : 'inventory.list-interfaces')).map(r => ({ label: r.alias || r.resourceId, value: r.resourceId }))} />}
         {kind === 'interfaces' && <ProFormText name="namespaceId" label="命名空间筛选" fieldProps={{ maxLength: 1024 }} />}
         {kind === 'subjects' && <ProFormText name="ingressPointId" label="接入点筛选" fieldProps={{ maxLength: 1024 }} />}
       </ProForm>

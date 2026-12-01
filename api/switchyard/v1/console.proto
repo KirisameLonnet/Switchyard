@@ -1,0 +1,51 @@
+syntax = "proto3";
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// Directories contain the authenticated actor's exact grants only. They do
+// not authorize subsequent operations, which always check their own fence.
+service ConsoleDirectoryService {
+  rpc ListConsoleTenants(ListConsoleTenantsRequest) returns (ListConsoleTenantsResponse) {
+    option (google.api.http) = { get: "/v1/console/tenants" };
+  }
+  rpc ListConsoleResources(ListConsoleResourcesRequest) returns (ListConsoleResourcesResponse) {
+    option (google.api.http) = { get: "/v1/console/resources" };
+  }
+}
+message ListConsoleTenantsRequest {}
+message ConsoleTenant {
+  string tenant_id = 1;
+  // Empty when no independent alias has been configured; display the ID.
+  string alias = 2;
+  uint64 authorization_revision = 3;
+}
+message ListConsoleTenantsResponse {
+  repeated ConsoleTenant tenants = 1;
+  // False if an authorization snapshot could not be verified. No ID from
+  // that snapshot is disclosed; missing entries do not prove absence.
+  bool complete = 2;
+}
+message ListConsoleResourcesRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+message ConsoleResource {
+  string resource_id = 1;
+  repeated string operations = 2;
+  // policy, node, role-binding, object-library, egress-target, scope, or other.
+  string kind = 3;
+  // Policy revision: 0 means authorized but not yet published. Absent for
+  // resources whose current value is obtained via a separate point read.
+  optional uint64 revision = 4;
+  string alias = 5;
+  // ready, unpublished, unavailable, or point-read for non-policy resources.
+  string availability = 6;
+}
+message ListConsoleResourcesResponse {
+  string tenant_id = 1;
+  uint64 authorization_revision = 2;
+  repeated ConsoleResource resources = 3;
+}

@@ -301,7 +301,7 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
           disabled: cap?.disabled,
           label: cap?.disabled && cap.reason
             ? <Tooltip title={cap.reason}><span>{item.label}</span></Tooltip>
-            : <a href={item.key}>{item.label}</a>,
+            : <a href={tenant.id ? `${item.key}?${new URLSearchParams({ tenantId: tenant.id })}` : item.key}>{item.label}</a>,
         };
       }),
   })).filter((g) => g.children.length > 0);
@@ -322,13 +322,13 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
         <Dropdown trigger={['click']} menu={{
           items: tenants.map((t) => ({
             key: t.id,
-            label: <span>{t.alias} <span className="sy-mono sy-tenant-pill__id">{t.id.slice(0, 8)}</span></span>,
+            label: <span>{t.alias}{t.alias !== t.id && <> <span className="sy-mono sy-tenant-pill__id">{t.id.slice(0, 8)}</span></>}</span>,
             onClick: () => onSwitchTenant?.(t.id),
           })),
         }}>
           <button type="button" className="sy-tenant-pill" disabled={!onSwitchTenant || tenants.length === 0} aria-label={`当前租户 ${tenant.alias}`}>
             <span className="sy-tenant-pill__dot" aria-hidden />{tenant.alias}
-            <span className="sy-mono sy-tenant-pill__id">{tenant.id.slice(0, 8)}</span><SwapOutlined />
+            {tenant.alias !== tenant.id && <span className="sy-mono sy-tenant-pill__id">{tenant.id.slice(0, 8)}</span>}<SwapOutlined />
           </button>
         </Dropdown>
         <Breadcrumb className="sy-scope" items={scope.map(s => ({ title: s.href ? <a href={s.href}>{s.title}</a> : s.title }))} />

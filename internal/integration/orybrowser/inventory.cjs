@@ -10,11 +10,18 @@ module.exports = async function verifyInventory(page, stage) {
   const data = JSON.parse(await fs.readFile(path.join(directory, 'inventory-console-data.json'), 'utf8'));
   const first = data.first, second = data.second;
   const button = name => page.getByRole('button', { name, exact: true });
-  const query = () => button('查询清单').click();
+  const query = async () => {
+    try { await button('查询清单').click(); }
+    catch (error) { console.error('inventory query page', page.url(), await page.locator('button[type="submit"]').evaluateAll(buttons => buttons.map(b => b.outerHTML))); throw error; }
+  };
   const table = () => page.getByRole('table');
   async function fill(scope) {
-    await page.getByLabel('租户 ID', { exact: true }).fill(scope.tenantId);
-    if (await page.getByLabel('节点 ID', { exact: true }).count()) await page.getByLabel('节点 ID', { exact: true }).fill(scope.nodeId);
+    const current = new URL(page.url());
+    const interfaces = current.pathname === '/nodes' && await page.getByRole('tab', { name: '接口', exact: true }).getAttribute('aria-selected') === 'true';
+    const params = new URLSearchParams({ tenantId: scope.tenantId });
+    if (current.pathname === '/subjects' || interfaces) params.set('nodeId', scope.nodeId);
+    await page.goto(`${current.origin}${current.pathname}?${params}`);
+    await button('查询清单').waitFor();
   }
 
   stage('real node list and point-local subjects');
@@ -22,16 +29,19 @@ module.exports = async function verifyInventory(page, stage) {
   await fill(first); await query();
   await table().getByRole('cell', { name: first.namespaceId, exact: true }).waitFor();
   await page.getByRole('link', { name: '查看角色', exact: true }).click();
-  assert.equal(await page.getByLabel('节点 ID', { exact: true }).inputValue(), first.nodeId);
+  await page.locator('.ant-select-selection-item').filter({ hasText: first.nodeId }).waitFor();
   await query();
   await table().getByRole('cell', { name: '设备别名 access-point/α', exact: true }).waitFor();
   await table().getByRole('cell', { name: '设备别名 independent-point/β', exact: true }).waitFor();
   assert.equal(await table().getByText('未托管', { exact: true }).count(), 2);
 
   stage('scope edit clears old protected rows before any request');
-  await page.getByLabel('租户 ID', { exact: true }).fill(second.tenantId);
+  await page.getByRole('button', { name: `当前租户 ${first.tenantId}` }).click();
+  await page.getByRole('menuitem').filter({ hasText: second.tenantId }).click();
+  await page.getByText('second fleet access-point/α', { exact: true }).waitFor();
   assert.equal(await page.getByText('设备别名 access-point/α', { exact: true }).count(), 0);
-  await query(); // The old node belongs to the other tenant.
+  // A forged cross-tenant deep link still must fail on the real API.
+  await page.goto(`${new URL(page.url()).origin}/subjects?${new URLSearchParams({ tenantId: second.tenantId, nodeId: first.nodeId })}`);
   await page.getByText('当前账户没有此范围的查询或确认权限。', { exact: true }).waitFor();
   assert.equal(await table().count(), 0);
   await fill(second); await query();

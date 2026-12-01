@@ -56,9 +56,7 @@ async function main() {
     }
 
     async function read(page, tenant) {
-      await page.getByLabel('租户 ID', { exact: true }).fill(tenant);
-      await page.getByLabel('策略资源 ID', { exact: true }).fill('policy');
-      await page.getByRole('button', { name: '读取策略', exact: true }).click();
+      await page.goto(`${origin}/policies?${new URLSearchParams({ tenantId: tenant, resourceId: 'policy' })}`);
     }
 
     async function draft(page, source, changesTraffic = false) {
@@ -185,14 +183,13 @@ async function main() {
     await openHistory.click();
     await details(5).waitFor();
     stage = 'other granted resource lacks independent history access';
-    const tenant = first.getByLabel('租户 ID', { exact: true });
-    await tenant.fill('tenant-control');
+    await first.goto(`${origin}/installations?tenantId=tenant-control&resourceId=policy`);
     assert.equal(await rows.count(), 0);
     await openHistory.click();
     await first.getByText('当前账户没有访问此资源的权限。').waitFor();
     assert.equal(await rows.count(), 0);
     stage = 'history returns after restoring original scope';
-    await tenant.fill('tenant-a');
+    await first.goto(`${origin}/installations?tenantId=tenant-a&resourceId=policy`);
     await openHistory.click();
     await details(5).waitFor();
 
