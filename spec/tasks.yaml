@@ -14447,3 +14447,19 @@ tasks:
     originKey: vv:icsm-1160:evidence
     dependsOn:
       - icsm-1169
+  - id: icsm-1171
+    title: 搭建持久 GNS3 宿舍公司十五客户端网络并验证接入发现与多出口策略
+    status: ready
+    priority: high
+    intent: verify
+    description: 用户授权隔离 GNS3 实验：OpenWrt 与 OPNsense 各自 WAN，站点间真实 WireGuard；两台路由器分别接入共五个 WireGuard 客户端及各五个 LAN 客户端；两个 Linux TUN 出口、仅经这两个出口可达且只在 WRT 侧连接的家宽节点、按真实源地址拒绝其他访问并报警的测试网站。通过 Switchyard 原生采集验证十五个客户端作用域，并逐客户端下发国内直出、国外全出、分流及家宽链路策略，包含 OPNsense 经站点隧道使用 WRT 家宽链路及直连拒绝。保留运行项目和逐客户端数据包证据；不得以手写模拟规则宣称产品安装成功。翻墙实现不限定协议，向路由器暴露 TUN 接口；不触及真实网络。
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: gpt-personal-network-lab@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T13:53:23.485Z
+      until: 2026-12-02T01:53:23.485Z
+      epoch: 1
