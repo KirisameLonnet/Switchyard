@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -33,6 +34,7 @@ import (
 	"switchyard/internal/auth/clientmtls"
 	"switchyard/internal/auth/oryauth"
 	"switchyard/internal/controller"
+	"switchyard/internal/observability"
 	"switchyard/internal/service/binding"
 	"switchyard/internal/service/currentintent"
 	egressservice "switchyard/internal/service/egress"
@@ -46,6 +48,8 @@ import (
 // serveConfig is the control-plane assembly configuration. Deployment
 // supplies every field; this service adds no defaults it cannot verify.
 type serveConfig struct {
+	ProbeListen        string                        `json:"probeListen,omitempty"`
+	Compiler           *serveCompiler                `json:"compiler,omitempty"`
 	HTTPListen         string                        `json:"httpListen"`
 	BrowserOrigin      string                        `json:"browserOrigin"`
 	GRPC               serveGRPC                     `json:"grpc"`
@@ -106,15 +110,23 @@ type servePG struct {
 func runServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	configPath := fs.String("config", "", "control-plane assembly configuration file")
+	component := fs.String("component", string(componentAll), "all, api, compiler, or coordinator")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *configPath == "" || fs.NArg() != 0 {
 		return fmt.Errorf("serve requires -config")
 	}
-	c, err := readServeConfig(*configPath)
+	mode := serveComponent(*component)
+	c, err := readServeComponentConfig(*configPath, mode)
 	if err != nil {
 		return err
+	}
+	switch mode {
+	case componentCompiler:
+		return serveCompilerWorker(c)
+	case componentCoordinator:
+		return serveCoordinatorWorker(c)
 	}
 	serverTLS, err := tls.LoadX509KeyPair(c.TLSCertFile, c.TLSKeyFile)
 	if err != nil {
@@ -130,18 +142,20 @@ func runServe(args []string) error {
 	}
 	bootCtx, bootCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer bootCancel()
-	store, closeStore, err := openFencedStore(bootCtx, c.ETCD, c.Recovery)
+	store, closeStore, err := openRuntimeStore(bootCtx, c)
 	if err != nil {
 		return err
 	}
 	defer closeStore()
-	objects, err := openReleaseObjects(c.ReleaseObjects)
-	if err != nil {
-		return err
-	}
-	if objects != nil {
-		defer objects.CloseIdleConnections()
-		store = store.WithReleaseObjects(objects)
+	var checkCompiler func(context.Context) error
+	if c.Compiler != nil {
+		remote, err := c.Compiler.client()
+		if err != nil {
+			return err
+		}
+		defer remote.Close()
+		checkCompiler = remote.Check
+		store = store.WithCompiler(remote)
 	}
 	pool, err := pgxpool.New(context.Background(), c.Postgres.DSN)
 	if err != nil {
@@ -261,7 +275,7 @@ func runServe(args []string) error {
 	httpServer := khttp.NewServer(
 		khttp.Listener(listeners[0]),
 		khttp.Timeout(15*time.Second),
-		khttp.Filter(auth.GuardHTTP),
+		khttp.Filter(observeControlHTTP, auth.GuardHTTP),
 		khttp.TLSConfig(&tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS}}),
 	)
 	httpServer.ReadHeaderTimeout = 3 * time.Second
@@ -328,28 +342,28 @@ func runServe(args []string) error {
 		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS},
 		ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clientRoots,
 	})
-	releaseGRPC, err := release.NewGRPCServerWithConfigurations(releaseService, bindingService, objectLibraryService, egressTargetService, serverCreds)
+	releaseGRPC, err := release.NewGRPCServerWithConfigurations(releaseService, bindingService, objectLibraryService, egressTargetService, serverCreds, observability.GRPC)
 	if err != nil {
 		return fmt.Errorf("release gRPC server: %w", err)
 	}
-	currentIntentGRPC, err := currentintent.NewGRPCServer(currentIntentService, serverCreds)
+	currentIntentGRPC, err := currentintent.NewGRPCServer(currentIntentService, serverCreds, observability.GRPC)
 	if err != nil {
 		return fmt.Errorf("current intent gRPC server: %w", err)
 	}
 	var workGRPC grpcServer
 	if len(c.RoutedReceiptNodes) == 0 {
-		workGRPC, err = work.NewGRPCServer(workService, serverCreds)
+		workGRPC, err = work.NewGRPCServer(workService, serverCreds, observability.GRPC)
 	} else {
 		receipts, receiptErr := work.NewRoutedReceiptService(clientmtls.Authenticator{}, store, c.RoutedReceiptNodes)
 		if receiptErr != nil {
 			return fmt.Errorf("routed receipt service: %w", receiptErr)
 		}
-		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts, serverCreds)
+		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts, serverCreds, observability.GRPC)
 	}
 	if err != nil {
 		return fmt.Errorf("work gRPC server: %w", err)
 	}
-	previewGRPC, err := preview.NewGRPCServer(previewService, serverCreds)
+	previewGRPC, err := preview.NewGRPCServer(previewService, serverCreds, observability.GRPC)
 	if err != nil {
 		return fmt.Errorf("preview gRPC server: %w", err)
 	}
@@ -367,7 +381,7 @@ func runServe(args []string) error {
 			}
 			observers = append(observers, observer)
 		}
-		inventoryGRPC, err := inventory.NewGRPCServer(inventoryService, serverCreds, observers...)
+		inventoryGRPC, err := inventory.NewObservedGRPCServer(inventoryService, serverCreds, observability.GRPC, observers...)
 		if err != nil {
 			return fmt.Errorf("inventory gRPC server: %w", err)
 		}
@@ -376,6 +390,32 @@ func runServe(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	probe, err := startRuntimeProbe(ctx, c.ProbeListen, func(ctx context.Context) error {
+		if err := store.CheckControlWriter(ctx); err != nil {
+			return err
+		}
+		if err := pool.Ping(ctx); err != nil {
+			return err
+		}
+		if err := admininit.VerifySealedSocket(c.BootstrapSocket); err != nil {
+			return err
+		}
+		verify := providerVerifier
+		if verify == nil {
+			verify = func(tls.ConnectionState) error { return nil }
+		}
+		if err := oryauth.CheckProductionPeer(ctx, c.Ory.Whoami, roots, verify); err != nil {
+			return err
+		}
+		if checkCompiler != nil {
+			return checkCompiler(ctx)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	defer probe.close()
 	coordinator := startRoutedCoordinator(ctx, store, c.RoutedCoordinator)
 	bindingCoordinator := startBindingCoordinator(ctx, store, c.BindingCoordinator)
 
@@ -386,24 +426,48 @@ func runServe(args []string) error {
 	}
 	select {
 	case <-ctx.Done():
+	case err = <-probe.errors:
 	case err = <-serveErrors:
 		if err == nil {
 			err = errors.New("control plane listener stopped unexpectedly")
 		}
 	}
 	stop()
-	coordinator.Wait()
-	bindingCoordinator.Wait()
-	for _, server := range grpcServers {
-		server.Stop()
-	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	drained := make(chan struct{})
+	go func() {
+		drainControlGRPC(shutdown, grpcServers)
+		close(drained)
+	}()
 	if closeErr := httpServer.Stop(shutdown); closeErr != nil && !errors.Is(closeErr, http.ErrServerClosed) {
 		_ = httpServer.Close()
 		err = errors.Join(err, closeErr)
 	}
+	<-drained
+	coordinator.Wait()
+	bindingCoordinator.Wait()
 	return err
+}
+
+func drainControlGRPC(ctx context.Context, servers []grpcServer) {
+	var workers sync.WaitGroup
+	for _, server := range servers {
+		workers.Go(server.GracefulStop)
+	}
+	done := make(chan struct{})
+	go func() {
+		workers.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		for _, server := range servers {
+			server.Stop()
+		}
+		<-done
+	}
 }
 
 type controlAuthenticator struct {
@@ -420,6 +484,7 @@ func (a controlAuthenticator) Authenticate(ctx context.Context) (inventory.Princ
 
 type grpcServer interface {
 	Serve(net.Listener) error
+	GracefulStop()
 	Stop()
 }
 
@@ -443,6 +508,10 @@ func closeControlListeners(listeners []net.Listener) {
 }
 
 func readServeConfig(path string) (serveConfig, error) {
+	return readServeComponentConfig(path, componentAll)
+}
+
+func readServeComponentConfig(path string, component serveComponent) (serveConfig, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return serveConfig{}, fmt.Errorf("read serve config: %w", err)
@@ -456,12 +525,34 @@ func readServeConfig(path string) (serveConfig, error) {
 	if dec.Decode(new(any)) != io.EOF {
 		return serveConfig{}, errors.New("trailing data in serve configuration")
 	}
-	if strings.TrimSpace(c.HTTPListen) == "" || c.BrowserOrigin == "" || c.GRPC.CurrentIntent == "" || c.GRPC.Release == "" || c.GRPC.Work == "" || c.GRPC.Preview == "" || c.GRPC.ClientCAPEM == "" ||
-		c.TLSCertFile == "" || c.TLSKeyFile == "" || c.BootstrapSocket == "" ||
-		c.ETCD.Root == "" || len(c.ETCD.Endpoints) == 0 || c.ETCD.CAPEM == "" ||
-		c.Ory.Whoami == "" || c.Ory.CookieName == "" || c.Ory.PrincipalBinding == "" || c.Ory.CAPEM == "" ||
-		c.Recovery.HeadKey == "" || c.Recovery.ClusterID == 0 || c.Recovery.AuthorityID == "" || c.Recovery.Epoch == "" ||
-		c.Postgres.DSN == "" || c.Postgres.Key == "" {
+	switch component {
+	case componentCompiler:
+		if c.Compiler == nil {
+			return serveConfig{}, errors.New("compiler config incomplete")
+		}
+		return c, nil
+	case componentCoordinator:
+		if len(c.RoutedCoordinator)+len(c.BindingCoordinator) == 0 {
+			return serveConfig{}, errors.New("coordinator requires configured resource scopes")
+		}
+	case componentAPI:
+		if c.Compiler == nil || len(c.RoutedCoordinator)+len(c.BindingCoordinator) != 0 {
+			return serveConfig{}, errors.New("API component requires a compiler endpoint and separate coordinator scopes")
+		}
+	case componentAll:
+	default:
+		return serveConfig{}, errors.New("unknown serve component")
+	}
+	if c.ETCD.Root == "" || len(c.ETCD.Endpoints) == 0 || c.ETCD.CAPEM == "" ||
+		c.Recovery.HeadKey == "" || c.Recovery.ClusterID == 0 || c.Recovery.AuthorityID == "" || c.Recovery.Epoch == "" {
+		return serveConfig{}, errors.New("serve config incomplete")
+	}
+	if component != componentCoordinator &&
+		(strings.TrimSpace(c.HTTPListen) == "" || c.BrowserOrigin == "" || c.GRPC.CurrentIntent == "" ||
+			c.GRPC.Release == "" || c.GRPC.Work == "" || c.GRPC.Preview == "" || c.GRPC.ClientCAPEM == "" ||
+			c.TLSCertFile == "" || c.TLSKeyFile == "" || c.BootstrapSocket == "" ||
+			c.Ory.Whoami == "" || c.Ory.CookieName == "" || c.Ory.PrincipalBinding == "" || c.Ory.CAPEM == "" ||
+			c.Postgres.DSN == "" || c.Postgres.Key == "") {
 		return serveConfig{}, errors.New("serve config incomplete")
 	}
 	if err := validateRoutedCoordinator(c.RoutedCoordinator); err != nil {

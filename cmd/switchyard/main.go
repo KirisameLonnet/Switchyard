@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,8 @@ import (
 	"io"
 	"os"
 	"strings"
+	"switchyard/internal/observability"
+	"time"
 	"unicode/utf8"
 
 	"switchyard/internal/compiler"
@@ -66,10 +69,23 @@ type snapshot struct {
 }
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	if err := runProgram(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func runProgram(args []string) error {
+	shutdown, err := observability.ConfigureTracing(context.Background())
+	if err != nil {
+		return fmt.Errorf("configure tracing: %w", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		_ = shutdown(ctx)
+	}()
+	return run(args, os.Stdout)
 }
 
 func run(args []string, out io.Writer) error {

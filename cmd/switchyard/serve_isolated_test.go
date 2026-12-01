@@ -448,8 +448,15 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}
 	}
 	const replicaOne, replicaTwo = "127.0.0.1:8443", "127.0.0.1:8444"
+	if os.Getenv("SWITCHYARD_SPLIT_SERVE") == "1" {
+		config = startSplitServeTestWorkers(t, ctx, dir, config)
+		config.ProbeListen = "127.0.0.1:19093"
+	}
 	firstReplica := startServeTestReplica(t, ctx, dir, config, replicaOne)
 	peerConfig := config
+	if config.ProbeListen != "" {
+		peerConfig.ProbeListen = "127.0.0.1:19094"
+	}
 	if mode == objectLibraryServeMode {
 		peerConfig.GRPC.Release = objectLibrarySecondGRPC
 	}
@@ -476,6 +483,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		peerConfig.GRPC.Work = net.JoinHostPort(routedWorkControlAddress, "8555")
 	}
 	secondReplica := startServeTestReplica(t, ctx, dir, peerConfig, replicaTwo)
+	if config.ProbeListen != "" {
+		verifyServeTestOperations(t, ctx, config.ProbeListen)
+		verifyServeTestOperations(t, ctx, peerConfig.ProbeListen)
+	}
 	if conflictBrowser || mixedBrowser {
 		writeServeTestFile(t, "/tmp/console-ready", []byte("ready\n"))
 	}
@@ -1561,7 +1572,11 @@ func startServeTestReplica(t *testing.T, ctx context.Context, dir string, config
 	config.HTTPListen = address
 	file := filepath.Join(dir, "serve-"+strings.ReplaceAll(address, ":", "-")+".json")
 	writeServeTestJSON(t, file, config)
-	cmd := exec.CommandContext(ctx, "/tmp/switchyard", "serve", "--config", file)
+	component := componentAll
+	if config.Compiler != nil {
+		component = componentAPI
+	}
+	cmd := exec.CommandContext(ctx, "/tmp/switchyard", "serve", "--component", string(component), "--config", file)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

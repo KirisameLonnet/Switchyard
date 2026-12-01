@@ -13,6 +13,7 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/compiler"
+	"switchyard/internal/compileworker"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
@@ -209,22 +210,32 @@ func releaseSnapshots(inputs domain.CompilationInputs, nextRevision uint64, cont
 	}, nil
 }
 
-func compileRelease(inputs domain.CompilationInputs, nextRevision uint64, content []byte) ([]byte, string, error) {
+// WithCompiler returns an assembly-time copy that sends frozen inputs to the executor.
+func (s *Store) WithCompiler(executor compileworker.Executor) *Store {
+	configured := *s
+	configured.compiler = executor
+	return &configured
+}
+
+func (s *Store) compile(ctx context.Context, request compileworker.Request) ([]byte, string, error) {
+	executor := s.compiler
+	if executor == nil {
+		executor = compileworker.Local{}
+	}
+	result, err := executor.Compile(ctx, request)
+	return result.Artifact, result.PlanHash, err
+}
+
+func (s *Store) compileRelease(ctx context.Context, inputs domain.CompilationInputs, nextRevision uint64, content []byte, operationID string) ([]byte, string, error) {
 	if err := compiler.ValidateCompilationRoleReservation(inputs); err != nil {
-		return nil, "", err
+		return nil, "", controller.RejectCompilation(err)
 	}
 	version, snapshots, err := releaseSnapshots(inputs, nextRevision, content)
 	if err != nil {
-		return nil, "", err
+		return nil, "", controller.RejectCompilation(err)
 	}
-	artifact, hash, err := compiler.CompileArtifact(inputs.TenantID, version, snapshots)
-	if err != nil {
-		return nil, "", err
-	}
-	if len(artifact) > controller.MaxWorkArtifactBytes {
-		return nil, "", compiler.ErrCompile
-	}
-	return artifact, hash, nil
+	return s.compile(ctx, compileworker.Request{Kind: compileworker.Policy, OperationID: operationID,
+		TenantID: inputs.TenantID, CompilerVersion: version, Snapshots: snapshots})
 }
 
 func digestBytes(content []byte) string {
@@ -302,9 +313,9 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if err != nil || inputs.Generation == 0 {
 		return "", err
 	}
-	artifact, hash, err := compileRelease(inputs, request.ExpectedRevision+1, request.Content)
+	artifact, hash, err := s.compileRelease(ctx, inputs, request.ExpectedRevision+1, request.Content, request.RequestID)
 	if err != nil {
-		return "", controller.RejectCompilation(err)
+		return "", err
 	}
 	if len(artifact) > maxReleaseArtifact && s.releaseObjects == nil {
 		return "", controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Field: "storage.releaseObjects", Details: "large publication storage is unavailable"})
@@ -337,9 +348,9 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	if inputs.Generation == 0 || request.PlanHash == "" {
 		return result, controller.ErrPlanConflict
 	}
-	artifact, hash, err := compileRelease(inputs, next, request.Content)
+	artifact, hash, err := s.compileRelease(ctx, inputs, next, request.Content, request.RequestID)
 	if err != nil {
-		return result, controller.RejectCompilation(err)
+		return result, err
 	}
 	if hash != request.PlanHash {
 		return result, controller.ErrPlanConflict

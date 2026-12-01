@@ -1,0 +1,18 @@
+#!/bin/sh
+
+# PROVIDE: switchyard_stages
+# REQUIRE: NETWORKING switchyard_gateway
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name=switchyard_stages
+rcvar=switchyard_stages_enable
+load_rc_config "$name"
+: "${switchyard_stages_enable:=NO}"
+
+pidfile=/var/run/switchyard_stages.pid
+command=/usr/sbin/daemon
+required_files="/usr/local/sbin/switchyard /usr/local/etc/switchyard/node.json /usr/local/etc/switchyard/node.seed /usr/local/etc/switchyard/management.json"
+command_args="-r -R 2 -P $pidfile -S -T switchyard-stages /usr/local/sbin/switchyard node-opnsense-follow-stages --config /usr/local/etc/switchyard/node.json --sign-key /usr/local/etc/switchyard/node.seed --management /usr/local/etc/switchyard/management.json"
+run_rc_command "$1"

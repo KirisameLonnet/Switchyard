@@ -23,6 +23,7 @@ import (
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	"switchyard/internal/compileworker"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
@@ -44,6 +45,7 @@ type Store struct {
 	root           string
 	writer         *WriterFence
 	releaseObjects releaseObjectStore
+	compiler       compileworker.Executor
 }
 
 var _ controller.CommitStore = (*Store)(nil)

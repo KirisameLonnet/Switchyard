@@ -1,0 +1,207 @@
+{{- if not (has .Values.mode (list "single" "split")) -}}
+{{- fail "mode must be single or split" -}}
+{{- end -}}
+{{- $root := . -}}
+{{- $split := eq .Values.mode "split" -}}
+{{- $components := ternary (list "api" "compiler" "coordinator") (list "api") $split -}}
+{{- range $component := $components -}}
+{{- $work := index $root.Values $component -}}
+{{- $name := printf "%s-%s" (include "switchyard.name" $root) $component -}}
+{{- $selector := include "switchyard.selector" (dict "root" $root "component" $component) -}}
+{{- $s3 := $work.releaseObjectCredentialsKey | default "" }}
+{{- if not (has "config.json" $work.configFiles) }}
+{{- fail (printf "%s.configFiles must include config.json" $component) }}
+{{- end }}
+{{- if and $s3 (has $s3 $work.configFiles) }}
+{{- fail (printf "%s.configFiles must exclude releaseObjectCredentialsKey" $component) }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $selector | nindent 4 }}
+spec:
+  replicas: {{ $work.replicas }}
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- $selector | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- $selector | nindent 8 }}
+      annotations:
+        switchyard.dev/config-revision: {{ $work.configRevision | quote }}
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/metrics"
+        prometheus.io/port: {{ $root.Values.probePort | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $root.Values.identity.runAsUser }}
+        runAsGroup: {{ $root.Values.identity.runAsGroup }}
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: {{ $root.Values.topologyKey | quote }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- $selector | nindent 14 }}
+      {{- if $s3 }}
+      initContainers:
+        - name: stage-object-credentials
+          image: {{ $root.Values.configStagingImage | quote }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              umask 077
+              mkdir -p /stage/private
+              cat /source/credentials.json > /stage/private/credentials.json
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+          securityContext:
+            {{- include "switchyard.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: object-source
+              mountPath: /source
+              readOnly: true
+            - name: object-credentials
+              mountPath: /stage
+      {{- end }}
+      containers:
+        - name: switchyard
+          image: {{ required "image.reference is required" $root.Values.image.reference | quote }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          args: ["serve", "--component", {{ ternary $component "all" $split | quote }}, "--config", "/etc/switchyard/config.json"]
+          {{- if $root.Values.traceEndpoint }}
+          env:
+            - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+              value: {{ $root.Values.traceEndpoint | quote }}
+          {{- end }}
+          securityContext:
+            {{- include "switchyard.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml $work.resources | nindent 12 }}
+          ports:
+            - name: operations
+              containerPort: {{ $root.Values.probePort }}
+              protocol: TCP
+            {{- include "switchyard.ports" (dict "root" $root "component" $component "field" "containerPort") | trim | nindent 12 }}
+          startupProbe:
+            httpGet: {path: /livez, port: operations}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /livez, port: operations}
+            periodSeconds: 10
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet: {path: /readyz, port: operations}
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 2
+          volumeMounts:
+            - name: config
+              mountPath: /etc/switchyard
+              readOnly: true
+            {{- if $s3 }}
+            - name: object-credentials
+              mountPath: /run/switchyard-objects
+              readOnly: true
+            {{- end }}
+            {{- if eq $component "api" }}
+            - name: sealed-bootstrap
+              mountPath: /run/switchyard-kratos
+              readOnly: true
+            {{- end }}
+        {{- if eq $component "api" }}
+        {{- $proxy := $root.Values.api.kratosProxy }}
+        - name: kratos-tcp
+          image: {{ $proxy.image | quote }}
+          command: ["socat"]
+          args:
+            - {{ printf "TCP4-LISTEN:%d,bind=127.0.0.1,reuseaddr,fork,max-children=64" (int $proxy.listen) | quote }}
+            - {{ printf "TCP:%s:%d,connect-timeout=2" (required "api.kratosProxy.host is required" $proxy.host) (int $proxy.port) | quote }}
+          resources:
+            requests: {cpu: 20m, memory: 16Mi}
+            limits: {cpu: 250m, memory: 64Mi}
+          securityContext:
+            {{- include "switchyard.containerSecurity" . | nindent 12 }}
+        {{- end }}
+      volumes:
+        - name: config
+          secret:
+            secretName: {{ required (printf "%s.secret is required" $component) $work.secret | quote }}
+            items:
+              {{- range $file := $work.configFiles }}
+              - key: {{ $file | quote }}
+                path: {{ $file | quote }}
+              {{- end }}
+            defaultMode: 0444
+        {{- if $s3 }}
+        - name: object-source
+          secret:
+            secretName: {{ $work.secret | quote }}
+            items:
+              - key: {{ $s3 | quote }}
+                path: credentials.json
+            defaultMode: 0444
+        - name: object-credentials
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        {{- end }}
+        {{- if eq $component "api" }}
+        - name: sealed-bootstrap
+          persistentVolumeClaim:
+            claimName: {{ required "api.bootstrapPVC is required" $work.bootstrapPVC | quote }}
+            readOnly: true
+        {{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $selector | nindent 4 }}
+spec:
+  {{- if gt (int $work.replicas) 1 }}
+  maxUnavailable: 1
+  {{- else }}
+  minAvailable: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- $selector | nindent 6 }}
+{{- if and (ne $component "coordinator") }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $selector | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- $selector | nindent 4 }}
+  ports:
+    {{- include "switchyard.ports" (dict "root" $root "component" $component "field" "port") | trim | nindent 4 }}
+{{- end }}
+{{- end }}

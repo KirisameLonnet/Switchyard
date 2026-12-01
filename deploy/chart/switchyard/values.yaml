@@ -1,0 +1,65 @@
+mode: split
+image:
+  reference: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+identity:
+  runAsUser: 65532
+  runAsGroup: 65532
+probePort: 9090
+traceEndpoint: ""
+topologyKey: kubernetes.io/hostname
+configStagingImage: busybox:1.37.0
+api:
+  replicas: 2
+  secret: ""
+  configFiles: [config.json]
+  configRevision: ""
+  bootstrapPVC: ""
+  kratosProxy:
+    image: alpine/socat:1.8.0.3
+    listen: 4433
+    host: ""
+    port: 4433
+  releaseObjectCredentialsKey: ""
+  ports:
+    https: 8443
+    current-intent: 8444
+    release: 8445
+    work: 8446
+    preview: 8447
+    inventory: 0
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
+compiler:
+  replicas: 2
+  secret: ""
+  configFiles: [config.json]
+  configRevision: ""
+  port: 9443
+  networkPolicy: true
+  resources:
+    requests:
+      cpu: 500m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
+coordinator:
+  replicas: 2
+  secret: ""
+  configFiles: [config.json]
+  configRevision: ""
+  releaseObjectCredentialsKey: ""
+  resources:
+    requests:
+      cpu: 200m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi

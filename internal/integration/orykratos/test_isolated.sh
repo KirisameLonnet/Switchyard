@@ -223,7 +223,7 @@ if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] |
   ory_nano_cpus=4000000000
   ory_pids=256
 fi
-ory=$(docker create --pull=never --network "container:$pg" --memory="$ory_memory" --cpus="$ory_cpus" --pids-limit="$ory_pids" --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve --sqa-opt-out -c /tmp/kratos.yaml)
+ory=$(docker create --pull=never --network "container:$pg" -e SWITCHYARD_SPLIT_SERVE="${SWITCHYARD_SPLIT_SERVE:-0}" --memory="$ory_memory" --cpus="$ory_cpus" --pids-limit="$ory_pids" --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve --sqa-opt-out -c /tmp/kratos.yaml)
 case "$ory" in *[!0-9a-f]*|'') ory=''; echo 'invalid Kratos container id' >&2; exit 1;; esac
 state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.PidsLimit}}' "$ory")
 if [ "$state" != "container:$pg|0|0|0|0|$ory_memory|$ory_nano_cpus|$ory_pids" ]; then printf 'Kratos isolation check failed: %s\n' "$state" >&2; exit 1; fi

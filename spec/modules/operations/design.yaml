@@ -33,6 +33,33 @@ designDescriptions:
 
           agent 原生部署于 WRT procd、Linux systemd、FreeBSD rc.d/configd 环境。Kubernetes 仅承载控制面，项目不成为 CNI，不接管 Pod 网络或
           Service 路由。控制面升级不重启 BIRD/PF/nft 转发路径。
+
+          同一 Switchyard 镜像可运行 `serve --component all|api|compiler|coordinator --config FILE`。默认
+          all 在同进程执行，Helm 的 split 模式分别部署 API、compiler 和 coordinator。API 仍负责从意图权威读取并固定
+          输入、鉴权、验证返回及提交 CAS；内部 v1 compiler 端点使用独立 mTLS，接受固定输入及候选字节，返回绑定请求
+          SHA-256 的制品或有界诊断。编译 worker 不需要 etcd、PostgreSQL 和 S3 凭据。协调副本只处理配置中明确列出的
+          资源，各副本共用权威事务，保持版本和执行栅栏。内部端点更改协议时需要可识别的版本。
+
+          Helm 接收独立托管的意图 etcd、恢复权威 etcd、产品 PostgreSQL、Kratos 和 S3 连接配置。各组件的 Secret
+          挂载到 /etc/switchyard，入口文件为 config.json；在 configFiles 列出各组件使用的配置和 TLS 文件名。Secret 不由 chart 渲染。更换 Secret 后更新对应的
+          configRevision 或更换 Secret 名称触发滚动，有 S3 时设置 releaseObjectCredentialsKey，制品凭据通过内存卷以 0600 放在 /run/switchyard-objects/private/credentials.json。正式
+          API 与 Kratos 共享可见的已封闭 admin socket 目录，PVC 投影为只读 /run/switchyard-kratos，目录权限
+          0700，UID 与运行身份一致。kratosProxy 是 TCP 透传至外部 Kratos 公共 HTTPS 端口，API 的
+          ory.whoami 使用本 Pod 的 https://127.0.0.1:4433，服务端证书包含此回环 IP 并继续由 API 验证。
+          Kubernetes 流量入口须保留原有 HTTPS、名称验证及各 gRPC 服务的客户端 mTLS。
+          首次运行前使用现有 PostgreSQL SQL 迁移、Kratos migrate、init-admin、provision-authority 和
+          authorize。Kratos 重建 admin socket 后用原初始化配置执行 init-admin --seal；Deployment 无初始化管理员的 hook。
+          对两个 etcd 集群分别备份并保留 authorityEpoch、独立 checkpoint、制品原字节及节点签名，恢复沿用独立权威握手。
+
+          Helm 工作件为 deploy/chart/switchyard，容器构建使用
+          docker build -f deploy/Dockerfile -t SWITCHYARD_IMAGE .。为各组件配置 probeListen=:9090 并与 chart 的
+          probePort 一致；各 API 和编译监听端口与 chart 相应 Service 声明一致。先用同套依赖加载已完成初始化的
+          Secret 和 PVC，再运行 helm upgrade --install RELEASE deploy/chart/switchyard -f VALUES --wait。
+          deploy/verification/rollout-quorum.sh 可对明确标记的一次性 Kubernetes 或 k3s 环境执行滚动及单成员故障演练，
+          演练需挂接实际的双栈流量和鉴权请求探测。Linux 可安装 deploy/systemd 中的阶段路由和角色绑定服务。
+          OpenWrt 使用现有 internal/platform/openwrt/native/switchyard_fw4 原生 procd 服务。OPNsense 使用现有
+          switchyard_gateway/configd 恢复边界及 deploy/opnsense/switchyard_stages 阶段跟随服务。
+
       - name: algorithm
         description: >
           规模目标为 20 个节点、1000
@@ -53,6 +80,14 @@ designDescriptions:
 
           流量日志按租户设置保留期和采样，默认聚合计数，避免完整访问 URL 和明文敏感内容。告警有明确对象、实际版本和恢复动作；版本差异与冲突可追踪到同一
           operationId。控制面失联时转发继续，告警恢复不自动改变策略意图。
+
+          运行组件的独立运维端口提供 /livez、/readyz 和 /metrics。活性反映进程监听；就绪核对对应组件需要的
+          控制面依赖。API 检查等效的权威镜像多数派读取、产品身份库、封闭 socket、Kratos HTTPS 和启用的
+          compiler 连接。协调器检查独立权威和意图镜像。监控通过部署网络采集，运维端口不由公共 Service 暴露。
+          提供有界的运行、API、编译、协调事件及 fenced 事务失败指标；operationId 作为 trace 属性，指标支持按注册 RPC
+          和固定组件名聚合。设置 OTEL_EXPORTER_OTLP_TRACES_ENDPOINT 启用 OTLP/HTTP trace 导出，API→compiler
+          和阶段 agent→Work gRPC 使用 W3C Trace Context。
+
     requiredViews:
       - resource
       - algorithm

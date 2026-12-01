@@ -167,11 +167,11 @@ func NewGRPCServer(service *Service, creds credentials.TransportCredentials, int
 	return newGRPCServer(service, nil, creds, interceptors...)
 }
 
-func NewGRPCServerWithReceipts(service *Service, receipts *RoutedReceiptService, creds credentials.TransportCredentials) (*grpc.Server, error) {
+func NewGRPCServerWithReceipts(service *Service, receipts *RoutedReceiptService, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {
 	if receipts == nil {
 		return nil, fmt.Errorf("configured routed receipt service is required")
 	}
-	return newGRPCServer(service, receipts, creds)
+	return newGRPCServer(service, receipts, creds, interceptors...)
 }
 
 func newGRPCServer(service *Service, receipts *RoutedReceiptService, creds credentials.TransportCredentials, interceptors ...grpc.UnaryServerInterceptor) (*grpc.Server, error) {

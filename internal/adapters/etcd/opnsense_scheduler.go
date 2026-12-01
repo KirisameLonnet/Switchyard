@@ -13,6 +13,7 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/observability"
 )
 
 func (s *Store) reconcileOPNsenseScope(ctx context.Context, target routedDeploymentTarget, plan compiler.OPNsenseNativePlan) (bool, error) {
@@ -93,6 +94,7 @@ func (s *Store) reconcileOPNsenseScope(ctx context.Context, target routedDeploym
 	p.OperationID = "opnsense-auto-" + digestBytes([]byte(strings.Join([]string{
 		p.AuthorityEpoch, key, p.ReleaseWorkID, strconv.FormatUint(p.NodeFence, 10),
 	}, "\x00")))
+	observability.OperationID(ctx, p.OperationID)
 	err = s.issueOPNsensePlan(ctx, p, guards)
 	if errors.Is(err, ErrRoutedDependency) {
 		return false, nil

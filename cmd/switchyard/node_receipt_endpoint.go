@@ -1,12 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net"
 	"strconv"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
+
+	"go.opentelemetry.io/otel/propagation"
+	"switchyard/internal/observability"
 )
 
 type nodeReceiptEndpoint struct {
@@ -28,5 +33,14 @@ func openNodeReceiptConnection(config nodeReceiptEndpoint) (*grpc.ClientConn, er
 		return nil, errors.New("invalid routed receipt service credentials")
 	}
 	transport.ServerName = config.ServerName
-	return grpc.NewClient("passthrough:///"+config.Address, grpc.WithTransportCredentials(credentials.NewTLS(transport)))
+	return grpc.NewClient("passthrough:///"+config.Address, grpc.WithTransportCredentials(credentials.NewTLS(transport)), grpc.WithUnaryInterceptor(injectNodeTrace))
+}
+
+func injectNodeTrace(ctx context.Context, method string, request, reply any, connection *grpc.ClientConn, invoke grpc.UnaryInvoker, options ...grpc.CallOption) error {
+	headers := propagation.MapCarrier{}
+	observability.TraceContext.Inject(ctx, headers)
+	for key, value := range headers {
+		ctx = metadata.AppendToOutgoingContext(ctx, key, value)
+	}
+	return invoke(ctx, method, request, reply, connection, options...)
 }

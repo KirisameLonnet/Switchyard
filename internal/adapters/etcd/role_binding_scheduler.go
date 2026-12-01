@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/observability"
 )
 
 // ReconcileRoleBindingResource resumes from durable assignments/receipts.
@@ -89,6 +90,7 @@ func (s *Store) ReconcileRoleBindingResource(ctx context.Context, scope RoutedRe
 	key, _, _, _ := bindingInstallationKeys(s.root, p)
 	p.ExpiresAt = time.Now().Add(90 * time.Second).UTC().Truncate(time.Second).Format(time.RFC3339)
 	p.OperationID = "binding-auto-" + digestBytes([]byte(strings.Join([]string{p.AuthorityEpoch, key, p.WorkID, strconv.FormatUint(p.NodeFence, 10)}, "\x00")))
+	observability.OperationID(ctx, p.OperationID)
 	if err := s.IssueRoleBindingPlan(ctx, p); err != nil {
 		result.Blocked = 1
 		return result, err

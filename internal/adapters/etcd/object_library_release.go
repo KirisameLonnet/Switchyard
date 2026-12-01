@@ -8,6 +8,7 @@ import (
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"switchyard/internal/compiler"
+	"switchyard/internal/compileworker"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
@@ -50,9 +51,11 @@ func (s *Store) compileObjectLibrary(ctx context.Context, request controller.Ato
 		return empty, err
 	}
 	conditions = append(conditions, sourcePins...)
-	artifact, hash, err := compiler.CompileObjectLibraryRelease(request.TenantID, request.ResourceID, request.ExpectedRevision+1, request.Content, baseline, &source)
+	artifact, hash, err := s.compile(ctx, compileworker.Request{Kind: compileworker.ObjectLibrary, OperationID: request.RequestID,
+		TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: request.ExpectedRevision + 1,
+		Candidate: request.Content, ObjectBaseline: baseline, ObjectSource: &source})
 	if err != nil {
-		return empty, controller.RejectCompilation(err)
+		return empty, err
 	}
 	if len(artifact) > maxReleaseArtifact && s.releaseObjects == nil {
 		return empty, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Field: "storage.releaseObjects", Details: "large object library configuration storage is unavailable"})

@@ -1,0 +1,19 @@
+[Unit]
+Description=Switchyard staged Linux routing agent
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/switchyard/node.json
+ConditionPathExists=/etc/switchyard/node.seed
+
+[Service]
+Type=exec
+ExecStart=/usr/local/sbin/switchyard node-routed-follow-stages --config /etc/switchyard/node.json --sign-key /etc/switchyard/node.seed
+User=root
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=multi-user.target

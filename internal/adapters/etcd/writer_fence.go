@@ -14,6 +14,7 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/observability"
 )
 
 // WriterHead is published by the independent recovery authority. Controller
@@ -175,10 +176,19 @@ func NewFencedCommitStore(ctx context.Context, client *clientv3.Client, root str
 		return nil, err
 	}
 	s.writer = fence
-	if _, err := s.txn(ctx).Then(clientv3.OpGet(writerHeadKey(root))).Commit(); err != nil {
+	if err := s.CheckControlWriter(ctx); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// CheckControlWriter performs a quorum read guarded by both authority heads.
+func (s *Store) CheckControlWriter(ctx context.Context) error {
+	if s == nil || s.writer == nil || ctx == nil {
+		return ErrWriterClosed
+	}
+	_, err := s.txn(ctx).Then(clientv3.OpGet(writerHeadKey(s.root))).Commit()
+	return err
 }
 
 // CheckIdentityWriter verifies the independent admission boundary for
@@ -275,6 +285,7 @@ func (t *fencedTxn) Commit() (*clientv3.TxnResponse, error) {
 		return nil, ErrWriterClosed
 	}
 	if err := fence.check(t.ctx); err != nil {
+		observability.Event("authority", "independent_check_failed")
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(t.ctx, 2*time.Second)
@@ -288,6 +299,7 @@ func (t *fencedTxn) Commit() (*clientv3.TxnResponse, error) {
 	}
 	if response == nil || response.Header == nil || response.Header.ClusterId != fence.head.IntentClusterID ||
 		!response.Succeeded || len(response.Responses) != 1 || response.Responses[0] == nil {
+		observability.Event("authority", "mirror_check_failed")
 		return nil, ErrWriterClosed
 	}
 	result := response.Responses[0].GetResponseTxn()

@@ -15,12 +15,14 @@ import (
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
 	"switchyard/internal/domain"
+	"switchyard/internal/observability"
 )
 
 type nodeStageHandler struct {
@@ -153,6 +155,9 @@ func followNodeRouteStage(ctx context.Context, receiver v1.RoutedReceiptServiceC
 	}
 	permit := current.Permit
 	event.OperationID = permit.OperationID
+	ctx, done := observability.Begin(ctx, "agent", string(handler.stage), trace.SpanKindInternal)
+	observability.OperationID(ctx, permit.OperationID)
+	defer func() { done(err) }()
 	if current.Recorded {
 		var protectionErr error
 		if handler.stage == domain.ActivateIngress && config.protect != nil {

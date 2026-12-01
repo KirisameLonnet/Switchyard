@@ -44,10 +44,18 @@ func RegisterGRPC(registrar grpc.ServiceRegistrar, service *Service) error {
 
 // NewGRPCServer binds inventory on a dedicated bounded listener.
 func NewGRPCServer(service *Service, creds credentials.TransportCredentials, observers ...*ObservationService) (*grpc.Server, error) {
+	return NewObservedGRPCServer(service, creds, nil, observers...)
+}
+
+func NewObservedGRPCServer(service *Service, creds credentials.TransportCredentials, interceptor grpc.UnaryServerInterceptor, observers ...*ObservationService) (*grpc.Server, error) {
 	if !service.configured() || isNil(creds) || len(observers) > 1 || len(observers) == 1 && observers[0] == nil {
 		return nil, fmt.Errorf("configured inventory service and credentials are required")
 	}
-	server := grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(InventoryEnvelopeLimit+4096), grpc.MaxSendMsgSize(4<<20), grpc.ForceServerCodec(subjectCodec{}))
+	options := []grpc.ServerOption{grpc.Creds(creds), grpc.MaxRecvMsgSize(InventoryEnvelopeLimit + 4096), grpc.MaxSendMsgSize(4 << 20), grpc.ForceServerCodec(subjectCodec{})}
+	if interceptor != nil {
+		options = append(options, grpc.UnaryInterceptor(interceptor))
+	}
+	server := grpc.NewServer(options...)
 	if err := RegisterGRPC(server, service); err != nil {
 		return nil, err
 	}

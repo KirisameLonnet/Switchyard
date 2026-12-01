@@ -1,0 +1,18 @@
+[Unit]
+Description=Switchyard Linux role binding agent
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/switchyard/binding.json
+
+[Service]
+Type=exec
+ExecStart=/usr/local/sbin/switchyard node-binding-watch --config /etc/switchyard/binding.json
+User=root
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=multi-user.target

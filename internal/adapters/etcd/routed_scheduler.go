@@ -14,6 +14,7 @@ import (
 	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
+	"switchyard/internal/observability"
 )
 
 type RoutedResourceScope struct {
@@ -281,6 +282,7 @@ func (s *Store) reconcileRoutedScope(ctx context.Context, target routedDeploymen
 	p.OperationID = "routed-auto-" + digestBytes([]byte(strings.Join([]string{
 		p.AuthorityEpoch, key, p.ReleaseWorkID, strconv.FormatUint(p.NodeFence, 10),
 	}, "\x00")))
+	observability.OperationID(ctx, p.OperationID)
 	err = s.issueRoutedPlan(ctx, p, guards)
 	if errors.Is(err, ErrRoutedDependency) {
 		return false, nil

@@ -8,6 +8,7 @@ import (
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"switchyard/internal/compiler"
+	"switchyard/internal/compileworker"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
@@ -181,9 +182,10 @@ func (s *Store) compileRoleBinding(ctx context.Context, request controller.Atomi
 		policy = &snapshot
 		conditions = append(conditions, proof...)
 	}
-	artifact, hash, err := compiler.CompileRoleBindingRelease(inputs, request.ExpectedRevision+1, request.Content, baseline, policy)
+	artifact, hash, err := s.compile(ctx, compileworker.Request{Kind: compileworker.RoleBinding, OperationID: request.RequestID,
+		Revision: request.ExpectedRevision + 1, Candidate: request.Content, Inputs: &inputs, BindingBaseline: baseline, BindingPolicy: policy})
 	if err != nil {
-		return empty, controller.RejectCompilation(err)
+		return empty, err
 	}
 	if len(artifact) > controller.MaxWorkArtifactBytes || len(artifact) > maxReleaseArtifact && s.releaseObjects == nil {
 		return empty, controller.ErrPlanRejected

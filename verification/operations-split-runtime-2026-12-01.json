@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-01",
+  "requirements": ["icsm-121", "icsm-122"],
+  "base": "2b52e71",
+  "environment": {
+    "go": "go1.27.4-X:nodwarf5 linux/amd64",
+    "docker": "29.9.3",
+    "etcd": "3.6.17",
+    "kratos": "26.2.0",
+    "postgresql": "17.7",
+    "helm": "3.19.5",
+    "isolation": "一次性 Docker 容器，共用私有网络命名空间及独立的两个 etcd 权威。配置和登录流量均经回环。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_SPLIT_SERVE=1 SWITCHYARD_ETCD_TEST_BINARY=ETCD GOMAXPROCS=2 sh internal/integration/orykratos/test_isolated.sh serve-role-binding",
+      "exit": 0,
+      "transcriptSha256": "bcf1773d158a5dc01cff83f707924049b2277bdfef183517852fddb45ab31bef",
+      "scope": "独立 compiler 和 coordinator 进程，双 API，共四组就绪和指标入口。真实登录及 HTTPS/mTLS 角色绑定覆盖授权、冻结输入、CAS、自动签发、签名回执和重试。"
+    },
+    {
+      "command": "helm lint deploy/chart/switchyard 与 helm template 分别渲染 split 和 single",
+      "exit": 0,
+      "scope": "核对 Deployment、PDB、Service、编译 NetworkPolicy 和外置制品凭据初始化声明。"
+    }
+  ],
+  "limitations": [
+    "隔离进程联测没有使用 Kubernetes 或 k3s。Helm 渲染和静态检查不证明实际安装、滚动期间转发或少数 etcd 成员故障。",
+    "角色绑定联测提交真实生产入口认可的测试签名回执，未由真实节点在本次运行安装。"
+  ]
+}

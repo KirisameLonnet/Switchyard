@@ -15,6 +15,9 @@ import (
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/observability"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 var (
@@ -202,7 +205,7 @@ type egressTargetCommitStore interface {
 	CommitEgressTarget(context.Context, AtomicCommit) (CommitResult, error)
 }
 
-func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind commitKind) (CommitResult, error) {
+func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind commitKind) (_ CommitResult, err error) {
 	if s == nil || isNilCommitDependency(s.store) || isNilCommitDependency(s.authorizer) {
 		return CommitResult{}, ErrServiceNotConfigured
 	}
@@ -215,6 +218,9 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 			return CommitResult{}, ErrInvalidRequest
 		}
 	}
+	ctx, done := observability.Begin(ctx, "api", "publish", trace.SpanKindInternal)
+	observability.OperationID(ctx, request.RequestID)
+	defer func() { done(err) }()
 	switch request.Precondition {
 	case CreateIfAbsent:
 		if request.ExpectedRevision != 0 {

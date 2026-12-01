@@ -1,0 +1,114 @@
+package observability
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
+)
+
+var (
+	registry = prometheus.NewRegistry()
+	calls    = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "switchyard_operation_duration_seconds",
+		Help:    "Duration and result of control-plane and node operations.",
+		Buckets: []float64{0.005, 0.025, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30},
+	}, []string{"component", "operation", "result"})
+	events = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "switchyard_events_total",
+		Help: "Count of bounded coordination and authority events.",
+	}, []string{"component", "event"})
+)
+
+// TraceContext carries W3C trace headers without forwarding baggage.
+var TraceContext = propagation.TraceContext{}
+
+func init() {
+	registry.MustRegister(calls, events, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+}
+
+func Metrics() http.Handler {
+	return promhttp.HandlerFor(registry, promhttp.HandlerOpts{MaxRequestsInFlight: 2, Timeout: 2 * time.Second})
+}
+
+// ConfigureTracing installs a bounded batch processor when an OTLP endpoint is configured.
+func ConfigureTracing(ctx context.Context) (func(context.Context) error, error) {
+	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" && os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") == "" {
+		return func(context.Context) error { return nil }, nil
+	}
+	exporter, err := otlptracehttp.New(ctx)
+	if err != nil {
+		return nil, err
+	}
+	provider := sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(exporter, sdktrace.WithMaxQueueSize(1024), sdktrace.WithExportTimeout(3*time.Second)),
+		sdktrace.WithResource(resource.NewSchemaless(attribute.String("service.name", "switchyard"))),
+	)
+	otel.SetTracerProvider(provider)
+	return provider.Shutdown, nil
+}
+
+// Begin is called with a fixed component and operation taken from program code.
+func Begin(ctx context.Context, component, operation string, kind trace.SpanKind) (context.Context, func(error)) {
+	start := time.Now()
+	ctx, span := otel.Tracer("switchyard").Start(ctx, component+"."+operation, trace.WithSpanKind(kind))
+	return ctx, func(err error) {
+		result := "ok"
+		if err != nil {
+			result = "error"
+			// Errors can contain intent or private configuration.
+			span.SetStatus(codes.Error, "operation failed")
+		}
+		span.End()
+		calls.WithLabelValues(component, operation, result).Observe(time.Since(start).Seconds())
+	}
+}
+
+func Event(component, event string) {
+	events.WithLabelValues(component, event).Inc()
+}
+
+func OperationID(ctx context.Context, id string) {
+	// Only operation identifiers belong in spans. Keep identifiers out of
+	// metrics and collect neither request fields nor credentials.
+	if len(id) == 0 || len(id) > 128 {
+		return
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+			return
+		}
+	}
+	trace.SpanFromContext(ctx).SetAttributes(attribute.String("switchyard.operation_id", id))
+}
+
+func GRPC(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	if metadata, ok := metadata.FromIncomingContext(ctx); ok {
+		ctx = TraceContext.Extract(ctx, propagation.MapCarrier{"traceparent": first(metadata.Get("traceparent")), "tracestate": first(metadata.Get("tracestate"))})
+	}
+	ctx, done := Begin(ctx, "api", info.FullMethod, trace.SpanKindServer)
+	response, err := handler(ctx, request)
+	done(err)
+	return response, err
+}
+
+func first(values []string) string {
+	if len(values) == 1 {
+		return values[0]
+	}
+	return ""
+}

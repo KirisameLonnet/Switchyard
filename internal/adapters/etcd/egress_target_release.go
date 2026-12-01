@@ -8,6 +8,7 @@ import (
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"switchyard/internal/compiler"
+	"switchyard/internal/compileworker"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 )
@@ -55,9 +56,11 @@ func (s *Store) compileEgressTarget(ctx context.Context, request controller.Atom
 	}
 	conditions = append(conditions, sourcePins...)
 	conditions = append(conditions, identityPins...)
-	artifact, hash, err := compiler.CompileEgressTargetRelease(request.TenantID, request.ResourceID, request.ExpectedRevision+1, request.Content, baseline, facts, input)
+	artifact, hash, err := s.compile(ctx, compileworker.Request{Kind: compileworker.EgressTarget, OperationID: request.RequestID,
+		TenantID: request.TenantID, ResourceID: request.ResourceID, Revision: request.ExpectedRevision + 1,
+		Candidate: request.Content, EgressBaseline: baseline, EgressFacts: &facts, Inputs: &input})
 	if err != nil {
-		return empty, controller.RejectCompilation(err)
+		return empty, err
 	}
 	if len(artifact) > maxReleaseArtifact && s.releaseObjects == nil {
 		return empty, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Field: "storage.releaseObjects", Details: "large egress target configuration storage is unavailable"})

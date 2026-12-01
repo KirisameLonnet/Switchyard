@@ -9,6 +9,9 @@ import (
 
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/domain"
+	"switchyard/internal/observability"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 func validateRoutedCoordinator(scopes []etcd.RoutedResourceScope) error {
@@ -61,8 +64,16 @@ func coordinateResource(ctx context.Context, store *etcd.Store, scope etcd.Route
 	var blocked bool
 	for ctx.Err() == nil {
 		read, cancel := context.WithTimeout(ctx, 10*time.Second)
-		observation, err := reconcile(read, scope)
+		iteration, done := observability.Begin(read, "coordinator", kind, trace.SpanKindInternal)
+		observation, err := reconcile(iteration, scope)
+		done(err)
 		cancel()
+		if observation.Blocked != 0 {
+			observability.Event("coordinator", "blocked")
+		}
+		if observation.Unfinished != 0 {
+			observability.Event("coordinator", "pending")
+		}
 		if waiting := err != nil || observation.Blocked != 0; waiting != blocked && ctx.Err() == nil {
 			blocked = waiting
 			if blocked {
@@ -72,6 +83,7 @@ func coordinateResource(ctx context.Context, store *etcd.Store, scope etcd.Route
 			}
 		}
 		if err != nil || observation.StoreRevision <= 0 {
+			observability.Event("coordinator", "retry")
 			waitRoutedRetry(ctx, time.Second)
 			continue
 		}
