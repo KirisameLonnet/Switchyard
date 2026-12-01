@@ -114,21 +114,21 @@ type Glyph =
 
 export const STATUS_META: Record<SyStatus, { tone: Tone; glyph: Glyph; label: string }> = {
   confirmed:      { tone: 'ok',          glyph: 'check',    label: '已确认' },
-  matched:        { tone: 'ok',          glyph: 'check',    label: '观察匹配' },
-  pending:        { tone: 'pending',     glyph: 'ring',     label: '待安装' },
-  in_progress:    { tone: 'active',      glyph: 'arc',      label: '安装中' },
+  matched:        { tone: 'ok',          glyph: 'check',    label: '已核对' },
+  pending:        { tone: 'pending',     glyph: 'ring',     label: '待生效' },
+  in_progress:    { tone: 'active',      glyph: 'arc',      label: '下发中' },
   partial_failed: { tone: 'partial',     glyph: 'half',     label: '部分失败' },
-  conflict:       { tone: 'conflict',    glyph: 'diamond',  label: '外部配置冲突' },
-  stale:          { tone: 'stale',       glyph: 'dashring', label: '观察过期' },
+  conflict:       { tone: 'conflict',    glyph: 'diamond',  label: '外部已改动' },
+  stale:          { tone: 'stale',       glyph: 'dashring', label: '核对已过期' },
   unknown:        { tone: 'unknown',     glyph: 'question', label: '状态未知' },
   ack_unknown:    { tone: 'unknown',     glyph: 'question', label: '提交结果未知' },
   // 校准：revision === "0" 表示已登记但尚无绑定历史，不等同于已显式未托管或不存在
   unbound_rev0:   { tone: 'unbound',     glyph: 'slot',     label: '未绑定' },
-  unmanaged:      { tone: 'unmanaged',   glyph: 'minus',    label: '已显式未托管' },
-  config_only:    { tone: 'config',      glyph: 'doc',      label: '仅保存配置 · 不安装' },
+  unmanaged:      { tone: 'unmanaged',   glyph: 'minus',    label: '未托管' },
+  config_only:    { tone: 'config',      glyph: 'doc',      label: '仅保存配置' },
   unsupported:    { tone: 'unsupported', glyph: 'slash',    label: '当前平台不支持' },
   forbidden:      { tone: 'denied',      glyph: 'lock',     label: '无权限' },
-  not_found:      { tone: 'denied',      glyph: 'cross',    label: '已证实不存在' },
+  not_found:      { tone: 'denied',      glyph: 'cross',    label: '不存在' },
 };
 
 const S = { fill: 'none', stroke: 'var(--st-dot)', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -394,6 +394,7 @@ export interface RailStation {
   status: SyStatus;
   rev?: string;
   caption?: ReactNode;
+  stateLabel?: string;
 }
 export interface RailLink {
   kind: 'continuous' | 'flow' | 'offset' | 'broken';
@@ -404,8 +405,8 @@ export interface RailLink {
 const STATION_TITLE = {
   committed: '已提交',
   target: '当前目标',
-  acked: '节点确认',
-  observed: '原生观察',
+  acked: '节点生效',
+  observed: '设备核对',
 } as const;
 
 /** uint64 修订号差值计算：全链路使用字符串与 BigInt，严禁 Number() 截断精度 */
@@ -442,15 +443,15 @@ export function VersionTruthRail({ stations, links, mode = 'network' }: {
   return (
     <ol className="sy-truth" data-mode={mode}
         aria-label={mode === 'config_only'
-          ? '配置类工作版本轨道：已提交、当前目标（不安装网络规则）'
-          : '四层版本真相：已提交、当前目标、节点确认、原生观察'}>
+          ? '配置版本进度：已提交、当前目标'
+          : '配置与设备进度：已提交、当前目标、节点生效、设备核对'}>
       {visibleStations.map((s, i) => (
         <Fragment key={s.key}>
           <li className="sy-truth__station" data-tone={STATUS_META[s.status].tone}>
             <span className="sy-truth__title">{STATION_TITLE[s.key]}</span>
             <span className="sy-truth__node"><StatusGlyph status={s.status} size={14} /></span>
             {s.rev ? <span className="sy-mono sy-truth__rev">版本 {s.rev}</span> : <span className="sy-truth__rev is-empty">—</span>}
-            {s.status !== 'config_only' && <StatusBadge status={s.status} size="sm" />}
+            {s.status !== 'config_only' && <span className="sy-truth__state">{s.stateLabel ?? STATUS_META[s.status].label}</span>}
             {s.caption && <span className="sy-truth__caption">{s.caption}</span>}
           </li>
           {i < visibleLinks.length && <RailConnector {...visibleLinks[i]} />}
@@ -515,14 +516,14 @@ export function SemanticDiffCard({ moves, flows, verdict }: {
             <span className="sy-diff__summary">{m.summary}</span>
             {!!m.preservedFields && (
               <span className="sy-diff__keep" title="这些字段未在本次编辑中改动，将原样保留">
-                保留未编辑字段 ×{m.preservedFields}
+                含 {m.preservedFields} 项附加条件
               </span>
             )}
           </li>
         ))}
       </ul>
 
-      <header className="sy-diff__head"><h3>首条匹配流量示例</h3></header>
+      <header className="sy-diff__head"><h3>流量影响</h3></header>
       {verdict.kind !== 'ok' && (
         <div className="sy-diff__calm" data-tone={verdict.kind === 'limit' ? 'stale' : 'unknown'} role="status">
           {verdict.kind === 'undecidable'

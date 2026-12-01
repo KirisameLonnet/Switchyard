@@ -205,12 +205,12 @@
   "screenshots": [
     {
       "path": "web/design-review/implementation/audit-data-real-api.png",
-      "sha256": "c7098d17177199421f88fa6efc1dd80df73469f8aac0ad801cc1a499f9da3934",
+      "sha256": "be898e335bcdace6f98d1fbe2c3e1266e441132d27179a9e39fe2b2b257174ab",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/audit-detail-real-api.png",
-      "sha256": "d7e48da1922327eec167a637045574db6d7cba1d228aa0f10ab90290a8c52b41",
+      "sha256": "542a484e6d51546d7fbcf70458d5ae39f85dda2061204c941aa08256f1fca9eb",
       "historical": false
     },
     {
@@ -220,22 +220,22 @@
     },
     {
       "path": "web/design-review/implementation/binding-ack-unknown-real-api.png",
-      "sha256": "823486ed2100e15996a5c563324ee463e845b67d31e2013664737b82a7d5c682",
+      "sha256": "b929107ea4dd6880f396aae00f5e66f0d332f003b8746e28a3c0af772fb1313f",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/binding-configure-real-api.png",
-      "sha256": "abee5cfb222fedc458a42bdbf79f93f1f32f6a4e0b7b2c01831571ae35a4ba1b",
+      "sha256": "cae486f41afb85c9017d0d8a9b6eceba22a339d45372b6701686d2d7f2376472",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/binding-data-real-api.png",
-      "sha256": "f9d09407f1f0782c862e725c25522690ce272955ffd15ae9bb8dc8e126b93412",
+      "sha256": "cf55b01cb8742e72b0935d89ecf74b4956e98f3d659e644c549d335896f04bc0",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/binding-preview-real-api.png",
-      "sha256": "b74ae52564e2c6c01e9f7a32d7087d053cf1f0e9fc1e57715920900e7adf1b7e",
+      "sha256": "cfbc24c3ce0a18581eae35c3bbfebe2db539a85999ae8c9fe1de17aa107771b4",
       "historical": false
     },
     {
@@ -255,17 +255,17 @@
     },
     {
       "path": "web/design-review/implementation/egresses-ack-unknown-real-api.png",
-      "sha256": "b657eaaca3bc9beaed2b1970e44c07944961ef9ea7443a752618ba51d099df31",
+      "sha256": "88474d6968226be916e62e74d8c00be49991b7bb65587b37b1c181e197a88ce7",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/egresses-configure-real-api.png",
-      "sha256": "42668586f8097b15640b6df20fdeb7ede5cb2c3b9b904f87c7a9e9a50c136b36",
+      "sha256": "868b20369a81a2cf8071517c93d2d70b72f599bd2079c3ae6f4a507073f34d7f",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/egresses-data-real-api.png",
-      "sha256": "c9fa3e3a94f8722a2909d46d6be6af7d34f829dc2de2fc44b0fd81e404e93f4f",
+      "sha256": "cfbb7966a2fb000e99b002fed10e65e5b5756dfec20008fd2716514dda965a17",
       "historical": false
     },
     {
@@ -275,12 +275,12 @@
     },
     {
       "path": "web/design-review/implementation/egresses-preview-real-api.png",
-      "sha256": "a7cbdd091bf24a53c2efafc7622450250ac99cd75f980e5dbd13dc7dcc514995",
+      "sha256": "3e9b2e9f6bac3d32f6ee198f0c63e0ab261b98a4c2103a3877e94784b811d3e9",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/egresses-saved-real-api.png",
-      "sha256": "077346c0e071eb3be4fb6400a4eb7098ce0fef2dc979b8546a5db6f440ce3998",
+      "sha256": "241dee7ad97a5b82b720328a21424e272a947e86775228190b80314a8c00da28",
       "historical": false
     },
     {
@@ -300,27 +300,27 @@
     },
     {
       "path": "web/design-review/implementation/installation-audit-real-api.png",
-      "sha256": "a3f02f8557c8495397ec1ee34e6ecc3371d73401995a0d9f9d0290bb74c311a1",
+      "sha256": "a455e2b769b4b64b050f3f00f781def643389495b6d671dfc66ddc0641e1aa84",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-conflict-real-api.png",
-      "sha256": "2806724250893e927b0a1ace8d5f54c08d15bfc9fa7d4b1082eaec5e8d09f1e9",
+      "sha256": "0bdc3a5a48c76006c3205ce84d8481ae257a365f385ef3dbc25290bcab848a45",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-mobile-real-api.png",
-      "sha256": "c0fd8b448210a5ca4d3beea60ef877fd8487c8d8904cf2cb895d38cec9972e6f",
+      "sha256": "7053c6bd1231d0c502f01982983b6d6a323d7f95c9b5ca03cfee07d16ba2bf8b",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installation-partial-real-api.png",
-      "sha256": "642ea731601568a6763048c19742b113fb377c42935990cd76c3cb14f1507d5d",
+      "sha256": "b22c985c352804a721bfb9e930bc1c45f65cb7184901dcbf56265f0457cc84f4",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/installations-empty-real-api.png",
-      "sha256": "a319d2c33cc7b70472252c3c36cc4d704c48d3394d966028c00c2e2a65b959be",
+      "sha256": "ff83844dd7c6c20037f9fbcd3a48f66346cdb2776d65c68bb09376e406491269",
       "historical": false
     },
     {
@@ -330,12 +330,12 @@
     },
     {
       "path": "web/design-review/implementation/installations-real-api.png",
-      "sha256": "6d4042c617882a0dc52bbe2834998716f93712c884c8a40edc8ba8e34327f22b",
+      "sha256": "6d146686807563010c7ac76fc6d8e6d89793db1f921a53fa604b2da1a8598e9d",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/interfaces-real-api.png",
-      "sha256": "085d1d53a748f1285c6f0d742930fb52d828a3466ca197b7628c7c91b3e2209f",
+      "sha256": "de34ba3fc1317158351206f44a296074c15c9546ca845d75008867fc26b904e3",
       "historical": false
     },
     {
@@ -360,22 +360,22 @@
     },
     {
       "path": "web/design-review/implementation/nodes-real-api.png",
-      "sha256": "d2d83cdc7254595600b7e55faef240c6212e4d3166ae366887a1388ce13fb7dc",
+      "sha256": "9b488f9d092b0851d071e402d1c7de90d904f973dcb831a7799961b182682368",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-ack-unknown-real-api.png",
-      "sha256": "47cc5e57a983f3907c0366f1bf4623fe89aee911cfb1168914828bc324fd3ce6",
+      "sha256": "de499e0dded15dd3edbd89ff04c06248cefa390cbf10da8fcc839d445d918a95",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-configure-real-api.png",
-      "sha256": "c9f07dd2d3f61729de1631be3366db2c0da8ca3a0bb7c0885e703ddcb135b76d",
+      "sha256": "430747bcfeafd805224556868033b1f88b6d57de9ef3a553c75757de27d9c84d",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-data-real-api.png",
-      "sha256": "26778d6a87fa727e2727c57428d90f8893fa5395df981b833af36fb4ac229b1f",
+      "sha256": "c363f0008337a3b6d31b813abe6e1b260acae3dfc1a0a7ae4b14ac0673f9d776",
       "historical": false
     },
     {
@@ -385,12 +385,12 @@
     },
     {
       "path": "web/design-review/implementation/objects-preview-real-api.png",
-      "sha256": "f4acbe1063dfc1903409ae801f2e39c90d149e8075dc5731099df2201a2dd1b3",
+      "sha256": "237144d05186e49702986dc58dca1957a8ccce5865e06092f2c8b1d7a6550d8e",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/objects-saved-real-api.png",
-      "sha256": "926b34472a061f7df2e02be145ea8ba47ce0bfa376a6f7e2162fd55b96e27dd2",
+      "sha256": "eb1bcaf63f0d25408b75d7e28c780048ab48c315935467c59e7980b799e98059",
       "historical": false
     },
     {
@@ -400,32 +400,32 @@
     },
     {
       "path": "web/design-review/implementation/policy-ack-unknown-real-api.png",
-      "sha256": "8195f49936c8d8ece79285cb0b1186a19fccdae5eaa33d21f8f198340e6d8bad",
+      "sha256": "7e40b9b8def6bfbd81b5035b04be7e60e1988a01af1f7066cd1795c0acf6729a",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-impact-real-api.png",
-      "sha256": "c6d85b847458090346f14d6e91beed214a718ab3052d3780b9205deff60d0539",
+      "sha256": "470e9624f37a2e8d1d264ff26b17c68166322197c47a01d873ad5a190087b896",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-preview-real-api.png",
-      "sha256": "44dd48a5dfbc9351199065a6eec09408ad91db2d5ebaef975f6482b503b4460b",
+      "sha256": "95c9928e5d2220e022fab6c7b29ea6ec496545bf2e55318a7b0a602c39550c32",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-rule-configure-real-api.png",
-      "sha256": "09589ac24eaa7252f2623fdab976fc2b969412e816e5d98f06b289bf98348740",
+      "sha256": "96e485c9babe75c99fc826586f0897c03a92081f1a771402143fbfb835789f04",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/policy-stale-real-api.png",
-      "sha256": "fc69271a51ec58e013e4f26692d107bf3b3c97df3143081e120647b796c13130",
+      "sha256": "aa6adcff7573745888d3456e5a8c45f69d1231df19066d221573e349e1bcc0b7",
       "historical": false
     },
     {
       "path": "web/design-review/implementation/settings-data-real-api.png",
-      "sha256": "9b0c1d4d5b71587d0a87ba04555a9eaa75b70f065a64a267038d88df5f695c43",
+      "sha256": "bab7cdd7b7682e201aa041bdec597d2cc4f3136017c98e5dba51bd12b2334951",
       "historical": false
     },
     {
@@ -461,5 +461,142 @@
       "server.log": "b140b9be922e9bdbb1185631c0342e8fdef2249b87db3c8081da8614650cc3c6",
       "topology.json": "cfbe418fe73cfa530cef01aaf0364859499d390bdf64ef5616bdbbe9e4277d7c"
     }
+  },
+  "designerHandoffVerification": {
+    "basedOn": "b67269b",
+    "builtAt": "2026-12-01T12:13:18.782Z",
+    "browserAssets": {
+      "155.chunk.css": "928b3b1f91ed32a84795c730824453ef45a78bacc450176a4f642d34a73e016a",
+      "273.async.js": "859e0e5327de964fe2cbb968ce16b9d9b39c6b45076aa6774e3553ff1460ee64",
+      "362.async.js": "81c78776a5a73c1314be779982c66280d6f0ebe01494ed5ccbf5f32fcc8a6027",
+      "401.async.js": "78f3569d82a391749da8fcc93a9dea75efe7a7ab56a9e1f5bc7aa2a74a28b32a",
+      "470.async.js": "4a0f9428d46ea4f7a210c2d6e3f74db5c5eeb97a762c98bdf8c63ddfdf4643c2",
+      "541.async.js": "572c1924544ae2acbf07a190f310dd48f012155536efcdecd5f4fe5106af3eb9",
+      "559.async.js": "017248ddc5c483e6c6e06035df80d806a377ed2213b7cc804453ac0f6366979c",
+      "590.async.js": "4bb704f319dad77e569c973ddd1dd0a886e0a10d3edc13759b8b2e85a1669700",
+      "592.async.js": "44d1ca0c98e5df630f547f85b675d6aea15d22422d45f8c30f8a7543d39752eb",
+      "592.chunk.css": "8aa74e7a9132ffaf4980f2786e819e38226de517b8adce1a7ad12548bcab10fc",
+      "8.async.js": "0b8a03cda89f430759295b5b1dab519d49115e2c7b09b8736f05374f89632437",
+      "index.html": "fb4b5e843fc39e5d24b6801739f5d3b0308d0fd2c82bd294d757faa3d0dd60bc",
+      "p__audit.async.js": "80000b8ad7d8f7f55752301857b0c924a2e3d70d1da36b5a711260f08e5b951e",
+      "p__audit.chunk.css": "8d4c9fd6e47e0bb9bf1838f775e6f1b543c0cc6a742a793a089049cd492f7591",
+      "p__egresses.async.js": "ce7a9c965bc5618bcf93e24759c495cf50c1a69a0da99b635c0939589682d36b",
+      "p__egresses.chunk.css": "8d4c9fd6e47e0bb9bf1838f775e6f1b543c0cc6a742a793a089049cd492f7591",
+      "p__installations.async.js": "960a12a4566b3e1c9457e9aa959576577be70fe817defe4cfb2a69d13504b090",
+      "p__installations.chunk.css": "8d4c9fd6e47e0bb9bf1838f775e6f1b543c0cc6a742a793a089049cd492f7591",
+      "p__inventory.async.js": "b2194cf3e3e6311947b10f6dc528f88f8ef9018a17d45c61d7157891d1b81b3f",
+      "p__inventory.chunk.css": "8d4c9fd6e47e0bb9bf1838f775e6f1b543c0cc6a742a793a089049cd492f7591",
+      "p__login.async.js": "05d5cac4721c062dfbfceb8fb4acfef080dec41c89fc390240ee2c948b9268b4",
+      "p__login.chunk.css": "b94206a55884d3b08eafb07e55571792e8ac4041bc319e390d3b1b75802d8864",
+      "p__objects.async.js": "a3da9f32f869f082124fa51fec908fa4d8486b8158c70044575012833e0f3e29",
+      "p__objects.chunk.css": "8d4c9fd6e47e0bb9bf1838f775e6f1b543c0cc6a742a793a089049cd492f7591",
+      "p__policies.async.js": "c473c7b2e6a34b1441d7ea55053ed8954e0e52751d000a7cdc7fce0f0353c45b",
+      "p__policies.chunk.css": "8d4c9fd6e47e0bb9bf1838f775e6f1b543c0cc6a742a793a089049cd492f7591",
+      "p__settings.async.js": "3eaf49166bb36016bb6cec134c8a5f92dbaf23fb8644c8928c80780f777ebd90",
+      "p__settings.chunk.css": "8d4c9fd6e47e0bb9bf1838f775e6f1b543c0cc6a742a793a089049cd492f7591",
+      "preload_helper.js": "07690e0a02123f16c33609882ab6db3832b638ff078a69a606aa017d24762a20",
+      "umi.js": "e81b37f3aa707ac315b8bc045a6faed304c58797c86c00fa57cdd1399b4fbab0"
+    },
+    "frontendUnitTests": "18/18",
+    "makeCheck": "passed by AGY on this visual revision",
+    "updatedScreenshots": [
+      "web/design-review/implementation/audit-data-real-api.png",
+      "web/design-review/implementation/audit-detail-real-api.png",
+      "web/design-review/implementation/binding-ack-unknown-real-api.png",
+      "web/design-review/implementation/binding-configure-real-api.png",
+      "web/design-review/implementation/binding-data-real-api.png",
+      "web/design-review/implementation/binding-preview-real-api.png",
+      "web/design-review/implementation/egresses-ack-unknown-real-api.png",
+      "web/design-review/implementation/egresses-configure-real-api.png",
+      "web/design-review/implementation/egresses-data-real-api.png",
+      "web/design-review/implementation/egresses-preview-real-api.png",
+      "web/design-review/implementation/egresses-saved-real-api.png",
+      "web/design-review/implementation/installation-audit-real-api.png",
+      "web/design-review/implementation/installation-conflict-real-api.png",
+      "web/design-review/implementation/installation-mobile-real-api.png",
+      "web/design-review/implementation/installation-partial-real-api.png",
+      "web/design-review/implementation/installations-empty-real-api.png",
+      "web/design-review/implementation/installations-real-api.png",
+      "web/design-review/implementation/interfaces-real-api.png",
+      "web/design-review/implementation/nodes-real-api.png",
+      "web/design-review/implementation/objects-ack-unknown-real-api.png",
+      "web/design-review/implementation/objects-configure-real-api.png",
+      "web/design-review/implementation/objects-data-real-api.png",
+      "web/design-review/implementation/objects-preview-real-api.png",
+      "web/design-review/implementation/objects-saved-real-api.png",
+      "web/design-review/implementation/policy-ack-unknown-real-api.png",
+      "web/design-review/implementation/policy-impact-real-api.png",
+      "web/design-review/implementation/policy-preview-real-api.png",
+      "web/design-review/implementation/policy-rule-configure-real-api.png",
+      "web/design-review/implementation/policy-stale-real-api.png",
+      "web/design-review/implementation/settings-data-real-api.png"
+    ],
+    "runs": [
+      {
+        "name": "binding-repeat",
+        "result": "passed",
+        "logSha256": "88302ae9fcb24bc87c5cd6f0803dd76ff9026d00a4f099f98cfbe00b1dcb2d80",
+        "details": [
+          "PASS real role binding browser: one batch per list, independent role revisions, fixed preview, edit invalidation, actual bind/unbind, exact installation jump, per-role bulk state, original-key retry after a real persisted write loses ACK, and actual permission-loss clearing. No native installation claimed.",
+          "--- PASS: TestIsolatedServeBrowser (22.18s)"
+        ]
+      },
+      {
+        "name": "inventory-final",
+        "result": "passed",
+        "logSha256": "d3e7f4576a1ce4f37679bcd15053f05e9bbbb37e01741601733e21789e5de2bb",
+        "details": [
+          "PASS real inventory browser: nodes and point-local roles, two differently named tenants, interface pages, exact confirmation after real ACK loss, unknown link, offline stale data, actual revocation and independent tenant access. Signed synthetic observations; no native network modification.",
+          "--- PASS: TestIsolatedServeBrowser (21.34s)"
+        ]
+      },
+      {
+        "name": "policy",
+        "result": "passed",
+        "logSha256": "4bff1c52b2bb815a3b1deaace35b08f12df6aacdcc061440b935cbd29f439540",
+        "details": [
+          "Real browser: exact Work remained readable after the independent history grant was revoked; offline and denied pages were cleared.",
+          "Real browser: login, scoped read, semantic preview and PlanHash, CAS publication, both history pages, verified Work, mobile containment, stale conflict, tenant denial and logout passed.",
+          "--- PASS: TestIsolatedServeBrowser (43.58s)"
+        ]
+      },
+      {
+        "name": "objects-repeat",
+        "result": "passed",
+        "logSha256": "381972c9ebaf3b179c9e33fb69284dd7e1e2b57982ac881b7639aeddce71d388",
+        "details": [
+          "--- PASS: TestIsolatedServeBrowser (12.53s)"
+        ]
+      },
+      {
+        "name": "egresses",
+        "result": "passed",
+        "logSha256": "b2b61b1715e2a31e48ca71e8a3e06c893395370794efd00ecdf855731807c155",
+        "details": [
+          "--- PASS: TestIsolatedServeBrowser (18.46s)"
+        ]
+      },
+      {
+        "name": "installations",
+        "result": "passed",
+        "logSha256": "e5291d0e615aae85227d5d084c5650ea9c754c0ff6422ff221cf8b07e27a2f4e",
+        "details": [
+          "PASS real native installation browser: awaiting, partial without false failure, two receipts, offline retention, advancing target with historic confirmations, missing proof, mobile containment, tenant denial and revoked session.",
+          "--- PASS: TestIsolatedServeBrowser (20.43s)"
+        ]
+      },
+      {
+        "name": "conflict",
+        "result": "passed",
+        "logSha256": "a3a9c0b2d8d02bed0b0fa50d8b5e6ae7128c9bb0fe7cf4af8c3672d535ecec83",
+        "details": [
+          "PASS real native conflict browser: signed conflict, historic confirmation, read-only commands, and fresh confirmation after explicit repair.",
+          "--- PASS: TestIsolatedServeBrowser (35.33s)"
+        ]
+      }
+    ],
+    "reruns": "并行首轮绑定、节点清单与对象库个别授权目录请求返回 403。绑定与对象库在各自独立重跑通过。节点清单重跑验证了授权和确认，随后修正一条与新版文案不一致的测试定位并完整通过。没有改授权逻辑或模拟成功。",
+    "status": "visual_decision_pending",
+    "preview": "局域网 HTTPS 返回 200；登录 HTML、节点和安装页面的 JS 及共享样式与本轮构建逐字节相同。"
   }
 }

@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Form, Input, Modal, Spin } from 'antd';
+import { Form, Input, Modal, Spin } from 'antd';
 import type { ConsoleDirectory } from '../api/console-directory';
 import { controlMessage } from '../api/control';
 import { ResourceSelect } from './resource-select';
-import { AppShell, SwitchyardProvider } from './clear-track';
+import { AppShell, InlineStateBanner, SwitchyardProvider } from './clear-track';
 import '../pages/policies.css';
 
 type Props = {
@@ -44,9 +44,9 @@ export function ConsoleLayout({ context, busy, loggingOut, onLogout, children, d
       onLogout={busy || loggingOut ? undefined : onLogout} onOpenJump={openJump}
       capabilities={{}}>
       {directory?.loading ? <Spin tip="读取授权范围"><div style={{ minHeight: 160 }} /></Spin> : directory?.problem ?
-        <Alert showIcon type="warning" message={controlMessage(directory.problem)} description="授权目录读取失败，请刷新页面重试。" /> : <>
-          {directory && !directory.complete && <Alert className="policy-alert" showIcon type="warning" message="授权目录尚不完整，可见范围不代表全部资源。" />}
-          {directory && !directory.tenantId && <Alert className="policy-alert" showIcon type="info" message="当前账户尚无可见授权范围。" />}
+        <div className="policy-alert"><InlineStateBanner status="unknown" title={controlMessage(directory.problem)}>授权目录读取失败，请刷新页面重试。</InlineStateBanner></div> : <>
+          {directory && !directory.complete && <div className="policy-alert"><InlineStateBanner status="unknown" title="授权目录尚不完整，可见范围不代表全部资源。" /></div>}
+          {directory && !directory.tenantId && <div className="policy-alert"><InlineStateBanner status="pending" title="当前账户尚无可见授权范围。" /></div>}
           {children}
         </>}
     </AppShell>

@@ -1,48 +1,5 @@
 .sy-main { box-sizing: border-box; }
 .sy-main > h1 { margin: 0 0 var(--sy-section-gap); font-size: var(--sy-fs-20); line-height: var(--sy-lh-20); font-weight: 600; color: var(--sy-text-1); }
 .ant-tooltip { max-width: 320px; }
-.policy-alert,
-.policy-scope,
-.policy-summary {
-  margin-block-end: 16px;
-}
-
-.policy-scope .ant-card-body {
-  padding: 16px 20px;
-}
-
-.policy-scope .ant-form-inline {
-  gap: 12px;
-}
-
-.policy-scope .ant-form-item {
-  margin-inline-end: 0;
-}
-
-.policy-summary,
-.policy-work {
-  padding: 4px 0;
-}
-
-.policy-work {
-  margin-block-start: 16px;
-  overflow-wrap: anywhere;
-}
-
-.policy-difference {
-  border-top: 1px solid var(--sy-border-subtle);
-  margin-top: 16px;
-  padding-top: 12px;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 575px) {
-  .policy-scope .ant-form-inline > .ant-form-item {
-    width: 100%;
-  }
-
-  .policy-summary .ant-descriptions-item {
-    display: block;
-  }
-}
+.policy-alert { margin-block-end: 16px; }
 .inventory-pagination { margin-top: 16px; }

@@ -73,9 +73,10 @@ module.exports = async function verifyInventory(page, stage) {
   stage('confirm exact interface after a real persisted write loses its ACK');
   await page.getByRole('button', { name: /^查看接口 / }).first().click();
   const drawer = page.getByRole('dialog', { name: '接口详情', exact: true });
+  await drawer.getByText('技术详情', { exact: true }).click();
   await drawer.getByText('fixture-linux-v1', { exact: true }).waitFor();
   await drawer.getByText('链路未知', { exact: true }).waitFor();
-  await drawer.getByText('需要身份确认', { exact: true }).waitFor();
+  await drawer.getByText('待确认', { exact: true }).waitFor();
   const attempts = [], outcomes = [];
   let drop = true;
   let forwardFailure;
@@ -91,16 +92,16 @@ module.exports = async function verifyInventory(page, stage) {
       await route.abort('failed');
     } else { await route.continue(); }
   });
-  await drawer.getByRole('button', { name: '确认接口身份', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: '确认接口身份', exact: true });
-  await modal.getByText(/确认不会绑定策略或修改原生接口/).waitFor();
-  await modal.getByRole('button', { name: '保存身份确认' }).click();
-  await modal.getByText('操作结果未知。重试将保留相同操作号与观察依据，避免重复确认。', { exact: true }).waitFor();
+  await drawer.getByRole('button', { name: '确认此接口', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '确认接口对应关系', exact: true });
+  await modal.getByText(/不会绑定策略或修改设备配置/).waitFor();
+  await modal.getByRole('button', { name: '确认并保存' }).click();
+  await modal.getByText('网络可能中断，本次确认也许已经生效。重试会沿用原请求，不会重复确认。', { exact: true }).waitFor();
   assert.equal(forwardFailure, undefined, 'the real confirmation must persist before dropping its ACK');
-  await modal.getByRole('button', { name: '重试原确认请求' }).click();
+  await modal.getByRole('button', { name: '重试本次确认' }).click();
   await modal.waitFor({ state: 'hidden' });
-  await page.getByText('已保存身份确认 r1', { exact: true }).waitFor();
-  await table().getByText('身份已确认', { exact: true }).waitFor();
+  await page.getByText('已保存接口确认', { exact: true }).waitFor();
+  await table().getByText('已确认', { exact: true }).waitFor();
   assert.equal(attempts.length, 2);
   assert.deepEqual(attempts[0], attempts[1]);
   assert.equal(outcomes[0].confirmation.revision, '1');
@@ -110,15 +111,15 @@ module.exports = async function verifyInventory(page, stage) {
   stage('offline refresh marks the last page stale and disables confirmation');
   await page.context().setOffline(true);
   await button('刷新').click();
-  await page.getByText('清单已过期，以下为上次查询结果；身份确认已停用。', { exact: true }).waitFor();
+  await page.getByText('清单已过期，以下为上次查询结果；已停用接口确认。', { exact: true }).waitFor();
   await page.getByRole('button', { name: /^查看接口 / }).first().click();
   await drawer.waitFor();
-  assert.equal(await drawer.getByRole('button', { name: '确认接口身份', exact: true }).isDisabled(), true);
+  assert.equal(await drawer.getByRole('button', { name: '确认此接口', exact: true }).isDisabled(), true);
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await page.context().setOffline(false);
   await button('刷新').click();
-  await table().getByText('身份已确认', { exact: true }).waitFor();
+  await table().getByText('已确认', { exact: true }).waitFor();
 
   stage('actual grant revocation clears protected rows and preserves other tenant');
   await fill(first); await query();
@@ -134,7 +135,7 @@ module.exports = async function verifyInventory(page, stage) {
   await page.getByText('当前账户没有此范围的查询或确认权限。', { exact: true }).waitFor();
   assert.equal(await table().count(), 0);
   await fill(second); await query();
-  await table().getByText('身份已确认', { exact: true }).waitFor();
+  await table().getByText('已确认', { exact: true }).waitFor();
 
   stage('mobile table stays within the page');
   await page.setViewportSize({ width: 390, height: 820 });
@@ -149,13 +150,13 @@ module.exports = async function verifyInventory(page, stage) {
     catch (error) { if (error.code !== 'ENOENT' || Date.now() >= confirmDeadline) throw error; await setTimeout(80); }
   }
   await page.getByRole('button', { name: /^查看接口 / }).nth(1).click();
-  await drawer.getByRole('button', { name: '确认接口身份', exact: true }).click();
-  await modal.getByRole('button', { name: '保存身份确认' }).click();
+  await drawer.getByRole('button', { name: '确认此接口', exact: true }).click();
+  await modal.getByRole('button', { name: '确认并保存' }).click();
   await modal.waitFor({ state: 'hidden' });
   await drawer.waitFor({ state: 'hidden' });
   await page.getByText('当前账户没有此范围的查询或确认权限。', { exact: true }).waitFor();
   assert.equal(await table().count(), 0);
   await query(); // Losing mutation permission does not grant or revoke reads.
-  await table().getByText('身份已确认', { exact: true }).waitFor();
+  await table().getByText('已确认', { exact: true }).waitFor();
   console.log('PASS real inventory browser: nodes and point-local roles, two differently named tenants, interface pages, exact confirmation after real ACK loss, unknown link, offline stale data, actual revocation and independent tenant access. Signed synthetic observations; no native network modification.');
 };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Input, Table, Typography } from 'antd';
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { SearchOutlined } from '@ant-design/icons';
 import { readConsoleDirectory, type ConsoleDirectory, type ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage, logout } from '../api/control';
 import { ConsoleLayout } from '../components/console-layout';
@@ -40,14 +40,14 @@ export default function EgressesPage() {
     {problem !== undefined && <InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={controlMessage(problem)} />}
     <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters"><Input aria-label="搜索稳定出口" placeholder="搜索稳定出口…" prefix={<SearchOutlined />} value={search} disabled={locked} onChange={event => { setSearch(event.target.value); setSelected(undefined); }} style={{ width: 260 }} />
-        <Button icon={<ReloadOutlined />} disabled={locked} onClick={() => void refresh()}>刷新</Button></div>
+        <Button disabled={locked} onClick={() => void refresh()}>刷新</Button></div>
       <Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
         locale={{ emptyText: search ? '没有匹配的稳定出口' : '当前租户暂无可访问的稳定出口' }}
         onRow={record => ({ onClick: () => { if (available(record)) setSelected(record); }, onKeyDown: event => { if (event.target === event.currentTarget && event.key === 'Enter' && available(record)) setSelected(record); }, tabIndex: available(record) ? 0 : undefined, className: available(record) ? 'sy-role-row' : '' })}
         columns={[
           { title: '稳定出口', key: 'name', render: (_, row) => <span title={row.egressId ? undefined : '尚未在控制面完成首次初始化，暂无法从浏览器编辑'}><Typography.Text strong>{name(row)}</Typography.Text></span> },
           { title: '版本', key: 'version', render: (_, row) => row.revision && row.revision !== '0' ? `版本 ${row.revision}` : '尚未保存' },
-          { title: '状态', key: 'status', render: (_, row) => <StatusBadge status={available(row) ? row.revision === '0' ? 'pending' : 'config_only' : 'unknown'} label={available(row) ? row.revision === '0' ? '待配置' : '已保存配置' : '暂不可用'} /> },
+          { title: '状态', key: 'status', render: (_, row) => <StatusBadge status={available(row) ? row.revision === '0' ? 'unbound_rev0' : 'config_only' : 'unknown'} label={available(row) ? row.revision === '0' ? '尚未保存' : '已保存' : '暂不可用'} /> },
           { title: '', key: 'action', render: (_, row) => <Button type="link" disabled={!available(row)} onClick={event => { event.stopPropagation(); setSelected(row); }}>{row.operations.includes('commit-intent') ? row.revision === '0' ? '配置稳定出口' : '编辑稳定出口' : '查看稳定出口'}</Button> },
         ]} />
     </div>

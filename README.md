@@ -4,7 +4,7 @@ Switchyard 为多节点网络中的接入角色配置 Internet 路径，统一�
 
 当前仓库包含策略求值、受授权的意图预览与提交、Linux/OpenWrt/OPNsense 受控原生安装，以及双栈混合 Work 的持续协调、逐节点签名确认、后继和受控恢复。三类原生清单、角色绑定、对象/出口配置和审计均提供正式接口，支持能力及明确拒绝边界以模块规范为准。
 
-本轮后端已完成[集群部署与滚动演练](verification/operations-kubernetes-k3s-2026-12-01.json)、[20节点1000角色稳态基线](verification/routed-scale-steady-measurement-2026-12-01.json)和[同一控制面三平台GNS3联合验收](verification/final-gns3-topology-2026-12-01.json)。完整前端实现单独接续。
+本轮后端已完成[集群部署与滚动演练](verification/operations-kubernetes-k3s-2026-12-01.json)、[20节点1000角色稳态基线](verification/routed-scale-steady-measurement-2026-12-01.json)和[同一控制面三平台GNS3联合验收](verification/final-gns3-topology-2026-12-01.json)。晴轨控制台已接入真实服务，浏览器和三平台联合结果见[前端验收记录](verification/console-clear-track-full-frontend-2026-12-01.json)。视觉放行由 agy 独立评审。
 
 前端接手从 [agy 设计入口](web/README.md#agy-设计接手入口)开始，精简简报位于[功能与验收合同](spec/modules/console/design.yaml)的 `context` 视图（agy 接手简报）。agy 负责全部前端规范、UI/UX、美学及用户操作逻辑，GPT 负责实现、后端配合、联调与验证。现有页面是功能参考；协议字段以 [Protobuf](api/switchyard/v1) 和 [OpenAPI](api/openapi.yaml) 为准。
 

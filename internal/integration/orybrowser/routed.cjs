@@ -56,7 +56,7 @@ async function verifyInstallations(page,setStage) {
   await assertNode(first,'pending');await assertNode(second,'pending');await acknowledge('awaiting');
   setStage('one real node confirmed, other remains pending');
   await readWorkIDs('partial');await ui.refresh();await assertNode(first,'confirmed','1');await assertNode(second,'pending');
-  await page.getByText('1/2 个节点已确认',{exact:true}).waitFor();
+  await page.getByText('1/2 个节点已生效',{exact:true}).waitFor();
   assert.equal(await page.locator('[data-status="partial_failed"]').count(),0);
   await page.screenshot({path:'web/design-review/implementation/installation-partial-real-api.png',fullPage: true, animations: 'disabled'});await acknowledge('partial');
   setStage('two actual confirmations and offline refresh');
@@ -80,9 +80,9 @@ module.exports=verifyInstallations;
 module.exports.verifyConflict=async function(page,setStage) {
   const ui=controls(page),downstream=ui.node('test-router-second');
   setStage('actual signed downstream conflict');const [work]=await readWorkIDs('conflicted',32000);await ui.lookup(work);
-  await assertNode(downstream,'conflict','1');await downstream.getByText('nftables 受管链已变化',{exact:true}).waitFor();
+  await assertNode(downstream,'conflict','1');await downstream.getByText('防火墙规则被外部改动',{exact:true}).waitFor();
   await downstream.locator('.ant-table-row-expand-icon').click();
-  await page.getByText('期望配置',{exact:true}).waitFor();await page.getByText('只读核查命令',{exact:true}).click();
+  await page.getByText('平台预期',{exact:true}).waitFor();await page.getByText('排查命令',{exact:true}).click();
   await page.getByText('nft -j list ruleset',{exact:false}).waitFor();
   await page.setViewportSize({width:1440,height:1400});await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:'web/design-review/implementation/installation-conflict-real-api.png',animations:'disabled'});await page.setViewportSize({width:1280,height:800});await acknowledge('conflicted');

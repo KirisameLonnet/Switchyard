@@ -71,7 +71,7 @@ async function main() {
       await preview.waitFor();
       await preview.getByText(source, { exact: false }).waitFor();
       if (changesTraffic) await preview.locator('.sy-flow').first().waitFor();
-      else await preview.getByText('在已建模的流量中，处理结果没有变化。', { exact: true }).waitFor();
+      else await preview.getByText('本次修改不会改变现有流量的转发或阻断结果。', { exact: true }).waitFor();
       await page.screenshot({ path: `web/design-review/implementation/policy-${changesTraffic ? "impact" : "preview"}-real-api.png`, fullPage: true, animations: 'disabled' });
       return preview;
     }

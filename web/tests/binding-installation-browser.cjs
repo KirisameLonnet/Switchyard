@@ -41,23 +41,22 @@ const server = http.createServer((request, response) => {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(String(error)));
     await page.goto(`${origin}/installations?tenantId=tenant-a&resourceId=${resource}&workId=${work}`);
-    await page.getByRole('button', { name: '查询工作记录' }).click();
-    await page.getByText('尚无原生观察', { exact: true }).waitFor();
+    await page.getByText('暂未核对', { exact: true }).waitFor();
     await page.getByText('已确认', { exact: true }).waitFor();
-    for (const [next, text] of [['fresh', '观察新鲜且匹配'], ['conflict', '原生状态冲突'], ['unknown', '原生状态未知']]) {
+    for (const [next, text] of [['fresh', '规则一致'], ['conflict', '设备规则被外部改动'], ['unknown', '暂未核对']]) {
       scenario = next;
       await page.getByRole('button', { name: '刷新状态' }).click();
-      await page.getByText(text, { exact: true }).waitFor();
+      await page.getByText(text, { exact: true }).first().waitFor();
       assert.equal(await page.getByText('已确认', { exact: true }).count(), 1);
     }
     scenario = 'unknown-record';
     await page.getByRole('button', { name: '刷新状态' }).click();
-    await page.getByText('状态未知', { exact: true }).waitFor();
+    await page.getByText('状态未知', { exact: true }).first().waitFor();
     assert.equal(await page.getByText('尚未分配', { exact: true }).count(), 0);
     assert.equal(await page.getByText('尚未确认', { exact: true }).count(), 0);
     scenario = 'unavailable';
     await page.getByRole('button', { name: '刷新状态' }).click();
-    await page.getByText('安装数据已过期，以下为上次查询结果。', { exact: true }).waitFor();
+    await page.getByText('刷新失败，显示上次查询结果', { exact: true }).waitFor();
     scenario = 'forbidden';
     await page.getByRole('button', { name: '刷新状态' }).click();
     await page.waitForFunction(expected => !document.body.textContent.includes(expected), work);

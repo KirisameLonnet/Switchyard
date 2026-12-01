@@ -13,7 +13,7 @@ module.exports = async (page, mode, stage) => {
   await drawer.getByRole('button',{name:/添加地址组/}).click();
   await drawer.getByLabel('地址组名称',{exact:true}).fill('office');
   await drawer.getByLabel('地址范围或组名称',{exact:true}).fill('203.0.113.0/24');
-  await drawer.getByLabel('已登记来源',{exact:true}).click();
+  await drawer.getByLabel('外部地址源',{exact:true}).click();
   await page.locator('.ant-select-item-option').filter({hasText:'import-a'}).click();
   await page.keyboard.press('Escape');
  } else {
@@ -35,7 +35,7 @@ module.exports = async (page, mode, stage) => {
  await drawer.getByText('未收到服务器确认',{exact:true}).waitFor();
  await page.screenshot({path:`web/design-review/implementation/${route}-ack-unknown-real-api.png`,fullPage: true, animations: 'disabled'});
  await page.getByRole('button',{name:'重试本次提交',exact:true}).click();
- await drawer.getByText('已保存配置',{exact:true}).waitFor();
+ await drawer.getByText('已保存',{exact:true}).waitFor();
  assert.equal(requests.length,2);assert.deepEqual(requests[0],requests[1]);assert.equal(persisted.revision,objects?'1':'2');
  await page.screenshot({path:`web/design-review/implementation/${route}-saved-real-api.png`,fullPage: true, animations: 'disabled'});
  await page.locator('.ant-drawer-footer').getByRole('button',{name:'关闭',exact:true}).click();

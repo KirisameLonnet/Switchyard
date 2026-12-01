@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
-import { Button, Collapse, Descriptions, Drawer, Form, Input, Select, Space, Spin, Steps, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Drawer, Form, Input, Select, Spin, Steps, Typography } from 'antd';
 import type { ConsoleResource } from '../api/console-directory';
 import { ControlError, controlMessage } from '../api/control';
 import { listInventory, type ObservedInterface } from '../api/inventory';
@@ -131,23 +131,30 @@ export function EgressWorkbench({ scope, resources, editable, onClose, onAccessL
       ...(reviewed ? [{ key: 'plan', label: 'PlanHash', children: <HashChip value={reviewed.preview.planHash} label="PlanHash" /> }] : []),
     ]} /><Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify({ current, catalog, request: reviewed?.request, saved }, null, 2) }}><pre>{JSON.stringify({ current, catalog, request: reviewed?.request, saved }, null, 2)}</pre></Typography.Paragraph>
   </> }]} />;
-  const facts = (target?: EgressConfig) => <dl className="sy-binding-facts"><div><dt>名称</dt><dd>{target?.alias || scope.egressId}</dd></div><div><dt>地址族</dt><dd>{target?.targets?.map(t => t.family === 'ipv4' ? 'IPv4' : 'IPv6').join(' / ') || '—'}</dd></div></dl>;
+  const facts = (target?: EgressConfig, extra?: { iface?: string; gateways?: string }) => <dl className="sy-binding-facts">
+    <div><dt>名称</dt><dd>{target?.alias || scope.egressId}</dd></div>
+    <div><dt>IP 类型</dt><dd>{target?.targets?.map(t => t.family === 'ipv4' ? 'IPv4' : 'IPv6').join(' / ') || '—'}</dd></div>
+    {extra && <><div><dt>接口</dt><dd>{extra.iface || '—'}</dd></div><div><dt>网关</dt><dd>{extra.gateways || '无网关'}</dd></div></>}
+  </dl>;
   return <Drawer rootClassName="sy-drawer" title={editable ? '编辑稳定出口' : '稳定出口详情'} width={720} open closable={!locked} maskClosable={!locked} keyboard={!locked} onClose={() => { if (!locked) onClose(); }}
     footer={saved || !editable ? <div className="sy-binding-footer"><span /><Button onClick={onClose}>关闭</Button></div> : <PlanHashFooter state={state} stage={step} submitLabel="确认保存" previewDisabled={locked || !catalog} previewLoading={busy === 'preview'} onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onClose} />}>
     {busy === 'load' ? <Spin><div style={{ minHeight: 160 }} /></Spin> : <div className="sy-binding-flow">
-      <div className="sy-binding-identity"><strong>{current?.target.alias || scope.egressId}</strong><StatusBadge status="config_only" label={saved ? '已保存配置' : '配置参考'} /></div>
+      <div className="sy-binding-identity"><strong>{current?.target.alias || scope.egressId}</strong>{saved ? <StatusBadge status="config_only" label="已保存" /> : current?.revision && current.revision !== '0' ? <StatusBadge status="config_only" label={`版本 ${current.revision}`} /> : <StatusBadge status="unbound_rev0" label="尚未保存" />}</div>
       {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
-      {saved ? <VersionTruthRail mode="config_only" stations={[{ key: 'committed', status: 'config_only', rev: saved.revision }, { key: 'target', status: current ? 'config_only' : 'unknown', rev: current?.revision }]} links={[{ kind: current ? 'continuous' : 'broken' }]} /> : !editable ? <>{facts(current?.target)}<p>接口：{current?.frozenProjection?.nativeInterface || '—'}</p></> : <>
+      {saved ? <VersionTruthRail mode="config_only" stations={[{ key: 'committed', status: 'config_only', rev: saved.revision }, { key: 'target', status: current ? 'config_only' : 'unknown', rev: current?.revision }]} links={[{ kind: current ? 'continuous' : 'broken' }]} /> : !editable ? <dl className="sy-detail-list"><div><dt>名称</dt><dd>{current?.target.alias || scope.egressId}</dd></div><div><dt>IP 类型</dt><dd>{current?.target.targets?.map(t => t.family === 'ipv4' ? 'IPv4' : 'IPv6').join(' / ') || '—'}</dd></div><div><dt>接口</dt><dd>{current?.frozenProjection?.nativeInterface || '—'}</dd></div></dl> : <>
         <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />
-              {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
-      {state === 'conflict409' && <InlineStateBanner status="stale" title="配置已更新，请重新预览">你的修改已保留。</InlineStateBanner>}
-        <div hidden={step !== 'configure'}><Form form={form} layout="vertical" requiredMark={false} disabled={locked} onValuesChange={expire}>
+        {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
+        {state === 'conflict409' && <InlineStateBanner status="stale" title="配置已更新，请重新预览">你的修改已保留。</InlineStateBanner>}
+        <div className="sy-binding-configure" hidden={step !== 'configure'}><Form form={form} layout="vertical" requiredMark={false} disabled={locked} onValuesChange={expire}>
           <Form.Item name="alias" label="出口名称"><Input maxLength={256} /></Form.Item>
           <Form.Item name="source" label="候选来源" rules={[{ required: true }]}><Select onChange={id => void readSource(id)} options={resources.filter(r => r.operations.includes('inventory.list-egresses')).map(r => ({ value: r.resourceId, label: r.alias || r.resourceId }))} /></Form.Item>
-          <Form.Item name="candidates" label="出口候选" rules={[{ required: true, message: '选择一个或两个地址族候选' }]}><Select mode="multiple" maxCount={2} onChange={keys => void chooseCandidates(keys)} options={catalog?.candidates.map(c => ({ value: candidateKey(c), label: `${c.nodeId} · ${c.nativeInterfaceReference} · ${c.gateway || '无网关'} · ${c.addressFamily === 'ipv4' ? 'IPv4' : 'IPv6'}${c.platform === 'openwrt' ? ' · 不支持' : ''}`, disabled: c.platform === 'openwrt' }))} /></Form.Item>
-          <Form.Item label="接入接口"><Space.Compact style={{ width: '100%' }}><Form.Item name="interfaceId" noStyle rules={[{ required: true, message: '请选择已确认的接口' }]}><Select style={{ flex: 1 }} options={interfaces.map(i => ({ value: i.interface!.interfaceId, label: `${i.interface!.nativeName} · ${usable(i) ? '已确认' : '需确认或与候选不匹配'}`, disabled: !usable(i) }))} /></Form.Item><Button href={`/nodes?${new URLSearchParams({ tenantId: scope.tenantId, nodeId: selectedCandidates[0]?.nodeId || '' })}`}>去确认接口 ↗</Button></Space.Compact></Form.Item>
+          <Form.Item name="candidates" label="出口候选" rules={[{ required: true, message: '选择一个或两个 IP 类型候选' }]}><Select mode="multiple" maxCount={2} onChange={keys => void chooseCandidates(keys)} options={catalog?.candidates.map(c => ({ value: candidateKey(c), label: `${c.nodeId} · ${c.nativeInterfaceReference} · ${c.gateway || '无网关'} · ${c.addressFamily === 'ipv4' ? 'IPv4' : 'IPv6'}${c.platform === 'openwrt' ? ' · 不支持' : ''}`, disabled: c.platform === 'openwrt' }))} /></Form.Item>
+          <div className="sy-binding-interface-row">
+            <Form.Item name="interfaceId" label="接入接口" rules={[{ required: true, message: '请选择已确认的接口' }]}><Select options={interfaces.map(i => ({ value: i.interface!.interfaceId, label: `${i.interface!.nativeName} · ${usable(i) ? '已确认' : '需确认或与候选不匹配'}`, disabled: !usable(i) }))} /></Form.Item>
+            <div className="sy-binding-interface-tools"><a href={`/nodes?${new URLSearchParams({ tenantId: scope.tenantId, nodeId: selectedCandidates[0]?.nodeId || '' })}`}>去确认接口 ↗</a></div>
+          </div>
         </Form></div>
-        {step === 'confirm' && reviewed && <div className="sy-binding-confirm-main"><div className="sy-binding-compare"><section><span>变更前</span>{facts(reviewed.preview.before)}</section><span className="sy-binding-compare-arrow"><ArrowRightOutlined /></span><section><span>变更后</span>{facts(reviewed.preview.after)}<dl className="sy-binding-facts"><div><dt>接口</dt><dd>{reviewed.preview.frozenProjection?.nativeInterface}</dd></div><div><dt>网关</dt><dd>{reviewed.preview.frozenProjection?.endpoints?.map(e => e.gateway || '无网关').join(' / ')}</dd></div></dl></section></div><div className="sy-binding-impact"><InfoCircleOutlined /><span>仅保存出口配置，当前网络连接不会切换。</span></div></div>}
+        {step === 'confirm' && reviewed && <div className="sy-binding-confirmation"><div className="sy-binding-confirm-main"><div className="sy-binding-compare"><section><span>变更前</span>{facts(reviewed.preview.before)}</section><span className="sy-binding-compare-arrow"><ArrowRightOutlined /></span><section><span>变更后</span>{facts(reviewed.preview.after, { iface: reviewed.preview.frozenProjection?.nativeInterface, gateways: reviewed.preview.frozenProjection?.endpoints?.map(e => e.gateway || '无网关').join(' / ') })}</section></div><div className="sy-binding-impact"><InfoCircleOutlined /><span>仅保存出口配置，当前网络连接不会切换。</span></div></div></div>}
       </>}
       {details}
     </div>}

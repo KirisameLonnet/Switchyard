@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SearchOutlined } from '@ant-design/icons';
 import { Button, Empty, Space, Table, Tag } from 'antd';
 import { useConsoleDirectory } from '../api/console-directory';
 import { getLibrary } from '../api/object-library';
@@ -106,7 +107,7 @@ export default function InstallationsPage() {
       <div className="sy-toolbar sy-role-filters">
         <ResourceSelect resources={resources} value={resourceId || undefined} onChange={id => void load(id)} />
         <Button loading={busy} disabled={!resourceId || busy} onClick={() => void load(resourceId)}>刷新</Button>
-        <Button type="text" onClick={() => window.dispatchEvent(new Event('switchyard:find-record'))}>按编号查找</Button>
+        <Button type="text" className="sy-toolbar-spacer" icon={<SearchOutlined />} onClick={() => window.dispatchEvent(new Event('switchyard:find-record'))}>按编号查找</Button>
       </div>
       {problem !== undefined && <div className="sy-install-message"><InlineStateBanner status={status}
         title={problem instanceof ControlError && problem.status === 503 ? '服务暂时不可用' : controlMessage(problem)}

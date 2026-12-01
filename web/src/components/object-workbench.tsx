@@ -99,14 +99,14 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
       { key: 'request', label: '排障请求号', children: <HashChip value={reviewed.request.idempotencyKey!} label="排障请求号" /> },
       { key: 'raw', label: '原始请求', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(reviewed.request, null, 2) }}><pre>{JSON.stringify(reviewed.request, null, 2)}</pre></Typography.Paragraph> },
     ] : []),
-    { key: 'sources', label: '已登记来源', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(sources, null, 2) }}><pre>{JSON.stringify(sources, null, 2)}</pre></Typography.Paragraph> },
+    { key: 'sources', label: '外部地址源', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(sources, null, 2) }}><pre>{JSON.stringify(sources, null, 2)}</pre></Typography.Paragraph> },
     ...(saved ? [{ key: 'work', label: 'Work ID', children: <HashChip value={saved.workId} label="Work ID" /> }] : []),
   ]} /> }]} />;
   const summary = (library?: LibraryConfig) => <dl className="sy-binding-facts"><div><dt>地址组</dt><dd>{library?.addressGroups?.length ?? 0} 组</dd></div><div><dt>来源</dt><dd>{library?.ruleSources?.length ?? 0} 项</dd></div></dl>;
   return <Drawer rootClassName="sy-drawer" width={720} title={editable ? '编辑对象库' : '查看对象库'} open onClose={() => { if (!locked) onClose(); }} closable={!locked} maskClosable={!locked} keyboard={!locked}
     footer={saved || !editable ? <div className="sy-binding-footer"><span /><Button onClick={onClose}>关闭</Button></div> : <PlanHashFooter state={state} stage={step} submitLabel="确认保存" previewDisabled={locked || !sources} previewLoading={busy === 'preview'} onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onClose} />}>
     {busy === 'load' ? <Spin><div style={{ minHeight: 160 }} /></Spin> : <div className="sy-binding-flow">
-      <div className="sy-binding-identity"><strong>{title}</strong><StatusBadge status={saved ? 'config_only' : baseline ? 'config_only' : 'pending'} label={saved ? '已保存配置' : baseline ? `版本 ${baseline.revision}` : '尚未保存'} /></div>
+      <div className="sy-binding-identity"><strong>{title}</strong><StatusBadge status={saved || baseline ? 'config_only' : 'unbound_rev0'} label={saved ? '已保存' : baseline ? `版本 ${baseline.revision}` : '尚未保存'} /></div>
       {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
       {saved ? <>{<VersionTruthRail mode="config_only" stations={[{ key: 'committed', status: 'config_only', rev: saved.revision }, { key: 'target', status: target ? 'config_only' : 'unknown', rev: target?.revision }]} links={[{ kind: target ? 'continuous' : 'broken', tone: target ? 'config' : 'unknown' }]} />}{details}</> : <>
         {editable && <Steps size="small" current={step === 'configure' ? 0 : 1} items={[{ title: '配置' }, { title: '确认变更' }]} />}
@@ -129,7 +129,7 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
               </div>)}
               {editable && <Button icon={<PlusOutlined />} disabled={locked} onClick={() => add({ id: '', members: [newMember()] })}>添加地址组</Button>}
             </>}</Form.List>
-            <Form.Item name="sources" label="已登记来源" className="sy-object-sources"><Select mode="multiple" placeholder="选择已登记的地址来源" options={[...references].map(([key, ref]) => {
+            <Form.Item name="sources" label="外部地址源" className="sy-object-sources"><Select mode="multiple" placeholder="选择外部地址源" options={[...references].map(([key, ref]) => {
               const option = sources?.sources.find(s => sourceKey(s.reference!) === key);
               return { value: key, label: `${ref.sourceId} · ${ref.groupId}${option ? ` · ${option.prefixCount} 条地址` : ' · 版本已更新'}`, disabled: !option };
             })} /></Form.Item>
@@ -140,9 +140,9 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
           <div className="sy-binding-confirm-main"><div className="sy-binding-compare" aria-label="变更前后对比">
             <section><span>变更前</span><strong>{reviewed.preview.baselineRevision === '0' ? '尚未保存' : `版本 ${reviewed.preview.baselineRevision}`}</strong>{summary(reviewed.preview.before)}</section>
             <span className="sy-binding-compare-arrow" aria-hidden><ArrowRightOutlined /></span>
-            <section><span>变更后</span><strong>待保存的配置</strong>{summary(reviewed.preview.after)}</section>
+            <section><span>变更后</span><strong>修改后</strong>{summary(reviewed.preview.after)}</section>
           </div>
-          <Table className="sy-table" rowKey="groupId" size="small" pagination={false} dataSource={reviewed.preview.changes} columns={[{ title: '地址组', dataIndex: 'groupId' }, { title: '变更', dataIndex: 'kind', render: kind => changes[kind] || '未知' }]} locale={{ emptyText: '配置内容未变化' }} />
+          <div className="sy-object-changes"><Table className="sy-table" rowKey="groupId" size="small" pagination={false} dataSource={reviewed.preview.changes} columns={[{ title: '地址组', dataIndex: 'groupId' }, { title: '变更', dataIndex: 'kind', render: kind => changes[kind] || '未知' }]} locale={{ emptyText: '配置内容未变化' }} /></div>
           <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>仅保存对象库，正在使用的策略和网络连接不会改变。</span></div></div>
           {details}
         </div>}

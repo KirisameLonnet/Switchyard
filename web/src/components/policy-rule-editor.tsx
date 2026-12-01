@@ -28,16 +28,16 @@ export function PolicyRuleEditor({ rule, tenantId, groups, exits, onSave, onClos
         <Form.Item name="destinations" label="目的地址"><Input.TextArea rows={2} placeholder="每行一个地址或网段，留空表示不限" /></Form.Item>
         <Form.Item name="action" label="处理方式"><Segmented options={[{ value: 'block', label: '阻断' }, { value: 'route', label: '指定出口', disabled: !choices.length }]} /></Form.Item>
         {action === 'route' && <Form.Item name="egress" label="出口" rules={[{ required: true, message: '请选择出口' }]}><Select showSearch optionFilterProp="label" options={choices} /></Form.Item>}
-        <Collapse size="small" items={[{ key: 'optional', label: '地址组与备选出口', children: <>
+        <Collapse className="sy-binding-details" size="small" items={[{ key: 'optional', label: '地址组与备选出口', children: <>
           <Form.Item name="sourceGroups" label="来源地址组"><Select mode="multiple" options={groups} /></Form.Item>
           <Form.Item name="destinationGroups" label="目的地址组"><Select mode="multiple" options={groups} /></Form.Item>
           {action === 'route' && <Form.Item name="alternatives" label="备选出口"><Select mode="multiple" options={choices} /></Form.Item>}
         </> }]} />
       </Form></div>
-      {candidate && <div className="sy-binding-confirm-main"><dl className="sy-binding-facts">
+      {candidate && <div className="sy-binding-confirm-main"><dl className="sy-detail-list">
         <div><dt>来源</dt><dd>{[...(candidate.match.sources ?? []), ...(candidate.match.sourceGroups ?? []).map(g => g.groupId)].join('、') || '不限'}</dd></div>
         <div><dt>目的</dt><dd>{[...(candidate.match.destinations ?? []), ...(candidate.match.destinationGroups ?? []).map(g => g.groupId)].join('、') || '不限'}</dd></div>
-        <div><dt>处理</dt><dd>{candidate.action.kind === 'block' ? '阻断' : choices.find(c => c.value === candidate.action.egress)?.label || candidate.action.egress}</dd></div>
+        <div><dt>处理方式</dt><dd>{candidate.action.kind === 'block' ? '阻断' : choices.find(c => c.value === candidate.action.egress)?.label || candidate.action.egress}</dd></div>
       </dl></div>}
       <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <><p>{rule && <HashChip label="Rule ID" value={rule.id} />}</p><pre className="sy-request-json">{JSON.stringify(candidate || rule, null, 2)}</pre></> }]} />
     </div>

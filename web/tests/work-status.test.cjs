@@ -6,7 +6,7 @@ const base={workId:'work-'+ 'a'.repeat(64),revision:'7',planHash:'b'.repeat(64)}
 const node=(nodeId,phase,confirmedRevision)=>({nodeId,namespaceId:'scope',phase,confirmedRevision});
 test('partial confirmation and dependency holds do not become failures or external conflicts',()=>{
  const partial=workPresentation({...base,installation:{phase:'partial',desiredRevision:'7',nodes:[node('a','confirmed','7'),node('b','awaiting','6')]}},'policy');
- assert.equal(partial.status,'pending');assert.equal(partial.label,'1/2 个节点已确认');assert.equal(partial.stations[2].status,'pending');
+ assert.equal(partial.status,'pending');assert.equal(partial.label,'1/2 个节点已生效');assert.equal(partial.stations[2].status,'pending');
  const held=workPresentation({...base,installation:{phase:'conflicted',desiredRevision:'7',nodes:[{...node('a','conflicted','7'),conflictReason:'routed-dependency-held'}]}},'policy');
  assert.equal(held.status,'pending');assert.equal(held.rows[0].status,'pending');
  const conflict=workPresentation({...base,installation:{phase:'conflicted',desiredRevision:'7',nodes:[node('a','confirmed','7'),{...node('b','conflicted','6'),conflictReason:'opnsense-owned-gateway-changed'}]}},'policy');
