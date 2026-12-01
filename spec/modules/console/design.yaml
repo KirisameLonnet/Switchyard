@@ -16,11 +16,67 @@ designDescriptions:
       - icsm-117
       - icsm-118
     views:
+      - name: context
+        description: |
+          agy 接手简报（2026-12-01；代码基线 9f766cf）
+
+          【职责与阅读入口】
+          用户指定 agy 对全部前端规范、信息架构、用户操作逻辑、UI/UX 和美学设计负责。GPT 负责调查、规范落盘、完整编码、后端配合、接口联调、测试和修复。agy 不必遍历后端、处理构建错误或逐页重复编码。首轮阅读本视图及 web/README.md 即可开始设计；需要字段细节时再读本文 interaction 和 api/openapi.yaml。
+          本视图是现有控制台规范的接手入口，不另建设计或任务权威。agy 可以重做既有导航、页面组织、交互及视觉；composition/interaction 中的现有呈现方案也可修订。租户/接入点边界、真实状态含义、原生配置所有权和后端实际支持能力仍需保持。框架默认复用当前锁定依赖；若设计需要更换，agy 提出理由，GPT 负责迁移调查与实施。
+          首轮先给出一个有明确取舍的设计方向，只有必要的产品取舍才提交用户。设计仍未定稿；本简报不预设配色、字体、布局或页面样式。
+
+          【产品与用户任务】
+          Switchyard 帮助租户管理员把既有网络入口上的角色绑定到策略，预览实际影响，并核对各节点是否执行。它使用现有节点、接口和链路，不负责创建隧道、代理订阅或 WireGuard 授权。
+          同一设备在不同接入点是不同角色。例如测试角色 role-01 经入口 ingress-a 受管，经 ingress-b 可以仍未托管；两个记录不能因名字相同被合并。这是概念示例，不是可直接联调的资源 ID。
+          日常操作是找角色、了解其入口和当前策略、作一次变更、确认影响、检查安装；排障操作是从失败角色或 Work 找到确切节点、阶段和审计事件。拓扑图可辅助理解路径，核心操作不依赖拖线。
+          用户首先需要知道“我在改谁、会影响什么、现在进行到哪里、下一步能做什么”。摘要、签名和内部标识可供追查，是否放在详情、复制区或诊断区由 agy 决定。
+
+          【现有页面与可复用实现】
+          /login：Ory Elements 登录；web/src/pages/login.tsx 和 auth/login-boundary.ts。成功登录当前进入策略页，默认入口可重新设计。
+          /subjects：已登记角色查询，按租户、节点、接入点筛选；尚无完整绑定编辑。与 /nodes 共用 web/src/pages/inventory.tsx。
+          /nodes：节点/接口页签、接口详情抽屉、明确身份确认、快照分页。查询主要依赖手填 ID。
+          /policies：当前意图读取、阻断规则增改和排序、语义预览、提交、Work 核对；web/src/pages/policies.tsx。通用规则编辑尚不完整。
+          /installations：按资源读取提交历史及指定 Work，显示目标版本、逐节点确认和冲突；web/src/pages/installations.tsx 与 components/work-record.tsx。
+          尚无独立对象库、稳定出口、审计及租户设置页面。共享布局为 components/console-layout.tsx，现状是四项侧栏导航；这不是最终信息架构。
+          web/src/api/schema.gen.ts 从 OpenAPI 生成；api/control.ts、inventory.ts、binding-installation.ts 已有部分请求和状态核对逻辑，可重构复用。不要要求 agy 阅读这些实现后才开始设计。
+          web/design-review/current/ 保存现有四页的初始画面与 capture.json：仅展示未接后端、尚未查询的页面布局，没有登录会话、业务数据或成功写入；不能据此评价数据密度或视为真实联调证据。后续实际数据、编辑和失败画面由 GPT 在实现评审时补充。
+
+          【能力对照：设计可以依赖什么】
+          角色与接口：GET /v1/inventory 提供 NODES、INTERFACES、SUBJECTS、EGRESSES；GET /v1/ingress-subject 可点读角色。身份确认 POST /v1/inventory/interface:confirm 仅确认对应关系，不绑定策略，也不证明出口可达。
+          绑定：GET /v1/role-binding 与 POST /v1/role-binding:preview、:submit 已有；作用域为 tenantId/nodeId/ingressPointId/subjectId。当前联合验收为 Linux 整接口 all-block 绑定/解绑。一般路由、逐客户端和其他平台绑定不能作为已支持操作承诺。
+          策略：GET /v1/current-intent、POST /v1/intent:preview、:submit 已有；当前前端只编辑部分规则，必须保留未编辑字段。对象/稳定出口的完整不可变版本消费仍需后端工作。
+          对象库：GET /v1/object-library 与同名 :preview、:submit 已有，按 tenantId/libraryId 点读。地址组/组引用和固定来源版本可配置；没有正式对象库目录、来源选择目录和历史版本选择接口。
+          稳定出口：GET /v1/egress-target 与同名 :preview、:submit 已有，按 tenantId/egressId 点读。候选来自授权 inventory EGRESSES，需来源 resourceId。保存仅配置，不代表流量切换；OpenWrt 冻结模型没有该候选能力。
+          安装：GET /v1/commit-work、/v1/commit-works、/v1/commit-work/artifact 已有，分别用于指定 Work、资源历史和精确制品；配置类 Work 不产生网络安装。
+          审计：GET /v1/audit/events、/v1/audit/event 已有，按 tenantId/resourceId 分页与详情，能关联实际主体、请求、版本和 Work。暂不能据此承诺全租户跨资源聚合搜索。
+          租户/成员/权限：当前生成的 OpenAPI 没有这些管理页面所需的目录和写入接口。账户运维命令不能直接当浏览器 API。agy 可定义所需体验，GPT 负责明确和实现具体后端增量。
+          列表选择体验的主要缺口：当前没有统一的可访问租户、策略资源、对象库、稳定出口目录。不要让 agy 用手填所有 ID 作为理想设计，也不要用硬编码选项补齐。agy 定义选择器所需名称、筛选和上下文；GPT 负责授权目录、数据接线和分页实现。已知 ID 的入口可保留为诊断工具。
+
+          【三个代表性流程：请 agy 先设计】
+          A 找到角色并绑定：选择授权范围 → 定位角色及独立入口 → 读当前绑定 → 选择已支持的策略版本和确认接口 → 预览影响 → 用户提交 → 查看该角色安装结果。应同时设计“未绑定”“不支持该能力”“提交结果未知”分支，以及多选时如何逐条反馈。修订 0 是无绑定历史，不是角色不存在。
+          B 修改策略顺序：读当前版本 → 编辑或重排稳定规则 → 预览首条匹配变化及流量示例 → 确认版本与影响 → 提交 → 进入对应 Work。应设计预览过期/并发修改后的返回路径，保留用户草稿但要求重新预览。
+          C 定位部分失败：从角色或提交历史进入 Work → 区分提交版本、当前目标、节点历史确认、当前观察 → 定位失败节点和原因 → 打开对应审计详情。应设计历史成功但目标已更新、观察过期、外部配置冲突和无权限的呈现；没有恢复 API 时明确可执行的运维方式，不放假恢复按钮。
+          以上先做真实支持范围的完整操作，其他流程沿用相同模式扩展。示例对象可用文档地址和虚构名称做设计标注；原型数据明确标为设计样例，不混入正式服务或验收成功路径。
+
+          【agy 首轮交付；GPT 接下来如何实施】
+          1. 信息架构与核心流程：范围选择放在哪里、角色/策略/安装/审计如何串联、详情采用页面还是抽屉、返回如何保留上下文。给出一个主方案和必要理由。
+          2. 视觉与组件规则：字体层级、间距、表格密度、颜色/状态语义、主次动作、表单/详情/差异模式、窄屏策略及键盘焦点。用具体 token 或组件示例表达，避免只写风格形容词。
+          3. A/B/C 的代表性页面或可检查原型，含一个有真实业务结构的数据态、关键编辑/确认态和失败态。可以直接提交少量 TSX/CSS 示例；不要求把所有页面编码完。
+          4. 对象库、出口、审计、租户设置如何沿用上述模式，以及需要 GPT 补齐的后端能力。需求写清用户操作和所需数据，不要求 agy 设计存储、锁或协议实现。
+          GPT 将设计决定更新到本文对应视图，任务通过 ICSM 管理；完整前端父任务是 icsm-937，联合浏览器验收是 icsm-1126。准备包完成不关闭这两个任务。
+          GPT 按一个完整流程实现、接真实 API、测试并截图，先自行处理功能与构建问题，再向 agy 提供“实现入口、关键画面对照、偏离设计处、需要决定的问题”。一次评审集中修正同类问题，不对每个按钮单独请求判断。
+          agy 审核视觉、可理解性和操作一致性，GPT 落实修改。已有协议校验、幂等、范围隔离和故障状态由 GPT 按 interaction 实现，不要求 agy 逐字段复审。最终按现有 requirements 验收，不新增无关测试矩阵。
+
+          【联调状态与 GPT 的环境责任】
+          现有工程：Node.js 24、npm 12；从仓库根执行 npm --prefix web ci --ignore-scripts、npm --prefix web run patch:history；构建用 npm --prefix web run build。没有现成 npm run dev 脚本。正式 serve.webRoot 指向 web/dist 绝对路径，同源 HTTPS 承载页面及认证/API。
+          浏览器测试入口 internal/integration/orykratos/test_isolated.sh serve-console / serve-inventory-console；已有记录见 verification/control-console-2026-11-25.json、inventory-console-2026-12-01.json。它们是自动化临时环境，不是可交给设计师持续浏览的地址。
+          本次未确认常驻联调地址、交互账号和可供设计评审的稳定数据集。GPT 负责在首次可操作实现评审前准备隔离环境、私密凭据、可读的授权范围/资源目录、两套不同命名数据，以及启动/重置/日志入口；不让 agy 自行搭建 etcd、Kratos 或虚拟机。
+          环境未就绪不阻止 agy 首轮设计；不能因此用模拟写入结果验收产品。前端基础检查为 npm --prefix web test、npm --prefix web run typecheck、npm --prefix web run build；完整交付运行 make check，浏览器真实业务验收按 interaction 中既有范围执行。
       - name: composition
         description: |
           前端采用 React、TypeScript、Umi/Ant Design Pro 与 ProComponents，优先 ProTable、ProForm、Descriptions、Tabs、Drawer、Modal 和框架布局。共享查询、错误处理、权限和生成 API 客户端，避免手写基础表格、表单状态机或组件库。框架版本在实际工程依赖中锁定，不能凭示例站点宣称兼容。
 
-          前端接手以本文功能合同、Protobuf/OpenAPI 和真实状态为依据。视觉方案、页面布局和组件组合由前端负责人确定；现有页面作为接口联通和功能回归入口保留。开发 agent 后续维护功能约束、接口及验收证据，不全权扩写界面或将现有样式作为视觉定稿。完整前端验收仍需实际页面实现，文档不能替代操作证据。
+          前端接手以本文功能合同、Protobuf/OpenAPI 和真实状态为依据。agy 负责全部前端规范、用户操作逻辑及视觉设计，GPT 按其设计承担页面实现、接口配合、联调和验收证据。现有页面作为接口联通和功能回归参考，不是视觉定稿。具体交接见 context 视图的 agy 接手简报。完整前端验收仍需实际页面实现，文档不能替代操作证据。
 
           策略包切片通过正式 serve 的同源 HTTPS 提供构建制品。当前支持显式租户和资源的读取、阻断规则编辑、有序预览、意图 CAS 提交和提交工作查询。浏览器先核对精确意图摘要，预览与提交绑定同一候选字节和基线，未知提交结果沿用同一幂等键。工作记录核对和节点安装状态分别显示，前者成功时仍按真实可用信息呈现安装状态。客户端类型从项目 OpenAPI 生成并随 API 一致性检查验证。
 

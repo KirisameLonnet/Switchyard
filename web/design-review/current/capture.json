@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-01",
+  "sourceCommit": "9f766cfcf08be2fc35089ea3630d163f831b33e7",
+  "purpose": "现有界面的初始布局参考；不是设计稿或功能验收",
+  "buildCommand": "npm --prefix web run build",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "browser": "148.0.7778.96",
+  "backend": "none; API requests receive HTTP 503; no response fixtures or business data",
+  "limitations": [
+    "没有登录会话或业务查询，未执行任何写入。",
+    "无法展示有数据的表格、编辑对话框或安装失败状态；这些由 GPT 在真实联调环境中另行提供。",
+    "截图用于帮助 agy 识别现状，不约束最终视觉或交互。"
+  ],
+  "captures": [
+    {
+      "route": "/subjects",
+      "file": "subjects.png",
+      "state": "initial-unqueried",
+      "sha256": "1569bb2fa149e05a127396030f3e0852779f1a1782cf0fe9df99d47b6e1afd8f"
+    },
+    {
+      "route": "/nodes",
+      "file": "nodes.png",
+      "state": "initial-unqueried",
+      "sha256": "a09951579a45af2417076a4b2e71ed81dc7395bfaef74813c49419d217df962f"
+    },
+    {
+      "route": "/policies",
+      "file": "policies.png",
+      "state": "initial-unqueried",
+      "sha256": "f314ff0525fd64e3124b9bd5fcf92dc27254aca56d38347ceb61fb26864f849e"
+    },
+    {
+      "route": "/installations",
+      "file": "installations.png",
+      "state": "initial-unqueried",
+      "sha256": "1566c424f9c8f76fbf61b7ddb39a74a294ab6107292fa23b04b2edee26a01a12"
+    }
+  ]
+}

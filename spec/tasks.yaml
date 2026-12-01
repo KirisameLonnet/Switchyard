@@ -14178,3 +14178,21 @@ tasks:
       since: 2026-12-01T05:15:47.757Z
       until: 2026-12-01T17:15:47.757Z
       epoch: 1
+  - id: icsm-1151
+    title: 准备 agy 前端设计接手包与 GPT 实施分工
+    status: done
+    intent: explore
+    parent: icsm-937
+    description: 按用户授权整理现有页面、接口能力与缺口、用户任务、设计决策范围、代表性流程和联调入口；在现有控制台 YAML 中提供精简接手视图，并明确 agy 决定设计、GPT 实现和验证。停止条件为接手材料可直接阅读、代码及命令引用已核对、规范校验和 make check 通过；不代替完整前端设计或浏览器验收。
+    source:
+      - icsm-119
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: gpt-frontend-preparation@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T06:10:20.511Z
+      until: 2026-12-01T18:14:27.082Z
+      epoch: 2
