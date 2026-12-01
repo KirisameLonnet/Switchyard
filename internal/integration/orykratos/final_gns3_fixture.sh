@@ -231,6 +231,10 @@ exercise_final_topology() {
   exercise_formal_openwrt_node
   mixed_assert_packets allow 192.0.2.2 203.0.113.80 18081
   mixed_assert_packets allow 2001:db8:1::2 '[2001:db8:80::1]' 18081
+  if [ "$routed_console" = 4 ]; then
+    run_control_browser
+    docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
+  fi
   touch "$work/gns3/complete"
   docker wait "$final_gns3_container" | grep -qx '0'
   cat "$work/gns3/topology.json"

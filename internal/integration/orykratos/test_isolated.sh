@@ -42,6 +42,7 @@ case "$mode" in serve-routed-schedule|serve-routed-late-receipt|serve-routed-dri
 routed_console=0
 if [ "${SWITCHYARD_ROUTED_WORK_BROWSER:-0}" = 1 ]; then
   case "$mode" in serve-routed-work) routed_console=1 ;; serve-routed-conflict) routed_console=2 ;; serve-mixed-release) routed_console=3 ;; esac
+  if [ "$final_topology" = 1 ]; then routed_console=4; fi
 fi
 recovery_mode=0
 case "$mode" in
@@ -593,8 +594,10 @@ elif [ "$mode" = serve-mixed-native ]; then
   if [ "$mixed_fault" = upgrade ]; then mixed_test_timeout=270s; fi
   if [ "$mixed_fault" = recovery-takeover ]; then mixed_test_timeout=320s; fi
   if [ "$final_topology" = 1 ]; then mixed_test_timeout=300s; fi
+  if [ "$routed_console" = 4 ]; then start_control_bridge; fi
   docker exec --user 10000 -e GOMAXPROCS=2 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
     -e SWITCHYARD_MIXED_NATIVE_FAULT="$mixed_fault" -e SWITCHYARD_FINAL_TOPOLOGY="$final_topology" \
+    -e SWITCHYARD_ROUTED_WORK_BROWSER="$routed_console" \
     -e SWITCHYARD_OPENWRT_TEST_APPLY="${SWITCHYARD_OPENWRT_TEST_APPLY:-normal}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$mixed_test_timeout" &
   control_test=$!

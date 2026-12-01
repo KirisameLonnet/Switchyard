@@ -337,6 +337,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			for _, operation := range []string{controller.IntentReadOperation, controller.WorkReadOperation, controller.WorkArtifactReadOperation} {
 				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: finalOpenWrtResource, Operation: operation})
 			}
+			if finalTopologyBrowser() {
+				change.Read = append(change.Read, policy.Grant{Actor: actor, Resource: finalOpenWrtResource, Operation: controller.WorkListOperation})
+			}
 		}
 		initial[tenant] = change
 		runServeTestAuthorize(t, ctx, dir, operator, change, 1)
@@ -417,7 +420,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	conflictBrowser := mode == "serve-routed-conflict" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "2"
 	mixedBrowser := mode == mixedReleaseMode && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "3"
-	if mode == "serve-console" || mode == inventoryConsoleMode || catalogConsoleFixture() || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" || conflictBrowser || mixedBrowser {
+	if mode == "serve-console" || mode == inventoryConsoleMode || catalogConsoleFixture() || mode == "serve-routed-work" && os.Getenv("SWITCHYARD_ROUTED_WORK_BROWSER") == "1" || conflictBrowser || mixedBrowser || finalTopologyBrowser() {
 		config.WebRoot = "/tmp/web-dist"
 	}
 	if mode == "serve-grpc" {
@@ -626,6 +629,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			openWrtMachine.authorized, openWrtMachine.bystander = machines.bystander, machines.authorized
 			stageReport := func(path string) { stageGuestReceiptConfig(t, path, pem, openWrtMachine) }
 			serveTestOpenWrtBlockRelease(t, ctx, dir, config, intent, authority, client, peer, openWrtSigningSeed, stageReport, finalOpenWrtResource)
+			if finalTopologyBrowser() {
+				waitConsoleDone(t, ctx)
+			}
 		}
 		return
 	}

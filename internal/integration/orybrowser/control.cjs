@@ -93,6 +93,7 @@ async function main() {
       '1': verifyInstallations,
       '2': verifyInstallations.verifyConflict,
       '3': verifyInstallations.verifyMixedConflict,
+      '4': verifyInstallations.verifyFinalTopology,
     }[process.env.TEST_ROUTED_CONSOLE];
     if (routedVerification) {
       stage = 'login for routed installation lookup';

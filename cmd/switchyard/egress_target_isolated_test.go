@@ -204,7 +204,7 @@ func serveTestEgressTargets(t *testing.T, ctx context.Context, dir, operator str
 		configs[tenant] = configuration
 	}
 	if catalogConsoleFixture() {
-		waitCatalogConsole(t, ctx)
+		waitConsoleDone(t, ctx)
 		return
 	}
 	get(first, "tenant-b", targetIDs["tenant-a"], 403)

@@ -143,7 +143,7 @@ func serveTestObjectLibraries(t *testing.T, ctx context.Context, dir, operator s
 		}
 	}
 	if catalogConsoleFixture() {
-		waitCatalogConsole(t, ctx)
+		waitConsoleDone(t, ctx)
 		return
 	}
 	configuration := &v1.ObjectLibraryConfig{SchemaVersion: domain.ObjectLibraryIntentVersion,

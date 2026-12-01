@@ -106,3 +106,42 @@ module.exports.verifyMixedConflict=async function(page,setStage) {
   await ui.refresh();await page.waitForURL(url=>url.pathname==='/login');await acknowledge('mixed-unknown');
   console.log('PASS real mixed installation browser: PF conflict, preserved confirmations, mobile/offline behavior, unknown proof and actual access loss.');
 };
+
+module.exports.verifyFinalTopology = async function (page, setStage) {
+  const origin = new URL(page.url()).origin;
+  setStage('GNS3 Linux and OPNsense: current installation from normal navigation');
+  await page.getByRole('link', { name: '安装记录', exact: true }).click();
+  const object = page.getByRole('combobox', { name: '对象', exact: true });
+  const record = page.getByRole('region', { name: '安装详情', exact: true });
+  const node = id => record.getByRole('row').filter({ has: page.getByRole('cell', { name: id, exact: true }) });
+  async function choose(name) {
+    await object.press('ArrowDown');
+    await page.locator('.ant-select-item-option').getByText(name, { exact: true }).click();
+  }
+  await choose('policy');
+  await record.getByRole('heading', { name: '版本 1', exact: true }).waitFor();
+  await assertNode(node('n1'), 'confirmed', '1');
+  await assertNode(node('n2'), 'confirmed', '1');
+
+  setStage('GNS3 OpenWrt: current and historical installation from the same browser');
+  await choose('openwrt-policy');
+  await record.getByRole('heading', { name: '版本 2', exact: true }).waitFor();
+  await assertNode(node('node-1'), 'confirmed', '2');
+  assert.equal(await node('n1').count(), 0);
+  assert.equal(await node('n2').count(), 0);
+  await page.getByRole('button', { name: '查看版本 1 的安装记录', exact: true }).click();
+  await record.getByRole('heading', { name: '版本 1', exact: true }).waitFor();
+  await page.getByRole('button', { name: '查看版本 2 的安装记录', exact: true }).click();
+  await assertNode(node('node-1'), 'confirmed', '2');
+
+  setStage('GNS3 console: unauthorized tenant clears the installation');
+  const denied = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/v1/console/resources' && url.searchParams.get('tenantId') === 'tenant-b';
+  });
+  await page.goto(`${origin}/installations?tenantId=tenant-b&resourceId=openwrt-policy`);
+  assert.equal((await denied).status(), 403);
+  await page.getByText('当前账户没有访问此资源的权限。', { exact: true }).waitFor();
+  assert.equal(await record.count(), 0);
+  console.log('PASS GNS3 three-platform browser: selected both resources without Work IDs, read actual Linux/PF/OpenWrt confirmations, browsed an older version and verified isolation.');
+};

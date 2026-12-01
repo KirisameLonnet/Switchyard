@@ -433,5 +433,33 @@
       "sha256": "fac8175e29cc026a7990c883ee4f6523246787bf7a34deecbd34b272a19614ed",
       "historical": false
     }
-  ]
+  ],
+  "threePlatformAcceptance": {
+    "task": "icsm-1126",
+    "result": "passed",
+    "frontend": "fd1fbea",
+    "fixtureTree": "e32ffba43db77d64b27af96d213bebdd9b098da3",
+    "command": "SWITCHYARD_FINAL_TOPOLOGY=1 SWITCHYARD_ROUTED_WORK_BROWSER=1 internal/integration/orykratos/test_isolated.sh serve-mixed-native",
+    "fixture": "同一隔离 GNS3 项目、同一意图权威、两个正式 serve 副本、三个实际 Linux/OPNsense/OpenWrt KVM 来宾和同一真实 Ory 浏览器会话。虚拟磁盘、包和工具沿用 verification/final-gns3-topology-2026-12-01.json 的签名与摘要。",
+    "testDurationSeconds": 185.56,
+    "browser": [
+      "从导航进入安装记录，经授权对象选择器读出 Linux 与 OPNsense 的同一份版本 1 确认。",
+      "切换到 OpenWrt 策略，核对版本 2 和真正节点回执，两台其他节点不残留。打开版本 1 后回到版本 2。",
+      "进入无授权租户时，实际目录 HTTP 403 且没有任何受保护安装详情。"
+    ],
+    "native": [
+      "两个副本核对同一 Linux/PF Work 的全部原生阶段和节点确认。实际双栈 TCP 按预期放行或阻断，断开 GNS3 transit 后阻断，恢复后复通。",
+      "OpenWrt 的真实签名回执在两个副本确认版本 2，核对 fw4、UCI/netifd、双栈路径、已有连接和不允许的备用路径。"
+    ],
+    "coverageBoundary": "本轮三平台共用真实控制面读取的确认、历史和授权，与本报告既有真实角色绑定、策略编辑发布及故障定位浏览器证据合并；三平台原生意图由测试夹具发布。AGY 并行修改的未提交视觉内容不属于此次构建。",
+    "rawDirectory": "/var/tmp/agent-1000/switchyard-console-1126.ke3wbD",
+    "sha256": {
+      "linux.serial": "e3b2a48a0073a1348527f813cefa3cbb90421549d83cc50e403873089bff8904",
+      "native.serial": "e0d47c587cfb178a6e8244db0af0f0147667eeeae4fe5cc01fec22197d430283",
+      "opnsense.serial": "6a59de097691c1b772b12c3328400d4a814cc549acd6b925aeaec555c0356037",
+      "run.log": "2177ad44238bef031af11eeb81a9a9086710b99e0698a2d717b44221a857e07e",
+      "server.log": "b140b9be922e9bdbb1185631c0342e8fdef2249b87db3c8081da8614650cc3c6",
+      "topology.json": "cfbe418fe73cfa530cef01aaf0364859499d390bdf64ef5616bdbbe9e4277d7c"
+    }
+  }
 }
