@@ -153,6 +153,13 @@ func ApplyOpenWrtBlock(ctx context.Context, management openwrt.ManagementPath,
 		return empty, err
 	}
 	defer j.close()
+	routed, err := readOpenWrtRoutedRecord(j)
+	if err != nil {
+		return empty, err
+	}
+	if routed.Phase != "" && routed.Phase != "restored" {
+		return empty, ErrOpenWrtOperation
+	}
 	var r openWrtBlockRecord
 	found, err := j.readRecord(openWrtFW4Record, openWrtFW4RecordLimit, &r)
 	if err != nil || found && !r.valid() {
@@ -404,6 +411,18 @@ func WatchOpenWrtFW4(ctx context.Context, report func(string)) error {
 // observeVerifiedOpenWrtFW4 retains the historical installation result and
 // checks the current netifd binding, declaration and live fw4 rules.
 func observeVerifiedOpenWrtFW4(ctx context.Context) (string, error) {
+	j, err := openNodeJournal(openWrtFW4JournalDir)
+	if err != nil {
+		return "", err
+	}
+	routed, err := readOpenWrtRoutedRecord(j)
+	j.close()
+	if err != nil {
+		return "", err
+	}
+	if routed.Phase != "" && routed.Phase != "restored" {
+		return observeOpenWrtRoutedHealth(ctx, routed)
+	}
 	current, err := readVerifiedOpenWrtFW4()
 	if err != nil || current.Result == nil {
 		return "", err
@@ -452,6 +471,22 @@ func recoverOpenWrtFW4(ctx context.Context, boot string, now time.Time) (string,
 		return "", err
 	}
 	defer j.close()
+	routed, err := readOpenWrtRoutedRecord(j)
+	if err != nil {
+		return "", err
+	}
+	if routed.Phase != "" && routed.Phase != "restored" {
+		if routed.Phase != "restoring" && (routed.Phase != "activating" ||
+			routed.BootID == boot && !now.Before(routed.PreparedAt) && now.Before(routed.Deadline)) {
+			return "", nil
+		}
+		recovery, stop := context.WithTimeout(ctx, 20*time.Second)
+		defer stop()
+		if err := restoreOpenWrtRouted(recovery, j, routed); err != nil {
+			return "", err
+		}
+		return routed.Permit.PlanHash, nil
+	}
 	var r openWrtBlockRecord
 	found, err := j.readRecord(openWrtFW4Record, openWrtFW4RecordLimit, &r)
 	if err != nil || found && !r.valid() {

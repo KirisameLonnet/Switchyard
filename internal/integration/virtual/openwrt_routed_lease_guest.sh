@@ -64,6 +64,30 @@ verify_routed_lease() {
 }
 JSON
   inspect_routed() { switchyard node-openwrt-inspect --routed-lease /tmp/swy-routed-lease.json; }
+  # A covering prefix that differs from the live reply route is insufficient.
+  sed 's#"10\.0\.0\.0/24"#"10.0.0.0/25"#' /tmp/swy-routed-lease.json > /tmp/swy-wrong-reply.json
+  if switchyard node-openwrt-inspect --routed-lease /tmp/swy-wrong-reply.json > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
+  test ! -s /tmp/swy-route-rejected.json
+  grep -Fq 'no exact direct unmarked reply path' /tmp/swy-route-rejected.err
+  # A staged third party declaration blocks the authorized observation.
+  uci set network.swy_terminal6.action=blackhole
+  if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
+  grep -Fq 'staged native network or firewall edits' /tmp/swy-route-rejected.err
+  uci revert network.swy_terminal6
+  # The vendor transaction really loads the candidate before the injected error.
+  mv /sbin/fw4 /sbin/fw4.swy-native
+  cat > /sbin/fw4 <<'WRAPPER'
+#!/bin/sh
+set -eu
+if [ "$1" = reload ] && [ -f /tmp/swy-routed-arm-reload ] && [ ! -f /tmp/swy-routed-failed-reload ]; then
+  /sbin/fw4.swy-native "$@"
+  nft --stateless list chain inet fw4 swy_probe_cls | grep -Fq 'switchyard:probe:class:0'
+  touch /tmp/swy-routed-failed-reload
+  exit 1
+fi
+exec /sbin/fw4.swy-native "$@"
+WRAPPER
+  chmod 0755 /sbin/fw4
   for attempt in $(seq 1 8); do
     if inspect_routed > /tmp/swy-route-positive.json 2>/tmp/swy-route-positive.err; then break; fi
     sleep 1
@@ -108,30 +132,44 @@ JSON
   test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.program.schemaVersion')" = switchyard.openwrt-fw4-routed.v1
   test "$rules_before" = "$(nft --stateless list table inet fw4 | sha256sum)"
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
-  # A covering prefix that differs from the live reply route is insufficient.
-  sed 's#"10\.0\.0\.0/24"#"10.0.0.0/25"#' /tmp/swy-routed-lease.json > /tmp/swy-wrong-reply.json
-  if switchyard node-openwrt-inspect --routed-lease /tmp/swy-wrong-reply.json > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
-  test ! -s /tmp/swy-route-rejected.json
-  grep -Fq 'no exact direct unmarked reply path' /tmp/swy-route-rejected.err
-  # A staged third party declaration blocks the authorized observation.
-  uci set network.swy_terminal6.action=blackhole
-  if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
-  grep -Fq 'staged native network or firewall edits' /tmp/swy-route-rejected.err
-  uci revert network.swy_terminal6
-  test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
   printf 'OpenWrt UCI/netifd dual-stack route lease, direct replies and both fw4 candidate chains checked without applying.\n'
   printf 'SWY_OPENWRT_ROUTE_PREP='
   cat /tmp/swy-routed-prepared.json
   read -r publication
   test "$publication" = SWY_OPENWRT_ROUTE_PUBLISHED
 
-  routed_fragment=/tmp/swy-openwrt-node/routed-fixture.nft
   definitions=/etc/switchyard/fw4.d/swy_probe_defs.nft
-  test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.candidateDefinitionsSha256')" = "$(sha256sum "$routed_fragment" | cut -d ' ' -f1)"
   cp "$definitions" /tmp/swy-block-original.nft
-  # Only the disposable fixture applies these bytes. Product preflight is read-only.
-  cp "$routed_fragment" "$definitions"
-  fw4 reload
+  cp "$journal" /tmp/swy-block-original.json
+  sed 's/"operationId":"openwrt-issue"/"operationId":"openwrt-routed-install","targetRevision":2/' "$work" > /tmp/swy-routed-node.json
+  install_routed() {
+    switchyard node-openwrt-apply --config /tmp/swy-routed-node.json --management "$management" --routed-lease /tmp/swy-routed-lease.json
+  }
+  touch /tmp/swy-routed-arm-reload
+  if install_routed > /tmp/swy-routed-failed.json 2>/tmp/swy-routed-failed.err; then exit 1; fi
+  if [ ! -f /tmp/swy-routed-failed-reload ]; then
+    cat /tmp/swy-routed-failed.err >&2
+    if inspect_routed > /tmp/swy-routed-diagnostic.json; then
+      printf 'Published and current path: %s %s\n' "$path" "$(jsonfilter -i /tmp/swy-routed-diagnostic.json -e '@.pathSha256')"
+      printf 'Published and current fw4: %s %s\n' "$(jsonfilter -i /tmp/swy-route-positive.json -e '@.forward.native.fw4GeneratedSha256')" "$(jsonfilter -i /tmp/swy-routed-diagnostic.json -e '@.forward.native.fw4GeneratedSha256')"
+    fi
+  fi
+  test -f /tmp/swy-routed-failed-reload
+  test ! -s /tmp/swy-routed-failed.json
+  grep -Fq 'OpenWrt native fw4 reload failed' /tmp/swy-routed-failed.err
+  routed_journal=/etc/switchyard/fw4-journal/routed.json
+  test "$(jsonfilter -i "$routed_journal" -e '@.phase')" = restored
+  cmp /tmp/swy-block-original.json "$journal"
+  cmp /tmp/swy-block-original.nft "$definitions"
+  nft --stateless list chain inet fw4 swy_probe | grep -Fq 'switchyard:probe:block:0'
+  install_routed > /tmp/swy-routed-result.json
+  install_routed > /tmp/swy-routed-repeat.json
+  cmp /tmp/swy-routed-result.json /tmp/swy-routed-repeat.json
+  mv /sbin/fw4.swy-native /sbin/fw4
+  test "$(jsonfilter -i "$routed_journal" -e '@.phase')" = verified
+  test "$(jsonfilter -i /tmp/swy-routed-result.json -e '@.targetRevision')" = 2
+  test "$(jsonfilter -i /tmp/swy-routed-result.json -e '@.rules.definitionsSha256')" = "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.candidateDefinitionsSha256')"
+  printf 'OpenWrt authorized routed node transaction restored the signed base after a failed reload, then installed and replayed the exact revision.\n'
   inspect_routed > /tmp/swy-route-installed.json
   test "$(jsonfilter -i /tmp/swy-route-installed.json -e '@.routingSha256')" = "$routing"
   test "$(jsonfilter -i /tmp/swy-route-installed.json -e '@.pathSha256')" != "$path"
@@ -177,8 +215,6 @@ JSON
   if switchyard node-openwrt-prepare --routed-plan /tmp/swy-routed-candidate.json > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
   grep -Fq 'leased RPDB lookup and terminal rule' /tmp/swy-route-rejected.err
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
-  cp /tmp/swy-block-original.nft "$definitions"
-  fw4 reload
   printf 'OpenWrt native routed candidates preserved ACL and blocked both fallback paths.\n'
 }
 

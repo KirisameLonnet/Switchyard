@@ -72,11 +72,6 @@ func stageOpenWrtGuest(t *testing.T, ctx context.Context, dir string, config ser
 				{Source: netip.MustParseAddr("10.0.0.42"), Destination: netip.MustParseAddr("203.0.113.20"), Gateway: netip.MustParseAddr("198.51.100.2")},
 				{Source: netip.MustParseAddr("2001:db8:1::42"), Destination: netip.MustParseAddr("2001:db8:99::20"), Gateway: netip.MustParseAddr("2001:db8:2::2")},
 			}}
-		fragment := compiler.RenderOpenWrtFW4Routed(program)
-		if len(fragment) == 0 {
-			t.Fatal("the isolated routed program could not be rendered")
-		}
-		writeServeTestFile(t, filepath.Join(openWrtGuestDir, "routed-fixture.nft"), fragment)
 		writeServeTestJSON(t, filepath.Join(openWrtGuestDir, "routed-program.json"), program)
 	}
 	writeServeTestFile(t, filepath.Join(openWrtGuestDir, "ready"), []byte("ready\n"))

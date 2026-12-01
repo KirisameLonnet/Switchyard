@@ -147,11 +147,11 @@ func ObserveRoutedLease(ctx context.Context, lease RoutedLease) (RoutedLeaseObse
 		}
 		verified, err := readDeclarations()
 		if err != nil || !reflect.DeepEqual(declarations, verified) {
-			return errors.Join(ErrChanged, err)
+			return fmt.Errorf("OpenWrt route declarations: %w", errors.Join(ErrChanged, err))
 		}
 		after, err = ObserveFW4ForwardLease(ctx, lease.Forward)
 		if err != nil || !reflect.DeepEqual(before, after) {
-			return errors.Join(ErrChanged, err)
+			return fmt.Errorf("OpenWrt route fw4 lease: %w", errors.Join(ErrChanged, err))
 		}
 		return nil
 	})

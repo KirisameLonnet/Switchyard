@@ -90,8 +90,14 @@ func readOpenWrtRoutedObservations(tenant string, byKind map[domain.SnapshotKind
 func validOpenWrtRoutedCapability(tenant string, c OpenWrtRoutedCapability) bool {
 	p := c.Preparation
 	if c.OwnerTenant != tenant || !ValidOpenWrtForwardScope(domain.NodeRecoveryScope{TenantID: tenant, NodeID: c.NodeID, NamespaceID: c.NamespaceID}) ||
-		c.System != "25.12.6" || c.Target != "x86/64" || !validPlanID(c.EgressID) || !validPathDigest(c.PreviousReceiptDigest) ||
-		p.SchemaVersion != domain.OpenWrtRoutedProgramVersion || !p.Expected.Valid() || p.Expected.L3Device != p.Program.Ingress ||
+		c.System != "25.12.6" || c.Target != "x86/64" || !validPlanID(c.EgressID) || !validPathDigest(c.PreviousReceiptDigest) {
+		return false
+	}
+	return ValidOpenWrtRoutedPreparation(p)
+}
+
+func ValidOpenWrtRoutedPreparation(p domain.OpenWrtRoutedPreparation) bool {
+	if p.SchemaVersion != domain.OpenWrtRoutedProgramVersion || !p.Expected.Valid() || p.Expected.L3Device != p.Program.Ingress ||
 		!validPathDigest(p.PathDigest) || !validPathDigest(p.RoutingDigest) || !validPathDigest(p.ReplyDigest) ||
 		!validPathDigest(p.ClassifierJumpDigest) || !validPathDigest(p.ActiveClassifierDigest) || !validPathDigest(p.CandidateFW4Digest) {
 		return false
@@ -101,10 +107,14 @@ func validOpenWrtRoutedCapability(tenant string, c OpenWrtRoutedCapability) bool
 	if len(fragment) == 0 || p.CandidateDefinitionsDigest != hex.EncodeToString(sum[:]) {
 		return false
 	}
-	blocked := RenderOpenWrtFW4Block(domain.OpenWrtForwardBlockPlan{SchemaVersion: domain.OpenWrtForwardBlockVersion,
-		Lease: p.Program.Lease, Expected: p.Expected, SourcePrefixes: p.Program.Sources, NeutralClassifier: true})
+	blocked := RenderOpenWrtFW4Block(OpenWrtRoutedBlockingBase(p))
 	prior := sha256.Sum256(blocked)
 	return len(blocked) != 0 && p.Expected.DefinitionsDigest == hex.EncodeToString(prior[:])
+}
+
+func OpenWrtRoutedBlockingBase(p domain.OpenWrtRoutedPreparation) domain.OpenWrtForwardBlockPlan {
+	return domain.OpenWrtForwardBlockPlan{SchemaVersion: domain.OpenWrtForwardBlockVersion, Lease: p.Program.Lease,
+		Expected: p.Expected, SourcePrefixes: p.Program.Sources, NeutralClassifier: true}
 }
 
 func checkOpenWrtRoutedPolicy(policy domain.Policy, native OpenWrtRoutedNativePlan) error {

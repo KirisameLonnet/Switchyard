@@ -170,3 +170,24 @@ evidence:
       - icsm-132
     limitations:
       - 覆盖许可和节点计划读取。路由信任范围仍为单节点静态去回程，节点变更事务、正式路由签名回执、恢复和已有连接另验。
+  - id: icsm-1117
+    title: OpenWrt 节点按许可安装双栈路由并在重载报错后补偿
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名镜像、隔离 KVM 和两个 Linux 端点、Go 1.27.4、双 serve 和双 etcd 3.6.17。
+    scenario: 节点领取修订 2 的精确正式许可并按原生流程安装。隔离故障钩子在底层 fw4 已加载路由候选后返回错误，节点恢复正式签名的阻断声明、活动规则和原阻断日志。同许可随后正常装载，重复调用返回同一已持久化结果。真实报文核对 IPv4/IPv6 选路、原生 ACL、重载、RPDB 终止和下一跳保护。
+    version: base 0ce7fe8；verification/openwrt-routed-activation-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 真实许可、节点命令、本地日志、两次原生 reload 后的字节与规则读回、独立真实报文端点及双 Work 状态读取。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-91
+      - icsm-92
+      - icsm-132
+    limitations:
+      - 路由适用单节点静态出口。真实失败发生在原生应用后，验证同进程的持久补偿。路由专有重启及失联、已建立连接与中央签名路由回执仍待验收。
