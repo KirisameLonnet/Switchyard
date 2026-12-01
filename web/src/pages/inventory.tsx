@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, Descriptions, Drawer, Form, Modal, Space, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Form, Modal, Space, Table, Tabs, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import ProForm, { ProFormSelect, ProFormText } from '@ant-design/pro-form';
 import { useConsoleDirectory } from '../api/console-directory';
@@ -7,6 +7,9 @@ import { ControlError, logout } from '../api/control';
 import { confirmInterface, confirmationRequest, inventoryMessage, listInventory } from '../api/inventory';
 import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, InventoryQuery, ObservedInterface } from '../api/inventory';
 import { ConsoleLayout } from '../components/console-layout';
+import { BindingWorkbench } from '../components/binding-workbench';
+import { CursorPager, FloatingBatchBar, HashChip, PathRibbon } from '../components/clear-track';
+import { bindingStatus, getBindings, roleSubject, subjectKey, type BindingSummary } from '../api/role-binding';
 
 type Fields = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string };
 type Result = { query: InventoryQuery; page: CatalogPage; token?: string; previousTokens: (string | undefined)[]; stale?: boolean };
@@ -34,6 +37,9 @@ export default function InventoryPage() {
   const [selected, setSelected] = useState<ObservedInterface>();
   const [consent, setConsent] = useState<Consent>();
   const [notice, setNotice] = useState<string>();
+  const [bindings, setBindings] = useState<BindingSummary[]>([]);
+  const [selectedRoles, setSelectedRoles] = useState<CatalogItem[]>([]);
+  const [workbench, setWorkbench] = useState<CatalogItem[]>();
   const [clock, setClock] = useState(Date.now());
   const sequence = useRef(0);
   const request = useRef<AbortController>();
@@ -57,6 +63,7 @@ export default function InventoryPage() {
   function clear() {
     sequence.current++;
     request.current?.abort();
+    setBindings([]); setSelectedRoles([]); setWorkbench(undefined);
     setResult(undefined); setSelected(undefined); setConsent(undefined); setProblem(undefined); setNotice(undefined); setBusy(undefined);
   }
 
@@ -69,11 +76,21 @@ export default function InventoryPage() {
   async function load(query: InventoryQuery, token?: string, previousTokens: (string | undefined)[] = [], previous?: Result) {
     const { controller, current } = nextRequest();
     setBusy('load'); setProblem(undefined); setSelected(undefined); setResult(previous);
+    setBindings([]); setSelectedRoles([]);
     try {
       const page = await listInventory(query, controller.signal, token);
       if (current !== sequence.current) return;
       if (token && previous && page.snapshotHash !== previous.page.snapshotHash) throw new ControlError(409);
       setResult({ query, token, previousTokens, page });
+      if (query.kind === 'subjects') {
+        try {
+          const summaries = await getBindings(page.items.map(roleSubject), controller.signal);
+          if (current === sequence.current) setBindings(summaries);
+        } catch (error) {
+          if (current !== sequence.current) return;
+          if (error instanceof ControlError && [401, 403, 404].includes(error.status)) throw error;
+        }
+      }
     } catch (error) {
       if (current !== sequence.current) return;
       setProblem(error);
@@ -106,7 +123,7 @@ export default function InventoryPage() {
       const saved = await confirmInterface(original.request, controller.signal);
       if (current !== sequence.current) return;
       setConsent(undefined); setSelected(undefined);
-      setNotice(`身份确认修订 ${saved.revision} 已保存；当前有效状态以重新查询为准。`);
+      setNotice(`已保存身份确认 r${saved.revision}`);
       await load(previous.query);
     } catch (error) {
       if (current !== sequence.current) return;
@@ -132,11 +149,14 @@ export default function InventoryPage() {
     { title: '接口', key: 'interfaces', render: (_, row) => <a href={scopeURL('/nodes', result?.query.tenantId, row.node?.nodeId)}>查看接口</a> },
     { title: '接入角色', key: 'subjects', render: (_, row) => <a href={scopeURL('/subjects', result?.query.tenantId, row.node?.nodeId)}>查看角色</a> },
   ] : kind === 'subjects' ? [
-    { title: '别名', key: 'alias', render: (_, row) => row.subject?.alias || '未设置' },
-    { title: '角色 ID', key: 'subject', render: (_, row) => value(row.subject?.subjectId) },
-    { title: '接入点', key: 'point', render: (_, row) => value(row.subject?.ingressPointId) },
-    { title: '节点', key: 'node', render: (_, row) => value(row.subject?.nodeId) },
-    { title: '托管声明', key: 'management', render: (_, row) => label(managementLabels, row.subject?.managementState) },
+    { title: '接入角色', key: 'identity', render: (_, row) => <div className="sy-ident"><span className="sy-ident__alias">{row.subject?.alias || '未设置别名'}</span><HashChip value={row.subject?.subjectId ?? ''} label="角色 ID" /></div> },
+    { title: '接入路径', key: 'path', render: (_, row) => {
+      const summary = bindings.find(binding => subjectKey(binding.subject) === subjectKey(roleSubject(row)));
+      const policy = summary?.current?.binding.policy;
+      return <PathRibbon node={{ alias: row.subject?.nodeId ?? '' }} accessPoint={{ alias: row.subject?.ingressPointId ?? '' }}
+        policy={policy ? { alias: policy.resourceId, version: 'r' + policy.revision } : null} policyUnknown={!summary?.current} install={bindingStatus(summary)} />;
+    } },
+    { title: '', key: 'workbench', width: 100, render: (_, row) => <Button size="small" disabled={!!busy} onClick={() => setWorkbench([row])}>工作台</Button> },
   ] : [
     { title: '原生名称', key: 'name', render: (_, row) => row.observedInterface?.interface?.nativeName },
     { title: '原生描述', key: 'description', render: (_, row) => row.observedInterface?.interface?.nativeDescription || '未设置' },
@@ -148,36 +168,38 @@ export default function InventoryPage() {
   ];
 
   return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(result?.query.nodeId ? [result.query.nodeId] : [])]}
-    busy={!!busy} loggingOut={busy === 'logout'} onLogout={exitSession}>
+    busy={!!busy || !!workbench} loggingOut={busy === 'logout'} onLogout={exitSession}>
     <h1>{roles ? '接入角色' : '节点与接口'}</h1>
     {!roles && <Tabs activeKey={kind} onChange={key => { clear(); setKind(key as CatalogKind); }} items={[{ key: 'nodes', label: '节点' }, { key: 'interfaces', label: '接口' }]} />}
     {problem !== undefined && <Alert className="policy-alert" type="warning" showIcon message={inventoryMessage(problem)} action={problem instanceof ControlError && problem.status === 401 ? <Button type="link" href="/login">重新登录</Button> : undefined} />}
     {notice && <Alert className="policy-alert" type="info" showIcon message={notice} />}
-    <Card className="policy-scope">
-      <ProForm<Fields> form={form} layout="inline" initialValues={initial} onFinish={search} disabled={!!busy || !!consent}
-        onValuesChange={clear} submitter={{ searchConfig: { submitText: '查询清单' }, resetButtonProps: false, submitButtonProps: { loading: busy === 'load', 'aria-label': '查询清单' } }}>
+    <div className="sy-surface"><div className="sy-toolbar">
+      <ProForm<Fields> form={form} layout="inline" initialValues={initial} onFinish={search} disabled={!!busy || !!consent || !!workbench}
+        onValuesChange={clear} submitter={{ searchConfig: { submitText: '查询清单' }, resetButtonProps: false, submitButtonProps: { type: 'default', loading: busy === 'load', 'aria-label': '查询清单' } }}>
         {kind !== 'nodes' && <ProFormSelect name="nodeId" label="节点" rules={[{ required: true }]} width={280}
           options={directory.resources.filter(r => r.operations.includes(kind === 'subjects' ? 'inventory.list-subjects' : 'inventory.list-interfaces')).map(r => ({ label: r.alias || r.resourceId, value: r.resourceId }))} />}
         {kind === 'interfaces' && <ProFormText name="namespaceId" label="命名空间筛选" fieldProps={{ maxLength: 1024 }} />}
         {kind === 'subjects' && <ProFormText name="ingressPointId" label="接入点筛选" fieldProps={{ maxLength: 1024 }} />}
+        {result && <Button disabled={!!busy || !!consent || !!workbench} onClick={() => load(result.query, undefined, [], result)}>刷新清单</Button>}
       </ProForm>
-    </Card>
-    {result && <Card className="policy-work" title={kind === 'nodes' ? '节点清单' : kind === 'interfaces' ? '接口清单' : '角色清单'} extra={<Button disabled={!!busy || !!consent} onClick={() => load(result.query, undefined, [], result)}>刷新清单</Button>}>
-      {expired && <Alert className="policy-alert" type="warning" showIcon message="清单已过期，以下为上次查询结果；身份确认已停用。" />}
+    </div>
+    {result && <>
+      {kind === 'interfaces' && expired && <Alert className="policy-alert" type="warning" showIcon message="清单已过期，以下为上次查询结果；身份确认已停用。" />}
       {!result.page.complete && <Alert className="policy-alert" type="warning" showIcon message="观察尚不完整，不能据此判断该范围没有资源。" />}
-      {kind === 'subjects' && <Alert className="policy-alert" type="info" showIcon message="托管声明来自角色登记；绑定策略与实际安装需分别核验。" />}
-      <Table<CatalogItem> size="small" rowKey="id" dataSource={result.page.items} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
+      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
+        rowSelection={kind === 'subjects' ? { selectedRowKeys: selectedRoles.map(row => row.id!), onChange: (_, rows) => setSelectedRoles(rows), getCheckboxProps: () => ({ disabled: !!busy || !!workbench }) } : undefined}
         locale={{ emptyText: result.page.complete ? '该范围没有记录' : '尚无完整观察' }} />
-      <Space className="inventory-pagination" wrap>
-        <span>本页 {result.page.items.length} 条</span>
-        {result.previousTokens.length > 0 && <Button disabled={!!busy || !!consent} onClick={() => load(result.query, result.previousTokens.at(-1), result.previousTokens.slice(0, -1), result)}>上一页</Button>}
-        {result.page.nextPageToken && <Button disabled={!!busy || !!consent} onClick={() => load(result.query, result.page.nextPageToken, [...result.previousTokens, result.token], result)}>下一页</Button>}
-        {(result.token || result.previousTokens.length > 0) && <Button disabled={!!busy || !!consent} onClick={() => load(result.query)}>回到第一页</Button>}
-      </Space>
-    </Card>}
+      <CursorPager pageSize={8} pageSizeOptions={[8]} onPageSize={() => {}} sortHint={`本页 ${result.page.items.length} 条`}
+        hasPrev={!busy && !consent && !workbench && result.previousTokens.length > 0} hasNext={!busy && !consent && !workbench && !!result.page.nextPageToken}
+        onPrev={() => void load(result.query, result.previousTokens.at(-1), result.previousTokens.slice(0, -1), result)}
+        onNext={() => void load(result.query, result.page.nextPageToken, [...result.previousTokens, result.token], result)} />
+    </>}
+    </div>
+    {roles && !workbench && <FloatingBatchBar count={selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={() => setWorkbench(selectedRoles)}>绑定策略</Button></FloatingBatchBar>}
+    {workbench && <BindingWorkbench roles={workbench} resources={directory.resources} onClose={() => { setWorkbench(undefined); if (result) void load(result.query, result.token, result.previousTokens, result); }}
+      onAccessLost={error => { clear(); setProblem(error); }} />}
     <Drawer title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Button disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认接口身份</Button>}>
       {selected && <>
-        <Alert className="policy-alert" type="info" showIcon message="身份确认仅声明本次接口对应关系，不会托管流量或证明出口可达。" />
         <Descriptions column={1} bordered size="small" items={[
           { key: 'id', label: '接口 ID', children: selected.interface?.interfaceId },
           { key: 'name', label: '原生名称', children: selected.interface?.nativeName },

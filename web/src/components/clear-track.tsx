@@ -31,6 +31,7 @@ import {
   SearchOutlined,
   SettingOutlined,
   SwapOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
 import { App, Avatar, Breadcrumb, Button, ConfigProvider, Drawer, Dropdown, Grid, Menu, Select, Space, Tooltip } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
@@ -186,7 +187,7 @@ export function formatInterfaceIdentityStatus(confirmationRevision?: string | nu
 // 3. HashChip（硬事实等宽胶囊） -> web/src/components/HashChip.tsx
 // ============================================================================
 
-export function HashChip({ value, label, kind = 'hash', head = 10, tail = 6, copyable = true }: {
+export function HashChip({ value, label, kind = 'hash', head = 10, tail = 6, copyable = kind !== 'rev' }: {
   value: string; label: string; kind?: 'hash' | 'rev' | 'native' | 'rule' | 'addr';
   head?: number; tail?: number; copyable?: boolean;
 }) {
@@ -194,7 +195,7 @@ export function HashChip({ value, label, kind = 'hash', head = 10, tail = 6, cop
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const long = value.length > head + tail + 1;
-  const shown = expanded || !long ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
+  const shown = `${kind === 'rev' ? 'r' : ''}${expanded || !long ? value : `${value.slice(0, head)}…${value.slice(-tail)}`}`;
   const copy = async (e: MouseEvent) => {
     e.stopPropagation();
     try {
@@ -339,7 +340,7 @@ export function AppShell({ tenant, tenants = [], onSwitchTenant, scope, user, on
           </button>
         </Tooltip>
         <Dropdown trigger={['click']} menu={{ items: [{ key: 'logout', label: '退出登录', disabled: !onLogout, onClick: onLogout }] }}>
-          <button type="button" className="sy-user" aria-label={`用户 ${user.name}`}><Avatar size={26}>{user.name[0]}</Avatar></button>
+          <button type="button" className="sy-user" aria-label={`用户 ${user.name}`}><Avatar size={26} icon={user.name === '当前会话' ? <UserOutlined /> : undefined}>{user.name === '当前会话' ? undefined : user.name[0]}</Avatar></button>
         </Dropdown>
       </header>
       <main className="sy-main">{children}</main>
@@ -361,24 +362,25 @@ function Connector({ state }: { state: LinkState }) {
   );
 }
 
-export function PathRibbon({ node, accessPoint, policy, install, compact = false, size = 'sm' }: {
+export function PathRibbon({ node, accessPoint, policy, install, compact = false, size = 'sm', policyUnknown = false }: {
   node: { alias: string }; accessPoint: { alias: string };
   policy: { alias: string; version: string } | null;
   install: { status: SyStatus; label?: string; count?: { failed: number; total: number } };
   compact?: boolean;
   size?: 'sm' | 'md';
+  policyUnknown?: boolean;
 }) {
   const l2: LinkState = !policy ? 'gap' : install.status === 'in_progress' ? 'flow' : 'solid';
   return (
     <div className="sy-ribbon" data-compact={compact} data-size={size}
-         aria-label={`接入路径：${node.alias} · ${accessPoint.alias} → ${policy ? `${policy.alias} ${policy.version}` : '未绑定策略'} → ${install.label ?? STATUS_META[install.status].label}`}>
+         aria-label={`接入路径：${node.alias} · ${accessPoint.alias} → ${policy ? `${policy.alias} ${policy.version}` : policyUnknown ? '绑定未知' : '未绑定策略'} → ${install.label ?? STATUS_META[install.status].label}`}>
       <span className="sy-ribbon__seg sy-ribbon__seg--origin">
         <span className="sy-ribbon__node">{node.alias}</span><span className="sy-ribbon__sep">·</span><span>{accessPoint.alias}</span>
       </span>
       <Connector state={policy ? 'solid' : 'gap'} />
       {policy
         ? <span className="sy-ribbon__seg sy-ribbon__seg--policy">{!compact && <span>{policy.alias}</span>}<code className="sy-mono">{policy.version}</code></span>
-        : <span className="sy-ribbon__seg sy-ribbon__seg--empty">未绑定策略</span>}
+        : <span className="sy-ribbon__seg sy-ribbon__seg--empty">{policyUnknown ? '绑定未知' : '未绑定策略'}</span>}
       <Connector state={l2} />
       <StatusBadge status={install.status} label={install.label} count={install.count} size="sm" />
     </div>
@@ -626,11 +628,11 @@ export function CursorPager({
           options={pageSizeOptions.map(v => ({ value: v, label: v }))}
         />
         <span>条</span>
-        {snapshotStale && <span className="sy-pager__stale">快照已变化，禁止混页继续翻页</span>}
+        {snapshotStale && <span className="sy-pager__stale">快照已变化</span>}
       </span>
       <Space size={4}>
         {snapshotStale && onResetFirstPage ? (
-          <Button size="small" type="primary" onClick={onResetFirstPage}>快照已变化，请从第一页重读</Button>
+          <Button size="small" type="primary" onClick={onResetFirstPage}>从第一页重读</Button>
         ) : (
           <>
             <Button size="small" icon={<LeftOutlined />} disabled={snapshotStale || !hasPrev} onClick={onPrev}>上一页</Button>
@@ -665,6 +667,8 @@ export function PlanHashFooter(p: {
   idempotencyKey?: string;
   baseRev?: string;
   latestRev?: string;
+  previewDisabled?: boolean;
+  previewLoading?: boolean;
   submitLabel: string;
   onPreview: () => void;
   onSubmit: () => void;
@@ -675,15 +679,15 @@ export function PlanHashFooter(p: {
   return (
     <div className="sy-planbar" data-state={p.state}>
       {p.state === 'ack_unknown' && (
-        <InlineStateBanner status="ack_unknown" title="提交结果未知：服务端确认回执未返回"
+        <InlineStateBanner status="ack_unknown" title="提交结果暂未确认"
           actions={<>{p.onQueryResult && <Button onClick={p.onQueryResult}>查询提交结果</Button>}<Button type="primary" onClick={p.onRetrySameKey}>按原幂等键重试</Button></>}>
-          服务端可能已接受本次提交。表单已锁定，可直接使用原幂等键重试，避免重复创建工作记录：{p.idempotencyKey && <HashChip value={p.idempotencyKey} label="幂等键" kind="hash" />}
+          {p.idempotencyKey && <HashChip value={p.idempotencyKey} label="本次请求" kind="hash" />}
         </InlineStateBanner>
       )}
       {p.state === 'conflict409' && (
-        <InlineStateBanner status="stale" title={`并发修改：基线 r${p.baseRev} 已更新为 r${p.latestRev}`}
-          actions={<Button type="primary" onClick={p.onPreview}>基于 r{p.latestRev} 重新预览</Button>}>
-          你的草稿已完整保留。旧预览已失效，需要重新预览后才能提交。
+        <InlineStateBanner status="stale" title={p.latestRev ? `版本已更新：r${p.baseRev} → r${p.latestRev}` : '版本已变化，请重新预览'}
+          actions={<Button type="primary" disabled={p.previewDisabled} loading={p.previewLoading} onClick={p.onPreview}>{p.latestRev ? `基于 r${p.latestRev} 重新预览` : '重新读取并预览'}</Button>}>
+          草稿已保留。
         </InlineStateBanner>
       )}
       <div className="sy-planbar__row">
@@ -697,7 +701,7 @@ export function PlanHashFooter(p: {
         <Space size={8}>
           <Button disabled={p.state === 'submitting' || p.state === 'ack_unknown'} onClick={p.onCancel}>取消</Button>
           {p.state === 'none' || p.state === 'expired'
-            ? <Button type="primary" onClick={p.onPreview}>生成影响预览</Button>
+            ? <Button type="primary" disabled={p.previewDisabled} loading={p.previewLoading} onClick={p.onPreview}>生成影响预览</Button>
             : p.state !== 'ack_unknown' && p.state !== 'conflict409' && <Button type="primary" loading={p.state === 'submitting'} disabled={p.state !== 'fresh'} onClick={p.onSubmit}>{p.submitLabel}</Button>}
         </Space>
       </div>

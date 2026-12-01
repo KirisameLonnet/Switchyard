@@ -64,6 +64,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatal("unexpected isolation")
 	}
 	deadline := 85 * time.Second
+	if bindingConsoleFixture() {
+		deadline = 150 * time.Second
+	}
 	if consoleDebugMode() {
 		deadline = 30 * 24 * time.Hour
 	}
@@ -546,7 +549,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
 	if mode == inventoryConsoleMode {
-		if consoleDebugMode() {
+		if bindingConsoleFixture() {
 			seedConsoleDebugPolicy(t, ctx, client)
 		}
 		serveTestInventoryConsole(t, ctx, dir, operator, config, client, peer, pem, machines, initial, actor, inventorySigning, inventoryOtherSigning)

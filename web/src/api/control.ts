@@ -94,7 +94,7 @@ function compilationFailure(value: unknown): CompilationFailure | undefined {
   return { code: compileCode, field: location(compileField), nodeId: location(compileNodeId) };
 }
 
-function requireSuccess(response: Response, body?: unknown): void {
+export function requireSuccess(response: Response, body?: unknown): void {
   if (!response.ok) throw new ControlError(response.status, response.status === 412 ? compilationFailure(body) : undefined);
 }
 
@@ -170,8 +170,8 @@ export async function encodeCandidate(intent: Intent): Promise<Candidate> {
   return { encoded: btoa(binary), digest: await hash(bytes) };
 }
 
-export async function getIntent(scope: Scope): Promise<CurrentIntent> {
-  const { data, response } = await client.GET('/v1/current-intent', { params: { query: scope } });
+export async function getIntent(scope: Scope, signal?: AbortSignal): Promise<CurrentIntent> {
+  const { data, response } = await client.GET('/v1/current-intent', { params: { query: scope }, signal });
   requireSuccess(response);
   if (!data?.revision || !revision.test(data.revision) || !data.sha256 || !digest.test(data.sha256) ||
       !data.intentJson || data.intentJson.length > Math.ceil(maxIntentBytes / 3) * 4 ||
@@ -250,6 +250,10 @@ export async function getWork(scope: Scope, workId: string, expected?: WorkSumma
     params: { query: { tenantId: scope.tenantId, resourceId: scope.resourceId, workId } },
   });
   requireSuccess(response);
+  return readVerifiedWork(data, scope, workId, expected);
+}
+
+export function readVerifiedWork(data: components['schemas']['switchyard.v1.GetCommitWorkResponse'] | undefined, scope: Scope, workId: string, expected?: WorkSummary): VerifiedWork {
   if (data?.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
   const summary = readWorkSummary(data);
   const observation = data.routedInstallation ?? undefined;

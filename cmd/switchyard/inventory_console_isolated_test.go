@@ -44,6 +44,9 @@ func serveTestInventoryConsole(t *testing.T, ctx context.Context, dir, operator 
 			change.Read = append(change.Read, grant)
 		}
 		change.Commit = append(change.Commit, commitpolicy.Grant{Actor: actor, Resource: scope.NodeID, Operation: domain.AuthOperationInventoryConfirm})
+		if bindingConsoleFixture() && index == 0 {
+			addConsoleBindingGrants(&change, actor)
+		}
 		runServeTestAuthorize(t, ctx, dir, operator, change, 2)
 		changes[scope.TenantID] = change
 		certificate, signing := machines.authorized, key
@@ -96,6 +99,9 @@ func serveTestInventoryConsole(t *testing.T, ctx context.Context, dir, operator 
 	}
 	data := map[string]any{"first": scopes[0], "second": scopes[1]}
 	writeServeTestJSON(t, "/tmp/inventory-console-data.json", data)
+	if bindingConsoleFixture() {
+		seedConsoleBindingInputs(t, ctx, dir, config, first, serverPEM, machines, key, proofs[scopes[0].TenantID])
+	}
 	if consoleDebugMode() {
 		holdConsoleDebug(t, ctx)
 		return
@@ -133,6 +139,10 @@ func serveTestInventoryConsole(t *testing.T, ctx context.Context, dir, operator 
 	}
 	if !revoked || !confirmationRevoked {
 		t.Fatal("browser did not exercise actual permission revocation")
+	}
+	if bindingConsoleFixture() {
+		t.Log("real binding browser completed preview/submit, independent roles, original-key retry after actual ACK loss and authorization revocation; signed synthetic inputs, no native routing modification")
+		return
 	}
 	// Consent must not rewrite the original node-reported observation. The
 	// independent point-read grant still works after enumeration is revoked.

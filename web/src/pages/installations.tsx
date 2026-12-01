@@ -20,12 +20,15 @@ export default function InstallationsPage() {
   const [busy, setBusy] = useState<'query' | 'history' | 'logout'>();
   const [initialQuery] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return Object.fromEntries(['tenantId', 'resourceId', 'workId'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
+    return Object.fromEntries(['tenantId', 'resourceId', 'workId', 'revision', 'planHash'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
   });
   useEffect(() => {
     if (directory.loading || directory.problem || !directory.tenantId) return;
     form.setFieldValue('tenantId', directory.tenantId);
-    if (initialQuery.resourceId && initialQuery.workId) void load({ tenantId: directory.tenantId, resourceId: initialQuery.resourceId, workId: initialQuery.workId });
+    if (initialQuery.resourceId && initialQuery.workId) {
+      const pinned = initialQuery.revision && initialQuery.planHash ? { workId: initialQuery.workId, revision: initialQuery.revision, planHash: initialQuery.planHash } : undefined;
+      void load({ tenantId: directory.tenantId, resourceId: initialQuery.resourceId, workId: initialQuery.workId }, undefined, pinned);
+    }
   }, [directory]);
 
   async function load(fields: Query, previous?: Result, expected?: WorkSummary) {

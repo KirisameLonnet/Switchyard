@@ -14234,7 +14234,7 @@ tasks:
       epoch: 2
   - id: icsm-1154
     title: 完成晴轨接入角色绑定与接口确认完整流程
-    status: ready
+    status: done
     intent: build
     parent: icsm-937
     description: 交付真实角色列表摘要、PathRibbon、接口确认、绑定/解绑工作台、正式预览提交、原幂等重试及逐条批量反馈；列表不盲发 N+1，保留接入点独立和支持范围。实际浏览器覆盖 A 流程的数据、编辑、成功和未知/失权状态并向 agy 集中评审。
@@ -14243,6 +14243,16 @@ tasks:
     dependsOn:
       - icsm-1152
       - icsm-1153
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: gpt-clear-track@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T07:58:14.575Z
+      until: 2026-12-01T20:58:24.535Z
+      epoch: 2
   - id: icsm-1155
     title: 完成晴轨安装排障与关联审计完整流程
     status: ready
@@ -14253,6 +14263,16 @@ tasks:
       - icsm-119
     dependsOn:
       - icsm-1152
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: gpt-clear-track@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-01T08:56:24.827Z
+      until: 2026-12-01T20:56:24.827Z
+      epoch: 1
   - id: icsm-1156
     title: 完成晴轨策略编辑与语义预览完整流程
     status: ready

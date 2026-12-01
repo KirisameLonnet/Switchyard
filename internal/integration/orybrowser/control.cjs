@@ -76,7 +76,7 @@ async function main() {
 
     if (process.env.TEST_INVENTORY_CONSOLE === 'serve-inventory-console') {
       stage = 'inventory login';
-      await require('./inventory.cjs')(await login(), name => { stage = name; });
+      await require(process.env.TEST_BINDING_CONSOLE === '1' ? './binding.cjs' : './inventory.cjs')(await login(), name => { stage = name; });
       assert.deepEqual(pageErrors, []);
       assert.deepEqual(external, []);
       return;
@@ -240,6 +240,6 @@ async function main() {
 
 main().catch(error => {
   console.error(`isolated control browser failed at ${stage} (${error.name}); responses: ${JSON.stringify(responses)}`);
-  if (error.name === 'TimeoutError') console.error(error.message.split('\n').slice(0, 14).join('\n'));
+  console.error(error.message.split('\n').slice(0, 18).join('\n'));
   process.exitCode = 1;
 });

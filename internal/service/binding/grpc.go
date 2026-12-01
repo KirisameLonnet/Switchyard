@@ -14,6 +14,10 @@ type grpcAdapter struct {
 	service *Service
 }
 
+func (a *grpcAdapter) BatchGetRoleBindings(ctx context.Context, in *v1.BatchGetRoleBindingsRequest) (*v1.BatchGetRoleBindingsResponse, error) {
+	return a.service.batchGet(ctx, in)
+}
+
 func (a *grpcAdapter) GetRoleBinding(ctx context.Context, in *v1.GetRoleBindingRequest) (*v1.GetRoleBindingResponse, error) {
 	return a.service.get(ctx, in)
 }

@@ -23,6 +23,15 @@ func NewHTTPHandler(origin string, service *Service) (http.Handler, error) {
 		return nil, fmt.Errorf("configured binding service is required")
 	}
 	server := khttp.NewServer(khttp.Timeout(15 * time.Second))
+	server.Route("/").POST("/v1/role-bindings:batchGet", func(ctx khttp.Context) error {
+		request := &v1.BatchGetRoleBindingsRequest{}
+		if !readBody(ctx, request) {
+			return invalid()
+		}
+		return invokeHTTP(ctx, request, v1.OperationRoleBindingServiceBatchGetRoleBindings, func(ctx context.Context, message proto.Message) (proto.Message, error) {
+			return service.batchGet(ctx, message.(*v1.BatchGetRoleBindingsRequest))
+		})
+	})
 	server.Route("/").GET("/v1/role-binding", func(ctx khttp.Context) error {
 		r := ctx.Request()
 		if r == nil || r.URL == nil || len(r.URL.RawQuery) > 8<<10 || !noBody(ctx.Response(), r) {

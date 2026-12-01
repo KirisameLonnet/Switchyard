@@ -399,6 +399,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/role-bindings:batchGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RoleBindingService_BatchGetRoleBindings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -447,6 +463,17 @@ export interface components {
             code?: string;
             field?: string;
             nodeId?: string;
+        };
+        "switchyard.v1.BatchGetRoleBindingsRequest": {
+            /** @description At most 20 distinct roles, all within the same tenant and node. */
+            subjects: components["schemas"]["switchyard.v1.RoleBindingSubject"][];
+        };
+        "switchyard.v1.BatchGetRoleBindingsResponse": {
+            /**
+             * @description Independent authorized point reads in request order, not an atomic
+             *      snapshot. Opening an editor must reread the exact binding.
+             */
+            items?: components["schemas"]["switchyard.v1.RoleBindingSummary"][];
         };
         "switchyard.v1.CommitWorkSummary": {
             workId?: string;
@@ -631,6 +658,19 @@ export interface components {
             revision?: string;
             contentDigest?: string;
             binding?: components["schemas"]["switchyard.v1.RoleBindingConfig"];
+            /**
+             * @description The commit associated with this exact binding revision. Reading its
+             *      installation still requires independent Work permission.
+             */
+            workId?: string;
+            /**
+             * @description Frozen operator-owned assignment and destination limits. This does not
+             *      assert that the interface is currently fresh or confirmed.
+             */
+            registeredManagement?: components["schemas"]["switchyard.v1.RoleBindingManagement"];
+            inputGeneration?: string;
+            /** @description ready, unconfigured, unavailable; current intent remains independently readable. */
+            optionsState?: string;
         };
         /** @description IngressSubject is scoped to an ingress point, not a global device identity. */
         "switchyard.v1.IngressSubject": {
@@ -1147,6 +1187,21 @@ export interface components {
             nodeId?: string;
             ingressPointId?: string;
             subjectId?: string;
+        };
+        "switchyard.v1.RoleBindingSummary": {
+            subject?: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            state?: "ROLE_BINDING_READ_STATE_UNSPECIFIED" | "ROLE_BINDING_READ_STATE_AVAILABLE" | "ROLE_BINDING_READ_STATE_FORBIDDEN" | "ROLE_BINDING_READ_STATE_NOT_FOUND" | "ROLE_BINDING_READ_STATE_UNKNOWN";
+            current?: components["schemas"]["switchyard.v1.GetRoleBindingResponse"];
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            workState?: "ROLE_BINDING_READ_STATE_UNSPECIFIED" | "ROLE_BINDING_READ_STATE_AVAILABLE" | "ROLE_BINDING_READ_STATE_FORBIDDEN" | "ROLE_BINDING_READ_STATE_NOT_FOUND" | "ROLE_BINDING_READ_STATE_UNKNOWN";
+            work?: components["schemas"]["switchyard.v1.GetCommitWorkResponse"];
         };
         "switchyard.v1.RoutedInstallationStatus": {
             /**
@@ -1817,6 +1872,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.SubmitRoleBindingResponse"];
+                };
+            };
+        };
+    };
+    RoleBindingService_BatchGetRoleBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.BatchGetRoleBindingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.BatchGetRoleBindingsResponse"];
                 };
             };
         };

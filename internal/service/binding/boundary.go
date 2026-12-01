@@ -22,6 +22,8 @@ func validJSON(raw []byte, message proto.Message) bool {
 func DecodeGRPCRequest(raw []byte, value any) error {
 	var message proto.Message
 	switch request := value.(type) {
+	case *v1.BatchGetRoleBindingsRequest:
+		message = request
 	case *v1.GetRoleBindingRequest:
 		message = request
 	case *v1.PreviewRoleBindingRequest:

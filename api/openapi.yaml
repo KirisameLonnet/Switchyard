@@ -642,6 +642,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.SubmitRoleBindingResponse'
+    /v1/role-bindings:batchGet:
+        post:
+            tags:
+                - RoleBindingService
+            operationId: RoleBindingService_BatchGetRoleBindings
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.BatchGetRoleBindingsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.BatchGetRoleBindingsResponse'
 components:
     schemas:
         switchyard.v1.AuditAuthorization:
@@ -724,6 +742,26 @@ components:
                     type: string
                 nodeId:
                     type: string
+        switchyard.v1.BatchGetRoleBindingsRequest:
+            required:
+                - subjects
+            type: object
+            properties:
+                subjects:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                    description: At most 20 distinct roles, all within the same tenant and node.
+        switchyard.v1.BatchGetRoleBindingsResponse:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.RoleBindingSummary'
+                    description: |-
+                        Independent authorized point reads in request order, not an atomic
+                         snapshot. Opening an editor must reread the exact binding.
         switchyard.v1.CommitWorkSummary:
             type: object
             properties:
@@ -1089,6 +1127,22 @@ components:
                     type: string
                 binding:
                     $ref: '#/components/schemas/switchyard.v1.RoleBindingConfig'
+                workId:
+                    type: string
+                    description: |-
+                        The commit associated with this exact binding revision. Reading its
+                         installation still requires independent Work permission.
+                registeredManagement:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.RoleBindingManagement'
+                    description: |-
+                        Frozen operator-owned assignment and destination limits. This does not
+                         assert that the interface is currently fresh or confirmed.
+                inputGeneration:
+                    type: string
+                optionsState:
+                    type: string
+                    description: ready, unconfigured, unavailable; current intent remains independently readable.
         switchyard.v1.IngressSubject:
             type: object
             properties:
@@ -2149,6 +2203,33 @@ components:
                     type: string
                 subjectId:
                     type: string
+        switchyard.v1.RoleBindingSummary:
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                state:
+                    enum:
+                        - ROLE_BINDING_READ_STATE_UNSPECIFIED
+                        - ROLE_BINDING_READ_STATE_AVAILABLE
+                        - ROLE_BINDING_READ_STATE_FORBIDDEN
+                        - ROLE_BINDING_READ_STATE_NOT_FOUND
+                        - ROLE_BINDING_READ_STATE_UNKNOWN
+                    type: string
+                    format: enum
+                current:
+                    $ref: '#/components/schemas/switchyard.v1.GetRoleBindingResponse'
+                workState:
+                    enum:
+                        - ROLE_BINDING_READ_STATE_UNSPECIFIED
+                        - ROLE_BINDING_READ_STATE_AVAILABLE
+                        - ROLE_BINDING_READ_STATE_FORBIDDEN
+                        - ROLE_BINDING_READ_STATE_NOT_FOUND
+                        - ROLE_BINDING_READ_STATE_UNKNOWN
+                    type: string
+                    format: enum
+                work:
+                    $ref: '#/components/schemas/switchyard.v1.GetCommitWorkResponse'
         switchyard.v1.RoutedInstallationStatus:
             type: object
             properties:

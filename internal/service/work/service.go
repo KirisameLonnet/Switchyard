@@ -49,6 +49,10 @@ func (s *Service) get(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.Get
 	if err != nil {
 		return nil, err
 	}
+	return commitWorkResponse(row)
+}
+
+func commitWorkResponse(row controller.WorkRecord) (*v1.GetCommitWorkResponse, error) {
 	installation, ok := routedWorkResponse(row.Installation)
 	if !ok || installation != nil && row.PlanHash == "" {
 		return nil, unavailable()
@@ -59,6 +63,17 @@ func (s *Service) get(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.Get
 	}
 	return &v1.GetCommitWorkResponse{TenantId: row.TenantID, ResourceId: row.ResourceID, WorkId: row.WorkID, Revision: row.Revision,
 		PlanHash: row.PlanHash, ArtifactDigest: row.ArtifactDigest, RoutedInstallation: installation, RoleBindingInstallation: binding}, nil
+}
+
+// GetCommitWorkForActor composes an already authenticated in-process request.
+// The caller owns the session hold. Work authorization still runs independently;
+// no transport accepts an actor ID from a browser or RPC payload.
+func (s *Service) GetCommitWorkForActor(ctx context.Context, actor string, in *v1.GetCommitWorkRequest) (*v1.GetCommitWorkResponse, error) {
+	row, err := s.readForActor(ctx, actor, in, s.query.Get)
+	if err != nil {
+		return nil, err
+	}
+	return commitWorkResponse(row)
 }
 
 func (s *Service) getArtifact(ctx context.Context, in *v1.GetCommitWorkRequest) (*v1.GetCommitWorkArtifactResponse, error) {
@@ -91,6 +106,14 @@ func (s *Service) read(ctx context.Context, in *v1.GetCommitWorkRequest,
 	actor, err := s.authenticate(ctx)
 	if err != nil {
 		return empty, err
+	}
+	return s.readForActor(ctx, actor, in, query)
+}
+
+func (s *Service) readForActor(ctx context.Context, actor string, in *v1.GetCommitWorkRequest, query func(context.Context, controller.WorkQueryRequest) (controller.WorkRecord, error)) (controller.WorkRecord, error) {
+	var empty controller.WorkRecord
+	if ctx == nil || in == nil || !validID(actor) || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) || !validWorkID(in.WorkId) {
+		return empty, invalid()
 	}
 	row, err := query(ctx, controller.WorkQueryRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: actor, WorkID: in.WorkId})
 	if ctx.Err() != nil || (err != nil && row != (controller.WorkRecord{})) {

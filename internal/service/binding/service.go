@@ -33,14 +33,23 @@ type Operations interface {
 type Service struct {
 	auth       inventory.Authenticator
 	operations Operations
+	work       WorkReader
 	slots      chan struct{}
 }
 
-func New(auth inventory.Authenticator, operations Operations) (*Service, error) {
+type WorkReader interface {
+	GetCommitWorkForActor(context.Context, string, *v1.GetCommitWorkRequest) (*v1.GetCommitWorkResponse, error)
+}
+
+func New(auth inventory.Authenticator, operations Operations, work ...WorkReader) (*Service, error) {
 	if nilValue(auth) || nilValue(operations) {
 		return nil, fmt.Errorf("authenticator and binding operations are required")
 	}
-	return &Service{auth: auth, operations: operations, slots: make(chan struct{}, 8)}, nil
+	s := &Service{auth: auth, operations: operations, slots: make(chan struct{}, 8)}
+	if len(work) > 0 {
+		s.work = work[0]
+	}
+	return s, nil
 }
 
 func (s *Service) principal(ctx context.Context) (inventory.Principal, error) {
@@ -73,7 +82,11 @@ func (s *Service) get(ctx context.Context, in *v1.GetRoleBindingRequest) (*v1.Ge
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.operations.GetRoleBinding(ctx, controller.RoleBindingReadRequest{Subject: subject, ActorID: p.ID})
+	return s.getForActor(ctx, subject, p.ID)
+}
+
+func (s *Service) getForActor(ctx context.Context, subject domain.RoleBindingSubject, actor string) (*v1.GetRoleBindingResponse, error) {
+	result, err := s.operations.GetRoleBinding(ctx, controller.RoleBindingReadRequest{Subject: subject, ActorID: actor})
 	if ctx.Err() != nil || err != nil && !reflect.DeepEqual(result, controller.RoleBindingRecord{}) {
 		return nil, unavailable("BINDING_UNAVAILABLE")
 	}
@@ -83,7 +96,8 @@ func (s *Service) get(ctx context.Context, in *v1.GetRoleBindingRequest) (*v1.Ge
 	if result.ResourceID != domain.RoleBindingResourceID(subject) || result.Binding.Subject != subject || !result.Binding.Valid() || result.Revision == 0 && (result.Digest != "" || result.Binding.Managed) || result.Revision != 0 && !validDigest(result.Digest) {
 		return nil, unavailable("BINDING_UNAVAILABLE")
 	}
-	return &v1.GetRoleBindingResponse{Subject: subjectProto(subject), ResourceId: result.ResourceID, Revision: result.Revision, ContentDigest: result.Digest, Binding: configProto(result.Binding)}, nil
+	return &v1.GetRoleBindingResponse{Subject: subjectProto(subject), ResourceId: result.ResourceID, Revision: result.Revision, ContentDigest: result.Digest, Binding: configProto(result.Binding), WorkId: result.WorkID,
+		RegisteredManagement: managementProto(result.RegisteredManagement), InputGeneration: result.InputGeneration, OptionsState: result.OptionsState}, nil
 }
 
 func (s *Service) preview(ctx context.Context, in *v1.PreviewRoleBindingRequest) (*v1.PreviewRoleBindingResponse, error) {

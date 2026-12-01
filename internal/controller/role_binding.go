@@ -23,10 +23,14 @@ type RoleBindingReadRequest struct {
 }
 
 type RoleBindingRecord struct {
-	ResourceID string
-	Revision   uint64
-	Digest     string
-	Binding    domain.RoleBindingIntent
+	ResourceID           string
+	WorkID               string
+	Revision             uint64
+	Digest               string
+	Binding              domain.RoleBindingIntent
+	RegisteredManagement *domain.RoleBindingManagement
+	InputGeneration      uint64
+	OptionsState         string
 }
 
 type roleBindingReadStore interface {

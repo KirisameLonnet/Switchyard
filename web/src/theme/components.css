@@ -314,3 +314,13 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-login__brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
 .sy-login__brand h1 { margin: 0; font-size: var(--sy-fs-20); line-height: var(--sy-lh-20); font-weight: 600; letter-spacing: -.01em; }
 .sy-login__foot { margin-top: 24px; text-align: center; color: var(--sy-text-3); }
+
+.sy-toolbar { padding: 16px; }
+.sy-ident { justify-items: start; }
+.sy-jump span { text-align: left; }
+.sy-binding-interface-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: -26px; position: relative; z-index: 1; }
+.sy-binding-exclusions { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 600px) {
+  .sy-binding-interface-actions { margin-bottom: 8px; justify-content: flex-start; flex-wrap: wrap; }
+  .sy-binding-exclusions { grid-template-columns: 1fr; gap: 0; }
+}

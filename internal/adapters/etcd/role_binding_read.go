@@ -2,6 +2,7 @@ package etcd
 
 import (
 	"context"
+	"errors"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"switchyard/internal/compiler"
@@ -66,8 +67,28 @@ func (s *Store) LookupRoleBinding(ctx context.Context, request controller.Atomic
 			return empty, controller.ErrOutcomeUnknown
 		}
 		result.Revision = state.current.Revision
+		result.WorkID = state.current.WorkID
 		result.Digest = version.Digest
 		result.Binding = binding
+	}
+	result.OptionsState = "unavailable"
+	inputs, inputConditions, inputErr := s.readCompilationScope(ctx, scope, keys, result.Revision)
+	if errors.Is(inputErr, controller.ErrAuthorizationChanged) {
+		return empty, inputErr
+	}
+	if inputErr == nil {
+		conditions = append(conditions, inputConditions...)
+		result.OptionsState = "unconfigured"
+		if inputs.Generation != 0 {
+			result.OptionsState = "unavailable"
+			facts, err := compiler.ReadLinuxAggregateBindingInputs(inputs)
+			if err == nil && facts.Assignment.Subject == subject && !inputs.RoleBindingRemovalOnly {
+				result.OptionsState = "ready"
+				result.InputGeneration = inputs.Generation
+				result.RegisteredManagement = &domain.RoleBindingManagement{Interface: facts.Assignment.Interface, ConfirmationRevision: facts.Assignment.ConfirmationRevision, Visibility: domain.SubjectAggregate,
+					InternetDestinations: facts.AllowedScope.InternetDestinations, InternalDestinations: facts.AllowedScope.InternalDestinations, ManagementDestinations: facts.AllowedScope.ManagementDestinations}
+			}
+		}
 	}
 	proof, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {

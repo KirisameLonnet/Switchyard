@@ -5,6 +5,7 @@ package switchyard.v1;
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "switchyard/v1/inventory.proto";
+import "switchyard/v1/work.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
@@ -12,6 +13,9 @@ option go_package = "switchyard/api/switchyard/v1;v1";
 // claims installation, reachability or current native capability validity.
 // Resource IDs are derived by the server from the complete subject scope.
 service RoleBindingService {
+  rpc BatchGetRoleBindings(BatchGetRoleBindingsRequest) returns (BatchGetRoleBindingsResponse) {
+    option (google.api.http) = {post: "/v1/role-bindings:batchGet" body: "*"};
+  }
   rpc GetRoleBinding(GetRoleBindingRequest) returns (GetRoleBindingResponse) {
     option (google.api.http) = {get: "/v1/role-binding"};
   }
@@ -85,6 +89,39 @@ message GetRoleBindingResponse {
   uint64 revision = 3;
   string content_digest = 4;
   RoleBindingConfig binding = 5;
+  // The commit associated with this exact binding revision. Reading its
+  // installation still requires independent Work permission.
+  string work_id = 6;
+  // Frozen operator-owned assignment and destination limits. This does not
+  // assert that the interface is currently fresh or confirmed.
+  RoleBindingManagement registered_management = 7;
+  uint64 input_generation = 8;
+  // ready, unconfigured, unavailable; current intent remains independently readable.
+  string options_state = 9;
+}
+
+enum RoleBindingReadState {
+  ROLE_BINDING_READ_STATE_UNSPECIFIED = 0;
+  ROLE_BINDING_READ_STATE_AVAILABLE = 1;
+  ROLE_BINDING_READ_STATE_FORBIDDEN = 2;
+  ROLE_BINDING_READ_STATE_NOT_FOUND = 3;
+  ROLE_BINDING_READ_STATE_UNKNOWN = 4;
+}
+message BatchGetRoleBindingsRequest {
+  // At most 20 distinct roles, all within the same tenant and node.
+  repeated RoleBindingSubject subjects = 1 [(google.api.field_behavior) = REQUIRED];
+}
+message RoleBindingSummary {
+  RoleBindingSubject subject = 1;
+  RoleBindingReadState state = 2;
+  GetRoleBindingResponse current = 3;
+  RoleBindingReadState work_state = 4;
+  GetCommitWorkResponse work = 5;
+}
+message BatchGetRoleBindingsResponse {
+  // Independent authorized point reads in request order, not an atomic
+  // snapshot. Opening an editor must reread the exact binding.
+  repeated RoleBindingSummary items = 1;
 }
 
 message PreviewRoleBindingRequest {

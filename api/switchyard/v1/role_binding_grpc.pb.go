@@ -19,9 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RoleBindingService_GetRoleBinding_FullMethodName     = "/switchyard.v1.RoleBindingService/GetRoleBinding"
-	RoleBindingService_PreviewRoleBinding_FullMethodName = "/switchyard.v1.RoleBindingService/PreviewRoleBinding"
-	RoleBindingService_SubmitRoleBinding_FullMethodName  = "/switchyard.v1.RoleBindingService/SubmitRoleBinding"
+	RoleBindingService_BatchGetRoleBindings_FullMethodName = "/switchyard.v1.RoleBindingService/BatchGetRoleBindings"
+	RoleBindingService_GetRoleBinding_FullMethodName       = "/switchyard.v1.RoleBindingService/GetRoleBinding"
+	RoleBindingService_PreviewRoleBinding_FullMethodName   = "/switchyard.v1.RoleBindingService/PreviewRoleBinding"
+	RoleBindingService_SubmitRoleBinding_FullMethodName    = "/switchyard.v1.RoleBindingService/SubmitRoleBinding"
 )
 
 // RoleBindingServiceClient is the client API for RoleBindingService service.
@@ -32,6 +33,7 @@ const (
 // claims installation, reachability or current native capability validity.
 // Resource IDs are derived by the server from the complete subject scope.
 type RoleBindingServiceClient interface {
+	BatchGetRoleBindings(ctx context.Context, in *BatchGetRoleBindingsRequest, opts ...grpc.CallOption) (*BatchGetRoleBindingsResponse, error)
 	GetRoleBinding(ctx context.Context, in *GetRoleBindingRequest, opts ...grpc.CallOption) (*GetRoleBindingResponse, error)
 	PreviewRoleBinding(ctx context.Context, in *PreviewRoleBindingRequest, opts ...grpc.CallOption) (*PreviewRoleBindingResponse, error)
 	SubmitRoleBinding(ctx context.Context, in *SubmitRoleBindingRequest, opts ...grpc.CallOption) (*SubmitRoleBindingResponse, error)
@@ -43,6 +45,16 @@ type roleBindingServiceClient struct {
 
 func NewRoleBindingServiceClient(cc grpc.ClientConnInterface) RoleBindingServiceClient {
 	return &roleBindingServiceClient{cc}
+}
+
+func (c *roleBindingServiceClient) BatchGetRoleBindings(ctx context.Context, in *BatchGetRoleBindingsRequest, opts ...grpc.CallOption) (*BatchGetRoleBindingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchGetRoleBindingsResponse)
+	err := c.cc.Invoke(ctx, RoleBindingService_BatchGetRoleBindings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *roleBindingServiceClient) GetRoleBinding(ctx context.Context, in *GetRoleBindingRequest, opts ...grpc.CallOption) (*GetRoleBindingResponse, error) {
@@ -83,6 +95,7 @@ func (c *roleBindingServiceClient) SubmitRoleBinding(ctx context.Context, in *Su
 // claims installation, reachability or current native capability validity.
 // Resource IDs are derived by the server from the complete subject scope.
 type RoleBindingServiceServer interface {
+	BatchGetRoleBindings(context.Context, *BatchGetRoleBindingsRequest) (*BatchGetRoleBindingsResponse, error)
 	GetRoleBinding(context.Context, *GetRoleBindingRequest) (*GetRoleBindingResponse, error)
 	PreviewRoleBinding(context.Context, *PreviewRoleBindingRequest) (*PreviewRoleBindingResponse, error)
 	SubmitRoleBinding(context.Context, *SubmitRoleBindingRequest) (*SubmitRoleBindingResponse, error)
@@ -96,6 +109,9 @@ type RoleBindingServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedRoleBindingServiceServer struct{}
 
+func (UnimplementedRoleBindingServiceServer) BatchGetRoleBindings(context.Context, *BatchGetRoleBindingsRequest) (*BatchGetRoleBindingsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BatchGetRoleBindings not implemented")
+}
 func (UnimplementedRoleBindingServiceServer) GetRoleBinding(context.Context, *GetRoleBindingRequest) (*GetRoleBindingResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRoleBinding not implemented")
 }
@@ -124,6 +140,24 @@ func RegisterRoleBindingServiceServer(s grpc.ServiceRegistrar, srv RoleBindingSe
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&RoleBindingService_ServiceDesc, srv)
+}
+
+func _RoleBindingService_BatchGetRoleBindings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchGetRoleBindingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoleBindingServiceServer).BatchGetRoleBindings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoleBindingService_BatchGetRoleBindings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoleBindingServiceServer).BatchGetRoleBindings(ctx, req.(*BatchGetRoleBindingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _RoleBindingService_GetRoleBinding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -187,6 +221,10 @@ var RoleBindingService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "switchyard.v1.RoleBindingService",
 	HandlerType: (*RoleBindingServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "BatchGetRoleBindings",
+			Handler:    _RoleBindingService_BatchGetRoleBindings_Handler,
+		},
 		{
 			MethodName: "GetRoleBinding",
 			Handler:    _RoleBindingService_GetRoleBinding_Handler,

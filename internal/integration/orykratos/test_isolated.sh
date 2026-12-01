@@ -496,6 +496,8 @@ start_control_bridge() {
 }
 
 run_control_browser() {
+  browser_timeout=65s
+  if [ "${SWITCHYARD_BINDING_CONSOLE:-0}" = 1 ]; then browser_timeout=120s; fi
   ready=0
   for attempt in $(seq 1 100); do
     if [ -S "$work/bridge/control.sock" ] && docker exec --user 10000 "$ory" test -f /tmp/console-ready; then ready=1; break; fi
@@ -511,8 +513,8 @@ run_control_browser() {
   spki=$(openssl x509 -in "$work/cert.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)
   TEST_BRIDGE_SOCKET="$work/bridge/control.sock" TEST_CERT="$work/cert.pem" TEST_CERT_SPKI="$spki" \
     TEST_CHROMIUM="$SWITCHYARD_CHROMIUM" TEST_PASSWORD_FILE="$work/password" TEST_HELPER="$work/browser-helper" \
-    TEST_INVENTORY_CONSOLE="$mode" TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" TEST_BRIDGE_GROUP="$bridge_group" \
-    TEST_RUNNER="$root/internal/integration/orybrowser/control.cjs" timeout --signal=TERM --kill-after=5s 65s unshare -Urn sh -c '
+    TEST_BINDING_CONSOLE="${SWITCHYARD_BINDING_CONSOLE:-0}" TEST_INVENTORY_CONSOLE="$mode" TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" TEST_BRIDGE_GROUP="$bridge_group" \
+    TEST_RUNNER="$root/internal/integration/orybrowser/control.cjs" timeout --signal=TERM --kill-after=5s "$browser_timeout" unshare -Urn sh -c '
       set -eu
       ip link set lo up
       test "$(ip -o link show | wc -l)" -eq 1
@@ -645,7 +647,9 @@ elif [ "$mode" = serve-inventory-console ]; then
     run_console_debug
     exit 0
   fi
-  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  inventory_timeout=100s
+  if [ "${SWITCHYARD_BINDING_CONSOLE:-0}" = 1 ]; then inventory_timeout=160s; fi
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_BINDING_CONSOLE="${SWITCHYARD_BINDING_CONSOLE:-0}" -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout "$inventory_timeout" &
   control_test=$!
   (
     for attempt in $(seq 1 850); do

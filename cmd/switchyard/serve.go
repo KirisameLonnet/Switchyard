@@ -254,7 +254,11 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("release service: %w", err)
 	}
-	bindingService, err := binding.New(controlAuth, commitService)
+	workService, err := work.New(controlAuth, workQueryService)
+	if err != nil {
+		return fmt.Errorf("work service: %w", err)
+	}
+	bindingService, err := binding.New(controlAuth, commitService, workService)
 	if err != nil {
 		return fmt.Errorf("binding service: %w", err)
 	}
@@ -269,10 +273,6 @@ func runServe(args []string) error {
 	currentIntentService, err := currentintent.New(controlAuth, ciService)
 	if err != nil {
 		return fmt.Errorf("current intent service: %w", err)
-	}
-	workService, err := work.New(controlAuth, workQueryService)
-	if err != nil {
-		return fmt.Errorf("work service: %w", err)
 	}
 	previewService, err := preview.New(controlAuth, previewController)
 	if err != nil {
@@ -315,7 +315,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("binding HTTP handler: %w", err)
 	}
-	for _, path := range []string{"/v1/role-binding", "/v1/role-binding:preview", "/v1/role-binding:submit"} {
+	for _, path := range []string{"/v1/role-binding", "/v1/role-bindings:batchGet", "/v1/role-binding:preview", "/v1/role-binding:submit"} {
 		httpServer.Handle(path, bindingHTTP)
 	}
 	objectsHTTP, err := objectservice.NewHTTPHandler(c.BrowserOrigin, objectLibraryService)

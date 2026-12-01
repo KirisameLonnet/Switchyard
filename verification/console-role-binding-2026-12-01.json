@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-01",
+  "base": "cb30fb4",
+  "task": "icsm-1154",
+  "scope": "晴轨 A 流程：独立接入角色列表、绑定/解绑工作台、逐条批量反馈与安装记录跳转。",
+  "implementation": [
+    "角色单页一次正式 batchGet；每条绑定及 Work 单独核验授权，不将未知或失权伪装为修订 0。",
+    "正式点读返回已登记接口和保护范围；接口跨页定位仍核验实时身份与观察时效。",
+    "候选、前置修订、PlanHash 和幂等键固定；编辑使预览失效，未知提交只能按原请求重试或经明确确认退出。",
+    "单层列表、状态路径、原生抽屉底栏、接入点消歧的批量标签和状态计数；移除常驻内部说明。"
+  ],
+  "checks": [
+    "make check 通过：Go vet/test、生成协议一致性、前端测试/typecheck/build、工作区和差异检查。",
+    "真实隔离浏览器使用 Ory、PostgreSQL、双 etcd 和两个 serve 副本，完成实际绑定、解绑、固定预览及编辑失效、独立接入点修订、安装跳转作用域核验。",
+    "浏览器先将真实提交转发到服务端并确认 200，再丢弃 ACK；原键重试发送完全相同请求，仍为修订 1。未伪造成功响应。",
+    "正式授权撤销后，浏览器关闭工作台并清除受保护列表。",
+    "批量摘要回归测试覆盖单次会话准入、绑定与 Work 独立权限、无绑定和未知的区别。",
+    "最新完整浏览器流程 22.11 秒通过；三态截图经 agy 复核接受。"
+  ],
+  "review": {
+    "agentId": "79614908-0c8e-4fe4-a982-6ca070714b1a",
+    "model": "gemini-pro-orchestrator-neon",
+    "acceptedChoices": [
+      "批量逐条预览提交",
+      "未知提交不放不存在的查询按钮"
+    ],
+    "implementedCorrections": [
+      "接口过期停用预览",
+      "Drawer 原生底栏及并列排除范围",
+      "二次确认退出未知提交",
+      "单层列表及 CursorPager",
+      "胶囊宽度与短修订去重",
+      "头像回退和批量接入点状态消歧"
+    ],
+    "result": "接受 A 流程当前实现，无阻断级必须修改项；直接推进 B/C，不追加 A 返工或额外测试。"
+  },
+  "screenshots": [
+    "web/design-review/implementation/binding-data-real-api.png",
+    "web/design-review/implementation/binding-preview-real-api.png",
+    "web/design-review/implementation/binding-ack-unknown-real-api.png"
+  ],
+  "limits": [
+    "隔离清单为签名测试输入，没有修改原生路由，也未生成假安装成功回执。",
+    "当前可写绑定为 Linux 整接口 all-block，其他平台与一般路由绑定仍显式不可用。",
+    "流程 B/C、对象库、稳定出口、账户管理与最终三平台浏览器联合验收另行接续。"
+  ]
+}

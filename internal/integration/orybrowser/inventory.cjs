@@ -31,9 +31,10 @@ module.exports = async function verifyInventory(page, stage) {
   await page.getByRole('link', { name: '查看角色', exact: true }).click();
   await page.locator('.ant-select-selection-item').filter({ hasText: first.nodeId }).waitFor();
   await query();
-  await table().getByRole('cell', { name: '设备别名 access-point/α', exact: true }).waitFor();
-  await table().getByRole('cell', { name: '设备别名 independent-point/β', exact: true }).waitFor();
-  assert.equal(await table().getByText('未托管', { exact: true }).count(), 2);
+  await table().getByText('设备别名 access-point/α', { exact: true }).waitFor();
+  await table().getByText('设备别名 independent-point/β', { exact: true }).waitFor();
+  await table().getByText('无绑定读取权限', { exact: true }).first().waitFor();
+  assert.equal(await table().getByText('无绑定读取权限', { exact: true }).count(), 2);
 
   stage('scope edit clears old protected rows before any request');
   await page.getByRole('button', { name: `当前租户 ${first.tenantId}` }).click();
@@ -45,7 +46,7 @@ module.exports = async function verifyInventory(page, stage) {
   await page.getByText('当前账户没有此范围的查询或确认权限。', { exact: true }).waitFor();
   assert.equal(await table().count(), 0);
   await fill(second); await query();
-  await table().getByRole('cell', { name: 'second fleet access-point/α', exact: true }).waitFor();
+  await table().getByText('second fleet access-point/α', { exact: true }).waitFor();
 
   stage('independently named node/interface scopes and stable pagination');
   await page.getByRole('link', { name: '节点与接口', exact: true }).click();
@@ -94,7 +95,7 @@ module.exports = async function verifyInventory(page, stage) {
   assert.equal(forwardFailure, undefined, 'the real confirmation must persist before dropping its ACK');
   await modal.getByRole('button', { name: '重试原确认请求' }).click();
   await modal.waitFor({ state: 'hidden' });
-  await page.getByText('身份确认修订 1 已保存；当前有效状态以重新查询为准。', { exact: true }).waitFor();
+  await page.getByText('已保存身份确认 r1', { exact: true }).waitFor();
   await table().getByText('身份已确认', { exact: true }).waitFor();
   assert.equal(attempts.length, 2);
   assert.deepEqual(attempts[0], attempts[1]);

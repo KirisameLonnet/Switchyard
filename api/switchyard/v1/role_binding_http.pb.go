@@ -19,11 +19,13 @@ var _ = binding.EncodeURL
 
 const _ = http.SupportPackageIsVersion1
 
+const OperationRoleBindingServiceBatchGetRoleBindings = "/switchyard.v1.RoleBindingService/BatchGetRoleBindings"
 const OperationRoleBindingServiceGetRoleBinding = "/switchyard.v1.RoleBindingService/GetRoleBinding"
 const OperationRoleBindingServicePreviewRoleBinding = "/switchyard.v1.RoleBindingService/PreviewRoleBinding"
 const OperationRoleBindingServiceSubmitRoleBinding = "/switchyard.v1.RoleBindingService/SubmitRoleBinding"
 
 type RoleBindingServiceHTTPServer interface {
+	BatchGetRoleBindings(context.Context, *BatchGetRoleBindingsRequest) (*BatchGetRoleBindingsResponse, error)
 	GetRoleBinding(context.Context, *GetRoleBindingRequest) (*GetRoleBindingResponse, error)
 	PreviewRoleBinding(context.Context, *PreviewRoleBindingRequest) (*PreviewRoleBindingResponse, error)
 	SubmitRoleBinding(context.Context, *SubmitRoleBindingRequest) (*SubmitRoleBindingResponse, error)
@@ -31,9 +33,32 @@ type RoleBindingServiceHTTPServer interface {
 
 func RegisterRoleBindingServiceHTTPServer(s *http.Server, srv RoleBindingServiceHTTPServer) {
 	r := s.Route("/")
+	r.POST("/v1/role-bindings:batchGet", _RoleBindingService_BatchGetRoleBindings0_HTTP_Handler(srv))
 	r.GET("/v1/role-binding", _RoleBindingService_GetRoleBinding0_HTTP_Handler(srv))
 	r.POST("/v1/role-binding:preview", _RoleBindingService_PreviewRoleBinding0_HTTP_Handler(srv))
 	r.POST("/v1/role-binding:submit", _RoleBindingService_SubmitRoleBinding0_HTTP_Handler(srv))
+}
+
+func _RoleBindingService_BatchGetRoleBindings0_HTTP_Handler(srv RoleBindingServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in BatchGetRoleBindingsRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationRoleBindingServiceBatchGetRoleBindings)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.BatchGetRoleBindings(ctx, req.(*BatchGetRoleBindingsRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*BatchGetRoleBindingsResponse)
+		return ctx.Result(200, reply)
+	}
 }
 
 func _RoleBindingService_GetRoleBinding0_HTTP_Handler(srv RoleBindingServiceHTTPServer) func(ctx http.Context) error {
@@ -100,6 +125,7 @@ func _RoleBindingService_SubmitRoleBinding0_HTTP_Handler(srv RoleBindingServiceH
 }
 
 type RoleBindingServiceHTTPClient interface {
+	BatchGetRoleBindings(ctx context.Context, req *BatchGetRoleBindingsRequest, opts ...http.CallOption) (rsp *BatchGetRoleBindingsResponse, err error)
 	GetRoleBinding(ctx context.Context, req *GetRoleBindingRequest, opts ...http.CallOption) (rsp *GetRoleBindingResponse, err error)
 	PreviewRoleBinding(ctx context.Context, req *PreviewRoleBindingRequest, opts ...http.CallOption) (rsp *PreviewRoleBindingResponse, err error)
 	SubmitRoleBinding(ctx context.Context, req *SubmitRoleBindingRequest, opts ...http.CallOption) (rsp *SubmitRoleBindingResponse, err error)
@@ -111,6 +137,19 @@ type RoleBindingServiceHTTPClientImpl struct {
 
 func NewRoleBindingServiceHTTPClient(client *http.Client) RoleBindingServiceHTTPClient {
 	return &RoleBindingServiceHTTPClientImpl{client}
+}
+
+func (c *RoleBindingServiceHTTPClientImpl) BatchGetRoleBindings(ctx context.Context, in *BatchGetRoleBindingsRequest, opts ...http.CallOption) (*BatchGetRoleBindingsResponse, error) {
+	var out BatchGetRoleBindingsResponse
+	pattern := "/v1/role-bindings:batchGet"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationRoleBindingServiceBatchGetRoleBindings))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (c *RoleBindingServiceHTTPClientImpl) GetRoleBinding(ctx context.Context, in *GetRoleBindingRequest, opts ...http.CallOption) (*GetRoleBindingResponse, error) {
