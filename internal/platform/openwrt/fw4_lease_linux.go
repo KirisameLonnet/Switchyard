@@ -194,14 +194,18 @@ type fw4ChainDump struct {
 }
 
 func startsWithFW4Jump(raw []byte, target, comment string) bool {
+	return startsWithFW4HookJump(raw, "forward", "forward", 0, target, comment)
+}
+
+func startsWithFW4HookJump(raw []byte, name, hook string, priority int, target, comment string) bool {
 	var dump fw4ChainDump
 	if json.Unmarshal(raw, &dump) != nil || len(dump.Entries) < 3 {
 		return false
 	}
 	chain, rule := dump.Entries[1].Chain, dump.Entries[2].Rule
-	if chain == nil || chain.Family != "inet" || chain.Table != "fw4" || chain.Name != "forward" ||
-		chain.Type != "filter" || chain.Hook != "forward" || chain.Priority == nil || *chain.Priority != 0 ||
-		rule == nil || rule.Family != "inet" || rule.Table != "fw4" || rule.Chain != "forward" || rule.Comment != comment || len(rule.Expr) != 1 {
+	if chain == nil || chain.Family != "inet" || chain.Table != "fw4" || chain.Name != name ||
+		chain.Type != "filter" || chain.Hook != hook || chain.Priority == nil || *chain.Priority != priority ||
+		rule == nil || rule.Family != "inet" || rule.Table != "fw4" || rule.Chain != name || rule.Comment != comment || len(rule.Expr) != 1 {
 		return false
 	}
 	var expr struct {

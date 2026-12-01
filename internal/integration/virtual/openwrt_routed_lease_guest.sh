@@ -22,6 +22,17 @@ verify_routed_lease() {
   uci set network.swy_default6.gateway=2001:db8:2::2
   uci commit network
   ubus call network reload
+  # The fixture registers the neutral prerouting anchor with native UCI.
+  # The product's preflight must only read the configuration below.
+  printf 'chain swy_probe_cls { }\n' >> /etc/switchyard/fw4.d/swy_probe_defs.nft
+  printf 'jump swy_probe_cls comment "switchyard:probe:prerouting"\n' > /etc/switchyard/fw4.d/swy_probe_pre.nft
+  uci set firewall.swy_probe_pre=include
+  uci set firewall.swy_probe_pre.type=nftables
+  uci set firewall.swy_probe_pre.path=/etc/switchyard/fw4.d/swy_probe_pre.nft
+  uci set firewall.swy_probe_pre.position=chain-pre
+  uci set firewall.swy_probe_pre.chain=mangle_prerouting
+  uci commit firewall
+  fw4 reload
   switchyard node-openwrt-inspect --inventory > /tmp/swy-route-scope.json
   device=$(jsonfilter -i /tmp/swy-route-scope.json -e '@.collector.namespaceDevice')
   inode=$(jsonfilter -i /tmp/swy-route-scope.json -e '@.collector.namespaceInode')
@@ -60,6 +71,23 @@ JSON
   inspect_routed > /tmp/swy-route-repeat.json
   cmp /tmp/swy-route-positive.json /tmp/swy-route-repeat.json
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
+  path=$(jsonfilter -i /tmp/swy-route-positive.json -e '@.pathSha256')
+  {
+    printf '{"lease":'
+    cat /tmp/swy-routed-lease.json
+    printf ',"pathSha256":"%s","sources":["10.0.0.0/24","2001:db8:1::/64"]}\n' "$path"
+  } > /tmp/swy-routed-candidate.json
+  rules_before=$(nft --stateless list table inet fw4 | sha256sum)
+  if ! switchyard node-openwrt-prepare --routed-plan /tmp/swy-routed-candidate.json > /tmp/swy-routed-prepared.json; then
+    ubus call uci get '{"config":"firewall","section":"swy_probe_pre"}'
+    fw4 print | sed -n '/chain mangle_prerouting {/,/^\s*}/p'
+    nft --stateless -j list chain inet fw4 mangle_prerouting
+    exit 1
+  fi
+  test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.pathSha256')" = "$path"
+  test "$(jsonfilter -i /tmp/swy-routed-prepared.json -e '@.program.schemaVersion')" = switchyard.openwrt-fw4-routed.v1
+  test "$rules_before" = "$(nft --stateless list table inet fw4 | sha256sum)"
+  test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
   # A staged third party declaration blocks the authorized observation.
   uci set network.swy_terminal6.action=blackhole
   if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
@@ -71,6 +99,8 @@ JSON
   if inspect_routed > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
   test ! -s /tmp/swy-route-rejected.json
   grep -Fq 'leased RPDB lookup and terminal rule' /tmp/swy-route-rejected.err
+  if switchyard node-openwrt-prepare --routed-plan /tmp/swy-routed-candidate.json > /tmp/swy-route-rejected.json 2>/tmp/swy-route-rejected.err; then exit 1; fi
+  grep -Fq 'leased RPDB lookup and terminal rule' /tmp/swy-route-rejected.err
   test "$native_before" = "$(sha256sum /etc/config/network /etc/config/firewall)"
-  printf 'OpenWrt UCI/netifd dual-stack route lease, committed terminal and static next-hop verified.\n'
+  printf 'OpenWrt UCI/netifd dual-stack route lease and both fw4 candidate chains checked without applying.\n'
 }

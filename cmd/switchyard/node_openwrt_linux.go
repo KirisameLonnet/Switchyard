@@ -83,14 +83,27 @@ func runNodeOpenWrtInspect(args []string, out io.Writer) error {
 func runNodeOpenWrtPrepare(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("node-openwrt-prepare", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var planFile, configFile singleArgument
+	var planFile, configFile, routedPlanFile singleArgument
 	flags.Var(&planFile, "plan", "")
 	flags.Var(&configFile, "config", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || planFile.set == configFile.set {
-		return errors.New("usage: switchyard node-openwrt-prepare (--plan FILE | --config FILE)")
+	flags.Var(&routedPlanFile, "routed-plan", "")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 ||
+		(!routedPlanFile.set && planFile.set == configFile.set) || (routedPlanFile.set && (planFile.set || configFile.set)) {
+		return errors.New("usage: switchyard node-openwrt-prepare (--plan FILE | --config FILE | --routed-plan FILE)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
+	if routedPlanFile.set {
+		var candidate openwrt.FW4RoutedCandidate
+		if readAuthorizeInput(routedPlanFile.value, &candidate, 256<<10) != nil {
+			return openwrt.ErrFW4RoutedPlan
+		}
+		result, err := openwrt.PrepareFW4Routed(ctx, candidate)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(result)
+	}
 	var plan domain.OpenWrtForwardBlockPlan
 	var original nodeOpenWrtAssignment
 	var read func(context.Context) (nodeOpenWrtAssignment, error)

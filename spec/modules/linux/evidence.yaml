@@ -55,3 +55,22 @@ evidence:
     limitations:
       - 仅只读现有静态出口与单个租约的本地 FIB 选择。报文联测仍是原首次阻断行为，不证明新路由策略或路由 Work 已安装。
       - 反向及跨节点证明、原生分类器安装、真实选定出口流量、落空及故障恢复继续由 1063 完成。
+  - id: icsm-1111
+    title: OpenWrt 双栈路由候选的原生 fw4 挂接与语法预检
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: OpenWrt 25.12.6 x86/64 签名原镜像、隔离 KVM 来宾和两个端点，Go 1.27.4，双 serve 与独立双 etcd 3.6.17。
+    scenario: 原生 UCI/fw4 注册独立 prerouting 锚点，配合已有 forward 租约，预检同一片段的双栈打标与出口保护规则。返回匹配的路径摘要，原生配置与活动规则保持原样；移除内核终止规则后预检失败。
+    version: base 62a6656；verification/openwrt-routed-preflight-2026-12-01.json 记录源码和复现参数。
+    strength: strong
+    activity: verification
+    method: 在原生来宾核对 UCI、fw4 生成规则、内核 hook 和首跳；使用来宾 nft --check 验证候选。
+    provenance:
+      producedBy: internal/integration/orykratos/test_isolated.sh serve-openwrt-node
+    covers:
+      - icsm-1063
+      - icsm-90
+      - icsm-91
+    limitations:
+      - 仅预检已登记的本机挂接和现有静态路由。候选未安装，未建立正式路由 Work、反向路径证据或路由报文验收。

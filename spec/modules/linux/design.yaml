@@ -65,6 +65,8 @@ designDescriptions:
 
           OpenWrt 路由出口的只读检查使用 node-openwrt-inspect --routed-lease FILE。输入固定 forward 阻断租约、独立 egressNetwork、native 的根网络命名空间 device/inode、入口及出口设备、mark/mask、专用表、lookup/terminal 顺序和一至两个不同地址族的探测流。每个地址族的 ipv4/ipv6 明确三条已提交 UCI 命名节 lookup、terminal、route。仅接受精确 mark/mask 的 lookup，终止规则为同 mark/mask 的 unreachable 或 prohibit，路由为显式网关的静态默认路由。各节类型、作用域、数值和顺序须吻合。暂存配置、匿名节、未知字段、独立原生设备失配和缺损规则均拒绝。UCI 查询使用原生 ubus，netifd 设备和 fw4 挂接分别核对。内核 RTNL 稳定观察覆盖原生 RPDB、静态路由、接口/地址及下一跳变动。在固定专用表的带标记 FIB 查找中核对选定出口、地址族及网关，先序竞争或终止规则缺失关闭结果。输出 pathSha256 绑定精确请求、源节、fw4 观察和本机路径结论。该命令用于运维诊断，正式路由 Work、反向路径、分类器安装及链路故障验收仍按 1063 交付。
 
+          node-openwrt-prepare --routed-plan FILE 接收 lease、pathSha256 与 sources。sources 是排序且互不重叠的受管源前缀，探测流必须在其中，每个支持的地址族当前只接受一组精确源/目的地址及已核对的网关。原生安装前置需要另有 swy_<lease>_pre 的命名 include，从其专用片段在 mangle_prerouting 首规则跳到 swy_<lease>_cls。预检核对 UCI 节、fw4 生成位置、当前内核的 prerouting hook 与优先级、首条跳转和独立 forward 挂接，读取上一步完全相同的路由租约和路径。两条候选用户链以同一个 definitions include 渲染。分类只设置已授权 mask 位并保留其他位，转发保护核对同一源/目的、mark、实际出口和下一跳，再返回原生防火墙。其余受管源在 forward 中丢弃。nftables check 验证候选，并在结束后重核原生路由与挂接，输出候选片段和规则集摘要。此命令只预检，尚未授权安装或给出远端可达保证。
+
 
           入口分类包含 ingress interface 与源身份/地址族，首包计算策略类别及出口，存储受管位段的 conntrack mark；后续包恢复必要位段。mark 只占经探测和权威分配的
           mask，保留其他应用位；RPDB 优先级、table ID、nft 名称和 BIRD protocol 名字同样登记所有权。不得写死现网已有的 mark 数值或路由表编号。

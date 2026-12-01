@@ -13688,7 +13688,7 @@ tasks:
       since: 2026-12-01T02:09:39.613Z
       until: 2026-12-01T14:09:39.613Z
       epoch: 1
-    notes: 1110 已交付只读路由租约入口。真实 OpenWrt 验证静态双栈 4001 号表、已提交 UCI、netifd 设备、lookup/terminal 与带标记 FIB 的具体下一跳。内核终止规则缺失或存在暂存编辑时拒绝。正式路由 Work、分类与安装、链路故障报文及反向路径仍待集成，保持 active。
+    notes: 1110 已交付只读路由租约入口，真实 OpenWrt 核对静态双栈 4001 号表与带标记 FIB 下一跳。1111 在同一平台验证双 fw4 挂接、打标与转发保护候选的原生语法预检；内核终止规则缺失时拒绝。正式路由 Work、候选安装、链路故障报文及反向路径仍待集成，保持 active。
 
   - id: icsm-1070
     title: Elicit six-part quality scenario for icsm-84

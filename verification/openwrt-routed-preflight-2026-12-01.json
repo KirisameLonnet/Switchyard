@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-01",
+  "task": "icsm-1063",
+  "evidence": "icsm-1111",
+  "coverage": "partial",
+  "checkout": {
+    "baseCommit": "62a6656b0154cc4751a68c11e301ae048689ad7f",
+    "implementationTree": "9c3b8468347f18e8b6f9ee7eec2b16583498eb00",
+    "scope": "候选渲染、本机预检、真实镜像测试和规范。结果 JSON 另计。"
+  },
+  "environment": {
+    "platform": "OpenWrt 25.12.6 x86/64，QEMU/KVM 签名原镜像，SHA-256 27d6a99117a6d9c2a8eedbfda0f8baa7a3149f7ddfa168f4bb0ae13815130162。原生 nftables 1.1.6。",
+    "isolation": "Go 1.27.4、rootless Docker 29.9.3 network-none、两个独立端点；隔离首次阻断使用真实双 serve、Ory Kratos 26.2.0、PostgreSQL 17.7 和双 etcd 3.6.17。"
+  },
+  "runs": [
+    {
+      "command": "SWITCHYARD_OPENWRT_TEST_APPLY=routed-lease SWITCHYARD_QEMU_ROOT=<pinned toolkit> SWITCHYARD_OPENWRT_BASE_IMAGE=<verified 25.12.6 image> SWITCHYARD_OPENWRT_BASE_SHA256=<verified sha256> SWITCHYARD_ETCD_TEST_BINARY=<etcd 3.6.17> DOCKER_HOST=<private rootless daemon> internal/integration/orykratos/test_isolated.sh serve-openwrt-node",
+      "exit": 0,
+      "testDurationSeconds": 37.98,
+      "transcriptSha256": "736d979e9a81d3709bc23903713b57477589ac02be1461a4d034b2fbef19ceb1",
+      "serialSha256": "7701fa12178cf8240305607cdc9db2ff7ae455f2877b152d7125bcd6fea837c1"
+    },
+    {
+      "command": "make check",
+      "exit": 0,
+      "sourceTree": "e04fa7261c0dd4d6027d1e27beaab0e77b96b0b7",
+      "transcriptSha256": "ea48cfeba80734d40b0728fca4b8323f14b39fac2d1894b3446bc65a16682fcb",
+      "scope": "Go 格式、vet、测试，API 生成一致性，前端测试和构建，规范和工作区。随后仅记录本结果。"
+    }
+  ],
+  "verified": [
+    "利用来宾 UCI 注册专用 prerouting 挂接，核对原生渲染位置、活动 hook 及首跳，并保留独立转发挂接。",
+    "已验证的双栈路径生成两条用户链，同一候选通过来宾 nft --check。输出绑定原路径摘要，原生配置及活动规则集摘要不变。",
+    "移除活动 IPv4 终止规则后，候选因路径核验失配而拒绝。"
+  ],
+  "limitations": [
+    "候选从未安装。本次只验证本地路径及候选语法，正式路由 Work、反向路径与实际路由报文仍待验收。",
+    "MCP 接线未改变。"
+  ]
+}
