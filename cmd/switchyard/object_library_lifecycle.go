@@ -82,6 +82,28 @@ func attachObjectLibraryLifecycle(server *khttp.Server, config serveConfig, auth
 		})
 		return objectLibraryLifecycleResult(ctx, out, err)
 	})
+	write.Route("/").POST("/v1/object-library:archive", func(ctx khttp.Context) error {
+		actor, err := tenantMemberActor(ctx, auth)
+		if err != nil {
+			return err
+		}
+		var input v1.ArchiveObjectLibraryRequest
+		if err := bindPolicyPackageHTTP(ctx, &input, 8<<10); err != nil || input.ExpectedMetadataRevision == nil {
+			return objectLibraryLifecycleError(domain.ErrObjectLibrary)
+		}
+		khttp.SetOperation(ctx, v1.OperationObjectLibraryLifecycleServiceArchiveObjectLibrary)
+		request := domain.ObjectLibraryArchive{ObjectLibraryScope: domain.ObjectLibraryScope{TenantID: input.TenantId, LibraryID: input.LibraryId},
+			ExpectedRevision: input.GetExpectedMetadataRevision(), OperationID: input.OperationId}
+		if !request.Valid() {
+			return objectLibraryLifecycleError(domain.ErrObjectLibrary)
+		}
+		fence, err := service.authorizeUpdate(ctx, actor, request.ObjectLibraryScope)
+		if err != nil {
+			return objectLibraryLifecycleError(err)
+		}
+		out, err := store.ArchiveObjectLibrary(ctx, actor, fence, request)
+		return objectLibraryLifecycleResult(ctx, out, err)
+	})
 	create, err := browserwrite.NewRestricted(config.BrowserOrigin, admission.guardAccessChange(write))
 	if err != nil {
 		return err
@@ -92,6 +114,7 @@ func attachObjectLibraryLifecycle(server *khttp.Server, config serveConfig, auth
 	}
 	server.Handle("/v1/object-libraries", create)
 	server.Handle("/v1/object-library:rename", rename)
+	server.Handle("/v1/object-library:archive", rename)
 	return nil
 }
 
@@ -148,21 +171,30 @@ func (s objectLibraryLifecycle) rename(ctx context.Context, actor string, reques
 	if !request.Valid() {
 		return empty, domain.ErrObjectLibrary
 	}
-	resource := domain.ObjectLibraryResourceID(request.TenantID, request.LibraryID)
-	read, err := objectLibraryReadScope(ctx, s.authorizer, actor, request.TenantID, resource)
+	fence, err := s.authorizeUpdate(ctx, actor, request.ObjectLibraryScope)
 	if err != nil {
 		return empty, err
 	}
-	grant, err := s.authorizer.AuthorizeCommit(ctx, actor, request.TenantID, resource)
+	return s.store.RenameObjectLibrary(ctx, actor, fence, request)
+}
+
+func (s objectLibraryLifecycle) authorizeUpdate(ctx context.Context, actor string, scope domain.ObjectLibraryScope) (domain.AuthFencePreconditions, error) {
+	var empty domain.AuthFencePreconditions
+	resource := domain.ObjectLibraryResourceID(scope.TenantID, scope.LibraryID)
+	read, err := objectLibraryReadScope(ctx, s.authorizer, actor, scope.TenantID, resource)
 	if err != nil {
 		return empty, err
 	}
-	fence, err := controller.AuthorizeFenceUse(grant.Fence, grant.Epoch, domain.AuthUseRequest{TenantID: request.TenantID,
+	grant, err := s.authorizer.AuthorizeCommit(ctx, actor, scope.TenantID, resource)
+	if err != nil {
+		return empty, err
+	}
+	fence, err := controller.AuthorizeFenceUse(grant.Fence, grant.Epoch, domain.AuthUseRequest{TenantID: scope.TenantID,
 		ResourceID: resource, ActorID: actor, Operation: controller.CommitIntentOperation}, grant.Decision)
 	if err != nil || fence != read.AuthorizationFence {
 		return empty, controller.ErrAuthorizationChanged
 	}
-	return s.store.RenameObjectLibrary(ctx, actor, fence, request)
+	return fence, nil
 }
 
 func objectLibraryReadScope(ctx context.Context, authz *authorizer.Authorizer, actor, tenant, resource string) (controller.AtomicIntentRead, error) {
@@ -188,7 +220,7 @@ func objectLibraryLifecycleResult(ctx khttp.Context, record domain.ObjectLibrary
 		return objectLibraryLifecycleError(err)
 	}
 	return ctx.Result(http.StatusOK, &v1.ObjectLibraryMetadata{TenantId: record.TenantID, LibraryId: record.LibraryID,
-		ResourceId: domain.ObjectLibraryResourceID(record.TenantID, record.LibraryID), Name: record.Name, MetadataRevision: record.Revision})
+		ResourceId: domain.ObjectLibraryResourceID(record.TenantID, record.LibraryID), Name: record.Name, MetadataRevision: record.Revision, Archived: record.Archived})
 }
 
 func objectLibraryLifecycleError(err error) error {
@@ -199,8 +231,12 @@ func objectLibraryLifecycleError(err error) error {
 		return kerrors.Forbidden("PERMISSION_DENIED", "Permission is required to manage this library")
 	case errors.Is(err, controller.ErrIntentNotFound):
 		return kerrors.NotFound("OBJECT_LIBRARY_NOT_FOUND", "The object library was not found")
-	case errors.Is(err, domain.ErrObjectLibraryNameRevision):
+	case errors.Is(err, domain.ErrObjectLibraryNameRevision), errors.Is(err, controller.ErrRevisionConflict):
 		return kerrors.Conflict("OBJECT_LIBRARY_NAME_CHANGED", "The saved object library name changed")
+	case errors.Is(err, domain.ErrObjectLibraryInUse):
+		return kerrors.Conflict("OBJECT_LIBRARY_IN_USE", "This object library is still used by policies or devices")
+	case errors.Is(err, domain.ErrObjectLibraryArchived):
+		return kerrors.Conflict("OBJECT_LIBRARY_ARCHIVED", "This object library has already been archived")
 	case errors.Is(err, domain.ErrObjectLibraryOperation):
 		return kerrors.Conflict("OBJECT_LIBRARY_OPERATION_CHANGED", "This operation was already used with different details")
 	case errors.Is(err, controller.ErrAuthorizationChanged), errors.Is(err, grantadmin.ErrConflict):

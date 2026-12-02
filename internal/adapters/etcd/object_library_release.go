@@ -38,6 +38,11 @@ func (s *Store) compileObjectLibrary(ctx context.Context, request controller.Ato
 		return empty, controller.ErrRevisionConflict
 	}
 	conditions := scopeConditions(keys, state)
+	active, err := s.pinOpenObjectLibrary(ctx, request, keys)
+	if err != nil {
+		return empty, err
+	}
+	conditions = append(conditions, active)
 	var baseline *compiler.ObjectLibraryBaseline
 	if state.current.Revision != 0 {
 		version, _, err := s.objectLibraryCurrentVersion(ctx, request.TenantID, request.ResourceID, state)

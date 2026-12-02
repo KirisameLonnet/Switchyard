@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-02",
+  "sourceBase": "a6e5625",
+  "scope": "复用常驻 GNS3 项目和 8445 控制台。使用真实 Chromium、Kratos、PostgreSQL 和 etcd。",
+  "browser": {
+    "resourceId": "object-library-0faaffcc913fab0be2dec060b2cea1774f299f818c91e6275793ed7d61380264",
+    "revision": "1",
+    "workId": "work-871ea2f816850a3bf5cbe55d14bbbf3cf71f0bfb13783ee92760975a9d83ba6d",
+    "archivedMetadataRevision": "2",
+    "activeDirectoryHidden": true,
+    "historicalInstallationVisible": true,
+    "retainedAddressGroup": "archive-example"
+  },
+  "storageCases": [
+    "包含活动策略草稿引用时拒绝归档",
+    "策略草稿归档后允许归档对象库",
+    "跨控制器重试同一归档返回相同修订",
+    "归档后拒绝创建新策略引用及再次编辑",
+    "已发布的原始内容摘要保持一致"
+  ],
+  "screenshot": {
+    "path": "web/design-review/implementation/object-archived-history-real-api.png",
+    "sha256": "19b9b94d8417d86a9586ef661927f4e04283ebd2560cbdd3f87ab0894156a6ad"
+  },
+  "limitations": "浏览器覆盖新建、保存地址组、归档和安装历史。引用拒绝及重试由 real etcd 集成用例覆盖；没有修改路由。"
+}

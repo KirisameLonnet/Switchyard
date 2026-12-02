@@ -1539,6 +1539,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetObjectLibrarySourcesResponse'
+    /v1/object-library:archive:
+        post:
+            tags:
+                - ObjectLibraryLifecycleService
+            operationId: ObjectLibraryLifecycleService_ArchiveObjectLibrary
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.ArchiveObjectLibraryRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ObjectLibraryMetadata'
     /v1/object-library:preview:
         post:
             tags:
@@ -1883,6 +1901,22 @@ paths:
                                 $ref: '#/components/schemas/switchyard.v1.ObservedTopologyPathPreparation'
 components:
     schemas:
+        switchyard.v1.ArchiveObjectLibraryRequest:
+            required:
+                - tenantId
+                - libraryId
+                - expectedMetadataRevision
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                expectedMetadataRevision:
+                    type: string
+                operationId:
+                    type: string
         switchyard.v1.AuditAuthorization:
             type: object
             properties:
@@ -3859,6 +3893,8 @@ components:
                     type: string
                 metadataRevision:
                     type: string
+                archived:
+                    type: boolean
         switchyard.v1.ObjectLibraryRuleSource:
             required:
                 - sourceId

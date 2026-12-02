@@ -49,6 +49,11 @@ func (s *Store) StageDNSRuleSource(ctx context.Context, pending domain.DNSRuleSo
 	if head.value.Generation != pending.BaseGeneration {
 		return empty, controller.ErrPlanConflict
 	}
+	active, err := s.pinOpenObjectLibrary(ctx, head.scope, keysFor(s.root, head.scope, 0, ""))
+	if err != nil {
+		return empty, err
+	}
+	head.conditions = append(head.conditions, active)
 	if _, err := compiler.AdvanceDNSRuleSources(head.value, pending, now); err != nil {
 		return empty, err
 	}
@@ -86,6 +91,11 @@ func (s *Store) SaveDNSRuleSource(ctx context.Context, scope domain.DNSRuleSourc
 	if expected != head.value.Generation {
 		return empty, controller.ErrPlanConflict
 	}
+	active, err := s.pinOpenObjectLibrary(ctx, head.scope, keysFor(s.root, head.scope, 0, ""))
+	if err != nil {
+		return empty, err
+	}
+	head.conditions = append(head.conditions, active)
 	pendingKey := dnsRuleSourcePendingKey(head.key, actor)
 	reply, err := s.dnsRuleSourceTxn(ctx, head, clientv3.OpGet(pendingKey))
 	if err != nil {

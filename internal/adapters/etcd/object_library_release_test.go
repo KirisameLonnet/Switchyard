@@ -165,7 +165,7 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	groupRef := domain.PolicyServiceGroup{TenantID: f.scope.TenantID, LibraryID: libraryA, Revision: current.Revision, Digest: current.Digest, Definition: service}
 	candidate := func(group domain.PolicyServiceGroup) []byte {
 		return encode(map[string]any{
-			"schemaVersion": compiler.IntentSnapshotSchemaVersion, "tenantId": f.scope.TenantID,
+			"schemaVersion": compiler.IntentSnapshotSchemaVersion, "tenantId": group.TenantID,
 			"defaultAction": map[string]string{"kind": "block"}, "addressGroups": []any{},
 			"rules": []any{map[string]any{"id": "https-only", "order": 0,
 				"match": map[string]any{"serviceGroup": group}, "action": map[string]string{"kind": "block"}}},
@@ -342,6 +342,44 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	}
 	if row, err := second.GetObjectLibrary(f.ctx, controller.ObjectLibraryReadRequest{TenantID: tenantB, LibraryID: libraryB, ActorID: "owner-b"}); err != nil || row.Revision != 1 {
 		t.Fatalf("other tenant was affected by damaged scope: %v", err)
+	}
+	otherRead := controller.ObjectLibraryReadRequest{TenantID: tenantB, LibraryID: libraryB, ActorID: "owner-b"}
+	otherCurrent, err := second.GetObjectLibrary(f.ctx, otherRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherRef := groupRef
+	otherRef.TenantID, otherRef.LibraryID, otherRef.Digest = tenantB, libraryB, otherCurrent.Digest
+	otherPolicy := domain.PolicyPackageCreate{TenantID: tenantB, Name: "Equipment services", OperationID: "equipment-policy"}
+	otherDraft, err := f.store.ReservePolicyPackageDraft(f.ctx, "owner-b", pins, otherPolicy, candidate(otherRef))
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := domain.ObjectLibraryArchive{ObjectLibraryScope: rename.ObjectLibraryScope, ExpectedRevision: 2, OperationID: "archive-equipment"}
+	if _, err := f.store.ArchiveObjectLibrary(f.ctx, "owner-b", pins, archive); !errors.Is(err, domain.ErrObjectLibraryInUse) {
+		t.Fatalf("library with an active draft reference was archived: %v", err)
+	}
+	if _, err := f.store.UpdatePolicyPackageDraft(f.ctx, "owner-b", pins, domain.PolicyPackageUpdate{TenantID: tenantB,
+		ResourceID: otherDraft.ResourceID, ExpectedRevision: otherDraft.Revision, Archive: true}, controller.CurrentIntentRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	archived, err := f.store.ArchiveObjectLibrary(f.ctx, "owner-b", pins, archive)
+	if err != nil || !archived.Archived || archived.Name != rename.Name || archived.Revision != 3 {
+		t.Fatalf("archive library: %+v %v", archived, err)
+	}
+	if replay, err := secondStore.ArchiveObjectLibrary(f.ctx, "owner-b", pins, archive); err != nil || replay != archived {
+		t.Fatalf("exact archive replay: %+v %v", replay, err)
+	}
+	otherPolicy.OperationID = "after-archive"
+	if _, err := f.store.ReservePolicyPackageDraft(f.ctx, "owner-b", pins, otherPolicy, candidate(otherRef)); !errors.Is(err, domain.ErrObjectLibraryArchived) {
+		t.Fatalf("new draft referenced an archived library: %v", err)
+	}
+	otherPreview.CreateIfAbsent, otherPreview.ExpectedRevision = false, 1
+	if _, err := second.PreviewObjectLibrary(f.ctx, otherPreview); !errors.Is(err, domain.ErrObjectLibraryArchived) {
+		t.Fatalf("archived object library remained writable: %v", err)
+	}
+	if row, err := second.GetObjectLibrary(f.ctx, otherRead); err != nil || row.Digest != otherCurrent.Digest {
+		t.Fatalf("archived library lost persisted configuration: %+v %v", row, err)
 	}
 	t.Log("real dual-etcd authority: scoped immutable source generations, typed configuration preview/commit/read, linked Work, independent tenants, source freshness, CAS, historical replay, revocation and missing history; configuration never produced a native installation")
 }

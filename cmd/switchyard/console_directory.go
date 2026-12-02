@@ -81,6 +81,10 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 			item.LibraryID = sources.LibraryID
 			if metadata, found, err := q.objectLibraryMetadata(ctx, actor, tenant, item.ResourceID); err == nil && found {
 				item.Alias = metadata.Name
+				if metadata.Archived {
+					item.Availability = "archived"
+					continue
+				}
 			} else if errors.Is(err, controller.ErrForbidden) || errors.Is(err, controller.ErrAuthorizationChanged) || errors.Is(err, controller.ErrAuthorizationUnknown) {
 				return domain.ConsoleAccess{}, err
 			}

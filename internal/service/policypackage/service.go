@@ -266,6 +266,8 @@ func packageError(err error) error {
 		return kerrors.Conflict("POLICY_PACKAGE_DOMAIN_GROUP_CHANGED", "Select an existing domain group version")
 	case errors.Is(err, domain.ErrEgressRegistrationArchived):
 		return kerrors.Conflict("POLICY_PACKAGE_EGRESS_UNAVAILABLE", "选择仍在目录中的稳定出口")
+	case errors.Is(err, domain.ErrObjectLibraryArchived):
+		return kerrors.Conflict("OBJECT_LIBRARY_ARCHIVED", "The selected object library is archived")
 	case errors.Is(err, domain.ErrPolicyPackageArchived):
 		return kerrors.Conflict("POLICY_PACKAGE_ARCHIVED", "The policy package is archived")
 	case errors.Is(err, domain.ErrPolicyPackageInUse):

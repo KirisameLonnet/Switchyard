@@ -3,9 +3,41 @@ package compiler
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"switchyard/internal/domain"
 )
+
+// IntentObjectLibraryIDs reads the library references without resolving sources.
+func IntentObjectLibraryIDs(tenant string, raw []byte) ([]string, error) {
+	var doc intentDocument
+	if len(raw) > MaxIntentSnapshotBytes || json.Unmarshal(raw, &doc) != nil {
+		return nil, domain.ErrObjectLibrary
+	}
+	if doc.SchemaVersion != IntentSnapshotSchemaVersion {
+		return nil, nil
+	}
+	if doc.TenantID != tenant {
+		return nil, domain.ErrObjectLibrary
+	}
+	var ids []string
+	for _, rule := range doc.Rules {
+		if service := rule.Match.ServiceGroup; service != nil {
+			if service.TenantID != tenant || !service.Reference().Valid() {
+				return nil, domain.ErrObjectLibrary
+			}
+			ids = append(ids, service.LibraryID)
+		}
+		for _, group := range rule.Match.DestinationDomainGroups {
+			if group.TenantID != tenant || !validDNSGroupVersion(group) {
+				return nil, domain.ErrObjectLibrary
+			}
+			ids = append(ids, group.LibraryID)
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids), nil
+}
 
 func serviceGroupSchema() *intentJSONSchema {
 	text := &intentJSONSchema{kind: intentString}

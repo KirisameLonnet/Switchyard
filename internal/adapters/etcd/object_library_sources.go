@@ -33,11 +33,12 @@ func (s *Store) RegisterObjectLibrarySources(ctx context.Context, raw []byte) er
 	resource := domain.ObjectLibraryResourceID(registration.TenantID, registration.LibraryID)
 	keys := keysFor(s.root, controller.AtomicCommit{TenantID: registration.TenantID, ResourceID: resource}, 0, "")
 	key, fence := objectLibrarySourcesKey(keys), inputFenceKey(objectLibrarySourcesKey(keys))
-	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), firstInputGeneration(key), clientv3.OpGet(fence)).Commit()
+	marker := objectLibraryArchiveKey(keys)
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), firstInputGeneration(key), clientv3.OpGet(fence), clientv3.OpGet(marker)).Commit()
 	if err != nil {
 		return controller.ErrOutcomeUnknown
 	}
-	rows, err := transactionReads(reply.Responses, 3)
+	rows, err := transactionReads(reply.Responses, 4)
 	if err != nil || (rows[0] == nil) != (rows[1] == nil) || (rows[0] == nil) != (rows[2] == nil) {
 		return controller.ErrOutcomeUnknown
 	}
@@ -56,11 +57,14 @@ func (s *Store) RegisterObjectLibrarySources(ctx context.Context, raw []byte) er
 	if registration.Generation == current.Generation && string(value) == string(rows[0].Value) {
 		return nil
 	}
+	if rows[3] != nil {
+		return domain.ErrObjectLibraryArchived
+	}
 	if registration.Generation <= current.Generation || registration.Generation-current.Generation != 1 {
 		return ErrObjectLibrarySourcesConflict
 	}
 	past := inputGenerationKey(key, registration.Generation)
-	conditions = append(conditions, clientv3.Compare(clientv3.Version(past), "=", 0))
+	conditions = append(conditions, recordCondition(marker, nil), clientv3.Compare(clientv3.Version(past), "=", 0))
 	reply, err = s.txn(ctx).If(conditions...).Then(clientv3.OpPut(key, string(value)), clientv3.OpPut(past, string(value)), clientv3.OpPut(fence, inputFenceValue(registration.Generation, value))).Commit()
 	if err != nil {
 		return controller.ErrOutcomeUnknown

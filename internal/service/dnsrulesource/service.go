@@ -252,6 +252,8 @@ func sourceError(err error) error {
 		return kerrors.Conflict("AUTHORIZATION_CHANGED", "Source authorization changed")
 	case errors.Is(err, controller.ErrPlanConflict):
 		return kerrors.Conflict("DNS_SOURCE_PREVIEW_CHANGED", "Source generation or preview changed")
+	case errors.Is(err, domain.ErrObjectLibraryArchived):
+		return kerrors.Conflict("OBJECT_LIBRARY_ARCHIVED", "The object library is archived")
 	case errors.Is(err, controller.ErrIntentNotFound):
 		return kerrors.NotFound("DNS_SOURCE_GENERATION_NOT_FOUND", "Source generation not found")
 	case errors.Is(err, rulesource.ErrSourceOrigin):

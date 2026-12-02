@@ -35,6 +35,9 @@ service ObjectLibraryLifecycleService {
   rpc RenameObjectLibrary(RenameObjectLibraryRequest) returns (ObjectLibraryMetadata) {
     option (google.api.http) = {post: "/v1/object-library:rename" body: "*"};
   }
+  rpc ArchiveObjectLibrary(ArchiveObjectLibraryRequest) returns (ObjectLibraryMetadata) {
+    option (google.api.http) = {post: "/v1/object-library:archive" body: "*"};
+  }
 }
 
 message CreateObjectLibraryRequest {
@@ -57,12 +60,20 @@ message RenameObjectLibraryRequest {
   string operation_id = 5 [(google.api.field_behavior) = REQUIRED];
 }
 
+message ArchiveObjectLibraryRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_metadata_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
 message ObjectLibraryMetadata {
   string tenant_id = 1;
   string library_id = 2;
   string resource_id = 3;
   string name = 4;
   uint64 metadata_revision = 5;
+  bool archived = 6;
 }
 
 message GetObjectLibrarySourcesRequest {

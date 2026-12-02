@@ -322,6 +322,14 @@ func (s *Store) writePolicyPackage(ctx context.Context, actor string, request co
 			return false, err
 		}
 		conditions = append(conditions, pinned...)
+		libraries, err := s.pinPolicyObjectLibraries(ctx, controller.AtomicCommit{
+			TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: actor,
+			AuthorizationFence: request.AuthorizationFence,
+		}, next.Record.Draft)
+		if err != nil {
+			return false, err
+		}
+		conditions = append(conditions, libraries...)
 	}
 	writes := []clientv3.Op{clientv3.OpPut(state.metadataKey, string(content)), clientv3.OpPut(history, string(content))}
 	if next.Record.Archived {
@@ -352,6 +360,14 @@ func (s *Store) policyPackagePublicationConditions(ctx context.Context, request 
 		return nil, err
 	}
 	guards = append(guards, pinned...)
+	libraries, err := s.pinPolicyObjectLibraries(ctx, request, request.Content)
+	if errors.Is(err, domain.ErrObjectLibraryArchived) {
+		return nil, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "stale-input", Field: "objectLibrary", Details: "the selected object library is archived"})
+	}
+	if err != nil {
+		return nil, err
+	}
+	guards = append(guards, libraries...)
 	if !domain.IsManagedPolicyPackageID(request.ResourceID) {
 		return guards, nil
 	}

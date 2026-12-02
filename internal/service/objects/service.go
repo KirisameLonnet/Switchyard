@@ -231,6 +231,8 @@ func contentDigest(raw []byte) string { sum := sha256.Sum256(raw); return hex.En
 
 func mapError(err error) error {
 	switch {
+	case onlyCause(err, domain.ErrObjectLibraryArchived):
+		return kerrors.Conflict("OBJECT_LIBRARY_ARCHIVED", "The object library is archived")
 	case onlyCause(err, controller.ErrInvalidRequest):
 		return invalid()
 	case onlyCause(err, controller.ErrForbidden):

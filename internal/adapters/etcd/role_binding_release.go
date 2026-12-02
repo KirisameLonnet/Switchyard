@@ -93,6 +93,14 @@ func (s *Store) readBindingPolicy(ctx context.Context, request controller.Atomic
 	// Advancing a template does not replace this immutable version. Retain
 	// the identity and exact history; require the resource to remain present.
 	conditions = append(conditions, clientv3.Compare(clientv3.Version(keys.current), ">", 0))
+	libraries, err := s.pinPolicyObjectLibraries(ctx, scope, version.Content)
+	if errors.Is(err, domain.ErrObjectLibraryArchived) {
+		return empty, nil, controller.ErrPlanConflict
+	}
+	if err != nil {
+		return empty, nil, err
+	}
+	conditions = append(conditions, libraries...)
 	return domain.Snapshot{Kind: domain.SnapshotIntent, Version: compiler.RoleBindingPolicySnapshotVersion(reference), Digest: reference.Digest, Content: append([]byte(nil), version.Content...)}, conditions, nil
 }
 

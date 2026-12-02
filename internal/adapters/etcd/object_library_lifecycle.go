@@ -173,6 +173,9 @@ func (s *Store) RenameObjectLibrary(ctx context.Context, actor string, fence dom
 			}
 			return receipt.Record, nil
 		}
+		if stored.Record.Archived {
+			return empty, domain.ErrObjectLibraryArchived
+		}
 		if stored.Record.Revision != rename.ExpectedRevision {
 			return empty, domain.ErrObjectLibraryNameRevision
 		}

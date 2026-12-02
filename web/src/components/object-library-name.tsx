@@ -19,8 +19,9 @@ function readName(data: Metadata | undefined, response: Response, tenantId: stri
   return data;
 }
 
-export function ObjectLibraryName({ tenantId, libraryId, onClose, onAccessLost }: {
+export function ObjectLibraryName({ tenantId, libraryId, archive, onClose, onAccessLost }: {
   tenantId: string; libraryId?: string; onClose: (saved?: Metadata) => void; onAccessLost: (error: ControlError) => void;
+  archive?: { policies: boolean; subjects: boolean };
 }) {
   const [name, setName] = useState('');
   const [before, setBefore] = useState<Metadata>();
@@ -29,6 +30,7 @@ export function ObjectLibraryName({ tenantId, libraryId, onClose, onAccessLost }
   const [busy, setBusy] = useState(false);
   const [unknown, setUnknown] = useState(false);
   const [problem, setProblem] = useState<unknown>();
+  const [reason, setReason] = useState<unknown>();
   const lifetime = useRef<AbortController>();
   const pending = useRef(false);
 
@@ -41,20 +43,29 @@ export function ObjectLibraryName({ tenantId, libraryId, onClose, onAccessLost }
     lifetime.current = abort;
     if (libraryId) void client.GET('/v1/object-library/metadata', { params: { query: { tenantId, libraryId } }, signal: abort.signal }).then(result => {
       const data = readName(result.data, result.response, tenantId, libraryId);
-      if (!abort.signal.aborted) { setBefore(data); setName(data.name!); }
+      if (!abort.signal.aborted) {
+        setBefore(data); setName(data.name!);
+        if (archive) setChange({ name: data.name!, operationId: crypto.randomUUID() });
+      }
     }).catch(error => { if (!abort.signal.aborted) fail(error); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [tenantId, libraryId]);
+  }, [tenantId, libraryId, archive]);
 
   async function save() {
     const signal = lifetime.current?.signal;
     if (!signal || !change || pending.current) return;
-    pending.current = true; setBusy(true); setProblem(undefined);
+    pending.current = true; setBusy(true); setProblem(undefined); setReason(undefined);
     try {
-      const result = libraryId ? await client.POST('/v1/object-library:rename', {
+      const result: { data?: Metadata; response: Response; error?: unknown } = archive && libraryId ? await client.POST('/v1/object-library:archive', {
+        body: { tenantId, libraryId, operationId: change.operationId, expectedMetadataRevision: before?.metadataRevision ?? '0' }, signal,
+      }) : libraryId ? await client.POST('/v1/object-library:rename', {
         body: { tenantId, libraryId, ...change, expectedMetadataRevision: before?.metadataRevision ?? '0' }, signal,
       }) : await client.POST('/v1/object-libraries', { body: { tenantId, ...change }, signal });
+      if (!signal.aborted && result.response.status === 409 && typeof result.error === 'object' && result.error && 'reason' in result.error) {
+        setReason(result.error.reason);
+      }
       const data = readName(result.data, result.response, tenantId, libraryId);
+      if (archive && !data.archived) throw new Error('Unexpected object library archive state');
       if (!signal.aborted) onClose(data);
     } catch (error) {
       if (signal.aborted) return;
@@ -63,25 +74,31 @@ export function ObjectLibraryName({ tenantId, libraryId, onClose, onAccessLost }
     } finally { pending.current = false; if (!signal.aborted) setBusy(false); }
   }
 
-  const stale = problem instanceof ControlError && problem.status === 409;
+  const blocked = reason === 'OBJECT_LIBRARY_IN_USE';
+  const stale = problem instanceof ControlError && problem.status === 409 && !blocked;
   const valid = !!name.trim() && name.trim() !== before?.name && new TextEncoder().encode(name.trim()).length <= 240;
-  return <Drawer rootClassName="sy-drawer" width={520} open title={libraryId ? '重命名对象库' : '新建对象库'}
+  const scope = '?' + new URLSearchParams({ tenantId });
+  return <Drawer rootClassName="sy-drawer" width={archive ? 540 : 520} open title={archive ? '归档对象库' : libraryId ? '重命名对象库' : '新建对象库'}
     onClose={busy || unknown ? undefined : () => onClose()} closable={!busy && !unknown} keyboard={!busy && !unknown} maskClosable={!busy && !unknown}
     footer={<div className="sy-binding-footer"><Space>
       {unknown ? <Popconfirm title="关闭后无法继续重试本次提交，对象库可能已更新。" onConfirm={() => onClose()} okText="关闭" cancelText="继续查看">
         <Button disabled={busy}>放弃并关闭</Button>
-      </Popconfirm> : <Button disabled={busy} onClick={change && !stale ? () => { setChange(undefined); setProblem(undefined); } : () => onClose()}>
-        {change && !stale ? '返回修改' : '关闭'}
+      </Popconfirm> : <Button disabled={busy} onClick={change && !stale && !archive ? () => { setChange(undefined); setProblem(undefined); } : () => onClose()}>
+        {archive && !stale && !blocked ? '取消' : change && !stale && !archive ? '返回修改' : '关闭'}
       </Button>}
-      <Button type="primary" loading={busy} disabled={loading || !!libraryId && !before || (!change && !valid) || stale}
+      <Button type="primary" danger={!!archive} loading={busy} disabled={loading || !!libraryId && !before || (!change && !valid) || stale}
         onClick={() => { if (change) void save(); else setChange({ name: name.trim(), operationId: crypto.randomUUID() }); }}>
-        {unknown ? '重试本次提交' : change ? libraryId ? '保存名称' : '创建对象库' : '下一步'}
+        {unknown ? '重试本次提交' : archive ? '确认归档' : change ? libraryId ? '保存名称' : '创建对象库' : '下一步'}
       </Button>
     </Space></div>}>
     <div className="sy-binding-flow">
-      {problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'}
-        title={unknown ? '未收到服务器确认' : stale ? '对象库名称已更新，请重新打开后再试。' : controlMessage(problem)} />}
-      {change ? <dl className="sy-detail-list">
+      {blocked ? <InlineStateBanner status="unsupported" title="仍有策略包或设备正在使用此对象库">
+        <div>请移除相关引用并确认生效后再归档。</div>
+        <Space>{archive?.policies && <Button type="link" href={'/policies' + scope}>前往策略包</Button>}
+          {archive?.subjects && <Button type="link" href={'/subjects' + scope}>前往接入角色</Button>}</Space>
+      </InlineStateBanner> : problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'}
+        title={unknown ? '未收到服务器确认' : stale ? '对象库已更新，请关闭并刷新后重试。' : controlMessage(problem)} />}
+      {archive ? before && <div className="sy-binding-impact">归档后将从对象库列表隐藏「{before.name}」，其分组和外部规则源将无法再被新策略选用。历史版本与审计记录仍可查询，设备当前配置保持原样。</div> : change ? <dl className="sy-detail-list">
         {before && <div><dt>当前名称</dt><dd>{before.name}</dd></div>}
         <div><dt>{before ? '修改后' : '对象库名称'}</dt><dd>{change.name}</dd></div>
       </dl> : <Form layout="vertical"><Form.Item label="对象库名称">

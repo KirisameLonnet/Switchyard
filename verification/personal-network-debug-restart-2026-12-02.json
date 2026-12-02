@@ -1,0 +1,20 @@
+{
+  "observedAt": "2026-12-02T15:44:08.927Z",
+  "scope": "宿主机重启后恢复同一个常驻 GNS3 项目及 8445 既有权威。测试使用已配置业务状态。",
+  "runningQemuGuests": 22,
+  "runningAlternativeProjects": 0,
+  "clientCount": 15,
+  "registeredRolesRetained": 15,
+  "currentDiscoveryLinks": {
+    "company": 0,
+    "dorm": 0
+  },
+  "attemptedHTTP": 45,
+  "allowedBySite": 33,
+  "deniedBySite": 6,
+  "companyResidential": {
+    "lan-pf-4": "198.18.1.30",
+    "wg-pf-2": "198.18.1.30"
+  },
+  "limitations": "启动后通过实验台串口恢复原有传输和采集。保留了现有策略和登记，浏览器当前新采集的设备尚未关联到原有登记；只验证现有数据路径恢复，没有覆盖自动恢复接入、从空策略下发或模拟生产网络。"
+}

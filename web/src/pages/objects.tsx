@@ -14,7 +14,7 @@ export default function ObjectsPage() {
   const [directory, setDirectory] = useState<ConsoleDirectory>({ tenantId: '', tenants: [], resources: [], loading: true, complete: false });
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ConsoleResource>();
-  const [naming, setNaming] = useState<{ libraryId?: string }>();
+  const [naming, setNaming] = useState<{ libraryId?: string; archive?: { policies: boolean; subjects: boolean } }>();
   const [tab, setTab] = useState('libraries');
   const [sourceLibraryId, setSourceLibraryId] = useState<string>();
   const [locked, setLocked] = useState(false);
@@ -39,7 +39,7 @@ export default function ObjectsPage() {
     setDirectory(old => ({ ...old, resources: [] }));
     if (error instanceof ControlError && error.status === 401) location.replace('/login');
   }
-  const entries = directory.resources.filter(r => r.kind === 'object-library' && `${r.alias || ''} ${r.libraryId || ''}`.toLowerCase().includes(search.toLowerCase()));
+  const entries = directory.resources.filter(r => r.kind === 'object-library' && r.availability !== 'archived' && `${r.alias || ''} ${r.libraryId || ''}`.toLowerCase().includes(search.toLowerCase()));
   const name = (r: ConsoleResource) => r.alias || r.libraryId || '对象库信息暂不可用';
   const available = (r: ConsoleResource) => !!r.libraryId && ['ready', 'unpublished'].includes(r.availability ?? '');
   const sourceLibraries = directory.resources.filter(r => r.kind === 'object-library' && available(r));
@@ -69,7 +69,15 @@ export default function ObjectsPage() {
                 : row.operations.includes('commit-intent') ? row.revision === '0' ? '配置对象库' : '编辑对象库' : '查看对象库'}
             </Button>
             {available(row) && row.operations.includes('commit-intent') && <Dropdown trigger={['click']} menu={{
-              items: [{ key: 'rename', label: '重命名' }], onClick: () => setNaming({ libraryId: row.libraryId }),
+              items: [{ key: 'rename', label: '重命名' }, ...(tab === 'libraries' && /^library-[0-9a-f]{64}$/.test(row.libraryId || '') ? [{ key: 'archive', label: '归档' }] : [])],
+              onClick: ({ key, domEvent }) => {
+                domEvent.stopPropagation();
+                const archive = key === 'archive' ? {
+                  policies: directory.resources.some(resource => resource.kind === 'policy' && resource.operations.includes('intent.get-current')),
+                  subjects: directory.resources.some(resource => resource.operations.includes('inventory.list-subjects')),
+                } : undefined;
+                setNaming({ libraryId: row.libraryId, archive });
+              },
             }}><Button type="text" onClick={event => event.stopPropagation()}>更多</Button></Dropdown>}
           </Space> },
         ]} />
@@ -84,7 +92,7 @@ export default function ObjectsPage() {
     {selected?.libraryId && <ObjectWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, libraryId: selected.libraryId, resourceId: selected.resourceId }} title={name(selected)} section={tab === 'services' ? 'service' : 'address'}
       published={selected.revision !== '0'} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
       onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}
-    {naming && <ObjectLibraryName tenantId={directory.tenantId} libraryId={naming.libraryId} onAccessLost={accessLost} onClose={saved => {
+    {naming && <ObjectLibraryName tenantId={directory.tenantId} libraryId={naming.libraryId} archive={naming.archive} onAccessLost={accessLost} onClose={saved => {
       setNaming(undefined);
       if (saved) void refresh();
     }} />}

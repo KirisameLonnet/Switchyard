@@ -144,6 +144,11 @@ func (s *Store) SaveDNSDomainGroup(ctx context.Context, save domain.DNSDomainGro
 		}
 		return record, err
 	}
+	active, err := s.pinOpenObjectLibrary(ctx, head.scope, keysFor(s.root, head.scope, 0, ""))
+	if err != nil {
+		return empty, err
+	}
+	head.conditions = append(head.conditions, active)
 	var previous uint64
 	if rows[0] != nil {
 		summary, ok := decodeDNSGroupSummary(rows[0], save.Scope, id)

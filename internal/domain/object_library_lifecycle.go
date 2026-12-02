@@ -11,6 +11,8 @@ import (
 var (
 	ErrObjectLibraryOperation    = errors.New("object library operation already has a different request")
 	ErrObjectLibraryNameRevision = errors.New("object library name revision changed")
+	ErrObjectLibraryArchived     = errors.New("object library is archived")
+	ErrObjectLibraryInUse        = errors.New("object library is referenced by a policy or a device")
 )
 
 type ObjectLibraryCreate struct {
@@ -52,11 +54,29 @@ func (r ObjectLibraryRename) RequestDigest(actor string) string {
 	}{actor, r})
 }
 
+type ObjectLibraryArchive struct {
+	ObjectLibraryScope
+	ExpectedRevision uint64
+	OperationID      string
+}
+
+func (r ObjectLibraryArchive) Valid() bool {
+	return r.ObjectLibraryScope.Valid() && r.ExpectedRevision > 0 && r.ExpectedRevision < math.MaxUint64 && inventoryID(r.OperationID)
+}
+
+func (r ObjectLibraryArchive) RequestDigest(actor string) string {
+	return objectLibraryLifecycleDigest("archive", struct {
+		Actor   string
+		Request ObjectLibraryArchive
+	}{actor, r})
+}
+
 type ObjectLibraryMetadata struct {
 	TenantID  string `json:"tenantId"`
 	LibraryID string `json:"libraryId"`
 	Name      string `json:"name"`
 	Revision  uint64 `json:"revision"`
+	Archived  bool   `json:"archived,omitempty"`
 }
 
 func (m ObjectLibraryMetadata) Valid() bool {

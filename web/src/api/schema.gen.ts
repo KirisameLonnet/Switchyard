@@ -991,6 +991,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/object-library:archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ObjectLibraryLifecycleService_ArchiveObjectLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/object-library:preview": {
         parameters: {
             query?: never;
@@ -1251,6 +1267,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        "switchyard.v1.ArchiveObjectLibraryRequest": {
+            tenantId: string;
+            libraryId: string;
+            expectedMetadataRevision: string;
+            operationId: string;
+        };
         "switchyard.v1.AuditAuthorization": {
             authorityEpoch?: string;
             generation?: string;
@@ -2272,6 +2294,7 @@ export interface components {
             resourceId?: string;
             name?: string;
             metadataRevision?: string;
+            archived?: boolean;
         };
         "switchyard.v1.ObjectLibraryRuleSource": {
             sourceId: string;
@@ -4504,6 +4527,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.GetObjectLibrarySourcesResponse"];
+                };
+            };
+        };
+    };
+    ObjectLibraryLifecycleService_ArchiveObjectLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.ArchiveObjectLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ObjectLibraryMetadata"];
                 };
             };
         };
