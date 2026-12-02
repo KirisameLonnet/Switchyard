@@ -100,9 +100,13 @@ func restoreDnsmasqPFActivation(ctx context.Context, directory *os.File, plan Dn
 }
 
 func restartAndVerifyDnsmasqPF(ctx context.Context, plan DnsmasqPFPlan, expected DnsmasqPFPreparation, active bool) error {
+	return restartAndVerifyDnsmasqPFWithAliases(ctx, plan, expected, active, dnsmasqPFAliasRead{})
+}
+
+func restartAndVerifyDnsmasqPFWithAliases(ctx context.Context, plan DnsmasqPFPlan, expected DnsmasqPFPreparation, active bool, mode dnsmasqPFAliasRead) error {
 	// ps exposes whole seconds. Restart in the next second so the resolver
 	// readback can prove it started after writing the include.
-	before, err := readDnsmasqPFDeclarations(ctx, plan)
+	before, err := readDnsmasqPFDeclarationsWithAliases(ctx, plan, mode)
 	if err != nil {
 		return err
 	}
@@ -121,7 +125,7 @@ func restartAndVerifyDnsmasqPF(ctx context.Context, plan DnsmasqPFPlan, expected
 	if _, err := query(ctx, "/usr/local/etc/rc.d/dnsmasq", "restart"); err != nil {
 		return fmt.Errorf("%w: native resolver restart failed: %w", ErrDnsmasqPF, err)
 	}
-	latest, err := readDnsmasqPFDeclarations(ctx, plan)
+	latest, err := readDnsmasqPFDeclarationsWithAliases(ctx, plan, mode)
 	if err != nil {
 		return err
 	}
@@ -136,7 +140,7 @@ func restartAndVerifyDnsmasqPF(ctx context.Context, plan DnsmasqPFPlan, expected
 }
 
 func dnsmasqPFActivationMatches(native dnsmasqPFDeclarations, plan DnsmasqPFPlan, expected DnsmasqPFPreparation, active bool) bool {
-	if native.prepared.ExternalSHA256 != expected.ExternalSHA256 || !dnsmasqPFAliasesDetached(plan, native.tables, false) {
+	if native.prepared.ExternalSHA256 != expected.ExternalSHA256 || !native.aliasesDetached(plan, false) {
 		return false
 	}
 	if active {

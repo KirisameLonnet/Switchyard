@@ -62,28 +62,37 @@ func buildDnsmasqPFTransition(program domain.OPNsensePolicyProgram, previous *do
 	return t, nil
 }
 
-func prepareDnsmasqPFTransition(ctx context.Context, program domain.OPNsensePolicyProgram, previous *domain.OPNsenseDNSPolicy) (DnsmasqPFPreparation, error) {
+func prepareDnsmasqPFTransition(ctx context.Context, program domain.OPNsensePolicyProgram, previous *domain.OPNsenseDNSPolicy) (*domain.OPNsenseDNSChange, error) {
 	t, err := buildDnsmasqPFTransition(program, previous)
 	if err != nil {
-		return DnsmasqPFPreparation{}, err
+		return nil, err
 	}
-	baseline, err := t.prepare(ctx)
+	change, err := t.prepare(ctx)
 	if err != nil {
-		return DnsmasqPFPreparation{}, err
+		return nil, err
 	}
-	return baseline, validateDnsmasqPFFragment(ctx, t.inspection)
+	change.Previous = previous
+	return change, validateDnsmasqPFFragment(ctx, t.inspection)
 }
 
-func (t dnsmasqPFTransition) prepare(ctx context.Context) (DnsmasqPFPreparation, error) {
-	d, err := readDnsmasqPFDeclarations(ctx, t.inspection)
-	if err != nil {
-		return DnsmasqPFPreparation{}, err
+func (t dnsmasqPFTransition) prepare(ctx context.Context) (*domain.OPNsenseDNSChange, error) {
+	allowMissing := make([]string, 0, len(t.introduced.aliases))
+	for _, alias := range t.introduced.aliases {
+		allowMissing = append(allowMissing, alias.Name)
 	}
-	return t.prepareDeclaration(ctx, d)
+	d, err := readDnsmasqPFDeclarationsWithAliases(ctx, t.inspection, dnsmasqPFAliasRead{allowMissing: allowMissing})
+	if err != nil {
+		return nil, err
+	}
+	baseline, err := t.prepareDeclaration(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.OPNsenseDNSChange{Native: baseline, Provision: d.missing}, nil
 }
 
 func (t dnsmasqPFTransition) prepareDeclaration(ctx context.Context, d dnsmasqPFDeclarations) (DnsmasqPFPreparation, error) {
-	if !bytes.Equal(d.include, t.before) || len(t.introduced.aliases) > 0 && !dnsmasqPFAliasesDetached(t.introduced, d.tables, true) {
+	if !bytes.Equal(d.include, t.before) || !d.aliasesDetached(t.introduced, true) {
 		return DnsmasqPFPreparation{}, fmt.Errorf("%w: resolver baseline or newly selected tables changed", ErrDnsmasqPF)
 	}
 	prior := t.inspection
@@ -113,7 +122,11 @@ func applyPolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation, res
 		return ErrDnsmasqPF
 	}
 	return withDnsmasqPFLock(func(directory *os.File) error {
-		d, err := readDnsmasqPFDeclarations(ctx, t.inspection)
+		mode := dnsmasqPFAliasRead{exclude: p.DNS.Provision}
+		if restore {
+			mode.allowMissing = p.DNS.Provision
+		}
+		d, err := readDnsmasqPFDeclarationsWithAliases(ctx, t.inspection, mode)
 		if err != nil {
 			return err
 		}
@@ -123,7 +136,7 @@ func applyPolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation, res
 		}
 		if d.prepared.ExternalSHA256 != p.DNS.Native.ExternalSHA256 ||
 			!bytes.Equal(d.include, t.before) && !(restore && bytes.Equal(d.include, t.after)) ||
-			!dnsmasqPFAliasesDetached(t.inspection, d.tables, false) {
+			!d.aliasesDetached(t.inspection, false) {
 			return fmt.Errorf("%w: resolver declarations or table references changed", ErrDnsmasqPF)
 		}
 		if !restore {
@@ -135,6 +148,12 @@ func applyPolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation, res
 		if err := authorize(); err != nil {
 			return err
 		}
+		finish := func() error {
+			if !restore {
+				return authorize()
+			}
+			return t.retireProvisionedTables(ctx, p.DNS.Provision, d.missing)
+		}
 		plan := t.inspection
 		if target != nil {
 			plan.fragment = target
@@ -142,17 +161,42 @@ func applyPolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation, res
 		if bytes.Equal(d.include, target) {
 			if target != nil {
 				if _, err := d.readResolver(ctx, plan, true); err == nil {
-					return nil
+					return finish()
 				}
 			}
 		} else if err := replacePolicyDNSInclude(directory, plan, d.include != nil, target); err != nil {
 			return err
 		}
-		if err := restartAndVerifyDnsmasqPF(ctx, plan, p.DNS.Native, target != nil); err != nil {
+		if err := restartAndVerifyDnsmasqPFWithAliases(ctx, plan, p.DNS.Native, target != nil, mode); err != nil {
 			return err
 		}
-		return authorize()
+		return finish()
 	})
+}
+
+func (t dnsmasqPFTransition) retireProvisionedTables(ctx context.Context, provision, missing []string) error {
+	var owned DnsmasqPFPlan
+	for _, alias := range t.introduced.aliases {
+		if slices.Contains(provision, alias.Name) && !slices.Contains(missing, alias.Name) {
+			owned.aliases = append(owned.aliases, alias)
+		}
+	}
+	if len(owned.aliases) == 0 {
+		return nil
+	}
+	tables, err := query(ctx, "/sbin/pfctl", "-vvsT")
+	if err != nil || !dnsmasqPFAliasesDetached(owned, tables, false) {
+		return fmt.Errorf("%w: a provisioned table is still referenced", ErrDnsmasqPF)
+	}
+	// OPNsense leaves persistent tables in the kernel after a ruleset
+	// reload. Retire only this batch's detached tables before deleting
+	// their declarations. A crash before that save can reload them.
+	for _, alias := range owned.aliases {
+		if _, err := query(ctx, "/sbin/pfctl", "-t", alias.Name, "-T", "kill"); err != nil {
+			return fmt.Errorf("%w: retire detached table %s: %v", ErrDnsmasqPF, alias.Name, err)
+		}
+	}
+	return nil
 }
 
 func ObservePolicyDNSAddressSets(ctx context.Context, p domain.OPNsensePolicyPreparation, sequence uint64) ([]domain.DNSAddressSet, error) {
@@ -231,7 +275,7 @@ func observePolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation) e
 	if err != nil || !t.matches(p.DNS.Native) {
 		return ErrDnsmasqPF
 	}
-	d, err := readDnsmasqPFDeclarations(ctx, t.inspection)
+	d, err := readDnsmasqPFDeclarationsWithAliases(ctx, t.inspection, dnsmasqPFAliasRead{exclude: p.DNS.Provision})
 	if err != nil {
 		return err
 	}

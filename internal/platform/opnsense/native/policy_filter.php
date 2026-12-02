@@ -3,6 +3,7 @@
 // Authority, node locking, PF activation and rollback are enforced by the Go agent.
 declare(strict_types=1);
 use OPNsense\Core\Config;
+use OPNsense\Firewall\Alias;
 use OPNsense\Firewall\Filter;
 
 function policyXML(SimpleXMLElement $x): string {
@@ -72,6 +73,46 @@ function policyCandidate(SimpleXMLElement $root, array $request, array $original
     policyReplace($root, $lease, $original);
     return $result;
 }
+function policyDNSAliases(SimpleXMLElement $root, array $aliases, bool $restore): void {
+    if ($aliases === []) return;
+    if (count($aliases) > 8 || !array_is_list($aliases)) throw new RuntimeException('invalid DNS alias batch');
+    new Alias(); // Hydrate the native alias container before editing exact rows.
+    $parent = $root->OPNsense->Firewall->Alias->aliases;
+    $last = '';
+    foreach ($aliases as $alias) {
+        if (array_keys($alias) !== ['name', 'description', 'expire']
+            || !preg_match('/^sy_dns_([a-f0-9]{24})$/D', $alias['name'], $short)
+            || !preg_match('/^switchyard:dns-alias:v1:([a-f0-9]{64})$/D', $alias['description'], $full)
+            || $short[1] !== substr($full[1], 0, 24) || strcmp($alias['name'], $last) <= 0
+            || !is_int($alias['expire']) || $alias['expire'] < 60 || $alias['expire'] > 86400) {
+            throw new RuntimeException('invalid DNS alias identity');
+        }
+        $last = $alias['name'];
+        $digest = hash('sha256', 'switchyard:dns-alias-uuid:v1:' . $full[1]);
+        $uuid = substr($digest, 0, 8) . '-' . substr($digest, 8, 4) . '-5' . substr($digest, 13, 3)
+            . '-a' . substr($digest, 17, 3) . '-' . substr($digest, 20, 12);
+        $existing = $parent->xpath("./alias[name='{$alias['name']}' or @uuid='$uuid']");
+        if ($restore) {
+            if (count($existing) === 0) continue;
+            if (count($existing) !== 1 || (string)$existing[0]['uuid'] !== $uuid
+                || (string)$existing[0]->name !== $alias['name'] || (string)$existing[0]->description !== $alias['description']
+                || (string)$existing[0]->type !== 'external' || (string)$existing[0]->enabled !== '1'
+                || (string)$existing[0]->content !== '' || (string)$existing[0]->expire !== (string)$alias['expire']) {
+                throw new RuntimeException('DNS alias changed before rollback');
+            }
+            unset($existing[0][0]);
+        } else {
+            if (count($existing) !== 0) throw new RuntimeException('DNS alias identity in use');
+            $row = $parent->addChild('alias');
+            $row->addAttribute('uuid', $uuid);
+            foreach (['name'=>$alias['name'], 'description'=>$alias['description'], 'enabled'=>'1', 'type'=>'external', 'expire'=>(string)$alias['expire']] as $k=>$v) {
+                $row->addChild($k, $v);
+            }
+        }
+    }
+    if (count((new Alias())->performValidation()) !== 0) throw new RuntimeException('native DNS alias validation');
+}
+
 function policyRun(array $request): array {
     if (!isset($request['program']['model']['lease']['id'])) throw new RuntimeException('missing lease');
     $program = $request['program']; $model = $program['model']; $lease = $model['lease']['id']; $anchor = $model['lease']['anchorUuid'];
@@ -97,7 +138,11 @@ function policyRun(array $request): array {
         if ($request['operation'] === 'restore') {
             $candidate = $request['restoreRows']; policyReplace($root, $lease, $candidate);
             if (count((new Filter())->performValidation()) !== 0) throw new RuntimeException('restore validation');
-        } else $candidate = policyCandidate($root, $request, $original);
+            policyDNSAliases($root, $request['dnsAliases'] ?? [], true);
+        } else {
+            policyDNSAliases($root, $request['dnsAliases'] ?? [], false);
+            $candidate = policyCandidate($root, $request, $original);
+        }
         if ($request['operation'] === 'prepare') return ['status'=>'prepared','groupSha256'=>policyDigest($candidate)];
         if (!in_array($request['operation'], ['write','restore'], true)) throw new RuntimeException('unknown operation');
         policyReplace($root, $lease, $candidate); $config->save(); return ['status'=>'saved','groupSha256'=>policyDigest($candidate)];

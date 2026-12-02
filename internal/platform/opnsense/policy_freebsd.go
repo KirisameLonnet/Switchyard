@@ -39,6 +39,33 @@ type policyModelRequest struct {
 	ExternalDigest string                       `json:"externalSha256,omitempty"`
 	Allowed        []string                     `json:"allowedGroupSha256,omitempty"`
 	RestoreRows    []string                     `json:"restoreRows,omitempty"`
+	DNSAliases     []policyDNSAlias             `json:"dnsAliases,omitempty"`
+}
+
+type policyDNSAlias struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Expire      uint32 `json:"expire"`
+}
+
+func plannedPolicyDNSAliases(program domain.OPNsensePolicyProgram, dns *domain.OPNsenseDNSChange) ([]policyDNSAlias, error) {
+	if dns == nil || len(dns.Provision) == 0 {
+		return nil, nil
+	}
+	transition, err := buildDnsmasqPFTransition(program, dns.Previous)
+	if err != nil {
+		return nil, err
+	}
+	aliases := make([]policyDNSAlias, 0, len(dns.Provision))
+	for _, name := range dns.Provision {
+		i := slices.IndexFunc(transition.introduced.aliases, func(a DnsmasqPFAlias) bool { return a.Name == name })
+		if i < 0 {
+			return nil, ErrDnsmasqPF
+		}
+		a := transition.introduced.aliases[i]
+		aliases = append(aliases, policyDNSAlias{Name: a.Name, Description: a.Description, Expire: uint32(a.IdleTimeout / time.Second)})
+	}
+	return aliases, nil
 }
 
 func policyModel(ctx context.Context, lock *os.File, r policyModelRequest) (policyModelState, error) {
@@ -89,11 +116,11 @@ func PreparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram) (d
 }
 
 func PreparePolicyDNS(ctx context.Context, program domain.OPNsensePolicyProgram, previous *domain.OPNsenseDNSPolicy) (domain.OPNsensePolicyPreparation, error) {
-	baseline, err := prepareDnsmasqPFTransition(ctx, program, previous)
+	change, err := prepareDnsmasqPFTransition(ctx, program, previous)
 	if err != nil {
 		return domain.OPNsensePolicyPreparation{}, err
 	}
-	return preparePolicy(ctx, program, nil, &domain.OPNsenseDNSChange{Previous: previous, Native: baseline})
+	return preparePolicy(ctx, program, nil, change)
 }
 
 func PreparePolicyRemoval(ctx context.Context, program domain.OPNsensePolicyProgram, removal domain.OPNsensePolicyRemoval) (domain.OPNsensePolicyPreparation, error) {
@@ -140,6 +167,10 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	}
 	request := policyModelRequest{Operation: "prepare", Program: program, Rows: compiler.OPNsensePolicyRows(program), ExternalDigest: before.ExternalDigest, Allowed: []string{before.GroupDigest}}
 	if dns != nil {
+		request.DNSAliases, err = plannedPolicyDNSAliases(program, dns)
+		if err != nil {
+			return empty, err
+		}
 		unmanaged, err := policyUnmanagedText(active.expanded, domain.OPNsensePolicyProgram{}, domain.OPNsensePolicyProgram{}, before.Rows)
 		if err != nil {
 			return empty, err
@@ -161,6 +192,7 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	}
 	request.Program = protection
 	request.Rows = compiler.OPNsensePolicyRows(protection)
+	request.DNSAliases = nil
 	protected, err := policyModel(ctx, nil, request)
 	if err != nil {
 		return empty, err
@@ -183,7 +215,7 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 			return empty, err
 		}
 		observed, err := transition.prepare(ctx)
-		if err != nil || observed != dns.Native {
+		if err != nil || observed.Native != dns.Native || !slices.Equal(observed.Provision, dns.Provision) {
 			return empty, errors.Join(ErrDnsmasqPF, err)
 		}
 	}
@@ -416,7 +448,18 @@ func WritePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPrep
 			return err
 		}
 	}
-	if err := writePolicyRows(ctx, lock, p, program, expected, authorize); err != nil {
+	var aliases []policyDNSAlias
+	if protect {
+		var err error
+		aliases, err = plannedPolicyDNSAliases(p.Program, p.DNS)
+		if err != nil {
+			return err
+		}
+	}
+	if err := writePolicyRows(ctx, lock, p, program, expected, aliases, authorize); err != nil {
+		return err
+	}
+	if err := syncPolicyDNSCron(ctx, lock, aliases); err != nil {
 		return err
 	}
 	if p.Removal != nil {
@@ -428,11 +471,20 @@ func WritePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPrep
 	return nil
 }
 
-func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, program domain.OPNsensePolicyProgram, expected string, authorize func() error) error {
+func syncPolicyDNSCron(ctx context.Context, lock *os.File, aliases []policyDNSAlias) error {
+	if len(aliases) == 0 {
+		return nil
+	}
+	_, err := runManagedConfigd(ctx, 15*time.Second, lock, "cron", "restart")
+	return err
+}
+
+func writePolicyRows(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPreparation, program domain.OPNsensePolicyProgram, expected string, aliases []policyDNSAlias, authorize func() error) error {
 	if err := authorize(); err != nil {
 		return err
 	}
-	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: program, Rows: compiler.OPNsensePolicyRows(program), ExternalDigest: p.ExternalModelDigest, Allowed: []string{p.GroupBeforeDigest, p.ProtectionGroupDigest, p.CandidateGroupDigest}})
+	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "write", Program: program, Rows: compiler.OPNsensePolicyRows(program), ExternalDigest: p.ExternalModelDigest,
+		Allowed: []string{p.GroupBeforeDigest, p.ProtectionGroupDigest, p.CandidateGroupDigest}, DNSAliases: aliases})
 	if err != nil || result.GroupDigest != expected {
 		return errors.Join(ErrPolicy, err)
 	}
@@ -458,6 +510,10 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 	if err := verifyPolicyUnmanaged(ctx, p); err != nil {
 		return err
 	}
+	aliases, err := plannedPolicyDNSAliases(p.Program, p.DNS)
+	if err != nil {
+		return err
+	}
 	if p.DNS != nil {
 		// Recovery is confined to the original prepared rule group and
 		// resolver fragment. Never restore a route while its resolver
@@ -467,7 +523,10 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 		if err != nil {
 			return err
 		}
-		if err := writePolicyRows(ctx, lock, p, protected, p.ProtectionGroupDigest, recovery); err != nil {
+		if err := writePolicyRows(ctx, lock, p, protected, p.ProtectionGroupDigest, nil, recovery); err != nil {
+			return err
+		}
+		if err := syncPolicyDNSCron(ctx, lock, aliases); err != nil {
 			return err
 		}
 		if err := KillPolicyStates(ctx, p.Program); err != nil {
@@ -477,7 +536,8 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 			return err
 		}
 	}
-	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "restore", Program: p.Program, ExternalDigest: p.ExternalModelDigest, Allowed: []string{p.GroupBeforeDigest, p.ProtectionGroupDigest, p.CandidateGroupDigest}, RestoreRows: p.OriginalRows})
+	result, err := policyModel(ctx, lock, policyModelRequest{Operation: "restore", Program: p.Program, ExternalDigest: p.ExternalModelDigest,
+		Allowed: []string{p.GroupBeforeDigest, p.ProtectionGroupDigest, p.CandidateGroupDigest}, RestoreRows: p.OriginalRows, DNSAliases: aliases})
 	if err != nil || result.GroupDigest != p.GroupBeforeDigest {
 		return errors.Join(ErrPolicy, err)
 	}
@@ -485,6 +545,9 @@ func RestorePolicy(ctx context.Context, lock *os.File, p domain.OPNsensePolicyPr
 		return err
 	}
 	if err := ReloadGatewayPF(ctx, lock); err != nil {
+		return err
+	}
+	if err := syncPolicyDNSCron(ctx, lock, aliases); err != nil {
 		return err
 	}
 	if p.Removal != nil {

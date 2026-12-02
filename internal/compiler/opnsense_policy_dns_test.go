@@ -62,6 +62,12 @@ func TestOPNsenseDNSPublicationPinsPreparationAndGroupVersion(t *testing.T) {
 	}
 	digest := strings.Repeat("b", 64)
 	prepared.DNS = &domain.OPNsenseDNSChange{Native: domain.OPNsenseDNSBaseline{BaselineSHA256: digest, CandidateIncludeSHA256: digest, ExternalSHA256: digest}}
+	prepared.DNS.Provision = []string{"sy_dns_" + strings.Repeat("a", 24)}
+	if ValidOPNsensePolicyPreparation(prepared) {
+		t.Fatal("a signed preparation could provision an unrelated alias")
+	}
+	alias, _ := OPNsenseDNSAliasIdentity(model.DNSResolver.Scope, group.Version)
+	prepared.DNS.Provision = []string{alias}
 	capBytes, _ = json.Marshal(OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: prepared})
 	if !ValidatePolicyPreparation(job, capBytes) {
 		t.Fatal("valid signed job result did not bind its candidates")

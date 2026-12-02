@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-03",
+  "platform": "OPNsense 26.1.11_10",
+  "environment": "One disposable QEMU overlay of the retired GNS3 OPNsense appliance. The standing 22-node environment remained online.",
+  "verification": [
+    {
+      "case": "Read-only vendor preview",
+      "result": "The running company appliance validated five proposed automation rows with two new External aliases in memory. Native PF generation declared both persistent tables. The original config.xml and installed rules were unchanged."
+    },
+    {
+      "case": "Provisioning native tables and expiry jobs",
+      "result": "The isolated appliance started without the two requested aliases. Saving the model and running the registered PF and Cron actions produced two active persistent tables and the two corresponding native idle expiry entries. Attempting to claim an existing identity was rejected."
+    },
+    {
+      "case": "Rollback of introduced aliases",
+      "result": "Normal PF reload retained retired tables. Explicit retirement before removing the owned declarations removed both tables, both model entries and both expiry jobs. The independent PF rule set, including the contents of optimizer-generated tables, matched its baseline."
+    }
+  ],
+  "limits": "Native component verification. The probe did not submit a browser policy, exercise DNS traffic, or inject a crash during a signed installation."
+}

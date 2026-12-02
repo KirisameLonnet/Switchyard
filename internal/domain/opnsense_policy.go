@@ -53,8 +53,9 @@ type OPNsenseDNSBaseline struct {
 }
 
 type OPNsenseDNSChange struct {
-	Previous *OPNsenseDNSPolicy  `json:"previous,omitempty"`
-	Native   OPNsenseDNSBaseline `json:"native"`
+	Previous  *OPNsenseDNSPolicy  `json:"previous,omitempty"`
+	Native    OPNsenseDNSBaseline `json:"native"`
+	Provision []string            `json:"provision,omitempty"`
 }
 type OPNsensePolicyRule struct {
 	UUID         string           `json:"uuid"`

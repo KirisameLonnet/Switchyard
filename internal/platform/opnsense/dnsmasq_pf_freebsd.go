@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,6 +90,16 @@ type dnsmasqPFDeclarations struct {
 	include  []byte
 	latest   time.Time
 	tables   string
+	missing  []string
+}
+
+func (d dnsmasqPFDeclarations) aliasesDetached(plan DnsmasqPFPlan, requireEmpty bool) bool {
+	if len(d.missing) != 0 {
+		plan.aliases = slices.DeleteFunc(slices.Clone(plan.aliases), func(alias DnsmasqPFAlias) bool {
+			return slices.Contains(d.missing, alias.Name)
+		})
+	}
+	return len(plan.aliases) == 0 || dnsmasqPFAliasesDetached(plan, d.tables, requireEmpty)
 }
 
 func (d dnsmasqPFDeclarations) readResolver(ctx context.Context, plan DnsmasqPFPlan, requireActive bool) (DnsmasqPFPreparation, error) {
@@ -102,6 +113,10 @@ func (d dnsmasqPFDeclarations) readResolver(ctx context.Context, plan DnsmasqPFP
 }
 
 func readDnsmasqPFDeclarations(ctx context.Context, plan DnsmasqPFPlan) (dnsmasqPFDeclarations, error) {
+	return readDnsmasqPFDeclarationsWithAliases(ctx, plan, dnsmasqPFAliasRead{})
+}
+
+func readDnsmasqPFDeclarationsWithAliases(ctx context.Context, plan DnsmasqPFPlan, mode dnsmasqPFAliasRead) (dnsmasqPFDeclarations, error) {
 	var empty dnsmasqPFDeclarations
 	if ctx == nil || len(plan.fragment) == 0 || !validDnsmasqPFBinding(plan.binding) {
 		return empty, ErrDnsmasqPF
@@ -147,7 +162,8 @@ func readDnsmasqPFDeclarations(ctx context.Context, plan DnsmasqPFPlan) (dnsmasq
 	if err != nil {
 		return empty, fmt.Errorf("%w: active PF table inventory is unavailable", ErrDnsmasqPF)
 	}
-	if err := validateDnsmasqPFAliases(plan, config, []byte(cron), tables); err != nil {
+	aliases, err := inspectDnsmasqPFAliases(plan, config, []byte(cron), tables, mode)
+	if err != nil {
 		return empty, err
 	}
 	path := plan.IncludePath()
@@ -158,24 +174,30 @@ func readDnsmasqPFDeclarations(ctx context.Context, plan DnsmasqPFPlan) (dnsmasq
 		}
 	}
 	pins["resolver_package"] = strings.TrimSpace(installed)
-	var declarations struct {
-		Aliases struct {
-			Raw []byte `xml:",innerxml"`
-		} `xml:"OPNsense>Firewall>Alias"`
+	if len(mode.exclude) == 0 && len(aliases.missing) == 0 {
+		// Keep the existing resolver fingerprint for preparations that
+		// pointed only to pre-existing tables.
+		var declarations struct {
+			Aliases struct {
+				Raw []byte `xml:",innerxml"`
+			} `xml:"OPNsense>Firewall>Alias"`
+		}
+		if err := xml.Unmarshal(config, &declarations); err != nil || len(declarations.Aliases.Raw) == 0 {
+			return empty, ErrDnsmasqPF
+		}
+		pins["aliases"] = dnsmasqPFDigest(declarations.Aliases.Raw)
+		pins["cron"] = dnsmasqPFDigest([]byte(cron))
+	} else {
+		// Exclude the approved new declarations from their own baseline.
+		// The exact alias and its generated cron entry are verified above.
+		pins["aliases"] = aliases.digest
 	}
-	if err := xml.Unmarshal(config, &declarations); err != nil || len(declarations.Aliases.Raw) == 0 {
-		return empty, ErrDnsmasqPF
-	}
-	// The signed PF preparation separately pins the firewall model. Its own
-	// rule writes and OPNsense's revision stamps do not change DNS ownership.
-	pins["aliases"] = dnsmasqPFDigest(declarations.Aliases.Raw)
-	pins["cron"] = dnsmasqPFDigest([]byte(cron))
 	encoded, _ := json.Marshal(pins)
 	p := DnsmasqPFPreparation{CandidateIncludeSHA256: dnsmasqPFDigest(plan.fragment), ExternalSHA256: dnsmasqPFDigest(encoded)}
 	if content, ok := files[path]; ok {
 		p.CurrentIncludeSHA256 = dnsmasqPFDigest(content)
 	}
-	return dnsmasqPFDeclarations{prepared: p, include: files[path], latest: latestChange, tables: tables}, nil
+	return dnsmasqPFDeclarations{prepared: p, include: files[path], latest: latestChange, tables: tables, missing: aliases.missing}, nil
 }
 
 func pinnedDnsmasqPFVersion(installed, resolver string) bool {

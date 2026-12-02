@@ -126,15 +126,29 @@ func TestDnsmasqPFRequiresOwnedIdleAliasesAndExistingIngress(t *testing.T) {
 	xml := []byte(fmt.Sprintf(`<opnsense><OPNsense><Firewall><Alias><aliases><alias uuid="c9c5412e-afae-4646-b17a-a0bf7dd39abf"><name>%s</name><enabled>1</enabled><type>external</type><expire>3600</expire><content/><description>%s</description></alias></aliases></Alias></Firewall></OPNsense></opnsense>`, alias.Name, alias.Description))
 	cron := []byte(fmt.Sprintf("0,15,30,45 * * * * /sbin/pfctl -t '%s' -T expire '3600'\n", alias.Name))
 	tables := "-pa----\t" + alias.Name + "\n\tAddresses: 0\n"
-	if err := validateDnsmasqPFAliases(plan, xml, cron, tables); err != nil {
+	if _, err := inspectDnsmasqPFAliases(plan, xml, cron, tables, dnsmasqPFAliasRead{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateDnsmasqPFAliases(plan, xml, nil, tables); !errors.Is(err, ErrDnsmasqPF) {
+	if _, err := inspectDnsmasqPFAliases(plan, xml, nil, tables, dnsmasqPFAliasRead{}); !errors.Is(err, ErrDnsmasqPF) {
 		t.Fatalf("missing idle pruning accepted: %v", err)
 	}
 	foreign := bytes.ReplaceAll(xml, []byte(alias.Description), []byte("operator alias"))
-	if err := validateDnsmasqPFAliases(plan, foreign, cron, tables); !errors.Is(err, ErrDnsmasqPF) {
+	if _, err := inspectDnsmasqPFAliases(plan, foreign, cron, tables, dnsmasqPFAliasRead{}); !errors.Is(err, ErrDnsmasqPF) {
 		t.Fatalf("unowned external alias accepted: %v", err)
+	}
+	names := []string{alias.Name}
+	empty := []byte("<opnsense/>")
+	prospective, err := inspectDnsmasqPFAliases(plan, empty, nil, "", dnsmasqPFAliasRead{allowMissing: names})
+	if err != nil || len(prospective.missing) != 1 || prospective.missing[0] != alias.Name {
+		t.Fatalf("a vacant native identity was not prepared: %+v %v", prospective, err)
+	}
+	if _, err := inspectDnsmasqPFAliases(plan, empty, nil, tables, dnsmasqPFAliasRead{allowMissing: names}); !errors.Is(err, ErrDnsmasqPF) {
+		t.Fatalf("an undeclared live table could be claimed: %v", err)
+	}
+	owned := bytes.ReplaceAll(xml, []byte("c9c5412e-afae-4646-b17a-a0bf7dd39abf"), []byte(dnsmasqPFProvisionedUUID(alias)))
+	active, err := inspectDnsmasqPFAliases(plan, owned, cron, tables, dnsmasqPFAliasRead{exclude: names})
+	if err != nil || len(active.missing) != 0 || active.digest != prospective.digest {
+		t.Fatalf("installing the approved alias changed its baseline: %+v %v", active, err)
 	}
 }
 

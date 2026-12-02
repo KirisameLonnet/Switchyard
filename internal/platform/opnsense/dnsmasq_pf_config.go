@@ -2,6 +2,7 @@ package opnsense
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"slices"
@@ -138,31 +139,45 @@ func validDnsmasqPFAliasList(list string) bool {
 	return true
 }
 
-func validateDnsmasqPFAliases(plan DnsmasqPFPlan, xmlConfig, cron []byte, tables string) error {
+type dnsmasqPFAliasRead struct {
+	allowMissing []string
+	exclude      []string
+}
+
+type dnsmasqPFAliasSnapshot struct {
+	missing []string
+	digest  string
+}
+
+func inspectDnsmasqPFAliases(plan DnsmasqPFPlan, xmlConfig, cron []byte, tables string, mode dnsmasqPFAliasRead) (dnsmasqPFAliasSnapshot, error) {
+	var empty dnsmasqPFAliasSnapshot
 	var configured struct {
 		XMLName xml.Name `xml:"opnsense"`
 		Entries []struct {
+			UUID        string `xml:"uuid,attr"`
 			Name        string `xml:"name"`
 			Type        string `xml:"type"`
 			Enabled     string `xml:"enabled"`
 			Expire      string `xml:"expire"`
 			Content     string `xml:"content"`
 			Description string `xml:"description"`
+			Raw         string `xml:",innerxml"`
 		} `xml:"OPNsense>Firewall>Alias>aliases>alias"`
 	}
 	if xml.Unmarshal(xmlConfig, &configured) != nil {
-		return ErrDnsmasqPF
+		return empty, ErrDnsmasqPF
 	}
-	nativeTables := map[string]int{}
+	nativeTables := map[string][]string{}
 	for line := range strings.SplitSeq(tables, "\n") {
 		if len(line) == 0 || line[0] == ' ' || line[0] == '\t' {
 			continue
 		}
 		fields := strings.Fields(line)
-		if len(fields) == 2 && strings.ContainsRune(fields[0], 'a') && strings.ContainsRune(fields[0], 'p') && !strings.ContainsRune(fields[0], 'c') {
-			nativeTables[fields[1]]++
+		if len(fields) == 2 {
+			nativeTables[fields[1]] = append(nativeTables[fields[1]], fields[0])
 		}
 	}
+	var missing []string
 	for _, alias := range plan.aliases {
 		matches := 0
 		for _, config := range configured.Entries {
@@ -171,15 +186,39 @@ func validateDnsmasqPFAliases(plan DnsmasqPFPlan, xmlConfig, cron []byte, tables
 			}
 			if config.Enabled != "1" || config.Type != "external" || config.Content != "" || config.Description != alias.Description ||
 				config.Expire != strconv.FormatInt(int64(alias.IdleTimeout/time.Second), 10) {
-				return fmt.Errorf("%w: external alias ownership or idle expiry differs", ErrDnsmasqPF)
+				return empty, fmt.Errorf("%w: external alias ownership or idle expiry differs", ErrDnsmasqPF)
+			}
+			if slices.Contains(mode.exclude, alias.Name) && config.UUID != dnsmasqPFProvisionedUUID(alias) {
+				return empty, fmt.Errorf("%w: provisioned alias identity changed", ErrDnsmasqPF)
 			}
 			matches++
 		}
-		if matches != 1 || nativeTables[alias.Name] != 1 || !hasDnsmasqPFIdleCron(cron, alias) {
-			return fmt.Errorf("%w: active owned External alias and its idle pruning are required", ErrDnsmasqPF)
+		flags := nativeTables[alias.Name]
+		if matches == 0 && len(flags) == 0 && slices.Contains(mode.allowMissing, alias.Name) && !bytes.Contains(cron, []byte(alias.Name)) {
+			missing = append(missing, alias.Name)
+			continue
+		}
+		if matches != 1 || len(flags) != 1 || !strings.ContainsRune(flags[0], 'a') || !strings.ContainsRune(flags[0], 'p') ||
+			strings.ContainsRune(flags[0], 'c') || !hasDnsmasqPFIdleCron(cron, alias) {
+			return empty, fmt.Errorf("%w: active owned External alias and its idle pruning are required", ErrDnsmasqPF)
 		}
 	}
-	return nil
+	slices.Sort(missing)
+	type aliasDeclaration struct{ UUID, Raw string }
+	var declarations []aliasDeclaration
+	for _, row := range configured.Entries {
+		if !slices.Contains(mode.exclude, row.Name) {
+			declarations = append(declarations, aliasDeclaration{row.UUID, row.Raw})
+		}
+	}
+	raw, _ := json.Marshal(declarations)
+	return dnsmasqPFAliasSnapshot{missing: missing, digest: dnsmasqPFDigest(raw)}, nil
+}
+
+func dnsmasqPFProvisionedUUID(alias DnsmasqPFAlias) string {
+	identity := strings.TrimPrefix(alias.Description, "switchyard:dns-alias:v1:")
+	digest := dnsmasqPFDigest([]byte("switchyard:dns-alias-uuid:v1:" + identity))
+	return digest[:8] + "-" + digest[8:12] + "-5" + digest[13:16] + "-a" + digest[17:20] + "-" + digest[20:32]
 }
 
 func hasDnsmasqPFIdleCron(raw []byte, alias DnsmasqPFAlias) bool {

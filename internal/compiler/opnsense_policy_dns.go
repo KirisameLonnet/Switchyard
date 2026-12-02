@@ -84,9 +84,22 @@ func validOPNsenseDNSChange(p domain.OPNsensePolicyPreparation) bool {
 		return false
 	}
 	byRule := make(map[string]string)
+	aliases := make(map[string]bool)
 	if target != nil {
 		for _, c := range target.Conditions {
 			byRule[c.RuleID], _ = OPNsenseDNSAliasIdentity(m.DNSResolver.Scope, c.Groups[0])
+			aliases[byRule[c.RuleID]] = true
+		}
+	}
+	if dns.Previous != nil {
+		for _, g := range dns.Previous.Groups {
+			alias, _ := OPNsenseDNSAliasIdentity(m.DNSResolver.Scope, g.Version)
+			delete(aliases, alias)
+		}
+	}
+	for i, alias := range dns.Provision {
+		if !aliases[alias] || i > 0 && alias <= dns.Provision[i-1] {
+			return false
 		}
 	}
 	found := false
