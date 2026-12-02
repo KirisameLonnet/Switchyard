@@ -179,6 +179,8 @@ export default function InstallationsPage() {
       <div className="sy-toolbar sy-role-filters">
         <ResourceSelect resources={resources} value={resourceId || undefined} onChange={id => void load(id)} />
         <Button loading={busy} disabled={!resourceId || busy} onClick={() => void load(resourceId)}>刷新</Button>
+        {selected?.kind === 'policy' && selected.availability === 'archived' && selected.operations.includes('intent.get-current') &&
+          selected.operations.includes('operation.list-commit-work') && <Button href={'/policies?' + new URLSearchParams({ tenantId: directory.tenantId, resourceId })}>查看策略版本</Button>}
         <Button type="text" className="sy-toolbar-spacer" icon={<SearchOutlined />} onClick={() => window.dispatchEvent(new Event('switchyard:find-record'))}>按编号查找</Button>
       </div>
       {problem !== undefined && <div className="sy-install-message"><InlineStateBanner status={status}

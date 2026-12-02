@@ -49,16 +49,20 @@ func (s *Store) readBindingPolicy(ctx context.Context, request controller.Atomic
 	}
 	target := keysFor(s.root, scope, reference.Revision, "")
 	conditions := append(s.authConditions(keys, request.AuthorizationFence), recordCondition(keys.identity, state.identityKV))
-	first, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(target.version), clientv3.OpGet(target.workIndex)).Commit()
+	archiveKey := policyPackageArchiveKey(s.root, reference.TenantID, reference.ResourceID)
+	first, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(target.version), clientv3.OpGet(target.workIndex), clientv3.OpGet(archiveKey)).Commit()
 	if err != nil {
 		return empty, nil, controller.ErrOutcomeUnknown
 	}
 	if !first.Succeeded {
 		return empty, nil, controller.ErrAuthorizationChanged
 	}
-	rows, err := transactionReads(first.Responses, 2)
+	rows, err := transactionReads(first.Responses, 3)
 	if err != nil || !durableAuthRecord(rows[0], 2*maxIntentBytes) || !immutableKV(rows[0]) || !durableAuthRecord(rows[1], 1024) || !immutableKV(rows[1]) || rows[0].CreateRevision != rows[1].CreateRevision {
 		return empty, nil, controller.ErrOutcomeUnknown
+	}
+	if rows[2] != nil {
+		return empty, nil, controller.ErrPlanConflict
 	}
 	var version versionRecord
 	if decode(rows[0].Value, &version) != nil || version.TenantID != reference.TenantID || version.ResourceID != reference.ResourceID || version.Revision != reference.Revision || digestBytes(version.Content) != version.Digest {
@@ -72,7 +76,7 @@ func (s *Store) readBindingPolicy(ctx context.Context, request controller.Atomic
 		return empty, nil, controller.ErrOutcomeUnknown
 	}
 	target = keysFor(s.root, scope, reference.Revision, workID)
-	conditions = append(conditions, recordCondition(target.version, rows[0]), recordCondition(target.workIndex, rows[1]))
+	conditions = append(conditions, recordCondition(target.version, rows[0]), recordCondition(target.workIndex, rows[1]), recordCondition(archiveKey, nil))
 	// The resource-scoped immutable version and its atomically created work
 	// index establish the tenant-global work reference before reading audit.
 	history, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(target.work), clientv3.OpGet(target.audit), clientv3.OpGet(releaseKey(target))).Commit()

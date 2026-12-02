@@ -82,7 +82,7 @@ func (s *Store) readPolicyPackage(ctx context.Context, request controller.Atomic
 		rows[2].ModRevision != rows[3].CreateRevision || string(rows[3].Value) != digestBytes(rows[2].Value)) {
 		return empty, controller.ErrOutcomeUnknown
 	}
-	if rows[4] == nil && rows[5] != nil || rows[4] != nil && (!durableAuthRecord(rows[4], 64<<10) || !immutableKV(rows[5]) || rows[4].CreateRevision != rows[5].CreateRevision || out.Record.Archived) {
+	if rows[4] == nil && rows[5] != nil || rows[4] != nil && (!durableAuthRecord(rows[4], 64<<10) || !immutableKV(rows[5]) || rows[4].CreateRevision != rows[5].CreateRevision) {
 		return empty, controller.ErrOutcomeUnknown
 	}
 	current, err := readCurrent(rows[4])
@@ -193,7 +193,7 @@ func (s *Store) ReservePolicyPackageDraft(ctx context.Context, actor string, fen
 
 // UpdatePolicyPackageDraft compares the saved revision and, for initial
 // edits of a legacy publication, the exact current published revision copied
-// by the caller. Archives are only allowed before any policy was published.
+// by the caller. Archives retain all immutable publishing records.
 func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fence domain.AuthFencePreconditions, update domain.PolicyPackageUpdate, published controller.CurrentIntentRecord) (domain.PolicyPackageRecord, error) {
 	var empty domain.PolicyPackageRecord
 	if !update.Valid() || !sandboxNodeID(actor) || update.ExpectedRevision == math.MaxUint64 {
@@ -204,14 +204,17 @@ func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fenc
 	if err != nil {
 		return empty, err
 	}
+	if policyArchiveReplay(state, update, actor) {
+		return state.Record, nil
+	}
 	if state.Record.Revision != update.ExpectedRevision {
 		return empty, domain.ErrPolicyPackageRevision
 	}
 	if state.Record.Archived {
 		return empty, domain.ErrPolicyPackageArchived
 	}
-	if update.Archive && (state.current != nil || !domain.IsManagedPolicyPackageID(update.ResourceID)) {
-		return empty, domain.ErrPolicyPackagePublished
+	if update.Archive && !domain.IsManagedPolicyPackageID(update.ResourceID) {
+		return empty, domain.ErrPolicyPackageDeployed
 	}
 	next := state.policyPackageStorage
 	next.UpdatedBy = actor
@@ -250,6 +253,13 @@ func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fenc
 	if err := validatePolicyPackageDraft(update.TenantID, next.Record.Draft); err != nil {
 		return empty, err
 	}
+	if update.Archive && state.current != nil {
+		pins, err := s.pinPolicyPackageArchive(ctx, scope, state)
+		if err != nil {
+			return empty, err
+		}
+		inputPins = append(inputPins, pins...)
+	}
 	next.Record.Revision++
 	next.Record.Archived = update.Archive
 	if !validPolicyPackageStorage(next, update.TenantID, update.ResourceID) {
@@ -264,12 +274,17 @@ func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fenc
 		if err != nil {
 			return empty, err
 		}
-		if update.Archive && latest.current != nil {
-			return empty, domain.ErrPolicyPackagePublished
+		if policyArchiveReplay(latest, update, actor) {
+			return latest.Record, nil
 		}
 		return empty, domain.ErrPolicyPackageRevision
 	}
 	return next.Record, nil
+}
+
+func policyArchiveReplay(state policyPackageState, update domain.PolicyPackageUpdate, actor string) bool {
+	return update.Archive && state.Record.Archived && update.ExpectedRevision+1 == state.Record.Revision && state.UpdatedBy == actor &&
+		(update.ExpectedDigest == "" || update.ExpectedDigest == state.Record.DraftDigest)
 }
 
 func validatePolicyPackageDraft(tenant string, content []byte) error {

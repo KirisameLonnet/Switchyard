@@ -268,8 +268,10 @@ func packageError(err error) error {
 		return kerrors.Conflict("POLICY_PACKAGE_EGRESS_UNAVAILABLE", "选择仍在目录中的稳定出口")
 	case errors.Is(err, domain.ErrPolicyPackageArchived):
 		return kerrors.Conflict("POLICY_PACKAGE_ARCHIVED", "The policy package is archived")
-	case errors.Is(err, domain.ErrPolicyPackagePublished):
-		return kerrors.Conflict("POLICY_PACKAGE_PUBLISHED", "The policy package has an existing publication")
+	case errors.Is(err, domain.ErrPolicyPackageInUse):
+		return kerrors.Conflict("POLICY_PACKAGE_IN_USE", "Devices still reference this policy package")
+	case errors.Is(err, domain.ErrPolicyPackageDeployed):
+		return kerrors.Conflict("POLICY_PACKAGE_DEPLOYED", "This policy package owns a native deployment")
 	case errors.Is(err, domain.ErrPolicyPackageOperation):
 		return kerrors.Conflict("POLICY_PACKAGE_OPERATION_CHANGED", "This create request was already used with different details")
 	case errors.Is(err, controller.ErrAuthorizationChanged), errors.Is(err, grantadmin.ErrConflict):

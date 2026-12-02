@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-02",
+  "scope": "同一个常驻 GNS3 环境的真实 Chromium、Kratos、PostgreSQL 和 etcd；使用一个新建的仅保存配置的策略包。",
+  "browser": {
+    "resourceId": "policy-package-e922a4226efa2c83a46cf866b5b1d4ae26c100d928bf34f2c0554def702944c7",
+    "revision": "1",
+    "workId": "work-9435c5e083350b9b345346b03f5fc70039085a91e7cd1ec245f5d21f62ea2f9b",
+    "name": "策略归档验收",
+    "archivedRevision": "2",
+    "activePickerHidden": true,
+    "historicalInstallationVisible": true,
+    "historicalPolicyVersionVisible": true,
+    "applicationEntryHidden": true
+  },
+  "storageCases": [
+    "同一归档请求重试得到相同记录",
+    "活动设备绑定阻止归档",
+    "已归档策略不能用于新的绑定",
+    "历史版本内容仍可读取"
+  ],
+  "screenshot": {
+    "path": "web/design-review/implementation/policy-archived-history-real-api.png",
+    "sha256": "c29d50d66e413a9445eb75f2ea4eb0a057bc7e07eb0f73a926902a7f1c8c6a0d"
+  },
+  "limitations": "浏览器覆盖无引用策略包的归档与历史读取。设备引用、归档重试和归档后绑定拒绝由真实 etcd 集成测试验证；本轮没有下发或测试报文。"
+}

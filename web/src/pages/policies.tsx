@@ -56,8 +56,9 @@ export default function PoliciesPage() {
   const changedFromPublished = !!current && !!draft && (firstPublication || JSON.stringify(draft) !== JSON.stringify(current.intent));
   const locked = !!busy || state === 'ack_unknown';
   const policies = directory.resources.filter(r => r.kind === 'policy' && r.availability !== 'archived');
-  const selectedPolicy = policies.find(r => r.resourceId === selectedId);
-  const editable = selectedPolicy?.operations.includes('commit-intent');
+  const selectedPolicy = directory.resources.find(r => r.kind === 'policy' && r.resourceId === selectedId);
+  const viewingArchive = savedPackage?.archived || selectedPolicy?.availability === 'archived';
+  const editable = !viewingArchive && selectedPolicy?.operations.includes('commit-intent');
   const canCreate = directory.resources.some(r => r.resourceId === directory.tenantId && r.operations.includes('manage-tenant'));
   const canImportNative = !!editable && !!savedPackage?.sha256 &&
     directory.resources.some(r => r.kind === 'node' && r.operations.includes('inventory.get-observation'));
@@ -129,8 +130,9 @@ export default function PoliciesPage() {
         } satisfies Intent,
       };
       if (abort.signal.aborted) return;
-      if (metadata?.archived) throw new ControlError(404);
-      setCurrent(result); setSavedPackage(metadata); setDraft(result?.intent.openWrtDnsWithdrawn ? result.intent : metadata?.intent ?? result?.intent);
+      setCurrent(result); setSavedPackage(metadata);
+      if (metadata?.archived) return;
+      setDraft(result?.intent.openWrtDnsWithdrawn ? result.intent : metadata?.intent ?? result?.intent);
       if (item?.operations.includes('inventory.list-egresses')) {
         const catalog = await listEgressCandidates(scope.tenantId, scope.resourceId, abort.signal).catch(error => {
           if (error instanceof ControlError && [403, 404].includes(error.status)) return undefined;
@@ -279,33 +281,38 @@ export default function PoliciesPage() {
     } finally { if (!signal?.aborted) setBusy(undefined); }
   }
   const rules = sorted(draft?.rules ?? []);
+  const packageReason = packageProblem instanceof ControlError && 'reason' in packageProblem ? packageProblem.reason : undefined;
+  const archiveBlocked = packageReason === 'POLICY_PACKAGE_IN_USE' || packageReason === 'POLICY_PACKAGE_DEPLOYED';
+  const canViewSubjects = directory.resources.some(resource => resource.operations.includes('inventory.list-subjects'));
+  const canViewInstallations = selectedPolicy?.operations.includes('operation.list-commit-work');
   const groups: RuleChoice[] = [...new Set([...(draft?.addressGroups ?? []).flatMap(g => g && typeof g === 'object' && 'id' in g && typeof g.id === 'string' ? [g.id] : []), ...rules.flatMap(r => [...(r.match.sourceGroups ?? []), ...(r.match.destinationGroups ?? [])].map(g => g.groupId))])].map(id => ({ value: id, label: id }));
   const policyNodes = directory.resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'))
     .map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }));
   const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' :
     (exits.find(exit => exit.value === action.egress)?.label || '出口暂不可用');
   function closeReview() { setReviewOpen(false); }
-  return <ConsoleLayout directory={directory} page="policies" context={[directory.tenantId, ...(current ? [policies.find(r => r.resourceId === current.resourceId)?.alias || current.resourceId] : [])]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(fail)}>
+  return <ConsoleLayout directory={directory} page="policies" context={[directory.tenantId, ...(current && selectedPolicy?.alias ? [selectedPolicy.alias] : [])]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(fail)}>
     <h1>策略包</h1>
     {problem !== undefined && !reviewOpen && <InlineStateBanner status="unknown" title={busy !== 'load' && !draft && problem instanceof ControlError && problem.status === 503 ?
       '暂时无法读取所选策略包，请刷新重试。' : state === 'conflict409' ? '最新策略读取失败，请重试。' :
       problem instanceof ControlError && problem.status === 409 ? '草稿已更新，你的修改已保留。' : controlMessage(problem)} />}
     {state === 'conflict409' && !reviewOpen && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" actions={<Button onClick={() => void inspectDraft()}>重新预览</Button>} />}
     <div className="sy-surface">
-      <div className="sy-toolbar sy-role-filters"><ResourceSelect label="策略包" resources={policies} value={selectedId || undefined} onChange={id => { if (!locked) void load({ tenantId: directory.tenantId, resourceId: id }); }} />
+      <div className="sy-toolbar sy-role-filters"><ResourceSelect label="策略包" resources={viewingArchive && selectedPolicy ? [...policies, selectedPolicy] : policies} value={selectedId || undefined} onChange={id => { if (!locked) void load({ tenantId: directory.tenantId, resourceId: id }); }} />
         <Button disabled={locked || !selectedId} loading={busy === 'load'} onClick={() => void load({ tenantId: directory.tenantId, resourceId: selectedId })}>刷新</Button>
         {current && !firstPublication && <span>版本 <span data-testid="intent-revision">{current.revision}</span></span>}
         {withdrawn && <span>已撤下</span>}
-        {firstPublication && <span>未发布</span>}
+        {viewingArchive ? <span>已归档</span> : firstPublication && <span>未发布</span>}
         {current && !firstPublication && selectedPolicy?.operations.includes('operation.list-commit-work') &&
           <Button disabled={locked} onClick={() => setHistoryScope({ tenantId: current.tenantId, resourceId: current.resourceId })}>版本记录</Button>}
-        {current && !firstPublication && !withdrawn && !changedFromPublished && policyNodes.length > 0 &&
+        {!viewingArchive && current && !firstPublication && !withdrawn && !changedFromPublished && policyNodes.length > 0 &&
           <Button disabled={locked} onClick={() => setApplying(true)}>应用到设备</Button>}
         {installedDNS && editable && <Button disabled={locked || dirty} onClick={inspectWithdrawal}>撤下域名策略</Button>}
         {selectedId && draft && (canCreate || editable) && <Dropdown trigger={['click']} menu={{
           items: [
             ...(canCreate ? [{ key: 'copy', label: '复制策略包' }] : []),
-            ...(editable ? [{ key: 'rename', label: '重命名' }, { key: 'archive', label: '归档' }] : []),
+            ...(editable ? [{ key: 'rename', label: '重命名' }] : []),
+            ...(editable && selectedId.startsWith('policy-package-') ? [{ key: 'archive', label: '归档' }] : []),
             ...(canImportNative ? [{ key: 'native-import', label: '从设备原有配置导入' }] : []),
           ], onClick: ({ key }) => {
             if (key === 'native-import') setNativeImportOpen(true);
@@ -341,7 +348,7 @@ export default function PoliciesPage() {
             } },
             { title: '操作', key: 'actions', width: 220, render: (_, r, i) => <Space size={0}><Button type="link" disabled={locked || !editable} onClick={() => setEditor({ rule: r })}>编辑</Button><Button type="text" aria-label="上移" disabled={locked || !editable || i === 0} onClick={() => moveRule(r.id, -1)}>↑</Button><Button type="text" aria-label="下移" disabled={locked || !editable || i === rules.length - 1} onClick={() => moveRule(r.id, 1)}>↓</Button><Popconfirm title="删除这条规则？" onConfirm={() => updateRules(rules.filter(x => x.id !== r.id))}><Button type="link" disabled={locked || !editable}>删除</Button></Popconfirm></Space> },
           ]} />
-      </> : !busy && problem === undefined && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
+      </> : !viewingArchive && !busy && problem === undefined && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
         nativeImportNode ? '选择要接收原有规则的策略包，或新建策略包' : policies.length ? '选择策略包以查看规则' : '暂无策略包'
       } />}
     </div>
@@ -377,7 +384,7 @@ export default function PoliciesPage() {
         </Popconfirm> : <Button disabled={locked} onClick={() => packageAction.confirm && packageAction.mode !== 'archive' ?
           setPackageAction({ ...packageAction, confirm: false }) : setPackageAction(undefined)}>
           {packageAction.confirm && packageAction.mode !== 'archive' ? '返回修改' : '取消'}</Button>}
-        <Button type="primary" loading={busy === 'package'} disabled={packageAction.mode !== 'archive' && !packageAction.name.trim()}
+        <Button type="primary" danger={packageAction.mode === 'archive'} loading={busy === 'package'} disabled={packageAction.mode !== 'archive' && !packageAction.name.trim()}
           onClick={() => {
             if (packageAction.confirm) void applyPackageAction();
             else { setPackageProblem(undefined); setPackageAction({ ...packageAction, confirm: true }); }
@@ -386,10 +393,14 @@ export default function PoliciesPage() {
       <div className="sy-binding-flow">
         {packageAction.mode !== 'archive' && <Steps size="small" current={packageAction.confirm ? 1 : 0}
           items={[{ title: '配置' }, { title: '确认变更' }]} />}
-        {packageProblem !== undefined && <InlineStateBanner status={packageRetry ? 'ack_unknown' : 'unknown'} title={packageRetry ? '未收到服务器确认' :
-          packageProblem instanceof ControlError && 'reason' in packageProblem && packageProblem.reason === 'POLICY_PACKAGE_PUBLISHED' ?
-            '此策略已有发布记录，暂时无法归档。' : controlMessage(packageProblem)} />}
-        {packageAction.mode === 'archive' ? <div className="sy-binding-impact">归档后将从策略包列表隐藏「{packageAction.name || '此策略包'}」。</div> :
+        {archiveBlocked ? <InlineStateBanner status="unsupported" title={packageReason === 'POLICY_PACKAGE_IN_USE' ?
+          '仍有设备绑定此策略，无法归档' : '此策略仍直接用于设备安装，无法归档'}>
+          {packageReason === 'POLICY_PACKAGE_IN_USE' ? <>请先解除相关设备的策略绑定。 {canViewSubjects && <a href={'/subjects?' + new URLSearchParams({ tenantId: directory.tenantId })}>前往接入角色</a>}</> :
+            <>可在安装记录核对生效状态。 {canViewInstallations && <a href={'/installations?' + new URLSearchParams({ tenantId: directory.tenantId, resourceId: selectedId })}>查看安装记录</a>}</>}
+        </InlineStateBanner> : packageProblem !== undefined && <InlineStateBanner status={packageRetry ? 'ack_unknown' : 'unknown'} title={packageRetry ? '未收到服务器确认' : controlMessage(packageProblem)} />}
+        {packageAction.mode === 'archive' ? <div className="sy-binding-impact">归档后将从策略包列表隐藏「{packageAction.name || '此策略包'}」。
+          {current?.revision && current.revision !== '0' ? '归档策略停止编辑和应用，历史版本及安装记录仍可查。' : '归档草稿停止编辑和发布。'}
+        </div> :
           packageAction.confirm ? <dl className="sy-detail-list">
             {packageAction.mode === 'rename' && <div><dt>当前名称</dt><dd>{savedPackage?.name || selectedPolicy?.alias}</dd></div>}
             <div><dt>策略包名称</dt><dd>{packageAction.name.trim()}</dd></div>

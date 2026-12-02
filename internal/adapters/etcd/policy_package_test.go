@@ -93,9 +93,6 @@ func TestPolicyPackageDraftLifecycleAndPublicationFence(t *testing.T) {
 		t.Fatalf("first published configuration failed: %+v, %v", result, err)
 	}
 	archive.ResourceID, archive.ExpectedRevision = second.ResourceID, second.Revision
-	if _, err := f.store.UpdatePolicyPackageDraft(f.ctx, actor, fence, archive, controller.CurrentIntentRecord{}); !errors.Is(err, domain.ErrPolicyPackagePublished) {
-		t.Fatalf("archive bypassed existing publication constraint: %v", err)
-	}
 	publish.Precondition = controller.UpdateRevision
 	for revision := uint64(2); revision <= 3; revision++ {
 		publish.ExpectedRevision = revision - 1
@@ -122,6 +119,30 @@ func TestPolicyPackageDraftLifecycleAndPublicationFence(t *testing.T) {
 	}
 	if _, found, err := f.store.LookupIntentRevision(f.ctx, query, 4); err != nil || found {
 		t.Fatalf("future revision returned a publication: %t, %v", found, err)
+	}
+	reference := domain.RoleBindingPolicy{TenantID: query.TenantID, ResourceID: second.ResourceID, Revision: 3, Digest: digestBytes(publish.Content)}
+	publish.PolicyReadFence = fence
+	_, bindPins, err := f.store.readBindingPolicy(f.ctx, publish, reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived, err := f.store.UpdatePolicyPackageDraft(f.ctx, actor, fence, archive, controller.CurrentIntentRecord{})
+	if err != nil || !archived.Archived || archived.PublishedRevision != 3 {
+		t.Fatalf("archive published policy: %+v, %v", archived, err)
+	}
+	replayed, err := f.store.UpdatePolicyPackageDraft(f.ctx, actor, fence, archive, controller.CurrentIntentRecord{})
+	if err != nil || !replayed.Archived || replayed.Revision != archived.Revision {
+		t.Fatalf("archive retry changed the result: %+v %v", replayed, err)
+	}
+	if _, found, err := f.store.LookupIntentRevision(f.ctx, query, 3); err != nil || !found {
+		t.Fatalf("archive hid published history: %t, %v", found, err)
+	}
+	if _, _, err := f.store.readBindingPolicy(f.ctx, publish, reference); !errors.Is(err, controller.ErrPlanConflict) {
+		t.Fatalf("new binding accepted archived policy: %v", err)
+	}
+	concurrent, err := f.primary.Txn(f.ctx).If(bindPins...).Then(clientv3.OpPut("/test-unsafe-policy-binding", "bad")).Commit()
+	if err != nil || concurrent.Succeeded {
+		t.Fatalf("binding prepared before archive could publish: %v", err)
 	}
 	if _, err := f.primary.Delete(f.ctx, keys.version); err != nil {
 		t.Fatal(err)

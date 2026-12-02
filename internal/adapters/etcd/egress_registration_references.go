@@ -67,7 +67,7 @@ func (s *Store) readEgressRegistrationReferences(ctx context.Context, state egre
 	if err != nil {
 		return out, nil, err
 	}
-	project := egressReferenceProjection{registration: record, policies: map[string]domain.EgressPolicyReference{}}
+	project := egressReferenceProjection{registration: record, policies: map[string]domain.EgressPolicyReference{}, archived: map[string]bool{}}
 	revision := snapshot.Header.Revision
 	if err := s.visitEgressReferenceRows(ctx, state, revision, drafts, &bytes, project.draft); err != nil {
 		return out, nil, err
@@ -75,6 +75,9 @@ func (s *Store) readEgressRegistrationReferences(ctx context.Context, state egre
 	versions := make(map[string]string, len(currents))
 	published := make(map[string]currentRecord, len(currents))
 	if err := s.visitEgressReferenceRows(ctx, state, revision, currents, &bytes, func(resource string, row *mvccpb.KeyValue) error {
+		if project.archived[resource] {
+			return nil
+		}
 		current, err := readCurrent(row)
 		if err != nil || !durableAuthRecord(row, 64<<10) || current.Revision == 0 {
 			return controller.ErrOutcomeUnknown
@@ -181,6 +184,7 @@ func (s *Store) visitEgressReferenceRows(ctx context.Context, state egressRegist
 type egressReferenceProjection struct {
 	registration domain.EgressRegistration
 	policies     map[string]domain.EgressPolicyReference
+	archived     map[string]bool
 }
 
 func (p egressReferenceProjection) draft(resource string, row *mvccpb.KeyValue) error {
@@ -190,6 +194,7 @@ func (p egressReferenceProjection) draft(resource string, row *mvccpb.KeyValue) 
 		return controller.ErrOutcomeUnknown
 	}
 	if draft.Record.Archived {
+		p.archived[resource] = true
 		return nil
 	}
 	p.policies[resource] = domain.EgressPolicyReference{ResourceID: resource, Name: draft.Record.Name}

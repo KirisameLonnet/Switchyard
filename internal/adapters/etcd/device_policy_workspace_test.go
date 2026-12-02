@@ -44,7 +44,9 @@ func TestDevicePolicyWorkspacePublishesRegisteredHostAndWorkAtomically(t *testin
 	f := newInventoryAuthorityFixture(t)
 	f.source.Kind = domain.InventoryOPNsenseConfigd
 	scope := f.scope.NodeRecoveryScope
-	const actor, native, packageID, reader = "operator", "native-policy", "policy-package-source", "egress-reader"
+	const actor, native, reader = "operator", "native-policy", "egress-reader"
+	createPackage := domain.PolicyPackageCreate{TenantID: scope.TenantID, OperationID: "device-policy-source", Name: "设备策略"}
+	packageID := domain.PolicyPackageID(scope.TenantID, actor, createPackage.OperationID)
 	subject := domain.RoleBindingSubject{TenantID: scope.TenantID, NodeID: scope.NodeID, IngressPointID: f.scope.IngressPointID, SubjectID: "registered-host"}
 	encode := func(value any) []byte {
 		t.Helper()
@@ -125,6 +127,9 @@ func TestDevicePolicyWorkspacePublishesRegisteredHostAndWorkAtomically(t *testin
 	}
 	policyBody := encode(map[string]any{"schemaVersion": "switchyard.intent.v1", "tenantId": scope.TenantID,
 		"defaultAction": map[string]string{"kind": "route", "egress": registeredEgress.EgressID}, "rules": []string{}, "addressGroups": []string{}})
+	if _, err := f.store.ReservePolicyPackageDraft(f.ctx, actor, fence, createPackage, policyBody); err != nil {
+		t.Fatal(err)
+	}
 	storeCommit := func(resource, op string, content []byte, hash string) (controller.CommitResult, error) {
 		r := controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: resource, ActorID: actor, AuthorizationFence: fence,
 			Precondition: controller.CreateIfAbsent, RequestID: op, IdempotencyKey: op, Content: content, PlanHash: hash}
@@ -162,7 +167,7 @@ func TestDevicePolicyWorkspacePublishesRegisteredHostAndWorkAtomically(t *testin
 	r := controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: native, ActorID: actor, AuthorizationFence: fence}
 	if _, err := f.store.StartDevicePolicyTargetRegistration(f.ctx, controller.AtomicCommit{
 		TenantID: scope.TenantID, ResourceID: packageID, ActorID: actor, AuthorizationFence: fence,
-	}, scope, "refuse-existing-resource", auth); !errors.Is(err, ErrDevicePolicyTargetOccupied) {
+	}, scope, "refuse-existing-resource", auth); !errors.Is(err, controller.ErrInvalidRequest) {
 		t.Fatalf("an already published resource was not reserved against admission: %v", err)
 	}
 	registration, err := f.store.StartDevicePolicyTargetRegistration(f.ctx, r, scope, "register-template", auth)
@@ -369,6 +374,10 @@ func TestDevicePolicyWorkspacePublishesRegisteredHostAndWorkAtomically(t *testin
 		TenantID: scope.TenantID, ResourceID: egressResource, ExpectedRevision: 1, Archive: true,
 	}); !errors.Is(err, domain.ErrEgressRegistrationInUse) {
 		t.Fatalf("an active registered path could be archived: %v", err)
+	}
+	if _, err := f.store.UpdatePolicyPackageDraft(f.ctx, actor, fence, domain.PolicyPackageUpdate{TenantID: scope.TenantID,
+		ResourceID: packageID, ExpectedRevision: 1, Archive: true}, controller.CurrentIntentRecord{}); !errors.Is(err, domain.ErrPolicyPackageInUse) {
+		t.Fatalf("a policy still bound to a device could be archived: %v", err)
 	}
 	renamed := "出口改名"
 	if _, err := f.store.UpdateEgressRegistration(f.ctx, actor, fence, domain.UpdateEgressRegistration{

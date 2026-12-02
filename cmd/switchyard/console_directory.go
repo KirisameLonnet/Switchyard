@@ -139,12 +139,12 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 			if err != nil {
 				return domain.ConsoleAccess{}, err
 			}
-			if found && packageRecord.Archived {
-				item.Availability = "archived"
-				continue
-			}
 			if found && packageRecord.Name != "" {
 				item.Alias = packageRecord.Name
+			}
+			if found && packageRecord.Archived {
+				item.Revision, item.Availability = &packageRecord.PublishedRevision, "archived"
+				continue
 			}
 			if found && packageRecord.PublishedRevision == 0 {
 				zero := uint64(0)
