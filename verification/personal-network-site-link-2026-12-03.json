@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-03",
+  "sourceBase": "3f5569c",
+  "scope": "原 22 台虚拟机的常驻 GNS3，8445 控制台和真实登录后的 Chromium。",
+  "link": {
+    "family": "IPv4",
+    "kind": "WireGuard",
+    "companyInterface": "company-router/wg0",
+    "dormInterface": "dorm-router/wg_site",
+    "freshSignedObservation": true,
+    "interfaceConfirmationsUsedActualObservationDigests": true,
+    "browserShowsVerified": true
+  },
+  "traffic": {
+    "nativeProbe": "OpenWrt 站点接口到 OPNsense 站点接口",
+    "icmpSent": 2,
+    "icmpReceived": 2
+  },
+  "screenshot": {
+    "path": "web/design-review/implementation/site-link-real-api.png",
+    "sha256": "5fd1d0408997a5988227be3ea4383efb229dd66d754d467472f1260fcf9ba3be"
+  },
+  "limitations": "重启后通过正式接口核对现有站点接口。仅证明站点隧道的实时互认及端到端 IPv4 探测，未修改路由，未验证三平台联合下发或 DNS。"
+}
