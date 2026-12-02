@@ -108,35 +108,24 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 ) (*v1.ObservedTopologyPath, error) {
 	tenant := query.GetTenantId()
 	subject := query.GetSubjectId()
-	grant, err := q.authorizer.AuthorizeSubjectRead(ctx, actor, tenant, subject)
+	resource := domain.EgressTargetResourceID(tenant, query.GetEgressId())
+	grant, err := q.authorizer.AuthorizeIntentRead(ctx, actor, tenant, resource)
 	if err != nil {
 		return nil, err
 	}
-	fence, err := observedTopologyFence(grant, actor, tenant, subject, domain.AuthOperationInventoryRead)
+	fence, err := observedTopologyFence(grant, actor, tenant, resource, controller.IntentReadOperation)
 	if err != nil {
 		return nil, err
 	}
 	if expected != nil && *expected != fence {
 		return nil, controller.ErrAuthorizationChanged
 	}
-	role, err := q.store.LookupIngressSubject(ctx, tenant, subject, actor, fence)
+	role, err := readObservedTopologyRole(ctx, q, actor, tenant, subject, fence)
 	if err != nil {
 		return nil, err
 	}
 	if role == nil {
 		return nil, controller.ErrIntentNotFound
-	}
-	resource := domain.EgressTargetResourceID(tenant, query.GetEgressId())
-	grant, err = q.authorizer.AuthorizeIntentRead(ctx, actor, tenant, resource)
-	if err != nil {
-		return nil, err
-	}
-	exitFence, err := observedTopologyFence(grant, actor, tenant, resource, controller.IntentReadOperation)
-	if err != nil {
-		return nil, err
-	}
-	if exitFence != fence {
-		return nil, controller.ErrAuthorizationChanged
 	}
 	egress, found, err := q.store.LookupEgressRegistration(ctx, controller.AtomicIntentRead{TenantID: tenant, ResourceID: resource, AuthorizationFence: fence}, nil)
 	if err != nil {
@@ -243,22 +232,65 @@ func observedTopologyFence(grant controller.CommitAuthorization, actor, tenant, 
 		ActorID: actor, TenantID: tenant, ResourceID: resource, Operation: operation}, grant.Decision)
 }
 
-func observedTopologyNodes(ctx context.Context, q inventoryCatalogQuery, actor, tenant string, expected domain.AuthFencePreconditions) ([]compiler.WireGuardTopologyNode, error) {
-	read := func(query domain.InventoryCatalogQuery) (domain.InventoryCatalogView, error) {
-		grant, err := q.authorizer.AuthorizeInventoryCatalog(ctx, actor, query)
+func readObservedTopologyCatalog(ctx context.Context, q inventoryCatalogQuery, actor string, query domain.InventoryCatalogQuery, expected domain.AuthFencePreconditions) (domain.InventoryCatalogView, error) {
+	grant, err := q.authorizer.AuthorizeInventoryCatalog(ctx, actor, query)
+	if err != nil {
+		return domain.InventoryCatalogView{}, err
+	}
+	fence, err := observedTopologyFence(grant, actor, query.TenantID, query.AuthorizationResource(), query.Operation())
+	if err != nil {
+		return domain.InventoryCatalogView{}, err
+	}
+	if fence != expected {
+		return domain.InventoryCatalogView{}, controller.ErrAuthorizationChanged
+	}
+	return q.store.ListInventoryCatalog(ctx, query, actor, fence)
+}
+
+func readObservedTopologyRole(ctx context.Context, q inventoryCatalogQuery, actor, tenant, subject string, expected domain.AuthFencePreconditions) (*etcd.IngressSubjectRegistration, error) {
+	grant, err := q.authorizer.AuthorizeSubjectRead(ctx, actor, tenant, subject)
+	if err == nil {
+		fence, err := observedTopologyFence(grant, actor, tenant, subject, domain.AuthOperationInventoryRead)
 		if err != nil {
-			return domain.InventoryCatalogView{}, err
-		}
-		fence, err := observedTopologyFence(grant, actor, tenant, query.AuthorizationResource(), query.Operation())
-		if err != nil {
-			return domain.InventoryCatalogView{}, err
+			return nil, err
 		}
 		if fence != expected {
-			return domain.InventoryCatalogView{}, controller.ErrAuthorizationChanged
+			return nil, controller.ErrAuthorizationChanged
 		}
-		return q.store.ListInventoryCatalog(ctx, query, actor, fence)
+		return q.store.LookupIngressSubject(ctx, tenant, subject, actor, fence)
 	}
-	nodes, err := read(domain.InventoryCatalogQuery{TenantID: tenant, Kind: domain.InventoryCatalogNodes})
+	if !errors.Is(err, controller.ErrForbidden) {
+		return nil, err
+	}
+	// Use the same node-scoped catalogue that supplies the browser's device
+	// picker. An unknown subject must be indistinguishable from a hidden one.
+	nodes, err := readObservedTopologyCatalog(ctx, q, actor, domain.InventoryCatalogQuery{TenantID: tenant, Kind: domain.InventoryCatalogNodes}, expected)
+	if err != nil {
+		return nil, err
+	}
+	if !nodes.Complete || len(nodes.Nodes) > 32 {
+		return nil, controller.ErrOutcomeUnknown
+	}
+	for _, node := range nodes.Nodes {
+		query := domain.InventoryCatalogQuery{TenantID: tenant, Kind: domain.InventoryCatalogSubjects, NodeID: node.NodeID}
+		catalog, err := readObservedTopologyCatalog(ctx, q, actor, query, expected)
+		if errors.Is(err, controller.ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(catalog.Subjects, func(record domain.InventoryCatalogSubject) bool { return record.SubjectID == subject }); i >= 0 {
+			row := catalog.Subjects[i]
+			return &etcd.IngressSubjectRegistration{TenantID: row.TenantID, NodeID: row.NodeID, IngressPointID: row.IngressPointID,
+				SubjectID: row.SubjectID, Discovery: row.Discovery}, nil
+		}
+	}
+	return nil, controller.ErrForbidden
+}
+
+func observedTopologyNodes(ctx context.Context, q inventoryCatalogQuery, actor, tenant string, expected domain.AuthFencePreconditions) ([]compiler.WireGuardTopologyNode, error) {
+	nodes, err := readObservedTopologyCatalog(ctx, q, actor, domain.InventoryCatalogQuery{TenantID: tenant, Kind: domain.InventoryCatalogNodes}, expected)
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +299,8 @@ func observedTopologyNodes(ctx context.Context, q inventoryCatalogQuery, actor, 
 	}
 	var input []compiler.WireGuardTopologyNode
 	for _, node := range nodes.Nodes {
-		view, err := read(domain.InventoryCatalogQuery{TenantID: tenant, Kind: domain.InventoryCatalogInterfaces,
-			NodeID: node.NodeID, NamespaceID: node.NamespaceID})
+		view, err := readObservedTopologyCatalog(ctx, q, actor, domain.InventoryCatalogQuery{TenantID: tenant, Kind: domain.InventoryCatalogInterfaces,
+			NodeID: node.NodeID, NamespaceID: node.NamespaceID}, expected)
 		if errors.Is(err, controller.ErrForbidden) {
 			continue
 		}

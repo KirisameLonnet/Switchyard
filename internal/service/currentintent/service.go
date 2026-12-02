@@ -42,7 +42,8 @@ func New(auth inventory.Authenticator, query Query) (*Service, error) {
 }
 
 func (s *Service) get(ctx context.Context, in *v1.GetCurrentIntentRequest) (*v1.GetCurrentIntentResponse, error) {
-	if ctx == nil || in == nil || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) {
+	if ctx == nil || in == nil || len(in.ProtoReflect().GetUnknown()) != 0 || !validID(in.TenantId) || !validID(in.ResourceId) ||
+		in.Revision != nil && in.GetRevision() == 0 {
 		return nil, invalid()
 	}
 	if s == nil || nilValue(s.auth) || nilValue(s.query) || ctx.Err() != nil {
@@ -58,7 +59,7 @@ func (s *Service) get(ctx context.Context, in *v1.GetCurrentIntentRequest) (*v1.
 	if err != nil || !validID(principal.ID) {
 		return nil, unavailable()
 	}
-	row, err := s.query.Get(ctx, controller.CurrentIntentRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID})
+	row, err := s.query.Get(ctx, controller.CurrentIntentRequest{TenantID: in.TenantId, ResourceID: in.ResourceId, ActorID: principal.ID, Revision: in.GetRevision()})
 	if ctx.Err() != nil || (err != nil && !zeroRecord(row)) {
 		return nil, unavailable()
 	}
@@ -68,7 +69,8 @@ func (s *Service) get(ctx context.Context, in *v1.GetCurrentIntentRequest) (*v1.
 	if onlyCause(err, controller.ErrIntentNotFound) {
 		return nil, kerrors.NotFound("INTENT_NOT_FOUND", "Intent was not found")
 	}
-	if err != nil || row.TenantID != in.TenantId || row.ResourceID != in.ResourceId || row.Revision == 0 || len(row.Content) == 0 || len(row.Content) > controller.MaxCommitIntentBytes {
+	if err != nil || row.TenantID != in.TenantId || row.ResourceID != in.ResourceId || row.Revision == 0 ||
+		in.Revision != nil && row.Revision != in.GetRevision() || len(row.Content) == 0 || len(row.Content) > controller.MaxCommitIntentBytes {
 		return nil, unavailable()
 	}
 	content := append([]byte(nil), row.Content...)

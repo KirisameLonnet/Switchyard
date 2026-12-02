@@ -280,6 +280,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("binding service: %w", err)
 	}
+	bindingService.WithDeviceSummary((devicePolicyBrowser{authz: authz, store: store}).readDeviceSummary(workService))
 	objectLibraryService, err := objectservice.New(controlAuth, commitService)
 	if err != nil {
 		return fmt.Errorf("object library service: %w", err)

@@ -112,8 +112,8 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
     return order.length ? order.map(id => resources.find(item => item.resourceId === id)?.alias || id).join(' → ') : '仅本节点';
   }
 
-  const editablePolicies = resources.filter(item => item.kind === 'policy' && item.revision && item.revision !== '0' &&
-    item.availability === 'ready' && item.operations.includes('commit-intent'));
+  const editablePolicies = resources.filter(item => item.kind === 'policy' && item.revision !== undefined &&
+    (item.availability === 'ready' || item.availability === 'unpublished') && item.operations.includes('commit-intent'));
 
   return <section className="sy-surface sy-install-detail">
     <h2>核对设备出口路径</h2>

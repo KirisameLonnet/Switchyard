@@ -12,7 +12,11 @@ export type BindingPreview = Schema['switchyard.v1.PreviewRoleBindingResponse'] 
 export type BindingPreviewRequest = Schema['switchyard.v1.PreviewRoleBindingRequest'];
 export type BindingSubmission = Schema['switchyard.v1.SubmitRoleBindingRequest'];
 export type BindingSaved = Schema['switchyard.v1.SubmitRoleBindingResponse'] & { resourceId: string; workId: string; revision: string };
-export type BindingSummary = { subject: BindingSubject; state: SyStatus; current?: BindingCurrent; work?: VerifiedWork; workState?: SyStatus };
+type RegisteredDevicePolicy = Schema['switchyard.v1.RegisteredDevicePolicySummary'];
+export type BindingSummary = {
+  subject: BindingSubject; state: SyStatus; current?: BindingCurrent; work?: VerifiedWork; workState?: SyStatus;
+  devicePolicy?: RegisteredDevicePolicy;
+};
 const client = createClient<paths>({ fetch: request => fetch(request, {
   cache: 'no-store', credentials: 'same-origin', redirect: 'error',
   signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]),
@@ -37,9 +41,11 @@ const readState = (state?: string): SyStatus => ({
   ROLE_BINDING_READ_STATE_AVAILABLE: 'matched', ROLE_BINDING_READ_STATE_FORBIDDEN: 'forbidden',
   ROLE_BINDING_READ_STATE_NOT_FOUND: 'not_found', ROLE_BINDING_READ_STATE_UNKNOWN: 'unknown',
 }[state ?? ''] as SyStatus | undefined) ?? 'unknown';
-export async function getBindings(subjects: BindingSubject[], signal: AbortSignal): Promise<BindingSummary[]> {
+export async function getBindings(subjects: BindingSubject[], signal: AbortSignal, includeDevicePolicy = false): Promise<BindingSummary[]> {
   if (!subjects.length) return [];
-  const { data, response, error } = await client.POST('/v1/role-bindings:batchGet', { body: { subjects }, signal });
+  const { data, response, error } = await client.POST('/v1/role-bindings:batchGet', {
+    body: { subjects, ...(includeDevicePolicy ? { includeDevicePolicy } : {}) }, signal,
+  });
   requireSuccess(response, error);
   if (!Array.isArray(data?.items) || data.items.length !== subjects.length) invalid();
   return data!.items!.map((item, index) => {
@@ -47,8 +53,15 @@ export async function getBindings(subjects: BindingSubject[], signal: AbortSigna
     if (!same(item.subject, subject)) invalid();
     const state = readState(item.state), workState = readState(item.workState);
     if (state !== 'matched') {
-      if (item.current || item.work) invalid();
+      if (item.current || item.work || item.devicePolicy) invalid();
       return { subject, state };
+    }
+    if (item.devicePolicy) {
+      const devicePolicy = item.devicePolicy;
+      if (!includeDevicePolicy || item.current || item.work || typeof devicePolicy.managed !== 'boolean' ||
+          (devicePolicy.managed ? !devicePolicy.policyResourceId || !uint(devicePolicy.policyRevision) || devicePolicy.policyRevision === '0' :
+            !!devicePolicy.policyResourceId || !!devicePolicy.policyRevision && devicePolicy.policyRevision !== '0')) invalid();
+      return { subject, state, devicePolicy };
     }
     const current = readCurrent(item.current, subject);
     const work = item.work && workState === 'matched'
@@ -77,6 +90,18 @@ export async function submitBinding(request: BindingSubmission, resourceId: stri
 }
 export function bindingStatus(summary?: BindingSummary): { status: SyStatus; label?: string } {
   if (!summary) return { status: 'unknown', label: '绑定状态未知' };
+  if (summary.devicePolicy) {
+    const { managed, installationPhase } = summary.devicePolicy;
+    switch (installationPhase) {
+      case 'ROUTED_INSTALLATION_PHASE_CONFIRMED': return { status: 'confirmed', label: managed ? '已确认' : '已解绑' };
+      case 'ROUTED_INSTALLATION_PHASE_CONFLICTED': return { status: 'conflict' };
+      case 'ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION': return { status: 'pending', label: '待确认' };
+      case 'ROUTED_INSTALLATION_PHASE_PARTIAL': return { status: 'pending', label: '部分已确认' };
+      case 'ROUTED_INSTALLATION_PHASE_SUPERSEDED': return { status: 'pending', label: '当前目标已推进' };
+      case 'ROUTED_INSTALLATION_PHASE_UNKNOWN': return { status: 'unknown', label: '安装状态未知' };
+      default: return managed ? { status: 'unknown', label: '安装状态未知' } : { status: 'unbound_rev0' };
+    }
+  }
   if (!summary.current) return { status: summary.state, label: summary.state === 'forbidden' ? '无绑定读取权限' : undefined };
   if (summary.current.revision === '0') return { status: 'unbound_rev0' };
   if (!summary.work) return { status: summary.workState ?? 'unknown', label: summary.workState === 'forbidden' ? '无安装读取权限' : '安装状态未知' };

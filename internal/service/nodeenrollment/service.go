@@ -72,16 +72,21 @@ func (s *Service) authorizeUser(ctx context.Context, tenant string) (string, dom
 	if err != nil {
 		return "", empty, kerrors.ServiceUnavailable("AUTHENTICATION_UNAVAILABLE", "Authentication is unavailable")
 	}
-	grant, err := s.authorize.AuthorizeNodeEnrollment(ctx, principal.ID, tenant)
+	fence, err := s.authorizeActor(ctx, principal.ID, tenant)
+	return principal.ID, fence, err
+}
+
+func (s *Service) authorizeActor(ctx context.Context, actor, tenant string) (domain.AuthFencePreconditions, error) {
+	grant, err := s.authorize.AuthorizeNodeEnrollment(ctx, actor, tenant)
 	if err != nil {
-		return "", empty, enrollmentError(err)
+		return domain.AuthFencePreconditions{}, enrollmentError(err)
 	}
-	use := domain.AuthUseRequest{TenantID: tenant, ActorID: principal.ID, ResourceID: tenant, Operation: domain.AuthOperationNodeEnrollment}
+	use := domain.AuthUseRequest{TenantID: tenant, ActorID: actor, ResourceID: tenant, Operation: domain.AuthOperationNodeEnrollment}
 	fence, err := controller.AuthorizeFenceUse(grant.Fence, grant.Epoch, use, grant.Decision)
 	if err != nil {
-		return "", empty, enrollmentError(err)
+		return domain.AuthFencePreconditions{}, enrollmentError(err)
 	}
-	return principal.ID, fence, nil
+	return fence, nil
 }
 
 func (s *Service) CreateNodeEnrollment(ctx context.Context, req *v1.CreateNodeEnrollmentRequest) (*v1.CreateNodeEnrollmentResponse, error) {
@@ -97,14 +102,12 @@ func (s *Service) CreateNodeEnrollment(ctx context.Context, req *v1.CreateNodeEn
 		if err := s.grantInventoryAccess(ctx, actor, spec); err != nil {
 			return nil, enrollmentError(err)
 		}
-		selected, next, err := s.authorizeUser(ctx, spec.TenantID)
+		// Publishing the node's grants advances the tenant fence. Refresh
+		// authorization under the session lease already held by this request.
+		fence, err = s.authorizeActor(ctx, actor, spec.TenantID)
 		if err != nil {
 			return nil, err
 		}
-		if selected != actor {
-			return nil, enrollmentError(domain.ErrNodeEnrollmentDenied)
-		}
-		fence = next
 	}
 	var raw [domain.NodeEnrollmentCredentialLen]byte
 	if _, err := rand.Read(raw[:]); err != nil {

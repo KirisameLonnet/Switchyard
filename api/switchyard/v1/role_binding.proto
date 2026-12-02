@@ -110,6 +110,8 @@ enum RoleBindingReadState {
 message BatchGetRoleBindingsRequest {
   // At most 20 distinct roles, all within the same tenant and node.
   repeated RoleBindingSubject subjects = 1 [(google.api.field_behavior) = REQUIRED];
+  // Also look up the registered device deployment workspace.
+  bool include_device_policy = 2;
 }
 message RoleBindingSummary {
   RoleBindingSubject subject = 1;
@@ -117,6 +119,13 @@ message RoleBindingSummary {
   GetRoleBindingResponse current = 3;
   RoleBindingReadState work_state = 4;
   GetCommitWorkResponse work = 5;
+  RegisteredDevicePolicySummary device_policy = 6;
+}
+message RegisteredDevicePolicySummary {
+  bool managed = 1;
+  string policy_resource_id = 2;
+  uint64 policy_revision = 3;
+  RoutedInstallationPhase installation_phase = 4;
 }
 message BatchGetRoleBindingsResponse {
   // Independent authorized point reads in request order, not an atomic

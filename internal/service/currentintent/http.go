@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -26,14 +27,28 @@ func RegisterHTTP(server *khttp.Server, service *Service) error {
 			return invalid()
 		}
 		values, err := url.ParseQuery(r.URL.RawQuery)
-		if err != nil || len(values) != 2 || len(values["tenantId"]) != 1 || len(values["resourceId"]) != 1 {
+		if err != nil || len(values["tenantId"]) != 1 || len(values["resourceId"]) != 1 {
 			return invalid()
 		}
 		in := &v1.GetCurrentIntentRequest{TenantId: values.Get("tenantId"), ResourceId: values.Get("resourceId")}
+		var revision uint64
+		if revisions, present := values["revision"]; present {
+			if len(values) != 3 || len(revisions) != 1 {
+				return invalid()
+			}
+			revision, err = strconv.ParseUint(revisions[0], 10, 64)
+			if err != nil || revision == 0 || strconv.FormatUint(revision, 10) != revisions[0] {
+				return invalid()
+			}
+			in.Revision = new(revision)
+		} else if len(values) != 2 {
+			return invalid()
+		}
 		khttp.SetOperation(ctx, v1.OperationCurrentIntentServiceGetCurrentIntent)
 		h := ctx.Middleware(func(ctx context.Context, value any) (any, error) {
 			request, ok := value.(*v1.GetCurrentIntentRequest)
-			if !ok || request == nil || request.TenantId != values.Get("tenantId") || request.ResourceId != values.Get("resourceId") {
+			if !ok || request == nil || request.TenantId != values.Get("tenantId") || request.ResourceId != values.Get("resourceId") ||
+				request.GetRevision() != revision || (request.Revision != nil) != (revision != 0) {
 				return nil, invalid()
 			}
 			return service.get(ctx, request)

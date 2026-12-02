@@ -63,6 +63,10 @@ func ObserveManagementPath(ctx context.Context, path ManagementPath, dataDevice 
 				return nil
 			}},
 	}
+	if path.ClientCertificate != nil {
+		dialer.Config.Certificates = []tls.Certificate{*path.ClientCertificate}
+		dialer.Config.NextProtos = []string{"h2"}
+	}
 	network := "tcp4"
 	if path.Source.Is6() {
 		network = "tcp6"

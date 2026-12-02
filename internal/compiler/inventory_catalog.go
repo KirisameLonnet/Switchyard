@@ -11,7 +11,13 @@ import (
 // same schema, ownership and witness validation used by publication. It never
 // converts a native name into a discovered UUID or fresh reachability claim.
 func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot) ([]domain.InventoryEgressCandidate, error) {
-	manifest, byKind, analysis, err := freezeCompileInputs(tenant, version, snapshots)
+	freeze := freezeCompileInputs
+	if version == OpenWrtPolicyReleaseCompiler {
+		// Cataloguing OpenWrt egresses reads capability witnesses, even when
+		// the caller's inventory-only seed is not a DNS deployment candidate.
+		freeze = freezeCompilationSnapshots
+	}
+	manifest, byKind, analysis, err := freeze(tenant, version, snapshots)
 	if err != nil {
 		return nil, err
 	}

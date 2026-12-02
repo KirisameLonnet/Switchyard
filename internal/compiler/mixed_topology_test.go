@@ -308,4 +308,15 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 			t.Fatal("the plan did not deterministically allocate from the owned pool")
 		}
 	}
+	next := mesh
+	next.BaseRevision++
+	next.Request.Class.Ports = &domain.PortRange{First: 4444, Last: 4444}
+	reprepared, err := PrepareMixedMeshInputs(prepared, next, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, pins, err := readMixedMeshCapabilities(reprepared.Capabilities)
+	if err != nil || len(pins) != 1 || pins[0].BaseRevision != next.BaseRevision || pins[0].Request.Class.Ports.First != 4444 {
+		t.Fatal("a pin from the earlier publication survived preparation of a new revision")
+	}
 }

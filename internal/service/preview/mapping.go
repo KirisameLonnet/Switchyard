@@ -126,7 +126,7 @@ func mapResult(tenant, resource string, result controller.PreviewIntentResult) (
 			pair.seen[id] = true
 		}
 	}
-	impact, err := mapPolicyImpact(diff.Impact, before, after)
+	impact, err := mapPolicyImpact(diff.Impact, before, after, diff.DNSDependent)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func mapResult(tenant, resource string, result controller.PreviewIntentResult) (
 	return &v1.PreviewIntentResponse{TenantId: tenant, ResourceId: resource, BaselineRevision: result.BaselineRevision, BaselineDigest: result.BaselineDigest, CandidateDigest: result.CandidateDigest, Difference: dto}, nil
 }
 
-func mapPolicyImpact(impact compiler.PolicyImpact, before, after map[string]bool) (*v1.PreviewPolicyImpact, error) {
+func mapPolicyImpact(impact compiler.PolicyImpact, before, after map[string]bool, dnsDependent bool) (*v1.PreviewPolicyImpact, error) {
 	if impact.Changed > impact.Classes || impact.Indeterminate > impact.Classes-impact.Changed ||
 		(impact.Changed > 0) != (impact.FirstChange != nil) || (impact.Indeterminate > 0) != (impact.FirstIndeterminate != nil) {
 		return nil, errInvalidResult
@@ -184,7 +184,7 @@ func mapPolicyImpact(impact compiler.PolicyImpact, before, after map[string]bool
 			return nil, errInvalidResult
 		}
 	case compiler.PolicyImpactIndeterminate:
-		if impact.Indeterminate == 0 {
+		if impact.Indeterminate == 0 && (!dnsDependent || impact.Classes != 0) {
 			return nil, errInvalidResult
 		}
 	case compiler.PolicyImpactLimit:
@@ -263,7 +263,7 @@ func mapImpactWitness(witness *compiler.PolicyImpactWitness, before, after map[s
 
 func validChangeField(f string) bool {
 	switch f {
-	case "order", "match.sources", "match.negateSources", "provenance.sources", "match.destinations", "match.negateDestinations", "provenance.destinations", "match.protocols", "match.negateProtocols", "match.destinationPorts", "match.negateDestinationPorts", "action.kind", "action.egress", "action.alternatives":
+	case "order", "match.sources", "match.negateSources", "provenance.sources", "match.destinations", "match.destinationDomainGroups", "match.negateDestinations", "provenance.destinations", "match.protocols", "match.negateProtocols", "match.destinationPorts", "match.negateDestinationPorts", "action.kind", "action.egress", "action.alternatives":
 		return true
 	default:
 		return false

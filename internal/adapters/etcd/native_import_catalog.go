@@ -31,7 +31,18 @@ func (s *Store) LookupNativeImportCapabilities(ctx context.Context, scope domain
 	if err != nil {
 		return empty, err
 	}
-	check, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(inputsKey(keysFor(s.root, request, 0, "")), clientv3.WithKeysOnly())).Commit()
+	keys := keysFor(s.root, request, 0, "")
+	if nativeScope, ok := compiler.PolicyPreparationScope(input); ok && nativeScope == scope {
+		// A device-policy publication may only contain the currently used
+		// sources and paths. Import needs the original owned capability budget.
+		template, _, pins, err := s.readDeviceEgressCatalogTemplate(ctx, request, keys, input, catalog.InputDigest, conditions)
+		if err != nil {
+			return empty, err
+		}
+		input = template
+		conditions = append(conditions, pins...)
+	}
+	check, err := s.txn(ctx).If(uniqueDevicePolicyGuards(conditions)...).Then(clientv3.OpGet(inputsKey(keys), clientv3.WithKeysOnly())).Commit()
 	if err != nil {
 		return empty, controller.ErrOutcomeUnknown
 	}

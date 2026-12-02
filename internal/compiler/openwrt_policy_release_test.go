@@ -112,6 +112,34 @@ func TestOpenWrtPolicyPublicationBindsNativeWitnessAndIndividualSources(t *testi
 		if _, _, err := CompileArtifact("tenant", OpenWrtPolicyReleaseCompiler, dnsSnapshots); !IsDNSPolicyCapabilityRejection(err) {
 			t.Fatalf("DNS accepted without a native profile: %v", err)
 		}
+
+		neutral := c
+		neutral.Model.DNS = nil
+		neutral.Model.Sources = append(neutral.Model.Sources, domain.LinuxForwardBlock{SubjectID: "client", Interface: "eth2", Source: prefix("2001:db8:1::11/128")})
+		neutral.Model.Egresses = append(neutral.Model.Egresses, OpenWrtPolicyEgress{ID: "proxy", LeaseID: "proxy6", Interface: "tun0",
+			Gateway: address("2001:db8:2::1"), Mark: 0x20000, Mask: 0xff0000, Table: 10002, LookupPriority: 82, TerminalPriority: 83, MaxPacketBytes: 1380})
+		neutral.DNSResolver = &domain.OpenWrtDNSResolverProfile{Scope: resolver, IngressDevice: "eth2", ResponseSequence: "response", TimeoutSeconds: 180}
+		neutralBytes, _ := json.Marshal(neutral)
+		dualIntent := strings.Replace(dnsIntent, `"203.0.113.20/32"`, `"203.0.113.20/32","2001:db8:3::20/128"`, 1)
+		candidate := []byte(strings.Replace(dualIntent, `"10.64.10.11/32"`, `"10.64.10.11/32","2001:db8:1::11/128"`, 1))
+		inputs := domain.CompilationInputs{TenantID: "tenant", Capabilities: snapshot(domain.SnapshotCapabilities, neutralBytes), Sources: snapshots[3]}
+		if got, err := OpenWrtDNSPreparationReference(inputs, candidate); err != nil || got != group.Version {
+			t.Fatalf("failed to select the exact browser DNS group: %v", err)
+		}
+		job := domain.PolicyPreparationJob{Scope: scope, Baseline: inputs, Candidate: candidate, OpenWrtDNSGroup: &group}
+		resolved, err := ResolvePreparationIntent(job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		model, err := OpenWrtDNSPreparationModel(job, neutral)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dual, err := CompileOpenWrtPolicyProgram("tenant", resolved.Policy, model)
+		if err != nil || len(dual.Routing.Routes) != 2 ||
+			dual.Routing.Routes[0].Gateway.BitLen() == dual.Routing.Routes[1].Gateway.BitLen() {
+			t.Fatalf("DNS rule did not use both verified address-family leases for the same logical egress: %v", err)
+		}
 	})
 	// A native declaration change must change the identity even when policy
 	// semantics are identical. Neither a source swap nor unknown fields survive.

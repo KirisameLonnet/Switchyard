@@ -31,11 +31,12 @@ type NativeImportCatalogRequest struct {
 }
 
 type NativeImportCatalogRule struct {
-	Sources          []netip.Prefix     `json:"sources"`
-	Destinations     []netip.Prefix     `json:"destinations,omitempty"`
-	Protocols        []uint16           `json:"protocols,omitempty"`
-	DestinationPorts []domain.PortRange `json:"destinationPorts,omitempty"`
-	EgressID         string             `json:"egressId"`
+	Sources           []netip.Prefix     `json:"sources"`
+	Destinations      []netip.Prefix     `json:"destinations,omitempty"`
+	Protocols         []uint16           `json:"protocols,omitempty"`
+	DestinationPorts  []domain.PortRange `json:"destinationPorts,omitempty"`
+	EgressID          string             `json:"egressId"`
+	OutletFingerprint string             `json:"outletFingerprint,omitempty"`
 }
 
 type NativeImportCatalogRow struct {

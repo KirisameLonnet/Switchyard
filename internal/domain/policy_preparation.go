@@ -25,6 +25,7 @@ type PolicyPreparationJob struct {
 	InputsSHA256       string                        `json:"inputsSha256"`
 	Candidate          []byte                        `json:"candidate"`
 	Baseline           CompilationInputs             `json:"baseline"`
+	OpenWrtDNSGroup    *DNSDomainGroup               `json:"openWrtDnsGroup,omitempty"`
 	DevicePolicy       json.RawMessage               `json:"devicePolicy,omitempty"`
 	DevicePolicyChange *DevicePolicyDeploymentChange `json:"devicePolicyChange,omitempty"`
 	DevicePolicyBatch  *DevicePolicyDeploymentBatch  `json:"devicePolicyBatch,omitempty"`
@@ -65,6 +66,7 @@ func (job PolicyPreparationJob) LiveAt(now time.Time) bool {
 func (job PolicyPreparationJob) Valid() bool {
 	batch, hasDevicePolicy := job.DevicePolicyDeployment()
 	if job.DevicePolicyChange != nil && job.DevicePolicyBatch != nil ||
+		job.OpenWrtDNSGroup != nil && (hasDevicePolicy || len(job.DevicePolicy) != 0) ||
 		hasDevicePolicy && (!batch.Valid() || batch.Scope != job.Scope || len(job.DevicePolicy) == 0) ||
 		job.Admission != nil && (!hasDevicePolicy || !job.Admission.ValidFor(job.Scope)) {
 		return false

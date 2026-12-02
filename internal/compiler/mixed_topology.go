@@ -275,6 +275,19 @@ func readMixedMeshCapabilities(capabilities domain.Snapshot) (mixedCapabilityObs
 	return frozen.mixedCapabilityObservation, frozen.Mesh, err
 }
 
+// MeshPolicyDisplayName identifies an initially unpublished policy associated
+// with the operator-registered automatic Linux mesh pools.
+func MeshPolicyDisplayName(inputs domain.CompilationInputs) string {
+	if inputs.Generation == 0 {
+		return ""
+	}
+	data, err := decodeMixedMeshCapabilities(inputs.Capabilities)
+	if err != nil || len(data.MeshPools) == 0 || len(data.OPNsense) != 0 && string(data.OPNsense) != "null" {
+		return ""
+	}
+	return "多跳出口策略"
+}
+
 func decodeMixedMeshCapabilities(snapshot domain.Snapshot) (mixedMeshCapabilities, error) {
 	var frozen mixedMeshCapabilities
 	if !decodeCanonicalArtifact(snapshot.Content, &frozen) || frozen.SchemaVersion != MixedRouteCapabilitiesSchemaV3 ||
@@ -379,6 +392,15 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 	if err != nil {
 		return domain.CompilationInputs{}, err
 	}
+	// Two expired preparations cannot be refreshed one at a time while
+	// preserving each other. Start a new review with only usable evidence.
+	data.Mesh = slices.DeleteFunc(data.Mesh, func(prior MeshRouteInput) bool {
+		if prior.BaseRevision != path.BaseRevision {
+			return true
+		}
+		pin, err := bindMeshPath(inputs.TenantID, prior)
+		return err != nil || !now.Before(pin.VerifiedUntil)
+	})
 	index := slices.IndexFunc(data.Mesh, func(other MeshRouteInput) bool {
 		return path.Request.SubjectID == other.Request.SubjectID && reflect.DeepEqual(path.Request.Class, other.Request.Class)
 	})
@@ -394,9 +416,6 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 			return inputs, nil
 		}
 		data.Mesh[index] = path
-	}
-	for i := range data.Mesh {
-		data.Mesh[i].BaseRevision = path.BaseRevision
 	}
 	data.SchemaVersion = MixedRouteCapabilitiesSchemaV3
 	content, err := json.Marshal(data)

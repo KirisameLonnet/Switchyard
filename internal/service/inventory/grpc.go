@@ -92,6 +92,9 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 		return proto.Marshal(response)
 	case *v1.PollPolicyPreparationResponse, *v1.ReportPolicyPreparationResponse, *v1.PollDevicePolicyTargetResponse, *v1.ReportDevicePolicyTargetResponse:
 		return proto.Marshal(value.(proto.Message))
+	case *v1.PollEnrolledDevicePolicyInstallResponse, *v1.RecordOPNsenseReceiptResponse, *v1.RecordOPNsenseReadinessResponse,
+		*v1.RecordOPNsenseConflictResponse, *v1.RecordOpenWrtRoutedReceiptResponse, *v1.RecordOpenWrtPolicyReadinessResponse:
+		return proto.Marshal(value.(proto.Message))
 	default:
 		return nil, fmt.Errorf("invalid inventory response")
 	}

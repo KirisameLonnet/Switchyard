@@ -208,6 +208,38 @@ func (s devicePolicyBrowser) open(ctx khttp.Context) error {
 	return ctx.Result(http.StatusOK, output)
 }
 
+func (s devicePolicyBrowser) readDeviceSummary(work binding.WorkReader) binding.DeviceSummaryReader {
+	return func(ctx context.Context, actor string, subject domain.RoleBindingSubject) (*v1.RegisteredDevicePolicySummary, error) {
+		scope, err := s.roleScope(ctx, actor, subject, false)
+		if errors.Is(err, controller.ErrIntentNotFound) {
+			return nil, nil // Operator-registered roles use the legacy binding store.
+		}
+		if err != nil {
+			return nil, devicePolicyError(err)
+		}
+		current, found, err := s.store.LookupDevicePolicyRoleDeployment(ctx, actor, scope, subject, s.authz)
+		if err != nil {
+			return nil, devicePolicyError(err)
+		}
+		summary := &v1.RegisteredDevicePolicySummary{}
+		if !found {
+			return summary, nil
+		}
+		if intent := current.Version.Intent; intent.Managed {
+			summary.Managed, summary.PolicyResourceId, summary.PolicyRevision = true, intent.Policy.ResourceID, intent.Policy.Revision
+		}
+		// The role can be read independently of its deployment history.
+		entry, workErr := work.GetCommitWorkForActor(ctx, actor, &v1.GetCommitWorkRequest{
+			TenantId: scope.TenantID, ResourceId: current.ResourceID, WorkId: current.WorkID,
+		})
+		if workErr == nil && entry != nil && entry.TenantId == scope.TenantID && entry.ResourceId == current.ResourceID &&
+			entry.WorkId == current.WorkID && entry.Revision == current.TargetRevision && entry.PlanHash == current.PlanHash {
+			summary.InstallationPhase = entry.GetRoutedInstallation().GetPhase()
+		}
+		return summary, nil
+	}
+}
+
 func (s devicePolicyBrowser) prepare(ctx khttp.Context) error {
 	var in v1.PrepareDevicePolicyRequest
 	if err := bindPolicyPackageHTTP(ctx, &in, 48<<10); err != nil {

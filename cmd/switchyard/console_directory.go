@@ -146,7 +146,7 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 			if found && packageRecord.Name != "" {
 				item.Alias = packageRecord.Name
 			}
-			if found && packageRecord.Revision != 0 && packageRecord.PublishedRevision == 0 {
+			if found && packageRecord.PublishedRevision == 0 {
 				zero := uint64(0)
 				item.Revision, item.Availability = &zero, "unpublished"
 				continue
@@ -176,7 +176,7 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 	// A concurrent revocation must not return a mixture of old discovery and
 	// newly read policies under a different authorization revision.
 	q.roleNames(ctx, actor, tenant, access.Resources)
-	q.deviceDeploymentNames(ctx, actor, tenant, access.Resources)
+	q.inventoryResourceNames(ctx, actor, tenant, access.Resources)
 	latest, err := q.authorizer.ConsoleAccess(ctx, actor, tenant)
 	if err != nil {
 		return domain.ConsoleAccess{}, err
@@ -187,14 +187,20 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 	return access, nil
 }
 
-func (q consoleDirectoryQuery) deviceDeploymentNames(ctx context.Context, actor, tenant string, resources []domain.ConsoleResourceAccess) {
+func (q consoleDirectoryQuery) inventoryResourceNames(ctx context.Context, actor, tenant string, resources []domain.ConsoleResourceAccess) {
+	nodes := map[string]*domain.ConsoleResourceAccess{}
 	deployments := map[string]*domain.ConsoleResourceAccess{}
 	for i := range resources {
-		if resources[i].Kind == "device-deployment" {
+		switch resources[i].Kind {
+		case "node":
+			if resources[i].Alias == "" {
+				nodes[resources[i].ResourceID] = &resources[i]
+			}
+		case "device-deployment":
 			deployments[resources[i].ResourceID] = &resources[i]
 		}
 	}
-	if len(deployments) == 0 {
+	if len(nodes) == 0 && len(deployments) == 0 {
 		return
 	}
 	catalog := inventoryCatalogQuery{store: q.store, authorizer: q.authorizer}
@@ -203,7 +209,13 @@ func (q consoleDirectoryQuery) deviceDeploymentNames(ctx context.Context, actor,
 		return
 	}
 	for scope, details := range view.NodeDetails {
-		if item := deployments[domain.EnrolledPolicyTargetResourceID(scope)]; item != nil && details.Alias != "" {
+		if details.Alias == "" {
+			continue
+		}
+		if item := nodes[scope.NodeID]; item != nil {
+			item.Alias = details.Alias
+		}
+		if item := deployments[domain.EnrolledPolicyTargetResourceID(scope)]; item != nil {
 			item.Alias = details.Alias + " · 设备策略"
 		}
 	}

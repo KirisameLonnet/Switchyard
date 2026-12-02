@@ -110,7 +110,7 @@ func PreparePolicy(ctx context.Context, candidate PolicyCandidate) (PolicyPrepar
 	if err != nil || observationDigest(original) != before.DefinitionsDigest {
 		return empty, errors.Join(ErrChanged, err)
 	}
-	dns, err := prepareOpenWrtPolicyDNS(ctx, candidate.Program.DNS, original)
+	dns, err := prepareOpenWrtPolicyDNS(ctx, candidate, original)
 	if err != nil {
 		return empty, err
 	}

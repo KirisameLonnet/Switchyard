@@ -79,7 +79,7 @@ module.exports = async (page, mode, stage) => {
   await page.reload();
   await page.getByRole('tab',{name:'服务组',exact:true}).click();
   await page.getByRole('button',{name:'编辑服务组',exact:true}).click();
-  await drawer.getByDisplayValue('HTTPS').waitFor();
+  assert.equal(await drawer.getByLabel('服务名称',{exact:true}).inputValue(),'HTTPS');
   assert.equal(await drawer.getByLabel('目标端口',{exact:true}).inputValue(),'443');
  }
  console.log(`PASS ${route} real browser: directory, exact registered sources, preview, persisted write with lost ACK, original-request retry and authoritative reread.`);

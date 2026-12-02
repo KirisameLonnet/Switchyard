@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-02",
+  "coverage": "fresh-linux-enrollment-and-passive-device-discovery",
+  "environment": {
+    "platform": "GNS3 中隔离的 Alpine Linux 网关",
+    "agentSha256": "90c42181f82af4cf660feece31f78c6a23de513fedb5e0f466adc8f4a65c929c",
+    "enrollment": "Ory 登录后的真实浏览器签发一次性接入凭据。实验脚本保留真实凭据、控制器证书和服务启动步骤，使用已核对摘要的当前构建和独立状态目录。",
+    "lan": "独立 veth 和 Linux 网络命名空间内真实 DHCPv4 客户端。dnsmasq 在试验接口提供本地租约。",
+    "wireguard": "独立 Linux 原生 WireGuard 隧道，实际完成握手和 ICMP 往返。"
+  },
+  "verified": {
+    "realBrowser": true,
+    "freshEnrollment": true,
+    "discoveryWithoutClientInterfaceFlag": true,
+    "independentIngressInterfaceIDs": true,
+    "lan": {
+      "protocol": "DHCPv4",
+      "actualLease": true,
+      "visible": true
+    },
+    "wireGuard": {
+      "nativePeer": true,
+      "actualHandshake": true,
+      "visible": true
+    }
+  },
+  "attachments": [
+    {
+      "kind": "lan",
+      "interfaceId": "e9ad19c7-c1ed-4467-a676-7ce01b072c80",
+      "interface": "swy-disc-lan",
+      "candidateId": "1fc83a1f5699dbfeb650efaf475c289381aa3dbac7fc05b48deeb068e2628ab9",
+      "addresses": [
+        "198.18.254.6/32"
+      ],
+      "coverage": [
+        "dhcp-v4",
+        "neighbor-v4"
+      ],
+      "ingressPointId": "node",
+      "observationSha256": "ca56b05ee0c241d740de6b2b1a687f1c7a239833358e0d6c9799ef815061fce2",
+      "collectedAt": "2026-12-02T10:41:25.332665193Z"
+    },
+    {
+      "kind": "wireguard",
+      "interfaceId": "dd785512-24a7-4b16-a1c1-5b2eaba597c7",
+      "interface": "swy-disc-wg",
+      "candidateId": "55afba6cbe3c3231e39bd9a93ba0216ebf2a77b5ac75c60ad96f4956d90f150e",
+      "addresses": [
+        "198.18.254.18/32"
+      ],
+      "coverage": [
+        "wireguard-allowed-ips"
+      ],
+      "ingressPointId": "node",
+      "observationSha256": "ca56b05ee0c241d740de6b2b1a687f1c7a239833358e0d6c9799ef815061fce2",
+      "collectedAt": "2026-12-02T10:41:25.332665193Z"
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "web/design-review/implementation/enrollment-passive-ready-real-api.png",
+      "sha256": "a26f86be52d8b63334bcbe28ea16f7d00dc23a96976f26959f8d605a4d46aa09"
+    },
+    {
+      "path": "web/design-review/implementation/enrollment-passive-clients-real-api.png",
+      "sha256": "2e7f7e9444cde3d031001a2c1515f985b27291cd48b584f6693e13f756976e1b"
+    }
+  ],
+  "scope": "本次浏览器实测涵盖 Linux。OpenWrt 和 OPNsense 沿用同一被动证据规则，分别通过相关 Go 测试及 FreeBSD 目标构建。"
+}

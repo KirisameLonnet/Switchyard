@@ -273,7 +273,9 @@ if [ "$mode" = serve-recovery-quorum ] || [ "$mode" = serve-routed-authority ] |
   ory_nano_cpus=4000000000
   ory_pids=256
 fi
-ory=$(docker create --pull=never --network "container:$pg" -e SWITCHYARD_SPLIT_SERVE="${SWITCHYARD_SPLIT_SERVE:-0}" --memory="$ory_memory" --cpus="$ory_cpus" --pids-limit="$ory_pids" --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve --sqa-opt-out -c /tmp/kratos.yaml)
+ory_shm=''
+if [ "${SWITCHYARD_MESH_CONSOLE:-0}" = 1 ]; then ory_shm=--shm-size=256m; fi
+ory=$(docker create --pull=never --network "container:$pg" -e SWITCHYARD_SPLIT_SERVE="${SWITCHYARD_SPLIT_SERVE:-0}" --memory="$ory_memory" --cpus="$ory_cpus" --pids-limit="$ory_pids" ${ory_shm:+"$ory_shm"} --tmpfs /home/ory:rw,nosuid,nodev,size=8m --tmpfs /var/lib/sqlite:rw,nosuid,nodev,size=8m "$oryimage" serve --sqa-opt-out -c /tmp/kratos.yaml)
 case "$ory" in *[!0-9a-f]*|'') ory=''; echo 'invalid Kratos container id' >&2; exit 1;; esac
 state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.PidsLimit}}' "$ory")
 if [ "$state" != "container:$pg|0|0|0|0|$ory_memory|$ory_nano_cpus|$ory_pids" ]; then printf 'Kratos isolation check failed: %s\n' "$state" >&2; exit 1; fi
@@ -521,7 +523,7 @@ start_control_bridge() {
 
 run_control_browser() {
   browser_timeout=65s
-  if [ "${SWITCHYARD_BINDING_CONSOLE:-0}" = 1 ]; then browser_timeout=120s; fi
+  if [ "${SWITCHYARD_BINDING_CONSOLE:-0}" = 1 ] || [ "${SWITCHYARD_POLICY_HISTORY_BROWSER:-0}" = 1 ]; then browser_timeout=120s; fi
   ready=0
   for attempt in $(seq 1 400); do
     if [ -S "$work/bridge/control.sock" ] && docker exec --user 10000 "$ory" test -f /tmp/console-ready; then ready=1; break; fi
@@ -537,7 +539,7 @@ run_control_browser() {
   spki=$(openssl x509 -in "$work/cert.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)
   TEST_BRIDGE_SOCKET="$work/bridge/control.sock" TEST_CERT="$work/cert.pem" TEST_CERT_SPKI="$spki" \
     TEST_CHROMIUM="$SWITCHYARD_CHROMIUM" TEST_PASSWORD_FILE="$work/password" TEST_HELPER="$work/browser-helper" \
-    TEST_BINDING_CONSOLE="${SWITCHYARD_BINDING_CONSOLE:-0}" TEST_INVENTORY_CONSOLE="$mode" TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" TEST_BRIDGE_GROUP="$bridge_group" \
+    TEST_BINDING_CONSOLE="${SWITCHYARD_BINDING_CONSOLE:-0}" TEST_POLICY_HISTORY="${SWITCHYARD_POLICY_HISTORY_BROWSER:-0}" TEST_INVENTORY_CONSOLE="$mode" TEST_ROUTED_CONSOLE="$routed_console" TEST_STAGE_DIRECTORY="$work/bridge" TEST_BRIDGE_GROUP="$bridge_group" \
     TEST_RUNNER="$root/internal/integration/orybrowser/control.cjs" timeout --signal=TERM --kill-after=5s "$browser_timeout" unshare -Urn sh -c '
       set -eu
       ip link set lo up
@@ -668,6 +670,11 @@ elif [ "$mode" = serve-linux-stage-return ]; then
   control_test=''
 elif [ "$mode" = serve-inventory-console ]; then
   start_control_bridge
+  if [ "${SWITCHYARD_MESH_CONSOLE:-0}" = 1 ]; then
+    . "$root/internal/integration/orykratos/mesh_console_fixture.sh"
+    run_mesh_console
+    exit 0
+  fi
   if [ "$console_debug" = 1 ]; then
     . "$root/internal/integration/orykratos/console_debug.sh"
     run_console_debug
@@ -724,13 +731,18 @@ elif [ "$catalog_console" = 1 ]; then
   control_test=''
 elif [ "$mode" = serve-console ]; then
   start_control_bridge
-  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
+  docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
+    -e SWITCHYARD_POLICY_HISTORY_BROWSER="${SWITCHYARD_POLICY_HISTORY_BROWSER:-0}" "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 100s &
   control_test=$!
-  sync_console_history_revocation &
-  browser_sync=$!
+  if [ "${SWITCHYARD_POLICY_HISTORY_BROWSER:-0}" != 1 ]; then
+    sync_console_history_revocation &
+    browser_sync=$!
+  fi
   run_control_browser
-  wait "$browser_sync"
-  browser_sync=''
+  if [ -n "$browser_sync" ]; then
+    wait "$browser_sync"
+    browser_sync=''
+  fi
   docker exec --user 10000 "$ory" sh -c 'printf "verified\n" > /tmp/console-done'
   wait "$control_test"
   control_test=''

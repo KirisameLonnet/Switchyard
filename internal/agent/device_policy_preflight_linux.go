@@ -38,7 +38,7 @@ func PrepareOpenWrtDevicePolicy(ctx context.Context, intent domain.ResolvedPolic
 		}
 		beforeDefinitions, beforeForward, beforeClassifier = observed.DefinitionsDigest, observed.ForwardDigest, observed.ClassifierDigest
 	}
-	fresh, err := PrepareOpenWrtPolicyCandidate(ctx, intent, next.Model, next.Candidate.Paths)
+	fresh, err := PrepareOpenWrtPolicyCandidate(ctx, intent, next.Model, next.Candidate.Paths, nil)
 	if err != nil {
 		return empty, err
 	}

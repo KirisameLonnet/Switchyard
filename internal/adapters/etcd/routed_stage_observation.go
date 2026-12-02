@@ -55,7 +55,11 @@ func (s *Store) ClaimRouteStageObservation(ctx context.Context, proof domain.Sig
 	if err != nil || !bytes.Equal(raw, state.confirmed.Value) || !state.checks.fresh() {
 		return nil, domain.ErrRouteStageObservation
 	}
-	verified, err := s.txn(ctx).If(state.checks.conditions...).Then(clientv3.OpGet(state.key)).Commit()
+	conditions, err := compactGuardComparisons(state.checks.conditions)
+	if err != nil {
+		return nil, domain.ErrRouteStageObservation
+	}
+	verified, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(state.key)).Commit()
 	if err != nil || !verified.Succeeded || !state.checks.fresh() {
 		return nil, domain.ErrRouteStageObservation
 	}
@@ -139,6 +143,10 @@ func (s *Store) RecordRouteStageObservation(ctx context.Context, signed domain.S
 		}
 		conditions = append(conditions, history)
 		writes = append(writes, clientv3.OpDelete(state.conflictKey))
+	}
+	conditions, err = compactGuardComparisons(conditions)
+	if err != nil {
+		return domain.ErrRouteStageObservation
 	}
 	written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	if err != nil || !written.Succeeded {

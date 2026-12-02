@@ -17,7 +17,7 @@ import (
 // new route class against pre-authorized native declarations and live routing.
 // It does not alter the network, reserve a permit, or persist an installation.
 func PrepareOpenWrtPolicyCandidate(ctx context.Context, intent domain.ResolvedPolicy, model compiler.OpenWrtPolicyModel,
-	nativeLeases []domain.OpenWrtPolicyRouteLease,
+	nativeLeases []domain.OpenWrtPolicyRouteLease, previousDNS *domain.OpenWrtDNSPolicy,
 ) (compiler.OpenWrtPolicyCapabilities, error) {
 	var empty compiler.OpenWrtPolicyCapabilities
 	if ctx == nil || model.OwnerTenant != intent.TenantID || !model.Lease.Valid() {
@@ -49,6 +49,7 @@ func PrepareOpenWrtPolicyCandidate(ctx context.Context, intent domain.ResolvedPo
 	if err != nil {
 		return empty, err
 	}
+	candidate.PreviousDNS = previousDNS
 	preparation, err := openwrt.PreparePolicy(ctx, candidate)
 	if err != nil {
 		return empty, err

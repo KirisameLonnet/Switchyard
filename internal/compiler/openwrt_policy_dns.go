@@ -41,19 +41,27 @@ func ValidateOpenWrtDNSIntent(analysis domain.IntentAnalysis, model OpenWrtPolic
 	if model.DNS == nil {
 		return ValidateDNSPolicyTarget(analysis, OpenWrtPolicyReleaseCompiler, model.NodeID)
 	}
-	policy := analysis.Resolved.Policy
 	dns := model.DNS
-	if len(analysis.DNSConditions) != 1 || len(policy.Rules) != 1 || policy.Default == nil || policy.Default.Kind != domain.ActionBlock ||
-		policy.Rules[0].Action.Kind != domain.ActionRoute || len(policy.Rules[0].Action.Alternatives) != 0 ||
-		len(analysis.DNSConditions[0].Groups) != 1 || analysis.DNSConditions[0].Groups[0] != dns.Group.Version ||
-		analysis.DNSConditions[0].RuleID != policy.Rules[0].ID || dns.Scope.Node.TenantID != model.OwnerTenant ||
+	if !supportsFirstOpenWrtDNSRule(analysis) || analysis.DNSConditions[0].Groups[0] != dns.Group.Version ||
+		dns.Scope.Node.TenantID != model.OwnerTenant ||
 		len(dns.Routes) == 0 || slices.ContainsFunc(dns.Routes, func(binding domain.LinuxDNSBinding) bool {
 		return binding.RuleID != analysis.DNSConditions[0].RuleID || binding.Group != dns.Group.Version
 	}) {
-		return CompileDiagnostic{Code: "unsupported-capability", Field: dnsPolicyTargetField, NodeID: model.NodeID,
-			Details: "this OpenWrt DNS profile supports one scoped domain route to one verified egress with a block default"}
+		return openWrtDNSProfileError(model.NodeID)
 	}
 	return nil
+}
+
+func supportsFirstOpenWrtDNSRule(analysis domain.IntentAnalysis) bool {
+	policy := analysis.Resolved.Policy
+	return len(analysis.DNSConditions) == 1 && len(policy.Rules) == 1 && policy.Default != nil && policy.Default.Kind == domain.ActionBlock &&
+		policy.Rules[0].Action.Kind == domain.ActionRoute && len(policy.Rules[0].Action.Alternatives) == 0 &&
+		len(analysis.DNSConditions[0].Groups) == 1 && analysis.DNSConditions[0].RuleID == policy.Rules[0].ID
+}
+
+func openWrtDNSProfileError(node string) error {
+	return CompileDiagnostic{Code: "unsupported-capability", Field: dnsPolicyTargetField, NodeID: node,
+		Details: "this OpenWrt DNS profile supports one scoped domain route to one verified egress with a block default"}
 }
 
 func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedProgram, error) {
@@ -123,11 +131,31 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 }
 
 func ValidOpenWrtDNSPreparation(p domain.OpenWrtPolicyPreparation) bool {
-	if p.Candidate.Program.DNS == nil {
+	next, previous := p.Candidate.Program.DNS, p.Candidate.PreviousDNS
+	if next == nil && previous == nil {
 		return p.DNS == nil
 	}
+	if previous != nil {
+		matcher, err := NewDNSDomainMatcher(previous.Group)
+		if err != nil || matcher.Group().Version != previous.Group.Version ||
+			previous.Scope.Node.TenantID != previous.Group.Version.TenantID ||
+			!validDNSResolver(previous.Scope) || previous.Scope.Node.NodeID != p.Candidate.Program.Routing.NodeID ||
+			previous.Scope.Node.NamespaceID != p.Candidate.Program.Routing.NamespaceID ||
+			!validLinuxInterface(previous.IngressDevice) || previous.IngressDevice != p.Expected.L3Device ||
+			!validPlanID(previous.ResponseSequence) || previous.TimeoutSeconds == 0 || previous.TimeoutSeconds > 86400 ||
+			len(previous.ClientNetworks) == 0 || len(previous.ClientNetworks) > 64 ||
+			next == nil && p.Candidate.Program.RemovalOf == "" {
+			return false
+		}
+		if next != nil && (next.Scope != previous.Scope || next.IngressDevice != previous.IngressDevice ||
+			next.ResponseSequence != previous.ResponseSequence || next.TimeoutSeconds != previous.TimeoutSeconds ||
+			!slices.Equal(next.ClientNetworks, previous.ClientNetworks)) {
+			return false
+		}
+	}
 	return p.DNS != nil && ValidOpenWrtDNSConfigName(p.DNS.ConfigFilename) && validPathDigest(p.DNS.ConfigDigest) &&
-		validPathDigest(p.DNS.OriginalDigest) && validPathDigest(p.DNS.CandidateDigest) && p.DNS.OriginalDigest != p.DNS.CandidateDigest
+		validPathDigest(p.DNS.OriginalDigest) && validPathDigest(p.DNS.CandidateDigest) &&
+		(p.DNS.OriginalDigest != p.DNS.CandidateDigest || previous != nil && next != nil)
 }
 
 func ValidOpenWrtDNSConfigName(name string) bool {

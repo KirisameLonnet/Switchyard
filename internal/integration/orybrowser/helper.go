@@ -28,6 +28,7 @@ const limit = 128 << 10
 
 var asset = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 var identityID = regexp.MustCompile(`^[a-f0-9-]{36}$`)
+var relayLifetime = 30 * time.Second
 
 func main() {
 	log.SetOutput(io.Discard)
@@ -43,6 +44,9 @@ func main() {
 	case "bridge-routed-control":
 		err = bridge("/bridge/control.sock", "127.0.0.1:8443", isolatedRoutedWork(), controlSocketMode())
 	case "bridge-personal":
+		err = bridgePersonal()
+	case "bridge-mesh":
+		relayLifetime = 3 * time.Minute
 		err = bridgePersonal()
 	case "relay-control":
 		err = relayControl()
@@ -182,13 +186,13 @@ func relay(l net.Listener, network, address string) error {
 			go func() {
 				defer func() { <-sem }()
 				defer c.Close()
-				_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+				_ = c.SetDeadline(time.Now().Add(relayLifetime))
 				upstream, e := net.DialTimeout(network, address, 2*time.Second)
 				if e != nil {
 					return
 				}
 				defer upstream.Close()
-				_ = upstream.SetDeadline(time.Now().Add(30 * time.Second))
+				_ = upstream.SetDeadline(time.Now().Add(relayLifetime))
 				done := make(chan struct{}, 1)
 				go func() {
 					_, _ = io.Copy(upstream, c)

@@ -14,13 +14,18 @@ type ImportInput = Schema['switchyard.v1.StartNativePolicyImportRequest'];
 type ImportView = Schema['switchyard.v1.NativePolicyImportView'];
 type NativeSource = Schema['switchyard.v1.NativePolicyImportSource'];
 type NativeRule = Schema['switchyard.v1.NativeImportSelectionRow'];
+type NativeEgress = Schema['switchyard.v1.NativeImportEgressOption'];
 type Node = NonNullable<CatalogItem['node']>;
 type Subject = NonNullable<CatalogItem['subject']>;
 const client = createClient<paths>({ fetch: request => fetch(request, {
   cache: 'no-store', credentials: 'same-origin', redirect: 'error',
   signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]),
 }) });
-const formats: Record<string, string> = { uci: 'OpenWrt · UCI', pf: 'OPNsense · PF', bird: 'BIRD' };
+const formats: Record<string, string> = {
+  'uci-network.v1': 'OpenWrt · UCI',
+  'opnsense-filter.v1': 'OPNsense · PF',
+  'bird-static.v1': 'BIRD',
+};
 const kinds: Record<string, string> = { 'policy-route': '策略路由', 'firewall-rule': '防火墙规则', 'static-route': '静态路由' };
 const messages: Record<string, string> = {
   stale: '设备配置已更新，请重新读取。',
@@ -42,10 +47,11 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
   const [catalog, setCatalog] = useState<ImportView>();
   const [selectedRules, setSelectedRules] = useState<string[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [egresses, setEgresses] = useState<string[]>([]);
+  const [egresses, setEgresses] = useState<NativeEgress[]>([]);
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [selectedEgresses, setSelectedEgresses] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sourceRefresh, setSourceRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [mapping, setMapping] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -86,7 +92,7 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
       setSources(reported); setSourceId(reported[0]?.sourceId); setConnected(!!data?.connected);
     }).catch(error => { if (!abort.signal.aborted) failed(error); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [chosenNode, tenantId]);
+  }, [chosenNode, tenantId, sourceRefresh]);
 
   useEffect(() => {
     if (!query || !mapping) return;
@@ -98,8 +104,25 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
       client.GET('/v1/native-import/egresses', { params: { query }, signal: abort.signal }),
     ]).then(([rows, { data, response }]) => {
       if (!response.ok) throw new ControlError(response.status);
-      setSubjects(rows.flatMap(({ subject }) => subject?.subjectId && subject.ingressPointId ? [subject] : []));
-      setEgresses((data?.egresses ?? []).flatMap(exit => exit.id ? [exit.id] : []));
+      const devices = rows.flatMap(({ subject }) => subject?.subjectId && subject.ingressPointId ? [subject] : []);
+      const rules = catalog?.rows?.filter(row => selectedRules.includes(row.selectionId ?? ''))
+        .flatMap(row => row.rules ?? []) ?? [];
+      const exactSources = new Set(rules.flatMap(rule => rule.sources ?? [])
+        .filter(prefix => prefix.endsWith('/32') || prefix.endsWith('/128')));
+      const matched = [...exactSources].flatMap(source => {
+        const matches = devices.filter(device => device.observedAddresses?.includes(source));
+        return matches.length === 1 && matches[0].subjectId ? [matches[0].subjectId] : [];
+      });
+      setSubjects(devices);
+      setSelectedSubjects([...new Set(matched)]);
+      const outlets = (data?.egresses ?? []).filter(exit => exit.id && (exit.displayName || exit.nativeInterface));
+      const matchedOutlets = rules.flatMap(({ outletFingerprint }) => {
+        if (!outletFingerprint) return [];
+        const matches = outlets.filter(outlet => outlet.outletFingerprints?.includes(outletFingerprint));
+        return matches.length === 1 ? [matches[0].id!] : [];
+      });
+      setEgresses(outlets);
+      setSelectedEgresses([...new Set(matchedOutlets)]);
     }).catch(error => { if (!abort.signal.aborted) failed(error); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
   }, [mapping, chosenNode, tenantId]);
@@ -164,7 +187,8 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
         onClick={() => { setMapping(true); setProblem(undefined); }}>映射设备与出口</Button>}
       {target && mapping && <Button type="primary" loading={busy} disabled={loading || !selectedSubjects.length || !selectedEgresses.length || !target.saved.sha256}
         onClick={() => void run(true)}>复制为草稿</Button>}
-      {!target && importable && query && resources.some(resource => resource.kind === 'policy' && resource.operations.includes('commit-intent')) &&
+      {!target && importable && query && resources.some(resource => resource.kind === 'policy' && resource.operations.includes('commit-intent') ||
+        resource.resourceId === tenantId && resource.operations.includes('manage-tenant')) &&
         <Button type="primary" href={`/policies?${new URLSearchParams({ tenantId, nativeNodeId: query.nodeId })}`}>前往策略包导入</Button>}
     </Space></div>}>
     <div className="sy-binding-flow">
@@ -176,11 +200,12 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
             <Form.Item label="节点"><Select value={chosenNode} onChange={setChosenNode} options={nodes.map(row =>
               ({ value: nodeKey(row), label: row.alias || row.nodeId }))} loading={loading && !nodes.length} disabled={busy} placeholder="选择节点" /></Form.Item>}
           <Form.Item label="配置来源"><Select value={sourceId} onChange={id => { setSourceId(id); setCatalog(undefined); setSelectedRules([]); }}
-            options={(sources ?? []).map(source => ({ value: source.sourceId, label: formats[source.format ?? ''] ?? source.format ?? source.sourceId }))}
+            options={(sources ?? []).map(source => ({ value: source.sourceId, label: formats[source.format ?? ''] ?? '其他原有配置' }))}
             loading={loading} disabled={busy || !sources?.length} placeholder="选择配置来源" /></Form.Item>
         </Form>
         {!loading && sources?.length === 0 && <InlineStateBanner status={connected ? 'unsupported' : 'stale'}
-          title={connected ? '该节点没有可读取的配置来源' : '暂未收到节点报告'} />}
+          title={connected ? '该节点没有可读取的配置来源' : '暂未收到节点报告'}
+          actions={<Button size="small" onClick={() => setSourceRefresh(value => value + 1)}>刷新来源</Button>} />}
         {catalog && <Table<NativeRule> className="sy-table" size="small" pagination={false} rowKey={row => row.selectionId!}
           dataSource={catalog.rows ?? []} locale={{ emptyText: '没有可显示的原有规则' }} scroll={{ x: 520 }}
           rowSelection={target ? { selectedRowKeys: selectedRules, onChange: keys => setSelectedRules(keys.map(String)),
@@ -196,17 +221,20 @@ export function NativePolicyImport({ tenantId, target, resources, preferredNode,
           ]} />}
         {!!catalog?.unavailableCount && <InlineStateBanner status="unsupported" title={`${catalog.unavailableCount} 条规则无法转换`} />}
       </> : <Form layout="vertical" requiredMark={false}>
-        <InlineStateBanner status="confirmed" title={`已选择 ${selectedRules.length} 条原有规则`}>
-          选中的规则将加入当前策略包草稿，设备继续使用现有配置。
-        </InlineStateBanner>
+        <div className="sy-binding-impact">将 {selectedRules.length} 条原有规则复制到草稿，设备继续使用现有配置。</div>
         <Form.Item label="对应设备"><Select mode="multiple" value={selectedSubjects} onChange={setSelectedSubjects}
-          optionFilterProp="label" maxTagCount="responsive" disabled={loading || busy} options={subjects.map(subject => ({
+          aria-label="对应设备" placeholder="选择已登记设备" loading={loading} optionFilterProp="label" maxTagCount="responsive"
+          disabled={loading || busy} options={subjects.map(subject => ({
             label: subject.alias || subject.observedName || subject.observedAddresses?.[0] || subject.ingressPointId, value: subject.subjectId,
           }))} notFoundContent="该节点暂无已登记设备" /></Form.Item>
         <Form.Item label="对应出口"><Select mode="multiple" value={selectedEgresses} onChange={setSelectedEgresses}
-          maxTagCount="responsive" optionFilterProp="label" disabled={loading || busy} options={egresses.map(id => ({
-            value: id, label: resources.find(resource => resource.resourceId === id && resource.kind === 'egress-target')?.alias || id,
+          aria-label="对应出口" placeholder="选择原有规则对应的出口" loading={loading} maxTagCount="responsive"
+          optionFilterProp="label" disabled={loading || busy} options={egresses.map(egress => ({
+            value: egress.id,
+            label: [egress.displayName, egress.nativeInterface !== egress.displayName ? egress.nativeInterface : undefined].filter(Boolean).join(' · '),
           }))} notFoundContent="该节点暂无已核对出口" /></Form.Item>
+        {!loading && !egresses.length && query && <Button type="link"
+          href={`/nodes?${new URLSearchParams({ tenantId, nodeId: query.nodeId })}`}>去确认出口接口</Button>}
       </Form>}
     </div>
   </Drawer>;

@@ -42,14 +42,25 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 	return proto.Unmarshal(data, request)
 }
 func validWire(data []byte) bool {
-	seen := [3]bool{}
+	seen := [4]bool{}
 	for len(data) != 0 {
 		number, kind, n := protowire.ConsumeTag(data)
-		if n < 0 || number < 1 || number > 2 || kind != protowire.BytesType || seen[number] {
+		if n < 0 || number < 1 || number > 3 || seen[number] {
 			return false
 		}
 		seen[number] = true
 		data = data[n:]
+		if number == 3 {
+			value, size := protowire.ConsumeVarint(data)
+			if kind != protowire.VarintType || size < 0 || value == 0 || size != protowire.SizeVarint(value) {
+				return false
+			}
+			data = data[size:]
+			continue
+		}
+		if kind != protowire.BytesType {
+			return false
+		}
 		n = protowire.ConsumeFieldValue(number, kind, data)
 		if n < 0 {
 			return false

@@ -16,7 +16,10 @@ var ErrIntentNotFound = errors.New("intent not found")
 const IntentReadOperation = domain.AuthOperationIntentRead
 
 // ActorID must come from an authenticated principal, not request data alone.
-type CurrentIntentRequest struct{ TenantID, ResourceID, ActorID string }
+type CurrentIntentRequest struct {
+	TenantID, ResourceID, ActorID string
+	Revision                      uint64 // Zero selects the current published version.
+}
 
 type CurrentIntentRecord struct {
 	TenantID, ResourceID string
@@ -47,6 +50,10 @@ type IntentReadAuthorizer interface {
 // This interface supplies no authentication, authority or recovery root.
 type CurrentIntentStore interface {
 	LookupCurrentIntent(context.Context, AtomicIntentRead) (CurrentIntentRecord, bool, error)
+}
+
+type publishedIntentStore interface {
+	LookupIntentRevision(context.Context, AtomicIntentRead, uint64) (CurrentIntentRecord, bool, error)
 }
 
 type CurrentIntentService struct {
@@ -97,7 +104,16 @@ func (s *CurrentIntentService) Get(ctx context.Context, request CurrentIntentReq
 		if err != nil {
 			return CurrentIntentRecord{}, ErrAuthorizationUnknown
 		}
-		record, found, err := s.store.LookupCurrentIntent(ctx, AtomicIntentRead{TenantID: request.TenantID, ResourceID: request.ResourceID, AuthorizationFence: fence})
+		scope := AtomicIntentRead{TenantID: request.TenantID, ResourceID: request.ResourceID, AuthorizationFence: fence}
+		var record CurrentIntentRecord
+		var found bool
+		if request.Revision == 0 {
+			record, found, err = s.store.LookupCurrentIntent(ctx, scope)
+		} else if history, ok := s.store.(publishedIntentStore); ok {
+			record, found, err = history.LookupIntentRevision(ctx, scope, request.Revision)
+		} else {
+			return CurrentIntentRecord{}, ErrServiceNotConfigured
+		}
 		if canceled := ctx.Err(); canceled != nil {
 			return CurrentIntentRecord{}, canceled
 		}
@@ -116,7 +132,8 @@ func (s *CurrentIntentService) Get(ctx context.Context, request CurrentIntentReq
 			}
 			return CurrentIntentRecord{}, ErrIntentNotFound
 		}
-		if record.TenantID != request.TenantID || record.ResourceID != request.ResourceID || record.Revision == 0 || len(record.Content) == 0 || len(record.Content) > MaxCommitIntentBytes {
+		if record.TenantID != request.TenantID || record.ResourceID != request.ResourceID || record.Revision == 0 ||
+			request.Revision != 0 && request.Revision != record.Revision || len(record.Content) == 0 || len(record.Content) > MaxCommitIntentBytes {
 			return CurrentIntentRecord{}, ErrOutcomeUnknown
 		}
 		content := append([]byte(nil), record.Content...)

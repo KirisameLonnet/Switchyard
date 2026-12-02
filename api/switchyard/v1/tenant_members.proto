@@ -35,6 +35,8 @@ message TenantMember {
   string username = 2;
   string account_state = 3;
   repeated TenantMemberGrant grants = 4;
+  // The node explicitly assigned to a service certificate in this tenant.
+  string service_node_id = 5;
 }
 
 message TenantMemberGrant {

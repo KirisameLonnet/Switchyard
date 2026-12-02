@@ -153,10 +153,15 @@ func (w *openWrtFollower) preparePolicy(ctx context.Context, job domain.PolicyPr
 		return nil, "unsupported-capability"
 	}
 	paths := slices.Concat(w.config.PreparationLeases, baseline.Preparation.Candidate.Paths)
-	prepared, err := agent.PrepareOpenWrtPolicyCandidate(ctx, resolved, baseline.Model, paths)
+	model, err := compiler.OpenWrtDNSPreparationModel(job, baseline)
+	if err != nil {
+		return nil, "unsupported-capability"
+	}
+	prepared, err := agent.PrepareOpenWrtPolicyCandidate(ctx, resolved, model, paths, baseline.Model.DNS)
 	if err != nil {
 		return nil, "native-preflight-failed"
 	}
+	prepared.DNSResolver = baseline.DNSResolver
 	raw, err := json.Marshal(prepared)
 	if err != nil {
 		return nil, "native-preflight-failed"

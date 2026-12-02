@@ -27,7 +27,10 @@ type GetCurrentIntentRequest struct {
 	// Nonempty UTF-8 ID, limited to 1024 bytes by the server.
 	TenantId string `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	// Nonempty UTF-8 ID, limited to 1024 bytes by the server.
-	ResourceId    string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ResourceId string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// Omit to read the current publication. An explicit revision is positive
+	// and selects the exact immutable publication in the same resource.
+	Revision      *uint64 `protobuf:"varint,3,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -74,6 +77,13 @@ func (x *GetCurrentIntentRequest) GetResourceId() string {
 		return x.ResourceId
 	}
 	return ""
+}
+
+func (x *GetCurrentIntentRequest) GetRevision() uint64 {
+	if x != nil && x.Revision != nil {
+		return *x.Revision
+	}
+	return 0
 }
 
 // sha256 is the lowercase digest of the exact intent_json bytes returned.
@@ -157,11 +167,13 @@ var File_switchyard_v1_current_intent_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_current_intent_proto_rawDesc = "" +
 	"\n" +
-	"\"switchyard/v1/current_intent.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"c\n" +
+	"\"switchyard/v1/current_intent.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x91\x01\n" +
 	"\x17GetCurrentIntentRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
 	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
-	"resourceId\"\xad\x01\n" +
+	"resourceId\x12\x1f\n" +
+	"\brevision\x18\x03 \x01(\x04H\x00R\brevision\x88\x01\x01B\v\n" +
+	"\t_revision\"\xad\x01\n" +
 	"\x18GetCurrentIntentResponse\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -205,6 +217,7 @@ func file_switchyard_v1_current_intent_proto_init() {
 	if File_switchyard_v1_current_intent_proto != nil {
 		return
 	}
+	file_switchyard_v1_current_intent_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

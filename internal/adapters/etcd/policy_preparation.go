@@ -160,6 +160,20 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 		OperationID: operationID, BaseRevision: r.ExpectedRevision, ExpiresAt: now.Add(2 * time.Minute).UTC().Format(time.RFC3339),
 		InputsSHA256: digestBytes(inputRaw), Baseline: inputs, Candidate: r.Content, DevicePolicy: projection, DevicePolicyChange: deviceChange,
 		DevicePolicyBatch: deviceBatch, Admission: admission}
+	if len(job.DevicePolicy) == 0 {
+		ref, err := compiler.OpenWrtDNSPreparationReference(inputs, r.Content)
+		if err != nil {
+			return empty, controller.RejectCompilation(err)
+		}
+		if ref != (domain.DNSGroupVersion{}) {
+			group, guard, err := s.authorizedOpenWrtDNSGroup(ctx, r, ref)
+			if err != nil {
+				return empty, err
+			}
+			job.OpenWrtDNSGroup = &group
+			pins = append(pins, guard)
+		}
+	}
 	if !job.Valid() {
 		return empty, controller.ErrInvalidRequest
 	}

@@ -131,15 +131,16 @@ export default function InventoryPage() {
       if (current !== sequence.current) return;
       if (token && previous && page.snapshotHash !== previous.page.snapshotHash) throw new ControlError(409);
       setResult({ query, token, previousTokens, page });
+      setBusy(undefined);
       if (query.kind === 'subjects' && openFromLink.current && initial.roleId) {
         const row = page.items.find(item => item.subject?.subjectId === initial.roleId);
         openFromLink.current = false;
         if (row) openRole(row);
       }
-      const aggregate = query.kind === 'subjects' ? page.items.filter(row => !row.subject?.registeredClient) : [];
+      const aggregate = query.kind === 'subjects' ? page.items : [];
       if (aggregate.length) {
         try {
-          const summaries = await getBindings(aggregate.map(roleSubject), controller.signal);
+          const summaries = await getBindings(aggregate.map(roleSubject), controller.signal, aggregate.some(row => row.subject?.registeredClient));
           if (current === sequence.current) setBindings(summaries);
         } catch (error) {
           if (current !== sequence.current) return;
@@ -273,7 +274,14 @@ export default function InventoryPage() {
       const policy = summary?.current?.binding.policy;
       if (row.subject?.registeredClient) {
         const node = directory.resources.find(resource => resource.resourceId === row.subject?.nodeId);
-        return <span>{node?.alias || row.subject.nodeId} · {row.subject.ingressPointId === 'wireguard' ? 'WireGuard' : row.subject.ingressPointId}</span>;
+        const name = node?.alias || row.subject.nodeId || '';
+        const ingress = row.subject.ingressPointId === 'wireguard' ? 'WireGuard' : row.subject.ingressPointId || '';
+        const chosen = summary?.devicePolicy;
+        if (!chosen) return <span>{name} · {ingress}</span>;
+        const alias = directory.resources.find(resource => resource.resourceId === chosen.policyResourceId)?.alias;
+        return <PathRibbon node={{ alias: name }} accessPoint={{ alias: ingress }}
+          policy={chosen.managed ? { alias: alias || '已设置策略', version: '版本 ' + chosen.policyRevision } : null}
+          install={bindingStatus(summary)} />;
       }
       return <PathRibbon node={{ alias: row.subject?.nodeId ?? '' }} accessPoint={{ alias: row.subject?.ingressPointId ?? '' }}
         policy={policy ? { alias: directory.resources.find(resource => resource.resourceId === policy.resourceId)?.alias || policy.resourceId, version: '版本 ' + policy.revision } : null} policyUnknown={!summary?.current} install={bindingStatus(summary)} />;

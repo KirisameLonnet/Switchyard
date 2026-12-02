@@ -4,7 +4,7 @@ import createClient from 'openapi-fetch';
 import { ControlError, controlMessage } from '../api/control';
 import type { components, paths } from '../api/schema.gen';
 import { HashChip, InlineStateBanner } from './clear-track';
-import { passwordLengthHint, validateNewPassword } from './password-change';
+import { validateNewPassword } from './password-change';
 
 type Account = components['schemas']['switchyard.v1.LocalAccount'] & { username: string; credentialVersion: string };
 type CredentialInput = { username?: string; password: string; confirmPassword: string };
@@ -183,7 +183,7 @@ export function LocalAccounts() {
               <Input autoComplete="off" maxLength={64} />
             </Form.Item>}
           {credentialAction && <>
-            <Form.Item name="password" label="新密码" extra={passwordLengthHint} rules={[{ validator: (_, value) => validateNewPassword(value) }]}>
+            <Form.Item name="password" label="新密码" rules={[{ validator: (_, value) => validateNewPassword(value) }]}>
               <Input.Password autoComplete="new-password" maxLength={72} />
             </Form.Item>
             <Form.Item name="confirmPassword" label="确认新密码" dependencies={['password']} rules={[{ required: true, message: '请再次输入新密码。' }, {

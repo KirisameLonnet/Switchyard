@@ -1,0 +1,218 @@
+{
+  "verifiedAt": "2026-12-02T11:34:17.647333606Z",
+  "sourceBase": "56a46dd and the concurrent mesh/DNS console integration",
+  "environment": {
+    "kernel": "Linux nested network namespaces",
+    "nodes": [
+      "a",
+      "b",
+      "c"
+    ],
+    "clients": [
+      "x",
+      "y"
+    ],
+    "existingLinks": [
+      "a/wgab ↔ b/wgba",
+      "b/wgbc ↔ c/wgcb"
+    ],
+    "exits": [
+      "b/wan",
+      "c/tun0"
+    ],
+    "initialState": "existing WireGuard/TUN, native forwarding reachability, empty node route pools and authority grants",
+    "preseededPolicy": false,
+    "preseededCompiledArtifact": false
+  },
+  "browser": {
+    "signIn": "real Ory login with temporary fixture account",
+    "pathControls": "real Chromium topology check and prepare controls",
+    "publication": "real Chromium normal policy editor device and exit choices, review, and Confirm and Install",
+    "normalPolicyEditor": {
+      "preparedViaUI": true,
+      "deviceAndExitPickers": true,
+      "editedRules": 2,
+      "remotePreview": true,
+      "confirmAndInstall": true,
+      "workId": "work-ff9428ed04a1a101266a34f686955fddf9ed6bc055c68f9486ba1e596715d2ac",
+      "revision": "1",
+      "planHash": "775e13456420617bb3cd6ad9cc49c6c651e9735a0ec10c15bee8656355c6f9a5",
+      "latestObservedPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+      "packetProofRun": "same Work and Linux namespaces",
+      "screenshot": "web/design-review/implementation/mesh-policy-preview-real-api.png",
+      "activation": [
+        {
+          "nodeId": "c",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T11:33:51.576268903Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T11:33:59.677922651Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T11:34:17.647333606Z"
+        }
+      ]
+    },
+    "prepared": {
+      "x": {
+        "inputGeneration": "2",
+        "forward": [
+          "a",
+          "b"
+        ],
+        "return": [
+          "b",
+          "a"
+        ]
+      },
+      "y": {
+        "inputGeneration": "3",
+        "forward": [
+          "a",
+          "b",
+          "c"
+        ],
+        "return": [
+          "c",
+          "b",
+          "a"
+        ]
+      }
+    }
+  },
+  "work": {
+    "workId": "work-ff9428ed04a1a101266a34f686955fddf9ed6bc055c68f9486ba1e596715d2ac",
+    "revision": "1",
+    "planHash": "775e13456420617bb3cd6ad9cc49c6c651e9735a0ec10c15bee8656355c6f9a5",
+    "artifactDigest": "8d97c1eb2389888e1978627360e473aaf89d187d589da9b0a3e7a13e72f07891",
+    "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+    "stages": [
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:35.577497217Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:36.087608408Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:35.575456168Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:35.782985434Z"
+      },
+      {
+        "nodeId": "c",
+        "namespaceId": "mesh",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:35.672250627Z"
+      },
+      {
+        "nodeId": "c",
+        "namespaceId": "mesh",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:35.332603878Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:35.892194169Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:40.158013795Z"
+      },
+      {
+        "nodeId": "c",
+        "namespaceId": "mesh",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:45.669143737Z"
+      },
+      {
+        "nodeId": "c",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:51.576268903Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:33:59.677922651Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T11:34:17.647333606Z"
+      }
+    ]
+  },
+  "packetChecks": [
+    "x -> 203.0.113.80: B",
+    "y -> 203.0.113.90: C",
+    "x -> 203.0.113.90: blocked",
+    "y -> 203.0.113.80: blocked",
+    "y -> 203.0.113.90: blocked",
+    "y -> 203.0.113.80: blocked",
+    "x -> 203.0.113.80: B"
+  ],
+  "linkLoss": {
+    "device": "b/wgbc",
+    "operation": "set link down before line 5 and restore at exit",
+    "success": true
+  },
+  "scope": [
+    "Linux IPv4 exact hosts and TCP 8080",
+    "Actual existing WireGuard and TUN interfaces",
+    "Three scopes signed four native stages each"
+  ],
+  "screenshots": [
+    "web/design-review/implementation/mesh-x-b-real-api.png",
+    "web/design-review/implementation/mesh-y-c-real-api.png",
+    "web/design-review/implementation/mesh-installation-real-api.png",
+    "web/design-review/implementation/mesh-policy-preview-real-api.png"
+  ],
+  "installedOwnedRouteCounts": {
+    "a": 2,
+    "b": 2,
+    "c": 1
+  },
+  "routeProtocol": 243
+}

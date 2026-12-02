@@ -96,4 +96,37 @@ func TestPolicyPackageDraftLifecycleAndPublicationFence(t *testing.T) {
 	if _, err := f.store.UpdatePolicyPackageDraft(f.ctx, actor, fence, archive, controller.CurrentIntentRecord{}); !errors.Is(err, domain.ErrPolicyPackagePublished) {
 		t.Fatalf("archive bypassed existing publication constraint: %v", err)
 	}
+	publish.Precondition = controller.UpdateRevision
+	for revision := uint64(2); revision <= 3; revision++ {
+		publish.ExpectedRevision = revision - 1
+		publish.Content = append(bytes.Clone(initial), bytes.Repeat([]byte(" "), int(revision))...)
+		if revision == 2 {
+			publish.RequestID, publish.IdempotencyKey = "publication-2", "publication-2"
+		} else {
+			publish.RequestID, publish.IdempotencyKey = "publication-3", "publication-3"
+		}
+		publish.Digest = digestRequest(publish)
+		if result, err := f.store.CommitIntent(f.ctx, publish); err != nil || result.Revision != revision {
+			t.Fatalf("publish %d: %+v %v", revision, result, err)
+		}
+	}
+	// Indexless intermediate data was written by releases before Work indexes.
+	keys = keysFor(f.root, publish, 2, "")
+	if _, err := f.primary.Delete(f.ctx, keys.workIndex); err != nil {
+		t.Fatal(err)
+	}
+	query.ResourceID = second.ResourceID
+	if got, found, err := f.store.LookupIntentRevision(f.ctx, query, 2); err != nil || !found || got.Revision != 2 ||
+		!bytes.Equal(got.Content, append(bytes.Clone(initial), ' ', ' ')) {
+		t.Fatalf("exact historical intent failed: %+v, %t, %v", got, found, err)
+	}
+	if _, found, err := f.store.LookupIntentRevision(f.ctx, query, 4); err != nil || found {
+		t.Fatalf("future revision returned a publication: %t, %v", found, err)
+	}
+	if _, err := f.primary.Delete(f.ctx, keys.version); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := f.store.LookupIntentRevision(f.ctx, query, 2); !errors.Is(err, controller.ErrOutcomeUnknown) || found {
+		t.Fatalf("missing historical evidence was not rejected: %t, %v", found, err)
+	}
 }

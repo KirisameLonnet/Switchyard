@@ -264,6 +264,14 @@ paths:
                     minLength: 1
                     maxLength: 1024
                   required: true
+                - name: revision
+                  in: query
+                  description: |-
+                    Omit to read the current publication. An explicit revision is positive
+                     and selects the exact immutable publication in the same resource.
+                  schema:
+                    type: string
+                    pattern: ^[1-9][0-9]{0,19}$
             responses:
                 "200":
                     description: OK
@@ -1908,6 +1916,9 @@ components:
                     items:
                         $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
                     description: At most 20 distinct roles, all within the same tenant and node.
+                includeDevicePolicy:
+                    type: boolean
+                    description: Also look up the registered device deployment workspace.
         switchyard.v1.BatchGetRoleBindingsResponse:
             type: object
             properties:
@@ -3355,6 +3366,16 @@ components:
             properties:
                 id:
                     type: string
+                displayName:
+                    type: string
+                nativeInterface:
+                    type: string
+                nextHop:
+                    type: string
+                outletFingerprints:
+                    type: array
+                    items:
+                        type: string
         switchyard.v1.NativeImportPortRange:
             type: object
             properties:
@@ -3385,6 +3406,8 @@ components:
                     items:
                         $ref: '#/components/schemas/switchyard.v1.NativeImportPortRange'
                 egressId:
+                    type: string
+                outletFingerprint:
                     type: string
         switchyard.v1.NativeImportSelectionRow:
             type: object
@@ -4489,6 +4512,26 @@ components:
                     $ref: '#/components/schemas/switchyard.v1.IngressSubject'
                 operationId:
                     type: string
+        switchyard.v1.RegisteredDevicePolicySummary:
+            type: object
+            properties:
+                managed:
+                    type: boolean
+                policyResourceId:
+                    type: string
+                policyRevision:
+                    type: string
+                installationPhase:
+                    enum:
+                        - ROUTED_INSTALLATION_PHASE_UNSPECIFIED
+                        - ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION
+                        - ROUTED_INSTALLATION_PHASE_PARTIAL
+                        - ROUTED_INSTALLATION_PHASE_CONFIRMED
+                        - ROUTED_INSTALLATION_PHASE_SUPERSEDED
+                        - ROUTED_INSTALLATION_PHASE_UNKNOWN
+                        - ROUTED_INSTALLATION_PHASE_CONFLICTED
+                    type: string
+                    format: enum
         switchyard.v1.RenameObjectLibraryRequest:
             required:
                 - tenantId
@@ -4800,6 +4843,8 @@ components:
                     format: enum
                 work:
                     $ref: '#/components/schemas/switchyard.v1.GetCommitWorkResponse'
+                devicePolicy:
+                    $ref: '#/components/schemas/switchyard.v1.RegisteredDevicePolicySummary'
         switchyard.v1.RoutedInstallationStatus:
             type: object
             properties:
@@ -5280,6 +5325,9 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.TenantMemberGrant'
+                serviceNodeId:
+                    type: string
+                    description: The node explicitly assigned to a service certificate in this tenant.
         switchyard.v1.TenantMemberChange:
             required:
                 - tenantId
@@ -5410,7 +5458,7 @@ tags:
          not authorize subsequent operations, which always check their own fence.
     - name: CurrentIntentService
       description: |-
-        CurrentIntentService reads authorized current intent bytes. It does not
+        CurrentIntentService reads authorized published intent bytes. It does not
          report an installable plan or establish a safe network path.
     - name: DevicePolicyService
     - name: DnsDomainGroupService

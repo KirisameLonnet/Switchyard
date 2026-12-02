@@ -132,6 +132,11 @@ func runNodeEnroll(args []string, out io.Writer) error {
 	if state.Controller != *controller || state.Tenant != *tenant || state.Enrollment != *id || state.Platform != *platform {
 		return errors.New("this node directory already belongs to a different enrollment")
 	}
+	if service != nil {
+		if err := service.copyExecutable(); err != nil {
+			return fmt.Errorf("install node executable: %w", err)
+		}
+	}
 	if len(state.Credential) == 0 {
 		token, err := readEnrollmentCredential()
 		if err != nil {
@@ -144,13 +149,13 @@ func runNodeEnroll(args []string, out io.Writer) error {
 			return err
 		}
 	}
-	if err := state.report(ctx, *dir); err != nil {
-		return fmt.Errorf("node certificate registered. Initial inventory: %w", err)
-	}
 	if service != nil {
 		if err := service.install(ctx); err != nil {
 			return fmt.Errorf("node certificate registered. Start recurring inventory: %w", err)
 		}
+	}
+	if err := state.report(ctx, *dir); err != nil {
+		return fmt.Errorf("node certificate registered. Initial inventory: %w", err)
 	}
 	_, err = fmt.Fprintln(out, "节点已接入，首次只读采集完成。")
 	return err
@@ -449,12 +454,10 @@ func (s *localEnrollmentState) report(ctx context.Context, directory string) err
 			return err
 		}
 	}
-	if err := s.publishInventory(ctx, directory, current, v1.NewNodeInventoryServiceClient(connection)); err != nil {
-		return err
-	}
+	observationErr := s.publishInventory(ctx, directory, current, v1.NewNodeInventoryServiceClient(connection))
 	scope := domain.NodeRecoveryScope{TenantID: s.Tenant, NodeID: current.NodeId, NamespaceID: current.NamespaceId}
 	pollNodeNativeImport(ctx, connection, scope, domain.NodeEnrollmentPlatform(s.Platform))
-	return nil
+	return observationErr
 }
 
 func (s *localEnrollmentState) connect(credential *v1.NodeCredential) (*grpc.ClientConn, error) {
@@ -534,7 +537,7 @@ func (s *localEnrollmentState) publishInventory(ctx context.Context, directory s
 }
 
 func encodeEnrollmentCollector(interfaces []string) []byte {
-	config := map[string]any{"clientInterfaces": interfaces}
+	config := map[string]any{"clientInterfaces": interfaces, "discoverClients": len(interfaces) == 0}
 	if runtime.GOOS == "freebsd" {
 		config["expectedJailId"] = 0
 	}

@@ -7,12 +7,12 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 type Flow = { id: string; csrf: string };
 type OryFlow = { id?: string; type?: string; state?: string; ui?: { action?: string; nodes?: { attributes?: { name?: string; value?: unknown } }[] } };
 
-export const passwordLengthHint = '密码需为 12–72 字节。汉字和表情占用多个字节。';
-
 export function validateNewPassword(value: string | undefined) {
   if (!value) return Promise.reject(new Error('请输入新密码。'));
   const length = new TextEncoder().encode(value).length;
-  return length >= 12 && length <= 72 ? Promise.resolve() : Promise.reject(new Error(passwordLengthHint));
+  if (length < 12) return Promise.reject(new Error('密码太短，请再输入几位。'));
+  if (length > 72) return Promise.reject(new Error('密码太长，请缩短后再试。'));
+  return Promise.resolve();
 }
 
 async function settingsFetch(path: string, signal: AbortSignal, init?: RequestInit) {
@@ -107,7 +107,7 @@ export function PasswordChange({ onClose }: { onClose: () => void }) {
       {error && <InlineStateBanner status="unknown" title={error} />}
       {!flow && !error && <span role="status">正在准备改密表单…</span>}
       {flow && <div hidden={step !== 'configure'}><Form form={form} layout="vertical" requiredMark={false}>
-        <Form.Item name="password" label="新密码" extra={passwordLengthHint} rules={[{ validator: (_, value) => validateNewPassword(value) }]}>
+        <Form.Item name="password" label="新密码" rules={[{ validator: (_, value) => validateNewPassword(value) }]}>
           <Input.Password autoComplete="new-password" maxLength={72} />
         </Form.Item>
         <Form.Item name="repeated" label="确认新密码" dependencies={['password']} rules={[{ required: true, message: '请再次输入新密码' },

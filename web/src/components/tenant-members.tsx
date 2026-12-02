@@ -3,6 +3,7 @@ import { Button, Checkbox, Collapse, Drawer, Form, Input, Popconfirm, Space, Ste
 import createClient from 'openapi-fetch';
 import type { ConsoleResource } from '../api/console-directory';
 import { controlMessage, ControlError } from '../api/control';
+import { resourceLabel } from '../api/resource-label';
 import type { components, paths } from '../api/schema.gen';
 import { HashChip, InlineStateBanner } from './clear-track';
 
@@ -71,13 +72,12 @@ function decodeGrant(value: string): Grant {
   return { resourceId, operation };
 }
 
-function memberLabel(member: Schema['switchyard.v1.TenantMember']) {
-  return member.username || (member.actorId?.startsWith('mtls:v1:') ? '服务账户' : '未命名账户');
-}
-
-function memberDescription(member: Schema['switchyard.v1.TenantMember']) {
-  if (member.username) return undefined;
-  return member.actorId?.startsWith('mtls:v1:') ? '供节点或程序使用' : '此账户未显示登录名';
+function memberLabel(member: Schema['switchyard.v1.TenantMember'], resources: ConsoleResource[]) {
+  if (member.username) return member.username;
+  if (!member.actorId?.startsWith('mtls:v1:')) return '未命名账户';
+  if (!member.serviceNodeId) return `服务账户 · …${member.actorId.slice(-8)}`;
+  const node = resources.find(resource => resource.kind === 'node' && resource.resourceId === member.serviceNodeId);
+  return `${node?.alias || member.serviceNodeId} · 服务账户`;
 }
 
 function permissionResources(tenantId: string, resources: ConsoleResource[], retained: Grant[]) {
@@ -86,7 +86,9 @@ function permissionResources(tenantId: string, resources: ConsoleResource[], ret
     const kind = resource.resourceId === tenantId ? 'scope' : resource.kind || 'other';
     const group = modules.find(module => module.kind === kind) ?? modules[modules.length - 1];
     const operations = [...new Set([...resource.operations, ...(operationsByKind[kind] ?? [])])].filter(operation => labels[operation]);
-    rows.set(resource.resourceId, { id: resource.resourceId, kind: group.kind, name: kind === 'scope' ? '当前租户' : resource.alias || group.fallback, operations });
+    const name = kind === 'scope' ? '当前租户' : kind === 'node' ? resource.alias || resource.resourceId :
+      kind === 'other' ? resource.alias || group.fallback : resourceLabel(resource);
+    rows.set(resource.resourceId, { id: resource.resourceId, kind: group.kind, name, operations });
   }
   for (const { resourceId, operation } of retained) {
     const row = rows.get(resourceId) ?? { id: resourceId, kind: 'other', name: '目录外资源', operations: [] };
@@ -248,6 +250,7 @@ export function TenantMembers({ tenantId, resources }: { tenantId: string; resou
     }
   }
 
+  const reviewedMember = draft?.member ?? submission?.preview.after;
   const current = submission?.preview.before?.grants ?? [];
   const next = submission?.preview.after?.grants ?? [];
   const changed = (left: Grant[], right: Grant[]) => left.filter(grant => !right.some(other => encodeGrant(grant) === encodeGrant(other)));
@@ -265,8 +268,7 @@ export function TenantMembers({ tenantId, resources }: { tenantId: string; resou
     {problem !== undefined && <InlineStateBanner status="unknown" title={errorMessage(problem)} />}
     <Table className="sy-table" rowKey="actorId" pagination={false} size="small" loading={loading} dataSource={list?.members ?? []}
       locale={{ emptyText: '暂无成员' }} columns={[
-        { title: '账户', key: 'account', render: (_, member) => <div className="sy-governance-account"><strong>{memberLabel(member)}</strong>
-          {memberDescription(member) && <span>{memberDescription(member)}</span>}</div> },
+        { title: '账户', key: 'account', render: (_, member) => <strong>{memberLabel(member, resources)}</strong> },
         { title: '账户状态', key: 'state', render: (_, member) => accountStates[member.accountState ?? ''] || '—' },
         { title: '授权范围', key: 'grants', render: (_, member) => {
           const assigned = member.grants ?? [];
@@ -312,7 +314,7 @@ export function TenantMembers({ tenantId, resources }: { tenantId: string; resou
         </InlineStateBanner>}
         {submission ? <>
           <div className="sy-governance-review">
-            <h3>{submission.preview.after && memberLabel(submission.preview.after)}</h3>
+            <h3>{reviewedMember && memberLabel(reviewedMember, resources)}</h3>
             {summaries.filter(summary => summary.grants.length).map(summary => <section key={summary.title}>
               <h4>{summary.title}</h4>
               <ul>{[...new Set(summary.grants.map(grant => grant.resourceId))].map(id => <li key={id}>
@@ -328,8 +330,7 @@ export function TenantMembers({ tenantId, resources }: { tenantId: string; resou
             {needsRetry && <HashChip label="排障请求号" value={submission.operationId} />}
           </Space> }]} />
         </> : <Form layout="vertical" requiredMark={false}>
-          <Form.Item label="账户">{draft.member ? <div className="sy-governance-account"><strong>{memberLabel(draft.member)}</strong>
-            {memberDescription(draft.member) && <span>{memberDescription(draft.member)}</span>}</div> : <Input value={draft.username} maxLength={64}
+          <Form.Item label="账户">{draft.member ? <strong>{memberLabel(draft.member, resources)}</strong> : <Input value={draft.username} maxLength={64}
             onChange={event => setDraft({ ...draft, username: event.target.value })} placeholder="输入已有账户的登录名" />}</Form.Item>
           <Form.Item label="资源权限">
             <ResourcePermissions rows={permissionRows} selected={draft.grants} onChange={grants => setDraft({ ...draft, grants })} />

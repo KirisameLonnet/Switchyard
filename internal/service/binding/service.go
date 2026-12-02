@@ -34,11 +34,18 @@ type Service struct {
 	auth       inventory.Authenticator
 	operations Operations
 	work       WorkReader
+	device     DeviceSummaryReader
 	slots      chan struct{}
 }
 
+type DeviceSummaryReader func(context.Context, string, domain.RoleBindingSubject) (*v1.RegisteredDevicePolicySummary, error)
+
 type WorkReader interface {
 	GetCommitWorkForActor(context.Context, string, *v1.GetCommitWorkRequest) (*v1.GetCommitWorkResponse, error)
+}
+
+func (s *Service) WithDeviceSummary(reader DeviceSummaryReader) {
+	s.device = reader
 }
 
 func New(auth inventory.Authenticator, operations Operations, work ...WorkReader) (*Service, error) {

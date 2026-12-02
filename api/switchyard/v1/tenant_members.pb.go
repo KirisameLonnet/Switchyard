@@ -130,9 +130,11 @@ type TenantMember struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	ActorId string                 `protobuf:"bytes,1,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
 	// Set only for known local accounts; the actor may be a machine principal.
-	Username      string               `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
-	AccountState  string               `protobuf:"bytes,3,opt,name=account_state,json=accountState,proto3" json:"account_state,omitempty"`
-	Grants        []*TenantMemberGrant `protobuf:"bytes,4,rep,name=grants,proto3" json:"grants,omitempty"`
+	Username     string               `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	AccountState string               `protobuf:"bytes,3,opt,name=account_state,json=accountState,proto3" json:"account_state,omitempty"`
+	Grants       []*TenantMemberGrant `protobuf:"bytes,4,rep,name=grants,proto3" json:"grants,omitempty"`
+	// The node explicitly assigned to a service certificate in this tenant.
+	ServiceNodeId string `protobuf:"bytes,5,opt,name=service_node_id,json=serviceNodeId,proto3" json:"service_node_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -193,6 +195,13 @@ func (x *TenantMember) GetGrants() []*TenantMemberGrant {
 		return x.Grants
 	}
 	return nil
+}
+
+func (x *TenantMember) GetServiceNodeId() string {
+	if x != nil {
+		return x.ServiceNodeId
+	}
+	return ""
 }
 
 type TenantMemberGrant struct {
@@ -574,12 +583,13 @@ const file_switchyard_v1_tenant_members_proto_rawDesc = "" +
 	"\x19ListTenantMembersResponse\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x125\n" +
 	"\x16authorization_revision\x18\x02 \x01(\x04R\x15authorizationRevision\x125\n" +
-	"\amembers\x18\x03 \x03(\v2\x1b.switchyard.v1.TenantMemberR\amembers\"\xa4\x01\n" +
+	"\amembers\x18\x03 \x03(\v2\x1b.switchyard.v1.TenantMemberR\amembers\"\xcc\x01\n" +
 	"\fTenantMember\x12\x19\n" +
 	"\bactor_id\x18\x01 \x01(\tR\aactorId\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12#\n" +
 	"\raccount_state\x18\x03 \x01(\tR\faccountState\x128\n" +
-	"\x06grants\x18\x04 \x03(\v2 .switchyard.v1.TenantMemberGrantR\x06grants\"^\n" +
+	"\x06grants\x18\x04 \x03(\v2 .switchyard.v1.TenantMemberGrantR\x06grants\x12&\n" +
+	"\x0fservice_node_id\x18\x05 \x01(\tR\rserviceNodeId\"^\n" +
 	"\x11TenantMemberGrant\x12%\n" +
 	"\vresource_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"resourceId\x12\"\n" +

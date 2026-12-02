@@ -39,3 +39,22 @@ func TestPolicyUnmanagedFingerprintPreservesActualTableMembershipAndOrder(t *tes
 		}
 	}
 }
+
+func TestFullPolicyFingerprintPreservesOwnedRulePosition(t *testing.T) {
+	external := "block drop in inet from <__automatic_abcd_0> to any\n"
+	owned := "pass in quick inet from 192.0.2.3 to any label \"owned\"\n"
+	read := func(string) (string, error) { return "198.51.100.0/24", nil }
+	baseline, err := policyRulesFingerprintWithTables(external+owned, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed := strings.ReplaceAll(external, "__automatic_abcd_0", "__automatic_dcba_1")
+	observed, err := policyRulesFingerprintWithTables(renamed+owned, read)
+	if err != nil || observed != baseline {
+		t.Fatalf("PF optimizer renamed a constant table: %v", err)
+	}
+	moved, err := policyRulesFingerprintWithTables(owned+renamed, read)
+	if err != nil || moved == baseline {
+		t.Fatalf("the approved position of the owned rule changed: %v", err)
+	}
+}

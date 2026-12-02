@@ -220,6 +220,17 @@ func compileLinuxBlocks(tenant string, manifest domain.SnapshotManifest, byKind 
 
 // freezeCompileInputs retains the exact bytes checked by the manifest and decoders.
 func freezeCompileInputs(tenant, version string, snapshots []domain.Snapshot) (domain.SnapshotManifest, map[domain.SnapshotKind]domain.Snapshot, domain.IntentAnalysis, error) {
+	manifest, byKind, analysis, err := freezeCompilationSnapshots(tenant, version, snapshots)
+	if err != nil {
+		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, err
+	}
+	if err := validateDNSForRelease(analysis, version, byKind[domain.SnapshotCapabilities]); err != nil {
+		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, err
+	}
+	return manifest, byKind, analysis, nil
+}
+
+func freezeCompilationSnapshots(tenant, version string, snapshots []domain.Snapshot) (domain.SnapshotManifest, map[domain.SnapshotKind]domain.Snapshot, domain.IntentAnalysis, error) {
 	frozen := slices.Clone(snapshots)
 	for i := range frozen {
 		if len(frozen[i].Content) == 0 || len(frozen[i].Content) > MaxIntentSnapshotBytes {
@@ -242,9 +253,6 @@ func freezeCompileInputs(tenant, version string, snapshots []domain.Snapshot) (d
 	analysis, err := analyzePolicyDraftSnapshot(tenant, byKind[domain.SnapshotIntent], pins)
 	if err != nil {
 		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, CompileDiagnostic{Code: "invalid-intent", Field: "intent", Details: err.Error()}
-	}
-	if err := validateDNSForRelease(analysis, version, byKind[domain.SnapshotCapabilities]); err != nil {
-		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, err
 	}
 	return manifest, byKind, analysis, nil
 }

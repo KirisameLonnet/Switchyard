@@ -18,7 +18,205 @@
         "visibleAfterReload": true
       }
     ],
-    "firstOPNsenseDeployment": "Stopped when the native firewall regenerated non-owned WireGuard outbound NAT rules"
+    "firstOPNsenseDeployment": "Stopped when the native firewall regenerated non-owned WireGuard outbound NAT rules",
+    "openwrtDevicePolicy": {
+      "deployments": [
+        {
+          "revision": "1",
+          "action": "bind-named-residential",
+          "installation": "confirmed"
+        },
+        {
+          "revision": "2",
+          "action": "bind-block",
+          "installation": "confirmed"
+        },
+        {
+          "revision": "3",
+          "action": "unbind",
+          "installation": "confirmed"
+        }
+      ],
+      "verifications": [
+        {
+          "stage": "block-one",
+          "probes": [
+            {
+              "node": "lan-wrt-1",
+              "status": 0,
+              "source": "198.18.1.30"
+            },
+            {
+              "node": "wg-wrt-2",
+              "status": 0,
+              "source": "198.18.1.30"
+            },
+            {
+              "node": "lan-wrt-4",
+              "status": 1,
+              "source": null
+            }
+          ]
+        },
+        {
+          "stage": "after-unbind",
+          "probes": [
+            {
+              "node": "lan-wrt-4",
+              "status": 0,
+              "source": "198.18.1.30"
+            },
+            {
+              "node": "lan-wrt-1",
+              "status": 0,
+              "source": "198.18.1.30"
+            },
+            {
+              "node": "wg-wrt-2",
+              "status": 0,
+              "source": "198.18.1.30"
+            }
+          ]
+        }
+      ],
+      "baseline": "The pre-existing BIRD main-table route already sent these sources to residential; the unmanaged flow does not prove Switchyard selected it."
+    },
+    "browserReadNativeSources": [
+      {
+        "format": "uci",
+        "rows": 9,
+        "copyable": 1
+      },
+      {
+        "format": "bird",
+        "rows": 4,
+        "copyable": 4
+      },
+      {
+        "format": "pf",
+        "rows": 6,
+        "copyable": 1
+      }
+    ],
+    "deviceListSummary": {
+      "requested": 8,
+      "confirmedUnbind": true,
+      "singleBrowserBatch": true,
+      "otherRowsRetained": true
+    },
+    "browserNativeDraftCopy": [
+      {
+        "format": "uci",
+        "copiedToDraft": true,
+        "editedInBrowser": true,
+        "publishedInBrowser": true,
+        "installationConfirmed": true,
+        "nodeDeploymentRevision": "4",
+        "originalSourceDigestsUnchanged": true,
+        "before": {
+          "lan-wrt-5": {
+            "source": "198.18.1.12",
+            "allowed": false,
+            "at": "2026-12-02T10:27:57.69877086Z"
+          },
+          "lan-wrt-4": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:27:57.815119172Z"
+          },
+          "wg-wrt-2": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:27:57.842232398Z"
+          },
+          "lan-wrt-1": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:27:57.867224981Z"
+          }
+        },
+        "after": {
+          "lan-wrt-4": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:34:28.694525801Z"
+          },
+          "lan-wrt-1": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:34:28.703219218Z"
+          },
+          "lan-wrt-5": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:34:28.704788826Z"
+          },
+          "wg-wrt-2": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:34:28.705288254Z"
+          }
+        }
+      },
+      {
+        "format": "bird",
+        "copiedToDraft": true,
+        "originalSourceDigestsUnchanged": true,
+        "editedInBrowser": true,
+        "publishedInBrowser": true,
+        "installationConfirmed": true,
+        "nodeDeploymentRevision": "5",
+        "before": {
+          "lan-wrt-1": {
+            "source": "192.0.2.2",
+            "allowed": true,
+            "at": "2026-12-02T10:49:28.139630624Z"
+          },
+          "wg-wrt-2": {
+            "source": "192.0.2.2",
+            "allowed": true,
+            "at": "2026-12-02T10:49:28.081771648Z"
+          },
+          "lan-wrt-3": {
+            "source": "192.0.2.2",
+            "allowed": true,
+            "at": "2026-12-02T10:49:28.118693738Z"
+          },
+          "lan-wrt-5": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:49:28.501603553Z"
+          }
+        },
+        "after": {
+          "lan-wrt-1": {
+            "source": "192.0.2.2",
+            "allowed": true,
+            "at": "2026-12-02T10:55:14.352491729Z"
+          },
+          "wg-wrt-2": {
+            "source": "192.0.2.2",
+            "allowed": true,
+            "at": "2026-12-02T10:55:14.457180997Z"
+          },
+          "lan-wrt-3": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:55:15.482384938Z"
+          },
+          "lan-wrt-5": {
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T10:55:15.337825737Z"
+          }
+        }
+      },
+      {
+        "format": "pf",
+        "copiedToDraft": true,
+        "originalSourceDigestsUnchanged": true
+      }
+    ]
   },
   "correctedBootProject": {
     "platform": "OPNsense 26.1.11_10",
@@ -53,12 +251,241 @@
         "allowed": false,
         "at": "2026-12-02T08:49:28.021497663Z"
       }
-    ]
+    ],
+    "subsequentDeployments": [
+      {
+        "revision": "2",
+        "client": "wg-pf-2",
+        "operation": "bind",
+        "installation": "confirmed",
+        "traffic": [
+          {
+            "client": "lan-pf-1",
+            "source": "198.51.100.2",
+            "allowed": false,
+            "at": "2026-12-02T09:11:31.69692312Z"
+          },
+          {
+            "client": "wg-pf-2",
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T09:11:31.704345278Z"
+          },
+          {
+            "client": "lan-pf-4",
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T09:11:31.704750495Z"
+          }
+        ]
+      },
+      {
+        "revision": "3",
+        "client": "lan-pf-4",
+        "operation": "unbind",
+        "installation": "confirmed",
+        "traffic": [
+          {
+            "client": "lan-pf-1",
+            "source": "198.51.100.2",
+            "allowed": false,
+            "at": "2026-12-02T09:11:52.226840661Z"
+          },
+          {
+            "client": "lan-pf-4",
+            "source": "198.51.100.2",
+            "allowed": false,
+            "at": "2026-12-02T09:11:52.227889328Z"
+          },
+          {
+            "client": "wg-pf-2",
+            "source": "198.18.1.30",
+            "allowed": true,
+            "at": "2026-12-02T09:11:52.241103963Z"
+          }
+        ]
+      }
+    ],
+    "fault": {
+      "affectedClient": "wg-pf-2",
+      "relayLinkDownRequestFailed": true,
+      "receivedByRestrictedSiteWhileDown": 0,
+      "restoredTraffic": [
+        {
+          "client": "tunnel-restored",
+          "source": "198.18.1.30",
+          "allowed": true,
+          "at": "2026-12-02T09:12:39.155674969Z"
+        }
+      ]
+    },
+    "lastUnbind": {
+      "revision": "4",
+      "client": "wg-pf-2",
+      "browserSubmitted": true,
+      "installation": "not confirmed in this evidence"
+    },
+    "browserEnrollment": [
+      {
+        "platform": "linux",
+        "registered": true,
+        "signedInventoryReady": true,
+        "realBrowser": true
+      },
+      {
+        "platform": "openwrt",
+        "registered": true,
+        "signedInventoryReady": true,
+        "realBrowser": true
+      },
+      {
+        "platform": "opnsense",
+        "registered": true,
+        "signedInventoryReady": true,
+        "realBrowser": true
+      }
+    ],
+    "opnsenseBrowserRetirement": {
+      "registered": true,
+      "disabled": true,
+      "disappearedFromInventory": true,
+      "deviceCleanup": "not-verified"
+    }
   },
   "limits": [
     "The browser registered the role association after signed native discovery; initial appliance/runtime and underlay were provisioned separately.",
-    "This evidence covers one company LAN source with an existing route to the named residential egress.",
-    "The other LAN and WireGuard sources had no policy change in this run.",
-    "It does not claim automatic multi-hop allocation, DNS forwarding, or full console acceptance."
-  ]
+    "The corrected boot project shows one company LAN device and one company WireGuard device using the named residential egress over an existing route; registration and traffic cohorts are separate.",
+    "Revision 3 removed the LAN role while preserving the WireGuard role. The last WireGuard unbind was submitted; cleanup and native confirmation are outstanding in this run.",
+    "It does not claim automatic multi-hop allocation, DNS forwarding, or full console acceptance.",
+    "The earlier revision 4 was retained as a failed legacy run. A new isolated PF appliance with the same underlay proved native copy, update, install, and final unbind through revision 2; it did not rewrite the earlier Work."
+  ],
+  "currentDebugConsole": {
+    "frontendBundle": "umi.a0644670.js",
+    "login": "real Chromium and Ory session",
+    "routes": [
+      "subjects",
+      "policies",
+      "installations",
+      "nodes",
+      "objects",
+      "egresses",
+      "audit",
+      "settings"
+    ],
+    "companyRoleRows": 7,
+    "visiblePriorPolicyScopes": [
+      "company-policy",
+      "policy"
+    ],
+    "priorPolicyReadState": "unavailable",
+    "namedServiceAccounts": [
+      "company-router",
+      "dorm-router"
+    ],
+    "groupedMemberPermissionControls": true
+  },
+  "cleanOPNsenseReplay": {
+    "appliance": "Fresh isolated OPNsense 26.1.11_10 on existing GNS3 underlay",
+    "tenantPolicyPreseeded": false,
+    "nodeTemplateVerifiedInBrowser": true,
+    "registration": {
+      "nodeId": "company-router",
+      "lan": 5,
+      "wireguard": 2,
+      "registered": 7,
+      "batchAdded": 7,
+      "visibleAfterReload": true
+    },
+    "import": {
+      "format": "pf",
+      "copiedToDraft": true,
+      "editedInBrowser": true,
+      "publishedInBrowser": true,
+      "nodeDeploymentRevision": "1",
+      "installationConfirmed": true,
+      "before": [
+        {
+          "client": "lan-pf-1",
+          "at": "2026-12-02T11:19:43.842338496Z",
+          "source": "198.51.100.2",
+          "allowed": false
+        },
+        {
+          "client": "wg-pf-2",
+          "at": "2026-12-02T11:19:43.836384394Z",
+          "source": "198.51.100.2",
+          "allowed": false
+        },
+        {
+          "client": "lan-pf-5",
+          "at": "2026-12-02T11:19:43.921817124Z",
+          "source": "198.51.100.2",
+          "allowed": false
+        }
+      ],
+      "after": [
+        {
+          "client": "lan-pf-1",
+          "at": "2026-12-02T11:28:30.960590866Z",
+          "source": "198.51.100.2",
+          "allowed": false
+        },
+        {
+          "client": "wg-pf-2",
+          "at": "2026-12-02T11:28:30.96839557Z",
+          "source": "198.51.100.2",
+          "allowed": false
+        },
+        {
+          "client": "lan-pf-5",
+          "at": "2026-12-02T11:28:30.970257232Z",
+          "source": "198.18.1.30",
+          "allowed": true
+        }
+      ]
+    },
+    "lastClientUnbind": {
+      "browserSubmitted": true,
+      "revision": "2",
+      "installationConfirmed": true,
+      "after": [
+        {
+          "client": "lan-pf-5",
+          "at": "2026-12-02T11:30:27.514800904Z",
+          "source": "198.51.100.2",
+          "allowed": false
+        },
+        {
+          "client": "lan-pf-1",
+          "at": "2026-12-02T11:30:27.517566105Z",
+          "source": "198.51.100.2",
+          "allowed": false
+        },
+        {
+          "client": "wg-pf-2",
+          "at": "2026-12-02T11:30:27.518615502Z",
+          "source": "198.51.100.2",
+          "allowed": false
+        }
+      ],
+      "originalFilterDigestUnchanged": true,
+      "oldLiveStatesDrainedBeforeAutomaticRetry": true
+    }
+  },
+  "accountCycle": {
+    "steps": [
+      "created",
+      "granted-scoped-node-read",
+      "authorized-node-only",
+      "self-password-change",
+      "administrator-reset-and-old-session-revoked",
+      "tenant-access-revoked",
+      "disabled-enabled-disabled"
+    ],
+    "scope": "isolated fixture existing GNS3 private controller",
+    "oldSessionAfterReset": {
+      "status": 503,
+      "reason": "AUTHENTICATION_UNAVAILABLE"
+    }
+  }
 }

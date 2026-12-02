@@ -99,7 +99,7 @@ func (s *Service) get(ctx context.Context, actor, tenant, resource string) (*v1.
 	if !found {
 		return nil, packageError(controller.ErrIntentNotFound)
 	}
-	if record.Revision == 0 {
+	if record.Revision == 0 && record.PublishedRevision != 0 {
 		published, found, err := s.store.LookupCurrentIntent(ctx, scope)
 		if err != nil {
 			return nil, packageError(err)
@@ -230,12 +230,14 @@ func (s *Service) UpdatePolicyPackage(ctx context.Context, in *v1.UpdatePolicyPa
 		if record.Revision != 0 {
 			return nil, packageError(domain.ErrPolicyPackageRevision)
 		}
-		published, found, err = s.store.LookupCurrentIntent(ctx, scope)
-		if err != nil {
-			return nil, packageError(err)
-		}
-		if !found {
-			return nil, packageError(controller.ErrOutcomeUnknown)
+		if record.PublishedRevision != 0 {
+			published, found, err = s.store.LookupCurrentIntent(ctx, scope)
+			if err != nil {
+				return nil, packageError(err)
+			}
+			if !found {
+				return nil, packageError(controller.ErrOutcomeUnknown)
+			}
 		}
 	}
 	out, err := s.store.UpdatePolicyPackageDraft(ctx, actor, fence, update, published)

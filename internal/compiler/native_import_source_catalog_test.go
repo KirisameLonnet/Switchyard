@@ -8,10 +8,10 @@ import (
 
 func TestNativeImportSourceOnlyListsAndThenCopiesSameNativeRules(t *testing.T) {
 	const private = "private-config-value"
-	sources := []struct{ format, raw string }{
-		{"uci-network.v1", "config rule\n option src '10.64.20.0/24'\n option priority '96'\n option lookup '204'\nconfig route\n option interface 'tun0'\n option target '0.0.0.0/0'\n option table '204'\nconfig route6\n option interface 'tun6'\n option target '::/0'\n option table '204'\nconfig interface 'secrets'\n option private_key '" + private + "'\n"},
-		{"opnsense-filter.v1", `<opnsense><system><password>` + private + `</password></system><filter><rule><type>pass</type><interface>lan</interface><ipprotocol>inet</ipprotocol><statetype>keep state</statetype><protocol>tcp</protocol><source><address>10.64.20.15</address></source><destination><address>203.0.113.20/32</address></destination><gateway>EXISTING</gateway></rule></filter></opnsense>`},
-		{"bird-static.v1", `protocol static operator_only_name { ipv4; route 0.0.0.0/0 via "tun0"; } protocol bgp named { password "` + private + `"; }`},
+	sources := []struct{ format, outlet, raw string }{
+		{"uci-network.v1", "tun0", "config rule\n option src '10.64.20.0/24'\n option priority '96'\n option lookup '204'\nconfig route\n option interface 'tun0'\n option target '0.0.0.0/0'\n option table '204'\nconfig route6\n option interface 'tun6'\n option target '::/0'\n option table '204'\nconfig interface 'secrets'\n option private_key '" + private + "'\n"},
+		{"opnsense-filter.v1", "EXISTING", `<opnsense><system><password>` + private + `</password></system><filter><rule><type>pass</type><interface>lan</interface><ipprotocol>inet</ipprotocol><statetype>keep state</statetype><protocol>tcp</protocol><source><address>10.64.20.15</address></source><destination><address>203.0.113.20/32</address></destination><gateway>EXISTING</gateway></rule></filter></opnsense>`},
+		{"bird-static.v1", "tun0", `protocol static operator_only_name { ipv4; route 0.0.0.0/0 via "tun0"; } protocol bgp named { password "` + private + `"; }`},
 	}
 	for _, fixture := range sources {
 		t.Run(fixture.format, func(t *testing.T) {
@@ -26,6 +26,9 @@ func TestNativeImportSourceOnlyListsAndThenCopiesSameNativeRules(t *testing.T) {
 			row := inspection.Catalog.Rows[0]
 			if !row.Copyable || row.SummaryKind == "" || len(row.Rules) != 1 || len(row.Rules[0].Destinations) != 1 {
 				t.Fatalf("unexpected inventory: %+v", row)
+			}
+			if fingerprint := row.Rules[0].OutletFingerprint; !validPathDigest(fingerprint) || fingerprint != NativeImportOutletFingerprint(fixture.outlet) {
+				t.Fatal("source-only import cannot match the authorized outlet")
 			}
 			canonical, _ := json.Marshal(inspection)
 			for _, secret := range []string{private, "operator_only_name", "tun0", "EXISTING", "@rule"} {

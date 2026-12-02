@@ -48,6 +48,10 @@ message ListNativeImportSourcesResponse {
 
 message NativeImportEgressOption {
   string id = 1;
+  string display_name = 2;
+  string native_interface = 3;
+  string next_hop = 4;
+  repeated string outlet_fingerprints = 5;
 }
 
 message ListNativeImportEgressesResponse {
@@ -87,6 +91,9 @@ message NativeImportRuleSummary {
   repeated uint32 protocols = 3;
   repeated NativeImportPortRange destination_ports = 4;
   string egress_id = 5;
+  reserved 6;
+  reserved "native_outlet";
+  string outlet_fingerprint = 7;
 }
 
 message NativeImportPortRange {

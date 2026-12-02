@@ -14676,8 +14676,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-12-02T01:37:47.257Z
-      until: 2026-12-02T13:37:47.257Z
-      epoch: 1
+      until: 2026-12-02T23:42:37.277Z
+      epoch: 2
   - id: icsm-1186
     title: 交付既有链路多跳选路与域名分流
     status: ready
@@ -14800,3 +14800,98 @@ tasks:
       mev: 0.5
       rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1178; narrowed to coverage
     originKey: vv:icsm-1178:gap
+  - id: icsm-1197
+    title: 验收 UCI、BIRD、PF 原有规则从浏览器导入并实际生效
+    status: done
+    priority: high
+    intent: verify
+    parent: icsm-1187
+    description: 在同一 GNS3 复刻底层网络，通过 Chromium 读取、映射、复制、修改、发布并应用三类真实原有规则，核对节点签名安装和站点源地址，核对原声明摘要。验证 PF 最后一台解绑后恢复原出口。证据 verification/console-personal-network-2026-12-02.json。
+    source:
+      - icsm-1178
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-console-delivery@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-02T11:38:19.831Z
+      until: 2026-12-02T23:38:19.831Z
+      epoch: 1
+  - id: icsm-1198
+    title: 验收 OpenWrt 双栈域名策略发布、换版和撤下
+    status: done
+    priority: high
+    intent: verify
+    parent: icsm-1186
+    description: 使用真实 Chromium 与 OpenWrt mosdns/FW4 完成域名组策略首次发布、换版及撤下。按 IPv4/IPv6 实包验证匹配、排除、旧版本保留及撤下后原有出口。证据 verification/openwrt-dns-browser-2026-12-02.json。
+    source:
+      - icsm-1178
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-console-delivery@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-02T11:38:28.256Z
+      until: 2026-12-02T23:38:28.256Z
+      epoch: 1
+  - id: icsm-1199
+    title: 验收 Linux 三节点普通策略编辑器到多跳实流量
+    status: done
+    priority: high
+    intent: verify
+    parent: icsm-1186
+    description: 同一次 Chromium 操作从选择设备与命名出口、预览及确认下发开始，收到三个 Linux 节点十二阶段签名。验证设备 X 走 B WAN、设备 Y 经 B 走 C TUN，且断链只阻断受影响的设备。证据 verification/mesh-linux-packets-2026-12-02.json。
+    source:
+      - icsm-1178
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-console-delivery@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-02T11:40:03.944Z
+      until: 2026-12-02T23:40:03.944Z
+      epoch: 1
+  - id: icsm-1200
+    title: 验收 GNS3 十五台设备登记及公司 LAN、WireGuard 家宽访问
+    status: done
+    priority: high
+    intent: verify
+    parent: icsm-1185
+    description: 通过真实 Chromium 登记 10 台 LAN 与 5 台 WireGuard 设备。选定公司 LAN 和 WireGuard 设备分别使用命名家宽出口，站点核对实际源地址；检查解绑与中继断链，并保留原路径及独立运行限制。证据 verification/console-personal-network-2026-12-02.json。
+    source:
+      - icsm-1178
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: 9d90ac87@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-02T11:42:48.575Z
+      until: 2026-12-02T23:42:48.575Z
+      epoch: 1
+  - id: icsm-1201
+    title: 验收平台账户与租户资源授权的浏览器闭环
+    status: done
+    priority: high
+    intent: verify
+    parent: icsm-1187
+    description: 同一隔离控制台新建受限账户，授予并撤销精确节点读取，验证其他节点权限拒绝、本人改密、管理员重置后旧会话无法访问，以及启用和停用账户。证据 verification/console-personal-network-2026-12-02.json。
+    source:
+      - icsm-1178
+    lifecycle: accepted
+    readiness: ready
+    claim:
+      by: switchyard-console-delivery@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-02T11:47:28.754Z
+      until: 2026-12-02T23:47:28.754Z
+      epoch: 1

@@ -167,9 +167,6 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 		}
 		return census, nil
 	})
-	if err != nil {
-		return err
-	}
 	var platform domain.NodeEnrollmentPlatform
 	switch command {
 	case "node-linux-inventory":
@@ -180,6 +177,9 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 		platform = domain.NodeEnrollmentPlatform("opnsense")
 	}
 	pollNodeNativeImport(ctx, connection, config.Scope.NodeRecoveryScope, platform)
+	if err != nil {
+		return err
+	}
 	return json.NewEncoder(out).Encode(proof)
 }
 

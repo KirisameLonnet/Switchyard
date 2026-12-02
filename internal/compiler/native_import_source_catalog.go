@@ -138,7 +138,7 @@ func nativeUCISourceRows(raw []byte) ([]nativeSourceRow, error) {
 				}
 				seenDestinations[target[0]] = true
 			}
-			row.rules = append(row.rules, NativeImportCatalogRule{Sources: src, Destinations: target})
+			row.rules = append(row.rules, NativeImportCatalogRule{Sources: src, Destinations: target, OutletFingerprint: NativeImportOutletFingerprint(r["interface"])})
 		}
 		if len(row.rules) == 0 {
 			row.rules = []NativeImportCatalogRule{{Sources: src, Destinations: dst}}
@@ -188,6 +188,7 @@ func nativePFSourceRows(raw []byte) ([]nativeSourceRow, error) {
 				}
 			}
 			summary.Protocols = nativeSourceProtocols(nativeXMLText(rule, "protocol"))
+			summary.OutletFingerprint = NativeImportOutletFingerprint(nativeXMLText(rule, "gateway"))
 			row.rules = []NativeImportCatalogRule{summary}
 			rows = append(rows, row)
 		}
@@ -208,7 +209,8 @@ func nativePFSourceRows(raw []byte) ([]nativeSourceRow, error) {
 						}
 						rows = append(rows, nativeSourceRow{selector: selector, kind: "firewall-rule", rules: []NativeImportCatalogRule{{
 							Sources: sourcePrefix(nativeXMLText(rule, "source_net")), Destinations: sourcePrefix(nativeXMLText(rule, "destination_net")),
-							Protocols: nativeSourceProtocols(strings.ToLower(nativeXMLText(rule, "protocol"))),
+							Protocols:         nativeSourceProtocols(strings.ToLower(nativeXMLText(rule, "protocol"))),
+							OutletFingerprint: NativeImportOutletFingerprint(nativeXMLText(rule, "gateway")),
 						}}})
 					}
 				}
@@ -249,6 +251,17 @@ func nativeSourceProtocols(s string) []uint16 {
 	}
 }
 
+// NativeImportOutletFingerprint matches a source route against an authorized
+// outlet without copying the source configuration's native name into the catalog.
+func NativeImportOutletFingerprint(value string) string {
+	if address, err := netip.ParseAddr(value); err == nil && address.Zone() == "" && !address.Is4In6() {
+		value = address.String()
+	} else if len(value) > 128 || !validPlanID(value) {
+		return ""
+	}
+	return policyDigest([]byte("switchyard.native-import.outlet.v1\x00" + value))
+}
+
 func nativeBIRDSourceRows(raw []byte) ([]nativeSourceRow, error) {
 	tokens, err := nativeBIRDTokens(raw)
 	if err != nil {
@@ -276,7 +289,7 @@ func nativeBIRDSourceRows(raw []byte) ([]nativeSourceRow, error) {
 				prefix := sourcePrefix(tokens[j+1].value)
 				ok := len(prefix) == 1 && tokens[j+2].value == "via" && tokens[j+4].value == ";"
 				if len(prefix) == 1 {
-					row.rules = append(row.rules, NativeImportCatalogRule{Destinations: prefix})
+					row.rules = append(row.rules, NativeImportCatalogRule{Destinations: prefix, OutletFingerprint: NativeImportOutletFingerprint(tokens[j+3].value)})
 				}
 				row.copyable = row.copyable && ok
 				if ok {
@@ -319,7 +332,9 @@ func validTransferredSourceCatalog(task NativeImportTask, catalog *NativeImportC
 		seen[row.SelectionID] = true
 		for _, rule := range row.Rules {
 			facts += 1 + len(rule.Sources) + len(rule.Destinations) + len(rule.Protocols) + len(rule.DestinationPorts)
-			if facts > maxNativeCatalogFacts || rule.EgressID != "" || !validSourcePrefixes(rule.Sources) || !validSourcePrefixes(rule.Destinations) {
+			if facts > maxNativeCatalogFacts || rule.EgressID != "" ||
+				rule.OutletFingerprint != "" && !validPathDigest(rule.OutletFingerprint) ||
+				!validSourcePrefixes(rule.Sources) || !validSourcePrefixes(rule.Destinations) {
 				return false
 			}
 			if slices.ContainsFunc(rule.Protocols, func(p uint16) bool { return p > 255 }) ||

@@ -83,7 +83,7 @@ func validOpenWrtPolicyBootstrap(c OpenWrtPolicyCapabilities) bool {
 	if err != nil || !reflect.DeepEqual(probe, p.Candidate.Program) {
 		return false
 	}
-	proved := map[string]bool{}
+	proved := map[int]bool{}
 	type ingressKey struct {
 		network string
 		reply   netip.Prefix
@@ -133,7 +133,7 @@ func validOpenWrtPolicyBootstrap(c OpenWrtPolicyCapabilities) bool {
 		if exit.MaxPacketBytes > 65535 || exit.MaxPacketBytes < 68 || s.Is6() && exit.MaxPacketBytes < 1280 {
 			return false
 		}
-		proved[exit.ID] = true
+		proved[i] = true
 		if ingresses[native.Ingress] == nil {
 			ingresses[native.Ingress] = map[ingressKey]bool{}
 		}

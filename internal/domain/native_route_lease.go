@@ -83,6 +83,7 @@ type OpenWrtPolicyCandidate struct {
 	NamespaceInode  uint64                    `json:"namespaceInode"`
 	Program         OpenWrtPolicyProgram      `json:"program"`
 	Paths           []OpenWrtPolicyRouteLease `json:"paths"`
+	PreviousDNS     *OpenWrtDNSPolicy         `json:"previousDns,omitempty"`
 }
 
 type OpenWrtPolicyPreparation struct {

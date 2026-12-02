@@ -21,6 +21,7 @@ type NativeClientCensus struct {
 	Interfaces []string                    `json:"interfaces"`
 	Coverage   []string                    `json:"coverage"`
 	Clients    []inventory.ClientCandidate `json:"clients"`
+	automatic  bool
 }
 
 func collectNativeClients(ctx context.Context, selected []string) (*NativeClientCensus, error) {

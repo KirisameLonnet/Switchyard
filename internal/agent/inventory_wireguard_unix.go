@@ -14,34 +14,39 @@ import (
 	"switchyard/internal/inventory"
 )
 
+type nativeWireGuardClientSample struct {
+	allowed, handshakes []byte
+}
+
 // projectNativeWireGuard attaches the optional evidence only to an unambiguous,
 // still present interface in the collector's native census.
-func projectNativeWireGuard(ctx context.Context, interfaces []NativeInventoryInterface) {
+func projectNativeWireGuard(ctx context.Context, interfaces []NativeInventoryInterface) nativeWireGuardClientSample {
+	var empty nativeWireGuardClientSample
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	publicKeys, err := readWireGuardEvidence(ctx, "public-key")
 	if err != nil || len(publicKeys) == 0 {
-		return
+		return empty
 	}
 	allowed, err := readWireGuardEvidence(ctx, "allowed-ips")
 	if err != nil {
-		return
+		return empty
 	}
 	stamps, err := readWireGuardEvidence(ctx, "latest-handshakes")
 	if err != nil {
-		return
+		return empty
 	}
 	evidence, err := inventory.ParseWireGuardEvidence(publicKeys, allowed, stamps)
 	if err != nil {
-		return
+		return empty
 	}
 	afterKeys, err := readWireGuardEvidence(ctx, "public-key")
 	if err != nil || !bytes.Equal(publicKeys, afterKeys) {
-		return
+		return empty
 	}
 	afterAllowed, err := readWireGuardEvidence(ctx, "allowed-ips")
 	if err != nil || !bytes.Equal(allowed, afterAllowed) {
-		return
+		return empty
 	}
 	count := map[string]int{}
 	for _, row := range interfaces {
@@ -71,6 +76,7 @@ func projectNativeWireGuard(ctx context.Context, interfaces []NativeInventoryInt
 			item.WireGuard = info
 		}
 	}
+	return nativeWireGuardClientSample{allowed: allowed, handshakes: stamps}
 }
 
 func readWireGuardEvidence(ctx context.Context, field string) ([]byte, error) {

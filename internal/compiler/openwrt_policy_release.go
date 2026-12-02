@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"reflect"
+	"slices"
 
 	"switchyard/internal/domain"
 )
@@ -15,11 +16,12 @@ const OpenWrtPolicyReleaseSchema = "switchyard.openwrt-policy-plan.v2"
 const openWrtPolicyNodeSchema = "switchyard.openwrt-policy-node.v2"
 
 type OpenWrtPolicyCapabilities struct {
-	SchemaVersion             string                          `json:"schemaVersion"`
-	Model                     OpenWrtPolicyModel              `json:"model"`
-	Preparation               domain.OpenWrtPolicyPreparation `json:"preparation"`
-	Bootstrap                 *OpenWrtPolicyBootstrap         `json:"bootstrap,omitempty"`
-	EnrolledExecutionVerified bool                            `json:"enrolledExecutionVerified,omitempty"`
+	SchemaVersion             string                            `json:"schemaVersion"`
+	Model                     OpenWrtPolicyModel                `json:"model"`
+	Preparation               domain.OpenWrtPolicyPreparation   `json:"preparation"`
+	Bootstrap                 *OpenWrtPolicyBootstrap           `json:"bootstrap,omitempty"`
+	EnrolledExecutionVerified bool                              `json:"enrolledExecutionVerified,omitempty"`
+	DNSResolver               *domain.OpenWrtDNSResolverProfile `json:"dnsResolver,omitempty"`
 }
 
 type OpenWrtPolicyCompilation struct {
@@ -94,6 +96,7 @@ func validOpenWrtPolicyCapabilities(tenant string, c OpenWrtPolicyCapabilities) 
 		m.ForwardingBaseDigest == p.Expected.ActiveChainDigest && m.ClassifierBaseDigest == p.ClassifierDigest &&
 		m.RemovalOf == p.Candidate.Program.RemovalOf && (m.RemovalOf == "" || len(m.Egresses) == 0) &&
 		reflect.DeepEqual(m.DNS, p.Candidate.Program.DNS) && (m.DNS == nil || m.DNS.Scope.Node.TenantID == tenant) &&
+		validOpenWrtDNSResolverProfile(m, c.DNSResolver) &&
 		reflect.DeepEqual(m.Sources, p.Candidate.Program.Routing.ManagedSources) &&
 		(c.Bootstrap == nil || validOpenWrtPolicyBootstrap(c))
 }
@@ -110,6 +113,17 @@ func readOpenWrtPolicyObservations(tenant string, byKind map[domain.SnapshotKind
 		return c, err
 	}
 	if c.Model.RemovalOf != "" {
+		if previous := c.Preparation.Candidate.PreviousDNS; previous != nil {
+			rows := blocks[compileNodeScope{c.Model.NodeID, c.Model.NamespaceID}]
+			if len(blocks) != 1 || len(rows) != len(previous.ClientNetworks) ||
+				slices.ContainsFunc(rows, func(row domain.LinuxForwardBlock) bool {
+					return row.Interface != previous.IngressDevice || !slices.Contains(previous.ClientNetworks, row.Source) ||
+						!slices.ContainsFunc(previous.Routes, func(binding domain.LinuxDNSBinding) bool { return binding.SubjectID == row.SubjectID })
+				}) {
+				return c, ErrCompile
+			}
+			return c, nil
+		}
 		if len(inventory.Ingress) != 0 || len(blocks) != 0 {
 			return c, ErrCompile
 		}

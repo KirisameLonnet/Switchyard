@@ -23,6 +23,7 @@ type LinuxInventoryCollector struct {
 	NamespaceDevice  uint64                 `json:"namespaceDevice"`
 	NamespaceInode   uint64                 `json:"namespaceInode"`
 	ClientInterfaces []string               `json:"clientInterfaces,omitempty"`
+	DiscoverClients  bool                   `json:"discoverClients,omitempty"`
 	ForwardingProbes []LinuxForwardingProbe `json:"forwardingProbes,omitempty"`
 	MeshForwarding   *LinuxMeshForwarding   `json:"meshForwarding,omitempty"`
 }
@@ -62,12 +63,16 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 			result.Interfaces[i].Interface.EgressPaths = nil
 		}
 	}
-	clients, err := collectNativeClients(ctx, c.ClientInterfaces)
-	if err != nil {
-		return NativeInventoryCensus{}, err
+	wireGuard := projectNativeWireGuard(ctx, result.Interfaces)
+	if c.DiscoverClients && len(c.ClientInterfaces) == 0 {
+		result.Clients = collectPassiveNativeClients(ctx, result.Interfaces, wireGuard)
+	} else {
+		clients, err := collectNativeClients(ctx, c.ClientInterfaces)
+		if err != nil {
+			return NativeInventoryCensus{}, err
+		}
+		result.Clients = clients
 	}
-	result.Clients = clients
-	projectNativeWireGuard(ctx, result.Interfaces)
 	return result, nil
 }
 
@@ -135,7 +140,21 @@ func (c LinuxInventoryCollector) collectInterfaces(ctx context.Context) (NativeI
 			link = domain.InventoryLinkUp
 		case "down", "notpresent", "lowerlayerdown":
 			link = domain.InventoryLinkDown
-		case "unknown", "dormant", "testing":
+		case "unknown":
+			// Linux TUN reports UNKNOWN operstate even when its forwarding
+			// queue is attached. The driver's carrier still distinguishes an
+			// active point-to-point device from an unconnected persistent TUN.
+			if native.Flags&(net.FlagUp|net.FlagPointToPoint) == net.FlagUp|net.FlagPointToPoint {
+				if _, err := os.Stat(filepath.Join(path, "tun_flags")); err == nil {
+					carrier, err := os.ReadFile(filepath.Join(path, "carrier"))
+					if err == nil && strings.TrimSpace(string(carrier)) == "1" {
+						link = domain.InventoryLinkUp
+					} else if err == nil && strings.TrimSpace(string(carrier)) == "0" {
+						link = domain.InventoryLinkDown
+					}
+				}
+			}
+		case "dormant", "testing":
 		default:
 			return empty, ErrInventoryReporter
 		}

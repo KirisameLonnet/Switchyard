@@ -38,14 +38,33 @@ func (s *Service) batchGet(ctx context.Context, in *v1.BatchGetRoleBindingsReque
 	defer func() { <-s.slots }()
 	out := &v1.BatchGetRoleBindingsResponse{Items: make([]*v1.RoleBindingSummary, 0, len(in.Subjects))}
 	for _, subject := range in.Subjects {
-		current, err := s.getForActor(ctx, domain.RoleBindingSubject{TenantID: subject.TenantId, NodeID: subject.NodeId, IngressPointID: subject.IngressPointId, SubjectID: subject.SubjectId}, principal.ID)
+		scoped := domain.RoleBindingSubject{TenantID: subject.TenantId, NodeID: subject.NodeId, IngressPointID: subject.IngressPointId, SubjectID: subject.SubjectId}
+		item := &v1.RoleBindingSummary{Subject: proto.Clone(subject).(*v1.RoleBindingSubject)}
+		if in.IncludeDevicePolicy && s.device != nil {
+			device, err := s.device(ctx, principal.ID, scoped)
+			if ctx.Err() != nil {
+				return nil, unavailable("SUMMARY_UNAVAILABLE")
+			}
+			if kerrors.IsUnauthorized(err) {
+				return nil, err
+			}
+			if err != nil || device != nil {
+				item.State = readState(err)
+				if err == nil {
+					item.DevicePolicy = device
+				}
+				out.Items = append(out.Items, item)
+				continue
+			}
+		}
+		current, err := s.getForActor(ctx, scoped, principal.ID)
 		if ctx.Err() != nil {
 			return nil, unavailable("SUMMARY_UNAVAILABLE")
 		}
 		if kerrors.IsUnauthorized(err) {
 			return nil, err
 		}
-		item := &v1.RoleBindingSummary{Subject: proto.Clone(subject).(*v1.RoleBindingSubject), State: readState(err)}
+		item.State = readState(err)
 		if err == nil {
 			item.Current = current
 			if current.Revision != 0 {

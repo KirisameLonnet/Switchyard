@@ -12,6 +12,8 @@ import (
 	"os"
 	"time"
 
+	"google.golang.org/grpc/status"
+
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/agent"
@@ -46,10 +48,12 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 		}
 		facts, err := agent.PrepareOpenWrtDevicePolicy(ctx, resolved, *projection.OpenWrt, job.BaseRevision != 0)
 		if err != nil {
+			fmt.Fprintln(os.Stderr, "node OpenWrt policy preflight failed:", err)
 			return nil, "native-preflight-failed"
 		}
 		if options.OpenWrtManagement != nil {
 			if err := agent.VerifyOpenWrtPolicyExecution(ctx, *options.OpenWrtManagement, facts.Preparation); err != nil {
+				fmt.Fprintln(os.Stderr, "node OpenWrt policy management verification failed:", err)
 				return nil, "native-preflight-failed"
 			}
 			facts.EnrolledExecutionVerified = true
@@ -63,7 +67,7 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 }
 
 func pollEnrolledPolicyInstallation(ctx context.Context, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,
-	admission domain.PolicyPreparationAdmission, options enrolledPolicyConfig, key ed25519.PrivateKey, status *enrolledPolicyInstallStatus,
+	admission domain.PolicyPreparationAdmission, options enrolledPolicyConfig, key ed25519.PrivateKey, progress *enrolledPolicyInstallStatus,
 ) {
 	if options.OpenWrtManagement == nil || admission.Platform != domain.NodeEnrollmentOpenWrt {
 		return
@@ -87,19 +91,26 @@ func pollEnrolledPolicyInstallation(ctx context.Context, client v1.RoutedReceipt
 		return readEnrolledOpenWrtPolicyAssignment(reply.GetAssignment(), options.ResourceID, operation, *lease, admission.Authority, signer)
 	}
 	initial, err := read(ctx, "")
-	if err != nil || initial == nil {
+	if err != nil {
+		if code := "assignment: " + status.Code(err).String(); ctx.Err() == nil && code != progress.lastError {
+			progress.lastError = code
+			fmt.Fprintln(os.Stderr, "node OpenWrt policy assignment unavailable:", code)
+		}
+		return
+	}
+	if initial == nil {
 		return
 	}
 	permit := initial.Permit
-	if status.operation != permit.OperationID {
-		*status = enrolledPolicyInstallStatus{operation: permit.OperationID}
+	if progress.operation != permit.OperationID {
+		*progress = enrolledPolicyInstallStatus{operation: permit.OperationID}
 	}
 	if initial.Receipt != nil {
-		if time.Now().Before(status.nextObservation) {
+		if time.Now().Before(progress.nextObservation) {
 			return
 		}
 		_, err = observeOpenWrtPolicyAndReport(ctx, *options.OpenWrtManagement, key, client, *initial.Receipt)
-		status.nextObservation = time.Now().Add(10 * time.Second)
+		progress.nextObservation = time.Now().Add(10 * time.Second)
 	} else {
 		readAssignment := func(ctx context.Context) (agent.OpenWrtPolicyAssignment, error) {
 			latest, err := read(ctx, permit.OperationID)
@@ -119,10 +130,10 @@ func pollEnrolledPolicyInstallation(ctx context.Context, client v1.RoutedReceipt
 			}, readAssignment)
 	}
 	if err == nil {
-		status.lastError = ""
-	} else if ctx.Err() == nil && err.Error() != status.lastError {
-		status.lastError = err.Error()
-		fmt.Fprintln(os.Stderr, "node OpenWrt policy installation or readback pending")
+		progress.lastError = ""
+	} else if ctx.Err() == nil && err.Error() != progress.lastError {
+		progress.lastError = err.Error()
+		fmt.Fprintln(os.Stderr, "node OpenWrt policy installation or readback pending:", err)
 	}
 }
 

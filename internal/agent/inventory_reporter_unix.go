@@ -198,6 +198,12 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 		snapshot.Forwarding = nil
 		hash, err = snapshot.Hash()
 	}
+	if err != nil && census.Clients != nil && census.Clients.automatic {
+		// Losing optional discovery evidence must keep the interface and
+		// node census reportable. An omitted census makes no coverage claim.
+		snapshot.Clients = nil
+		hash, err = snapshot.Hash()
+	}
 	if err != nil {
 		return empty, err
 	}

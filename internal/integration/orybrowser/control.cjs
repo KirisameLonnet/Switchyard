@@ -59,12 +59,12 @@ async function main() {
       await page.goto(`${origin}/policies?${new URLSearchParams({ tenantId: tenant, resourceId: 'policy' })}`);
     }
 
-    async function draft(page, source, changesTraffic = false) {
+    async function draft(page, source, changesTraffic = false, capture = true) {
       await page.getByRole('button', { name: '添加规则', exact: true }).click();
       const editor = page.getByRole('dialog', { name: '添加规则' });
-      await editor.getByLabel('来源地址', { exact: true }).fill(source);
-      await page.screenshot({ path: 'web/design-review/implementation/policy-rule-configure-real-api.png', fullPage: true, animations: 'disabled' });
-      await editor.getByRole('button', { name: '确认规则 →', exact: true }).click();
+      await editor.getByLabel('其他来源地址', { exact: true }).fill(source);
+      if (capture) await page.screenshot({ path: 'web/design-review/implementation/policy-rule-configure-real-api.png', fullPage: true, animations: 'disabled' });
+      await editor.getByRole('button', { name: '下一步', exact: true }).click();
       await editor.getByRole('button', { name: '保存到草稿', exact: true }).click();
       await page.getByRole('button', { name: '预览变更' }).click();
       const preview = page.getByRole('dialog', { name: '确认变更' });
@@ -72,8 +72,61 @@ async function main() {
       await preview.getByText(source, { exact: false }).waitFor();
       if (changesTraffic) await preview.locator('.sy-flow').first().waitFor();
       else await preview.getByText('本次修改不会改变现有流量的转发或阻断结果。', { exact: true }).waitFor();
-      await page.screenshot({ path: `web/design-review/implementation/policy-${changesTraffic ? "impact" : "preview"}-real-api.png`, fullPage: true, animations: 'disabled' });
+      if (capture) await page.screenshot({ path: `web/design-review/implementation/policy-${changesTraffic ? "impact" : "preview"}-real-api.png`, fullPage: true, animations: 'disabled' });
       return preview;
+    }
+
+    async function comparePublished(first) {
+      stage = 'compare exact published policy versions';
+      await first.getByRole('button', { name: '版本记录', exact: true }).click();
+      const historyDrawer = first.getByRole('dialog', { name: '版本记录' });
+      await historyDrawer.getByText('198.18.2.0/24', { exact: false }).waitFor();
+      await historyDrawer.getByRole('button', { name: '加载更早版本', exact: true }).click();
+      await historyDrawer.getByRole('combobox', { name: '起始版本', exact: true }).press('ArrowDown');
+      const chosenPublication = first.waitForResponse(response => {
+        const url = new URL(response.url());
+        return response.status() === 200 && url.pathname === '/v1/current-intent' && url.searchParams.get('revision') === '1';
+      });
+      await first.locator('.ant-select-item-option').filter({ hasText: /^版本 1$/ }).click();
+      await chosenPublication;
+      await historyDrawer.getByRole('columnheader', { name: '版本 1', exact: true }).waitFor();
+      await historyDrawer.getByText('198.18.2.0/24', { exact: false }).waitFor();
+      await first.screenshot({ path: 'web/design-review/implementation/policy-history-real-api.png', fullPage: true, animations: 'disabled' });
+      await historyDrawer.locator('.ant-drawer-footer').getByRole('button', { name: '关闭', exact: true }).click();
+    }
+
+    async function revokeWorkHistory() {
+      const bridge = process.env.TEST_STAGE_DIRECTORY;
+      await fsAsync.writeFile(path.join(bridge, 'request-history-revoke'), 'requested\n');
+      const deadline = Date.now() + 12000;
+      while (!fs.existsSync(path.join(bridge, 'history-revoked'))) {
+        if (Date.now() >= deadline) throw new Error('authorization update was not observed');
+        await setTimeout(80);
+      }
+    }
+
+    if (process.env.TEST_POLICY_HISTORY === '1') {
+      stage = 'policy history login';
+      const page = await login();
+      page.setDefaultTimeout(20000);
+      await read(page, 'tenant-a');
+      await page.getByTestId('intent-revision').waitFor();
+      for (const source of ['192.0.2.0/24', '198.18.0.0/24', '198.18.1.0/24', '198.18.2.0/24']) {
+        stage = 'publish version ' + source;
+        const preview = await draft(page, source, false, false);
+        await preview.getByRole('button', { name: '确认并下发' }).click();
+        await preview.waitFor({ state: 'hidden' });
+      }
+      assert.equal((await page.getByTestId('intent-revision').textContent()).trim(), '5');
+      await comparePublished(page);
+      stage = 'history scoped authorization';
+      const forbiddenRevision = await page.evaluate(async () =>
+        (await fetch('/v1/current-intent?tenantId=tenant-b&resourceId=policy&revision=1')).status);
+      assert.equal(forbiddenRevision, 403);
+      assert.deepEqual(pageErrors, []);
+      assert.deepEqual(external, []);
+      console.log('PASS published policy history: real Chromium created four versions, compared version 1 to version 5 and verified the foreign-resource read was denied.');
+      return;
     }
 
     if (process.env.TEST_INVENTORY_CONSOLE === 'serve-inventory-console') {
@@ -178,6 +231,8 @@ async function main() {
       assert.equal((await first.getByTestId('intent-revision').textContent()).trim(), String(3 + index));
     }
 
+    await comparePublished(first);
+
     stage = 'authorized history pagination and detail binding';
     await first.getByRole('link', { name: '查看安装记录' }).click();
     const latestWork = new URL(first.url()).searchParams.get('workId');
@@ -227,13 +282,7 @@ async function main() {
     await details(5).waitFor();
 
     stage = 'real Work list revocation leaves exact Work permission';
-    const bridge = process.env.TEST_STAGE_DIRECTORY;
-    await fsAsync.writeFile(path.join(bridge, 'request-history-revoke'), 'requested\n');
-    const deadline = Date.now() + 12000;
-    while (!fs.existsSync(path.join(bridge, 'history-revoked'))) {
-      if (Date.now() >= deadline) throw new Error('authorization update was not observed');
-      await setTimeout(80);
-    }
+    await revokeWorkHistory();
     await first.getByRole('button', { name: '查看更早' }).click();
     await first.getByText('当前账户没有访问此资源的权限。').waitFor();
     assert.equal(await rows.count(), 0);
@@ -255,6 +304,9 @@ async function main() {
     await read(second, 'tenant-b');
     await second.getByText('当前账户没有访问此资源的权限。').waitFor();
     assert.equal(await second.getByTestId('intent-revision').count(), 0);
+    const forbiddenRevision = await second.evaluate(async () =>
+      (await fetch('/v1/current-intent?tenantId=tenant-b&resourceId=policy&revision=1')).status);
+    assert.equal(forbiddenRevision, 403);
 
     stage = 'logout';
     await first.getByRole('button', { name: 'local-admin' }).click();

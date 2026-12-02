@@ -35,7 +35,7 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request control
 		if err != nil || r.NativePlan.Model.DNS == nil {
 			return conditions, err
 		}
-		group, err := s.pinOpenWrtDNSGroup(ctx, request, r.NativePlan.Model.DNS.Group.Version)
+		_, group, err := s.authorizedOpenWrtDNSGroup(ctx, request, r.NativePlan.Model.DNS.Group.Version)
 		if err != nil {
 			return nil, err
 		}
@@ -52,28 +52,29 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request control
 	return conditions, err
 }
 
-func (s *Store) pinOpenWrtDNSGroup(ctx context.Context, request controller.AtomicCommit, ref domain.DNSGroupVersion) (clientv3.Cmp, error) {
+func (s *Store) authorizedOpenWrtDNSGroup(ctx context.Context, request controller.AtomicCommit, ref domain.DNSGroupVersion) (domain.DNSDomainGroup, clientv3.Cmp, error) {
+	var empty domain.DNSDomainGroup
 	unavailable := controller.RejectCompilation(compiler.CompileDiagnostic{Code: "dns-domain-group-unavailable", Details: "the exact DNS domain group version must be readable"})
 	scope := domain.DNSRuleSourceScope{TenantID: ref.TenantID, LibraryID: ref.LibraryID}
 	authorize, err := authorizer.New(s)
 	if err != nil {
-		return clientv3.Cmp{}, controller.ErrAuthorizationUnknown
+		return empty, clientv3.Cmp{}, controller.ErrAuthorizationUnknown
 	}
 	if err := useDevicePolicyGrant(ctx, authorize.AuthorizeIntentRead, request, scope.ResourceID(), domain.AuthOperationIntentRead); err != nil {
 		if errors.Is(err, controller.ErrForbidden) {
-			return clientv3.Cmp{}, unavailable
+			return empty, clientv3.Cmp{}, unavailable
 		}
-		return clientv3.Cmp{}, err
+		return empty, clientv3.Cmp{}, err
 	}
 	head, err := s.dnsGroupScope(scope, request.ActorID, request.AuthorizationFence)
 	if err != nil {
-		return clientv3.Cmp{}, err
+		return empty, clientv3.Cmp{}, err
 	}
 	record, condition, err := s.readPinnedDNSDomainGroupVersion(ctx, head, scope, ref.GroupID, ref.Revision)
 	if errors.Is(err, controller.ErrIntentNotFound) || err == nil && record.Group.Version != ref {
-		return clientv3.Cmp{}, unavailable
+		return empty, clientv3.Cmp{}, unavailable
 	}
-	return condition, err
+	return record.Group, condition, err
 }
 
 func (s *Store) pinOpenWrtRoutedBase(ctx context.Context, c compiler.OpenWrtRoutedCapability, resource string, expectedRevision, generation uint64,

@@ -26,7 +26,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// CurrentIntentService reads authorized current intent bytes. It does not
+// CurrentIntentService reads authorized published intent bytes. It does not
 // report an installable plan or establish a safe network path.
 type CurrentIntentServiceClient interface {
 	// The server authenticates the actor and authorizes the exact tenant and
@@ -56,7 +56,7 @@ func (c *currentIntentServiceClient) GetCurrentIntent(ctx context.Context, in *G
 // All implementations must embed UnimplementedCurrentIntentServiceServer
 // for forward compatibility.
 //
-// CurrentIntentService reads authorized current intent bytes. It does not
+// CurrentIntentService reads authorized published intent bytes. It does not
 // report an installable plan or establish a safe network path.
 type CurrentIntentServiceServer interface {
 	// The server authenticates the actor and authorizes the exact tenant and

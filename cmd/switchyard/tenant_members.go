@@ -36,6 +36,15 @@ func attachTenantMembers(server *khttp.Server, config serveConfig, auth inventor
 	if err != nil {
 		return err
 	}
+	serviceNodes := make(map[[2]string]string, len(config.RoutedReceiptNodes))
+	for _, node := range config.RoutedReceiptNodes {
+		serviceNodes[[2]string{node.Scope.TenantID, "mtls:v1:" + node.CertificateSHA256}] = node.Scope.NodeID
+	}
+	memberMessage := func(tenant string, member grantadmin.Member) *v1.TenantMember {
+		out := tenantMemberMessage(member)
+		out.ServiceNodeId = serviceNodes[[2]string{tenant, member.ActorID}]
+		return out
+	}
 	server.Route("/").GET("/v1/tenant-members", func(ctx khttp.Context) error {
 		actor, err := tenantMemberActor(ctx, auth)
 		if err != nil {
@@ -56,7 +65,7 @@ func attachTenantMembers(server *khttp.Server, config serveConfig, auth inventor
 		}
 		members := make([]*v1.TenantMember, 0, len(list.Members))
 		for _, member := range list.Members {
-			members = append(members, tenantMemberMessage(member))
+			members = append(members, memberMessage(tenant, member))
 		}
 		return ctx.Result(http.StatusOK, &v1.ListTenantMembersResponse{TenantId: tenant, AuthorizationRevision: list.Revision, Members: members})
 	})
@@ -76,7 +85,7 @@ func attachTenantMembers(server *khttp.Server, config serveConfig, auth inventor
 			return tenantMemberError(err)
 		}
 		return ctx.Result(http.StatusOK, &v1.PreviewTenantMemberChangeResponse{PlanDigest: preview.PlanDigest,
-			Before: tenantMemberMessage(preview.Before), After: tenantMemberMessage(preview.After)})
+			Before: memberMessage(change.TenantID, preview.Before), After: memberMessage(change.TenantID, preview.After)})
 	})
 	write.Route("/").POST("/v1/tenant-members:submit", func(ctx khttp.Context) error {
 		actor, err := tenantMemberActor(ctx, auth)

@@ -67,7 +67,7 @@ func (m *CatalogMappings) ResolveNativeImportMappings(ctx context.Context, actor
 		if err != nil {
 			return nil, nil, err
 		}
-		egresses, err := selectedImportEgresses(capabilities.Egresses, egressIDs)
+		egresses, err := selectedImportEgresses(nativeImportObservedEgresses(capabilities, interfaces), egressIDs)
 		if err != nil {
 			continue
 		}
@@ -86,7 +86,16 @@ func (m *CatalogMappings) ResolveNativeImportMappings(ctx context.Context, actor
 	return selectedSubjects, selectedEgresses, nil
 }
 
-func (m *CatalogMappings) NativeImportEgressOptions(ctx context.Context, actor string, scope domain.NodeRecoveryScope) ([]string, error) {
+func (m *CatalogMappings) NativeImportEgressOptions(ctx context.Context, actor string, scope domain.NodeRecoveryScope) ([]compiler.NativeImportEgress, error) {
+	query := domain.InventoryCatalogQuery{Kind: domain.InventoryCatalogInterfaces, TenantID: scope.TenantID, NodeID: scope.NodeID, NamespaceID: scope.NamespaceID}
+	fence, err := m.fence(ctx, actor, query)
+	if err != nil {
+		return nil, err
+	}
+	interfaces, err := m.store.ListInventoryCatalog(ctx, query, actor, fence)
+	if err != nil {
+		return nil, err
+	}
 	resources, err := m.nativeCapabilityResources(ctx, actor, scope.TenantID, "")
 	if err != nil {
 		return nil, err
@@ -94,28 +103,28 @@ func (m *CatalogMappings) NativeImportEgressOptions(ctx context.Context, actor s
 	options := map[string]compiler.NativeImportEgress{}
 	ambiguous := map[string]bool{}
 	for _, resource := range resources {
-		capabilities, err := m.nativeCapabilityCandidate(ctx, actor, scope, resource, nil)
+		capabilities, err := m.nativeCapabilityCandidate(ctx, actor, scope, resource, &fence)
 		if errors.Is(err, controller.ErrIntentNotFound) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		for _, egress := range capabilities.Egresses {
+		for _, egress := range nativeImportObservedEgresses(capabilities, interfaces) {
 			if prior, exists := options[egress.ID]; exists && prior != egress {
 				ambiguous[egress.ID] = true
 			}
 			options[egress.ID] = egress
 		}
 	}
-	var ids []string
-	for id := range options {
+	var choices []compiler.NativeImportEgress
+	for id, choice := range options {
 		if !ambiguous[id] {
-			ids = append(ids, id)
+			choices = append(choices, choice)
 		}
 	}
-	slices.Sort(ids)
-	return ids, nil
+	slices.SortFunc(choices, func(a, b compiler.NativeImportEgress) int { return strings.Compare(a.ID, b.ID) })
+	return choices, nil
 }
 
 func (m *CatalogMappings) nativeCapabilityResources(ctx context.Context, actor, tenant, explicit string) ([]string, error) {
@@ -178,6 +187,44 @@ func selectedImportEgresses(choices []compiler.NativeImportEgress, ids []string)
 		out = append(out, choice)
 	}
 	return out, nil
+}
+
+func nativeImportObservedEgresses(capabilities compiler.NativeImportCapabilitySet, interfaces domain.InventoryCatalogView) []compiler.NativeImportEgress {
+	if len(capabilities.OpenWrtEgresses) == 0 {
+		return capabilities.Egresses
+	}
+	choices := slices.Clone(capabilities.Egresses)
+	for _, view := range interfaces.Observations {
+		if view.Freshness != domain.InventoryFresh || view.LastObservation == nil {
+			continue
+		}
+		o := view.LastObservation.Observation
+		if o.Source.Kind != domain.InventoryOpenWrtNetifd {
+			continue
+		}
+		for _, item := range o.Snapshot.Interfaces {
+			key, named := strings.CutPrefix(item.NativeConfigID, "network/")
+			ref := domain.InventoryInterfaceReference{Scope: o.Scope, Source: o.Source, InterfaceID: item.InterfaceID}
+			identity := interfaces.InterfaceIdentities[ref.Digest()]
+			if !named || key == "" || identity.State != domain.InventoryIdentityConfirmed ||
+				identity.Confirmation == nil || identity.Confirmation.BootID != o.BootID ||
+				identity.Confirmation.NativeConfigID != item.NativeConfigID || item.Link != domain.InventoryLinkUp {
+				continue
+			}
+			for _, path := range item.EgressPaths {
+				for _, lease := range capabilities.OpenWrtEgresses {
+					if path.NativeDevice != lease.Interface || path.Gateway != lease.Gateway.String() || path.RoutingTable != lease.Table {
+						continue
+					}
+					choice := compiler.NativeImportEgress{ID: lease.ID, InterfaceKey: key, Device: lease.Interface, NextHop: lease.Gateway}
+					if !slices.Contains(choices, choice) {
+						choices = append(choices, choice)
+					}
+				}
+			}
+		}
+	}
+	return choices
 }
 
 func selectedImportSubjects(scope domain.NodeRecoveryScope, clients, interfaces domain.InventoryCatalogView, wrtHosts []domain.LinuxForwardBlock, requested []domain.RoleBindingSubject) ([]compiler.NativeImportSubject, error) {

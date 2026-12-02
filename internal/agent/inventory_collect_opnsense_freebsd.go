@@ -13,6 +13,7 @@ import (
 type OPNsenseInventoryCollector struct {
 	ExpectedJailID   *uint32  `json:"expectedJailId"`
 	ClientInterfaces []string `json:"clientInterfaces,omitempty"`
+	DiscoverClients  bool     `json:"discoverClients,omitempty"`
 }
 
 func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventoryCensus, error) {
@@ -38,10 +39,14 @@ func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventor
 		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: hex.EncodeToString(cookie[:]), Interface: domain.InventoryInterface{
 			Identity: domain.InventoryInterfaceUncertain, NativeConfigID: row.ConfigurationID, NativeName: row.Device, NativeDescription: row.Description, AddressFamilies: row.AddressFamilies, Link: link, MTU: row.MTU, EgressPaths: row.EgressPaths}})
 	}
-	result.Clients, err = collectNativeClients(ctx, c.ClientInterfaces)
-	if err != nil {
-		return empty, err
+	wireGuard := projectNativeWireGuard(ctx, result.Interfaces)
+	if c.DiscoverClients && len(c.ClientInterfaces) == 0 {
+		result.Clients = collectPassiveNativeClients(ctx, result.Interfaces, wireGuard)
+	} else {
+		result.Clients, err = collectNativeClients(ctx, c.ClientInterfaces)
+		if err != nil {
+			return empty, err
+		}
 	}
-	projectNativeWireGuard(ctx, result.Interfaces)
 	return result, nil
 }

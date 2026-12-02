@@ -98,6 +98,10 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 			!deps.fresh() {
 			return empty, domain.ErrRouteStagePermit
 		}
+		conditions, err = compactGuardComparisons(conditions)
+		if err != nil {
+			return empty, err
+		}
 		checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(currentKey)).Commit()
 		if err != nil || !checked.Succeeded {
 			return empty, domain.ErrRouteStagePermit
@@ -153,6 +157,10 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	raw, err := json.Marshal(record)
 	if err != nil || len(raw) > routeStageRecordLimit {
 		return empty, domain.ErrRouteStagePermit
+	}
+	conditions, err = compactGuardComparisons(conditions)
+	if err != nil {
+		return empty, err
 	}
 	written, err := s.txn(ctx).If(conditions...).Then(
 		clientv3.OpPut(currentKey, string(raw)), clientv3.OpPut(historyKey, string(raw)),
@@ -226,6 +234,10 @@ func (s *Store) claimRouteStage(ctx context.Context, permit domain.RouteStagePer
 	}
 	if !checks.fresh() || !permit.ValidAt(time.Now()) {
 		return nil, domain.ErrRouteStagePermit
+	}
+	conditions, err = compactGuardComparisons(conditions)
+	if err != nil {
+		return nil, err
 	}
 	checked, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(current)).Commit()
 	if err != nil || !checks.fresh() || !permit.ValidAt(time.Now()) {

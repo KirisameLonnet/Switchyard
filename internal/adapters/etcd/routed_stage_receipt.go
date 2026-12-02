@@ -256,6 +256,10 @@ func (s *Store) RecordRouteStageReceipt(ctx context.Context, signed domain.Signe
 	if len(names) == 5 {
 		writes = append(writes, clientv3.OpPut(names[4], string(raw)))
 	}
+	conditions, err = compactGuardComparisons(conditions)
+	if err != nil {
+		return domain.ErrRouteStageReceipt
+	}
 	written, err := s.txn(ctx).If(conditions...).Then(writes...).Commit()
 	if err != nil || !written.Succeeded {
 		return domain.ErrRouteStageReceipt

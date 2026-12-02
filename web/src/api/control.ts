@@ -29,6 +29,7 @@ export type Intent = {
   defaultAction: Rule['action'];
   rules: Rule[];
   addressGroups: unknown[];
+  openWrtDnsWithdrawn?: boolean;
 };
 export type CurrentIntent = Scope & {
   revision: string;
@@ -149,6 +150,8 @@ function record(value: unknown): value is Record<string, unknown> {
 function intentShape(value: unknown, tenant: string): value is Intent {
   if (!record(value) || value.schemaVersion !== 'switchyard.intent.v1' || value.tenantId !== tenant ||
       !Array.isArray(value.rules) || !Array.isArray(value.addressGroups) || !validAction(value.defaultAction)) return false;
+  if (value.openWrtDnsWithdrawn !== undefined && typeof value.openWrtDnsWithdrawn !== 'boolean') return false;
+  if (value.openWrtDnsWithdrawn && (value.rules.length || value.addressGroups.length || value.defaultAction.kind !== 'block')) return false;
   const ids = new Set<string>();
   const orders = new Set<number>();
   for (const item of value.rules) {
@@ -197,10 +200,13 @@ export async function encodeCandidate(intent: Intent): Promise<Candidate> {
   return { encoded: btoa(binary), digest: await hash(bytes) };
 }
 
-export async function getIntent(scope: Scope, signal?: AbortSignal): Promise<CurrentIntent> {
-  const { data, response } = await client.GET('/v1/current-intent', { params: { query: scope }, signal });
+export async function getIntent(scope: Scope, signal?: AbortSignal, publishedRevision?: string): Promise<CurrentIntent> {
+  if (publishedRevision !== undefined && (!revision.test(publishedRevision) || BigInt(publishedRevision) > maxRevision)) throw new ControlError(400);
+  const query = { ...scope, ...(publishedRevision !== undefined ? { revision: publishedRevision } : {}) };
+  const { data, response } = await client.GET('/v1/current-intent', { params: { query }, signal });
   requireSuccess(response);
   if (!data?.revision || !revision.test(data.revision) || !data.sha256 || !digest.test(data.sha256) ||
+      BigInt(data.revision) > maxRevision || publishedRevision !== undefined && data.revision !== publishedRevision ||
       !data.intentJson ||
       data.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
   return { ...scope, revision: data.revision, sha256: data.sha256, intent: await decodeIntent(scope.tenantId, data.intentJson, data.sha256) };

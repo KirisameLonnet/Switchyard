@@ -11,6 +11,7 @@ import { createPolicyPackage, getPolicyPackage, updatePolicyPackage, type DraftP
 import { ConsoleLayout } from '../components/console-layout';
 import { ResourceSelect } from '../components/resource-select';
 import { PolicyRuleEditor, type DomainChoice, type RuleChoice, type ServiceChoice } from '../components/policy-rule-editor';
+import { PolicyHistory } from '../components/policy-history';
 import { HashChip, InlineStateBanner, PlanHashFooter, SemanticDiffCard, type PlanState, type RuleMove } from '../components/clear-track';
 import { WorkRecord } from '../components/work-record';
 import { NativePolicyImport } from '../components/native-policy-import';
@@ -31,6 +32,7 @@ export default function PoliciesPage() {
   const [packageRetry, setPackageRetry] = useState(false);
   const [nativeImportOpen, setNativeImportOpen] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [historyScope, setHistoryScope] = useState<Scope>();
   const [nativeImportNode] = useState(() => new URLSearchParams(location.search).get('nativeNodeId') ?? undefined);
   const [preparedPath, setPreparedPath] = useState(false);
   const [selectedId, setSelectedId] = useState('');
@@ -46,12 +48,14 @@ export default function PoliciesPage() {
   const [services, setServices] = useState<ServiceChoice[]>([]);
   const request = useRef<AbortController>();
   const drag = useRef<string>();
-  const savedIntent = savedPackage?.intent ?? current?.intent;
+  const withdrawn = !!current?.intent.openWrtDnsWithdrawn;
+  const installedDNS = current?.revision !== '0' && current?.intent.rules.some(rule => rule.match.destinationDomainGroups?.length);
+  const savedIntent = withdrawn ? current?.intent : savedPackage?.intent ?? current?.intent;
   const dirty = !!savedIntent && !!draft && JSON.stringify(draft) !== JSON.stringify(savedIntent);
   const firstPublication = current?.revision === '0';
   const changedFromPublished = !!current && !!draft && (firstPublication || JSON.stringify(draft) !== JSON.stringify(current.intent));
   const locked = !!busy || state === 'ack_unknown';
-  const policies = directory.resources.filter(r => r.kind === 'policy' && r.revision !== undefined && r.availability !== 'archived');
+  const policies = directory.resources.filter(r => r.kind === 'policy' && r.availability !== 'archived');
   const selectedPolicy = policies.find(r => r.resourceId === selectedId);
   const editable = selectedPolicy?.operations.includes('commit-intent');
   const canCreate = directory.resources.some(r => r.resourceId === directory.tenantId && r.operations.includes('manage-tenant'));
@@ -59,19 +63,21 @@ export default function PoliciesPage() {
     directory.resources.some(r => r.kind === 'node' && r.operations.includes('inventory.get-observation'));
   useEffect(() => {
     if (directory.loading || directory.problem || !directory.tenantId) return;
-    const id = new URLSearchParams(location.search).get('resourceId') ||
-      policies.find(policy => policy.availability === 'ready')?.resourceId || policies[0]?.resourceId;
+    const params = new URLSearchParams(location.search);
+    const id = params.get('resourceId') || (!params.has('nativeNodeId') &&
+      (policies.find(policy => policy.availability === 'ready')?.resourceId ||
+        policies.find(policy => policy.revision !== undefined)?.resourceId));
     if (id) void load({ tenantId: directory.tenantId, resourceId: id });
     return () => request.current?.abort();
   }, [directory]);
   useEffect(() => {
-    if (nativeImportNode && canImportNative && !locked) {
+    if (nativeImportNode && canImportNative && !locked && new URLSearchParams(location.search).has('nativeNodeId')) {
       setNativeImportOpen(true);
       const url = new URL(location.href);
       url.searchParams.delete('nativeNodeId');
       history.replaceState(history.state, '', url);
     }
-  }, [nativeImportNode, canImportNative]);
+  }, [nativeImportNode, canImportNative, locked]);
   useEffect(() => {
     if (directory.loading || directory.problem || !directory.tenantId) return;
     const abort = new AbortController();
@@ -102,24 +108,29 @@ export default function PoliciesPage() {
     if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
       setCurrent(undefined); setDraft(undefined); setSavedPackage(undefined); setPackageAction(undefined); setNativeImportOpen(false);
       setReviewed(undefined); setEditor(undefined); setSubmission(undefined); setReviewOpen(false); setExits([]); setPreparedPath(false);
+      setHistoryScope(undefined);
       if (error.status === 401) location.replace('/login');
     }
   }
   async function load(scope: Scope) {
     request.current?.abort(); const abort = new AbortController(); request.current = abort;
     setBusy('load'); setProblem(undefined); setSelectedId(scope.resourceId); setCurrent(undefined); setDraft(undefined); setSavedPackage(undefined); setSubmission(undefined); setReviewed(undefined); setReviewOpen(false); setState('none'); setExits([]); setPreparedPath(false);
+    setHistoryScope(undefined);
     try {
       const item = directory.resources.find(resource => resource.resourceId === scope.resourceId);
       const metadata = await getPolicyPackage(scope, abort.signal).catch(error => {
-        if (error instanceof ControlError && error.status === 404 && item?.revision && item.revision !== '0') return undefined;
+        if (error instanceof ControlError && error.status === 404 && item?.kind === 'policy') return undefined;
         throw error;
       });
       const published = (metadata?.publishedRevision ?? item?.revision) !== '0';
-      const result = published ? await getIntent(scope, abort.signal) : metadata?.intent ?
-        { ...scope, revision: '0', sha256: '', intent: metadata.intent } : undefined;
+      const result = published ? await getIntent(scope, abort.signal) : {
+        ...scope, revision: '0', sha256: '', intent: metadata?.intent ?? {
+          schemaVersion: 'switchyard.intent.v1', tenantId: scope.tenantId, defaultAction: { kind: 'block' }, addressGroups: [], rules: [],
+        } satisfies Intent,
+      };
       if (abort.signal.aborted) return;
       if (metadata?.archived) throw new ControlError(404);
-      setCurrent(result); setSavedPackage(metadata); setDraft(metadata?.intent ?? result?.intent);
+      setCurrent(result); setSavedPackage(metadata); setDraft(result?.intent.openWrtDnsWithdrawn ? result.intent : metadata?.intent ?? result?.intent);
       if (item?.operations.includes('inventory.list-egresses')) {
         const catalog = await listEgressCandidates(scope.tenantId, scope.resourceId, abort.signal).catch(error => {
           if (error instanceof ControlError && [403, 404].includes(error.status)) return undefined;
@@ -155,12 +166,12 @@ export default function PoliciesPage() {
     if (!request.current?.signal.aborted) setCurrent(result);
     return result;
   }
-  async function inspectDraft() {
-    if (!current || !draft || (!changedFromPublished && !preparedPath) || locked) return;
+  async function inspectDraft(proposed = draft) {
+    if (!current || !proposed || (!proposed.openWrtDnsWithdrawn && !changedFromPublished && !preparedPath) || locked) return;
     setBusy('preview'); setProblem(undefined);
     try {
       const baseline = state === 'conflict409' ? await rebase() : current;
-      const candidate = await encodeCandidate(draft);
+      const candidate = await encodeCandidate(proposed);
       const preview = await previewIntent(baseline, candidate).catch(async error => {
         if (!(error instanceof ControlError && error.compilation?.code === 'native-preparation-required')) throw error;
         const signal = request.current?.signal;
@@ -169,11 +180,16 @@ export default function PoliciesPage() {
         return previewIntent(baseline, candidate);
       });
       if (request.current?.signal.aborted) return;
-      setReviewed({ preview, candidate, requestId: crypto.randomUUID(), baseline, draft }); setState('fresh'); setReviewOpen(true);
+      setReviewed({ preview, candidate, requestId: crypto.randomUUID(), baseline, draft: proposed }); setState('fresh'); setReviewOpen(true);
     } catch (error) {
       if (error instanceof ControlError && error.status === 409) { setState('conflict409'); try { await rebase(); } catch (next) { fail(next); } }
       else fail(error);
     } finally { setBusy(undefined); }
+  }
+  function inspectWithdrawal() {
+    if (!current || !installedDNS) return;
+    void inspectDraft({ schemaVersion: 'switchyard.intent.v1', tenantId: current.tenantId,
+      defaultAction: { kind: 'block' }, addressGroups: [], rules: [], openWrtDnsWithdrawn: true });
   }
   async function commit() {
     if (!reviewed || busy || !['fresh', 'ack_unknown'].includes(state)) return;
@@ -246,7 +262,13 @@ export default function PoliciesPage() {
         }) }, signal) :
         await updatePolicyPackage({ tenantId, resourceId: selectedId, expectedRevision: savedPackage?.revision ?? '0',
           ...(mode === 'rename' ? { name: name.trim() } : { archived: true }) }, signal);
-      if (!signal?.aborted) location.assign('/policies?' + new URLSearchParams({ tenantId, ...(item.archived ? {} : { resourceId: item.resourceId }) }));
+      if (!signal?.aborted) {
+        const returnToImport = mode === 'create' ? new URLSearchParams(location.search).get('nativeNodeId') : undefined;
+        location.assign('/policies?' + new URLSearchParams({
+          tenantId, ...(item.archived ? {} : { resourceId: item.resourceId }),
+          ...(returnToImport ? { nativeNodeId: returnToImport } : {}),
+        }));
+      }
     } catch (error) {
       if (signal?.aborted) return;
       if (error instanceof ControlError && [401, 403].includes(error.status)) fail(error);
@@ -265,16 +287,21 @@ export default function PoliciesPage() {
   function closeReview() { setReviewOpen(false); }
   return <ConsoleLayout directory={directory} page="policies" context={[directory.tenantId, ...(current ? [policies.find(r => r.resourceId === current.resourceId)?.alias || current.resourceId] : [])]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(fail)}>
     <h1>策略包</h1>
-    {problem !== undefined && !reviewOpen && <InlineStateBanner status="unknown" title={state === 'conflict409' ? '最新策略读取失败，请重试。' :
+    {problem !== undefined && !reviewOpen && <InlineStateBanner status="unknown" title={busy !== 'load' && !draft && problem instanceof ControlError && problem.status === 503 ?
+      '暂时无法读取所选策略包，请刷新重试。' : state === 'conflict409' ? '最新策略读取失败，请重试。' :
       problem instanceof ControlError && problem.status === 409 ? '草稿已更新，你的修改已保留。' : controlMessage(problem)} />}
     {state === 'conflict409' && !reviewOpen && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" actions={<Button onClick={() => void inspectDraft()}>重新预览</Button>} />}
     <div className="sy-surface">
-      <div className="sy-toolbar sy-role-filters"><ResourceSelect resources={policies} value={selectedId || undefined} onChange={id => { if (!locked) void load({ tenantId: directory.tenantId, resourceId: id }); }} />
+      <div className="sy-toolbar sy-role-filters"><ResourceSelect label="策略包" resources={policies} value={selectedId || undefined} onChange={id => { if (!locked) void load({ tenantId: directory.tenantId, resourceId: id }); }} />
         <Button disabled={locked || !selectedId} loading={busy === 'load'} onClick={() => void load({ tenantId: directory.tenantId, resourceId: selectedId })}>刷新</Button>
         {current && !firstPublication && <span>版本 <span data-testid="intent-revision">{current.revision}</span></span>}
+        {withdrawn && <span>已撤下</span>}
         {firstPublication && <span>未发布</span>}
-        {current && !firstPublication && !changedFromPublished && policyNodes.length > 0 &&
+        {current && !firstPublication && selectedPolicy?.operations.includes('operation.list-commit-work') &&
+          <Button disabled={locked} onClick={() => setHistoryScope({ tenantId: current.tenantId, resourceId: current.resourceId })}>版本记录</Button>}
+        {current && !firstPublication && !withdrawn && !changedFromPublished && policyNodes.length > 0 &&
           <Button disabled={locked} onClick={() => setApplying(true)}>应用到设备</Button>}
+        {installedDNS && editable && <Button disabled={locked || dirty} onClick={inspectWithdrawal}>撤下域名策略</Button>}
         {selectedId && draft && (canCreate || editable) && <Dropdown trigger={['click']} menu={{
           items: [
             ...(canCreate ? [{ key: 'copy', label: '复制策略包' }] : []),
@@ -293,7 +320,7 @@ export default function PoliciesPage() {
           {dirty && editable && <Button type={current ? 'default' : 'primary'} disabled={locked} loading={busy === 'draft'} onClick={() => void saveDraft()}>保存草稿</Button>}
           {(changedFromPublished || preparedPath) && editable && <Button type="primary" disabled={locked} loading={busy === 'preview'} onClick={() => void inspectDraft()}>{firstPublication ? '预览首个版本' : preparedPath && !changedFromPublished ? '预览路径' : '预览变更'}</Button>}
         </Space></div>}
-        <div className="sy-toolbar sy-policy-actions"><span>默认：{actionText(draft.defaultAction)}</span>{editable && <Space>
+        <div className="sy-toolbar sy-policy-actions"><span>{withdrawn ? '按设备原有规则转发' : `默认：${actionText(draft.defaultAction)}`}</span>{editable && !withdrawn && <Space>
           <Button type="link" disabled={locked} onClick={() => setEditor({ defaultAction: draft.defaultAction })}>编辑默认动作</Button>
           <Button disabled={locked} onClick={() => setEditor({})}>添加规则</Button>
         </Space>}</div>
@@ -314,7 +341,9 @@ export default function PoliciesPage() {
             } },
             { title: '操作', key: 'actions', width: 220, render: (_, r, i) => <Space size={0}><Button type="link" disabled={locked || !editable} onClick={() => setEditor({ rule: r })}>编辑</Button><Button type="text" aria-label="上移" disabled={locked || !editable || i === 0} onClick={() => moveRule(r.id, -1)}>↑</Button><Button type="text" aria-label="下移" disabled={locked || !editable || i === rules.length - 1} onClick={() => moveRule(r.id, 1)}>↓</Button><Popconfirm title="删除这条规则？" onConfirm={() => updateRules(rules.filter(x => x.id !== r.id))}><Button type="link" disabled={locked || !editable}>删除</Button></Popconfirm></Space> },
           ]} />
-      </> : !busy && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可查看的策略包" />}
+      </> : !busy && problem === undefined && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
+        nativeImportNode ? '选择要接收原有规则的策略包，或新建策略包' : policies.length ? '选择策略包以查看规则' : '暂无策略包'
+      } />}
     </div>
     {current && submission && <section className="sy-surface sy-install-detail"><div className="sy-install-detail-heading"><h2>提交结果</h2><Button disabled={locked} onClick={() => void checkWork()}>刷新状态</Button></div><WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} resourceId={current.resourceId} /><Button type="link" href={`/installations?${new URLSearchParams({ tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId, revision: submission.work.revision, ...(submission.work.planHash ? { planHash: submission.work.planHash } : {}) })}`}>查看安装记录</Button></section>}
     {editor && draft && <PolicyRuleEditor rule={editor.rule} defaultAction={editor.defaultAction} tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} onClose={() => setEditor(undefined)} onSave={rule => {
@@ -329,6 +358,10 @@ export default function PoliciesPage() {
     }} />}
     {applying && selectedPolicy && <PolicyApplyDevice tenantId={directory.tenantId} policy={selectedPolicy}
       resources={directory.resources} onClose={() => setApplying(false)} />}
+    {historyScope && selectedPolicy?.resourceId === historyScope.resourceId && directory.tenantId === historyScope.tenantId &&
+      selectedPolicy.operations.includes('operation.list-commit-work') && <PolicyHistory scope={historyScope}
+        name={selectedPolicy.alias || '策略包'} exits={exits} domains={domains}
+        canReadWork={selectedPolicy.operations.includes('operation.get-commit-work')} onClose={() => setHistoryScope(undefined)} />}
     {nativeImportOpen && savedPackage && <NativePolicyImport tenantId={directory.tenantId} target={{ scope: { tenantId: directory.tenantId, resourceId: selectedId }, saved: savedPackage }} resources={directory.resources} preferredNode={nativeImportNode} onAccessLost={fail}
       onClose={updated => {
         setNativeImportOpen(false);
@@ -369,13 +402,24 @@ export default function PoliciesPage() {
       </div>
     </Drawer>}
     <Drawer rootClassName="sy-drawer" title="确认变更" open={reviewOpen} width={680} onClose={closeReview} closable={!locked} keyboard={!locked} maskClosable={!locked}
-      footer={<PlanHashFooter state={state} stage="confirm" previewDisabled={locked} previewLoading={busy === 'preview' || busy === 'submit' && state === 'conflict409'} submitLabel={reviewed?.preview.planHash ? '确认并下发' : '发布版本'} onPreview={() => void inspectDraft()} onSubmit={() => void commit()} onRetrySameKey={() => void commit()} onCancel={closeReview} onBack={closeReview} onAbandon={() => { setState('expired'); setReviewed(undefined); closeReview(); }} />}>
+      footer={<PlanHashFooter state={state} stage="confirm" previewDisabled={locked} previewLoading={busy === 'preview' || busy === 'submit' && state === 'conflict409'} submitLabel={reviewed?.draft.openWrtDnsWithdrawn ? '确认撤下' : reviewed?.preview.planHash ? '确认并下发' : '发布版本'} onPreview={() => void inspectDraft(reviewed?.draft)} onSubmit={() => void commit()} onRetrySameKey={() => void commit()} onCancel={closeReview} onBack={closeReview} onAbandon={() => { setState('expired'); setReviewed(undefined); closeReview(); }} />}>
       {reviewed && <div className="sy-binding-flow sy-policy-confirm-flow">
         {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
         {state === 'conflict409' && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" />}
         {problem !== undefined && <InlineStateBanner status="unknown" title={state === 'conflict409' ? '最新策略读取失败，请重试。' : controlMessage(problem)} />}
         <div className="sy-policy-confirm-main">
-          {reviewed.preview.difference ? <Difference preview={reviewed.preview} /> : <dl className="sy-detail-list">
+          {reviewed.draft.openWrtDnsWithdrawn ? <div className="sy-binding-impact"><InfoCircleOutlined />
+            <span>撤下后，受此策略管理的设备将按路由器原有规则上网。</span>
+          </div> : reviewed.preview.difference ? <>
+            {(reviewed.preview.difference.rules ?? []).some(change => change.fields?.includes('match.destinationDomainGroups')) &&
+              <dl className="sy-detail-list">
+                <div><dt>当前域名组</dt><dd>{reviewed.baseline.intent.rules.flatMap(rule => rule.match.destinationDomainGroups ?? [])
+                  .map(ref => domains.find(group => group.value === domainGroupKey(ref))?.label ?? `版本 ${ref.revision}`).join('、')}</dd></div>
+                <div><dt>变更后</dt><dd>{reviewed.draft.rules.flatMap(rule => rule.match.destinationDomainGroups ?? [])
+                  .map(ref => domains.find(group => group.value === domainGroupKey(ref))?.label ?? `版本 ${ref.revision}`).join('、')}</dd></div>
+              </dl>}
+            <Difference preview={reviewed.preview} />
+          </> : <dl className="sy-detail-list">
             <div><dt>策略包</dt><dd>{savedPackage?.name}</dd></div>
             <div><dt>默认动作</dt><dd>{actionText(reviewed.draft.defaultAction)}</dd></div>
             <div><dt>规则</dt><dd>{reviewed.draft.rules.length} 条</dd></div>

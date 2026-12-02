@@ -24,6 +24,7 @@ const (
 type ResolvedRuleView struct {
 	Rule           domain.Rule
 	AddressSources domain.RuleAddressSources
+	DNSGroups      []domain.DNSGroupVersion
 }
 
 type ResolvedRuleChange struct {
@@ -50,6 +51,7 @@ type ResolvedRuleDiff struct {
 	BaselineOrder, CandidateOrder     []string
 	Rules                             []ResolvedRuleChange
 	Impact                            PolicyImpact
+	DNSDependent                      bool
 }
 
 // DiffResolvedIntent validates both exact snapshot byte sequences and tenant
@@ -70,6 +72,24 @@ func DiffResolvedIntent(expectedTenant string, baseline, candidate domain.Snapsh
 		}
 		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
 	}
+	return resolvedRuleDiff(expectedTenant, before, after, false)
+}
+
+// DiffInstalledDNSIntent describes structural changes without using
+// unresolved domain groups as ordinary packet matches.
+func DiffInstalledDNSIntent(expectedTenant string, baseline, candidate domain.Snapshot) (ResolvedRuleDiff, error) {
+	before, err := AnalyzePolicyDraftSnapshot(expectedTenant, baseline)
+	if err != nil || !supportsFirstOpenWrtDNSRule(before) {
+		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
+	}
+	after, err := AnalyzePolicyDraftSnapshot(expectedTenant, candidate)
+	if err != nil || !after.OpenWrtDNSWithdrawn && !supportsFirstOpenWrtDNSRule(after) {
+		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
+	}
+	return resolvedRuleDiff(expectedTenant, before, after, true)
+}
+
+func resolvedRuleDiff(expectedTenant string, before, after domain.IntentAnalysis, nativeDNS bool) (ResolvedRuleDiff, error) {
 	if before.Resolved.Policy.Default == nil || after.Resolved.Policy.Default == nil {
 		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
 	}
@@ -81,6 +101,8 @@ func DiffResolvedIntent(expectedTenant string, baseline, candidate domain.Snapsh
 	if err != nil {
 		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
 	}
+	applyDNSRuleViews(beforeViews, before.DNSConditions)
+	applyDNSRuleViews(afterViews, after.DNSConditions)
 	ids := make([]string, 0, len(beforeViews)+len(afterViews))
 	for id := range beforeViews {
 		ids = append(ids, id)
@@ -91,11 +113,14 @@ func DiffResolvedIntent(expectedTenant string, baseline, candidate domain.Snapsh
 		}
 	}
 	sort.Strings(ids)
-	impact, err := ComparePolicyImpact(before.Resolved.Policy, after.Resolved.Policy)
-	if err != nil {
-		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
+	impact := PolicyImpact{Status: PolicyImpactIndeterminate}
+	if !nativeDNS {
+		impact, err = ComparePolicyImpact(before.Resolved.Policy, after.Resolved.Policy)
+		if err != nil {
+			return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
+		}
 	}
-	result := ResolvedRuleDiff{TenantID: expectedTenant, Baseline: before.Input, Candidate: after.Input, BaselineDefault: *before.Resolved.Policy.Default, CandidateDefault: *after.Resolved.Policy.Default, DefaultChanged: !sameAction(*before.Resolved.Policy.Default, *after.Resolved.Policy.Default), BaselineOrder: beforeOrder, CandidateOrder: afterOrder, Rules: make([]ResolvedRuleChange, 0), Impact: impact}
+	result := ResolvedRuleDiff{TenantID: expectedTenant, Baseline: before.Input, Candidate: after.Input, BaselineDefault: *before.Resolved.Policy.Default, CandidateDefault: *after.Resolved.Policy.Default, DefaultChanged: !sameAction(*before.Resolved.Policy.Default, *after.Resolved.Policy.Default), BaselineOrder: beforeOrder, CandidateOrder: afterOrder, Rules: make([]ResolvedRuleChange, 0), Impact: impact, DNSDependent: nativeDNS}
 	for _, id := range ids {
 		old, had := beforeViews[id]
 		next, has := afterViews[id]
@@ -112,6 +137,14 @@ func DiffResolvedIntent(expectedTenant string, baseline, candidate domain.Snapsh
 		}
 	}
 	return result, nil
+}
+
+func applyDNSRuleViews(views map[string]ResolvedRuleView, conditions []domain.DNSRuleCondition) {
+	for _, condition := range conditions {
+		row := views[condition.RuleID]
+		row.DNSGroups = condition.Groups
+		views[condition.RuleID] = row
+	}
 }
 
 func ruleViews(resolved domain.ResolvedPolicy) (map[string]ResolvedRuleView, []string, error) {
@@ -154,6 +187,7 @@ func changedRuleFields(a, b ResolvedRuleView) []string {
 	add(am.NegateSources != bm.NegateSources, "match.negateSources")
 	add(!reflect.DeepEqual(a.AddressSources.Sources, b.AddressSources.Sources), "provenance.sources")
 	add(!slices.Equal(am.Destinations, bm.Destinations), "match.destinations")
+	add(!slices.Equal(a.DNSGroups, b.DNSGroups), "match.destinationDomainGroups")
 	add(am.NegateDestinations != bm.NegateDestinations, "match.negateDestinations")
 	add(!reflect.DeepEqual(a.AddressSources.Destinations, b.AddressSources.Destinations), "provenance.destinations")
 	add(!slices.Equal(am.Protocols, bm.Protocols), "match.protocols")

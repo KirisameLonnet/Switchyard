@@ -1287,6 +1287,8 @@ export interface components {
         "switchyard.v1.BatchGetRoleBindingsRequest": {
             /** @description At most 20 distinct roles, all within the same tenant and node. */
             subjects: components["schemas"]["switchyard.v1.RoleBindingSubject"][];
+            /** @description Also look up the registered device deployment workspace. */
+            includeDevicePolicy?: boolean;
         };
         "switchyard.v1.BatchGetRoleBindingsResponse": {
             /**
@@ -2040,6 +2042,10 @@ export interface components {
         };
         "switchyard.v1.NativeImportEgressOption": {
             id?: string;
+            displayName?: string;
+            nativeInterface?: string;
+            nextHop?: string;
+            outletFingerprints?: string[];
         };
         "switchyard.v1.NativeImportPortRange": {
             /** Format: uint32 */
@@ -2053,6 +2059,7 @@ export interface components {
             protocols?: number[];
             destinationPorts?: components["schemas"]["switchyard.v1.NativeImportPortRange"][];
             egressId?: string;
+            outletFingerprint?: string;
         };
         "switchyard.v1.NativeImportSelectionRow": {
             selectionId?: string;
@@ -2576,6 +2583,16 @@ export interface components {
             subject?: components["schemas"]["switchyard.v1.IngressSubject"];
             operationId?: string;
         };
+        "switchyard.v1.RegisteredDevicePolicySummary": {
+            managed?: boolean;
+            policyResourceId?: string;
+            policyRevision?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            installationPhase?: "ROUTED_INSTALLATION_PHASE_UNSPECIFIED" | "ROUTED_INSTALLATION_PHASE_AWAITING_CONFIRMATION" | "ROUTED_INSTALLATION_PHASE_PARTIAL" | "ROUTED_INSTALLATION_PHASE_CONFIRMED" | "ROUTED_INSTALLATION_PHASE_SUPERSEDED" | "ROUTED_INSTALLATION_PHASE_UNKNOWN" | "ROUTED_INSTALLATION_PHASE_CONFLICTED";
+        };
         "switchyard.v1.RenameObjectLibraryRequest": {
             tenantId: string;
             libraryId: string;
@@ -2722,6 +2739,7 @@ export interface components {
              */
             workState?: "ROLE_BINDING_READ_STATE_UNSPECIFIED" | "ROLE_BINDING_READ_STATE_AVAILABLE" | "ROLE_BINDING_READ_STATE_FORBIDDEN" | "ROLE_BINDING_READ_STATE_NOT_FOUND" | "ROLE_BINDING_READ_STATE_UNKNOWN";
             work?: components["schemas"]["switchyard.v1.GetCommitWorkResponse"];
+            devicePolicy?: components["schemas"]["switchyard.v1.RegisteredDevicePolicySummary"];
         };
         "switchyard.v1.RoutedInstallationStatus": {
             /**
@@ -2909,6 +2927,8 @@ export interface components {
             username?: string;
             accountState?: string;
             grants?: components["schemas"]["switchyard.v1.TenantMemberGrant"][];
+            /** @description The node explicitly assigned to a service certificate in this tenant. */
+            serviceNodeId?: string;
         };
         "switchyard.v1.TenantMemberChange": {
             tenantId: string;
@@ -3162,6 +3182,11 @@ export interface operations {
                 tenantId: string;
                 /** @description Nonempty UTF-8 ID, limited to 1024 bytes by the server. */
                 resourceId: string;
+                /**
+                 * @description Omit to read the current publication. An explicit revision is positive
+                 *      and selects the exact immutable publication in the same resource.
+                 */
+                revision?: string;
             };
             header?: never;
             path?: never;

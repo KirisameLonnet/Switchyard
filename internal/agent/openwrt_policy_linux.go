@@ -72,6 +72,9 @@ func (r openWrtPolicyRecord) valid() bool {
 func (r openWrtPolicyRecord) succeeds(old openWrtPolicyRecord) bool {
 	p, q := r.Permit, old.Permit
 	b := r.Plan.Preparation
+	if !reflect.DeepEqual(b.Candidate.PreviousDNS, old.Plan.Preparation.Candidate.Program.DNS) {
+		return false
+	}
 	if b.Candidate.Program.RemovalOf != "" && (len(old.Plan.Preparation.Candidate.Program.Routing.ManagedSources) == 0 ||
 		b.Candidate.Program.RemovalOf != compiler.OpenWrtPolicyProgramDigest(old.Plan.Preparation.Candidate.Program)) {
 		return false

@@ -187,10 +187,14 @@ func (x *ListNativeImportSourcesResponse) GetConnected() bool {
 }
 
 type NativeImportEgressOption struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Id                 string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DisplayName        string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	NativeInterface    string                 `protobuf:"bytes,3,opt,name=native_interface,json=nativeInterface,proto3" json:"native_interface,omitempty"`
+	NextHop            string                 `protobuf:"bytes,4,opt,name=next_hop,json=nextHop,proto3" json:"next_hop,omitempty"`
+	OutletFingerprints []string               `protobuf:"bytes,5,rep,name=outlet_fingerprints,json=outletFingerprints,proto3" json:"outlet_fingerprints,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NativeImportEgressOption) Reset() {
@@ -228,6 +232,34 @@ func (x *NativeImportEgressOption) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *NativeImportEgressOption) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *NativeImportEgressOption) GetNativeInterface() string {
+	if x != nil {
+		return x.NativeInterface
+	}
+	return ""
+}
+
+func (x *NativeImportEgressOption) GetNextHop() string {
+	if x != nil {
+		return x.NextHop
+	}
+	return ""
+}
+
+func (x *NativeImportEgressOption) GetOutletFingerprints() []string {
+	if x != nil {
+		return x.OutletFingerprints
+	}
+	return nil
 }
 
 type ListNativeImportEgressesResponse struct {
@@ -487,14 +519,15 @@ func (x *GetNativePolicyImportRequest) GetJobId() string {
 }
 
 type NativeImportRuleSummary struct {
-	state            protoimpl.MessageState   `protogen:"open.v1"`
-	Sources          []string                 `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
-	Destinations     []string                 `protobuf:"bytes,2,rep,name=destinations,proto3" json:"destinations,omitempty"`
-	Protocols        []uint32                 `protobuf:"varint,3,rep,packed,name=protocols,proto3" json:"protocols,omitempty"`
-	DestinationPorts []*NativeImportPortRange `protobuf:"bytes,4,rep,name=destination_ports,json=destinationPorts,proto3" json:"destination_ports,omitempty"`
-	EgressId         string                   `protobuf:"bytes,5,opt,name=egress_id,json=egressId,proto3" json:"egress_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state             protoimpl.MessageState   `protogen:"open.v1"`
+	Sources           []string                 `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
+	Destinations      []string                 `protobuf:"bytes,2,rep,name=destinations,proto3" json:"destinations,omitempty"`
+	Protocols         []uint32                 `protobuf:"varint,3,rep,packed,name=protocols,proto3" json:"protocols,omitempty"`
+	DestinationPorts  []*NativeImportPortRange `protobuf:"bytes,4,rep,name=destination_ports,json=destinationPorts,proto3" json:"destination_ports,omitempty"`
+	EgressId          string                   `protobuf:"bytes,5,opt,name=egress_id,json=egressId,proto3" json:"egress_id,omitempty"`
+	OutletFingerprint string                   `protobuf:"bytes,7,opt,name=outlet_fingerprint,json=outletFingerprint,proto3" json:"outlet_fingerprint,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *NativeImportRuleSummary) Reset() {
@@ -558,6 +591,13 @@ func (x *NativeImportRuleSummary) GetDestinationPorts() []*NativeImportPortRange
 func (x *NativeImportRuleSummary) GetEgressId() string {
 	if x != nil {
 		return x.EgressId
+	}
+	return ""
+}
+
+func (x *NativeImportRuleSummary) GetOutletFingerprint() string {
+	if x != nil {
+		return x.OutletFingerprint
 	}
 	return ""
 }
@@ -983,9 +1023,13 @@ const file_switchyard_v1_native_policy_import_proto_rawDesc = "" +
 	"\x06format\x18\x02 \x01(\tR\x06format\"\x82\x01\n" +
 	"\x1fListNativeImportSourcesResponse\x12A\n" +
 	"\asources\x18\x01 \x03(\v2'.switchyard.v1.NativePolicyImportSourceR\asources\x12\x1c\n" +
-	"\tconnected\x18\x02 \x01(\bR\tconnected\"*\n" +
+	"\tconnected\x18\x02 \x01(\bR\tconnected\"\xc4\x01\n" +
 	"\x18NativeImportEgressOption\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"g\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12)\n" +
+	"\x10native_interface\x18\x03 \x01(\tR\x0fnativeInterface\x12\x19\n" +
+	"\bnext_hop\x18\x04 \x01(\tR\anextHop\x12/\n" +
+	"\x13outlet_fingerprints\x18\x05 \x03(\tR\x12outletFingerprints\"g\n" +
 	" ListNativeImportEgressesResponse\x12C\n" +
 	"\begresses\x18\x01 \x03(\v2'.switchyard.v1.NativeImportEgressOptionR\begresses\"\x8f\x06\n" +
 	"\x1eStartNativePolicyImportRequest\x12!\n" +
@@ -1015,13 +1059,14 @@ const file_switchyard_v1_native_policy_import_proto_rawDesc = "" +
 	"\x16_source_catalog_job_id\"^\n" +
 	"\x1cGetNativePolicyImportRequest\x12!\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12\x1b\n" +
-	"\x06job_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x05jobId\"\xe5\x01\n" +
+	"\x06job_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x05jobId\"\xa9\x02\n" +
 	"\x17NativeImportRuleSummary\x12\x18\n" +
 	"\asources\x18\x01 \x03(\tR\asources\x12\"\n" +
 	"\fdestinations\x18\x02 \x03(\tR\fdestinations\x12\x1c\n" +
 	"\tprotocols\x18\x03 \x03(\rR\tprotocols\x12Q\n" +
 	"\x11destination_ports\x18\x04 \x03(\v2$.switchyard.v1.NativeImportPortRangeR\x10destinationPorts\x12\x1b\n" +
-	"\tegress_id\x18\x05 \x01(\tR\begressId\"A\n" +
+	"\tegress_id\x18\x05 \x01(\tR\begressId\x12-\n" +
+	"\x12outlet_fingerprint\x18\a \x01(\tR\x11outletFingerprintJ\x04\b\x06\x10\aR\rnative_outlet\"A\n" +
 	"\x15NativeImportPortRange\x12\x14\n" +
 	"\x05first\x18\x01 \x01(\rR\x05first\x12\x12\n" +
 	"\x04last\x18\x02 \x01(\rR\x04last\"\xd6\x01\n" +

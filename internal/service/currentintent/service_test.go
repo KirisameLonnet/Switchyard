@@ -168,7 +168,8 @@ func TestHTTPStrictQueryBodyAndNoStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := "/v1/current-intent?tenantId=tenant&resourceId=resource"
-	for _, suffix := range []string{"&tenantId=tenant", "&tenant_id=tenant", "&unknown=1", "&resourceId=bad", "&bad=%zz"} {
+	for _, suffix := range []string{"&tenantId=tenant", "&tenant_id=tenant", "&unknown=1", "&resourceId=bad", "&bad=%zz",
+		"&revision=0", "&revision=01", "&revision=%2B1", "&revision=18446744073709551616", "&revision=7&revision=8"} {
 		response := httptest.NewRecorder()
 		server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path+suffix, nil))
 		if response.Code != 400 || response.Header().Get("Cache-Control") != "no-store" || auth.calls.Load() != 0 || q.calls.Load() != 0 {
@@ -184,6 +185,17 @@ func TestHTTPStrictQueryBodyAndNoStore(t *testing.T) {
 	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 	if response.Code != 200 || response.Header().Get("Cache-Control") != "no-store" || auth.calls.Load() != 1 || q.calls.Load() != 1 || !strings.Contains(response.Body.String(), `"intentJson"`) {
 		t.Fatalf("valid query failed: %d", response.Code)
+	}
+	q.row.Revision = 18446744073709551615
+	response = httptest.NewRecorder()
+	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path+"&revision=18446744073709551615", nil))
+	if response.Code != 200 || q.last.Revision != q.row.Revision || !strings.Contains(response.Body.String(), `"revision":"18446744073709551615"`) {
+		t.Fatalf("exact uint64 revision was lost: %d", response.Code)
+	}
+	response = httptest.NewRecorder()
+	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path+"&revision=7", nil))
+	if response.Code != 503 {
+		t.Fatal("an unrelated publication was returned for an exact version read")
 	}
 	q.row = controller.CurrentIntentRecord{}
 	for _, tc := range []struct {

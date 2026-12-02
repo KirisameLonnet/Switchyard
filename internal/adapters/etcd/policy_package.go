@@ -110,10 +110,40 @@ func (s *Store) LookupPolicyPackage(ctx context.Context, request controller.Atom
 	if state.snapshot != nil {
 		return state.Record, true, nil
 	}
-	if state.Record.PublishedRevision != 0 {
-		return domain.PolicyPackageRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, PublishedRevision: state.Record.PublishedRevision}, true, nil
+	native, _, err := s.lookupRegisteredNativePolicyDraft(ctx, request, state.Record.PublishedRevision)
+	if err != nil {
+		return domain.PolicyPackageRecord{}, false, err
 	}
-	return domain.PolicyPackageRecord{}, false, nil
+	if state.Record.PublishedRevision != 0 {
+		return domain.PolicyPackageRecord{TenantID: request.TenantID, ResourceID: request.ResourceID, Name: native.Name,
+			PublishedRevision: state.Record.PublishedRevision}, true, nil
+	}
+	return native, native.Name != "", nil
+}
+
+func (s *Store) lookupRegisteredNativePolicyDraft(ctx context.Context, request controller.AtomicIntentRead, expected uint64) (domain.PolicyPackageRecord, []clientv3.Cmp, error) {
+	var empty domain.PolicyPackageRecord
+	query := controller.AtomicCommit{TenantID: request.TenantID, ResourceID: request.ResourceID,
+		ActorID: "policy-package-store", AuthorizationFence: request.AuthorizationFence}
+	keys := keysFor(s.root, query, 0, "")
+	inputs, pins, err := s.readCompilationScope(ctx, query, keys, expected)
+	if err != nil || inputs.Generation == 0 {
+		return empty, nil, err
+	}
+	name := compiler.OpenWrtDNSPolicyDisplayName(inputs)
+	if name == "" {
+		name = compiler.MeshPolicyDisplayName(inputs)
+	}
+	if name == "" {
+		return empty, nil, nil
+	}
+	raw, err := json.Marshal(map[string]any{"schemaVersion": compiler.IntentSnapshotSchemaVersion, "tenantId": request.TenantID,
+		"defaultAction": map[string]string{"kind": "block"}, "addressGroups": []string{}, "rules": []string{}})
+	if err != nil {
+		return empty, nil, controller.ErrOutcomeUnknown
+	}
+	return domain.PolicyPackageRecord{TenantID: request.TenantID, ResourceID: request.ResourceID,
+		Name: name, Draft: raw, DraftDigest: digestBytes(raw), PublishedRevision: expected}, pins, nil
 }
 
 // ReservePolicyPackageDraft saves configuration without creating Work,
@@ -174,21 +204,28 @@ func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fenc
 	if err != nil {
 		return empty, err
 	}
-	if state.snapshot == nil && state.current == nil {
-		return empty, controller.ErrIntentNotFound
-	}
 	if state.Record.Revision != update.ExpectedRevision {
 		return empty, domain.ErrPolicyPackageRevision
 	}
 	if state.Record.Archived {
 		return empty, domain.ErrPolicyPackageArchived
 	}
-	if update.Archive && state.current != nil {
+	if update.Archive && (state.current != nil || !domain.IsManagedPolicyPackageID(update.ResourceID)) {
 		return empty, domain.ErrPolicyPackagePublished
 	}
 	next := state.policyPackageStorage
 	next.UpdatedBy = actor
-	if state.snapshot == nil {
+	var inputPins []clientv3.Cmp
+	if state.snapshot == nil && state.current == nil {
+		native, pins, err := s.lookupRegisteredNativePolicyDraft(ctx, scope, 0)
+		if err != nil {
+			return empty, err
+		}
+		if native.Name == "" {
+			return empty, controller.ErrIntentNotFound
+		}
+		next.Record, inputPins = native, pins
+	} else if state.snapshot == nil {
 		if published.ResourceID != update.ResourceID || published.TenantID != update.TenantID || published.Revision != state.Record.PublishedRevision ||
 			published.Digest != digestBytes(published.Content) {
 			return empty, domain.ErrPolicyPackageRevision
@@ -218,7 +255,7 @@ func (s *Store) UpdatePolicyPackageDraft(ctx context.Context, actor string, fenc
 	if !validPolicyPackageStorage(next, update.TenantID, update.ResourceID) {
 		return empty, domain.ErrPolicyPackageInvalid
 	}
-	written, err := s.writePolicyPackage(ctx, actor, scope, state, next)
+	written, err := s.writePolicyPackage(ctx, actor, scope, state, next, inputPins...)
 	if err != nil {
 		return empty, err
 	}
@@ -246,7 +283,7 @@ func validatePolicyPackageDraft(tenant string, content []byte) error {
 	return nil
 }
 
-func (s *Store) writePolicyPackage(ctx context.Context, actor string, request controller.AtomicIntentRead, state policyPackageState, next policyPackageStorage) (bool, error) {
+func (s *Store) writePolicyPackage(ctx context.Context, actor string, request controller.AtomicIntentRead, state policyPackageState, next policyPackageStorage, inputPins ...clientv3.Cmp) (bool, error) {
 	content, err := json.Marshal(next)
 	if err != nil || len(content) > maxPolicyPackageRecord {
 		return false, domain.ErrPolicyPackageInvalid
@@ -255,6 +292,7 @@ func (s *Store) writePolicyPackage(ctx context.Context, actor string, request co
 	conditions := append(s.authConditions(state.keys, request.AuthorizationFence),
 		recordCondition(state.metadataKey, state.snapshot), recordCondition(state.archiveKey, state.archive), recordCondition(state.keys.current, state.current),
 		clientv3.Compare(clientv3.Version(history), "=", 0))
+	conditions = append(conditions, inputPins...)
 	if !next.Record.Archived && next.Record.DraftDigest != state.Record.DraftDigest {
 		egresses, err := s.pinPolicyRegisteredEgresses(ctx, request.TenantID, request.AuthorizationFence, next.Record.Draft)
 		if err != nil {

@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -52,6 +53,7 @@ func prepareEnrollmentSupervisor(directory, enrollment, platform string) (*enrol
 			"command=" + binary + "\ncommand_args=\"node-enrollment-agent --state-dir " + directory + "\"\n" +
 			"supervisor=supervise-daemon\nrespawn_delay=5\ndepend() { need net; }\n"
 		s.actions = [][]string{{"/sbin/rc-update", "add", name, "default"}, {"/sbin/rc-service", name, "start"}}
+		s.status = []string{"/sbin/rc-service", name, "status"}
 	default:
 		return nil, errors.New("supported node service manager is unavailable")
 	}
@@ -85,9 +87,6 @@ func fileExists(path string) bool {
 func (s *enrollmentSupervisor) install(ctx context.Context) error {
 	return s.installUnit(ctx, func() error {
 		if err := ensureEnrollmentNativeActions(ctx, s.platform); err != nil {
-			return err
-		}
-		if err := s.copyExecutable(); err != nil {
 			return err
 		}
 		if s.platform == "opnsense" {
@@ -158,6 +157,9 @@ func (s *enrollmentSupervisor) copyExecutable() error {
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxEnrollmentExecutable {
 		return errors.New("cannot install node executable")
 	}
+	if matchesInstalledEnrollmentExecutable(s.binary, source, info.Size()) {
+		return nil
+	}
 	target, err := os.CreateTemp(s.directory, ".switchyard-agent-")
 	if err != nil {
 		return err
@@ -171,4 +173,21 @@ func (s *enrollmentSupervisor) copyExecutable() error {
 		return errors.New("node executable changed during installation")
 	}
 	return os.Rename(target.Name(), s.binary)
+}
+
+func matchesInstalledEnrollmentExecutable(path string, source *os.File, size int64) bool {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode() != 0700 || info.Size() != size {
+		return false
+	}
+	existing, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer existing.Close()
+	installed, expected := sha256.New(), sha256.New()
+	installedSize, readErr := io.Copy(installed, io.LimitReader(existing, size+1))
+	sourceSize, sourceErr := io.Copy(expected, io.NewSectionReader(source, 0, size))
+	return readErr == nil && sourceErr == nil && installedSize == size && sourceSize == size &&
+		bytes.Equal(installed.Sum(nil), expected.Sum(nil))
 }

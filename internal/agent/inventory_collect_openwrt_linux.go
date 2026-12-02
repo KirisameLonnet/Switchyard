@@ -35,6 +35,10 @@ func (c OpenWrtInventoryCollector) Collect(ctx context.Context) (NativeInventory
 	}
 	projected := projectOpenWrtInventory(native, kernel)
 	if kernel.Clients != nil {
+		if kernel.Clients.automatic {
+			projected.Clients = projectPassiveOpenWrtClients(native, kernel.Clients)
+			return projected, nil
+		}
 		names := map[string]string{}
 		selected := map[string]bool{}
 		for _, name := range kernel.Clients.Interfaces {
@@ -64,6 +68,27 @@ func (c OpenWrtInventoryCollector) Collect(ctx context.Context) (NativeInventory
 		}
 	}
 	return projected, nil
+}
+
+func projectPassiveOpenWrtClients(native openwrt.NativeInventory, kernel *NativeClientCensus) *NativeClientCensus {
+	byDevice := map[string][]openwrt.InventoryInterface{}
+	for _, logical := range native.Interfaces {
+		active := logical.Runtime
+		if active != nil && active.L3Device != "" && active.Up && active.Available && !active.Pending {
+			byDevice[active.L3Device] = append(byDevice[active.L3Device], logical)
+		}
+	}
+	rows := make([]inventory.ClientCandidate, 0, len(kernel.Clients))
+	for _, row := range kernel.Clients {
+		logical := byDevice[row.Interface]
+		if len(logical) != 1 || logical[0].ConfigurationID == "" || logical[0].Runtime.Dynamic ||
+			(row.Client.Kind == "wireguard") != (logical[0].Runtime.Protocol == "wireguard") {
+			continue
+		}
+		row.Interface = logical[0].Name
+		rows = append(rows, row)
+	}
+	return passiveCensus(rows)
 }
 
 func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInventoryCensus) NativeInventoryCensus {

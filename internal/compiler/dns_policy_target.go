@@ -19,6 +19,10 @@ func IsDNSPolicyCapabilityRejection(err error) bool {
 // dynamic destination predicate, authorization and freshness contract needed
 // when publishing the corresponding rule.
 func ValidateDNSPolicyTarget(analysis domain.IntentAnalysis, backend, nodeID string) error {
+	if analysis.OpenWrtDNSWithdrawn {
+		return CompileDiagnostic{Code: "unsupported-capability", Field: dnsPolicyTargetField, NodeID: nodeID,
+			Details: "withdrawal requires an installed OpenWrt DNS policy and native preparation"}
+	}
 	if len(analysis.DNSConditions) == 0 {
 		return nil
 	}
@@ -32,9 +36,34 @@ func ValidateDNSPolicyTarget(analysis domain.IntentAnalysis, backend, nodeID str
 func validateDNSForRelease(analysis domain.IntentAnalysis, version string, capabilities domain.Snapshot) error {
 	if version == OpenWrtPolicyReleaseCompiler {
 		var c OpenWrtPolicyCapabilities
-		if decodeCanonicalArtifact(capabilities.Content, &c) && c.Model.DNS != nil {
-			return ValidateOpenWrtDNSIntent(analysis, c.Model)
+		if decodeCanonicalArtifact(capabilities.Content, &c) && c.SchemaVersion == OpenWrtPolicyCapabilitiesSchema {
+			if analysis.OpenWrtDNSWithdrawn {
+				if c.Model.RemovalOf != "" && c.Model.DNS == nil && c.Preparation.Candidate.PreviousDNS != nil {
+					return nil
+				}
+				if c.Model.DNS != nil && c.DNSResolver != nil {
+					return requireOpenWrtDNSPreparation(c.Model.NodeID)
+				}
+			}
+			if c.Model.DNS != nil {
+				if c.DNSResolver != nil && supportsFirstOpenWrtDNSRule(analysis) &&
+					analysis.DNSConditions[0].Groups[0] != c.Model.DNS.Group.Version {
+					return requireOpenWrtDNSPreparation(c.Model.NodeID)
+				}
+				return ValidateOpenWrtDNSIntent(analysis, c.Model)
+			}
+			if c.DNSResolver != nil && c.Model.RemovalOf == "" && len(analysis.DNSConditions) != 0 && validOpenWrtDNSResolverProfile(c.Model, c.DNSResolver) {
+				if !supportsFirstOpenWrtDNSRule(analysis) {
+					return openWrtDNSProfileError(c.Model.NodeID)
+				}
+				return requireOpenWrtDNSPreparation(c.Model.NodeID)
+			}
 		}
 	}
 	return ValidateDNSPolicyTarget(analysis, version, "")
+}
+
+func requireOpenWrtDNSPreparation(node string) error {
+	return CompileDiagnostic{Code: "native-preparation-required", Field: dnsPolicyTargetField, NodeID: node,
+		Details: "the verified OpenWrt DNS resolver requires a native preflight for this change"}
 }

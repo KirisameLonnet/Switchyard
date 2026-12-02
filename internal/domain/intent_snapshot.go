@@ -6,10 +6,11 @@ package domain
 // Diagnostics are intentionally incomplete: duplicate checks cover values
 // within each original rule match field, not all equivalent or shadowed rules.
 type IntentAnalysis struct {
-	SchemaVersion string
-	Input         SnapshotRef
-	Resolved      ResolvedPolicy
-	Diagnostics   []IntentDiagnostic
-	DNSConditions []DNSRuleCondition
-	ServiceGroups []PolicyServiceGroup
+	SchemaVersion       string
+	Input               SnapshotRef
+	Resolved            ResolvedPolicy
+	Diagnostics         []IntentDiagnostic
+	DNSConditions       []DNSRuleCondition
+	ServiceGroups       []PolicyServiceGroup
+	OpenWrtDNSWithdrawn bool
 }

@@ -11,8 +11,9 @@ import (
 // publication inputs. It supplies the native gateway identity hidden from
 // general browser inventory and the exact WRT classifier device by host.
 type NativeImportCapabilitySet struct {
-	Egresses     []NativeImportEgress
-	OpenWrtHosts []domain.LinuxForwardBlock
+	Egresses        []NativeImportEgress
+	OpenWrtHosts    []domain.LinuxForwardBlock
+	OpenWrtEgresses []OpenWrtPolicyEgress
 }
 
 func ProjectNativeImportCapabilities(scope domain.NodeRecoveryScope, version string, snapshots []domain.Snapshot) (NativeImportCapabilitySet, error) {
@@ -39,6 +40,7 @@ func ProjectNativeImportCapabilities(scope domain.NodeRecoveryScope, version str
 			return out, nil
 		}
 		out.OpenWrtHosts = slices.Clone(proof.Model.Sources)
+		out.OpenWrtEgresses = slices.Clone(proof.Model.Egresses)
 		candidate := proof.Preparation.Candidate
 		for i, route := range candidate.Program.Routing.Routes {
 			lease := candidate.Paths[i]

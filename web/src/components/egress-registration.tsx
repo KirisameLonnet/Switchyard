@@ -32,6 +32,8 @@ function readResponse(data: Registration | undefined, response: Response, tenant
 }
 const keyFor = (row: ObservedInterface) => `${row.observation?.namespaceId}/${row.observation?.ingressPointId}/${row.interface?.interfaceId}`;
 const familyName = (family?: string) => family === 'ipv4' ? 'IPv4' : family === 'ipv6' ? 'IPv6' : '未知地址族';
+const confirmed = (row: ObservedInterface) => row.identityResolution?.state === 'INVENTORY_IDENTITY_STATE_CONFIRMED' &&
+  row.freshness === 'INVENTORY_FRESHNESS_FRESH';
 
 export function EgressRegistrationDrawer({ tenantId, selected, resources, editable, onClose, onAccessLost }: {
   tenantId: string; selected?: ConsoleResource; resources: ConsoleResource[]; editable: boolean;
@@ -112,7 +114,8 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
       const candidates = rows.flatMap(item => item.observedInterface?.egressPaths?.some(path => path.observationId) ?
         [item.observedInterface] : []);
       setInterfaces(candidates);
-      if (candidates.length === 1) choose(candidates[0]);
+      const selectable = candidates.filter(confirmed);
+      if (selectable.length === 1) choose(selectable[0]);
     }).catch(error => { if (!abort.signal.aborted) showError(error); }).finally(() => { if (!abort.signal.aborted) setLoadingSource(false); });
     return () => abort.abort();
   }, [tenantId, nodeId, selectSource]);
@@ -126,7 +129,7 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
   const current = interfaces.find(row => keyFor(row) === interfaceKey);
   const selectedPaths = current?.egressPaths?.filter(path => pathIds.includes(path.observationId ?? '')) ?? [];
   const changed = !selected || name.trim() !== (existing?.name ?? '') || selectSource;
-  const canReview = editable && changed && !!name.trim() && (!selectSource || !!current && pathIds.length !== 0);
+  const canReview = editable && changed && !!name.trim() && (!selectSource || !!current && confirmed(current) && pathIds.length !== 0);
 
   function reviewDraft() {
     if (!canReview) return;
@@ -222,8 +225,11 @@ export function EgressRegistrationDrawer({ tenantId, selected, resources, editab
           <Form.Item label="所在节点"><Select value={nodeId || undefined} onChange={setNodeId} options={nodes.map(resource =>
             ({ value: resource.resourceId, label: resource.alias || resource.resourceId }))} /></Form.Item>
           <Form.Item label="出口接口"><Select value={interfaceKey} loading={loadingSource} onChange={value => choose(interfaces.find(row => keyFor(row) === value))}
-            options={interfaces.map(row => ({ value: keyFor(row), label: row.interface?.nativeDescription || row.interface?.nativeName }))} /></Form.Item>
-          {nodeId && !loadingSource && !interfaces.length && <Button type="link" href={'/nodes?' + new URLSearchParams({ tenantId, nodeId })}>查看并确认接口</Button>}
+            options={interfaces.map(row => {
+              const label = row.interface?.nativeDescription || row.interface?.nativeName || '未命名接口';
+              return { value: keyFor(row), label: confirmed(row) ? label : `${label} · 待核对`, disabled: !confirmed(row) };
+            })} /></Form.Item>
+          {nodeId && !loadingSource && !interfaces.some(confirmed) && <Button type="link" href={'/nodes?' + new URLSearchParams({ tenantId, nodeId })}>查看并确认接口</Button>}
           {current && <Form.Item label="可用地址族"><Select mode="multiple" value={pathIds} onChange={values => {
             const kept = new Map<string, string>();
             for (const id of values) {

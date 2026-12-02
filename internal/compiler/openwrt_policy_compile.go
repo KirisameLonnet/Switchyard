@@ -41,6 +41,11 @@ type OpenWrtPolicyEgress struct {
 	MaxPacketBytes   uint32     `json:"maxPacketBytes"`
 }
 
+type openWrtPolicyEgressKey struct {
+	id     string
+	family int
+}
+
 // CompileOpenWrtPolicyProgram partitions the actual policy, including ordered
 // source/destination predicates, ports and protocols. Identical actions across
 // all protocol classes merge into one address rule, retaining ICMP and other
@@ -76,9 +81,10 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 		Forwarding:     domain.LinuxRouteChain{Table: "fw4", Chain: chain, LeaseID: model.Lease.LeaseID, BaseDigest: model.ForwardingBaseDigest},
 		Prerouting:     domain.LinuxRouteChain{Table: "fw4", Chain: chain + "_cls", LeaseID: model.Lease.LeaseID + "_cls", BaseDigest: model.ClassifierBaseDigest},
 		ManagedSources: slices.Clone(model.Sources), Routes: []domain.LinuxRouteSelection{}}
-	egresses := map[string]OpenWrtPolicyEgress{}
+	egresses := map[openWrtPolicyEgressKey]OpenWrtPolicyEgress{}
 	for _, egress := range model.Egresses {
-		if _, exists := egresses[egress.ID]; exists || !validPlanID(egress.ID) || !validPlanID(egress.LeaseID) {
+		key := openWrtPolicyEgressKey{egress.ID, egress.Gateway.BitLen()}
+		if _, exists := egresses[key]; exists || !validPlanID(egress.ID) || !validPlanID(egress.LeaseID) {
 			return empty, ErrInvalidPlan
 		}
 		for _, prior := range egresses {
@@ -87,7 +93,7 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 				return empty, ErrInvalidPlan
 			}
 		}
-		egresses[egress.ID] = egress
+		egresses[key] = egress
 	}
 	classCount := 0
 	for _, source := range program.ManagedSources {
@@ -154,7 +160,7 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 }
 
 func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.LinuxForwardBlock, class PolicyTrafficClass,
-	transport *domain.LinuxRoutedTransport, protocol *uint8, egresses map[string]OpenWrtPolicyEgress, scope *domain.LinuxBlockScope) error {
+	transport *domain.LinuxRoutedTransport, protocol *uint8, egresses map[openWrtPolicyEgressKey]OpenWrtPolicyEgress, scope *domain.LinuxBlockScope) error {
 	if class.Action.Kind == domain.ActionBlock {
 		return nil
 	}
@@ -185,7 +191,7 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 	if len(destinations) == 0 {
 		return nil
 	}
-	egress, exists := egresses[class.Action.Egress]
+	egress, exists := egresses[openWrtPolicyEgressKey{class.Action.Egress, source.Source.Addr().BitLen()}]
 	if !exists {
 		return hostRouteUnsupported("intent.rules."+class.RuleID, "a selected, native-verified egress is required")
 	}

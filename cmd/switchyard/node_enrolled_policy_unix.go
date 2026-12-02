@@ -60,14 +60,16 @@ type enrolledPolicyInstallStatus struct {
 	lastError       string
 }
 
+const enrolledManualPolicyProfile = "device-policy.json"
+const enrolledDerivedPolicyProfile = "device-policy.auto.json"
+
 func runEnrolledPolicyPreparation(ctx context.Context, directory string) {
 	var initial, policy enrolledPolicyProof
 	var install enrolledPolicyInstallStatus
 	var allowedSettings [32]byte
 	for ctx.Err() == nil {
-		path := filepath.Join(directory, "device-policy.json")
-		var options enrolledPolicyConfig
-		if !privateEnrolledPolicySettings(directory, path) || readAuthorizeInput(path, &options, 128<<10) != nil {
+		options, automatic, pending, err := readEnrolledPolicyProfile(directory)
+		if err != nil {
 			initial, policy = enrolledPolicyProof{}, enrolledPolicyProof{}
 			install = enrolledPolicyInstallStatus{}
 			waitRoutedRetry(ctx, 15*time.Second)
@@ -80,9 +82,24 @@ func runEnrolledPolicyPreparation(ctx context.Context, directory string) {
 			initial, policy = enrolledPolicyProof{}, enrolledPolicyProof{}
 			install = enrolledPolicyInstallStatus{}
 		}
-		pollEnrolledPolicyPreparation(ctx, directory, options, &initial, &policy, &install)
+		pollEnrolledPolicyPreparation(ctx, directory, options, automatic, pending, &initial, &policy, &install)
 		waitRoutedRetry(ctx, 3*time.Second)
 	}
+}
+
+func readEnrolledPolicyProfile(directory string) (enrolledPolicyConfig, bool, bool, error) {
+	var options enrolledPolicyConfig
+	for _, name := range []string{enrolledManualPolicyProfile, enrolledDerivedPolicyProfile} {
+		path := filepath.Join(directory, name)
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if !privateEnrolledPolicySettings(directory, path) || readAuthorizeInput(path, &options, 128<<10) != nil {
+			return enrolledPolicyConfig{}, false, false, errEnrolledPolicyConfig
+		}
+		return options, name == enrolledDerivedPolicyProfile, false, nil
+	}
+	return options, true, true, nil
 }
 
 func privateEnrolledPolicySettings(directory, path string) bool {
@@ -103,7 +120,9 @@ func privateEnrolledPolicySettings(directory, path string) bool {
 	return directoryOK && fileOK && directoryOwner.Uid == uid && fileOwner.Uid == uid
 }
 
-func pollEnrolledPolicyPreparation(ctx context.Context, directory string, options enrolledPolicyConfig, initial, policy *enrolledPolicyProof, install *enrolledPolicyInstallStatus) {
+func pollEnrolledPolicyPreparation(ctx context.Context, directory string, options enrolledPolicyConfig, automatic, pending bool,
+	initial, policy *enrolledPolicyProof, install *enrolledPolicyInstallStatus,
+) {
 	state, err := loadEnrollmentState(directory)
 	if err != nil {
 		return
@@ -134,8 +153,7 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 	if !admission.ValidFor(scope) {
 		return
 	}
-	prepare, verifyTarget, err := enrolledPolicyExecutor(admission.Platform, scope, options)
-	if err != nil {
+	if automatic && !automaticEnrolledPolicySupported(admission.Platform) {
 		return
 	}
 	connection, err := state.connect(credential)
@@ -145,6 +163,20 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 	defer connection.Close()
 	client := v1.NewRoutedReceiptServiceClient(connection)
 	key := ed25519.PrivateKey(state.ReceiptPrivateKey)
+	if pending {
+		pollNodePolicyTarget(ctx, client, scope, options.ResourceID, &admission, key,
+			func(ctx context.Context, challenge domain.DevicePolicyTargetChallenge, key ed25519.PrivateKey) (domain.SignedDevicePolicyTargetResult, error) {
+				return deriveEnrolledPolicyProfile(ctx, directory, state, credential, challenge, key)
+			}, initial)
+		return
+	}
+	if automatic && bindDerivedPolicyCredential(state, credential, &options) != nil {
+		return
+	}
+	prepare, verifyTarget, err := enrolledPolicyExecutor(admission.Platform, scope, options)
+	if err != nil {
+		return
+	}
 	if verifyTarget != nil {
 		pollNodePolicyTarget(ctx, client, scope, options.ResourceID, &admission, key, verifyTarget, initial)
 	}
@@ -171,6 +203,32 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 	report, stop := context.WithTimeout(ctx, 6*time.Second)
 	_, _ = client.ReportPolicyPreparation(report, &v1.ReportPolicyPreparationRequest{SignedResult: proof})
 	stop()
+}
+
+func storeDerivedPolicyProfile(directory string, options enrolledPolicyConfig) error {
+	if _, err := os.Lstat(filepath.Join(directory, enrolledManualPolicyProfile)); !errors.Is(err, os.ErrNotExist) {
+		return errEnrolledPolicyConfig
+	}
+	f, err := os.CreateTemp(directory, ".device-policy-auto-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if err = json.NewEncoder(f).Encode(options); err == nil {
+		err = f.Sync()
+	}
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	if err := os.Link(f.Name(), filepath.Join(directory, enrolledDerivedPolicyProfile)); err != nil {
+		return err
+	}
+	parent, err := os.Open(directory)
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	return parent.Sync()
 }
 
 func pollNodePolicyTarget(ctx context.Context, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope, resource string,

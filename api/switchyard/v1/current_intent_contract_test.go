@@ -22,6 +22,10 @@ func TestCurrentIntentQueryRequiredDescriptorAndOpenAPI(t *testing.T) {
 			t.Fatalf("field %s is not required", name)
 		}
 	}
+	revision := fields.ByName("revision")
+	if revision == nil || !revision.HasOptionalKeyword() || revision.Kind() != protoreflect.Uint64Kind {
+		t.Fatal("expected optional exact uint64 publication revision")
+	}
 	data, err := os.ReadFile("../../openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +41,7 @@ func TestCurrentIntentQueryRequiredDescriptorAndOpenAPI(t *testing.T) {
 						Type      string `yaml:"type"`
 						MinLength int    `yaml:"minLength"`
 						MaxLength int    `yaml:"maxLength"`
+						Pattern   string `yaml:"pattern"`
 					} `yaml:"schema"`
 				} `yaml:"parameters"`
 			} `yaml:"get"`
@@ -48,12 +53,19 @@ func TestCurrentIntentQueryRequiredDescriptorAndOpenAPI(t *testing.T) {
 	params := document.Paths["/v1/current-intent"].Get.Parameters
 	seen := map[string]bool{}
 	for _, p := range params {
-		if p.In != "query" || !p.Required || p.Schema.Type != "string" || p.Schema.MinLength != 1 || p.Schema.MaxLength != 1024 || seen[p.Name] {
+		if p.In != "query" || p.Schema.Type != "string" || seen[p.Name] {
 			t.Fatal("invalid current intent query contract")
+		}
+		if p.Name == "revision" {
+			if p.Required || p.Schema.Pattern != "^[1-9][0-9]{0,19}$" {
+				t.Fatal("invalid optional exact revision query")
+			}
+		} else if !p.Required || p.Schema.MinLength != 1 || p.Schema.MaxLength != 1024 {
+			t.Fatal("invalid query scope")
 		}
 		seen[p.Name] = true
 	}
-	if len(seen) != 2 || !seen["tenantId"] || !seen["resourceId"] {
+	if len(seen) != 3 || !seen["tenantId"] || !seen["resourceId"] || !seen["revision"] {
 		t.Fatal("missing current intent query parameters")
 	}
 }

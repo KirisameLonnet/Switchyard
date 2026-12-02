@@ -22,27 +22,56 @@ type workListVersion struct {
 }
 
 func (s *Store) ListWork(ctx context.Context, request controller.AtomicWorkList) (controller.WorkPage, error) {
+	page, _, err := s.readWorkHistory(ctx, request, 0)
+	return page, err
+}
+
+// LookupIntentRevision uses the same version, Work and audit provenance as
+// publication history, including versions written before immutable Work indexes.
+func (s *Store) LookupIntentRevision(ctx context.Context, request controller.AtomicIntentRead, revision uint64) (controller.CurrentIntentRecord, bool, error) {
+	var empty controller.CurrentIntentRecord
+	if revision == 0 {
+		return empty, false, controller.ErrInvalidRequest
+	}
+	_, row, err := s.readWorkHistory(ctx, controller.AtomicWorkList{
+		TenantID: request.TenantID, ResourceID: request.ResourceID, AuthorizationFence: request.AuthorizationFence, PageSize: 1,
+	}, revision)
+	if err != nil || row == nil {
+		return empty, false, err
+	}
+	var version versionRecord
+	if decode(row.Value, &version) != nil {
+		return empty, false, controller.ErrOutcomeUnknown
+	}
+	return controller.CurrentIntentRecord{TenantID: version.TenantID, ResourceID: version.ResourceID,
+		Revision: version.Revision, Digest: version.Digest, Content: version.Content}, true, nil
+}
+
+// An exact revision shares ListWork's verified history, including the first
+// publication and current head. The returned row belongs to the requested
+// revision and is only returned after all evidence passes the same fence.
+func (s *Store) readWorkHistory(ctx context.Context, request controller.AtomicWorkList, exact uint64) (controller.WorkPage, *mvccpb.KeyValue, error) {
 	if s == nil || s.writer == nil || s.client == nil || s.root == "" {
-		return controller.WorkPage{}, ErrIndependentEpochRequired
+		return controller.WorkPage{}, nil, ErrIndependentEpochRequired
 	}
 	if ctx == nil || request.PageSize == 0 || request.PageSize > controller.MaxWorkPageSize {
-		return controller.WorkPage{}, controller.ErrInvalidRequest
+		return controller.WorkPage{}, nil, controller.ErrInvalidRequest
 	}
 	for _, id := range []string{request.TenantID, request.ResourceID, request.AuthorizationFence.AuthorityEpoch} {
 		if len(id) > controller.MaxCommitIDBytes || !utf8.ValidString(id) || strings.TrimSpace(id) == "" {
-			return controller.WorkPage{}, controller.ErrInvalidRequest
+			return controller.WorkPage{}, nil, controller.ErrInvalidRequest
 		}
 	}
 	fence := request.AuthorizationFence
 	if fence.TenantID != request.TenantID || fence.FenceRevision == 0 || fence.EpochRevision == 0 ||
 		fence.FenceRevision > math.MaxInt64 || fence.EpochRevision > math.MaxInt64 {
-		return controller.WorkPage{}, controller.ErrAuthorizationChanged
+		return controller.WorkPage{}, nil, controller.ErrAuthorizationChanged
 	}
 	scope := controller.AtomicCommit{TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: "work-list", AuthorizationFence: fence}
 	keys := keysFor(s.root, scope, 0, "")
 	head, err := s.readAuthorizedWorkRanges(ctx, scope, keys, nil, []clientv3.Op{clientv3.OpGet(keys.current), clientv3.OpGet(keys.identity)})
 	if err != nil {
-		return controller.WorkPage{}, err
+		return controller.WorkPage{}, nil, err
 	}
 	currentKV, identityKV := oneWorkListRow(head[0]), oneWorkListRow(head[1])
 	if currentKV == nil && identityKV == nil {
@@ -50,31 +79,36 @@ func (s *Store) ListWork(ctx context.Context, request controller.AtomicWorkList)
 		// also proves there is no orphaned history for this exact resource.
 		state, err := s.readAuthorityScope(ctx, scope, keys, nil, false)
 		if err != nil {
-			return controller.WorkPage{}, err
+			return controller.WorkPage{}, nil, err
 		}
 		if state.current.Revision != 0 {
-			return controller.WorkPage{}, controller.ErrOutcomeUnknown
+			return controller.WorkPage{}, nil, controller.ErrOutcomeUnknown
 		}
 		if request.BeforeRevision != 0 {
-			return controller.WorkPage{}, controller.ErrInvalidRequest
+			return controller.WorkPage{}, nil, controller.ErrInvalidRequest
 		}
-		return controller.WorkPage{Items: []controller.WorkRecord{}}, nil
+		return controller.WorkPage{Items: []controller.WorkRecord{}}, nil, nil
 	}
 	if !durableAuthRecord(currentKV, 8<<10) || !durableAuthRecord(identityKV, 8<<10) || !immutableKV(identityKV) ||
 		currentKV.CreateRevision != identityKV.CreateRevision {
-		return controller.WorkPage{}, controller.ErrOutcomeUnknown
+		return controller.WorkPage{}, nil, controller.ErrOutcomeUnknown
 	}
 	current, err := readCurrent(currentKV)
 	var owner identityRecord
 	if err != nil || decode(identityKV.Value, &owner) != nil || owner.TenantID != scope.TenantID || owner.ResourceID != scope.ResourceID ||
 		!validWorkID(owner.FirstWorkID) || (current.Revision == 1) != (owner.FirstWorkID == current.WorkID) {
-		return controller.WorkPage{}, controller.ErrOutcomeUnknown
+		return controller.WorkPage{}, nil, controller.ErrOutcomeUnknown
 	}
 	top := current.Revision
-	if request.BeforeRevision != 0 {
+	if exact != 0 {
+		top = exact
+		if exact > current.Revision {
+			top = 0
+		}
+	} else if request.BeforeRevision != 0 {
 		top = request.BeforeRevision - 1
 		if top > current.Revision {
-			return controller.WorkPage{}, controller.ErrInvalidRequest
+			return controller.WorkPage{}, nil, controller.ErrInvalidRequest
 		}
 	}
 	count := min(top, uint64(request.PageSize))
@@ -94,17 +128,20 @@ func (s *Store) ListWork(ctx context.Context, request controller.AtomicWorkList)
 	conditions := []clientv3.Cmp{recordCondition(keys.current, currentKV), recordCondition(keys.identity, identityKV)}
 	conditions, err = s.resolveWorkListVersions(ctx, scope, keys, conditions, versions, current, owner, currentKV, identityKV)
 	if err != nil {
-		return controller.WorkPage{}, err
+		return controller.WorkPage{}, nil, err
 	}
 	items, err := s.verifyWorkListPage(ctx, scope, keys, conditions, versions, int(count))
 	if err != nil {
-		return controller.WorkPage{}, err
+		return controller.WorkPage{}, nil, err
 	}
 	page := controller.WorkPage{LatestRevision: current.Revision, Items: items}
 	if count < top {
 		page.NextBeforeRevision = top - count + 1
 	}
-	return page, nil
+	if exact != 0 && top != 0 {
+		return page, versions[0].row, nil
+	}
+	return page, nil, nil
 }
 
 func (s *Store) resolveWorkListVersions(ctx context.Context, scope controller.AtomicCommit, keys commitKeys,

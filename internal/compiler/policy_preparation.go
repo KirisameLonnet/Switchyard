@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
-	"strconv"
 
 	"switchyard/internal/domain"
 )
@@ -19,15 +18,25 @@ func ResolvePreparationIntent(job domain.PolicyPreparationJob) (domain.ResolvedP
 		analysis, err := AnalyzeIntentSnapshot(job.Scope.TenantID, projection.Intent)
 		return analysis.Resolved, err
 	}
-	pins, err := readCompileRuleSources(job.Scope.TenantID, job.Baseline.Sources)
+	analysis, err := preparationDraftAnalysis(job.Baseline, job.Candidate, job.BaseRevision)
 	if err != nil {
 		return domain.ResolvedPolicy{}, err
 	}
-	analysis, err := analyzeIntentSnapshot(job.Scope.TenantID, domain.Snapshot{
-		Kind: domain.SnapshotIntent, Version: "prepared-" + strconv.FormatUint(job.BaseRevision, 10),
-		Digest: policyDigest(job.Candidate), Content: job.Candidate,
-	}, pins)
-	return analysis.Resolved, err
+	if job.OpenWrtDNSGroup != nil || analysis.OpenWrtDNSWithdrawn {
+		var baseline OpenWrtPolicyCapabilities
+		if !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &baseline) || baseline.SchemaVersion != OpenWrtPolicyCapabilitiesSchema {
+			return domain.ResolvedPolicy{}, domain.ErrPolicyPreparation
+		}
+		if analysis.OpenWrtDNSWithdrawn && baseline.Model.DNS == nil {
+			return domain.ResolvedPolicy{}, openWrtDNSProfileError(baseline.Model.NodeID)
+		}
+		if _, err := OpenWrtDNSPreparationModel(job, baseline); err != nil {
+			return domain.ResolvedPolicy{}, err
+		}
+	} else if err := ValidateDNSPolicyTarget(analysis, "", ""); err != nil {
+		return domain.ResolvedPolicy{}, err
+	}
+	return analysis.Resolved, nil
 }
 
 func DecodeDevicePolicyPreparation(job domain.PolicyPreparationJob) (DevicePolicyPreparation, error) {
@@ -125,9 +134,14 @@ func ValidatePolicyPreparation(job domain.PolicyPreparationJob, result []byte) b
 			next.SchemaVersion != OpenWrtPolicyCapabilitiesSchema || !ValidOpenWrtPolicyPreparation(next.Preparation) {
 			return false
 		}
-		old.Model.ForwardingBaseDigest = next.Model.ForwardingBaseDigest
-		old.Model.ClassifierBaseDigest = next.Model.ClassifierBaseDigest
-		return reflect.DeepEqual(old.Model, next.Model)
+		model, err := OpenWrtDNSPreparationModel(job, old)
+		if err != nil {
+			return false
+		}
+		model.ForwardingBaseDigest = next.Model.ForwardingBaseDigest
+		model.ClassifierBaseDigest = next.Model.ClassifierBaseDigest
+		return reflect.DeepEqual(model, next.Model) && reflect.DeepEqual(old.DNSResolver, next.DNSResolver) &&
+			reflect.DeepEqual(old.Model.DNS, next.Preparation.Candidate.PreviousDNS)
 	case OPNsensePolicyReleaseCompiler:
 		var old, next OPNsensePolicyCapabilities
 		if !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &old) || !decodeCanonicalArtifact(result, &next) ||

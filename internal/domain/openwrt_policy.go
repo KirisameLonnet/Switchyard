@@ -29,6 +29,15 @@ type OpenWrtDNSPolicy struct {
 	Routes           []LinuxDNSBinding `json:"routes"`
 }
 
+// OpenWrtDNSResolverProfile binds a provisioned resolver hook to the native
+// preparation scope. The user selects the domain group in the browser.
+type OpenWrtDNSResolverProfile struct {
+	Scope            DNSResolverScope `json:"scope"`
+	IngressDevice    string           `json:"ingressDevice"`
+	ResponseSequence string           `json:"responseSequence"`
+	TimeoutSeconds   uint32           `json:"timeoutSeconds"`
+}
+
 type OpenWrtDNSPreparation struct {
 	ConfigFilename  string `json:"configFilename"`
 	ConfigDigest    string `json:"configSha256"`

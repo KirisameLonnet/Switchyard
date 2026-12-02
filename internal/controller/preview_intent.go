@@ -128,13 +128,19 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 	before := domain.Snapshot{Kind: domain.SnapshotIntent, Version: strconv.FormatUint(baseline.Revision, 10), Digest: baseline.Digest, Content: baseline.Content}
 	after := domain.Snapshot{Kind: domain.SnapshotIntent, Version: "candidate", Digest: candidateDigest, Content: candidate}
 	// A digest-valid but malformed authority record is not a bad candidate.
-	if _, err := compiler.AnalyzeIntentSnapshot(request.TenantID, before); err != nil {
+	_, baselineErr := compiler.AnalyzeIntentSnapshot(request.TenantID, before)
+	nativeDNS := s.release != nil && compiler.IsDNSPolicyCapabilityRejection(baselineErr)
+	if baselineErr != nil && !nativeDNS {
 		if canceled := ctx.Err(); canceled != nil {
 			return PreviewIntentResult{}, canceled
 		}
 		return PreviewIntentResult{}, ErrOutcomeUnknown
 	}
-	diff, err := compiler.DiffResolvedIntent(request.TenantID, before, after)
+	compare := compiler.DiffResolvedIntent
+	if nativeDNS {
+		compare = compiler.DiffInstalledDNSIntent
+	}
+	diff, err := compare(request.TenantID, before, after)
 	if ctx.Err() != nil {
 		return PreviewIntentResult{}, ctx.Err()
 	}
@@ -157,9 +163,12 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 	var hash string
 	if s.release != nil {
 		hash, err = s.release.PreviewPlan(ctx, request)
-		if err != nil && !onlyErrorCause(err, ErrForbidden) {
+		if err != nil && (nativeDNS || !onlyErrorCause(err, ErrForbidden)) {
 			return PreviewIntentResult{}, err
 		}
+	}
+	if nativeDNS && hash == "" {
+		return PreviewIntentResult{}, ErrPlanConflict
 	}
 	if err := ctx.Err(); err != nil {
 		return PreviewIntentResult{}, err

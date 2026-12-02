@@ -1,0 +1,224 @@
+{
+  "date": "2026-12-02",
+  "scenario": "OpenWrt 首次域名分流签名下发与双栈流量",
+  "environment": {
+    "scope": "独立 OpenWrt 虚拟机，独立真实 Ory 和 Switchyard 控制器，两端各用隔离网络命名空间与真实报文；未使用已运行的演示租户。",
+    "platform": "OpenWrt 25.12.6, x86/64",
+    "resolver": "mosdns v5.3.3-0-g025823c",
+    "nft": "1.1.6",
+    "provisioned": "空白 fw4 受管链、原生双栈去回程、两地址族的同一具名出口、mosdns 中性响应钩子、节点身份和基础服务。业务域名组与策略未预置。"
+  },
+  "browser": {
+    "steps": [
+      "在健康的隔离控制台登录",
+      "从对象库界面创建带例外的域名组",
+      "打开具名的未发布策略并在规则编辑器选择域名组与实际出口",
+      "点击保存草稿和预览首个版本",
+      "等待原生节点签名预检后点击确认并下发",
+      "从提交结果打开安装记录，核对版本 1 已生效且设备规则一致"
+    ],
+    "domainGroupRevision": "1",
+    "domainGroupDigest": "0ede28ffe2dcd14a6704240792289d004cf8eaf0c7a918911c6fe4d7b8a7cfad",
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/v1/object-library/domain-groups",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/intent:preview",
+        "status": 412
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/intent:prepare",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "uri": "/v1/intent/preparation",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "uri": "/v1/intent/preparation",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "uri": "/v1/intent/preparation",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/intent:preview",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/intent:submit",
+        "status": 200
+      }
+    ],
+    "planHash": "f8f8f67760a13b1e3ebf084bf0a8d293382fd876e935f236eaa4fed0f34a9e24",
+    "workId": "work-0b2dd624058f5007afa0a29c874ff0d2787daa272267aa7d5a7696f52c59610a",
+    "revision": "1",
+    "installPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+    "nodes": [
+      {
+        "nodeId": "dorm-router",
+        "namespaceId": "root",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "e41ed611cb58a2316e88bcc312ebaab97ab7b26fe89120ab46b38b4f7d94bfde",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T10:16:24.198568035Z"
+      }
+    ]
+  },
+  "traffic": [
+    "BLOCKED 203.0.113.20",
+    "BLOCKED [2001:db8:99::20]",
+    "DNS app.dns.test A 203.0.113.20",
+    "DNS app.dns.test AAAA 2001:db8:99::20",
+    "DNS skip.dns.test A 203.0.113.21",
+    "DNS skip.dns.test AAAA 2001:db8:99::21",
+    "FORWARDED 203.0.113.20 isolated-egress 10.0.0.42",
+    "FORWARDED [2001:db8:99::20] isolated-egress 2001:db8:1::42",
+    "BLOCKED 203.0.113.21",
+    "BLOCKED [2001:db8:99::21]"
+  ],
+  "screenshots": [
+    {
+      "path": "web/design-review/implementation/dns-domain-group-real-api.png",
+      "sha256": "0928d8e6c3c80981231421d540be3f74284e6a01de8ad40b51a9575316a617d3"
+    },
+    {
+      "path": "web/design-review/implementation/dns-openwrt-policy-preview-real-api.png",
+      "sha256": "cb9b78e1f9835a985d64bbc334ac2344c751e3777d679c3b237c6b0e04ca8f36"
+    },
+    {
+      "path": "web/design-review/implementation/dns-openwrt-installation-real-api.png",
+      "sha256": "fdb34f379e3681c06443be0d48204b9f6bf956f414915c993334212a42395476"
+    }
+  ],
+  "priorIndependentCheck": {
+    "workId": "work-b784aedd18ec52815e8b664f88297ef58925db3546dc8e3675b2026eb60b99ca",
+    "path": "已认证 Chromium 会话通过正式接口准入预检和提交，用于分段定位初次集成。"
+  },
+  "limits": [
+    "首次安装需要预登记空白原生模板和固定 mosdns 响应钩子。域名组、草稿、正式预检及安装结果均来自浏览器操作。",
+    "验证限定一条域名规则、一台受管设备和一个双栈出口。共享 IP、CNAME、固定超时和完整 GNS3 公司与宿舍拓扑另行验收。",
+    "该 OpenWrt 固件的 fw4 reload 保留无引用的旧 nftables 集合对象。撤下后两条受管链为空，解析器已恢复中性钩子，原有路径已通过实际报文核对。"
+  ],
+  "successorAndWithdrawal": {
+    "environment": "另建独立 OpenWrt 虚拟机和真实控制面。VM 使用持久磁盘验证同一节点连续安装，未覆写首次验收的控制面。",
+    "scope": "沿用同一节点、双栈出口及步骤一已声明的原生模板，后续两次发布均从普通策略包界面操作。",
+    "original": {
+      "workId": "work-fc28dab8e59418d09b37eaaa4834263300d4364d77b35cf98ccad3945fc68fa6",
+      "planHash": "7de39c2c60f4412637ac64ce818984686c48e103bb0fee1ce648364f9fd6af50",
+      "revision": "1"
+    },
+    "successor": {
+      "browser": [
+        "在对象库保存域名组版本 2",
+        "在策略规则选择版本 2",
+        "保存草稿并点击预览变更",
+        "确认并下发，查看安装记录与设备核对"
+      ],
+      "workId": "work-2d6bcaed1f16ba472b5e051e4d9cfb57ffc4120a94c2f977500026c3b9b61a5a",
+      "planHash": "c4adfe5accea6f2ae65dc9003d058acbefee65808856011d4df545aa6b99d3be",
+      "revision": "2",
+      "group": {
+        "tenantId": "tenant-a",
+        "libraryId": "library-aa0531f2be21637b24da834c794743e76136126461823c036ab4e8a3e0e2fe7d",
+        "groupId": "domain-group-0861429558789feb6ab43dc81e065e39271f1580030323458858a0ffb236cfbc",
+        "revision": "2",
+        "sha256": "38a6e30d9c579572b7b338c098ad1a7ca8573c00915b8afbc2c2ddddca7a23f0"
+      },
+      "traffic": [
+        "BLOCKED 203.0.113.20",
+        "BLOCKED [2001:db8:99::20]",
+        "BLOCKED 203.0.113.21",
+        "BLOCKED [2001:db8:99::21]",
+        "DNS app.dns.test A 203.0.113.20",
+        "DNS app.dns.test AAAA 2001:db8:99::20",
+        "DNS skip.dns.test A 203.0.113.21",
+        "DNS skip.dns.test AAAA 2001:db8:99::21",
+        "FORWARDED 203.0.113.21 isolated-egress 10.0.0.42",
+        "FORWARDED [2001:db8:99::21] isolated-egress 2001:db8:1::42",
+        "BLOCKED 203.0.113.20",
+        "BLOCKED [2001:db8:99::20]"
+      ]
+    },
+    "oldRevision": {
+      "intentSha256": "04b9c663beec770a81558ea7c2de17cc79fed27453844fd3cac49d588e1fc723",
+      "domainGroup": {
+        "tenantId": "tenant-a",
+        "libraryId": "library-aa0531f2be21637b24da834c794743e76136126461823c036ab4e8a3e0e2fe7d",
+        "groupId": "domain-group-0861429558789feb6ab43dc81e065e39271f1580030323458858a0ffb236cfbc",
+        "revision": "1",
+        "sha256": "beb921fee32f1def23e2957bc44b2e88806018ca8a79a0602d2d74ffa6e1a422"
+      },
+      "sameDigestAsOriginal": true
+    },
+    "withdrawal": {
+      "browser": [
+        "在策略包点击撤下域名策略",
+        "核对恢复路由器原有转发并确认撤下",
+        "打开安装记录并等待版本 3 设备规则一致"
+      ],
+      "workId": "work-0beccbbf4c939d99fee3670c56712a8c8d1e024e7b676f1c696b4173891e60d2",
+      "planHash": "966cf58c9760418e594cb938b1a8373d6c0ec67136d77e0a3210c6faac6048c9",
+      "revision": "3",
+      "traffic": [
+        "FORWARDED 203.0.113.20 isolated-egress 10.0.0.42",
+        "FORWARDED [2001:db8:99::20] isolated-egress 2001:db8:1::42",
+        "FORWARDED 203.0.113.21 isolated-egress 10.0.0.42",
+        "FORWARDED [2001:db8:99::21] isolated-egress 2001:db8:1::42",
+        "DNS app.dns.test A 203.0.113.20",
+        "DNS app.dns.test AAAA 2001:db8:99::20",
+        "DNS skip.dns.test A 203.0.113.21",
+        "DNS skip.dns.test AAAA 2001:db8:99::21"
+      ],
+      "originalRouteWitness": [
+        "203.0.113.20 from 10.0.0.42 via 198.51.100.3 dev eth2  iif swy-lan",
+        "2001:db8:99::20 from 2001:db8:1::42 via 2001:db8:2::3 dev eth2  metric 1024  iif swy-lan"
+      ],
+      "originalFilesSha256": [
+        "2931d07ba6ce5337914a3b84bed7ede2b336d68f906f072e1ee4b443974eaae9  /etc/config/network",
+        "e2bf35a4dc66efac9233a345fb21c5888533c290449f639665aacc7ec74daa3b  /etc/config/firewall",
+        "b66429b647a82a1466bcd8aa894bd84b05725592e0591a3c511c34a065a8c0d7  /etc/mosdns/resolver.yaml",
+        "e02541c8c5807ba92d9c76535620c936c3584a5a754670e28a87feb90c3168e5  /etc/switchyard/mosdns.d/sy_23363ce62431ecbfac8e9a48.yaml"
+      ],
+      "restoredFilesSha256": [
+        "2931d07ba6ce5337914a3b84bed7ede2b336d68f906f072e1ee4b443974eaae9  /etc/config/network",
+        "e2bf35a4dc66efac9233a345fb21c5888533c290449f639665aacc7ec74daa3b  /etc/config/firewall",
+        "b66429b647a82a1466bcd8aa894bd84b05725592e0591a3c511c34a065a8c0d7  /etc/mosdns/resolver.yaml",
+        "e02541c8c5807ba92d9c76535620c936c3584a5a754670e28a87feb90c3168e5  /etc/switchyard/mosdns.d/sy_23363ce62431ecbfac8e9a48.yaml"
+      ],
+      "ownedDNSRuleReferences": 0,
+      "inertNftObjectsAfterReload": 4
+    },
+    "screenshots": [
+      {
+        "path": "web/design-review/implementation/dns-openwrt-successor-preview-real-api.png",
+        "sha256": "bda10f417b7d01db4e93680e3b0da400b47f0c98cf3b07de2b058ca0afbc1d6f"
+      },
+      {
+        "path": "web/design-review/implementation/dns-openwrt-history-real-api.png",
+        "sha256": "a1ba94daa18133f144900e0de0a8de5e36627239434a24d90a508ffbb851c7a4"
+      },
+      {
+        "path": "web/design-review/implementation/dns-openwrt-withdrawal-preview-real-api.png",
+        "sha256": "c75a3a7c44e0fcf7a14e192c9dd2d315bdc149f3ad1182a07a390b7d79e5827f"
+      },
+      {
+        "path": "web/design-review/implementation/dns-openwrt-withdrawal-installation-real-api.png",
+        "sha256": "ff0afff045d1c32def730e0cdbc44be59a273cf5dd97dc5ba733ab8ea6d99264"
+      }
+    ]
+  }
+}

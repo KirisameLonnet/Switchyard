@@ -111,6 +111,10 @@ func analyzePolicyDraftSnapshot(expectedTenant string, snapshot domain.Snapshot,
 	if err != nil {
 		return domain.IntentAnalysis{}, fmt.Errorf("invalid grouped policy: %w", err)
 	}
+	if doc.OpenWrtDNSWithdrawn && (len(doc.Rules) != 0 || len(doc.Groups) != 0 || len(doc.NativeImports) != 0 ||
+		resolved.Policy.Default.Kind != domain.ActionBlock) {
+		return domain.IntentAnalysis{}, fmt.Errorf("invalid OpenWrt DNS withdrawal")
+	}
 	var conditions []domain.DNSRuleCondition
 	var groupsUsed []domain.PolicyServiceGroup
 	for _, rule := range doc.Rules {
@@ -135,22 +139,24 @@ func analyzePolicyDraftSnapshot(expectedTenant string, snapshot domain.Snapshot,
 		return domain.IntentAnalysis{}, err
 	}
 	return domain.IntentAnalysis{
-		SchemaVersion: doc.SchemaVersion,
-		Input:         domain.SnapshotRef{Kind: snapshot.Kind, Version: snapshot.Version, Digest: snapshot.Digest},
-		Resolved:      resolved,
-		Diagnostics:   diagnostics,
-		DNSConditions: conditions,
-		ServiceGroups: groupsUsed,
+		SchemaVersion:       doc.SchemaVersion,
+		Input:               domain.SnapshotRef{Kind: snapshot.Kind, Version: snapshot.Version, Digest: snapshot.Digest},
+		Resolved:            resolved,
+		Diagnostics:         diagnostics,
+		DNSConditions:       conditions,
+		ServiceGroups:       groupsUsed,
+		OpenWrtDNSWithdrawn: doc.OpenWrtDNSWithdrawn,
 	}, nil
 }
 
 type intentDocument struct {
-	SchemaVersion string               `json:"schemaVersion"`
-	TenantID      string               `json:"tenantId"`
-	Default       intentAction         `json:"defaultAction"`
-	Rules         []intentRule         `json:"rules"`
-	Groups        []intentGroup        `json:"addressGroups"`
-	NativeImports []NativeImportRecord `json:"nativeImports,omitempty"`
+	SchemaVersion       string               `json:"schemaVersion"`
+	TenantID            string               `json:"tenantId"`
+	Default             intentAction         `json:"defaultAction"`
+	Rules               []intentRule         `json:"rules"`
+	Groups              []intentGroup        `json:"addressGroups"`
+	NativeImports       []NativeImportRecord `json:"nativeImports,omitempty"`
+	OpenWrtDNSWithdrawn bool                 `json:"openWrtDnsWithdrawn,omitempty"`
 }
 
 type intentAction struct {
@@ -424,7 +430,8 @@ func intentSchema() *intentJSONSchema {
 	return intentObjectSchema(map[string]intentJSONField{
 		"schemaVersion": required(str), "tenantId": required(str), "defaultAction": required(action),
 		"rules": required(arrayOf(rule)), "addressGroups": required(arrayOf(group)),
-		"nativeImports": optional(arrayOf(nativeImport)),
+		"nativeImports":       optional(arrayOf(nativeImport)),
+		"openWrtDnsWithdrawn": optional(boolean),
 	})
 }
 

@@ -12,7 +12,8 @@ const keys = JSON.parse(fs.readFileSync(path.join(lab, 'keys.json')));
 const scripts = {};
 const textFile = (file, text) => `cat > ${file} <<'LAB_FILE'\n${text}\nLAB_FILE\n`;
 const network = (device, address) => `ip link set ${device} up\nip addr replace ${address} dev ${device}\n`;
-const linux = `set -eu\n${network('eth0', '10.0.2.15/24')}apk add --force-non-repository --no-network --allow-untrusted /mnt/lab/apk/*.apk\n` +
+const linux = `set -eu\n${network('lo', '127.0.0.1/8')}${network('eth0', '10.0.2.15/24')}apk add --force-non-repository --no-network --allow-untrusted /mnt/lab/apk/*.apk\n` +
+  `if [ ! -s /etc/network/interfaces ]; then printf 'auto lo\\niface lo inet loopback\\n' > /etc/network/interfaces; fi\n` +
   `pkill -f '^/tmp/personallab tun' || true\npkill -f '^/tmp/personallab site' || true\n` +
   `wget -q -O /tmp/personallab.new http://10.0.2.2:18080/personallab\nchmod 700 /tmp/personallab.new\nmv /tmp/personallab.new /tmp/personallab\n` +
   `sysctl -w net.ipv4.ip_forward=1 net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0\n`;

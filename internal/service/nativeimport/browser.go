@@ -33,7 +33,7 @@ type DraftReader interface {
 // interfaces and capability-backed egresses. Browser data supplies IDs.
 type MappingResolver interface {
 	ResolveNativeImportMappings(context.Context, string, domain.NodeRecoveryScope, string, []domain.RoleBindingSubject, []string) ([]compiler.NativeImportSubject, []compiler.NativeImportEgress, error)
-	NativeImportEgressOptions(context.Context, string, domain.NodeRecoveryScope) ([]string, error)
+	NativeImportEgressOptions(context.Context, string, domain.NodeRecoveryScope) ([]compiler.NativeImportEgress, error)
 }
 
 type Browser struct {
@@ -156,7 +156,7 @@ func (s *Browser) ListNativeImportEgresses(ctx context.Context, req *v1.ListNati
 	if err != nil {
 		return nil, browserError(err)
 	}
-	ids, err := s.mappings.NativeImportEgressOptions(ctx, actor, scope)
+	choices, err := s.mappings.NativeImportEgressOptions(ctx, actor, scope)
 	if err != nil {
 		return nil, browserError(err)
 	}
@@ -167,8 +167,22 @@ func (s *Browser) ListNativeImportEgresses(ctx context.Context, req *v1.ListNati
 		return nil, browserError(err)
 	}
 	out := &v1.ListNativeImportEgressesResponse{}
-	for _, id := range ids {
-		out.Egresses = append(out.Egresses, &v1.NativeImportEgressOption{Id: id})
+	for _, choice := range choices {
+		name := choice.GatewayName
+		if name == "" {
+			name = choice.InterfaceKey
+		}
+		option := &v1.NativeImportEgressOption{Id: choice.ID, DisplayName: name, NativeInterface: choice.Device}
+		if choice.NextHop.IsValid() {
+			option.NextHop = choice.NextHop.String()
+		}
+		for _, value := range []string{name, choice.Device, choice.InterfaceKey, option.NextHop} {
+			fingerprint := compiler.NativeImportOutletFingerprint(value)
+			if fingerprint != "" && !slices.Contains(option.OutletFingerprints, fingerprint) {
+				option.OutletFingerprints = append(option.OutletFingerprints, fingerprint)
+			}
+		}
+		out.Egresses = append(out.Egresses, option)
 	}
 	return out, nil
 }
@@ -378,7 +392,7 @@ func jobView(job browserJob) *v1.NativePolicyImportView {
 			row := &v1.NativeImportSelectionRow{SelectionId: item.SelectionID, Position: uint32(item.Position), SummaryKind: item.SummaryKind,
 				Copyable: item.Copyable || !job.task.SourceOnly}
 			for _, value := range item.Rules {
-				rule := &v1.NativeImportRuleSummary{EgressId: value.EgressID}
+				rule := &v1.NativeImportRuleSummary{EgressId: value.EgressID, OutletFingerprint: value.OutletFingerprint}
 				for _, source := range value.Sources {
 					rule.Sources = append(rule.Sources, source.String())
 				}

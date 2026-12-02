@@ -7,7 +7,7 @@ import "google/api/field_behavior.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
-// CurrentIntentService reads authorized current intent bytes. It does not
+// CurrentIntentService reads authorized published intent bytes. It does not
 // report an installable plan or establish a safe network path.
 service CurrentIntentService {
   // The server authenticates the actor and authorizes the exact tenant and
@@ -22,6 +22,9 @@ message GetCurrentIntentRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
   // Nonempty UTF-8 ID, limited to 1024 bytes by the server.
   string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Omit to read the current publication. An explicit revision is positive
+  // and selects the exact immutable publication in the same resource.
+  optional uint64 revision = 3;
 }
 
 // sha256 is the lowercase digest of the exact intent_json bytes returned.

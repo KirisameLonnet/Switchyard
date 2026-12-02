@@ -50,7 +50,7 @@ func main() {
 	if err := requiredQueryParameters(doc.Content[0], "/v1/commit-works", []string{"tenantId", "resourceId"}, "beforeRevision", "pageSize"); err != nil {
 		fail(err)
 	}
-	if err := requiredQueryParameters(doc.Content[0], "/v1/current-intent", []string{"tenantId", "resourceId"}); err != nil {
+	if err := requiredQueryParameters(doc.Content[0], "/v1/current-intent", []string{"tenantId", "resourceId"}, "revision"); err != nil {
 		fail(err)
 	}
 	if err := augmentCurrentIntentQuery(doc.Content[0]); err != nil {
@@ -133,19 +133,31 @@ func augmentCurrentIntentQuery(root *yaml.Node) error {
 	seen := map[string]bool{}
 	for _, param := range params.Content {
 		name, schema := field(param, "name"), field(param, "schema")
-		if name == nil || (name.Value != "tenantId" && name.Value != "resourceId") || seen[name.Value] || schema == nil || schema.Kind != yaml.MappingNode || field(schema, "type") == nil || field(schema, "type").Value != "string" {
+		if name == nil || seen[name.Value] || schema == nil || schema.Kind != yaml.MappingNode || field(schema, "type") == nil || field(schema, "type").Value != "string" {
 			return fmt.Errorf("invalid current intent query parameter")
 		}
 		seen[name.Value] = true
-		if maximum := field(schema, "maxLength"); maximum != nil {
-			if maximum.Tag != "!!int" || maximum.Value != "1024" {
+		var key, tag, value string
+		switch name.Value {
+		case "tenantId", "resourceId":
+			key, tag, value = "maxLength", "!!int", "1024"
+		case "revision":
+			if required := field(param, "required"); required != nil && required.Value != "false" {
+				return fmt.Errorf("revision must be an optional query parameter")
+			}
+			key, tag, value = "pattern", "!!str", "^[1-9][0-9]{0,19}$"
+		default:
+			return fmt.Errorf("unexpected current intent query parameter")
+		}
+		if existing := field(schema, key); existing != nil {
+			if existing.Tag != tag || existing.Value != value {
 				return fmt.Errorf("incompatible current intent query constraint")
 			}
 		} else {
-			schema.Content = append(schema.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "maxLength"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "1024"})
+			schema.Content = append(schema.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: value})
 		}
 	}
-	if len(seen) != 2 {
+	if len(seen) != 3 {
 		return fmt.Errorf("missing current intent query parameter")
 	}
 	return nil
@@ -331,12 +343,18 @@ func validateDescriptor(path string) error {
 				}
 				for _, f := range message.Field {
 					name := f.GetName()
-					if (name != "tenant_id" && name != "resource_id") || currentSeen[name] || f.GetType() != descriptorpb.FieldDescriptorProto_TYPE_STRING {
+					expected := descriptorpb.FieldDescriptorProto_TYPE_STRING
+					if name == "revision" {
+						expected = descriptorpb.FieldDescriptorProto_TYPE_UINT64
+					}
+					required := name != "revision"
+					if (name != "tenant_id" && name != "resource_id" && name != "revision") || currentSeen[name] ||
+						f.GetType() != expected || f.GetProto3Optional() == required {
 						return fmt.Errorf("unexpected current intent request field")
 					}
 					behaviors, ok := proto.GetExtension(f.GetOptions(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
-					if !ok || len(behaviors) != 1 || behaviors[0] != annotations.FieldBehavior_REQUIRED {
-						return fmt.Errorf("current intent request field must have REQUIRED behavior")
+					if !ok || required && (len(behaviors) != 1 || behaviors[0] != annotations.FieldBehavior_REQUIRED) || !required && len(behaviors) != 0 {
+						return fmt.Errorf("unexpected current intent request field behavior")
 					}
 					currentSeen[name] = true
 				}
@@ -402,7 +420,7 @@ func validateDescriptor(path string) error {
 			}
 		}
 	}
-	if len(seen) != 2 || len(workSeen) != 3 || len(currentSeen) != 2 || len(previewSeen) != 5 || !releaseSeen {
+	if len(seen) != 2 || len(workSeen) != 3 || len(currentSeen) != 3 || len(previewSeen) != 5 || !releaseSeen {
 		return fmt.Errorf("missing required request fields")
 	}
 	return nil

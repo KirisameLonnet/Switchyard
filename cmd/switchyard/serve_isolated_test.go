@@ -72,6 +72,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if bindingConsoleFixture() {
 		deadline = 150 * time.Second
 	}
+	if meshConsoleFixture() {
+		deadline = 15 * time.Minute
+	}
 	if consoleDebugMode() {
 		deadline = 30 * 24 * time.Hour
 	}
@@ -191,6 +194,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var opnsenseSigningSeed []byte
 	var openWrtSigningSeed []byte
 	var mixedSigners mixedReleaseSigners
+	var meshSigning []ed25519.PrivateKey
 	var inventorySigning ed25519.PrivateKey
 	var inventoryOtherSigning ed25519.PrivateKey
 	if nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == egressTargetServeMode || mode == inventoryConsoleMode {
@@ -226,6 +230,14 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		mixedSigners, head.RoutedSigners = newMixedReleaseSigners(t)
 		defer clear(mixedSigners.linux)
 		defer clear(mixedSigners.pf)
+	}
+	if meshConsoleFixture() {
+		meshSigning, head.RoutedSigners = newMeshConsoleSigners(t)
+		defer func() {
+			for _, key := range meshSigning {
+				clear(key)
+			}
+		}()
 	}
 	if openWrtReceiptFixture(mode) || finalTopologyFixture() {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
@@ -375,6 +387,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	var machines serveTestMachineCertificates
 	if consoleDebugMode() {
 		machines = newServeTestMachineCertificatesFor(t, 31*24*time.Hour)
+	} else if meshConsoleFixture() {
+		machines = newServeTestMachineCertificatesFor(t, 15*time.Minute)
 	} else if mode == pfLiveServeMode && opnsenseReportFixture() || openWrtReceiptFixture(mode) || mode == mixedNativeMode || nativeInventoryServeMode(mode) || roleBindingMode(mode) || mode == objectLibraryServeMode || mode == egressTargetServeMode || mode == inventoryConsoleMode {
 		machines = newServeTestMachineCertificatesFor(t, 5*time.Minute)
 	} else {
@@ -424,6 +438,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 			{TenantID: company.TenantID, NodeID: company.NodeID, NamespaceID: company.NamespaceID, ResourceID: "company-policy"},
 			{TenantID: inventoryNativeScope.TenantID, NodeID: inventoryNativeScope.NodeID, NamespaceID: inventoryNativeScope.NamespaceID, ResourceID: "policy"},
 		}
+	}
+	if meshConsoleFixture() {
+		config.GRPC.Work = "127.0.0.1:8555"
+		config.RoutedCoordinator = []etcd.RoutedResourceScope{{TenantID: "tenant-a", ResourceID: "policy"}}
+		config.RoutedReceiptNodes = meshConsoleReceiptNodes(machines)
 	}
 	if roleBindingMode(mode) {
 		config.GRPC.Release = roleBindingFirstGRPC
@@ -540,8 +559,11 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	if routedScheduleServeMode(mode) {
 		peerConfig.GRPC.Work = net.JoinHostPort(routedWorkControlAddress, "8555")
 	}
-	if personalNetworkFixture() {
+	if personalNetworkFixture() || meshConsoleFixture() {
 		peerConfig.GRPC.Work = "127.0.0.1:8556"
+	}
+	if meshConsoleFixture() {
+		peerConfig.RoutedCoordinator = nil
 	}
 	secondReplica := startServeTestReplica(t, ctx, dir, peerConfig, replicaTwo)
 	if config.ProbeListen != "" {
@@ -583,6 +605,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		return
 	}
 	if mode == inventoryConsoleMode {
+		if meshConsoleFixture() {
+			serveTestMeshConsole(t, ctx, dir, operator, config, authority, intent, pem, machines, initial["tenant-a"], actor, meshSigning)
+			return
+		}
 		if personalNetworkFixture() {
 			serveTestPersonalNetwork(t, ctx, dir, operator, config, authority, intent, pem, machines, initial, actor, inventorySigning, inventoryOtherSigning)
 			return
@@ -866,7 +892,8 @@ func serveTestConsole(t *testing.T, ctx context.Context, client *http.Client, re
 		Revision string `json:"revision"`
 		Intent   string `json:"intentJson"`
 	}
-	if code != http.StatusOK || json.Unmarshal(content, &result) != nil || result.Revision != "5" || !revoked {
+	expectRevocation := os.Getenv("SWITCHYARD_POLICY_HISTORY_BROWSER") != "1"
+	if code != http.StatusOK || json.Unmarshal(content, &result) != nil || result.Revision != "5" || revoked != expectRevocation {
 		t.Fatalf("authoritative revision or Work list revocation did not match the browser run: %d %s %t", code, result.Revision, revoked)
 	}
 	raw, err := base64.StdEncoding.DecodeString(result.Intent)
@@ -878,7 +905,11 @@ func serveTestConsole(t *testing.T, ctx context.Context, client *http.Client, re
 			t.Fatalf("expected browser rule %s is missing from committed intent", source)
 		}
 	}
-	t.Log("the actual served console published four intent revisions, while a real authorization update revoked enumeration only")
+	if expectRevocation {
+		t.Log("the actual served console published four intent revisions, while a real authorization update revoked enumeration only")
+	} else {
+		t.Log("the actual served console retained all four publications after the read-only comparison")
+	}
 }
 
 func serveTestAccountDisable(t *testing.T, ctx context.Context, dir string, config serveConfig, pem []byte, identity string, password []byte, readPath string, intent *os.Process) {
@@ -1708,6 +1739,16 @@ func startServeTestEtcdAs(t *testing.T, ctx context.Context, dir, label, snapsho
 		listeners += "," + secondRouterEndpoint(endpoint)
 	}
 	dataDir := filepath.Join(dir, label+"-data")
+	if meshConsoleFixture() {
+		// Two isolated etcd instances need consistent transaction latency for
+		// short-lived stage evidence. Their test data has no restart contract.
+		var err error
+		dataDir, err = os.MkdirTemp("/dev/shm", "switchyard-mesh-"+label+"-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dataDir) })
+	}
 	if snapshotPath != "" {
 		restore := exec.CommandContext(ctx, "/tmp/etcdutl", "snapshot", "restore", snapshotPath, "--name="+label,
 			"--initial-cluster="+label+"="+peer, "--initial-advertise-peer-urls="+peer, "--initial-cluster-token="+label, "--data-dir="+dataDir)
@@ -1841,7 +1882,7 @@ func serveTestTLSAs(t *testing.T, dir, label, clientIdentity string) (caPath, se
 	serverCert, serverKey, peerDigest = issue("server", label+"-server", 2, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 	clientCert, clientKey, _ = issue("client", clientIdentity, 3, x509.ExtKeyUsageClientAuth)
 	if nativeServeMode(mode) || mode == "serve-routed-authority" || mode == "serve-opnsense-release" || mode == pfLiveServeMode || openWrtServeMode(mode) || mixedServeMode(mode) ||
-		wireGuardServeMode(mode) || routedNativeServeMode(mode) || nativeInventoryServeMode(mode) || mode == roleBindingNativeMode || personalNetworkFixture() {
+		wireGuardServeMode(mode) || routedNativeServeMode(mode) || nativeInventoryServeMode(mode) || mode == roleBindingNativeMode || personalNetworkFixture() || meshConsoleFixture() {
 		issue("node", strings.TrimSuffix(clientIdentity, "-client")+"-node", 4, x509.ExtKeyUsageClientAuth)
 	}
 	if routedMultiServeMode(mode) {

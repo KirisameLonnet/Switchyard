@@ -20,21 +20,31 @@ func openWrtPolicyMosDNS(dns *domain.OpenWrtDNSPolicy) (MosDNSBinding, []domain.
 		FixedTimeout: time.Duration(dns.TimeoutSeconds) * time.Second}, []domain.DNSDomainGroup{dns.Group}
 }
 
-func prepareOpenWrtPolicyDNS(ctx context.Context, dns *domain.OpenWrtDNSPolicy, previousDefinitions []byte) (*domain.OpenWrtDNSPreparation, error) {
-	// The first profile starts at the provisioned, empty resolver hook.
-	// Refuse to replace or remove an existing generation through this path.
-	if bytes.Contains(previousDefinitions, []byte(openWrtDNSOwnedMarker)) {
+func openWrtPolicyDNSBindings(candidate PolicyCandidate) (MosDNSBinding, []domain.DNSDomainGroup, []domain.DNSDomainGroup) {
+	var binding MosDNSBinding
+	var original, next []domain.DNSDomainGroup
+	if candidate.PreviousDNS != nil {
+		binding, original = openWrtPolicyMosDNS(candidate.PreviousDNS)
+	}
+	if candidate.Program.DNS != nil {
+		binding, next = openWrtPolicyMosDNS(candidate.Program.DNS)
+	}
+	return binding, original, next
+}
+
+func prepareOpenWrtPolicyDNS(ctx context.Context, candidate PolicyCandidate, previousDefinitions []byte) (*domain.OpenWrtDNSPreparation, error) {
+	if bytes.Contains(previousDefinitions, []byte(openWrtDNSOwnedMarker)) != (candidate.PreviousDNS != nil) {
 		return nil, ErrMosDNSBinding
 	}
-	if dns == nil {
+	if candidate.Program.DNS == nil && candidate.PreviousDNS == nil {
 		return nil, nil
 	}
 	version, err := ReadMosDNSVersion(ctx)
 	if err != nil {
 		return nil, err
 	}
-	binding, groups := openWrtPolicyMosDNS(dns)
-	before, _, err := readMosDNSRuntime(ctx, binding, version, nil)
+	binding, previousGroups, groups := openWrtPolicyDNSBindings(candidate)
+	before, original, err := readMosDNSRuntime(ctx, binding, version, previousGroups)
 	if err != nil || !compiler.ValidOpenWrtDNSConfigName(before.ConfigFile) {
 		return nil, errors.Join(ErrMosDNSBinding, err)
 	}
@@ -42,11 +52,19 @@ func prepareOpenWrtPolicyDNS(ctx context.Context, dns *domain.OpenWrtDNSPolicy, 
 	if err != nil || observationDigest(config) != before.Config {
 		return nil, errors.Join(ErrMosDNSBinding, err)
 	}
+	if candidate.PreviousDNS != nil {
+		if !bytes.HasPrefix(previousDefinitions, original.NFTDefinitions()) {
+			return nil, ErrMosDNSBinding
+		}
+		if _, err := ObserveMosDNSAddressSets(ctx, original, 1); err != nil {
+			return nil, err
+		}
+	}
 	next, err := PrepareMosDNSPlan(binding, version, config, groups)
 	if err != nil {
 		return nil, err
 	}
-	after, _, err := readMosDNSRuntime(ctx, binding, version, nil)
+	after, _, err := readMosDNSRuntime(ctx, binding, version, previousGroups)
 	if err != nil || before != after {
 		return nil, errors.Join(ErrMosDNSBinding, err)
 	}
@@ -58,14 +76,17 @@ func activateOpenWrtPolicyDNS(ctx context.Context, p PolicyPreparation, authoriz
 	if p.DNS == nil {
 		return nil
 	}
-	binding, groups := openWrtPolicyMosDNS(p.Candidate.Program.DNS)
+	binding, previousGroups, groups := openWrtPolicyDNSBindings(p.Candidate)
 	config, version, before, candidate, err := openWrtPolicyDNSPlans(ctx, p)
 	if err != nil {
 		return err
 	}
-	running, _, err := readMosDNSRuntime(ctx, binding, version, nil)
+	running, _, err := readMosDNSRuntime(ctx, binding, version, previousGroups)
 	if err != nil || running.ConfigFile != p.DNS.ConfigFilename || running.Config != p.DNS.ConfigDigest || running.Fragment != p.DNS.OriginalDigest {
 		return errors.Join(ErrMosDNSBinding, err)
+	}
+	if p.DNS.OriginalDigest == p.DNS.CandidateDigest {
+		return nil
 	}
 	if err := authorize(); err != nil {
 		return err
@@ -93,10 +114,10 @@ func restoreOpenWrtPolicyDNS(ctx context.Context, p PolicyPreparation) error {
 	if err != nil {
 		return err
 	}
-	binding, _ := openWrtPolicyMosDNS(p.Candidate.Program.DNS)
+	binding, previousGroups, _ := openWrtPolicyDNSBindings(p.Candidate)
 	switch {
 	case bytes.Equal(raw, before.fragment):
-		running, _, err := readMosDNSRuntime(ctx, binding, version, nil)
+		running, _, err := readMosDNSRuntime(ctx, binding, version, previousGroups)
 		if err == nil && running.ConfigFile == p.DNS.ConfigFilename && running.Config == p.DNS.ConfigDigest && running.Fragment == p.DNS.OriginalDigest {
 			return nil
 		}
@@ -107,7 +128,7 @@ func restoreOpenWrtPolicyDNS(ctx context.Context, p PolicyPreparation) error {
 	default:
 		return ErrMosDNSBinding
 	}
-	return restartOpenWrtPolicyResolver(ctx, binding, version, nil, *p.DNS, p.DNS.OriginalDigest)
+	return restartOpenWrtPolicyResolver(ctx, binding, version, previousGroups, *p.DNS, p.DNS.OriginalDigest)
 }
 
 func openWrtPolicyDNSPlans(ctx context.Context, p PolicyPreparation) ([]byte, string, MosDNSPlan, MosDNSPlan, error) {
@@ -123,8 +144,8 @@ func openWrtPolicyDNSPlans(ctx context.Context, p PolicyPreparation) ([]byte, st
 	if err != nil {
 		return nil, "", empty, empty, err
 	}
-	binding, groups := openWrtPolicyMosDNS(p.Candidate.Program.DNS)
-	before, err := PrepareMosDNSPlan(binding, version, config, nil)
+	binding, previousGroups, groups := openWrtPolicyDNSBindings(p.Candidate)
+	before, err := PrepareMosDNSPlan(binding, version, config, previousGroups)
 	if err != nil || observationDigest(before.fragment) != p.DNS.OriginalDigest {
 		return nil, "", empty, empty, errors.Join(ErrMosDNSBinding, err)
 	}
@@ -185,7 +206,7 @@ func ObserveOpenWrtPolicyDNS(ctx context.Context, p PolicyPreparation) ([]domain
 	if err != nil {
 		return nil, err
 	}
-	binding, groups := openWrtPolicyMosDNS(p.Candidate.Program.DNS)
+	binding, _, groups := openWrtPolicyDNSBindings(p.Candidate)
 	before, plan, err := readMosDNSRuntime(ctx, binding, version, groups)
 	if err != nil || before.ConfigFile != p.DNS.ConfigFilename || before.Config != p.DNS.ConfigDigest || before.Fragment != p.DNS.CandidateDigest {
 		return nil, errors.Join(ErrMosDNSBinding, err)
