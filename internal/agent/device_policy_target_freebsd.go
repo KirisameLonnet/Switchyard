@@ -46,7 +46,7 @@ func observeOPNsenseDevicePolicyTarget(ctx context.Context, challenge domain.Dev
 		return empty, err
 	}
 	defer journal.close()
-	for _, name := range []string{opnsenseJournalName, opnsensePolicyJournal} {
+	for _, name := range []string{opnsenseJournalName, opnsensePolicyJournal, opnsenseReceiptJournalFile} {
 		_, err := os.Lstat(filepath.Join(opnsense.GatewayJournalDirectory, name))
 		if err == nil {
 			return empty, opnsense.ErrPolicyTargetOccupied

@@ -159,19 +159,9 @@ func ReadInventory(ctx context.Context, expectedJail uint32) (NativeInventory, e
 }
 
 func readInventoryConfig() ([]InventoryDeclaration, string, []domain.InventoryEgressPath, error) {
-	fd, err := unix.Open("/conf/config.xml", unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	raw, err := readInventoryConfigBytes()
 	if err != nil {
-		return nil, "", nil, ErrInventory
-	}
-	file := os.NewFile(uintptr(fd), "OPNsense configuration")
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 16<<20 {
-		return nil, "", nil, ErrInventory
-	}
-	raw, err := io.ReadAll(io.LimitReader(file, 16<<20+1))
-	if err != nil || int64(len(raw)) != info.Size() {
-		return nil, "", nil, ErrInventory
+		return nil, "", nil, err
 	}
 	defer clear(raw)
 	rows, digest, err := ParseInventoryConfig(raw)
@@ -179,4 +169,23 @@ func readInventoryConfig() ([]InventoryDeclaration, string, []domain.InventoryEg
 		return nil, "", nil, err
 	}
 	return rows, digest, declaredInventoryGateways(raw, rows), nil
+}
+
+func readInventoryConfigBytes() ([]byte, error) {
+	fd, err := unix.Open("/conf/config.xml", unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, ErrInventory
+	}
+	file := os.NewFile(uintptr(fd), "OPNsense configuration")
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 16<<20 {
+		return nil, ErrInventory
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, 16<<20+1))
+	if err != nil || int64(len(raw)) != info.Size() {
+		clear(raw)
+		return nil, ErrInventory
+	}
+	return raw, nil
 }

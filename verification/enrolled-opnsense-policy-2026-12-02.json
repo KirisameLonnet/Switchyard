@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-02",
+  "environment": "复用 GNS3 公司—宿舍验收项目的既有备用 OPNsense 26.1.11_10、LAN 客户端与 Internet 节点。真实 Chromium、Ory 与独立双 etcd，登录和操作使用真实控制台。",
+  "node": {
+    "enrollment": "浏览器签发接入凭据，节点运行一次正式安装命令。使用同一接入身份自动完成管理路径及原生租约核对。",
+    "signedInventoryReady": true,
+    "automaticTemplateWithoutManualProfile": true,
+    "target": "registered",
+    "device": "IPv4 LAN DHCP 10.64.20.15"
+  },
+  "egress": {
+    "alias": "公司直连出口",
+    "nativeGateway": "198.51.100.1",
+    "registeredResourceId": "egress-target-f0ed1d13b85f674da68fa933fd8a6aab00f1bcc5083a677e556ca00ee9f51941",
+    "sourceObservedBySite": "198.51.100.2"
+  },
+  "before": {
+    "endpoint": "http://203.0.113.11:8080/",
+    "reached": true
+  },
+  "steps": [
+    {
+      "action": "bind-block",
+      "workId": "work-cfd501a5b1b5d2122ec86163b3bcb81aac6a101d61d3c4f9eed22d37dd10ed34",
+      "revision": "1",
+      "signedConfirmedRevision": "1",
+      "observedDigest": "451de1542c2d713122c287a9ecb70d9836590e0936542247a14d5e03b11b7268",
+      "traffic": "测试站点请求被阻断"
+    },
+    {
+      "action": "change-to-registered-wan",
+      "workId": "work-25f082c52164e023e1a0a0bcb48c4c0a25027722bc6a76c202c25f8116256872",
+      "revision": "2",
+      "signedConfirmedRevision": "2",
+      "observedDigest": "07a072e0c129def051b2e96ec505264d0447647ca55fe84e77f9df27fc405bc0",
+      "traffic": "测试站点收到公司 WAN 发出的请求"
+    },
+    {
+      "action": "unbind",
+      "workId": "work-0f852ddfb4e706d1d935426d245b777234978709077de6ed1300ec951159bc2f",
+      "revision": "3",
+      "signedConfirmedRevision": "3",
+      "observedDigest": "a2d8a35f5ce6b17041c86b0574098abb88ff6c0eccf07e5dccf392d2460ca25e",
+      "traffic": "恢复原有规则后，同一站点再次收到公司 WAN 发出的请求"
+    }
+  ],
+  "after": {
+    "freshSignedReadback": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+    "observedAt": "2026-12-02T12:49:18.180707759Z",
+    "neutralNativeAnchor": true,
+    "unchangedLegacyFilterSha256": "e0b273a0f6c9bcad003b1aad4e5cf6096515db8529b654c4b63b50f5ff35d09d",
+    "unchangedLegacyNATSha256": "3a5bbf2605e8e3f1e104cdd0d1ec5e41198e9cd154255e55e14d79b75c5c9eb5",
+    "activeNATRulesIdentical": true,
+    "browserDisplaysNodeName": true
+  },
+  "earlyConflict": {
+    "trigger": "冷启动后厂商防火墙重载补生成 10 条 WireGuard 出站 NAT 规则",
+    "result": "拒绝给出安装确认，存档冲突和未生效记录。原生 WireGuard 与防火墙完成正常启动后，复用备用节点重新完成验收。"
+  },
+  "scope": "该次真实下发覆盖一台 IPv4 LAN 设备的阻断、命名出口和解绑。测试中升级两控制器副本以修复后继读取，保留同一接入身份、真实 Work 与历史记录。",
+  "screenshots": [
+    {
+      "path": "web/design-review/implementation/enrolled-opnsense-ready-real-api.png",
+      "sha256": "7720991b27c347d595e5c8542ee5a3ecc3154aa22c21105622684d79cffb8eb2"
+    },
+    {
+      "path": "web/design-review/implementation/enrolled-opnsense-unbound-real-api.png",
+      "sha256": "723a710d2d0f04fef1df3f61a9ecdf9dc15d586cabc6f14026b680bf57f5ccec"
+    }
+  ]
+}

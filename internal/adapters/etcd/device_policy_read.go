@@ -205,11 +205,16 @@ func (s *Store) devicePolicyMatchesActivePublication(ctx context.Context, reques
 		}
 		capability, _ = json.Marshal(plan.NativePlan)
 	case compiler.OPNsensePolicyReleaseCompiler:
-		plan, err := compiler.VerifyOPNsenseRouteArtifact(artifact, scope.TenantID, scope.NodeID, scope.NamespaceID, release.PlanHash)
-		if err != nil || plan.Policy == nil {
+		projected, err := compiler.ProjectOPNsenseRouteArtifact(artifact, scope.TenantID, scope.NodeID, scope.NamespaceID, release.PlanHash)
+		var active compiler.OPNsensePolicyCapabilities
+		if err != nil || projected.Plan.Policy == nil || !routedInputManifestMatches(projected.Inputs, current) ||
+			json.Unmarshal(current.Capabilities.Content, &active) != nil {
 			return false
 		}
-		capability, _ = json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema, Preparation: *plan.Policy})
+		// The release manifest binds the enrolled execution proof in the
+		// input snapshot. The native policy projection carries only its PF plan.
+		capability, _ = json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema,
+			Preparation: *projected.Plan.Policy, EnrolledExecutionVerified: active.EnrolledExecutionVerified})
 	default:
 		return false
 	}

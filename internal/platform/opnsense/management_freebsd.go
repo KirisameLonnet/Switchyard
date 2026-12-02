@@ -67,14 +67,19 @@ func ObserveManagementPath(ctx context.Context, path ManagementPath, dataDevices
 				}
 				return nil
 			}}}
+	if path.ClientCertificate != nil {
+		dialer.Config.Certificates = []tls.Certificate{*path.ClientCertificate}
+		dialer.Config.NextProtos = []string{"h2"}
+	}
 	connection, err := dialer.DialContext(ctx, network, path.Endpoint.String())
 	if err != nil {
 		return "", ErrManagementPath
 	}
 	local, localErr := netip.ParseAddrPort(connection.LocalAddr().String())
 	remote, remoteErr := netip.ParseAddrPort(connection.RemoteAddr().String())
+	protocol := connection.(*tls.Conn).ConnectionState().NegotiatedProtocol
 	_ = connection.Close()
-	if localErr != nil || remoteErr != nil || local.Addr() != path.Source || remote != path.Endpoint {
+	if localErr != nil || remoteErr != nil || local.Addr() != path.Source || remote != path.Endpoint || path.ClientCertificate != nil && protocol != "h2" {
 		return "", ErrManagementPath
 	}
 	after, err := observeManagementRoute(ctx, path)
@@ -92,6 +97,14 @@ func ObserveManagementPath(ctx context.Context, path ManagementPath, dataDevices
 		return "", ErrManagementPath
 	}
 	return hashObservation(string(raw)), nil
+}
+
+func ManagementDevice(ctx context.Context, endpoint netip.Addr) (string, error) {
+	route, err := nativeRouteTo(ctx, endpoint)
+	if err != nil || !validGateway(route.device) {
+		return "", ErrManagementPath
+	}
+	return route.device, nil
 }
 
 func managementAddress(address netip.Addr) bool {

@@ -1,5 +1,6 @@
 import { Collapse, Descriptions, Table, Typography } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
+import type { ConsoleResource } from '../api/console-directory';
 import type { InstallationStage, VerifiedWork } from '../api/control';
 import { HashChip, InlineStateBanner, StatusBadge, VersionTruthRail } from './clear-track';
 import { workPresentation, type InstallationRow } from './work-status';
@@ -19,8 +20,12 @@ function Diagnostic({ row, work }: { row: InstallationRow; work: VerifiedWork })
     {commands && <Collapse className="sy-binding-details" size="small" items={[{ key: 'commands', label: '排查命令', children: <div className="sy-cmd-inline"><div className="sy-cmd-inline__head"><span>仅查看设备当前规则，不会修改配置</span><Typography.Paragraph className="sy-cmd-inline__copy" copyable={{ text: commands }}>复制</Typography.Paragraph></div><pre>{commands}</pre></div> }]} />}
   </div>;
 }
-export function WorkRecord({ work, verified, stale, resourceId = '', configurationOnly }: { work: VerifiedWork; verified: boolean; stale?: boolean; resourceId?: string; configurationOnly?: boolean }) {
+export function WorkRecord({ work, verified, stale, resourceId = '', configurationOnly, resources }: {
+  work: VerifiedWork; verified: boolean; stale?: boolean; resourceId?: string; configurationOnly?: boolean; resources: ConsoleResource[];
+}) {
   const view = workPresentation(work, resourceId, stale);
+  const nodeNames = new Map(resources.filter(resource => resource.kind === 'node' && resource.alias).map(resource => [resource.resourceId, resource.alias]));
+  const nodeName = (id: string) => nodeNames.get(id) || '未命名节点';
   return <section aria-label="提交记录">
     {stale && <InlineStateBanner status="stale" title="刷新失败，显示上次查询结果" />}
     <div className="sy-work-heading"><StatusBadge status={view.status} label={`${view.label}${stale ? '（上次查询）' : ''}`} />{!verified && <StatusBadge status="unknown" label="记录待核对" />}</div>
@@ -28,7 +33,7 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
     {view.rows.length > 0 && <Table<InstallationRow> className="sy-table" aria-label="逐节点生效状态" rowKey={row => JSON.stringify([row.nodeId, row.namespaceId])} dataSource={view.rows} size="small" pagination={false} scroll={{ x: 760 }}
       expandable={{ expandedRowRender: row => <Diagnostic row={row} work={work} />, rowExpandable: row => row.status === 'conflict' || !!row.conflictReason }}
       columns={[
-        { title: '节点', dataIndex: 'nodeId', width: 140 }, { title: '命名空间', dataIndex: 'namespaceId', width: 150 },
+        { title: '节点', key: 'node', width: 140, render: (_, row) => nodeName(row.nodeId) }, { title: '命名空间', dataIndex: 'namespaceId', width: 150 },
         { title: '生效状态', key: 'state', width: 200, render: (_, row) => <StatusBadge status={row.status} label={`${row.label}${stale ? '（上次查询）' : ''}`} /> },
         { title: '已生效版本', key: 'revision', width: 150, render: (_, row) => row.confirmedRevision ? <span aria-label={`历史确认版本：${row.confirmedRevision}`}>版本 {row.confirmedRevision}{row.confirmedRevision !== work.revision ? ' · 历史确认' : ''}</span> : '尚未确认' },
         ...(view.rows.some(row => row.nativeHealth) ? [{
@@ -43,7 +48,7 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
         rowKey={row => JSON.stringify([row.nodeId, row.namespaceId, row.stage])} dataSource={work.installation.stages}
         columns={[
           { title: '步骤', render: (_, row) => stageLabel[row.stage] },
-          { title: '节点', dataIndex: 'nodeId' },
+          { title: '节点', render: (_, row) => nodeName(row.nodeId) },
           { title: '进度', render: (_, row) => <StatusBadge {...stageStatus[row.state]} /> },
           { title: '确认时间', render: (_, row) => row.observedAt ? new Date(row.observedAt).toLocaleTimeString('zh-CN') : '—' },
         ]} />

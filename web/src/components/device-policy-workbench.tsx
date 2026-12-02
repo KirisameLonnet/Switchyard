@@ -228,7 +228,7 @@ export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, 
       {!!installation?.workId && !!installation.resourceId && !!installation.revision && <section>
         <h3>{released ? '安装进度' : '最近一次下发'}</h3>
         <WorkRecord work={work ?? { workId: installation.workId, revision: installation.revision, planHash: installation.planHash }}
-          verified={!!work} resourceId={installation.resourceId} />
+          verified={!!work} resourceId={installation.resourceId} resources={resources} />
         <Button type="link" href={'/installations?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: installation.resourceId,
           workId: installation.workId, revision: installation.revision, ...(installation.planHash && { planHash: installation.planHash }) })}>查看安装记录</Button>
       </section>}

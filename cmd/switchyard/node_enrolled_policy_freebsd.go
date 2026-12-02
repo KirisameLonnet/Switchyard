@@ -14,6 +14,8 @@ import (
 	"slices"
 	"time"
 
+	grpcstatus "google.golang.org/grpc/status"
+
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/agent"
@@ -102,7 +104,15 @@ func pollEnrolledPolicyInstallation(ctx context.Context, client v1.RoutedReceipt
 		return readEnrolledOPNsensePolicyAssignment(reply.GetAssignment(), options.ResourceID, operation, model, admission.Authority, runner.signer)
 	}
 	initial, err := read(ctx, "")
-	if err != nil || initial == nil {
+	if err != nil {
+		code := "assignment: " + grpcstatus.Code(err).String()
+		if ctx.Err() == nil && code != status.lastError {
+			status.lastError = code
+			fmt.Fprintln(os.Stderr, "node OPNsense policy assignment unavailable:", code)
+		}
+		return
+	}
+	if initial == nil {
 		return
 	}
 	p := initial.Permit
@@ -139,7 +149,7 @@ func pollEnrolledPolicyInstallation(ctx context.Context, client v1.RoutedReceipt
 		status.lastError = ""
 	} else if ctx.Err() == nil && err.Error() != status.lastError {
 		status.lastError = err.Error()
-		fmt.Fprintln(os.Stderr, "node OPNsense policy installation or readback pending")
+		fmt.Fprintln(os.Stderr, "node OPNsense policy installation or readback pending:", err)
 	}
 }
 

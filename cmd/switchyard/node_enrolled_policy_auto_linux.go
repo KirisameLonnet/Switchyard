@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -259,39 +258,16 @@ func discoverEnrolledManagement(ctx context.Context, state localEnrollmentState,
 	links map[string]enrolledOpenWrtLink,
 ) (openwrt.ManagementPath, error) {
 	var empty openwrt.ManagementPath
-	endpoint, err := netip.ParseAddrPort(credential.GetInventoryEndpoint())
-	if err != nil || !endpoint.Addr().Is4() || state.CAPEM == "" {
-		return empty, openwrt.ErrManagementPath
-	}
-	origin, err := enrollmentOrigin(state.Controller)
+	connection, err := discoverEnrolledManagementConnection(ctx, state, credential)
 	if err != nil {
 		return empty, err
 	}
-	cert, err := state.transportCertificate(credential, state.TLSPrivateKey)
-	if err != nil {
-		return empty, err
-	}
-	roots, err := state.roots()
-	if err != nil {
-		return empty, err
-	}
-	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 4 * time.Second}, Config: &tls.Config{
-		MinVersion: tls.VersionTLS12, ServerName: origin.Hostname(), RootCAs: roots, Certificates: []tls.Certificate{cert}, NextProtos: []string{"h2"},
-	}}
-	connection, err := dialer.DialContext(ctx, "tcp4", endpoint.String())
-	if err != nil {
-		return empty, fmt.Errorf("verify enrolled management endpoint: %w", err)
-	}
-	defer connection.Close()
-	local, localErr := netip.ParseAddrPort(connection.LocalAddr().String())
-	remote, remoteErr := netip.ParseAddrPort(connection.RemoteAddr().String())
-	tlsState := connection.(*tls.Conn).ConnectionState()
-	if localErr != nil || remoteErr != nil || remote != endpoint || len(tlsState.VerifiedChains) == 0 || tlsState.NegotiatedProtocol != "h2" {
+	if !connection.endpoint.Addr().Is4() {
 		return empty, openwrt.ErrManagementPath
 	}
 	network := ""
 	for name, link := range links {
-		if slices.ContainsFunc(link.v4, func(p netip.Prefix) bool { return p.Addr() == local.Addr() }) {
+		if slices.ContainsFunc(link.v4, func(p netip.Prefix) bool { return p.Addr() == connection.source }) {
 			if network != "" {
 				return empty, openwrt.ErrManagementPath
 			}
@@ -301,9 +277,8 @@ func discoverEnrolledManagement(ctx context.Context, state localEnrollmentState,
 	if network == "" {
 		return empty, openwrt.ErrManagementPath
 	}
-	peer := sha256.Sum256(tlsState.VerifiedChains[0][0].RawSubjectPublicKeyInfo)
-	return openwrt.ManagementPath{Network: network, Source: local.Addr(), Endpoint: endpoint, TLSName: origin.Hostname(),
-		CAPEM: state.CAPEM, PeerKeyDigest: hex.EncodeToString(peer[:]), ClientCertificate: &cert}, nil
+	return openwrt.ManagementPath{Network: network, Source: connection.source, Endpoint: connection.endpoint, TLSName: connection.name,
+		CAPEM: state.CAPEM, PeerKeyDigest: connection.peerDigest, ClientCertificate: connection.certificate}, nil
 }
 
 func bindDerivedPolicyCredential(state localEnrollmentState, credential *v1.NodeCredential, options *enrolledPolicyConfig) error {

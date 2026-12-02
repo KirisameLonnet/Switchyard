@@ -317,7 +317,9 @@ export default function InventoryPage() {
     <h1>接入角色</h1>{roleTabs}
     {!directory.loading && !directory.problem && <DiscoveredClients key={directory.tenantId} tenantId={directory.tenantId} nodes={directory.resources} />}
   </ConsoleLayout>;
-  return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(result?.query.nodeId ? [result.query.nodeId] : [])]}
+  const scopeNode = result?.query.nodeId;
+  const scopeName = directory.resources.find(resource => resource.kind === 'node' && resource.resourceId === scopeNode)?.alias;
+  return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(scopeNode ? [scopeName || '未命名节点'] : [])]}
     busy={!!busy || !!workbench || !!devicePolicy || !!deviceBatch} loggingOut={busy === 'logout'} onLogout={exitSession}>
     <h1>{roles ? '接入角色' : '节点与接口'}</h1>
     {roleTabs}
