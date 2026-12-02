@@ -177,6 +177,18 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 			}
 			pins = append(pins, guard)
 		}
+		pfRefs, err := compiler.OPNsenseDNSPreparationReferences(inputs, r.Content)
+		if err != nil {
+			return empty, controller.RejectCompilation(err)
+		}
+		for _, ref := range pfRefs {
+			group, guard, err := s.authorizedOpenWrtDNSGroup(ctx, r, ref)
+			if err != nil {
+				return empty, err
+			}
+			job.OPNsenseDNSGroups = append(job.OPNsenseDNSGroups, group)
+			pins = append(pins, guard)
+		}
 	}
 	if !job.Valid() {
 		return empty, controller.ErrInvalidRequest

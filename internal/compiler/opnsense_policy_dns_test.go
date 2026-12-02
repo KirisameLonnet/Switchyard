@@ -1,12 +1,91 @@
 package compiler
 
 import (
+	"encoding/json"
 	"net/netip"
 	"strings"
 	"testing"
 
 	"switchyard/internal/domain"
 )
+
+func TestOPNsenseDNSPublicationPinsPreparationAndGroupVersion(t *testing.T) {
+	model, policy := opnsensePolicyFixture()
+	model.Sources = model.Sources[:1]
+	model.DNSResolver = &domain.OPNsenseDNSResolver{Scope: domain.DNSResolverScope{
+		Node: domain.NodeRecoveryScope{TenantID: "tenant", NodeID: "node", NamespaceID: "root"}, IngressPointID: "lan", ResolverID: "resolver", Generation: 1,
+	}, IngressDevice: "vtnet2", IdleTimeoutSeconds: 300}
+	m, err := NewDNSDomainMatcher(domain.DNSDomainGroup{Version: domain.DNSGroupVersion{TenantID: "tenant", LibraryID: "library", GroupID: "example", Revision: 1},
+		Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: "example.test"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := m.Group()
+	ref := map[string]any{"tenantId": group.Version.TenantID, "libraryId": group.Version.LibraryID,
+		"groupId": group.Version.GroupID, "revision": "1", "sha256": group.Version.Digest}
+	refBytes, _ := json.Marshal(ref)
+	draft := []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"route","order":1,"match":{"destinationDomainGroups":[` +
+		string(refBytes) + `]},"action":{"kind":"route","egress":"direct"}}]}`)
+	snapshot := func(kind domain.SnapshotKind, raw []byte) domain.Snapshot {
+		return domain.Snapshot{Kind: kind, Version: "v1", Content: raw, Digest: policyDigest(raw)}
+	}
+	prepare := func(program domain.OPNsensePolicyProgram) domain.OPNsensePolicyPreparation {
+		digest := strings.Repeat("a", 64)
+		return domain.OPNsensePolicyPreparation{SchemaVersion: domain.OPNsensePolicyPreparationVersion, Program: program,
+			OriginalRows:         []string{`<rule uuid="12345678-1234-5678-9234-123456789abc"></rule>`},
+			CandidateGroupDigest: digest, ProtectionGroupDigest: digest, GroupBeforeDigest: digest, ExternalModelDigest: digest,
+			NativeUnmanagedDigest: digest, NativeBeforeDigest: digest, NativeCandidateDigest: policyDigest(RenderOPNsensePolicy(program)), PathDigest: digest}
+	}
+	baseline, err := CompileOPNsensePolicyProgram("tenant", domain.Policy{Default: policy.Default}, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: prepare(baseline)}
+	capBytes, _ := json.Marshal(initial)
+	inputs := domain.CompilationInputs{TenantID: "tenant", Capabilities: snapshot(domain.SnapshotCapabilities, capBytes),
+		Inventory: snapshot(domain.SnapshotInventory, []byte(`{"schemaVersion":"switchyard.compile-inventory.v1","complete":true,"ingress":[{"tenantId":"tenant","subjectId":"domestic","nodeId":"node","namespaceId":"root","interface":"vtnet2","sources":["10.64.20.11/32"]}]}`)),
+		Sources:   snapshot(domain.SnapshotSources, []byte(`{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant","sources":[]}`))}
+	if refs, err := OPNsenseDNSPreparationReferences(inputs, draft); err != nil || len(refs) != 1 || refs[0] != group.Version {
+		t.Fatalf("preparation lost version reference: %v %v", refs, err)
+	}
+	job := domain.PolicyPreparationJob{Baseline: inputs, Candidate: draft, OPNsenseDNSGroups: []domain.DNSDomainGroup{group}}
+	if _, err := ResolvePreparationIntent(job); err != nil {
+		t.Fatal(err)
+	}
+	next, err := OPNsenseDNSPreparationProgram(job, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared := prepare(next)
+	if ValidOPNsensePolicyPreparation(prepared) {
+		t.Fatal("accepted DNS rule publication with no resolver transition")
+	}
+	digest := strings.Repeat("b", 64)
+	prepared.DNS = &domain.OPNsenseDNSChange{Native: domain.OPNsenseDNSBaseline{BaselineSHA256: digest, CandidateIncludeSHA256: digest, ExternalSHA256: digest}}
+	capBytes, _ = json.Marshal(OPNsensePolicyCapabilities{SchemaVersion: OPNsensePolicyCapabilitiesSchema, Preparation: prepared})
+	if !ValidatePolicyPreparation(job, capBytes) {
+		t.Fatal("valid signed job result did not bind its candidates")
+	}
+	snapshots := []domain.Snapshot{snapshot(domain.SnapshotIntent, draft), inputs.Inventory, snapshot(domain.SnapshotCapabilities, capBytes), inputs.Sources}
+	raw, hash, err := CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, snapshots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := ProjectOPNsenseRouteArtifact(raw, "tenant", "node", "root", hash)
+	if err != nil || VerifyOPNsenseNodeArtifact(artifact, "tenant", "node", "root", hash) != nil {
+		t.Fatal("scoped signed artifact did not verify", err)
+	}
+	result, err := InspectPublishedTraffic(raw, "tenant", "policy", hash, PublishedTrafficQuery{NodeID: "node", NamespaceID: "root", RoleID: "domestic",
+		IngressPointID: "lan", SubjectID: "domestic", Interface: "vtnet2", Flow: domain.Flow{Source: netip.MustParseAddr("10.64.20.11"),
+			Destination: netip.MustParseAddr("203.0.113.11"), Protocol: new(uint8(17)), DestinationPort: new(uint16(443))}})
+	if err != nil || result.Unavailable != "dns-membership-unobserved" || result.EgressID != "" {
+		t.Fatalf("diagnostic guessed from static scope: %+v, %v", result, err)
+	}
+	snapshots[0] = snapshot(domain.SnapshotIntent, []byte(strings.Replace(string(draft), `"revision":"1"`, `"revision":"2"`, 1)))
+	if _, _, err := CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, snapshots); err == nil {
+		t.Fatal("different group version reused the prepared release")
+	}
+}
 
 func TestOPNsenseDNSPolicyKeepsOrderedAliasesWithinTheStaticScope(t *testing.T) {
 	model, _ := opnsensePolicyFixture()

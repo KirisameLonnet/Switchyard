@@ -4,11 +4,158 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/netip"
+	"reflect"
+	"slices"
 
 	"switchyard/internal/domain"
 )
 
 const maxOPNsenseDNSRules = 16
+
+func OPNsenseDNSPolicyDisplayName(inputs domain.CompilationInputs) string {
+	var c OPNsensePolicyCapabilities
+	if !decodeCanonicalArtifact(inputs.Capabilities.Content, &c) || c.SchemaVersion != OPNsensePolicyCapabilitiesSchema ||
+		!ValidOPNsensePolicyPreparation(c.Preparation) || !ValidOPNsenseDNSResolver(c.Preparation.Program.Model) {
+		return ""
+	}
+	return "OPNsense 域名分流"
+}
+
+func ValidOPNsenseDNSResolver(model domain.OPNsensePolicyModel) bool {
+	p := model.DNSResolver
+	return p != nil && model.RemovalOf == "" && validDNSResolver(p.Scope) &&
+		p.Scope.Node == (domain.NodeRecoveryScope{TenantID: model.TenantID, NodeID: model.NodeID, NamespaceID: model.NamespaceID}) &&
+		validLinuxInterface(p.IngressDevice) && p.IngressDevice != "lo0" && p.IdleTimeoutSeconds >= 60 && p.IdleTimeoutSeconds <= 86400 &&
+		len(model.Sources) != 0 && !slices.ContainsFunc(model.Sources, func(s domain.OPNsensePolicySource) bool { return s.Device != p.IngressDevice })
+}
+
+func validOPNsenseDNSPolicy(model domain.OPNsensePolicyModel, dns *domain.OPNsenseDNSPolicy) bool {
+	if !ValidOPNsenseDNSResolver(model) || len(dns.Groups) == 0 || len(dns.Groups) > domain.DNSRuntimeGroupLimit ||
+		len(dns.Conditions) == 0 || len(dns.Conditions) > maxOPNsenseDNSRules {
+		return false
+	}
+	groups := make(map[domain.DNSGroupVersion]bool, len(dns.Groups))
+	for _, g := range dns.Groups {
+		m, err := NewDNSDomainMatcher(g)
+		if err != nil || g.Version.TenantID != model.TenantID || !reflect.DeepEqual(m.Group(), g) || groups[g.Version] {
+			return false
+		}
+		groups[g.Version] = true
+	}
+	seenIDs := make(map[string]bool, len(dns.Conditions))
+	usedGroups := make(map[domain.DNSGroupVersion]bool, len(groups))
+	for _, condition := range dns.Conditions {
+		if !validPlanID(condition.RuleID) || seenIDs[condition.RuleID] || len(condition.Groups) != 1 || !groups[condition.Groups[0]] {
+			return false
+		}
+		seenIDs[condition.RuleID] = true
+		usedGroups[condition.Groups[0]] = true
+	}
+	return len(usedGroups) == len(groups)
+}
+
+// CompileOPNsenseDNSReleaseProgram binds the exact authorized group records
+// and their predicates to the program used in native preparation and release.
+func CompileOPNsenseDNSReleaseProgram(analysis domain.IntentAnalysis, model domain.OPNsensePolicyModel, groups []domain.DNSDomainGroup) (domain.OPNsensePolicyProgram, error) {
+	dns := &domain.OPNsenseDNSPolicy{Groups: groups, Conditions: analysis.DNSConditions}
+	if !validOPNsenseDNSPolicy(model, dns) {
+		return domain.OPNsensePolicyProgram{}, ErrInvalidPlan
+	}
+	resolver := model.DNSResolver
+	p, err := CompileOPNsenseDNSPolicyProgram(analysis, model, resolver.Scope, resolver.IngressDevice)
+	if err != nil {
+		return p, err
+	}
+	p.DNS = dns
+	return p, nil
+}
+
+func validOPNsenseDNSChange(p domain.OPNsensePolicyPreparation) bool {
+	m := p.Program.Model
+	dns := p.DNS
+	target := p.Program.DNS
+	if dns == nil {
+		return target == nil && !slices.ContainsFunc(p.Program.Rules, func(r domain.OPNsensePolicyRule) bool { return r.DNSAlias != "" })
+	}
+	if p.Removal != nil || dns.Previous == nil && target == nil || !ValidOPNsenseDNSResolver(m) ||
+		!validPathDigest(dns.Native.BaselineSHA256) || !validPathDigest(dns.Native.ExternalSHA256) ||
+		!validOPNsenseDNSBaseline(m, dns.Previous, dns.Native.CurrentIncludeSHA256) ||
+		!validOPNsenseDNSBaseline(m, target, dns.Native.CandidateIncludeSHA256) {
+		return false
+	}
+	byRule := make(map[string]string)
+	if target != nil {
+		for _, c := range target.Conditions {
+			byRule[c.RuleID], _ = OPNsenseDNSAliasIdentity(m.DNSResolver.Scope, c.Groups[0])
+		}
+	}
+	found := false
+	for _, r := range p.Program.Rules {
+		if r.DNSAlias != byRule[r.RuleID] || target != nil && r.DNSAlias == "" && (r.RuleID != "" || r.Action != domain.ActionBlock) {
+			return false
+		}
+		found = found || r.DNSAlias != ""
+	}
+	return found == (target != nil)
+}
+
+func validOPNsenseDNSBaseline(m domain.OPNsensePolicyModel, profile *domain.OPNsenseDNSPolicy, digest string) bool {
+	if profile == nil {
+		return digest == ""
+	}
+	return validPathDigest(digest) && validOPNsenseDNSPolicy(m, profile)
+}
+
+func OPNsenseDNSPreparationReferences(inputs domain.CompilationInputs, candidate []byte) ([]domain.DNSGroupVersion, error) {
+	var baseline OPNsensePolicyCapabilities
+	if !decodeCanonicalArtifact(inputs.Capabilities.Content, &baseline) ||
+		baseline.SchemaVersion != OPNsensePolicyCapabilitiesSchema || !ValidOPNsenseDNSResolver(baseline.Preparation.Program.Model) {
+		return nil, nil
+	}
+	analysis, err := preparationDraftAnalysis(inputs, candidate, 0)
+	if err != nil {
+		return nil, err
+	}
+	if len(analysis.DNSConditions) == 0 {
+		return nil, nil
+	}
+	model := baseline.Preparation.Program.Model
+	if _, err := CompileOPNsenseDNSPolicyProgram(analysis, model, model.DNSResolver.Scope, model.DNSResolver.IngressDevice); err != nil {
+		return nil, opnsenseDNSProfileError(model.NodeID)
+	}
+	var refs []domain.DNSGroupVersion
+	for _, condition := range analysis.DNSConditions {
+		ref := condition.Groups[0]
+		if !slices.Contains(refs, ref) {
+			refs = append(refs, ref)
+		}
+	}
+	if len(refs) > domain.DNSRuntimeGroupLimit {
+		return nil, opnsenseDNSProfileError(model.NodeID)
+	}
+	return refs, nil
+}
+
+func OPNsenseDNSPreparationProgram(job domain.PolicyPreparationJob, baseline OPNsensePolicyCapabilities) (domain.OPNsensePolicyProgram, error) {
+	model := baseline.Preparation.Program.Model
+	analysis, err := preparationDraftAnalysis(job.Baseline, job.Candidate, job.BaseRevision)
+	if err != nil {
+		return domain.OPNsensePolicyProgram{}, err
+	}
+	if len(analysis.DNSConditions) == 0 && len(job.OPNsenseDNSGroups) == 0 {
+		return CompileOPNsensePolicyProgram(model.TenantID, analysis.Resolved.Policy, model)
+	}
+	program, err := CompileOPNsenseDNSReleaseProgram(analysis, model, job.OPNsenseDNSGroups)
+	if err != nil {
+		return program, opnsenseDNSProfileError(model.NodeID)
+	}
+	return program, nil
+}
+
+func opnsenseDNSProfileError(node string) error {
+	return CompileDiagnostic{Code: "unsupported-capability", Field: dnsPolicyTargetField, NodeID: node,
+		Details: "the verified OPNsense resolver requires one domain group and verified egress per ordered rule, with a block default"}
+}
 
 // OPNsenseDNSAliasIdentity binds the native table to the exact resolver and
 // group versions. Resolver fragments and PF rules share this identity.

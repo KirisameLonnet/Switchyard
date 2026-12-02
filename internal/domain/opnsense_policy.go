@@ -31,6 +31,30 @@ type OPNsensePolicyModel struct {
 	Sources       []OPNsensePolicySource `json:"sources"`
 	Egresses      []OPNsensePolicyEgress `json:"egresses"`
 	RemovalOf     string                 `json:"removalOf,omitempty"`
+	DNSResolver   *OPNsenseDNSResolver   `json:"dnsResolver,omitempty"`
+}
+
+type OPNsenseDNSResolver struct {
+	Scope              DNSResolverScope `json:"scope"`
+	IngressDevice      string           `json:"ingressDevice"`
+	IdleTimeoutSeconds uint32           `json:"idleTimeoutSeconds"`
+}
+
+type OPNsenseDNSPolicy struct {
+	Groups     []DNSDomainGroup   `json:"groups"`
+	Conditions []DNSRuleCondition `json:"conditions"`
+}
+
+type OPNsenseDNSBaseline struct {
+	BaselineSHA256         string `json:"baselineSha256"`
+	CurrentIncludeSHA256   string `json:"currentIncludeSha256,omitempty"`
+	CandidateIncludeSHA256 string `json:"candidateIncludeSha256,omitempty"`
+	ExternalSHA256         string `json:"externalSha256"`
+}
+
+type OPNsenseDNSChange struct {
+	Previous *OPNsenseDNSPolicy  `json:"previous,omitempty"`
+	Native   OPNsenseDNSBaseline `json:"native"`
 }
 type OPNsensePolicyRule struct {
 	UUID         string           `json:"uuid"`
@@ -51,6 +75,7 @@ type OPNsensePolicyProgram struct {
 	SchemaVersion string               `json:"schemaVersion"`
 	Model         OPNsensePolicyModel  `json:"model"`
 	Rules         []OPNsensePolicyRule `json:"rules"`
+	DNS           *OPNsenseDNSPolicy   `json:"dns,omitempty"`
 }
 type OPNsensePolicyPreparation struct {
 	SchemaVersion         string                 `json:"schemaVersion"`
@@ -66,6 +91,7 @@ type OPNsensePolicyPreparation struct {
 	NativeCandidateDigest string                 `json:"nativeCandidateSha256"`
 	PathDigest            string                 `json:"pathSha256"`
 	Removal               *OPNsensePolicyRemoval `json:"removal,omitempty"`
+	DNS                   *OPNsenseDNSChange     `json:"dns,omitempty"`
 }
 
 // SameNativeBaseline compares the full ordered PF rule set by its normalized

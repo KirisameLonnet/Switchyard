@@ -59,7 +59,7 @@ func opnsensePolicySteps(p domain.OPNsensePolicyPreparation) ([]domain.NativePla
 	return []domain.NativePlanStep{egress, reply, guard, activate}, nil
 }
 
-func compileOPNsensePolicyRelease(tenant string, inputs domain.SnapshotManifest, byKind map[domain.SnapshotKind]domain.Snapshot, ir domain.ResolvedPolicy) (OPNsenseRouteCompilation, error) {
+func compileOPNsensePolicyRelease(tenant string, inputs domain.SnapshotManifest, byKind map[domain.SnapshotKind]domain.Snapshot, analysis domain.IntentAnalysis) (OPNsenseRouteCompilation, error) {
 	var empty OPNsenseRouteCompilation
 	if inputs.CompilerVersion != OPNsensePolicyReleaseCompiler {
 		return empty, ErrCompile
@@ -68,7 +68,7 @@ func compileOPNsensePolicyRelease(tenant string, inputs domain.SnapshotManifest,
 	if err != nil {
 		return empty, err
 	}
-	program, err := CompileOPNsensePolicyProgram(tenant, ir.Policy, p.Program.Model)
+	program, err := recompileOPNsensePolicy(analysis, p.Program)
 	if err != nil {
 		return empty, err
 	}
@@ -79,6 +79,7 @@ func compileOPNsensePolicyRelease(tenant string, inputs domain.SnapshotManifest,
 	if err != nil {
 		return empty, err
 	}
+	ir := analysis.Resolved
 	encoded, _ := json.Marshal(ir)
 	id, err := BindNativePlan(tenant, inputs, encoded, steps)
 	if err != nil {
@@ -100,7 +101,11 @@ func verifyOPNsensePolicyRelease(raw []byte, tenant, hash string) (OPNsenseRoute
 	if !validOPNsensePolicyPlan(p, tenant) {
 		return empty, "", ErrInvalidPlan
 	}
-	program, err := CompileOPNsensePolicyProgram(tenant, r.IR.Policy, p.Policy.Program.Model)
+	analysis := domain.IntentAnalysis{Resolved: r.IR}
+	if dns := p.Policy.Program.DNS; dns != nil {
+		analysis.DNSConditions = dns.Conditions
+	}
+	program, err := recompileOPNsensePolicy(analysis, p.Policy.Program)
 	if err != nil || !reflect.DeepEqual(program, p.Policy.Program) {
 		return empty, "", ErrInvalidPlan
 	}
@@ -115,6 +120,13 @@ func verifyOPNsensePolicyRelease(raw []byte, tenant, hash string) (OPNsenseRoute
 		return empty, "", ErrInvalidPlan
 	}
 	return r, irDigest, nil
+}
+
+func recompileOPNsensePolicy(analysis domain.IntentAnalysis, prepared domain.OPNsensePolicyProgram) (domain.OPNsensePolicyProgram, error) {
+	if prepared.DNS != nil {
+		return CompileOPNsenseDNSReleaseProgram(analysis, prepared.Model, prepared.DNS.Groups)
+	}
+	return CompileOPNsensePolicyProgram(analysis.Resolved.TenantID, analysis.Resolved.Policy, prepared.Model)
 }
 
 func validOPNsensePolicyPlan(p OPNsenseNativePlan, tenant string) bool {

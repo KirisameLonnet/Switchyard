@@ -210,6 +210,9 @@ func explainPublishedPFPolicy(verified OPNsenseRouteCompilation, program domain.
 			rule.Ports != nil && (flow.DestinationPort == nil || *flow.DestinationPort < rule.Ports.First || *flow.DestinationPort > rule.Ports.Last) {
 			continue
 		}
+		if rule.DNSAlias != "" {
+			return PublishedTraffic{Unavailable: "dns-membership-unobserved"}, nil
+		}
 		result := PublishedTraffic{Explanation: CompiledTrafficExplanation{Inputs: verified.Inputs, RuleID: rule.RuleID,
 			Default: rule.RuleID == "", Disposition: rule.Action, Reason: domain.ReasonBlocked,
 			NativePFRule: &CompiledPFRuleReference{UUID: rule.UUID, Position: uint32(i + 1)}}}

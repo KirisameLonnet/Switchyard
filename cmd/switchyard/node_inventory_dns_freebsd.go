@@ -10,6 +10,6 @@ import (
 	"switchyard/internal/domain"
 )
 
-func collectInstalledDNSRuntime(context.Context, agent.InventoryReporter, ed25519.PrivateKey, string) []domain.DNSRuntimeObservation {
-	return nil
+func collectInstalledDNSRuntime(ctx context.Context, reporter agent.InventoryReporter, _ ed25519.PrivateKey, _ string) []domain.DNSRuntimeObservation {
+	return agent.CollectInstalledOPNsenseDNSRuntime(ctx, reporter)
 }

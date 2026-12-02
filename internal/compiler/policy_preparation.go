@@ -33,6 +33,14 @@ func ResolvePreparationIntent(job domain.PolicyPreparationJob) (domain.ResolvedP
 		if _, err := OpenWrtDNSPreparationModel(job, baseline); err != nil {
 			return domain.ResolvedPolicy{}, err
 		}
+	} else if len(job.OPNsenseDNSGroups) != 0 {
+		var baseline OPNsensePolicyCapabilities
+		if !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &baseline) || baseline.SchemaVersion != OPNsensePolicyCapabilitiesSchema {
+			return domain.ResolvedPolicy{}, domain.ErrPolicyPreparation
+		}
+		if _, err := OPNsenseDNSPreparationProgram(job, baseline); err != nil {
+			return domain.ResolvedPolicy{}, err
+		}
 	} else if err := ValidateDNSPolicyTarget(analysis, "", ""); err != nil {
 		return domain.ResolvedPolicy{}, err
 	}
@@ -164,6 +172,11 @@ func ValidatePolicyPreparation(job domain.PolicyPreparationJob, result []byte) b
 		if !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &old) || !decodeCanonicalArtifact(result, &next) ||
 			next.SchemaVersion != OPNsensePolicyCapabilitiesSchema || !ValidOPNsensePolicyPreparation(next.Preparation) {
 			return false
+		}
+		if len(job.OPNsenseDNSGroups) != 0 || old.Preparation.Program.DNS != nil || next.Preparation.DNS != nil {
+			program, err := OPNsenseDNSPreparationProgram(job, old)
+			return err == nil && next.Preparation.DNS != nil && reflect.DeepEqual(next.Preparation.DNS.Previous, old.Preparation.Program.DNS) &&
+				reflect.DeepEqual(program, next.Preparation.Program)
 		}
 		prior, _ := json.Marshal(old.Preparation.Program.Model)
 		current, _ := json.Marshal(next.Preparation.Program.Model)

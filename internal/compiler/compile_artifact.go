@@ -144,7 +144,7 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 		}
 		compilation, hash = plan, plan.PlanHash
 	case OPNsensePolicyReleaseCompiler:
-		plan, err := compileOPNsensePolicyRelease(tenant, manifest, byKind, analysis.Resolved)
+		plan, err := compileOPNsensePolicyRelease(tenant, manifest, byKind, analysis)
 		if err != nil {
 			return nil, "", err
 		}

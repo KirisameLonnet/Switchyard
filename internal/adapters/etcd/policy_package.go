@@ -132,6 +132,9 @@ func (s *Store) lookupRegisteredNativePolicyDraft(ctx context.Context, request c
 	}
 	name := compiler.OpenWrtDNSPolicyDisplayName(inputs)
 	if name == "" {
+		name = compiler.OPNsenseDNSPolicyDisplayName(inputs)
+	}
+	if name == "" {
 		name = compiler.MeshPolicyDisplayName(inputs)
 	}
 	if name == "" {

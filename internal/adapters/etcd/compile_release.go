@@ -350,7 +350,7 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if err != nil {
 		return "", err
 	}
-	openWrtGuards, err := s.pinOpenWrtRoutedPublication(ctx, request, inputs.Generation, artifact, hash)
+	nativeGuards, err := s.pinNativePolicyPublication(ctx, request, inputs.Generation, artifact, hash)
 	if err != nil {
 		return "", err
 	}
@@ -361,7 +361,7 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 			}
 		}
 	}
-	if guards := append(append(meshGuards, slotGuards...), openWrtGuards...); len(guards) != 0 {
+	if guards := append(append(meshGuards, slotGuards...), nativeGuards...); len(guards) != 0 {
 		if _, err := s.readAuthorizedWorkRanges(ctx, request, keys, uniqueDevicePolicyGuards(guards), nil); err != nil {
 			return "", err
 		}
@@ -439,7 +439,7 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 		return result, err
 	}
 	result.conditions = append(result.conditions, owner...)
-	predecessor, err := s.pinOpenWrtRoutedPublication(ctx, request, inputs.Generation, artifact, hash)
+	predecessor, err := s.pinNativePolicyPublication(ctx, request, inputs.Generation, artifact, hash)
 	if err != nil {
 		return result, err
 	}

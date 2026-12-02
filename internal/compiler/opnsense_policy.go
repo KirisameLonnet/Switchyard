@@ -293,9 +293,7 @@ func ValidOPNsensePolicyPreparation(p domain.OPNsensePolicyPreparation) bool {
 	if p.SchemaVersion != domain.OPNsensePolicyPreparationVersion || p.Program.SchemaVersion != domain.OPNsensePolicyVersion || len(p.Program.Rules) > MaxOPNsensePolicyRules || len(p.OriginalRows) == 0 {
 		return false
 	}
-	// DNS requires a separate, authorized resolver lifecycle and must never
-	// become executable through the PF-only preparation.
-	if slices.ContainsFunc(p.Program.Rules, func(r domain.OPNsensePolicyRule) bool { return r.DNSAlias != "" }) {
+	if !validOPNsenseDNSChange(p) || p.Program.Model.DNSResolver != nil && !ValidOPNsenseDNSResolver(p.Program.Model) {
 		return false
 	}
 	for _, d := range []string{p.NativeUnmanagedDigest, p.CandidateGroupDigest, p.ProtectionGroupDigest, p.GroupBeforeDigest, p.ExternalModelDigest, p.NativeBeforeDigest, p.NativeCandidateDigest, p.PathDigest} {

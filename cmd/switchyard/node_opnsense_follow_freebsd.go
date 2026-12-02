@@ -184,7 +184,17 @@ func (w *opnsenseFollower) preparePolicy(ctx context.Context, job domain.PolicyP
 		model.NamespaceID != w.config.Scope.NamespaceID || !slices.Contains(w.config.Leases, lease) {
 		return nil, "unsupported-capability"
 	}
-	prepared, err := agent.PrepareOPNsensePolicyCandidate(ctx, resolved, model)
+	var prepared domain.OPNsensePolicyPreparation
+	var err error
+	if len(job.OPNsenseDNSGroups) != 0 || baseline.Preparation.Program.DNS != nil {
+		var program domain.OPNsensePolicyProgram
+		program, err = compiler.OPNsenseDNSPreparationProgram(job, baseline)
+		if err == nil {
+			prepared, err = opnsense.PreparePolicyDNS(ctx, program, baseline.Preparation.Program.DNS)
+		}
+	} else {
+		prepared, err = agent.PrepareOPNsensePolicyCandidate(ctx, resolved, model)
+	}
 	if err != nil {
 		return nil, "native-preflight-failed"
 	}

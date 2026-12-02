@@ -145,7 +145,7 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 	reporter := agent.InventoryReporter{JournalDirectory: config.JournalDirectory, Scope: config.Scope, Source: source,
 		AuthorityID: id, AuthorityEpoch: config.Authority.Recovery.Epoch, AuthorityGeneration: generation}
 	var installedDNS []domain.DNSRuntimeObservation
-	if config.InstalledDNSFrom != "" || sourceKind == domain.InventoryOpenWrtNetifd {
+	if config.InstalledDNSFrom != "" || sourceKind == domain.InventoryOpenWrtNetifd || sourceKind == domain.InventoryOPNsenseConfigd {
 		// Read the route journal before the inventory reporter takes its own
 		// lock. Some initial installations use the same private directory.
 		diagnose, finish := context.WithTimeout(ctx, 5*time.Second)

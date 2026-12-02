@@ -27,6 +27,7 @@ type PolicyPreparationJob struct {
 	Baseline                   CompilationInputs             `json:"baseline"`
 	OpenWrtDNSGroup            *DNSDomainGroup               `json:"openWrtDnsGroup,omitempty"`
 	OpenWrtDNSAdditionalGroups []DNSDomainGroup              `json:"openWrtDnsAdditionalGroups,omitempty"`
+	OPNsenseDNSGroups          []DNSDomainGroup              `json:"opnsenseDnsGroups,omitempty"`
 	DevicePolicy               json.RawMessage               `json:"devicePolicy,omitempty"`
 	DevicePolicyChange         *DevicePolicyDeploymentChange `json:"devicePolicyChange,omitempty"`
 	DevicePolicyBatch          *DevicePolicyDeploymentBatch  `json:"devicePolicyBatch,omitempty"`
@@ -70,6 +71,8 @@ func (job PolicyPreparationJob) Valid() bool {
 		len(job.OpenWrtDNSAdditionalGroups) >= DNSRuntimeGroupLimit ||
 		len(job.OpenWrtDNSAdditionalGroups) != 0 && job.OpenWrtDNSGroup == nil ||
 		job.OpenWrtDNSGroup != nil && (hasDevicePolicy || len(job.DevicePolicy) != 0) ||
+		len(job.OPNsenseDNSGroups) > DNSRuntimeGroupLimit ||
+		len(job.OPNsenseDNSGroups) != 0 && (job.OpenWrtDNSGroup != nil || hasDevicePolicy || len(job.DevicePolicy) != 0) ||
 		hasDevicePolicy && (!batch.Valid() || batch.Scope != job.Scope || len(job.DevicePolicy) == 0) ||
 		job.Admission != nil && (!hasDevicePolicy || !job.Admission.ValidFor(job.Scope)) {
 		return false

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"os"
@@ -21,12 +22,7 @@ import (
 const dnsmasqPFBinary = "/usr/local/sbin/dnsmasq"
 const dnsmasqPFPID = "/var/run/dnsmasq.pid"
 
-type DnsmasqPFPreparation struct {
-	BaselineSHA256         string `json:"baselineSha256"`
-	CurrentIncludeSHA256   string `json:"currentIncludeSha256,omitempty"`
-	CandidateIncludeSHA256 string `json:"candidateIncludeSha256"`
-	ExternalSHA256         string `json:"externalSha256"`
-}
+type DnsmasqPFPreparation = domain.OPNsenseDNSBaseline
 
 // PrepareDnsmasqPFPlan verifies the installed capability, running resolver,
 // owned native aliases and current include files, then runs dnsmasq's syntax
@@ -162,7 +158,17 @@ func readDnsmasqPFDeclarations(ctx context.Context, plan DnsmasqPFPlan) (dnsmasq
 		}
 	}
 	pins["resolver_package"] = strings.TrimSpace(installed)
-	pins["aliases"] = dnsmasqPFDigest(config)
+	var declarations struct {
+		Aliases struct {
+			Raw []byte `xml:",innerxml"`
+		} `xml:"OPNsense>Firewall>Alias"`
+	}
+	if err := xml.Unmarshal(config, &declarations); err != nil || len(declarations.Aliases.Raw) == 0 {
+		return empty, ErrDnsmasqPF
+	}
+	// The signed PF preparation separately pins the firewall model. Its own
+	// rule writes and OPNsense's revision stamps do not change DNS ownership.
+	pins["aliases"] = dnsmasqPFDigest(declarations.Aliases.Raw)
 	pins["cron"] = dnsmasqPFDigest([]byte(cron))
 	encoded, _ := json.Marshal(pins)
 	p := DnsmasqPFPreparation{CandidateIncludeSHA256: dnsmasqPFDigest(plan.fragment), ExternalSHA256: dnsmasqPFDigest(encoded)}

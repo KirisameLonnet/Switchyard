@@ -3,6 +3,7 @@ package compiler
 import (
 	"errors"
 	"fmt"
+	"reflect"
 
 	"switchyard/internal/domain"
 )
@@ -34,6 +35,19 @@ func ValidateDNSPolicyTarget(analysis domain.IntentAnalysis, backend, nodeID str
 }
 
 func validateDNSForRelease(analysis domain.IntentAnalysis, version string, capabilities domain.Snapshot) error {
+	if version == OPNsensePolicyReleaseCompiler && !analysis.OpenWrtDNSWithdrawn {
+		var c OPNsensePolicyCapabilities
+		if decodeCanonicalArtifact(capabilities.Content, &c) && c.SchemaVersion == OPNsensePolicyCapabilitiesSchema && ValidOPNsenseDNSResolver(c.Preparation.Program.Model) {
+			p := c.Preparation
+			if p.Program.DNS != nil && p.DNS != nil && reflect.DeepEqual(analysis.DNSConditions, p.Program.DNS.Conditions) {
+				return nil
+			}
+			if len(analysis.DNSConditions) != 0 || p.Program.DNS != nil {
+				return CompileDiagnostic{Code: "native-preparation-required", Field: dnsPolicyTargetField, NodeID: p.Program.Model.NodeID,
+					Details: "the verified OPNsense DNS resolver requires a native preflight for this change"}
+			}
+		}
+	}
 	if version == OpenWrtPolicyReleaseCompiler {
 		var c OpenWrtPolicyCapabilities
 		if decodeCanonicalArtifact(capabilities.Content, &c) && c.SchemaVersion == OpenWrtPolicyCapabilitiesSchema {

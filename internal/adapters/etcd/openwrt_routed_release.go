@@ -13,9 +13,9 @@ import (
 	"switchyard/internal/domain"
 )
 
-// pinOpenWrtRoutedPublication keeps the previous blocking confirmation and
-// its immutable history in the same compare set as the routing publication.
-func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request controller.AtomicCommit, generation uint64,
+// pinNativePolicyPublication binds domain group authorization and existing
+// OpenWrt prerequisites to the same compare set as the policy publication.
+func (s *Store) pinNativePolicyPublication(ctx context.Context, request controller.AtomicCommit, generation uint64,
 	artifact []byte, planHash string,
 ) ([]clientv3.Cmp, error) {
 	tenant, resource, expectedRevision := request.TenantID, request.ResourceID, request.ExpectedRevision
@@ -24,6 +24,17 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request control
 	}
 	if json.Unmarshal(artifact, &header) != nil {
 		return nil, controller.ErrPlanRejected
+	}
+	if header.SchemaVersion == compiler.OPNsensePolicyReleaseSchema {
+		plans, err := compiler.OPNsenseRouteReleasePlans(artifact, tenant, planHash)
+		if err != nil || len(plans) != 1 || plans[0].Policy == nil {
+			return nil, controller.ErrPlanRejected
+		}
+		dns := plans[0].Policy.Program.DNS
+		if dns == nil {
+			return nil, nil
+		}
+		return s.pinPolicyDNSGroups(ctx, request, dns.Groups, nil)
 	}
 	if header.SchemaVersion == compiler.OpenWrtPolicyReleaseSchema {
 		r, err := compiler.VerifyOpenWrtPolicyRelease(artifact, tenant, planHash)
@@ -47,14 +58,7 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request control
 		if err != nil || r.NativePlan.Model.DNS == nil {
 			return conditions, err
 		}
-		for _, group := range r.NativePlan.Model.DNS.DomainGroups() {
-			_, guard, err := s.authorizedOpenWrtDNSGroup(ctx, request, group.Version)
-			if err != nil {
-				return nil, err
-			}
-			conditions = append(conditions, guard)
-		}
-		return conditions, nil
+		return s.pinPolicyDNSGroups(ctx, request, r.NativePlan.Model.DNS.DomainGroups(), conditions)
 	}
 	if header.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema {
 		return nil, nil
@@ -65,6 +69,17 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request control
 	}
 	_, conditions, err := s.pinOpenWrtRoutedBase(ctx, routed.NativePlan.Capability, resource, expectedRevision, generation)
 	return conditions, err
+}
+
+func (s *Store) pinPolicyDNSGroups(ctx context.Context, request controller.AtomicCommit, groups []domain.DNSDomainGroup, conditions []clientv3.Cmp) ([]clientv3.Cmp, error) {
+	for _, group := range groups {
+		_, guard, err := s.authorizedOpenWrtDNSGroup(ctx, request, group.Version)
+		if err != nil {
+			return nil, err
+		}
+		conditions = append(conditions, guard)
+	}
+	return conditions, nil
 }
 
 func (s *Store) authorizedOpenWrtDNSGroup(ctx context.Context, request controller.AtomicCommit, ref domain.DNSGroupVersion) (domain.DNSDomainGroup, clientv3.Cmp, error) {

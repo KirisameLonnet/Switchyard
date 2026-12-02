@@ -156,7 +156,15 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 			return empty, err
 		}
 		fresh, err = opnsense.PreparePolicyRemoval(ctx, a.Policy.Program, *removal)
+	} else if a.Policy.DNS != nil {
+		if !reflect.DeepEqual(old.Preparation.Program.DNS, a.Policy.DNS.Previous) {
+			return empty, fmt.Errorf("%w: resolver predecessor differs from the verified policy", ErrOPNsenseNode)
+		}
+		fresh, err = opnsense.PreparePolicyDNS(ctx, a.Policy.Program, a.Policy.DNS.Previous)
 	} else {
+		if old.Preparation.Program.DNS != nil {
+			return empty, fmt.Errorf("%w: DNS policy requires a resolver withdrawal", ErrOPNsenseNode)
+		}
 		fresh, err = opnsense.PreparePolicy(ctx, a.Policy.Program)
 	}
 	if err != nil {
@@ -248,6 +256,8 @@ func opnsensePolicyPreparationMismatch(actual, expected domain.OPNsensePolicyPre
 		return "policy program"
 	case !reflect.DeepEqual(actual.Removal, expected.Removal):
 		return "removal predecessor or anchor"
+	case !reflect.DeepEqual(actual.DNS, expected.DNS):
+		return "DNS resolver transition"
 	case !slices.Equal(actual.OriginalRows, expected.OriginalRows) || actual.GroupBeforeDigest != expected.GroupBeforeDigest:
 		return "original OPNsense rule group"
 	case actual.CandidateGroupDigest != expected.CandidateGroupDigest || actual.ProtectionGroupDigest != expected.ProtectionGroupDigest:
