@@ -62,6 +62,7 @@ type enrolledPolicyInstallStatus struct {
 
 const enrolledManualPolicyProfile = "device-policy.json"
 const enrolledDerivedPolicyProfile = "device-policy.auto.json"
+const enrolledOpenWrtPreparationFile = "openwrt-path-prepared.json"
 
 func runEnrolledPolicyPreparation(ctx context.Context, directory string) {
 	var initial, policy enrolledPolicyProof
@@ -185,7 +186,33 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 		pollNodePolicyTarget(ctx, client, scope, options.ResourceID, &admission, key, verifyTarget, initial)
 	}
 	defer pollEnrolledPolicyInstallation(ctx, client, scope, admission, options, key, install)
+	if admission.Platform == domain.NodeEnrollmentOpenWrt {
+		execute := prepare
+		prepare = func(ctx context.Context, job domain.PolicyPreparationJob, resolved domain.ResolvedPolicy) ([]byte, string) {
+			raw, failure := execute(ctx, job, resolved)
+			var policy compiler.OpenWrtPolicyCapabilities
+			if failure == "" && json.Unmarshal(raw, &policy) == nil && policy.EnrolledExecutionVerified {
+				if err := storeEnrolledOpenWrtPreparation(directory, policy.Preparation); err != nil {
+					slog.Warn("save OpenWrt topology preparation", "error", err)
+				}
+			}
+			return raw, failure
+		}
+	}
 	pollEnrolledPolicyJob(ctx, client, scope, options.ResourceID, admission, key, policy, prepare)
+}
+
+func storeEnrolledOpenWrtPreparation(directory string, preparation domain.OpenWrtPolicyPreparation) error {
+	f, err := os.CreateTemp(directory, ".openwrt-path-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(preparation)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(directory, enrolledOpenWrtPreparationFile))
 }
 
 func pollEnrolledPolicyJob(ctx context.Context, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,

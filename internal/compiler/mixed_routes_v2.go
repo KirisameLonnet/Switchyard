@@ -19,13 +19,14 @@ const (
 )
 
 type mixedRouteCompilationV2 struct {
-	SchemaVersion string                  `json:"schemaVersion"`
-	Inputs        domain.SnapshotManifest `json:"inputs"`
-	IR            mixedRouteIR            `json:"ir"`
-	Linux         []LinuxStagedPlan       `json:"linux"`
-	OPNsense      []OPNsenseStagedPlan    `json:"opnsense"`
-	Steps         []domain.NativePlanStep `json:"steps"`
-	PlanHash      string                  `json:"planHash"`
+	SchemaVersion string                      `json:"schemaVersion"`
+	Inputs        domain.SnapshotManifest     `json:"inputs"`
+	IR            mixedRouteIR                `json:"ir"`
+	Linux         []LinuxStagedPlan           `json:"linux"`
+	OPNsense      []OPNsenseStagedPlan        `json:"opnsense"`
+	OpenWrt       []OpenWrtPolicyCapabilities `json:"openWrt,omitempty"`
+	Steps         []domain.NativePlanStep     `json:"steps"`
+	PlanHash      string                      `json:"planHash"`
 }
 
 type OPNsenseStagedPlan struct {
@@ -81,6 +82,19 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		schema = MixedRoutePlanSchemaV3
 	}
 	result := mixedRouteCompilationV2{SchemaVersion: schema, Inputs: manifest, IR: mixedRouteIR{Policy: resolved, LinuxPlanSchema: host.planSchema, Mesh: pins}}
+	if schema == MixedRoutePlanSchemaV3 {
+		result.OpenWrt, err = readStagedOpenWrtPolicies(tenant, byKind[domain.SnapshotCapabilities], resolved.Policy, pins)
+		if err != nil {
+			return empty, err
+		}
+		for _, plan := range result.OpenWrt {
+			scope := plan.scope()
+			if len(managed[scope.NodeID]) != 0 {
+				return empty, mixedPathDiagnostic(scope, "the node is already prepared for another native platform")
+			}
+			managed[scope.NodeID] = []RouteScope{scope}
+		}
+	}
 	linux, err := lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
 		func(scope compileNodeScope, witness domain.PathWitnessInput, trace domain.PathTraceResult) error {
 			local := RouteScope{scope.node, scope.namespace}
@@ -91,7 +105,7 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		return empty, err
 	}
 	if len(linux) == 0 || schema == MixedRoutePlanSchemaV2 && len(pfScopes) == 0 || schema == MixedRoutePlanSchemaV3 && len(pins) == 0 ||
-		len(linux)+len(pfScopes) > maxPlanSteps/len(mixedActivationStages) {
+		len(linux)+len(pfScopes)+len(result.OpenWrt) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
 	classes := 0
@@ -168,10 +182,10 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 			return empty, err
 		}
 	}
-	if !validMeshStagePrograms(pins, result.Linux) {
+	if !validMeshStagePrograms(pins, result.Linux, result.OpenWrt) {
 		return empty, ErrUnverifiedPath
 	}
-	if err := graph.addMeshOrder(pins, result.Linux); err != nil {
+	if err := graph.addMeshOrder(pins, result.Linux, result.OpenWrt); err != nil {
 		return empty, err
 	}
 	references, err := mixedLinuxTransitReferences(result.Linux)
@@ -320,12 +334,15 @@ func (g mixedStageGraph) add(step, prerequisite mixedStageRef) {
 
 func (g mixedStageGraph) steps(result mixedRouteCompilationV2) ([]domain.NativePlanStep, error) {
 	platforms := make(map[RouteScope]RoutePlatform)
-	steps := make([]domain.NativePlanStep, 0, len(mixedActivationStages)*(len(result.Linux)+len(result.OPNsense)))
+	steps := make([]domain.NativePlanStep, 0, len(mixedActivationStages)*(len(result.Linux)+len(result.OPNsense)+len(result.OpenWrt)))
 	for _, plan := range result.Linux {
 		platforms[plan.scope()] = RoutePlatformLinux
 	}
 	for _, plan := range result.OPNsense {
 		platforms[plan.Native.scope()] = RoutePlatformOPNsense
+	}
+	for _, plan := range result.OpenWrt {
+		platforms[plan.scope()] = RoutePlatformOpenWrt
 	}
 	appendSteps := func(scope RouteScope, plan any) error {
 		raw, err := json.Marshal(plan)
@@ -360,6 +377,11 @@ func (g mixedStageGraph) steps(result mixedRouteCompilationV2) ([]domain.NativeP
 	}
 	for _, plan := range result.OPNsense {
 		if err := appendSteps(plan.Native.scope(), plan); err != nil {
+			return nil, err
+		}
+	}
+	for _, plan := range result.OpenWrt {
+		if err := appendSteps(plan.scope(), plan); err != nil {
 			return nil, err
 		}
 	}

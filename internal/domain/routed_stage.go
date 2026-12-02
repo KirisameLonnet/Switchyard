@@ -131,7 +131,7 @@ func (s RouteStageIdentity) Valid() bool {
 }
 
 func validRouteStageScope(scope NodeRecoveryScope, platform string) bool {
-	return (platform == "linux" || platform == "opnsense") && validRouteStageText(scope.TenantID) &&
+	return (platform == "linux" || platform == "opnsense" || platform == "openwrt") && validRouteStageText(scope.TenantID) &&
 		validRouteStageText(scope.NodeID) && validRouteStageText(scope.NamespaceID)
 }
 

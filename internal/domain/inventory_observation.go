@@ -214,8 +214,10 @@ func (o InventoryObservation) signable() ([]byte, error) {
 	if err != nil || o.SnapshotHash != digest || !o.validDNSRuntime() {
 		return nil, ErrInventoryObservation
 	}
-	if len(o.Snapshot.Forwarding) != 0 && o.Source.Kind != InventoryLinuxNetlink {
-		return nil, ErrInventoryObservation
+	for _, sample := range o.Snapshot.Forwarding {
+		if !sample.MatchesSource(o.Source.Kind) {
+			return nil, ErrInventoryObservation
+		}
 	}
 	for _, item := range o.Snapshot.Interfaces {
 		if !item.egressPathsMatchSource(o.Source.Kind) || !item.WireGuard.handshakesAt(observedAt) {

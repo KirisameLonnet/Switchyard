@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"os"
 	"reflect"
@@ -33,14 +34,16 @@ type openWrtPolicyRecord struct {
 	Deadline   time.Time                          `json:"deadline"`
 	Result     *OpenWrtRoutedResult               `json:"result,omitempty"`
 	Previous   *openWrtPolicyRecord               `json:"previous,omitempty"`
+	Stage      *openWrtPolicyStage                `json:"stage,omitempty"`
 }
 
-func validOpenWrtPolicyPermit(p domain.InitialBlockPermit, c compiler.OpenWrtPolicyCapabilities) (time.Time, bool) {
+func validOpenWrtPolicyPermit(p domain.InitialBlockPermit, c compiler.OpenWrtPolicyCapabilities, staged bool) (time.Time, bool) {
 	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
 	return expiry, err == nil && expiry.UTC().Format(time.RFC3339) == p.ExpiresAt && p.Platform == domain.InitialBlockOpenWrtPolicy &&
 		p.TenantID == c.Model.OwnerTenant && p.NodeID == c.Model.NodeID && p.NamespaceID == c.Model.NamespaceID && p.LeaseID == c.Model.Lease.LeaseID &&
 		p.OperationID != "" && p.Epoch != "" && p.ReleaseResourceID != "" && p.ReleaseWorkID != "" && p.InputGeneration > 0 &&
-		p.TargetRevision > p.PreviousRevision && p.TargetRevision-p.PreviousRevision == 1 && validJournalDigest(p.PlanHash) && validJournalDigest(p.ArtifactDigest) &&
+		p.TargetRevision > p.PreviousRevision && (staged || p.TargetRevision-p.PreviousRevision == 1) &&
+		validJournalDigest(p.PlanHash) && validJournalDigest(p.ArtifactDigest) &&
 		c.Model.RemovalOf == c.Preparation.Candidate.Program.RemovalOf && (c.Model.RemovalOf == "" || p.PreviousRevision != 0) &&
 		compiler.ValidOpenWrtPolicyPreparation(c.Preparation)
 }
@@ -50,9 +53,9 @@ func (r openWrtPolicyRecord) result(rules openwrt.FW4RoutedInstallationObservati
 		Rules: rules, RoutingDigest: r.Plan.Preparation.RoutingDigest, ReplyDigest: r.Plan.Preparation.RoutingDigest, ManagementDigest: r.Management}
 }
 func (r openWrtPolicyRecord) valid() bool {
-	expiry, ok := validOpenWrtPolicyPermit(r.Permit, r.Plan)
+	expiry, ok := validOpenWrtPolicyPermit(r.Permit, r.Plan, r.Stage != nil)
 	if !ok || r.Version != "switchyard.openwrt-policy-journal.v2" || !validJournalDigest(r.Management) || uuid.Validate(r.BootID) != nil || r.PreparedAt.IsZero() ||
-		!r.Deadline.After(r.PreparedAt) || r.Deadline.Sub(r.PreparedAt) > openWrtConfirmationWindow || r.Deadline.After(expiry) {
+		!r.Deadline.After(r.PreparedAt) || r.Deadline.Sub(r.PreparedAt) > openWrtConfirmationWindow || r.Deadline.After(expiry) || !r.validStage() {
 		return false
 	}
 	if r.Previous != nil && (r.Previous.Previous != nil || !r.Previous.valid() || r.Previous.Phase != "verified" || !r.succeeds(*r.Previous)) {
@@ -80,6 +83,7 @@ func (r openWrtPolicyRecord) succeeds(old openWrtPolicyRecord) bool {
 		return false
 	}
 	return old.Phase == "verified" && old.Result != nil && p.TenantID == q.TenantID && p.NodeID == q.NodeID && p.NamespaceID == q.NamespaceID && p.LeaseID == q.LeaseID &&
+		(r.Stage == nil) == (old.Stage == nil) &&
 		p.ReleaseResourceID == q.ReleaseResourceID && p.PreviousRevision == q.TargetRevision && p.Epoch == q.Epoch && r.Management == old.Management &&
 		b.Expected.DefinitionsDigest == old.Result.Rules.DefinitionsDigest && b.PriorForwardDigest == old.Result.Rules.ForwardDigest && b.PriorClassifierDigest == old.Result.Rules.ClassifierDigest
 }
@@ -132,7 +136,7 @@ func ApplyOpenWrtPolicy(ctx context.Context, m openwrt.ManagementPath, authorize
 	if err != nil {
 		return empty, err
 	}
-	expiry, ok := validOpenWrtPolicyPermit(a.Permit, a.Plan)
+	expiry, ok := validOpenWrtPolicyPermit(a.Permit, a.Plan, false)
 	if !ok || !time.Now().Before(expiry) {
 		return empty, ErrOpenWrtOperation
 	}
@@ -144,6 +148,13 @@ func ApplyOpenWrtPolicy(ctx context.Context, m openwrt.ManagementPath, authorize
 		return empty, err
 	}
 	defer j.close()
+	return applyOpenWrtPolicyLocked(ctx, m, a, expiry, authorize, j, nil, nil)
+}
+
+func applyOpenWrtPolicyLocked(ctx context.Context, m openwrt.ManagementPath, a OpenWrtPolicyAssignment, expiry time.Time,
+	authorize func(context.Context) (OpenWrtPolicyAssignment, error), j *nodeJournal, stage *openWrtPolicyStage, key ed25519.PrivateKey,
+) (OpenWrtRoutedResult, error) {
+	var empty OpenWrtRoutedResult
 	// Modes share one lock and cannot take ownership of each other's lease.
 	oldBlock, found, err := func() (openWrtBlockRecord, bool, error) {
 		var r openWrtBlockRecord
@@ -158,8 +169,8 @@ func ApplyOpenWrtPolicy(ctx context.Context, m openwrt.ManagementPath, authorize
 		return empty, ErrOpenWrtOperation
 	}
 	r, err := readOpenWrtPolicyRecord(j)
-	if err != nil {
-		return empty, err
+	if err != nil || r.Phase != "" && r.Phase != "restored" && (stage == nil) != (r.Stage == nil) {
+		return empty, errors.Join(ErrOpenWrtOperation, err)
 	}
 	verify := func(ctx context.Context) error {
 		latest, err := authorize(ctx)
@@ -192,6 +203,11 @@ func ApplyOpenWrtPolicy(ctx context.Context, m openwrt.ManagementPath, authorize
 			r.Phase = "verified"
 			r.Result = &result
 			r.Previous = nil
+			if stage != nil {
+				if err := r.sealStage(*stage, key); err != nil {
+					return empty, err
+				}
+			}
 			if err := r.save(j); err != nil {
 				return empty, err
 			}
@@ -217,7 +233,8 @@ func ApplyOpenWrtPolicy(ctx context.Context, m openwrt.ManagementPath, authorize
 	if expiry.Before(deadline) {
 		deadline = expiry
 	}
-	next := openWrtPolicyRecord{Version: "switchyard.openwrt-policy-journal.v2", Phase: "activating", Permit: a.Permit, Plan: a.Plan, Management: digest, BootID: boot, PreparedAt: now, Deadline: deadline}
+	next := openWrtPolicyRecord{Version: "switchyard.openwrt-policy-journal.v2", Phase: "activating", Permit: a.Permit, Plan: a.Plan,
+		Management: digest, BootID: boot, PreparedAt: now, Deadline: deadline, Stage: stage}
 	if a.Permit.PreviousRevision != 0 {
 		if !next.succeeds(r) {
 			return empty, ErrOpenWrtOperation
@@ -250,7 +267,13 @@ func ApplyOpenWrtPolicy(ctx context.Context, m openwrt.ManagementPath, authorize
 		complete.Phase = "verified"
 		complete.Result = &result
 		complete.Previous = nil
-		if err = complete.save(j); err == nil {
+		if stage != nil {
+			err = complete.sealStage(*stage, key)
+		}
+		if err == nil {
+			err = complete.save(j)
+		}
+		if err == nil {
 			return result, nil
 		}
 	}

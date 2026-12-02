@@ -14,7 +14,7 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		candidate.IR.Policy.TenantID != tenant || candidate.IR.Policy.Policy.Default == nil ||
 		candidate.IR.Policy.Policy.Default.Kind != domain.ActionBlock || !IsLinuxHostPlan(candidate.IR.LinuxPlanSchema) ||
 		candidate.PlanHash != hash || len(candidate.Linux) == 0 ||
-		len(candidate.Linux)+len(candidate.OPNsense) > maxPlanSteps/len(mixedActivationStages) {
+		len(candidate.Linux)+len(candidate.OPNsense)+len(candidate.OpenWrt) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
 	native := mixedRouteCompilation{IR: candidate.IR}
@@ -37,8 +37,9 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		}
 		native.OPNsense = append(native.OPNsense, plan.Native)
 	}
-	if !validMixedV2Steps(candidate) ||
-		candidate.SchemaVersion != LinuxDevicePolicyPlanSchema && (checkMixedRoutePlans(native, tenant) != nil || !validMeshStagePrograms(candidate.IR.Mesh, candidate.Linux)) {
+	if !validMixedV2Steps(candidate) || !validStagedOpenWrtPolicies(tenant, candidate.IR.Policy.Policy, candidate.IR.Mesh, candidate.OpenWrt) ||
+		!separateStagedOpenWrtNodes(candidate) ||
+		candidate.SchemaVersion != LinuxDevicePolicyPlanSchema && (checkMixedRoutePlans(native, tenant) != nil || !validMeshStagePrograms(candidate.IR.Mesh, candidate.Linux, candidate.OpenWrt)) {
 		return empty, ErrInvalidPlan
 	}
 	for _, plan := range candidate.OPNsense {
@@ -63,12 +64,12 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 func validStagedReleaseVersion(candidate mixedRouteCompilationV2) bool {
 	switch candidate.SchemaVersion {
 	case MixedRoutePlanSchemaV2:
-		return candidate.Inputs.CompilerVersion == MixedRouteReleaseCompilerV2 && len(candidate.IR.Mesh) == 0 && len(candidate.OPNsense) != 0
+		return candidate.Inputs.CompilerVersion == MixedRouteReleaseCompilerV2 && len(candidate.IR.Mesh)+len(candidate.OpenWrt) == 0 && len(candidate.OPNsense) != 0
 	case MixedRoutePlanSchemaV3:
 		return candidate.Inputs.CompilerVersion == MixedRouteReleaseCompilerV3 && len(candidate.IR.Mesh) > 0 && len(candidate.IR.Mesh) <= 16
 	case LinuxDevicePolicyPlanSchema:
 		return candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler && len(candidate.Linux) == 1 &&
-			len(candidate.OPNsense)+len(candidate.IR.Mesh) == 0
+			len(candidate.OPNsense)+len(candidate.IR.Mesh)+len(candidate.OpenWrt) == 0
 	default:
 		return false
 	}
@@ -76,7 +77,7 @@ func validStagedReleaseVersion(candidate mixedRouteCompilationV2) bool {
 
 func validMixedV2Steps(release mixedRouteCompilationV2) bool {
 	minimum := make(mixedStageGraph)
-	if minimum.addMeshOrder(release.IR.Mesh, release.Linux) != nil {
+	if minimum.addMeshOrder(release.IR.Mesh, release.Linux, release.OpenWrt) != nil {
 		return false
 	}
 	localSteps, err := minimum.steps(release)

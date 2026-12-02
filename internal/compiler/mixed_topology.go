@@ -28,13 +28,14 @@ type MeshNativeReports struct {
 }
 
 type MeshRouteInput struct {
-	AuthorityID    string                  `json:"authorityId"`
-	ObservedAt     time.Time               `json:"observedAt"`
-	EgressID       string                  `json:"egressId"`
-	EgressRevision uint64                  `json:"egressRevision,string,omitempty"`
-	BaseRevision   uint64                  `json:"baseRevision,string"`
-	Request        ObservedTopologyRequest `json:"request"`
-	Reports        []MeshNativeReports     `json:"reports"`
+	AuthorityID    string                     `json:"authorityId"`
+	ObservedAt     time.Time                  `json:"observedAt"`
+	EgressID       string                     `json:"egressId"`
+	EgressRevision uint64                     `json:"egressRevision,string,omitempty"`
+	BaseRevision   uint64                     `json:"baseRevision,string"`
+	Request        ObservedTopologyRequest    `json:"request"`
+	Reports        []MeshNativeReports        `json:"reports"`
+	OpenWrt        *OpenWrtPolicyCapabilities `json:"-"`
 }
 
 func IsStagedRouteCompiler(version string) bool {
@@ -56,6 +57,8 @@ type MeshPathPin struct {
 	Return        []RouteScope             `json:"return"`
 	ForwardNative []meshNativeHop          `json:"forwardNative"`
 	ReturnNative  []meshNativeHop          `json:"returnNative"`
+	Terminal      RoutePlatform            `json:"terminalPlatform,omitempty"`
+	TerminalProof string                   `json:"terminalProofSha256,omitempty"`
 	Choice        TopologyPathChoice       `json:"choice"`
 	Evidence      []domain.PathSnapshotRef `json:"evidence"`
 	VerifiedUntil time.Time                `json:"verifiedUntil"`
@@ -87,6 +90,10 @@ func pinObservedMeshPath(input MeshRouteInput, plan ObservedTopologyPlan) (MeshP
 		Choice: plan.Choice, Evidence: plan.Evidence, VerifiedUntil: plan.VerifiedUntil.UTC()}
 	pin.ForwardNative = meshNativeHops(input.Reports, pin.Forward, plan.Witness.Trace.Forward, plan.Choice.Forward, plan.Witness.ForwardHops, plan.ForwardExit)
 	pin.ReturnNative = meshNativeHops(input.Reports, pin.Return, plan.Witness.Trace.Return, plan.Choice.Return, plan.Witness.ReturnHops, plan.ReturnExit)
+	if plan.ForwardExit.Model == domain.InventoryForwardingOpenWrtTerminalModel {
+		pin.Terminal = RoutePlatformOpenWrt
+		pin.TerminalProof = plan.ForwardExit.NativeSHA256
+	}
 	if !pin.valid() || !input.ObservedAt.Before(pin.VerifiedUntil) {
 		return empty, ErrUnverifiedPath
 	}
@@ -124,7 +131,7 @@ func SameMeshPathOnCurrentReports(previous MeshRouteInput, reports []MeshNativeR
 		return false
 	}
 	next, err := pinObservedMeshPath(current, nextPath)
-	return err == nil && reflect.DeepEqual(old.Choice, next.Choice) &&
+	return err == nil && old.Terminal == next.Terminal && old.TerminalProof == next.TerminalProof && reflect.DeepEqual(old.Choice, next.Choice) &&
 		reflect.DeepEqual(oldPath.Witness.ForwardHops, nextPath.Witness.ForwardHops) &&
 		reflect.DeepEqual(oldPath.Witness.ReturnHops, nextPath.Witness.ReturnHops) &&
 		slices.Equal(old.Forward, next.Forward) && slices.Equal(old.Return, next.Return) &&
@@ -191,6 +198,7 @@ func meshScopes(nodes []domain.NodeRecoveryScope) []RouteScope {
 
 func (p MeshPathPin) valid() bool {
 	if !validPlanID(p.SubjectID) || !validPlanID(p.EgressID) || !p.Source.IsGlobalUnicast() || !p.Destination.IsGlobalUnicast() ||
+		(p.Terminal != "" || p.TerminalProof != "") && (p.Terminal != RoutePlatformOpenWrt || !validPathDigest(p.TerminalProof)) ||
 		p.Source.BitLen() != p.Destination.BitLen() || p.Source == p.Destination || p.VerifiedUntil.IsZero() || len(p.Evidence) == 0 {
 		return false
 	}
@@ -223,18 +231,20 @@ func (h meshNativeHop) validFor(dest netip.Addr) bool {
 // LinuxMeshReturnPath is a read-only main-table lookup required by a staged
 // mesh operation, including the downstream stages waiting for this proof.
 type LinuxMeshReturnPath struct {
-	Source      netip.Addr   `json:"source"`
-	Destination netip.Addr   `json:"destination"`
-	Ingress     string       `json:"ingress"`
-	Egress      string       `json:"egress"`
-	Prefix      netip.Prefix `json:"prefix"`
-	Gateway     netip.Addr   `json:"gateway,omitzero"`
-	Consumers   []RouteScope `json:"consumers"`
+	Source          netip.Addr   `json:"source"`
+	Destination     netip.Addr   `json:"destination"`
+	Ingress         string       `json:"ingress"`
+	Egress          string       `json:"egress"`
+	Prefix          netip.Prefix `json:"prefix"`
+	Gateway         netip.Addr   `json:"gateway,omitzero"`
+	Consumers       []RouteScope `json:"consumers"`
+	OpenWrtConsumer *RouteScope  `json:"openWrtConsumer,omitempty"`
 }
 
 func (p LinuxMeshReturnPath) valid() bool {
 	native := meshNativeHop{p.Ingress, p.Egress, p.Prefix, p.Gateway}
-	return p.Source.IsGlobalUnicast() && p.Destination.IsGlobalUnicast() &&
+	return (p.OpenWrtConsumer == nil || len(p.Consumers) > 0 && p.Consumers[0] == *p.OpenWrtConsumer) &&
+		p.Source.IsGlobalUnicast() && p.Destination.IsGlobalUnicast() &&
 		p.Source.BitLen() == p.Destination.BitLen() && p.Source != p.Destination && native.validFor(p.Destination)
 }
 
@@ -251,12 +261,16 @@ func meshReturnPaths(pins []MeshPathPin, scope RouteScope) []LinuxMeshReturnPath
 		hop := pin.ReturnNative[i]
 		path := LinuxMeshReturnPath{Source: pin.Destination, Destination: pin.Source, Ingress: hop.Ingress, Egress: hop.Egress,
 			Prefix: hop.Prefix, Gateway: hop.Gateway, Consumers: slices.Clone(pin.Return[:i])}
+		if i > 0 && pin.Terminal == RoutePlatformOpenWrt {
+			terminal := pin.Return[0]
+			path.OpenWrtConsumer = &terminal
+		}
 		paths = append(paths, path)
 	}
 	return paths
 }
 
-func validMeshStagePrograms(pins []MeshPathPin, plans []LinuxStagedPlan) bool {
+func validMeshStagePrograms(pins []MeshPathPin, plans []LinuxStagedPlan, openWrt []OpenWrtPolicyCapabilities) bool {
 	for _, plan := range plans {
 		if !reflect.DeepEqual(plan.MeshReturn, meshReturnPaths(pins, plan.scope())) {
 			return false
@@ -267,6 +281,13 @@ func validMeshStagePrograms(pins []MeshPathPin, plans []LinuxStagedPlan) bool {
 			return false
 		}
 		for i, scope := range pin.Forward {
+			nativeOpenWrt := slices.ContainsFunc(openWrt, func(plan OpenWrtPolicyCapabilities) bool { return plan.scope() == scope })
+			if nativeOpenWrt != (i == len(pin.Forward)-1 && pin.Terminal == RoutePlatformOpenWrt) {
+				return false
+			}
+			if nativeOpenWrt {
+				continue // Independently bound to the precise terminal hop by validStagedOpenWrtPolicies.
+			}
 			index := slices.IndexFunc(plans, func(plan LinuxStagedPlan) bool { return plan.scope() == scope })
 			if index < 0 || !slices.ContainsFunc(plans[index].Program.Routes, func(route domain.LinuxRouteSelection) bool {
 				hop := pin.ForwardNative[i]
@@ -302,6 +323,7 @@ type mixedMeshCapabilities struct {
 	MeshPools         []LinuxMeshAllocation         `json:"meshPools,omitempty"`
 	LinuxDNSResolvers []domain.LinuxMeshDNSResolver `json:"linuxDnsResolvers,omitempty"`
 	LinuxDNSGroups    []domain.DNSDomainGroup       `json:"linuxDnsGroups,omitempty"`
+	OpenWrt           []OpenWrtPolicyCapabilities   `json:"openWrt,omitempty"`
 }
 
 func readMixedMeshCapabilities(capabilities domain.Snapshot) (mixedCapabilityObservation, []MeshRouteInput, error) {
@@ -429,6 +451,24 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 	if err != nil {
 		return domain.CompilationInputs{}, err
 	}
+	openWrtChanged := false
+	if path.OpenWrt != nil {
+		terminal := path.OpenWrt
+		if newPin.Terminal != RoutePlatformOpenWrt || terminal.scope() != newPin.Forward[len(newPin.Forward)-1] ||
+			newPin.TerminalProof != terminal.Preparation.RoutingDigest || !validStagedOpenWrtPolicy(inputs.TenantID, *terminal) {
+			return domain.CompilationInputs{}, ErrUnverifiedPath
+		}
+		index := slices.IndexFunc(data.OpenWrt, func(other OpenWrtPolicyCapabilities) bool { return other.scope() == terminal.scope() })
+		if index < 0 {
+			data.OpenWrt = append(data.OpenWrt, *terminal)
+			openWrtChanged = true
+		} else {
+			openWrtChanged = !reflect.DeepEqual(data.OpenWrt[index], *terminal)
+			data.OpenWrt[index] = *terminal
+		}
+		slices.SortFunc(data.OpenWrt, func(a, b OpenWrtPolicyCapabilities) int { return compareHostScopes(a.scope(), b.scope()) })
+		path.OpenWrt = nil
+	}
 	// Two expired preparations cannot be refreshed one at a time while
 	// preserving each other. Start a new review with only usable evidence.
 	data.Mesh = slices.DeleteFunc(data.Mesh, func(prior MeshRouteInput) bool {
@@ -449,11 +489,17 @@ func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput
 		if err == nil && prior.BaseRevision == path.BaseRevision && prior.EgressID == path.EgressID && prior.EgressRevision == path.EgressRevision &&
 			now.Before(priorPin.VerifiedUntil) && reflect.DeepEqual(priorPin.Choice, newPin.Choice) &&
 			slices.Equal(priorPin.ForwardNative, newPin.ForwardNative) && slices.Equal(priorPin.ReturnNative, newPin.ReturnNative) &&
-			reflect.DeepEqual(prior.Reports, path.Reports) {
+			reflect.DeepEqual(prior.Reports, path.Reports) && !openWrtChanged {
 			return inputs, nil
 		}
 		data.Mesh[index] = path
 	}
+	data.OpenWrt = slices.DeleteFunc(data.OpenWrt, func(plan OpenWrtPolicyCapabilities) bool {
+		return !slices.ContainsFunc(data.Mesh, func(route MeshRouteInput) bool {
+			exit := route.Request.Exit.Scope
+			return exit.NodeID == plan.Model.NodeID && exit.NamespaceID == plan.Model.NamespaceID
+		})
+	})
 	data.SchemaVersion = MixedRouteCapabilitiesSchemaV3
 	content, err := json.Marshal(data)
 	if err != nil {
@@ -492,8 +538,34 @@ func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
 	if err != nil {
 		return err
 	}
+	capabilities, err := decodeMixedMeshCapabilities(inputs.Capabilities)
+	if err != nil {
+		return err
+	}
+	openWrt := make(map[RouteScope]OpenWrtPolicyCapabilities, len(capabilities.OpenWrt))
+	for _, plan := range capabilities.OpenWrt {
+		if !validStagedOpenWrtPolicy(inputs.TenantID, plan) {
+			return mixedPathDiagnostic(plan.scope(), "the OpenWrt native preparation is incomplete")
+		}
+		openWrt[plan.scope()] = plan
+	}
 	for _, pin := range pins {
 		for i, scope := range pin.Forward {
+			if plan, exists := openWrt[scope]; exists {
+				p := plan.Preparation
+				reply := slices.Index(pin.Return, scope)
+				matched := false
+				for j := range p.Candidate.Paths {
+					if matchesStagedOpenWrtRoute(p, j, pin, i, reply) {
+						matched = true
+						break
+					}
+				}
+				if !matched {
+					return mixedPathDiagnostic(scope, "the selected OpenWrt exit or return path has no exact native preparation")
+				}
+				continue
+			}
 			hop := pin.ForwardNative[i]
 			local := compileNodeScope{scope.NodeID, scope.NamespaceID}
 			egress, exists := scopedHostEgress(host.leases[local].Egresses, pin.EgressID, pin.Source.BitLen())
@@ -519,6 +591,9 @@ func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
 			}
 		}
 		for _, scope := range pin.Return {
+			if _, exists := openWrt[scope]; exists && slices.Contains(pin.Forward, scope) {
+				continue
+			}
 			local := compileNodeScope{scope.NodeID, scope.NamespaceID}
 			if len(host.ingresses[local]) == 0 {
 				return mixedPathDiagnostic(scope, "the return path has no managed node stage")
@@ -528,7 +603,7 @@ func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
 	return nil
 }
 
-func (g mixedStageGraph) addMeshOrder(pins []MeshPathPin, plans []LinuxStagedPlan) error {
+func (g mixedStageGraph) addMeshOrder(pins []MeshPathPin, plans []LinuxStagedPlan, openWrt []OpenWrtPolicyCapabilities) error {
 	for _, pin := range pins {
 		if !pin.valid() {
 			return ErrUnverifiedPath
@@ -536,8 +611,8 @@ func (g mixedStageGraph) addMeshOrder(pins []MeshPathPin, plans []LinuxStagedPla
 		for _, direction := range [][]RouteScope{pin.Forward, pin.Return} {
 			for _, scope := range direction {
 				index := slices.IndexFunc(plans, func(plan LinuxStagedPlan) bool { return plan.scope() == scope })
-				if index < 0 {
-					return mixedPathDiagnostic(scope, "selected Linux scope has no native return preparation")
+				if index < 0 && !slices.ContainsFunc(openWrt, func(plan OpenWrtPolicyCapabilities) bool { return plan.scope() == scope }) {
+					return mixedPathDiagnostic(scope, "selected scope has no native return preparation")
 				}
 			}
 		}

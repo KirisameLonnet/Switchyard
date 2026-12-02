@@ -8,10 +8,10 @@ import (
 
 const MaxInventoryForwardingSamples = 32
 const InventoryForwardingLinuxModel = "linux-fib-untranslated.v1"
+const InventoryForwardingOpenWrtTerminalModel = "openwrt-fw4-terminal-lease.v1"
 
-// InventoryForwardingSample is one exact Linux forwarded host lookup. The
-// model requires the native collector to exclude unknown selectors, packet
-// rewrites and hidden paths before recording it.
+// InventoryForwardingSample is one exact forwarded host lookup. A terminal
+// lease is scoped to a verified prepared fw4 policy and cannot prove transit.
 type InventoryForwardingSample struct {
 	Source       netip.Addr   `json:"source"`
 	Destination  netip.Addr   `json:"destination"`
@@ -52,12 +52,24 @@ func validForwardingSamples(samples []InventoryForwardingSample, interfaces []In
 			!sample.Prefix.IsValid() || sample.Prefix.Masked() != sample.Prefix || !sample.Prefix.Contains(sample.Destination) ||
 			sample.Gateway.IsValid() && (sample.Gateway.Is4In6() || sample.Gateway.Zone() != "" || sample.Gateway.BitLen() != sample.Source.BitLen() ||
 				!sample.Gateway.IsGlobalUnicast() && !sample.Gateway.IsLinkLocalUnicast()) ||
-			sample.Table == 0 || sample.Model != InventoryForwardingLinuxModel || !inventoryDigest(sample.NativeSHA256) ||
+			sample.Table == 0 || !sample.MatchesSource(InventoryLinuxNetlink) && !sample.MatchesSource(InventoryOpenWrtNetifd) ||
+			!inventoryDigest(sample.NativeSHA256) ||
 			i > 0 && CompareInventoryForwarding(samples[i-1], sample) >= 0 {
 			return false
 		}
 	}
 	return true
+}
+
+func (s InventoryForwardingSample) MatchesSource(source InventorySourceKind) bool {
+	switch source {
+	case InventoryLinuxNetlink:
+		return s.Model == InventoryForwardingLinuxModel
+	case InventoryOpenWrtNetifd:
+		return s.Model == InventoryForwardingOpenWrtTerminalModel
+	default:
+		return false
+	}
 }
 
 func forwardingHost(address netip.Addr) bool {

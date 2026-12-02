@@ -41,16 +41,26 @@ func runNodeOpenWrtInventory(args []string, out io.Writer) error {
 	return runNodeNativeInventory("node-openwrt-inventory", args, out)
 }
 
+type openWrtInventoryConfig struct {
+	agent.LinuxInventoryCollector
+	PreparedPolicy *domain.OpenWrtPolicyPreparation `json:"preparedPolicy,omitempty"`
+}
+
 func nativeInventoryCollector(command string, _ domain.NodeRecoveryScope, raw []byte) (domain.InventorySourceKind, v1.InventorySourceKind, func(context.Context) (agent.NativeInventoryCensus, error), error) {
-	var collector agent.LinuxInventoryCollector
-	if err := decodeInventoryCollector(raw, &collector); err != nil {
-		return "", 0, nil, err
-	}
 	switch command {
 	case "node-linux-inventory":
+		var collector agent.LinuxInventoryCollector
+		if err := decodeInventoryCollector(raw, &collector); err != nil {
+			return "", 0, nil, err
+		}
 		return domain.InventoryLinuxNetlink, v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK, collector.Collect, nil
 	case "node-openwrt-inventory":
-		return domain.InventoryOpenWrtNetifd, v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPENWRT_NETIFD, (agent.OpenWrtInventoryCollector{Linux: collector}).Collect, nil
+		var config openWrtInventoryConfig
+		if err := decodeInventoryCollector(raw, &config); err != nil {
+			return "", 0, nil, err
+		}
+		collector := agent.OpenWrtInventoryCollector{Linux: config.LinuxInventoryCollector, PreparedPolicy: config.PreparedPolicy}
+		return domain.InventoryOpenWrtNetifd, v1.InventorySourceKind_INVENTORY_SOURCE_KIND_OPENWRT_NETIFD, collector.Collect, nil
 	default:
 		return "", 0, nil, agent.ErrInventoryReporter
 	}

@@ -45,16 +45,8 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 	if err := activateOpenWrtPolicyDNS(ctx, p, authorize); err != nil {
 		return empty, err
 	}
-	result, err := ObserveInstalledPolicy(ctx, p.Candidate.Program)
+	result, err := ObservePolicyTransition(ctx, p)
 	if err != nil {
-		return empty, err
-	}
-	path, digest, err := observePolicyPaths(ctx, p.Candidate)
-	if err != nil || digest != p.RoutingDigest || path.Native.NetworkConfigDigest != p.Expected.NetworkDigest || path.Native.FirewallConfigDigest != p.Expected.FirewallDigest ||
-		result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
-		return empty, errors.Join(ErrChanged, err)
-	}
-	if _, err := ObserveOpenWrtPolicyDNS(ctx, p); err != nil {
 		return empty, err
 	}
 	if err := authorize(); err != nil {
@@ -152,13 +144,48 @@ func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4Route
 	if err != nil {
 		return empty, err
 	}
-	native, digest, err := observePolicyPaths(ctx, p.Candidate)
-	if err != nil || digest != p.RoutingDigest || native.Native.NetworkConfigDigest != p.Expected.NetworkDigest || native.Native.FirewallConfigDigest != p.Expected.FirewallDigest ||
-		result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
+	if err := observePreparedPolicyRouting(ctx, p); err != nil || result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
 		return empty, errors.Join(ErrChanged, err)
 	}
 	if _, err := ObserveOpenWrtPolicyDNS(ctx, p); err != nil {
 		return empty, err
 	}
 	return result, nil
+}
+
+func observePreparedPolicyRouting(ctx context.Context, p PolicyPreparation) error {
+	native, digest, err := observePolicyPaths(ctx, p.Candidate)
+	if err != nil || digest != p.RoutingDigest || native.Native.NetworkConfigDigest != p.Expected.NetworkDigest ||
+		native.Native.FirewallConfigDigest != p.Expected.FirewallDigest {
+		return errors.Join(ErrChanged, err)
+	}
+	return nil
+}
+
+// ObserveStagedPolicy verifies the existing netifd declarations and kernel
+// routes before the candidate activates. After activation it accepts only the
+// exact candidate, including live rules and resolver ownership. The digest of
+// the bounded routing lease is stable across that expected transition.
+func ObserveStagedPolicy(ctx context.Context, p PolicyPreparation) (string, error) {
+	if !validPolicyPreparation(p) {
+		return "", ErrFW4RoutedPlan
+	}
+	anchor, err := ObservePolicyAnchor(ctx, p.Candidate.Program.Lease)
+	if err != nil {
+		return "", err
+	}
+	if anchor.Forward.DefinitionsDigest == p.CandidateDefinitionsDigest && p.CandidateDefinitionsDigest != p.Expected.DefinitionsDigest {
+		if _, err := ObservePolicyTransition(ctx, p); err != nil {
+			return "", err
+		}
+		return p.RoutingDigest, nil
+	}
+	if anchor.Forward.DefinitionsDigest != p.Expected.DefinitionsDigest {
+		return "", ErrFW4FragmentConflict
+	}
+	fresh, err := PreparePolicy(ctx, p.Candidate)
+	if err != nil || !reflect.DeepEqual(fresh, p) {
+		return "", errors.Join(ErrChanged, err)
+	}
+	return p.RoutingDigest, nil
 }

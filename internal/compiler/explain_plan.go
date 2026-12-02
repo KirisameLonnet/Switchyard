@@ -172,7 +172,28 @@ func explainMixedV2Traffic(raw []byte, tenant, hash string, packet CompiledPacke
 		}
 		return empty, ErrInvalidPlan
 	}
+	for _, plan := range mixed.OpenWrt {
+		if plan.scope() == scope {
+			return explainOpenWrtPolicyProgram(hash, mixed.Inputs, mixed.IR.Policy, plan.Preparation.Candidate.Program, packet)
+		}
+	}
 	return empty, ErrUnprovenIngress
+}
+
+func explainOpenWrtPolicyProgram(hash string, inputs domain.SnapshotManifest, ir domain.ResolvedPolicy,
+	program domain.OpenWrtPolicyProgram, packet CompiledPacket,
+) (CompiledTrafficExplanation, error) {
+	if !publishedDestination(program.Scope, packet.Flow.Destination) {
+		return CompiledTrafficExplanation{}, ErrUnprovenIngress
+	}
+	effective, err := OpenWrtEffectiveRouting(program)
+	if err != nil {
+		return CompiledTrafficExplanation{}, err
+	}
+	result, err := explainRoutedTraffic(hash, inputs, ir, LinuxHostNativePlan{Program: effective}, packet)
+	// fw4 expands the scoped acceptance rules in a different order.
+	result.NativeRules = nil
+	return result, err
 }
 
 func explainOpenWrtBlockTraffic(raw []byte, tenant, planHash string, packet CompiledPacket) (CompiledTrafficExplanation, error) {

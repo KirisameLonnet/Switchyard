@@ -81,29 +81,7 @@ func observedThreeNodeFixture(t *testing.T, twoTransitInterfaces bool) (time.Tim
 		}
 		slices.SortFunc(samples, domain.CompareInventoryForwarding)
 		o.Snapshot.Forwarding = samples
-		var err error
-		o.SnapshotHash, err = o.Snapshot.Hash()
-		if err != nil {
-			t.Fatal(err)
-		}
-		key := ed25519.NewKeyFromSeed([]byte(strings.Repeat(base.Signer.Scope.NodeID, ed25519.SeedSize)))
-		proof, err := domain.SignInventoryObservation(o, key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		base.Catalog.Observations = []domain.InventoryObservationView{{Freshness: domain.InventoryFresh, LastObservation: &proof}}
-		base.Catalog.InterfaceIdentities = map[string]domain.InventoryInterfaceIdentityView{}
-		frozen, _ := json.Marshal(proof)
-		for _, iface := range o.Snapshot.Interfaces {
-			ref := domain.InventoryInterfaceReference{Scope: o.Scope, Source: o.Source, InterfaceID: iface.InterfaceID}
-			confirmed, err := domain.BuildInventoryInterfaceConfirmation(domain.InventoryConfirmationRequest{Reference: ref, OperationID: "confirm",
-				ObservationSHA256: policyDigest(frozen)}, proof, "actor", 1, stamp)
-			if err != nil {
-				t.Fatal(err)
-			}
-			base.Catalog.InterfaceIdentities[ref.Digest()] = domain.InventoryInterfaceIdentityView{State: domain.InventoryIdentityConfirmed, Confirmation: &confirmed}
-		}
-		return base
+		return confirmTopologyFixture(t, stamp, base, o)
 	}
 	a = withRoutes(a, "lan", sample("lan", "interface-a", src, dst), sample("interface-a", "lan", dst, src))
 	forwardB := sample("interface-b", secondTransit, src, dst)
@@ -113,4 +91,31 @@ func observedThreeNodeFixture(t *testing.T, twoTransitInterfaces bool) (time.Tim
 	exit.Gateway = netip.MustParseAddr("203.0.113.1")
 	c = withRoutes(c, "wan", exit, sample("wan", "interface-c", dst, src))
 	return stamp, request, []WireGuardTopologyNode{a, completeB, c}, []WireGuardTopologyNode{b, withRoutes(b, "", forwardB)}
+}
+
+func confirmTopologyFixture(t *testing.T, stamp time.Time, base WireGuardTopologyNode, o domain.InventoryObservation) WireGuardTopologyNode {
+	t.Helper()
+	var err error
+	o.SnapshotHash, err = o.Snapshot.Hash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := ed25519.NewKeyFromSeed([]byte(strings.Repeat(base.Signer.Scope.NodeID, ed25519.SeedSize)))
+	proof, err := domain.SignInventoryObservation(o, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.Catalog.Observations = []domain.InventoryObservationView{{Freshness: domain.InventoryFresh, LastObservation: &proof}}
+	base.Catalog.InterfaceIdentities = map[string]domain.InventoryInterfaceIdentityView{}
+	frozen, _ := json.Marshal(proof)
+	for _, iface := range o.Snapshot.Interfaces {
+		ref := domain.InventoryInterfaceReference{Scope: o.Scope, Source: o.Source, InterfaceID: iface.InterfaceID}
+		confirmed, err := domain.BuildInventoryInterfaceConfirmation(domain.InventoryConfirmationRequest{Reference: ref, OperationID: "confirm",
+			ObservationSHA256: policyDigest(frozen)}, proof, "actor", 1, stamp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base.Catalog.InterfaceIdentities[ref.Digest()] = domain.InventoryInterfaceIdentityView{State: domain.InventoryIdentityConfirmed, Confirmation: &confirmed}
+	}
+	return base
 }

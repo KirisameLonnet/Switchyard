@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"net/netip"
 	"reflect"
 	"slices"
 
@@ -14,7 +15,10 @@ import (
 	"switchyard/internal/platform/openwrt"
 )
 
-type OpenWrtInventoryCollector struct{ Linux LinuxInventoryCollector }
+type OpenWrtInventoryCollector struct {
+	Linux          LinuxInventoryCollector
+	PreparedPolicy *domain.OpenWrtPolicyPreparation
+}
 
 func (c OpenWrtInventoryCollector) Collect(ctx context.Context) (NativeInventoryCensus, error) {
 	var empty NativeInventoryCensus
@@ -34,6 +38,7 @@ func (c OpenWrtInventoryCollector) Collect(ctx context.Context) (NativeInventory
 		return empty, openwrt.ErrChanged
 	}
 	projected := projectOpenWrtInventory(native, kernel)
+	projected.Forwarding = c.observeTerminalPolicy(ctx, projected.Interfaces)
 	if kernel.Clients != nil {
 		if kernel.Clients.automatic {
 			projected.Clients = projectPassiveOpenWrtClients(native, kernel.Clients)
@@ -68,6 +73,69 @@ func (c OpenWrtInventoryCollector) Collect(ctx context.Context) (NativeInventory
 		}
 	}
 	return projected, nil
+}
+
+func (c OpenWrtInventoryCollector) observeTerminalPolicy(ctx context.Context, interfaces []NativeInventoryInterface) []nativeForwardingSample {
+	p := c.PreparedPolicy
+	if p == nil || len(p.Candidate.Program.Routing.Routes) == 0 {
+		return nil
+	}
+	digest, err := openwrt.ObserveStagedPolicy(ctx, *p)
+	if err != nil {
+		return nil
+	}
+	indexes := make(map[string]uint32, len(interfaces))
+	for _, iface := range interfaces {
+		indexes[iface.Interface.NativeName] = iface.kernelIndex
+	}
+	type packetKey struct {
+		source, destination netip.Addr
+		ingress             uint32
+	}
+	type pathPair struct{ forward, reply nativeForwardingSample }
+	var order []packetKey
+	paths := map[packetKey]pathPair{}
+	ambiguous := map[packetKey]bool{}
+	for i, route := range p.Candidate.Program.Routing.Routes {
+		if route.LastSource() != route.Source || route.LastDestination() != route.Destination || route.Source == route.Destination {
+			continue
+		}
+		path := p.Candidate.Paths[i]
+		in, out := indexes[path.IngressNetwork], indexes[path.Path.EgressNetwork]
+		if in == 0 || out == 0 || in == out {
+			continue
+		}
+		replyPrefix := path.Path.Reply.IPv4
+		if route.Source.Is6() {
+			replyPrefix = path.Path.Reply.IPv6
+		}
+		forward := domain.InventoryForwardingSample{Source: route.Source, Destination: route.Destination, Table: route.Table,
+			Prefix: netip.PrefixFrom(route.Destination, 0).Masked(), Gateway: route.Gateway,
+			Model: domain.InventoryForwardingOpenWrtTerminalModel, NativeSHA256: digest}
+		reply := domain.InventoryForwardingSample{Source: route.Destination, Destination: route.Source, Table: 254, Prefix: replyPrefix,
+			Model: domain.InventoryForwardingOpenWrtTerminalModel, NativeSHA256: digest}
+		key := packetKey{route.Source, route.Destination, in}
+		pair := pathPair{nativeForwardingSample{source: in, outgoing: out, sample: forward},
+			nativeForwardingSample{source: out, outgoing: in, sample: reply}}
+		if previous, known := paths[key]; known {
+			ambiguous[key] = ambiguous[key] || previous != pair
+		} else {
+			paths[key] = pair
+			order = append(order, key)
+		}
+	}
+	var result []nativeForwardingSample
+	for _, key := range order {
+		if ambiguous[key] {
+			continue
+		}
+		if len(result)+2 > domain.MaxInventoryForwardingSamples {
+			break
+		}
+		pair := paths[key]
+		result = append(result, pair.forward, pair.reply)
+	}
+	return result
 }
 
 func projectPassiveOpenWrtClients(native openwrt.NativeInventory, kernel *NativeClientCensus) *NativeClientCensus {
@@ -111,6 +179,7 @@ func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInvent
 		item := domain.InventoryInterface{Identity: domain.InventoryInterfaceUncertain, NativeConfigID: logical.ConfigurationID, NativeName: logical.Name,
 			NativeDescription: logical.Description, AddressFamilies: []string{}, Link: domain.InventoryLinkUnknown}
 		continuity := ""
+		var kernelIndex uint32
 		if state := logical.Runtime; state != nil {
 			device, found := byName[state.L3Device]
 			if found {
@@ -122,6 +191,9 @@ func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInvent
 				if state.Up && state.Available && !state.Pending {
 					item.Link = device.Interface.Link
 					if logical.ConfigurationID != "" && !state.Dynamic {
+						if len(byDevice[state.L3Device]) == 1 {
+							kernelIndex = device.kernelIndex
+						}
 						if state.Protocol == "wireguard" && len(byDevice[state.L3Device]) == 1 {
 							item.WireGuard = device.Interface.WireGuard
 						}
@@ -149,7 +221,7 @@ func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInvent
 			digest := sha256.Sum256([]byte(kernel.BootID + "/" + logical.Name + "/" + logical.ConfigurationID + "/" + continuity))
 			continuity = hex.EncodeToString(digest[:])
 		}
-		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: continuity, Interface: item})
+		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: continuity, Interface: item, kernelIndex: kernelIndex})
 	}
 	return result
 }

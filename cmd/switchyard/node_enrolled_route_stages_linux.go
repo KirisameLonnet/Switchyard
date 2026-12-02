@@ -16,6 +16,7 @@ import (
 	"switchyard/internal/agent"
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/openwrt"
 )
 
 type enrolledRouteProfile struct {
@@ -76,6 +77,24 @@ func readEnrolledRouteProfile(directory string) (*enrolledRouteProfile, error) {
 }
 
 func enrolledInventoryCollectorConfig(directory string, platform v1.NodeEnrollmentPlatform, raw json.RawMessage) (json.RawMessage, error) {
+	if platform == v1.NodeEnrollmentPlatform_NODE_ENROLLMENT_PLATFORM_OPENWRT {
+		raw, err := nativeInventoryInspectionConfig(raw)
+		if err != nil {
+			return nil, err
+		}
+		path := filepath.Join(directory, enrolledOpenWrtPreparationFile)
+		var prepared domain.OpenWrtPolicyPreparation
+		if !privateEnrolledPolicySettings(directory, path) ||
+			readAuthorizeInput(path, &prepared, domain.EnrolledPolicyAssignmentLimit) != nil {
+			return raw, nil
+		}
+		var config openWrtInventoryConfig
+		if err := decodeInventoryCollector(raw, &config); err != nil {
+			return nil, err
+		}
+		config.PreparedPolicy = &prepared
+		return json.Marshal(config)
+	}
 	if platform != v1.NodeEnrollmentPlatform_NODE_ENROLLMENT_PLATFORM_LINUX {
 		return nativeInventoryInspectionConfig(raw)
 	}
@@ -105,9 +124,22 @@ func enrolledInventoryCollectorConfig(directory string, platform v1.NodeEnrollme
 	return nativeInventoryInspectionConfig(raw)
 }
 
-func enrolledRouteStageConfig(_ context.Context, directory string, state localEnrollmentState, _ *v1.NodeCredential,
+func enrolledRouteStageConfig(ctx context.Context, directory string, state localEnrollmentState, credential *v1.NodeCredential,
 	scope domain.NodeRecoveryScope,
 ) (nodeStageFollowConfig, bool) {
+	if state.Platform == string(domain.NodeEnrollmentOpenWrt) && scope.NamespaceID == "root" {
+		return openWrtRouteStageFollowConfig(scope, func(ctx context.Context) (openwrt.ManagementPath, error) {
+			census, err := openwrt.ReadInventory(ctx)
+			if err != nil {
+				return openwrt.ManagementPath{}, err
+			}
+			links, err := enrolledOpenWrtLinks(census)
+			if err != nil {
+				return openwrt.ManagementPath{}, err
+			}
+			return discoverEnrolledManagement(ctx, state, credential, links)
+		}), true
+	}
 	if state.Platform != string(domain.NodeEnrollmentLinux) {
 		return nodeStageFollowConfig{}, false
 	}
@@ -116,4 +148,34 @@ func enrolledRouteStageConfig(_ context.Context, directory string, state localEn
 		return nodeStageFollowConfig{}, false
 	}
 	return linuxRouteStageFollowConfig(scope, profile.RoutedExecutor), true
+}
+
+func openWrtRouteStageFollowConfig(scope domain.NodeRecoveryScope,
+	managementPath func(context.Context) (openwrt.ManagementPath, error),
+) nodeStageFollowConfig {
+	result := nodeStageFollowConfig{scope: scope, platform: string(compiler.RoutePlatformOpenWrt)}
+	for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress} {
+		result.handlers = append(result.handlers, nodeStageHandler{stage, agent.PrepareOpenWrtRouteStage, agent.RefreshOpenWrtRouteStage})
+	}
+	result.handlers = append(result.handlers, nodeStageHandler{stage: domain.ActivateIngress,
+		prepare: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+			authorize func(context.Context) ([]byte, error),
+		) (domain.SignedRouteStageReceipt, error) {
+			management, err := managementPath(ctx)
+			if err != nil {
+				return domain.SignedRouteStageReceipt{}, err
+			}
+			return agent.ActivateOpenWrtRouteIngress(ctx, management, permit, key, authorize)
+		},
+		observe: func(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+			authorize func(context.Context, domain.SignedRouteStageReceipt) ([]byte, error),
+		) (domain.SignedRouteStageObservation, error) {
+			management, err := managementPath(ctx)
+			if err != nil {
+				return domain.SignedRouteStageObservation{}, err
+			}
+			return agent.RefreshOpenWrtRouteActivation(ctx, management, permit, key, authorize)
+		},
+	})
+	return result
 }

@@ -1,0 +1,96 @@
+package compiler
+
+import (
+	"reflect"
+	"slices"
+
+	"switchyard/internal/domain"
+)
+
+func (c OpenWrtPolicyCapabilities) scope() RouteScope {
+	return RouteScope{c.Model.NodeID, c.Model.NamespaceID}
+}
+
+func readStagedOpenWrtPolicies(tenant string, snapshot domain.Snapshot, policy domain.Policy, pins []MeshPathPin) ([]OpenWrtPolicyCapabilities, error) {
+	data, err := decodeMixedMeshCapabilities(snapshot)
+	if err != nil {
+		return nil, err
+	}
+	if !validStagedOpenWrtPolicies(tenant, policy, pins, data.OpenWrt) {
+		return nil, CompileDiagnostic{Code: "native-preparation-required", Field: "capabilities.openWrt",
+			Details: "OpenWrt requires exact native preparation for the selected terminal exit and its return path"}
+	}
+	return data.OpenWrt, nil
+}
+
+func separateStagedOpenWrtNodes(release mixedRouteCompilationV2) bool {
+	for _, plan := range release.OpenWrt {
+		node := plan.Model.NodeID
+		if slices.ContainsFunc(release.Linux, func(p LinuxStagedPlan) bool { return p.scope().NodeID == node }) ||
+			slices.ContainsFunc(release.OPNsense, func(p OPNsenseStagedPlan) bool { return p.Native.NodeID == node }) {
+			return false
+		}
+	}
+	return true
+}
+
+func validStagedOpenWrtPolicy(tenant string, plan OpenWrtPolicyCapabilities) bool {
+	return plan.Bootstrap == nil && plan.Model.NamespaceID == "root" && plan.Model.RemovalOf == "" &&
+		len(plan.Preparation.Candidate.Program.Routing.Routes) != 0 && validOpenWrtPolicyCapabilities(tenant, plan)
+}
+
+func validStagedOpenWrtPolicies(tenant string, policy domain.Policy, pins []MeshPathPin, plans []OpenWrtPolicyCapabilities) bool {
+	seen := map[string]bool{}
+	for _, plan := range plans {
+		if !validStagedOpenWrtPolicy(tenant, plan) || seen[plan.Model.NodeID] {
+			return false
+		}
+		seen[plan.Model.NodeID] = true
+		program, err := CompileOpenWrtPolicyProgram(tenant, policy, plan.Model)
+		if err != nil || !reflect.DeepEqual(program, plan.Preparation.Candidate.Program) {
+			return false
+		}
+		scope := plan.scope()
+		hits := make([]bool, len(program.Routing.Routes))
+		for _, pin := range pins {
+			forward := slices.Index(pin.Forward, scope)
+			reply := slices.Index(pin.Return, scope)
+			if forward < 0 && reply < 0 {
+				continue
+			}
+			matched := false
+			for i := range program.Routing.Routes {
+				if matchesStagedOpenWrtRoute(plan.Preparation, i, pin, forward, reply) {
+					hits[i], matched = true, true
+				}
+			}
+			if !matched {
+				return false
+			}
+		}
+		if slices.Contains(hits, false) {
+			return false
+		}
+	}
+	return true
+}
+
+func matchesStagedOpenWrtRoute(p domain.OpenWrtPolicyPreparation, i int, pin MeshPathPin, forward, reply int) bool {
+	// Terminal activation depends on an earlier node's ingress protection.
+	// The netifd lease proves a direct main-table return for this host pair.
+	if pin.Terminal != RoutePlatformOpenWrt || pin.TerminalProof != p.RoutingDigest || forward < 1 || forward != len(pin.Forward)-1 || reply != 0 ||
+		len(pin.ForwardNative) != len(pin.Forward) || len(pin.ReturnNative) != len(pin.Return) {
+		return false
+	}
+	fwd, ret := pin.ForwardNative[forward], pin.ReturnNative[reply]
+	path, route := p.Candidate.Paths[i], p.Candidate.Program.Routing.Routes[i]
+	returnPrefix := path.Path.Reply.IPv4
+	if pin.Source.Is6() {
+		returnPrefix = path.Path.Reply.IPv6
+	}
+	return route.SubjectID == pin.SubjectID && route.EgressID == pin.EgressID &&
+		route.Source == pin.Source && route.LastSource() == pin.Source &&
+		route.Destination == pin.Destination && route.LastDestination() == pin.Destination &&
+		path.IngressNetwork == fwd.Ingress && path.Path.EgressNetwork == fwd.Egress && route.Gateway == fwd.Gateway &&
+		ret.Ingress == fwd.Egress && ret.Egress == fwd.Ingress && !ret.Gateway.IsValid() && returnPrefix == ret.Prefix
+}

@@ -116,6 +116,11 @@ func readPublishedTrafficPlan(raw []byte, tenant, resource, hash, node, namespac
 				return publishedTrafficPlan{pfTraceSources(native.Native), wrap}, "", nil
 			}
 		}
+		for _, native := range verified.OpenWrt {
+			if native.scope() == scope {
+				return publishedTrafficPlan{native.Model.Sources, wrap}, "", nil
+			}
+		}
 	case header.SchemaVersion == OpenWrtPolicyReleaseSchema:
 		verified, err := VerifyOpenWrtPolicyRelease(raw, tenant, hash)
 		if err != nil {
@@ -123,17 +128,8 @@ func readPublishedTrafficPlan(raw []byte, tenant, resource, hash, node, namespac
 		}
 		program := verified.NativePlan.Preparation.Candidate.Program
 		if program.Routing.NodeID == node && program.Routing.NamespaceID == namespace {
-			effective, err := OpenWrtEffectiveRouting(program)
-			if err != nil {
-				return plan, "", err
-			}
 			return publishedTrafficPlan{program.Routing.ManagedSources, func(p CompiledPacket) (PublishedTraffic, error) {
-				if !publishedDestination(program.Scope, p.Flow.Destination) {
-					return PublishedTraffic{}, ErrUnprovenIngress
-				}
-				e, err := explainRoutedTraffic(hash, verified.Inputs, verified.IR, LinuxHostNativePlan{Program: effective}, p)
-				// fw4 expands the scoped acceptance rules in a different order.
-				e.NativeRules = nil
+				e, err := explainOpenWrtPolicyProgram(hash, verified.Inputs, verified.IR, program, p)
 				result := PublishedTraffic{Explanation: e}
 				if e.Route != nil {
 					result.EgressID, result.EgressInterface = e.Route.EgressID, e.Route.Egress

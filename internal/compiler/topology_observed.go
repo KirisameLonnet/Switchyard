@@ -136,7 +136,10 @@ func collectObservedRoutes(authorityID string, now time.Time, request ObservedTo
 			}
 			proof := view.LastObservation
 			o := proof.Observation
-			if !o.FreshAt(now) || o.Source.Kind != domain.InventoryLinuxNetlink {
+			if !o.FreshAt(now) || (o.Source.Kind != domain.InventoryLinuxNetlink && o.Source.Kind != domain.InventoryOpenWrtNetifd) {
+				continue
+			}
+			if o.Source.Kind == domain.InventoryOpenWrtNetifd && o.Scope.NodeRecoveryScope != request.Exit.Scope {
 				continue
 			}
 			// The link discovery pass has already checked signature, epoch,
@@ -149,6 +152,15 @@ func collectObservedRoutes(authorityID string, now time.Time, request ObservedTo
 				}
 			}
 			for _, sample := range o.Snapshot.Forwarding {
+				if !sample.MatchesSource(o.Source.Kind) {
+					continue
+				}
+				if o.Source.Kind == domain.InventoryOpenWrtNetifd {
+					if sample.Source == source && sample.OutgoingID != request.Exit.InterfaceID ||
+						sample.Source == dest && sample.IngressID != request.Exit.InterfaceID {
+						continue
+					}
+				}
 				if sample.Source != source || sample.Destination != dest {
 					if sample.Source != dest || sample.Destination != source {
 						continue

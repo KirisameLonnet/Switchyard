@@ -19,13 +19,14 @@ type StagedRouteScope struct {
 // StagedRouteNodeArtifact exposes one scope's native program and the global
 // stage identities required to verify it against the authorized PlanHash.
 type StagedRouteNodeArtifact struct {
-	SchemaVersion string                  `json:"schemaVersion"`
-	Inputs        domain.SnapshotManifest `json:"inputs"`
-	IRDigest      string                  `json:"irSha256"`
-	Scopes        []StagedRouteScope      `json:"scopes"`
-	Steps         []domain.NativePlanStep `json:"steps"`
-	Linux         *LinuxStagedPlan        `json:"linux,omitempty"`
-	OPNsense      *OPNsenseStagedPlan     `json:"opnsense,omitempty"`
+	SchemaVersion string                     `json:"schemaVersion"`
+	Inputs        domain.SnapshotManifest    `json:"inputs"`
+	IRDigest      string                     `json:"irSha256"`
+	Scopes        []StagedRouteScope         `json:"scopes"`
+	Steps         []domain.NativePlanStep    `json:"steps"`
+	Linux         *LinuxStagedPlan           `json:"linux,omitempty"`
+	OPNsense      *OPNsenseStagedPlan        `json:"opnsense,omitempty"`
+	OpenWrt       *OpenWrtPolicyCapabilities `json:"openWrt,omitempty"`
 }
 
 // StagedRouteStep names the independently verifiable scope and exact step.
@@ -44,10 +45,14 @@ type StagedRouteOperation struct {
 // It is stable across releases and does not establish authorization.
 func StagedRouteStepID(scope StagedRouteScope, stage domain.NativeStage) string {
 	if !stage.IsRouteStage() || !validPlanID(scope.NodeID) || !validPlanID(scope.NamespaceID) ||
-		scope.Platform != RoutePlatformLinux && scope.Platform != RoutePlatformOPNsense {
+		!stagedRoutePlatform(scope.Platform) {
 		return ""
 	}
 	return mixedStageID(scope.Platform, mixedStageRef{scope.RouteScope, stage})
+}
+
+func stagedRoutePlatform(platform RoutePlatform) bool {
+	return platform == RoutePlatformLinux || platform == RoutePlatformOPNsense || platform == RoutePlatformOpenWrt
 }
 
 // StagedRouteReleaseSteps identifies the verified installation steps in their
@@ -69,6 +74,9 @@ func StagedRouteReleaseSteps(raw []byte, tenant, hash string) ([]StagedRouteStep
 	}
 	for _, plan := range release.OPNsense {
 		add(RoutePlatformOPNsense, plan.Native.scope())
+	}
+	for _, plan := range release.OpenWrt {
+		add(RoutePlatformOpenWrt, plan.scope())
 	}
 	steps := make([]StagedRouteStep, 0, len(release.Steps))
 	for _, step := range release.Steps {
@@ -123,7 +131,15 @@ func ProjectStagedRouteNodeArtifact(raw []byte, tenant string, scope StagedRoute
 			result.OPNsense = plan
 		}
 	}
-	if result.Linux == nil && result.OPNsense == nil {
+	for i := range release.OpenWrt {
+		plan := &release.OpenWrt[i]
+		local := StagedRouteScope{RouteScope: plan.scope(), Platform: RoutePlatformOpenWrt}
+		result.Scopes = append(result.Scopes, local)
+		if local == scope {
+			result.OpenWrt = plan
+		}
+	}
+	if result.Linux == nil && result.OPNsense == nil && result.OpenWrt == nil {
 		return nil, ErrInvalidPlan
 	}
 	slices.SortFunc(result.Scopes, func(a, b StagedRouteScope) int { return compareHostScopes(a.RouteScope, b.RouteScope) })
@@ -175,7 +191,7 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 	var program any
 	switch scope.Platform {
 	case RoutePlatformLinux:
-		if candidate.Linux == nil || candidate.OPNsense != nil || candidate.Linux.scope() != scope.RouteScope {
+		if candidate.Linux == nil || candidate.OPNsense != nil || candidate.OpenWrt != nil || candidate.Linux.scope() != scope.RouteScope {
 			return "", ErrInvalidPlan
 		}
 		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler {
@@ -192,12 +208,18 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 		}
 		program = candidate.Linux
 	case RoutePlatformOPNsense:
-		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler || candidate.OPNsense == nil || candidate.Linux != nil || candidate.OPNsense.Native.scope() != scope.RouteScope ||
+		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler || candidate.OPNsense == nil || candidate.Linux != nil || candidate.OpenWrt != nil || candidate.OPNsense.Native.scope() != scope.RouteScope ||
 			len(candidate.OPNsense.Native.PrerequisiteScopes) != 0 || !validMixedPFProgram(candidate.OPNsense.Native, tenant) ||
 			!validMixedPFReturns(tenant, *candidate.OPNsense) || !candidate.OPNsense.validLinuxTransitReferences(candidate.Steps) {
 			return "", ErrInvalidPlan
 		}
 		program = candidate.OPNsense
+	case RoutePlatformOpenWrt:
+		if candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV3 || candidate.OpenWrt == nil || candidate.Linux != nil || candidate.OPNsense != nil ||
+			candidate.OpenWrt.scope() != scope.RouteScope || !validStagedOpenWrtPolicy(tenant, *candidate.OpenWrt) {
+			return "", ErrInvalidPlan
+		}
+		program = candidate.OpenWrt
 	default:
 		return "", ErrInvalidPlan
 	}
@@ -213,7 +235,7 @@ func stagedRouteStepOwners(candidate StagedRouteNodeArtifact, local StagedRouteS
 	owners := make(map[string]StagedRouteStep, len(candidate.Steps))
 	for i, scope := range candidate.Scopes {
 		if !validPlanID(scope.NodeID) || !validPlanID(scope.NamespaceID) ||
-			(scope.Platform != RoutePlatformLinux && scope.Platform != RoutePlatformOPNsense) ||
+			!stagedRoutePlatform(scope.Platform) || scope.Platform == RoutePlatformOpenWrt && candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV3 ||
 			i > 0 && (compareHostScopes(candidate.Scopes[i-1].RouteScope, scope.RouteScope) >= 0 ||
 				candidate.Scopes[i-1].NodeID == scope.NodeID && candidate.Scopes[i-1].Platform != scope.Platform) {
 			return nil, ErrInvalidPlan

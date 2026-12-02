@@ -17,6 +17,8 @@ func enrolledStagePlatform(platform domain.NodeEnrollmentPlatform) compiler.Rout
 		return compiler.RoutePlatformLinux
 	case domain.NodeEnrollmentOPNsense:
 		return compiler.RoutePlatformOPNsense
+	case domain.NodeEnrollmentOpenWrt:
+		return compiler.RoutePlatformOpenWrt
 	default:
 		return ""
 	}

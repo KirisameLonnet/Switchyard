@@ -189,7 +189,11 @@ func (plan LinuxStagedPlan) validReturn(tenant string, steps []domain.NativePlan
 			return false
 		}
 		for _, scope := range path.Consumers {
-			consumer := mixedStageID(RoutePlatformLinux, mixedStageRef{scope, domain.PrepareReturn})
+			platform := RoutePlatformLinux
+			if path.OpenWrtConsumer != nil && scope == *path.OpenWrtConsumer {
+				platform = RoutePlatformOpenWrt
+			}
+			consumer := mixedStageID(platform, mixedStageRef{scope, domain.PrepareReturn})
 			if !missing[consumer] {
 				return false
 			}

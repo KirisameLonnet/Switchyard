@@ -91,7 +91,13 @@ func (s *Store) meshNamedEgressGuards(ctx context.Context, path compiler.MeshRou
 	stored, valid := decodeEgressRegistration(rows[0], controller.AtomicIntentRead{TenantID: tenant, ResourceID: resource})
 	ref := stored.Record.Evidence.Selection.Interface
 	if !valid || stored.Record.Archived || stored.Record.Revision != path.EgressRevision ||
-		ref.Scope.NodeRecoveryScope != path.Request.Exit.Scope || ref.InterfaceID != path.Request.Exit.InterfaceID || ref.Source.Kind != domain.InventoryLinuxNetlink {
+		ref.Scope.NodeRecoveryScope != path.Request.Exit.Scope || ref.InterfaceID != path.Request.Exit.InterfaceID ||
+		(ref.Source.Kind != domain.InventoryLinuxNetlink && ref.Source.Kind != domain.InventoryOpenWrtNetifd) ||
+		!slices.ContainsFunc(path.Reports, func(report compiler.MeshNativeReports) bool {
+			return report.Signer.Scope == ref.Scope.NodeRecoveryScope && slices.ContainsFunc(report.Observations, func(view domain.InventoryObservationView) bool {
+				return view.LastObservation != nil && view.LastObservation.Observation.Source == ref.Source
+			})
+		}) {
 		return nil, meshEvidenceChanged()
 	}
 	return []clientv3.Cmp{recordCondition(key, rows[0]), recordCondition(archive, nil)}, nil
@@ -112,6 +118,14 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 	}
 	if current.Generation == 0 || current.Generation == math.MaxUint64 {
 		return 0, meshPreparationUnavailable()
+	}
+	if hasOpenWrtTerminal(path) {
+		terminal, pins, err := s.loadMeshOpenWrtPreparation(ctx, req, path.Request.Exit.Scope)
+		if err != nil {
+			return 0, err
+		}
+		path.OpenWrt = &terminal
+		conditions = append(conditions, pins...)
 	}
 	prepared, err := compiler.PrepareMixedMeshInputs(current, path, time.Now())
 	if err != nil {
