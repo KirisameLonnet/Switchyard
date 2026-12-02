@@ -38,14 +38,18 @@ func enrolledInventoryCollectorConfig(directory string, platform v1.NodeEnrollme
 		ForwardingProbes []opnsense.MeshOriginProbe `json:"forwardingProbes"`
 	}
 	path := filepath.Join(directory, "route-executor.json")
-	if !privateEnrolledPolicySettings(directory, path) || readAuthorizeInput(path, &profile, 128<<10) != nil || len(profile.ForwardingProbes) == 0 {
-		return nativeInventoryInspectionConfig(raw)
-	}
 	var collector agent.OPNsenseInventoryCollector
 	if err := decodeInventoryCollector(raw, &collector); err != nil {
 		return nil, err
 	}
-	collector.ForwardingProbes = profile.ForwardingProbes
+	if privateEnrolledPolicySettings(directory, path) && readAuthorizeInput(path, &profile, 128<<10) == nil && len(profile.ForwardingProbes) != 0 {
+		collector.ForwardingProbes = profile.ForwardingProbes
+	}
+	path = filepath.Join(directory, enrolledOPNsensePreparationFile)
+	var prepared domain.OPNsensePolicyPreparation
+	if privateEnrolledPolicySettings(directory, path) && readAuthorizeInput(path, &prepared, domain.EnrolledPolicyAssignmentLimit) == nil {
+		collector.PreparedPolicy = &prepared
+	}
 	return json.Marshal(collector)
 }
 

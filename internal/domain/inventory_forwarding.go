@@ -13,6 +13,39 @@ const MaxInventoryForwardingSamples = 32
 const InventoryForwardingLinuxModel = "linux-fib-untranslated.v1"
 const InventoryForwardingOpenWrtTerminalModel = "openwrt-fw4-terminal-lease.v1"
 const InventoryForwardingOPNsenseOriginModel = "opnsense-pf-origin-lease.v1"
+const InventoryForwardingOPNsensePreparedModel = "opnsense-pf-prepared-origin.v1"
+
+// InventoryOPNsensePreparedPath attests a proposed exact pass under an
+// existing PF policy reservation. It makes no claim that the pass is active.
+type InventoryOPNsensePreparedPath struct {
+	PreparationDigest string              `json:"preparationSha256"`
+	RuleUUID          string              `json:"ruleUuid"`
+	Protocol          uint8               `json:"protocol"`
+	DestinationPort   uint16              `json:"destinationPort"`
+	Destination       netip.Addr          `json:"destination"`
+	NextHop           OPNsenseReturnRoute `json:"nextHop"`
+	Return            OPNsenseReturnRoute `json:"return"`
+}
+
+func (p InventoryOPNsensePreparedPath) Valid() bool {
+	return proofDigest(p.PreparationDigest) && opnsenseRuleUUID.MatchString(p.RuleUUID) &&
+		(p.Protocol == 6 || p.Protocol == 17) && p.DestinationPort > 0 && forwardingHost(p.Destination) &&
+		p.NextHop.Valid() && !p.NextHop.Gateway.IsValid() && p.Return.Valid() &&
+		p.NextHop.Device != p.Return.Device && p.Destination.BitLen() == p.Return.Destination.BitLen() &&
+		p.Destination.BitLen() == p.NextHop.Destination.BitLen() && p.Destination != p.Return.Destination
+}
+
+func (p InventoryOPNsensePreparedPath) Digest() string {
+	raw, _ := json.Marshal(p)
+	hash := sha256.Sum256(append([]byte("switchyard.opnsense-prepared-path.v1\x00"), raw...))
+	return hex.EncodeToString(hash[:])
+}
+
+func (p OPNsensePolicyPreparation) Digest() string {
+	raw, _ := json.Marshal(p)
+	hash := sha256.Sum256(append([]byte("switchyard.opnsense-mesh-preparation.v1\x00"), raw...))
+	return hex.EncodeToString(hash[:])
+}
 
 type InventoryOPNsensePath struct {
 	Rule    OPNsenseRuleEvidence `json:"rule"`
@@ -36,22 +69,38 @@ func (p InventoryOPNsensePath) Digest() string {
 // InventoryForwardingSample is one exact forwarded host lookup. A terminal
 // lease is scoped to a verified prepared fw4 policy and cannot prove transit.
 type InventoryForwardingSample struct {
-	Source       netip.Addr            `json:"source"`
-	Destination  netip.Addr            `json:"destination"`
-	IngressID    string                `json:"ingressId"`
-	OutgoingID   string                `json:"outgoingId"`
-	Table        uint32                `json:"table"`
-	Prefix       netip.Prefix          `json:"selectedPrefix"`
-	Gateway      netip.Addr            `json:"gateway,omitzero"`
-	Model        string                `json:"model"`
-	NativeSHA256 string                `json:"nativeSha256"`
-	OPNsense     InventoryOPNsensePath `json:"opnsense,omitzero"`
+	Source           netip.Addr                    `json:"source"`
+	Destination      netip.Addr                    `json:"destination"`
+	IngressID        string                        `json:"ingressId"`
+	OutgoingID       string                        `json:"outgoingId"`
+	Table            uint32                        `json:"table"`
+	Prefix           netip.Prefix                  `json:"selectedPrefix"`
+	Gateway          netip.Addr                    `json:"gateway,omitzero"`
+	Model            string                        `json:"model"`
+	NativeSHA256     string                        `json:"nativeSha256"`
+	OPNsense         InventoryOPNsensePath         `json:"opnsense,omitzero"`
+	PreparedOPNsense InventoryOPNsensePreparedPath `json:"preparedOpnsense,omitzero"`
 }
 
 func CompareInventoryForwarding(a, b InventoryForwardingSample) int {
+	protocolA, portA := a.OPNsenseTransport()
+	protocolB, portB := b.OPNsenseTransport()
 	return cmp.Or(a.Source.Compare(b.Source), a.Destination.Compare(b.Destination), cmp.Compare(a.IngressID, b.IngressID),
-		cmp.Compare(a.OPNsense.Rule.Rule.Protocol, b.OPNsense.Rule.Rule.Protocol),
-		cmp.Compare(a.OPNsense.Rule.Rule.DestinationPort, b.OPNsense.Rule.Rule.DestinationPort))
+		cmp.Compare(protocolA, protocolB), cmp.Compare(portA, portB))
+}
+
+func (s InventoryForwardingSample) OPNsenseTransport() (uint8, uint16) {
+	if s.Model == InventoryForwardingOPNsensePreparedModel {
+		return s.PreparedOPNsense.Protocol, s.PreparedOPNsense.DestinationPort
+	}
+	switch s.OPNsense.Rule.Rule.Protocol {
+	case "tcp":
+		return 6, s.OPNsense.Rule.Rule.DestinationPort
+	case "udp":
+		return 17, s.OPNsense.Rule.Rule.DestinationPort
+	default:
+		return 0, 0
+	}
 }
 
 func validForwardingSamples(samples []InventoryForwardingSample, interfaces []InventoryInterface) bool {
@@ -94,13 +143,28 @@ func (s InventoryForwardingSample) MatchesSource(source InventorySourceKind) boo
 	case InventoryOpenWrtNetifd:
 		return s.Model == InventoryForwardingOpenWrtTerminalModel
 	case InventoryOPNsenseConfigd:
-		return s.Model == InventoryForwardingOPNsenseOriginModel
+		return s.Model == InventoryForwardingOPNsenseOriginModel || s.Model == InventoryForwardingOPNsensePreparedModel
 	default:
 		return false
 	}
 }
 
 func (s InventoryForwardingSample) validNativeModel(ingress, outgoing InventoryInterface) bool {
+	if s.Model == InventoryForwardingOPNsensePreparedModel {
+		p := s.PreparedOPNsense
+		if s.Table != 0 || s.OPNsense != (InventoryOPNsensePath{}) || !p.Valid() || p.Digest() != s.NativeSHA256 {
+			return false
+		}
+		if s.Source == p.Return.Destination && s.Destination == p.Destination {
+			return ingress.NativeName == p.Return.Device && outgoing.NativeName == p.NextHop.Device &&
+				s.Gateway == p.NextHop.Destination && s.Prefix == netip.PrefixFrom(p.Destination, p.Destination.BitLen())
+		}
+		return s.Source == p.Destination && s.Destination == p.Return.Destination && ingress.NativeName == p.NextHop.Device &&
+			outgoing.NativeName == p.Return.Device && s.Gateway == p.Return.Gateway && s.Prefix == p.Return.Prefix
+	}
+	if s.PreparedOPNsense != (InventoryOPNsensePreparedPath{}) {
+		return false
+	}
 	if s.Model != InventoryForwardingOPNsenseOriginModel {
 		return s.Table != 0 && s.OPNsense == (InventoryOPNsensePath{}) &&
 			(s.MatchesSource(InventoryLinuxNetlink) || s.MatchesSource(InventoryOpenWrtNetifd))

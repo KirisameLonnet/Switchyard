@@ -85,6 +85,10 @@ func bindMeshPath(tenant string, input MeshRouteInput) (MeshPathPin, error) {
 }
 
 func pinObservedMeshPath(input MeshRouteInput, plan ObservedTopologyPlan) (MeshPathPin, error) {
+	if plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel {
+		return MeshPathPin{}, mixedPathDiagnostic(RouteScope{input.Request.Origin.Scope.NodeID, input.Request.Origin.Scope.NamespaceID},
+			"the proposed PF origin does not have a staged native installation")
+	}
 	var empty MeshPathPin
 	pin := MeshPathPin{SubjectID: input.Request.SubjectID, EgressID: input.EgressID, Source: input.Request.Class.Source.First,
 		Destination: input.Request.Class.Destination.First, Forward: meshScopes(plan.ForwardScopes), Return: meshScopes(plan.ReturnScopes),

@@ -70,7 +70,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
   }, [tenantId, nodeId]);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (finding?.state !== 'observed') return;
+    if (finding?.state !== 'observed' && finding?.state !== 'proposed') return;
     const remaining = Date.parse(finding.verifiedUntil ?? '') - Date.now();
     if (!Number.isFinite(remaining) || remaining <= 0) {
       setExpired(true);
@@ -114,6 +114,7 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
 
   const editablePolicies = resources.filter(item => item.kind === 'policy' && item.revision !== undefined &&
     (item.availability === 'ready' || item.availability === 'unpublished') && item.operations.includes('commit-intent'));
+  const hasPath = finding?.state === 'observed' || finding?.state === 'proposed';
 
   return <section className="sy-surface sy-install-detail">
     <h2>核对设备出口路径</h2>
@@ -139,9 +140,10 @@ export function TopologyPathCheck({ tenantId, resources, initialNode }: { tenant
     {problem !== undefined && <InlineStateBanner status="unknown" title={problem instanceof ControlError && problem.status === 400 ?
       '请检查目的 IP 与设备地址是否为同一 IP 类型，以及端口是否有效' : controlMessage(problem)} />}
     {finding?.state === 'unavailable' && <InlineStateBanner status="unknown" title={reasons[finding.reason ?? ''] || '暂时无法核对路径'} />}
-    {finding?.state === 'observed' && expired && <InlineStateBanner status="stale" title="路由回报已过期，请重新核对" />}
-    {finding?.state === 'observed' && !expired && <div className="sy-binding-flow">
-      <InlineStateBanner status="confirmed" title="已核对当前路由"
+    {hasPath && expired && <InlineStateBanner status="stale" title="路由回报已过期，请重新核对" />}
+    {hasPath && !expired && <div className="sy-binding-flow">
+      <InlineStateBanner status={finding.state === 'proposed' ? 'pending' : 'confirmed'}
+        title={finding.state === 'proposed' ? '已核对拟用路径，策略尚未安装' : '已核对当前路由'}
         actions={checkedFlow && editablePolicies.length > 0 ? <Button onClick={() => setPreparing(true)}>为策略准备路径</Button> : undefined} />
       <dl className="sy-detail-list">
         <div><dt>去程</dt><dd>{path(finding.forward)}</dd></div>

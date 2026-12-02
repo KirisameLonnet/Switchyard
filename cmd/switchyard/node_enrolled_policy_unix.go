@@ -63,6 +63,7 @@ type enrolledPolicyInstallStatus struct {
 const enrolledManualPolicyProfile = "device-policy.json"
 const enrolledDerivedPolicyProfile = "device-policy.auto.json"
 const enrolledOpenWrtPreparationFile = "openwrt-path-prepared.json"
+const enrolledOPNsensePreparationFile = "opnsense-path-prepared.json"
 
 func runEnrolledPolicyPreparation(ctx context.Context, directory string) {
 	var initial, policy enrolledPolicyProof
@@ -186,15 +187,12 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 		pollNodePolicyTarget(ctx, client, scope, options.ResourceID, &admission, key, verifyTarget, initial)
 	}
 	defer pollEnrolledPolicyInstallation(ctx, client, scope, admission, options, key, install)
-	if admission.Platform == domain.NodeEnrollmentOpenWrt {
+	if admission.Platform == domain.NodeEnrollmentOpenWrt || admission.Platform == domain.NodeEnrollmentOPNsense {
 		execute := prepare
 		prepare = func(ctx context.Context, job domain.PolicyPreparationJob, resolved domain.ResolvedPolicy) ([]byte, string) {
 			raw, failure := execute(ctx, job, resolved)
-			var policy compiler.OpenWrtPolicyCapabilities
-			if failure == "" && json.Unmarshal(raw, &policy) == nil && policy.EnrolledExecutionVerified {
-				if err := storeEnrolledOpenWrtPreparation(directory, policy.Preparation); err != nil {
-					slog.Warn("save OpenWrt topology preparation", "error", err)
-				}
+			if failure == "" {
+				rememberEnrolledMeshPreparation(directory, admission.Platform, raw)
 			}
 			return raw, failure
 		}
@@ -202,8 +200,32 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 	pollEnrolledPolicyJob(ctx, client, scope, options.ResourceID, admission, key, policy, prepare)
 }
 
-func storeEnrolledOpenWrtPreparation(directory string, preparation domain.OpenWrtPolicyPreparation) error {
-	f, err := os.CreateTemp(directory, ".openwrt-path-")
+func rememberEnrolledMeshPreparation(directory string, platform domain.NodeEnrollmentPlatform, raw []byte) {
+	var path string
+	var preparation any
+	switch platform {
+	case domain.NodeEnrollmentOpenWrt:
+		var policy compiler.OpenWrtPolicyCapabilities
+		if json.Unmarshal(raw, &policy) != nil || !policy.EnrolledExecutionVerified {
+			return
+		}
+		path, preparation = enrolledOpenWrtPreparationFile, policy.Preparation
+	case domain.NodeEnrollmentOPNsense:
+		var policy compiler.OPNsensePolicyCapabilities
+		if json.Unmarshal(raw, &policy) != nil || !policy.EnrolledExecutionVerified {
+			return
+		}
+		path, preparation = enrolledOPNsensePreparationFile, policy.Preparation
+	default:
+		return
+	}
+	if err := storeEnrolledMeshPreparation(directory, path, preparation); err != nil {
+		slog.Warn("save native topology preparation", "platform", platform, "error", err)
+	}
+}
+
+func storeEnrolledMeshPreparation(directory, path string, preparation any) error {
+	f, err := os.CreateTemp(directory, ".mesh-path-")
 	if err != nil {
 		return err
 	}
@@ -212,7 +234,7 @@ func storeEnrolledOpenWrtPreparation(directory string, preparation domain.OpenWr
 	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(directory, enrolledOpenWrtPreparationFile))
+	return os.Rename(f.Name(), filepath.Join(directory, path))
 }
 
 func pollEnrolledPolicyJob(ctx context.Context, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,

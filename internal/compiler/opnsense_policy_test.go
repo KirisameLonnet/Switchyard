@@ -68,6 +68,42 @@ func TestOPNsensePolicyPreservesAllProtocolsScopeAndDistinctClients(t *testing.T
 	}
 }
 
+func TestOPNsenseExactTCPRoutePrecedesDefaultBlock(t *testing.T) {
+	model, policy := opnsensePolicyFixture()
+	policy.Rules = policy.Rules[:1]
+	policy.Rules[0].Match.Protocols = []uint8{6}
+	policy.Rules[0].Match.DestinationPorts = []domain.PortRange{{First: 443, Last: 443}}
+	program, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(program.Rules) != 3 || program.Rules[0].Action != domain.ActionRoute {
+		t.Fatalf("expected one exact pass followed by one fallback per device, got %d rules", len(program.Rules))
+	}
+	find := func(source, destination string, protocol uint8, port uint16) domain.ActionKind {
+		for _, rule := range program.Rules {
+			if !rule.Source.Contains(netip.MustParseAddr(source)) || rule.Protocol != nil && *rule.Protocol != protocol ||
+				rule.Ports != nil && (port < rule.Ports.First || port > rule.Ports.Last) {
+				continue
+			}
+			for _, prefix := range rule.Destinations {
+				if prefix.Contains(netip.MustParseAddr(destination)) {
+					return rule.Action
+				}
+			}
+		}
+		return ""
+	}
+	if find("10.64.20.11", "203.0.113.10", 6, 443) != domain.ActionRoute ||
+		find("10.64.20.11", "203.0.113.10", 6, 80) != domain.ActionBlock ||
+		find("10.64.20.11", "203.0.113.10", 17, 443) != domain.ActionBlock ||
+		find("10.64.20.11", "203.0.113.10", 0, 0) != domain.ActionBlock ||
+		find("10.66.20.11", "203.0.113.10", 6, 443) != domain.ActionBlock ||
+		find("10.64.20.11", "10.64.20.1", 6, 443) != "" {
+		t.Fatal("the catch-all changed an exact match or captured excluded traffic")
+	}
+}
+
 func opnsensePolicyFixture() (domain.OPNsensePolicyModel, domain.Policy) {
 	prefix := netip.MustParsePrefix
 	addr := netip.MustParseAddr

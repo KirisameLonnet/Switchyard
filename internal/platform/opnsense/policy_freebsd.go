@@ -70,8 +70,14 @@ func plannedPolicyDNSAliases(program domain.OPNsensePolicyProgram, dns *domain.O
 
 func policyModel(ctx context.Context, lock *os.File, r policyModelRequest) (policyModelState, error) {
 	var empty, state policyModelState
-	if ctx == nil || os.Geteuid() != 0 || nativeAssetMismatch("/usr/local/opnsense/scripts/Switchyard/policy_filter.php", policyFilterScript) != "" || nativeAssetMismatch("/usr/local/opnsense/service/conf/actions.d/actions_switchyard.conf", scopedGatewayActions) != "" {
+	if ctx == nil || os.Geteuid() != 0 {
 		return empty, ErrPolicy
+	}
+	if detail := nativeAssetMismatch("/usr/local/opnsense/scripts/Switchyard/policy_filter.php", policyFilterScript); detail != "" {
+		return empty, fmt.Errorf("%w: %s", ErrPolicy, detail)
+	}
+	if detail := nativeAssetMismatch("/usr/local/opnsense/service/conf/actions.d/actions_switchyard.conf", scopedGatewayActions); detail != "" {
+		return empty, fmt.Errorf("%w: %s", ErrPolicy, detail)
 	}
 	raw, err := json.Marshal(r)
 	if err != nil || len(raw) > 4<<20 {

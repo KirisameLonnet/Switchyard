@@ -200,8 +200,9 @@ func (x *ObservedTopologyPathHop) GetLinkId() string {
 
 type ObservedTopologyPath struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// observed or unavailable. An observed path is a read-only forwarding
-	// witness. It does not grant a release or assert end-to-end connectivity.
+	// observed, proposed, or unavailable. A proposed path is checked against a
+	// native preparation that has not been installed. Both path results are
+	// read-only and do not assert end-to-end connectivity.
 	State         string                     `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
 	Reason        string                     `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	VerifiedUntil string                     `protobuf:"bytes,3,opt,name=verified_until,json=verifiedUntil,proto3" json:"verified_until,omitempty"`

@@ -103,6 +103,10 @@ func PlanObservedTopologyPath(authorityID string, now time.Time, request Observe
 		(rExit.sample.Model != origin.Model || rExit.sample.OPNsense != origin.OPNsense) {
 		return empty, &TopologyPathError{Direction: "return", Reason: "the PF reply does not match the selected source rule and gateway"}
 	}
+	if origin.Model == domain.InventoryForwardingOPNsensePreparedModel &&
+		(rExit.sample.Model != origin.Model || rExit.sample.PreparedOPNsense != origin.PreparedOPNsense) {
+		return empty, &TopologyPathError{Direction: "return", Reason: "the PF reply does not match the proposed source rule and gateway"}
+	}
 	for _, edge := range links {
 		for _, peer := range edge.Peers {
 			if slices.Contains(plan.Evidence, peer.Evidence.Snapshot) {
@@ -223,12 +227,9 @@ func collectObservedRoutes(authorityID string, now time.Time, request ObservedTo
 }
 
 func pfSampleCoversClass(sample domain.InventoryForwardingSample, class PacketClass) bool {
-	rule := sample.OPNsense.Rule.Rule
-	if len(class.Protocols) != 1 || class.Ports == nil || class.Ports.First != rule.DestinationPort ||
-		class.Ports.Last != rule.DestinationPort {
-		return false
-	}
-	return rule.Protocol == "tcp" && class.Protocols[0] == 6 || rule.Protocol == "udp" && class.Protocols[0] == 17
+	protocol, port := sample.OPNsenseTransport()
+	return protocol != 0 && len(class.Protocols) == 1 && class.Protocols[0] == uint16(protocol) &&
+		class.Ports != nil && class.Ports.First == port && class.Ports.Last == port
 }
 
 func observedSourceIdentity(census *domain.InventoryClientCensus, iface, id string, source netip.Addr) bool {
@@ -293,15 +294,19 @@ func observedTopologyDirection(direction string, class PacketClass, family domai
 	for _, row := range rows {
 		from, exists := byIngress[row.ingress]
 		if !exists || row.sample.Source != class.Source.First ||
-			row.sample.Gateway.IsValid() && row.sample.Model != domain.InventoryForwardingOPNsenseOriginModel {
+			row.sample.Gateway.IsValid() && !row.sample.MatchesSource(domain.InventoryOPNsenseConfigd) {
 			continue
 		}
 		var connected netip.Prefix
 		if row.sample.Gateway.IsValid() {
-			if row.sample.Source != row.sample.OPNsense.Rule.Rule.Source {
+			next, source := row.sample.OPNsense.NextHop, row.sample.OPNsense.Rule.Rule.Source
+			if row.sample.Model == domain.InventoryForwardingOPNsensePreparedModel {
+				next, source = row.sample.PreparedOPNsense.NextHop, row.sample.PreparedOPNsense.Return.Destination
+			}
+			if row.sample.Source != source {
 				continue // The PF reply terminates in the local FIB, outside the inter-node graph.
 			}
-			connected = row.sample.OPNsense.NextHop.Prefix
+			connected = next.Prefix
 		}
 		for _, link := range links {
 			for _, peer := range link.Peers {
@@ -313,6 +318,7 @@ func observedTopologyDirection(direction string, class PacketClass, family domai
 				semantic := row.sample
 				semantic.NativeSHA256 = ""
 				semantic.OPNsense = domain.InventoryOPNsensePath{}
+				semantic.PreparedOPNsense = domain.InventoryOPNsensePreparedPath{}
 				routeID := "native-fib-" + policyDigest(marshalObservedTopology([]any{row.ingress, semantic}))
 				selection := domain.ForwardingSelection{StateID: from.ID, Kind: domain.ForwardSelected,
 					NextStateID: to.ID, RouteID: routeID, NextHopID: peer.PeerKeyDigest, OutgoingInterfaceID: row.outgoing.InterfaceID, LinkID: link.ID}

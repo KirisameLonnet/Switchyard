@@ -59,18 +59,8 @@ func ObserveMeshOrigin(ctx context.Context, probe MeshOriginProbe) (domain.Inven
 		return empty, err
 	}
 	r := evidence.Rule
-	family := "net.inet.ip.forwarding"
-	if r.Source.Is6() {
-		family = "net.inet6.ip6.forwarding"
-	}
-	for _, device := range []string{r.Device, r.TargetGateway.Device} {
-		iface, err := net.InterfaceByName(device)
-		if err != nil || iface.Flags&(net.FlagUp|net.FlagRunning) != net.FlagUp|net.FlagRunning {
-			return empty, ErrReturnRoute
-		}
-	}
-	if enabled, err := unix.SysctlUint32(family); err != nil || enabled != 1 {
-		return empty, ErrReturnRoute
+	if err := verifyMeshForwardingEnabled(r.Source.Is6(), r.Device, r.TargetGateway.Device); err != nil {
+		return empty, err
 	}
 	target := r.TargetGateway.NextHop
 	if target.Is6() && target.IsLinkLocalUnicast() {
@@ -99,6 +89,23 @@ func ObserveMeshOrigin(ctx context.Context, probe MeshOriginProbe) (domain.Inven
 		return empty, ErrScopedRule
 	}
 	return path, nil
+}
+
+func verifyMeshForwardingEnabled(ipv6 bool, devices ...string) error {
+	family := "net.inet.ip.forwarding"
+	if ipv6 {
+		family = "net.inet6.ip6.forwarding"
+	}
+	if enabled, err := unix.SysctlUint32(family); err != nil || enabled != 1 {
+		return ErrReturnRoute
+	}
+	for _, device := range devices {
+		iface, err := net.InterfaceByName(device)
+		if err != nil || iface.Flags&(net.FlagUp|net.FlagRunning) != net.FlagUp|net.FlagRunning {
+			return ErrReturnRoute
+		}
+	}
+	return nil
 }
 
 // VerifyMeshInterfaceUntranslated rejects any native translation on the

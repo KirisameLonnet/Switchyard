@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"net"
 	"net/netip"
+	"slices"
 	"time"
 
 	"switchyard/internal/domain"
@@ -15,10 +16,11 @@ import (
 )
 
 type OPNsenseInventoryCollector struct {
-	ExpectedJailID   *uint32                    `json:"expectedJailId"`
-	ClientInterfaces []string                   `json:"clientInterfaces,omitempty"`
-	DiscoverClients  bool                       `json:"discoverClients,omitempty"`
-	ForwardingProbes []opnsense.MeshOriginProbe `json:"forwardingProbes,omitempty"`
+	ExpectedJailID   *uint32                           `json:"expectedJailId"`
+	ClientInterfaces []string                          `json:"clientInterfaces,omitempty"`
+	DiscoverClients  bool                              `json:"discoverClients,omitempty"`
+	ForwardingProbes []opnsense.MeshOriginProbe        `json:"forwardingProbes,omitempty"`
+	PreparedPolicy   *domain.OPNsensePolicyPreparation `json:"preparedPolicy,omitempty"`
 }
 
 func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventoryCensus, error) {
@@ -67,7 +69,10 @@ func (c OPNsenseInventoryCollector) observeMeshOrigins(ctx context.Context, inte
 	if len(probes) == 0 && c.DiscoverClients {
 		probes = opnsense.DiscoverMeshOriginProbes()
 	}
-	if len(probes) == 0 || len(probes) > domain.MaxInventoryForwardingSamples/2 {
+	if len(probes) > domain.MaxInventoryForwardingSamples/2 {
+		probes = nil
+	}
+	if c.PreparedPolicy == nil && len(probes) == 0 {
 		return nil
 	}
 	ctx, stop := context.WithTimeout(ctx, 12*time.Second)
@@ -99,6 +104,32 @@ func (c OPNsenseInventoryCollector) observeMeshOrigins(ctx context.Context, inte
 			Model: domain.InventoryForwardingOPNsenseOriginModel, NativeSHA256: digest, OPNsense: path}
 		reply := domain.InventoryForwardingSample{Source: r.Destination, Destination: r.Source, Prefix: path.Return.Prefix,
 			Gateway: path.Return.Gateway, Model: forward.Model, NativeSHA256: digest, OPNsense: path}
+		out = append(out, nativeForwardingSample{source: in.kernelIndex, outgoing: exit.kernelIndex, sample: forward},
+			nativeForwardingSample{source: exit.kernelIndex, outgoing: in.kernelIndex, sample: reply})
+	}
+	if c.PreparedPolicy == nil || len(out) >= domain.MaxInventoryForwardingSamples || ctx.Err() != nil {
+		return out
+	}
+	for _, p := range opnsense.ObservePreparedMeshOrigins(ctx, *c.PreparedPolicy) {
+		if len(out) >= domain.MaxInventoryForwardingSamples {
+			break
+		}
+		in, exit := index[p.Return.Device], index[p.NextHop.Device]
+		if in.kernelIndex == 0 || exit.kernelIndex == 0 || in.kernelIndex == exit.kernelIndex || exit.Interface.WireGuard == nil {
+			continue
+		}
+		forward := domain.InventoryForwardingSample{Source: p.Return.Destination, Destination: p.Destination,
+			Prefix: netip.PrefixFrom(p.Destination, p.Destination.BitLen()), Gateway: p.NextHop.Destination,
+			Model: domain.InventoryForwardingOPNsensePreparedModel, NativeSHA256: p.Digest(), PreparedOPNsense: p}
+		reply := domain.InventoryForwardingSample{Source: p.Destination, Destination: p.Return.Destination,
+			Prefix: p.Return.Prefix, Gateway: p.Return.Gateway, Model: forward.Model,
+			NativeSHA256: forward.NativeSHA256, PreparedOPNsense: p}
+		if slices.ContainsFunc(out, func(row nativeForwardingSample) bool {
+			return row.source == in.kernelIndex && domain.CompareInventoryForwarding(row.sample, forward) == 0 ||
+				row.source == exit.kernelIndex && domain.CompareInventoryForwarding(row.sample, reply) == 0
+		}) {
+			continue
+		}
 		out = append(out, nativeForwardingSample{source: in.kernelIndex, outgoing: exit.kernelIndex, sample: forward},
 			nativeForwardingSample{source: exit.kernelIndex, outgoing: in.kernelIndex, sample: reply})
 	}

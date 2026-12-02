@@ -33,6 +33,47 @@ func TestObservedTopologyRequiresNativeForwardAndReturn(t *testing.T) {
 	}
 }
 
+func TestProposedOPNsenseOriginIsReadOnly(t *testing.T) {
+	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
+	o := nodes[0].Catalog.Observations[0].LastObservation.Observation
+	o.Source.Kind = domain.InventoryOPNsenseConfigd
+	client := &o.Snapshot.Clients.Clients[0]
+	client.CandidateID = domain.InventoryClientFingerprint(o.Scope, o.Source, *client)
+	request.SourceCandidateID = client.CandidateID
+	request.Class.Protocols = []uint16{6}
+	request.Class.Ports = &domain.PortRange{First: 443, Last: 443}
+	facts := domain.InventoryOPNsensePreparedPath{
+		PreparationDigest: strings.Repeat("a", 64),
+		RuleUUID:          "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Protocol: 6, DestinationPort: 443,
+		Destination: request.Class.Destination.First,
+		NextHop: domain.OPNsenseReturnRoute{SchemaVersion: domain.OPNsenseReturnRouteSchema, Device: "wg-a",
+			Destination: netip.MustParseAddr("198.18.0.2"), Prefix: netip.MustParsePrefix("198.18.0.0/30")},
+		Return: domain.OPNsenseReturnRoute{SchemaVersion: domain.OPNsenseReturnRouteSchema, Device: "lan",
+			Destination: request.Class.Source.First, Prefix: netip.MustParsePrefix("192.0.2.0/24")},
+	}
+	for i := range o.Snapshot.Forwarding {
+		row := &o.Snapshot.Forwarding[i]
+		row.Model, row.PreparedOPNsense, row.Table, row.NativeSHA256 = domain.InventoryForwardingOPNsensePreparedModel, facts, 0, facts.Digest()
+		if row.Source == facts.Return.Destination {
+			row.Gateway = facts.NextHop.Destination
+		} else {
+			row.Prefix = facts.Return.Prefix
+		}
+	}
+	nodes[0] = confirmTopologyFixture(t, stamp, nodes[0], o)
+	path, err := PlanObservedTopologyPath("authority", stamp, request, nodes)
+	if err != nil || path.ForwardOrigin.PreparedOPNsense != facts || path.ReturnExit.PreparedOPNsense != facts || len(path.ForwardScopes) != 3 {
+		t.Fatalf("proposed OPNsense path: %v, scopes=%v", err, path.ForwardScopes)
+	}
+	if _, err := pinObservedMeshPath(MeshRouteInput{Request: request}, path); err == nil {
+		t.Fatal("a proposed route without staged installation was accepted for publication")
+	}
+	request.Class.Ports = &domain.PortRange{First: 444, Last: 444}
+	if _, err := PlanObservedTopologyPath("authority", stamp, request, nodes); err == nil {
+		t.Fatal("accepted a port outside the prepared rule")
+	}
+}
+
 func observedThreeNodeFixture(t *testing.T, twoTransitInterfaces bool) (time.Time, ObservedTopologyRequest, []WireGuardTopologyNode, []WireGuardTopologyNode) {
 	t.Helper()
 	stamp := time.Unix(1800000000, 0).UTC()

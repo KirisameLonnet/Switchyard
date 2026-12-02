@@ -203,12 +203,16 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 	if !exists || current.Archived || current.Revision != egress.Revision {
 		return unavailable("egress-path-changed")
 	}
-	if proof != nil {
+	state := "observed"
+	if plan.ForwardOrigin.Model == domain.InventoryForwardingOPNsensePreparedModel {
+		state = "proposed"
+	}
+	if proof != nil && state == "observed" {
 		request.Previous = &plan.Choice
 		*proof = compiler.MeshRouteInput{AuthorityID: authority.ID, ObservedAt: now, EgressID: egress.EgressID, EgressRevision: egress.Revision,
 			BaseRevision: proof.BaseRevision, Request: request, Reports: observedMeshReports(plan, nodes)}
 	}
-	return &v1.ObservedTopologyPath{State: "observed", VerifiedUntil: plan.VerifiedUntil.UTC().Format(time.RFC3339Nano),
+	return &v1.ObservedTopologyPath{State: state, VerifiedUntil: plan.VerifiedUntil.UTC().Format(time.RFC3339Nano),
 		Forward: topologyPathHops(plan.Witness.Trace.Forward, plan.ForwardScopes), Reply: topologyPathHops(plan.Witness.Trace.Return, plan.ReturnScopes)}, nil
 }
 
