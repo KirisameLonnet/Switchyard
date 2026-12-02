@@ -14,6 +14,7 @@ export default defineConfig({
     { path: '/installations', component: 'installations' },
   ],
   npmClient: 'npm',
+  hash: true,
   esbuildMinifyIIFE: true,
   metas: [
     { name: 'referrer', content: 'no-referrer' },

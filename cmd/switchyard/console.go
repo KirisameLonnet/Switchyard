@@ -14,10 +14,10 @@ import (
 )
 
 const consoleCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'"
+const maxConsoleEntryBytes = 256 << 10
 
 type consoleHandler struct {
-	root  *os.Root
-	entry []byte
+	root *os.Root
 }
 
 func openConsole(directory string) (*consoleHandler, error) {
@@ -28,24 +28,28 @@ func openConsole(directory string) (*consoleHandler, error) {
 	if err != nil {
 		return nil, errors.New("cannot open console webRoot")
 	}
-	info, err := root.Stat("index.html")
-	const maxEntryBytes = 256 << 10
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxEntryBytes {
+	if _, err := readConsoleEntry(root); err != nil {
 		root.Close()
+		return nil, err
+	}
+	return &consoleHandler{root: root}, nil
+}
+
+func readConsoleEntry(root *os.Root) ([]byte, error) {
+	info, err := root.Stat("index.html")
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxConsoleEntryBytes {
 		return nil, errors.New("console entry is unavailable")
 	}
 	index, err := root.Open("index.html")
 	if err != nil {
-		root.Close()
 		return nil, errors.New("console entry is unavailable")
 	}
 	defer index.Close()
-	entry, err := io.ReadAll(io.LimitReader(index, maxEntryBytes+1))
-	if err != nil || len(entry) == 0 || len(entry) > maxEntryBytes {
-		root.Close()
+	entry, err := io.ReadAll(io.LimitReader(index, maxConsoleEntryBytes+1))
+	if err != nil || len(entry) == 0 || len(entry) > maxConsoleEntryBytes {
 		return nil, errors.New("console entry is unavailable")
 	}
-	return &consoleHandler{root: root, entry: entry}, nil
+	return entry, nil
 }
 
 func (h *consoleHandler) close() { _ = h.root.Close() }
@@ -61,8 +65,13 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/", "/login", "/subjects", "/nodes", "/policies", "/installations", "/objects", "/egresses", "/audit", "/settings":
 		w.Header().Set("Cache-Control", "no-store")
+		entry, err := readConsoleEntry(h.root)
+		if err != nil {
+			http.Error(w, "console temporarily unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(h.entry))
+		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(entry))
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/")

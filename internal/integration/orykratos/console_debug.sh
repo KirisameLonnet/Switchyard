@@ -1,4 +1,27 @@
 # Sourced only by the explicit isolated console-debug launcher.
+sync_console_debug_assets() {
+  staging=$(docker exec --user 10000 "$ory" mktemp -d /tmp/console-web.XXXXXX) || return 1
+  if tar -C "$root/web/dist" --owner=10000 --group=10000 --numeric-owner -cf - . | docker cp - "$ory:$staging"; then
+    # Publish the document after its content-addressed bundles are ready.
+    docker exec --user 10000 "$ory" sh -ec '
+      stage=$1
+      trap '\''rm -rf -- "$stage"'\'' 0
+      test -s "$stage/index.html"
+      entry=$(sed -n '\''s/.*<script src="\/\(umi\.[a-zA-Z0-9]*\.js\)".*/\1/p'\'' "$stage/index.html")
+      test -n "$entry"
+      test -s "$stage/$entry"
+      for asset in "$stage"/*.css "$stage"/*.js; do
+        [ -f "$asset" ] || continue
+        mv -f -- "$asset" /tmp/web-dist/
+      done
+      mv -f -- "$stage/index.html" /tmp/web-dist/
+    ' sync-console-debug "$staging"
+  else
+    docker exec --user 10000 "$ory" rm -rf -- "$staging"
+    return 1
+  fi
+}
+
 run_console_debug() {
   mkdir -p "$SWITCHYARD_CONSOLE_DEBUG_STATE"
   chmod 0700 "$SWITCHYARD_CONSOLE_DEBUG_STATE"
@@ -23,16 +46,17 @@ run_console_debug() {
   browser_sync=$!
   printf 'Switchyard debug: https://%s:%s/login (development account admin / admin)\n' "${SWITCHYARD_CONSOLE_DEBUG_ORIGIN_IP:-$SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP}" "${SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT:-8443}"
   printf 'Scope metadata: %s/scopes.json\n' "$SWITCHYARD_CONSOLE_DEBUG_STATE"
-  signature=$(stat -c '%Y:%s' "$root/web/dist/index.html")
+  signature=$(cksum "$root/web/dist/index.html")
   while kill -0 "$control_test" 2>/dev/null && kill -0 "$browser_sync" 2>/dev/null; do
     # Umi removes dist while rebuilding, then emits index.html last. Keep
     # serving the previous build during that interval.
-    next_signature=$(stat -c '%Y:%s' "$root/web/dist/index.html" 2>/dev/null || :)
+    next_signature=$(cksum "$root/web/dist/index.html" 2>/dev/null || :)
     if [ -z "$next_signature" ]; then sleep 2; continue; fi
     if [ "$next_signature" != "$signature" ]; then
-      tar -C "$root/web" --transform='s,^dist,web-dist,' --owner=10000 --group=10000 --numeric-owner -cf - dist | docker cp - "$ory:/tmp"
-      signature=$next_signature
-      printf 'Updated frontend build in running debug environment.\n'
+      if sync_console_debug_assets; then
+        signature=$next_signature
+        printf 'Updated frontend build in running debug environment.\n'
+      fi
     fi
     sleep 2
   done
