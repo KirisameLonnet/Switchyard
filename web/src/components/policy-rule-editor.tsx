@@ -5,6 +5,7 @@ import { domainGroupKey, type DomainGroupReference } from '../api/domain-groups'
 import { serviceGroupKey, serviceProtocolText, type ServiceGroupReference } from '../api/service-group';
 import { readInventoryRows } from '../api/inventory';
 import { listDevicePolicyEgresses } from '../api/device-policy';
+import { egressGroupKey, type EgressGroupOption } from '../api/object-selection-group';
 import { HashChip, InlineStateBanner } from './clear-track';
 export type RuleChoice = { value: string; label: string };
 export type DomainChoice = RuleChoice & { reference: DomainGroupReference };
@@ -25,6 +26,7 @@ type Fields = {
   negateDestinationPorts: boolean;
   action: 'block' | 'route';
   egress?: string;
+  egressGroup?: string;
   alternatives?: string[];
 };
 const entries = (v?: string) => v?.split(/[\n,]+/).map(x => x.trim()).filter(Boolean) ?? [];
@@ -37,13 +39,14 @@ function parsePort(text: string) {
   if (first <= last && last <= 65535) return { first, last };
 }
 const rangeText = ({ first, last }: { first: number; last: number }) => first === last ? String(first) : `${first}–${last}`;
-export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domains, services, nodes, exits, onSave, onClose }: {
+export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domains, services, nodes, exits, egressGroups, registeredExits, onSave, onClose }: {
   rule?: Rule; defaultAction?: Rule['action']; tenantId: string; groups: RuleChoice[]; domains: DomainChoice[]; services: ServiceChoice[];
-  nodes: RuleChoice[]; exits: RuleChoice[]; onSave: (rule: Rule) => void; onClose: () => void;
+  nodes: RuleChoice[]; exits: RuleChoice[]; egressGroups: EgressGroupOption[]; registeredExits: RuleChoice[]; onSave: (rule: Rule) => void; onClose: () => void;
 }) {
   const [form] = Form.useForm<Fields>();
   const action = Form.useWatch('action', form);
   const selectedService = Form.useWatch('serviceGroup', form);
+  const selectedEgressGroup = Form.useWatch('egressGroup', form);
   const [candidate, setCandidate] = useState<Rule>();
   const [node, setNode] = useState(nodes[0]?.value);
   const [devices, setDevices] = useState<(RuleChoice & { addresses: string[] })[]>([]);
@@ -54,7 +57,7 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
   const [loadingEgresses, setLoadingEgresses] = useState(false);
   const [egressProblem, setEgressProblem] = useState<unknown>();
   useEffect(() => {
-    if (!egressNode || action !== 'route') return;
+    if (!egressNode || action !== 'route' || selectedEgressGroup) return;
     const abort = new AbortController();
     setNodeEgresses([]); setEgressProblem(undefined); setLoadingEgresses(true);
     void readInventoryRows({ tenantId, kind: 'nodes' }, abort.signal).then(async rows => {
@@ -72,7 +75,7 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
       }
     }).finally(() => { if (!abort.signal.aborted) setLoadingEgresses(false); });
     return () => abort.abort();
-  }, [tenantId, egressNode, action]);
+  }, [tenantId, egressNode, action, selectedEgressGroup]);
 
   const domainChoices = [...domains, ...(rule?.match.destinationDomainGroups ?? []).flatMap(reference => {
     const value = domainGroupKey(reference);
@@ -105,11 +108,24 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
   const originalAction = defaultAction ?? rule?.action;
   const oldExit = originalAction?.egress;
   const oldExits = [oldExit, ...(originalAction?.alternatives ?? [])];
+  const originalGroup = originalAction?.egressGroup;
+  const originalGroupKey = originalGroup && egressGroupKey(originalGroup);
+  const exitLabel = (id: string) => registeredExits.find(row => row.value === id)?.label || '不可用出口';
+  const groupChoices = [...egressGroups];
+  if (originalGroup && originalGroupKey && oldExit && !groupChoices.some(row => row.value === originalGroupKey)) {
+    const egressIds = [oldExit, ...(originalAction?.alternatives ?? [])];
+    groupChoices.push({ value: originalGroupKey, reference: originalGroup, label: `已选出口分组 · 版本 ${originalGroup.revision}`,
+      egressIds, names: egressIds.map(exitLabel), unavailable: egressIds.filter(id => !registeredExits.some(row => row.value === id)).map(exitLabel) });
+  }
+  const activeGroup = groupChoices.find(row => row.value === selectedEgressGroup);
   const availableExits = [...exits, ...nodeEgresses];
-  const choices = [...availableExits, ...oldExits.flatMap(id => id && !availableExits.some(c => c.value === id) ? [{ value: id, label: id }] : [])];
+  const choices = [...new Map([...availableExits, ...oldExits.flatMap(id => id && !availableExits.some(c => c.value === id) ?
+    [{ value: id, label: registeredExits.find(exit => exit.value === id)?.label || id }] : [])].map(row => [row.value,row])).values()];
   async function next() {
     const fields = await form.validateFields().catch(() => undefined);
     if (!fields) return;
+    const egressGroup = fields.action === 'route' ? groupChoices.find(row => row.value === fields.egressGroup) : undefined;
+    if (fields.action === 'route' && fields.egressGroup && (!egressGroup || egressGroup.unavailable.length)) return;
     const match = { ...rule?.match };
     for (const key of ['sources', 'destinations'] as const) { const values = entries(fields[key]); if (values.length) match[key] = values; else delete match[key]; }
     const sources = [...new Set([...(match.sources ?? []), ...devices.filter(device => fields.devices?.includes(device.value)).flatMap(device => device.addresses)])];
@@ -144,6 +160,8 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
     const result: Rule = { ...rule, id: rule?.id || crypto.randomUUID(), order: rule?.order ?? 0, match,
       action: fields.action === 'block' ? { ...originalAction, kind: 'block' } : { ...originalAction, kind: 'route', egress: fields.egress, alternatives: fields.alternatives } };
     if (fields.action === 'block') { delete result.action.egress; delete result.action.alternatives; }
+    if (egressGroup) result.action.egressGroup = egressGroup.reference;
+    else delete result.action.egressGroup;
     setCandidate(result);
   }
   return <Drawer rootClassName="sy-drawer" title={defaultAction ? '编辑默认动作' : rule ? '编辑规则' : '添加规则'} width={680} open onClose={onClose} footer={<div className="sy-binding-footer"><span /><Space><Button onClick={candidate ? () => setCandidate(undefined) : onClose}>{candidate ? '← 返回修改' : '取消'}</Button><Button type="primary" onClick={candidate ? () => onSave(candidate) : () => void next()}>{candidate ? '保存到草稿' : '下一步'}</Button></Space></div>}>
@@ -156,7 +174,7 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
         protocols: rule?.match.protocols ?? [], ports: rule?.match.destinationPorts?.map(p => p.first === p.last ? p.first : `${p.first}-${p.last}`).join(', '),
         negateSources: rule?.match.negateSources, negateDestinations: rule?.match.negateDestinations,
         negateProtocols: rule?.match.negateProtocols, negateDestinationPorts: rule?.match.negateDestinationPorts,
-        action: originalAction?.kind || 'block', egress: oldExit, alternatives: originalAction?.alternatives,
+        action: originalAction?.kind || 'block', egress: oldExit, alternatives: originalAction?.alternatives, egressGroup: originalGroupKey,
       }}>
         {!defaultAction && <>
           {!!nodes.length && <Form.Item label="来源设备" extra="使用所选设备当前登记的地址。">
@@ -175,17 +193,30 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
           <Form.Item name="serviceGroup" label="服务组"><Select allowClear showSearch optionFilterProp="label" options={serviceChoices}
             placeholder="选择对象库中的服务组" notFoundContent="暂无可选服务组" /></Form.Item>
         </>}
-        <Form.Item name="action" label="处理方式"><Segmented options={[{ value: 'block', label: '阻断' }, { value: 'route', label: '指定出口', disabled: !choices.length && !nodes.length }]} /></Form.Item>
+        <Form.Item name="action" label="处理方式"><Segmented options={[{ value: 'block', label: '阻断' }, { value: 'route', label: '指定出口', disabled: !choices.length && !nodes.length && !groupChoices.length }]} /></Form.Item>
         {action === 'route' && <>
-          {!!nodes.length && <Form.Item label="出口所在节点"><Select value={egressNode} options={nodes} onChange={value => {
+          {groupChoices.length > 0 && <Form.Item name="egressGroup" label="从出口分组填入">
+            <Select allowClear showSearch optionFilterProp="label" placeholder="按名称选择出口分组"
+              options={groupChoices.map(row => ({ value: row.value, label: row.label }))} onChange={value => {
+                const group = groupChoices.find(row => row.value === value);
+                if (group) form.setFieldsValue({ egress: group.egressIds[0], alternatives: group.egressIds.slice(1) });
+                else if (activeGroup?.unavailable.length) form.setFieldsValue({ egress: undefined, alternatives: [] });
+              }} />
+          </Form.Item>}
+          {activeGroup && (activeGroup.unavailable.length ? <InlineStateBanner status="unsupported" title="所选分组含不可用出口">
+            {activeGroup.unavailable.join('、')}。请更新分组或改选出口。
+          </InlineStateBanner> : <div className="sy-binding-impact">已按「{activeGroup.label}」填入主出口与备选。更新分组后，此规则继续使用该版本。</div>)}
+          {!activeGroup && !!nodes.length && <Form.Item label="出口所在节点"><Select value={egressNode} options={nodes} onChange={value => {
             setEgressNode(value);
             form.setFieldsValue({ egress: undefined, alternatives: [] });
           }} /></Form.Item>}
-          {egressProblem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(egressProblem)} />}
+          {!activeGroup && egressProblem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(egressProblem)} />}
           <Form.Item name="egress" label="出口" rules={[{ required: true, message: '请选择出口' }]}><Select showSearch optionFilterProp="label"
-            loading={loadingEgresses} options={choices} notFoundContent="此节点暂无可用于策略的稳定出口" /></Form.Item>
+            disabled={!!activeGroup} loading={!activeGroup && loadingEgresses} options={activeGroup ? activeGroup.egressIds.map((id,index) => ({ value:id, label:activeGroup.names[index] })) : choices}
+            notFoundContent="此节点暂无可用于策略的稳定出口" /></Form.Item>
         </>}
-        {action === 'route' && <Form.Item name="alternatives" label="备选出口"><Select mode="multiple" options={choices} /></Form.Item>}
+        {action === 'route' && <Form.Item name="alternatives" label="备选出口"><Select mode="multiple" disabled={!!activeGroup}
+          options={activeGroup ? activeGroup.egressIds.map((id,index) => ({ value:id, label:activeGroup.names[index] })) : choices} /></Form.Item>}
         {!defaultAction && <Collapse className="sy-binding-details" size="small" items={[{ key: 'optional', label: '更多匹配条件', forceRender: true, children: <>
           <Form.Item name="sourceGroups" label="来源地址组"><Select mode="multiple" options={groups} /></Form.Item>
           <Form.Item name="negateSources" valuePropName="checked"><Checkbox>排除以上来源</Checkbox></Form.Item>
@@ -218,7 +249,9 @@ export function PolicyRuleEditor({ rule, defaultAction, tenantId, groups, domain
           {!!candidate.match.protocols?.length && <div><dt>协议</dt><dd>{candidate.match.negateProtocols ? '排除 ' : ''}{candidate.match.protocols.map(protocolLabel).join('、')}</dd></div>}
           {!!candidate.match.destinationPorts?.length && <div><dt>目的端口</dt><dd>{candidate.match.negateDestinationPorts ? '排除 ' : ''}{candidate.match.destinationPorts.map(rangeText).join('、')}</dd></div>}
         </>}
-        <div><dt>处理方式</dt><dd>{candidate.action.kind === 'block' ? '阻断' : choices.find(c => c.value === candidate.action.egress)?.label || candidate.action.egress}</dd></div>
+        <div><dt>处理方式</dt><dd>{candidate.action.kind === 'block' ? '阻断' : candidate.action.egressGroup ?
+          groupChoices.find(row => row.value === egressGroupKey(candidate.action.egressGroup!))?.label :
+          choices.find(c => c.value === candidate.action.egress)?.label || candidate.action.egress}</dd></div>
         {!!candidate.action.alternatives?.length && <div><dt>备选出口</dt><dd>{candidate.action.alternatives.map(id => choices.find(c => c.value === id)?.label ?? id).join(' → ')}</dd></div>}
       </dl></div>}
       {(candidate || rule) && <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <>

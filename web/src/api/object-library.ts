@@ -22,7 +22,11 @@ const hash = (value?: string) => /^[a-f0-9]{64}$/.test(value ?? '');
 const query = (scope: LibraryScope) => ({ tenantId: scope.tenantId, libraryId: scope.libraryId });
 const validConfig = (value?: LibraryConfig) => value?.schemaVersion === 'switchyard.object-library.v1' &&
   Array.isArray(value.addressGroups) && Array.isArray(value.ruleSources) &&
-  (value.serviceGroups === undefined || Array.isArray(value.serviceGroups) && value.serviceGroups.every(validServiceGroup));
+  (value.serviceGroups === undefined || Array.isArray(value.serviceGroups) && value.serviceGroups.every(validServiceGroup)) &&
+  (value.roleGroups === undefined || Array.isArray(value.roleGroups) && value.roleGroups.every(group => !!group?.id && !!group.name &&
+    Array.isArray(group.members) && group.members.length > 0 && group.members.every(member => !!member?.nodeId && !!member.ingressPointId && !!member.subjectId))) &&
+  (value.egressGroups === undefined || Array.isArray(value.egressGroups) && value.egressGroups.every(group => !!group?.id && !!group.name &&
+    Array.isArray(group.egressIds) && group.egressIds.length > 0 && group.egressIds.every(id => /^registered-[a-f0-9]{64}$/.test(id))));
 export const emptyLibrary = (): LibraryConfig => ({ schemaVersion: 'switchyard.object-library.v1', addressGroups: [], ruleSources: [] });
 export const sourceKey = (source: LibrarySource) => JSON.stringify([source.sourceId, source.groupId, source.upstreamVersion, source.upstreamSha256]);
 

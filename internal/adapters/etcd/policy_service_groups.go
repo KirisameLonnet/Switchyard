@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"switchyard/internal/auth/authorizer"
@@ -14,75 +15,87 @@ import (
 
 // Bound the number of immutable history comparisons in a single policy
 // write, independently from the number of rules using those versions.
-const maxPolicyServiceLibraryVersions = 32
+const maxPolicyGroupLibraryVersions = 32
 
-func (s *Store) pinPolicyServiceGroups(ctx context.Context, request controller.AtomicCommit) ([]clientv3.Cmp, error) {
+func (s *Store) pinPolicyLibraryGroups(ctx context.Context, request controller.AtomicCommit) ([]clientv3.Cmp, error) {
 	groups, err := compiler.PolicyServiceGroupUses(request.TenantID, request.Content)
 	if err != nil {
 		return nil, domain.ErrPolicyPackageInvalid
 	}
-	if len(groups) == 0 {
+	egresses, err := compiler.PolicyEgressGroupUses(request.TenantID, request.Content)
+	if err != nil {
+		return nil, domain.ErrPolicyPackageInvalid
+	}
+	if len(groups)+len(egresses) == 0 {
 		return nil, nil
 	}
 	authorize, err := authorizer.New(s)
 	if err != nil {
 		return nil, controller.ErrAuthorizationUnknown
 	}
-	libraries := map[domain.ObjectLibraryReference]map[string]domain.LibraryServiceGroup{}
+	libraries := map[domain.ObjectLibraryReference]domain.ObjectLibraryIntent{}
 	authorized := map[string]bool{}
 	var conditions []clientv3.Cmp
-	for _, group := range groups {
-		reference := group.Reference()
-		if libraries[reference] == nil {
-			if len(libraries) == maxPolicyServiceLibraryVersions {
-				return nil, domain.ErrPolicyPackageInvalid
+	readLibrary := func(reference domain.ObjectLibraryReference) (domain.ObjectLibraryIntent, error) {
+		var empty domain.ObjectLibraryIntent
+		if library, found := libraries[reference]; found {
+			return library, nil
+		}
+		if len(libraries) == maxPolicyGroupLibraryVersions {
+			return empty, domain.ErrPolicyPackageInvalid
+		}
+		resource := domain.ObjectLibraryResourceID(reference.TenantID, reference.LibraryID)
+		if !authorized[resource] {
+			if err := useDevicePolicyGrant(ctx, authorize.AuthorizeIntentRead, request, resource, domain.AuthOperationIntentRead); err != nil {
+				return empty, err
 			}
-			resource := domain.ObjectLibraryResourceID(reference.TenantID, reference.LibraryID)
-			if !authorized[resource] {
-				if err := useDevicePolicyGrant(ctx, authorize.AuthorizeIntentRead, request, resource, domain.AuthOperationIntentRead); err != nil {
-					return nil, err
-				}
-				authorized[resource] = true
-			}
-			scope := request
-			scope.ResourceID = resource
-			scope.PolicyReadFence = request.AuthorizationFence
-			frozen, guards, err := s.readBindingPolicy(ctx, scope, domain.RoleBindingPolicy{
-				TenantID: reference.TenantID, ResourceID: resource, Revision: reference.Revision, Digest: reference.Digest,
-			})
-			if errors.Is(err, controller.ErrPlanRejected) || errors.Is(err, controller.ErrIntentNotFound) {
-				return nil, domain.ErrPolicyPackageInvalid
-			}
-			if err != nil {
-				return nil, err
-			}
-			library, err := compiler.ParseObjectLibraryIntent(reference.TenantID, frozen.Content)
-			if err != nil || library.LibraryID != reference.LibraryID {
-				return nil, controller.ErrOutcomeUnknown
-			}
-			libraryGroups := make(map[string]domain.LibraryServiceGroup, len(library.ServiceGroups))
-			for _, value := range library.ServiceGroups {
-				libraryGroups[value.ID] = value
-			}
-			libraries[reference] = libraryGroups
-
-			// The read verified the complete atomic publication. Bind the
-			// specific immutable version to the policy write; the policy's
-			// transaction already compares the shared tenant auth fence.
-			versionKey := keysFor(s.root, scope, reference.Revision, "").version
-			found := false
-			for _, guard := range guards {
-				if string(guard.KeyBytes()) == versionKey {
-					conditions = append(conditions, guard)
-					found = true
-					break
-				}
-			}
-			if !found {
-				return nil, controller.ErrOutcomeUnknown
+			authorized[resource] = true
+		}
+		scope := request
+		scope.ResourceID = resource
+		scope.PolicyReadFence = request.AuthorizationFence
+		frozen, guards, err := s.readBindingPolicy(ctx, scope, domain.RoleBindingPolicy{
+			TenantID: reference.TenantID, ResourceID: resource, Revision: reference.Revision, Digest: reference.Digest,
+		})
+		if errors.Is(err, controller.ErrPlanRejected) || errors.Is(err, controller.ErrIntentNotFound) {
+			return empty, domain.ErrPolicyPackageInvalid
+		}
+		if err != nil {
+			return empty, err
+		}
+		library, err := compiler.ParseObjectLibraryIntent(reference.TenantID, frozen.Content)
+		if err != nil || library.LibraryID != reference.LibraryID {
+			return empty, controller.ErrOutcomeUnknown
+		}
+		// The scoped read verified the complete history. Pin its immutable
+		// version in the policy write alongside the shared auth fence.
+		versionKey := keysFor(s.root, scope, reference.Revision, "").version
+		for _, guard := range guards {
+			if string(guard.KeyBytes()) == versionKey {
+				conditions = append(conditions, guard)
+				libraries[reference] = library
+				return library, nil
 			}
 		}
-		if !reflect.DeepEqual(libraries[reference][group.Definition.ID], group.Definition) {
+		return empty, controller.ErrOutcomeUnknown
+	}
+	for _, group := range groups {
+		library, err := readLibrary(group.Reference())
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(library.ServiceGroups, func(row domain.LibraryServiceGroup) bool { return reflect.DeepEqual(row, group.Definition) }) {
+			return nil, domain.ErrPolicyPackageInvalid
+		}
+	}
+	for _, use := range egresses {
+		library, err := readLibrary(use.Group.Reference())
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(library.EgressGroups, func(row domain.LibraryEgressGroup) bool {
+			return row.ID == use.Group.GroupID && slices.Equal(row.EgressIDs, use.EgressIDs)
+		}) {
 			return nil, domain.ErrPolicyPackageInvalid
 		}
 	}

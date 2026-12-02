@@ -13,13 +13,13 @@ type Review = { preview: ReviewedDevicePolicy; operationId: string; changed: Set
 const name = (device: Subject) => device.alias || device.observedName || device.observedAddresses?.[0]?.split('/')[0] || '未命名设备';
 const policyName = (policy: ConsoleResource | undefined) => policy?.alias || '所选策略';
 
-export function DevicePolicyBatch({ items, resources, onClose }: {
-  items: Subject[]; resources: ConsoleResource[]; onClose: () => void;
+export function DevicePolicyBatch({ items, resources, preferredPolicy, onClose, onSubmitted }: {
+  items: Subject[]; resources: ConsoleResource[]; preferredPolicy?: ConsoleResource; onClose: () => void; onSubmitted?: () => void;
 }) {
   const tenantId = items[0].tenantId!, nodeId = items[0].nodeId!;
   const policies = resources.filter(resource => resource.kind === 'policy' && resource.revision && resource.revision !== '0' &&
     resource.availability === 'ready' && !resource.resourceId.startsWith('device-deployment-'));
-  const [policyId, setPolicyId] = useState<string>(policies[0]?.resourceId);
+  const [policyId, setPolicyId] = useState<string>(preferredPolicy?.resourceId ?? policies[0]?.resourceId);
   const [mode, setMode] = useState<'bind' | 'unbind'>('bind');
   const [rows, setRows] = useState<Row[]>(() => items.map(device => ({ device })));
   const [busy, setBusy] = useState<'load' | 'preview' | 'submit'>();
@@ -28,7 +28,7 @@ export function DevicePolicyBatch({ items, resources, onClose }: {
   const [installation, setInstallation] = useState<DevicePolicyInstallation>();
   const [problem, setProblem] = useState<string>();
   const request = useRef<AbortController>();
-  const wanted = policies.find(policy => policy.resourceId === policyId);
+  const wanted = preferredPolicy ?? policies.find(policy => policy.resourceId === policyId);
 
   async function load(signal: AbortSignal) {
     setBusy('load');
@@ -126,7 +126,7 @@ export function DevicePolicyBatch({ items, resources, onClose }: {
     setBusy('submit'); setPhase('submitting'); setProblem(undefined);
     try {
       const saved = await submitDevicePolicy(tenantId, review.preview, review.operationId, signal);
-      if (!signal.aborted) { setInstallation(saved); setPhase('none'); }
+      if (!signal.aborted) { setInstallation(saved); setPhase('none'); onSubmitted?.(); }
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof ControlError && [400, 401, 403, 404, 409, 412].includes(error.status)) {
@@ -158,9 +158,9 @@ export function DevicePolicyBatch({ items, resources, onClose }: {
           workId: installation.workId, revision: installation.revision, planHash: installation.planHash })}`}>查看安装进度</Button>} /> :
         review ? <div className="sy-binding-impact">{mode === 'unbind' ? '解绑策略' : `应用 ${policyName(wanted)} · 版本 ${wanted?.revision}`} · {review.changed.size} 台设备</div> :
         <Form layout="vertical" requiredMark={false} disabled={!!busy}>
-          <Form.Item label="操作"><Segmented<'bind' | 'unbind'> value={mode} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '解绑策略' }]}
-            onChange={value => { setMode(value); reset(); }} /></Form.Item>
-          {mode === 'bind' && <Form.Item label="策略包"><Select value={policyId} onChange={value => { setPolicyId(value); reset(); }}
+          {!preferredPolicy && <Form.Item label="操作"><Segmented<'bind' | 'unbind'> value={mode} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '解绑策略' }]}
+            onChange={value => { setMode(value); reset(); }} /></Form.Item>}
+          {preferredPolicy ? <div className="sy-binding-impact">应用 {policyName(preferredPolicy)} · 版本 {preferredPolicy.revision}</div> : mode === 'bind' && <Form.Item label="策略包"><Select value={policyId} onChange={value => { setPolicyId(value); reset(); }}
             options={policies.map(policy => ({ value: policy.resourceId, label: policyName(policy) }))} placeholder="选择已发布的策略" /></Form.Item>}
         </Form>}
       <Table<Row> className="sy-table" size="small" loading={busy === 'load'} rowKey={row => row.device.subjectId!}

@@ -3882,6 +3882,14 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.ObjectLibraryServiceGroup'
+                roleGroups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryRoleGroup'
+                egressGroups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryEgressGroup'
             additionalProperties: false
         switchyard.v1.ObjectLibraryDeviceReference:
             type: object
@@ -3894,6 +3902,22 @@ components:
                     type: string
                 name:
                     type: string
+        switchyard.v1.ObjectLibraryEgressGroup:
+            required:
+                - id
+                - name
+                - egressIds
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                egressIds:
+                    type: array
+                    items:
+                        type: string
+                    description: Registered egress IDs, from primary to the last fallback.
         switchyard.v1.ObjectLibraryGroupChange:
             type: object
             properties:
@@ -3955,6 +3979,34 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.ObjectLibraryDeviceReference'
                 hasHiddenReferences:
                     type: boolean
+        switchyard.v1.ObjectLibraryRoleGroup:
+            required:
+                - id
+                - name
+                - members
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                members:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryRoleMember'
+        switchyard.v1.ObjectLibraryRoleMember:
+            required:
+                - nodeId
+                - ingressPointId
+                - subjectId
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                ingressPointId:
+                    type: string
+                subjectId:
+                    type: string
         switchyard.v1.ObjectLibraryRuleSource:
             required:
                 - sourceId

@@ -160,9 +160,10 @@ type intentDocument struct {
 }
 
 type intentAction struct {
-	Kind         string    `json:"kind"`
-	Egress       *string   `json:"egress,omitempty"`
-	Alternatives *[]string `json:"alternatives,omitempty"`
+	Kind         string                    `json:"kind"`
+	Egress       *string                   `json:"egress,omitempty"`
+	Alternatives *[]string                 `json:"alternatives,omitempty"`
+	EgressGroup  *domain.PolicyEgressGroup `json:"egressGroup,omitempty"`
 }
 
 type intentRule struct {
@@ -320,13 +321,16 @@ func (match intentMatch) validate() error {
 func (action intentAction) domainValue() (domain.Action, error) {
 	switch domain.ActionKind(action.Kind) {
 	case domain.ActionBlock:
-		if action.Egress != nil || action.Alternatives != nil {
+		if action.Egress != nil || action.Alternatives != nil || action.EgressGroup != nil {
 			return domain.Action{}, fmt.Errorf("block action cannot specify route fields")
 		}
 		return domain.Action{Kind: domain.ActionBlock}, nil
 	case domain.ActionRoute:
 		if action.Egress == nil || strings.TrimSpace(*action.Egress) == "" {
 			return domain.Action{}, fmt.Errorf("route action requires an egress")
+		}
+		if group := action.EgressGroup; group != nil && (!group.Valid() || !domain.IsRegisteredEgressID(*action.Egress)) {
+			return domain.Action{}, fmt.Errorf("invalid pinned egress group")
 		}
 		result := domain.Action{Kind: domain.ActionRoute, Egress: *action.Egress}
 		if action.Alternatives != nil {
@@ -412,7 +416,9 @@ func intentSchema() *intentJSONSchema {
 		"revision": required(str), "sha256": required(str)})
 	serviceRef := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "libraryId": required(str),
 		"revision": required(str), "sha256": required(str), "definition": required(serviceGroupSchema())})
-	action := intentObjectSchema(map[string]intentJSONField{"kind": required(str), "egress": optional(str), "alternatives": optional(arrayOf(str))})
+	egressGroup := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "libraryId": required(str),
+		"revision": required(str), "sha256": required(str), "groupId": required(str)})
+	action := intentObjectSchema(map[string]intentJSONField{"kind": required(str), "egress": optional(str), "alternatives": optional(arrayOf(str)), "egressGroup": optional(egressGroup)})
 	port := intentObjectSchema(map[string]intentJSONField{"first": required(number), "last": required(number)})
 	match := intentObjectSchema(map[string]intentJSONField{
 		"sources": optional(arrayOf(str)), "sourceGroups": optional(arrayOf(ref)), "negateSources": optional(boolean),

@@ -6,12 +6,16 @@ import { emptyLibrary, getLibrary, getLibrarySources, libraryAccessLost, preview
   type LibraryConfig, type LibraryCurrent, type LibraryPreview, type LibrarySaved, type LibraryScope, type LibrarySource, type LibrarySources, type LibrarySubmission } from '../api/object-library';
 import { hasICMP, portRangeText, readServicePorts, serviceProtocols, serviceProtocolText, validServiceGroup, type ServiceGroup } from '../api/service-group';
 import { HashChip, InlineStateBanner, PlanHashFooter, StatusBadge, VersionTruthRail, type PlanState } from './clear-track';
+import type { ConsoleResource } from '../api/console-directory';
+import { roleMemberKey, roleMemberFromKey } from '../api/object-selection-group';
+import { ObjectSelectionGroups, type SelectionGroupFields } from './object-selection-groups';
 
 type Member = { id: string; kind: 'prefix' | 'group'; value: string };
 type ServiceFields = { id: string; name: string; protocols: number[]; ports: string };
-type Fields = { groups: { id: string; members: Member[] }[]; sources: string[]; services: ServiceFields[] };
+type Fields = { groups: { id: string; members: Member[] }[]; sources: string[]; services: ServiceFields[];
+  roleGroups: SelectionGroupFields[]; egressGroups: SelectionGroupFields[] };
 type Reviewed = { preview: LibraryPreview; request: LibrarySubmission };
-type Props = { scope: LibraryScope; title: string; section: 'address' | 'service'; published: boolean; editable: boolean; onClose: () => void; onAccessLost: (error: unknown) => void; onLocked: (locked: boolean) => void };
+type Props = { scope: LibraryScope; title: string; section: 'address' | 'service'; resources: ConsoleResource[]; published: boolean; editable: boolean; onClose: () => void; onAccessLost: (error: unknown) => void; onLocked: (locked: boolean) => void };
 const required = [{ required: true, whitespace: true, message: '请填写此项' }];
 const changes: Record<string, string> = { OBJECT_LIBRARY_CHANGE_KIND_ADDED: '新增', OBJECT_LIBRARY_CHANGE_KIND_UPDATED: '修改', OBJECT_LIBRARY_CHANGE_KIND_REMOVED: '删除' };
 const newMember = (): Member => ({ id: crypto.randomUUID(), kind: 'prefix', value: '' });
@@ -20,7 +24,7 @@ const serviceSummary = (group?: ServiceGroup) => group ? <>
   {!!group.destinationPorts?.length && <div>{group.destinationPorts.map(portRangeText).join('、')}</div>}
 </> : '—';
 
-export function ObjectWorkbench({ scope, title, section, published, editable, onClose, onAccessLost, onLocked }: Props) {
+export function ObjectWorkbench({ scope, title, section, resources, published, editable, onClose, onAccessLost, onLocked }: Props) {
   const [form] = Form.useForm<Fields>();
   const [baseline, setBaseline] = useState<LibraryCurrent>();
   const [sources, setSources] = useState<LibrarySources>();
@@ -50,6 +54,8 @@ export function ObjectWorkbench({ scope, title, section, published, editable, on
         services: (current?.library.serviceGroups ?? []).map(group => ({
           id: group.id, name: group.name, protocols: group.protocols, ports: (group.destinationPorts ?? []).map(portRangeText).join(', '),
         })),
+        roleGroups: (current?.library.roleGroups ?? []).map(group => ({ id: group.id, name: group.name, members: group.members!.map(roleMemberKey) })),
+        egressGroups: (current?.library.egressGroups ?? []).map(group => ({ id: group.id, name: group.name, members: group.egressIds! })),
       });
     }).catch(error => { if (!abort.signal.aborted) fail(error); }).finally(() => { if (!abort.signal.aborted) setBusy(undefined); });
     return () => abort.abort();
@@ -80,6 +86,8 @@ export function ObjectWorkbench({ scope, title, section, published, editable, on
       } else {
         library.addressGroups = (values.groups ?? []).map(group => ({ id: group.id, members: group.members.map(member => ({ id: member.id, ...(member.kind === 'prefix' ? { prefix: member.value } : { groupId: member.value }) })) }));
         library.ruleSources = (values.sources ?? []).map(key => references.get(key)!);
+        library.roleGroups = (values.roleGroups ?? []).map(group => ({ id: group.id, name: group.name.trim(), members: group.members.map(roleMemberFromKey) }));
+        library.egressGroups = (values.egressGroups ?? []).map(group => ({ id: group.id, name: group.name.trim(), egressIds: group.members }));
       }
       setBusy('preview'); setProblem(undefined);
       const revision = baseline?.revision ?? '0';
@@ -135,7 +143,15 @@ export function ObjectWorkbench({ scope, title, section, published, editable, on
   ]} /> }]} />;
   const summary = (library?: LibraryConfig) => <dl className="sy-binding-facts">{serviceMode
     ? <div><dt>服务组</dt><dd>{library?.serviceGroups?.length ?? 0} 组</dd></div>
-    : <><div><dt>地址组</dt><dd>{library?.addressGroups?.length ?? 0} 组</dd></div><div><dt>来源</dt><dd>{library?.ruleSources?.length ?? 0} 项</dd></div></>}</dl>;
+    : <><div><dt>地址组</dt><dd>{library?.addressGroups?.length ?? 0} 组</dd></div><div><dt>来源</dt><dd>{library?.ruleSources?.length ?? 0} 项</dd></div>
+      {!!library?.roleGroups?.length && <div><dt>角色分组</dt><dd>{library.roleGroups.length} 组</dd></div>}
+      {!!library?.egressGroups?.length && <div><dt>出口分组</dt><dd>{library.egressGroups.length} 组</dd></div>}</>}</dl>;
+  const groupSummary = (library: LibraryConfig | undefined, change: NonNullable<LibraryPreview['changes']>[number]) => {
+    const role = library?.roleGroups?.find(group => group.id === change.groupId);
+    if (role) return `${role.members?.length ?? 0} 台设备`;
+    const egress = library?.egressGroups?.find(group => group.id === change.groupId);
+    return egress ? egress.egressIds?.map((id, index) => <div key={id}>{index ? `备选 ${index}` : '主出口'} · {resources.find(row => row.egressId === id)?.alias || '不可用出口'}</div>) : '—';
+  };
   return <Drawer rootClassName="sy-drawer" width={720} title={`${editable ? '编辑' : '查看'}${serviceMode ? '服务组' : '对象库'}`} open onClose={() => { if (!locked) onClose(); }} closable={!locked} maskClosable={!locked} keyboard={!locked}
     footer={saved || !editable ? <div className="sy-binding-footer"><span /><Button onClick={onClose}>关闭</Button></div> : <PlanHashFooter state={state} stage={step} submitLabel="确认保存" previewDisabled={locked || (!serviceMode && !sources)} previewLoading={busy === 'preview'} onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onClose} />}>
     {busy === 'load' ? <Spin><div style={{ minHeight: 160 }} /></Spin> : <div className="sy-binding-flow">
@@ -189,6 +205,7 @@ export function ObjectWorkbench({ scope, title, section, published, editable, on
               const option = sources?.sources.find(s => sourceKey(s.reference!) === key);
               return { value: key, label: `${ref.sourceId} · ${ref.groupId}${option ? ` · ${option.prefixCount} 条地址` : ' · 版本已更新'}`, disabled: !option };
             })} /></Form.Item>
+            <ObjectSelectionGroups tenantId={scope.tenantId} resources={resources} disabled={locked || !editable} />
             </>}
           </Form>
           {details}
@@ -201,12 +218,15 @@ export function ObjectWorkbench({ scope, title, section, published, editable, on
           </div>
           <div className="sy-object-changes"><Table className="sy-table" rowKey="groupId" size="small" pagination={false} dataSource={reviewed.preview.changes}
             columns={[
-              { title: serviceMode ? '服务组' : '地址组', key: 'name', render: (_, change) => change.groupName || change.groupId },
+              { title: serviceMode ? '服务组' : '对象', key: 'name', render: (_, change) => change.groupName || change.groupId },
               ...(serviceMode ? [
                 { title: '变更前', key: 'before', render: (_: unknown, change: NonNullable<LibraryPreview['changes']>[number]) =>
                   serviceSummary(reviewed.preview.before?.serviceGroups?.find(group => group.id === change.groupId)) },
                 { title: '变更后', key: 'after', render: (_: unknown, change: NonNullable<LibraryPreview['changes']>[number]) =>
                   serviceSummary(reviewed.preview.after.serviceGroups?.find(group => group.id === change.groupId)) },
+              ] : reviewed.preview.changes?.some(change => change.groupKind === 'role' || change.groupKind === 'egress') ? [
+                { title: '变更前', key: 'before', render: (_: unknown, change: NonNullable<LibraryPreview['changes']>[number]) => groupSummary(reviewed.preview.before, change) },
+                { title: '变更后', key: 'after', render: (_: unknown, change: NonNullable<LibraryPreview['changes']>[number]) => groupSummary(reviewed.preview.after, change) },
               ] : []),
               { title: '变更', dataIndex: 'kind', render: kind => changes[kind] || '未知' },
             ]} locale={{ emptyText: '配置内容未变化' }} /></div>

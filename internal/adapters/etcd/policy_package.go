@@ -314,7 +314,7 @@ func (s *Store) writePolicyPackage(ctx context.Context, actor string, request co
 			return false, err
 		}
 		conditions = append(conditions, egresses...)
-		pinned, err := s.pinPolicyServiceGroups(ctx, controller.AtomicCommit{
+		pinned, err := s.pinPolicyLibraryGroups(ctx, controller.AtomicCommit{
 			TenantID: request.TenantID, ResourceID: request.ResourceID, ActorID: actor,
 			AuthorizationFence: request.AuthorizationFence, Content: next.Record.Draft,
 		})
@@ -352,9 +352,9 @@ func (s *Store) policyPackagePublicationConditions(ctx context.Context, request 
 	if err != nil {
 		return nil, err
 	}
-	pinned, err := s.pinPolicyServiceGroups(ctx, request)
+	pinned, err := s.pinPolicyLibraryGroups(ctx, request)
 	if errors.Is(err, domain.ErrPolicyPackageInvalid) {
-		return nil, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "stale-input", Field: "serviceGroup", Details: "the exact published service group could not be verified"})
+		return nil, controller.RejectCompilation(compiler.CompileDiagnostic{Code: "stale-input", Field: "libraryGroup", Details: "the exact published object group could not be verified"})
 	}
 	if err != nil {
 		return nil, err

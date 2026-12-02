@@ -94,7 +94,7 @@ export default function ObjectsPage() {
           editable={sourceLibrary.operations.includes('commit-intent')} onAccessLost={accessLost} />}
     </> : !directory.loading && problem === undefined && <div className="sy-surface sy-install-detail">当前租户暂无可访问的对象库</div>}
     {selected?.libraryId && <ObjectWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, libraryId: selected.libraryId, resourceId: selected.resourceId }} title={name(selected)} section={tab === 'services' ? 'service' : 'address'}
-      published={selected.revision !== '0'} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
+      resources={directory.resources} published={selected.revision !== '0'} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
       onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}
     {referenced?.libraryId && <Drawer rootClassName="sy-drawer" width={540} title="对象库引用" open onClose={() => setReferenced(undefined)}
       footer={<div className="sy-binding-footer"><Button onClick={() => setReferenced(undefined)}>关闭</Button></div>}>

@@ -45,6 +45,8 @@ type ObjectLibraryIntent struct {
 	AddressGroups []LibraryAddressGroup `json:"addressGroups"`
 	RuleSources   []LibraryRuleSource   `json:"ruleSources"`
 	ServiceGroups []LibraryServiceGroup `json:"serviceGroups,omitempty"`
+	RoleGroups    []LibraryRoleGroup    `json:"roleGroups,omitempty"`
+	EgressGroups  []LibraryEgressGroup  `json:"egressGroups,omitempty"`
 }
 
 type LibraryAddressGroup struct {
@@ -94,7 +96,7 @@ func IsObjectLibraryResourceID(resource string) bool {
 func (l ObjectLibraryIntent) Canonical() (ObjectLibraryIntent, error) {
 	var empty ObjectLibraryIntent
 	if l.SchemaVersion != ObjectLibraryIntentVersion || !inventoryID(l.TenantID) || !inventoryID(l.LibraryID) ||
-		l.AddressGroups == nil || l.RuleSources == nil || len(l.AddressGroups)+len(l.RuleSources)+len(l.ServiceGroups) > MaxObjectLibraryGroups ||
+		l.AddressGroups == nil || l.RuleSources == nil || len(l.AddressGroups)+len(l.RuleSources)+len(l.ServiceGroups)+len(l.RoleGroups)+len(l.EgressGroups) > MaxObjectLibraryGroups ||
 		len(l.RuleSources) > MaxObjectLibrarySources || len(l.ServiceGroups) > MaxObjectLibraryServiceGroups {
 		return empty, ErrObjectLibrary
 	}
@@ -197,6 +199,9 @@ func (l ObjectLibraryIntent) Canonical() (ObjectLibraryIntent, error) {
 	l.ServiceGroups = nil
 	if len(libraries) != 0 {
 		l.ServiceGroups = libraries
+	}
+	if !l.canonicalSelectionGroups(groups, total) {
+		return empty, ErrObjectLibrary
 	}
 	return l, nil
 }

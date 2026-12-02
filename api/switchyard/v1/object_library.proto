@@ -156,6 +156,27 @@ message ObjectLibraryConfig {
   repeated ObjectLibraryAddressGroup address_groups = 2;
   repeated ObjectLibraryRuleSource rule_sources = 3;
   repeated ObjectLibraryServiceGroup service_groups = 4;
+  repeated ObjectLibraryRoleGroup role_groups = 5;
+  repeated ObjectLibraryEgressGroup egress_groups = 6;
+}
+
+message ObjectLibraryRoleGroup {
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+  string name = 2 [(google.api.field_behavior) = REQUIRED];
+  repeated ObjectLibraryRoleMember members = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ObjectLibraryRoleMember {
+  string node_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string subject_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ObjectLibraryEgressGroup {
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+  string name = 2 [(google.api.field_behavior) = REQUIRED];
+  // Registered egress IDs, from primary to the last fallback.
+  repeated string egress_ids = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ObjectLibraryServiceGroup {

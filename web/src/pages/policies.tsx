@@ -7,6 +7,7 @@ import { listEgressCandidates } from '../api/egress-target';
 import { domainGroupKey, readDomainGroups } from '../api/domain-groups';
 import { getLibrary } from '../api/object-library';
 import { serviceGroupKey } from '../api/service-group';
+import { egressGroupKey, registeredEgresses, type EgressGroupOption, type RoleGroupOption } from '../api/object-selection-group';
 import { createPolicyPackage, getPolicyPackage, updatePolicyPackage, type DraftPackage } from '../api/policy-package';
 import { ConsoleLayout } from '../components/console-layout';
 import { ResourceSelect } from '../components/resource-select';
@@ -46,6 +47,8 @@ export default function PoliciesPage() {
   const [exits, setExits] = useState<RuleChoice[]>([]);
   const [domains, setDomains] = useState<DomainChoice[]>([]);
   const [services, setServices] = useState<ServiceChoice[]>([]);
+  const [roleGroups, setRoleGroups] = useState<RoleGroupOption[]>([]);
+  const [egressGroups, setEgressGroups] = useState<EgressGroupOption[]>([]);
   const request = useRef<AbortController>();
   const drag = useRef<string>();
   const withdrawn = !!current?.intent.openWrtDnsWithdrawn;
@@ -86,6 +89,8 @@ export default function PoliciesPage() {
       resource.operations.includes('intent.get-current') && resource.availability !== 'archived');
     setDomains([]);
     setServices([]);
+    setRoleGroups([]);
+    setEgressGroups([]);
     void Promise.allSettled(libraries.map(library => readDomainGroups({ tenantId: directory.tenantId, libraryId: library.libraryId! }, abort.signal)
       .then(catalog => (catalog.items ?? []).flatMap(item => item.reference ? [{
         value: domainGroupKey(item.reference), label: `${item.name} · ${library.alias || '对象库'} · 版本 ${item.reference.revision}`,
@@ -95,12 +100,25 @@ export default function PoliciesPage() {
       });
     void Promise.allSettled(libraries.map(async library => {
       const current = await getLibrary({ tenantId: directory.tenantId, libraryId: library.libraryId!, resourceId: library.resourceId }, abort.signal);
-      return current ? (current.library.serviceGroups ?? []).map(definition => {
-        const reference = { tenantId: directory.tenantId, libraryId: library.libraryId!, revision: current.revision, sha256: current.contentDigest, definition };
-        return { value: serviceGroupKey(reference), label: `${definition.name} · ${library.alias || '对象库'} · 版本 ${reference.revision}`, reference };
-      }) : [];
+      return current && { current, label: library.alias || '对象库' };
     })).then(results => {
-      if (!abort.signal.aborted) setServices(results.flatMap(result => result.status === 'fulfilled' ? result.value : []));
+      if (abort.signal.aborted) return;
+      const catalog = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+      setServices(catalog.flatMap(({current, label}) => (current.library.serviceGroups ?? []).map(definition => {
+        const reference = { tenantId: directory.tenantId, libraryId: current.libraryId!, revision: current.revision, sha256: current.contentDigest, definition };
+        return { value: serviceGroupKey(reference), label: `${definition.name} · ${label} · 版本 ${reference.revision}`, reference };
+      })));
+      setRoleGroups(catalog.flatMap(({current,label}) => (current.library.roleGroups ?? []).map(group => ({
+        value: JSON.stringify([current.libraryId,group.id,current.revision]), label: `${group.name} · ${label} · 版本 ${current.revision}`, members: group.members!,
+      }))));
+      const available = new Set(registeredEgresses(directory.resources).map(row => row.egressId));
+      const exitName = (id: string) => directory.resources.find(row => row.egressId === id)?.alias || '不可用出口';
+      setEgressGroups(catalog.flatMap(({current,label}) => (current.library.egressGroups ?? []).map(group => {
+        const reference = { tenantId: directory.tenantId, libraryId: current.libraryId!, revision: current.revision, sha256: current.contentDigest, groupId: group.id };
+        const egressIds = group.egressIds!;
+        return { value: egressGroupKey(reference), label: `${group.name} · ${label} · 版本 ${current.revision}`,
+          reference, egressIds, names: egressIds.map(exitName), unavailable: egressIds.filter(id => !available.has(id)).map(exitName) };
+      })));
     });
     return () => abort.abort();
   }, [directory]);
@@ -288,8 +306,9 @@ export default function PoliciesPage() {
   const groups: RuleChoice[] = [...new Set([...(draft?.addressGroups ?? []).flatMap(g => g && typeof g === 'object' && 'id' in g && typeof g.id === 'string' ? [g.id] : []), ...rules.flatMap(r => [...(r.match.sourceGroups ?? []), ...(r.match.destinationGroups ?? [])].map(g => g.groupId))])].map(id => ({ value: id, label: id }));
   const policyNodes = directory.resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'))
     .map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }));
+  const registeredExits = registeredEgresses(directory.resources).map(row => ({ value: row.egressId!, label: row.alias || '未命名出口' }));
   const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' :
-    (exits.find(exit => exit.value === action.egress)?.label || '出口暂不可用');
+    ([...exits, ...registeredExits].find(exit => exit.value === action.egress)?.label || '出口暂不可用');
   function closeReview() { setReviewOpen(false); }
   return <ConsoleLayout directory={directory} page="policies" context={[directory.tenantId, ...(current && selectedPolicy?.alias ? [selectedPolicy.alias] : [])]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(fail)}>
     <h1>策略包</h1>
@@ -353,7 +372,8 @@ export default function PoliciesPage() {
       } />}
     </div>
     {current && submission && <section className="sy-surface sy-install-detail"><div className="sy-install-detail-heading"><h2>提交结果</h2><Button disabled={locked} onClick={() => void checkWork()}>刷新状态</Button></div><WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} resourceId={current.resourceId} resources={directory.resources} /><Button type="link" href={`/installations?${new URLSearchParams({ tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId, revision: submission.work.revision, ...(submission.work.planHash ? { planHash: submission.work.planHash } : {}) })}`}>查看安装记录</Button></section>}
-    {editor && draft && <PolicyRuleEditor rule={editor.rule} defaultAction={editor.defaultAction} tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} onClose={() => setEditor(undefined)} onSave={rule => {
+    {editor && draft && <PolicyRuleEditor rule={editor.rule} defaultAction={editor.defaultAction} tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} egressGroups={egressGroups}
+      registeredExits={registeredExits} onClose={() => setEditor(undefined)} onSave={rule => {
       if (editor.defaultAction && draft) {
         setDraft({ ...draft, defaultAction: rule.action });
         setState('expired');
@@ -364,7 +384,7 @@ export default function PoliciesPage() {
       setEditor(undefined);
     }} />}
     {applying && selectedPolicy && <PolicyApplyDevice tenantId={directory.tenantId} policy={selectedPolicy}
-      resources={directory.resources} onClose={() => setApplying(false)} />}
+      resources={directory.resources} roleGroups={roleGroups} onClose={() => setApplying(false)} />}
     {historyScope && selectedPolicy?.resourceId === historyScope.resourceId && directory.tenantId === historyScope.tenantId &&
       selectedPolicy.operations.includes('operation.list-commit-work') && <PolicyHistory scope={historyScope}
         name={selectedPolicy.alias || '策略包'} exits={exits} domains={domains}

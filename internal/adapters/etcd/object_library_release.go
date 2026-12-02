@@ -44,12 +44,17 @@ func (s *Store) compileObjectLibrary(ctx context.Context, request controller.Ato
 	}
 	conditions = append(conditions, active)
 	var baseline *compiler.ObjectLibraryBaseline
+	var before domain.ObjectLibraryIntent
 	if state.current.Revision != 0 {
-		version, _, err := s.objectLibraryCurrentVersion(ctx, request.TenantID, request.ResourceID, state)
+		version, current, err := s.objectLibraryCurrentVersion(ctx, request.TenantID, request.ResourceID, state)
 		if err != nil {
 			return empty, err
 		}
 		baseline = &compiler.ObjectLibraryBaseline{Revision: version.Revision, Digest: version.Digest, Content: bytes.Clone(version.Content)}
+		before = current.Resolved.Library
+	}
+	if err := s.validateObjectLibraryMembers(ctx, request, library, before); err != nil {
+		return empty, err
 	}
 	source, generation, sourcePins, err := s.readObjectLibrarySources(ctx, request, library.LibraryID)
 	if err != nil {

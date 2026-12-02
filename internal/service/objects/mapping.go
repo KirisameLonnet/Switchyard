@@ -14,7 +14,7 @@ import (
 
 func configDomain(tenant, library string, config *v1.ObjectLibraryConfig) (domain.ObjectLibraryIntent, []byte, error) {
 	var empty domain.ObjectLibraryIntent
-	if config == nil || !knownMessage(config.ProtoReflect()) || len(config.AddressGroups)+len(config.RuleSources)+len(config.ServiceGroups) > domain.MaxObjectLibraryGroups ||
+	if config == nil || !knownMessage(config.ProtoReflect()) || len(config.AddressGroups)+len(config.RuleSources)+len(config.ServiceGroups)+len(config.RoleGroups)+len(config.EgressGroups) > domain.MaxObjectLibraryGroups ||
 		len(config.RuleSources) > domain.MaxObjectLibrarySources || len(config.ServiceGroups) > domain.MaxObjectLibraryServiceGroups {
 		return empty, nil, invalid()
 	}
@@ -80,6 +80,27 @@ func configDomain(tenant, library string, config *v1.ObjectLibraryConfig) (domai
 		}
 		result.ServiceGroups = append(result.ServiceGroups, mapped)
 	}
+	for _, group := range config.RoleGroups {
+		if group == nil || len(group.Members) > domain.MaxObjectLibraryMembers-total {
+			return empty, nil, invalid()
+		}
+		total += len(group.Members)
+		mapped := domain.LibraryRoleGroup{ID: group.Id, Name: group.Name}
+		for _, member := range group.Members {
+			if member == nil {
+				return empty, nil, invalid()
+			}
+			mapped.Members = append(mapped.Members, domain.LibraryRoleMember{NodeID: member.NodeId, IngressPointID: member.IngressPointId, SubjectID: member.SubjectId})
+		}
+		result.RoleGroups = append(result.RoleGroups, mapped)
+	}
+	for _, group := range config.EgressGroups {
+		if group == nil || len(group.EgressIds) > domain.MaxObjectLibraryMembers-total {
+			return empty, nil, invalid()
+		}
+		total += len(group.EgressIds)
+		result.EgressGroups = append(result.EgressGroups, domain.LibraryEgressGroup{ID: group.Id, Name: group.Name, EgressIDs: group.EgressIds})
+	}
 	canonical, err := result.Canonical()
 	if err != nil {
 		return empty, nil, invalid()
@@ -119,6 +140,16 @@ func configProto(library domain.ObjectLibraryIntent) *v1.ObjectLibraryConfig {
 		}
 		result.ServiceGroups = append(result.ServiceGroups, value)
 	}
+	for _, group := range library.RoleGroups {
+		value := &v1.ObjectLibraryRoleGroup{Id: group.ID, Name: group.Name}
+		for _, member := range group.Members {
+			value.Members = append(value.Members, &v1.ObjectLibraryRoleMember{NodeId: member.NodeID, IngressPointId: member.IngressPointID, SubjectId: member.SubjectID})
+		}
+		result.RoleGroups = append(result.RoleGroups, value)
+	}
+	for _, group := range library.EgressGroups {
+		result.EgressGroups = append(result.EgressGroups, &v1.ObjectLibraryEgressGroup{Id: group.ID, Name: group.Name, EgressIds: group.EgressIDs})
+	}
 	return result
 }
 
@@ -140,6 +171,14 @@ func groupChanges(before *domain.ObjectLibraryIntent, after domain.ObjectLibrary
 		for _, group := range library.ServiceGroups {
 			raw, _ := json.Marshal(group)
 			values[group.ID] = groupValue{raw: append([]byte("service\x00"), raw...), kind: "service", name: group.Name}
+		}
+		for _, group := range library.RoleGroups {
+			raw, _ := json.Marshal(group)
+			values[group.ID] = groupValue{raw: append([]byte("role\x00"), raw...), kind: "role", name: group.Name}
+		}
+		for _, group := range library.EgressGroups {
+			raw, _ := json.Marshal(group)
+			values[group.ID] = groupValue{raw: append([]byte("egress\x00"), raw...), kind: "egress", name: group.Name}
 		}
 		return values
 	}

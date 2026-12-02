@@ -2292,12 +2292,20 @@ export interface components {
             addressGroups?: components["schemas"]["switchyard.v1.ObjectLibraryAddressGroup"][];
             ruleSources?: components["schemas"]["switchyard.v1.ObjectLibraryRuleSource"][];
             serviceGroups?: components["schemas"]["switchyard.v1.ObjectLibraryServiceGroup"][];
+            roleGroups?: components["schemas"]["switchyard.v1.ObjectLibraryRoleGroup"][];
+            egressGroups?: components["schemas"]["switchyard.v1.ObjectLibraryEgressGroup"][];
         };
         "switchyard.v1.ObjectLibraryDeviceReference": {
             nodeId?: string;
             ingressPointId?: string;
             subjectId?: string;
             name?: string;
+        };
+        "switchyard.v1.ObjectLibraryEgressGroup": {
+            id: string;
+            name: string;
+            /** @description Registered egress IDs, from primary to the last fallback. */
+            egressIds: string[];
         };
         "switchyard.v1.ObjectLibraryGroupChange": {
             groupId?: string;
@@ -2330,6 +2338,16 @@ export interface components {
             policies?: components["schemas"]["switchyard.v1.ObjectLibraryPolicyReference"][];
             devices?: components["schemas"]["switchyard.v1.ObjectLibraryDeviceReference"][];
             hasHiddenReferences?: boolean;
+        };
+        "switchyard.v1.ObjectLibraryRoleGroup": {
+            id: string;
+            name: string;
+            members: components["schemas"]["switchyard.v1.ObjectLibraryRoleMember"][];
+        };
+        "switchyard.v1.ObjectLibraryRoleMember": {
+            nodeId: string;
+            ingressPointId: string;
+            subjectId: string;
         };
         "switchyard.v1.ObjectLibraryRuleSource": {
             sourceId: string;

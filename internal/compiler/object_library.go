@@ -98,9 +98,12 @@ func objectLibrarySchema() *intentJSONSchema {
 	member := intentObjectSchema(map[string]intentJSONField{"id": required(text), "prefix": optional(text), "groupId": optional(text)})
 	group := intentObjectSchema(map[string]intentJSONField{"id": required(text), "members": required(arrayOf(member))})
 	source := intentObjectSchema(map[string]intentJSONField{"sourceId": required(text), "groupId": required(text), "upstreamVersion": required(text), "upstreamSha256": required(text)})
+	roleMember := intentObjectSchema(map[string]intentJSONField{"nodeId": required(text), "ingressPointId": required(text), "subjectId": required(text)})
+	roleGroup := intentObjectSchema(map[string]intentJSONField{"id": required(text), "name": required(text), "members": required(arrayOf(roleMember))})
+	egressGroup := intentObjectSchema(map[string]intentJSONField{"id": required(text), "name": required(text), "egressIds": required(arrayOf(text))})
 	return intentObjectSchema(map[string]intentJSONField{
 		"schemaVersion": required(text), "tenantId": required(text), "libraryId": required(text), "addressGroups": required(arrayOf(group)), "ruleSources": required(arrayOf(source)),
-		"serviceGroups": optional(arrayOf(serviceGroupSchema())),
+		"serviceGroups": optional(arrayOf(serviceGroupSchema())), "roleGroups": optional(arrayOf(roleGroup)), "egressGroups": optional(arrayOf(egressGroup)),
 	})
 }
 

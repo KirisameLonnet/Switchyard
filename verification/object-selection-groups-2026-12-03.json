@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-03",
+  "sourceBase": "3d6eae5 加对象库角色和出口分组改动",
+  "scope": "常驻 GNS3 8445 调试面板、真实 Chromium、Ory/Kratos 和 etcd。复用原 22 台虚拟机。",
+  "firstLibraryRevision": "1",
+  "secondLibraryRevision": "2",
+  "policyRevision": "1",
+  "roleSelection": [
+    {
+      "node": "company-router",
+      "ingress": "lan"
+    },
+    {
+      "node": "company-router",
+      "ingress": "wireguard"
+    }
+  ],
+  "egressOrderInitially": [
+    "分组验收宿舍出口",
+    "分组验收公司出口"
+  ],
+  "egressOrderAfterEdit": [
+    "分组验收公司出口",
+    "分组验收宿舍出口"
+  ],
+  "verified": {
+    "namedExitsFromConfirmedSignedWanObservations": true,
+    "selectedGroupInDefaultAction": true,
+    "publishedPolicyStillReferencesFirstGroupVersionAndOrder": true,
+    "libraryReferencesListPublishedPolicyRevision": true,
+    "exactTwoRoleMembersAndScopedVerificationLinks": true,
+    "temporaryLibrariesPoliciesAndExitsArchived": true
+  },
+  "screenshots": [
+    {
+      "path": "web/design-review/implementation/policy-egress-group-real-api.png",
+      "sha256": "bcb0a87cd9afee6e436ffa818841eb832d0981c0098a87c2ab216e2633bf7b26"
+    },
+    {
+      "path": "web/design-review/implementation/policy-role-group-real-api.png",
+      "sha256": "f97fed18b42b47714dfc8db1b217203ab4bc279d5d3d502333430dcf0e750425"
+    }
+  ],
+  "limitations": "策略包仅发布配置。公司节点沿用已占用的原生部署资源，调用本轮的首次核对返回 DEVICE_POLICY_TARGET_OCCUPIED。浏览器明确提示两台设备的节点配置需要核对，保留精确跳转。本轮未通过分组下发或改动既有转发。"
+}

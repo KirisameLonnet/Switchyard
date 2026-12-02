@@ -4,6 +4,7 @@ import { readBindingInstallation } from './binding-installation';
 import type { BindingInstallation } from './binding-installation';
 import type { DomainGroupReference } from './domain-groups';
 import { validServiceGroup, type ServiceGroupReference } from './service-group';
+import type { EgressGroupReference } from './object-selection-group';
 
 export type Scope = { tenantId: string; resourceId: string };
 type Selection = { tenantId: string; groupId: string };
@@ -21,7 +22,7 @@ export type Rule = {
     destinationPorts?: { first: number; last: number }[];
     [key: string]: unknown;
   };
-  action: { kind: 'block' | 'route'; egress?: string; alternatives?: string[] };
+  action: { kind: 'block' | 'route'; egress?: string; alternatives?: string[]; egressGroup?: EgressGroupReference };
 };
 export type Intent = {
   schemaVersion: 'switchyard.intent.v1';
@@ -133,6 +134,9 @@ export function controlMessage(error: unknown): string {
         const message = diagnostic && compileMessages.get(diagnostic.code);
         if (!diagnostic || !message) return '候选策略无法使用当前编译依据生成计划。';
         if (diagnostic.code === 'stale-input' && diagnostic.field === 'serviceGroup') return '无法核对所选服务组，请重新选择版本。';
+        if (diagnostic.code === 'stale-input' && diagnostic.field === 'libraryGroup') return '无法核对所选对象分组，请重新选择版本。';
+        if (diagnostic.code === 'stale-input' && diagnostic.field === 'roleGroup') return '所选设备已不可用，请重新选择分组成员。';
+        if (diagnostic.code === 'stale-input' && diagnostic.field === 'egressGroup') return '所选出口已不可用，请重新选择分组成员。';
         const fields = [diagnostic.nodeId && `节点 ${diagnostic.nodeId}`, diagnostic.field].filter(Boolean);
         return fields.length ? `${message}（${fields.join('，')}）` : message;
       }
@@ -182,7 +186,12 @@ function intentShape(value: unknown, tenant: string): value is Intent {
 }
 
 function validAction(value: unknown): value is Rule['action'] {
-  return record(value) && (value.kind === 'block' || (value.kind === 'route' && typeof value.egress === 'string'));
+  if (!record(value)) return false;
+  const group = value.egressGroup;
+  if (value.kind === 'block') return group === undefined;
+  return value.kind === 'route' && typeof value.egress === 'string' && (group === undefined || record(group) &&
+    typeof group.tenantId === 'string' && typeof group.libraryId === 'string' && typeof group.groupId === 'string' &&
+    typeof group.revision === 'string' && revision.test(group.revision) && group.revision !== '0' && typeof group.sha256 === 'string' && digest.test(group.sha256));
 }
 
 async function hash(bytes: Uint8Array<ArrayBuffer>) {

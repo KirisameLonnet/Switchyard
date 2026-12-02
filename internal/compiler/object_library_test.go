@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,6 +43,12 @@ func objectLibraryFixture(t *testing.T) (domain.ObjectLibraryIntent, domain.Snap
 
 func TestObjectLibraryReleasePinsSourceAndCandidate(t *testing.T) {
 	library, source := objectLibraryFixture(t)
+	primary := domain.RegisteredEgressID(library.TenantID, "editor", "west")
+	backup := domain.RegisteredEgressID(library.TenantID, "editor", "east")
+	library.RoleGroups = []domain.LibraryRoleGroup{{ID: "roles", Name: "Signed members", Members: []domain.LibraryRoleMember{
+		{NodeID: "edge", IngressPointID: "wg", SubjectID: "local"}, {NodeID: "edge", IngressPointID: "lan", SubjectID: "local"},
+	}}}
+	library.EgressGroups = []domain.LibraryEgressGroup{{ID: "egresses", Name: "Preferred uplinks", EgressIDs: []string{primary, backup}}}
 	candidate := objectLibraryJSON(t, library)
 	resource := domain.ObjectLibraryResourceID(library.TenantID, library.LibraryID)
 	raw, hash, err := CompileObjectLibraryRelease(library.TenantID, resource, 1, candidate, nil, &source)
@@ -51,6 +58,10 @@ func TestObjectLibraryReleasePinsSourceAndCandidate(t *testing.T) {
 	verified, err := VerifyObjectLibraryRelease(raw, library.TenantID, resource, hash)
 	if err != nil || verified.Effect != ConfigurationOnlyEffect || !bytes.Equal(verified.CandidateJSON, candidate) {
 		t.Fatalf("exact configuration publication: %v", err)
+	}
+	if !slices.Equal(verified.Resolved.Library.EgressGroups[0].EgressIDs, []string{primary, backup}) ||
+		len(verified.Resolved.Library.RoleGroups[0].Members) != 2 {
+		t.Fatal("group publication lost egress order or collapsed independent ingress memberships")
 	}
 	resolved, err := ExpandAddressGroups(library.TenantID, verified.Resolved.Groups, []domain.AddressGroupRef{{TenantID: library.TenantID, GroupID: "bundle"}})
 	if err != nil || len(resolved) != 3 || len(resolved[0].Sources[0].Path) != 2 || len(verified.Resolved.Sources) != 1 {
