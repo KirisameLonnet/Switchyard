@@ -60,7 +60,8 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 	program := domain.OPNsensePolicyProgram{SchemaVersion: domain.OPNsensePolicyVersion, Model: model, Rules: []domain.OPNsensePolicyRule{}}
 	seen := map[string]bool{}
 	identities := map[domain.LinuxForwardBlock]bool{}
-	deferDefaultBlocks := false
+	type fallbackKey struct{ subject, rule string }
+	deferredBlocks := map[fallbackKey]bool{}
 	for _, source := range model.Sources {
 		identity := domain.LinuxForwardBlock{SubjectID: source.SubjectID, Interface: source.Device, Source: source.Source}
 		if !validPlanID(source.SubjectID) || !validPlanID(source.InterfaceKey) || !validLinuxInterface(source.Device) || !routeHost(source.Source) || identities[identity] {
@@ -144,14 +145,14 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 					return empty, err
 				}
 			} else {
-				// FreeBSD PF rejects an explicit proto 0. When protocol 0
-				// reaches the policy's default block, use one trailing,
-				// protocol-independent block after the disjoint exceptions.
+				// PF cannot spell protocol zero as an exact match. Emit
+				// its blocking class after all disjoint exceptions. A
+				// projected device default has an ordinary rule ID.
 				fallback := slices.IndexFunc(group, func(c PolicyTrafficClass) bool {
-					return c.RuleID == "" && c.Action.Kind == domain.ActionBlock && slices.Contains(c.Protocols, 0)
+					return c.Action.Kind == domain.ActionBlock && slices.Contains(c.Protocols, 0)
 				})
 				for _, c := range group {
-					if fallback >= 0 && c.RuleID == "" && c.Action.Kind == domain.ActionBlock {
+					if fallback >= 0 && c.RuleID == group[fallback].RuleID && c.Action.Kind == domain.ActionBlock {
 						continue
 					}
 					for _, protocol := range c.Protocols {
@@ -165,7 +166,7 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 					if err := appendClass(group[fallback], nil, nil); err != nil {
 						return empty, err
 					}
-					deferDefaultBlocks = true
+					deferredBlocks[fallbackKey{source.SubjectID, group[fallback].RuleID}] = true
 				}
 			}
 			first = last
@@ -175,12 +176,12 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 		return empty, ErrInvalidPlan
 	}
 	program.Rules = coalesceOPNsensePolicyRules(program.Model.Lease.ID, program.Rules)
-	if deferDefaultBlocks {
-		// Coalescing can place a default block at the position of an earlier
+	if len(deferredBlocks) != 0 {
+		// Coalescing can place a fallback block at the position of an earlier
 		// disjoint prefix. Keep any resulting catch-all after its exceptions.
 		slices.SortStableFunc(program.Rules, func(a, b domain.OPNsensePolicyRule) int {
 			deferred := func(r domain.OPNsensePolicyRule) bool {
-				return r.RuleID == "" && r.Action == domain.ActionBlock && r.Protocol == nil
+				return r.Action == domain.ActionBlock && r.Protocol == nil && deferredBlocks[fallbackKey{r.SubjectID, r.RuleID}]
 			}
 			switch {
 			case deferred(a) == deferred(b):

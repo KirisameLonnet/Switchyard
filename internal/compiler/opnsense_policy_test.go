@@ -104,6 +104,25 @@ func TestOPNsenseExactTCPRoutePrecedesDefaultBlock(t *testing.T) {
 	}
 }
 
+func TestOPNsenseProjectedDeviceDefaultDoesNotEmitImpossibleProtocols(t *testing.T) {
+	model, policy := opnsensePolicyFixture()
+	source := model.Sources[0]
+	policy.Rules = policy.Rules[:1]
+	policy.Rules[0].Match.Protocols = []uint8{6}
+	policy.Rules[0].Match.DestinationPorts = []domain.PortRange{{First: 443, Last: 443}}
+	policy.Rules = append(policy.Rules, domain.Rule{ID: "projected-device-default", Order: 2, Match: domain.Match{Sources: []netip.Prefix{source.Source}},
+		Action: domain.Action{Kind: domain.ActionBlock}})
+	program, err := CompileOPNsensePolicyProgram("tenant", policy, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(program.Rules) != 3 || program.Rules[0].Action != domain.ActionRoute ||
+		program.Rules[len(program.Rules)-1].RuleID != "projected-device-default" ||
+		program.Rules[len(program.Rules)-1].Protocol != nil {
+		t.Fatalf("expected one exact TCP pass and broad source-specific fallback blocks, got %d rules", len(program.Rules))
+	}
+}
+
 func opnsensePolicyFixture() (domain.OPNsensePolicyModel, domain.Policy) {
 	prefix := netip.MustParsePrefix
 	addr := netip.MustParseAddr

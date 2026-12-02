@@ -1,0 +1,47 @@
+{
+  "verifiedAt": "2026-12-02T22:08:42Z",
+  "source": "185d8dd",
+  "taskId": "icsm-1186",
+  "environment": {
+    "lab": "personal-network",
+    "runningQemuGuests": 22,
+    "browser": "Chromium with the running Ory and Switchyard control plane"
+  },
+  "wireguard": [
+    { "from": "opnsense/wg2", "to": "relay-a/wg_pf_1", "sent": 2, "received": 2 },
+    { "from": "openwrt/swy_mesh", "to": "relay-a/swy_mesh", "sent": 2, "received": 2 }
+  ],
+  "linuxTransit": {
+    "guest": "relay-a",
+    "forward": { "source": "10.64.20.11", "destination": "203.0.113.10", "in": "wg_pf_1", "out": "swy_mesh" },
+    "return": { "source": "203.0.113.10", "destination": "10.64.20.11", "in": "swy_mesh", "out": "wg_pf_1" },
+    "table": 254,
+    "controlPlaneReadBackSignedObservation": true,
+    "reportedNativePoolSlots": 8,
+    "retiredLabConfiguration": "旧测试 NAT、conntrack 标记和 RPDB 项已归档至 /etc/switchyard-node/lab-before-mesh-1186。"
+  },
+  "openWrt": {
+    "expectedExit": "wan",
+    "mainTableReturnInterface": "swy_mesh",
+    "backup": "/etc/switchyard-node/lab-before-mesh-1186/network",
+    "existingManagedAttachment": "lan",
+    "signedNativeTerminalPreparation": false
+  },
+  "initialOPNsenseAttempt": {
+    "selectedDevice": "公司设备 1",
+    "namedFirstHop": "公司中转隧道",
+    "policyVersion": "公司入口中转",
+    "devicePolicySubmitted": false,
+    "signedPreparationResult": "native-preflight-failed",
+    "nativeDiagnosis": "逐设备投影为兜底阻断生成原生不支持的 proto 0 和 IPv4 proto 58 覆盖规则，PF 拒绝预检。"
+  },
+  "recordSha256": {
+    "relayReadback": "e40dc311acbfc28a1436a6c599af6411e658441ed647f2a4f29fbfaca799592a",
+    "openWrtReadback": "f749f73b7c1760c0f806dea6baa585351be73bfbbf71869d5210f0f6cdd97a20",
+    "signedInventory": "786a986e527486b600f1922af2f09bd8a187cea3abbb5c8209a1b3454dca3f87",
+    "wireGuardPing": "28b7a5929ac93b63fd4ece31324932078b0d4e9fbe6fddc70a95ab6ca8332f3c",
+    "firstNativeJobs": "c46ed6c2808f3b3f8e8fcd412b5b6dbabb632de5a8a23b748b8dd8ab8919b27a",
+    "firstNativeSyntax": "3df3a0ca837ebf7373fa0e081e741dfc122dc6c0a19247522137d49df8bc9fbd"
+  },
+  "scope": "两段隧道真实流量及 Linux 转发观察。尚无公司终端经三节点正式发布后的业务流量。"
+}

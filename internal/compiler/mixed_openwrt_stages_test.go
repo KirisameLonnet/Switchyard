@@ -11,23 +11,28 @@ import (
 )
 
 func TestMixedV3BindsOpenWrtTerminalToPreparedNativePolicy(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, false, false)
+	testMixedV3BindsOpenWrtTerminal(t, false, false, false)
 }
 
 func TestMixedV3BindsThreeNativePlatformsInOnePublication(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, true, false)
+	testMixedV3BindsOpenWrtTerminal(t, true, false, false)
 }
 
 func TestMixedV3BindsPreparedPFOriginInOnePublication(t *testing.T) {
-	testMixedV3BindsOpenWrtTerminal(t, true, true)
+	testMixedV3BindsOpenWrtTerminal(t, true, true, false)
 }
 
-func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF bool) {
+func TestMixedV3BindsPreparedPFWithScopedDevicePolicySubject(t *testing.T) {
+	testMixedV3BindsOpenWrtTerminal(t, true, true, true)
+}
+
+func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF, scopedSubject bool) {
 	t.Helper()
 	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
 	request.Class.Protocols = []uint16{17}
 	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
 	var prepared OPNsensePolicyCapabilities
+	var originPoint string
 	if pfOrigin {
 		o := nodes[0].Catalog.Observations[0].LastObservation.Observation
 		o.Source.Kind = domain.InventoryOPNsenseConfigd
@@ -46,7 +51,14 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF bool) {
 				Prefix: netip.MustParsePrefix("192.0.2.0/24")}}
 		var proposal domain.InventoryOPNsensePreparedPath
 		if proposedPF {
-			p, path := preparedPFMeshFixture(t, request, gateway, facts)
+			native := request
+			if scopedSubject {
+				originPoint = o.Scope.IngressPointID
+				native.SubjectID = domain.RoleBindingResourceID(domain.RoleBindingSubject{
+					TenantID: request.TenantID, NodeID: o.Scope.NodeID, IngressPointID: originPoint, SubjectID: request.SubjectID,
+				})
+			}
+			p, path := preparedPFMeshFixture(t, native, gateway, facts)
 			prepared, proposal = p, path
 		}
 		for i := range o.Snapshot.Forwarding {
@@ -74,7 +86,7 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF bool) {
 		}
 	}
 	nodes[2] = confirmTopologyFixture(t, stamp, nodes[2], observation)
-	mesh := MeshRouteInput{AuthorityID: "authority", ObservedAt: stamp, EgressID: "mesh-exit", Request: request}
+	mesh := MeshRouteInput{AuthorityID: "authority", ObservedAt: stamp, EgressID: "mesh-exit", Request: request, OriginIngressPointID: originPoint}
 	for _, node := range nodes {
 		mesh.Reports = append(mesh.Reports, MeshNativeReports{Signer: node.Signer, AuthorityEpoch: node.Catalog.AuthorityEpoch,
 			AuthorityGeneration: node.Catalog.AuthorityGeneration, Observations: node.Catalog.Observations, InterfaceIdentities: node.Catalog.InterfaceIdentities})
@@ -86,6 +98,13 @@ func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin, proposedPF bool) {
 	pin, err := pinObservedMeshPath(mesh, proof)
 	if err != nil || pin.Terminal != RoutePlatformOpenWrt {
 		t.Fatalf("the terminal did not retain its native platform: %+v %v", pin, err)
+	}
+	if scopedSubject {
+		wrongScope := mesh
+		wrongScope.OriginIngressPointID = "other-ingress"
+		if _, err := pinObservedMeshPath(wrongScope, proof); err == nil {
+			t.Fatal("the prepared subject was rebound to an ingress point without a matching signed report")
+		}
 	}
 	snapshots := meshReleaseFixture(t, mesh, pin, proof)
 	analysis, err := AnalyzeIntentSnapshot("tenant", snapshots[0])

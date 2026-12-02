@@ -296,7 +296,8 @@ func (s *Store) meshRoleGuards(ctx context.Context, path compiler.MeshRouteInput
 	}
 	role, err := decodeIngressSubject(rows[0], rows[1], request.TenantID, request.SubjectID)
 	if err != nil || role == nil || role.Discovery == nil || role.NodeID != request.Origin.Scope.NodeID ||
-		role.Discovery.NamespaceID != request.Origin.Scope.NamespaceID || role.Discovery.CandidateID != request.SourceCandidateID {
+		role.Discovery.NamespaceID != request.Origin.Scope.NamespaceID || role.Discovery.CandidateID != request.SourceCandidateID ||
+		path.OriginIngressPointID != "" && role.IngressPointID != path.OriginIngressPointID {
 		return nil, meshEvidenceChanged()
 	}
 	scope := domain.InventoryObservationScope{NodeRecoveryScope: request.Origin.Scope, IngressPointID: role.IngressPointID}

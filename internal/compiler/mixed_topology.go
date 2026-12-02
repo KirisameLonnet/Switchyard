@@ -28,16 +28,17 @@ type MeshNativeReports struct {
 }
 
 type MeshRouteInput struct {
-	AuthorityID      string                      `json:"authorityId"`
-	ObservedAt       time.Time                   `json:"observedAt"`
-	EgressID         string                      `json:"egressId"`
-	EgressRevision   uint64                      `json:"egressRevision,string,omitempty"`
-	BaseRevision     uint64                      `json:"baseRevision,string"`
-	Request          ObservedTopologyRequest     `json:"request"`
-	Reports          []MeshNativeReports         `json:"reports"`
-	OpenWrt          *OpenWrtPolicyCapabilities  `json:"-"`
-	PreparedPF       *OPNsensePolicyCapabilities `json:"-"`
-	ProposedPFOrigin bool                        `json:"-"`
+	AuthorityID          string                      `json:"authorityId"`
+	ObservedAt           time.Time                   `json:"observedAt"`
+	EgressID             string                      `json:"egressId"`
+	EgressRevision       uint64                      `json:"egressRevision,string,omitempty"`
+	OriginIngressPointID string                      `json:"originIngressPointId,omitempty"`
+	BaseRevision         uint64                      `json:"baseRevision,string"`
+	Request              ObservedTopologyRequest     `json:"request"`
+	Reports              []MeshNativeReports         `json:"reports"`
+	OpenWrt              *OpenWrtPolicyCapabilities  `json:"-"`
+	PreparedPF           *OPNsensePolicyCapabilities `json:"-"`
+	ProposedPFOrigin     bool                        `json:"-"`
 }
 
 func IsStagedRouteCompiler(version string) bool {
@@ -51,21 +52,22 @@ func IsStagedRoutePlan(schema string) bool {
 // MeshPathPin is included in the IR and therefore covered by PlanHash. It
 // excludes unrelated signed inventory from the published release artifact.
 type MeshPathPin struct {
-	SubjectID        string                               `json:"subjectId"`
-	EgressID         string                               `json:"egressId"`
-	Source           netip.Addr                           `json:"source"`
-	Destination      netip.Addr                           `json:"destination"`
-	Forward          []RouteScope                         `json:"forward"`
-	Return           []RouteScope                         `json:"return"`
-	ForwardNative    []meshNativeHop                      `json:"forwardNative"`
-	ReturnNative     []meshNativeHop                      `json:"returnNative"`
-	Terminal         RoutePlatform                        `json:"terminalPlatform,omitempty"`
-	TerminalProof    string                               `json:"terminalProofSha256,omitempty"`
-	PFOrigin         domain.InventoryOPNsensePath         `json:"pfOrigin,omitzero"`
-	PreparedPFOrigin domain.InventoryOPNsensePreparedPath `json:"preparedPfOrigin,omitzero"`
-	Choice           TopologyPathChoice                   `json:"choice"`
-	Evidence         []domain.PathSnapshotRef             `json:"evidence"`
-	VerifiedUntil    time.Time                            `json:"verifiedUntil"`
+	SubjectID            string                               `json:"subjectId"`
+	OriginIngressPointID string                               `json:"originIngressPointId,omitempty"`
+	EgressID             string                               `json:"egressId"`
+	Source               netip.Addr                           `json:"source"`
+	Destination          netip.Addr                           `json:"destination"`
+	Forward              []RouteScope                         `json:"forward"`
+	Return               []RouteScope                         `json:"return"`
+	ForwardNative        []meshNativeHop                      `json:"forwardNative"`
+	ReturnNative         []meshNativeHop                      `json:"returnNative"`
+	Terminal             RoutePlatform                        `json:"terminalPlatform,omitempty"`
+	TerminalProof        string                               `json:"terminalProofSha256,omitempty"`
+	PFOrigin             domain.InventoryOPNsensePath         `json:"pfOrigin,omitzero"`
+	PreparedPFOrigin     domain.InventoryOPNsensePreparedPath `json:"preparedPfOrigin,omitzero"`
+	Choice               TopologyPathChoice                   `json:"choice"`
+	Evidence             []domain.PathSnapshotRef             `json:"evidence"`
+	VerifiedUntil        time.Time                            `json:"verifiedUntil"`
 }
 
 type meshNativeHop struct {
@@ -103,6 +105,13 @@ func pinObservedMeshPath(input MeshRouteInput, plan ObservedTopologyPlan) (MeshP
 				"a prepared PF origin currently requires an unpublished routed policy")
 		}
 		pin.PreparedPFOrigin = plan.ForwardOrigin.PreparedOPNsense
+		if input.OriginIngressPointID != "" {
+			point, ok := meshOriginIngressPoint(input)
+			if !ok || point != input.OriginIngressPointID {
+				return empty, ErrUnverifiedPath
+			}
+			pin.OriginIngressPointID = point
+		}
 	}
 	if plan.ForwardExit.Model == domain.InventoryForwardingOpenWrtTerminalModel {
 		pin.Terminal = RoutePlatformOpenWrt
@@ -112,6 +121,32 @@ func pinObservedMeshPath(input MeshRouteInput, plan ObservedTopologyPlan) (MeshP
 		return empty, ErrUnverifiedPath
 	}
 	return pin, nil
+}
+
+func meshOriginIngressPoint(input MeshRouteInput) (string, bool) {
+	var point string
+	origin := input.Request.Origin
+	for _, report := range input.Reports {
+		if report.Signer.Scope != origin.Scope {
+			continue
+		}
+		for _, view := range report.Observations {
+			if view.Freshness != domain.InventoryFresh || view.LastObservation == nil {
+				continue
+			}
+			o := view.LastObservation.Observation
+			if o.Scope.NodeRecoveryScope != origin.Scope || o.Source.Kind != domain.InventoryOPNsenseConfigd ||
+				!o.FreshAt(input.ObservedAt) ||
+				!observedSourceIdentity(o.Snapshot.Clients, origin.InterfaceID, input.Request.SourceCandidateID, input.Request.Class.Source.First) {
+				continue
+			}
+			if point != "" && point != o.Scope.IngressPointID {
+				return "", false
+			}
+			point = o.Scope.IngressPointID
+		}
+	}
+	return point, point != ""
 }
 
 func rederiveMeshPath(input MeshRouteInput) (ObservedTopologyPlan, error) {
@@ -151,6 +186,7 @@ func SameMeshPathOnCurrentReports(previous MeshRouteInput, reports []MeshNativeR
 	}
 	next, err := pinObservedMeshPath(current, nextPath)
 	return err == nil && old.PFOrigin == next.PFOrigin && old.PreparedPFOrigin == next.PreparedPFOrigin &&
+		old.OriginIngressPointID == next.OriginIngressPointID &&
 		old.Terminal == next.Terminal && old.TerminalProof == next.TerminalProof &&
 		reflect.DeepEqual(old.Choice, next.Choice) &&
 		reflect.DeepEqual(oldPath.Witness.ForwardHops, nextPath.Witness.ForwardHops) &&
@@ -219,6 +255,7 @@ func meshScopes(nodes []domain.NodeRecoveryScope) []RouteScope {
 
 func (p MeshPathPin) valid() bool {
 	if !validPlanID(p.SubjectID) || !validPlanID(p.EgressID) || !p.Source.IsGlobalUnicast() || !p.Destination.IsGlobalUnicast() ||
+		p.OriginIngressPointID != "" && (!p.PreparedPFOrigin.Valid() || !validPlanID(p.OriginIngressPointID)) ||
 		(p.Terminal != "" || p.TerminalProof != "") && (p.Terminal != RoutePlatformOpenWrt || !validPathDigest(p.TerminalProof)) ||
 		p.Source.BitLen() != p.Destination.BitLen() || p.Source == p.Destination || p.VerifiedUntil.IsZero() || len(p.Evidence) == 0 {
 		return false

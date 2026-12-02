@@ -107,18 +107,21 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, pins []Mes
 			return false
 		}
 		index := slices.IndexFunc(native.Rules, func(r domain.OPNsensePolicyRule) bool { return r.UUID == pin.PreparedPFOrigin.RuleUUID })
-		if index < 0 || native.Rules[index].SubjectID != pin.SubjectID {
+		if index < 0 {
 			return false
 		}
-		localEgress := native.Rules[index].EgressID
-		if exits[pin.SubjectID] == nil {
-			exits[pin.SubjectID] = make(map[string]string)
-		}
-		previous := exits[pin.SubjectID][pin.EgressID]
-		if previous != "" && previous != localEgress {
+		rule := native.Rules[index]
+		if !matchesPreparedPFSubject(tenant, scope, pin, rule.SubjectID) {
 			return false
 		}
-		exits[pin.SubjectID][pin.EgressID] = localEgress
+		if exits[rule.SubjectID] == nil {
+			exits[rule.SubjectID] = make(map[string]string)
+		}
+		previous := exits[rule.SubjectID][pin.EgressID]
+		if previous != "" && previous != rule.EgressID {
+			return false
+		}
+		exits[rule.SubjectID][pin.EgressID] = rule.EgressID
 		witnessed++
 	}
 	if witnessed != len(plan.PreparedPaths) {
@@ -139,4 +142,13 @@ func validStagedPreparedPFPolicy(tenant string, policy domain.Policy, pins []Mes
 		a.UUID, a.RuleID, b.UUID, b.RuleID = "", "", "", ""
 		return reflect.DeepEqual(a, b)
 	})
+}
+
+func matchesPreparedPFSubject(tenant string, scope RouteScope, pin MeshPathPin, nativeSubject string) bool {
+	if pin.SubjectID == nativeSubject {
+		return true
+	}
+	subject := domain.RoleBindingSubject{TenantID: tenant, NodeID: scope.NodeID,
+		IngressPointID: pin.OriginIngressPointID, SubjectID: pin.SubjectID}
+	return subject.Valid() && domain.RoleBindingResourceID(subject) == nativeSubject
 }
