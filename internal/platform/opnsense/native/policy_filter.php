@@ -55,7 +55,9 @@ function policyCandidate(SimpleXMLElement $root, array $request, array $original
     $known = ['uuid', 'description', 'sequence', 'enabled', 'action', 'quick', 'interface', 'interfacenot', 'direction', 'ipprotocol', 'protocol', 'source_net', 'source_not', 'source_port', 'destination_net', 'destination_not', 'destination_port', 'gateway', 'statetype'];
     $seen = [$anchor => true];
     foreach ($request['rows'] as $fields) {
-        if (count($fields) !== count($known) || array_diff(array_keys($fields), $known) !== [] || !preg_match('/^[a-f0-9-]{36}$/D', $fields['uuid']) || isset($seen[$fields['uuid']]) || $fields['description'] !== 'switchyard:' . $lease . ':policy') throw new RuntimeException('invalid owned row');
+        if (array_diff($known, array_keys($fields)) !== [] || array_diff(array_keys($fields), [...$known, 'tag', 'tagged']) !== [] || !preg_match('/^[a-f0-9-]{36}$/D', $fields['uuid']) || isset($seen[$fields['uuid']]) || $fields['description'] !== 'switchyard:' . $lease . ':policy') throw new RuntimeException('invalid owned row');
+        if (isset($fields['tag']) && (isset($fields['tagged']) || !preg_match('/^sy_dnsg_[a-f0-9]{24}$/D', $fields['tag']) || $fields['action'] !== 'block' || $fields['quick'] !== '0' || $fields['statetype'] !== 'none')) throw new RuntimeException('invalid scoped DNS tag');
+        if (isset($fields['tagged']) && (!preg_match('/^sy_dnsg_[a-f0-9]{24}$/D', $fields['tagged']) || !preg_match('/^sy_dns_[a-f0-9]{24}$/D', $fields['destination_net']) || $fields['action'] !== 'pass' || $fields['quick'] !== '1' || $fields['statetype'] !== 'keep')) throw new RuntimeException('invalid scoped DNS match');
         $seen[$fields['uuid']] = true;
         $collision = $root->xpath("./OPNsense/Firewall/Filter/rules/rule[@uuid='" . $fields['uuid'] . "']");
         foreach ($collision as $row) if (!str_starts_with((string)$row->description, 'switchyard:' . $lease . ':')) throw new RuntimeException('UUID collision');

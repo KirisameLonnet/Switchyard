@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-03",
+  "environment": {
+    "topology": "GNS3 personal-network",
+    "node": "company-router",
+    "platform": "OPNsense 26.1.11_10",
+    "kernel": "FreeBSD 14.3-RELEASE-p16"
+  },
+  "candidate": {
+    "family": "IPv4",
+    "ingress": "vtnet2",
+    "source": "10.64.20.14/32",
+    "managedDestination": "203.0.113.0/24",
+    "excludedDestination": "203.0.113.20/32",
+    "orderedEgresses": ["LAB_PROXY_A", "LAB_PROXY_B"],
+    "defaultAction": "block"
+  },
+  "verified": {
+    "vendorModel": "Validated five generated automation rows using the installed model and two transient in-memory External aliases.",
+    "pfSyntax": "The installed pfctl -nvf normalized the generated rules into ordered static tag setters, alias-and-tag route-to rules and the scoped blocking fallback.",
+    "noChanges": "Before and after SHA-256 matched for /conf/config.xml and active PF root rules."
+  },
+  "limitations": [
+    "No policy or DNS fragment was installed by this probe.",
+    "The probe did not verify traffic, IPv6, state expiry, publication or recovery."
+  ]
+}

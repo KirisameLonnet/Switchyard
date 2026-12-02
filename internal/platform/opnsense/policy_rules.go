@@ -7,19 +7,25 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
 var ErrPolicy = errors.New("OPNsense policy group changed or native installation could not be verified")
 
-func policyUnmanagedText(raw string, program, protection domain.OPNsensePolicyProgram, original []string) (string, error) {
+func policyRowIDs(programs ...domain.OPNsensePolicyProgram) map[string]bool {
 	owned := map[string]bool{}
-	for _, r := range program.Rules {
-		owned[r.UUID] = true
+	for _, program := range programs {
+		for _, row := range compiler.OPNsensePolicyRows(program) {
+			owned[row["uuid"]] = true
+		}
 	}
-	for _, r := range protection.Rules {
-		owned[r.UUID] = true
-	}
+	return owned
+}
+
+func policyUnmanagedText(raw string, program, protection domain.OPNsensePolicyProgram, original []string) (string, error) {
+	owned := policyRowIDs(program, protection)
 	for _, text := range original {
 		var row struct {
 			UUID string `xml:"uuid,attr"`

@@ -103,6 +103,9 @@ func preparePolicy(ctx context.Context, program domain.OPNsensePolicyProgram, re
 	if (program.Model.RemovalOf != "") != (removal != nil) {
 		return empty, ErrPolicy
 	}
+	if slices.ContainsFunc(program.Rules, func(r domain.OPNsensePolicyRule) bool { return r.DNSAlias != "" }) {
+		return empty, ErrPolicy
+	}
 	before, err := policyModel(ctx, nil, policyModelRequest{Operation: "read", Program: program})
 	if err != nil {
 		return empty, err
@@ -282,29 +285,27 @@ func expectedPolicyRules(ctx context.Context, program domain.OPNsensePolicyProgr
 		return []string{}, nil
 	}
 	text := compiler.RenderOPNsensePolicy(program)
+	if len(text) == 0 {
+		return nil, ErrPolicy
+	}
 	parsed, err := queryInput(ctx, bytes.NewReader(text), "/sbin/pfctl", "-nvf", "-")
 	if err != nil {
 		return nil, err
 	}
-	owned := map[string]bool{}
-	for _, r := range program.Rules {
-		owned[r.UUID] = true
-	}
+	owned := policyRowIDs(program)
 	result, err := canonicalPolicyRules(parsed, owned)
 	if err != nil {
 		return nil, fmt.Errorf("%w: native candidate normalization", ErrPolicy)
 	}
 	return result, nil
 }
+
 func policyActiveRules(ctx context.Context, program domain.OPNsensePolicyProgram) (string, error) {
 	expected, err := expectedPolicyRules(ctx, program)
 	if err != nil {
 		return "", err
 	}
-	owned := map[string]bool{}
-	for _, r := range program.Rules {
-		owned[r.UUID] = true
-	}
+	owned := policyRowIDs(program)
 	active, err := observeActiveRuleSet(ctx)
 	if err != nil {
 		return "", err

@@ -45,6 +45,7 @@ type OPNsensePolicyRule struct {
 	Action       ActionKind       `json:"action"`
 	EgressID     string           `json:"egressId,omitempty"`
 	Gateway      *OPNsenseGateway `json:"gateway,omitempty"`
+	DNSAlias     string           `json:"dnsAlias,omitempty"`
 }
 type OPNsensePolicyProgram struct {
 	SchemaVersion string               `json:"schemaVersion"`

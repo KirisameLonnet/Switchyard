@@ -46,15 +46,16 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 	if !validOPNsensePolicyScope(tenant, model) || model.RemovalOf != "" || len(model.Sources) == 0 || len(model.Sources) > 1024 {
 		return empty, ErrInvalidPlan
 	}
-	exits := map[string]domain.OPNsensePolicyEgress{}
+	exits := map[opnsensePolicyEgressKey]domain.OPNsensePolicyEgress{}
 	for _, e := range model.Egresses {
 		if !validPlanID(e.ID) || !validPlanID(e.Gateway.Name) || !validPlanID(e.Gateway.InterfaceKey) || !validLinuxInterface(e.Gateway.Device) || !e.Gateway.NextHop.IsValid() || e.MinimumMTU < 1280 || e.MinimumMTU > 65535 {
 			return empty, ErrInvalidPlan
 		}
-		if _, found := exits[e.ID]; found {
+		key := opnsensePolicyEgressKey{e.ID, e.Gateway.NextHop.BitLen()}
+		if _, found := exits[key]; found {
 			return empty, ErrInvalidPlan
 		}
-		exits[e.ID] = e
+		exits[key] = e
 	}
 	program := domain.OPNsensePolicyProgram{SchemaVersion: domain.OPNsensePolicyVersion, Model: model, Rules: []domain.OPNsensePolicyRule{}}
 	seen := map[string]bool{}
@@ -109,8 +110,8 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 					for _, interval := range domain.SplitLinuxUnicastRange(a, b, excluded...) {
 						var gateway *domain.OPNsenseGateway
 						if action.Kind == domain.ActionRoute {
-							e, ok := exits[action.Egress]
-							if !ok || e.Gateway.NextHop.BitLen() != source.Source.Addr().BitLen() {
+							e, ok := exits[opnsensePolicyEgressKey{action.Egress, source.Source.Addr().BitLen()}]
+							if !ok {
 								return ErrInvalidPlan
 							}
 							g := e.Gateway
@@ -161,6 +162,11 @@ func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyMode
 	return program, nil
 }
 
+type opnsensePolicyEgressKey struct {
+	id     string
+	family int
+}
+
 func policyRangePrefixes(first, last netip.Addr) []netip.Prefix {
 	result := []netip.Prefix{}
 	for first.IsValid() && first.Compare(last) <= 0 {
@@ -186,7 +192,8 @@ func policyRangePrefixes(first, last netip.Addr) []netip.Prefix {
 // configd helper validates the vendor model and copies only this owned group.
 func OPNsensePolicyRows(program domain.OPNsensePolicyProgram) []map[string]string {
 	rows := make([]map[string]string, 0, len(program.Rules))
-	for i, r := range program.Rules {
+	for _, row := range opnsensePolicyPhysicalRows(program) {
+		r := row.rule
 		protocol := "any"
 		if r.Protocol != nil {
 			protocol = strconv.Itoa(int(*r.Protocol))
@@ -215,15 +222,26 @@ func OPNsensePolicyRows(program domain.OPNsensePolicyProgram) []map[string]strin
 				ports += ":" + strconv.Itoa(int(r.Ports.Last))
 			}
 		}
-		rows = append(rows, map[string]string{"uuid": r.UUID, "description": "switchyard:" + program.Model.Lease.ID + ":policy", "sequence": strconv.Itoa(int(program.Model.Lease.Sequence) + i), "enabled": "1", "action": action, "quick": "1", "interface": r.InterfaceKey, "interfacenot": "0", "direction": "in", "ipprotocol": family, "protocol": protocol, "source_net": r.Source.String(), "source_not": "0", "source_port": "", "destination_net": policyPrefixList(r.Destinations, ","), "destination_not": "0", "destination_port": ports, "gateway": gateway, "statetype": state})
+		fields := map[string]string{"uuid": r.UUID, "description": "switchyard:" + program.Model.Lease.ID + ":policy", "sequence": strconv.Itoa(int(program.Model.Lease.Sequence) + len(rows)), "enabled": "1", "action": action, "quick": "1", "interface": r.InterfaceKey, "interfacenot": "0", "direction": "in", "ipprotocol": family, "protocol": protocol, "source_net": r.Source.String(), "source_not": "0", "source_port": "", "destination_net": policyPrefixList(r.Destinations, ","), "destination_not": "0", "destination_port": ports, "gateway": gateway, "statetype": state}
+		if row.tag != "" {
+			fields["quick"] = "0"
+			fields["tag"] = row.tag
+		}
+		if row.tagged != "" {
+			fields["destination_net"] = r.DNSAlias
+			fields["tagged"] = row.tagged
+		}
+		rows = append(rows, fields)
 	}
 	return rows
 }
 
 func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
 	var out strings.Builder
-	for _, r := range program.Rules {
-		if len(r.Destinations) == 0 || r.Action != domain.ActionBlock && r.Action != domain.ActionRoute || r.Action == domain.ActionRoute && r.Gateway == nil {
+	for _, row := range opnsensePolicyPhysicalRows(program) {
+		r := row.rule
+		if len(r.Destinations) == 0 || r.Action != domain.ActionBlock && r.Action != domain.ActionRoute || r.Action == domain.ActionRoute && r.Gateway == nil ||
+			row.tagged != "" && (!validOPNsenseDNSAlias(r.DNSAlias) || r.Action != domain.ActionRoute) {
 			return nil
 		}
 		family := "inet"
@@ -232,14 +250,18 @@ func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
 		}
 		if r.Action == domain.ActionRoute {
 			fmt.Fprintf(&out, "pass in quick on %s route-to (%s %s) %s", r.Device, r.Gateway.Device, r.Gateway.NextHop, family)
-		} else {
+		} else if row.tag == "" {
 			fmt.Fprintf(&out, "block drop in quick on %s %s", r.Device, family)
+		} else {
+			fmt.Fprintf(&out, "block drop in on %s %s", r.Device, family)
 		}
 		if r.Protocol != nil {
 			fmt.Fprintf(&out, " proto %d", *r.Protocol)
 		}
 		destination := policyPrefixList(r.Destinations, ", ")
-		if len(r.Destinations) > 1 {
+		if row.tagged != "" {
+			destination = "<" + r.DNSAlias + ">"
+		} else if len(r.Destinations) > 1 {
 			destination = "{ " + destination + " }"
 		}
 		fmt.Fprintf(&out, " from %s to %s", r.Source, destination)
@@ -256,6 +278,12 @@ func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
 			}
 			out.WriteString(" keep state")
 		}
+		if row.tag != "" {
+			fmt.Fprintf(&out, " tag %s", row.tag)
+		}
+		if row.tagged != "" {
+			fmt.Fprintf(&out, " tagged %s", row.tagged)
+		}
 		fmt.Fprintf(&out, " label %q\n", r.UUID)
 	}
 	return []byte(out.String())
@@ -263,6 +291,11 @@ func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
 
 func ValidOPNsensePolicyPreparation(p domain.OPNsensePolicyPreparation) bool {
 	if p.SchemaVersion != domain.OPNsensePolicyPreparationVersion || p.Program.SchemaVersion != domain.OPNsensePolicyVersion || len(p.Program.Rules) > MaxOPNsensePolicyRules || len(p.OriginalRows) == 0 {
+		return false
+	}
+	// DNS requires a separate, authorized resolver lifecycle and must never
+	// become executable through the PF-only preparation.
+	if slices.ContainsFunc(p.Program.Rules, func(r domain.OPNsensePolicyRule) bool { return r.DNSAlias != "" }) {
 		return false
 	}
 	for _, d := range []string{p.NativeUnmanagedDigest, p.CandidateGroupDigest, p.ProtectionGroupDigest, p.GroupBeforeDigest, p.ExternalModelDigest, p.NativeBeforeDigest, p.NativeCandidateDigest, p.PathDigest} {

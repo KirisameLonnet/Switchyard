@@ -93,12 +93,7 @@ func CompileDnsmasqPFPlan(binding DnsmasqPFBinding, groups []domain.DNSDomainGro
 				}
 			}
 		}
-		key := struct {
-			Scope domain.DNSResolverScope
-			Group domain.DNSGroupVersion
-		}{binding.Scope, canonical.Version}
-		identity := dnsmasqPFIdentity("alias", key)
-		alias := "sy_dns_" + identity[:24]
+		alias, identity := compiler.OPNsenseDNSAliasIdentity(binding.Scope, canonical.Version)
 		if seen[alias] {
 			return empty, ErrDnsmasqPF
 		}
