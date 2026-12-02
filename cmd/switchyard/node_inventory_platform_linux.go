@@ -46,12 +46,19 @@ type openWrtInventoryConfig struct {
 	PreparedPolicy *domain.OpenWrtPolicyPreparation `json:"preparedPolicy,omitempty"`
 }
 
-func nativeInventoryCollector(command string, _ domain.NodeRecoveryScope, raw []byte) (domain.InventorySourceKind, v1.InventorySourceKind, func(context.Context) (agent.NativeInventoryCensus, error), error) {
+func nativeInventoryCollector(command string, scope domain.NodeRecoveryScope, raw []byte) (domain.InventorySourceKind, v1.InventorySourceKind, func(context.Context) (agent.NativeInventoryCensus, error), error) {
 	switch command {
 	case "node-linux-inventory":
 		var collector agent.LinuxInventoryCollector
 		if err := decodeInventoryCollector(raw, &collector); err != nil {
 			return "", 0, nil, err
+		}
+		if mesh := collector.MeshDeployment; mesh != nil {
+			lease := mesh.Leases.Prerouting
+			if lease.TenantID != scope.TenantID || lease.NodeID != scope.NodeID || lease.Namespace != scope.NamespaceID ||
+				lease.Device != collector.NamespaceDevice || lease.Inode != collector.NamespaceInode {
+				collector.MeshDeployment = nil
+			}
 		}
 		return domain.InventoryLinuxNetlink, v1.InventorySourceKind_INVENTORY_SOURCE_KIND_LINUX_NETLINK, collector.Collect, nil
 	case "node-openwrt-inventory":

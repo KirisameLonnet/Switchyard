@@ -17,15 +17,24 @@ import (
 
 	"switchyard/internal/domain"
 	"switchyard/internal/inventory"
+	"switchyard/internal/platform/linuxnft"
 )
 
 type LinuxInventoryCollector struct {
-	NamespaceDevice  uint64                 `json:"namespaceDevice"`
-	NamespaceInode   uint64                 `json:"namespaceInode"`
-	ClientInterfaces []string               `json:"clientInterfaces,omitempty"`
-	DiscoverClients  bool                   `json:"discoverClients,omitempty"`
-	ForwardingProbes []LinuxForwardingProbe `json:"forwardingProbes,omitempty"`
-	MeshForwarding   *LinuxMeshForwarding   `json:"meshForwarding,omitempty"`
+	NamespaceDevice  uint64                        `json:"namespaceDevice"`
+	NamespaceInode   uint64                        `json:"namespaceInode"`
+	ClientInterfaces []string                      `json:"clientInterfaces,omitempty"`
+	DiscoverClients  bool                          `json:"discoverClients,omitempty"`
+	ForwardingProbes []LinuxForwardingProbe        `json:"forwardingProbes,omitempty"`
+	MeshForwarding   *LinuxMeshForwarding          `json:"meshForwarding,omitempty"`
+	MeshDeployment   *LinuxInventoryMeshDeployment `json:"meshDeployment,omitempty"`
+}
+
+type LinuxInventoryMeshDeployment struct {
+	NFTPath    string                   `json:"nftPath"`
+	NFTVersion string                   `json:"nftVersion"`
+	Leases     linuxnft.RoutedLease     `json:"leases"`
+	Uplinks    []domain.LinuxMeshUplink `json:"uplinks"`
 }
 
 // Collect uses the current kernel netlink interface census and sysfs native
@@ -45,6 +54,9 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 			projectLinuxInventoryEgress(result.Interfaces, routes.Routes)
 		}
 		result.Forwarding = collectLinuxForwardingWithOwner(ctx, c.ForwardingProbes, c.MeshForwarding)
+		if len(result.Forwarding) != 0 && c.MeshForwarding != nil && c.MeshDeployment != nil {
+			result.LinuxMesh = c.MeshDeployment.observe(ctx, c.MeshForwarding.Pool)
+		}
 		return err
 	})
 	if sampleErr != nil {
@@ -59,6 +71,7 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 	}
 	if routeErr != nil {
 		result.Forwarding = nil
+		result.LinuxMesh = nil
 		for i := range result.Interfaces {
 			result.Interfaces[i].Interface.EgressPaths = nil
 		}
@@ -74,6 +87,26 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 		result.Clients = clients
 	}
 	return result, nil
+}
+
+func (d LinuxInventoryMeshDeployment) observe(ctx context.Context, pool domain.LinuxMeshPool) *domain.InventoryLinuxMeshCapacity {
+	chain := func(lease linuxnft.BlockLease) domain.LinuxRouteChain {
+		return domain.LinuxRouteChain{Table: lease.Table, Chain: lease.Chain, LeaseID: lease.LeaseID}
+	}
+	pre := d.Leases.Prerouting
+	identity := domain.LinuxRoutedProgram{NodeID: pre.NodeID, NamespaceID: pre.Namespace, NFTVersion: d.NFTVersion,
+		Prerouting: chain(pre), Forwarding: chain(d.Leases.Forwarding)}
+	observed, err := linuxnft.ObserveNeutralRouted(ctx, d.NFTPath, pre.TenantID, d.Leases, identity)
+	if err != nil {
+		return nil
+	}
+	identity.Prerouting.BaseDigest, identity.Forwarding.BaseDigest = observed.Prerouting, observed.Forwarding
+	capacity := domain.InventoryLinuxMeshCapacity{Pool: pool, Uplinks: d.Uplinks, NFTVersion: d.NFTVersion,
+		Prerouting: identity.Prerouting, Forwarding: identity.Forwarding}
+	if !capacity.Valid() {
+		return nil
+	}
+	return &capacity
 }
 
 func (c LinuxInventoryCollector) collectInterfaces(ctx context.Context) (NativeInventoryCensus, error) {

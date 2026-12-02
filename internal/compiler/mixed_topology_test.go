@@ -231,6 +231,78 @@ func meshReleaseFixture(t *testing.T, input MeshRouteInput, pin MeshPathPin, pla
 	return snapshots
 }
 
+func TestInitialMeshPreparationUsesSignedNodeCapacity(t *testing.T) {
+	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
+	request.Class.Protocols = []uint16{17}
+	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
+	mesh := MeshRouteInput{AuthorityID: "authority", ObservedAt: stamp, EgressID: "mesh-exit", Request: request}
+	reports := func(nodes []WireGuardTopologyNode) []MeshNativeReports {
+		var out []MeshNativeReports
+		for _, node := range nodes {
+			out = append(out, MeshNativeReports{Signer: node.Signer, AuthorityEpoch: node.Catalog.AuthorityEpoch,
+				AuthorityGeneration: node.Catalog.AuthorityGeneration, Observations: node.Catalog.Observations, InterfaceIdentities: node.Catalog.InterfaceIdentities})
+		}
+		return out
+	}
+	mesh.Reports = reports(nodes)
+	plan, err := rederiveMeshPath(mesh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := pinObservedMeshPath(mesh, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := meshReleaseFixture(t, mesh, pin, plan)
+	var caps mixedMeshCapabilities
+	var hosts hostCapabilities
+	if json.Unmarshal(fixture[2].Content, &caps) != nil || json.Unmarshal(caps.Linux, &hosts) != nil {
+		t.Fatal("could not read native lease fixture")
+	}
+	if _, err := PrepareInitialMixedMeshInputs("tenant", "mesh-policy", mesh, stamp); err == nil {
+		t.Fatal("path reports without native capacity created a deployment")
+	}
+	for i, node := range nodes {
+		host := hosts.Nodes[slices.IndexFunc(hosts.Nodes, func(host hostNodeCapability) bool { return host.NodeID == node.Signer.Scope.NodeID })]
+		lease := host.Egresses[0]
+		uplink := domain.LinuxMeshUplink{Interface: lease.Interface, WireGuard: lease.WireGuard}
+		if lease.WireGuard == nil {
+			uplink.ConnectedPrefix = netip.MustParsePrefix("203.0.113.0/24")
+		}
+		o := node.Catalog.Observations[0].LastObservation.Observation
+		o.Snapshot.LinuxMesh = &domain.InventoryLinuxMeshCapacity{
+			Pool: domain.LinuxMeshPool{TableFirst: 50000, PriorityFirst: 10000, MarkMask: 0xf00, Slots: 8}, Uplinks: []domain.LinuxMeshUplink{uplink},
+			NFTVersion: host.NFTVersion, Prerouting: host.Prerouting, Forwarding: host.Forwarding,
+		}
+		nodes[i] = confirmTopologyFixture(t, stamp, node, o)
+	}
+	mesh.Reports = reports(nodes)
+	inputs, err := PrepareInitialMixedMeshInputs("tenant", "mesh-policy", mesh, stamp)
+	if err != nil || inputs.Generation != 1 {
+		t.Fatal("no initial browser input generation", err)
+	}
+	if err := ValidateMixedMeshPreparation(inputs); err != nil {
+		t.Fatal("initial path could not be prepared", err)
+	}
+	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3,
+		[]domain.Snapshot{fixture[0], inputs.Inventory, inputs.Capabilities, inputs.Sources})
+	if err != nil {
+		t.Fatal("initial browser inputs failed to compile", err)
+	}
+	owned, err := MeshEgressScopes(raw, "tenant", hash)
+	if err != nil || len(owned) != len(nodes) {
+		t.Fatal("did not allocate one scope per node", owned, err)
+	}
+	o := nodes[1].Catalog.Observations[0].LastObservation.Observation
+	newCapacity := *o.Snapshot.LinuxMesh
+	newCapacity.Pool.TableFirst++
+	o.Snapshot.LinuxMesh = &newCapacity
+	nodes[1] = confirmTopologyFixture(t, stamp, nodes[1], o)
+	if SameMeshPathOnCurrentReports(mesh, reports(nodes), stamp) {
+		t.Fatal("a moved native reservation was accepted for the earlier plan")
+	}
+}
+
 func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
 	request.Class.Protocols = []uint16{17}

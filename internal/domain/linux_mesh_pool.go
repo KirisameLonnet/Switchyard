@@ -1,6 +1,9 @@
 package domain
 
-import "math/bits"
+import (
+	"math/bits"
+	"net/netip"
+)
 
 // LinuxMeshRouteProtocol tags only resources in an explicitly owned mesh
 // pool. The native executor still verifies namespace, journal and lease.
@@ -21,6 +24,49 @@ type LinuxMeshSlot struct {
 	TerminalPriority uint32 `json:"terminalPriority"`
 	Mark             uint32 `json:"mark"`
 	Mask             uint32 `json:"mask"`
+}
+
+// LinuxMeshUplink bounds allocation to a declared native uplink.
+type LinuxMeshUplink struct {
+	Interface       string              `json:"interface"`
+	WireGuard       *LinuxWireGuardPath `json:"wireGuard,omitempty"`
+	ConnectedPrefix netip.Prefix        `json:"connectedPrefix,omitzero"`
+}
+
+// InventoryLinuxMeshCapacity reports a locally reserved Linux mesh
+// deployment. It grants no permission to modify the declared namespace.
+type InventoryLinuxMeshCapacity struct {
+	Pool       LinuxMeshPool     `json:"pool"`
+	Uplinks    []LinuxMeshUplink `json:"uplinks"`
+	NFTVersion string            `json:"nftVersion"`
+	Prerouting LinuxRouteChain   `json:"prerouting"`
+	Forwarding LinuxRouteChain   `json:"forwarding"`
+}
+
+func (c InventoryLinuxMeshCapacity) Valid() bool {
+	if !c.Pool.Valid() || !inventoryID(c.NFTVersion) || len(c.Uplinks) == 0 || len(c.Uplinks) > 16 ||
+		c.Prerouting.Table == c.Forwarding.Table && c.Prerouting.Chain == c.Forwarding.Chain {
+		return false
+	}
+	for _, chain := range []LinuxRouteChain{c.Prerouting, c.Forwarding} {
+		if !inventoryID(chain.Table) || !inventoryID(chain.Chain) || !inventoryID(chain.LeaseID) || !inventoryDigest(chain.BaseDigest) {
+			return false
+		}
+	}
+	for _, uplink := range c.Uplinks {
+		if !inventoryID(uplink.Interface) {
+			return false
+		}
+		if uplink.WireGuard != nil {
+			if !uplink.WireGuard.Valid() || uplink.WireGuard.Local.Interface != uplink.Interface ||
+				uplink.WireGuard.RouteProtocol != "static" || uplink.ConnectedPrefix.IsValid() {
+				return false
+			}
+		} else if !uplink.ConnectedPrefix.IsValid() || uplink.ConnectedPrefix.Masked() != uplink.ConnectedPrefix || uplink.ConnectedPrefix.Addr().Is4In6() {
+			return false
+		}
+	}
+	return true
 }
 
 func (p LinuxMeshPool) Valid() bool {

@@ -95,6 +95,7 @@ type InventorySnapshot struct {
 	Clients       *InventoryClientCensus      `json:"clients,omitempty"`
 	DNSRuntime    []DNSRuntimeObservation     `json:"dnsRuntime,omitempty"`
 	Forwarding    []InventoryForwardingSample `json:"forwarding,omitempty"`
+	LinuxMesh     *InventoryLinuxMeshCapacity `json:"linuxMesh,omitempty"`
 }
 
 // Hash validates the canonical full-snapshot contract before digesting it.
@@ -117,7 +118,8 @@ func (s InventorySnapshot) Hash() (string, error) {
 			nativeKeys[item.NativeConfigID] = true
 		}
 	}
-	if !s.Clients.valid(s.Interfaces) || !validDNSRuntimeEntries(s.DNSRuntime) || !validForwardingSamples(s.Forwarding, s.Interfaces) {
+	if !s.Clients.valid(s.Interfaces) || !validDNSRuntimeEntries(s.DNSRuntime) || !validForwardingSamples(s.Forwarding, s.Interfaces) ||
+		s.LinuxMesh != nil && !s.LinuxMesh.Valid() {
 		return "", ErrInventoryObservation
 	}
 	raw, err := json.Marshal(s)
@@ -211,7 +213,8 @@ func (o InventoryObservation) signable() ([]byte, error) {
 		return nil, ErrInventoryObservation
 	}
 	digest, err := o.Snapshot.Hash()
-	if err != nil || o.SnapshotHash != digest || !o.validDNSRuntime() {
+	if err != nil || o.SnapshotHash != digest || !o.validDNSRuntime() ||
+		o.Snapshot.LinuxMesh != nil && o.Source.Kind != InventoryLinuxNetlink {
 		return nil, ErrInventoryObservation
 	}
 	for _, sample := range o.Snapshot.Forwarding {

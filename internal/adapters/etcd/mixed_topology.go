@@ -103,7 +103,7 @@ func (s *Store) meshNamedEgressGuards(ctx context.Context, path compiler.MeshRou
 	return []clientv3.Cmp{recordCondition(key, rows[0]), recordCondition(archive, nil)}, nil
 }
 
-// PrepareMeshCompilationInputs refreshes the authorized input generation. It
+// PrepareMeshCompilationInputs creates or refreshes an authorized input generation. It
 // does not write an intent, Work or native installation state.
 func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller.AtomicCommit, path compiler.MeshRouteInput) (uint64, error) {
 	if s == nil || s.writer == nil || req.ExpectedRevision == math.MaxUint64 || path.BaseRevision != req.ExpectedRevision ||
@@ -116,8 +116,23 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 	if err != nil {
 		return 0, err
 	}
-	if current.Generation == 0 || current.Generation == math.MaxUint64 {
+	if current.Generation == math.MaxUint64 {
 		return 0, meshPreparationUnavailable()
+	}
+	conditions = append(conditions, s.authConditions(keys, req.AuthorizationFence)...)
+	if current.Generation == 0 {
+		if req.ExpectedRevision != 0 || !domain.IsManagedPolicyPackageID(req.ResourceID) {
+			return 0, meshPreparationUnavailable()
+		}
+		scope := controller.AtomicIntentRead{TenantID: req.TenantID, ResourceID: req.ResourceID, AuthorizationFence: req.AuthorizationFence}
+		policy, err := s.readPolicyPackage(ctx, scope)
+		if err != nil {
+			return 0, err
+		}
+		if policy.snapshot == nil || policy.Record.Archived || policy.Record.PublishedRevision != 0 {
+			return 0, meshPreparationUnavailable()
+		}
+		conditions = append(conditions, recordCondition(policy.metadataKey, policy.snapshot), recordCondition(policy.archiveKey, nil))
 	}
 	if hasOpenWrtTerminal(path) {
 		terminal, pins, err := s.loadMeshOpenWrtPreparation(ctx, req, path.Request.Exit.Scope)
@@ -144,7 +159,13 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 		path.PreparedPF = &preparation
 		conditions = append(conditions, pins...)
 	}
-	prepared, err := compiler.PrepareMixedMeshInputs(current, path, time.Now())
+	var prepared domain.CompilationInputs
+	now := time.Now()
+	if current.Generation == 0 {
+		prepared, err = compiler.PrepareInitialMixedMeshInputs(req.TenantID, req.ResourceID, path, now)
+	} else {
+		prepared, err = compiler.PrepareMixedMeshInputs(current, path, now)
+	}
 	if err != nil {
 		return 0, controller.RejectCompilation(err)
 	}
@@ -166,7 +187,14 @@ func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller
 		return 0, controller.ErrRevisionConflict
 	}
 	rows, err := transactionReads(proof.Responses, 3)
-	if err != nil || rows[2] == nil || !durableAuthRecord(rows[1], 128) || string(rows[1].Value) != inputFenceValue(current.Generation, rows[2].Value) {
+	if err != nil {
+		return 0, controller.ErrOutcomeUnknown
+	}
+	if current.Generation == 0 {
+		if rows[1] != nil || rows[2] != nil {
+			return 0, controller.ErrOutcomeUnknown
+		}
+	} else if rows[2] == nil || !durableAuthRecord(rows[1], 128) || string(rows[1].Value) != inputFenceValue(current.Generation, rows[2].Value) {
 		return 0, controller.ErrOutcomeUnknown
 	}
 	version, err := readCurrent(rows[0])

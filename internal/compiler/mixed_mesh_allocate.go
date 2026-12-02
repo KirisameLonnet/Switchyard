@@ -18,11 +18,7 @@ type LinuxMeshAllocation struct {
 	Uplinks []LinuxMeshUplink    `json:"uplinks"`
 }
 
-type LinuxMeshUplink struct {
-	Interface       string                     `json:"interface"`
-	WireGuard       *domain.LinuxWireGuardPath `json:"wireGuard,omitempty"`
-	ConnectedPrefix netip.Prefix               `json:"connectedPrefix,omitzero"`
-}
+type LinuxMeshUplink = domain.LinuxMeshUplink
 
 func meshAllocators(tenant string, caps hostCapabilities, declared []LinuxMeshAllocation) (map[RouteScope]LinuxMeshAllocation, error) {
 	result := make(map[RouteScope]LinuxMeshAllocation, len(declared))

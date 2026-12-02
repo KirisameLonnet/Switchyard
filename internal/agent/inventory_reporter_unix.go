@@ -30,12 +30,13 @@ type NativeInventoryInterface struct {
 }
 
 type NativeInventoryCensus struct {
-	NativeVersion string                         `json:"nativeVersion"`
-	BootID        string                         `json:"bootId"`
-	Interfaces    []NativeInventoryInterface     `json:"interfaces"`
-	Clients       *NativeClientCensus            `json:"clients,omitempty"`
-	DNSRuntime    []domain.DNSRuntimeObservation `json:"dnsRuntime,omitempty"`
-	Forwarding    []nativeForwardingSample       `json:"-"`
+	NativeVersion string                             `json:"nativeVersion"`
+	BootID        string                             `json:"bootId"`
+	Interfaces    []NativeInventoryInterface         `json:"interfaces"`
+	Clients       *NativeClientCensus                `json:"clients,omitempty"`
+	DNSRuntime    []domain.DNSRuntimeObservation     `json:"dnsRuntime,omitempty"`
+	Forwarding    []nativeForwardingSample           `json:"-"`
+	LinuxMesh     *domain.InventoryLinuxMeshCapacity `json:"-"`
 }
 
 type inventoryInterfaceLease struct {
@@ -178,6 +179,9 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 	if r.Source.Kind == domain.InventoryLinuxNetlink || r.Source.Kind == domain.InventoryOpenWrtNetifd || r.Source.Kind == domain.InventoryOPNsenseConfigd {
 		snapshot.Forwarding = projectNativeForwarding(census.Forwarding, byIndex)
 	}
+	if r.Source.Kind == domain.InventoryLinuxNetlink {
+		snapshot.LinuxMesh = census.LinuxMesh
+	}
 	for i := range state.Leases {
 		lease := &state.Leases[i]
 		if !lease.Retired && (lease.Continuity == "" || !seen[lease.Continuity]) {
@@ -191,11 +195,12 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 	}
 	sort.Slice(state.Leases, func(i, j int) bool { return state.Leases[i].InterfaceID < state.Leases[j].InterfaceID })
 	hash, err := snapshot.Hash()
-	if err != nil && (len(snapshot.DNSRuntime) != 0 || len(snapshot.Forwarding) != 0) {
+	if err != nil && (len(snapshot.DNSRuntime) != 0 || len(snapshot.Forwarding) != 0 || snapshot.LinuxMesh != nil) {
 		// Keep the ordinary census reportable if optional native evidence
 		// exceeds the existing snapshot capacity.
 		snapshot.DNSRuntime = nil
 		snapshot.Forwarding = nil
+		snapshot.LinuxMesh = nil
 		hash, err = snapshot.Hash()
 	}
 	if err != nil && census.Clients != nil && census.Clients.automatic {

@@ -137,6 +137,11 @@ func SameMeshPathOnCurrentReports(previous MeshRouteInput, reports []MeshNativeR
 	if err != nil || !now.Before(old.VerifiedUntil) {
 		return false
 	}
+	for _, scope := range old.Forward {
+		if !reflect.DeepEqual(meshReportCapacity(previous.Reports, scope, previous.ObservedAt), meshReportCapacity(reports, scope, now)) {
+			return false
+		}
+	}
 	current := previous
 	current.Reports, current.ObservedAt = reports, now
 	current.Request.Previous = &old.Choice

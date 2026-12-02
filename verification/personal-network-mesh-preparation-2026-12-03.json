@@ -1,0 +1,55 @@
+{
+  "verifiedAt": "2026-12-02T21:50:55Z",
+  "source": "612256b",
+  "taskId": "icsm-1186",
+  "environment": {
+    "lab": "personal-network",
+    "runningQemuGuests": 22,
+    "browser": "Chromium with the running Ory and Switchyard control plane"
+  },
+  "nativeBaseline": [
+    {
+      "guest": "opnsense",
+      "revertedLabRevisions": [3, 2, 1],
+      "verifiedState": "原生 PF 策略组仅有禁用的预留锚点",
+      "archivedGuestBackup": "/conf/swy-lab-company-release-2445240215",
+      "newEnrollmentTarget": "registered"
+    },
+    {
+      "guest": "openwrt",
+      "revertedLabRevisions": [2, 1],
+      "verifiedState": "原生 fw4 受管链回到空白预留",
+      "archivedGuestBackup": "/etc/switchyard/lab-dorm-release-1115130412",
+      "newEnrollmentTarget": "registered"
+    }
+  ],
+  "browser": {
+    "confirmedInterfaces": {
+      "opnsense": ["vtnet2", "wg2"],
+      "relay-a": ["wg_pf_1", "swy_mesh"],
+      "openwrt": ["swy_mesh", "wan"]
+    },
+    "registeredExit": { "name": "宿舍 WAN", "interface": "wan", "family": "ipv4", "revision": "1" },
+    "createdPolicy": { "name": "公司设备跨站出口", "draftRevision": "1", "publishedRevision": "0" },
+    "checkedPath": {
+      "source": "公司设备 1",
+      "exit": "宿舍 WAN",
+      "destination": "203.0.113.10:80/TCP",
+      "state": "unavailable",
+      "reason": "forward-path-unverified"
+    }
+  },
+  "recordSha256": {
+    "opnsenseInverseReadback": "84ce8d92dbe327ae57a2eb1343cb196fa28316d445bcc755d4f5b41afd4730b9",
+    "openWrtInverseReadback": "ff54d3053172efea60be36c45b14023cbc0cdef67d5fdde5e037fa0da868b45a",
+    "confirmedInterfaces": "f27dc9aad11758a606320579f322018ebcda86d46b449ffccf1cf230983bc91b",
+    "opnsenseBrowserTarget": "29387ce44ee31cf936245240add7300ba303262db0e6a634cd66ad7263de125e",
+    "openWrtBrowserTarget": "c8e275b468f349bd4f381b5ed494ef5014d684af7c541dbe5b26db02abcc4ecd",
+    "browserResources": "0f1d861b063cb882d943e26b908bb105dc9f3b53e070a651f335e8745b415c3d",
+    "browserPath": "c421cfa12418379624a91fa37dea8c58b53e2b211a9d199dac4ea00b637205fa"
+  },
+  "remaining": [
+    "这组主机地址还缺签名的去程核对。中转 Linux 的现有 RPDB 含按标记和入接口匹配的规则，当前主路由还将公司设备网段指向旧 TUN，回程也需单独核对。",
+    "新草稿尚未完成三平台分阶段发布、实际业务报文和断链验证。"
+  ]
+}

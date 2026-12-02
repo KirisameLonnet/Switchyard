@@ -23,6 +23,8 @@ type enrolledRouteProfile struct {
 	agent.RoutedExecutor
 	ForwardingProbes []agent.LinuxForwardingProbe            `json:"forwardingProbes,omitempty"`
 	DevicePolicy     *compiler.LinuxDevicePolicyCapabilities `json:"devicePolicy,omitempty"`
+	MeshUplinks      []domain.LinuxMeshUplink                `json:"meshUplinks,omitempty"`
+	MeshNFTVersion   string                                  `json:"meshNftVersion,omitempty"`
 }
 
 func pollEnrolledLinuxDevicePolicy(ctx context.Context, directory string, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,
@@ -116,6 +118,10 @@ func enrolledInventoryCollectorConfig(directory string, platform v1.NodeEnrollme
 			tables = append(tables, profile.Leases.Forwarding.Table)
 		}
 		collector.MeshForwarding = &agent.LinuxMeshForwarding{Tables: tables, Pool: *profile.MeshRoutePool}
+		if len(profile.MeshUplinks) != 0 {
+			collector.MeshDeployment = &agent.LinuxInventoryMeshDeployment{NFTPath: profile.NFTPath, NFTVersion: profile.MeshNFTVersion,
+				Leases: profile.Leases, Uplinks: profile.MeshUplinks}
+		}
 	}
 	raw, err = json.Marshal(collector)
 	if err != nil {
