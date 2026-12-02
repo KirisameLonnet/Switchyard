@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 type InventoryCatalogKind string
 
 const (
@@ -22,10 +24,16 @@ type InventoryCatalogQuery struct {
 	NamespaceID    string               `json:"namespaceId,omitempty"`
 	IngressPointID string               `json:"ingressPointId,omitempty"`
 	ResourceID     string               `json:"resourceId,omitempty"`
+	Search         string               `json:"search,omitempty"`
+	EgressTemplate bool                 `json:"egressTemplate,omitempty"`
 }
 
 func (q InventoryCatalogQuery) Valid() bool {
-	if !inventoryID(q.TenantID) {
+	if !inventoryID(q.TenantID) || q.EgressTemplate && q.Kind != InventoryCatalogEgresses {
+		return false
+	}
+	if q.Search != "" && (q.Kind != InventoryCatalogSubjects && q.Kind != InventoryCatalogClients ||
+		len(q.Search) > 256 || q.Search != strings.TrimSpace(q.Search) || !inventoryText(q.Search)) {
 		return false
 	}
 	switch q.Kind {
@@ -71,28 +79,41 @@ func (q InventoryCatalogQuery) Operation() string {
 }
 
 type InventoryCatalogSubject struct {
-	TenantID       string
-	NodeID         string
-	IngressPointID string
-	SubjectID      string
-	Alias          *string
-	Discovery      *InventoryClientRegistration
+	TenantID          string
+	NodeID            string
+	IngressPointID    string
+	SubjectID         string
+	Alias             *string
+	AliasRevision     uint64
+	Discovery         *InventoryClientRegistration
+	ObservedName      string
+	ObservedAddresses []string
 }
 
 // Candidates come from a registered frozen capability model. Native interface
 // references are not a discovered interface UUID or evidence of live reachability.
 type InventoryEgressCandidate struct {
-	EgressID              string
-	NodeID                string
-	NamespaceID           string
-	SubjectID             string
-	Platform              string
-	NativeInterface       string
-	NativeConfigurationID string
-	Gateway               string
-	Family                string
-	LeaseID               string
-	Availability          string
+	EgressID                 string
+	NodeID                   string
+	NamespaceID              string
+	SubjectID                string
+	Platform                 string
+	NativeInterface          string
+	NativeConfigurationID    string
+	Gateway                  string
+	Family                   string
+	LeaseID                  string
+	Availability             string
+	PolicySelectable         bool
+	RegisteredEgressID       string
+	RegisteredEgressAlias    string
+	RegisteredEgressRevision uint64
+}
+
+type InventoryCatalogNodeDetails struct {
+	Alias           string
+	Platform        NodeEnrollmentPlatform
+	ConnectionState string
 }
 
 type InventoryCatalogView struct {
@@ -100,8 +121,10 @@ type InventoryCatalogView struct {
 	AuthorityEpoch      string
 	AuthorityGeneration uint64
 	Nodes               []NodeRecoveryScope
+	NodeDetails         map[NodeRecoveryScope]InventoryCatalogNodeDetails
 	Observations        []InventoryObservationView
 	InterfaceIdentities map[string]InventoryInterfaceIdentityView
+	ObservationSigner   *NodeRecoverySigner
 	Subjects            []InventoryCatalogSubject
 	Egresses            []InventoryEgressCandidate
 	InputGeneration     uint64

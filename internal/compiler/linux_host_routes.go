@@ -133,6 +133,8 @@ type hostObservations struct {
 	witnesses  map[hostPathKey]indexedHostPath
 	planSchema string
 	nodeIDs    map[string]bool
+	dns        []domain.LinuxStagedDNSPlan
+	automatic  map[RouteScope][]domain.LinuxMeshSlot
 }
 
 // compileLinuxHostRoutes requires scoped managed sources and a blocked default.

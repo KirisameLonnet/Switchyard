@@ -142,6 +142,230 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/device-policy/egresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DevicePolicyService_ListDevicePolicyEgresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-policy/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DevicePolicyService_GetDevicePolicyPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-policy/target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DevicePolicyService_GetDevicePolicyTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-policy/target:verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicePolicyService_StartDevicePolicyTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-policy:open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicePolicyService_OpenDevicePolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-policy:prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicePolicyService_PrepareDevicePolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-policy:prepareBatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicePolicyService_PrepareDevicePolicyBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-policy:submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicePolicyService_SubmitDevicePolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dns-resolvers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DnsRuntimeService_ListDnsResolvers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dns-runtime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DnsRuntimeService_GetDnsRuntime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EgressRegistrationService_GetEgressRegistration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-registration/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EgressRegistrationService_GetEgressReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-registration:update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EgressRegistrationService_UpdateEgressRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/egress-registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EgressRegistrationService_CreateEgressRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/egress-target": {
         parameters: {
             query?: never;
@@ -212,6 +436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/intent/preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NativePolicyPreparationService_GetPolicyPreparation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intent:prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NativePolicyPreparationService_StartPolicyPreparation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/intent:preview": {
         parameters: {
             query?: never;
@@ -266,6 +522,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory/client:register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Registers one independently identifiable client from a current signed
+         *      observation. Requires an exact inventory.register-client node grant.
+         */
+        post: operations["InventoryService_RegisterDiscoveredClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inventory/interface:confirm": {
         parameters: {
             query?: never;
@@ -303,6 +579,270 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory/subject:rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Renames a registered subject with an exact inventory.rename-subject grant
+         *      on its node. The underlying registration proof is immutable.
+         */
+        post: operations["InventoryService_UpdateIngressSubjectAlias"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/local-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LocalAccountService_ListLocalAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/local-accounts:create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LocalAccountService_CreateLocalAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/local-accounts:resetPassword": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LocalAccountService_ResetLocalAccountPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/local-accounts:setEnabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LocalAccountService_SetLocalAccountEnabled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/native-import/egresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NativePolicyImportService_ListNativeImportEgresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/native-import/job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NativePolicyImportService_GetNativePolicyImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/native-import/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NativePolicyImportService_StartNativePolicyImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/native-import/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NativePolicyImportService_ListNativeImportSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/node-enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NodeEnrollmentService_GetNodeEnrollment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/node-enrollment:cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NodeEnrollmentService_CancelNodeEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/node-enrollment:previewRetirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NodeRetirementService_PreviewNodeRetirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/node-enrollment:redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Uses direct HTTPS and the short-lived enrollment credential, without a
+         *      user session or an existing node certificate.
+         */
+        post: operations["NodeBootstrapService_RedeemNodeEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/node-enrollment:retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NodeRetirementService_RetireNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/node-enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NodeEnrollmentService_CreateNodeEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-libraries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ObjectLibraryLifecycleService_CreateObjectLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/object-library": {
         parameters: {
             query?: never;
@@ -311,6 +851,102 @@ export interface paths {
             cookie?: never;
         };
         get: operations["ObjectLibraryService_GetObjectLibrary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-library/dns-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DnsRuleSourceService_GetDnsRuleSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-library/dns-sources:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DnsRuleSourceService_PreviewDnsRuleSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-library/dns-sources:save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DnsRuleSourceService_SaveDnsRuleSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-library/domain-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DnsDomainGroupService_GetDnsDomainGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-library/domain-groups:save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DnsDomainGroupService_SaveDnsDomainGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/object-library/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ObjectLibraryLifecycleService_GetObjectLibraryMetadata"];
         put?: never;
         post?: never;
         delete?: never;
@@ -351,6 +987,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/object-library:rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ObjectLibraryLifecycleService_RenameObjectLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/object-library:submit": {
         parameters: {
             query?: never;
@@ -361,6 +1013,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ObjectLibraryService_SubmitObjectLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/policy-package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PolicyPackageService_GetPolicyPackage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/policy-package:update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PolicyPackageService_UpdatePolicyPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/policy-packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PolicyPackageService_CreatePolicyPackage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -431,6 +1131,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TenantMemberService_ListTenantMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant-members:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TenantMemberService_PreviewTenantMemberChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant-members:submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TenantMemberService_SubmitTenantMemberChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/topology-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TopologyLinkService_ListTopologyLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/topology-path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TopologyPathService_GetObservedTopologyPath"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/topology-path:prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TopologyPathService_PrepareObservedTopologyPath"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -445,7 +1241,10 @@ export interface components {
             allowed?: boolean;
         };
         "switchyard.v1.AuditEvent": {
-            /** @description The ID of a successful event is also its Work ID. */
+            /**
+             * @description A successful publication's event ID is its Work ID. Other successful
+             *      mutations can have an event ID without a Work.
+             */
             eventId?: string;
             tenantId?: string;
             resourceId?: string;
@@ -456,7 +1255,7 @@ export interface components {
              * Format: enum
              * @enum {string}
              */
-            mutation?: "AUDIT_MUTATION_UNSPECIFIED" | "AUDIT_MUTATION_INTENT" | "AUDIT_MUTATION_ROLE_BINDING" | "AUDIT_MUTATION_OBJECT_LIBRARY" | "AUDIT_MUTATION_EGRESS_TARGET";
+            mutation?: "AUDIT_MUTATION_UNSPECIFIED" | "AUDIT_MUTATION_INTENT" | "AUDIT_MUTATION_ROLE_BINDING" | "AUDIT_MUTATION_OBJECT_LIBRARY" | "AUDIT_MUTATION_EGRESS_TARGET" | "AUDIT_MUTATION_CLIENT_REGISTRATION";
             /**
              * Format: enum
              * @enum {string}
@@ -474,6 +1273,11 @@ export interface components {
             planHash?: string;
             artifactDigest?: string;
             fault?: components["schemas"]["switchyard.v1.AuditFault"];
+            occurredAt?: string;
+            nodeId?: string;
+            subjectId?: string;
+            policyResourceId?: string;
+            actorDisplayName?: string;
         };
         "switchyard.v1.AuditFault": {
             code?: string;
@@ -490,6 +1294,10 @@ export interface components {
              *      snapshot. Opening an editor must reread the exact binding.
              */
             items?: components["schemas"]["switchyard.v1.RoleBindingSummary"][];
+        };
+        "switchyard.v1.CancelNodeEnrollmentRequest": {
+            tenantId: string;
+            enrollmentId: string;
         };
         "switchyard.v1.CommitWorkSummary": {
             workId?: string;
@@ -548,6 +1356,258 @@ export interface components {
             /** @description Empty when no independent alias has been configured; display the ID. */
             alias?: string;
             authorizationRevision?: string;
+        };
+        "switchyard.v1.CreateEgressRegistrationRequest": {
+            tenantId: string;
+            operationId: string;
+            name: string;
+            selection: components["schemas"]["switchyard.v1.EgressRegistrationSelection"];
+        };
+        "switchyard.v1.CreateLocalAccountRequest": {
+            username: string;
+            password: string;
+            operationId: string;
+        };
+        "switchyard.v1.CreateNodeEnrollmentRequest": {
+            tenantId: string;
+            nodeAlias: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            platform: "NODE_ENROLLMENT_PLATFORM_UNSPECIFIED" | "NODE_ENROLLMENT_PLATFORM_LINUX" | "NODE_ENROLLMENT_PLATFORM_OPENWRT" | "NODE_ENROLLMENT_PLATFORM_OPNSENSE";
+            namespaceId: string;
+            operationId: string;
+        };
+        "switchyard.v1.CreateNodeEnrollmentResponse": {
+            enrollment?: components["schemas"]["switchyard.v1.NodeEnrollmentView"];
+            /** @description Returns only on creation; read or exact operation retry cannot reveal it. */
+            credential?: string;
+            controllerUrl?: string;
+            packages?: components["schemas"]["switchyard.v1.NodeEnrollmentPackage"][];
+            /** @description Optional public trust bundle for a private controller CA. */
+            controllerCaPem?: string;
+        };
+        "switchyard.v1.CreateObjectLibraryRequest": {
+            tenantId: string;
+            name: string;
+            operationId: string;
+        };
+        "switchyard.v1.CreatePolicyPackageRequest": {
+            tenantId: string;
+            operationId: string;
+            name: string;
+            /** @description Supply all three fields to copy the exact saved draft or published revision. */
+            sourceResourceId?: string;
+            sourceRevision?: string;
+            sourceSha256?: string;
+        };
+        "switchyard.v1.DevicePolicyBatchRow": {
+            subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            binding: components["schemas"]["switchyard.v1.RoleBindingConfig"];
+            expectedRoleRevision: string;
+        };
+        "switchyard.v1.DevicePolicyEgressCatalog": {
+            tenantId?: string;
+            nodeId?: string;
+            egresses?: components["schemas"]["switchyard.v1.DevicePolicyEgressOption"][];
+        };
+        "switchyard.v1.DevicePolicyEgressOption": {
+            egressId?: string;
+            name?: string;
+            addressFamilies?: string[];
+        };
+        "switchyard.v1.DevicePolicyInstallation": {
+            resourceId?: string;
+            workId?: string;
+            revision?: string;
+            planHash?: string;
+        };
+        "switchyard.v1.DevicePolicyPreview": {
+            preparationId?: string;
+            targetResourceId?: string;
+            state?: string;
+            expiresAt?: string;
+            failureCode?: string;
+            planHash?: string;
+        };
+        "switchyard.v1.DevicePolicyState": {
+            subject?: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            preparationAvailable?: boolean;
+            nodeRevision?: string;
+            roleRevision?: string;
+            binding?: components["schemas"]["switchyard.v1.RoleBindingConfig"];
+            installation?: components["schemas"]["switchyard.v1.DevicePolicyInstallation"];
+            namespaceId?: string;
+            trafficScope?: components["schemas"]["switchyard.v1.DevicePolicyTrafficScope"];
+            targetVerificationAvailable?: boolean;
+        };
+        "switchyard.v1.DevicePolicyTargetRegistration": {
+            registrationId?: string;
+            state?: string;
+            failureCode?: string;
+            expiresAt?: string;
+        };
+        "switchyard.v1.DevicePolicyTrafficScope": {
+            internetDestinations?: string[];
+            internalDestinations?: string[];
+            managementDestinations?: string[];
+        };
+        "switchyard.v1.DnsDomainGroup": {
+            summary?: components["schemas"]["switchyard.v1.DnsDomainGroupSummary"];
+            patterns?: components["schemas"]["switchyard.v1.DnsRuleSourcePattern"][];
+            sources?: components["schemas"]["switchyard.v1.DnsDomainGroupSourceReference"][];
+            savedAt?: string;
+        };
+        "switchyard.v1.DnsDomainGroupCatalog": {
+            items?: components["schemas"]["switchyard.v1.DnsDomainGroupSummary"][];
+            detail?: components["schemas"]["switchyard.v1.DnsDomainGroup"];
+        };
+        "switchyard.v1.DnsDomainGroupReference": {
+            tenantId: string;
+            libraryId: string;
+            groupId: string;
+            revision: string;
+            sha256: string;
+        };
+        "switchyard.v1.DnsDomainGroupSourceReference": {
+            sourceId: string;
+            generation: string;
+            sha256: string;
+        };
+        "switchyard.v1.DnsDomainGroupSummary": {
+            reference?: components["schemas"]["switchyard.v1.DnsDomainGroupReference"];
+            name?: string;
+            /** Format: uint32 */
+            included?: number;
+            /** Format: uint32 */
+            excluded?: number;
+        };
+        "switchyard.v1.DnsResolverCatalog": {
+            /** @description reported, stale, or unavailable. */
+            state?: string;
+            reason?: string;
+            items?: components["schemas"]["switchyard.v1.DnsResolverSummary"][];
+        };
+        "switchyard.v1.DnsResolverSummary": {
+            resolverId?: string;
+            backend?: string;
+            /** @description observed (at least one group had fresh native readback), stale, or unavailable. */
+            state?: string;
+            reason?: string;
+            observedAt?: string;
+        };
+        "switchyard.v1.DnsRuleSourcePattern": {
+            kind?: string;
+            name?: string;
+            excluded?: boolean;
+        };
+        "switchyard.v1.DnsRuleSourcePreview": {
+            baseGeneration?: string;
+            previewToken?: string;
+            expiresAt?: string;
+            before?: components["schemas"]["switchyard.v1.DnsRuleSourceSummary"];
+            after?: components["schemas"]["switchyard.v1.DnsRuleSourceSummary"];
+            /** Format: uint32 */
+            added?: number;
+            /** Format: uint32 */
+            removed?: number;
+            addedExamples?: components["schemas"]["switchyard.v1.DnsRuleSourcePattern"][];
+            removedExamples?: components["schemas"]["switchyard.v1.DnsRuleSourcePattern"][];
+        };
+        "switchyard.v1.DnsRuleSourceSnapshot": {
+            generation?: string;
+            savedAt?: string;
+            sources?: components["schemas"]["switchyard.v1.DnsRuleSourceSummary"][];
+            httpsImportAvailable?: boolean;
+        };
+        "switchyard.v1.DnsRuleSourceSummary": {
+            sourceId?: string;
+            format?: string;
+            upstreamVersion?: string;
+            sha256?: string;
+            /** Format: uint32 */
+            included?: number;
+            /** Format: uint32 */
+            excluded?: number;
+            httpsHost?: string;
+            signatureVerified?: boolean;
+        };
+        "switchyard.v1.DnsRuntimeAddressFamily": {
+            family?: string;
+            expiry?: string;
+            /** Format: uint32 */
+            memberCount?: number;
+            sampleTruncated?: boolean;
+            members?: components["schemas"]["switchyard.v1.DnsRuntimeMember"][];
+        };
+        "switchyard.v1.DnsRuntimeDiagnostic": {
+            /** @description observed, stale or unavailable. */
+            state?: string;
+            reason?: string;
+            backend?: string;
+            resolverId?: string;
+            observedAt?: string;
+            freshUntil?: string;
+            /**
+             * @description The optional name describes configured group matching only. Native
+             *      address sets below represent the whole group, not this name's answers.
+             */
+            name?: string;
+            nameMatch?: string;
+            addressFamilies?: components["schemas"]["switchyard.v1.DnsRuntimeAddressFamily"][];
+        };
+        "switchyard.v1.DnsRuntimeMember": {
+            address?: string;
+            /** @description Present only if native readback supplies the member deadline. */
+            expiresAt?: string;
+        };
+        "switchyard.v1.EgressDeviceReference": {
+            nodeId?: string;
+            namespaceId?: string;
+            ingressPointId?: string;
+            subjectId?: string;
+            name?: string;
+        };
+        "switchyard.v1.EgressPolicyReference": {
+            resourceId?: string;
+            name?: string;
+            draftRevision?: string;
+            publishedRevision?: string;
+        };
+        "switchyard.v1.EgressReferences": {
+            tenantId?: string;
+            resourceId?: string;
+            revision?: string;
+            inUse?: boolean;
+            /** @description Reference details are returned only for scopes the caller can read. */
+            hasHiddenReferences?: boolean;
+            policies?: components["schemas"]["switchyard.v1.EgressPolicyReference"][];
+            devices?: components["schemas"]["switchyard.v1.EgressDeviceReference"][];
+        };
+        /**
+         * @description Registering an observed path stores evidence for this setting only.
+         *      Installation and routing leases use a separate publication lifecycle.
+         */
+        "switchyard.v1.EgressRegistration": {
+            tenantId?: string;
+            resourceId?: string;
+            egressId?: string;
+            name?: string;
+            revision?: string;
+            archived?: boolean;
+            selection?: components["schemas"]["switchyard.v1.EgressRegistrationSelection"];
+            observedPaths?: components["schemas"]["switchyard.v1.InventoryObservedEgressPath"][];
+            observedAt?: string;
+            nativeName?: string;
+            nativeConfigurationId?: string;
+            effect?: string;
+        };
+        "switchyard.v1.EgressRegistrationSelection": {
+            interface: components["schemas"]["switchyard.v1.EgressTargetInterface"];
+            observationSha256: string;
+            confirmationRevision: string;
+            pathIds: string[];
         };
         "switchyard.v1.EgressTargetCandidate": {
             candidateId: string;
@@ -691,6 +1751,19 @@ export interface components {
             sourceGeneration?: string;
             sources?: components["schemas"]["switchyard.v1.ObjectLibrarySourceOption"][];
         };
+        "switchyard.v1.GetObservedTopologyPathRequest": {
+            tenantId: string;
+            subjectId: string;
+            egressId: string;
+            source: string;
+            destination: string;
+            /** Format: uint32 */
+            protocol: number;
+            /** Format: uint32 */
+            destinationPort?: number;
+            /** Format: uint32 */
+            packetLength: number;
+        };
         "switchyard.v1.GetRoleBindingResponse": {
             subject?: components["schemas"]["switchyard.v1.RoleBindingSubject"];
             resourceId?: string;
@@ -725,6 +1798,12 @@ export interface components {
              * @enum {string}
              */
             managementState?: "MANAGEMENT_STATE_UNSPECIFIED" | "MANAGEMENT_STATE_UNMANAGED" | "MANAGEMENT_STATE_MANAGED";
+            /** @description Zero uses the original registration's alias. */
+            aliasRevision?: string;
+            /** @description Present when a catalogue row is associated with a current observation. */
+            observedAddresses?: string[];
+            observedName?: string;
+            registeredClient?: boolean;
         };
         "switchyard.v1.InventoryCatalogItem": {
             id?: string;
@@ -771,6 +1850,19 @@ export interface components {
             frozenAvailability?: string;
             /** @description No current native identity has been confirmed for this candidate. */
             requiresIdentityConfirmation?: boolean;
+            /**
+             * @description Optional display metadata from an independently authorized registration
+             *      whose fresh native path resolves uniquely to this exact candidate/lease.
+             *      Submit edits with egress_id (and the scoped candidate fields), never this ID.
+             */
+            registeredEgressId?: string;
+            registeredEgressAlias?: string;
+            registeredEgressRevision?: string;
+            /**
+             * @description The frozen input permits this candidate to be selected for policy.
+             *      Availability for a particular device is established at preview time.
+             */
+            policySelectable?: boolean;
         };
         /** @description A historical consent record, not a fresh observation or management grant. */
         "switchyard.v1.InventoryInterfaceConfirmation": {
@@ -812,6 +1904,9 @@ export interface components {
             tenantId?: string;
             nodeId?: string;
             namespaceId?: string;
+            alias?: string;
+            platform?: string;
+            connectionState?: string;
         };
         "switchyard.v1.InventoryObservationMetadata": {
             schemaVersion?: string;
@@ -843,6 +1938,16 @@ export interface components {
             /** @description Empty in legacy observations means unknown; never infer a supported build. */
             nativeVersion?: string;
         };
+        "switchyard.v1.InventoryObservedEgressPath": {
+            observationId?: string;
+            family?: string;
+            nativeDevice?: string;
+            gateway?: string;
+            /** Format: uint32 */
+            routingTable?: number;
+            /** Format: uint32 */
+            metric?: number;
+        };
         "switchyard.v1.InventoryObservedInterface": {
             observation?: components["schemas"]["switchyard.v1.InventoryObservationMetadata"];
             /**
@@ -853,9 +1958,15 @@ export interface components {
             interface?: components["schemas"]["switchyard.v1.NativeInventoryInterface"];
             /** @description Explicit consent is separate from the immutable node-reported identity. */
             identityResolution?: components["schemas"]["switchyard.v1.InventoryInterfaceIdentityResolution"];
+            /**
+             * @description Signed native default routes for a currently confirmed interface. They
+             *      are read-only observations and carry no reachability or installation lease.
+             */
+            egressPaths?: components["schemas"]["switchyard.v1.InventoryObservedEgressPath"][];
         };
         "switchyard.v1.ListAuditEventsResponse": {
             events?: components["schemas"]["switchyard.v1.AuditEvent"][];
+            /** @description A bounded search page can be empty while more history remains. */
             nextPageToken?: string;
         };
         "switchyard.v1.ListCommitWorkResponse": {
@@ -899,6 +2010,57 @@ export interface components {
              *      consumers can distinguish disabled collection from no observed clients.
              */
             clientSources?: components["schemas"]["switchyard.v1.InventoryClientSource"][];
+        };
+        "switchyard.v1.ListLocalAccountsResponse": {
+            accounts?: components["schemas"]["switchyard.v1.LocalAccount"][];
+            nextPageToken?: string;
+            credentialOperationsAvailable?: boolean;
+        };
+        "switchyard.v1.ListNativeImportEgressesResponse": {
+            egresses?: components["schemas"]["switchyard.v1.NativeImportEgressOption"][];
+        };
+        "switchyard.v1.ListNativeImportSourcesResponse": {
+            sources?: components["schemas"]["switchyard.v1.NativePolicyImportSource"][];
+            connected?: boolean;
+        };
+        "switchyard.v1.ListTenantMembersResponse": {
+            tenantId?: string;
+            authorizationRevision?: string;
+            members?: components["schemas"]["switchyard.v1.TenantMember"][];
+        };
+        "switchyard.v1.LocalAccount": {
+            actorId?: string;
+            username?: string;
+            state?: string;
+            credentialVersion?: string;
+            installationOwner?: boolean;
+        };
+        "switchyard.v1.LocalAccountResponse": {
+            account?: components["schemas"]["switchyard.v1.LocalAccount"];
+        };
+        "switchyard.v1.NativeImportEgressOption": {
+            id?: string;
+        };
+        "switchyard.v1.NativeImportPortRange": {
+            /** Format: uint32 */
+            first?: number;
+            /** Format: uint32 */
+            last?: number;
+        };
+        "switchyard.v1.NativeImportRuleSummary": {
+            sources?: string[];
+            destinations?: string[];
+            protocols?: number[];
+            destinationPorts?: components["schemas"]["switchyard.v1.NativeImportPortRange"][];
+            egressId?: string;
+        };
+        "switchyard.v1.NativeImportSelectionRow": {
+            selectionId?: string;
+            /** Format: uint32 */
+            position?: number;
+            rules?: components["schemas"]["switchyard.v1.NativeImportRuleSummary"][];
+            summaryKind?: string;
+            copyable?: boolean;
         };
         "switchyard.v1.NativeInventoryClient": {
             /** @description Scoped observation fingerprint, not a registered role or authentication. */
@@ -952,6 +2114,80 @@ export interface components {
              */
             managementState?: "MANAGEMENT_STATE_UNSPECIFIED" | "MANAGEMENT_STATE_UNMANAGED" | "MANAGEMENT_STATE_MANAGED";
         };
+        "switchyard.v1.NativePolicyImportSource": {
+            sourceId?: string;
+            format?: string;
+        };
+        "switchyard.v1.NativePolicyImportView": {
+            jobId?: string;
+            /** @description queued, ready, unavailable, unsupported, stale, expired, or mapping-unavailable. */
+            state?: string;
+            format?: string;
+            catalogSha256?: string;
+            rows?: components["schemas"]["switchyard.v1.NativeImportSelectionRow"][];
+            /** Format: uint32 */
+            unavailableCount?: number;
+            /**
+             * Format: bytes
+             * @description Proposed draft only. Saving uses the policy package revision precondition.
+             */
+            candidateJson?: string;
+            candidateSha256?: string;
+            baseRevision?: string;
+        };
+        "switchyard.v1.NodeCredential": {
+            tenantId?: string;
+            nodeId?: string;
+            namespaceId?: string;
+            authorityId?: string;
+            authorityEpoch?: string;
+            authorityGeneration?: string;
+            certificatePem?: string;
+            expiresAt?: string;
+            inventoryEndpoint?: string;
+        };
+        "switchyard.v1.NodeEnrollmentPackage": {
+            os?: string;
+            architecture?: string;
+            path?: string;
+            sha256?: string;
+        };
+        "switchyard.v1.NodeEnrollmentView": {
+            enrollmentId?: string;
+            tenantId?: string;
+            nodeId?: string;
+            namespaceId?: string;
+            nodeAlias?: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            platform?: "NODE_ENROLLMENT_PLATFORM_UNSPECIFIED" | "NODE_ENROLLMENT_PLATFORM_LINUX" | "NODE_ENROLLMENT_PLATFORM_OPENWRT" | "NODE_ENROLLMENT_PLATFORM_OPNSENSE";
+            /** @description waiting, expired, cancelled, connected, ready, credential-expired, or disabled. */
+            state?: string;
+            expiresAt?: string;
+            credentialExpiresAt?: string;
+        };
+        "switchyard.v1.NodeRetirementBlocker": {
+            reason?: string;
+            /** Format: uint32 */
+            count?: number;
+        };
+        "switchyard.v1.NodeRetirementPreview": {
+            tenantId?: string;
+            nodeId?: string;
+            namespaceId?: string;
+            canRetire?: boolean;
+            blockers?: components["schemas"]["switchyard.v1.NodeRetirementBlocker"][];
+            planDigest?: string;
+        };
+        "switchyard.v1.NodeRetirementResult": {
+            tenantId?: string;
+            nodeId?: string;
+            namespaceId?: string;
+            state?: string;
+            cleanupState?: string;
+        };
         "switchyard.v1.ObjectLibraryAddressGroup": {
             id: string;
             members: components["schemas"]["switchyard.v1.ObjectLibraryAddressMember"][];
@@ -973,6 +2209,7 @@ export interface components {
              */
             addressGroups?: components["schemas"]["switchyard.v1.ObjectLibraryAddressGroup"][];
             ruleSources?: components["schemas"]["switchyard.v1.ObjectLibraryRuleSource"][];
+            serviceGroups?: components["schemas"]["switchyard.v1.ObjectLibraryServiceGroup"][];
         };
         "switchyard.v1.ObjectLibraryGroupChange": {
             groupId?: string;
@@ -981,12 +2218,34 @@ export interface components {
              * @enum {string}
              */
             kind?: "OBJECT_LIBRARY_CHANGE_KIND_UNSPECIFIED" | "OBJECT_LIBRARY_CHANGE_KIND_ADDED" | "OBJECT_LIBRARY_CHANGE_KIND_UPDATED" | "OBJECT_LIBRARY_CHANGE_KIND_REMOVED";
+            /** @description Omitted for older address and external-source changes. */
+            groupKind?: string;
+            groupName?: string;
+        };
+        "switchyard.v1.ObjectLibraryMetadata": {
+            tenantId?: string;
+            libraryId?: string;
+            resourceId?: string;
+            name?: string;
+            metadataRevision?: string;
         };
         "switchyard.v1.ObjectLibraryRuleSource": {
             sourceId: string;
             groupId: string;
             upstreamVersion: string;
             upstreamSha256: string;
+        };
+        "switchyard.v1.ObjectLibraryServiceGroup": {
+            id: string;
+            name: string;
+            protocols: number[];
+            destinationPorts?: components["schemas"]["switchyard.v1.ObjectLibraryServicePort"][];
+        };
+        "switchyard.v1.ObjectLibraryServicePort": {
+            /** Format: uint32 */
+            first: number;
+            /** Format: uint32 */
+            last: number;
         };
         /** @description Imported source choices, never arbitrary browser-supplied source content. */
         "switchyard.v1.ObjectLibrarySourceOption": {
@@ -995,6 +2254,79 @@ export interface components {
             importedAt?: string;
             /** Format: uint32 */
             prefixCount?: number;
+        };
+        "switchyard.v1.ObservedTopologyLink": {
+            id?: string;
+            family?: string;
+            kind?: string;
+            left?: components["schemas"]["switchyard.v1.TopologyLinkEndpoint"];
+            right?: components["schemas"]["switchyard.v1.TopologyLinkEndpoint"];
+            verifiedUntil?: string;
+        };
+        "switchyard.v1.ObservedTopologyPath": {
+            /**
+             * @description observed or unavailable. An observed path is a read-only forwarding
+             *      witness. It does not grant a release or assert end-to-end connectivity.
+             */
+            state?: string;
+            reason?: string;
+            verifiedUntil?: string;
+            forward?: components["schemas"]["switchyard.v1.ObservedTopologyPathHop"][];
+            reply?: components["schemas"]["switchyard.v1.ObservedTopologyPathHop"][];
+        };
+        "switchyard.v1.ObservedTopologyPathHop": {
+            fromNodeId?: string;
+            fromNamespaceId?: string;
+            toNodeId?: string;
+            toNamespaceId?: string;
+            linkId?: string;
+        };
+        "switchyard.v1.ObservedTopologyPathPreparation": {
+            path?: components["schemas"]["switchyard.v1.ObservedTopologyPath"];
+            /**
+             * @description The exact input for normal policy preview and submit. This operation
+             *      publishes no policy, Work or installation.
+             */
+            inputGeneration?: string;
+        };
+        "switchyard.v1.OpenDevicePolicyRequest": {
+            subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+        };
+        "switchyard.v1.PolicyPackage": {
+            tenantId?: string;
+            resourceId?: string;
+            name?: string;
+            /** @description Independent revision of the saved draft. 0 means it has no draft yet. */
+            revision?: string;
+            /** Format: bytes */
+            draftJson?: string;
+            draftSha256?: string;
+            archived?: boolean;
+            publishedRevision?: string;
+        };
+        "switchyard.v1.PolicyPreparationView": {
+            preparationId?: string;
+            state?: string;
+            nodeId?: string;
+            expiresAt?: string;
+            failureCode?: string;
+        };
+        "switchyard.v1.PrepareDevicePolicyBatchRequest": {
+            rows: components["schemas"]["switchyard.v1.DevicePolicyBatchRow"][];
+            expectedNodeRevision: string;
+            operationId: string;
+        };
+        "switchyard.v1.PrepareDevicePolicyRequest": {
+            subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            binding: components["schemas"]["switchyard.v1.RoleBindingConfig"];
+            expectedNodeRevision: string;
+            expectedRoleRevision: string;
+            operationId: string;
+        };
+        "switchyard.v1.PrepareObservedTopologyPathRequest": {
+            path: components["schemas"]["switchyard.v1.GetObservedTopologyPathRequest"];
+            resourceId: string;
+            expectedRevision: string;
         };
         "switchyard.v1.PreviewAction": {
             kind?: string;
@@ -1015,6 +2347,20 @@ export interface components {
             candidateOrder?: string[];
             rules?: components["schemas"]["switchyard.v1.PreviewRuleChange"][];
             policyImpact?: components["schemas"]["switchyard.v1.PreviewPolicyImpact"];
+        };
+        "switchyard.v1.PreviewDnsRuleSourceRequest": {
+            tenantId: string;
+            libraryId: string;
+            expectedGeneration: string;
+            sourceId: string;
+            format: string;
+            upstreamVersion: string;
+            expectedSha256?: string;
+            /** Format: bytes */
+            upload?: string;
+            url?: string;
+            /** Format: bytes */
+            signature?: string;
         };
         "switchyard.v1.PreviewEgressTargetRequest": {
             tenantId: string;
@@ -1100,6 +2446,11 @@ export interface components {
             destinationPorts?: components["schemas"]["switchyard.v1.PreviewPortRange"][];
             negateDestinationPorts?: boolean;
         };
+        "switchyard.v1.PreviewNodeRetirementRequest": {
+            tenantId: string;
+            nodeId: string;
+            namespaceId: string;
+        };
         "switchyard.v1.PreviewObjectLibraryRequest": {
             tenantId: string;
             libraryId: string;
@@ -1180,6 +2531,70 @@ export interface components {
             action?: components["schemas"]["switchyard.v1.PreviewAction"];
             sourceProvenance?: components["schemas"]["switchyard.v1.PreviewAddressSource"][];
             destinationProvenance?: components["schemas"]["switchyard.v1.PreviewAddressSource"][];
+        };
+        "switchyard.v1.PreviewTenantMemberChangeRequest": {
+            change: components["schemas"]["switchyard.v1.TenantMemberChange"];
+        };
+        "switchyard.v1.PreviewTenantMemberChangeResponse": {
+            planDigest?: string;
+            before?: components["schemas"]["switchyard.v1.TenantMember"];
+            after?: components["schemas"]["switchyard.v1.TenantMember"];
+        };
+        "switchyard.v1.RedeemNodeEnrollmentRequest": {
+            tenantId: string;
+            enrollmentId: string;
+            credential: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            platform: "NODE_ENROLLMENT_PLATFORM_UNSPECIFIED" | "NODE_ENROLLMENT_PLATFORM_LINUX" | "NODE_ENROLLMENT_PLATFORM_OPENWRT" | "NODE_ENROLLMENT_PLATFORM_OPNSENSE";
+            /** Format: bytes */
+            csrDer: string;
+            /** Format: bytes */
+            receiptPublicKey: string;
+            /** Format: bytes */
+            receiptKeyProof: string;
+        };
+        "switchyard.v1.RegisterDiscoveredClientRequest": {
+            tenantId: string;
+            nodeId: string;
+            namespaceId: string;
+            ingressPointId: string;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            sourceKind: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+            sourceKey: string;
+            candidateId: string;
+            observationSha256: string;
+            alias: string;
+            operationId: string;
+        };
+        "switchyard.v1.RegisterDiscoveredClientResponse": {
+            subject?: components["schemas"]["switchyard.v1.IngressSubject"];
+            operationId?: string;
+        };
+        "switchyard.v1.RenameObjectLibraryRequest": {
+            tenantId: string;
+            libraryId: string;
+            name: string;
+            /** @description Zero means an existing library has no saved display name. */
+            expectedMetadataRevision: string;
+            operationId: string;
+        };
+        "switchyard.v1.ResetLocalAccountPasswordRequest": {
+            username: string;
+            password: string;
+            operationId: string;
+        };
+        "switchyard.v1.RetireNodeRequest": {
+            tenantId: string;
+            nodeId: string;
+            namespaceId: string;
+            planDigest: string;
+            operationId: string;
         };
         "switchyard.v1.RoleBindingConfig": {
             /**
@@ -1317,6 +2732,7 @@ export interface components {
             /** @description Current authoritative target for this resource. */
             desiredRevision?: string;
             nodes?: components["schemas"]["switchyard.v1.RoutedNodeInstallation"][];
+            stages?: components["schemas"]["switchyard.v1.RoutedStageProgress"][];
         };
         "switchyard.v1.RoutedNodeInstallation": {
             nodeId?: string;
@@ -1331,6 +2747,83 @@ export interface components {
             observedDigest?: string;
             /** @description Present for a conflict backed by the node's signed observation. */
             conflictReason?: string;
+            /**
+             * Format: enum
+             * @description Optional current readback. Historical confirmation remains independent.
+             * @enum {string}
+             */
+            nativeHealth?: "ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED" | "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED" | "ROLE_BINDING_NATIVE_HEALTH_FRESH" | "ROLE_BINDING_NATIVE_HEALTH_STALE" | "ROLE_BINDING_NATIVE_HEALTH_CONFLICTED" | "ROLE_BINDING_NATIVE_HEALTH_UNKNOWN";
+            nativeObservedAt?: string;
+        };
+        "switchyard.v1.RoutedStageProgress": {
+            nodeId?: string;
+            namespaceId?: string;
+            stage?: string;
+            state?: string;
+            /** @description Time of the recorded confirmation, independent of present health. */
+            observedAt?: string;
+        };
+        "switchyard.v1.SaveDnsDomainGroupRequest": {
+            tenantId: string;
+            libraryId: string;
+            operationId: string;
+            groupId?: string;
+            expectedRevision: string;
+            name: string;
+            patterns?: components["schemas"]["switchyard.v1.DnsRuleSourcePattern"][];
+            sources?: components["schemas"]["switchyard.v1.DnsDomainGroupSourceReference"][];
+        };
+        "switchyard.v1.SaveDnsRuleSourceRequest": {
+            tenantId: string;
+            libraryId: string;
+            expectedGeneration: string;
+            previewToken: string;
+        };
+        "switchyard.v1.SetLocalAccountEnabledRequest": {
+            username: string;
+            enabled: boolean;
+            expectedCredentialVersion: string;
+            operationId: string;
+        };
+        "switchyard.v1.StartDevicePolicyTargetRequest": {
+            subject: components["schemas"]["switchyard.v1.RoleBindingSubject"];
+            operationId: string;
+        };
+        "switchyard.v1.StartNativePolicyImportRequest": {
+            tenantId: string;
+            nodeId: string;
+            namespaceId: string;
+            policyResourceId?: string;
+            sourceId: string;
+            subjectRefs?: components["schemas"]["switchyard.v1.RoleBindingSubject"][];
+            egressIds?: string[];
+            /** @description Omit to inspect. Supply with selection IDs and base preconditions to copy. */
+            catalogSha256?: string;
+            selectionIds?: string[];
+            baseRevision?: string;
+            baseSha256?: string;
+            replaceRuleIds?: string[];
+            /** @description Optional exact capability resource. Otherwise the server resolves it. */
+            egressInputResourceId?: string;
+            /** @description Opens a redacted source catalogue without choosing a target draft or mapping. */
+            sourceOnly?: boolean;
+            /** @description On copy, binds the selected rows to the actor's source-only catalogue. */
+            sourceCatalogJobId?: string;
+        };
+        "switchyard.v1.StartPolicyPreparationRequest": {
+            tenantId: string;
+            resourceId: string;
+            expectedRevision: string;
+            /** Format: bytes */
+            candidate: string;
+            operationId: string;
+        };
+        "switchyard.v1.SubmitDevicePolicyRequest": {
+            tenantId: string;
+            preparationId: string;
+            targetResourceId: string;
+            planHash: string;
+            operationId: string;
         };
         "switchyard.v1.SubmitEgressTargetRequest": {
             tenantId: string;
@@ -1402,6 +2895,77 @@ export interface components {
             workId?: string;
             resourceId?: string;
         };
+        "switchyard.v1.SubmitTenantMemberChangeRequest": {
+            change: components["schemas"]["switchyard.v1.TenantMemberChange"];
+            planDigest: string;
+            operationId: string;
+        };
+        "switchyard.v1.SubmitTenantMemberChangeResponse": {
+            authorizationRevision?: string;
+        };
+        "switchyard.v1.TenantMember": {
+            actorId?: string;
+            /** @description Set only for known local accounts; the actor may be a machine principal. */
+            username?: string;
+            accountState?: string;
+            grants?: components["schemas"]["switchyard.v1.TenantMemberGrant"][];
+        };
+        "switchyard.v1.TenantMemberChange": {
+            tenantId: string;
+            expectedRevision: string;
+            /** @description A principal already present in this tenant's current grants. */
+            actorId?: string;
+            /** @description Exact username of an existing, active local account. */
+            username?: string;
+            /** @description Entire replacement for the specified member only. Empty removes membership. */
+            grants?: components["schemas"]["switchyard.v1.TenantMemberGrant"][];
+        };
+        "switchyard.v1.TenantMemberGrant": {
+            resourceId: string;
+            operation: string;
+        };
+        "switchyard.v1.TopologyLinkCatalog": {
+            tenantId?: string;
+            links?: components["schemas"]["switchyard.v1.ObservedTopologyLink"][];
+        };
+        "switchyard.v1.TopologyLinkEndpoint": {
+            nodeId?: string;
+            namespaceId?: string;
+            interfaceName?: string;
+        };
+        "switchyard.v1.UpdateEgressRegistrationRequest": {
+            tenantId: string;
+            resourceId: string;
+            expectedRevision: string;
+            name?: string;
+            selection?: components["schemas"]["switchyard.v1.EgressRegistrationSelection"];
+            archive?: boolean;
+        };
+        "switchyard.v1.UpdateIngressSubjectAliasRequest": {
+            tenantId: string;
+            nodeId: string;
+            subjectId: string;
+            /** @description An empty value clears the alias. Omission is invalid. */
+            alias: string;
+            /** @description Use zero before the first rename. */
+            expectedRevision: string;
+            operationId: string;
+        };
+        "switchyard.v1.UpdateIngressSubjectAliasResponse": {
+            /** @description Exact historical outcome. Reread the subject for its current alias. */
+            subject?: components["schemas"]["switchyard.v1.IngressSubject"];
+        };
+        "switchyard.v1.UpdatePolicyPackageRequest": {
+            tenantId: string;
+            resourceId: string;
+            /** @description When a previously published resource has no independent draft, use 0. */
+            expectedRevision: string;
+            name?: string;
+            /** Format: bytes */
+            draftJson?: string;
+            archived?: boolean;
+            expectedDraftSha256?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1439,9 +3003,21 @@ export interface operations {
         parameters: {
             query?: {
                 tenantId?: string;
+                /** @description Omit to search only resources with an exact audit.list-events grant. */
                 resourceId?: string;
                 pageSize?: number;
                 pageToken?: string;
+                subjectId?: string;
+                nodeId?: string;
+                policyResourceId?: string;
+                actorId?: string;
+                /**
+                 * @description RFC3339, inclusive start and exclusive end. Events without a recorded
+                 *      timestamp do not match a time filter.
+                 */
+                from?: string;
+                to?: string;
+                result?: "AUDIT_RESULT_UNSPECIFIED" | "AUDIT_RESULT_COMMITTED" | "AUDIT_RESULT_REJECTED" | "AUDIT_RESULT_UNKNOWN";
             };
             header?: never;
             path?: never;
@@ -1604,6 +3180,354 @@ export interface operations {
             };
         };
     };
+    DevicePolicyService_ListDevicePolicyEgresses: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                nodeId?: string;
+                namespaceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DevicePolicyEgressCatalog"];
+                };
+            };
+        };
+    };
+    DevicePolicyService_GetDevicePolicyPreview: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                preparationId?: string;
+                targetResourceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DevicePolicyPreview"];
+                };
+            };
+        };
+    };
+    DevicePolicyService_GetDevicePolicyTarget: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                nodeId?: string;
+                namespaceId?: string;
+                registrationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DevicePolicyTargetRegistration"];
+                };
+            };
+        };
+    };
+    DevicePolicyService_StartDevicePolicyTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.StartDevicePolicyTargetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DevicePolicyTargetRegistration"];
+                };
+            };
+        };
+    };
+    DevicePolicyService_OpenDevicePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.OpenDevicePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DevicePolicyState"];
+                };
+            };
+        };
+    };
+    DevicePolicyService_PrepareDevicePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PrepareDevicePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DevicePolicyPreview"];
+                };
+            };
+        };
+    };
+    DevicePolicyService_PrepareDevicePolicyBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PrepareDevicePolicyBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DevicePolicyPreview"];
+                };
+            };
+        };
+    };
+    DevicePolicyService_SubmitDevicePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.SubmitDevicePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DevicePolicyInstallation"];
+                };
+            };
+        };
+    };
+    DnsRuntimeService_ListDnsResolvers: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                nodeId?: string;
+                namespaceId?: string;
+                ingressPointId?: string;
+                sourceKind?: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+                sourceKey?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DnsResolverCatalog"];
+                };
+            };
+        };
+    };
+    DnsRuntimeService_GetDnsRuntime: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                libraryId?: string;
+                groupId?: string;
+                revision?: string;
+                sha256?: string;
+                nodeId?: string;
+                namespaceId?: string;
+                ingressPointId?: string;
+                sourceKind?: "INVENTORY_SOURCE_KIND_UNSPECIFIED" | "INVENTORY_SOURCE_KIND_LINUX_NETLINK" | "INVENTORY_SOURCE_KIND_OPENWRT_NETIFD" | "INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD";
+                sourceKey?: string;
+                resolverId?: string;
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DnsRuntimeDiagnostic"];
+                };
+            };
+        };
+    };
+    EgressRegistrationService_GetEgressRegistration: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                resourceId?: string;
+                revision?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.EgressRegistration"];
+                };
+            };
+        };
+    };
+    EgressRegistrationService_GetEgressReferences: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                resourceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.EgressReferences"];
+                };
+            };
+        };
+    };
+    EgressRegistrationService_UpdateEgressRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.UpdateEgressRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.EgressRegistration"];
+                };
+            };
+        };
+    };
+    EgressRegistrationService_CreateEgressRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.CreateEgressRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.EgressRegistration"];
+                };
+            };
+        };
+    };
     EgressTargetService_GetEgressTarget: {
         parameters: {
             query: {
@@ -1702,6 +3626,54 @@ export interface operations {
             };
         };
     };
+    NativePolicyPreparationService_GetPolicyPreparation: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                resourceId?: string;
+                preparationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PolicyPreparationView"];
+                };
+            };
+        };
+    };
+    NativePolicyPreparationService_StartPolicyPreparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.StartPolicyPreparationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PolicyPreparationView"];
+                };
+            };
+        };
+    };
     PreviewService_PreviewIntent: {
         parameters: {
             query?: never;
@@ -1765,6 +3737,8 @@ export interface operations {
                 resourceId?: string;
                 pageSize?: number;
                 pageToken?: string;
+                /** @description Optional name or IP search for SUBJECTS and CLIENTS, before paging. */
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -1779,6 +3753,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.ListInventoryResponse"];
+                };
+            };
+        };
+    };
+    InventoryService_RegisterDiscoveredClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.RegisterDiscoveredClientRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.RegisterDiscoveredClientResponse"];
                 };
             };
         };
@@ -1837,6 +3835,386 @@ export interface operations {
             };
         };
     };
+    InventoryService_UpdateIngressSubjectAlias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.UpdateIngressSubjectAliasRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.UpdateIngressSubjectAliasResponse"];
+                };
+            };
+        };
+    };
+    LocalAccountService_ListLocalAccounts: {
+        parameters: {
+            query?: {
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListLocalAccountsResponse"];
+                };
+            };
+        };
+    };
+    LocalAccountService_CreateLocalAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.CreateLocalAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.LocalAccountResponse"];
+                };
+            };
+        };
+    };
+    LocalAccountService_ResetLocalAccountPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.ResetLocalAccountPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.LocalAccountResponse"];
+                };
+            };
+        };
+    };
+    LocalAccountService_SetLocalAccountEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.SetLocalAccountEnabledRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.LocalAccountResponse"];
+                };
+            };
+        };
+    };
+    NativePolicyImportService_ListNativeImportEgresses: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                nodeId?: string;
+                namespaceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListNativeImportEgressesResponse"];
+                };
+            };
+        };
+    };
+    NativePolicyImportService_GetNativePolicyImport: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                jobId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.NativePolicyImportView"];
+                };
+            };
+        };
+    };
+    NativePolicyImportService_StartNativePolicyImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.StartNativePolicyImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.NativePolicyImportView"];
+                };
+            };
+        };
+    };
+    NativePolicyImportService_ListNativeImportSources: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                nodeId?: string;
+                namespaceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListNativeImportSourcesResponse"];
+                };
+            };
+        };
+    };
+    NodeEnrollmentService_GetNodeEnrollment: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                enrollmentId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.NodeEnrollmentView"];
+                };
+            };
+        };
+    };
+    NodeEnrollmentService_CancelNodeEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.CancelNodeEnrollmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.NodeEnrollmentView"];
+                };
+            };
+        };
+    };
+    NodeRetirementService_PreviewNodeRetirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PreviewNodeRetirementRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.NodeRetirementPreview"];
+                };
+            };
+        };
+    };
+    NodeBootstrapService_RedeemNodeEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.RedeemNodeEnrollmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.NodeCredential"];
+                };
+            };
+        };
+    };
+    NodeRetirementService_RetireNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.RetireNodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.NodeRetirementResult"];
+                };
+            };
+        };
+    };
+    NodeEnrollmentService_CreateNodeEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.CreateNodeEnrollmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.CreateNodeEnrollmentResponse"];
+                };
+            };
+        };
+    };
+    ObjectLibraryLifecycleService_CreateObjectLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.CreateObjectLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ObjectLibraryMetadata"];
+                };
+            };
+        };
+    };
     ObjectLibraryService_GetObjectLibrary: {
         parameters: {
             query: {
@@ -1856,6 +4234,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.GetObjectLibraryResponse"];
+                };
+            };
+        };
+    };
+    DnsRuleSourceService_GetDnsRuleSources: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                libraryId?: string;
+                generation?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DnsRuleSourceSnapshot"];
+                };
+            };
+        };
+    };
+    DnsRuleSourceService_PreviewDnsRuleSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PreviewDnsRuleSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DnsRuleSourcePreview"];
+                };
+            };
+        };
+    };
+    DnsRuleSourceService_SaveDnsRuleSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.SaveDnsRuleSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DnsRuleSourceSnapshot"];
+                };
+            };
+        };
+    };
+    DnsDomainGroupService_GetDnsDomainGroups: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                libraryId?: string;
+                groupId?: string;
+                revision?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DnsDomainGroupCatalog"];
+                };
+            };
+        };
+    };
+    DnsDomainGroupService_SaveDnsDomainGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.SaveDnsDomainGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.DnsDomainGroup"];
+                };
+            };
+        };
+    };
+    ObjectLibraryLifecycleService_GetObjectLibraryMetadata: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                libraryId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ObjectLibraryMetadata"];
                 };
             };
         };
@@ -1907,6 +4429,30 @@ export interface operations {
             };
         };
     };
+    ObjectLibraryLifecycleService_RenameObjectLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.RenameObjectLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ObjectLibraryMetadata"];
+                };
+            };
+        };
+    };
     ObjectLibraryService_SubmitObjectLibrary: {
         parameters: {
             query?: never;
@@ -1927,6 +4473,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.SubmitObjectLibraryResponse"];
+                };
+            };
+        };
+    };
+    PolicyPackageService_GetPolicyPackage: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                resourceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PolicyPackage"];
+                };
+            };
+        };
+    };
+    PolicyPackageService_UpdatePolicyPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.UpdatePolicyPackageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PolicyPackage"];
+                };
+            };
+        };
+    };
+    PolicyPackageService_CreatePolicyPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.CreatePolicyPackageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PolicyPackage"];
                 };
             };
         };
@@ -2024,6 +4641,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["switchyard.v1.BatchGetRoleBindingsResponse"];
+                };
+            };
+        };
+    };
+    TenantMemberService_ListTenantMembers: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ListTenantMembersResponse"];
+                };
+            };
+        };
+    };
+    TenantMemberService_PreviewTenantMemberChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PreviewTenantMemberChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.PreviewTenantMemberChangeResponse"];
+                };
+            };
+        };
+    };
+    TenantMemberService_SubmitTenantMemberChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.SubmitTenantMemberChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.SubmitTenantMemberChangeResponse"];
+                };
+            };
+        };
+    };
+    TopologyLinkService_ListTopologyLinks: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.TopologyLinkCatalog"];
+                };
+            };
+        };
+    };
+    TopologyPathService_GetObservedTopologyPath: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+                subjectId?: string;
+                egressId?: string;
+                source?: string;
+                destination?: string;
+                protocol?: number;
+                destinationPort?: number;
+                packetLength?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ObservedTopologyPath"];
+                };
+            };
+        };
+    };
+    TopologyPathService_PrepareObservedTopologyPath: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["switchyard.v1.PrepareObservedTopologyPathRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["switchyard.v1.ObservedTopologyPathPreparation"];
                 };
             };
         };

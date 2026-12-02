@@ -1,61 +1,142 @@
 import { useEffect, useRef, useState } from 'react';
 import { InfoCircleOutlined } from '@ant-design/icons';
-import { Button, Collapse, Descriptions, Drawer, Empty, Popconfirm, Space, Table, Tag, Typography } from 'antd';
+import { Button, Collapse, Descriptions, Drawer, Dropdown, Empty, Form, Input, Popconfirm, Space, Steps, Table, Tag, Typography } from 'antd';
 import { useConsoleDirectory } from '../api/console-directory';
-import { ControlError, controlMessage, encodeCandidate, getIntent, getWork, logout, previewIntent, submitIntent, type Candidate, type CurrentIntent, type Intent, type Preview, type Rule, type Scope, type VerifiedWork, type Work } from '../api/control';
+import { ControlError, controlMessage, encodeCandidate, getIntent, getWork, logout, preparePolicy, previewIntent, submitIntent, type Candidate, type CurrentIntent, type Intent, type Preview, type Rule, type Scope, type VerifiedWork, type Work } from '../api/control';
 import { listEgressCandidates } from '../api/egress-target';
+import { domainGroupKey, readDomainGroups } from '../api/domain-groups';
+import { getLibrary } from '../api/object-library';
+import { serviceGroupKey } from '../api/service-group';
+import { createPolicyPackage, getPolicyPackage, updatePolicyPackage, type DraftPackage } from '../api/policy-package';
 import { ConsoleLayout } from '../components/console-layout';
 import { ResourceSelect } from '../components/resource-select';
-import { PolicyRuleEditor, type RuleChoice } from '../components/policy-rule-editor';
+import { PolicyRuleEditor, type DomainChoice, type RuleChoice, type ServiceChoice } from '../components/policy-rule-editor';
 import { HashChip, InlineStateBanner, PlanHashFooter, SemanticDiffCard, type PlanState, type RuleMove } from '../components/clear-track';
 import { WorkRecord } from '../components/work-record';
+import { NativePolicyImport } from '../components/native-policy-import';
+import { PolicyApplyDevice } from '../components/policy-apply-device';
 
 type Reviewed = { preview: Preview; candidate: Candidate; requestId: string; baseline: CurrentIntent; draft: Intent };
+type PackageAction = { mode: 'create' | 'copy' | 'rename' | 'archive'; name: string; operationId: string; confirm?: boolean };
 const sorted = (rules: Rule[]) => [...rules].sort((a, b) => a.order - b.order);
 const condition = (values?: string[], groups?: { groupId: string }[]) => [...(values ?? []), ...(groups ?? []).map(g => g.groupId)].join('、') || '不限';
-const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' : `转发至 ${action.egress}`;
+
 export default function PoliciesPage() {
   const directory = useConsoleDirectory();
   const [current, setCurrent] = useState<CurrentIntent>();
   const [draft, setDraft] = useState<Intent>();
+  const [savedPackage, setSavedPackage] = useState<DraftPackage>();
+  const [packageAction, setPackageAction] = useState<PackageAction>();
+  const [packageProblem, setPackageProblem] = useState<unknown>();
+  const [packageRetry, setPackageRetry] = useState(false);
+  const [nativeImportOpen, setNativeImportOpen] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [nativeImportNode] = useState(() => new URLSearchParams(location.search).get('nativeNodeId') ?? undefined);
+  const [preparedPath, setPreparedPath] = useState(false);
   const [selectedId, setSelectedId] = useState('');
-  const [editor, setEditor] = useState<{ rule?: Rule }>();
+  const [editor, setEditor] = useState<{ rule?: Rule; defaultAction?: Rule['action'] }>();
   const [reviewed, setReviewed] = useState<Reviewed>();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [state, setState] = useState<PlanState>('none');
   const [submission, setSubmission] = useState<{ work: Work; verified?: VerifiedWork; stale?: boolean }>();
-  const [busy, setBusy] = useState<'load' | 'preview' | 'submit' | 'work' | 'logout'>();
+  const [busy, setBusy] = useState<'load' | 'draft' | 'package' | 'preview' | 'submit' | 'work' | 'logout'>();
   const [problem, setProblem] = useState<unknown>();
   const [exits, setExits] = useState<RuleChoice[]>([]);
+  const [domains, setDomains] = useState<DomainChoice[]>([]);
+  const [services, setServices] = useState<ServiceChoice[]>([]);
   const request = useRef<AbortController>();
   const drag = useRef<string>();
-  const dirty = !!current && !!draft && JSON.stringify(draft) !== JSON.stringify(current.intent);
+  const savedIntent = savedPackage?.intent ?? current?.intent;
+  const dirty = !!savedIntent && !!draft && JSON.stringify(draft) !== JSON.stringify(savedIntent);
+  const firstPublication = current?.revision === '0';
+  const changedFromPublished = !!current && !!draft && (firstPublication || JSON.stringify(draft) !== JSON.stringify(current.intent));
   const locked = !!busy || state === 'ack_unknown';
-  const policies = directory.resources.filter(r => r.kind === 'policy' && r.revision && r.revision !== '0');
-  const editable = directory.resources.find(r => r.resourceId === selectedId)?.operations.includes('commit-intent');
+  const policies = directory.resources.filter(r => r.kind === 'policy' && r.revision !== undefined && r.availability !== 'archived');
+  const selectedPolicy = policies.find(r => r.resourceId === selectedId);
+  const editable = selectedPolicy?.operations.includes('commit-intent');
+  const canCreate = directory.resources.some(r => r.resourceId === directory.tenantId && r.operations.includes('manage-tenant'));
+  const canImportNative = !!editable && !!savedPackage?.sha256 &&
+    directory.resources.some(r => r.kind === 'node' && r.operations.includes('inventory.get-observation'));
   useEffect(() => {
     if (directory.loading || directory.problem || !directory.tenantId) return;
-    const id = new URLSearchParams(location.search).get('resourceId') || policies[0]?.resourceId;
+    const id = new URLSearchParams(location.search).get('resourceId') ||
+      policies.find(policy => policy.availability === 'ready')?.resourceId || policies[0]?.resourceId;
     if (id) void load({ tenantId: directory.tenantId, resourceId: id });
     return () => request.current?.abort();
+  }, [directory]);
+  useEffect(() => {
+    if (nativeImportNode && canImportNative && !locked) {
+      setNativeImportOpen(true);
+      const url = new URL(location.href);
+      url.searchParams.delete('nativeNodeId');
+      history.replaceState(history.state, '', url);
+    }
+  }, [nativeImportNode, canImportNative]);
+  useEffect(() => {
+    if (directory.loading || directory.problem || !directory.tenantId) return;
+    const abort = new AbortController();
+    const libraries = directory.resources.filter(resource => resource.kind === 'object-library' && resource.libraryId &&
+      resource.operations.includes('intent.get-current') && resource.availability !== 'archived');
+    setDomains([]);
+    setServices([]);
+    void Promise.allSettled(libraries.map(library => readDomainGroups({ tenantId: directory.tenantId, libraryId: library.libraryId! }, abort.signal)
+      .then(catalog => (catalog.items ?? []).flatMap(item => item.reference ? [{
+        value: domainGroupKey(item.reference), label: `${item.name} · ${library.alias || '对象库'} · 版本 ${item.reference.revision}`,
+        reference: item.reference,
+      }] : [])))).then(results => {
+        if (!abort.signal.aborted) setDomains(results.flatMap(result => result.status === 'fulfilled' ? result.value : []));
+      });
+    void Promise.allSettled(libraries.map(async library => {
+      const current = await getLibrary({ tenantId: directory.tenantId, libraryId: library.libraryId!, resourceId: library.resourceId }, abort.signal);
+      return current ? (current.library.serviceGroups ?? []).map(definition => {
+        const reference = { tenantId: directory.tenantId, libraryId: library.libraryId!, revision: current.revision, sha256: current.contentDigest, definition };
+        return { value: serviceGroupKey(reference), label: `${definition.name} · ${library.alias || '对象库'} · 版本 ${reference.revision}`, reference };
+      }) : [];
+    })).then(results => {
+      if (!abort.signal.aborted) setServices(results.flatMap(result => result.status === 'fulfilled' ? result.value : []));
+    });
+    return () => abort.abort();
   }, [directory]);
   function fail(error: unknown) {
     setProblem(error);
     if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
-      setCurrent(undefined); setDraft(undefined); setReviewed(undefined); setEditor(undefined); setSubmission(undefined); setReviewOpen(false); setExits([]);
+      setCurrent(undefined); setDraft(undefined); setSavedPackage(undefined); setPackageAction(undefined); setNativeImportOpen(false);
+      setReviewed(undefined); setEditor(undefined); setSubmission(undefined); setReviewOpen(false); setExits([]); setPreparedPath(false);
       if (error.status === 401) location.replace('/login');
     }
   }
   async function load(scope: Scope) {
     request.current?.abort(); const abort = new AbortController(); request.current = abort;
-    setBusy('load'); setProblem(undefined); setSelectedId(scope.resourceId); setCurrent(undefined); setDraft(undefined); setSubmission(undefined); setReviewed(undefined); setReviewOpen(false); setState('none'); setExits([]);
+    setBusy('load'); setProblem(undefined); setSelectedId(scope.resourceId); setCurrent(undefined); setDraft(undefined); setSavedPackage(undefined); setSubmission(undefined); setReviewed(undefined); setReviewOpen(false); setState('none'); setExits([]); setPreparedPath(false);
     try {
-      const result = await getIntent(scope, abort.signal);
+      const item = directory.resources.find(resource => resource.resourceId === scope.resourceId);
+      const metadata = await getPolicyPackage(scope, abort.signal).catch(error => {
+        if (error instanceof ControlError && error.status === 404 && item?.revision && item.revision !== '0') return undefined;
+        throw error;
+      });
+      const published = (metadata?.publishedRevision ?? item?.revision) !== '0';
+      const result = published ? await getIntent(scope, abort.signal) : metadata?.intent ?
+        { ...scope, revision: '0', sha256: '', intent: metadata.intent } : undefined;
       if (abort.signal.aborted) return;
-      setCurrent(result); setDraft(result.intent);
-      if (directory.resources.find(r => r.resourceId === scope.resourceId)?.operations.includes('inventory.list-egresses')) {
-        const catalog = await listEgressCandidates(scope.tenantId, scope.resourceId, abort.signal);
-        if (!abort.signal.aborted) setExits([...new Map(catalog.candidates.map(c => [c.egressId!, { value: c.egressId!, label: `${c.nodeId} · ${c.nativeInterfaceReference} · ${c.gateway || c.egressId}` }])).values()]);
+      if (metadata?.archived) throw new ControlError(404);
+      setCurrent(result); setSavedPackage(metadata); setDraft(metadata?.intent ?? result?.intent);
+      if (item?.operations.includes('inventory.list-egresses')) {
+        const catalog = await listEgressCandidates(scope.tenantId, scope.resourceId, abort.signal).catch(error => {
+          if (error instanceof ControlError && [403, 404].includes(error.status)) return undefined;
+          throw error;
+        });
+        if (!abort.signal.aborted && catalog) {
+          const link = new URLSearchParams(location.search);
+          setPreparedPath(link.get('resourceId') === scope.resourceId && link.get('preparedPath') === catalog.input.generation);
+          setExits([...new Map(catalog.candidates.flatMap(candidate => {
+            if (!candidate.egressId || !candidate.policySelectable) return [];
+            const named = directory.resources.find(resource => resource.kind === 'egress-target' &&
+              (resource.resourceId === candidate.egressId || resource.egressId === candidate.egressId));
+            const node = directory.resources.find(resource => resource.kind === 'node' && resource.resourceId === candidate.nodeId);
+            const label = candidate.registeredEgressAlias || named?.alias || [node?.alias || candidate.nodeId, candidate.nativeInterfaceReference].filter(Boolean).join(' · ') || '出口';
+            return [[candidate.egressId, { value: candidate.egressId, label }]];
+          })).values()]);
+        }
       }
     } catch (error) { if (!abort.signal.aborted) fail(error); }
     finally { if (!abort.signal.aborted) setBusy(undefined); }
@@ -75,11 +156,18 @@ export default function PoliciesPage() {
     return result;
   }
   async function inspectDraft() {
-    if (!current || !draft || !dirty || locked) return;
+    if (!current || !draft || (!changedFromPublished && !preparedPath) || locked) return;
     setBusy('preview'); setProblem(undefined);
     try {
       const baseline = state === 'conflict409' ? await rebase() : current;
-      const candidate = await encodeCandidate(draft), preview = await previewIntent(baseline, candidate);
+      const candidate = await encodeCandidate(draft);
+      const preview = await previewIntent(baseline, candidate).catch(async error => {
+        if (!(error instanceof ControlError && error.compilation?.code === 'native-preparation-required')) throw error;
+        const signal = request.current?.signal;
+        if (!signal) throw error;
+        await preparePolicy(baseline, candidate, signal);
+        return previewIntent(baseline, candidate);
+      });
       if (request.current?.signal.aborted) return;
       setReviewed({ preview, candidate, requestId: crypto.randomUUID(), baseline, draft }); setState('fresh'); setReviewOpen(true);
     } catch (error) {
@@ -92,6 +180,12 @@ export default function PoliciesPage() {
     const original = reviewed; setBusy('submit'); setProblem(undefined); setState('submitting');
     try {
       const work = await submitIntent(original.baseline, original.candidate, original.requestId, original.preview.planHash);
+      if (preparedPath) {
+        const url = new URL(location.href);
+        url.searchParams.delete('preparedPath');
+        history.replaceState(history.state, '', url);
+        setPreparedPath(false);
+      }
       setCurrent({ ...original.baseline, intent: original.draft, revision: work.revision, sha256: original.candidate.digest }); setDraft(original.draft);
       setState('none'); setReviewOpen(false); setReviewed(undefined); setSubmission({ work });
       try { const verified = await getWork(original.baseline, work.workId, work); setSubmission({ work, verified }); } catch (error) { fail(error); }
@@ -109,43 +203,185 @@ export default function PoliciesPage() {
     catch (error) { if (!(error instanceof ControlError && [401, 403, 404].includes(error.status))) setSubmission({ ...submission, stale: true }); fail(error); }
     finally { setBusy(undefined); }
   }
+  async function saveDraft() {
+    if (locked || !editable || !draft || !selectedId || !dirty) return;
+    const signal = request.current?.signal;
+    setBusy('draft'); setProblem(undefined);
+    try {
+      const candidate = await encodeCandidate(draft);
+      const saved = await updatePolicyPackage({ tenantId: directory.tenantId, resourceId: selectedId,
+        expectedRevision: savedPackage?.revision ?? '0', draftJson: candidate.encoded }, signal);
+      if (signal?.aborted) return;
+      setSavedPackage(saved);
+      setDraft(saved.intent);
+    } catch (error) {
+      if (signal?.aborted) return;
+      if (error instanceof ControlError && error.status === 409) {
+        setProblem(error);
+        try {
+          const latest = await getPolicyPackage({ tenantId: directory.tenantId, resourceId: selectedId }, signal);
+          if (!signal?.aborted) setSavedPackage(latest);
+        } catch (refreshError) { if (!signal?.aborted) fail(refreshError); }
+      } else fail(error);
+    } finally { if (!signal?.aborted) setBusy(undefined); }
+  }
+  function openPackageAction(mode: PackageAction['mode']) {
+    const name = savedPackage?.name || policies.find(policy => policy.resourceId === selectedId)?.alias || '';
+    setPackageAction({ mode, name: mode === 'create' ? '' : mode === 'copy' && name ? `${name} 副本` : name,
+      operationId: crypto.randomUUID(), confirm: mode === 'archive' });
+    setPackageProblem(undefined);
+    setPackageRetry(false);
+  }
+  async function applyPackageAction() {
+    if (locked || !packageAction) return;
+    const { mode, name, operationId } = packageAction;
+    const tenantId = directory.tenantId;
+    const signal = request.current?.signal;
+    setBusy('package'); setPackageProblem(undefined);
+    try {
+      const sourceRevision = savedPackage?.revision && savedPackage.revision !== '0' ? savedPackage.revision : savedPackage?.publishedRevision ?? current?.revision;
+      const item = mode === 'create' || mode === 'copy' ?
+        await createPolicyPackage({ tenantId, name: name.trim(), operationId, ...(mode === 'copy' && {
+          sourceResourceId: selectedId, sourceRevision, sourceSha256: savedPackage?.sha256 ?? current?.sha256,
+        }) }, signal) :
+        await updatePolicyPackage({ tenantId, resourceId: selectedId, expectedRevision: savedPackage?.revision ?? '0',
+          ...(mode === 'rename' ? { name: name.trim() } : { archived: true }) }, signal);
+      if (!signal?.aborted) location.assign('/policies?' + new URLSearchParams({ tenantId, ...(item.archived ? {} : { resourceId: item.resourceId }) }));
+    } catch (error) {
+      if (signal?.aborted) return;
+      if (error instanceof ControlError && [401, 403].includes(error.status)) fail(error);
+      else {
+        setPackageProblem(error);
+        setPackageRetry((mode === 'create' || mode === 'copy') && (!(error instanceof ControlError) || error.status >= 500));
+      }
+    } finally { if (!signal?.aborted) setBusy(undefined); }
+  }
   const rules = sorted(draft?.rules ?? []);
   const groups: RuleChoice[] = [...new Set([...(draft?.addressGroups ?? []).flatMap(g => g && typeof g === 'object' && 'id' in g && typeof g.id === 'string' ? [g.id] : []), ...rules.flatMap(r => [...(r.match.sourceGroups ?? []), ...(r.match.destinationGroups ?? [])].map(g => g.groupId))])].map(id => ({ value: id, label: id }));
+  const policyNodes = directory.resources.filter(resource => resource.kind === 'node' && resource.operations.includes('inventory.list-subjects'))
+    .map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }));
+  const actionText = (action: Rule['action']) => action.kind === 'block' ? '阻断' :
+    (exits.find(exit => exit.value === action.egress)?.label || '出口暂不可用');
   function closeReview() { setReviewOpen(false); }
   return <ConsoleLayout directory={directory} page="policies" context={[directory.tenantId, ...(current ? [policies.find(r => r.resourceId === current.resourceId)?.alias || current.resourceId] : [])]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(fail)}>
     <h1>策略包</h1>
-    {problem !== undefined && !reviewOpen && <InlineStateBanner status="unknown" title={state === 'conflict409' ? '最新策略读取失败，请重试。' : controlMessage(problem)} />}
+    {problem !== undefined && !reviewOpen && <InlineStateBanner status="unknown" title={state === 'conflict409' ? '最新策略读取失败，请重试。' :
+      problem instanceof ControlError && problem.status === 409 ? '草稿已更新，你的修改已保留。' : controlMessage(problem)} />}
     {state === 'conflict409' && !reviewOpen && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" actions={<Button onClick={() => void inspectDraft()}>重新预览</Button>} />}
     <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters"><ResourceSelect resources={policies} value={selectedId || undefined} onChange={id => { if (!locked) void load({ tenantId: directory.tenantId, resourceId: id }); }} />
         <Button disabled={locked || !selectedId} loading={busy === 'load'} onClick={() => void load({ tenantId: directory.tenantId, resourceId: selectedId })}>刷新</Button>
-        {current && <span>版本 <span data-testid="intent-revision">{current.revision}</span></span>}
+        {current && !firstPublication && <span>版本 <span data-testid="intent-revision">{current.revision}</span></span>}
+        {firstPublication && <span>未发布</span>}
+        {current && !firstPublication && !changedFromPublished && policyNodes.length > 0 &&
+          <Button disabled={locked} onClick={() => setApplying(true)}>应用到设备</Button>}
+        {selectedId && draft && (canCreate || editable) && <Dropdown trigger={['click']} menu={{
+          items: [
+            ...(canCreate ? [{ key: 'copy', label: '复制策略包' }] : []),
+            ...(editable ? [{ key: 'rename', label: '重命名' }, { key: 'archive', label: '归档' }] : []),
+            ...(canImportNative ? [{ key: 'native-import', label: '从设备原有配置导入' }] : []),
+          ], onClick: ({ key }) => {
+            if (key === 'native-import') setNativeImportOpen(true);
+            else openPackageAction(key as PackageAction['mode']);
+          },
+        }} disabled={locked || dirty}><Button>更多</Button></Dropdown>}
+        {canCreate && <Button type={!draft ? 'primary' : 'default'} disabled={locked || dirty} onClick={() => openPackageAction('create')}>新建策略包</Button>}
       </div>
-      {current && draft ? <>
-        {dirty && <div className="sy-policy-draft"><span>有未保存的修改</span><Space><Button disabled={locked} onClick={() => { setDraft(current.intent); setState('none'); }}>放弃修改</Button><Button type="primary" disabled={locked} loading={busy === 'preview'} onClick={() => void inspectDraft()}>预览变更</Button></Space></div>}
-        <div className="sy-toolbar sy-policy-actions"><span>默认：{actionText(draft.defaultAction)}</span>{editable && <Button disabled={locked} onClick={() => setEditor({})}>添加规则</Button>}</div>
+      {draft ? <>
+        {(dirty || changedFromPublished || preparedPath) && <div className="sy-policy-draft"><span>{dirty ? '有未保存的修改' : firstPublication ? '草稿' : changedFromPublished ? '有未应用的修改' : '路径待预览'}</span><Space>
+          {dirty && <Button disabled={locked} onClick={() => { setDraft(savedIntent); setState('none'); }}>放弃修改</Button>}
+          {dirty && editable && <Button type={current ? 'default' : 'primary'} disabled={locked} loading={busy === 'draft'} onClick={() => void saveDraft()}>保存草稿</Button>}
+          {(changedFromPublished || preparedPath) && editable && <Button type="primary" disabled={locked} loading={busy === 'preview'} onClick={() => void inspectDraft()}>{firstPublication ? '预览首个版本' : preparedPath && !changedFromPublished ? '预览路径' : '预览变更'}</Button>}
+        </Space></div>}
+        <div className="sy-toolbar sy-policy-actions"><span>默认：{actionText(draft.defaultAction)}</span>{editable && <Space>
+          <Button type="link" disabled={locked} onClick={() => setEditor({ defaultAction: draft.defaultAction })}>编辑默认动作</Button>
+          <Button disabled={locked} onClick={() => setEditor({})}>添加规则</Button>
+        </Space>}</div>
         <Table<Rule> className="sy-table" rowKey="id" dataSource={rules} pagination={false} size="small" scroll={{ x: 850 }} locale={{ emptyText: '尚无规则' }}
-          rowClassName={r => JSON.stringify(current.intent.rules.find(before => before.id === r.id)) !== JSON.stringify(r) ? 'sy-rule-changed' : ''}
+          rowClassName={r => JSON.stringify((current?.intent ?? savedIntent)?.rules.find(before => before.id === r.id)) !== JSON.stringify(r) ? 'sy-rule-changed' : ''}
           onRow={r => ({ draggable: editable && !locked, onDragStart: () => { drag.current = r.id; }, onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); if (drag.current) moveRule(drag.current, rules.findIndex(x => x.id === r.id) - rules.findIndex(x => x.id === drag.current)); drag.current = undefined; } })}
           columns={[
             { title: '顺序', key: 'order', width: 64, render: (_, r, i) => i + 1 },
             { title: '来源', key: 'source', render: (_, r) => <>{r.match.negateSources === true && <span className="sy-neg" aria-label="取反">¬</span>}{condition(r.match.sources, r.match.sourceGroups)}</> },
-            { title: '目的', key: 'destination', render: (_, r) => <>{r.match.negateDestinations === true && <span className="sy-neg" aria-label="取反">¬</span>}{condition(r.match.destinations, r.match.destinationGroups)}</> },
+            { title: '目的', key: 'destination', render: (_, r) => <>{r.match.negateDestinations === true && <span className="sy-neg" aria-label="取反">¬</span>}{r.match.destinationDomainGroups?.length ?
+              [...(r.match.destinations ?? []), ...(r.match.destinationGroups ?? []).map(group => group.groupId),
+                ...r.match.destinationDomainGroups.map(ref => domains.find(choice => choice.value === domainGroupKey(ref))?.label || '域名组')].join('、') :
+              condition(r.match.destinations, r.match.destinationGroups)}</> },
             { title: '处理方式', key: 'action', render: (_, r) => r.action.kind === 'block' ? '阻断' : exits.find(e => e.value === r.action.egress)?.label || actionText(r.action) },
-            { title: '附加条件', key: 'preserved', render: (_, r) => { const n = Object.keys(r.match).filter(k => !['sources','destinations','sourceGroups','destinationGroups'].includes(k)).length; return n ? <Tag>含 {n} 项附加条件</Tag> : '—'; } },
+            { title: '附加条件', key: 'preserved', render: (_, r) => {
+              const n = Object.keys(r.match).filter(k => !['sources', 'destinations', 'sourceGroups', 'destinationGroups', 'serviceGroup'].includes(k)).length;
+              return <>{r.match.serviceGroup?.definition.name}{n > 0 && <Tag>含 {n} 项附加条件</Tag>}{!n && !r.match.serviceGroup && '—'}</>;
+            } },
             { title: '操作', key: 'actions', width: 220, render: (_, r, i) => <Space size={0}><Button type="link" disabled={locked || !editable} onClick={() => setEditor({ rule: r })}>编辑</Button><Button type="text" aria-label="上移" disabled={locked || !editable || i === 0} onClick={() => moveRule(r.id, -1)}>↑</Button><Button type="text" aria-label="下移" disabled={locked || !editable || i === rules.length - 1} onClick={() => moveRule(r.id, 1)}>↓</Button><Popconfirm title="删除这条规则？" onConfirm={() => updateRules(rules.filter(x => x.id !== r.id))}><Button type="link" disabled={locked || !editable}>删除</Button></Popconfirm></Space> },
           ]} />
       </> : !busy && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可查看的策略包" />}
     </div>
     {current && submission && <section className="sy-surface sy-install-detail"><div className="sy-install-detail-heading"><h2>提交结果</h2><Button disabled={locked} onClick={() => void checkWork()}>刷新状态</Button></div><WorkRecord work={submission.verified ?? submission.work} verified={!!submission.verified} stale={submission.stale} resourceId={current.resourceId} /><Button type="link" href={`/installations?${new URLSearchParams({ tenantId: current.tenantId, resourceId: current.resourceId, workId: submission.work.workId, revision: submission.work.revision, ...(submission.work.planHash ? { planHash: submission.work.planHash } : {}) })}`}>查看安装记录</Button></section>}
-    {editor && current && <PolicyRuleEditor rule={editor.rule} tenantId={current.tenantId} groups={groups} exits={exits} onClose={() => setEditor(undefined)} onSave={rule => { updateRules(editor.rule ? rules.map(r => r.id === rule.id ? rule : r) : [...rules, { ...rule, order: (rules.length + 1) * 10 }]); setEditor(undefined); }} />}
+    {editor && draft && <PolicyRuleEditor rule={editor.rule} defaultAction={editor.defaultAction} tenantId={draft.tenantId} groups={groups} domains={domains} services={services} nodes={policyNodes} exits={exits} onClose={() => setEditor(undefined)} onSave={rule => {
+      if (editor.defaultAction && draft) {
+        setDraft({ ...draft, defaultAction: rule.action });
+        setState('expired');
+        setReviewed(undefined);
+      } else {
+        updateRules(editor.rule ? rules.map(r => r.id === rule.id ? rule : r) : [...rules, { ...rule, order: (rules.length + 1) * 10 }]);
+      }
+      setEditor(undefined);
+    }} />}
+    {applying && selectedPolicy && <PolicyApplyDevice tenantId={directory.tenantId} policy={selectedPolicy}
+      resources={directory.resources} onClose={() => setApplying(false)} />}
+    {nativeImportOpen && savedPackage && <NativePolicyImport tenantId={directory.tenantId} target={{ scope: { tenantId: directory.tenantId, resourceId: selectedId }, saved: savedPackage }} resources={directory.resources} preferredNode={nativeImportNode} onAccessLost={fail}
+      onClose={updated => {
+        setNativeImportOpen(false);
+        if (updated) void load({ tenantId: directory.tenantId, resourceId: selectedId });
+      }} />}
+    {packageAction && <Drawer rootClassName="sy-drawer" open width={540}
+      title={{ create: '新建策略包', copy: '复制策略包', rename: '重命名', archive: '归档策略包' }[packageAction.mode]}
+      onClose={locked || packageRetry ? undefined : () => setPackageAction(undefined)}
+      closable={!locked && !packageRetry} keyboard={!locked && !packageRetry} maskClosable={!locked && !packageRetry}
+      footer={<div className="sy-binding-footer"><Space>
+        {packageRetry ? <Popconfirm title="关闭后无法继续重试本次操作，策略包可能已经创建。" onConfirm={() => { setPackageAction(undefined); setPackageRetry(false); }}>
+          <Button disabled={locked}>放弃并关闭</Button>
+        </Popconfirm> : <Button disabled={locked} onClick={() => packageAction.confirm && packageAction.mode !== 'archive' ?
+          setPackageAction({ ...packageAction, confirm: false }) : setPackageAction(undefined)}>
+          {packageAction.confirm && packageAction.mode !== 'archive' ? '返回修改' : '取消'}</Button>}
+        <Button type="primary" loading={busy === 'package'} disabled={packageAction.mode !== 'archive' && !packageAction.name.trim()}
+          onClick={() => {
+            if (packageAction.confirm) void applyPackageAction();
+            else { setPackageProblem(undefined); setPackageAction({ ...packageAction, confirm: true }); }
+          }}>{packageRetry ? '重试本次提交' : packageAction.mode === 'archive' ? '确认归档' : packageAction.confirm ? '保存' : '下一步'}</Button>
+      </Space></div>}>
+      <div className="sy-binding-flow">
+        {packageAction.mode !== 'archive' && <Steps size="small" current={packageAction.confirm ? 1 : 0}
+          items={[{ title: '配置' }, { title: '确认变更' }]} />}
+        {packageProblem !== undefined && <InlineStateBanner status={packageRetry ? 'ack_unknown' : 'unknown'} title={packageRetry ? '未收到服务器确认' :
+          packageProblem instanceof ControlError && 'reason' in packageProblem && packageProblem.reason === 'POLICY_PACKAGE_PUBLISHED' ?
+            '此策略已有发布记录，暂时无法归档。' : controlMessage(packageProblem)} />}
+        {packageAction.mode === 'archive' ? <div className="sy-binding-impact">归档后将从策略包列表隐藏「{packageAction.name || '此策略包'}」。</div> :
+          packageAction.confirm ? <dl className="sy-detail-list">
+            {packageAction.mode === 'rename' && <div><dt>当前名称</dt><dd>{savedPackage?.name || selectedPolicy?.alias}</dd></div>}
+            <div><dt>策略包名称</dt><dd>{packageAction.name.trim()}</dd></div>
+          </dl> : <Form layout="vertical" requiredMark={false}>
+          <Form.Item label="策略包名称">
+            <Input autoFocus value={packageAction.name} disabled={locked || packageRetry} maxLength={128}
+              onChange={event => setPackageAction({ ...packageAction, name: event.target.value })} />
+          </Form.Item>
+        </Form>}
+      </div>
+    </Drawer>}
     <Drawer rootClassName="sy-drawer" title="确认变更" open={reviewOpen} width={680} onClose={closeReview} closable={!locked} keyboard={!locked} maskClosable={!locked}
-      footer={<PlanHashFooter state={state} stage="confirm" previewDisabled={locked} previewLoading={busy === 'preview' || busy === 'submit' && state === 'conflict409'} submitLabel="确认并下发" onPreview={() => void inspectDraft()} onSubmit={() => void commit()} onRetrySameKey={() => void commit()} onCancel={closeReview} onBack={closeReview} onAbandon={() => { setState('expired'); setReviewed(undefined); closeReview(); }} />}>
+      footer={<PlanHashFooter state={state} stage="confirm" previewDisabled={locked} previewLoading={busy === 'preview' || busy === 'submit' && state === 'conflict409'} submitLabel={reviewed?.preview.planHash ? '确认并下发' : '发布版本'} onPreview={() => void inspectDraft()} onSubmit={() => void commit()} onRetrySameKey={() => void commit()} onCancel={closeReview} onBack={closeReview} onAbandon={() => { setState('expired'); setReviewed(undefined); closeReview(); }} />}>
       {reviewed && <div className="sy-binding-flow sy-policy-confirm-flow">
         {state === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">网络可能中断，本次提交也许已经生效。重试会沿用原请求，不会重复下发。</InlineStateBanner>}
         {state === 'conflict409' && <InlineStateBanner status="stale" title="策略已更新，你的修改已保留" />}
         {problem !== undefined && <InlineStateBanner status="unknown" title={state === 'conflict409' ? '最新策略读取失败，请重试。' : controlMessage(problem)} />}
-        <div className="sy-policy-confirm-main"><Difference preview={reviewed.preview} /></div>
+        <div className="sy-policy-confirm-main">
+          {reviewed.preview.difference ? <Difference preview={reviewed.preview} /> : <dl className="sy-detail-list">
+            <div><dt>策略包</dt><dd>{savedPackage?.name}</dd></div>
+            <div><dt>默认动作</dt><dd>{actionText(reviewed.draft.defaultAction)}</dd></div>
+            <div><dt>规则</dt><dd>{reviewed.draft.rules.length} 条</dd></div>
+          </dl>}
+          {!reviewed.preview.planHash && <div className="sy-binding-impact"><InfoCircleOutlined /><span>发布后可将此版本应用到设备。当前设备的上网策略保持原样。</span></div>}
+        </div>
         <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <><Descriptions column={1} size="small" items={[{ key: 'plan', label: 'PlanHash', children: reviewed.preview.planHash ? <HashChip value={reviewed.preview.planHash} label="PlanHash" /> : '仅保存配置' }, { key: 'request', label: '排障请求号', children: <HashChip value={reviewed.requestId} label="排障请求号" /> }]} /><Typography.Paragraph copyable={{ text: JSON.stringify({ preview: reviewed.preview, draft: reviewed.draft }, null, 2) }}><pre className="sy-request-json">{JSON.stringify({ preview: reviewed.preview, draft: reviewed.draft }, null, 2)}</pre></Typography.Paragraph></> }]} />
       </div>}
     </Drawer>

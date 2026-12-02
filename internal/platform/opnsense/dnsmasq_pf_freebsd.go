@@ -1,0 +1,229 @@
+//go:build freebsd
+
+package opnsense
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"switchyard/internal/domain"
+)
+
+const dnsmasqPFBinary = "/usr/local/sbin/dnsmasq"
+const dnsmasqPFPID = "/var/run/dnsmasq.pid"
+
+type DnsmasqPFPreparation struct {
+	BaselineSHA256       string `json:"baselineSha256"`
+	CurrentIncludeSHA256 string `json:"currentIncludeSha256,omitempty"`
+}
+
+// PrepareDnsmasqPFPlan verifies the installed capability, running resolver,
+// owned native aliases and current include files, then runs dnsmasq's syntax
+// test on the isolated fragment. It performs no writes or reloads.
+func PrepareDnsmasqPFPlan(ctx context.Context, plan DnsmasqPFPlan) (DnsmasqPFPreparation, error) {
+	prepared, err := readDnsmasqPFNative(ctx, plan, false)
+	if err != nil {
+		return DnsmasqPFPreparation{}, err
+	}
+	if _, err := queryInput(ctx, bytes.NewReader(plan.fragment), dnsmasqPFBinary, "--test", "--conf-file=/dev/stdin"); err != nil {
+		return DnsmasqPFPreparation{}, fmt.Errorf("%w: installed dnsmasq rejected the scoped fragment", ErrDnsmasqPF)
+	}
+	return prepared, nil
+}
+
+// ObserveDnsmasqPFAddressSets returns complete membership snapshots only
+// while the exact include is loaded and the owned PF aliases and their native
+// expiry jobs still match. PF exposes no DNS TTL or member deadline.
+func ObserveDnsmasqPFAddressSets(ctx context.Context, plan DnsmasqPFPlan, sequence uint64) ([]domain.DNSAddressSet, error) {
+	if sequence == 0 {
+		return nil, ErrDnsmasqPF
+	}
+	before, err := readDnsmasqPFNative(ctx, plan, true)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.DNSAddressSet, 0, len(plan.aliases)*2)
+	for _, alias := range plan.aliases {
+		stamp := time.Now().UTC()
+		show, err := query(ctx, "/sbin/pfctl", "-t", alias.Name, "-T", "show")
+		if err != nil {
+			return nil, fmt.Errorf("%w: native alias readback unavailable", ErrDnsmasqPF)
+		}
+		sets, err := decodeDnsmasqPFTable(show, plan, alias, sequence, stamp)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, sets...)
+	}
+	after, err := readDnsmasqPFNative(ctx, plan, true)
+	if err != nil {
+		return nil, err
+	}
+	if before != after || len(result) > 0 && !time.Now().Before(result[0].FreshUntil) {
+		return nil, fmt.Errorf("%w: native DNS evidence changed during observation", ErrDnsmasqPF)
+	}
+	return result, nil
+}
+
+func readDnsmasqPFNative(ctx context.Context, plan DnsmasqPFPlan, requireActive bool) (DnsmasqPFPreparation, error) {
+	var empty DnsmasqPFPreparation
+	if ctx == nil || len(plan.fragment) == 0 || !validDnsmasqPFBinding(plan.binding) {
+		return empty, ErrDnsmasqPF
+	}
+	jailed, err := unix.SysctlUint32("security.jail.jailed")
+	if err != nil || jailed != 0 {
+		return empty, fmt.Errorf("%w: native root network domain required", ErrDnsmasqPF)
+	}
+	platform, pErr := query(ctx, "/usr/local/sbin/opnsense-version")
+	version, ok := systemVersion(platform)
+	kernel, kErr := query(ctx, "/bin/freebsd-version", "-k")
+	resolver, rErr := query(ctx, dnsmasqPFBinary, "--version")
+	if pErr != nil || !ok || version != "26.1.11_10" || kErr != nil || strings.TrimSpace(kernel) != "14.3-RELEASE-p16" || rErr != nil ||
+		!strings.HasPrefix(resolver, "Dnsmasq version 2.93 ") || tokenCapability(resolver, "Compile time options:", "ipset", "no-ipset") != featureAvailable ||
+		dnsmasqAliasModel() != featureAvailable {
+		return empty, fmt.Errorf("%w: unsupported native resolver build", ErrDnsmasqPF)
+	}
+	files, latestChange, err := readDnsmasqPFFiles()
+	if err != nil {
+		return empty, err
+	}
+	if err := validateDnsmasqPFConfig(plan, files); err != nil {
+		return empty, err
+	}
+	owner, startedAt, err := runningDnsmasqPF(ctx)
+	if err != nil || requireActive && (!bytes.Equal(files[plan.IncludePath()], plan.fragment) || !startedAt.After(latestChange)) {
+		return empty, fmt.Errorf("%w: resolver has not proven the scoped configuration is loaded", ErrDnsmasqPF)
+	}
+	config, _, err := readDnsmasqPFFile("/conf/config.xml", 16<<20)
+	if err != nil {
+		return empty, err
+	}
+	defer clear(config)
+	switch state, err := query(ctx, "/sbin/pfctl", "-s", "info"); {
+	case err != nil || !strings.HasPrefix(strings.TrimSpace(state), "Status: Enabled"):
+		return empty, fmt.Errorf("%w: active PF is required", ErrDnsmasqPF)
+	}
+	cron, err := query(ctx, "/usr/bin/crontab", "-l")
+	if err != nil {
+		return empty, fmt.Errorf("%w: system alias pruning is unavailable", ErrDnsmasqPF)
+	}
+	if active, err := query(ctx, "/usr/bin/pgrep", "-x", "cron"); err != nil || strings.TrimSpace(active) == "" {
+		return empty, fmt.Errorf("%w: system alias pruning is inactive", ErrDnsmasqPF)
+	}
+	tables, err := query(ctx, "/sbin/pfctl", "-vvsT")
+	if err != nil {
+		return empty, fmt.Errorf("%w: active PF table inventory is unavailable", ErrDnsmasqPF)
+	}
+	if err := validateDnsmasqPFAliases(plan, config, []byte(cron), tables); err != nil {
+		return empty, err
+	}
+	pins := make(map[string]string, len(files)+3)
+	for path, content := range files {
+		pins[path] = dnsmasqPFDigest(content)
+	}
+	pins["resolver"] = dnsmasqPFDigest([]byte(owner + "\x00" + startedAt.UTC().Format(time.RFC3339Nano)))
+	pins["aliases"] = dnsmasqPFDigest(config)
+	pins["cron"] = dnsmasqPFDigest([]byte(cron))
+	encoded, _ := json.Marshal(pins)
+	return DnsmasqPFPreparation{BaselineSHA256: dnsmasqPFDigest(encoded), CurrentIncludeSHA256: pins[plan.IncludePath()]}, nil
+}
+
+func readDnsmasqPFFiles() (map[string][]byte, time.Time, error) {
+	paths := []string{dnsmasqPFConfig}
+	includeDirectory := strings.TrimSuffix(dnsmasqPFIncludes, "/")
+	var before unix.Stat_t
+	if unix.Lstat(includeDirectory, &before) != nil || before.Mode&unix.S_IFMT != unix.S_IFDIR || before.Uid != 0 || before.Mode&0022 != 0 {
+		return nil, time.Time{}, ErrDnsmasqPF
+	}
+	entries, err := os.ReadDir(includeDirectory)
+	if err != nil || len(entries) > 128 {
+		return nil, time.Time{}, ErrDnsmasqPF
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasSuffix(name, ".conf") && !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "#") {
+			paths = append(paths, dnsmasqPFIncludes+name)
+		}
+	}
+	files := make(map[string][]byte, len(paths))
+	var latest time.Time
+	total := 0
+	for i := 0; i < len(paths); i++ {
+		path := paths[i]
+		raw, stamp, err := readDnsmasqPFFile(path, dnsmasqPFMaxConfig)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		files[path] = raw
+		total += len(raw)
+		if total > 8*dnsmasqPFMaxConfig {
+			return nil, time.Time{}, ErrDnsmasqPF
+		}
+		if stamp.After(latest) {
+			latest = stamp
+		}
+		if i == 0 {
+			for _, setting := range dnsmasqPFSettings(raw) {
+				if setting.key == "conf-file" && setting.value == dnsmasqPFTrustAnchors {
+					paths = append(paths, dnsmasqPFTrustAnchors)
+					break
+				}
+			}
+		}
+	}
+	var after unix.Stat_t
+	if unix.Lstat(includeDirectory, &after) != nil || before.Dev != after.Dev || before.Ino != after.Ino || before.Mtim != after.Mtim || before.Ctim != after.Ctim {
+		return nil, time.Time{}, ErrDnsmasqPF
+	}
+	return files, latest, nil
+}
+
+func readDnsmasqPFFile(path string, limit int) ([]byte, time.Time, error) {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, time.Time{}, ErrDnsmasqPF
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer file.Close()
+	var identity unix.Stat_t
+	if unix.Fstat(fd, &identity) != nil || identity.Mode&unix.S_IFMT != unix.S_IFREG || identity.Mode&0022 != 0 || identity.Uid != 0 || identity.Nlink != 1 ||
+		identity.Size < 0 || identity.Size > int64(limit) {
+		return nil, time.Time{}, ErrDnsmasqPF
+	}
+	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
+	var after unix.Stat_t
+	if err != nil || unix.Fstat(fd, &after) != nil || int64(len(data)) != identity.Size || identity.Ino != after.Ino || identity.Size != after.Size ||
+		identity.Mtim != after.Mtim || identity.Ctim != after.Ctim {
+		return nil, time.Time{}, ErrDnsmasqPF
+	}
+	return data, time.Unix(identity.Mtim.Sec, identity.Mtim.Nsec), nil
+}
+
+func runningDnsmasqPF(ctx context.Context) (string, time.Time, error) {
+	raw, _, err := readDnsmasqPFFile(dnsmasqPFPID, 32)
+	pid := strings.TrimSpace(string(raw))
+	value, parseErr := strconv.ParseUint(pid, 10, 32)
+	if err != nil || parseErr != nil || value < 2 || strconv.FormatUint(value, 10) != pid {
+		return "", time.Time{}, ErrDnsmasqPF
+	}
+	command, err := query(ctx, "/bin/ps", "-ww", "-p", pid, "-o", "command=")
+	command = strings.TrimSpace(command)
+	if err != nil || command != dnsmasqPFBinary+" -x "+dnsmasqPFPID+" -C "+dnsmasqPFConfig {
+		return "", time.Time{}, ErrDnsmasqPF
+	}
+	start, err := query(ctx, "/bin/ps", "-p", pid, "-o", "lstart=")
+	stamp, parseErr := time.ParseInLocation(time.ANSIC, strings.TrimSpace(start), time.Local)
+	if err != nil || parseErr != nil || stamp.After(time.Now()) {
+		return "", time.Time{}, ErrDnsmasqPF
+	}
+	return pid, stamp, nil
+}

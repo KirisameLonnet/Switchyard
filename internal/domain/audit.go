@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -24,10 +25,11 @@ const (
 type AuditMutation string
 
 const (
-	AuditIntent        AuditMutation = "intent"
-	AuditRoleBinding   AuditMutation = "role-binding"
-	AuditObjectLibrary AuditMutation = "object-library"
-	AuditEgressTarget  AuditMutation = "egress-target"
+	AuditIntent             AuditMutation = "intent"
+	AuditRoleBinding        AuditMutation = "role-binding"
+	AuditObjectLibrary      AuditMutation = "object-library"
+	AuditEgressTarget       AuditMutation = "egress-target"
+	AuditClientRegistration AuditMutation = "client-registration"
 )
 
 type AuditAuthorization struct {
@@ -63,10 +65,14 @@ type AuditEvent struct {
 	PlanHash         string              `json:"plan_hash,omitempty"`
 	ArtifactDigest   string              `json:"artifact_digest,omitempty"`
 	Fault            *AuditFault         `json:"fault,omitempty"`
+	OccurredAt       string              `json:"occurred_at,omitempty"`
+	NodeID           string              `json:"node_id,omitempty"`
+	SubjectID        string              `json:"subject_id,omitempty"`
+	PolicyResourceID string              `json:"policy_resource_id,omitempty"`
 }
 
 func AuditEventIDValid(id string) bool {
-	for _, prefix := range []string{"work-", "attempt-"} {
+	for _, prefix := range []string{"work-", "attempt-", "event-"} {
 		if tail, ok := strings.CutPrefix(id, prefix); ok {
 			return auditDigest(tail)
 		}
@@ -76,10 +82,16 @@ func AuditEventIDValid(id string) bool {
 
 // AuditAttemptID deduplicates an exact observed rejection across replicas.
 func AuditAttemptID(event AuditEvent) string {
-	event.ID = ""
+	event.ID, event.OccurredAt = "", ""
 	raw, _ := json.Marshal(event)
 	digest := sha256.Sum256(raw)
 	return "attempt-" + hex.EncodeToString(digest[:])
+}
+
+func AuditOperationID(event AuditEvent) string {
+	raw, _ := json.Marshal([5]string{event.TenantID, event.ResourceID, event.ActorID, event.RequestID, string(event.Mutation)})
+	digest := sha256.Sum256(raw)
+	return "event-" + hex.EncodeToString(digest[:])
 }
 
 func (event AuditEvent) Valid() bool {
@@ -93,7 +105,7 @@ func (event AuditEvent) Valid() bool {
 		return false
 	}
 	switch event.Mutation {
-	case AuditIntent, AuditRoleBinding, AuditObjectLibrary, AuditEgressTarget:
+	case AuditIntent, AuditRoleBinding, AuditObjectLibrary, AuditEgressTarget, AuditClientRegistration:
 	case "":
 		if event.Result != AuditCommitted || event.Authorization != nil || event.BaselineRevision != nil {
 			return false
@@ -104,6 +116,22 @@ func (event AuditEvent) Valid() bool {
 	if a := event.Authorization; a != nil && (!auditID(a.AuthorityEpoch) || a.Generation == 0 || a.Revision == 0 ||
 		!auditDigest(a.StateDigest) || !auditID(a.PolicyVersion) || !auditDigest(a.PolicyDigest)) {
 		return false
+	}
+	if event.OccurredAt != "" {
+		occurred, err := time.Parse(time.RFC3339Nano, event.OccurredAt)
+		if err != nil || occurred.UTC().Format(time.RFC3339Nano) != event.OccurredAt {
+			return false
+		}
+	}
+	for _, value := range []string{event.NodeID, event.SubjectID, event.PolicyResourceID} {
+		if value != "" && !inventoryID(value) {
+			return false
+		}
+	}
+	if event.Mutation == AuditClientRegistration {
+		return event.Result == AuditCommitted && event.ID == AuditOperationID(event) && event.NodeID == event.ResourceID && event.SubjectID != "" &&
+			event.OccurredAt != "" && event.PolicyResourceID == "" && event.Revision == 0 && event.WorkID == "" && event.BaselineRevision == nil &&
+			event.PlanHash == "" && event.ArtifactDigest == "" && event.Fault == nil && (event.Authorization == nil || event.Authorization.Allowed)
 	}
 	switch event.Result {
 	case AuditCommitted:

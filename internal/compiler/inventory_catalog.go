@@ -55,11 +55,11 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 			return nil, ErrCompile
 		}
 		host, pf, err = readMixedObservations(tenant, byKind)
-	case MixedRouteReleaseCompilerV2:
+	case MixedRouteReleaseCompilerV2, MixedRouteReleaseCompilerV3:
 		if version != backend {
 			return nil, ErrCompile
 		}
-		host, pf, err = readMixedObservationVersion(tenant, byKind, MixedRouteInventorySchemaV2, MixedRouteCapabilitiesSchemaV2)
+		host, pf, _, err = readStagedObservations(tenant, version, byKind)
 	default:
 		host, err = readHostObservations(tenant, byKind)
 	}
@@ -74,7 +74,7 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 			if e.Gateway.NextHop.Is6() {
 				family = "ipv6"
 			}
-			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: m.NodeID, NamespaceID: m.NamespaceID, Platform: "opnsense", NativeInterface: e.Gateway.Device, NativeConfigurationID: "interfaces/" + e.Gateway.InterfaceKey, Gateway: e.Gateway.NextHop.String(), Family: family, LeaseID: m.Lease.ID, Availability: "unknown"})
+			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: m.NodeID, NamespaceID: m.NamespaceID, Platform: "opnsense", NativeInterface: e.Gateway.Device, NativeConfigurationID: "interfaces/" + e.Gateway.InterfaceKey, Gateway: e.Gateway.NextHop.String(), Family: family, LeaseID: m.Lease.ID, Availability: "unknown", PolicySelectable: true})
 		}
 	}
 	if openwrt != nil {
@@ -83,7 +83,7 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 			if e.Gateway.Is6() {
 				family = "ipv6"
 			}
-			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: openwrt.Model.NodeID, NamespaceID: openwrt.Model.NamespaceID, Platform: "openwrt", NativeInterface: e.Interface, Gateway: e.Gateway.String(), Family: family, LeaseID: e.LeaseID, Availability: "unknown"})
+			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: openwrt.Model.NodeID, NamespaceID: openwrt.Model.NamespaceID, Platform: "openwrt", NativeInterface: e.Interface, Gateway: e.Gateway.String(), Family: family, LeaseID: e.LeaseID, Availability: "unknown", PolicySelectable: true})
 		}
 	}
 
@@ -102,7 +102,8 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 				state = "unknown"
 			}
 			result = append(result, domain.InventoryEgressCandidate{EgressID: egress.ID, NodeID: scope.node, NamespaceID: scope.namespace, Platform: "linux",
-				NativeInterface: egress.Interface, Gateway: gateway, Family: family, LeaseID: egress.LeaseID, Availability: state})
+				NativeInterface: egress.Interface, Gateway: gateway, Family: family, LeaseID: egress.LeaseID, Availability: state,
+				PolicySelectable: egress.State == "" || egress.State == hostEgressAvailable})
 		}
 	}
 	// The same PF candidate may be present on several selectors. Preserve its
@@ -118,7 +119,7 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 				}
 				row := domain.InventoryEgressCandidate{EgressID: candidate.EgressID, NodeID: scope.node, NamespaceID: scope.namespace, SubjectID: binding.SubjectID, Platform: "opnsense",
 					NativeInterface: rule.TargetGateway.Device, NativeConfigurationID: "interfaces/" + rule.TargetGateway.InterfaceKey,
-					Gateway: rule.TargetGateway.NextHop.String(), Family: family, LeaseID: rule.Lease, Availability: "unknown"}
+					Gateway: rule.TargetGateway.NextHop.String(), Family: family, LeaseID: rule.Lease, Availability: "unknown", PolicySelectable: true}
 				if !seen[row] {
 					result = append(result, row)
 					seen[row] = true

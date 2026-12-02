@@ -50,17 +50,19 @@ func StagedRouteStepID(scope StagedRouteScope, stage domain.NativeStage) string 
 	return mixedStageID(scope.Platform, mixedStageRef{scope.RouteScope, stage})
 }
 
-// StagedRouteReleaseActivations identifies precisely the native scopes whose
-// activation can contribute to the published Work status.
-func StagedRouteReleaseActivations(raw []byte, tenant, hash string) ([]StagedRouteStep, error) {
+// StagedRouteReleaseSteps identifies the verified installation steps in their
+// dependency order. The artifact owns the stage identity and scope.
+func StagedRouteReleaseSteps(raw []byte, tenant, hash string) ([]StagedRouteStep, error) {
 	release, err := verifyMixedRouteArtifactV2(raw, tenant, hash)
 	if err != nil {
 		return nil, err
 	}
-	index := make(map[string]StagedRouteScope, len(release.Linux)+len(release.OPNsense))
+	index := make(map[string]StagedRouteScope, len(release.Steps))
 	add := func(platform RoutePlatform, scope RouteScope) {
 		mixed := StagedRouteScope{RouteScope: scope, Platform: platform}
-		index[mixedStageID(platform, mixedStageRef{scope, domain.ActivateIngress})] = mixed
+		for _, stage := range []domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress, domain.ActivateIngress} {
+			index[mixedStageID(platform, mixedStageRef{scope, stage})] = mixed
+		}
 	}
 	for _, plan := range release.Linux {
 		add(RoutePlatformLinux, plan.scope())
@@ -68,12 +70,25 @@ func StagedRouteReleaseActivations(raw []byte, tenant, hash string) ([]StagedRou
 	for _, plan := range release.OPNsense {
 		add(RoutePlatformOPNsense, plan.Native.scope())
 	}
-	steps := make([]StagedRouteStep, 0, len(index))
+	steps := make([]StagedRouteStep, 0, len(release.Steps))
 	for _, step := range release.Steps {
-		if scope, exists := index[step.ID]; exists {
-			steps = append(steps, StagedRouteStep{Scope: scope, Step: step})
+		scope, exists := index[step.ID]
+		if !exists {
+			return nil, ErrInvalidPlan
 		}
+		steps = append(steps, StagedRouteStep{Scope: scope, Step: step})
 	}
+	return steps, nil
+}
+
+// StagedRouteReleaseActivations identifies precisely the native scopes whose
+// activation can contribute to the published Work status.
+func StagedRouteReleaseActivations(raw []byte, tenant, hash string) ([]StagedRouteStep, error) {
+	steps, err := StagedRouteReleaseSteps(raw, tenant, hash)
+	if err != nil {
+		return nil, err
+	}
+	steps = slices.DeleteFunc(steps, func(step StagedRouteStep) bool { return step.Step.Stage != domain.ActivateIngress })
 	slices.SortFunc(steps, func(a, b StagedRouteStep) int { return compareHostScopes(a.Scope.RouteScope, b.Scope.RouteScope) })
 	return steps, nil
 }
@@ -125,7 +140,7 @@ func VerifyStagedRouteNodeArtifact(raw []byte, tenant string, scope StagedRouteS
 	var candidate, empty StagedRouteNodeArtifact
 	var missing StagedRouteOperation
 	if len(raw) == 0 || len(raw) > maxPlanIRBytes || !validPathDigest(hash) || !decodeCanonicalArtifact(raw, &candidate) ||
-		candidate.SchemaVersion != StagedRouteNodeArtifactSchema || candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV2 ||
+		candidate.SchemaVersion != StagedRouteNodeArtifactSchema || !IsStagedRouteCompiler(candidate.Inputs.CompilerVersion) ||
 		!slices.Contains(mixedActivationStages[:], stage) || len(candidate.Scopes) < 2 ||
 		len(candidate.Scopes) > maxPlanSteps/len(mixedActivationStages) ||
 		len(candidate.Steps) != len(candidate.Scopes)*len(mixedActivationStages) {
@@ -160,7 +175,10 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 	case RoutePlatformLinux:
 		if candidate.Linux == nil || candidate.OPNsense != nil || candidate.Linux.scope() != scope.RouteScope ||
 			len(candidate.Linux.PrerequisiteScopes) != 0 || len(candidate.Linux.ExistingSNAT) != 0 ||
+			candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV3 && len(candidate.Linux.MeshReturn) != 0 ||
 			!candidate.Linux.validReturn(tenant, candidate.Steps) ||
+			!candidate.Linux.validDNS(tenant) ||
+			!candidate.Linux.validMeshEgress(candidate.Inputs.CompilerVersion) ||
 			checkHostNativeProgram(candidate.Linux.LinuxHostNativePlan, tenant) != nil {
 			return "", ErrInvalidPlan
 		}

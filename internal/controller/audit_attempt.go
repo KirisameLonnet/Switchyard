@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -46,6 +47,30 @@ func auditAuthorization(grant CommitAuthorization, use domain.AuthUseRequest, al
 	}
 }
 
+func AllowedAuditAuthorization(grant CommitAuthorization, use domain.AuthUseRequest) *domain.AuditAuthorization {
+	return auditAuthorization(grant, use, true)
+}
+
+// PopulatePublicationAuditScope derives searchable identifiers from exactly
+// the candidate being audited. Invalid drafts cannot invent a scoped target.
+func PopulatePublicationAuditScope(event *domain.AuditEvent, content []byte) {
+	switch event.Mutation {
+	case domain.AuditIntent:
+		if domain.ValidPolicyPackageScope(event.TenantID, event.ResourceID) {
+			event.PolicyResourceID = event.ResourceID
+		}
+	case domain.AuditRoleBinding:
+		binding, err := compiler.ParseRoleBindingIntent(event.TenantID, content)
+		if err != nil || domain.RoleBindingResourceID(binding.Subject) != event.ResourceID {
+			return
+		}
+		event.NodeID, event.SubjectID = binding.Subject.NodeID, binding.Subject.SubjectID
+		if binding.Policy != nil {
+			event.PolicyResourceID = binding.Policy.ResourceID
+		}
+	}
+}
+
 func recordAuditAttempt(ctx context.Context, recorder AuditAttemptRecorder, request AtomicCommit, mutation domain.AuditMutation, candidate string, failure error) error {
 	result, fault := auditFailure(failure)
 	event := domain.AuditEvent{
@@ -53,6 +78,7 @@ func recordAuditAttempt(ctx context.Context, recorder AuditAttemptRecorder, requ
 		RequestDigest: hex.EncodeToString(request.Digest[:]), Mutation: mutation, Result: result, Authorization: request.AuditAuthorization,
 		BaselineRevision: &request.ExpectedRevision, CandidateDigest: candidate, PlanHash: request.PlanHash, Fault: &fault,
 	}
+	PopulatePublicationAuditScope(&event, request.Content)
 	event.ID = domain.AuditAttemptID(event)
 	// Release cancellation cannot erase an already observed result.
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)

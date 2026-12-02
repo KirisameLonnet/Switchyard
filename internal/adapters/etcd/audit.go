@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.etcd.io/etcd/api/v3/etcdserverpb"
 	"go.etcd.io/etcd/api/v3/mvccpb"
@@ -42,6 +43,9 @@ func (s *Store) RecordAuditAttempt(ctx context.Context, event domain.AuditEvent)
 	if !event.Valid() || event.Result == domain.AuditCommitted {
 		return controller.ErrInvalidRequest
 	}
+	if event.OccurredAt == "" {
+		event.OccurredAt = time.Now().UTC().Format(time.RFC3339Nano)
+	}
 	key := auditResourcePrefix(s.root, event.TenantID, event.ResourceID) + event.ID
 	projection := auditProjectionKey(s.root, event.TenantID, event.ID)
 	raw, err := json.Marshal(event)
@@ -59,7 +63,16 @@ func (s *Store) RecordAuditAttempt(ctx context.Context, event domain.AuditEvent)
 	}
 	existing, err := transactionReads(result.Responses, 2)
 	if err != nil || !immutableKV(existing[0]) || !immutableKV(existing[1]) || existing[0].CreateRevision != existing[1].CreateRevision ||
-		string(existing[0].Value) != string(raw) || string(existing[1].Value) != string(raw) {
+		string(existing[0].Value) != string(existing[1].Value) {
+		return controller.ErrOutcomeUnknown
+	}
+	prior, err := readAuditResourceEvent(existing[0], auditResourcePrefix(s.root, event.TenantID, event.ResourceID), event.TenantID, event.ResourceID)
+	if err != nil {
+		return err
+	}
+	event.OccurredAt = prior.OccurredAt
+	exact, err := json.Marshal(event)
+	if err != nil || string(existing[0].Value) != string(exact) {
 		return controller.ErrOutcomeUnknown
 	}
 	return nil
@@ -114,7 +127,7 @@ func (s *Store) ListAudit(ctx context.Context, request controller.AtomicAuditLis
 	for _, entry := range entries[:count] {
 		var event domain.AuditEvent
 		if entry.attempt {
-			event, err = readAuditAttempt(entry.row, prefix, scope.TenantID, scope.ResourceID)
+			event, err = readAuditResourceEvent(entry.row, prefix, scope.TenantID, scope.ResourceID)
 		} else {
 			event, err = s.auditFromVersion(ctx, scope, keys, entry.row)
 		}
@@ -171,11 +184,11 @@ func auditVersionsConsecutive(result *etcdserverpb.RangeResponse, prefix string)
 	return previous == 0 || previous == 1 || result.More
 }
 
-func readAuditAttempt(kv *mvccpb.KeyValue, prefix, tenant, resource string) (domain.AuditEvent, error) {
+func readAuditResourceEvent(kv *mvccpb.KeyValue, prefix, tenant, resource string) (domain.AuditEvent, error) {
 	var event domain.AuditEvent
 	if !durableAuthRecord(kv, maxAuditRecordBytes) || !immutableKV(kv) || decode(kv.Value, &event) != nil ||
 		string(kv.Key) != prefix+event.ID || event.TenantID != tenant || event.ResourceID != resource ||
-		!event.Valid() || event.Result == domain.AuditCommitted {
+		!event.Valid() || event.WorkID != "" {
 		return domain.AuditEvent{}, controller.ErrOutcomeUnknown
 	}
 	return event, nil
@@ -191,7 +204,7 @@ func (s *Store) GetAudit(ctx context.Context, request controller.AtomicAuditGet)
 	}
 	scope := auditReadScope(request.Scope)
 	keys := keysFor(s.root, scope, 0, request.EventID)
-	if strings.HasPrefix(request.EventID, "attempt-") {
+	if !strings.HasPrefix(request.EventID, "work-") {
 		prefix := auditResourcePrefix(s.root, scope.TenantID, scope.ResourceID)
 		rows, err := s.readAuthorizedWorkRanges(ctx, scope, keys, nil, []clientv3.Op{clientv3.OpGet(prefix + request.EventID)})
 		if err != nil {
@@ -200,7 +213,7 @@ func (s *Store) GetAudit(ctx context.Context, request controller.AtomicAuditGet)
 		if len(rows[0].Kvs) == 0 {
 			return domain.AuditEvent{}, controller.ErrAuditNotFound
 		}
-		return readAuditAttempt(oneWorkListRow(rows[0]), prefix, scope.TenantID, scope.ResourceID)
+		return readAuditResourceEvent(oneWorkListRow(rows[0]), prefix, scope.TenantID, scope.ResourceID)
 	}
 	rows, err := s.readAuthorizedWorkRanges(ctx, scope, keys, nil, []clientv3.Op{clientv3.OpGet(keys.work)})
 	if err != nil {
@@ -283,6 +296,7 @@ func (s *Store) auditPublication(ctx context.Context, scope controller.AtomicCom
 	}
 	shared := modern
 	shared.Mutation, shared.Authorization, shared.BaselineRevision = "", nil, nil
+	shared.OccurredAt, shared.NodeID, shared.SubjectID, shared.PolicyResourceID = "", "", "", ""
 	if shared != historical {
 		return domain.AuditEvent{}, controller.ErrOutcomeUnknown
 	}

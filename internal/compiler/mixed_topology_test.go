@@ -1,0 +1,311 @@
+package compiler
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/netip"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"switchyard/internal/domain"
+)
+
+func TestMixedV3UsesSignedThreeNodePathForRealRelease(t *testing.T) {
+	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
+	request.Class.Protocols = []uint16{17}
+	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
+	proof, err := PlanObservedTopologyPath("authority", stamp, request, nodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mesh := MeshRouteInput{AuthorityID: "authority", ObservedAt: stamp, EgressID: "mesh-exit", Request: request}
+	for _, node := range nodes {
+		mesh.Reports = append(mesh.Reports, MeshNativeReports{Signer: node.Signer, AuthorityEpoch: node.Catalog.AuthorityEpoch,
+			AuthorityGeneration: node.Catalog.AuthorityGeneration, Observations: node.Catalog.Observations, InterfaceIdentities: node.Catalog.InterfaceIdentities})
+	}
+	pin, err := bindMeshPath("tenant", mesh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshots := meshReleaseFixture(t, mesh, pin, proof)
+	inputs := domain.CompilationInputs{TenantID: "tenant", ResourceID: "mesh-policy", Generation: 2, Inventory: snapshots[1], Capabilities: snapshots[2], Sources: snapshots[3]}
+	if err := ValidateMixedMeshPreparation(inputs); err != nil {
+		t.Fatal("browser prepare rejected the already-owned matching native route", err)
+	}
+	unchanged, err := PrepareMixedMeshInputs(inputs, mesh, stamp)
+	if err != nil || unchanged.Generation != inputs.Generation {
+		t.Fatal("an exact prepared path repeated the same registered generation", err)
+	}
+	mesh.BaseRevision++
+	next, err := PrepareMixedMeshInputs(inputs, mesh, stamp)
+	if err != nil || next.Generation != inputs.Generation+1 {
+		t.Fatal("a new base policy reused the old prepared generation", err)
+	}
+	nextMesh, err := MixedMeshPublicationInputs("tenant", next.Capabilities, stamp)
+	if err != nil || len(nextMesh) != 1 || nextMesh[0].BaseRevision != mesh.BaseRevision {
+		t.Fatal("a newly prepared revision did not pin the new base", err)
+	}
+	if err := ValidateObservations("tenant", MixedRouteReleaseCompilerV3, snapshots); err != nil {
+		t.Fatal(err)
+	}
+	raw, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, snapshots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages, err := StagedRouteReleaseSteps(raw, "tenant", hash)
+	if err != nil || len(stages) != 12 {
+		t.Fatalf("scheduler could not read the signed path's staged release: %d %v", len(stages), err)
+	}
+	slot := func(node string, stage domain.NativeStage) int {
+		return slices.IndexFunc(stages, func(step StagedRouteStep) bool { return step.Scope.NodeID == node && step.Step.Stage == stage })
+	}
+	a := slot("a", domain.ActivateIngress)
+	b := slot("b", domain.ActivateIngress)
+	c := slot("c", domain.ActivateIngress)
+	if c < 0 || c >= b || b >= a || slot("a", domain.ProtectIngress) >= c ||
+		slot("a", domain.PrepareReturn) >= slot("b", domain.PrepareReturn) ||
+		slot("b", domain.PrepareReturn) >= slot("c", domain.PrepareReturn) ||
+		slot("c", domain.PrepareReturn) >= c {
+		t.Fatal("ingress activation did not wait for protection and the complete return and downstream stages")
+	}
+	for i, scope := range pin.Forward {
+		scoped := StagedRouteScope{RouteScope: scope, Platform: RoutePlatformLinux}
+		projection, err := ProjectStagedRouteNodeArtifact(raw, "tenant", scoped, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		artifact, _, err := VerifyStagedRouteNodeArtifact(projection, "tenant", scoped, domain.PrepareReturn, hash)
+		if err != nil || len(artifact.Linux.MeshReturn) != 1 || len(artifact.Linux.MeshReturn[0].Consumers) != 2-i {
+			t.Fatalf("node %s could not verify its actual native return route: %v", scope.NodeID, err)
+		}
+	}
+	if _, err := MixedMeshPublicationInputs("tenant", snapshots[2], stamp.Add(3*time.Minute)); err == nil {
+		t.Fatal("an expired recorded path was accepted for a new browser change")
+	}
+	if _, err := StagedRouteReleaseSteps(raw, "tenant", hash); err != nil {
+		t.Fatal("a historical release lost proof validity when observations expired", err)
+	}
+	var release mixedRouteCompilationV2
+	if json.Unmarshal(raw, &release) != nil {
+		t.Fatal("could not read the released path")
+	}
+	local := &release.Steps[a]
+	local.Prerequisites = slices.DeleteFunc(local.Prerequisites, func(id string) bool { return id == stages[b].Step.ID })
+	ir, err := json.Marshal(release.IR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rebound, err := BindNativePlan("tenant", release.Inputs, ir, release.Steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release.Steps, release.PlanHash = rebound.Steps, rebound.Hash
+	altered, err := json.Marshal(release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StagedRouteReleaseSteps(altered, "tenant", rebound.Hash); err == nil {
+		t.Fatal("a rebound artifact dropped the selected downstream prerequisite")
+	}
+	if _, _, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV2, snapshots); err == nil {
+		t.Fatal("the older compiler accepted versioned mesh observations")
+	}
+}
+
+func meshReleaseFixture(t *testing.T, input MeshRouteInput, pin MeshPathPin, plan ObservedTopologyPlan) []domain.Snapshot {
+	t.Helper()
+	chain := func(name string) domain.LinuxRouteChain {
+		return domain.LinuxRouteChain{Table: "owned", Chain: name, LeaseID: name, BaseDigest: strings.Repeat("d", 64)}
+	}
+	original := plan.Witness
+	nativeName := func(name string) string {
+		if strings.HasPrefix(name, "interface-") {
+			return "wg-" + strings.TrimPrefix(name, "interface-")
+		}
+		return name
+	}
+	for _, trace := range []*domain.DirectionalPathInput{&original.Trace.Forward, &original.Trace.Return} {
+		for i := range trace.States {
+			trace.States[i].IngressInterfaceID = nativeName(trace.States[i].IngressInterfaceID)
+		}
+		for i := range trace.Selections {
+			trace.Selections[i].OutgoingInterfaceID = nativeName(trace.Selections[i].OutgoingInterfaceID)
+		}
+	}
+	for _, list := range [][]domain.PathHopObservation{original.ForwardHops, original.ReturnHops} {
+		for i := range list {
+			list[i].Selection.OutgoingInterfaceID = nativeName(list[i].Selection.OutgoingInterfaceID)
+			list[i].ReceivingInterfaceID = nativeName(list[i].ReceivingInterfaceID)
+		}
+	}
+	peer := func(index int, hop domain.PathHopObservation, outbound bool) domain.LinuxWireGuardPeer {
+		device, allowed, mtu, peerDevice := hop.ReceivingInterfaceID, hop.PeerInboundAllowed, hop.IncomingMTU, hop.Selection.OutgoingInterfaceID
+		peerIndex := index - 1
+		if outbound {
+			device, allowed, mtu, peerDevice, peerIndex = hop.Selection.OutgoingInterfaceID, hop.PeerOutboundAllowed, hop.OutgoingMTU, hop.ReceivingInterfaceID, index+1
+		}
+		letter, other := pin.Forward[index].NodeID, pin.Forward[peerIndex].NodeID
+		if device == "wg-b2" {
+			letter = "d"
+		}
+		if peerDevice == "wg-b2" {
+			other = "d"
+		}
+		return domain.LinuxWireGuardPeer{Interface: device, LocalKeyDigest: strings.Repeat(letter, 64), PeerKeyDigest: strings.Repeat(other, 64),
+			Endpoint: netip.MustParseAddrPort("198.18.1.1:51821"), MTU: mtu, AllowedIPs: allowed}
+	}
+	caps := hostCapabilities{SchemaVersion: LinuxWireGuardCapabilitiesSchema}
+	inv := hostInventory{SchemaVersion: LinuxWireGuardInventorySchema, Complete: true}
+	for i, scope := range pin.Forward {
+		next := pin.ForwardNative[i]
+		witness := original
+		f, r := &witness.Trace.Forward, &witness.Trace.Return
+		lease := hostEgressCapability{ID: input.EgressID, LeaseID: "egress-lease", Interface: next.Egress,
+			RoutingContextID: f.States[i].RoutingContextID, Gateway: next.Gateway,
+			Mark: 82, Mask: 255, Table: 99, LookupPriority: 1100, TerminalPriority: 1101, State: hostEgressAvailable}
+		if i < len(pin.Forward)-1 {
+			f.States, f.Selections, witness.ForwardHops = f.States[i:], f.Selections[i:], witness.ForwardHops[i:]
+			r.States, r.Selections, witness.ReturnHops = r.States[:len(r.States)-i], r.Selections[:len(r.Selections)-i], witness.ReturnHops[:len(r.Selections)-i]
+			hop := witness.ForwardHops[0]
+			lease.Family = domain.PathIPv4
+			lease.WireGuard = &domain.LinuxWireGuardPath{Local: peer(i, hop, true), Remote: peer(i+1, hop, false), RouteProtocol: "static"}
+		} else {
+			connected := netip.MustParsePrefix("203.0.113.0/24")
+			fStart, rGoal := f.States[i], r.States[0]
+			fGoal, rStart := fStart, rGoal
+			fGoal.ID, fGoal.NodeID, fGoal.IngressInterfaceID = "external", "outside", "eth0"
+			rStart.ID, rStart.NodeID, rStart.IngressInterfaceID = "external-reply", "outside", "eth0"
+			fEdge, rEdge := selectedHop(fStart.ID, fGoal.ID), selectedHop(rStart.ID, rGoal.ID)
+			fEdge.OutgoingInterfaceID, rEdge.OutgoingInterfaceID = next.Egress, "eth0"
+			f.States, f.Selections = []domain.ForwardingState{fStart, fGoal}, []domain.ForwardingSelection{fEdge}
+			r.States, r.Selections = []domain.ForwardingState{rStart, rGoal}, []domain.ForwardingSelection{rEdge}
+			witness.ForwardHops = []domain.PathHopObservation{{Selection: fEdge, ReceivingInterfaceID: "eth0", Link: domain.PathLinkIP,
+				SelectedPrefix: next.Prefix, Gateway: next.Gateway, ConnectedPrefix: connected, OutgoingMTU: 1500, IncomingMTU: 1500}}
+			witness.ReturnHops = []domain.PathHopObservation{{Selection: rEdge, ReceivingInterfaceID: rGoal.IngressInterfaceID, Link: domain.PathLinkIP,
+				SelectedPrefix: original.IngressSourceRange, Gateway: next.Gateway, ConnectedPrefix: connected, OutgoingMTU: 1500, IncomingMTU: 1500}}
+		}
+		for _, trace := range []*domain.DirectionalPathInput{f, r} {
+			trace.StartStateID, trace.GoalStateID = trace.States[0].ID, trace.States[len(trace.States)-1].ID
+		}
+		regions := func(trace domain.DirectionalPathInput, packets PacketClass) []PathSelectionRegion {
+			out := make([]PathSelectionRegion, len(trace.Selections))
+			for j, edge := range trace.Selections {
+				out[j] = PathSelectionRegion{Packets: packets, Selection: edge}
+			}
+			return out
+		}
+		inv.Ingress = append(inv.Ingress, compileIngress{TenantID: "tenant", SubjectID: input.Request.SubjectID,
+			NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Interface: next.Ingress, Sources: []netip.Prefix{original.IngressSourceRange}})
+		inv.Witnesses = append(inv.Witnesses, hostPathWitness{SubjectID: input.Request.SubjectID, EgressID: input.EgressID,
+			NamespaceID: scope.NamespaceID, Path: witness, Regions: &PathClassObservations{Forward: regions(*f, input.Request.Class), Return: regions(*r, reverseClass(input.Request.Class))}})
+		caps.Nodes = append(caps.Nodes, hostNodeCapability{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, OwnerTenant: "tenant", NFTVersion: "1.1.6",
+			Prerouting: chain("pre"), Forwarding: chain("fwd"), Egresses: []hostEgressCapability{lease}})
+	}
+	encode := func(v any) json.RawMessage {
+		t.Helper()
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	prepared := bytes.ReplaceAll(bytes.ReplaceAll(encode(inv), []byte(`"First":`), []byte(`"first":`)), []byte(`"Last":`), []byte(`"last":`))
+	snapshots := []domain.Snapshot{
+		{Kind: domain.SnapshotIntent, Content: []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"via-c","order":10,"match":{"sources":["192.0.2.42/32"],"destinations":["203.0.113.80/32"],"protocols":[17],"destinationPorts":[{"first":4443,"last":4443}]},"action":{"kind":"route","egress":"mesh-exit"}}]}`)},
+		{Kind: domain.SnapshotInventory, Content: encode(struct {
+			Schema string          `json:"schemaVersion"`
+			Linux  json.RawMessage `json:"linux"`
+		}{MixedRouteInventorySchemaV2, prepared})},
+		{Kind: domain.SnapshotCapabilities, Content: encode(mixedMeshCapabilities{mixedCapabilityObservation: mixedCapabilityObservation{
+			mixedObservation: mixedObservation{SchemaVersion: MixedRouteCapabilitiesSchemaV3, Linux: encode(caps)}}, Mesh: []MeshRouteInput{input}})},
+		{Kind: domain.SnapshotSources, Content: []byte(`{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant","sources":[]}`)},
+	}
+	for i := range snapshots {
+		snapshots[i].Version, snapshots[i].Digest = "mesh-1", policyDigest(snapshots[i].Content)
+	}
+	return snapshots
+}
+
+func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
+	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
+	request.Class.Protocols = []uint16{17}
+	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
+	mesh := MeshRouteInput{AuthorityID: "authority", ObservedAt: stamp, EgressID: "mesh-exit", Request: request}
+	for _, node := range nodes {
+		mesh.Reports = append(mesh.Reports, MeshNativeReports{Signer: node.Signer, AuthorityEpoch: node.Catalog.AuthorityEpoch,
+			AuthorityGeneration: node.Catalog.AuthorityGeneration, Observations: node.Catalog.Observations, InterfaceIdentities: node.Catalog.InterfaceIdentities})
+	}
+	pin, err := bindMeshPath("tenant", mesh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := rederiveMeshPath(mesh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := meshReleaseFixture(t, mesh, pin, plan)
+	capabilities, err := decodeMixedMeshCapabilities(base[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cap hostCapabilities
+	if err := json.Unmarshal(capabilities.Linux, &cap); err != nil {
+		t.Fatal(err)
+	}
+	for i := range cap.Nodes {
+		node := &cap.Nodes[i]
+		egress := node.Egresses[0]
+		uplink := LinuxMeshUplink{Interface: egress.Interface, WireGuard: egress.WireGuard}
+		if uplink.WireGuard == nil {
+			uplink.ConnectedPrefix = netip.MustParsePrefix("203.0.113.0/24")
+		}
+		capabilities.MeshPools = append(capabilities.MeshPools, LinuxMeshAllocation{Scope: RouteScope{node.NodeID, node.NamespaceID},
+			Pool: domain.LinuxMeshPool{TableFirst: 50000, PriorityFirst: 10000, MarkMask: 0xf00, Slots: 8}, Uplinks: []LinuxMeshUplink{uplink}})
+		node.Egresses = []hostEgressCapability{}
+	}
+	encode := func(v any) json.RawMessage {
+		t.Helper()
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	capabilities.Linux = encode(cap)
+	capabilities.Mesh = nil
+	base[2].Content = encode(capabilities)
+	base[2].Digest = policyDigest(base[2].Content)
+	base[1].Content = encode(struct {
+		SchemaVersion string          `json:"schemaVersion"`
+		Linux         json.RawMessage `json:"linux"`
+	}{MixedRouteInventorySchemaV2, encode(hostInventory{SchemaVersion: LinuxWireGuardInventorySchema, Complete: true,
+		Ingress: []compileIngress{}, Witnesses: []hostPathWitness{}})})
+	base[1].Digest = policyDigest(base[1].Content)
+	if err := ValidateObservations("tenant", MixedRouteReleaseCompilerV3, base); err != nil {
+		t.Fatal("bootstrapping the owned pool with no prepared host pairs failed", err)
+	}
+	registered := domain.CompilationInputs{TenantID: "tenant", ResourceID: "mesh-policy", Generation: 1, Inventory: base[1], Capabilities: base[2], Sources: base[3]}
+	prepared, err := PrepareMixedMeshInputs(registered, mesh, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateMixedMeshPreparation(prepared); err != nil {
+		t.Fatal("auto preparation did not derive usable native host pairs", err)
+	}
+	base[2] = prepared.Capabilities
+	artifact, hash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes, err := MeshEgressScopes(artifact, "tenant", hash)
+	if err != nil || len(scopes) != 3 {
+		t.Fatal("the reviewed plan did not reserve all of its three scoped resources", err)
+	}
+	for _, scope := range scopes {
+		if len(scope.Slots) != 1 || scope.Slots[0].Table != 50000 || scope.Slots[0].Mark != 0x100 {
+			t.Fatal("the plan did not deterministically allocate from the owned pool")
+		}
+	}
+}

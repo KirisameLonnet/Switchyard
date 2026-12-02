@@ -7,7 +7,7 @@ import "google/api/field_behavior.proto";
 
 option go_package = "switchyard/api/switchyard/v1;v1";
 
-// Versioned address/source configuration. Publication never installs rules.
+// Versioned address, service and source configuration. Publication never installs rules.
 service ObjectLibraryService {
   rpc GetObjectLibrarySources(GetObjectLibrarySourcesRequest) returns (GetObjectLibrarySourcesResponse) {
     option (google.api.http) = {get: "/v1/object-library/sources"};
@@ -21,6 +21,48 @@ service ObjectLibraryService {
   rpc SubmitObjectLibrary(SubmitObjectLibraryRequest) returns (SubmitObjectLibraryResponse) {
     option (google.api.http) = {post: "/v1/object-library:submit" body: "*"};
   }
+}
+
+// Manages names and initial registration. Configuration still uses the
+// ObjectLibraryService preview and publication workflow.
+service ObjectLibraryLifecycleService {
+  rpc CreateObjectLibrary(CreateObjectLibraryRequest) returns (ObjectLibraryMetadata) {
+    option (google.api.http) = {post: "/v1/object-libraries" body: "*"};
+  }
+  rpc GetObjectLibraryMetadata(GetObjectLibraryMetadataRequest) returns (ObjectLibraryMetadata) {
+    option (google.api.http) = {get: "/v1/object-library/metadata"};
+  }
+  rpc RenameObjectLibrary(RenameObjectLibraryRequest) returns (ObjectLibraryMetadata) {
+    option (google.api.http) = {post: "/v1/object-library:rename" body: "*"};
+  }
+}
+
+message CreateObjectLibraryRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string name = 2 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetObjectLibraryMetadataRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RenameObjectLibraryRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Zero means an existing library has no saved display name.
+  optional uint64 expected_metadata_revision = 4 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 5 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ObjectLibraryMetadata {
+  string tenant_id = 1;
+  string library_id = 2;
+  string resource_id = 3;
+  string name = 4;
+  uint64 metadata_revision = 5;
 }
 
 message GetObjectLibrarySourcesRequest {
@@ -72,6 +114,19 @@ message ObjectLibraryConfig {
   // explicit arrays in the canonical persisted document and preview.
   repeated ObjectLibraryAddressGroup address_groups = 2;
   repeated ObjectLibraryRuleSource rule_sources = 3;
+  repeated ObjectLibraryServiceGroup service_groups = 4;
+}
+
+message ObjectLibraryServiceGroup {
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+  string name = 2 [(google.api.field_behavior) = REQUIRED];
+  repeated uint32 protocols = 3 [(google.api.field_behavior) = REQUIRED];
+  repeated ObjectLibraryServicePort destination_ports = 4;
+}
+
+message ObjectLibraryServicePort {
+  uint32 first = 1 [(google.api.field_behavior) = REQUIRED];
+  uint32 last = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GetObjectLibraryRequest {
@@ -108,6 +163,9 @@ enum ObjectLibraryChangeKind {
 message ObjectLibraryGroupChange {
   string group_id = 1;
   ObjectLibraryChangeKind kind = 2;
+  // Omitted for older address and external-source changes.
+  string group_kind = 3;
+  string group_name = 4;
 }
 
 enum ObjectLibraryEffect {

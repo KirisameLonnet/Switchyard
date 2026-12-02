@@ -1,9 +1,11 @@
 package compiler
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"net/netip"
 	"slices"
+	"strings"
 
 	"switchyard/internal/domain"
 )
@@ -33,8 +35,9 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 	}
 	seen := make(map[string][]domain.LinuxRouteSelection)
 	for _, route := range program.Routes {
-		if !validRouteSelection(route) || !managedRouteSource(managed[route.Ingress], route) || routeOverlaps(seen[route.Ingress], route) ||
-			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.WireGuard != nil) && !program.GuardNextHop {
+		if !validRouteSelection(route, program.Prerouting.Table) || !managedRouteSource(managed[route.Ingress], route) || routeOverlaps(seen[route.Ingress], route) ||
+			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.WireGuard != nil || route.DNSSet != "") && !program.GuardNextHop ||
+			route.DNSSet != "" && program.Prerouting.Table != program.Forwarding.Table {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
 		seen[route.Ingress] = append(seen[route.Ingress], route)
@@ -128,7 +131,7 @@ func validRouteChain(chain domain.LinuxRouteChain) bool {
 	return validNFTName(chain.Table) && validNFTName(chain.Chain) && validPlanID(chain.LeaseID) && validPathDigest(chain.BaseDigest)
 }
 
-func validRouteSelection(route domain.LinuxRouteSelection) bool {
+func validRouteSelection(route domain.LinuxRouteSelection, table string) bool {
 	if last := route.SourceLast; last.IsValid() && (!route.AddressIntervals && route.Transport == nil || last == route.Source ||
 		!domain.ValidLinuxUnicastRange(route.Source, last)) {
 		return false
@@ -145,10 +148,26 @@ func validRouteSelection(route domain.LinuxRouteSelection) bool {
 		validLinuxInterface(route.Ingress) && validLinuxInterface(route.Egress) && route.Ingress != route.Egress &&
 		validAddress(route.Source) && route.Source.IsGlobalUnicast() &&
 		validAddress(route.Destination) && route.Destination.IsGlobalUnicast() && route.Destination.BitLen() == route.Source.BitLen() &&
-		validRouteNextHop(route) &&
+		validRouteNextHop(route) && validRoutedDNSSet(route, table) &&
 		validHostRouteSlots(route.Mark, route.Mask, route.Table, route.LookupPriority, route.TerminalPriority) &&
 		route.MaxPacketBytes >= minimum && route.MaxPacketBytes <= 65535 &&
 		(route.Transport == nil || route.IPProtocol == nil && linuxTransportProtocolName(route.Transport.Protocol) != "" && route.Transport.First <= route.Transport.Last)
+}
+
+func validRoutedDNSSet(route domain.LinuxRouteSelection, table string) bool {
+	if route.DNSSet == "" {
+		return true
+	}
+	prefix := "sy_dns4_"
+	if route.Destination.Is6() {
+		prefix = "sy_dns6_"
+	}
+	digest, found := strings.CutPrefix(route.DNSSet, prefix)
+	if !found && table == "fw4" {
+		digest, found = strings.CutPrefix(route.DNSSet, "sy_dns_")
+	}
+	decoded, err := hex.DecodeString(digest)
+	return found && err == nil && len(decoded) == 12 && hex.EncodeToString(decoded) == digest
 }
 
 func validRouteNextHop(route domain.LinuxRouteSelection) bool {
@@ -186,6 +205,9 @@ func routePacketMatches(route domain.LinuxRouteSelection) []any {
 		routeAddressMatch(route.Source, route.SourceLast, "saddr"),
 		routeAddressMatch(route.Destination, route.DestinationLast, "daddr"),
 		routeMatch("<=", routeMeta("length"), route.MaxPacketBytes),
+	}
+	if route.DNSSet != "" {
+		expressions = append(expressions, routeMatch("==", routePayload(route.Destination, "daddr"), "@"+route.DNSSet))
 	}
 	if route.Transport != nil {
 		transport := route.Transport

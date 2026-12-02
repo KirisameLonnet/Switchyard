@@ -103,6 +103,14 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 			return nil
 		})
 		compareRegisterOp(list, unix.NFT_CMP_LTE, binary.BigEndian.AppendUint32(nil, route.MaxPacketBytes))
+		if route.DNSSet != "" {
+			loadRoutedAddress(list, route.Destination, 16, 24)
+			addExpression(list, "lookup", func(args *netlink.AttributeEncoder) error {
+				args.Uint32(unix.NFTA_LOOKUP_SREG, unix.NFT_REG_1)
+				args.String(unix.NFTA_LOOKUP_SET, route.DNSSet)
+				return nil
+			})
+		}
 		if route.Transport != nil {
 			compareTransport(list, *route.Transport)
 		}
@@ -205,6 +213,15 @@ func compareDynamicNextHop(list *netlink.AttributeEncoder, ipv4 bool) {
 }
 
 func compareRoutedAddress(list *netlink.AttributeEncoder, first, last netip.Addr, ipv4Offset, ipv6Offset uint32) {
+	loadRoutedAddress(list, first, ipv4Offset, ipv6Offset)
+	if last.IsValid() {
+		compareRegisterRange(list, first.AsSlice(), last.AsSlice())
+	} else {
+		compareRegister(list, first.AsSlice())
+	}
+}
+
+func loadRoutedAddress(list *netlink.AttributeEncoder, first netip.Addr, ipv4Offset, ipv6Offset uint32) {
 	offset := ipv6Offset
 	if first.Is4() {
 		offset = ipv4Offset
@@ -216,11 +233,6 @@ func compareRoutedAddress(list *netlink.AttributeEncoder, first, last netip.Addr
 		args.Uint32(unix.NFTA_PAYLOAD_LEN, uint32(first.BitLen()/8))
 		return nil
 	})
-	if last.IsValid() {
-		compareRegisterRange(list, first.AsSlice(), last.AsSlice())
-	} else {
-		compareRegister(list, first.AsSlice())
-	}
 }
 
 func maskRegister(list *netlink.AttributeEncoder, mask, xor uint32) {

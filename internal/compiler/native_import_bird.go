@@ -82,6 +82,10 @@ func importBIRDPolicy(req NativeImportRequest, raw []byte) ([]NativeImportedRule
 	if err != nil {
 		return nil, err
 	}
+	return importBIRDPolicyTokens(req, tokens)
+}
+
+func importBIRDPolicyTokens(req NativeImportRequest, tokens []nativeBIRDToken) ([]NativeImportedRule, error) {
 	wanted := map[string]bool{}
 	for _, id := range req.Selections {
 		wanted[id] = true

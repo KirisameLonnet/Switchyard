@@ -2,6 +2,7 @@ import type { ConsoleResource } from './console-directory';
 
 export function resourceGroup(resource: ConsoleResource) {
   if (resource.kind === 'role-binding') return '角色绑定';
+  if (resource.kind === 'device-deployment') return '设备安装';
   if (resource.kind === 'object-library') return '对象库';
   if (resource.kind === 'egress-target') return '稳定出口';
   return '策略包';

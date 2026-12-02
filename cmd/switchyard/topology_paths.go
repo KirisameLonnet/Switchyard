@@ -1,0 +1,323 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	kerrors "github.com/go-kratos/kratos/v2/errors"
+	khttp "github.com/go-kratos/kratos/v2/transport/http"
+
+	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/adapters/etcd"
+	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+	"switchyard/internal/service/inventory"
+)
+
+func attachTopologyPaths(server *khttp.Server, auth inventory.Authenticator, catalogs inventoryCatalogQuery) {
+	server.Route("/").GET("/v1/topology-path", func(ctx khttp.Context) error {
+		ctx.Response().Header().Set("Cache-Control", "no-store")
+		ctx.Response().Header().Set("Referrer-Policy", "no-referrer")
+		query, packet, err := readTopologyPathQuery(ctx.Request())
+		if err != nil {
+			return kerrors.BadRequest("INVALID_PATH_REQUEST", "A registered device, exit and exact packet selection are required")
+		}
+		actor, err := tenantMemberActor(ctx, auth)
+		if err != nil {
+			return err
+		}
+		result, err := readObservedTopologyPath(ctx, catalogs, actor, query, packet)
+		if err != nil {
+			return topologyPathError(err)
+		}
+		return ctx.Result(http.StatusOK, result)
+	})
+}
+
+func readTopologyPathQuery(req *http.Request) (*v1.GetObservedTopologyPathRequest, compiler.PacketClass, error) {
+	var empty compiler.PacketClass
+	if req.ContentLength != 0 || len(req.TransferEncoding) != 0 || len(req.URL.RawQuery) > 4096 {
+		return nil, empty, controller.ErrInvalidRequest
+	}
+	values, err := url.ParseQuery(req.URL.RawQuery)
+	if err != nil {
+		return nil, empty, controller.ErrInvalidRequest
+	}
+	return parseTopologyPathValues(values)
+}
+
+func parseTopologyPathValues(values url.Values) (*v1.GetObservedTopologyPathRequest, compiler.PacketClass, error) {
+	var empty compiler.PacketClass
+	keys := []string{"tenantId", "subjectId", "egressId", "source", "destination", "protocol", "packetLength"}
+	for _, key := range keys {
+		if len(values[key]) != 1 || values.Get(key) == "" {
+			return nil, empty, controller.ErrInvalidRequest
+		}
+	}
+	source, sourceErr := netip.ParseAddr(values.Get("source"))
+	dest, destErr := netip.ParseAddr(values.Get("destination"))
+	protocol, protocolErr := strconv.ParseUint(values.Get("protocol"), 10, 8)
+	length, lengthErr := strconv.ParseUint(values.Get("packetLength"), 10, 16)
+	nodes := domain.InventoryCatalogQuery{Kind: domain.InventoryCatalogNodes, TenantID: values.Get("tenantId")}
+	minimum := uint64(20)
+	if source.Is6() {
+		minimum = 1280
+	}
+	if sourceErr != nil || destErr != nil || !source.IsGlobalUnicast() || !dest.IsGlobalUnicast() || source.Zone() != "" || dest.Zone() != "" ||
+		source.Is4In6() || dest.Is4In6() || source.BitLen() != dest.BitLen() || source == dest || protocolErr != nil || lengthErr != nil ||
+		length < minimum || !nodes.Valid() || len(values.Get("subjectId")) > 256 || strings.TrimSpace(values.Get("subjectId")) != values.Get("subjectId") ||
+		strings.ContainsFunc(values.Get("subjectId"), unicode.IsControl) || !domain.IsRegisteredEgressID(values.Get("egressId")) {
+		return nil, empty, controller.ErrInvalidRequest
+	}
+	protoValue, packetLength := uint32(protocol), uint32(length)
+	query := &v1.GetObservedTopologyPathRequest{TenantId: nodes.TenantID, SubjectId: values.Get("subjectId"), EgressId: values.Get("egressId"),
+		Source: source.String(), Destination: dest.String(), Protocol: &protoValue, PacketLength: &packetLength}
+	packet := compiler.PacketClass{Source: compiler.AddressClass{First: source, Last: source},
+		Destination: compiler.AddressClass{First: dest, Last: dest}, Protocols: []uint16{uint16(protocol)}}
+	if protocol == 6 || protocol == 17 || protocol == 132 {
+		port, err := strconv.ParseUint(values.Get("destinationPort"), 10, 16)
+		if err != nil || len(values) != len(keys)+1 || len(values["destinationPort"]) != 1 {
+			return nil, empty, controller.ErrInvalidRequest
+		}
+		portValue := uint32(port)
+		query.DestinationPort = &portValue
+		packet.Ports = &domain.PortRange{First: uint16(port), Last: uint16(port)}
+	} else if len(values) != len(keys) {
+		return nil, empty, controller.ErrInvalidRequest
+	}
+	return query, packet, nil
+}
+
+func readObservedTopologyPath(ctx context.Context, q inventoryCatalogQuery, actor string,
+	query *v1.GetObservedTopologyPathRequest, packet compiler.PacketClass,
+) (*v1.ObservedTopologyPath, error) {
+	return observedTopologyPathWithProof(ctx, q, actor, query, packet, nil, nil)
+}
+
+func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery, actor string,
+	query *v1.GetObservedTopologyPathRequest, packet compiler.PacketClass, expected *domain.AuthFencePreconditions, proof *compiler.MeshRouteInput,
+) (*v1.ObservedTopologyPath, error) {
+	tenant := query.GetTenantId()
+	subject := query.GetSubjectId()
+	grant, err := q.authorizer.AuthorizeSubjectRead(ctx, actor, tenant, subject)
+	if err != nil {
+		return nil, err
+	}
+	fence, err := observedTopologyFence(grant, actor, tenant, subject, domain.AuthOperationInventoryRead)
+	if err != nil {
+		return nil, err
+	}
+	if expected != nil && *expected != fence {
+		return nil, controller.ErrAuthorizationChanged
+	}
+	role, err := q.store.LookupIngressSubject(ctx, tenant, subject, actor, fence)
+	if err != nil {
+		return nil, err
+	}
+	if role == nil {
+		return nil, controller.ErrIntentNotFound
+	}
+	resource := domain.EgressTargetResourceID(tenant, query.GetEgressId())
+	grant, err = q.authorizer.AuthorizeIntentRead(ctx, actor, tenant, resource)
+	if err != nil {
+		return nil, err
+	}
+	exitFence, err := observedTopologyFence(grant, actor, tenant, resource, controller.IntentReadOperation)
+	if err != nil {
+		return nil, err
+	}
+	if exitFence != fence {
+		return nil, controller.ErrAuthorizationChanged
+	}
+	egress, found, err := q.store.LookupEgressRegistration(ctx, controller.AtomicIntentRead{TenantID: tenant, ResourceID: resource, AuthorizationFence: fence}, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !found || egress.Archived {
+		return nil, controller.ErrIntentNotFound
+	}
+	unavailable := func(reason string) (*v1.ObservedTopologyPath, error) {
+		return &v1.ObservedTopologyPath{State: "unavailable", Reason: reason}, nil
+	}
+	if role.Discovery == nil {
+		return unavailable("source-identity-unverified")
+	}
+	exit := egress.Evidence.Selection.Interface
+	if exit.Source.Kind != domain.InventoryLinuxNetlink || role.Discovery.Source.Kind != domain.InventoryLinuxNetlink {
+		return unavailable("native-observation-unavailable")
+	}
+	nodes, err := observedTopologyNodes(ctx, q, actor, tenant, fence)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(nodes, func(node compiler.WireGuardTopologyNode) bool {
+		identity := node.Catalog.InterfaceIdentities[exit.Digest()]
+		return node.Signer.Scope == exit.Scope.NodeRecoveryScope && identity.State == domain.InventoryIdentityConfirmed &&
+			identity.Confirmation != nil && identity.Confirmation.Revision == egress.Evidence.Selection.ConfirmationRevision
+	}) {
+		return unavailable("egress-identity-unverified")
+	}
+	from, ok := observedTopologyOrigin(nodes, role)
+	if !ok {
+		return unavailable("source-identity-unverified")
+	}
+	now := time.Now().UTC()
+	authority := q.store.IdentityAuthority()
+	request := compiler.ObservedTopologyRequest{
+		TenantID: tenant, SubjectID: subject, SourceCandidateID: role.Discovery.CandidateID, Origin: from,
+		Exit: compiler.TopologyEndpoint{Scope: exit.Scope.NodeRecoveryScope, InterfaceID: exit.InterfaceID}, Class: packet, PacketLength: query.GetPacketLength(),
+	}
+	if proof != nil {
+		request.Previous = proof.Request.Previous
+	}
+	plan, err := compiler.PlanObservedTopologyPath(authority.ID, now, request, nodes)
+	if err != nil {
+		var path *compiler.TopologyPathError
+		if errors.As(err, &path) && path.Direction == "forward" {
+			return unavailable("forward-path-unverified")
+		}
+		if errors.As(err, &path) && path.Direction == "return" {
+			return unavailable("return-path-unverified")
+		}
+		return unavailable("native-path-unverified")
+	}
+	family := "ipv6"
+	if packet.Source.First.Is4() {
+		family = "ipv4"
+	}
+	if !slices.ContainsFunc(egress.Evidence.Paths, func(path domain.InventoryEgressPath) bool {
+		gateway := ""
+		if plan.ForwardExit.Gateway.IsValid() {
+			gateway = plan.ForwardExit.Gateway.String()
+		}
+		return path.Family == family && path.RoutingTable == plan.ForwardExit.Table && path.Gateway == gateway
+	}) {
+		return unavailable("egress-path-changed")
+	}
+	// Check the exact selected egress revision and the shared auth fence
+	// again after assembling the authorized graph.
+	current, exists, err := q.store.LookupEgressRegistration(ctx, controller.AtomicIntentRead{TenantID: tenant, ResourceID: resource, AuthorizationFence: fence}, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !exists || current.Archived || current.Revision != egress.Revision {
+		return unavailable("egress-path-changed")
+	}
+	if proof != nil {
+		request.Previous = &plan.Choice
+		*proof = compiler.MeshRouteInput{AuthorityID: authority.ID, ObservedAt: now, EgressID: egress.EgressID, EgressRevision: egress.Revision,
+			BaseRevision: proof.BaseRevision, Request: request, Reports: observedMeshReports(plan, nodes)}
+	}
+	return &v1.ObservedTopologyPath{State: "observed", VerifiedUntil: plan.VerifiedUntil.UTC().Format(time.RFC3339Nano),
+		Forward: topologyPathHops(plan.Witness.Trace.Forward, plan.ForwardScopes), Reply: topologyPathHops(plan.Witness.Trace.Return, plan.ReturnScopes)}, nil
+}
+
+func topologyPathError(err error) error {
+	switch {
+	case errors.Is(err, controller.ErrForbidden):
+		return kerrors.Forbidden("PERMISSION_DENIED", "The selected topology resources are unavailable to this account")
+	case errors.Is(err, controller.ErrIntentNotFound):
+		return kerrors.NotFound("PATH_RESOURCE_NOT_FOUND", "The selected device or exit was not found")
+	case errors.Is(err, controller.ErrAuthorizationChanged), errors.Is(err, controller.ErrRevisionConflict), errors.Is(err, controller.ErrPlanConflict):
+		return kerrors.Conflict("PREPARATION_CHANGED", "The policy or its preparation changed. Reload and try again")
+	case errors.Is(err, controller.ErrInvalidRequest):
+		return kerrors.BadRequest("INVALID_PATH_REQUEST", "A registered device, exit and exact packet selection are required")
+	case errors.Is(err, controller.ErrPlanRejected):
+		return kerrors.New(http.StatusPreconditionFailed, "TOPOLOGY_PREPARATION_UNAVAILABLE", "The selected route does not have matching native preparation")
+	default:
+		return topologyUnavailable()
+	}
+}
+
+func observedTopologyFence(grant controller.CommitAuthorization, actor, tenant, resource, operation string) (domain.AuthFencePreconditions, error) {
+	return controller.AuthorizeFenceUse(grant.Fence, grant.Epoch, domain.AuthUseRequest{
+		ActorID: actor, TenantID: tenant, ResourceID: resource, Operation: operation}, grant.Decision)
+}
+
+func observedTopologyNodes(ctx context.Context, q inventoryCatalogQuery, actor, tenant string, expected domain.AuthFencePreconditions) ([]compiler.WireGuardTopologyNode, error) {
+	read := func(query domain.InventoryCatalogQuery) (domain.InventoryCatalogView, error) {
+		grant, err := q.authorizer.AuthorizeInventoryCatalog(ctx, actor, query)
+		if err != nil {
+			return domain.InventoryCatalogView{}, err
+		}
+		fence, err := observedTopologyFence(grant, actor, tenant, query.AuthorizationResource(), query.Operation())
+		if err != nil {
+			return domain.InventoryCatalogView{}, err
+		}
+		if fence != expected {
+			return domain.InventoryCatalogView{}, controller.ErrAuthorizationChanged
+		}
+		return q.store.ListInventoryCatalog(ctx, query, actor, fence)
+	}
+	nodes, err := read(domain.InventoryCatalogQuery{TenantID: tenant, Kind: domain.InventoryCatalogNodes})
+	if err != nil {
+		return nil, err
+	}
+	if !nodes.Complete || len(nodes.Nodes) > 32 {
+		return nil, controller.ErrOutcomeUnknown
+	}
+	var input []compiler.WireGuardTopologyNode
+	for _, node := range nodes.Nodes {
+		view, err := read(domain.InventoryCatalogQuery{TenantID: tenant, Kind: domain.InventoryCatalogInterfaces,
+			NodeID: node.NodeID, NamespaceID: node.NamespaceID})
+		if errors.Is(err, controller.ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if view.ObservationSigner != nil {
+			input = append(input, compiler.WireGuardTopologyNode{Signer: *view.ObservationSigner, Catalog: view})
+		}
+	}
+	return input, nil
+}
+
+func observedTopologyOrigin(nodes []compiler.WireGuardTopologyNode, subject *etcd.IngressSubjectRegistration) (compiler.TopologyEndpoint, bool) {
+	var chosen compiler.TopologyEndpoint
+	discovery := subject.Discovery
+	for _, node := range nodes {
+		scope := node.Signer.Scope
+		if scope.TenantID != subject.TenantID || scope.NodeID != subject.NodeID || scope.NamespaceID != discovery.NamespaceID {
+			continue
+		}
+		for _, stream := range node.Catalog.Observations {
+			if stream.Freshness != domain.InventoryFresh || stream.LastObservation == nil {
+				continue
+			}
+			o := stream.LastObservation.Observation
+			if o.Scope.IngressPointID != subject.IngressPointID || o.Source != discovery.Source || o.Snapshot.Clients == nil {
+				continue
+			}
+			for _, candidate := range o.Snapshot.Clients.Clients {
+				if candidate.CandidateID != discovery.CandidateID {
+					continue
+				}
+				next := compiler.TopologyEndpoint{Scope: scope, InterfaceID: candidate.InterfaceID}
+				if chosen.InterfaceID != "" && chosen != next {
+					return compiler.TopologyEndpoint{}, false
+				}
+				chosen = next
+			}
+		}
+	}
+	return chosen, chosen.InterfaceID != ""
+}
+
+func topologyPathHops(trace domain.DirectionalPathInput, scopes []domain.NodeRecoveryScope) []*v1.ObservedTopologyPathHop {
+	result := make([]*v1.ObservedTopologyPathHop, 0, len(trace.Selections))
+	for i, selected := range trace.Selections {
+		from, to := scopes[i], scopes[i+1]
+		result = append(result, &v1.ObservedTopologyPathHop{FromNodeId: from.NodeID, FromNamespaceId: from.NamespaceID, ToNodeId: to.NodeID, ToNamespaceId: to.NamespaceID, LinkId: selected.LinkID})
+	}
+	return result
+}

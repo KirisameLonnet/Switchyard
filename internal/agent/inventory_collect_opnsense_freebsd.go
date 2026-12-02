@@ -36,11 +36,12 @@ func (c OPNsenseInventoryCollector) Collect(ctx context.Context) (NativeInventor
 		}
 		cookie := sha256.Sum256([]byte(boot + "/" + row.ConfigurationID))
 		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: hex.EncodeToString(cookie[:]), Interface: domain.InventoryInterface{
-			Identity: domain.InventoryInterfaceUncertain, NativeConfigID: row.ConfigurationID, NativeName: row.Device, NativeDescription: row.Description, AddressFamilies: row.AddressFamilies, Link: link, MTU: row.MTU}})
+			Identity: domain.InventoryInterfaceUncertain, NativeConfigID: row.ConfigurationID, NativeName: row.Device, NativeDescription: row.Description, AddressFamilies: row.AddressFamilies, Link: link, MTU: row.MTU, EgressPaths: row.EgressPaths}})
 	}
 	result.Clients, err = collectNativeClients(ctx, c.ClientInterfaces)
 	if err != nil {
 		return empty, err
 	}
+	projectNativeWireGuard(ctx, result.Interfaces)
 	return result, nil
 }

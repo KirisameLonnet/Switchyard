@@ -24,6 +24,8 @@ type OpenWrtPolicyModel struct {
 	ClassifierBaseDigest string                     `json:"classifierBaseSha256"`
 	Sources              []domain.LinuxForwardBlock `json:"sources"`
 	Egresses             []OpenWrtPolicyEgress      `json:"egresses"`
+	RemovalOf            string                     `json:"removalOf,omitempty"`
+	DNS                  *domain.OpenWrtDNSPolicy   `json:"dns,omitempty"`
 }
 
 type OpenWrtPolicyEgress struct {
@@ -44,6 +46,14 @@ type OpenWrtPolicyEgress struct {
 // all protocol classes merge into one address rule, retaining ICMP and other
 // IP protocols instead of silently reducing a global route to TCP/UDP.
 func CompileOpenWrtPolicyProgram(tenant string, policy domain.Policy, model OpenWrtPolicyModel) (domain.OpenWrtPolicyProgram, error) {
+	if model.RemovalOf != "" && (policy.Default == nil || policy.Default.Kind != domain.ActionBlock || policy.Default.Egress != "" ||
+		len(policy.Default.Alternatives) != 0 || len(policy.Rules) != 0) {
+		return domain.OpenWrtPolicyProgram{}, ErrInvalidPlan
+	}
+	return compileOpenWrtPolicyProgram(tenant, model, func(_ domain.LinuxForwardBlock) domain.Policy { return policy })
+}
+
+func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policyFor func(domain.LinuxForwardBlock) domain.Policy) (domain.OpenWrtPolicyProgram, error) {
 	var empty domain.OpenWrtPolicyProgram
 	if model.Scope != nil {
 		canonical, err := model.Scope.Canonical()
@@ -54,7 +64,11 @@ func CompileOpenWrtPolicyProgram(tenant string, policy domain.Policy, model Open
 	}
 	if tenant != model.OwnerTenant || !validPlanID(model.NodeID) || !validPlanID(model.NamespaceID) || !validPlanID(model.NFTVersion) ||
 		!validOpenWrtBuild(model.Distribution, model.SystemVersion, model.Target) || !model.Lease.Valid() ||
-		!validPathDigest(model.ForwardingBaseDigest) || !validPathDigest(model.ClassifierBaseDigest) || len(model.Egresses) > domain.MaxLinuxRoutedEgresses || policy.Default == nil {
+		!validPathDigest(model.ForwardingBaseDigest) || !validPathDigest(model.ClassifierBaseDigest) || len(model.Egresses) > domain.MaxLinuxRoutedEgresses ||
+		model.DNS != nil && model.DNS.Scope.Node.TenantID != tenant {
+		return empty, ErrInvalidPlan
+	}
+	if model.RemovalOf != "" && (!validPathDigest(model.RemovalOf) || model.Scope == nil || len(model.Sources) != 0 || len(model.Egresses) != 0) {
 		return empty, ErrInvalidPlan
 	}
 	chain := "swy_" + model.Lease.LeaseID
@@ -79,6 +93,10 @@ func CompileOpenWrtPolicyProgram(tenant string, policy domain.Policy, model Open
 	for _, source := range program.ManagedSources {
 		if !routeHost(source.Source) {
 			return empty, hostRouteUnsupported("inventory.ingress", "individual observed client addresses are required")
+		}
+		policy := policyFor(source)
+		if policy.Default == nil {
+			return empty, ErrInvalidPlan
 		}
 		classes, err := ClassifyPolicyTraffic(policy, source.Source)
 		if err != nil {
@@ -128,7 +146,7 @@ func CompileOpenWrtPolicyProgram(tenant string, policy domain.Policy, model Open
 			first = last
 		}
 	}
-	p := domain.OpenWrtPolicyProgram{SchemaVersion: domain.OpenWrtPolicyProgramVersion, Lease: model.Lease, Routing: program, Scope: model.Scope}
+	p := domain.OpenWrtPolicyProgram{SchemaVersion: domain.OpenWrtPolicyProgramVersion, Lease: model.Lease, Routing: program, Scope: model.Scope, RemovalOf: model.RemovalOf, DNS: model.DNS}
 	if err := ValidateOpenWrtPolicy(p); err != nil {
 		return empty, err
 	}
@@ -140,8 +158,7 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 	if class.Action.Kind == domain.ActionBlock {
 		return nil
 	}
-	egress, exists := egresses[class.Action.Egress]
-	if class.Action.Kind != domain.ActionRoute || !exists || len(class.Action.Alternatives) != 0 {
+	if class.Action.Kind != domain.ActionRoute || len(class.Action.Alternatives) != 0 {
 		return hostRouteUnsupported("intent.rules."+class.RuleID, "a selected, native-verified egress is required")
 	}
 	var destinations []domain.LinuxAddressInterval
@@ -164,6 +181,13 @@ func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.
 				destinations = append(destinations, domain.SplitLinuxUnicastRange(first, last, excluded...)...)
 			}
 		}
+	}
+	if len(destinations) == 0 {
+		return nil
+	}
+	egress, exists := egresses[class.Action.Egress]
+	if !exists {
+		return hostRouteUnsupported("intent.rules."+class.RuleID, "a selected, native-verified egress is required")
 	}
 	for _, destination := range destinations {
 		if destination.First.BitLen() != source.Source.Addr().BitLen() || egress.Gateway.BitLen() != destination.First.BitLen() {

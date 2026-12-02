@@ -60,17 +60,32 @@ func ReadOPNsenseReceipt() (domain.SignedOPNsenseInstallation, bool, error) {
 	return receipt, true, nil
 }
 
-func opnsenseCheckpointForReceipt(journal *nodeJournal) (opnsenseJournalRecord, error) {
-	var row opnsenseJournalRecord
-	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &row)
-	if err != nil || !found || !row.valid() {
-		return opnsenseJournalRecord{}, ErrOPNsenseNode
-	}
-	return row, nil
+type opnsenseReceiptCheckpoint struct {
+	Permit domain.OPNsensePlanPermit
+	Result *OPNsenseInstallResult
 }
 
-func (r opnsenseJournalRecord) matchesReceipt(receipt domain.SignedOPNsenseInstallation) bool {
+func opnsenseCheckpointForReceipt(journal *nodeJournal) (opnsenseReceiptCheckpoint, error) {
+	policy, err := readOPNsensePolicy(journal)
+	if err != nil {
+		return opnsenseReceiptCheckpoint{}, err
+	}
+	if policy.Phase != "" && policy.Phase != "restored" {
+		if policy.Phase != "verified" || policy.Result == nil {
+			return opnsenseReceiptCheckpoint{}, ErrOPNsenseNode
+		}
+		return opnsenseReceiptCheckpoint{Permit: policy.Permit, Result: policy.Result}, nil
+	}
+	var row opnsenseJournalRecord
+	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &row)
+	if err != nil || !found || !row.valid() || row.Phase != "verified" || row.Result == nil {
+		return opnsenseReceiptCheckpoint{}, ErrOPNsenseNode
+	}
+	return opnsenseReceiptCheckpoint{Permit: row.Permit, Result: row.Result}, nil
+}
+
+func (r opnsenseReceiptCheckpoint) matchesReceipt(receipt domain.SignedOPNsenseInstallation) bool {
 	i := receipt.Installation
-	return r.Phase == "verified" && i.SchemaVersion == domain.OPNsenseReceiptVersion && i.AuthorityID != "" && receipt.Signature != "" &&
+	return r.Result != nil && i.SchemaVersion == domain.OPNsenseReceiptVersion && i.AuthorityID != "" && receipt.Signature != "" &&
 		reflect.DeepEqual(r.Permit, i.Permit) && r.Result.RulesDigest == i.RulesDigest && r.Result.Management == i.ManagementDigest
 }

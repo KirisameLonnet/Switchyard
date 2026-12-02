@@ -56,6 +56,10 @@ func policyUnmanagedFingerprintWithTables(raw string, program, protection domain
 	if err != nil {
 		return "", err
 	}
+	return policyRulesFingerprintWithTables(text, readTable)
+}
+
+func policyRulesFingerprintWithTables(text string, readTable func(string) (string, error)) (string, error) {
 	for _, match := range policyAutomaticTable.FindAllStringSubmatch(text, -1) {
 		members, err := readTable(match[1])
 		if err != nil {

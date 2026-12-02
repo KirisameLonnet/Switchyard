@@ -95,7 +95,7 @@ async function up() {
   const keys = {};
   for (const n of ['wrt-site', 'pf-site', 'wrt-clients', 'pf-clients', 'relay-a', 'relay-b', 'home-a', 'home-b', 'home-route', 'wrt-proxy-a', 'wrt-proxy-b', 'wrt-home', 'wg-wrt-1', 'wg-wrt-2', 'wg-wrt-3', 'wg-pf-1', 'wg-pf-2']) keys[n] = key();
   write('keys.json', JSON.stringify(keys, null, 2));
-  const name = 'Switchyard personal network — 15 clients';
+  const name = process.env.SWITCHYARD_PERSONAL_PROJECT_NAME || 'Switchyard personal network — 15 clients';
   const previous = (await request('GET', '/projects')).find(p => p.name === name);
   if (previous && (await request('GET', '/projects/' + previous.project_id + '/nodes')).length) {
     throw Error('Existing nonempty project requires explicit recovery; it will not be replaced.');
@@ -157,6 +157,7 @@ async function up() {
   await operate(nodes, project, false);
 }
 async function operate(nodes, project, resume) {
+  fs.mkdirSync(path.join(lab, 'state'), { recursive: true, mode: 0o700 });
   await request('PUT', project, { auto_close: false });
   await request('POST', project + '/open');
   const sessions = new Map();

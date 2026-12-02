@@ -61,6 +61,14 @@ func prepareReadOnlyRouteStage(ctx context.Context, journalPath string, stage do
 	authorize func(context.Context) ([]byte, error),
 	observe func(context.Context, compiler.StagedRouteNodeArtifact) (string, error),
 ) (domain.SignedRouteStageReceipt, error) {
+	return prepareRouteStage(ctx, journalPath, stage, permit, key, authorize, observe, nil)
+}
+
+func prepareRouteStage(ctx context.Context, journalPath string, stage domain.NativeStage, permit domain.RouteStagePermit, key ed25519.PrivateKey,
+	authorize func(context.Context) ([]byte, error),
+	observe func(context.Context, compiler.StagedRouteNodeArtifact) (string, error),
+	provision func(context.Context, *nodeJournal, compiler.StagedRouteNodeArtifact) error,
+) (domain.SignedRouteStageReceipt, error) {
 	var empty domain.SignedRouteStageReceipt
 	format, supported := readOnlyStageFormat(stage)
 	if ctx == nil || authorize == nil || observe == nil || len(key) != ed25519.PrivateKeySize ||
@@ -90,7 +98,16 @@ func prepareReadOnlyRouteStage(ctx context.Context, journalPath string, stage do
 			return empty, domain.ErrRouteStagePermit
 		}
 	}
-	observed, at, err := measureAuthorizedStage(ctx, permit, now, authorize, observe)
+	measurer := observe
+	if provision != nil && !replay {
+		measurer = func(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {
+			if err := provision(ctx, journal, artifact); err != nil {
+				return "", err
+			}
+			return observe(ctx, artifact)
+		}
+	}
+	observed, at, err := measureAuthorizedStage(ctx, permit, now, authorize, measurer)
 	if err != nil {
 		return empty, err
 	}

@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// Manages saved policy drafts and their directory names. Installation uses
+// the existing native preparation and commit workflow.
+service PolicyPackageService {
+  rpc GetPolicyPackage(GetPolicyPackageRequest) returns (PolicyPackage) {
+    option (google.api.http) = { get: "/v1/policy-package" };
+  }
+  rpc CreatePolicyPackage(CreatePolicyPackageRequest) returns (PolicyPackage) {
+    option (google.api.http) = { post: "/v1/policy-packages" body: "*" };
+  }
+  rpc UpdatePolicyPackage(UpdatePolicyPackageRequest) returns (PolicyPackage) {
+    option (google.api.http) = { post: "/v1/policy-package:update" body: "*" };
+  }
+}
+
+message GetPolicyPackageRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message CreatePolicyPackageRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Supply all three fields to copy the exact saved draft or published revision.
+  optional string source_resource_id = 4;
+  optional uint64 source_revision = 5;
+  optional string source_sha256 = 6;
+}
+
+message UpdatePolicyPackageRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // When a previously published resource has no independent draft, use 0.
+  optional uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  optional string name = 4;
+  optional bytes draft_json = 5;
+  optional bool archived = 6;
+  optional string expected_draft_sha256 = 7;
+}
+
+message PolicyPackage {
+  string tenant_id = 1;
+  string resource_id = 2;
+  string name = 3;
+  // Independent revision of the saved draft. 0 means it has no draft yet.
+  uint64 revision = 4;
+  bytes draft_json = 5;
+  string draft_sha256 = 6;
+  bool archived = 7;
+  uint64 published_revision = 8;
+}

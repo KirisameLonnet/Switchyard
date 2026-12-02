@@ -10,8 +10,14 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
+	"os"
 	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
@@ -25,6 +31,8 @@ type nodeInventoryConfig struct {
 	Receiver         nodeReceiptEndpoint              `json:"receiver"`
 	JournalDirectory string                           `json:"journalDirectory"`
 	Collector        json.RawMessage                  `json:"collector"`
+	DNSRuntime       []agent.DNSRuntimeResolverConfig `json:"dnsRuntime,omitempty"`
+	InstalledDNSFrom string                           `json:"installedDnsFrom,omitempty"`
 }
 
 // runNodeInventoryInspect performs the same native read as the signed node
@@ -105,6 +113,9 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 	if err != nil {
 		return err
 	}
+	if config.InstalledDNSFrom != "" && (sourceKind != domain.InventoryLinuxNetlink || len(config.DNSRuntime) != 0) {
+		return errors.New("the installed DNS manifest source requires Linux and cannot be combined with explicit DNS versions")
+	}
 	source := domain.InventorySource{Kind: sourceKind, NativeKey: config.SourceKey}
 	if !source.Valid() {
 		return domain.ErrInventoryObservation
@@ -133,10 +144,63 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 	client := v1.NewNodeInventoryServiceClient(connection)
 	reporter := agent.InventoryReporter{JournalDirectory: config.JournalDirectory, Scope: config.Scope, Source: source,
 		AuthorityID: id, AuthorityEpoch: config.Authority.Recovery.Epoch, AuthorityGeneration: generation}
-	signer := domain.NodeRecoverySigner{Scope: config.Scope.NodeRecoveryScope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
-	transport := agent.InventoryReporterTransport{
+	var installedDNS []domain.DNSRuntimeObservation
+	if config.InstalledDNSFrom != "" || sourceKind == domain.InventoryOpenWrtNetifd {
+		// Read the route journal before the inventory reporter takes its own
+		// lock. Some initial installations use the same private directory.
+		diagnose, finish := context.WithTimeout(ctx, 5*time.Second)
+		installedDNS = collectInstalledDNSRuntime(diagnose, reporter, key, config.InstalledDNSFrom)
+		finish()
+	}
+	transport := inventoryReportTransport(client, reporter, kind, key)
+	proof, err := reporter.ReportInventory(ctx, key, transport, func(ctx context.Context) (agent.NativeInventoryCensus, error) {
+		census, err := collect(ctx)
+		if err != nil {
+			return census, err
+		}
+		if config.InstalledDNSFrom != "" || len(installedDNS) != 0 {
+			census.DNSRuntime = installedDNS
+		} else if len(config.DNSRuntime) != 0 {
+			diagnose, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			census.DNSRuntime = agent.CollectDNSRuntime(diagnose, config.Scope, sourceKind, config.DNSRuntime)
+		}
+		return census, nil
+	})
+	if err != nil {
+		return err
+	}
+	var platform domain.NodeEnrollmentPlatform
+	switch command {
+	case "node-linux-inventory":
+		platform = domain.NodeEnrollmentPlatform("linux")
+	case "node-openwrt-inventory":
+		platform = domain.NodeEnrollmentPlatform("openwrt")
+	case "node-opnsense-inventory":
+		platform = domain.NodeEnrollmentPlatform("opnsense")
+	}
+	pollNodeNativeImport(ctx, connection, config.Scope.NodeRecoveryScope, platform)
+	return json.NewEncoder(out).Encode(proof)
+}
+
+func pollNodeNativeImport(ctx context.Context, connection *grpc.ClientConn, scope domain.NodeRecoveryScope, platform domain.NodeEnrollmentPlatform) {
+	if platform == "" {
+		return
+	}
+	poll, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if err := agent.PollNativePolicyImport(poll, v1.NewNativePolicyImportNodeServiceClient(connection), scope, platform); err != nil && status.Code(err) != codes.Unimplemented {
+		fmt.Fprintln(os.Stderr, "native policy inspection:", err)
+	}
+}
+
+func inventoryReportTransport(client v1.NodeInventoryServiceClient, reporter agent.InventoryReporter, kind v1.InventorySourceKind, key ed25519.PrivateKey) agent.InventoryReporterTransport {
+	source := reporter.Source
+	id := reporter.AuthorityID
+	signer := domain.NodeRecoverySigner{Scope: reporter.Scope.NodeRecoveryScope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+	return agent.InventoryReporterTransport{
 		Cursor: func(ctx context.Context) (domain.InventoryObservationCursor, error) {
-			response, err := client.GetInventoryCursor(ctx, &v1.GetInventoryCursorRequest{IngressPointId: config.Scope.IngressPointID,
+			response, err := client.GetInventoryCursor(ctx, &v1.GetInventoryCursorRequest{IngressPointId: reporter.Scope.IngressPointID,
 				SourceKind: kind, SourceKey: source.NativeKey})
 			if err != nil {
 				return domain.InventoryObservationCursor{}, err
@@ -152,7 +216,7 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 					return cursor, domain.ErrInventoryObservation
 				}
 				canonical, err := json.Marshal(proof)
-				if err != nil || !bytes.Equal(raw, canonical) || proof.Verify(id, signer) != nil || proof.Observation.Scope != config.Scope || proof.Observation.Source != source || cursor.NodeBootID == "" {
+				if err != nil || !bytes.Equal(raw, canonical) || proof.Verify(id, signer) != nil || proof.Observation.Scope != reporter.Scope || proof.Observation.Source != source || cursor.NodeBootID == "" {
 					return cursor, domain.ErrInventoryObservation
 				}
 				cursor.LastObservation = &proof
@@ -174,9 +238,4 @@ func runNodeNativeInventory(command string, args []string, out io.Writer) error 
 			return nil
 		},
 	}
-	proof, err := reporter.ReportInventory(ctx, key, transport, collect)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(out).Encode(proof)
 }

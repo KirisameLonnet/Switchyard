@@ -47,6 +47,9 @@ type LinuxRouteSelection struct {
 	TerminalPriority uint32                `json:"terminalPriority"`
 	MaxPacketBytes   uint32                `json:"maxPacketBytes"`
 	Transport        *LinuxRoutedTransport `json:"transport,omitempty"`
+	MeshOwned        bool                  `json:"meshOwned,omitempty"`
+	// DNSSet is populated from the verified staged-only DNS attachment.
+	DNSSet string `json:"dnsSet,omitempty"`
 }
 
 func (route LinuxRouteSelection) NativeNextHop() netip.Addr {

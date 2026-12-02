@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Collapse, Descriptions, Drawer, Input, Modal, Select, Space, Table, Tabs } from 'antd';
+import { Button, Collapse, Descriptions, Drawer, Dropdown, Input, Modal, Select, Space, Table, Tabs } from 'antd';
 import { InfoCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useConsoleDirectory } from '../api/console-directory';
@@ -9,10 +9,19 @@ import type { CatalogItem, CatalogKind, CatalogPage, ConfirmationRequest, Invent
 import { ConsoleLayout } from '../components/console-layout';
 import { BindingWorkbench } from '../components/binding-workbench';
 import { DiscoveredClients } from '../components/discovered-clients';
+import { NodeEnrollment } from '../components/node-enrollment';
+import { NativePolicyImport } from '../components/native-policy-import';
+import { NodeRetirement } from '../components/node-retirement';
+import { NodeTopology } from '../components/node-topology';
+import { TopologyPathCheck } from '../components/topology-path-check';
+import { DNSDiagnostic } from '../components/dns-diagnostic';
+import { RoleAliasEditor } from '../components/role-alias-editor';
+import { DevicePolicyWorkbench } from '../components/device-policy-workbench';
+import { DevicePolicyBatch } from '../components/device-policy-batch';
 import { CursorPager, FloatingBatchBar, HashChip, InlineStateBanner, PathRibbon, StatusBadge } from '../components/clear-track';
 import { bindingStatus, getBindings, roleSubject, subjectKey, type BindingSummary } from '../api/role-binding';
 
-type Fields = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string };
+type Fields = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string; query?: string };
 type Result = { query: InventoryQuery; page: CatalogPage; token?: string; previousTokens: (string | undefined)[]; stale?: boolean };
 type Consent = { row: ObservedInterface; request: ConfirmationRequest; problem?: unknown; state: 'review' | 'unknown' | 'failed' };
 const fresh = 'INVENTORY_FRESHNESS_FRESH';
@@ -32,10 +41,18 @@ export default function InventoryPage() {
   const directory = useConsoleDirectory();
   const roles = location.pathname === '/subjects';
   const [subjectTab, setSubjectTab] = useState('registered');
+  const [auxiliary, setAuxiliary] = useState(() => {
+    const view = new URLSearchParams(location.search).get('view');
+    return view === 'dns' || view === 'links' ? view : '';
+  });
   const [kind, setKind] = useState<CatalogKind>(() => roles ? 'subjects' : new URLSearchParams(location.search).get('nodeId') ? 'interfaces' : 'nodes');
   const [nodeFilter, setNodeFilter] = useState('');
   const [namespaceFilter, setNamespaceFilter] = useState('');
   const [nodeSearch, setNodeSearch] = useState('');
+  const [enrolling, setEnrolling] = useState(false);
+  const [nativeNode, setNativeNode] = useState<CatalogItem['node']>();
+  const [retiring, setRetiring] = useState<CatalogItem['node']>();
+  const [nodeObservations, setNodeObservations] = useState<Record<string, { source?: string; at?: string; fresh: boolean }>>({});
   const [result, setResult] = useState<Result>();
   const [problem, setProblem] = useState<unknown>();
   const [busy, setBusy] = useState<'load' | 'confirm' | 'logout'>();
@@ -45,21 +62,26 @@ export default function InventoryPage() {
   const [bindings, setBindings] = useState<BindingSummary[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<CatalogItem[]>([]);
   const [workbench, setWorkbench] = useState<CatalogItem[]>();
+  const [deviceBatch, setDeviceBatch] = useState<NonNullable<CatalogItem['subject']>[]>();
+  const [devicePolicy, setDevicePolicy] = useState<CatalogItem['subject']>();
+  const [renaming, setRenaming] = useState<CatalogItem['subject']>();
   const [roleNode, setRoleNode] = useState('');
-  const [roleSearch, setRoleSearch] = useState('');
+  const [roleSearch, setRoleSearch] = useState(() => new URLSearchParams(location.search).get('search')?.slice(0, 256) ?? '');
   const [clock, setClock] = useState(Date.now());
   const sequence = useRef(0);
   const request = useRef<AbortController>();
+  const roleSearchTimer = useRef<ReturnType<typeof setTimeout>>();
+  const openFromLink = useRef(new URLSearchParams(location.search).get('show') === 'policy');
   const [initial] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return Object.fromEntries(['tenantId', 'nodeId'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
+    return Object.fromEntries(['tenantId', 'nodeId', 'roleId', 'applyPolicyId'].map(key => [key, params.get(key)?.slice(0, 1024) ?? '']));
   });
   useEffect(() => {
     const timer = setInterval(() => setClock(Date.now()), 1000);
-    return () => { clearInterval(timer); sequence.current++; request.current?.abort(); };
+    return () => { clearInterval(timer); clearTimeout(roleSearchTimer.current); sequence.current++; request.current?.abort(); };
   }, []);
   useEffect(() => {
-    if (roles && subjectTab === 'discovered') return;
+    if ((roles && subjectTab === 'discovered') || (!roles && auxiliary)) return;
     if (directory.loading || directory.problem || !directory.tenantId) return;
     const operation = kind === 'subjects' ? 'inventory.list-subjects' : 'inventory.list-interfaces';
     const nodes = directory.resources.filter(r => r.operations.includes(operation));
@@ -67,13 +89,31 @@ export default function InventoryPage() {
     setNodeFilter(nodeId);
     if (roles) setRoleNode(nodeId);
     if (kind === 'nodes' || nodeId) void search({ tenantId: directory.tenantId, nodeId });
-  }, [directory, kind, subjectTab]);
+  }, [directory, kind, subjectTab, auxiliary]);
+
+  useEffect(() => {
+    if (!result || result.query.kind !== 'nodes') return;
+    const controller = new AbortController();
+    setNodeObservations({});
+    void Promise.allSettled(result.page.items.flatMap(({ node }) =>
+      node?.nodeId && directory.resources.some(resource => resource.resourceId === node.nodeId && resource.operations.includes('inventory.list-interfaces')) ?
+        [listInventory({ tenantId: result.query.tenantId, kind: 'interfaces', nodeId: node.nodeId, namespaceId: node.namespaceId }, controller.signal).then(page => {
+          const observations = page.items.flatMap(item => item.observedInterface ? [item.observedInterface] : []);
+          const latest = observations.sort((first, second) => Date.parse(second.observation?.observedAt ?? '') - Date.parse(first.observation?.observedAt ?? ''))[0];
+          if (!controller.signal.aborted) setNodeObservations(previous => ({ ...previous, [node.nodeId!]: {
+            source: latest?.observation?.sourceKind, at: latest?.observation?.observedAt,
+            fresh: latest?.freshness === fresh,
+          } }));
+        })] : []));
+    return () => controller.abort();
+  }, [result, directory.resources]);
 
   function clear() {
+    clearTimeout(roleSearchTimer.current);
     sequence.current++;
     request.current?.abort();
-    setBindings([]); setSelectedRoles([]); setWorkbench(undefined);
-    setResult(undefined); setSelected(undefined); setConsent(undefined); setProblem(undefined); setNotice(undefined); setBusy(undefined);
+    setBindings([]); setSelectedRoles([]); setWorkbench(undefined); setDevicePolicy(undefined); setDeviceBatch(undefined); setRenaming(undefined);
+    setResult(undefined); setSelected(undefined); setConsent(undefined); setProblem(undefined); setNotice(undefined); setBusy(undefined); setEnrolling(false); setNativeNode(undefined); setRetiring(undefined);
   }
 
   function nextRequest() {
@@ -91,13 +131,19 @@ export default function InventoryPage() {
       if (current !== sequence.current) return;
       if (token && previous && page.snapshotHash !== previous.page.snapshotHash) throw new ControlError(409);
       setResult({ query, token, previousTokens, page });
-      if (query.kind === 'subjects') {
+      if (query.kind === 'subjects' && openFromLink.current && initial.roleId) {
+        const row = page.items.find(item => item.subject?.subjectId === initial.roleId);
+        openFromLink.current = false;
+        if (row) openRole(row);
+      }
+      const aggregate = query.kind === 'subjects' ? page.items.filter(row => !row.subject?.registeredClient) : [];
+      if (aggregate.length) {
         try {
-          const summaries = await getBindings(page.items.map(roleSubject), controller.signal);
+          const summaries = await getBindings(aggregate.map(roleSubject), controller.signal);
           if (current === sequence.current) setBindings(summaries);
         } catch (error) {
           if (current !== sequence.current) return;
-          if (error instanceof ControlError && [401, 403, 404].includes(error.status)) throw error;
+          if (error instanceof ControlError && error.status === 401) throw error;
         }
       }
     } catch (error) {
@@ -114,6 +160,7 @@ export default function InventoryPage() {
       ...(kind !== 'nodes' ? { nodeId: fields.nodeId?.trim() } : {}),
       ...(kind === 'interfaces' && fields.namespaceId?.trim() ? { namespaceId: fields.namespaceId.trim() } : {}),
       ...(kind === 'subjects' && fields.ingressPointId?.trim() ? { ingressPointId: fields.ingressPointId.trim() } : {}),
+      ...(kind === 'subjects' && (fields.query ?? roleSearch).trim() ? { search: (fields.query ?? roleSearch).trim() } : {}),
     };
     setNotice(undefined);
     return load(query);
@@ -121,6 +168,25 @@ export default function InventoryPage() {
 
   function openNode(row: CatalogItem) {
     clear(); setNodeFilter(row.node?.nodeId ?? ''); setNamespaceFilter(''); setKind('interfaces');
+  }
+
+  function openRole(row: CatalogItem) {
+    if (row.subject?.registeredClient) setDevicePolicy(row.subject);
+    else setWorkbench([row]);
+  }
+
+  function closeRoleEditor() {
+    setDevicePolicy(undefined);
+    setDeviceBatch(undefined);
+    setWorkbench(undefined);
+    if (result) void load(result.query, result.token, result.previousTokens, result);
+  }
+
+  function roleEditorAccessLost(error: unknown) {
+    if (error instanceof ControlError && error.status === 401) { clear(); location.replace('/login'); return; }
+    setDevicePolicy(undefined);
+    setWorkbench(undefined);
+    setProblem(error);
   }
 
   function review(row: ObservedInterface) {
@@ -156,24 +222,72 @@ export default function InventoryPage() {
   const expired = !!result && (result.stale || clock - result.page.fetchedAt > 120000);
   const rowExpired = (row: ObservedInterface) => expired || row.freshness !== fresh || clock - Date.parse(row.observation?.observedAt ?? '') >= 120000;
   const canConfirm = (row: ObservedInterface) => !rowExpired(row) && !!row.observation?.nativeVersion && ['INVENTORY_IDENTITY_STATE_REQUIRES_CONFIRMATION', 'INVENTORY_IDENTITY_STATE_STALE'].includes(row.identityResolution?.state ?? '');
+  const canRetire = directory.resources.some(resource => resource.resourceId === directory.tenantId && resource.operations.includes('manage-tenant'));
+  const platforms: Record<string, string> = {
+    linux: 'Linux', openwrt: 'OpenWrt', opnsense: 'OPNsense',
+    INVENTORY_SOURCE_KIND_LINUX_NETLINK: 'Linux', INVENTORY_SOURCE_KIND_OPENWRT_NETIFD: 'OpenWrt',
+    INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD: 'OPNsense',
+  };
   const columns: ColumnsType<CatalogItem> = kind === 'nodes' ? [
-    { title: '节点', key: 'node', render: (_, row) => value(row.node?.nodeId) },
-    { title: '网络命名空间', key: 'namespace', render: (_, row) => value(row.node?.namespaceId) },
-    { title: '操作', key: 'actions', render: (_, row) => <Space size={16}>
-      <Button type="link" onClick={() => openNode(row)}>查看接口</Button>
-      <a href={scopeURL('/subjects', result?.query.tenantId, row.node?.nodeId)}>查看角色</a>
-    </Space> },
+    { title: '节点', key: 'node', render: (_, row) => {
+      const node = row.node;
+      const duplicate = node?.alias && result?.page.items.some(item => item.id !== row.id && item.node?.alias === node.alias);
+      return <span className="sy-ident__alias">{value(node?.alias || node?.nodeId)}{duplicate && <small className="sy-node-discriminator"> {node?.nodeId?.slice(-8)}</small>}</span>;
+    } },
+    { title: '系统', key: 'platform', render: (_, row) => label(platforms, row.node?.platform || nodeObservations[row.node?.nodeId ?? '']?.source, '待采集') },
+    { title: '采集状态', key: 'connection', render: (_, row) => {
+      const observation = nodeObservations[row.node?.nodeId ?? ''];
+      if (row.node?.connectionState === 'credential-expired') return <StatusBadge status="stale" label="连接证书过期" />;
+      if (!observation?.at) return <StatusBadge status="unknown" label="待采集" />;
+      const current = observation.fresh && clock - Date.parse(observation.at) < 120000;
+      return <StatusBadge status={current ? 'confirmed' : 'stale'} label={current ? '采集正常' : '采集已过期'} />;
+    } },
+    { title: '最近采集', key: 'collected', render: (_, row) => {
+      const at = nodeObservations[row.node?.nodeId ?? '']?.at;
+      return at ? new Date(at).toLocaleString('zh-CN', { hour12: false }) : '—';
+    } },
+    { title: '操作', key: 'actions', render: (_, row) => {
+      const options = [
+        ...(row.node?.nodeId && directory.resources.some(r => r.resourceId === row.node?.nodeId && r.operations.includes('inventory.get-observation')) ?
+          [{ key: 'original', label: '原有配置' }] : []),
+        ...(canRetire ? [{ key: 'retire', label: '退出管理', danger: true }] : []),
+      ];
+      return <Space size={12}>
+        <Button type="link" onClick={() => openNode(row)}>查看接口</Button>
+        <a href={scopeURL('/subjects', result?.query.tenantId, row.node?.nodeId)}>查看角色</a>
+        {options.length > 0 && <Dropdown trigger={['click']} menu={{ items: options, onClick: ({ key }) => {
+          if (key === 'original') setNativeNode(row.node); else setRetiring(row.node);
+        } }}><Button type="text">更多</Button></Dropdown>}
+      </Space>;
+    } },
   ] : kind === 'subjects' ? [
-    { title: '接入角色', key: 'identity', render: (_, row) => <span className="sy-ident__alias">{row.subject?.alias || '未设置别名'}</span> },
+    { title: '接入角色', key: 'identity', render: (_, row) => <span className="sy-ident__alias">
+      {row.subject?.alias || row.subject?.observedName || row.subject?.observedAddresses?.[0] || '未设置名称'}
+    </span> },
+    { title: 'IP 地址', key: 'addresses', render: (_, row) => {
+      const addresses = row.subject?.observedAddresses ?? [];
+      return addresses.length ? <span title={addresses.join('、')}>{addresses[0].split('/')[0]}{addresses.length > 1 ? ` +${addresses.length - 1}` : ''}</span> : '—';
+    } },
     { title: '接入路径', key: 'path', render: (_, row) => {
       const summary = bindings.find(binding => subjectKey(binding.subject) === subjectKey(roleSubject(row)));
       const policy = summary?.current?.binding.policy;
+      if (row.subject?.registeredClient) {
+        const node = directory.resources.find(resource => resource.resourceId === row.subject?.nodeId);
+        return <span>{node?.alias || row.subject.nodeId} · {row.subject.ingressPointId === 'wireguard' ? 'WireGuard' : row.subject.ingressPointId}</span>;
+      }
       return <PathRibbon node={{ alias: row.subject?.nodeId ?? '' }} accessPoint={{ alias: row.subject?.ingressPointId ?? '' }}
         policy={policy ? { alias: directory.resources.find(resource => resource.resourceId === policy.resourceId)?.alias || policy.resourceId, version: '版本 ' + policy.revision } : null} policyUnknown={!summary?.current} install={bindingStatus(summary)} />;
     } },
-    { title: '', key: 'workbench', width: 110, render: (_, row) => {
+    { title: '', key: 'workbench', width: 178, render: (_, row) => {
       const binding = bindings.find(item => subjectKey(item.subject) === subjectKey(roleSubject(row)))?.current;
-      return <Button size="small" disabled={!!busy} onClick={() => setWorkbench([row])}>{binding && !binding.binding.managed ? '绑定策略' : '管理绑定'}</Button>;
+      const canRename = directory.resources.some(resource => resource.resourceId === row.subject?.nodeId && resource.operations.includes('inventory.rename-subject'));
+      return <Space>
+        <Button size="small" disabled={!!busy} onClick={() => openRole(row)}>{row.subject?.registeredClient ?
+          '设置上网策略' : binding?.binding.managed ? '管理绑定' : '绑定策略'}</Button>
+        {canRename && <Dropdown trigger={['click']} menu={{ items: [{ key: 'rename', label: '修改名称' }], onClick: () => setRenaming(row.subject) }}>
+          <Button size="small" type="text" disabled={!!busy}>更多</Button>
+        </Dropdown>}
+      </Space>;
     } },
   ] : [
     { title: '接口名称', key: 'name', render: (_, row) => row.observedInterface?.interface?.nativeName },
@@ -185,24 +299,47 @@ export default function InventoryPage() {
     { title: '操作', key: 'details', render: (_, row) => <Button type="link" disabled={!!busy} aria-label={`查看接口 ${row.observedInterface?.interface?.nativeName}`} onClick={() => setSelected(row.observedInterface)}>查看</Button> },
   ];
 
+  const batchUsesNewPolicy = !!selectedRoles[0]?.subject?.registeredClient;
+  function openBatch() {
+    if (batchUsesNewPolicy) setDeviceBatch(selectedRoles.flatMap(({ subject }) => subject ? [subject] : []));
+    else setWorkbench(selectedRoles);
+  }
   const roleTabs = roles && <Tabs activeKey={subjectTab} onChange={key => { clear(); setSubjectTab(key); }} items={[{ key: 'registered', label: '已登记角色' }, { key: 'discovered', label: '发现的设备' }]} />;
   if (roles && subjectTab === 'discovered') return <ConsoleLayout directory={directory} page="subjects" context={[directory.tenantId]} busy={false} loggingOut={busy === 'logout'} onLogout={exitSession}>
     <h1>接入角色</h1>{roleTabs}
     {!directory.loading && !directory.problem && <DiscoveredClients key={directory.tenantId} tenantId={directory.tenantId} nodes={directory.resources} />}
   </ConsoleLayout>;
   return <ConsoleLayout directory={directory} page={roles ? 'subjects' : 'nodes'} context={[directory.tenantId, ...(result?.query.nodeId ? [result.query.nodeId] : [])]}
-    busy={!!busy || !!workbench} loggingOut={busy === 'logout'} onLogout={exitSession}>
+    busy={!!busy || !!workbench || !!devicePolicy || !!deviceBatch} loggingOut={busy === 'logout'} onLogout={exitSession}>
     <h1>{roles ? '接入角色' : '节点与接口'}</h1>
     {roleTabs}
-    {!roles && <Tabs activeKey={kind} onChange={key => { clear(); setKind(key as CatalogKind); }} items={[{ key: 'nodes', label: '节点' }, { key: 'interfaces', label: '接口' }]} />}
+    {!roles && <Tabs activeKey={auxiliary || kind} onChange={key => {
+      clear();
+      if (key === 'links' || key === 'dns') setAuxiliary(key);
+      else { setAuxiliary(''); setKind(key as CatalogKind); }
+    }} items={[{ key: 'nodes', label: '节点' }, { key: 'interfaces', label: '接口' }, { key: 'links', label: '既有链路' }, { key: 'dns', label: 'DNS 排查' }]} />}
+    {!roles && auxiliary && !directory.loading && !directory.problem && (auxiliary === 'links' ?
+      <div key={directory.tenantId}>
+        <NodeTopology tenantId={directory.tenantId} nodes={directory.resources} />
+        <TopologyPathCheck tenantId={directory.tenantId} resources={directory.resources} initialNode={initial.nodeId} />
+      </div> :
+      <DNSDiagnostic key={directory.tenantId} tenantId={directory.tenantId} resources={directory.resources} initialNode={initial.nodeId} />)}
+    {(!auxiliary || roles) && <>
     {problem !== undefined && <div className="policy-alert"><InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={inventoryMessage(problem)} actions={problem instanceof ControlError && problem.status === 401 ? <Button type="link" href="/login">重新登录</Button> : undefined} /></div>}
     {notice && <div className="policy-alert"><InlineStateBanner status="confirmed" title={notice} /></div>}
     <div className="sy-surface"><div className="sy-toolbar">
       {roles ? <div className="sy-role-filters">
         <Select aria-label="节点" value={roleNode || undefined} disabled={!!workbench} options={directory.resources.filter(resource => resource.operations.includes('inventory.list-subjects')).map(resource => ({ value: resource.resourceId, label: resource.alias || resource.resourceId }))}
-          onChange={nodeId => { clear(); setRoleNode(nodeId); setRoleSearch(''); void search({ tenantId: directory.tenantId, nodeId }); }} />
-        <Input aria-label="搜索角色或接入点" placeholder="搜索本页角色、接入点" prefix={<SearchOutlined />} allowClear value={roleSearch} disabled={!!workbench}
-          onChange={event => { setRoleSearch(event.target.value); setSelectedRoles([]); }} />
+          onChange={nodeId => { clear(); setRoleNode(nodeId); setNodeFilter(nodeId); setRoleSearch(''); void search({ tenantId: directory.tenantId, nodeId, query: '' }); }} />
+        <Input aria-label="搜索角色名称或 IP" placeholder="搜索角色名称或 IP" prefix={<SearchOutlined />} allowClear value={roleSearch} disabled={!!workbench || !!renaming}
+          onChange={event => {
+            const query = event.target.value;
+            if (query.trim() !== roleSearch.trim()) {
+              clear();
+              roleSearchTimer.current = setTimeout(() => void search({ tenantId: directory.tenantId, nodeId: roleNode, query }), 275);
+            }
+            setRoleSearch(query);
+          }} />
         <Button aria-label="刷新" disabled={!roleNode || !!busy || !!workbench} loading={busy === 'load'} onClick={() => void search({ tenantId: directory.tenantId, nodeId: roleNode })}>刷新</Button>
       </div> : <div className="sy-role-filters">
         {kind === 'nodes' ? <Input aria-label="搜索节点" placeholder="搜索本页节点、命名空间" prefix={<SearchOutlined />} allowClear value={nodeSearch}
@@ -216,14 +353,19 @@ export default function InventoryPage() {
         </>}
         <Button aria-label="刷新" loading={busy === 'load'} disabled={!!busy || !!consent || (kind === 'interfaces' && !nodeFilter)}
           onClick={() => result && (result.query.namespaceId ?? '') === namespaceFilter.trim() ? void load(result.query, undefined, [], result) : void search({ tenantId: directory.tenantId, nodeId: nodeFilter, namespaceId: namespaceFilter })}>刷新</Button>
+        {kind === 'nodes' && directory.resources.some(resource => resource.resourceId === directory.tenantId && resource.operations.includes('nodes.enroll')) &&
+          <Button type="primary" onClick={() => setEnrolling(true)}>接入节点</Button>}
       </div>}
     </div>
     {result && <>
       {kind === 'interfaces' && expired && <div className="sy-install-message"><InlineStateBanner status="stale" title="清单已过期，以下为上次查询结果；已停用接口确认。" /></div>}
       {!result.page.complete && <div className="sy-install-message"><InlineStateBanner status="unknown" title="采集尚不完整，当前列表不代表全部范围。" /></div>}
-      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items.filter(row => kind !== 'nodes' || !nodeSearch.trim() || [row.node?.nodeId, row.node?.namespaceId].some(value => value?.toLocaleLowerCase().includes(nodeSearch.trim().toLocaleLowerCase()))).filter(row => !roles || !roleSearch.trim() || [row.subject?.alias, row.subject?.ingressPointId].some(value => value?.toLocaleLowerCase().includes(roleSearch.trim().toLocaleLowerCase())))} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
-        rowClassName={roles || kind === 'nodes' ? 'sy-role-row' : undefined} onRow={roles || kind === 'nodes' ? row => ({ tabIndex: 0, onClick: event => { if (!busy && !(event.target as HTMLElement).closest('button,a,input,.ant-checkbox-wrapper')) roles ? setWorkbench([row]) : openNode(row); }, onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') roles ? setWorkbench([row]) : openNode(row); } }) : undefined}
-        rowSelection={kind === 'subjects' ? { selectedRowKeys: selectedRoles.map(row => row.id!), onChange: (_, rows) => setSelectedRoles(rows), getCheckboxProps: () => ({ disabled: !!busy || !!workbench }) } : undefined}
+      <Table<CatalogItem> className="sy-table" size="small" rowKey="id" dataSource={result.page.items.filter(row => kind !== 'nodes' || !nodeSearch.trim() || [row.node?.alias, row.node?.nodeId, row.node?.namespaceId].some(value => value?.toLocaleLowerCase().includes(nodeSearch.trim().toLocaleLowerCase())))} columns={columns} pagination={false} scroll={{ x: 850 }} loading={busy === 'load'}
+        rowClassName={roles || kind === 'nodes' ? 'sy-role-row' : undefined} onRow={roles || kind === 'nodes' ? row => ({ tabIndex: 0, onClick: event => { if (!busy && event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest('button,a,input,.ant-checkbox-wrapper')) roles ? openRole(row) : openNode(row); }, onKeyDown: event => { if (!busy && event.target === event.currentTarget && event.key === 'Enter') roles ? openRole(row) : openNode(row); } }) : undefined}
+        rowSelection={kind === 'subjects' ?
+          { selectedRowKeys: selectedRoles.map(row => row.id!), onChange: (_, rows) => setSelectedRoles(rows.filter(row => !!row.subject?.registeredClient === !!rows[0]?.subject?.registeredClient)),
+            getCheckboxProps: row => ({ disabled: !!busy || !!workbench || !!deviceBatch ||
+              selectedRoles.length > 0 && !!row.subject?.registeredClient !== batchUsesNewPolicy }) } : undefined}
         locale={{ emptyText: result.page.complete ? '该范围没有记录' : '暂未采集到完整记录' }} />
       <CursorPager pageSize={8} pageSizeOptions={[8]} onPageSize={() => {}} sortHint={`本页 ${result.page.items.length} 条`}
         hasPrev={!busy && !consent && !workbench && result.previousTokens.length > 0} hasNext={!busy && !consent && !workbench && !!result.page.nextPageToken}
@@ -231,9 +373,23 @@ export default function InventoryPage() {
         onNext={() => void load(result.query, result.page.nextPageToken, [...result.previousTokens, result.token], result)} />
     </>}
     </div>
-    {roles && !workbench && <FloatingBatchBar count={selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={() => setWorkbench(selectedRoles)}>绑定策略</Button></FloatingBatchBar>}
-    {workbench && <BindingWorkbench roles={workbench} resources={directory.resources} onClose={() => { setWorkbench(undefined); if (result) void load(result.query, result.token, result.previousTokens, result); }}
-      onAccessLost={error => { clear(); setProblem(error); }} />}
+    {retiring && <NodeRetirement node={retiring} onSessionExpired={() => { clear(); location.replace('/login'); }}
+      onClose={refresh => { setRetiring(undefined); if (refresh) { setNotice('已更新节点状态'); void search({ tenantId: directory.tenantId }); } }} />}
+    {nativeNode && <NativePolicyImport tenantId={directory.tenantId} fixedNode={nativeNode} resources={directory.resources}
+      onClose={() => setNativeNode(undefined)} onAccessLost={() => { clear(); location.replace('/login'); }} />}
+    {enrolling && <NodeEnrollment key={directory.tenantId} tenantId={directory.tenantId}
+      onClose={refresh => { setEnrolling(false); if (refresh) void search({ tenantId: directory.tenantId }); }}
+      onAccessLost={error => { clear(); setProblem(error); if (error.status === 401) location.replace('/login'); }} />}
+    {roles && !workbench && !devicePolicy && !deviceBatch && !renaming && <FloatingBatchBar count={selectedRoles.length} onClear={() => setSelectedRoles([])}><Button type="primary" disabled={!!busy} onClick={openBatch}>{batchUsesNewPolicy ? '设置上网策略' : '绑定策略'}</Button></FloatingBatchBar>}
+    {renaming && <RoleAliasEditor subject={renaming} onAccessLost={error => {
+      clear(); setProblem(error); if (error.status === 401) location.replace('/login');
+    }} onClose={reload => {
+      setRenaming(undefined);
+      if (reload && result) void load(result.query);
+    }} />}
+    {workbench && <BindingWorkbench roles={workbench} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}
+    {deviceBatch && <DevicePolicyBatch items={deviceBatch} resources={directory.resources} onClose={closeRoleEditor} />}
+    {devicePolicy && <DevicePolicyWorkbench item={devicePolicy} preferredPolicyId={initial.applyPolicyId || undefined} resources={directory.resources} onClose={closeRoleEditor} onAccessLost={roleEditorAccessLost} />}
     <Drawer rootClassName="sy-drawer" title="接口详情" width={620} open={!!selected} onClose={() => setSelected(undefined)} extra={selected && <Button type="primary" disabled={!!busy || !canConfirm(selected)} onClick={() => review(selected)}>确认此接口</Button>}>
       {selected && <div className="sy-binding-flow">
         <div className="sy-binding-identity">
@@ -277,5 +433,6 @@ export default function InventoryPage() {
         <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <Descriptions column={1} size="small" items={[{ key: 'id', label: '接口 ID', children: <HashChip value={consent.request.interfaceId} label="接口 ID" /> }]} /> }]} />
       </div>}
     </Modal>
+    </>}
   </ConsoleLayout>;
 }

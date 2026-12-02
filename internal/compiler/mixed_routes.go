@@ -17,6 +17,7 @@ const (
 type mixedRouteIR struct {
 	Policy          domain.ResolvedPolicy `json:"resolvedPolicy"`
 	LinuxPlanSchema string                `json:"linuxPlanSchema"`
+	Mesh            []MeshPathPin         `json:"mesh,omitempty"`
 }
 
 type mixedRouteCompilation struct {
@@ -35,6 +36,11 @@ type mixedObservation struct {
 	OPNsense      json.RawMessage `json:"opnsense"`
 }
 
+type mixedCapabilityObservation struct {
+	mixedObservation
+	LinuxDNS []domain.LinuxStagedDNSPlan `json:"linuxDns,omitempty"`
+}
+
 func mixedObservationSchema(linux, opnsense *intentJSONSchema) *intentJSONSchema {
 	return intentObjectSchema(map[string]intentJSONField{
 		"schemaVersion": required(&intentJSONSchema{kind: intentString}),
@@ -48,7 +54,8 @@ func readMixedObservations(tenant string, byKind map[domain.SnapshotKind]domain.
 }
 
 func readMixedObservationVersion(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot, inventoryVersion, capabilitiesVersion string) (hostObservations, opnsenseObservations, error) {
-	var inventory, capabilities mixedObservation
+	var inventory mixedObservation
+	var capabilities mixedCapabilityObservation
 	inventoryShape := mixedObservationSchema(hostInventorySchema(), opnsenseInventorySchema())
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotInventory], inventoryShape, &inventory); err != nil ||
 		inventory.SchemaVersion != inventoryVersion {
@@ -58,6 +65,9 @@ func readMixedObservationVersion(tenant string, byKind map[domain.SnapshotKind]d
 	}
 	staged := capabilitiesVersion == MixedRouteCapabilitiesSchemaV2
 	capabilityShape := mixedObservationSchema(hostCapabilitiesSchema(staged), opnsenseCapabilitiesSchema())
+	if staged {
+		capabilityShape.fields["linuxDns"] = optional(stagedDNSCapabilitySchema())
+	}
 	if err := decodeBlockSnapshot(byKind[domain.SnapshotCapabilities], capabilityShape, &capabilities); err != nil ||
 		capabilities.SchemaVersion != capabilitiesVersion {
 		return hostObservations{}, opnsenseObservations{}, CompileDiagnostic{
@@ -76,6 +86,7 @@ func readMixedObservationVersion(tenant string, byKind map[domain.SnapshotKind]d
 	if err != nil {
 		return hostObservations{}, opnsenseObservations{}, err
 	}
+	host.dns = capabilities.LinuxDNS
 	pf, err := readOPNsenseObservations(tenant, section(inventory.OPNsense, capabilities.OPNsense))
 	if err != nil {
 		return hostObservations{}, opnsenseObservations{}, err
@@ -114,7 +125,7 @@ func compileMixedRoutes(tenant string, manifest domain.SnapshotManifest, byKind 
 	for _, scope := range pfScopes {
 		managed[scope.NodeID] = []RouteScope{scope}
 	}
-	result := mixedRouteCompilation{SchemaVersion: MixedRoutePlanSchema, Inputs: manifest, IR: mixedRouteIR{resolved, host.planSchema}}
+	result := mixedRouteCompilation{SchemaVersion: MixedRoutePlanSchema, Inputs: manifest, IR: mixedRouteIR{Policy: resolved, LinuxPlanSchema: host.planSchema}}
 	result.Linux, err = lowerHostPlans(host, resolved.Policy, managed)
 	if err != nil {
 		return empty, err

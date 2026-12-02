@@ -7,18 +7,22 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/google/uuid"
 	"golang.org/x/sys/unix"
+
+	"switchyard/internal/domain"
 )
 
 type InventoryInterface struct {
 	InventoryDeclaration
-	AddressFamilies []string `json:"addressFamilies"`
-	Link            string   `json:"link"`
-	MTU             uint32   `json:"mtu"`
+	AddressFamilies []string                     `json:"addressFamilies"`
+	Link            string                       `json:"link"`
+	MTU             uint32                       `json:"mtu"`
+	EgressPaths     []domain.InventoryEgressPath `json:"egressPaths,omitempty"`
 }
 
 type NativeInventory struct {
@@ -69,7 +73,7 @@ func ReadInventory(ctx context.Context, expectedJail uint32) (NativeInventory, e
 	if err != nil || bootID == uuid.Nil {
 		return empty, ErrInventory
 	}
-	rows, digest, err := readInventoryConfig()
+	rows, digest, gateways, err := readInventoryConfig()
 	if err != nil {
 		return empty, err
 	}
@@ -129,28 +133,50 @@ func ReadInventory(ctx context.Context, expectedJail uint32) (NativeInventory, e
 		}
 		result.Interfaces = append(result.Interfaces, item)
 	}
-	_, after, err := readInventoryConfig()
+	paths := readInventoryEgress(ctx, gateways)
+	for _, path := range paths {
+		index := -1
+		for i, item := range result.Interfaces {
+			if item.Device != path.NativeDevice || !slices.Contains(item.AddressFamilies, path.Family) || item.Link == "down" {
+				continue
+			}
+			if index != -1 {
+				index = -1
+				break
+			}
+			index = i
+		}
+		if index != -1 {
+			item := &result.Interfaces[index]
+			item.EgressPaths = append(item.EgressPaths, path)
+		}
+	}
+	_, after, _, err := readInventoryConfig()
 	if err != nil || digest != after {
 		return empty, ErrInventory
 	}
 	return result, nil
 }
 
-func readInventoryConfig() ([]InventoryDeclaration, string, error) {
+func readInventoryConfig() ([]InventoryDeclaration, string, []domain.InventoryEgressPath, error) {
 	fd, err := unix.Open("/conf/config.xml", unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, "", ErrInventory
+		return nil, "", nil, ErrInventory
 	}
 	file := os.NewFile(uintptr(fd), "OPNsense configuration")
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 16<<20 {
-		return nil, "", ErrInventory
+		return nil, "", nil, ErrInventory
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, 16<<20+1))
 	if err != nil || int64(len(raw)) != info.Size() {
-		return nil, "", ErrInventory
+		return nil, "", nil, ErrInventory
 	}
 	defer clear(raw)
-	return ParseInventoryConfig(raw)
+	rows, digest, err := ParseInventoryConfig(raw)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	return rows, digest, declaredInventoryGateways(raw, rows), nil
 }

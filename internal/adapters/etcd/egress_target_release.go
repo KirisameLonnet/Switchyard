@@ -38,6 +38,7 @@ func (s *Store) compileEgressTarget(ctx context.Context, request controller.Atom
 		return empty, controller.ErrRevisionConflict
 	}
 	conditions := scopeConditions(keys, state)
+	conditions = append(conditions, recordCondition(egressRegistrationMetadata(keys)+"-archived", nil))
 	var baseline *compiler.EgressTargetBaseline
 	if state.current.Revision != 0 {
 		version, _, err := s.egressTargetCurrentVersion(ctx, request.TenantID, request.ResourceID, state)

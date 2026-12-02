@@ -42,6 +42,9 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 	if err := reloadFW4(ctx); err != nil {
 		return empty, err
 	}
+	if err := activateOpenWrtPolicyDNS(ctx, p, authorize); err != nil {
+		return empty, err
+	}
 	result, err := ObserveInstalledPolicy(ctx, p.Candidate.Program)
 	if err != nil {
 		return empty, err
@@ -51,6 +54,9 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 		result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
 		return empty, errors.Join(ErrChanged, err)
 	}
+	if _, err := ObserveOpenWrtPolicyDNS(ctx, p); err != nil {
+		return empty, err
+	}
 	if err := authorize(); err != nil {
 		return empty, err
 	}
@@ -59,7 +65,7 @@ func ActivatePolicy(ctx context.Context, p PolicyPreparation, authorize func() e
 
 func validPolicyPreparation(p PolicyPreparation) bool {
 	fragment, err := compiler.RenderOpenWrtPolicy(p.Candidate.Program)
-	if err != nil || p.SchemaVersion != PolicyPreparationVersion || !p.Expected.Valid() ||
+	if err != nil || p.SchemaVersion != PolicyPreparationVersion || !p.Expected.Valid() || !compiler.ValidOpenWrtDNSPreparation(p) ||
 		len(p.Candidate.Paths) != len(p.Candidate.Program.Routing.Routes) ||
 		len(p.OriginalDefinitions) == 0 || len(p.OriginalDefinitions) > maxFW4Fragment || observationDigest(p.OriginalDefinitions) != p.Expected.DefinitionsDigest ||
 		observationDigest(fragment) != p.CandidateDefinitionsDigest {
@@ -132,7 +138,7 @@ func RestorePolicy(ctx context.Context, p PolicyPreparation) error {
 	if err != nil || final.result.DefinitionsDigest != p.Expected.DefinitionsDigest || final.result.ForwardDigest != p.PriorForwardDigest || final.result.ClassifierDigest != p.PriorClassifierDigest {
 		return errors.Join(ErrFW4Readback, err)
 	}
-	return nil
+	return restoreOpenWrtPolicyDNS(ctx, p)
 }
 
 // ObservePolicyTransition repeats native path and rule checks for the exact
@@ -150,6 +156,9 @@ func ObservePolicyTransition(ctx context.Context, p PolicyPreparation) (FW4Route
 	if err != nil || digest != p.RoutingDigest || native.Native.NetworkConfigDigest != p.Expected.NetworkDigest || native.Native.FirewallConfigDigest != p.Expected.FirewallDigest ||
 		result.ForwardJumpDigest != p.Expected.JumpDigest || result.ClassifierJumpDigest != p.ClassifierJumpDigest {
 		return empty, errors.Join(ErrChanged, err)
+	}
+	if _, err := ObserveOpenWrtPolicyDNS(ctx, p); err != nil {
+		return empty, err
 	}
 	return result, nil
 }

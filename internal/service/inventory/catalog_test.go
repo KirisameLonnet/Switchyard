@@ -62,6 +62,37 @@ func TestCatalogPagesPinScopeAndReauthorize(t *testing.T) {
 	}
 }
 
+func TestCatalogSearchFiltersBeforePaging(t *testing.T) {
+	s, _, _, _ := observationFixture(t)
+	alias := "Office laptop"
+	s.catalog = catalogQueryFunc(func(_ context.Context, _ Principal, q domain.InventoryCatalogQuery) (domain.InventoryCatalogView, error) {
+		return domain.InventoryCatalogView{AuthorityEpoch: "epoch", AuthorityGeneration: 1, Complete: true, Subjects: []domain.InventoryCatalogSubject{
+			{TenantID: q.TenantID, NodeID: q.NodeID, IngressPointID: "point", SubjectID: "one", ObservedName: "unrelated"},
+			{TenantID: q.TenantID, NodeID: q.NodeID, IngressPointID: "point", SubjectID: "two", Alias: &alias, ObservedAddresses: []string{"192.0.2.4/32"}},
+			{TenantID: q.TenantID, NodeID: q.NodeID, IngressPointID: "point", SubjectID: "three", ObservedName: "LAPTOP", ObservedAddresses: []string{"2001:db8::/64"}},
+		}}, nil
+	})
+	req := &v1.ListInventoryRequest{TenantId: "tenant", Kind: v1.InventoryCatalogKind_INVENTORY_CATALOG_KIND_SUBJECTS, NodeId: "node", PageSize: 1, Search: "laptop"}
+	first, err := s.listInventory(t.Context(), req)
+	if err != nil || len(first.GetItems()) != 1 || first.NextPageToken == "" || first.Items[0].GetSubject().SubjectId == "one" {
+		t.Fatalf("first filtered page: %+v %v", first, err)
+	}
+	req.PageToken = first.NextPageToken
+	second, err := s.listInventory(t.Context(), req)
+	if err != nil || len(second.GetItems()) != 1 || second.Items[0].Id == first.Items[0].Id || second.NextPageToken != "" {
+		t.Fatalf("second filtered page: %+v %v", second, err)
+	}
+	req.Search = "2001:db8::4"
+	if _, err := s.listInventory(t.Context(), req); kerrors.FromError(err).Code != 409 {
+		t.Fatalf("changed search accepted a previous cursor: %v", err)
+	}
+	req.PageToken = ""
+	ip, err := s.listInventory(t.Context(), req)
+	if err != nil || len(ip.GetItems()) != 1 || ip.Items[0].GetSubject().SubjectId != "three" {
+		t.Fatalf("address selection: %+v %v", ip, err)
+	}
+}
+
 func TestCatalogHTTPClientAndWireValidation(t *testing.T) {
 	s, _, _, _ := observationFixture(t)
 	s.catalog = catalogQueryFunc(func(_ context.Context, _ Principal, q domain.InventoryCatalogQuery) (domain.InventoryCatalogView, error) {

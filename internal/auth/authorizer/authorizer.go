@@ -76,6 +76,28 @@ func (a *Authorizer) AuthorizeInterfaceConfirmation(ctx context.Context, actorID
 	return a.authorizeMutation(ctx, actorID, ref.Scope.TenantID, ref.Scope.NodeID, domain.AuthOperationInventoryConfirm, false)
 }
 
+func (a *Authorizer) AuthorizeClientRegistration(ctx context.Context, actorID string, request domain.RegisterInventoryClient) (controller.CommitAuthorization, error) {
+	if !request.Valid() {
+		return controller.CommitAuthorization{}, controller.ErrInvalidRequest
+	}
+	return a.authorizeMutation(ctx, actorID, request.Scope.TenantID, request.Scope.NodeID, domain.AuthOperationInventoryRegisterClient, false)
+}
+
+func (a *Authorizer) AuthorizeNodeEnrollment(ctx context.Context, actorID, tenantID string) (controller.CommitAuthorization, error) {
+	return a.authorizeMutation(ctx, actorID, tenantID, tenantID, domain.AuthOperationNodeEnrollment, false)
+}
+
+func (a *Authorizer) AuthorizeTenantManage(ctx context.Context, actorID, tenantID string) (controller.CommitAuthorization, error) {
+	return a.authorizeMutation(ctx, actorID, tenantID, tenantID, domain.AuthOperationTenantManage, false)
+}
+
+func (a *Authorizer) AuthorizeIngressSubjectAlias(ctx context.Context, actorID string, request domain.UpdateIngressSubjectAlias) (controller.CommitAuthorization, error) {
+	if !request.Valid() {
+		return controller.CommitAuthorization{}, controller.ErrInvalidRequest
+	}
+	return a.authorizeMutation(ctx, actorID, request.TenantID, request.NodeID, domain.AuthOperationInventoryRenameSubject, false)
+}
+
 func (a *Authorizer) authorizeMutation(ctx context.Context, actorID, tenantID, resourceID, operation string, audit bool) (controller.CommitAuthorization, error) {
 	e, err := a.entry(ctx, tenantID)
 	if err != nil {

@@ -14407,7 +14407,7 @@ tasks:
     originKey: vv:icsm-1160:method
   - id: icsm-1169
     title: Execute verification for requirement icsm-1160
-    status: ready
+    status: withdrawn
     source:
       - icsm-1160
     question: Execute verification for requirement icsm-1160
@@ -14420,9 +14420,12 @@ tasks:
     originKey: vv:icsm-1160:execute
     dependsOn:
       - icsm-1168
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1170
     title: Record verification evidence for requirement icsm-1160
-    status: ready
+    status: withdrawn
     source:
       - icsm-1160
     priority: low
@@ -14447,6 +14450,9 @@ tasks:
     originKey: vv:icsm-1160:evidence
     dependsOn:
       - icsm-1169
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
   - id: icsm-1171
     title: 搭建持久 GNS3 宿舍公司十五客户端网络并验证接入发现与多出口策略
     status: done
@@ -14532,3 +14538,265 @@ tasks:
       kind: component-evaluation
     resultSubject: icsm-1174
     originKey: issue:icsm-7:icsm-1174
+  - id: icsm-1179
+    title: Elicit six-part quality scenario for icsm-1178
+    status: ready
+    source:
+      - icsm-1178
+    priority: high
+    question: Elicit six-part quality scenario for icsm-1178
+    subject: icsm-1178
+    scope:
+      - icsm-1178
+    expects:
+      - "scn: source, stimulus, environment, artifact, response"
+    necessity: required
+    originKey: qaw:icsm-1178:scenario
+  - id: icsm-1180
+    title: Quantify response measure in quality scenario for icsm-1178
+    status: ready
+    source:
+      - icsm-1178
+    question: Quantify response measure in quality scenario for icsm-1178
+    subject: icsm-1178
+    scope:
+      - icsm-1178
+    expects:
+      - "scn.measureSpec: value, unit, kind, direction and decision rule"
+    necessity: recommended
+    resultContract:
+      kind: quality-measure
+      provides:
+        - qaw:icsm-1178:measure
+    resultSubject: icsm-1178
+    originKey: qaw:icsm-1178:measure
+    dependsOn:
+      - icsm-1179
+  - id: icsm-1181
+    title: Rank quality scenario for icsm-1178 in a stakeholder workshop
+    status: ready
+    source:
+      - icsm-1178
+    priority: low
+    question: Rank quality scenario for icsm-1178 in a stakeholder workshop
+    subject: icsm-1178
+    scope:
+      - icsm-1178
+    expects:
+      - "scn.priority: importance, difficulty and rank from the workshop"
+      - "scn.utility: direction and at least two ordered points"
+    necessity: recommended
+    originKey: qaw:icsm-1178:priority
+    dependsOn:
+      - icsm-1180
+  - id: icsm-1182
+    title: Define verification method for requirement icsm-1178
+    status: ready
+    source:
+      - icsm-1178
+    inputs:
+      - icsm-1180.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-1178
+        required: true
+    question: Define verification method for requirement icsm-1178
+    subject: icsm-1178
+    scope:
+      - icsm-1178
+    expects:
+      - ev.kind, ev.activity, method and limitations
+    necessity: required
+    resultContract:
+      kind: verification-method
+    resultSubject: icsm-1178
+    originKey: vv:icsm-1178:method
+  - id: icsm-1183
+    title: Execute verification for requirement icsm-1178
+    status: withdrawn
+    source:
+      - icsm-1178
+    question: Execute verification for requirement icsm-1178
+    subject: icsm-1178
+    scope:
+      - icsm-1178
+    expects:
+      - "ev: coverage, context, strength, provenance and uncertainty"
+    necessity: recommended
+    originKey: vv:icsm-1178:execute
+    dependsOn:
+      - icsm-1182
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-1184
+    title: Record verification evidence for requirement icsm-1178
+    status: withdrawn
+    source:
+      - icsm-1178
+    priority: low
+    question: Record verification evidence for requirement icsm-1178
+    subject: icsm-1178
+    scope:
+      - icsm-1178
+    expects:
+      - ev.result supports, refutes or inconclusive
+    necessity: recommended
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1178
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: keep
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1178
+    originKey: vv:icsm-1178:evidence
+    dependsOn:
+      - icsm-1183
+    lifecycle: withdrawn
+    readiness: ready
+    notes: no longer triggered
+  - id: icsm-1185
+    title: 交付节点接入与跨站家宽浏览器闭环
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-937
+    description: 实现节点接入、设备登记、出口、逐客户端绑定、后台准备和三平台自动下发回读；在同一隔离网络连续应用、修改并解绑策略。
+    source:
+      - icsm-1178
+    lifecycle: active
+    readiness: ready
+    claim:
+      by: 9d90ac87@finicky-vampirebat#finicky-vampirebat
+      host: gpu-desktop
+      worktree: finicky-vampirebat
+      branch: finicky-vampirebat
+      since: 2026-12-02T01:37:47.257Z
+      until: 2026-12-02T13:37:47.257Z
+      epoch: 1
+  - id: icsm-1186
+    title: 交付既有链路多跳选路与域名分流
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-937
+    description: 自动验证并准备正返路径，补齐三平台分阶段安装和原生解析器动态地址集合，通过 A→B→C 与双栈 DNS 流量验收。
+    source:
+      - icsm-1178
+    dependsOn:
+      - icsm-1185
+  - id: icsm-1187
+    title: 补全控制台资源、导入、账户与排障管理
+    status: ready
+    priority: high
+    intent: build
+    parent: icsm-937
+    description: 补全策略/对象/出口生命周期、原生规则复制导入、租户成员权限和真实流量与安装诊断。
+    source:
+      - icsm-1178
+    dependsOn:
+      - icsm-1185
+  - id: icsm-1188
+    title: 从空业务策略验收完整控制台
+    status: ready
+    priority: high
+    intent: verify
+    parent: icsm-1126
+    description: 真实 GNS3/Chromium 从节点接入开始覆盖 15 客户端、跨站家宽、多跳、DNS、原生导入与账户；同一构建截图集中交 agy。
+    source:
+      - icsm-1178
+    dependsOn:
+      - icsm-1185
+      - icsm-1186
+      - icsm-1187
+  - id: icsm-1192
+    title: Research mature COTS for icsm-1189
+    status: ready
+    source:
+      - icsm-1189
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1189, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1189
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1189
+    originKey: issue:icsm-7:icsm-1189
+  - id: icsm-1193
+    title: Research mature COTS for icsm-1190
+    status: ready
+    source:
+      - icsm-1190
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1190, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1190
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1190
+    originKey: issue:icsm-7:icsm-1190
+  - id: icsm-1194
+    title: Research mature COTS for icsm-1191
+    status: ready
+    source:
+      - icsm-1191
+    priority: high
+    question: Which mature COTS products cover the need behind icsm-1191, and what license, integration effort, vendor viability and lock-in risk does each carry?
+    subject: icsm-1191
+    expects:
+      - candidate products with vendor and support status
+      - license and total cost comparison
+      - integration effort and lock-in risk
+      - recommended option or rejection rationale
+    necessity: required
+    resultContract:
+      kind: component-evaluation
+    resultSubject: icsm-1191
+    originKey: issue:icsm-7:icsm-1191
+  - id: icsm-1196
+    title: Close coverage gap for icsm-1178
+    status: ready
+    source:
+      - icsm-1178
+    inputs:
+      - icsm-1180.outputs
+    needsResults:
+      - contract: quality-measure
+        subject: icsm-1178
+        required: true
+    priority: medium
+    question: Close coverage gap for icsm-1178
+    subject: icsm-1178
+    scope:
+      - icsm-1178
+    narrowedTo:
+      - coverage
+    expects:
+      - evidence covering the requirement at the required strength, or the remaining gap stated explicitly
+    necessity: required
+    resultContract:
+      kind: verification-evidence
+    resultSubject: icsm-1178
+    voi:
+      flipLikelihood: 2
+      lossTier: 3
+      costTier: 1
+    admission:
+      kind: narrow
+      mev: 0.5
+      rationale: mev=0.5 (flip=2, loss=3, cost=1); informs icsm-1178; narrowed to coverage
+    originKey: vv:icsm-1178:gap

@@ -20,10 +20,13 @@ const routedJournalFile = "routed.json"
 const routedJournalSchema = "switchyard.node-routed-journal.v1"
 
 type RoutedExecutor struct {
-	JournalDirectory string               `json:"journalDirectory"`
-	NFTPath          string               `json:"nftPath"`
-	Leases           linuxnft.RoutedLease `json:"leases"`
-	ReturnTable      uint32               `json:"returnTable"`
+	JournalDirectory string                   `json:"journalDirectory"`
+	NFTPath          string                   `json:"nftPath"`
+	Leases           linuxnft.RoutedLease     `json:"leases"`
+	ReturnTable      uint32                   `json:"returnTable"`
+	MeshRoutePool    *domain.LinuxMeshPool    `json:"meshRoutePool,omitempty"`
+	DNS              *LinuxStageDNSProfile    `json:"dns,omitempty"`
+	RestartDNS       linuxnft.LinuxDNSRestart `json:"-"`
 }
 
 type RoutedAssignment struct {

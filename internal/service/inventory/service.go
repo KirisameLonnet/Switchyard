@@ -64,6 +64,7 @@ type SubjectRecord struct {
 	IngressPointID string
 	SubjectID      string
 	Alias          *string
+	AliasRevision  uint64
 	State          ManagementState
 }
 
@@ -210,7 +211,7 @@ func (s *Service) getIngressSubject(ctx context.Context, req *v1.GetIngressSubje
 	}
 	return &v1.GetIngressSubjectResponse{Subject: &v1.IngressSubject{
 		TenantId: row.TenantID, NodeId: row.NodeID, IngressPointId: row.IngressPointID,
-		SubjectId: row.SubjectID, Alias: alias, ManagementState: state,
+		SubjectId: row.SubjectID, Alias: alias, AliasRevision: row.AliasRevision, ManagementState: state,
 	}}, nil
 }
 

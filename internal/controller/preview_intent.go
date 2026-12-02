@@ -85,7 +85,7 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 		if err != nil {
 			return PreviewIntentResult{}, err
 		}
-		if hash == "" {
+		if hash == "" && !domain.IsManagedPolicyPackageID(request.ResourceID) {
 			return PreviewIntentResult{}, ErrPlanConflict
 		}
 		return PreviewIntentResult{CandidateDigest: candidateDigest, PlanHash: hash}, nil
@@ -139,6 +139,9 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 		return PreviewIntentResult{}, ctx.Err()
 	}
 	if err != nil {
+		if compiler.IsDNSPolicyCapabilityRejection(err) {
+			return PreviewIntentResult{}, RejectCompilation(err)
+		}
 		return PreviewIntentResult{}, ErrInvalidRequest
 	}
 	current, err := read()

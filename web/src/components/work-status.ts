@@ -20,7 +20,7 @@ export function nodeStatus(node: NodeInstallation): { status: SyStatus; label: s
 }
 const severity: Partial<Record<SyStatus, number>> = { conflict: 0, unknown: 1, stale: 2, pending: 3, confirmed: 4 };
 
-export function workPresentation(work: VerifiedWork, resourceId: string) {
+export function workPresentation(work: VerifiedWork, resourceId: string, stale = false) {
   const configOnly = /^(object-library|egress-target)-[a-f0-9]{64}$/.test(resourceId) || !work.planHash;
   const binding = work.bindingInstallation, routed = work.installation;
   const desired = configOnly ? work.configurationRevision : binding?.desiredRevision ?? routed?.desiredRevision;
@@ -36,7 +36,15 @@ export function workPresentation(work: VerifiedWork, resourceId: string) {
   const ackCount = rows.filter(row => row.confirmedRevision && BigInt(row.confirmedRevision) >= BigInt(work.revision)).length;
   const confirmedRevisions = [...new Set(rows.map(row => row.confirmedRevision).filter((v): v is string => !!v))];
   const ackStatus: SyStatus = routed?.phase === 'unknown' ? 'unknown' : rows.length && ackCount === rows.length ? 'confirmed' : rows.some(row => row.phase === 'unknown') || !rows.length ? 'unknown' : 'pending';
-  const observationStatus: SyStatus = binding ? ({ fresh: 'matched', stale: 'stale', conflicted: 'conflict', unknown: 'unknown', unobserved: 'unknown' } as const)[binding.nativeHealth] : rows.some(row => row.status === 'conflict') ? 'conflict' : 'unknown';
+  const lastObservationStatus: SyStatus = binding
+    ? ({ fresh: 'matched', stale: 'stale', conflicted: 'conflict', unknown: 'unknown', unobserved: 'unknown' } as const)[binding.nativeHealth]
+    : routed?.phase === 'unknown' ? 'unknown'
+    : rows.some(row => row.status === 'conflict') ? 'conflict'
+    : rows.some(row => !row.nativeHealth || row.nativeHealth === 'unobserved' || row.nativeHealth === 'unknown') ? 'unknown'
+    : rows.some(row => row.nativeHealth === 'stale') ? 'stale'
+    : rows.length ? 'matched' : 'unknown';
+  const observationStatus = stale && lastObservationStatus === 'matched' ? 'stale' : lastObservationStatus;
+  const observedAt = binding?.nativeObservedAt ?? (rows.length === 1 ? rows[0].nativeObservedAt : undefined);
   const status: SyStatus = configOnly ? 'config_only' : routed?.phase === 'unknown' ? 'unknown' : rows[0]?.status ?? 'unknown';
   const label = configOnly ? '仅保存配置' : status === 'conflict' ? '设备规则被外部改动' : status === 'stale' ? '核对信息已过期' : status === 'unknown' ? '状态未知' : ackCount && ackCount < rows.length ? `${ackCount}/${rows.length} 个节点已生效` : status === 'confirmed' ? '已确认' : '等待节点生效';
   const ahead = desired && BigInt(desired) > BigInt(work.revision);
@@ -46,7 +54,7 @@ export function workPresentation(work: VerifiedWork, resourceId: string) {
     { key: 'committed', status: configOnly ? 'config_only' : 'confirmed', rev: work.revision },
     { key: 'target', status: desired ? configOnly ? 'config_only' : 'confirmed' : 'unknown', rev: desired, stateLabel: desired ? undefined : '状态未知' },
     { key: 'acked', status: ackStatus, rev: confirmedRevisions.length === 1 ? confirmedRevisions[0] : undefined, stateLabel: ackLabel, caption: rows.length ? `${ackCount}/${rows.length} 个节点已同步` : undefined },
-    { key: 'observed', status: observationStatus, stateLabel: observedLabel, caption: binding?.nativeObservedAt ? new Date(binding.nativeObservedAt).toLocaleString('zh-CN', { hour12: false }) : undefined },
+    { key: 'observed', status: observationStatus, stateLabel: observedLabel, caption: observedAt ? new Date(observedAt).toLocaleString('zh-CN', { hour12: false }) : undefined },
   ];
   const links: RailLink[] = [
     { kind: ahead ? 'offset' : 'continuous', note: ahead ? `目标已推进 +${BigInt(desired!) - BigInt(work.revision)}` : undefined },

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"reflect"
+	"slices"
 
 	"switchyard/internal/domain"
 	"switchyard/internal/inventory"
@@ -70,6 +71,12 @@ func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInvent
 	for _, item := range kernel.Interfaces {
 		byName[item.Interface.NativeName] = item
 	}
+	byDevice := map[string][]openwrt.InventoryInterface{}
+	for _, logical := range native.Interfaces {
+		if active := logical.Runtime; active != nil && active.L3Device != "" && active.Up && active.Available && !active.Pending {
+			byDevice[active.L3Device] = append(byDevice[active.L3Device], logical)
+		}
+	}
 	distribution := native.Distribution
 	if distribution == "" {
 		distribution = "OpenWrt"
@@ -89,6 +96,16 @@ func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInvent
 				}
 				if state.Up && state.Available && !state.Pending {
 					item.Link = device.Interface.Link
+					if logical.ConfigurationID != "" && !state.Dynamic {
+						if state.Protocol == "wireguard" && len(byDevice[state.L3Device]) == 1 {
+							item.WireGuard = device.Interface.WireGuard
+						}
+						for _, path := range device.Interface.EgressPaths {
+							if ownsOpenWrtEgressPath(logical, byDevice[state.L3Device], path) {
+								item.EgressPaths = append(item.EgressPaths, path)
+							}
+						}
+					}
 				}
 				continuity = device.Continuity
 			}
@@ -110,4 +127,22 @@ func projectOpenWrtInventory(native openwrt.NativeInventory, kernel NativeInvent
 		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: continuity, Interface: item})
 	}
 	return result
+}
+
+func ownsOpenWrtEgressPath(logical openwrt.InventoryInterface, peers []openwrt.InventoryInterface, path domain.InventoryEgressPath) bool {
+	if len(peers) == 1 {
+		return peers[0].Name == logical.Name
+	}
+	matched := 0
+	name := ""
+	for _, peer := range peers {
+		if slices.ContainsFunc(peer.DefaultRoutes, func(observed domain.InventoryEgressPath) bool {
+			return observed.Family == path.Family && observed.NativeDevice == path.NativeDevice && observed.Gateway == path.Gateway &&
+				observed.RoutingTable == path.RoutingTable && (observed.Metric == nil || path.Metric != nil && *observed.Metric == *path.Metric || path.Metric == nil && *observed.Metric == 0)
+		}) {
+			matched++
+			name = peer.Name
+		}
+	}
+	return matched == 1 && name == logical.Name
 }

@@ -43,6 +43,7 @@ paths:
                     type: string
                 - name: resourceId
                   in: query
+                  description: Omit to search only resources with an exact audit.list-events grant.
                   schema:
                     type: string
                 - name: pageSize
@@ -54,6 +55,43 @@ paths:
                   in: query
                   schema:
                     type: string
+                - name: subjectId
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: policyResourceId
+                  in: query
+                  schema:
+                    type: string
+                - name: actorId
+                  in: query
+                  schema:
+                    type: string
+                - name: from
+                  in: query
+                  description: |-
+                    RFC3339, inclusive start and exclusive end. Events without a recorded
+                     timestamp do not match a time filter.
+                  schema:
+                    type: string
+                - name: to
+                  in: query
+                  schema:
+                    type: string
+                - name: result
+                  in: query
+                  schema:
+                    enum:
+                        - AUDIT_RESULT_UNSPECIFIED
+                        - AUDIT_RESULT_COMMITTED
+                        - AUDIT_RESULT_REJECTED
+                        - AUDIT_RESULT_UNKNOWN
+                    type: string
+                    format: enum
             responses:
                 "200":
                     description: OK
@@ -233,6 +271,367 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetCurrentIntentResponse'
+    /v1/device-policy/egresses:
+        get:
+            tags:
+                - DevicePolicyService
+            operationId: DevicePolicyService_ListDevicePolicyEgresses
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DevicePolicyEgressCatalog'
+    /v1/device-policy/preview:
+        get:
+            tags:
+                - DevicePolicyService
+            operationId: DevicePolicyService_GetDevicePolicyPreview
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: preparationId
+                  in: query
+                  schema:
+                    type: string
+                - name: targetResourceId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DevicePolicyPreview'
+    /v1/device-policy/target:
+        get:
+            tags:
+                - DevicePolicyService
+            operationId: DevicePolicyService_GetDevicePolicyTarget
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: registrationId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DevicePolicyTargetRegistration'
+    /v1/device-policy/target:verify:
+        post:
+            tags:
+                - DevicePolicyService
+            operationId: DevicePolicyService_StartDevicePolicyTarget
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.StartDevicePolicyTargetRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DevicePolicyTargetRegistration'
+    /v1/device-policy:open:
+        post:
+            tags:
+                - DevicePolicyService
+            operationId: DevicePolicyService_OpenDevicePolicy
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.OpenDevicePolicyRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DevicePolicyState'
+    /v1/device-policy:prepare:
+        post:
+            tags:
+                - DevicePolicyService
+            operationId: DevicePolicyService_PrepareDevicePolicy
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PrepareDevicePolicyRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DevicePolicyPreview'
+    /v1/device-policy:prepareBatch:
+        post:
+            tags:
+                - DevicePolicyService
+            operationId: DevicePolicyService_PrepareDevicePolicyBatch
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PrepareDevicePolicyBatchRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DevicePolicyPreview'
+    /v1/device-policy:submit:
+        post:
+            tags:
+                - DevicePolicyService
+            operationId: DevicePolicyService_SubmitDevicePolicy
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SubmitDevicePolicyRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DevicePolicyInstallation'
+    /v1/dns-resolvers:
+        get:
+            tags:
+                - DnsRuntimeService
+            operationId: DnsRuntimeService_ListDnsResolvers
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: ingressPointId
+                  in: query
+                  schema:
+                    type: string
+                - name: sourceKind
+                  in: query
+                  schema:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                - name: sourceKey
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DnsResolverCatalog'
+    /v1/dns-runtime:
+        get:
+            tags:
+                - DnsRuntimeService
+            operationId: DnsRuntimeService_GetDnsRuntime
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: libraryId
+                  in: query
+                  schema:
+                    type: string
+                - name: groupId
+                  in: query
+                  schema:
+                    type: string
+                - name: revision
+                  in: query
+                  schema:
+                    type: string
+                - name: sha256
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  schema:
+                    type: string
+                - name: ingressPointId
+                  in: query
+                  schema:
+                    type: string
+                - name: sourceKind
+                  in: query
+                  schema:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                - name: sourceKey
+                  in: query
+                  schema:
+                    type: string
+                - name: resolverId
+                  in: query
+                  schema:
+                    type: string
+                - name: name
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DnsRuntimeDiagnostic'
+    /v1/egress-registration:
+        get:
+            tags:
+                - EgressRegistrationService
+            operationId: EgressRegistrationService_GetEgressRegistration
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                - name: revision
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.EgressRegistration'
+    /v1/egress-registration/references:
+        get:
+            tags:
+                - EgressRegistrationService
+            operationId: EgressRegistrationService_GetEgressReferences
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.EgressReferences'
+    /v1/egress-registration:update:
+        post:
+            tags:
+                - EgressRegistrationService
+            operationId: EgressRegistrationService_UpdateEgressRegistration
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.UpdateEgressRegistrationRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.EgressRegistration'
+    /v1/egress-registrations:
+        post:
+            tags:
+                - EgressRegistrationService
+            operationId: EgressRegistrationService_CreateEgressRegistration
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.CreateEgressRegistrationRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.EgressRegistration'
     /v1/egress-target:
         get:
             tags:
@@ -329,6 +728,49 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetIngressSubjectResponse'
+    /v1/intent/preparation:
+        get:
+            tags:
+                - NativePolicyPreparationService
+            operationId: NativePolicyPreparationService_GetPolicyPreparation
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+                - name: preparationId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PolicyPreparationView'
+    /v1/intent:prepare:
+        post:
+            tags:
+                - NativePolicyPreparationService
+            operationId: NativePolicyPreparationService_StartPolicyPreparation
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.StartPolicyPreparationRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PolicyPreparationView'
     /v1/intent:preview:
         post:
             tags:
@@ -421,6 +863,11 @@ paths:
                   in: query
                   schema:
                     type: string
+                - name: search
+                  in: query
+                  description: Optional name or IP search for SUBJECTS and CLIENTS, before paging.
+                  schema:
+                    type: string
             responses:
                 "200":
                     description: OK
@@ -428,6 +875,27 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.ListInventoryResponse'
+    /v1/inventory/client:register:
+        post:
+            tags:
+                - InventoryService
+            description: |-
+                Registers one independently identifiable client from a current signed
+                 observation. Requires an exact inventory.register-client node grant.
+            operationId: InventoryService_RegisterDiscoveredClient
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.RegisterDiscoveredClientRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.RegisterDiscoveredClientResponse'
     /v1/inventory/interface:confirm:
         post:
             tags:
@@ -503,6 +971,319 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetInventoryObservationResponse'
+    /v1/inventory/subject:rename:
+        post:
+            tags:
+                - InventoryService
+            description: |-
+                Renames a registered subject with an exact inventory.rename-subject grant
+                 on its node. The underlying registration proof is immutable.
+            operationId: InventoryService_UpdateIngressSubjectAlias
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.UpdateIngressSubjectAliasRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.UpdateIngressSubjectAliasResponse'
+    /v1/local-accounts:
+        get:
+            tags:
+                - LocalAccountService
+            operationId: LocalAccountService_ListLocalAccounts
+            parameters:
+                - name: pageToken
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListLocalAccountsResponse'
+    /v1/local-accounts:create:
+        post:
+            tags:
+                - LocalAccountService
+            operationId: LocalAccountService_CreateLocalAccount
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.CreateLocalAccountRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.LocalAccountResponse'
+    /v1/local-accounts:resetPassword:
+        post:
+            tags:
+                - LocalAccountService
+            operationId: LocalAccountService_ResetLocalAccountPassword
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.ResetLocalAccountPasswordRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.LocalAccountResponse'
+    /v1/local-accounts:setEnabled:
+        post:
+            tags:
+                - LocalAccountService
+            operationId: LocalAccountService_SetLocalAccountEnabled
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SetLocalAccountEnabledRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.LocalAccountResponse'
+    /v1/native-import/egresses:
+        get:
+            tags:
+                - NativePolicyImportService
+            operationId: NativePolicyImportService_ListNativeImportEgresses
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListNativeImportEgressesResponse'
+    /v1/native-import/job:
+        get:
+            tags:
+                - NativePolicyImportService
+            operationId: NativePolicyImportService_GetNativePolicyImport
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: jobId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.NativePolicyImportView'
+    /v1/native-import/jobs:
+        post:
+            tags:
+                - NativePolicyImportService
+            operationId: NativePolicyImportService_StartNativePolicyImport
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.StartNativePolicyImportRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.NativePolicyImportView'
+    /v1/native-import/sources:
+        get:
+            tags:
+                - NativePolicyImportService
+            operationId: NativePolicyImportService_ListNativeImportSources
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: nodeId
+                  in: query
+                  schema:
+                    type: string
+                - name: namespaceId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListNativeImportSourcesResponse'
+    /v1/node-enrollment:
+        get:
+            tags:
+                - NodeEnrollmentService
+            operationId: NodeEnrollmentService_GetNodeEnrollment
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: enrollmentId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.NodeEnrollmentView'
+    /v1/node-enrollment:cancel:
+        post:
+            tags:
+                - NodeEnrollmentService
+            operationId: NodeEnrollmentService_CancelNodeEnrollment
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.CancelNodeEnrollmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.NodeEnrollmentView'
+    /v1/node-enrollment:previewRetirement:
+        post:
+            tags:
+                - NodeRetirementService
+            operationId: NodeRetirementService_PreviewNodeRetirement
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PreviewNodeRetirementRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.NodeRetirementPreview'
+    /v1/node-enrollment:redeem:
+        post:
+            tags:
+                - NodeBootstrapService
+            description: |-
+                Uses direct HTTPS and the short-lived enrollment credential, without a
+                 user session or an existing node certificate.
+            operationId: NodeBootstrapService_RedeemNodeEnrollment
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.RedeemNodeEnrollmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.NodeCredential'
+    /v1/node-enrollment:retire:
+        post:
+            tags:
+                - NodeRetirementService
+            operationId: NodeRetirementService_RetireNode
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.RetireNodeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.NodeRetirementResult'
+    /v1/node-enrollments:
+        post:
+            tags:
+                - NodeEnrollmentService
+            operationId: NodeEnrollmentService_CreateNodeEnrollment
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.CreateNodeEnrollmentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.CreateNodeEnrollmentResponse'
+    /v1/object-libraries:
+        post:
+            tags:
+                - ObjectLibraryLifecycleService
+            operationId: ObjectLibraryLifecycleService_CreateObjectLibrary
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.CreateObjectLibraryRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ObjectLibraryMetadata'
     /v1/object-library:
         get:
             tags:
@@ -530,6 +1311,135 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.GetObjectLibraryResponse'
+    /v1/object-library/dns-sources:
+        get:
+            tags:
+                - DnsRuleSourceService
+            operationId: DnsRuleSourceService_GetDnsRuleSources
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: libraryId
+                  in: query
+                  schema:
+                    type: string
+                - name: generation
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DnsRuleSourceSnapshot'
+    /v1/object-library/dns-sources:preview:
+        post:
+            tags:
+                - DnsRuleSourceService
+            operationId: DnsRuleSourceService_PreviewDnsRuleSource
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PreviewDnsRuleSourceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DnsRuleSourcePreview'
+    /v1/object-library/dns-sources:save:
+        post:
+            tags:
+                - DnsRuleSourceService
+            operationId: DnsRuleSourceService_SaveDnsRuleSource
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SaveDnsRuleSourceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DnsRuleSourceSnapshot'
+    /v1/object-library/domain-groups:
+        get:
+            tags:
+                - DnsDomainGroupService
+            operationId: DnsDomainGroupService_GetDnsDomainGroups
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: libraryId
+                  in: query
+                  schema:
+                    type: string
+                - name: groupId
+                  in: query
+                  schema:
+                    type: string
+                - name: revision
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DnsDomainGroupCatalog'
+    /v1/object-library/domain-groups:save:
+        post:
+            tags:
+                - DnsDomainGroupService
+            operationId: DnsDomainGroupService_SaveDnsDomainGroup
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SaveDnsDomainGroupRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.DnsDomainGroup'
+    /v1/object-library/metadata:
+        get:
+            tags:
+                - ObjectLibraryLifecycleService
+            operationId: ObjectLibraryLifecycleService_GetObjectLibraryMetadata
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: libraryId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ObjectLibraryMetadata'
     /v1/object-library/sources:
         get:
             tags:
@@ -569,6 +1479,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.PreviewObjectLibraryResponse'
+    /v1/object-library:rename:
+        post:
+            tags:
+                - ObjectLibraryLifecycleService
+            operationId: ObjectLibraryLifecycleService_RenameObjectLibrary
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.RenameObjectLibraryRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ObjectLibraryMetadata'
     /v1/object-library:submit:
         post:
             tags:
@@ -587,6 +1515,63 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.SubmitObjectLibraryResponse'
+    /v1/policy-package:
+        get:
+            tags:
+                - PolicyPackageService
+            operationId: PolicyPackageService_GetPolicyPackage
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: resourceId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PolicyPackage'
+    /v1/policy-package:update:
+        post:
+            tags:
+                - PolicyPackageService
+            operationId: PolicyPackageService_UpdatePolicyPackage
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.UpdatePolicyPackageRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PolicyPackage'
+    /v1/policy-packages:
+        post:
+            tags:
+                - PolicyPackageService
+            operationId: PolicyPackageService_CreatePolicyPackage
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.CreatePolicyPackageRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PolicyPackage'
     /v1/role-binding:
         get:
             tags:
@@ -682,6 +1667,142 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/switchyard.v1.BatchGetRoleBindingsResponse'
+    /v1/tenant-members:
+        get:
+            tags:
+                - TenantMemberService
+            operationId: TenantMemberService_ListTenantMembers
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ListTenantMembersResponse'
+    /v1/tenant-members:preview:
+        post:
+            tags:
+                - TenantMemberService
+            operationId: TenantMemberService_PreviewTenantMemberChange
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PreviewTenantMemberChangeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.PreviewTenantMemberChangeResponse'
+    /v1/tenant-members:submit:
+        post:
+            tags:
+                - TenantMemberService
+            operationId: TenantMemberService_SubmitTenantMemberChange
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.SubmitTenantMemberChangeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.SubmitTenantMemberChangeResponse'
+    /v1/topology-links:
+        get:
+            tags:
+                - TopologyLinkService
+            operationId: TopologyLinkService_ListTopologyLinks
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.TopologyLinkCatalog'
+    /v1/topology-path:
+        get:
+            tags:
+                - TopologyPathService
+            operationId: TopologyPathService_GetObservedTopologyPath
+            parameters:
+                - name: tenantId
+                  in: query
+                  schema:
+                    type: string
+                - name: subjectId
+                  in: query
+                  schema:
+                    type: string
+                - name: egressId
+                  in: query
+                  schema:
+                    type: string
+                - name: source
+                  in: query
+                  schema:
+                    type: string
+                - name: destination
+                  in: query
+                  schema:
+                    type: string
+                - name: protocol
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: destinationPort
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: packetLength
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ObservedTopologyPath'
+    /v1/topology-path:prepare:
+        post:
+            tags:
+                - TopologyPathService
+            operationId: TopologyPathService_PrepareObservedTopologyPath
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/switchyard.v1.PrepareObservedTopologyPathRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/switchyard.v1.ObservedTopologyPathPreparation'
 components:
     schemas:
         switchyard.v1.AuditAuthorization:
@@ -706,7 +1827,9 @@ components:
             properties:
                 eventId:
                     type: string
-                    description: The ID of a successful event is also its Work ID.
+                    description: |-
+                        A successful publication's event ID is its Work ID. Other successful
+                         mutations can have an event ID without a Work.
                 tenantId:
                     type: string
                 resourceId:
@@ -724,6 +1847,7 @@ components:
                         - AUDIT_MUTATION_ROLE_BINDING
                         - AUDIT_MUTATION_OBJECT_LIBRARY
                         - AUDIT_MUTATION_EGRESS_TARGET
+                        - AUDIT_MUTATION_CLIENT_REGISTRATION
                     type: string
                     format: enum
                 result:
@@ -755,6 +1879,16 @@ components:
                     type: string
                 fault:
                     $ref: '#/components/schemas/switchyard.v1.AuditFault'
+                occurredAt:
+                    type: string
+                nodeId:
+                    type: string
+                subjectId:
+                    type: string
+                policyResourceId:
+                    type: string
+                actorDisplayName:
+                    type: string
         switchyard.v1.AuditFault:
             type: object
             properties:
@@ -784,6 +1918,16 @@ components:
                     description: |-
                         Independent authorized point reads in request order, not an atomic
                          snapshot. Opening an editor must reread the exact binding.
+        switchyard.v1.CancelNodeEnrollmentRequest:
+            required:
+                - tenantId
+                - enrollmentId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                enrollmentId:
+                    type: string
         switchyard.v1.CommitWorkSummary:
             type: object
             properties:
@@ -887,6 +2031,530 @@ components:
                     description: Empty when no independent alias has been configured; display the ID.
                 authorizationRevision:
                     type: string
+        switchyard.v1.CreateEgressRegistrationRequest:
+            required:
+                - tenantId
+                - operationId
+                - name
+                - selection
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                operationId:
+                    type: string
+                name:
+                    type: string
+                selection:
+                    $ref: '#/components/schemas/switchyard.v1.EgressRegistrationSelection'
+        switchyard.v1.CreateLocalAccountRequest:
+            required:
+                - username
+                - password
+                - operationId
+            type: object
+            properties:
+                username:
+                    type: string
+                password:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.CreateNodeEnrollmentRequest:
+            required:
+                - tenantId
+                - nodeAlias
+                - platform
+                - namespaceId
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeAlias:
+                    type: string
+                platform:
+                    enum:
+                        - NODE_ENROLLMENT_PLATFORM_UNSPECIFIED
+                        - NODE_ENROLLMENT_PLATFORM_LINUX
+                        - NODE_ENROLLMENT_PLATFORM_OPENWRT
+                        - NODE_ENROLLMENT_PLATFORM_OPNSENSE
+                    type: string
+                    format: enum
+                namespaceId:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.CreateNodeEnrollmentResponse:
+            type: object
+            properties:
+                enrollment:
+                    $ref: '#/components/schemas/switchyard.v1.NodeEnrollmentView'
+                credential:
+                    type: string
+                    description: Returns only on creation; read or exact operation retry cannot reveal it.
+                controllerUrl:
+                    type: string
+                packages:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NodeEnrollmentPackage'
+                controllerCaPem:
+                    type: string
+                    description: Optional public trust bundle for a private controller CA.
+        switchyard.v1.CreateObjectLibraryRequest:
+            required:
+                - tenantId
+                - name
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                name:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.CreatePolicyPackageRequest:
+            required:
+                - tenantId
+                - operationId
+                - name
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                operationId:
+                    type: string
+                name:
+                    type: string
+                sourceResourceId:
+                    type: string
+                    description: Supply all three fields to copy the exact saved draft or published revision.
+                sourceRevision:
+                    type: string
+                sourceSha256:
+                    type: string
+        switchyard.v1.DevicePolicyBatchRow:
+            required:
+                - subject
+                - binding
+                - expectedRoleRevision
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                binding:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingConfig'
+                expectedRoleRevision:
+                    type: string
+        switchyard.v1.DevicePolicyEgressCatalog:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                egresses:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DevicePolicyEgressOption'
+        switchyard.v1.DevicePolicyEgressOption:
+            type: object
+            properties:
+                egressId:
+                    type: string
+                name:
+                    type: string
+                addressFamilies:
+                    type: array
+                    items:
+                        type: string
+        switchyard.v1.DevicePolicyInstallation:
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                workId:
+                    type: string
+                revision:
+                    type: string
+                planHash:
+                    type: string
+        switchyard.v1.DevicePolicyPreview:
+            type: object
+            properties:
+                preparationId:
+                    type: string
+                targetResourceId:
+                    type: string
+                state:
+                    type: string
+                expiresAt:
+                    type: string
+                failureCode:
+                    type: string
+                planHash:
+                    type: string
+        switchyard.v1.DevicePolicyState:
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                preparationAvailable:
+                    type: boolean
+                nodeRevision:
+                    type: string
+                roleRevision:
+                    type: string
+                binding:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingConfig'
+                installation:
+                    $ref: '#/components/schemas/switchyard.v1.DevicePolicyInstallation'
+                namespaceId:
+                    type: string
+                trafficScope:
+                    $ref: '#/components/schemas/switchyard.v1.DevicePolicyTrafficScope'
+                targetVerificationAvailable:
+                    type: boolean
+        switchyard.v1.DevicePolicyTargetRegistration:
+            type: object
+            properties:
+                registrationId:
+                    type: string
+                state:
+                    type: string
+                failureCode:
+                    type: string
+                expiresAt:
+                    type: string
+        switchyard.v1.DevicePolicyTrafficScope:
+            type: object
+            properties:
+                internetDestinations:
+                    type: array
+                    items:
+                        type: string
+                internalDestinations:
+                    type: array
+                    items:
+                        type: string
+                managementDestinations:
+                    type: array
+                    items:
+                        type: string
+        switchyard.v1.DnsDomainGroup:
+            type: object
+            properties:
+                summary:
+                    $ref: '#/components/schemas/switchyard.v1.DnsDomainGroupSummary'
+                patterns:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsRuleSourcePattern'
+                sources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsDomainGroupSourceReference'
+                savedAt:
+                    type: string
+        switchyard.v1.DnsDomainGroupCatalog:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsDomainGroupSummary'
+                detail:
+                    $ref: '#/components/schemas/switchyard.v1.DnsDomainGroup'
+        switchyard.v1.DnsDomainGroupReference:
+            required:
+                - tenantId
+                - libraryId
+                - groupId
+                - revision
+                - sha256
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                groupId:
+                    type: string
+                revision:
+                    type: string
+                sha256:
+                    type: string
+        switchyard.v1.DnsDomainGroupSourceReference:
+            required:
+                - sourceId
+                - generation
+                - sha256
+            type: object
+            properties:
+                sourceId:
+                    type: string
+                generation:
+                    type: string
+                sha256:
+                    type: string
+        switchyard.v1.DnsDomainGroupSummary:
+            type: object
+            properties:
+                reference:
+                    $ref: '#/components/schemas/switchyard.v1.DnsDomainGroupReference'
+                name:
+                    type: string
+                included:
+                    type: integer
+                    format: uint32
+                excluded:
+                    type: integer
+                    format: uint32
+        switchyard.v1.DnsResolverCatalog:
+            type: object
+            properties:
+                state:
+                    type: string
+                    description: reported, stale, or unavailable.
+                reason:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsResolverSummary'
+        switchyard.v1.DnsResolverSummary:
+            type: object
+            properties:
+                resolverId:
+                    type: string
+                backend:
+                    type: string
+                state:
+                    type: string
+                    description: observed (at least one group had fresh native readback), stale, or unavailable.
+                reason:
+                    type: string
+                observedAt:
+                    type: string
+        switchyard.v1.DnsRuleSourcePattern:
+            type: object
+            properties:
+                kind:
+                    type: string
+                name:
+                    type: string
+                excluded:
+                    type: boolean
+        switchyard.v1.DnsRuleSourcePreview:
+            type: object
+            properties:
+                baseGeneration:
+                    type: string
+                previewToken:
+                    type: string
+                expiresAt:
+                    type: string
+                before:
+                    $ref: '#/components/schemas/switchyard.v1.DnsRuleSourceSummary'
+                after:
+                    $ref: '#/components/schemas/switchyard.v1.DnsRuleSourceSummary'
+                added:
+                    type: integer
+                    format: uint32
+                removed:
+                    type: integer
+                    format: uint32
+                addedExamples:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsRuleSourcePattern'
+                removedExamples:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsRuleSourcePattern'
+        switchyard.v1.DnsRuleSourceSnapshot:
+            type: object
+            properties:
+                generation:
+                    type: string
+                savedAt:
+                    type: string
+                sources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsRuleSourceSummary'
+                httpsImportAvailable:
+                    type: boolean
+        switchyard.v1.DnsRuleSourceSummary:
+            type: object
+            properties:
+                sourceId:
+                    type: string
+                format:
+                    type: string
+                upstreamVersion:
+                    type: string
+                sha256:
+                    type: string
+                included:
+                    type: integer
+                    format: uint32
+                excluded:
+                    type: integer
+                    format: uint32
+                httpsHost:
+                    type: string
+                signatureVerified:
+                    type: boolean
+        switchyard.v1.DnsRuntimeAddressFamily:
+            type: object
+            properties:
+                family:
+                    type: string
+                expiry:
+                    type: string
+                memberCount:
+                    type: integer
+                    format: uint32
+                sampleTruncated:
+                    type: boolean
+                members:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsRuntimeMember'
+        switchyard.v1.DnsRuntimeDiagnostic:
+            type: object
+            properties:
+                state:
+                    type: string
+                    description: observed, stale or unavailable.
+                reason:
+                    type: string
+                backend:
+                    type: string
+                resolverId:
+                    type: string
+                observedAt:
+                    type: string
+                freshUntil:
+                    type: string
+                name:
+                    type: string
+                    description: |-
+                        The optional name describes configured group matching only. Native
+                         address sets below represent the whole group, not this name's answers.
+                nameMatch:
+                    type: string
+                addressFamilies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsRuntimeAddressFamily'
+        switchyard.v1.DnsRuntimeMember:
+            type: object
+            properties:
+                address:
+                    type: string
+                expiresAt:
+                    type: string
+                    description: Present only if native readback supplies the member deadline.
+        switchyard.v1.EgressDeviceReference:
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                ingressPointId:
+                    type: string
+                subjectId:
+                    type: string
+                name:
+                    type: string
+        switchyard.v1.EgressPolicyReference:
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                name:
+                    type: string
+                draftRevision:
+                    type: string
+                publishedRevision:
+                    type: string
+        switchyard.v1.EgressReferences:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                revision:
+                    type: string
+                inUse:
+                    type: boolean
+                hasHiddenReferences:
+                    type: boolean
+                    description: Reference details are returned only for scopes the caller can read.
+                policies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressPolicyReference'
+                devices:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.EgressDeviceReference'
+        switchyard.v1.EgressRegistration:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                egressId:
+                    type: string
+                name:
+                    type: string
+                revision:
+                    type: string
+                archived:
+                    type: boolean
+                selection:
+                    $ref: '#/components/schemas/switchyard.v1.EgressRegistrationSelection'
+                observedPaths:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.InventoryObservedEgressPath'
+                observedAt:
+                    type: string
+                nativeName:
+                    type: string
+                nativeConfigurationId:
+                    type: string
+                effect:
+                    type: string
+            description: |-
+                Registering an observed path stores evidence for this setting only.
+                 Installation and routing leases use a separate publication lifecycle.
+        switchyard.v1.EgressRegistrationSelection:
+            required:
+                - interface
+                - observationSha256
+                - confirmationRevision
+                - pathIds
+            type: object
+            properties:
+                interface:
+                    $ref: '#/components/schemas/switchyard.v1.EgressTargetInterface'
+                observationSha256:
+                    type: string
+                confirmationRevision:
+                    type: string
+                pathIds:
+                    type: array
+                    items:
+                        type: string
         switchyard.v1.EgressTargetCandidate:
             required:
                 - candidateId
@@ -1170,6 +2838,36 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.ObjectLibrarySourceOption'
+        switchyard.v1.GetObservedTopologyPathRequest:
+            required:
+                - tenantId
+                - subjectId
+                - egressId
+                - source
+                - destination
+                - protocol
+                - packetLength
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                subjectId:
+                    type: string
+                egressId:
+                    type: string
+                source:
+                    type: string
+                destination:
+                    type: string
+                protocol:
+                    type: integer
+                    format: uint32
+                destinationPort:
+                    type: integer
+                    format: uint32
+                packetLength:
+                    type: integer
+                    format: uint32
         switchyard.v1.GetRoleBindingResponse:
             type: object
             properties:
@@ -1221,6 +2919,18 @@ components:
                         - MANAGEMENT_STATE_MANAGED
                     type: string
                     format: enum
+                aliasRevision:
+                    type: string
+                    description: Zero uses the original registration's alias.
+                observedAddresses:
+                    type: array
+                    items:
+                        type: string
+                    description: Present when a catalogue row is associated with a current observation.
+                observedName:
+                    type: string
+                registeredClient:
+                    type: boolean
             description: IngressSubject is scoped to an ingress point, not a global device identity.
         switchyard.v1.InventoryCatalogItem:
             type: object
@@ -1308,6 +3018,21 @@ components:
                 requiresIdentityConfirmation:
                     type: boolean
                     description: No current native identity has been confirmed for this candidate.
+                registeredEgressId:
+                    type: string
+                    description: |-
+                        Optional display metadata from an independently authorized registration
+                         whose fresh native path resolves uniquely to this exact candidate/lease.
+                         Submit edits with egress_id (and the scoped candidate fields), never this ID.
+                registeredEgressAlias:
+                    type: string
+                registeredEgressRevision:
+                    type: string
+                policySelectable:
+                    type: boolean
+                    description: |-
+                        The frozen input permits this candidate to be selected for policy.
+                         Availability for a particular device is established at preview time.
         switchyard.v1.InventoryInterfaceConfirmation:
             type: object
             properties:
@@ -1384,6 +3109,12 @@ components:
                     type: string
                 namespaceId:
                     type: string
+                alias:
+                    type: string
+                platform:
+                    type: string
+                connectionState:
+                    type: string
         switchyard.v1.InventoryObservationMetadata:
             type: object
             properties:
@@ -1438,6 +3169,23 @@ components:
                 nativeVersion:
                     type: string
                     description: Empty in legacy observations means unknown; never infer a supported build.
+        switchyard.v1.InventoryObservedEgressPath:
+            type: object
+            properties:
+                observationId:
+                    type: string
+                family:
+                    type: string
+                nativeDevice:
+                    type: string
+                gateway:
+                    type: string
+                routingTable:
+                    type: integer
+                    format: uint32
+                metric:
+                    type: integer
+                    format: uint32
         switchyard.v1.InventoryObservedInterface:
             type: object
             properties:
@@ -1457,6 +3205,13 @@ components:
                     allOf:
                         - $ref: '#/components/schemas/switchyard.v1.InventoryInterfaceIdentityResolution'
                     description: Explicit consent is separate from the immutable node-reported identity.
+                egressPaths:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.InventoryObservedEgressPath'
+                    description: |-
+                        Signed native default routes for a currently confirmed interface. They
+                         are read-only observations and carry no reachability or installation lease.
         switchyard.v1.ListAuditEventsResponse:
             type: object
             properties:
@@ -1466,6 +3221,7 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.AuditEvent'
                 nextPageToken:
                     type: string
+                    description: A bounded search page can be empty while more history remains.
         switchyard.v1.ListCommitWorkResponse:
             type: object
             properties:
@@ -1538,6 +3294,114 @@ components:
                     description: |-
                         Present only for CLIENTS. Retained even for complete empty sources, so
                          consumers can distinguish disabled collection from no observed clients.
+        switchyard.v1.ListLocalAccountsResponse:
+            type: object
+            properties:
+                accounts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.LocalAccount'
+                nextPageToken:
+                    type: string
+                credentialOperationsAvailable:
+                    type: boolean
+        switchyard.v1.ListNativeImportEgressesResponse:
+            type: object
+            properties:
+                egresses:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NativeImportEgressOption'
+        switchyard.v1.ListNativeImportSourcesResponse:
+            type: object
+            properties:
+                sources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NativePolicyImportSource'
+                connected:
+                    type: boolean
+        switchyard.v1.ListTenantMembersResponse:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                authorizationRevision:
+                    type: string
+                members:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.TenantMember'
+        switchyard.v1.LocalAccount:
+            type: object
+            properties:
+                actorId:
+                    type: string
+                username:
+                    type: string
+                state:
+                    type: string
+                credentialVersion:
+                    type: string
+                installationOwner:
+                    type: boolean
+        switchyard.v1.LocalAccountResponse:
+            type: object
+            properties:
+                account:
+                    $ref: '#/components/schemas/switchyard.v1.LocalAccount'
+        switchyard.v1.NativeImportEgressOption:
+            type: object
+            properties:
+                id:
+                    type: string
+        switchyard.v1.NativeImportPortRange:
+            type: object
+            properties:
+                first:
+                    type: integer
+                    format: uint32
+                last:
+                    type: integer
+                    format: uint32
+        switchyard.v1.NativeImportRuleSummary:
+            type: object
+            properties:
+                sources:
+                    type: array
+                    items:
+                        type: string
+                destinations:
+                    type: array
+                    items:
+                        type: string
+                protocols:
+                    type: array
+                    items:
+                        type: integer
+                        format: uint32
+                destinationPorts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NativeImportPortRange'
+                egressId:
+                    type: string
+        switchyard.v1.NativeImportSelectionRow:
+            type: object
+            properties:
+                selectionId:
+                    type: string
+                position:
+                    type: integer
+                    format: uint32
+                rules:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NativeImportRuleSummary'
+                summaryKind:
+                    type: string
+                copyable:
+                    type: boolean
         switchyard.v1.NativeInventoryClient:
             type: object
             properties:
@@ -1635,6 +3499,138 @@ components:
                     type: string
                     description: Observation alone never makes an interface managed.
                     format: enum
+        switchyard.v1.NativePolicyImportSource:
+            type: object
+            properties:
+                sourceId:
+                    type: string
+                format:
+                    type: string
+        switchyard.v1.NativePolicyImportView:
+            type: object
+            properties:
+                jobId:
+                    type: string
+                state:
+                    type: string
+                    description: queued, ready, unavailable, unsupported, stale, expired, or mapping-unavailable.
+                format:
+                    type: string
+                catalogSha256:
+                    type: string
+                rows:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NativeImportSelectionRow'
+                unavailableCount:
+                    type: integer
+                    format: uint32
+                candidateJson:
+                    type: string
+                    description: Proposed draft only. Saving uses the policy package revision precondition.
+                    format: bytes
+                candidateSha256:
+                    type: string
+                baseRevision:
+                    type: string
+        switchyard.v1.NodeCredential:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                authorityId:
+                    type: string
+                authorityEpoch:
+                    type: string
+                authorityGeneration:
+                    type: string
+                certificatePem:
+                    type: string
+                expiresAt:
+                    type: string
+                inventoryEndpoint:
+                    type: string
+        switchyard.v1.NodeEnrollmentPackage:
+            type: object
+            properties:
+                os:
+                    type: string
+                architecture:
+                    type: string
+                path:
+                    type: string
+                sha256:
+                    type: string
+        switchyard.v1.NodeEnrollmentView:
+            type: object
+            properties:
+                enrollmentId:
+                    type: string
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                nodeAlias:
+                    type: string
+                platform:
+                    enum:
+                        - NODE_ENROLLMENT_PLATFORM_UNSPECIFIED
+                        - NODE_ENROLLMENT_PLATFORM_LINUX
+                        - NODE_ENROLLMENT_PLATFORM_OPENWRT
+                        - NODE_ENROLLMENT_PLATFORM_OPNSENSE
+                    type: string
+                    format: enum
+                state:
+                    type: string
+                    description: waiting, expired, cancelled, connected, ready, credential-expired, or disabled.
+                expiresAt:
+                    type: string
+                credentialExpiresAt:
+                    type: string
+        switchyard.v1.NodeRetirementBlocker:
+            type: object
+            properties:
+                reason:
+                    type: string
+                count:
+                    type: integer
+                    format: uint32
+        switchyard.v1.NodeRetirementPreview:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                canRetire:
+                    type: boolean
+                blockers:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.NodeRetirementBlocker'
+                planDigest:
+                    type: string
+        switchyard.v1.NodeRetirementResult:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                state:
+                    type: string
+                cleanupState:
+                    type: string
         switchyard.v1.ObjectLibraryAddressGroup:
             required:
                 - id
@@ -1695,6 +3691,10 @@ components:
                     items:
                         $ref: '#/components/schemas/switchyard.v1.ObjectLibraryRuleSource'
                     maxItems: 64
+                serviceGroups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryServiceGroup'
             additionalProperties: false
         switchyard.v1.ObjectLibraryGroupChange:
             type: object
@@ -1709,6 +3709,24 @@ components:
                         - OBJECT_LIBRARY_CHANGE_KIND_REMOVED
                     type: string
                     format: enum
+                groupKind:
+                    type: string
+                    description: Omitted for older address and external-source changes.
+                groupName:
+                    type: string
+        switchyard.v1.ObjectLibraryMetadata:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                resourceId:
+                    type: string
+                name:
+                    type: string
+                metadataRevision:
+                    type: string
         switchyard.v1.ObjectLibraryRuleSource:
             required:
                 - sourceId
@@ -1733,6 +3751,38 @@ components:
                     type: string
                     pattern: '^[0-9a-f]{64}$'
             additionalProperties: false
+        switchyard.v1.ObjectLibraryServiceGroup:
+            required:
+                - id
+                - name
+                - protocols
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                protocols:
+                    type: array
+                    items:
+                        type: integer
+                        format: uint32
+                destinationPorts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObjectLibraryServicePort'
+        switchyard.v1.ObjectLibraryServicePort:
+            required:
+                - first
+                - last
+            type: object
+            properties:
+                first:
+                    type: integer
+                    format: uint32
+                last:
+                    type: integer
+                    format: uint32
         switchyard.v1.ObjectLibrarySourceOption:
             type: object
             properties:
@@ -1746,6 +3796,152 @@ components:
                     type: integer
                     format: uint32
             description: Imported source choices, never arbitrary browser-supplied source content.
+        switchyard.v1.ObservedTopologyLink:
+            type: object
+            properties:
+                id:
+                    type: string
+                family:
+                    type: string
+                kind:
+                    type: string
+                left:
+                    $ref: '#/components/schemas/switchyard.v1.TopologyLinkEndpoint'
+                right:
+                    $ref: '#/components/schemas/switchyard.v1.TopologyLinkEndpoint'
+                verifiedUntil:
+                    type: string
+        switchyard.v1.ObservedTopologyPath:
+            type: object
+            properties:
+                state:
+                    type: string
+                    description: |-
+                        observed or unavailable. An observed path is a read-only forwarding
+                         witness. It does not grant a release or assert end-to-end connectivity.
+                reason:
+                    type: string
+                verifiedUntil:
+                    type: string
+                forward:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObservedTopologyPathHop'
+                reply:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObservedTopologyPathHop'
+        switchyard.v1.ObservedTopologyPathHop:
+            type: object
+            properties:
+                fromNodeId:
+                    type: string
+                fromNamespaceId:
+                    type: string
+                toNodeId:
+                    type: string
+                toNamespaceId:
+                    type: string
+                linkId:
+                    type: string
+        switchyard.v1.ObservedTopologyPathPreparation:
+            type: object
+            properties:
+                path:
+                    $ref: '#/components/schemas/switchyard.v1.ObservedTopologyPath'
+                inputGeneration:
+                    type: string
+                    description: |-
+                        The exact input for normal policy preview and submit. This operation
+                         publishes no policy, Work or installation.
+        switchyard.v1.OpenDevicePolicyRequest:
+            required:
+                - subject
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+        switchyard.v1.PolicyPackage:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                name:
+                    type: string
+                revision:
+                    type: string
+                    description: Independent revision of the saved draft. 0 means it has no draft yet.
+                draftJson:
+                    type: string
+                    format: bytes
+                draftSha256:
+                    type: string
+                archived:
+                    type: boolean
+                publishedRevision:
+                    type: string
+        switchyard.v1.PolicyPreparationView:
+            type: object
+            properties:
+                preparationId:
+                    type: string
+                state:
+                    type: string
+                nodeId:
+                    type: string
+                expiresAt:
+                    type: string
+                failureCode:
+                    type: string
+        switchyard.v1.PrepareDevicePolicyBatchRequest:
+            required:
+                - rows
+                - expectedNodeRevision
+                - operationId
+            type: object
+            properties:
+                rows:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DevicePolicyBatchRow'
+                expectedNodeRevision:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.PrepareDevicePolicyRequest:
+            required:
+                - subject
+                - binding
+                - expectedNodeRevision
+                - expectedRoleRevision
+                - operationId
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                binding:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingConfig'
+                expectedNodeRevision:
+                    type: string
+                expectedRoleRevision:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.PrepareObservedTopologyPathRequest:
+            required:
+                - path
+                - resourceId
+                - expectedRevision
+            type: object
+            properties:
+                path:
+                    $ref: '#/components/schemas/switchyard.v1.GetObservedTopologyPathRequest'
+                resourceId:
+                    type: string
+                expectedRevision:
+                    type: string
         switchyard.v1.PreviewAction:
             type: object
             properties:
@@ -1795,6 +3991,38 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.PreviewRuleChange'
                 policyImpact:
                     $ref: '#/components/schemas/switchyard.v1.PreviewPolicyImpact'
+        switchyard.v1.PreviewDnsRuleSourceRequest:
+            required:
+                - tenantId
+                - libraryId
+                - expectedGeneration
+                - sourceId
+                - format
+                - upstreamVersion
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                expectedGeneration:
+                    type: string
+                sourceId:
+                    type: string
+                format:
+                    type: string
+                upstreamVersion:
+                    type: string
+                expectedSha256:
+                    type: string
+                upload:
+                    type: string
+                    format: bytes
+                url:
+                    type: string
+                signature:
+                    type: string
+                    format: bytes
         switchyard.v1.PreviewEgressTargetRequest:
             required:
                 - tenantId
@@ -1970,6 +4198,19 @@ components:
                         $ref: '#/components/schemas/switchyard.v1.PreviewPortRange'
                 negateDestinationPorts:
                     type: boolean
+        switchyard.v1.PreviewNodeRetirementRequest:
+            required:
+                - tenantId
+                - nodeId
+                - namespaceId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
         switchyard.v1.PreviewObjectLibraryRequest:
             required:
                 - tenantId
@@ -2151,6 +4392,155 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.PreviewAddressSource'
+        switchyard.v1.PreviewTenantMemberChangeRequest:
+            required:
+                - change
+            type: object
+            properties:
+                change:
+                    $ref: '#/components/schemas/switchyard.v1.TenantMemberChange'
+        switchyard.v1.PreviewTenantMemberChangeResponse:
+            type: object
+            properties:
+                planDigest:
+                    type: string
+                before:
+                    $ref: '#/components/schemas/switchyard.v1.TenantMember'
+                after:
+                    $ref: '#/components/schemas/switchyard.v1.TenantMember'
+        switchyard.v1.RedeemNodeEnrollmentRequest:
+            required:
+                - tenantId
+                - enrollmentId
+                - credential
+                - platform
+                - csrDer
+                - receiptPublicKey
+                - receiptKeyProof
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                enrollmentId:
+                    type: string
+                credential:
+                    type: string
+                platform:
+                    enum:
+                        - NODE_ENROLLMENT_PLATFORM_UNSPECIFIED
+                        - NODE_ENROLLMENT_PLATFORM_LINUX
+                        - NODE_ENROLLMENT_PLATFORM_OPENWRT
+                        - NODE_ENROLLMENT_PLATFORM_OPNSENSE
+                    type: string
+                    format: enum
+                csrDer:
+                    type: string
+                    format: bytes
+                receiptPublicKey:
+                    type: string
+                    format: bytes
+                receiptKeyProof:
+                    type: string
+                    format: bytes
+        switchyard.v1.RegisterDiscoveredClientRequest:
+            required:
+                - tenantId
+                - nodeId
+                - namespaceId
+                - ingressPointId
+                - sourceKind
+                - sourceKey
+                - candidateId
+                - observationSha256
+                - alias
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                ingressPointId:
+                    type: string
+                sourceKind:
+                    enum:
+                        - INVENTORY_SOURCE_KIND_UNSPECIFIED
+                        - INVENTORY_SOURCE_KIND_LINUX_NETLINK
+                        - INVENTORY_SOURCE_KIND_OPENWRT_NETIFD
+                        - INVENTORY_SOURCE_KIND_OPNSENSE_CONFIGD
+                    type: string
+                    format: enum
+                sourceKey:
+                    type: string
+                candidateId:
+                    type: string
+                observationSha256:
+                    type: string
+                alias:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.RegisterDiscoveredClientResponse:
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.IngressSubject'
+                operationId:
+                    type: string
+        switchyard.v1.RenameObjectLibraryRequest:
+            required:
+                - tenantId
+                - libraryId
+                - name
+                - expectedMetadataRevision
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                name:
+                    type: string
+                expectedMetadataRevision:
+                    type: string
+                    description: Zero means an existing library has no saved display name.
+                operationId:
+                    type: string
+        switchyard.v1.ResetLocalAccountPasswordRequest:
+            required:
+                - username
+                - password
+                - operationId
+            type: object
+            properties:
+                username:
+                    type: string
+                password:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.RetireNodeRequest:
+            required:
+                - tenantId
+                - nodeId
+                - namespaceId
+                - planDigest
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                planDigest:
+                    type: string
+                operationId:
+                    type: string
         switchyard.v1.RoleBindingConfig:
             required:
                 - schemaVersion
@@ -2431,6 +4821,10 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/switchyard.v1.RoutedNodeInstallation'
+                stages:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.RoutedStageProgress'
         switchyard.v1.RoutedNodeInstallation:
             type: object
             properties:
@@ -2457,6 +4851,193 @@ components:
                 conflictReason:
                     type: string
                     description: Present for a conflict backed by the node's signed observation.
+                nativeHealth:
+                    enum:
+                        - ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED
+                        - ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED
+                        - ROLE_BINDING_NATIVE_HEALTH_FRESH
+                        - ROLE_BINDING_NATIVE_HEALTH_STALE
+                        - ROLE_BINDING_NATIVE_HEALTH_CONFLICTED
+                        - ROLE_BINDING_NATIVE_HEALTH_UNKNOWN
+                    type: string
+                    description: Optional current readback. Historical confirmation remains independent.
+                    format: enum
+                nativeObservedAt:
+                    type: string
+        switchyard.v1.RoutedStageProgress:
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                stage:
+                    type: string
+                state:
+                    type: string
+                observedAt:
+                    type: string
+                    description: Time of the recorded confirmation, independent of present health.
+        switchyard.v1.SaveDnsDomainGroupRequest:
+            required:
+                - tenantId
+                - libraryId
+                - operationId
+                - expectedRevision
+                - name
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                operationId:
+                    type: string
+                groupId:
+                    type: string
+                expectedRevision:
+                    type: string
+                name:
+                    type: string
+                patterns:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsRuleSourcePattern'
+                sources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.DnsDomainGroupSourceReference'
+        switchyard.v1.SaveDnsRuleSourceRequest:
+            required:
+                - tenantId
+                - libraryId
+                - expectedGeneration
+                - previewToken
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                libraryId:
+                    type: string
+                expectedGeneration:
+                    type: string
+                previewToken:
+                    type: string
+        switchyard.v1.SetLocalAccountEnabledRequest:
+            required:
+                - username
+                - enabled
+                - expectedCredentialVersion
+                - operationId
+            type: object
+            properties:
+                username:
+                    type: string
+                enabled:
+                    type: boolean
+                expectedCredentialVersion:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.StartDevicePolicyTargetRequest:
+            required:
+                - subject
+                - operationId
+            type: object
+            properties:
+                subject:
+                    $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                operationId:
+                    type: string
+        switchyard.v1.StartNativePolicyImportRequest:
+            required:
+                - tenantId
+                - nodeId
+                - namespaceId
+                - sourceId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                policyResourceId:
+                    type: string
+                sourceId:
+                    type: string
+                subjectRefs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.RoleBindingSubject'
+                egressIds:
+                    type: array
+                    items:
+                        type: string
+                catalogSha256:
+                    type: string
+                    description: Omit to inspect. Supply with selection IDs and base preconditions to copy.
+                selectionIds:
+                    type: array
+                    items:
+                        type: string
+                baseRevision:
+                    type: string
+                baseSha256:
+                    type: string
+                replaceRuleIds:
+                    type: array
+                    items:
+                        type: string
+                egressInputResourceId:
+                    type: string
+                    description: Optional exact capability resource. Otherwise the server resolves it.
+                sourceOnly:
+                    type: boolean
+                    description: Opens a redacted source catalogue without choosing a target draft or mapping.
+                sourceCatalogJobId:
+                    type: string
+                    description: On copy, binds the selected rows to the actor's source-only catalogue.
+        switchyard.v1.StartPolicyPreparationRequest:
+            required:
+                - tenantId
+                - resourceId
+                - expectedRevision
+                - candidate
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                expectedRevision:
+                    type: string
+                candidate:
+                    type: string
+                    format: bytes
+                operationId:
+                    type: string
+        switchyard.v1.SubmitDevicePolicyRequest:
+            required:
+                - tenantId
+                - preparationId
+                - targetResourceId
+                - planHash
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                preparationId:
+                    type: string
+                targetResourceId:
+                    type: string
+                planHash:
+                    type: string
+                operationId:
+                    type: string
         switchyard.v1.SubmitEgressTargetRequest:
             required:
                 - tenantId
@@ -2667,6 +5248,160 @@ components:
                     type: string
                 resourceId:
                     type: string
+        switchyard.v1.SubmitTenantMemberChangeRequest:
+            required:
+                - change
+                - planDigest
+                - operationId
+            type: object
+            properties:
+                change:
+                    $ref: '#/components/schemas/switchyard.v1.TenantMemberChange'
+                planDigest:
+                    type: string
+                operationId:
+                    type: string
+        switchyard.v1.SubmitTenantMemberChangeResponse:
+            type: object
+            properties:
+                authorizationRevision:
+                    type: string
+        switchyard.v1.TenantMember:
+            type: object
+            properties:
+                actorId:
+                    type: string
+                username:
+                    type: string
+                    description: Set only for known local accounts; the actor may be a machine principal.
+                accountState:
+                    type: string
+                grants:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.TenantMemberGrant'
+        switchyard.v1.TenantMemberChange:
+            required:
+                - tenantId
+                - expectedRevision
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                expectedRevision:
+                    type: string
+                actorId:
+                    type: string
+                    description: A principal already present in this tenant's current grants.
+                username:
+                    type: string
+                    description: Exact username of an existing, active local account.
+                grants:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.TenantMemberGrant'
+                    description: Entire replacement for the specified member only. Empty removes membership.
+        switchyard.v1.TenantMemberGrant:
+            required:
+                - resourceId
+                - operation
+            type: object
+            properties:
+                resourceId:
+                    type: string
+                operation:
+                    type: string
+        switchyard.v1.TopologyLinkCatalog:
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                links:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/switchyard.v1.ObservedTopologyLink'
+        switchyard.v1.TopologyLinkEndpoint:
+            type: object
+            properties:
+                nodeId:
+                    type: string
+                namespaceId:
+                    type: string
+                interfaceName:
+                    type: string
+        switchyard.v1.UpdateEgressRegistrationRequest:
+            required:
+                - tenantId
+                - resourceId
+                - expectedRevision
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                expectedRevision:
+                    type: string
+                name:
+                    type: string
+                selection:
+                    $ref: '#/components/schemas/switchyard.v1.EgressRegistrationSelection'
+                archive:
+                    type: boolean
+        switchyard.v1.UpdateIngressSubjectAliasRequest:
+            required:
+                - tenantId
+                - nodeId
+                - subjectId
+                - alias
+                - expectedRevision
+                - operationId
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                nodeId:
+                    type: string
+                subjectId:
+                    type: string
+                alias:
+                    type: string
+                    description: An empty value clears the alias. Omission is invalid.
+                expectedRevision:
+                    type: string
+                    description: Use zero before the first rename.
+                operationId:
+                    type: string
+        switchyard.v1.UpdateIngressSubjectAliasResponse:
+            type: object
+            properties:
+                subject:
+                    allOf:
+                        - $ref: '#/components/schemas/switchyard.v1.IngressSubject'
+                    description: Exact historical outcome. Reread the subject for its current alias.
+        switchyard.v1.UpdatePolicyPackageRequest:
+            required:
+                - tenantId
+                - resourceId
+                - expectedRevision
+            type: object
+            properties:
+                tenantId:
+                    type: string
+                resourceId:
+                    type: string
+                expectedRevision:
+                    type: string
+                    description: When a previously published resource has no independent draft, use 0.
+                name:
+                    type: string
+                draftJson:
+                    type: string
+                    format: bytes
+                archived:
+                    type: boolean
+                expectedDraftSha256:
+                    type: string
 tags:
     - name: AuditService
     - name: ConsoleDirectoryService
@@ -2677,14 +5412,41 @@ tags:
       description: |-
         CurrentIntentService reads authorized current intent bytes. It does not
          report an installable plan or establish a safe network path.
+    - name: DevicePolicyService
+    - name: DnsDomainGroupService
+    - name: DnsRuleSourceService
+      description: Stages and saves independent object-library DNS source snapshots.
+    - name: DnsRuntimeService
+    - name: EgressRegistrationService
     - name: EgressTargetService
       description: Stable definitions of existing candidates. No operation installs routes.
     - name: InventoryService
       description: |-
         InventoryService exposes tenant-scoped inventory. The contract does not
          itself implement authentication, authorization, persistence or discovery.
+    - name: LocalAccountService
+      description: |-
+        LocalAccountService manages installation-wide browser identities. The
+         sealed installation owner authorizes these operations independently of tenants.
+    - name: NativePolicyImportService
+    - name: NativePolicyPreparationService
+      description: |-
+        NativePolicyPreparationService requests a scoped read-only native preflight.
+         This phase neither publishes intent nor changes active node assignments.
+    - name: NodeBootstrapService
+    - name: NodeEnrollmentService
+    - name: NodeRetirementService
+      description: Permanently disables the issued access of an unused enrolled node.
+    - name: ObjectLibraryLifecycleService
+      description: |-
+        Manages names and initial registration. Configuration still uses the
+         ObjectLibraryService preview and publication workflow.
     - name: ObjectLibraryService
-      description: Versioned address/source configuration. Publication never installs rules.
+      description: Versioned address, service and source configuration. Publication never installs rules.
+    - name: PolicyPackageService
+      description: |-
+        Manages saved policy drafts and their directory names. Installation uses
+         the existing native preparation and commit workflow.
     - name: PreviewService
       description: |-
         PreviewService compares policy with the authorized baseline and may
@@ -2698,6 +5460,12 @@ tags:
         RoleBindingService reads and commits ingress-point-local intent. It never
          claims installation, reachability or current native capability validity.
          Resource IDs are derived by the server from the complete subject scope.
+    - name: TenantMemberService
+      description: |-
+        TenantMemberService manages the exact grants that form tenant membership.
+         Browser sessions require manage-tenant on the tenant itself.
+    - name: TopologyLinkService
+    - name: TopologyPathService
     - name: WorkService
       description: |-
         WorkService reads an authorized intent commit and available durable

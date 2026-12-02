@@ -1,13 +1,14 @@
 import createClient from 'openapi-fetch';
 import type { components, paths } from './schema.gen';
 import { ControlError, requireSuccess } from './control';
+import { validServiceGroup } from './service-group';
 
 type S = components['schemas'];
 export type LibraryConfig = S['switchyard.v1.ObjectLibraryConfig'];
 export type LibraryGroup = S['switchyard.v1.ObjectLibraryAddressGroup'];
 export type LibrarySource = S['switchyard.v1.ObjectLibraryRuleSource'];
 export type LibraryScope = { tenantId: string; libraryId: string; resourceId: string };
-export type LibraryCurrent = S['switchyard.v1.GetObjectLibraryResponse'] & { revision: string; library: LibraryConfig };
+export type LibraryCurrent = S['switchyard.v1.GetObjectLibraryResponse'] & { revision: string; contentDigest: string; library: LibraryConfig };
 export type LibrarySources = S['switchyard.v1.GetObjectLibrarySourcesResponse'] & { sourceGeneration: string; sources: S['switchyard.v1.ObjectLibrarySourceOption'][] };
 export type LibraryPreview = S['switchyard.v1.PreviewObjectLibraryResponse'] & { planHash: string; after: LibraryConfig; sourceGeneration: string };
 export type LibrarySubmission = S['switchyard.v1.SubmitObjectLibraryRequest'];
@@ -19,7 +20,9 @@ const client = createClient<paths>({ fetch: request => fetch(request, {
 const uint = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) < 1n << 64n;
 const hash = (value?: string) => /^[a-f0-9]{64}$/.test(value ?? '');
 const query = (scope: LibraryScope) => ({ tenantId: scope.tenantId, libraryId: scope.libraryId });
-const validConfig = (value?: LibraryConfig) => value?.schemaVersion === 'switchyard.object-library.v1' && Array.isArray(value.addressGroups) && Array.isArray(value.ruleSources);
+const validConfig = (value?: LibraryConfig) => value?.schemaVersion === 'switchyard.object-library.v1' &&
+  Array.isArray(value.addressGroups) && Array.isArray(value.ruleSources) &&
+  (value.serviceGroups === undefined || Array.isArray(value.serviceGroups) && value.serviceGroups.every(validServiceGroup));
 export const emptyLibrary = (): LibraryConfig => ({ schemaVersion: 'switchyard.object-library.v1', addressGroups: [], ruleSources: [] });
 export const sourceKey = (source: LibrarySource) => JSON.stringify([source.sourceId, source.groupId, source.upstreamVersion, source.upstreamSha256]);
 

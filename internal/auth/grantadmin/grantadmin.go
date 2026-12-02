@@ -30,6 +30,7 @@ type Change struct {
 	OperationID      string               `json:"operationId"`
 	TenantID         string               `json:"tenantId"`
 	ExpectedRevision uint64               `json:"expectedRevision"`
+	RequestDigest    string               `json:"requestDigest,omitempty"`
 	Commit           []commitpolicy.Grant `json:"commitGrants"`
 	Read             []policy.Grant       `json:"readGrants"`
 }
@@ -39,6 +40,7 @@ type Plan struct {
 	TenantID       string
 	Epoch          string
 	BaseGeneration uint64
+	RequestDigest  string `json:",omitempty"`
 	Before         domain.AuthSnapshot
 	After          domain.AuthSnapshot
 	Commit         commitpolicy.Snapshot
@@ -80,7 +82,8 @@ func MakePlan(change Change, epoch string, generation uint64, before domain.Auth
 	if !validID(change.TenantID) || !validID(change.OperationID) || !validID(epoch) ||
 		change.ExpectedRevision != before.PGRevision || change.ExpectedRevision >= math.MaxInt64 ||
 		generation >= math.MaxInt64 || (generation == 0) != (before == (domain.AuthSnapshot{})) ||
-		(generation == 0) != (before.PGRevision == 0) || change.Commit == nil || change.Read == nil {
+		(generation == 0) != (before.PGRevision == 0) || change.Commit == nil || change.Read == nil ||
+		change.RequestDigest != "" && !validRequestDigest(change.RequestDigest) {
 		return Plan{}, ErrInvalid
 	}
 	commit := commitpolicy.Snapshot{Schema: commitpolicy.SchemaForGrants(change.Commit), Tenant: change.TenantID, Version: PolicyVersion, Complete: true, Grants: change.Commit}
@@ -90,14 +93,15 @@ func MakePlan(change Change, epoch string, generation uint64, before domain.Auth
 		return Plan{}, ErrInvalid
 	}
 	return Plan{OperationID: change.OperationID, TenantID: change.TenantID, Epoch: epoch, BaseGeneration: generation,
-		Before: before, After: after, Commit: commit, Read: read}, nil
+		Before: before, After: after, Commit: commit, Read: read, RequestDigest: change.RequestDigest}, nil
 }
 
 func (p Prepared) ChangeOperation() domain.AuthFenceOperation {
 	data, _ := json.Marshal(struct {
 		Tenant, Epoch, Operation string
 		Before, After            domain.AuthSnapshot
-	}{p.TenantID, p.Epoch, p.OperationID, p.Before, p.After})
+		RequestDigest            string `json:",omitempty"`
+	}{p.TenantID, p.Epoch, p.OperationID, p.Before, p.After, p.RequestDigest})
 	sum := sha256.Sum256(data)
 	return domain.AuthFenceOperation{ID: p.OperationID, ChangeDigest: hex.EncodeToString(sum[:]), BaseGeneration: p.BaseGeneration,
 		BaseSnapshot: p.Before, PreparationRevision: p.Preparation}
@@ -112,7 +116,7 @@ func (p Prepared) Validate() error {
 
 func (p Plan) Validate() error {
 	plan, err := MakePlan(Change{OperationID: p.OperationID, TenantID: p.TenantID, ExpectedRevision: p.Before.PGRevision,
-		Commit: p.Commit.Grants, Read: p.Read.Grants}, p.Epoch, p.BaseGeneration, p.Before)
+		Commit: p.Commit.Grants, Read: p.Read.Grants, RequestDigest: p.RequestDigest}, p.Epoch, p.BaseGeneration, p.Before)
 	if err != nil || plan.After != p.After || p.Commit.Tenant != p.TenantID || p.Read.Tenant != p.TenantID ||
 		p.Commit.Schema != commitpolicy.SchemaForGrants(p.Commit.Grants) || p.Commit.Version != PolicyVersion || p.Read.Version != PolicyVersion ||
 		!p.Commit.Complete || !p.Read.Complete {
@@ -123,7 +127,8 @@ func (p Plan) Validate() error {
 
 func (p Prepared) Matches(change Change, epoch string) bool {
 	plan, err := MakePlan(change, epoch, p.BaseGeneration, p.Before)
-	return err == nil && p.TenantID == plan.TenantID && p.Epoch == plan.Epoch && p.OperationID == plan.OperationID && p.After == plan.After
+	return err == nil && p.TenantID == plan.TenantID && p.Epoch == plan.Epoch && p.OperationID == plan.OperationID &&
+		p.RequestDigest == plan.RequestDigest && p.After == plan.After
 }
 
 func (p *Publisher) Publish(ctx context.Context, change Change) (domain.AuthSnapshot, error) {
@@ -225,4 +230,12 @@ func validID(value string) bool {
 		}
 	}
 	return true
+}
+
+func validRequestDigest(value string) bool {
+	if len(value) != 2*sha256.Size || value != strings.ToLower(value) {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }

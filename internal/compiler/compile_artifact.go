@@ -51,6 +51,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return MixedRouteReleaseCompiler, nil
 		case MixedRouteCapabilitiesSchemaV2:
 			return MixedRouteReleaseCompilerV2, nil
+		case MixedRouteCapabilitiesSchemaV3:
+			return MixedRouteReleaseCompilerV3, nil
 		}
 	}
 	return "", CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.schemaVersion", Details: "unknown capability snapshot"}
@@ -74,7 +76,7 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 		}
 		return data, plan.PlanHash, nil
 	}
-	if version == MixedRouteReleaseCompilerV2 {
+	if IsStagedRouteCompiler(version) {
 		plan, err := compileMixedRoutesV2(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
 			return nil, "", err
@@ -98,7 +100,7 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	if isWireGuardCompiler(backend) && version != backend {
 		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "direct WireGuard requires its bound Linux release compiler"}
 	}
-	if backend == MixedRouteReleaseCompiler || backend == MixedRouteReleaseCompilerV2 {
+	if backend == MixedRouteReleaseCompiler || IsStagedRouteCompiler(backend) {
 		return nil, "", CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "mixed route capabilities require their bound release compiler"}
 	}
 	var compilation any
@@ -195,11 +197,11 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 			return CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "mixed route capabilities require their bound release compiler"}
 		}
 		_, _, err = readMixedObservations(tenant, byKind)
-	case MixedRouteReleaseCompilerV2:
+	case MixedRouteReleaseCompilerV2, MixedRouteReleaseCompilerV3:
 		if version != backend {
 			return CompileDiagnostic{Code: "unsupported-capability", Field: "compilerVersion", Details: "staged route capabilities require their bound release compiler"}
 		}
-		_, _, err = readMixedObservationVersion(tenant, byKind, MixedRouteInventorySchemaV2, MixedRouteCapabilitiesSchemaV2)
+		_, _, _, err = readStagedObservations(tenant, version, byKind)
 	default:
 		_, err = readHostObservations(tenant, byKind)
 	}

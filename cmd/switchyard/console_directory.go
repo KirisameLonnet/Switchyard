@@ -63,6 +63,8 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 		switch {
 		case domain.IsRoleBindingResourceID(item.ResourceID):
 			item.Kind = "role-binding"
+		case domain.IsEnrolledPolicyTargetResourceID(item.ResourceID):
+			item.Kind, item.Alias = "device-deployment", "设备策略"
 		case domain.IsObjectLibraryResourceID(item.ResourceID):
 			item.Kind = "object-library"
 			if !slices.Contains(item.Operations, domain.AuthOperationIntentRead) {
@@ -77,6 +79,11 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 				continue
 			}
 			item.LibraryID = sources.LibraryID
+			if metadata, found, err := q.objectLibraryMetadata(ctx, actor, tenant, item.ResourceID); err == nil && found {
+				item.Alias = metadata.Name
+			} else if errors.Is(err, controller.ErrForbidden) || errors.Is(err, controller.ErrAuthorizationChanged) || errors.Is(err, controller.ErrAuthorizationUnknown) {
+				return domain.ConsoleAccess{}, err
+			}
 			current, err := q.commits.GetObjectLibrary(ctx, controller.ObjectLibraryReadRequest{ActorID: actor, TenantID: tenant, LibraryID: sources.LibraryID})
 			if errors.Is(err, controller.ErrForbidden) || errors.Is(err, controller.ErrAuthorizationChanged) || errors.Is(err, controller.ErrAuthorizationUnknown) {
 				return domain.ConsoleAccess{}, err
@@ -96,6 +103,22 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 			if !slices.Contains(item.Operations, domain.AuthOperationIntentRead) {
 				continue
 			}
+			scope, err := q.resourceReadScope(ctx, actor, tenant, item.ResourceID)
+			if err != nil {
+				return domain.ConsoleAccess{}, err
+			}
+			registration, found, err := q.store.LookupEgressRegistration(ctx, scope, nil)
+			if err != nil {
+				return domain.ConsoleAccess{}, err
+			}
+			if found {
+				item.EgressID, item.Alias, item.Revision = registration.EgressID, registration.Name, &registration.Revision
+				item.Availability = "registered"
+				if registration.Archived {
+					item.Availability = "archived"
+				}
+				continue
+			}
 			current, err := q.intents.Get(ctx, controller.CurrentIntentRequest{ActorID: actor, TenantID: tenant, ResourceID: item.ResourceID})
 			if errors.Is(err, controller.ErrForbidden) || errors.Is(err, controller.ErrAuthorizationChanged) || errors.Is(err, controller.ErrAuthorizationUnknown) {
 				return domain.ConsoleAccess{}, err
@@ -112,6 +135,22 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 			item.EgressID, item.Alias, item.Revision, item.Availability = target.EgressID, target.Alias, &current.Revision, "ready"
 		case slices.Contains(item.Operations, domain.AuthOperationIntentRead):
 			item.Kind = "policy"
+			packageRecord, found, err := q.policyPackage(ctx, actor, tenant, item.ResourceID)
+			if err != nil {
+				return domain.ConsoleAccess{}, err
+			}
+			if found && packageRecord.Archived {
+				item.Availability = "archived"
+				continue
+			}
+			if found && packageRecord.Name != "" {
+				item.Alias = packageRecord.Name
+			}
+			if found && packageRecord.Revision != 0 && packageRecord.PublishedRevision == 0 {
+				zero := uint64(0)
+				item.Revision, item.Availability = &zero, "unpublished"
+				continue
+			}
 			current, err := q.intents.Get(ctx, controller.CurrentIntentRequest{ActorID: actor, TenantID: tenant, ResourceID: item.ResourceID})
 			if errors.Is(err, controller.ErrForbidden) || errors.Is(err, controller.ErrAuthorizationChanged) || errors.Is(err, controller.ErrAuthorizationUnknown) {
 				return domain.ConsoleAccess{}, err
@@ -137,6 +176,7 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 	// A concurrent revocation must not return a mixture of old discovery and
 	// newly read policies under a different authorization revision.
 	q.roleNames(ctx, actor, tenant, access.Resources)
+	q.deviceDeploymentNames(ctx, actor, tenant, access.Resources)
 	latest, err := q.authorizer.ConsoleAccess(ctx, actor, tenant)
 	if err != nil {
 		return domain.ConsoleAccess{}, err
@@ -145,6 +185,50 @@ func (q consoleDirectoryQuery) Resources(ctx context.Context, actor, tenant stri
 		return domain.ConsoleAccess{}, controller.ErrAuthorizationChanged
 	}
 	return access, nil
+}
+
+func (q consoleDirectoryQuery) deviceDeploymentNames(ctx context.Context, actor, tenant string, resources []domain.ConsoleResourceAccess) {
+	deployments := map[string]*domain.ConsoleResourceAccess{}
+	for i := range resources {
+		if resources[i].Kind == "device-deployment" {
+			deployments[resources[i].ResourceID] = &resources[i]
+		}
+	}
+	if len(deployments) == 0 {
+		return
+	}
+	catalog := inventoryCatalogQuery{store: q.store, authorizer: q.authorizer}
+	view, err := catalog.ReadCatalog(ctx, inventory.Principal{ID: actor}, domain.InventoryCatalogQuery{Kind: domain.InventoryCatalogNodes, TenantID: tenant})
+	if err != nil {
+		return
+	}
+	for scope, details := range view.NodeDetails {
+		if item := deployments[domain.EnrolledPolicyTargetResourceID(scope)]; item != nil && details.Alias != "" {
+			item.Alias = details.Alias + " · 设备策略"
+		}
+	}
+}
+
+func (q consoleDirectoryQuery) policyPackage(ctx context.Context, actor, tenant, resource string) (domain.PolicyPackageRecord, bool, error) {
+	scope, err := q.resourceReadScope(ctx, actor, tenant, resource)
+	if err != nil {
+		return domain.PolicyPackageRecord{}, false, err
+	}
+	return q.store.LookupPolicyPackage(ctx, scope)
+}
+
+func (q consoleDirectoryQuery) resourceReadScope(ctx context.Context, actor, tenant, resource string) (controller.AtomicIntentRead, error) {
+	grant, err := q.authorizer.AuthorizeIntentRead(ctx, actor, tenant, resource)
+	if err != nil {
+		return controller.AtomicIntentRead{}, err
+	}
+	fence, err := controller.AuthorizeFenceUse(grant.Fence, grant.Epoch, domain.AuthUseRequest{
+		TenantID: tenant, ResourceID: resource, ActorID: actor, Operation: controller.IntentReadOperation,
+	}, grant.Decision)
+	if err != nil {
+		return controller.AtomicIntentRead{}, controller.ErrAuthorizationUnknown
+	}
+	return controller.AtomicIntentRead{TenantID: tenant, ResourceID: resource, AuthorizationFence: fence}, nil
 }
 
 // Resolve display names through the existing node-scoped inventory permission,

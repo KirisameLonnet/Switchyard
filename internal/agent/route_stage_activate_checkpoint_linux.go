@@ -138,6 +138,11 @@ func (e RoutedExecutor) readLinuxActivation(journal *nodeJournal, file string, p
 	if err != nil || !e.activationArtifactMatches(artifact) {
 		return empty, false, absent, ErrJournal
 	}
+	if (intent.DNS == nil) != (artifact.Linux.DNS == nil) || intent.DNS != nil &&
+		(intent.Replacement != nil || !validJournalDigest(intent.DNS.ProfileSHA256) || !validJournalDigest(intent.DNS.BaseSHA256) ||
+			!validJournalDigest(intent.DNS.BeforeSHA256) || !validJournalDigest(intent.DNS.CandidateSHA256)) {
+		return empty, false, absent, ErrJournal
+	}
 	if record.Receipt != nil {
 		checkpoint, observed, err := record.digests()
 		signer := domain.NodeRecoverySigner{Scope: permit.Target.Scope,
@@ -153,7 +158,9 @@ func (e RoutedExecutor) readLinuxActivation(journal *nodeJournal, file string, p
 
 func (record linuxActivationRecord) digests() (string, string, error) {
 	native := record.Readback
-	if !validJournalDigest(native.GuardDigest) || !validJournalDigest(native.ClassifierDigest) {
+	intent := record.Intent
+	if !validJournalDigest(native.GuardDigest) || !validJournalDigest(native.ClassifierDigest) ||
+		intent.DNS == nil && native.DNSDigest != "" || intent.DNS != nil && native.DNSDigest != intent.DNS.CandidateSHA256 {
 		return "", "", ErrJournal
 	}
 	checkpoint, err := routedDigest(struct {
@@ -163,7 +170,6 @@ func (record linuxActivationRecord) digests() (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	intent := record.Intent
 	observed, err := routedDigest(struct {
 		Schema     string `json:"schemaVersion"`
 		Program    string `json:"programSha256"`
@@ -172,8 +178,9 @@ func (record linuxActivationRecord) digests() (string, string, error) {
 		Classifier string `json:"preroutingSha256"`
 		Egress     string `json:"egressSha256"`
 		Return     string `json:"returnSha256"`
+		DNS        string `json:"dnsSha256,omitempty"`
 	}{linuxActivationSchema, intent.Permit.Target.ProgramDigest, intent.BatchID, native.GuardDigest, native.ClassifierDigest,
-		intent.EgressDigest, intent.ReturnDigest})
+		intent.EgressDigest, intent.ReturnDigest, native.DNSDigest})
 	return checkpoint, observed, err
 }
 
@@ -212,7 +219,7 @@ func (e RoutedExecutor) refreshLinuxRouteActivationLocked(ctx context.Context, j
 	if err := checkAuthority(); err != nil {
 		return empty, err
 	}
-	native, expected, held, err := e.effectiveLinuxRouteGuard(ctx, journal, record, artifact.Linux.Program, key)
+	native, expected, held, err := e.effectiveLinuxRouteGuard(ctx, journal, record, artifact.Linux.EffectiveProgram(), key)
 	reason := ""
 	switch {
 	case native.AttachmentConflict != "":
@@ -239,6 +246,9 @@ func (e RoutedExecutor) refreshLinuxRouteActivationLocked(ctx context.Context, j
 		return empty, signRouteStageConflict(*record.Receipt, reason, digest, observedAt, key)
 	}
 	if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err != nil {
+		return empty, err
+	}
+	if err := e.verifyLinuxStageDNS(ctx, artifact.Linux); err != nil {
 		return empty, err
 	}
 	at := time.Now().UTC()

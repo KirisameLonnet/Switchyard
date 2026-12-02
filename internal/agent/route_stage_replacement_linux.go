@@ -69,6 +69,9 @@ func (e RoutedExecutor) linuxStagePredecessor(journal *nodeJournal, a domain.Rou
 	if err != nil || !exists || previous.Receipt == nil || verifyNativeStagePredecessor(journal, a, *previous.Receipt, key) != nil {
 		return empty, absent, errors.Join(ErrJournal, err)
 	}
+	if artifact.Linux.DNS != nil {
+		return empty, absent, linuxnft.ErrLinuxDNSBinding
+	}
 	if err := archiveLinuxStageActivation(journal, previous); err != nil {
 		return empty, absent, err
 	}

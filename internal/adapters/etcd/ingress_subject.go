@@ -33,6 +33,7 @@ type IngressSubjectRegistration struct {
 	IngressPointID string                              `json:"ingressPointId"`
 	SubjectID      string                              `json:"subjectId"`
 	Alias          *string                             `json:"alias,omitempty"`
+	AliasRevision  uint64                              `json:"-"`
 	Discovery      *domain.InventoryClientRegistration `json:"discovery,omitempty"`
 }
 
@@ -137,9 +138,9 @@ func (s *Store) RegisterIngressSubject(ctx context.Context, raw []byte) error {
 func (s *Store) pinDiscoveredClient(ctx context.Context, subject IngressSubjectRegistration) ([]clientv3.Cmp, error) {
 	r := subject.Discovery
 	scope := domain.InventoryObservationScope{NodeRecoveryScope: domain.NodeRecoveryScope{TenantID: subject.TenantID, NodeID: subject.NodeID, NamespaceID: r.NamespaceID}, IngressPointID: subject.IngressPointID}
-	signer, found := s.writer.head.routedSigner(scope.NodeRecoveryScope)
-	if !found {
-		return nil, domain.ErrInventoryObservation
+	signer, identityChecks, err := s.activeInventorySigner(ctx, scope.NodeRecoveryScope)
+	if err != nil {
+		return nil, err
 	}
 	stream, err := s.readInventoryStream(ctx, inventoryKeys(s.root, scope, r.Source), scope, r.Source, signer)
 	if err != nil {
@@ -151,7 +152,7 @@ func (s *Store) pinDiscoveredClient(ctx context.Context, subject IngressSubjectR
 	}
 	for _, candidate := range o.Snapshot.Clients.Clients {
 		if candidate.CandidateID == r.CandidateID && candidate.CandidateID == domain.InventoryClientFingerprint(scope, r.Source, candidate) && candidate.Visibility == domain.SubjectIndividual && candidate.State != "conflict" {
-			return stream.conditions, nil
+			return append(stream.conditions, identityChecks...), nil
 		}
 	}
 	return nil, domain.ErrInventoryObservation
@@ -174,7 +175,7 @@ func (s *Store) LookupIngressSubject(ctx context.Context, tenant, subject, actor
 	keys := keysFor(s.root, scope, 0, "")
 	key, reservation := ingressSubjectKeys(s.root, tenant, subject)
 	reply, err := s.txn(ctx).If(s.authConditions(keys, fence)...).Then(
-		clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(key), clientv3.OpGet(reservation),
+		clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch), clientv3.OpGet(key), clientv3.OpGet(reservation), clientv3.OpGet(ingressSubjectAliasPrefix(s.root, tenant)+component(subject)),
 	).Commit()
 	if err != nil {
 		return nil, controller.ErrOutcomeUnknown
@@ -182,17 +183,17 @@ func (s *Store) LookupIngressSubject(ctx context.Context, tenant, subject, actor
 	if !reply.Succeeded {
 		return nil, controller.ErrAuthorizationChanged
 	}
-	rows, err := transactionReads(reply.Responses, 4)
+	rows, err := transactionReads(reply.Responses, 5)
 	if err != nil {
 		return nil, controller.ErrOutcomeUnknown
 	}
 	if !validFence(rows[0], rows[1], scope) {
 		return nil, controller.ErrAuthorizationUnknown
 	}
-	if rows[2] == nil && rows[3] == nil {
+	if rows[2] == nil && rows[3] == nil && rows[4] == nil {
 		return nil, nil
 	}
-	return decodeIngressSubject(rows[2], rows[3], tenant, subject)
+	return decodeCurrentIngressSubject(rows[2], rows[3], rows[4], tenant, subject)
 }
 
 func decodeIngressSubject(record, reservation *mvccpb.KeyValue, tenant, subject string) (*IngressSubjectRegistration, error) {

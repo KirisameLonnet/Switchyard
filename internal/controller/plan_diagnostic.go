@@ -31,7 +31,7 @@ func RejectCompilation(cause error) error {
 	}
 	switch diagnostic.Code {
 	case "invalid-intent", "unsupported-capability", "ambiguous-identity", "unreachable-path",
-		"ownership-conflict", "stale-input", "unknown-egress":
+		"ownership-conflict", "stale-input", "unknown-egress", "native-preparation-required":
 		return planRejection{PlanDiagnostic{
 			Code:   diagnostic.Code,
 			Field:  publicDiagnosticLocation(diagnostic.Field),

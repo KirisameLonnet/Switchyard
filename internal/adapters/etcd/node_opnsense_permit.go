@@ -252,11 +252,16 @@ func (a *NodeBlockAuthority) ReadConfirmedOPNsensePlan(ctx context.Context, inte
 }
 
 func (a *NodeBlockAuthority) readOPNsensePlan(ctx context.Context, intent *clientv3.Client, root string, req OPNsensePlanRequest, confirmed bool) (ConfirmedOPNsenseAssignment, error) {
-	var empty ConfirmedOPNsenseAssignment
 	if a == nil || a.fence == nil || ctx == nil || intent == nil || !validAuthorityPath(root) || !validOPNsenseRequest(req) {
-		return empty, ErrOPNsensePermit
+		return ConfirmedOPNsenseAssignment{}, ErrOPNsensePermit
 	}
 	s := Store{client: intent, root: root, writer: a.fence}
+	return s.readOPNsenseAssignment(ctx, req, confirmed)
+}
+
+func (s *Store) readOPNsenseAssignment(ctx context.Context, req OPNsensePlanRequest, confirmed bool) (ConfirmedOPNsenseAssignment, error) {
+	var empty ConfirmedOPNsenseAssignment
+	root, head := s.root, s.writer.head
 	key, operation := opnsenseAssignmentKeys(root, req.NodeRecoveryScope, req.OperationID)
 	reply, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
 	if err != nil {
@@ -270,9 +275,9 @@ func (a *NodeBlockAuthority) readOPNsensePlan(ctx context.Context, intent *clien
 	p := assignment.Permit
 	authorized := func() bool {
 		if confirmed {
-			return activeOPNsensePermitScope(p, a.fence.head)
+			return activeOPNsensePermitScope(p, head)
 		}
-		return currentOPNsensePermit(p, a.fence.head, time.Now())
+		return currentOPNsensePermit(p, head, time.Now())
 	}
 	if !valid || p.OperationID != req.OperationID || p.NodeFence != req.NodeFence || p.ExpectedCurrentRevision != req.ExpectedCurrentRevision ||
 		!slices.Equal(p.Leases, req.Leases) || !authorized() {
@@ -319,7 +324,7 @@ func (a *NodeBlockAuthority) readOPNsensePlan(ctx context.Context, intent *clien
 	result.UnconfirmedInitial = unconfirmed
 	if confirmed {
 		history, watermark := pointer[1], pointer[2]
-		receipt, valid := decodeOPNsenseReceipt(history, a.fence.head, req.NodeRecoveryScope)
+		receipt, valid := decodeOPNsenseReceipt(history, head, req.NodeRecoveryScope)
 		if !valid || !sameDurableAssignment(watermark, history) || history.CreateRevision <= rows[1].CreateRevision ||
 			!reflect.DeepEqual(receipt.Installation.Permit, p) {
 			return empty, ErrOPNsensePermit

@@ -20,19 +20,30 @@ const OPNsensePolicyReleaseSchema = "switchyard.opnsense-policy-plan.v2"
 const MaxOPNsensePolicyRules = 4096
 
 type OPNsensePolicyCapabilities struct {
-	SchemaVersion string                           `json:"schemaVersion"`
-	Preparation   domain.OPNsensePolicyPreparation `json:"preparation"`
+	SchemaVersion             string                           `json:"schemaVersion"`
+	Preparation               domain.OPNsensePolicyPreparation `json:"preparation"`
+	EnrolledExecutionVerified bool                             `json:"enrolledExecutionVerified,omitempty"`
 }
 
 func CompileOPNsensePolicyProgram(tenant string, policy domain.Policy, model domain.OPNsensePolicyModel) (domain.OPNsensePolicyProgram, error) {
+	if model.RemovalOf != "" {
+		if policy.Default == nil || policy.Default.Kind != domain.ActionBlock || policy.Default.Egress != "" ||
+			len(policy.Default.Alternatives) != 0 || len(policy.Rules) != 0 {
+			return domain.OPNsensePolicyProgram{}, ErrInvalidPlan
+		}
+		return compileOPNsensePolicyRemoval(tenant, model)
+	}
+	return compileOPNsensePolicyProgram(tenant, model, func(_ domain.OPNsensePolicySource) domain.Policy { return policy })
+}
+
+func compileOPNsensePolicyProgram(tenant string, model domain.OPNsensePolicyModel, policyFor func(domain.OPNsensePolicySource) domain.Policy) (domain.OPNsensePolicyProgram, error) {
 	var empty domain.OPNsensePolicyProgram
 	scope, err := model.Scope.Canonical()
 	if err != nil {
 		return empty, err
 	}
 	model.Scope = scope
-	if tenant != model.TenantID || !validPlanID(model.NodeID) || !validPlanID(model.NamespaceID) || model.SystemVersion != domain.OPNsenseScopedRuleVersion ||
-		!(domain.OPNsenseRuleLease{UUID: model.Lease.AnchorUUID, Lease: model.Lease.ID}).Valid() || model.Lease.Sequence == 0 || model.Lease.Sequence > 990000 || len(model.Sources) == 0 || len(model.Sources) > 1024 || policy.Default == nil {
+	if !validOPNsensePolicyScope(tenant, model) || model.RemovalOf != "" || len(model.Sources) == 0 || len(model.Sources) > 1024 {
 		return empty, ErrInvalidPlan
 	}
 	exits := map[string]domain.OPNsensePolicyEgress{}
@@ -54,6 +65,10 @@ func CompileOPNsensePolicyProgram(tenant string, policy domain.Policy, model dom
 			return empty, ErrInvalidPlan
 		}
 		identities[identity] = true
+		policy := policyFor(source)
+		if policy.Default == nil {
+			return empty, ErrInvalidPlan
+		}
 		classes, err := ClassifyPolicyTraffic(policy, source.Source)
 		if err != nil {
 			return empty, err
@@ -76,15 +91,6 @@ func CompileOPNsensePolicyProgram(tenant string, policy domain.Policy, model dom
 				if action.Kind != domain.ActionBlock && action.Kind != domain.ActionRoute || len(action.Alternatives) != 0 {
 					return ErrInvalidPlan
 				}
-				var gateway *domain.OPNsenseGateway
-				if action.Kind == domain.ActionRoute {
-					e, ok := exits[action.Egress]
-					if !ok || e.Gateway.NextHop.BitLen() != source.Source.Addr().BitLen() {
-						return ErrInvalidPlan
-					}
-					g := e.Gateway
-					gateway = &g
-				}
 				excluded := append(slices.Clone(scope.InternalDestinations), scope.ManagementDestinations...)
 				for _, allowed := range scope.InternetDestinations {
 					if allowed.Addr().BitLen() != class.Destination.First.BitLen() {
@@ -101,6 +107,15 @@ func CompileOPNsensePolicyProgram(tenant string, policy domain.Policy, model dom
 						continue
 					}
 					for _, interval := range domain.SplitLinuxUnicastRange(a, b, excluded...) {
+						var gateway *domain.OPNsenseGateway
+						if action.Kind == domain.ActionRoute {
+							e, ok := exits[action.Egress]
+							if !ok || e.Gateway.NextHop.BitLen() != source.Source.Addr().BitLen() {
+								return ErrInvalidPlan
+							}
+							g := e.Gateway
+							gateway = &g
+						}
 						for _, destination := range policyRangePrefixes(interval.First, interval.Last) {
 							rule := domain.OPNsensePolicyRule{SubjectID: source.SubjectID, RuleID: class.RuleID, InterfaceKey: source.InterfaceKey, Device: source.Device, Source: source.Source, Destinations: []netip.Prefix{destination}, Protocol: protocol, Ports: ports, Action: action.Kind, EgressID: action.Egress, Gateway: gateway}
 							encoded, _ := json.Marshal(rule)
@@ -247,7 +262,7 @@ func RenderOPNsensePolicy(program domain.OPNsensePolicyProgram) []byte {
 }
 
 func ValidOPNsensePolicyPreparation(p domain.OPNsensePolicyPreparation) bool {
-	if p.SchemaVersion != domain.OPNsensePolicyPreparationVersion || p.Program.SchemaVersion != domain.OPNsensePolicyVersion || len(p.Program.Rules) == 0 || len(p.Program.Rules) > MaxOPNsensePolicyRules || len(p.OriginalRows) == 0 {
+	if p.SchemaVersion != domain.OPNsensePolicyPreparationVersion || p.Program.SchemaVersion != domain.OPNsensePolicyVersion || len(p.Program.Rules) > MaxOPNsensePolicyRules || len(p.OriginalRows) == 0 {
 		return false
 	}
 	for _, d := range []string{p.NativeUnmanagedDigest, p.CandidateGroupDigest, p.ProtectionGroupDigest, p.GroupBeforeDigest, p.ExternalModelDigest, p.NativeBeforeDigest, p.NativeCandidateDigest, p.PathDigest} {
@@ -255,8 +270,14 @@ func ValidOPNsensePolicyPreparation(p domain.OPNsensePolicyPreparation) bool {
 			return false
 		}
 	}
+	if p.NativeBaselineDigest != "" && !validPathDigest(p.NativeBaselineDigest) {
+		return false
+	}
+	if p.Program.Model.RemovalOf != "" {
+		return validOPNsensePolicyRemovalPreparation(p)
+	}
 	rendered := RenderOPNsensePolicy(p.Program)
-	return len(rendered) != 0 && p.NativeCandidateDigest == policyDigest(rendered)
+	return p.Removal == nil && len(rendered) != 0 && p.NativeCandidateDigest == policyDigest(rendered)
 }
 
 func OPNsensePolicyBlockingProgram(p domain.OPNsensePolicyProgram) (domain.OPNsensePolicyProgram, error) {

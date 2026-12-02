@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+service TopologyPathService {
+  rpc GetObservedTopologyPath(GetObservedTopologyPathRequest) returns (ObservedTopologyPath) {
+    option (google.api.http) = { get: "/v1/topology-path" };
+  }
+  rpc PrepareObservedTopologyPath(PrepareObservedTopologyPathRequest) returns (ObservedTopologyPathPreparation) {
+    option (google.api.http) = { post: "/v1/topology-path:prepare" body: "*" };
+  }
+}
+
+message GetObservedTopologyPathRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string subject_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string egress_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string source = 4 [(google.api.field_behavior) = REQUIRED];
+  string destination = 5 [(google.api.field_behavior) = REQUIRED];
+  optional uint32 protocol = 6 [(google.api.field_behavior) = REQUIRED];
+  optional uint32 destination_port = 7;
+  optional uint32 packet_length = 8 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ObservedTopologyPathHop {
+  string from_node_id = 1;
+  string from_namespace_id = 2;
+  string to_node_id = 3;
+  string to_namespace_id = 4;
+  string link_id = 5;
+}
+
+message ObservedTopologyPath {
+  // observed or unavailable. An observed path is a read-only forwarding
+  // witness. It does not grant a release or assert end-to-end connectivity.
+  string state = 1;
+  string reason = 2;
+  string verified_until = 3;
+  repeated ObservedTopologyPathHop forward = 4;
+  repeated ObservedTopologyPathHop reply = 5;
+}
+
+message PrepareObservedTopologyPathRequest {
+  GetObservedTopologyPathRequest path = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ObservedTopologyPathPreparation {
+  ObservedTopologyPath path = 1;
+  // The exact input for normal policy preview and submit. This operation
+  // publishes no policy, Work or installation.
+  uint64 input_generation = 2;
+}

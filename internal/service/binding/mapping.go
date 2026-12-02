@@ -124,6 +124,15 @@ func configProto(value domain.RoleBindingIntent) *v1.RoleBindingConfig {
 	return &v1.RoleBindingConfig{SchemaVersion: value.SchemaVersion, Managed: &managed, Policy: policyProto(value.Policy), Management: managementProto(value.Management)}
 }
 
+func ParseDevicePolicyBinding(subject domain.RoleBindingSubject, config *v1.RoleBindingConfig) (domain.RoleBindingIntent, error) {
+	value, _, err := configIntent(subject, config)
+	return value, err
+}
+
+func DevicePolicyBindingConfig(value domain.RoleBindingIntent) *v1.RoleBindingConfig {
+	return configProto(value)
+}
+
 func differenceProto(value domain.RoleBindingChange) *v1.RoleBindingDifference {
 	kind := v1.RoleBindingChangeKind_ROLE_BINDING_CHANGE_KIND_UNSPECIFIED
 	switch value.Kind {

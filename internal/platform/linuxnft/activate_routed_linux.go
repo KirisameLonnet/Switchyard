@@ -61,7 +61,7 @@ func observeRouted(ctx context.Context, conn *netlink.Conn, nftPath, version str
 	if err != nil {
 		return empty, err
 	}
-	rules, err := runNFT(ctx, nftPath, nil, "-j", "--", "list", "ruleset")
+	rules, err := runNFT(ctx, nftPath, nil, "-j", "-t", "--", "list", "ruleset")
 	if err != nil {
 		return empty, err
 	}

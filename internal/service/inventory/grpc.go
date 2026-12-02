@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/domain"
 )
 
 type grpcAdapter struct {
@@ -71,6 +72,8 @@ func (subjectCodec) Name() string { return "proto" }
 
 func (subjectCodec) Marshal(value any) ([]byte, error) {
 	switch response := value.(type) {
+	case *v1.NodeCredential:
+		return proto.Marshal(response)
 	case *v1.ConfirmInterfaceIdentityResponse:
 		return proto.Marshal(response)
 	case *v1.ListInventoryResponse:
@@ -83,6 +86,12 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 		return proto.Marshal(response)
 	case *v1.GetInventoryCursorResponse:
 		return proto.Marshal(response)
+	case *v1.PollNativePolicyImportResponse:
+		return proto.Marshal(response)
+	case *v1.ReportNativePolicyImportResponse:
+		return proto.Marshal(response)
+	case *v1.PollPolicyPreparationResponse, *v1.ReportPolicyPreparationResponse, *v1.PollDevicePolicyTargetResponse, *v1.ReportDevicePolicyTargetResponse:
+		return proto.Marshal(value.(proto.Message))
 	default:
 		return nil, fmt.Errorf("invalid inventory response")
 	}
@@ -90,6 +99,11 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 
 func (subjectCodec) Unmarshal(raw []byte, value any) error {
 	switch request := value.(type) {
+	case *v1.RotateNodeCredentialRequest:
+		if len(raw) > 8<<10 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+			return fmt.Errorf("invalid inventory request")
+		}
+		return proto.Unmarshal(raw, request)
 	case *v1.ConfirmInterfaceIdentityRequest:
 		if len(raw) > 8<<10 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 2, 3: 2, 4: 2, 5: 0, 6: 2, 7: 2, 8: 2, 9: 0, 10: 2}) {
 			return fmt.Errorf("invalid inventory request")
@@ -118,6 +132,42 @@ func (subjectCodec) Unmarshal(raw []byte, value any) error {
 	case *v1.GetInventoryCursorRequest:
 		if len(raw) > 4<<10 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 0, 3: 2}) {
 			return fmt.Errorf("invalid inventory request")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.PollNativePolicyImportRequest:
+		if len(raw) > 512 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+			return fmt.Errorf("invalid native import request")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.ReportNativePolicyImportRequest:
+		if len(raw) > InventoryEnvelopeLimit || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+			return fmt.Errorf("invalid native import result")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.PollPolicyPreparationRequest, *v1.PollDevicePolicyTargetRequest:
+		if len(raw) > 512 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+			return fmt.Errorf("invalid policy preparation request")
+		}
+		return proto.Unmarshal(raw, value.(proto.Message))
+	case *v1.PollEnrolledDevicePolicyInstallRequest:
+		if len(raw) > 1024 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2, 2: 2}) {
+			return fmt.Errorf("invalid enrolled installation request")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.RecordOPNsenseReceiptRequest, *v1.RecordOPNsenseReadinessRequest, *v1.RecordOPNsenseConflictRequest,
+		*v1.RecordOpenWrtRoutedReceiptRequest, *v1.RecordOpenWrtPolicyReadinessRequest:
+		if len(raw) > (16<<10)+8 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+			return fmt.Errorf("invalid enrolled installation report")
+		}
+		return proto.Unmarshal(raw, value.(proto.Message))
+	case *v1.ReportPolicyPreparationRequest:
+		if len(raw) > InventoryEnvelopeLimit || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+			return fmt.Errorf("invalid policy preparation result")
+		}
+		return proto.Unmarshal(raw, request)
+	case *v1.ReportDevicePolicyTargetRequest:
+		if len(raw) > domain.DevicePolicyTargetProofLimit+8 || !validInventoryWire(raw, map[protowire.Number]protowire.Type{1: 2}) {
+			return fmt.Errorf("invalid policy target verification result")
 		}
 		return proto.Unmarshal(raw, request)
 	default:

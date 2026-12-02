@@ -101,6 +101,17 @@ func requireOPNsenseWatch(journal *nodeJournal) error {
 	return nil
 }
 
+// VerifyOPNsenseRecoveryWatch checks the separate local recovery process
+// without modifying the policy journal or taking over its recovery lease.
+func VerifyOPNsenseRecoveryWatch() error {
+	j, err := openNodeJournalRaw(opnsense.GatewayJournalDirectory)
+	if err != nil {
+		return err
+	}
+	defer j.close()
+	return requireOPNsenseWatch(j)
+}
+
 // WatchOPNsenseGateway owns the local recovery lease. It uses the exact inverse
 // captured before mutation, even when the management link and authorities are
 // unavailable. The native service brings it back after a process or node restart.

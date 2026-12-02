@@ -1,0 +1,132 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "switchyard/v1/role_binding.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+service NativePolicyImportService {
+  rpc ListNativeImportSources(ListNativeImportSourcesRequest) returns (ListNativeImportSourcesResponse) {
+    option (google.api.http) = { get: "/v1/native-import/sources" };
+  }
+  rpc StartNativePolicyImport(StartNativePolicyImportRequest) returns (NativePolicyImportView) {
+    option (google.api.http) = { post: "/v1/native-import/jobs" body: "*" };
+  }
+  rpc GetNativePolicyImport(GetNativePolicyImportRequest) returns (NativePolicyImportView) {
+    option (google.api.http) = { get: "/v1/native-import/job" };
+  }
+  rpc ListNativeImportEgresses(ListNativeImportSourcesRequest) returns (ListNativeImportEgressesResponse) {
+    option (google.api.http) = { get: "/v1/native-import/egresses" };
+  }
+}
+
+// Uses the inventory node mTLS listener. The server derives the exact node
+// from its current certificate. Responses never contain native file bytes.
+service NativePolicyImportNodeService {
+  rpc PollNativePolicyImport(PollNativePolicyImportRequest) returns (PollNativePolicyImportResponse);
+  rpc ReportNativePolicyImport(ReportNativePolicyImportRequest) returns (ReportNativePolicyImportResponse);
+}
+
+message ListNativeImportSourcesRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message NativePolicyImportSource {
+  string source_id = 1;
+  string format = 2;
+}
+
+message ListNativeImportSourcesResponse {
+  repeated NativePolicyImportSource sources = 1;
+  bool connected = 2;
+}
+
+message NativeImportEgressOption {
+  string id = 1;
+}
+
+message ListNativeImportEgressesResponse {
+  repeated NativeImportEgressOption egresses = 1;
+}
+
+message StartNativePolicyImportRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string policy_resource_id = 4;
+  string source_id = 5 [(google.api.field_behavior) = REQUIRED];
+  repeated RoleBindingSubject subject_refs = 6;
+  repeated string egress_ids = 7;
+  // Omit to inspect. Supply with selection IDs and base preconditions to copy.
+  optional string catalog_sha256 = 8;
+  repeated string selection_ids = 9;
+  optional uint64 base_revision = 10;
+  optional string base_sha256 = 11;
+  repeated string replace_rule_ids = 12;
+  // Optional exact capability resource. Otherwise the server resolves it.
+  optional string egress_input_resource_id = 13;
+  // Opens a redacted source catalogue without choosing a target draft or mapping.
+  bool source_only = 14;
+  // On copy, binds the selected rows to the actor's source-only catalogue.
+  optional string source_catalog_job_id = 15;
+}
+
+message GetNativePolicyImportRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string job_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message NativeImportRuleSummary {
+  repeated string sources = 1;
+  repeated string destinations = 2;
+  repeated uint32 protocols = 3;
+  repeated NativeImportPortRange destination_ports = 4;
+  string egress_id = 5;
+}
+
+message NativeImportPortRange {
+  uint32 first = 1;
+  uint32 last = 2;
+}
+
+message NativeImportSelectionRow {
+  string selection_id = 1;
+  uint32 position = 2;
+  repeated NativeImportRuleSummary rules = 3;
+  string summary_kind = 4;
+  bool copyable = 5;
+}
+
+message NativePolicyImportView {
+  string job_id = 1;
+  // queued, ready, unavailable, unsupported, stale, expired, or mapping-unavailable.
+  string state = 2;
+  string format = 3;
+  string catalog_sha256 = 4;
+  repeated NativeImportSelectionRow rows = 5;
+  uint32 unavailable_count = 6;
+  // Proposed draft only. Saving uses the policy package revision precondition.
+  bytes candidate_json = 7;
+  string candidate_sha256 = 8;
+  optional uint64 base_revision = 9;
+}
+
+message PollNativePolicyImportRequest {
+  // Exact JSON encoding of the list of supported fixed source IDs.
+  bytes available_sources = 1;
+}
+
+message PollNativePolicyImportResponse {
+  bytes job_json = 1;
+}
+
+message ReportNativePolicyImportRequest {
+  bytes result_json = 1;
+}
+
+message ReportNativePolicyImportResponse {}

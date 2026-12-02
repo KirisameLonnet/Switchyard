@@ -70,7 +70,7 @@ func (e RoutedExecutor) RecoverExpiredLinuxActivation(ctx context.Context, scope
 	if !record.Restoring && time.Now().Before(expiry) {
 		return false, nil
 	}
-	err = e.compensateLinuxActivation(ctx, journal, file, &record, artifact.Linux.Program)
+	err = e.compensateLinuxActivation(ctx, journal, file, &record, artifact)
 	if errors.Is(err, ErrRoutedActivationCompensated) {
 		return true, e.recordRecoveredLinuxProtection(ctx, journal, record, artifact, key)
 	}

@@ -26,7 +26,12 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 		}
 		return raw
 	}
-	const libraryA, libraryB, tenantB = "对象/α", "equipment-β", "tenant-b"
+	const libraryA, tenantB = "对象/α", "tenant-b"
+	const editorWithoutLibrary = "policy-only"
+	policyCreate := domain.PolicyPackageCreate{TenantID: f.scope.TenantID, Name: "Required services", OperationID: "service-policy"}
+	policyResource := domain.PolicyPackageID(f.scope.TenantID, "owner-a", policyCreate.OperationID)
+	createB := domain.ObjectLibraryCreate{TenantID: tenantB, Name: "equipment-β", OperationID: "create-from-empty"}
+	libraryB := createB.LibraryID("owner-b")
 	resourceA := domain.ObjectLibraryResourceID(f.scope.TenantID, libraryA)
 	resourceB := domain.ObjectLibraryResourceID(tenantB, libraryB)
 	publishGrants := func(tenant, resource, actor string, generation uint64, allowCommit bool) {
@@ -35,6 +40,13 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 		if allowCommit {
 			commit.Grants = append(commit.Grants, commitpolicy.Grant{Actor: actor, Resource: resource, Operation: controller.CommitIntentOperation})
 		}
+		if tenant == tenantB {
+			commit.Grants = append(commit.Grants, commitpolicy.Grant{Actor: actor, Resource: tenant, Operation: domain.AuthOperationTenantManage})
+		} else {
+			commit.Grants = append(commit.Grants, commitpolicy.Grant{Actor: actor, Resource: policyResource, Operation: controller.CommitIntentOperation},
+				commitpolicy.Grant{Actor: editorWithoutLibrary, Resource: policyResource, Operation: controller.CommitIntentOperation})
+		}
+		commit.Schema = commitpolicy.SchemaForGrants(commit.Grants)
 		read := policy.Snapshot{Tenant: tenant, Version: commit.Version, Complete: true, Grants: []policy.Grant{}}
 		for _, operation := range []string{controller.IntentReadOperation, controller.WorkReadOperation, controller.WorkArtifactReadOperation} {
 			read.Grants = append(read.Grants, policy.Grant{Actor: actor, Resource: resource, Operation: operation})
@@ -80,9 +92,12 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	registration := domain.ObjectLibrarySourcesRegistration{SchemaVersion: domain.ObjectLibrarySourcesVersion, TenantID: f.scope.TenantID, LibraryID: libraryA, Generation: 1,
 		Sources: domain.IPRuleSourceSnapshot{SchemaVersion: compiler.IPRuleSourcesCompileSchema, TenantID: f.scope.TenantID, Sources: []domain.IPRuleSourceVersion{pin}}}
 	prefix := netip.MustParsePrefix("203.0.113.0/24")
+	service := domain.LibraryServiceGroup{ID: "https", Name: "Web access", Protocols: []uint16{6, 17},
+		DestinationPorts: []domain.LibraryServicePort{{First: 443, Last: 443}}}
 	library := domain.ObjectLibraryIntent{SchemaVersion: domain.ObjectLibraryIntentVersion, TenantID: f.scope.TenantID, LibraryID: libraryA,
 		AddressGroups: []domain.LibraryAddressGroup{{ID: "manually-authored", Members: []domain.LibraryAddressMember{{ID: "prefix-a", Prefix: &prefix}}}},
-		RuleSources:   []domain.LibraryRuleSource{{SourceID: pin.SourceID, GroupID: pin.GroupID, UpstreamVersion: pin.UpstreamVersion, UpstreamDigest: pin.UpstreamDigest}}}
+		RuleSources:   []domain.LibraryRuleSource{{SourceID: pin.SourceID, GroupID: pin.GroupID, UpstreamVersion: pin.UpstreamVersion, UpstreamDigest: pin.UpstreamDigest}},
+		ServiceGroups: []domain.LibraryServiceGroup{service}}
 	previewRequest := controller.PreviewIntentRequest{TenantID: f.scope.TenantID, ResourceID: resourceA, ActorID: "owner-a", CreateIfAbsent: true, Candidate: encode(library)}
 	if _, err := first.PreviewObjectLibrary(f.ctx, previewRequest); !errors.Is(err, controller.ErrPlanConflict) {
 		t.Fatalf("unregistered sources became implicitly empty: %v", err)
@@ -147,11 +162,80 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	if schedule, err := f.store.ReconcileRoutedResource(f.ctx, RoutedResourceScope{TenantID: f.scope.TenantID, ResourceID: resourceA}); err != nil || schedule.Unfinished != 0 || schedule.Blocked != 0 {
 		t.Fatalf("configuration was scheduled as a native route: %+v %v", schedule, err)
 	}
-	// A different tenant and opaque library name use the same implementation.
-	secondRegistration := domain.ObjectLibrarySourcesRegistration{SchemaVersion: domain.ObjectLibrarySourcesVersion, TenantID: tenantB, LibraryID: libraryB, Generation: 1,
-		Sources: domain.IPRuleSourceSnapshot{SchemaVersion: compiler.IPRuleSourcesCompileSchema, TenantID: tenantB, Sources: []domain.IPRuleSourceVersion{}}}
-	if err := f.store.RegisterObjectLibrarySources(f.ctx, encode(secondRegistration)); err != nil {
+	groupRef := domain.PolicyServiceGroup{TenantID: f.scope.TenantID, LibraryID: libraryA, Revision: current.Revision, Digest: current.Digest, Definition: service}
+	candidate := func(group domain.PolicyServiceGroup) []byte {
+		return encode(map[string]any{
+			"schemaVersion": compiler.IntentSnapshotSchemaVersion, "tenantId": f.scope.TenantID,
+			"defaultAction": map[string]string{"kind": "block"}, "addressGroups": []any{},
+			"rules": []any{map[string]any{"id": "https-only", "order": 0,
+				"match": map[string]any{"serviceGroup": group}, "action": map[string]string{"kind": "block"}}},
+		})
+	}
+	policyCommit := controller.AtomicCommit{TenantID: f.scope.TenantID, ResourceID: policyResource, ActorID: "owner-a"}
+	granted, err := auth.AuthorizeCommit(f.ctx, policyCommit.ActorID, policyCommit.TenantID, policyCommit.ResourceID)
+	if err != nil {
 		t.Fatal(err)
+	}
+	policyCommit.AuthorizationFence, err = controller.AuthorizeFenceUse(granted.Fence, granted.Epoch, domain.AuthUseRequest{
+		TenantID: policyCommit.TenantID, ResourceID: policyCommit.ResourceID, ActorID: policyCommit.ActorID, Operation: controller.CommitIntentOperation,
+	}, granted.Decision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forged := groupRef
+	forged.Definition.DestinationPorts = []domain.LibraryServicePort{{First: 22, Last: 22}}
+	if _, err := f.store.ReservePolicyPackageDraft(f.ctx, policyCommit.ActorID, policyCommit.AuthorizationFence, policyCreate, candidate(forged)); !errors.Is(err, domain.ErrPolicyPackageInvalid) {
+		t.Fatalf("forged service definition reached the draft: %v", err)
+	}
+	saved, err := f.store.ReservePolicyPackageDraft(f.ctx, policyCommit.ActorID, policyCommit.AuthorizationFence, policyCreate, candidate(groupRef))
+	if err != nil || saved.ResourceID != policyResource {
+		t.Fatalf("authorized service reference could not be saved: %+v %v", saved, err)
+	}
+	policyCommit.Content = candidate(groupRef)
+	denied := policyCommit
+	denied.ActorID = editorWithoutLibrary
+	if _, err := f.store.PreviewCompilation(f.ctx, denied); !errors.Is(err, controller.ErrForbidden) {
+		t.Fatalf("policy writer without library read was allowed to use the reference: %v", err)
+	}
+	// The console allocates a different tenant's empty library without
+	// manufacturing a configuration publication or bypassing source pins.
+	manage, err := auth.AuthorizeTenantManage(f.ctx, "owner-b", tenantB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pins, err := controller.AuthorizeFenceUse(manage.Fence, manage.Epoch, domain.AuthUseRequest{TenantID: tenantB,
+		ResourceID: tenantB, ActorID: "owner-b", Operation: domain.AuthOperationTenantManage}, manage.Decision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.ReserveObjectLibrary(f.ctx, "owner-b", pins, createB); err != nil {
+		t.Fatal(err)
+	}
+	queryB := controller.AtomicIntentRead{TenantID: tenantB, ResourceID: resourceB, AuthorizationFence: pins}
+	if metadata, found, err := f.store.LookupObjectLibraryMetadata(f.ctx, queryB); err != nil || !found || metadata.Name != createB.Name || metadata.Revision != 1 {
+		t.Fatalf("created library metadata: %+v, %t, %v", metadata, found, err)
+	}
+	if _, err := second.GetObjectLibrary(f.ctx, controller.ObjectLibraryReadRequest{TenantID: tenantB, LibraryID: libraryB, ActorID: "owner-b"}); !errors.Is(err, controller.ErrIntentNotFound) {
+		t.Fatalf("console creation wrote a configuration: %v", err)
+	}
+	otherSources, err := f.store.LookupObjectLibrarySources(f.ctx, queryB)
+	if err != nil || otherSources.Generation != 1 || otherSources.Sources.Sources == nil || len(otherSources.Sources.Sources) != 0 {
+		t.Fatalf("explicit empty sources: %+v %v", otherSources, err)
+	}
+	rename := domain.ObjectLibraryRename{ObjectLibraryScope: domain.ObjectLibraryScope{TenantID: tenantB, LibraryID: libraryB}, Name: "New equipment", ExpectedRevision: 1, OperationID: "rename-equipment"}
+	if metadata, err := f.store.RenameObjectLibrary(f.ctx, "owner-b", pins, rename); err != nil || metadata.Revision != 2 || metadata.Name != rename.Name {
+		t.Fatalf("rename library: %+v %v", metadata, err)
+	}
+	if metadata, err := f.store.RenameObjectLibrary(f.ctx, "owner-b", pins, rename); err != nil || metadata.Revision != 2 {
+		t.Fatalf("rename replay: %+v %v", metadata, err)
+	}
+	if err := f.store.ReserveObjectLibrary(f.ctx, "owner-b", pins, createB); err != nil {
+		t.Fatalf("creation replay after rename: %v", err)
+	}
+	changedCreate := createB
+	changedCreate.Name = "Another library"
+	if err := f.store.ReserveObjectLibrary(f.ctx, "owner-b", pins, changedCreate); !errors.Is(err, domain.ErrObjectLibraryOperation) {
+		t.Fatalf("changed create request accepted: %v", err)
 	}
 	other := library
 	other.TenantID, other.LibraryID = tenantB, libraryB
@@ -169,6 +253,7 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The source generation itself changes the hash even if all bytes match.
+	library.ServiceGroups = []domain.LibraryServiceGroup{forged.Definition}
 	prefix = netip.MustParsePrefix("198.51.100.0/24")
 	previewRequest.CreateIfAbsent, previewRequest.ExpectedRevision, previewRequest.Candidate = false, 1, encode(library)
 	oldPreview, err := second.PreviewObjectLibrary(f.ctx, previewRequest)
@@ -217,6 +302,16 @@ func TestObjectLibraryAuthorityPreviewCommitReplayAndCAS(t *testing.T) {
 	}
 	if wins != 1 || conflicts != 1 {
 		t.Fatalf("object CAS lost isolation: %d wins %d conflicts", wins, conflicts)
+	}
+	// A new library revision changed the port, while the saved policy
+	// retains its exact older definition and remains publishable.
+	if _, err := f.store.PreviewCompilation(f.ctx, policyCommit); err != nil {
+		t.Fatalf("valid existing reference became stale on library publication: %v", err)
+	}
+	policyCommit.Precondition, policyCommit.RequestID, policyCommit.IdempotencyKey = controller.CreateIfAbsent, "publish-service-policy", "publish-service-policy"
+	policyCommit.Digest = digestRequest(policyCommit)
+	if published, err := f.store.CommitIntent(f.ctx, policyCommit); err != nil || published.Revision != 1 {
+		t.Fatalf("unable to publish a policy referencing the original service version: %+v %v", published, err)
 	}
 	// Old imported versions remain readable in committed revisions. They do
 	// not silently pass a new preview after their trusted source advances.

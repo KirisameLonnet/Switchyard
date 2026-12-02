@@ -1,0 +1,143 @@
+package compiler
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strconv"
+
+	"switchyard/internal/domain"
+)
+
+func ResolvePreparationIntent(job domain.PolicyPreparationJob) (domain.ResolvedPolicy, error) {
+	if len(job.DevicePolicy) != 0 {
+		projection, err := DecodeDevicePolicyPreparation(job)
+		if err != nil {
+			return domain.ResolvedPolicy{}, err
+		}
+		analysis, err := AnalyzeIntentSnapshot(job.Scope.TenantID, projection.Intent)
+		return analysis.Resolved, err
+	}
+	pins, err := readCompileRuleSources(job.Scope.TenantID, job.Baseline.Sources)
+	if err != nil {
+		return domain.ResolvedPolicy{}, err
+	}
+	analysis, err := analyzeIntentSnapshot(job.Scope.TenantID, domain.Snapshot{
+		Kind: domain.SnapshotIntent, Version: "prepared-" + strconv.FormatUint(job.BaseRevision, 10),
+		Digest: policyDigest(job.Candidate), Content: job.Candidate,
+	}, pins)
+	return analysis.Resolved, err
+}
+
+func DecodeDevicePolicyPreparation(job domain.PolicyPreparationJob) (DevicePolicyPreparation, error) {
+	var projection DevicePolicyPreparation
+	baseline, _ := json.Marshal(job.Baseline)
+	if !decodeCanonicalArtifact(job.DevicePolicy, &projection) || projection.Scope != job.Scope ||
+		projection.BaselineDigest != policyDigest(baseline) || !validPathDigest(projection.TemplateDigest) ||
+		projection.Intent.Kind != domain.SnapshotIntent || !bytes.Equal(projection.Intent.Content, job.Candidate) ||
+		projection.Intent.Digest != policyDigest(job.Candidate) || projection.Inventory.Kind != domain.SnapshotInventory ||
+		projection.Inventory.Digest != policyDigest(projection.Inventory.Content) ||
+		(projection.OpenWrt == nil) == (projection.OPNsense == nil) {
+		return DevicePolicyPreparation{}, domain.ErrPolicyPreparation
+	}
+	if projection.OpenWrt != nil && projection.OpenWrt.Model.RemovalOf != "" ||
+		projection.OPNsense != nil && (projection.OPNsense.Model.RemovalOf != "" || projection.OPNsense.RemovalAnchor != "") {
+		batch, device := job.DevicePolicyDeployment()
+		if job.BaseRevision == 0 || !device || slices.ContainsFunc(batch.Rows, func(row domain.DevicePolicyRoleChange) bool { return row.Binding.Managed }) {
+			return DevicePolicyPreparation{}, domain.ErrPolicyPreparation
+		}
+	}
+	if openWrt := projection.OpenWrt; openWrt != nil && openWrt.Model.RemovalOf != "" {
+		var prior OpenWrtPolicyCapabilities
+		if !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &prior) || !validOpenWrtPolicyCapabilities(job.Scope.TenantID, prior) ||
+			len(prior.Preparation.Candidate.Program.Routing.ManagedSources) == 0 || !reflect.DeepEqual(openWrt.Prior, prior.Preparation) ||
+			openWrt.Model.RemovalOf != OpenWrtPolicyProgramDigest(prior.Preparation.Candidate.Program) ||
+			openWrt.Candidate.Program.RemovalOf != openWrt.Model.RemovalOf || ValidateOpenWrtPolicy(openWrt.Candidate.Program) != nil {
+			return DevicePolicyPreparation{}, domain.ErrPolicyPreparation
+		}
+	}
+	if pf := projection.OPNsense; pf != nil && (pf.Model.RemovalOf != "" || pf.RemovalAnchor != "") {
+		var prior OPNsensePolicyCapabilities
+		program, err := compileOPNsensePolicyRemoval(job.Scope.TenantID, pf.Model)
+		if err != nil || !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &prior) || prior.SchemaVersion != OPNsensePolicyCapabilitiesSchema ||
+			!ValidOPNsensePolicyPreparation(prior.Preparation) || !reflect.DeepEqual(pf.Prior, prior.Preparation) ||
+			!OPNsensePolicyRemovalMatches(program, prior.Preparation.Program) ||
+			!NeutralOPNsenseDevicePolicyAnchor(pf.Model.Lease, []string{pf.RemovalAnchor}) ||
+			!exactOPNsenseAnchorInGroup(pf.Prior.OriginalRows, pf.RemovalAnchor) {
+			return DevicePolicyPreparation{}, domain.ErrPolicyPreparation
+		}
+	}
+	return projection, nil
+}
+
+func PolicyPreparationScope(inputs domain.CompilationInputs) (domain.NodeRecoveryScope, bool) {
+	switch backend, _ := ReleaseCompilerVersion(inputs.Capabilities); backend {
+	case OpenWrtPolicyReleaseCompiler:
+		var c OpenWrtPolicyCapabilities
+		if !decodeCanonicalArtifact(inputs.Capabilities.Content, &c) {
+			return domain.NodeRecoveryScope{}, false
+		}
+		return domain.NodeRecoveryScope{TenantID: c.Model.OwnerTenant, NodeID: c.Model.NodeID, NamespaceID: c.Model.NamespaceID}, true
+	case OPNsensePolicyReleaseCompiler:
+		var c OPNsensePolicyCapabilities
+		if !decodeCanonicalArtifact(inputs.Capabilities.Content, &c) {
+			return domain.NodeRecoveryScope{}, false
+		}
+		m := c.Preparation.Program.Model
+		return domain.NodeRecoveryScope{TenantID: m.TenantID, NodeID: m.NodeID, NamespaceID: m.NamespaceID}, true
+	default:
+		return domain.NodeRecoveryScope{}, false
+	}
+}
+
+func DevicePolicyDestinationScope(inputs domain.CompilationInputs) (*domain.LinuxBlockScope, bool) {
+	var destinations *domain.LinuxBlockScope
+	switch backend, _ := ReleaseCompilerVersion(inputs.Capabilities); backend {
+	case OpenWrtPolicyReleaseCompiler:
+		var capabilities OpenWrtPolicyCapabilities
+		if decodeCanonicalArtifact(inputs.Capabilities.Content, &capabilities) {
+			destinations = capabilities.Model.Scope
+		}
+	case OPNsensePolicyReleaseCompiler:
+		var capabilities OPNsensePolicyCapabilities
+		if decodeCanonicalArtifact(inputs.Capabilities.Content, &capabilities) {
+			destinations = &capabilities.Preparation.Program.Model.Scope
+		}
+	}
+	if destinations == nil {
+		return nil, false
+	}
+	scope, err := destinations.Canonical()
+	if err != nil {
+		return nil, false
+	}
+	return &scope, true
+}
+
+// ValidatePolicyPreparation limits a fresh node preflight to the exact
+// existing owned resources. The next release still recompiles the candidate.
+func ValidatePolicyPreparation(job domain.PolicyPreparationJob, result []byte) bool {
+	switch backend, _ := ReleaseCompilerVersion(job.Baseline.Capabilities); backend {
+	case OpenWrtPolicyReleaseCompiler:
+		var old, next OpenWrtPolicyCapabilities
+		if !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &old) || !decodeCanonicalArtifact(result, &next) ||
+			next.SchemaVersion != OpenWrtPolicyCapabilitiesSchema || !ValidOpenWrtPolicyPreparation(next.Preparation) {
+			return false
+		}
+		old.Model.ForwardingBaseDigest = next.Model.ForwardingBaseDigest
+		old.Model.ClassifierBaseDigest = next.Model.ClassifierBaseDigest
+		return reflect.DeepEqual(old.Model, next.Model)
+	case OPNsensePolicyReleaseCompiler:
+		var old, next OPNsensePolicyCapabilities
+		if !decodeCanonicalArtifact(job.Baseline.Capabilities.Content, &old) || !decodeCanonicalArtifact(result, &next) ||
+			next.SchemaVersion != OPNsensePolicyCapabilitiesSchema || !ValidOPNsensePolicyPreparation(next.Preparation) {
+			return false
+		}
+		prior, _ := json.Marshal(old.Preparation.Program.Model)
+		current, _ := json.Marshal(next.Preparation.Program.Model)
+		return bytes.Equal(prior, current)
+	default:
+		return false
+	}
+}

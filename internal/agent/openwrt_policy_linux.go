@@ -41,6 +41,7 @@ func validOpenWrtPolicyPermit(p domain.InitialBlockPermit, c compiler.OpenWrtPol
 		p.TenantID == c.Model.OwnerTenant && p.NodeID == c.Model.NodeID && p.NamespaceID == c.Model.NamespaceID && p.LeaseID == c.Model.Lease.LeaseID &&
 		p.OperationID != "" && p.Epoch != "" && p.ReleaseResourceID != "" && p.ReleaseWorkID != "" && p.InputGeneration > 0 &&
 		p.TargetRevision > p.PreviousRevision && p.TargetRevision-p.PreviousRevision == 1 && validJournalDigest(p.PlanHash) && validJournalDigest(p.ArtifactDigest) &&
+		c.Model.RemovalOf == c.Preparation.Candidate.Program.RemovalOf && (c.Model.RemovalOf == "" || p.PreviousRevision != 0) &&
 		compiler.ValidOpenWrtPolicyPreparation(c.Preparation)
 }
 
@@ -71,6 +72,10 @@ func (r openWrtPolicyRecord) valid() bool {
 func (r openWrtPolicyRecord) succeeds(old openWrtPolicyRecord) bool {
 	p, q := r.Permit, old.Permit
 	b := r.Plan.Preparation
+	if b.Candidate.Program.RemovalOf != "" && (len(old.Plan.Preparation.Candidate.Program.Routing.ManagedSources) == 0 ||
+		b.Candidate.Program.RemovalOf != compiler.OpenWrtPolicyProgramDigest(old.Plan.Preparation.Candidate.Program)) {
+		return false
+	}
 	return old.Phase == "verified" && old.Result != nil && p.TenantID == q.TenantID && p.NodeID == q.NodeID && p.NamespaceID == q.NamespaceID && p.LeaseID == q.LeaseID &&
 		p.ReleaseResourceID == q.ReleaseResourceID && p.PreviousRevision == q.TargetRevision && p.Epoch == q.Epoch && r.Management == old.Management &&
 		b.Expected.DefinitionsDigest == old.Result.Rules.DefinitionsDigest && b.PriorForwardDigest == old.Result.Rules.ForwardDigest && b.PriorClassifierDigest == old.Result.Rules.ClassifierDigest
@@ -97,6 +102,9 @@ func verifyOpenWrtPolicyManagement(ctx context.Context, m openwrt.ManagementPath
 	}
 	for _, r := range p.Candidate.Program.Routing.Routes {
 		devices[r.Egress] = true
+	}
+	if p.Candidate.Program.RemovalOf != "" && len(devices) == 0 {
+		devices[p.Expected.L3Device] = true
 	}
 	var digest string
 	for device := range devices {
@@ -292,4 +300,34 @@ func observeOpenWrtPolicyHealth(ctx context.Context, r openWrtPolicyRecord) (str
 		return "OpenWrt policy " + r.Permit.ReleaseWorkID + ": " + err.Error(), nil
 	}
 	return "OpenWrt policy " + r.Permit.ReleaseWorkID + ": native routing and rules verified", nil
+}
+
+// ObserveConfirmedOpenWrtPolicy compares the installed journal, current
+// native state, and the exact previously acknowledged installation.
+func ObserveConfirmedOpenWrtPolicy(ctx context.Context, management openwrt.ManagementPath, installed domain.OpenWrtRoutedInstallation) error {
+	j, err := openNodeJournal(openWrtFW4JournalDir)
+	if err != nil {
+		return err
+	}
+	defer j.close()
+	record, err := readOpenWrtPolicyRecord(j)
+	if err != nil {
+		return err
+	}
+	if record.Phase != "verified" || record.Permit != installed.Permit {
+		return ErrOpenWrtOperation
+	}
+	rules, err := openwrt.ObservePolicyTransition(ctx, record.Plan.Preparation)
+	if err != nil {
+		return err
+	}
+	if rules != record.Result.Rules || rules.ForwardDigest != installed.ForwardDigest ||
+		rules.ClassifierDigest != installed.ClassifierDigest || rules.DefinitionsDigest != installed.DefinitionsDigest ||
+		rules.ForwardJumpDigest != installed.ForwardJumpDigest || rules.ClassifierJumpDigest != installed.ClassifierJumpDigest ||
+		record.Result.RoutingDigest != installed.RoutingDigest || record.Result.ReplyDigest != installed.ReplyDigest ||
+		record.Management != installed.ManagementDigest {
+		return openwrt.ErrFW4RoutedReadback
+	}
+	_, err = verifyOpenWrtPolicyManagement(ctx, management, record.Plan.Preparation, record.Management)
+	return err
 }

@@ -72,9 +72,27 @@ func (s *Store) RecordInventoryObservation(ctx context.Context, from domain.Node
 	if s == nil || s.writer == nil || ctx == nil {
 		return ErrWriterClosed
 	}
+	signer, found := s.writer.head.routedSigner(from)
+	if !found {
+		return domain.ErrInventoryObservation
+	}
+	return s.recordInventoryObservation(ctx, signer, proof, nil)
+}
+
+func (s *Store) RecordEnrolledInventoryObservation(ctx context.Context, certificateSHA256 string, proof domain.SignedInventoryObservation) error {
+	record, checks, err := s.nodeEnrollmentForCertificate(ctx, certificateSHA256)
+	if err != nil {
+		return err
+	}
+	if record.CurrentCertificate.SHA256() != certificateSHA256 || !record.Spec.Platform.AcceptsSource(proof.Observation.Source.Kind) {
+		return domain.ErrNodeEnrollmentDenied
+	}
+	return s.recordInventoryObservation(ctx, record.ReceiptSigner(), proof, checks)
+}
+
+func (s *Store) recordInventoryObservation(ctx context.Context, signer domain.NodeRecoverySigner, proof domain.SignedInventoryObservation, identityChecks []clientv3.Cmp) error {
 	head, obs := s.writer.head, proof.Observation
-	signer, found := head.routedSigner(from)
-	if !found || from != obs.Scope.NodeRecoveryScope || !inventoryActiveEpoch(obs, head) ||
+	if signer.Scope != obs.Scope.NodeRecoveryScope || !inventoryActiveEpoch(obs, head) ||
 		proof.Verify(head.AuthorityID, signer) != nil {
 		return domain.ErrInventoryObservation
 	}
@@ -93,6 +111,7 @@ func (s *Store) RecordInventoryObservation(ctx context.Context, from domain.Node
 			}
 			return err
 		}
+		stream.conditions = append(stream.conditions, identityChecks...)
 		if stream.current != nil && stream.nodeBoot.BootID == obs.BootID && bytes.Equal(stream.current.Value, raw) {
 			// Even a read-only ACK must use the active writer fence. A
 			// retired controller cannot acknowledge through an old cache.
@@ -294,17 +313,32 @@ func (s *Store) LookupInventoryObservation(ctx context.Context, scope domain.Inv
 	if s == nil || s.writer == nil || ctx == nil {
 		return unknown, ErrWriterClosed
 	}
-	signer, found := s.writer.head.routedSigner(scope.NodeRecoveryScope)
-	if !found || !scope.Valid() || !source.Valid() {
+	if !scope.Valid() || !source.Valid() {
 		return unknown, domain.ErrInventoryObservation
+	}
+	signer, checks, active, err := s.inventoryObservationSigner(ctx, scope.NodeRecoveryScope)
+	if errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		return unknown, domain.ErrInventoryObservation
+	}
+	if err != nil {
+		return unknown, err
 	}
 	keys := inventoryKeys(s.root, scope, source)
 	stream, err := s.readInventoryStream(ctx, keys, scope, source, signer)
 	if err != nil || stream.current == nil {
 		return unknown, err
 	}
+	if len(checks) != 0 {
+		reply, err := s.txn(ctx).If(append(checks, stream.conditions...)...).Then(clientv3.OpGet(keys.current)).Commit()
+		if err != nil {
+			return unknown, err
+		}
+		if !reply.Succeeded {
+			return unknown, errInventoryCAS
+		}
+	}
 	result := domain.InventoryObservationView{Freshness: domain.InventoryStale, LastObservation: &stream.last}
-	if stream.nodeBoot.BootID == stream.last.Observation.BootID && inventoryActiveEpoch(stream.last.Observation, s.writer.head) &&
+	if active && stream.nodeBoot.BootID == stream.last.Observation.BootID && inventoryActiveEpoch(stream.last.Observation, s.writer.head) &&
 		stream.last.Observation.FreshAt(time.Now()) {
 		result.Freshness = domain.InventoryFresh
 	}

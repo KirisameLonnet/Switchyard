@@ -6,18 +6,20 @@ import { ControlError, controlMessage, logout } from '../api/control';
 import { ConsoleLayout } from '../components/console-layout';
 import { InlineStateBanner, StatusBadge } from '../components/clear-track';
 import { EgressWorkbench } from '../components/egress-workbench';
+import { EgressRegistrationDrawer } from '../components/egress-registration';
 
 export default function EgressesPage() {
   const [directory, setDirectory] = useState<ConsoleDirectory>({ tenantId: '', tenants: [], resources: [], loading: true, complete: false });
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ConsoleResource>();
+  const [creating, setCreating] = useState(false);
   const [locked, setLocked] = useState(false);
   const [problem, setProblem] = useState<unknown>();
   const request = useRef<AbortController>();
   useEffect(() => { void refresh(); return () => request.current?.abort(); }, []);
   async function refresh() {
     request.current?.abort(); const abort = new AbortController(); request.current = abort;
-    setSelected(undefined); setProblem(undefined); setDirectory(old => ({ ...old, resources: [], loading: true }));
+    setSelected(undefined); setCreating(false); setProblem(undefined); setDirectory(old => ({ ...old, resources: [], loading: true }));
     try {
       const result = await readConsoleDirectory(new URLSearchParams(location.search).get('tenantId') ?? '', abort.signal);
       if (!abort.signal.aborted) setDirectory(result);
@@ -28,31 +30,44 @@ export default function EgressesPage() {
     }
   }
   function accessLost(error: unknown) {
-    setSelected(undefined); setLocked(false); setProblem(error);
+    setSelected(undefined); setCreating(false); setLocked(false); setProblem(error);
     setDirectory(old => ({ ...old, resources: [] }));
     if (error instanceof ControlError && error.status === 401) location.replace('/login');
   }
-  const entries = directory.resources.filter(r => r.kind === 'egress-target' && `${r.alias || ''} ${r.egressId || ''}`.toLowerCase().includes(search.toLowerCase()));
+  const entries = directory.resources.filter(r => r.kind === 'egress-target' && r.availability !== 'archived' &&
+    `${r.alias || ''} ${r.egressId || ''}`.toLowerCase().includes(search.toLowerCase()));
+  const canCreate = directory.resources.some(r => r.resourceId === directory.tenantId && r.operations.includes('manage-tenant')) &&
+    directory.resources.some(r => r.operations.includes('inventory.list-interfaces'));
   const name = (r: ConsoleResource) => r.alias || r.egressId || `未初始化出口（…${r.resourceId.slice(-6)}）`;
-  const available = (r: ConsoleResource) => !!r.egressId && ['ready', 'unpublished'].includes(r.availability ?? '');
+  const available = (r: ConsoleResource) => !!r.egressId && ['ready', 'unpublished', 'registered'].includes(r.availability ?? '');
+  const isRegistration = selected?.availability === 'registered';
   return <ConsoleLayout page="egresses" directory={directory} context={[directory.tenantId]} busy={locked} onLogout={() => void logout().then(() => location.assign('/login')).catch(setProblem)}>
     <h1>稳定出口</h1>
     {problem !== undefined && <InlineStateBanner status={problem instanceof ControlError && problem.status === 403 ? 'forbidden' : 'unknown'} title={controlMessage(problem)} />}
     <div className="sy-surface">
       <div className="sy-toolbar sy-role-filters"><Input aria-label="搜索稳定出口" placeholder="搜索稳定出口…" prefix={<SearchOutlined />} value={search} disabled={locked} onChange={event => { setSearch(event.target.value); setSelected(undefined); }} style={{ width: 260 }} />
-        <Button disabled={locked} onClick={() => void refresh()}>刷新</Button></div>
+        <Button disabled={locked} onClick={() => void refresh()}>刷新</Button>
+        {canCreate && <Button type="primary" disabled={locked || !!selected} onClick={() => setCreating(true)}>新建出口</Button>}
+      </div>
       <Table className="sy-table" size="small" rowKey="resourceId" pagination={false} dataSource={entries} loading={directory.loading}
         locale={{ emptyText: search ? '没有匹配的稳定出口' : '当前租户暂无可访问的稳定出口' }}
         onRow={record => ({ onClick: () => { if (available(record)) setSelected(record); }, onKeyDown: event => { if (event.target === event.currentTarget && event.key === 'Enter' && available(record)) setSelected(record); }, tabIndex: available(record) ? 0 : undefined, className: available(record) ? 'sy-role-row' : '' })}
         columns={[
           { title: '稳定出口', key: 'name', render: (_, row) => <span title={row.egressId ? undefined : '尚未在控制面完成首次初始化，暂无法从浏览器编辑'}><Typography.Text strong>{name(row)}</Typography.Text></span> },
           { title: '版本', key: 'version', render: (_, row) => row.revision && row.revision !== '0' ? `版本 ${row.revision}` : '尚未保存' },
-          { title: '状态', key: 'status', render: (_, row) => <StatusBadge status={available(row) ? row.revision === '0' ? 'unbound_rev0' : 'config_only' : 'unknown'} label={available(row) ? row.revision === '0' ? '尚未保存' : '已保存' : '暂不可用'} /> },
+          { title: '状态', key: 'status', render: (_, row) => <StatusBadge status={available(row) ? row.revision === '0' ? 'unbound_rev0' : 'config_only' : 'unknown'}
+            label={row.availability === 'registered' ? '已登记' : available(row) ? row.revision === '0' ? '尚未保存' : '已保存' : '暂不可用'} /> },
           { title: '', key: 'action', render: (_, row) => <Button type="link" disabled={!available(row)} onClick={event => { event.stopPropagation(); setSelected(row); }}>{row.operations.includes('commit-intent') ? row.revision === '0' ? '配置稳定出口' : '编辑稳定出口' : '查看稳定出口'}</Button> },
         ]} />
     </div>
-    {selected?.egressId && <EgressWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, egressId: selected.egressId, resourceId: selected.resourceId }}
+    {selected?.egressId && !isRegistration && <EgressWorkbench key={selected.resourceId} scope={{ tenantId: directory.tenantId, egressId: selected.egressId, resourceId: selected.resourceId }}
       resources={directory.resources} editable={selected.operations.includes('commit-intent')} onLocked={setLocked} onAccessLost={accessLost}
       onClose={() => { setSelected(undefined); setLocked(false); void refresh(); }} />}
+    {(creating || isRegistration) && <EgressRegistrationDrawer key={selected?.resourceId ?? 'new'} selected={creating ? undefined : selected}
+      tenantId={directory.tenantId} resources={directory.resources} editable={creating || !!selected?.operations.includes('commit-intent')}
+      onAccessLost={accessLost} onClose={updated => {
+        setCreating(false); setSelected(undefined);
+        if (updated) void refresh();
+      }} />}
   </ConsoleLayout>;
 }

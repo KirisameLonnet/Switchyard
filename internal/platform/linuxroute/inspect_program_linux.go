@@ -233,6 +233,9 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 		}
 		readForward := func(packet Packet) (inventory.LocalRoute, bool) {
 			in, out := uint32(ingress.IfIndex), uint32(egress.IfIndex)
+			if selection.MeshOwned {
+				return queryOwnedMeshRoute(ctx, lease, packet, in, out)
+			}
 			if lease.WireGuard != nil && selection.WireGuardPrefix.IsValid() {
 				return queryDirectWireGuardPrefix(ctx, lease, packet, in, out, selection.WireGuardPrefix)
 			}
@@ -260,6 +263,9 @@ func inspectProgramSnapshot(ctx context.Context, program domain.LinuxRoutedProgr
 			stableRange := stableBIRDRange
 			if lease.WireGuard != nil {
 				rangeErr, stableRange = ErrWireGuardRange, stableWireGuardRange
+			}
+			if selection.MeshOwned {
+				rangeErr, stableRange = ErrMeshLease, stableOwnedMeshRoute
 			}
 			if bounded {
 				if end, ok := readForward(packet); !ok || !reflect.DeepEqual(end, forward) {

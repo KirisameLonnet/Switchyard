@@ -5,6 +5,9 @@ package agent
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
@@ -32,12 +35,34 @@ func (e RoutedExecutor) RefreshLinuxRouteReturn(ctx context.Context, permit doma
 
 func (e RoutedExecutor) observeLinuxRouteReturn(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {
 	plan := artifact.Linux
-	if plan == nil || plan.Return == nil || e.ReturnTable != plan.Return.Table ||
+	if plan == nil || plan.Return == nil && len(plan.MeshReturn) == 0 || plan.Return != nil && e.ReturnTable != plan.Return.Table ||
 		!stageLeaseMatchesChain(e.Leases.Prerouting, plan.Program.Prerouting) ||
 		!stageLeaseMatchesChain(e.Leases.Forwarding, plan.Program.Forwarding) {
 		return "", linuxroute.ErrReturnPath
 	}
-	return linuxroute.InspectReturnProgram(ctx, plan.Program, *plan.Return, e.Leases.Prerouting.Device, e.Leases.Prerouting.Inode)
+	var local string
+	if plan.Return != nil {
+		var err error
+		local, err = linuxroute.InspectReturnProgram(ctx, plan.Program, *plan.Return, e.Leases.Prerouting.Device, e.Leases.Prerouting.Inode)
+		if err != nil {
+			return "", err
+		}
+	}
+	if len(plan.MeshReturn) == 0 {
+		return local, nil
+	}
+	if err := e.observeLinuxMeshReturn(ctx, plan.MeshReturn); err != nil {
+		return "", err
+	}
+	raw, err := json.Marshal(struct {
+		Local string
+		Mesh  []compiler.LinuxMeshReturnPath
+	}{local, plan.MeshReturn})
+	if err != nil {
+		return "", linuxroute.ErrReturnPath
+	}
+	digest := sha256.Sum256(raw)
+	return hex.EncodeToString(digest[:]), nil
 }
 
 func (e RoutedExecutor) stagedRouteLeasesMatch(scope domain.NodeRecoveryScope) bool {

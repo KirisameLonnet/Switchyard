@@ -34,10 +34,18 @@ func verifyProductIdentity(ctx context.Context, pool *pgxpool.Pool, namespace st
 }
 
 func (a identityAdmission) hold(ctx context.Context) (func(), error) {
+	return a.enter(ctx, postgres.HoldIdentityOperation)
+}
+
+func (a identityAdmission) holdAccessChange(ctx context.Context) (func(), error) {
+	return a.enter(ctx, postgres.HoldAccessAdministration)
+}
+
+func (a identityAdmission) enter(ctx context.Context, hold func(context.Context, *pgxpool.Pool) (func(), error)) (func(), error) {
 	if err := a.active(ctx); err != nil {
 		return nil, err
 	}
-	release, err := postgres.HoldIdentityOperation(ctx, a.pool)
+	release, err := hold(ctx, a.pool)
 	if err != nil {
 		return nil, err
 	}
@@ -52,9 +60,17 @@ func (a identityAdmission) hold(ctx context.Context) (func(), error) {
 }
 
 func (a identityAdmission) guard(next http.Handler) http.Handler {
+	return guardIdentityOperation(next, a.hold)
+}
+
+func (a identityAdmission) guardAccessChange(next http.Handler) http.Handler {
+	return guardIdentityOperation(next, a.holdAccessChange)
+}
+
+func guardIdentityOperation(next http.Handler, hold func(context.Context) (func(), error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		release, err := a.hold(ctx)
+		release, err := hold(ctx)
 		cancel()
 		if err != nil {
 			w.Header().Set("Cache-Control", "no-store")

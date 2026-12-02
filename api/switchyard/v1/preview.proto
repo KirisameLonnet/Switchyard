@@ -15,6 +15,39 @@ service PreviewService {
   }
 }
 
+// NativePolicyPreparationService requests a scoped read-only native preflight.
+// This phase neither publishes intent nor changes active node assignments.
+service NativePolicyPreparationService {
+  rpc StartPolicyPreparation(StartPolicyPreparationRequest) returns (PolicyPreparationView) {
+    option (google.api.http) = { post: "/v1/intent:prepare" body: "*" };
+  }
+  rpc GetPolicyPreparation(GetPolicyPreparationRequest) returns (PolicyPreparationView) {
+    option (google.api.http) = { get: "/v1/intent/preparation" };
+  }
+}
+
+message StartPolicyPreparationRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  bytes candidate = 4 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 5 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetPolicyPreparationRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string preparation_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message PolicyPreparationView {
+  string preparation_id = 1;
+  string state = 2;
+  string node_id = 3;
+  string expires_at = 4;
+  string failure_code = 5;
+}
+
 message PreviewIntentRequest {
   // Nonempty UTF-8 ID, limited to 1024 bytes by the server.
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];

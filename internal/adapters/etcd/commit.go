@@ -17,6 +17,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.etcd.io/etcd/api/v3/etcdserverpb"
@@ -46,6 +47,7 @@ type Store struct {
 	writer         *WriterFence
 	releaseObjects releaseObjectStore
 	compiler       compileworker.Executor
+	enrollment     *enrolledPolicyExecutionFence
 }
 
 var _ controller.CommitStore = (*Store)(nil)
@@ -215,6 +217,13 @@ func (s *Store) CommitIntent(ctx context.Context, request controller.AtomicCommi
 	return s.commitIntent(ctx, request, commitPolicy)
 }
 
+func (s *Store) CommitPreparedDNSIntent(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
+	if request.PlanHash == "" {
+		return controller.CommitResult{}, controller.ErrPlanConflict
+	}
+	return s.commitIntent(ctx, request, commitPolicy)
+}
+
 func (s *Store) CommitRoleBinding(ctx context.Context, request controller.AtomicCommit) (controller.CommitResult, error) {
 	return s.commitIntent(ctx, request, commitRoleBinding)
 }
@@ -265,6 +274,13 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	}
 	if current.Revision == math.MaxUint64 {
 		return controller.CommitResult{}, controller.ErrInvalidRequest
+	}
+	var packageGuards []clientv3.Cmp
+	if kind == commitPolicy && s.writer != nil {
+		packageGuards, err = s.policyPackagePublicationConditions(ctx, request)
+		if err != nil {
+			return controller.CommitResult{}, err
+		}
 	}
 	next := current.Revision + 1
 	keys = keysFor(s.root, request, next, workID)
@@ -321,6 +337,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 		clientv3.Compare(clientv3.Version(keys.workIndex), "=", 0),
 		clientv3.Compare(clientv3.Version(keys.work), "=", 0),
 		clientv3.Compare(clientv3.Version(keys.audit), "=", 0))
+	conditions = append(conditions, packageGuards...)
 	if state.currentKV == nil {
 		conditions = append(conditions, clientv3.Compare(clientv3.Version(keys.current), "=", 0), clientv3.Compare(clientv3.Version(keys.identity), "=", 0), clientv3.Compare(clientv3.Version(keys.history), "=", 0).WithPrefix())
 	} else {
@@ -339,6 +356,8 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 		event.Mutation = auditMutation(kind)
 		event.Authorization = request.AuditAuthorization
 		event.BaselineRevision = &current.Revision
+		event.OccurredAt = time.Now().UTC().Format(time.RFC3339Nano)
+		controller.PopulatePublicationAuditScope(&event, request.Content)
 		project, marshalErr := json.Marshal(event)
 		if marshalErr != nil || !event.Valid() {
 			return controller.CommitResult{}, controller.ErrInvalidRequest
@@ -347,6 +366,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 		conditions = append(conditions, clientv3.Compare(clientv3.Version(projectionKey), "=", 0))
 		puts = append(puts, clientv3.OpPut(projectionKey, string(project)))
 		conditions = append(conditions, release.conditions...)
+		puts = append(puts, release.inputWrites...)
 		conditions = append(conditions, clientv3.Compare(clientv3.Version(releaseKey(keys)), "=", 0))
 		if release.encoded != "" {
 			puts = append(puts, clientv3.OpPut(releaseKey(keys), release.encoded))
@@ -355,7 +375,7 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	if state.currentKV == nil {
 		puts = append(puts, clientv3.OpPut(keys.identity, encoded[5]))
 	}
-	transaction, err := s.txn(ctx).If(conditions...).Then(puts...).Commit()
+	transaction, err := s.txn(ctx).If(uniqueDevicePolicyGuards(conditions)...).Then(puts...).Commit()
 	if err != nil {
 		return controller.CommitResult{}, controller.ErrOutcomeUnknown
 	}
@@ -373,6 +393,11 @@ func (s *Store) commitIntent(ctx context.Context, request controller.AtomicCommi
 	}
 	if !preconditionMatches(request, state.current) {
 		return controller.CommitResult{}, controller.ErrRevisionConflict
+	}
+	if len(packageGuards) != 0 {
+		if _, err := s.policyPackagePublicationConditions(ctx, request); err != nil {
+			return controller.CommitResult{}, err
+		}
 	}
 	// An unexpected existing version, work or audit key is a collision or
 	// corrupted authority state, not a successful no-op or revision conflict.

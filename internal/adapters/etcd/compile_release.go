@@ -39,6 +39,7 @@ type releaseRecord struct {
 
 type preparedRelease struct {
 	conditions     []clientv3.Cmp
+	inputWrites    []clientv3.Op
 	record         releaseRecord
 	encoded        string
 	artifactDigest string
@@ -69,6 +70,9 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 	if s == nil || s.writer == nil || ctx == nil || len(raw) == 0 || len(raw) > maxCompilationInputs ||
 		decode(raw, &inputs) != nil || !sandboxNodeID(inputs.TenantID) ||
 		!sandboxNodeID(inputs.ResourceID) || inputs.Generation == 0 {
+		return controller.ErrInvalidRequest
+	}
+	if compiler.CompilationInputsRequestOpenWrtRemoval(inputs) || compiler.CompilationInputsRequestOpenWrtBootstrap(inputs) || compiler.CompilationInputsRequestOPNsenseRemoval(inputs) {
 		return controller.ErrInvalidRequest
 	}
 	value, err := json.Marshal(inputs)
@@ -114,6 +118,12 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 	if err != nil {
 		return err
 	}
+	meshGuards, err := s.meshPublicationGuards(ctx, inputs, nil)
+	if err != nil {
+		return err
+	}
+	conditions = append(conditions, meshGuards...)
+	conditions = append(conditions, recordCondition(devicePolicyTargetSealKey(keys), nil))
 	fence := records[2]
 	if fence != nil && (records[0] == nil || !durableAuthRecord(fence, 128) ||
 		string(fence.Value) != inputFenceValue(current.Generation, records[0].Value)) {
@@ -310,7 +320,23 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	}
 	keys := keysFor(s.root, request, 0, "")
 	inputs, _, err := s.readCompilationScope(ctx, request, keys, request.ExpectedRevision)
-	if err != nil || inputs.Generation == 0 {
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.policyPackagePublicationConditions(ctx, request); err != nil {
+		return "", err
+	}
+	if inputs.Generation == 0 {
+		return "", validatePolicyPackagePublication(request)
+	}
+	scope, native := compiler.PolicyPreparationScope(inputs)
+	var preparedPins []clientv3.Cmp
+	inputs, preparedPins, _, err = s.usePolicyPreparation(ctx, keys, request, inputs)
+	if err != nil {
+		return "", err
+	}
+	meshGuards, err := s.meshPublicationGuards(ctx, inputs, &request.ExpectedRevision)
+	if err != nil {
 		return "", err
 	}
 	artifact, hash, err := s.compileRelease(ctx, inputs, request.ExpectedRevision+1, request.Content, request.RequestID)
@@ -320,8 +346,25 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if len(artifact) > maxReleaseArtifact && s.releaseObjects == nil {
 		return "", controller.RejectCompilation(compiler.CompileDiagnostic{Code: "unsupported-capability", Field: "storage.releaseObjects", Details: "large publication storage is unavailable"})
 	}
-	if _, err := s.pinOpenWrtRoutedPublication(ctx, request.TenantID, request.ResourceID, request.ExpectedRevision, inputs.Generation, artifact, hash); err != nil {
+	slotGuards, _, err := s.meshSlotReservations(ctx, request, artifact, hash)
+	if err != nil {
 		return "", err
+	}
+	openWrtGuards, err := s.pinOpenWrtRoutedPublication(ctx, request, inputs.Generation, artifact, hash)
+	if err != nil {
+		return "", err
+	}
+	if native {
+		if _, static := s.writer.head.routedSigner(scope); !static {
+			if _, err := s.readAuthorizedWorkRanges(ctx, request, keys, preparedPins, nil); err != nil {
+				return "", err
+			}
+		}
+	}
+	if guards := append(append(meshGuards, slotGuards...), openWrtGuards...); len(guards) != 0 {
+		if _, err := s.readAuthorizedWorkRanges(ctx, request, keys, uniqueDevicePolicyGuards(guards), nil); err != nil {
+			return "", err
+		}
 	}
 	return hash, nil
 }
@@ -343,11 +386,41 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 		return result, controller.ErrOutcomeUnknown
 	}
 	if inputs.Generation == 0 && request.PlanHash == "" {
-		return result, nil
+		guard, err := s.devicePolicyPublicationGuard(ctx, request)
+		if err != nil {
+			return preparedRelease{}, err
+		}
+		result.conditions = append(result.conditions, guard...)
+		return result, validatePolicyPackagePublication(request)
 	}
 	if inputs.Generation == 0 || request.PlanHash == "" {
 		return result, controller.ErrPlanConflict
 	}
+	scope, native := compiler.PolicyPreparationScope(inputs)
+	inputs, preparedPins, writes, err := s.usePolicyPreparation(ctx, keys, request, inputs)
+	if err != nil {
+		return result, err
+	}
+	result.conditions = append(result.conditions, preparedPins...)
+	if native {
+		if _, static := s.writer.head.routedSigner(scope); !static {
+			platform := verifiedEnrolledExecutionPlatform(inputs)
+			if platform == "" || len(writes) == 0 {
+				return result, devicePolicyUnavailable("native execution is not authorized for the node")
+			}
+			worker, err := s.enrolledNativePolicyStore(ctx, scope, request.ResourceID, "", platform, false)
+			if err != nil {
+				return result, err
+			}
+			result.conditions = uniqueDevicePolicyGuards(append(result.conditions, worker.enrollment.guards...))
+		}
+	}
+	result.inputWrites = writes
+	meshGuards, err := s.meshPublicationGuards(ctx, inputs, &request.ExpectedRevision)
+	if err != nil {
+		return result, err
+	}
+	result.conditions = append(result.conditions, meshGuards...)
 	artifact, hash, err := s.compileRelease(ctx, inputs, next, request.Content, request.RequestID)
 	if err != nil {
 		return result, err
@@ -355,7 +428,18 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	if hash != request.PlanHash {
 		return result, controller.ErrPlanConflict
 	}
-	predecessor, err := s.pinOpenWrtRoutedPublication(ctx, request.TenantID, request.ResourceID, next-1, inputs.Generation, artifact, hash)
+	slotGuards, slotWrites, err := s.meshSlotReservations(ctx, request, artifact, hash)
+	if err != nil {
+		return result, err
+	}
+	result.conditions = append(result.conditions, slotGuards...)
+	result.inputWrites = append(result.inputWrites, slotWrites...)
+	owner, err := s.guardDevicePolicyTargetsInRelease(ctx, request, inputs, artifact)
+	if err != nil {
+		return result, err
+	}
+	result.conditions = append(result.conditions, owner...)
+	predecessor, err := s.pinOpenWrtRoutedPublication(ctx, request, inputs.Generation, artifact, hash)
 	if err != nil {
 		return result, err
 	}
@@ -376,4 +460,18 @@ func (s *Store) prepareRelease(ctx context.Context, request controller.AtomicCom
 	}
 	result.encoded = string(record)
 	return result, nil
+}
+
+func validatePolicyPackagePublication(request controller.AtomicCommit) error {
+	if !domain.IsManagedPolicyPackageID(request.ResourceID) {
+		return nil
+	}
+	_, err := compiler.AnalyzeIntentSnapshot(request.TenantID, domain.Snapshot{
+		Kind: domain.SnapshotIntent, Version: "policy-package-publication",
+		Digest: digestBytes(request.Content), Content: request.Content,
+	})
+	if err != nil {
+		return controller.RejectCompilation(err)
+	}
+	return nil
 }

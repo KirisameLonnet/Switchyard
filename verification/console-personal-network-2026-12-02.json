@@ -1,0 +1,64 @@
+{
+  "scope": "GNS3 personal-network isolated acceptance, 2026-12-02",
+  "sourceBase": "5941a5d",
+  "firstIsolatedProject": {
+    "registeredInBrowser": [
+      {
+        "nodeId": "company-router",
+        "lan": 5,
+        "wireguard": 2,
+        "registered": 7,
+        "visibleAfterReload": true
+      },
+      {
+        "nodeId": "dorm-router",
+        "lan": 5,
+        "wireguard": 3,
+        "registered": 8,
+        "visibleAfterReload": true
+      }
+    ],
+    "firstOPNsenseDeployment": "Stopped when the native firewall regenerated non-owned WireGuard outbound NAT rules"
+  },
+  "correctedBootProject": {
+    "platform": "OPNsense 26.1.11_10",
+    "egressLabel": "宿舍家宽",
+    "nativeInterfacesConfirmedInBrowser": [
+      "wg4",
+      "vtnet2"
+    ],
+    "policyVersionPublishedInBrowser": "1",
+    "deploymentSubmittedInBrowser": "1",
+    "localAgentStates": [
+      "verified",
+      "reported",
+      "ready"
+    ],
+    "traffic": [
+      {
+        "client": "lan-pf-1",
+        "source": "198.51.100.2",
+        "allowed": false,
+        "at": "2026-12-02T08:49:28.000468323Z"
+      },
+      {
+        "client": "lan-pf-4",
+        "source": "198.18.1.30",
+        "allowed": true,
+        "at": "2026-12-02T08:49:28.020350896Z"
+      },
+      {
+        "client": "wg-pf-2",
+        "source": "198.51.100.2",
+        "allowed": false,
+        "at": "2026-12-02T08:49:28.021497663Z"
+      }
+    ]
+  },
+  "limits": [
+    "The browser registered the role association after signed native discovery; initial appliance/runtime and underlay were provisioned separately.",
+    "This evidence covers one company LAN source with an existing route to the named residential egress.",
+    "The other LAN and WireGuard sources had no policy change in this run.",
+    "It does not claim automatic multi-hop allocation, DNS forwarding, or full console acceptance."
+  ]
+}

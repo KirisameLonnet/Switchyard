@@ -100,6 +100,7 @@ func objectLibrarySchema() *intentJSONSchema {
 	source := intentObjectSchema(map[string]intentJSONField{"sourceId": required(text), "groupId": required(text), "upstreamVersion": required(text), "upstreamSha256": required(text)})
 	return intentObjectSchema(map[string]intentJSONField{
 		"schemaVersion": required(text), "tenantId": required(text), "libraryId": required(text), "addressGroups": required(arrayOf(group)), "ruleSources": required(arrayOf(source)),
+		"serviceGroups": optional(arrayOf(serviceGroupSchema())),
 	})
 }
 

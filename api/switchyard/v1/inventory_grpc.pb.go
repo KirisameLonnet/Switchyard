@@ -19,10 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	InventoryService_GetIngressSubject_FullMethodName        = "/switchyard.v1.InventoryService/GetIngressSubject"
-	InventoryService_GetInventoryObservation_FullMethodName  = "/switchyard.v1.InventoryService/GetInventoryObservation"
-	InventoryService_ListInventory_FullMethodName            = "/switchyard.v1.InventoryService/ListInventory"
-	InventoryService_ConfirmInterfaceIdentity_FullMethodName = "/switchyard.v1.InventoryService/ConfirmInterfaceIdentity"
+	InventoryService_GetIngressSubject_FullMethodName         = "/switchyard.v1.InventoryService/GetIngressSubject"
+	InventoryService_GetInventoryObservation_FullMethodName   = "/switchyard.v1.InventoryService/GetInventoryObservation"
+	InventoryService_ListInventory_FullMethodName             = "/switchyard.v1.InventoryService/ListInventory"
+	InventoryService_ConfirmInterfaceIdentity_FullMethodName  = "/switchyard.v1.InventoryService/ConfirmInterfaceIdentity"
+	InventoryService_RegisterDiscoveredClient_FullMethodName  = "/switchyard.v1.InventoryService/RegisterDiscoveredClient"
+	InventoryService_UpdateIngressSubjectAlias_FullMethodName = "/switchyard.v1.InventoryService/UpdateIngressSubjectAlias"
 )
 
 // InventoryServiceClient is the client API for InventoryService service.
@@ -44,6 +46,12 @@ type InventoryServiceClient interface {
 	ListInventory(ctx context.Context, in *ListInventoryRequest, opts ...grpc.CallOption) (*ListInventoryResponse, error)
 	// Requires a separate exact inventory.confirm-interface mutation grant.
 	ConfirmInterfaceIdentity(ctx context.Context, in *ConfirmInterfaceIdentityRequest, opts ...grpc.CallOption) (*ConfirmInterfaceIdentityResponse, error)
+	// Registers one independently identifiable client from a current signed
+	// observation. Requires an exact inventory.register-client node grant.
+	RegisterDiscoveredClient(ctx context.Context, in *RegisterDiscoveredClientRequest, opts ...grpc.CallOption) (*RegisterDiscoveredClientResponse, error)
+	// Renames a registered subject with an exact inventory.rename-subject grant
+	// on its node. The underlying registration proof is immutable.
+	UpdateIngressSubjectAlias(ctx context.Context, in *UpdateIngressSubjectAliasRequest, opts ...grpc.CallOption) (*UpdateIngressSubjectAliasResponse, error)
 }
 
 type inventoryServiceClient struct {
@@ -94,6 +102,26 @@ func (c *inventoryServiceClient) ConfirmInterfaceIdentity(ctx context.Context, i
 	return out, nil
 }
 
+func (c *inventoryServiceClient) RegisterDiscoveredClient(ctx context.Context, in *RegisterDiscoveredClientRequest, opts ...grpc.CallOption) (*RegisterDiscoveredClientResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegisterDiscoveredClientResponse)
+	err := c.cc.Invoke(ctx, InventoryService_RegisterDiscoveredClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *inventoryServiceClient) UpdateIngressSubjectAlias(ctx context.Context, in *UpdateIngressSubjectAliasRequest, opts ...grpc.CallOption) (*UpdateIngressSubjectAliasResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateIngressSubjectAliasResponse)
+	err := c.cc.Invoke(ctx, InventoryService_UpdateIngressSubjectAlias_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InventoryServiceServer is the server API for InventoryService service.
 // All implementations must embed UnimplementedInventoryServiceServer
 // for forward compatibility.
@@ -113,6 +141,12 @@ type InventoryServiceServer interface {
 	ListInventory(context.Context, *ListInventoryRequest) (*ListInventoryResponse, error)
 	// Requires a separate exact inventory.confirm-interface mutation grant.
 	ConfirmInterfaceIdentity(context.Context, *ConfirmInterfaceIdentityRequest) (*ConfirmInterfaceIdentityResponse, error)
+	// Registers one independently identifiable client from a current signed
+	// observation. Requires an exact inventory.register-client node grant.
+	RegisterDiscoveredClient(context.Context, *RegisterDiscoveredClientRequest) (*RegisterDiscoveredClientResponse, error)
+	// Renames a registered subject with an exact inventory.rename-subject grant
+	// on its node. The underlying registration proof is immutable.
+	UpdateIngressSubjectAlias(context.Context, *UpdateIngressSubjectAliasRequest) (*UpdateIngressSubjectAliasResponse, error)
 	mustEmbedUnimplementedInventoryServiceServer()
 }
 
@@ -134,6 +168,12 @@ func (UnimplementedInventoryServiceServer) ListInventory(context.Context, *ListI
 }
 func (UnimplementedInventoryServiceServer) ConfirmInterfaceIdentity(context.Context, *ConfirmInterfaceIdentityRequest) (*ConfirmInterfaceIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ConfirmInterfaceIdentity not implemented")
+}
+func (UnimplementedInventoryServiceServer) RegisterDiscoveredClient(context.Context, *RegisterDiscoveredClientRequest) (*RegisterDiscoveredClientResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterDiscoveredClient not implemented")
+}
+func (UnimplementedInventoryServiceServer) UpdateIngressSubjectAlias(context.Context, *UpdateIngressSubjectAliasRequest) (*UpdateIngressSubjectAliasResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateIngressSubjectAlias not implemented")
 }
 func (UnimplementedInventoryServiceServer) mustEmbedUnimplementedInventoryServiceServer() {}
 func (UnimplementedInventoryServiceServer) testEmbeddedByValue()                          {}
@@ -228,6 +268,42 @@ func _InventoryService_ConfirmInterfaceIdentity_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InventoryService_RegisterDiscoveredClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterDiscoveredClientRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InventoryServiceServer).RegisterDiscoveredClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InventoryService_RegisterDiscoveredClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InventoryServiceServer).RegisterDiscoveredClient(ctx, req.(*RegisterDiscoveredClientRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _InventoryService_UpdateIngressSubjectAlias_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateIngressSubjectAliasRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InventoryServiceServer).UpdateIngressSubjectAlias(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InventoryService_UpdateIngressSubjectAlias_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InventoryServiceServer).UpdateIngressSubjectAlias(ctx, req.(*UpdateIngressSubjectAliasRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InventoryService_ServiceDesc is the grpc.ServiceDesc for InventoryService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -250,6 +326,14 @@ var InventoryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ConfirmInterfaceIdentity",
 			Handler:    _InventoryService_ConfirmInterfaceIdentity_Handler,
+		},
+		{
+			MethodName: "RegisterDiscoveredClient",
+			Handler:    _InventoryService_RegisterDiscoveredClient_Handler,
+		},
+		{
+			MethodName: "UpdateIngressSubjectAlias",
+			Handler:    _InventoryService_UpdateIngressSubjectAlias_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

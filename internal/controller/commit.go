@@ -152,6 +152,13 @@ type CommitStore interface {
 	CommitIntent(ctx context.Context, request AtomicCommit) (CommitResult, error)
 }
 
+// preparedDNSCommitStore accepts a DNS candidate only by checking its exact
+// PlanHash against a native release and pinning the referenced immutable group
+// in the same publication transaction.
+type preparedDNSCommitStore interface {
+	CommitPreparedDNSIntent(context.Context, AtomicCommit) (CommitResult, error)
+}
+
 type CommitService struct {
 	store      CommitStore
 	authorizer Authorizer
@@ -268,6 +275,7 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 		}()
 	}
 	use := domain.AuthUseRequest{TenantID: request.TenantID, ActorID: request.ActorID, ResourceID: request.ResourceID, Operation: CommitIntentOperation}
+	commitPolicyIntent := s.store.CommitIntent
 	validated := false
 	var binding domain.RoleBindingIntent
 	var egress domain.EgressTargetIntent
@@ -354,11 +362,19 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 					Kind: domain.SnapshotIntent, Version: "candidate-uncommitted",
 					Digest: hex.EncodeToString(contentHash[:]), Content: content,
 				})
+				if compiler.IsDNSPolicyCapabilityRejection(validationErr) && request.PlanHash != "" {
+					if store, ok := s.store.(preparedDNSCommitStore); ok {
+						commitPolicyIntent, validationErr = store.CommitPreparedDNSIntent, nil
+					}
+				}
 			}
 			if canceled := ctx.Err(); canceled != nil {
 				return CommitResult{}, canceled
 			}
 			if validationErr != nil {
+				if compiler.IsDNSPolicyCapabilityRejection(validationErr) {
+					return CommitResult{}, RejectCompilation(validationErr)
+				}
 				return CommitResult{}, ErrInvalidRequest
 			}
 			validated = true
@@ -406,7 +422,7 @@ func (s *CommitService) submit(ctx context.Context, request CommitRequest, kind 
 			}
 			result, err = store.CommitEgressTarget(ctx, transaction)
 		} else {
-			result, err = s.store.CommitIntent(ctx, transaction)
+			result, err = commitPolicyIntent(ctx, transaction)
 		}
 		if err != nil {
 			if result != (CommitResult{}) {

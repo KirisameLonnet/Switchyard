@@ -2,6 +2,10 @@ import createClient from 'openapi-fetch';
 import type { components, paths } from './schema.gen';
 import { requireSuccess, type Scope, type WorkSummary } from './control';
 export type AuditEvent = components['schemas']['switchyard.v1.AuditEvent'];
+export type AuditFilters = {
+  tenantId: string; resourceId?: string; nodeId?: string; subjectId?: string; policyResourceId?: string; actorId?: string;
+  result?: 'AUDIT_RESULT_COMMITTED' | 'AUDIT_RESULT_REJECTED' | 'AUDIT_RESULT_UNKNOWN'; from?: string; to?: string;
+};
 const client = createClient<paths>({ fetch: request => fetch(request, { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]) }) });
 
 export async function getWorkAudit(scope: Scope, work: WorkSummary, signal: AbortSignal): Promise<AuditEvent> {
@@ -12,11 +16,11 @@ export async function getWorkAudit(scope: Scope, work: WorkSummary, signal: Abor
   return event;
 }
 
-export async function listAudit(scope: Scope, signal: AbortSignal, pageToken?: string) {
+export async function listAudit(scope: AuditFilters, signal: AbortSignal, pageToken?: string) {
   const { data, response } = await client.GET('/v1/audit/events', { signal, params: { query: { ...scope, pageSize: 4, pageToken } } });
   requireSuccess(response);
-  if (!data || !Array.isArray(data.events) || data.events.some(e => e.tenantId !== scope.tenantId || e.resourceId !== scope.resourceId || !e.eventId)) throw new Error('Invalid audit scope');
-  return { events: data.events, nextPageToken: data.nextPageToken || undefined };
+  if (!data || data.events?.some(e => e.tenantId !== scope.tenantId || scope.resourceId && e.resourceId !== scope.resourceId || !e.resourceId || !e.eventId)) throw new Error('Invalid audit scope');
+  return { events: data.events ?? [], nextPageToken: data.nextPageToken || undefined };
 }
 export async function getAudit(scope: Scope, eventId: string, signal: AbortSignal) {
   const { data, response } = await client.GET('/v1/audit/event', { signal, params: { query: { ...scope, eventId } } });
@@ -24,9 +28,10 @@ export async function getAudit(scope: Scope, eventId: string, signal: AbortSigna
   if (!data?.event || data.event.tenantId !== scope.tenantId || data.event.resourceId !== scope.resourceId || data.event.eventId !== eventId) throw new Error('Invalid audit detail');
   return data.event;
 }
-export const auditAction = (event: AuditEvent) => ({ AUDIT_MUTATION_INTENT: '修改策略', AUDIT_MUTATION_ROLE_BINDING: '修改策略绑定', AUDIT_MUTATION_OBJECT_LIBRARY: '更新对象库', AUDIT_MUTATION_EGRESS_TARGET: '更新稳定出口' } as Record<string, string>)[event.mutation ?? ''] ?? '提交变更';
+export const auditAction = (event: AuditEvent) => ({ AUDIT_MUTATION_INTENT: '修改策略', AUDIT_MUTATION_ROLE_BINDING: '修改策略绑定', AUDIT_MUTATION_OBJECT_LIBRARY: '更新对象库', AUDIT_MUTATION_EGRESS_TARGET: '更新稳定出口', AUDIT_MUTATION_CLIENT_REGISTRATION: '登记设备' } as Record<string, string>)[event.mutation ?? ''] ?? '提交变更';
 export const auditResult = (event: AuditEvent) => event.result === 'AUDIT_RESULT_COMMITTED' ? '已提交' : event.result === 'AUDIT_RESULT_REJECTED' ? '未通过' : '结果未知';
 export const auditActor = (event: AuditEvent) => {
+  if (event.actorDisplayName) return event.actorDisplayName;
   const value = event.actorId || '';
   return value.length > 32 ? `${value.startsWith('mtls:') ? '节点身份' : '账户'}（…${value.slice(-6)}）` : value || '未记录';
 };

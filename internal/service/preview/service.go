@@ -111,7 +111,7 @@ func (s *Service) preview(ctx context.Context, in *v1.PreviewIntentRequest) (*v1
 	}
 	if in.CreateIfAbsent {
 		if result.BaselineRevision != 0 || result.BaselineDigest != "" || result.CandidateDigest != expectedDigest ||
-			result.PlanHash == "" || !reflect.DeepEqual(diff, compiler.ResolvedRuleDiff{}) {
+			result.PlanHash == "" && !domain.IsManagedPolicyPackageID(in.ResourceId) || !reflect.DeepEqual(diff, compiler.ResolvedRuleDiff{}) {
 			return nil, unavailable()
 		}
 		return &v1.PreviewIntentResponse{TenantId: in.TenantId, ResourceId: in.ResourceId,

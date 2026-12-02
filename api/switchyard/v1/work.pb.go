@@ -196,6 +196,444 @@ func (RoutedInstallationPhase) EnumDescriptor() ([]byte, []int) {
 	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{2}
 }
 
+type PollDevicePolicyTargetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollDevicePolicyTargetRequest) Reset() {
+	*x = PollDevicePolicyTargetRequest{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollDevicePolicyTargetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollDevicePolicyTargetRequest) ProtoMessage() {}
+
+func (x *PollDevicePolicyTargetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollDevicePolicyTargetRequest.ProtoReflect.Descriptor instead.
+func (*PollDevicePolicyTargetRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *PollDevicePolicyTargetRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+type PollDevicePolicyTargetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Challenge     []byte                 `protobuf:"bytes,1,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollDevicePolicyTargetResponse) Reset() {
+	*x = PollDevicePolicyTargetResponse{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollDevicePolicyTargetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollDevicePolicyTargetResponse) ProtoMessage() {}
+
+func (x *PollDevicePolicyTargetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollDevicePolicyTargetResponse.ProtoReflect.Descriptor instead.
+func (*PollDevicePolicyTargetResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PollDevicePolicyTargetResponse) GetChallenge() []byte {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+type ReportDevicePolicyTargetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SignedResult  []byte                 `protobuf:"bytes,1,opt,name=signed_result,json=signedResult,proto3" json:"signed_result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportDevicePolicyTargetRequest) Reset() {
+	*x = ReportDevicePolicyTargetRequest{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportDevicePolicyTargetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportDevicePolicyTargetRequest) ProtoMessage() {}
+
+func (x *ReportDevicePolicyTargetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportDevicePolicyTargetRequest.ProtoReflect.Descriptor instead.
+func (*ReportDevicePolicyTargetRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ReportDevicePolicyTargetRequest) GetSignedResult() []byte {
+	if x != nil {
+		return x.SignedResult
+	}
+	return nil
+}
+
+type ReportDevicePolicyTargetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportDevicePolicyTargetResponse) Reset() {
+	*x = ReportDevicePolicyTargetResponse{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportDevicePolicyTargetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportDevicePolicyTargetResponse) ProtoMessage() {}
+
+func (x *ReportDevicePolicyTargetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportDevicePolicyTargetResponse.ProtoReflect.Descriptor instead.
+func (*ReportDevicePolicyTargetResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{3}
+}
+
+type PollPolicyPreparationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollPolicyPreparationRequest) Reset() {
+	*x = PollPolicyPreparationRequest{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollPolicyPreparationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollPolicyPreparationRequest) ProtoMessage() {}
+
+func (x *PollPolicyPreparationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollPolicyPreparationRequest.ProtoReflect.Descriptor instead.
+func (*PollPolicyPreparationRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *PollPolicyPreparationRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+type PollPolicyPreparationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Canonical bounded preparation request issued to the authenticated scope.
+	Job           []byte `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollPolicyPreparationResponse) Reset() {
+	*x = PollPolicyPreparationResponse{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollPolicyPreparationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollPolicyPreparationResponse) ProtoMessage() {}
+
+func (x *PollPolicyPreparationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollPolicyPreparationResponse.ProtoReflect.Descriptor instead.
+func (*PollPolicyPreparationResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *PollPolicyPreparationResponse) GetJob() []byte {
+	if x != nil {
+		return x.Job
+	}
+	return nil
+}
+
+type ReportPolicyPreparationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SignedResult  []byte                 `protobuf:"bytes,1,opt,name=signed_result,json=signedResult,proto3" json:"signed_result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportPolicyPreparationRequest) Reset() {
+	*x = ReportPolicyPreparationRequest{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportPolicyPreparationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportPolicyPreparationRequest) ProtoMessage() {}
+
+func (x *ReportPolicyPreparationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportPolicyPreparationRequest.ProtoReflect.Descriptor instead.
+func (*ReportPolicyPreparationRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ReportPolicyPreparationRequest) GetSignedResult() []byte {
+	if x != nil {
+		return x.SignedResult
+	}
+	return nil
+}
+
+type ReportPolicyPreparationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportPolicyPreparationResponse) Reset() {
+	*x = ReportPolicyPreparationResponse{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportPolicyPreparationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportPolicyPreparationResponse) ProtoMessage() {}
+
+func (x *ReportPolicyPreparationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportPolicyPreparationResponse.ProtoReflect.Descriptor instead.
+func (*ReportPolicyPreparationResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{7}
+}
+
+type PollEnrolledDevicePolicyInstallRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The verified policy target for this enrollment. The server derives the
+	// tenant and node scope from the current mTLS credential.
+	ResourceId string `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// When present, revalidate this exact assignment before a native action.
+	OperationId   string `protobuf:"bytes,2,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollEnrolledDevicePolicyInstallRequest) Reset() {
+	*x = PollEnrolledDevicePolicyInstallRequest{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollEnrolledDevicePolicyInstallRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollEnrolledDevicePolicyInstallRequest) ProtoMessage() {}
+
+func (x *PollEnrolledDevicePolicyInstallRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollEnrolledDevicePolicyInstallRequest.ProtoReflect.Descriptor instead.
+func (*PollEnrolledDevicePolicyInstallRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *PollEnrolledDevicePolicyInstallRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *PollEnrolledDevicePolicyInstallRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+type PollEnrolledDevicePolicyInstallResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Bounded canonical assignment containing the verified native projection
+	// and its immutable activation permit, or empty if nothing is assigned.
+	Assignment    []byte `protobuf:"bytes,1,opt,name=assignment,proto3" json:"assignment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollEnrolledDevicePolicyInstallResponse) Reset() {
+	*x = PollEnrolledDevicePolicyInstallResponse{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollEnrolledDevicePolicyInstallResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollEnrolledDevicePolicyInstallResponse) ProtoMessage() {}
+
+func (x *PollEnrolledDevicePolicyInstallResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollEnrolledDevicePolicyInstallResponse.ProtoReflect.Descriptor instead.
+func (*PollEnrolledDevicePolicyInstallResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PollEnrolledDevicePolicyInstallResponse) GetAssignment() []byte {
+	if x != nil {
+		return x.Assignment
+	}
+	return nil
+}
+
 type ClaimRoleBindingObservationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SignedReceipt []byte                 `protobuf:"bytes,1,opt,name=signed_receipt,json=signedReceipt,proto3" json:"signed_receipt,omitempty"`
@@ -208,7 +646,7 @@ type ClaimRoleBindingObservationRequest struct {
 
 func (x *ClaimRoleBindingObservationRequest) Reset() {
 	*x = ClaimRoleBindingObservationRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[0]
+	mi := &file_switchyard_v1_work_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -220,7 +658,7 @@ func (x *ClaimRoleBindingObservationRequest) String() string {
 func (*ClaimRoleBindingObservationRequest) ProtoMessage() {}
 
 func (x *ClaimRoleBindingObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[0]
+	mi := &file_switchyard_v1_work_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -233,7 +671,7 @@ func (x *ClaimRoleBindingObservationRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ClaimRoleBindingObservationRequest.ProtoReflect.Descriptor instead.
 func (*ClaimRoleBindingObservationRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{0}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ClaimRoleBindingObservationRequest) GetSignedReceipt() []byte {
@@ -260,7 +698,7 @@ type ClaimRoleBindingObservationResponse struct {
 
 func (x *ClaimRoleBindingObservationResponse) Reset() {
 	*x = ClaimRoleBindingObservationResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[1]
+	mi := &file_switchyard_v1_work_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -272,7 +710,7 @@ func (x *ClaimRoleBindingObservationResponse) String() string {
 func (*ClaimRoleBindingObservationResponse) ProtoMessage() {}
 
 func (x *ClaimRoleBindingObservationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[1]
+	mi := &file_switchyard_v1_work_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -285,7 +723,7 @@ func (x *ClaimRoleBindingObservationResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ClaimRoleBindingObservationResponse.ProtoReflect.Descriptor instead.
 func (*ClaimRoleBindingObservationResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{1}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ClaimRoleBindingObservationResponse) GetArtifact() []byte {
@@ -307,7 +745,7 @@ type RecordRoleBindingObservationRequest struct {
 
 func (x *RecordRoleBindingObservationRequest) Reset() {
 	*x = RecordRoleBindingObservationRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[2]
+	mi := &file_switchyard_v1_work_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -319,7 +757,7 @@ func (x *RecordRoleBindingObservationRequest) String() string {
 func (*RecordRoleBindingObservationRequest) ProtoMessage() {}
 
 func (x *RecordRoleBindingObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[2]
+	mi := &file_switchyard_v1_work_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -332,7 +770,7 @@ func (x *RecordRoleBindingObservationRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use RecordRoleBindingObservationRequest.ProtoReflect.Descriptor instead.
 func (*RecordRoleBindingObservationRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{2}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RecordRoleBindingObservationRequest) GetSignedObservation() []byte {
@@ -357,7 +795,7 @@ type RecordRoleBindingObservationResponse struct {
 
 func (x *RecordRoleBindingObservationResponse) Reset() {
 	*x = RecordRoleBindingObservationResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[3]
+	mi := &file_switchyard_v1_work_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -369,7 +807,7 @@ func (x *RecordRoleBindingObservationResponse) String() string {
 func (*RecordRoleBindingObservationResponse) ProtoMessage() {}
 
 func (x *RecordRoleBindingObservationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[3]
+	mi := &file_switchyard_v1_work_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -382,7 +820,7 @@ func (x *RecordRoleBindingObservationResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use RecordRoleBindingObservationResponse.ProtoReflect.Descriptor instead.
 func (*RecordRoleBindingObservationResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{3}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{13}
 }
 
 type CurrentRoleBindingRequest struct {
@@ -395,7 +833,7 @@ type CurrentRoleBindingRequest struct {
 
 func (x *CurrentRoleBindingRequest) Reset() {
 	*x = CurrentRoleBindingRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[4]
+	mi := &file_switchyard_v1_work_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -407,7 +845,7 @@ func (x *CurrentRoleBindingRequest) String() string {
 func (*CurrentRoleBindingRequest) ProtoMessage() {}
 
 func (x *CurrentRoleBindingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[4]
+	mi := &file_switchyard_v1_work_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -420,7 +858,7 @@ func (x *CurrentRoleBindingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CurrentRoleBindingRequest.ProtoReflect.Descriptor instead.
 func (*CurrentRoleBindingRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{4}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CurrentRoleBindingRequest) GetResourceId() string {
@@ -442,7 +880,7 @@ type CurrentRoleBindingResponse struct {
 
 func (x *CurrentRoleBindingResponse) Reset() {
 	*x = CurrentRoleBindingResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[5]
+	mi := &file_switchyard_v1_work_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -454,7 +892,7 @@ func (x *CurrentRoleBindingResponse) String() string {
 func (*CurrentRoleBindingResponse) ProtoMessage() {}
 
 func (x *CurrentRoleBindingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[5]
+	mi := &file_switchyard_v1_work_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -467,7 +905,7 @@ func (x *CurrentRoleBindingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CurrentRoleBindingResponse.ProtoReflect.Descriptor instead.
 func (*CurrentRoleBindingResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{5}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CurrentRoleBindingResponse) GetPermit() []byte {
@@ -494,7 +932,7 @@ type RecordRoleBindingReceiptRequest struct {
 
 func (x *RecordRoleBindingReceiptRequest) Reset() {
 	*x = RecordRoleBindingReceiptRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[6]
+	mi := &file_switchyard_v1_work_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -506,7 +944,7 @@ func (x *RecordRoleBindingReceiptRequest) String() string {
 func (*RecordRoleBindingReceiptRequest) ProtoMessage() {}
 
 func (x *RecordRoleBindingReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[6]
+	mi := &file_switchyard_v1_work_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -519,7 +957,7 @@ func (x *RecordRoleBindingReceiptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRoleBindingReceiptRequest.ProtoReflect.Descriptor instead.
 func (*RecordRoleBindingReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{6}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RecordRoleBindingReceiptRequest) GetSignedReceipt() []byte {
@@ -537,7 +975,7 @@ type RecordRoleBindingReceiptResponse struct {
 
 func (x *RecordRoleBindingReceiptResponse) Reset() {
 	*x = RecordRoleBindingReceiptResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[7]
+	mi := &file_switchyard_v1_work_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -549,7 +987,7 @@ func (x *RecordRoleBindingReceiptResponse) String() string {
 func (*RecordRoleBindingReceiptResponse) ProtoMessage() {}
 
 func (x *RecordRoleBindingReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[7]
+	mi := &file_switchyard_v1_work_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -562,7 +1000,7 @@ func (x *RecordRoleBindingReceiptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRoleBindingReceiptResponse.ProtoReflect.Descriptor instead.
 func (*RecordRoleBindingReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{7}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{17}
 }
 
 type RecordRoutedReceiptRequest struct {
@@ -575,7 +1013,7 @@ type RecordRoutedReceiptRequest struct {
 
 func (x *RecordRoutedReceiptRequest) Reset() {
 	*x = RecordRoutedReceiptRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[8]
+	mi := &file_switchyard_v1_work_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -587,7 +1025,7 @@ func (x *RecordRoutedReceiptRequest) String() string {
 func (*RecordRoutedReceiptRequest) ProtoMessage() {}
 
 func (x *RecordRoutedReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[8]
+	mi := &file_switchyard_v1_work_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -600,7 +1038,7 @@ func (x *RecordRoutedReceiptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRoutedReceiptRequest.ProtoReflect.Descriptor instead.
 func (*RecordRoutedReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{8}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RecordRoutedReceiptRequest) GetSignedReceipt() []byte {
@@ -619,7 +1057,7 @@ type RecordRoutedReceiptResponse struct {
 
 func (x *RecordRoutedReceiptResponse) Reset() {
 	*x = RecordRoutedReceiptResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[9]
+	mi := &file_switchyard_v1_work_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -631,7 +1069,7 @@ func (x *RecordRoutedReceiptResponse) String() string {
 func (*RecordRoutedReceiptResponse) ProtoMessage() {}
 
 func (x *RecordRoutedReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[9]
+	mi := &file_switchyard_v1_work_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -644,7 +1082,7 @@ func (x *RecordRoutedReceiptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRoutedReceiptResponse.ProtoReflect.Descriptor instead.
 func (*RecordRoutedReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{9}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{19}
 }
 
 type RecordRoutedConflictRequest struct {
@@ -657,7 +1095,7 @@ type RecordRoutedConflictRequest struct {
 
 func (x *RecordRoutedConflictRequest) Reset() {
 	*x = RecordRoutedConflictRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[10]
+	mi := &file_switchyard_v1_work_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -669,7 +1107,7 @@ func (x *RecordRoutedConflictRequest) String() string {
 func (*RecordRoutedConflictRequest) ProtoMessage() {}
 
 func (x *RecordRoutedConflictRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[10]
+	mi := &file_switchyard_v1_work_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -682,7 +1120,7 @@ func (x *RecordRoutedConflictRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRoutedConflictRequest.ProtoReflect.Descriptor instead.
 func (*RecordRoutedConflictRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{10}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RecordRoutedConflictRequest) GetSignedConflict() []byte {
@@ -701,7 +1139,7 @@ type RecordRoutedConflictResponse struct {
 
 func (x *RecordRoutedConflictResponse) Reset() {
 	*x = RecordRoutedConflictResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[11]
+	mi := &file_switchyard_v1_work_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -713,7 +1151,7 @@ func (x *RecordRoutedConflictResponse) String() string {
 func (*RecordRoutedConflictResponse) ProtoMessage() {}
 
 func (x *RecordRoutedConflictResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[11]
+	mi := &file_switchyard_v1_work_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -726,7 +1164,7 @@ func (x *RecordRoutedConflictResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRoutedConflictResponse.ProtoReflect.Descriptor instead.
 func (*RecordRoutedConflictResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{11}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{21}
 }
 
 type RecordOPNsenseReceiptRequest struct {
@@ -739,7 +1177,7 @@ type RecordOPNsenseReceiptRequest struct {
 
 func (x *RecordOPNsenseReceiptRequest) Reset() {
 	*x = RecordOPNsenseReceiptRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[12]
+	mi := &file_switchyard_v1_work_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -751,7 +1189,7 @@ func (x *RecordOPNsenseReceiptRequest) String() string {
 func (*RecordOPNsenseReceiptRequest) ProtoMessage() {}
 
 func (x *RecordOPNsenseReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[12]
+	mi := &file_switchyard_v1_work_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -764,7 +1202,7 @@ func (x *RecordOPNsenseReceiptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordOPNsenseReceiptRequest.ProtoReflect.Descriptor instead.
 func (*RecordOPNsenseReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{12}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RecordOPNsenseReceiptRequest) GetSignedReceipt() []byte {
@@ -783,7 +1221,7 @@ type RecordOPNsenseReceiptResponse struct {
 
 func (x *RecordOPNsenseReceiptResponse) Reset() {
 	*x = RecordOPNsenseReceiptResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[13]
+	mi := &file_switchyard_v1_work_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -795,7 +1233,7 @@ func (x *RecordOPNsenseReceiptResponse) String() string {
 func (*RecordOPNsenseReceiptResponse) ProtoMessage() {}
 
 func (x *RecordOPNsenseReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[13]
+	mi := &file_switchyard_v1_work_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -808,7 +1246,7 @@ func (x *RecordOPNsenseReceiptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordOPNsenseReceiptResponse.ProtoReflect.Descriptor instead.
 func (*RecordOPNsenseReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{13}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{23}
 }
 
 type RecordOPNsenseReadinessRequest struct {
@@ -821,7 +1259,7 @@ type RecordOPNsenseReadinessRequest struct {
 
 func (x *RecordOPNsenseReadinessRequest) Reset() {
 	*x = RecordOPNsenseReadinessRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[14]
+	mi := &file_switchyard_v1_work_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -833,7 +1271,7 @@ func (x *RecordOPNsenseReadinessRequest) String() string {
 func (*RecordOPNsenseReadinessRequest) ProtoMessage() {}
 
 func (x *RecordOPNsenseReadinessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[14]
+	mi := &file_switchyard_v1_work_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -846,7 +1284,7 @@ func (x *RecordOPNsenseReadinessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordOPNsenseReadinessRequest.ProtoReflect.Descriptor instead.
 func (*RecordOPNsenseReadinessRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{14}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RecordOPNsenseReadinessRequest) GetSignedObservation() []byte {
@@ -865,7 +1303,7 @@ type RecordOPNsenseReadinessResponse struct {
 
 func (x *RecordOPNsenseReadinessResponse) Reset() {
 	*x = RecordOPNsenseReadinessResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[15]
+	mi := &file_switchyard_v1_work_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -877,7 +1315,7 @@ func (x *RecordOPNsenseReadinessResponse) String() string {
 func (*RecordOPNsenseReadinessResponse) ProtoMessage() {}
 
 func (x *RecordOPNsenseReadinessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[15]
+	mi := &file_switchyard_v1_work_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -890,7 +1328,7 @@ func (x *RecordOPNsenseReadinessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordOPNsenseReadinessResponse.ProtoReflect.Descriptor instead.
 func (*RecordOPNsenseReadinessResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{15}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{25}
 }
 
 type RecordOpenWrtBlockReceiptRequest struct {
@@ -903,7 +1341,7 @@ type RecordOpenWrtBlockReceiptRequest struct {
 
 func (x *RecordOpenWrtBlockReceiptRequest) Reset() {
 	*x = RecordOpenWrtBlockReceiptRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[16]
+	mi := &file_switchyard_v1_work_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -915,7 +1353,7 @@ func (x *RecordOpenWrtBlockReceiptRequest) String() string {
 func (*RecordOpenWrtBlockReceiptRequest) ProtoMessage() {}
 
 func (x *RecordOpenWrtBlockReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[16]
+	mi := &file_switchyard_v1_work_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -928,7 +1366,7 @@ func (x *RecordOpenWrtBlockReceiptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordOpenWrtBlockReceiptRequest.ProtoReflect.Descriptor instead.
 func (*RecordOpenWrtBlockReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{16}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *RecordOpenWrtBlockReceiptRequest) GetSignedReceipt() []byte {
@@ -947,7 +1385,7 @@ type RecordOpenWrtBlockReceiptResponse struct {
 
 func (x *RecordOpenWrtBlockReceiptResponse) Reset() {
 	*x = RecordOpenWrtBlockReceiptResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[17]
+	mi := &file_switchyard_v1_work_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -959,7 +1397,7 @@ func (x *RecordOpenWrtBlockReceiptResponse) String() string {
 func (*RecordOpenWrtBlockReceiptResponse) ProtoMessage() {}
 
 func (x *RecordOpenWrtBlockReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[17]
+	mi := &file_switchyard_v1_work_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -972,7 +1410,7 @@ func (x *RecordOpenWrtBlockReceiptResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RecordOpenWrtBlockReceiptResponse.ProtoReflect.Descriptor instead.
 func (*RecordOpenWrtBlockReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{17}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{27}
 }
 
 type RecordOpenWrtRoutedReceiptRequest struct {
@@ -985,7 +1423,7 @@ type RecordOpenWrtRoutedReceiptRequest struct {
 
 func (x *RecordOpenWrtRoutedReceiptRequest) Reset() {
 	*x = RecordOpenWrtRoutedReceiptRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[18]
+	mi := &file_switchyard_v1_work_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -997,7 +1435,7 @@ func (x *RecordOpenWrtRoutedReceiptRequest) String() string {
 func (*RecordOpenWrtRoutedReceiptRequest) ProtoMessage() {}
 
 func (x *RecordOpenWrtRoutedReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[18]
+	mi := &file_switchyard_v1_work_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1010,7 +1448,7 @@ func (x *RecordOpenWrtRoutedReceiptRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RecordOpenWrtRoutedReceiptRequest.ProtoReflect.Descriptor instead.
 func (*RecordOpenWrtRoutedReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{18}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *RecordOpenWrtRoutedReceiptRequest) GetSignedReceipt() []byte {
@@ -1029,7 +1467,7 @@ type RecordOpenWrtRoutedReceiptResponse struct {
 
 func (x *RecordOpenWrtRoutedReceiptResponse) Reset() {
 	*x = RecordOpenWrtRoutedReceiptResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[19]
+	mi := &file_switchyard_v1_work_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1041,7 +1479,7 @@ func (x *RecordOpenWrtRoutedReceiptResponse) String() string {
 func (*RecordOpenWrtRoutedReceiptResponse) ProtoMessage() {}
 
 func (x *RecordOpenWrtRoutedReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[19]
+	mi := &file_switchyard_v1_work_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1054,7 +1492,87 @@ func (x *RecordOpenWrtRoutedReceiptResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RecordOpenWrtRoutedReceiptResponse.ProtoReflect.Descriptor instead.
 func (*RecordOpenWrtRoutedReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{19}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{29}
+}
+
+type RecordOpenWrtPolicyReadinessRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	SignedObservation []byte                 `protobuf:"bytes,1,opt,name=signed_observation,json=signedObservation,proto3" json:"signed_observation,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *RecordOpenWrtPolicyReadinessRequest) Reset() {
+	*x = RecordOpenWrtPolicyReadinessRequest{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordOpenWrtPolicyReadinessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordOpenWrtPolicyReadinessRequest) ProtoMessage() {}
+
+func (x *RecordOpenWrtPolicyReadinessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordOpenWrtPolicyReadinessRequest.ProtoReflect.Descriptor instead.
+func (*RecordOpenWrtPolicyReadinessRequest) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *RecordOpenWrtPolicyReadinessRequest) GetSignedObservation() []byte {
+	if x != nil {
+		return x.SignedObservation
+	}
+	return nil
+}
+
+type RecordOpenWrtPolicyReadinessResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordOpenWrtPolicyReadinessResponse) Reset() {
+	*x = RecordOpenWrtPolicyReadinessResponse{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordOpenWrtPolicyReadinessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordOpenWrtPolicyReadinessResponse) ProtoMessage() {}
+
+func (x *RecordOpenWrtPolicyReadinessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordOpenWrtPolicyReadinessResponse.ProtoReflect.Descriptor instead.
+func (*RecordOpenWrtPolicyReadinessResponse) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{31}
 }
 
 type RecordOPNsenseConflictRequest struct {
@@ -1067,7 +1585,7 @@ type RecordOPNsenseConflictRequest struct {
 
 func (x *RecordOPNsenseConflictRequest) Reset() {
 	*x = RecordOPNsenseConflictRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[20]
+	mi := &file_switchyard_v1_work_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1079,7 +1597,7 @@ func (x *RecordOPNsenseConflictRequest) String() string {
 func (*RecordOPNsenseConflictRequest) ProtoMessage() {}
 
 func (x *RecordOPNsenseConflictRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[20]
+	mi := &file_switchyard_v1_work_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1092,7 +1610,7 @@ func (x *RecordOPNsenseConflictRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordOPNsenseConflictRequest.ProtoReflect.Descriptor instead.
 func (*RecordOPNsenseConflictRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{20}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RecordOPNsenseConflictRequest) GetSignedConflict() []byte {
@@ -1111,7 +1629,7 @@ type RecordOPNsenseConflictResponse struct {
 
 func (x *RecordOPNsenseConflictResponse) Reset() {
 	*x = RecordOPNsenseConflictResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[21]
+	mi := &file_switchyard_v1_work_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1123,7 +1641,7 @@ func (x *RecordOPNsenseConflictResponse) String() string {
 func (*RecordOPNsenseConflictResponse) ProtoMessage() {}
 
 func (x *RecordOPNsenseConflictResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[21]
+	mi := &file_switchyard_v1_work_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1136,7 +1654,7 @@ func (x *RecordOPNsenseConflictResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordOPNsenseConflictResponse.ProtoReflect.Descriptor instead.
 func (*RecordOPNsenseConflictResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{21}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{33}
 }
 
 type ClaimRouteStageRequest struct {
@@ -1149,7 +1667,7 @@ type ClaimRouteStageRequest struct {
 
 func (x *ClaimRouteStageRequest) Reset() {
 	*x = ClaimRouteStageRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[22]
+	mi := &file_switchyard_v1_work_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1161,7 +1679,7 @@ func (x *ClaimRouteStageRequest) String() string {
 func (*ClaimRouteStageRequest) ProtoMessage() {}
 
 func (x *ClaimRouteStageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[22]
+	mi := &file_switchyard_v1_work_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1174,7 +1692,7 @@ func (x *ClaimRouteStageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimRouteStageRequest.ProtoReflect.Descriptor instead.
 func (*ClaimRouteStageRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{22}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ClaimRouteStageRequest) GetPermit() []byte {
@@ -1194,7 +1712,7 @@ type ClaimRouteStageResponse struct {
 
 func (x *ClaimRouteStageResponse) Reset() {
 	*x = ClaimRouteStageResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[23]
+	mi := &file_switchyard_v1_work_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1206,7 +1724,7 @@ func (x *ClaimRouteStageResponse) String() string {
 func (*ClaimRouteStageResponse) ProtoMessage() {}
 
 func (x *ClaimRouteStageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[23]
+	mi := &file_switchyard_v1_work_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1219,7 +1737,7 @@ func (x *ClaimRouteStageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimRouteStageResponse.ProtoReflect.Descriptor instead.
 func (*ClaimRouteStageResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{23}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ClaimRouteStageResponse) GetArtifact() []byte {
@@ -1239,7 +1757,7 @@ type RecordRouteStageReceiptRequest struct {
 
 func (x *RecordRouteStageReceiptRequest) Reset() {
 	*x = RecordRouteStageReceiptRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[24]
+	mi := &file_switchyard_v1_work_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1251,7 +1769,7 @@ func (x *RecordRouteStageReceiptRequest) String() string {
 func (*RecordRouteStageReceiptRequest) ProtoMessage() {}
 
 func (x *RecordRouteStageReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[24]
+	mi := &file_switchyard_v1_work_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1264,7 +1782,7 @@ func (x *RecordRouteStageReceiptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRouteStageReceiptRequest.ProtoReflect.Descriptor instead.
 func (*RecordRouteStageReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{24}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *RecordRouteStageReceiptRequest) GetSignedReceipt() []byte {
@@ -1283,7 +1801,7 @@ type RecordRouteStageReceiptResponse struct {
 
 func (x *RecordRouteStageReceiptResponse) Reset() {
 	*x = RecordRouteStageReceiptResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[25]
+	mi := &file_switchyard_v1_work_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1295,7 +1813,7 @@ func (x *RecordRouteStageReceiptResponse) String() string {
 func (*RecordRouteStageReceiptResponse) ProtoMessage() {}
 
 func (x *RecordRouteStageReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[25]
+	mi := &file_switchyard_v1_work_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1308,7 +1826,7 @@ func (x *RecordRouteStageReceiptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRouteStageReceiptResponse.ProtoReflect.Descriptor instead.
 func (*RecordRouteStageReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{25}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{37}
 }
 
 type CurrentRouteStageRequest struct {
@@ -1321,7 +1839,7 @@ type CurrentRouteStageRequest struct {
 
 func (x *CurrentRouteStageRequest) Reset() {
 	*x = CurrentRouteStageRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[26]
+	mi := &file_switchyard_v1_work_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1333,7 +1851,7 @@ func (x *CurrentRouteStageRequest) String() string {
 func (*CurrentRouteStageRequest) ProtoMessage() {}
 
 func (x *CurrentRouteStageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[26]
+	mi := &file_switchyard_v1_work_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1346,7 +1864,7 @@ func (x *CurrentRouteStageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CurrentRouteStageRequest.ProtoReflect.Descriptor instead.
 func (*CurrentRouteStageRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{26}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CurrentRouteStageRequest) GetStage() string {
@@ -1368,7 +1886,7 @@ type CurrentRouteStageResponse struct {
 
 func (x *CurrentRouteStageResponse) Reset() {
 	*x = CurrentRouteStageResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[27]
+	mi := &file_switchyard_v1_work_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1380,7 +1898,7 @@ func (x *CurrentRouteStageResponse) String() string {
 func (*CurrentRouteStageResponse) ProtoMessage() {}
 
 func (x *CurrentRouteStageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[27]
+	mi := &file_switchyard_v1_work_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1393,7 +1911,7 @@ func (x *CurrentRouteStageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CurrentRouteStageResponse.ProtoReflect.Descriptor instead.
 func (*CurrentRouteStageResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{27}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *CurrentRouteStageResponse) GetPermit() []byte {
@@ -1420,7 +1938,7 @@ type ClaimRouteStageObservationRequest struct {
 
 func (x *ClaimRouteStageObservationRequest) Reset() {
 	*x = ClaimRouteStageObservationRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[28]
+	mi := &file_switchyard_v1_work_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1432,7 +1950,7 @@ func (x *ClaimRouteStageObservationRequest) String() string {
 func (*ClaimRouteStageObservationRequest) ProtoMessage() {}
 
 func (x *ClaimRouteStageObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[28]
+	mi := &file_switchyard_v1_work_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1445,7 +1963,7 @@ func (x *ClaimRouteStageObservationRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ClaimRouteStageObservationRequest.ProtoReflect.Descriptor instead.
 func (*ClaimRouteStageObservationRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{28}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ClaimRouteStageObservationRequest) GetSignedReceipt() []byte {
@@ -1465,7 +1983,7 @@ type ClaimRouteStageObservationResponse struct {
 
 func (x *ClaimRouteStageObservationResponse) Reset() {
 	*x = ClaimRouteStageObservationResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[29]
+	mi := &file_switchyard_v1_work_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1477,7 +1995,7 @@ func (x *ClaimRouteStageObservationResponse) String() string {
 func (*ClaimRouteStageObservationResponse) ProtoMessage() {}
 
 func (x *ClaimRouteStageObservationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[29]
+	mi := &file_switchyard_v1_work_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1490,7 +2008,7 @@ func (x *ClaimRouteStageObservationResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ClaimRouteStageObservationResponse.ProtoReflect.Descriptor instead.
 func (*ClaimRouteStageObservationResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{29}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ClaimRouteStageObservationResponse) GetArtifact() []byte {
@@ -1510,7 +2028,7 @@ type RecordRouteStageObservationRequest struct {
 
 func (x *RecordRouteStageObservationRequest) Reset() {
 	*x = RecordRouteStageObservationRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[30]
+	mi := &file_switchyard_v1_work_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1522,7 +2040,7 @@ func (x *RecordRouteStageObservationRequest) String() string {
 func (*RecordRouteStageObservationRequest) ProtoMessage() {}
 
 func (x *RecordRouteStageObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[30]
+	mi := &file_switchyard_v1_work_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1535,7 +2053,7 @@ func (x *RecordRouteStageObservationRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RecordRouteStageObservationRequest.ProtoReflect.Descriptor instead.
 func (*RecordRouteStageObservationRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{30}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *RecordRouteStageObservationRequest) GetSignedObservation() []byte {
@@ -1554,7 +2072,7 @@ type RecordRouteStageObservationResponse struct {
 
 func (x *RecordRouteStageObservationResponse) Reset() {
 	*x = RecordRouteStageObservationResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[31]
+	mi := &file_switchyard_v1_work_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1566,7 +2084,7 @@ func (x *RecordRouteStageObservationResponse) String() string {
 func (*RecordRouteStageObservationResponse) ProtoMessage() {}
 
 func (x *RecordRouteStageObservationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[31]
+	mi := &file_switchyard_v1_work_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1579,7 +2097,7 @@ func (x *RecordRouteStageObservationResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use RecordRouteStageObservationResponse.ProtoReflect.Descriptor instead.
 func (*RecordRouteStageObservationResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{31}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{43}
 }
 
 type RecordRouteStageConflictRequest struct {
@@ -1592,7 +2110,7 @@ type RecordRouteStageConflictRequest struct {
 
 func (x *RecordRouteStageConflictRequest) Reset() {
 	*x = RecordRouteStageConflictRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[32]
+	mi := &file_switchyard_v1_work_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1604,7 +2122,7 @@ func (x *RecordRouteStageConflictRequest) String() string {
 func (*RecordRouteStageConflictRequest) ProtoMessage() {}
 
 func (x *RecordRouteStageConflictRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[32]
+	mi := &file_switchyard_v1_work_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1617,7 +2135,7 @@ func (x *RecordRouteStageConflictRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRouteStageConflictRequest.ProtoReflect.Descriptor instead.
 func (*RecordRouteStageConflictRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{32}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *RecordRouteStageConflictRequest) GetSignedConflict() []byte {
@@ -1636,7 +2154,7 @@ type RecordRouteStageConflictResponse struct {
 
 func (x *RecordRouteStageConflictResponse) Reset() {
 	*x = RecordRouteStageConflictResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[33]
+	mi := &file_switchyard_v1_work_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1648,7 +2166,7 @@ func (x *RecordRouteStageConflictResponse) String() string {
 func (*RecordRouteStageConflictResponse) ProtoMessage() {}
 
 func (x *RecordRouteStageConflictResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[33]
+	mi := &file_switchyard_v1_work_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1661,7 +2179,7 @@ func (x *RecordRouteStageConflictResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRouteStageConflictResponse.ProtoReflect.Descriptor instead.
 func (*RecordRouteStageConflictResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{33}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{45}
 }
 
 type PrepareRouteStageGuardChangeRequest struct {
@@ -1675,7 +2193,7 @@ type PrepareRouteStageGuardChangeRequest struct {
 
 func (x *PrepareRouteStageGuardChangeRequest) Reset() {
 	*x = PrepareRouteStageGuardChangeRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[34]
+	mi := &file_switchyard_v1_work_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1687,7 +2205,7 @@ func (x *PrepareRouteStageGuardChangeRequest) String() string {
 func (*PrepareRouteStageGuardChangeRequest) ProtoMessage() {}
 
 func (x *PrepareRouteStageGuardChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[34]
+	mi := &file_switchyard_v1_work_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1700,7 +2218,7 @@ func (x *PrepareRouteStageGuardChangeRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use PrepareRouteStageGuardChangeRequest.ProtoReflect.Descriptor instead.
 func (*PrepareRouteStageGuardChangeRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{34}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *PrepareRouteStageGuardChangeRequest) GetSignedReceipt() []byte {
@@ -1727,7 +2245,7 @@ type PrepareRouteStageGuardChangeResponse struct {
 
 func (x *PrepareRouteStageGuardChangeResponse) Reset() {
 	*x = PrepareRouteStageGuardChangeResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[35]
+	mi := &file_switchyard_v1_work_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1739,7 +2257,7 @@ func (x *PrepareRouteStageGuardChangeResponse) String() string {
 func (*PrepareRouteStageGuardChangeResponse) ProtoMessage() {}
 
 func (x *PrepareRouteStageGuardChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[35]
+	mi := &file_switchyard_v1_work_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1752,7 +2270,7 @@ func (x *PrepareRouteStageGuardChangeResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use PrepareRouteStageGuardChangeResponse.ProtoReflect.Descriptor instead.
 func (*PrepareRouteStageGuardChangeResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{35}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *PrepareRouteStageGuardChangeResponse) GetChange() []byte {
@@ -1779,7 +2297,7 @@ type ClaimRouteStageGuardChangeRequest struct {
 
 func (x *ClaimRouteStageGuardChangeRequest) Reset() {
 	*x = ClaimRouteStageGuardChangeRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[36]
+	mi := &file_switchyard_v1_work_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1791,7 +2309,7 @@ func (x *ClaimRouteStageGuardChangeRequest) String() string {
 func (*ClaimRouteStageGuardChangeRequest) ProtoMessage() {}
 
 func (x *ClaimRouteStageGuardChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[36]
+	mi := &file_switchyard_v1_work_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1804,7 +2322,7 @@ func (x *ClaimRouteStageGuardChangeRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ClaimRouteStageGuardChangeRequest.ProtoReflect.Descriptor instead.
 func (*ClaimRouteStageGuardChangeRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{36}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ClaimRouteStageGuardChangeRequest) GetSignedReceipt() []byte {
@@ -1830,7 +2348,7 @@ type ClaimRouteStageGuardChangeResponse struct {
 
 func (x *ClaimRouteStageGuardChangeResponse) Reset() {
 	*x = ClaimRouteStageGuardChangeResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[37]
+	mi := &file_switchyard_v1_work_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1842,7 +2360,7 @@ func (x *ClaimRouteStageGuardChangeResponse) String() string {
 func (*ClaimRouteStageGuardChangeResponse) ProtoMessage() {}
 
 func (x *ClaimRouteStageGuardChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[37]
+	mi := &file_switchyard_v1_work_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1855,7 +2373,7 @@ func (x *ClaimRouteStageGuardChangeResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ClaimRouteStageGuardChangeResponse.ProtoReflect.Descriptor instead.
 func (*ClaimRouteStageGuardChangeResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{37}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ClaimRouteStageGuardChangeResponse) GetArtifact() []byte {
@@ -1875,7 +2393,7 @@ type ClaimRouteStageGuardObservationRequest struct {
 
 func (x *ClaimRouteStageGuardObservationRequest) Reset() {
 	*x = ClaimRouteStageGuardObservationRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[38]
+	mi := &file_switchyard_v1_work_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1887,7 +2405,7 @@ func (x *ClaimRouteStageGuardObservationRequest) String() string {
 func (*ClaimRouteStageGuardObservationRequest) ProtoMessage() {}
 
 func (x *ClaimRouteStageGuardObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[38]
+	mi := &file_switchyard_v1_work_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1900,7 +2418,7 @@ func (x *ClaimRouteStageGuardObservationRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ClaimRouteStageGuardObservationRequest.ProtoReflect.Descriptor instead.
 func (*ClaimRouteStageGuardObservationRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{38}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ClaimRouteStageGuardObservationRequest) GetSignedActivationReceipt() []byte {
@@ -1920,7 +2438,7 @@ type ClaimRouteStageGuardObservationResponse struct {
 
 func (x *ClaimRouteStageGuardObservationResponse) Reset() {
 	*x = ClaimRouteStageGuardObservationResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[39]
+	mi := &file_switchyard_v1_work_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1932,7 +2450,7 @@ func (x *ClaimRouteStageGuardObservationResponse) String() string {
 func (*ClaimRouteStageGuardObservationResponse) ProtoMessage() {}
 
 func (x *ClaimRouteStageGuardObservationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[39]
+	mi := &file_switchyard_v1_work_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1945,7 +2463,7 @@ func (x *ClaimRouteStageGuardObservationResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use ClaimRouteStageGuardObservationResponse.ProtoReflect.Descriptor instead.
 func (*ClaimRouteStageGuardObservationResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{39}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ClaimRouteStageGuardObservationResponse) GetArtifact() []byte {
@@ -1965,7 +2483,7 @@ type RecordRouteStageGuardObservationRequest struct {
 
 func (x *RecordRouteStageGuardObservationRequest) Reset() {
 	*x = RecordRouteStageGuardObservationRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[40]
+	mi := &file_switchyard_v1_work_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1977,7 +2495,7 @@ func (x *RecordRouteStageGuardObservationRequest) String() string {
 func (*RecordRouteStageGuardObservationRequest) ProtoMessage() {}
 
 func (x *RecordRouteStageGuardObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[40]
+	mi := &file_switchyard_v1_work_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1990,7 +2508,7 @@ func (x *RecordRouteStageGuardObservationRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use RecordRouteStageGuardObservationRequest.ProtoReflect.Descriptor instead.
 func (*RecordRouteStageGuardObservationRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{40}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *RecordRouteStageGuardObservationRequest) GetSignedObservation() []byte {
@@ -2008,7 +2526,7 @@ type RecordRouteStageGuardObservationResponse struct {
 
 func (x *RecordRouteStageGuardObservationResponse) Reset() {
 	*x = RecordRouteStageGuardObservationResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[41]
+	mi := &file_switchyard_v1_work_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2020,7 +2538,7 @@ func (x *RecordRouteStageGuardObservationResponse) String() string {
 func (*RecordRouteStageGuardObservationResponse) ProtoMessage() {}
 
 func (x *RecordRouteStageGuardObservationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[41]
+	mi := &file_switchyard_v1_work_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2033,7 +2551,7 @@ func (x *RecordRouteStageGuardObservationResponse) ProtoReflect() protoreflect.M
 
 // Deprecated: Use RecordRouteStageGuardObservationResponse.ProtoReflect.Descriptor instead.
 func (*RecordRouteStageGuardObservationResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{41}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{53}
 }
 
 type GetCommitWorkRequest struct {
@@ -2048,7 +2566,7 @@ type GetCommitWorkRequest struct {
 
 func (x *GetCommitWorkRequest) Reset() {
 	*x = GetCommitWorkRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[42]
+	mi := &file_switchyard_v1_work_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2060,7 +2578,7 @@ func (x *GetCommitWorkRequest) String() string {
 func (*GetCommitWorkRequest) ProtoMessage() {}
 
 func (x *GetCommitWorkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[42]
+	mi := &file_switchyard_v1_work_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2073,7 +2591,7 @@ func (x *GetCommitWorkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCommitWorkRequest.ProtoReflect.Descriptor instead.
 func (*GetCommitWorkRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{42}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetCommitWorkRequest) GetTenantId() string {
@@ -2116,7 +2634,7 @@ type GetCommitWorkResponse struct {
 
 func (x *GetCommitWorkResponse) Reset() {
 	*x = GetCommitWorkResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[43]
+	mi := &file_switchyard_v1_work_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2128,7 +2646,7 @@ func (x *GetCommitWorkResponse) String() string {
 func (*GetCommitWorkResponse) ProtoMessage() {}
 
 func (x *GetCommitWorkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[43]
+	mi := &file_switchyard_v1_work_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2141,7 +2659,7 @@ func (x *GetCommitWorkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCommitWorkResponse.ProtoReflect.Descriptor instead.
 func (*GetCommitWorkResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{43}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetCommitWorkResponse) GetTenantId() string {
@@ -2220,7 +2738,7 @@ type RoleBindingInstallationStatus struct {
 
 func (x *RoleBindingInstallationStatus) Reset() {
 	*x = RoleBindingInstallationStatus{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[44]
+	mi := &file_switchyard_v1_work_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2232,7 +2750,7 @@ func (x *RoleBindingInstallationStatus) String() string {
 func (*RoleBindingInstallationStatus) ProtoMessage() {}
 
 func (x *RoleBindingInstallationStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[44]
+	mi := &file_switchyard_v1_work_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2245,7 +2763,7 @@ func (x *RoleBindingInstallationStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleBindingInstallationStatus.ProtoReflect.Descriptor instead.
 func (*RoleBindingInstallationStatus) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{44}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *RoleBindingInstallationStatus) GetPhase() RoleBindingInstallationPhase {
@@ -2341,7 +2859,7 @@ type GetCommitWorkArtifactResponse struct {
 
 func (x *GetCommitWorkArtifactResponse) Reset() {
 	*x = GetCommitWorkArtifactResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[45]
+	mi := &file_switchyard_v1_work_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2353,7 +2871,7 @@ func (x *GetCommitWorkArtifactResponse) String() string {
 func (*GetCommitWorkArtifactResponse) ProtoMessage() {}
 
 func (x *GetCommitWorkArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[45]
+	mi := &file_switchyard_v1_work_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2366,7 +2884,7 @@ func (x *GetCommitWorkArtifactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCommitWorkArtifactResponse.ProtoReflect.Descriptor instead.
 func (*GetCommitWorkArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{45}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *GetCommitWorkArtifactResponse) GetTenantId() string {
@@ -2432,7 +2950,7 @@ type ListCommitWorkRequest struct {
 
 func (x *ListCommitWorkRequest) Reset() {
 	*x = ListCommitWorkRequest{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[46]
+	mi := &file_switchyard_v1_work_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2444,7 +2962,7 @@ func (x *ListCommitWorkRequest) String() string {
 func (*ListCommitWorkRequest) ProtoMessage() {}
 
 func (x *ListCommitWorkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[46]
+	mi := &file_switchyard_v1_work_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2457,7 +2975,7 @@ func (x *ListCommitWorkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCommitWorkRequest.ProtoReflect.Descriptor instead.
 func (*ListCommitWorkRequest) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{46}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListCommitWorkRequest) GetTenantId() string {
@@ -2500,7 +3018,7 @@ type CommitWorkSummary struct {
 
 func (x *CommitWorkSummary) Reset() {
 	*x = CommitWorkSummary{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[47]
+	mi := &file_switchyard_v1_work_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2512,7 +3030,7 @@ func (x *CommitWorkSummary) String() string {
 func (*CommitWorkSummary) ProtoMessage() {}
 
 func (x *CommitWorkSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[47]
+	mi := &file_switchyard_v1_work_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2525,7 +3043,7 @@ func (x *CommitWorkSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitWorkSummary.ProtoReflect.Descriptor instead.
 func (*CommitWorkSummary) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{47}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *CommitWorkSummary) GetWorkId() string {
@@ -2569,7 +3087,7 @@ type ListCommitWorkResponse struct {
 
 func (x *ListCommitWorkResponse) Reset() {
 	*x = ListCommitWorkResponse{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[48]
+	mi := &file_switchyard_v1_work_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2581,7 +3099,7 @@ func (x *ListCommitWorkResponse) String() string {
 func (*ListCommitWorkResponse) ProtoMessage() {}
 
 func (x *ListCommitWorkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[48]
+	mi := &file_switchyard_v1_work_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2594,7 +3112,7 @@ func (x *ListCommitWorkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCommitWorkResponse.ProtoReflect.Descriptor instead.
 func (*ListCommitWorkResponse) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{48}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ListCommitWorkResponse) GetTenantId() string {
@@ -2631,13 +3149,14 @@ type RoutedInstallationStatus struct {
 	// Current authoritative target for this resource.
 	DesiredRevision uint64                    `protobuf:"varint,2,opt,name=desired_revision,json=desiredRevision,proto3" json:"desired_revision,omitempty"`
 	Nodes           []*RoutedNodeInstallation `protobuf:"bytes,3,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	Stages          []*RoutedStageProgress    `protobuf:"bytes,4,rep,name=stages,proto3" json:"stages,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RoutedInstallationStatus) Reset() {
 	*x = RoutedInstallationStatus{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[49]
+	mi := &file_switchyard_v1_work_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2649,7 +3168,7 @@ func (x *RoutedInstallationStatus) String() string {
 func (*RoutedInstallationStatus) ProtoMessage() {}
 
 func (x *RoutedInstallationStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[49]
+	mi := &file_switchyard_v1_work_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2662,7 +3181,7 @@ func (x *RoutedInstallationStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoutedInstallationStatus.ProtoReflect.Descriptor instead.
 func (*RoutedInstallationStatus) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{49}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *RoutedInstallationStatus) GetPhase() RoutedInstallationPhase {
@@ -2686,6 +3205,90 @@ func (x *RoutedInstallationStatus) GetNodes() []*RoutedNodeInstallation {
 	return nil
 }
 
+func (x *RoutedInstallationStatus) GetStages() []*RoutedStageProgress {
+	if x != nil {
+		return x.Stages
+	}
+	return nil
+}
+
+type RoutedStageProgress struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	NodeId      string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NamespaceId string                 `protobuf:"bytes,2,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	Stage       string                 `protobuf:"bytes,3,opt,name=stage,proto3" json:"stage,omitempty"`
+	State       string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// Time of the recorded confirmation, independent of present health.
+	ObservedAt    string `protobuf:"bytes,5,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoutedStageProgress) Reset() {
+	*x = RoutedStageProgress{}
+	mi := &file_switchyard_v1_work_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoutedStageProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoutedStageProgress) ProtoMessage() {}
+
+func (x *RoutedStageProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_switchyard_v1_work_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoutedStageProgress.ProtoReflect.Descriptor instead.
+func (*RoutedStageProgress) Descriptor() ([]byte, []int) {
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *RoutedStageProgress) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetStage() string {
+	if x != nil {
+		return x.Stage
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *RoutedStageProgress) GetObservedAt() string {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return ""
+}
+
 type RoutedNodeInstallation struct {
 	state       protoimpl.MessageState  `protogen:"open.v1"`
 	NodeId      string                  `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -2696,13 +3299,16 @@ type RoutedNodeInstallation struct {
 	ObservedDigest    string `protobuf:"bytes,5,opt,name=observed_digest,json=observedDigest,proto3" json:"observed_digest,omitempty"`
 	// Present for a conflict backed by the node's signed observation.
 	ConflictReason string `protobuf:"bytes,6,opt,name=conflict_reason,json=conflictReason,proto3" json:"conflict_reason,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Optional current readback. Historical confirmation remains independent.
+	NativeHealth     RoleBindingNativeHealth `protobuf:"varint,7,opt,name=native_health,json=nativeHealth,proto3,enum=switchyard.v1.RoleBindingNativeHealth" json:"native_health,omitempty"`
+	NativeObservedAt string                  `protobuf:"bytes,8,opt,name=native_observed_at,json=nativeObservedAt,proto3" json:"native_observed_at,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RoutedNodeInstallation) Reset() {
 	*x = RoutedNodeInstallation{}
-	mi := &file_switchyard_v1_work_proto_msgTypes[50]
+	mi := &file_switchyard_v1_work_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2714,7 +3320,7 @@ func (x *RoutedNodeInstallation) String() string {
 func (*RoutedNodeInstallation) ProtoMessage() {}
 
 func (x *RoutedNodeInstallation) ProtoReflect() protoreflect.Message {
-	mi := &file_switchyard_v1_work_proto_msgTypes[50]
+	mi := &file_switchyard_v1_work_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2727,7 +3333,7 @@ func (x *RoutedNodeInstallation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoutedNodeInstallation.ProtoReflect.Descriptor instead.
 func (*RoutedNodeInstallation) Descriptor() ([]byte, []int) {
-	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{50}
+	return file_switchyard_v1_work_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *RoutedNodeInstallation) GetNodeId() string {
@@ -2772,11 +3378,49 @@ func (x *RoutedNodeInstallation) GetConflictReason() string {
 	return ""
 }
 
+func (x *RoutedNodeInstallation) GetNativeHealth() RoleBindingNativeHealth {
+	if x != nil {
+		return x.NativeHealth
+	}
+	return RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNSPECIFIED
+}
+
+func (x *RoutedNodeInstallation) GetNativeObservedAt() string {
+	if x != nil {
+		return x.NativeObservedAt
+	}
+	return ""
+}
+
 var File_switchyard_v1_work_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\n" +
-	"\x18switchyard/v1/work.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x97\x01\n" +
+	"\x18switchyard/v1/work.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"@\n" +
+	"\x1dPollDevicePolicyTargetRequest\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\">\n" +
+	"\x1ePollDevicePolicyTargetResponse\x12\x1c\n" +
+	"\tchallenge\x18\x01 \x01(\fR\tchallenge\"F\n" +
+	"\x1fReportDevicePolicyTargetRequest\x12#\n" +
+	"\rsigned_result\x18\x01 \x01(\fR\fsignedResult\"\"\n" +
+	" ReportDevicePolicyTargetResponse\"?\n" +
+	"\x1cPollPolicyPreparationRequest\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\"1\n" +
+	"\x1dPollPolicyPreparationResponse\x12\x10\n" +
+	"\x03job\x18\x01 \x01(\fR\x03job\"E\n" +
+	"\x1eReportPolicyPreparationRequest\x12#\n" +
+	"\rsigned_result\x18\x01 \x01(\fR\fsignedResult\"!\n" +
+	"\x1fReportPolicyPreparationResponse\"l\n" +
+	"&PollEnrolledDevicePolicyInstallRequest\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\x12!\n" +
+	"\foperation_id\x18\x02 \x01(\tR\voperationId\"I\n" +
+	"'PollEnrolledDevicePolicyInstallResponse\x12\x1e\n" +
+	"\n" +
+	"assignment\x18\x01 \x01(\fR\n" +
+	"assignment\"\x97\x01\n" +
 	"\"ClaimRoleBindingObservationRequest\x12+\n" +
 	"\x0esigned_receipt\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\rsignedReceipt\x12D\n" +
 	"\x1ereconcile_expired_installation\x18\x02 \x01(\bR\x1creconcileExpiredInstallation\"A\n" +
@@ -2812,7 +3456,10 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"!RecordOpenWrtBlockReceiptResponse\"P\n" +
 	"!RecordOpenWrtRoutedReceiptRequest\x12+\n" +
 	"\x0esigned_receipt\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\rsignedReceipt\"$\n" +
-	"\"RecordOpenWrtRoutedReceiptResponse\"N\n" +
+	"\"RecordOpenWrtRoutedReceiptResponse\"Z\n" +
+	"#RecordOpenWrtPolicyReadinessRequest\x123\n" +
+	"\x12signed_observation\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\x11signedObservation\"&\n" +
+	"$RecordOpenWrtPolicyReadinessResponse\"N\n" +
 	"\x1dRecordOPNsenseConflictRequest\x12-\n" +
 	"\x0fsigned_conflict\x18\x01 \x01(\fB\x04\xe2A\x01\x02R\x0esignedConflict\" \n" +
 	"\x1eRecordOPNsenseConflictResponse\"6\n" +
@@ -2909,18 +3556,28 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
 	"resourceId\x126\n" +
 	"\x05items\x18\x03 \x03(\v2 .switchyard.v1.CommitWorkSummaryR\x05items\x120\n" +
-	"\x14next_before_revision\x18\x04 \x01(\x04R\x12nextBeforeRevision\"\xc0\x01\n" +
+	"\x14next_before_revision\x18\x04 \x01(\x04R\x12nextBeforeRevision\"\xfc\x01\n" +
 	"\x18RoutedInstallationStatus\x12<\n" +
 	"\x05phase\x18\x01 \x01(\x0e2&.switchyard.v1.RoutedInstallationPhaseR\x05phase\x12)\n" +
 	"\x10desired_revision\x18\x02 \x01(\x04R\x0fdesiredRevision\x12;\n" +
-	"\x05nodes\x18\x03 \x03(\v2%.switchyard.v1.RoutedNodeInstallationR\x05nodes\"\x93\x02\n" +
+	"\x05nodes\x18\x03 \x03(\v2%.switchyard.v1.RoutedNodeInstallationR\x05nodes\x12:\n" +
+	"\x06stages\x18\x04 \x03(\v2\".switchyard.v1.RoutedStageProgressR\x06stages\"\x9e\x01\n" +
+	"\x13RoutedStageProgress\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
+	"\fnamespace_id\x18\x02 \x01(\tR\vnamespaceId\x12\x14\n" +
+	"\x05stage\x18\x03 \x01(\tR\x05stage\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x1f\n" +
+	"\vobserved_at\x18\x05 \x01(\tR\n" +
+	"observedAt\"\x8e\x03\n" +
 	"\x16RoutedNodeInstallation\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
 	"\fnamespace_id\x18\x02 \x01(\tR\vnamespaceId\x12<\n" +
 	"\x05phase\x18\x03 \x01(\x0e2&.switchyard.v1.RoutedInstallationPhaseR\x05phase\x12-\n" +
 	"\x12confirmed_revision\x18\x04 \x01(\x04R\x11confirmedRevision\x12'\n" +
 	"\x0fobserved_digest\x18\x05 \x01(\tR\x0eobservedDigest\x12'\n" +
-	"\x0fconflict_reason\x18\x06 \x01(\tR\x0econflictReason*\x96\x02\n" +
+	"\x0fconflict_reason\x18\x06 \x01(\tR\x0econflictReason\x12K\n" +
+	"\rnative_health\x18\a \x01(\x0e2&.switchyard.v1.RoleBindingNativeHealthR\fnativeHealth\x12,\n" +
+	"\x12native_observed_at\x18\b \x01(\tR\x10nativeObservedAt*\x96\x02\n" +
 	"\x1cRoleBindingInstallationPhase\x12/\n" +
 	"+ROLE_BINDING_INSTALLATION_PHASE_UNSPECIFIED\x10\x00\x12+\n" +
 	"'ROLE_BINDING_INSTALLATION_PHASE_UNKNOWN\x10\x01\x129\n" +
@@ -2945,8 +3602,13 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\vWorkService\x12s\n" +
 	"\rGetCommitWork\x12#.switchyard.v1.GetCommitWorkRequest\x1a$.switchyard.v1.GetCommitWorkResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/commit-work\x12\x8c\x01\n" +
 	"\x15GetCommitWorkArtifact\x12#.switchyard.v1.GetCommitWorkRequest\x1a,.switchyard.v1.GetCommitWorkArtifactResponse\" \x82\xd3\xe4\x93\x02\x1a\x12\x18/v1/commit-work/artifact\x12w\n" +
-	"\x0eListCommitWork\x12$.switchyard.v1.ListCommitWorkRequest\x1a%.switchyard.v1.ListCommitWorkResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/commit-works2\xda\x14\n" +
-	"\x14RoutedReceiptService\x12\x84\x01\n" +
+	"\x0eListCommitWork\x12$.switchyard.v1.ListCommitWorkRequest\x1a%.switchyard.v1.ListCommitWorkResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/commit-works2\xd9\x1a\n" +
+	"\x14RoutedReceiptService\x12u\n" +
+	"\x16PollDevicePolicyTarget\x12,.switchyard.v1.PollDevicePolicyTargetRequest\x1a-.switchyard.v1.PollDevicePolicyTargetResponse\x12{\n" +
+	"\x18ReportDevicePolicyTarget\x12..switchyard.v1.ReportDevicePolicyTargetRequest\x1a/.switchyard.v1.ReportDevicePolicyTargetResponse\x12r\n" +
+	"\x15PollPolicyPreparation\x12+.switchyard.v1.PollPolicyPreparationRequest\x1a,.switchyard.v1.PollPolicyPreparationResponse\x12x\n" +
+	"\x17ReportPolicyPreparation\x12-.switchyard.v1.ReportPolicyPreparationRequest\x1a..switchyard.v1.ReportPolicyPreparationResponse\x12\x90\x01\n" +
+	"\x1fPollEnrolledDevicePolicyInstall\x125.switchyard.v1.PollEnrolledDevicePolicyInstallRequest\x1a6.switchyard.v1.PollEnrolledDevicePolicyInstallResponse\x12\x84\x01\n" +
 	"\x1bClaimRoleBindingObservation\x121.switchyard.v1.ClaimRoleBindingObservationRequest\x1a2.switchyard.v1.ClaimRoleBindingObservationResponse\x12\x87\x01\n" +
 	"\x1cRecordRoleBindingObservation\x122.switchyard.v1.RecordRoleBindingObservationRequest\x1a3.switchyard.v1.RecordRoleBindingObservationResponse\x12i\n" +
 	"\x12CurrentRoleBinding\x12(.switchyard.v1.CurrentRoleBindingRequest\x1a).switchyard.v1.CurrentRoleBindingResponse\x12{\n" +
@@ -2956,7 +3618,8 @@ const file_switchyard_v1_work_proto_rawDesc = "" +
 	"\x15RecordOPNsenseReceipt\x12+.switchyard.v1.RecordOPNsenseReceiptRequest\x1a,.switchyard.v1.RecordOPNsenseReceiptResponse\x12x\n" +
 	"\x17RecordOPNsenseReadiness\x12-.switchyard.v1.RecordOPNsenseReadinessRequest\x1a..switchyard.v1.RecordOPNsenseReadinessResponse\x12~\n" +
 	"\x19RecordOpenWrtBlockReceipt\x12/.switchyard.v1.RecordOpenWrtBlockReceiptRequest\x1a0.switchyard.v1.RecordOpenWrtBlockReceiptResponse\x12\x81\x01\n" +
-	"\x1aRecordOpenWrtRoutedReceipt\x120.switchyard.v1.RecordOpenWrtRoutedReceiptRequest\x1a1.switchyard.v1.RecordOpenWrtRoutedReceiptResponse\x12u\n" +
+	"\x1aRecordOpenWrtRoutedReceipt\x120.switchyard.v1.RecordOpenWrtRoutedReceiptRequest\x1a1.switchyard.v1.RecordOpenWrtRoutedReceiptResponse\x12\x87\x01\n" +
+	"\x1cRecordOpenWrtPolicyReadiness\x122.switchyard.v1.RecordOpenWrtPolicyReadinessRequest\x1a3.switchyard.v1.RecordOpenWrtPolicyReadinessResponse\x12u\n" +
 	"\x16RecordOPNsenseConflict\x12,.switchyard.v1.RecordOPNsenseConflictRequest\x1a-.switchyard.v1.RecordOPNsenseConflictResponse\x12`\n" +
 	"\x0fClaimRouteStage\x12%.switchyard.v1.ClaimRouteStageRequest\x1a&.switchyard.v1.ClaimRouteStageResponse\x12x\n" +
 	"\x17RecordRouteStageReceipt\x12-.switchyard.v1.RecordRouteStageReceiptRequest\x1a..switchyard.v1.RecordRouteStageReceiptResponse\x12f\n" +
@@ -2982,125 +3645,152 @@ func file_switchyard_v1_work_proto_rawDescGZIP() []byte {
 }
 
 var file_switchyard_v1_work_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_switchyard_v1_work_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
+var file_switchyard_v1_work_proto_msgTypes = make([]protoimpl.MessageInfo, 64)
 var file_switchyard_v1_work_proto_goTypes = []any{
 	(RoleBindingInstallationPhase)(0),                // 0: switchyard.v1.RoleBindingInstallationPhase
 	(RoleBindingNativeHealth)(0),                     // 1: switchyard.v1.RoleBindingNativeHealth
 	(RoutedInstallationPhase)(0),                     // 2: switchyard.v1.RoutedInstallationPhase
-	(*ClaimRoleBindingObservationRequest)(nil),       // 3: switchyard.v1.ClaimRoleBindingObservationRequest
-	(*ClaimRoleBindingObservationResponse)(nil),      // 4: switchyard.v1.ClaimRoleBindingObservationResponse
-	(*RecordRoleBindingObservationRequest)(nil),      // 5: switchyard.v1.RecordRoleBindingObservationRequest
-	(*RecordRoleBindingObservationResponse)(nil),     // 6: switchyard.v1.RecordRoleBindingObservationResponse
-	(*CurrentRoleBindingRequest)(nil),                // 7: switchyard.v1.CurrentRoleBindingRequest
-	(*CurrentRoleBindingResponse)(nil),               // 8: switchyard.v1.CurrentRoleBindingResponse
-	(*RecordRoleBindingReceiptRequest)(nil),          // 9: switchyard.v1.RecordRoleBindingReceiptRequest
-	(*RecordRoleBindingReceiptResponse)(nil),         // 10: switchyard.v1.RecordRoleBindingReceiptResponse
-	(*RecordRoutedReceiptRequest)(nil),               // 11: switchyard.v1.RecordRoutedReceiptRequest
-	(*RecordRoutedReceiptResponse)(nil),              // 12: switchyard.v1.RecordRoutedReceiptResponse
-	(*RecordRoutedConflictRequest)(nil),              // 13: switchyard.v1.RecordRoutedConflictRequest
-	(*RecordRoutedConflictResponse)(nil),             // 14: switchyard.v1.RecordRoutedConflictResponse
-	(*RecordOPNsenseReceiptRequest)(nil),             // 15: switchyard.v1.RecordOPNsenseReceiptRequest
-	(*RecordOPNsenseReceiptResponse)(nil),            // 16: switchyard.v1.RecordOPNsenseReceiptResponse
-	(*RecordOPNsenseReadinessRequest)(nil),           // 17: switchyard.v1.RecordOPNsenseReadinessRequest
-	(*RecordOPNsenseReadinessResponse)(nil),          // 18: switchyard.v1.RecordOPNsenseReadinessResponse
-	(*RecordOpenWrtBlockReceiptRequest)(nil),         // 19: switchyard.v1.RecordOpenWrtBlockReceiptRequest
-	(*RecordOpenWrtBlockReceiptResponse)(nil),        // 20: switchyard.v1.RecordOpenWrtBlockReceiptResponse
-	(*RecordOpenWrtRoutedReceiptRequest)(nil),        // 21: switchyard.v1.RecordOpenWrtRoutedReceiptRequest
-	(*RecordOpenWrtRoutedReceiptResponse)(nil),       // 22: switchyard.v1.RecordOpenWrtRoutedReceiptResponse
-	(*RecordOPNsenseConflictRequest)(nil),            // 23: switchyard.v1.RecordOPNsenseConflictRequest
-	(*RecordOPNsenseConflictResponse)(nil),           // 24: switchyard.v1.RecordOPNsenseConflictResponse
-	(*ClaimRouteStageRequest)(nil),                   // 25: switchyard.v1.ClaimRouteStageRequest
-	(*ClaimRouteStageResponse)(nil),                  // 26: switchyard.v1.ClaimRouteStageResponse
-	(*RecordRouteStageReceiptRequest)(nil),           // 27: switchyard.v1.RecordRouteStageReceiptRequest
-	(*RecordRouteStageReceiptResponse)(nil),          // 28: switchyard.v1.RecordRouteStageReceiptResponse
-	(*CurrentRouteStageRequest)(nil),                 // 29: switchyard.v1.CurrentRouteStageRequest
-	(*CurrentRouteStageResponse)(nil),                // 30: switchyard.v1.CurrentRouteStageResponse
-	(*ClaimRouteStageObservationRequest)(nil),        // 31: switchyard.v1.ClaimRouteStageObservationRequest
-	(*ClaimRouteStageObservationResponse)(nil),       // 32: switchyard.v1.ClaimRouteStageObservationResponse
-	(*RecordRouteStageObservationRequest)(nil),       // 33: switchyard.v1.RecordRouteStageObservationRequest
-	(*RecordRouteStageObservationResponse)(nil),      // 34: switchyard.v1.RecordRouteStageObservationResponse
-	(*RecordRouteStageConflictRequest)(nil),          // 35: switchyard.v1.RecordRouteStageConflictRequest
-	(*RecordRouteStageConflictResponse)(nil),         // 36: switchyard.v1.RecordRouteStageConflictResponse
-	(*PrepareRouteStageGuardChangeRequest)(nil),      // 37: switchyard.v1.PrepareRouteStageGuardChangeRequest
-	(*PrepareRouteStageGuardChangeResponse)(nil),     // 38: switchyard.v1.PrepareRouteStageGuardChangeResponse
-	(*ClaimRouteStageGuardChangeRequest)(nil),        // 39: switchyard.v1.ClaimRouteStageGuardChangeRequest
-	(*ClaimRouteStageGuardChangeResponse)(nil),       // 40: switchyard.v1.ClaimRouteStageGuardChangeResponse
-	(*ClaimRouteStageGuardObservationRequest)(nil),   // 41: switchyard.v1.ClaimRouteStageGuardObservationRequest
-	(*ClaimRouteStageGuardObservationResponse)(nil),  // 42: switchyard.v1.ClaimRouteStageGuardObservationResponse
-	(*RecordRouteStageGuardObservationRequest)(nil),  // 43: switchyard.v1.RecordRouteStageGuardObservationRequest
-	(*RecordRouteStageGuardObservationResponse)(nil), // 44: switchyard.v1.RecordRouteStageGuardObservationResponse
-	(*GetCommitWorkRequest)(nil),                     // 45: switchyard.v1.GetCommitWorkRequest
-	(*GetCommitWorkResponse)(nil),                    // 46: switchyard.v1.GetCommitWorkResponse
-	(*RoleBindingInstallationStatus)(nil),            // 47: switchyard.v1.RoleBindingInstallationStatus
-	(*GetCommitWorkArtifactResponse)(nil),            // 48: switchyard.v1.GetCommitWorkArtifactResponse
-	(*ListCommitWorkRequest)(nil),                    // 49: switchyard.v1.ListCommitWorkRequest
-	(*CommitWorkSummary)(nil),                        // 50: switchyard.v1.CommitWorkSummary
-	(*ListCommitWorkResponse)(nil),                   // 51: switchyard.v1.ListCommitWorkResponse
-	(*RoutedInstallationStatus)(nil),                 // 52: switchyard.v1.RoutedInstallationStatus
-	(*RoutedNodeInstallation)(nil),                   // 53: switchyard.v1.RoutedNodeInstallation
+	(*PollDevicePolicyTargetRequest)(nil),            // 3: switchyard.v1.PollDevicePolicyTargetRequest
+	(*PollDevicePolicyTargetResponse)(nil),           // 4: switchyard.v1.PollDevicePolicyTargetResponse
+	(*ReportDevicePolicyTargetRequest)(nil),          // 5: switchyard.v1.ReportDevicePolicyTargetRequest
+	(*ReportDevicePolicyTargetResponse)(nil),         // 6: switchyard.v1.ReportDevicePolicyTargetResponse
+	(*PollPolicyPreparationRequest)(nil),             // 7: switchyard.v1.PollPolicyPreparationRequest
+	(*PollPolicyPreparationResponse)(nil),            // 8: switchyard.v1.PollPolicyPreparationResponse
+	(*ReportPolicyPreparationRequest)(nil),           // 9: switchyard.v1.ReportPolicyPreparationRequest
+	(*ReportPolicyPreparationResponse)(nil),          // 10: switchyard.v1.ReportPolicyPreparationResponse
+	(*PollEnrolledDevicePolicyInstallRequest)(nil),   // 11: switchyard.v1.PollEnrolledDevicePolicyInstallRequest
+	(*PollEnrolledDevicePolicyInstallResponse)(nil),  // 12: switchyard.v1.PollEnrolledDevicePolicyInstallResponse
+	(*ClaimRoleBindingObservationRequest)(nil),       // 13: switchyard.v1.ClaimRoleBindingObservationRequest
+	(*ClaimRoleBindingObservationResponse)(nil),      // 14: switchyard.v1.ClaimRoleBindingObservationResponse
+	(*RecordRoleBindingObservationRequest)(nil),      // 15: switchyard.v1.RecordRoleBindingObservationRequest
+	(*RecordRoleBindingObservationResponse)(nil),     // 16: switchyard.v1.RecordRoleBindingObservationResponse
+	(*CurrentRoleBindingRequest)(nil),                // 17: switchyard.v1.CurrentRoleBindingRequest
+	(*CurrentRoleBindingResponse)(nil),               // 18: switchyard.v1.CurrentRoleBindingResponse
+	(*RecordRoleBindingReceiptRequest)(nil),          // 19: switchyard.v1.RecordRoleBindingReceiptRequest
+	(*RecordRoleBindingReceiptResponse)(nil),         // 20: switchyard.v1.RecordRoleBindingReceiptResponse
+	(*RecordRoutedReceiptRequest)(nil),               // 21: switchyard.v1.RecordRoutedReceiptRequest
+	(*RecordRoutedReceiptResponse)(nil),              // 22: switchyard.v1.RecordRoutedReceiptResponse
+	(*RecordRoutedConflictRequest)(nil),              // 23: switchyard.v1.RecordRoutedConflictRequest
+	(*RecordRoutedConflictResponse)(nil),             // 24: switchyard.v1.RecordRoutedConflictResponse
+	(*RecordOPNsenseReceiptRequest)(nil),             // 25: switchyard.v1.RecordOPNsenseReceiptRequest
+	(*RecordOPNsenseReceiptResponse)(nil),            // 26: switchyard.v1.RecordOPNsenseReceiptResponse
+	(*RecordOPNsenseReadinessRequest)(nil),           // 27: switchyard.v1.RecordOPNsenseReadinessRequest
+	(*RecordOPNsenseReadinessResponse)(nil),          // 28: switchyard.v1.RecordOPNsenseReadinessResponse
+	(*RecordOpenWrtBlockReceiptRequest)(nil),         // 29: switchyard.v1.RecordOpenWrtBlockReceiptRequest
+	(*RecordOpenWrtBlockReceiptResponse)(nil),        // 30: switchyard.v1.RecordOpenWrtBlockReceiptResponse
+	(*RecordOpenWrtRoutedReceiptRequest)(nil),        // 31: switchyard.v1.RecordOpenWrtRoutedReceiptRequest
+	(*RecordOpenWrtRoutedReceiptResponse)(nil),       // 32: switchyard.v1.RecordOpenWrtRoutedReceiptResponse
+	(*RecordOpenWrtPolicyReadinessRequest)(nil),      // 33: switchyard.v1.RecordOpenWrtPolicyReadinessRequest
+	(*RecordOpenWrtPolicyReadinessResponse)(nil),     // 34: switchyard.v1.RecordOpenWrtPolicyReadinessResponse
+	(*RecordOPNsenseConflictRequest)(nil),            // 35: switchyard.v1.RecordOPNsenseConflictRequest
+	(*RecordOPNsenseConflictResponse)(nil),           // 36: switchyard.v1.RecordOPNsenseConflictResponse
+	(*ClaimRouteStageRequest)(nil),                   // 37: switchyard.v1.ClaimRouteStageRequest
+	(*ClaimRouteStageResponse)(nil),                  // 38: switchyard.v1.ClaimRouteStageResponse
+	(*RecordRouteStageReceiptRequest)(nil),           // 39: switchyard.v1.RecordRouteStageReceiptRequest
+	(*RecordRouteStageReceiptResponse)(nil),          // 40: switchyard.v1.RecordRouteStageReceiptResponse
+	(*CurrentRouteStageRequest)(nil),                 // 41: switchyard.v1.CurrentRouteStageRequest
+	(*CurrentRouteStageResponse)(nil),                // 42: switchyard.v1.CurrentRouteStageResponse
+	(*ClaimRouteStageObservationRequest)(nil),        // 43: switchyard.v1.ClaimRouteStageObservationRequest
+	(*ClaimRouteStageObservationResponse)(nil),       // 44: switchyard.v1.ClaimRouteStageObservationResponse
+	(*RecordRouteStageObservationRequest)(nil),       // 45: switchyard.v1.RecordRouteStageObservationRequest
+	(*RecordRouteStageObservationResponse)(nil),      // 46: switchyard.v1.RecordRouteStageObservationResponse
+	(*RecordRouteStageConflictRequest)(nil),          // 47: switchyard.v1.RecordRouteStageConflictRequest
+	(*RecordRouteStageConflictResponse)(nil),         // 48: switchyard.v1.RecordRouteStageConflictResponse
+	(*PrepareRouteStageGuardChangeRequest)(nil),      // 49: switchyard.v1.PrepareRouteStageGuardChangeRequest
+	(*PrepareRouteStageGuardChangeResponse)(nil),     // 50: switchyard.v1.PrepareRouteStageGuardChangeResponse
+	(*ClaimRouteStageGuardChangeRequest)(nil),        // 51: switchyard.v1.ClaimRouteStageGuardChangeRequest
+	(*ClaimRouteStageGuardChangeResponse)(nil),       // 52: switchyard.v1.ClaimRouteStageGuardChangeResponse
+	(*ClaimRouteStageGuardObservationRequest)(nil),   // 53: switchyard.v1.ClaimRouteStageGuardObservationRequest
+	(*ClaimRouteStageGuardObservationResponse)(nil),  // 54: switchyard.v1.ClaimRouteStageGuardObservationResponse
+	(*RecordRouteStageGuardObservationRequest)(nil),  // 55: switchyard.v1.RecordRouteStageGuardObservationRequest
+	(*RecordRouteStageGuardObservationResponse)(nil), // 56: switchyard.v1.RecordRouteStageGuardObservationResponse
+	(*GetCommitWorkRequest)(nil),                     // 57: switchyard.v1.GetCommitWorkRequest
+	(*GetCommitWorkResponse)(nil),                    // 58: switchyard.v1.GetCommitWorkResponse
+	(*RoleBindingInstallationStatus)(nil),            // 59: switchyard.v1.RoleBindingInstallationStatus
+	(*GetCommitWorkArtifactResponse)(nil),            // 60: switchyard.v1.GetCommitWorkArtifactResponse
+	(*ListCommitWorkRequest)(nil),                    // 61: switchyard.v1.ListCommitWorkRequest
+	(*CommitWorkSummary)(nil),                        // 62: switchyard.v1.CommitWorkSummary
+	(*ListCommitWorkResponse)(nil),                   // 63: switchyard.v1.ListCommitWorkResponse
+	(*RoutedInstallationStatus)(nil),                 // 64: switchyard.v1.RoutedInstallationStatus
+	(*RoutedStageProgress)(nil),                      // 65: switchyard.v1.RoutedStageProgress
+	(*RoutedNodeInstallation)(nil),                   // 66: switchyard.v1.RoutedNodeInstallation
 }
 var file_switchyard_v1_work_proto_depIdxs = []int32{
-	52, // 0: switchyard.v1.GetCommitWorkResponse.routed_installation:type_name -> switchyard.v1.RoutedInstallationStatus
-	47, // 1: switchyard.v1.GetCommitWorkResponse.role_binding_installation:type_name -> switchyard.v1.RoleBindingInstallationStatus
+	64, // 0: switchyard.v1.GetCommitWorkResponse.routed_installation:type_name -> switchyard.v1.RoutedInstallationStatus
+	59, // 1: switchyard.v1.GetCommitWorkResponse.role_binding_installation:type_name -> switchyard.v1.RoleBindingInstallationStatus
 	0,  // 2: switchyard.v1.RoleBindingInstallationStatus.phase:type_name -> switchyard.v1.RoleBindingInstallationPhase
 	1,  // 3: switchyard.v1.RoleBindingInstallationStatus.native_health:type_name -> switchyard.v1.RoleBindingNativeHealth
-	50, // 4: switchyard.v1.ListCommitWorkResponse.items:type_name -> switchyard.v1.CommitWorkSummary
+	62, // 4: switchyard.v1.ListCommitWorkResponse.items:type_name -> switchyard.v1.CommitWorkSummary
 	2,  // 5: switchyard.v1.RoutedInstallationStatus.phase:type_name -> switchyard.v1.RoutedInstallationPhase
-	53, // 6: switchyard.v1.RoutedInstallationStatus.nodes:type_name -> switchyard.v1.RoutedNodeInstallation
-	2,  // 7: switchyard.v1.RoutedNodeInstallation.phase:type_name -> switchyard.v1.RoutedInstallationPhase
-	45, // 8: switchyard.v1.WorkService.GetCommitWork:input_type -> switchyard.v1.GetCommitWorkRequest
-	45, // 9: switchyard.v1.WorkService.GetCommitWorkArtifact:input_type -> switchyard.v1.GetCommitWorkRequest
-	49, // 10: switchyard.v1.WorkService.ListCommitWork:input_type -> switchyard.v1.ListCommitWorkRequest
-	3,  // 11: switchyard.v1.RoutedReceiptService.ClaimRoleBindingObservation:input_type -> switchyard.v1.ClaimRoleBindingObservationRequest
-	5,  // 12: switchyard.v1.RoutedReceiptService.RecordRoleBindingObservation:input_type -> switchyard.v1.RecordRoleBindingObservationRequest
-	7,  // 13: switchyard.v1.RoutedReceiptService.CurrentRoleBinding:input_type -> switchyard.v1.CurrentRoleBindingRequest
-	9,  // 14: switchyard.v1.RoutedReceiptService.RecordRoleBindingReceipt:input_type -> switchyard.v1.RecordRoleBindingReceiptRequest
-	11, // 15: switchyard.v1.RoutedReceiptService.RecordRoutedReceipt:input_type -> switchyard.v1.RecordRoutedReceiptRequest
-	13, // 16: switchyard.v1.RoutedReceiptService.RecordRoutedConflict:input_type -> switchyard.v1.RecordRoutedConflictRequest
-	15, // 17: switchyard.v1.RoutedReceiptService.RecordOPNsenseReceipt:input_type -> switchyard.v1.RecordOPNsenseReceiptRequest
-	17, // 18: switchyard.v1.RoutedReceiptService.RecordOPNsenseReadiness:input_type -> switchyard.v1.RecordOPNsenseReadinessRequest
-	19, // 19: switchyard.v1.RoutedReceiptService.RecordOpenWrtBlockReceipt:input_type -> switchyard.v1.RecordOpenWrtBlockReceiptRequest
-	21, // 20: switchyard.v1.RoutedReceiptService.RecordOpenWrtRoutedReceipt:input_type -> switchyard.v1.RecordOpenWrtRoutedReceiptRequest
-	23, // 21: switchyard.v1.RoutedReceiptService.RecordOPNsenseConflict:input_type -> switchyard.v1.RecordOPNsenseConflictRequest
-	25, // 22: switchyard.v1.RoutedReceiptService.ClaimRouteStage:input_type -> switchyard.v1.ClaimRouteStageRequest
-	27, // 23: switchyard.v1.RoutedReceiptService.RecordRouteStageReceipt:input_type -> switchyard.v1.RecordRouteStageReceiptRequest
-	29, // 24: switchyard.v1.RoutedReceiptService.CurrentRouteStage:input_type -> switchyard.v1.CurrentRouteStageRequest
-	31, // 25: switchyard.v1.RoutedReceiptService.ClaimRouteStageObservation:input_type -> switchyard.v1.ClaimRouteStageObservationRequest
-	33, // 26: switchyard.v1.RoutedReceiptService.RecordRouteStageObservation:input_type -> switchyard.v1.RecordRouteStageObservationRequest
-	35, // 27: switchyard.v1.RoutedReceiptService.RecordRouteStageConflict:input_type -> switchyard.v1.RecordRouteStageConflictRequest
-	37, // 28: switchyard.v1.RoutedReceiptService.PrepareRouteStageGuardChange:input_type -> switchyard.v1.PrepareRouteStageGuardChangeRequest
-	39, // 29: switchyard.v1.RoutedReceiptService.ClaimRouteStageGuardChange:input_type -> switchyard.v1.ClaimRouteStageGuardChangeRequest
-	41, // 30: switchyard.v1.RoutedReceiptService.ClaimRouteStageGuardObservation:input_type -> switchyard.v1.ClaimRouteStageGuardObservationRequest
-	43, // 31: switchyard.v1.RoutedReceiptService.RecordRouteStageGuardObservation:input_type -> switchyard.v1.RecordRouteStageGuardObservationRequest
-	46, // 32: switchyard.v1.WorkService.GetCommitWork:output_type -> switchyard.v1.GetCommitWorkResponse
-	48, // 33: switchyard.v1.WorkService.GetCommitWorkArtifact:output_type -> switchyard.v1.GetCommitWorkArtifactResponse
-	51, // 34: switchyard.v1.WorkService.ListCommitWork:output_type -> switchyard.v1.ListCommitWorkResponse
-	4,  // 35: switchyard.v1.RoutedReceiptService.ClaimRoleBindingObservation:output_type -> switchyard.v1.ClaimRoleBindingObservationResponse
-	6,  // 36: switchyard.v1.RoutedReceiptService.RecordRoleBindingObservation:output_type -> switchyard.v1.RecordRoleBindingObservationResponse
-	8,  // 37: switchyard.v1.RoutedReceiptService.CurrentRoleBinding:output_type -> switchyard.v1.CurrentRoleBindingResponse
-	10, // 38: switchyard.v1.RoutedReceiptService.RecordRoleBindingReceipt:output_type -> switchyard.v1.RecordRoleBindingReceiptResponse
-	12, // 39: switchyard.v1.RoutedReceiptService.RecordRoutedReceipt:output_type -> switchyard.v1.RecordRoutedReceiptResponse
-	14, // 40: switchyard.v1.RoutedReceiptService.RecordRoutedConflict:output_type -> switchyard.v1.RecordRoutedConflictResponse
-	16, // 41: switchyard.v1.RoutedReceiptService.RecordOPNsenseReceipt:output_type -> switchyard.v1.RecordOPNsenseReceiptResponse
-	18, // 42: switchyard.v1.RoutedReceiptService.RecordOPNsenseReadiness:output_type -> switchyard.v1.RecordOPNsenseReadinessResponse
-	20, // 43: switchyard.v1.RoutedReceiptService.RecordOpenWrtBlockReceipt:output_type -> switchyard.v1.RecordOpenWrtBlockReceiptResponse
-	22, // 44: switchyard.v1.RoutedReceiptService.RecordOpenWrtRoutedReceipt:output_type -> switchyard.v1.RecordOpenWrtRoutedReceiptResponse
-	24, // 45: switchyard.v1.RoutedReceiptService.RecordOPNsenseConflict:output_type -> switchyard.v1.RecordOPNsenseConflictResponse
-	26, // 46: switchyard.v1.RoutedReceiptService.ClaimRouteStage:output_type -> switchyard.v1.ClaimRouteStageResponse
-	28, // 47: switchyard.v1.RoutedReceiptService.RecordRouteStageReceipt:output_type -> switchyard.v1.RecordRouteStageReceiptResponse
-	30, // 48: switchyard.v1.RoutedReceiptService.CurrentRouteStage:output_type -> switchyard.v1.CurrentRouteStageResponse
-	32, // 49: switchyard.v1.RoutedReceiptService.ClaimRouteStageObservation:output_type -> switchyard.v1.ClaimRouteStageObservationResponse
-	34, // 50: switchyard.v1.RoutedReceiptService.RecordRouteStageObservation:output_type -> switchyard.v1.RecordRouteStageObservationResponse
-	36, // 51: switchyard.v1.RoutedReceiptService.RecordRouteStageConflict:output_type -> switchyard.v1.RecordRouteStageConflictResponse
-	38, // 52: switchyard.v1.RoutedReceiptService.PrepareRouteStageGuardChange:output_type -> switchyard.v1.PrepareRouteStageGuardChangeResponse
-	40, // 53: switchyard.v1.RoutedReceiptService.ClaimRouteStageGuardChange:output_type -> switchyard.v1.ClaimRouteStageGuardChangeResponse
-	42, // 54: switchyard.v1.RoutedReceiptService.ClaimRouteStageGuardObservation:output_type -> switchyard.v1.ClaimRouteStageGuardObservationResponse
-	44, // 55: switchyard.v1.RoutedReceiptService.RecordRouteStageGuardObservation:output_type -> switchyard.v1.RecordRouteStageGuardObservationResponse
-	32, // [32:56] is the sub-list for method output_type
-	8,  // [8:32] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	66, // 6: switchyard.v1.RoutedInstallationStatus.nodes:type_name -> switchyard.v1.RoutedNodeInstallation
+	65, // 7: switchyard.v1.RoutedInstallationStatus.stages:type_name -> switchyard.v1.RoutedStageProgress
+	2,  // 8: switchyard.v1.RoutedNodeInstallation.phase:type_name -> switchyard.v1.RoutedInstallationPhase
+	1,  // 9: switchyard.v1.RoutedNodeInstallation.native_health:type_name -> switchyard.v1.RoleBindingNativeHealth
+	57, // 10: switchyard.v1.WorkService.GetCommitWork:input_type -> switchyard.v1.GetCommitWorkRequest
+	57, // 11: switchyard.v1.WorkService.GetCommitWorkArtifact:input_type -> switchyard.v1.GetCommitWorkRequest
+	61, // 12: switchyard.v1.WorkService.ListCommitWork:input_type -> switchyard.v1.ListCommitWorkRequest
+	3,  // 13: switchyard.v1.RoutedReceiptService.PollDevicePolicyTarget:input_type -> switchyard.v1.PollDevicePolicyTargetRequest
+	5,  // 14: switchyard.v1.RoutedReceiptService.ReportDevicePolicyTarget:input_type -> switchyard.v1.ReportDevicePolicyTargetRequest
+	7,  // 15: switchyard.v1.RoutedReceiptService.PollPolicyPreparation:input_type -> switchyard.v1.PollPolicyPreparationRequest
+	9,  // 16: switchyard.v1.RoutedReceiptService.ReportPolicyPreparation:input_type -> switchyard.v1.ReportPolicyPreparationRequest
+	11, // 17: switchyard.v1.RoutedReceiptService.PollEnrolledDevicePolicyInstall:input_type -> switchyard.v1.PollEnrolledDevicePolicyInstallRequest
+	13, // 18: switchyard.v1.RoutedReceiptService.ClaimRoleBindingObservation:input_type -> switchyard.v1.ClaimRoleBindingObservationRequest
+	15, // 19: switchyard.v1.RoutedReceiptService.RecordRoleBindingObservation:input_type -> switchyard.v1.RecordRoleBindingObservationRequest
+	17, // 20: switchyard.v1.RoutedReceiptService.CurrentRoleBinding:input_type -> switchyard.v1.CurrentRoleBindingRequest
+	19, // 21: switchyard.v1.RoutedReceiptService.RecordRoleBindingReceipt:input_type -> switchyard.v1.RecordRoleBindingReceiptRequest
+	21, // 22: switchyard.v1.RoutedReceiptService.RecordRoutedReceipt:input_type -> switchyard.v1.RecordRoutedReceiptRequest
+	23, // 23: switchyard.v1.RoutedReceiptService.RecordRoutedConflict:input_type -> switchyard.v1.RecordRoutedConflictRequest
+	25, // 24: switchyard.v1.RoutedReceiptService.RecordOPNsenseReceipt:input_type -> switchyard.v1.RecordOPNsenseReceiptRequest
+	27, // 25: switchyard.v1.RoutedReceiptService.RecordOPNsenseReadiness:input_type -> switchyard.v1.RecordOPNsenseReadinessRequest
+	29, // 26: switchyard.v1.RoutedReceiptService.RecordOpenWrtBlockReceipt:input_type -> switchyard.v1.RecordOpenWrtBlockReceiptRequest
+	31, // 27: switchyard.v1.RoutedReceiptService.RecordOpenWrtRoutedReceipt:input_type -> switchyard.v1.RecordOpenWrtRoutedReceiptRequest
+	33, // 28: switchyard.v1.RoutedReceiptService.RecordOpenWrtPolicyReadiness:input_type -> switchyard.v1.RecordOpenWrtPolicyReadinessRequest
+	35, // 29: switchyard.v1.RoutedReceiptService.RecordOPNsenseConflict:input_type -> switchyard.v1.RecordOPNsenseConflictRequest
+	37, // 30: switchyard.v1.RoutedReceiptService.ClaimRouteStage:input_type -> switchyard.v1.ClaimRouteStageRequest
+	39, // 31: switchyard.v1.RoutedReceiptService.RecordRouteStageReceipt:input_type -> switchyard.v1.RecordRouteStageReceiptRequest
+	41, // 32: switchyard.v1.RoutedReceiptService.CurrentRouteStage:input_type -> switchyard.v1.CurrentRouteStageRequest
+	43, // 33: switchyard.v1.RoutedReceiptService.ClaimRouteStageObservation:input_type -> switchyard.v1.ClaimRouteStageObservationRequest
+	45, // 34: switchyard.v1.RoutedReceiptService.RecordRouteStageObservation:input_type -> switchyard.v1.RecordRouteStageObservationRequest
+	47, // 35: switchyard.v1.RoutedReceiptService.RecordRouteStageConflict:input_type -> switchyard.v1.RecordRouteStageConflictRequest
+	49, // 36: switchyard.v1.RoutedReceiptService.PrepareRouteStageGuardChange:input_type -> switchyard.v1.PrepareRouteStageGuardChangeRequest
+	51, // 37: switchyard.v1.RoutedReceiptService.ClaimRouteStageGuardChange:input_type -> switchyard.v1.ClaimRouteStageGuardChangeRequest
+	53, // 38: switchyard.v1.RoutedReceiptService.ClaimRouteStageGuardObservation:input_type -> switchyard.v1.ClaimRouteStageGuardObservationRequest
+	55, // 39: switchyard.v1.RoutedReceiptService.RecordRouteStageGuardObservation:input_type -> switchyard.v1.RecordRouteStageGuardObservationRequest
+	58, // 40: switchyard.v1.WorkService.GetCommitWork:output_type -> switchyard.v1.GetCommitWorkResponse
+	60, // 41: switchyard.v1.WorkService.GetCommitWorkArtifact:output_type -> switchyard.v1.GetCommitWorkArtifactResponse
+	63, // 42: switchyard.v1.WorkService.ListCommitWork:output_type -> switchyard.v1.ListCommitWorkResponse
+	4,  // 43: switchyard.v1.RoutedReceiptService.PollDevicePolicyTarget:output_type -> switchyard.v1.PollDevicePolicyTargetResponse
+	6,  // 44: switchyard.v1.RoutedReceiptService.ReportDevicePolicyTarget:output_type -> switchyard.v1.ReportDevicePolicyTargetResponse
+	8,  // 45: switchyard.v1.RoutedReceiptService.PollPolicyPreparation:output_type -> switchyard.v1.PollPolicyPreparationResponse
+	10, // 46: switchyard.v1.RoutedReceiptService.ReportPolicyPreparation:output_type -> switchyard.v1.ReportPolicyPreparationResponse
+	12, // 47: switchyard.v1.RoutedReceiptService.PollEnrolledDevicePolicyInstall:output_type -> switchyard.v1.PollEnrolledDevicePolicyInstallResponse
+	14, // 48: switchyard.v1.RoutedReceiptService.ClaimRoleBindingObservation:output_type -> switchyard.v1.ClaimRoleBindingObservationResponse
+	16, // 49: switchyard.v1.RoutedReceiptService.RecordRoleBindingObservation:output_type -> switchyard.v1.RecordRoleBindingObservationResponse
+	18, // 50: switchyard.v1.RoutedReceiptService.CurrentRoleBinding:output_type -> switchyard.v1.CurrentRoleBindingResponse
+	20, // 51: switchyard.v1.RoutedReceiptService.RecordRoleBindingReceipt:output_type -> switchyard.v1.RecordRoleBindingReceiptResponse
+	22, // 52: switchyard.v1.RoutedReceiptService.RecordRoutedReceipt:output_type -> switchyard.v1.RecordRoutedReceiptResponse
+	24, // 53: switchyard.v1.RoutedReceiptService.RecordRoutedConflict:output_type -> switchyard.v1.RecordRoutedConflictResponse
+	26, // 54: switchyard.v1.RoutedReceiptService.RecordOPNsenseReceipt:output_type -> switchyard.v1.RecordOPNsenseReceiptResponse
+	28, // 55: switchyard.v1.RoutedReceiptService.RecordOPNsenseReadiness:output_type -> switchyard.v1.RecordOPNsenseReadinessResponse
+	30, // 56: switchyard.v1.RoutedReceiptService.RecordOpenWrtBlockReceipt:output_type -> switchyard.v1.RecordOpenWrtBlockReceiptResponse
+	32, // 57: switchyard.v1.RoutedReceiptService.RecordOpenWrtRoutedReceipt:output_type -> switchyard.v1.RecordOpenWrtRoutedReceiptResponse
+	34, // 58: switchyard.v1.RoutedReceiptService.RecordOpenWrtPolicyReadiness:output_type -> switchyard.v1.RecordOpenWrtPolicyReadinessResponse
+	36, // 59: switchyard.v1.RoutedReceiptService.RecordOPNsenseConflict:output_type -> switchyard.v1.RecordOPNsenseConflictResponse
+	38, // 60: switchyard.v1.RoutedReceiptService.ClaimRouteStage:output_type -> switchyard.v1.ClaimRouteStageResponse
+	40, // 61: switchyard.v1.RoutedReceiptService.RecordRouteStageReceipt:output_type -> switchyard.v1.RecordRouteStageReceiptResponse
+	42, // 62: switchyard.v1.RoutedReceiptService.CurrentRouteStage:output_type -> switchyard.v1.CurrentRouteStageResponse
+	44, // 63: switchyard.v1.RoutedReceiptService.ClaimRouteStageObservation:output_type -> switchyard.v1.ClaimRouteStageObservationResponse
+	46, // 64: switchyard.v1.RoutedReceiptService.RecordRouteStageObservation:output_type -> switchyard.v1.RecordRouteStageObservationResponse
+	48, // 65: switchyard.v1.RoutedReceiptService.RecordRouteStageConflict:output_type -> switchyard.v1.RecordRouteStageConflictResponse
+	50, // 66: switchyard.v1.RoutedReceiptService.PrepareRouteStageGuardChange:output_type -> switchyard.v1.PrepareRouteStageGuardChangeResponse
+	52, // 67: switchyard.v1.RoutedReceiptService.ClaimRouteStageGuardChange:output_type -> switchyard.v1.ClaimRouteStageGuardChangeResponse
+	54, // 68: switchyard.v1.RoutedReceiptService.ClaimRouteStageGuardObservation:output_type -> switchyard.v1.ClaimRouteStageGuardObservationResponse
+	56, // 69: switchyard.v1.RoutedReceiptService.RecordRouteStageGuardObservation:output_type -> switchyard.v1.RecordRouteStageGuardObservationResponse
+	40, // [40:70] is the sub-list for method output_type
+	10, // [10:40] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_work_proto_init() }
@@ -3114,7 +3804,7 @@ func file_switchyard_v1_work_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_switchyard_v1_work_proto_rawDesc), len(file_switchyard_v1_work_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   51,
+			NumMessages:   64,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

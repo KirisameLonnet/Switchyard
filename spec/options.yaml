@@ -699,3 +699,27 @@ options:
     catalog: https://www.wireguard.com/quickstart/; https://docs.opnsense.org/manual/wireguard-client.html; https://openwrt.org/docs/guide-user/base-system/dhcp
     related:
       - icsm-1173
+  - id: icsm-1189
+    title: 复用现有控制面与三平台原生服务
+    status: open
+    description: 以 etcd CAS 持久化接入和发布状态，复用 Kratos、OpenWrt fw4 和 OPNsense configd 的原生能力。源码现有依赖与锁定版本继续使用。
+    kind: cots
+    catalog: https://etcd.io/docs/
+    related:
+      - icsm-1185
+  - id: icsm-1190
+    title: 复用原生路由与解析器
+    status: open
+    description: 沿用 BIRD/FRR 和现有跨站链路，使用 mosdns/nftset 与 OPNsense Dnsmasq/PF 原生集合。
+    kind: cots
+    catalog: https://docs.opnsense.org/manual/dnsmasq.html
+    related:
+      - icsm-1186
+  - id: icsm-1191
+    title: 复用 Ant Design、Ory 与现有规则编译器
+    status: open
+    description: 沿用锁定的 Ant Design/ProComponents 界面、Ory 身份及现有原生导入编译器。
+    kind: cots
+    catalog: https://ant.design/
+    related:
+      - icsm-1187

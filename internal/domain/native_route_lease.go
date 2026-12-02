@@ -86,6 +86,7 @@ type OpenWrtPolicyCandidate struct {
 }
 
 type OpenWrtPolicyPreparation struct {
+	DNS                        *OpenWrtDNSPreparation   `json:"dns,omitempty"`
 	OriginalDefinitions        []byte                   `json:"originalDefinitions"`
 	PriorForwardDigest         string                   `json:"priorForwardSha256"`
 	PriorClassifierDigest      string                   `json:"priorClassifierSha256"`

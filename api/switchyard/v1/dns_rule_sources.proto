@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// Stages and saves independent object-library DNS source snapshots.
+service DnsRuleSourceService {
+  rpc GetDnsRuleSources(GetDnsRuleSourcesRequest) returns (DnsRuleSourceSnapshot) {
+    option (google.api.http) = { get: "/v1/object-library/dns-sources" };
+  }
+  rpc PreviewDnsRuleSource(PreviewDnsRuleSourceRequest) returns (DnsRuleSourcePreview) {
+    option (google.api.http) = { post: "/v1/object-library/dns-sources:preview" body: "*" };
+  }
+  rpc SaveDnsRuleSource(SaveDnsRuleSourceRequest) returns (DnsRuleSourceSnapshot) {
+    option (google.api.http) = { post: "/v1/object-library/dns-sources:save" body: "*" };
+  }
+}
+
+message GetDnsRuleSourcesRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 generation = 3;
+}
+
+message PreviewDnsRuleSourceRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_generation = 3 [(google.api.field_behavior) = REQUIRED];
+  string source_id = 4 [(google.api.field_behavior) = REQUIRED];
+  string format = 5 [(google.api.field_behavior) = REQUIRED];
+  string upstream_version = 6 [(google.api.field_behavior) = REQUIRED];
+  optional string expected_sha256 = 7;
+  oneof input {
+    bytes upload = 8;
+    string url = 9;
+  }
+  optional bytes signature = 10;
+}
+
+message SaveDnsRuleSourceRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_generation = 3 [(google.api.field_behavior) = REQUIRED];
+  string preview_token = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DnsRuleSourceSummary {
+  string source_id = 1;
+  string format = 2;
+  string upstream_version = 3;
+  string sha256 = 4;
+  uint32 included = 5;
+  uint32 excluded = 6;
+  string https_host = 7;
+  bool signature_verified = 8;
+}
+
+message DnsRuleSourceSnapshot {
+  uint64 generation = 1;
+  string saved_at = 2;
+  repeated DnsRuleSourceSummary sources = 3;
+  bool https_import_available = 4;
+}
+
+message DnsRuleSourcePattern {
+  string kind = 1;
+  string name = 2;
+  bool excluded = 3;
+}
+
+message DnsRuleSourcePreview {
+  uint64 base_generation = 1;
+  string preview_token = 2;
+  string expires_at = 3;
+  DnsRuleSourceSummary before = 4;
+  DnsRuleSourceSummary after = 5;
+  uint32 added = 6;
+  uint32 removed = 7;
+  repeated DnsRuleSourcePattern added_examples = 8;
+  repeated DnsRuleSourcePattern removed_examples = 9;
+}

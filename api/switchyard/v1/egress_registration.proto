@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "switchyard/v1/egress_target.proto";
+import "switchyard/v1/inventory.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+service EgressRegistrationService {
+  rpc GetEgressRegistration(GetEgressRegistrationRequest) returns (EgressRegistration) {
+    option (google.api.http) = { get: "/v1/egress-registration" };
+  }
+  rpc GetEgressReferences(GetEgressReferencesRequest) returns (EgressReferences) {
+    option (google.api.http) = { get: "/v1/egress-registration/references" };
+  }
+  rpc CreateEgressRegistration(CreateEgressRegistrationRequest) returns (EgressRegistration) {
+    option (google.api.http) = { post: "/v1/egress-registrations" body: "*" };
+  }
+  rpc UpdateEgressRegistration(UpdateEgressRegistrationRequest) returns (EgressRegistration) {
+    option (google.api.http) = { post: "/v1/egress-registration:update" body: "*" };
+  }
+}
+
+message EgressRegistrationSelection {
+  EgressTargetInterface interface = 1 [(google.api.field_behavior) = REQUIRED];
+  string observation_sha256 = 2 [(google.api.field_behavior) = REQUIRED];
+  uint64 confirmation_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  repeated string path_ids = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetEgressRegistrationRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 revision = 3;
+}
+
+message GetEgressReferencesRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message EgressPolicyReference {
+  string resource_id = 1;
+  string name = 2;
+  uint64 draft_revision = 3;
+  uint64 published_revision = 4;
+}
+
+message EgressDeviceReference {
+  string node_id = 1;
+  string namespace_id = 2;
+  string ingress_point_id = 3;
+  string subject_id = 4;
+  string name = 5;
+}
+
+message EgressReferences {
+  string tenant_id = 1;
+  string resource_id = 2;
+  uint64 revision = 3;
+  bool in_use = 4;
+  // Reference details are returned only for scopes the caller can read.
+  bool has_hidden_references = 5;
+  repeated EgressPolicyReference policies = 6;
+  repeated EgressDeviceReference devices = 7;
+}
+
+message CreateEgressRegistrationRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  EgressRegistrationSelection selection = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message UpdateEgressRegistrationRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  uint64 expected_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  optional string name = 4;
+  optional EgressRegistrationSelection selection = 5;
+  bool archive = 6;
+}
+
+// Registering an observed path stores evidence for this setting only.
+// Installation and routing leases use a separate publication lifecycle.
+message EgressRegistration {
+  string tenant_id = 1;
+  string resource_id = 2;
+  string egress_id = 3;
+  string name = 4;
+  uint64 revision = 5;
+  bool archived = 6;
+  EgressRegistrationSelection selection = 7;
+  repeated InventoryObservedEgressPath observed_paths = 8;
+  string observed_at = 9;
+  string native_name = 10;
+  string native_configuration_id = 11;
+  string effect = 12;
+}

@@ -89,6 +89,12 @@ func runProgram(args []string) error {
 }
 
 func run(args []string, out io.Writer) error {
+	if len(args) != 0 && args[0] == "node-enroll" {
+		return runNodeEnroll(args[1:], out)
+	}
+	if len(args) != 0 && args[0] == "node-enrollment-agent" {
+		return runNodeEnrollmentAgent(args[1:])
+	}
 	if len(args) != 0 {
 		if err := checkNodePlatform(args[0]); err != nil {
 			return err
@@ -272,6 +278,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "node-openwrt-watch" {
 		return runNodeOpenWrtWatch(args[1:], out)
 	}
+	if len(args) != 0 && args[0] == "node-openwrt-follow" {
+		return runNodeOpenWrtFollow(args[1:], out)
+	}
 	if len(args) != 0 && args[0] == "node-openwrt-report" {
 		return runNodeOpenWrtReport(args[1:])
 	}
@@ -332,7 +341,7 @@ func run(args []string, out io.Writer) error {
 			"node-route-inspect|node-routed-plan|node-routed-prepare|node-routed-prepare-egress|node-routed-prepare-return|node-routed-protect-ingress|node-routed-activate-ingress|node-routed-follow-stages|node-routed-recover-activation|node-routed-change-guard|node-routed-apply|record-routed-receipt|" +
 			"node-openwrt-inspect|node-openwrt-inventory|node-openwrt-lease-prepare|node-openwrt-plan|node-openwrt-prepare|node-openwrt-apply|node-openwrt-watch|" +
 			"node-opnsense-inspect|node-opnsense-inventory|node-opnsense-plan|node-opnsense-prepare|node-opnsense-prepare-egress|node-opnsense-prepare-return|node-opnsense-protect-ingress|node-opnsense-activate-ingress|node-opnsense-follow-stages|node-opnsense-change-guard|node-opnsense-apply|node-opnsense-observe|node-opnsense-report|" +
-			"node-openwrt-report|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
+			"node-openwrt-report|node-openwrt-follow|node-opnsense-follow|record-opnsense-receipt|record-opnsense-readiness|init-admin|disable-account|reset-account-password|" +
 			"provision-authority|maintenance|checkpoint-authority|audit-restore|read-restored-release|authorize|authorize-block|authorize-binding|authorize-routed|authorize-opnsense|" +
 			"assign-route-stages|issue-route-stage|claim-route-stage|record-route-stage-receipt|register-ingress-subject|confirm-interface-identity|inspect-interface-identity|serve} [options]")
 	}

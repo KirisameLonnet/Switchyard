@@ -181,16 +181,19 @@ func (s *Store) confirmationAuthorization(ctx context.Context, request domain.In
 
 func (s *Store) confirmInventoryInterface(ctx context.Context, request domain.InventoryConfirmationRequest, actor string, fence *domain.AuthFencePreconditions) (domain.InventoryInterfaceConfirmation, error) {
 	var empty domain.InventoryInterfaceConfirmation
-	signer, found := s.writer.head.routedSigner(request.Reference.Scope.NodeRecoveryScope)
-	if !found {
-		return empty, controller.ErrInvalidRequest
-	}
 	canonical, _ := json.Marshal(request)
 	requestHash := digestBytes(canonical)
 	opKey := inventoryInterfaceConfirmationKeys(s.root, request.Reference).operation(actor, request.OperationID)
 	for range 3 {
 		authorization, err := s.confirmationAuthorization(ctx, request, actor, fence)
 		if err != nil {
+			return empty, err
+		}
+		signer, identityChecks, err := s.activeInventorySigner(ctx, request.Reference.Scope.NodeRecoveryScope)
+		if err != nil {
+			if errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+				return empty, controller.ErrInvalidRequest
+			}
 			return empty, err
 		}
 		stream, err := s.readInventoryStream(ctx, inventoryKeys(s.root, request.Reference.Scope, request.Reference.Source), request.Reference.Scope, request.Reference.Source, signer)
@@ -216,6 +219,7 @@ func (s *Store) confirmInventoryInterface(ctx context.Context, request domain.In
 			return empty, err
 		}
 		conditions := append(stream.conditions, current.conditions...)
+		conditions = append(conditions, identityChecks...)
 		conditions = append(conditions, authorization...)
 		conditions = append(conditions, recordCondition(opKey, rows[0]))
 		if rows[0] != nil {
@@ -296,11 +300,14 @@ func (s *Store) LookupOperatorInventoryInterfaceIdentity(ctx context.Context, re
 	if s == nil || s.writer == nil || ctx == nil || !ref.Valid() {
 		return empty, controller.ErrInvalidRequest
 	}
-	signer, found := s.writer.head.routedSigner(ref.Scope.NodeRecoveryScope)
-	if !found {
-		return empty, controller.ErrInvalidRequest
-	}
 	for range 3 {
+		signer, identityChecks, err := s.activeInventorySigner(ctx, ref.Scope.NodeRecoveryScope)
+		if err != nil {
+			if errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+				return empty, controller.ErrInvalidRequest
+			}
+			return empty, err
+		}
 		stream, err := s.readInventoryStream(ctx, inventoryKeys(s.root, ref.Scope, ref.Source), ref.Scope, ref.Source, signer)
 		if errors.Is(err, errInventoryCAS) {
 			continue
@@ -315,7 +322,9 @@ func (s *Store) LookupOperatorInventoryInterfaceIdentity(ctx context.Context, re
 		if err != nil {
 			return empty, err
 		}
-		checked, err := s.txn(ctx).If(append(stream.conditions, current.conditions...)...).Then(clientv3.OpGet(inventoryInterfaceConfirmationKeys(s.root, ref).current)).Commit()
+		checks := append(stream.conditions, current.conditions...)
+		checks = append(checks, identityChecks...)
+		checked, err := s.txn(ctx).If(checks...).Then(clientv3.OpGet(inventoryInterfaceConfirmationKeys(s.root, ref).current)).Commit()
 		if err != nil {
 			return empty, controller.ErrOutcomeUnknown
 		}

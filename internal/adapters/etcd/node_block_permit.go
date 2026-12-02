@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
+	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/domain"
@@ -116,6 +118,12 @@ func (a *NodeBlockAuthority) readPermit(ctx context.Context, intent *clientv3.Cl
 		return empty, ErrBlockPermit
 	}
 	store := Store{client: intent, root: root, writer: a.fence}
+	return store.readNodeBlockPermit(ctx, tenant, node, namespace, operationID, successor, policy)
+}
+
+func (store *Store) readNodeBlockPermit(ctx context.Context, tenant, node, namespace, operationID string, successor uint64, policy bool) (domain.InitialBlockAssignment, error) {
+	var empty domain.InitialBlockAssignment
+	root, epoch := store.root, store.writer.epoch
 	key := blockPermitKey(root, tenant, node, namespace)
 	if policy {
 		key = openWrtPolicyPermitKey(key, successor, operationID)
@@ -123,12 +131,15 @@ func (a *NodeBlockAuthority) readPermit(ctx context.Context, intent *clientv3.Cl
 		key = openWrtSuccessorPermitKey(key, successor)
 	}
 	operation := blockOperationKey(root, tenant, operationID)
+	if policy {
+		operation = openWrtPolicyOperationKey(root, domain.NodeRecoveryScope{TenantID: tenant, NodeID: node, NamespaceID: namespace}, operationID)
+	}
 	resp, err := store.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
 	if err != nil {
 		return empty, errors.Join(ErrBlockPermit, err)
 	}
 	permit, err := readBlockPermit(resp, key, tenant, node, namespace, operationID)
-	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) ||
+	if err != nil || !validBlockPermit(permit, epoch, time.Now()) ||
 		!policy && ((successor != 0) != (permit.PreviousRevision != 0) || successor != 0 && successor != permit.TargetRevision) || policy && (permit.Platform != domain.InitialBlockOpenWrtPolicy || permit.TargetRevision != successor) {
 		return empty, ErrBlockPermit
 	}
@@ -152,7 +163,7 @@ func (a *NodeBlockAuthority) readPermit(ctx context.Context, intent *clientv3.Cl
 		return assignment, nil
 	}
 	if permit.Platform == domain.InitialBlockOpenWrtPolicy {
-		policy, err := store.readOpenWrtPolicyAssignment(ctx, key, operation, permit, proof[0], proof[1])
+		policy, err := store.readOpenWrtPolicyAssignment(ctx, key, operation, permit, proof[0], proof[1], false)
 		return policy.InitialBlockAssignment, err
 	}
 	if permit.Platform == domain.InitialBlockOpenWrtRouted {
@@ -166,7 +177,7 @@ func (a *NodeBlockAuthority) readPermit(ctx context.Context, intent *clientv3.Cl
 		return empty, ErrBlockRelease
 	}
 	records, err := transactionReads(published.Responses, 2)
-	if err != nil || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
+	if err != nil || !validBlockPermit(permit, epoch, time.Now()) {
 		return empty, ErrBlockRelease
 	}
 	publication, err := readCurrentBlockPublication(permit, records[0], records[1])
@@ -178,7 +189,7 @@ func (a *NodeBlockAuthority) readPermit(ctx context.Context, intent *clientv3.Cl
 		projected, err := store.txn(ctx).If(recordCondition(key, proof[0]), recordCondition(operation, proof[1]),
 			recordCondition(keys.current, records[0]), recordCondition(releaseKey(keys), records[1])).
 			Then(clientv3.OpGet(scopedBlockArtifactKey(key))).Commit()
-		if err != nil || !projected.Succeeded || !validBlockPermit(permit, a.fence.epoch, time.Now()) {
+		if err != nil || !projected.Succeeded || !validBlockPermit(permit, epoch, time.Now()) {
 			return empty, ErrBlockRelease
 		}
 		rows, err := transactionReads(projected.Responses, 1)
@@ -298,6 +309,13 @@ func readBlockPermit(resp *clientv3.TxnResponse, key, tenant, node, namespace, o
 // node namespace. Its operation ID is also reserved in the tenant globally.
 // The caller is the trusted operator entry point using an active writer.
 func (s *Store) IssueInitialBlockPermit(ctx context.Context, permit domain.InitialBlockPermit) error {
+	if permit.Platform == domain.InitialBlockOpenWrtPolicy && strings.HasPrefix(permit.OperationID, openWrtPolicyAutoPrefix) {
+		return ErrBlockPermit
+	}
+	return s.issueInitialBlockPermit(ctx, permit, nil, nil)
+}
+
+func (s *Store) issueInitialBlockPermit(ctx context.Context, permit domain.InitialBlockPermit, current *mvccpb.KeyValue, guards []clientv3.Cmp) error {
 	if s == nil || s.writer == nil || ctx == nil || !validBlockPermit(permit, s.writer.epoch, time.Now()) {
 		return ErrBlockPermit
 	}
@@ -307,12 +325,24 @@ func (s *Store) IssueInitialBlockPermit(ctx context.Context, permit domain.Initi
 	}
 	key := blockAssignmentKey(s.root, permit)
 	operation := blockOperationKey(s.root, permit.TenantID, permit.OperationID)
+	auto := permit.Platform == domain.InitialBlockOpenWrtPolicy && strings.HasPrefix(permit.OperationID, openWrtPolicyAutoPrefix)
+	if auto {
+		operation = openWrtPolicyOperationKey(s.root, permit.RecoveryScope(), permit.OperationID)
+	}
 	conditions := []clientv3.Cmp{
 		clientv3.Compare(clientv3.Version(key), "=", 0),
 		clientv3.Compare(clientv3.Version(operation), "=", 0),
 	}
+	conditions = append(conditions, guards...)
 	writes := []clientv3.Op{clientv3.OpPut(key, string(data)), clientv3.OpPut(operation, key)}
 	reads := []clientv3.Op{clientv3.OpGet(key), clientv3.OpGet(operation)}
+	if permit.Platform == domain.InitialBlockOpenWrtPolicy {
+		currentKey := openWrtPolicyCurrentKey(s.root, permit.RecoveryScope())
+		conditions = append(conditions, recordCondition(currentKey, current))
+		if auto {
+			writes = append(writes, clientv3.OpPut(currentKey, string(data)))
+		}
+	}
 	var projection []byte
 	if permit.ReleaseWorkID != "" {
 		proof, scoped, err := s.pinInitialBlockRelease(ctx, permit)

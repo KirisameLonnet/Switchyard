@@ -75,22 +75,26 @@ const (
 // InventoryInterface carries assigned interface identity separately from
 // names, native configuration keys and other observed attributes.
 type InventoryInterface struct {
-	InterfaceID       string                     `json:"interfaceId"`
-	Identity          InventoryInterfaceIdentity `json:"identity"`
-	NativeConfigID    string                     `json:"nativeConfigId,omitempty"`
-	NativeName        string                     `json:"nativeName"`
-	NativeDescription string                     `json:"nativeDescription"`
-	AddressFamilies   []string                   `json:"addressFamilies"`
-	Link              InventoryLink              `json:"link"`
-	MTU               uint32                     `json:"mtu"`
+	InterfaceID       string                       `json:"interfaceId"`
+	Identity          InventoryInterfaceIdentity   `json:"identity"`
+	NativeConfigID    string                       `json:"nativeConfigId,omitempty"`
+	NativeName        string                       `json:"nativeName"`
+	NativeDescription string                       `json:"nativeDescription"`
+	AddressFamilies   []string                     `json:"addressFamilies"`
+	Link              InventoryLink                `json:"link"`
+	MTU               uint32                       `json:"mtu"`
+	EgressPaths       []InventoryEgressPath        `json:"egressPaths,omitempty"`
+	WireGuard         *InventoryWireGuardInterface `json:"wireGuard,omitempty"`
 }
 
 type InventorySnapshot struct {
-	NativeVersion string                 `json:"nativeVersion,omitempty"`
-	Complete      bool                   `json:"complete"`
-	Visibility    SubjectVisibility      `json:"visibility"`
-	Interfaces    []InventoryInterface   `json:"interfaces"`
-	Clients       *InventoryClientCensus `json:"clients,omitempty"`
+	NativeVersion string                      `json:"nativeVersion,omitempty"`
+	Complete      bool                        `json:"complete"`
+	Visibility    SubjectVisibility           `json:"visibility"`
+	Interfaces    []InventoryInterface        `json:"interfaces"`
+	Clients       *InventoryClientCensus      `json:"clients,omitempty"`
+	DNSRuntime    []DNSRuntimeObservation     `json:"dnsRuntime,omitempty"`
+	Forwarding    []InventoryForwardingSample `json:"forwarding,omitempty"`
 }
 
 // Hash validates the canonical full-snapshot contract before digesting it.
@@ -113,7 +117,7 @@ func (s InventorySnapshot) Hash() (string, error) {
 			nativeKeys[item.NativeConfigID] = true
 		}
 	}
-	if !s.Clients.valid(s.Interfaces) {
+	if !s.Clients.valid(s.Interfaces) || !validDNSRuntimeEntries(s.DNSRuntime) || !validForwardingSamples(s.Forwarding, s.Interfaces) {
 		return "", ErrInventoryObservation
 	}
 	raw, err := json.Marshal(s)
@@ -149,7 +153,7 @@ func (i InventoryInterface) valid() bool {
 			return false
 		}
 	}
-	return true
+	return i.validEgressPaths() && i.WireGuard.valid()
 }
 
 func inventoryID(v string) bool {
@@ -199,15 +203,24 @@ func ValidInventoryBootID(id string) bool {
 }
 
 func (o InventoryObservation) signable() ([]byte, error) {
+	observedAt := o.Time()
 	if o.SchemaVersion != InventoryObservationVersion || !inventoryID(o.AuthorityID) || !inventoryID(o.AuthorityEpoch) ||
 		o.AuthorityGeneration == 0 || !o.Scope.Valid() || !o.Source.Valid() || !ValidInventoryBootID(o.BootID) ||
 		o.PreviousBootID != "" && (o.PreviousBootID == o.BootID || !ValidInventoryBootID(o.PreviousBootID)) ||
-		o.Sequence == 0 || o.Time().IsZero() {
+		o.Sequence == 0 || observedAt.IsZero() {
 		return nil, ErrInventoryObservation
 	}
 	digest, err := o.Snapshot.Hash()
-	if err != nil || o.SnapshotHash != digest {
+	if err != nil || o.SnapshotHash != digest || !o.validDNSRuntime() {
 		return nil, ErrInventoryObservation
+	}
+	if len(o.Snapshot.Forwarding) != 0 && o.Source.Kind != InventoryLinuxNetlink {
+		return nil, ErrInventoryObservation
+	}
+	for _, item := range o.Snapshot.Interfaces {
+		if !item.egressPathsMatchSource(o.Source.Kind) || !item.WireGuard.handshakesAt(observedAt) {
+			return nil, ErrInventoryObservation
+		}
 	}
 	if o.Snapshot.Clients != nil {
 		for _, client := range o.Snapshot.Clients.Clients {

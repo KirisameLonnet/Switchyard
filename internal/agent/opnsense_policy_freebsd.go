@@ -5,8 +5,10 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"time"
 
 	"switchyard/internal/compiler"
@@ -75,7 +77,7 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		return empty, err
 	}
 	if a.Policy == nil || !compiler.ValidOPNsensePolicyPreparation(*a.Policy) {
-		return empty, ErrOPNsenseNode
+		return empty, fmt.Errorf("%w: invalid policy preparation", ErrOPNsenseNode)
 	}
 	p := a.Permit
 	expiry, err := time.Parse(time.RFC3339, p.ExpiresAt)
@@ -106,7 +108,7 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		}
 		return nil
 	}
-	if old.Phase == "verified" && reflect.DeepEqual(old.Permit, p) {
+	if old.Phase == "verified" && sameOPNsensePolicyTarget(old.Permit, p) {
 		if !reflect.DeepEqual(old.Preparation, *a.Policy) {
 			return empty, ErrOPNsenseNode
 		}
@@ -118,17 +120,50 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		if err != nil || path != old.Management {
 			return empty, errors.Join(opnsense.ErrManagementPath, err)
 		}
-		return *old.Result, verify()
+		if err := verify(); err != nil {
+			return empty, err
+		}
+		if !reflect.DeepEqual(old.Permit, p) {
+			// A renewed permit can attest the already verified target. It
+			// must not replay the now-stale activation preparation.
+			old.Permit = p
+			old.Result.OperationID = p.OperationID
+			old.Result.NodeFence = p.NodeFence
+			if err := old.save(j); err != nil {
+				return empty, err
+			}
+		}
+		return *old.Result, nil
 	}
 	if old.Phase != "" && old.Phase != "restored" && old.Phase != "verified" {
-		return empty, ErrOPNsenseNode
+		return empty, fmt.Errorf("%w: previous installation has not reached a recoverable state", ErrOPNsenseNode)
 	}
 	if err := requireOPNsenseWatch(j); err != nil {
 		return empty, err
 	}
-	fresh, err := opnsense.PreparePolicy(ctx, a.Policy.Program)
-	if err != nil || !reflect.DeepEqual(fresh, *a.Policy) {
-		return empty, errors.Join(ErrOPNsenseNode, err)
+	var fresh domain.OPNsensePolicyPreparation
+	if removal := a.Policy.Removal; removal != nil {
+		if p.ExpectedCurrentRevision == 0 || old.Phase != "verified" {
+			return empty, fmt.Errorf("%w: removal requires a verified previous installation", ErrOPNsenseNode)
+		}
+		if !reflect.DeepEqual(old.Preparation.Program, removal.Predecessor) {
+			return empty, fmt.Errorf("%w: removal predecessor differs from the verified policy", ErrOPNsenseNode)
+		}
+		if old.Preparation.CandidateGroupDigest != a.Policy.GroupBeforeDigest {
+			return empty, fmt.Errorf("%w: removal rule group differs from the verified group", ErrOPNsenseNode)
+		}
+		if _, err := opnsense.ObservePolicy(ctx, old.Preparation); err != nil {
+			return empty, err
+		}
+		fresh, err = opnsense.PreparePolicyRemoval(ctx, a.Policy.Program, *removal)
+	} else {
+		fresh, err = opnsense.PreparePolicy(ctx, a.Policy.Program)
+	}
+	if err != nil {
+		return empty, fmt.Errorf("%w: native policy recheck: %w", ErrOPNsenseNode, err)
+	}
+	if mismatch := opnsensePolicyPreparationMismatch(fresh, *a.Policy); mismatch != "" {
+		return empty, fmt.Errorf("%w: native policy recheck changed %s", ErrOPNsenseNode, mismatch)
 	}
 	path, err := opnsense.ObserveManagementPath(ctx, management, a.DataDevices)
 	if err != nil {
@@ -141,8 +176,11 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	}
 	r := opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", Phase: "protecting", Permit: p, Preparation: *a.Policy, Management: path, PreparedAt: now, Deadline: deadline}
 	if p.ExpectedCurrentRevision != 0 {
-		if old.Phase != "verified" || old.Permit.TargetRevision != p.ExpectedCurrentRevision || old.Permit.ReleaseResourceID != p.ReleaseResourceID || old.Permit.AuthorityEpoch != p.AuthorityEpoch || old.Permit.AuthorityGeneration != p.AuthorityGeneration || old.Permit.NodeFence >= p.NodeFence || old.Preparation.CandidateGroupDigest != r.Preparation.GroupBeforeDigest || old.Management != path {
-			return empty, ErrOPNsenseNode
+		if old.Phase != "verified" || old.Permit.TargetRevision != p.ExpectedCurrentRevision || old.Permit.ReleaseResourceID != p.ReleaseResourceID || old.Permit.AuthorityEpoch != p.AuthorityEpoch || old.Permit.AuthorityGeneration != p.AuthorityGeneration || old.Permit.NodeFence >= p.NodeFence {
+			return empty, fmt.Errorf("%w: permit does not advance the verified policy", ErrOPNsenseNode)
+		}
+		if old.Preparation.CandidateGroupDigest != r.Preparation.GroupBeforeDigest || old.Management != path {
+			return empty, fmt.Errorf("%w: verified rule group or management path changed", ErrOPNsenseNode)
 		}
 		r.Previous = &old
 	} else if !a.UnconfirmedInitial || old.Phase == "verified" {
@@ -155,7 +193,11 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	defer cancel()
 	err = opnsense.WritePolicy(apply, j.lock, r.Preparation, true, verify)
 	if err == nil {
-		err = opnsense.KillPolicyStates(apply, r.Preparation.Program)
+		if r.Preparation.Removal != nil {
+			err = opnsense.WaitPolicyRemovalStates(apply, r.Preparation)
+		} else {
+			err = opnsense.KillPolicyStates(apply, r.Preparation.Program)
+		}
 	}
 	if err == nil {
 		r.Phase = "activating"
@@ -196,6 +238,41 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	recovery, stop := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
 	defer stop()
 	return empty, errors.Join(err, restoreOPNsensePolicy(recovery, j, r))
+}
+
+func opnsensePolicyPreparationMismatch(actual, expected domain.OPNsensePolicyPreparation) string {
+	switch {
+	case actual.SchemaVersion != expected.SchemaVersion:
+		return "preparation version"
+	case !reflect.DeepEqual(actual.Program, expected.Program):
+		return "policy program"
+	case !reflect.DeepEqual(actual.Removal, expected.Removal):
+		return "removal predecessor or anchor"
+	case !slices.Equal(actual.OriginalRows, expected.OriginalRows) || actual.GroupBeforeDigest != expected.GroupBeforeDigest:
+		return "original OPNsense rule group"
+	case actual.CandidateGroupDigest != expected.CandidateGroupDigest || actual.ProtectionGroupDigest != expected.ProtectionGroupDigest:
+		return "prepared OPNsense rule group"
+	case actual.ExternalModelDigest != expected.ExternalModelDigest || actual.NativeUnmanagedDigest != expected.NativeUnmanagedDigest:
+		return "external OPNsense rules"
+	case !expected.SameNativeBaseline(actual) || actual.NativeCandidateDigest != expected.NativeCandidateDigest:
+		return "active or rendered PF rules"
+	case actual.PathDigest != expected.PathDigest:
+		return "observed paths"
+	}
+	return ""
+}
+
+func sameOPNsensePolicyTarget(previous, next domain.OPNsensePlanPermit) bool {
+	if previous.NodeFence > next.NodeFence {
+		return false
+	}
+	if previous.NodeFence == next.NodeFence {
+		return reflect.DeepEqual(previous, next)
+	}
+	previous.NodeFence = next.NodeFence
+	previous.OperationID = next.OperationID
+	previous.ExpiresAt = next.ExpiresAt
+	return reflect.DeepEqual(previous, next)
 }
 func restoreOPNsensePolicy(ctx context.Context, j *nodeJournal, r opnsensePolicyRecord) error {
 	r.Phase = "restoring"

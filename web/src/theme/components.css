@@ -369,6 +369,7 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-binding-exclusion-summary > span { white-space: nowrap; }
 .sy-binding-compare-arrow { display: flex; align-items: center; justify-content: center; align-self: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sy-iris-50); color: var(--sy-iris-500); font-size: 16px; }
 .sy-binding-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.sy-binding-footer > :last-child { margin-inline-start: auto; }
 .sy-binding-footer-state { color: var(--sy-text-3); font-size: 12px; }
 .sy-request-json { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; max-height: 280px; overflow: auto; }
 .sy-request-json pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -410,10 +411,38 @@ tr:hover .sy-ribbon__link[data-state='solid'] .sy-ribbon__line { stroke: var(--s
 .sy-policy-confirm-flow { gap: 20px; }
 .sy-policy-confirm-main { display: grid; gap: 12px; }
 .sy-object-changes { border: 1px solid var(--sy-border-subtle); border-radius: 8px; overflow: hidden; }
-.sy-settings-summary { padding: 18px 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.sy-settings-summary { padding: 18px 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .sy-settings-kv { display: grid; gap: 4px; }
 .sy-settings-kv > span { font-size: 12px; color: var(--sy-text-3); }
 .sy-settings-kv > strong { font-size: 14px; font-weight: 600; color: var(--sy-ink-900); overflow-wrap: anywhere; }
+.sy-settings-kv > button { justify-self: start; height: auto; padding: 0; }
+.sy-members-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sy-members-toolbar > h2 { margin: 0; }
 .sy-settings-muted { color: var(--sy-text-4); }
 .sy-settings-details { margin-top: 16px; }
 @media (max-width: 767px) { .sy-settings-summary { grid-template-columns: 1fr; } }
+
+.sy-node-discriminator {
+  margin-inline-start: 4px;
+  color: var(--sy-text-2);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.sy-work-stages {
+  margin: 20px 0;
+}
+
+.sy-work-stages h3 {
+  margin: 0 0 12px;
+  color: var(--sy-ink-900);
+  font-size: 14px;
+}
+
+.sy-dns-query {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  align-items: end;
+  gap: 0 12px;
+}

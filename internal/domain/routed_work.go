@@ -20,10 +20,21 @@ type RoutedNodeStatus struct {
 	ConfirmedRevision uint64
 	ObservedDigest    string
 	ConflictReason    string
+	NativeHealth      RoleBindingNativeHealth
+	NativeObservedAt  string
+}
+
+type RoutedStageStatus struct {
+	NodeID      string
+	NamespaceID string
+	Stage       NativeStage
+	State       string
+	ObservedAt  string
 }
 
 type RoutedWorkStatus struct {
 	Phase           RoutedInstallPhase
 	DesiredRevision uint64
 	Nodes           []RoutedNodeStatus
+	Stages          []RoutedStageStatus
 }

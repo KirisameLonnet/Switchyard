@@ -1,0 +1,298 @@
+package etcd
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"reflect"
+	"slices"
+	"time"
+
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+func (s *Store) meshPublicationGuards(ctx context.Context, inputs domain.CompilationInputs, expected *uint64) ([]clientv3.Cmp, error) {
+	mesh, err := compiler.MixedMeshPublicationInputs(inputs.TenantID, inputs.Capabilities, time.Now())
+	if err != nil {
+		return nil, controller.RejectCompilation(err)
+	}
+	var checks []clientv3.Cmp
+	authority := s.IdentityAuthority()
+	for _, path := range mesh {
+		if path.AuthorityID != authority.ID {
+			return nil, meshEvidenceChanged()
+		}
+		if expected != nil && path.BaseRevision != *expected {
+			return nil, meshEvidenceChanged()
+		}
+		roles, err := s.meshRoleGuards(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		checks = append(checks, roles...)
+		egress, err := s.meshNamedEgressGuards(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		checks = append(checks, egress...)
+		for _, report := range path.Reports {
+			if report.AuthorityEpoch != authority.Epoch || report.AuthorityGeneration != authority.Generation {
+				return nil, meshEvidenceChanged()
+			}
+			active, pins, err := s.activeInventorySigner(ctx, report.Signer.Scope)
+			if err != nil || active != report.Signer {
+				return nil, meshEvidenceChanged()
+			}
+			checks = append(checks, pins...)
+			pins, err = s.meshObservationGuards(ctx, report)
+			if err != nil {
+				return nil, err
+			}
+			checks = append(checks, pins...)
+		}
+	}
+	checks = uniqueDevicePolicyGuards(checks)
+	if len(checks) > 64 {
+		return nil, controller.RejectCompilation(compiler.CompileDiagnostic{
+			Code: "path-complexity-limit", Field: "capabilities.mesh", Details: "too many inventory revisions for one atomic path publication",
+		})
+	}
+	return checks, nil
+}
+
+func (s *Store) meshNamedEgressGuards(ctx context.Context, path compiler.MeshRouteInput) ([]clientv3.Cmp, error) {
+	if path.EgressRevision == 0 && !domain.IsRegisteredEgressID(path.EgressID) {
+		return nil, nil // A pre-existing operator compiler candidate.
+	}
+	tenant := path.Request.TenantID
+	resource := domain.EgressTargetResourceID(tenant, path.EgressID)
+	key := egressRegistrationMetadata(keysFor(s.root, controller.AtomicCommit{TenantID: tenant, ResourceID: resource}, 0, ""))
+	archive := key + "-archived"
+	result, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(archive)).Commit()
+	if err != nil {
+		return nil, controller.ErrOutcomeUnknown
+	}
+	rows, err := transactionReads(result.Responses, 2)
+	if err != nil || rows[0] == nil || rows[1] != nil {
+		return nil, meshEvidenceChanged()
+	}
+	stored, valid := decodeEgressRegistration(rows[0], controller.AtomicIntentRead{TenantID: tenant, ResourceID: resource})
+	ref := stored.Record.Evidence.Selection.Interface
+	if !valid || stored.Record.Archived || stored.Record.Revision != path.EgressRevision ||
+		ref.Scope.NodeRecoveryScope != path.Request.Exit.Scope || ref.InterfaceID != path.Request.Exit.InterfaceID || ref.Source.Kind != domain.InventoryLinuxNetlink {
+		return nil, meshEvidenceChanged()
+	}
+	return []clientv3.Cmp{recordCondition(key, rows[0]), recordCondition(archive, nil)}, nil
+}
+
+// PrepareMeshCompilationInputs refreshes the authorized input generation. It
+// does not write an intent, Work or native installation state.
+func (s *Store) PrepareMeshCompilationInputs(ctx context.Context, req controller.AtomicCommit, path compiler.MeshRouteInput) (uint64, error) {
+	if s == nil || s.writer == nil || req.ExpectedRevision == math.MaxUint64 || path.BaseRevision != req.ExpectedRevision ||
+		path.Request.TenantID != req.TenantID || path.EgressRevision == 0 || !domain.IsRegisteredEgressID(path.EgressID) ||
+		!sandboxNodeID(req.ResourceID) || domain.IsRoleBindingResourceID(req.ResourceID) || domain.IsObjectLibraryResourceID(req.ResourceID) || domain.IsEgressTargetResourceID(req.ResourceID) {
+		return 0, controller.ErrInvalidRequest
+	}
+	keys := keysFor(s.root, req, 0, "")
+	current, conditions, err := s.readCompilationScope(ctx, req, keys, req.ExpectedRevision)
+	if err != nil {
+		return 0, err
+	}
+	if current.Generation == 0 || current.Generation == math.MaxUint64 {
+		return 0, meshPreparationUnavailable()
+	}
+	prepared, err := compiler.PrepareMixedMeshInputs(current, path, time.Now())
+	if err != nil {
+		return 0, controller.RejectCompilation(err)
+	}
+	if err := compiler.ValidateMixedMeshPreparation(prepared); err != nil {
+		return 0, controller.RejectCompilation(err)
+	}
+	guards, err := s.meshPublicationGuards(ctx, prepared, &req.ExpectedRevision)
+	if err != nil {
+		return 0, err
+	}
+	conditions = append(conditions, guards...)
+	inputKey := inputsKey(keys)
+	fenceKey := inputFenceKey(inputKey)
+	proof, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(keys.current), clientv3.OpGet(fenceKey), clientv3.OpGet(inputKey)).Commit()
+	if err != nil {
+		return 0, controller.ErrOutcomeUnknown
+	}
+	if !proof.Succeeded {
+		return 0, controller.ErrRevisionConflict
+	}
+	rows, err := transactionReads(proof.Responses, 3)
+	if err != nil || rows[2] == nil || !durableAuthRecord(rows[1], 128) || string(rows[1].Value) != inputFenceValue(current.Generation, rows[2].Value) {
+		return 0, controller.ErrOutcomeUnknown
+	}
+	version, err := readCurrent(rows[0])
+	if err != nil || version.Revision != req.ExpectedRevision {
+		return 0, controller.ErrRevisionConflict
+	}
+	if prepared.Generation == current.Generation {
+		return prepared.Generation, nil
+	}
+	value, err := json.Marshal(prepared)
+	if err != nil || len(value) > maxCompilationInputs {
+		return 0, meshPreparationUnavailable()
+	}
+	past := inputGenerationKey(inputKey, prepared.Generation)
+	conditions = append(conditions, recordCondition(keys.current, rows[0]), recordCondition(fenceKey, rows[1]),
+		recordCondition(devicePolicyTargetSealKey(keys), nil), recordCondition(past, nil))
+	reply, err := s.txn(ctx).If(uniqueDevicePolicyGuards(conditions)...).Then(
+		clientv3.OpPut(inputKey, string(value)), clientv3.OpPut(past, string(value)),
+		clientv3.OpPut(fenceKey, inputFenceValue(prepared.Generation, value)),
+	).Commit()
+	if err != nil {
+		return 0, controller.ErrOutcomeUnknown
+	}
+	if !reply.Succeeded {
+		return 0, controller.ErrRevisionConflict
+	}
+	return prepared.Generation, nil
+}
+
+func (s *Store) PreviousMeshChoice(ctx context.Context, req controller.AtomicCommit, subject, egress string, packets compiler.PacketClass) (*compiler.TopologyPathChoice, error) {
+	keys := keysFor(s.root, req, 0, "")
+	current, _, err := s.readCompilationScope(ctx, req, keys, req.ExpectedRevision)
+	if err != nil {
+		return nil, err
+	}
+	return compiler.PreviousMixedMeshChoice(current, subject, egress, packets), nil
+}
+
+func meshPreparationUnavailable() error {
+	return controller.RejectCompilation(compiler.CompileDiagnostic{
+		Code: "unsupported-capability", Field: "capabilities.mesh", Details: "the policy has no matching staged native preparation",
+	})
+}
+
+// meshSlotReservations prepares all namespace claims as part of the same
+// transaction as the staged Work. Preview uses the checks without the writes.
+func (s *Store) meshSlotReservations(ctx context.Context, request controller.AtomicCommit, artifact []byte, hash string) ([]clientv3.Cmp, []clientv3.Op, error) {
+	scopes, err := compiler.MeshEgressScopes(artifact, request.TenantID, hash)
+	if err != nil {
+		return nil, nil, controller.ErrPlanConflict
+	}
+	if len(scopes) == 0 {
+		return nil, nil, nil
+	}
+	owner := component(request.TenantID) + "." + component(request.ResourceID)
+	keys := make([]string, 0, len(scopes))
+	reads := make([]clientv3.Op, 0, len(scopes))
+	for _, scope := range scopes {
+		key := s.root + "/mesh-routing-owner/" + component(scope.Scope.NodeID) + "/" + component(scope.Scope.NamespaceID)
+		keys = append(keys, key)
+		reads = append(reads, clientv3.OpGet(key))
+	}
+	response, err := s.txn(ctx).Then(reads...).Commit()
+	if err != nil {
+		return nil, nil, controller.ErrOutcomeUnknown
+	}
+	rows, err := transactionReads(response.Responses, len(keys))
+	if err != nil {
+		return nil, nil, err
+	}
+	var checks []clientv3.Cmp
+	var writes []clientv3.Op
+	for i, key := range keys {
+		row := rows[i]
+		if row != nil && (!immutableKV(row) || !durableAuthRecord(row, 1024) || string(row.Value) != owner) {
+			return nil, nil, controller.RejectCompilation(compiler.CompileDiagnostic{
+				Code: "ownership-conflict", Field: "capabilities.meshPools", NodeID: scopes[i].Scope.NodeID,
+				Details: "the namespace routing pool belongs to a different staged policy",
+			})
+		}
+		checks = append(checks, recordCondition(key, row))
+		if row == nil {
+			writes = append(writes, clientv3.OpPut(key, owner))
+		}
+	}
+	return checks, writes, nil
+}
+
+func (s *Store) meshRoleGuards(ctx context.Context, path compiler.MeshRouteInput) ([]clientv3.Cmp, error) {
+	request := path.Request
+	key, reservation := ingressSubjectKeys(s.root, request.TenantID, request.SubjectID)
+	result, err := s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(reservation)).Commit()
+	if err != nil {
+		return nil, controller.ErrOutcomeUnknown
+	}
+	rows, err := transactionReads(result.Responses, 2)
+	if err != nil {
+		return nil, err
+	}
+	role, err := decodeIngressSubject(rows[0], rows[1], request.TenantID, request.SubjectID)
+	if err != nil || role == nil || role.Discovery == nil || role.NodeID != request.Origin.Scope.NodeID ||
+		role.Discovery.NamespaceID != request.Origin.Scope.NamespaceID || role.Discovery.CandidateID != request.SourceCandidateID {
+		return nil, meshEvidenceChanged()
+	}
+	scope := domain.InventoryObservationScope{NodeRecoveryScope: request.Origin.Scope, IngressPointID: role.IngressPointID}
+	for _, report := range path.Reports {
+		if report.Signer.Scope != request.Origin.Scope {
+			continue
+		}
+		for _, row := range report.Observations {
+			if row.Freshness != domain.InventoryFresh || row.LastObservation == nil {
+				continue
+			}
+			observed := row.LastObservation.Observation
+			if observed.Scope == scope && observed.Source == role.Discovery.Source && observed.Snapshot.Clients != nil &&
+				slices.ContainsFunc(observed.Snapshot.Clients.Clients, func(client domain.InventoryClient) bool {
+					return client.CandidateID == request.SourceCandidateID && client.InterfaceID == request.Origin.InterfaceID
+				}) {
+				return []clientv3.Cmp{recordCondition(key, rows[0]), recordCondition(reservation, rows[1])}, nil
+			}
+		}
+	}
+	return nil, meshEvidenceChanged()
+}
+
+func (s *Store) meshObservationGuards(ctx context.Context, report compiler.MeshNativeReports) ([]clientv3.Cmp, error) {
+	var checks []clientv3.Cmp
+	for _, view := range report.Observations {
+		if view.Freshness != domain.InventoryFresh || view.LastObservation == nil {
+			continue
+		}
+		proof := view.LastObservation.Observation
+		keys := inventoryKeys(s.root, proof.Scope, proof.Source)
+		stream, err := s.readInventoryStream(ctx, keys, proof.Scope, proof.Source, report.Signer)
+		if err != nil || stream.current == nil || stream.last.Observation.SnapshotHash != proof.SnapshotHash ||
+			stream.last.Observation.BootID != proof.BootID || stream.last.Observation.Sequence < proof.Sequence {
+			return nil, meshEvidenceChanged()
+		}
+		current := inventoryConfirmationObservation(stream, s.writer.head)
+		if current.Freshness != domain.InventoryFresh {
+			return nil, meshEvidenceChanged()
+		}
+		checks = append(checks, stream.conditions...)
+		for _, iface := range proof.Snapshot.Interfaces {
+			ref := domain.InventoryInterfaceReference{Scope: proof.Scope, Source: proof.Source, InterfaceID: iface.InterfaceID}
+			confirmed := report.InterfaceIdentities[ref.Digest()].Confirmation
+			if confirmed == nil {
+				continue
+			}
+			registered, err := s.readInventoryInterfaceConfirmation(ctx, ref)
+			if err != nil || !reflect.DeepEqual(registered.confirmation, confirmed) {
+				return nil, meshEvidenceChanged()
+			}
+			identity, err := domain.AssessInventoryInterfaceIdentity(ref, current, registered.confirmation, time.Now())
+			if err != nil || identity.State != domain.InventoryIdentityConfirmed {
+				return nil, meshEvidenceChanged()
+			}
+			checks = append(checks, registered.conditions...)
+		}
+	}
+	return checks, nil
+}
+
+func meshEvidenceChanged() error {
+	return controller.RejectCompilation(compiler.CompileDiagnostic{
+		Code: "stale-input", Field: "capabilities.mesh", Details: "the registered path reports or interface confirmations changed",
+	})
+}

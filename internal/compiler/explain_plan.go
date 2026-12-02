@@ -112,7 +112,7 @@ func ExplainCompiledTraffic(raw []byte, tenant, planHash string, packet Compiled
 		}
 		return empty, ErrUnprovenIngress
 	}
-	if header.SchemaVersion == MixedRoutePlanSchemaV2 {
+	if IsStagedRoutePlan(header.SchemaVersion) {
 		return explainMixedV2Traffic(raw, tenant, planHash, packet)
 	}
 	plan, _, err := verifyLinuxHostRelease(raw, tenant, planHash)
@@ -136,8 +136,16 @@ func explainMixedV2Traffic(raw []byte, tenant, hash string, packet CompiledPacke
 	scope := RouteScope{packet.NodeID, packet.NamespaceID}
 	for _, plan := range mixed.Linux {
 		if plan.scope() == scope {
-			result, err := explainRoutedTraffic(hash, mixed.Inputs, mixed.IR.Policy, plan.LinuxHostNativePlan, packet)
+			native := plan.LinuxHostNativePlan
+			native.Program = plan.EffectiveProgram()
+			result, err := explainRoutedTraffic(hash, mixed.Inputs, mixed.IR.Policy, native, packet)
 			if err == nil && result.Route != nil {
+				if result.Route.DNSSet != "" {
+					// The signed plan proves the bounded path, not live membership.
+					result.Disposition = ""
+					result.Reason = "dns-membership-unobserved"
+					result.DomainAttribution = "membership-unobserved"
+				}
 				for _, attachment := range plan.ReturnAttachments {
 					if compiledRouteContains(plan.Program.Routes[attachment.RouteIndex], packet) {
 						result.LinuxReturnAttachment = &attachment

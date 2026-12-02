@@ -21,6 +21,7 @@ import (
 // This stub tests generated transport bindings only; it is not an inventory
 // implementation and does not exercise tenant authorization.
 type inventoryBindingStub struct {
+	UnimplementedInventoryServiceServer
 	request *GetIngressSubjectRequest
 }
 

@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	v1 "switchyard/api/switchyard/v1"
+	"switchyard/internal/domain"
 )
 
 const MaxGRPCMessage = 4 * 1024
@@ -42,6 +43,22 @@ func (strictCodec) Marshal(value any) ([]byte, error) {
 }
 func (strictCodec) Unmarshal(data []byte, value any) error {
 	switch request := value.(type) {
+	case *v1.PollDevicePolicyTargetRequest:
+		if len(data) <= MaxGRPCMessage && validBytesWire(data, 1) {
+			return proto.Unmarshal(data, request)
+		}
+	case *v1.ReportDevicePolicyTargetRequest:
+		if len(data) <= domain.DevicePolicyTargetProofLimit+8 && validBytesWire(data, 1) {
+			return proto.Unmarshal(data, request)
+		}
+	case *v1.PollPolicyPreparationRequest:
+		if len(data) <= MaxGRPCMessage && validBytesWire(data, 1) {
+			return proto.Unmarshal(data, request)
+		}
+	case *v1.ReportPolicyPreparationRequest:
+		if len(data) <= domain.PolicyPreparationPayloadLimit+8 && validBytesWire(data, 1) {
+			return proto.Unmarshal(data, request)
+		}
 	case *v1.GetCommitWorkRequest:
 		if len(data) <= MaxGRPCMessage && validWire(data) {
 			return proto.Unmarshal(data, request)
@@ -51,7 +68,8 @@ func (strictCodec) Unmarshal(data []byte, value any) error {
 			return proto.Unmarshal(data, request)
 		}
 	case *v1.RecordRoutedReceiptRequest, *v1.RecordRoutedConflictRequest, *v1.RecordOPNsenseReceiptRequest,
-		*v1.RecordOPNsenseReadinessRequest, *v1.RecordOpenWrtBlockReceiptRequest, *v1.RecordOpenWrtRoutedReceiptRequest, *v1.RecordOPNsenseConflictRequest, *v1.RecordRoleBindingReceiptRequest:
+		*v1.RecordOPNsenseReadinessRequest, *v1.RecordOpenWrtBlockReceiptRequest, *v1.RecordOpenWrtRoutedReceiptRequest,
+		*v1.RecordOpenWrtPolicyReadinessRequest, *v1.RecordOPNsenseConflictRequest, *v1.RecordRoleBindingReceiptRequest:
 		if len(data) <= routedReceiptMessageLimit+8 && validBytesWire(data, 1) {
 			return proto.Unmarshal(data, value.(proto.Message))
 		}
@@ -188,6 +206,9 @@ func newGRPCServer(service *Service, receipts *RoutedReceiptService, creds crede
 		limit = routedReceiptMessageLimit + 8
 		if _, ok := receipts.writer.(routeStageAuthority); ok {
 			limit = routeStageMessageLimit + routeStageSampleLimit + 16
+		}
+		if _, ok := receipts.writer.(policyPreparationAuthority); ok {
+			limit = max(limit, domain.PolicyPreparationPayloadLimit+8)
 		}
 	}
 	server := grpc.NewServer(grpc.MaxRecvMsgSize(limit), grpc.Creds(creds), grpc.ForceServerCodec(strictCodec{}), grpc.ChainUnaryInterceptor(interceptors...))

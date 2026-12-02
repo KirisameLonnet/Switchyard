@@ -44,6 +44,7 @@ type ObjectLibraryIntent struct {
 	LibraryID     string                `json:"libraryId"`
 	AddressGroups []LibraryAddressGroup `json:"addressGroups"`
 	RuleSources   []LibraryRuleSource   `json:"ruleSources"`
+	ServiceGroups []LibraryServiceGroup `json:"serviceGroups,omitempty"`
 }
 
 type LibraryAddressGroup struct {
@@ -93,7 +94,8 @@ func IsObjectLibraryResourceID(resource string) bool {
 func (l ObjectLibraryIntent) Canonical() (ObjectLibraryIntent, error) {
 	var empty ObjectLibraryIntent
 	if l.SchemaVersion != ObjectLibraryIntentVersion || !inventoryID(l.TenantID) || !inventoryID(l.LibraryID) ||
-		l.AddressGroups == nil || l.RuleSources == nil || len(l.AddressGroups)+len(l.RuleSources) > MaxObjectLibraryGroups || len(l.RuleSources) > MaxObjectLibrarySources {
+		l.AddressGroups == nil || l.RuleSources == nil || len(l.AddressGroups)+len(l.RuleSources)+len(l.ServiceGroups) > MaxObjectLibraryGroups ||
+		len(l.RuleSources) > MaxObjectLibrarySources || len(l.ServiceGroups) > MaxObjectLibraryServiceGroups {
 		return empty, ErrObjectLibrary
 	}
 	l.AddressGroups = slices.Clone(l.AddressGroups)
@@ -178,5 +180,23 @@ func (l ObjectLibraryIntent) Canonical() (ObjectLibraryIntent, error) {
 	}
 	slices.SortFunc(l.AddressGroups, func(a, b LibraryAddressGroup) int { return strings.Compare(a.ID, b.ID) })
 	slices.SortFunc(l.RuleSources, func(a, b LibraryRuleSource) int { return strings.Compare(a.SourceID, b.SourceID) })
+	serviceNames := make(map[string]bool)
+	libraries := make([]LibraryServiceGroup, 0, len(l.ServiceGroups))
+	for _, raw := range l.ServiceGroups {
+		group, err := raw.Canonical()
+		if err != nil || serviceNames[strings.ToLower(group.Name)] {
+			return empty, ErrObjectLibrary
+		}
+		if _, used := groups[group.ID]; used {
+			return empty, ErrObjectLibrary
+		}
+		groups[group.ID], serviceNames[strings.ToLower(group.Name)] = nil, true
+		libraries = append(libraries, group)
+	}
+	slices.SortFunc(libraries, func(a, b LibraryServiceGroup) int { return strings.Compare(a.ID, b.ID) })
+	l.ServiceGroups = nil
+	if len(libraries) != 0 {
+		l.ServiceGroups = libraries
+	}
 	return l, nil
 }

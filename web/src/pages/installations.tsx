@@ -5,7 +5,7 @@ import { useConsoleDirectory } from '../api/console-directory';
 import { getLibrary } from '../api/object-library';
 import { getEgress } from '../api/egress-target';
 import { resourceLabel } from '../api/resource-label';
-import { ControlError, controlMessage, getWork, listWork, logout } from '../api/control';
+import { ControlError, controlMessage, getIntent, getWork, listWork, logout } from '../api/control';
 import type { VerifiedWork, WorkHistoryPage, WorkSummary } from '../api/control';
 import { ConsoleLayout } from '../components/console-layout';
 import { ResourceSelect } from '../components/resource-select';
@@ -27,6 +27,10 @@ export default function InstallationsPage() {
   const [initial] = useState(() => Object.fromEntries(new URLSearchParams(location.search)));
   const resources = directory.resources.filter(r => r.operations.some(op => op === 'operation.get-commit-work' || op === 'operation.list-commit-work'));
   const selected = resources.find(r => r.resourceId === resourceId);
+  const selectedWorkId = work?.workId;
+  const selectedRevision = work?.revision;
+  const selectedPlan = work?.planHash;
+  const selectedArtifact = work?.artifactDigest;
 
   useEffect(() => {
     if (directory.loading || directory.problem || !directory.tenantId) return;
@@ -34,6 +38,70 @@ export default function InstallationsPage() {
     if (id) void load(id, undefined, initial.workId ? { workId: initial.workId, revision: initial.revision, planHash: initial.planHash } : undefined);
     return () => request.current?.abort();
   }, [directory]);
+
+  useEffect(() => {
+    if (busy || !resourceId || !directory.tenantId) return;
+    const url = new URL(location.href);
+    url.searchParams.set('tenantId', directory.tenantId);
+    url.searchParams.set('resourceId', resourceId);
+    for (const [key, value] of [['workId', selectedWorkId], ['revision', selectedRevision], ['planHash', selectedPlan]] as const) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    if (url.href !== location.href) window.history.replaceState(window.history.state, '', url);
+  }, [busy, directory.tenantId, resourceId, selectedWorkId, selectedRevision, selectedPlan]);
+
+  useEffect(() => {
+    if (busy || !resourceId || !selectedWorkId || !selectedRevision || !selectedPlan ||
+        selected?.kind === 'object-library' || selected?.kind === 'egress-target' ||
+        !selected?.operations.includes('operation.get-commit-work')) return;
+    const expected = { workId: selectedWorkId, revision: selectedRevision, planHash: selectedPlan, artifactDigest: selectedArtifact };
+    const foreground = request.current;
+    if (!foreground || foreground.signal.aborted) return;
+    const monitor = new AbortController();
+    const signal = AbortSignal.any([monitor.signal, foreground.signal]);
+    const scope = { tenantId: directory.tenantId, resourceId };
+    const active = () => !signal.aborted && request.current === foreground;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let refreshing = false;
+    function schedule() {
+      if (active() && !document.hidden) timer = setTimeout(() => void refresh(), 5_000);
+    }
+    async function refresh() {
+      if (!active() || refreshing || document.hidden) return;
+      refreshing = true;
+      try {
+        const loaded = await getWork(scope, expected.workId, expected, signal);
+        if (active()) {
+          setWork(current => current?.workId === expected.workId ? loaded : current);
+          setStale(false);
+        }
+      } catch (error) {
+        if (!active()) return;
+        if (error instanceof ControlError && [401, 403, 404].includes(error.status)) {
+          setAuditOpen(false);
+          failed(error, monitor);
+          monitor.abort();
+        } else {
+          setStale(true);
+        }
+      } finally {
+        refreshing = false;
+        schedule();
+      }
+    }
+    function onVisibility() {
+      clearTimeout(timer);
+      if (!document.hidden) void refresh();
+    }
+    schedule();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      monitor.abort();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [busy, directory.tenantId, resourceId, selected, selectedWorkId, selectedRevision, selectedPlan, selectedArtifact]);
 
   function begin() {
     request.current?.abort();
@@ -57,6 +125,8 @@ export default function InstallationsPage() {
       loaded.configurationRevision = (await getLibrary({ ...scope, libraryId: resource.libraryId }, signal))?.revision;
     } else if (resource?.kind === 'egress-target' && resource.egressId) {
       loaded.configurationRevision = (await getEgress({ ...scope, egressId: resource.egressId }, signal)).revision;
+    } else if (!loaded.planHash && resource?.kind === 'policy' && resource.operations.includes('intent.get-current')) {
+      loaded.configurationRevision = (await getIntent(scope, signal)).revision;
     }
     return loaded;
   }

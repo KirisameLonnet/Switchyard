@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 
+	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/adapters/postgres"
 	"switchyard/internal/auth/admininit"
@@ -41,6 +42,7 @@ import (
 	"switchyard/internal/service/currentintent"
 	egressservice "switchyard/internal/service/egress"
 	"switchyard/internal/service/inventory"
+	"switchyard/internal/service/nativeimport"
 	objectservice "switchyard/internal/service/objects"
 	"switchyard/internal/service/preview"
 	"switchyard/internal/service/release"
@@ -50,23 +52,26 @@ import (
 // serveConfig is the control-plane assembly configuration. Deployment
 // supplies every field; this service adds no defaults it cannot verify.
 type serveConfig struct {
-	ProbeListen        string                        `json:"probeListen,omitempty"`
-	Compiler           *serveCompiler                `json:"compiler,omitempty"`
-	HTTPListen         string                        `json:"httpListen"`
-	BrowserOrigin      string                        `json:"browserOrigin"`
-	GRPC               serveGRPC                     `json:"grpc"`
-	TLSCertFile        string                        `json:"tlsCertFile"`
-	TLSKeyFile         string                        `json:"tlsKeyFile"`
-	BootstrapSocket    string                        `json:"bootstrapSocket"`
-	WebRoot            string                        `json:"webRoot,omitempty"`
-	ETCD               serveETCD                     `json:"etcd"`
-	Recovery           serveRecovery                 `json:"recoveryAuthority"`
-	Ory                serveOry                      `json:"ory"`
-	Postgres           servePG                       `json:"postgres"`
-	RoutedReceiptNodes []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
-	RoutedCoordinator  []etcd.RoutedResourceScope    `json:"routedCoordinator,omitempty"`
-	BindingCoordinator []etcd.RoutedResourceScope    `json:"bindingCoordinator,omitempty"`
-	ReleaseObjects     *releaseObjectsConfig         `json:"releaseObjects,omitempty"`
+	ProbeListen         string                        `json:"probeListen,omitempty"`
+	Compiler            *serveCompiler                `json:"compiler,omitempty"`
+	HTTPListen          string                        `json:"httpListen"`
+	BrowserOrigin       string                        `json:"browserOrigin"`
+	GRPC                serveGRPC                     `json:"grpc"`
+	TLSCertFile         string                        `json:"tlsCertFile"`
+	TLSKeyFile          string                        `json:"tlsKeyFile"`
+	BootstrapSocket     string                        `json:"bootstrapSocket"`
+	WebRoot             string                        `json:"webRoot,omitempty"`
+	ETCD                serveETCD                     `json:"etcd"`
+	Recovery            serveRecovery                 `json:"recoveryAuthority"`
+	Ory                 serveOry                      `json:"ory"`
+	Postgres            servePG                       `json:"postgres"`
+	NodeEnrollment      *serveNodeEnrollment          `json:"nodeEnrollment,omitempty"`
+	DNSRuleSourceHosts  []string                      `json:"dnsRuleSourceHosts,omitempty"`
+	RoutedReceiptNodes  []work.RoutedReceiptPrincipal `json:"routedReceiptNodes,omitempty"`
+	DevicePolicyTargets []devicePolicyTargetSetting   `json:"devicePolicyTargets,omitempty"`
+	RoutedCoordinator   []etcd.RoutedResourceScope    `json:"routedCoordinator,omitempty"`
+	BindingCoordinator  []etcd.RoutedResourceScope    `json:"bindingCoordinator,omitempty"`
+	ReleaseObjects      *releaseObjectsConfig         `json:"releaseObjects,omitempty"`
 }
 
 // serveGRPC lists the per-service strict gRPC listeners. Each service keeps
@@ -98,10 +103,12 @@ type serveRecovery struct {
 }
 
 type serveOry struct {
-	Whoami           string `json:"whoami"`
-	CookieName       string `json:"cookieName"`
-	PrincipalBinding string `json:"principalBinding"`
-	CAPEM            string `json:"caPem"`
+	Whoami                  string `json:"whoami"`
+	CookieName              string `json:"cookieName"`
+	PrincipalBinding        string `json:"principalBinding"`
+	CAPEM                   string `json:"caPem"`
+	AccountAdminSocket      string `json:"accountAdminSocket,omitempty"`
+	AccountOperationKeyFile string `json:"accountOperationKeyFile,omitempty"`
 }
 
 type servePG struct {
@@ -250,6 +257,17 @@ func runServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("audit service: %w", err)
 	}
+	auditService.WithActorNames(func(ctx context.Context, ids []string) (map[string]string, error) {
+		accounts, err := grantLedger.ReadLocalMemberAccounts(ctx, c.Ory.PrincipalBinding, ids)
+		if err != nil {
+			return nil, err
+		}
+		names := make(map[string]string, len(accounts))
+		for id, account := range accounts {
+			names[id] = account.Username
+		}
+		return names, nil
+	})
 	releaseService, err := release.New(controlAuth, commitService)
 	if err != nil {
 		return fmt.Errorf("release service: %w", err)
@@ -301,6 +319,53 @@ func runServe(args []string) error {
 		khttp.Filter(observeControlHTTP, auth.GuardHTTP),
 		khttp.TLSConfig(&tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS}}),
 	)
+	inventoryQuery := inventoryCatalogQuery{store: store, authorizer: authz}
+	attachTopologyLinks(httpServer, controlAuth, inventoryQuery)
+	attachTopologyPaths(httpServer, controlAuth, inventoryQuery)
+	if err := attachTopologyPathPreparation(httpServer, c.BrowserOrigin, controlAuth, inventoryQuery, admission); err != nil {
+		return err
+	}
+	enrollment, enrollmentCA, err := attachNodeEnrollment(httpServer, c, controlAuth, authz, store, grantLedger)
+	if err != nil {
+		return err
+	}
+	if enrollment != nil {
+		defer enrollment.Close()
+	}
+	if err := attachNodeRetirement(httpServer, c.BrowserOrigin, controlAuth, authz, store); err != nil {
+		return fmt.Errorf("node retirement: %w", err)
+	}
+	if err := attachTenantMembers(httpServer, c, controlAuth, authz, store, grantLedger, admission); err != nil {
+		return fmt.Errorf("tenant members: %w", err)
+	}
+	if err := attachLocalAccounts(httpServer, c, roots, controlAuth, sessions, store, grantLedger, admission, state.IdentityID); err != nil {
+		return fmt.Errorf("local accounts: %w", err)
+	}
+	if err := attachPolicyPackages(httpServer, c, controlAuth, authz, store, grantLedger, admission); err != nil {
+		return fmt.Errorf("policy packages: %w", err)
+	}
+	if err := attachObjectLibraryLifecycle(httpServer, c, controlAuth, authz, store, grantLedger, admission); err != nil {
+		return fmt.Errorf("object library lifecycle: %w", err)
+	}
+	if err := attachEgressRegistrations(httpServer, c, controlAuth, authz, store, grantLedger, admission); err != nil {
+		return fmt.Errorf("egress registrations: %w", err)
+	}
+	if err := attachDevicePolicy(httpServer, c, controlAuth, authz, store, grantLedger, admission, commitService); err != nil {
+		return fmt.Errorf("device policy: %w", err)
+	}
+	if err := attachDNSRuleSources(httpServer, c, controlAuth, authz, store, admission); err != nil {
+		return fmt.Errorf("DNS rule sources: %w", err)
+	}
+	if err := attachIngressSubjectAliases(httpServer, c.BrowserOrigin, controlAuth, authz, store); err != nil {
+		return fmt.Errorf("ingress subject aliases: %w", err)
+	}
+	var nativeImport *nativeimport.Broker
+	if c.GRPC.Inventory != "" && (enrollment != nil || len(c.RoutedReceiptNodes) != 0) {
+		nativeImport, err = attachNativePolicyImport(httpServer, c, controlAuth, authz, store, admission)
+		if err != nil {
+			return fmt.Errorf("native policy import: %w", err)
+		}
+	}
 	httpServer.ReadHeaderTimeout = 3 * time.Second
 	httpServer.ReadTimeout = 10 * time.Second
 	httpServer.WriteTimeout = 30 * time.Second
@@ -337,6 +402,11 @@ func runServe(args []string) error {
 		return fmt.Errorf("register interface confirmation HTTP: %w", err)
 	}
 	httpServer.Handle("/v1/inventory/interface:confirm", confirmationHTTP)
+	registrationHTTP, err := inventory.NewClientRegistrationHTTPHandler(c.BrowserOrigin, controlAuth, inventoryClientRegistrar{store: store, authorizer: authz})
+	if err != nil {
+		return fmt.Errorf("register client registration HTTP: %w", err)
+	}
+	httpServer.Handle("/v1/inventory/client:register", registrationHTTP)
 	httpServer.HandlePrefix("/self-service/", admission.guard(browser))
 	if err := console.RegisterHTTP(httpServer, directoryService); err != nil {
 		return fmt.Errorf("register console directory: %w", err)
@@ -358,6 +428,9 @@ func runServe(args []string) error {
 		return fmt.Errorf("preview HTTP handler: %w", err)
 	}
 	httpServer.Handle("/v1/intent:preview", previewHandler)
+	if err := attachPolicyPreparationHTTP(httpServer, c.BrowserOrigin, store, controlAuth, authz); err != nil {
+		return fmt.Errorf("register policy preparation HTTP: %w", err)
+	}
 	if c.WebRoot != "" {
 		frontend, err := openConsole(c.WebRoot)
 		if err != nil {
@@ -399,20 +472,46 @@ func runServe(args []string) error {
 	grpcServers := []grpcServer{currentIntentGRPC, releaseGRPC, workGRPC, previewGRPC}
 	if c.GRPC.Inventory != "" {
 		var observers []*inventory.ObservationService
-		if len(c.RoutedReceiptNodes) != 0 {
+		if len(c.RoutedReceiptNodes) != 0 || enrollment != nil {
 			nodes := make([]inventory.NodeObservationPrincipal, len(c.RoutedReceiptNodes))
 			for i, node := range c.RoutedReceiptNodes {
 				nodes[i] = inventory.NodeObservationPrincipal{CertificateSHA256: node.CertificateSHA256, Scope: node.Scope}
 			}
-			observer, err := inventory.NewObservationService(clientmtls.Authenticator{}, store, nodes)
+			var observer *inventory.ObservationService
+			var err error
+			if enrollment != nil {
+				observer, err = inventory.NewEnrolledObservationService(clientmtls.Authenticator{}, store, nodes)
+			} else {
+				observer, err = inventory.NewObservationService(clientmtls.Authenticator{}, store, nodes)
+			}
 			if err != nil {
 				return fmt.Errorf("inventory observation service: %w", err)
 			}
 			observers = append(observers, observer)
 		}
-		inventoryGRPC, err := inventory.NewObservedGRPCServer(inventoryService, serverCreds, observability.GRPC, observers...)
+		inventoryCreds := serverCreds
+		if enrollmentCA != nil {
+			inventoryRoots := clientRoots.Clone()
+			inventoryRoots.AddCert(enrollmentCA)
+			inventoryCreds = credentials.NewTLS(&tls.Config{
+				MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{serverTLS},
+				ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: inventoryRoots,
+			})
+		}
+		inventoryGRPC, err := inventory.NewObservedGRPCServer(inventoryService, inventoryCreds, observability.GRPC, observers...)
 		if err != nil {
 			return fmt.Errorf("inventory gRPC server: %w", err)
+		}
+		if enrollment != nil {
+			registerNodeCertificateRotation(inventoryGRPC, enrollment)
+			v1.RegisterRoutedReceiptServiceServer(inventoryGRPC, work.NewEnrolledPolicyPreparationService(observers[0], store))
+		}
+		if nativeImport != nil {
+			nodeImport, err := nativeimport.NewNode(nativeImport, observers[0])
+			if err != nil {
+				return fmt.Errorf("node policy import: %w", err)
+			}
+			v1.RegisterNativePolicyImportNodeServiceServer(inventoryGRPC, nodeImport)
 		}
 		grpcServers = append(grpcServers, inventoryGRPC)
 	}

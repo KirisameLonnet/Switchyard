@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "switchyard/v1/role_binding.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+service DevicePolicyService {
+  rpc OpenDevicePolicy(OpenDevicePolicyRequest) returns (DevicePolicyState) {
+    option (google.api.http) = { post: "/v1/device-policy:open" body: "*" };
+  }
+  rpc PrepareDevicePolicy(PrepareDevicePolicyRequest) returns (DevicePolicyPreview) {
+    option (google.api.http) = { post: "/v1/device-policy:prepare" body: "*" };
+  }
+  rpc PrepareDevicePolicyBatch(PrepareDevicePolicyBatchRequest) returns (DevicePolicyPreview) {
+    option (google.api.http) = { post: "/v1/device-policy:prepareBatch" body: "*" };
+  }
+  rpc GetDevicePolicyPreview(GetDevicePolicyPreviewRequest) returns (DevicePolicyPreview) {
+    option (google.api.http) = { get: "/v1/device-policy/preview" };
+  }
+  rpc StartDevicePolicyTarget(StartDevicePolicyTargetRequest) returns (DevicePolicyTargetRegistration) {
+    option (google.api.http) = { post: "/v1/device-policy/target:verify" body: "*" };
+  }
+  rpc ListDevicePolicyEgresses(ListDevicePolicyEgressesRequest) returns (DevicePolicyEgressCatalog) {
+    option (google.api.http) = { get: "/v1/device-policy/egresses" };
+  }
+  rpc GetDevicePolicyTarget(GetDevicePolicyTargetRequest) returns (DevicePolicyTargetRegistration) {
+    option (google.api.http) = { get: "/v1/device-policy/target" };
+  }
+  rpc SubmitDevicePolicy(SubmitDevicePolicyRequest) returns (DevicePolicyInstallation) {
+    option (google.api.http) = { post: "/v1/device-policy:submit" body: "*" };
+  }
+}
+
+message OpenDevicePolicyRequest {
+  RoleBindingSubject subject = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DevicePolicyState {
+  RoleBindingSubject subject = 1;
+  bool preparation_available = 2;
+  uint64 node_revision = 3;
+  uint64 role_revision = 4;
+  RoleBindingConfig binding = 5;
+  DevicePolicyInstallation installation = 6;
+  string namespace_id = 7;
+  DevicePolicyTrafficScope traffic_scope = 8;
+  bool target_verification_available = 9;
+}
+
+message DevicePolicyTrafficScope {
+  repeated string internet_destinations = 1;
+  repeated string internal_destinations = 2;
+  repeated string management_destinations = 3;
+}
+
+message PrepareDevicePolicyRequest {
+  RoleBindingSubject subject = 1 [(google.api.field_behavior) = REQUIRED];
+  RoleBindingConfig binding = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_node_revision = 3 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_role_revision = 4 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 5 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DevicePolicyBatchRow {
+  RoleBindingSubject subject = 1 [(google.api.field_behavior) = REQUIRED];
+  RoleBindingConfig binding = 2 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_role_revision = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message PrepareDevicePolicyBatchRequest {
+  repeated DevicePolicyBatchRow rows = 1 [(google.api.field_behavior) = REQUIRED];
+  optional uint64 expected_node_revision = 2 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetDevicePolicyPreviewRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string preparation_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string target_resource_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DevicePolicyPreview {
+  string preparation_id = 1;
+  string target_resource_id = 2;
+  string state = 3;
+  string expires_at = 4;
+  string failure_code = 5;
+  string plan_hash = 6;
+}
+
+message SubmitDevicePolicyRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string preparation_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string target_resource_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string plan_hash = 4 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 5 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DevicePolicyInstallation {
+  string resource_id = 1;
+  string work_id = 2;
+  uint64 revision = 3;
+  string plan_hash = 4;
+}
+
+
+message StartDevicePolicyTargetRequest {
+  RoleBindingSubject subject = 1 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetDevicePolicyTargetRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string registration_id = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DevicePolicyTargetRegistration {
+  string registration_id = 1;
+  string state = 2;
+  string failure_code = 3;
+  string expires_at = 4;
+}
+
+
+message ListDevicePolicyEgressesRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DevicePolicyEgressOption {
+  string egress_id = 1;
+  string name = 2;
+  repeated string address_families = 3;
+}
+
+message DevicePolicyEgressCatalog {
+  string tenant_id = 1;
+  string node_id = 2;
+  repeated DevicePolicyEgressOption egresses = 3;
+}

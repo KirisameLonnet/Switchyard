@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
@@ -41,7 +42,7 @@ func NewFencedCatalog(auth Authenticator, subjects SubjectQuery, observations Ob
 }
 
 func catalogQueryRequest(req *v1.ListInventoryRequest) domain.InventoryCatalogQuery {
-	q := domain.InventoryCatalogQuery{TenantID: req.GetTenantId(), NodeID: req.GetNodeId(), NamespaceID: req.GetNamespaceId(), IngressPointID: req.GetIngressPointId(), ResourceID: req.GetResourceId()}
+	q := domain.InventoryCatalogQuery{TenantID: req.GetTenantId(), NodeID: req.GetNodeId(), NamespaceID: req.GetNamespaceId(), IngressPointID: req.GetIngressPointId(), ResourceID: req.GetResourceId(), Search: strings.TrimSpace(req.GetSearch())}
 	switch req.GetKind() {
 	case v1.InventoryCatalogKind_INVENTORY_CATALOG_KIND_NODES:
 		q.Kind = domain.InventoryCatalogNodes
@@ -140,20 +141,26 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 	sourcePins := []string{}
 	identities := view.InterfaceIdentities
 	now := time.Now()
+	matches := inventoryCatalogMatcher(q.Search)
 	switch q.Kind {
 	case domain.InventoryCatalogNodes:
 		for _, node := range view.Nodes {
 			if node.TenantID != q.TenantID || !(domain.InventoryObservationScope{NodeRecoveryScope: node, IngressPointID: "validation"}).Valid() {
 				return inconsistent()
 			}
-			response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: catalogID("node", node.TenantID, node.NodeID, node.NamespaceID), Value: &v1.InventoryCatalogItem_Node{Node: &v1.InventoryNode{TenantId: node.TenantID, NodeId: node.NodeID, NamespaceId: node.NamespaceID}}})
+			details := view.NodeDetails[node]
+			response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: catalogID("node", node.TenantID, node.NodeID, node.NamespaceID),
+				Value: &v1.InventoryCatalogItem_Node{Node: &v1.InventoryNode{TenantId: node.TenantID, NodeId: node.NodeID, NamespaceId: node.NamespaceID,
+					Alias: details.Alias, Platform: string(details.Platform), ConnectionState: details.ConnectionState}}})
 		}
 	case domain.InventoryCatalogSubjects:
 		for _, subject := range view.Subjects {
 			if subject.TenantID != q.TenantID || subject.NodeID != q.NodeID || q.IngressPointID != "" && subject.IngressPointID != q.IngressPointID || !validSubjectID(subject.SubjectID) || !validSubjectID(subject.IngressPointID) {
 				return inconsistent()
 			}
-			response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: catalogID("subject", subject.TenantID, subject.SubjectID), Value: &v1.InventoryCatalogItem_Subject{Subject: &v1.IngressSubject{TenantId: subject.TenantID, NodeId: subject.NodeID, IngressPointId: subject.IngressPointID, SubjectId: subject.SubjectID, Alias: subject.Alias, ManagementState: v1.ManagementState_MANAGEMENT_STATE_UNMANAGED}}})
+			if matches(subject.Alias, subject.ObservedName, subject.ObservedAddresses) {
+				response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: catalogID("subject", subject.TenantID, subject.SubjectID), Value: &v1.InventoryCatalogItem_Subject{Subject: catalogSubjectMessage(subject)}})
+			}
 		}
 	case domain.InventoryCatalogInterfaces, domain.InventoryCatalogClients:
 		registrations := map[string]domain.InventoryCatalogSubject{}
@@ -212,13 +219,17 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 					}
 					id := catalogID("client", q.TenantID, q.NodeID, o.Scope.NamespaceID, o.Scope.IngressPointID, string(o.Source.Kind), o.Source.NativeKey, client.CandidateID)
 					row := &v1.InventoryDiscoveredClient{Observation: metadata, Freshness: freshness, Interface: inventoryInterface(byID[client.InterfaceID]), Candidate: inventoryClient(client)}
+					var alias *string
 					if subject, ok := registrations[client.CandidateID]; ok {
 						if subject.IngressPointID != o.Scope.IngressPointID || subject.Discovery.NamespaceID != o.Scope.NamespaceID || subject.Discovery.Source != o.Source {
 							return inconsistent()
 						}
-						row.RegisteredSubject = &v1.IngressSubject{TenantId: subject.TenantID, NodeId: subject.NodeID, IngressPointId: subject.IngressPointID, SubjectId: subject.SubjectID, Alias: subject.Alias, ManagementState: v1.ManagementState_MANAGEMENT_STATE_UNMANAGED}
+						alias = subject.Alias
+						row.RegisteredSubject = catalogSubjectMessage(subject)
 					}
-					response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: id, Value: &v1.InventoryCatalogItem_DiscoveredClient{DiscoveredClient: row}})
+					if matches(alias, client.NativeName, client.Addresses) {
+						response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: id, Value: &v1.InventoryCatalogItem_DiscoveredClient{DiscoveredClient: row}})
+					}
 				}
 				continue
 			}
@@ -229,7 +240,14 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 				if err != nil {
 					return inconsistent()
 				}
-				response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: id, Value: &v1.InventoryCatalogItem_ObservedInterface{ObservedInterface: &v1.InventoryObservedInterface{Observation: metadata, Freshness: freshness, Interface: inventoryInterface(item), IdentityResolution: identity}}})
+				observed := &v1.InventoryObservedInterface{Observation: metadata, Freshness: freshness, Interface: inventoryInterface(item), IdentityResolution: identity}
+				if freshness == v1.InventoryFreshness_INVENTORY_FRESHNESS_FRESH && identity.State == v1.InventoryIdentityState_INVENTORY_IDENTITY_STATE_CONFIRMED {
+					for _, path := range item.EgressPaths {
+						observed.EgressPaths = append(observed.EgressPaths, &v1.InventoryObservedEgressPath{ObservationId: path.ObservationID(ref),
+							Family: path.Family, NativeDevice: path.NativeDevice, RoutingTable: path.RoutingTable, Gateway: path.Gateway, Metric: path.Metric})
+					}
+				}
+				response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: id, Value: &v1.InventoryCatalogItem_ObservedInterface{ObservedInterface: observed}})
 			}
 		}
 	case domain.InventoryCatalogEgresses:
@@ -239,7 +257,9 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 			}
 			id := catalogID("egress", q.TenantID, q.ResourceID, egress.NodeID, egress.NamespaceID, egress.SubjectID, egress.EgressID, egress.Family, egress.NativeInterface, egress.Gateway, egress.LeaseID)
 			response.Items = append(response.Items, &v1.InventoryCatalogItem{Id: id, Value: &v1.InventoryCatalogItem_Egress{Egress: &v1.InventoryEgressCandidate{EgressId: egress.EgressID, NodeId: egress.NodeID, NamespaceId: egress.NamespaceID, SubjectId: egress.SubjectID, Platform: egress.Platform,
-				NativeInterfaceReference: egress.NativeInterface, NativeConfigurationId: egress.NativeConfigurationID, Gateway: egress.Gateway, AddressFamily: egress.Family, LeaseId: egress.LeaseID, FrozenAvailability: egress.Availability, RequiresIdentityConfirmation: true}}})
+				NativeInterfaceReference: egress.NativeInterface, NativeConfigurationId: egress.NativeConfigurationID, Gateway: egress.Gateway, AddressFamily: egress.Family, LeaseId: egress.LeaseID, FrozenAvailability: egress.Availability, RequiresIdentityConfirmation: true,
+				RegisteredEgressId: egress.RegisteredEgressID, RegisteredEgressAlias: egress.RegisteredEgressAlias, RegisteredEgressRevision: egress.RegisteredEgressRevision,
+				PolicySelectable: egress.PolicySelectable}}})
 		}
 	}
 	if len(response.Items) > 32768 {
@@ -284,6 +304,33 @@ func projectInventoryCatalog(q domain.InventoryCatalogQuery, view domain.Invento
 	}
 	response.SnapshotHash = hex.EncodeToString(digest.Sum(nil))
 	return response, nil
+}
+
+func catalogSubjectMessage(subject domain.InventoryCatalogSubject) *v1.IngressSubject {
+	return &v1.IngressSubject{TenantId: subject.TenantID, NodeId: subject.NodeID, IngressPointId: subject.IngressPointID,
+		SubjectId: subject.SubjectID, Alias: subject.Alias, AliasRevision: subject.AliasRevision, ObservedName: subject.ObservedName,
+		ObservedAddresses: subject.ObservedAddresses, RegisteredClient: subject.Discovery != nil, ManagementState: v1.ManagementState_MANAGEMENT_STATE_UNMANAGED}
+}
+
+func inventoryCatalogMatcher(search string) func(*string, string, []string) bool {
+	query := strings.ToLower(search)
+	address, _ := netip.ParseAddr(query)
+	prefix, _ := netip.ParsePrefix(query)
+	return func(alias *string, name string, addresses []string) bool {
+		if query == "" || alias != nil && strings.Contains(strings.ToLower(*alias), query) || strings.Contains(strings.ToLower(name), query) {
+			return true
+		}
+		for _, raw := range addresses {
+			candidate, err := netip.ParsePrefix(raw)
+			if err == nil && (address.IsValid() && candidate.Contains(address.WithZone("")) || prefix.IsValid() && candidate.Overlaps(prefix)) {
+				return true
+			}
+			if !address.IsValid() && !prefix.IsValid() && strings.Contains(raw, query) {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 func inventoryMetadata(o domain.InventoryObservation, digest string) *v1.InventoryObservationMetadata {

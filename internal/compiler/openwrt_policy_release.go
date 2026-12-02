@@ -15,9 +15,11 @@ const OpenWrtPolicyReleaseSchema = "switchyard.openwrt-policy-plan.v2"
 const openWrtPolicyNodeSchema = "switchyard.openwrt-policy-node.v2"
 
 type OpenWrtPolicyCapabilities struct {
-	SchemaVersion string                          `json:"schemaVersion"`
-	Model         OpenWrtPolicyModel              `json:"model"`
-	Preparation   domain.OpenWrtPolicyPreparation `json:"preparation"`
+	SchemaVersion             string                          `json:"schemaVersion"`
+	Model                     OpenWrtPolicyModel              `json:"model"`
+	Preparation               domain.OpenWrtPolicyPreparation `json:"preparation"`
+	Bootstrap                 *OpenWrtPolicyBootstrap         `json:"bootstrap,omitempty"`
+	EnrolledExecutionVerified bool                            `json:"enrolledExecutionVerified,omitempty"`
 }
 
 type OpenWrtPolicyCompilation struct {
@@ -42,7 +44,7 @@ type OpenWrtPolicyNodeArtifact struct {
 func ValidOpenWrtPolicyPreparation(p domain.OpenWrtPolicyPreparation) bool {
 	c := p.Candidate
 	if p.SchemaVersion != "switchyard.openwrt-policy-preparation.v2" || !p.Expected.Valid() || c.NamespaceDevice == 0 || c.NamespaceInode == 0 ||
-		ValidateOpenWrtPolicy(c.Program) != nil || len(c.Paths) != len(c.Program.Routing.Routes) ||
+		ValidateOpenWrtPolicy(c.Program) != nil || !ValidOpenWrtDNSPreparation(p) || len(c.Paths) != len(c.Program.Routing.Routes) ||
 		len(p.OriginalDefinitions) == 0 || len(p.OriginalDefinitions) > 1<<20 {
 		return false
 	}
@@ -90,7 +92,10 @@ func validOpenWrtPolicyCapabilities(tenant string, c OpenWrtPolicyCapabilities) 
 		p.Candidate.Program.Lease == m.Lease && p.Candidate.Program.Routing.NodeID == m.NodeID && p.Candidate.Program.Routing.NamespaceID == m.NamespaceID &&
 		p.Candidate.Program.Routing.Forwarding.BaseDigest == m.ForwardingBaseDigest && p.Candidate.Program.Routing.Prerouting.BaseDigest == m.ClassifierBaseDigest &&
 		m.ForwardingBaseDigest == p.Expected.ActiveChainDigest && m.ClassifierBaseDigest == p.ClassifierDigest &&
-		reflect.DeepEqual(m.Sources, p.Candidate.Program.Routing.ManagedSources)
+		m.RemovalOf == p.Candidate.Program.RemovalOf && (m.RemovalOf == "" || len(m.Egresses) == 0) &&
+		reflect.DeepEqual(m.DNS, p.Candidate.Program.DNS) && (m.DNS == nil || m.DNS.Scope.Node.TenantID == tenant) &&
+		reflect.DeepEqual(m.Sources, p.Candidate.Program.Routing.ManagedSources) &&
+		(c.Bootstrap == nil || validOpenWrtPolicyBootstrap(c))
 }
 
 func readOpenWrtPolicyObservations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (OpenWrtPolicyCapabilities, error) {
@@ -103,6 +108,12 @@ func readOpenWrtPolicyObservations(tenant string, byKind map[domain.SnapshotKind
 	blocks, err := classifyBlockIngress(tenant, inventory.Ingress)
 	if err != nil {
 		return c, err
+	}
+	if c.Model.RemovalOf != "" {
+		if len(inventory.Ingress) != 0 || len(blocks) != 0 {
+			return c, ErrCompile
+		}
+		return c, nil
 	}
 	rows := blocks[compileNodeScope{c.Model.NodeID, c.Model.NamespaceID}]
 	if len(blocks) != 1 || len(rows) != len(c.Model.Sources) {
@@ -148,9 +159,15 @@ func compileOpenWrtPolicyRelease(tenant string, inputs domain.SnapshotManifest, 
 	if err != nil {
 		return empty, err
 	}
+	if c.Bootstrap != nil {
+		return empty, CompileDiagnostic{Code: "native-preparation-required", Details: "the template is not a release preparation"}
+	}
 	program, err := CompileOpenWrtPolicyProgram(tenant, ir.Policy, c.Model)
-	if err != nil || !reflect.DeepEqual(program, c.Preparation.Candidate.Program) {
-		return empty, ErrInvalidPlan
+	if err != nil {
+		return empty, err
+	}
+	if !reflect.DeepEqual(program, c.Preparation.Candidate.Program) {
+		return empty, CompileDiagnostic{Code: "native-preparation-required", Details: "candidate requires a new OpenWrt native preflight"}
 	}
 	steps, err := openWrtPolicySteps(c)
 	if err != nil {
@@ -170,7 +187,7 @@ func compileOpenWrtPolicyRelease(tenant string, inputs domain.SnapshotManifest, 
 func VerifyOpenWrtPolicyRelease(raw []byte, tenant, hash string) (OpenWrtPolicyCompilation, error) {
 	var empty, r OpenWrtPolicyCompilation
 	if len(raw) > maxPlanIRBytes || !decodeCanonicalArtifact(raw, &r) || r.SchemaVersion != OpenWrtPolicyReleaseSchema || r.Inputs.CompilerVersion != OpenWrtPolicyReleaseCompiler ||
-		r.PlanHash != hash || r.IR.TenantID != tenant || !validOpenWrtPolicyCapabilities(tenant, r.NativePlan) {
+		r.PlanHash != hash || r.IR.TenantID != tenant || r.NativePlan.Bootstrap != nil || !validOpenWrtPolicyCapabilities(tenant, r.NativePlan) {
 		return empty, ErrInvalidPlan
 	}
 	program, err := CompileOpenWrtPolicyProgram(tenant, r.IR.Policy, r.NativePlan.Model)
@@ -202,7 +219,8 @@ func ProjectOpenWrtPolicyArtifact(raw []byte, scope domain.NodeRecoveryScope, ha
 func VerifyScopedOpenWrtPolicyArtifact(raw []byte, scope domain.NodeRecoveryScope, hash string) (OpenWrtPolicyNodeArtifact, error) {
 	var empty, a OpenWrtPolicyNodeArtifact
 	if len(raw) > maxPlanIRBytes || !decodeCanonicalArtifact(raw, &a) || a.SchemaVersion != openWrtPolicyNodeSchema || a.Inputs.CompilerVersion != OpenWrtPolicyReleaseCompiler ||
-		!validOpenWrtPolicyCapabilities(scope.TenantID, a.Plan) || a.Plan.Model.NodeID != scope.NodeID || a.Plan.Model.NamespaceID != scope.NamespaceID {
+		a.Plan.Bootstrap != nil || !validOpenWrtPolicyCapabilities(scope.TenantID, a.Plan) ||
+		a.Plan.Model.NodeID != scope.NodeID || a.Plan.Model.NamespaceID != scope.NamespaceID {
 		return empty, ErrInvalidPlan
 	}
 	steps, err := openWrtPolicySteps(a.Plan)

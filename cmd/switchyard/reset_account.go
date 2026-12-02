@@ -116,7 +116,7 @@ func runResetAccount(args []string, stdin *os.File, out io.Writer) error {
 	admission := identityAdmission{pool: pool, active: func(ctx context.Context) error {
 		return fence.CheckIdentityWriter(ctx, config.Intent.Root)
 	}}
-	release, err := admission.hold(ctx)
+	release, err := admission.holdAccessChange(ctx)
 	if err != nil {
 		return err
 	}

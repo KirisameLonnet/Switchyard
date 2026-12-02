@@ -76,3 +76,97 @@ func (c *PreviewServiceHTTPClientImpl) PreviewIntent(ctx context.Context, in *Pr
 	}
 	return &out, nil
 }
+
+const OperationNativePolicyPreparationServiceGetPolicyPreparation = "/switchyard.v1.NativePolicyPreparationService/GetPolicyPreparation"
+const OperationNativePolicyPreparationServiceStartPolicyPreparation = "/switchyard.v1.NativePolicyPreparationService/StartPolicyPreparation"
+
+type NativePolicyPreparationServiceHTTPServer interface {
+	GetPolicyPreparation(context.Context, *GetPolicyPreparationRequest) (*PolicyPreparationView, error)
+	StartPolicyPreparation(context.Context, *StartPolicyPreparationRequest) (*PolicyPreparationView, error)
+}
+
+func RegisterNativePolicyPreparationServiceHTTPServer(s *http.Server, srv NativePolicyPreparationServiceHTTPServer) {
+	r := s.Route("/")
+	r.POST("/v1/intent:prepare", _NativePolicyPreparationService_StartPolicyPreparation0_HTTP_Handler(srv))
+	r.GET("/v1/intent/preparation", _NativePolicyPreparationService_GetPolicyPreparation0_HTTP_Handler(srv))
+}
+
+func _NativePolicyPreparationService_StartPolicyPreparation0_HTTP_Handler(srv NativePolicyPreparationServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in StartPolicyPreparationRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationNativePolicyPreparationServiceStartPolicyPreparation)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.StartPolicyPreparation(ctx, req.(*StartPolicyPreparationRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*PolicyPreparationView)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _NativePolicyPreparationService_GetPolicyPreparation0_HTTP_Handler(srv NativePolicyPreparationServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetPolicyPreparationRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationNativePolicyPreparationServiceGetPolicyPreparation)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetPolicyPreparation(ctx, req.(*GetPolicyPreparationRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*PolicyPreparationView)
+		return ctx.Result(200, reply)
+	}
+}
+
+type NativePolicyPreparationServiceHTTPClient interface {
+	GetPolicyPreparation(ctx context.Context, req *GetPolicyPreparationRequest, opts ...http.CallOption) (rsp *PolicyPreparationView, err error)
+	StartPolicyPreparation(ctx context.Context, req *StartPolicyPreparationRequest, opts ...http.CallOption) (rsp *PolicyPreparationView, err error)
+}
+
+type NativePolicyPreparationServiceHTTPClientImpl struct {
+	cc *http.Client
+}
+
+func NewNativePolicyPreparationServiceHTTPClient(client *http.Client) NativePolicyPreparationServiceHTTPClient {
+	return &NativePolicyPreparationServiceHTTPClientImpl{client}
+}
+
+func (c *NativePolicyPreparationServiceHTTPClientImpl) GetPolicyPreparation(ctx context.Context, in *GetPolicyPreparationRequest, opts ...http.CallOption) (*PolicyPreparationView, error) {
+	var out PolicyPreparationView
+	pattern := "/v1/intent/preparation"
+	path := binding.EncodeURL(pattern, in, true)
+	opts = append(opts, http.Operation(OperationNativePolicyPreparationServiceGetPolicyPreparation))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *NativePolicyPreparationServiceHTTPClientImpl) StartPolicyPreparation(ctx context.Context, in *StartPolicyPreparationRequest, opts ...http.CallOption) (*PolicyPreparationView, error) {
+	var out PolicyPreparationView
+	pattern := "/v1/intent:prepare"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationNativePolicyPreparationServiceStartPolicyPreparation))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

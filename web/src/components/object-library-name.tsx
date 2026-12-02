@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button, Drawer, Form, Input, Popconfirm, Space } from 'antd';
+import createClient from 'openapi-fetch';
+import { ControlError, controlMessage } from '../api/control';
+import type { components, paths } from '../api/schema.gen';
+import { InlineStateBanner } from './clear-track';
+
+type Metadata = components['schemas']['switchyard.v1.ObjectLibraryMetadata'];
+const client = createClient<paths>({ fetch: request => fetch(request, {
+  cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+  signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+}) });
+
+function readName(data: Metadata | undefined, response: Response, tenantId: string, libraryId?: string) {
+  if (!response.ok) throw new ControlError(response.status);
+  if (!data?.libraryId || !data.resourceId || !data.name || data.tenantId !== tenantId || libraryId && libraryId !== data.libraryId) {
+    throw new Error('Unexpected object library metadata');
+  }
+  return data;
+}
+
+export function ObjectLibraryName({ tenantId, libraryId, onClose, onAccessLost }: {
+  tenantId: string; libraryId?: string; onClose: (saved?: Metadata) => void; onAccessLost: (error: ControlError) => void;
+}) {
+  const [name, setName] = useState('');
+  const [before, setBefore] = useState<Metadata>();
+  const [change, setChange] = useState<{ name: string; operationId: string }>();
+  const [loading, setLoading] = useState(!!libraryId);
+  const [busy, setBusy] = useState(false);
+  const [unknown, setUnknown] = useState(false);
+  const [problem, setProblem] = useState<unknown>();
+  const lifetime = useRef<AbortController>();
+  const pending = useRef(false);
+
+  function fail(error: unknown) {
+    if (error instanceof ControlError && [401, 403, 404].includes(error.status)) onAccessLost(error);
+    else setProblem(error);
+  }
+  useEffect(() => {
+    const abort = new AbortController();
+    lifetime.current = abort;
+    if (libraryId) void client.GET('/v1/object-library/metadata', { params: { query: { tenantId, libraryId } }, signal: abort.signal }).then(result => {
+      const data = readName(result.data, result.response, tenantId, libraryId);
+      if (!abort.signal.aborted) { setBefore(data); setName(data.name!); }
+    }).catch(error => { if (!abort.signal.aborted) fail(error); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
+    return () => abort.abort();
+  }, [tenantId, libraryId]);
+
+  async function save() {
+    const signal = lifetime.current?.signal;
+    if (!signal || !change || pending.current) return;
+    pending.current = true; setBusy(true); setProblem(undefined);
+    try {
+      const result = libraryId ? await client.POST('/v1/object-library:rename', {
+        body: { tenantId, libraryId, ...change, expectedMetadataRevision: before?.metadataRevision ?? '0' }, signal,
+      }) : await client.POST('/v1/object-libraries', { body: { tenantId, ...change }, signal });
+      const data = readName(result.data, result.response, tenantId, libraryId);
+      if (!signal.aborted) onClose(data);
+    } catch (error) {
+      if (signal.aborted) return;
+      fail(error);
+      setUnknown(!(error instanceof ControlError) || error.status >= 500);
+    } finally { pending.current = false; if (!signal.aborted) setBusy(false); }
+  }
+
+  const stale = problem instanceof ControlError && problem.status === 409;
+  const valid = !!name.trim() && name.trim() !== before?.name && new TextEncoder().encode(name.trim()).length <= 240;
+  return <Drawer rootClassName="sy-drawer" width={520} open title={libraryId ? '重命名对象库' : '新建对象库'}
+    onClose={busy || unknown ? undefined : () => onClose()} closable={!busy && !unknown} keyboard={!busy && !unknown} maskClosable={!busy && !unknown}
+    footer={<div className="sy-binding-footer"><Space>
+      {unknown ? <Popconfirm title="关闭后无法继续重试本次提交，对象库可能已更新。" onConfirm={() => onClose()} okText="关闭" cancelText="继续查看">
+        <Button disabled={busy}>放弃并关闭</Button>
+      </Popconfirm> : <Button disabled={busy} onClick={change && !stale ? () => { setChange(undefined); setProblem(undefined); } : () => onClose()}>
+        {change && !stale ? '返回修改' : '关闭'}
+      </Button>}
+      <Button type="primary" loading={busy} disabled={loading || !!libraryId && !before || (!change && !valid) || stale}
+        onClick={() => { if (change) void save(); else setChange({ name: name.trim(), operationId: crypto.randomUUID() }); }}>
+        {unknown ? '重试本次提交' : change ? libraryId ? '保存名称' : '创建对象库' : '下一步'}
+      </Button>
+    </Space></div>}>
+    <div className="sy-binding-flow">
+      {problem !== undefined && <InlineStateBanner status={unknown ? 'ack_unknown' : stale ? 'stale' : 'unknown'}
+        title={unknown ? '未收到服务器确认' : stale ? '对象库名称已更新，请重新打开后再试。' : controlMessage(problem)} />}
+      {change ? <dl className="sy-detail-list">
+        {before && <div><dt>当前名称</dt><dd>{before.name}</dd></div>}
+        <div><dt>{before ? '修改后' : '对象库名称'}</dt><dd>{change.name}</dd></div>
+      </dl> : <Form layout="vertical"><Form.Item label="对象库名称">
+        <Input value={name} disabled={loading} maxLength={128} onChange={event => setName(event.target.value)} />
+      </Form.Item></Form>}
+    </div>
+  </Drawer>;
+}

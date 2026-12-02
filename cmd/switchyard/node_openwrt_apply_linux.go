@@ -74,11 +74,7 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		signed, err := domain.SignOpenWrtRoutedInstallation(domain.OpenWrtRoutedInstallation{
-			SchemaVersion: domain.OpenWrtPolicyReceiptVersion, AuthorityID: authority, AuthorityGeneration: generation, Permit: permit,
-			ForwardDigest: result.Rules.ForwardDigest, ClassifierDigest: result.Rules.ClassifierDigest, DefinitionsDigest: result.Rules.DefinitionsDigest,
-			ForwardJumpDigest: result.Rules.ForwardJumpDigest, ClassifierJumpDigest: result.Rules.ClassifierJumpDigest, RoutingDigest: result.RoutingDigest, ReplyDigest: result.ReplyDigest, ManagementDigest: result.ManagementDigest,
-		}, key)
+		signed, err := signOpenWrtPolicyInstallation(authority, generation, permit, result, key)
 		if err != nil {
 			return err
 		}
@@ -138,6 +134,15 @@ func runNodeOpenWrtApply(args []string, out io.Writer) error {
 		return json.NewEncoder(out).Encode(signed)
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+func signOpenWrtPolicyInstallation(authority string, generation uint64, permit domain.InitialBlockPermit, result agent.OpenWrtRoutedResult, key ed25519.PrivateKey) (domain.SignedOpenWrtRoutedInstallation, error) {
+	return domain.SignOpenWrtRoutedInstallation(domain.OpenWrtRoutedInstallation{
+		SchemaVersion: domain.OpenWrtPolicyReceiptVersion, AuthorityID: authority, AuthorityGeneration: generation, Permit: permit,
+		ForwardDigest: result.Rules.ForwardDigest, ClassifierDigest: result.Rules.ClassifierDigest, DefinitionsDigest: result.Rules.DefinitionsDigest,
+		ForwardJumpDigest: result.Rules.ForwardJumpDigest, ClassifierJumpDigest: result.Rules.ClassifierJumpDigest,
+		RoutingDigest: result.RoutingDigest, ReplyDigest: result.ReplyDigest, ManagementDigest: result.ManagementDigest,
+	}, key)
 }
 
 func runNodeOpenWrtWatch(args []string, out io.Writer) error {

@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "switchyard/v1/dns_rule_sources.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+service DnsDomainGroupService {
+  rpc GetDnsDomainGroups(GetDnsDomainGroupsRequest) returns (DnsDomainGroupCatalog) {
+    option (google.api.http) = { get: "/v1/object-library/domain-groups" };
+  }
+  rpc SaveDnsDomainGroup(SaveDnsDomainGroupRequest) returns (DnsDomainGroup) {
+    option (google.api.http) = { post: "/v1/object-library/domain-groups:save" body: "*" };
+  }
+}
+
+message DnsDomainGroupReference {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string group_id = 3 [(google.api.field_behavior) = REQUIRED];
+  uint64 revision = 4 [(google.api.field_behavior) = REQUIRED];
+  string sha256 = 5 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DnsDomainGroupSourceReference {
+  string source_id = 1 [(google.api.field_behavior) = REQUIRED];
+  uint64 generation = 2 [(google.api.field_behavior) = REQUIRED];
+  string sha256 = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetDnsDomainGroupsRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  optional string group_id = 3;
+  optional uint64 revision = 4;
+}
+
+message SaveDnsDomainGroupRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 3 [(google.api.field_behavior) = REQUIRED];
+  optional string group_id = 4;
+  optional uint64 expected_revision = 5 [(google.api.field_behavior) = REQUIRED];
+  string name = 6 [(google.api.field_behavior) = REQUIRED];
+  repeated DnsRuleSourcePattern patterns = 7;
+  repeated DnsDomainGroupSourceReference sources = 8;
+}
+
+message DnsDomainGroupSummary {
+  DnsDomainGroupReference reference = 1;
+  string name = 2;
+  uint32 included = 3;
+  uint32 excluded = 4;
+}
+
+message DnsDomainGroup {
+  DnsDomainGroupSummary summary = 1;
+  repeated DnsRuleSourcePattern patterns = 2;
+  repeated DnsDomainGroupSourceReference sources = 3;
+  string saved_at = 4;
+}
+
+message DnsDomainGroupCatalog {
+  repeated DnsDomainGroupSummary items = 1;
+  DnsDomainGroup detail = 2;
+}

@@ -30,6 +30,7 @@ type OPNsensePolicyModel struct {
 	Scope         LinuxBlockScope        `json:"scope"`
 	Sources       []OPNsensePolicySource `json:"sources"`
 	Egresses      []OPNsensePolicyEgress `json:"egresses"`
+	RemovalOf     string                 `json:"removalOf,omitempty"`
 }
 type OPNsensePolicyRule struct {
 	UUID         string           `json:"uuid"`
@@ -51,15 +52,34 @@ type OPNsensePolicyProgram struct {
 	Rules         []OPNsensePolicyRule `json:"rules"`
 }
 type OPNsensePolicyPreparation struct {
-	SchemaVersion         string                `json:"schemaVersion"`
-	Program               OPNsensePolicyProgram `json:"program"`
-	OriginalRows          []string              `json:"originalRows"`
-	CandidateGroupDigest  string                `json:"candidateGroupSha256"`
-	ProtectionGroupDigest string                `json:"protectionGroupSha256"`
-	GroupBeforeDigest     string                `json:"groupBeforeSha256"`
-	ExternalModelDigest   string                `json:"externalModelSha256"`
-	NativeUnmanagedDigest string                `json:"nativeUnmanagedSha256"`
-	NativeBeforeDigest    string                `json:"nativeBeforeSha256"`
-	NativeCandidateDigest string                `json:"nativeCandidateSha256"`
-	PathDigest            string                `json:"pathSha256"`
+	SchemaVersion         string                 `json:"schemaVersion"`
+	Program               OPNsensePolicyProgram  `json:"program"`
+	OriginalRows          []string               `json:"originalRows"`
+	CandidateGroupDigest  string                 `json:"candidateGroupSha256"`
+	ProtectionGroupDigest string                 `json:"protectionGroupSha256"`
+	GroupBeforeDigest     string                 `json:"groupBeforeSha256"`
+	ExternalModelDigest   string                 `json:"externalModelSha256"`
+	NativeUnmanagedDigest string                 `json:"nativeUnmanagedSha256"`
+	NativeBeforeDigest    string                 `json:"nativeBeforeSha256"`
+	NativeBaselineDigest  string                 `json:"nativeBaselineSha256,omitempty"`
+	NativeCandidateDigest string                 `json:"nativeCandidateSha256"`
+	PathDigest            string                 `json:"pathSha256"`
+	Removal               *OPNsensePolicyRemoval `json:"removal,omitempty"`
+}
+
+// SameNativeBaseline compares the full ordered PF rule set by its normalized
+// fingerprint when one was present in the approved preparation. Older signed
+// preparations retain their exact raw-root comparison.
+func (p OPNsensePolicyPreparation) SameNativeBaseline(observed OPNsensePolicyPreparation) bool {
+	if p.NativeBaselineDigest != "" {
+		return p.NativeBaselineDigest == observed.NativeBaselineDigest
+	}
+	return p.NativeBeforeDigest == observed.NativeBeforeDigest
+}
+
+// OPNsensePolicyRemoval records the active predecessor and the exact disabled
+// lease row restored when the last device leaves the deployment.
+type OPNsensePolicyRemoval struct {
+	Predecessor OPNsensePolicyProgram `json:"predecessor"`
+	AnchorRow   string                `json:"anchorRow"`
 }

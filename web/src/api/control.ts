@@ -2,6 +2,8 @@ import createClient from 'openapi-fetch';
 import type { components, paths } from './schema.gen';
 import { readBindingInstallation } from './binding-installation';
 import type { BindingInstallation } from './binding-installation';
+import type { DomainGroupReference } from './domain-groups';
+import { validServiceGroup, type ServiceGroupReference } from './service-group';
 
 export type Scope = { tenantId: string; resourceId: string };
 type Selection = { tenantId: string; groupId: string };
@@ -13,6 +15,8 @@ export type Rule = {
     destinations?: string[];
     sourceGroups?: Selection[];
     destinationGroups?: Selection[];
+    destinationDomainGroups?: DomainGroupReference[];
+    serviceGroup?: ServiceGroupReference;
     protocols?: number[];
     destinationPorts?: { first: number; last: number }[];
     [key: string]: unknown;
@@ -44,11 +48,21 @@ export type NodeInstallation = {
   confirmedRevision?: string;
   observedDigest?: string;
   conflictReason?: NodeConflictReason;
+  nativeHealth?: 'unobserved' | 'fresh' | 'stale' | 'unknown';
+  nativeObservedAt?: string;
+};
+export type InstallationStage = {
+  nodeId: string;
+  namespaceId: string;
+  stage: 'prepare-egress' | 'prepare-return' | 'protect-ingress' | 'activate-ingress';
+  state: 'waiting' | 'running' | 'unknown' | 'confirmed';
+  observedAt?: string;
 };
 export type Installation = {
   phase: NodeInstallationPhase | 'partial';
   desiredRevision?: string;
   nodes: NodeInstallation[];
+  stages?: InstallationStage[];
 };
 export type VerifiedWork = WorkSummary & { configurationRevision?: string; installation?: Installation; bindingInstallation?: BindingInstallation };
 export type Candidate = { encoded: string; digest: string };
@@ -66,6 +80,9 @@ const compileMessages = new Map([
   ['unreachable-path', '缺少完整的转发或回程证明。'],
   ['ownership-conflict', '原生资源的归属或租约冲突。'],
   ['stale-input', '编译依据无效或不完整。'],
+  ['native-preparation-required', '需要重新核对设备配置。'],
+  ['native-preflight-failed', '设备未通过变更预检，请检查接口和出口状态。'],
+  ['device-source-unverified', '无法核对设备当前的接入接口或地址，请检查设备连接后重新预览。'],
   ['unknown-egress', '出口状态无法确认。'],
   ['compile-limit-exceeded', '策略的流量分类超出编译上限。'],
 ]);
@@ -114,10 +131,12 @@ export function controlMessage(error: unknown): string {
         const diagnostic = error.compilation;
         const message = diagnostic && compileMessages.get(diagnostic.code);
         if (!diagnostic || !message) return '候选策略无法使用当前编译依据生成计划。';
+        if (diagnostic.code === 'stale-input' && diagnostic.field === 'serviceGroup') return '无法核对所选服务组，请重新选择版本。';
         const fields = [diagnostic.nodeId && `节点 ${diagnostic.nodeId}`, diagnostic.field].filter(Boolean);
         return fields.length ? `${message}（${fields.join('，')}）` : message;
       }
       case 429: return '请求过多，请稍后重试。';
+      case 504: return '设备未在预检期限内响应，请检查节点连接后重试。';
     }
   }
   return '结果暂时无法确认，请稍后重试。';
@@ -145,6 +164,14 @@ function intentShape(value: unknown, tenant: string): value is Intent {
       if (groups !== undefined && (!Array.isArray(groups) ||
           groups.some(group => !record(group) || group.tenantId !== tenant || typeof group.groupId !== 'string'))) return false;
     }
+    const domains = item.match.destinationDomainGroups;
+    if (domains !== undefined && (!Array.isArray(domains) || domains.some(ref => !record(ref) ||
+      ref.tenantId !== tenant || typeof ref.libraryId !== 'string' || typeof ref.groupId !== 'string' ||
+      typeof ref.revision !== 'string' || !revision.test(ref.revision) || typeof ref.sha256 !== 'string' || !digest.test(ref.sha256)))) return false;
+    const service = item.match.serviceGroup;
+    if (service !== undefined && (!record(service) || service.tenantId !== tenant || typeof service.libraryId !== 'string' || !service.libraryId ||
+      typeof service.revision !== 'string' || service.revision === '0' || !revision.test(service.revision) || BigInt(service.revision) >= 1n << 64n ||
+      typeof service.sha256 !== 'string' || !digest.test(service.sha256) || !validServiceGroup(service.definition))) return false;
     ids.add(item.id);
     orders.add(item.order);
   }
@@ -174,34 +201,76 @@ export async function getIntent(scope: Scope, signal?: AbortSignal): Promise<Cur
   const { data, response } = await client.GET('/v1/current-intent', { params: { query: scope }, signal });
   requireSuccess(response);
   if (!data?.revision || !revision.test(data.revision) || !data.sha256 || !digest.test(data.sha256) ||
-      !data.intentJson || data.intentJson.length > Math.ceil(maxIntentBytes / 3) * 4 ||
+      !data.intentJson ||
       data.tenantId !== scope.tenantId || data.resourceId !== scope.resourceId) invalidResult();
-  const bytes = Uint8Array.from(atob(data.intentJson), value => value.charCodeAt(0));
-  if (bytes.length > maxIntentBytes || await hash(bytes) !== data.sha256) invalidResult();
+  return { ...scope, revision: data.revision, sha256: data.sha256, intent: await decodeIntent(scope.tenantId, data.intentJson, data.sha256) };
+}
+
+export async function decodeIntent(tenantId: string, encoded: string, sha256: string): Promise<Intent> {
+  if (!digest.test(sha256) || encoded.length > Math.ceil(maxIntentBytes / 3) * 4) invalidResult();
+  const bytes = Uint8Array.from(atob(encoded), value => value.charCodeAt(0));
+  if (bytes.length > maxIntentBytes || await hash(bytes) !== sha256) invalidResult();
   const intent: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  if (!intentShape(intent, scope.tenantId)) invalidResult();
-  return { ...scope, revision: data.revision, sha256: data.sha256, intent };
+  if (!intentShape(intent, tenantId)) invalidResult();
+  return intent;
 }
 
 export async function previewIntent(current: CurrentIntent, candidate: Candidate): Promise<Preview> {
   const { data, error, response } = await client.POST('/v1/intent:preview', {
     body: {
-      tenantId: current.tenantId, resourceId: current.resourceId, expectedRevision: current.revision,
-      candidate: candidate.encoded,
+      tenantId: current.tenantId, resourceId: current.resourceId, candidate: candidate.encoded,
+      ...(current.revision === '0' ? { createIfAbsent: true } : { expectedRevision: current.revision }),
     },
   });
   requireSuccess(response, error);
-  if (!data?.difference || data.tenantId !== current.tenantId || data.resourceId !== current.resourceId ||
-      data.baselineRevision !== current.revision || data.baselineDigest !== current.sha256 ||
+  if (!data || current.revision !== '0' && !data.difference || data.tenantId !== current.tenantId || data.resourceId !== current.resourceId ||
+      (data.baselineRevision ?? '0') !== current.revision || (data.baselineDigest ?? '') !== current.sha256 ||
       data.candidateDigest !== candidate.digest || (data.planHash && !digest.test(data.planHash))) invalidResult();
   return data;
+}
+
+export async function preparePolicy(current: CurrentIntent, candidate: Candidate, signal: AbortSignal): Promise<void> {
+  const scope = { tenantId: current.tenantId, resourceId: current.resourceId };
+  const request = { ...scope, expectedRevision: current.revision, candidate: candidate.encoded, operationId: crypto.randomUUID() };
+  let start;
+  try {
+    start = await client.POST('/v1/intent:prepare', { body: request, signal });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    start = await client.POST('/v1/intent:prepare', { body: request, signal });
+  }
+  requireSuccess(start.response, start.error);
+  const id = start.data?.preparationId;
+  if (!id || !digest.test(id)) invalidResult();
+  let state = start.data;
+  const expires = Date.parse(state?.expiresAt ?? '');
+  if (!Number.isFinite(expires)) invalidResult();
+  while (state?.state === 'pending' && Date.now() < expires) {
+    signal.throwIfAborted();
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    signal.throwIfAborted();
+    const { response, error, data }: {
+      response: Response; error?: unknown; data?: components['schemas']['switchyard.v1.PolicyPreparationView'];
+    } = await client.GET('/v1/intent/preparation', { params: { query: { ...scope, preparationId: id } }, signal });
+    requireSuccess(response, error);
+    if (data?.preparationId !== id) invalidResult();
+    state = data;
+  }
+  if (state?.state === 'ready') return;
+  if (state?.state === 'expired') throw new ControlError(409);
+  if (state?.state === 'failed') {
+    const code = state.failureCode === 'native-preflight-failed' ? 'native-preflight-failed' : state.failureCode || 'unsupported-capability';
+    throw new ControlError(412, { code });
+  }
+  throw new ControlError(504);
 }
 
 export async function submitIntent(current: CurrentIntent, candidate: Candidate, requestId: string, planHash?: string): Promise<Work> {
   const { data, error, response } = await client.POST('/v1/intent:submit', {
     body: {
-      tenantId: current.tenantId, resourceId: current.resourceId, expectedRevision: current.revision,
+      tenantId: current.tenantId, resourceId: current.resourceId,
       requestId, idempotencyKey: requestId, intentJson: candidate.encoded, planHash: planHash || undefined,
+      ...(current.revision === '0' ? { createIfAbsent: true } : { expectedRevision: current.revision }),
     },
   });
   requireSuccess(response, error);
@@ -312,7 +381,19 @@ function readInstallation(value: WireInstallation, submitted: string): Installat
       phase === 'superseded' && BigInt(observed) > BigInt(submitted) ||
       phase === 'awaiting' && BigInt(observed) < BigInt(submitted)
     )) {
-      nodes.push({ ...scope, phase, confirmedRevision: observed, observedDigest });
+      const at = node.nativeObservedAt;
+      const timestamp = typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : undefined;
+      let nativeHealth: NodeInstallation['nativeHealth'];
+      if (phase === 'confirmed') {
+        switch (node.nativeHealth) {
+          case 'ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED': nativeHealth = 'unobserved'; break;
+          case 'ROLE_BINDING_NATIVE_HEALTH_FRESH': nativeHealth = timestamp ? 'fresh' : 'unknown'; break;
+          case 'ROLE_BINDING_NATIVE_HEALTH_STALE': nativeHealth = timestamp ? 'stale' : 'unknown'; break;
+          case 'ROLE_BINDING_NATIVE_HEALTH_UNKNOWN': nativeHealth = 'unknown'; break;
+        }
+      }
+      nodes.push({ ...scope, phase, confirmedRevision: observed, observedDigest, nativeHealth,
+        nativeObservedAt: nativeHealth && nativeHealth !== 'unobserved' ? timestamp : undefined });
     } else {
       nodes.push({ ...scope, phase: phase === 'awaiting' && observed === undefined && observedDigest === undefined && reason === undefined ? 'awaiting' : 'unknown' });
     }
@@ -321,7 +402,25 @@ function readInstallation(value: WireInstallation, submitted: string): Installat
   const aggregate = desired !== submitted ? 'superseded' : nodes.some(node => node.phase === 'conflicted') ? 'conflicted' :
     nodes.some(node => node.phase === 'unknown') ? 'unknown' :
     confirmed === nodes.length ? 'confirmed' : confirmed > 0 ? 'partial' : 'awaiting';
-  return { phase: installationPhase(value.phase) === aggregate ? aggregate : 'unknown', desiredRevision: desired, nodes };
+  const stages = readInstallationStages(value.stages, seen);
+  return { phase: installationPhase(value.phase) === aggregate ? aggregate : 'unknown', desiredRevision: desired, nodes, stages };
+}
+
+function readInstallationStages(input: WireInstallation['stages'], nodes: Set<string>): InstallationStage[] | undefined {
+  if (!Array.isArray(input) || !input.length || input.length > 128) return;
+  const output: InstallationStage[] = [];
+  const stages = new Set<string>();
+  for (const item of input) {
+    const { nodeId, namespaceId, stage, state, observedAt } = item;
+    const key = JSON.stringify([nodeId, namespaceId, stage]);
+    if (!nodeId || !namespaceId || !nodes.has(JSON.stringify([nodeId, namespaceId])) || stages.has(key) ||
+      (stage !== 'prepare-egress' && stage !== 'prepare-return' && stage !== 'protect-ingress' && stage !== 'activate-ingress') ||
+      (state !== 'waiting' && state !== 'running' && state !== 'unknown' && state !== 'confirmed') ||
+      (state === 'confirmed' ? !observedAt || !Number.isFinite(Date.parse(observedAt)) : !!observedAt)) return;
+    stages.add(key);
+    output.push({ nodeId, namespaceId, stage, state, observedAt: observedAt || undefined });
+  }
+  return output;
 }
 
 export async function logout(): Promise<void> {

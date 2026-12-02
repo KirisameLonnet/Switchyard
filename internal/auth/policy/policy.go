@@ -143,6 +143,9 @@ func readOperation(operation string) bool {
 		return false
 	}
 }
+
+// SupportsOperation reports whether the exact-grant model can represent the operation.
+func SupportsOperation(operation string) bool { return readOperation(operation) }
 func digest(snapshot Snapshot) string {
 	b, _ := json.Marshal(snapshot)
 	sum := sha256.Sum256(b)

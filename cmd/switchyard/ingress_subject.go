@@ -48,7 +48,7 @@ func (q ingressSubjectQuery) ReadSubject(ctx context.Context, principal inventor
 		}
 		return &inventory.SubjectRecord{
 			TenantID: record.TenantID, NodeID: record.NodeID, IngressPointID: record.IngressPointID,
-			SubjectID: record.SubjectID, Alias: record.Alias, State: inventory.Unmanaged,
+			SubjectID: record.SubjectID, Alias: record.Alias, AliasRevision: record.AliasRevision, State: inventory.Unmanaged,
 		}, nil
 	}
 	return nil, inventory.ErrSubjectAuthorizationUnavailable

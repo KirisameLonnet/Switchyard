@@ -31,7 +31,19 @@ func (q inventoryCatalogQuery) ReadCatalog(ctx context.Context, principal invent
 		if err != nil {
 			return empty, inventory.ErrSubjectAuthorizationUnavailable
 		}
-		view, err := q.store.ListInventoryCatalog(ctx, query, principal.ID, fence)
+		var view domain.InventoryCatalogView
+		if query.Kind == domain.InventoryCatalogEgresses {
+			access, accessErr := q.authorizer.ConsoleAccess(ctx, principal.ID, query.TenantID)
+			if errors.Is(accessErr, controller.ErrForbidden) || accessErr == nil && access.AuthorizationRevision != grant.Fence.Fence.Snapshot.PGRevision {
+				continue
+			}
+			if accessErr != nil {
+				return empty, inventory.ErrSubjectAuthorizationUnavailable
+			}
+			view, err = q.store.ListEgressCatalogWithRegistrations(ctx, query, principal.ID, fence, access)
+		} else {
+			view, err = q.store.ListInventoryCatalog(ctx, query, principal.ID, fence)
+		}
 		if errors.Is(err, controller.ErrAuthorizationChanged) {
 			continue
 		}

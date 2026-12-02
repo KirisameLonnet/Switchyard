@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+service TopologyLinkService {
+  rpc ListTopologyLinks(ListTopologyLinksRequest) returns (TopologyLinkCatalog) {
+    option (google.api.http) = { get: "/v1/topology-links" };
+  }
+}
+
+message ListTopologyLinksRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message TopologyLinkEndpoint {
+  string node_id = 1;
+  string namespace_id = 2;
+  string interface_name = 3;
+}
+
+message ObservedTopologyLink {
+  string id = 1;
+  string family = 2;
+  string kind = 3;
+  TopologyLinkEndpoint left = 4;
+  TopologyLinkEndpoint right = 5;
+  string verified_until = 6;
+}
+
+message TopologyLinkCatalog {
+  string tenant_id = 1;
+  repeated ObservedTopologyLink links = 2;
+}

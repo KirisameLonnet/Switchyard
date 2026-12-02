@@ -4,6 +4,8 @@
 const fs=require('node:fs'),net=require('node:net'),path=require('node:path');
 const {generateKeyPairSync,randomUUID}=require('node:crypto');
 const lab=process.env.SWITCHYARD_PERSONAL_LAB||'/var/tmp/swy-personal-1171';
+const assetPort=Number(process.env.SWITCHYARD_PERSONAL_ASSETS_PORT||18080);
+if(!Number.isInteger(assetPort)||assetPort<1024||assetPort>65535)throw Error('Invalid isolated asset port');
 const privateFile=path.join(lab,'company-egress-keys.json');
 function keypair(){const k=generateKeyPairSync('x25519');return{private:k.privateKey.export({format:'der',type:'pkcs8'}).subarray(-32).toString('base64'),public:k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('base64')}}
 const keys=fs.existsSync(privateFile)?JSON.parse(fs.readFileSync(privateFile)):Object.fromEntries(['proxy-a','proxy-b','home'].map(id=>[id,{pf:keypair(),relay:keypair(),peerUUID:randomUUID(),serverUUID:randomUUID()}]));
@@ -57,7 +59,7 @@ echo json_encode(['legacyFirewallPreserved'=>true,'operatorL3Exits'=>3]),"\\n";
 files['company-opnsense.php']=php;
 for(const [name,body]of Object.entries(files))fs.writeFileSync(path.join(lab,'media',name),body,{mode:0o600});
 fs.writeFileSync(path.join(lab,'company-egresses.json'),JSON.stringify(exits,null,2),{mode:0o600});
-async function command(node,command,timeout=180000){const socket=net.createConnection(path.join(lab,'control.sock'));socket.write(JSON.stringify({node,command,timeout})+'\n');let raw='';for await(const b of socket)raw+=b;const reply=JSON.parse(raw);fs.writeFileSync(path.join(lab,'company-'+node+'-transport.json'),raw,{mode:0o600});if(!reply.ok||reply.result.code)throw Error(node+': native transport operation failed; inspect the private transcript');return reply.result;}
+async function command(node,command,timeout=180000){const socket=net.createConnection(path.join(lab,'control.sock'));socket.write(JSON.stringify({node,command:command.replaceAll('http://10.0.2.2:18080','http://10.0.2.2:'+assetPort),timeout})+'\n');let raw='';for await(const b of socket)raw+=b;const reply=JSON.parse(raw);fs.writeFileSync(path.join(lab,'company-'+node+'-transport.json'),raw,{mode:0o600});if(!reply.ok||reply.result.code)throw Error(node+': native transport operation failed; inspect the private transcript');return reply.result;}
 async function main(){
  const stage=process.argv[2]||'generate';
  if(stage==='relays')await Promise.all(['relay-a','relay-b'].map(name=>command(name,`wget -q -O /tmp/company-egress.sh http://10.0.2.2:18080/company-${name}.sh && sh /tmp/company-egress.sh`)));

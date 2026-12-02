@@ -69,7 +69,7 @@ func runAuthorize(args []string, out io.Writer) error {
 		return err
 	}
 	admission := identityAdmission{pool: pool, active: store.CheckIdentityWriter}
-	release, err := admission.hold(ctx)
+	release, err := admission.holdAccessChange(ctx)
 	if err != nil {
 		return err
 	}

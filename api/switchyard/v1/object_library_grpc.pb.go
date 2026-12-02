@@ -29,7 +29,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Versioned address/source configuration. Publication never installs rules.
+// Versioned address, service and source configuration. Publication never installs rules.
 type ObjectLibraryServiceClient interface {
 	GetObjectLibrarySources(ctx context.Context, in *GetObjectLibrarySourcesRequest, opts ...grpc.CallOption) (*GetObjectLibrarySourcesResponse, error)
 	GetObjectLibrary(ctx context.Context, in *GetObjectLibraryRequest, opts ...grpc.CallOption) (*GetObjectLibraryResponse, error)
@@ -89,7 +89,7 @@ func (c *objectLibraryServiceClient) SubmitObjectLibrary(ctx context.Context, in
 // All implementations must embed UnimplementedObjectLibraryServiceServer
 // for forward compatibility.
 //
-// Versioned address/source configuration. Publication never installs rules.
+// Versioned address, service and source configuration. Publication never installs rules.
 type ObjectLibraryServiceServer interface {
 	GetObjectLibrarySources(context.Context, *GetObjectLibrarySourcesRequest) (*GetObjectLibrarySourcesResponse, error)
 	GetObjectLibrary(context.Context, *GetObjectLibraryRequest) (*GetObjectLibraryResponse, error)
@@ -232,6 +232,191 @@ var ObjectLibraryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SubmitObjectLibrary",
 			Handler:    _ObjectLibraryService_SubmitObjectLibrary_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "switchyard/v1/object_library.proto",
+}
+
+const (
+	ObjectLibraryLifecycleService_CreateObjectLibrary_FullMethodName      = "/switchyard.v1.ObjectLibraryLifecycleService/CreateObjectLibrary"
+	ObjectLibraryLifecycleService_GetObjectLibraryMetadata_FullMethodName = "/switchyard.v1.ObjectLibraryLifecycleService/GetObjectLibraryMetadata"
+	ObjectLibraryLifecycleService_RenameObjectLibrary_FullMethodName      = "/switchyard.v1.ObjectLibraryLifecycleService/RenameObjectLibrary"
+)
+
+// ObjectLibraryLifecycleServiceClient is the client API for ObjectLibraryLifecycleService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Manages names and initial registration. Configuration still uses the
+// ObjectLibraryService preview and publication workflow.
+type ObjectLibraryLifecycleServiceClient interface {
+	CreateObjectLibrary(ctx context.Context, in *CreateObjectLibraryRequest, opts ...grpc.CallOption) (*ObjectLibraryMetadata, error)
+	GetObjectLibraryMetadata(ctx context.Context, in *GetObjectLibraryMetadataRequest, opts ...grpc.CallOption) (*ObjectLibraryMetadata, error)
+	RenameObjectLibrary(ctx context.Context, in *RenameObjectLibraryRequest, opts ...grpc.CallOption) (*ObjectLibraryMetadata, error)
+}
+
+type objectLibraryLifecycleServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewObjectLibraryLifecycleServiceClient(cc grpc.ClientConnInterface) ObjectLibraryLifecycleServiceClient {
+	return &objectLibraryLifecycleServiceClient{cc}
+}
+
+func (c *objectLibraryLifecycleServiceClient) CreateObjectLibrary(ctx context.Context, in *CreateObjectLibraryRequest, opts ...grpc.CallOption) (*ObjectLibraryMetadata, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ObjectLibraryMetadata)
+	err := c.cc.Invoke(ctx, ObjectLibraryLifecycleService_CreateObjectLibrary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *objectLibraryLifecycleServiceClient) GetObjectLibraryMetadata(ctx context.Context, in *GetObjectLibraryMetadataRequest, opts ...grpc.CallOption) (*ObjectLibraryMetadata, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ObjectLibraryMetadata)
+	err := c.cc.Invoke(ctx, ObjectLibraryLifecycleService_GetObjectLibraryMetadata_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *objectLibraryLifecycleServiceClient) RenameObjectLibrary(ctx context.Context, in *RenameObjectLibraryRequest, opts ...grpc.CallOption) (*ObjectLibraryMetadata, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ObjectLibraryMetadata)
+	err := c.cc.Invoke(ctx, ObjectLibraryLifecycleService_RenameObjectLibrary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ObjectLibraryLifecycleServiceServer is the server API for ObjectLibraryLifecycleService service.
+// All implementations must embed UnimplementedObjectLibraryLifecycleServiceServer
+// for forward compatibility.
+//
+// Manages names and initial registration. Configuration still uses the
+// ObjectLibraryService preview and publication workflow.
+type ObjectLibraryLifecycleServiceServer interface {
+	CreateObjectLibrary(context.Context, *CreateObjectLibraryRequest) (*ObjectLibraryMetadata, error)
+	GetObjectLibraryMetadata(context.Context, *GetObjectLibraryMetadataRequest) (*ObjectLibraryMetadata, error)
+	RenameObjectLibrary(context.Context, *RenameObjectLibraryRequest) (*ObjectLibraryMetadata, error)
+	mustEmbedUnimplementedObjectLibraryLifecycleServiceServer()
+}
+
+// UnimplementedObjectLibraryLifecycleServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedObjectLibraryLifecycleServiceServer struct{}
+
+func (UnimplementedObjectLibraryLifecycleServiceServer) CreateObjectLibrary(context.Context, *CreateObjectLibraryRequest) (*ObjectLibraryMetadata, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateObjectLibrary not implemented")
+}
+func (UnimplementedObjectLibraryLifecycleServiceServer) GetObjectLibraryMetadata(context.Context, *GetObjectLibraryMetadataRequest) (*ObjectLibraryMetadata, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetObjectLibraryMetadata not implemented")
+}
+func (UnimplementedObjectLibraryLifecycleServiceServer) RenameObjectLibrary(context.Context, *RenameObjectLibraryRequest) (*ObjectLibraryMetadata, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RenameObjectLibrary not implemented")
+}
+func (UnimplementedObjectLibraryLifecycleServiceServer) mustEmbedUnimplementedObjectLibraryLifecycleServiceServer() {
+}
+func (UnimplementedObjectLibraryLifecycleServiceServer) testEmbeddedByValue() {}
+
+// UnsafeObjectLibraryLifecycleServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ObjectLibraryLifecycleServiceServer will
+// result in compilation errors.
+type UnsafeObjectLibraryLifecycleServiceServer interface {
+	mustEmbedUnimplementedObjectLibraryLifecycleServiceServer()
+}
+
+func RegisterObjectLibraryLifecycleServiceServer(s grpc.ServiceRegistrar, srv ObjectLibraryLifecycleServiceServer) {
+	// If the following call pancis, it indicates UnimplementedObjectLibraryLifecycleServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ObjectLibraryLifecycleService_ServiceDesc, srv)
+}
+
+func _ObjectLibraryLifecycleService_CreateObjectLibrary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateObjectLibraryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ObjectLibraryLifecycleServiceServer).CreateObjectLibrary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ObjectLibraryLifecycleService_CreateObjectLibrary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ObjectLibraryLifecycleServiceServer).CreateObjectLibrary(ctx, req.(*CreateObjectLibraryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ObjectLibraryLifecycleService_GetObjectLibraryMetadata_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetObjectLibraryMetadataRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ObjectLibraryLifecycleServiceServer).GetObjectLibraryMetadata(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ObjectLibraryLifecycleService_GetObjectLibraryMetadata_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ObjectLibraryLifecycleServiceServer).GetObjectLibraryMetadata(ctx, req.(*GetObjectLibraryMetadataRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ObjectLibraryLifecycleService_RenameObjectLibrary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenameObjectLibraryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ObjectLibraryLifecycleServiceServer).RenameObjectLibrary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ObjectLibraryLifecycleService_RenameObjectLibrary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ObjectLibraryLifecycleServiceServer).RenameObjectLibrary(ctx, req.(*RenameObjectLibraryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// ObjectLibraryLifecycleService_ServiceDesc is the grpc.ServiceDesc for ObjectLibraryLifecycleService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ObjectLibraryLifecycleService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "switchyard.v1.ObjectLibraryLifecycleService",
+	HandlerType: (*ObjectLibraryLifecycleServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CreateObjectLibrary",
+			Handler:    _ObjectLibraryLifecycleService_CreateObjectLibrary_Handler,
+		},
+		{
+			MethodName: "GetObjectLibraryMetadata",
+			Handler:    _ObjectLibraryLifecycleService_GetObjectLibraryMetadata_Handler,
+		},
+		{
+			MethodName: "RenameObjectLibrary",
+			Handler:    _ObjectLibraryLifecycleService_RenameObjectLibrary_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

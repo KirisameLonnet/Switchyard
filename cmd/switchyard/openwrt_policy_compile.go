@@ -24,8 +24,15 @@ func runCompileOpenWrtPolicy(args []string, out io.Writer) error {
 	if readAuthorizeInput(modelFile.value, &model, 1<<20) != nil {
 		return errors.New("invalid native OpenWrt policy model")
 	}
-	analysis, err := loadIntent(tenant.value, "openwrt-policy-draft", intentFile.value)
+	input, err := loadIntentSnapshot("openwrt-policy-draft", intentFile.value)
 	if err != nil {
+		return err
+	}
+	analysis, err := compiler.AnalyzePolicyDraftSnapshot(tenant.value, input)
+	if err != nil {
+		return err
+	}
+	if err := compiler.ValidateOpenWrtDNSIntent(analysis, model); err != nil {
 		return err
 	}
 	program, err := compiler.CompileOpenWrtPolicyProgram(tenant.value, analysis.Resolved.Policy, model)

@@ -295,6 +295,14 @@ func (e RoutedExecutor) authorizedLinuxProtection(raw []byte, permit domain.Rout
 	if err != nil || artifact.Linux == nil {
 		return domain.LinuxRoutedProgram{}, domain.ErrRouteStagePermit
 	}
+	if artifact.Linux.DNS != nil {
+		if permit.Assignment.PredecessorDigest != "" {
+			return domain.LinuxRoutedProgram{}, linuxnft.ErrLinuxDNSBinding
+		}
+		if _, _, err := e.linuxStageDNSPlan(artifact.Linux); err != nil {
+			return domain.LinuxRoutedProgram{}, err
+		}
+	}
 	program := artifact.Linux.Program
 	if !program.GuardNextHop || !stageLeaseMatchesChain(e.Leases.Prerouting, program.Prerouting) ||
 		!stageLeaseMatchesChain(e.Leases.Forwarding, program.Forwarding) {

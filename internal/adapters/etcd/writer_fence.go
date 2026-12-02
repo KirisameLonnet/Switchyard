@@ -288,11 +288,19 @@ func (t *fencedTxn) Commit() (*clientv3.TxnResponse, error) {
 		observability.Event("authority", "independent_check_failed")
 		return nil, err
 	}
+	var enrollmentConditions []clientv3.Cmp
+	if enrollment := t.store.enrollment; enrollment != nil {
+		if !enrollment.live() {
+			return nil, domain.ErrNodeEnrollmentDenied
+		}
+		enrollmentConditions = enrollment.guards
+	}
 	ctx, cancel := context.WithTimeout(t.ctx, 2*time.Second)
 	defer cancel()
 	key := writerHeadKey(t.store.root)
-	response, err := t.store.client.Txn(ctx).If(clientv3.Compare(clientv3.Value(key), "=", fence.digest),
-		clientv3.Compare(clientv3.LeaseValue(key), "=", 0)).
+	conditions := []clientv3.Cmp{clientv3.Compare(clientv3.Value(key), "=", fence.digest),
+		clientv3.Compare(clientv3.LeaseValue(key), "=", 0)}
+	response, err := t.store.client.Txn(ctx).If(append(conditions, enrollmentConditions...)...).
 		Then(clientv3.OpTxn(t.compare, t.success, t.failure)).Commit()
 	if err != nil {
 		return nil, err

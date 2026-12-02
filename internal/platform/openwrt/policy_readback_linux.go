@@ -15,7 +15,18 @@ func matchesPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4
 }
 
 func verifyPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4ChainDump) error {
-	forwardRules, preRules, err := compiler.RenderLinuxHostRouteNFT(p.Routing)
+	if p.RemovalOf != "" {
+		if compiler.ValidateOpenWrtPolicy(p) != nil || !emptyFW4PolicyChain(forward, p.Routing.Forwarding.Chain) ||
+			!emptyFW4PolicyChain(classifier, p.Routing.Prerouting.Chain) {
+			return ErrFW4RoutedReadback
+		}
+		return nil
+	}
+	program, err := compiler.OpenWrtEffectiveRouting(p)
+	if err != nil {
+		return err
+	}
+	forwardRules, preRules, err := compiler.RenderLinuxHostRouteNFT(program)
 	if err != nil {
 		return err
 	}
@@ -112,4 +123,12 @@ func verifyPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4C
 		return err
 	}
 	return check(preRules, classifier, true)
+}
+
+func emptyFW4PolicyChain(dump fw4ChainDump, name string) bool {
+	if len(dump.Entries) != 2 || dump.Entries[0].Chain != nil || dump.Entries[0].Rule != nil || dump.Entries[1].Rule != nil {
+		return false
+	}
+	chain := dump.Entries[1].Chain
+	return chain != nil && chain.Table == "fw4" && chain.Name == name && chain.Family == "inet" && chain.Hook == "" && chain.Priority == nil
 }

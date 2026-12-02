@@ -110,6 +110,10 @@ func PreparePolicy(ctx context.Context, candidate PolicyCandidate) (PolicyPrepar
 	if err != nil || observationDigest(original) != before.DefinitionsDigest {
 		return empty, errors.Join(ErrChanged, err)
 	}
+	dns, err := prepareOpenWrtPolicyDNS(ctx, candidate.Program.DNS, original)
+	if err != nil {
+		return empty, err
+	}
 	chains, err := observeRoutedChains(ctx, candidate.Program.Lease)
 	if err != nil {
 		return empty, err
@@ -132,7 +136,7 @@ func PreparePolicy(ctx context.Context, candidate PolicyCandidate) (PolicyPrepar
 	return PolicyPreparation{SchemaVersion: PolicyPreparationVersion, Candidate: candidate, Expected: priorFW4BlockState(after),
 		ClassifierJumpDigest: classifier.JumpDigest, ClassifierDigest: classifier.ActiveDigest, RoutingDigest: paths,
 		CandidateDefinitionsDigest: observationDigest(fragment), CandidateFW4Digest: observationDigest(ruleset), OriginalDefinitions: original,
-		PriorForwardDigest: chains.result.ForwardDigest, PriorClassifierDigest: chains.result.ClassifierDigest}, nil
+		PriorForwardDigest: chains.result.ForwardDigest, PriorClassifierDigest: chains.result.ClassifierDigest, DNS: dns}, nil
 }
 
 func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4ForwardObservation, string, error) {

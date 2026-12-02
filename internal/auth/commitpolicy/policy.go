@@ -144,8 +144,17 @@ func digest(snapshot Snapshot) string {
 func PolicyDigest() string { return PolicyDigestForSchema(SnapshotSchema) }
 
 func knownMutation(operation string) bool {
-	return operation == OperationCommitIntent || operation == domain.AuthOperationInventoryConfirm
+	switch operation {
+	case OperationCommitIntent, domain.AuthOperationInventoryConfirm, domain.AuthOperationInventoryRegisterClient,
+		domain.AuthOperationNodeEnrollment, domain.AuthOperationTenantManage, domain.AuthOperationInventoryRenameSubject:
+		return true
+	default:
+		return false
+	}
 }
+
+// SupportsOperation reports whether the exact-grant model can represent the operation.
+func SupportsOperation(operation string) bool { return knownMutation(operation) }
 
 func policyModule(schema string) string {
 	switch schema {

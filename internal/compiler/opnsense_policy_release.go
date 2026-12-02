@@ -14,6 +14,12 @@ func readOPNsensePolicyObservations(tenant string, byKind map[domain.SnapshotKin
 		return c.Preparation, ErrCompile
 	}
 	m := c.Preparation.Program.Model
+	if m.RemovalOf != "" {
+		if inventory.Ingress == nil || len(inventory.Ingress) != 0 {
+			return c.Preparation, ErrCompile
+		}
+		return c.Preparation, nil
+	}
 	blocks, err := classifyBlockIngress(tenant, inventory.Ingress)
 	if err != nil {
 		return c.Preparation, err
@@ -63,8 +69,11 @@ func compileOPNsensePolicyRelease(tenant string, inputs domain.SnapshotManifest,
 		return empty, err
 	}
 	program, err := CompileOPNsensePolicyProgram(tenant, ir.Policy, p.Program.Model)
-	if err != nil || !reflect.DeepEqual(program, p.Program) {
-		return empty, ErrInvalidPlan
+	if err != nil {
+		return empty, err
+	}
+	if !reflect.DeepEqual(program, p.Program) {
+		return empty, CompileDiagnostic{Code: "native-preparation-required", Details: "candidate requires a new OPNsense native preflight"}
 	}
 	steps, err := opnsensePolicySteps(p)
 	if err != nil {
@@ -76,7 +85,7 @@ func compileOPNsensePolicyRelease(tenant string, inputs domain.SnapshotManifest,
 		return empty, err
 	}
 	plan := OPNsenseNativePlan{NodeID: program.Model.NodeID, NamespaceID: program.Model.NamespaceID, Policy: &p}
-	for _, s := range program.Model.Sources {
+	for _, s := range opnsensePolicyPlanSources(p) {
 		plan.ManagedIngress = append(plan.ManagedIngress, OPNsenseManagedIngress{SubjectID: s.SubjectID, Device: s.Device, Source: s.Source.Addr()})
 	}
 	return OPNsenseRouteCompilation{SchemaVersion: OPNsensePolicyReleaseSchema, Inputs: inputs, IR: ir, NativePlans: []OPNsenseNativePlan{plan}, Steps: id.Steps, PlanHash: id.Hash}, nil
@@ -113,13 +122,21 @@ func validOPNsensePolicyPlan(p OPNsenseNativePlan, tenant string) bool {
 		return false
 	}
 	m := p.Policy.Program.Model
-	if m.TenantID != tenant || m.NodeID != p.NodeID || m.NamespaceID != p.NamespaceID || len(p.ManagedIngress) != len(m.Sources) {
+	sources := opnsensePolicyPlanSources(*p.Policy)
+	if m.TenantID != tenant || m.NodeID != p.NodeID || m.NamespaceID != p.NamespaceID || len(p.ManagedIngress) != len(sources) {
 		return false
 	}
-	for i, s := range m.Sources {
+	for i, s := range sources {
 		if p.ManagedIngress[i] != (OPNsenseManagedIngress{SubjectID: s.SubjectID, Device: s.Device, Source: s.Source.Addr()}) {
 			return false
 		}
 	}
 	return true
+}
+
+func opnsensePolicyPlanSources(p domain.OPNsensePolicyPreparation) []domain.OPNsensePolicySource {
+	if p.Removal != nil {
+		return p.Removal.Predecessor.Model.Sources
+	}
+	return p.Program.Model.Sources
 }

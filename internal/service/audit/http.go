@@ -20,7 +20,7 @@ func RegisterHTTP(server *khttp.Server, service *Service) error {
 	}
 	route := server.Route("/")
 	route.GET("/v1/audit/events", func(ctx khttp.Context) error {
-		values, err := auditQuery(ctx, "pageSize", "pageToken")
+		values, err := auditQuery(ctx, "pageSize", "pageToken", "subjectId", "nodeId", "policyResourceId", "actorId", "from", "to", "result")
 		if err != nil {
 			return err
 		}
@@ -32,6 +32,15 @@ func RegisterHTTP(server *khttp.Server, service *Service) error {
 			}
 		}
 		in := &v1.ListAuditEventsRequest{TenantId: values.Get("tenantId"), ResourceId: values.Get("resourceId"), PageSize: uint32(size), PageToken: values.Get("pageToken")}
+		in.SubjectId, in.NodeId, in.PolicyResourceId = values.Get("subjectId"), values.Get("nodeId"), values.Get("policyResourceId")
+		in.ActorId, in.From, in.To = values.Get("actorId"), values.Get("from"), values.Get("to")
+		if values.Has("result") {
+			result, known := v1.AuditResult_value[values.Get("result")]
+			if !known || result == 0 {
+				return invalid()
+			}
+			in.Result = v1.AuditResult(result)
+		}
 		khttp.SetOperation(ctx, v1.OperationAuditServiceListAuditEvents)
 		result, err := ctx.Middleware(func(ctx context.Context, request any) (any, error) {
 			return service.ListAuditEvents(ctx, request.(*v1.ListAuditEventsRequest))

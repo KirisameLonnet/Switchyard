@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"reflect"
+	"slices"
 	"syscall"
 	"time"
 
@@ -23,17 +25,20 @@ import (
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/adapters/etcd"
 	"switchyard/internal/agent"
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/opnsense"
 )
 
 type opnsenseFollowConfig struct {
-	Authority  blockAuthorityConfig       `json:"authority"`
-	Scope      domain.NodeRecoveryScope   `json:"scope"`
-	Leases     []domain.OPNsenseRuleLease `json:"leases"`
-	Management opnsense.ManagementPath    `json:"management"`
-	SigningKey string                     `json:"signingKey"`
-	Receipt    nodeReceiptEndpoint        `json:"receipt"`
+	Authority         blockAuthorityConfig        `json:"authority"`
+	Scope             domain.NodeRecoveryScope    `json:"scope"`
+	Leases            []domain.OPNsenseRuleLease  `json:"leases"`
+	Management        opnsense.ManagementPath     `json:"management"`
+	SigningKey        string                      `json:"signingKey"`
+	Receipt           nodeReceiptEndpoint         `json:"receipt"`
+	DevicePolicyModel *domain.OPNsensePolicyModel `json:"devicePolicyModel,omitempty"`
+	PolicyResourceID  string                      `json:"policyResourceId,omitempty"`
 }
 
 type opnsenseFollowEvent struct {
@@ -96,7 +101,98 @@ func runNodeOPNsenseFollow(args []string, out io.Writer) error {
 	follower := opnsenseFollower{config: config, authority: authority, intent: intent, feed: feed,
 		key: key, signer: domain.NodeRecoverySigner{Scope: config.Scope, PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))},
 		receiver: v1.NewRoutedReceiptServiceClient(receiver), output: json.NewEncoder(out)}
+	stopPreparation := startPolicyPreparationFollower(ctx, follower.receiver, config.Scope, config.PolicyResourceID, key, follower.preparePolicy)
+	defer stopPreparation()
+	if config.DevicePolicyModel != nil && config.PolicyResourceID != "" {
+		worker, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			follower.verifyDevicePolicyTarget(worker)
+		}()
+		defer func() { stop(); <-done }()
+	}
 	return follower.run(ctx)
+}
+
+func (w *opnsenseFollower) verifyDevicePolicyTarget(ctx context.Context) {
+	model := *w.config.DevicePolicyModel
+	if model.TenantID != w.config.Scope.TenantID || model.NodeID != w.config.Scope.NodeID || model.NamespaceID != w.config.Scope.NamespaceID ||
+		!slices.Contains(w.config.Leases, domain.OPNsenseRuleLease{UUID: model.Lease.AnchorUUID, Lease: model.Lease.ID}) {
+		return
+	}
+	var observedID string
+	var result []byte
+	for ctx.Err() == nil {
+		read, cancel := context.WithTimeout(ctx, 6*time.Second)
+		response, err := w.receiver.PollDevicePolicyTarget(read, &v1.PollDevicePolicyTargetRequest{ResourceId: w.config.PolicyResourceID})
+		cancel()
+		wire := response.GetChallenge()
+		var challenge domain.DevicePolicyTargetChallenge
+		if err == nil && len(wire) > 0 && len(wire) < 8<<10 && json.Unmarshal(wire, &challenge) == nil &&
+			challenge.Scope == w.config.Scope && challenge.ResourceID == w.config.PolicyResourceID && challenge.LiveAt(time.Now()) {
+			canonical, marshalErr := json.Marshal(challenge)
+			if marshalErr == nil && bytes.Equal(wire, canonical) {
+				if challenge.ID != observedID {
+					preflight, stop := context.WithTimeout(ctx, 45*time.Second)
+					proof, err := agent.ReportableOPNsenseDevicePolicyTarget(preflight, challenge, model, w.key)
+					stop()
+					if err == nil {
+						result, _ = json.Marshal(proof)
+						observedID = challenge.ID
+					}
+				}
+				if observedID == challenge.ID && len(result) != 0 {
+					report, stop := context.WithTimeout(ctx, 6*time.Second)
+					_, _ = w.receiver.ReportDevicePolicyTarget(report, &v1.ReportDevicePolicyTargetRequest{SignedResult: result})
+					stop()
+				}
+			}
+		}
+		waitRoutedRetry(ctx, 3*time.Second)
+	}
+}
+
+func (w *opnsenseFollower) preparePolicy(ctx context.Context, job domain.PolicyPreparationJob, resolved domain.ResolvedPolicy) ([]byte, string) {
+	if len(job.DevicePolicy) != 0 {
+		projection, err := compiler.DecodeDevicePolicyPreparation(job)
+		if err != nil || projection.OPNsense == nil {
+			return nil, "unsupported-capability"
+		}
+		model := projection.OPNsense.Model
+		lease := domain.OPNsenseRuleLease{UUID: model.Lease.AnchorUUID, Lease: model.Lease.ID}
+		if !slices.Contains(w.config.Leases, lease) {
+			return nil, "unsupported-capability"
+		}
+		preparation, err := agent.PrepareOPNsenseDevicePolicy(ctx, resolved, *projection.OPNsense, job.BaseRevision != 0)
+		if err != nil {
+			return nil, "native-preflight-failed"
+		}
+		raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema, Preparation: preparation})
+		if err != nil {
+			return nil, "native-preflight-failed"
+		}
+		return raw, ""
+	}
+	var baseline compiler.OPNsensePolicyCapabilities
+	if json.Unmarshal(job.Baseline.Capabilities.Content, &baseline) != nil || baseline.SchemaVersion != compiler.OPNsensePolicyCapabilitiesSchema {
+		return nil, "unsupported-capability"
+	}
+	model := baseline.Preparation.Program.Model
+	lease := domain.OPNsenseRuleLease{UUID: model.Lease.AnchorUUID, Lease: model.Lease.ID}
+	if model.TenantID != w.config.Scope.TenantID || model.NodeID != w.config.Scope.NodeID ||
+		model.NamespaceID != w.config.Scope.NamespaceID || !slices.Contains(w.config.Leases, lease) {
+		return nil, "unsupported-capability"
+	}
+	prepared, err := agent.PrepareOPNsensePolicyCandidate(ctx, resolved, model)
+	if err != nil {
+		return nil, "native-preflight-failed"
+	}
+	raw, err := json.Marshal(compiler.OPNsensePolicyCapabilities{SchemaVersion: compiler.OPNsensePolicyCapabilitiesSchema, Preparation: prepared})
+	if err != nil {
+		return nil, "native-preflight-failed"
+	}
+	return raw, ""
 }
 
 func (w *opnsenseFollower) run(ctx context.Context) error {
@@ -148,15 +244,41 @@ func (w *opnsenseFollower) run(ctx context.Context) error {
 }
 
 func (w *opnsenseFollower) install(ctx context.Context, req etcd.OPNsensePlanRequest) error {
+	return w.policyRunner().install(ctx, req, func(ctx context.Context) (etcd.OPNsenseAssignment, error) {
+		return w.authority.ReadOPNsensePlan(ctx, w.intent, w.config.Authority.Intent.Root, req)
+	})
+}
+
+func (w *opnsenseFollower) observe(ctx context.Context, req etcd.OPNsensePlanRequest) (string, error) {
+	return w.policyRunner().observe(ctx, func(ctx context.Context) (etcd.ConfirmedOPNsenseAssignment, error) {
+		return w.authority.ReadConfirmedOPNsensePlan(ctx, w.intent, w.config.Authority.Intent.Root, req)
+	})
+}
+
+type opnsensePolicyRunner struct {
+	authority  string
+	management opnsense.ManagementPath
+	key        ed25519.PrivateKey
+	signer     domain.NodeRecoverySigner
+	receiver   v1.RoutedReceiptServiceClient
+}
+
+func (w *opnsenseFollower) policyRunner() opnsensePolicyRunner {
+	return opnsensePolicyRunner{authority: w.config.Authority.Recovery.AuthorityID, management: w.config.Management,
+		key: w.key, signer: w.signer, receiver: w.receiver}
+}
+
+func (w opnsensePolicyRunner) install(ctx context.Context, req etcd.OPNsensePlanRequest,
+	readAssignment func(context.Context) (etcd.OPNsenseAssignment, error),
+) error {
 	read, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	auth := w.config.Authority
 	receipt, found, err := agent.ReadOPNsenseReceipt()
 	if err != nil {
 		return err
 	}
 	if found {
-		if receipt.Verify(auth.Recovery.AuthorityID, w.signer) != nil || receipt.Installation.Permit.NodeFence > req.NodeFence {
+		if receipt.Verify(w.authority, w.signer) != nil || receipt.Installation.Permit.NodeFence > req.NodeFence {
 			return domain.ErrOPNsenseReceipt
 		}
 		if receipt.Installation.Permit.NodeFence == req.NodeFence {
@@ -168,8 +290,8 @@ func (w *opnsenseFollower) install(ctx context.Context, req etcd.OPNsensePlanReq
 		}
 	}
 	var permit domain.OPNsensePlanPermit
-	result, err := agent.ApplyOPNsenseGateway(read, w.config.Management, func(ctx context.Context) (agent.OPNsenseAssignment, error) {
-		assignment, err := w.authority.ReadOPNsensePlan(ctx, w.intent, auth.Intent.Root, req)
+	result, err := agent.ApplyOPNsenseGateway(read, w.management, func(ctx context.Context) (agent.OPNsenseAssignment, error) {
+		assignment, err := readAssignment(ctx)
 		if err != nil {
 			return agent.OPNsenseAssignment{}, err
 		}
@@ -179,7 +301,7 @@ func (w *opnsenseFollower) install(ctx context.Context, req etcd.OPNsensePlanReq
 	if err != nil {
 		return err
 	}
-	receipt, err = signOPNsenseApply(auth.Recovery.AuthorityID, permit, result, w.key)
+	receipt, err = signOPNsenseApply(w.authority, permit, result, w.key)
 	if err != nil {
 		return err
 	}
@@ -189,7 +311,7 @@ func (w *opnsenseFollower) install(ctx context.Context, req etcd.OPNsensePlanReq
 	return w.reportReceipt(ctx, receipt)
 }
 
-func (w *opnsenseFollower) reportReceipt(ctx context.Context, receipt domain.SignedOPNsenseInstallation) error {
+func (w opnsensePolicyRunner) reportReceipt(ctx context.Context, receipt domain.SignedOPNsenseInstallation) error {
 	raw, err := json.Marshal(receipt)
 	if err != nil {
 		return err
@@ -200,13 +322,12 @@ func (w *opnsenseFollower) reportReceipt(ctx context.Context, receipt domain.Sig
 	return err
 }
 
-func (w *opnsenseFollower) observe(ctx context.Context, req etcd.OPNsensePlanRequest) (string, error) {
-	auth := w.config.Authority
+func (w opnsensePolicyRunner) observe(ctx context.Context, readAssignment func(context.Context) (etcd.ConfirmedOPNsenseAssignment, error)) (string, error) {
 	read, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	var receipt domain.SignedOPNsenseInstallation
-	result, err := agent.ObserveConfirmedOPNsenseGateway(read, w.config.Management, func(ctx context.Context) (agent.OPNsenseConfirmation, error) {
-		confirmed, err := w.authority.ReadConfirmedOPNsensePlan(ctx, w.intent, auth.Intent.Root, req)
+	result, err := agent.ObserveConfirmedOPNsenseGateway(read, w.management, func(ctx context.Context) (agent.OPNsenseConfirmation, error) {
+		confirmed, err := readAssignment(ctx)
 		if err != nil {
 			return agent.OPNsenseConfirmation{}, err
 		}
@@ -221,7 +342,7 @@ func (w *opnsenseFollower) observe(ctx context.Context, req etcd.OPNsensePlanReq
 		}
 		return "", err
 	}
-	value, err := signOPNsenseCurrent(auth.Recovery.AuthorityID, receipt, result, w.key)
+	value, err := signOPNsenseCurrent(w.authority, receipt, result, w.key)
 	if err != nil {
 		return "", err
 	}
@@ -235,8 +356,8 @@ func (w *opnsenseFollower) observe(ctx context.Context, req etcd.OPNsensePlanReq
 	return "ready", err
 }
 
-func (w *opnsenseFollower) reportConflict(ctx context.Context, receipt domain.SignedOPNsenseInstallation, conflict opnsense.GatewayObservationConflict) error {
-	if err := receipt.Verify(w.config.Authority.Recovery.AuthorityID, w.signer); err != nil {
+func (w opnsensePolicyRunner) reportConflict(ctx context.Context, receipt domain.SignedOPNsenseInstallation, conflict opnsense.GatewayObservationConflict) error {
+	if err := receipt.Verify(w.authority, w.signer); err != nil {
 		return err
 	}
 	p := receipt.Installation.Permit

@@ -17,7 +17,10 @@ func (e RoutedExecutor) PrepareLinuxRouteEgress(ctx context.Context, permit doma
 	if permit.Target.Platform != string(compiler.RoutePlatformLinux) || !e.stagedRouteLeasesMatch(permit.Target.Scope) {
 		return domain.SignedRouteStageReceipt{}, domain.ErrRouteStagePermit
 	}
-	return prepareReadOnlyRouteStage(ctx, e.JournalDirectory, domain.PrepareEgress, permit, key, authorize, e.observeLinuxRouteEgress)
+	return prepareRouteStage(ctx, e.JournalDirectory, domain.PrepareEgress, permit, key, authorize, e.observeLinuxRouteEgress,
+		func(ctx context.Context, journal *nodeJournal, artifact compiler.StagedRouteNodeArtifact) error {
+			return e.provisionLinuxMeshEgress(ctx, journal, permit, authorize, artifact)
+		})
 }
 
 func (e RoutedExecutor) RefreshLinuxRouteEgress(ctx context.Context, permit domain.RouteStagePermit, key ed25519.PrivateKey,

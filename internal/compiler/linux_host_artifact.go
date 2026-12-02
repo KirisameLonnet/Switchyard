@@ -224,7 +224,8 @@ func checkedHostNodeProgram(row LinuxHostNativePlan, tenant string) ([]domain.Na
 
 func checkHostNativeProgram(row LinuxHostNativePlan, tenant string) error {
 	p := row.Program
-	if !validPlanID(p.NodeID) || !validPlanID(p.NamespaceID) || !validPlanID(p.NFTVersion) || len(row.Paths) != len(p.Routes) || !validHostSNATs(row) {
+	if !validPlanID(p.NodeID) || !validPlanID(p.NamespaceID) || !validPlanID(p.NFTVersion) || len(row.Paths) != len(p.Routes) || !validHostSNATs(row) ||
+		slices.ContainsFunc(p.Routes, func(route domain.LinuxRouteSelection) bool { return route.DNSSet != "" }) {
 		return ErrInvalidPlan
 	}
 	forwarding, prerouting, err := RenderLinuxHostRouteNFT(p)

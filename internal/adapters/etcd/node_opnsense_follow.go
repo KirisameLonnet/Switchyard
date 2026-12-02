@@ -32,10 +32,13 @@ func NewOPNsenseNodeFeed(authority *NodeBlockAuthority, intent *clientv3.Client,
 	if authority == nil || authority.fence == nil || intent == nil || !validAuthorityPath(root) || !validOPNsenseRequest(req) {
 		return nil, ErrOPNsensePermit
 	}
-	key, _ := opnsenseAssignmentKeys(root, scope, "")
-	_, watermark := opnsenseReceiptKeys(root, scope, "")
-	return &OPNsenseNodeFeed{store: &Store{client: intent, root: root, writer: authority.fence},
-		scope: scope, leases: slices.Clone(leases), current: key, watermark: watermark}, nil
+	return newOPNsensePolicyFeed(&Store{client: intent, root: root, writer: authority.fence}, scope, leases), nil
+}
+
+func newOPNsensePolicyFeed(store *Store, scope domain.NodeRecoveryScope, leases []domain.OPNsenseRuleLease) *OPNsenseNodeFeed {
+	key, _ := opnsenseAssignmentKeys(store.root, scope, "")
+	_, watermark := opnsenseReceiptKeys(store.root, scope, "")
+	return &OPNsenseNodeFeed{store: store, scope: scope, leases: slices.Clone(leases), current: key, watermark: watermark}
 }
 
 // Read returns one candidate from the exact provisioned scope. A malformed or
@@ -62,7 +65,7 @@ func (f *OPNsenseNodeFeed) Read(ctx context.Context) (OPNsenseNodeCursor, error)
 	}
 	row, valid := decodeOPNsenseRecord(current, f.scope)
 	p := row.Permit
-	if !valid || !activeOPNsensePermitScope(p, s.writer.head) || !slices.Equal(f.leases, p.Leases) ||
+	if !valid || !activeOPNsensePermitScope(p, s.writer.head) || len(f.leases) != 0 && !slices.Equal(f.leases, p.Leases) ||
 		installed == nil && p.ExpectedCurrentRevision != 0 {
 		return empty, ErrOPNsensePermit
 	}

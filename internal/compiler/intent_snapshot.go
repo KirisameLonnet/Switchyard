@@ -41,6 +41,24 @@ func AnalyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot) (dom
 }
 
 func analyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot, pins []domain.IPRuleSourceVersion) (domain.IntentAnalysis, error) {
+	analysis, err := analyzePolicyDraftSnapshot(expectedTenant, snapshot, pins)
+	if err != nil {
+		return domain.IntentAnalysis{}, err
+	}
+	if err := ValidateDNSPolicyTarget(analysis, "", ""); err != nil {
+		return domain.IntentAnalysis{}, err
+	}
+	return analysis, nil
+}
+
+// AnalyzePolicyDraftSnapshot accepts exact DNS group references for editing.
+// A caller must not compile the ordinary Resolved policy into native rules
+// until its target can also emit the predicates in DNSConditions.
+func AnalyzePolicyDraftSnapshot(expectedTenant string, snapshot domain.Snapshot) (domain.IntentAnalysis, error) {
+	return analyzePolicyDraftSnapshot(expectedTenant, snapshot, nil)
+}
+
+func analyzePolicyDraftSnapshot(expectedTenant string, snapshot domain.Snapshot, pins []domain.IPRuleSourceVersion) (domain.IntentAnalysis, error) {
 	if strings.TrimSpace(expectedTenant) == "" {
 		return domain.IntentAnalysis{}, fmt.Errorf("expected tenant ID is required")
 	}
@@ -93,8 +111,27 @@ func analyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot, pins
 	if err != nil {
 		return domain.IntentAnalysis{}, fmt.Errorf("invalid grouped policy: %w", err)
 	}
-	diagnostics, err := analyzeIntentDiagnostics(doc, resolved)
-	if err != nil {
+	var conditions []domain.DNSRuleCondition
+	var groupsUsed []domain.PolicyServiceGroup
+	for _, rule := range doc.Rules {
+		if len(rule.Match.DestinationDomainGroups) != 0 {
+			conditions = append(conditions, domain.DNSRuleCondition{RuleID: rule.ID, Groups: rule.Match.DestinationDomainGroups})
+		}
+		if rule.Match.ServiceGroup != nil {
+			group, err := canonicalIntentServiceGroup(doc.TenantID, rule.Match)
+			if err != nil {
+				return domain.IntentAnalysis{}, err
+			}
+			groupsUsed = append(groupsUsed, group)
+		}
+	}
+	var diagnostics []domain.IntentDiagnostic
+	if len(conditions) == 0 {
+		diagnostics, err = analyzeIntentDiagnostics(doc, resolved)
+		if err != nil {
+			return domain.IntentAnalysis{}, err
+		}
+	} else if _, err := dnsConditions(resolved.Policy.Rules, conditions, expectedTenant); err != nil {
 		return domain.IntentAnalysis{}, err
 	}
 	return domain.IntentAnalysis{
@@ -102,6 +139,8 @@ func analyzeIntentSnapshot(expectedTenant string, snapshot domain.Snapshot, pins
 		Input:         domain.SnapshotRef{Kind: snapshot.Kind, Version: snapshot.Version, Digest: snapshot.Digest},
 		Resolved:      resolved,
 		Diagnostics:   diagnostics,
+		DNSConditions: conditions,
+		ServiceGroups: groupsUsed,
 	}, nil
 }
 
@@ -116,8 +155,8 @@ type intentDocument struct {
 
 type intentAction struct {
 	Kind         string    `json:"kind"`
-	Egress       *string   `json:"egress"`
-	Alternatives *[]string `json:"alternatives"`
+	Egress       *string   `json:"egress,omitempty"`
+	Alternatives *[]string `json:"alternatives,omitempty"`
 }
 
 type intentRule struct {
@@ -128,16 +167,18 @@ type intentRule struct {
 }
 
 type intentMatch struct {
-	Sources                []string         `json:"sources"`
-	SourceGroups           []intentGroupRef `json:"sourceGroups"`
-	NegateSources          bool             `json:"negateSources"`
-	Destinations           []string         `json:"destinations"`
-	DestinationGroups      []intentGroupRef `json:"destinationGroups"`
-	NegateDestinations     bool             `json:"negateDestinations"`
-	Protocols              []uint16         `json:"protocols"`
-	NegateProtocols        bool             `json:"negateProtocols"`
-	DestinationPorts       []intentPort     `json:"destinationPorts"`
-	NegateDestinationPorts bool             `json:"negateDestinationPorts"`
+	Sources                 []string                   `json:"sources,omitempty"`
+	SourceGroups            []intentGroupRef           `json:"sourceGroups,omitempty"`
+	NegateSources           bool                       `json:"negateSources,omitempty"`
+	Destinations            []string                   `json:"destinations,omitempty"`
+	DestinationGroups       []intentGroupRef           `json:"destinationGroups,omitempty"`
+	DestinationDomainGroups []domain.DNSGroupVersion   `json:"destinationDomainGroups,omitempty"`
+	NegateDestinations      bool                       `json:"negateDestinations,omitempty"`
+	Protocols               []uint16                   `json:"protocols,omitempty"`
+	NegateProtocols         bool                       `json:"negateProtocols,omitempty"`
+	DestinationPorts        []intentPort               `json:"destinationPorts,omitempty"`
+	NegateDestinationPorts  bool                       `json:"negateDestinationPorts,omitempty"`
+	ServiceGroup            *domain.PolicyServiceGroup `json:"serviceGroup,omitempty"`
 }
 
 type intentPort struct {
@@ -207,6 +248,18 @@ func (doc intentDocument) domainValues() (domain.GroupedPolicy, []domain.Address
 		for _, port := range rule.Match.DestinationPorts {
 			match.DestinationPorts = append(match.DestinationPorts, domain.PortRange{First: port.First, Last: port.Last})
 		}
+		if rule.Match.ServiceGroup != nil {
+			group, err := canonicalIntentServiceGroup(doc.TenantID, rule.Match)
+			if err != nil {
+				return domain.GroupedPolicy{}, nil, fmt.Errorf("rule %q service group: %w", rule.ID, err)
+			}
+			for _, protocol := range group.Definition.Protocols {
+				match.Protocols = append(match.Protocols, uint8(protocol))
+			}
+			for _, port := range group.Definition.DestinationPorts {
+				match.DestinationPorts = append(match.DestinationPorts, domain.PortRange{First: port.First, Last: port.Last})
+			}
+		}
 		grouped := domain.GroupedPolicyRule{Rule: domain.Rule{ID: rule.ID, Order: rule.Order, Match: match, Action: action}}
 		for _, ref := range rule.Match.SourceGroups {
 			grouped.SourceGroups = append(grouped.SourceGroups, domain.AddressGroupRef{TenantID: ref.TenantID, GroupID: ref.GroupID})
@@ -250,6 +303,7 @@ func (match intentMatch) validate() error {
 		(match.SourceGroups != nil && len(match.SourceGroups) == 0) ||
 		(match.Destinations != nil && len(match.Destinations) == 0) ||
 		(match.DestinationGroups != nil && len(match.DestinationGroups) == 0) ||
+		(match.DestinationDomainGroups != nil && len(match.DestinationDomainGroups) == 0) ||
 		(match.Protocols != nil && len(match.Protocols) == 0) ||
 		(match.DestinationPorts != nil && len(match.DestinationPorts) == 0) {
 		return fmt.Errorf("explicit match sets cannot be empty")
@@ -348,13 +402,19 @@ func intentSchema() *intentJSONSchema {
 	number := &intentJSONSchema{kind: intentNumber}
 	boolean := &intentJSONSchema{kind: intentBool}
 	ref := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "groupId": required(str)})
+	dnsRef := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "libraryId": required(str), "groupId": required(str),
+		"revision": required(str), "sha256": required(str)})
+	serviceRef := intentObjectSchema(map[string]intentJSONField{"tenantId": required(str), "libraryId": required(str),
+		"revision": required(str), "sha256": required(str), "definition": required(serviceGroupSchema())})
 	action := intentObjectSchema(map[string]intentJSONField{"kind": required(str), "egress": optional(str), "alternatives": optional(arrayOf(str))})
 	port := intentObjectSchema(map[string]intentJSONField{"first": required(number), "last": required(number)})
 	match := intentObjectSchema(map[string]intentJSONField{
 		"sources": optional(arrayOf(str)), "sourceGroups": optional(arrayOf(ref)), "negateSources": optional(boolean),
 		"destinations": optional(arrayOf(str)), "destinationGroups": optional(arrayOf(ref)), "negateDestinations": optional(boolean),
-		"protocols": optional(arrayOf(number)), "negateProtocols": optional(boolean),
+		"destinationDomainGroups": optional(arrayOf(dnsRef)),
+		"protocols":               optional(arrayOf(number)), "negateProtocols": optional(boolean),
 		"destinationPorts": optional(arrayOf(port)), "negateDestinationPorts": optional(boolean),
+		"serviceGroup": optional(serviceRef),
 	})
 	rule := intentObjectSchema(map[string]intentJSONField{"id": required(str), "order": required(number), "match": required(match), "action": required(action)})
 	member := intentObjectSchema(map[string]intentJSONField{"id": required(str), "prefix": optional(str), "group": optional(ref)})

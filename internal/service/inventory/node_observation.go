@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -21,6 +22,13 @@ type NodeObservationPrincipal struct {
 	Scope             domain.NodeRecoveryScope
 }
 
+type EnrolledObservationWriter interface {
+	ObservationWriter
+	LookupEnrolledNodeCertificate(context.Context, string) (domain.NodeEnrollment, error)
+	RecordEnrolledInventoryObservation(context.Context, string, domain.SignedInventoryObservation) error
+	LookupEnrolledNodeInventoryCursor(context.Context, string, domain.InventoryObservationScope, domain.InventorySource) (domain.InventoryObservationCursor, error)
+}
+
 type ObservationWriter interface {
 	RecordInventoryObservation(context.Context, domain.NodeRecoveryScope, domain.SignedInventoryObservation) error
 	LookupNodeInventoryCursor(context.Context, domain.InventoryObservationScope, domain.InventorySource) (domain.InventoryObservationCursor, error)
@@ -34,9 +42,9 @@ func (s *ObservationService) GetInventoryCursor(ctx context.Context, req *v1.Get
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, "node certificate required")
 	}
-	from, allowed := s.principals[principal.ID]
-	if !allowed {
-		return nil, status.Error(codes.PermissionDenied, "node inventory scope is not authorized")
+	from, digest, err := s.scope(ctx, principal.ID)
+	if err != nil {
+		return nil, err
 	}
 	if req == nil || len(req.ProtoReflect().GetUnknown()) != 0 {
 		return nil, status.Error(codes.InvalidArgument, "invalid inventory cursor scope")
@@ -46,7 +54,15 @@ func (s *ObservationService) GetInventoryCursor(ctx context.Context, req *v1.Get
 	if !scope.Valid() || !source.Valid() {
 		return nil, status.Error(codes.InvalidArgument, "invalid inventory cursor scope")
 	}
-	cursor, err := s.writer.LookupNodeInventoryCursor(ctx, scope, source)
+	var cursor domain.InventoryObservationCursor
+	if digest == "" {
+		cursor, err = s.writer.LookupNodeInventoryCursor(ctx, scope, source)
+	} else {
+		cursor, err = s.enrolled.LookupEnrolledNodeInventoryCursor(ctx, digest, scope, source)
+	}
+	if errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		return nil, status.Error(codes.PermissionDenied, "node inventory scope is not authorized")
+	}
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "inventory cursor is unavailable")
 	}
@@ -69,10 +85,19 @@ type ObservationService struct {
 	auth       Authenticator
 	writer     ObservationWriter
 	principals map[string]domain.NodeRecoveryScope
+	enrolled   EnrolledObservationWriter
 }
 
 func NewObservationService(auth Authenticator, writer ObservationWriter, nodes []NodeObservationPrincipal) (*ObservationService, error) {
-	if isNil(auth) || isNil(writer) || len(nodes) == 0 || len(nodes) > 1024 {
+	return newObservationService(auth, writer, nil, nodes)
+}
+
+func NewEnrolledObservationService(auth Authenticator, writer EnrolledObservationWriter, nodes []NodeObservationPrincipal) (*ObservationService, error) {
+	return newObservationService(auth, writer, writer, nodes)
+}
+
+func newObservationService(auth Authenticator, writer ObservationWriter, enrolled EnrolledObservationWriter, nodes []NodeObservationPrincipal) (*ObservationService, error) {
+	if isNil(auth) || isNil(writer) || isNil(enrolled) && len(nodes) == 0 || len(nodes) > 1024 {
 		return nil, errors.New("inventory node authentication, writer and scopes are required")
 	}
 	principals := make(map[string]domain.NodeRecoveryScope, len(nodes))
@@ -88,7 +113,7 @@ func NewObservationService(auth Authenticator, writer ObservationWriter, nodes [
 		}
 		principals[id] = node.Scope
 	}
-	return &ObservationService{auth: auth, writer: writer, principals: principals}, nil
+	return &ObservationService{auth: auth, writer: writer, principals: principals, enrolled: enrolled}, nil
 }
 
 func (s *ObservationService) RecordInventoryObservation(ctx context.Context, req *v1.RecordInventoryObservationRequest) (*v1.RecordInventoryObservationResponse, error) {
@@ -99,9 +124,9 @@ func (s *ObservationService) RecordInventoryObservation(ctx context.Context, req
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, "node certificate required")
 	}
-	scope, allowed := s.principals[principal.ID]
-	if !allowed {
-		return nil, status.Error(codes.PermissionDenied, "node inventory scope is not authorized")
+	scope, digest, err := s.scope(ctx, principal.ID)
+	if err != nil {
+		return nil, err
 	}
 	if req == nil || len(req.ProtoReflect().GetUnknown()) != 0 || len(req.GetSignedObservation()) == 0 || len(req.GetSignedObservation()) > InventoryEnvelopeLimit {
 		return nil, status.Error(codes.InvalidArgument, "invalid signed inventory observation")
@@ -118,11 +143,37 @@ func (s *ObservationService) RecordInventoryObservation(ctx context.Context, req
 	if scope != proof.Observation.Scope.NodeRecoveryScope {
 		return nil, status.Error(codes.PermissionDenied, "node inventory scope is not authorized")
 	}
-	if err := s.writer.RecordInventoryObservation(ctx, scope, proof); err != nil {
+	if digest == "" {
+		err = s.writer.RecordInventoryObservation(ctx, scope, proof)
+	} else {
+		err = s.enrolled.RecordEnrolledInventoryObservation(ctx, digest, proof)
+	}
+	if err != nil {
+		if errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+			return nil, status.Error(codes.PermissionDenied, "node inventory scope is not authorized")
+		}
 		if errors.Is(err, domain.ErrInventoryObservation) || errors.Is(err, domain.ErrInventorySequence) {
 			return nil, status.Error(codes.FailedPrecondition, "inventory observation verification failed")
 		}
 		return nil, status.Error(codes.Unavailable, "inventory observation could not be recorded")
 	}
 	return &v1.RecordInventoryObservationResponse{SnapshotHash: proof.Observation.SnapshotHash, Sequence: proof.Observation.Sequence}, nil
+}
+
+func (s *ObservationService) scope(ctx context.Context, principal string) (domain.NodeRecoveryScope, string, error) {
+	if scope, found := s.principals[principal]; found {
+		return scope, "", nil
+	}
+	digest, ok := strings.CutPrefix(principal, "mtls:v1:")
+	if !ok || isNil(s.enrolled) {
+		return domain.NodeRecoveryScope{}, "", status.Error(codes.PermissionDenied, "node inventory scope is not authorized")
+	}
+	record, err := s.enrolled.LookupEnrolledNodeCertificate(ctx, digest)
+	if errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		return domain.NodeRecoveryScope{}, "", status.Error(codes.PermissionDenied, "node inventory scope is not authorized")
+	}
+	if err != nil {
+		return domain.NodeRecoveryScope{}, "", status.Error(codes.Unavailable, "node inventory scope is unavailable")
+	}
+	return record.Scope, digest, nil
 }

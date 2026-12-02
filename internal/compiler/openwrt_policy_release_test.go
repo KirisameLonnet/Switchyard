@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"net/netip"
 	"strings"
-	"switchyard/internal/domain"
 	"testing"
+
+	"switchyard/internal/domain"
 )
 
 func TestOpenWrtPolicyPublicationBindsNativeWitnessAndIndividualSources(t *testing.T) {
@@ -35,7 +36,7 @@ func TestOpenWrtPolicyPublicationBindsNativeWitnessAndIndividualSources(t *testi
 		Candidate: domain.OpenWrtPolicyCandidate{NamespaceDevice: 4, NamespaceInode: 4026531840, Program: program, Paths: []domain.OpenWrtPolicyRouteLease{{IngressNetwork: "lan", Path: domain.OpenWrtNativeRouteLease{
 			Forward: m.Lease, EgressNetwork: "proxy", IPv4: &domain.OpenWrtPathSections{Lookup: "lookup", Terminal: "terminal", Route: "route"}, Reply: &domain.OpenWrtReplyPrefixes{IPv4: prefix("10.64.10.0/24")}, Native: domain.NativeRouteLease{
 				Device: 4, Inode: 4026531840, Ingress: "eth2", Egress: "tun0", Mark: 0x10000, Mask: 0xff0000, Table: 10001, LookupPriority: 80, TerminalPriority: 81, Packets: []domain.NativeRoutePacket{{Source: address("10.64.10.11"), Destination: address("203.0.113.20"), Gateway: address("172.19.0.2")}}}}}}}}
-	c := OpenWrtPolicyCapabilities{OpenWrtPolicyCapabilitiesSchema, m, p}
+	c := OpenWrtPolicyCapabilities{SchemaVersion: OpenWrtPolicyCapabilitiesSchema, Model: m, Preparation: p}
 	capRaw, _ := json.Marshal(c)
 	snapshot := func(k domain.SnapshotKind, raw []byte) domain.Snapshot {
 		return domain.Snapshot{Kind: k, Version: "v1", Digest: policyDigest(raw), Content: raw}
@@ -58,6 +59,60 @@ func TestOpenWrtPolicyPublicationBindsNativeWitnessAndIndividualSources(t *testi
 	if _, err := VerifyScopedOpenWrtPolicyArtifact(nodeRaw, scope, hash); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("prepared DNS release", func(t *testing.T) {
+		c := c
+		matcher, err := NewDNSDomainMatcher(domain.DNSDomainGroup{
+			Version: domain.DNSGroupVersion{TenantID: "tenant", LibraryID: "library", GroupID: "group", Revision: 1},
+			Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: "example.test"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		group := matcher.Group()
+		resolver := domain.DNSResolverScope{Node: scope, IngressPointID: "lan", ResolverID: "mosdns", Generation: 1}
+		c.Model.DNS = &domain.OpenWrtDNSPolicy{Scope: resolver, IngressDevice: "eth2", ResponseSequence: "response", TimeoutSeconds: 180,
+			ClientNetworks: []netip.Prefix{prefix("10.64.10.11/32")}, Group: group,
+			Routes: []domain.LinuxDNSBinding{{SubjectID: "client", RuleID: "route", Group: group.Version}}}
+		dnsProgram, err := CompileOpenWrtPolicyProgram("tenant", analysis.Resolved.Policy, c.Model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dnsFragment, err := RenderOpenWrtPolicy(dnsProgram)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Preparation.Candidate.Program = dnsProgram
+		c.Preparation.CandidateDefinitionsDigest = policyDigest(dnsFragment)
+		c.Preparation.DNS = &domain.OpenWrtDNSPreparation{ConfigFilename: "config.yaml", ConfigDigest: strings.Repeat("6", 64), OriginalDigest: strings.Repeat("7", 64), CandidateDigest: strings.Repeat("8", 64)}
+		capabilities, _ := json.Marshal(c)
+		ref, _ := json.Marshal(group.Version)
+		dnsIntent := strings.Replace(intent, `"destinations":`, `"destinationDomainGroups":[`+string(ref)+`],"destinations":`, 1)
+		dnsSnapshots := append([]domain.Snapshot(nil), snapshots...)
+		dnsSnapshots[0] = snapshot(domain.SnapshotIntent, []byte(dnsIntent))
+		dnsSnapshots[2] = snapshot(domain.SnapshotCapabilities, capabilities)
+		raw, planHash, err := CompileArtifact("tenant", OpenWrtPolicyReleaseCompiler, dnsSnapshots)
+		if err != nil || planHash == hash {
+			t.Fatalf("compile exact DNS intent: %v", err)
+		}
+		artifact, err := ProjectOpenWrtPolicyArtifact(raw, scope, planHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scoped, _ := json.Marshal(artifact)
+		if _, err := VerifyScopedOpenWrtPolicyArtifact(scoped, scope, planHash); err != nil {
+			t.Fatal(err)
+		}
+		otherRef := strings.Replace(string(ref), `"revision":"1"`, `"revision":"2"`, 1)
+		dnsSnapshots[0] = snapshot(domain.SnapshotIntent, []byte(strings.Replace(dnsIntent, string(ref), otherRef, 1)))
+		if _, _, err := CompileArtifact("tenant", OpenWrtPolicyReleaseCompiler, dnsSnapshots); !IsDNSPolicyCapabilityRejection(err) {
+			t.Fatalf("mismatched DNS group version: %v", err)
+		}
+		dnsSnapshots[2] = snapshots[2]
+		dnsSnapshots[0] = snapshot(domain.SnapshotIntent, []byte(dnsIntent))
+		if _, _, err := CompileArtifact("tenant", OpenWrtPolicyReleaseCompiler, dnsSnapshots); !IsDNSPolicyCapabilityRejection(err) {
+			t.Fatalf("DNS accepted without a native profile: %v", err)
+		}
+	})
 	// A native declaration change must change the identity even when policy
 	// semantics are identical. Neither a source swap nor unknown fields survive.
 	c.Preparation.RoutingDigest = strings.Repeat("5", 64)

@@ -4,17 +4,23 @@ import { Button, Collapse, Descriptions, Drawer, Form, Input, Select, Spin, Step
 import { ControlError, controlMessage } from '../api/control';
 import { emptyLibrary, getLibrary, getLibrarySources, libraryAccessLost, previewLibrary, sourceKey, submitLibrary,
   type LibraryConfig, type LibraryCurrent, type LibraryPreview, type LibrarySaved, type LibraryScope, type LibrarySource, type LibrarySources, type LibrarySubmission } from '../api/object-library';
+import { hasICMP, portRangeText, readServicePorts, serviceProtocols, serviceProtocolText, validServiceGroup, type ServiceGroup } from '../api/service-group';
 import { HashChip, InlineStateBanner, PlanHashFooter, StatusBadge, VersionTruthRail, type PlanState } from './clear-track';
 
 type Member = { id: string; kind: 'prefix' | 'group'; value: string };
-type Fields = { groups: { id: string; members: Member[] }[]; sources: string[] };
+type ServiceFields = { id: string; name: string; protocols: number[]; ports: string };
+type Fields = { groups: { id: string; members: Member[] }[]; sources: string[]; services: ServiceFields[] };
 type Reviewed = { preview: LibraryPreview; request: LibrarySubmission };
-type Props = { scope: LibraryScope; title: string; published: boolean; editable: boolean; onClose: () => void; onAccessLost: (error: unknown) => void; onLocked: (locked: boolean) => void };
+type Props = { scope: LibraryScope; title: string; section: 'address' | 'service'; published: boolean; editable: boolean; onClose: () => void; onAccessLost: (error: unknown) => void; onLocked: (locked: boolean) => void };
 const required = [{ required: true, whitespace: true, message: '请填写此项' }];
 const changes: Record<string, string> = { OBJECT_LIBRARY_CHANGE_KIND_ADDED: '新增', OBJECT_LIBRARY_CHANGE_KIND_UPDATED: '修改', OBJECT_LIBRARY_CHANGE_KIND_REMOVED: '删除' };
 const newMember = (): Member => ({ id: crypto.randomUUID(), kind: 'prefix', value: '' });
+const serviceSummary = (group?: ServiceGroup) => group ? <>
+  {serviceProtocolText(group.protocols)}
+  {!!group.destinationPorts?.length && <div>{group.destinationPorts.map(portRangeText).join('、')}</div>}
+</> : '—';
 
-export function ObjectWorkbench({ scope, title, published, editable, onClose, onAccessLost, onLocked }: Props) {
+export function ObjectWorkbench({ scope, title, section, published, editable, onClose, onAccessLost, onLocked }: Props) {
   const [form] = Form.useForm<Fields>();
   const [baseline, setBaseline] = useState<LibraryCurrent>();
   const [sources, setSources] = useState<LibrarySources>();
@@ -27,20 +33,27 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
   const [target, setTarget] = useState<LibraryCurrent>();
   const lifetime = useRef(new AbortController());
   const locked = !!busy || state === 'ack_unknown';
+  const serviceMode = section === 'service';
   const references = new Map<string, LibrarySource>();
   for (const source of baseline?.library.ruleSources ?? []) references.set(sourceKey(source), source);
   for (const source of sources?.sources ?? []) references.set(sourceKey(source.reference!), source.reference!);
   useEffect(() => { onLocked(locked); }, [locked, onLocked]);
   useEffect(() => {
     const abort = new AbortController(); lifetime.current = abort;
-    Promise.all([getLibrary(scope, abort.signal), getLibrarySources(scope, abort.signal)]).then(([current, catalog]) => {
+    Promise.all([getLibrary(scope, abort.signal), serviceMode ? undefined : getLibrarySources(scope, abort.signal)]).then(([current, catalog]) => {
       if (abort.signal.aborted) return;
       if (!current && published) throw new ControlError(404);
       setBaseline(current); setSources(catalog);
-      form.setFieldsValue({ groups: (current?.library.addressGroups ?? []).map(group => ({ id: group.id!, members: (group.members ?? []).map(member => ({ id: member.id!, kind: member.prefix !== undefined ? 'prefix' : 'group', value: member.prefix ?? member.groupId ?? '' })) })), sources: (current?.library.ruleSources ?? []).map(sourceKey) });
+      form.setFieldsValue({
+        groups: (current?.library.addressGroups ?? []).map(group => ({ id: group.id!, members: (group.members ?? []).map(member => ({ id: member.id!, kind: member.prefix !== undefined ? 'prefix' : 'group', value: member.prefix ?? member.groupId ?? '' })) })),
+        sources: (current?.library.ruleSources ?? []).map(sourceKey),
+        services: (current?.library.serviceGroups ?? []).map(group => ({
+          id: group.id, name: group.name, protocols: group.protocols, ports: (group.destinationPorts ?? []).map(portRangeText).join(', '),
+        })),
+      });
     }).catch(error => { if (!abort.signal.aborted) fail(error); }).finally(() => { if (!abort.signal.aborted) setBusy(undefined); });
     return () => abort.abort();
-  }, [scope.tenantId, scope.libraryId]);
+  }, [scope.tenantId, scope.libraryId, serviceMode]);
   function fail(error: unknown) {
     if (libraryAccessLost(error)) { form.resetFields(); setBaseline(undefined); setReviewed(undefined); setSources(undefined); setSaved(undefined); setTarget(undefined); onAccessLost(error); }
     else setProblem(error);
@@ -49,7 +62,25 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
     if (locked || !editable) return;
     try {
       const values = await form.validateFields();
-      const library: LibraryConfig = { ...(baseline?.library ?? emptyLibrary()), addressGroups: (values.groups ?? []).map(group => ({ id: group.id, members: group.members.map(member => ({ id: member.id, ...(member.kind === 'prefix' ? { prefix: member.value } : { groupId: member.value }) })) })), ruleSources: (values.sources ?? []).map(key => references.get(key)!) };
+      const library: LibraryConfig = { ...(baseline?.library ?? emptyLibrary()) };
+      if (serviceMode) {
+        const names = new Set<string>();
+        library.serviceGroups = [];
+        for (const [index, service] of (values.services ?? []).entries()) {
+          const destinationPorts = readServicePorts(service.ports);
+          if (!destinationPorts) return;
+          const group = { id: service.id, name: service.name.trim(), protocols: service.protocols, destinationPorts };
+          if (names.has(group.name.toLowerCase()) || !validServiceGroup(group)) {
+            form.setFields([{ name: ['services', index, 'name'], errors: ['请输入有效且不重复的服务名称'] }]);
+            return;
+          }
+          names.add(group.name.toLowerCase());
+          library.serviceGroups.push(group);
+        }
+      } else {
+        library.addressGroups = (values.groups ?? []).map(group => ({ id: group.id, members: group.members.map(member => ({ id: member.id, ...(member.kind === 'prefix' ? { prefix: member.value } : { groupId: member.value }) })) }));
+        library.ruleSources = (values.sources ?? []).map(key => references.get(key)!);
+      }
       setBusy('preview'); setProblem(undefined);
       const revision = baseline?.revision ?? '0';
       const result = await previewLibrary(scope, library, revision, lifetime.current.signal);
@@ -65,7 +96,7 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
     if (error instanceof ControlError && error.status === 409) {
       setState('conflict409'); setProblem(undefined);
       try {
-        const [current, catalog] = await Promise.all([getLibrary(scope, lifetime.current.signal), getLibrarySources(scope, lifetime.current.signal)]);
+        const [current, catalog] = await Promise.all([getLibrary(scope, lifetime.current.signal), serviceMode ? undefined : getLibrarySources(scope, lifetime.current.signal)]);
         if (lifetime.current.signal.aborted) return;
         if (!current && (published || baseline)) throw new ControlError(404);
         setBaseline(current); setSources(catalog);
@@ -99,12 +130,14 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
       { key: 'request', label: '排障请求号', children: <HashChip value={reviewed.request.idempotencyKey!} label="排障请求号" /> },
       { key: 'raw', label: '原始请求', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(reviewed.request, null, 2) }}><pre>{JSON.stringify(reviewed.request, null, 2)}</pre></Typography.Paragraph> },
     ] : []),
-    { key: 'sources', label: '外部地址源', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(sources, null, 2) }}><pre>{JSON.stringify(sources, null, 2)}</pre></Typography.Paragraph> },
+    ...(sources ? [{ key: 'sources', label: '外部地址源', children: <Typography.Paragraph className="sy-request-json" copyable={{ text: JSON.stringify(sources, null, 2) }}><pre>{JSON.stringify(sources, null, 2)}</pre></Typography.Paragraph> }] : []),
     ...(saved ? [{ key: 'work', label: 'Work ID', children: <HashChip value={saved.workId} label="Work ID" /> }] : []),
   ]} /> }]} />;
-  const summary = (library?: LibraryConfig) => <dl className="sy-binding-facts"><div><dt>地址组</dt><dd>{library?.addressGroups?.length ?? 0} 组</dd></div><div><dt>来源</dt><dd>{library?.ruleSources?.length ?? 0} 项</dd></div></dl>;
-  return <Drawer rootClassName="sy-drawer" width={720} title={editable ? '编辑对象库' : '查看对象库'} open onClose={() => { if (!locked) onClose(); }} closable={!locked} maskClosable={!locked} keyboard={!locked}
-    footer={saved || !editable ? <div className="sy-binding-footer"><span /><Button onClick={onClose}>关闭</Button></div> : <PlanHashFooter state={state} stage={step} submitLabel="确认保存" previewDisabled={locked || !sources} previewLoading={busy === 'preview'} onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onClose} />}>
+  const summary = (library?: LibraryConfig) => <dl className="sy-binding-facts">{serviceMode
+    ? <div><dt>服务组</dt><dd>{library?.serviceGroups?.length ?? 0} 组</dd></div>
+    : <><div><dt>地址组</dt><dd>{library?.addressGroups?.length ?? 0} 组</dd></div><div><dt>来源</dt><dd>{library?.ruleSources?.length ?? 0} 项</dd></div></>}</dl>;
+  return <Drawer rootClassName="sy-drawer" width={720} title={`${editable ? '编辑' : '查看'}${serviceMode ? '服务组' : '对象库'}`} open onClose={() => { if (!locked) onClose(); }} closable={!locked} maskClosable={!locked} keyboard={!locked}
+    footer={saved || !editable ? <div className="sy-binding-footer"><span /><Button onClick={onClose}>关闭</Button></div> : <PlanHashFooter state={state} stage={step} submitLabel="确认保存" previewDisabled={locked || (!serviceMode && !sources)} previewLoading={busy === 'preview'} onPreview={() => void preview()} onSubmit={() => void submit()} onRetrySameKey={() => void submit()} onCancel={onClose} onBack={() => setStep('configure')} onAbandon={onClose} />}>
     {busy === 'load' ? <Spin><div style={{ minHeight: 160 }} /></Spin> : <div className="sy-binding-flow">
       <div className="sy-binding-identity"><strong>{title}</strong><StatusBadge status={saved || baseline ? 'config_only' : 'unbound_rev0'} label={saved ? '已保存' : baseline ? `版本 ${baseline.revision}` : '尚未保存'} /></div>
       {problem !== undefined && <InlineStateBanner status="unknown" title={controlMessage(problem)} />}
@@ -114,6 +147,29 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
         {state === 'conflict409' && <InlineStateBanner status="stale" title="配置或来源已更新，请重新预览">你的修改已保留。</InlineStateBanner>}
         <div className="sy-binding-configure" hidden={step !== 'configure'}>
           <Form form={form} layout="vertical" requiredMark={false} disabled={locked || !editable} onValuesChange={() => { setState(reviewed ? 'expired' : 'none'); setProblem(undefined); }}>
+            {serviceMode ? <Form.List name="services">{(services, { add, remove }) => <>
+              {services.map(service => <div className="sy-object-group" key={service.key}>
+                <Form.Item name={[service.name, 'id']} hidden><Input /></Form.Item>
+                <div className="sy-object-group-heading">
+                  <Form.Item name={[service.name, 'name']} label="服务名称" rules={required}><Input placeholder="例如 HTTPS" maxLength={128} /></Form.Item>
+                  {editable && <Button type="text" aria-label="删除服务组" icon={<MinusCircleOutlined />} disabled={locked} onClick={() => remove(service.name)} />}
+                </div>
+                <Form.Item name={[service.name, 'protocols']} label="协议" rules={[{ required: true, type: 'array', message: '请选择协议' }]}>
+                  <Select mode="multiple" options={serviceProtocols} placeholder="选择协议" />
+                </Form.Item>
+                <Form.Item name={[service.name, 'ports']} label="目标端口" dependencies={[[ 'services', service.name, 'protocols' ]]}
+                  rules={[{ validator: (_, value) => {
+                    const ports = readServicePorts(value);
+                    if (!ports) return Promise.reject(new Error('请输入有效端口或范围，例如 443, 8000-8080'));
+                    if (ports.length && hasICMP(form.getFieldValue(['services', service.name, 'protocols']))) return Promise.reject(new Error('包含 ICMP 的服务组不能指定端口'));
+                    return Promise.resolve();
+                  } }]}>
+                  <Input placeholder="留空匹配所选协议的所有端口" />
+                </Form.Item>
+              </div>)}
+              {editable && <Button icon={<PlusOutlined />} disabled={locked || services.length >= 64}
+                onClick={() => add({ id: crypto.randomUUID(), name: '', protocols: [], ports: '' })}>添加服务组</Button>}
+            </>}</Form.List> : <>
             <Form.List name="groups">{(groups, { add, remove }) => <>
               {groups.map(group => <div className="sy-object-group" key={group.key}>
                 <div className="sy-object-group-heading"><Form.Item name={[group.name, 'id']} label="地址组名称" rules={required}><Input /></Form.Item><Button type="text" aria-label="删除地址组" icon={<MinusCircleOutlined />} disabled={locked || !editable} onClick={() => remove(group.name)} /></div>
@@ -133,6 +189,7 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
               const option = sources?.sources.find(s => sourceKey(s.reference!) === key);
               return { value: key, label: `${ref.sourceId} · ${ref.groupId}${option ? ` · ${option.prefixCount} 条地址` : ' · 版本已更新'}`, disabled: !option };
             })} /></Form.Item>
+            </>}
           </Form>
           {details}
         </div>
@@ -142,7 +199,17 @@ export function ObjectWorkbench({ scope, title, published, editable, onClose, on
             <span className="sy-binding-compare-arrow" aria-hidden><ArrowRightOutlined /></span>
             <section><span>变更后</span><strong>修改后</strong>{summary(reviewed.preview.after)}</section>
           </div>
-          <div className="sy-object-changes"><Table className="sy-table" rowKey="groupId" size="small" pagination={false} dataSource={reviewed.preview.changes} columns={[{ title: '地址组', dataIndex: 'groupId' }, { title: '变更', dataIndex: 'kind', render: kind => changes[kind] || '未知' }]} locale={{ emptyText: '配置内容未变化' }} /></div>
+          <div className="sy-object-changes"><Table className="sy-table" rowKey="groupId" size="small" pagination={false} dataSource={reviewed.preview.changes}
+            columns={[
+              { title: serviceMode ? '服务组' : '地址组', key: 'name', render: (_, change) => change.groupName || change.groupId },
+              ...(serviceMode ? [
+                { title: '变更前', key: 'before', render: (_: unknown, change: NonNullable<LibraryPreview['changes']>[number]) =>
+                  serviceSummary(reviewed.preview.before?.serviceGroups?.find(group => group.id === change.groupId)) },
+                { title: '变更后', key: 'after', render: (_: unknown, change: NonNullable<LibraryPreview['changes']>[number]) =>
+                  serviceSummary(reviewed.preview.after.serviceGroups?.find(group => group.id === change.groupId)) },
+              ] : []),
+              { title: '变更', dataIndex: 'kind', render: kind => changes[kind] || '未知' },
+            ]} locale={{ emptyText: '配置内容未变化' }} /></div>
           <div className="sy-binding-impact"><InfoCircleOutlined aria-hidden /><span>仅保存对象库，正在使用的策略和网络连接不会改变。</span></div></div>
           {details}
         </div>}

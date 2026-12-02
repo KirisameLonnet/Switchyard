@@ -4,12 +4,15 @@ import { ControlError } from './control';
 
 type Schema = components['schemas'];
 export type CatalogKind = 'nodes' | 'interfaces' | 'subjects' | 'clients';
-export type InventoryQuery = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string; kind: CatalogKind };
+export type InventoryQuery = { tenantId: string; nodeId?: string; namespaceId?: string; ingressPointId?: string; search?: string; kind: CatalogKind };
 export type CatalogItem = Schema['switchyard.v1.InventoryCatalogItem'];
+export type IngressSubject = Schema['switchyard.v1.IngressSubject'];
 export type ObservedInterface = Schema['switchyard.v1.InventoryObservedInterface'];
 export type Confirmation = Schema['switchyard.v1.InventoryInterfaceConfirmation'];
 export type ConfirmationRequest = Schema['switchyard.v1.ConfirmInterfaceIdentityRequest'];
 export type DiscoveredClient = Schema['switchyard.v1.InventoryDiscoveredClient'];
+export type RegisterClientRequest = Schema['switchyard.v1.RegisterDiscoveredClientRequest'];
+export type SubjectAliasRequest = Schema['switchyard.v1.UpdateIngressSubjectAliasRequest'];
 export type ClientSource = Schema['switchyard.v1.InventoryClientSource'];
 export type CatalogPage = { items: CatalogItem[]; snapshotHash: string; nextPageToken?: string; complete: boolean; fetchedAt: number; clientSources?: ClientSource[] };
 export const inventoryPageSize = 8;
@@ -41,7 +44,9 @@ export function validateCatalog(value: Schema['switchyard.v1.ListInventoryRespon
     } else if (query.kind === 'subjects') {
       const row = item.subject;
       if (!row || row.tenantId !== query.tenantId || row.nodeId !== query.nodeId || !identifier(row.subjectId) || !identifier(row.ingressPointId) ||
-          (query.ingressPointId && row.ingressPointId !== query.ingressPointId) || !optionalText(row.alias) || !optionalText(row.managementState)) invalid();
+          (query.ingressPointId && row.ingressPointId !== query.ingressPointId) || !optionalText(row.alias) || !optionalText(row.managementState) ||
+          row.aliasRevision !== undefined && !counter(row.aliasRevision, true) || !optionalText(row.observedName) ||
+          row.observedAddresses?.some(address => !identifier(address))) invalid();
     } else if (query.kind === 'clients') {
       const row = item.discoveredClient, observation = row?.observation, candidate = row?.candidate;
       if (!row || !observation || !candidate || observation.tenantId !== query.tenantId || observation.nodeId !== query.nodeId ||
@@ -79,10 +84,34 @@ export async function listInventory(query: InventoryQuery, signal: AbortSignal, 
     ...(query.kind !== 'nodes' ? { nodeId: query.nodeId } : {}),
     ...(query.kind === 'interfaces' && query.namespaceId ? { namespaceId: query.namespaceId } : {}),
     ...(query.kind === 'subjects' && query.ingressPointId ? { ingressPointId: query.ingressPointId } : {}),
+    ...((query.kind === 'subjects' || query.kind === 'clients') && query.search ? { search: query.search } : {}),
     ...(pageToken ? { pageToken } : {}),
   } }, signal });
   if (!response.ok) throw new ControlError(response.status);
   return validateCatalog(data!, query);
+}
+
+export async function readInventoryRows(query: InventoryQuery, signal: AbortSignal) {
+  const rows: CatalogItem[] = [];
+  let token: string | undefined;
+  let snapshot: string | undefined;
+  do {
+    const page = await listInventory(query, signal, token);
+    if (snapshot && snapshot !== page.snapshotHash) throw new ControlError(409);
+    snapshot = page.snapshotHash;
+    rows.push(...page.items);
+    token = page.nextPageToken;
+  } while (token && rows.length < 4096);
+  return rows;
+}
+
+export async function updateSubjectAlias(body: SubjectAliasRequest, signal: AbortSignal) {
+  const { data, response } = await client.POST('/v1/inventory/subject:rename', { body, signal });
+  if (!response.ok) throw new ControlError(response.status);
+  if (data?.subject?.tenantId !== body.tenantId || data.subject.nodeId !== body.nodeId || data.subject.subjectId !== body.subjectId ||
+      !counter(data.subject.aliasRevision) || BigInt(data.subject.aliasRevision) !== BigInt(body.expectedRevision) + 1n ||
+      (data.subject.alias ?? '') !== (body.alias ?? '')) invalid();
+  return data.subject;
 }
 
 export function confirmationRequest(row: ObservedInterface, operationId: string): ConfirmationRequest {
@@ -106,6 +135,39 @@ export async function confirmInterface(request: ConfirmationRequest, signal: Abo
       result.operationId !== request.operationId || result.observationSha256 !== request.observationSha256 || !identifier(result.actorId) ||
       (['tenantId', 'nodeId', 'namespaceId', 'ingressPointId', 'sourceKind', 'sourceKey', 'interfaceId'] as const).some(key => result[key] !== request[key])) invalid();
   return result!;
+}
+
+export function clientRegistrationRequest(row: DiscoveredClient, alias: string): RegisterClientRequest {
+  const o = row.observation;
+  const device = row.candidate;
+  const name = alias.trim();
+  if (!o?.tenantId || !o.nodeId || !o.namespaceId || !o.ingressPointId || !o.sourceKind || !o.sourceKey ||
+      !o.observationSha256 || !device?.candidateId || !name) invalid();
+  return {
+    tenantId: o.tenantId, nodeId: o.nodeId, namespaceId: o.namespaceId, ingressPointId: o.ingressPointId,
+    sourceKind: o.sourceKind, sourceKey: o.sourceKey, observationSha256: o.observationSha256,
+    candidateId: device.candidateId, alias: name, operationId: crypto.randomUUID(),
+  };
+}
+
+export async function registerDiscoveredClient(request: RegisterClientRequest, signal: AbortSignal) {
+  const { data, response } = await client.POST('/v1/inventory/client:register', { body: request, signal });
+  if (!response.ok) throw new ControlError(response.status);
+  const subject = data?.subject;
+  if (!subject || data?.operationId !== request.operationId ||
+      subject.tenantId !== request.tenantId || subject.nodeId !== request.nodeId ||
+      subject.ingressPointId !== request.ingressPointId || subject.alias !== request.alias ||
+      !identifier(subject.subjectId) || subject.managementState !== 'MANAGEMENT_STATE_UNMANAGED') invalid();
+  return subject;
+}
+
+export function registeredRoleURL(subject: IngressSubject, address?: string, configure = false) {
+  const query = new URLSearchParams({
+    tenantId: subject.tenantId ?? '', nodeId: subject.nodeId ?? '', roleId: subject.subjectId ?? '',
+    ...(address || subject.alias ? { search: address?.split('/')[0] || subject.alias! } : {}),
+    ...(configure && { show: 'policy' }),
+  });
+  return '/subjects?' + query;
 }
 
 export function inventoryMessage(error: unknown): string {

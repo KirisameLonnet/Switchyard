@@ -71,6 +71,7 @@ func nativeUCIWords(line string) ([]string, error) {
 }
 func nativeUCISections(raw []byte) ([]nativeUCISection, error) {
 	var out []nativeUCISection
+	indexes := map[string]int{}
 	s := bufio.NewScanner(bytes.NewReader(raw))
 	s.Buffer(make([]byte, 4096), MaxNativeImportBytes)
 	for s.Scan() {
@@ -93,7 +94,10 @@ func nativeUCISections(raw []byte) ([]nativeUCISection, error) {
 			name := ""
 			if len(words) == 3 {
 				name = words[2]
+			} else {
+				name = "@" + words[1] + "[" + strconv.Itoa(indexes[words[1]]) + "]"
 			}
+			indexes[words[1]]++
 			out = append(out, nativeUCISection{kind: words[1], name: name, fields: map[string]string{}})
 		case "option", "list":
 			if len(out) == 0 || len(words) != 3 {
@@ -137,6 +141,10 @@ func importUCIPolicy(req NativeImportRequest, raw []byte) ([]NativeImportedRule,
 	if err != nil {
 		return nil, err
 	}
+	return importUCIPolicySections(req, sections)
+}
+
+func importUCIPolicySections(req NativeImportRequest, sections []nativeUCISection) ([]NativeImportedRule, error) {
 	rules := []NativeImportedRule{}
 	seen := map[string]bool{}
 	for _, selection := range req.Selections {
@@ -183,8 +191,9 @@ func importUCIPolicy(req NativeImportRequest, raw []byte) ([]NativeImportedRule,
 			}
 		}
 		matched := 0
+		routeKind := "route" + strings.TrimPrefix(selected.kind, "rule")
 		for _, route := range sections {
-			if route.kind != "route" && route.kind != "route6" || route.fields["table"] != f["lookup"] {
+			if route.kind != routeKind || route.fields["table"] != f["lookup"] {
 				continue
 			}
 			g := route.fields
@@ -192,7 +201,7 @@ func importUCIPolicy(req NativeImportRequest, raw []byte) ([]NativeImportedRule,
 				return nil, ErrNativeImport
 			}
 			prefix, err := nativeImportPrefix(g["target"])
-			if err != nil || prefix.Addr().BitLen() != source.Addr().BitLen() || (route.kind == "route6") != prefix.Addr().Is6() {
+			if err != nil || prefix.Addr().BitLen() != source.Addr().BitLen() {
 				return nil, ErrNativeImport
 			}
 			if destination.IsValid() {

@@ -36,6 +36,9 @@ type LinuxStagedPlan struct {
 	LinuxHostNativePlan
 	Return            *domain.LinuxReturnProgram `json:"return,omitempty"`
 	ReturnAttachments []LinuxReturnAttachment    `json:"returnAttachments,omitempty"`
+	DNS               *domain.LinuxStagedDNSPlan `json:"dns,omitempty"`
+	MeshReturn        []LinuxMeshReturnPath      `json:"meshReturn,omitempty"`
+	MeshEgress        []domain.LinuxMeshSlot     `json:"meshEgress,omitempty"`
 }
 
 func (capability linuxReturnCapability) valid() bool {
@@ -143,10 +146,11 @@ func (capability linuxReturnCapability) selectedRoute(route domain.LinuxRouteSel
 // Legacy plans with no frozen proof remain readable. A plan with a native
 // proof must cover every remote PrepareReturn edge that depends on this scope.
 func (plan LinuxStagedPlan) validReturn(tenant string, steps []domain.NativePlanStep) bool {
-	if plan.Return == nil {
+	if plan.Return == nil && len(plan.MeshReturn) == 0 {
 		return len(plan.ReturnAttachments) == 0
 	}
-	if !plan.Return.Valid(plan.Program) || !consistentTransitLookups(plan.Return.Transit) || !plan.validReturnAttachments(tenant, steps) {
+	if !plan.validReturnAttachments(tenant, steps) || plan.Return != nil &&
+		(!plan.Return.Valid(plan.Program) || !consistentTransitLookups(plan.Return.Transit)) {
 		return false
 	}
 	linux := mixedStageID(RoutePlatformLinux, mixedStageRef{plan.scope(), domain.PrepareReturn})
@@ -157,7 +161,11 @@ func (plan LinuxStagedPlan) validReturn(tenant string, steps []domain.NativePlan
 		}
 	}
 	covered := make(map[string]bool, len(missing))
-	for _, path := range plan.Return.Transit {
+	var transit []domain.LinuxTransitReturnPath
+	if plan.Return != nil {
+		transit = plan.Return.Transit
+	}
+	for _, path := range transit {
 		if slices.ContainsFunc(plan.Program.ManagedSources, func(source domain.LinuxForwardBlock) bool {
 			return source.Interface == path.State.IngressInterfaceID && source.Source.Contains(path.Packet.Source)
 		}) {
@@ -175,6 +183,18 @@ func (plan LinuxStagedPlan) validReturn(tenant string, steps []domain.NativePlan
 			return false
 		}
 		covered[consumer] = true
+	}
+	for _, path := range plan.MeshReturn {
+		if !path.valid() {
+			return false
+		}
+		for _, scope := range path.Consumers {
+			consumer := mixedStageID(RoutePlatformLinux, mixedStageRef{scope, domain.PrepareReturn})
+			if !missing[consumer] {
+				return false
+			}
+			covered[consumer] = true
+		}
 	}
 	return len(missing) == len(covered)
 }

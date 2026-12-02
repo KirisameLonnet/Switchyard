@@ -39,6 +39,7 @@ type routedDeploymentTarget struct {
 	inputGeneration uint64
 	plans           []compiler.LinuxHostNativePlan
 	pfPlans         []compiler.OPNsenseNativePlan
+	openWrtPolicy   *compiler.OpenWrtPolicyCapabilities
 	stagedScopes    []compiler.StagedRouteStep
 	binding         *compiler.RoleBindingCompilation
 }
@@ -63,6 +64,15 @@ func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourc
 	}
 	for _, plan := range target.pfPlans {
 		confirmed, err := s.reconcileOPNsenseScope(ctx, target, plan)
+		if !confirmed {
+			result.Unfinished++
+		}
+		if err != nil {
+			result.Blocked++
+		}
+	}
+	if target.openWrtPolicy != nil {
+		confirmed, err := s.reconcileOpenWrtPolicy(ctx, target, *target.openWrtPolicy)
 		if !confirmed {
 			result.Unfinished++
 		}
@@ -155,7 +165,7 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 			return empty, at, ErrRoutedSchedule
 		}
 		return empty, at, nil
-	case compiler.MixedRoutePlanSchemaV2:
+	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3:
 		target.stagedScopes, err = compiler.StagedRouteReleaseActivations(artifact, work.TenantID, work.PlanHash)
 	case compiler.MixedRoutePlanSchema:
 		target.plans, target.pfPlans, err = compiler.MixedRouteReleasePlans(artifact, work.TenantID, work.PlanHash)
@@ -164,10 +174,11 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 	case compiler.OpenWrtBlockReleaseSchema:
 		return empty, at, nil
 	case compiler.OpenWrtPolicyReleaseSchema:
-		if _, err := compiler.VerifyOpenWrtPolicyRelease(artifact, work.TenantID, work.PlanHash); err != nil {
+		policy, err := compiler.VerifyOpenWrtPolicyRelease(artifact, work.TenantID, work.PlanHash)
+		if err != nil {
 			return empty, at, ErrRoutedSchedule
 		}
-		return empty, at, nil
+		target.openWrtPolicy = &policy.NativePlan
 	case compiler.OpenWrtRoutedReleaseSchema:
 		if _, err := compiler.VerifyOpenWrtRoutedRelease(artifact, work.TenantID, work.PlanHash); err != nil {
 			return empty, at, ErrRoutedSchedule

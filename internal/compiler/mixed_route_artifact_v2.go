@@ -10,16 +10,17 @@ import (
 func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteCompilationV2, error) {
 	var candidate, empty mixedRouteCompilationV2
 	if len(raw) > maxPlanIRBytes || !validPathDigest(hash) || !decodeCanonicalArtifact(raw, &candidate) ||
-		candidate.SchemaVersion != MixedRoutePlanSchemaV2 || candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV2 ||
+		!validStagedReleaseVersion(candidate) ||
 		candidate.IR.Policy.TenantID != tenant || candidate.IR.Policy.Policy.Default == nil ||
 		candidate.IR.Policy.Policy.Default.Kind != domain.ActionBlock || !IsLinuxHostPlan(candidate.IR.LinuxPlanSchema) ||
-		candidate.PlanHash != hash || len(candidate.Linux) == 0 || len(candidate.OPNsense) == 0 ||
+		candidate.PlanHash != hash || len(candidate.Linux) == 0 ||
 		len(candidate.Linux)+len(candidate.OPNsense) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
 	native := mixedRouteCompilation{IR: candidate.IR}
 	for _, plan := range candidate.Linux {
-		if len(plan.PrerequisiteScopes) != 0 || len(plan.ExistingSNAT) != 0 || !plan.validReturn(tenant, candidate.Steps) {
+		if len(plan.PrerequisiteScopes) != 0 || len(plan.ExistingSNAT) != 0 || !plan.validReturn(tenant, candidate.Steps) || !plan.validDNS(tenant) ||
+			!plan.validMeshEgress(candidate.Inputs.CompilerVersion) {
 			return empty, ErrInvalidPlan
 		}
 		native.Linux = append(native.Linux, plan.LinuxHostNativePlan)
@@ -30,7 +31,7 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		}
 		native.OPNsense = append(native.OPNsense, plan.Native)
 	}
-	if checkMixedRoutePlans(native, tenant) != nil || !validMixedV2Steps(candidate) {
+	if checkMixedRoutePlans(native, tenant) != nil || !validMixedV2Steps(candidate) || !validMeshStagePrograms(candidate.IR.Mesh, candidate.Linux) {
 		return empty, ErrInvalidPlan
 	}
 	for _, plan := range candidate.OPNsense {
@@ -52,8 +53,23 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 	return candidate, nil
 }
 
+func validStagedReleaseVersion(candidate mixedRouteCompilationV2) bool {
+	switch candidate.SchemaVersion {
+	case MixedRoutePlanSchemaV2:
+		return candidate.Inputs.CompilerVersion == MixedRouteReleaseCompilerV2 && len(candidate.IR.Mesh) == 0 && len(candidate.OPNsense) != 0
+	case MixedRoutePlanSchemaV3:
+		return candidate.Inputs.CompilerVersion == MixedRouteReleaseCompilerV3 && len(candidate.IR.Mesh) > 0 && len(candidate.IR.Mesh) <= 16
+	default:
+		return false
+	}
+}
+
 func validMixedV2Steps(release mixedRouteCompilationV2) bool {
-	localSteps, err := mixedStageGraph(nil).steps(release)
+	minimum := make(mixedStageGraph)
+	if minimum.addMeshOrder(release.IR.Mesh, release.Linux) != nil {
+		return false
+	}
+	localSteps, err := minimum.steps(release)
 	if err != nil || len(release.Steps) != len(localSteps) {
 		return false
 	}

@@ -22,9 +22,15 @@ func (s *Store) LookupAuthorizedInventoryObservation(ctx context.Context, scope 
 	if s == nil || s.writer == nil || ctx == nil {
 		return unknown, controller.ErrOutcomeUnknown
 	}
-	signer, found := s.writer.head.routedSigner(scope.NodeRecoveryScope)
-	if !scope.Valid() || !source.Valid() || !sandboxNodeID(actor) || !found {
+	if !scope.Valid() || !source.Valid() || !sandboxNodeID(actor) {
 		return unknown, controller.ErrInvalidRequest
+	}
+	signer, identityChecks, active, err := s.inventoryObservationSigner(ctx, scope.NodeRecoveryScope)
+	if err != nil {
+		if errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+			return unknown, controller.ErrInvalidRequest
+		}
+		return unknown, err
 	}
 	if fence.TenantID != scope.TenantID || fence.AuthorityEpoch != s.writer.head.Epoch ||
 		fence.FenceRevision == 0 || fence.FenceRevision > math.MaxInt64 || fence.EpochRevision == 0 || fence.EpochRevision > math.MaxInt64 {
@@ -40,6 +46,7 @@ func (s *Store) LookupAuthorizedInventoryObservation(ctx context.Context, scope 
 		return unknown, err
 	}
 	checks := append(s.authConditions(keys, fence), stream.conditions...)
+	checks = append(checks, identityChecks...)
 	view, err := s.txn(ctx).If(checks...).Then(clientv3.OpGet(keys.fence), clientv3.OpGet(keys.epoch)).Commit()
 	if err != nil {
 		return unknown, controller.ErrOutcomeUnknown
@@ -57,7 +64,7 @@ func (s *Store) LookupAuthorizedInventoryObservation(ctx context.Context, scope 
 		return unknown, nil
 	}
 	result := domain.InventoryObservationView{Freshness: domain.InventoryStale, LastObservation: &stream.last}
-	if stream.nodeBoot.BootID == stream.last.Observation.BootID && inventoryActiveEpoch(stream.last.Observation, s.writer.head) && stream.last.Observation.FreshAt(time.Now()) {
+	if active && stream.nodeBoot.BootID == stream.last.Observation.BootID && inventoryActiveEpoch(stream.last.Observation, s.writer.head) && stream.last.Observation.FreshAt(time.Now()) {
 		result.Freshness = domain.InventoryFresh
 	}
 	return result, nil
@@ -72,6 +79,26 @@ func (s *Store) LookupNodeInventoryCursor(ctx context.Context, scope domain.Inve
 	if !found {
 		return empty, domain.ErrInventoryObservation
 	}
+	return s.lookupInventoryCursor(ctx, scope, source, signer, nil)
+}
+
+func (s *Store) LookupEnrolledNodeInventoryCursor(ctx context.Context, certificateSHA256 string, scope domain.InventoryObservationScope, source domain.InventorySource) (domain.InventoryObservationCursor, error) {
+	var empty domain.InventoryObservationCursor
+	record, checks, err := s.nodeEnrollmentForCertificate(ctx, certificateSHA256)
+	if err != nil {
+		return empty, err
+	}
+	if !scope.Valid() || !source.Valid() || record.Scope != scope.NodeRecoveryScope ||
+		record.CurrentCertificate.SHA256() != certificateSHA256 || !record.Spec.Platform.AcceptsSource(source.Kind) {
+		return empty, domain.ErrNodeEnrollmentDenied
+	}
+	return s.lookupInventoryCursor(ctx, scope, source, record.ReceiptSigner(), checks)
+}
+
+func (s *Store) lookupInventoryCursor(ctx context.Context, scope domain.InventoryObservationScope, source domain.InventorySource,
+	signer domain.NodeRecoverySigner, identityChecks []clientv3.Cmp,
+) (domain.InventoryObservationCursor, error) {
+	var empty domain.InventoryObservationCursor
 	keys := inventoryKeys(s.root, scope, source)
 	for range 3 {
 		stream, err := s.readInventoryStream(ctx, keys, scope, source, signer)
@@ -81,7 +108,7 @@ func (s *Store) LookupNodeInventoryCursor(ctx context.Context, scope domain.Inve
 		if err != nil {
 			return empty, err
 		}
-		view, err := s.txn(ctx).If(stream.conditions...).Then(clientv3.OpGet(keys.nodeBoot)).Commit()
+		view, err := s.txn(ctx).If(append(stream.conditions, identityChecks...)...).Then(clientv3.OpGet(keys.nodeBoot)).Commit()
 		if err != nil {
 			return empty, err
 		}

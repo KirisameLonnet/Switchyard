@@ -24,15 +24,18 @@ var ErrInventoryReporter = errors.New("native inventory reporter state or contin
 type NativeInventoryInterface struct {
 	// Continuity is local native-object evidence, never an interface name,
 	// address or an authentication identity. Empty means identity is uncertain.
-	Continuity string                    `json:"continuity"`
-	Interface  domain.InventoryInterface `json:"interface"`
+	Continuity  string                    `json:"continuity"`
+	Interface   domain.InventoryInterface `json:"interface"`
+	kernelIndex uint32
 }
 
 type NativeInventoryCensus struct {
-	NativeVersion string                     `json:"nativeVersion"`
-	BootID        string                     `json:"bootId"`
-	Interfaces    []NativeInventoryInterface `json:"interfaces"`
-	Clients       *NativeClientCensus        `json:"clients,omitempty"`
+	NativeVersion string                         `json:"nativeVersion"`
+	BootID        string                         `json:"bootId"`
+	Interfaces    []NativeInventoryInterface     `json:"interfaces"`
+	Clients       *NativeClientCensus            `json:"clients,omitempty"`
+	DNSRuntime    []domain.DNSRuntimeObservation `json:"dnsRuntime,omitempty"`
+	Forwarding    []nativeForwardingSample       `json:"-"`
 }
 
 type inventoryInterfaceLease struct {
@@ -153,6 +156,8 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 	}
 	seen := make(map[string]bool, len(census.Interfaces))
 	snapshot := domain.InventorySnapshot{NativeVersion: census.NativeVersion, Complete: true, Visibility: domain.SubjectVisibilityUnknown, Interfaces: make([]domain.InventoryInterface, 0, len(census.Interfaces))}
+	snapshot.DNSRuntime = census.DNSRuntime
+	byIndex := map[uint32]string{}
 	for _, native := range census.Interfaces {
 		item := native.Interface
 		if native.Continuity != "" && seen[native.Continuity] {
@@ -166,6 +171,12 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 			state.Leases = append(state.Leases, inventoryInterfaceLease{InterfaceID: item.InterfaceID, Continuity: native.Continuity})
 		}
 		snapshot.Interfaces = append(snapshot.Interfaces, item)
+		if native.kernelIndex != 0 {
+			byIndex[native.kernelIndex] = item.InterfaceID
+		}
+	}
+	if r.Source.Kind == domain.InventoryLinuxNetlink {
+		snapshot.Forwarding = projectNativeForwarding(census.Forwarding, byIndex)
 	}
 	for i := range state.Leases {
 		lease := &state.Leases[i]
@@ -180,6 +191,13 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 	}
 	sort.Slice(state.Leases, func(i, j int) bool { return state.Leases[i].InterfaceID < state.Leases[j].InterfaceID })
 	hash, err := snapshot.Hash()
+	if err != nil && (len(snapshot.DNSRuntime) != 0 || len(snapshot.Forwarding) != 0) {
+		// Keep the ordinary census reportable if optional native evidence
+		// exceeds the existing snapshot capacity.
+		snapshot.DNSRuntime = nil
+		snapshot.Forwarding = nil
+		hash, err = snapshot.Hash()
+	}
 	if err != nil {
 		return empty, err
 	}

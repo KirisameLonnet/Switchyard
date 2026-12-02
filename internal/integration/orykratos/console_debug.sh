@@ -3,8 +3,9 @@ run_console_debug() {
   mkdir -p "$SWITCHYARD_CONSOLE_DEBUG_STATE"
   chmod 0700 "$SWITCHYARD_CONSOLE_DEBUG_STATE"
   docker exec --user 10000 -e SWITCHYARD_SERVE_ISOLATED=1 -e SWITCHYARD_CONSOLE_DEBUG=1 -e SWITCHYARD_SERVE_TEST_MODE="$mode" \
-    -e SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP="$SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP" \
+    -e SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP="${SWITCHYARD_CONSOLE_DEBUG_ORIGIN_IP:-$SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP}" \
     -e SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT="${SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT:-8443}" -e SWITCHYARD_PERSONAL_NETWORK="${SWITCHYARD_PERSONAL_NETWORK:-0}" \
+    -e SWITCHYARD_PERSONAL_PORT_OFFSET="${SWITCHYARD_PERSONAL_PORT_OFFSET:-0}" \
     "$ory" /tmp/bootstrap-test -test.run '^TestIsolatedServeBrowser$' -test.v -test.timeout 0 &
   control_test=$!
   ready=0
@@ -20,7 +21,7 @@ run_console_debug() {
   TEST_BRIDGE_SOCKET="$work/bridge/control.sock" TEST_BRIDGE_GROUP="$bridge_group" \
     SWITCHYARD_CONSOLE_DEBUG=1 "$work/browser-helper" relay-debug &
   browser_sync=$!
-  printf 'Switchyard debug: https://%s:%s/login (development account admin / admin)\n' "$SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP" "${SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT:-8443}"
+  printf 'Switchyard debug: https://%s:%s/login (development account admin / admin)\n' "${SWITCHYARD_CONSOLE_DEBUG_ORIGIN_IP:-$SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP}" "${SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT:-8443}"
   printf 'Scope metadata: %s/scopes.json\n' "$SWITCHYARD_CONSOLE_DEBUG_STATE"
   signature=$(stat -c '%Y:%s' "$root/web/dist/index.html")
   while kill -0 "$control_test" 2>/dev/null && kill -0 "$browser_sync" 2>/dev/null; do

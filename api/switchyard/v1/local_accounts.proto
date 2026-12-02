@@ -1,0 +1,65 @@
+syntax = "proto3";
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// LocalAccountService manages installation-wide browser identities. The
+// sealed installation owner authorizes these operations independently of tenants.
+service LocalAccountService {
+  rpc ListLocalAccounts(ListLocalAccountsRequest) returns (ListLocalAccountsResponse) {
+    option (google.api.http) = { get: "/v1/local-accounts" };
+  }
+  rpc CreateLocalAccount(CreateLocalAccountRequest) returns (LocalAccountResponse) {
+    option (google.api.http) = { post: "/v1/local-accounts:create" body: "*" };
+  }
+  rpc SetLocalAccountEnabled(SetLocalAccountEnabledRequest) returns (LocalAccountResponse) {
+    option (google.api.http) = { post: "/v1/local-accounts:setEnabled" body: "*" };
+  }
+  rpc ResetLocalAccountPassword(ResetLocalAccountPasswordRequest) returns (LocalAccountResponse) {
+    option (google.api.http) = { post: "/v1/local-accounts:resetPassword" body: "*" };
+  }
+}
+
+message ListLocalAccountsRequest {
+  string page_token = 1;
+}
+
+message ListLocalAccountsResponse {
+  repeated LocalAccount accounts = 1;
+  string next_page_token = 2;
+  bool credential_operations_available = 3;
+}
+
+message LocalAccount {
+  string actor_id = 1;
+  string username = 2;
+  string state = 3;
+  uint64 credential_version = 4;
+  bool installation_owner = 5;
+}
+
+message CreateLocalAccountRequest {
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+  string password = 2 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message SetLocalAccountEnabledRequest {
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+  bool enabled = 2 [(google.api.field_behavior) = REQUIRED];
+  uint64 expected_credential_version = 3 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ResetLocalAccountPasswordRequest {
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+  string password = 2 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message LocalAccountResponse {
+  LocalAccount account = 1;
+}

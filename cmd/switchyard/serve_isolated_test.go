@@ -59,6 +59,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	interfaces, err := net.Interfaces()
 	pid, pidErr := os.ReadFile("/proc/1/comm")
 	mode := os.Getenv("SWITCHYARD_SERVE_TEST_MODE")
+	browserAccounts := mode == localAccountsServeMode
+	accountAdministration := browserAccounts || consoleDebugMode()
 	if personalNetworkFixture() {
 		inventoryNativeScope = domain.NodeRecoveryScope{TenantID: "tenant-a", NodeID: "dorm-router", NamespaceID: "root"}
 	}
@@ -274,7 +276,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		clear(seeds[0])
 		clear(seeds[1])
 	}
-	if mode == "serve-identity-restore" || mode == "serve-reset-account" || successorServeMode(mode) || mode == mixedTakeoverMode || mixedNativeTakeover() {
+	if mode == "serve-identity-restore" || mode == "serve-reset-account" || accountAdministration || successorServeMode(mode) || mode == mixedTakeoverMode || mixedNativeTakeover() {
 		pool, err := pgxpool.New(ctx, isolatedBootstrapDSN)
 		if err != nil {
 			t.Fatal(err)
@@ -287,7 +289,7 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		native := origin
 		native.Schema = "public"
 		head.IdentityOrigin = &domain.IdentityOrigin{PrincipalBinding: principalNamespace, Product: origin, Kratos: native}
-		if mode == "serve-reset-account" || successorServeMode(mode) || mode == mixedTakeoverMode || mixedNativeTakeover() {
+		if mode == "serve-reset-account" || accountAdministration || successorServeMode(mode) || mode == mixedTakeoverMode || mixedNativeTakeover() {
 			head.KratosServerKeys = []string{serveTestProviderDigest(t)}
 		}
 	}
@@ -384,6 +386,9 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		Ory:      serveOry{Whoami: "https://" + relay.listener.Addr().String(), CookieName: "ory_kratos_session", PrincipalBinding: principalNamespace, CAPEM: string(pem)},
 		Postgres: servePG{DSN: isolatedBootstrapDSN, Key: base64.StdEncoding.EncodeToString(rateKey[:])},
 	}
+	if accountAdministration {
+		configureServeTestAccountAdmin(t, ctx, dir, &config)
+	}
 	var largeStorage *serveTestReleaseStorage
 	if mode == "serve-large-release" || mode == "serve-large-node" || mode == "serve-large-node-crash" || mode == "serve-large-recovery-activate" {
 		largeStorage = startServeTestReleaseStorage(t, ctx, pem)
@@ -410,6 +415,15 @@ func TestIsolatedServeBrowser(t *testing.T) {
 	}
 	if personalNetworkFixture() {
 		config.GRPC.Work = "127.0.0.1:8555"
+		config.NodeEnrollment = personalNetworkEnrollment(t, dir)
+		config.RoutedCoordinator = []etcd.RoutedResourceScope{
+			{TenantID: "tenant-a", ResourceID: "policy"}, {TenantID: "tenant-a", ResourceID: "company-policy"},
+		}
+		company := inventoryConsoleOtherScope()
+		config.DevicePolicyTargets = []devicePolicyTargetSetting{
+			{TenantID: company.TenantID, NodeID: company.NodeID, NamespaceID: company.NamespaceID, ResourceID: "company-policy"},
+			{TenantID: inventoryNativeScope.TenantID, NodeID: inventoryNativeScope.NodeID, NamespaceID: inventoryNativeScope.NamespaceID, ResourceID: "policy"},
+		}
 	}
 	if roleBindingMode(mode) {
 		config.GRPC.Release = roleBindingFirstGRPC
@@ -564,6 +578,10 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		t.Fatalf("valid login through second replica returned %d", code)
 	}
 	t.Log("real Ory login on one origin succeeded across both serve replicas")
+	if browserAccounts {
+		serveTestBrowserAccounts(t, ctx, pem, client, peer, replicaOne, replicaTwo, strings.TrimPrefix(config.Ory.Whoami, "https://"))
+		return
+	}
 	if mode == inventoryConsoleMode {
 		if personalNetworkFixture() {
 			serveTestPersonalNetwork(t, ctx, dir, operator, config, authority, intent, pem, machines, initial, actor, inventorySigning, inventoryOtherSigning)

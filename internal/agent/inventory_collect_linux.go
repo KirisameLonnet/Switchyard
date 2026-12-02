@@ -16,12 +16,15 @@ import (
 	"syscall"
 
 	"switchyard/internal/domain"
+	"switchyard/internal/inventory"
 )
 
 type LinuxInventoryCollector struct {
-	NamespaceDevice  uint64   `json:"namespaceDevice"`
-	NamespaceInode   uint64   `json:"namespaceInode"`
-	ClientInterfaces []string `json:"clientInterfaces,omitempty"`
+	NamespaceDevice  uint64                 `json:"namespaceDevice"`
+	NamespaceInode   uint64                 `json:"namespaceInode"`
+	ClientInterfaces []string               `json:"clientInterfaces,omitempty"`
+	ForwardingProbes []LinuxForwardingProbe `json:"forwardingProbes,omitempty"`
+	MeshForwarding   *LinuxMeshForwarding   `json:"meshForwarding,omitempty"`
 }
 
 // Collect uses the current kernel netlink interface census and sysfs native
@@ -29,6 +32,46 @@ type LinuxInventoryCollector struct {
 // it is never advertised as a stable native configuration ID. Without such a
 // configuration identity, interfaces remain explicitly uncertain/unmanaged.
 func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCensus, error) {
+	var result NativeInventoryCensus
+	var sampleErr error
+	routeErr := inventory.ObserveStableLocalRouting(ctx, func() error {
+		result, sampleErr = c.collectInterfaces(ctx)
+		if sampleErr != nil {
+			return sampleErr
+		}
+		routes, err := inventory.ObserveLocalRoutes(ctx)
+		if err == nil {
+			projectLinuxInventoryEgress(result.Interfaces, routes.Routes)
+		}
+		result.Forwarding = collectLinuxForwardingWithOwner(ctx, c.ForwardingProbes, c.MeshForwarding)
+		return err
+	})
+	if sampleErr != nil {
+		return NativeInventoryCensus{}, sampleErr
+	}
+	if result.BootID == "" {
+		var err error
+		result, err = c.collectInterfaces(ctx)
+		if err != nil {
+			return NativeInventoryCensus{}, err
+		}
+	}
+	if routeErr != nil {
+		result.Forwarding = nil
+		for i := range result.Interfaces {
+			result.Interfaces[i].Interface.EgressPaths = nil
+		}
+	}
+	clients, err := collectNativeClients(ctx, c.ClientInterfaces)
+	if err != nil {
+		return NativeInventoryCensus{}, err
+	}
+	result.Clients = clients
+	projectNativeWireGuard(ctx, result.Interfaces)
+	return result, nil
+}
+
+func (c LinuxInventoryCollector) collectInterfaces(ctx context.Context) (NativeInventoryCensus, error) {
 	var empty NativeInventoryCensus
 	if ctx == nil || c.NamespaceDevice == 0 || c.NamespaceInode == 0 {
 		return empty, ErrInventoryReporter
@@ -62,7 +105,7 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 		if err := ctx.Err(); err != nil {
 			return empty, err
 		}
-		if native.Name == "" || filepath.Base(native.Name) != native.Name || native.MTU < 0 {
+		if native.Name == "" || filepath.Base(native.Name) != native.Name || native.MTU < 0 || native.Index <= 0 || uint64(native.Index) > uint64(^uint32(0)) {
 			return empty, ErrInventoryReporter
 		}
 		path := filepath.Join("/sys/class/net", native.Name)
@@ -120,12 +163,8 @@ func (c LinuxInventoryCollector) Collect(ctx context.Context) (NativeInventoryCe
 		}
 		sort.Strings(list)
 		cookie := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%d/%d/%d", bootID, c.NamespaceDevice, c.NamespaceInode, uint64(stat.Dev), stat.Ino)))
-		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: hex.EncodeToString(cookie[:]), Interface: domain.InventoryInterface{
+		result.Interfaces = append(result.Interfaces, NativeInventoryInterface{Continuity: hex.EncodeToString(cookie[:]), kernelIndex: uint32(native.Index), Interface: domain.InventoryInterface{
 			Identity: domain.InventoryInterfaceUncertain, NativeName: native.Name, NativeDescription: strings.TrimSuffix(string(alias), "\n"), AddressFamilies: list, Link: link, MTU: uint32(native.MTU)}})
-	}
-	result.Clients, err = collectNativeClients(ctx, c.ClientInterfaces)
-	if err != nil {
-		return empty, err
 	}
 	return result, nil
 }

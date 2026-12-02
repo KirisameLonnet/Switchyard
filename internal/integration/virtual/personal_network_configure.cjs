@@ -4,6 +4,9 @@ const net = require('node:net');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const lab = process.env.SWITCHYARD_PERSONAL_LAB || '/var/tmp/swy-personal-1171';
+const assetPort=Number(process.env.SWITCHYARD_PERSONAL_ASSETS_PORT||18080);
+if(!Number.isInteger(assetPort)||assetPort<1024||assetPort>65535)throw Error('Invalid isolated asset port');
+const privateAssets=script=>script.replaceAll('http://10.0.2.2:18080', 'http://10.0.2.2:'+assetPort);
 const topology = JSON.parse(fs.readFileSync(path.join(lab, 'topology.json')));
 const keys = JSON.parse(fs.readFileSync(path.join(lab, 'keys.json')));
 const scripts = {};
@@ -87,7 +90,7 @@ wrt += 'uci set network.wg_site.tunlink=wan\nuci set network.wg_site.nohostroute
 wrt += uciWG('wg_clients', 'wrt-clients', '10.66.10.1/24', 51821, [1, 2, 3].map(i => ({ key: `wg-wrt-${i}`, allowed: `10.66.10.${10 + i}/32` })));
 for (const [i, name] of ['tun0', 'tun1', 'tun2'].entries()) wrt += `uci set network.${name}=interface\nuci set network.${name}.proto=static\nuci set network.${name}.device=${name}\nuci set network.${name}.ipaddr=172.19.0.${i * 4 + 1}\nuci set network.${name}.netmask=255.255.255.252\n`;
 for (const [i, prefix] of ['10.64.20.0/24', '10.66.20.0/24'].entries()) wrt += `uci set network.site_route${i}=route\nuci set network.site_route${i}.interface=wg_site\nuci set network.site_route${i}.target=${prefix}\n`;
-wrt += `uci commit network\n/etc/init.d/network reload\nsleep 3\n` + tun('tun0', '172.19.0.1/30', 52001, '10.64.30.11') + tun('tun1', '172.19.0.5/30', 52002, '10.64.30.12') + tun('tun2', '172.19.0.9/30', 52011, '10.64.30.11') +
+wrt += `uci commit network\n/etc/init.d/network restart\nsleep 3\n` + tun('tun0', '172.19.0.1/30', 52001, '10.64.30.11') + tun('tun1', '172.19.0.5/30', 52002, '10.64.30.12') + tun('tun2', '172.19.0.9/30', 52011, '10.64.30.11') +
   `uci set firewall.lab_tunnels=zone\nuci set firewall.lab_tunnels.name=lab_tunnels\nuci set firewall.lab_tunnels.input=ACCEPT\nuci set firewall.lab_tunnels.output=ACCEPT\nuci set firewall.lab_tunnels.forward=ACCEPT\n` +
   ['wg_site', 'wg_clients', 'tun0', 'tun1', 'tun2', 'transit'].map(n => `uci add_list firewall.lab_tunnels.network=${n}`).join('\n') + '\n' +
   `uci set firewall.lab_lan_tunnels=forwarding\nuci set firewall.lab_lan_tunnels.src=lan\nuci set firewall.lab_lan_tunnels.dest=lab_tunnels\nuci set firewall.lab_tunnels_wan=forwarding\nuci set firewall.lab_tunnels_wan.src=lab_tunnels\nuci set firewall.lab_tunnels_wan.dest=wan\n` +
@@ -132,7 +135,7 @@ $n=$x->nat->outbound->addChild('rule');$n->source->network='10.66.20.0/24';$n->d
 $x->system->primaryconsole='serial'; $x->system->serialspeed='115200';
 exit($x->asXML('/conf/config.xml')?0:1);`) +
   `php /tmp/lab-native.php\n/bin/sh /etc/rc\nsysctl net.inet.ip.forwarding=1\nconfigctl wireguard configure\nroute add default 198.51.100.1 || true\n` +
-  `route add -net 10.64.10.0/24 -iface wg0\nroute add -net 10.66.10.0/24 -iface wg0\n`;
+  `route add -net 10.64.10.0/24 -iface wg0\nroute add -net 10.66.10.0/24 -iface wg0\nconfigctl filter reload\n`;
 scripts.opnsense = pf;
 const clients = side => [1,2,3,4,5].map(i=>({name:`lan-${side}-${i}`,ip:`10.64.${side==='wrt'?10:20}.${10+i}`,mac:topology.nodes[`lan-${side}-${i}`].properties.mac_address}));
 const wrtDHCP='set -eu\n'+clients('wrt').map((r,i)=>`uci set dhcp.lab_client${i}=host\nuci set dhcp.lab_client${i}.name=${r.name}\nuci set dhcp.lab_client${i}.ip=${r.ip}\nuci set dhcp.lab_client${i}.mac=${r.mac}\n`).join('')+'uci commit dhcp\n/etc/init.d/dnsmasq restart\n';
@@ -144,10 +147,10 @@ exit($x->asXML('/conf/config.xml')?0:1);`;
 fs.writeFileSync(path.join(lab,'media','wrt-dhcp.sh'),wrtDHCP,{mode:0o600});
 fs.writeFileSync(path.join(lab,'media','wrt-native.sh'),nativeOpenWrt,{mode:0o600});
 fs.writeFileSync(path.join(lab,'media','pf-dhcp.php'),pfDHCP,{mode:0o600});
-for (const [name, script] of Object.entries(scripts)) fs.writeFileSync(path.join(lab, 'media', `${name}.sh`), script, { mode: 0o600 });
+for (const [name, script] of Object.entries(scripts)) fs.writeFileSync(path.join(lab, 'media', `${name}.sh`), privateAssets(script), { mode: 0o600 });
 async function command(node, command, timeout = 180000) {
   const socket = net.createConnection(path.join(lab, 'control.sock'));
-  socket.write(JSON.stringify({ node, command, timeout }) + '\n');
+  socket.write(JSON.stringify({ node, command: privateAssets(command), timeout }) + '\n');
   let buffer = ''; for await (const c of socket) buffer += c;
   const response = JSON.parse(buffer);
   fs.writeFileSync(path.join(lab, 'state', `${node}.configure.json`), JSON.stringify(response, null, 2), { mode: 0o600 });

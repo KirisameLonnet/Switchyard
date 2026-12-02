@@ -30,6 +30,11 @@ service WorkService {
 // RoutedReceiptService accepts verified native installation observations from
 // provisioned nodes on the mutually authenticated control-plane listener.
 service RoutedReceiptService {
+  rpc PollDevicePolicyTarget(PollDevicePolicyTargetRequest) returns (PollDevicePolicyTargetResponse);
+  rpc ReportDevicePolicyTarget(ReportDevicePolicyTargetRequest) returns (ReportDevicePolicyTargetResponse);
+  rpc PollPolicyPreparation(PollPolicyPreparationRequest) returns (PollPolicyPreparationResponse);
+  rpc ReportPolicyPreparation(ReportPolicyPreparationRequest) returns (ReportPolicyPreparationResponse);
+  rpc PollEnrolledDevicePolicyInstall(PollEnrolledDevicePolicyInstallRequest) returns (PollEnrolledDevicePolicyInstallResponse);
   rpc ClaimRoleBindingObservation(ClaimRoleBindingObservationRequest) returns (ClaimRoleBindingObservationResponse);
   rpc RecordRoleBindingObservation(RecordRoleBindingObservationRequest) returns (RecordRoleBindingObservationResponse);
   rpc CurrentRoleBinding(CurrentRoleBindingRequest) returns (CurrentRoleBindingResponse);
@@ -40,6 +45,7 @@ service RoutedReceiptService {
   rpc RecordOPNsenseReadiness(RecordOPNsenseReadinessRequest) returns (RecordOPNsenseReadinessResponse);
   rpc RecordOpenWrtBlockReceipt(RecordOpenWrtBlockReceiptRequest) returns (RecordOpenWrtBlockReceiptResponse);
   rpc RecordOpenWrtRoutedReceipt(RecordOpenWrtRoutedReceiptRequest) returns (RecordOpenWrtRoutedReceiptResponse);
+  rpc RecordOpenWrtPolicyReadiness(RecordOpenWrtPolicyReadinessRequest) returns (RecordOpenWrtPolicyReadinessResponse);
   rpc RecordOPNsenseConflict(RecordOPNsenseConflictRequest) returns (RecordOPNsenseConflictResponse);
   rpc ClaimRouteStage(ClaimRouteStageRequest) returns (ClaimRouteStageResponse);
   rpc RecordRouteStageReceipt(RecordRouteStageReceiptRequest) returns (RecordRouteStageReceiptResponse);
@@ -51,6 +57,46 @@ service RoutedReceiptService {
   rpc ClaimRouteStageGuardChange(ClaimRouteStageGuardChangeRequest) returns (ClaimRouteStageGuardChangeResponse);
   rpc ClaimRouteStageGuardObservation(ClaimRouteStageGuardObservationRequest) returns (ClaimRouteStageGuardObservationResponse);
   rpc RecordRouteStageGuardObservation(RecordRouteStageGuardObservationRequest) returns (RecordRouteStageGuardObservationResponse);
+}
+
+message PollDevicePolicyTargetRequest {
+  string resource_id = 1;
+}
+message PollDevicePolicyTargetResponse {
+  bytes challenge = 1;
+}
+message ReportDevicePolicyTargetRequest {
+  bytes signed_result = 1;
+}
+message ReportDevicePolicyTargetResponse {}
+
+message PollPolicyPreparationRequest {
+  string resource_id = 1;
+}
+
+message PollPolicyPreparationResponse {
+  // Canonical bounded preparation request issued to the authenticated scope.
+  bytes job = 1;
+}
+
+message ReportPolicyPreparationRequest {
+  bytes signed_result = 1;
+}
+
+message ReportPolicyPreparationResponse {}
+
+message PollEnrolledDevicePolicyInstallRequest {
+  // The verified policy target for this enrollment. The server derives the
+  // tenant and node scope from the current mTLS credential.
+  string resource_id = 1;
+  // When present, revalidate this exact assignment before a native action.
+  string operation_id = 2;
+}
+
+message PollEnrolledDevicePolicyInstallResponse {
+  // Bounded canonical assignment containing the verified native projection
+  // and its immutable activation permit, or empty if nothing is assigned.
+  bytes assignment = 1;
 }
 
 message ClaimRoleBindingObservationRequest {
@@ -140,6 +186,12 @@ message RecordOpenWrtRoutedReceiptRequest {
 
 // Success acknowledges the durable routed installation or its exact replay.
 message RecordOpenWrtRoutedReceiptResponse {}
+
+message RecordOpenWrtPolicyReadinessRequest {
+  bytes signed_observation = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordOpenWrtPolicyReadinessResponse {}
 
 message RecordOPNsenseConflictRequest {
   // Canonical switchyard.opnsense-conflict.v1 signed observation.
@@ -343,6 +395,16 @@ message RoutedInstallationStatus {
   // Current authoritative target for this resource.
   uint64 desired_revision = 2;
   repeated RoutedNodeInstallation nodes = 3;
+  repeated RoutedStageProgress stages = 4;
+}
+
+message RoutedStageProgress {
+  string node_id = 1;
+  string namespace_id = 2;
+  string stage = 3;
+  string state = 4;
+  // Time of the recorded confirmation, independent of present health.
+  string observed_at = 5;
 }
 
 message RoutedNodeInstallation {
@@ -354,4 +416,7 @@ message RoutedNodeInstallation {
   string observed_digest = 5;
   // Present for a conflict backed by the node's signed observation.
   string conflict_reason = 6;
+  // Optional current readback. Historical confirmation remains independent.
+  RoleBindingNativeHealth native_health = 7;
+  string native_observed_at = 8;
 }

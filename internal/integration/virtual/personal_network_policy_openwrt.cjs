@@ -5,8 +5,10 @@ const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
 const {execFileSync}=require('node:child_process');
 const {acceptedReports}=require('./personal_network_register_clients.cjs');
 const lab=process.env.SWITCHYARD_PERSONAL_LAB||'/var/tmp/swy-personal-1171';
+const assetPort=Number(process.env.SWITCHYARD_PERSONAL_ASSETS_PORT||18080);
+if(!Number.isInteger(assetPort)||assetPort<1024||assetPort>65535)throw Error('Invalid isolated asset port');
 async function command(node,command,timeout=180000){
-  const socket=net.createConnection(path.join(lab,'control.sock'));socket.write(JSON.stringify({node,command,timeout})+'\n');
+  const socket=net.createConnection(path.join(lab,'control.sock'));socket.write(JSON.stringify({node,command:command.replaceAll('http://10.0.2.2:18080','http://10.0.2.2:'+assetPort),timeout})+'\n');
   let body='';for await(const part of socket)body+=part;const result=JSON.parse(body);if(!result.ok||result.result.code){fs.writeFileSync(path.join(lab,'policy-command-failure.json'),body,{mode:0o600});throw Error(node+': policy preparation failed; inspect the protected transcript');}return result.result;
 }
 async function main(){
@@ -34,6 +36,22 @@ async function main(){
   const model={nodeId:'dorm-router',namespaceId:'root',ownerTenant:'tenant-a',distribution:native.distribution||'OpenWrt',systemVersion:native.version,target:native.target,
     nftVersion:anchor.nftVersion,lease:{leaseId:'personal_lan',networkInterface:'lan'},forwardingBaseSha256:anchor.forward.activeChainSha256,classifierBaseSha256:anchor.classifierSha256,
     sources,egresses:exits.map(({network,...egress})=>egress),scope:{schemaVersion:"switchyard.linux-block-scope.v1",internetDestinations:["0.0.0.0/0"],internalDestinations:["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"],managementDestinations:anchor.localDestinations||[]}};
+  if(process.argv[2]==='reserve'){
+    const leases=[];
+    for(const [network,prefix] of [['lan','10.64.10.0/24'],['wg_clients','10.66.10.0/24']]){
+      const iface=native.interfaces.find(row=>row.interface===network);
+      const subject=subjects.find(row=>row.network===network);
+      if(!iface?.up||!iface.l3_device||!subject)throw Error('Missing ingress lease evidence: '+network);
+      for(const egress of exits)leases.push({ingressNetwork:network,path:{forward:model.lease,egressNetwork:egress.network,
+        ipv4:{lookup:`swy_policy_${egress.id}_lookup`,terminal:`swy_policy_${egress.id}_terminal`,route:`swy_policy_${egress.id}_route`},
+        native:{namespaceDevice:0,namespaceInode:0,ingress:iface.l3_device,egress:egress.interface,mark:egress.mark,mask:egress.mask,
+          table:egress.table,lookupPriority:egress.lookupPriority,terminalPriority:egress.terminalPriority,
+          packets:[{source:subject.address.split('/')[0],destination:'203.0.113.10',gateway:egress.gateway}]},reply:{ipv4:prefix}}});
+    }
+    for(const [name,value] of Object.entries({model,leases}))fs.writeFileSync(path.join(output,name+'.json'),JSON.stringify(value),{mode:0o600});
+    console.log('Read only the reserved OpenWrt ingress and egress leases:',leases.length);
+    return;
+  }
   const rules=[];
   const add=(client,label,egress,destination)=>rules.push({id:label+'-'+client.subjectId,order:(rules.length+1)*10,match:{sources:[client.address],...(destination?{destinations:[destination]}:{})},action:{kind:'route',egress}});
   for(const client of subjects){

@@ -280,7 +280,11 @@ func scopedOPNsenseAssignment(assignment etcd.OPNsenseAssignment) (agent.OPNsens
 		result.DataDevices[ingress.Device] = true
 	}
 	if plan.Policy != nil {
-		for _, egress := range plan.Policy.Program.Model.Egresses {
+		model := plan.Policy.Program.Model
+		if plan.Policy.Removal != nil {
+			model = plan.Policy.Removal.Predecessor.Model
+		}
+		for _, egress := range model.Egresses {
 			result.DataDevices[egress.Gateway.Device] = true
 		}
 		return result, nil

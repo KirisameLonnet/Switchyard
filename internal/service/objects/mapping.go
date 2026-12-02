@@ -14,7 +14,8 @@ import (
 
 func configDomain(tenant, library string, config *v1.ObjectLibraryConfig) (domain.ObjectLibraryIntent, []byte, error) {
 	var empty domain.ObjectLibraryIntent
-	if config == nil || !knownMessage(config.ProtoReflect()) || len(config.AddressGroups)+len(config.RuleSources) > domain.MaxObjectLibraryGroups || len(config.RuleSources) > domain.MaxObjectLibrarySources {
+	if config == nil || !knownMessage(config.ProtoReflect()) || len(config.AddressGroups)+len(config.RuleSources)+len(config.ServiceGroups) > domain.MaxObjectLibraryGroups ||
+		len(config.RuleSources) > domain.MaxObjectLibrarySources || len(config.ServiceGroups) > domain.MaxObjectLibraryServiceGroups {
 		return empty, nil, invalid()
 	}
 	result := domain.ObjectLibraryIntent{SchemaVersion: config.SchemaVersion, TenantID: tenant, LibraryID: library,
@@ -60,6 +61,25 @@ func configDomain(tenant, library string, config *v1.ObjectLibraryConfig) (domai
 		}
 		result.RuleSources = append(result.RuleSources, domain.LibraryRuleSource{SourceID: source.SourceId, GroupID: source.GroupId, UpstreamVersion: source.UpstreamVersion, UpstreamDigest: source.UpstreamSha256})
 	}
+	for _, group := range config.ServiceGroups {
+		if group == nil || len(group.Protocols) > 4 || len(group.DestinationPorts) > domain.MaxLibraryServicePorts {
+			return empty, nil, invalid()
+		}
+		mapped := domain.LibraryServiceGroup{ID: group.Id, Name: group.Name}
+		for _, protocol := range group.Protocols {
+			if protocol > 255 {
+				return empty, nil, invalid()
+			}
+			mapped.Protocols = append(mapped.Protocols, uint16(protocol))
+		}
+		for _, port := range group.DestinationPorts {
+			if port == nil || port.First > 65535 || port.Last > 65535 {
+				return empty, nil, invalid()
+			}
+			mapped.DestinationPorts = append(mapped.DestinationPorts, domain.LibraryServicePort{First: uint16(port.First), Last: uint16(port.Last)})
+		}
+		result.ServiceGroups = append(result.ServiceGroups, mapped)
+	}
 	canonical, err := result.Canonical()
 	if err != nil {
 		return empty, nil, invalid()
@@ -89,23 +109,41 @@ func configProto(library domain.ObjectLibraryIntent) *v1.ObjectLibraryConfig {
 	for _, source := range library.RuleSources {
 		result.RuleSources = append(result.RuleSources, &v1.ObjectLibraryRuleSource{SourceId: source.SourceID, GroupId: source.GroupID, UpstreamVersion: source.UpstreamVersion, UpstreamSha256: source.UpstreamDigest})
 	}
+	for _, group := range library.ServiceGroups {
+		value := &v1.ObjectLibraryServiceGroup{Id: group.ID, Name: group.Name}
+		for _, protocol := range group.Protocols {
+			value.Protocols = append(value.Protocols, uint32(protocol))
+		}
+		for _, port := range group.DestinationPorts {
+			value.DestinationPorts = append(value.DestinationPorts, &v1.ObjectLibraryServicePort{First: uint32(port.First), Last: uint32(port.Last)})
+		}
+		result.ServiceGroups = append(result.ServiceGroups, value)
+	}
 	return result
 }
 
 func groupChanges(before *domain.ObjectLibraryIntent, after domain.ObjectLibraryIntent) []*v1.ObjectLibraryGroupChange {
-	index := func(library domain.ObjectLibraryIntent) map[string][]byte {
-		values := map[string][]byte{}
+	type groupValue struct {
+		raw        []byte
+		kind, name string
+	}
+	index := func(library domain.ObjectLibraryIntent) map[string]groupValue {
+		values := map[string]groupValue{}
 		for _, group := range library.AddressGroups {
 			raw, _ := json.Marshal(group)
-			values[group.ID] = append([]byte("address\x00"), raw...)
+			values[group.ID] = groupValue{raw: append([]byte("address\x00"), raw...)}
 		}
 		for _, source := range library.RuleSources {
 			raw, _ := json.Marshal(source)
-			values[source.GroupID] = append([]byte("source\x00"), raw...)
+			values[source.GroupID] = groupValue{raw: append([]byte("source\x00"), raw...)}
+		}
+		for _, group := range library.ServiceGroups {
+			raw, _ := json.Marshal(group)
+			values[group.ID] = groupValue{raw: append([]byte("service\x00"), raw...), kind: "service", name: group.Name}
 		}
 		return values
 	}
-	previous := map[string][]byte{}
+	previous := map[string]groupValue{}
 	if before != nil {
 		previous = index(*before)
 	}
@@ -114,16 +152,17 @@ func groupChanges(before *domain.ObjectLibraryIntent, after domain.ObjectLibrary
 	for id, content := range next {
 		kind := v1.ObjectLibraryChangeKind_OBJECT_LIBRARY_CHANGE_KIND_ADDED
 		if old, exists := previous[id]; exists {
-			if bytes.Equal(old, content) {
+			if bytes.Equal(old.raw, content.raw) {
 				continue
 			}
 			kind = v1.ObjectLibraryChangeKind_OBJECT_LIBRARY_CHANGE_KIND_UPDATED
 		}
-		changes = append(changes, &v1.ObjectLibraryGroupChange{GroupId: id, Kind: kind})
+		changes = append(changes, &v1.ObjectLibraryGroupChange{GroupId: id, Kind: kind, GroupKind: content.kind, GroupName: content.name})
 	}
-	for id := range previous {
+	for id, content := range previous {
 		if _, exists := next[id]; !exists {
-			changes = append(changes, &v1.ObjectLibraryGroupChange{GroupId: id, Kind: v1.ObjectLibraryChangeKind_OBJECT_LIBRARY_CHANGE_KIND_REMOVED})
+			changes = append(changes, &v1.ObjectLibraryGroupChange{GroupId: id, Kind: v1.ObjectLibraryChangeKind_OBJECT_LIBRARY_CHANGE_KIND_REMOVED,
+				GroupKind: content.kind, GroupName: content.name})
 		}
 	}
 	slices.SortFunc(changes, func(a, b *v1.ObjectLibraryGroupChange) int { return strings.Compare(a.GroupId, b.GroupId) })

@@ -239,9 +239,12 @@ func freezeCompileInputs(tenant, version string, snapshots []domain.Snapshot) (d
 	if err != nil {
 		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, err
 	}
-	analysis, err := analyzeIntentSnapshot(tenant, byKind[domain.SnapshotIntent], pins)
+	analysis, err := analyzePolicyDraftSnapshot(tenant, byKind[domain.SnapshotIntent], pins)
 	if err != nil {
 		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, CompileDiagnostic{Code: "invalid-intent", Field: "intent", Details: err.Error()}
+	}
+	if err := validateDNSForRelease(analysis, version, byKind[domain.SnapshotCapabilities]); err != nil {
+		return domain.SnapshotManifest{}, nil, domain.IntentAnalysis{}, err
 	}
 	return manifest, byKind, analysis, nil
 }

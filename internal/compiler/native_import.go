@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -149,120 +148,14 @@ func PrepareNativePolicyImport(req NativeImportRequest, source, base []byte) (Na
 	if err != nil || len(rules) == 0 || len(rules) > 1024 {
 		return empty, errors.Join(ErrNativeImport, err)
 	}
-	if _, err := AnalyzeIntentSnapshot(req.TenantID, domain.Snapshot{Kind: domain.SnapshotIntent, Version: "native-import-base", Digest: policyDigest(base), Content: base}); err != nil {
-		return empty, err
-	}
-	var document map[string]json.RawMessage
-	var old []json.RawMessage
-	if json.Unmarshal(base, &document) != nil || json.Unmarshal(document["rules"], &old) != nil {
-		return empty, ErrNativeImport
-	}
-	replace := map[string]bool{}
-	for _, id := range req.ReplaceRuleIDs {
-		if replace[id] {
-			return empty, ErrNativeImport
-		}
-		replace[id] = true
-	}
-	retained := []json.RawMessage{}
-	// Rule-array order is not the execution order. Replace at the first selected
-	// rule's actual priority, so an existing catch-all cannot shadow the import.
-	orderOf := func(raw json.RawMessage) int64 {
-		var r struct {
-			Order int64 `json:"order"`
-		}
-		_ = json.Unmarshal(raw, &r)
-		return r.Order
-	}
-	slices.SortStableFunc(old, func(a, b json.RawMessage) int {
-		p, q := orderOf(a), orderOf(b)
-		if p < q {
-			return -1
-		}
-		if p > q {
-			return 1
-		}
-		return 0
-	})
-	insertAt := -1
-	for _, raw := range old {
-		var rule struct {
-			ID    string `json:"id"`
-			Order int64  `json:"order"`
-		}
-		if json.Unmarshal(raw, &rule) != nil {
-			return empty, ErrNativeImport
-		}
-		if replace[rule.ID] {
-			if insertAt < 0 {
-				insertAt = len(retained)
-			}
-			delete(replace, rule.ID)
-			continue
-		}
-		retained = append(retained, raw)
-	}
-	if len(replace) != 0 {
-		return empty, fmt.Errorf("%w: replacement rules are missing", ErrNativeImport)
-	}
-	if insertAt < 0 {
-		insertAt = len(retained)
-	}
 	record := NativeImportRecord{Mode: "copy", Format: req.Format, NodeID: req.NodeID, NamespaceID: req.NamespaceID, SourceDigest: req.SourceDigest, Selections: slices.Clone(req.Selections), Subjects: slices.Clone(req.Subjects), RuleIDs: []string{}}
 	mapping, _ := json.Marshal(req.Egresses)
 	record.MappingDigest = policyDigest(mapping)
 	for i := range rules {
-		r := &rules[i]
-		r.ID = "import-" + policyDigest([]byte(req.TenantID + "\x00" + req.NodeID + "\x00" + req.NamespaceID + "\x00" + req.Format + "\x00" + r.selector))[:32]
-		r.Order = int64(insertAt+i+1) * 10
-		for _, raw := range retained {
-			var row struct {
-				ID string `json:"id"`
-			}
-			_ = json.Unmarshal(raw, &row)
-			if row.ID == r.ID {
-				return empty, fmt.Errorf("%w: import rule already exists; select it explicitly for replacement", ErrNativeImport)
-			}
-		}
-		record.RuleIDs = append(record.RuleIDs, r.ID)
+		rules[i].ID = "import-" + policyDigest([]byte(req.TenantID + "\x00" + req.NodeID + "\x00" + req.NamespaceID + "\x00" + req.Format + "\x00" + rules[i].selector))[:32]
+		record.RuleIDs = append(record.RuleIDs, rules[i].ID)
 	}
-	merged := make([]json.RawMessage, 0, len(retained)+len(rules))
-	merged = append(merged, retained[:insertAt]...)
-	for _, r := range rules {
-		raw, _ := json.Marshal(r)
-		merged = append(merged, raw)
-	}
-	merged = append(merged, retained[insertAt:]...)
-	for i, raw := range merged {
-		order := int64(i+1) * 10
-		if orderOf(raw) == order {
-			continue
-		}
-		var row map[string]json.RawMessage
-		if json.Unmarshal(raw, &row) != nil {
-			return empty, ErrNativeImport
-		}
-		row["order"], _ = json.Marshal(order)
-		merged[i], _ = json.Marshal(row)
-	}
-	if !validNativeImportRecord(record) {
-		return empty, ErrNativeImport
-	}
-	var history []NativeImportRecord
-	if raw, ok := document["nativeImports"]; ok && json.Unmarshal(raw, &history) != nil {
-		return empty, ErrNativeImport
-	}
-	history = append(history, record)
-	if len(history) > 128 {
-		return empty, ErrNativeImport
-	}
-	document["rules"], _ = json.Marshal(merged)
-	document["nativeImports"], _ = json.Marshal(history)
-	candidate, _ := json.Marshal(document)
-	if _, err := AnalyzeIntentSnapshot(req.TenantID, domain.Snapshot{Kind: domain.SnapshotIntent, Version: "native-import-candidate", Digest: policyDigest(candidate), Content: candidate}); err != nil {
-		return empty, err
-	}
-	return NativeImportProposal{SchemaVersion: NativeImportSchema, Provenance: record, Candidate: candidate, CandidateHash: policyDigest(candidate), Rules: rules}, nil
+	return mergeNativePolicyImport(req.TenantID, record, rules, req.ReplaceRuleIDs, base)
 }
 
 func importSubjects(req NativeImportRequest, source netip.Prefix, iface string) ([]netip.Prefix, error) {

@@ -1,0 +1,237 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button, Collapse, Drawer, Form, Segmented, Select, Steps } from 'antd';
+import { ArrowRightOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { ControlError, controlMessage, getIntent, getWork, requireSuccess, type VerifiedWork } from '../api/control';
+import type { ConsoleResource } from '../api/console-directory';
+import { readInventoryRows, type CatalogItem, type ObservedInterface } from '../api/inventory';
+import type { components } from '../api/schema.gen';
+import { attachedDeviceInterface, deviceBindingConfig, devicePolicy as client, deviceSubject, openDevicePolicy,
+  submitDevicePolicy, waitForDevicePolicyPreview, type DevicePolicyConfig as Config, type DevicePolicyInstallation as Installation,
+  type DevicePolicyState as State, type ReviewedDevicePolicy } from '../api/device-policy';
+import { HashChip, InlineStateBanner, PlanHashFooter, type PlanState } from './clear-track';
+import { WorkRecord } from './work-record';
+
+type Schema = components['schemas'];
+type TargetVerification = Schema['switchyard.v1.DevicePolicyTargetRegistration'];
+type Reviewed = { result: ReviewedDevicePolicy; config: Config; operationId: string };
+
+export function DevicePolicyWorkbench({ item, resources, onClose, onAccessLost, preferredPolicyId }: {
+  item: NonNullable<CatalogItem['subject']>; resources: ConsoleResource[]; preferredPolicyId?: string; onClose: () => void; onAccessLost: (error: ControlError) => void;
+}) {
+  const subject = deviceSubject(item);
+  const [state, setState] = useState<State>();
+  const [policyId, setPolicyId] = useState<string>();
+  const [released, setReleased] = useState<Installation>();
+  const [work, setWork] = useState<VerifiedWork>();
+  const [managed, setManaged] = useState(true);
+  const [iface, setIface] = useState<ObservedInterface>();
+  const [review, setReview] = useState<Reviewed>();
+  const [planState, setPlanState] = useState<PlanState>('none');
+  const [problem, setProblem] = useState<unknown>();
+  const [busy, setBusy] = useState<'load' | 'preview' | 'submit'>();
+  const [verifying, setVerifying] = useState(false);
+  const [targetFailure, setTargetFailure] = useState<string>();
+  const scope = useRef<AbortController>();
+  const active = useRef(false);
+  const verificationOperation = useRef<string>();
+  const availablePolicies = resources.filter(resource => resource.kind === 'policy' && resource.revision && resource.revision !== '0' &&
+    resource.availability === 'ready' && !resource.resourceId.startsWith('device-deployment-'));
+  const title = item.alias || item.observedName || item.observedAddresses?.[0] || '接入设备';
+  const nodeName = resources.find(resource => resource.resourceId === subject.nodeId)?.alias || subject.nodeId;
+
+  function fail(error: unknown) {
+    if (error instanceof ControlError && [401, 403, 404].includes(error.status)) onAccessLost(error);
+    else setProblem(error);
+  }
+  async function load(signal: AbortSignal, keepChoice: boolean) {
+    setBusy('load'); setProblem(undefined); setIface(undefined);
+    try {
+      const data = await openDevicePolicy(subject, signal);
+      if (signal.aborted) return;
+      setState(data);
+      if (!keepChoice) {
+        setManaged(true);
+        setPolicyId(availablePolicies.find(policy => policy.resourceId === preferredPolicyId)?.resourceId ??
+          data.binding?.policy?.resourceId ?? availablePolicies[0]?.resourceId);
+      }
+      if (!data.preparationAvailable) return;
+      const [interfaces, clients] = await Promise.all([
+        readInventoryRows({ tenantId: subject.tenantId, nodeId: subject.nodeId, namespaceId: data.namespaceId, kind: 'interfaces' }, signal),
+        readInventoryRows({ tenantId: subject.tenantId, nodeId: subject.nodeId, kind: 'clients' }, signal),
+      ]);
+      if (signal.aborted) return;
+      setIface(attachedDeviceInterface(subject, interfaces, clients));
+    } catch (error) { if (!signal.aborted) fail(error); }
+    finally { if (!signal.aborted) setBusy(undefined); }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    scope.current = controller;
+    void load(controller.signal, false);
+    return () => controller.abort();
+  }, [subject.tenantId, subject.nodeId, subject.ingressPointId, subject.subjectId]);
+
+  const installation = released ?? state?.installation;
+  useEffect(() => {
+    setWork(undefined);
+    if (!installation?.workId || !installation.resourceId || !installation.revision || !installation.planHash) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const verified = await getWork({ tenantId: subject.tenantId, resourceId: installation.resourceId! }, installation.workId!,
+          { workId: installation.workId!, revision: installation.revision!, planHash: installation.planHash! }, controller.signal);
+        if (!controller.signal.aborted) setWork(verified);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setWork(undefined);
+          if (error instanceof ControlError && error.status === 401) onAccessLost(error);
+        }
+      }
+      if (!controller.signal.aborted) timer = setTimeout(refresh, 4000);
+    };
+    void refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [installation?.workId, installation?.resourceId, installation?.revision, installation?.planHash, subject.tenantId]);
+
+  const wanted = availablePolicies.find(policy => policy.resourceId === policyId);
+  const changed = !managed ? state?.binding?.managed === true : !!wanted &&
+    (!state?.binding?.managed || wanted.resourceId !== state.binding.policy?.resourceId || wanted.revision !== state.binding.policy?.revision);
+  const locked = !!busy || planState === 'ack_unknown';
+  const canPreview = !!state?.preparationAvailable && changed && (!managed || !!iface && !!state.trafficScope?.internetDestinations?.length);
+  const resetReview = () => { setReview(undefined); setPlanState('none'); setProblem(undefined); };
+
+  async function verifyTarget() {
+    const signal = scope.current?.signal;
+    if (!signal || !state?.namespaceId || !state.targetVerificationAvailable || verifying) return;
+    verificationOperation.current ??= crypto.randomUUID();
+    setVerifying(true); setTargetFailure(undefined); setProblem(undefined);
+    try {
+      const opened = await client.POST('/v1/device-policy/target:verify', {
+        body: { subject, operationId: verificationOperation.current }, signal,
+      });
+      if (opened.response.status === 409) {
+        setTargetFailure('此节点已有策略下发记录，请先核对现有配置。');
+        return;
+      }
+      requireSuccess(opened.response, opened.error);
+      let result = opened.data;
+      const registrationId = result?.registrationId;
+      if (!registrationId) throw new Error('Missing target verification');
+      const deadline = Date.now() + 92000;
+      while (result?.state === 'pending' && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 1900));
+        signal.throwIfAborted();
+        const status: { response: Response; data?: TargetVerification } = await client.GET('/v1/device-policy/target', {
+          params: { query: { tenantId: subject.tenantId, nodeId: subject.nodeId, namespaceId: state.namespaceId, registrationId } },
+          signal,
+        });
+        requireSuccess(status.response);
+        if (status.data?.registrationId !== registrationId) throw new Error('Unexpected target verification');
+        result = status.data;
+      }
+      if (signal.aborted) return;
+      verificationOperation.current = undefined;
+      if (result?.state === 'registered') await load(signal, true);
+      else setTargetFailure(result?.failureCode === 'occupied' ? '设备已有下发配置，无法从空白开始。' :
+        result?.state === 'rejected' ? '设备未通过配置核对，请检查防火墙及出口。' : '设备未及时回复，请检查连接后重试。');
+    } catch (error) {
+      if (!signal.aborted) fail(error);
+    } finally { if (!signal.aborted) setVerifying(false); }
+  }
+
+  async function prepare() {
+    const signal = scope.current?.signal;
+    if (!signal || !state || !canPreview || active.current) return;
+    active.current = true; setBusy('preview'); setProblem(undefined);
+    try {
+      const policy = managed && wanted ? await getIntent({ tenantId: subject.tenantId, resourceId: wanted.resourceId }, signal) : undefined;
+      if (policy && wanted?.revision !== policy.revision) throw new ControlError(409);
+      const config = deviceBindingConfig(state, policy, iface);
+      const operationId = crypto.randomUUID();
+      const response = await client.POST('/v1/device-policy:prepare', { body: {
+        subject, binding: config, expectedNodeRevision: state.nodeRevision ?? '0', expectedRoleRevision: state.roleRevision ?? '0', operationId,
+      }, signal });
+      requireSuccess(response.response, response.error);
+      const result = await waitForDevicePolicyPreview(subject.tenantId, response.data, signal);
+      if (!signal.aborted) { setReview({ result, config, operationId }); setPlanState('fresh'); }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ControlError && error.status === 409) {
+        await load(signal, true);
+        if (!signal.aborted) { setProblem(error); setPlanState('conflict409'); }
+      } else fail(error);
+    } finally { active.current = false; if (!signal.aborted) setBusy(undefined); }
+  }
+
+  async function submit() {
+    const signal = scope.current?.signal;
+    if (!signal || !review || active.current || !['fresh', 'ack_unknown'].includes(planState)) return;
+    const { result, operationId } = review;
+    active.current = true; setBusy('submit'); setProblem(undefined); setPlanState('submitting');
+    try {
+      const installed = await submitDevicePolicy(subject.tenantId, result, operationId, signal);
+      if (!signal.aborted) { setReleased(installed); resetReview(); }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ControlError && [400, 401, 403, 404, 409, 412].includes(error.status)) {
+        setPlanState(error.status === 409 ? 'conflict409' : 'expired');
+        if (error.status === 409) await load(signal, true);
+        fail(error);
+      } else setPlanState('ack_unknown');
+    } finally { active.current = false; if (!signal.aborted) setBusy(undefined); }
+  }
+
+  const before = availablePolicies.find(resource => resource.resourceId === state?.binding?.policy?.resourceId);
+  const footer = released ? <div className="sy-binding-footer"><Button type="primary" onClick={onClose}>完成</Button></div> :
+    <PlanHashFooter state={planState} stage={review ? 'confirm' : 'configure'} previewDisabled={locked || !canPreview}
+      previewLoading={busy === 'preview'} submitLabel="确认并下发" onPreview={() => { setReview(undefined); void prepare(); }}
+      onSubmit={() => void submit()} onBack={resetReview} onCancel={onClose} onRetrySameKey={() => void submit()} onAbandon={onClose} />;
+  return <Drawer rootClassName="sy-drawer" open width={720} title="设置上网策略" footer={footer}
+    onClose={locked ? undefined : onClose} closable={!locked} maskClosable={!locked} keyboard={!locked}>
+    <div className="sy-binding-flow">
+      <div className="sy-binding-identity"><div><strong>{title}</strong><span>{nodeName} · {item.observedAddresses?.[0]?.split('/')[0] || subject.ingressPointId}</span></div></div>
+      {!released && <Steps size="small" current={review ? 1 : 0} items={[{ title: '配置' }, { title: '确认变更' }]} />}
+      {planState === 'ack_unknown' && <InlineStateBanner status="ack_unknown" title="未收到服务器确认">重试会沿用本次提交。</InlineStateBanner>}
+      {problem !== undefined && <InlineStateBanner status={planState === 'conflict409' ? 'stale' : 'unknown'}
+        title={planState === 'conflict409' ? '配置已更新，你的选择已保留。请重新预览。' : controlMessage(problem)} />}
+      {released ? <InlineStateBanner status="pending" title="已提交下发" /> : review ? <>
+        <div className="sy-binding-compare">
+          <section><span>变更前</span><strong>{state?.binding?.managed ? before?.alias || '已绑定策略' : '设备原有规则'}</strong></section>
+          <span className="sy-binding-compare-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
+          <section><span>变更后</span><strong>{review.config.managed ?
+            `${wanted?.alias || '已选策略'} · 版本 ${review.config.policy?.revision}` : '设备原有规则'}</strong></section>
+        </div>
+        <div className="sy-binding-impact"><InfoCircleOutlined /><span>{review.config.managed ? '此次下发只更新这台设备的策略。' : '解绑后，这台设备恢复使用原有规则。'}</span></div>
+        <Collapse className="sy-technical" items={[{ key: 'technical', label: '技术详情', children: <HashChip label="PlanHash" value={review.result.planHash} /> }]} />
+      </> : state && <>
+        {!state.preparationAvailable && <InlineStateBanner status={verifying ? 'in_progress' : 'unsupported'}
+          title={verifying ? '正在核对节点的部署配置' : targetFailure || '还不能在此节点下发设备策略'}
+          actions={state.targetVerificationAvailable && !verifying ? <Button onClick={() => void verifyTarget()}>
+            {targetFailure ? '重新核对' : '核对节点配置'}
+          </Button> : undefined} />}
+        {state.preparationAvailable && <Form layout="vertical" requiredMark={false}>
+          {state.binding?.managed && <Form.Item><Segmented value={managed ? 'bind' : 'unbind'} onChange={value => {
+            setManaged(value === 'bind'); resetReview();
+          }} options={[{ value: 'bind', label: '绑定策略' }, { value: 'unbind', label: '解绑策略' }]} disabled={locked} /></Form.Item>}
+          {managed && <>
+            <Form.Item label="策略包"><Select value={policyId} onChange={value => { setPolicyId(value); resetReview(); }}
+              options={availablePolicies.map(policy => ({ value: policy.resourceId, label: policy.alias || policy.resourceId }))} disabled={locked} /></Form.Item>
+            <Form.Item label="接入接口">
+              {iface ? <span>{iface.interface?.nativeName} · 已确认</span> : <Button type="link"
+                href={'/nodes?' + new URLSearchParams({ tenantId: subject.tenantId, nodeId: subject.nodeId })}>去确认接口</Button>}
+            </Form.Item>
+          </>}
+        </Form>}
+      </>}
+      {!!installation?.workId && !!installation.resourceId && !!installation.revision && <section>
+        <h3>{released ? '安装进度' : '最近一次下发'}</h3>
+        <WorkRecord work={work ?? { workId: installation.workId, revision: installation.revision, planHash: installation.planHash }}
+          verified={!!work} resourceId={installation.resourceId} />
+        <Button type="link" href={'/installations?' + new URLSearchParams({ tenantId: subject.tenantId, resourceId: installation.resourceId,
+          workId: installation.workId, revision: installation.revision, ...(installation.planHash && { planHash: installation.planHash }) })}>查看安装记录</Button>
+      </section>}
+    </div>
+  </Drawer>;
+}

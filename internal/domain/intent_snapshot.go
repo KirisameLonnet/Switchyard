@@ -10,4 +10,6 @@ type IntentAnalysis struct {
 	Input         SnapshotRef
 	Resolved      ResolvedPolicy
 	Diagnostics   []IntentDiagnostic
+	DNSConditions []DNSRuleCondition
+	ServiceGroups []PolicyServiceGroup
 }

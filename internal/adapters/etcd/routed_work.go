@@ -23,6 +23,8 @@ type routedWorkScope struct {
 	previous  string
 	pending   string
 	conflict  string
+	readiness string
+	readyRow  int
 	row       int
 }
 
@@ -35,7 +37,7 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 		})
 	}
 	switch format {
-	case compiler.MixedRoutePlanSchemaV2:
+	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3:
 		stages, err := compiler.StagedRouteReleaseActivations(raw, work.TenantID, work.PlanHash)
 		if err != nil {
 			return nil, err
@@ -119,7 +121,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	}
 	unknown := &domain.RoutedWorkStatus{Phase: domain.RoutedInstallUnknown}
 	if !compiler.IsLinuxHostPlan(format.SchemaVersion) && format.SchemaVersion != compiler.OPNsenseRoutePlanSchema && format.SchemaVersion != compiler.OPNsensePolicyReleaseSchema &&
-		format.SchemaVersion != compiler.MixedRoutePlanSchema && format.SchemaVersion != compiler.MixedRoutePlanSchemaV2 &&
+		format.SchemaVersion != compiler.MixedRoutePlanSchema && !compiler.IsStagedRoutePlan(format.SchemaVersion) &&
 		format.SchemaVersion != compiler.OpenWrtBlockReleaseSchema && format.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema && format.SchemaVersion != compiler.OpenWrtPolicyReleaseSchema {
 		return nil, nil
 	}
@@ -140,10 +142,12 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		case scope.platform == compiler.RoutePlatformOPNsense:
 			_, scope.watermark = opnsenseReceiptKeys(s.root, scope.NodeRecoveryScope, "")
 			scope.conflict = opnsenseConflictKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
+			scope.readiness = opnsenseReadinessKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
 		case scope.platform == compiler.RoutePlatformOpenWrt:
 			_, scope.watermark = openWrtBlockReceiptKeys(s.root, scope.NodeRecoveryScope, "")
 			if format.SchemaVersion == compiler.OpenWrtPolicyReleaseSchema {
 				_, scope.watermark = openWrtRoutedReceiptKeys(s.root, scope.NodeRecoveryScope, "")
+				scope.readiness = openWrtPolicyReadinessKey(s.root, scope.NodeRecoveryScope, s.writer.head.Epoch)
 			}
 			if format.SchemaVersion == compiler.OpenWrtRoutedReleaseSchema {
 				scope.previous = scope.watermark
@@ -162,6 +166,10 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		}
 		if scope.conflict != "" {
 			ops = append(ops, clientv3.OpGet(scope.conflict))
+		}
+		if scope.readiness != "" {
+			scope.readyRow = len(ops)
+			ops = append(ops, clientv3.OpGet(scope.readiness))
 		}
 	}
 	rows, err := s.readRoutedWorkState(ctx, keys, authScope, conditions, ops)
@@ -218,6 +226,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	var candidates []candidate
 	for i, scope := range scopes {
 		node := domain.RoutedNodeStatus{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Phase: domain.RoutedInstallAwaiting}
+		nativeStore := s
 		watermark := rows[scope.row]
 		proofWatermark := watermark
 		if scope.stage == nil {
@@ -256,9 +265,16 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				history = ""
 			}
 		case scope.platform == compiler.RoutePlatformOPNsense:
-			history = s.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
+			if _, static := s.writer.head.routedSigner(scope.NodeRecoveryScope); !static && watermark != nil &&
+				format.SchemaVersion == compiler.OPNsensePolicyReleaseSchema {
+				if scoped, err := s.enrolledOPNsensePolicyStore(ctx, scope.NodeRecoveryScope, work.ResourceID, "", true); err == nil {
+					nativeStore = scoped
+					conditions = append(conditions, scoped.enrollment.guards...)
+				}
+			}
+			history = nativeStore.opnsenseWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
 			if conflict != nil {
-				if history != "" && s.opnsenseWorkConflict(conflict, watermark, scope.NodeRecoveryScope) {
+				if history != "" && nativeStore.opnsenseWorkConflict(conflict, watermark, scope.NodeRecoveryScope) {
 					node.Phase, node.ConflictReason = domain.RoutedInstallConflicted, domain.OPNsenseConflictGateway
 					candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: len(confirm) + 1,
 						expectedWatermark: watermark, activeConflict: conflict})
@@ -269,7 +285,15 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				history = ""
 			}
 		case scope.platform == compiler.RoutePlatformOpenWrt && format.SchemaVersion == compiler.OpenWrtPolicyReleaseSchema:
-			history = s.openWrtRoutedWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
+			if watermark != nil {
+				if _, static := s.writer.head.routedSigner(scope.NodeRecoveryScope); !static {
+					if scoped, err := s.enrolledNativePolicyStore(ctx, scope.NodeRecoveryScope, work.ResourceID, "", domain.NodeEnrollmentOpenWrt, true); err == nil {
+						nativeStore = scoped
+						conditions = append(conditions, scoped.enrollment.guards...)
+					}
+				}
+				history = nativeStore.openWrtRoutedWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
+			}
 		case scope.previous != "":
 			if watermark != nil {
 				history = s.openWrtRoutedWorkReadback(&node, work, current.Revision, scope.NodeRecoveryScope, watermark)
@@ -313,6 +337,13 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				candidates = append(candidates, check)
 			}
 		}
+		if history != "" && node.Phase == domain.RoutedInstallConfirmed && work.Revision == current.Revision && scope.readiness != "" {
+			ready := rows[scope.readyRow]
+			nativeStore.readRoutedNativeHealth(&node, scope, work, watermark, ready)
+			if nativeStore.enrollment != nil && !nativeStore.enrollment.connected() && node.NativeHealth == domain.RoleBindingHealthFresh {
+				node.NativeHealth = domain.RoleBindingHealthStale
+			}
+		}
 		if history != "" {
 			candidates = append(candidates, candidate{node: i, receipt: len(confirm), conflict: -1, expectedWatermark: proofWatermark})
 			confirm = append(confirm, clientv3.OpGet(history))
@@ -329,11 +360,52 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 				check.conflict >= 0 && !sameDurableAssignment(check.activeConflict, receiptRows[check.conflict]) {
 				node := &result.Nodes[check.node]
 				node.Phase, node.ConfirmedRevision, node.ObservedDigest, node.ConflictReason = domain.RoutedInstallUnknown, 0, "", ""
+				node.NativeHealth, node.NativeObservedAt = "", ""
 			}
+		}
+	}
+	if compiler.IsStagedRoutePlan(format.SchemaVersion) && current.Revision == work.Revision {
+		result.Stages, err = s.lookupRoutedStageProgress(ctx, keys, authScope, publicationKV, rows[0], work, artifact)
+		if err != nil {
+			return nil, err
 		}
 	}
 	result.Phase = routedOverallPhase(result, work.Revision)
 	return result, nil
+}
+
+func (s *Store) readRoutedNativeHealth(node *domain.RoutedNodeStatus, scope routedWorkScope, work workRecord, watermark, ready *mvccpb.KeyValue) {
+	node.NativeHealth = domain.RoleBindingHealthUnobserved
+	if ready == nil || ready.ModRevision <= watermark.ModRevision {
+		return
+	}
+	head := s.writer.head
+	now := time.Now()
+	var observed string
+	var fresh, matched bool
+	if scope.platform == compiler.RoutePlatformOpenWrt {
+		o, valid := decodeOpenWrtPolicyReadiness(ready, head, scope.NodeRecoveryScope)
+		if !valid || o.Permit.TargetRevision != work.Revision || o.Permit.ReleaseWorkID != work.WorkID || o.ReceiptDigest != digestBytes(watermark.Value) {
+			return
+		}
+		observed, fresh, matched = o.ObservedAt, o.FreshAt(now), o.Matched
+	} else {
+		o, valid := decodeOPNsenseReadiness(ready, head, scope.NodeRecoveryScope)
+		if !valid || o.Observation.Permit.TargetRevision != work.Revision || o.Observation.Permit.ReleaseWorkID != work.WorkID ||
+			o.Observation.ReceiptDigest != digestBytes(watermark.Value) {
+			return
+		}
+		observed, fresh, matched = o.Observation.ObservedAt, o.Observation.FreshAt(now), true
+	}
+	node.NativeObservedAt = observed
+	switch {
+	case !fresh:
+		node.NativeHealth = domain.RoleBindingHealthStale
+	case !matched:
+		node.NativeHealth = domain.RoleBindingHealthUnknown
+	default:
+		node.NativeHealth = domain.RoleBindingHealthFresh
+	}
 }
 
 func (s *Store) stagedWorkReadback(ctx context.Context, node *domain.RoutedNodeStatus, work workRecord, desired uint64,

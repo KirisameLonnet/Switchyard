@@ -23,3 +23,21 @@ evidence:
       - 两租户使用同一明确获授权的人类账户，未创建第二个人类账户。浏览器离线通过真实网络阻断注入，ACK 丢失由只转发实际请求的代理注入，没有模拟成功响应。
       - 本轮只交付清单及确认界面，绑定编辑、对象与出口界面、审计及父任务其他流程继续开发；未将托管声明当作安装结果。
       - 未等待两分钟的自然观察到期；本轮浏览器验证离线刷新后的过期呈现，完整空/不完整状态与跨范围响应拒绝由客户端边界测试覆盖。不是完整 UX 或辅助技术审计。
+  - id: icsm-1195
+    title: GNS3 终端登记与公司 LAN 使用命名家宽出口
+    kind: test
+    result: supports
+    coverage: partial
+    configuration: 独立 GNS3 复刻环境、真实 Ory/Kratos 与 etcd、Chromium、OpenWrt 和 OPNsense 26.1.11_10；保留既有站点隧道和代理到家宽的转发。
+    scenario: 浏览器登记公司侧 5 台 LAN 和 2 台 WireGuard 设备、宿舍侧 5 台 LAN 和 3 台 WireGuard 设备，刷新后仍全部可查。首次 OPNsense 下发遇到系统重新生成既有 NAT 规则，停止原操作。修正隔离环境启动顺序后，从浏览器在空白控制器确认接口、登记宿舍家宽、发布策略并给一台公司 LAN 设备下发。节点产生安装与回读报告，受限站点记录所选设备来自家宽地址，未改策略的一台公司 LAN 和一台 WireGuard 设备仍被拒绝并触发报警。
+    version: 5941a5d 基线上的 2026-12-02 开发快照；verification/console-personal-network-2026-12-02.json 记录分环境事实与限制。
+    strength: strong
+    activity: verification
+    method: 真实浏览器操作和签名设备核对，独立站点 HTTP 源地址及拒绝日志验证。
+    provenance:
+      producedBy: internal/integration/virtual/personal_network_lab.cjs
+    covers:
+      - icsm-1178
+    limitations:
+      - 上述记录为一条公司 LAN 策略的阶段证据；五台 WireGuard 设备确认的是发现和登记，未将它们计作家宽流量验收。
+      - 首次节点安装与网络基础服务由隔离环境预置，跨站使用既有链路；不覆盖多跳自动分配、DNS 双栈分流、完整原有规则导入或 agy 最终评审。

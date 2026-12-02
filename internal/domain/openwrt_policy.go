@@ -1,5 +1,7 @@
 package domain
 
+import "net/netip"
+
 // OpenWrtPolicyProgram reuses the resolved multi-ingress, multi-egress routing
 // program. The adapter persists both chains through one native fw4 include;
 // allowed traffic returns to the operator's ordinary firewall decisions.
@@ -8,6 +10,28 @@ type OpenWrtPolicyProgram struct {
 	Lease         OpenWrtForwardLease `json:"lease"`
 	Routing       LinuxRoutedProgram  `json:"routing"`
 	Scope         *LinuxBlockScope    `json:"scope,omitempty"`
+	RemovalOf     string              `json:"removalOf,omitempty"`
+	DNS           *OpenWrtDNSPolicy   `json:"dns,omitempty"`
 }
 
 const OpenWrtPolicyProgramVersion = "switchyard.openwrt-policy.v2"
+
+// OpenWrtDNSPolicy fixes one resolver ingress and the exact group revision
+// used to narrow independently verified packet classes. Each source is a
+// registered individual device as seen by the resolver.
+type OpenWrtDNSPolicy struct {
+	Scope            DNSResolverScope  `json:"scope"`
+	IngressDevice    string            `json:"ingressDevice"`
+	ResponseSequence string            `json:"responseSequence"`
+	ClientNetworks   []netip.Prefix    `json:"clientNetworks"`
+	TimeoutSeconds   uint32            `json:"timeoutSeconds"`
+	Group            DNSDomainGroup    `json:"group"`
+	Routes           []LinuxDNSBinding `json:"routes"`
+}
+
+type OpenWrtDNSPreparation struct {
+	ConfigFilename  string `json:"configFilename"`
+	ConfigDigest    string `json:"configSha256"`
+	OriginalDigest  string `json:"originalSha256"`
+	CandidateDigest string `json:"candidateSha256"`
+}

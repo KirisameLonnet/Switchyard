@@ -114,22 +114,21 @@ func MergeClientEvidence(selected []string, neighbors, leases []ClientEvidence, 
 		if err != nil || len(public) != 32 {
 			return nil, ErrClientEvidence
 		}
-		if strings.Join(f[2:], "") == "(none)" {
+		prefixes, err := parseWireGuardAllowedIPs(f[2:])
+		if err != nil {
+			return nil, ErrClientEvidence
+		}
+		if len(prefixes) == 0 {
 			continue
 		}
 		row := ClientCandidate{Interface: f[0], Client: domain.InventoryClient{Kind: "wireguard", LocalKey: f[1], Addresses: []string{}, Sources: []string{"wireguard-allowed-ips"}, Visibility: domain.SubjectIndividual, State: "configured"}}
-		for _, raw := range strings.Split(strings.Join(f[2:], ""), ",") {
-			p, err := netip.ParsePrefix(raw)
-			if err != nil {
-				return nil, ErrClientEvidence
-			}
-			p = p.Masked()
+		for _, p := range prefixes {
 			row.Client.Addresses = appendUnique(row.Client.Addresses, p.String())
 			if p.Bits() != p.Addr().BitLen() {
 				row.Client.Visibility = domain.SubjectAggregate
 			}
 		}
-		if stamp := handshakes[f[0]+"/"+f[1]]; stamp > 0 && !time.Unix(stamp, 0).After(now.Add(2*time.Second)) && now.Sub(time.Unix(stamp, 0)) <= 3*time.Minute {
+		if stamp := handshakes[f[0]+"/"+f[1]]; stamp > 0 && !time.Unix(stamp, 0).After(now.Add(2*time.Second)) && now.Sub(time.Unix(stamp, 0)) <= domain.InventoryWireGuardHandshakeLifetime {
 			row.Client.Sources = append(row.Client.Sources, "wireguard-handshake")
 			row.Client.State = "recent-handshake"
 		}

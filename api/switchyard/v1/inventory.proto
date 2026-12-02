@@ -32,6 +32,49 @@ service InventoryService {
   rpc ConfirmInterfaceIdentity(ConfirmInterfaceIdentityRequest) returns (ConfirmInterfaceIdentityResponse) {
     option (google.api.http) = {post: "/v1/inventory/interface:confirm" body: "*"};
   }
+  // Registers one independently identifiable client from a current signed
+  // observation. Requires an exact inventory.register-client node grant.
+  rpc RegisterDiscoveredClient(RegisterDiscoveredClientRequest) returns (RegisterDiscoveredClientResponse) {
+    option (google.api.http) = {post: "/v1/inventory/client:register" body: "*"};
+  }
+  // Renames a registered subject with an exact inventory.rename-subject grant
+  // on its node. The underlying registration proof is immutable.
+  rpc UpdateIngressSubjectAlias(UpdateIngressSubjectAliasRequest) returns (UpdateIngressSubjectAliasResponse) {
+    option (google.api.http) = {post: "/v1/inventory/subject:rename" body: "*"};
+  }
+}
+
+message UpdateIngressSubjectAliasRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string subject_id = 3 [(google.api.field_behavior) = REQUIRED];
+  // An empty value clears the alias. Omission is invalid.
+  optional string alias = 4 [(google.api.field_behavior) = REQUIRED];
+  // Use zero before the first rename.
+  uint64 expected_revision = 5 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message UpdateIngressSubjectAliasResponse {
+  // Exact historical outcome. Reread the subject for its current alias.
+  IngressSubject subject = 1;
+}
+
+message RegisterDiscoveredClientRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 4 [(google.api.field_behavior) = REQUIRED];
+  InventorySourceKind source_kind = 5 [(google.api.field_behavior) = REQUIRED];
+  string source_key = 6 [(google.api.field_behavior) = REQUIRED];
+  string candidate_id = 7 [(google.api.field_behavior) = REQUIRED];
+  string observation_sha256 = 8 [(google.api.field_behavior) = REQUIRED];
+  string alias = 9 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 10 [(google.api.field_behavior) = REQUIRED];
+}
+message RegisterDiscoveredClientResponse {
+  IngressSubject subject = 1;
+  string operation_id = 2;
 }
 
 message ConfirmInterfaceIdentityRequest {
@@ -74,6 +117,8 @@ message ListInventoryRequest {
   string resource_id = 6;
   uint32 page_size = 7;
   string page_token = 8;
+  // Optional name or IP search for SUBJECTS and CLIENTS, before paging.
+  string search = 9;
 }
 
 message ListInventoryResponse {
@@ -123,6 +168,9 @@ message InventoryNode {
   string tenant_id = 1;
   string node_id = 2;
   string namespace_id = 3;
+  string alias = 4;
+  string platform = 5;
+  string connection_state = 6;
 }
 
 message InventoryObservedInterface {
@@ -131,6 +179,18 @@ message InventoryObservedInterface {
   NativeInventoryInterface interface = 3;
   // Explicit consent is separate from the immutable node-reported identity.
   InventoryInterfaceIdentityResolution identity_resolution = 4;
+  // Signed native default routes for a currently confirmed interface. They
+  // are read-only observations and carry no reachability or installation lease.
+  repeated InventoryObservedEgressPath egress_paths = 5;
+}
+
+message InventoryObservedEgressPath {
+  string observation_id = 1;
+  string family = 2;
+  string native_device = 3;
+  string gateway = 4;
+  uint32 routing_table = 5;
+  optional uint32 metric = 6;
 }
 
 enum InventoryIdentityState {
@@ -187,6 +247,15 @@ message InventoryEgressCandidate {
   string frozen_availability = 11;
   // No current native identity has been confirmed for this candidate.
   bool requires_identity_confirmation = 12;
+  // Optional display metadata from an independently authorized registration
+  // whose fresh native path resolves uniquely to this exact candidate/lease.
+  // Submit edits with egress_id (and the scoped candidate fields), never this ID.
+  string registered_egress_id = 13;
+  string registered_egress_alias = 14;
+  uint64 registered_egress_revision = 15;
+  // The frozen input permits this candidate to be selected for policy.
+  // Availability for a particular device is established at preview time.
+  bool policy_selectable = 16;
 }
 
 // Node reports use the dedicated mTLS inventory listener. HTTP does not expose
@@ -356,6 +425,12 @@ message IngressSubject {
   // Alias is independently managed; absence and an empty alias are distinct.
   optional string alias = 5;
   ManagementState management_state = 6;
+  // Zero uses the original registration's alias.
+  uint64 alias_revision = 7;
+  // Present when a catalogue row is associated with a current observation.
+  repeated string observed_addresses = 8;
+  string observed_name = 9;
+  bool registered_client = 10;
 }
 
 // Unknown or unspecified state must not be interpreted as managed.

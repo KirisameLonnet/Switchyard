@@ -56,6 +56,10 @@ PostgreSQL 推进成功后，运行 `switchyard stage-recovered-grant-fences --c
 
 `serve` 的 `browserOrigin` 与 Kratos 的公共 base URL 一致，`ory.whoami` 指向受信的本机 HTTPS Kratos 监听器。应用身份存储须应用 [登录节流迁移](internal/adapters/postgres/migrations/002_login_rate_limit.sql)，各副本配置相同的 `postgres.key`，其值为 32 字节随机密钥的 Base64 编码。浏览器可在同源提交登录，并通过 `POST /self-service/logout` 撤销当前会话。[正式入口隔离联测](verification/serve-browser-2026-11-25.json)
 
+节点接入向导由 `serve.nodeEnrollment` 启用。提供独立节点签发 CA 的 `caCertFile`、`caKeyFile` 和节点可达的 `inventoryEndpoint`（主机名或 IP 加端口），并配置 `grpc.inventory` 监听地址。节点 CA 仅加入清单监听器的客户端信任库。管理员需要租户资源的 `nodes.enroll` 权限；接口与设备数据仍按各自资源授权。
+
+在目标节点安装对应平台的 Switchyard 二进制，从向导复制 `switchyard node-enroll` 命令并在提示时粘贴短期凭据。控制台使用私有 HTTPS CA 时，在命令追加 `--ca-file /绝对路径/controller-ca.pem`。使用一次或多次 `--client-interface NAME` 选择需要采集客户端的本机接口；默认采集接口清单。节点私钥及证书保存于权限为 `0700` 的 `/etc/switchyard-node` 目录。接入命令提交首次只读清单，之后以本机服务管理器运行 `switchyard node-enrollment-agent` 保持采集并自动轮换证书。向导仅在收到经过验证的清单后显示接入完成。
+
 为身份恢复配置 `initialHead.identityOrigin` 时，可一并在 `initialHead.kratosServerKeySha256` 固定 Kratos 服务端公钥。后继的私有恢复配置使用 `restoredKratosServerKeySha256`，并由对应证书启动连接已复核身份库的本地 Kratos。后继服务要求公钥固定，所有浏览器及会话请求沿用独立权威的绑定。[Kratos 连接隔离验证](verification/recovery-kratos-binding-2026-11-25.json)
 
 应用 [本地会话迁移](internal/adapters/postgres/migrations/004_local_sessions.sql) 后，既有登录需要重新验证以取得 Switchyard 会话登记。各副本使用相同的 `ory.principalBinding`。运维人员可通过 `switchyard disable-account --config OPERATOR_CONFIG --identity KRATOS_UUID` 禁止账户访问 Switchyard。私有配置包含 `postgresDSN`、`bootstrapSocket` 和 `principalBinding`。[双副本会话验证](verification/local-session-disable-2026-11-25.json)

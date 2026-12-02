@@ -1,0 +1,73 @@
+syntax = "proto3";
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+// TenantMemberService manages the exact grants that form tenant membership.
+// Browser sessions require manage-tenant on the tenant itself.
+service TenantMemberService {
+  rpc ListTenantMembers(ListTenantMembersRequest) returns (ListTenantMembersResponse) {
+    option (google.api.http) = { get: "/v1/tenant-members" };
+  }
+  rpc PreviewTenantMemberChange(PreviewTenantMemberChangeRequest) returns (PreviewTenantMemberChangeResponse) {
+    option (google.api.http) = { post: "/v1/tenant-members:preview" body: "*" };
+  }
+  rpc SubmitTenantMemberChange(SubmitTenantMemberChangeRequest) returns (SubmitTenantMemberChangeResponse) {
+    option (google.api.http) = { post: "/v1/tenant-members:submit" body: "*" };
+  }
+}
+
+message ListTenantMembersRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+message ListTenantMembersResponse {
+  string tenant_id = 1;
+  uint64 authorization_revision = 2;
+  repeated TenantMember members = 3;
+}
+
+message TenantMember {
+  string actor_id = 1;
+  // Set only for known local accounts; the actor may be a machine principal.
+  string username = 2;
+  string account_state = 3;
+  repeated TenantMemberGrant grants = 4;
+}
+
+message TenantMemberGrant {
+  string resource_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string operation = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message TenantMemberChange {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  uint64 expected_revision = 2 [(google.api.field_behavior) = REQUIRED];
+  oneof account {
+    // A principal already present in this tenant's current grants.
+    string actor_id = 3;
+    // Exact username of an existing, active local account.
+    string username = 4;
+  }
+  // Entire replacement for the specified member only. Empty removes membership.
+  repeated TenantMemberGrant grants = 5;
+}
+
+message PreviewTenantMemberChangeRequest {
+  TenantMemberChange change = 1 [(google.api.field_behavior) = REQUIRED];
+}
+message PreviewTenantMemberChangeResponse {
+  string plan_digest = 1;
+  TenantMember before = 2;
+  TenantMember after = 3;
+}
+message SubmitTenantMemberChangeRequest {
+  TenantMemberChange change = 1 [(google.api.field_behavior) = REQUIRED];
+  string plan_digest = 2 [(google.api.field_behavior) = REQUIRED];
+  string operation_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+message SubmitTenantMemberChangeResponse {
+  uint64 authorization_revision = 1;
+}

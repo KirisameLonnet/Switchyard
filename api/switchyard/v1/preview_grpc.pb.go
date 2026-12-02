@@ -125,3 +125,150 @@ var PreviewService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "switchyard/v1/preview.proto",
 }
+
+const (
+	NativePolicyPreparationService_StartPolicyPreparation_FullMethodName = "/switchyard.v1.NativePolicyPreparationService/StartPolicyPreparation"
+	NativePolicyPreparationService_GetPolicyPreparation_FullMethodName   = "/switchyard.v1.NativePolicyPreparationService/GetPolicyPreparation"
+)
+
+// NativePolicyPreparationServiceClient is the client API for NativePolicyPreparationService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// NativePolicyPreparationService requests a scoped read-only native preflight.
+// This phase neither publishes intent nor changes active node assignments.
+type NativePolicyPreparationServiceClient interface {
+	StartPolicyPreparation(ctx context.Context, in *StartPolicyPreparationRequest, opts ...grpc.CallOption) (*PolicyPreparationView, error)
+	GetPolicyPreparation(ctx context.Context, in *GetPolicyPreparationRequest, opts ...grpc.CallOption) (*PolicyPreparationView, error)
+}
+
+type nativePolicyPreparationServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewNativePolicyPreparationServiceClient(cc grpc.ClientConnInterface) NativePolicyPreparationServiceClient {
+	return &nativePolicyPreparationServiceClient{cc}
+}
+
+func (c *nativePolicyPreparationServiceClient) StartPolicyPreparation(ctx context.Context, in *StartPolicyPreparationRequest, opts ...grpc.CallOption) (*PolicyPreparationView, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PolicyPreparationView)
+	err := c.cc.Invoke(ctx, NativePolicyPreparationService_StartPolicyPreparation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nativePolicyPreparationServiceClient) GetPolicyPreparation(ctx context.Context, in *GetPolicyPreparationRequest, opts ...grpc.CallOption) (*PolicyPreparationView, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PolicyPreparationView)
+	err := c.cc.Invoke(ctx, NativePolicyPreparationService_GetPolicyPreparation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// NativePolicyPreparationServiceServer is the server API for NativePolicyPreparationService service.
+// All implementations must embed UnimplementedNativePolicyPreparationServiceServer
+// for forward compatibility.
+//
+// NativePolicyPreparationService requests a scoped read-only native preflight.
+// This phase neither publishes intent nor changes active node assignments.
+type NativePolicyPreparationServiceServer interface {
+	StartPolicyPreparation(context.Context, *StartPolicyPreparationRequest) (*PolicyPreparationView, error)
+	GetPolicyPreparation(context.Context, *GetPolicyPreparationRequest) (*PolicyPreparationView, error)
+	mustEmbedUnimplementedNativePolicyPreparationServiceServer()
+}
+
+// UnimplementedNativePolicyPreparationServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedNativePolicyPreparationServiceServer struct{}
+
+func (UnimplementedNativePolicyPreparationServiceServer) StartPolicyPreparation(context.Context, *StartPolicyPreparationRequest) (*PolicyPreparationView, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartPolicyPreparation not implemented")
+}
+func (UnimplementedNativePolicyPreparationServiceServer) GetPolicyPreparation(context.Context, *GetPolicyPreparationRequest) (*PolicyPreparationView, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPolicyPreparation not implemented")
+}
+func (UnimplementedNativePolicyPreparationServiceServer) mustEmbedUnimplementedNativePolicyPreparationServiceServer() {
+}
+func (UnimplementedNativePolicyPreparationServiceServer) testEmbeddedByValue() {}
+
+// UnsafeNativePolicyPreparationServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to NativePolicyPreparationServiceServer will
+// result in compilation errors.
+type UnsafeNativePolicyPreparationServiceServer interface {
+	mustEmbedUnimplementedNativePolicyPreparationServiceServer()
+}
+
+func RegisterNativePolicyPreparationServiceServer(s grpc.ServiceRegistrar, srv NativePolicyPreparationServiceServer) {
+	// If the following call pancis, it indicates UnimplementedNativePolicyPreparationServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&NativePolicyPreparationService_ServiceDesc, srv)
+}
+
+func _NativePolicyPreparationService_StartPolicyPreparation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartPolicyPreparationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NativePolicyPreparationServiceServer).StartPolicyPreparation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NativePolicyPreparationService_StartPolicyPreparation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NativePolicyPreparationServiceServer).StartPolicyPreparation(ctx, req.(*StartPolicyPreparationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NativePolicyPreparationService_GetPolicyPreparation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPolicyPreparationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NativePolicyPreparationServiceServer).GetPolicyPreparation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NativePolicyPreparationService_GetPolicyPreparation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NativePolicyPreparationServiceServer).GetPolicyPreparation(ctx, req.(*GetPolicyPreparationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// NativePolicyPreparationService_ServiceDesc is the grpc.ServiceDesc for NativePolicyPreparationService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var NativePolicyPreparationService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "switchyard.v1.NativePolicyPreparationService",
+	HandlerType: (*NativePolicyPreparationServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "StartPolicyPreparation",
+			Handler:    _NativePolicyPreparationService_StartPolicyPreparation_Handler,
+		},
+		{
+			MethodName: "GetPolicyPreparation",
+			Handler:    _NativePolicyPreparationService_GetPolicyPreparation_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "switchyard/v1/preview.proto",
+}

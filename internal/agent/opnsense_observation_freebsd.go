@@ -39,6 +39,18 @@ func ObserveConfirmedOPNsenseGateway(ctx context.Context, management opnsense.Ma
 		return empty, err
 	}
 	defer journal.close()
+	if a.Policy != nil {
+		result, err := observeConfirmedOPNsensePolicy(ctx, journal, management, a, receipt)
+		if err != nil {
+			return empty, err
+		}
+		current, err := authorize(ctx)
+		if err != nil || !reflect.DeepEqual(confirmed, current) {
+			return empty, errors.Join(ErrOPNsenseNode, err)
+		}
+		result.ObservedAt = time.Now().UTC()
+		return result, nil
+	}
 	var record opnsenseJournalRecord
 	found, err := journal.readRecord(opnsenseJournalName, opnsenseJournalLimit, &record)
 	if err != nil || !found || !record.valid() || record.Phase != "verified" ||
@@ -76,4 +88,29 @@ func ObserveConfirmedOPNsenseGateway(ctx context.Context, management opnsense.Ma
 	result.ObservedAt = observedAt
 	result.RulesDigest = active[0].PFRulesDigest
 	return result, nil
+}
+
+func observeConfirmedOPNsensePolicy(ctx context.Context, journal *nodeJournal, management opnsense.ManagementPath,
+	a OPNsenseAssignment, receipt domain.OPNsenseInstallation,
+) (OPNsenseInstallResult, error) {
+	var empty OPNsenseInstallResult
+	record, err := readOPNsensePolicy(journal)
+	if err != nil || record.Phase != "verified" ||
+		!reflect.DeepEqual(record.Permit, a.Permit) || !reflect.DeepEqual(record.Permit, receipt.Permit) ||
+		!reflect.DeepEqual(record.Preparation, *a.Policy) || record.Result.RulesDigest != receipt.RulesDigest || record.Management != receipt.ManagementDigest {
+		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
+	digest, err := opnsense.ObservePolicy(ctx, record.Preparation)
+	if err != nil || digest != receipt.RulesDigest {
+		return empty, errors.Join(ErrOPNsenseObservationDrift, err)
+	}
+	path, err := opnsense.ObserveManagementPath(ctx, management, a.DataDevices)
+	if err != nil || path != record.Management {
+		return empty, errors.Join(opnsense.ErrManagementPath, err)
+	}
+	again, err := opnsense.ObservePolicy(ctx, record.Preparation)
+	if err != nil || again != digest {
+		return empty, errors.Join(ErrOPNsenseObservationDrift, err)
+	}
+	return *record.Result, nil
 }

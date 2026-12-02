@@ -66,7 +66,7 @@ func runDisableAccount(args []string) error {
 	admission := identityAdmission{pool: pool, active: func(ctx context.Context) error {
 		return fence.CheckIdentityWriter(ctx, config.Intent.Root)
 	}}
-	release, err := admission.hold(ctx)
+	release, err := admission.holdAccessChange(ctx)
 	if err != nil {
 		return err
 	}

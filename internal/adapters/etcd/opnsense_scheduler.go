@@ -19,6 +19,13 @@ import (
 func (s *Store) reconcileOPNsenseScope(ctx context.Context, target routedDeploymentTarget, plan compiler.OPNsenseNativePlan) (bool, error) {
 	work, head := target.work, s.writer.head
 	scope := domain.NodeRecoveryScope{TenantID: work.TenantID, NodeID: plan.NodeID, NamespaceID: plan.NamespaceID}
+	if _, static := head.routedSigner(scope); !static && plan.Policy != nil {
+		scoped, err := s.enrolledOPNsensePolicyStore(ctx, scope, work.ResourceID, "", false)
+		if err != nil {
+			return false, err
+		}
+		return scoped.reconcileOPNsenseScope(ctx, target, plan)
+	}
 	p := domain.OPNsensePlanPermit{NodeRecoveryScope: scope, AuthorityEpoch: head.Epoch, AuthorityGeneration: head.Generation,
 		NodeFence: 1, ReleaseResourceID: work.ResourceID, ReleaseWorkID: work.WorkID, TargetRevision: work.Revision,
 		InputGeneration: target.inputGeneration, PlanHash: work.PlanHash, ArtifactDigest: work.ArtifactDigest, Leases: opnsensePlanLeases(plan)}

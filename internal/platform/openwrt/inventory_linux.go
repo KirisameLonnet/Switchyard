@@ -8,15 +8,18 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"switchyard/internal/domain"
 )
 
 // InventoryInterface describes a native netifd logical interface. Configuration
 // keys remain distinct from kernel names and are not authentication identities.
 type InventoryInterface struct {
-	Name            string            `json:"nativeName"`
-	ConfigurationID string            `json:"nativeConfigId,omitempty"`
-	Description     string            `json:"nativeDescription"`
-	Runtime         *NetworkInterface `json:"runtime,omitempty"`
+	Name            string                       `json:"nativeName"`
+	ConfigurationID string                       `json:"nativeConfigId,omitempty"`
+	Description     string                       `json:"nativeDescription"`
+	Runtime         *NetworkInterface            `json:"runtime,omitempty"`
+	DefaultRoutes   []domain.InventoryEgressPath `json:"defaultRoutes,omitempty"`
 }
 
 type NativeInventory struct {
@@ -99,6 +102,7 @@ func parseInventoryInterfaces(declarations, status []byte) ([]InventoryInterface
 	for i := range live {
 		byName[live[i].Section] = &live[i]
 	}
+	defaults := readNetifdInventoryDefaults(status, byName)
 	seen := map[string]bool{}
 	result := make([]InventoryInterface, 0, len(reply.Values))
 	for name, row := range reply.Values {
@@ -113,7 +117,7 @@ func parseInventoryInterfaces(declarations, status []byte) ([]InventoryInterface
 		if string(row[".anonymous"]) != "true" && string(row[".anonymous"]) != "false" || json.Unmarshal(row[".anonymous"], &anonymous) != nil {
 			return nil, ErrObservation
 		}
-		item := InventoryInterface{Name: name, Runtime: byName[name]}
+		item := InventoryInterface{Name: name, Runtime: byName[name], DefaultRoutes: defaults[name]}
 		if !anonymous {
 			item.ConfigurationID = "network/" + name
 		}
@@ -132,7 +136,7 @@ func parseInventoryInterfaces(declarations, status []byte) ([]InventoryInterface
 		if !live[i].Dynamic {
 			return nil, ErrChanged
 		}
-		result = append(result, InventoryInterface{Name: live[i].Section, Runtime: &live[i]})
+		result = append(result, InventoryInterface{Name: live[i].Section, Runtime: &live[i], DefaultRoutes: defaults[live[i].Section]})
 	}
 	slices.SortFunc(result, func(a, b InventoryInterface) int { return strings.Compare(a.Name, b.Name) })
 	return result, nil

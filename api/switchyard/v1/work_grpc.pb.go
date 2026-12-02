@@ -211,6 +211,11 @@ var WorkService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
+	RoutedReceiptService_PollDevicePolicyTarget_FullMethodName           = "/switchyard.v1.RoutedReceiptService/PollDevicePolicyTarget"
+	RoutedReceiptService_ReportDevicePolicyTarget_FullMethodName         = "/switchyard.v1.RoutedReceiptService/ReportDevicePolicyTarget"
+	RoutedReceiptService_PollPolicyPreparation_FullMethodName            = "/switchyard.v1.RoutedReceiptService/PollPolicyPreparation"
+	RoutedReceiptService_ReportPolicyPreparation_FullMethodName          = "/switchyard.v1.RoutedReceiptService/ReportPolicyPreparation"
+	RoutedReceiptService_PollEnrolledDevicePolicyInstall_FullMethodName  = "/switchyard.v1.RoutedReceiptService/PollEnrolledDevicePolicyInstall"
 	RoutedReceiptService_ClaimRoleBindingObservation_FullMethodName      = "/switchyard.v1.RoutedReceiptService/ClaimRoleBindingObservation"
 	RoutedReceiptService_RecordRoleBindingObservation_FullMethodName     = "/switchyard.v1.RoutedReceiptService/RecordRoleBindingObservation"
 	RoutedReceiptService_CurrentRoleBinding_FullMethodName               = "/switchyard.v1.RoutedReceiptService/CurrentRoleBinding"
@@ -221,6 +226,7 @@ const (
 	RoutedReceiptService_RecordOPNsenseReadiness_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseReadiness"
 	RoutedReceiptService_RecordOpenWrtBlockReceipt_FullMethodName        = "/switchyard.v1.RoutedReceiptService/RecordOpenWrtBlockReceipt"
 	RoutedReceiptService_RecordOpenWrtRoutedReceipt_FullMethodName       = "/switchyard.v1.RoutedReceiptService/RecordOpenWrtRoutedReceipt"
+	RoutedReceiptService_RecordOpenWrtPolicyReadiness_FullMethodName     = "/switchyard.v1.RoutedReceiptService/RecordOpenWrtPolicyReadiness"
 	RoutedReceiptService_RecordOPNsenseConflict_FullMethodName           = "/switchyard.v1.RoutedReceiptService/RecordOPNsenseConflict"
 	RoutedReceiptService_ClaimRouteStage_FullMethodName                  = "/switchyard.v1.RoutedReceiptService/ClaimRouteStage"
 	RoutedReceiptService_RecordRouteStageReceipt_FullMethodName          = "/switchyard.v1.RoutedReceiptService/RecordRouteStageReceipt"
@@ -241,6 +247,11 @@ const (
 // RoutedReceiptService accepts verified native installation observations from
 // provisioned nodes on the mutually authenticated control-plane listener.
 type RoutedReceiptServiceClient interface {
+	PollDevicePolicyTarget(ctx context.Context, in *PollDevicePolicyTargetRequest, opts ...grpc.CallOption) (*PollDevicePolicyTargetResponse, error)
+	ReportDevicePolicyTarget(ctx context.Context, in *ReportDevicePolicyTargetRequest, opts ...grpc.CallOption) (*ReportDevicePolicyTargetResponse, error)
+	PollPolicyPreparation(ctx context.Context, in *PollPolicyPreparationRequest, opts ...grpc.CallOption) (*PollPolicyPreparationResponse, error)
+	ReportPolicyPreparation(ctx context.Context, in *ReportPolicyPreparationRequest, opts ...grpc.CallOption) (*ReportPolicyPreparationResponse, error)
+	PollEnrolledDevicePolicyInstall(ctx context.Context, in *PollEnrolledDevicePolicyInstallRequest, opts ...grpc.CallOption) (*PollEnrolledDevicePolicyInstallResponse, error)
 	ClaimRoleBindingObservation(ctx context.Context, in *ClaimRoleBindingObservationRequest, opts ...grpc.CallOption) (*ClaimRoleBindingObservationResponse, error)
 	RecordRoleBindingObservation(ctx context.Context, in *RecordRoleBindingObservationRequest, opts ...grpc.CallOption) (*RecordRoleBindingObservationResponse, error)
 	CurrentRoleBinding(ctx context.Context, in *CurrentRoleBindingRequest, opts ...grpc.CallOption) (*CurrentRoleBindingResponse, error)
@@ -251,6 +262,7 @@ type RoutedReceiptServiceClient interface {
 	RecordOPNsenseReadiness(ctx context.Context, in *RecordOPNsenseReadinessRequest, opts ...grpc.CallOption) (*RecordOPNsenseReadinessResponse, error)
 	RecordOpenWrtBlockReceipt(ctx context.Context, in *RecordOpenWrtBlockReceiptRequest, opts ...grpc.CallOption) (*RecordOpenWrtBlockReceiptResponse, error)
 	RecordOpenWrtRoutedReceipt(ctx context.Context, in *RecordOpenWrtRoutedReceiptRequest, opts ...grpc.CallOption) (*RecordOpenWrtRoutedReceiptResponse, error)
+	RecordOpenWrtPolicyReadiness(ctx context.Context, in *RecordOpenWrtPolicyReadinessRequest, opts ...grpc.CallOption) (*RecordOpenWrtPolicyReadinessResponse, error)
 	RecordOPNsenseConflict(ctx context.Context, in *RecordOPNsenseConflictRequest, opts ...grpc.CallOption) (*RecordOPNsenseConflictResponse, error)
 	ClaimRouteStage(ctx context.Context, in *ClaimRouteStageRequest, opts ...grpc.CallOption) (*ClaimRouteStageResponse, error)
 	RecordRouteStageReceipt(ctx context.Context, in *RecordRouteStageReceiptRequest, opts ...grpc.CallOption) (*RecordRouteStageReceiptResponse, error)
@@ -270,6 +282,56 @@ type routedReceiptServiceClient struct {
 
 func NewRoutedReceiptServiceClient(cc grpc.ClientConnInterface) RoutedReceiptServiceClient {
 	return &routedReceiptServiceClient{cc}
+}
+
+func (c *routedReceiptServiceClient) PollDevicePolicyTarget(ctx context.Context, in *PollDevicePolicyTargetRequest, opts ...grpc.CallOption) (*PollDevicePolicyTargetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PollDevicePolicyTargetResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_PollDevicePolicyTarget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) ReportDevicePolicyTarget(ctx context.Context, in *ReportDevicePolicyTargetRequest, opts ...grpc.CallOption) (*ReportDevicePolicyTargetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportDevicePolicyTargetResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_ReportDevicePolicyTarget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) PollPolicyPreparation(ctx context.Context, in *PollPolicyPreparationRequest, opts ...grpc.CallOption) (*PollPolicyPreparationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PollPolicyPreparationResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_PollPolicyPreparation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) ReportPolicyPreparation(ctx context.Context, in *ReportPolicyPreparationRequest, opts ...grpc.CallOption) (*ReportPolicyPreparationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportPolicyPreparationResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_ReportPolicyPreparation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) PollEnrolledDevicePolicyInstall(ctx context.Context, in *PollEnrolledDevicePolicyInstallRequest, opts ...grpc.CallOption) (*PollEnrolledDevicePolicyInstallResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PollEnrolledDevicePolicyInstallResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_PollEnrolledDevicePolicyInstall_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *routedReceiptServiceClient) ClaimRoleBindingObservation(ctx context.Context, in *ClaimRoleBindingObservationRequest, opts ...grpc.CallOption) (*ClaimRoleBindingObservationResponse, error) {
@@ -366,6 +428,16 @@ func (c *routedReceiptServiceClient) RecordOpenWrtRoutedReceipt(ctx context.Cont
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecordOpenWrtRoutedReceiptResponse)
 	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordOpenWrtRoutedReceipt_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *routedReceiptServiceClient) RecordOpenWrtPolicyReadiness(ctx context.Context, in *RecordOpenWrtPolicyReadinessRequest, opts ...grpc.CallOption) (*RecordOpenWrtPolicyReadinessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordOpenWrtPolicyReadinessResponse)
+	err := c.cc.Invoke(ctx, RoutedReceiptService_RecordOpenWrtPolicyReadiness_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -489,6 +561,11 @@ func (c *routedReceiptServiceClient) RecordRouteStageGuardObservation(ctx contex
 // RoutedReceiptService accepts verified native installation observations from
 // provisioned nodes on the mutually authenticated control-plane listener.
 type RoutedReceiptServiceServer interface {
+	PollDevicePolicyTarget(context.Context, *PollDevicePolicyTargetRequest) (*PollDevicePolicyTargetResponse, error)
+	ReportDevicePolicyTarget(context.Context, *ReportDevicePolicyTargetRequest) (*ReportDevicePolicyTargetResponse, error)
+	PollPolicyPreparation(context.Context, *PollPolicyPreparationRequest) (*PollPolicyPreparationResponse, error)
+	ReportPolicyPreparation(context.Context, *ReportPolicyPreparationRequest) (*ReportPolicyPreparationResponse, error)
+	PollEnrolledDevicePolicyInstall(context.Context, *PollEnrolledDevicePolicyInstallRequest) (*PollEnrolledDevicePolicyInstallResponse, error)
 	ClaimRoleBindingObservation(context.Context, *ClaimRoleBindingObservationRequest) (*ClaimRoleBindingObservationResponse, error)
 	RecordRoleBindingObservation(context.Context, *RecordRoleBindingObservationRequest) (*RecordRoleBindingObservationResponse, error)
 	CurrentRoleBinding(context.Context, *CurrentRoleBindingRequest) (*CurrentRoleBindingResponse, error)
@@ -499,6 +576,7 @@ type RoutedReceiptServiceServer interface {
 	RecordOPNsenseReadiness(context.Context, *RecordOPNsenseReadinessRequest) (*RecordOPNsenseReadinessResponse, error)
 	RecordOpenWrtBlockReceipt(context.Context, *RecordOpenWrtBlockReceiptRequest) (*RecordOpenWrtBlockReceiptResponse, error)
 	RecordOpenWrtRoutedReceipt(context.Context, *RecordOpenWrtRoutedReceiptRequest) (*RecordOpenWrtRoutedReceiptResponse, error)
+	RecordOpenWrtPolicyReadiness(context.Context, *RecordOpenWrtPolicyReadinessRequest) (*RecordOpenWrtPolicyReadinessResponse, error)
 	RecordOPNsenseConflict(context.Context, *RecordOPNsenseConflictRequest) (*RecordOPNsenseConflictResponse, error)
 	ClaimRouteStage(context.Context, *ClaimRouteStageRequest) (*ClaimRouteStageResponse, error)
 	RecordRouteStageReceipt(context.Context, *RecordRouteStageReceiptRequest) (*RecordRouteStageReceiptResponse, error)
@@ -520,6 +598,21 @@ type RoutedReceiptServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedRoutedReceiptServiceServer struct{}
 
+func (UnimplementedRoutedReceiptServiceServer) PollDevicePolicyTarget(context.Context, *PollDevicePolicyTargetRequest) (*PollDevicePolicyTargetResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PollDevicePolicyTarget not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) ReportDevicePolicyTarget(context.Context, *ReportDevicePolicyTargetRequest) (*ReportDevicePolicyTargetResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportDevicePolicyTarget not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) PollPolicyPreparation(context.Context, *PollPolicyPreparationRequest) (*PollPolicyPreparationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PollPolicyPreparation not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) ReportPolicyPreparation(context.Context, *ReportPolicyPreparationRequest) (*ReportPolicyPreparationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportPolicyPreparation not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) PollEnrolledDevicePolicyInstall(context.Context, *PollEnrolledDevicePolicyInstallRequest) (*PollEnrolledDevicePolicyInstallResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PollEnrolledDevicePolicyInstall not implemented")
+}
 func (UnimplementedRoutedReceiptServiceServer) ClaimRoleBindingObservation(context.Context, *ClaimRoleBindingObservationRequest) (*ClaimRoleBindingObservationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ClaimRoleBindingObservation not implemented")
 }
@@ -549,6 +642,9 @@ func (UnimplementedRoutedReceiptServiceServer) RecordOpenWrtBlockReceipt(context
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordOpenWrtRoutedReceipt(context.Context, *RecordOpenWrtRoutedReceiptRequest) (*RecordOpenWrtRoutedReceiptResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordOpenWrtRoutedReceipt not implemented")
+}
+func (UnimplementedRoutedReceiptServiceServer) RecordOpenWrtPolicyReadiness(context.Context, *RecordOpenWrtPolicyReadinessRequest) (*RecordOpenWrtPolicyReadinessResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordOpenWrtPolicyReadiness not implemented")
 }
 func (UnimplementedRoutedReceiptServiceServer) RecordOPNsenseConflict(context.Context, *RecordOPNsenseConflictRequest) (*RecordOPNsenseConflictResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecordOPNsenseConflict not implemented")
@@ -602,6 +698,96 @@ func RegisterRoutedReceiptServiceServer(s grpc.ServiceRegistrar, srv RoutedRecei
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&RoutedReceiptService_ServiceDesc, srv)
+}
+
+func _RoutedReceiptService_PollDevicePolicyTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PollDevicePolicyTargetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).PollDevicePolicyTarget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_PollDevicePolicyTarget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).PollDevicePolicyTarget(ctx, req.(*PollDevicePolicyTargetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_ReportDevicePolicyTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportDevicePolicyTargetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).ReportDevicePolicyTarget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_ReportDevicePolicyTarget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).ReportDevicePolicyTarget(ctx, req.(*ReportDevicePolicyTargetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_PollPolicyPreparation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PollPolicyPreparationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).PollPolicyPreparation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_PollPolicyPreparation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).PollPolicyPreparation(ctx, req.(*PollPolicyPreparationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_ReportPolicyPreparation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportPolicyPreparationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).ReportPolicyPreparation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_ReportPolicyPreparation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).ReportPolicyPreparation(ctx, req.(*ReportPolicyPreparationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_PollEnrolledDevicePolicyInstall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PollEnrolledDevicePolicyInstallRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).PollEnrolledDevicePolicyInstall(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_PollEnrolledDevicePolicyInstall_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).PollEnrolledDevicePolicyInstall(ctx, req.(*PollEnrolledDevicePolicyInstallRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _RoutedReceiptService_ClaimRoleBindingObservation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -780,6 +966,24 @@ func _RoutedReceiptService_RecordOpenWrtRoutedReceipt_Handler(srv interface{}, c
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RoutedReceiptServiceServer).RecordOpenWrtRoutedReceipt(ctx, req.(*RecordOpenWrtRoutedReceiptRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RoutedReceiptService_RecordOpenWrtPolicyReadiness_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordOpenWrtPolicyReadinessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RoutedReceiptServiceServer).RecordOpenWrtPolicyReadiness(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RoutedReceiptService_RecordOpenWrtPolicyReadiness_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RoutedReceiptServiceServer).RecordOpenWrtPolicyReadiness(ctx, req.(*RecordOpenWrtPolicyReadinessRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -990,6 +1194,26 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*RoutedReceiptServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "PollDevicePolicyTarget",
+			Handler:    _RoutedReceiptService_PollDevicePolicyTarget_Handler,
+		},
+		{
+			MethodName: "ReportDevicePolicyTarget",
+			Handler:    _RoutedReceiptService_ReportDevicePolicyTarget_Handler,
+		},
+		{
+			MethodName: "PollPolicyPreparation",
+			Handler:    _RoutedReceiptService_PollPolicyPreparation_Handler,
+		},
+		{
+			MethodName: "ReportPolicyPreparation",
+			Handler:    _RoutedReceiptService_ReportPolicyPreparation_Handler,
+		},
+		{
+			MethodName: "PollEnrolledDevicePolicyInstall",
+			Handler:    _RoutedReceiptService_PollEnrolledDevicePolicyInstall_Handler,
+		},
+		{
 			MethodName: "ClaimRoleBindingObservation",
 			Handler:    _RoutedReceiptService_ClaimRoleBindingObservation_Handler,
 		},
@@ -1028,6 +1252,10 @@ var RoutedReceiptService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordOpenWrtRoutedReceipt",
 			Handler:    _RoutedReceiptService_RecordOpenWrtRoutedReceipt_Handler,
+		},
+		{
+			MethodName: "RecordOpenWrtPolicyReadiness",
+			Handler:    _RoutedReceiptService_RecordOpenWrtPolicyReadiness_Handler,
 		},
 		{
 			MethodName: "RecordOPNsenseConflict",

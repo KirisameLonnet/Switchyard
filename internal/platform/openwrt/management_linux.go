@@ -22,15 +22,6 @@ import (
 
 var ErrManagementPath = errors.New("OpenWrt independent management path could not be verified")
 
-type ManagementPath struct {
-	Network       string         `json:"networkInterface"`
-	Source        netip.Addr     `json:"source"`
-	Endpoint      netip.AddrPort `json:"endpoint"`
-	TLSName       string         `json:"tlsName"`
-	CAPEM         string         `json:"caPem"`
-	PeerKeyDigest string         `json:"peerKeySha256"`
-}
-
 type managementLink struct {
 	Network string   `json:"network"`
 	Device  string   `json:"device"`

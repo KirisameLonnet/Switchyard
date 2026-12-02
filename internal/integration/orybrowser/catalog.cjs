@@ -57,6 +57,30 @@ module.exports = async (page, mode, stage) => {
   await page.goto(`${origin}/settings?tenantId=tenant-a`);
   await page.getByRole('button',{name:'local-admin'}).waitFor();
   await page.screenshot({path:'web/design-review/implementation/settings-data-real-api.png',fullPage: true, animations: 'disabled'});
+  stage('objects: publish and reread a named TCP/UDP service');
+  await page.goto(`${origin}/objects?tenantId=tenant-a`);
+  await page.getByRole('tab',{name:'服务组',exact:true}).click();
+  await page.getByRole('button',{name:'编辑服务组',exact:true}).click();
+  await drawer.getByRole('button',{name:/添加服务组/}).click();
+  await drawer.getByLabel('服务名称',{exact:true}).fill('HTTPS');
+  await drawer.getByLabel('协议',{exact:true}).click();
+  for (const protocol of ['TCP','UDP']) {
+   await page.locator('.ant-select-item-option-content').getByText(protocol,{exact:true}).click();
+  }
+  await page.keyboard.press('Escape');
+  await drawer.getByLabel('目标端口',{exact:true}).fill('443');
+  await page.screenshot({path:'web/design-review/implementation/services-configure-real-api.png',fullPage:true,animations:'disabled'});
+  await drawer.getByRole('button',{name:'预览变更 →',exact:true}).click();
+  await drawer.getByRole('cell',{name:'HTTPS',exact:true}).waitFor();
+  await drawer.getByRole('cell',{name:/TCP \/ UDP/}).getByText('443',{exact:true}).waitFor();
+  await page.screenshot({path:'web/design-review/implementation/services-preview-real-api.png',fullPage:true,animations:'disabled'});
+  await drawer.getByRole('button',{name:'确认保存',exact:true}).click();
+  await drawer.getByText('已保存',{exact:true}).waitFor();
+  await page.reload();
+  await page.getByRole('tab',{name:'服务组',exact:true}).click();
+  await page.getByRole('button',{name:'编辑服务组',exact:true}).click();
+  await drawer.getByDisplayValue('HTTPS').waitFor();
+  assert.equal(await drawer.getByLabel('目标端口',{exact:true}).inputValue(),'443');
  }
  console.log(`PASS ${route} real browser: directory, exact registered sources, preview, persisted write with lost ACK, original-request retry and authoritative reread.`);
 };

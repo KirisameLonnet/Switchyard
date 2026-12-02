@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -17,8 +18,9 @@ import (
 
 type Service struct {
 	v1.UnimplementedAuditServiceServer
-	auth  inventory.Authenticator
-	query *controller.AuditQueryService
+	auth       inventory.Authenticator
+	query      *controller.AuditQueryService
+	actorNames func(context.Context, []string) (map[string]string, error)
 }
 
 func New(auth inventory.Authenticator, query *controller.AuditQueryService) (*Service, error) {
@@ -28,15 +30,54 @@ func New(auth inventory.Authenticator, query *controller.AuditQueryService) (*Se
 	return &Service{auth: auth, query: query}, nil
 }
 
+func (s *Service) WithActorNames(read func(context.Context, []string) (map[string]string, error)) *Service {
+	s.actorNames = read
+	return s
+}
+
+func (s *Service) attachActorNames(ctx context.Context, events []*v1.AuditEvent) {
+	if s.actorNames == nil {
+		return
+	}
+	seen := make(map[string]bool, len(events))
+	ids := make([]string, 0, len(events))
+	for _, event := range events {
+		if strings.HasPrefix(event.ActorId, "ory:v1:") && !seen[event.ActorId] {
+			ids = append(ids, event.ActorId)
+			seen[event.ActorId] = true
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	names, err := s.actorNames(ctx, ids)
+	if err != nil {
+		return
+	}
+	for _, event := range events {
+		event.ActorDisplayName = names[event.ActorId]
+	}
+}
+
 func (s *Service) ListAuditEvents(ctx context.Context, in *v1.ListAuditEventsRequest) (*v1.ListAuditEventsResponse, error) {
 	if in == nil || len(in.ProtoReflect().GetUnknown()) != 0 {
 		return nil, invalid()
 	}
-	scope, err := s.scope(ctx, in.TenantId, in.ResourceId)
+	filters, err := auditFilters(in)
 	if err != nil {
 		return nil, err
 	}
-	events, next, err := s.query.List(ctx, scope, in.PageSize, in.PageToken)
+	scope, err := s.scope(ctx, in.TenantId, in.ResourceId, true)
+	if err != nil {
+		return nil, err
+	}
+	var events []domain.AuditEvent
+	var next string
+	if scope.ResourceID != "" && filters == (domain.AuditFilters{}) {
+		events, next, err = s.query.List(ctx, scope, in.PageSize, in.PageToken)
+	} else {
+		events, next, err = s.query.Search(ctx, scope, filters, in.PageSize, in.PageToken)
+	}
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -44,6 +85,7 @@ func (s *Service) ListAuditEvents(ctx context.Context, in *v1.ListAuditEventsReq
 	for _, event := range events {
 		out.Events = append(out.Events, encodeEvent(event))
 	}
+	s.attachActorNames(ctx, out.Events)
 	return out, nil
 }
 
@@ -51,7 +93,7 @@ func (s *Service) GetAuditEvent(ctx context.Context, in *v1.GetAuditEventRequest
 	if in == nil || len(in.ProtoReflect().GetUnknown()) != 0 {
 		return nil, invalid()
 	}
-	scope, err := s.scope(ctx, in.TenantId, in.ResourceId)
+	scope, err := s.scope(ctx, in.TenantId, in.ResourceId, false)
 	if err != nil {
 		return nil, err
 	}
@@ -59,11 +101,13 @@ func (s *Service) GetAuditEvent(ctx context.Context, in *v1.GetAuditEventRequest
 	if err != nil {
 		return nil, mapError(err)
 	}
-	return &v1.GetAuditEventResponse{Event: encodeEvent(event)}, nil
+	encoded := encodeEvent(event)
+	s.attachActorNames(ctx, []*v1.AuditEvent{encoded})
+	return &v1.GetAuditEventResponse{Event: encoded}, nil
 }
 
-func (s *Service) scope(ctx context.Context, tenant, resource string) (controller.AuditScope, error) {
-	if !validID(tenant) || !validID(resource) {
+func (s *Service) scope(ctx context.Context, tenant, resource string, allowTenantSearch bool) (controller.AuditScope, error) {
+	if !validID(tenant) || !validID(resource) && (!allowTenantSearch || resource != "") {
 		return controller.AuditScope{}, invalid()
 	}
 	if ctx == nil || ctx.Err() != nil {
@@ -82,6 +126,40 @@ func (s *Service) scope(ctx context.Context, tenant, resource string) (controlle
 	return controller.AuditScope{TenantID: tenant, ResourceID: resource, ActorID: principal.ID}, nil
 }
 
+func auditFilters(in *v1.ListAuditEventsRequest) (domain.AuditFilters, error) {
+	filters := domain.AuditFilters{SubjectID: in.SubjectId, NodeID: in.NodeId, PolicyResourceID: in.PolicyResourceId, ActorID: in.ActorId}
+	var err error
+	if in.From != "" {
+		filters.From, err = time.Parse(time.RFC3339Nano, in.From)
+		if err != nil || filters.From.IsZero() {
+			return filters, invalid()
+		}
+		filters.From = filters.From.UTC()
+	}
+	if in.To != "" {
+		filters.To, err = time.Parse(time.RFC3339Nano, in.To)
+		if err != nil || filters.To.IsZero() {
+			return filters, invalid()
+		}
+		filters.To = filters.To.UTC()
+	}
+	switch in.Result {
+	case v1.AuditResult_AUDIT_RESULT_UNSPECIFIED:
+	case v1.AuditResult_AUDIT_RESULT_COMMITTED:
+		filters.Result = domain.AuditCommitted
+	case v1.AuditResult_AUDIT_RESULT_REJECTED:
+		filters.Result = domain.AuditRejected
+	case v1.AuditResult_AUDIT_RESULT_UNKNOWN:
+		filters.Result = domain.AuditUnknown
+	default:
+		return filters, invalid()
+	}
+	if !filters.Valid() {
+		return filters, invalid()
+	}
+	return filters, nil
+}
+
 func validID(value string) bool {
 	return value != "" && len(value) <= controller.MaxCommitIDBytes && utf8.ValidString(value) &&
 		strings.TrimSpace(value) == value && !strings.ContainsFunc(value, unicode.IsControl)
@@ -95,6 +173,8 @@ func mapError(err error) error {
 		return kerrors.Forbidden("PERMISSION_DENIED", "Access is denied")
 	case errors.Is(err, controller.ErrAuditNotFound):
 		return kerrors.NotFound("AUDIT_EVENT_NOT_FOUND", "Audit event was not found")
+	case errors.Is(err, controller.ErrAuditCursorChanged), errors.Is(err, controller.ErrAuthorizationChanged):
+		return kerrors.Conflict("AUDIT_QUERY_CHANGED", "Restart the audit query")
 	default:
 		return unavailable()
 	}
@@ -112,6 +192,7 @@ func encodeEvent(event domain.AuditEvent) *v1.AuditEvent {
 		RequestId: event.RequestID, RequestDigest: event.RequestDigest, BaselineRevision: event.BaselineRevision,
 		Revision: event.Revision, WorkId: event.WorkID, CandidateDigest: event.CandidateDigest,
 		PlanHash: event.PlanHash, ArtifactDigest: event.ArtifactDigest,
+		OccurredAt: event.OccurredAt, NodeId: event.NodeID, SubjectId: event.SubjectID, PolicyResourceId: event.PolicyResourceID,
 	}
 	switch event.Result {
 	case domain.AuditCommitted:
@@ -130,6 +211,8 @@ func encodeEvent(event domain.AuditEvent) *v1.AuditEvent {
 		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_OBJECT_LIBRARY
 	case domain.AuditEgressTarget:
 		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_EGRESS_TARGET
+	case domain.AuditClientRegistration:
+		out.Mutation = v1.AuditMutation_AUDIT_MUTATION_CLIENT_REGISTRATION
 	}
 	if a := event.Authorization; a != nil {
 		out.Authorization = &v1.AuditAuthorization{AuthorityEpoch: a.AuthorityEpoch, Generation: a.Generation,

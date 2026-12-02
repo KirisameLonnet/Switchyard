@@ -3,9 +3,10 @@
 package agent
 
 import (
+	"testing"
+
 	"switchyard/internal/domain"
 	"switchyard/internal/platform/openwrt"
-	"testing"
 )
 
 func TestOpenWrtInventoryKeepsLogicalIdentitySeparateFromKernelDevice(t *testing.T) {
@@ -34,5 +35,24 @@ func TestOpenWrtInventoryKeepsLogicalIdentitySeparateFromKernelDevice(t *testing
 	kernel.BootID = "later-boot"
 	if projectOpenWrtInventory(native, kernel).Interfaces[0].Continuity == item.Continuity {
 		t.Fatal("reusable UCI name claimed continuity across a kernel restart")
+	}
+}
+
+func TestOpenWrtWireGuardEvidenceNeedsOneActiveLogicalInterface(t *testing.T) {
+	kernel := NativeInventoryCensus{Interfaces: []NativeInventoryInterface{{Interface: domain.InventoryInterface{
+		NativeName: "wg0", WireGuard: &domain.InventoryWireGuardInterface{},
+	}}}}
+	logical := openwrt.InventoryInterface{Name: "office", ConfigurationID: "network/office", Runtime: &openwrt.NetworkInterface{
+		Section: "office", L3Device: "wg0", Protocol: "wireguard", Up: true, Available: true,
+	}}
+	native := openwrt.NativeInventory{Interfaces: []openwrt.InventoryInterface{logical}}
+	if got := projectOpenWrtInventory(native, kernel); got.Interfaces[0].Interface.WireGuard == nil {
+		t.Fatal("an active declared interface lost its native WireGuard evidence")
+	}
+	native.Interfaces = append(native.Interfaces, openwrt.InventoryInterface{Name: "alias", Runtime: logical.Runtime})
+	for _, item := range projectOpenWrtInventory(native, kernel).Interfaces {
+		if item.Interface.WireGuard != nil {
+			t.Fatal("two netifd interfaces sharing a device must not claim exclusive WireGuard identity")
+		}
 	}
 }

@@ -56,7 +56,7 @@ const useReducedMotion = () =>
 export function SwitchyardProvider({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
   return (
-    <ConfigProvider theme={withMotionPreference(switchyardTheme, reduced)} locale={zhCN} componentSize="middle" button={{ autoInsertSpace: false }}>
+    <ConfigProvider theme={withMotionPreference(switchyardTheme, reduced)} locale={zhCN} componentSize="middle" button={{ autoInsertSpace: false }} form={{ requiredMark: false }}>
       <App>{children}</App>
     </ConfigProvider>
   );

@@ -9,6 +9,20 @@ import (
 )
 
 const NativeClientCensusVersion = "switchyard.native-clients.v1"
+const AuthOperationInventoryRegisterClient = "inventory.register-client"
+const AuthOperationNodeEnrollment = "nodes.enroll"
+
+type RegisterInventoryClient struct {
+	Scope       InventoryObservationScope
+	Discovery   InventoryClientRegistration
+	Alias       string
+	OperationID string
+}
+
+func (r RegisterInventoryClient) Valid() bool {
+	return r.Scope.Valid() && r.Discovery.Valid() &&
+		r.Scope.NamespaceID == r.Discovery.NamespaceID && inventoryID(r.Alias) && inventoryID(r.OperationID)
+}
 
 // InventoryClientRegistration binds an explicit role registration to one
 // observed candidate. It never grants permission or installs a policy.

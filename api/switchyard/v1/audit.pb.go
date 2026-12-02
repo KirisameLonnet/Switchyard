@@ -77,11 +77,12 @@ func (AuditResult) EnumDescriptor() ([]byte, []int) {
 type AuditMutation int32
 
 const (
-	AuditMutation_AUDIT_MUTATION_UNSPECIFIED    AuditMutation = 0
-	AuditMutation_AUDIT_MUTATION_INTENT         AuditMutation = 1
-	AuditMutation_AUDIT_MUTATION_ROLE_BINDING   AuditMutation = 2
-	AuditMutation_AUDIT_MUTATION_OBJECT_LIBRARY AuditMutation = 3
-	AuditMutation_AUDIT_MUTATION_EGRESS_TARGET  AuditMutation = 4
+	AuditMutation_AUDIT_MUTATION_UNSPECIFIED         AuditMutation = 0
+	AuditMutation_AUDIT_MUTATION_INTENT              AuditMutation = 1
+	AuditMutation_AUDIT_MUTATION_ROLE_BINDING        AuditMutation = 2
+	AuditMutation_AUDIT_MUTATION_OBJECT_LIBRARY      AuditMutation = 3
+	AuditMutation_AUDIT_MUTATION_EGRESS_TARGET       AuditMutation = 4
+	AuditMutation_AUDIT_MUTATION_CLIENT_REGISTRATION AuditMutation = 5
 )
 
 // Enum value maps for AuditMutation.
@@ -92,13 +93,15 @@ var (
 		2: "AUDIT_MUTATION_ROLE_BINDING",
 		3: "AUDIT_MUTATION_OBJECT_LIBRARY",
 		4: "AUDIT_MUTATION_EGRESS_TARGET",
+		5: "AUDIT_MUTATION_CLIENT_REGISTRATION",
 	}
 	AuditMutation_value = map[string]int32{
-		"AUDIT_MUTATION_UNSPECIFIED":    0,
-		"AUDIT_MUTATION_INTENT":         1,
-		"AUDIT_MUTATION_ROLE_BINDING":   2,
-		"AUDIT_MUTATION_OBJECT_LIBRARY": 3,
-		"AUDIT_MUTATION_EGRESS_TARGET":  4,
+		"AUDIT_MUTATION_UNSPECIFIED":         0,
+		"AUDIT_MUTATION_INTENT":              1,
+		"AUDIT_MUTATION_ROLE_BINDING":        2,
+		"AUDIT_MUTATION_OBJECT_LIBRARY":      3,
+		"AUDIT_MUTATION_EGRESS_TARGET":       4,
+		"AUDIT_MUTATION_CLIENT_REGISTRATION": 5,
 	}
 )
 
@@ -130,11 +133,21 @@ func (AuditMutation) EnumDescriptor() ([]byte, []int) {
 }
 
 type ListAuditEventsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	ResourceId    string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	PageSize      uint32                 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	PageToken     string                 `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	TenantId string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	// Omit to search only resources with an exact audit.list-events grant.
+	ResourceId       string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	PageSize         uint32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken        string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	SubjectId        string `protobuf:"bytes,5,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	NodeId           string `protobuf:"bytes,6,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	PolicyResourceId string `protobuf:"bytes,7,opt,name=policy_resource_id,json=policyResourceId,proto3" json:"policy_resource_id,omitempty"`
+	ActorId          string `protobuf:"bytes,8,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	// RFC3339, inclusive start and exclusive end. Events without a recorded
+	// timestamp do not match a time filter.
+	From          string      `protobuf:"bytes,9,opt,name=from,proto3" json:"from,omitempty"`
+	To            string      `protobuf:"bytes,10,opt,name=to,proto3" json:"to,omitempty"`
+	Result        AuditResult `protobuf:"varint,11,opt,name=result,proto3,enum=switchyard.v1.AuditResult" json:"result,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,10 +210,60 @@ func (x *ListAuditEventsRequest) GetPageToken() string {
 	return ""
 }
 
+func (x *ListAuditEventsRequest) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *ListAuditEventsRequest) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *ListAuditEventsRequest) GetPolicyResourceId() string {
+	if x != nil {
+		return x.PolicyResourceId
+	}
+	return ""
+}
+
+func (x *ListAuditEventsRequest) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *ListAuditEventsRequest) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *ListAuditEventsRequest) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *ListAuditEventsRequest) GetResult() AuditResult {
+	if x != nil {
+		return x.Result
+	}
+	return AuditResult_AUDIT_RESULT_UNSPECIFIED
+}
+
 type ListAuditEventsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Events        []*AuditEvent          `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
-	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Events []*AuditEvent          `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	// A bounded search page can be empty while more history remains.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -507,7 +570,8 @@ func (x *AuditFault) GetNodeId() string {
 
 type AuditEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The ID of a successful event is also its Work ID.
+	// A successful publication's event ID is its Work ID. Other successful
+	// mutations can have an event ID without a Work.
 	EventId       string        `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	TenantId      string        `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	ResourceId    string        `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
@@ -525,11 +589,16 @@ type AuditEvent struct {
 	WorkId          string `protobuf:"bytes,12,opt,name=work_id,json=workId,proto3" json:"work_id,omitempty"`
 	CandidateDigest string `protobuf:"bytes,13,opt,name=candidate_digest,json=candidateDigest,proto3" json:"candidate_digest,omitempty"`
 	// Rejected or unknown attempts carry the submitted plan hash when present.
-	PlanHash       string      `protobuf:"bytes,14,opt,name=plan_hash,json=planHash,proto3" json:"plan_hash,omitempty"`
-	ArtifactDigest string      `protobuf:"bytes,15,opt,name=artifact_digest,json=artifactDigest,proto3" json:"artifact_digest,omitempty"`
-	Fault          *AuditFault `protobuf:"bytes,16,opt,name=fault,proto3" json:"fault,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	PlanHash         string      `protobuf:"bytes,14,opt,name=plan_hash,json=planHash,proto3" json:"plan_hash,omitempty"`
+	ArtifactDigest   string      `protobuf:"bytes,15,opt,name=artifact_digest,json=artifactDigest,proto3" json:"artifact_digest,omitempty"`
+	Fault            *AuditFault `protobuf:"bytes,16,opt,name=fault,proto3" json:"fault,omitempty"`
+	OccurredAt       string      `protobuf:"bytes,17,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	NodeId           string      `protobuf:"bytes,18,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	SubjectId        string      `protobuf:"bytes,19,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	PolicyResourceId string      `protobuf:"bytes,20,opt,name=policy_resource_id,json=policyResourceId,proto3" json:"policy_resource_id,omitempty"`
+	ActorDisplayName string      `protobuf:"bytes,21,opt,name=actor_display_name,json=actorDisplayName,proto3" json:"actor_display_name,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *AuditEvent) Reset() {
@@ -674,18 +743,62 @@ func (x *AuditEvent) GetFault() *AuditFault {
 	return nil
 }
 
+func (x *AuditEvent) GetOccurredAt() string {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return ""
+}
+
+func (x *AuditEvent) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *AuditEvent) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *AuditEvent) GetPolicyResourceId() string {
+	if x != nil {
+		return x.PolicyResourceId
+	}
+	return ""
+}
+
+func (x *AuditEvent) GetActorDisplayName() string {
+	if x != nil {
+		return x.ActorDisplayName
+	}
+	return ""
+}
+
 var File_switchyard_v1_audit_proto protoreflect.FileDescriptor
 
 const file_switchyard_v1_audit_proto_rawDesc = "" +
 	"\n" +
-	"\x19switchyard/v1/audit.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x9e\x01\n" +
+	"\x19switchyard/v1/audit.proto\x12\rswitchyard.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xf1\x02\n" +
 	"\x16ListAuditEventsRequest\x12!\n" +
-	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12%\n" +
-	"\vresource_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
+	"\ttenant_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\btenantId\x12\x1f\n" +
+	"\vresource_id\x18\x02 \x01(\tR\n" +
 	"resourceId\x12\x1b\n" +
 	"\tpage_size\x18\x03 \x01(\rR\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x04 \x01(\tR\tpageToken\"t\n" +
+	"page_token\x18\x04 \x01(\tR\tpageToken\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x05 \x01(\tR\tsubjectId\x12\x17\n" +
+	"\anode_id\x18\x06 \x01(\tR\x06nodeId\x12,\n" +
+	"\x12policy_resource_id\x18\a \x01(\tR\x10policyResourceId\x12\x19\n" +
+	"\bactor_id\x18\b \x01(\tR\aactorId\x12\x12\n" +
+	"\x04from\x18\t \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\n" +
+	" \x01(\tR\x02to\x122\n" +
+	"\x06result\x18\v \x01(\x0e2\x1a.switchyard.v1.AuditResultR\x06result\"t\n" +
 	"\x17ListAuditEventsResponse\x121\n" +
 	"\x06events\x18\x01 \x03(\v2\x19.switchyard.v1.AuditEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x81\x01\n" +
@@ -710,7 +823,7 @@ const file_switchyard_v1_audit_proto_rawDesc = "" +
 	"AuditFault\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x14\n" +
 	"\x05field\x18\x02 \x01(\tR\x05field\x12\x17\n" +
-	"\anode_id\x18\x03 \x01(\tR\x06nodeId\"\x9c\x05\n" +
+	"\anode_id\x18\x03 \x01(\tR\x06nodeId\"\xd1\x06\n" +
 	"\n" +
 	"AuditEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1b\n" +
@@ -731,19 +844,27 @@ const file_switchyard_v1_audit_proto_rawDesc = "" +
 	"\x10candidate_digest\x18\r \x01(\tR\x0fcandidateDigest\x12\x1b\n" +
 	"\tplan_hash\x18\x0e \x01(\tR\bplanHash\x12'\n" +
 	"\x0fartifact_digest\x18\x0f \x01(\tR\x0eartifactDigest\x12/\n" +
-	"\x05fault\x18\x10 \x01(\v2\x19.switchyard.v1.AuditFaultR\x05faultB\x14\n" +
+	"\x05fault\x18\x10 \x01(\v2\x19.switchyard.v1.AuditFaultR\x05fault\x12\x1f\n" +
+	"\voccurred_at\x18\x11 \x01(\tR\n" +
+	"occurredAt\x12\x17\n" +
+	"\anode_id\x18\x12 \x01(\tR\x06nodeId\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x13 \x01(\tR\tsubjectId\x12,\n" +
+	"\x12policy_resource_id\x18\x14 \x01(\tR\x10policyResourceId\x12,\n" +
+	"\x12actor_display_name\x18\x15 \x01(\tR\x10actorDisplayNameB\x14\n" +
 	"\x12_baseline_revision*|\n" +
 	"\vAuditResult\x12\x1c\n" +
 	"\x18AUDIT_RESULT_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16AUDIT_RESULT_COMMITTED\x10\x01\x12\x19\n" +
 	"\x15AUDIT_RESULT_REJECTED\x10\x02\x12\x18\n" +
-	"\x14AUDIT_RESULT_UNKNOWN\x10\x03*\xb0\x01\n" +
+	"\x14AUDIT_RESULT_UNKNOWN\x10\x03*\xd8\x01\n" +
 	"\rAuditMutation\x12\x1e\n" +
 	"\x1aAUDIT_MUTATION_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15AUDIT_MUTATION_INTENT\x10\x01\x12\x1f\n" +
 	"\x1bAUDIT_MUTATION_ROLE_BINDING\x10\x02\x12!\n" +
 	"\x1dAUDIT_MUTATION_OBJECT_LIBRARY\x10\x03\x12 \n" +
-	"\x1cAUDIT_MUTATION_EGRESS_TARGET\x10\x042\xff\x01\n" +
+	"\x1cAUDIT_MUTATION_EGRESS_TARGET\x10\x04\x12&\n" +
+	"\"AUDIT_MUTATION_CLIENT_REGISTRATION\x10\x052\xff\x01\n" +
 	"\fAuditService\x12z\n" +
 	"\x0fListAuditEvents\x12%.switchyard.v1.ListAuditEventsRequest\x1a&.switchyard.v1.ListAuditEventsResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/audit/events\x12s\n" +
 	"\rGetAuditEvent\x12#.switchyard.v1.GetAuditEventRequest\x1a$.switchyard.v1.GetAuditEventResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/audit/eventB!Z\x1fswitchyard/api/switchyard/v1;v1b\x06proto3"
@@ -774,21 +895,22 @@ var file_switchyard_v1_audit_proto_goTypes = []any{
 	(*AuditEvent)(nil),              // 8: switchyard.v1.AuditEvent
 }
 var file_switchyard_v1_audit_proto_depIdxs = []int32{
-	8, // 0: switchyard.v1.ListAuditEventsResponse.events:type_name -> switchyard.v1.AuditEvent
-	8, // 1: switchyard.v1.GetAuditEventResponse.event:type_name -> switchyard.v1.AuditEvent
-	1, // 2: switchyard.v1.AuditEvent.mutation:type_name -> switchyard.v1.AuditMutation
-	0, // 3: switchyard.v1.AuditEvent.result:type_name -> switchyard.v1.AuditResult
-	6, // 4: switchyard.v1.AuditEvent.authorization:type_name -> switchyard.v1.AuditAuthorization
-	7, // 5: switchyard.v1.AuditEvent.fault:type_name -> switchyard.v1.AuditFault
-	2, // 6: switchyard.v1.AuditService.ListAuditEvents:input_type -> switchyard.v1.ListAuditEventsRequest
-	4, // 7: switchyard.v1.AuditService.GetAuditEvent:input_type -> switchyard.v1.GetAuditEventRequest
-	3, // 8: switchyard.v1.AuditService.ListAuditEvents:output_type -> switchyard.v1.ListAuditEventsResponse
-	5, // 9: switchyard.v1.AuditService.GetAuditEvent:output_type -> switchyard.v1.GetAuditEventResponse
-	8, // [8:10] is the sub-list for method output_type
-	6, // [6:8] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	0, // 0: switchyard.v1.ListAuditEventsRequest.result:type_name -> switchyard.v1.AuditResult
+	8, // 1: switchyard.v1.ListAuditEventsResponse.events:type_name -> switchyard.v1.AuditEvent
+	8, // 2: switchyard.v1.GetAuditEventResponse.event:type_name -> switchyard.v1.AuditEvent
+	1, // 3: switchyard.v1.AuditEvent.mutation:type_name -> switchyard.v1.AuditMutation
+	0, // 4: switchyard.v1.AuditEvent.result:type_name -> switchyard.v1.AuditResult
+	6, // 5: switchyard.v1.AuditEvent.authorization:type_name -> switchyard.v1.AuditAuthorization
+	7, // 6: switchyard.v1.AuditEvent.fault:type_name -> switchyard.v1.AuditFault
+	2, // 7: switchyard.v1.AuditService.ListAuditEvents:input_type -> switchyard.v1.ListAuditEventsRequest
+	4, // 8: switchyard.v1.AuditService.GetAuditEvent:input_type -> switchyard.v1.GetAuditEventRequest
+	3, // 9: switchyard.v1.AuditService.ListAuditEvents:output_type -> switchyard.v1.ListAuditEventsResponse
+	5, // 10: switchyard.v1.AuditService.GetAuditEvent:output_type -> switchyard.v1.GetAuditEventResponse
+	9, // [9:11] is the sub-list for method output_type
+	7, // [7:9] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_switchyard_v1_audit_proto_init() }

@@ -186,6 +186,33 @@ func (s *RoutedReceiptService) RecordOpenWrtRoutedReceipt(ctx context.Context, r
 	return &v1.RecordOpenWrtRoutedReceiptResponse{}, nil
 }
 
+func (s *RoutedReceiptService) RecordOpenWrtPolicyReadiness(ctx context.Context, request *v1.RecordOpenWrtPolicyReadinessRequest) (*v1.RecordOpenWrtPolicyReadinessResponse, error) {
+	scope, err := s.nodeScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var observation domain.SignedOpenWrtPolicyReadiness
+	if !decodeRoutedObservation(request.GetSignedObservation(), &observation) {
+		return nil, status.Error(codes.InvalidArgument, "invalid signed OpenWrt policy readiness")
+	}
+	if observation.Observation.Permit.RecoveryScope() != scope {
+		return nil, status.Error(codes.PermissionDenied, "node receipt scope is not authorized")
+	}
+	writer, ok := s.writer.(interface {
+		RecordOpenWrtPolicyReadiness(context.Context, domain.SignedOpenWrtPolicyReadiness) error
+	})
+	if !ok {
+		return nil, status.Error(codes.Unavailable, "OpenWrt policy readiness authority is unavailable")
+	}
+	if err := writer.RecordOpenWrtPolicyReadiness(ctx, observation); err != nil {
+		if errors.Is(err, domain.ErrOpenWrtPolicyReadiness) {
+			return nil, status.Error(codes.FailedPrecondition, "OpenWrt policy readiness verification failed")
+		}
+		return nil, status.Error(codes.Unavailable, "OpenWrt policy readiness authority is unavailable")
+	}
+	return &v1.RecordOpenWrtPolicyReadinessResponse{}, nil
+}
+
 func (s *RoutedReceiptService) RecordOPNsenseConflict(ctx context.Context, request *v1.RecordOPNsenseConflictRequest) (*v1.RecordOPNsenseConflictResponse, error) {
 	scope, err := s.nodeScope(ctx)
 	if err != nil {

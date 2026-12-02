@@ -134,6 +134,14 @@ func pfImportAddress(n *nativeXML) (netip.Prefix, []intentPort, error) {
 	return p, ports, nil
 }
 func importPFPolicy(req NativeImportRequest, raw []byte) ([]NativeImportedRule, error) {
+	native, err := nativePFRules(raw)
+	if err != nil {
+		return nil, err
+	}
+	return importPFPolicyRules(req, native)
+}
+
+func nativePFRules(raw []byte) ([]*nativeXML, error) {
 	root, err := readNativeXML(raw)
 	if err != nil || root.Name != "opnsense" {
 		return nil, ErrNativeImport
@@ -148,11 +156,91 @@ func importPFPolicy(req NativeImportRequest, raw []byte) ([]NativeImportedRule, 
 			native = append(native, c)
 		}
 	}
+	return native, nil
+}
+
+type nativePFCopyRule struct {
+	source, destination   netip.Prefix
+	interfaceKey, gateway string
+	ipv6                  bool
+	protocols             []uint16
+	ports                 []intentPort
+}
+
+// parsePFCopyRule checks the native rule independently of user mappings. Both
+// the source list and the transplant apply these same limits.
+func parsePFCopyRule(row *nativeXML) (nativePFCopyRule, error) {
+	var rule nativePFCopyRule
+	fields := map[string]string{}
+	var source, dest *nativeXML
+	for _, c := range row.Children {
+		switch c.Name {
+		case "source":
+			if source != nil {
+				return rule, ErrNativeImport
+			}
+			source = c
+		case "destination":
+			if dest != nil {
+				return rule, ErrNativeImport
+			}
+			dest = c
+		default:
+			if _, duplicate := fields[c.Name]; duplicate || len(c.Children) != 0 {
+				return rule, ErrNativeImport
+			}
+			fields[c.Name] = strings.TrimSpace(c.Text)
+		}
+	}
+	if source == nil || dest == nil || !nativeOnlyFields(fields, "type", "interface", "ipprotocol", "protocol", "gateway", "statetype", "descr", "tracker", "disabled", "quick", "direction", "floating", "uuid") ||
+		fields["disabled"] != "" && fields["disabled"] != "0" || fields["floating"] != "" || fields["direction"] != "" && fields["direction"] != "in" ||
+		fields["quick"] != "" && fields["quick"] != "1" || fields["statetype"] != "keep state" || fields["type"] != "pass" {
+		return rule, ErrNativeImport
+	}
+	family := fields["ipprotocol"]
+	if family != "inet" && family != "inet6" || fields["gateway"] == "" {
+		return rule, ErrNativeImport
+	}
+	rule.ipv6 = family == "inet6"
+	rule.interfaceKey, rule.gateway = fields["interface"], fields["gateway"]
+	src, sourcePorts, err := pfImportAddress(source)
+	if err != nil || len(sourcePorts) != 0 || src.IsValid() && rule.ipv6 != src.Addr().Is6() {
+		return rule, ErrNativeImport
+	}
+	rule.source = src
+	rule.destination, rule.ports, err = pfImportAddress(dest)
+	if err != nil || rule.destination.IsValid() && rule.ipv6 != rule.destination.Addr().Is6() {
+		return rule, ErrNativeImport
+	}
+	switch fields["protocol"] {
+	case "", "any":
+	case "tcp":
+		rule.protocols = []uint16{6}
+	case "udp":
+		rule.protocols = []uint16{17}
+	case "icmp":
+		rule.protocols = []uint16{1}
+	case "ipv6-icmp":
+		rule.protocols = []uint16{58}
+	default:
+		n, err := strconv.ParseUint(fields["protocol"], 10, 8)
+		if err != nil {
+			return rule, ErrNativeImport
+		}
+		rule.protocols = []uint16{uint16(n)}
+	}
+	if len(rule.ports) > 0 && (len(rule.protocols) != 1 || rule.protocols[0] != 6 && rule.protocols[0] != 17) {
+		return rule, ErrNativeImport
+	}
+	return rule, nil
+}
+
+func importPFPolicyRules(req NativeImportRequest, native []*nativeXML) ([]NativeImportedRule, error) {
 	selected := map[int]bool{}
 	for _, id := range req.Selections {
 		suffix, ok := strings.CutPrefix(id, "filter/rule/")
-		i, e := strconv.Atoi(suffix)
-		if !ok || e != nil || i < 0 || i >= len(native) || strconv.Itoa(i) != suffix || selected[i] {
+		i, err := strconv.Atoi(suffix)
+		if !ok || err != nil || i < 0 || i >= len(native) || strconv.Itoa(i) != suffix || selected[i] {
 			return nil, ErrNativeImport
 		}
 		selected[i] = true
@@ -162,89 +250,28 @@ func importPFPolicy(req NativeImportRequest, raw []byte) ([]NativeImportedRule, 
 		if !selected[i] {
 			continue
 		}
-		fields := map[string]string{}
-		var source, dest *nativeXML
-		for _, c := range row.Children {
-			if c.Name == "source" {
-				if source != nil {
-					return nil, ErrNativeImport
-				}
-				source = c
-				continue
-			}
-			if c.Name == "destination" {
-				if dest != nil {
-					return nil, ErrNativeImport
-				}
-				dest = c
-				continue
-			}
-			if len(c.Children) != 0 {
-				return nil, ErrNativeImport
-			}
-			if _, ok := fields[c.Name]; ok {
-				return nil, ErrNativeImport
-			}
-			fields[c.Name] = strings.TrimSpace(c.Text)
-		}
-		if source == nil || dest == nil || !nativeOnlyFields(fields, "type", "interface", "ipprotocol", "protocol", "gateway", "statetype", "descr", "tracker", "disabled", "quick", "direction", "floating", "uuid") || fields["disabled"] != "" && fields["disabled"] != "0" || fields["floating"] != "" || fields["direction"] != "" && fields["direction"] != "in" || fields["quick"] != "" && fields["quick"] != "1" || fields["statetype"] != "keep state" || fields["type"] != "pass" {
-			return nil, ErrNativeImport
-		}
-		src, srcPorts, err := pfImportAddress(source)
-		if err != nil || len(srcPorts) != 0 {
-			return nil, ErrNativeImport
-		}
-		sources, err := importSubjects(req, src, fields["interface"])
+		nativeRule, err := parsePFCopyRule(row)
 		if err != nil {
 			return nil, err
 		}
-		dst, ports, err := pfImportAddress(dest)
+		sources, err := importSubjects(req, nativeRule.source, nativeRule.interfaceKey)
 		if err != nil {
 			return nil, err
 		}
-		family := fields["ipprotocol"]
-		if family != "inet" && family != "inet6" {
-			return nil, ErrNativeImport
-		}
-		for _, s := range sources {
-			if (family == "inet6") != s.Addr().Is6() {
+		for _, source := range sources {
+			if nativeRule.ipv6 != source.Addr().Is6() {
 				return nil, ErrNativeImport
 			}
 		}
-		if dst.IsValid() && (family == "inet6") != dst.Addr().Is6() {
-			return nil, ErrNativeImport
-		}
-		var protocols []uint16
-		switch fields["protocol"] {
-		case "", "any":
-		case "tcp":
-			protocols = []uint16{6}
-		case "udp":
-			protocols = []uint16{17}
-		case "icmp":
-			protocols = []uint16{1}
-		case "ipv6-icmp":
-			protocols = []uint16{58}
-		default:
-			n, e := strconv.ParseUint(fields["protocol"], 10, 8)
-			if e != nil {
-				return nil, ErrNativeImport
-			}
-			protocols = []uint16{uint16(n)}
-		}
-		if len(ports) > 0 && (len(protocols) != 1 || protocols[0] != 6 && protocols[0] != 17) {
-			return nil, ErrNativeImport
-		}
-		if fields["gateway"] == "" {
-			return nil, ErrNativeImport
-		}
-		egress, err := importEgress(req, "", "", fields["gateway"], netip.Addr{})
+		egress, err := importEgress(req, "", "", nativeRule.gateway, netip.Addr{})
 		if err != nil {
 			return nil, err
 		}
-		rule := NativeImportedRule{selector: "filter/rule/" + strconv.Itoa(i), priority: int64(i), Match: nativeImportedMatch{Sources: sources, Protocols: protocols, Ports: ports}, Action: nativeImportedAction{Kind: "route", Egress: egress}}
-		if dst.IsValid() {
-			rule.Match.Destinations = []netip.Prefix{dst}
+		rule := NativeImportedRule{selector: "filter/rule/" + strconv.Itoa(i), priority: int64(i),
+			Match:  nativeImportedMatch{Sources: sources, Protocols: nativeRule.protocols, Ports: nativeRule.ports},
+			Action: nativeImportedAction{Kind: "route", Egress: egress}}
+		if nativeRule.destination.IsValid() {
+			rule.Match.Destinations = []netip.Prefix{nativeRule.destination}
 		}
 		out = append(out, rule)
 	}

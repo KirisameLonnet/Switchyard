@@ -5,12 +5,13 @@ package strictmessage
 import (
 	"bytes"
 	"encoding/json"
-	"google.golang.org/protobuf/encoding/protowire"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
 	"io"
 	"strconv"
 	"unicode/utf8"
+
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 type Limits struct{ MaxBytes, MaxDepth, MaxList int }
@@ -110,11 +111,28 @@ func validWire(raw []byte, descriptor protoreflect.MessageDescriptor, depth int,
 			}
 			raw = raw[size:]
 		case protoreflect.Uint32Kind, protoreflect.Uint64Kind, protoreflect.BoolKind, protoreflect.EnumKind:
+			if kind == protowire.BytesType && field.IsPacked() {
+				values, size := protowire.ConsumeBytes(raw)
+				if size < 0 || len(values) == 0 {
+					return false
+				}
+				counts[number]--
+				for len(values) != 0 {
+					n := scalarWireSize(values, field)
+					counts[number]++
+					if n < 0 || counts[number] > limits.MaxList {
+						return false
+					}
+					values = values[n:]
+				}
+				raw = raw[size:]
+				continue
+			}
 			if kind != protowire.VarintType {
 				return false
 			}
-			value, size := protowire.ConsumeVarint(raw)
-			if size < 0 || size != protowire.SizeVarint(value) || field.Kind() == protoreflect.Uint32Kind && value > 1<<32-1 || field.Kind() == protoreflect.BoolKind && value > 1 || field.Kind() == protoreflect.EnumKind && (value > 1<<31-1 || field.Enum().Values().ByNumber(protoreflect.EnumNumber(value)) == nil) {
+			size := scalarWireSize(raw, field)
+			if size < 0 {
 				return false
 			}
 			raw = raw[size:]
@@ -125,11 +143,23 @@ func validWire(raw []byte, descriptor protoreflect.MessageDescriptor, depth int,
 	return true
 }
 
+func scalarWireSize(raw []byte, field protoreflect.FieldDescriptor) int {
+	value, size := protowire.ConsumeVarint(raw)
+	if size < 0 || size != protowire.SizeVarint(value) ||
+		field.Kind() == protoreflect.Uint32Kind && value > 1<<32-1 ||
+		field.Kind() == protoreflect.BoolKind && value > 1 ||
+		field.Kind() == protoreflect.EnumKind && (value > 1<<31-1 || field.Enum().Values().ByNumber(protoreflect.EnumNumber(value)) == nil) {
+		return -1
+	}
+	return size
+}
+
 func ValidJSON(raw []byte, message proto.Message, limits Limits) bool {
 	if !limits.valid() || len(raw) > limits.MaxBytes || !utf8.Valid(raw) || !validUnicode(raw) {
 		return false
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
 	if !jsonObject(decoder, message.ProtoReflect().Descriptor(), 0, limits) {
 		return false
 	}
@@ -206,6 +236,13 @@ func jsonValue(decoder *json.Decoder, field protoreflect.FieldDescriptor, depth 
 	case protoreflect.BoolKind:
 		_, ok := token.(bool)
 		return ok
+	case protoreflect.Uint32Kind:
+		value, ok := token.(json.Number)
+		if !ok {
+			return false
+		}
+		number, err := strconv.ParseUint(value.String(), 10, 32)
+		return err == nil && strconv.FormatUint(number, 10) == value.String()
 	case protoreflect.Uint64Kind:
 		value, ok := token.(string)
 		if !ok {

@@ -1,0 +1,551 @@
+package compiler
+
+import (
+	"encoding/json"
+	"net/netip"
+	"reflect"
+	"slices"
+	"time"
+
+	"switchyard/internal/domain"
+)
+
+const (
+	MixedRouteReleaseCompilerV3    = "switchyard.mixed-route.release.v3"
+	MixedRoutePlanSchemaV3         = "switchyard.mixed-route-plan.v3"
+	MixedRouteCapabilitiesSchemaV3 = "switchyard.compile-mixed-capabilities.v3"
+)
+
+// MeshNativeReports freezes exactly the material required to re-derive a path.
+// The authority must compare each signer with its live scope registration
+// before using this material for an installation.
+type MeshNativeReports struct {
+	Signer              domain.NodeRecoverySigner                        `json:"signer"`
+	AuthorityEpoch      string                                           `json:"authorityEpoch"`
+	AuthorityGeneration uint64                                           `json:"authorityGeneration"`
+	Observations        []domain.InventoryObservationView                `json:"observations"`
+	InterfaceIdentities map[string]domain.InventoryInterfaceIdentityView `json:"interfaceIdentities"`
+}
+
+type MeshRouteInput struct {
+	AuthorityID    string                  `json:"authorityId"`
+	ObservedAt     time.Time               `json:"observedAt"`
+	EgressID       string                  `json:"egressId"`
+	EgressRevision uint64                  `json:"egressRevision,string,omitempty"`
+	BaseRevision   uint64                  `json:"baseRevision,string"`
+	Request        ObservedTopologyRequest `json:"request"`
+	Reports        []MeshNativeReports     `json:"reports"`
+}
+
+func IsStagedRouteCompiler(version string) bool {
+	return version == MixedRouteReleaseCompilerV2 || version == MixedRouteReleaseCompilerV3
+}
+
+func IsStagedRoutePlan(schema string) bool {
+	return schema == MixedRoutePlanSchemaV2 || schema == MixedRoutePlanSchemaV3
+}
+
+// MeshPathPin is included in the IR and therefore covered by PlanHash. It
+// excludes unrelated signed inventory from the published release artifact.
+type MeshPathPin struct {
+	SubjectID     string                   `json:"subjectId"`
+	EgressID      string                   `json:"egressId"`
+	Source        netip.Addr               `json:"source"`
+	Destination   netip.Addr               `json:"destination"`
+	Forward       []RouteScope             `json:"forward"`
+	Return        []RouteScope             `json:"return"`
+	ForwardNative []meshNativeHop          `json:"forwardNative"`
+	ReturnNative  []meshNativeHop          `json:"returnNative"`
+	Choice        TopologyPathChoice       `json:"choice"`
+	Evidence      []domain.PathSnapshotRef `json:"evidence"`
+	VerifiedUntil time.Time                `json:"verifiedUntil"`
+}
+
+type meshNativeHop struct {
+	Ingress string       `json:"ingress"`
+	Egress  string       `json:"egress"`
+	Prefix  netip.Prefix `json:"prefix"`
+	Gateway netip.Addr   `json:"gateway,omitzero"`
+}
+
+func bindMeshPath(tenant string, input MeshRouteInput) (MeshPathPin, error) {
+	var empty MeshPathPin
+	if input.Request.TenantID != tenant || !validPlanID(input.EgressID) || len(input.Reports) < 2 || len(input.Reports) > MaxPathTraceStates {
+		return empty, ErrUnverifiedPath
+	}
+	plan, err := rederiveMeshPath(input)
+	if err != nil {
+		return empty, err
+	}
+	pin := MeshPathPin{SubjectID: input.Request.SubjectID, EgressID: input.EgressID, Source: input.Request.Class.Source.First,
+		Destination: input.Request.Class.Destination.First, Forward: meshScopes(plan.ForwardScopes), Return: meshScopes(plan.ReturnScopes),
+		Choice: plan.Choice, Evidence: plan.Evidence, VerifiedUntil: plan.VerifiedUntil.UTC()}
+	pin.ForwardNative = meshNativeHops(input.Reports, pin.Forward, plan.Witness.Trace.Forward, plan.Choice.Forward, plan.Witness.ForwardHops, plan.ForwardExit)
+	pin.ReturnNative = meshNativeHops(input.Reports, pin.Return, plan.Witness.Trace.Return, plan.Choice.Return, plan.Witness.ReturnHops, plan.ReturnExit)
+	if !pin.valid() || !input.ObservedAt.Before(pin.VerifiedUntil) {
+		return empty, ErrUnverifiedPath
+	}
+	return pin, nil
+}
+
+func rederiveMeshPath(input MeshRouteInput) (ObservedTopologyPlan, error) {
+	reports := make([]WireGuardTopologyNode, 0, len(input.Reports))
+	for _, report := range input.Reports {
+		reports = append(reports, WireGuardTopologyNode{Signer: report.Signer, Catalog: domain.InventoryCatalogView{
+			Complete: true, AuthorityEpoch: report.AuthorityEpoch, AuthorityGeneration: report.AuthorityGeneration,
+			Observations: report.Observations, InterfaceIdentities: report.InterfaceIdentities,
+		}})
+	}
+	return PlanObservedTopologyPath(input.AuthorityID, input.ObservedAt, input.Request, reports)
+}
+
+func meshNativeHops(nodes []MeshNativeReports, scopes []RouteScope, direction domain.DirectionalPathInput,
+	selections []domain.ForwardingSelection, observed []domain.PathHopObservation, terminal domain.InventoryForwardingSample,
+) []meshNativeHop {
+	if len(direction.States) != len(scopes) || len(selections)+1 != len(scopes) {
+		return nil
+	}
+	var hops []meshNativeHop
+	for i, state := range direction.States {
+		egress, prefix, gateway := terminal.OutgoingID, terminal.Prefix, terminal.Gateway
+		if i < len(selections) {
+			egress = selections[i].OutgoingInterfaceID
+			index := slices.IndexFunc(observed, func(hop domain.PathHopObservation) bool { return hop.Selection == selections[i] })
+			if index < 0 {
+				return nil
+			}
+			prefix, gateway = observed[index].SelectedPrefix, observed[index].Gateway
+		}
+		hops = append(hops, meshNativeHop{meshNativeName(nodes, scopes[i], state.IngressInterfaceID), meshNativeName(nodes, scopes[i], egress), prefix, gateway})
+	}
+	return hops
+}
+
+func meshNativeName(nodes []MeshNativeReports, scope RouteScope, id string) string {
+	name := ""
+	for _, node := range nodes {
+		if node.Signer.Scope.NodeID != scope.NodeID || node.Signer.Scope.NamespaceID != scope.NamespaceID {
+			continue
+		}
+		for _, view := range node.Observations {
+			if view.LastObservation == nil || view.Freshness != domain.InventoryFresh {
+				continue
+			}
+			o := view.LastObservation.Observation
+			ref := domain.InventoryInterfaceReference{Scope: o.Scope, Source: o.Source, InterfaceID: id}
+			if node.InterfaceIdentities[ref.Digest()].State != domain.InventoryIdentityConfirmed {
+				continue
+			}
+			for _, iface := range o.Snapshot.Interfaces {
+				if iface.InterfaceID == id {
+					if name != "" && name != iface.NativeName {
+						return ""
+					}
+					name = iface.NativeName
+				}
+			}
+		}
+	}
+	return name
+}
+
+func meshScopes(nodes []domain.NodeRecoveryScope) []RouteScope {
+	scopes := make([]RouteScope, 0, len(nodes))
+	for _, node := range nodes {
+		scopes = append(scopes, RouteScope{node.NodeID, node.NamespaceID})
+	}
+	return scopes
+}
+
+func (p MeshPathPin) valid() bool {
+	if !validPlanID(p.SubjectID) || !validPlanID(p.EgressID) || !p.Source.IsGlobalUnicast() || !p.Destination.IsGlobalUnicast() ||
+		p.Source.BitLen() != p.Destination.BitLen() || p.Source == p.Destination || p.VerifiedUntil.IsZero() || len(p.Evidence) == 0 {
+		return false
+	}
+	return validMeshDirection(p.Forward, p.Choice.Forward, p.ForwardNative, p.Destination) &&
+		validMeshDirection(p.Return, p.Choice.Return, p.ReturnNative, p.Source) &&
+		p.Forward[0] == p.Return[len(p.Return)-1] && p.Return[0] == p.Forward[len(p.Forward)-1]
+}
+
+func validMeshDirection(scopes []RouteScope, selections []domain.ForwardingSelection, hops []meshNativeHop, dest netip.Addr) bool {
+	if len(scopes) < 2 || len(scopes) > MaxPathTraceStates || len(selections) != len(scopes)-1 || len(hops) != len(scopes) {
+		return false
+	}
+	seen := make(map[string]bool, len(scopes))
+	for i, scope := range scopes {
+		if !validPlanID(scope.NodeID) || !validPlanID(scope.NamespaceID) || seen[scope.NodeID] ||
+			!hops[i].validFor(dest) {
+			return false
+		}
+		seen[scope.NodeID] = true
+	}
+	return true
+}
+
+func (h meshNativeHop) validFor(dest netip.Addr) bool {
+	return validLinuxInterface(h.Ingress) && validLinuxInterface(h.Egress) && h.Prefix.IsValid() && h.Prefix == h.Prefix.Masked() &&
+		h.Prefix.Contains(dest) && (!h.Gateway.IsValid() || h.Gateway.BitLen() == dest.BitLen() && h.Gateway.Zone() == "" &&
+		(h.Gateway.IsGlobalUnicast() || h.Gateway.IsLinkLocalUnicast()))
+}
+
+// LinuxMeshReturnPath is a read-only main-table lookup required by a staged
+// mesh operation, including the downstream stages waiting for this proof.
+type LinuxMeshReturnPath struct {
+	Source      netip.Addr   `json:"source"`
+	Destination netip.Addr   `json:"destination"`
+	Ingress     string       `json:"ingress"`
+	Egress      string       `json:"egress"`
+	Prefix      netip.Prefix `json:"prefix"`
+	Gateway     netip.Addr   `json:"gateway,omitzero"`
+	Consumers   []RouteScope `json:"consumers"`
+}
+
+func (p LinuxMeshReturnPath) valid() bool {
+	native := meshNativeHop{p.Ingress, p.Egress, p.Prefix, p.Gateway}
+	return p.Source.IsGlobalUnicast() && p.Destination.IsGlobalUnicast() &&
+		p.Source.BitLen() == p.Destination.BitLen() && p.Source != p.Destination && native.validFor(p.Destination)
+}
+
+func meshReturnPaths(pins []MeshPathPin, scope RouteScope) []LinuxMeshReturnPath {
+	var paths []LinuxMeshReturnPath
+	for _, pin := range pins {
+		if !pin.valid() {
+			continue
+		}
+		i := slices.Index(pin.Return, scope)
+		if i < 0 {
+			continue
+		}
+		hop := pin.ReturnNative[i]
+		path := LinuxMeshReturnPath{Source: pin.Destination, Destination: pin.Source, Ingress: hop.Ingress, Egress: hop.Egress,
+			Prefix: hop.Prefix, Gateway: hop.Gateway, Consumers: slices.Clone(pin.Return[:i])}
+		paths = append(paths, path)
+	}
+	return paths
+}
+
+func validMeshStagePrograms(pins []MeshPathPin, plans []LinuxStagedPlan) bool {
+	for _, plan := range plans {
+		if !reflect.DeepEqual(plan.MeshReturn, meshReturnPaths(pins, plan.scope())) {
+			return false
+		}
+	}
+	for _, pin := range pins {
+		if !pin.valid() {
+			return false
+		}
+		for i, scope := range pin.Forward {
+			index := slices.IndexFunc(plans, func(plan LinuxStagedPlan) bool { return plan.scope() == scope })
+			if index < 0 || !slices.ContainsFunc(plans[index].Program.Routes, func(route domain.LinuxRouteSelection) bool {
+				hop := pin.ForwardNative[i]
+				return route.EgressID == pin.EgressID && route.Source == pin.Source && route.LastSource() == pin.Source &&
+					route.Destination == pin.Destination && route.LastDestination() == pin.Destination &&
+					route.Ingress == hop.Ingress && route.Egress == hop.Egress && route.Gateway == hop.Gateway
+			}) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func meshPathPins(tenant string, inputs []MeshRouteInput) ([]MeshPathPin, error) {
+	if len(inputs) == 0 || len(inputs) > 16 {
+		return nil, ErrUnverifiedPath
+	}
+	pins := make([]MeshPathPin, 0, len(inputs))
+	for _, input := range inputs {
+		pin, err := bindMeshPath(tenant, input)
+		if err != nil {
+			return nil, err
+		}
+		pins = append(pins, pin)
+	}
+	return pins, nil
+}
+
+type mixedMeshCapabilities struct {
+	mixedCapabilityObservation
+	Mesh      []MeshRouteInput      `json:"mesh"`
+	MeshPools []LinuxMeshAllocation `json:"meshPools,omitempty"`
+}
+
+func readMixedMeshCapabilities(capabilities domain.Snapshot) (mixedCapabilityObservation, []MeshRouteInput, error) {
+	frozen, err := decodeMixedMeshCapabilities(capabilities)
+	return frozen.mixedCapabilityObservation, frozen.Mesh, err
+}
+
+func decodeMixedMeshCapabilities(snapshot domain.Snapshot) (mixedMeshCapabilities, error) {
+	var frozen mixedMeshCapabilities
+	if !decodeCanonicalArtifact(snapshot.Content, &frozen) || frozen.SchemaVersion != MixedRouteCapabilitiesSchemaV3 ||
+		len(frozen.Mesh) == 0 && len(frozen.MeshPools) == 0 || len(frozen.MeshPools) > MaxPathTraceStates {
+		return mixedMeshCapabilities{}, ErrUnverifiedPath
+	}
+	return frozen, nil
+}
+
+func readStagedObservations(tenant, version string, byKind map[domain.SnapshotKind]domain.Snapshot) (hostObservations, opnsenseObservations, []MeshPathPin, error) {
+	if version == MixedRouteReleaseCompilerV2 {
+		host, pf, err := readMixedObservationVersion(tenant, byKind, MixedRouteInventorySchemaV2, MixedRouteCapabilitiesSchemaV2)
+		return host, pf, nil, err
+	}
+	return readMixedV3Observations(tenant, byKind)
+}
+
+func readMixedV3Observations(tenant string, byKind map[domain.SnapshotKind]domain.Snapshot) (hostObservations, opnsenseObservations, []MeshPathPin, error) {
+	capabilitiesSnapshot := byKind[domain.SnapshotCapabilities]
+	data, err := decodeMixedMeshCapabilities(capabilitiesSnapshot)
+	if err != nil {
+		return hostObservations{}, opnsenseObservations{}, nil, err
+	}
+	capabilities := data.mixedCapabilityObservation
+	var pins []MeshPathPin
+	if len(data.Mesh) != 0 {
+		pins, err = meshPathPins(tenant, data.Mesh)
+		if err != nil {
+			return hostObservations{}, opnsenseObservations{}, nil, err
+		}
+	}
+	capabilitiesSnapshot = mixedCapabilitiesV2Sections(capabilitiesSnapshot, capabilities)
+	sections := map[domain.SnapshotKind]domain.Snapshot{domain.SnapshotInventory: byKind[domain.SnapshotInventory], domain.SnapshotCapabilities: capabilitiesSnapshot}
+	if len(capabilities.OPNsense) != 0 && string(capabilities.OPNsense) != "null" {
+		if len(data.MeshPools) != 0 {
+			return hostObservations{}, opnsenseObservations{}, nil, ErrUnverifiedPath
+		}
+		host, pf, err := readMixedObservationVersion(tenant, sections, MixedRouteInventorySchemaV2, MixedRouteCapabilitiesSchemaV2)
+		return host, pf, pins, err
+	}
+	var inventory mixedObservation
+	shape := mixedObservationSchema(hostInventorySchema(), opnsenseInventorySchema())
+	delete(shape.fields, "opnsense")
+	if decodeBlockSnapshot(sections[domain.SnapshotInventory], shape, &inventory) != nil || inventory.SchemaVersion != MixedRouteInventorySchemaV2 {
+		return hostObservations{}, opnsenseObservations{}, nil, ErrUnverifiedPath
+	}
+	if len(data.MeshPools) != 0 {
+		host, err := populateOwnedMeshRoutes(tenant, inventory.Linux, capabilities.Linux, data.Mesh, pins, data.MeshPools)
+		host.dns = capabilities.LinuxDNS
+		return host, opnsenseObservations{}, pins, err
+	}
+	host, err := readHostObservationsWithStagedReturn(tenant, map[domain.SnapshotKind]domain.Snapshot{
+		domain.SnapshotInventory: {Content: inventory.Linux}, domain.SnapshotCapabilities: {Content: capabilities.Linux},
+	}, true)
+	host.dns = capabilities.LinuxDNS
+	return host, opnsenseObservations{}, pins, err
+}
+
+// MixedMeshPublicationInputs supplies the authenticated-signer checks and the
+// freshness check needed before producing a new preview or publication.
+func MixedMeshPublicationInputs(tenant string, capabilities domain.Snapshot, now time.Time) ([]MeshRouteInput, error) {
+	version, err := ReleaseCompilerVersion(capabilities)
+	if err != nil || version != MixedRouteReleaseCompilerV3 {
+		return nil, err
+	}
+	_, inputs, err := readMixedMeshCapabilities(capabilities)
+	if err != nil {
+		return nil, err
+	}
+	if len(inputs) == 0 {
+		return nil, nil
+	}
+	pins, err := meshPathPins(tenant, inputs)
+	if err != nil {
+		return nil, err
+	}
+	for i, pin := range pins {
+		if now.Before(inputs[i].ObservedAt) || !now.Before(pin.VerifiedUntil) {
+			return nil, CompileDiagnostic{Code: "stale-input", Field: "capabilities.mesh", Details: "verified route evidence has expired"}
+		}
+	}
+	return inputs, nil
+}
+
+// PrepareMixedMeshInputs retains the already-owned native leases and freezes
+// the newly authorized path for exactly one base policy revision.
+func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput, now time.Time) (domain.CompilationInputs, error) {
+	version, err := ReleaseCompilerVersion(inputs.Capabilities)
+	if err != nil || !IsStagedRouteCompiler(version) {
+		return domain.CompilationInputs{}, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.mesh", Details: "the policy has no staged native preparation"}
+	}
+	var data mixedMeshCapabilities
+	if version == MixedRouteReleaseCompilerV3 {
+		data, err = decodeMixedMeshCapabilities(inputs.Capabilities)
+	} else {
+		err = json.Unmarshal(inputs.Capabilities.Content, &data.mixedCapabilityObservation)
+	}
+	if err != nil {
+		return domain.CompilationInputs{}, err
+	}
+	newPin, err := bindMeshPath(inputs.TenantID, path)
+	if err != nil {
+		return domain.CompilationInputs{}, err
+	}
+	index := slices.IndexFunc(data.Mesh, func(other MeshRouteInput) bool {
+		return path.Request.SubjectID == other.Request.SubjectID && reflect.DeepEqual(path.Request.Class, other.Request.Class)
+	})
+	if index < 0 {
+		data.Mesh = append(data.Mesh, path)
+	} else {
+		prior := data.Mesh[index]
+		priorPin, err := bindMeshPath(inputs.TenantID, prior)
+		if err == nil && prior.BaseRevision == path.BaseRevision && prior.EgressID == path.EgressID && prior.EgressRevision == path.EgressRevision &&
+			now.Before(priorPin.VerifiedUntil) && reflect.DeepEqual(priorPin.Choice, newPin.Choice) &&
+			slices.Equal(priorPin.ForwardNative, newPin.ForwardNative) && slices.Equal(priorPin.ReturnNative, newPin.ReturnNative) &&
+			reflect.DeepEqual(prior.Reports, path.Reports) {
+			return inputs, nil
+		}
+		data.Mesh[index] = path
+	}
+	for i := range data.Mesh {
+		data.Mesh[i].BaseRevision = path.BaseRevision
+	}
+	data.SchemaVersion = MixedRouteCapabilitiesSchemaV3
+	content, err := json.Marshal(data)
+	if err != nil {
+		return domain.CompilationInputs{}, err
+	}
+	inputs.Generation++
+	inputs.Capabilities.Version = "mesh-" + policyDigest(content)
+	inputs.Capabilities.Content = content
+	inputs.Capabilities.Digest = policyDigest(content)
+	return inputs, nil
+}
+
+// PreviousMixedMeshChoice reads a preference only. The new topology search
+// must independently prove all of its edges before it can keep this path.
+func PreviousMixedMeshChoice(inputs domain.CompilationInputs, subject, egress string, packets PacketClass) *TopologyPathChoice {
+	_, requests, err := readMixedMeshCapabilities(inputs.Capabilities)
+	if err != nil {
+		return nil
+	}
+	for _, stored := range requests {
+		if stored.Request.SubjectID != subject || stored.EgressID != egress || !reflect.DeepEqual(stored.Request.Class, packets) {
+			continue
+		}
+		pin, err := bindMeshPath(inputs.TenantID, stored)
+		if err == nil {
+			return &pin.Choice
+		}
+	}
+	return nil
+}
+
+func ValidateMixedMeshPreparation(inputs domain.CompilationInputs) error {
+	host, _, pins, err := readMixedV3Observations(inputs.TenantID, map[domain.SnapshotKind]domain.Snapshot{
+		domain.SnapshotCapabilities: inputs.Capabilities, domain.SnapshotInventory: inputs.Inventory,
+	})
+	if err != nil {
+		return err
+	}
+	for _, pin := range pins {
+		for i, scope := range pin.Forward {
+			hop := pin.ForwardNative[i]
+			local := compileNodeScope{scope.NodeID, scope.NamespaceID}
+			egress, exists := scopedHostEgress(host.leases[local].Egresses, pin.EgressID, pin.Source.BitLen())
+			if !exists || egress.Interface != hop.Egress || egress.Gateway != hop.Gateway {
+				return mixedPathDiagnostic(scope, "the selected next hop does not have a matching native lease")
+			}
+			found := false
+			for key, prepared := range host.witnesses {
+				if key.scope != local || key.egress != pin.EgressID || key.iif != hop.Ingress || key.source != pin.Source ||
+					key.destination != pin.Destination || key.sourceLast.IsValid() || key.destinationLast.IsValid() ||
+					i == 0 && key.subject != pin.SubjectID {
+					continue
+				}
+				if i == 0 && (!meshPreparedPathMatches(prepared.witness.Path.Trace.Forward, prepared.trace.Forward, pin.Forward, pin.ForwardNative) ||
+					!meshPreparedPathMatches(prepared.witness.Path.Trace.Return, prepared.trace.Return, pin.Return, pin.ReturnNative)) {
+					continue
+				}
+				found = true
+				break
+			}
+			if !found {
+				return mixedPathDiagnostic(scope, "the selected path has no matching prepared host pair")
+			}
+		}
+		for _, scope := range pin.Return {
+			local := compileNodeScope{scope.NodeID, scope.NamespaceID}
+			if len(host.ingresses[local]) == 0 {
+				return mixedPathDiagnostic(scope, "the return path has no managed node stage")
+			}
+		}
+	}
+	return nil
+}
+
+func (g mixedStageGraph) addMeshOrder(pins []MeshPathPin, plans []LinuxStagedPlan) error {
+	for _, pin := range pins {
+		if !pin.valid() {
+			return ErrUnverifiedPath
+		}
+		for _, direction := range [][]RouteScope{pin.Forward, pin.Return} {
+			for _, scope := range direction {
+				index := slices.IndexFunc(plans, func(plan LinuxStagedPlan) bool { return plan.scope() == scope })
+				if index < 0 {
+					return mixedPathDiagnostic(scope, "selected Linux scope has no native return preparation")
+				}
+			}
+		}
+		for i, sender := range pin.Forward[:len(pin.Forward)-1] {
+			receiver := pin.Forward[i+1]
+			g.add(mixedStageRef{sender, domain.ActivateIngress}, mixedStageRef{receiver, domain.ActivateIngress})
+			g.add(mixedStageRef{receiver, domain.ActivateIngress}, mixedStageRef{sender, domain.ProtectIngress})
+		}
+		for i, sender := range pin.Return[:len(pin.Return)-1] {
+			for _, receiver := range pin.Return[i+1:] {
+				g.add(mixedStageRef{sender, domain.PrepareReturn}, mixedStageRef{receiver, domain.PrepareReturn})
+			}
+		}
+	}
+	return nil
+}
+
+func bindMeshPreparedIngress(pins []MeshPathPin, plans []LinuxStagedPlan, witnesses map[RouteScope][]domain.PathWitnessInput) error {
+	for _, pin := range pins {
+		origin := pin.Forward[0]
+		found := false
+		for _, plan := range plans {
+			if plan.scope() != origin {
+				continue
+			}
+			for i, route := range plan.Program.Routes {
+				if route.SubjectID != pin.SubjectID || route.EgressID != pin.EgressID || route.Source != pin.Source || route.LastSource() != pin.Source ||
+					route.Destination != pin.Destination || route.LastDestination() != pin.Destination {
+					continue
+				}
+				path, selected := witnesses[origin][i], plan.Paths[i]
+				if !meshPreparedPathMatches(path.Trace.Forward, selected.Forward, pin.Forward, pin.ForwardNative) ||
+					!meshPreparedPathMatches(path.Trace.Return, selected.Return, pin.Return, pin.ReturnNative) {
+					return mixedPathDiagnostic(origin, "prepared route differs from verified mesh path")
+				}
+				found = true
+			}
+		}
+		if !found {
+			return mixedPathDiagnostic(origin, "no prepared native route covers the verified device and exit")
+		}
+	}
+	return nil
+}
+
+func meshPreparedPathMatches(input domain.DirectionalPathInput, trace domain.DirectionalPathTrace, scopes []RouteScope, hops []meshNativeHop) bool {
+	states := make(map[string]domain.ForwardingState, len(input.States))
+	for _, state := range input.States {
+		states[state.ID] = state
+	}
+	if len(trace.StateIDs) != len(scopes) {
+		return false
+	}
+	for i, state := range trace.StateIDs {
+		if states[state].NodeID != scopes[i].NodeID || states[state].IngressInterfaceID != hops[i].Ingress ||
+			i < len(trace.Selections) && trace.Selections[i].OutgoingInterfaceID != hops[i].Egress {
+			return false
+		}
+	}
+	return true
+}
+
+func mixedCapabilitiesV2Sections(snapshot domain.Snapshot, capabilities mixedCapabilityObservation) domain.Snapshot {
+	capabilities.SchemaVersion = MixedRouteCapabilitiesSchemaV2
+	snapshot.Content, _ = json.Marshal(capabilities)
+	return snapshot
+}

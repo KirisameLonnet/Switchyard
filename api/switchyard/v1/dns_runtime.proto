@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package switchyard.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "switchyard/v1/inventory.proto";
+
+option go_package = "switchyard/api/switchyard/v1;v1";
+
+service DnsRuntimeService {
+  rpc ListDnsResolvers(ListDnsResolversRequest) returns (DnsResolverCatalog) {
+    option (google.api.http) = { get: "/v1/dns-resolvers" };
+  }
+  rpc GetDnsRuntime(GetDnsRuntimeRequest) returns (DnsRuntimeDiagnostic) {
+    option (google.api.http) = { get: "/v1/dns-runtime" };
+  }
+}
+
+message ListDnsResolversRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 4 [(google.api.field_behavior) = REQUIRED];
+  InventorySourceKind source_kind = 5 [(google.api.field_behavior) = REQUIRED];
+  string source_key = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DnsResolverSummary {
+  string resolver_id = 1;
+  string backend = 2;
+  // observed (at least one group had fresh native readback), stale, or unavailable.
+  string state = 3;
+  string reason = 4;
+  string observed_at = 5;
+}
+
+message DnsResolverCatalog {
+  // reported, stale, or unavailable.
+  string state = 1;
+  string reason = 2;
+  repeated DnsResolverSummary items = 3;
+}
+
+message GetDnsRuntimeRequest {
+  string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string library_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string group_id = 3 [(google.api.field_behavior) = REQUIRED];
+  uint64 revision = 4 [(google.api.field_behavior) = REQUIRED];
+  string sha256 = 5 [(google.api.field_behavior) = REQUIRED];
+  string node_id = 6 [(google.api.field_behavior) = REQUIRED];
+  string namespace_id = 7 [(google.api.field_behavior) = REQUIRED];
+  string ingress_point_id = 8 [(google.api.field_behavior) = REQUIRED];
+  InventorySourceKind source_kind = 9 [(google.api.field_behavior) = REQUIRED];
+  string source_key = 10 [(google.api.field_behavior) = REQUIRED];
+  optional string resolver_id = 11;
+  optional string name = 12;
+}
+
+message DnsRuntimeMember {
+  string address = 1;
+  // Present only if native readback supplies the member deadline.
+  string expires_at = 2;
+}
+
+message DnsRuntimeAddressFamily {
+  string family = 1;
+  string expiry = 2;
+  uint32 member_count = 3;
+  bool sample_truncated = 4;
+  repeated DnsRuntimeMember members = 5;
+}
+
+message DnsRuntimeDiagnostic {
+  // observed, stale or unavailable.
+  string state = 1;
+  string reason = 2;
+  string backend = 3;
+  string resolver_id = 4;
+  string observed_at = 5;
+  string fresh_until = 6;
+  // The optional name describes configured group matching only. Native
+  // address sets below represent the whole group, not this name's answers.
+  string name = 7;
+  string name_match = 8;
+  repeated DnsRuntimeAddressFamily address_families = 9;
+}

@@ -23,6 +23,8 @@ const OperationInventoryServiceConfirmInterfaceIdentity = "/switchyard.v1.Invent
 const OperationInventoryServiceGetIngressSubject = "/switchyard.v1.InventoryService/GetIngressSubject"
 const OperationInventoryServiceGetInventoryObservation = "/switchyard.v1.InventoryService/GetInventoryObservation"
 const OperationInventoryServiceListInventory = "/switchyard.v1.InventoryService/ListInventory"
+const OperationInventoryServiceRegisterDiscoveredClient = "/switchyard.v1.InventoryService/RegisterDiscoveredClient"
+const OperationInventoryServiceUpdateIngressSubjectAlias = "/switchyard.v1.InventoryService/UpdateIngressSubjectAlias"
 
 type InventoryServiceHTTPServer interface {
 	// ConfirmInterfaceIdentity Requires a separate exact inventory.confirm-interface mutation grant.
@@ -37,6 +39,12 @@ type InventoryServiceHTTPServer interface {
 	GetInventoryObservation(context.Context, *GetInventoryObservationRequest) (*GetInventoryObservationResponse, error)
 	// ListInventory Each kind has a separate exact grant; a point read never grants enumeration.
 	ListInventory(context.Context, *ListInventoryRequest) (*ListInventoryResponse, error)
+	// RegisterDiscoveredClient Registers one independently identifiable client from a current signed
+	// observation. Requires an exact inventory.register-client node grant.
+	RegisterDiscoveredClient(context.Context, *RegisterDiscoveredClientRequest) (*RegisterDiscoveredClientResponse, error)
+	// UpdateIngressSubjectAlias Renames a registered subject with an exact inventory.rename-subject grant
+	// on its node. The underlying registration proof is immutable.
+	UpdateIngressSubjectAlias(context.Context, *UpdateIngressSubjectAliasRequest) (*UpdateIngressSubjectAliasResponse, error)
 }
 
 func RegisterInventoryServiceHTTPServer(s *http.Server, srv InventoryServiceHTTPServer) {
@@ -45,6 +53,8 @@ func RegisterInventoryServiceHTTPServer(s *http.Server, srv InventoryServiceHTTP
 	r.GET("/v1/inventory/observation", _InventoryService_GetInventoryObservation0_HTTP_Handler(srv))
 	r.GET("/v1/inventory", _InventoryService_ListInventory0_HTTP_Handler(srv))
 	r.POST("/v1/inventory/interface:confirm", _InventoryService_ConfirmInterfaceIdentity0_HTTP_Handler(srv))
+	r.POST("/v1/inventory/client:register", _InventoryService_RegisterDiscoveredClient0_HTTP_Handler(srv))
+	r.POST("/v1/inventory/subject:rename", _InventoryService_UpdateIngressSubjectAlias0_HTTP_Handler(srv))
 }
 
 func _InventoryService_GetIngressSubject0_HTTP_Handler(srv InventoryServiceHTTPServer) func(ctx http.Context) error {
@@ -126,6 +136,50 @@ func _InventoryService_ConfirmInterfaceIdentity0_HTTP_Handler(srv InventoryServi
 	}
 }
 
+func _InventoryService_RegisterDiscoveredClient0_HTTP_Handler(srv InventoryServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in RegisterDiscoveredClientRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationInventoryServiceRegisterDiscoveredClient)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.RegisterDiscoveredClient(ctx, req.(*RegisterDiscoveredClientRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*RegisterDiscoveredClientResponse)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _InventoryService_UpdateIngressSubjectAlias0_HTTP_Handler(srv InventoryServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in UpdateIngressSubjectAliasRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationInventoryServiceUpdateIngressSubjectAlias)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.UpdateIngressSubjectAlias(ctx, req.(*UpdateIngressSubjectAliasRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*UpdateIngressSubjectAliasResponse)
+		return ctx.Result(200, reply)
+	}
+}
+
 type InventoryServiceHTTPClient interface {
 	// ConfirmInterfaceIdentity Requires a separate exact inventory.confirm-interface mutation grant.
 	ConfirmInterfaceIdentity(ctx context.Context, req *ConfirmInterfaceIdentityRequest, opts ...http.CallOption) (rsp *ConfirmInterfaceIdentityResponse, err error)
@@ -139,6 +193,12 @@ type InventoryServiceHTTPClient interface {
 	GetInventoryObservation(ctx context.Context, req *GetInventoryObservationRequest, opts ...http.CallOption) (rsp *GetInventoryObservationResponse, err error)
 	// ListInventory Each kind has a separate exact grant; a point read never grants enumeration.
 	ListInventory(ctx context.Context, req *ListInventoryRequest, opts ...http.CallOption) (rsp *ListInventoryResponse, err error)
+	// RegisterDiscoveredClient Registers one independently identifiable client from a current signed
+	// observation. Requires an exact inventory.register-client node grant.
+	RegisterDiscoveredClient(ctx context.Context, req *RegisterDiscoveredClientRequest, opts ...http.CallOption) (rsp *RegisterDiscoveredClientResponse, err error)
+	// UpdateIngressSubjectAlias Renames a registered subject with an exact inventory.rename-subject grant
+	// on its node. The underlying registration proof is immutable.
+	UpdateIngressSubjectAlias(ctx context.Context, req *UpdateIngressSubjectAliasRequest, opts ...http.CallOption) (rsp *UpdateIngressSubjectAliasResponse, err error)
 }
 
 type InventoryServiceHTTPClientImpl struct {
@@ -203,6 +263,36 @@ func (c *InventoryServiceHTTPClientImpl) ListInventory(ctx context.Context, in *
 	opts = append(opts, http.Operation(OperationInventoryServiceListInventory))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RegisterDiscoveredClient Registers one independently identifiable client from a current signed
+// observation. Requires an exact inventory.register-client node grant.
+func (c *InventoryServiceHTTPClientImpl) RegisterDiscoveredClient(ctx context.Context, in *RegisterDiscoveredClientRequest, opts ...http.CallOption) (*RegisterDiscoveredClientResponse, error) {
+	var out RegisterDiscoveredClientResponse
+	pattern := "/v1/inventory/client:register"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationInventoryServiceRegisterDiscoveredClient))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateIngressSubjectAlias Renames a registered subject with an exact inventory.rename-subject grant
+// on its node. The underlying registration proof is immutable.
+func (c *InventoryServiceHTTPClientImpl) UpdateIngressSubjectAlias(ctx context.Context, in *UpdateIngressSubjectAliasRequest, opts ...http.CallOption) (*UpdateIngressSubjectAliasResponse, error) {
+	var out UpdateIngressSubjectAliasResponse
+	pattern := "/v1/inventory/subject:rename"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationInventoryServiceUpdateIngressSubjectAlias))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {
 		return nil, err
 	}

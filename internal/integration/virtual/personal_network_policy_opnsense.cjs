@@ -6,10 +6,18 @@ const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
 const {randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process');
 const {acceptedReports}=require('./personal_network_register_clients.cjs');
 const lab=process.env.SWITCHYARD_PERSONAL_LAB||'/var/tmp/swy-personal-1171';
-async function command(command,timeout=240000){const socket=net.createConnection(path.join(lab,'control.sock'));socket.write(JSON.stringify({node:'opnsense',command,timeout})+'\n');let body='';for await(const part of socket)body+=part;const reply=JSON.parse(body);fs.writeFileSync(path.join(lab,'company-policy-command.json'),body,{mode:0o600});if(!reply.ok||reply.result.code)throw Error('Native company policy operation failed; inspect the private transcript');return reply.result;}
+async function control(message) {
+ const socket=net.createConnection(path.join(lab,'control.sock'));
+ socket.write(JSON.stringify({node:'opnsense',...message})+'\n');
+ let body='';for await(const part of socket)body+=part;
+ const reply=JSON.parse(body);fs.writeFileSync(path.join(lab,'company-policy-command.json'),body,{mode:0o600});
+ if(!reply.ok||reply.result.code)throw Error('Native company policy operation failed; inspect the private transcript');
+ return reply.result;
+}
+const command=(command,timeout=240000)=>control({command,timeout});
 async function main(){
  const stage=process.argv[2]||'prepare';const output=process.env.SWITCHYARD_PERSONAL_PF_POLICY_DIRECTORY||path.join(lab,'opnsense-policy');fs.mkdirSync(output,{recursive:true,mode:0o700});
- if(stage==='build'||stage==='prepare'){
+ if(['build','prepare','reserve'].includes(stage)){
   const leaseFile=path.join(output,'lease.json');if(!fs.existsSync(leaseFile))fs.writeFileSync(leaseFile,JSON.stringify({id:'company_clients',anchorUuid:randomUUID(),sequence:10000}),{mode:0o600});
   const sources=[],clients=[];
   for(const {observation}of await acceptedReports('opnsense'))for(const c of observation.snapshot.clients.clients){const iface=observation.snapshot.interfaces.find(row=>row.interfaceId===c.interfaceId);if(!iface||c.addresses.length!==1||c.visibility!=='individual'||c.state==='conflict')throw Error('An unambiguous observed company client is required');
@@ -28,15 +36,27 @@ async function main(){
    else if(c.kind==='lan'&&last===15){add(c,'preserve-native-route','site_existing','203.0.113.20/32');add(c,'preserve-native-default','direct');}
    else{add(c,'domestic','direct','203.0.113.10/32');add(c,'foreign',last===13?'proxy_b':'proxy_a','203.0.113.20/32');if(last===14)add(c,'residential','home','203.0.113.90/32');}
   }
-  const intent=process.env.SWITCHYARD_PERSONAL_PF_INTENT?JSON.parse(fs.readFileSync(process.env.SWITCHYARD_PERSONAL_PF_INTENT)):{schemaVersion:'switchyard.intent.v1',tenantId:'tenant-a',defaultAction:{kind:'block'},addressGroups:[],rules};
-  for(const [name,value]of Object.entries({model,intent,clients}))fs.writeFileSync(path.join(output,name+'.json'),JSON.stringify(value),{mode:0o600});
-  const draft=JSON.parse(execFileSync(path.join(lab,'media/switchyard-linux'),['compile-opnsense-policy','--tenant','tenant-a','--model',path.join(output,'model.json'),'--intent',path.join(output,'intent.json')],{encoding:'utf8',maxBuffer:4<<20}));
-  const raw=JSON.stringify(draft.program);fs.writeFileSync(path.join(output,'program.json'),raw,{mode:0o600});fs.writeFileSync(path.join(lab,'media/opnsense-policy-program.json'),raw,{mode:0o600});
+  const intent=stage!=='reserve'&&process.env.SWITCHYARD_PERSONAL_PF_INTENT?JSON.parse(fs.readFileSync(process.env.SWITCHYARD_PERSONAL_PF_INTENT)):{schemaVersion:'switchyard.intent.v1',tenantId:'tenant-a',defaultAction:{kind:'block'},addressGroups:[],rules};
+  for(const [name,value]of Object.entries(stage==='reserve'?{model,clients}:{model,intent,clients}))fs.writeFileSync(path.join(output,name+'.json'),JSON.stringify(value),{mode:0o600});
+  const intentFile=stage==='reserve'?path.join(output,'temporary-lease-probe.json'):path.join(output,'intent.json');
+  if(stage==='reserve')fs.writeFileSync(intentFile,JSON.stringify(intent),{mode:0o600,flag:'wx'});
+  let draft;
+  try {
+    draft=JSON.parse(execFileSync(path.join(lab,'media/switchyard-linux'),['compile-opnsense-policy','--tenant','tenant-a','--model',path.join(output,'model.json'),'--intent',intentFile],{encoding:'utf8',maxBuffer:4<<20}));
+  } finally { if(stage==='reserve')fs.unlinkSync(intentFile); }
+  const raw=Buffer.from(JSON.stringify(draft.program));
+  if(stage==='reserve'){
+   await control({action:'upload',path:'/tmp/switchyard-neutral-lease.json',base64:raw.toString('base64')});
+   await command('/tmp/switchyard node-opnsense-policy --program /tmp/switchyard-neutral-lease.json --register && rm /tmp/switchyard-neutral-lease.json');
+   console.log('Reserved a disabled PF lease; no policy or compiler input was submitted.');
+   return;
+  }
+  fs.writeFileSync(path.join(output,'program.json'),raw,{mode:0o600});fs.writeFileSync(path.join(lab,'media/opnsense-policy-program.json'),raw,{mode:0o600});
   console.log('Compiled company policy:',sources.length,'clients,',exits.length,'exits,',draft.program.rules.length,'native rules.');
  }
  if(stage==='prepare'){
   await command('fetch -q -o /tmp/opnsense-policy-program.json http://10.0.2.2:18080/opnsense-policy-program.json && /tmp/switchyard node-opnsense-policy --program /tmp/opnsense-policy-program.json --register && /tmp/switchyard node-opnsense-policy --program /tmp/opnsense-policy-program.json > /conf/switchyard/personal/opnsense-policy-prepared.json');
   console.log('Native model, syntax, scope and path preparation passed; no client policy activated.');
- }else if(stage!=='build')throw Error('Use build or prepare');
+ }else if(stage!=='build')throw Error('Use build, prepare or reserve');
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1});

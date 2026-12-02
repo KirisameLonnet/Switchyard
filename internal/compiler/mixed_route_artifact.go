@@ -58,7 +58,7 @@ func isMixedRouteArtifact(raw []byte) bool {
 func verifyMixedRouteArtifact(raw []byte, tenant, authorizedHash string) (mixedRouteCompilation, string, error) {
 	var candidate, empty mixedRouteCompilation
 	if len(raw) > maxPlanIRBytes || !validPathDigest(authorizedHash) || !decodeCanonicalArtifact(raw, &candidate) ||
-		candidate.SchemaVersion != MixedRoutePlanSchema || candidate.Inputs.CompilerVersion != MixedRouteReleaseCompiler ||
+		candidate.SchemaVersion != MixedRoutePlanSchema || candidate.Inputs.CompilerVersion != MixedRouteReleaseCompiler || len(candidate.IR.Mesh) != 0 ||
 		candidate.IR.Policy.TenantID != tenant || candidate.IR.Policy.Policy.Default == nil ||
 		candidate.IR.Policy.Policy.Default.Kind != domain.ActionBlock || !IsLinuxHostPlan(candidate.IR.LinuxPlanSchema) ||
 		candidate.PlanHash != authorizedHash || len(candidate.Linux) == 0 || len(candidate.OPNsense) == 0 ||

@@ -65,6 +65,9 @@ func DiffResolvedIntent(expectedTenant string, baseline, candidate domain.Snapsh
 	}
 	after, err := AnalyzeIntentSnapshot(expectedTenant, candidate)
 	if err != nil {
+		if IsDNSPolicyCapabilityRejection(err) {
+			return ResolvedRuleDiff{}, err
+		}
 		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
 	}
 	if before.Resolved.Policy.Default == nil || after.Resolved.Policy.Default == nil {

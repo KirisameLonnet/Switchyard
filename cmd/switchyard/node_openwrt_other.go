@@ -27,6 +27,10 @@ func runNodeOpenWrtWatch(_ []string, _ io.Writer) error {
 	return errors.New("node-openwrt-watch requires OpenWrt")
 }
 
+func runNodeOpenWrtFollow(_ []string, _ io.Writer) error {
+	return errors.New("OpenWrt policy follower requires Linux")
+}
+
 func runNodeOpenWrtLeasePrepare(_ []string, _ io.Writer) error {
 	return errors.New("node-openwrt-lease-prepare requires OpenWrt")
 }

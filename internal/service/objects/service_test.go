@@ -53,6 +53,28 @@ func testSubmission() *v1.SubmitObjectLibraryRequest {
 		Library: &v1.ObjectLibraryConfig{SchemaVersion: domain.ObjectLibraryIntentVersion, AddressGroups: []*v1.ObjectLibraryAddressGroup{{Id: "group", Members: []*v1.ObjectLibraryAddressMember{{Id: "prefix", Value: &v1.ObjectLibraryAddressMember_Prefix{Prefix: "192.0.2.0/24"}}}}}}}
 }
 
+func TestServiceGroupTypedBoundaries(t *testing.T) {
+	request := testSubmission()
+	request.Library.ServiceGroups = []*v1.ObjectLibraryServiceGroup{{
+		Id: "https", Name: "HTTPS", Protocols: []uint32{6, 17},
+		DestinationPorts: []*v1.ObjectLibraryServicePort{{First: 443, Last: 443}},
+	}}
+	raw, err := protojson.Marshal(request)
+	if err != nil || !validJSON(raw, &v1.SubmitObjectLibraryRequest{}) {
+		t.Fatalf("typed numeric protocol or port rejected by HTTP boundary: %v", err)
+	}
+	for _, invalid := range []string{`"443"`, `443.0`, `4.43e2`, `4294967296`} {
+		if validJSON(bytes.Replace(raw, []byte("443"), []byte(invalid), 1), &v1.SubmitObjectLibraryRequest{}) {
+			t.Fatalf("noncanonical or overflowing port admitted: %s", invalid)
+		}
+	}
+	wire, err := proto.Marshal(request)
+	var decoded v1.SubmitObjectLibraryRequest
+	if err != nil || DecodeGRPCRequest(wire, &decoded) != nil || !proto.Equal(request, &decoded) {
+		t.Fatalf("packed protocol list rejected by gRPC boundary: %v", err)
+	}
+}
+
 func TestObjectLibraryWireRejectsCompetingNestedValues(t *testing.T) {
 	request := testSubmission()
 	raw, _ := proto.Marshal(request)

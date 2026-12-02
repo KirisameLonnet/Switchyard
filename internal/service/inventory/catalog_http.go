@@ -14,7 +14,7 @@ import (
 )
 
 func parseCatalogQuery(values url.Values) (*v1.ListInventoryRequest, bool) {
-	allowed := map[string]bool{"tenantId": true, "kind": true, "nodeId": true, "namespaceId": true, "ingressPointId": true, "resourceId": true, "pageSize": true, "pageToken": true}
+	allowed := map[string]bool{"tenantId": true, "kind": true, "nodeId": true, "namespaceId": true, "ingressPointId": true, "resourceId": true, "pageSize": true, "pageToken": true, "search": true}
 	for key, items := range values {
 		if !allowed[key] || len(items) != 1 || items[0] == "" {
 			return nil, false
@@ -24,7 +24,7 @@ func parseCatalogQuery(values url.Values) (*v1.ListInventoryRequest, bool) {
 	if !known || kind == 0 {
 		return nil, false
 	}
-	request := &v1.ListInventoryRequest{TenantId: values.Get("tenantId"), Kind: v1.InventoryCatalogKind(kind), NodeId: values.Get("nodeId"), NamespaceId: values.Get("namespaceId"), IngressPointId: values.Get("ingressPointId"), ResourceId: values.Get("resourceId"), PageToken: values.Get("pageToken")}
+	request := &v1.ListInventoryRequest{TenantId: values.Get("tenantId"), Kind: v1.InventoryCatalogKind(kind), NodeId: values.Get("nodeId"), NamespaceId: values.Get("namespaceId"), IngressPointId: values.Get("ingressPointId"), ResourceId: values.Get("resourceId"), PageToken: values.Get("pageToken"), Search: values.Get("search")}
 	if raw, ok := values["pageSize"]; ok {
 		size, err := strconv.ParseUint(raw[0], 10, 32)
 		if err != nil || strconv.FormatUint(size, 10) != raw[0] {

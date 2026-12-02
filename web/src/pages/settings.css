@@ -1,0 +1,58 @@
+.sy-settings-profile {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px 24px;
+  padding: 18px 24px;
+}
+
+.sy-governance-heading,
+.sy-governance-account {
+  display: grid;
+  gap: 4px;
+}
+
+.sy-members-toolbar .sy-governance-heading h2 { margin: 0; }
+
+.sy-governance-heading span,
+.sy-governance-account span,
+.sy-governance-note,
+.sy-permission-count {
+  color: var(--sy-text-2);
+  font-size: 12.5px;
+  line-height: 19px;
+}
+
+.sy-governance-account strong { font-weight: 500; }
+.sy-governance-note { margin: 0 0 12px; }
+.sy-permission-modules > .ant-collapse-item > .ant-collapse-content > .ant-collapse-content-box { padding: 0; }
+.sy-permission-table .ant-table-expanded-row > td { background: #FAFBFD; }
+.sy-permission-detail { display: grid; gap: 8px; padding: 4px 0; }
+.sy-permission-detail .ant-collapse > .ant-collapse-item > .ant-collapse-header { padding-inline: 0; }
+.sy-permission-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+
+.sy-governance-review {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--sy-border-subtle);
+  border-radius: 8px;
+  color: var(--sy-text-2);
+  background: #FAFBFD;
+}
+
+.sy-governance-review :is(h3, h4, p, ul) { margin: 0; }
+.sy-governance-review :is(h3, h4, li strong) { color: var(--sy-ink-900); }
+.sy-governance-review h3 { font-size: 15px; }
+.sy-governance-review h4 { margin-bottom: 6px; font-size: 13px; }
+.sy-governance-review ul { display: grid; gap: 6px; padding: 0; list-style: none; }
+.sy-governance-review li { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.sy-governance-review li strong { font-weight: 500; }
+
+@media (max-width: 600px) {
+  .sy-settings-profile { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; }
+  .sy-settings-profile > button { justify-self: start; }
+  .sy-permission-options { grid-template-columns: minmax(0, 1fr); }
+  .sy-permission-table .ant-table-thead > tr > th,
+  .sy-permission-table .ant-table-tbody > tr > td { padding-inline: 8px !important; }
+}

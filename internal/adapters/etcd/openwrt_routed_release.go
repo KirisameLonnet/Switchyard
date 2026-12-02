@@ -3,9 +3,11 @@ package etcd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	"switchyard/internal/auth/authorizer"
 	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
@@ -13,9 +15,10 @@ import (
 
 // pinOpenWrtRoutedPublication keeps the previous blocking confirmation and
 // its immutable history in the same compare set as the routing publication.
-func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, tenant, resource string, expectedRevision, generation uint64,
+func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request controller.AtomicCommit, generation uint64,
 	artifact []byte, planHash string,
 ) ([]clientv3.Cmp, error) {
+	tenant, resource, expectedRevision := request.TenantID, request.ResourceID, request.ExpectedRevision
 	var header struct {
 		SchemaVersion string `json:"schemaVersion"`
 	}
@@ -29,7 +32,14 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, tenant, resourc
 		}
 		p := domain.InitialBlockPermit{TenantID: tenant, NodeID: r.NativePlan.Model.NodeID, NamespaceID: r.NativePlan.Model.NamespaceID, LeaseID: r.NativePlan.Model.Lease.LeaseID, ReleaseResourceID: resource, PreviousRevision: expectedRevision}
 		_, conditions, err := s.pinOpenWrtPolicyBase(ctx, p, r.NativePlan.Preparation)
-		return conditions, err
+		if err != nil || r.NativePlan.Model.DNS == nil {
+			return conditions, err
+		}
+		group, err := s.pinOpenWrtDNSGroup(ctx, request, r.NativePlan.Model.DNS.Group.Version)
+		if err != nil {
+			return nil, err
+		}
+		return append(conditions, group), nil
 	}
 	if header.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema {
 		return nil, nil
@@ -40,6 +50,30 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, tenant, resourc
 	}
 	_, conditions, err := s.pinOpenWrtRoutedBase(ctx, routed.NativePlan.Capability, resource, expectedRevision, generation)
 	return conditions, err
+}
+
+func (s *Store) pinOpenWrtDNSGroup(ctx context.Context, request controller.AtomicCommit, ref domain.DNSGroupVersion) (clientv3.Cmp, error) {
+	unavailable := controller.RejectCompilation(compiler.CompileDiagnostic{Code: "dns-domain-group-unavailable", Details: "the exact DNS domain group version must be readable"})
+	scope := domain.DNSRuleSourceScope{TenantID: ref.TenantID, LibraryID: ref.LibraryID}
+	authorize, err := authorizer.New(s)
+	if err != nil {
+		return clientv3.Cmp{}, controller.ErrAuthorizationUnknown
+	}
+	if err := useDevicePolicyGrant(ctx, authorize.AuthorizeIntentRead, request, scope.ResourceID(), domain.AuthOperationIntentRead); err != nil {
+		if errors.Is(err, controller.ErrForbidden) {
+			return clientv3.Cmp{}, unavailable
+		}
+		return clientv3.Cmp{}, err
+	}
+	head, err := s.dnsGroupScope(scope, request.ActorID, request.AuthorizationFence)
+	if err != nil {
+		return clientv3.Cmp{}, err
+	}
+	record, condition, err := s.readPinnedDNSDomainGroupVersion(ctx, head, scope, ref.GroupID, ref.Revision)
+	if errors.Is(err, controller.ErrIntentNotFound) || err == nil && record.Group.Version != ref {
+		return clientv3.Cmp{}, unavailable
+	}
+	return condition, err
 }
 
 func (s *Store) pinOpenWrtRoutedBase(ctx context.Context, c compiler.OpenWrtRoutedCapability, resource string, expectedRevision, generation uint64,

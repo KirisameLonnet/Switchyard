@@ -95,20 +95,34 @@ func (s *Store) pinOpenWrtPolicyAssignment(ctx context.Context, p domain.Initial
 	return append(publication.conditions, base...), raw, nil
 }
 
-func (s *Store) readOpenWrtPolicyAssignment(ctx context.Context, key, operation string, p domain.InitialBlockPermit, assigned, reserved *mvccpb.KeyValue) (openWrtPolicyAssignment, error) {
+func (s *Store) readOpenWrtPolicyAssignment(ctx context.Context, key, operation string, p domain.InitialBlockPermit, assigned, reserved *mvccpb.KeyValue, checkCurrent bool) (openWrtPolicyAssignment, error) {
 	var empty openWrtPolicyAssignment
 	keys := publishedBlockKeys(s.root, p)
 	scoped := scopedBlockArtifactKey(key)
 	fence := inputFenceKey(inputsKey(keys))
 	conditions := []clientv3.Cmp{recordCondition(key, assigned), recordCondition(operation, reserved)}
-	reply, err := s.txn(ctx).If(conditions...).Then(clientv3.OpGet(scoped), clientv3.OpGet(keys.current), clientv3.OpGet(fence)).Commit()
+	currentKey := openWrtPolicyCurrentKey(s.root, p.RecoveryScope())
+	auto := strings.HasPrefix(p.OperationID, openWrtPolicyAutoPrefix)
+	reads := []clientv3.Op{clientv3.OpGet(scoped), clientv3.OpGet(keys.current), clientv3.OpGet(fence)}
+	if auto || checkCurrent {
+		reads = append(reads, clientv3.OpGet(currentKey))
+	}
+	reply, err := s.txn(ctx).If(conditions...).Then(reads...).Commit()
 	if err != nil || !reply.Succeeded {
 		return empty, ErrBlockRelease
 	}
-	rows, err := transactionReads(reply.Responses, 3)
+	rows, err := transactionReads(reply.Responses, len(reads))
 	if err != nil || !durableAuthRecord(rows[0], maxScopedBlockArtifact) || !immutableKV(rows[0]) || rows[0].CreateRevision != assigned.CreateRevision ||
 		!durableAuthRecord(rows[1], 8<<10) || !durableAuthRecord(rows[2], 128) || rows[2].ModRevision >= assigned.CreateRevision {
 		return empty, ErrBlockRelease
+	}
+	if auto || checkCurrent {
+		current := rows[3]
+		if auto && (current == nil || !bytes.Equal(current.Value, assigned.Value) || current.ModRevision != assigned.CreateRevision || current.Lease != 0) ||
+			!auto && current != nil {
+			return empty, ErrBlockRelease
+		}
+		conditions = append(conditions, recordCondition(currentKey, current))
 	}
 	var record openWrtPolicyRecord
 	if json.Unmarshal(rows[0].Value, &record) != nil || record.ReleaseRevision != rows[1].ModRevision || record.InputFence != string(rows[2].Value) {
@@ -161,7 +175,7 @@ func (s *Store) recordOpenWrtPolicyInstallation(ctx context.Context, i domain.Op
 		}()
 	}
 	key := blockAssignmentKey(s.root, p)
-	operation := blockOperationKey(s.root, p.TenantID, p.OperationID)
+	operation := openWrtPolicyOperationKey(s.root, i.Scope(), p.OperationID)
 	read, err = s.txn(ctx).Then(clientv3.OpGet(key), clientv3.OpGet(operation)).Commit()
 	if err != nil {
 		return false, err
@@ -174,7 +188,7 @@ func (s *Store) recordOpenWrtPolicyInstallation(ctx context.Context, i domain.Op
 	if err != nil {
 		return false, domain.ErrOpenWrtRoutedReceipt
 	}
-	a, err := s.readOpenWrtPolicyAssignment(ctx, key, operation, p, rows[0], rows[1])
+	a, err := s.readOpenWrtPolicyAssignment(ctx, key, operation, p, rows[0], rows[1], true)
 	if err != nil {
 		return false, err
 	}

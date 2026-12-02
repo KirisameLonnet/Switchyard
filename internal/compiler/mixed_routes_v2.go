@@ -57,7 +57,7 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	resolved domain.ResolvedPolicy,
 ) (mixedRouteCompilationV2, error) {
 	var empty mixedRouteCompilationV2
-	host, pf, err := readMixedObservationVersion(tenant, byKind, MixedRouteInventorySchemaV2, MixedRouteCapabilitiesSchemaV2)
+	host, pf, pins, err := readStagedObservations(tenant, manifest.CompilerVersion, byKind)
 	if err != nil {
 		return empty, err
 	}
@@ -75,7 +75,11 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	graph := make(mixedStageGraph)
 	transit := make(linuxTransitReturns)
 	localWitnesses := make(map[RouteScope][]domain.PathWitnessInput)
-	result := mixedRouteCompilationV2{SchemaVersion: MixedRoutePlanSchemaV2, Inputs: manifest, IR: mixedRouteIR{resolved, host.planSchema}}
+	schema := MixedRoutePlanSchemaV2
+	if manifest.CompilerVersion == MixedRouteReleaseCompilerV3 {
+		schema = MixedRoutePlanSchemaV3
+	}
+	result := mixedRouteCompilationV2{SchemaVersion: schema, Inputs: manifest, IR: mixedRouteIR{Policy: resolved, LinuxPlanSchema: host.planSchema, Mesh: pins}}
 	linux, err := lowerHostPlansWithWitnesses(host, resolved.Policy, nil,
 		func(scope compileNodeScope, witness domain.PathWitnessInput, trace domain.PathTraceResult) error {
 			local := RouteScope{scope.node, scope.namespace}
@@ -85,7 +89,8 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	if err != nil {
 		return empty, err
 	}
-	if len(linux) == 0 || len(pfScopes) == 0 || len(linux)+len(pfScopes) > maxPlanSteps/len(mixedActivationStages) {
+	if len(linux) == 0 || schema == MixedRoutePlanSchemaV2 && len(pfScopes) == 0 || schema == MixedRoutePlanSchemaV3 && len(pins) == 0 ||
+		len(linux)+len(pfScopes) > maxPlanSteps/len(mixedActivationStages) {
 		return empty, ErrInvalidPlan
 	}
 	classes := 0
@@ -120,7 +125,10 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	}
 	for _, plan := range linux {
 		scope := plan.scope()
-		staged := LinuxStagedPlan{LinuxHostNativePlan: plan}
+		staged := LinuxStagedPlan{LinuxHostNativePlan: plan, MeshReturn: meshReturnPaths(pins, scope), MeshEgress: host.automatic[scope]}
+		for i, route := range staged.Program.Routes {
+			staged.Program.Routes[i].MeshOwned = slices.Contains(staged.MeshEgress, meshSlotForRoute(route))
+		}
 		capability := host.leases[compileNodeScope{scope.NodeID, scope.NamespaceID}].Return
 		if capability != nil {
 			staged.Return, err = capability.lower(plan.Program, transit.scoped(scope))
@@ -130,12 +138,35 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		}
 		result.Linux = append(result.Linux, staged)
 	}
+	for i := range host.dns {
+		dns := &host.dns[i]
+		local := RouteScope{NodeID: dns.Scope.Node.NodeID, NamespaceID: dns.Scope.Node.NamespaceID}
+		index := slices.IndexFunc(result.Linux, func(plan LinuxStagedPlan) bool { return plan.scope() == local })
+		if index < 0 || result.Linux[index].DNS != nil {
+			return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.linuxDns", NodeID: local.NodeID,
+				Details: "each DNS binding requires a distinct Linux stage with proven device routes"}
+		}
+		result.Linux[index].DNS = dns
+		if !result.Linux[index].validDNS(tenant) {
+			return empty, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.linuxDns", NodeID: local.NodeID,
+				Details: "the DNS scope, group, leased table or bounded route is unsupported"}
+		}
+	}
 	for i := range result.Linux {
 		plan := &result.Linux[i]
 		capability := host.leases[compileNodeScope{plan.scope().NodeID, plan.scope().NamespaceID}].Return
 		if err := bindLinuxReturnAttachments(tenant, plan, capability, localWitnesses[plan.scope()], result.OPNsense, graph, result.Linux, host.leases); err != nil {
 			return empty, err
 		}
+	}
+	if err := bindMeshPreparedIngress(pins, result.Linux, localWitnesses); err != nil {
+		return empty, err
+	}
+	if !validMeshStagePrograms(pins, result.Linux) {
+		return empty, ErrUnverifiedPath
+	}
+	if err := graph.addMeshOrder(pins, result.Linux); err != nil {
+		return empty, err
 	}
 	references, err := mixedLinuxTransitReferences(result.Linux)
 	if err != nil {
@@ -150,7 +181,8 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	}
 	for _, plan := range result.Linux {
 		capability := host.leases[compileNodeScope{plan.scope().NodeID, plan.scope().NamespaceID}].Return
-		if !plan.validReturn(tenant, steps) || plan.Return == nil && capability != nil && linuxReturnRequired(plan.scope(), steps) {
+		if !plan.validReturn(tenant, steps) || !plan.validMeshEgress(manifest.CompilerVersion) ||
+			plan.Return == nil && len(plan.MeshReturn) == 0 && capability != nil && linuxReturnRequired(plan.scope(), steps) {
 			return empty, mixedPathDiagnostic(plan.scope(), "staged Linux return capability does not cover transit for another managed scope")
 		}
 	}

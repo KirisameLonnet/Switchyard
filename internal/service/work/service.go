@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -171,8 +172,54 @@ func routedWorkResponse(status *domain.RoutedWorkStatus) (*v1.RoutedInstallation
 			(node.Phase != domain.RoutedInstallConflicted && node.ConflictReason != "") {
 			return nil, false
 		}
-		out.Nodes = append(out.Nodes, &v1.RoutedNodeInstallation{NodeId: node.NodeID, NamespaceId: node.NamespaceID,
-			Phase: nodePhase, ConfirmedRevision: node.ConfirmedRevision, ObservedDigest: node.ObservedDigest, ConflictReason: node.ConflictReason})
+		row := &v1.RoutedNodeInstallation{NodeId: node.NodeID, NamespaceId: node.NamespaceID,
+			Phase: nodePhase, ConfirmedRevision: node.ConfirmedRevision, ObservedDigest: node.ObservedDigest, ConflictReason: node.ConflictReason}
+		switch node.NativeHealth {
+		case "":
+		case domain.RoleBindingHealthUnobserved:
+			row.NativeHealth = v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED
+		case domain.RoleBindingHealthFresh:
+			row.NativeHealth = v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_FRESH
+		case domain.RoleBindingHealthStale:
+			row.NativeHealth = v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_STALE
+		case domain.RoleBindingHealthUnknown:
+			row.NativeHealth = v1.RoleBindingNativeHealth_ROLE_BINDING_NATIVE_HEALTH_UNKNOWN
+		default:
+			return nil, false
+		}
+		observed := node.NativeHealth != "" && node.NativeHealth != domain.RoleBindingHealthUnobserved
+		if observed {
+			at, err := time.Parse(time.RFC3339Nano, node.NativeObservedAt)
+			if err != nil || at.UTC().Format(time.RFC3339Nano) != node.NativeObservedAt || node.Phase != domain.RoutedInstallConfirmed {
+				return nil, false
+			}
+			row.NativeObservedAt = node.NativeObservedAt
+		} else if node.NativeObservedAt != "" {
+			return nil, false
+		}
+		out.Nodes = append(out.Nodes, row)
+	}
+	if len(status.Stages) > 128 {
+		return nil, false
+	}
+	for _, stage := range status.Stages {
+		if !validID(stage.NodeID) || !validID(stage.NamespaceID) || !stage.Stage.IsRouteStage() {
+			return nil, false
+		}
+		switch stage.State {
+		case "waiting", "running", "unknown":
+			if stage.ObservedAt != "" {
+				return nil, false
+			}
+		case "confirmed":
+			if _, err := time.Parse(time.RFC3339Nano, stage.ObservedAt); err != nil {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
+		out.Stages = append(out.Stages, &v1.RoutedStageProgress{NodeId: stage.NodeID, NamespaceId: stage.NamespaceID,
+			Stage: string(stage.Stage), State: stage.State, ObservedAt: stage.ObservedAt})
 	}
 	return out, true
 }

@@ -26,24 +26,26 @@ var ErrRoutedActivationCompensated = errors.New("Linux activation returned to it
 var ErrRoutedActivationUncertain = errors.New("Linux activation ownership could not be verified")
 
 type linuxActivationIntent struct {
-	Schema               string                  `json:"schemaVersion"`
-	Permit               domain.RouteStagePermit `json:"permit"`
-	Projection           json.RawMessage         `json:"projection"`
-	Binding              string                  `json:"bindingSha256"`
-	BatchID              string                  `json:"batchId"`
-	HoldID               string                  `json:"holdBatchId"`
-	HoldDigest           string                  `json:"heldGuardSha256"`
-	Before               uint32                  `json:"beforeGeneration"`
-	EgressDigest         string                  `json:"egressSha256"`
-	ReturnDigest         string                  `json:"returnSha256"`
-	Replacement          *linuxStageReplacement  `json:"replacement,omitempty"`
-	HoldPreroutingDigest string                  `json:"heldPreroutingSha256,omitempty"`
+	Schema               string                        `json:"schemaVersion"`
+	Permit               domain.RouteStagePermit       `json:"permit"`
+	Projection           json.RawMessage               `json:"projection"`
+	Binding              string                        `json:"bindingSha256"`
+	BatchID              string                        `json:"batchId"`
+	HoldID               string                        `json:"holdBatchId"`
+	HoldDigest           string                        `json:"heldGuardSha256"`
+	Before               uint32                        `json:"beforeGeneration"`
+	EgressDigest         string                        `json:"egressSha256"`
+	ReturnDigest         string                        `json:"returnSha256"`
+	Replacement          *linuxStageReplacement        `json:"replacement,omitempty"`
+	HoldPreroutingDigest string                        `json:"heldPreroutingSha256,omitempty"`
+	DNS                  *linuxnft.LinuxDNSPreparation `json:"dns,omitempty"`
 }
 
 type linuxActivationReadback struct {
 	GuardDigest      string `json:"guardSha256"`
 	ClassifierDigest string `json:"classifierSha256"`
 	ObservedAt       string `json:"observedAt"`
+	DNSDigest        string `json:"dnsSha256,omitempty"`
 }
 
 type linuxActivationRecord struct {
@@ -89,7 +91,7 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 		return *record.Receipt, nil
 	}
 	if found && record.Restoring {
-		return empty, e.compensateLinuxActivation(ctx, journal, file, &record, artifact.Linux.Program)
+		return empty, e.compensateLinuxActivation(ctx, journal, file, &record, artifact)
 	}
 
 	raw, err := authorize(ctx)
@@ -121,7 +123,7 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 	verify := func() error {
 		return confirmLinuxProtectionAuthorization(ctx, permit, raw, authorize)
 	}
-	program := artifact.Linux.Program
+	program := artifact.Linux.EffectiveProgram()
 	active, err := e.observeLinuxActivation(ctx, record.Intent, program)
 	if err != nil {
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
@@ -130,12 +132,29 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 		if record.Receipt != nil {
 			return empty, ErrRoutedActivationUncertain
 		}
+		if record.Intent.DNS != nil {
+			if err := verify(); err != nil {
+				return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+			}
+			profile, plan, err := e.linuxStageDNSPlan(artifact.Linux)
+			if err == nil {
+				activate, cancel := context.WithDeadline(ctx, expiry)
+				err = linuxnft.ApplyLinuxDNS(activate, profile, nil, plan, *record.Intent.DNS, e.restartLinuxStageDNS)
+				cancel()
+			}
+			if err != nil {
+				return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+			}
+		}
 		active, err = e.applyLinuxActivation(ctx, record.Intent, artifact, expiry, verify)
 		if err != nil {
 			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
 		}
 	}
 	if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err != nil {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+	}
+	if err := e.verifyLinuxStageDNS(ctx, artifact.Linux); err != nil {
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
 	}
 	at := time.Now().UTC()
@@ -153,6 +172,9 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 	}
 	record.Readback = &linuxActivationReadback{GuardDigest: active.Forwarding.Digest, ClassifierDigest: active.Prerouting.Digest,
 		ObservedAt: at.Format(time.RFC3339Nano)}
+	if record.Intent.DNS != nil {
+		record.Readback.DNSDigest = record.Intent.DNS.CandidateSHA256
+	}
 	checkpoint, observed, err := record.digests()
 	if err != nil {
 		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
@@ -202,6 +224,20 @@ func (e RoutedExecutor) startLinuxActivation(ctx context.Context, journal *nodeJ
 		return empty, errors.Join(ErrRoutedActivationUncertain, err)
 	}
 	intent.Before = native.Generation
+	if artifact.Linux.DNS != nil {
+		if intent.Replacement != nil {
+			return empty, linuxnft.ErrLinuxDNSBinding
+		}
+		profile, candidate, err := e.linuxStageDNSPlan(artifact.Linux)
+		if err != nil {
+			return empty, err
+		}
+		prepared, err := linuxnft.PrepareLinuxDNS(ctx, profile, nil, candidate)
+		if err != nil {
+			return empty, err
+		}
+		intent.DNS = &prepared
+	}
 	encoded, err := json.Marshal(intent)
 	if err != nil {
 		return empty, err
@@ -217,13 +253,16 @@ func (e RoutedExecutor) applyLinuxActivation(ctx context.Context, intent linuxAc
 	artifact compiler.StagedRouteNodeArtifact, expiry time.Time, verify func() error,
 ) (linuxnft.RoutedNFTObservation, error) {
 	var empty linuxnft.RoutedNFTObservation
-	program := artifact.Linux.Program
+	program := artifact.Linux.EffectiveProgram()
 	native, err := e.observeLinuxActivationHold(ctx, intent, program)
 	if err != nil || !native.Forwarding.Installed || !native.Prerouting.Installed ||
-		native.Forwarding.Digest != intent.HoldDigest || native.Generation != intent.Before {
+		native.Forwarding.Digest != intent.HoldDigest || intent.DNS == nil && native.Generation != intent.Before {
 		return empty, errors.Join(ErrRoutedActivationUncertain, err)
 	}
 	if err := e.verifyLinuxActivationPaths(ctx, artifact, intent); err != nil {
+		return empty, err
+	}
+	if err := e.verifyLinuxStageDNS(ctx, artifact.Linux); err != nil {
 		return empty, err
 	}
 	if err := verify(); err != nil {
@@ -268,15 +307,16 @@ func (e RoutedExecutor) rejectLinuxActivation(ctx context.Context, journal *node
 	if record.Intent.BatchID == "" || record.Receipt != nil {
 		return cause
 	}
-	return errors.Join(cause, e.compensateLinuxActivation(ctx, journal, file, record, artifact.Linux.Program))
+	return errors.Join(cause, e.compensateLinuxActivation(ctx, journal, file, record, artifact))
 }
 
 func (e RoutedExecutor) compensateLinuxActivation(ctx context.Context, journal *nodeJournal, file string, record *linuxActivationRecord,
-	program domain.LinuxRoutedProgram,
+	artifact compiler.StagedRouteNodeArtifact,
 ) error {
 	rollback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer cancel()
 	intent := record.Intent
+	program := artifact.Linux.EffectiveProgram()
 	active, err := e.observeLinuxActivation(rollback, intent, program)
 	if err != nil {
 		return errors.Join(ErrRoutedActivationUncertain, err)
@@ -308,7 +348,22 @@ func (e RoutedExecutor) compensateLinuxActivation(ctx context.Context, journal *
 			if held.Forwarding.Digest != intent.HoldDigest || intent.Replacement != nil && held.Prerouting.Digest != intent.HoldPreroutingDigest {
 				return ErrRoutedActivationUncertain
 			}
-			return nil // The original hold survived and needs no compensation.
+			if intent.DNS == nil {
+				return nil // The original hold survived and needs no compensation.
+			}
+			record.Restoring = true
+			if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
+				return errors.Join(ErrRoutedActivationUncertain, err)
+			}
+		}
+	}
+	if intent.DNS != nil {
+		profile, plan, err := e.linuxStageDNSPlan(artifact.Linux)
+		if err == nil {
+			err = linuxnft.RollbackPreparedLinuxDNS(rollback, profile, nil, plan, *intent.DNS, e.restartLinuxStageDNS)
+		}
+		if err != nil {
+			return errors.Join(ErrRoutedActivationUncertain, err)
 		}
 	}
 	record.Compensated = true

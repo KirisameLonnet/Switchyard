@@ -7,7 +7,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const identityOperationLock int64 = 0x535759445f49444e
+const (
+	identityOperationLock    int64 = 0x535759445f49444e
+	accessAdministrationLock int64 = 0x535759445f41444d
+)
 
 // HoldIdentityOperation orders one product identity operation before the
 // exclusive maintenance barrier. Callers verify the writer after admission.
@@ -15,6 +18,21 @@ func HoldIdentityOperation(ctx context.Context, pool *pgxpool.Pool) (func(), err
 	tx, err := lockIdentity(ctx, pool, "SELECT pg_advisory_xact_lock_shared($1::bigint)")
 	if err != nil {
 		return nil, err
+	}
+	return func() { rollback(tx) }, nil
+}
+
+// HoldAccessAdministration serializes grant publication with operations that
+// can close a tenant's last local administrator. It holds the same shared
+// maintenance admission as other identity writes.
+func HoldAccessAdministration(ctx context.Context, pool *pgxpool.Pool) (func(), error) {
+	tx, err := lockIdentity(ctx, pool, "SELECT pg_advisory_xact_lock_shared($1::bigint)")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1::bigint)", accessAdministrationLock); err != nil {
+		rollback(tx)
+		return nil, ErrUnavailable
 	}
 	return func() { rollback(tx) }, nil
 }

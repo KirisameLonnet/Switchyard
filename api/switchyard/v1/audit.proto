@@ -18,13 +18,24 @@ service AuditService {
 
 message ListAuditEventsRequest {
   string tenant_id = 1 [(google.api.field_behavior) = REQUIRED];
-  string resource_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Omit to search only resources with an exact audit.list-events grant.
+  string resource_id = 2;
   uint32 page_size = 3;
   string page_token = 4;
+  string subject_id = 5;
+  string node_id = 6;
+  string policy_resource_id = 7;
+  string actor_id = 8;
+  // RFC3339, inclusive start and exclusive end. Events without a recorded
+  // timestamp do not match a time filter.
+  string from = 9;
+  string to = 10;
+  AuditResult result = 11;
 }
 
 message ListAuditEventsResponse {
   repeated AuditEvent events = 1;
+  // A bounded search page can be empty while more history remains.
   string next_page_token = 2;
 }
 
@@ -51,6 +62,7 @@ enum AuditMutation {
   AUDIT_MUTATION_ROLE_BINDING = 2;
   AUDIT_MUTATION_OBJECT_LIBRARY = 3;
   AUDIT_MUTATION_EGRESS_TARGET = 4;
+  AUDIT_MUTATION_CLIENT_REGISTRATION = 5;
 }
 
 message AuditAuthorization {
@@ -70,7 +82,8 @@ message AuditFault {
 }
 
 message AuditEvent {
-  // The ID of a successful event is also its Work ID.
+  // A successful publication's event ID is its Work ID. Other successful
+  // mutations can have an event ID without a Work.
   string event_id = 1;
   string tenant_id = 2;
   string resource_id = 3;
@@ -91,4 +104,9 @@ message AuditEvent {
   string plan_hash = 14;
   string artifact_digest = 15;
   AuditFault fault = 16;
+  string occurred_at = 17;
+  string node_id = 18;
+  string subject_id = 19;
+  string policy_resource_id = 20;
+  string actor_display_name = 21;
 }

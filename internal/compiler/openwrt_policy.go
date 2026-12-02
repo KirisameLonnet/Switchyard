@@ -15,13 +15,22 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	if err := ValidateOpenWrtPolicy(p); err != nil {
 		return nil, err
 	}
+	program, err := OpenWrtEffectiveRouting(p)
+	if err != nil {
+		return nil, err
+	}
 	var out bytes.Buffer
+	if dns := p.DNS; dns != nil {
+		for _, family := range []domain.PathAddressFamily{domain.PathIPv4, domain.PathIPv6} {
+			out.WriteString(OpenWrtDNSSetDefinition(domain.DNSAddressSetKey{Resolver: dns.Scope, Group: dns.Group.Version, Family: family}, dns.TimeoutSeconds))
+		}
+	}
 	chain := "swy_" + p.Lease.LeaseID
 	fmt.Fprintf(&out, "chain %s_cls {\n", chain)
 	for i, rule := range OpenWrtPolicyScopeRules(p, true) {
 		renderOpenWrtScopeRule(&out, rule, "return", fmt.Sprintf("switchyard:%s:bypass:%d", p.Lease.LeaseID, i))
 	}
-	for i, route := range p.Routing.Routes {
+	for i, route := range program.Routes {
 		fmt.Fprintf(&out, "\t%s meta mark set ((meta mark & %#x) | %#x) counter return comment %q\n",
 			openWrtPolicyPacket(route), ^route.Mask, route.Mark, fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
 	}
@@ -30,7 +39,7 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	for i, rule := range OpenWrtPolicyScopeRules(p, true) {
 		renderOpenWrtScopeRule(&out, rule, "return", fmt.Sprintf("switchyard:%s:bypass:%d", p.Lease.LeaseID, i))
 	}
-	for i, route := range p.Routing.Routes {
+	for i, route := range program.Routes {
 		family := "ip"
 		if route.Source.Is6() {
 			family = "ip6"
@@ -68,6 +77,14 @@ func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
 	if len(p.Routing.UnavailableEgresses) != 0 {
 		return ErrInvalidPlan
 	}
+	if p.RemovalOf != "" {
+		if !validPathDigest(p.RemovalOf) || !validPlanID(p.Routing.NodeID) || !validPlanID(p.Routing.NamespaceID) || !validPlanID(p.Routing.NFTVersion) ||
+			!validRouteChain(p.Routing.Forwarding) || !validRouteChain(p.Routing.Prerouting) || p.Scope == nil || !p.Scope.Valid() ||
+			len(p.Routing.ManagedSources) != 0 || len(p.Routing.Routes) != 0 || p.DNS != nil {
+			return ErrInvalidPlan
+		}
+		return nil
+	}
 	if p.Scope != nil {
 		if !p.Scope.Valid() {
 			return ErrInvalidPlan
@@ -85,7 +102,11 @@ func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
 	}
 	// The existing compiler checks source ownership, disjoint policy classes,
 	// address/port ranges, mark leases, next hops and WireGuard constraints.
-	_, _, err := RenderLinuxHostRouteNFT(p.Routing)
+	program, err := OpenWrtEffectiveRouting(p)
+	if err != nil {
+		return err
+	}
+	_, _, err = RenderLinuxHostRouteNFT(program)
 	return err
 }
 
@@ -155,6 +176,9 @@ func openWrtPolicyPacket(route domain.LinuxRouteSelection) string {
 	}
 	parts := []string{fmt.Sprintf("iifname %q", route.Ingress), family + " saddr " + address(route.Source, route.SourceLast),
 		family + " daddr " + address(route.Destination, route.DestinationLast), fmt.Sprintf("meta length <= %d", route.MaxPacketBytes)}
+	if route.DNSSet != "" {
+		parts = append(parts, family+" daddr @"+route.DNSSet)
+	}
 	if transport := route.Transport; transport != nil {
 		ports := fmt.Sprint(transport.First)
 		if transport.First != transport.Last {

@@ -14,7 +14,7 @@ case "$mode" in
   serve-inventory-console|serve-role-binding|serve-role-binding-native|serve-object-library|serve-egress-target|serve-inventory|serve-inventory-observation|serve-inventory-openwrt|serve-inventory-opnsense|serve-linux-stage-return|serve-mixed-native) serve_mode=1 ;;
   local-account|bootstrap) serve_mode=0 ;;
   serve-large-release|serve-large-node|serve-large-node-crash|serve-large-recovery-activate|serve-opnsense-release|serve-opnsense-node|serve-openwrt-block|serve-openwrt-node|serve-mixed-release|serve-mixed-restore|serve-mixed-schedule|serve-mixed-stages|serve-mixed-stage-schedule|serve-mixed-route-recovery|serve-mixed-takeover|serve-routed-nat|serve-wireguard-release|serve-wireguard-node|serve-wireguard-interval-node|serve-wireguard-choice-node) serve_mode=1 ;;
-  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
+  serve|serve-restore|serve-password|serve-reset-native|serve-reset-account|serve-local-accounts|serve-grpc|serve-quorum|serve-console|serve-release|serve-routed-release|serve-routed-authority|serve-routed-prepare|serve-routed-apply|serve-routed-upgrade|serve-routed-work|serve-routed-transport|serve-routed-range|serve-routed-choice|serve-routed-source|serve-routed-source-upgrade|serve-routed-import|serve-routed-watch|serve-routed-deps|serve-routed-schedule|serve-routed-late-receipt|serve-routed-drift|serve-routed-conflict|serve-routed-hold|serve-routed-held-upgrade|serve-routed-held-restore-upgrade|serve-node|serve-identity-maintenance|serve-identity-restore|serve-recovery-reserve|serve-recovery-grants-mismatch|serve-recovery-activate|serve-recovery-quorum|serve-recovery-password) serve_mode=1 ;;
   *) exit 2 ;;
 esac
 mixed_fault=${SWITCHYARD_MIXED_NATIVE_FAULT:-}
@@ -113,7 +113,7 @@ else
 fi
 if [ "$serve_mode" = 1 ]; then
   browser_base='https://127.0.0.1:8443'
-  if [ "$console_debug" = 1 ]; then browser_base="https://${SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP:-127.0.0.1}:${SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT:-8443}"; fi
+  if [ "$console_debug" = 1 ]; then browser_base="https://${SWITCHYARD_CONSOLE_DEBUG_ORIGIN_IP:-${SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP:-127.0.0.1}}:${SWITCHYARD_CONSOLE_DEBUG_LISTEN_PORT:-8443}"; fi
   : "${SWITCHYARD_ETCD_TEST_BINARY:?set SWITCHYARD_ETCD_TEST_BINARY to the verified etcd v3.6.17 binary}"
   GOPROXY=off GOSUMDB=off "${GO:-go}" run -tags switchyard_isolated_test ./internal/integration/orykratos/copytestbinary "$SWITCHYARD_ETCD_TEST_BINARY" "$work/etcd"
   chmod 0755 "$work/etcd"
@@ -129,8 +129,9 @@ if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode"
   chmod 0755 "$work/etcdutl"
 fi
 fixture_alt_names='subjectAltName=IP:127.0.0.1'
-if [ "$console_debug" = 1 ] && [ "${SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP:-127.0.0.1}" != 127.0.0.1 ]; then
-  fixture_alt_names="$fixture_alt_names,IP:$SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP"
+fixture_origin_ip=${SWITCHYARD_CONSOLE_DEBUG_ORIGIN_IP:-${SWITCHYARD_CONSOLE_DEBUG_LISTEN_IP:-127.0.0.1}}
+if [ "$console_debug" = 1 ] && [ "$fixture_origin_ip" != 127.0.0.1 ]; then
+  fixture_alt_names="$fixture_alt_names,IP:$fixture_origin_ip"
 fi
 if [ "$routed_schedule" = 1 ]; then fixture_alt_names="$fixture_alt_names,IP:198.18.254.1"; fi
 fixture_cert_days=1
@@ -224,10 +225,25 @@ if [ "$routed_native" = 1 ] || [ "$mode" = serve-linux-stage-return ] || [ "$mod
   set -- --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv6.conf.all.forwarding=1 \
     --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0
 fi
-pg=$(docker run -d --pull=never --network none "$@" --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=128m -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=localtest -e POSTGRES_DB=localtest "$pgimage" -c listen_addresses=127.0.0.1)
+if [ "$console_debug" = 1 ]; then
+  # Keep the debug account database through a host reboot. Regular tests still
+  # use disposable memory-backed storage.
+  pg_volume="switchyard-console-$marker"
+  set -- "$@" --mount "type=volume,source=$pg_volume,target=/var/lib/postgresql/data"
+else
+  set -- "$@" --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=128m
+fi
+pg=$(docker run -d --pull=never --network none "$@" -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=localtest -e POSTGRES_DB=localtest "$pgimage" -c listen_addresses=127.0.0.1)
 case "$pg" in *[!0-9a-f]*|'') pg=''; echo 'invalid PostgreSQL container id' >&2; exit 1;; esac
-state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{index .HostConfig.Tmpfs "/var/lib/postgresql/data"}}' "$pg")
-if [ "$state" != 'none|0|0|0|0|rw,nosuid,nodev,size=128m' ]; then echo 'PostgreSQL isolation check failed' >&2; exit 1; fi
+state=$(docker inspect --format '{{.HostConfig.NetworkMode}}|{{if .Mounts}}{{len .Mounts}}{{else}}0{{end}}|{{if index .HostConfig "Binds"}}{{len (index .HostConfig "Binds")}}{{else}}0{{end}}|{{if index .HostConfig "Mounts"}}{{len (index .HostConfig "Mounts")}}{{else}}0{{end}}|{{if index .HostConfig "PortBindings"}}{{len (index .HostConfig "PortBindings")}}{{else}}0{{end}}|{{if index .HostConfig "Tmpfs"}}{{index (index .HostConfig "Tmpfs") "/var/lib/postgresql/data"}}{{end}}' "$pg")
+if [ "$console_debug" = 1 ]; then
+  mount=$(docker inspect --format '{{range .Mounts}}{{.Type}}|{{.Name}}|{{.Destination}}{{end}}' "$pg")
+  if [ "$state" != 'none|1|0|1|0|' ] || [ "$mount" != "volume|$pg_volume|/var/lib/postgresql/data" ]; then
+    echo 'Debug PostgreSQL isolation check failed' >&2; exit 1
+  fi
+elif [ "$state" != 'none|0|0|0|0|rw,nosuid,nodev,size=128m' ]; then
+  echo 'PostgreSQL isolation check failed' >&2; exit 1
+fi
 ready=0
 for i in $(seq 1 100); do
   if [ "$(docker exec "$pg" cat /proc/1/comm 2>/dev/null || :)" = postgres ] && docker exec "$pg" pg_isready -h 127.0.0.1 -U localtest -d localtest >/dev/null 2>&1; then ready=1; break; fi
@@ -274,6 +290,7 @@ if [ "$serve_mode" = 1 ]; then
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/006_password_resets.sql
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/007_retired_password_operations.sql
   docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/008_audit_projection.sql
+  docker exec -i --user postgres "$pg" psql -U localtest -d localtest -v ON_ERROR_STOP=1 -q < internal/adapters/postgres/migrations/009_local_account_access.sql
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcd | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-large-release ] || [ "$large_node" = 1 ]; then
@@ -335,8 +352,12 @@ if [ "$mode" = serve-restore ] || [ "$mode" = serve-mixed-restore ] || [ "$mode"
   tar -C "$work" --owner=10000 --group=10000 --numeric-owner -cf - etcdutl | docker cp - "$ory:/tmp"
 fi
 if [ "$mode" = serve-console ] || [ "$mode" = serve-inventory-console ] || [ "$catalog_console" = 1 ] || [ "$routed_console" != 0 ]; then
-  [ "$(id -u)" -ne 0 ] && [ -x "${SWITCHYARD_CHROMIUM:-}" ] && [ -r "$root/web/dist/index.html" ] || {
-    echo 'requires non-root host user, SWITCHYARD_CHROMIUM and a built console' >&2
+  [ "$(id -u)" -ne 0 ] && [ -r "$root/web/dist/index.html" ] || {
+    echo 'requires a non-root host user and a built console' >&2
+    exit 1
+  }
+  [ "$console_debug" = 1 ] || [ -x "${SWITCHYARD_CHROMIUM:-}" ] || {
+    echo 'the browser test requires SWITCHYARD_CHROMIUM' >&2
     exit 1
   }
   CGO_ENABLED=0 GOPROXY=off GOSUMDB=off "${GO:-go}" build -o "$work/browser-helper" ./internal/integration/orybrowser

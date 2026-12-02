@@ -1,0 +1,129 @@
+package etcd
+
+import (
+	"context"
+	"time"
+
+	"go.etcd.io/etcd/api/v3/mvccpb"
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/controller"
+	"switchyard/internal/domain"
+)
+
+func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, request controller.AtomicCommit,
+	publication, current *mvccpb.KeyValue, work workRecord, artifact []byte,
+) ([]domain.RoutedStageStatus, error) {
+	steps, err := compiler.StagedRouteReleaseSteps(artifact, work.TenantID, work.PlanHash)
+	if err != nil || len(steps) > 128 {
+		return nil, nil
+	}
+	conditions := append(s.authConditions(keys, request.AuthorizationFence),
+		recordCondition(releaseKey(keys), publication), recordCondition(keys.current, current))
+	indexes := make(map[domain.NodeRecoveryScope]int)
+	var assignments []clientv3.Op
+	for _, step := range steps {
+		scope := step.Identity(work.TenantID).Scope
+		if _, known := indexes[scope]; !known {
+			indexes[scope] = len(assignments)
+			assignments = append(assignments, clientv3.OpGet(routeStageAssignmentKey(s.root, scope)))
+		}
+	}
+	rows, err := s.readRoutedWorkState(ctx, keys, request, conditions, assignments)
+	if err != nil {
+		return nil, err
+	}
+	matches := func(release domain.RouteStageRelease) bool {
+		return release.ResourceID == work.ResourceID && release.WorkID == work.WorkID && release.Revision == work.Revision &&
+			release.PlanHash == work.PlanHash && release.ArtifactDigest == work.ArtifactDigest
+	}
+	out := make([]domain.RoutedStageStatus, len(steps))
+	now := time.Now()
+	// Bound transaction size while pinning the release and every assignment
+	// used by that batch. Only exact durable, signed receipts count as done.
+	for i := 0; i < len(steps); i += 16 {
+		end := min(i+16, len(steps))
+		batch := append([]clientv3.Cmp(nil), conditions...)
+		ops := make([]clientv3.Op, 0, (end-i)*2)
+		type observation struct {
+			index, ready int
+			id           domain.RouteStageIdentity
+			assignment   domain.RouteStageAssignment
+		}
+		var readings []observation
+		pinned := make(map[domain.NodeRecoveryScope]bool)
+		for index, step := range steps[i:end] {
+			index += i
+			id := step.Identity(work.TenantID)
+			scope := id.Scope
+			out[index] = domain.RoutedStageStatus{NodeID: scope.NodeID, NamespaceID: scope.NamespaceID, Stage: id.Stage, State: "waiting"}
+			row := rows[indexes[scope]]
+			if row == nil {
+				continue
+			}
+			record, parseErr := readStagedRouteAssignment(row, s.writer.head, scope)
+			if parseErr != nil {
+				out[index].State = "unknown"
+				continue
+			}
+			if !matches(record.Assignment.Release) {
+				continue
+			}
+			if !pinned[scope] {
+				batch = append(batch, recordCondition(routeStageAssignmentKey(s.root, scope), row))
+				pinned[scope] = true
+			}
+			readings = append(readings, observation{index, len(ops), id, record.Assignment})
+			ops = append(ops, clientv3.OpGet(routeStageReadyKey(s.root, id, record.Assignment.Fence)),
+				clientv3.OpGet(routeStagePermitKey(s.root, id)))
+		}
+		if len(ops) == 0 {
+			continue
+		}
+		state, err := s.readRoutedWorkState(ctx, keys, request, batch, ops)
+		if err != nil {
+			return nil, err
+		}
+		var histories []clientv3.Op
+		var confirmed []observation
+		for _, read := range readings {
+			entry := &out[read.index]
+			ready, active := state[read.ready], state[read.ready+1]
+			if ready != nil {
+				proof, valid := readSignedRouteStage(ready, s.writer.head)
+				permit := proof.Receipt.Permit
+				entry.State = "unknown"
+				if valid && permit.Target == read.id && permit.Assignment == read.assignment {
+					confirmed = append(confirmed, read)
+					batch = append(batch, recordCondition(routeStageReadyKey(s.root, read.id, read.assignment.Fence), ready))
+					histories = append(histories, clientv3.OpGet(routeStageReceiptKey(s.root, read.id.Scope, permit.OperationID)))
+					entry.ObservedAt = proof.Receipt.ObservedAt
+				}
+			} else if active != nil {
+				record, valid := readRouteStageRecord(active, s.writer.head)
+				if valid && record.Permit.Target == read.id && record.Permit.Assignment == read.assignment {
+					entry.State = "unknown"
+					if record.Permit.ValidAt(now) {
+						entry.State = "running"
+					}
+				}
+			}
+		}
+		if len(histories) > 0 {
+			history, err := s.readRoutedWorkState(ctx, keys, request, batch, histories)
+			if err != nil {
+				return nil, err
+			}
+			for index, read := range confirmed {
+				entry := &out[read.index]
+				if sameDurableAssignment(state[read.ready], history[index]) {
+					entry.State = "confirmed"
+				} else {
+					entry.ObservedAt = ""
+				}
+			}
+		}
+	}
+	return out, nil
+}

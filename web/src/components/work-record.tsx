@@ -1,8 +1,17 @@
 import { Collapse, Descriptions, Table, Typography } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
-import type { VerifiedWork } from '../api/control';
+import type { InstallationStage, VerifiedWork } from '../api/control';
 import { HashChip, InlineStateBanner, StatusBadge, VersionTruthRail } from './clear-track';
 import { workPresentation, type InstallationRow } from './work-status';
+const stageLabel: Record<InstallationStage['stage'], string> = {
+  'prepare-egress': '准备出口', 'prepare-return': '准备回程', 'protect-ingress': '保护入口', 'activate-ingress': '启用入口',
+};
+const stageStatus = {
+  waiting: { status: 'pending', label: '待执行' },
+  running: { status: 'in_progress', label: '正在执行' },
+  unknown: { status: 'unknown', label: '执行结果待核对' },
+  confirmed: { status: 'confirmed', label: '已确认' },
+} as const;
 function Diagnostic({ row, work }: { row: InstallationRow; work: VerifiedWork }) {
   const commands = row.conflictReason?.startsWith('nftables-') ? 'nft -j list ruleset\nip -j -4 rule show\nip -j -6 rule show' : row.conflictReason === 'opnsense-owned-gateway-changed' ? "pfctl -a '*' -sr\npfctl -s Tables" : undefined;
   return <div className="sy-native-detail">
@@ -11,7 +20,7 @@ function Diagnostic({ row, work }: { row: InstallationRow; work: VerifiedWork })
   </div>;
 }
 export function WorkRecord({ work, verified, stale, resourceId = '', configurationOnly }: { work: VerifiedWork; verified: boolean; stale?: boolean; resourceId?: string; configurationOnly?: boolean }) {
-  const view = workPresentation(work, resourceId);
+  const view = workPresentation(work, resourceId, stale);
   return <section aria-label="提交记录">
     {stale && <InlineStateBanner status="stale" title="刷新失败，显示上次查询结果" />}
     <div className="sy-work-heading"><StatusBadge status={view.status} label={`${view.label}${stale ? '（上次查询）' : ''}`} />{!verified && <StatusBadge status="unknown" label="记录待核对" />}</div>
@@ -22,7 +31,23 @@ export function WorkRecord({ work, verified, stale, resourceId = '', configurati
         { title: '节点', dataIndex: 'nodeId', width: 140 }, { title: '命名空间', dataIndex: 'namespaceId', width: 150 },
         { title: '生效状态', key: 'state', width: 200, render: (_, row) => <StatusBadge status={row.status} label={`${row.label}${stale ? '（上次查询）' : ''}`} /> },
         { title: '已生效版本', key: 'revision', width: 150, render: (_, row) => row.confirmedRevision ? <span aria-label={`历史确认版本：${row.confirmedRevision}`}>版本 {row.confirmedRevision}{row.confirmedRevision !== work.revision ? ' · 历史确认' : ''}</span> : '尚未确认' },
+        ...(view.rows.some(row => row.nativeHealth) ? [{
+          title: '设备核对', key: 'nativeHealth', width: 130, render: (_: unknown, row: InstallationRow) =>
+            row.nativeHealth === 'fresh' ? (stale ? '上次核对一致' : '规则一致') : row.nativeHealth === 'stale' ? '核对已过期' :
+              row.nativeHealth === 'unknown' ? '暂无法核对' : '暂未核对',
+        }] : []),
       ]} />}
+    {!!work.installation?.stages?.length && <section className="sy-work-stages">
+      <h3>分阶段安装</h3>
+      <Table<InstallationStage> className="sy-table" size="small" pagination={false} scroll={{ x: 600 }}
+        rowKey={row => JSON.stringify([row.nodeId, row.namespaceId, row.stage])} dataSource={work.installation.stages}
+        columns={[
+          { title: '步骤', render: (_, row) => stageLabel[row.stage] },
+          { title: '节点', dataIndex: 'nodeId' },
+          { title: '进度', render: (_, row) => <StatusBadge {...stageStatus[row.state]} /> },
+          { title: '确认时间', render: (_, row) => row.observedAt ? new Date(row.observedAt).toLocaleTimeString('zh-CN') : '—' },
+        ]} />
+    </section>}
     <Collapse className="sy-binding-details" size="small" items={[{ key: 'technical', label: '技术详情', children: <>
       <Descriptions size="small" column={1} items={[
         { key: 'id', label: '提交编号', children: <HashChip value={work.workId} label="提交编号" /> },
