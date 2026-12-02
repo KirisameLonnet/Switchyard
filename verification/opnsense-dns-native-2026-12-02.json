@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-02",
+  "scope": "OPNsense 原生解析器片段的首次准备、激活、双栈 PF 目的集合读回和撤下",
+  "environment": {
+    "fixture": "现有 8453 独立控制台的 GNS3 公司侧 OPNsense 与 lan-pf-1，复用既有设备与链路",
+    "platform": "OPNsense 26.1.11_10 amd64 / FreeBSD 14.3-RELEASE-p16",
+    "resolver": "OPNsense dnsmasq-2.92_2,1，原生 IPset 支持，vtnet2，UDP 53053",
+    "setup": "隔离测试准备单入口片段、合成 DNS 上游、具确定所有权的 External 别名和原生空闲清理格式。既有 PF 规则保持原样。"
+  },
+  "preparation": {
+    "candidateSha256": "188cc6fe2e2cb6e68bf9165284313ab4538cafaec179f9d54aa93f06f5e8388e",
+    "externalSha256": "be2d64ad9b1ea91c983ac47c3c5b5095789c472b3c34fe7d7a53e5684c50eea1",
+    "alias": "sy_dns_1a92208eef6b7f7e17979685",
+    "initialAliases": {"addresses": 0, "ruleReferences": 0, "anchorReferences": 0},
+    "revokedAfterRestart": "撤回激活授权触发自动恢复，精确片段消失，解析器重新启动，重新准备的外部摘要相同。"
+  },
+  "nativeReadback": {
+    "initialRunningMembers": {"ipv4": [], "ipv6": []},
+    "lanDnsQueries": [
+      {"name": "live.route.swydns.test", "a": "192.0.2.41", "aaaa": "2001:db8::29", "addedToAlias": true},
+      {"name": "other.swydns.test", "a": "192.0.2.42", "aaaa": "2001:db8::2a", "addedToAlias": false},
+      {"name": "after.route.swydns.test", "a": "192.0.2.43", "aaaa": "2001:db8::2b", "addedToAlias": false, "phase": "withdrawn"}
+    ],
+    "observedPfMembers": {"ipv4": ["192.0.2.41"], "ipv6": ["2001:db8::29"]},
+    "expiry": "idle，未声明 DNS TTL 或逐地址到期时间",
+    "withdrawal": "精确片段撤下后，原生解析器继续回答 A/AAAA；新回答不再加入 PF 集合，旧成员保持原生空闲清理。"
+  },
+  "cleanup": {
+    "result": "测试别名、定时任务、独立上游和额外片段均已移除，既有服务保留。",
+    "unchangedActivePFRulesSha256": "ca17e1b35aad0c6cb53a1b76975dea7bfa9d7addae8a1b8fba107c1f74eae64d",
+    "unchangedLegacyFilterSha256": "e0b273a0f6c9bcad003b1aad4e5cf6096515db8529b654c4b63b50f5ff35d09d",
+    "unchangedGeneratedResolverSha256": "655b653d68d1b7a069a2fd4f502637e10d769fde78a6074862e750810614387f"
+  },
+  "remaining": [
+    "PF 转发规则需在每包同时检查动态目的集合与授权目的范围。",
+    "浏览器发布、签名安装协调、进程崩溃恢复和按域名改变真实流量出口需独立实现和验收。"
+  ]
+}

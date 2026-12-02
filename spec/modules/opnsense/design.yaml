@@ -120,8 +120,9 @@ designDescriptions:
           已确认入口的有界依赖防护使用注册 guard-write 动作在厂商 Config 锁内比较完整批次，只保存原租约 pass 的 enabled 叶子。网关、其他规则叶子和独立对象均保持；部分批次、所有权冲突和未知版本拒绝。原生模型与活动 PF 分别核对，模型单独保存不能证明防护或恢复已经生效。PF 停用时要求原主机默认拒绝仍完整覆盖入口、受管 pass 标签精确缺席，独立规则的完整有序文本摘要不变。已存在连接仅按核对后的 state ID/creator ID 清除并再次确认，不从规则停用推定连接已终止。显式恢复需要新的当前授权和完整路径检查。该平台原语及本地签名执行器的隔离测试不替代 OPNsense 上游双平台故障补偿、实际进程崩溃及整机恢复验收。
 
 
-          DNS 目的集合优先复用原生 Dnsmasq Firewall Alias IPset 功能。现网 Unbound 没有 dnstap，不能假设可采集 dnstap；平台不支持的精确 TTL 或
-          per-client DNS 归因必须返回能力限制。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。
+          DNS 目的集合复用原生 Dnsmasq Firewall Alias IPset。OPNsense 26.1.11_10 / FreeBSD 14.3-RELEASE-p16 原生准备固定解析器进程、单入口监听配置、命名 External 别名及空闲清理任务。首次激活只接受空白作用域文件以及没有 PF 规则或锚引用的空集合。核对前置摘要和当时授权后原子放置本作用域片段，通过原生服务脚本重启并核对进程与文件。失败或授权在核对时撤回则移除精确片段并恢复原解析器。显式撤下同样核对片段和外部配置。已登记别名与已有地址留给原生空闲清理，既有防火墙规则和其他解析配置继续使用原值。
+
+          只编译 Dnsmasq 可以按原意表示的域名后缀关系。无法保真表达的精确域名与子树例外会拒绝。原生 PF 空闲时间不是 DNS TTL，集合是解析器作用域共享，不能按客户端追溯。现网 Unbound 没有 dnstap，不能假设可采集 dnstap。verification/opnsense-dns-native-2026-12-02.json 记录独立原生阶段、真实 LAN A/AAAA 查询和回退。动态目的条件与每包受管范围的交集、浏览器签名安装及进程崩溃恢复仍需单独实现和验收。参考：https://docs.opnsense.org/manual/dnsmasq.html#firewall-alias-ipset 。
 
           原生集成契约参考 https://docs.opnsense.org/development/api/core/firewall.html 、https://docs.opnsense.org/development/backend/configd.html 和 https://docs.opnsense.org/manual/firewall.html 。在线文档可能描述其他发行版本，端点、模型和执行顺序必须在声明支持的固定镜像验证，不能把文档列举或底层原语实验直接标为产品支持。
     requiredViews:

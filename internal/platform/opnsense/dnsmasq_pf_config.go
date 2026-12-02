@@ -187,9 +187,15 @@ func hasDnsmasqPFIdleCron(raw []byte, alias DnsmasqPFAlias) bool {
 	if alias.IdleTimeout >= time.Hour {
 		minute = "0,15,30,45"
 	}
-	expected := []string{minute, "*", "*", "*", "*", "/sbin/pfctl", "-t", alias.Name, "-T", "expire", strconv.FormatInt(int64(alias.IdleTimeout/time.Second), 10)}
+	seconds := strconv.FormatInt(int64(alias.IdleTimeout/time.Second), 10)
+	schedule := []string{minute, "*", "*", "*", "*"}
+	expected := append(slices.Clone(schedule), "/sbin/pfctl", "-t", alias.Name, "-T", "expire", seconds)
+	vendor := append(slices.Clone(schedule), "(/sbin/pfctl", "-qt", "'"+alias.Name+"'", "-T", "expire", "'"+seconds+"')", ">", "/dev/null")
 	for _, line := range bytes.Split(raw, []byte("\n")) {
 		fields := strings.Fields(string(line))
+		if slices.Equal(fields, vendor) {
+			return true
+		}
 		for i := range fields {
 			fields[i] = strings.Trim(fields[i], "'\"")
 		}
@@ -198,4 +204,36 @@ func hasDnsmasqPFIdleCron(raw []byte, alias DnsmasqPFAlias) bool {
 		}
 	}
 	return false
+}
+
+func dnsmasqPFAliasesDetached(plan DnsmasqPFPlan, tables string, requireEmpty bool) bool {
+	for _, alias := range plan.aliases {
+		found, addresses, refs := false, false, false
+		for line := range strings.SplitSeq(tables, "\n") {
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			fields := strings.Fields(line)
+			if line[0] != ' ' && line[0] != '\t' {
+				if found {
+					break
+				}
+				found = len(fields) == 2 && fields[1] == alias.Name
+				continue
+			}
+			if !found {
+				continue
+			}
+			if fields[0] == "Addresses:" {
+				addresses = len(fields) == 2 && fields[1] == "0"
+			}
+			if fields[0] == "References:" {
+				refs = slices.Equal(fields, []string{"References:", "[", "Anchors:", "0", "Rules:", "0", "]"})
+			}
+		}
+		if !found || !refs || requireEmpty && !addresses {
+			return false
+		}
+	}
+	return len(plan.aliases) != 0
 }

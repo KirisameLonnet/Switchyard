@@ -162,3 +162,30 @@ func TestDnsmasqPFAliasReadbackReportsIdleWithoutFabricatedDeadlines(t *testing.
 		}
 	}
 }
+
+func TestDnsmasqPFActivationRequiresDetachedAlias(t *testing.T) {
+	group := testDnsmasqPFGroup(t, "global", []domain.DNSDomainPattern{dnsSuffix("example.test")}, nil)
+	plan, err := CompileDnsmasqPFPlan(testDnsmasqPFBinding(), []domain.DNSDomainGroup{group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := plan.Aliases()[0]
+	cron := fmt.Sprintf("0,15,30,45\t*\t*\t*\t*\t(/sbin/pfctl -qt '%s' -T expire '3600') > /dev/null\n", alias.Name)
+	if !hasDnsmasqPFIdleCron([]byte(cron), alias) || hasDnsmasqPFIdleCron([]byte(strings.Replace(cron, "3600", "3601", 1)), alias) {
+		t.Fatal("installed alias expiry syntax was not checked exactly")
+	}
+	native := "-pa----\t" + alias.Name + "\n\tAddresses:   0\n\tReferences: [ Anchors: 0 Rules: 0 ]\n"
+	if !dnsmasqPFAliasesDetached(plan, native, true) {
+		t.Fatal("vacant detached alias rejected")
+	}
+	populated := strings.Replace(native, "Addresses:   0", "Addresses:   2", 1)
+	if dnsmasqPFAliasesDetached(plan, populated, true) || !dnsmasqPFAliasesDetached(plan, populated, false) {
+		t.Fatal("stale membership is permitted only when withdrawing")
+	}
+	for _, invalid := range []string{strings.Replace(native, "Rules: 0", "Rules: 1", 1), strings.Replace(native, "Anchors: 0", "Anchors: 1", 1),
+		strings.Replace(native, "\tReferences:", "-pa----\tforeign\n\tReferences:", 1)} {
+		if dnsmasqPFAliasesDetached(plan, invalid, false) {
+			t.Errorf("referenced or unproven alias accepted: %q", invalid)
+		}
+	}
+}

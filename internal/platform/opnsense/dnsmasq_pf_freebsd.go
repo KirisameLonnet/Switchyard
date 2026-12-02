@@ -22,8 +22,10 @@ const dnsmasqPFBinary = "/usr/local/sbin/dnsmasq"
 const dnsmasqPFPID = "/var/run/dnsmasq.pid"
 
 type DnsmasqPFPreparation struct {
-	BaselineSHA256       string `json:"baselineSha256"`
-	CurrentIncludeSHA256 string `json:"currentIncludeSha256,omitempty"`
+	BaselineSHA256         string `json:"baselineSha256"`
+	CurrentIncludeSHA256   string `json:"currentIncludeSha256,omitempty"`
+	CandidateIncludeSHA256 string `json:"candidateIncludeSha256"`
+	ExternalSHA256         string `json:"externalSha256"`
 }
 
 // PrepareDnsmasqPFPlan verifies the installed capability, running resolver,
@@ -34,10 +36,14 @@ func PrepareDnsmasqPFPlan(ctx context.Context, plan DnsmasqPFPlan) (DnsmasqPFPre
 	if err != nil {
 		return DnsmasqPFPreparation{}, err
 	}
+	return prepared, validateDnsmasqPFFragment(ctx, plan)
+}
+
+func validateDnsmasqPFFragment(ctx context.Context, plan DnsmasqPFPlan) error {
 	if _, err := queryInput(ctx, bytes.NewReader(plan.fragment), dnsmasqPFBinary, "--test", "--conf-file=/dev/stdin"); err != nil {
-		return DnsmasqPFPreparation{}, fmt.Errorf("%w: installed dnsmasq rejected the scoped fragment", ErrDnsmasqPF)
+		return fmt.Errorf("%w: installed dnsmasq rejected the scoped fragment", ErrDnsmasqPF)
 	}
-	return prepared, nil
+	return nil
 }
 
 // ObserveDnsmasqPFAddressSets returns complete membership snapshots only
@@ -75,7 +81,32 @@ func ObserveDnsmasqPFAddressSets(ctx context.Context, plan DnsmasqPFPlan, sequen
 }
 
 func readDnsmasqPFNative(ctx context.Context, plan DnsmasqPFPlan, requireActive bool) (DnsmasqPFPreparation, error) {
-	var empty DnsmasqPFPreparation
+	declared, err := readDnsmasqPFDeclarations(ctx, plan)
+	if err != nil {
+		return DnsmasqPFPreparation{}, err
+	}
+	return declared.readResolver(ctx, plan, requireActive)
+}
+
+type dnsmasqPFDeclarations struct {
+	prepared DnsmasqPFPreparation
+	include  []byte
+	latest   time.Time
+	tables   string
+}
+
+func (d dnsmasqPFDeclarations) readResolver(ctx context.Context, plan DnsmasqPFPlan, requireActive bool) (DnsmasqPFPreparation, error) {
+	owner, startedAt, err := runningDnsmasqPF(ctx)
+	if err != nil || requireActive && (!bytes.Equal(d.include, plan.fragment) || !startedAt.After(d.latest)) {
+		return DnsmasqPFPreparation{}, fmt.Errorf("%w: resolver has not proven the scoped configuration is loaded", ErrDnsmasqPF)
+	}
+	p := d.prepared
+	p.BaselineSHA256 = dnsmasqPFDigest([]byte(p.ExternalSHA256 + "\x00" + p.CurrentIncludeSHA256 + "\x00" + owner + "\x00" + startedAt.UTC().Format(time.RFC3339Nano)))
+	return p, nil
+}
+
+func readDnsmasqPFDeclarations(ctx context.Context, plan DnsmasqPFPlan) (dnsmasqPFDeclarations, error) {
+	var empty dnsmasqPFDeclarations
 	if ctx == nil || len(plan.fragment) == 0 || !validDnsmasqPFBinding(plan.binding) {
 		return empty, ErrDnsmasqPF
 	}
@@ -87,25 +118,22 @@ func readDnsmasqPFNative(ctx context.Context, plan DnsmasqPFPlan, requireActive 
 	version, ok := systemVersion(platform)
 	kernel, kErr := query(ctx, "/bin/freebsd-version", "-k")
 	resolver, rErr := query(ctx, dnsmasqPFBinary, "--version")
+	installed, pkgErr := query(ctx, "/usr/local/sbin/pkg", "query", "%n:%v", "dnsmasq")
 	if pErr != nil || !ok || version != "26.1.11_10" || kErr != nil || strings.TrimSpace(kernel) != "14.3-RELEASE-p16" || rErr != nil ||
-		!strings.HasPrefix(resolver, "Dnsmasq version 2.93 ") || tokenCapability(resolver, "Compile time options:", "ipset", "no-ipset") != featureAvailable ||
+		pkgErr != nil || !pinnedDnsmasqPFVersion(installed, resolver) || tokenCapability(resolver, "Compile time options:", "ipset", "no-ipset") != featureAvailable ||
 		dnsmasqAliasModel() != featureAvailable {
 		return empty, fmt.Errorf("%w: unsupported native resolver build", ErrDnsmasqPF)
 	}
 	files, latestChange, err := readDnsmasqPFFiles()
 	if err != nil {
-		return empty, err
+		return empty, fmt.Errorf("read native DNS declarations: %w", err)
 	}
 	if err := validateDnsmasqPFConfig(plan, files); err != nil {
 		return empty, err
 	}
-	owner, startedAt, err := runningDnsmasqPF(ctx)
-	if err != nil || requireActive && (!bytes.Equal(files[plan.IncludePath()], plan.fragment) || !startedAt.After(latestChange)) {
-		return empty, fmt.Errorf("%w: resolver has not proven the scoped configuration is loaded", ErrDnsmasqPF)
-	}
 	config, _, err := readDnsmasqPFFile("/conf/config.xml", 16<<20)
 	if err != nil {
-		return empty, err
+		return empty, fmt.Errorf("read native aliases: %w", err)
 	}
 	defer clear(config)
 	switch state, err := query(ctx, "/sbin/pfctl", "-s", "info"); {
@@ -126,15 +154,33 @@ func readDnsmasqPFNative(ctx context.Context, plan DnsmasqPFPlan, requireActive 
 	if err := validateDnsmasqPFAliases(plan, config, []byte(cron), tables); err != nil {
 		return empty, err
 	}
-	pins := make(map[string]string, len(files)+3)
-	for path, content := range files {
-		pins[path] = dnsmasqPFDigest(content)
+	path := plan.IncludePath()
+	pins := make(map[string]string, len(files)+2)
+	for file, content := range files {
+		if file != path {
+			pins[file] = dnsmasqPFDigest(content)
+		}
 	}
-	pins["resolver"] = dnsmasqPFDigest([]byte(owner + "\x00" + startedAt.UTC().Format(time.RFC3339Nano)))
+	pins["resolver_package"] = strings.TrimSpace(installed)
 	pins["aliases"] = dnsmasqPFDigest(config)
 	pins["cron"] = dnsmasqPFDigest([]byte(cron))
 	encoded, _ := json.Marshal(pins)
-	return DnsmasqPFPreparation{BaselineSHA256: dnsmasqPFDigest(encoded), CurrentIncludeSHA256: pins[plan.IncludePath()]}, nil
+	p := DnsmasqPFPreparation{CandidateIncludeSHA256: dnsmasqPFDigest(plan.fragment), ExternalSHA256: dnsmasqPFDigest(encoded)}
+	if content, ok := files[path]; ok {
+		p.CurrentIncludeSHA256 = dnsmasqPFDigest(content)
+	}
+	return dnsmasqPFDeclarations{prepared: p, include: files[path], latest: latestChange, tables: tables}, nil
+}
+
+func pinnedDnsmasqPFVersion(installed, resolver string) bool {
+	switch strings.TrimSpace(installed) {
+	case "dnsmasq:2.92_2,1":
+		return strings.HasPrefix(resolver, "Dnsmasq version 2.92 ")
+	case "dnsmasq:2.93,1":
+		return strings.HasPrefix(resolver, "Dnsmasq version 2.93 ")
+	default:
+		return false
+	}
 }
 
 func readDnsmasqPFFiles() (map[string][]byte, time.Time, error) {
@@ -195,7 +241,7 @@ func readDnsmasqPFFile(path string, limit int) ([]byte, time.Time, error) {
 	file := os.NewFile(uintptr(fd), path)
 	defer file.Close()
 	var identity unix.Stat_t
-	if unix.Fstat(fd, &identity) != nil || identity.Mode&unix.S_IFMT != unix.S_IFREG || identity.Mode&0022 != 0 || identity.Uid != 0 || identity.Nlink != 1 ||
+	if unix.Fstat(fd, &identity) != nil || identity.Mode&unix.S_IFMT != unix.S_IFREG || identity.Mode&0022 != 0 || !dnsmasqPFNativeFileOwner(path, identity.Uid) || identity.Nlink != 1 ||
 		identity.Size < 0 || identity.Size > int64(limit) {
 		return nil, time.Time{}, ErrDnsmasqPF
 	}
@@ -208,6 +254,12 @@ func readDnsmasqPFFile(path string, limit int) ([]byte, time.Time, error) {
 	return data, time.Unix(identity.Mtim.Sec, identity.Mtim.Nsec), nil
 }
 
+func dnsmasqPFNativeFileOwner(path string, uid uint32) bool {
+	// These two files are written by fixed native service accounts on the
+	// pinned image. The resolver declarations and includes remain root-only.
+	return uid == 0 || path == "/conf/config.xml" && uid == 789 || path == dnsmasqPFPID && uid == 65534
+}
+
 func runningDnsmasqPF(ctx context.Context) (string, time.Time, error) {
 	raw, _, err := readDnsmasqPFFile(dnsmasqPFPID, 32)
 	pid := strings.TrimSpace(string(raw))
@@ -215,9 +267,13 @@ func runningDnsmasqPF(ctx context.Context) (string, time.Time, error) {
 	if err != nil || parseErr != nil || value < 2 || strconv.FormatUint(value, 10) != pid {
 		return "", time.Time{}, ErrDnsmasqPF
 	}
-	command, err := query(ctx, "/bin/ps", "-ww", "-p", pid, "-o", "command=")
-	command = strings.TrimSpace(command)
-	if err != nil || command != dnsmasqPFBinary+" -x "+dnsmasqPFPID+" -C "+dnsmasqPFConfig {
+	command, err := query(ctx, "/bin/ps", "-ww", "-p", pid, "-o", "ppid=", "-o", "uid=", "-o", "command=")
+	if err != nil || strings.Join(strings.Fields(command), " ") != "1 65534 "+dnsmasqPFBinary+" -x "+dnsmasqPFPID+" -C "+dnsmasqPFConfig {
+		return "", time.Time{}, ErrDnsmasqPF
+	}
+	binary, err := query(ctx, "/usr/bin/procstat", "-hb", pid)
+	fields := strings.Fields(binary)
+	if err != nil || len(fields) != 4 || fields[0] != pid || fields[1] != "dnsmasq" || fields[3] != dnsmasqPFBinary {
 		return "", time.Time{}, ErrDnsmasqPF
 	}
 	start, err := query(ctx, "/bin/ps", "-p", pid, "-o", "lstart=")
