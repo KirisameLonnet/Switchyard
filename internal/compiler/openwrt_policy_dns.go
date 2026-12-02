@@ -34,34 +34,121 @@ func OpenWrtDNSSetDefinition(key domain.DNSAddressSetKey, timeout uint32) string
 		name, addressType, timeout, OpenWrtDNSSetCapacity, "switchyard:dns-set:"+digest)
 }
 
-// ValidateOpenWrtDNSIntent is the explicit first profile for a single
-// DNS-gated route with a block default. Overlapping dynamic rules and
-// fallback routes require a higher-order classifier and are rejected.
+func OpenWrtDNSSetDefinitions(keys []domain.DNSAddressSetKey, timeout uint32) string {
+	definitions := make([]string, 0, len(keys))
+	for _, key := range keys {
+		definitions = append(definitions, OpenWrtDNSSetDefinition(key, timeout))
+	}
+	// Preserve the original IPv4 then IPv6 fragment for a single group.
+	if len(keys) > 2 {
+		slices.Sort(definitions)
+	}
+	return strings.Join(definitions, "")
+}
+
+// ValidateOpenWrtDNSIntent checks that every ordered rule uses the frozen
+// group version from the draft. The native profile has a blocking default.
 func ValidateOpenWrtDNSIntent(analysis domain.IntentAnalysis, model OpenWrtPolicyModel) error {
 	if model.DNS == nil {
 		return ValidateDNSPolicyTarget(analysis, OpenWrtPolicyReleaseCompiler, model.NodeID)
 	}
 	dns := model.DNS
-	if !supportsFirstOpenWrtDNSRule(analysis) || analysis.DNSConditions[0].Groups[0] != dns.Group.Version ||
-		dns.Scope.Node.TenantID != model.OwnerTenant ||
-		len(dns.Routes) == 0 || slices.ContainsFunc(dns.Routes, func(binding domain.LinuxDNSBinding) bool {
-		return binding.RuleID != analysis.DNSConditions[0].RuleID || binding.Group != dns.Group.Version
-	}) {
+	conditions, order, err := openWrtDNSConditions(analysis, model.NodeID)
+	rules := openWrtDNSRuleGroups(dns)
+	if err != nil || !slices.Equal(dns.RuleOrder, order) || len(rules) != len(conditions) || dns.Scope.Node.TenantID != model.OwnerTenant {
 		return openWrtDNSProfileError(model.NodeID)
+	}
+	for _, condition := range conditions {
+		if rules[condition.RuleID] != condition.Groups[0] {
+			return openWrtDNSProfileError(model.NodeID)
+		}
 	}
 	return nil
 }
 
-func supportsFirstOpenWrtDNSRule(analysis domain.IntentAnalysis) bool {
+func openWrtDNSConditions(analysis domain.IntentAnalysis, node string) ([]domain.DNSRuleCondition, []string, error) {
 	policy := analysis.Resolved.Policy
-	return len(analysis.DNSConditions) == 1 && len(policy.Rules) == 1 && policy.Default != nil && policy.Default.Kind == domain.ActionBlock &&
-		policy.Rules[0].Action.Kind == domain.ActionRoute && len(policy.Rules[0].Action.Alternatives) == 0 &&
-		len(analysis.DNSConditions[0].Groups) == 1 && analysis.DNSConditions[0].RuleID == policy.Rules[0].ID
+	rules, err := orderedPolicyRules(policy)
+	if err != nil || len(rules) == 0 || len(rules) > domain.MaxOpenWrtDNSRules ||
+		len(rules) != len(analysis.DNSConditions) || policy.Default.Kind != domain.ActionBlock {
+		return nil, nil, openWrtDNSProfileError(node)
+	}
+	byRule := make(map[string]domain.DNSRuleCondition, len(rules))
+	for _, condition := range analysis.DNSConditions {
+		byRule[condition.RuleID] = condition
+	}
+	conditions := make([]domain.DNSRuleCondition, 0, len(rules))
+	order := make([]string, 0, len(rules))
+	groups := make(map[domain.DNSGroupVersion]bool)
+	for _, rule := range rules {
+		condition := byRule[rule.ID]
+		if len(condition.Groups) != 1 || rule.Action.Kind != domain.ActionRoute || len(rule.Action.Alternatives) != 0 {
+			return nil, nil, openWrtDNSProfileError(node)
+		}
+		conditions = append(conditions, condition)
+		order = append(order, rule.ID)
+		groups[condition.Groups[0]] = true
+	}
+	if len(groups) > domain.DNSRuntimeGroupLimit {
+		return nil, nil, openWrtDNSProfileError(node)
+	}
+	if len(order) == 1 {
+		order = nil // Keep the canonical program and proof for old releases.
+	}
+	return conditions, order, nil
 }
 
 func openWrtDNSProfileError(node string) error {
 	return CompileDiagnostic{Code: "unsupported-capability", Field: dnsPolicyTargetField, NodeID: node,
-		Details: "this OpenWrt DNS profile supports one scoped domain route to one verified egress with a block default"}
+		Details: "this OpenWrt DNS profile requires one group and one verified egress per ordered rule, with a block default"}
+}
+
+func openWrtDNSRuleGroups(dns *domain.OpenWrtDNSPolicy) map[string]domain.DNSGroupVersion {
+	if len(dns.AdditionalGroups) >= domain.DNSRuntimeGroupLimit {
+		return nil
+	}
+	groups := make(map[domain.DNSGroupVersion]bool)
+	for _, group := range dns.DomainGroups() {
+		matcher, err := NewDNSDomainMatcher(group)
+		if err != nil || matcher.Group().Version != group.Version || group.Version.TenantID != dns.Scope.Node.TenantID {
+			return nil
+		}
+		if _, exists := groups[group.Version]; exists {
+			return nil
+		}
+		groups[group.Version] = false
+	}
+	byRule := make(map[string]domain.DNSGroupVersion)
+	for _, binding := range dns.Routes {
+		_, exists := groups[binding.Group]
+		if previous, seen := byRule[binding.RuleID]; !exists || seen && previous != binding.Group {
+			return nil
+		}
+		groups[binding.Group] = true
+		byRule[binding.RuleID] = binding.Group
+	}
+	for _, used := range groups {
+		if !used {
+			return nil
+		}
+	}
+	if len(dns.RuleOrder) == 0 {
+		if len(byRule) != 1 {
+			return nil
+		}
+		return byRule
+	}
+	if len(dns.RuleOrder) < 2 || len(dns.RuleOrder) > domain.MaxOpenWrtDNSRules || len(dns.RuleOrder) != len(byRule) {
+		return nil
+	}
+	seen := make(map[string]bool, len(dns.RuleOrder))
+	for _, id := range dns.RuleOrder {
+		if _, exists := byRule[id]; !exists || seen[id] {
+			return nil
+		}
+		seen[id] = true
+	}
+	return byRule
 }
 
 func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedProgram, error) {
@@ -73,9 +160,8 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 	if dns == nil {
 		return program, nil
 	}
-	matcher, err := NewDNSDomainMatcher(dns.Group)
-	if err != nil || matcher.Group().Version != dns.Group.Version || dns.Group.Version.TenantID != dns.Scope.Node.TenantID ||
-		!validDNSResolver(dns.Scope) || dns.Scope.Node.NodeID != program.NodeID || dns.Scope.Node.NamespaceID != program.NamespaceID ||
+	rules := openWrtDNSRuleGroups(dns)
+	if rules == nil || !validDNSResolver(dns.Scope) || dns.Scope.Node.NodeID != program.NodeID || dns.Scope.Node.NamespaceID != program.NamespaceID ||
 		!validLinuxInterface(dns.IngressDevice) || !validPlanID(dns.ResponseSequence) || dns.TimeoutSeconds == 0 || dns.TimeoutSeconds > 86400 ||
 		len(dns.ClientNetworks) == 0 || len(dns.ClientNetworks) > 64 || len(dns.Routes) == 0 || len(program.Routes) == 0 {
 		return domain.LinuxRoutedProgram{}, ErrInvalidPlan
@@ -90,10 +176,20 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 	if len(networks) != len(dns.ClientNetworks) {
 		return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 	}
+	if len(dns.RuleOrder) != 0 {
+		if len(networks) != len(program.ManagedSources) {
+			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
+		}
+		for _, source := range program.ManagedSources {
+			if _, found := networks[source.Source.Addr()]; !found || source.Interface != dns.IngressDevice || !routeHost(source.Source) {
+				return domain.LinuxRoutedProgram{}, ErrInvalidPlan
+			}
+		}
+	}
 	bindings := make(map[[2]string]bool, len(dns.Routes))
 	for _, binding := range dns.Routes {
 		key := [2]string{binding.SubjectID, binding.RuleID}
-		if !validPlanID(binding.SubjectID) || !validPlanID(binding.RuleID) || binding.Group != dns.Group.Version {
+		if !validPlanID(binding.SubjectID) || !validPlanID(binding.RuleID) {
 			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 		}
 		bindings[key] = false
@@ -102,29 +198,37 @@ func OpenWrtEffectiveRouting(p domain.OpenWrtPolicyProgram) (domain.LinuxRoutedP
 		return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 	}
 	program.Routes = slices.Clone(program.Routes)
+	rank := make(map[string]int, len(dns.RuleOrder))
+	for i, id := range dns.RuleOrder {
+		rank[id] = i
+	}
+	previousRank := 0
 	for i := range program.Routes {
 		route := &program.Routes[i]
 		key := [2]string{route.SubjectID, route.RuleID}
 		_, bound := bindings[key]
 		_, source := networks[route.Source]
-		if !bound || !source || route.Ingress != dns.IngressDevice || route.SourceLast.IsValid() {
+		if !bound || !source || route.Ingress != dns.IngressDevice || route.SourceLast.IsValid() || rank[route.RuleID] < previousRank {
 			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
 		}
+		previousRank = rank[route.RuleID]
 		bindings[key], networks[route.Source] = true, true
 		family := domain.PathIPv4
 		if route.Destination.Is6() {
 			family = domain.PathIPv6
 		}
-		route.DNSSet, _ = OpenWrtDNSSetIdentity(domain.DNSAddressSetKey{Resolver: dns.Scope, Group: dns.Group.Version, Family: family})
+		route.DNSSet, _ = OpenWrtDNSSetIdentity(domain.DNSAddressSetKey{Resolver: dns.Scope, Group: rules[route.RuleID], Family: family})
 	}
-	for _, used := range bindings {
-		if !used {
-			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
+	if len(dns.RuleOrder) == 0 {
+		for _, used := range bindings {
+			if !used {
+				return domain.LinuxRoutedProgram{}, ErrInvalidPlan
+			}
 		}
-	}
-	for _, used := range networks {
-		if !used {
-			return domain.LinuxRoutedProgram{}, ErrInvalidPlan
+		for _, used := range networks {
+			if !used {
+				return domain.LinuxRoutedProgram{}, ErrInvalidPlan
+			}
 		}
 	}
 	return program, nil
@@ -136,9 +240,7 @@ func ValidOpenWrtDNSPreparation(p domain.OpenWrtPolicyPreparation) bool {
 		return p.DNS == nil
 	}
 	if previous != nil {
-		matcher, err := NewDNSDomainMatcher(previous.Group)
-		if err != nil || matcher.Group().Version != previous.Group.Version ||
-			previous.Scope.Node.TenantID != previous.Group.Version.TenantID ||
+		if openWrtDNSRuleGroups(previous) == nil ||
 			!validDNSResolver(previous.Scope) || previous.Scope.Node.NodeID != p.Candidate.Program.Routing.NodeID ||
 			previous.Scope.Node.NamespaceID != p.Candidate.Program.Routing.NamespaceID ||
 			!validLinuxInterface(previous.IngressDevice) || previous.IngressDevice != p.Expected.L3Device ||

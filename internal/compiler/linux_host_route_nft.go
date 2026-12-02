@@ -14,6 +14,10 @@ import (
 // separate prerouting transaction. The forward protection must be confirmed
 // before the classification may reference the selected table.
 func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, prerouting []byte, err error) {
+	return renderLinuxHostRouteNFT(program, false)
+}
+
+func renderLinuxHostRouteNFT(program domain.LinuxRoutedProgram, orderedDNS bool) (forwarding, prerouting []byte, err error) {
 	if !validRouteChain(program.Forwarding) || !validRouteChain(program.Prerouting) ||
 		program.Forwarding == program.Prerouting ||
 		(program.Forwarding.Table == program.Prerouting.Table && program.Forwarding.Chain == program.Prerouting.Chain) ||
@@ -42,15 +46,22 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 		}
 		managed[source.Interface] = append(managed[source.Interface], source)
 	}
-	seen := make(map[string][]domain.LinuxRouteSelection)
+	seen := make(map[[2]string][]domain.LinuxRouteSelection)
 	for _, route := range program.Routes {
-		if !validRouteSelection(route, program.Prerouting.Table) || !managedRouteSource(managed[route.Ingress], route) || routeOverlaps(seen[route.Ingress], route) ||
+		key := [2]string{route.Ingress, ""}
+		if orderedDNS {
+			key[1] = route.RuleID
+			if route.DNSSet == "" {
+				return nil, nil, ErrInvalidPlan
+			}
+		}
+		if !validRouteSelection(route, program.Prerouting.Table) || !managedRouteSource(managed[route.Ingress], route) || routeOverlaps(seen[key], route) ||
 			(route.SourceLast.IsValid() || route.DestinationLast.IsValid() || route.WireGuard != nil || route.DNSSet != "") && !program.GuardNextHop ||
 			route.DNSSet != "" && program.Prerouting.Table != program.Forwarding.Table {
 			return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux route selection"}
 		}
-		seen[route.Ingress] = append(seen[route.Ingress], route)
-		payload := routePacketMatches(route)
+		seen[key] = append(seen[key], route)
+		payload := routePacketSelectors(route, !orderedDNS)
 		mark := routeMeta("mark")
 		masked := routeBinary("&", mark, route.Mask)
 		newMark := routeBinary("|", routeBinary("&", mark, ^route.Mask), route.Mark)
@@ -225,11 +236,17 @@ func routeAddressMatch(first, last netip.Addr, field string) map[string]any {
 }
 
 func routePacketMatches(route domain.LinuxRouteSelection) []any {
+	return routePacketSelectors(route, true)
+}
+
+func routePacketSelectors(route domain.LinuxRouteSelection, checkLength bool) []any {
 	expressions := []any{
 		routeMatch("==", routeMeta("iifname"), route.Ingress),
 		routeAddressMatch(route.Source, route.SourceLast, "saddr"),
 		routeAddressMatch(route.Destination, route.DestinationLast, "daddr"),
-		routeMatch("<=", routeMeta("length"), route.MaxPacketBytes),
+	}
+	if checkLength {
+		expressions = append(expressions, routeMatch("<=", routeMeta("length"), route.MaxPacketBytes))
 	}
 	if route.DNSSet != "" {
 		expressions = append(expressions, routeMatch("==", routePayload(route.Destination, "daddr"), "@"+route.DNSSet))

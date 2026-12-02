@@ -22,11 +22,7 @@ func verifyPolicyProgram(p domain.OpenWrtPolicyProgram, forward, classifier fw4C
 		}
 		return nil
 	}
-	program, err := compiler.OpenWrtEffectiveRouting(p)
-	if err != nil {
-		return err
-	}
-	forwardRules, preRules, err := compiler.RenderLinuxHostRouteNFT(program)
+	forwardRules, preRules, err := compiler.OpenWrtPolicyTransactions(p)
 	if err != nil {
 		return err
 	}

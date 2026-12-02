@@ -15,21 +15,22 @@ const PolicyPreparationPayloadLimit = 512 << 10
 const PolicyPreparationCapabilityLimit = 192 << 10
 
 type PolicyPreparationJob struct {
-	JobID              string                        `json:"jobId"`
-	Scope              NodeRecoveryScope             `json:"scope"`
-	ResourceID         string                        `json:"resourceId"`
-	ActorID            string                        `json:"actorId"`
-	OperationID        string                        `json:"operationId"`
-	BaseRevision       uint64                        `json:"baseRevision"`
-	ExpiresAt          string                        `json:"expiresAt"`
-	InputsSHA256       string                        `json:"inputsSha256"`
-	Candidate          []byte                        `json:"candidate"`
-	Baseline           CompilationInputs             `json:"baseline"`
-	OpenWrtDNSGroup    *DNSDomainGroup               `json:"openWrtDnsGroup,omitempty"`
-	DevicePolicy       json.RawMessage               `json:"devicePolicy,omitempty"`
-	DevicePolicyChange *DevicePolicyDeploymentChange `json:"devicePolicyChange,omitempty"`
-	DevicePolicyBatch  *DevicePolicyDeploymentBatch  `json:"devicePolicyBatch,omitempty"`
-	Admission          *PolicyPreparationAdmission   `json:"admission,omitempty"`
+	JobID                      string                        `json:"jobId"`
+	Scope                      NodeRecoveryScope             `json:"scope"`
+	ResourceID                 string                        `json:"resourceId"`
+	ActorID                    string                        `json:"actorId"`
+	OperationID                string                        `json:"operationId"`
+	BaseRevision               uint64                        `json:"baseRevision"`
+	ExpiresAt                  string                        `json:"expiresAt"`
+	InputsSHA256               string                        `json:"inputsSha256"`
+	Candidate                  []byte                        `json:"candidate"`
+	Baseline                   CompilationInputs             `json:"baseline"`
+	OpenWrtDNSGroup            *DNSDomainGroup               `json:"openWrtDnsGroup,omitempty"`
+	OpenWrtDNSAdditionalGroups []DNSDomainGroup              `json:"openWrtDnsAdditionalGroups,omitempty"`
+	DevicePolicy               json.RawMessage               `json:"devicePolicy,omitempty"`
+	DevicePolicyChange         *DevicePolicyDeploymentChange `json:"devicePolicyChange,omitempty"`
+	DevicePolicyBatch          *DevicePolicyDeploymentBatch  `json:"devicePolicyBatch,omitempty"`
+	Admission                  *PolicyPreparationAdmission   `json:"admission,omitempty"`
 }
 
 func (job PolicyPreparationJob) DevicePolicyDeployment() (DevicePolicyDeploymentBatch, bool) {
@@ -66,6 +67,8 @@ func (job PolicyPreparationJob) LiveAt(now time.Time) bool {
 func (job PolicyPreparationJob) Valid() bool {
 	batch, hasDevicePolicy := job.DevicePolicyDeployment()
 	if job.DevicePolicyChange != nil && job.DevicePolicyBatch != nil ||
+		len(job.OpenWrtDNSAdditionalGroups) >= DNSRuntimeGroupLimit ||
+		len(job.OpenWrtDNSAdditionalGroups) != 0 && job.OpenWrtDNSGroup == nil ||
 		job.OpenWrtDNSGroup != nil && (hasDevicePolicy || len(job.DevicePolicy) != 0) ||
 		hasDevicePolicy && (!batch.Valid() || batch.Scope != job.Scope || len(job.DevicePolicy) == 0) ||
 		job.Admission != nil && (!hasDevicePolicy || !job.Admission.ValidFor(job.Scope)) {

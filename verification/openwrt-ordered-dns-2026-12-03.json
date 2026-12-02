@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-03",
+  "sourceBase": "0c34296 加 OpenWrt 多条有序域名规则改动",
+  "environment": "复用常驻 GNS3 的 relay-a 与 OpenWrt 路由器，未启动新虚拟机。relay-a 使用四个临时网络命名空间、真实 mosdns v5.3.3-0-g025823c 和 nftables 1.1.6。OpenWrt 是 ImmortalWrt 24.10.4，nftables 1.1.1。",
+  "compiledRuleSha256": "dcc84db401b3419b0b3afbec4d68543156b7e0c1f8ad33085e5d96beea91ade5",
+  "compilerRegression": "TestOpenWrtOrderedDNSRulesUseDifferentVerifiedEgresses",
+  "traffic": [
+    {
+      "case": "解析前访问共享地址",
+      "result": "IPv4、IPv6 均阻断"
+    },
+    {
+      "case": "查询第二组独有和共享域名，分别探测两个地址",
+      "result": "IPv4、IPv6 均经出口 B",
+      "counters": "COUNTERS A4=0 A6=0 B4=2 B6=2"
+    },
+    {
+      "case": "查询第一组独有和共享域名，分别探测两个地址",
+      "result": "IPv4、IPv6 均经出口 A，共享地址切到优先规则",
+      "counters": "COUNTERS A4=2 A6=2 B4=2 B6=2"
+    },
+    {
+      "case": "向共享 IPv4 地址发超出出口 A MTU 的报文，另查询并探测例外域名",
+      "result": "超限报文被阻断，例外域名虽收到 A/AAAA 回答但对应地址不转发",
+      "counters": "COUNTERS A4=2 A6=2 B4=2 B6=2"
+    }
+  ],
+  "nativeSyntax": "同一候选已由实际 OpenWrt 来宾在临时命名空间执行 nft -c -f，成功。",
+  "cleanup": "临时命名空间、解析器进程和交换资产已清理，常驻业务规则未变更。",
+  "limits": "实际数据面在 GNS3 Linux 中转机运行。常驻 OpenWrt 缺少 veth，来宾本轮仅做语法检查。未通过浏览器发起本轮双规则签名发布，未覆盖 OPNsense DNS 或三平台联合多跳。"
+}

@@ -131,7 +131,7 @@ func TestOpenWrtPolicyPublicationBindsNativeWitnessAndIndividualSources(t *testi
 		dualIntent := strings.Replace(dnsIntent, `"203.0.113.20/32"`, `"203.0.113.20/32","2001:db8:3::20/128"`, 1)
 		candidate := []byte(strings.Replace(dualIntent, `"10.64.10.11/32"`, `"10.64.10.11/32","2001:db8:1::11/128"`, 1))
 		inputs := domain.CompilationInputs{TenantID: "tenant", Capabilities: snapshot(domain.SnapshotCapabilities, neutralBytes), Sources: snapshots[3]}
-		if got, err := OpenWrtDNSPreparationReference(inputs, candidate); err != nil || got != group.Version {
+		if got, err := OpenWrtDNSPreparationReferences(inputs, candidate); err != nil || len(got) != 1 || got[0] != group.Version {
 			t.Fatalf("failed to select the exact browser DNS group: %v", err)
 		}
 		job := domain.PolicyPreparationJob{Scope: scope, Baseline: inputs, Candidate: candidate, OpenWrtDNSGroup: &group}

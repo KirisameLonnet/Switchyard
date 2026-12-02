@@ -32,10 +32,15 @@ func CollectInstalledOpenWrtDNSRuntime(ctx context.Context, reporter InventoryRe
 	}
 	sets, err := openwrt.ObserveOpenWrtPolicyDNS(ctx, preparation)
 	now := time.Now().UTC()
-	result := domain.DNSRuntimeObservation{Resolver: dns.Scope, Group: dns.Group.Version, Backend: domain.DNSRuntimeBackend(reporter.Source.Kind),
-		State: domain.DNSRuntimeUnavailable, Reason: domain.DNSRuntimeNativeUnverified, ObservedAt: now}
-	if err == nil {
-		sampleNativeDNSRuntime(&result, sets, now)
+	groups := dns.DomainGroups()
+	result := make([]domain.DNSRuntimeObservation, 0, len(groups))
+	for _, group := range groups {
+		observation := domain.DNSRuntimeObservation{Resolver: dns.Scope, Group: group.Version, Backend: domain.DNSRuntimeBackend(reporter.Source.Kind),
+			State: domain.DNSRuntimeUnavailable, Reason: domain.DNSRuntimeNativeUnverified, ObservedAt: now}
+		if err == nil {
+			sampleNativeDNSRuntime(&observation, sets, now)
+		}
+		result = append(result, observation)
 	}
-	return []domain.DNSRuntimeObservation{result}
+	return result
 }

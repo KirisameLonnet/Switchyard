@@ -46,15 +46,17 @@ func validateDNSForRelease(analysis domain.IntentAnalysis, version string, capab
 				}
 			}
 			if c.Model.DNS != nil {
-				if c.DNSResolver != nil && supportsFirstOpenWrtDNSRule(analysis) &&
-					analysis.DNSConditions[0].Groups[0] != c.Model.DNS.Group.Version {
-					return requireOpenWrtDNSPreparation(c.Model.NodeID)
+				validation := ValidateOpenWrtDNSIntent(analysis, c.Model)
+				if validation != nil && c.DNSResolver != nil {
+					if _, _, err := openWrtDNSConditions(analysis, c.Model.NodeID); err == nil {
+						return requireOpenWrtDNSPreparation(c.Model.NodeID)
+					}
 				}
-				return ValidateOpenWrtDNSIntent(analysis, c.Model)
+				return validation
 			}
 			if c.DNSResolver != nil && c.Model.RemovalOf == "" && len(analysis.DNSConditions) != 0 && validOpenWrtDNSResolverProfile(c.Model, c.DNSResolver) {
-				if !supportsFirstOpenWrtDNSRule(analysis) {
-					return openWrtDNSProfileError(c.Model.NodeID)
+				if _, _, err := openWrtDNSConditions(analysis, c.Model.NodeID); err != nil {
+					return err
 				}
 				return requireOpenWrtDNSPreparation(c.Model.NodeID)
 			}

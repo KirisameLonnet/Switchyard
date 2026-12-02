@@ -21,9 +21,13 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	}
 	var out bytes.Buffer
 	if dns := p.DNS; dns != nil {
-		for _, family := range []domain.PathAddressFamily{domain.PathIPv4, domain.PathIPv6} {
-			out.WriteString(OpenWrtDNSSetDefinition(domain.DNSAddressSetKey{Resolver: dns.Scope, Group: dns.Group.Version, Family: family}, dns.TimeoutSeconds))
+		var keys []domain.DNSAddressSetKey
+		for _, group := range dns.DomainGroups() {
+			for _, family := range []domain.PathAddressFamily{domain.PathIPv4, domain.PathIPv6} {
+				keys = append(keys, domain.DNSAddressSetKey{Resolver: dns.Scope, Group: group.Version, Family: family})
+			}
 		}
+		out.WriteString(OpenWrtDNSSetDefinitions(keys, dns.TimeoutSeconds))
 	}
 	chain := "swy_" + p.Lease.LeaseID
 	fmt.Fprintf(&out, "chain %s_cls {\n", chain)
@@ -32,7 +36,7 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 	}
 	for i, route := range program.Routes {
 		fmt.Fprintf(&out, "\t%s meta mark set ((meta mark & %#x) | %#x) counter return comment %q\n",
-			openWrtPolicyPacket(route), ^route.Mask, route.Mark, fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
+			openWrtPolicyPacket(route, !orderedOpenWrtDNS(p)), ^route.Mask, route.Mark, fmt.Sprintf("switchyard:%s:class:%d", p.Lease.LeaseID, i))
 	}
 	out.WriteString("}\n")
 	fmt.Fprintf(&out, "chain %s {\n", chain)
@@ -44,7 +48,7 @@ func RenderOpenWrtPolicy(p domain.OpenWrtPolicyProgram) ([]byte, error) {
 		if route.Source.Is6() {
 			family = "ip6"
 		}
-		fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route), route.Egress, route.Mask, route.Mark)
+		fmt.Fprintf(&out, "\t%s oifname %q meta mark & %#x == %#x ", openWrtPolicyPacket(route, true), route.Egress, route.Mask, route.Mark)
 		if route.UsesDynamicNextHop() {
 			zero := "0.0.0.0"
 			if route.Source.Is6() {
@@ -102,12 +106,22 @@ func ValidateOpenWrtPolicy(p domain.OpenWrtPolicyProgram) error {
 	}
 	// The existing compiler checks source ownership, disjoint policy classes,
 	// address/port ranges, mark leases, next hops and WireGuard constraints.
+	_, _, err := OpenWrtPolicyTransactions(p)
+	return err
+}
+
+// OpenWrtPolicyTransactions returns the route expressions used to verify fw4
+// readback. Only an ordered domain program permits overlapping static ranges.
+func OpenWrtPolicyTransactions(p domain.OpenWrtPolicyProgram) (forwarding, classification []byte, err error) {
 	program, err := OpenWrtEffectiveRouting(p)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	_, _, err = RenderLinuxHostRouteNFT(program)
-	return err
+	return renderLinuxHostRouteNFT(program, orderedOpenWrtDNS(p))
+}
+
+func orderedOpenWrtDNS(p domain.OpenWrtPolicyProgram) bool {
+	return p.DNS != nil && len(p.DNS.RuleOrder) > 0
 }
 
 type OpenWrtPolicyScopeRule struct {
@@ -163,7 +177,7 @@ func OpenWrtPolicyScopeExpressions(rule OpenWrtPolicyScopeRule) []map[string]any
 	return expressions
 }
 
-func openWrtPolicyPacket(route domain.LinuxRouteSelection) string {
+func openWrtPolicyPacket(route domain.LinuxRouteSelection, checkLength bool) string {
 	family := "ip"
 	if route.Source.Is6() {
 		family = "ip6"
@@ -175,7 +189,10 @@ func openWrtPolicyPacket(route domain.LinuxRouteSelection) string {
 		return first.String()
 	}
 	parts := []string{fmt.Sprintf("iifname %q", route.Ingress), family + " saddr " + address(route.Source, route.SourceLast),
-		family + " daddr " + address(route.Destination, route.DestinationLast), fmt.Sprintf("meta length <= %d", route.MaxPacketBytes)}
+		family + " daddr " + address(route.Destination, route.DestinationLast)}
+	if checkLength {
+		parts = append(parts, fmt.Sprintf("meta length <= %d", route.MaxPacketBytes))
+	}
 	if route.DNSSet != "" {
 		parts = append(parts, family+" daddr @"+route.DNSSet)
 	}

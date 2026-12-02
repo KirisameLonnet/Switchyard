@@ -94,10 +94,10 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 		}
 		egresses[key] = egress
 	}
-	err := forEachLinuxPolicyClass(program.ManagedSources, policyFor,
-		func(source domain.LinuxForwardBlock, class PolicyTrafficClass, transport *domain.LinuxRoutedTransport, protocol *uint8) error {
-			return appendOpenWrtPolicyClass(&program, source, class, transport, protocol, egresses, model.Scope)
-		})
+	emit := func(source domain.LinuxForwardBlock, class PolicyTrafficClass, transport *domain.LinuxRoutedTransport, protocol *uint8) error {
+		return appendOpenWrtPolicyClass(&program, source, class, transport, protocol, egresses, model.Scope)
+	}
+	err := forEachOpenWrtPolicyClass(program.ManagedSources, model.DNS, policyFor, emit)
 	if err != nil {
 		return empty, err
 	}
@@ -106,6 +106,41 @@ func compileOpenWrtPolicyProgram(tenant string, model OpenWrtPolicyModel, policy
 		return empty, err
 	}
 	return p, nil
+}
+
+func forEachOpenWrtPolicyClass(sources []domain.LinuxForwardBlock, dns *domain.OpenWrtDNSPolicy,
+	policyFor func(domain.LinuxForwardBlock) domain.Policy, emit linuxPolicyClassEmitter) error {
+	if dns == nil || len(dns.RuleOrder) == 0 {
+		return forEachLinuxPolicyClass(sources, policyFor, emit)
+	}
+	if openWrtDNSRuleGroups(dns) == nil {
+		return ErrInvalidPlan
+	}
+	bySource := make(map[domain.LinuxForwardBlock][]domain.Rule, len(sources))
+	for _, source := range sources {
+		policy := policyFor(source)
+		rules, err := orderedPolicyRules(policy)
+		if err != nil || policy.Default.Kind != domain.ActionBlock || len(rules) != len(dns.RuleOrder) {
+			return ErrInvalidPlan
+		}
+		for i, rule := range rules {
+			if rule.ID != dns.RuleOrder[i] || rule.Action.Kind != domain.ActionRoute || len(rule.Action.Alternatives) != 0 {
+				return ErrInvalidPlan
+			}
+		}
+		bySource[source] = rules
+	}
+	block := domain.Action{Kind: domain.ActionBlock}
+	for i := range dns.RuleOrder {
+		// The ordinary partitioner only sees static predicates. Compile each
+		// domain rule independently and let the native set decide first match.
+		if err := forEachLinuxPolicyClass(sources, func(source domain.LinuxForwardBlock) domain.Policy {
+			return domain.Policy{Default: &block, Rules: bySource[source][i : i+1]}
+		}, emit); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func appendOpenWrtPolicyClass(program *domain.LinuxRoutedProgram, source domain.LinuxForwardBlock, class PolicyTrafficClass,

@@ -36,22 +36,29 @@ func validOpenWrtDNSResolverProfile(model OpenWrtPolicyModel, profile *domain.Op
 		model.DNS.ResponseSequence == profile.ResponseSequence && model.DNS.TimeoutSeconds == profile.TimeoutSeconds
 }
 
-func OpenWrtDNSPreparationReference(inputs domain.CompilationInputs, candidate []byte) (domain.DNSGroupVersion, error) {
+func OpenWrtDNSPreparationReferences(inputs domain.CompilationInputs, candidate []byte) ([]domain.DNSGroupVersion, error) {
 	var baseline OpenWrtPolicyCapabilities
 	if !decodeCanonicalArtifact(inputs.Capabilities.Content, &baseline) || baseline.DNSResolver == nil || baseline.Model.RemovalOf != "" {
-		return domain.DNSGroupVersion{}, nil
+		return nil, nil
 	}
 	analysis, err := preparationDraftAnalysis(inputs, candidate, 0)
 	if err != nil {
-		return domain.DNSGroupVersion{}, err
+		return nil, err
 	}
 	if len(analysis.DNSConditions) == 0 {
-		return domain.DNSGroupVersion{}, nil
+		return nil, nil
 	}
-	if !validOpenWrtDNSResolverProfile(baseline.Model, baseline.DNSResolver) || !supportsFirstOpenWrtDNSRule(analysis) {
-		return domain.DNSGroupVersion{}, openWrtDNSProfileError(baseline.Model.NodeID)
+	conditions, _, err := openWrtDNSConditions(analysis, baseline.Model.NodeID)
+	if err != nil || !validOpenWrtDNSResolverProfile(baseline.Model, baseline.DNSResolver) {
+		return nil, openWrtDNSProfileError(baseline.Model.NodeID)
 	}
-	return analysis.DNSConditions[0].Groups[0], nil
+	var groups []domain.DNSGroupVersion
+	for _, condition := range conditions {
+		if ref := condition.Groups[0]; !slices.Contains(groups, ref) {
+			groups = append(groups, ref)
+		}
+	}
+	return groups, nil
 }
 
 func OpenWrtDNSPreparationModel(job domain.PolicyPreparationJob, baseline OpenWrtPolicyCapabilities) (OpenWrtPolicyModel, error) {
@@ -78,25 +85,33 @@ func OpenWrtDNSPreparationModel(job domain.PolicyPreparationJob, baseline OpenWr
 	if job.OpenWrtDNSGroup == nil {
 		return OpenWrtPolicyModel{}, openWrtDNSProfileError(model.NodeID)
 	}
-	group := *job.OpenWrtDNSGroup
-	matcher, err := NewDNSDomainMatcher(group)
-	if err != nil || !reflect.DeepEqual(group, matcher.Group()) || profile == nil || model.RemovalOf != "" ||
-		!validOpenWrtDNSResolverProfile(model, profile) || !supportsFirstOpenWrtDNSRule(analysis) ||
-		analysis.DNSConditions[0].Groups[0] != group.Version || profile.Scope.Node != job.Scope {
+	conditions, order, err := openWrtDNSConditions(analysis, model.NodeID)
+	if err != nil || profile == nil || model.RemovalOf != "" ||
+		!validOpenWrtDNSResolverProfile(model, profile) || profile.Scope.Node != job.Scope {
 		return OpenWrtPolicyModel{}, openWrtDNSProfileError(model.NodeID)
 	}
+	groups := append([]domain.DNSDomainGroup{*job.OpenWrtDNSGroup}, job.OpenWrtDNSAdditionalGroups...)
+	for _, group := range groups {
+		matcher, err := NewDNSDomainMatcher(group)
+		if err != nil || !reflect.DeepEqual(group, matcher.Group()) {
+			return OpenWrtPolicyModel{}, openWrtDNSProfileError(model.NodeID)
+		}
+	}
 	networks := make([]netip.Prefix, 0, len(model.Sources))
-	bindings := make([]domain.LinuxDNSBinding, 0, len(model.Sources))
+	bindings := make([]domain.LinuxDNSBinding, 0, len(model.Sources)*len(conditions))
 	seen := make(map[string]bool, len(model.Sources))
 	for _, source := range model.Sources {
 		networks = append(networks, source.Source)
 		if !seen[source.SubjectID] {
-			bindings = append(bindings, domain.LinuxDNSBinding{SubjectID: source.SubjectID, RuleID: analysis.DNSConditions[0].RuleID, Group: group.Version})
+			for _, condition := range conditions {
+				bindings = append(bindings, domain.LinuxDNSBinding{SubjectID: source.SubjectID, RuleID: condition.RuleID, Group: condition.Groups[0]})
+			}
 			seen[source.SubjectID] = true
 		}
 	}
 	model.DNS = &domain.OpenWrtDNSPolicy{Scope: profile.Scope, IngressDevice: profile.IngressDevice, ResponseSequence: profile.ResponseSequence,
-		TimeoutSeconds: profile.TimeoutSeconds, ClientNetworks: networks, Group: group, Routes: bindings}
+		TimeoutSeconds: profile.TimeoutSeconds, ClientNetworks: networks, Group: groups[0], Routes: bindings,
+		AdditionalGroups: groups[1:], RuleOrder: order}
 	return model, ValidateOpenWrtDNSIntent(analysis, model)
 }
 

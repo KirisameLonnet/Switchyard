@@ -17,7 +17,7 @@ const openWrtDNSOwnedMarker = "switchyard:dns-set:"
 
 func openWrtPolicyMosDNS(dns *domain.OpenWrtDNSPolicy) (MosDNSBinding, []domain.DNSDomainGroup) {
 	return MosDNSBinding{Scope: dns.Scope, ResponseSequence: dns.ResponseSequence, ClientNetworks: dns.ClientNetworks,
-		FixedTimeout: time.Duration(dns.TimeoutSeconds) * time.Second}, []domain.DNSDomainGroup{dns.Group}
+		FixedTimeout: time.Duration(dns.TimeoutSeconds) * time.Second}, dns.DomainGroups()
 }
 
 func openWrtPolicyDNSBindings(candidate PolicyCandidate) (MosDNSBinding, []domain.DNSDomainGroup, []domain.DNSDomainGroup) {

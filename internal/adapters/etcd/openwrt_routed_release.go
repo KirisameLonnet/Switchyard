@@ -47,11 +47,14 @@ func (s *Store) pinOpenWrtRoutedPublication(ctx context.Context, request control
 		if err != nil || r.NativePlan.Model.DNS == nil {
 			return conditions, err
 		}
-		_, group, err := s.authorizedOpenWrtDNSGroup(ctx, request, r.NativePlan.Model.DNS.Group.Version)
-		if err != nil {
-			return nil, err
+		for _, group := range r.NativePlan.Model.DNS.DomainGroups() {
+			_, guard, err := s.authorizedOpenWrtDNSGroup(ctx, request, group.Version)
+			if err != nil {
+				return nil, err
+			}
+			conditions = append(conditions, guard)
 		}
-		return append(conditions, group), nil
+		return conditions, nil
 	}
 	if header.SchemaVersion != compiler.OpenWrtRoutedReleaseSchema {
 		return nil, nil

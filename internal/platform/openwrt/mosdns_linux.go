@@ -76,11 +76,11 @@ func (p MosDNSPlan) Sets() []MosDNSSet { return slices.Clone(p.sets) }
 // NFTDefinitions returns table-local declarations for the owned fw4 fragment.
 // Existing rule execution remains responsible for applying the declarations.
 func (p MosDNSPlan) NFTDefinitions() []byte {
-	var b strings.Builder
+	keys := make([]domain.DNSAddressSetKey, 0, len(p.sets))
 	for _, set := range p.sets {
-		b.WriteString(compiler.OpenWrtDNSSetDefinition(set.Key, uint32(p.fixedTimeout/time.Second)))
+		keys = append(keys, set.Key)
 	}
-	return []byte(b.String())
+	return []byte(compiler.OpenWrtDNSSetDefinitions(keys, uint32(p.fixedTimeout/time.Second)))
 }
 
 // PrepareMosDNSPlan validates the observed resolver version and config and

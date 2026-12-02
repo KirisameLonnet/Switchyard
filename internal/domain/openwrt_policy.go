@@ -16,7 +16,7 @@ type OpenWrtPolicyProgram struct {
 
 const OpenWrtPolicyProgramVersion = "switchyard.openwrt-policy.v2"
 
-// OpenWrtDNSPolicy fixes one resolver ingress and the exact group revision
+// OpenWrtDNSPolicy fixes one resolver ingress and the exact group revisions
 // used to narrow independently verified packet classes. Each source is a
 // registered individual device as seen by the resolver.
 type OpenWrtDNSPolicy struct {
@@ -27,6 +27,14 @@ type OpenWrtDNSPolicy struct {
 	TimeoutSeconds   uint32            `json:"timeoutSeconds"`
 	Group            DNSDomainGroup    `json:"group"`
 	Routes           []LinuxDNSBinding `json:"routes"`
+	AdditionalGroups []DNSDomainGroup  `json:"additionalGroups,omitempty"`
+	RuleOrder        []string          `json:"ruleOrder,omitempty"`
+}
+
+const MaxOpenWrtDNSRules = 16
+
+func (p OpenWrtDNSPolicy) DomainGroups() []DNSDomainGroup {
+	return append([]DNSDomainGroup{p.Group}, p.AdditionalGroups...)
 }
 
 // OpenWrtDNSResolverProfile binds a provisioned resolver hook to the native
