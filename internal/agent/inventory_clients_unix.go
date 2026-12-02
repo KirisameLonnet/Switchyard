@@ -67,6 +67,11 @@ func collectNativeClients(ctx context.Context, selected []string) (*NativeClient
 	if err != nil {
 		return nil, err
 	}
+	coverage := []string{"neighbor-v4", "wireguard-allowed-ips"}
+	if ipv6, available := nativeIPv6ClientNeighbors(ctx); available {
+		neighbors = append(neighbors, ipv6...)
+		coverage = append(coverage, "neighbor-v6")
+	}
 	filtered := neighbors[:0]
 	for _, row := range neighbors {
 		if !own[row.Interface+"/"+row.Address] {
@@ -76,7 +81,7 @@ func collectNativeClients(ctx context.Context, selected []string) (*NativeClient
 	neighbors = filtered
 	now := time.Now()
 	leases := []inventory.ClientEvidence{}
-	coverage := []string{"neighbor-v4", "wireguard-allowed-ips"}
+	coveredDHCP := false
 	for _, file := range nativeClientLeaseFiles() {
 		raw, e := readClientEvidenceFile(file)
 		if errors.Is(e, os.ErrNotExist) {
@@ -90,7 +95,10 @@ func collectNativeClients(ctx context.Context, selected []string) (*NativeClient
 			return nil, e
 		}
 		leases = append(leases, rows...)
-		coverage = []string{"dhcp-v4", "neighbor-v4", "wireguard-allowed-ips"}
+		coveredDHCP = true
+	}
+	if coveredDHCP {
+		coverage = append(coverage, "dhcp-v4")
 	}
 	clients, err := inventory.MergeClientEvidence(selected, neighbors, leases, allowed, handshakes, now)
 	if err != nil {

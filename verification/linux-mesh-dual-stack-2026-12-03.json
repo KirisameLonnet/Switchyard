@@ -1,0 +1,294 @@
+{
+  "date": "2026-12-03",
+  "environment": {
+    "topology": "Reused isolated Linux network namespaces with native WireGuard A–B and B–C, C's TUN exit, two dual-stack clients and separate HTTP endpoints.",
+    "controller": "Chromium, real Ory session and etcd, plus signed native inventory and route installation agents. The browser enrolled node C, created the domain group, prepared four paths and submitted the first policy revision. The browser harness used the authenticated API to confirm interfaces and register discovered devices and exits.",
+    "startingState": "Existing transport, unmanaged native paths, a dedicated resolver and reserved route pools. No business policy, managed routes or DNS set members were preloaded.",
+    "frontendBundle": "The path and installation captures used the existing console bundle. The only frontend change in this revision is the evidence label on the discovered-device page."
+  },
+  "inventory": {
+    "a": {
+      "discoveredHosts": [
+        [
+          "192.0.2.58/32",
+          "2001:db8:58::58/128"
+        ],
+        [
+          "192.0.2.42/32",
+          "2001:db8:42::42/128"
+        ]
+      ],
+      "forwardingSamples": {
+        "ipv4": 4,
+        "ipv6": 4
+      }
+    },
+    "b": {
+      "discoveredHosts": [],
+      "forwardingSamples": {
+        "ipv4": 4,
+        "ipv6": 4
+      }
+    }
+  },
+  "publication": {
+    "workId": "work-4a0c88df813de784c1559fe0c1382b4745771c5011e2396ad05969a988cc6ba2",
+    "revision": "1",
+    "planHash": "53370cea5d4acf7b93508292b111b85a8eff324331b4cc84cc196faf7cf548fb",
+    "domainGroup": {
+      "tenantId": "tenant-a",
+      "libraryId": "library-cd6c5f47e00f8dbbd45699caf9e298b7f2c28b9952def2b64308ebb10a3b616e",
+      "groupId": "domain-group-6603a475cc83e1b5c646c33a554f58d51dbb47a705a04a76c327e9a8bc336dbf",
+      "revision": "1",
+      "sha256": "874264cefb65a9113c2059dd6263abacfbf5ff8939cb91e6b6608c970f036064"
+    },
+    "paths": [
+      {
+        "client": "X",
+        "family": "ipv4",
+        "source": "192.0.2.42",
+        "destination": "203.0.113.80",
+        "inputGeneration": "2",
+        "forward": [
+          "a",
+          "b"
+        ],
+        "reply": [
+          "b",
+          "a"
+        ]
+      },
+      {
+        "client": "Y",
+        "family": "ipv4",
+        "source": "192.0.2.58",
+        "destination": "203.0.113.90",
+        "inputGeneration": "3",
+        "forward": [
+          "a",
+          "b",
+          "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a"
+        ],
+        "reply": [
+          "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a",
+          "b",
+          "a"
+        ]
+      },
+      {
+        "client": "X",
+        "family": "ipv6",
+        "source": "2001:db8:42::42",
+        "destination": "2001:db8:80::50",
+        "inputGeneration": "4",
+        "forward": [
+          "a",
+          "b"
+        ],
+        "reply": [
+          "b",
+          "a"
+        ]
+      },
+      {
+        "client": "Y",
+        "family": "ipv6",
+        "source": "2001:db8:58::58",
+        "destination": "2001:db8:90::90",
+        "inputGeneration": "5",
+        "forward": [
+          "a",
+          "b",
+          "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a"
+        ],
+        "reply": [
+          "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a",
+          "b",
+          "a"
+        ]
+      }
+    ],
+    "signedStages": [
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:22.981175613Z"
+      },
+      {
+        "nodeId": "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a",
+        "namespaceId": "root",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:22.879889625Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:23.845544902Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:22.948264372Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:23.341657288Z"
+      },
+      {
+        "nodeId": "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a",
+        "namespaceId": "root",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:23.467794076Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:23.455858534Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:27.054960908Z"
+      },
+      {
+        "nodeId": "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a",
+        "namespaceId": "root",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:29.206059611Z"
+      },
+      {
+        "nodeId": "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a",
+        "namespaceId": "root",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:38.041309246Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:44.731862384Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:18:55.473818598Z"
+      }
+    ],
+    "nativeReadback": [
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "591823fe117c0e6e53cf7b34d2ba4b37bba194ba81f77653307f315a4facea8b",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T19:19:33.827211941Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "12a44833ded6fb2e35d94ddc630b665e11f5f6ff1df1b32510ecdd221dc95ffd",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T19:19:29.112662602Z"
+      },
+      {
+        "nodeId": "node-e6a29d53933d35d90637c3bba879700e27addb2c1acde2da31edb4ea61a1676a",
+        "namespaceId": "root",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "10257121bccc887a357d113b1668d6d23422ae3690a288eb897ee88c4e440516",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T19:19:28.169441297Z"
+      }
+    ],
+    "ownedRoutesByFamily": {
+      "a": {
+        "ipv4": 2,
+        "ipv6": 2
+      },
+      "b": {
+        "ipv4": 2,
+        "ipv6": 2
+      },
+      "c": {
+        "ipv4": 1,
+        "ipv6": 1
+      }
+    }
+  },
+  "traffic": {
+    "beforeMatchingDNS": "Both address families were blocked for X, including after a name outside the suffix returned exactly the same A and AAAA records.",
+    "afterMatchingDNS": "Both kernel sets held the returned addresses and X reached B on IPv4 and IPv6. Y reached C through the real TUN on both families. Each device was blocked from the other's destination.",
+    "underlayFailure": "Taking B's WireGuard link to C down blocked Y on both families. The separate X path through B continued to work.",
+    "expiryAndRefresh": "After both native sets became empty without another DNS query, X was blocked again on both families. A new matching DNS query restored both routes.",
+    "resolverAnswerTTLSeconds": 30,
+    "nativeSetTimeoutSeconds": 120,
+    "probeOutput": [
+      "x -> 203.0.113.80: blocked",
+      "x -> 2001:db8:80::50: blocked",
+      "same-address.other.test TypeA &{[203 0 113 80]}",
+      "same-address.other.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+      "x -> 203.0.113.80: blocked",
+      "x -> 2001:db8:80::50: blocked",
+      "allowed.mesh.test TypeA &{[203 0 113 80]}",
+      "allowed.mesh.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+      "allowed.mesh.test TypeA &{[203 0 113 80]}",
+      "allowed.mesh.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+      "x -> 203.0.113.80: B",
+      "x -> 2001:db8:80::50: B",
+      "y -> 203.0.113.90: C",
+      "y -> 2001:db8:90::90: C",
+      "x -> 203.0.113.90: blocked",
+      "x -> 2001:db8:90::90: blocked",
+      "y -> 203.0.113.80: blocked",
+      "y -> 2001:db8:80::50: blocked",
+      "y -> 203.0.113.90: blocked",
+      "y -> 2001:db8:90::90: blocked",
+      "y -> 203.0.113.80: blocked",
+      "y -> 2001:db8:80::50: blocked",
+      "x -> 203.0.113.80: B",
+      "x -> 2001:db8:80::50: B",
+      "Waiting for both native DNS sets to expire without another DNS query.",
+      "x -> 203.0.113.80: blocked",
+      "x -> 2001:db8:80::50: blocked",
+      "allowed.mesh.test TypeA &{[203 0 113 80]}",
+      "allowed.mesh.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+      "x -> 203.0.113.80: B",
+      "x -> 2001:db8:80::50: B"
+    ]
+  },
+  "screenshots": [
+    "web/design-review/implementation/linux-mesh-dual-stack-path-real-api.png",
+    "web/design-review/implementation/linux-mesh-dual-stack-installation-real-api.png"
+  ],
+  "limits": [
+    "First Linux mesh DNS publication, a suffix group and explicit prepared host pairs. This run did not verify DNS policy replacement or withdrawal, CNAME behavior, or cache-hit extension.",
+    "A non-matching response for a shared address was tested before the matching lookup. Once a shared address enters the kernel set, packet matching uses the address, so it cannot distinguish the names.",
+    "The OpenWrt/OPNsense mixed path, the full 15-client GNS3 acceptance and the final design review have separate evidence requirements."
+  ]
+}

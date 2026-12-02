@@ -3,6 +3,7 @@ package inventory
 import (
 	"encoding/base64"
 	"net/netip"
+	"slices"
 	"strings"
 	"switchyard/internal/domain"
 	"testing"
@@ -75,5 +76,27 @@ func TestLinuxARPIncompleteEntriesAreNotClients(t *testing.T) {
 	rows, err := ParseLinuxClientARP([]byte("IP address HW type Flags HW address Mask Device\n192.0.2.10 0x1 0x2 02:00:00:00:00:01 * lan0\n192.0.2.11 0x1 0x0 00:00:00:00:00:00 * lan0\n"))
 	if err != nil || len(rows) != 1 || !strings.HasSuffix(rows[0].Address, ".10") {
 		t.Fatalf("neighbor evidence: %v %v", rows, err)
+	}
+}
+
+func TestLinuxNDPProjectsDualStackClientsWithoutStaticOrLinkLocalEntries(t *testing.T) {
+	neighbors, err := ParseLinuxClientNDP([]byte(`[
+		{"dst":"2001:db8::10","dev":"lan0","lladdr":"02:00:00:00:00:01","state":["REACHABLE"]},
+		{"dst":"2001:db8::10","dev":"lan1","lladdr":"02:00:00:00:00:01","state":["STALE"]},
+		{"dst":"2001:db8::11","dev":"lan0","lladdr":"02:00:00:00:00:01","state":["PERMANENT"]},
+		{"dst":"2001:db8::12","dev":"lan0","state":["INCOMPLETE"]},
+		{"dst":"2001:db8::13","dev":"lan0","lladdr":"02:00:00:00:00:01","state":["REACHABLE"],"proxy":true},
+		{"dst":"fe80::10","dev":"lan0","lladdr":"02:00:00:00:00:01","state":["STALE"]}
+	]`))
+	if err != nil || len(neighbors) != 2 {
+		t.Fatalf("IPv6 neighbor evidence: %v, %v", neighbors, err)
+	}
+	neighbors = append(neighbors, ClientEvidence{Interface: "lan0", Address: "192.0.2.10", MAC: "02:00:00:00:00:01", Source: "neighbor-v4"})
+	rows, err := MergeClientEvidence([]string{"lan0", "lan1"}, neighbors, nil, nil, nil, time.Now())
+	if err != nil || len(rows) != 2 || rows[0].Interface != "lan0" || rows[1].Interface != "lan1" ||
+		!slices.Equal(rows[0].Client.Addresses, []string{"192.0.2.10/32", "2001:db8::10/128"}) ||
+		!slices.Equal(rows[0].Client.Sources, []string{"neighbor-v4", "neighbor-v6"}) ||
+		!slices.Equal(rows[1].Client.Addresses, []string{"2001:db8::10/128"}) {
+		t.Fatalf("dual-stack evidence was lost or leaked across ingress: %v, %v", rows, err)
 	}
 }

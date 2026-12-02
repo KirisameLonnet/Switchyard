@@ -33,14 +33,24 @@ func meshAllocators(tenant string, caps hostCapabilities, declared []LinuxMeshAl
 			}) {
 			return nil, mixedPathDiagnostic(node.Scope, "there is no distinct owned native pool for this scope")
 		}
-		names := map[string]bool{}
+		const ipv4, ipv6 = 1, 2
+		families := map[string]int{}
 		for _, uplink := range node.Uplinks {
-			if !validLinuxInterface(uplink.Interface) || names[uplink.Interface] ||
+			if !validLinuxInterface(uplink.Interface) ||
 				uplink.WireGuard != nil && (!uplink.WireGuard.Valid() || uplink.WireGuard.Local.Interface != uplink.Interface || uplink.WireGuard.RouteProtocol != "static" || uplink.ConnectedPrefix.IsValid()) ||
-				uplink.WireGuard == nil && (!uplink.ConnectedPrefix.IsValid() || uplink.ConnectedPrefix != uplink.ConnectedPrefix.Masked()) {
+				uplink.WireGuard == nil && (!uplink.ConnectedPrefix.IsValid() || uplink.ConnectedPrefix != uplink.ConnectedPrefix.Masked() || uplink.ConnectedPrefix.Addr().Is4In6()) {
 				return nil, mixedPathDiagnostic(node.Scope, "the pool has an invalid or ambiguous native uplink")
 			}
-			names[uplink.Interface] = true
+			family := ipv4
+			if uplink.WireGuard != nil {
+				family = ipv4 | ipv6
+			} else if uplink.ConnectedPrefix.Addr().Is6() {
+				family = ipv6
+			}
+			if families[uplink.Interface]&family != 0 {
+				return nil, mixedPathDiagnostic(node.Scope, "the pool has an ambiguous uplink for the address family")
+			}
+			families[uplink.Interface] |= family
 		}
 		result[node.Scope] = node
 	}
@@ -226,7 +236,9 @@ func meshOwnedWitness(input MeshRouteInput, pin MeshPathPin, plan ObservedTopolo
 	var missing hostPathWitness
 	var empty hostEgressCapability
 	native := pin.ForwardNative[index]
-	selected := slices.IndexFunc(uplinks, func(uplink LinuxMeshUplink) bool { return uplink.Interface == native.Egress })
+	selected := slices.IndexFunc(uplinks, func(uplink LinuxMeshUplink) bool {
+		return uplink.Interface == native.Egress && (uplink.WireGuard != nil || uplink.ConnectedPrefix.Contains(native.Gateway))
+	})
 	if selected < 0 {
 		return missing, empty, mixedPathDiagnostic(scope, "the observed next hop is outside the owned uplinks")
 	}
@@ -235,8 +247,7 @@ func meshOwnedWitness(input MeshRouteInput, pin MeshPathPin, plan ObservedTopolo
 	f, r := &witness.Trace.Forward, &witness.Trace.Return
 	reply := slices.Index(pin.Return, scope)
 	if wire == nil || len(f.States)-1 == index {
-		if wire != nil || len(f.States)-1 != index || !native.Gateway.IsValid() ||
-			!uplinks[selected].ConnectedPrefix.Contains(native.Gateway) || reply != 0 {
+		if wire != nil || len(f.States)-1 != index || reply != 0 {
 			return missing, empty, mixedPathDiagnostic(scope, "the terminal uplink has no locally proved connected gateway")
 		}
 		meshExitBoundary(&witness, native, uplinks[selected].ConnectedPrefix)

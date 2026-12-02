@@ -3,6 +3,7 @@ package inventory
 import (
 	"bufio"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/netip"
@@ -45,7 +46,16 @@ func MergeClientEvidence(selected []string, neighbors, leases []ClientEvidence, 
 			continue
 		}
 		ip, err := netip.ParseAddr(evidence.Address)
-		if err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsMulticast() {
+		switch evidence.Source {
+		case "neighbor-v4", "dhcp-v4":
+			if err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsMulticast() {
+				return nil, ErrClientEvidence
+			}
+		case "neighbor-v6":
+			if err != nil || !ip.Is6() || ip.Is4In6() || ip.Zone() != "" || !ip.IsGlobalUnicast() {
+				return nil, ErrClientEvidence
+			}
+		default:
 			return nil, ErrClientEvidence
 		}
 		mac, err := net.ParseMAC(evidence.MAC)
@@ -59,13 +69,10 @@ func MergeClientEvidence(selected []string, neighbors, leases []ClientEvidence, 
 			row = &ClientCandidate{Interface: evidence.Interface, Client: domain.InventoryClient{Kind: "lan", LocalKey: local, NativeName: evidence.Hostname, Addresses: []string{}, Sources: []string{}, Visibility: domain.SubjectIndividual, State: "observed"}}
 			rows[key] = row
 		}
-		if evidence.Source != "neighbor-v4" && evidence.Source != "dhcp-v4" {
-			return nil, ErrClientEvidence
-		}
 		if evidence.Hostname != "" && evidence.Hostname != "*" {
 			row.Client.NativeName = evidence.Hostname
 		}
-		row.Client.Addresses = appendUnique(row.Client.Addresses, ip.String()+"/32")
+		row.Client.Addresses = appendUnique(row.Client.Addresses, netip.PrefixFrom(ip, ip.BitLen()).String())
 		row.Client.Sources = appendUnique(row.Client.Sources, evidence.Source)
 		addressKey := evidence.Interface + "/" + ip.String()
 		if owners[addressKey] == nil {
@@ -186,6 +193,42 @@ func ParseLinuxClientARP(raw []byte) ([]ClientEvidence, error) {
 	}
 	if scanner.Err() != nil || first {
 		return nil, ErrClientEvidence
+	}
+	return rows, nil
+}
+
+// ParseLinuxClientNDP projects observed unicast peers from ip -6 -j neigh.
+// Link-local, proxy and static entries do not establish an observed client.
+func ParseLinuxClientNDP(raw []byte) ([]ClientEvidence, error) {
+	var neighbors []struct {
+		Destination string   `json:"dst"`
+		Interface   string   `json:"dev"`
+		MAC         string   `json:"lladdr"`
+		State       []string `json:"state"`
+		Proxy       bool     `json:"proxy"`
+	}
+	if json.Unmarshal(raw, &neighbors) != nil || neighbors == nil {
+		return nil, ErrClientEvidence
+	}
+	var rows []ClientEvidence
+	for _, neighbor := range neighbors {
+		if neighbor.Proxy || len(neighbor.State) != 1 {
+			continue
+		}
+		switch neighbor.State[0] {
+		case "REACHABLE", "STALE", "DELAY", "PROBE":
+		default:
+			continue
+		}
+		addr, err := netip.ParseAddr(neighbor.Destination)
+		if err != nil || !addr.Is6() || addr.Is4In6() || addr.Zone() != "" || !addr.IsGlobalUnicast() {
+			continue
+		}
+		mac, err := net.ParseMAC(neighbor.MAC)
+		if err != nil || len(mac) != 6 || mac[0]&1 != 0 || mac.String() == "00:00:00:00:00:00" || neighbor.Interface == "" {
+			continue
+		}
+		rows = append(rows, ClientEvidence{Interface: neighbor.Interface, Address: addr.String(), MAC: mac.String(), Source: "neighbor-v6"})
 	}
 	return rows, nil
 }

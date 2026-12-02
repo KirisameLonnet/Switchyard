@@ -10,7 +10,7 @@ import { ClientRegistration } from './client-registration';
 
 type Props = { tenantId: string; nodes: { resourceId: string; alias?: string; operations: string[] }[] };
 type Page = { data: CatalogPage; token?: string; previous: (string | undefined)[] };
-const sourceNames: Record<string, string> = { 'dhcp-v4': 'DHCP 租约', 'neighbor-v4': '邻居记录', 'wireguard-allowed-ips': '隧道配置', 'wireguard-handshake': '近期握手' };
+const sourceNames: Record<string, string> = { 'dhcp-v4': 'DHCP 租约', 'neighbor-v4': 'IPv4 邻居记录', 'neighbor-v6': 'IPv6 邻居记录', 'wireguard-allowed-ips': '隧道配置', 'wireguard-handshake': '近期握手' };
 const deviceName = (row: DiscoveredClient) => row.candidate?.nativeName || (row.candidate?.kind === 'wireguard' ? `WireGuard 客户端 · ${row.candidate.localKey?.slice(-6)}` : '未命名终端');
 const sourceText = (row: DiscoveredClient) => row.candidate?.sources?.map(source => sourceNames[source] || source).join(' · ') || '未知';
 

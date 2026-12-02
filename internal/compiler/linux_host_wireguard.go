@@ -40,5 +40,21 @@ func directWireGuardHopMatches(local, remote domain.LinuxWireGuardPeer, hop doma
 	return hop.Link == domain.PathLinkWireGuard && !hop.Gateway.IsValid() && !hop.ConnectedPrefix.IsValid() &&
 		hop.Selection.OutgoingInterfaceID == local.Interface && hop.ReceivingInterfaceID == remote.Interface &&
 		hop.OutgoingMTU == local.MTU && hop.IncomingMTU == remote.MTU &&
-		slices.Equal(hop.PeerOutboundAllowed, local.AllowedIPs) && slices.Equal(hop.PeerInboundAllowed, remote.AllowedIPs)
+		equalWireGuardFamilyPrefixes(hop.PeerOutboundAllowed, local.AllowedIPs, first.Is4()) &&
+		equalWireGuardFamilyPrefixes(hop.PeerInboundAllowed, remote.AllowedIPs, first.Is4())
+}
+
+// The graph proves one address family. The native lease still carries the
+// full peer configuration for verification by the node.
+func equalWireGuardFamilyPrefixes(observed, configured []netip.Prefix, ipv4 bool) bool {
+	for _, prefix := range configured {
+		if prefix.Addr().Is4() != ipv4 {
+			continue
+		}
+		if len(observed) == 0 || observed[0] != prefix {
+			return false
+		}
+		observed = observed[1:]
+	}
+	return len(observed) == 0
 }

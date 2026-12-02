@@ -32,6 +32,10 @@ func nativeClientNeighbors(ctx context.Context) ([]inventory.ClientEvidence, err
 	}
 	return rows, nil
 }
+func nativeIPv6ClientNeighbors(context.Context) ([]inventory.ClientEvidence, bool) {
+	return nil, false
+}
+
 func nativeClientLeaseFiles() []string {
 	return []string{"/var/db/dnsmasq.leases", "/var/dhcpd/var/db/dnsmasq.leases"}
 }

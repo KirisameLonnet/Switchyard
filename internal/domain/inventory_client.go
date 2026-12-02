@@ -88,7 +88,7 @@ func (c *InventoryClientCensus) valid(interfaces []InventoryInterface) bool {
 		selected[id] = true
 	}
 	for i, source := range c.Coverage {
-		if !slices.Contains([]string{"dhcp-v4", "neighbor-v4", "wireguard-allowed-ips"}, source) || i > 0 && c.Coverage[i-1] >= source {
+		if !slices.Contains([]string{"dhcp-v4", "neighbor-v4", "neighbor-v6", "wireguard-allowed-ips"}, source) || i > 0 && c.Coverage[i-1] >= source {
 			return false
 		}
 	}
@@ -109,7 +109,7 @@ func (c *InventoryClientCensus) valid(interfaces []InventoryInterface) bool {
 			}
 		}
 		for j, source := range row.Sources {
-			if !slices.Contains([]string{"dhcp-v4", "neighbor-v4", "wireguard-allowed-ips", "wireguard-handshake"}, source) || j > 0 && row.Sources[j-1] >= source {
+			if !slices.Contains([]string{"dhcp-v4", "neighbor-v4", "neighbor-v6", "wireguard-allowed-ips", "wireguard-handshake"}, source) || j > 0 && row.Sources[j-1] >= source {
 				return false
 			}
 		}

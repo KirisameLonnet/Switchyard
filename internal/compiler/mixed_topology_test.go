@@ -258,12 +258,25 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 		node := &cap.Nodes[i]
 		egress := node.Egresses[0]
 		uplink := LinuxMeshUplink{Interface: egress.Interface, WireGuard: egress.WireGuard}
+		uplinks := []LinuxMeshUplink{uplink}
 		if uplink.WireGuard == nil {
-			uplink.ConnectedPrefix = netip.MustParsePrefix("203.0.113.0/24")
+			uplinks = []LinuxMeshUplink{
+				{Interface: uplink.Interface, ConnectedPrefix: netip.MustParsePrefix("2001:db8::/64")},
+				{Interface: uplink.Interface, ConnectedPrefix: netip.MustParsePrefix("203.0.113.0/24")},
+			}
 		}
 		capabilities.MeshPools = append(capabilities.MeshPools, LinuxMeshAllocation{Scope: RouteScope{node.NodeID, node.NamespaceID},
-			Pool: domain.LinuxMeshPool{TableFirst: 50000, PriorityFirst: 10000, MarkMask: 0xf00, Slots: 8}, Uplinks: []LinuxMeshUplink{uplink}})
+			Pool: domain.LinuxMeshPool{TableFirst: 50000, PriorityFirst: 10000, MarkMask: 0xf00, Slots: 8}, Uplinks: uplinks})
 		node.Egresses = []hostEgressCapability{}
+	}
+	for _, pool := range capabilities.MeshPools {
+		if len(pool.Uplinks) != 2 {
+			continue
+		}
+		pool.Uplinks = append(slices.Clone(pool.Uplinks), LinuxMeshUplink{Interface: pool.Uplinks[0].Interface, ConnectedPrefix: netip.MustParsePrefix("2001:db8:1::/64")})
+		if _, err := meshAllocators("tenant", cap, []LinuxMeshAllocation{pool}); err == nil {
+			t.Fatal("two connected prefixes for the same family and uplink must be rejected")
+		}
 	}
 	encode := func(v any) json.RawMessage {
 		t.Helper()

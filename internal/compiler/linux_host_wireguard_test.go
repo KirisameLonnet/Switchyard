@@ -19,6 +19,15 @@ func TestCompileDirectWireGuardBindsReciprocalPeers(t *testing.T) {
 	for _, family := range []domain.PathAddressFamily{domain.PathIPv4, domain.PathIPv6} {
 		t.Run(string(family), func(t *testing.T) {
 			capabilities, inventory, intent := directWireGuardCompileFixture(family)
+			otherFamily := netip.MustParsePrefix("2001:db8:99::/64")
+			if family == domain.PathIPv6 {
+				otherFamily = netip.MustParsePrefix("198.51.100.0/24")
+			}
+			tunnel := capabilities.Nodes[0].Egresses[0].WireGuard
+			for _, peer := range []*domain.LinuxWireGuardPeer{&tunnel.Local, &tunnel.Remote} {
+				peer.AllowedIPs = append(peer.AllowedIPs, otherFamily)
+				slices.SortFunc(peer.AllowedIPs, domain.CompareInventoryWireGuardPrefix)
+			}
 			snapshots := wireGuardSnapshots(t, capabilities, inventory, intent)
 			raw, hash, err := CompileArtifact("tenant", LinuxWireGuardReleaseCompiler, snapshots)
 			if err != nil {
@@ -30,6 +39,7 @@ func TestCompileDirectWireGuardBindsReciprocalPeers(t *testing.T) {
 			}
 			route := plan.Plan.Program.Routes[0]
 			if route.Gateway.IsValid() || route.WireGuard == nil || route.NativeNextHop() != route.Destination ||
+				!slices.Contains(route.WireGuard.Local.AllowedIPs, otherFamily) || !slices.Contains(route.WireGuard.Remote.AllowedIPs, otherFamily) ||
 				!bytes.Contains(plan.Plan.ForwardingNFT, []byte(`"right":"`+route.Destination.String()+`"`)) {
 				t.Fatalf("unexpected direct native guard: %+v", route)
 			}
