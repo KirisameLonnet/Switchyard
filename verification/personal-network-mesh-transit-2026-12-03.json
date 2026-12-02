@@ -35,13 +35,29 @@
     "signedPreparationResult": "native-preflight-failed",
     "nativeDiagnosis": "逐设备投影为兜底阻断生成原生不支持的 proto 0 和 IPv4 proto 58 覆盖规则，PF 拒绝预检。"
   },
+  "opnsenseBrowserPreview": {
+    "source": "62207c4",
+    "verifiedAt": "2026-12-02T22:13:55Z",
+    "selectedDevice": "公司设备 1",
+    "sourcePolicyRevision": "1",
+    "namedFirstHop": "公司中转隧道",
+    "packet": "10.64.20.11 → 203.0.113.10:80/TCP",
+    "signedPreparationResult": "prepared",
+    "browserConfirmStepVisible": true,
+    "devicePolicySubmitted": false,
+    "signedForwarding": "vtnet2 → wg2",
+    "signedReturn": "wg2 → vtnet2"
+  },
   "recordSha256": {
     "relayReadback": "e40dc311acbfc28a1436a6c599af6411e658441ed647f2a4f29fbfaca799592a",
     "openWrtReadback": "f749f73b7c1760c0f806dea6baa585351be73bfbbf71869d5210f0f6cdd97a20",
     "signedInventory": "786a986e527486b600f1922af2f09bd8a187cea3abbb5c8209a1b3454dca3f87",
     "wireGuardPing": "28b7a5929ac93b63fd4ece31324932078b0d4e9fbe6fddc70a95ab6ca8332f3c",
     "firstNativeJobs": "c46ed6c2808f3b3f8e8fcd412b5b6dbabb632de5a8a23b748b8dd8ab8919b27a",
-    "firstNativeSyntax": "3df3a0ca837ebf7373fa0e081e741dfc122dc6c0a19247522137d49df8bc9fbd"
+    "firstNativeSyntax": "3df3a0ca837ebf7373fa0e081e741dfc122dc6c0a19247522137d49df8bc9fbd",
+    "pfAndRelaySignedInventory": "5c7b999cb4c7b69a23336375e39284a77fb941315bb9f467cf5dfd462edd987b",
+    "pfBrowserPreview": "7fae78f8d2ec39e707a271a20e9f697c2e45515a4ca5f607d21e7fff411e2417",
+    "pfBrowserPreviewScreenshot": "ef2fe996a043fcb1f07495a0a5937a089b7ac6c46117d42995de9548b702ca1a"
   },
-  "scope": "两段隧道真实流量及 Linux 转发观察。尚无公司终端经三节点正式发布后的业务流量。"
+  "scope": "两段隧道真实流量、Linux 上报的中转正返路径、OPNsense 浏览器预览和签名正返路径。OpenWrt 的现有受管接入仅覆盖 LAN，仍缺从 swy_mesh 进入的签名原生终端准备。尚无公司终端经三节点正式发布后的业务流量。"
 }
