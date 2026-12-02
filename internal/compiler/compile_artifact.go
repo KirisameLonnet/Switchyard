@@ -90,7 +90,7 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 		return data, plan.PlanHash, nil
 	}
 	if IsStagedRouteCompiler(version) {
-		plan, err := compileMixedRoutesV2(tenant, manifest, byKind, analysis.Resolved)
+		plan, err := compileMixedRoutesV2(tenant, manifest, byKind, analysis)
 		if err != nil {
 			return nil, "", err
 		}

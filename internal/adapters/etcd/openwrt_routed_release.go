@@ -73,7 +73,7 @@ func (s *Store) pinNativePolicyPublication(ctx context.Context, request controll
 
 func (s *Store) pinPolicyDNSGroups(ctx context.Context, request controller.AtomicCommit, groups []domain.DNSDomainGroup, conditions []clientv3.Cmp) ([]clientv3.Cmp, error) {
 	for _, group := range groups {
-		_, guard, err := s.authorizedOpenWrtDNSGroup(ctx, request, group.Version)
+		_, guard, err := s.authorizedDNSDomainGroup(ctx, request, group.Version)
 		if err != nil {
 			return nil, err
 		}
@@ -82,7 +82,7 @@ func (s *Store) pinPolicyDNSGroups(ctx context.Context, request controller.Atomi
 	return conditions, nil
 }
 
-func (s *Store) authorizedOpenWrtDNSGroup(ctx context.Context, request controller.AtomicCommit, ref domain.DNSGroupVersion) (domain.DNSDomainGroup, clientv3.Cmp, error) {
+func (s *Store) authorizedDNSDomainGroup(ctx context.Context, request controller.AtomicCommit, ref domain.DNSGroupVersion) (domain.DNSDomainGroup, clientv3.Cmp, error) {
 	var empty domain.DNSDomainGroup
 	unavailable := controller.RejectCompilation(compiler.CompileDiagnostic{Code: "dns-domain-group-unavailable", Details: "the exact DNS domain group version must be readable"})
 	scope := domain.DNSRuleSourceScope{TenantID: ref.TenantID, LibraryID: ref.LibraryID}

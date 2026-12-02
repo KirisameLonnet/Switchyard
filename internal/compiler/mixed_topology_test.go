@@ -275,6 +275,10 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 	}
 	capabilities.Linux = encode(cap)
 	capabilities.Mesh = nil
+	origin := pin.Forward[0]
+	resolver := domain.DNSResolverScope{Node: domain.NodeRecoveryScope{TenantID: "tenant", NodeID: origin.NodeID, NamespaceID: origin.NamespaceID},
+		IngressPointID: "native", ResolverID: "mesh-dns", Generation: 1}
+	capabilities.LinuxDNSResolvers = []domain.LinuxMeshDNSResolver{{Scope: resolver, IngressDevice: pin.ForwardNative[0].Ingress, TimeoutSeconds: 90}}
 	base[2].Content = encode(capabilities)
 	base[2].Digest = policyDigest(base[2].Content)
 	base[1].Content = encode(struct {
@@ -307,6 +311,48 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 		if len(scope.Slots) != 1 || scope.Slots[0].Table != 50000 || scope.Slots[0].Mark != 0x100 {
 			t.Fatal("the plan did not deterministically allocate from the owned pool")
 		}
+	}
+	matcher, err := NewDNSDomainMatcher(domain.DNSDomainGroup{
+		Version: domain.DNSGroupVersion{TenantID: "tenant", LibraryID: "library", GroupID: "web", Revision: 1},
+		Include: []domain.DNSDomainPattern{{Kind: domain.DNSSuffix, Name: "example.test"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := matcher.Group()
+	dns := bytes.Replace(base[0].Content, []byte(`"match":{`), append([]byte(`"match":{"destinationDomainGroups":[`), append(encode(group.Version), []byte(`],`)...)...), 1)
+	refs, err := LinuxMeshDNSReferences(prepared, dns, 0)
+	if err != nil || !slices.Equal(refs, []domain.DNSGroupVersion{group.Version}) {
+		t.Fatalf("candidate did not select its exact domain group: %v %v", refs, err)
+	}
+	dnsSnapshots := slices.Clone(base)
+	dnsSnapshots[0].Content, dnsSnapshots[0].Digest = dns, policyDigest(dns)
+	if _, _, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, dnsSnapshots); err == nil {
+		t.Fatal("a DNS predicate with no frozen group compiled")
+	}
+	frozen, err := WithLinuxMeshDNSGroups(prepared, []domain.DNSDomainGroup{group})
+	if err != nil || frozen.Generation != prepared.Generation+1 {
+		t.Fatalf("freeze authorized DNS group: %v", err)
+	}
+	dnsSnapshots[2] = frozen.Capabilities
+	dnsArtifact, dnsHash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, dnsSnapshots)
+	if err != nil || dnsHash == hash {
+		t.Fatalf("the verified route did not bind the DNS predicate: %v", err)
+	}
+	for hop, scope := range pin.Forward {
+		local := StagedRouteScope{RouteScope: scope, Platform: RoutePlatformLinux}
+		projection, err := ProjectStagedRouteNodeArtifact(dnsArtifact, "tenant", local, dnsHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stage, _, err := VerifyStagedRouteNodeArtifact(projection, "tenant", local, domain.ActivateIngress, dnsHash)
+		if err != nil || stage.Linux == nil || (stage.Linux.DNS != nil) != (hop == 0) ||
+			(stage.Linux.EffectiveProgram().Routes[0].DNSSet != "") != (hop == 0) {
+			t.Fatalf("the DNS predicate must run exactly at the proven origin, hop %d: %v", hop, err)
+		}
+	}
+	if _, err := LinuxMeshDNSReferences(frozen, base[0].Content, 1); err == nil {
+		t.Fatal("the controller would publish a withdrawal without a supported native successor")
 	}
 	next := mesh
 	next.BaseRevision++

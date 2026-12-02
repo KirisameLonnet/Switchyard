@@ -266,8 +266,10 @@ func meshPathPins(tenant string, inputs []MeshRouteInput) ([]MeshPathPin, error)
 
 type mixedMeshCapabilities struct {
 	mixedCapabilityObservation
-	Mesh      []MeshRouteInput      `json:"mesh"`
-	MeshPools []LinuxMeshAllocation `json:"meshPools,omitempty"`
+	Mesh              []MeshRouteInput              `json:"mesh"`
+	MeshPools         []LinuxMeshAllocation         `json:"meshPools,omitempty"`
+	LinuxDNSResolvers []domain.LinuxMeshDNSResolver `json:"linuxDnsResolvers,omitempty"`
+	LinuxDNSGroups    []domain.DNSDomainGroup       `json:"linuxDnsGroups,omitempty"`
 }
 
 func readMixedMeshCapabilities(capabilities domain.Snapshot) (mixedCapabilityObservation, []MeshRouteInput, error) {
@@ -309,6 +311,9 @@ func readMixedV3Observations(tenant string, byKind map[domain.SnapshotKind]domai
 	capabilitiesSnapshot := byKind[domain.SnapshotCapabilities]
 	data, err := decodeMixedMeshCapabilities(capabilitiesSnapshot)
 	if err != nil {
+		return hostObservations{}, opnsenseObservations{}, nil, err
+	}
+	if err := validateLinuxMeshDNSCapabilities(tenant, data); err != nil {
 		return hostObservations{}, opnsenseObservations{}, nil, err
 	}
 	capabilities := data.mixedCapabilityObservation

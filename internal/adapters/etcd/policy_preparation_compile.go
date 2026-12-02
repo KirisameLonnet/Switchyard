@@ -19,7 +19,10 @@ func (s *Store) usePolicyPreparation(ctx context.Context, keys commitKeys, r con
 ) {
 	if _, supported := compiler.PolicyPreparationScope(baseline); !supported {
 		guard, err := s.devicePolicyPublicationGuard(ctx, r)
-		return baseline, guard, nil, err
+		if err != nil {
+			return baseline, nil, nil, err
+		}
+		return s.useLinuxMeshDNSGroups(ctx, keys, r, baseline, guard)
 	}
 	fail := func(err error) (domain.CompilationInputs, []clientv3.Cmp, []clientv3.Op, error) {
 		return domain.CompilationInputs{}, nil, nil, err

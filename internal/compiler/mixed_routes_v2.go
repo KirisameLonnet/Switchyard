@@ -54,9 +54,10 @@ type mixedStageGraph map[mixedStageRef]map[mixedStageRef]bool
 var mixedActivationStages = [...]domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress, domain.ActivateIngress}
 
 func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKind map[domain.SnapshotKind]domain.Snapshot,
-	resolved domain.ResolvedPolicy,
+	analysis domain.IntentAnalysis,
 ) (mixedRouteCompilationV2, error) {
 	var empty mixedRouteCompilationV2
+	resolved := analysis.Resolved
 	host, pf, pins, err := readStagedObservations(tenant, manifest.CompilerVersion, byKind)
 	if err != nil {
 		return empty, err
@@ -161,6 +162,11 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	}
 	if err := bindMeshPreparedIngress(pins, result.Linux, localWitnesses); err != nil {
 		return empty, err
+	}
+	if schema == MixedRoutePlanSchemaV3 {
+		if err := bindLinuxMeshDNS(analysis, byKind[domain.SnapshotCapabilities], pins, result.Linux); err != nil {
+			return empty, err
+		}
 	}
 	if !validMeshStagePrograms(pins, result.Linux) {
 		return empty, ErrUnverifiedPath

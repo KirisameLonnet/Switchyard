@@ -72,7 +72,8 @@ func (s *Store) RegisterCompilationInputs(ctx context.Context, raw []byte) error
 		!sandboxNodeID(inputs.ResourceID) || inputs.Generation == 0 {
 		return controller.ErrInvalidRequest
 	}
-	if compiler.CompilationInputsRequestOpenWrtRemoval(inputs) || compiler.CompilationInputsRequestOpenWrtBootstrap(inputs) || compiler.CompilationInputsRequestOPNsenseRemoval(inputs) {
+	if compiler.CompilationInputsRequestOpenWrtRemoval(inputs) || compiler.CompilationInputsRequestOpenWrtBootstrap(inputs) || compiler.CompilationInputsRequestOPNsenseRemoval(inputs) ||
+		compiler.CompilationInputsContainPinnedLinuxMeshDNS(inputs) {
 		return controller.ErrInvalidRequest
 	}
 	value, err := json.Marshal(inputs)
@@ -329,7 +330,6 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if inputs.Generation == 0 {
 		return "", validatePolicyPackagePublication(request)
 	}
-	scope, native := compiler.PolicyPreparationScope(inputs)
 	var preparedPins []clientv3.Cmp
 	inputs, preparedPins, _, err = s.usePolicyPreparation(ctx, keys, request, inputs)
 	if err != nil {
@@ -354,14 +354,10 @@ func (s *Store) PreviewCompilation(ctx context.Context, request controller.Atomi
 	if err != nil {
 		return "", err
 	}
-	if native {
-		if _, static := s.writer.head.routedSigner(scope); !static {
-			if _, err := s.readAuthorizedWorkRanges(ctx, request, keys, preparedPins, nil); err != nil {
-				return "", err
-			}
-		}
-	}
-	if guards := append(append(meshGuards, slotGuards...), nativeGuards...); len(guards) != 0 {
+	guards := append(preparedPins, meshGuards...)
+	guards = append(guards, slotGuards...)
+	guards = append(guards, nativeGuards...)
+	if len(guards) != 0 {
 		if _, err := s.readAuthorizedWorkRanges(ctx, request, keys, uniqueDevicePolicyGuards(guards), nil); err != nil {
 			return "", err
 		}

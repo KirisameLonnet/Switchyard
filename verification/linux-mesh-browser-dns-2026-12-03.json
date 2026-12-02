@@ -1,0 +1,108 @@
+{
+  "date": "2026-12-03",
+  "environment": {
+    "topology": "The existing three-node Linux mesh fixture in isolated Linux network namespaces with real WireGuard, TUN, HTTP peers and a native Dnsmasq systemd service.",
+    "controlPlane": "Real Ory, Chromium and etcd. The third node enrolled from the browser and discovered the signed route installation.",
+    "provisioning": "The fixture registered empty route pools and the ingress resolver profile. The browser created the objects, domain rule and policy publication."
+  },
+  "publication": {
+    "workId": "work-f17d13c256d674d92afdbbb1f00faa52a846fd2947556b56bc0c1d4a8d36b220",
+    "revision": "1",
+    "planHash": "12e2f201b1abfc8b1baf7b7a40b8b44331bce1a57894892b15d5986fa53f4948",
+    "observedPathGenerations": [
+      "2",
+      "3"
+    ],
+    "domainGroup": {
+      "tenantId": "tenant-a",
+      "libraryId": "library-bda4078addc96e69e64280d16d741830e3f6df89eec0640d9e4533ce19a154db",
+      "groupId": "domain-group-31a7432595760757a0b46e903efcfd88e0e3a4da966e430750853da43177d7c0",
+      "revision": "1",
+      "sha256": "15fb90aa1f3486686996b0e403b94d90104ed6ac8345cc6d20f41970b9675894"
+    },
+    "signedStageCount": 12,
+    "nativeReadback": [
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "66927bcd2ed8295415e73a84b7bb35bab7ecc5bd410ddeb74c88ef071bf3b4f2",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T19:03:43.313986127Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "a1078d0b37b4b966ca3e54d9df8282001bbaea7e2c573206701aeb9c4ec71a8f",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T19:03:37.98697863Z"
+      },
+      {
+        "nodeId": "node-77d03b29c818d759e6e1200f8525fae59d60584cb03f532c341132c0bc6688a8",
+        "namespaceId": "root",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "5eec4666a5f3cc072285eea585e3289eb42f1bbda944d0e0e8e1b21322b26eaa",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T19:03:29.932249682Z"
+      }
+    ],
+    "orderedActivation": [
+      {
+        "nodeId": "node-77d03b29c818d759e6e1200f8525fae59d60584cb03f532c341132c0bc6688a8",
+        "namespaceId": "root",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:02:34.96642406Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:02:37.5175101Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T19:03:38.73144625Z"
+      }
+    ]
+  },
+  "traffic": {
+    "firstIPv4Request": "Blocked before DNS resolution.",
+    "A": "203.0.113.80",
+    "AAAA": "2001:db8:80::50",
+    "installedSetTimeoutSeconds": 120,
+    "nativeSets": "The query from X populated both the IPv4 and IPv6 version-scoped nftables sets.",
+    "afterDNS": "X reached B on IPv4. Y used C TUN. The cross-client destination requests stayed blocked.",
+    "linkFailure": "After B to C was disconnected, the affected Y requests stayed blocked and the DNS-gated B path remained available.",
+    "probeOutput": [
+      "x -> 203.0.113.80: blocked",
+      "allowed.mesh.test TypeA &{[203 0 113 80]}",
+      "allowed.mesh.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+      "x -> 203.0.113.80: B",
+      "y -> 203.0.113.90: C",
+      "x -> 203.0.113.90: blocked",
+      "y -> 203.0.113.80: blocked",
+      "y -> 203.0.113.90: blocked",
+      "y -> 203.0.113.80: blocked",
+      "x -> 203.0.113.80: B"
+    ]
+  },
+  "fixtureHandling": "The initial resolver process and its input files were started too close together for native timestamp verification. Restarting the empty resolver established a newer process timestamp, and the same Work completed without replacing its policy or signed plan. The browser collected fresh signed state before the fixture copied its artifacts.",
+  "screenshot": "web/design-review/implementation/linux-mesh-dns-installation-real-api.png",
+  "limits": [
+    "IPv6 DNS answers and kernel membership were verified. This mesh fixture used IPv4 for forwarded packets.",
+    "This run covers a first Linux mesh DNS publication with an existing dedicated resolver, an explicitly prepared host pair and a suffix group.",
+    "The Linux DNS successor, withdrawal, full 15-client GNS3 acceptance and final design review are separate from this run."
+  ]
+}

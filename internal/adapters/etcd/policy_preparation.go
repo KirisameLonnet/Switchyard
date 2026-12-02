@@ -166,7 +166,7 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 			return empty, controller.RejectCompilation(err)
 		}
 		for i, ref := range refs {
-			group, guard, err := s.authorizedOpenWrtDNSGroup(ctx, r, ref)
+			group, guard, err := s.authorizedDNSDomainGroup(ctx, r, ref)
 			if err != nil {
 				return empty, err
 			}
@@ -182,7 +182,7 @@ func (s *Store) startPolicyPreparation(ctx context.Context, r controller.AtomicC
 			return empty, controller.RejectCompilation(err)
 		}
 		for _, ref := range pfRefs {
-			group, guard, err := s.authorizedOpenWrtDNSGroup(ctx, r, ref)
+			group, guard, err := s.authorizedDNSDomainGroup(ctx, r, ref)
 			if err != nil {
 				return empty, err
 			}

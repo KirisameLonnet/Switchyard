@@ -166,12 +166,12 @@ func TestDNSDomainGroupReferencesBridgeSourceVersionsAndPolicyDraft(t *testing.T
 	}
 	policyRef := lookup.Group.Version
 	nativePublication := controller.AtomicCommit{TenantID: scope.TenantID, ResourceID: resource, ActorID: owner, AuthorizationFence: fence}
-	_, dnsGuard, err := f.store.authorizedOpenWrtDNSGroup(f.ctx, nativePublication, policyRef)
+	_, dnsGuard, err := f.store.authorizedDNSDomainGroup(f.ctx, nativePublication, policyRef)
 	if err != nil || len(dnsGuard.KeyBytes()) == 0 {
 		t.Fatalf("authorized native release could not pin historical DNS version: %v", err)
 	}
 	nativePublication.ActorID = policyEditor
-	if _, _, err := f.store.authorizedOpenWrtDNSGroup(f.ctx, nativePublication, policyRef); !errors.Is(err, controller.ErrPlanRejected) {
+	if _, _, err := f.store.authorizedDNSDomainGroup(f.ctx, nativePublication, policyRef); !errors.Is(err, controller.ErrPlanRejected) {
 		t.Fatalf("native release accepted unauthorized DNS version: %v", err)
 	}
 	makeDraft := func(group domain.DNSGroupVersion) []byte {
@@ -193,7 +193,7 @@ func TestDNSDomainGroupReferencesBridgeSourceVersionsAndPolicyDraft(t *testing.T
 	bad := policyRef
 	bad.Digest = strings.Repeat("0", 64)
 	nativePublication.ActorID = owner
-	if _, _, err := f.store.authorizedOpenWrtDNSGroup(f.ctx, nativePublication, bad); !errors.Is(err, controller.ErrPlanRejected) {
+	if _, _, err := f.store.authorizedDNSDomainGroup(f.ctx, nativePublication, bad); !errors.Is(err, controller.ErrPlanRejected) {
 		t.Fatalf("native release accepted forged DNS group digest: %v", err)
 	}
 	update.DraftJson = makeDraft(bad)

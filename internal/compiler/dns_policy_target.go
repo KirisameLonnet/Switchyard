@@ -35,6 +35,11 @@ func ValidateDNSPolicyTarget(analysis domain.IntentAnalysis, backend, nodeID str
 }
 
 func validateDNSForRelease(analysis domain.IntentAnalysis, version string, capabilities domain.Snapshot) error {
+	if version == MixedRouteReleaseCompilerV3 && !analysis.OpenWrtDNSWithdrawn {
+		// The staged mesh lowerer verifies every predicate against the frozen
+		// groups, the configured resolver and the verified ingress path.
+		return nil
+	}
 	if version == OPNsensePolicyReleaseCompiler && !analysis.OpenWrtDNSWithdrawn {
 		var c OPNsensePolicyCapabilities
 		if decodeCanonicalArtifact(capabilities.Content, &c) && c.SchemaVersion == OPNsensePolicyCapabilitiesSchema && ValidOPNsenseDNSResolver(c.Preparation.Program.Model) {
