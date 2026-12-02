@@ -11,6 +11,17 @@ import (
 	"switchyard/internal/domain"
 )
 
+func enrolledStagePlatform(platform domain.NodeEnrollmentPlatform) compiler.RoutePlatform {
+	switch platform {
+	case domain.NodeEnrollmentLinux:
+		return compiler.RoutePlatformLinux
+	case domain.NodeEnrollmentOPNsense:
+		return compiler.RoutePlatformOPNsense
+	default:
+		return ""
+	}
+}
+
 // enrolledStageSigners is called with scopes from a verified staged release.
 // It augments signature lookup without changing the recovery authority head.
 func (s *Store) enrolledStageSigners(ctx context.Context, tenant string, scopes []compiler.StagedRouteScope, historical bool) (*Store, error) {
@@ -25,14 +36,12 @@ func (s *Store) enrolledStageSigners(ctx context.Context, tenant string, scopes 
 		if _, static := s.writer.head.routedSigner(nodeScope); static {
 			continue
 		}
-		if scope.Platform != compiler.RoutePlatformLinux {
-			return nil, domain.ErrNodeEnrollmentDenied
-		}
 		node, pins, err := s.nodeEnrollmentForScope(ctx, nodeScope)
 		if err != nil {
 			return nil, err
 		}
-		if node.Authority != s.IdentityAuthority() || node.Spec.Platform != domain.NodeEnrollmentLinux ||
+		platform := enrolledStagePlatform(node.Spec.Platform)
+		if node.Authority != s.IdentityAuthority() || platform == "" || platform != scope.Platform ||
 			!historical && node.State(time.Now()) != "connected" {
 			return nil, domain.ErrNodeEnrollmentDenied
 		}
@@ -75,13 +84,14 @@ func (s *Store) EnrolledRouteStageStore(ctx context.Context, scope domain.NodeRe
 	if err != nil {
 		return nil, err
 	}
-	if node.Scope != scope || node.Authority != s.IdentityAuthority() || node.Spec.Platform != domain.NodeEnrollmentLinux ||
+	platform := enrolledStagePlatform(node.Spec.Platform)
+	if node.Scope != scope || node.Authority != s.IdentityAuthority() || platform == "" ||
 		node.State(time.Now()) != "connected" || node.CurrentCertificate.SHA256() != certificate {
 		return nil, domain.ErrNodeEnrollmentDenied
 	}
 	head := s.writer.head
 	head.RoutedSigners = append(slices.Clone(head.RoutedSigners), node.ReceiptSigner())
-	return s.stageStoreForAssignment(ctx, scope, head, guards)
+	return s.stageStoreForAssignment(ctx, scope, head, guards, platform)
 }
 
 // StaticRouteStageStore gives a configured node access to established
@@ -90,11 +100,11 @@ func (s *Store) StaticRouteStageStore(ctx context.Context, scope domain.NodeReco
 	if _, static := s.writer.head.routedSigner(scope); !static {
 		return nil, domain.ErrNodeEnrollmentDenied
 	}
-	return s.stageStoreForAssignment(ctx, scope, s.writer.head, nil)
+	return s.stageStoreForAssignment(ctx, scope, s.writer.head, nil, "")
 }
 
 func (s *Store) stageStoreForAssignment(ctx context.Context, scope domain.NodeRecoveryScope, head WriterHead,
-	guards []clientv3.Cmp,
+	guards []clientv3.Cmp, platform compiler.RoutePlatform,
 ) (*Store, error) {
 	key := routeStageAssignmentKey(s.root, scope)
 	view, err := s.txn(ctx).If(guards...).Then(clientv3.OpGet(key)).Commit()
@@ -115,6 +125,9 @@ func (s *Store) stageStoreForAssignment(ctx context.Context, scope domain.NodeRe
 	assigned, err := readStagedRouteAssignmentForHead(row, head, scope, s.writer.digest)
 	if err != nil {
 		return nil, domain.ErrRouteStagePermit
+	}
+	if platform != "" && assigned.Assignment.Platform != string(platform) {
+		return nil, domain.ErrNodeEnrollmentDenied
 	}
 	r := assigned.Assignment.Release
 	publication, err := s.pinRoutedRelease(ctx, stagedReleaseKeys(s.root, scope.TenantID, r), r.Revision, r.InputGeneration,

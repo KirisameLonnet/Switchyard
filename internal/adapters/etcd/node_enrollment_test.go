@@ -31,11 +31,25 @@ import (
 )
 
 func TestNodeEnrollmentGrantsSignedInventoryAndRotates(t *testing.T) {
+	for _, platform := range []domain.NodeEnrollmentPlatform{domain.NodeEnrollmentLinux, domain.NodeEnrollmentOPNsense} {
+		t.Run(string(platform), func(t *testing.T) {
+			testNodeEnrollmentGrantsSignedInventoryAndRotates(t, platform)
+		})
+	}
+}
+
+func testNodeEnrollmentGrantsSignedInventoryAndRotates(t *testing.T, platform domain.NodeEnrollmentPlatform) {
+	t.Helper()
 	f := newInventoryAuthorityFixture(t)
+	stagePlatform, otherPlatform := compiler.RoutePlatformLinux, compiler.RoutePlatformOPNsense
+	if platform == domain.NodeEnrollmentOPNsense {
+		f.source.Kind = domain.InventoryOPNsenseConfigd
+		stagePlatform, otherPlatform = otherPlatform, stagePlatform
+	}
 	const actor = "enrollment-admin"
 	tenant := f.scope.TenantID
 	fence := publishEnrollmentGrant(t, f, actor)
-	want := domain.NodeEnrollmentSpec{TenantID: tenant, Alias: "Dynamic router", NamespaceID: "root", Platform: domain.NodeEnrollmentLinux, OperationID: uuid.NewString()}
+	want := domain.NodeEnrollmentSpec{TenantID: tenant, Alias: "Dynamic router", NamespaceID: "root", Platform: platform, OperationID: uuid.NewString()}
 	tokenHash := strings.Repeat("a", 64)
 	created, createdNew, err := f.store.CreateNodeEnrollment(f.ctx, actor, fence, want, tokenHash)
 	if err != nil || !createdNew || created.State(time.Now()) != "waiting" {
@@ -62,14 +76,14 @@ func TestNodeEnrollmentGrantsSignedInventoryAndRotates(t *testing.T) {
 	if _, err := redeem(f.ctx, domain.NodeEnrollmentOpenWrt, tokenHash); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
 		t.Fatalf("incorrect platform accepted: %v", err)
 	}
-	if _, err := redeem(f.ctx, domain.NodeEnrollmentLinux, strings.Repeat("b", 64)); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+	if _, err := redeem(f.ctx, platform, strings.Repeat("b", 64)); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
 		t.Fatalf("wrong credential accepted: %v", err)
 	}
-	first, err := redeem(f.ctx, domain.NodeEnrollmentLinux, tokenHash)
+	first, err := redeem(f.ctx, platform, tokenHash)
 	if err != nil || first.CurrentCertificate == nil || first.ReceiptPublicKey != receiptPublic {
 		t.Fatalf("certificate not admitted: %v", err)
 	}
-	retry, err := redeem(f.ctx, domain.NodeEnrollmentLinux, tokenHash)
+	retry, err := redeem(f.ctx, platform, tokenHash)
 	if err != nil || retry.CurrentCertificate == nil || !bytes.Equal(first.CurrentCertificate.DER, retry.CurrentCertificate.DER) {
 		t.Fatalf("certificate retry changed certificate: %v", err)
 	}
@@ -94,7 +108,7 @@ func TestNodeEnrollmentGrantsSignedInventoryAndRotates(t *testing.T) {
 	if err != nil || view.Freshness != domain.InventoryFresh {
 		t.Fatalf("dynamic observation not readable: %v", err)
 	}
-	scope := stageProjectionScope(first.Scope, string(compiler.RoutePlatformLinux))
+	scope := stageProjectionScope(first.Scope, string(stagePlatform))
 	stageStore, err := f.store.enrolledStageSigners(f.ctx, tenant, []compiler.StagedRouteScope{scope}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +117,10 @@ func TestNodeEnrollmentGrantsSignedInventoryAndRotates(t *testing.T) {
 	_, globallyTrusted := f.store.writer.head.routedSigner(first.Scope)
 	if !found || signer != first.ReceiptSigner() || globallyTrusted || stageStore.writer.digest != f.store.writer.digest {
 		t.Fatal("staged receipt key was not restricted to the verified release")
+	}
+	if _, err := f.store.enrolledStageSigners(f.ctx, tenant,
+		[]compiler.StagedRouteScope{stageProjectionScope(first.Scope, string(otherPlatform))}, false); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		t.Fatalf("enrolled worker was accepted as another platform: %v", err)
 	}
 	if _, err := f.store.EnrolledRouteStageStore(f.ctx, first.Scope, fingerprint); !errors.Is(err, domain.ErrRouteStageNotIssued) {
 		t.Fatalf("enrolled worker without an assignment: %v", err)

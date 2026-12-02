@@ -59,16 +59,10 @@ func discoverEnrolledOPNsenseProfile(ctx context.Context, state localEnrollmentS
 	challenge domain.DevicePolicyTargetChallenge,
 ) (enrolledPolicyConfig, error) {
 	var empty enrolledPolicyConfig
-	connection, err := discoverEnrolledManagementConnection(ctx, state, credential)
+	management, err := discoverEnrolledOPNsenseManagement(ctx, state, credential)
 	if err != nil {
 		return empty, err
 	}
-	device, err := opnsense.ManagementDevice(ctx, connection.endpoint.Addr())
-	if err != nil {
-		return empty, err
-	}
-	management := opnsense.ManagementPath{Device: device, Source: connection.source, Endpoint: connection.endpoint,
-		TLSName: connection.name, CAPEM: state.CAPEM, PeerKeyDigest: connection.peerDigest, ClientCertificate: connection.certificate}
 	var root uint32
 	observed, err := (agent.OPNsenseInventoryCollector{ExpectedJailID: &root, DiscoverClients: true}).Collect(ctx)
 	if err != nil || observed.Clients == nil {
@@ -96,6 +90,19 @@ func discoverEnrolledOPNsenseProfile(ctx context.Context, state localEnrollmentS
 		return empty, err
 	}
 	return enrolledPolicyConfig{ResourceID: challenge.ResourceID, OPNsenseModel: &model, OPNsenseManagement: &management}, nil
+}
+
+func discoverEnrolledOPNsenseManagement(ctx context.Context, state localEnrollmentState, credential *v1.NodeCredential) (opnsense.ManagementPath, error) {
+	connection, err := discoverEnrolledManagementConnection(ctx, state, credential)
+	if err != nil {
+		return opnsense.ManagementPath{}, err
+	}
+	device, err := opnsense.ManagementDevice(ctx, connection.endpoint.Addr())
+	if err != nil {
+		return opnsense.ManagementPath{}, err
+	}
+	return opnsense.ManagementPath{Device: device, Source: connection.source, Endpoint: connection.endpoint,
+		TLSName: connection.name, CAPEM: state.CAPEM, PeerKeyDigest: connection.peerDigest, ClientCertificate: connection.certificate}, nil
 }
 
 func enrolledOPNsenseModel(scope domain.NodeRecoveryScope, anchor opnsense.EnrollmentPolicyAnchor, gateways []domain.OPNsenseGateway,

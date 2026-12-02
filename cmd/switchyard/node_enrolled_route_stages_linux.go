@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"google.golang.org/protobuf/encoding/protojson"
-
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
 	"switchyard/internal/compiler"
@@ -107,38 +105,15 @@ func enrolledInventoryCollectorConfig(directory string, platform v1.NodeEnrollme
 	return nativeInventoryInspectionConfig(raw)
 }
 
-func runEnrolledRouteStages(ctx context.Context, directory string) {
-	last := make(map[domain.NativeStage]nodeStageEvent)
-	encoder := json.NewEncoder(os.Stdout)
-	for ctx.Err() == nil {
-		pollEnrolledRouteStages(ctx, directory, last, encoder)
-		waitRoutedRetry(ctx, 5*time.Second)
+func enrolledRouteStageConfig(_ context.Context, directory string, state localEnrollmentState, _ *v1.NodeCredential,
+	scope domain.NodeRecoveryScope,
+) (nodeStageFollowConfig, bool) {
+	if state.Platform != string(domain.NodeEnrollmentLinux) {
+		return nodeStageFollowConfig{}, false
 	}
-}
-
-func pollEnrolledRouteStages(ctx context.Context, directory string, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder) {
 	profile, err := readEnrolledRouteProfile(directory)
 	if err != nil || profile == nil {
-		return
+		return nodeStageFollowConfig{}, false
 	}
-	state, err := loadEnrollmentState(directory)
-	if err != nil {
-		return
-	}
-	defer clear(state.TLSPrivateKey)
-	defer clear(state.ReceiptPrivateKey)
-	defer clear(state.NextTLSPrivateKey)
-	credential := &v1.NodeCredential{}
-	if state.Platform != string(domain.NodeEnrollmentLinux) || len(state.ReceiptPrivateKey) != ed25519.PrivateKeySize ||
-		protojson.Unmarshal(state.Credential, credential) != nil || state.checkCredential(credential, state.TLSPrivateKey) != nil {
-		return
-	}
-	connection, err := state.connect(credential)
-	if err != nil {
-		return
-	}
-	defer connection.Close()
-	scope := domain.NodeRecoveryScope{TenantID: state.Tenant, NodeID: credential.GetNodeId(), NamespaceID: credential.GetNamespaceId()}
-	config := linuxRouteStageFollowConfig(scope, profile.RoutedExecutor)
-	_ = followNodeRouteStagePass(ctx, v1.NewRoutedReceiptServiceClient(connection), config, ed25519.PrivateKey(state.ReceiptPrivateKey), last, encoder)
+	return linuxRouteStageFollowConfig(scope, profile.RoutedExecutor), true
 }

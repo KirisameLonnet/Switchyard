@@ -28,28 +28,48 @@ func runNodeOPNsenseFollowStages(args []string, out io.Writer) error {
 		if readAuthorizeInput(path, &config, 128<<10) != nil {
 			return nodeStageFollowConfig{}, domain.ErrRouteStagePermit
 		}
-		handlers := []nodeStageHandler{
-			{domain.PrepareEgress, agent.PrepareOPNsenseRouteEgress, agent.RefreshOPNsenseRouteEgress},
-			{domain.PrepareReturn, agent.PrepareOPNsenseRouteReturn, agent.RefreshOPNsenseRouteReturn},
-			{domain.ProtectIngress, agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress},
-		}
-		result := nodeStageFollowConfig{authority: config.Authority, scope: config.Scope, receiver: config.Receiver, platform: "opnsense"}
+		var management *opnsense.ManagementPath
 		if managementPath != "" {
-			var management opnsense.ManagementPath
-			if readAuthorizeInput(managementPath, &management, 128<<10) != nil {
+			management = &opnsense.ManagementPath{}
+			if readAuthorizeInput(managementPath, management, 128<<10) != nil {
 				return nodeStageFollowConfig{}, opnsense.ErrManagementPath
 			}
-			handlers = append(handlers, opnsenseActivationStageHandler(management))
-			result.guard = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
-				return reportOPNsenseRouteGuard(ctx, receiver, permit, key, io.Discard)
-			}
-			result.protect = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) (string, error) {
-				return changeOPNsenseStageGuard(ctx, receiver, management, permit, key, "protect")
-			}
 		}
-		result.handlers = handlers
+		result := opnsenseRouteStageFollowConfig(config.Scope, management)
+		result.authority, result.receiver = config.Authority, config.Receiver
 		return result, nil
 	})
+}
+
+func enrolledRouteStageConfig(ctx context.Context, _ string, state localEnrollmentState, credential *v1.NodeCredential,
+	scope domain.NodeRecoveryScope,
+) (nodeStageFollowConfig, bool) {
+	if state.Platform != string(domain.NodeEnrollmentOPNsense) || scope.NamespaceID != "root" || agent.VerifyOPNsenseRecoveryWatch() != nil {
+		return nodeStageFollowConfig{}, false
+	}
+	management, err := discoverEnrolledOPNsenseManagement(ctx, state, credential)
+	if err != nil {
+		return nodeStageFollowConfig{}, false
+	}
+	return opnsenseRouteStageFollowConfig(scope, &management), true
+}
+
+func opnsenseRouteStageFollowConfig(scope domain.NodeRecoveryScope, management *opnsense.ManagementPath) nodeStageFollowConfig {
+	result := nodeStageFollowConfig{scope: scope, platform: "opnsense", handlers: []nodeStageHandler{
+		{domain.PrepareEgress, agent.PrepareOPNsenseRouteEgress, agent.RefreshOPNsenseRouteEgress},
+		{domain.PrepareReturn, agent.PrepareOPNsenseRouteReturn, agent.RefreshOPNsenseRouteReturn},
+		{domain.ProtectIngress, agent.ProtectOPNsenseRouteIngress, agent.RefreshOPNsenseRouteIngress},
+	}}
+	if management != nil {
+		result.handlers = append(result.handlers, opnsenseActivationStageHandler(*management))
+		result.guard = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
+			return reportOPNsenseRouteGuard(ctx, receiver, permit, key, io.Discard)
+		}
+		result.protect = func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) (string, error) {
+			return changeOPNsenseStageGuard(ctx, receiver, *management, permit, key, "protect")
+		}
+	}
+	return result
 }
 
 func opnsenseActivationStageHandler(management opnsense.ManagementPath) nodeStageHandler {

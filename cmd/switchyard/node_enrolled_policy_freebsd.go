@@ -24,8 +24,6 @@ import (
 	"switchyard/internal/platform/opnsense"
 )
 
-func runEnrolledRouteStages(context.Context, string) {}
-
 func pollEnrolledLinuxDevicePolicy(context.Context, string, v1.RoutedReceiptServiceClient, domain.NodeRecoveryScope,
 	string, domain.PolicyPreparationAdmission, []string, ed25519.PrivateKey, *enrolledPolicyProof, *enrolledPolicyProof,
 ) {

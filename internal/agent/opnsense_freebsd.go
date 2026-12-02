@@ -116,10 +116,6 @@ func ApplyOPNsenseGateway(ctx context.Context, management opnsense.ManagementPat
 		return empty, err
 	}
 	defer journal.close()
-	policy, policyErr := readOPNsensePolicy(journal)
-	if policyErr != nil || policy.Phase != "" && policy.Phase != "restored" {
-		return empty, ErrOPNsenseNode
-	}
 	return applyOPNsenseGatewayLocked(ctx, journal, management, assignment, expiry, authorize)
 }
 
@@ -127,6 +123,12 @@ func applyOPNsenseGatewayLocked(ctx context.Context, journal *nodeJournal, manag
 	assignment OPNsenseAssignment, expiry time.Time, authorize func(context.Context) (OPNsenseAssignment, error),
 ) (OPNsenseInstallResult, error) {
 	var empty OPNsenseInstallResult
+	// The recovery service checks the policy journal before the gateway
+	// journal. Both gateway entry points must share this exclusion.
+	policy, err := readOPNsensePolicy(journal)
+	if err != nil || policy.Phase != "" && policy.Phase != "restored" {
+		return empty, errors.Join(ErrOPNsenseNode, err)
+	}
 	p := assignment.Permit
 	verifyAssignment := func() error {
 		current, err := authorize(ctx)
