@@ -22,6 +22,7 @@ import (
 	"switchyard/internal/domain"
 	"switchyard/internal/service/browserwrite"
 	"switchyard/internal/service/inventory"
+	"switchyard/internal/service/planerror"
 )
 
 const topologyPathPrepare = "/v1/topology-path:prepare"
@@ -90,6 +91,12 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 				return kerrors.New(http.StatusGatewayTimeout, "TOPOLOGY_PREPARATION_EXPIRED", "The exit node did not report in time")
 			}
 			if job.State == "failed" {
+				if job.FailureCode == domain.PolicyPreparationOpenWrtForwarding {
+					return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{
+						Code:    domain.PolicyPreparationOpenWrtForwarding,
+						Details: "the OpenWrt tunnel does not have a verified native forwarding zone for this exit",
+					}))
+				}
 				return topologyPathError(controller.ErrPlanRejected)
 			}
 			path.State, path.Reason, path.VerifiedUntil = "preparing", "terminal-preparation-pending", job.ExpiresAt

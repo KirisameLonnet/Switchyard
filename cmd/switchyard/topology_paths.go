@@ -267,7 +267,8 @@ func pendingOpenWrtTerminal(request compiler.ObservedTopologyRequest, approach c
 			p := domain.OpenWrtMeshPreparation{SubjectID: request.SubjectID, EgressID: egress.EgressID, IngressNetwork: approach.IngressNetwork,
 				EgressNetwork: egress.Evidence.NativeName, PeerDigest: approach.PeerDigest, Source: packet.Source.First,
 				Destination: packet.Destination.First, Gateway: gateway, Table: path.RoutingTable,
-				Protocol: uint8(packet.Protocols[0]), Port: packet.Ports.First, MaxPacketBytes: approach.MaxPacketBytes}
+				Protocol: uint8(packet.Protocols[0]), Port: packet.Ports.First, MaxPacketBytes: approach.MaxPacketBytes,
+				VerifyFW4Forwarding: true}
 			if p.Valid() {
 				return &p
 			}

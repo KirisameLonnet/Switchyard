@@ -57,7 +57,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	if err != nil {
 		return empty, err
 	}
-	_, operation, err := compiler.VerifyStagedRouteNodeArtifact(base.record.Projection, scope.TenantID,
+	artifact, operation, err := compiler.VerifyStagedRouteNodeArtifact(base.record.Projection, scope.TenantID,
 		stageProjectionScope(scope, assignment.Platform), stage, release.PlanHash)
 	if err != nil {
 		return empty, domain.ErrRouteStagePermit
@@ -84,6 +84,7 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 	now := time.Now()
 	conditions := append(base.conditions, publication.conditions...)
 	conditions = append(conditions, deps.conditions...)
+	var rearmEligibility routedDependencyChecks
 	for i, key := range names {
 		conditions = append(conditions, recordCondition(key, rows[i]))
 	}
@@ -112,8 +113,13 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		old, ok := s.readPreviousRouteStage(ctx, assignment, rows[0])
 		expiry, _ := time.Parse(time.RFC3339Nano, old.Permit.ExpiresAt)
 		replacing := s.newerRouteStage(ctx, assignment, target, old.Permit)
-		if !ok || old.Permit.AttemptFence == math.MaxUint64 || rows[2] != nil ||
+		if !ok || old.Permit.AttemptFence == math.MaxUint64 ||
 			!replacing && (old.Permit.Assignment != assignment || old.Permit.Target != target || now.Before(expiry)) {
+			return empty, domain.ErrRouteStagePermit
+		}
+		rearm := rows[2] != nil
+		if rearm && (replacing || !renewablePFProtection(old.Permit) || !supportsRearmingPFProtection(artifact) ||
+			operationID != scheduledRouteStageID(assignment, target, old.Permit.AttemptFence+1)) {
 			return empty, domain.ErrRouteStagePermit
 		}
 		oldHistory := routeStageOperationKey(s.root, scope, old.Permit.OperationID)
@@ -123,7 +129,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 			return empty, domain.ErrRouteStagePermit
 		}
 		proof, err := transactionReads(checked.Responses, 2)
-		if err != nil || !sameDurableAssignment(rows[0], proof[0]) || !immutableKV(proof[0]) || !replacing && proof[1] != nil {
+		if err != nil || !sameDurableAssignment(rows[0], proof[0]) || !immutableKV(proof[0]) ||
+			!replacing && !rearm && proof[1] != nil || rearm && !sameDurableAssignment(rows[2], proof[1]) {
 			return empty, domain.ErrRouteStagePermit
 		}
 		if proof[1] != nil {
@@ -138,6 +145,25 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 			signed, valid := readSignedRouteStage(proof[1], historyHead)
 			if !valid || !signed.Receipt.Permit.Equal(old.Permit) || !immutableKV(proof[1]) || proof[1].ModRevision <= proof[0].ModRevision {
 				return empty, domain.ErrRouteStagePermit
+			}
+			if rearm {
+				observedAt := signed.Receipt.ObservedAt
+				if rows[3] != nil {
+					sample, err := readRouteStageObservation(rows[3], rows[2], signed, historyHead)
+					if err != nil {
+						return empty, err
+					}
+					observedAt = sample.Observation.ObservedAt
+				}
+				if _, fresh := routeStageFreshness(observedAt, now); fresh {
+					return empty, ErrRoutedDependency
+				}
+				eligibility, err := s.pinUnconsumedProtection(ctx, old.Permit, publication.raw, now)
+				if err != nil {
+					return empty, err
+				}
+				rearmEligibility = eligibility
+				conditions = append(conditions, eligibility.conditions...)
 			}
 		}
 		conditions = append(conditions, recordCondition(oldHistory, proof[0]), recordCondition(oldReceipt, proof[1]))
@@ -157,6 +183,9 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, ErrRoutedDependency
 	}
 	permit.IssuedAt, permit.ExpiresAt = now.UTC().Format(time.RFC3339Nano), now.Add(lifetime).UTC().Format(time.RFC3339Nano)
+	if !rearmEligibility.fresh() {
+		return empty, ErrRoutedDependency
+	}
 	if _, _, err := compiler.VerifyStagedRoutePermit(base.record.Projection, permit, time.Now()); err != nil || !deps.fresh() {
 		return empty, domain.ErrRouteStagePermit
 	}
@@ -176,6 +205,13 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 		return empty, domain.ErrRouteStagePermit
 	}
 	return permit, nil
+}
+
+func renewablePFProtection(permit domain.RouteStagePermit) bool {
+	return permit.Target.Stage == domain.ProtectIngress && permit.Target.Platform == string(compiler.RoutePlatformOPNsense) &&
+		permit.Assignment.Fence == 1 && permit.Assignment.ExpectedRevision == 0 &&
+		domain.EnrolledPolicyTargetResourceID(permit.Target.Scope) != "" &&
+		permit.OperationID == scheduledRouteStageID(permit.Assignment, permit.Target, permit.AttemptFence)
 }
 
 type pinnedRouteStageAssignment struct {

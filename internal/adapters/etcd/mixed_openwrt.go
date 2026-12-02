@@ -85,7 +85,8 @@ func (s *Store) loadMeshOpenWrtPreparation(ctx context.Context, req controller.A
 	}
 	var policy compiler.OpenWrtPolicyCapabilities
 	if json.Unmarshal(capabilities, &policy) != nil || !policy.EnrolledExecutionVerified ||
-		policy.Model.NodeID != scope.NodeID || policy.Model.NamespaceID != scope.NamespaceID || policy.Model.OwnerTenant != scope.TenantID {
+		policy.Model.NodeID != scope.NodeID || policy.Model.NamespaceID != scope.NamespaceID || policy.Model.OwnerTenant != scope.TenantID ||
+		len(policy.Preparation.Candidate.Paths) != 1 || !policy.Preparation.Candidate.Paths[0].VerifyFW4Forwarding {
 		return empty, nil, preparationRequired()
 	}
 	return policy, pins, nil

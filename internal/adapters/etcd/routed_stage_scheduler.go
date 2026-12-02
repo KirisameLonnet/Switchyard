@@ -33,11 +33,11 @@ func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymen
 	var blocked error
 	stages := [...]domain.NativeStage{domain.PrepareEgress, domain.PrepareReturn, domain.ProtectIngress, domain.ActivateIngress}
 	for _, phase := range stages {
-		_, step, err := compiler.VerifyStagedRouteNodeArtifact(projection.record.Projection, work.TenantID, activation.Scope, phase, work.PlanHash)
+		artifact, step, err := compiler.VerifyStagedRouteNodeArtifact(projection.record.Projection, work.TenantID, activation.Scope, phase, work.PlanHash)
 		if err != nil {
 			return false, err
 		}
-		ready, err := s.reconcileRouteStage(ctx, assigned, step.Local.Identity(work.TenantID))
+		ready, err := s.reconcileRouteStage(ctx, assigned, step.Local.Identity(work.TenantID), supportsRearmingPFProtection(artifact))
 		if err != nil {
 			blocked = err
 		}
@@ -48,7 +48,7 @@ func (s *Store) reconcileRouteStages(ctx context.Context, target routedDeploymen
 	return activated, blocked
 }
 
-func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.RouteStageAssignment, target domain.RouteStageIdentity) (bool, error) {
+func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.RouteStageAssignment, target domain.RouteStageIdentity, rearmPF bool) (bool, error) {
 	permitKey := routeStagePermitKey(s.root, target)
 	readyKey := routeStageReadyKey(s.root, target, assignment.Fence)
 	names := []string{permitKey, readyKey}
@@ -72,13 +72,13 @@ func (s *Store) reconcileRouteStage(ctx context.Context, assignment domain.Route
 		}
 		if current.Assignment == assignment && current.Target == target {
 			confirmed, err := s.checkScheduledRouteStage(ctx, current, names, rows)
-			if confirmed || err != nil {
+			if err != nil || confirmed && (!rearmPF || !renewablePFProtection(current)) {
 				return confirmed, err
 			}
 			// Respect a manually issued attempt until its own bound expires.
 			expiry, _ := time.Parse(time.RFC3339Nano, current.ExpiresAt)
 			if time.Now().Before(expiry) || current.OperationID != scheduledRouteStageID(assignment, target, current.AttemptFence) {
-				return false, nil
+				return confirmed, nil
 			}
 		} else if !s.newerRouteStage(ctx, assignment, target, current) {
 			return false, ErrRoutedSchedule

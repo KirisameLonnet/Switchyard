@@ -55,6 +55,27 @@
     "opnsenseProtectionReadback": "恢复至原配置，原保护回报已过期。尚无同一 Work 的新保护回报。",
     "endToEndTrafficVerified": false
   },
+  "samePublicationRecovery": {
+    "verifiedAt": "2026-12-02T23:03:16Z",
+    "revision": "1",
+    "opnsenseProtectionAttemptBefore": 1,
+    "opnsenseProtectionAttemptAfter": 2,
+    "historicalReceiptsRetained": true,
+    "confirmedStageCount": 12,
+    "activationOrder": ["OpenWrt", "Linux", "OPNsense"],
+    "installationPhase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+    "businessPolicyResubmitted": false
+  },
+  "wanTrafficComparison": {
+    "verifiedAt": "2026-12-02T23:05:13Z",
+    "client": "公司设备 1",
+    "destination": "203.0.113.10:80/TCP",
+    "original": "命中入口 PF 和出口规则，未接入转发区的隧道被现有 fw4 拒绝。",
+    "isolatedControl": "仅在 GNS3 临时将隧道接入原有转发区。真实网站返回成功并记录宿舍 WAN 源地址 192.0.2.2。",
+    "restored": "临时规则已移除，复测重新出现原拒绝。UCI 保持原配置。",
+    "openWrtExactRulePacketsBefore": 1,
+    "openWrtExactRulePacketsAfter": 7
+  },
   "recordSha256": {
     "browserPath": "cfcab89ff6d20a280563c8b527657828bb68d5fba7a9ce130e55382b7a6ed4bd",
     "nodePreparationJobs": "3f51cf6a0de106cf2da7d9664d8e00562085fe75f2f39f28d49bfc9e59dd73f9",
@@ -66,7 +87,10 @@
     "browserPublication": "48a798c6df10971924c06d7b9572b786e86c91c22b05c6f0fdc35ecefe4ef96a",
     "installBeforeAutomaticDiscovery": "b61a353c54b8120cacedd8a06119f5ec3b159ed858da492db4986b335c3d0967",
     "installAfterOpenWrtActivation": "f4c6640ec20a3f958b45edc239e8b55bc2680a18b46ac287450d4a822ae60aca",
-    "partialInstallationScreenshot": "57c8429d6687b7110bc1f786c96123ebfb717bc7f31e8d05da7af6f65aea66d5"
+    "partialInstallationScreenshot": "57c8429d6687b7110bc1f786c96123ebfb717bc7f31e8d05da7af6f65aea66d5",
+    "samePublicationRecovery": "e17c87e26c3041d53885f5d3700bc6319f0d4b615823b94ac968701ebb59a978",
+    "recoveryScreenshot": "96cefe3c5d2d161ce520c1086c3cbf2f3f7c69e2d0b590d363dceffb64d05796",
+    "wanTrafficComparison": "fd8ec9dd11cd847e42feff9cd1b0c08cbb59f4ac0bd6470d0d38703646fc5eed"
   },
-  "scope": "证明既有链路上的正返路径、真实 OpenWrt 终端预检及浏览器发布。安装记录核实 10 个阶段完成，包括 OpenWrt 终端激活。Linux 和 OPNsense 激活、断链保护及发布后的流量待验收。"
+  "scope": "证明既有链路上的正返路径、浏览器发布、同一提交恢复及全部 12 个阶段签名。受控防火墙对照证明宿舍 WAN 真实流量和原生拒绝原因。正常持久拓扑下的重新预览发布、断链保护及跨站家宽流量仍待验收。"
 }

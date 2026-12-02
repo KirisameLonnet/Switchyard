@@ -2,21 +2,24 @@ package domain
 
 import "net/netip"
 
+const PolicyPreparationOpenWrtForwarding = "openwrt-forwarding-zone-unavailable"
+
 // OpenWrtMeshPreparation is the exact terminal that an already observed
 // upstream path requires. The OpenWrt node rechecks it using netifd and fw4.
 type OpenWrtMeshPreparation struct {
-	SubjectID      string     `json:"subjectId"`
-	EgressID       string     `json:"egressId"`
-	IngressNetwork string     `json:"ingressNetwork"`
-	EgressNetwork  string     `json:"egressNetwork"`
-	PeerDigest     string     `json:"peerPublicKeySha256"`
-	Source         netip.Addr `json:"source"`
-	Destination    netip.Addr `json:"destination"`
-	Gateway        netip.Addr `json:"gateway"`
-	Table          uint32     `json:"table"`
-	Protocol       uint8      `json:"protocol"`
-	Port           uint16     `json:"port"`
-	MaxPacketBytes uint32     `json:"maxPacketBytes,omitempty"`
+	SubjectID           string     `json:"subjectId"`
+	EgressID            string     `json:"egressId"`
+	IngressNetwork      string     `json:"ingressNetwork"`
+	EgressNetwork       string     `json:"egressNetwork"`
+	PeerDigest          string     `json:"peerPublicKeySha256"`
+	Source              netip.Addr `json:"source"`
+	Destination         netip.Addr `json:"destination"`
+	Gateway             netip.Addr `json:"gateway"`
+	Table               uint32     `json:"table"`
+	Protocol            uint8      `json:"protocol"`
+	Port                uint16     `json:"port"`
+	MaxPacketBytes      uint32     `json:"maxPacketBytes,omitempty"`
+	VerifyFW4Forwarding bool       `json:"verifyFw4Forwarding,omitempty"`
 }
 
 func (p OpenWrtMeshPreparation) Valid() bool {

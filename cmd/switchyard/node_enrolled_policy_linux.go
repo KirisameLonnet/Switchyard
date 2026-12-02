@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"switchyard/internal/agent"
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
+	"switchyard/internal/platform/openwrt"
 )
 
 func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain.NodeRecoveryScope, options enrolledPolicyConfig) (policyPreparationExecutor, enrolledTargetPreflight, error) {
@@ -47,6 +49,9 @@ func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain
 				return nil, "unsupported-capability"
 			}
 			facts, err := agent.PrepareOpenWrtMeshTerminal(ctx, job, resolved, *options.OpenWrtManagement)
+			if errors.Is(err, openwrt.ErrMeshForwarding) {
+				return nil, domain.PolicyPreparationOpenWrtForwarding
+			}
 			if err != nil || facts.Model.Lease != *lease {
 				fmt.Fprintln(os.Stderr, "node OpenWrt terminal preflight failed:", err)
 				return nil, "native-preflight-failed"

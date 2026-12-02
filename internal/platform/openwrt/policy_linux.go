@@ -180,6 +180,7 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 		return raw, nil
 	}
 	prefixes := make([]netip.Prefix, len(candidate.Paths))
+	forwardingChecked := map[[5]string]bool{}
 	for index, route := range candidate.Program.Routing.Routes {
 		leased := candidate.Paths[index]
 		path := leased.Path
@@ -202,6 +203,19 @@ func observePolicyPaths(ctx context.Context, candidate PolicyCandidate) (FW4Forw
 		}
 		if sections == nil || (path.IPv4 != nil) != (family == "rule") || (path.IPv6 != nil) != (family == "rule6") || !prefixes[index].IsValid() {
 			return empty, "", ErrRoutedReply
+		}
+		if leased.VerifyFW4Forwarding {
+			protocol := "ipv4"
+			if family == "rule6" {
+				protocol = "ipv6"
+			}
+			key := [5]string{leased.IngressNetwork, route.Ingress, path.EgressNetwork, route.Egress, protocol}
+			if !forwardingChecked[key] {
+				if err := VerifyFW4MeshForwarding(ctx, leased.IngressNetwork, route.Ingress, path.EgressNetwork, route.Egress, protocol); err != nil {
+					return empty, "", err
+				}
+				forwardingChecked[key] = true
+			}
 		}
 		lookup, err := readSection(sections.Lookup)
 		if err != nil || !matchesRoutedUCIRule(lookup, sections.Lookup, family, path.Native, false) {

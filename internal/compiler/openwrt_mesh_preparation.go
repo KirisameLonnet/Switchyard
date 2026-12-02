@@ -72,6 +72,7 @@ func ProjectOpenWrtMeshTerminal(job domain.PolicyPreparationJob, device string, 
 	model.Egresses = []OpenWrtPolicyEgress{exit}
 	model.Sources = []domain.LinuxForwardBlock{{SubjectID: p.SubjectID, Interface: device, Source: netip.PrefixFrom(p.Source, p.Source.BitLen())}}
 	lease.IngressNetwork, native.Ingress = p.IngressNetwork, device
+	lease.VerifyFW4Forwarding = p.VerifyFW4Forwarding
 	native.Packets = []domain.NativeRoutePacket{{Source: p.Source, Destination: p.Destination, Gateway: p.Gateway}}
 	lease.Path.Reply = &domain.OpenWrtReplyPrefixes{}
 	if p.Source.Is4() {

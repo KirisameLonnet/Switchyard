@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Drawer, Form, Input, InputNumber, Select, Space, Steps } from 'antd';
 import createClient from 'openapi-fetch';
-import { ControlError, controlMessage } from '../api/control';
+import { ControlError, controlMessage, requireSuccess } from '../api/control';
 import type { ConsoleResource } from '../api/console-directory';
 import { readInventoryRows, type CatalogItem } from '../api/inventory';
 import type { components, paths } from '../api/schema.gen';
@@ -185,8 +185,8 @@ function TopologyPathPreparation({ flow, expired, policies, forward, reply, onCl
     setBusy(true); setProblem(undefined);
     try {
       while (!abort.signal.aborted) {
-        const { data, response } = await api.POST('/v1/topology-path:prepare', { body, signal: abort.signal });
-        if (!response.ok) throw new ControlError(response.status);
+        const { data, error, response } = await api.POST('/v1/topology-path:prepare', { body, signal: abort.signal });
+        requireSuccess(response, error);
         if (data?.path?.state !== 'preparing') {
           if (!data?.inputGeneration || data.path?.state !== 'observed' && data.path?.state !== 'proposed') throw new Error('Missing path preparation');
           if (!abort.signal.aborted) setReady(data.inputGeneration);
@@ -210,6 +210,7 @@ function TopologyPathPreparation({ flow, expired, policies, forward, reply, onCl
   const status = problem instanceof ControlError ? problem.status : undefined;
   const stale = !ready && !busy && (expired || status === 409);
   const timeout = status === 504;
+  const blockedByFirewall = problem instanceof ControlError && problem.compilation?.code === 'openwrt-forwarding-zone-unavailable';
 
   return <Drawer rootClassName="sy-drawer" title="为策略准备路径" width={620} open onClose={onClose}
     footer={<div className="sy-binding-footer"><Space>
@@ -231,8 +232,10 @@ function TopologyPathPreparation({ flow, expired, policies, forward, reply, onCl
       </InlineStateBanner>}
       {stale && <InlineStateBanner status="stale" title="路径回报或策略已更新，请重新核对" />}
       {!stale && problem !== undefined && <InlineStateBanner status="unknown"
-        title={timeout ? '等待设备回复超时' : status === 412 ? '设备未通过路径核对' : controlMessage(problem)}>
-        {timeout ? '未对设备做任何修改，请检查节点连接后重试。' : status === 412 ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
+        title={timeout ? '等待设备回复超时' : status === 412 && !blockedByFirewall ? '设备未通过路径核对' : controlMessage(problem)}>
+        {timeout ? '未对设备做任何修改，请检查节点连接后重试。' :
+          blockedByFirewall ? '请在设备防火墙中将隧道接口加入允许转发至出口的区域，再点击「重新核对」。' :
+          status === 412 ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
       </InlineStateBanner>}
       {ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
         <dl className="sy-detail-list">

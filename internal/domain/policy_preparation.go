@@ -107,6 +107,8 @@ func (r PolicyPreparationResult) matches(job PolicyPreparationJob) bool {
 		return len(r.Capabilities) > 0 && len(r.Capabilities) <= PolicyPreparationCapabilityLimit
 	case "invalid-intent", "unsupported-capability", "native-preflight-failed":
 		return len(r.Capabilities) == 0
+	case PolicyPreparationOpenWrtForwarding:
+		return job.OpenWrtMesh != nil && len(r.Capabilities) == 0
 	default:
 		return false
 	}

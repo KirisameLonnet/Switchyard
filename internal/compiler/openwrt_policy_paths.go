@@ -23,8 +23,9 @@ type openWrtEgressDeclaration struct {
 }
 
 type openWrtIngressDeclaration struct {
-	network string
-	reply   netip.Prefix
+	network             string
+	reply               netip.Prefix
+	verifyFW4Forwarding bool
 }
 
 // Recombine the approved ingress and egress declarations. A previous policy
@@ -62,7 +63,7 @@ func BuildOpenWrtPolicyCandidateUsingLeases(program domain.OpenWrtPolicyProgram,
 			if ingress[native.Ingress] == nil {
 				ingress[native.Ingress] = make(map[openWrtIngressDeclaration]bool)
 			}
-			ingress[native.Ingress][openWrtIngressDeclaration{row.IngressNetwork, reply}] = true
+			ingress[native.Ingress][openWrtIngressDeclaration{row.IngressNetwork, reply, row.VerifyFW4Forwarding}] = true
 		}
 	}
 	for _, route := range program.Routing.Routes {
@@ -93,7 +94,8 @@ func BuildOpenWrtPolicyCandidateUsingLeases(program domain.OpenWrtPolicyProgram,
 		} else {
 			path.IPv4, path.Reply.IPv4 = &exit.sections, origin.reply
 		}
-		candidate.Paths = append(candidate.Paths, domain.OpenWrtPolicyRouteLease{IngressNetwork: origin.network, Path: path})
+		candidate.Paths = append(candidate.Paths, domain.OpenWrtPolicyRouteLease{IngressNetwork: origin.network, Path: path,
+			VerifyFW4Forwarding: origin.verifyFW4Forwarding})
 	}
 	return candidate, nil
 }

@@ -74,8 +74,9 @@ type OpenWrtNativeRouteLease struct {
 }
 
 type OpenWrtPolicyRouteLease struct {
-	IngressNetwork string                  `json:"ingressNetwork"`
-	Path           OpenWrtNativeRouteLease `json:"path"`
+	IngressNetwork      string                  `json:"ingressNetwork"`
+	Path                OpenWrtNativeRouteLease `json:"path"`
+	VerifyFW4Forwarding bool                    `json:"verifyFw4Forwarding,omitempty"`
 }
 
 type OpenWrtPolicyCandidate struct {

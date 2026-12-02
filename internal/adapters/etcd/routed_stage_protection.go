@@ -1,0 +1,106 @@
+package etcd
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	clientv3 "go.etcd.io/etcd/client/v3"
+
+	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
+)
+
+func supportsRearmingPFProtection(artifact compiler.StagedRouteNodeArtifact) bool {
+	return artifact.Inputs.CompilerVersion == compiler.MixedRouteReleaseCompilerV3 &&
+		artifact.OPNsense != nil && artifact.OPNsense.Native.Policy != nil && len(artifact.OPNsense.PreparedPaths) > 0
+}
+
+// Keep the old protection receipt immutable. It may be replaced as the
+// active prerequisite only while no dependent step can still use it.
+func (s *Store) pinUnconsumedProtection(ctx context.Context, protect domain.RouteStagePermit, raw []byte, now time.Time) (routedDependencyChecks, error) {
+	var empty routedDependencyChecks
+	release := protect.Assignment.Release
+	steps, err := compiler.StagedRouteReleaseSteps(raw, protect.Target.Scope.TenantID, release.PlanHash)
+	if err != nil {
+		return empty, err
+	}
+	byID := make(map[string]compiler.StagedRouteStep, len(steps))
+	for _, step := range steps {
+		byID[step.Step.ID] = step
+	}
+	var consumers []domain.RouteStageIdentity
+	var permitKeys []string
+	var downstream routedDependencyChecks
+	for _, step := range steps {
+		if !slices.Contains(step.Step.Prerequisites, protect.Target.StepID) {
+			continue
+		}
+		consumer := step.Identity(protect.Target.Scope.TenantID)
+		consumers = append(consumers, consumer)
+		permitKeys = append(permitKeys, routeStagePermitKey(s.root, consumer))
+		if consumer.Stage != domain.ActivateIngress || consumer.Scope == protect.Target.Scope ||
+			len(downstream.conditions) > 0 && downstream.fresh() {
+			continue
+		}
+		var prerequisites []compiler.StagedRouteStep
+		for _, id := range step.Step.Prerequisites {
+			if id != protect.Target.StepID {
+				prerequisites = append(prerequisites, byID[id])
+			}
+		}
+		if _, checks, err := s.pinRouteStagePrerequisites(ctx, protect.Assignment, prerequisites); err == nil && checks.fresh() {
+			downstream = checks
+		}
+	}
+	if len(downstream.conditions) == 0 || !downstream.fresh() {
+		return empty, ErrRoutedDependency
+	}
+	read, err := s.txn(ctx).Then(routedDependencyReads(permitKeys)...).Commit()
+	if err != nil {
+		return empty, err
+	}
+	rows, err := transactionReads(read.Responses, len(permitKeys))
+	if err != nil {
+		return empty, err
+	}
+	var pins []clientv3.Cmp
+	var unfinished []string
+	for i, row := range rows {
+		pins = append(pins, recordCondition(permitKeys[i], row))
+		if row == nil {
+			continue
+		}
+		record, valid := readRouteStageRecord(row, s.writer.head)
+		permit := record.Permit
+		expires, _ := time.Parse(time.RFC3339Nano, permit.ExpiresAt)
+		if !valid || permit.Target != consumers[i] || permit.Assignment.Release != release || now.Before(expires) {
+			return empty, ErrRoutedDependency
+		}
+		unfinished = append(unfinished, routeStageReadyKey(s.root, permit.Target, permit.Assignment.Fence),
+			routeStageReceiptKey(s.root, permit.Target.Scope, permit.OperationID))
+	}
+	if len(unfinished) == 0 {
+		downstream.conditions = append(downstream.conditions, pins...)
+		return downstream, nil
+	}
+	read, err = s.txn(ctx).If(pins...).Then(routedDependencyReads(unfinished)...).Commit()
+	if err != nil {
+		return empty, err
+	}
+	if !read.Succeeded {
+		return empty, ErrRoutedDependency
+	}
+	rows, err = transactionReads(read.Responses, len(unfinished))
+	if err != nil {
+		return empty, err
+	}
+	for i, row := range rows {
+		if row != nil {
+			return empty, ErrRoutedDependency
+		}
+		pins = append(pins, recordCondition(unfinished[i], nil))
+	}
+	downstream.conditions = append(downstream.conditions, pins...)
+	return downstream, nil
+}
