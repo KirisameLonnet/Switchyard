@@ -141,6 +141,10 @@ func (s *PreviewIntentService) Preview(ctx context.Context, request PreviewInten
 		compare = compiler.DiffInstalledDNSIntent
 	}
 	diff, err := compare(request.TenantID, before, after)
+	if !nativeDNS && s.release != nil && compiler.IsDNSPolicyCapabilityRejection(err) {
+		nativeDNS = true
+		diff, err = compiler.DiffInstalledDNSIntent(request.TenantID, before, after)
+	}
 	if ctx.Err() != nil {
 		return PreviewIntentResult{}, ctx.Err()
 	}

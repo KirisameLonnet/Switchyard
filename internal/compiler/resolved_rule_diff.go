@@ -76,23 +76,16 @@ func DiffResolvedIntent(expectedTenant string, baseline, candidate domain.Snapsh
 }
 
 // DiffInstalledDNSIntent describes structural changes without using
-// unresolved domain groups as ordinary packet matches.
+// unresolved domain groups as ordinary packet matches. Native eligibility is
+// checked by the authorized publication compiler after this comparison.
 func DiffInstalledDNSIntent(expectedTenant string, baseline, candidate domain.Snapshot) (ResolvedRuleDiff, error) {
 	before, err := AnalyzePolicyDraftSnapshot(expectedTenant, baseline)
 	if err != nil {
 		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
 	}
-	if _, _, err := openWrtDNSConditions(before, ""); err != nil {
-		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
-	}
 	after, err := AnalyzePolicyDraftSnapshot(expectedTenant, candidate)
 	if err != nil {
 		return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
-	}
-	if !after.OpenWrtDNSWithdrawn {
-		if _, _, err := openWrtDNSConditions(after, ""); err != nil {
-			return ResolvedRuleDiff{}, ErrInvalidResolvedRuleDiff
-		}
 	}
 	return resolvedRuleDiff(expectedTenant, before, after, true)
 }

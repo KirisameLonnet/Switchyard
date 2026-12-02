@@ -77,6 +77,11 @@ func bindMeshPath(tenant string, input MeshRouteInput) (MeshPathPin, error) {
 	if err != nil {
 		return empty, err
 	}
+	return pinObservedMeshPath(input, plan)
+}
+
+func pinObservedMeshPath(input MeshRouteInput, plan ObservedTopologyPlan) (MeshPathPin, error) {
+	var empty MeshPathPin
 	pin := MeshPathPin{SubjectID: input.Request.SubjectID, EgressID: input.EgressID, Source: input.Request.Class.Source.First,
 		Destination: input.Request.Class.Destination.First, Forward: meshScopes(plan.ForwardScopes), Return: meshScopes(plan.ReturnScopes),
 		Choice: plan.Choice, Evidence: plan.Evidence, VerifiedUntil: plan.VerifiedUntil.UTC()}
@@ -97,6 +102,33 @@ func rederiveMeshPath(input MeshRouteInput) (ObservedTopologyPlan, error) {
 		}})
 	}
 	return PlanObservedTopologyPath(input.AuthorityID, input.ObservedAt, input.Request, reports)
+}
+
+// SameMeshPathOnCurrentReports revalidates an already selected path if a node
+// published a newer signed snapshot. The caller still pins the current
+// native records in its transaction and honors the original proof deadline.
+func SameMeshPathOnCurrentReports(previous MeshRouteInput, reports []MeshNativeReports, now time.Time) bool {
+	oldPath, err := rederiveMeshPath(previous)
+	if err != nil {
+		return false
+	}
+	old, err := pinObservedMeshPath(previous, oldPath)
+	if err != nil || !now.Before(old.VerifiedUntil) {
+		return false
+	}
+	current := previous
+	current.Reports, current.ObservedAt = reports, now
+	current.Request.Previous = &old.Choice
+	nextPath, err := rederiveMeshPath(current)
+	if err != nil {
+		return false
+	}
+	next, err := pinObservedMeshPath(current, nextPath)
+	return err == nil && reflect.DeepEqual(old.Choice, next.Choice) &&
+		reflect.DeepEqual(oldPath.Witness.ForwardHops, nextPath.Witness.ForwardHops) &&
+		reflect.DeepEqual(oldPath.Witness.ReturnHops, nextPath.Witness.ReturnHops) &&
+		slices.Equal(old.Forward, next.Forward) && slices.Equal(old.Return, next.Return) &&
+		slices.Equal(old.ForwardNative, next.ForwardNative) && slices.Equal(old.ReturnNative, next.ReturnNative)
 }
 
 func meshNativeHops(nodes []MeshNativeReports, scopes []RouteScope, direction domain.DirectionalPathInput,

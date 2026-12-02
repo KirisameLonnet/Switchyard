@@ -316,6 +316,16 @@ add rule inet switchyard_dns_test forward_hook jump forward_owned
 	if err != nil || !installed.Prerouting.Installed || !installed.Forwarding.Installed {
 		t.Fatalf("could not verify both live DNS-gated route chains: %v %v", installed, err)
 	}
+	static := program
+	static.Prerouting.BaseDigest, static.Forwarding.BaseDigest = installed.Prerouting.Digest, installed.Forwarding.Digest
+	static.Routes = append([]domain.LinuxRouteSelection(nil), program.Routes...)
+	for i := range static.Routes {
+		static.Routes[i].DNSSet = ""
+	}
+	transition, err := PrepareRoutedStageTransition(t.Context(), nftPath, scope.Node.TenantID, leases, ActiveRoutedStagePair(program, activeID), static)
+	if err != nil || len(transition.Routes) != 0 || len(transition.ManagedSources) != 2 {
+		t.Fatalf("a DNS-gated path became a static pass during replacement: %v %v", transition.Routes, err)
+	}
 	if _, err := RestoreRoutedStageProtection(t.Context(), nftPath, scope.Node.TenantID, leases, program, holdID, activeID, installed); err != nil {
 		t.Fatal(err)
 	}
@@ -326,4 +336,38 @@ add rule inet switchyard_dns_test forward_hook jump forward_owned
 		t.Fatalf("replayed DNS inverse did not confirm the known protection and prior plan: %v", err)
 	}
 	t.Log("native route activation refused absent sets, installed both verified DNS lookups after readiness, then restored the protection before retiring DNS")
+
+	withdrawn, err := WithdrawLinuxDNSPlan(first, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove, err := PrepareLinuxDNS(t.Context(), profile, &first, withdrawn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyLinuxDNS(t.Context(), profile, &first, withdrawn, remove, restart); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackPreparedLinuxDNS(t.Context(), profile, &first, withdrawn, remove, restart); err != nil {
+		t.Fatalf("withdrawal could not restore its signed predecessor: %v", err)
+	}
+	check(first, "192.0.2.10", "2001:db8::10")
+	if err := ApplyLinuxDNS(t.Context(), profile, &first, withdrawn, remove, restart); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyLinuxDNS(t.Context(), profile, &first, withdrawn, remove, restart); err != nil {
+		t.Fatalf("withdrawal replay failed: %v", err)
+	}
+	if err := RetireLinuxDNS(t.Context(), profile, withdrawn, first); err != nil {
+		t.Fatal(err)
+	}
+	ask("alpha.example.test", "A", "192.0.2.10")
+	ask("alpha.example.test", "AAAA", "2001:db8::10")
+	sets, err := ObserveLinuxDNS(t.Context(), profile, withdrawn, 2)
+	if err != nil || len(sets) != 0 {
+		t.Fatalf("withdrawn resolver did not verify without attachment sets: %v %v", sets, err)
+	}
+	if rules := string(nft("", "-j", "-t", "list", "table", "inet", profile.Table)); strings.Contains(rules, first.sets[0].Name) {
+		t.Fatal("withdrawal left an old owned set")
+	}
 }

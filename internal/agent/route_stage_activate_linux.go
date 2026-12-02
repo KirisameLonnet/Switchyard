@@ -39,6 +39,7 @@ type linuxActivationIntent struct {
 	Replacement          *linuxStageReplacement        `json:"replacement,omitempty"`
 	HoldPreroutingDigest string                        `json:"heldPreroutingSha256,omitempty"`
 	DNS                  *linuxnft.LinuxDNSPreparation `json:"dns,omitempty"`
+	DNSWithdrawal        bool                          `json:"dnsWithdrawal,omitempty"`
 }
 
 type linuxActivationReadback struct {
@@ -91,23 +92,23 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 		return *record.Receipt, nil
 	}
 	if found && record.Restoring {
-		return empty, e.compensateLinuxActivation(ctx, journal, file, &record, artifact)
+		return empty, e.compensateLinuxActivation(ctx, journal, file, &record, artifact, key)
 	}
 
 	raw, err := authorize(ctx)
 	if err != nil || !permit.ValidAt(time.Now()) {
-		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, errors.Join(domain.ErrRouteStagePermit, err))
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, errors.Join(domain.ErrRouteStagePermit, err))
 	}
 	if found {
 		if !bytes.Equal(raw, record.Intent.Projection) {
-			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, domain.ErrRouteStagePermit)
+			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, domain.ErrRouteStagePermit)
 		}
 		hold, egress, back, err := e.pinnedLinuxActivationPreparations(journal, permit, key)
 		if err != nil || hold.Attempt.BatchID != record.Intent.HoldID || hold.guardDigest() != record.Intent.HoldDigest ||
 			!reflect.DeepEqual(hold.Attempt.Replacement, record.Intent.Replacement) ||
 			record.Intent.Replacement != nil && hold.preroutingDigest() != record.Intent.HoldPreroutingDigest ||
 			egress != record.Intent.EgressDigest || back != record.Intent.ReturnDigest {
-			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, errors.Join(domain.ErrRouteStagePermit, err))
+			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, errors.Join(domain.ErrRouteStagePermit, err))
 		}
 	} else {
 		artifact, _, err = compiler.VerifyStagedRoutePermit(raw, permit, now)
@@ -123,50 +124,57 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 	verify := func() error {
 		return confirmLinuxProtectionAuthorization(ctx, permit, raw, authorize)
 	}
+	var dns *linuxStageDNSChange
+	if record.Intent.DNS != nil {
+		dns, err = e.resolveLinuxStageDNS(journal, permit, artifact.Linux, key)
+		if err != nil || dns == nil {
+			return empty, errors.Join(linuxnft.ErrLinuxDNSBinding, err)
+		}
+	}
 	program := artifact.Linux.EffectiveProgram()
 	active, err := e.observeLinuxActivation(ctx, record.Intent, program)
 	if err != nil {
-		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
 	if !active.Prerouting.Installed || !active.Forwarding.Installed {
 		if record.Receipt != nil {
 			return empty, ErrRoutedActivationUncertain
 		}
-		if record.Intent.DNS != nil {
+		if dns != nil {
 			if err := verify(); err != nil {
-				return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+				return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 			}
-			profile, plan, err := e.linuxStageDNSPlan(artifact.Linux)
-			if err == nil {
-				activate, cancel := context.WithDeadline(ctx, expiry)
-				err = linuxnft.ApplyLinuxDNS(activate, profile, nil, plan, *record.Intent.DNS, e.restartLinuxStageDNS)
-				cancel()
-			}
+			activate, cancel := context.WithDeadline(ctx, expiry)
+			err = linuxnft.ApplyLinuxDNS(activate, dns.profile, dns.previous, dns.candidate, *record.Intent.DNS, e.restartLinuxStageDNS)
+			cancel()
 			if err != nil {
-				return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+				return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 			}
 		}
-		active, err = e.applyLinuxActivation(ctx, record.Intent, artifact, expiry, verify)
+		active, err = e.applyLinuxActivation(ctx, record.Intent, artifact, dns, expiry, verify)
 		if err != nil {
-			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+			return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 		}
 	}
 	if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err != nil {
-		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
-	if err := e.verifyLinuxStageDNS(ctx, artifact.Linux); err != nil {
-		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+	if err := dns.verify(ctx); err != nil {
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
 	at := time.Now().UTC()
 	if err := verify(); err != nil {
-		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
 	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, active.Generation); err != nil {
-		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
 	if record.Receipt != nil {
 		if !record.Readback.matches(active) {
 			return empty, ErrRoutedActivationUncertain
+		}
+		if err := dns.retire(ctx); err != nil {
+			return empty, err
 		}
 		return *record.Receipt, nil
 	}
@@ -177,12 +185,12 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 	}
 	checkpoint, observed, err := record.digests()
 	if err != nil {
-		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
 	proof, err := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 		Permit: permit, ObservedAt: record.Readback.ObservedAt, ObservationDigest: observed, JournalDigest: checkpoint}, key)
 	if err != nil {
-		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, err)
+		return empty, e.rejectLinuxActivation(ctx, journal, file, &record, artifact, key, err)
 	}
 	record.Receipt = &proof
 	if err := journal.writeRecord(file, routeStageJournalLimit, record); err != nil {
@@ -191,6 +199,9 @@ func (e RoutedExecutor) ActivateLinuxRouteIngress(ctx context.Context, permit do
 		return empty, errors.Join(ErrRoutedActivationUncertain, err)
 	}
 	if err := archiveLinuxStageActivation(journal, record); err != nil {
+		return empty, err
+	}
+	if err := dns.retire(ctx); err != nil {
 		return empty, err
 	}
 	return proof, nil
@@ -224,19 +235,17 @@ func (e RoutedExecutor) startLinuxActivation(ctx context.Context, journal *nodeJ
 		return empty, errors.Join(ErrRoutedActivationUncertain, err)
 	}
 	intent.Before = native.Generation
-	if artifact.Linux.DNS != nil {
-		if intent.Replacement != nil {
-			return empty, linuxnft.ErrLinuxDNSBinding
-		}
-		profile, candidate, err := e.linuxStageDNSPlan(artifact.Linux)
-		if err != nil {
-			return empty, err
-		}
-		prepared, err := linuxnft.PrepareLinuxDNS(ctx, profile, nil, candidate)
+	dns, err := e.resolveLinuxStageDNS(journal, permit, artifact.Linux, key)
+	if err != nil {
+		return empty, err
+	}
+	if dns != nil {
+		prepared, err := linuxnft.PrepareLinuxDNS(ctx, dns.profile, dns.previous, dns.candidate)
 		if err != nil {
 			return empty, err
 		}
 		intent.DNS = &prepared
+		intent.DNSWithdrawal = artifact.Linux.DNS == nil
 	}
 	encoded, err := json.Marshal(intent)
 	if err != nil {
@@ -250,7 +259,7 @@ func (e RoutedExecutor) startLinuxActivation(ctx context.Context, journal *nodeJ
 }
 
 func (e RoutedExecutor) applyLinuxActivation(ctx context.Context, intent linuxActivationIntent,
-	artifact compiler.StagedRouteNodeArtifact, expiry time.Time, verify func() error,
+	artifact compiler.StagedRouteNodeArtifact, dns *linuxStageDNSChange, expiry time.Time, verify func() error,
 ) (linuxnft.RoutedNFTObservation, error) {
 	var empty linuxnft.RoutedNFTObservation
 	program := artifact.Linux.EffectiveProgram()
@@ -262,7 +271,7 @@ func (e RoutedExecutor) applyLinuxActivation(ctx context.Context, intent linuxAc
 	if err := e.verifyLinuxActivationPaths(ctx, artifact, intent); err != nil {
 		return empty, err
 	}
-	if err := e.verifyLinuxStageDNS(ctx, artifact.Linux); err != nil {
+	if err := dns.verify(ctx); err != nil {
 		return empty, err
 	}
 	if err := verify(); err != nil {
@@ -302,16 +311,16 @@ func (e RoutedExecutor) observeLinuxActivationHold(ctx context.Context, intent l
 }
 
 func (e RoutedExecutor) rejectLinuxActivation(ctx context.Context, journal *nodeJournal, file string, record *linuxActivationRecord,
-	artifact compiler.StagedRouteNodeArtifact, cause error,
+	artifact compiler.StagedRouteNodeArtifact, key ed25519.PrivateKey, cause error,
 ) error {
 	if record.Intent.BatchID == "" || record.Receipt != nil {
 		return cause
 	}
-	return errors.Join(cause, e.compensateLinuxActivation(ctx, journal, file, record, artifact))
+	return errors.Join(cause, e.compensateLinuxActivation(ctx, journal, file, record, artifact, key))
 }
 
 func (e RoutedExecutor) compensateLinuxActivation(ctx context.Context, journal *nodeJournal, file string, record *linuxActivationRecord,
-	artifact compiler.StagedRouteNodeArtifact,
+	artifact compiler.StagedRouteNodeArtifact, key ed25519.PrivateKey,
 ) error {
 	rollback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer cancel()
@@ -358,10 +367,11 @@ func (e RoutedExecutor) compensateLinuxActivation(ctx context.Context, journal *
 		}
 	}
 	if intent.DNS != nil {
-		profile, plan, err := e.linuxStageDNSPlan(artifact.Linux)
-		if err == nil {
-			err = linuxnft.RollbackPreparedLinuxDNS(rollback, profile, nil, plan, *intent.DNS, e.restartLinuxStageDNS)
+		dns, err := e.resolveLinuxStageDNS(journal, intent.Permit, artifact.Linux, key)
+		if err != nil || dns == nil {
+			return errors.Join(ErrRoutedActivationUncertain, linuxnft.ErrLinuxDNSBinding, err)
 		}
+		err = linuxnft.RollbackPreparedLinuxDNS(rollback, dns.profile, dns.previous, dns.candidate, *intent.DNS, e.restartLinuxStageDNS)
 		if err != nil {
 			return errors.Join(ErrRoutedActivationUncertain, err)
 		}

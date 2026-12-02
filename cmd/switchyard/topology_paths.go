@@ -21,6 +21,7 @@ import (
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 	"switchyard/internal/service/inventory"
+	"switchyard/internal/service/planerror"
 )
 
 func attachTopologyPaths(server *khttp.Server, auth inventory.Authenticator, catalogs inventoryCatalogQuery) {
@@ -221,7 +222,8 @@ func topologyPathError(err error) error {
 	case errors.Is(err, controller.ErrInvalidRequest):
 		return kerrors.BadRequest("INVALID_PATH_REQUEST", "A registered device, exit and exact packet selection are required")
 	case errors.Is(err, controller.ErrPlanRejected):
-		return kerrors.New(http.StatusPreconditionFailed, "TOPOLOGY_PREPARATION_UNAVAILABLE", "The selected route does not have matching native preparation")
+		return kerrors.New(http.StatusPreconditionFailed, "TOPOLOGY_PREPARATION_UNAVAILABLE", "The selected route does not have matching native preparation").
+			WithMetadata(kerrors.FromError(planerror.Rejected(err)).Metadata)
 	default:
 		return topologyUnavailable()
 	}

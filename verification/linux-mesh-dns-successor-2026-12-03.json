@@ -1,0 +1,461 @@
+{
+  "date": "2026-12-03",
+  "environment": {
+    "topology": "Reused isolated three-node Linux mesh, real WireGuard A–B and B–C, two dual-stack clients, a real TUN on C and dedicated native Dnsmasq on A.",
+    "console": "One real Chromium/Ory session and controller. The operator used the existing UI to create and update the domain group, prepare the two devices' dual-stack paths, and preview and publish each policy revision.",
+    "startingState": "Existing transport, unmanaged paths, a dedicated empty resolver profile and reserved route pools. No managed routes, business policy or populated DNS sets."
+  },
+  "revisions": [
+    {
+      "version": "1",
+      "description": "X requires an answer under mesh.test; Y routes to C.",
+      "workId": "work-9b6cafe1d62fd3930f955198edf96f23c7083cb1acf89db7479284683358b93f",
+      "planHash": "1eb27e38f5c7ef035c8a0e4d43b85c69d77331f1764811bf75235684ae55c264",
+      "nodes": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "5225ecda55b18d58e5415609fb09ff9a6e6ba9ea50d2944070a364596c323182",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+          "nativeObservedAt": ""
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "47a47f2645029e878e8eee063e8dbcc0ec446e493f2a6bac9ea412b34a57b9a1",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-02T19:54:03.153474477Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "1",
+          "observedDigest": "67b1675a39179d96cf2c98d04158841b4109260edce2189e1d887328c4cf4c90",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-02T19:54:02.892199873Z"
+        }
+      ],
+      "stages": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:38.127969691Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:39.286686946Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:38.127967592Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:38.680344833Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:38.82155651Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:39.525407521Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:38.935064772Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:42.711499924Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:45.517697265Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:55.3470796Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:53:58.575821859Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:04.154259738Z"
+        }
+      ],
+      "nativeSetsOnA": [
+        {
+          "name": "sy_dns4_a9aa70d6a4203f7888a5e93b",
+          "type": "ipv4_addr"
+        },
+        {
+          "name": "sy_dns6_27ace222f54062177b1a970e",
+          "type": "ipv6_addr"
+        }
+      ],
+      "traffic": [
+        "r1 x -> 203.0.113.80: exit=28 native= wanted=blocked",
+        "r1 x -> 2001:db8:80::50: exit=28 native= wanted=blocked",
+        "allowed.mesh.test TypeA &{[203 0 113 80]}",
+        "allowed.mesh.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+        "r1 x -> 203.0.113.80: exit=0 native=B wanted=B",
+        "r1 x -> 2001:db8:80::50: exit=0 native=B wanted=B",
+        "r1 y -> 203.0.113.90: exit=0 native=C wanted=C",
+        "r1 y -> 2001:db8:90::90: exit=0 native=C wanted=C"
+      ],
+      "domainGroup": {
+        "tenantId": "tenant-a",
+        "libraryId": "library-97e8b74473e5cc70801e0bd7b99fecb776ed673d15ad5153d9ca1bedaea6ce4f",
+        "groupId": "domain-group-7d9aa9f8e9d7a723d03350309a3cc08e100f5af2e3a1afb96e8416e920b83e4d",
+        "revision": "1",
+        "sha256": "327967d0d185420b3d9e88119d86ac7d3c54776a9aea4f6b1162228d309cbdea"
+      }
+    },
+    {
+      "version": "2",
+      "description": "X switches to the new next.test group revision; Y keeps C.",
+      "workId": "work-4cff440249b16fc7fe962159fefe9f7f59fd0f49985f0cd3633560ef1f610cb6",
+      "planHash": "c683c1e7529ddfdcfe29f4866ad55bb72a51422f78b57c2cad5a2dee390fb316",
+      "nodes": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "2",
+          "observedDigest": "7943726e698fc520e7eeb3723cfab9e1eca2298c353750768e4d987ba458b60c",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+          "nativeObservedAt": ""
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "2",
+          "observedDigest": "00ea8a997856c89a2399cb81851296a8f56860e30d35583e02afe625cb29be54",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-02T19:55:08.912935753Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "2",
+          "observedDigest": "fb97bd83d5b49ccc8098861f709972aea1b665e679ba5d1fc0cb3d57b93bc28b",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-02T19:55:07.11065357Z"
+        }
+      ],
+      "stages": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:41.502785909Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:42.46390914Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:41.500012544Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:41.921074791Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:38.70262538Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:39.277037978Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:42.216408664Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:46.89521385Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:50.788119475Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:54:58.650591864Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:03.668704486Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:09.756337924Z"
+        }
+      ],
+      "nativeSetsOnA": [
+        {
+          "name": "sy_dns4_2d4bc3e01597f7a939535ed2",
+          "type": "ipv4_addr"
+        },
+        {
+          "name": "sy_dns6_3de38c06df5aaff523de7d9c",
+          "type": "ipv6_addr"
+        }
+      ],
+      "traffic": [
+        "r2 x -> 203.0.113.80: exit=28 native= wanted=blocked",
+        "r2 x -> 2001:db8:80::50: exit=28 native= wanted=blocked",
+        "allowed.mesh.test TypeA &{[203 0 113 80]}",
+        "allowed.mesh.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+        "r2 x -> 203.0.113.80: exit=28 native= wanted=blocked",
+        "r2 x -> 2001:db8:80::50: exit=28 native= wanted=blocked",
+        "allowed.next.test TypeA &{[203 0 113 80]}",
+        "allowed.next.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+        "r2 x -> 203.0.113.80: exit=0 native=B wanted=B",
+        "r2 x -> 2001:db8:80::50: exit=0 native=B wanted=B",
+        "r2 y -> 203.0.113.90: exit=0 native=C wanted=C",
+        "r2 y -> 2001:db8:90::90: exit=0 native=C wanted=C"
+      ],
+      "domainGroup": {
+        "tenantId": "tenant-a",
+        "libraryId": "library-97e8b74473e5cc70801e0bd7b99fecb776ed673d15ad5153d9ca1bedaea6ce4f",
+        "groupId": "domain-group-7d9aa9f8e9d7a723d03350309a3cc08e100f5af2e3a1afb96e8416e920b83e4d",
+        "revision": "2",
+        "sha256": "bdd5c05362f4779815dd9456e261db8d0d5ffc49faf33835da06b9f4079ebc4c"
+      }
+    },
+    {
+      "version": "3",
+      "description": "X removes the domain condition while retaining the reviewed fixed address route; Y keeps C.",
+      "workId": "work-1ebfa5c6ae452d15c204f5b3e3ac7da06f6abe2c4a1a935bf8764a47c9c36d3a",
+      "planHash": "c7a26cd6bfe016b5353127ed14ea12eba501c7095b3b1052e04da159064d7f12",
+      "nodes": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "3",
+          "observedDigest": "48db6acd0d228dcc798c694c812c01b84cc910c8b104143dc1ddf26a37e4af5b",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_UNOBSERVED",
+          "nativeObservedAt": ""
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "3",
+          "observedDigest": "3b55f1ca740cbe092ecc8438c5b5dcb0313478763d1ad1613e60bb8b08f3a1e7",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-02T19:56:22.885940911Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+          "confirmedRevision": "3",
+          "observedDigest": "7ebeabdc64f1e01f956aed638b0ecc68c4e7606546aa062c686e926017e8f570",
+          "conflictReason": "",
+          "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+          "nativeObservedAt": "2026-12-02T19:56:20.991560154Z"
+        }
+      ],
+      "stages": [
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:56.587442139Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:57.811121541Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:56.587435383Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:57.030952619Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "prepare-egress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:57.703692557Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:58.729055259Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "protect-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:55:57.423293348Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:56:01.99972417Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "prepare-return",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:56:04.80855508Z"
+        },
+        {
+          "nodeId": "node-b072580c4c6b10ad97491896e4046fbc77a2c5e0c563fef55e163278aa38256b",
+          "namespaceId": "root",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:56:14.05800422Z"
+        },
+        {
+          "nodeId": "b",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:56:18.447491621Z"
+        },
+        {
+          "nodeId": "a",
+          "namespaceId": "mesh",
+          "stage": "activate-ingress",
+          "state": "confirmed",
+          "observedAt": "2026-12-02T19:56:23.374744873Z"
+        }
+      ],
+      "nativeSetsOnA": [],
+      "traffic": [
+        "r3 x -> 203.0.113.80: exit=0 native=B wanted=B",
+        "r3 x -> 2001:db8:80::50: exit=0 native=B wanted=B",
+        "r3 y -> 203.0.113.90: exit=0 native=C wanted=C",
+        "r3 y -> 2001:db8:90::90: exit=0 native=C wanted=C",
+        "allowed.next.test TypeA &{[203 0 113 80]}",
+        "allowed.next.test TypeAAAA &{[32 1 13 184 0 128 0 0 0 0 0 0 0 0 0 80]}",
+        "r3 x -> 203.0.113.80: exit=0 native=B wanted=B",
+        "r3 x -> 2001:db8:80::50: exit=0 native=B wanted=B"
+      ]
+    }
+  ],
+  "limits": [
+    "Withdrawal here removes the DNS condition from a rule that the operator explicitly kept as an address-based route. It does not demonstrate removing the entire routed policy.",
+    "The fixture reused its two existing paths. It does not prove arbitrary replacement of occupied route-pool slots or continuous traffic during activation.",
+    "Native rollback and exact apply replay were exercised separately against real nftables and Dnsmasq. This browser run does not replace the shared three-platform GNS3 or agy acceptance.",
+    "The browser captured the signed installation result before node A's subsequent telemetry check. Packet and native set observations were performed separately after each signed installation."
+  ],
+  "screenshots": [
+    "web/design-review/implementation/linux-mesh-dns-successor-preview-real-api.png",
+    "web/design-review/implementation/linux-mesh-dns-withdrawal-installation-real-api.png"
+  ]
+}

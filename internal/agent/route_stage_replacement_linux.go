@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 
 	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
@@ -68,9 +69,6 @@ func (e RoutedExecutor) linuxStagePredecessor(journal *nodeJournal, a domain.Rou
 	previous, exists, artifact, err := e.readLinuxActivation(journal, file, hint.Intent.Permit, key)
 	if err != nil || !exists || previous.Receipt == nil || verifyNativeStagePredecessor(journal, a, *previous.Receipt, key) != nil {
 		return empty, absent, errors.Join(ErrJournal, err)
-	}
-	if artifact.Linux.DNS != nil {
-		return empty, absent, linuxnft.ErrLinuxDNSBinding
 	}
 	if err := archiveLinuxStageActivation(journal, previous); err != nil {
 		return empty, absent, err
@@ -146,7 +144,7 @@ func (e RoutedExecutor) replacementBefore(ctx context.Context, journal *nodeJour
 		return empty, linuxnft.RoutedNFTObservation{}, err
 	}
 	if !found {
-		return e.recordedLinuxStagePair(ctx, journal, previous, previousArtifact.Linux.Program, key)
+		return e.recordedLinuxStagePair(ctx, journal, previous, previousArtifact.Linux.EffectiveProgram(), key)
 	}
 	a, next := cursor.Assignment, permit.Assignment
 	if a.Epoch != next.Epoch || a.AuthorityGeneration != next.AuthorityGeneration {
@@ -154,7 +152,7 @@ func (e RoutedExecutor) replacementBefore(ctx context.Context, journal *nodeJour
 			verifyNativeStagePredecessor(journal, next, *previous.Receipt, key) != nil {
 			return empty, linuxnft.RoutedNFTObservation{}, domain.ErrRouteStagePermit
 		}
-		return e.recordedLinuxStagePair(ctx, journal, previous, previousArtifact.Linux.Program, key)
+		return e.recordedLinuxStagePair(ctx, journal, previous, previousArtifact.Linux.EffectiveProgram(), key)
 	}
 	if a.Fence >= next.Fence || a.Scope != next.Scope || a.Platform != next.Platform || a.AuthorityID != next.AuthorityID ||
 		a.Epoch != next.Epoch || a.AuthorityGeneration != next.AuthorityGeneration || a.Release.ResourceID != next.Release.ResourceID || a.Release.Revision >= next.Release.Revision {
@@ -185,7 +183,7 @@ func (e RoutedExecutor) replacementBefore(ctx context.Context, journal *nodeJour
 		if !ancestor && digest != next.PredecessorDigest {
 			return empty, linuxnft.RoutedNFTObservation{}, ErrJournal
 		}
-		return e.recordedLinuxStagePair(ctx, journal, activation, artifact.Linux.Program, key)
+		return e.recordedLinuxStagePair(ctx, journal, activation, artifact.Linux.EffectiveProgram(), key)
 	}
 	if !ancestor {
 		return empty, linuxnft.RoutedNFTObservation{}, ErrJournal
@@ -193,7 +191,7 @@ func (e RoutedExecutor) replacementBefore(ctx context.Context, journal *nodeJour
 	// A signed pending batch is an owned pre-state for an explicitly newer
 	// assignment. Its unacknowledged result must never fabricate confirmation.
 	if hasActivation && !activation.Compensated {
-		pair := linuxnft.ActiveRoutedStagePair(artifact.Linux.Program, activation.Intent.BatchID)
+		pair := linuxnft.ActiveRoutedStagePair(artifact.Linux.EffectiveProgram(), activation.Intent.BatchID)
 		if native, err := linuxnft.ObserveRoutedStagePair(ctx, e.NFTPath, next.Scope.TenantID, e.Leases, pair); err == nil && native.Prerouting.Installed && native.Forwarding.Installed {
 			return pair, native, nil
 		}
@@ -215,7 +213,7 @@ func (e RoutedExecutor) replacementBefore(ctx context.Context, journal *nodeJour
 	return empty, linuxnft.RoutedNFTObservation{}, ErrRoutedActivationUncertain
 }
 
-func (e RoutedExecutor) newLinuxReplacement(ctx context.Context, journal *nodeJournal, permit domain.RouteStagePermit, program domain.LinuxRoutedProgram,
+func (e RoutedExecutor) newLinuxReplacement(ctx context.Context, journal *nodeJournal, permit domain.RouteStagePermit, target *compiler.LinuxStagedPlan,
 	batch string, key ed25519.PrivateKey,
 ) (*linuxStageReplacement, error) {
 	previous, artifact, err := e.linuxStagePredecessor(journal, permit.Assignment, key)
@@ -223,11 +221,17 @@ func (e RoutedExecutor) newLinuxReplacement(ctx context.Context, journal *nodeJo
 		return nil, err
 	}
 	before, native, err := e.replacementBefore(ctx, journal, permit, previous, artifact, key)
-	if err != nil || native.Prerouting.Digest != program.Prerouting.BaseDigest || native.Forwarding.Digest != program.Forwarding.BaseDigest {
+	if err != nil {
 		return nil, errors.Join(ErrRoutedActivationUncertain, err)
 	}
-	preparation := program
-	preparation.Routes = routedTransitionPaths(&before.Forwarding, program.Routes)
+	preparation, ok := linuxReplacementProgram(target, artifact.Linux, native)
+	if !ok {
+		return nil, ErrRoutedActivationUncertain
+	}
+	preparation.Routes = routedTransitionPaths(&before.Forwarding, preparation.Routes)
+	preparation.Routes = slices.DeleteFunc(preparation.Routes, func(route domain.LinuxRouteSelection) bool {
+		return route.DNSSet != ""
+	})
 	guard, err := linuxnft.PrepareRoutedStageTransition(ctx, e.NFTPath, permit.Target.Scope.TenantID, e.Leases, before, preparation)
 	if err != nil {
 		return nil, err
@@ -237,6 +241,22 @@ func (e RoutedExecutor) newLinuxReplacement(ctx context.Context, journal *nodeJo
 		return nil, err
 	}
 	return &linuxStageReplacement{Predecessor: *previous.Receipt, Takeover: takeover, Before: before, Hold: linuxnft.TransitionRoutedStagePair(before, guard, batch), BeforeNative: native}, nil
+}
+
+func linuxReplacementProgram(target, predecessor *compiler.LinuxStagedPlan, native linuxnft.RoutedNFTObservation) (domain.LinuxRoutedProgram, bool) {
+	program := target.EffectiveProgram()
+	if native.Prerouting.Digest == program.Prerouting.BaseDigest && native.Forwarding.Digest == program.Forwarding.BaseDigest {
+		return program, true
+	}
+	// Automatic mesh keeps its original namespace lease template. Rebase
+	// only on the same template and the verified, signed predecessor pair.
+	prior := predecessor.Program
+	if len(target.MeshEgress) == 0 || len(predecessor.MeshEgress) == 0 ||
+		program.Prerouting != prior.Prerouting || program.Forwarding != prior.Forwarding {
+		return domain.LinuxRoutedProgram{}, false
+	}
+	program.Prerouting.BaseDigest, program.Forwarding.BaseDigest = native.Prerouting.Digest, native.Forwarding.Digest
+	return program, true
 }
 
 func (r linuxStageReplacement) valid(a domain.RouteStageAssignment, batch string, key ed25519.PrivateKey) bool {

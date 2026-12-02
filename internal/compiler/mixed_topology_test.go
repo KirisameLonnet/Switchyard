@@ -245,6 +245,13 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reports := slices.Clone(mesh.Reports)
+	slices.Reverse(reports)
+	if !SameMeshPathOnCurrentReports(mesh, reports, stamp.Add(time.Second)) ||
+		SameMeshPathOnCurrentReports(mesh, reports, pin.VerifiedUntil) ||
+		SameMeshPathOnCurrentReports(mesh, reports[:2], stamp.Add(time.Second)) {
+		t.Fatal("a fresh report must prove the same full path without extending the frozen deadline")
+	}
 	base := meshReleaseFixture(t, mesh, pin, plan)
 	capabilities, err := decodeMixedMeshCapabilities(base[2])
 	if err != nil {
@@ -340,6 +347,10 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 	}
 	dnsSnapshots := slices.Clone(base)
 	dnsSnapshots[0].Content, dnsSnapshots[0].Digest = dns, policyDigest(dns)
+	diff, err := DiffInstalledDNSIntent("tenant", dnsSnapshots[0], base[0])
+	if err != nil || !diff.DNSDependent || len(diff.Rules) != 1 || !slices.Contains(diff.Rules[0].Fields, "match.destinationDomainGroups") {
+		t.Fatalf("the published Linux DNS rule could not be compared with its edited version: %v %v", diff, err)
+	}
 	if _, _, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, dnsSnapshots); err == nil {
 		t.Fatal("a DNS predicate with no frozen group compiled")
 	}
@@ -364,8 +375,37 @@ func TestMeshAllocationNeedsNoPerHostPreparation(t *testing.T) {
 			t.Fatalf("the DNS predicate must run exactly at the proven origin, hop %d: %v", hop, err)
 		}
 	}
-	if _, err := LinuxMeshDNSReferences(frozen, base[0].Content, 1); err == nil {
-		t.Fatal("the controller would publish a withdrawal without a supported native successor")
+	if refs, err := LinuxMeshDNSReferences(frozen, base[0].Content, 1); err != nil || len(refs) != 0 {
+		t.Fatalf("withdrawal retained domain group references: %v %v", refs, err)
+	}
+	nextDNS := mesh
+	nextDNS.BaseRevision = 1
+	refreshed, err := PrepareMixedMeshInputs(frozen, nextDNS, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dnsSnapshots[2] = refreshed.Capabilities
+	successorArtifact, successorHash, err := CompileArtifact("tenant", MixedRouteReleaseCompilerV3, dnsSnapshots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stagedOrigin := StagedRouteScope{RouteScope: pin.Forward[0], Platform: RoutePlatformLinux}
+	staged := func(artifact []byte, hash string) LinuxStagedPlan {
+		t.Helper()
+		projection, err := ProjectStagedRouteNodeArtifact(artifact, "tenant", stagedOrigin, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stage, _, err := VerifyStagedRouteNodeArtifact(projection, "tenant", stagedOrigin, domain.ActivateIngress, hash)
+		if err != nil || stage.Linux == nil {
+			t.Fatalf("verify origin: %v", err)
+		}
+		return *stage.Linux
+	}
+	priorPlan, nextPlan := staged(dnsArtifact, dnsHash), staged(successorArtifact, successorHash)
+	if nextPlan.DNS == nil || priorPlan.DNS.Scope.Generation+1 != nextPlan.DNS.Scope.Generation ||
+		priorPlan.EffectiveProgram().Routes[0].DNSSet == nextPlan.EffectiveProgram().Routes[0].DNSSet {
+		t.Fatal("the successor reused the prior resolver generation or set")
 	}
 	next := mesh
 	next.BaseRevision++

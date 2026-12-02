@@ -62,8 +62,10 @@ func PrepareLinuxDNS(ctx context.Context, profile LinuxDNSProfile, previous *Lin
 	if _, err := runNFT(ctx, profile.DnsmasqPath, config, "--test", "--conf-file=/dev/stdin"); err != nil {
 		return empty, fmt.Errorf("native Dnsmasq syntax check: %w", err)
 	}
-	if _, err := runNFT(ctx, profile.NFTPath, candidate.nftBatch(), "--check", "-f", "-"); err != nil {
-		return empty, err
+	if len(candidate.sets) != 0 {
+		if _, err := runNFT(ctx, profile.NFTPath, candidate.nftBatch(), "--check", "-f", "-"); err != nil {
+			return empty, err
+		}
 	}
 	return linuxDNSPreparation(profile, base, before, candidate), nil
 }
@@ -200,7 +202,7 @@ func RetireLinuxDNS(ctx context.Context, profile LinuxDNSProfile, active, retire
 func ObserveLinuxDNS(ctx context.Context, profile LinuxDNSProfile, plan LinuxDNSPlan, sequence uint64) ([]domain.DNSAddressSet, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	if sequence == 0 || plan.table != profile.Table || len(plan.sets) == 0 {
+	if sequence == 0 || plan.table != profile.Table || plan.scope.Generation == 0 {
 		return nil, ErrLinuxDNSBinding
 	}
 	dir, err := openLinuxDNSProfile(profile)
@@ -230,7 +232,8 @@ func ObserveLinuxDNS(ctx context.Context, profile LinuxDNSProfile, plan LinuxDNS
 }
 
 func linuxDNSBefore(profile LinuxDNSProfile, previous *LinuxDNSPlan, candidate LinuxDNSPlan) ([]byte, error) {
-	if candidate.table != profile.Table || len(candidate.sets) == 0 {
+	if candidate.table != profile.Table || candidate.scope.Generation == 0 ||
+		len(candidate.sets) == 0 && (previous == nil || !bytes.Equal(candidate.include, LinuxDNSUnboundInclude(candidate.scope))) {
 		return nil, ErrLinuxDNSBinding
 	}
 	if previous == nil {

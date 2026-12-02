@@ -129,6 +129,9 @@ func observeLinuxDNSSets(ctx context.Context, profile LinuxDNSProfile, plan Linu
 }
 
 func changeLinuxDNSSets(ctx context.Context, profile LinuxDNSProfile, plan LinuxDNSPlan, remove bool) error {
+	if len(plan.sets) == 0 {
+		return nil
+	}
 	conn, err := openNFT(ctx)
 	if err != nil {
 		return err

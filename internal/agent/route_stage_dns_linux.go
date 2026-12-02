@@ -4,7 +4,9 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
 	"switchyard/internal/platform/linuxnft"
 )
 
@@ -22,6 +25,68 @@ type LinuxStageDNSProfile struct {
 	ResolverID string                   `json:"resolverId"`
 	Service    string                   `json:"service"`
 	Native     linuxnft.LinuxDNSProfile `json:"native"`
+}
+
+type linuxStageDNSChange struct {
+	profile   linuxnft.LinuxDNSProfile
+	previous  *linuxnft.LinuxDNSPlan
+	candidate linuxnft.LinuxDNSPlan
+}
+
+func (e RoutedExecutor) resolveLinuxStageDNS(journal *nodeJournal, permit domain.RouteStagePermit, target *compiler.LinuxStagedPlan,
+	key ed25519.PrivateKey,
+) (*linuxStageDNSChange, error) {
+	var change linuxStageDNSChange
+	var previousGeneration uint64
+	if permit.Assignment.PredecessorDigest != "" {
+		_, previous, err := e.linuxStagePredecessor(journal, permit.Assignment, key)
+		if err != nil {
+			return nil, err
+		}
+		if previous.Linux.DNS != nil {
+			profile, prior, err := e.linuxStageDNSPlan(previous.Linux)
+			if err != nil {
+				return nil, err
+			}
+			change.profile, change.previous = profile, &prior
+			previousGeneration = previous.Linux.DNS.Scope.Generation
+		}
+	}
+	if target.DNS == nil {
+		if change.previous == nil {
+			return nil, nil
+		}
+		if previousGeneration == math.MaxUint64 {
+			return nil, linuxnft.ErrLinuxDNSBinding
+		}
+		candidate, err := linuxnft.WithdrawLinuxDNSPlan(*change.previous, previousGeneration+1)
+		change.candidate = candidate
+		return &change, err
+	}
+	profile, candidate, err := e.linuxStageDNSPlan(target)
+	if err != nil {
+		return nil, err
+	}
+	if change.previous != nil && profile != change.profile {
+		return nil, linuxnft.ErrLinuxDNSBinding
+	}
+	change.profile, change.candidate = profile, candidate
+	return &change, nil
+}
+
+func (c *linuxStageDNSChange) verify(ctx context.Context) error {
+	if c == nil {
+		return nil
+	}
+	_, err := linuxnft.ObserveLinuxDNS(ctx, c.profile, c.candidate, 1)
+	return err
+}
+
+func (c *linuxStageDNSChange) retire(ctx context.Context) error {
+	if c == nil || c.previous == nil {
+		return nil
+	}
+	return linuxnft.RetireLinuxDNS(ctx, c.profile, c.candidate, *c.previous)
 }
 
 func (e RoutedExecutor) linuxStageDNSPlan(staged *compiler.LinuxStagedPlan) (linuxnft.LinuxDNSProfile, linuxnft.LinuxDNSPlan, error) {
@@ -100,16 +165,4 @@ func linuxDNSSystemdPID(ctx context.Context, service string) (int, error) {
 		return 0, linuxnft.ErrLinuxDNSBinding
 	}
 	return pid, nil
-}
-
-func (e RoutedExecutor) verifyLinuxStageDNS(ctx context.Context, staged *compiler.LinuxStagedPlan) error {
-	if staged.DNS == nil {
-		return nil
-	}
-	profile, plan, err := e.linuxStageDNSPlan(staged)
-	if err != nil {
-		return err
-	}
-	_, err = linuxnft.ObserveLinuxDNS(ctx, profile, plan, 1)
-	return err
 }

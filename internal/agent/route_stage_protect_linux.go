@@ -112,10 +112,11 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 	if err != nil {
 		return empty, err
 	}
-	program, err := e.authorizedLinuxProtection(raw, permit, now)
+	plan, err := e.authorizedLinuxProtection(raw, permit, now)
 	if err != nil {
 		return empty, err
 	}
+	program := plan.Program
 	verify := func() error {
 		return confirmLinuxProtectionAuthorization(ctx, permit, raw, authorize)
 	}
@@ -129,17 +130,20 @@ func (e RoutedExecutor) ProtectLinuxRouteIngress(ctx context.Context, permit dom
 			return empty, err
 		}
 		if permit.Assignment.PredecessorDigest != "" {
-			record.Attempt.Replacement, err = e.newLinuxReplacement(ctx, journal, permit, program, record.Attempt.BatchID, key)
+			record.Attempt.Replacement, err = e.newLinuxReplacement(ctx, journal, permit, plan, record.Attempt.BatchID, key)
 			if err != nil {
 				return empty, err
 			}
+			before := record.Attempt.Replacement.BeforeNative
+			record.Attempt.PreroutingBase, record.Attempt.ForwardingBase = before.Prerouting.Digest, before.Forwarding.Digest
 		}
 	}
 	native, err := e.observeLinuxProtection(ctx, permit, program, record.Attempt.BatchID, record.Attempt.Replacement)
 	if err != nil {
 		return empty, err
 	}
-	if found && (record.Attempt.PreroutingBase != program.Prerouting.BaseDigest || record.Attempt.ForwardingBase != program.Forwarding.BaseDigest) {
+	if found && record.Attempt.Replacement == nil &&
+		(record.Attempt.PreroutingBase != program.Prerouting.BaseDigest || record.Attempt.ForwardingBase != program.Forwarding.BaseDigest) {
 		return empty, ErrRoutedState
 	}
 
@@ -258,11 +262,11 @@ func (e RoutedExecutor) RefreshLinuxRouteProtection(ctx context.Context, permit 
 		return empty, err
 	}
 	original, _ := time.Parse(time.RFC3339Nano, record.Protected.ObservedAt)
-	program, err := e.authorizedLinuxProtection(raw, permit, original)
+	plan, err := e.authorizedLinuxProtection(raw, permit, original)
 	if err != nil {
 		return empty, err
 	}
-	native, err := e.observeLinuxProtection(ctx, permit, program, record.Attempt.BatchID, record.Attempt.Replacement)
+	native, err := e.observeLinuxProtection(ctx, permit, plan.Program, record.Attempt.BatchID, record.Attempt.Replacement)
 	if err != nil || !native.Forwarding.Installed || native.Forwarding.Digest != record.guardDigest() || native.Prerouting.Digest != record.preroutingDigest() {
 		return empty, errors.Join(ErrRoutedState, err)
 	}
@@ -290,26 +294,23 @@ func (e RoutedExecutor) validLinuxProtectionPermit(permit domain.RouteStagePermi
 		e.stagedRouteLeasesMatch(permit.Target.Scope)
 }
 
-func (e RoutedExecutor) authorizedLinuxProtection(raw []byte, permit domain.RouteStagePermit, at time.Time) (domain.LinuxRoutedProgram, error) {
+func (e RoutedExecutor) authorizedLinuxProtection(raw []byte, permit domain.RouteStagePermit, at time.Time) (*compiler.LinuxStagedPlan, error) {
 	artifact, _, err := compiler.VerifyStagedRoutePermit(raw, permit, at)
 	if err != nil || artifact.Linux == nil {
-		return domain.LinuxRoutedProgram{}, domain.ErrRouteStagePermit
+		return nil, domain.ErrRouteStagePermit
 	}
 	if artifact.Linux.DNS != nil {
-		if permit.Assignment.PredecessorDigest != "" {
-			return domain.LinuxRoutedProgram{}, linuxnft.ErrLinuxDNSBinding
-		}
 		if _, _, err := e.linuxStageDNSPlan(artifact.Linux); err != nil {
-			return domain.LinuxRoutedProgram{}, err
+			return nil, err
 		}
 	}
 	program := artifact.Linux.Program
 	if !program.GuardNextHop || !stageLeaseMatchesChain(e.Leases.Prerouting, program.Prerouting) ||
 		!stageLeaseMatchesChain(e.Leases.Forwarding, program.Forwarding) ||
 		program.DevicePolicy != nil && program.DevicePolicy.WithdrawalOf != "" && permit.Assignment.PredecessorDigest == "" {
-		return domain.LinuxRoutedProgram{}, domain.ErrRouteStagePermit
+		return nil, domain.ErrRouteStagePermit
 	}
-	return program, nil
+	return artifact.Linux, nil
 }
 
 func (e RoutedExecutor) observeLinuxProtection(ctx context.Context, permit domain.RouteStagePermit, program domain.LinuxRoutedProgram, batchID string, replacement *linuxStageReplacement,

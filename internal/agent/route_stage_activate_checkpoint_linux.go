@@ -138,8 +138,9 @@ func (e RoutedExecutor) readLinuxActivation(journal *nodeJournal, file string, p
 	if err != nil || !e.activationArtifactMatches(artifact) {
 		return empty, false, absent, ErrJournal
 	}
-	if (intent.DNS == nil) != (artifact.Linux.DNS == nil) || intent.DNS != nil &&
-		(intent.Replacement != nil || !validJournalDigest(intent.DNS.ProfileSHA256) || !validJournalDigest(intent.DNS.BaseSHA256) ||
+	if (intent.DNS != nil) != (artifact.Linux.DNS != nil || intent.DNSWithdrawal) ||
+		intent.DNSWithdrawal && (artifact.Linux.DNS != nil || intent.Replacement == nil) || intent.DNS != nil &&
+		(!validJournalDigest(intent.DNS.ProfileSHA256) || !validJournalDigest(intent.DNS.BaseSHA256) ||
 			!validJournalDigest(intent.DNS.BeforeSHA256) || !validJournalDigest(intent.DNS.CandidateSHA256)) {
 		return empty, false, absent, ErrJournal
 	}
@@ -248,14 +249,24 @@ func (e RoutedExecutor) refreshLinuxRouteActivationLocked(ctx context.Context, j
 	if err := e.verifyLinuxActivationPaths(ctx, artifact, record.Intent); err != nil {
 		return empty, err
 	}
-	if err := e.verifyLinuxStageDNS(ctx, artifact.Linux); err != nil {
-		return empty, err
+	var dns *linuxStageDNSChange
+	if record.Intent.DNS != nil {
+		dns, err = e.resolveLinuxStageDNS(journal, permit, artifact.Linux, key)
+		if err != nil || dns == nil {
+			return empty, errors.Join(linuxnft.ErrLinuxDNSBinding, err)
+		}
+		if err := dns.verify(ctx); err != nil {
+			return empty, err
+		}
 	}
 	at := time.Now().UTC()
 	if err := checkAuthority(); err != nil {
 		return empty, err
 	}
 	if err := linuxnft.ConfirmRoutedGeneration(ctx, e.Leases, native.Generation); err != nil {
+		return empty, err
+	}
+	if err := dns.retire(ctx); err != nil {
 		return empty, err
 	}
 	digest, err := record.Receipt.Digest()

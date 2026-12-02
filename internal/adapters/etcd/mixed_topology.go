@@ -22,6 +22,7 @@ func (s *Store) meshPublicationGuards(ctx context.Context, inputs domain.Compila
 	}
 	var checks []clientv3.Cmp
 	authority := s.IdentityAuthority()
+	streams := make(map[inventoryStreamKeys]inventoryStream)
 	for _, path := range mesh {
 		if path.AuthorityID != authority.ID {
 			return nil, meshEvidenceChanged()
@@ -39,6 +40,8 @@ func (s *Store) meshPublicationGuards(ctx context.Context, inputs domain.Compila
 			return nil, err
 		}
 		checks = append(checks, egress...)
+		latest := make([]compiler.MeshNativeReports, 0, len(path.Reports))
+		changed := false
 		for _, report := range path.Reports {
 			if report.AuthorityEpoch != authority.Epoch || report.AuthorityGeneration != authority.Generation {
 				return nil, meshEvidenceChanged()
@@ -48,11 +51,16 @@ func (s *Store) meshPublicationGuards(ctx context.Context, inputs domain.Compila
 				return nil, meshEvidenceChanged()
 			}
 			checks = append(checks, pins...)
-			pins, err = s.meshObservationGuards(ctx, report)
+			current, updated, pins, err := s.meshObservationGuards(ctx, report, streams)
 			if err != nil {
 				return nil, err
 			}
+			latest = append(latest, current)
+			changed = changed || updated
 			checks = append(checks, pins...)
+		}
+		if changed && !compiler.SameMeshPathOnCurrentReports(path, latest, time.Now().UTC()) {
+			return nil, meshEvidenceChanged()
 		}
 	}
 	checks = uniqueDevicePolicyGuards(checks)
@@ -253,7 +261,12 @@ func (s *Store) meshRoleGuards(ctx context.Context, path compiler.MeshRouteInput
 	return nil, meshEvidenceChanged()
 }
 
-func (s *Store) meshObservationGuards(ctx context.Context, report compiler.MeshNativeReports) ([]clientv3.Cmp, error) {
+func (s *Store) meshObservationGuards(ctx context.Context, report compiler.MeshNativeReports,
+	streams map[inventoryStreamKeys]inventoryStream,
+) (compiler.MeshNativeReports, bool, []clientv3.Cmp, error) {
+	currentReport := report
+	currentReport.Observations = nil
+	changed := false
 	var checks []clientv3.Cmp
 	for _, view := range report.Observations {
 		if view.Freshness != domain.InventoryFresh || view.LastObservation == nil {
@@ -261,15 +274,26 @@ func (s *Store) meshObservationGuards(ctx context.Context, report compiler.MeshN
 		}
 		proof := view.LastObservation.Observation
 		keys := inventoryKeys(s.root, proof.Scope, proof.Source)
-		stream, err := s.readInventoryStream(ctx, keys, proof.Scope, proof.Source, report.Signer)
-		if err != nil || stream.current == nil || stream.last.Observation.SnapshotHash != proof.SnapshotHash ||
-			stream.last.Observation.BootID != proof.BootID || stream.last.Observation.Sequence < proof.Sequence {
-			return nil, meshEvidenceChanged()
+		stream, found := streams[keys]
+		if !found {
+			var err error
+			stream, err = s.readInventoryStream(ctx, keys, proof.Scope, proof.Source, report.Signer)
+			if err != nil {
+				return compiler.MeshNativeReports{}, false, nil, meshEvidenceChanged()
+			}
+			streams[keys] = stream
+		}
+		if stream.current == nil || stream.last.Observation.BootID != proof.BootID ||
+			stream.last.Observation.Sequence < proof.Sequence ||
+			stream.last.Observation.Sequence == proof.Sequence && stream.last.Observation.SnapshotHash != proof.SnapshotHash {
+			return compiler.MeshNativeReports{}, false, nil, meshEvidenceChanged()
 		}
 		current := inventoryConfirmationObservation(stream, s.writer.head)
 		if current.Freshness != domain.InventoryFresh {
-			return nil, meshEvidenceChanged()
+			return compiler.MeshNativeReports{}, false, nil, meshEvidenceChanged()
 		}
+		changed = changed || stream.last.Observation.SnapshotHash != proof.SnapshotHash
+		currentReport.Observations = append(currentReport.Observations, current)
 		checks = append(checks, stream.conditions...)
 		for _, iface := range proof.Snapshot.Interfaces {
 			ref := domain.InventoryInterfaceReference{Scope: proof.Scope, Source: proof.Source, InterfaceID: iface.InterfaceID}
@@ -279,16 +303,16 @@ func (s *Store) meshObservationGuards(ctx context.Context, report compiler.MeshN
 			}
 			registered, err := s.readInventoryInterfaceConfirmation(ctx, ref)
 			if err != nil || !reflect.DeepEqual(registered.confirmation, confirmed) {
-				return nil, meshEvidenceChanged()
+				return compiler.MeshNativeReports{}, false, nil, meshEvidenceChanged()
 			}
 			identity, err := domain.AssessInventoryInterfaceIdentity(ref, current, registered.confirmation, time.Now())
 			if err != nil || identity.State != domain.InventoryIdentityConfirmed {
-				return nil, meshEvidenceChanged()
+				return compiler.MeshNativeReports{}, false, nil, meshEvidenceChanged()
 			}
 			checks = append(checks, registered.conditions...)
 		}
 	}
-	return checks, nil
+	return currentReport, changed, checks, nil
 }
 
 func meshEvidenceChanged() error {

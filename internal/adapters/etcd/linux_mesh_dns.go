@@ -17,7 +17,7 @@ func (s *Store) useLinuxMeshDNSGroups(ctx context.Context, keys commitKeys, requ
 	if err != nil {
 		return baseline, nil, nil, controller.RejectCompilation(err)
 	}
-	if len(refs) == 0 {
+	if len(refs) == 0 && !compiler.CompilationInputsContainPinnedLinuxMeshDNS(baseline) {
 		return baseline, guards, nil, nil
 	}
 	groups := make([]domain.DNSDomainGroup, 0, len(refs))

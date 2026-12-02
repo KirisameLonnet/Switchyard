@@ -126,8 +126,12 @@ func (e RoutedExecutor) ChangeLinuxRouteGuard(ctx context.Context, permit domain
 		return "", err
 	}
 	program := artifact.Linux.EffectiveProgram()
-	if action == "resume" {
-		if err := e.verifyLinuxStageDNS(ctx, artifact.Linux); err != nil {
+	if action == "resume" && activation.Intent.DNS != nil {
+		dns, err := e.resolveLinuxStageDNS(journal, permit, artifact.Linux, key)
+		if err != nil || dns == nil {
+			return "", errors.Join(linuxnft.ErrLinuxDNSBinding, err)
+		}
+		if err := dns.verify(ctx); err != nil {
 			return "", err
 		}
 	}

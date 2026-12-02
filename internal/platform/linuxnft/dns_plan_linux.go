@@ -69,6 +69,17 @@ func LinuxDNSUnboundInclude(scope domain.DNSResolverScope) []byte {
 	return []byte("# switchyard:dnsmasq-nftset:v1:" + linuxDNSIdentity("resolver", scope) + "\n")
 }
 
+// WithdrawLinuxDNSPlan restores the owner-provisioned resolver marker at a
+// successor generation. The installed sets remain until routing releases them.
+func WithdrawLinuxDNSPlan(previous LinuxDNSPlan, generation uint64) (LinuxDNSPlan, error) {
+	if len(previous.sets) == 0 || generation <= previous.scope.Generation {
+		return LinuxDNSPlan{}, ErrLinuxDNSBinding
+	}
+	scope := previous.scope
+	scope.Generation = generation
+	return LinuxDNSPlan{scope: scope, table: previous.table, timeout: previous.timeout, include: LinuxDNSUnboundInclude(scope)}, nil
+}
+
 func CompileLinuxDNSPlan(scope domain.DNSResolverScope, table string, timeout time.Duration, groups []domain.DNSDomainGroup) (LinuxDNSPlan, error) {
 	var empty LinuxDNSPlan
 	nativeScope := domain.InventoryObservationScope{NodeRecoveryScope: scope.Node, IngressPointID: scope.IngressPointID}

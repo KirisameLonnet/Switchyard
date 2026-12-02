@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"encoding/json"
+	"math"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -54,8 +55,8 @@ func LinuxMeshDNSReferences(inputs domain.CompilationInputs, candidate []byte, r
 	if err != nil {
 		return nil, err
 	}
-	if revision != 0 && (len(analysis.DNSConditions) != 0 || len(data.LinuxDNSGroups) != 0 || len(data.LinuxDNS) != 0) {
-		return nil, linuxMeshDNSUnsupported("Linux mesh DNS replacement and withdrawal require native successor support")
+	if revision != 0 && len(data.LinuxDNS) != 0 {
+		return nil, linuxMeshDNSUnsupported("operator-provisioned DNS attachments cannot be replaced by a mesh policy")
 	}
 	if len(analysis.DNSConditions) == 0 {
 		return nil, nil
@@ -114,8 +115,14 @@ func bindLinuxMeshDNS(analysis domain.IntentAnalysis, capabilities domain.Snapsh
 		return nil
 	}
 	data, err := decodeMixedMeshCapabilities(capabilities)
-	if err != nil || len(data.LinuxDNSResolvers) == 0 {
+	if err != nil || len(data.LinuxDNSResolvers) == 0 || len(data.Mesh) == 0 {
 		return linuxMeshDNSUnsupported("no Linux mesh resolver is registered")
+	}
+	baseRevision := data.Mesh[0].BaseRevision
+	for _, path := range data.Mesh {
+		if path.BaseRevision != baseRevision {
+			return linuxMeshDNSUnsupported("DNS routes were prepared against different policy revisions")
+		}
 	}
 	refs, err := linuxMeshDNSRuleReferences(analysis)
 	if err != nil {
@@ -157,7 +164,12 @@ func bindLinuxMeshDNS(analysis domain.IntentAnalysis, capabilities domain.Snapsh
 				if profile < 0 {
 					return linuxMeshDNSUnsupported("the DNS rule's verified ingress has no matching resolver")
 				}
-				bindMeshDNSGroup(plan, data.LinuxDNSResolvers[profile], route, groups[group])
+				resolver := data.LinuxDNSResolvers[profile]
+				if resolver.Scope.Generation > math.MaxUint64-baseRevision {
+					return linuxMeshDNSUnsupported("DNS resolver generation is exhausted")
+				}
+				resolver.Scope.Generation += baseRevision
+				bindMeshDNSGroup(plan, resolver, route, groups[group])
 				attached[route.RuleID] = true
 			}
 		}

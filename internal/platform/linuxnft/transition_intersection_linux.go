@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/netip"
 	"reflect"
+	"strings"
 
 	"switchyard/internal/domain"
 )
@@ -22,11 +23,12 @@ type routedPass struct {
 	source, destination routedAddressInterval
 	transport           *domain.LinuxRoutedTransport
 	length              uint32
+	dnsSet              string
 }
 
 func readRoutedPass(expr []map[string]any) (routedPass, bool) {
 	var result routedPass
-	if (len(expr) != 8 && len(expr) != 9) || !reflect.DeepEqual(expr[len(expr)-1], map[string]any{"return": nil}) {
+	if len(expr) < 8 || len(expr) > 10 || !reflect.DeepEqual(expr[len(expr)-1], map[string]any{"return": nil}) {
 		return result, false
 	}
 	normalizeRouteRule(expr)
@@ -41,13 +43,37 @@ func readRoutedPass(expr []map[string]any) (routedPass, bool) {
 	if !sourceOK || !destinationOK || source.first.BitLen() != destination.first.BitLen() {
 		return result, false
 	}
+	optional := expr[4 : len(expr)-4]
+	var dnsSet string
+	if len(optional) > 0 {
+		if raw, ok := routedMatchOperand(optional[0]).(string); ok && strings.HasPrefix(raw, "@") {
+			name := strings.TrimPrefix(raw, "@")
+			family, prefix := "ip", "sy_dns4_"
+			if destination.first.Is6() {
+				family, prefix = "ip6", "sy_dns6_"
+			}
+			digest, isManaged := strings.CutPrefix(name, prefix)
+			if !isManaged {
+				digest, isManaged = strings.CutPrefix(name, "sy_dns_")
+			}
+			left := map[string]any{"payload": map[string]any{"protocol": family, "field": "daddr"}}
+			if !isManaged || len(digest) != 24 || strings.ContainsFunc(digest, func(ch rune) bool {
+				return !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f')
+			}) || !reflect.DeepEqual(optional[0], nftEquality(left, raw)) {
+				return result, false
+			}
+			dnsSet, optional = name, optional[1:]
+		}
+	}
 	var transport *domain.LinuxRoutedTransport
-	if len(expr) == 9 {
+	if len(optional) == 1 {
 		var ok bool
-		transport, ok = readRoutedTransportMatch(expr[4])
+		transport, ok = readRoutedTransportMatch(optional[0])
 		if !ok {
 			return result, false
 		}
+	} else if len(optional) != 0 {
+		return result, false
 	}
 	// Common packets can only retain the same native interface, mark and
 	// next hop. Normalize those selectors separately from varying intervals.
@@ -56,7 +82,7 @@ func readRoutedPass(expr []map[string]any) (routedPass, bool) {
 	selectors := append(append([]map[string]any{}, expr[:3]...), expr[4:]...)
 	selectorJSON, selectorErr := json.Marshal(selectors)
 	return routedPass{selector: string(selectorJSON), path: string(pathJSON), source: source, destination: destination,
-		transport: transport, length: uint32(length)}, pathErr == nil && selectorErr == nil
+		transport: transport, length: uint32(length), dnsSet: dnsSet}, pathErr == nil && selectorErr == nil
 }
 
 func routedMatchOperand(expr map[string]any) any {
@@ -126,6 +152,9 @@ func nativeRoutedNumber(raw any) (uint16, bool) {
 }
 
 func intersectRoutedPass(route domain.LinuxRouteSelection, old routedPass) (domain.LinuxRouteSelection, bool) {
+	if route.DNSSet != old.dnsSet {
+		return route, false
+	}
 	var sourceMatches, destinationMatches bool
 	route.Source, route.SourceLast, sourceMatches = intersectRoutedAddresses(route.Source, route.LastSource(), old.source)
 	route.Destination, route.DestinationLast, destinationMatches = intersectRoutedAddresses(route.Destination, route.LastDestination(), old.destination)
