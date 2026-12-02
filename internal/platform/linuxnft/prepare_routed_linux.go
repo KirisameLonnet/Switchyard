@@ -35,17 +35,27 @@ type routedAttachment struct {
 }
 
 func routedAttachments(nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) ([2]routedAttachment, error) {
-	var empty [2]routedAttachment
-	if tenant == "" || lease.Prerouting.Device != lease.Forwarding.Device || lease.Prerouting.Inode != lease.Forwarding.Inode {
-		return empty, ErrLease
+	attachments, err := routedLeaseAttachments(nftPath, tenant, lease, program)
+	if err != nil {
+		return attachments, err
 	}
 	forward, pre, err := compiler.RenderLinuxHostRouteNFT(program)
 	if err != nil {
-		return empty, ErrRoutedProgram
+		return [2]routedAttachment{}, ErrRoutedProgram
+	}
+	attachments[0].batch, attachments[1].batch = pre, forward
+	return attachments, nil
+}
+
+func routedLeaseAttachments(nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) ([2]routedAttachment, error) {
+	var empty [2]routedAttachment
+	if tenant == "" || lease.Prerouting.Device != lease.Forwarding.Device || lease.Prerouting.Inode != lease.Forwarding.Inode ||
+		lease.Prerouting.Table == lease.Forwarding.Table && lease.Prerouting.Chain == lease.Forwarding.Chain {
+		return empty, ErrLease
 	}
 	attachments := [2]routedAttachment{
-		{lease: lease.Prerouting, chain: program.Prerouting, hook: "prerouting", batch: pre},
-		{lease: lease.Forwarding, chain: program.Forwarding, hook: "forward", batch: forward},
+		{lease: lease.Prerouting, chain: program.Prerouting, hook: "prerouting"},
+		{lease: lease.Forwarding, chain: program.Forwarding, hook: "forward"},
 	}
 	for _, a := range attachments {
 		if !validNFTLease(nftPath, a.lease) || a.lease.TenantID != tenant || a.lease.NodeID != program.NodeID ||
@@ -58,6 +68,31 @@ func routedAttachments(nftPath, tenant string, lease RoutedLease, program domain
 		attachments[0].numericProtocol, attachments[1].numericProtocol = true, true
 	}
 	return attachments, nil
+}
+
+// ObserveNeutralRouted proves both owned chains are attached and empty at the
+// same nftables generation before their first device policy is prepared.
+func ObserveNeutralRouted(ctx context.Context, nftPath, tenant string, lease RoutedLease, identity domain.LinuxRoutedProgram) (RoutedPreparation, error) {
+	var empty RoutedPreparation
+	attachments, err := routedLeaseAttachments(nftPath, tenant, lease, identity)
+	if ctx == nil || err != nil {
+		return empty, ErrLease
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := verifyNamespace(lease.Prerouting); err != nil {
+		return empty, err
+	}
+	conn, err := openNFT(ctx)
+	if err != nil {
+		return empty, err
+	}
+	defer conn.Close()
+	state, err := observeRouted(ctx, conn, nftPath, identity.NFTVersion, attachments)
+	if err != nil || !state.Prerouting.Installed || !state.Forwarding.Installed {
+		return empty, errors.Join(ErrDrift, err)
+	}
+	return RoutedPreparation{Generation: state.Generation, Prerouting: state.Prerouting.Digest, Forwarding: state.Forwarding.Digest}, nil
 }
 
 func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) (RoutedPreparation, error) {

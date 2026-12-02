@@ -198,6 +198,16 @@ func (s *Store) devicePolicyMatchesActivePublication(ctx context.Context, reques
 	}
 	var capability []byte
 	switch version, _ := compiler.ReleaseCompilerVersion(current.Capabilities); version {
+	case compiler.LinuxDevicePolicyReleaseCompiler:
+		stagedScope := stageProjectionScope(scope, string(compiler.RoutePlatformLinux))
+		projection, err := compiler.ProjectStagedRouteNodeArtifact(artifact, scope.TenantID, stagedScope, release.PlanHash)
+		if err != nil {
+			return false
+		}
+		projected, _, err := compiler.VerifyStagedRouteNodeArtifact(projection, scope.TenantID, stagedScope, domain.ActivateIngress, release.PlanHash)
+		var active compiler.LinuxDevicePolicyCapabilities
+		return err == nil && projected.Linux != nil && routedInputManifestMatches(projected.Inputs, current) &&
+			json.Unmarshal(current.Capabilities.Content, &active) == nil && compiler.LinuxRoutedProgramDigest(projected.Linux.Program) == active.ProgramDigest
 	case compiler.OpenWrtPolicyReleaseCompiler:
 		plan, err := compiler.VerifyOpenWrtPolicyRelease(artifact, scope.TenantID, release.PlanHash)
 		if err != nil {

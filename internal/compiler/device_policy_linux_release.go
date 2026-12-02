@@ -22,6 +22,7 @@ type LinuxDevicePolicyCapabilities struct {
 	ReturnTable   uint32                   `json:"returnTable"`
 	DirectReplies []LinuxDevicePolicyReply `json:"directReplies"`
 	WithdrawalOf  string                   `json:"withdrawalOf,omitempty"`
+	ProgramDigest string                   `json:"programSha256,omitempty"`
 }
 
 type LinuxDevicePolicyReply struct {
@@ -34,7 +35,8 @@ func readLinuxDevicePolicyCapabilities(tenant string, snapshot domain.Snapshot) 
 	if !decodeCanonicalArtifact(snapshot.Content, &c) || c.SchemaVersion != LinuxDevicePolicyCapabilitiesSchema ||
 		c.Model.Scope.TenantID != tenant || !validPlanID(c.Model.Scope.NodeID) || !validPlanID(c.Model.Scope.NamespaceID) ||
 		!validPlanID(c.Model.NFTVersion) || c.ReturnTable == 0 || c.ReturnTable == domain.LinuxLocalRouteTable ||
-		c.WithdrawalOf != "" && !validPathDigest(c.WithdrawalOf) {
+		c.WithdrawalOf != "" && !validPathDigest(c.WithdrawalOf) ||
+		c.ProgramDigest != "" && !validPathDigest(c.ProgramDigest) {
 		return LinuxDevicePolicyCapabilities{}, ErrInvalidPlan
 	}
 	scope, err := c.Model.Destinations.Canonical()
@@ -90,6 +92,9 @@ func compileLinuxDevicePolicyRelease(tenant string, manifest domain.SnapshotMani
 	})
 	if err != nil {
 		return empty, err
+	}
+	if c.ProgramDigest != "" && LinuxRoutedProgramDigest(program) != c.ProgramDigest {
+		return empty, ErrInvalidPlan
 	}
 	forward, pre, err := RenderLinuxHostRouteNFT(program)
 	if err != nil {

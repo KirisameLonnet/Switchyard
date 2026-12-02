@@ -20,6 +20,7 @@ type DevicePolicyPreparation struct {
 	Inventory      domain.Snapshot                  `json:"inventory"`
 	OpenWrt        *OpenWrtDevicePolicyPreparation  `json:"openwrt,omitempty"`
 	OPNsense       *OPNsenseDevicePolicyPreparation `json:"opnsense,omitempty"`
+	Linux          *LinuxDevicePolicyCapabilities   `json:"linux,omitempty"`
 }
 
 type OpenWrtDevicePolicyPreparation struct {
@@ -100,6 +101,15 @@ func BuildDevicePolicyPreparationFromTemplate(deployment DevicePolicyDeployment,
 	inventory, _ := json.Marshal(compileInventory{SchemaVersion: InventoryCompileSchema, Complete: true, Ingress: rows})
 	result.Inventory = domain.Snapshot{Kind: domain.SnapshotInventory, Version: intent.Version, Digest: policyDigest(inventory), Content: inventory}
 	switch version {
+	case LinuxDevicePolicyReleaseCompiler:
+		picked, err := selectLinuxDevicePreparation(baseline, template, false)
+		if err != nil {
+			return empty, err
+		}
+		if _, err := CompileLinuxDevicePolicyProgram(deployment, picked.Model); err != nil {
+			return empty, err
+		}
+		result.Linux = &picked
 	case OpenWrtPolicyReleaseCompiler:
 		old, err := readOpenWrtPolicyObservations(scope.TenantID, byKind)
 		if err != nil {
@@ -240,11 +250,15 @@ func selectOPNsenseDevicePreparation(deployment DevicePolicyDeployment, policy d
 func (p DevicePolicyPreparation) CompilationInputs(baseline domain.CompilationInputs, fresh []byte) (domain.CompilationInputs, error) {
 	var empty domain.CompilationInputs
 	raw, _ := json.Marshal(baseline)
-	if p.BaselineDigest != policyDigest(raw) || baseline.Generation == math.MaxUint64 || (p.OpenWrt == nil) == (p.OPNsense == nil) {
+	if p.BaselineDigest != policyDigest(raw) || baseline.Generation == math.MaxUint64 || !p.onePlatform() {
 		return empty, domain.ErrRoleBindingFacts
 	}
 	accepted := false
-	if p.OpenWrt != nil {
+	if p.Linux != nil {
+		observed, err := readLinuxDevicePolicyCapabilities(p.Scope.TenantID, domain.Snapshot{Content: fresh})
+		accepted = err == nil && validPathDigest(observed.ProgramDigest) &&
+			observed.WithdrawalOf == p.Linux.WithdrawalOf && sameLinuxDeviceTemplate(observed, *p.Linux)
+	} else if p.OpenWrt != nil {
 		var c OpenWrtPolicyCapabilities
 		if decodeCanonicalArtifact(fresh, &c) && validOpenWrtPolicyCapabilities(p.Scope.TenantID, c) {
 			want := p.OpenWrt.Model
@@ -289,4 +303,14 @@ func (p DevicePolicyPreparation) CompilationInputs(baseline domain.CompilationIn
 		return empty, err
 	}
 	return baseline, nil
+}
+
+func (p DevicePolicyPreparation) onePlatform() bool {
+	n := 0
+	for _, exists := range []bool{p.OpenWrt != nil, p.OPNsense != nil, p.Linux != nil} {
+		if exists {
+			n++
+		}
+	}
+	return n == 1
 }

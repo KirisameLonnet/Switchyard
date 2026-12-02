@@ -12,7 +12,7 @@ import (
 // converts a native name into a discovered UUID or fresh reachability claim.
 func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot) ([]domain.InventoryEgressCandidate, error) {
 	freeze := freezeCompileInputs
-	if version == OpenWrtPolicyReleaseCompiler {
+	if version == OpenWrtPolicyReleaseCompiler || version == LinuxDevicePolicyReleaseCompiler {
 		// Cataloguing OpenWrt egresses reads capability witnesses, even when
 		// the caller's inventory-only seed is not a DNS deployment candidate.
 		freeze = freezeCompilationSnapshots
@@ -32,9 +32,16 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 	var pf opnsenseObservations
 	var openwrt *OpenWrtPolicyCapabilities
 	var pfPolicy *domain.OPNsensePolicyPreparation
+	var linuxDevice *LinuxDevicePolicyCapabilities
 	switch backend {
 	case LinuxBlockReleaseCompiler, LinuxScopedBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
+	case LinuxDevicePolicyReleaseCompiler:
+		if version != backend {
+			return nil, ErrCompile
+		}
+		c, readErr := readLinuxDevicePolicyCapabilities(tenant, byKind[domain.SnapshotCapabilities])
+		linuxDevice, err = &c, readErr
 	case OpenWrtBlockReleaseCompiler:
 		_, err = compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)
 	case OpenWrtPolicyReleaseCompiler:
@@ -73,6 +80,18 @@ func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot)
 		return nil, err
 	}
 	result := []domain.InventoryEgressCandidate{}
+	if linuxDevice != nil {
+		m := linuxDevice.Model
+		for _, e := range m.Egresses {
+			gateway := ""
+			if e.Gateway.IsValid() {
+				gateway = e.Gateway.String()
+			}
+			result = append(result, domain.InventoryEgressCandidate{EgressID: e.ID, NodeID: m.Scope.NodeID, NamespaceID: m.Scope.NamespaceID,
+				Platform: "linux", NativeInterface: e.Interface, Gateway: gateway, Family: string(e.Family), LeaseID: e.LeaseID,
+				Availability: "unknown", PolicySelectable: !e.Unavailable})
+		}
+	}
 	if pfPolicy != nil {
 		m := pfPolicy.Program.Model
 		for _, e := range m.Egresses {

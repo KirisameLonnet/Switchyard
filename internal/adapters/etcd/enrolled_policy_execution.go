@@ -106,12 +106,17 @@ func validEnrolledDeploymentResource(tenant, resource string) bool {
 }
 
 func enrolledPolicyPlatform(platform domain.NodeEnrollmentPlatform) bool {
-	return platform == domain.NodeEnrollmentOPNsense || platform == domain.NodeEnrollmentOpenWrt
+	return platform == domain.NodeEnrollmentLinux || platform == domain.NodeEnrollmentOPNsense || platform == domain.NodeEnrollmentOpenWrt
 }
 
 func verifiedEnrolledExecutionPlatform(inputs domain.CompilationInputs) domain.NodeEnrollmentPlatform {
 	platform := policyPreparationPlatform(inputs)
 	switch platform {
+	case domain.NodeEnrollmentLinux:
+		var capability compiler.LinuxDevicePolicyCapabilities
+		if json.Unmarshal(inputs.Capabilities.Content, &capability) == nil && validDigest(capability.ProgramDigest) {
+			return platform
+		}
 	case domain.NodeEnrollmentOPNsense:
 		var capability compiler.OPNsensePolicyCapabilities
 		if json.Unmarshal(inputs.Capabilities.Content, &capability) == nil && capability.EnrolledExecutionVerified {
@@ -171,6 +176,9 @@ func (s *Store) PollEnrolledDevicePolicyInstall(ctx context.Context, scope domai
 		if _, err := scoped.ReconcileRoutedResource(ctx, RoutedResourceScope{TenantID: scope.TenantID, ResourceID: resource}); err != nil {
 			return nil, err
 		}
+	}
+	if scoped.enrollment.platform == domain.NodeEnrollmentLinux {
+		return nil, nil // Linux claims each stage over the routed receipt service.
 	}
 	if scoped.enrollment.platform == domain.NodeEnrollmentOpenWrt {
 		return scoped.pollEnrolledOpenWrtPolicy(ctx, scope, resource, operation)

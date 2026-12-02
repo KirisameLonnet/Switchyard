@@ -13,6 +13,19 @@ func resolveDevicePolicyNativeClassifier(binding compiler.DevicePolicyBinding, t
 	var empty compiler.DevicePolicyBinding
 	source := binding.Version.Intent.Management.Interface.Source.Kind
 	switch source {
+	case domain.InventoryLinuxNetlink:
+		var native compiler.LinuxDevicePolicyCapabilities
+		if json.Unmarshal(template.Capabilities.Content, &native) != nil || native.SchemaVersion != compiler.LinuxDevicePolicyCapabilitiesSchema {
+			return empty, domain.ErrRoleBindingFacts
+		}
+		for _, host := range binding.Sources {
+			if !slices.ContainsFunc(native.Model.Sources, func(s domain.LinuxForwardBlock) bool {
+				return s.Interface == binding.NativeDevice && s.Source == host
+			}) {
+				return empty, domain.ErrRoleBindingFacts
+			}
+		}
+		return binding, nil
 	case domain.InventoryOPNsenseConfigd:
 		key, valid := nativeConfigKey(binding.NativeInterfaceKey, "interfaces/")
 		if !valid {

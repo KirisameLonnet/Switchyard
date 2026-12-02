@@ -13,5 +13,5 @@ type PolicyPreparationAdmission struct {
 func (a PolicyPreparationAdmission) ValidFor(scope NodeRecoveryScope) bool {
 	return a.Authority.Generation > 0 && inventoryID(a.Authority.ID) && inventoryID(a.Authority.Epoch) &&
 		ValidNodeEnrollmentID(a.EnrollmentID) && scope.NodeID == "node-"+a.EnrollmentID && proofDigest(a.CertificateSHA256) &&
-		(a.Platform == NodeEnrollmentOpenWrt || a.Platform == NodeEnrollmentOPNsense)
+		(a.Platform == NodeEnrollmentLinux || a.Platform == NodeEnrollmentOpenWrt || a.Platform == NodeEnrollmentOPNsense)
 }

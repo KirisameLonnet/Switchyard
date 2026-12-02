@@ -26,6 +26,11 @@ import (
 
 func runEnrolledRouteStages(context.Context, string) {}
 
+func pollEnrolledLinuxDevicePolicy(context.Context, string, v1.RoutedReceiptServiceClient, domain.NodeRecoveryScope,
+	string, domain.PolicyPreparationAdmission, []string, ed25519.PrivateKey, *enrolledPolicyProof, *enrolledPolicyProof,
+) {
+}
+
 func enrolledInventoryCollectorConfig(_ string, _ v1.NodeEnrollmentPlatform, raw json.RawMessage) (json.RawMessage, error) {
 	return nativeInventoryInspectionConfig(raw)
 }

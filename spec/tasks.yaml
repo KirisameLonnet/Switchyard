@@ -14661,14 +14661,14 @@ tasks:
     notes: no longer triggered
   - id: icsm-1185
     title: 交付节点接入与跨站家宽浏览器闭环
-    status: ready
+    status: done
     priority: high
     intent: build
     parent: icsm-937
     description: 实现节点接入、设备登记、出口、逐客户端绑定、后台准备和三平台自动下发回读；在同一隔离网络连续应用、修改并解绑策略。
     source:
       - icsm-1178
-    lifecycle: active
+    lifecycle: accepted
     readiness: ready
     claim:
       by: 9d90ac87@finicky-vampirebat#finicky-vampirebat
@@ -14676,8 +14676,8 @@ tasks:
       worktree: finicky-vampirebat
       branch: finicky-vampirebat
       since: 2026-12-02T01:37:47.257Z
-      until: 2026-12-02T23:42:37.277Z
-      epoch: 2
+      until: 2026-12-03T02:00:17.036Z
+      epoch: 3
   - id: icsm-1186
     title: 交付既有链路多跳选路与域名分流
     status: ready

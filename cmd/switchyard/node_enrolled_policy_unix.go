@@ -153,7 +153,7 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 	if !admission.ValidFor(scope) {
 		return
 	}
-	if automatic && !automaticEnrolledPolicySupported(admission.Platform) {
+	if automatic && admission.Platform != domain.NodeEnrollmentLinux && !automaticEnrolledPolicySupported(admission.Platform) {
 		return
 	}
 	connection, err := state.connect(credential)
@@ -163,6 +163,10 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 	defer connection.Close()
 	client := v1.NewRoutedReceiptServiceClient(connection)
 	key := ed25519.PrivateKey(state.ReceiptPrivateKey)
+	if admission.Platform == domain.NodeEnrollmentLinux {
+		pollEnrolledLinuxDevicePolicy(ctx, directory, client, scope, options.ResourceID, admission, state.ClientInterfaces, key, initial, policy)
+		return
+	}
 	if pending {
 		pollNodePolicyTarget(ctx, client, scope, options.ResourceID, &admission, key,
 			func(ctx context.Context, challenge domain.DevicePolicyTargetChallenge, key ed25519.PrivateKey) (domain.SignedDevicePolicyTargetResult, error) {
@@ -181,8 +185,15 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 		pollNodePolicyTarget(ctx, client, scope, options.ResourceID, &admission, key, verifyTarget, initial)
 	}
 	defer pollEnrolledPolicyInstallation(ctx, client, scope, admission, options, key, install)
+	pollEnrolledPolicyJob(ctx, client, scope, options.ResourceID, admission, key, policy, prepare)
+}
+
+func pollEnrolledPolicyJob(ctx context.Context, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,
+	resource string, admission domain.PolicyPreparationAdmission, key ed25519.PrivateKey, policy *enrolledPolicyProof,
+	prepare policyPreparationExecutor,
+) {
 	read, stop := context.WithTimeout(ctx, 6*time.Second)
-	reply, err := client.PollPolicyPreparation(read, &v1.PollPolicyPreparationRequest{ResourceId: options.ResourceID})
+	reply, err := client.PollPolicyPreparation(read, &v1.PollPolicyPreparationRequest{ResourceId: resource})
 	stop()
 	wire := reply.GetJob()
 	if err != nil {
@@ -192,7 +203,7 @@ func pollEnrolledPolicyPreparation(ctx context.Context, directory string, option
 		*policy = enrolledPolicyProof{}
 		return
 	}
-	job, expires, valid := readPolicyPreparationJob(wire, scope, options.ResourceID)
+	job, expires, valid := readPolicyPreparationJob(wire, scope, resource)
 	if !valid || job.Admission == nil || *job.Admission != admission {
 		return
 	}

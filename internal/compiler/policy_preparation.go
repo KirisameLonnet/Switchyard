@@ -47,11 +47,12 @@ func DecodeDevicePolicyPreparation(job domain.PolicyPreparationJob) (DevicePolic
 		projection.Intent.Kind != domain.SnapshotIntent || !bytes.Equal(projection.Intent.Content, job.Candidate) ||
 		projection.Intent.Digest != policyDigest(job.Candidate) || projection.Inventory.Kind != domain.SnapshotInventory ||
 		projection.Inventory.Digest != policyDigest(projection.Inventory.Content) ||
-		(projection.OpenWrt == nil) == (projection.OPNsense == nil) {
+		!projection.onePlatform() {
 		return DevicePolicyPreparation{}, domain.ErrPolicyPreparation
 	}
 	if projection.OpenWrt != nil && projection.OpenWrt.Model.RemovalOf != "" ||
-		projection.OPNsense != nil && (projection.OPNsense.Model.RemovalOf != "" || projection.OPNsense.RemovalAnchor != "") {
+		projection.OPNsense != nil && (projection.OPNsense.Model.RemovalOf != "" || projection.OPNsense.RemovalAnchor != "") ||
+		projection.Linux != nil && projection.Linux.WithdrawalOf != "" {
 		batch, device := job.DevicePolicyDeployment()
 		if job.BaseRevision == 0 || !device || slices.ContainsFunc(batch.Rows, func(row domain.DevicePolicyRoleChange) bool { return row.Binding.Managed }) {
 			return DevicePolicyPreparation{}, domain.ErrPolicyPreparation
@@ -77,11 +78,22 @@ func DecodeDevicePolicyPreparation(job domain.PolicyPreparationJob) (DevicePolic
 			return DevicePolicyPreparation{}, domain.ErrPolicyPreparation
 		}
 	}
+	if linux := projection.Linux; linux != nil {
+		old, err := readLinuxDevicePolicyCapabilities(job.Scope.TenantID, job.Baseline.Capabilities)
+		if err != nil || linux.Model.Scope != job.Scope || linux.ProgramDigest != "" ||
+			!sameLinuxDeviceTemplate(old, *linux) || (job.BaseRevision == 0) != (old.ProgramDigest == "") ||
+			linux.WithdrawalOf != "" && (linux.WithdrawalOf != old.ProgramDigest || old.WithdrawalOf != "") {
+			return DevicePolicyPreparation{}, domain.ErrPolicyPreparation
+		}
+	}
 	return projection, nil
 }
 
 func PolicyPreparationScope(inputs domain.CompilationInputs) (domain.NodeRecoveryScope, bool) {
 	switch backend, _ := ReleaseCompilerVersion(inputs.Capabilities); backend {
+	case LinuxDevicePolicyReleaseCompiler:
+		c, err := readLinuxDevicePolicyCapabilities(inputs.TenantID, inputs.Capabilities)
+		return c.Model.Scope, err == nil
 	case OpenWrtPolicyReleaseCompiler:
 		var c OpenWrtPolicyCapabilities
 		if !decodeCanonicalArtifact(inputs.Capabilities.Content, &c) {
@@ -103,6 +115,11 @@ func PolicyPreparationScope(inputs domain.CompilationInputs) (domain.NodeRecover
 func DevicePolicyDestinationScope(inputs domain.CompilationInputs) (*domain.LinuxBlockScope, bool) {
 	var destinations *domain.LinuxBlockScope
 	switch backend, _ := ReleaseCompilerVersion(inputs.Capabilities); backend {
+	case LinuxDevicePolicyReleaseCompiler:
+		c, err := readLinuxDevicePolicyCapabilities(inputs.TenantID, inputs.Capabilities)
+		if err == nil {
+			destinations = &c.Model.Destinations
+		}
 	case OpenWrtPolicyReleaseCompiler:
 		var capabilities OpenWrtPolicyCapabilities
 		if decodeCanonicalArtifact(inputs.Capabilities.Content, &capabilities) {

@@ -373,7 +373,9 @@ func (s *Store) reportDevicePolicyTargetRegistration(ctx context.Context, scope 
 	writes := []clientv3.Op{clientv3.OpPut(resultKey, string(raw))}
 	if report.FailureCode == "" {
 		var inputs domain.CompilationInputs
-		if report.OPNsense != nil {
+		if len(report.Linux) != 0 {
+			inputs, err = compiler.LinuxDevicePolicyTargetInputs(ticket, report.Linux)
+		} else if report.OPNsense != nil {
 			inputs, err = compiler.OPNsenseDevicePolicyTargetInputs(ticket, *report.OPNsense)
 		} else {
 			inputs, err = compiler.OpenWrtDevicePolicyTargetInputs(ticket, report.OpenWrt)

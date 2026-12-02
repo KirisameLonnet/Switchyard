@@ -171,6 +171,10 @@ type observedRoutedRule struct {
 }
 
 func matchesRoutedRules(a routedAttachment, raw []byte) (bool, error) {
+	if len(a.batch) == 0 {
+		live, err := readRoutedRules(raw)
+		return len(live) == 0 && err == nil, err
+	}
 	expected, err := renderedRoutedRules(a.batch)
 	if err != nil {
 		return false, err

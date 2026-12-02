@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -15,12 +16,53 @@ import (
 
 	v1 "switchyard/api/switchyard/v1"
 	"switchyard/internal/agent"
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
 type enrolledRouteProfile struct {
 	agent.RoutedExecutor
-	ForwardingProbes []agent.LinuxForwardingProbe `json:"forwardingProbes,omitempty"`
+	ForwardingProbes []agent.LinuxForwardingProbe            `json:"forwardingProbes,omitempty"`
+	DevicePolicy     *compiler.LinuxDevicePolicyCapabilities `json:"devicePolicy,omitempty"`
+}
+
+func pollEnrolledLinuxDevicePolicy(ctx context.Context, directory string, client v1.RoutedReceiptServiceClient, scope domain.NodeRecoveryScope,
+	resource string, admission domain.PolicyPreparationAdmission, clientInterfaces []string, key ed25519.PrivateKey,
+	initial, policy *enrolledPolicyProof,
+) {
+	profile, profileErr := readEnrolledRouteProfile(directory)
+	configured := profileErr == nil && profile != nil && profile.DevicePolicy != nil
+	pollNodePolicyTarget(ctx, client, scope, resource, &admission, key,
+		func(ctx context.Context, challenge domain.DevicePolicyTargetChallenge, key ed25519.PrivateKey) (domain.SignedDevicePolicyTargetResult, error) {
+			if !configured {
+				return domain.SignDevicePolicyTargetResult(domain.DevicePolicyTargetResult{Challenge: challenge, ObservedAt: time.Now().UTC(), FailureCode: "unsupported"}, key)
+			}
+			return profile.ProveLinuxDevicePolicyTarget(ctx, challenge, *profile.DevicePolicy, clientInterfaces, key)
+		}, initial)
+	if !configured {
+		return
+	}
+	pollEnrolledPolicyJob(ctx, client, scope, resource, admission, key, policy,
+		func(ctx context.Context, job domain.PolicyPreparationJob, _ domain.ResolvedPolicy) ([]byte, string) {
+			var prior domain.RouteStageCurrent
+			var err error
+			if job.BaseRevision != 0 {
+				prior, err = discoverNodeRouteStage(ctx, client, scope, string(compiler.RoutePlatformLinux), domain.ActivateIngress)
+				if err != nil {
+					slog.Warn("read Linux device policy predecessor", "error", err)
+					return nil, "native-preflight-failed"
+				}
+			}
+			data, err := profile.PrepareLinuxDevicePolicy(ctx, job, prior, key)
+			if err != nil {
+				slog.Warn("prepare Linux device policy", "error", err)
+				return nil, "native-preflight-failed"
+			}
+			return data, ""
+		})
+	read, stop := context.WithTimeout(ctx, 6*time.Second)
+	defer stop()
+	_, _ = client.PollEnrolledDevicePolicyInstall(read, &v1.PollEnrolledDevicePolicyInstallRequest{ResourceId: resource})
 }
 
 func readEnrolledRouteProfile(directory string) (*enrolledRouteProfile, error) {

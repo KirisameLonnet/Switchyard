@@ -39,6 +39,14 @@ func BuildDevicePolicyRemovalPreparation(deployment DevicePolicyDeployment, base
 	inventory, _ := json.Marshal(compileInventory{SchemaVersion: InventoryCompileSchema, Complete: true, Ingress: []compileIngress{}})
 	projection := DevicePolicyPreparation{Scope: scope, BaselineDigest: baseDigest, TemplateDigest: policyDigest(templateRaw), Intent: intent,
 		Inventory: domain.Snapshot{Kind: domain.SnapshotInventory, Version: intent.Version, Digest: policyDigest(inventory), Content: inventory}}
+	if backend, _ := ReleaseCompilerVersion(baseline.Capabilities); backend == LinuxDevicePolicyReleaseCompiler {
+		selected, err := selectLinuxDevicePreparation(baseline, template, true)
+		if err != nil {
+			return empty, err
+		}
+		projection.Linux = &selected
+		return projection, nil
+	}
 	if OPNsensePolicyNativeInputs(baseline) && OPNsensePolicyNativeInputs(template) {
 		selected, err := buildOPNsenseDevicePolicyRemoval(baseline, template, intent)
 		if err != nil {

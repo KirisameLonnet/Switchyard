@@ -40,6 +40,7 @@ type DevicePolicyTargetResult struct {
 	OPNsense    *OPNsensePolicyPreparation  `json:"opnsense,omitempty"`
 	OpenWrt     json.RawMessage             `json:"openWrt,omitempty"`
 	FailureCode string                      `json:"failureCode,omitempty"`
+	Linux       json.RawMessage             `json:"linux,omitempty"`
 }
 
 type SignedDevicePolicyTargetResult struct {
@@ -48,14 +49,20 @@ type SignedDevicePolicyTargetResult struct {
 }
 
 func (r DevicePolicyTargetResult) signable() ([]byte, error) {
-	hasOpenWrt, hasOPNsense := len(r.OpenWrt) != 0, r.OPNsense != nil
-	if !r.Challenge.LiveAt(r.ObservedAt) || hasOpenWrt && hasOPNsense ||
-		(hasOpenWrt || hasOPNsense) != (r.FailureCode == "") ||
-		r.FailureCode != "" && r.FailureCode != "occupied" && r.FailureCode != "unsupported" {
-		return nil, ErrDevicePolicyTargetProof
+	var platform NodeEnrollmentPlatform
+	count := 0
+	if len(r.OpenWrt) != 0 {
+		platform, count = NodeEnrollmentOpenWrt, count+1
 	}
-	if admission := r.Challenge.Admission; admission != nil && (hasOpenWrt && admission.Platform != NodeEnrollmentOpenWrt ||
-		hasOPNsense && admission.Platform != NodeEnrollmentOPNsense) {
+	if r.OPNsense != nil {
+		platform, count = NodeEnrollmentOPNsense, count+1
+	}
+	if len(r.Linux) != 0 {
+		platform, count = NodeEnrollmentLinux, count+1
+	}
+	if !r.Challenge.LiveAt(r.ObservedAt) || count > 1 || (count == 1) != (r.FailureCode == "") ||
+		r.FailureCode != "" && r.FailureCode != "occupied" && r.FailureCode != "unsupported" ||
+		count == 1 && r.Challenge.Admission != nil && r.Challenge.Admission.Platform != platform {
 		return nil, ErrDevicePolicyTargetProof
 	}
 	raw, err := json.Marshal(r)
