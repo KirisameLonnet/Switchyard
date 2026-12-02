@@ -61,6 +61,8 @@ designDescriptions:
 
           公司侧的代理 A、代理 B、经代理 A 到家宽的三个 L3 出口由实验操作员提供为 OPNsense wg2/wg3/wg4，外层 UDP 仅经既有站点 WireGuard 到 OpenWrt 侧中转节点；不新增两台路由器到家宽的直达链路。中转使用独立的连接标记及回程表保留返回通道，MTU 1280 适应隧道嵌套。OPNsense 26.1 的网关写入现代 OPNsense/Gateways 模型，WireGuard 配置按原生 template reload 与 configure 激活，原有 PF 规则、客户端 peer 与站点隧道保留。该基础设施就绪不代表公司客户端策略已由 Switchyard 安装。
 
+          新建个人网络环境时，中转 A 到 OpenWrt 的 swy_mesh WireGuard 隧道也由基础设施提供。OpenWrt 将其加入已有的实验隧道转发区，允许 FW4 从该区向 WAN 转发。基础配置仅登记隧道端点及相邻地址，不包含验收设备的策略路由、编译输入或安装记录。测试业务出口仍须从浏览器选择、准备并提交，通过目标网站记录的源地址核对。
+
           执行由 icsm-1171 和 icsm-1172 跟踪，启动入口为 internal/integration/virtual/personal_network_prepare.sh 与 personal_network_lab.cjs。拓扑、虚拟私钥和串口原始记录保存在工作区外的受保护运行目录，提交仓库的证据必须去除私钥与会话凭据。镜像与版本、假设、实现缺口和未验证项须明示；不能以手工实验转发规则冒充产品安装，也不能以此前三平台验收替代本场景实测。
 
           现场只读基线确认 ImmortalWrt 24.10.4/x86/64、Linux 6.6.110、BIRD 2.17.1；OPNsense 26.1.11/FreeBSD 14.3-RELEASE-p16。WRT 已关闭 WAN 自动默认路由，由 BIRD 导入国内前缀、TUN 默认出口、隧道 underlay 静态路由与 OSPF/BGP 路径，并保留独立 mark/多路由表；OPNsense 已有 WireGuard、route-to/reply-to 规则和 hybrid 出站 NAT。实验从这些结构开始，地址、密钥、节点名和目标服务脱敏重建；版本差异逐项记录。新验收明确暴露现有角色绑定发布编译器仅支持 Linux 聚合入口 all-block，不能把它算作本场景所需的十五客户端多出口绑定；该缺口与原生客户端发现由 icsm-1173 处理，现场 ImmortalWrt 版本验证由 icsm-1175 跟踪。

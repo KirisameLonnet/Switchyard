@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
 )
 
 func TestPlanRejectionDisclosesOnlySafeDefiniteDiagnostics(t *testing.T) {
@@ -26,5 +27,14 @@ func TestPlanRejectionDisclosesOnlySafeDefiniteDiagnostics(t *testing.T) {
 	}
 	if _, ok := CompilationRejectionDiagnostic(RejectCompilation(errors.New(raw))); ok {
 		t.Fatal("arbitrary errors must not be mapped to public diagnostics")
+	}
+}
+
+func TestMeshPreparationRejectionRetainsPublicCategory(t *testing.T) {
+	for _, code := range []string{PlanDiagnosticMeshTargetInUse, domain.PolicyPreparationOpenWrtForwarding} {
+		err := RejectCompilation(compiler.CompileDiagnostic{Code: code, Details: "private device details"})
+		if got, ok := CompilationRejectionDiagnostic(err); !ok || got != (PlanDiagnostic{Code: code}) {
+			t.Errorf("%s did not retain its category: %+v", code, got)
+		}
 	}
 }

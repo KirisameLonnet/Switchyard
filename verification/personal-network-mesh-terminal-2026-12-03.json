@@ -76,6 +76,25 @@
     "openWrtExactRulePacketsBefore": 1,
     "openWrtExactRulePacketsAfter": 7
   },
+  "deployedRecoveryReadback": {
+    "verifiedAt": "2026-12-02T23:16:03Z",
+    "source": "ffa9cc7",
+    "nodeAndControllerBinarySha256": "56a8dfd3b0c2698404f1b22a2e445a591b880db63daf4f4600c0622c383e4a40",
+    "controllerReplicas": 2,
+    "originalInstallationStillConfirmed": true,
+    "confirmedStageCount": 12,
+    "nodesWithFreshReadback": 3
+  },
+  "browserOwnershipRejection": {
+    "verifiedAt": "2026-12-02T23:26:07Z",
+    "controllerBinarySha256": "d5b75cf802cdc74f78f8eeea100c1f3bd157d7c9947f91e53ddd7596ee08c0b8",
+    "status": 412,
+    "category": "mesh-native-target-in-use",
+    "visibleTitle": "出口节点已由其他策略管理",
+    "visibleAction": "选择其他出口",
+    "temporaryDraftArchived": true,
+    "originalInstallationStillConfirmed": true
+  },
   "recordSha256": {
     "browserPath": "cfcab89ff6d20a280563c8b527657828bb68d5fba7a9ce130e55382b7a6ed4bd",
     "nodePreparationJobs": "3f51cf6a0de106cf2da7d9664d8e00562085fe75f2f39f28d49bfc9e59dd73f9",
@@ -90,7 +109,13 @@
     "partialInstallationScreenshot": "57c8429d6687b7110bc1f786c96123ebfb717bc7f31e8d05da7af6f65aea66d5",
     "samePublicationRecovery": "e17c87e26c3041d53885f5d3700bc6319f0d4b615823b94ac968701ebb59a978",
     "recoveryScreenshot": "96cefe3c5d2d161ce520c1086c3cbf2f3f7c69e2d0b590d363dceffb64d05796",
-    "wanTrafficComparison": "fd8ec9dd11cd847e42feff9cd1b0c08cbb59f4ac0bd6470d0d38703646fc5eed"
+    "wanTrafficComparison": "fd8ec9dd11cd847e42feff9cd1b0c08cbb59f4ac0bd6470d0d38703646fc5eed",
+    "deployedRecoveryReadback": "9abbdb782144249b8afbcf8d6e4b575aa84a2d7f27017786215ccad36a0a4918",
+    "deployedRecoveryScreenshot": "27b3c2895710b510390002f427a020fae8eb3187be680e3ed5c09135204d0cf5",
+    "browserOwnershipRejection": "179f0bf5ace47c50bf2e087fb83832d9afb50168537fe0b932a1d4f875533f32",
+    "browserOwnershipRejectionScreenshot": "5ff6e0c414bb54108ac665cae0cb37bc14464b381d203d43c9b18fcc95896789",
+    "currentBuildInstallation": "4aad3978644b39070ea83d4dbdeaa7e1b483ae7189127220d63f067a82281ec6",
+    "currentBuildInstallationScreenshot": "39448191ea6ca893c8f2ef50168a9d5e1ae7bc8e3a2cda8e69bcbef53df49842"
   },
   "scope": "证明既有链路上的正返路径、浏览器发布、同一提交恢复及全部 12 个阶段签名。受控防火墙对照证明宿舍 WAN 真实流量和原生拒绝原因。正常持久拓扑下的重新预览发布、断链保护及跨站家宽流量仍待验收。"
 }

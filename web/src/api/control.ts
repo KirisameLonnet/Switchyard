@@ -84,6 +84,7 @@ const compileMessages = new Map([
   ['stale-input', '编译依据无效或不完整。'],
   ['native-preparation-required', '需要重新核对设备配置。'],
   ['native-preflight-failed', '设备未通过变更预检，请检查接口和出口状态。'],
+  ['mesh-native-target-in-use', '出口节点已由其他策略管理'],
   ['openwrt-forwarding-zone-unavailable', '节点防火墙未放行此隧道的转发流量'],
   ['device-source-unverified', '无法核对设备当前的接入接口或地址，请检查设备连接后重新预览。'],
   ['unknown-egress', '出口状态无法确认。'],

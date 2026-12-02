@@ -9,10 +9,11 @@ if(!Number.isInteger(assetPort)||assetPort<1024||assetPort>65535)throw Error('In
 const privateAssets=script=>script.replaceAll('http://10.0.2.2:18080', 'http://10.0.2.2:'+assetPort);
 const topology = JSON.parse(fs.readFileSync(path.join(lab, 'topology.json')));
 const keys = JSON.parse(fs.readFileSync(path.join(lab, 'keys.json')));
+const meshTransit = Boolean(keys['wrt-mesh-transit'] && keys['relay-mesh-transit']);
 const scripts = {};
 const textFile = (file, text) => `cat > ${file} <<'LAB_FILE'\n${text}\nLAB_FILE\n`;
 const network = (device, address) => `ip link set ${device} up\nip addr replace ${address} dev ${device}\n`;
-const linux = `set -eu\n${network('lo', '127.0.0.1/8')}${network('eth0', '10.0.2.15/24')}apk add --force-non-repository --no-network --allow-untrusted /mnt/lab/apk/*.apk\n` +
+const linux = `set -eu\numask 077\n${network('lo', '127.0.0.1/8')}${network('eth0', '10.0.2.15/24')}apk add --force-non-repository --no-network --allow-untrusted /mnt/lab/apk/*.apk\n` +
   `if [ ! -s /etc/network/interfaces ]; then printf 'auto lo\\niface lo inet loopback\\n' > /etc/network/interfaces; fi\n` +
   `pkill -f '^/tmp/personallab tun' || true\npkill -f '^/tmp/personallab site' || true\n` +
   `wget -q -O /tmp/personallab.new http://10.0.2.2:18080/personallab\nchmod 700 /tmp/personallab.new\nmv /tmp/personallab.new /tmp/personallab\n` +
@@ -44,6 +45,12 @@ for (const [i, letter] of ['a', 'b'].entries()) {
     nat(`198.18.1.${11 + i}`, 'eth2');
   if (i === 0) scripts[`relay-${letter}`] += tun('tun2', '172.19.0.10/30', 52011, '10.64.30.1') +
     `ip route add table 102 default dev wg_home\nip rule add priority 120 iif tun2 table 102\n`;
+}
+// Supply the existing middle-to-dorm tunnel and its native forwarding zone.
+// Switchyard determines which device traffic may use it during policy publication.
+if (meshTransit) {
+  scripts['relay-a'] += wg('swy_mesh', 'relay-mesh-transit', '10.73.118.1/30', 51831,
+    [{ key: 'wrt-mesh-transit', allowed: '10.73.118.2/32' }]);
 }
 scripts.residential = linux + network('eth1', '10.64.30.30/24') + network('eth2', '198.18.1.30/24') + `ip route replace default via 198.18.1.1\n` +
   wg('wg_a', 'home-route', '10.65.11.2/30', 52101, [{ key: 'home-a', allowed: '0.0.0.0/0', endpoint: '10.64.30.11:52101' }]) +
@@ -89,11 +96,17 @@ function uciWG(name, own, address, port, peers) {
 wrt += uciWG('wg_site', 'wrt-site', '10.65.0.1/30', 51820, [{ key: 'pf-site', allowed: '10.65.0.2/32,10.64.20.0/24,10.66.20.0/24', endpoint: '198.51.100.2:51820' }]);
 wrt += 'uci set network.wg_site.tunlink=wan\nuci set network.wg_site.nohostroute=1\n';
 wrt += uciWG('wg_clients', 'wrt-clients', '10.66.10.1/24', 51821, [1, 2, 3].map(i => ({ key: `wg-wrt-${i}`, allowed: `10.66.10.${10 + i}/32` })));
+if (meshTransit) {
+  wrt += uciWG('swy_mesh', 'wrt-mesh-transit', '10.73.118.2/30', 51832,
+    [{ key: 'relay-mesh-transit', allowed: '10.73.118.1/32', endpoint: '10.64.30.11:51831' }]);
+  wrt += 'uci set network.swy_mesh.mtu=1380\n';
+}
 for (const [i, name] of ['tun0', 'tun1', 'tun2'].entries()) wrt += `uci set network.${name}=interface\nuci set network.${name}.proto=static\nuci set network.${name}.device=${name}\nuci set network.${name}.ipaddr=172.19.0.${i * 4 + 1}\nuci set network.${name}.netmask=255.255.255.252\n`;
 for (const [i, prefix] of ['10.64.20.0/24', '10.66.20.0/24'].entries()) wrt += `uci set network.site_route${i}=route\nuci set network.site_route${i}.interface=wg_site\nuci set network.site_route${i}.target=${prefix}\n`;
 wrt += `uci commit network\n/etc/init.d/network restart\nsleep 3\n` + tun('tun0', '172.19.0.1/30', 52001, '10.64.30.11') + tun('tun1', '172.19.0.5/30', 52002, '10.64.30.12') + tun('tun2', '172.19.0.9/30', 52011, '10.64.30.11') +
   `uci set firewall.lab_tunnels=zone\nuci set firewall.lab_tunnels.name=lab_tunnels\nuci set firewall.lab_tunnels.input=ACCEPT\nuci set firewall.lab_tunnels.output=ACCEPT\nuci set firewall.lab_tunnels.forward=ACCEPT\n` +
-  ['wg_site', 'wg_clients', 'tun0', 'tun1', 'tun2', 'transit'].map(n => `uci add_list firewall.lab_tunnels.network=${n}`).join('\n') + '\n' +
+  ['wg_site', 'wg_clients', 'tun0', 'tun1', 'tun2', 'transit', ...(meshTransit ? ['swy_mesh'] : [])]
+    .map(n => `uci -q del_list firewall.lab_tunnels.network=${n} || true\nuci add_list firewall.lab_tunnels.network=${n}`).join('\n') + '\n' +
   `uci set firewall.lab_lan_tunnels=forwarding\nuci set firewall.lab_lan_tunnels.src=lan\nuci set firewall.lab_lan_tunnels.dest=lab_tunnels\nuci set firewall.lab_tunnels_wan=forwarding\nuci set firewall.lab_tunnels_wan.src=lab_tunnels\nuci set firewall.lab_tunnels_wan.dest=wan\n` +
   `uci set firewall.lab_wireguard=rule\nuci set firewall.lab_wireguard.name=lab-wireguard-underlay\nuci set firewall.lab_wireguard.src=wan\nuci set firewall.lab_wireguard.proto=udp\nuci set firewall.lab_wireguard.dest_port='51820 51821'\nuci set firewall.lab_wireguard.target=ACCEPT\nuci commit firewall\n/etc/init.d/firewall reload\n` +
   `uci set dhcp.lan.start=100\nuci set dhcp.lan.limit=50\nuci commit dhcp\n/etc/init.d/dnsmasq restart\n`;

@@ -93,7 +93,9 @@ async function up() {
     catch (e) { if (i >= 100) throw e; await delay(200); }
   }
   const keys = {};
-  for (const n of ['wrt-site', 'pf-site', 'wrt-clients', 'pf-clients', 'relay-a', 'relay-b', 'home-a', 'home-b', 'home-route', 'wrt-proxy-a', 'wrt-proxy-b', 'wrt-home', 'wg-wrt-1', 'wg-wrt-2', 'wg-wrt-3', 'wg-pf-1', 'wg-pf-2']) keys[n] = key();
+  for (const n of ['wrt-site', 'pf-site', 'wrt-clients', 'pf-clients', 'relay-a', 'relay-b', 'home-a', 'home-b', 'home-route',
+    'wrt-proxy-a', 'wrt-proxy-b', 'wrt-home', 'wg-wrt-1', 'wg-wrt-2', 'wg-wrt-3', 'wg-pf-1', 'wg-pf-2',
+    'wrt-mesh-transit', 'relay-mesh-transit']) keys[n] = key();
   write('keys.json', JSON.stringify(keys, null, 2));
   const name = process.env.SWITCHYARD_PERSONAL_PROJECT_NAME || 'Switchyard personal network — 15 clients';
   const previous = (await request('GET', '/projects')).find(p => p.name === name);

@@ -210,11 +210,14 @@ function TopologyPathPreparation({ flow, expired, policies, forward, reply, onCl
   const status = problem instanceof ControlError ? problem.status : undefined;
   const stale = !ready && !busy && (expired || status === 409);
   const timeout = status === 504;
-  const blockedByFirewall = problem instanceof ControlError && problem.compilation?.code === 'openwrt-forwarding-zone-unavailable';
+  const diagnostic = problem instanceof ControlError ? problem.compilation?.code : undefined;
+  const blockedByFirewall = diagnostic === 'openwrt-forwarding-zone-unavailable';
+  const occupied = diagnostic === 'mesh-native-target-in-use';
 
   return <Drawer rootClassName="sy-drawer" title="为策略准备路径" width={620} open onClose={onClose}
     footer={<div className="sy-binding-footer"><Space>
-      {stale ? <Button type="primary" onClick={onRecheck}>返回重新核对路径</Button> : <>
+      {stale ? <Button type="primary" onClick={onRecheck}>返回重新核对路径</Button> : occupied ?
+        <Button type="primary" onClick={onClose}>选择其他出口</Button> : <>
         <Button onClick={() => {
           if (!review || ready || busy) onClose();
           else { setReview(false); setProblem(undefined); operation.current = undefined; }
@@ -232,10 +235,10 @@ function TopologyPathPreparation({ flow, expired, policies, forward, reply, onCl
       </InlineStateBanner>}
       {stale && <InlineStateBanner status="stale" title="路径回报或策略已更新，请重新核对" />}
       {!stale && problem !== undefined && <InlineStateBanner status="unknown"
-        title={timeout ? '等待设备回复超时' : status === 412 && !blockedByFirewall ? '设备未通过路径核对' : controlMessage(problem)}>
+        title={timeout ? '等待设备回复超时' : status === 412 && !blockedByFirewall && !occupied ? '设备未通过路径核对' : controlMessage(problem)}>
         {timeout ? '未对设备做任何修改，请检查节点连接后重试。' :
           blockedByFirewall ? '请在设备防火墙中将隧道接口加入允许转发至出口的区域，再点击「重新核对」。' :
-          status === 412 ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
+          status === 412 && !occupied ? '请核对出口设备的连接和回程路由，再重试。' : undefined}
       </InlineStateBanner>}
       {ready ? <InlineStateBanner status="confirmed" title="路径已准备，可以预览策略" /> : review ?
         <dl className="sy-detail-list">

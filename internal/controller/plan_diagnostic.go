@@ -5,7 +5,10 @@ import (
 	"strings"
 
 	"switchyard/internal/compiler"
+	"switchyard/internal/domain"
 )
+
+const PlanDiagnosticMeshTargetInUse = "mesh-native-target-in-use"
 
 // PlanDiagnostic contains the public location and category of a rejection.
 // Raw decoder text and observed network data stay in the compiler boundary.
@@ -31,7 +34,8 @@ func RejectCompilation(cause error) error {
 	}
 	switch diagnostic.Code {
 	case "invalid-intent", "unsupported-capability", "ambiguous-identity", "unreachable-path",
-		"ownership-conflict", "stale-input", "unknown-egress", "native-preparation-required":
+		"ownership-conflict", "stale-input", "unknown-egress", "native-preparation-required",
+		PlanDiagnosticMeshTargetInUse, domain.PolicyPreparationOpenWrtForwarding:
 		return planRejection{PlanDiagnostic{
 			Code:   diagnostic.Code,
 			Field:  publicDiagnosticLocation(diagnostic.Field),
