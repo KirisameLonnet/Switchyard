@@ -11,9 +11,45 @@ import (
 )
 
 func TestMixedV3BindsOpenWrtTerminalToPreparedNativePolicy(t *testing.T) {
+	testMixedV3BindsOpenWrtTerminal(t, false)
+}
+
+func TestMixedV3BindsThreeNativePlatformsInOnePublication(t *testing.T) {
+	testMixedV3BindsOpenWrtTerminal(t, true)
+}
+
+func testMixedV3BindsOpenWrtTerminal(t *testing.T, pfOrigin bool) {
+	t.Helper()
 	stamp, request, nodes, _ := observedThreeNodeFixture(t, true)
 	request.Class.Protocols = []uint16{17}
 	request.Class.Ports = &domain.PortRange{First: 4443, Last: 4443}
+	if pfOrigin {
+		o := nodes[0].Catalog.Observations[0].LastObservation.Observation
+		o.Source.Kind = domain.InventoryOPNsenseConfigd
+		client := &o.Snapshot.Clients.Clients[0]
+		client.CandidateID = domain.InventoryClientFingerprint(o.Scope, o.Source, *client)
+		request.SourceCandidateID = client.CandidateID
+		gateway := domain.OPNsenseGateway{Name: "WG_RELAY", InterfaceKey: "opt1", Device: "wg-a", NextHop: netip.MustParseAddr("198.18.0.2")}
+		rule := domain.OPNsenseFilterRule{UUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Lease: "company", ModelDigest: strings.Repeat("a", 64),
+			Family: "inet", InterfaceKey: "lan", Device: "lan", Sequence: 10, Protocol: "udp", Source: request.Class.Source.First,
+			Destination: request.Class.Destination.First, DestinationPort: 4443, CurrentGateway: gateway, TargetGateway: gateway}
+		facts := domain.InventoryOPNsensePath{Rule: domain.OPNsenseRuleEvidence{SchemaVersion: domain.OPNsenseRuleEvidenceSchema,
+			SystemVersion: domain.OPNsenseScopedRuleVersion, Rule: rule, PFRulePosition: 10, PFRuleDigest: strings.Repeat("b", 64), PFRulesDigest: strings.Repeat("c", 64)},
+			NextHop: domain.OPNsenseReturnRoute{SchemaVersion: domain.OPNsenseReturnRouteSchema, Destination: gateway.NextHop, Device: gateway.Device,
+				Prefix: netip.MustParsePrefix("198.18.0.0/30")},
+			Return: domain.OPNsenseReturnRoute{SchemaVersion: domain.OPNsenseReturnRouteSchema, Destination: rule.Source, Device: rule.Device,
+				Prefix: netip.MustParsePrefix("192.0.2.0/24")}}
+		for i := range o.Snapshot.Forwarding {
+			row := &o.Snapshot.Forwarding[i]
+			row.Model, row.OPNsense, row.Table, row.NativeSHA256 = domain.InventoryForwardingOPNsenseOriginModel, facts, 0, facts.Digest()
+			if row.Source == rule.Source {
+				row.Gateway = gateway.NextHop
+			} else {
+				row.Prefix = facts.Return.Prefix
+			}
+		}
+		nodes[0] = confirmTopologyFixture(t, stamp, nodes[0], o)
+	}
 	observation := nodes[2].Catalog.Observations[0].LastObservation.Observation
 	observation.Source.Kind = domain.InventoryOpenWrtNetifd
 	for i := range observation.Snapshot.Forwarding {
@@ -78,6 +114,21 @@ func TestMixedV3BindsOpenWrtTerminalToPreparedNativePolicy(t *testing.T) {
 	a, b, c := slot("a", domain.ActivateIngress), slot("b", domain.ActivateIngress), slot("c", domain.ActivateIngress)
 	if c < 0 || c >= b || b >= a || slot("b", domain.ProtectIngress) < 0 || slot("b", domain.ProtectIngress) >= c {
 		t.Fatalf("unexpected dependency order a=%d b=%d c=%d", a, b, c)
+	}
+	if pfOrigin {
+		if len(steps) != 12 || steps[a].Scope.Platform != RoutePlatformOPNsense || steps[b].Scope.Platform != RoutePlatformLinux ||
+			steps[c].Scope.Platform != RoutePlatformOpenWrt || slot("a", domain.PrepareReturn) >= slot("b", domain.PrepareReturn) {
+			t.Fatalf("three native stages or their reply dependencies are missing: %+v", steps)
+		}
+		projected, err := ProjectStagedRouteNodeArtifact(raw, "tenant", steps[a].Scope, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		artifact, _, err := VerifyStagedRouteNodeArtifact(projected, "tenant", steps[a].Scope, domain.PrepareReturn, hash)
+		if err != nil || artifact.OPNsense == nil || len(artifact.OPNsense.ReturnPaths) != 1 ||
+			artifact.OPNsense.ReturnPaths[0].MeshOrigin == nil || artifact.OPNsense.ReturnPaths[0].Route != pin.PFOrigin.Return {
+			t.Fatalf("the PF projection lost its exact FIB 0 return: %+v %v", artifact.OPNsense, err)
+		}
 	}
 	projection, err := ProjectStagedRouteNodeArtifact(raw, "tenant", steps[c].Scope, hash)
 	if err != nil {

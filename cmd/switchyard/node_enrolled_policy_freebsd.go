@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"time"
@@ -29,8 +30,23 @@ func pollEnrolledLinuxDevicePolicy(context.Context, string, v1.RoutedReceiptServ
 ) {
 }
 
-func enrolledInventoryCollectorConfig(_ string, _ v1.NodeEnrollmentPlatform, raw json.RawMessage) (json.RawMessage, error) {
-	return nativeInventoryInspectionConfig(raw)
+func enrolledInventoryCollectorConfig(directory string, platform v1.NodeEnrollmentPlatform, raw json.RawMessage) (json.RawMessage, error) {
+	if platform != v1.NodeEnrollmentPlatform_NODE_ENROLLMENT_PLATFORM_OPNSENSE {
+		return nativeInventoryInspectionConfig(raw)
+	}
+	var profile struct {
+		ForwardingProbes []opnsense.MeshOriginProbe `json:"forwardingProbes"`
+	}
+	path := filepath.Join(directory, "route-executor.json")
+	if !privateEnrolledPolicySettings(directory, path) || readAuthorizeInput(path, &profile, 128<<10) != nil || len(profile.ForwardingProbes) == 0 {
+		return nativeInventoryInspectionConfig(raw)
+	}
+	var collector agent.OPNsenseInventoryCollector
+	if err := decodeInventoryCollector(raw, &collector); err != nil {
+		return nil, err
+	}
+	collector.ForwardingProbes = profile.ForwardingProbes
+	return json.Marshal(collector)
 }
 
 func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain.NodeRecoveryScope, options enrolledPolicyConfig) (policyPreparationExecutor, enrolledTargetPreflight, error) {

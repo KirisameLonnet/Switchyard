@@ -98,7 +98,7 @@ func snapshotOPNsenseEgress(ctx context.Context, plan *compiler.OPNsenseStagedPl
 		}
 		rulesDigest = guard.Native.PFDigest
 	}
-	for _, route := range plan.Native.Routes {
+	for i, route := range plan.Native.Routes {
 		for _, candidate := range route.Candidates {
 			expected := candidate.Evidence.Rule
 			gateway := expected.TargetGateway
@@ -121,6 +121,11 @@ func snapshotOPNsenseEgress(ctx context.Context, plan *compiler.OPNsenseStagedPl
 			native, err := opnsense.ObserveReturnRoute(ctx, nextHop)
 			if err != nil || native.Gateway.IsValid() || native.Device != gateway.Device {
 				return nil, "", errOPNsenseStageEgress
+			}
+			if origin := plan.ReturnPaths[i].MeshOrigin; origin != nil {
+				if native != origin.NextHop || opnsense.VerifyMeshInterfaceUntranslated(ctx, gateway.Device, expected.Source) != nil {
+					return nil, "", errOPNsenseStageEgress
+				}
 			}
 			rows = append(rows, opnsenseStageEgress{RuleUUID: expected.UUID, EgressID: candidate.EgressID,
 				Gateway: gateway, DeviceIndex: device.Index, DeviceMTU: device.MTU, NextHopRoute: native})

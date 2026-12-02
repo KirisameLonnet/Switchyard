@@ -47,7 +47,8 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 			return empty, ErrInvalidPlan
 		}
 	}
-	if !validMixedLinuxTransitWitnesses(candidate) || !validMixedReturnAttachments(tenant, candidate) {
+	if !validStagedMeshPFOrigins(candidate.IR.Mesh, candidate.OPNsense) ||
+		!validMixedLinuxTransitWitnesses(candidate) || !validMixedReturnAttachments(tenant, candidate) {
 		return empty, ErrInvalidPlan
 	}
 	ir, err := json.Marshal(candidate.IR)
@@ -131,7 +132,16 @@ func validMixedPFReturns(tenant string, plan OPNsenseStagedPlan) bool {
 		rule := route.Candidates[0].Evidence.Rule
 		if path.RuleUUID != rule.UUID || path.ReplySource != rule.Destination || !path.Route.Valid() ||
 			path.Route.Device != rule.Device || path.Route.Destination != rule.Source || path.State.NodeID != plan.Native.NodeID ||
-			path.State.RoutingContextID != opnsenseRoutingContext || path.State.TenantID != tenant || path.Peer.TenantID != tenant ||
+			path.State.RoutingContextID != opnsenseRoutingContext || path.State.TenantID != tenant {
+			return false
+		}
+		if path.MeshOrigin != nil {
+			if !validPFMeshReturn(path, route) {
+				return false
+			}
+			continue
+		}
+		if path.Peer.TenantID != tenant ||
 			path.State.ID != path.Selection.StateID || path.Peer.ID != path.Selection.NextStateID || path.Selection.Kind != domain.ForwardSelected ||
 			path.Selection.OutgoingInterfaceID != rule.Device {
 			return false
@@ -146,4 +156,17 @@ func validMixedPFReturns(tenant string, plan OPNsenseStagedPlan) bool {
 		}
 	}
 	return true
+}
+
+func validPFMeshReturn(path OPNsenseReturnPath, route OPNsensePlannedRoute) bool {
+	origin := path.MeshOrigin
+	if !origin.Valid() || origin.Return != path.Route || len(route.Candidates) != 1 ||
+		origin.Rule != route.Candidates[0].Evidence || path.Selection != (domain.ForwardingSelection{}) ||
+		path.Peer != (domain.ForwardingState{}) || path.State.IngressInterfaceID != origin.Rule.Rule.TargetGateway.Device {
+		return false
+	}
+	candidate := route.Candidates[0]
+	trace := candidate.Path.Return
+	return trace.Snapshot == path.Snapshot && path.State.Family == candidate.Path.Family &&
+		len(trace.StateIDs) > 0 && trace.StateIDs[len(trace.StateIDs)-1] == path.State.ID
 }

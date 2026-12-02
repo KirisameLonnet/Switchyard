@@ -143,7 +143,7 @@ func observedTopologyPathWithProof(ctx context.Context, q inventoryCatalogQuery,
 	}
 	exit := egress.Evidence.Selection.Interface
 	if (exit.Source.Kind != domain.InventoryLinuxNetlink && exit.Source.Kind != domain.InventoryOpenWrtNetifd) ||
-		role.Discovery.Source.Kind != domain.InventoryLinuxNetlink {
+		(role.Discovery.Source.Kind != domain.InventoryLinuxNetlink && role.Discovery.Source.Kind != domain.InventoryOPNsenseConfigd) {
 		return unavailable("native-observation-unavailable")
 	}
 	nodes, err := observedTopologyNodes(ctx, q, actor, tenant, fence)

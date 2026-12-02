@@ -111,8 +111,9 @@ type opnsensePathKey struct {
 }
 
 type opnsenseObservedPath struct {
-	witness hostPathWitness
-	packet  domain.PathPacketContext
+	witness    hostPathWitness
+	packet     domain.PathPacketContext
+	meshOrigin *domain.InventoryOPNsensePath
 }
 
 type opnsenseObservations struct {
@@ -253,7 +254,15 @@ func (o opnsenseObservations) hasPathCandidate(key opnsensePathKey, path domain.
 }
 
 func pathUsesPFRule(path domain.PathWitnessInput, node string, rule domain.OPNsenseFilterRule) bool {
-	forward := false
+	return forwardPathUsesPFRule(path, node, rule) && slices.ContainsFunc(path.Trace.Return.States, func(state domain.ForwardingState) bool {
+		return state.NodeID == node && state.RoutingContextID == opnsenseRoutingContext &&
+			slices.ContainsFunc(path.ReturnHops, func(hop domain.PathHopObservation) bool {
+				return hop.Selection.StateID == state.ID && hop.Selection.OutgoingInterfaceID == rule.Device
+			})
+	})
+}
+
+func forwardPathUsesPFRule(path domain.PathWitnessInput, node string, rule domain.OPNsenseFilterRule) bool {
 	for _, state := range path.Trace.Forward.States {
 		if state.NodeID == node && state.RoutingContextID == opnsenseRoutingContext && state.IngressInterfaceID == rule.Device &&
 			slices.ContainsFunc(path.PacketContexts, func(packet domain.PathPacketContext) bool {
@@ -263,16 +272,10 @@ func pathUsesPFRule(path domain.PathWitnessInput, node string, rule domain.OPNse
 				return hop.Selection.StateID == state.ID && hop.Selection.OutgoingInterfaceID == rule.TargetGateway.Device &&
 					hop.Gateway == rule.TargetGateway.NextHop
 			}) {
-			forward = true
-			break
+			return true
 		}
 	}
-	return forward && slices.ContainsFunc(path.Trace.Return.States, func(state domain.ForwardingState) bool {
-		return state.NodeID == node && state.RoutingContextID == opnsenseRoutingContext &&
-			slices.ContainsFunc(path.ReturnHops, func(hop domain.PathHopObservation) bool {
-				return hop.Selection.StateID == state.ID && hop.Selection.OutgoingInterfaceID == rule.Device
-			})
-	})
+	return false
 }
 
 func compileOPNsenseRoutes(tenant string, manifest domain.SnapshotManifest, byKind map[domain.SnapshotKind]domain.Snapshot,
@@ -401,7 +404,7 @@ func (o opnsenseObservations) lowerClass(scope compileNodeScope, ingress domain.
 		path, found := o.paths[opnsensePathKey{scope, ingress.SubjectID, egress, selector.source, selector.destination}]
 		diagnostic := CompileDiagnostic{Code: "unreachable-path", NodeID: scope.node, Field: "inventory.witnesses",
 			Details: "a configured gateway lacks a matching forwarding and return witness"}
-		if !found || !pathUsesPFRule(path.witness.Path, scope.node, candidate.Evidence.Rule) {
+		if !found || !path.matchesRule(scope.node, candidate.Evidence.Rule) {
 			return empty, selector, diagnostic
 		}
 		trace, err := ValidateClassPathWitness(class.PacketClass, path.witness.Path, *path.witness.Regions)
@@ -419,6 +422,13 @@ func (o opnsenseObservations) lowerClass(scope compileNodeScope, ingress domain.
 		})
 	}
 	return result, selector, nil
+}
+
+func (p opnsenseObservedPath) matchesRule(node string, rule domain.OPNsenseFilterRule) bool {
+	if p.meshOrigin == nil {
+		return pathUsesPFRule(p.witness.Path, node, rule)
+	}
+	return p.meshOrigin.Rule.Rule == rule && forwardPathUsesPFRule(p.witness.Path, node, rule)
 }
 
 func opnsenseClassSelector(device, subject string, class PolicyTrafficClass) (opnsenseSelector, bool) {

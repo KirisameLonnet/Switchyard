@@ -36,13 +36,14 @@ type OPNsenseStagedPlan struct {
 }
 
 type OPNsenseReturnPath struct {
-	RuleUUID    string                     `json:"ruleUuid"`
-	ReplySource netip.Addr                 `json:"replySource"`
-	Snapshot    domain.PathSnapshotRef     `json:"snapshot"`
-	State       domain.ForwardingState     `json:"state"`
-	Selection   domain.ForwardingSelection `json:"selection"`
-	Peer        domain.ForwardingState     `json:"peer"`
-	Route       domain.OPNsenseReturnRoute `json:"route"`
+	RuleUUID    string                        `json:"ruleUuid"`
+	ReplySource netip.Addr                    `json:"replySource"`
+	Snapshot    domain.PathSnapshotRef        `json:"snapshot"`
+	State       domain.ForwardingState        `json:"state"`
+	Selection   domain.ForwardingSelection    `json:"selection"`
+	Peer        domain.ForwardingState        `json:"peer"`
+	Route       domain.OPNsenseReturnRoute    `json:"route"`
+	MeshOrigin  *domain.InventoryOPNsensePath `json:"meshOrigin,omitempty"`
 }
 
 type mixedStageRef struct {
@@ -69,6 +70,9 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 	}
 	pfScopes := make([]RouteScope, 0, len(pf.rules))
 	for scope := range pf.rules {
+		if len(managed[scope.node]) != 0 {
+			return empty, mixedPathDiagnostic(RouteScope{scope.node, scope.namespace}, "the PF origin is registered for another native platform")
+		}
 		local := RouteScope{scope.node, scope.namespace}
 		pfScopes = append(pfScopes, local)
 		managed[scope.node] = []RouteScope{local}
@@ -120,7 +124,10 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 				if err := transit.collectPF(scope, witness, trace.Return, rule, managed, host.leases); err != nil {
 					return err
 				}
-				proof, err := exactOPNsenseReturnPath(scope, witness, trace.Return, rule)
+				proof, mesh, err := pf.meshReturn(scope, witness, trace.Return, rule)
+				if err == nil && !mesh {
+					proof, err = exactOPNsenseReturnPath(scope, witness, trace.Return, rule)
+				}
 				if err != nil {
 					return err
 				}
@@ -183,6 +190,9 @@ func compileMixedRoutesV2(tenant string, manifest domain.SnapshotManifest, byKin
 		}
 	}
 	if !validMeshStagePrograms(pins, result.Linux, result.OpenWrt) {
+		return empty, ErrUnverifiedPath
+	}
+	if !validStagedMeshPFOrigins(pins, result.OPNsense) {
 		return empty, ErrUnverifiedPath
 	}
 	if err := graph.addMeshOrder(pins, result.Linux, result.OpenWrt); err != nil {

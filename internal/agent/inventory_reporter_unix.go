@@ -175,7 +175,7 @@ func (r InventoryReporter) ReportInventory(ctx context.Context, key ed25519.Priv
 			byIndex[native.kernelIndex] = item.InterfaceID
 		}
 	}
-	if r.Source.Kind == domain.InventoryLinuxNetlink || r.Source.Kind == domain.InventoryOpenWrtNetifd {
+	if r.Source.Kind == domain.InventoryLinuxNetlink || r.Source.Kind == domain.InventoryOpenWrtNetifd || r.Source.Kind == domain.InventoryOPNsenseConfigd {
 		snapshot.Forwarding = projectNativeForwarding(census.Forwarding, byIndex)
 	}
 	for i := range state.Leases {

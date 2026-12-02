@@ -213,6 +213,10 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 			!validMixedPFReturns(tenant, *candidate.OPNsense) || !candidate.OPNsense.validLinuxTransitReferences(candidate.Steps) {
 			return "", ErrInvalidPlan
 		}
+		if candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV3 && slices.ContainsFunc(candidate.OPNsense.ReturnPaths,
+			func(path OPNsenseReturnPath) bool { return path.MeshOrigin != nil }) {
+			return "", ErrInvalidPlan
+		}
 		program = candidate.OPNsense
 	case RoutePlatformOpenWrt:
 		if candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV3 || candidate.OpenWrt == nil || candidate.Linux != nil || candidate.OPNsense != nil ||

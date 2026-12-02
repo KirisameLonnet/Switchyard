@@ -26,6 +26,7 @@ type ObservedTopologyRequest struct {
 
 type ObservedTopologyPlan struct {
 	TopologyPathPlan
+	ForwardOrigin domain.InventoryForwardingSample
 	ForwardExit   domain.InventoryForwardingSample
 	ReturnExit    domain.InventoryForwardingSample
 	ForwardScopes []domain.NodeRecoveryScope
@@ -89,10 +90,18 @@ func PlanObservedTopologyPath(authorityID string, now time.Time, request Observe
 	fExit := fExits[plan.Witness.Trace.Forward.GoalStateID]
 	rExit := rExits[plan.Witness.Trace.Return.GoalStateID]
 	until := minTopologyDeadline(fExit.evidence.ExpiresAt, rExit.evidence.ExpiresAt)
+	var origin domain.InventoryForwardingSample
 	for _, row := range routes {
+		if row.ingress == request.Origin && row.sample.Source == source && row.sourceIdentity {
+			origin = row.sample
+		}
 		if slices.Contains(plan.Evidence, row.evidence.Snapshot) {
 			until = minTopologyDeadline(until, row.evidence.ExpiresAt)
 		}
+	}
+	if origin.Model == domain.InventoryForwardingOPNsenseOriginModel &&
+		(rExit.sample.Model != origin.Model || rExit.sample.OPNsense != origin.OPNsense) {
+		return empty, &TopologyPathError{Direction: "return", Reason: "the PF reply does not match the selected source rule and gateway"}
 	}
 	for _, edge := range links {
 		for _, peer := range edge.Peers {
@@ -102,7 +111,7 @@ func PlanObservedTopologyPath(authorityID string, now time.Time, request Observe
 		}
 	}
 	plan.Evidence = append(plan.Evidence, fExit.evidence.Snapshot, rExit.evidence.Snapshot)
-	return ObservedTopologyPlan{TopologyPathPlan: plan, ForwardExit: fExit.sample, ReturnExit: rExit.sample, VerifiedUntil: until,
+	return ObservedTopologyPlan{TopologyPathPlan: plan, ForwardOrigin: origin, ForwardExit: fExit.sample, ReturnExit: rExit.sample, VerifiedUntil: until,
 		ForwardScopes: observedTopologyScopes(plan.Witness.Trace.Forward, forward.States),
 		ReturnScopes:  observedTopologyScopes(plan.Witness.Trace.Return, reply.States)}, nil
 }
@@ -136,10 +145,13 @@ func collectObservedRoutes(authorityID string, now time.Time, request ObservedTo
 			}
 			proof := view.LastObservation
 			o := proof.Observation
-			if !o.FreshAt(now) || (o.Source.Kind != domain.InventoryLinuxNetlink && o.Source.Kind != domain.InventoryOpenWrtNetifd) {
+			if !o.FreshAt(now) || (o.Source.Kind != domain.InventoryLinuxNetlink && o.Source.Kind != domain.InventoryOpenWrtNetifd && o.Source.Kind != domain.InventoryOPNsenseConfigd) {
 				continue
 			}
 			if o.Source.Kind == domain.InventoryOpenWrtNetifd && o.Scope.NodeRecoveryScope != request.Exit.Scope {
+				continue
+			}
+			if o.Source.Kind == domain.InventoryOPNsenseConfigd && o.Scope.NodeRecoveryScope != request.Origin.Scope {
 				continue
 			}
 			// The link discovery pass has already checked signature, epoch,
@@ -158,6 +170,13 @@ func collectObservedRoutes(authorityID string, now time.Time, request ObservedTo
 				if o.Source.Kind == domain.InventoryOpenWrtNetifd {
 					if sample.Source == source && sample.OutgoingID != request.Exit.InterfaceID ||
 						sample.Source == dest && sample.IngressID != request.Exit.InterfaceID {
+						continue
+					}
+				}
+				if o.Source.Kind == domain.InventoryOPNsenseConfigd {
+					if !pfSampleCoversClass(sample, request.Class) ||
+						sample.Source == source && sample.IngressID != request.Origin.InterfaceID ||
+						sample.Source == dest && sample.OutgoingID != request.Origin.InterfaceID {
 						continue
 					}
 				}
@@ -201,6 +220,15 @@ func collectObservedRoutes(authorityID string, now time.Time, request ObservedTo
 		return compareTopologyEndpoint(a.ingress, b.ingress)
 	})
 	return out, nil
+}
+
+func pfSampleCoversClass(sample domain.InventoryForwardingSample, class PacketClass) bool {
+	rule := sample.OPNsense.Rule.Rule
+	if len(class.Protocols) != 1 || class.Ports == nil || class.Ports.First != rule.DestinationPort ||
+		class.Ports.Last != rule.DestinationPort {
+		return false
+	}
+	return rule.Protocol == "tcp" && class.Protocols[0] == 6 || rule.Protocol == "udp" && class.Protocols[0] == 17
 }
 
 func observedSourceIdentity(census *domain.InventoryClientCensus, iface, id string, source netip.Addr) bool {
@@ -264,8 +292,16 @@ func observedTopologyDirection(direction string, class PacketClass, family domai
 	}
 	for _, row := range rows {
 		from, exists := byIngress[row.ingress]
-		if !exists || row.sample.Source != class.Source.First || row.sample.Gateway.IsValid() {
+		if !exists || row.sample.Source != class.Source.First ||
+			row.sample.Gateway.IsValid() && row.sample.Model != domain.InventoryForwardingOPNsenseOriginModel {
 			continue
+		}
+		var connected netip.Prefix
+		if row.sample.Gateway.IsValid() {
+			if row.sample.Source != row.sample.OPNsense.Rule.Rule.Source {
+				continue // The PF reply terminates in the local FIB, outside the inter-node graph.
+			}
+			connected = row.sample.OPNsense.NextHop.Prefix
 		}
 		for _, link := range links {
 			for _, peer := range link.Peers {
@@ -276,11 +312,13 @@ func observedTopologyDirection(direction string, class PacketClass, family domai
 				}
 				semantic := row.sample
 				semantic.NativeSHA256 = ""
+				semantic.OPNsense = domain.InventoryOPNsensePath{}
 				routeID := "native-fib-" + policyDigest(marshalObservedTopology([]any{row.ingress, semantic}))
 				selection := domain.ForwardingSelection{StateID: from.ID, Kind: domain.ForwardSelected,
 					NextStateID: to.ID, RouteID: routeID, NextHopID: peer.PeerKeyDigest, OutgoingInterfaceID: row.outgoing.InterfaceID, LinkID: link.ID}
 				out.Candidates = append(out.Candidates, TopologyCandidate{Selection: selection, Evidence: row.evidence,
-					SelectedPrefix: row.sample.Prefix, Regions: []PathSelectionRegion{{Packets: class, Selection: selection}}})
+					SelectedPrefix: row.sample.Prefix, Gateway: row.sample.Gateway, ConnectedPrefix: connected,
+					Regions: []PathSelectionRegion{{Packets: class, Selection: selection}}})
 			}
 		}
 	}
