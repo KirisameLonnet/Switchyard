@@ -7,11 +7,13 @@ import (
 	"errors"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/mdlayher/netlink"
 
+	"switchyard/internal/compiler"
 	"switchyard/internal/domain"
 )
 
@@ -94,6 +96,9 @@ func PrepareRoutedStageTransition(ctx context.Context, nftPath, tenant string, l
 	if err != nil || prepared.Generation != prior.Generation {
 		return empty, errors.Join(ErrDrift, err)
 	}
+	if target.DevicePolicy != nil || before.Prerouting.DevicePolicy != nil || before.Forwarding.DevicePolicy != nil {
+		return scopedRoutedTransition(before, target)
+	}
 	attachments, err := routedAttachments(nftPath, tenant, lease, target)
 	if err != nil {
 		return empty, err
@@ -111,6 +116,40 @@ func PrepareRoutedStageTransition(ctx context.Context, nftPath, tenant string, l
 		return empty, err
 	}
 	return intersectRoutedGuardsWithComment(target, attachments[1], raw, before.ForwardingComment)
+}
+
+// The persisted before pair has been independently verified against the
+// kernel. Keep the unchanged routes and hold changed/removed classifiers
+// inside the same destination scope until the atomic final replacement.
+func scopedRoutedTransition(before RoutedStagePair, target domain.LinuxRoutedProgram) (domain.LinuxRoutedProgram, error) {
+	var empty domain.LinuxRoutedProgram
+	pre, fwd, next := before.Prerouting.DevicePolicy, before.Forwarding.DevicePolicy, target.DevicePolicy
+	if pre == nil || fwd == nil || next == nil || !reflect.DeepEqual(pre.Scope, fwd.Scope) || !reflect.DeepEqual(pre.Scope, next.Scope) {
+		return empty, ErrRoutedProgram
+	}
+	if digest := next.WithdrawalOf; digest != "" &&
+		(pre.WithdrawalOf != "" || digest != compiler.LinuxRoutedProgramDigest(before.Prerouting)) {
+		return empty, ErrDrift
+	}
+	program := target
+	program.DevicePolicy = &domain.LinuxRoutedDevicePolicy{Scope: next.Scope}
+	program.ManagedSources = slices.Clone(target.ManagedSources)
+	for _, prior := range before.Forwarding.ManagedSources {
+		if !slices.ContainsFunc(program.ManagedSources, func(source domain.LinuxForwardBlock) bool {
+			return source.Interface == prior.Interface && source.Source == prior.Source
+		}) {
+			program.ManagedSources = append(program.ManagedSources, prior)
+		}
+	}
+	program.Routes = slices.DeleteFunc(slices.Clone(target.Routes), func(route domain.LinuxRouteSelection) bool {
+		return !slices.ContainsFunc(before.Forwarding.Routes, func(prior domain.LinuxRouteSelection) bool {
+			return reflect.DeepEqual(prior, route)
+		})
+	})
+	if _, _, err := compiler.RenderLinuxHostRouteNFT(program); err != nil {
+		return empty, ErrRoutedProgram
+	}
+	return program, nil
 }
 
 // ReplaceRoutedStagePair performs one generation-conditional native batch.

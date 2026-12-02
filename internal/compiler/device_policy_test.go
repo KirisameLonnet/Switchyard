@@ -16,6 +16,67 @@ var devicePolicyTestNode = domain.NodeRecoveryScope{TenantID: "tenant", NodeID: 
 const testDomesticDevicePolicy = `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[{"id":"deny","order":1,"match":{"destinations":["203.0.113.9/32"]},"action":{"kind":"block"}},{"id":"direct","order":2,"match":{"sources":["10.64.10.11/32"],"destinations":["203.0.113.0/24"]},"action":{"kind":"route","egress":"direct"}}]}`
 const testProxyDevicePolicy = `{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"route","egress":"proxy"},"addressGroups":[],"rules":[]}`
 
+func TestLinuxDevicePolicyKeepsOtherRolesAndUsesAuthorizedFallback(t *testing.T) {
+	kind := domain.InventoryLinuxNetlink
+	first := devicePolicyFixture(t, kind, "lan", "eth2", "same-device", "domestic", testDomesticDevicePolicy)
+	second := devicePolicyFixture(t, kind, "wg", "wg0", "same-device", "global", testProxyDevicePolicy)
+	nextBody := strings.Replace(testProxyDevicePolicy, `"egress":"proxy"`, `"egress":"direct","alternatives":["proxy"]`, 1)
+	next := devicePolicyFixture(t, kind, "lan", "eth2", "same-device", "new-policy", nextBody)
+	next.Version.Revision = 2
+	base := []DevicePolicyBinding{first, second}
+	compiled := func(current []DevicePolicyBinding, change *DevicePolicyBinding, model LinuxDevicePolicyModel) domain.LinuxRoutedProgram {
+		t.Helper()
+		deployment, err := ComposeDevicePolicyDeployment(devicePolicyTestNode, current, change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		model.Destinations = *deployment.Manifest().Destinations
+		program, err := CompileLinuxDevicePolicyProgram(deployment, model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return program
+	}
+	model := LinuxDevicePolicyModel{Scope: devicePolicyTestNode, NFTVersion: "1.1.7",
+		Prerouting: domain.LinuxRouteChain{Table: "owned", Chain: "classify", LeaseID: "classify", BaseDigest: strings.Repeat("a", 64)},
+		Forwarding: domain.LinuxRouteChain{Table: "owned", Chain: "guard", LeaseID: "guard", BaseDigest: strings.Repeat("b", 64)},
+		Sources: []domain.LinuxForwardBlock{
+			{SubjectID: "observed-lan", Interface: first.NativeDevice, Source: first.Sources[0]},
+			{SubjectID: "observed-wg", Interface: second.NativeDevice, Source: second.Sources[0]},
+		},
+		Egresses: []LinuxDevicePolicyEgress{
+			{ID: "direct", LeaseID: "direct", Interface: "eth1", Family: domain.PathIPv4, Gateway: netip.MustParseAddr("198.51.100.1"),
+				Slot: domain.LinuxMeshSlot{Mark: 1, Mask: 255, Table: 10001, LookupPriority: 80, TerminalPriority: 81}, MaxPacketBytes: 1380},
+			{ID: "proxy", LeaseID: "proxy", Interface: "tun0", Family: domain.PathIPv4, Gateway: netip.MustParseAddr("172.19.0.2"),
+				Slot: domain.LinuxMeshSlot{Mark: 2, Mask: 255, Table: 10002, LookupPriority: 82, TerminalPriority: 83}, MaxPacketBytes: 1380},
+		},
+	}
+	before := compiled(base, nil, model)
+	packets := []struct{ iface, addr, want string }{
+		{"eth2", "203.0.113.8", "eth1"},
+		{"eth2", "203.0.113.9", ""},
+		{"wg0", "203.0.113.9", "tun0"},
+	}
+	for _, p := range packets {
+		assertDeviceRoute(t, domain.OpenWrtPolicyProgram{Routing: before}, p.iface, netip.MustParseAddr(p.addr), p.want)
+	}
+	model.Egresses[0].Unavailable = true
+	after := compiled(base, &next, model)
+	assertDeviceRoute(t, domain.OpenWrtPolicyProgram{Routing: after}, "eth2", netip.MustParseAddr("203.0.113.9"), "tun0")
+	if len(after.UnavailableEgresses) != 1 || after.UnavailableEgresses[0].EgressID != "direct" {
+		t.Fatal("the fallback did not bind the primary's native unavailability")
+	}
+	if !reflect.DeepEqual(deviceRoutes(domain.OpenWrtPolicyProgram{Routing: before}, "wg0"), deviceRoutes(domain.OpenWrtPolicyProgram{Routing: after}, "wg0")) {
+		t.Fatal("rebinding a LAN device changed a WireGuard device's native rules")
+	}
+	unbind := devicePolicyUnbind(t, next.Version)
+	after = compiled([]DevicePolicyBinding{next, second}, &unbind, model)
+	if len(after.ManagedSources) != 1 || after.ManagedSources[0].Interface != "wg0" ||
+		!reflect.DeepEqual(deviceRoutes(domain.OpenWrtPolicyProgram{Routing: before}, "wg0"), deviceRoutes(domain.OpenWrtPolicyProgram{Routing: after}, "wg0")) {
+		t.Fatal("unbinding a LAN device changed the remaining WireGuard rules")
+	}
+}
+
 func TestDevicePolicyOpenWrtKeepsOtherRolesWhenReboundAndUnbound(t *testing.T) {
 	first := devicePolicyFixture(t, domain.InventoryOpenWrtNetifd, "lan", "eth2", "same-device", "domestic", testDomesticDevicePolicy)
 	second := devicePolicyFixture(t, domain.InventoryOpenWrtNetifd, "wg", "wg0", "same-device", "global", testProxyDevicePolicy)

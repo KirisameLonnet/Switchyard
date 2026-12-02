@@ -384,7 +384,7 @@ func (e RoutedExecutor) activationArtifactMatches(artifact compiler.StagedRouteN
 		return false
 	}
 	program := artifact.Linux.Program
-	return program.GuardNextHop && len(program.Routes) > 0 &&
+	return program.GuardNextHop && (len(program.Routes) > 0 || program.DevicePolicy != nil) &&
 		stageLeaseMatchesChain(e.Leases.Prerouting, program.Prerouting) && stageLeaseMatchesChain(e.Leases.Forwarding, program.Forwarding)
 }
 

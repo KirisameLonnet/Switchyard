@@ -246,6 +246,33 @@ func explainRoutedTraffic(hash string, inputs domain.SnapshotManifest, ir domain
 	if err != nil {
 		return empty, err
 	}
+	bypass := 0
+	if program.DevicePolicy != nil {
+		rules, err := LinuxRoutedScopeRules(program)
+		if err != nil {
+			return empty, err
+		}
+		ingress = -1
+		fallback := 0
+		for _, rule := range rules {
+			matches := rule.Source.Interface == packet.Interface && rule.Source.Source.Contains(packet.Flow.Source) &&
+				(!rule.Destination.IsValid() || rule.Destination.Contains(packet.Flow.Destination))
+			if rule.Return {
+				bypass++
+				if matches {
+					return empty, ErrUnprovenIngress
+				}
+			} else {
+				if ingress < 0 && matches {
+					ingress = fallback
+				}
+				fallback++
+			}
+		}
+		if ingress < 0 {
+			return empty, ErrUnprovenIngress
+		}
+	}
 	result, err := explainPolicy(hash, inputs, ir, packet)
 	if err != nil {
 		return empty, err
@@ -258,14 +285,17 @@ func explainRoutedTraffic(hash string, inputs domain.SnapshotManifest, ir domain
 			return empty, ErrInvalidPlan
 		}
 		result.Disposition, result.Reason = domain.ActionRoute, domain.ReasonRouted
-		result.Route, result.Path = &route, &native.Paths[i]
+		result.Route = &route
+		if i < len(native.Paths) {
+			result.Path = &native.Paths[i]
+		}
 		result.NativeRules = []CompiledRuleReference{
 			{"prerouting", program.Prerouting.Table, program.Prerouting.Chain, i + 1},
-			{"forward", program.Forwarding.Table, program.Forwarding.Chain, i + 1},
+			{"forward", program.Forwarding.Table, program.Forwarding.Chain, bypass + i + 1},
 		}
 		return result, nil
 	}
-	result.NativeRules = []CompiledRuleReference{{"forward", program.Forwarding.Table, program.Forwarding.Chain, len(program.Routes) + ingress + 1}}
+	result.NativeRules = []CompiledRuleReference{{"forward", program.Forwarding.Table, program.Forwarding.Chain, bypass + len(program.Routes) + ingress + 1}}
 	return result, nil
 }
 
@@ -320,6 +350,7 @@ func compiledRouteContains(route domain.LinuxRouteSelection, packet CompiledPack
 	return route.Ingress == packet.Interface && route.SubjectID == packet.SubjectID &&
 		withinRouteRange(flow.Source, route.Source, route.LastSource()) &&
 		withinRouteRange(flow.Destination, route.Destination, route.LastDestination()) &&
+		(route.IPProtocol == nil || *route.IPProtocol == *flow.Protocol) &&
 		(route.Transport == nil || (*flow.Protocol == route.Transport.Protocol && flow.DestinationPort != nil &&
 			*flow.DestinationPort >= route.Transport.First && *flow.DestinationPort <= route.Transport.Last))
 }

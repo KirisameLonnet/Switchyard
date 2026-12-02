@@ -38,11 +38,11 @@ type MeshRouteInput struct {
 }
 
 func IsStagedRouteCompiler(version string) bool {
-	return version == MixedRouteReleaseCompilerV2 || version == MixedRouteReleaseCompilerV3
+	return version == MixedRouteReleaseCompilerV2 || version == MixedRouteReleaseCompilerV3 || version == LinuxDevicePolicyReleaseCompiler
 }
 
 func IsStagedRoutePlan(schema string) bool {
-	return schema == MixedRoutePlanSchemaV2 || schema == MixedRoutePlanSchemaV3
+	return schema == MixedRoutePlanSchemaV2 || schema == MixedRoutePlanSchemaV3 || schema == LinuxDevicePolicyPlanSchema
 }
 
 // MeshPathPin is included in the IR and therefore covered by PlanHash. It
@@ -376,7 +376,7 @@ func MixedMeshPublicationInputs(tenant string, capabilities domain.Snapshot, now
 // the newly authorized path for exactly one base policy revision.
 func PrepareMixedMeshInputs(inputs domain.CompilationInputs, path MeshRouteInput, now time.Time) (domain.CompilationInputs, error) {
 	version, err := ReleaseCompilerVersion(inputs.Capabilities)
-	if err != nil || !IsStagedRouteCompiler(version) {
+	if err != nil || version != MixedRouteReleaseCompilerV2 && version != MixedRouteReleaseCompilerV3 {
 		return domain.CompilationInputs{}, CompileDiagnostic{Code: "unsupported-capability", Field: "capabilities.mesh", Details: "the policy has no staged native preparation"}
 	}
 	var data mixedMeshCapabilities

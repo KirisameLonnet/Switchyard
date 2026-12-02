@@ -19,8 +19,14 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 	}
 	native := mixedRouteCompilation{IR: candidate.IR}
 	for _, plan := range candidate.Linux {
+		if candidate.SchemaVersion == LinuxDevicePolicyPlanSchema {
+			if !validLinuxDeviceStage(plan) || plan.Program.DevicePolicy.WithdrawalOf != "" && len(candidate.IR.Policy.Policy.Rules) != 0 {
+				return empty, ErrInvalidPlan
+			}
+			continue
+		}
 		if len(plan.PrerequisiteScopes) != 0 || len(plan.ExistingSNAT) != 0 || !plan.validReturn(tenant, candidate.Steps) || !plan.validDNS(tenant) ||
-			!plan.validMeshEgress(candidate.Inputs.CompilerVersion) {
+			!plan.validMeshEgress(candidate.Inputs.CompilerVersion) || plan.Program.DevicePolicy != nil {
 			return empty, ErrInvalidPlan
 		}
 		native.Linux = append(native.Linux, plan.LinuxHostNativePlan)
@@ -31,7 +37,8 @@ func verifyMixedRouteArtifactV2(raw []byte, tenant, hash string) (mixedRouteComp
 		}
 		native.OPNsense = append(native.OPNsense, plan.Native)
 	}
-	if checkMixedRoutePlans(native, tenant) != nil || !validMixedV2Steps(candidate) || !validMeshStagePrograms(candidate.IR.Mesh, candidate.Linux) {
+	if !validMixedV2Steps(candidate) ||
+		candidate.SchemaVersion != LinuxDevicePolicyPlanSchema && (checkMixedRoutePlans(native, tenant) != nil || !validMeshStagePrograms(candidate.IR.Mesh, candidate.Linux)) {
 		return empty, ErrInvalidPlan
 	}
 	for _, plan := range candidate.OPNsense {
@@ -59,6 +66,9 @@ func validStagedReleaseVersion(candidate mixedRouteCompilationV2) bool {
 		return candidate.Inputs.CompilerVersion == MixedRouteReleaseCompilerV2 && len(candidate.IR.Mesh) == 0 && len(candidate.OPNsense) != 0
 	case MixedRoutePlanSchemaV3:
 		return candidate.Inputs.CompilerVersion == MixedRouteReleaseCompilerV3 && len(candidate.IR.Mesh) > 0 && len(candidate.IR.Mesh) <= 16
+	case LinuxDevicePolicyPlanSchema:
+		return candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler && len(candidate.Linux) == 1 &&
+			len(candidate.OPNsense)+len(candidate.IR.Mesh) == 0
 	default:
 		return false
 	}

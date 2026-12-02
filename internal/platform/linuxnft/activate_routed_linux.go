@@ -77,7 +77,7 @@ func observeRouted(ctx context.Context, conn *netlink.Conn, nftPath, version str
 			}
 			return empty, err
 		}
-		raw, err := listRoutedChain(ctx, nftPath, a.lease)
+		raw, err := a.readChain(ctx, nftPath)
 		if err != nil {
 			return empty, err
 		}

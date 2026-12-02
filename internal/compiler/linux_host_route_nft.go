@@ -17,14 +17,23 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 	if !validRouteChain(program.Forwarding) || !validRouteChain(program.Prerouting) ||
 		program.Forwarding == program.Prerouting ||
 		(program.Forwarding.Table == program.Prerouting.Table && program.Forwarding.Chain == program.Prerouting.Chain) ||
-		len(program.ManagedSources) == 0 || len(program.ManagedSources) > maxHostRoutePairs || len(program.Routes) > maxHostRoutePairs {
+		len(program.ManagedSources) > maxHostRoutePairs || len(program.Routes) > maxHostRoutePairs {
 		return nil, nil, CompileDiagnostic{Code: "ownership-conflict", Field: "capabilities.nodes", Details: "two distinct leased chains with base digests are required"}
 	}
 	if !validRoutedUnavailable(program) {
 		return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid unavailable egress proof"}
 	}
+	scopeRules, err := LinuxRoutedScopeRules(program)
+	if err != nil {
+		return nil, nil, CompileDiagnostic{Code: "unsupported-capability", Field: "routes", Details: "invalid Linux managed destination scope"}
+	}
 	pre := []any{flushRouteChain(program.Prerouting)}
 	forward := []any{flushRouteChain(program.Forwarding)}
+	for _, rule := range scopeRules {
+		if rule.Return {
+			forward = append(forward, addRouteRule(program.Forwarding, routedScopeExpressions(rule)))
+		}
+	}
 	managed := make(map[string][]domain.LinuxForwardBlock)
 	for _, source := range program.ManagedSources {
 		if !validPlanID(source.SubjectID) || !supportedRoutedSource(source.Source, LinuxSourceRangePlanSchema) || !validLinuxInterface(source.Interface) ||
@@ -72,17 +81,10 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 		}
 		forward = append(forward, addRouteRule(program.Forwarding, append(guard, map[string]any{"return": nil})))
 	}
-	for _, source := range program.ManagedSources {
-		address := source.Source.Addr()
-		var match any = address.String()
-		if source.Source.Bits() != address.BitLen() {
-			match = map[string]any{"prefix": map[string]any{"addr": address.String(), "len": source.Source.Bits()}}
+	for _, rule := range scopeRules {
+		if !rule.Return {
+			forward = append(forward, addRouteRule(program.Forwarding, routedScopeExpressions(rule)))
 		}
-		forward = append(forward, addRouteRule(program.Forwarding, []any{
-			routeMatch("==", routeMeta("iifname"), source.Interface),
-			routeMatch("==", routePayload(address, "saddr"), match),
-			map[string]any{"drop": nil},
-		}))
 	}
 	forwardBytes, err := json.Marshal(map[string]any{"nftables": forward})
 	if err != nil {
@@ -93,6 +95,29 @@ func RenderLinuxHostRouteNFT(program domain.LinuxRoutedProgram) (forwarding, pre
 		return nil, nil, err
 	}
 	return forwardBytes, preBytes, nil
+}
+
+func routedScopeExpressions(rule LinuxBlockRule) []any {
+	prefixMatch := func(prefix netip.Prefix, field string) any {
+		address := prefix.Addr()
+		var match any = address.String()
+		if prefix.Bits() != address.BitLen() {
+			match = map[string]any{"prefix": map[string]any{"addr": address.String(), "len": prefix.Bits()}}
+		}
+		return routeMatch("==", routePayload(address, field), match)
+	}
+	expressions := []any{
+		routeMatch("==", routeMeta("iifname"), rule.Source.Interface),
+		prefixMatch(rule.Source.Source, "saddr"),
+	}
+	if rule.Destination.IsValid() && rule.Destination.Bits() != 0 {
+		expressions = append(expressions, prefixMatch(rule.Destination, "daddr"))
+	}
+	verdict := "drop"
+	if rule.Return {
+		verdict = "return"
+	}
+	return append(expressions, map[string]any{verdict: nil})
 }
 
 func validRoutedUnavailable(program domain.LinuxRoutedProgram) bool {

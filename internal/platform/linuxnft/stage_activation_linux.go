@@ -135,7 +135,7 @@ func stagedActivationAttachments(nftPath, tenant string, lease RoutedLease, prog
 	comment string,
 ) ([2]routedAttachment, error) {
 	var empty [2]routedAttachment
-	if !program.GuardNextHop || len(program.Routes) == 0 || !validRoutedActivationComment(comment) {
+	if !program.GuardNextHop || len(program.Routes) == 0 && program.DevicePolicy == nil || !validRoutedActivationComment(comment) {
 		return empty, ErrRoutedProgram
 	}
 	attachments, err := routedAttachments(nftPath, tenant, lease, program)

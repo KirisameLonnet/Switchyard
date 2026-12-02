@@ -305,7 +305,8 @@ func (e RoutedExecutor) authorizedLinuxProtection(raw []byte, permit domain.Rout
 	}
 	program := artifact.Linux.Program
 	if !program.GuardNextHop || !stageLeaseMatchesChain(e.Leases.Prerouting, program.Prerouting) ||
-		!stageLeaseMatchesChain(e.Leases.Forwarding, program.Forwarding) {
+		!stageLeaseMatchesChain(e.Leases.Forwarding, program.Forwarding) ||
+		program.DevicePolicy != nil && program.DevicePolicy.WithdrawalOf != "" && permit.Assignment.PredecessorDigest == "" {
 		return domain.LinuxRoutedProgram{}, domain.ErrRouteStagePermit
 	}
 	return program, nil

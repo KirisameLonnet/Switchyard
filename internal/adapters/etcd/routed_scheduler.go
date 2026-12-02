@@ -174,7 +174,7 @@ func (s *Store) readRoutedDeploymentTarget(ctx context.Context, scope RoutedReso
 			return empty, at, ErrRoutedSchedule
 		}
 		return empty, at, nil
-	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3:
+	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3, compiler.LinuxDevicePolicyPlanSchema:
 		target.stagedScopes, err = compiler.StagedRouteReleaseActivations(artifact, work.TenantID, work.PlanHash)
 	case compiler.MixedRoutePlanSchema:
 		target.plans, target.pfPlans, err = compiler.MixedRouteReleasePlans(artifact, work.TenantID, work.PlanHash)

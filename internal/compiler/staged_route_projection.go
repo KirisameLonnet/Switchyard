@@ -141,7 +141,9 @@ func VerifyStagedRouteNodeArtifact(raw []byte, tenant string, scope StagedRouteS
 	var missing StagedRouteOperation
 	if len(raw) == 0 || len(raw) > maxPlanIRBytes || !validPathDigest(hash) || !decodeCanonicalArtifact(raw, &candidate) ||
 		candidate.SchemaVersion != StagedRouteNodeArtifactSchema || !IsStagedRouteCompiler(candidate.Inputs.CompilerVersion) ||
-		!slices.Contains(mixedActivationStages[:], stage) || len(candidate.Scopes) < 2 ||
+		!slices.Contains(mixedActivationStages[:], stage) ||
+		(candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler && len(candidate.Scopes) != 1) ||
+		(candidate.Inputs.CompilerVersion != LinuxDevicePolicyReleaseCompiler && len(candidate.Scopes) < 2) ||
 		len(candidate.Scopes) > maxPlanSteps/len(mixedActivationStages) ||
 		len(candidate.Steps) != len(candidate.Scopes)*len(mixedActivationStages) {
 		return empty, missing, ErrInvalidPlan
@@ -173,8 +175,14 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 	var program any
 	switch scope.Platform {
 	case RoutePlatformLinux:
-		if candidate.Linux == nil || candidate.OPNsense != nil || candidate.Linux.scope() != scope.RouteScope ||
-			len(candidate.Linux.PrerequisiteScopes) != 0 || len(candidate.Linux.ExistingSNAT) != 0 ||
+		if candidate.Linux == nil || candidate.OPNsense != nil || candidate.Linux.scope() != scope.RouteScope {
+			return "", ErrInvalidPlan
+		}
+		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler {
+			if !validLinuxDeviceStage(*candidate.Linux) {
+				return "", ErrInvalidPlan
+			}
+		} else if candidate.Linux.Program.DevicePolicy != nil || len(candidate.Linux.PrerequisiteScopes) != 0 || len(candidate.Linux.ExistingSNAT) != 0 ||
 			candidate.Inputs.CompilerVersion != MixedRouteReleaseCompilerV3 && len(candidate.Linux.MeshReturn) != 0 ||
 			!candidate.Linux.validReturn(tenant, candidate.Steps) ||
 			!candidate.Linux.validDNS(tenant) ||
@@ -184,7 +192,7 @@ func (candidate StagedRouteNodeArtifact) programDigest(tenant string, scope Stag
 		}
 		program = candidate.Linux
 	case RoutePlatformOPNsense:
-		if candidate.OPNsense == nil || candidate.Linux != nil || candidate.OPNsense.Native.scope() != scope.RouteScope ||
+		if candidate.Inputs.CompilerVersion == LinuxDevicePolicyReleaseCompiler || candidate.OPNsense == nil || candidate.Linux != nil || candidate.OPNsense.Native.scope() != scope.RouteScope ||
 			len(candidate.OPNsense.Native.PrerequisiteScopes) != 0 || !validMixedPFProgram(candidate.OPNsense.Native, tenant) ||
 			!validMixedPFReturns(tenant, *candidate.OPNsense) || !candidate.OPNsense.validLinuxTransitReferences(candidate.Steps) {
 			return "", ErrInvalidPlan

@@ -35,10 +35,19 @@ func (e RoutedExecutor) RefreshLinuxRouteReturn(ctx context.Context, permit doma
 
 func (e RoutedExecutor) observeLinuxRouteReturn(ctx context.Context, artifact compiler.StagedRouteNodeArtifact) (string, error) {
 	plan := artifact.Linux
-	if plan == nil || plan.Return == nil && len(plan.MeshReturn) == 0 || plan.Return != nil && e.ReturnTable != plan.Return.Table ||
+	if plan == nil || plan.Return != nil && e.ReturnTable != plan.Return.Table ||
 		!stageLeaseMatchesChain(e.Leases.Prerouting, plan.Program.Prerouting) ||
 		!stageLeaseMatchesChain(e.Leases.Forwarding, plan.Program.Forwarding) {
 		return "", linuxroute.ErrReturnPath
+	}
+	if plan.Return == nil && len(plan.MeshReturn) == 0 {
+		if plan.Program.DevicePolicy == nil || len(plan.Program.Routes) != 0 {
+			return "", linuxroute.ErrReturnPath
+		}
+		// A block or a withdrawal creates no return flow. Still verify the
+		// namespace and any managed attachments before confirming this stage.
+		observed, err := linuxroute.InspectEgressProgram(ctx, plan.Program, e.Leases.Prerouting.Device, e.Leases.Prerouting.Inode)
+		return observed.Digest, err
 	}
 	var local string
 	if plan.Return != nil {

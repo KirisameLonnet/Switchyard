@@ -61,7 +61,7 @@ func InspectProgram(ctx context.Context, program domain.LinuxRoutedProgram, devi
 // egresses. Every read is scoped to the expected namespace. Reply routing and
 // filter installation are checked by their own stages.
 func InspectEgressProgram(ctx context.Context, program domain.LinuxRoutedProgram, device, inode uint64) (RoutedObservation, error) {
-	if program.NodeID == "" || program.NamespaceID == "" || len(program.Routes)+len(program.UnavailableEgresses) == 0 {
+	if program.NodeID == "" || program.NamespaceID == "" || program.DevicePolicy == nil && len(program.Routes)+len(program.UnavailableEgresses) == 0 {
 		return RoutedObservation{}, ErrScope
 	}
 	return inspectProgram(ctx, program, device, inode, 0)

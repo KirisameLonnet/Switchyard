@@ -121,4 +121,13 @@ type LinuxRoutedProgram struct {
 	ManagedSources      []LinuxForwardBlock      `json:"managedSources"`
 	Routes              []LinuxRouteSelection    `json:"routes"`
 	UnavailableEgresses []LinuxUnavailableEgress `json:"unavailableEgresses,omitempty"`
+	DevicePolicy        *LinuxRoutedDevicePolicy `json:"devicePolicy,omitempty"`
+}
+
+// LinuxRoutedDevicePolicy restricts forwarding ownership to the same
+// destination scope the operator reviewed in the device workspace. A final
+// withdrawal names the exact preceding program and leaves the leases empty.
+type LinuxRoutedDevicePolicy struct {
+	Scope        LinuxBlockScope `json:"scope"`
+	WithdrawalOf string          `json:"withdrawalOf,omitempty"`
 }

@@ -26,11 +26,12 @@ type RoutedPreparation struct {
 }
 
 type routedAttachment struct {
-	lease   BlockLease
-	chain   domain.LinuxRouteChain
-	hook    string
-	batch   []byte
-	comment string
+	lease           BlockLease
+	chain           domain.LinuxRouteChain
+	hook            string
+	batch           []byte
+	comment         string
+	numericProtocol bool
 }
 
 func routedAttachments(nftPath, tenant string, lease RoutedLease, program domain.LinuxRoutedProgram) ([2]routedAttachment, error) {
@@ -52,6 +53,9 @@ func routedAttachments(nftPath, tenant string, lease RoutedLease, program domain
 			a.lease.Table != a.chain.Table || a.lease.Chain != a.chain.Chain {
 			return empty, ErrLease
 		}
+	}
+	if program.DevicePolicy != nil {
+		attachments[0].numericProtocol, attachments[1].numericProtocol = true, true
 	}
 	return attachments, nil
 }
@@ -87,7 +91,7 @@ func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 		if err := checkChainAttachment(rules, a.lease, program.NFTVersion, a.hook); err != nil {
 			return empty, err
 		}
-		raw, err := listRoutedChain(ctx, nftPath, a.lease)
+		raw, err := a.readChain(ctx, nftPath)
 		if err != nil {
 			return empty, err
 		}
@@ -111,6 +115,13 @@ func PrepareRouted(ctx context.Context, nftPath, tenant string, lease RoutedLeas
 		return empty, ErrDrift
 	}
 	return RoutedPreparation{Generation: generation, Prerouting: program.Prerouting.BaseDigest, Forwarding: program.Forwarding.BaseDigest}, nil
+}
+
+func (a routedAttachment) readChain(ctx context.Context, nft string) ([]byte, error) {
+	if a.numericProtocol {
+		return runNFT(ctx, nft, nil, "-j", "-p", "--", "list", "chain", "inet", a.lease.Table, a.lease.Chain)
+	}
+	return listRoutedChain(ctx, nft, a.lease)
 }
 
 func listRoutedChain(ctx context.Context, nft string, lease BlockLease) ([]byte, error) {

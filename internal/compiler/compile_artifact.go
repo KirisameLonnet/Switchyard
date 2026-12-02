@@ -43,6 +43,8 @@ func ReleaseCompilerVersion(capabilities domain.Snapshot) (string, error) {
 			return LinuxWireGuardReleaseCompiler, nil
 		case LinuxWireGuardRangeCapabilitiesSchema:
 			return LinuxWireGuardRangeReleaseCompiler, nil
+		case LinuxDevicePolicyCapabilitiesSchema:
+			return LinuxDevicePolicyReleaseCompiler, nil
 		case OPNsensePolicyCapabilitiesSchema:
 			return OPNsensePolicyReleaseCompiler, nil
 		case OPNsenseRouteCapabilitiesSchema:
@@ -67,6 +69,17 @@ func CompileArtifact(tenant, version string, snapshots []domain.Snapshot) ([]byt
 	}
 	if version == MixedRouteReleaseCompiler {
 		plan, err := compileMixedRoutes(tenant, manifest, byKind, analysis.Resolved)
+		if err != nil {
+			return nil, "", err
+		}
+		data, err := json.Marshal(plan)
+		if err != nil || len(data) > maxPlanIRBytes {
+			return nil, "", ErrInvalidPlan
+		}
+		return data, plan.PlanHash, nil
+	}
+	if version == LinuxDevicePolicyReleaseCompiler {
+		plan, err := compileLinuxDevicePolicyRelease(tenant, manifest, byKind, analysis.Resolved)
 		if err != nil {
 			return nil, "", err
 		}
@@ -173,6 +186,11 @@ func ValidateObservations(tenant, version string, snapshots []domain.Snapshot) e
 	switch backend {
 	case LinuxBlockReleaseCompiler, LinuxScopedBlockReleaseCompiler:
 		_, err = compileLinuxBlocks(tenant, manifest, byKind, analysis.Resolved)
+	case LinuxDevicePolicyReleaseCompiler:
+		if version != backend {
+			return ErrCompile
+		}
+		_, err = readLinuxDevicePolicyCapabilities(tenant, byKind[domain.SnapshotCapabilities])
 	case OpenWrtBlockReleaseCompiler:
 		_, err = compileOpenWrtBlocks(tenant, manifest, byKind, analysis.Resolved)
 	case OpenWrtPolicyReleaseCompiler:

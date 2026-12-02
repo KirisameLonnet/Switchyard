@@ -36,6 +36,10 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 	if _, _, err := compiler.RenderLinuxHostRouteNFT(program); err != nil {
 		return nil, ErrRoutedProgram
 	}
+	scopeRules, err := compiler.LinuxRoutedScopeRules(program)
+	if err != nil {
+		return nil, ErrRoutedProgram
+	}
 	chain := program.Forwarding
 	switch stage {
 	case installForwarding:
@@ -68,15 +72,32 @@ func routedBatchWithComment(generation uint32, program domain.LinuxRoutedProgram
 		batch = append(batch, appendRuleMessage(rule))
 		return nil
 	}
+	addScopeRule := func(rule compiler.LinuxBlockRule) error {
+		if rule.Destination.IsValid() && rule.Destination.Bits() == 0 {
+			rule.Destination = netip.Prefix{}
+		}
+		return add(encodeScopedForwardBlock(chain.Table, chain.Chain, rule))
+	}
+	if stage == installForwarding {
+		for _, rule := range scopeRules {
+			if rule.Return {
+				if err := addScopeRule(rule); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	for _, route := range program.Routes {
 		if err := add(encodeRouteSelection(chain, route, stage, program.GuardNextHop)); err != nil {
 			return nil, err
 		}
 	}
 	if stage == installForwarding {
-		for _, source := range program.ManagedSources {
-			if err := add(encodeForwardBlock(chain.Table, chain.Chain, domain.LinuxForwardBlock{Interface: source.Interface, Source: source.Source})); err != nil {
-				return nil, err
+		for _, rule := range scopeRules {
+			if !rule.Return {
+				if err := addScopeRule(rule); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -113,6 +134,8 @@ func encodeRouteSelection(chain domain.LinuxRouteChain, route domain.LinuxRouteS
 		}
 		if route.Transport != nil {
 			compareTransport(list, *route.Transport)
+		} else if route.IPProtocol != nil {
+			metaCompare(list, unix.NFT_META_L4PROTO, []byte{*route.IPProtocol})
 		}
 		if stage == installForwarding {
 			metaCompare(list, unix.NFT_META_OIFNAME, append([]byte(route.Egress), 0))

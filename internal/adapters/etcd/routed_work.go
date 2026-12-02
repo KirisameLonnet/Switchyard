@@ -37,7 +37,7 @@ func routedWorkScopes(raw []byte, format string, work workRecord) ([]routedWorkS
 		})
 	}
 	switch format {
-	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3:
+	case compiler.MixedRoutePlanSchemaV2, compiler.MixedRoutePlanSchemaV3, compiler.LinuxDevicePolicyPlanSchema:
 		stages, err := compiler.StagedRouteReleaseActivations(raw, work.TenantID, work.PlanHash)
 		if err != nil {
 			return nil, err
