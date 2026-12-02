@@ -73,6 +73,11 @@ func TestOPNsenseDNSPublicationPinsPreparationAndGroupVersion(t *testing.T) {
 		t.Fatal("valid signed job result did not bind its candidates")
 	}
 	snapshots := []domain.Snapshot{snapshot(domain.SnapshotIntent, draft), inputs.Inventory, snapshot(domain.SnapshotCapabilities, capBytes), inputs.Sources}
+	catalogInputs := append([]domain.Snapshot(nil), snapshots...)
+	catalogInputs[0] = snapshot(domain.SnapshotIntent, []byte(`{"schemaVersion":"switchyard.intent.v1","tenantId":"tenant","defaultAction":{"kind":"block"},"addressGroups":[],"rules":[]}`))
+	if rows, err := InventoryEgressCatalog("tenant", OPNsensePolicyReleaseCompiler, catalogInputs); err != nil || len(rows) != len(model.Egresses) {
+		t.Fatalf("installed DNS policy hid its egress candidates: %v %v", rows, err)
+	}
 	raw, hash, err := CompileArtifact("tenant", OPNsensePolicyReleaseCompiler, snapshots)
 	if err != nil {
 		t.Fatal(err)

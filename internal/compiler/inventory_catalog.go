@@ -12,9 +12,9 @@ import (
 // converts a native name into a discovered UUID or fresh reachability claim.
 func InventoryEgressCatalog(tenant, version string, snapshots []domain.Snapshot) ([]domain.InventoryEgressCandidate, error) {
 	freeze := freezeCompileInputs
-	if version == OpenWrtPolicyReleaseCompiler || version == LinuxDevicePolicyReleaseCompiler {
-		// Cataloguing OpenWrt egresses reads capability witnesses, even when
-		// the caller's inventory-only seed is not a DNS deployment candidate.
+	if version == OpenWrtPolicyReleaseCompiler || version == LinuxDevicePolicyReleaseCompiler || version == OPNsensePolicyReleaseCompiler {
+		// The inventory seed is not a policy deployment candidate. Validate
+		// the native capability witnesses without requiring a DNS preflight.
 		freeze = freezeCompilationSnapshots
 	}
 	manifest, byKind, analysis, err := freeze(tenant, version, snapshots)
