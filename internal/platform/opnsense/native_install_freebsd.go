@@ -4,15 +4,24 @@ package opnsense
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
+
+var previousPolicyActionDigests = []string{
+	"20d1860d2380ff14d4df28c6ddd4374c71fa0bb4483f1076cfaf4c386c7ab5da", // 0e1d4ec
+	"a434d511d8265290ec4fbd82241852b4071bb49eea0037b34430e720d07a25b9", // 5b62e33
+}
 
 func InstallNativeActions(ctx context.Context) error {
 	version, err := query(ctx, "/usr/local/sbin/opnsense-version")
@@ -31,14 +40,15 @@ func InstallNativeActions(ctx context.Context) error {
 		}
 	}
 	for _, item := range []struct {
-		path string
-		data []byte
+		path  string
+		data  []byte
+		prior []string
 	}{
-		{filepath.Join(scripts, "scoped_filter.php"), scopedFilterScript},
-		{filepath.Join(scripts, "policy_filter.php"), policyFilterScript},
-		{filepath.Join(registry, "actions_switchyard.conf"), scopedGatewayActions},
+		{filepath.Join(scripts, "scoped_filter.php"), scopedFilterScript, nil},
+		{filepath.Join(scripts, "policy_filter.php"), policyFilterScript, previousPolicyActionDigests},
+		{filepath.Join(registry, "actions_switchyard.conf"), scopedGatewayActions, nil},
 	} {
-		if err := installNativeAction(item.path, item.data); err != nil {
+		if err := installNativeAction(item.path, item.data, item.prior); err != nil {
 			return err
 		}
 	}
@@ -51,12 +61,17 @@ func InstallNativeActions(ctx context.Context) error {
 	return nil
 }
 
-func installNativeAction(name string, content []byte) error {
+func installNativeAction(name string, content []byte, prior []string) error {
+	var upgrade string
 	if _, err := os.Lstat(name); err == nil {
 		if mismatch := nativeAssetMismatch(name, content); mismatch != "" {
-			return errors.New(mismatch)
+			upgrade = approvedNativeAction(name, prior)
+			if upgrade == "" {
+				return errors.New(mismatch)
+			}
+		} else {
+			return nil
 		}
-		return nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -71,15 +86,48 @@ func installNativeAction(name string, content []byte) error {
 	if err := errors.Join(writeErr, file.Chmod(0644), file.Sync(), file.Close()); err != nil {
 		return err
 	}
-	if err := os.Link(tmp, name); err != nil {
-		return err
-	}
-	if err := os.Remove(tmp); err != nil {
-		return err
+	if upgrade != "" {
+		if approvedNativeAction(name, prior) != upgrade {
+			return fmt.Errorf("asset %s changed during upgrade", name)
+		}
+		if err := os.Rename(tmp, name); err != nil {
+			return err
+		}
+	} else {
+		if err := os.Link(tmp, name); err != nil {
+			return err
+		}
+		if err := os.Remove(tmp); err != nil {
+			return err
+		}
 	}
 	dir, err := os.Open(parent)
 	if err != nil {
 		return err
 	}
 	return errors.Join(dir.Sync(), dir.Close())
+}
+
+func approvedNativeAction(name string, prior []string) string {
+	if len(prior) == 0 {
+		return ""
+	}
+	file, stat, err := openNativeAsset(name)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	if stat.Size > 1<<20 {
+		return ""
+	}
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(file, stat.Size+1))
+	if err != nil || n != stat.Size {
+		return ""
+	}
+	digest := hex.EncodeToString(h.Sum(nil))
+	if !slices.Contains(prior, digest) {
+		return ""
+	}
+	return digest
 }

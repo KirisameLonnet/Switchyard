@@ -73,19 +73,11 @@ func CheckGatewayMutationSupport(ctx context.Context) error {
 // exact embedded file. Otherwise it reports the first difference so an
 // installation fault stays distinguishable from a capability fault.
 func nativeAssetMismatch(path string, expected []byte) string {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	file, info, err := openNativeAsset(path)
 	if err != nil {
-		return "asset " + path + ": " + err.Error()
+		return err.Error()
 	}
-	file := os.NewFile(uintptr(fd), path)
 	defer file.Close()
-	var info unix.Stat_t
-	if err := unix.Fstat(fd, &info); err != nil {
-		return "asset " + path + ": " + err.Error()
-	}
-	if info.Mode&unix.S_IFMT != unix.S_IFREG || info.Uid != 0 || info.Mode&0022 != 0 || info.Nlink != 1 {
-		return fmt.Sprintf("asset %s: type=%#o uid=%d mode=%#o nlink=%d", path, info.Mode&unix.S_IFMT, info.Uid, info.Mode&07777, info.Nlink)
-	}
 	if info.Size != int64(len(expected)) {
 		return fmt.Sprintf("asset %s: size %d, expected %d", path, info.Size, len(expected))
 	}
@@ -101,6 +93,24 @@ func nativeAssetMismatch(path string, expected []byte) string {
 		offset++
 	}
 	return fmt.Sprintf("asset %s: content differs at byte %d", path, offset)
+}
+
+func openNativeAsset(path string) (*os.File, unix.Stat_t, error) {
+	var info unix.Stat_t
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, info, fmt.Errorf("asset %s: %w", path, err)
+	}
+	file := os.NewFile(uintptr(fd), path)
+	if err := unix.Fstat(fd, &info); err != nil {
+		file.Close()
+		return nil, info, fmt.Errorf("asset %s: %w", path, err)
+	}
+	if info.Mode&unix.S_IFMT != unix.S_IFREG || info.Uid != 0 || info.Mode&0022 != 0 || info.Nlink != 1 {
+		file.Close()
+		return nil, info, fmt.Errorf("asset %s: type=%#o uid=%d mode=%#o nlink=%d", path, info.Mode&unix.S_IFMT, info.Uid, info.Mode&07777, info.Nlink)
+	}
+	return file, info, nil
 }
 
 type guardedGatewayChange struct {
