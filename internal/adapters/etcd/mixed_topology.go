@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"switchyard/internal/compiler"
@@ -247,6 +248,14 @@ func meshRoutingOwnerKey(root, node, namespace string) string {
 	return root + "/mesh-routing-owner/" + component(node) + "/" + component(namespace)
 }
 
+func meshRoutingOwnerValue(request controller.AtomicCommit) string {
+	return component(request.TenantID) + "." + component(request.ResourceID)
+}
+
+func matchesMeshRoutingOwner(row *mvccpb.KeyValue, request controller.AtomicCommit) bool {
+	return row == nil || immutableKV(row) && durableAuthRecord(row, 1024) && string(row.Value) == meshRoutingOwnerValue(request)
+}
+
 // releaseTargetReservations prepares all native ownership checks and writes
 // for the staged Work. Preview uses the checks without the writes.
 func (s *Store) releaseTargetReservations(ctx context.Context, request controller.AtomicCommit, inputs domain.CompilationInputs, artifact []byte, hash string) ([]clientv3.Cmp, []clientv3.Op, error) {
@@ -268,7 +277,7 @@ func (s *Store) releaseTargetReservations(ctx context.Context, request controlle
 	if len(scopes) == 0 {
 		return checks, nil, nil
 	}
-	owner := component(request.TenantID) + "." + component(request.ResourceID)
+	owner := meshRoutingOwnerValue(request)
 	keys := make([]string, 0, len(scopes))
 	reads := make([]clientv3.Op, 0, len(scopes))
 	for _, scope := range scopes {
@@ -288,7 +297,7 @@ func (s *Store) releaseTargetReservations(ctx context.Context, request controlle
 	for i, key := range keys {
 		scope := scopes[i]
 		row := rows[i]
-		if row != nil && (!immutableKV(row) || !durableAuthRecord(row, 1024) || string(row.Value) != owner) {
+		if !matchesMeshRoutingOwner(row, request) {
 			return nil, nil, controller.RejectCompilation(compiler.CompileDiagnostic{
 				Code: "ownership-conflict", Field: "capabilities.mesh", NodeID: scope.NodeID,
 				Details: "the native routing scope belongs to a different staged policy",

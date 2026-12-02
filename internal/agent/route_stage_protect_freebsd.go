@@ -34,7 +34,7 @@ func ProtectOPNsenseRouteIngressWithManagement(ctx context.Context, management *
 			if artifact.OPNsense == nil || artifact.OPNsense.Native.Policy == nil {
 				return nil // Existing scoped gateway leases use a read-only stage.
 			}
-			return protectPreparedPF(ctx, journal, management, permit, artifact, authorize)
+			return protectPreparedPF(ctx, journal, management, permit, key, artifact, authorize)
 		})
 }
 

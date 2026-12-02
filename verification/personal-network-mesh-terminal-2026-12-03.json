@@ -95,6 +95,18 @@
     "temporaryDraftArchived": true,
     "originalInstallationStillConfirmed": true
   },
+  "samePolicySuccessorPreflight": {
+    "verifiedAt": "2026-12-02T23:34:56Z",
+    "controllerBinarySha256": "bd3ea34e73c328874e60955e3fb66081e39d5d7d3145ed86a39f828d8a40947a",
+    "opnsenseAgentSha256": "607f317d6431b8f288cf2bfe05eaa2dc1212381fc1780c812f043ab565bbcc47",
+    "openwrtAgentSha256": "f9097ac737ce860c39437da495d1781c5b8dc66375e21bfe025caa4c607f5591",
+    "opnsense": "在常驻 FreeBSD 读取正式安装的上一版签名及实际本地规则组，后继预检接受同一组并拒绝错误回执或不同规则组。",
+    "openwrt": "已登录的 Chromium 用正式路径准备接口对同一策略版本发起终端复核。OpenWrt 签名返回转发区缺失，接口返回 412 和稳定诊断类别。",
+    "publishedRevision": "1",
+    "confirmedStagesAfterRollout": 12,
+    "nodesWithFreshReadbackAfterRollout": 3,
+    "scope": "上述结果证明本机前序核对及终端签名错误回传。尚未执行后继发布或改写原生防火墙。"
+  },
   "recordSha256": {
     "browserPath": "cfcab89ff6d20a280563c8b527657828bb68d5fba7a9ce130e55382b7a6ed4bd",
     "nodePreparationJobs": "3f51cf6a0de106cf2da7d9664d8e00562085fe75f2f39f28d49bfc9e59dd73f9",
@@ -115,7 +127,11 @@
     "browserOwnershipRejection": "179f0bf5ace47c50bf2e087fb83832d9afb50168537fe0b932a1d4f875533f32",
     "browserOwnershipRejectionScreenshot": "5ff6e0c414bb54108ac665cae0cb37bc14464b381d203d43c9b18fcc95896789",
     "currentBuildInstallation": "4aad3978644b39070ea83d4dbdeaa7e1b483ae7189127220d63f067a82281ec6",
-    "currentBuildInstallationScreenshot": "39448191ea6ca893c8f2ef50168a9d5e1ae7bc8e3a2cda8e69bcbef53df49842"
+    "currentBuildInstallationScreenshot": "39448191ea6ca893c8f2ef50168a9d5e1ae7bc8e3a2cda8e69bcbef53df49842",
+    "samePolicySuccessorPFPreflight": "329538002017e9813b3409d87cdc9ec8e965164598c0bc98a7cbcfc1b8c8faab",
+    "samePolicySuccessorOpenWrtPreflight": "31a30732845de1c7e842ffbc80b395d6acf6f3adf66649c11686ba56f4a0288e",
+    "successorBuildInstallationReadback": "ecd502b981ee8f80ceabf21e92a7c40202a9275f8352ec4d1fff5fd2706633b0",
+    "successorBuildInstallationScreenshot": "d7e5daf99ab8cece77d73961f10128f0729acdc97764c203d28d7925655f089f"
   },
   "scope": "证明既有链路上的正返路径、浏览器发布、同一提交恢复及全部 12 个阶段签名。受控防火墙对照证明宿舍 WAN 真实流量和原生拒绝原因。正常持久拓扑下的重新预览发布、断链保护及跨站家宽流量仍待验收。"
 }

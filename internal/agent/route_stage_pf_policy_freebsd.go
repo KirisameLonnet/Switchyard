@@ -39,10 +39,11 @@ func opnsenseStagedPolicyPermit(permit domain.RouteStagePermit, p domain.OPNsens
 		ExpiresAt: expiry.UTC().Format(time.RFC3339), Leases: []domain.OPNsenseRuleLease{{UUID: model.Lease.AnchorUUID, Lease: model.Lease.ID}}}
 }
 
-func firstOPNsensePolicyStage(permit domain.RouteStagePermit, stage domain.NativeStage) bool {
-	return permit.Valid() && permit.Target.Platform == "opnsense" && permit.Target.Scope.NamespaceID == "root" &&
-		permit.Target.Stage == stage && permit.Assignment.Fence == 1 && permit.Assignment.ExpectedRevision == 0 &&
-		permit.Assignment.PredecessorDigest == ""
+func validStagedPFPolicyPermit(permit domain.RouteStagePermit, stage domain.NativeStage) bool {
+	assignment := permit.Assignment
+	return permit.Valid() && permit.Target.Platform == string(compiler.RoutePlatformOPNsense) &&
+		permit.Target.Scope.NamespaceID == "root" && permit.Target.Stage == stage && assignment.TakeoverDigest == "" &&
+		(assignment.PredecessorDigest != "" || assignment.Fence == 1 && assignment.ExpectedRevision == 0)
 }
 
 func (r opnsensePolicyRecord) stageDigests() (string, string, error) {
@@ -56,11 +57,12 @@ func (r opnsensePolicyRecord) validStage() bool {
 		return true
 	}
 	protect := r.Stage.Protection
-	if !firstOPNsensePolicyStage(protect, domain.ProtectIngress) || r.Preparation.Removal != nil || r.Preparation.DNS != nil || r.Previous != nil {
+	if !validStagedPFPolicyPermit(protect, domain.ProtectIngress) || r.Preparation.Removal != nil || r.Preparation.DNS != nil {
 		return false
 	}
 	if r.Stage.Activation == nil {
-		return r.Phase != "verified" && r.Stage.Guard == nil && reflect.DeepEqual(r.Permit, opnsenseStagedPolicyPermit(protect, r.Preparation))
+		return r.Phase != "verified" && r.Stage.Guard == nil && validStagedPFRollback(protect.Assignment, r.Previous) &&
+			reflect.DeepEqual(r.Permit, opnsenseStagedPolicyPermit(protect, r.Preparation))
 	}
 	if guard := r.Stage.Guard; guard != nil && (!guard.Change.Valid() || !guard.Change.Matches(*r.Stage.Activation) ||
 		guard.Observed != "" && !validJournalDigest(guard.Observed) ||
@@ -72,10 +74,21 @@ func (r opnsensePolicyRecord) validStage() bool {
 	at, err := time.Parse(time.RFC3339Nano, proof.ObservedAt)
 	observed, durable, digestErr := r.stageDigests()
 	return err == nil && digestErr == nil && r.Phase == "verified" &&
-		firstOPNsensePolicyStage(activate, domain.ActivateIngress) && activate.Assignment == protect.Assignment &&
+		validStagedPFPolicyPermit(activate, domain.ActivateIngress) && activate.Assignment == protect.Assignment &&
 		activate.ValidAt(at) && proof.SchemaVersion == domain.RouteStageReceiptVersion &&
 		reflect.DeepEqual(r.Permit, opnsenseStagedPolicyPermit(activate, r.Preparation)) &&
 		proof.ObservationDigest == observed && proof.JournalDigest == durable
+}
+
+func validStagedPFRollback(assignment domain.RouteStageAssignment, previous *opnsensePolicyRecord) bool {
+	if assignment.PredecessorDigest == "" {
+		return previous == nil
+	}
+	if previous == nil || previous.Stage == nil || previous.Stage.Activation == nil {
+		return false
+	}
+	digest, err := previous.Stage.Activation.Digest()
+	return err == nil && digest == assignment.PredecessorDigest
 }
 
 func opnsenseStagedPolicyDevices(p domain.OPNsensePolicyPreparation) map[string]bool {
@@ -105,10 +118,43 @@ func verifyPreparedPFPaths(ctx context.Context, plan *compiler.OPNsenseStagedPla
 	return nil
 }
 
-func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *opnsense.ManagementPath, permit domain.RouteStagePermit,
-	artifact compiler.StagedRouteNodeArtifact, authorize func(context.Context) ([]byte, error),
+func checkPreparedPFPredecessor(ctx context.Context, old opnsensePolicyRecord, permit domain.RouteStagePermit,
+	p domain.OPNsensePolicyPreparation, management string, key ed25519.PrivateKey,
 ) error {
-	if management == nil || !firstOPNsensePolicyStage(permit, domain.ProtectIngress) || !permit.ValidAt(time.Now()) {
+	if old.Stage == nil || old.Stage.Activation == nil || old.Management != management {
+		return ErrOPNsenseNode
+	}
+	signer := domain.NodeRecoverySigner{Scope: permit.Target.Scope,
+		PublicKey: base64.RawURLEncoding.EncodeToString(key.Public().(ed25519.PublicKey))}
+	if err := permit.Assignment.VerifyPredecessor(*old.Stage.Activation, signer); err != nil {
+		return err
+	}
+	before, after := old.Preparation.Program.Model, p.Program.Model
+	// Until a coordinated migration of protected ingress exists, the hold
+	// must cover the same sources and the same native rule group.
+	if before.Lease != after.Lease || !reflect.DeepEqual(before.Sources, after.Sources) ||
+		!reflect.DeepEqual(before.Scope, after.Scope) {
+		return ErrOPNsenseNode
+	}
+	_, held, err := observePreparedPFGuard(ctx, old)
+	if err != nil {
+		return err
+	}
+	group := old.Preparation.CandidateGroupDigest
+	if held {
+		group = old.Preparation.ProtectionGroupDigest
+	}
+	if p.GroupBeforeDigest != group || p.ExternalModelDigest != old.Preparation.ExternalModelDigest ||
+		p.NativeUnmanagedDigest != old.Preparation.NativeUnmanagedDigest {
+		return ErrOPNsenseNode
+	}
+	return nil
+}
+
+func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *opnsense.ManagementPath, permit domain.RouteStagePermit,
+	key ed25519.PrivateKey, artifact compiler.StagedRouteNodeArtifact, authorize func(context.Context) ([]byte, error),
+) error {
+	if management == nil || !validStagedPFPolicyPermit(permit, domain.ProtectIngress) || !permit.ValidAt(time.Now()) {
 		return domain.ErrRouteStagePermit
 	}
 	plan := artifact.OPNsense
@@ -140,8 +186,18 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 	if err != nil {
 		return err
 	}
+	var previous *opnsensePolicyRecord
 	switch record.Phase {
-	case "", "restored":
+	case "", "restored", "verified":
+		if successor := permit.Assignment.PredecessorDigest != ""; successor != (record.Phase == "verified") {
+			return ErrOPNsenseNode
+		} else if successor {
+			if err := checkPreparedPFPredecessor(ctx, record, permit, p, path, key); err != nil {
+				return err
+			}
+			old := record
+			previous = &old
+		}
 		fresh, err := opnsense.PreparePolicy(ctx, p.Program)
 		if err != nil || opnsensePolicyPreparationMismatch(fresh, p) != "" {
 			return errors.Join(ErrOPNsenseNode, err)
@@ -155,6 +211,7 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 		if err := opnsense.ObserveMeshPolicyBase(ctx, p); err != nil {
 			return err
 		}
+		previous = record.Previous
 	default:
 		return ErrOPNsenseNode
 	}
@@ -172,7 +229,8 @@ func protectPreparedPF(ctx context.Context, journal *nodeJournal, management *op
 		deadline = expiry
 	}
 	record = opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", Phase: "protecting", Permit: native,
-		Preparation: p, Management: path, PreparedAt: now, Deadline: deadline, Stage: &opnsensePolicyStage{Protection: permit}}
+		Preparation: p, Management: path, PreparedAt: now, Deadline: deadline, Previous: previous,
+		Stage: &opnsensePolicyStage{Protection: permit}}
 	if err := verify(); err != nil {
 		return err
 	}
@@ -209,7 +267,7 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 ) (domain.SignedRouteStageReceipt, error) {
 	var empty domain.SignedRouteStageReceipt
 	record, err := readOPNsensePolicy(journal)
-	if err != nil || record.Stage == nil || !firstOPNsensePolicyStage(permit, domain.ActivateIngress) ||
+	if err != nil || record.Stage == nil || !validStagedPFPolicyPermit(permit, domain.ActivateIngress) ||
 		record.Stage.Protection.Assignment != permit.Assignment || !reflect.DeepEqual(record.Preparation, *artifact.OPNsense.Native.Policy) {
 		return empty, errors.Join(ErrOPNsenseNode, err)
 	}
@@ -295,9 +353,10 @@ func activatePreparedPF(ctx context.Context, journal *nodeJournal, management op
 		proof, signErr := domain.SignRouteStageReceipt(domain.RouteStageReceipt{SchemaVersion: domain.RouteStageReceiptVersion,
 			Permit: permit, ObservedAt: at.Format(time.RFC3339Nano), ObservationDigest: observed, JournalDigest: durable}, key)
 		if signErr == nil {
-			record.Phase = "verified"
-			record.Stage.Activation = &proof
-			if err = record.save(journal); err == nil {
+			verified := record
+			verified.Phase, verified.Previous = "verified", nil
+			verified.Stage = &opnsensePolicyStage{Protection: protect, Activation: &proof}
+			if err = verified.save(journal); err == nil {
 				return proof, nil
 			}
 		} else {

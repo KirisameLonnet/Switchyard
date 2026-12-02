@@ -16,22 +16,31 @@ import (
 
 var ErrMeshOpenWrtPreparationRequired = errors.New("current native OpenWrt mesh preparation required")
 
-func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controller.AtomicCommit, operation string, path compiler.MeshRouteInput, authorize DevicePolicyAuthorizer) (PolicyPreparationView, error) {
+func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controller.AtomicCommit, operation string, path compiler.MeshRouteInput) (PolicyPreparationView, error) {
 	var empty PolicyPreparationView
 	if path.PendingOpenWrt == nil || !path.PendingOpenWrt.Valid() || path.Request.TenantID != policy.TenantID ||
-		path.Request.Exit.Scope.TenantID != policy.TenantID || path.EgressID != path.PendingOpenWrt.EgressID || authorize == nil {
+		path.Request.Exit.Scope.TenantID != policy.TenantID || path.EgressID != path.PendingOpenWrt.EgressID ||
+		path.BaseRevision != policy.ExpectedRevision {
 		return empty, controller.ErrInvalidRequest
 	}
-	const commit = controller.CommitIntentOperation
-	const read = controller.IntentReadOperation
 	scope := path.Request.Exit.Scope
 	target := policy
 	target.ResourceID, target.ExpectedRevision = domain.EnrolledPolicyTargetResourceID(scope), 0
-	if err := useDevicePolicyGrant(ctx, authorize.AuthorizeCommit, target, target.ResourceID, commit); err != nil {
+	ownerPins, err := s.pinMeshNativeTarget(ctx, policy, scope)
+	if err != nil {
 		return empty, err
 	}
-	if err := useDevicePolicyGrant(ctx, authorize.AuthorizeIntentRead, target, target.ResourceID, read); err != nil {
+	ownerKey := meshRoutingOwnerKey(s.root, scope.NodeID, scope.NamespaceID)
+	reply, err := s.txn(ctx).Then(clientv3.OpGet(ownerKey)).Commit()
+	if err != nil {
 		return empty, err
+	}
+	rows, err := transactionReads(reply.Responses, 1)
+	if err != nil {
+		return empty, err
+	}
+	if !matchesMeshRoutingOwner(rows[0], policy) {
+		return empty, ErrDevicePolicyTargetOccupied
 	}
 	keys := keysFor(s.root, policy, 0, "")
 	_, guards, err := s.readCompilationScope(ctx, policy, keys, policy.ExpectedRevision)
@@ -42,20 +51,15 @@ func (s *Store) StartOpenWrtMeshPreparation(ctx context.Context, policy controll
 	if err != nil {
 		return empty, err
 	}
-	guards = append(guards, revision)
-	ownerPins, owned, err := s.pinDevicePolicyTargetOwner(ctx, target, scope)
-	if err != nil {
-		return empty, err
-	}
-	if !owned {
-		return empty, ErrDevicePolicyTargetOccupied
-	}
+	guards = append(guards, revision, recordCondition(ownerKey, rows[0]))
 	guards = append(guards, ownerPins...)
-	target.Content, err = compiler.OpenWrtMeshIntent(policy.TenantID, *path.PendingOpenWrt)
+	terminal := *path.PendingOpenWrt
+	terminal.PolicyResourceID, terminal.PolicyRevision = policy.ResourceID, policy.ExpectedRevision
+	target.Content, err = compiler.OpenWrtMeshIntent(policy.TenantID, terminal)
 	if err != nil {
 		return empty, controller.ErrInvalidRequest
 	}
-	return s.startPolicyPreparation(ctx, target, operation, nil, nil, nil, path.PendingOpenWrt, guards)
+	return s.startPolicyPreparation(ctx, target, operation, nil, nil, nil, &terminal, guards)
 }
 
 func hasOpenWrtTerminal(path compiler.MeshRouteInput) bool {
@@ -125,6 +129,10 @@ func (s *Store) loadMeshNativePreparation(ctx context.Context, req controller.At
 	job := record.Job
 	if err != nil || job.Scope != scope || job.ActorID != req.ActorID || record.Fence != req.AuthorizationFence ||
 		job.Admission == nil || job.Admission.Platform != platform || !job.LiveAt(time.Now()) {
+		return nil, nil, preparationRequired()
+	}
+	if platform == domain.NodeEnrollmentOpenWrt && (job.OpenWrtMesh == nil || job.OpenWrtMesh.PolicyResourceID != req.ResourceID ||
+		job.OpenWrtMesh.PolicyRevision != req.ExpectedRevision) {
 		return nil, nil, preparationRequired()
 	}
 	signer, pins, err := s.policyPreparationSigner(ctx, scope, job.Admission, "")

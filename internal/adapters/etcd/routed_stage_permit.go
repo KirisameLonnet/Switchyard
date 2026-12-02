@@ -209,7 +209,8 @@ func (s *Store) IssueRouteStage(ctx context.Context, assignment domain.RouteStag
 
 func renewablePFProtection(permit domain.RouteStagePermit) bool {
 	return permit.Target.Stage == domain.ProtectIngress && permit.Target.Platform == string(compiler.RoutePlatformOPNsense) &&
-		permit.Assignment.Fence == 1 && permit.Assignment.ExpectedRevision == 0 &&
+		permit.Assignment.TakeoverDigest == "" && (permit.Assignment.PredecessorDigest != "" ||
+		permit.Assignment.Fence == 1 && permit.Assignment.ExpectedRevision == 0) &&
 		domain.EnrolledPolicyTargetResourceID(permit.Target.Scope) != "" &&
 		permit.OperationID == scheduledRouteStageID(permit.Assignment, permit.Target, permit.AttemptFence)
 }

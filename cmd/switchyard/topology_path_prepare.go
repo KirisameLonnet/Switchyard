@@ -83,7 +83,7 @@ func attachTopologyPathPreparation(server *khttp.Server, origin string, auth inv
 			if operation == "" {
 				operation = uuid.NewString()
 			}
-			job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, proof, catalogs.authorizer)
+			job, err := catalogs.store.StartOpenWrtMeshPreparation(ctx, request, operation, proof)
 			if errors.Is(err, etcd.ErrDevicePolicyTargetOccupied) {
 				return planerror.Rejected(controller.RejectCompilation(compiler.CompileDiagnostic{Code: controller.PlanDiagnosticMeshTargetInUse}))
 			}

@@ -1,6 +1,9 @@
 package domain
 
-import "net/netip"
+import (
+	"math"
+	"net/netip"
+)
 
 const PolicyPreparationOpenWrtForwarding = "openwrt-forwarding-zone-unavailable"
 
@@ -20,6 +23,8 @@ type OpenWrtMeshPreparation struct {
 	Port                uint16     `json:"port"`
 	MaxPacketBytes      uint32     `json:"maxPacketBytes,omitempty"`
 	VerifyFW4Forwarding bool       `json:"verifyFw4Forwarding,omitempty"`
+	PolicyResourceID    string     `json:"policyResourceId,omitempty"`
+	PolicyRevision      uint64     `json:"policyRevision,omitempty"`
 }
 
 func (p OpenWrtMeshPreparation) Valid() bool {
@@ -30,7 +35,9 @@ func (p OpenWrtMeshPreparation) Valid() bool {
 	if !inventoryID(p.SubjectID) || !IsRegisteredEgressID(p.EgressID) ||
 		!inventoryID(p.IngressNetwork) || !inventoryID(p.EgressNetwork) || p.IngressNetwork == p.EgressNetwork ||
 		!proofDigest(p.PeerDigest) || p.Table < 256 || p.Source == p.Destination || p.Protocol != 6 && p.Protocol != 17 ||
-		p.MaxPacketBytes != 0 && (p.MaxPacketBytes < minMTU || p.MaxPacketBytes > 65535) {
+		p.MaxPacketBytes != 0 && (p.MaxPacketBytes < minMTU || p.MaxPacketBytes > 65535) ||
+		p.PolicyResourceID == "" && p.PolicyRevision != 0 ||
+		p.PolicyResourceID != "" && (!inventoryID(p.PolicyResourceID) || p.PolicyRevision == math.MaxUint64) {
 		return false
 	}
 	for _, address := range []netip.Addr{p.Source, p.Destination, p.Gateway} {
