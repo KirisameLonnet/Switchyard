@@ -24,6 +24,7 @@ import (
 	"switchyard/internal/auth/authorizer"
 	"switchyard/internal/auth/commitpolicy"
 	"switchyard/internal/auth/policy"
+	"switchyard/internal/compiler"
 	"switchyard/internal/controller"
 	"switchyard/internal/domain"
 	"switchyard/internal/service/nodeenrollment"
@@ -93,6 +94,22 @@ func TestNodeEnrollmentGrantsSignedInventoryAndRotates(t *testing.T) {
 	if err != nil || view.Freshness != domain.InventoryFresh {
 		t.Fatalf("dynamic observation not readable: %v", err)
 	}
+	scope := stageProjectionScope(first.Scope, string(compiler.RoutePlatformLinux))
+	stageStore, err := f.store.enrolledStageSigners(f.ctx, tenant, []compiler.StagedRouteScope{scope}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, found := stageStore.writer.head.routedSigner(first.Scope)
+	_, globallyTrusted := f.store.writer.head.routedSigner(first.Scope)
+	if !found || signer != first.ReceiptSigner() || globallyTrusted || stageStore.writer.digest != f.store.writer.digest {
+		t.Fatal("staged receipt key was not restricted to the verified release")
+	}
+	if _, err := f.store.EnrolledRouteStageStore(f.ctx, first.Scope, fingerprint); !errors.Is(err, domain.ErrRouteStageNotIssued) {
+		t.Fatalf("enrolled worker without an assignment: %v", err)
+	}
+	if _, err := f.store.EnrolledRouteStageStore(f.ctx, f.scope.NodeRecoveryScope, fingerprint); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		t.Fatalf("enrolled worker reached an unrelated scope: %v", err)
+	}
 	secondCSR := enrollmentTestCSR(t)
 	secondDigest, secondIssue, err := issuer.PrepareCSR(secondCSR)
 	if err != nil {
@@ -107,6 +124,12 @@ func TestNodeEnrollmentGrantsSignedInventoryAndRotates(t *testing.T) {
 	}
 	if _, err := f.store.LookupEnrolledNodeCertificate(f.ctx, fingerprint); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
 		t.Fatalf("old certificate still authorized: %v", err)
+	}
+	if _, err := stageStore.txn(f.ctx).Then(clientv3.OpGet(routeStageAssignmentKey(f.root, first.Scope))).Commit(); err == nil {
+		t.Fatal("pinned staged execution survived certificate rotation")
+	}
+	if _, err := f.store.EnrolledRouteStageStore(f.ctx, first.Scope, fingerprint); !errors.Is(err, domain.ErrNodeEnrollmentDenied) {
+		t.Fatalf("rotated certificate reached staged execution: %v", err)
 	}
 	if _, err := f.store.LookupEnrolledNodeCertificate(f.ctx, second.CurrentCertificate.SHA256()); err != nil {
 		t.Fatalf("new certificate not admitted: %v", err)

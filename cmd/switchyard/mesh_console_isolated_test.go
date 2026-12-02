@@ -34,7 +34,6 @@ func meshConsoleScopes() []domain.NodeRecoveryScope {
 	return []domain.NodeRecoveryScope{
 		{TenantID: "tenant-a", NodeID: "a", NamespaceID: "mesh"},
 		{TenantID: "tenant-a", NodeID: "b", NamespaceID: "mesh"},
-		{TenantID: "tenant-a", NodeID: "c", NamespaceID: "mesh"},
 	}
 }
 
@@ -54,7 +53,7 @@ func newMeshConsoleSigners(t *testing.T) ([]ed25519.PrivateKey, []domain.NodeRec
 }
 
 func meshConsoleCertificates(machines serveTestMachineCertificates) []tls.Certificate {
-	return []tls.Certificate{machines.authorized, machines.unassigned, machines.bystander}
+	return []tls.Certificate{machines.authorized, machines.unassigned}
 }
 
 func meshConsoleReceiptNodes(machines serveTestMachineCertificates) []work.RoutedReceiptPrincipal {
@@ -77,6 +76,7 @@ func serveTestMeshConsole(t *testing.T, ctx context.Context, dir, operator strin
 	grants.OperationID, grants.ExpectedRevision = "mesh-console-grants", 1
 	grants.Read = append(grants.Read, policy.Grant{Actor: actor, Resource: tenant, Operation: domain.AuthOperationInventoryNodeList})
 	grants.Commit = append(grants.Commit, commitpolicy.Grant{Actor: actor, Resource: tenant, Operation: domain.AuthOperationTenantManage})
+	grants.Commit = append(grants.Commit, commitpolicy.Grant{Actor: actor, Resource: tenant, Operation: domain.AuthOperationNodeEnrollment})
 	for _, operation := range []string{controller.WorkReadOperation, controller.WorkListOperation, controller.WorkArtifactReadOperation, domain.AuthOperationInventoryEgressList} {
 		grants.Read = append(grants.Read, policy.Grant{Actor: actor, Resource: resource, Operation: operation})
 	}
@@ -123,6 +123,9 @@ func serveTestMeshConsole(t *testing.T, ctx context.Context, dir, operator strin
 	}
 	writeServeTestJSON(t, filepath.Join(fixture, "node-authority.json"), nodeAuthority)
 	writeServeTestJSON(t, filepath.Join(fixture, "ports.json"), ports)
+	if err := os.Mkdir(filepath.Join(fixture, "c"), 0700); err != nil {
+		t.Fatal(err)
+	}
 
 	for index, cert := range meshConsoleCertificates(machines) {
 		nodeDir := filepath.Join(fixture, scopes[index].NodeID)

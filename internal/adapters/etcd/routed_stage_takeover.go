@@ -87,7 +87,7 @@ func (s *Store) stageAssignmentTakeover(ctx context.Context, a domain.RouteStage
 	if err != nil {
 		return nil, ErrRouteStageAssignment
 	}
-	record, err := readStagedRouteAssignment(rows[0], s.writer.head, a.Scope)
+	record, err := s.readStagedRouteAssignment(rows[0], a.Scope)
 	if err != nil || record.Assignment != a || record.Takeover == nil {
 		return nil, ErrRouteStageAssignment
 	}

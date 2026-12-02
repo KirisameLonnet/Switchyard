@@ -11,10 +11,10 @@ work=$(mktemp -d)
 state="$work/control"
 underlay="$work/native"
 mkdir -m 0700 "$state" "$underlay"
-console=''; nodes=''; topology=''
+console=''; nodes=''; topology=''; browser=''
 cleanup() {
   touch "$state/done" "$underlay/done"
-  for process in "$nodes" "$console" "$topology"; do
+  for process in "$browser" "$nodes" "$console" "$topology"; do
     if [ -n "$process" ]; then wait "$process" || :; fi
   done
   rm -rf -- "$work"
@@ -50,8 +50,23 @@ enter sh -ec '
   test "$(ip netns exec x curl -fsS --max-time 3 http://203.0.113.80:8080/)" = B
   test "$(ip netns exec y curl -fsS --max-time 3 http://203.0.113.90:8080/)" = C
 '
+bridge=$(cat "$state/bridge-path")
+spki=$(openssl x509 -in "$state/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)
+TEST_MESH_STATE="$state" TEST_CHROMIUM="$SWITCHYARD_CHROMIUM" TEST_CERT_SPKI="$spki" \
+  enter sh -ec '
+    socat -T 35 TCP4-LISTEN:8443,bind=127.0.0.1,reuseaddr,fork,max-children=12 "UNIX-CONNECT:$1/control.sock" &
+    relay=$!
+    trap "kill $relay 2>/dev/null || :" EXIT
+    sleep .2
+    node "$2"
+  ' -- "$bridge" "$root/internal/integration/orybrowser/mesh.cjs" >"$results/browser.log" 2>&1 &
+browser=$!
+until [ -s "$state/node/c/enrollment.token" ]; do
+  kill -0 "$browser" "$console" 2>/dev/null || exit 1
+  sleep .2
+done
 touch "$state/hold-reports"
-enter sh "$root/internal/integration/linux/mesh_console_nodes.sh" "$state" &
+enter sh "$root/internal/integration/linux/mesh_console_nodes.sh" "$state" >"$results/nodes.log" 2>&1 &
 nodes=$!
 until [ -s "$state/node/a/last.json" ] && [ -s "$state/node/b/last.json" ] && [ -s "$state/node/c/last.json" ]; do
   kill -0 "$nodes" "$console" 2>/dev/null || exit 1
@@ -63,17 +78,10 @@ docker exec -i --user 10000 "$(cat "$state/container")" sh -ec '
   cat >/tmp/mesh-console-fixture/inputs.json
   /tmp/switchyard register-compilation-inputs --config /tmp/mesh-console-fixture/operator.json --inputs /tmp/mesh-console-fixture/inputs.json
 ' <"$state/inputs.json"
-bridge=$(cat "$state/bridge-path")
-spki=$(openssl x509 -in "$state/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)
-TEST_MESH_STATE="$state" TEST_CHROMIUM="$SWITCHYARD_CHROMIUM" TEST_CERT_SPKI="$spki" \
-  enter sh -ec '
-    socat -T 35 TCP4-LISTEN:8443,bind=127.0.0.1,reuseaddr,fork,max-children=12 "UNIX-CONNECT:$1/control.sock" &
-    relay=$!
-    trap "kill $relay 2>/dev/null || :" EXIT
-    sleep .2
-    node "$2"
-  ' -- "$bridge" "$root/internal/integration/orybrowser/mesh.cjs" >"$results/browser.log" 2>&1 || browser_status=$?
-for artifact in X-prepared.png Y-prepared.png mesh-policy-preview.png mesh-installation.png mesh-failed.png work.json work-progress.json; do
+touch "$state/native-inputs-ready"
+wait "$browser" || browser_status=$?
+browser=''
+for artifact in mesh-node-enrolled.png X-prepared.png Y-prepared.png mesh-policy-preview.png mesh-installation.png mesh-failed.png work.json work-progress.json; do
   if [ -f "$state/$artifact" ]; then cp "$state/$artifact" "$results/$artifact"; fi
 done
 for node in a b c; do

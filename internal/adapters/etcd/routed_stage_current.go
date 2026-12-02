@@ -33,7 +33,7 @@ func (s *Store) CurrentRouteStage(ctx context.Context, scope domain.NodeRecovery
 	if rows[0] == nil {
 		return empty, domain.ErrRouteStageNotIssued
 	}
-	assigned, err := readStagedRouteAssignment(rows[0], head, scope)
+	assigned, err := s.readStagedRouteAssignment(rows[0], scope)
 	if err != nil {
 		return empty, err
 	}

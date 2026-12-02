@@ -1,0 +1,187 @@
+{
+  "verifiedAt": "2026-12-02T13:17:57.413263468Z",
+  "sourceBase": "949758f plus the patch introducing enrolled staged Linux workers",
+  "command": "sh internal/integration/linux/test_mesh_console.sh",
+  "environment": "Real Ory and Chromium with three Linux network namespaces on the existing WireGuard/TUN fixture",
+  "enrollment": {
+    "node": {
+      "nodeId": "node-abe72a0357780a854fc01c4211ece7dd819fe12ffa93f0506de07c46349be2c2",
+      "namespaceId": "root"
+    },
+    "createdInBrowser": true,
+    "nodeGeneratedKeys": true,
+    "usedEnrollmentMTLS": true,
+    "staticSigners": [
+      "a",
+      "b"
+    ]
+  },
+  "publication": {
+    "workId": "work-bf2bfba8c2df03feccef7498fc522ab6aa7f5a76cd54e5137be747fe050b5245",
+    "revision": "1",
+    "planHash": "d4b9e5f5cdf2e949d69119f21ae7748e9dd9c0bd1f23a961eb4dbc5cf369c49d",
+    "artifactDigest": "99c259361833c549cd8fc8e487a09b2695c8352ced685ca36e42f1904e333f02"
+  },
+  "paths": [
+    [
+      {
+        "fromNodeId": "a",
+        "fromNamespaceId": "mesh",
+        "toNodeId": "b",
+        "toNamespaceId": "mesh",
+        "linkId": "wireguard-b8e838248225faa9cd26d56b9005f9cc424f08427d4dcfb3042a56243ff4f644"
+      }
+    ],
+    [
+      {
+        "fromNodeId": "a",
+        "fromNamespaceId": "mesh",
+        "toNodeId": "b",
+        "toNamespaceId": "mesh",
+        "linkId": "wireguard-b8e838248225faa9cd26d56b9005f9cc424f08427d4dcfb3042a56243ff4f644"
+      },
+      {
+        "fromNodeId": "b",
+        "fromNamespaceId": "mesh",
+        "toNodeId": "node-abe72a0357780a854fc01c4211ece7dd819fe12ffa93f0506de07c46349be2c2",
+        "toNamespaceId": "root",
+        "linkId": "wireguard-2ab525a07a1dfd52b5df59e2619c520739f552f19588978845af183021936b6e"
+      }
+    ]
+  ],
+  "readback": {
+    "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+    "nodes": [
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "3b340315bba8372f9607e183c4959e117edfe25857259d7a5ffda98f10b8a236",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T13:17:57.213089037Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "d2cb3e635e228c7f47c59211e0e6e1335d89bb9d77cd8a0f4565257153692a06",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T13:17:52.186411957Z"
+      },
+      {
+        "nodeId": "node-abe72a0357780a854fc01c4211ece7dd819fe12ffa93f0506de07c46349be2c2",
+        "namespaceId": "root",
+        "phase": "ROUTED_INSTALLATION_PHASE_CONFIRMED",
+        "confirmedRevision": "1",
+        "observedDigest": "acd0747f1a2fa7eff9c92343d3d1f2206abd73fc6d803612f2fec6fd31cadc72",
+        "conflictReason": "",
+        "nativeHealth": "ROLE_BINDING_NATIVE_HEALTH_FRESH",
+        "nativeObservedAt": "2026-12-02T13:17:57.413263468Z"
+      }
+    ],
+    "stages": [
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:11.681451674Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:12.305794527Z"
+      },
+      {
+        "nodeId": "node-abe72a0357780a854fc01c4211ece7dd819fe12ffa93f0506de07c46349be2c2",
+        "namespaceId": "root",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:12.369798111Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:11.681097734Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:11.95531805Z"
+      },
+      {
+        "nodeId": "node-abe72a0357780a854fc01c4211ece7dd819fe12ffa93f0506de07c46349be2c2",
+        "namespaceId": "root",
+        "stage": "prepare-egress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:11.876078289Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "protect-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:12.090255541Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:16.320512245Z"
+      },
+      {
+        "nodeId": "node-abe72a0357780a854fc01c4211ece7dd819fe12ffa93f0506de07c46349be2c2",
+        "namespaceId": "root",
+        "stage": "prepare-return",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:17.905060411Z"
+      },
+      {
+        "nodeId": "node-abe72a0357780a854fc01c4211ece7dd819fe12ffa93f0506de07c46349be2c2",
+        "namespaceId": "root",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:24.601473019Z"
+      },
+      {
+        "nodeId": "b",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:27.202383053Z"
+      },
+      {
+        "nodeId": "a",
+        "namespaceId": "mesh",
+        "stage": "activate-ingress",
+        "state": "confirmed",
+        "observedAt": "2026-12-02T13:17:32.184489106Z"
+      }
+    ]
+  },
+  "packetChecks": [
+    "x -> 203.0.113.80: B",
+    "y -> 203.0.113.90: C",
+    "x -> 203.0.113.90: blocked",
+    "y -> 203.0.113.80: blocked",
+    "y -> 203.0.113.90: blocked",
+    "y -> 203.0.113.80: blocked",
+    "x -> 203.0.113.80: B"
+  ],
+  "screenshots": [
+    "web/design-review/implementation/mesh-linux-enrollment-real-api.png",
+    "web/design-review/implementation/mesh-linux-enrolled-installation-real-api.png"
+  ],
+  "scope": "One browser enrollment and one staged publish using fixture-provided native reservations and base inputs. IPv4 TCP; no Linux per-device workspace change or withdrawal in this run."
+}

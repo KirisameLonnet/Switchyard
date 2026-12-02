@@ -11,6 +11,7 @@ const state = process.env.TEST_MESH_STATE;
 const origin = 'https://127.0.0.1:8443';
 const tenantId = 'tenant-a';
 const resourceId = 'policy';
+let enrolledExit;
 
 async function request(page, endpoint, { query, body } = {}) {
   const url = endpoint + (query ? '?' + new URLSearchParams({ tenantId, ...query }) : '');
@@ -59,7 +60,7 @@ async function createRule(page, device, address, exit) {
 }
 
 async function registerInventory(page) {
-  const interfaceNames = { a: ['lanx', 'lany', 'wgab'], b: ['wgba', 'wgbc', 'wan'], c: ['wgcb', 'tun0'] };
+  const interfaceNames = { a: ['lanx', 'lany', 'wgab'], b: ['wgba', 'wgbc', 'wan'], [enrolledExit]: ['wgcb', 'tun0'] };
   for (const [nodeId, names] of Object.entries(interfaceNames)) {
     for (const name of names) {
       for (let attempt = 0; attempt < 4; attempt++) {
@@ -98,7 +99,7 @@ async function registerInventory(page) {
     }
   }
   const exits = {};
-  for (const [nodeId, name, interfaceName] of [['b', 'B 出口', 'wan'], ['c', 'C TUN 出口', 'tun0']]) {
+  for (const [nodeId, name, interfaceName] of [['b', 'B 出口', 'wan'], [enrolledExit, 'C TUN 出口', 'tun0']]) {
     const resources = (await request(page, '/v1/console/resources', { query: {} })).resources;
     const existing = resources.find(resource => resource.kind === 'egress-target' && resource.alias === name);
     if (existing) {
@@ -127,11 +128,12 @@ async function registerInventory(page) {
 }
 
 async function prepare(page, client, alias, address, expectedNodes) {
-  if (new URL(page.url()).pathname !== '/nodes') {
+  const drawer = page.getByRole('dialog', { name: '为策略准备路径' });
+  if (await drawer.isVisible()) {
+    await drawer.locator('.ant-drawer-close').click();
+  } else {
     await page.goto(origin + '/nodes?tenantId=tenant-a&nodeId=a', { waitUntil: 'domcontentloaded' });
     await page.getByRole('tab', { name: '既有链路' }).click();
-  } else {
-    await page.getByRole('dialog', { name: '为策略准备路径' }).locator('.ant-drawer-close').click();
   }
   await select(page, 'path-check-subject', client);
   await select(page, 'path-check-exit', alias);
@@ -179,14 +181,34 @@ async function main() {
       }
     }
     console.log('Isolated browser signed in');
-    const resources = await request(page, '/v1/console/resources', { query: {} });
-    fs.writeFileSync(path.join(state, 'resources.json'), JSON.stringify(resources.resources, null, 2));
-    const exitB = resources.resources.find(row => row.kind === 'egress-target' && row.alias === 'B 出口');
-    const exitC = resources.resources.find(row => row.kind === 'egress-target' && row.alias === 'C TUN 出口');
-    const inventory = exitB?.egressId && exitC?.egressId ? { exits: { b: exitB.egressId, c: exitC.egressId } } : await registerInventory(page);
+    await page.goto(origin + '/nodes', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: '接入节点', exact: true }).click();
+    const enrollment = page.getByRole('dialog', { name: '接入节点' });
+    await enrollment.getByPlaceholder('例如：宿舍路由器').fill('中转 C');
+    await enrollment.getByText('Linux', { exact: true }).click();
+    const enrolling = page.waitForResponse(r => new URL(r.url()).pathname === '/v1/node-enrollments');
+    await enrollment.getByRole('button', { name: '生成接入命令' }).click();
+    const reply = await enrolling;
+    assert.equal(reply.status(), 200, 'create Linux enrollment');
+    const { credential, enrollment: node } = await reply.json();
+    enrolledExit = node.nodeId;
+    assert(credential && enrolledExit.startsWith('node-'));
+    fs.writeFileSync(path.join(state, 'node/c/scope.json'), JSON.stringify({ tenantId, nodeId: enrolledExit, namespaceId: node.namespaceId }));
+    fs.writeFileSync(path.join(state, 'node/c/enrollment.id'), node.enrollmentId);
+    const handoff = path.join(state, 'node/c/enrollment.pending');
+    fs.writeFileSync(handoff, credential + '\n', { mode: 0o600 });
+    fs.renameSync(handoff, path.join(state, 'node/c/enrollment.token'));
+    await enrollment.getByText('中转 C 已接入', { exact: true }).waitFor({ timeout: 45000 });
+    await page.screenshot({ path: path.join(state, 'mesh-node-enrolled.png'), fullPage: true });
+    await enrollment.getByRole('button', { name: '返回节点列表' }).click();
+    const preparedByFixture = path.join(state, 'native-inputs-ready');
+    const inputDeadline = Date.now() + 45000;
+    while (!fs.existsSync(preparedByFixture) && Date.now() < inputDeadline) await setTimeout(200);
+    assert(fs.existsSync(preparedByFixture), 'native test inputs registered');
+    const inventory = await registerInventory(page);
     console.log('Both clients and named exits are registered');
     const first = await prepare(page, 'X', 'B 出口', '203.0.113.80', ['b']);
-    const second = await prepare(page, 'Y', 'C TUN 出口', '203.0.113.90', ['b', 'c']);
+    const second = await prepare(page, 'Y', 'C TUN 出口', '203.0.113.90', ['b', enrolledExit]);
     assert(BigInt(first.inputGeneration) <= BigInt(second.inputGeneration));
     await page.getByRole('link', { name: '打开策略预览' }).click();
     await page.waitForURL(url => url.pathname === '/policies');
@@ -206,7 +228,7 @@ async function main() {
     const sent = previewResponse.request().postDataJSON();
     const reviewed = JSON.parse(Buffer.from(sent.candidate, 'base64'));
     assert.equal(reviewed.rules[0].action.egress, inventory.exits.b);
-    assert.equal(reviewed.rules[1].action.egress, inventory.exits.c);
+    assert.equal(reviewed.rules[1].action.egress, inventory.exits[enrolledExit]);
     assert.deepEqual(reviewed.rules[0].match.sources, ['192.0.2.42/32']);
     assert.deepEqual(reviewed.rules[1].match.sources, ['192.0.2.58/32']);
     const commit = page.getByRole('button', { name: '确认并下发' });
@@ -234,7 +256,9 @@ async function main() {
         continue;
       }
       fs.writeFileSync(path.join(state, 'work-progress.json'), JSON.stringify(record, null, 2));
-      if (record.routedInstallation?.phase === 'ROUTED_INSTALLATION_PHASE_CONFIRMED') {
+      if (record.routedInstallation?.phase === 'ROUTED_INSTALLATION_PHASE_CONFIRMED' &&
+          record.routedInstallation.nodes.length === 3 && record.routedInstallation.nodes.every(
+            node => node.nativeHealth === 'ROLE_BINDING_NATIVE_HEALTH_FRESH')) {
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '安装记录' }).waitFor();
         await page.screenshot({ path: path.join(state, 'mesh-installation.png'), fullPage: true });

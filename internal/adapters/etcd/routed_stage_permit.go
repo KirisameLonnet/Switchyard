@@ -307,7 +307,7 @@ func (s *Store) pinRouteStageAssignment(ctx context.Context, assignment domain.R
 	if err != nil || !stagedAssignmentMatchesHistory(rows[0], rows[1]) {
 		return empty, ErrRouteStageAssignment
 	}
-	record, err := readStagedRouteAssignment(rows[0], s.writer.head, assignment.Scope)
+	record, err := s.readStagedRouteAssignment(rows[0], assignment.Scope)
 	if err != nil || record.Assignment != assignment {
 		return empty, ErrRouteStageAssignment
 	}

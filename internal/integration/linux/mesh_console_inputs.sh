@@ -25,11 +25,11 @@ pair b wgbc c wgcb >"$state/bc.json"
 jq -nc --slurpfile a "$state/node/a/capability.json" --slurpfile b "$state/node/b/capability.json" \
   --slurpfile c "$state/node/c/capability.json" --slurpfile ab "$state/ab.json" --slurpfile bc "$state/bc.json" \
   --slurpfile pool "$state/node/a/pool.json" '
- def pool($n;$links): {scope:{nodeId:$n,namespaceId:"mesh"},pool:$pool[0],uplinks:$links};
+ def pool($n;$links): {scope:($n|{nodeId,namespaceId}),pool:$pool[0],uplinks:$links};
  {schemaVersion:"switchyard.compile-mixed-capabilities.v3",
   linux:{schemaVersion:"switchyard.compile-host-capabilities.v7",nodes:[$a[0],$b[0],$c[0]]},opnsense:null,mesh:null,
-  meshPools:[pool("a";[$ab[0]]),pool("b";[$bc[0],{interface:"wan",connectedPrefix:"198.18.10.0/30"}]),
-   pool("c";[{interface:"tun0",connectedPrefix:"198.18.20.0/30"}])]}
+  meshPools:[pool($a[0];[$ab[0]]),pool($b[0];[$bc[0],{interface:"wan",connectedPrefix:"198.18.10.0/30"}]),
+   pool($c[0];[{interface:"tun0",connectedPrefix:"198.18.20.0/30"}])]}
  ' | tr -d '\n' >"$state/capabilities.json"
 printf '%s' '{"schemaVersion":"switchyard.compile-mixed-inventory.v2","linux":{"schemaVersion":"switchyard.compile-host-inventory.v7","complete":true,"ingress":[],"witnesses":[]}}' >"$state/inventory.json"
 printf '%s' '{"schemaVersion":"switchyard.compile-rule-sources.v1","tenantId":"tenant-a","sources":[]}' >"$state/sources.json"

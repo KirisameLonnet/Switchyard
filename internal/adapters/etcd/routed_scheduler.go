@@ -80,8 +80,17 @@ func (s *Store) ReconcileRoutedResource(ctx context.Context, scope RoutedResourc
 			result.Blocked++
 		}
 	}
+	if len(target.stagedScopes) == 0 {
+		return result, nil
+	}
+	staged, err := s.enrolledStageSigners(ctx, scope.TenantID, stagedActivationScopes(target.stagedScopes), false)
+	if err != nil {
+		result.Unfinished += len(target.stagedScopes)
+		result.Blocked += len(target.stagedScopes)
+		return result, nil
+	}
 	for _, activation := range target.stagedScopes {
-		confirmed, err := s.reconcileRouteStages(ctx, target, activation)
+		confirmed, err := staged.reconcileRouteStages(ctx, target, activation)
 		if !confirmed {
 			result.Unfinished++
 		}

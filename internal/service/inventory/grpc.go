@@ -95,6 +95,11 @@ func (subjectCodec) Marshal(value any) ([]byte, error) {
 	case *v1.PollEnrolledDevicePolicyInstallResponse, *v1.RecordOPNsenseReceiptResponse, *v1.RecordOPNsenseReadinessResponse,
 		*v1.RecordOPNsenseConflictResponse, *v1.RecordOpenWrtRoutedReceiptResponse, *v1.RecordOpenWrtPolicyReadinessResponse:
 		return proto.Marshal(value.(proto.Message))
+	case *v1.CurrentRouteStageResponse, *v1.ClaimRouteStageResponse, *v1.RecordRouteStageReceiptResponse,
+		*v1.ClaimRouteStageObservationResponse, *v1.RecordRouteStageObservationResponse, *v1.RecordRouteStageConflictResponse,
+		*v1.ClaimRouteStageGuardObservationResponse, *v1.RecordRouteStageGuardObservationResponse,
+		*v1.PrepareRouteStageGuardChangeResponse, *v1.ClaimRouteStageGuardChangeResponse:
+		return proto.Marshal(value.(proto.Message))
 	default:
 		return nil, fmt.Errorf("invalid inventory response")
 	}
@@ -173,9 +178,29 @@ func (subjectCodec) Unmarshal(raw []byte, value any) error {
 			return fmt.Errorf("invalid policy target verification result")
 		}
 		return proto.Unmarshal(raw, request)
+	case *v1.CurrentRouteStageRequest:
+		return decodeEnrolledStageWire(raw, request, 64, false)
+	case *v1.ClaimRouteStageRequest, *v1.RecordRouteStageReceiptRequest, *v1.ClaimRouteStageObservationRequest,
+		*v1.ClaimRouteStageGuardObservationRequest:
+		return decodeEnrolledStageWire(raw, value.(proto.Message), (128<<10)+8, false)
+	case *v1.RecordRouteStageObservationRequest, *v1.RecordRouteStageGuardObservationRequest, *v1.RecordRouteStageConflictRequest:
+		return decodeEnrolledStageWire(raw, value.(proto.Message), (8<<10)+8, false)
+	case *v1.PrepareRouteStageGuardChangeRequest, *v1.ClaimRouteStageGuardChangeRequest:
+		return decodeEnrolledStageWire(raw, value.(proto.Message), (136<<10)+16, true)
 	default:
 		return fmt.Errorf("invalid inventory request")
 	}
+}
+
+func decodeEnrolledStageWire(raw []byte, req proto.Message, limit int, secondField bool) error {
+	fields := map[protowire.Number]protowire.Type{1: protowire.BytesType}
+	if secondField {
+		fields[2] = protowire.BytesType
+	}
+	if len(raw) > limit || !validInventoryWire(raw, fields) {
+		return fmt.Errorf("invalid route stage request")
+	}
+	return proto.Unmarshal(raw, req)
 }
 
 func validInventoryWire(raw []byte, fields map[protowire.Number]protowire.Type) bool {

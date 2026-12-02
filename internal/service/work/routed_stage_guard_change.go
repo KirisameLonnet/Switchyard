@@ -17,31 +17,31 @@ type routeStageGuardChanger interface {
 	ClaimRouteStageGuardChange(context.Context, domain.SignedRouteStageReceipt, domain.RouteStageGuardChange) ([]byte, error)
 }
 
-func (s *RoutedReceiptService) guardChangePrincipal(ctx context.Context, raw []byte) (domain.SignedRouteStageReceipt, error) {
+func (s *RoutedReceiptService) guardChangePrincipal(ctx context.Context, raw []byte) (domain.SignedRouteStageReceipt, RoutedReceiptWriter, error) {
 	var proof domain.SignedRouteStageReceipt
-	scope, err := s.nodeScope(ctx)
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
-		return proof, err
+		return proof, nil, err
 	}
 	if !decodeCanonicalNodeMessage(raw, &proof, routeStageMessageLimit) || !proof.Receipt.Permit.Valid() ||
 		proof.Receipt.Permit.Target.Stage != domain.ActivateIngress || !proof.Receipt.Permit.Target.SupportsRouteGuard() {
-		return proof, status.Error(codes.InvalidArgument, "invalid guard change activation")
+		return proof, nil, status.Error(codes.InvalidArgument, "invalid guard change activation")
 	}
 	if proof.Receipt.Permit.Target.Scope != scope {
-		return proof, status.Error(codes.PermissionDenied, "guard change scope is not authorized")
+		return proof, nil, status.Error(codes.PermissionDenied, "guard change scope is not authorized")
 	}
-	return proof, nil
+	return proof, writer, nil
 }
 
 func (s *RoutedReceiptService) PrepareRouteStageGuardChange(ctx context.Context, req *v1.PrepareRouteStageGuardChangeRequest) (*v1.PrepareRouteStageGuardChangeResponse, error) {
-	proof, err := s.guardChangePrincipal(ctx, req.GetSignedReceipt())
+	proof, stageWriter, err := s.guardChangePrincipal(ctx, req.GetSignedReceipt())
 	if err != nil {
 		return nil, err
 	}
 	if req.GetAction() != "protect" && req.GetAction() != "resume" {
 		return nil, status.Error(codes.InvalidArgument, "invalid guard change action")
 	}
-	writer, ok := s.writer.(routeStageGuardChanger)
+	writer, ok := stageWriter.(routeStageGuardChanger)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "guard change authority unavailable")
 	}
@@ -60,7 +60,7 @@ func (s *RoutedReceiptService) PrepareRouteStageGuardChange(ctx context.Context,
 }
 
 func (s *RoutedReceiptService) ClaimRouteStageGuardChange(ctx context.Context, req *v1.ClaimRouteStageGuardChangeRequest) (*v1.ClaimRouteStageGuardChangeResponse, error) {
-	proof, err := s.guardChangePrincipal(ctx, req.GetSignedReceipt())
+	proof, stageWriter, err := s.guardChangePrincipal(ctx, req.GetSignedReceipt())
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (s *RoutedReceiptService) ClaimRouteStageGuardChange(ctx context.Context, r
 	if !decodeCanonicalNodeMessage(req.GetChange(), &change, routeStageSampleLimit) || !change.Valid() || !change.Matches(proof) {
 		return nil, status.Error(codes.InvalidArgument, "invalid guard change")
 	}
-	writer, ok := s.writer.(routeStageGuardChanger)
+	writer, ok := stageWriter.(routeStageGuardChanger)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "guard change authority unavailable")
 	}

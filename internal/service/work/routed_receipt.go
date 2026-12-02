@@ -34,9 +34,17 @@ type RoutedReceiptWriter interface {
 
 type RoutedReceiptService struct {
 	v1.UnimplementedRoutedReceiptServiceServer
-	auth       inventory.Authenticator
-	writer     RoutedReceiptWriter
-	principals map[string]domain.NodeRecoveryScope
+	auth          inventory.Authenticator
+	writer        RoutedReceiptWriter
+	principals    map[string]domain.NodeRecoveryScope
+	enrolledStage func(context.Context) (domain.NodeRecoveryScope, RoutedReceiptWriter, error)
+	staticStage   func(context.Context, domain.NodeRecoveryScope) (RoutedReceiptWriter, error)
+}
+
+// WithStagedDependencies lets configured nodes verify dynamically enrolled
+// dependencies. Configure it once, before registering the receipt service.
+func (s *RoutedReceiptService) WithStagedDependencies(resolve func(context.Context, domain.NodeRecoveryScope) (RoutedReceiptWriter, error)) {
+	s.staticStage = resolve
 }
 
 func NewRoutedReceiptService(auth inventory.Authenticator, writer RoutedReceiptWriter, principals []RoutedReceiptPrincipal) (*RoutedReceiptService, error) {
@@ -235,6 +243,9 @@ func (s *RoutedReceiptService) RecordOPNsenseConflict(ctx context.Context, reque
 }
 
 func (s *RoutedReceiptService) nodeScope(ctx context.Context) (domain.NodeRecoveryScope, error) {
+	if s.auth == nil {
+		return domain.NodeRecoveryScope{}, status.Error(codes.Unimplemented, "static node receipts use the routed receipt listener")
+	}
 	principal, err := s.auth.Authenticate(ctx)
 	if err != nil {
 		return domain.NodeRecoveryScope{}, status.Error(codes.Unauthenticated, "node certificate required")

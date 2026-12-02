@@ -90,7 +90,7 @@ func (s *Store) pinStagePredecessorHistory(ctx context.Context, assignment domai
 		return empty, nil, ErrRouteStageAssignment
 	}
 	issued, valid := readRouteStageRecord(rows[0], head)
-	digest := headDigest(head)
+	digest := s.writer.digest
 	if takeover != nil {
 		digest = takeover.Measurement.Challenge.Source.Measurement.Challenge.HeadDigest
 	}

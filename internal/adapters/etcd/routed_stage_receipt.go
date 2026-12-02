@@ -80,7 +80,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 	if err != nil {
 		return empty, ErrRoutedDependency
 	}
-	provider, err := readStagedRouteAssignment(assignedRows[0], s.writer.head, target.Scope)
+	provider, err := s.readStagedRouteAssignment(assignedRows[0], target.Scope)
 	if err != nil || provider.Assignment.Release != assignment.Release || provider.Assignment.Platform != target.Platform {
 		return empty, ErrRoutedDependency
 	}
@@ -164,7 +164,7 @@ func (s *Store) pinRouteStageDependency(ctx context.Context, assignment domain.R
 		return empty, ErrRoutedDependency
 	}
 	active, valid := readRouteStageRecord(rows[1], s.writer.head)
-	current, err := readStagedRouteAssignment(rows[3], s.writer.head, target.Scope)
+	current, err := s.readStagedRouteAssignment(rows[3], target.Scope)
 	if !valid || !active.Permit.Equal(p) || err != nil || current.Assignment != p.Assignment || ready.ModRevision <= rows[1].ModRevision {
 		return empty, ErrRoutedDependency
 	}

@@ -100,31 +100,40 @@ func followNodeRouteStages(ctx context.Context, receiver v1.RoutedReceiptService
 	encoder := json.NewEncoder(out)
 	last := make(map[domain.NativeStage]nodeStageEvent, len(config.handlers))
 	for ctx.Err() == nil {
-		for _, handler := range config.handlers {
-			timeout := 7 * time.Second
-			if handler.stage == domain.ActivateIngress {
-				timeout = 24 * time.Second
-			}
-			phase, cancel := context.WithTimeout(ctx, timeout)
-			event := followNodeRouteStage(phase, receiver, config, handler, key)
-			cancel()
-			if ctx.Err() != nil {
-				return nil
-			}
-			if event != last[handler.stage] {
-				if event.State == "unavailable" && event.reason != "" {
-					log.Printf("route stage unavailable: platform=%s stage=%s operation=%s reason=%s", config.platform, event.Stage, event.OperationID, event.reason)
-				}
-				if err := encoder.Encode(event); err != nil {
-					return err
-				}
-				last[handler.stage] = event
-			}
+		if err := followNodeRouteStagePass(ctx, receiver, config, key, last, encoder); err != nil {
+			return err
 		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+		}
+	}
+	return nil
+}
+
+func followNodeRouteStagePass(ctx context.Context, receiver v1.RoutedReceiptServiceClient, config nodeStageFollowConfig,
+	key ed25519.PrivateKey, last map[domain.NativeStage]nodeStageEvent, encoder *json.Encoder,
+) error {
+	for _, handler := range config.handlers {
+		timeout := 7 * time.Second
+		if handler.stage == domain.ActivateIngress {
+			timeout = 24 * time.Second
+		}
+		phase, cancel := context.WithTimeout(ctx, timeout)
+		event := followNodeRouteStage(phase, receiver, config, handler, key)
+		cancel()
+		if ctx.Err() != nil {
+			return nil
+		}
+		if event != last[handler.stage] {
+			if event.State == "unavailable" && event.reason != "" {
+				log.Printf("route stage unavailable: platform=%s stage=%s operation=%s reason=%s", config.platform, event.Stage, event.OperationID, event.reason)
+			}
+			if err := encoder.Encode(event); err != nil {
+				return err
+			}
+			last[handler.stage] = event
 		}
 	}
 	return nil

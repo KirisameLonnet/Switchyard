@@ -24,6 +24,12 @@ import (
 	"switchyard/internal/platform/opnsense"
 )
 
+func runEnrolledRouteStages(context.Context, string) {}
+
+func enrolledInventoryCollectorConfig(_ string, _ v1.NodeEnrollmentPlatform, raw json.RawMessage) (json.RawMessage, error) {
+	return nativeInventoryInspectionConfig(raw)
+}
+
 func enrolledPolicyExecutor(platform domain.NodeEnrollmentPlatform, scope domain.NodeRecoveryScope, options enrolledPolicyConfig) (policyPreparationExecutor, enrolledTargetPreflight, error) {
 	if platform != domain.NodeEnrollmentOPNsense || options.OpenWrtLease != nil || options.OpenWrtModel != nil || options.OpenWrtManagement != nil ||
 		len(options.OpenWrtRouteLeases) != 0 || options.OPNsenseModel == nil {

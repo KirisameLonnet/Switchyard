@@ -75,6 +75,10 @@ func readStagedRouteAssignment(row *mvccpb.KeyValue, head WriterHead, scope doma
 	return readStagedRouteAssignmentForHead(row, head, scope, headDigest(head))
 }
 
+func (s *Store) readStagedRouteAssignment(row *mvccpb.KeyValue, scope domain.NodeRecoveryScope) (stagedRouteAssignment, error) {
+	return readStagedRouteAssignmentForHead(row, s.writer.head, scope, s.writer.digest)
+}
+
 func readStagedRouteAssignmentForHead(row *mvccpb.KeyValue, head WriterHead, scope domain.NodeRecoveryScope, digest string) (stagedRouteAssignment, error) {
 	var record stagedRouteAssignment
 	if !durableAuthRecord(row, routeStageRecordLimit) || decode(row.Value, &record) != nil ||
@@ -142,7 +146,7 @@ func (s *Store) AssignRouteStages(ctx context.Context, scope domain.NodeRecovery
 		var previous stagedRouteAssignment
 		var takeover *domain.SignedRouteTakeover
 		if current != nil {
-			previous, err = readStagedRouteAssignment(current, head, scope)
+			previous, err = s.readStagedRouteAssignment(current, scope)
 			if err != nil {
 				previous, takeover, err = s.readTransferredRouteAssignment(ctx, current, scope)
 			} else {

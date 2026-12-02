@@ -62,7 +62,7 @@ func (s *Store) lookupRoutedStageProgress(ctx context.Context, keys commitKeys, 
 			if row == nil {
 				continue
 			}
-			record, parseErr := readStagedRouteAssignment(row, s.writer.head, scope)
+			record, parseErr := s.readStagedRouteAssignment(row, scope)
 			if parseErr != nil {
 				out[index].State = "unknown"
 				continue

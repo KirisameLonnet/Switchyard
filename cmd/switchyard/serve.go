@@ -35,6 +35,7 @@ import (
 	"switchyard/internal/auth/clientmtls"
 	"switchyard/internal/auth/oryauth"
 	"switchyard/internal/controller"
+	"switchyard/internal/domain"
 	"switchyard/internal/observability"
 	"switchyard/internal/service/audit"
 	"switchyard/internal/service/binding"
@@ -461,6 +462,11 @@ func runServe(args []string) error {
 		if receiptErr != nil {
 			return fmt.Errorf("routed receipt service: %w", receiptErr)
 		}
+		if enrollment != nil {
+			receipts.WithStagedDependencies(func(ctx context.Context, scope domain.NodeRecoveryScope) (work.RoutedReceiptWriter, error) {
+				return store.StaticRouteStageStore(ctx, scope)
+			})
+		}
 		workGRPC, err = work.NewGRPCServerWithReceipts(workService, receipts, serverCreds, observability.GRPC)
 	}
 	if err != nil {
@@ -505,7 +511,10 @@ func runServe(args []string) error {
 		}
 		if enrollment != nil {
 			registerNodeCertificateRotation(inventoryGRPC, enrollment)
-			v1.RegisterRoutedReceiptServiceServer(inventoryGRPC, work.NewEnrolledPolicyPreparationService(observers[0], store))
+			stageWriter := func(ctx context.Context, scope domain.NodeRecoveryScope, certificate string) (work.RoutedReceiptWriter, error) {
+				return store.EnrolledRouteStageStore(ctx, scope, certificate)
+			}
+			v1.RegisterRoutedReceiptServiceServer(inventoryGRPC, work.NewEnrolledPolicyPreparationService(observers[0], store, stageWriter))
 		}
 		if nativeImport != nil {
 			nodeImport, err := nativeimport.NewNode(nativeImport, observers[0])

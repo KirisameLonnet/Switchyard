@@ -38,8 +38,33 @@ type routeStageReader interface {
 	CurrentRouteStage(context.Context, domain.NodeRecoveryScope, domain.NativeStage) (domain.RouteStageCurrent, error)
 }
 
-func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.ClaimRouteStageRequest) (*v1.ClaimRouteStageResponse, error) {
+func (s *RoutedReceiptService) routeStageContext(ctx context.Context) (domain.NodeRecoveryScope, RoutedReceiptWriter, error) {
+	if s.enrolledStage != nil {
+		return s.enrolledStage(ctx)
+	}
 	scope, err := s.nodeScope(ctx)
+	if err != nil || s.staticStage == nil {
+		return scope, s.writer, err
+	}
+	writer, err := s.staticStage(ctx, scope)
+	return scope, writer, routeStageAdmissionError(err)
+}
+
+func routeStageAdmissionError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, domain.ErrRouteStageNotIssued):
+		return status.Error(codes.NotFound, "no current route stage")
+	case errors.Is(err, domain.ErrNodeEnrollmentDenied):
+		return status.Error(codes.PermissionDenied, "node credential does not authorize this stage")
+	default:
+		return routeStageFailure(err)
+	}
+}
+
+func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.ClaimRouteStageRequest) (*v1.ClaimRouteStageResponse, error) {
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +75,7 @@ func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.
 	if permit.Target.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
 	}
-	authority, ok := s.writer.(routeStageAuthority)
+	authority, ok := writer.(routeStageAuthority)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
@@ -62,7 +87,7 @@ func (s *RoutedReceiptService) ClaimRouteStage(ctx context.Context, request *v1.
 }
 
 func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, request *v1.RecordRouteStageReceiptRequest) (*v1.RecordRouteStageReceiptResponse, error) {
-	scope, err := s.nodeScope(ctx)
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +98,7 @@ func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, requ
 	if receipt.Receipt.Permit.Target.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
 	}
-	authority, ok := s.writer.(routeStageAuthority)
+	authority, ok := writer.(routeStageAuthority)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
@@ -84,7 +109,7 @@ func (s *RoutedReceiptService) RecordRouteStageReceipt(ctx context.Context, requ
 }
 
 func (s *RoutedReceiptService) CurrentRouteStage(ctx context.Context, request *v1.CurrentRouteStageRequest) (*v1.CurrentRouteStageResponse, error) {
-	scope, err := s.nodeScope(ctx)
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +117,7 @@ func (s *RoutedReceiptService) CurrentRouteStage(ctx context.Context, request *v
 	if !stage.IsRouteStage() {
 		return nil, status.Error(codes.InvalidArgument, "invalid native route stage")
 	}
-	reader, ok := s.writer.(routeStageReader)
+	reader, ok := writer.(routeStageReader)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
@@ -115,7 +140,7 @@ func (s *RoutedReceiptService) CurrentRouteStage(ctx context.Context, request *v
 }
 
 func (s *RoutedReceiptService) ClaimRouteStageObservation(ctx context.Context, request *v1.ClaimRouteStageObservationRequest) (*v1.ClaimRouteStageObservationResponse, error) {
-	scope, err := s.nodeScope(ctx)
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +151,7 @@ func (s *RoutedReceiptService) ClaimRouteStageObservation(ctx context.Context, r
 	if proof.Receipt.Permit.Target.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
 	}
-	observer, ok := s.writer.(routeStageObserver)
+	observer, ok := writer.(routeStageObserver)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
@@ -138,7 +163,7 @@ func (s *RoutedReceiptService) ClaimRouteStageObservation(ctx context.Context, r
 }
 
 func (s *RoutedReceiptService) RecordRouteStageObservation(ctx context.Context, request *v1.RecordRouteStageObservationRequest) (*v1.RecordRouteStageObservationResponse, error) {
-	scope, err := s.nodeScope(ctx)
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +174,7 @@ func (s *RoutedReceiptService) RecordRouteStageObservation(ctx context.Context, 
 	if sample.Observation.Target.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
 	}
-	observer, ok := s.writer.(routeStageObserver)
+	observer, ok := writer.(routeStageObserver)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
@@ -160,7 +185,7 @@ func (s *RoutedReceiptService) RecordRouteStageObservation(ctx context.Context, 
 }
 
 func (s *RoutedReceiptService) RecordRouteStageConflict(ctx context.Context, request *v1.RecordRouteStageConflictRequest) (*v1.RecordRouteStageConflictResponse, error) {
-	scope, err := s.nodeScope(ctx)
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -171,11 +196,11 @@ func (s *RoutedReceiptService) RecordRouteStageConflict(ctx context.Context, req
 	if conflict.Observation.Target.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage conflict scope is not authorized")
 	}
-	writer, ok := s.writer.(routeStageConflictRecorder)
+	recorder, ok := writer.(routeStageConflictRecorder)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage conflict authority is unavailable")
 	}
-	if err := writer.RecordRouteStageConflict(ctx, conflict); err != nil {
+	if err := recorder.RecordRouteStageConflict(ctx, conflict); err != nil {
 		return nil, routeStageFailure(err)
 	}
 	return &v1.RecordRouteStageConflictResponse{}, nil
@@ -190,7 +215,7 @@ func routeStageFailure(err error) error {
 }
 
 func (s *RoutedReceiptService) ClaimRouteStageGuardObservation(ctx context.Context, request *v1.ClaimRouteStageGuardObservationRequest) (*v1.ClaimRouteStageGuardObservationResponse, error) {
-	scope, err := s.nodeScope(ctx)
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +230,7 @@ func (s *RoutedReceiptService) ClaimRouteStageGuardObservation(ctx context.Conte
 	if permit.Target.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
 	}
-	observer, ok := s.writer.(routeStageGuardObserver)
+	observer, ok := writer.(routeStageGuardObserver)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}
@@ -217,7 +242,7 @@ func (s *RoutedReceiptService) ClaimRouteStageGuardObservation(ctx context.Conte
 }
 
 func (s *RoutedReceiptService) RecordRouteStageGuardObservation(ctx context.Context, request *v1.RecordRouteStageGuardObservationRequest) (*v1.RecordRouteStageGuardObservationResponse, error) {
-	scope, err := s.nodeScope(ctx)
+	scope, writer, err := s.routeStageContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +253,7 @@ func (s *RoutedReceiptService) RecordRouteStageGuardObservation(ctx context.Cont
 	if sample.Observation.Protection.Scope != scope {
 		return nil, status.Error(codes.PermissionDenied, "route stage scope is not authorized")
 	}
-	observer, ok := s.writer.(routeStageGuardObserver)
+	observer, ok := writer.(routeStageGuardObserver)
 	if !ok {
 		return nil, status.Error(codes.Unavailable, "route stage authority is unavailable")
 	}

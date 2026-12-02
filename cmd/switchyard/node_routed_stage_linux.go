@@ -29,21 +29,28 @@ func runNodeRoutedFollowStages(args []string, out io.Writer) error {
 		if readAuthorizeInput(path, &config, 128<<10) != nil {
 			return nodeStageFollowConfig{}, domain.ErrRouteStagePermit
 		}
-		handlers := []nodeStageHandler{
-			{domain.PrepareEgress, config.PrepareLinuxRouteEgress, config.RefreshLinuxRouteEgress},
-			{domain.PrepareReturn, config.PrepareLinuxRouteReturn, config.RefreshLinuxRouteReturn},
-			{domain.ProtectIngress, config.ProtectLinuxRouteIngress, config.RefreshLinuxRouteProtection},
-			{domain.ActivateIngress, config.ActivateLinuxRouteIngress, config.RefreshLinuxRouteActivation},
-		}
-		guard := func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
-			return reportLinuxRouteGuard(ctx, config.RoutedExecutor, receiver, permit, key, io.Discard)
-		}
-		return nodeStageFollowConfig{authority: config.Authority, scope: config.Scope, receiver: config.Receiver,
-			platform: "linux", handlers: handlers, guard: guard, recover: config.RecoverExpiredLinuxActivation,
-			protect: func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) (string, error) {
-				return changeLinuxStageGuard(ctx, receiver, config.RoutedExecutor, permit, key, "protect")
-			}}, nil
+		follow := linuxRouteStageFollowConfig(config.Scope, config.RoutedExecutor)
+		follow.authority, follow.receiver = config.Authority, config.Receiver
+		return follow, nil
 	})
+}
+
+func linuxRouteStageFollowConfig(scope domain.NodeRecoveryScope, executor agent.RoutedExecutor) nodeStageFollowConfig {
+	return nodeStageFollowConfig{scope: scope, platform: "linux",
+		handlers: []nodeStageHandler{
+			{domain.PrepareEgress, executor.PrepareLinuxRouteEgress, executor.RefreshLinuxRouteEgress},
+			{domain.PrepareReturn, executor.PrepareLinuxRouteReturn, executor.RefreshLinuxRouteReturn},
+			{domain.ProtectIngress, executor.ProtectLinuxRouteIngress, executor.RefreshLinuxRouteProtection},
+			{domain.ActivateIngress, executor.ActivateLinuxRouteIngress, executor.RefreshLinuxRouteActivation},
+		},
+		guard: func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) error {
+			return reportLinuxRouteGuard(ctx, executor, receiver, permit, key, io.Discard)
+		},
+		recover: executor.RecoverExpiredLinuxActivation,
+		protect: func(ctx context.Context, receiver v1.RoutedReceiptServiceClient, permit domain.RouteStagePermit, key ed25519.PrivateKey) (string, error) {
+			return changeLinuxStageGuard(ctx, receiver, executor, permit, key, "protect")
+		},
+	}
 }
 
 func runNodeRoutedRecoverActivation(args []string, out io.Writer) error {

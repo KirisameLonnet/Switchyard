@@ -440,6 +440,8 @@ func TestIsolatedServeBrowser(t *testing.T) {
 		}
 	}
 	if meshConsoleFixture() {
+		config.NodeEnrollment = personalNetworkEnrollment(t, dir)
+		config.NodeEnrollment.InventoryEndpoint = config.GRPC.Inventory
 		config.GRPC.Work = "127.0.0.1:8555"
 		config.RoutedCoordinator = []etcd.RoutedResourceScope{{TenantID: "tenant-a", ResourceID: "policy"}}
 		config.RoutedReceiptNodes = meshConsoleReceiptNodes(machines)

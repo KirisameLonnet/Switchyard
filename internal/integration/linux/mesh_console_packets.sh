@@ -3,10 +3,11 @@
 set -eu
 state=$1
 test -s "$state/work.json"
-jq -e '.routedInstallation |
+exit_node=$(jq -er .nodeId "$state/node/c/scope.json")
+jq -e --arg exit "$exit_node" '.routedInstallation |
   .phase == "ROUTED_INSTALLATION_PHASE_CONFIRMED" and
   (.stages | length == 12 and all(.state == "confirmed")) and
-  ([.stages[] | select(.stage == "activate-ingress")] | sort_by(.observedAt) | map(.nodeId) == ["c", "b", "a"])' \
+  ([.stages[] | select(.stage == "activate-ingress")] | sort_by(.observedAt) | map(.nodeId) == [$exit, "b", "a"])' \
   "$state/work-progress.json" >/dev/null
 
 probe() {

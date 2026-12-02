@@ -33,16 +33,29 @@ type enrolledPolicyPreparationWriter interface {
 }
 
 // EnrolledPolicyPreparationService lives on the enrolled-node mTLS listener.
-// It exposes only node-local preparation, scoped policy assignment and
-// signed reports. Other native release methods remain unimplemented here.
+// It serves node-local preparation, scoped assignment and signed reports.
 type EnrolledPolicyPreparationService struct {
-	v1.UnimplementedRoutedReceiptServiceServer
+	*RoutedReceiptService
 	auth   enrolledPolicyPreparationAuthenticator
 	writer enrolledPolicyPreparationWriter
 }
 
-func NewEnrolledPolicyPreparationService(auth enrolledPolicyPreparationAuthenticator, writer enrolledPolicyPreparationWriter) *EnrolledPolicyPreparationService {
-	return &EnrolledPolicyPreparationService{auth: auth, writer: writer}
+func NewEnrolledPolicyPreparationService(auth enrolledPolicyPreparationAuthenticator, writer enrolledPolicyPreparationWriter,
+	stageWriter func(context.Context, domain.NodeRecoveryScope, string) (RoutedReceiptWriter, error),
+) *EnrolledPolicyPreparationService {
+	service := &EnrolledPolicyPreparationService{auth: auth, writer: writer, RoutedReceiptService: &RoutedReceiptService{}}
+	service.RoutedReceiptService.enrolledStage = func(ctx context.Context) (domain.NodeRecoveryScope, RoutedReceiptWriter, error) {
+		scope, certificate, err := service.identity(ctx)
+		if err != nil {
+			return scope, nil, err
+		}
+		if stageWriter == nil {
+			return scope, nil, status.Error(codes.Unimplemented, "enrolled route stages unavailable")
+		}
+		writer, err := stageWriter(ctx, scope, certificate)
+		return scope, writer, routeStageAdmissionError(err)
+	}
+	return service
 }
 
 func (s *EnrolledPolicyPreparationService) identity(ctx context.Context) (domain.NodeRecoveryScope, string, error) {

@@ -170,13 +170,19 @@ func runNodeEnrollmentAgent(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	preparationDone := make(chan struct{})
+	routingDone := make(chan struct{})
 	go func() {
 		defer close(preparationDone)
 		runEnrolledPolicyPreparation(ctx, *dir)
 	}()
+	go func() {
+		defer close(routingDone)
+		runEnrolledRouteStages(ctx, *dir)
+	}()
 	defer func() {
 		stop()
 		<-preparationDone
+		<-routingDone
 	}()
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -520,7 +526,7 @@ func (s *localEnrollmentState) publishInventory(ctx context.Context, directory s
 	if platform == v1.NodeEnrollmentPlatform_NODE_ENROLLMENT_PLATFORM_LINUX {
 		command = "node-linux-inventory"
 	}
-	raw, err := nativeInventoryInspectionConfig(encodeEnrollmentCollector(s.ClientInterfaces))
+	raw, err := enrolledInventoryCollectorConfig(directory, platform, encodeEnrollmentCollector(s.ClientInterfaces))
 	if err != nil {
 		return err
 	}

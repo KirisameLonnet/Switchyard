@@ -129,6 +129,17 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	if err != nil || s.writer == nil || len(scopes) == 0 || len(scopes) > maxRecoveryScopes {
 		return unknown, nil
 	}
+	if compiler.IsStagedRoutePlan(format.SchemaVersion) {
+		stages := make([]compiler.StagedRouteScope, 0, len(scopes))
+		for _, scope := range scopes {
+			stages = append(stages, stageProjectionScope(scope.NodeRecoveryScope, string(scope.platform)))
+		}
+		scoped, err := s.enrolledStageSigners(ctx, work.TenantID, stages, true)
+		if err != nil {
+			return unknown, nil
+		}
+		s = scoped
+	}
 
 	conditions := append(s.authConditions(keys, request.AuthorizationFence), recordCondition(releaseKey(keys), publicationKV))
 	ops := []clientv3.Op{clientv3.OpGet(keys.current)}
@@ -176,11 +187,11 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	if err != nil {
 		return nil, err
 	}
-	// A replacement keeps the old native watermark until its activation is
-	// signed. Show the conflict belonging to that actual installed generation.
-	stageConflicts := make(map[int]*mvccpb.KeyValue)
-	var conflictReads []clientv3.Op
-	var conflictScopes []int
+	// A replacement keeps the previous activation watermark. Read native
+	// observations and conflicts for the generation it actually installed.
+	type stageRead struct{ conflict, sample int }
+	stageReads := make(map[int]stageRead)
+	var nativeReads []clientv3.Op
 	for i := range scopes {
 		scope := &scopes[i]
 		if scope.stage == nil {
@@ -188,22 +199,27 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		}
 		target, fence := *scope.stage, uint64(1)
 		watermark := rows[scope.row]
+		hasActivation := false
 		if proof, valid := s.readWorkRouteStage(ctx, watermark); valid && proof.Receipt.Permit.Target.Scope == scope.NodeRecoveryScope &&
 			proof.Receipt.Permit.Target.Stage == domain.ActivateIngress && proof.Receipt.Permit.Target.Platform == scope.stage.Platform {
 			target, fence = proof.Receipt.Permit.Target, proof.Receipt.Permit.Assignment.Fence
+			hasActivation = true
 		}
 		scope.conflict = routeStageConflictKey(s.root, target, fence)
 		conditions = append(conditions, recordCondition(scope.watermark, watermark))
-		conflictReads = append(conflictReads, clientv3.OpGet(scope.conflict))
-		conflictScopes = append(conflictScopes, i)
+		read := stageRead{conflict: len(nativeReads), sample: -1}
+		nativeReads = append(nativeReads, clientv3.OpGet(scope.conflict))
+		if hasActivation {
+			read.sample = len(nativeReads)
+			nativeReads = append(nativeReads, clientv3.OpGet(routeStageObservationKey(s.root, target, fence)))
+		}
+		stageReads[i] = read
 	}
-	if len(conflictReads) != 0 {
-		found, err := s.readRoutedWorkState(ctx, keys, authScope, conditions, conflictReads)
+	var nativeRows []*mvccpb.KeyValue
+	if len(nativeReads) != 0 {
+		nativeRows, err = s.readRoutedWorkState(ctx, keys, authScope, conditions, nativeReads)
 		if err != nil {
 			return nil, err
-		}
-		for i, index := range conflictScopes {
-			stageConflicts[index] = found[i]
 		}
 	}
 	if !durableAuthRecord(rows[0], 8<<10) {
@@ -241,7 +257,7 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		}
 		if scope.conflict != "" {
 			if scope.stage != nil {
-				conflict = stageConflicts[i]
+				conflict = nativeRows[stageReads[i].conflict]
 			} else {
 				conflict = rows[conflictIndex]
 			}
@@ -251,6 +267,10 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 		switch {
 		case scope.stage != nil:
 			history = s.stagedWorkReadback(ctx, &node, work, current.Revision, *scope.stage, watermark, pending)
+			read := stageReads[i]
+			if conflict == nil && read.sample >= 0 && node.Phase == domain.RoutedInstallConfirmed && work.Revision == current.Revision {
+				s.readStagedNativeHealth(ctx, &node, nativeRows[read.sample], watermark)
+			}
 			if conflict != nil {
 				proof, signed := s.readWorkRouteStage(ctx, watermark)
 				observation, valid := readRouteStageConflict(conflict, watermark, proof, s.writer.head)
@@ -372,6 +392,27 @@ func (s *Store) lookupRoutedWork(ctx context.Context, request controller.AtomicW
 	}
 	result.Phase = routedOverallPhase(result, work.Revision)
 	return result, nil
+}
+
+func (s *Store) readStagedNativeHealth(ctx context.Context, node *domain.RoutedNodeStatus, sample, watermark *mvccpb.KeyValue) {
+	node.NativeHealth = domain.RoleBindingHealthUnobserved
+	if sample == nil {
+		return
+	}
+	proof, valid := s.readWorkRouteStage(ctx, watermark)
+	if !valid {
+		return
+	}
+	current, err := readRouteStageObservation(sample, watermark, proof, s.writer.head)
+	if err != nil {
+		node.NativeHealth = domain.RoleBindingHealthUnknown
+		return
+	}
+	node.NativeObservedAt = current.Observation.ObservedAt
+	node.NativeHealth = domain.RoleBindingHealthStale
+	if _, fresh := routeStageFreshness(node.NativeObservedAt, time.Now()); fresh {
+		node.NativeHealth = domain.RoleBindingHealthFresh
+	}
 }
 
 func (s *Store) readRoutedNativeHealth(node *domain.RoutedNodeStatus, scope routedWorkScope, work workRecord, watermark, ready *mvccpb.KeyValue) {
