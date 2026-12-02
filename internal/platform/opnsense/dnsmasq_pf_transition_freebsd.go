@@ -126,7 +126,7 @@ func applyPolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation, res
 		if restore {
 			mode.allowMissing = p.DNS.Provision
 		}
-		d, err := readDnsmasqPFDeclarationsWithAliases(ctx, t.inspection, mode)
+		d, err := t.readProtectedDNS(ctx, p.DNS.Native, mode, restore)
 		if err != nil {
 			return err
 		}
@@ -134,10 +134,17 @@ func applyPolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation, res
 		if restore {
 			target = t.before
 		}
-		if d.prepared.ExternalSHA256 != p.DNS.Native.ExternalSHA256 ||
-			!bytes.Equal(d.include, t.before) && !(restore && bytes.Equal(d.include, t.after)) ||
-			!d.aliasesDetached(t.inspection, false) {
-			return fmt.Errorf("%w: resolver declarations or table references changed", ErrDnsmasqPF)
+		if !d.aliasesDetached(t.inspection, false) && (restore || p.DNS.Previous != nil) {
+			if err := waitForPolicyDNSDetach(ctx, t.inspection, d.missing); err != nil {
+				return err
+			}
+			d, err = t.readProtectedDNS(ctx, p.DNS.Native, mode, restore)
+			if err != nil {
+				return err
+			}
+		}
+		if !d.aliasesDetached(t.inspection, false) {
+			return fmt.Errorf("%w: protected PF tables are still referenced", ErrDnsmasqPF)
 		}
 		if !restore {
 			baseline, err := t.prepareDeclaration(ctx, d)
@@ -177,6 +184,41 @@ func applyPolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation, res
 		}
 		return finish()
 	})
+}
+
+func (t dnsmasqPFTransition) readProtectedDNS(ctx context.Context, expected DnsmasqPFPreparation, mode dnsmasqPFAliasRead, restore bool) (dnsmasqPFDeclarations, error) {
+	d, err := readDnsmasqPFDeclarationsWithAliases(ctx, t.inspection, mode)
+	if err != nil {
+		return dnsmasqPFDeclarations{}, err
+	}
+	if d.prepared.ExternalSHA256 != expected.ExternalSHA256 ||
+		!bytes.Equal(d.include, t.before) && !(restore && bytes.Equal(d.include, t.after)) {
+		return dnsmasqPFDeclarations{}, fmt.Errorf("%w: resolver declarations changed", ErrDnsmasqPF)
+	}
+	return d, nil
+}
+
+func waitForPolicyDNSDetach(ctx context.Context, plan DnsmasqPFPlan, missing []string) error {
+	// FreeBSD releases unlinked rules during its periodic PF purge. A
+	// successful guarded reload and state removal can precede that release.
+	wait, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		tables, err := query(wait, "/sbin/pfctl", "-vvsT")
+		if err != nil {
+			return fmt.Errorf("%w: read protected PF tables: %w", ErrDnsmasqPF, err)
+		}
+		if (dnsmasqPFDeclarations{tables: tables, missing: missing}).aliasesDetached(plan, false) {
+			return nil
+		}
+		select {
+		case <-wait.Done():
+			return fmt.Errorf("%w: protected PF tables are still referenced: %w", ErrDnsmasqPF, wait.Err())
+		case <-ticker.C:
+		}
+	}
 }
 
 func (t dnsmasqPFTransition) retireProvisionedTables(ctx context.Context, provision, missing []string) error {

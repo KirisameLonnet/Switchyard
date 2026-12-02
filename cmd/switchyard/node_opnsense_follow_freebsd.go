@@ -281,7 +281,9 @@ func (w *opnsenseFollower) policyRunner() opnsensePolicyRunner {
 func (w opnsensePolicyRunner) install(ctx context.Context, req etcd.OPNsensePlanRequest,
 	readAssignment func(context.Context) (etcd.OPNsenseAssignment, error),
 ) error {
-	read, cancel := context.WithTimeout(ctx, 45*time.Second)
+	// The node still honors the signed permit deadline. DNS successors
+	// may also need to wait for PF to release a retired rule generation.
+	read, cancel := context.WithTimeout(ctx, 75*time.Second)
 	defer cancel()
 	receipt, found, err := agent.ReadOPNsenseReceipt()
 	if err != nil {

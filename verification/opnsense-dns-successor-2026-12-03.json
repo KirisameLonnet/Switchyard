@@ -1,0 +1,117 @@
+{
+  "date": "2026-12-03",
+  "environment": {
+    "appliance": "OPNsense 26.1.11_10, FreeBSD 14.3-RELEASE-p16, read-only source disk from the GNS3 lab with a disposable overlay",
+    "controlPlane": "Real Ory, etcd, Chromium, and the native signed node follower",
+    "initialState": "The fixture registered a neutral native template, two authorized dual-stack exits, and a local Dnsmasq resolver. The browser created the domain groups and published three versions of the same policy.",
+    "traffic": "Isolated client and two egress peers. DNS queries in the successor test originated on the appliance against the actual ingress resolver. The HTTP probes originated on the LAN client."
+  },
+  "baseline": {
+    "revision": "1",
+    "workId": "work-1851bf173b2e04f112a7964fe166b22d30c50ef47d3b4faa528712567fa925ca",
+    "planHash": "4007bc5251762a229bc77730701a9443330cfc694ad0862186bd07de0b102a57"
+  },
+  "successor": {
+    "revision": "2",
+    "workId": "work-2e20ad0090e1c79056029c0a3087e1b5e8221701b5e6a1c88f9cc5999eb96bf2",
+    "planHash": "03ae985964367914af53b2aad424d101a1d790ff6bdcd6a82e97af4b5966c10f",
+    "nativeStatus": "verified",
+    "nodeFence": 2,
+    "installationConfirmedInBrowser": true,
+    "nativePreparedAt": "2026-12-02T18:42:46.735839959Z",
+    "nativeVerifiedBy": "2026-12-02T18:43:02Z"
+  },
+  "historicalRead": {
+    "revision": "1",
+    "contentSha256": "8ab76e96f17c2353a7be9fd8626b217f0c93b54149745ddedf9dce81d57acf76",
+    "originalGroupRevision": "1",
+    "result": "The historical browser read returned the exact initial signed intent bytes, including the initial domain-group version."
+  },
+  "traffic": [
+    {
+      "query": "only.first.test",
+      "answers": [
+        "203.0.113.21",
+        "2001:db8:99::21"
+      ],
+      "result": "blocked on both families"
+    },
+    {
+      "query": "skip.first.test",
+      "answers": [
+        "203.0.113.23",
+        "2001:db8:99::23"
+      ],
+      "result": "forwarded via vtnet1 on both families"
+    },
+    {
+      "query": "only.second.test",
+      "answers": [
+        "203.0.113.22",
+        "2001:db8:99::22"
+      ],
+      "result": "forwarded via vtnet3 on both families"
+    },
+    {
+      "query": "shared.second.test",
+      "answers": [
+        "203.0.113.20",
+        "2001:db8:99::20"
+      ],
+      "result": "forwarded via vtnet3 on both families"
+    }
+  ],
+  "observations": [
+    "The native table inventory during guarded activation showed zero rule references before the resolver transition and activation of the successor rule group.",
+    "After activation the two selected alias tables each had two active PF rules. The retired table had zero references.",
+    "PF state-creation counters on each egress confirmed the observed IPv4 and IPv6 forwarding. The browser confirmed the signed work and fresh native readback.",
+    "On version 3 the still-referenced state was directly observed, followed by zero references while the guard remained installed, then successful activation and signed readback."
+  ],
+  "screenshots": [
+    "web/design-review/implementation/opnsense-dns-successor-preview-real-api.png",
+    "web/design-review/implementation/opnsense-dns-successor-installation-real-api.png",
+    "web/design-review/implementation/opnsense-dns-history-real-api.png"
+  ],
+  "limits": [
+    "This run covers a single OPNsense ingress and suffix-based Dnsmasq groups.",
+    "This run did not test exact-name or exclusion semantics, idle expiry, withdrawal, or clean onboarding and multi-hop DNS in the standing 15-client topology."
+  ],
+  "secondSuccessor": {
+    "revision": "3",
+    "workId": "work-0f74602bfce092b7626dd27c47cb0a8b8b0047e84b2f52619d2482a876740dd8",
+    "planHash": "6f787ed5a4f2b9b193114d1e9c3ff93dd409e0c6f686e5e8c0de36aba9022ced",
+    "nodeFence": 3,
+    "installationConfirmedInBrowser": true,
+    "tableReferencesUnderGuard": {
+      "stillTwoRulesOnEachPredecessorTableAt": "2026-12-02T18:45:49Z",
+      "allRelevantTablesDetachedBy": "2026-12-02T18:45:50Z",
+      "successorReadbackVerifiedBy": "2026-12-02T18:45:55Z"
+    },
+    "traffic": [
+      {
+        "answers": [
+          "203.0.113.23",
+          "2001:db8:99::23"
+        ],
+        "result": "version 2 destination now blocked"
+      },
+      {
+        "answers": [
+          "203.0.113.21",
+          "2001:db8:99::21"
+        ],
+        "result": "version 3 destination forwarded via vtnet1"
+      },
+      {
+        "answers": [
+          "203.0.113.20",
+          "2001:db8:99::20",
+          "203.0.113.22",
+          "2001:db8:99::22"
+        ],
+        "result": "second exit remained available via vtnet3"
+      }
+    ]
+  },
+  "upstreamReference": "https://github.com/freebsd/freebsd-src/blob/releng/14.3/sys/netpfil/pf/pf.c"
+}
