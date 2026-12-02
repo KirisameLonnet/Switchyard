@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"slices"
@@ -159,6 +160,7 @@ func (w *openWrtFollower) preparePolicy(ctx context.Context, job domain.PolicyPr
 	}
 	prepared, err := agent.PrepareOpenWrtPolicyCandidate(ctx, resolved, model, paths, baseline.Model.DNS)
 	if err != nil {
+		slog.Warn("OpenWrt native policy preparation failed", "job", job.JobID, "node", job.Scope.NodeID, "error", err)
 		return nil, "native-preflight-failed"
 	}
 	prepared.DNSResolver = baseline.DNSResolver

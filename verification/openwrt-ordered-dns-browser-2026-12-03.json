@@ -1,0 +1,172 @@
+{
+  "date": "2026-12-03",
+  "sourceBase": "97d7155 加 OpenWrt 节点预检诊断日志",
+  "environment": "复用单台此前的 OpenWrt 25.12.6 x86/64 QEMU/KVM DNS 验收镜像、正式控制面和有线对端工具。两个已核对的原生出口分别挂载 eth2 与 eth3。使用真实 Chromium、Ory、PostgreSQL、etcd 和 mosdns 5.3.3。常驻 GNS3 的现有策略和运行资源保持原样。",
+  "fixtureSetup": "仅准备两个双栈出口的原生 UCI/FIB 路径、空白 fw4 挂接、mosdns 中性钩子、节点身份及可验证的原生模板。浏览器建立两个域名组及两条规则，触发节点签名预检和正式下发。首次预检因隔离镜像漏配 eth3 的 netifd 接口拒绝，补齐原生接口后重用已保存的草稿。",
+  "publication": {
+    "revision": "1",
+    "workId": "work-4eefa5222389c57717982153dd505b73b08a45d3ea1c3dadac113855bd2f46a0",
+    "planHash": "30adf3586358dfdf2d6921703881e1af354c08ff31e7388a30fd54a2e2c34887",
+    "installationStatus": "confirmed with matching native readback"
+  },
+  "browserRequests": [
+    {
+      "method": "GET",
+      "uri": "/v1/object-library/domain-groups",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "uri": "/v1/intent:preview",
+      "status": 412
+    },
+    {
+      "method": "POST",
+      "uri": "/v1/intent:prepare",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "uri": "/v1/intent/preparation",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "uri": "/v1/intent/preparation",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "uri": "/v1/intent/preparation",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "uri": "/v1/intent:preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "uri": "/v1/intent:submit",
+      "status": 200
+    }
+  ],
+  "traffic": [
+    "BLOCKED 203.0.113.20",
+    "BLOCKED [2001:db8:99::20]",
+    "DNS only.second.test A 203.0.113.22",
+    "DNS only.second.test AAAA 2001:db8:99::22",
+    "FORWARDED 203.0.113.22 isolated-egress 10.0.0.42",
+    "FORWARDED [2001:db8:99::22] isolated-egress 2001:db8:1::42",
+    "DNS shared.second.test A 203.0.113.20",
+    "DNS shared.second.test AAAA 2001:db8:99::20",
+    "FORWARDED 203.0.113.20 isolated-egress 10.0.0.42",
+    "FORWARDED [2001:db8:99::20] isolated-egress 2001:db8:1::42",
+    "FIRST_STAGE eth2=0 eth3=2",
+    "DNS only.first.test A 203.0.113.21",
+    "DNS only.first.test AAAA 2001:db8:99::21",
+    "FORWARDED 203.0.113.21 isolated-egress 10.0.0.42",
+    "FORWARDED [2001:db8:99::21] isolated-egress 2001:db8:1::42",
+    "DNS shared.first.test A 203.0.113.20",
+    "DNS shared.first.test AAAA 2001:db8:99::20",
+    "BLOCKED_OVERSIZE_SHARED_1300_MTU",
+    "FORWARDED 203.0.113.20 isolated-egress 10.0.0.42",
+    "FORWARDED [2001:db8:99::20] isolated-egress 2001:db8:1::42",
+    "DNS skip.first.test A 203.0.113.23",
+    "DNS skip.first.test AAAA 2001:db8:99::23",
+    "BLOCKED 203.0.113.23",
+    "BLOCKED [2001:db8:99::23]"
+  ],
+  "nativeIPv4AndIPv6RuleCounters": [
+    {
+      "exitInterface": "eth2",
+      "packets": 12,
+      "bytes": 804,
+      "ruleIndex": 0
+    },
+    {
+      "exitInterface": "eth2",
+      "packets": 12,
+      "bytes": 1054,
+      "ruleIndex": 1
+    },
+    {
+      "exitInterface": "eth3",
+      "packets": 12,
+      "bytes": 804,
+      "ruleIndex": 2
+    },
+    {
+      "exitInterface": "eth3",
+      "packets": 12,
+      "bytes": 1054,
+      "ruleIndex": 3
+    }
+  ],
+  "signedRuntime": {
+    "resolver": "native-mosdns",
+    "groups": [
+      {
+        "exitInterface": "eth2",
+        "group": "首选域名组",
+        "revision": "1",
+        "referenceDigest": "8a51ebdc32aa220fbd38b192629767336027d7ede171379223475d81a8d04c70",
+        "families": {
+          "ipv4": [
+            "203.0.113.20",
+            "203.0.113.21"
+          ],
+          "ipv6": [
+            "2001:db8:99::20",
+            "2001:db8:99::21"
+          ]
+        }
+      },
+      {
+        "exitInterface": "eth3",
+        "group": "第二出口域名组",
+        "revision": "1",
+        "referenceDigest": "5de8f26a13aaf25daf9dd8dd9dc1271f8ed88c21c1878a9541a30572c109a20e",
+        "families": {
+          "ipv4": [
+            "203.0.113.20",
+            "203.0.113.22"
+          ],
+          "ipv6": [
+            "2001:db8:99::20",
+            "2001:db8:99::22"
+          ]
+        }
+      }
+    ]
+  },
+  "withdrawal": {
+    "revision": "2",
+    "workId": "work-265fa7be480b096c9a66760c810e015edb181e58b8ebdd919fcf76a425b2c489",
+    "planHash": "1465eaaddc4526466ddb96682be91a631c55bb28f2915e01413499aaeda37648",
+    "installationStatus": "confirmed with matching native readback",
+    "restoredFourDigests": [
+      "f7b6d7a2818164cbf3638164df33ee3c8026a74978947359cee9fea43d79df8a  /etc/config/network",
+      "0e3f9642badd35ee26be74f1e13277caa511ab7e37307f35fa88ebb48f9da217  /etc/config/firewall",
+      "b66429b647a82a1466bcd8aa894bd84b05725592e0591a3c511c34a065a8c0d7  /etc/mosdns/resolver.yaml",
+      "e02541c8c5807ba92d9c76535620c936c3584a5a754670e28a87feb90c3168e5  /etc/switchyard/mosdns.d/sy_23363ce62431ecbfac8e9a48.yaml"
+    ],
+    "managedChainsEmpty": true,
+    "nativeIPv4AndIPv6TrafficRestored": true
+  },
+  "screenshots": [
+    {
+      "path": "web/design-review/implementation/dns-openwrt-ordered-preview-real-api.png",
+      "sha256": "1ece170a24ce97a28928b5402fb2629364929a30e6959ba7a9812958b5512cbc"
+    },
+    {
+      "path": "web/design-review/implementation/dns-openwrt-ordered-installation-real-api.png",
+      "sha256": "a7ae20d2de42e6e387076c1b7987850973c84d1848df93b1a80113101ebb11ae"
+    },
+    {
+      "path": "web/design-review/implementation/dns-openwrt-ordered-withdrawal-real-api.png",
+      "sha256": "1fd840ee9b2825fc1d5552faab0a1b7339cd18510d4fff694a85eaebaaa4ce58"
+    }
+  ],
+  "limits": "仅覆盖同一 OpenWrt 上的域名组、双栈双出口、共享 IP、例外、超限保护、签名采集和撤下。未覆盖三平台自动多跳、OPNsense DNS 或常驻 15 客户端从空业务开始的联合流程。"
+}
