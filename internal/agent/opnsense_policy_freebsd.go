@@ -20,15 +20,16 @@ const opnsensePolicyJournal = "opnsense-policy.json"
 const opnsensePolicyJournalLimit = 4 << 20
 
 type opnsensePolicyRecord struct {
-	SchemaVersion string                           `json:"schemaVersion"`
-	Phase         string                           `json:"phase"`
-	Permit        domain.OPNsensePlanPermit        `json:"permit"`
-	Preparation   domain.OPNsensePolicyPreparation `json:"preparation"`
-	Management    string                           `json:"managementPathSha256"`
-	PreparedAt    time.Time                        `json:"preparedAt"`
-	Deadline      time.Time                        `json:"deadline"`
-	Result        *OPNsenseInstallResult           `json:"result,omitempty"`
-	Previous      *opnsensePolicyRecord            `json:"previous,omitempty"`
+	SchemaVersion    string                           `json:"schemaVersion"`
+	Phase            string                           `json:"phase"`
+	Permit           domain.OPNsensePlanPermit        `json:"permit"`
+	Preparation      domain.OPNsensePolicyPreparation `json:"preparation"`
+	Management       string                           `json:"managementPathSha256"`
+	DNSRetryBaseline string                           `json:"dnsRetryBaselineSha256,omitempty"`
+	PreparedAt       time.Time                        `json:"preparedAt"`
+	Deadline         time.Time                        `json:"deadline"`
+	Result           *OPNsenseInstallResult           `json:"result,omitempty"`
+	Previous         *opnsensePolicyRecord            `json:"previous,omitempty"`
 }
 
 func (r opnsensePolicyRecord) valid() bool {
@@ -38,6 +39,9 @@ func (r opnsensePolicyRecord) valid() bool {
 	}
 	m := r.Preparation.Program.Model
 	p := r.Permit
+	if r.DNSRetryBaseline != "" && (!validJournalDigest(r.DNSRetryBaseline) || r.Preparation.DNS == nil || p.ExpectedCurrentRevision != 0) {
+		return false
+	}
 	if m.TenantID != p.TenantID || m.NodeID != p.NodeID || m.NamespaceID != p.NamespaceID || len(p.Leases) != 1 || p.Leases[0] != (domain.OPNsenseRuleLease{UUID: m.Lease.AnchorUUID, Lease: m.Lease.ID}) {
 		return false
 	}
@@ -52,6 +56,17 @@ func (r opnsensePolicyRecord) valid() bool {
 	}
 	return false
 }
+
+func (r opnsensePolicyRecord) nativePreparation() domain.OPNsensePolicyPreparation {
+	p := r.Preparation
+	if r.DNSRetryBaseline != "" {
+		dns := *p.DNS
+		dns.Native.BaselineSHA256 = r.DNSRetryBaseline
+		p.DNS = &dns
+	}
+	return p
+}
+
 func (r opnsensePolicyRecord) save(j *nodeJournal) error {
 	if !r.valid() {
 		return ErrJournal
@@ -141,6 +156,10 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	if err := requireOPNsenseWatch(j); err != nil {
 		return empty, err
 	}
+	var installedDNS *domain.OPNsenseDNSPolicy
+	if old.Phase == "verified" {
+		installedDNS = old.Preparation.Program.DNS
+	}
 	var fresh domain.OPNsensePolicyPreparation
 	if removal := a.Policy.Removal; removal != nil {
 		if p.ExpectedCurrentRevision == 0 || old.Phase != "verified" {
@@ -157,12 +176,12 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		}
 		fresh, err = opnsense.PreparePolicyRemoval(ctx, a.Policy.Program, *removal)
 	} else if a.Policy.DNS != nil {
-		if !reflect.DeepEqual(old.Preparation.Program.DNS, a.Policy.DNS.Previous) {
+		if !reflect.DeepEqual(installedDNS, a.Policy.DNS.Previous) {
 			return empty, fmt.Errorf("%w: resolver predecessor differs from the verified policy", ErrOPNsenseNode)
 		}
 		fresh, err = opnsense.PreparePolicyDNS(ctx, a.Policy.Program, a.Policy.DNS.Previous)
 	} else {
-		if old.Preparation.Program.DNS != nil {
+		if installedDNS != nil {
 			return empty, fmt.Errorf("%w: DNS policy requires a resolver withdrawal", ErrOPNsenseNode)
 		}
 		fresh, err = opnsense.PreparePolicy(ctx, a.Policy.Program)
@@ -170,7 +189,20 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	if err != nil {
 		return empty, fmt.Errorf("%w: native policy recheck: %w", ErrOPNsenseNode, err)
 	}
-	if mismatch := opnsensePolicyPreparationMismatch(fresh, *a.Policy); mismatch != "" {
+	expected := *a.Policy
+	var dnsRetryBaseline string
+	if expected.DNS != nil && fresh.DNS != nil && old.Phase == "restored" && p.ExpectedCurrentRevision == 0 &&
+		sameOPNsensePolicyTarget(old.Permit, p) && reflect.DeepEqual(old.Preparation, expected) &&
+		fresh.DNS.Native.BaselineSHA256 != expected.DNS.Native.BaselineSHA256 {
+		// Recovery may have restarted DNS while restoring an identical
+		// resolver configuration. For this same publication keep all
+		// signed inputs pinned and update only the local process baseline.
+		dns := *expected.DNS
+		dnsRetryBaseline = fresh.DNS.Native.BaselineSHA256
+		dns.Native.BaselineSHA256 = dnsRetryBaseline
+		expected.DNS = &dns
+	}
+	if mismatch := opnsensePolicyPreparationMismatch(fresh, expected); mismatch != "" {
 		return empty, fmt.Errorf("%w: native policy recheck changed %s", ErrOPNsenseNode, mismatch)
 	}
 	path, err := opnsense.ObserveManagementPath(ctx, management, a.DataDevices)
@@ -182,7 +214,8 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	if expiry.Before(deadline) {
 		deadline = expiry
 	}
-	r := opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", Phase: "protecting", Permit: p, Preparation: *a.Policy, Management: path, PreparedAt: now, Deadline: deadline}
+	r := opnsensePolicyRecord{SchemaVersion: "switchyard.opnsense-policy-journal.v2", Phase: "protecting", Permit: p, Preparation: *a.Policy,
+		Management: path, DNSRetryBaseline: dnsRetryBaseline, PreparedAt: now, Deadline: deadline}
 	if p.ExpectedCurrentRevision != 0 {
 		if old.Phase != "verified" || old.Permit.TargetRevision != p.ExpectedCurrentRevision || old.Permit.ReleaseResourceID != p.ReleaseResourceID || old.Permit.AuthorityEpoch != p.AuthorityEpoch || old.Permit.AuthorityGeneration != p.AuthorityGeneration || old.Permit.NodeFence >= p.NodeFence {
 			return empty, fmt.Errorf("%w: permit does not advance the verified policy", ErrOPNsenseNode)
@@ -199,7 +232,10 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 	}
 	apply, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	err = opnsense.WritePolicy(apply, j.lock, r.Preparation, true, verify)
+	err = opnsense.WritePolicy(apply, j.lock, r.nativePreparation(), true, verify)
+	if err != nil {
+		err = fmt.Errorf("protect ingress: %w", err)
+	}
 	if err == nil {
 		if r.Preparation.Removal != nil {
 			err = opnsense.WaitPolicyRemovalStates(apply, r.Preparation)
@@ -212,7 +248,10 @@ func ApplyOPNsensePolicy(ctx context.Context, management opnsense.ManagementPath
 		err = r.save(j)
 	}
 	if err == nil {
-		err = opnsense.WritePolicy(apply, j.lock, r.Preparation, false, verify)
+		err = opnsense.WritePolicy(apply, j.lock, r.nativePreparation(), false, verify)
+		if err != nil {
+			err = fmt.Errorf("activate policy: %w", err)
+		}
 	}
 	var digest string
 	if err == nil {
@@ -290,7 +329,7 @@ func restoreOPNsensePolicy(ctx context.Context, j *nodeJournal, r opnsensePolicy
 	if err := r.save(j); err != nil {
 		return err
 	}
-	if err := opnsense.RestorePolicy(ctx, j.lock, r.Preparation); err != nil {
+	if err := opnsense.RestorePolicy(ctx, j.lock, r.nativePreparation()); err != nil {
 		r.Phase = "conflict"
 		return errors.Join(err, r.save(j))
 	}

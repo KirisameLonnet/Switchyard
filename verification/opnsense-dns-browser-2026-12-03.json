@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-03",
+  "environment": {
+    "appliance": "OPNsense 26.1.11_10 from a disposable overlay of the retired GNS3 company appliance",
+    "peers": "Isolated ingress and two egress network namespaces with real dual-stack packets and a local upstream DNS server",
+    "controller": "Real etcd, Ory, Chromium and signed node preparation and installation",
+    "initialState": "Authorized neutral native template registered by the fixture. No DNS policy, matching aliases, or native install result at the start."
+  },
+  "publication": {
+    "resourceId": "company-policy",
+    "workId": "work-a8c1ccfdaa74af0983bb6596b6aefea01320632029fcea39de2105358a54e16b",
+    "revision": "1",
+    "planHash": "7439debc9762a97b0523bf84d823d5426a323afd7b5294c13b31fb3edcdee985",
+    "readback": "Confirmed and fresh native observation",
+    "browserRequests": [
+      {
+        "method": "POST",
+        "uri": "/v1/object-library/domain-groups:save",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/object-library/domain-groups:save",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/intent:preview",
+        "status": 412
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/intent:prepare",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/intent:preview",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "uri": "/v1/intent:submit",
+        "status": 200
+      }
+    ],
+    "retry": "The same publication completed after an initial activation rolled back and the controller renewed its node permit. The signed inputs and Work were retained."
+  },
+  "packetEvidence": {
+    "managedSourceAddresses": [
+      "10.0.0.42",
+      "2001:db8:1::42"
+    ],
+    "beforeLearningSharedAddress": "Both IPv4 and IPv6 were blocked",
+    "uniqueAnswers": {
+      "vtnet1": [
+        "203.0.113.21",
+        "2001:db8:99::21"
+      ],
+      "vtnet3": [
+        "203.0.113.22",
+        "2001:db8:99::22"
+      ]
+    },
+    "sharedAnswerOrder": {
+      "sharedAnswers": [
+        "203.0.113.20",
+        "2001:db8:99::20"
+      ],
+      "secondGroupOnly": "New states on vtnet3 only for both address families",
+      "bothGroupsKnown": "New states on vtnet1 for both address families without increasing the vtnet3 state-creation counters"
+    },
+    "unmatchedBlocked": [
+      "203.0.113.23",
+      "2001:db8:99::23"
+    ],
+    "browserRuntime": "Both groups reported exactly their A and AAAA addresses through the signed native resolver and membership endpoints."
+  },
+  "reboot": {
+    "bootRequestedAt": "2026-12-02T18:17:54Z",
+    "freshNativeObservedAt": "2026-12-02T18:19:23.690335185Z",
+    "result": "The same Work regained fresh native readback; the DNS membership was repopulated from actual queries and both address families again followed the two exits.",
+    "fixturePrerequisite": "The fixture ran the native PF reload after interfaces came up and before the agent started. A prior boot without it correctly reported a change in the independent PF anti-spoof rules."
+  },
+  "screenshots": [
+    "web/design-review/implementation/opnsense-dns-policy-preview-real-api.png",
+    "web/design-review/implementation/opnsense-dns-installation-real-api.png"
+  ],
+  "limits": [
+    "One company appliance with a pre-registered neutral template and one LAN ingress. This is not the full from-enrollment GNS3 acceptance.",
+    "Suffix groups only on the tested appliance. Exact names, exceptions, idle expiry and existing-connection expiry behavior were not exercised.",
+    "The boot test restarted a confirmed installation. It did not simulate loss of power during a write."
+  ]
+}

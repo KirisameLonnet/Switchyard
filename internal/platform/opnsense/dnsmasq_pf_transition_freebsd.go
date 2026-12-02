@@ -163,6 +163,11 @@ func applyPolicyDNS(ctx context.Context, p domain.OPNsensePolicyPreparation, res
 				if _, err := d.readResolver(ctx, plan, true); err == nil {
 					return finish()
 				}
+			} else if current, err := d.readResolver(ctx, plan, false); err == nil &&
+				current.BaselineSHA256 == p.DNS.Native.BaselineSHA256 {
+				// The initial resolver is still running without an
+				// include. Leave its baseline usable for a retry.
+				return finish()
 			}
 		} else if err := replacePolicyDNSInclude(directory, plan, d.include != nil, target); err != nil {
 			return err
