@@ -82,6 +82,13 @@
     "result": "The same Work regained fresh native readback; the DNS membership was repopulated from actual queries and both address families again followed the two exits.",
     "fixturePrerequisite": "The fixture ran the native PF reload after interfaces came up and before the agent started. A prior boot without it correctly reported a change in the independent PF anti-spoof rules."
   },
+  "successorAttempt": {
+    "revision": "2",
+    "workId": "work-1b6a161db0b53551d7fec27c19a39eee9580c71f6414db3e8a6bca5266c25579",
+    "browser": "Saved a new domain group version, replaced the rule reference, previewed and submitted the policy. The node did not confirm revision 2.",
+    "nativeFinding": "With the ingress protection active, two predecessor tables each retained two PF rule references. Active root filter rules and visible managed client states were already absent. The resolver transition stopped and a protected failure was reported.",
+    "catalogRegression": "The authenticated inventory request returned 503 once the first DNS policy was installed. On the corrected controller the same browser query returned 200 and four address-family candidates for the same two named interfaces. The read-only fix does not change publication preflight."
+  },
   "screenshots": [
     "web/design-review/implementation/opnsense-dns-policy-preview-real-api.png",
     "web/design-review/implementation/opnsense-dns-installation-real-api.png"
@@ -89,6 +96,7 @@
   "limits": [
     "One company appliance with a pre-registered neutral template and one LAN ingress. This is not the full from-enrollment GNS3 acceptance.",
     "Suffix groups only on the tested appliance. Exact names, exceptions, idle expiry and existing-connection expiry behavior were not exercised.",
+    "This evidence covers revision 1. The successor did not reach verified active state.",
     "The boot test restarted a confirmed installation. It did not simulate loss of power during a write."
   ]
 }
